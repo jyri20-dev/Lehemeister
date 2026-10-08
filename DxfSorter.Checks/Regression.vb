@@ -10,8 +10,34 @@ Module Regression
             File.WriteAllText(input, valid)
             Dim d As New DxfSorter.Drawing(input)
             If d.Parts.Count <> 1 OrElse d.Parts(0).EntityCount <> 5 Then Throw New Exception("Kontuur ja auk peavad kuuluma ühte detaili")
+            ' Reproduces the Windows sharing violation caused by ReadAllBytes:
+            ' a CAD-style writable handle permits other readers, but still
+            ' requires our reader to share write access back to that handle.
+            Using cad As New FileStream(input, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)
+                d = New DxfSorter.Drawing(input)
+                If d.Parts.Count <> 1 OrElse d.Parts(0).EntityCount <> 5 Then Throw New Exception("Avatud CAD-fail peab olema loetav")
+            End Using
+            If OperatingSystem.IsWindows() Then
+                Using exclusive As New FileStream(input, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+                    Try
+                        d = New DxfSorter.Drawing(input)
+                        Throw New Exception("Täielikult lukustatud fail peab andma arusaadava vea")
+                    Catch ex As IOException
+                        If Not ex.Message.Contains("Sulge joonis") OrElse ex.InnerException Is Nothing Then Throw
+                    End Try
+                End Using
+                Console.WriteLine("PASS: Windowsi jagatud CAD-fail ja täielik faililukk.")
+            Else
+                Console.WriteLine("PASS: jagatud CAD-fail. SKIP: Windowsi täieliku faililuku semantika.")
+            End If
+            d = New DxfSorter.Drawing(input)
             Dim files = d.Export(Path.Combine(temp, "out"), "EM2746_")
             If Path.GetFileName(files(0)) <> "EM2746_5131+B_2TK.dxf" Then Throw New Exception("Vale failinimi")
+            Dim noPrefix = d.Export(Path.Combine(temp, "no-prefix"), "")
+            If Path.GetFileName(noPrefix(0)) <> "5131+B.dxf" Then Throw New Exception("Tühja eesliitega peab jääma ainult detailinimi")
+            Dim withLabels = d.Export(Path.Combine(temp, "with-labels"), "EM2746_", True)
+            Dim reopened = netDxf.DxfDocument.Load(withLabels(0))
+            If reopened Is Nothing OrElse reopened.Entities.All.Count() <> 6 Then Throw New Exception("Infotekstiga eksport peab taasavanema")
             File.WriteAllText(input, Fixture("QUANTITY=1.5\PPART_NAME=TEST\PTHICKNESS=5"))
             d = New DxfSorter.Drawing(input)
             If d.Parts(0).Status = "Valmis" Then Throw New Exception("Murdarvuline kogus ei tohi sobida")

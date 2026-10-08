@@ -1,1 +1,3 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><RootNamespace>DxfSorter</RootNamespace><OptionStrict>On</OptionStrict></PropertyGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><RootNamespace>DxfSorter</RootNamespace><OptionStrict>On</OptionStrict></PropertyGroup><ItemGroup>
+  <PackageReference Include="netDxf" Version="2023.11.10" />
+</ItemGroup></Project>

@@ -16,6 +16,21 @@ Module Program
         For Each warning In drawing.Warnings : Console.WriteLine(warning) : Next
         If drawing.Parts.Any(Function(p) p.Status <> "Valmis") Then Throw New Exception("Kõik näidise detailid peavad olema tuvastatud.")
         Dim files = drawing.Export(args(1), "EM2746_")
+        For Each exportedPath In files
+            Dim reopened = netDxf.DxfDocument.Load(exportedPath)
+            If reopened Is Nothing Then Throw New Exception("CAD-lugeja ei ava väljundit: " & exportedPath)
+            Dim partIndex = files.IndexOf(exportedPath)
+            If reopened.Entities.All.Count() <> drawing.Parts(partIndex).EntityCount Then Throw New Exception("Taasavatud geomeetria arv ei klapi")
+        Next
+        Dim noPrefixFiles = drawing.Export(args(1) & "-no-prefix", "")
+        Dim labelFiles = drawing.Export(args(1) & "-with-labels", "EM2746_", True)
+        For i = 0 To drawing.Parts.Count - 1
+            Dim name = Path.GetFileNameWithoutExtension(noPrefixFiles(i))
+            If name <> drawing.Parts(i).Name AndAlso Not name.StartsWith(drawing.Parts(i).Name & "_joonis", StringComparison.Ordinal) Then Throw New Exception("Tühja eesliite nimetus on vale")
+            Dim reopened = netDxf.DxfDocument.Load(labelFiles(i))
+            If reopened Is Nothing OrElse reopened.Entities.All.Count() <> drawing.Parts(i).EntityCount + 1 Then Throw New Exception("Infotekstiga väljund ei avane õigesti")
+        Next
+        Console.WriteLine("PASS: kõik väljundid taasavati netDxf CAD-lugejaga; ka tühi eesliide ja infotekstiga eksport.")
         If files.Count <> drawing.Parts.Count Then Throw New Exception("Failide arv ei ühti detailide arvuga.")
         Try
             drawing.Export(args(1), "EM2746_")

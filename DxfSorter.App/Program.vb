@@ -65,7 +65,7 @@ Public Class MainForm
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()
-        Text = "DXF detailide sorteerija 1.0.1" : Size = New Size(1050, 720) : MinimumSize = New Size(750, 500)
+        Text = "DXF detailide sorteerija 1.0.2" : Size = New Size(1050, 720) : MinimumSize = New Size(750, 500)
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(12)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 140))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
@@ -192,6 +192,21 @@ Public Class MainForm
         If current IsNot Nothing OrElse save.Enabled OrElse grid.Rows.Count <> 0 OrElse Not open.Enabled Then Throw New Exception("Laadimisvea järel peab olek taastuma.")
         Await LoadFileAsync(filename)
         If current Is Nothing OrElse grid.Rows.Count <> 90 OrElse Not save.Enabled Then Throw New Exception("Uuesti laadimine ebaõnnestus.")
+        ' Exercise the exact reported failure through the async UI load path.
+        Using cad As New FileStream(filename, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)
+            Await LoadFileAsync(filename)
+            If current Is Nothing OrElse grid.Rows.Count <> 90 Then Throw New Exception("Jagatud CAD-faili laadimine ebaõnnestus.")
+        End Using
+        Using exclusive As New FileStream(filename, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+            Try
+                Await LoadFileAsync(filename)
+                Throw New Exception("Täielik faililukk peab andma veateate.")
+            Catch ex As IOException
+                If Not ex.Message.Contains("Sulge joonis") Then Throw
+            End Try
+        End Using
+        If current IsNot Nothing OrElse save.Enabled OrElse Not open.Enabled Then Throw New Exception("Faililuku järel peab olema võimalik uuesti laadida.")
+        Await LoadFileAsync(filename)
         Dim loaded = current
         Dim files = Await Task.Run(Function() loaded.Export(folder, "EM2746_"))
         If files.Count <> 90 Then Throw New Exception("Eksport peab looma 90 DXF-faili.")

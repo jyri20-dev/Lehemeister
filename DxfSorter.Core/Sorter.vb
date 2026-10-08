@@ -123,6 +123,7 @@ End Class
 
 Public Class Drawing
     Private ReadOnly pairs As List(Of Pair)
+    Private ReadOnly sourceBytes As Byte()
     Private ReadOnly textEncoding As Encoding
     Private ReadOnly entities As New List(Of Entity)
     Private ReadOnly firstEntity As Integer
@@ -132,7 +133,8 @@ Public Class Drawing
 
     Public Sub New(path As String)
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
-        Dim bytes = File.ReadAllBytes(path)
+        Dim bytes = ReadInputBytes(path)
+        sourceBytes = bytes
         If Encoding.ASCII.GetString(bytes.Take(22).ToArray()).StartsWith("AutoCAD Binary DXF") Then Throw New InvalidDataException("Binaarne DXF ei ole toetatud. Salvesta ASCII DXF-ina.")
         Dim header = Encoding.ASCII.GetString(bytes.Take(4096).ToArray())
         Dim version = Regex.Match(header, "AC(\d{4})")
@@ -163,6 +165,26 @@ Public Class Drawing
         Next
         Analyze()
     End Sub
+
+    Private Shared Function ReadInputBytes(path As String) As Byte()
+        Try
+            ' CAD programs may keep a writable handle open while allowing reads.
+            ' The reader must also allow that existing handle's write access.
+            Using input As New FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
+                Dim initialLength = input.Length
+                Dim initialWrite = File.GetLastWriteTimeUtc(path)
+                Using snapshot As New MemoryStream()
+                    input.CopyTo(snapshot)
+                    If input.Length <> initialLength OrElse snapshot.Length <> initialLength OrElse File.GetLastWriteTimeUtc(path) <> initialWrite Then
+                        Throw New IOException("DXF-fail muutus lugemise ajal. Oota salvestamise lõppu ja vali joonis uuesti.")
+                    End If
+                    Return snapshot.ToArray()
+                End Using
+            End Using
+        Catch ex As IOException When (ex.HResult And &HFFFF) = 32 OrElse (ex.HResult And &HFFFF) = 33
+            Throw New IOException("DXF-fail on teises programmis lukustatud: " & System.IO.Path.GetFileName(path) & ". Sulge joonis seda kasutavas programmis ja proovi uuesti.", ex)
+        End Try
+    End Function
 
     Public Shared Function PlainText(raw As String) As String
         Dim s = raw.Replace("\P", vbLf).Replace("\~", " ")
@@ -270,10 +292,11 @@ Public Class Drawing
         Return value
     End Function
     Public Function Export(folder As String, prefix As String, Optional includeLabels As Boolean = False) As List(Of String)
+        prefix = prefix.Trim()
         If prefix <> "" Then SafeName(prefix)
         Dim plans As New List(Of (Part As Part, Path As String))
         For Each p In Parts.Where(Function(x) x.Status = "Valmis")
-            Dim filename = SafeName(prefix & p.Name & "_" & p.Quantity.ToString() & "TK") & ".dxf"
+            Dim filename = SafeName(If(prefix = "", p.Name, prefix & p.Name & "_" & p.Quantity.ToString() & "TK")) & ".dxf"
             Dim target = Path.Combine(Path.GetFullPath(folder), p.Thickness & "mm", filename)
             Dim occurrence = 1
             While plans.Any(Function(item) String.Equals(item.Path, target, StringComparison.OrdinalIgnoreCase))
@@ -284,20 +307,38 @@ Public Class Drawing
             plans.Add((p, target))
         Next
         If plans.Count = 0 Then Throw New InvalidOperationException("Salvestamiseks pole ühtegi üheselt tuvastatud detaili.")
+        Dim sourceDocument As netDxf.DxfDocument = Nothing
+        If entities.Any(Function(e) e.Value(5) <> "") Then
+            Using source As New MemoryStream(sourceBytes, False)
+                sourceDocument = netDxf.DxfDocument.Load(source)
+            End Using
+            If sourceDocument Is Nothing Then Throw New InvalidDataException("DXF-i CAD-struktuuri ei saanud lugeda. Salvesta algjoonis CAD-programmis uuesti ASCII DXF-ina.")
+        End If
         Dim written As New List(Of String)
         Try
             For Each plan In plans
                 Directory.CreateDirectory(Path.GetDirectoryName(plan.Path))
-                Using stream As New FileStream(plan.Path, FileMode.CreateNew, FileAccess.Write)
+                Dim document As New netDxf.DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)
+                If sourceDocument IsNot Nothing Then document.DrawingVariables.InsUnits = sourceDocument.DrawingVariables.InsUnits
+                For Each e In plan.Part.Geometry
+                    document.Entities.Add(CopyCadEntity(e, sourceDocument))
+                Next
+                If includeLabels Then document.Entities.Add(CopyCadEntity(plan.Part.Label, sourceDocument))
+                document.Viewport.ViewCenter = New netDxf.Vector2((plan.Part.Bounds.MinX + plan.Part.Bounds.MaxX) / 2, (plan.Part.Bounds.MinY + plan.Part.Bounds.MaxY) / 2)
+                document.Viewport.ViewHeight = Math.Max(1, Math.Max(plan.Part.Bounds.MaxY - plan.Part.Bounds.MinY, (plan.Part.Bounds.MaxX - plan.Part.Bounds.MinX) / document.Viewport.ViewAspectRatio) * 1.2)
+                ' CreateNew keeps the no-overwrite guarantee even when another
+                ' process creates a destination after the initial preflight.
+                Using stream As New FileStream(plan.Path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None)
                     written.Add(plan.Path)
-                    Using writer As New StreamWriter(stream, textEncoding)
-                        ' Keep HEADER/TABLES/BLOCKS, but omit source OBJECTS dictionaries
-                        ' that reference entities excluded from this individual drawing.
-                        WritePairs(writer, ExportPreamble())
-                        For Each e In plan.Part.Geometry : WritePairs(writer, e.Data) : Next
-                        If includeLabels Then WritePairs(writer, plan.Part.Label.Data)
-                        WritePairs(writer, New Pair() {New Pair(0, "ENDSEC"), New Pair(0, "EOF")})
+                    Using serialized As New MemoryStream()
+                        If Not document.Save(serialized, False) Then Throw New IOException("DXF-i salvestamine ebaõnnestus: " & plan.Path)
+                        Dim outputBytes = NormalizeRasterOwner(serialized.ToArray())
+                        stream.Write(outputBytes, 0, outputBytes.Length)
                     End Using
+                    stream.Position = 0
+                    Dim reopened = netDxf.DxfDocument.Load(stream)
+                    Dim expectedCount = plan.Part.Geometry.Count + If(includeLabels, 1, 0)
+                    If reopened Is Nothing OrElse reopened.Entities.All.Count() <> expectedCount Then Throw New InvalidDataException("Loodud DXF-i taasavamise kontroll ebaõnnestus: " & plan.Path)
                 End Using
             Next
         Catch
@@ -306,30 +347,77 @@ Public Class Drawing
         End Try
         Return written
     End Function
-    Private Function ExportPreamble() As List(Of Pair)
-        Dim result As New List(Of Pair)
-        Dim i = 0
-        While i < firstEntity
-            If pairs(i).Code = 0 AndAlso {"BLOCK_RECORD", "BLOCK"}.Contains(pairs(i).Value.Trim()) Then
-                Dim finish = i + 1
-                While finish < firstEntity AndAlso pairs(finish).Code <> 0 : finish += 1 : End While
-                Dim blockName = pairs.Skip(i).Take(finish - i).Where(Function(p) p.Code = 2).Select(Function(p) p.Value.Trim()).FirstOrDefault("")
-                If blockName.StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase) AndAlso blockName <> "*Paper_Space" Then
-                    If pairs(i).Value.Trim() = "BLOCK" Then
-                        While finish < firstEntity AndAlso Not (pairs(finish).Code = 0 AndAlso pairs(finish).Value.Trim() = "ENDBLK") : finish += 1 : End While
-                        finish += 1
-                        While finish < firstEntity AndAlso pairs(finish).Code <> 0 : finish += 1 : End While
-                    End If
-                    i = finish : Continue While
-                End If
+    Private Shared Function NormalizeRasterOwner(data As Byte()) As Byte()
+        ' netDxf 2023.11.10 points RASTERVARIABLES at the image dictionary,
+        ' although ACAD_IMAGE_VARS belongs to the root dictionary. Derive the
+        ' owner from that dictionary entry rather than hard-coding handles.
+        ' Latin1 is a byte-preserving mapping: only ASCII handle values change.
+        Dim lines = Encoding.Latin1.GetString(data).Split(ChrW(10))
+        Dim owner As String = Nothing, raster As String = Nothing
+        Dim objects As New List(Of (Start As Integer, Finish As Integer))
+        Dim start = -1
+        For i = 0 To lines.Length - 2 Step 2
+            If lines(i).Trim() = "0" Then
+                If start >= 0 Then objects.Add((start, i))
+                start = i
             End If
-            result.Add(pairs(i)) : i += 1
-        End While
+        Next
+        If start >= 0 Then objects.Add((start, lines.Length - 1))
+        For Each obj In objects
+            If lines(obj.Start + 1).Trim() <> "DICTIONARY" Then Continue For
+            Dim handle As String = Nothing
+            For i = obj.Start To obj.Finish - 2 Step 2
+                If lines(i).Trim() = "5" Then handle = lines(i + 1).Trim()
+            Next
+            For i = obj.Start To obj.Finish - 4 Step 2
+                If lines(i).Trim() = "3" AndAlso lines(i + 1).Trim() = "ACAD_IMAGE_VARS" AndAlso {"350", "360"}.Contains(lines(i + 2).Trim()) Then
+                    owner = handle : raster = lines(i + 3).Trim()
+                End If
+            Next
+        Next
+        If owner IsNot Nothing Then
+            For Each obj In objects
+                If lines(obj.Start + 1).Trim() <> "RASTERVARIABLES" Then Continue For
+                Dim handle As String = Nothing, ownerIndex = -1
+                For i = obj.Start To obj.Finish - 2 Step 2
+                    If lines(i).Trim() = "5" Then handle = lines(i + 1).Trim()
+                    If lines(i).Trim() = "330" Then ownerIndex = i + 1
+                Next
+                If handle = raster AndAlso ownerIndex >= 0 Then lines(ownerIndex) = owner & If(lines(ownerIndex).EndsWith(vbCr), vbCr, "")
+            Next
+        End If
+        Return Encoding.Latin1.GetBytes(String.Join(vbLf, lines))
+    End Function
+
+    Private Shared Function CopyCadEntity(e As Entity, source As netDxf.DxfDocument) As netDxf.Entities.EntityObject
+        If source IsNot Nothing Then
+            Dim original = TryCast(source.GetObjectByHandle(e.Value(5)), netDxf.Entities.EntityObject)
+            If original Is Nothing Then Throw New InvalidDataException("DXF-objekti ei leitud: " & e.Value(5))
+            Return DirectCast(original.Clone(), netDxf.Entities.EntityObject)
+        End If
+        ' Small ASCII drawings without handles can still be exported. The CAD
+        ' library generates valid handles, owners, tables and layout objects.
+        Dim result As netDxf.Entities.EntityObject
+        Dim position As New netDxf.Vector3(e.Number(10), e.Number(20), e.Number(30))
+        Select Case e.Kind
+            Case "LINE"
+                result = New netDxf.Entities.Line(position, New netDxf.Vector3(e.Number(11), e.Number(21), e.Number(31)))
+            Case "ARC"
+                result = New netDxf.Entities.Arc(position, e.Number(40), e.Number(50), e.Number(51))
+            Case "CIRCLE"
+                result = New netDxf.Entities.Circle(position, e.Number(40))
+            Case "LWPOLYLINE"
+                Dim vertices = e.Ends().Select(Function(p) New netDxf.Vector2(p.X, p.Y))
+                result = New netDxf.Entities.Polyline2D(vertices, (CInt(e.Number(70)) And 1) = 1) With {.Elevation = e.Number(38)}
+            Case "TEXT"
+                result = New netDxf.Entities.Text(e.Value(1), position, e.Number(40, 2.5))
+            Case "MTEXT"
+                Dim text = String.Concat(e.Data.Where(Function(item) item.Code = 1 OrElse item.Code = 3).Select(Function(item) item.Value))
+                result = New netDxf.Entities.MText(text, position, e.Number(40, 2.5), e.Number(41))
+            Case Else
+                Throw New InvalidDataException("Toetamata CAD-objekt: " & e.Kind)
+        End Select
+        result.Layer = New netDxf.Tables.Layer(e.Value(8, "0"))
         Return result
     End Function
-    Private Shared Sub WritePairs(writer As TextWriter, data As IEnumerable(Of Pair))
-        For Each p In data
-            writer.WriteLine(p.Code.ToString(CultureInfo.InvariantCulture)) : writer.WriteLine(p.Value)
-        Next
-    End Sub
 End Class

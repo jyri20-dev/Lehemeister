@@ -7,7 +7,7 @@ Windowsi töölauaprogramm, mis eraldab ühelt ASCII DXF-jooniselt detailid ning
 1. Paki `DxfSorter-Windows.zip` lahti ja käivita `DxfSorter.App.exe` Windows 10/11 64-bit arvutis. Kaasas on .NET käituskeskkond.
 2. Vajuta **Vali DXF…** ja vali algne mitme detailiga joonis.
 3. Vajuta **Vali kaust…** ja vali salvestamise põhikaust.
-4. Sisesta nime eesliide, näiteks `EM2746_`.
+4. Sisesta nime eesliide, näiteks `EM2746_`. Tühja eesliite korral salvestatakse ainult detaili nimi, näiteks `5131+B.dxf`.
 5. Vaata leitud detailide tabelit ning teateid. Vajuta **Salvesta detailid**.
 
 Näide: joonise `PART_NAME=5131+B`, `QUANTITY=2`, `THICKNESS=5` annab faili:
@@ -22,7 +22,7 @@ Valitud kaust/
     ...
 ```
 
-Kogus lisatakse failinimesse; geomeetriat ei paljundata koguse jagu. Paksused võetakse jooniselt, need ei ole ette määratud. Ka kümnendpaksus (nt `2.5mm`) on toetatud. Infotekstid eemaldatakse väljundist vaikimisi; soovi korral märgi nende lisamise valik. Koordinaadid, ühikud, kihid ja geomeetria säilitatakse, detaile ei nihutata nullpunkti.
+Eesliite kasutamisel lisatakse kogus failinimesse; geomeetriat ei paljundata koguse jagu. Paksused võetakse jooniselt, need ei ole ette määratud. Ka kümnendpaksus (nt `2.5mm`) on toetatud. Infotekstid eemaldatakse väljundist vaikimisi; soovi korral märgi nende lisamise valik. Koordinaadid, ühikud, kihid ja geomeetria säilitatakse, detaile ei nihutata nullpunkti.
 
 Olemasolevaid faile ei kirjutata üle. Korduv sama nimi salvestatakse eraldi lisandiga `_joonis2`, `_joonis3` jne, näiteks `EM2746_0059_8TK_joonis2.dxf`. Koguseid automaatselt ei liideta, sest joonisel võib sama detail korduda erineva geomeetria või kogusega. Uue ekspordi jaoks vali tühi sihtkaust.
 
@@ -33,7 +33,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 Projektid:
 
 - `DxfSorter.App`: eestikeelne Windows Forms kasutajaliides, Visual Basic.
-- `DxfSorter.Core`: DXF lugemine, detailide leidmine ja eksport, Visual Basic; väliseid CAD-pakette ei vaja.
+- `DxfSorter.Core`: DXF lugemine, detailide leidmine ja eksport, Visual Basic; DXF kirjutamiseks kasutatakse MIT litsentsiga netDxf 2023.11.10 teeki (NuGet taastab automaatselt).
 - `DxfSorter.Checks`: käsurea kontroll tegeliku DXF-joonisega.
 
 ```powershell
@@ -48,7 +48,7 @@ Detaili metaandmed peavad olema ühes TEXT/MTEXT objektis kujul `PART_NAME=...`,
 
 See lahendus sobib kaasas olnud joonise laadile, kus detailid on üksteisest eraldi. See ei ole universaalne pesastatud kontuuride või tihedalt kokku paigutatud detailide tuvastaja: kattuvate piiravate ristkülikute, kontuurist väljas oleva teksti või mitme sildi puhul võib detail jääda eraldamata. Ebaselged seosed kuvatakse tabelis ja neid ei ekspordita. Lahtise või haruneva kontuuri puhul kuvatakse hoiatus, kuid algne geomeetria säilitatakse. Vaata eksporditud joonised CAD-programmis üle enne tootmises kasutamist.
 
-Toetatud: ASCII DXF, tasapinnalised LINE, ARC, CIRCLE ja sirgetest lõikudest LWPOLYLINE. Binaarne DXF, INSERT-plokid, SPLINE, kõverad LWPOLYLINE lõigud ning kaldtasandid annavad selge veateate. Vajadusel kasuta CAD-is Explode/ASCII DXF eksporti. DWG otse ei toetata. Uute erikujuliste jooniste puhul võib eraldusalgoritm vajada täiendamist.
+Toetatud: AutoCAD 2000 või uuem ASCII DXF, tasapinnalised LINE, ARC, CIRCLE ja sirgetest lõikudest LWPOLYLINE. Binaarne DXF, INSERT-plokid, SPLINE, kõverad LWPOLYLINE lõigud ning kaldtasandid annavad selge veateate. Vajadusel kasuta CAD-is Explode/ASCII DXF eksporti. DWG otse ei toetata. Uute erikujuliste jooniste puhul võib eraldusalgoritm vajada täiendamist.
 
 ## Kontrollitud näidis
 
@@ -70,3 +70,28 @@ Windowsis saab sama kontrolli käsitsi käivitada PowerShelliga (väljundkaust p
 $p = Start-Process .\DxfSorter.App.exe -ArgumentList '--smoke-test "C:\joonised\EM2746_5150+B_4TK.dxf" "C:\kontroll\uus-kaust"' -PassThru -Wait
 $p.ExitCode # 0 = edukas; muidu vaata error.log
 ```
+
+## Versioon 1.0.2 — CAD-programmis avatud DXF
+
+Kuvatõmmisel ilmnenud `IOException` tähendas, et teine programm hoidis DXF-faili avatuna. Varasem `File.ReadAllBytes` jagas ainult lugemisõigust ja võis seetõttu konfliktida CAD-programmi olemasoleva kirjutusõigusega failikäepidemega.
+
+Uus lugeja kasutab `FileStream`-i jagamisrežiimiga `FileShare.ReadWrite Or FileShare.Delete`. Kui teine programm lubab lugemist, saab DXF-i avada seda programmi sulgemata. Kui teine programm keelab kogu ligipääsu, näidatakse teadet **Sulge joonis seda kasutavas programmis ja proovi uuesti**. Lukku ei saa tarkvaraga eirata. Kui faili suurus või muutmisaeg lugemise käigus muutub, katkestatakse laadimine ja palutakse oodata salvestamise lõppu.
+
+Windowsi kontrollid sisaldavad nüüd ka lugemist CAD-laadse avatud kirjutuskäepideme kõrval, täielikult lukustatud faili veateadet ja akna taastumist pärast faili vabastamist. Visual Studio võib silumisseadistuse tõttu erindi hetkel peatuda; **F5** jätkab käivitamist ja laseb programmi veakäsitlusel teadet kuvada. Tavakasutuseks käivita avaldatud EXE või kasuta **Ctrl+F5**.
+
+## Versioon 1.0.2 — AutoCAD LT väljund ja tühi eesliide
+
+Vana eksport kopeeris lähtefaili HEADER/TABLES/BLOCKS sektsioonid, kuid jättis OBJECTS sektsiooni välja. Nii võisid väljundisse jääda puudulikud CAD-seosed. Viga korrati eraldi CAD-lugejaga: vana väljund ei avanenud netDxf-is.
+
+Uus eksport loob iga detaili jaoks tervikliku **AutoCAD 2000 ASCII DXF-i (AC1015)**: uued objektitunnused, tabelid, mudeliruumi ja paigutuse seosed ning OBJECTS sektsioon. Geomeetria kloonitakse algjoonisest, lähtefaili paberiruumi ja abisõnastikke ei kopeerita käsitsi. Vaade keskendatakse detailile. netDxf-i rasterseadistuse omaniku viide korrigeeritakse faili enda sõnastiku järgi. Iga fail taasavatakse enne edukaks märkimist. Sõltumatu `ezdxf`-kontroll kinnitas kõigi 90 faili taasavamise ilma parandusteta ja kõigi 2161 geomeetriaobjekti säilimise. AutoCAD LT ennast pilvemasinas ei ole; kontroll ei tähenda selles rakenduses tehtud avamist.
+
+Nime eesliide **EM2746_** → **EM2746_5131+B_2TK.dxf**. Tühi eesliide → **5131+B.dxf**. Korduvate nimede korral säilivad `_joonis2` jne lisandid. Kasuta vana ekspordi asemel uut tühja väljundkausta.
+
+Sõltumatu kontroll:
+
+```powershell
+python -m pip install ezdxf==1.4.4
+python DxfSorter.Checks/verify_dxf.py Samples/EM2746_5150+B_4TK.dxf "C:\kontroll\uus-kaust"
+```
+
+Kolmanda osapoole litsents: `ThirdParty/netDxf-LICENSE.txt`.

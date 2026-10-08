@@ -17,6 +17,13 @@ jobs:
         run: dotnet build DxfSorter.sln -c Release
       - name: Check parser and export with Estonian culture
         run: dotnet run --project DxfSorter.Checks -c Release -- Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/parser-output" et-EE
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Independently verify all exported DXF files
+        run: |
+          python -m pip install ezdxf==1.4.4
+          python DxfSorter.Checks/verify_dxf.py Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/parser-output"
       - name: Publish standalone Windows program
         run: dotnet publish DxfSorter.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
       - name: Test actual Windows form and published executable
@@ -37,7 +44,7 @@ jobs:
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.0.1
+          name: DxfSorter-Windows-1.0.2
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

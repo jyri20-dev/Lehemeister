@@ -57,7 +57,8 @@ Public Class MainForm
     Inherits Form
     Private ReadOnly source As New TextBox With {.Dock = DockStyle.Fill, .ReadOnly = True}
     Private ReadOnly destination As New TextBox With {.Dock = DockStyle.Fill, .ReadOnly = True}
-    Private ReadOnly prefix As New TextBox With {.Text = "EM2746_", .Dock = DockStyle.Fill}
+    Private ReadOnly prefix As New TextBox With {.PlaceholderText = "Soovi korral, näiteks EM2746_", .Dock = DockStyle.Fill}
+    Private ReadOnly quantityInName As New CheckBox With {.Text = "Lisa failinimesse kogus (_2TK)", .Checked = True, .AutoSize = True}
     Private ReadOnly labels As New CheckBox With {.Text = "Lisa DXF-faili ka detaili infotekst", .AutoSize = True}
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AutoGenerateColumns = False, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill}
     Private ReadOnly status As New TextBox With {.Multiline = True, .ReadOnly = True, .Dock = DockStyle.Fill, .ScrollBars = ScrollBars.Vertical}
@@ -66,12 +67,12 @@ Public Class MainForm
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()
-        Text = "DXF detailide sorteerija 1.0.3" : Size = New Size(1050, 720) : MinimumSize = New Size(750, 500)
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(12)}
+        Text = "DXF detailide sorteerija 1.0.4" : Size = New Size(1050, 720) : MinimumSize = New Size(750, 500)
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 8, .Padding = New Padding(12)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 140))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 150))
-        For i = 0 To 3 : layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 38)) : Next
+        For i = 0 To 4 : layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 38)) : Next
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 45))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 100))
@@ -80,12 +81,13 @@ Public Class MainForm
         Dim browse As New Button With {.Text = "Vali kaust…", .AutoSize = True}
         layout.Controls.Add(New Label With {.Text = "Salvestuskaust", .AutoSize = True}, 0, 1)
         layout.Controls.Add(destination, 1, 1) : layout.Controls.Add(browse, 2, 1)
-        layout.Controls.Add(New Label With {.Text = "Nime eesliide", .AutoSize = True}, 0, 2)
+        layout.Controls.Add(New Label With {.Text = "Nime eesliide (valikuline)", .AutoSize = True}, 0, 2)
         layout.Controls.Add(prefix, 1, 2)
-        layout.Controls.Add(labels, 1, 3)
-        layout.Controls.Add(grid, 0, 4) : layout.SetColumnSpan(grid, 3)
-        layout.Controls.Add(save, 1, 5)
-        layout.Controls.Add(status, 0, 6) : layout.SetColumnSpan(status, 3)
+        layout.Controls.Add(quantityInName, 1, 3)
+        layout.Controls.Add(labels, 1, 4)
+        layout.Controls.Add(grid, 0, 5) : layout.SetColumnSpan(grid, 3)
+        layout.Controls.Add(save, 1, 6)
+        layout.Controls.Add(status, 0, 7) : layout.SetColumnSpan(status, 3)
         For Each column In New String() {"Name", "Quantity", "Thickness", "EntityCount", "Status"}
             Dim titles = New Dictionary(Of String, String) From {{"Name", "Detail"}, {"Quantity", "Kogus (TK)"}, {"Thickness", "Paksus (mm)"}, {"EntityCount", "Objekte"}, {"Status", "Kontroll"}}
             grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column, .HeaderText = titles(column)})
@@ -161,10 +163,10 @@ Public Class MainForm
             Dim drawing = current
             Dim skipped = drawing.Parts.Where(Function(p) p.Status <> "Valmis").Count()
             If skipped > 0 AndAlso MessageBox.Show(Me, $"{skipped} detaili jääb vea tõttu salvestamata. Kas salvestada ülejäänud?", "Kontrolli detaile", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
-            Dim folder = destination.Text, namePrefix = prefix.Text, include = labels.Checked
+            Dim folder = destination.Text, namePrefix = prefix.Text, include = labels.Checked, includeQuantity = quantityInName.Checked
             SetBusy(True)
             Try
-                Dim files = Await Task.Run(Function() drawing.Export(folder, namePrefix, include))
+                Dim files = Await Task.Run(Function() drawing.Export(folder, namePrefix, include, includeQuantity))
                 status.Text = $"Salvestatud {files.Count} DXF-faili kausta {folder}." & Environment.NewLine & $"Salvestamata detaile: {skipped}." & Environment.NewLine & String.Join(Environment.NewLine, drawing.Warnings)
             Finally
                 SetBusy(False)

@@ -23,7 +23,7 @@ Module Program
             Dim partIndex = files.IndexOf(exportedPath)
             If reopened.Entities.All.Count() <> drawing.Parts(partIndex).EntityCount Then Throw New Exception("Taasavatud geomeetria arv ei klapi")
         Next
-        Dim noPrefixFiles = drawing.Export(args(1) & "-no-prefix", "")
+        Dim noPrefixFiles = drawing.Export(args(1) & "-no-prefix", "", includeQuantity:=False)
         Dim labelFiles = drawing.Export(args(1) & "-with-labels", "EM2746_", True)
         For i = 0 To drawing.Parts.Count - 1
             Dim name = Path.GetFileNameWithoutExtension(noPrefixFiles(i))

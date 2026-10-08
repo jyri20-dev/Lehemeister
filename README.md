@@ -7,7 +7,7 @@ Windowsi töölauaprogramm, mis eraldab ühelt ASCII DXF-jooniselt detailid ning
 1. Paki `DxfSorter-Windows.zip` lahti ja käivita `DxfSorter.App.exe` Windows 10/11 64-bit arvutis. Kaasas on .NET käituskeskkond.
 2. Vajuta **Vali DXF…** ja vali algne mitme detailiga joonis.
 3. Vajuta **Vali kaust…** ja vali salvestamise põhikaust.
-4. Sisesta nime eesliide, näiteks `EM2746_`. Tühja eesliite korral salvestatakse ainult detaili nimi, näiteks `5131+B.dxf`.
+4. Nime eesliite väli on alguses tühi. Soovi korral sisesta enda eesliide, näiteks `EM2746_`. Linnuke **Lisa failinimesse kogus (_2TK)** määrab, kas kogus lisatakse nime lõppu. Ainult detailinime saamiseks jäta eesliide tühjaks ja eemalda koguse linnuke.
 5. Vaata leitud detailide tabelit ning teateid. Vajuta **Salvesta detailid**.
 
 Näide: joonise `PART_NAME=5131+B`, `QUANTITY=2`, `THICKNESS=5` annab faili:
@@ -116,3 +116,16 @@ Kõik **35 positsiooni** eraldati; väljundites on **85 lõikekontuuri objekti**
 dotnet run --project DxfSorter.Checks -- "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "C:\kontroll\positsioonid" et-EE
 python DxfSorter.Checks/verify_dxf.py "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "C:\kontroll\positsioonid" Samples/position-table.expected.json
 ```
+
+## Versioon 1.0.4 — kogus failinimes valikuliselt
+
+Nime eesliite väli on vaikimisi tühi; kasutaja saab selle ise sisestada. Uus linnuke **Lisa failinimesse kogus (_2TK)** on vaikimisi sisse lülitatud. See toimib eesliitest sõltumatult:
+
+| Eesliide | Koguse linnuke | Failinimi |
+| --- | --- | --- |
+| `EM2746_` | Sees | `EM2746_5131+B_2TK.dxf` |
+| `EM2746_` | Väljas | `EM2746_5131+B.dxf` |
+| Tühi | Sees | `5131+B_2TK.dxf` |
+| Tühi | Väljas | `5131+B.dxf` |
+
+Koguse lugemine jooniselt ja tabelis näitamine jätkub mõlema valikuga. Paksusekaustad ja DXF-geomeetria ei sõltu sellest valikust. Korduvate failinimede eristamiseks säilib `_joonis2` jne lisand.

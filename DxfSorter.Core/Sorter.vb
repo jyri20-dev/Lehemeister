@@ -339,12 +339,13 @@ Public Partial Class Drawing
         If Regex.IsMatch(value, "^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", RegexOptions.IgnoreCase) Then Throw New ArgumentException("Windowsi reserveeritud failinimi.")
         Return value
     End Function
-    Public Function Export(folder As String, prefix As String, Optional includeLabels As Boolean = False) As List(Of String)
+    Public Function Export(folder As String, prefix As String, Optional includeLabels As Boolean = False, Optional includeQuantity As Boolean = True) As List(Of String)
         prefix = prefix.Trim()
         If prefix <> "" Then SafeName(prefix)
         Dim plans As New List(Of (Part As Part, Path As String))
         For Each p In Parts.Where(Function(x) x.Status = "Valmis")
-            Dim filename = SafeName(If(prefix = "", p.Name, prefix & p.Name & "_" & p.Quantity.ToString() & "TK")) & ".dxf"
+            Dim suffix = If(includeQuantity, "_" & p.Quantity.ToString() & "TK", "")
+            Dim filename = SafeName(prefix & p.Name & suffix) & ".dxf"
             Dim target = Path.Combine(Path.GetFullPath(folder), p.Thickness & "mm", filename)
             Dim occurrence = 1
             While plans.Any(Function(item) String.Equals(item.Path, target, StringComparison.OrdinalIgnoreCase))

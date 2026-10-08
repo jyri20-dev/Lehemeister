@@ -3,11 +3,23 @@ Imports System.IO
 Imports System.Text.RegularExpressions
 
 Public Partial Class Drawing
-    Private Shared ReadOnly PositionPattern As New Regex("(?<![\p{L}\p{Nd}])(?:Поз(?:иция)?|Pos(?:ition)?)\.?\s*[:=]?\s*(\d+(?:[/._]\d+)*[\p{L}]?)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
-    Private Shared ReadOnly ThicknessPattern As New Regex("(?<![\p{L}\p{Nd}_])(?:THICKNESS|ТОЛЩИНА|S|С)\s*[:=]\s*(\d+(?:[.,]\d+)?)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
-    Private Shared ReadOnly QuantityPattern As New Regex("(?<![\d.,])([0-9]+)\s*(?:шт\.?|TK|pcs\.?)(?=\s|$|[.,;])", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
-
-    Private Shared ReadOnly NamedQuantityPattern As New Regex("(?:QUANTITY|QTY|КОЛ-?ВО|КОЛИЧЕСТВО)\s*[:=]\s*(\d+)\s*(?=\r?\n|$)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+    ' Keep keywords explicit: arbitrary drawing text must not become a part label.
+    ' Longer words come before abbreviations; Unicode boundaries prevent substring matches.
+    Private Const PositionKeywords As String = "POSITSIOON|POSITION|POSITIO|ПОЗИЦИЯ|ПОЗИЦІЯ|ПОЗИЦ|POZĪCIJA|POZICIJA|POZYCJA|ПОЗ|POZ|POS"
+    Private Const ThicknessKeywords As String = "THICKNESS|PAKSUS|ТОЛЩИНА|ТОЛЩ|ТОВЩИНА|DICKE|STÄRKE|STAERKE|PAKSUUS|VAHVUUS|TJOCKLEK|BIEZUMS|STORIS|GRUBOŚĆ|GRUBOSC"
+    Private Const QuantityKeywords As String = "QUANTITY|Q['’]?TY|KOGUS|КОЛИЧЕСТВО|КОЛ\s*[-.]?\s*ВО|КІЛЬКІСТЬ|ANZAHL|MENGE|MÄÄRÄ|MAARA|LUKUMÄÄRÄ|ANTAL|DAUDZUMS|SKAITS|KIEKIS|ILOŚĆ|ILOSC"
+    Private Const QuantityUnits As String = "TÜKKI|TÜKK|TUKKI|TUKK|TK|ШТУКИ|ШТУКА|ШТУК|ШТ|PCS|PC|PIECES|PIECE|STÜCK|STUECK|STK|KPL|ST|GAB|VNT|SZT"
+    Private Const NumericValue As String = "[+\-−]?[0-9]+(?:[.,][0-9]+)?"
+    Private Const NumericEnd As String = "(?![\p{L}\p{Nd}\p{M}.,/+\-−_])"
+    Private Const QuantityKey As String = "(?<![\p{L}\p{Nd}\p{M}_])(?:" & QuantityKeywords & ")\.?(?:\s*[:=]\s*|\s+)"
+    Private Const ThicknessKey As String = "(?<![\p{L}\p{Nd}\p{M}_])(?:(?:" & ThicknessKeywords & ")\.?(?:\s*[:=]\s*|\s+)|(?:S|С)\s*[:=]\s*)"
+    Private Const LabelOptions As RegexOptions = RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant
+    Private Shared ReadOnly PositionPattern As New Regex("(?<![\p{L}\p{Nd}\p{M}_])(?:" & PositionKeywords & ")\.?\s*[:=]?\s*(?:(?:NR|NO|N)\.?\s*|[№#]\s*)?([0-9]+(?:[/._-][0-9]+)*[\p{L}]?)(?![\p{L}\p{Nd}\p{M}]|[/._+\-][\p{L}\p{Nd}\p{M}])", LabelOptions)
+    Private Shared ReadOnly ThicknessKeyPattern As New Regex(ThicknessKey, LabelOptions)
+    Private Shared ReadOnly ThicknessPattern As New Regex(ThicknessKey & "(" & NumericValue & ")(?:\s*(?:MM|ММ))?" & NumericEnd & "(?!\s*(?:(?:IN(?:CH(?:ES)?)?|CM|СМ|M|М)\b|[""″]))", LabelOptions)
+    Private Shared ReadOnly QuantityPattern As New Regex("(?<![\p{L}\p{Nd}\p{M}.,+\-−])(" & NumericValue & ")\s*(?:" & QuantityUnits & ")\.?(?![\p{L}\p{Nd}\p{M}_])", LabelOptions)
+    Private Shared ReadOnly NamedQuantityKeyPattern As New Regex(QuantityKey, LabelOptions)
+    Private Shared ReadOnly NamedQuantityPattern As New Regex(QuantityKey & "(" & NumericValue & ")" & NumericEnd, LabelOptions)
 
     Private Shared Function EntityText(e As Entity) As String
         Return PlainText(String.Concat(e.Data.Where(Function(item) item.Code = 1 OrElse item.Code = 3).Select(Function(item) item.Value)))
@@ -15,14 +27,16 @@ Public Partial Class Drawing
     Private Shared Function TryParseThickness(text As String, ByRef thickness As String) As Boolean
         thickness = Nothing
         Dim values As New List(Of Decimal)
-        For Each match As Match In ThicknessPattern.Matches(text)
+        Dim matches = ThicknessPattern.Matches(text)
+        If ThicknessKeyPattern.Matches(text).Count <> matches.Count Then Return False
+        For Each match As Match In matches
             Dim value As Decimal
             If Not Decimal.TryParse(match.Groups(1).Value.Replace(",", "."), NumberStyles.Number, CultureInfo.InvariantCulture, value) OrElse value <= 0 Then Return False
             values.Add(value)
         Next
         Dim distinct = values.Distinct().ToList()
         If distinct.Count > 1 Then Return False
-        If distinct.Count = 1 Then thickness = distinct(0).ToString("0.###", CultureInfo.InvariantCulture)
+        If distinct.Count = 1 Then thickness = distinct(0).ToString("0.############################", CultureInfo.InvariantCulture)
         Return True
     End Function
     Private Shared Function ParseThickness(text As String) As String
@@ -33,7 +47,9 @@ Public Partial Class Drawing
     Private Shared Function TryParseQuantity(text As String, ByRef quantity As Integer) As Boolean
         quantity = 0
         Dim values As New List(Of Integer)
-        For Each match As Match In QuantityPattern.Matches(text).Cast(Of Match)().Concat(NamedQuantityPattern.Matches(text).Cast(Of Match)())
+        Dim namedMatches = NamedQuantityPattern.Matches(text)
+        If NamedQuantityKeyPattern.Matches(text).Count <> namedMatches.Count Then Return False
+        For Each match As Match In QuantityPattern.Matches(text).Cast(Of Match)().Concat(namedMatches.Cast(Of Match)())
             Dim value As Integer
             If Not Integer.TryParse(match.Groups(1).Value, value) OrElse value <= 0 Then Return False
             values.Add(value)
@@ -61,11 +77,14 @@ Public Partial Class Drawing
     Private Sub AnalyzePositionDrawing()
         Dim texts = entities.Where(Function(e) {"TEXT", "MTEXT"}.Contains(e.Kind) AndAlso e.Value(67) <> "1").ToList()
         For Each label In texts
-            Dim text = EntityText(label), match = PositionPattern.Match(text)
-            If Not match.Success Then Continue For
-            Dim p As New Part With {.Name = match.Groups(1).Value.Replace("/", "-"), .Label = label}
+            Dim text = EntityText(label)
+            Dim names = PositionPattern.Matches(text).Cast(Of Match)().Select(Function(match) match.Groups(1).Value.Replace("/", "-")).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            If names.Count = 0 Then Continue For
+            Dim p As New Part With {.Name = names(0), .Label = label}
             Dim quantity As Integer, thickness As String = Nothing
-            If Not TryParseQuantity(text, quantity) Then
+            If names.Count > 1 Then
+                p.Status = "Ühes infotekstis on vastuolulised positsioonid"
+            ElseIf Not TryParseQuantity(text, quantity) Then
                 p.Status = "Positsiooni kogus puudub, on vigane või vastuoluline"
             ElseIf Not TryParseThickness(text, thickness) Then
                 p.Status = "Positsiooni paksus on vigane või vastuoluline"
@@ -75,7 +94,7 @@ Public Partial Class Drawing
             End If
             Parts.Add(p)
         Next
-        If Parts.Count = 0 Then Throw New InvalidDataException("Ei leitud PART_NAME ega Pos/Поз. detailimärkeid. Toetatud on ka S=paksus ja kogus шт./TK/pcs.")
+        If Parts.Count = 0 Then Throw New InvalidDataException("Ei leitud PART_NAME ega positsioonimärkeid (nt Positsioon, Pos, Position, Поз., Позиция). Kogus ja paksus peavad olema märgitud, nt Kogus=2 ja Paksus=5 või 2шт. ja S=5.")
         Dim frames = entities.Where(Function(e) e.Value(67) <> "1" AndAlso IsTableRectangle(e)).ToList()
         Dim headers = texts.Where(Function(e) Not PositionPattern.IsMatch(EntityText(e)) AndAlso ThicknessPattern.IsMatch(EntityText(e))).ToList()
         Dim regions As New Dictionary(Of Part, Box)
@@ -121,6 +140,16 @@ Public Partial Class Drawing
                 Dim layer = e.Value(8, "0")
                 If Not scores.ContainsKey(layer) Then scores(layer) = 0
                 scores(layer) += 1
+            Next
+            ' A separate layer may contain a LINE/ARC outer contour, not a
+            ' closed polyline. Count its closed loops too, or a hole-only layer
+            ' could win and silently discard the outer shape.
+            Dim lineLayers = entities.Where(Function(e) {"LINE", "ARC"}.Contains(e.Kind) AndAlso e.Value(67) <> "1" AndAlso Not e.Value(8, "0").Equals(frameByPart(entry.Key).Value(8, "0"), StringComparison.OrdinalIgnoreCase) AndAlso entry.Value.Contains(e.Bounds())).GroupBy(Function(e) e.Value(8, "0"), StringComparer.OrdinalIgnoreCase)
+            For Each layerGroup In lineLayers
+                Dim closed = ClosedLineArcCount(layerGroup.ToList())
+                If closed = 0 Then Continue For
+                If Not scores.ContainsKey(layerGroup.Key) Then scores(layerGroup.Key) = 0
+                scores(layerGroup.Key) += closed
             Next
         Next
         ' Multiple contour layers can separate the outer outline from its holes.
@@ -173,6 +202,27 @@ Public Partial Class Drawing
             Warnings.Add("Korduv positsioon " & duplicate.First().Name & ": salvestatakse eraldi joonised; koguseid ei liideta.")
         Next
     End Sub
+    Private Shared Function ClosedLineArcCount(geometry As List(Of Entity)) As Integer
+        Dim parent = Enumerable.Range(0, geometry.Count).ToArray()
+        Dim ends = geometry.Select(Function(e) e.Ends()).ToList()
+        For i = 0 To geometry.Count - 1
+            For j = 0 To i - 1
+                Dim firstEnds = ends(i), secondEnds = ends(j)
+                If firstEnds.Any(Function(p) secondEnds.Any(Function(q) Math.Abs(p.X - q.X) <= 0.01 AndAlso Math.Abs(p.Y - q.Y) <= 0.01)) Then parent(Root(parent, i)) = Root(parent, j)
+            Next
+        Next
+        Dim count = 0
+        For Each group In Enumerable.Range(0, geometry.Count).GroupBy(Function(i) Root(parent, i))
+            Dim objects = group.Select(Function(i) geometry(i)).ToList()
+            If objects.Count < 2 OrElse Not IsClosed(objects) Then Continue For
+            Dim bounds As New Box
+            For Each item In objects : bounds.Add(item.Bounds()) : Next
+            ' The frame layer was excluded by the caller. A contour touching
+            ' the cell border on another layer must not lose its outer shape.
+            If bounds.Area > 0 Then count += 1
+        Next
+        Return count
+    End Function
     Private Function ColumnThickness(region As Box, headers As List(Of Entity)) As String
         Dim matches As New List(Of String)
         For Each header In headers.Where(Function(e) e.Position.Y > region.MaxY)

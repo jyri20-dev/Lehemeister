@@ -1,6 +1,6 @@
 # DXF ja STEP detailide sorteerija — Visual Basic / Visual Studio
 
-Windowsi töölauaprogramm, mis eraldab ühelt ASCII DXF-jooniselt detailid ning salvestab need paksuse järgi kaustadesse. STEP-vaade eraldab 3D-koostust detailid ja alamkoostud nimedega ning koostab koguste tabeli. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. AutoCADi paigaldus pole vajalik.
+Windowsi töölauaprogramm, mis eraldab ühelt ASCII DXF-jooniselt detailid ning salvestab need paksuse järgi kaustadesse. STEP-vaade eraldab 3D-koostust detailid ja alamkoostud nimedega ning koostab koguste tabeli. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. Kontuuride parandaja analüüsib lahtisi otsi ning lisab väikestele, üheselt sobivatele vahedele ühendusjooned. AutoCADi paigaldus pole vajalik.
 
 ## Valmis programmi kasutamine
 
@@ -190,3 +190,27 @@ GitHub Actionsis on puhastaja Windowsi akna, eelvaate, vigase faili järel jätk
 ## Versioon 1.0.7 — kompaktsem DXF-vaade
 
 Peaakna alumine mitmerealine teatekast on eemaldatud ning detailide tabel kasutab vabanenud ruumi. Joonise lisateated on kättesaadavad tabeli **Kontroll** veerupäise kohal hiirt hoides. Laadimise ja salvestamise vead kuvatakse endiselt veateatena.
+
+## Versioon 1.0.8 — eri keelte märked ja kontuuride parandaja
+
+Positsioonimärked töötavad nüüd eesti, vene, inglise, saksa, soome, rootsi, läti, leedu, poola ja ukraina levinud kirjapiltidega. Näiteks `Positsioon nr. 2`, `Позиция №2`, `Поз.2`, `Position 2`, `Positio 2` ja `Pozycja 2`. Tuvastatakse ka nende keelte koguse- ja paksusemärksõnad, nt `Kogus=2`, `Количество=2`, `Menge=2`, `Paksus=5`, `Толщина=5` ja `Dicke=5`. `PART_NAME` vormingu kogus ja paksus kasutavad sama lugejat. Vaata [keelemärkide juhendit](docs/multilingual-labels.md).
+
+Agentide kontrollis leitud juhtumid parandati: poolikut positsiooninime ega murdarvulist/vigast kogust ei võeta õigeks; vale kohalik paksus ei asendu märkamatult päise paksusega; kümnendpaksuse täpsus säilib. Mitmel kihil olev LINE/ARC-väliskontuur ja auk ei tohi põhjustada ainult augu eksporti. PART_NAME- ja positsioonimärkidega segajoonis annab osalise ekspordi asemel selge veateate.
+
+**Kontuuride parandaja** kasutamine:
+
+1. Vajuta vasakul **Kontuuride parandaja** ja vali ASCII DXF.
+2. Vaata leitud ühenduste tabelit ja eelvaadet. Roheline tähistab lisatavat ühendust; oranž tähistab alles jäävat lahtist otsa. Reale vajutades suurendatakse seda vahet.
+3. Soovi korral vali geomeetriakiht ning muuda suurimat parandatavat vahet ja ühendustäpsust. Väärtused on jooniseühikutes. Vajuta **Analüüsi kontuure**.
+4. Vali salvestuskaust ning vajuta **Salvesta parandatud DXF**. Tulemuseks on `_parandatud.dxf` ja `.parandus.json` aruanne. Algfaili ega olemasolevaid väljundeid ei kirjutata üle.
+
+Parandaja säilitab algsed LINE-, ARC- ja CIRCLE-objektid ning lisab ainult lühikesi LINE-ühendusi. Esimene versioon toetab XY-tasandi nullpaksusega kontuure, sealhulgas R12 DXF-i. Uusi ühendusi ei lisata eri kihtide vahele, liiga suurtele või ebaselgetele vahedele ega läbi olemasoleva geomeetria. Toetamata kontuuriobjektid valitud kihtidel takistavad automaatset parandamist. Alles jäävate lahtiste või harunevate otste puhul kuvatakse osaline tulemus. Kontrolli väljundit oma lõikeprogrammis; **null lahtist otsa tähendab sulgumist valitud ühendustäpsuse piires**, mitte kõigi võimalike CAM-kontrollide läbimist.
+
+Sinu failil `3AFP9464428.dxf` säilisid kõik **454 algobjekti** (276 ARC, 129 LINE, 49 CIRCLE). Vaikeseadetega lisati **7 ühendusjoont**; lahtisi otsi oli **14 → 0** täpsusega `0.00001`. Suurim parandatud vahe oli `0.00465555` jooniseühikut. Lähtefaili ühik on määramata. Sõltumatu ezdxf-kontroll avas väljundi parandusteta ning kinnitas algsete kõverate, aukude ja koordinaatide säilimise.
+
+```powershell
+dotnet run --project DxfSorter.Checks -c Release -- --repair-checks Samples/3AFP9464428.dxf "C:\kontroll\parandatud.dxf"
+python DxfSorter.Checks/verify_repair.py Samples/3AFP9464428.dxf "C:\kontroll\parandatud.dxf"
+```
+
+Täiendusvõimalused ja uuritud avatud lähtekoodiga projektid: [agentide ülevaatus](docs/improvements-review.md).

@@ -8,7 +8,8 @@ Module Program
     Public Sub Main(args As String())
         Dim stepSmoke = args.Length > 0 AndAlso args(0) = "--step-smoke-test"
         Dim cleanerSmoke = args.Length > 0 AndAlso args(0) = "--clean-smoke-test"
-        Dim smoke = stepSmoke OrElse cleanerSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
+        Dim repairSmoke = args.Length > 0 AndAlso args(0) = "--repair-smoke-test"
+        Dim smoke = stepSmoke OrElse cleanerSmoke OrElse repairSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
         AddHandler Application.ThreadException, Sub(sender, e)
                                                    If smoke Then
@@ -26,17 +27,19 @@ Module Program
             Application.SetHighDpiMode(HighDpiMode.SystemAware)
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
-            If stepSmoke OrElse cleanerSmoke Then
+            If stepSmoke OrElse cleanerSmoke OrElse repairSmoke Then
                 If args.Length <> 3 Then Throw New ArgumentException(args(0) & " sisendfail väljundkaust")
-                Dim toolWindow As Form = If(stepSmoke, DirectCast(New StepAssemblyForm(), Form), New DrawingCleanerForm())
+                Dim toolWindow As Form = If(stepSmoke, DirectCast(New StepAssemblyForm(), Form), If(cleanerSmoke, DirectCast(New DrawingCleanerForm(), Form), New ContourRepairForm()))
                 AddHandler toolWindow.Shown, Async Sub(sender, e)
                                                  Try
                                                      If stepSmoke Then
                                                          Await DirectCast(toolWindow, StepAssemblyForm).RunSmokeTestAsync(args(1), args(2))
-                                                     Else
+                                                     ElseIf cleanerSmoke Then
                                                          Await DirectCast(toolWindow, DrawingCleanerForm).RunSmokeTestAsync(args(1), args(2))
+                                                     Else
+                                                         Await DirectCast(toolWindow, ContourRepairForm).RunSmokeTestAsync(args(1), args(2))
                                                      End If
-                                                     File.WriteAllText(Path.Combine(args(2), If(stepSmoke, "step-ui-smoke-pass.txt", "clean-ui-smoke-pass.txt")), "PASS: Windowsi aken, analüüs ja eksport.")
+                                                     File.WriteAllText(Path.Combine(args(2), If(stepSmoke, "step-ui-smoke-pass.txt", If(cleanerSmoke, "clean-ui-smoke-pass.txt", "repair-ui-smoke-pass.txt"))), "PASS: Windowsi aken, analüüs ja eksport.")
                                                      Environment.ExitCode = 0
                                                  Catch ex As Exception
                                                      Diagnostics.Record(args(0) & " Windows UI smoke test", ex)
@@ -89,10 +92,11 @@ Public Class MainForm
     Private ReadOnly open As New Button With {.Text = "Vali DXF…", .AutoSize = True}
     Private ReadOnly stepButton As New Button With {.Text = "STEP-koostud…", .AutoSize = True}
     Private ReadOnly cleanerButton As New Button With {.Text = "Jooniste puhastaja", .AutoSize = True}
+    Private ReadOnly repairButton As New Button With {.Text = "Kontuuride parandaja", .AutoSize = True}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()
-        Text = "CAD töölaud 1.0.7" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.0.8" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 140))
@@ -119,18 +123,20 @@ Public Class MainForm
         Dim workspace As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(18)}
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 205))
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 5, .Padding = New Padding(0, 0, 16, 0)}
+        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6, .Padding = New Padding(0, 0, 16, 0)}
         navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 115))
-        For index = 1 To 3 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
+        For index = 1 To 4 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
         navigation.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         navigation.Controls.Add(New Label With {.Text = "CAD" & Environment.NewLine & "TÖÖLAUD", .Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
         Dim dxfButton As New Button With {.Text = "DXF-detailid", .Dock = DockStyle.Fill, .Tag = "primary"}
         stepButton.Dock = DockStyle.Fill
         cleanerButton.Dock = DockStyle.Fill
+        repairButton.Dock = DockStyle.Fill
         navigation.Controls.Add(dxfButton, 0, 1)
         navigation.Controls.Add(stepButton, 0, 2)
         navigation.Controls.Add(cleanerButton, 0, 3)
-        navigation.Controls.Add(New Label With {.Text = "JOONISED JA KOOSTUD" & Environment.NewLine & Environment.NewLine & "Detailide eraldamine" & Environment.NewLine & "STEP-koostude avamine" & Environment.NewLine & "DXF-ide puhastamine", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 30, 0, 0)}, 0, 4)
+        navigation.Controls.Add(repairButton, 0, 4)
+        navigation.Controls.Add(New Label With {.Text = "JOONISED JA KOOSTUD" & Environment.NewLine & Environment.NewLine & "Detailide eraldamine" & Environment.NewLine & "STEP-koostude avamine" & Environment.NewLine & "DXF-ide puhastamine", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 30, 0, 0)}, 0, 5)
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2}
         content.RowStyles.Add(New RowStyle(SizeType.Absolute, 94))
         content.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
@@ -160,6 +166,12 @@ Public Class MainForm
                                                 window.ShowDialog(Me)
                                             End Using
                                         End Sub
+        AddHandler repairButton.Click, Sub()
+                                           If busy Then Return
+                                           Using window As New ContourRepairForm()
+                                               window.ShowDialog(Me)
+                                           End Using
+                                       End Sub
         AddHandler FormClosing, Sub(sender, e)
                                     If busy AndAlso e.CloseReason = CloseReason.UserClosing Then
                                         e.Cancel = True
@@ -171,6 +183,7 @@ Public Class MainForm
         open.Enabled = Not value
         stepButton.Enabled = Not value
         cleanerButton.Enabled = Not value
+        repairButton.Enabled = Not value
         save.Enabled = Not value AndAlso current IsNot Nothing AndAlso current.Parts.Any(Function(p) p.Status = "Valmis")
         UseWaitCursor = value
     End Sub

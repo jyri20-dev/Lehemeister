@@ -43,6 +43,12 @@ jobs:
       - name: Publish standalone Windows program
         shell: pwsh
         run: ./Build-Exe.ps1 -OutputDirectory publish
+      - name: Check open contour repair and original curve preservation
+        shell: pwsh
+        run: |
+          dotnet run --project DxfSorter.Checks -c Release -- --repair-checks Samples/3AFP9464428.dxf "${{ runner.temp }}/repaired.dxf"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python DxfSorter.Checks/verify_repair.py Samples/3AFP9464428.dxf "${{ runner.temp }}/repaired.dxf"
       - name: Check STEP names, nested assemblies, quantities and transforms
         shell: pwsh
         run: |
@@ -108,10 +114,24 @@ jobs:
         with:
           name: cleaner-preview
           path: ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
+      - name: Test contour repair Windows form and repaired sample
+        shell: pwsh
+        run: |
+          $inputFile = (Resolve-Path 'Samples/3AFP9464428.dxf').Path
+          $outputFolder = Join-Path '${{ runner.temp }}' 'repair-ui-output'
+          $arguments = '--repair-smoke-test "' + $inputFile + '" "' + $outputFolder + '"'
+          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'Windows contour repair UI test timed out.'
+          }
+          if ($process.ExitCode -ne 0) { throw "Windows contour repair UI test failed: $($process.ExitCode)" }
+          Get-Content (Join-Path $outputFolder 'repair-ui-smoke-pass.txt')
+          python DxfSorter.Checks/verify_repair.py $inputFile (Join-Path $outputFolder '3AFP9464428_parandatud.dxf')
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.0.7
+          name: DxfSorter-Windows-1.0.8
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

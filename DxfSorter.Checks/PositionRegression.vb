@@ -36,7 +36,89 @@ Module PositionRegression
             File.WriteAllText(input, Fixture("Pos 2 - 2TK 2pcs S=6 S=6,0\PQUANTITY=2", "S=6"))
             drawing = New DxfSorter.Drawing(input)
             AssertPart(drawing, "2", 2, "6")
+            Dim languageCases As New List(Of (Label As String, Header As String, Name As String, Quantity As Integer, Thickness As String)) From {
+                ("Positsioon 2 - 4 tk", "Paksus=2,5 mm", "2", 4, "2.5"),
+                ("POSITSIOON NR. 02/16A\PKOGUS: 3", "PAKSUS 8", "02-16A", 3, "8"),
+                ("positsioon: #2 - 2 tükki", "paksus: 10mm", "2", 2, "10"),
+                ("Pos 2 - 2 tükk", "PAKSUS=6", "2", 2, "6"),
+                ("Pos 2 - 2 tukki", "S=6", "2", 2, "6"),
+                ("Position No. 2 - 4 pieces", "Thickness: 2.5 mm", "2", 4, "2.5"),
+                ("POSITION #2 QTY=4", "THICKNESS 5", "2", 4, "5"),
+                ("Pos 2 - 4 pc.", "Thickness=5mm", "2", 4, "5"),
+                ("Поз. №02/16А - 2 шт.", "Толщина=10 мм", "02-16А", 2, "10"),
+                ("Позиция № 2\PКоличество: 3", "Толщина 5", "2", 3, "5"),
+                ("позиц.2 Кол. во=3", "Толщ.=5", "2", 3, "5"),
+                ("Poz. 2 - 3 штуки", "С=5", "2", 3, "5"),
+                ("Position Nr. 2 - 4 Stk.", "Dicke: 2,5 mm", "2", 4, "2.5"),
+                ("Pos 2 Menge=3", "Stärke=5", "2", 3, "5"),
+                ("Position 2 - 2 Stück", "Staerke 6", "2", 2, "6"),
+                ("Pos 2 Anzahl=3", "Dicke=5", "2", 3, "5"),
+                ("Positio 2 - 4 kpl", "Paksuus=2,5", "2", 4, "2.5"),
+                ("Positio 2 Määrä: 3", "Vahvuus 5", "2", 3, "5"),
+                ("Pozīcija 2 - 4 gab.", "Biezums=2,5", "2", 4, "2.5"),
+                ("Pozicija 2 Daudzums=3", "Biezums 5", "2", 3, "5"),
+                ("Pozicija 2 - 4 vnt.", "Storis=2,5", "2", 4, "2.5"),
+                ("Poz. 2 Kiekis=3", "Storis 5", "2", 3, "5"),
+                ("Pozycja 2 - 4 szt.", "Grubość=2,5", "2", 4, "2.5"),
+                ("Poz. 2 Ilość: 3", "Grubosc 5", "2", 3, "5"),
+                ("Position 2 - 4 st", "Tjocklek=2,5", "2", 4, "2.5"),
+                ("Pos 2 Antal=3", "Tjocklek 5", "2", 3, "5"),
+                ("Позиція 2\PКількість=3", "Товщина=5", "2", 3, "5"),
+                ("Positsioon 2\PПоз.2\P2TK\PThickness=5\PPAKSUS=5,0", "", "2", 2, "5"),
+                ("Positsioon 02-16A Kogus=3 Paksus=5", "", "02-16A", 3, "5"),
+                ("Pos 2 - 2 tu" & ChrW(&H308) & "kki", "S=5", "2", 2, "5"),
+                ("Pos 2A" & ChrW(&H308) & " - 2TK", "S=5", "2Ä", 2, "5"),
+                ("Pos 2 - 2TK", "S=0.0001", "2", 2, "0.0001"),
+                ("Pos 2 - 2TK", "S=2.3456", "2", 2, "2.3456")
+            }
+            For Each example In languageCases
+                File.WriteAllText(input, Fixture(example.Label, example.Header))
+                drawing = New DxfSorter.Drawing(input)
+                AssertPart(drawing, example.Name, example.Quantity, example.Thickness)
+            Next
+            AssertRejected(input, Fixture("Positsioon 2 Kogus=2 QUANTITY=3", "Paksus=5"), "Eri keelte vastuolulised kogused peavad blokeerima ekspordi", temp)
+            AssertRejected(input, Fixture("Позиция 2 - 2 шт. Paksus=5 Толщина=6", "S=5"), "Eri keelte vastuolulised paksused peavad blokeerima ekspordi", temp)
+            AssertRejected(input, Fixture("Positsioon 2 Поз.3 - 2 tk", "S=5"), "Ühes tekstis erinevaid positsioone ei tohi ära arvata", temp)
+            AssertRejected(input, Fixture("Positsioon 2 Kogus=-2 2TK", "S=5"), "Negatiivne nimeline kogus ei tohi peituda kehtiva ühiku taha", temp)
+            AssertRejected(input, Fixture("Positsioon 2 - -2tk", "S=5"), "Negatiivset kogust ei tohi positiivsena lugeda", temp)
+            AssertRejected(input, Fixture("Positsioon 2 - 2,5tk", "S=5"), "Murdarvulist kogust ei tohi osaliselt lugeda", temp)
+            AssertRejected(input, Fixture("Positsioon 2 - 2tk Paksus=-5", "S=5"), "Negatiivset paksust ei tohi päise abil varjata", temp)
+            AssertRejected(input, Fixture("Positsioon 2 - 2tk", "GRADE=S 355"), "Materjali S 355 ei tohi võtta paksuseks", temp)
+            For Each malformed In {"Pos 2 Kogus=2/5", "Pos 2 Kogus=2-3", "Pos 2 Kogus=abc 2TK", "Pos 2 Kogus=2 Paksus=abc", "Pos 2 - 2TK Paksus=5/6", "Pos 2 - 2TK Thickness=0.25 in", "Pos 2 - 2TK Thickness=0.25""", "Pos 2 - 2TK Paksus=0.5 cm"}
+                AssertRejected(input, Fixture(malformed, "S=5"), "Vigane või toetamata väljaväärtus ei tohi jääda märkamata: " & malformed, temp)
+            Next
+            For Each unrelated In {"kompositsioon 2 - 2TK", "deposition 2 - 2TK", "позиционный 2 - 2шт", "Pos 2ABC - 2TK", "Pos 2-A - 2TK", "Pos 2_ABC - 2TK", "Pos 2/ABC - 2TK", "Pos 2+AB - 2TK"}
+                File.WriteAllText(input, Fixture(unrelated, "S=5"))
+                Try
+                    drawing = New DxfSorter.Drawing(input)
+                    Throw New Exception("Sõna osa ega poolikut positsiooninime ei tohi lugeda märgiks: " & unrelated)
+                Catch ex As InvalidDataException
+                End Try
+            Next
             If DxfSorter.Drawing.PlainText("\U+041F\U+043E\U+0437.2") <> "Поз.2" Then Throw New Exception("DXF Unicode koodid peavad dekodeeruma")
+            File.WriteAllText(input, Fixture("\U+041F\U+043E\U+0437.\U+2116 2 - 2\U+0448\U+0442.", "S=5"))
+            AssertPart(New DxfSorter.Drawing(input), "2", 2, "5")
+            File.WriteAllText(input, Fixture("Positsioon 2 - 2TK", "S=5", extraGeometry:=Pairs("0", "TEXT", "67", "1", "10", "10", "20", "10", "40", "2.5", "1", "PART_NAME=PAPER")))
+            AssertPart(New DxfSorter.Drawing(input), "2", 2, "5")
+            Dim outerPolyline = Pairs("0", "LWPOLYLINE", "8", "OUTER", "70", "1", "10", "20", "20", "20", "42", "1", "10", "50", "20", "20", "10", "50", "20", "50", "10", "20", "20", "50")
+            Dim outerLines = Pairs("0", "LINE", "8", "OUTER", "10", "20", "20", "20", "11", "50", "21", "20") &
+                Pairs("0", "LINE", "8", "OUTER", "10", "50", "20", "20", "11", "50", "21", "50") &
+                Pairs("0", "LINE", "8", "OUTER", "10", "50", "20", "50", "11", "20", "21", "50") &
+                Pairs("0", "LINE", "8", "OUTER", "10", "20", "20", "50", "11", "20", "21", "20")
+            Dim lineFixture = Fixture("Pos 2 - 2TK", "S=6", contourLayer:="OUTER", holeLayer:="HOLES").Replace(outerPolyline, outerLines)
+            AssertRejected(input, lineFixture, "LINE väliskontuuri ei tohi kaotada augu kihi valimise tõttu", temp)
+            Dim borderLines = Pairs("0", "LINE", "8", "OUTER", "10", "0", "20", "20", "11", "50", "21", "20") &
+                Pairs("0", "LINE", "8", "OUTER", "10", "50", "20", "20", "11", "50", "21", "50") &
+                Pairs("0", "LINE", "8", "OUTER", "10", "50", "20", "50", "11", "0", "21", "50") &
+                Pairs("0", "LINE", "8", "OUTER", "10", "0", "20", "50", "11", "0", "21", "20")
+            AssertRejected(input, lineFixture.Replace(outerLines, borderLines), "Lahtri piiri puudutavat väliskontuuri ei tohi samuti kaotada", temp)
+            Dim outerArcs = Pairs("0", "ARC", "8", "OUTER", "10", "40", "20", "40", "40", "20", "50", "0", "51", "180") &
+                Pairs("0", "ARC", "8", "OUTER", "10", "40", "20", "40", "40", "20", "50", "180", "51", "360")
+            AssertRejected(input, lineFixture.Replace(outerLines, outerArcs), "ARC väliskontuuri ei tohi kaotada augu kihi valimise tõttu", temp)
+            File.WriteAllText(input, lineFixture.Replace(Pairs("8", "HOLES"), Pairs("8", "OUTER")))
+            drawing = New DxfSorter.Drawing(input)
+            If drawing.Parts(0).Status <> "Valmis" OrElse drawing.Parts(0).EntityCount <> 5 Then Throw New Exception("Samal kihil LINE kontuur ja auk peavad kõik säilima")
+            Console.WriteLine($"PASS: {languageCases.Count} keelte/kirjapiltide näidet; vastuolud, negatiivsed/murdarvulised kogused, sõnapiirid ja Unicode-märked.")
             Console.WriteLine("PASS: Поз./Pos, шт./pcs/TK, S=veerupäis, komapaksus, Unicode, kõver kontuur, vastuoluline kogus/paksus, mitme kihi ja lahtri piiri kontroll.")
         Finally
             Directory.Delete(temp, True)

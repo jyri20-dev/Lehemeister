@@ -236,26 +236,26 @@ Public Partial Class Drawing
         Dim s = decoded.Replace("\P", vbLf).Replace("\~", " ")
         s = Regex.Replace(s, "\\[A-Za-z][^;\\{}\r\n]*;", "")
         s = Regex.Replace(s, "\\[LlOoKk]", "")
-        Return s.Replace("{", "").Replace("}", "")
+        Return s.Replace("{", "").Replace("}", "").Normalize(NormalizationForm.FormC)
     End Function
     Private Sub Analyze()
-        If Not entities.Any(Function(e) {"TEXT", "MTEXT"}.Contains(e.Kind) AndAlso EntityText(e).Contains("PART_NAME", StringComparison.OrdinalIgnoreCase)) Then
+        Dim modelTexts = entities.Where(Function(e) {"TEXT", "MTEXT"}.Contains(e.Kind) AndAlso e.Value(67) <> "1").ToList()
+        If Not modelTexts.Any(Function(e) EntityText(e).Contains("PART_NAME", StringComparison.OrdinalIgnoreCase)) Then
             AnalyzePositionDrawing()
             Return
         End If
-        For Each e In entities.Where(Function(x) x.Kind = "MTEXT" OrElse x.Kind = "TEXT")
+        If modelTexts.Any(Function(e) Not EntityText(e).Contains("PART_NAME", StringComparison.OrdinalIgnoreCase) AndAlso PositionPattern.IsMatch(EntityText(e))) Then Throw New InvalidDataException("Joonisel on korraga PART_NAME- ja positsioonimärked. Osalise ekspordi vältimiseks eralda need joonised enne töötlemist.")
+        For Each e In modelTexts
             Dim text = PlainText(String.Concat(e.Data.Where(Function(item) item.Code = 1 OrElse item.Code = 3).Select(Function(item) item.Value)))
             If Not text.Contains("PART_NAME", StringComparison.OrdinalIgnoreCase) Then Continue For
             Dim name = Regex.Match(text, "PART_NAME\s*=\s*([^\r\n]+)", RegexOptions.IgnoreCase)
-            Dim qty = Regex.Match(text, "QUANTITY\s*=\s*(\d+)\s*(?=\r?\n|$)", RegexOptions.IgnoreCase)
-            Dim thick = Regex.Match(text, "THICKNESS\s*=\s*(\d+(?:[.,]\d+)?)\s*(?:mm)?\s*(?=\r?\n|$)", RegexOptions.IgnoreCase)
             Dim p As New Part With {.Name = name.Groups(1).Value.Trim(), .Label = e}
             Dim q As Integer
-            Dim t As Decimal
-            If Not name.Success OrElse Not Integer.TryParse(qty.Groups(1).Value, q) OrElse q <= 0 OrElse Not Decimal.TryParse(thick.Groups(1).Value.Replace(",", "."), NumberStyles.Number, CultureInfo.InvariantCulture, t) OrElse t <= 0 Then
+            Dim thickness As String = Nothing
+            If Not name.Success OrElse Not TryParseQuantity(text, q) OrElse Not TryParseThickness(text, thickness) OrElse thickness Is Nothing Then
                 p.Status = "Puudulik nimi, kogus või paksus"
             Else
-                p.Quantity = q : p.Thickness = t.ToString("0.###", CultureInfo.InvariantCulture)
+                p.Quantity = q : p.Thickness = thickness
             End If
             Parts.Add(p)
         Next

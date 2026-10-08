@@ -1,0 +1,336 @@
+{
+  "source": "010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf",
+  "sha256": "62b84df387ed9a38fe21f43571e0ba3ffe96ebe05e6c471ea21551924ad0e2f5",
+  "parts": [
+    {
+      "name": "02-16",
+      "quantity": 2,
+      "thickness": "3",
+      "handles": [
+        "D4A"
+      ]
+    },
+    {
+      "name": "02-17",
+      "quantity": 1,
+      "thickness": "3",
+      "handles": [
+        "D19"
+      ]
+    },
+    {
+      "name": "02-18",
+      "quantity": 4,
+      "thickness": "4",
+      "handles": [
+        "B35",
+        "B36"
+      ]
+    },
+    {
+      "name": "02-19",
+      "quantity": 2,
+      "thickness": "4",
+      "handles": [
+        "B42",
+        "B43"
+      ]
+    },
+    {
+      "name": "02-20",
+      "quantity": 2,
+      "thickness": "4",
+      "handles": [
+        "B4C"
+      ]
+    },
+    {
+      "name": "02-21",
+      "quantity": 2,
+      "thickness": "10",
+      "handles": [
+        "B5B"
+      ]
+    },
+    {
+      "name": "02-22",
+      "quantity": 2,
+      "thickness": "2",
+      "handles": [
+        "B85"
+      ]
+    },
+    {
+      "name": "02-26",
+      "quantity": 2,
+      "thickness": "8",
+      "handles": [
+        "B8D",
+        "B8E",
+        "D0C"
+      ]
+    },
+    {
+      "name": "02-30",
+      "quantity": 2,
+      "thickness": "4",
+      "handles": [
+        "BC5"
+      ]
+    },
+    {
+      "name": "02-31",
+      "quantity": 4,
+      "thickness": "10",
+      "handles": [
+        "D96",
+        "D97"
+      ]
+    },
+    {
+      "name": "02-32",
+      "quantity": 2,
+      "thickness": "10",
+      "handles": [
+        "D0A"
+      ]
+    },
+    {
+      "name": "02-33",
+      "quantity": 4,
+      "thickness": "10",
+      "handles": [
+        "BD6",
+        "BDA"
+      ]
+    },
+    {
+      "name": "02-34",
+      "quantity": 1,
+      "thickness": "10",
+      "handles": [
+        "D51"
+      ]
+    },
+    {
+      "name": "02-42",
+      "quantity": 4,
+      "thickness": "2",
+      "handles": [
+        "BE7",
+        "BE8"
+      ]
+    },
+    {
+      "name": "02-27",
+      "quantity": 4,
+      "thickness": "6",
+      "handles": [
+        "BF1",
+        "BF2"
+      ]
+    },
+    {
+      "name": "01-7",
+      "quantity": 4,
+      "thickness": "4",
+      "handles": [
+        "BFA"
+      ]
+    },
+    {
+      "name": "01-5",
+      "quantity": 2,
+      "thickness": "10",
+      "handles": [
+        "BF9"
+      ]
+    },
+    {
+      "name": "01-10",
+      "quantity": 4,
+      "thickness": "10",
+      "handles": [
+        "D7B",
+        "D7C",
+        "D7D",
+        "D7E",
+        "D7F",
+        "D80",
+        "D81",
+        "D82",
+        "D83",
+        "D84",
+        "D85",
+        "D86",
+        "D87",
+        "D88",
+        "D89"
+      ]
+    },
+    {
+      "name": "01-11",
+      "quantity": 8,
+      "thickness": "10",
+      "handles": [
+        "BFD"
+      ]
+    },
+    {
+      "name": "01-8",
+      "quantity": 4,
+      "thickness": "10",
+      "handles": [
+        "BFB",
+        "BFC"
+      ]
+    },
+    {
+      "name": "01-9",
+      "quantity": 4,
+      "thickness": "20",
+      "handles": [
+        "D8A",
+        "D8B",
+        "D8C",
+        "D8D",
+        "D8E",
+        "D8F",
+        "D90",
+        "D91",
+        "D92",
+        "D93",
+        "D94",
+        "D95"
+      ]
+    },
+    {
+      "name": "03-2",
+      "quantity": 1,
+      "thickness": "2",
+      "handles": [
+        "C2C"
+      ]
+    },
+    {
+      "name": "03-3",
+      "quantity": 1,
+      "thickness": "5",
+      "handles": [
+        "C78"
+      ]
+    },
+    {
+      "name": "03-4",
+      "quantity": 1,
+      "thickness": "2",
+      "handles": [
+        "C83"
+      ]
+    },
+    {
+      "name": "03-5",
+      "quantity": 1,
+      "thickness": "2",
+      "handles": [
+        "CB5"
+      ]
+    },
+    {
+      "name": "03-5a",
+      "quantity": 2,
+      "thickness": "2",
+      "handles": [
+        "CBF"
+      ]
+    },
+    {
+      "name": "03-6",
+      "quantity": 2,
+      "thickness": "2",
+      "handles": [
+        "D03"
+      ]
+    },
+    {
+      "name": "03-8",
+      "quantity": 1,
+      "thickness": "2",
+      "handles": [
+        "CF8",
+        "CF9",
+        "CFA",
+        "CFB",
+        "CFC",
+        "CFD",
+        "CFE"
+      ]
+    },
+    {
+      "name": "01-7A",
+      "quantity": 2,
+      "thickness": "4",
+      "handles": [
+        "D12"
+      ]
+    },
+    {
+      "name": "02-33",
+      "quantity": 2,
+      "thickness": "12",
+      "handles": [
+        "DA4",
+        "DA5"
+      ]
+    },
+    {
+      "name": "02-13A",
+      "quantity": 2,
+      "thickness": "10",
+      "handles": [
+        "D56",
+        "D57",
+        "D58",
+        "D59",
+        "D5A",
+        "D5B",
+        "D5C",
+        "D5D",
+        "D5E"
+      ]
+    },
+    {
+      "name": "02-28",
+      "quantity": 4,
+      "thickness": "10",
+      "handles": [
+        "D68"
+      ]
+    },
+    {
+      "name": "02-29",
+      "quantity": 4,
+      "thickness": "10",
+      "handles": [
+        "D69",
+        "D6A"
+      ]
+    },
+    {
+      "name": "02-3A",
+      "quantity": 2,
+      "thickness": "4",
+      "handles": [
+        "DB0"
+      ]
+    },
+    {
+      "name": "02-3B",
+      "quantity": 2,
+      "thickness": "4",
+      "handles": [
+        "DB8"
+      ]
+    }
+  ]
+}

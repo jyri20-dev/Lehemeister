@@ -1,5 +1,7 @@
 """Independently reopen exports and compare all geometry with the input DXF."""
 import sys
+import json
+import hashlib
 from collections import Counter
 from pathlib import Path
 import ezdxf
@@ -29,14 +31,38 @@ def geometry_key(entity):
     raise AssertionError(f"Unexpected geometry: {kind}")
 
 
-def verify(source_path, output_path):
+def verify(source_path, output_path, manifest_path=None):
     source = ezdxf.readfile(source_path)
-    expected = Counter(geometry_key(e) for e in source.modelspace()
-                       if e.dxftype() not in {"TEXT", "MTEXT"})
+    reference = None
+    if manifest_path:
+        reference = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+        if hashlib.sha256(Path(source_path).read_bytes()).hexdigest() != reference["sha256"]:
+            raise AssertionError("The position-table fixture has changed")
+        handles = [h for part in reference["parts"] for h in part["handles"]]
+        if len(handles) != len(set(handles)):
+            raise AssertionError("Reference contains repeated contour handles")
+        expected = Counter(geometry_key(source.entitydb[h]) for h in handles)
+    else:
+        expected = Counter(geometry_key(e) for e in source.modelspace()
+                           if e.dxftype() not in {"TEXT", "MTEXT"})
     actual = Counter()
     files = list(Path(output_path).rglob("*.dxf"))
-    if len(files) != 90:
-        raise AssertionError(f"Expected 90 exports, found {len(files)}")
+    expected_count = len(reference["parts"]) if reference else 90
+    if len(files) != expected_count:
+        raise AssertionError(f"Expected {expected_count} exports, found {len(files)}")
+    if reference:
+        expected_paths = set()
+        for part in reference["parts"]:
+            filename = f"EM2746_{part['name']}_{part['quantity']}TK.dxf"
+            path = Path(output_path) / (part["thickness"] + "mm") / filename
+            expected_paths.add(path)
+            document = ezdxf.readfile(path)
+            expected_part = Counter(geometry_key(source.entitydb[h]) for h in part["handles"])
+            actual_part = Counter(geometry_key(e) for e in document.modelspace())
+            if actual_part != expected_part:
+                raise AssertionError(f"{filename}: incorrect assigned contour geometry")
+        if set(files) != expected_paths:
+            raise AssertionError("Incorrect position names, quantities or thickness folders")
     for path in files:
         document = ezdxf.readfile(path)
         audit = document.audit()
@@ -56,6 +82,6 @@ def verify(source_path, output_path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in {3, 4}:
         raise SystemExit("Usage: verify_dxf.py source.dxf output_folder")
-    verify(sys.argv[1], sys.argv[2])
+    verify(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) == 4 else None)

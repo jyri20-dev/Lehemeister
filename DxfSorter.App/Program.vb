@@ -26,10 +26,11 @@ Module Program
             Application.SetCompatibleTextRenderingDefault(False)
             Dim window As New MainForm()
             If smoke Then
-                If args.Length <> 3 Then Throw New ArgumentException("--smoke-test sisend.dxf väljundkaust")
+                If args.Length < 3 OrElse args.Length > 4 Then Throw New ArgumentException("--smoke-test sisend.dxf väljundkaust [detailide-arv]")
+                Dim expectedParts = If(args.Length = 4, Integer.Parse(args(3)), 90)
                 AddHandler window.Shown, Async Sub(sender, e)
                                              Try
-                                                 Await window.RunSmokeTestAsync(args(1), args(2))
+                                                 Await window.RunSmokeTestAsync(args(1), args(2), expectedParts)
                                                  File.WriteAllText(Path.Combine(args(2), "ui-smoke-pass.txt"), "PASS: Windowsi aken, laadimine, tabel, vigane fail, uus laadimine ja eksport.")
                                                  Environment.ExitCode = 0
                                              Catch ex As Exception
@@ -65,7 +66,7 @@ Public Class MainForm
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()
-        Text = "DXF detailide sorteerija 1.0.2" : Size = New Size(1050, 720) : MinimumSize = New Size(750, 500)
+        Text = "DXF detailide sorteerija 1.0.3" : Size = New Size(1050, 720) : MinimumSize = New Size(750, 500)
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(12)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 140))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
@@ -173,9 +174,9 @@ Public Class MainForm
             Diagnostics.ShowError(Me, "Salvestamine ebaõnnestus", ex)
         End Try
     End Sub
-    Friend Async Function RunSmokeTestAsync(filename As String, folder As String) As Task
+    Friend Async Function RunSmokeTestAsync(filename As String, folder As String, expectedParts As Integer) As Task
         Await LoadFileAsync(filename)
-        If current.Parts.Count <> 90 OrElse grid.Rows.Count <> 90 OrElse Not save.Enabled Then Throw New Exception("Näidis peab kuvama 90 detaili ja võimaldama salvestamist.")
+        If current.Parts.Count <> expectedParts OrElse grid.Rows.Count <> expectedParts OrElse Not save.Enabled Then Throw New Exception($"Näidis peab kuvama {expectedParts} detaili ja võimaldama salvestamist.")
         Directory.CreateDirectory(folder)
         Dim invalid = Path.Combine(folder, "invalid.dxf")
         File.WriteAllText(invalid, "not a DXF")
@@ -191,11 +192,11 @@ Public Class MainForm
         End Try
         If current IsNot Nothing OrElse save.Enabled OrElse grid.Rows.Count <> 0 OrElse Not open.Enabled Then Throw New Exception("Laadimisvea järel peab olek taastuma.")
         Await LoadFileAsync(filename)
-        If current Is Nothing OrElse grid.Rows.Count <> 90 OrElse Not save.Enabled Then Throw New Exception("Uuesti laadimine ebaõnnestus.")
+        If current Is Nothing OrElse grid.Rows.Count <> expectedParts OrElse Not save.Enabled Then Throw New Exception("Uuesti laadimine ebaõnnestus.")
         ' Exercise the exact reported failure through the async UI load path.
         Using cad As New FileStream(filename, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)
             Await LoadFileAsync(filename)
-            If current Is Nothing OrElse grid.Rows.Count <> 90 Then Throw New Exception("Jagatud CAD-faili laadimine ebaõnnestus.")
+            If current Is Nothing OrElse grid.Rows.Count <> expectedParts Then Throw New Exception("Jagatud CAD-faili laadimine ebaõnnestus.")
         End Using
         Using exclusive As New FileStream(filename, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
             Try
@@ -209,6 +210,6 @@ Public Class MainForm
         Await LoadFileAsync(filename)
         Dim loaded = current
         Dim files = Await Task.Run(Function() loaded.Export(folder, "EM2746_"))
-        If files.Count <> 90 Then Throw New Exception("Eksport peab looma 90 DXF-faili.")
+        If files.Count <> expectedParts Then Throw New Exception($"Eksport peab looma {expectedParts} DXF-faili.")
     End Function
 End Class

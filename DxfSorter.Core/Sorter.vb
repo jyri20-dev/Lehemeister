@@ -102,11 +102,54 @@ Friend Class Entity
         Next
         Return result
     End Function
+    Public Function CadVertices() As List(Of netDxf.Entities.Polyline2DVertex)
+        Dim result As New List(Of netDxf.Entities.Polyline2DVertex)
+        For i = 0 To Data.Count - 1
+            If Data(i).Code <> 10 Then Continue For
+            Dim x = Double.Parse(Data(i).Value, CultureInfo.InvariantCulture), y = 0.0
+            Dim bulge = 0.0, startWidth = Number(43), endWidth = Number(43)
+            Dim j = i + 1
+            While j < Data.Count AndAlso Data(j).Code <> 10
+                Select Case Data(j).Code
+                    Case 20 : y = Double.Parse(Data(j).Value, CultureInfo.InvariantCulture)
+                    Case 42 : bulge = Double.Parse(Data(j).Value, CultureInfo.InvariantCulture)
+                    Case 40 : startWidth = Double.Parse(Data(j).Value, CultureInfo.InvariantCulture)
+                    Case 41 : endWidth = Double.Parse(Data(j).Value, CultureInfo.InvariantCulture)
+                End Select
+                j += 1
+            End While
+            result.Add(New netDxf.Entities.Polyline2DVertex(x, y, bulge) With {.StartWidth = startWidth, .EndWidth = endWidth})
+        Next
+        Return result
+    End Function
+    Private Sub AddPolylineBounds(b As Box)
+        Dim vertices = CadVertices().Select(Function(v) (Position:=New Point(v.Position.X, v.Position.Y), Bulge:=v.Bulge)).ToList()
+        For Each vertex In vertices : b.Add(vertex.Position) : Next
+        Dim segmentCount = If((CInt(Number(70)) And 1) = 1, vertices.Count, vertices.Count - 1)
+        For i = 0 To segmentCount - 1
+            Dim a = vertices(i), finish = vertices((i + 1) Mod vertices.Count).Position
+            If Math.Abs(a.Bulge) < 0.0000000001 Then Continue For
+            Dim dx = finish.X - a.Position.X, dy = finish.Y - a.Position.Y
+            Dim offset = (1 - a.Bulge * a.Bulge) / (4 * a.Bulge)
+            Dim center As New Point((a.Position.X + finish.X) / 2 - dy * offset, (a.Position.Y + finish.Y) / 2 + dx * offset)
+            Dim radius = Math.Sqrt(dx * dx + dy * dy) * (1 + a.Bulge * a.Bulge) / (4 * Math.Abs(a.Bulge))
+            Dim start = If(a.Bulge > 0, a.Position, finish)
+            Dim startAngle = Math.Atan2(start.Y - center.Y, start.X - center.X)
+            Dim sweep = 4 * Math.Atan(Math.Abs(a.Bulge))
+            For Each angle In {0.0, Math.PI / 2, Math.PI, Math.PI * 1.5}
+                Dim relative = (angle - startAngle + 4 * Math.PI) Mod (2 * Math.PI)
+                If relative <= sweep + 0.000000001 Then b.Add(New Point(center.X + radius * Math.Cos(angle), center.Y + radius * Math.Sin(angle)))
+            Next
+        Next
+    End Sub
+
     Public Function Bounds() As Box
         Dim b As New Box
         Select Case Kind
-            Case "LINE", "LWPOLYLINE"
+            Case "LINE"
                 For Each p In Ends() : b.Add(p) : Next
+            Case "LWPOLYLINE"
+                AddPolylineBounds(b)
             Case "CIRCLE"
                 b.Add(New Point(Number(10) - Number(40), Number(20) - Number(40)))
                 b.Add(New Point(Number(10) + Number(40), Number(20) + Number(40)))
@@ -121,7 +164,7 @@ Friend Class Entity
     End Function
 End Class
 
-Public Class Drawing
+Public Partial Class Drawing
     Private ReadOnly pairs As List(Of Pair)
     Private ReadOnly sourceBytes As Byte()
     Private ReadOnly textEncoding As Encoding
@@ -187,12 +230,17 @@ Public Class Drawing
     End Function
 
     Public Shared Function PlainText(raw As String) As String
-        Dim s = raw.Replace("\P", vbLf).Replace("\~", " ")
+        Dim decoded = Regex.Replace(raw, "\\U\+([0-9a-fA-F]{4})", Function(m) ChrW(Convert.ToInt32(m.Groups(1).Value, 16)).ToString())
+        Dim s = decoded.Replace("\P", vbLf).Replace("\~", " ")
         s = Regex.Replace(s, "\\[A-Za-z][^;\\{}\r\n]*;", "")
         s = Regex.Replace(s, "\\[LlOoKk]", "")
         Return s.Replace("{", "").Replace("}", "")
     End Function
     Private Sub Analyze()
+        If Not entities.Any(Function(e) {"TEXT", "MTEXT"}.Contains(e.Kind) AndAlso EntityText(e).Contains("PART_NAME", StringComparison.OrdinalIgnoreCase)) Then
+            AnalyzePositionDrawing()
+            Return
+        End If
         For Each e In entities.Where(Function(x) x.Kind = "MTEXT" OrElse x.Kind = "TEXT")
             Dim text = PlainText(String.Concat(e.Data.Where(Function(item) item.Code = 1 OrElse item.Code = 3).Select(Function(item) item.Value)))
             If Not text.Contains("PART_NAME", StringComparison.OrdinalIgnoreCase) Then Continue For
@@ -407,7 +455,7 @@ Public Class Drawing
             Case "CIRCLE"
                 result = New netDxf.Entities.Circle(position, e.Number(40))
             Case "LWPOLYLINE"
-                Dim vertices = e.Ends().Select(Function(p) New netDxf.Vector2(p.X, p.Y))
+                Dim vertices = e.CadVertices()
                 result = New netDxf.Entities.Polyline2D(vertices, (CInt(e.Number(70)) And 1) = 1) With {.Elevation = e.Number(38)}
             Case "TEXT"
                 result = New netDxf.Entities.Text(e.Value(1), position, e.Number(40, 2.5))

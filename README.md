@@ -44,7 +44,7 @@ dotnet publish DxfSorter.App -c Release -r win-x64 --self-contained true -p:Publ
 
 ## Esimese versiooni piirid
 
-Detaili metaandmed peavad olema ühes TEXT/MTEXT objektis kujul `PART_NAME=...`, `QUANTITY=...`, `THICKNESS=...`. AutoCADi MTEXT fondi- ja lõiguvormindust puhastatakse. Infoteksti sisestuspunkt peab asuma detaili väliskontuuri piirava ristküliku sees. Programm ühendab LINE/ARC otsad 0,01 jooniseühiku tolerantsiga ning seob sisemised augud ja kontuurid sama ristküliku järgi.
+PART_NAME-vormingu detaili metaandmed peavad olema ühes TEXT/MTEXT objektis kujul `PART_NAME=...`, `QUANTITY=...`, `THICKNESS=...`. AutoCADi MTEXT fondi- ja lõiguvormindust puhastatakse. Infoteksti sisestuspunkt peab asuma detaili väliskontuuri piirava ristküliku sees. Programm ühendab LINE/ARC otsad 0,01 jooniseühiku tolerantsiga ning seob sisemised augud ja kontuurid sama ristküliku järgi.
 
 See lahendus sobib kaasas olnud joonise laadile, kus detailid on üksteisest eraldi. See ei ole universaalne pesastatud kontuuride või tihedalt kokku paigutatud detailide tuvastaja: kattuvate piiravate ristkülikute, kontuurist väljas oleva teksti või mitme sildi puhul võib detail jääda eraldamata. Ebaselged seosed kuvatakse tabelis ja neid ei ekspordita. Lahtise või haruneva kontuuri puhul kuvatakse hoiatus, kuid algne geomeetria säilitatakse. Vaata eksporditud joonised CAD-programmis üle enne tootmises kasutamist.
 
@@ -95,3 +95,24 @@ python DxfSorter.Checks/verify_dxf.py Samples/EM2746_5150+B_4TK.dxf "C:\kontroll
 ```
 
 Kolmanda osapoole litsents: `ThirdParty/netDxf-LICENSE.txt`.
+
+## Versioon 1.0.3 — venekeelsed positsioonid ja S=paksus
+
+Programm tuvastab nüüd ka tabelijoonise, kus detailimärked on näiteks **Поз.02/21 - 2шт.**, **Позиция 2**, **Pos 2** või **Position 2**, ja paksus on märgitud **S=10 (AISI316)**. Kogus peab olema joonisel kirjas (`шт.`, `TK`, `pcs` või koguse võtmesõna); puuduvat kogust ei asendata oletusega.
+
+Uus töövoog aktiveerub, kui joonisel pole PART_NAME-märkeid. Positsiooniteksti ümber leitakse ristkülikukujuline tabelilahter, S=paksus päis seotakse selle veeruga tabeli piirjoonte abil. Täislahtri eraldusjoonte puhul valitakse positsioonitekstiga vaateosa. Kontuurikiht tuvastatakse suletud polüjoonte ja ringide järgi; tuvastatud kiht kuvatakse teadetes. Raamid, mõõdud, revisjonimärgid, abijooned ja teise vaate objektid jäetakse ekspordist välja. Ebaselge paksus, kiht või vaadete seos märgitakse tabelis veaks.
+
+See režiim toetab ka kõveraid LWPOLYLINE lõike, nende kaari ega bulge-väärtusi ei sirgestata. PART_NAME-vormingu olemasolev eraldustöövoog jääb samaks. Kõiki erinevaid tabelipaigutusi, raamideta jooniseid ega mitmel kihil olevaid lõikekontuure see automaatne tabelirežiim ei kata.
+
+Kaldkriips positsioonis asendatakse Windowsi failinime jaoks sidekriipsuga:
+
+- `Поз.02/21 - 2шт.` + `S=10` + eesliide `TEST_` → `10mm/TEST_02-21_2TK.dxf`.
+- Sama detail tühja eesliitega → `10mm/02-21.dxf`.
+
+Kontrollitud fail: `Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf`.
+Kõik **35 positsiooni** eraldati; väljundites on **85 lõikekontuuri objekti**. Kahe sõltumatu lugejaga kontrolliti taasavamist, auditit, iga positsiooni geomeetriat, kogust ning paksusekausta. Kontrollandmed on `Samples/position-table.expected.json`. Vana näidise 90 detaili kontroll läbib samuti. AutoCAD LT ega Windowsi akent Linuxis ei käivitata; Windowsi kontrollid on GitHub Actionsi töövoos.
+
+```powershell
+dotnet run --project DxfSorter.Checks -- "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "C:\kontroll\positsioonid" et-EE
+python DxfSorter.Checks/verify_dxf.py "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "C:\kontroll\positsioonid" Samples/position-table.expected.json
+```

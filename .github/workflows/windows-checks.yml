@@ -30,6 +30,16 @@ jobs:
           dotnet run --project DxfSorter.Checks -c Release -- "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "${{ runner.temp }}/position-output" et-EE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python DxfSorter.Checks/verify_dxf.py "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "${{ runner.temp }}/position-output" Samples/position-table.expected.json
+      - name: Check drawing cleanup and independently verify retained geometry
+        shell: pwsh
+        run: |
+          dotnet run --project DxfSorter.Checks -c Release -- --clean-checks Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/cleaned-original.dxf"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python DxfSorter.Checks/verify_cleaning.py Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/cleaned-original.dxf"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project DxfSorter.Checks -c Release -- --clean-checks "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "${{ runner.temp }}/cleaned-position.dxf"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python DxfSorter.Checks/verify_cleaning.py "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "${{ runner.temp }}/cleaned-position.dxf"
       - name: Publish standalone Windows program
         shell: pwsh
         run: ./Build-Exe.ps1 -OutputDirectory publish
@@ -80,10 +90,28 @@ jobs:
           }
           if ($process.ExitCode -ne 0) { throw "Windows STEP UI test failed: $($process.ExitCode)" }
           Get-Content (Join-Path $outputFolder 'step-ui-smoke-pass.txt')
+      - name: Test cleaner Windows form, batch recovery, preview and report
+        shell: pwsh
+        run: |
+          $inputFile = (Resolve-Path 'Samples/EM2746_5150+B_4TK.dxf').Path
+          $outputFolder = Join-Path '${{ runner.temp }}' 'clean-ui-output'
+          $arguments = '--clean-smoke-test "' + $inputFile + '" "' + $outputFolder + '"'
+          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'Windows cleaner UI test timed out.'
+          }
+          if ($process.ExitCode -ne 0) { throw "Windows cleaner UI test failed: $($process.ExitCode)" }
+          Get-Content (Join-Path $outputFolder 'clean-ui-smoke-pass.txt')
+      - name: Upload cleanup preview from Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: cleaner-preview
+          path: ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.0.5
+          name: DxfSorter-Windows-1.0.6
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

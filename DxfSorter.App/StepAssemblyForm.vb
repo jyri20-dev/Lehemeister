@@ -16,7 +16,7 @@ Public Class StepAssemblyForm
     Private ReadOnly assemblies As New CheckBox With {.Text = "Salvesta ka koostud ja alamkoostud", .Checked = True, .AutoSize = True}
     Private ReadOnly tree As New TreeView With {.Dock = DockStyle.Fill, .HideSelection = False}
     Private ReadOnly status As New TextBox With {.Multiline = True, .ReadOnly = True, .Dock = DockStyle.Fill, .ScrollBars = ScrollBars.Vertical}
-    Private ReadOnly exportButton As New Button With {.Text = "Eralda STEP-failid", .AutoSize = True}
+    Private ReadOnly exportButton As New Button With {.Text = "Eralda STEP-failid", .AutoSize = True, .Tag = "primary"}
     Private ReadOnly openFileButton As New Button With {.Text = "Ava valitud detail või koost", .AutoSize = True, .Enabled = False}
     Private ReadOnly openFolderButton As New Button With {.Text = "Ava tulemuste kaust", .AutoSize = True, .Enabled = False}
     Private ReadOnly browseSource As New Button With {.Text = "Vali STEP…", .AutoSize = True}
@@ -26,17 +26,18 @@ Public Class StepAssemblyForm
 
     Public Sub New()
         Text = "STEP-koostude eraldamine"
-        Size = New Size(1000, 760)
-        MinimumSize = New Size(780, 620)
+        Size = New Size(1180, 850)
+        MinimumSize = New Size(1050, 730)
+        StartPosition = FormStartPosition.CenterParent
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 8, .Padding = New Padding(12)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 150))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 150))
         For index = 0 To 4
-            layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 38))
+            layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 48))
         Next
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 45))
+        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 56))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 110))
         layout.Controls.Add(New Label With {.Text = "Algne STEP-koost", .AutoSize = True}, 0, 0)
         layout.Controls.Add(source, 1, 0)
@@ -57,6 +58,7 @@ Public Class StepAssemblyForm
         layout.Controls.Add(status, 0, 7)
         layout.SetColumnSpan(status, 3)
         Controls.Add(layout)
+        AppTheme.Apply(Me)
         status.Text = "Eraldab 3D-detailid ja alamkoostud STEP-failidena ning loob koguste tabeli. Kogus näitab komponendi esinemisi kogu valitud koostus. Vali uus salvestuskaust."
         AddHandler browseSource.Click, Sub()
                                           Using dialog As New OpenFileDialog With {.Filter = "STEP mudel (*.step;*.stp)|*.step;*.stp", .CheckFileExists = True}

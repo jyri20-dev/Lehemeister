@@ -1,6 +1,6 @@
 # DXF ja STEP detailide sorteerija — Visual Basic / Visual Studio
 
-Windowsi töölauaprogramm, mis eraldab ühelt ASCII DXF-jooniselt detailid ning salvestab need paksuse järgi kaustadesse. STEP-vaade eraldab 3D-koostust detailid ja alamkoostud nimedega ning koostab koguste tabeli. AutoCADi paigaldus pole vajalik.
+Windowsi töölauaprogramm, mis eraldab ühelt ASCII DXF-jooniselt detailid ning salvestab need paksuse järgi kaustadesse. STEP-vaade eraldab 3D-koostust detailid ja alamkoostud nimedega ning koostab koguste tabeli. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. AutoCADi paigaldus pole vajalik.
 
 ## Valmis programmi kasutamine
 
@@ -54,6 +54,16 @@ Olemasolevat väljundkausta ei kirjutata üle; vaikekausta korduskoostamisel luu
 `Detailid` kausta lähevad erinevad detailid, `Koostud` kausta koostud ja alamkoostud. `step-manifest.csv` on koguste tabel; `step-manifest.json` säilitab komponentide hierarhia ja paigutusmaatriksid. Kogus tähendab komponendi esinemiste arvu kogu sisendkoostus, sealhulgas korduvates alamkoostudes. Üks detaili määratlus eksporditakse ühe failina; eri määratlusi ei ühendata automaatselt sama nime põhjal. STEP-ist puuduvatele nimedele antakse asendusnimi koos hoiatusega.
 
 STEP-tugi kasutab OpenCascade XCAF-i, mis säilitab koostustruktuuri. See ekspordib 3D STEP-i; paksuseid ega lehtmetalli laotusi ei oletata. Näidis: `Samples/STEP-naidiskoost.step`. Teekide võrdlus ja piirangud: [STEP-i juhend](docs/step-support.md).
+
+## Jooniste puhastaja
+
+1. Vajuta peaakna vasakul **Jooniste puhastaja…** ja lisa üks või mitu DXF-faili.
+2. Vali puhastustoimingud. Vaikimisi eemaldatakse tekstid, mõõdud koos viitejoontega ning täpsed duplikaadid. Täidete ja nullpikkusega joonte eemaldamise saab eraldi sisse lülitada.
+3. Vajuta **Analüüsi valikuid**. Tabel näitab iga faili algset, eemaldatavat ja alles jäävat objektide arvu. Ühe vigase faili korral saab teisi faile edasi töödelda.
+4. Soovi korral märgi eemaldatavad kihid, analüüsi uuesti ja vajuta valitud faili jaoks **Vaata kontuure**. Valikute muutmisel tuleb tulemus enne salvestamist uuesti analüüsida.
+5. Vali salvestuskaust ja vajuta **Salvesta puhtad DXF-id**. Väljundisse tekivad `_puhas.dxf` failid ja `puhastuse-aruanne.json`. Algfailid säilivad ning olemasolevaid väljundeid ei kirjutata üle.
+
+Puhastaja ei nõua PART_NAME-, S=- ega positsioonitekste. Puhastatakse mudeliruumi iseseisvaid objekte; plokkide sisu ja paberiruumi paigutused säilitatakse. Kontuure ei skaleerita ega asendata ristkülikutega. Täpne duplikaat tähendab samu koordinaate samal kihil samade kuvamisomadustega; lähedal asuvaid jooni ei liideta. Kõigi objektide eemaldamise korral on salvestamine keelatud. Toetuse üksikasjad ja kontrollid: [puhastaja juhend](docs/cleaner-support.md).
 
 Projektid:
 
@@ -163,3 +173,16 @@ Lisatud ühe klõpsuga EXE koostamine, Visual Studio avaldamisprofiil ning STEP-
 Kolme agendi ülevaatuse käigus parandati ka DXF-tabelirežiimi juhtumid: mitu võimalikku lõikekihti, lahtri piiri ületav kontuur ning vastuolulised kogused/paksused takistavad nüüd puuduliku detaili eksporti. Vanema DXF-i `ANSI_1251` päist arvestatakse, et vene detailinimed säiliksid.
 
 STEP-kontroll loob päris hierarhilise näidiskoostu ja kontrollib nimede, korduste koguste, paigutuste ning eksporditud geomeetria säilimist. Linuxi kontrollid ei tõesta Windowsi akna käivitamist; päris Windowsi kontrollide tulemused on GitHub Actionsis.
+
+## Versioon 1.0.6 — Windowsi vaade ja jooniste puhastaja
+
+Lisatud hele Windowsi stiilis kasutajaliides: Segoe UI, valged sisupaneelid, sinised tegevusnupud ning külgmenüü DXF-, STEP- ja puhastustööriistade jaoks. Kõigi vaadete all on **Autor: Jüri**. EXE ja aknad kasutavad uut jooniseikooni.
+
+Puhastaja pakub mitme faili analüüsi, eemaldatavate kihtide valikut, kontuuride eelvaadet ja failipõhist aruannet. Kaasas olnud PART_NAME-jooniselt eemaldati 90 infoteksti; venekeelsest positsioonijoonisest 77 teksti, 130 mõõtu/viitejoont ning kolm täpset topeltjoont. Sõltumatu CAD-lugeja kinnitas väljundite taasavamise ilma parandusteta ning säilinud kontuuride, aukude, kõverate ja plokkide geomeetria. Kontroll hõlmab ka SPLINE-i lippe, et avatud kõver ei muutuks salvestamisel kinniseks.
+
+```powershell
+dotnet run --project DxfSorter.Checks -c Release -- --clean-checks Samples/EM2746_5150+B_4TK.dxf "C:\kontroll\puhastatud.dxf"
+python DxfSorter.Checks/verify_cleaning.py Samples/EM2746_5150+B_4TK.dxf "C:\kontroll\puhastatud.dxf"
+```
+
+GitHub Actionsis on puhastaja Windowsi akna, eelvaate, vigase faili järel jätkamise ja aruande kontroll. Linuxi pilvekeskkonnas Windowsi kasutajaliidest ega AutoCAD LT-d käivitada ei saa.

@@ -211,7 +211,7 @@ Public Partial Class Drawing
         Analyze()
     End Sub
 
-    Private Shared Function ReadInputBytes(path As String) As Byte()
+    Friend Shared Function ReadInputBytes(path As String) As Byte()
         Try
             ' CAD programs may keep a writable handle open while allowing reads.
             ' The reader must also allow that existing handle's write access.
@@ -398,7 +398,7 @@ Public Partial Class Drawing
         End Try
         Return written
     End Function
-    Private Shared Function NormalizeRasterOwner(data As Byte()) As Byte()
+    Friend Shared Function NormalizeRasterOwner(data As Byte()) As Byte()
         ' netDxf 2023.11.10 points RASTERVARIABLES at the image dictionary,
         ' although ACAD_IMAGE_VARS belongs to the root dictionary. Derive the
         ' owner from that dictionary entry rather than hard-coding handles.

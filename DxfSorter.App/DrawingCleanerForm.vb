@@ -1,0 +1,324 @@
+Imports System.Diagnostics
+Imports System.Drawing
+Imports System.IO
+Imports System.Text
+Imports System.Text.Json
+Imports System.Threading.Tasks
+Imports System.Windows.Forms
+
+Public Class DrawingCleanerForm
+    Inherits Form
+    Private ReadOnly files As New List(Of String)
+    Private plans As New List(Of DxfSorter.CleaningPlan)
+    Private ReadOnly failures As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+    Private ReadOnly destination As New TextBox With {.ReadOnly = True, .Dock = DockStyle.Fill}
+    Private ReadOnly selectFiles As New Button With {.Text = "Vali DXF-failid…", .AutoSize = True}
+    Private ReadOnly selectFolder As New Button With {.Text = "Vali kaust…", .AutoSize = True}
+    Private ReadOnly analyzeButton As New Button With {.Text = "Analüüsi valikuid", .AutoSize = True, .Enabled = False}
+    Private ReadOnly exportButton As New Button With {.Text = "Salvesta puhtad DXF-id", .AutoSize = True, .Enabled = False, .Tag = "primary"}
+    Private ReadOnly previewButton As New Button With {.Text = "Vaata kontuure", .AutoSize = True, .Enabled = False}
+    Private ReadOnly textOption As New CheckBox With {.Text = "Eemalda tekstid", .Checked = True, .AutoSize = True}
+    Private ReadOnly dimensionsOption As New CheckBox With {.Text = "Eemalda mõõdud ja viitejooned", .Checked = True, .AutoSize = True}
+    Private ReadOnly hatchesOption As New CheckBox With {.Text = "Eemalda viirutused / täited", .AutoSize = True}
+    Private ReadOnly duplicatesOption As New CheckBox With {.Text = "Eemalda täpsed duplikaadid", .Checked = True, .AutoSize = True}
+    Private ReadOnly zeroOption As New CheckBox With {.Text = "Eemalda nullpikkusega sirged", .AutoSize = True}
+    Private ReadOnly layers As New CheckedListBox With {.Dock = DockStyle.Fill, .CheckOnClick = True}
+    Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, .RowHeadersVisible = False}
+    Private ReadOnly status As New TextBox With {.Multiline = True, .ReadOnly = True, .Dock = DockStyle.Fill, .ScrollBars = ScrollBars.Vertical}
+    Private ReadOnly summary As New Label With {.Text = "Vali üks või mitu DXF-faili", .AutoSize = True, .Font = New Font("Segoe UI", 13, FontStyle.Bold)}
+    Private busy As Boolean
+    Private populating As Boolean
+    Private exported As Boolean
+
+    Public Sub New()
+        Text = "Jooniste puhastaja"
+        Size = New Size(1180, 850)
+        MinimumSize = New Size(1000, 750)
+        StartPosition = FormStartPosition.CenterParent
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 7, .Padding = New Padding(20)}
+        For Each rowHeight In {90, 85, 170, 38}
+            layout.RowStyles.Add(New RowStyle(SizeType.Absolute, rowHeight))
+        Next
+        layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 52))
+        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 95))
+        layout.Controls.Add(AppTheme.Header("Jooniste puhastaja", "Vali puhastusreeglid, kontrolli eemaldatavaid objekte ja salvesta uus koopia."), 0, 0)
+        Dim input As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 2}
+        input.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 180))
+        input.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        input.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 150))
+        input.Controls.Add(selectFiles, 0, 0)
+        Dim fileNote As New Label With {.Text = "Algfailid säilivad. Puhastatakse joonise mudeliruumi.", .AutoSize = True, .Dock = DockStyle.Fill}
+        input.Controls.Add(fileNote, 1, 0)
+        input.SetColumnSpan(fileNote, 2)
+        input.Controls.Add(New Label With {.Text = "Tulemuste kaust", .AutoSize = True}, 0, 1)
+        input.Controls.Add(destination, 1, 1)
+        input.Controls.Add(selectFolder, 2, 1)
+        layout.Controls.Add(input, 0, 1)
+        Dim settings As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2}
+        settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 55))
+        settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 45))
+        Dim options As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Padding = New Padding(8)}
+        options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption})
+        settings.Controls.Add(options, 0, 0)
+        Dim layerPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 2}
+        layerPanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 28))
+        layerPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        layerPanel.Controls.Add(New Label With {.Text = "Eemaldatavad kihid (linnuke = eemalda)", .AutoSize = True}, 0, 0)
+        layerPanel.Controls.Add(layers, 0, 1)
+        settings.Controls.Add(layerPanel, 1, 0)
+        layout.Controls.Add(settings, 0, 2)
+        layout.Controls.Add(summary, 0, 3)
+        For Each column In {"Fail", "Alguses", "Eemaldatakse", "Alles", "Tekstid", "Mõõdud", "Täited", "Duplikaadid", "Kihid", "Nullpikkus", "Kontroll"}
+            grid.Columns.Add(column, column)
+        Next
+        grid.Columns(0).FillWeight = 250
+        layout.Controls.Add(grid, 0, 4)
+        Dim actions As New FlowLayoutPanel With {.Dock = DockStyle.Fill}
+        actions.Controls.AddRange(New Control() {analyzeButton, previewButton, exportButton})
+        layout.Controls.Add(actions, 0, 5)
+        layout.Controls.Add(status, 0, 6)
+        Controls.Add(layout)
+        AppTheme.Apply(Me)
+        AddHandler selectFiles.Click, AddressOf SelectInputFiles
+        AddHandler selectFolder.Click, Sub()
+                                          Using dialog As New FolderBrowserDialog With {.Description = "Vali puhastatud DXF-failide kaust", .UseDescriptionForTitle = True}
+                                              If dialog.ShowDialog(Me) = DialogResult.OK Then destination.Text = dialog.SelectedPath
+                                          End Using
+                                      End Sub
+        For Each optionControl In {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption}
+            AddHandler optionControl.CheckedChanged, Sub() InvalidatePlans()
+        Next
+        AddHandler layers.ItemCheck, Sub() InvalidatePlans()
+        AddHandler grid.SelectionChanged, Sub() UpdatePreviewButton()
+        AddHandler previewButton.Click, Sub()
+                                            Try
+                                                Dim plan = TryCast(grid.CurrentRow?.Tag, DxfSorter.CleaningPlan)
+                                                If plan IsNot Nothing Then
+                                                    Using window As New DrawingPreviewForm(plan)
+                                                        window.ShowDialog(Me)
+                                                    End Using
+                                                End If
+                                            Catch ex As Exception
+                                                ShowFailure("Eelvaate avamine ebaõnnestus", ex)
+                                            End Try
+                                        End Sub
+        AddHandler analyzeButton.Click, Async Sub()
+                                            Try
+                                                Await AnalyzeFilesAsync(False)
+                                            Catch ex As Exception
+                                                ShowFailure("Analüüs ebaõnnestus", ex)
+                                            End Try
+                                        End Sub
+        AddHandler exportButton.Click, Async Sub()
+                                           Try
+                                               Await ExportFilesAsync()
+                                           Catch ex As Exception
+                                               ShowFailure("Puhastatud DXF-ide salvestamine ebaõnnestus", ex)
+                                           End Try
+                                       End Sub
+        AddHandler FormClosing, Sub(sender, e)
+                                    If busy Then
+                                        e.Cancel = True
+                                        status.Text = "Oota, kuni puhastamine lõpeb."
+                                    End If
+                                End Sub
+    End Sub
+
+    Private Sub ShowFailure(context As String, ex As Exception)
+        status.Text = context & ": " & ex.Message
+        Diagnostics.ShowError(Me, context, ex)
+    End Sub
+
+    Private Sub InvalidatePlans()
+        If populating OrElse busy Then Return
+        plans.Clear()
+        failures.Clear()
+        exportButton.Enabled = False
+        exported = False
+        grid.Rows.Clear()
+        summary.Text = "Valikud muutusid — analüüsi uuesti"
+        status.Text = "Enne salvestamist vajuta 'Analüüsi valikuid'."
+    End Sub
+
+    Private Sub SetBusy(value As Boolean)
+        busy = value
+        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, layers}
+            control.Enabled = Not value
+        Next
+        analyzeButton.Enabled = Not value AndAlso files.Count > 0
+        exportButton.Enabled = Not value AndAlso Not exported AndAlso plans.Any(Function(plan) plan.KeptCount > 0)
+        UpdatePreviewButton()
+        UseWaitCursor = value
+    End Sub
+
+    Private Sub UpdatePreviewButton()
+        previewButton.Enabled = Not busy AndAlso TryCast(grid.CurrentRow?.Tag, DxfSorter.CleaningPlan) IsNot Nothing
+    End Sub
+
+    Private Async Sub SelectInputFiles(sender As Object, e As EventArgs)
+        Try
+            Using dialog As New OpenFileDialog With {.Filter = "DXF joonised (*.dxf)|*.dxf", .Multiselect = True, .CheckFileExists = True}
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                files.Clear()
+                files.AddRange(dialog.FileNames)
+            End Using
+            layers.Items.Clear()
+            Await AnalyzeFilesAsync(True)
+        Catch ex As Exception
+            ShowFailure("DXF-ide laadimine ebaõnnestus", ex)
+        End Try
+    End Sub
+
+    Private Function GetOptions() As DxfSorter.CleaningOptions
+        Return New DxfSorter.CleaningOptions With {
+            .RemoveText = textOption.Checked, .RemoveDimensions = dimensionsOption.Checked,
+            .RemoveHatches = hatchesOption.Checked, .RemoveDuplicates = duplicatesOption.Checked,
+            .RemoveZeroLengthLines = zeroOption.Checked,
+            .ExcludedLayers = New HashSet(Of String)(layers.CheckedItems.Cast(Of String)(), StringComparer.OrdinalIgnoreCase)
+        }
+    End Function
+
+    Private Async Function AnalyzeFilesAsync(updateLayers As Boolean) As Task
+        If busy Then Return
+        Dim inputPaths = files.ToArray(), options = GetOptions()
+        plans.Clear()
+        failures.Clear()
+        exported = False
+        grid.Rows.Clear()
+        SetBusy(True)
+        status.Text = "Analüüsin jooniseid ja kontrollin puhastatud DXF-ide taasavamist…"
+        Try
+            Dim results = Await Task.Run(Function()
+                                             Dim items As New List(Of (Source As String, Plan As DxfSorter.CleaningPlan, ErrorText As String))
+                                             For Each filename In inputPaths
+                                                 Try
+                                                     items.Add((filename, DxfSorter.DrawingCleaner.Analyze(filename, options), Nothing))
+                                                 Catch ex As Exception
+                                                     items.Add((filename, Nothing, ex.Message))
+                                                 End Try
+                                             Next
+                                             Return items
+                                         End Function)
+            Dim loaded = results.Where(Function(item) item.Plan IsNot Nothing).Select(Function(item) item.Plan).ToList()
+            If updateLayers Then
+                populating = True
+                Try
+                    layers.Items.Clear()
+                    For Each layer In loaded.SelectMany(Function(plan) plan.Layers).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name)
+                        layers.Items.Add(layer)
+                    Next
+                Finally
+                    populating = False
+                End Try
+            End If
+            plans = loaded
+            For Each item In results
+                Dim plan = item.Plan
+                If plan Is Nothing Then
+                    failures.Add(item.Source, item.ErrorText)
+                    Dim index = grid.Rows.Add(Path.GetFileName(item.Source), Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, item.ErrorText)
+                    grid.Rows(index).DefaultCellStyle.ForeColor = Color.Firebrick
+                Else
+                    Dim index = grid.Rows.Add(Path.GetFileName(plan.SourcePath), plan.OriginalCount, plan.RemovedCount, plan.KeptCount, plan.Removed("Tekst"), plan.Removed("Mõõdud"), plan.Removed("Täited"), plan.Removed("Duplikaadid"), plan.Removed("Kiht"), plan.Removed("Nullpikkus"), If(plan.KeptCount > 0, "Valmis", "Muuda valikuid"))
+                    grid.Rows(index).Tag = plan
+                End If
+            Next
+            summary.Text = $"{plans.Count} faili analüüsitud · {failures.Count} veaga · {plans.Sum(Function(plan) plan.RemovedCount)} objekti eemaldatakse"
+            status.Text = "Eelkontroll valmis. Salvestatakse ainult tabelis 'Valmis' failid. Väljundnimedele lisatakse '_puhas'." & Environment.NewLine & String.Join(Environment.NewLine, plans.SelectMany(Function(plan) plan.Warnings).Distinct())
+        Finally
+            SetBusy(False)
+        End Try
+    End Function
+
+    Private Async Function ExportFilesAsync() As Task
+        If busy OrElse plans.Count = 0 OrElse exported Then Return
+        If destination.Text = "" Then Throw New InvalidOperationException("Vali kõigepealt salvestuskaust.")
+        Dim folder = Path.GetFullPath(destination.Text)
+        Dim reportPath = Path.Combine(folder, "puhastuse-aruanne.json")
+        If File.Exists(reportPath) Then Throw New IOException("Puhastusaruande fail on juba olemas. Vali uus kaust.")
+        Dim options = GetOptions()
+        Dim jobs As New List(Of (Plan As DxfSorter.CleaningPlan, Filename As String))
+        Dim names As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each plan In plans.Where(Function(item) item.KeptCount > 0)
+            Dim basename = Path.GetFileNameWithoutExtension(plan.SourcePath) & "_puhas"
+            Dim name = basename & ".dxf", serial = 2
+            While Not names.Add(name)
+                name = basename & "_" & serial.ToString() & ".dxf"
+                serial += 1
+            End While
+            Dim filename = Path.Combine(folder, name)
+            If File.Exists(filename) Then Throw New IOException("Fail on juba olemas: " & filename & ". Vali uus kaust.")
+            jobs.Add((plan, filename))
+        Next
+        Dim report = JsonSerializer.Serialize(New With {
+            .version = 1,
+            .created = DateTimeOffset.Now,
+            .options = options,
+            .files = jobs.Select(Function(job) New With {
+                .source = job.Plan.SourcePath, .source_sha256 = job.Plan.SourceSha256,
+                .output = job.Filename, .original_count = job.Plan.OriginalCount,
+                .kept_count = job.Plan.KeptCount, .removed = job.Plan.Removed,
+                .warnings = job.Plan.Warnings
+            }).ToArray(),
+            .failed_files = failures.Select(Function(entry) New With {.source = entry.Key, .error_message = entry.Value}).ToArray(),
+            .skipped_empty_files = plans.Where(Function(plan) plan.KeptCount = 0).Select(Function(plan) plan.SourcePath).ToArray()
+        }, New JsonSerializerOptions With {.WriteIndented = True})
+        SetBusy(True)
+        Try
+            Await Task.Run(Sub()
+                               Dim written As New List(Of String)
+                               Try
+                                   For Each job In jobs
+                                       job.Plan.Export(job.Filename)
+                                       written.Add(job.Filename)
+                                   Next
+                                   Using output As New FileStream(reportPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+                                       written.Add(reportPath)
+                                       Dim data = Encoding.UTF8.GetBytes(report)
+                                       output.Write(data, 0, data.Length)
+                                   End Using
+                               Catch
+                                   For Each filename In written
+                                       File.Delete(filename)
+                                   Next
+                                   Throw
+                               End Try
+                           End Sub)
+            exported = True
+            status.Text = $"Salvestatud {jobs.Count} puhastatud DXF-faili kausta {folder}. Algfailid säilivad." & Environment.NewLine & "Kaasa salvestati puhastuse-aruanne.json; veaga faile ei eksporditud."
+        Finally
+            SetBusy(False)
+        End Try
+    End Function
+
+    Friend Async Function RunSmokeTestAsync(filename As String, folder As String) As Task
+        Directory.CreateDirectory(folder)
+        Dim invalid = Path.Combine(folder, "invalid.dxf")
+        File.WriteAllText(invalid, "not a DXF")
+        files.Add(filename)
+        files.Add(invalid)
+        destination.Text = folder
+        Await AnalyzeFilesAsync(True)
+        File.Delete(invalid)
+        files.Remove(invalid)
+        If plans.Count <> 1 OrElse failures.Count <> 1 OrElse grid.Rows.Count <> 2 OrElse Not exportButton.Enabled Then Throw New InvalidDataException("Vigane fail ei tohi takistada korras faili salvestamist.")
+        Using preview As New DrawingPreviewForm(plans(0))
+            preview.Show(Me)
+            Application.DoEvents()
+            Using bitmap As New Bitmap(preview.Width, preview.Height)
+                preview.DrawToBitmap(bitmap, New Rectangle(Point.Empty, bitmap.Size))
+                bitmap.Save(Path.Combine(folder, "puhastaja-eelvaade.png"))
+            End Using
+            preview.Close()
+        End Using
+        Dim original = File.ReadAllBytes(filename)
+        Await ExportFilesAsync()
+        If Directory.GetFiles(folder, "*.dxf").Length <> 1 OrElse Not original.SequenceEqual(File.ReadAllBytes(filename)) Then Throw New InvalidDataException("Puhastaja peab looma uue DXF-i ja säilitama algfaili.")
+        If Not File.Exists(Path.Combine(folder, "puhastuse-aruanne.json")) Then Throw New InvalidDataException("Puhastus peab looma failipõhise aruande.")
+        textOption.Checked = False
+        If exportButton.Enabled OrElse plans.Count <> 0 Then Throw New InvalidOperationException("Valikute muutmine peab vana eelkontrolli tühistama.")
+        Await AnalyzeFilesAsync(False)
+        If plans(0).Removed("Tekst") <> 0 Then Throw New InvalidOperationException("Tekstide eemaldamise valik peab toimima.")
+    End Function
+End Class

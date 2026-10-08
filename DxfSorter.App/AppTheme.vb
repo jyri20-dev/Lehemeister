@@ -1,0 +1,106 @@
+Imports System.Drawing
+Imports System.Windows.Forms
+
+Friend Module AppTheme
+    Private ReadOnly DrawingIcon As Icon = LoadIcon()
+    Private ReadOnly Background As Color = Color.FromArgb(243, 246, 249)
+    Private ReadOnly Surface As Color = Color.White
+    Private ReadOnly Input As Color = Color.FromArgb(249, 250, 252)
+    Private ReadOnly Border As Color = Color.FromArgb(217, 225, 234)
+    Private ReadOnly TextColor As Color = Color.FromArgb(25, 34, 47)
+    Private ReadOnly Muted As Color = Color.FromArgb(92, 106, 126)
+    Private ReadOnly Accent As Color = Color.FromArgb(0, 103, 192)
+
+    Private Function LoadIcon() As Icon
+        Using stream = GetType(MainForm).Assembly.GetManifestResourceStream("CadDrawing.ico")
+            If stream Is Nothing Then Return Nothing
+            Using resourceIcon As New Icon(stream)
+                Return DirectCast(resourceIcon.Clone(), Icon)
+            End Using
+        End Using
+    End Function
+
+    Public Function Header(title As String, subtitle As String) As Control
+        Dim panel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 2, .ColumnCount = 1, .Margin = New Padding(0, 0, 0, 12)}
+        panel.RowStyles.Add(New RowStyle(SizeType.Absolute, 46))
+        panel.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        panel.Controls.Add(New Label With {.Text = title, .Dock = DockStyle.Fill, .AutoSize = True, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
+        panel.Controls.Add(New Label With {.Text = subtitle, .Dock = DockStyle.Fill, .AutoSize = True, .Tag = "muted"}, 0, 1)
+        Return panel
+    End Function
+
+    Public Sub Apply(form As Form)
+        form.Font = New Font("Segoe UI", 10)
+        form.BackColor = Background
+        form.ForeColor = TextColor
+        form.AutoScaleMode = AutoScaleMode.Dpi
+        If DrawingIcon IsNot Nothing Then form.Icon = DirectCast(DrawingIcon.Clone(), Icon)
+        For Each control As Control In form.Controls
+            Style(control)
+        Next
+        Dim author As New Label With {
+            .Text = "Autor: Jüri", .Dock = DockStyle.Bottom, .Height = 30,
+            .Padding = New Padding(20, 0, 0, 0), .TextAlign = ContentAlignment.MiddleLeft,
+            .BackColor = Background, .ForeColor = Muted, .Font = New Font("Segoe UI", 9)
+        }
+        form.Controls.Add(author)
+    End Sub
+
+    Private Sub Style(control As Control)
+        control.BackColor = If(CStr(control.Tag) = "card", Surface, If(control.Parent IsNot Nothing, control.Parent.BackColor, Background))
+        control.ForeColor = If(CStr(control.Tag) = "muted", Muted, TextColor)
+        If TypeOf control Is Button Then
+            Dim button = DirectCast(control, Button)
+            Dim primary = CStr(button.Tag) = "primary"
+            button.FlatStyle = FlatStyle.Flat
+            button.FlatAppearance.BorderSize = If(primary, 0, 1)
+            button.FlatAppearance.BorderColor = Border
+            button.FlatAppearance.MouseOverBackColor = If(primary, Color.FromArgb(25, 122, 206), Input)
+            button.BackColor = If(primary, Accent, Surface)
+            button.ForeColor = If(primary, Color.White, TextColor)
+            button.Padding = New Padding(12, 7, 12, 7)
+            button.MinimumSize = New Size(0, 38)
+            button.Cursor = Cursors.Hand
+            button.UseVisualStyleBackColor = False
+        ElseIf TypeOf control Is TextBox Then
+            Dim box = DirectCast(control, TextBox)
+            box.BorderStyle = BorderStyle.FixedSingle
+            box.BackColor = Input
+            box.ForeColor = TextColor
+        ElseIf TypeOf control Is DataGridView Then
+            Dim grid = DirectCast(control, DataGridView)
+            grid.BackgroundColor = Surface
+            grid.BorderStyle = BorderStyle.None
+            grid.GridColor = Border
+            grid.EnableHeadersVisualStyles = False
+            grid.ColumnHeadersDefaultCellStyle.BackColor = Input
+            grid.ColumnHeadersDefaultCellStyle.ForeColor = Muted
+            grid.ColumnHeadersDefaultCellStyle.Font = New Font("Segoe UI", 10, FontStyle.Bold)
+            grid.ColumnHeadersHeight = 42
+            grid.DefaultCellStyle.BackColor = Surface
+            grid.DefaultCellStyle.ForeColor = TextColor
+            grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(218, 234, 252)
+            grid.DefaultCellStyle.SelectionForeColor = TextColor
+            grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 253)
+            grid.RowTemplate.Height = 32
+            grid.RowHeadersVisible = False
+            grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect
+            grid.MultiSelect = False
+        ElseIf TypeOf control Is TreeView Then
+            Dim tree = DirectCast(control, TreeView)
+            tree.BackColor = Surface
+            tree.ForeColor = TextColor
+            tree.BorderStyle = BorderStyle.None
+            tree.LineColor = Muted
+            tree.ItemHeight = 30
+        ElseIf TypeOf control Is CheckedListBox Then
+            Dim list = DirectCast(control, CheckedListBox)
+            list.BackColor = Surface
+            list.ForeColor = TextColor
+            list.BorderStyle = BorderStyle.FixedSingle
+        End If
+        For Each child As Control In control.Controls
+            Style(child)
+        Next
+    End Sub
+End Module

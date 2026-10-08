@@ -1,0 +1,290 @@
+Imports System.Globalization
+Imports System.IO
+Imports System.Text
+Imports System.Text.RegularExpressions
+Imports netDxf
+Imports netDxf.Entities
+
+Public Class CleaningOptions
+    Public Property RemoveText As Boolean = True
+    Public Property RemoveDimensions As Boolean = True
+    Public Property RemoveHatches As Boolean
+    Public Property RemoveDuplicates As Boolean = True
+    Public Property RemoveZeroLengthLines As Boolean
+    Public Property ExcludedLayers As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+End Class
+
+Public Class CleaningPlan
+    Private ReadOnly outputBytes As Byte()
+    Public ReadOnly Property SourcePath As String
+    Public ReadOnly Property OriginalCount As Integer
+    Public ReadOnly Property KeptCount As Integer
+    Public ReadOnly Property Removed As IReadOnlyDictionary(Of String, Integer)
+    Public ReadOnly Property Layers As IReadOnlyList(Of String)
+    Public ReadOnly Property Warnings As IReadOnlyList(Of String)
+    Public ReadOnly Property SourceSha256 As String
+    Public ReadOnly Property RemovedCount As Integer
+        Get
+            Return OriginalCount - KeptCount
+        End Get
+    End Property
+
+    Friend Sub New(source As String, data As Byte(), count As Integer, kept As Integer, reasons As Dictionary(Of String, Integer), layerNames As List(Of String), notes As List(Of String), sourceHash As String)
+        SourcePath = source
+        outputBytes = data
+        OriginalCount = count
+        KeptCount = kept
+        Removed = New System.Collections.ObjectModel.ReadOnlyDictionary(Of String, Integer)(reasons)
+        Layers = layerNames.AsReadOnly()
+        Warnings = notes.AsReadOnly()
+        SourceSha256 = sourceHash
+    End Sub
+
+    Public Function CreatePreviewDocument() As DxfDocument
+        Using stream As New MemoryStream(outputBytes, False)
+            Return DxfDocument.Load(stream)
+        End Using
+    End Function
+
+    Public Sub Export(filename As String)
+        If KeptCount = 0 Then Throw New InvalidOperationException("Kõik mudeliruumi objektid eemaldataks. Muuda puhastusvalikuid.")
+        filename = Path.GetFullPath(filename)
+        If String.Equals(filename, SourcePath, StringComparison.OrdinalIgnoreCase) Then Throw New IOException("Algfaili ei tohi üle kirjutada. Vali uus väljundfail.")
+        Directory.CreateDirectory(Path.GetDirectoryName(filename))
+        Dim created = False
+        Try
+            Using output As New FileStream(filename, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+                created = True
+                output.Write(outputBytes, 0, outputBytes.Length)
+            End Using
+        Catch
+            If created Then File.Delete(filename)
+            Throw
+        End Try
+    End Sub
+End Class
+
+Public NotInheritable Class DrawingCleaner
+    Private Sub New()
+    End Sub
+
+    Public Shared Function Analyze(filename As String, options As CleaningOptions) As CleaningPlan
+        If options Is Nothing Then Throw New ArgumentNullException(NameOf(options))
+        filename = Path.GetFullPath(filename)
+        Dim snapshot = Drawing.ReadInputBytes(filename)
+        Dim sourceHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(snapshot))
+        If Encoding.ASCII.GetString(snapshot.Take(22).ToArray()).StartsWith("AutoCAD Binary DXF", StringComparison.Ordinal) Then Throw New InvalidDataException("Puhastaja vajab ASCII DXF-faili.")
+        Dim extraDimensions = 0, extraLayers = 0
+        snapshot = RemoveSelectedMultileaders(snapshot, options, extraDimensions, extraLayers)
+        Dim document As DxfDocument
+        Using source As New MemoryStream(snapshot, False)
+            document = DxfDocument.Load(source)
+        End Using
+        If document Is Nothing Then Throw New InvalidDataException("DXF-faili CAD-struktuuri ei saanud lugeda.")
+        ValidateLoadedEntities(snapshot, document)
+        document.Entities.ActiveLayout = "Model"
+        Dim originals = document.Entities.All.ToList()
+        Dim layers = originals.Select(Function(e) e.Layer.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
+        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}}
+        reasons("Mõõdud") = extraDimensions
+        reasons("Kiht") = extraLayers
+        Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
+        Dim removals As New List(Of EntityObject)
+        For Each entity In originals
+            Dim reason As String = Nothing
+            If options.ExcludedLayers.Contains(entity.Layer.Name) Then
+                reason = "Kiht"
+            ElseIf options.RemoveText AndAlso (TypeOf entity Is Text OrElse TypeOf entity Is MText) Then
+                reason = "Tekst"
+            ElseIf options.RemoveDimensions AndAlso (TypeOf entity Is Dimension OrElse TypeOf entity Is Leader) Then
+                reason = "Mõõdud"
+            ElseIf options.RemoveHatches AndAlso TypeOf entity Is Hatch Then
+                reason = "Täited"
+            ElseIf options.RemoveZeroLengthLines AndAlso TypeOf entity Is Line AndAlso entity.XData.Count = 0 AndAlso entity.Reactors.Count = 0 Then
+                Dim line = DirectCast(entity, Line)
+                If line.StartPoint.Equals(line.EndPoint) AndAlso line.Thickness = 0 Then reason = "Nullpikkus"
+            End If
+            If reason Is Nothing AndAlso options.RemoveDuplicates Then
+                Dim signature = ExactGeometryKey(entity)
+                If signature IsNot Nothing AndAlso Not seen.Add(signature) Then reason = "Duplikaadid"
+            End If
+            If reason IsNot Nothing Then
+                removals.Add(entity)
+                reasons(reason) += 1
+            End If
+        Next
+        For Each entity In removals
+            If Not document.Entities.Remove(entity) Then Throw New InvalidDataException("Valitud objekti ei saanud eemaldada.")
+        Next
+        Dim kept = document.Entities.All.Count()
+        If kept <> originals.Count - removals.Count Then Throw New InvalidDataException("Puhastamisel muutus ootamatult teiste objektide arv.")
+        Dim notes As New List(Of String)
+        If originals.Any(Function(e) TypeOf e Is Insert) Then notes.Add("Plokkide sisu säilitatakse; teksti ja mõõtude valikud puudutavad mudeliruumi iseseisvaid objekte.")
+        If document.Layouts.Any(Function(layout) layout.Name <> "Model" AndAlso layout.AssociatedBlock.Entities.Count > 0) Then notes.Add("Paberiruumi paigutused säilitatakse; puhastatakse mudeliruumi.")
+        If kept = 0 Then notes.Add("Kõik mudeliruumi objektid eemaldataks. Salvestamine on keelatud.")
+        Dim serialized As Byte()
+        Using output As New MemoryStream()
+            If Not document.Save(output, False) Then Throw New IOException("Puhastatud DXF-i koostamine ebaõnnestus.")
+            serialized = PreserveSplineFlags(Drawing.NormalizeRasterOwner(output.ToArray()), snapshot)
+        End Using
+        Using output As New MemoryStream(serialized, False)
+            Dim reopened = DxfDocument.Load(output)
+            If reopened Is Nothing Then Throw New InvalidDataException("Puhastatud DXF-i ei saanud uuesti avada.")
+            reopened.Entities.ActiveLayout = "Model"
+            If reopened.Entities.All.Count() <> kept Then Throw New InvalidDataException("Puhastatud DXF-i objektide arv ei klapi.")
+            If reopened.DrawingVariables.InsUnits <> document.DrawingVariables.InsUnits Then Throw New InvalidDataException("DXF-i ühikud muutusid puhastamisel.")
+        End Using
+        Return New CleaningPlan(filename, serialized, originals.Count + extraDimensions + extraLayers, kept, reasons, layers, notes, sourceHash)
+    End Function
+
+    Private Shared Function PreserveSplineFlags(output As Byte(), source As Byte()) As Byte()
+        ' netDxf 2023.11.10 writes open clamped splines with the closed flag.
+        ' Preserve the input flags by handle so CAD does not close an open curve.
+        Dim flags As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        Dim sourceLines = Encoding.Latin1.GetString(source).Replace(vbCr, "").Split(ChrW(10))
+        Dim kind As String = Nothing, handle As String = Nothing, value As String = Nothing
+        For index = 0 To sourceLines.Length - 2 Step 2
+            Dim code = sourceLines(index).Trim()
+            If code = "0" Then
+                If kind = "SPLINE" Then
+                    If handle Is Nothing OrElse value Is Nothing Then Throw New InvalidDataException("SPLINE-objektil puudub tunnus või lipuväli. Salvesta algjoonis CAD-programmis uuesti DXF-ina.")
+                    flags(handle) = value
+                End If
+                kind = sourceLines(index + 1).Trim() : handle = Nothing : value = Nothing
+            ElseIf kind = "SPLINE" Then
+                If code = "5" Then handle = sourceLines(index + 1).Trim()
+                If code = "70" Then value = sourceLines(index + 1).Trim()
+            End If
+        Next
+        If flags.Count = 0 Then Return output
+        Dim lines = Encoding.Latin1.GetString(output).Split(ChrW(10))
+        kind = Nothing : handle = Nothing
+        For index = 0 To lines.Length - 2 Step 2
+            Dim code = lines(index).Trim()
+            If code = "0" Then
+                kind = lines(index + 1).Trim() : handle = Nothing
+            ElseIf kind = "SPLINE" Then
+                If code = "5" Then handle = lines(index + 1).Trim()
+                If code = "70" AndAlso handle IsNot Nothing AndAlso flags.ContainsKey(handle) Then lines(index + 1) = flags(handle) & If(lines(index + 1).EndsWith(vbCr, StringComparison.Ordinal), vbCr, "")
+            End If
+        Next
+        Return Encoding.Latin1.GetBytes(String.Join(vbLf, lines))
+    End Function
+
+    Private Shared Function RemoveSelectedMultileaders(data As Byte(), options As CleaningOptions, ByRef dimensions As Integer, ByRef layerCount As Integer) As Byte()
+        ' MULTILEADER is not read by netDxf. Remove it explicitly only when
+        ' requested, rather than letting an unsupported object disappear.
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
+        Dim header = Encoding.ASCII.GetString(data.Take(4096).ToArray())
+        Dim version = Regex.Match(header, "AC(\d{4})")
+        Dim codePage = Regex.Match(header, "\$DWGCODEPAGE\s*\r?\n\s*3\s*\r?\n\s*ANSI_(\d+)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+        Dim readerEncoding As Encoding = If(version.Success AndAlso Integer.Parse(version.Groups(1).Value, CultureInfo.InvariantCulture) >= 1021, New UTF8Encoding(False, True), Encoding.GetEncoding(If(codePage.Success, Integer.Parse(codePage.Groups(1).Value, CultureInfo.InvariantCulture), 1252)))
+        Dim lines = readerEncoding.GetString(data).Replace(vbCr, "").Split(ChrW(10))
+        Dim count = lines.Length
+        If count > 0 AndAlso lines(count - 1) = "" Then count -= 1
+        If count Mod 2 <> 0 Then Throw New InvalidDataException("DXF-is on puudulik kood/väärtus paar.")
+        Dim retained As New List(Of String), inEntities = False, index = 0
+        While index < count
+            Dim code As Integer
+            If Not Integer.TryParse(lines(index).Trim(), code) Then Throw New InvalidDataException("Vigane DXF-kood.")
+            Dim value = lines(index + 1).Trim()
+            If code = 2 AndAlso index >= 2 AndAlso lines(index - 1).Trim() = "SECTION" Then inEntities = value = "ENTITIES"
+            If code = 0 AndAlso value = "ENDSEC" Then inEntities = False
+            If inEntities AndAlso code = 0 AndAlso {"MULTILEADER", "MLEADER"}.Contains(value) Then
+                Dim finish = index + 2, layer = "0", paper = False
+                While finish < count AndAlso lines(finish).Trim() <> "0"
+                    If lines(finish).Trim() = "8" Then layer = lines(finish + 1)
+                    If lines(finish).Trim() = "67" AndAlso lines(finish + 1).Trim() = "1" Then paper = True
+                    If lines(finish).Trim() = "410" AndAlso Not lines(finish + 1).Trim().Equals("Model", StringComparison.OrdinalIgnoreCase) Then paper = True
+                    finish += 2
+                End While
+                If Not paper AndAlso (options.RemoveDimensions OrElse options.ExcludedLayers.Contains(layer)) Then
+                    If options.ExcludedLayers.Contains(layer) Then
+                        layerCount += 1
+                    Else
+                        dimensions += 1
+                    End If
+                    index = finish
+                    Continue While
+                End If
+            End If
+            retained.Add(lines(index)) : retained.Add(lines(index + 1))
+            index += 2
+        End While
+        If dimensions + layerCount = 0 Then Return data
+        Return readerEncoding.GetBytes(String.Join(vbLf, retained) & vbLf)
+    End Function
+
+    Private Shared Function Number(value As Double) As String
+        Return If(value = 0, "0", value.ToString("R", CultureInfo.InvariantCulture))
+    End Function
+
+    Private Shared Function Vector(value As Vector3) As String
+        Return Number(value.X) & "," & Number(value.Y) & "," & Number(value.Z)
+    End Function
+
+    Private Shared Function ExactGeometryKey(entity As EntityObject) As String
+        ' Preserve linked geometry and extended metadata. Compare only exact
+        ' coordinates on the same layer with identical display properties.
+        If entity.XData.Count <> 0 OrElse entity.Reactors.Count <> 0 Then Return Nothing
+        Dim geometry As String
+        Select Case True
+            Case TypeOf entity Is Line
+                Dim line = DirectCast(entity, Line)
+                Dim ends = {Vector(line.StartPoint), Vector(line.EndPoint)}
+                Array.Sort(ends, StringComparer.Ordinal)
+                geometry = "LINE|" & String.Join("|", ends) & "|" & Number(line.Thickness)
+            Case TypeOf entity Is Circle
+                Dim circle = DirectCast(entity, Circle)
+                geometry = "CIRCLE|" & Vector(circle.Center) & "|" & Number(circle.Radius) & "|" & Number(circle.Thickness)
+            Case TypeOf entity Is Arc
+                Dim arc = DirectCast(entity, Arc)
+                geometry = "ARC|" & Vector(arc.Center) & "|" & Number(arc.Radius) & "|" & Number(arc.StartAngle) & "|" & Number(arc.EndAngle) & "|" & Number(arc.Thickness)
+            Case TypeOf entity Is Polyline2D
+                Dim poly = DirectCast(entity, Polyline2D)
+                If CInt(poly.SmoothType) <> 0 Then Return Nothing
+                Dim vertices = poly.Vertexes.Select(Function(vertex) Number(vertex.Position.X) & "," & Number(vertex.Position.Y) & "," & Number(vertex.Bulge) & "," & Number(vertex.StartWidth) & "," & Number(vertex.EndWidth))
+                geometry = "POLY|" & poly.IsClosed.ToString() & "|" & poly.LinetypeGeneration.ToString() & "|" & Number(poly.Elevation) & "|" & Number(poly.Thickness) & "|" & String.Join(";", vertices)
+            Case Else
+                Return Nothing
+        End Select
+        Return String.Join("|", {entity.Layer.Name.ToUpperInvariant(), entity.Color.ToString(), entity.Linetype.Name.ToUpperInvariant(), CInt(entity.Lineweight).ToString(CultureInfo.InvariantCulture), entity.Transparency.Value.ToString(CultureInfo.InvariantCulture), Number(entity.LinetypeScale), entity.IsVisible.ToString(), Vector(entity.Normal), geometry})
+    End Function
+
+    Private Shared Sub ValidateLoadedEntities(snapshot As Byte(), document As DxfDocument)
+        ' Refuse unsupported entities that the CAD library silently skips.
+        ' Inventory structural records separately from top-level objects.
+        Dim lines = Encoding.Latin1.GetString(snapshot).Replace(vbCr, "").Split(ChrW(10))
+        Dim count = lines.Length
+        If count > 0 AndAlso lines(count - 1) = "" Then count -= 1
+        If count Mod 2 <> 0 Then Throw New InvalidDataException("DXF-is on puudulik kood/väärtus paar.")
+        Dim inEntities = False, inBlocks = False, topCount = 0
+        For index = 0 To count - 2 Step 2
+            Dim code As Integer
+            If Not Integer.TryParse(lines(index).Trim(), code) Then Throw New InvalidDataException("Vigane DXF-kood.")
+            Dim value = lines(index + 1).Trim()
+            If code = 2 AndAlso index >= 2 AndAlso lines(index - 1).Trim() = "SECTION" Then
+                inEntities = value = "ENTITIES"
+                inBlocks = value = "BLOCKS"
+            End If
+            If code <> 0 Then Continue For
+            If value = "ENDSEC" Then
+                inEntities = False : inBlocks = False : Continue For
+            End If
+            If Not inEntities AndAlso Not inBlocks Then Continue For
+            If {"BLOCK", "ENDBLK", "VERTEX", "SEQEND", "ATTRIB"}.Contains(value) Then Continue For
+            Dim handle As String = Nothing
+            For nextIndex = index + 2 To count - 2 Step 2
+                If lines(nextIndex).Trim() = "0" Then Exit For
+                If lines(nextIndex).Trim() = "5" Then handle = lines(nextIndex + 1).Trim()
+            Next
+            ' A layout's primary paper viewport is stored in Layout.Viewport,
+            ' outside AssociatedBlock.Entities and the object-handle lookup.
+            If value = "VIEWPORT" AndAlso handle IsNot Nothing AndAlso document.Layouts.Any(Function(layout) layout.Viewport IsNot Nothing AndAlso layout.Viewport.Handle = handle) Then Continue For
+            If inEntities Then topCount += 1
+            If handle IsNot Nothing AndAlso document.GetObjectByHandle(handle) Is Nothing Then Throw New InvalidDataException("Puhastaja ei toeta objekti " & value & " (" & handle & "). Algfaili ei muudeta.")
+        Next
+        Dim imported = document.Layouts.Sum(Function(layout) layout.AssociatedBlock.Entities.Count + layout.AssociatedBlock.AttributeDefinitions.Count)
+        If topCount <> imported Then Throw New InvalidDataException("CAD-lugeja ei säilitanud kõiki DXF-objekte. Seda faili ei puhastata automaatselt.")
+    End Sub
+End Class

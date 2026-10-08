@@ -7,7 +7,8 @@ Module Program
     <STAThread>
     Public Sub Main(args As String())
         Dim stepSmoke = args.Length > 0 AndAlso args(0) = "--step-smoke-test"
-        Dim smoke = stepSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
+        Dim cleanerSmoke = args.Length > 0 AndAlso args(0) = "--clean-smoke-test"
+        Dim smoke = stepSmoke OrElse cleanerSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
         AddHandler Application.ThreadException, Sub(sender, e)
                                                    If smoke Then
@@ -25,22 +26,26 @@ Module Program
             Application.SetHighDpiMode(HighDpiMode.SystemAware)
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
-            If stepSmoke Then
-                If args.Length <> 3 Then Throw New ArgumentException("--step-smoke-test sisend.step väljundkaust")
-                Dim stepWindow As New StepAssemblyForm()
-                AddHandler stepWindow.Shown, Async Sub(sender, e)
+            If stepSmoke OrElse cleanerSmoke Then
+                If args.Length <> 3 Then Throw New ArgumentException(args(0) & " sisendfail väljundkaust")
+                Dim toolWindow As Form = If(stepSmoke, DirectCast(New StepAssemblyForm(), Form), New DrawingCleanerForm())
+                AddHandler toolWindow.Shown, Async Sub(sender, e)
                                                  Try
-                                                     Await stepWindow.RunSmokeTestAsync(args(1), args(2))
-                                                     File.WriteAllText(Path.Combine(args(2), "step-ui-smoke-pass.txt"), "PASS: STEP-i Windowsi aken, mootor, koostupuu ja eksport.")
+                                                     If stepSmoke Then
+                                                         Await DirectCast(toolWindow, StepAssemblyForm).RunSmokeTestAsync(args(1), args(2))
+                                                     Else
+                                                         Await DirectCast(toolWindow, DrawingCleanerForm).RunSmokeTestAsync(args(1), args(2))
+                                                     End If
+                                                     File.WriteAllText(Path.Combine(args(2), If(stepSmoke, "step-ui-smoke-pass.txt", "clean-ui-smoke-pass.txt")), "PASS: Windowsi aken, analüüs ja eksport.")
                                                      Environment.ExitCode = 0
                                                  Catch ex As Exception
-                                                     Diagnostics.Record("STEP Windows UI smoke test", ex)
+                                                     Diagnostics.Record(args(0) & " Windows UI smoke test", ex)
                                                      Environment.ExitCode = 1
                                                  Finally
-                                                     stepWindow.Close()
+                                                     toolWindow.Close()
                                                  End Try
                                              End Sub
-                Application.Run(stepWindow)
+                Application.Run(toolWindow)
                 Return
             End If
             Dim window As New MainForm()
@@ -81,29 +86,30 @@ Public Class MainForm
     Private ReadOnly labels As New CheckBox With {.Text = "Lisa DXF-faili ka detaili infotekst", .AutoSize = True}
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AutoGenerateColumns = False, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill}
     Private ReadOnly status As New TextBox With {.Multiline = True, .ReadOnly = True, .Dock = DockStyle.Fill, .ScrollBars = ScrollBars.Vertical}
-    Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False}
+    Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
     Private ReadOnly open As New Button With {.Text = "Vali DXF…", .AutoSize = True}
     Private ReadOnly stepButton As New Button With {.Text = "STEP-koostud…", .AutoSize = True}
+    Private ReadOnly cleanerButton As New Button With {.Text = "Jooniste puhastaja", .AutoSize = True}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()
-        Text = "DXF ja STEP detailide sorteerija 1.0.5" : Size = New Size(1050, 720) : MinimumSize = New Size(750, 500)
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 8, .Padding = New Padding(12)}
+        Text = "CAD töölaud 1.0.6" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        StartPosition = FormStartPosition.CenterScreen
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 8, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 140))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 150))
-        For i = 0 To 4 : layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 38)) : Next
+        For i = 0 To 4 : layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 48)) : Next
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 45))
+        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 56))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 100))
         layout.Controls.Add(New Label With {.Text = "Algne joonis", .AutoSize = True}, 0, 0)
         layout.Controls.Add(source, 1, 0) : layout.Controls.Add(open, 2, 0)
         Dim browse As New Button With {.Text = "Vali kaust…", .AutoSize = True}
         layout.Controls.Add(New Label With {.Text = "Salvestuskaust", .AutoSize = True}, 0, 1)
         layout.Controls.Add(destination, 1, 1) : layout.Controls.Add(browse, 2, 1)
-        layout.Controls.Add(New Label With {.Text = "Nime eesliide (valikuline)", .AutoSize = True}, 0, 2)
+        layout.Controls.Add(New Label With {.Text = "Valikuline eesliide", .AutoSize = True}, 0, 2)
         layout.Controls.Add(prefix, 1, 2)
-        layout.Controls.Add(stepButton, 2, 2)
         layout.Controls.Add(quantityInName, 1, 3)
         layout.Controls.Add(labels, 1, 4)
         layout.Controls.Add(grid, 0, 5) : layout.SetColumnSpan(grid, 3)
@@ -113,7 +119,31 @@ Public Class MainForm
             Dim titles = New Dictionary(Of String, String) From {{"Name", "Detail"}, {"Quantity", "Kogus (TK)"}, {"Thickness", "Paksus (mm)"}, {"EntityCount", "Objekte"}, {"Status", "Kontroll"}}
             grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column, .HeaderText = titles(column)})
         Next
-        Controls.Add(layout)
+        Dim workspace As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(18)}
+        workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 205))
+        workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 5, .Padding = New Padding(0, 0, 16, 0)}
+        navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 115))
+        For index = 1 To 3 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
+        navigation.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        navigation.Controls.Add(New Label With {.Text = "CAD" & Environment.NewLine & "TÖÖLAUD", .Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
+        Dim dxfButton As New Button With {.Text = "DXF-detailid", .Dock = DockStyle.Fill, .Tag = "primary"}
+        stepButton.Dock = DockStyle.Fill
+        cleanerButton.Dock = DockStyle.Fill
+        navigation.Controls.Add(dxfButton, 0, 1)
+        navigation.Controls.Add(stepButton, 0, 2)
+        navigation.Controls.Add(cleanerButton, 0, 3)
+        navigation.Controls.Add(New Label With {.Text = "JOONISED JA KOOSTUD" & Environment.NewLine & Environment.NewLine & "Detailide eraldamine" & Environment.NewLine & "STEP-koostude avamine" & Environment.NewLine & "DXF-ide puhastamine", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 30, 0, 0)}, 0, 4)
+        Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2}
+        content.RowStyles.Add(New RowStyle(SizeType.Absolute, 94))
+        content.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        content.Controls.Add(AppTheme.Header("DXF-detailid", "Eralda detailid, vali failinimed ja salvesta paksuse järgi kaustadesse."), 0, 0)
+        content.Controls.Add(layout, 0, 1)
+        workspace.Controls.Add(navigation, 0, 0)
+        workspace.Controls.Add(content, 1, 0)
+        Controls.Add(workspace)
+        AppTheme.Apply(Me)
+        AddHandler dxfButton.Click, Sub() grid.Focus()
         AddHandler open.Click, AddressOf LoadDrawing
         AddHandler browse.Click, Sub()
                                      Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust, kuhu luua paksuse järgi alamkaustad", .UseDescriptionForTitle = True}
@@ -127,6 +157,12 @@ Public Class MainForm
                                              window.ShowDialog(Me)
                                          End Using
                                      End Sub
+        AddHandler cleanerButton.Click, Sub()
+                                            If busy Then Return
+                                            Using window As New DrawingCleanerForm()
+                                                window.ShowDialog(Me)
+                                            End Using
+                                        End Sub
         AddHandler FormClosing, Sub(sender, e)
                                     If busy AndAlso e.CloseReason = CloseReason.UserClosing Then
                                         e.Cancel = True
@@ -138,6 +174,7 @@ Public Class MainForm
         busy = value
         open.Enabled = Not value
         stepButton.Enabled = Not value
+        cleanerButton.Enabled = Not value
         save.Enabled = Not value AndAlso current IsNot Nothing AndAlso current.Parts.Any(Function(p) p.Status = "Valmis")
         UseWaitCursor = value
     End Sub

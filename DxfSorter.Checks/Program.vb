@@ -2,6 +2,14 @@ Imports System.IO
 Imports System.Globalization
 Module Program
     Sub Main(args As String())
+        If args.Length > 0 AndAlso args(0) = "--clean-checks" Then
+            CleaningRegression.Run()
+            If args.Length <> 3 Then Throw New ArgumentException("--clean-checks sisend.dxf väljund.dxf")
+            Dim plan = DxfSorter.DrawingCleaner.Analyze(args(1), New DxfSorter.CleaningOptions())
+            plan.Export(args(2))
+            Console.WriteLine($"PASS: puhastatud {plan.OriginalCount} -> {plan.KeptCount} objekti; tekstid {plan.Removed("Tekst")}, mõõdud {plan.Removed("Mõõdud")}, duplikaadid {plan.Removed("Duplikaadid")}.")
+            Return
+        End If
         If args.Length = 3 Then
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(args(2))
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(args(2))

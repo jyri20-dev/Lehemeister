@@ -1,0 +1,80 @@
+Imports System.IO
+Imports netDxf
+Imports netDxf.Entities
+Imports netDxf.Tables
+Imports DxfSorter
+
+Module CleaningRegression
+    Public Sub Run()
+        Dim temp = Path.Combine(Path.GetTempPath(), "DxfCleaner-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(temp)
+        Try
+            Dim input = Path.Combine(temp, "input.dxf")
+            Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)
+            document.DrawingVariables.InsUnits = netDxf.Units.DrawingUnits.Millimeters
+            Dim cut As New Layer("CUT"), notes As New Layer("NOTES")
+            Dim line As New Line(New Vector3(0, 0, 0), New Vector3(10, 0, 0)) With {.Layer = cut}
+            document.Entities.Add(line)
+            document.Entities.Add(New Line(line.EndPoint, line.StartPoint) With {.Layer = cut})
+            document.Entities.Add(New Line(line.StartPoint, line.EndPoint) With {.Layer = notes})
+            document.Entities.Add(New Line(line.StartPoint, line.EndPoint) With {.Layer = cut, .Color = AciColor.Red})
+            document.Entities.Add(New Line(New Vector3(0, 0.000001, 0), New Vector3(10, 0.000001, 0)) With {.Layer = cut})
+            Dim annotated = DirectCast(line.Clone(), Line)
+            annotated.XData.Add(New XData(New ApplicationRegistry("META")))
+            document.Entities.Add(annotated)
+            document.Entities.Add(New Circle(New Vector3(5, 5, 0), 2) With {.Layer = cut})
+            document.Entities.Add(New Text("PART_NAME=TEST", New Vector3(4, 4, 0), 2) With {.Layer = notes})
+            document.Entities.Add(New AlignedDimension(New Vector2(0, 0), New Vector2(10, 0), 4))
+            document.Entities.Add(New Line(New Vector3(20, 20, 0), New Vector3(20, 20, 0)))
+            Dim hatchPath As New HatchBoundaryPath(New EntityObject() {New Circle(New Vector3(30, 30, 0), 3)})
+            document.Entities.Add(New Hatch(HatchPattern.Solid, New HatchBoundaryPath() {hatchPath}, False))
+            Dim block As New netDxf.Blocks.Block("PreservedBlock", New EntityObject() {New Text("Inside block", Vector3.Zero, 2)})
+            document.Entities.Add(New Insert(block, New Vector3(50, 50, 0)))
+            If Not document.Save(input) Then Throw New Exception("Puhastaja testjoonise loomine ebaõnnestus")
+            Dim original = File.ReadAllBytes(input)
+            Dim plan = DrawingCleaner.Analyze(input, New CleaningOptions())
+            If plan.OriginalCount <> 12 OrElse plan.KeptCount <> 9 OrElse plan.Removed("Duplikaadid") <> 1 OrElse plan.Removed("Tekst") <> 1 OrElse plan.Removed("Mõõdud") <> 1 Then Throw New Exception("Puhastaja peab eemaldama ainult täpse samakihilise duplikaadi, teksti ja mõõdu")
+            Dim output = Path.Combine(temp, "clean.dxf")
+            plan.Export(output)
+            Dim reopened = DxfDocument.Load(output)
+            If reopened Is Nothing OrElse reopened.Entities.All.Count() <> 9 OrElse reopened.DrawingVariables.InsUnits <> netDxf.Units.DrawingUnits.Millimeters Then Throw New Exception("Puhastatud DXF peab avanema samade ühikutega")
+            If reopened.Entities.Inserts.Single().Block.Entities.Count <> 1 Then Throw New Exception("Ploki sisutekst peab säilima")
+            If Not original.SequenceEqual(File.ReadAllBytes(input)) Then Throw New Exception("Puhastaja ei tohi algfaili muuta")
+            Try
+                plan.Export(output)
+                Throw New Exception("Puhastaja ei tohi väljundfaili üle kirjutada")
+            Catch ex As IOException
+            End Try
+            Dim options As New CleaningOptions With {.RemoveText = False, .RemoveDimensions = False, .RemoveDuplicates = False}
+            plan = DrawingCleaner.Analyze(input, options)
+            If plan.RemovedCount <> 0 Then Throw New Exception("Kõik puhastusvalikud peavad olema valikulised")
+            options.RemoveHatches = True
+            options.RemoveZeroLengthLines = True
+            options.ExcludedLayers.Add("NOTES")
+            plan = DrawingCleaner.Analyze(input, options)
+            If plan.Removed("Täited") <> 1 OrElse plan.Removed("Nullpikkus") <> 1 OrElse plan.Removed("Kiht") <> 2 Then Throw New Exception("Täited, nullpikkus ja valitud kiht peavad olema eraldi kontrollitavad")
+            options.ExcludedLayers.UnionWith(plan.Layers)
+            plan = DrawingCleaner.Analyze(input, options)
+            If plan.KeptCount <> 0 Then Throw New Exception("Kõigi kihtide eemaldamise eelkontroll peab näitama tühja joonist")
+            Try
+                plan.Export(Path.Combine(temp, "empty.dxf"))
+                Throw New Exception("Puhastaja ei tohi tühja joonist salvestada")
+            Catch ex As InvalidOperationException
+            End Try
+            Dim text = File.ReadAllText(input)
+            Dim marker As New System.Text.RegularExpressions.Regex("^\s*0\r?\nLINE\r?\n", System.Text.RegularExpressions.RegexOptions.Multiline)
+            If Not marker.IsMatch(text) Then Throw New Exception("Testi DXF LINE märget ei leitud")
+            text = marker.Replace(text, "0" & vbLf & "ACAD_PROXY_ENTITY" & vbLf, 1)
+            Dim unsupported = Path.Combine(temp, "unsupported.dxf")
+            File.WriteAllText(unsupported, text)
+            Try
+                DrawingCleaner.Analyze(unsupported, New CleaningOptions())
+                Throw New Exception("Toetamata objekti ei tohi puhastamisel vaikselt kaotada")
+            Catch ex As InvalidDataException
+            End Try
+            Console.WriteLine("PASS: puhastaja valikud, täpsed duplikaadid, kihid/värvid/XData, algfail, plokid, ühikud ja keeldumised.")
+        Finally
+            Directory.Delete(temp, True)
+        End Try
+    End Sub
+End Module

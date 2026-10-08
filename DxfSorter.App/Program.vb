@@ -85,7 +85,6 @@ Public Class MainForm
     Private ReadOnly quantityInName As New CheckBox With {.Text = "Lisa failinimesse kogus (_2TK)", .Checked = True, .AutoSize = True}
     Private ReadOnly labels As New CheckBox With {.Text = "Lisa DXF-faili ka detaili infotekst", .AutoSize = True}
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AutoGenerateColumns = False, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill}
-    Private ReadOnly status As New TextBox With {.Multiline = True, .ReadOnly = True, .Dock = DockStyle.Fill, .ScrollBars = ScrollBars.Vertical}
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
     Private ReadOnly open As New Button With {.Text = "Vali DXF…", .AutoSize = True}
     Private ReadOnly stepButton As New Button With {.Text = "STEP-koostud…", .AutoSize = True}
@@ -93,16 +92,15 @@ Public Class MainForm
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()
-        Text = "CAD töölaud 1.0.6" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.0.7" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 8, .Padding = New Padding(16), .Tag = "card"}
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 140))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 150))
         For i = 0 To 4 : layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 48)) : Next
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 56))
-        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 100))
         layout.Controls.Add(New Label With {.Text = "Algne joonis", .AutoSize = True}, 0, 0)
         layout.Controls.Add(source, 1, 0) : layout.Controls.Add(open, 2, 0)
         Dim browse As New Button With {.Text = "Vali kaust…", .AutoSize = True}
@@ -114,7 +112,6 @@ Public Class MainForm
         layout.Controls.Add(labels, 1, 4)
         layout.Controls.Add(grid, 0, 5) : layout.SetColumnSpan(grid, 3)
         layout.Controls.Add(save, 1, 6)
-        layout.Controls.Add(status, 0, 7) : layout.SetColumnSpan(status, 3)
         For Each column In New String() {"Name", "Quantity", "Thickness", "EntityCount", "Status"}
             Dim titles = New Dictionary(Of String, String) From {{"Name", "Detail"}, {"Quantity", "Kogus (TK)"}, {"Thickness", "Paksus (mm)"}, {"EntityCount", "Objekte"}, {"Status", "Kontroll"}}
             grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column, .HeaderText = titles(column)})
@@ -166,7 +163,6 @@ Public Class MainForm
         AddHandler FormClosing, Sub(sender, e)
                                     If busy AndAlso e.CloseReason = CloseReason.UserClosing Then
                                         e.Cancel = True
-                                        status.Text = "Oota, kuni joonise töötlemine lõpeb."
                                     End If
                                 End Sub
     End Sub
@@ -188,7 +184,6 @@ Public Class MainForm
             End Using
             Await LoadFileAsync(filename)
         Catch ex As Exception
-            status.Text = "Joonise laadimine ebaõnnestus: " & ex.Message
             Diagnostics.ShowError(Me, "Joonise laadimine ebaõnnestus", ex)
         End Try
     End Sub
@@ -197,9 +192,9 @@ Public Class MainForm
         SetBusy(True)
         Try
             source.Text = filename
-            status.Text = "Loen joonist ja seon kontuure…"
             current = Nothing
             grid.Rows.Clear()
+            grid.Columns("Status").ToolTipText = ""
             ' Only immutable file data crosses the thread boundary. Dialogs and
             ' controls stay on the UI thread and are not captured by the worker.
             Dim loaded = Await Task.Run(Function() New DxfSorter.Drawing(filename))
@@ -209,8 +204,7 @@ Public Class MainForm
                 grid.Rows.Add(part.Name, part.Quantity, part.Thickness, part.EntityCount, part.Status)
             Next
             current = loaded
-            Dim ready = loaded.Parts.Where(Function(p) p.Status = "Valmis").Count()
-            status.Text = $"Leitud {loaded.Parts.Count} detaili; salvestamiseks valmis {ready}." & Environment.NewLine & String.Join(Environment.NewLine, loaded.Warnings)
+            grid.Columns("Status").ToolTipText = String.Join(Environment.NewLine, loaded.Warnings)
         Catch
             current = Nothing
             grid.Rows.Clear()
@@ -231,13 +225,11 @@ Public Class MainForm
             Dim folder = destination.Text, namePrefix = prefix.Text, include = labels.Checked, includeQuantity = quantityInName.Checked
             SetBusy(True)
             Try
-                Dim files = Await Task.Run(Function() drawing.Export(folder, namePrefix, include, includeQuantity))
-                status.Text = $"Salvestatud {files.Count} DXF-faili kausta {folder}." & Environment.NewLine & $"Salvestamata detaile: {skipped}." & Environment.NewLine & String.Join(Environment.NewLine, drawing.Warnings)
+                Await Task.Run(Function() drawing.Export(folder, namePrefix, include, includeQuantity))
             Finally
                 SetBusy(False)
             End Try
         Catch ex As Exception
-            status.Text = "Salvestamine ebaõnnestus: " & ex.Message
             Diagnostics.ShowError(Me, "Salvestamine ebaõnnestus", ex)
         End Try
     End Sub

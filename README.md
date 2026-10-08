@@ -186,3 +186,7 @@ python DxfSorter.Checks/verify_cleaning.py Samples/EM2746_5150+B_4TK.dxf "C:\kon
 ```
 
 GitHub Actionsis on puhastaja Windowsi akna, eelvaate, vigase faili järel jätkamise ja aruande kontroll. Linuxi pilvekeskkonnas Windowsi kasutajaliidest ega AutoCAD LT-d käivitada ei saa.
+
+## Versioon 1.0.7 — kompaktsem DXF-vaade
+
+Peaakna alumine mitmerealine teatekast on eemaldatud ning detailide tabel kasutab vabanenud ruumi. Joonise lisateated on kättesaadavad tabeli **Kontroll** veerupäise kohal hiirt hoides. Laadimise ja salvestamise vead kuvatakse endiselt veateatena.

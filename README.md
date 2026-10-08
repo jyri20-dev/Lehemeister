@@ -218,3 +218,5 @@ Täiendusvõimalused ja uuritud avatud lähtekoodiga projektid: [agentide üleva
 ## Versioon 1.0.9 — paigutus ja DPI
 
 Windowsi DPI ja kirjatüüp seadistatakse enne juhtnuppude paigutamist. Peaakna külgmenüü on laiem, vormi väljade veerud ja read arvestavad sisu mõõtu ning nuppude vertikaalset polstrit on vähendatud. Pealkirja rida kohandub teksti kõrgusega, et suurema Windowsi skaleerimise korral teksti ei lõigataks.
+
+Versioonis 1.0.10 on põhitekst suurem (11 pt) ning abitekst ja tabelipäised tumedamad. Koguse lisamine failinimesse on vaikimisi välja lülitatud; kasutaja saab selle linnukesega sisse lülitada.

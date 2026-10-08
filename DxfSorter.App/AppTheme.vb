@@ -8,7 +8,7 @@ Friend Module AppTheme
     Private ReadOnly Input As Color = Color.FromArgb(249, 250, 252)
     Private ReadOnly Border As Color = Color.FromArgb(217, 225, 234)
     Private ReadOnly TextColor As Color = Color.FromArgb(25, 34, 47)
-    Private ReadOnly Muted As Color = Color.FromArgb(92, 106, 126)
+    Private ReadOnly Muted As Color = Color.FromArgb(58, 73, 94)
     Private ReadOnly Accent As Color = Color.FromArgb(0, 103, 192)
 
     Private Function LoadIcon() As Icon
@@ -33,7 +33,7 @@ Friend Module AppTheme
         form.SuspendLayout()
         form.AutoScaleMode = AutoScaleMode.Dpi
         form.AutoScaleDimensions = New SizeF(96, 96)
-        form.Font = New Font("Segoe UI", 10)
+        form.Font = New Font("Segoe UI", 11)
     End Sub
 
     Public Sub Apply(form As Form)
@@ -99,8 +99,8 @@ Friend Module AppTheme
             grid.GridColor = Border
             grid.EnableHeadersVisualStyles = False
             grid.ColumnHeadersDefaultCellStyle.BackColor = Input
-            grid.ColumnHeadersDefaultCellStyle.ForeColor = Muted
-            grid.ColumnHeadersDefaultCellStyle.Font = New Font("Segoe UI", 10, FontStyle.Bold)
+            grid.ColumnHeadersDefaultCellStyle.ForeColor = TextColor
+            grid.ColumnHeadersDefaultCellStyle.Font = New Font("Segoe UI", 11, FontStyle.Bold)
             grid.ColumnHeadersHeight = 42
             grid.DefaultCellStyle.BackColor = Surface
             grid.DefaultCellStyle.ForeColor = TextColor

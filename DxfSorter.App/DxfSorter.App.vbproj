@@ -1,1 +1,44 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><EnableWindowsTargeting>true</EnableWindowsTargeting><RootNamespace>DxfSorter.App</RootNamespace><StartupObject>DxfSorter.App.Program</StartupObject><OptionStrict>On</OptionStrict><Version>1.1.1</Version><ApplicationIcon>Assets/cad-drawing.ico</ApplicationIcon><IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract></PropertyGroup><ItemGroup><ProjectReference Include="../DxfSorter.Core/DxfSorter.Core.vbproj" /><EmbeddedResource Include="Assets/cad-drawing.ico" LogicalName="CadDrawing.ico" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>DxfSorter.App</RootNamespace>
+    <StartupObject>DxfSorter.App.Program</StartupObject>
+    <OptionStrict>On</OptionStrict>
+    <Version>1.1.2</Version>
+    <ApplicationIcon>Assets/cad-drawing.ico</ApplicationIcon>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <CopyCadRuntime Condition="'$(CopyCadRuntime)' == ''">true</CopyCadRuntime>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DxfSorter.Core/DxfSorter.Core.vbproj" />
+    <EmbeddedResource Include="Assets/cad-drawing.ico" LogicalName="CadDrawing.ico" />
+    <Content Include="../CadTools/*.py;../CadTools/*.txt;../CadTools/*.md">
+      <Link>CadTools/%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+    <Content Include="../StepTools/*.py;../StepTools/*.txt;../StepTools/*.md;../StepTools/*.ps1">
+      <Link>StepTools/%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+    <Content Include="../Setup-CadEngine.cmd;../Setup-CadEngine.ps1">
+      <Link>%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+    <!-- Runtime is installed explicitly once, never downloaded by MSBuild. -->
+    <Content Include="../StepTools/runtime/**/*" Condition="'$(CopyCadRuntime)' == 'true' And Exists('../StepTools/runtime/python.exe')">
+      <Link>StepTools/runtime/%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+  </ItemGroup>
+</Project>

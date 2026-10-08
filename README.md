@@ -28,11 +28,13 @@ Olemasolevaid faile ei kirjutata üle. Korduv sama nimi salvestatakse eraldi lis
 
 ## Visual Studios avamine
 
-Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** töökoormuse ja .NET 8 SDK-ga. Ava `DxfSorter.sln`, määra `DxfSorter.App` käivitusprojektiks ning vajuta **F5**.
+Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** töökoormuse ja .NET 8 SDK-ga. CAD/PDF/STEP tööriistade jaoks käivita kõigepealt projekti juurkaustas **Setup-CadEngine.cmd** (vajab esimesel korral internetti). See paigaldab kindla versiooniga mootori kausta `StepTools/runtime`; juba korras mootorit ei laadita uuesti alla. Ava `DxfSorter.sln`, määra `DxfSorter.App` käivitusprojektiks, koosta projekt uuesti ning vajuta **F5**. Tavaline DXF-i puhastamine ja kontuuride kontroll töötavad ka ilma lisamootorita.
+
+Visual Studio kopeerib tööskriptid ja olemasoleva mootori EXE kõrvale automaatselt. Lähtekoodist silumisel leitakse mootor ka projekti `StepTools/runtime` kaustast. Rakendus ega tavaline koostamine ei laadi midagi alla. Puuduva mootori korral kasuta **Setup-CadEngine.cmd**, mitte käsitsi DLL-ide või Python-pakettide kopeerimist. [Arendaja mootoriseadistus](docs/development-setup.md).
 
 ## EXE loomine ühe klõpsuga
 
-Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. Täielik pakett sisaldab .NET-i ja STEP-mootorit koos Pythoniga; programmi kasutaja ei pea neid eraldi paigaldama. Hoia EXE ja kaasasolev `StepTools` kaust koos. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust.
+Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. Täielik pakett sisaldab .NET-i ja CAD/PDF/STEP-mootorit koos Pythoniga; programmi kasutaja ei pea neid eraldi paigaldama. Hoia EXE ning kaasasolevad `StepTools` ja `CadTools` kaustad koos. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust. Edasised koostamised kasutavad juba seadistatud mootorit ja kontrollivad selle versioone ning importimist.
 
 PowerShelli valikud:
 
@@ -42,7 +44,7 @@ PowerShelli valikud:
 .\Build-Exe.ps1 -OutputDirectory C:\MinuEXE   # vali uus väljundkaust
 ```
 
-Olemasolevat väljundkausta ei kirjutata üle; vaikekausta korduskoostamisel luuakse ajatempliga kaust. Visual Studio **Publish** menüüs on ka `Windows-x64` profiil ainult DXF-i EXE koostamiseks. Täieliku STEP-paketi jaoks kasuta `Build-Exe.cmd`.
+Olemasolevat väljundkausta ei kirjutata üle; vaikekausta korduskoostamisel luuakse ajatempliga kaust. Visual Studio **Publish** menüü `Windows-x64` profiil kopeerib kaasa olemasoleva seadistatud mootori; see ise mootorit ei paigalda. Kontrollitud täieliku ZIP-paketi jaoks kasuta `Build-Exe.cmd`.
 
 ## STEP-koostude kasutamine
 
@@ -234,3 +236,11 @@ DXF-i keerukate objektide korral avaneb ettevalmistus: `INSERT`-plokid, `SPLINE`
 Versioon 1.1.1 laiendab DXF-i ettevalmistuse kontrolli toetamata objektidele ja tasandi suundadele. Faili avamisel kasutatakse uut automaatset töökausta; eraldi CAD-aknas küsitakse puuduv sisend ja salvestuskaust dialoogiga.
 
 **Logi:** programmi kõrval on kaust `Logi`. Iga käivitus loob eraldi `cad-kuupäev-kellaaeg-protsess.log`; vead lähevad lisaks `error.log` faili. Logi sisaldab versiooni, objektide arve, probleemseid tüüpe/tasandeid, detailide hoiatusi ja teisendamise tulemust. Kui programmi kausta ei saa kirjutada, kasutatakse `%LocalAppData%/DxfSorter/Logi`. Logid sisaldavad failiteid, kuid joonise täisteksti ei kopeerita.
+
+## Versioon 1.1.2
+
+Parandatud mootori leidmine ja seadistamine Visual Studios ning CAD-importimise akna paigutus. DXF-i aknas kuvatakse ainult DXF-i valikud ja nupp **Valmista DXF ette**; teated jäävad seadistuste kerimisest eraldi nähtavale.
+
+Vastupidise tasandisuunaga `(0,0,-1)` tasapinnalised ringid ja kaared parandatakse nüüd täpselt programmi sees: asukoht, raadius ja kaare geomeetria säilivad ning Python-mootorit ei vajata. Algfail, tekstid, tabelid ja paberiruum säilivad eraldi töökoopias. See toimib juhul, kui ülejäänud mudeliruumi objektid on eraldaja toetatud kujul; keerukad plokid ja splainid vajavad üldist CAD-ettevalmistust.
+
+Lähtekoodist käivitamiseks kasuta vajaduse korral **Setup-CadEngine.cmd** ja koosta projekt uuesti. Täieliku Windowsi ZIP-i mootor on juba kaasas. Mootori leidja kontrollib EXE kausta, selle lähtekoodi hoidlat või selgelt määratud `DXFSORTER_ENGINE_HOME` kausta, mitte suvalist süsteemi Pythonit.

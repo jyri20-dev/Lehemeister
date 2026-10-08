@@ -28,7 +28,14 @@ Public Class CadImportForm
     Private ReadOnly repair As New Button With {.Text = "Kontuuride kontroll", .AutoSize = True, .Enabled = False}
     Private ReadOnly useResult As New Button With {.Text = "Kasuta DXF-i", .AutoSize = True, .Enabled = False}
     Private ReadOnly note As New TextBox With {.Multiline = True, .ReadOnly = True, .Dock = DockStyle.Fill, .ScrollBars = ScrollBars.Vertical}
-    Private ReadOnly options As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .FlowDirection = FlowDirection.TopDown, .WrapContents = False}
+    Private ReadOnly settingsViewport As New Panel With {.Dock = DockStyle.Fill, .AutoScroll = True}
+    Private ReadOnly settings As New TableLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .ColumnCount = 1, .RowCount = 5}
+    Private ReadOnly pdfOptions As FlowLayoutPanel = Section()
+    Private ReadOnly solidOptions As FlowLayoutPanel = Section()
+    Private ReadOnly unfoldingOptions As FlowLayoutPanel = Section()
+    Private ReadOnly odaSettings As TableLayoutPanel = EngineTable(1)
+    Private ReadOnly unfoldingSettings As TableLayoutPanel = EngineTable(2)
+    Private ReadOnly actions As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .WrapContents = True}
     Private ReadOnly settingsPath As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "cad-tools.json")
     Private busy As Boolean
     Public Property ResultPath As String
@@ -40,35 +47,51 @@ Public Class CadImportForm
         embedded = filename IsNot Nothing
         Me.requireConversion = requireConversion
         Text = "CAD import ja PDF"
-        Size = New Size(1250, 900) : MinimumSize = New Size(1050, 720)
+        Size = New Size(1250, 900) : MinimumSize = New Size(800, 620)
         StartPosition = FormStartPosition.CenterParent
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6, .Padding = New Padding(20)}
-        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 95))
-        For i = 1 To 4 : layout.RowStyles.Add(New RowStyle(SizeType.AutoSize)) : Next
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 4, .Padding = New Padding(20)}
+        layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        layout.Controls.Add(AppTheme.Header("CAD import ja PDF", "DWG → DXF · vektor-PDF → lõikekontuurid · STEP/IGES → tasapinnaline pind või lehtmetalli lahtivoltimine"), 0, 0)
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 110))
+        Dim heading = DirectCast(AppTheme.Header("CAD import ja PDF", "DXF-i ettevalmistus · DWG ja vektor-PDF-i import · STEP/IGES-i lõikekontuurid"), TableLayoutPanel)
+        heading.AutoSize = True : heading.AutoSizeMode = AutoSizeMode.GrowAndShrink
+        heading.RowStyles(1).SizeType = SizeType.AutoSize
+        layout.Controls.Add(heading, 0, 0)
+        settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        For i = 0 To settings.RowCount - 1 : settings.RowStyles.Add(New RowStyle(SizeType.AutoSize)) : Next
         Dim paths As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 3, .RowCount = 2}
         paths.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize)) : paths.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100)) : paths.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        paths.RowStyles.Add(New RowStyle(SizeType.AutoSize)) : paths.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Dim browse As New Button With {.Text = "Vali CAD / PDF…", .AutoSize = True}
         Dim destination As New Button With {.Text = "Vali kaust…", .AutoSize = True}
         paths.Controls.Add(New Label With {.Text = "Algfail", .AutoSize = True}, 0, 0) : paths.Controls.Add(source, 1, 0) : paths.Controls.Add(browse, 2, 0)
         paths.Controls.Add(New Label With {.Text = "Tulemuste kaust", .AutoSize = True}, 0, 1) : paths.Controls.Add(folder, 1, 1) : paths.Controls.Add(destination, 2, 1)
-        layout.Controls.Add(paths, 0, 1)
-        options.Controls.Add(Row("PDF-i leht", page, "Mõõtkava kordaja", pdfScale, "Tolerants (DXF: ühik; PDF/3D: mm)", tolerance))
-        options.Controls.Add(crop) : options.Controls.Add(confirmed)
-        options.Controls.Add(Row("3D lähtepind", face, "", inspect))
-        options.Controls.Add(unfold) : options.Controls.Add(Row("ANSI K-tegur", kfactor)) : options.Controls.Add(kConfirmed)
-        layout.Controls.Add(options, 0, 2)
-        Dim engines As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 3, .RowCount = 3}
-        engines.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize)) : engines.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100)) : engines.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
-        AddEngineRow(engines, 0, "ODA File Converter.exe", oda, False)
-        AddEngineRow(engines, 1, "FreeCAD.exe", freecad, False)
-        AddEngineRow(engines, 2, "SheetMetal tööpingi kaust", sheetmetal, True)
-        layout.Controls.Add(engines, 0, 3)
-        Dim actions As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True}
+        settings.Controls.Add(paths, 0, 0)
+        Dim commonOptions = Section()
+        commonOptions.Controls.Add(Row("Kontuuride tolerants (DXF: joonise ühik; PDF/3D: mm)", tolerance))
+        pdfOptions.Controls.Add(Row("PDF-i leht", page, "Mõõtkava kordaja", pdfScale))
+        pdfOptions.Controls.Add(crop) : pdfOptions.Controls.Add(confirmed)
+        commonOptions.Controls.Add(pdfOptions)
+        settings.Controls.Add(commonOptions, 0, 1)
+        solidOptions.Controls.Add(Row("3D lähtepind", face, "", inspect))
+        solidOptions.Controls.Add(unfold)
+        unfoldingOptions.Controls.Add(Row("ANSI K-tegur", kfactor)) : unfoldingOptions.Controls.Add(kConfirmed)
+        solidOptions.Controls.Add(unfoldingOptions)
+        settings.Controls.Add(solidOptions, 0, 2)
+        AddEngineRow(odaSettings, 0, "ODA File Converter.exe", oda, False)
+        AddEngineRow(unfoldingSettings, 0, "FreeCAD.exe", freecad, False)
+        AddEngineRow(unfoldingSettings, 1, "SheetMetal tööpingi kaust", sheetmetal, True)
+        settings.Controls.Add(odaSettings, 0, 3)
+        settings.Controls.Add(unfoldingSettings, 0, 4)
+        settingsViewport.Controls.Add(settings)
+        layout.Controls.Add(settingsViewport, 0, 1)
         actions.Controls.AddRange({convert, print, preview, repair, useResult}) : useResult.Visible = embedded
-        layout.Controls.Add(actions, 0, 4) : layout.Controls.Add(note, 0, 5)
+        layout.Controls.Add(actions, 0, 2) : layout.Controls.Add(note, 0, 3)
         Controls.Add(layout) : AppTheme.Apply(Me)
+        AddHandler settingsViewport.SizeChanged, Sub() FitOptions(settings, Math.Max(250, settingsViewport.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 12))
+        FitOptions(settings, Math.Max(250, settingsViewport.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 12))
         LoadSettings()
         AddHandler browse.Click, Sub()
                                      Using dialog As New OpenFileDialog With {.Filter = CadBridge.Filter, .CheckFileExists = True}
@@ -82,6 +105,8 @@ Public Class CadImportForm
                                       End Sub
         AddHandler unfold.CheckedChanged, Sub()
                                               face.Items.Clear()
+                                              kConfirmed.Checked = False
+                                              UpdateFormatControls()
                                               note.Text = "Vali 'Leia tasapinnalised pinnad' uuesti. Lahtivoltimine eeldab üht konstantse paksusega lehtmetalli detaili."
                                           End Sub
         AddHandler inspect.Click, Async Sub() Await GuardAsync(AddressOf InspectAsync)
@@ -109,11 +134,38 @@ Public Class CadImportForm
         If filename IsNot Nothing Then
             SetSource(filename)
             folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Prepared", Guid.NewGuid().ToString("N"))
+        Else
+            UpdateFormatControls()
+            note.Text = "Vali algfail. Kuvatakse ainult selle vormingu valikud. DXF-i saab kohe avada puhastajas või kontrollida selle kontuure; ettevalmistus on vajalik plokkide ja keerukamate kõverate korral."
         End If
     End Sub
 
+    Private Shared Function Section() As FlowLayoutPanel
+        Return New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .FlowDirection = FlowDirection.TopDown, .WrapContents = False}
+    End Function
+    Private Shared Function EngineTable(rows As Integer) As TableLayoutPanel
+        Dim table As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 3, .RowCount = rows}
+        table.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize)) : table.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100)) : table.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        For i = 0 To rows - 1 : table.RowStyles.Add(New RowStyle(SizeType.AutoSize)) : Next
+        Return table
+    End Function
+    Private Shared Sub FitOptions(root As Control, width As Integer)
+        For Each child As Control In root.Controls
+            If TypeOf child Is FlowLayoutPanel Then
+                child.MaximumSize = New Size(width, 0)
+                child.Width = width
+            ElseIf TypeOf child Is CheckBox Then
+                child.MaximumSize = New Size(width, 0)
+            ElseIf TypeOf child Is Label AndAlso TypeOf root Is FlowLayoutPanel Then
+                child.MaximumSize = New Size(width, 0)
+            ElseIf TypeOf child Is ComboBox OrElse (TypeOf child Is TextBox AndAlso child.Dock = DockStyle.None) Then
+                child.MaximumSize = New Size(width, 0)
+            End If
+            FitOptions(child, width)
+        Next
+    End Sub
     Private Function Row(ParamArray items As Object()) As Control
-        Dim panel As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True}
+        Dim panel As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True}
         For Each item In items
             If TypeOf item Is Control Then
                 panel.Controls.Add(DirectCast(item, Control))
@@ -147,6 +199,7 @@ Public Class CadImportForm
             End Using
         Catch ex As Exception
             note.Text = "Teisendajate seadistus tuleb uuesti valida: " & ex.Message
+            Diagnostics.Record("CAD-i teisendajate seadistuse lugemine", ex)
         End Try
     End Sub
     Private Sub SaveSettings()
@@ -154,24 +207,42 @@ Public Class CadImportForm
         File.WriteAllText(settingsPath, JsonSerializer.Serialize(New With {.oda = oda.Text, .freecad = freecad.Text, .sheetmetal = sheetmetal.Text}))
     End Sub
     Private Sub SetSource(filename As String)
-        source.Text = filename : face.Items.Clear() : confirmed.Checked = False
+        source.Text = filename : face.Items.Clear() : confirmed.Checked = False : kConfirmed.Checked = False
+        If Not {".step", ".stp", ".iges", ".igs"}.Contains(Path.GetExtension(filename).ToLowerInvariant()) Then unfold.Checked = False
         ResultPath = If(Not requireConversion AndAlso Path.GetExtension(filename).Equals(".dxf", StringComparison.OrdinalIgnoreCase), filename, Nothing)
-        preview.Enabled = ResultPath IsNot Nothing : repair.Enabled = preview.Enabled : useResult.Enabled = preview.Enabled
-        Dim extension = Path.GetExtension(filename).ToLowerInvariant()
-        inspect.Enabled = {".step", ".stp", ".iges", ".igs"}.Contains(extension)
-        unfold.Enabled = inspect.Enabled
-        note.Text = "Algfail säilib. DXF-i teisendamine avab plokid ja lähendab kõverad sirglõikudeks; infotekstid säilivad, täited, pildid ja abipunktid jäetakse välja. PDF-i tekste, täiteid ja pilte ei ekspordita; mõõdujooned võivad alles jääda. Pärast teisendamist kontrolli ja puhasta kontuurid. Skannitud PDF-i automaatset vektoriseerimist ei tehta."
+        UpdateFormatControls()
+        Select Case Path.GetExtension(filename).ToLowerInvariant()
+            Case ".dxf"
+                note.Text = If(requireConversion, "DXF vajab enne eraldamist ettevalmistust. Vajuta 'Valmista DXF ette', kontrolli tulemust ja vajuta 'Kasuta DXF-i'. ", "Valitud fail on juba DXF. Puhastamiseks või kontuuride kontrolliks kasuta vastavat nuppu. ") & "Ettevalmistus avab plokid ja lähendab keerukad kõverad sirglõikudeks eraldi failis; algfail säilib."
+            Case ".pdf"
+                note.Text = "Vektor-PDF-ist tehakse DXF-kontuurid. Kontrolli lehte, mõõtkava ja vajadusel lõikeala. Tekste, täiteid ega pilte ei ekspordita; mõõdujooned võivad alles jääda. Skannitud PDF-i automaatset vektoriseerimist ei tehta. Algfail säilib."
+            Case ".dwg"
+                note.Text = "DWG teisendatakse ODA File Converteriga eraldi DXF-failiks. Vali teisendaja asukoht. Pärast teisendamist kontrolli eelvaates ühikuid ja puhasta lõikekontuurid. Algfail säilib."
+            Case Else
+                note.Text = "Leia ja vali mudeli tasapinnaline lähtepind. Painutuste lahtivoltimiseks märgi vastav valik ja määra FreeCADi ning SheetMetali asukohad. Kontrolli materjali K-tegurit. Algfail säilib; enne lõikamist kontrolli saadud DXF-i."
+        End Select
+    End Sub
+    Private Sub UpdateFormatControls()
+        Dim extension = Path.GetExtension(source.Text).ToLowerInvariant()
+        Dim isSolid = {".step", ".stp", ".iges", ".igs"}.Contains(extension)
+        settings.SuspendLayout()
+        pdfOptions.Visible = extension = ".pdf"
+        solidOptions.Visible = isSolid
+        odaSettings.Visible = extension = ".dwg"
+        unfoldingOptions.Visible = isSolid AndAlso unfold.Checked
+        unfoldingSettings.Visible = isSolid AndAlso unfold.Checked
+        convert.Text = If(extension = ".dxf", "Valmista DXF ette", "Teisenda DXF-iks")
+        inspect.Text = If(unfold.Checked, "Leia lahtivoltimise lähtepinnad", "Leia tasapinnalised pinnad")
+        inspect.Enabled = isSolid
+        unfold.Enabled = isSolid
+        Dim ready = ResultPath IsNot Nothing
+        preview.Enabled = ready : repair.Enabled = ready : useResult.Enabled = ready : print.Enabled = ready
+        settings.ResumeLayout(True)
     End Sub
     Private Async Function GuardAsync(action As Func(Of Task)) As Task
         If busy Then Return
-        busy = True :
-        For Each child As Control In Controls
-            If TypeOf child Is TableLayoutPanel Then
-                For Each section As Control In child.Controls
-                    If section IsNot note Then section.Enabled = False
-                Next
-            End If
-        Next
+        busy = True
+        settingsViewport.Enabled = False : actions.Enabled = False
         UseWaitCursor = True
         Try
             Await action()
@@ -179,11 +250,8 @@ Public Class CadImportForm
             note.Text = ex.Message : Diagnostics.ShowError(Me, "CAD-i teisendamine", ex)
         Finally
             busy = False
-            For Each child As Control In Controls
-                If TypeOf child Is TableLayoutPanel Then
-                    For Each section As Control In child.Controls : section.Enabled = True : Next
-                End If
-            Next
+            settingsViewport.Enabled = True : actions.Enabled = True
+            UpdateFormatControls()
             UseWaitCursor = False
         End Try
     End Function
@@ -237,10 +305,25 @@ Public Class CadImportForm
                     response = Await CadBridge.RunWorkerAsync("face", source.Text, output, {"--face", selected.Number.ToString(), "--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
                 End If
             Case ".dxf"
-                response = Await CadBridge.RunWorkerAsync("normalize", source.Text, output, {"--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
+                Dim input = source.Text
+                If Not Await Task.Run(Function() DxfSorter.DxfPreparation.NeedsNormalization(input)) Then
+                    Await Task.Run(Sub() DxfSorter.NativeDxfPreparation.CopyUnmodified(input, output))
+                    note.Text = "DXF on juba sobivas vormis. Salvestati muutmata töökoopia: " & output
+                    Diagnostics.EventInfo("DXF-i ettevalmistus", "Sisend=" & source.Text & Environment.NewLine & "Väljund=" & output & Environment.NewLine & "Sobiv DXF kopeeriti muutmata; CAD-mootorit ei kasutatud.")
+                ElseIf Await Task.Run(Function() DxfSorter.NativeDxfPreparation.TryPrepareFlatNormals(input, output)) Then
+                    note.Text = "Ringide ja kaarte tasandi suund parandati täpselt, CAD-mootorit kasutamata: " & output
+                    Diagnostics.EventInfo("DXF-i täpne ettevalmistus", "Sisend=" & source.Text & Environment.NewLine & "Väljund=" & output & Environment.NewLine & "Vastupidise suunaga tasapinnalised ringid/kaared teisendati täpselt. CAD-mootorit ei kasutatud.")
+                Else
+                    response = Await CadBridge.RunWorkerAsync("normalize", source.Text, output, {"--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
+                End If
             Case Else
                 Throw New NotSupportedException("Selle vormingu import pole toetatud.")
         End Select
+        Dim readable = Await Task.Run(Function()
+                                          Dim document = netDxf.DxfDocument.Load(output)
+                                          Return document IsNot Nothing AndAlso document.Entities.All.Any()
+                                      End Function)
+        If Not readable Then Throw New InvalidDataException("Valmistatud DXF ei ole CAD-lugejaga loetav või mudeliruum on tühi: " & output)
         ResultPath = output : preview.Enabled = True : repair.Enabled = True : useResult.Enabled = True
         If response IsNot Nothing Then
             Using json = JsonDocument.Parse(response)
@@ -257,8 +340,10 @@ Public Class CadImportForm
         note.Text = "Puhas vektor-PDF salvestatud: " & output & Environment.NewLine & "PDF on 1:1 millimeetrites; tekste ega täiteid ei lisata. Mõõdujooned eemalda puhastajas enne PDF-i loomist."
     End Function
     Friend Async Function RunSmokeTestAsync(filename As String, output As String) As Task
-        AppTheme.CheckButtonLayout(Me)
         SetSource(filename) : folder.Text = output : confirmed.Checked = True
+        PerformLayout()
+        AppTheme.CheckButtonLayout(Me)
+        If note.Height < CInt(Math.Ceiling(note.Font.GetHeight() * 3)) OrElse note.Bottom > note.Parent.ClientSize.Height Then Throw New InvalidOperationException("CAD-i importimise teateala ei mahu aknasse.")
         Await ConvertAsync()
         Dim document = netDxf.DxfDocument.Load(ResultPath)
         If document Is Nothing OrElse document.Entities.All.Count() = 0 Then Throw New IOException("PDF-i import ei loonud kontuure.")

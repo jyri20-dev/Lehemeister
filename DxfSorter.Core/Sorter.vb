@@ -264,7 +264,7 @@ Public Partial Class Drawing
         Next
         If Parts.Count = 0 Then Throw New InvalidDataException("Ei leitud PART_NAME / QUANTITY / THICKNESS infotekste.")
         Dim geometry = entities.Where(Function(e) {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(e.Kind) AndAlso e.Value(67) <> "1").ToList()
-        If entities.Any(Function(e) Not {"LINE", "ARC", "CIRCLE", "LWPOLYLINE", "TEXT", "MTEXT"}.Contains(e.Kind)) OrElse geometry.Any(Function(e) e.Data.Any(Function(p) p.Code = 42 AndAlso Math.Abs(Double.Parse(p.Value, CultureInfo.InvariantCulture)) > 0) OrElse Math.Abs(e.Number(210)) > 0.000001 OrElse Math.Abs(e.Number(220)) > 0.000001 OrElse Math.Abs(e.Number(230, 1) - 1) > 0.000001) Then
+        If entities.Any(Function(e) e.Value(67) <> "1" AndAlso Not {"LINE", "ARC", "CIRCLE", "LWPOLYLINE", "TEXT", "MTEXT"}.Contains(e.Kind)) OrElse geometry.Any(Function(e) e.Data.Any(Function(p) p.Code = 42 AndAlso Math.Abs(Double.Parse(p.Value, CultureInfo.InvariantCulture)) > 0) OrElse Math.Abs(e.Number(210)) > 0.000001 OrElse Math.Abs(e.Number(220)) > 0.000001 OrElse Math.Abs(e.Number(230, 1) - 1) > 0.000001) Then
             Throw New InvalidDataException("Joonisel on toetamata objektid (nt INSERT, SPLINE, kõver polüjoon või kaldtasand). Ekspordi tasapinnaliste LINE/ARC/CIRCLE objektidena.")
         End If
         Dim parent = Enumerable.Range(0, geometry.Count).ToArray()

@@ -160,7 +160,7 @@ Public Partial Class Drawing
             Return
         End If
         Dim cuttingLayer = ranking(0).Key
-        If entities.Any(Function(e) e.Value(8, "0").Equals(cuttingLayer, StringComparison.OrdinalIgnoreCase) AndAlso {"SPLINE", "INSERT", "ELLIPSE", "POLYLINE", "3DFACE"}.Contains(e.Kind)) Then
+        If entities.Any(Function(e) e.Value(67) <> "1" AndAlso e.Value(8, "0").Equals(cuttingLayer, StringComparison.OrdinalIgnoreCase) AndAlso {"SPLINE", "INSERT", "ELLIPSE", "POLYLINE", "3DFACE"}.Contains(e.Kind)) Then
             For Each p In regions.Keys : p.Status = "Lõikekihil on toetamata kontuur (nt SPLINE või INSERT)" : Next
             Return
         End If

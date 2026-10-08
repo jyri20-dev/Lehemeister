@@ -23,6 +23,13 @@ try {
         throw 'A .NET SDK version 8 or newer is required. The .NET Runtime alone cannot build an EXE.'
     }
 
+    if (-not $SkipStepEngine) {
+        # Install once in the source tree. Subsequent builds only validate it;
+        # MSBuild copies that complete runtime alongside the executable.
+        & (Join-Path $projectRoot 'Setup-CadEngine.ps1')
+        if ($LASTEXITCODE -ne 0) { throw 'Preparing the CAD/PDF/STEP engine failed.' }
+    }
+
     $projectFile = Join-Path $projectRoot 'DxfSorter.App/DxfSorter.App.vbproj'
     [xml]$project = Get-Content -LiteralPath $projectFile -Raw
     $version = [string]$project.Project.PropertyGroup.Version
@@ -48,7 +55,8 @@ try {
     $null = New-Item -ItemType Directory -Path $OutputDirectory
     $createdOutput = $OutputDirectory
     Write-Host "Building Windows x64 EXE in $OutputDirectory"
-    & $dotnet.Source publish $projectFile -c Release -r win-x64 --self-contained true '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' -o $OutputDirectory
+    $copyRuntime = if ($SkipStepEngine) { 'false' } else { 'true' }
+    & $dotnet.Source publish $projectFile -c Release -r win-x64 --self-contained true '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' "-p:CopyCadRuntime=$copyRuntime" -o $OutputDirectory
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
     if (-not (Test-Path -LiteralPath (Join-Path $OutputDirectory 'DxfSorter.App.exe'))) {
         throw 'Publishing did not produce DxfSorter.App.exe.'
@@ -62,11 +70,11 @@ try {
     $null = New-Item -ItemType Directory -Path $logOutput
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/logging.md') -Destination (Join-Path $logOutput 'LoeMind.txt')
     $cadOutput = Join-Path $OutputDirectory 'CadTools'
-    $null = New-Item -ItemType Directory -Path $cadOutput
+    $null = New-Item -ItemType Directory -Path $cadOutput -Force
     Get-ChildItem -LiteralPath (Join-Path $projectRoot 'CadTools') -File | Copy-Item -Destination $cadOutput
     if (-not $SkipStepEngine) {
         $stepOutput = Join-Path $OutputDirectory 'StepTools'
-        $null = New-Item -ItemType Directory -Path $stepOutput
+        $null = New-Item -ItemType Directory -Path $stepOutput -Force
         foreach ($name in @('step_splitter.py', 'requirements.txt')) {
             Copy-Item -LiteralPath (Join-Path $projectRoot "StepTools/$name") -Destination (Join-Path $stepOutput $name)
         }
@@ -76,7 +84,13 @@ try {
         }
         $initializer = Join-Path $projectRoot 'StepTools/Initialize-StepEngine.ps1'
         Copy-Item -LiteralPath $initializer -Destination (Join-Path $stepOutput 'Initialize-StepEngine.ps1')
-        & $initializer -RuntimeDirectory (Join-Path $stepOutput 'runtime')
+        $python = Join-Path $stepOutput 'runtime/python.exe'
+        if (-not (Test-Path -LiteralPath $python)) { throw 'The published package is missing StepTools/runtime/python.exe.' }
+        & $python -I -X utf8 (Join-Path $stepOutput 'check_engine.py')
+        if ($LASTEXITCODE -ne 0) { throw 'The published CAD/PDF/STEP runtime failed validation.' }
+        foreach ($worker in @('CadTools/cad_worker.py', 'StepTools/step_splitter.py')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $OutputDirectory $worker))) { throw "The published package is missing $worker." }
+        }
     }
 
     $zipName = "DxfSorter-Windows-$version"

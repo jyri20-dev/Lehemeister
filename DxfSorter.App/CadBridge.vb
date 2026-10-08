@@ -20,9 +20,9 @@ Friend Module CadBridge
     End Function
 
     Public Async Function RunWorkerAsync(mode As String, input As String, output As String, Optional extra As String() = Nothing) As Task(Of String)
-        Dim python = Path.Combine(AppContext.BaseDirectory, "StepTools", "runtime", "python.exe")
-        Dim worker = Path.Combine(AppContext.BaseDirectory, "CadTools", "cad_worker.py")
-        If Not File.Exists(python) OrElse Not File.Exists(worker) Then Throw New InvalidOperationException("CAD/PDF-mootor puudub. Kasuta täielikku Windowsi ZIP-paketti.")
+        Dim engine = DxfSorter.CadEngineLocator.Resolve(AppContext.BaseDirectory, "CadTools/cad_worker.py", Environment.GetEnvironmentVariable(DxfSorter.CadEngineLocator.HomeVariable))
+        Dim python = engine.Python, worker = engine.Worker
+        Diagnostics.EventInfo("CAD-mootori asukoht", "Python=" & python & "; skript=" & worker)
         Dim arguments As New List(Of String) From {"-I", "-X", "utf8", worker, mode, "--input", input}
         If output IsNot Nothing Then arguments.AddRange({"--output", output})
         If extra IsNot Nothing Then arguments.AddRange(extra)
@@ -92,8 +92,11 @@ Friend Module CadBridge
             Dim request = Path.Combine(staging, "request.json"), result = Path.Combine(staging, "result.json"), converted = Path.Combine(staging, "unfold.dxf")
             File.WriteAllText(request, JsonSerializer.Serialize(New With {.input = input, .output = converted, .result = result, .sheetmetal = sheetmetal, .face = face, .k_factor = k, .inspect = inspect}))
             Dim macro = Path.Combine(staging, "unfold.FCMacro")
-            File.Copy(Path.Combine(AppContext.BaseDirectory, "CadTools", "unfold_macro.py"), macro)
-            Await RunProcessAsync(freecad, {macro}, New Dictionary(Of String, String) From {{"CAD_UNFOLD_REQUEST", request}, {"CAD_UNFOLD_LIBRARY", Path.Combine(AppContext.BaseDirectory, "CadTools")}})
+            Dim unfoldScript = DxfSorter.CadEngineLocator.ResolveScript(AppContext.BaseDirectory, "CadTools/unfold_macro.py", Environment.GetEnvironmentVariable(DxfSorter.CadEngineLocator.HomeVariable))
+            Dim unfoldLibrary = Path.GetDirectoryName(unfoldScript)
+            If Not File.Exists(Path.Combine(unfoldLibrary, "freecad_unfold.py")) Then Throw New FileNotFoundException("Lahtivoltimise abiskript freecad_unfold.py puudub kaustast " & unfoldLibrary)
+            File.Copy(unfoldScript, macro)
+            Await RunProcessAsync(freecad, {macro}, New Dictionary(Of String, String) From {{"CAD_UNFOLD_REQUEST", request}, {"CAD_UNFOLD_LIBRARY", unfoldLibrary}})
             If Not File.Exists(result) Then Throw New IOException("FreeCAD ei loonud lahtivoltimise tulemust.")
             Dim json = File.ReadAllText(result)
             Diagnostics.EventInfo("FreeCAD lahtivoltimine", "Sisend=" & input & "; väljund=" & output & Environment.NewLine & json)

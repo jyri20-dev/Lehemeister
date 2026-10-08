@@ -43,6 +43,16 @@ jobs:
       - name: Publish standalone Windows program
         shell: pwsh
         run: ./Build-Exe.ps1 -OutputDirectory publish
+      - name: Verify reusable engine setup and Visual Studio Debug runtime
+        shell: pwsh
+        run: |
+          ./Setup-CadEngine.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build DxfSorter.App -c Debug
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./DxfSorter.App/bin/Debug/net8.0-windows/StepTools/runtime/python.exe -I -X utf8 ./DxfSorter.App/bin/Debug/net8.0-windows/StepTools/check_engine.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path ./DxfSorter.App/bin/Debug/net8.0-windows/CadTools/cad_worker.py)) { throw 'Debug CAD worker missing.' }
       - name: Check open contour repair and original curve preservation
         shell: pwsh
         run: |
@@ -155,7 +165,7 @@ jobs:
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.1.1
+          name: DxfSorter-Windows-1.1.2
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

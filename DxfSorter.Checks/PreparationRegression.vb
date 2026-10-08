@@ -18,6 +18,11 @@ Friend Module PreparationRegression
             If Not DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("Pööratud tasandi suund peab avama ettevalmistuse.")
             WriteFixture(filename, "0", "LWPOLYLINE", "42", "0.5")
             If Not DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("Kaarega polüjoon peab avama ettevalmistuse.")
+            WriteFixture(filename, "0", "VIEWPORT", "67", "1")
+            If DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("Paberiruumi vaade ei vaja mudeliruumi ettevalmistust.")
+            Using report = System.Text.Json.JsonDocument.Parse(DxfSorter.DxfPreparation.Describe(filename))
+                If report.RootElement.GetProperty("problems").GetArrayLength() <> 0 Then Throw New Exception("Paberiruumi vaadet ei tohi mudeliruumi veaks pidada.")
+            End Using
             WriteFixture(filename, "0", "LINE", "230", "1")
             If DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("Toetatud sirge ei vaja ettevalmistust.")
             Console.WriteLine("PASS: ettevalmistus, tundmatud objektid, pööratud suund ja MTEXT-i laius.")

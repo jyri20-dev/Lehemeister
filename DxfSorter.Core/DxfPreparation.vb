@@ -5,12 +5,13 @@ Public NotInheritable Class DxfPreparation
         Dim counts As New Dictionary(Of String, Integer)
         Dim issues As New List(Of String)
         Dim kind As String = "", layer As String = "", handle As String = ""
+        Dim paper = False
         Dim reasons As New HashSet(Of String)
         Dim flush As Action = Sub()
                                   If kind = "" Then Return
                                   If Not counts.ContainsKey(kind) Then counts(kind) = 0
                                   counts(kind) += 1
-                                  If reasons.Count > 0 Then issues.Add(kind & " | kiht=" & layer & " | tunnus=" & handle & " | " & String.Join("; ", reasons))
+                                  If reasons.Count > 0 AndAlso Not paper Then issues.Add(kind & " | kiht=" & layer & " | tunnus=" & handle & " | " & String.Join("; ", reasons))
                               End Sub
         Using stream As New FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
             Using reader As New StreamReader(stream)
@@ -28,9 +29,10 @@ Public NotInheritable Class DxfPreparation
                     End If
                     If Not entities Then Continue While
                     If code = "0" Then
-                        flush() : kind = value : layer = "" : handle = "" : reasons.Clear()
+                        flush() : kind = value : layer = "" : handle = "" : paper = False : reasons.Clear()
                         If Not {"LINE", "ARC", "CIRCLE", "LWPOLYLINE", "TEXT", "MTEXT"}.Contains(kind) Then reasons.Add("Eraldaja ei toeta seda objekti otse")
                     End If
+                    If code = "67" AndAlso value = "1" Then paper = True
                     If code = "8" Then layer = value
                     If code = "5" Then handle = value
                     Dim number As Double
@@ -51,7 +53,7 @@ Public NotInheritable Class DxfPreparation
         If Not Path.GetExtension(filename).Equals(".dxf", StringComparison.OrdinalIgnoreCase) Then Return False
         Using stream As New FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
             Using reader As New StreamReader(stream)
-                Dim entities = False, section = False
+                Dim entities = False, section = False, paper = False, needs = False
                 Dim kind As String = ""
                 While Not reader.EndOfStream
                     Dim code = reader.ReadLine(), value = reader.ReadLine()
@@ -61,21 +63,25 @@ Public NotInheritable Class DxfPreparation
                     If section AndAlso code = "2" Then
                         entities = value = "ENTITIES" : section = False
                     End If
-                    If code = "0" AndAlso value = "ENDSEC" Then entities = False
-                    If entities Then
-                        If code = "0" Then kind = value
-                        If code = "0" AndAlso Not {"LINE", "ARC", "CIRCLE", "LWPOLYLINE", "TEXT", "MTEXT"}.Contains(value) Then Return True
-                        Dim bulge As Double
-                        If {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(kind) AndAlso Double.TryParse(value, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, bulge) Then
-                            If code = "42" AndAlso Math.Abs(bulge) > 0 Then Return True
-                            If {"210", "220"}.Contains(code) AndAlso Math.Abs(bulge) > 0.000001 Then Return True
-                            If code = "230" AndAlso Math.Abs(bulge - 1) > 0.000001 Then Return True
+                    If Not entities Then Continue While
+                    If code = "0" Then
+                        If needs AndAlso Not paper Then Return True
+                        kind = value : paper = False : needs = False
+                        If value = "ENDSEC" Then
+                            entities = False : kind = "" : Continue While
                         End If
+                        needs = Not {"LINE", "ARC", "CIRCLE", "LWPOLYLINE", "TEXT", "MTEXT"}.Contains(kind)
+                    End If
+                    If code = "67" AndAlso value = "1" Then paper = True
+                    Dim number As Double
+                    If {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(kind) AndAlso Double.TryParse(value, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, number) Then
+                        If code = "42" AndAlso Math.Abs(number) > 0 Then needs = True
+                        If {"210", "220"}.Contains(code) AndAlso Math.Abs(number) > 0.000001 Then needs = True
+                        If code = "230" AndAlso Math.Abs(number - 1) > 0.000001 Then needs = True
                     End If
                 End While
+                Return needs AndAlso Not paper
             End Using
         End Using
-        Return False
     End Function
-
 End Class

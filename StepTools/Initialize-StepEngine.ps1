@@ -14,12 +14,31 @@ if (-not [IO.Path]::IsPathRooted($RuntimeDirectory)) {
     $RuntimeDirectory = Join-Path $PSScriptRoot $RuntimeDirectory
 }
 $RuntimeDirectory = [IO.Path]::GetFullPath($RuntimeDirectory)
-if (Test-Path -LiteralPath $RuntimeDirectory) {
-    throw "The runtime path already exists. Choose a new folder: $RuntimeDirectory"
-}
-
 $pythonVersion = '3.11.9'
 $ocpVersion = '7.8.1.1.post1'
+$checker = Join-Path $PSScriptRoot 'check_engine.py'
+$cadRequirements = Join-Path $PSScriptRoot '../CadTools/requirements.txt'
+if (-not (Test-Path -LiteralPath $checker) -or -not (Test-Path -LiteralPath $cadRequirements)) {
+    throw 'The CAD engine setup files are missing. Extract the complete source or Windows package.'
+}
+$python = Join-Path $RuntimeDirectory 'python.exe'
+if (Test-Path -LiteralPath $RuntimeDirectory) {
+    if (-not (Test-Path -LiteralPath $python)) {
+        throw "The existing runtime is incomplete (python.exe missing): $RuntimeDirectory. Preserve or rename that folder, then run Setup-CadEngine.cmd again."
+    }
+    & $python -I -X utf8 $checker
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host 'CAD/PDF/STEP engine already ready; no downloads required.'
+        return
+    }
+    Write-Host 'Updating the existing runtime to the pinned CAD/PDF/STEP dependencies...'
+    & $python -I -m pip install --disable-pip-version-check --no-cache-dir '--only-binary=:all:' "cadquery-ocp-novtk==$ocpVersion" -r $cadRequirements
+    if ($LASTEXITCODE -ne 0) { throw "Updating the engine failed with exit code $LASTEXITCODE." }
+    & $python -I -X utf8 $checker
+    if ($LASTEXITCODE -ne 0) { throw 'The runtime validation failed. See the import/version error above.' }
+    return
+}
+
 $packageUrl = "https://api.nuget.org/v3-flatcontainer/python/$pythonVersion/python.$pythonVersion.nupkg"
 $staging = Join-Path ([IO.Path]::GetTempPath()) ('DxfSorter-python-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $staging
@@ -45,12 +64,9 @@ try {
 
     $python = Join-Path $RuntimeDirectory 'python.exe'
     Write-Host "Installing STEP engine cadquery-ocp-novtk $ocpVersion..."
-    & $python -I -m pip install --disable-pip-version-check --no-cache-dir '--only-binary=:all:' "cadquery-ocp-novtk==$ocpVersion" -r (Join-Path $PSScriptRoot "../CadTools/requirements.txt")
+    & $python -I -m pip install --disable-pip-version-check --no-cache-dir '--only-binary=:all:' "cadquery-ocp-novtk==$ocpVersion" -r $cadRequirements
     if ($LASTEXITCODE -ne 0) { throw "Installing the STEP engine failed with exit code $LASTEXITCODE." }
-    # A file avoids Windows PowerShell 5.1 native argument quote conversion.
-    $checkFile = Join-Path $staging 'check_step_engine.py'
-    'from OCP.STEPCAFControl import STEPCAFControl_Reader, STEPCAFControl_Writer; from OCP.XCAFDoc import XCAFDoc_DocumentTool; print("STEP engine ready")' | Set-Content -LiteralPath $checkFile -Encoding ASCII
-    & $python -I $checkFile
+    & $python -I -X utf8 $checker
     if ($LASTEXITCODE -ne 0) { throw "The STEP engine import check failed with exit code $LASTEXITCODE." }
 
     [ordered]@{

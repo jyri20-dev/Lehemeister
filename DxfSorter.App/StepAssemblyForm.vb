@@ -126,12 +126,10 @@ Public Class StepAssemblyForm
     Friend Shared Async Function RunEngineAsync(input As String, output As String, namePrefix As String, includeQuantity As Boolean, includeAssemblies As Boolean) As Task
         input = Path.GetFullPath(input)
         output = Path.GetFullPath(output)
-        Dim engineFolder = Path.Combine(AppContext.BaseDirectory, "StepTools")
-        Dim python = Path.Combine(engineFolder, "runtime", "python.exe")
-        Dim worker = Path.Combine(engineFolder, "step_splitter.py")
-        If Not File.Exists(python) OrElse Not File.Exists(worker) Then
-            Throw New InvalidOperationException("STEP-mootor puudub. Kasuta täielikku Windowsi ZIP-paketti või loo programm Build-Exe.cmd abil ilma -SkipStepEngine valikuta.")
-        End If
+        Dim engine = DxfSorter.CadEngineLocator.Resolve(AppContext.BaseDirectory, "StepTools/step_splitter.py", Environment.GetEnvironmentVariable(DxfSorter.CadEngineLocator.HomeVariable))
+        Dim python = engine.Python, worker = engine.Worker
+        Dim engineFolder = Path.GetDirectoryName(worker)
+        Diagnostics.EventInfo("STEP-mootori asukoht", "Python=" & python & "; skript=" & worker)
         Dim start As New ProcessStartInfo With {
             .FileName = python, .UseShellExecute = False, .CreateNoWindow = True,
             .RedirectStandardOutput = True, .RedirectStandardError = True,

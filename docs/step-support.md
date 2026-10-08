@@ -2,7 +2,7 @@
 
 STEP-tugi on eraldi 3D-failide töövoog. See loeb STEP/STP koostu, näitab detailide ja alamkoostude puu ning salvestab iga erineva detaili ühe STEP-failina. Valik „Ka alamkoostud” salvestab ka koostu definitsioonid koos nende komponentide struktuuri ja paigutusega. DXF sorteerija töötab edasi ilma STEP-mootorita.
 
-Täispakett sisaldab Python 3.11 mootorit ja pinnatud `cadquery-ocp-novtk==7.8.1.1.post1` teeki. OCP kasutab Open CASCADE Technology 7.8.1 XCAF/STEPCAF lugejat ja kirjutajat. Teine sama API-ga pakett `cadquery-ocp==7.8.1.1.post1` töötab samuti, kuid sisaldab lisaks suuremat VTK sõltuvust. Lähtekoodist saab Windowsi käitusmootori ette valmistada skriptiga `Initialize-StepEngine.ps1 -RuntimeDirectory runtime`; EXE paketi koostamise juhised on hoidla README-s.
+Täispakett sisaldab Python 3.11 mootorit ja pinnatud `cadquery-ocp-novtk==7.8.1.1.post1` teeki. OCP kasutab Open CASCADE Technology 7.8.1 XCAF/STEPCAF lugejat ja kirjutajat. Teine sama API-ga pakett `cadquery-ocp==7.8.1.1.post1` töötab samuti, kuid sisaldab lisaks suuremat VTK sõltuvust. Lähtekoodist saab Windowsi ühise CAD/PDF/STEP käitusmootori ette valmistada juurkausta skriptiga `Setup-CadEngine.cmd`; EXE paketi koostamise juhised on hoidla README-s. Valmispaketi kasutaja pakib lahti kogu ZIP-i ega pea mootorit eraldi paigaldama.
 
 ## Väljund ja kogused
 

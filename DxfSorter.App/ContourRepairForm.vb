@@ -123,12 +123,11 @@ Public Class ContourRepairForm
         If busy Then Return
         InvalidatePlan()
         Dim filename = source.Text
-        If Await Task.Run(Function() CadBridge.NeedsNormalization(filename)) Then
-            filename = CadBridge.Prepare(Me, filename, True) : source.Text = filename
-        End If
         Dim options As New RepairOptions With {.MaximumGap = CDbl(gap.Value), .JoinTolerance = CDbl(precision.Value), .LayerName = If(layer.SelectedIndex > 0, CStr(layer.SelectedItem), Nothing)}
         SetBusy(True)
         Try
+            filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename)
+            source.Text = filename
             plan = Await Task.Run(Function() ContourRepair.Analyze(filename, options))
             Diagnostics.EventInfo("Kontuuride kontroll", filename & "; lahtisi otsi=" & plan.OpenEndpointsBefore.ToString() & "; pärast=" & plan.OpenEndpointsAfter.ToString() & "; harunevaid=" & plan.BranchEndpoints.ToString() & "; toetamata=" & plan.UnsupportedEntities.ToString())
             If updateLayers Then

@@ -1,0 +1,3 @@
+pdfplumber==0.11.8
+reportlab==4.4.9
+ezdxf==1.4.4

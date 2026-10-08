@@ -45,7 +45,7 @@ try {
 
     $python = Join-Path $RuntimeDirectory 'python.exe'
     Write-Host "Installing STEP engine cadquery-ocp-novtk $ocpVersion..."
-    & $python -I -m pip install --disable-pip-version-check --no-cache-dir '--only-binary=:all:' "cadquery-ocp-novtk==$ocpVersion"
+    & $python -I -m pip install --disable-pip-version-check --no-cache-dir '--only-binary=:all:' "cadquery-ocp-novtk==$ocpVersion" -r (Join-Path $PSScriptRoot "../CadTools/requirements.txt")
     if ($LASTEXITCODE -ne 0) { throw "Installing the STEP engine failed with exit code $LASTEXITCODE." }
     # A file avoids Windows PowerShell 5.1 native argument quote conversion.
     $checkFile = Join-Path $staging 'check_step_engine.py'

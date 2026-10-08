@@ -6,10 +6,11 @@ Imports System.Drawing
 Module Program
     <STAThread>
     Public Sub Main(args As String())
+        Dim cadSmoke = args.Length > 0 AndAlso args(0) = "--cad-smoke-test"
         Dim stepSmoke = args.Length > 0 AndAlso args(0) = "--step-smoke-test"
         Dim cleanerSmoke = args.Length > 0 AndAlso args(0) = "--clean-smoke-test"
         Dim repairSmoke = args.Length > 0 AndAlso args(0) = "--repair-smoke-test"
-        Dim smoke = stepSmoke OrElse cleanerSmoke OrElse repairSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
+        Dim smoke = cadSmoke OrElse stepSmoke OrElse cleanerSmoke OrElse repairSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
         AddHandler Application.ThreadException, Sub(sender, e)
                                                    If smoke Then
@@ -27,19 +28,21 @@ Module Program
             Application.SetHighDpiMode(HighDpiMode.SystemAware)
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
-            If stepSmoke OrElse cleanerSmoke OrElse repairSmoke Then
+            If cadSmoke OrElse stepSmoke OrElse cleanerSmoke OrElse repairSmoke Then
                 If args.Length <> 3 Then Throw New ArgumentException(args(0) & " sisendfail väljundkaust")
-                Dim toolWindow As Form = If(stepSmoke, DirectCast(New StepAssemblyForm(), Form), If(cleanerSmoke, DirectCast(New DrawingCleanerForm(), Form), New ContourRepairForm()))
+                Dim toolWindow As Form = If(cadSmoke, DirectCast(New CadImportForm(), Form), If(stepSmoke, DirectCast(New StepAssemblyForm(), Form), If(cleanerSmoke, DirectCast(New DrawingCleanerForm(), Form), New ContourRepairForm())))
                 AddHandler toolWindow.Shown, Async Sub(sender, e)
                                                  Try
-                                                     If stepSmoke Then
+                                                     If cadSmoke Then
+                                                         Await DirectCast(toolWindow, CadImportForm).RunSmokeTestAsync(args(1), args(2))
+                                                     ElseIf stepSmoke Then
                                                          Await DirectCast(toolWindow, StepAssemblyForm).RunSmokeTestAsync(args(1), args(2))
                                                      ElseIf cleanerSmoke Then
                                                          Await DirectCast(toolWindow, DrawingCleanerForm).RunSmokeTestAsync(args(1), args(2))
                                                      Else
                                                          Await DirectCast(toolWindow, ContourRepairForm).RunSmokeTestAsync(args(1), args(2))
                                                      End If
-                                                     File.WriteAllText(Path.Combine(args(2), If(stepSmoke, "step-ui-smoke-pass.txt", If(cleanerSmoke, "clean-ui-smoke-pass.txt", "repair-ui-smoke-pass.txt"))), "PASS: Windowsi aken, analüüs ja eksport.")
+                                                     File.WriteAllText(Path.Combine(args(2), If(cadSmoke, "cad-ui-smoke-pass.txt", If(stepSmoke, "step-ui-smoke-pass.txt", If(cleanerSmoke, "clean-ui-smoke-pass.txt", "repair-ui-smoke-pass.txt")))), "PASS: Windowsi aken, analüüs ja eksport.")
                                                      Environment.ExitCode = 0
                                                  Catch ex As Exception
                                                      Diagnostics.Record(args(0) & " Windows UI smoke test", ex)
@@ -97,7 +100,7 @@ Public Class MainForm
     Private busy As Boolean
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.0.10" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.1.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
@@ -124,9 +127,9 @@ Public Class MainForm
         Dim workspace As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(18)}
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 260))
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6, .Padding = New Padding(0, 0, 16, 0)}
+        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 7, .Padding = New Padding(0, 0, 16, 0)}
         navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 115))
-        For index = 1 To 4 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
+        For index = 1 To 5 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
         navigation.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         navigation.Controls.Add(New Label With {.Text = "CAD", .Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
         Dim dxfButton As New Button With {.Text = "DXF-detailid", .Dock = DockStyle.Fill, .Tag = "primary"}
@@ -137,7 +140,14 @@ Public Class MainForm
         navigation.Controls.Add(stepButton, 0, 2)
         navigation.Controls.Add(cleanerButton, 0, 3)
         navigation.Controls.Add(repairButton, 0, 4)
-        navigation.Controls.Add(New Label With {.Text = "Detailide eraldamine" & Environment.NewLine & "STEP-koostude avamine" & Environment.NewLine & "DXF-ide puhastamine" & Environment.NewLine & "Kontuuride parandamine", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 30, 0, 0)}, 0, 5)
+        Dim importButton As New Button With {.Text = "CAD import ja PDF", .Dock = DockStyle.Fill}
+        navigation.Controls.Add(importButton, 0, 5)
+        AddHandler importButton.Click, Sub()
+                                           Using window As New CadImportForm()
+                                               window.ShowDialog(Me)
+                                           End Using
+                                       End Sub
+        navigation.Controls.Add(New Label With {.Text = "Detailide eraldamine" & Environment.NewLine & "STEP-koostude avamine" & Environment.NewLine & "DXF-ide puhastamine" & Environment.NewLine & "Kontuuride parandamine", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 30, 0, 0)}, 0, 6)
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2}
         content.RowStyles.Add(New RowStyle(SizeType.Absolute, 94))
         content.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
@@ -192,11 +202,11 @@ Public Class MainForm
         If busy Then Return
         Try
             Dim filename As String
-            Using dialog As New OpenFileDialog With {.Filter = "DXF joonis (*.dxf)|*.dxf", .CheckFileExists = True}
+            Using dialog As New OpenFileDialog With {.Filter = CadBridge.Filter, .CheckFileExists = True}
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 filename = dialog.FileName
             End Using
-            Await LoadFileAsync(filename)
+            Await LoadFileAsync(CadBridge.Prepare(Me, filename))
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Joonise laadimine ebaõnnestus", ex)
         End Try
@@ -205,6 +215,7 @@ Public Class MainForm
         If busy Then Throw New InvalidOperationException("Joonise töötlemine juba käib.")
         SetBusy(True)
         Try
+            If Await Task.Run(Function() CadBridge.NeedsNormalization(filename)) Then filename = CadBridge.Prepare(Me, filename, True)
             source.Text = filename
             current = Nothing
             grid.Rows.Clear()

@@ -54,6 +54,30 @@ jobs:
         run: |
           & ./publish/StepTools/runtime/python.exe -I -X utf8 -m unittest discover -s StepTools -p test_step_splitter.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check PDF vectors, scale, cropping and STEP face contours
+        shell: pwsh
+        run: |
+          & ./publish/StepTools/runtime/python.exe -I -X utf8 -m unittest discover -s CadTools -p test_cad_worker.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify imported contours with the .NET cleaner and repair engine
+        shell: pwsh
+        run: |
+          & ./publish/StepTools/runtime/python.exe -I -X utf8 CadTools/create_test_inputs.py "${{ runner.temp }}/cad-fixtures"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project DxfSorter.Checks -c Release -- --cad-import-checks "${{ runner.temp }}/cad-fixtures"
+      - name: Test CAD import Windows form and PDF export
+        shell: pwsh
+        run: |
+          $inputFile = Join-Path '${{ runner.temp }}' 'cad-fixtures/drawing.pdf'
+          $outputFolder = Join-Path '${{ runner.temp }}' 'cad-ui-output'
+          $arguments = '--cad-smoke-test "' + $inputFile + '" "' + $outputFolder + '"'
+          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'Windows CAD import test timed out.'
+          }
+          if ($process.ExitCode -ne 0) { throw "Windows CAD import test failed: $($process.ExitCode)" }
+          Get-Content (Join-Path $outputFolder 'cad-ui-smoke-pass.txt')
       - name: Test actual Windows form and published executable
         shell: pwsh
         run: |
@@ -131,7 +155,7 @@ jobs:
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.0.10
+          name: DxfSorter-Windows-1.1.0
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

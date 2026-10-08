@@ -220,3 +220,13 @@ Täiendusvõimalused ja uuritud avatud lähtekoodiga projektid: [agentide üleva
 Windowsi DPI ja kirjatüüp seadistatakse enne juhtnuppude paigutamist. Peaakna külgmenüü on laiem, vormi väljade veerud ja read arvestavad sisu mõõtu ning nuppude vertikaalset polstrit on vähendatud. Pealkirja rida kohandub teksti kõrgusega, et suurema Windowsi skaleerimise korral teksti ei lõigataks.
 
 Versioonis 1.0.10 on põhitekst suurem (11 pt) ning abitekst ja tabelipäised tumedamad. Koguse lisamine failinimesse on vaikimisi välja lülitatud; kasutaja saab selle linnukesega sisse lülitada.
+
+## Versioon 1.1.0: CAD import ja PDF
+
+Uus **CAD import ja PDF** tööriist ning laiendatud failivalik puhastajas ja parandajas: DWG (paigaldatud ODA teisendajaga), vektor-PDF, STEP/STP ja IGES/IGS. 3D-failist valitakse tasapinnaline pind või kasutatakse paigaldatud FreeCAD/SheetMetal mootoriga ühe detaili lahtivoltimist ja kontrollitud ANSI K-tegurit. Teisendatud DXF-i saab puhastada ja parandada olemasolevate tööriistadega.
+
+Puhastaja valik **Salvesta ka puhas PDF (1:1)** loob puhastatud kontuuridest PDF-i. PDF-i impordil valitakse leht, ala ja kinnitatakse mõõtkava; skannitud pilti automaatselt ei vektoriseerita. STEP-koostude koguse linnuke on nüüd samuti vaikimisi tühi.
+
+Täielik Windowsi pakett sisaldab PDF/STEP/IGES mootorit; ODA, FreeCAD ja SheetMetal paigaldatakse eraldi. [Vormingud, kasutusjuhend ja kontrollimise piirangud](docs/cad-import.md).
+
+DXF-i keerukate objektide korral avaneb ettevalmistus: `INSERT`-plokid, `SPLINE` ja kaarega polüjooned teisendatakse kontrollitud tolerantsiga, infotekste säilitades. See lahendab senise „toetamata objektid” piirangu toetatud 2D-objektide puhul.

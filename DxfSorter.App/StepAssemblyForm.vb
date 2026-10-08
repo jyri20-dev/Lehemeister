@@ -12,7 +12,7 @@ Public Class StepAssemblyForm
     Private ReadOnly source As New TextBox With {.ReadOnly = True, .Dock = DockStyle.Fill}
     Private ReadOnly destination As New TextBox With {.ReadOnly = True, .Dock = DockStyle.Fill}
     Private ReadOnly prefix As New TextBox With {.PlaceholderText = "Soovi korral sinu eesliide", .Dock = DockStyle.Fill}
-    Private ReadOnly quantity As New CheckBox With {.Text = "Lisa failinimesse kogus (_2TK)", .Checked = True, .AutoSize = True}
+    Private ReadOnly quantity As New CheckBox With {.Text = "Lisa failinimesse kogus (_2TK)", .Checked = False, .AutoSize = True}
     Private ReadOnly assemblies As New CheckBox With {.Text = "Salvesta ka koostud ja alamkoostud", .Checked = True, .AutoSize = True}
     Private ReadOnly tree As New TreeView With {.Dock = DockStyle.Fill, .HideSelection = False}
     Private ReadOnly status As New TextBox With {.Multiline = True, .ReadOnly = True, .Dock = DockStyle.Fill, .ScrollBars = ScrollBars.Vertical}

@@ -12,7 +12,7 @@ Public Class DrawingCleanerForm
     Private plans As New List(Of DxfSorter.CleaningPlan)
     Private ReadOnly failures As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
     Private ReadOnly destination As New TextBox With {.ReadOnly = True, .Dock = DockStyle.Fill}
-    Private ReadOnly selectFiles As New Button With {.Text = "Vali DXF-failid…", .AutoSize = True}
+    Private ReadOnly selectFiles As New Button With {.Text = "Vali CAD / PDF…", .AutoSize = True}
     Private ReadOnly selectFolder As New Button With {.Text = "Vali kaust…", .AutoSize = True}
     Private ReadOnly analyzeButton As New Button With {.Text = "Analüüsi valikuid", .AutoSize = True, .Enabled = False}
     Private ReadOnly exportButton As New Button With {.Text = "Salvesta puhtad DXF-id", .AutoSize = True, .Enabled = False, .Tag = "primary"}
@@ -21,6 +21,8 @@ Public Class DrawingCleanerForm
     Private ReadOnly dimensionsOption As New CheckBox With {.Text = "Eemalda mõõdud ja viitejooned", .Checked = True, .AutoSize = True}
     Private ReadOnly hatchesOption As New CheckBox With {.Text = "Eemalda viirutused / täited", .AutoSize = True}
     Private ReadOnly duplicatesOption As New CheckBox With {.Text = "Eemalda täpsed duplikaadid", .Checked = True, .AutoSize = True}
+    Private ReadOnly pdfOption As New CheckBox With {.Text = "Salvesta ka puhas PDF (1:1)", .AutoSize = True}
+    Friend ReadOnly ExportedFiles As New List(Of String)
     Private ReadOnly zeroOption As New CheckBox With {.Text = "Eemalda nullpikkusega sirged", .AutoSize = True}
     Private ReadOnly layers As New CheckedListBox With {.Dock = DockStyle.Fill, .CheckOnClick = True}
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, .RowHeadersVisible = False}
@@ -60,7 +62,7 @@ Public Class DrawingCleanerForm
         settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 55))
         settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 45))
         Dim options As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Padding = New Padding(8)}
-        options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption})
+        options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, pdfOption})
         settings.Controls.Add(options, 0, 0)
         Dim layerPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 2}
         layerPanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 28))
@@ -87,7 +89,7 @@ Public Class DrawingCleanerForm
                                               If dialog.ShowDialog(Me) = DialogResult.OK Then destination.Text = dialog.SelectedPath
                                           End Using
                                       End Sub
-        For Each optionControl In {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption}
+        For Each optionControl In {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, pdfOption}
             AddHandler optionControl.CheckedChanged, Sub() InvalidatePlans()
         Next
         AddHandler layers.ItemCheck, Sub() InvalidatePlans()
@@ -144,7 +146,7 @@ Public Class DrawingCleanerForm
 
     Private Sub SetBusy(value As Boolean)
         busy = value
-        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, layers}
+        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, pdfOption, layers}
             control.Enabled = Not value
         Next
         analyzeButton.Enabled = Not value AndAlso files.Count > 0
@@ -159,10 +161,14 @@ Public Class DrawingCleanerForm
 
     Private Async Sub SelectInputFiles(sender As Object, e As EventArgs)
         Try
-            Using dialog As New OpenFileDialog With {.Filter = "DXF joonised (*.dxf)|*.dxf", .Multiselect = True, .CheckFileExists = True}
+            Using dialog As New OpenFileDialog With {.Filter = CadBridge.Filter, .Multiselect = True, .CheckFileExists = True}
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                Dim imported As New List(Of String)
+                For Each filename In dialog.FileNames
+                    imported.Add(CadBridge.Prepare(Me, filename))
+                Next
                 files.Clear()
-                files.AddRange(dialog.FileNames)
+                files.AddRange(imported)
             End Using
             layers.Items.Clear()
             Await AnalyzeFilesAsync(True)
@@ -170,6 +176,15 @@ Public Class DrawingCleanerForm
             ShowFailure("DXF-ide laadimine ebaõnnestus", ex)
         End Try
     End Sub
+
+    Friend Async Function LoadInputAsync(filename As String) As Task
+        Try
+            files.Clear() : files.Add(filename) : layers.Items.Clear()
+            Await AnalyzeFilesAsync(True)
+        Catch ex As Exception
+            ShowFailure("Joonise laadimine", ex)
+        End Try
+    End Function
 
     Private Function GetOptions() As DxfSorter.CleaningOptions
         Return New DxfSorter.CleaningOptions With {
@@ -238,7 +253,7 @@ Public Class DrawingCleanerForm
         Dim folder = Path.GetFullPath(destination.Text)
         Dim reportPath = Path.Combine(folder, "puhastuse-aruanne.json")
         If File.Exists(reportPath) Then Throw New IOException("Puhastusaruande fail on juba olemas. Vali uus kaust.")
-        Dim options = GetOptions()
+        Dim options = GetOptions(), includePdf = pdfOption.Checked
         Dim jobs As New List(Of (Plan As DxfSorter.CleaningPlan, Filename As String))
         Dim names As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         For Each plan In plans.Where(Function(item) item.KeptCount > 0)
@@ -250,6 +265,7 @@ Public Class DrawingCleanerForm
             End While
             Dim filename = Path.Combine(folder, name)
             If File.Exists(filename) Then Throw New IOException("Fail on juba olemas: " & filename & ". Vali uus kaust.")
+            If includePdf AndAlso File.Exists(Path.ChangeExtension(filename, ".pdf")) Then Throw New IOException("PDF on juba olemas: " & Path.ChangeExtension(filename, ".pdf"))
             jobs.Add((plan, filename))
         Next
         Dim report = JsonSerializer.Serialize(New With {
@@ -258,7 +274,7 @@ Public Class DrawingCleanerForm
             .options = options,
             .files = jobs.Select(Function(job) New With {
                 .source = job.Plan.SourcePath, .source_sha256 = job.Plan.SourceSha256,
-                .output = job.Filename, .original_count = job.Plan.OriginalCount,
+                .output = job.Filename, .pdf = If(includePdf, Path.ChangeExtension(job.Filename, ".pdf"), Nothing), .original_count = job.Plan.OriginalCount,
                 .kept_count = job.Plan.KeptCount, .removed = job.Plan.Removed,
                 .warnings = job.Plan.Warnings
             }).ToArray(),
@@ -267,12 +283,17 @@ Public Class DrawingCleanerForm
         }, New JsonSerializerOptions With {.WriteIndented = True})
         SetBusy(True)
         Try
-            Await Task.Run(Sub()
+            Await Task.Run(Async Function()
                                Dim written As New List(Of String)
                                Try
                                    For Each job In jobs
                                        job.Plan.Export(job.Filename)
                                        written.Add(job.Filename)
+                                       If includePdf Then
+                                           Dim pdfPath = Path.ChangeExtension(job.Filename, ".pdf")
+                                           Await CadBridge.RunWorkerAsync("print", job.Filename, pdfPath)
+                                           written.Add(pdfPath)
+                                       End If
                                    Next
                                    Using output As New FileStream(reportPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)
                                        written.Add(reportPath)
@@ -285,9 +306,10 @@ Public Class DrawingCleanerForm
                                    Next
                                    Throw
                                End Try
-                           End Sub)
+                           End Function)
+            ExportedFiles.Clear() : ExportedFiles.AddRange(jobs.Select(Function(job) job.Filename))
             exported = True
-            status.Text = $"Salvestatud {jobs.Count} puhastatud DXF-faili kausta {folder}. Algfailid säilivad." & Environment.NewLine & "Kaasa salvestati puhastuse-aruanne.json; veaga faile ei eksporditud."
+            status.Text = $"Salvestatud {jobs.Count} puhastatud DXF-faili kausta {folder}. Algfailid säilivad." & Environment.NewLine & If(includePdf, "Salvestati ka puhtad PDF-id mõõtkavas 1:1. ", "") & "Kaasa salvestati puhastuse-aruanne.json; veaga faile ei eksporditud."
         Finally
             SetBusy(False)
         End Try

@@ -2,6 +2,20 @@ Imports System.IO
 Imports System.Globalization
 Module Program
     Sub Main(args As String())
+        If args.Length = 2 AndAlso args(0) = "--cad-import-checks" Then
+            Dim imported = Directory.GetFiles(args(1), "*.dxf")
+            If imported.Length <> 2 Then Throw New InvalidDataException("PDF ja STEP testifailid peavad mõlemad olemas olema.")
+            For Each filename In imported
+                Dim document = netDxf.DxfDocument.Load(filename)
+                If document Is Nothing OrElse document.Entities.All.Count() = 0 Then Throw New InvalidDataException("Imporditud DXF peab olema loetav.")
+                Dim repair = DxfSorter.ContourRepair.Analyze(filename, New DxfSorter.RepairOptions())
+                If repair.UnsupportedEntities <> 0 OrElse repair.OpenEndpointsBefore <> 0 OrElse repair.BranchEndpoints <> 0 Then Throw New InvalidDataException("Impordi kontuurid peavad säilima suletud ja parandajas toetatud.")
+                Dim clean = DxfSorter.DrawingCleaner.Analyze(filename, New DxfSorter.CleaningOptions())
+                If clean.KeptCount <> document.Entities.All.Count() OrElse clean.RemovedCount <> 0 Then Throw New InvalidDataException("Puhastaja ei tohi imporditud lõikekontuure kaotada.")
+            Next
+            Console.WriteLine("PASS: PDF/STEP imporditud DXF-id loetavad, suletud ja puhastamisel säilivad.")
+            Return
+        End If
         If args.Length > 0 AndAlso args(0) = "--repair-checks" Then
             If args.Length <> 3 Then Throw New ArgumentException("--repair-checks sisend.dxf väljund.dxf")
             RepairRegression.Run()

@@ -58,6 +58,9 @@ try {
     Copy-Item -LiteralPath (Join-Path $projectRoot 'ThirdParty') -Destination (Join-Path $OutputDirectory 'ThirdParty') -Recurse
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs') -Destination (Join-Path $OutputDirectory 'docs') -Recurse
 
+    $cadOutput = Join-Path $OutputDirectory 'CadTools'
+    $null = New-Item -ItemType Directory -Path $cadOutput
+    Get-ChildItem -LiteralPath (Join-Path $projectRoot 'CadTools') -File | Copy-Item -Destination $cadOutput
     if (-not $SkipStepEngine) {
         $stepOutput = Join-Path $OutputDirectory 'StepTools'
         $null = New-Item -ItemType Directory -Path $stepOutput

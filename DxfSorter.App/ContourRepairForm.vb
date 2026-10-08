@@ -63,9 +63,9 @@ Public Class ContourRepairForm
                                    End Sub
         AddHandler openButton.Click, Async Sub()
                                         Try
-                                            Using dialog As New OpenFileDialog With {.Filter = "ASCII DXF (*.dxf)|*.dxf", .CheckFileExists = True}
+                                            Using dialog As New OpenFileDialog With {.Filter = CadBridge.Filter, .CheckFileExists = True}
                                                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-                                                source.Text = dialog.FileName
+                                                source.Text = CadBridge.Prepare(Me, dialog.FileName)
                                             End Using
                                             populating = True : layer.Items.Clear() : layer.Items.Add("Kõik geomeetriakihid") : layer.SelectedIndex = 0 : populating = False
                                             Await AnalyzeAsync(True)
@@ -110,10 +110,22 @@ Public Class ContourRepairForm
         analyzeButton.Enabled = Not value AndAlso source.Text <> ""
         saveButton.Enabled = Not value AndAlso plan IsNot Nothing AndAlso plan.Bridges.Count > 0 AndAlso plan.UnsupportedEntities = 0
     End Sub
+    Friend Async Function LoadInputAsync(filename As String) As Task
+        Try
+            source.Text = filename
+            Await AnalyzeAsync(True)
+        Catch ex As Exception
+            Diagnostics.ShowError(Me, "Kontuuride laadimine", ex)
+        End Try
+    End Function
+
     Private Async Function AnalyzeAsync(updateLayers As Boolean) As Task
         If busy Then Return
         InvalidatePlan()
         Dim filename = source.Text
+        If Await Task.Run(Function() CadBridge.NeedsNormalization(filename)) Then
+            filename = CadBridge.Prepare(Me, filename, True) : source.Text = filename
+        End If
         Dim options As New RepairOptions With {.MaximumGap = CDbl(gap.Value), .JoinTolerance = CDbl(precision.Value), .LayerName = If(layer.SelectedIndex > 0, CStr(layer.SelectedItem), Nothing)}
         SetBusy(True)
         Try

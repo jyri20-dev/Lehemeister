@@ -1,0 +1,48 @@
+name: Windows build and DXF checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build Visual Basic solution
+        run: dotnet build DxfSorter.sln -c Release
+      - name: Check parser and export with Estonian culture
+        run: dotnet run --project DxfSorter.Checks -c Release -- Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/parser-output" et-EE
+      - name: Publish standalone Windows program
+        run: dotnet publish DxfSorter.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+      - name: Test actual Windows form and published executable
+        shell: pwsh
+        run: |
+          $inputFile = (Resolve-Path 'Samples/EM2746_5150+B_4TK.dxf').Path
+          $outputFolder = Join-Path '${{ runner.temp }}' 'ui-output'
+          $arguments = '--smoke-test "' + $inputFile + '" "' + $outputFolder + '"'
+          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'Windows UI test timed out.'
+          }
+          if ($process.ExitCode -ne 0) { throw "Windows UI test failed: $($process.ExitCode)" }
+          Get-Content (Join-Path $outputFolder 'ui-smoke-pass.txt')
+          $files = Get-ChildItem $outputFolder -Recurse -Filter '*.dxf'
+          if ($files.Count -ne 90) { throw "Expected 90 DXF files, found $($files.Count)" }
+      - name: Upload Windows program
+        uses: actions/upload-artifact@v4
+        with:
+          name: DxfSorter-Windows-1.0.1
+          path: publish/
+      - name: Upload diagnostics if a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-error-log
+          path: ~/AppData/Local/DxfSorter/error.log
+          if-no-files-found: ignore

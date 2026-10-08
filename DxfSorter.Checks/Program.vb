@@ -1,8 +1,14 @@
 Imports System.IO
+Imports System.Globalization
 Module Program
     Sub Main(args As String())
+        If args.Length = 3 Then
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(args(2))
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(args(2))
+        End If
+        Console.WriteLine("Culture: " & CultureInfo.CurrentCulture.Name)
         Regression.Run()
-        If args.Length <> 2 Then Throw New ArgumentException("Kasutus: DxfSorter.Checks sisend.dxf väljundkaust")
+        If args.Length < 2 OrElse args.Length > 3 Then Throw New ArgumentException("Kasutus: DxfSorter.Checks sisend.dxf väljundkaust")
         Dim drawing As New DxfSorter.Drawing(args(0))
         For Each p In drawing.Parts
             Console.WriteLine($"{p.Name};{p.Quantity};{p.Thickness};{p.EntityCount};{p.Status}")

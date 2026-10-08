@@ -5,11 +5,50 @@ Imports System.Drawing
 
 Module Program
     <STAThread>
-    Public Sub Main()
-        Application.SetHighDpiMode(HighDpiMode.SystemAware)
-        Application.EnableVisualStyles()
-        Application.SetCompatibleTextRenderingDefault(False)
-        Application.Run(New MainForm())
+    Public Sub Main(args As String())
+        Dim smoke = args.Length > 0 AndAlso args(0) = "--smoke-test"
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
+        AddHandler Application.ThreadException, Sub(sender, e)
+                                                   If smoke Then
+                                                       Diagnostics.Record("Windows UI smoke test", e.Exception)
+                                                       Environment.Exit(1)
+                                                   Else
+                                                       Diagnostics.ShowError(Nothing, "Kasutajaliidese viga", e.Exception)
+                                                   End If
+                                               End Sub
+        AddHandler AppDomain.CurrentDomain.UnhandledException, Sub(sender, e)
+                                                                  Dim failure = TryCast(e.ExceptionObject, Exception)
+                                                                  If failure IsNot Nothing Then Diagnostics.Record("Käsitlemata viga", failure)
+                                                              End Sub
+        Try
+            Application.SetHighDpiMode(HighDpiMode.SystemAware)
+            Application.EnableVisualStyles()
+            Application.SetCompatibleTextRenderingDefault(False)
+            Dim window As New MainForm()
+            If smoke Then
+                If args.Length <> 3 Then Throw New ArgumentException("--smoke-test sisend.dxf väljundkaust")
+                AddHandler window.Shown, Async Sub(sender, e)
+                                             Try
+                                                 Await window.RunSmokeTestAsync(args(1), args(2))
+                                                 File.WriteAllText(Path.Combine(args(2), "ui-smoke-pass.txt"), "PASS: Windowsi aken, laadimine, tabel, vigane fail, uus laadimine ja eksport.")
+                                                 Environment.ExitCode = 0
+                                             Catch ex As Exception
+                                                 Diagnostics.Record("Windows UI smoke test", ex)
+                                                 Environment.ExitCode = 1
+                                             Finally
+                                                 window.Close()
+                                             End Try
+                                         End Sub
+            End If
+            Application.Run(window)
+        Catch ex As Exception
+            If smoke Then
+                Diagnostics.Record("Käivitamise viga", ex)
+                Environment.ExitCode = 1
+            Else
+                Diagnostics.ShowError(Nothing, "Programmi käivitamine ebaõnnestus", ex)
+            End If
+        End Try
     End Sub
 End Module
 
@@ -24,8 +63,9 @@ Public Class MainForm
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False}
     Private ReadOnly open As New Button With {.Text = "Vali DXF…", .AutoSize = True}
     Private current As DxfSorter.Drawing
+    Private busy As Boolean
     Public Sub New()
-        Text = "DXF detailide sorteerija" : Size = New Size(1050, 720) : MinimumSize = New Size(750, 500)
+        Text = "DXF detailide sorteerija 1.0.1" : Size = New Size(1050, 720) : MinimumSize = New Size(750, 500)
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(12)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 140))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
@@ -47,7 +87,7 @@ Public Class MainForm
         layout.Controls.Add(status, 0, 6) : layout.SetColumnSpan(status, 3)
         For Each column In New String() {"Name", "Quantity", "Thickness", "EntityCount", "Status"}
             Dim titles = New Dictionary(Of String, String) From {{"Name", "Detail"}, {"Quantity", "Kogus (TK)"}, {"Thickness", "Paksus (mm)"}, {"EntityCount", "Objekte"}, {"Status", "Kontroll"}}
-            grid.Columns.Add(New DataGridViewTextBoxColumn With {.DataPropertyName = column, .HeaderText = titles(column)})
+            grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column, .HeaderText = titles(column)})
         Next
         Controls.Add(layout)
         AddHandler open.Click, AddressOf LoadDrawing
@@ -57,41 +97,103 @@ Public Class MainForm
                                      End Using
                                  End Sub
         AddHandler save.Click, AddressOf SaveDrawing
+        AddHandler FormClosing, Sub(sender, e)
+                                    If busy AndAlso e.CloseReason = CloseReason.UserClosing Then
+                                        e.Cancel = True
+                                        status.Text = "Oota, kuni joonise töötlemine lõpeb."
+                                    End If
+                                End Sub
+    End Sub
+    Private Sub SetBusy(value As Boolean)
+        busy = value
+        open.Enabled = Not value
+        save.Enabled = Not value AndAlso current IsNot Nothing AndAlso current.Parts.Any(Function(p) p.Status = "Valmis")
+        UseWaitCursor = value
     End Sub
     Private Async Sub LoadDrawing(sender As Object, e As EventArgs)
-        Using dialog As New OpenFileDialog With {.Filter = "DXF joonis (*.dxf)|*.dxf"}
-            If dialog.ShowDialog() <> DialogResult.OK Then Return
-            source.Text = dialog.FileName : save.Enabled = False : open.Enabled = False
-            status.Text = "Loen joonist ja seon kontuure…" : grid.DataSource = Nothing : current = Nothing
-            Try
-                current = Await Task.Run(Function() New DxfSorter.Drawing(dialog.FileName))
-                grid.DataSource = current.Parts
-                Dim ready = current.Parts.Where(Function(p) p.Status = "Valmis").Count()
-                status.Text = $"Leitud {current.Parts.Count} detaili; salvestamiseks valmis {ready}." & Environment.NewLine & String.Join(Environment.NewLine, current.Warnings)
-                save.Enabled = ready > 0
-            Catch ex As Exception
-                status.Text = ex.Message
-            Finally
-                open.Enabled = True
-            End Try
-        End Using
-    End Sub
-    Private Async Sub SaveDrawing(sender As Object, e As EventArgs)
-        If current Is Nothing Then Return
-        If destination.Text = "" Then
-            MessageBox.Show("Vali kõigepealt salvestuskaust.") : Return
-        End If
-        Dim skipped = current.Parts.Where(Function(p) p.Status <> "Valmis").Count()
-        If skipped > 0 AndAlso MessageBox.Show($"{skipped} detaili jääb vea tõttu salvestamata. Kas salvestada ülejäänud?", "Kontrolli detaile", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
-        Dim folder = destination.Text, namePrefix = prefix.Text, include = labels.Checked
-        save.Enabled = False : open.Enabled = False
+        If busy Then Return
         Try
-            Dim files = Await Task.Run(Function() current.Export(folder, namePrefix, include))
-            status.Text = $"Salvestatud {files.Count} DXF-faili kausta {folder}." & Environment.NewLine & $"Salvestamata detaile: {skipped}." & Environment.NewLine & String.Join(Environment.NewLine, current.Warnings)
+            Dim filename As String
+            Using dialog As New OpenFileDialog With {.Filter = "DXF joonis (*.dxf)|*.dxf", .CheckFileExists = True}
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                filename = dialog.FileName
+            End Using
+            Await LoadFileAsync(filename)
         Catch ex As Exception
-            status.Text = "Salvestamine ebaõnnestus: " & ex.Message
-        Finally
-            save.Enabled = True : open.Enabled = True
+            status.Text = "Joonise laadimine ebaõnnestus: " & ex.Message
+            Diagnostics.ShowError(Me, "Joonise laadimine ebaõnnestus", ex)
         End Try
     End Sub
+    Friend Async Function LoadFileAsync(filename As String) As Task
+        If busy Then Throw New InvalidOperationException("Joonise töötlemine juba käib.")
+        SetBusy(True)
+        Try
+            source.Text = filename
+            status.Text = "Loen joonist ja seon kontuure…"
+            current = Nothing
+            grid.Rows.Clear()
+            ' Only immutable file data crosses the thread boundary. Dialogs and
+            ' controls stay on the UI thread and are not captured by the worker.
+            Dim loaded = Await Task.Run(Function() New DxfSorter.Drawing(filename))
+            ' Explicit rows avoid reflection-based binding and deferred getters
+            ' being evaluated during DataGridView painting outside the load catch.
+            For Each part In loaded.Parts
+                grid.Rows.Add(part.Name, part.Quantity, part.Thickness, part.EntityCount, part.Status)
+            Next
+            current = loaded
+            Dim ready = loaded.Parts.Where(Function(p) p.Status = "Valmis").Count()
+            status.Text = $"Leitud {loaded.Parts.Count} detaili; salvestamiseks valmis {ready}." & Environment.NewLine & String.Join(Environment.NewLine, loaded.Warnings)
+        Catch
+            current = Nothing
+            grid.Rows.Clear()
+            Throw
+        Finally
+            SetBusy(False)
+        End Try
+    End Function
+    Private Async Sub SaveDrawing(sender As Object, e As EventArgs)
+        If busy OrElse current Is Nothing Then Return
+        Try
+            If destination.Text = "" Then
+                MessageBox.Show(Me, "Vali kõigepealt salvestuskaust.") : Return
+            End If
+            Dim drawing = current
+            Dim skipped = drawing.Parts.Where(Function(p) p.Status <> "Valmis").Count()
+            If skipped > 0 AndAlso MessageBox.Show(Me, $"{skipped} detaili jääb vea tõttu salvestamata. Kas salvestada ülejäänud?", "Kontrolli detaile", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
+            Dim folder = destination.Text, namePrefix = prefix.Text, include = labels.Checked
+            SetBusy(True)
+            Try
+                Dim files = Await Task.Run(Function() drawing.Export(folder, namePrefix, include))
+                status.Text = $"Salvestatud {files.Count} DXF-faili kausta {folder}." & Environment.NewLine & $"Salvestamata detaile: {skipped}." & Environment.NewLine & String.Join(Environment.NewLine, drawing.Warnings)
+            Finally
+                SetBusy(False)
+            End Try
+        Catch ex As Exception
+            status.Text = "Salvestamine ebaõnnestus: " & ex.Message
+            Diagnostics.ShowError(Me, "Salvestamine ebaõnnestus", ex)
+        End Try
+    End Sub
+    Friend Async Function RunSmokeTestAsync(filename As String, folder As String) As Task
+        Await LoadFileAsync(filename)
+        If current.Parts.Count <> 90 OrElse grid.Rows.Count <> 90 OrElse Not save.Enabled Then Throw New Exception("Näidis peab kuvama 90 detaili ja võimaldama salvestamist.")
+        Directory.CreateDirectory(folder)
+        Dim invalid = Path.Combine(folder, "invalid.dxf")
+        File.WriteAllText(invalid, "not a DXF")
+        Try
+            Await LoadFileAsync(invalid)
+            Throw New Exception("Vigane DXF peab andma veateate.")
+        Catch ex As FormatException
+            ' Expected for a nonnumeric group code.
+        Catch ex As InvalidDataException
+            ' Expected for incomplete group-code/value data.
+        Finally
+            File.Delete(invalid)
+        End Try
+        If current IsNot Nothing OrElse save.Enabled OrElse grid.Rows.Count <> 0 OrElse Not open.Enabled Then Throw New Exception("Laadimisvea järel peab olek taastuma.")
+        Await LoadFileAsync(filename)
+        If current Is Nothing OrElse grid.Rows.Count <> 90 OrElse Not save.Enabled Then Throw New Exception("Uuesti laadimine ebaõnnestus.")
+        Dim loaded = current
+        Dim files = Await Task.Run(Function() loaded.Export(folder, "EM2746_"))
+        If files.Count <> 90 Then Throw New Exception("Eksport peab looma 90 DXF-faili.")
+    End Function
 End Class

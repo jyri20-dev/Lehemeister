@@ -55,3 +55,18 @@ Toetatud: ASCII DXF, tasapinnalised LINE, ARC, CIRCLE ja sirgetest lõikudest LW
 Failist `EM2746_5150+B_4TK.dxf` leiti 90 infoteksti ja eksporditi 90 DXF-i: `5mm` 37, `8mm` 43, `15mm` 10. Kõik 1373 LINE, 610 ARC, 177 CIRCLE ning üks LWPOLYLINE säilisid üks kord. Failinimi `5mm/EM2746_5131+B_2TK.dxf` vastab soovitud näitele. Näidisel on korduvad detailinimed; programm annab nende kohta teate. `5066+B` kontuuri ühendustele antakse kontrollihoiatus.
 
 Koostamine ja eraldamine on kontrollitud Linuxi pilvekeskkonnas; Windowsi graafilist akent siin käivitada ei saa. Windowsi EXE on ristkompileeritud, selle kasutajaliidese käivitamist Windowsis pole siin kontrollitud.
+
+## Versioon 1.0.1 — laadimise veakäsitlus
+
+DXF-i laadimine kasutab taustal ainult failitee koopiat; failivalimise dialoog ja tabeli uuendamine jäävad kasutajaliidese lõime. Tabel täidetakse konkreetsete väärtustega. Vigase faili järel puhastatakse tabel, salvestamine keelatakse ning uut faili saab valida. Töötlemise ajal akna sulgemine ootab töö lõppu.
+
+Veateate korral näidatakse põhjust ning logi asukohta: `%LOCALAPPDATA%\DxfSorter\error.log`. Logi sisaldab versiooni ja erindi üksikasju. Algse kasutaja kirjeldatud Windowsi krahhi täpset põhjust pole ilma vealogita kinnitatud; Linuxi kontrollis sama näidisfail krahhi ei tekitanud.
+
+Windowsi EXE pakib kaasa ka vajalikud kohalikud DLL-id. Uus `.github/workflows/windows-checks.yml` koostab programmi Windowsis ning kontrollib avaldatud EXE-ga päris Windows Forms akent: 90 detaili kuvamine, vigase faili käsitlemine, uus laadimine ja 90 faili eksport. Windowsi testi tulemust vaata GitHubi **Actions** lehelt.
+
+Windowsis saab sama kontrolli käsitsi käivitada PowerShelliga (väljundkaust peab olema uus):
+
+```powershell
+$p = Start-Process .\DxfSorter.App.exe -ArgumentList '--smoke-test "C:\joonised\EM2746_5150+B_4TK.dxf" "C:\kontroll\uus-kaust"' -PassThru -Wait
+$p.ExitCode # 0 = edukas; muidu vaata error.log
+```

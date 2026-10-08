@@ -8,6 +8,7 @@ Friend Class DrawingPreviewForm
     Inherits Form
 
     Public Sub New(plan As DxfSorter.CleaningPlan)
+        AppTheme.Initialize(Me)
         Text = "Kontuuride eelvaade — " & System.IO.Path.GetFileName(plan.SourcePath)
         Size = New Size(1000, 730)
         MinimumSize = New Size(700, 500)

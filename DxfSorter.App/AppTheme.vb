@@ -22,18 +22,23 @@ Friend Module AppTheme
 
     Public Function Header(title As String, subtitle As String) As Control
         Dim panel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 2, .ColumnCount = 1, .Margin = New Padding(0, 0, 0, 12)}
-        panel.RowStyles.Add(New RowStyle(SizeType.Absolute, 46))
+        panel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         panel.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         panel.Controls.Add(New Label With {.Text = title, .Dock = DockStyle.Fill, .AutoSize = True, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
         panel.Controls.Add(New Label With {.Text = subtitle, .Dock = DockStyle.Fill, .AutoSize = True, .Tag = "muted"}, 0, 1)
         Return panel
     End Function
 
-    Public Sub Apply(form As Form)
+    Public Sub Initialize(form As Form)
+        form.SuspendLayout()
+        form.AutoScaleMode = AutoScaleMode.Dpi
+        form.AutoScaleDimensions = New SizeF(96, 96)
         form.Font = New Font("Segoe UI", 10)
+    End Sub
+
+    Public Sub Apply(form As Form)
         form.BackColor = Background
         form.ForeColor = TextColor
-        form.AutoScaleMode = AutoScaleMode.Dpi
         If DrawingIcon IsNot Nothing Then form.Icon = DirectCast(DrawingIcon.Clone(), Icon)
         For Each control As Control In form.Controls
             Style(control)
@@ -44,6 +49,26 @@ Friend Module AppTheme
             .BackColor = Background, .ForeColor = Muted, .Font = New Font("Segoe UI", 9)
         }
         form.Controls.Add(author)
+        form.ResumeLayout(True)
+        AddHandler form.Shown, Sub()
+                                   Dim area = Screen.FromControl(form).WorkingArea
+                                   Dim limit As New Size(Math.Max(480, area.Width - 40), Math.Max(400, area.Height - 40))
+                                   form.MinimumSize = New Size(Math.Min(form.MinimumSize.Width, limit.Width), Math.Min(form.MinimumSize.Height, limit.Height))
+                                   If form.Width > limit.Width OrElse form.Height > limit.Height Then
+                                       form.Size = New Size(Math.Min(form.Width, limit.Width), Math.Min(form.Height, limit.Height))
+                                       form.Location = New Point(area.Left + (area.Width - form.Width) \ 2, area.Top + (area.Height - form.Height) \ 2)
+                                   End If
+                               End Sub
+    End Sub
+
+    Public Sub CheckButtonLayout(root As Control)
+        For Each control As Control In root.Controls
+            If TypeOf control Is Button AndAlso control.Visible Then
+                Dim required = control.GetPreferredSize(Size.Empty)
+                If control.Width + 1 < required.Width OrElse control.Height + 1 < required.Height Then Throw New InvalidOperationException("Nupu tekst ei mahu: " & control.Text)
+            End If
+            CheckButtonLayout(control)
+        Next
     End Sub
 
     Private Sub Style(control As Control)
@@ -58,7 +83,7 @@ Friend Module AppTheme
             button.FlatAppearance.MouseOverBackColor = If(primary, Color.FromArgb(25, 122, 206), Input)
             button.BackColor = If(primary, Accent, Surface)
             button.ForeColor = If(primary, Color.White, TextColor)
-            button.Padding = New Padding(12, 7, 12, 7)
+            button.Padding = New Padding(12, 3, 12, 3)
             button.MinimumSize = New Size(0, 38)
             button.Cursor = Cursors.Hand
             button.UseVisualStyleBackColor = False

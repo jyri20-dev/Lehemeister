@@ -214,3 +214,7 @@ python DxfSorter.Checks/verify_repair.py Samples/3AFP9464428.dxf "C:\kontroll\pa
 ```
 
 Täiendusvõimalused ja uuritud avatud lähtekoodiga projektid: [agentide ülevaatus](docs/improvements-review.md).
+
+## Versioon 1.0.9 — paigutus ja DPI
+
+Windowsi DPI ja kirjatüüp seadistatakse enne juhtnuppude paigutamist. Peaakna külgmenüü on laiem, vormi väljade veerud ja read arvestavad sisu mõõtu ning nuppude vertikaalset polstrit on vähendatud. Pealkirja rida kohandub teksti kõrgusega, et suurema Windowsi skaleerimise korral teksti ei lõigataks.

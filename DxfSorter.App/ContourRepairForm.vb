@@ -22,6 +22,7 @@ Public Class ContourRepairForm
     Private busy As Boolean, populating As Boolean
 
     Public Sub New()
+        AppTheme.Initialize(Me)
         Text = "Kontuuride parandaja"
         Size = New Size(1250, 850) : MinimumSize = New Size(1050, 720)
         StartPosition = FormStartPosition.CenterParent

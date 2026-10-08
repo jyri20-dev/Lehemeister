@@ -90,21 +90,22 @@ Public Class MainForm
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AutoGenerateColumns = False, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill}
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
     Private ReadOnly open As New Button With {.Text = "Vali DXF…", .AutoSize = True}
-    Private ReadOnly stepButton As New Button With {.Text = "STEP-koostud…", .AutoSize = True}
+    Private ReadOnly stepButton As New Button With {.Text = "STEP-koostud", .AutoSize = True}
     Private ReadOnly cleanerButton As New Button With {.Text = "Jooniste puhastaja", .AutoSize = True}
     Private ReadOnly repairButton As New Button With {.Text = "Kontuuride parandaja", .AutoSize = True}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()
-        Text = "CAD töölaud 1.0.8" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        AppTheme.Initialize(Me)
+        Text = "CAD töölaud 1.0.9" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
-        layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 140))
+        layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 150))
-        For i = 0 To 4 : layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 48)) : Next
+        layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        For i = 0 To 4 : layout.RowStyles.Add(New RowStyle(SizeType.AutoSize)) : Next
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 56))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.Controls.Add(New Label With {.Text = "Algne joonis", .AutoSize = True}, 0, 0)
         layout.Controls.Add(source, 1, 0) : layout.Controls.Add(open, 2, 0)
         Dim browse As New Button With {.Text = "Vali kaust…", .AutoSize = True}
@@ -121,13 +122,13 @@ Public Class MainForm
             grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column, .HeaderText = titles(column)})
         Next
         Dim workspace As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(18)}
-        workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 205))
+        workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 260))
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6, .Padding = New Padding(0, 0, 16, 0)}
         navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 115))
         For index = 1 To 4 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
         navigation.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        navigation.Controls.Add(New Label With {.Text = "CAD" & Environment.NewLine & "TÖÖLAUD", .Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
+        navigation.Controls.Add(New Label With {.Text = "CAD", .Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
         Dim dxfButton As New Button With {.Text = "DXF-detailid", .Dock = DockStyle.Fill, .Tag = "primary"}
         stepButton.Dock = DockStyle.Fill
         cleanerButton.Dock = DockStyle.Fill
@@ -136,7 +137,7 @@ Public Class MainForm
         navigation.Controls.Add(stepButton, 0, 2)
         navigation.Controls.Add(cleanerButton, 0, 3)
         navigation.Controls.Add(repairButton, 0, 4)
-        navigation.Controls.Add(New Label With {.Text = "JOONISED JA KOOSTUD" & Environment.NewLine & Environment.NewLine & "Detailide eraldamine" & Environment.NewLine & "STEP-koostude avamine" & Environment.NewLine & "DXF-ide puhastamine", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 30, 0, 0)}, 0, 5)
+        navigation.Controls.Add(New Label With {.Text = "Detailide eraldamine" & Environment.NewLine & "STEP-koostude avamine" & Environment.NewLine & "DXF-ide puhastamine" & Environment.NewLine & "Kontuuride parandamine", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 30, 0, 0)}, 0, 5)
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2}
         content.RowStyles.Add(New RowStyle(SizeType.Absolute, 94))
         content.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
@@ -247,6 +248,7 @@ Public Class MainForm
         End Try
     End Sub
     Friend Async Function RunSmokeTestAsync(filename As String, folder As String, expectedParts As Integer) As Task
+        AppTheme.CheckButtonLayout(Me)
         Await LoadFileAsync(filename)
         If current.Parts.Count <> expectedParts OrElse grid.Rows.Count <> expectedParts OrElse Not save.Enabled Then Throw New Exception($"Näidis peab kuvama {expectedParts} detaili ja võimaldama salvestamist.")
         Directory.CreateDirectory(folder)

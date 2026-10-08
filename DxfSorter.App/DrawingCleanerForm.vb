@@ -31,6 +31,7 @@ Public Class DrawingCleanerForm
     Private exported As Boolean
 
     Public Sub New()
+        AppTheme.Initialize(Me)
         Text = "Jooniste puhastaja"
         Size = New Size(1180, 850)
         MinimumSize = New Size(1000, 750)

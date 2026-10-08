@@ -25,6 +25,7 @@ Public Class StepAssemblyForm
     Private busy As Boolean
 
     Public Sub New()
+        AppTheme.Initialize(Me)
         Text = "STEP-koostude eraldamine"
         Size = New Size(1180, 850)
         MinimumSize = New Size(1050, 730)

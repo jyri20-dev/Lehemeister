@@ -7,7 +7,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -31,7 +31,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python DxfSorter.Checks/verify_dxf.py "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "${{ runner.temp }}/position-output" Samples/position-table.expected.json
       - name: Publish standalone Windows program
-        run: dotnet publish DxfSorter.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+        shell: pwsh
+        run: ./Build-Exe.ps1 -OutputDirectory publish
+      - name: Check STEP names, nested assemblies, quantities and transforms
+        shell: pwsh
+        run: |
+          & ./publish/StepTools/runtime/python.exe -I -X utf8 -m unittest discover -s StepTools -p test_step_splitter.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test actual Windows form and published executable
         shell: pwsh
         run: |
@@ -61,10 +67,23 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Windows position-table test failed: $($process.ExitCode)" }
           Get-Content (Join-Path $outputFolder 'ui-smoke-pass.txt')
           python DxfSorter.Checks/verify_dxf.py $inputFile $outputFolder Samples/position-table.expected.json
+      - name: Test STEP Windows form and portable engine
+        shell: pwsh
+        run: |
+          $inputFile = (Resolve-Path 'Samples/STEP-naidiskoost.step').Path
+          $outputFolder = Join-Path '${{ runner.temp }}' 'step-ui-output'
+          $arguments = '--step-smoke-test "' + $inputFile + '" "' + $outputFolder + '"'
+          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'Windows STEP UI test timed out.'
+          }
+          if ($process.ExitCode -ne 0) { throw "Windows STEP UI test failed: $($process.ExitCode)" }
+          Get-Content (Join-Path $outputFolder 'step-ui-smoke-pass.txt')
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.0.4
+          name: DxfSorter-Windows-1.0.5
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

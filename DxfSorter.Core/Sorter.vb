@@ -181,7 +181,9 @@ Public Partial Class Drawing
         If Encoding.ASCII.GetString(bytes.Take(22).ToArray()).StartsWith("AutoCAD Binary DXF") Then Throw New InvalidDataException("Binaarne DXF ei ole toetatud. Salvesta ASCII DXF-ina.")
         Dim header = Encoding.ASCII.GetString(bytes.Take(4096).ToArray())
         Dim version = Regex.Match(header, "AC(\d{4})")
-        textEncoding = If(version.Success AndAlso Integer.Parse(version.Groups(1).Value, CultureInfo.InvariantCulture) >= 1021, New UTF8Encoding(False, True), Encoding.GetEncoding(1252))
+        Dim codePage = Regex.Match(header, "\$DWGCODEPAGE\s*\r?\n\s*3\s*\r?\n\s*ANSI_(\d+)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+        Dim legacyCodePage = If(codePage.Success, Integer.Parse(codePage.Groups(1).Value, CultureInfo.InvariantCulture), 1252)
+        textEncoding = If(version.Success AndAlso Integer.Parse(version.Groups(1).Value, CultureInfo.InvariantCulture) >= 1021, New UTF8Encoding(False, True), Encoding.GetEncoding(legacyCodePage))
         Dim lines = textEncoding.GetString(bytes).Replace(vbCr, "").Split(ChrW(10))
         Dim count = lines.Length
         If count > 0 AndAlso lines(count - 1) = "" Then count -= 1

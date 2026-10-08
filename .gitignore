@@ -4,3 +4,5 @@
 *.user
 __pycache__/
 *.py[cod]
+artifacts/
+StepTools/runtime/

@@ -7,14 +7,41 @@ Public Partial Class Drawing
     Private Shared ReadOnly ThicknessPattern As New Regex("(?<![\p{L}\p{Nd}_])(?:THICKNESS|ТОЛЩИНА|S|С)\s*[:=]\s*(\d+(?:[.,]\d+)?)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
     Private Shared ReadOnly QuantityPattern As New Regex("(?<![\d.,])([0-9]+)\s*(?:шт\.?|TK|pcs\.?)(?=\s|$|[.,;])", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
 
+    Private Shared ReadOnly NamedQuantityPattern As New Regex("(?:QUANTITY|QTY|КОЛ-?ВО|КОЛИЧЕСТВО)\s*[:=]\s*(\d+)\s*(?=\r?\n|$)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+
     Private Shared Function EntityText(e As Entity) As String
         Return PlainText(String.Concat(e.Data.Where(Function(item) item.Code = 1 OrElse item.Code = 3).Select(Function(item) item.Value)))
     End Function
+    Private Shared Function TryParseThickness(text As String, ByRef thickness As String) As Boolean
+        thickness = Nothing
+        Dim values As New List(Of Decimal)
+        For Each match As Match In ThicknessPattern.Matches(text)
+            Dim value As Decimal
+            If Not Decimal.TryParse(match.Groups(1).Value.Replace(",", "."), NumberStyles.Number, CultureInfo.InvariantCulture, value) OrElse value <= 0 Then Return False
+            values.Add(value)
+        Next
+        Dim distinct = values.Distinct().ToList()
+        If distinct.Count > 1 Then Return False
+        If distinct.Count = 1 Then thickness = distinct(0).ToString("0.###", CultureInfo.InvariantCulture)
+        Return True
+    End Function
     Private Shared Function ParseThickness(text As String) As String
-        Dim match = ThicknessPattern.Match(text)
-        Dim value As Decimal
-        If Not match.Success OrElse Not Decimal.TryParse(match.Groups(1).Value.Replace(",", "."), NumberStyles.Number, CultureInfo.InvariantCulture, value) OrElse value <= 0 Then Return Nothing
-        Return value.ToString("0.###", CultureInfo.InvariantCulture)
+        Dim thickness As String = Nothing
+        If Not TryParseThickness(text, thickness) Then Return Nothing
+        Return thickness
+    End Function
+    Private Shared Function TryParseQuantity(text As String, ByRef quantity As Integer) As Boolean
+        quantity = 0
+        Dim values As New List(Of Integer)
+        For Each match As Match In QuantityPattern.Matches(text).Cast(Of Match)().Concat(NamedQuantityPattern.Matches(text).Cast(Of Match)())
+            Dim value As Integer
+            If Not Integer.TryParse(match.Groups(1).Value, value) OrElse value <= 0 Then Return False
+            values.Add(value)
+        Next
+        Dim distinct = values.Distinct().ToList()
+        If distinct.Count <> 1 Then Return False
+        quantity = distinct(0)
+        Return True
     End Function
     Private Shared Function IsTableRectangle(e As Entity) As Boolean
         If e.Kind <> "LWPOLYLINE" OrElse (CInt(e.Number(70)) And 1) <> 1 Then Return False
@@ -36,20 +63,21 @@ Public Partial Class Drawing
         For Each label In texts
             Dim text = EntityText(label), match = PositionPattern.Match(text)
             If Not match.Success Then Continue For
-            Dim quantityMatch = QuantityPattern.Match(text)
-            If Not quantityMatch.Success Then quantityMatch = Regex.Match(text, "(?:QUANTITY|QTY|КОЛ-?ВО|КОЛИЧЕСТВО)\s*[:=]\s*(\d+)\s*(?=\r?\n|$)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
-            Dim quantity As Integer
-            Dim p As New Part With {.Name = match.Groups(1).Value.Replace("/", "-"), .Label = label, .Thickness = ParseThickness(text)}
-            If Not quantityMatch.Success OrElse Not Integer.TryParse(quantityMatch.Groups(1).Value, quantity) OrElse quantity <= 0 Then
-                p.Status = "Positsiooni kogus puudub või on vigane"
+            Dim p As New Part With {.Name = match.Groups(1).Value.Replace("/", "-"), .Label = label}
+            Dim quantity As Integer, thickness As String = Nothing
+            If Not TryParseQuantity(text, quantity) Then
+                p.Status = "Positsiooni kogus puudub, on vigane või vastuoluline"
+            ElseIf Not TryParseThickness(text, thickness) Then
+                p.Status = "Positsiooni paksus on vigane või vastuoluline"
             Else
                 p.Quantity = quantity
+                p.Thickness = thickness
             End If
             Parts.Add(p)
         Next
         If Parts.Count = 0 Then Throw New InvalidDataException("Ei leitud PART_NAME ega Pos/Поз. detailimärkeid. Toetatud on ka S=paksus ja kogus шт./TK/pcs.")
         Dim frames = entities.Where(Function(e) e.Value(67) <> "1" AndAlso IsTableRectangle(e)).ToList()
-        Dim headers = texts.Where(Function(e) Not PositionPattern.IsMatch(EntityText(e)) AndAlso ParseThickness(EntityText(e)) IsNot Nothing).ToList()
+        Dim headers = texts.Where(Function(e) Not PositionPattern.IsMatch(EntityText(e)) AndAlso ThicknessPattern.IsMatch(EntityText(e))).ToList()
         Dim regions As New Dictionary(Of Part, Box)
         Dim frameByPart As New Dictionary(Of Part, Entity)
         For Each p In Parts.Where(Function(part) part.Status = "Valmis")
@@ -95,8 +123,10 @@ Public Partial Class Drawing
                 scores(layer) += 1
             Next
         Next
+        ' Multiple contour layers can separate the outer outline from its holes.
+        ' A majority vote would silently export only a subset of the part.
         Dim ranking = scores.OrderByDescending(Function(entry) entry.Value).ToList()
-        If ranking.Count = 0 OrElse (ranking.Count > 1 AndAlso ranking(0).Value = ranking(1).Value) Then
+        If ranking.Count <> 1 Then
             For Each p In regions.Keys : p.Status = "Lõikekontuuride kihti ei saanud üheselt tuvastada" : Next
             Return
         End If
@@ -108,7 +138,16 @@ Public Partial Class Drawing
         Warnings.Add("Tabelirežiim: lõikekontuuride kiht '" & cuttingLayer & "'. Raamid, mõõdud ja teise vaate geomeetria jäetakse välja.")
         For Each entry In regions
             Dim p = entry.Key, region = entry.Value
-            Dim candidates = entities.Where(Function(e) e.Value(8, "0").Equals(cuttingLayer, StringComparison.OrdinalIgnoreCase) AndAlso {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(e.Kind) AndAlso e.Value(67) <> "1" AndAlso region.Contains(e.Bounds())).ToList()
+            Dim layerGeometry = entities.Where(Function(e) e.Value(8, "0").Equals(cuttingLayer, StringComparison.OrdinalIgnoreCase) AndAlso {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(e.Kind) AndAlso e.Value(67) <> "1").ToList()
+            ' Reject a contour that enters the cell but extends beyond it instead
+            ' of silently dropping it from an otherwise ready part.
+            If layerGeometry.Any(Function(e)
+                                     Dim b = e.Bounds()
+                                     Return Not region.Contains(b) AndAlso b.MaxX > region.MinX + 0.01 AndAlso b.MinX < region.MaxX - 0.01 AndAlso b.MaxY > region.MinY + 0.01 AndAlso b.MinY < region.MaxY - 0.01
+                                 End Function) Then
+                p.Status = "Lõikekontuur ületab positsiooni lahtri või vaate piiri" : Continue For
+            End If
+            Dim candidates = layerGeometry.Where(Function(e) region.Contains(e.Bounds())).ToList()
             If candidates.Any(Function(e) Math.Abs(e.Number(210)) > 0.000001 OrElse Math.Abs(e.Number(220)) > 0.000001 OrElse Math.Abs(e.Number(230, 1) - 1) > 0.000001) Then
                 p.Status = "Lahtris on kaldtasandi kontuur" : Continue For
             End If

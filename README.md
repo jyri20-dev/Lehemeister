@@ -1,6 +1,6 @@
-# DXF detailide sorteerija — Visual Basic / Visual Studio
+# DXF ja STEP detailide sorteerija — Visual Basic / Visual Studio
 
-Windowsi töölauaprogramm, mis eraldab ühelt ASCII DXF-jooniselt detailid ning salvestab need paksuse järgi kaustadesse. AutoCADi paigaldus pole vajalik.
+Windowsi töölauaprogramm, mis eraldab ühelt ASCII DXF-jooniselt detailid ning salvestab need paksuse järgi kaustadesse. STEP-vaade eraldab 3D-koostust detailid ja alamkoostud nimedega ning koostab koguste tabeli. AutoCADi paigaldus pole vajalik.
 
 ## Valmis programmi kasutamine
 
@@ -22,7 +22,7 @@ Valitud kaust/
     ...
 ```
 
-Eesliite kasutamisel lisatakse kogus failinimesse; geomeetriat ei paljundata koguse jagu. Paksused võetakse jooniselt, need ei ole ette määratud. Ka kümnendpaksus (nt `2.5mm`) on toetatud. Infotekstid eemaldatakse väljundist vaikimisi; soovi korral märgi nende lisamise valik. Koordinaadid, ühikud, kihid ja geomeetria säilitatakse, detaile ei nihutata nullpunkti.
+Koguse linnuke määrab koguse lisamise failinimesse sõltumata eesliitest; geomeetriat ei paljundata koguse jagu. Paksused võetakse jooniselt, need ei ole ette määratud. Ka kümnendpaksus (nt `2.5mm`) on toetatud. Infotekstid eemaldatakse väljundist vaikimisi; soovi korral märgi nende lisamise valik. Koordinaadid, ühikud, kihid ja geomeetria säilitatakse, detaile ei nihutata nullpunkti.
 
 Olemasolevaid faile ei kirjutata üle. Korduv sama nimi salvestatakse eraldi lisandiga `_joonis2`, `_joonis3` jne, näiteks `EM2746_0059_8TK_joonis2.dxf`. Koguseid automaatselt ei liideta, sest joonisel võib sama detail korduda erineva geomeetria või kogusega. Uue ekspordi jaoks vali tühi sihtkaust.
 
@@ -30,11 +30,37 @@ Olemasolevaid faile ei kirjutata üle. Korduv sama nimi salvestatakse eraldi lis
 
 Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** töökoormuse ja .NET 8 SDK-ga. Ava `DxfSorter.sln`, määra `DxfSorter.App` käivitusprojektiks ning vajuta **F5**.
 
+## EXE loomine ühe klõpsuga
+
+Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. Täielik pakett sisaldab .NET-i ja STEP-mootorit koos Pythoniga; programmi kasutaja ei pea neid eraldi paigaldama. Hoia EXE ja kaasasolev `StepTools` kaust koos. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust.
+
+PowerShelli valikud:
+
+```powershell
+.\Build-Exe.ps1                              # DXF + STEP, täielik pakett
+.\Build-Exe.ps1 -SkipStepEngine              # ainult DXF, väiksem pakett
+.\Build-Exe.ps1 -OutputDirectory C:\MinuEXE   # vali uus väljundkaust
+```
+
+Olemasolevat väljundkausta ei kirjutata üle; vaikekausta korduskoostamisel luuakse ajatempliga kaust. Visual Studio **Publish** menüüs on ka `Windows-x64` profiil ainult DXF-i EXE koostamiseks. Täieliku STEP-paketi jaoks kasuta `Build-Exe.cmd`.
+
+## STEP-koostude kasutamine
+
+1. Vajuta peaaknas **STEP-koostud…** ja vali `.step` või `.stp` fail.
+2. Vali uus salvestuskaust. Eesliide on valikuline, koguse linnuke toimib eraldi.
+3. Jäta **Salvesta ka koostud ja alamkoostud** märgituks, kui soovid neid eraldi avada.
+4. Vajuta **Eralda STEP-failid**. Tulemuste puus saab koostu harusid avada; valitud detail või alamkoost avaneb nupuga sinu arvuti STEP-failidega seotud CAD-programmis.
+
+`Detailid` kausta lähevad erinevad detailid, `Koostud` kausta koostud ja alamkoostud. `step-manifest.csv` on koguste tabel; `step-manifest.json` säilitab komponentide hierarhia ja paigutusmaatriksid. Kogus tähendab komponendi esinemiste arvu kogu sisendkoostus, sealhulgas korduvates alamkoostudes. Üks detaili määratlus eksporditakse ühe failina; eri määratlusi ei ühendata automaatselt sama nime põhjal. STEP-ist puuduvatele nimedele antakse asendusnimi koos hoiatusega.
+
+STEP-tugi kasutab OpenCascade XCAF-i, mis säilitab koostustruktuuri. See ekspordib 3D STEP-i; paksuseid ega lehtmetalli laotusi ei oletata. Näidis: `Samples/STEP-naidiskoost.step`. Teekide võrdlus ja piirangud: [STEP-i juhend](docs/step-support.md).
+
 Projektid:
 
 - `DxfSorter.App`: eestikeelne Windows Forms kasutajaliides, Visual Basic.
 - `DxfSorter.Core`: DXF lugemine, detailide leidmine ja eksport, Visual Basic; DXF kirjutamiseks kasutatakse MIT litsentsiga netDxf 2023.11.10 teeki (NuGet taastab automaatselt).
 - `DxfSorter.Checks`: käsurea kontroll tegeliku DXF-joonisega.
+- `StepTools`: eraldi OpenCascade'i STEP-mootor, selle paigaldusskript ja koostustruktuuri kontrollid. Kasutajaliides jääb Visual Basicusse.
 
 ```powershell
 dotnet build DxfSorter.sln
@@ -129,3 +155,11 @@ Nime eesliite väli on vaikimisi tühi; kasutaja saab selle ise sisestada. Uus l
 | Tühi | Väljas | `5131+B.dxf` |
 
 Koguse lugemine jooniselt ja tabelis näitamine jätkub mõlema valikuga. Paksusekaustad ja DXF-geomeetria ei sõltu sellest valikust. Korduvate failinimede eristamiseks säilib `_joonis2` jne lisand.
+
+## Versioon 1.0.5 — EXE koostamine ja STEP-koostud
+
+Lisatud ühe klõpsuga EXE koostamine, Visual Studio avaldamisprofiil ning STEP-detailide ja alamkoostude eraldamine nimede, koguste ja koostupuuga. Windowsi täielikus paketis on STEP-mootor kaasas. GitHub Actions kasutab sama koostamisskripti ning kontrollib avaldatud DXF- ja STEP-aknaid Windowsis.
+
+Kolme agendi ülevaatuse käigus parandati ka DXF-tabelirežiimi juhtumid: mitu võimalikku lõikekihti, lahtri piiri ületav kontuur ning vastuolulised kogused/paksused takistavad nüüd puuduliku detaili eksporti. Vanema DXF-i `ANSI_1251` päist arvestatakse, et vene detailinimed säiliksid.
+
+STEP-kontroll loob päris hierarhilise näidiskoostu ja kontrollib nimede, korduste koguste, paigutuste ning eksporditud geomeetria säilimist. Linuxi kontrollid ei tõesta Windowsi akna käivitamist; päris Windowsi kontrollide tulemused on GitHub Actionsis.

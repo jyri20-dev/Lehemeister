@@ -6,7 +6,8 @@ Imports System.Drawing
 Module Program
     <STAThread>
     Public Sub Main(args As String())
-        Dim smoke = args.Length > 0 AndAlso args(0) = "--smoke-test"
+        Dim stepSmoke = args.Length > 0 AndAlso args(0) = "--step-smoke-test"
+        Dim smoke = stepSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
         AddHandler Application.ThreadException, Sub(sender, e)
                                                    If smoke Then
@@ -24,6 +25,24 @@ Module Program
             Application.SetHighDpiMode(HighDpiMode.SystemAware)
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
+            If stepSmoke Then
+                If args.Length <> 3 Then Throw New ArgumentException("--step-smoke-test sisend.step väljundkaust")
+                Dim stepWindow As New StepAssemblyForm()
+                AddHandler stepWindow.Shown, Async Sub(sender, e)
+                                                 Try
+                                                     Await stepWindow.RunSmokeTestAsync(args(1), args(2))
+                                                     File.WriteAllText(Path.Combine(args(2), "step-ui-smoke-pass.txt"), "PASS: STEP-i Windowsi aken, mootor, koostupuu ja eksport.")
+                                                     Environment.ExitCode = 0
+                                                 Catch ex As Exception
+                                                     Diagnostics.Record("STEP Windows UI smoke test", ex)
+                                                     Environment.ExitCode = 1
+                                                 Finally
+                                                     stepWindow.Close()
+                                                 End Try
+                                             End Sub
+                Application.Run(stepWindow)
+                Return
+            End If
             Dim window As New MainForm()
             If smoke Then
                 If args.Length < 3 OrElse args.Length > 4 Then Throw New ArgumentException("--smoke-test sisend.dxf väljundkaust [detailide-arv]")
@@ -64,10 +83,11 @@ Public Class MainForm
     Private ReadOnly status As New TextBox With {.Multiline = True, .ReadOnly = True, .Dock = DockStyle.Fill, .ScrollBars = ScrollBars.Vertical}
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False}
     Private ReadOnly open As New Button With {.Text = "Vali DXF…", .AutoSize = True}
+    Private ReadOnly stepButton As New Button With {.Text = "STEP-koostud…", .AutoSize = True}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()
-        Text = "DXF detailide sorteerija 1.0.4" : Size = New Size(1050, 720) : MinimumSize = New Size(750, 500)
+        Text = "DXF ja STEP detailide sorteerija 1.0.5" : Size = New Size(1050, 720) : MinimumSize = New Size(750, 500)
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 8, .Padding = New Padding(12)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 140))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
@@ -83,6 +103,7 @@ Public Class MainForm
         layout.Controls.Add(destination, 1, 1) : layout.Controls.Add(browse, 2, 1)
         layout.Controls.Add(New Label With {.Text = "Nime eesliide (valikuline)", .AutoSize = True}, 0, 2)
         layout.Controls.Add(prefix, 1, 2)
+        layout.Controls.Add(stepButton, 2, 2)
         layout.Controls.Add(quantityInName, 1, 3)
         layout.Controls.Add(labels, 1, 4)
         layout.Controls.Add(grid, 0, 5) : layout.SetColumnSpan(grid, 3)
@@ -100,6 +121,12 @@ Public Class MainForm
                                      End Using
                                  End Sub
         AddHandler save.Click, AddressOf SaveDrawing
+        AddHandler stepButton.Click, Sub()
+                                         If busy Then Return
+                                         Using window As New StepAssemblyForm()
+                                             window.ShowDialog(Me)
+                                         End Using
+                                     End Sub
         AddHandler FormClosing, Sub(sender, e)
                                     If busy AndAlso e.CloseReason = CloseReason.UserClosing Then
                                         e.Cancel = True
@@ -110,6 +137,7 @@ Public Class MainForm
     Private Sub SetBusy(value As Boolean)
         busy = value
         open.Enabled = Not value
+        stepButton.Enabled = Not value
         save.Enabled = Not value AndAlso current IsNot Nothing AndAlso current.Parts.Any(Function(p) p.Status = "Valmis")
         UseWaitCursor = value
     End Sub

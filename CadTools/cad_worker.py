@@ -234,13 +234,14 @@ def normalize_dxf(source,target,tolerance):
             text=entity.copy()
             # Attribute labels must become ordinary positioned text after block expansion.
             model.add_text(text.dxf.text,dxfattribs={'insert':text.dxf.insert,'height':text.dxf.height,'rotation':text.dxf.rotation,'layer':text.dxf.layer})
-        elif kind in {'HATCH','SOLID','TRACE','IMAGE','WIPEOUT'}:
+        elif kind in {'HATCH','SOLID','TRACE','IMAGE','WIPEOUT','POINT'}:
             annotations+=1
-        elif kind in {'LINE','ARC','CIRCLE'} and abs(Vec3(entity.dxf.get('extrusion',(0,0,1))).z-1)<1e-8:
+        elif kind=='LINE' or (kind in {'ARC','CIRCLE'} and abs(Vec3(entity.dxf.get('extrusion',(0,0,1))).z-1)<1e-8):
             points=[entity.dxf.start,entity.dxf.end] if kind=='LINE' else [entity.dxf.center]
             if any(abs(Vec3(p).z)>1e-7 or not all(math.isfinite(c) for c in Vec3(p)) for p in points) or abs(entity.dxf.get('thickness',0))>1e-7:
                 raise ValueError('3D-geomeetriat ei projitseerita automaatselt XY-tasandile.')
             entity=entity.copy()
+            entity.dxf.extrusion=(0,0,1)
             if kind=='LINE':
                 entity.dxf.start=(entity.dxf.start.x,entity.dxf.start.y,0)
                 entity.dxf.end=(entity.dxf.end.x,entity.dxf.end.y,0)
@@ -258,7 +259,7 @@ def normalize_dxf(source,target,tolerance):
     importer.finalize()
     if not len(model):raise ValueError('DXF-is puudub toetatud mudeliruumi geomeetria.')
     doc.saveas(target)
-    return {'entities':len(model),'warnings':[f'Plokid avati; {approximated} kõverat/polüjoont lähendati sirglõikudeks tolerantsiga {tolerance} jooniseühikut. {annotations} täite- või pildiobjekti jäeti välja. Infotekstid säilivad. Kontrolli kontuure eelvaates.']}
+    return {'entities':len(model),'warnings':[f'Plokid avati; {approximated} kõverat/polüjoont lähendati sirglõikudeks tolerantsiga {tolerance} jooniseühikut. {annotations} täite-, pildi- või abipunktiobjekti jäeti välja. Infotekstid säilivad. Kontrolli kontuure eelvaates.']}
 
 
 def main():

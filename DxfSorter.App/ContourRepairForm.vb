@@ -130,6 +130,7 @@ Public Class ContourRepairForm
         SetBusy(True)
         Try
             plan = Await Task.Run(Function() ContourRepair.Analyze(filename, options))
+            Diagnostics.EventInfo("Kontuuride kontroll", filename & "; lahtisi otsi=" & plan.OpenEndpointsBefore.ToString() & "; pärast=" & plan.OpenEndpointsAfter.ToString() & "; harunevaid=" & plan.BranchEndpoints.ToString() & "; toetamata=" & plan.UnsupportedEntities.ToString())
             If updateLayers Then
                 populating = True
                 Try

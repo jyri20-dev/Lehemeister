@@ -1,0 +1,31 @@
+Imports System.IO
+Friend Module PreparationRegression
+    Public Sub Run()
+        Dim folder = Path.Combine(Path.GetTempPath(), "CadPreparation-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(folder)
+        Try
+            Dim filename = Path.Combine(folder, "test.dxf")
+            For Each kind In {"INSERT", "SPLINE", "ELLIPSE", "POLYLINE", "POINT", "DIMENSION", "HATCH"}
+                WriteFixture(filename, "0", kind)
+                If Not DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("Ettevalmistus peab tuvastama " & kind)
+            Next
+            WriteFixture(filename, "0", "MTEXT", "42", "25", "1", "PART_NAME=A")
+            If DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("MTEXT-i laius ei ole kaarega kontuur.")
+            WriteFixture(filename, "0", "CIRCLE", "5", "AB", "8", "CUT", "230", "-1")
+            Using report = System.Text.Json.JsonDocument.Parse(DxfSorter.DxfPreparation.Describe(filename))
+                If report.RootElement.GetProperty("objects").GetProperty("CIRCLE").GetInt32() <> 1 OrElse Not report.RootElement.GetProperty("problems")(0).GetString().Contains("kiht=CUT | tunnus=AB") Then Throw New Exception("Diagnostika peab näitama probleemse objekti kihti ja tunnust.")
+            End Using
+            If Not DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("Pööratud tasandi suund peab avama ettevalmistuse.")
+            WriteFixture(filename, "0", "LWPOLYLINE", "42", "0.5")
+            If Not DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("Kaarega polüjoon peab avama ettevalmistuse.")
+            WriteFixture(filename, "0", "LINE", "230", "1")
+            If DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("Toetatud sirge ei vaja ettevalmistust.")
+            Console.WriteLine("PASS: ettevalmistus, tundmatud objektid, pööratud suund ja MTEXT-i laius.")
+        Finally
+            Directory.Delete(folder, True)
+        End Try
+    End Sub
+    Private Sub WriteFixture(filename As String, ParamArray body As String())
+        File.WriteAllLines(filename, {"0", "SECTION", "2", "ENTITIES"}.Concat(body).Concat({"0", "ENDSEC", "0", "EOF"}))
+    End Sub
+End Module

@@ -230,3 +230,7 @@ Puhastaja valik **Salvesta ka puhas PDF (1:1)** loob puhastatud kontuuridest PDF
 Täielik Windowsi pakett sisaldab PDF/STEP/IGES mootorit; ODA, FreeCAD ja SheetMetal paigaldatakse eraldi. [Vormingud, kasutusjuhend ja kontrollimise piirangud](docs/cad-import.md).
 
 DXF-i keerukate objektide korral avaneb ettevalmistus: `INSERT`-plokid, `SPLINE` ja kaarega polüjooned teisendatakse kontrollitud tolerantsiga, infotekste säilitades. See lahendab senise „toetamata objektid” piirangu toetatud 2D-objektide puhul.
+
+Versioon 1.1.1 laiendab DXF-i ettevalmistuse kontrolli toetamata objektidele ja tasandi suundadele. Faili avamisel kasutatakse uut automaatset töökausta; eraldi CAD-aknas küsitakse puuduv sisend ja salvestuskaust dialoogiga.
+
+**Logi:** programmi kõrval on kaust `Logi`. Iga käivitus loob eraldi `cad-kuupäev-kellaaeg-protsess.log`; vead lähevad lisaks `error.log` faili. Logi sisaldab versiooni, objektide arve, probleemseid tüüpe/tasandeid, detailide hoiatusi ja teisendamise tulemust. Kui programmi kausta ei saa kirjutada, kasutatakse `%LocalAppData%/DxfSorter/Logi`. Logid sisaldavad failiteid, kuid joonise täisteksti ei kopeerita.

@@ -16,30 +16,7 @@ Friend Module CadBridge
     End Function
 
     Public Function NeedsNormalization(filename As String) As Boolean
-        If Not Path.GetExtension(filename).Equals(".dxf", StringComparison.OrdinalIgnoreCase) Then Return False
-        Using stream As New FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
-            Using reader As New StreamReader(stream)
-                Dim entities = False, section = False
-                Dim kind As String = ""
-                While Not reader.EndOfStream
-                    Dim code = reader.ReadLine(), value = reader.ReadLine()
-                    If value Is Nothing Then Return False
-                    code = code.Trim() : value = value.Trim()
-                    If code = "0" AndAlso value = "SECTION" Then section = True
-                    If section AndAlso code = "2" Then
-                        entities = value = "ENTITIES" : section = False
-                    End If
-                    If code = "0" AndAlso value = "ENDSEC" Then entities = False
-                    If entities Then
-                        If code = "0" Then kind = value
-                        If code = "0" AndAlso {"INSERT", "SPLINE", "ELLIPSE", "POLYLINE"}.Contains(value) Then Return True
-                        Dim bulge As Double
-                        If kind = "LWPOLYLINE" AndAlso code = "42" AndAlso Double.TryParse(value, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, bulge) AndAlso Math.Abs(bulge) > 0 Then Return True
-                    End If
-                End While
-            End Using
-        End Using
-        Return False
+        Return DxfSorter.DxfPreparation.NeedsNormalization(filename)
     End Function
 
     Public Async Function RunWorkerAsync(mode As String, input As String, output As String, Optional extra As String() = Nothing) As Task(Of String)
@@ -49,7 +26,9 @@ Friend Module CadBridge
         Dim arguments As New List(Of String) From {"-I", "-X", "utf8", worker, mode, "--input", input}
         If output IsNot Nothing Then arguments.AddRange({"--output", output})
         If extra IsNot Nothing Then arguments.AddRange(extra)
+        Diagnostics.EventInfo("CAD-mootor " & mode, "Sisend=" & input & "; väljund=" & output)
         Dim stdout = Await RunProcessAsync(python, arguments)
+        Diagnostics.EventInfo("CAD-mootori tulemus", stdout)
         Dim last = stdout.Trim().Split(ChrW(10)).Last().Trim()
         Using response = JsonDocument.Parse(last)
             If Not response.RootElement.GetProperty("ok").GetBoolean() Then Throw New IOException(response.RootElement.GetProperty("error").GetString())
@@ -83,6 +62,7 @@ Friend Module CadBridge
 
     Public Async Function ConvertDwgAsync(input As String, output As String, converter As String) As Task
         If Not File.Exists(converter) Then Throw New FileNotFoundException("Vali paigaldatud ODA File Converteri EXE. DWG teisendajat ei ole paketis.")
+        Diagnostics.EventInfo("DWG teisendamine", "Sisend=" & input & "; väljund=" & output)
         Dim staging = Path.Combine(Path.GetTempPath(), "CadDwg-" & Guid.NewGuid().ToString("N"))
         Directory.CreateDirectory(Path.Combine(staging, "in"))
         Directory.CreateDirectory(Path.Combine(staging, "out"))
@@ -116,6 +96,7 @@ Friend Module CadBridge
             Await RunProcessAsync(freecad, {macro}, New Dictionary(Of String, String) From {{"CAD_UNFOLD_REQUEST", request}, {"CAD_UNFOLD_LIBRARY", Path.Combine(AppContext.BaseDirectory, "CadTools")}})
             If Not File.Exists(result) Then Throw New IOException("FreeCAD ei loonud lahtivoltimise tulemust.")
             Dim json = File.ReadAllText(result)
+            Diagnostics.EventInfo("FreeCAD lahtivoltimine", "Sisend=" & input & "; väljund=" & output & Environment.NewLine & json)
             Using response = JsonDocument.Parse(json)
                 If Not response.RootElement.GetProperty("ok").GetBoolean() Then Throw New IOException(response.RootElement.GetProperty("error").GetString())
             End Using

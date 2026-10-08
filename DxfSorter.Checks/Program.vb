@@ -3,6 +3,7 @@ Imports System.Globalization
 Module Program
     Sub Main(args As String())
         If args.Length = 2 AndAlso args(0) = "--cad-import-checks" Then
+            PreparationRegression.Run()
             Dim imported = Directory.GetFiles(args(1), "*.dxf")
             If imported.Length <> 2 Then Throw New InvalidDataException("PDF ja STEP testifailid peavad mõlemad olemas olema.")
             For Each filename In imported

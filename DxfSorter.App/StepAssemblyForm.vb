@@ -150,6 +150,7 @@ Public Class StepAssemblyForm
             Dim stderrTask = process.StandardError.ReadToEndAsync()
             Await process.WaitForExitAsync()
             Dim stdout = Await stdoutTask
+            Diagnostics.EventInfo("STEP-mootor", "Sisend=" & input & "; väljund=" & output & Environment.NewLine & stdout)
             Dim stderr = Await stderrTask
             Try
                 Using response = JsonDocument.Parse(stdout.Trim())

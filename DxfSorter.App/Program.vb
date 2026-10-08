@@ -25,6 +25,7 @@ Module Program
                                                                   If failure IsNot Nothing Then Diagnostics.Record("Käsitlemata viga", failure)
                                                               End Sub
         Try
+            Diagnostics.EventInfo("Käivitamine", "OS=" & Environment.OSVersion.ToString() & "; .NET=" & Environment.Version.ToString() & "; kaust=" & AppContext.BaseDirectory)
             Application.SetHighDpiMode(HighDpiMode.SystemAware)
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
@@ -100,7 +101,7 @@ Public Class MainForm
     Private busy As Boolean
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.1.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.1.1" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
@@ -215,6 +216,12 @@ Public Class MainForm
         If busy Then Throw New InvalidOperationException("Joonise töötlemine juba käib.")
         SetBusy(True)
         Try
+            Diagnostics.EventInfo("Joonise laadimine", filename)
+            Try
+                Diagnostics.EventInfo("DXF-i objektide ja probleemide analüüs", Await Task.Run(Function() DxfSorter.DxfPreparation.Describe(filename)))
+            Catch ex As Exception
+                Diagnostics.Record("DXF-i diagnostika", ex)
+            End Try
             If Await Task.Run(Function() CadBridge.NeedsNormalization(filename)) Then filename = CadBridge.Prepare(Me, filename, True)
             source.Text = filename
             current = Nothing
@@ -229,6 +236,7 @@ Public Class MainForm
                 grid.Rows.Add(part.Name, part.Quantity, part.Thickness, part.EntityCount, part.Status)
             Next
             current = loaded
+            Diagnostics.EventInfo("Detailide analüüs", "Faile/detailide ridu=" & loaded.Parts.Count.ToString() & Environment.NewLine & String.Join(Environment.NewLine, loaded.Warnings) & Environment.NewLine & String.Join(Environment.NewLine, loaded.Parts.Where(Function(p) p.Status <> "Valmis").Select(Function(p) p.Name & ": " & p.Status)))
             grid.Columns("Status").ToolTipText = String.Join(Environment.NewLine, loaded.Warnings)
         Catch
             current = Nothing

@@ -76,4 +76,14 @@ class CadTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d);doc=ezdxf.new('R2000');doc.modelspace().add_line((0,0,2),(10,0,2));doc.saveas(root/'3d.dxf')
    with self.assertRaises(ValueError):normalize_dxf(root/'3d.dxf',root/'no.dxf',.01)
+ def test_reversed_plane_and_construction_points(self):
+  from ezdxf import bbox
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);doc=ezdxf.new('R2000');doc.units=4
+   doc.modelspace().add_circle((10,20),5,dxfattribs={'extrusion':(0,0,-1)})
+   doc.modelspace().add_point((999,999))
+   doc.saveas(root/'reversed.dxf');normalize_dxf(root/'reversed.dxf',root/'prepared.dxf',.01)
+   prepared=ezdxf.readfile(root/'prepared.dxf');bounds=bbox.extents(prepared.modelspace())
+   self.assertAlmostEqual(bounds.extmin.x,-15,places=2);self.assertAlmostEqual(bounds.extmax.x,-5,places=2)
+   self.assertFalse(prepared.modelspace().query('POINT'))
 if __name__=='__main__':unittest.main()

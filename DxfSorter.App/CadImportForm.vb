@@ -106,7 +106,10 @@ Public Class CadImportForm
                                  End Sub
         AddHandler useResult.Click, Sub() DialogResult = DialogResult.OK
         AddHandler FormClosing, Sub(sender, e) If busy Then e.Cancel = True
-        If filename IsNot Nothing Then SetSource(filename)
+        If filename IsNot Nothing Then
+            SetSource(filename)
+            folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Prepared", Guid.NewGuid().ToString("N"))
+        End If
     End Sub
 
     Private Function Row(ParamArray items As Object()) As Control
@@ -157,7 +160,7 @@ Public Class CadImportForm
         Dim extension = Path.GetExtension(filename).ToLowerInvariant()
         inspect.Enabled = {".step", ".stp", ".iges", ".igs"}.Contains(extension)
         unfold.Enabled = inspect.Enabled
-        note.Text = "Algfail säilib. DXF-i teisendamine avab plokid ja lähendab kõverad sirglõikudeks; infotekstid säilivad, täited ja pildid jäetakse välja. PDF-i tekste, täiteid ja pilte ei ekspordita; mõõdujooned võivad alles jääda. Pärast teisendamist kontrolli ja puhasta kontuurid. Skannitud PDF-i automaatset vektoriseerimist ei tehta."
+        note.Text = "Algfail säilib. DXF-i teisendamine avab plokid ja lähendab kõverad sirglõikudeks; infotekstid säilivad, täited, pildid ja abipunktid jäetakse välja. PDF-i tekste, täiteid ja pilte ei ekspordita; mõõdujooned võivad alles jääda. Pärast teisendamist kontrolli ja puhasta kontuurid. Skannitud PDF-i automaatset vektoriseerimist ei tehta."
     End Sub
     Private Async Function GuardAsync(action As Func(Of Task)) As Task
         If busy Then Return
@@ -202,6 +205,19 @@ Public Class CadImportForm
         Return output
     End Function
     Private Async Function ConvertAsync() As Task
+        If source.Text = "" Then
+            Using dialog As New OpenFileDialog With {.Filter = CadBridge.Filter, .CheckFileExists = True}
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                SetSource(dialog.FileName)
+            End Using
+        End If
+        If folder.Text = "" Then
+            Using dialog As New FolderBrowserDialog With {.Description = "Vali teisendatud joonise tulemuste kaust"}
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                folder.Text = dialog.SelectedPath
+            End Using
+        End If
+        Directory.CreateDirectory(folder.Text)
         Dim output = OutputPath("_import", ".dxf"), extension = Path.GetExtension(source.Text).ToLowerInvariant(), response As String = Nothing
         SaveSettings()
         Select Case extension

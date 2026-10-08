@@ -155,12 +155,14 @@ jobs:
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.1.0
+          name: DxfSorter-Windows-1.1.1
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: windows-error-log
-          path: ~/AppData/Local/DxfSorter/error.log
+          path: |
+            publish/Logi/
+            ~/AppData/Local/DxfSorter/Logi/
           if-no-files-found: ignore

@@ -58,6 +58,9 @@ try {
     Copy-Item -LiteralPath (Join-Path $projectRoot 'ThirdParty') -Destination (Join-Path $OutputDirectory 'ThirdParty') -Recurse
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs') -Destination (Join-Path $OutputDirectory 'docs') -Recurse
 
+    $logOutput = Join-Path $OutputDirectory 'Logi'
+    $null = New-Item -ItemType Directory -Path $logOutput
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/logging.md') -Destination (Join-Path $logOutput 'LoeMind.txt')
     $cadOutput = Join-Path $OutputDirectory 'CadTools'
     $null = New-Item -ItemType Directory -Path $cadOutput
     Get-ChildItem -LiteralPath (Join-Path $projectRoot 'CadTools') -File | Copy-Item -Destination $cadOutput

@@ -7,6 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
 $createdOutput = $null
+$publishedExe = $null
 $transcribing = $false
 $buildLog = $null
 
@@ -85,6 +86,10 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $OutputDirectory 'DxfSorter.App.exe'))) {
         throw 'Publishing did not produce DxfSorter.App.exe.'
     }
+    $publishedExe = Join-Path $OutputDirectory 'DxfSorter.App.exe'
+    Write-Host ''
+    Write-Host "EXE: $publishedExe" -ForegroundColor Green
+    Write-Host 'EXE on loodud. Kontrollin mootorit ja koostan programmi paketi...'
 
     Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $OutputDirectory 'Kasutusjuhend.md')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'ThirdParty') -Destination (Join-Path $OutputDirectory 'ThirdParty') -Recurse
@@ -125,6 +130,8 @@ try {
     }
     if (Test-Path -LiteralPath $zipPath) { throw "The ZIP path already exists: $zipPath" }
     $packageItems = @(Get-ChildItem -LiteralPath $OutputDirectory -Force | ForEach-Object { $_.FullName })
+    Write-Host "Pakendan ZIP-i: $zipPath"
+    Write-Host 'EXE on juba olemas. ZIP-i pakkimine kestab suure mootori korral mitu minutit.'
     Compress-Archive -LiteralPath $packageItems -DestinationPath $zipPath -CompressionLevel Optimal
     Write-Host ''
     Write-Host "EXE: $(Join-Path $OutputDirectory 'DxfSorter.App.exe')"
@@ -132,6 +139,10 @@ try {
     if ($SkipStepEngine) { Write-Host 'This package supports DXF; the STEP engine was omitted.' }
 } catch {
     Write-Host "Build failed: $($_.Exception.Message)" -ForegroundColor Red
+    if ($null -ne $publishedExe -and (Test-Path -LiteralPath $publishedExe)) {
+        Write-Host "EXE fail on olemas: $publishedExe" -ForegroundColor Yellow
+        Write-Host 'Paketi koostamine ei saanud valmis. Vaata logi, milline kontroll voi pakkimise samm ebaonnestus.'
+    }
     if ($null -ne $createdOutput) {
         Write-Host "Partial output was preserved for diagnosis: $createdOutput"
     }

@@ -72,9 +72,42 @@ Module CleaningRegression
                 Throw New Exception("Toetamata objekti ei tohi puhastamisel vaikselt kaotada")
             Catch ex As InvalidDataException
             End Try
+            CheckHatchIslands(temp)
             Console.WriteLine("PASS: puhastaja valikud, täpsed duplikaadid, kihid/värvid/XData, algfail, plokid, ühikud ja keeldumised.")
         Finally
             Directory.Delete(temp, True)
         End Try
+    End Sub
+
+    Private Sub CheckHatchIslands(folder As String)
+        Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2013)
+        Dim outer As New HatchBoundaryPath(New EntityObject() {New Circle(Vector3.Zero, 5)})
+        Dim hole As New HatchBoundaryPath(New EntityObject() {New Circle(Vector3.Zero, 2)})
+        document.Entities.Add(New Hatch(HatchPattern.Solid, New HatchBoundaryPath() {outer, hole}, False))
+        Dim source = Path.Combine(folder, "hatch-island.dxf"), output = Path.Combine(folder, "hatch-island-clean.dxf")
+        document.Save(source)
+        Dim lines = File.ReadAllText(source).Replace(vbCr, "").Split(ChrW(10))
+        Dim inHatch = False, boundary = 0
+        For i = 0 To lines.Length - 2 Step 2
+            If lines(i).Trim() = "0" Then inHatch = lines(i + 1).Trim() = "HATCH"
+            If inHatch AndAlso lines(i).Trim() = "92" Then
+                lines(i + 1) = If(boundary = 0, "1", "16")
+                boundary += 1
+            End If
+        Next
+        If boundary <> 2 Then Throw New Exception("Kontrolljoonisel peab olema välispiir ja sisemine ava.")
+        File.WriteAllText(source, String.Join(vbLf, lines))
+        DrawingCleaner.Analyze(source, New CleaningOptions()).Export(output)
+        Dim after = File.ReadAllText(output).Replace(vbCr, "").Split(ChrW(10)), flags As New List(Of String)
+        inHatch = False
+        For i = 0 To after.Length - 2 Step 2
+            If after(i).Trim() = "0" Then inHatch = after(i + 1).Trim() = "HATCH"
+            If inHatch AndAlso after(i).Trim() = "92" Then flags.Add(after(i + 1).Trim())
+        Next
+        If Not flags.SequenceEqual(New String() {"1", "16"}) Then Throw New Exception("Täite välispiiri ja ava märgistus peab säilima DXF-väljundis.")
+        Dim read = DxfDocument.Load(output)
+        If read Is Nothing OrElse read.Entities.Hatches.Single().BoundaryPaths.Count <> 2 Then Throw New Exception("Täite ava ei tohi kaduda.")
+        Dim circles = read.Entities.Hatches.Single().BoundaryPaths.SelectMany(Function(p) p.Edges).OfType(Of HatchBoundaryPath.Arc)().Select(Function(a) a.Radius).OrderBy(Function(r) r).ToList()
+        If Not circles.SequenceEqual(New Double() {2, 5}) Then Throw New Exception("Täite piiride geomeetria peab säilima.")
     End Sub
 End Module

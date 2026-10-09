@@ -134,7 +134,7 @@ Public Class CadImportForm
                                               If window.ExportedFiles.Count = 1 Then ResultPath = window.ExportedFiles(0)
                                           End Using
                                       Catch ex As Exception
-                                          Diagnostics.ShowError(Me, "Puhastaja", ex)
+                                          Diagnostics.ShowError(Me, "Puhastaja", ex, ResultPath)
                                       End Try
                                   End Sub
         AddHandler repair.Click, Sub()
@@ -261,14 +261,16 @@ Public Class CadImportForm
     Private Async Function GuardAsync(action As Func(Of Task)) As Task
         If busy Then Return
         busy = True
+        Diagnostics.EventInfo("Programmi olek", "CadImportForm; busy=True", source.Text, "state_changed")
         settingsViewport.Enabled = False : actions.Enabled = False
         UseWaitCursor = True
         Try
             Await action()
         Catch ex As Exception
-            note.Text = ex.Message : Diagnostics.ShowError(Me, "CAD-i teisendamine", ex)
+            note.Text = ex.Message : Diagnostics.ShowError(Me, "CAD-i teisendamine", ex, source.Text)
         Finally
             busy = False
+            Diagnostics.EventInfo("Programmi olek", "CadImportForm; busy=False", source.Text, "state_changed")
             settingsViewport.Enabled = True : actions.Enabled = True
             UpdateFormatControls()
             UseWaitCursor = False

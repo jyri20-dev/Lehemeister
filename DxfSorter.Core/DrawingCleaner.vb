@@ -73,6 +73,11 @@ Public NotInheritable Class DrawingCleaner
         filename = Path.GetFullPath(filename)
         Dim snapshot = Drawing.ReadInputBytes(filename)
         Dim sourceHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(snapshot))
+        Dim dwg As DwgCleaningInput = Nothing
+        If Path.GetExtension(filename).Equals(".dwg", StringComparison.OrdinalIgnoreCase) Then
+            dwg = DwgCleaningInput.Read(snapshot, options)
+            snapshot = dwg.Data
+        End If
         If Encoding.ASCII.GetString(snapshot.Take(22).ToArray()).StartsWith("AutoCAD Binary DXF", StringComparison.Ordinal) Then Throw New InvalidDataException("Puhastaja vajab ASCII DXF-faili.")
         Dim extraDimensions = 0, extraLayers = 0
         snapshot = RemoveSelectedMultileaders(snapshot, options, extraDimensions, extraLayers)
@@ -88,6 +93,10 @@ Public NotInheritable Class DrawingCleaner
         Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}}
         reasons("Mõõdud") = extraDimensions
         reasons("Kiht") = extraLayers
+        If dwg IsNot Nothing Then
+            For Each item In dwg.Removed : reasons(item.Key) += item.Value : Next
+            layers = layers.Concat(dwg.Layers).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name).ToList()
+        End If
         Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
         Dim removals As New List(Of EntityObject)
         For Each entity In originals
@@ -119,13 +128,14 @@ Public NotInheritable Class DrawingCleaner
         Dim kept = document.Entities.All.Count()
         If kept <> originals.Count - removals.Count Then Throw New InvalidDataException("Puhastamisel muutus ootamatult teiste objektide arv.")
         Dim notes As New List(Of String)
-        If originals.Any(Function(e) TypeOf e Is Insert) Then notes.Add("Plokkide sisu säilitatakse; teksti ja mõõtude valikud puudutavad mudeliruumi iseseisvaid objekte.")
+        If dwg IsNot Nothing Then notes.AddRange(dwg.Warnings)
+        If dwg Is Nothing AndAlso originals.Any(Function(e) TypeOf e Is Insert) Then notes.Add("Plokkide sisu säilitatakse; teksti ja mõõtude valikud puudutavad mudeliruumi iseseisvaid objekte.")
         If document.Layouts.Any(Function(layout) layout.Name <> "Model" AndAlso layout.AssociatedBlock.Entities.Count > 0) Then notes.Add("Paberiruumi paigutused säilitatakse; puhastatakse mudeliruumi.")
         If kept = 0 Then notes.Add("Kõik mudeliruumi objektid eemaldataks. Salvestamine on keelatud.")
         Dim serialized As Byte()
         Using output As New MemoryStream()
             If Not document.Save(output, False) Then Throw New IOException("Puhastatud DXF-i koostamine ebaõnnestus.")
-            serialized = PreserveSplineFlags(Drawing.NormalizeRasterOwner(output.ToArray()), snapshot)
+            serialized = PreserveHatchPathFlags(PreserveSplineFlags(Drawing.NormalizeRasterOwner(output.ToArray()), snapshot), snapshot)
         End Using
         Using output As New MemoryStream(serialized, False)
             Dim reopened = DxfDocument.Load(output)
@@ -134,7 +144,55 @@ Public NotInheritable Class DrawingCleaner
             If reopened.Entities.All.Count() <> kept Then Throw New InvalidDataException("Puhastatud DXF-i objektide arv ei klapi.")
             If reopened.DrawingVariables.InsUnits <> document.DrawingVariables.InsUnits Then Throw New InvalidDataException("DXF-i ühikud muutusid puhastamisel.")
         End Using
-        Return New CleaningPlan(filename, serialized, originals.Count + extraDimensions + extraLayers, kept, reasons, layers, notes, sourceHash)
+        Return New CleaningPlan(filename, serialized, originals.Count + extraDimensions + extraLayers + If(dwg Is Nothing, 0, dwg.Removed.Values.Sum()), kept, reasons, layers, notes, sourceHash)
+    End Function
+
+    Private Shared Function PreserveHatchPathFlags(output As Byte(), source As Byte()) As Byte()
+        ' netDxf assigns External|Derived to every hatch boundary on load.
+        ' Restore each original path flag, including hole/outer boundary semantics.
+        Dim paths As New Dictionary(Of String, List(Of String))(StringComparer.OrdinalIgnoreCase)
+        Dim sourceLines = Encoding.Latin1.GetString(source).Replace(vbCr, "").Split(ChrW(10))
+        Dim kind As String = Nothing, handle As String = Nothing
+        For index = 0 To sourceLines.Length - 2 Step 2
+            Dim code = sourceLines(index).Trim()
+            If code = "0" Then
+                kind = sourceLines(index + 1).Trim() : handle = Nothing
+            ElseIf kind = "HATCH" Then
+                If code = "5" Then
+                    handle = sourceLines(index + 1).Trim()
+                    paths.Add(handle, New List(Of String))
+                End If
+                If code = "92" Then
+                    If handle Is Nothing Then Throw New InvalidDataException("HATCH-objektil puudub tunnus.")
+                    paths(handle).Add(sourceLines(index + 1).Trim())
+                End If
+            End If
+        Next
+        If paths.Count = 0 Then Return output
+        Dim lines = Encoding.Latin1.GetString(output).Split(ChrW(10)), pathIndex = 0
+        Dim checkCount As Action = Sub()
+                                      If kind = "HATCH" AndAlso handle IsNot Nothing AndAlso paths.ContainsKey(handle) AndAlso pathIndex <> paths(handle).Count Then Throw New InvalidDataException("HATCH-i piirjoonte arv muutus puhastamisel.")
+                                  End Sub
+        kind = Nothing : handle = Nothing
+        For index = 0 To lines.Length - 2 Step 2
+            Dim code = lines(index).Trim()
+            If code = "0" Then
+                checkCount()
+                kind = lines(index + 1).Trim() : handle = Nothing : pathIndex = 0
+            ElseIf kind = "HATCH" Then
+                If code = "5" Then handle = lines(index + 1).Trim()
+                If code = "92" Then
+                    If handle Is Nothing OrElse Not paths.ContainsKey(handle) OrElse pathIndex >= paths(handle).Count Then Throw New InvalidDataException("HATCH-i piirjoonte lippe ei saa algfailiga seostada.")
+                    Dim originalFlag = Integer.Parse(paths(handle)(pathIndex), CultureInfo.InvariantCulture)
+                    Dim currentFlag = Integer.Parse(lines(index + 1).Trim(), CultureInfo.InvariantCulture)
+                    If (originalFlag And 2) <> (currentFlag And 2) Then Throw New InvalidDataException("HATCH-i piirjoone esitus muutus puhastamisel.")
+                    lines(index + 1) = paths(handle)(pathIndex) & If(lines(index + 1).EndsWith(vbCr, StringComparison.Ordinal), vbCr, "")
+                    pathIndex += 1
+                End If
+            End If
+        Next
+        checkCount()
+        Return Encoding.Latin1.GetBytes(String.Join(vbLf, lines))
     End Function
 
     Private Shared Function PreserveSplineFlags(output As Byte(), source As Byte()) As Byte()

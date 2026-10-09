@@ -43,12 +43,24 @@ Friend Module AppTheme
         For Each control As Control In form.Controls
             Style(control)
         Next
-        Dim author As New Label With {
-            .Text = "Autor: Jüri", .Dock = DockStyle.Bottom, .Height = 30,
-            .Padding = New Padding(20, 0, 0, 0), .TextAlign = ContentAlignment.MiddleLeft,
-            .BackColor = Background, .ForeColor = Muted, .Font = New Font("Segoe UI", 9)
-        }
-        form.Controls.Add(author)
+        Dim status As New StatusStrip With {.Dock = DockStyle.Bottom, .SizingGrip = False, .BackColor = Background, .Font = New Font("Segoe UI", 9), .ShowItemToolTips = True}
+        Dim author As New ToolStripStatusLabel("Autor: Jüri") With {.ForeColor = Muted, .Margin = New Padding(16, 0, 12, 0)}
+        Dim notice As New ToolStripStatusLabel("Probleemide teated ilmuvad siia") With {.Name = "DiagnosticNotice", .Spring = True, .TextAlign = ContentAlignment.MiddleLeft, .ForeColor = Muted}
+        Dim report As New ToolStripButton("Arendusraport (7 päeva)")
+        Dim logs As New ToolStripButton("Logid")
+        status.Items.AddRange(New ToolStripItem() {author, notice, report, logs})
+        form.Controls.Add(status)
+        Dim trace As New ActivityTrace(form, notice)
+        AddHandler logs.Click, Sub() Diagnostics.OpenFolder(form)
+        AddHandler notice.Click, Sub() Diagnostics.OpenFolder(form)
+        AddHandler report.Click, Async Sub()
+                                     report.Enabled = False
+                                     Try
+                                         Await Diagnostics.ExportReportAsync(form)
+                                     Finally
+                                         If Not form.IsDisposed Then report.Enabled = True
+                                     End Try
+                                 End Sub
         form.ResumeLayout(True)
         AddHandler form.Shown, Sub()
                                    Dim area = Screen.FromControl(form).WorkingArea

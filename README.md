@@ -59,13 +59,13 @@ STEP-tugi kasutab OpenCascade XCAF-i, mis säilitab koostustruktuuri. See ekspor
 
 ## Jooniste puhastaja
 
-1. Vajuta peaakna vasakul **Jooniste puhastaja…** ja lisa üks või mitu DXF-faili.
+1. Vajuta peaakna vasakul **Jooniste puhastaja…** ja lisa üks või mitu DXF- või DWG-faili. Toetatud 2D-DWG-d puhastatakse sisseehitatud lugejaga, eraldi mootorit vajamata.
 2. Vali puhastustoimingud. Vaikimisi eemaldatakse tekstid, mõõdud koos viitejoontega ning täpsed duplikaadid. Täidete ja nullpikkusega joonte eemaldamise saab eraldi sisse lülitada.
 3. Vajuta **Analüüsi valikuid**. Tabel näitab iga faili algset, eemaldatavat ja alles jäävat objektide arvu. Ühe vigase faili korral saab teisi faile edasi töödelda.
 4. Soovi korral märgi eemaldatavad kihid, analüüsi uuesti ja vajuta valitud faili jaoks **Vaata kontuure**. Valikute muutmisel tuleb tulemus enne salvestamist uuesti analüüsida.
 5. Vali salvestuskaust ja vajuta **Salvesta puhtad DXF-id**. Väljundisse tekivad `_puhas.dxf` failid ja `puhastuse-aruanne.json`. Algfailid säilivad ning olemasolevaid väljundeid ei kirjutata üle.
 
-Puhastaja ei nõua PART_NAME-, S=- ega positsioonitekste. Puhastatakse mudeliruumi iseseisvaid objekte; plokkide sisu ja paberiruumi paigutused säilitatakse. Kontuure ei skaleerita ega asendata ristkülikutega. Täpne duplikaat tähendab samu koordinaate samal kihil samade kuvamisomadustega; lähedal asuvaid jooni ei liideta. Kõigi objektide eemaldamise korral on salvestamine keelatud. Toetuse üksikasjad ja kontrollid: [puhastaja juhend](docs/cleaner-support.md).
+Puhastaja ei nõua PART_NAME-, S=- ega positsioonitekste. DXF-is puhastatakse mudeliruumi iseseisvaid objekte; plokkide sisu ja paberiruumi paigutused säilitatakse. DWG-st koostatakse mudeliruumi koopia, kus teksti, mõõtude ja kihtide valikud kehtivad ka viidatud plokkides; paberiruum ei kuulu väljundisse. Painutatud detaili 2D-vaade jääb samaks vaateks; 3D-lahtivoltimiseks kasuta STEP-i lehtmetalli tööriista. Kontuure ei skaleerita ega asendata ristkülikutega. Täpne duplikaat tähendab samu koordinaate samal kihil samade kuvamisomadustega; lähedal asuvaid jooni ei liideta. Kõigi objektide eemaldamise korral on salvestamine keelatud. Toetuse üksikasjad ja kontrollid: [puhastaja juhend](docs/cleaner-support.md).
 
 Projektid:
 
@@ -263,3 +263,11 @@ STEP-i lehtmetallivihje on geomeetriline abi, mitte lubadus et iga detail on lah
 Valmis EXE salvestab automaatselt oma `Logi` kausta käivitamise info, tööetappide alguse/lõpu ja kestuse, valitud seaded, analüüsi tulemused, väljundfailide asukohad ning mootorite täieliku `STDOUT`/`STDERR` väljundi. Ka puhastaja üksikute failide vead säilivad koos tehnilise veajäljega. Peaaknas on **Ava logid**; kirjutuskeelu korral kasutatakse kasutaja kohalikku varukausta.
 
 `Build-Exe.cmd` tekitab lisaks lähtekoodi juurde `Logi/build-...log`, mis salvestab EXE koostamise ja pakkimise konsooliväljundi. Töölogi tekib ka siis, kui kasutad ainult valmis EXE-t. [Logide sisu ja asukohad](docs/logging.md).
+
+## Versioon 1.2.2: tegevuslogi, kohe nähtavad failivead ja nädala arendusraport
+
+Puhastaja loeb nüüd ka kasutaja saadetud vanemaid DWG-jooniseid otse: nullkõrgusega mõõdustiilid taastatakse ainult mõõtude eemaldamise valikuga, R14-joonised väljastatakse loetava DXF 2013 kujul ning puhastus eemaldab teksti ja mõõte ka viidatud plokkidest. Täidete sisemiste ja välimiste piiride märgistus säilitatakse. Kontrollitud on kõik kümme üleslaadimist ehk üheksa eri DWG-faili; mudeli ja plokkide geomeetria ning ühikud võrreldi sõltumatu DXF-lugejaga. Raamid ja muud vaated säilivad; 2D-painutusvaadet ei lahtivoldita oletuste põhjal.
+
+Logi jälgib ka akende, nuppude, valikute, sisestuste ja töötluse oleku muutumist. Tekstilogi kõrval on JSONL-sündmuslogi, mis seob failitee, versiooni, toimingu tunnuse, kestuse ja vea jälje. Vigane fail ilmub kohe akna allosas teateribale, ka puhastaja taustatöö ajal. Teate klõps avab logikausta; teiste failide töötlemine jätkub.
+
+**Arendusraport (7 päeva)** loob ZIP-i algsete töölogide ning inim- ja masinloetava koondraportiga: korduvad vead, vigadega failid, kasutatud versioonid ja tööajad. Raport sobib järgmise iganädalase uuenduse kavandamiseks. Sama raporti saab luua käsuga `DxfSorter.App.exe --diagnostics-report uus-raport.zip`. [Tegevuslogi, kohe nähtavad probleemid ja raporti piirangud](docs/logging.md).

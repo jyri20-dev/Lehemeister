@@ -130,7 +130,7 @@ Public Class DrawingCleanerForm
 
     Private Sub ShowFailure(context As String, ex As Exception)
         status.Text = context & ": " & ex.Message
-        Diagnostics.ShowError(Me, context, ex)
+        Diagnostics.ShowError(Me, context, ex, If(TryCast(ex.Data("DxfSorter.SourceFile"), String), If(files.Count = 1, files(0), Nothing)))
     End Sub
 
     Private Sub InvalidatePlans()
@@ -146,6 +146,7 @@ Public Class DrawingCleanerForm
 
     Private Sub SetBusy(value As Boolean)
         busy = value
+        Diagnostics.EventInfo("Programmi olek", "DrawingCleanerForm; busy=" & value.ToString() & "; faile=" & files.Count.ToString(), eventKind:="state_changed")
         For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, pdfOption, layers}
             control.Enabled = Not value
         Next
@@ -165,7 +166,7 @@ Public Class DrawingCleanerForm
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 Dim imported As New List(Of String)
                 For Each filename In dialog.FileNames
-                    imported.Add(CadBridge.Prepare(Me, filename))
+                    imported.Add(If(Path.GetExtension(filename).Equals(".dwg", StringComparison.OrdinalIgnoreCase), filename, CadBridge.Prepare(Me, filename)))
                 Next
                 files.Clear()
                 files.AddRange(imported)
@@ -209,12 +210,19 @@ Public Class DrawingCleanerForm
                 Dim results = Await Task.Run(Function()
                                                  Dim items As New List(Of (Source As String, Plan As DxfSorter.CleaningPlan, ErrorText As String))
                                                  For Each filename In inputPaths
-                                                     Try
-                                                         items.Add((filename, DxfSorter.DrawingCleaner.Analyze(filename, options), Nothing))
-                                                     Catch ex As Exception
-                                                         Diagnostics.Record("Puhastaja faili analüüs: " & filename, ex)
-                                                         items.Add((filename, Nothing, ex.Message))
-                                                     End Try
+                                                     Diagnostics.ObserveFile(filename, "Puhastaja sisend")
+                                                     Using fileOperation = Diagnostics.BeginOperation("Ühe faili puhastuse analüüs", filename, filename)
+                                                         Try
+                                                             Dim plan = DxfSorter.DrawingCleaner.Analyze(filename, options)
+                                                             items.Add((filename, plan, Nothing))
+                                                             For Each warning In plan.Warnings : Diagnostics.Warn("Puhastaja hoiatus", warning, filename) : Next
+                                                             If plan.KeptCount = 0 Then Diagnostics.Warn("Puhastaja tühi tulemus", "Valitud reeglite järel ei jää lõikegeomeetriat. Faili ei salvestata.", filename)
+                                                             fileOperation.Complete("Alles=" & plan.KeptCount.ToString() & "; SHA256=" & plan.SourceSha256)
+                                                         Catch ex As Exception
+                                                             Diagnostics.Record("Puhastaja faili analüüs: " & filename, ex, filename)
+                                                             items.Add((filename, Nothing, ex.Message))
+                                                         End Try
+                                                     End Using
                                                  Next
                                                  Return items
                                              End Function)
@@ -245,6 +253,7 @@ Public Class DrawingCleanerForm
                     End If
                 Next
                 summary.Text = $"{plans.Count} faili analüüsitud · {failures.Count} veaga · {plans.Sum(Function(plan) plan.RemovedCount)} objekti eemaldatakse"
+                summary.ForeColor = If(failures.Count > 0, Color.Firebrick, ForeColor)
                 status.Text = "Eelkontroll valmis. Salvestatakse ainult tabelis 'Valmis' failid. Väljundnimedele lisatakse '_puhas'." & Environment.NewLine & String.Join(Environment.NewLine, plans.SelectMany(Function(plan) plan.Warnings).Distinct())
                 operation.Complete(JsonSerializer.Serialize(New With {.successful_files = plans.Count, .failed_files = failures.Count, .results = plans.Select(Function(p) New With {.source = p.SourcePath, .source_sha256 = p.SourceSha256, .kept = p.KeptCount, .removed = p.Removed, .warnings = p.Warnings}).ToArray()}))
             Finally
@@ -294,13 +303,21 @@ Public Class DrawingCleanerForm
                                    Dim written As New List(Of String)
                                    Try
                                        For Each job In jobs
-                                           job.Plan.Export(job.Filename)
-                                           written.Add(job.Filename)
-                                           If includePdf Then
-                                               Dim pdfPath = Path.ChangeExtension(job.Filename, ".pdf")
-                                               Await CadBridge.RunWorkerAsync("print", job.Filename, pdfPath)
-                                               written.Add(pdfPath)
-                                           End If
+                                           Using fileOperation = Diagnostics.BeginOperation("Ühe puhastatud faili salvestamine", "Väljund=" & job.Filename, job.Plan.SourcePath)
+                                               Try
+                                                   job.Plan.Export(job.Filename)
+                                                   written.Add(job.Filename)
+                                                   If includePdf Then
+                                                       Dim pdfPath = Path.ChangeExtension(job.Filename, ".pdf")
+                                                       Await CadBridge.RunWorkerAsync("print", job.Filename, pdfPath)
+                                                       written.Add(pdfPath)
+                                                   End If
+                                                   fileOperation.Complete("DXF=" & job.Filename)
+                                               Catch ex As Exception
+                                                   ex.Data("DxfSorter.SourceFile") = job.Plan.SourcePath
+                                                   Throw
+                                               End Try
+                                           End Using
                                        Next
                                        Using output As New FileStream(reportPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)
                                            written.Add(reportPath)
@@ -332,6 +349,9 @@ Public Class DrawingCleanerForm
         files.Add(invalid)
         destination.Text = folder
         Await AnalyzeFilesAsync(True)
+        Dim notice = Controls.OfType(Of StatusStrip)().Single().Items.OfType(Of ToolStripStatusLabel)().Single(Function(item) item.Name = "DiagnosticNotice")
+        Dim liveIssue = TryCast(notice.Tag, DiagnosticIssue)
+        If liveIssue Is Nothing OrElse Not liveIssue.IsError OrElse liveIssue.FilePath <> invalid Then Throw New InvalidDataException("Taustal leitud failiviga peab kohe ilmuma akna teateribale.")
         File.Delete(invalid)
         files.Remove(invalid)
         If plans.Count <> 1 OrElse failures.Count <> 1 OrElse grid.Rows.Count <> 2 OrElse Not exportButton.Enabled Then Throw New InvalidDataException("Vigane fail ei tohi takistada korras faili salvestamist.")

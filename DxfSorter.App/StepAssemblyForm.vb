@@ -95,7 +95,7 @@ Public Class StepAssemblyForm
                                                window.ShowDialog(Me)
                                            End Using
                                        Catch ex As Exception
-                                           Diagnostics.ShowError(Me, "STEP-i lõikekontuur või painutus", ex)
+                                           Diagnostics.ShowError(Me, "STEP-i lõikekontuur või painutus", ex, CutSource())
                                        End Try
                                    End Sub
         AddHandler openFileButton.Click, Sub() OpenSelectedFile()
@@ -145,7 +145,7 @@ Public Class StepAssemblyForm
         Catch ex As Exception
             status.Text = "STEP-i analüüs ebaõnnestus: " & ex.Message
             If throwOnError Then Throw
-            Diagnostics.ShowError(Me, "STEP-i analüüs", ex)
+            Diagnostics.ShowError(Me, "STEP-i analüüs", ex, filename)
         Finally
             SetBusy(False)
         End Try
@@ -161,6 +161,7 @@ Public Class StepAssemblyForm
 
     Private Sub SetBusy(value As Boolean)
         busy = value
+        Diagnostics.EventInfo("Programmi olek", "StepAssemblyForm; busy=" & value.ToString(), source.Text, "state_changed")
         For Each control As Control In New Control() {browseSource, browseDestination, prefix, quantity, assemblies, exportButton, analyzeButton}
             control.Enabled = Not value
         Next
@@ -192,7 +193,7 @@ Public Class StepAssemblyForm
             End Try
         Catch ex As Exception
             status.Text = "STEP-i eraldamine ebaõnnestus: " & ex.Message
-            Diagnostics.ShowError(Me, "STEP-i eraldamine ebaõnnestus", ex)
+            Diagnostics.ShowError(Me, "STEP-i eraldamine ebaõnnestus", ex, source.Text)
         End Try
     End Sub
 

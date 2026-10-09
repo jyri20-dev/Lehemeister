@@ -8,6 +8,7 @@ Imports System.Windows.Forms
 Friend Module CadBridge
     Public Const Filter As String = "CAD ja PDF (*.dxf;*.dwg;*.pdf;*.step;*.stp;*.iges;*.igs)|*.dxf;*.dwg;*.pdf;*.step;*.stp;*.iges;*.igs|DXF (*.dxf)|*.dxf|DWG (*.dwg)|*.dwg|PDF (*.pdf)|*.pdf|3D STEP / IGES|*.step;*.stp;*.iges;*.igs"
     Public Function Prepare(owner As IWin32Window, filename As String, Optional force As Boolean = False) As String
+        Diagnostics.ObserveFile(filename, "CAD-i ettevalmistuse sisend")
         If Not force AndAlso Path.GetExtension(filename).Equals(".dxf", StringComparison.OrdinalIgnoreCase) Then Return filename
         Using window As New CadImportForm(filename, force)
             If window.ShowDialog(owner) <> DialogResult.OK Then Throw New OperationCanceledException("CAD-i import katkestati.")
@@ -32,6 +33,10 @@ Friend Module CadBridge
         Dim last = stdout.Trim().Split(ChrW(10)).Last().Trim()
         Using response = JsonDocument.Parse(last)
             If Not response.RootElement.GetProperty("ok").GetBoolean() Then Throw New IOException(response.RootElement.GetProperty("error").GetString())
+            Dim warnings As JsonElement
+            If response.RootElement.TryGetProperty("warnings", warnings) Then
+                For Each warning In warnings.EnumerateArray() : Diagnostics.Warn("CAD-mootori hoiatus: " & mode, warning.GetString(), input) : Next
+            End If
         End Using
         Return last
     End Function

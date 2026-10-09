@@ -180,10 +180,25 @@ jobs:
           if ($buildLogs.Count -eq 0) { throw 'Build transcript missing.' }
           $buildContent = Get-Content -LiteralPath $buildLogs[-1].FullName -Raw
           if (-not $buildContent.Contains('EXE:') -or -not $buildContent.Contains('ZIP:')) { throw 'Build transcript must record resulting package paths.' }
+          $events = @(Get-ChildItem ./publish/Logi -Filter 'cad-*.jsonl' | ForEach-Object { Get-Content -LiteralPath $_.FullName -Encoding utf8 | ForEach-Object { $_ | ConvertFrom-Json } })
+          foreach ($kind in @('ui_activity', 'state_changed', 'file_selected', 'operation_started', 'operation_completed', 'error')) {
+            if (-not ($events | Where-Object event_kind -eq $kind)) { throw "Structured EXE diagnostics missing: $kind" }
+          }
+          if (-not ($events | Where-Object { $_.severity -eq 'ERROR' -and $_.file_path -and $_.error_fingerprint -and $_.error_trace })) { throw 'File errors need paths, fingerprints and traces.' }
+          $output = Join-Path '${{ runner.temp }}' 'weekly-diagnostics.zip'
+          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList ('--diagnostics-report "' + $output + '"') -PassThru
+          if (-not $process.WaitForExit(120000)) { Stop-Process -Id $process.Id -Force; throw 'EXE diagnostics report timed out.' }
+          if ($process.ExitCode -ne 0) { throw 'EXE diagnostics report failed.' }
+          $zip = [IO.Compression.ZipFile]::OpenRead($output)
+          try {
+            $reader = [IO.StreamReader]::new($zip.GetEntry('arendusraport.json').Open())
+            try { $summary = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            if ($summary.error_count -lt 1 -or $summary.session_count -lt 6 -or $summary.operation_timings.Count -lt 1) { throw 'EXE report must summarize real session failures and timings.' }
+          } finally { $zip.Dispose() }
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.2.1
+          name: DxfSorter-Windows-1.2.2
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

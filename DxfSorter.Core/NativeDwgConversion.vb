@@ -56,7 +56,7 @@ Public NotInheritable Class NativeDwgConversion
         End Try
     End Function
 
-    Private Shared Function DescribeStructure(document As CadDocument) As String
+    Friend Shared Function DescribeStructure(document As CadDocument) As String
         Dim parts As New List(Of String) From {"Units=" & document.Header.InsUnits.ToString()}
         For Each block In document.BlockRecords.OrderBy(Function(item) item.Name, StringComparer.Ordinal)
             parts.Add("Block=" & block.Name)

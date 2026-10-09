@@ -3,32 +3,95 @@ Imports System.IO
 Imports System.Diagnostics
 Imports System.Globalization
 Imports System.Runtime.InteropServices
+Imports System.Threading.Tasks
+Imports System.Text.Json
 
 Friend Module Diagnostics
+    Public Event IssueRecorded As EventHandler(Of DiagnosticIssue)
+    Private issueCount As Integer
+    Private ReadOnly issueGate As New Object
+    Private recentIssue As DiagnosticIssue
     Private ReadOnly session As New DxfSorter.DiagnosticSessionLog(AppContext.BaseDirectory, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Logi"), GetType(MainForm).Assembly.GetName().Version.ToString())
     Public ReadOnly Property LogPath As String
         Get
             Return session.LogPath
         End Get
     End Property
-    Private Function WriteEntry(context As String, details As String, isError As Boolean) As String
-        Return session.Write(context, details, isError)
-    End Function
-    Public Sub EventInfo(context As String, details As String)
-        WriteEntry(context, details, False)
+    Public Sub EventInfo(context As String, details As String, Optional filePath As String = Nothing, Optional eventKind As String = "event")
+        session.Write(context, details, filePath:=filePath, eventKind:=eventKind)
     End Sub
-    Public Function Record(context As String, failure As Exception) As String
-        Return WriteEntry(context, failure.ToString(), True)
+    Public Function Record(context As String, failure As Exception, Optional filePath As String = Nothing) As String
+        Dim path = session.Write(context, failure.ToString(), True, filePath, failure, "error")
+        Notify(context, failure.Message, filePath, True)
+        Return path
     End Function
-    Public Function BeginOperation(context As String, details As String) As DxfSorter.DiagnosticOperation
-        Return session.BeginOperation(context, details)
+    Public Sub Problem(context As String, message As String, filePath As String)
+        Record(context, New InvalidDataException(message), filePath)
+    End Sub
+    Public Sub Warn(context As String, message As String, Optional filePath As String = Nothing)
+        session.Write(context, message, filePath:=filePath, eventKind:="warning", isWarning:=True)
+        Notify(context, message, filePath, False)
+    End Sub
+    Private Sub Notify(context As String, message As String, filePath As String, isError As Boolean)
+        Dim issue As New DiagnosticIssue(context, message, filePath, isError, Threading.Interlocked.Increment(issueCount))
+        SyncLock issueGate
+            ' Keep an error visible when later nonfatal warnings arrive.
+            If recentIssue Is Nothing OrElse isError OrElse Not recentIssue.IsError Then recentIssue = issue
+        End SyncLock
+        Try
+            RaiseEvent IssueRecorded(Nothing, issue)
+        Catch ex As Exception
+            EventInfo("Veast teavitamise probleem", ex.ToString())
+        End Try
+    End Sub
+    Public Function LastIssue() As DiagnosticIssue
+        SyncLock issueGate
+            Return recentIssue
+        End SyncLock
+    End Function
+    Public Function BeginOperation(context As String, details As String, Optional filePath As String = Nothing) As DxfSorter.DiagnosticOperation
+        Return session.BeginOperation(context, details, filePath)
+    End Function
+    Public Sub ObserveFile(filePath As String, purpose As String)
+        Try
+            Dim file As New FileInfo(filePath)
+            EventInfo(purpose, JsonSerializer.Serialize(New With {.path = file.FullName, .bytes = file.Length, .modified_utc = file.LastWriteTimeUtc, .extension = file.Extension}), filePath, "file_selected")
+        Catch ex As Exception
+            EventInfo(purpose, "Faili metaandmeid ei saanud lugeda: " & ex.Message, filePath, "file_selected")
+        End Try
+    End Sub
+    Public Function ReportFolders() As String()
+        Return {Path.Combine(AppContext.BaseDirectory, "Logi"), Path.GetDirectoryName(LogPath), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Logi")}
+    End Function
+    Public Async Function ExportReportAsync(owner As IWin32Window) As Task
+        Try
+            Using dialog As New SaveFileDialog With {.Title = "Salvesta viimase 7 päeva arendusraport", .Filter = "ZIP-aruanne (*.zip)|*.zip", .FileName = "CAD-arendusraport-" & DateTime.Now.ToString("yyyyMMdd-HHmmss") & ".zip", .OverwritePrompt = True}
+                If dialog.ShowDialog(owner) <> DialogResult.OK Then
+                    EventInfo("Arendusraport", "Salvestamine katkestati.") : Return
+                End If
+                If File.Exists(dialog.FileName) Then Throw New IOException("Raport on juba olemas. Vali uus failinimi.")
+                Dim destination = dialog.FileName, until = DateTimeOffset.UtcNow
+                Dim folders = ReportFolders()
+                Using operation = BeginOperation("7 päeva arendusraport", "Väljund=" & destination)
+                    Dim report = Await Task.Run(Function() DxfSorter.DiagnosticReport.Export(folders, destination, until.AddDays(-7), until))
+                    operation.Complete(JsonSerializer.Serialize(report))
+                    If TypeOf owner Is Form AndAlso DirectCast(owner, Form).IsDisposed Then Return
+                    MessageBox.Show(owner, $"Raport salvestatud: {report.Path}" & Environment.NewLine & $"{report.IncludedLogCount} logifaili · {report.ErrorCount} viga · {report.WarningCount} hoiatust." & Environment.NewLine & If(report.CollectionIssueCount > 0, "Mõne logi kogumisel tekkis probleem; vaata raporti LoeMind.txt faili.", "ZIP sisaldab kokkuvõtet ja tööloge. Saad selle arenduseks edasi anda."), "Arendusraport", MessageBoxButtons.OK, If(report.CollectionIssueCount > 0, MessageBoxIcon.Warning, MessageBoxIcon.Information))
+                End Using
+            End Using
+        Catch ex As Exception
+            ShowError(owner, "Arendusraporti salvestamine", ex)
+        End Try
     End Function
     Public Sub Initialize()
         EventInfo("Käivitamine", "EXE=" & Environment.ProcessPath & Environment.NewLine & "Programmi kaust=" & AppContext.BaseDirectory & Environment.NewLine & "Töökaust=" & Environment.CurrentDirectory & Environment.NewLine & "OS=" & RuntimeInformation.OSDescription & "; arhitektuur=" & RuntimeInformation.OSArchitecture.ToString() & Environment.NewLine & ".NET=" & RuntimeInformation.FrameworkDescription & "; protsess=" & RuntimeInformation.ProcessArchitecture.ToString() & Environment.NewLine & "Keel=" & CultureInfo.CurrentCulture.Name & "; UI=" & CultureInfo.CurrentUICulture.Name & Environment.NewLine & "Logi=" & LogPath)
+        EventInfo("Laaditud teegid", String.Join(Environment.NewLine, AppDomain.CurrentDomain.GetAssemblies().Select(Function(assembly) assembly.GetName().FullName).OrderBy(Function(name) name)))
         For Each worker In {"CadTools/cad_worker.py", "StepTools/step_splitter.py"}
             Try
                 Dim engine = DxfSorter.CadEngineLocator.Resolve(AppContext.BaseDirectory, worker, Environment.GetEnvironmentVariable(DxfSorter.CadEngineLocator.HomeVariable))
                 EventInfo("Mootori olemasolu", "Skript=" & engine.Worker & "; Python=" & engine.Python)
+                Dim manifest = Path.Combine(Path.GetDirectoryName(engine.Python), "cad-packages.json")
+                If File.Exists(manifest) Then EventInfo("Mootori pakettide versioonid", File.ReadAllText(manifest))
             Catch ex As Exception
                 EventInfo("Mootori olemasolu", "Lisamootor pole saadaval: " & worker & Environment.NewLine & ex.Message)
             End Try
@@ -42,9 +105,21 @@ Friend Module Diagnostics
             ShowError(owner, "Logikausta avamine", ex)
         End Try
     End Sub
-    Public Sub ShowError(owner As IWin32Window, context As String, failure As Exception)
-        Dim log = Record(context, failure)
+    Public Sub ShowError(owner As IWin32Window, context As String, failure As Exception, Optional filePath As String = Nothing)
+        Dim log = Record(context, failure, filePath)
         MessageBox.Show(owner, context & ": " & failure.Message & Environment.NewLine & Environment.NewLine & "Logi: " & log,
                         "CAD töölaud — viga", MessageBoxButtons.OK, MessageBoxIcon.Error)
     End Sub
 End Module
+
+Friend NotInheritable Class DiagnosticIssue
+    Inherits EventArgs
+    Public ReadOnly Context As String
+    Public ReadOnly Message As String
+    Public ReadOnly FilePath As String
+    Public ReadOnly IsError As Boolean
+    Public ReadOnly Number As Integer
+    Public Sub New(context As String, message As String, filePath As String, isError As Boolean, number As Integer)
+        Me.Context = context : Me.Message = message : Me.FilePath = filePath : Me.IsError = isError : Me.Number = number
+    End Sub
+End Class

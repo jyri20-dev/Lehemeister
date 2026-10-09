@@ -71,7 +71,7 @@ Public Class ContourRepairForm
                                             populating = True : layer.Items.Clear() : layer.Items.Add("Kõik geomeetriakihid") : layer.SelectedIndex = 0 : populating = False
                                             Await AnalyzeAsync(True)
                                         Catch ex As Exception
-                                            Diagnostics.ShowError(Me, "Kontuuride analüüs ebaõnnestus", ex)
+                                            Diagnostics.ShowError(Me, "Kontuuride analüüs ebaõnnestus", ex, source.Text)
                                         End Try
                                     End Sub
         AddHandler folderButton.Click, Sub()
@@ -86,14 +86,14 @@ Public Class ContourRepairForm
                                            Try
                                                Await AnalyzeAsync(False)
                                            Catch ex As Exception
-                                               Diagnostics.ShowError(Me, "Kontuuride analüüs ebaõnnestus", ex)
+                                               Diagnostics.ShowError(Me, "Kontuuride analüüs ebaõnnestus", ex, source.Text)
                                            End Try
                                        End Sub
         AddHandler saveButton.Click, Async Sub()
                                         Try
                                             Await SaveAsync()
                                         Catch ex As Exception
-                                            Diagnostics.ShowError(Me, "Parandatud joonise salvestamine ebaõnnestus", ex)
+                                            Diagnostics.ShowError(Me, "Parandatud joonise salvestamine ebaõnnestus", ex, source.Text)
                                         End Try
                                     End Sub
         AddHandler FormClosing, Sub(sender, e)
@@ -107,6 +107,7 @@ Public Class ContourRepairForm
     End Sub
     Private Sub SetBusy(value As Boolean)
         busy = value : UseWaitCursor = value
+        Diagnostics.EventInfo("Programmi olek", "ContourRepairForm; busy=" & value.ToString(), source.Text, "state_changed")
         For Each control In New Control() {openButton, folderButton, gap, precision, layer} : control.Enabled = Not value : Next
         analyzeButton.Enabled = Not value AndAlso source.Text <> ""
         saveButton.Enabled = Not value AndAlso plan IsNot Nothing AndAlso plan.Bridges.Count > 0 AndAlso plan.UnsupportedEntities = 0
@@ -116,7 +117,7 @@ Public Class ContourRepairForm
             source.Text = filename
             Await AnalyzeAsync(True)
         Catch ex As Exception
-            Diagnostics.ShowError(Me, "Kontuuride laadimine", ex)
+            Diagnostics.ShowError(Me, "Kontuuride laadimine", ex, filename)
         End Try
     End Function
 
@@ -131,6 +132,8 @@ Public Class ContourRepairForm
                 filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename)
                 source.Text = filename
                 plan = Await Task.Run(Function() ContourRepair.Analyze(filename, options))
+            If plan.OpenEndpointsAfter > 0 OrElse plan.BranchEndpoints > 0 OrElse plan.UnsupportedEntities > 0 Then Diagnostics.Problem("Kontuuride kontroll", $"Lõikekontuur vajab kontrolli: alles jäävaid lahtisi otsi {plan.OpenEndpointsAfter}, harunevaid otsi {plan.BranchEndpoints}, toetamata objekte {plan.UnsupportedEntities}.", filename)
+            If plan.Bridges.Count > 0 Then Diagnostics.Warn("Kontuuride parandus leitud", $"Leiti {plan.Bridges.Count} parandatavat vahet. Parandus rakendub uue faili salvestamisel.", filename)
                 Diagnostics.EventInfo("Kontuuride kontroll", filename & "; lahtisi otsi=" & plan.OpenEndpointsBefore.ToString() & "; pärast=" & plan.OpenEndpointsAfter.ToString() & "; harunevaid=" & plan.BranchEndpoints.ToString() & "; toetamata=" & plan.UnsupportedEntities.ToString())
                 If updateLayers Then
                     populating = True

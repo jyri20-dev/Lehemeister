@@ -4,6 +4,7 @@ Module Program
     Sub Main(args As String())
         If args.Length = 1 AndAlso args(0) = "--log-checks" Then
             DiagnosticLogRegression.Run()
+            DiagnosticReportRegression.Run()
             Return
         End If
         If args.Length = 3 AndAlso args(0) = "--native-prepare" Then
@@ -41,6 +42,7 @@ Module Program
         End If
         If args.Length > 0 AndAlso args(0) = "--clean-checks" Then
             CleaningRegression.Run()
+            DwgCleaningRegression.Run()
             If args.Length <> 3 Then Throw New ArgumentException("--clean-checks sisend.dxf väljund.dxf")
             Dim plan = DxfSorter.DrawingCleaner.Analyze(args(1), New DxfSorter.CleaningOptions())
             plan.Export(args(2))

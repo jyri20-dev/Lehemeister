@@ -1,6 +1,7 @@
 Imports System.IO
 Imports System.Text.RegularExpressions
 Imports System.Threading.Tasks
+Imports System.Text.Json
 Imports DxfSorter
 
 Friend Module DiagnosticLogRegression
@@ -16,6 +17,13 @@ Friend Module DiagnosticLogRegression
             Require(File.ReadAllText(Path.Combine(primary, "Logi", "viimane-logi.txt")).Trim() = initial, "Viimase logi viit peab olema tegelik failitee.")
             Parallel.For(0, 80, Sub(i) log.Write("Parallel-" & i.ToString("D3"), "test"))
             Require(Regex.Matches(File.ReadAllText(initial), "\| Parallel-\d{3} \|").Count = 80, "Paralleelsed sündmused peavad säilima tervikuna.")
+            Dim lines = File.ReadAllLines(Path.ChangeExtension(initial, ".jsonl"))
+            Require(lines.Length = 81, "Kõik paralleelsed sündmused peavad jõudma ka JSONL-i.")
+            For index = 0 To lines.Length - 1
+                Using entry = JsonDocument.Parse(lines(index))
+                    Require(entry.RootElement.GetProperty("sequence").GetInt64() = index + 1 AndAlso entry.RootElement.GetProperty("schema_version").GetInt32() = 1, "Sündmuste järjekord ja formaadiversioon peavad säilima.")
+                End Using
+            Next
 
             Dim failure As Exception = Nothing
             Try
@@ -23,7 +31,7 @@ Friend Module DiagnosticLogRegression
             Catch ex As IOException
                 failure = New InvalidOperationException("Faili analüüs ebaõnnestus", ex)
             End Try
-            log.Write("Analüüs", failure.ToString(), True)
+            log.Write("Analüüs", failure.ToString(), True, "test.dxf", failure, "error")
             Dim errors = File.ReadAllText(Path.Combine(primary, "Logi", "error.log"))
             Require(errors.Contains("VIGA") AndAlso errors.Contains("Sisemine viga") AndAlso errors.Contains("DiagnosticLogRegression"), "Vealogis peavad olema sisemine erind ja veajälg.")
             Using operation = log.BeginOperation("Eksport", "Sisend=test.dxf")
@@ -37,6 +45,15 @@ Friend Module DiagnosticLogRegression
             Require(beginId.Length = 8 AndAlso content.Contains("Eksport / VALMIS / " & beginId), "Tööetapi algus ja lõpp peavad jagama tunnust.")
             Require(Regex.Matches(content, "Eksport / VALMIS").Count = 1 AndAlso content.Contains("Kestus_ms=") AndAlso content.Contains("Katkestus / LÕPP EDUKUSE KINNITUSETA"), "Kestus, katkestus ja ühekordne lõpetamine peavad säilima.")
             Require(Not content.Contains("Eksport / LÕPP EDUKUSE KINNITUSETA"), "Edukat toimingut ei tohi katkestuseks märkida.")
+            Dim records = File.ReadAllLines(Path.ChangeExtension(initial, ".jsonl")).Select(Function(line) JsonDocument.Parse(line)).ToArray()
+            Try
+                Dim problem = records.Single(Function(entry) entry.RootElement.GetProperty("severity").GetString() = "ERROR").RootElement
+                Require(problem.GetProperty("file_path").GetString() = "test.dxf" AndAlso problem.GetProperty("error_fingerprint").GetString().Length = 16 AndAlso problem.GetProperty("error_trace").GetString().Contains("Sisemine viga"), "Failitee, vigade tunnus ja täielik veajälg peavad säilima JSONL-is.")
+                Dim finished = records.Single(Function(entry) entry.RootElement.GetProperty("event_kind").GetString() = "operation_completed").RootElement
+                Require(finished.GetProperty("operation_id").GetString() = beginId AndAlso finished.GetProperty("duration_ms").GetInt64() >= 0, "Masinloetav lõpp peab sisaldama toimingu tunnust ja kestust.")
+            Finally
+                For Each record In records : record.Dispose() : Next
+            End Try
 
             ' Block with a file rather than permissions, including for admin/root tests.
             Dim blocked = Path.Combine(temporary, "blocked")
@@ -53,6 +70,10 @@ Friend Module DiagnosticLogRegression
             Directory.CreateDirectory(Path.Combine(primary, "Logi", "error.log"))
             Dim saved = log.Write("Abilogi viga", "Peamine logi peab säilima", True)
             Require(saved = initial AndAlso File.ReadAllText(initial).Contains("Peamine logi peab säilima"), "error.log tõrge ei tohi edukat põhilogi peita ega mujale suunata.")
+            Require(File.ReadAllLines(Path.ChangeExtension(initial, ".jsonl")).Last().Contains("Abilogi viga"), "error.log tõrge ei tohi takistada JSONL-i kirjutamist.")
+            Dim sidecar = Path.ChangeExtension(initial, ".jsonl")
+            File.Delete(sidecar) : Directory.CreateDirectory(sidecar)
+            Require(log.Write("JSONL tõrge", "tekst säilib") = initial AndAlso File.ReadAllText(initial).Contains("Sündmuslogi kirjutamine ebaõnnestus"), "JSONL tõrge peab jätma põhilogi alles ja näitama kogumisprobleemi.")
             Dim impossible = Path.Combine(temporary, "no-fallback")
             File.WriteAllText(impossible, "blocked")
             Dim unavailable As New DiagnosticSessionLog(blocked, impossible, "test")

@@ -10,7 +10,8 @@ Module Program
         Dim stepSmoke = args.Length > 0 AndAlso args(0) = "--step-smoke-test"
         Dim cleanerSmoke = args.Length > 0 AndAlso args(0) = "--clean-smoke-test"
         Dim repairSmoke = args.Length > 0 AndAlso args(0) = "--repair-smoke-test"
-        Dim smoke = cadSmoke OrElse stepSmoke OrElse cleanerSmoke OrElse repairSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
+        Dim reportOnly = args.Length > 0 AndAlso args(0) = "--diagnostics-report"
+        Dim smoke = reportOnly OrElse cadSmoke OrElse stepSmoke OrElse cleanerSmoke OrElse repairSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
         AddHandler Application.ThreadException, Sub(sender, e)
                                                    If smoke Then
@@ -27,6 +28,13 @@ Module Program
         AddHandler AppDomain.CurrentDomain.ProcessExit, Sub() Diagnostics.EventInfo("Sulgemine", "ExitCode=" & Environment.ExitCode.ToString() & "; mälu_baiti=" & Environment.WorkingSet.ToString())
         Try
             Diagnostics.Initialize()
+            If reportOnly Then
+                If args.Length <> 2 Then Throw New ArgumentException("--diagnostics-report väljund.zip")
+                Dim until = DateTimeOffset.UtcNow
+                Dim report = DxfSorter.DiagnosticReport.Export(Diagnostics.ReportFolders(), args(1), until.AddDays(-7), until)
+                Diagnostics.EventInfo("7 päeva arendusraport", System.Text.Json.JsonSerializer.Serialize(report))
+                Return
+            End If
             Application.SetHighDpiMode(HighDpiMode.SystemAware)
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
@@ -102,7 +110,7 @@ Public Class MainForm
     Private busy As Boolean
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.2.1" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.2.2" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
@@ -197,6 +205,7 @@ Public Class MainForm
     End Sub
     Private Sub SetBusy(value As Boolean)
         busy = value
+        Diagnostics.EventInfo("Programmi olek", "MainForm; busy=" & value.ToString(), source.Text, "state_changed")
         open.Enabled = Not value
         stepButton.Enabled = Not value
         cleanerButton.Enabled = Not value
@@ -206,12 +215,13 @@ Public Class MainForm
     End Sub
     Private Async Sub LoadDrawing(sender As Object, e As EventArgs)
         If busy Then Return
+        Dim filename As String = Nothing
         Try
-            Dim filename As String
             Using dialog As New OpenFileDialog With {.Filter = CadBridge.Filter, .CheckFileExists = True}
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 filename = dialog.FileName
             End Using
+            Diagnostics.ObserveFile(filename, "CAD-fail valitud")
             If {".step", ".stp"}.Contains(Path.GetExtension(filename).ToLowerInvariant()) Then
                 Using window As New StepAssemblyForm(filename, destination.Text, prefix.Text, quantityInName.Checked)
                     window.ShowDialog(Me)
@@ -222,6 +232,32 @@ Public Class MainForm
                 Using window As New CadImportForm(filename)
                     window.ShowDialog(Me)
                 End Using
+                Return
+            End If
+            If Path.GetExtension(filename).Equals(".dwg", StringComparison.OrdinalIgnoreCase) Then
+                Dim original = filename
+                Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Prepared", Guid.NewGuid().ToString("N"))
+                Directory.CreateDirectory(folder)
+                Dim converted = Path.Combine(folder, Path.GetFileNameWithoutExtension(filename) & ".dxf"), reason As String = Nothing
+                Dim dwgHasLabels As Boolean
+                SetBusy(True)
+                Try
+                    If Await Task.Run(Function() DxfSorter.NativeDwgConversion.TryConvert(original, converted, reason, Sub(message) Diagnostics.EventInfo("DWG-i eelkontroll", message, original))) Then
+                        dwgHasLabels = Await Task.Run(Function() DxfSorter.Drawing.HasDetailLabels(converted))
+                    Else
+                        Diagnostics.EventInfo("DWG puhastaja import", "Täieliku impordi asemel kasutatakse puhastaja kontrollitud mudeliruumi lugemist: " & reason, original)
+                    End If
+                Finally
+                    SetBusy(False)
+                End Try
+                If dwgHasLabels Then
+                    Await LoadFileAsync(converted)
+                Else
+                    Using window As New DrawingCleanerForm()
+                        AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(original)
+                        window.ShowDialog(Me)
+                    End Using
+                End If
                 Return
             End If
             filename = CadBridge.Prepare(Me, filename)
@@ -244,19 +280,20 @@ Public Class MainForm
         Catch ex As OperationCanceledException
             Diagnostics.EventInfo("CAD-i avamine", "Kasutaja katkestas importimise.")
         Catch ex As Exception
-            Diagnostics.ShowError(Me, "Joonise laadimine ebaõnnestus", ex)
+            Diagnostics.ShowError(Me, "Joonise laadimine ebaõnnestus", ex, filename)
         End Try
     End Sub
     Friend Async Function LoadFileAsync(filename As String) As Task
         If busy Then Throw New InvalidOperationException("Joonise töötlemine juba käib.")
         SetBusy(True)
-        Using operation = Diagnostics.BeginOperation("DXF-detailide laadimine", "Sisend=" & filename)
+        Diagnostics.ObserveFile(filename, "DXF-faili töötlemine")
+        Using operation = Diagnostics.BeginOperation("DXF-detailide laadimine", "Sisend=" & filename, filename)
             Try
                 Diagnostics.EventInfo("Joonise laadimine", filename)
                 Try
                     Diagnostics.EventInfo("DXF-i objektide ja probleemide analüüs", Await Task.Run(Function() DxfSorter.DxfPreparation.Describe(filename)))
                 Catch ex As Exception
-                    Diagnostics.Record("DXF-i diagnostika", ex)
+                    Diagnostics.Record("DXF-i diagnostika", ex, filename)
                 End Try
                 filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename)
                 source.Text = filename
@@ -270,7 +307,9 @@ Public Class MainForm
                 ' being evaluated during DataGridView painting outside the load catch.
                 For Each part In loaded.Parts
                     grid.Rows.Add(part.Name, part.Quantity, part.Thickness, part.EntityCount, part.Status)
+                    If part.Status <> "Valmis" Then Diagnostics.Problem("Detaili eraldamine", part.Name & ": " & part.Status, filename)
                 Next
+                For Each warning In loaded.Warnings : Diagnostics.Warn("Detailide analüüsi hoiatus", warning, filename) : Next
                 current = loaded
                 Diagnostics.EventInfo("Detailide analüüs", "Faile/detailide ridu=" & loaded.Parts.Count.ToString() & Environment.NewLine & String.Join(Environment.NewLine, loaded.Warnings) & Environment.NewLine & String.Join(Environment.NewLine, loaded.Parts.Select(Function(p) p.Name & "; kogus=" & p.Quantity.ToString() & "; paksus=" & p.Thickness & "; objekte=" & p.EntityCount.ToString() & "; kontroll=" & p.Status)))
                 grid.Columns("Status").ToolTipText = String.Join(Environment.NewLine, loaded.Warnings)
@@ -304,7 +343,7 @@ Public Class MainForm
                 End Try
             End Using
         Catch ex As Exception
-            Diagnostics.ShowError(Me, "Salvestamine ebaõnnestus", ex)
+            Diagnostics.ShowError(Me, "Salvestamine ebaõnnestus", ex, source.Text)
         End Try
     End Sub
     Friend Async Function RunSmokeTestAsync(filename As String, folder As String, expectedParts As Integer) As Task

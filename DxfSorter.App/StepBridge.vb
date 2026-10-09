@@ -4,7 +4,8 @@ Imports System.Threading.Tasks
 
 Friend Module StepBridge
     Public Async Function InspectAsync(input As String) As Task(Of String)
-        Using operation = Diagnostics.BeginOperation("STEP-i analüüs", "Sisend=" & input)
+        Diagnostics.ObserveFile(input, "STEP-i sisend")
+        Using operation = Diagnostics.BeginOperation("STEP-i analüüs", "Sisend=" & input, input)
             Dim response = Await RunAsync(input, {"--mode", "inspect"})
             operation.Complete(response)
             Return response
@@ -30,6 +31,10 @@ Friend Module StepBridge
         Dim responseText = stdout.Trim().Split(ChrW(10)).Last().Trim()
         Using response = JsonDocument.Parse(responseText)
             If Not response.RootElement.GetProperty("ok").GetBoolean() Then Throw New IOException(response.RootElement.GetProperty("error").GetString())
+            Dim warnings As JsonElement
+            If response.RootElement.TryGetProperty("warnings", warnings) Then
+                For Each warning In warnings.EnumerateArray() : Diagnostics.Warn("STEP-mootori hoiatus", warning.GetString(), input) : Next
+            End If
         End Using
         Diagnostics.EventInfo("STEP-mootori tulemus", responseText)
         Return responseText

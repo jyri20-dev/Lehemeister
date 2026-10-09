@@ -39,12 +39,20 @@ Reeglid:
 | `DrawingPrep.Core/App/DwgDimensionScale.cs` | `src/Calculaator.App/Services/DwgDimensionScale.cs` | `62fd64c7a117cc10f62d9449f29473618f9efb4d62de11bed74e17a60dc7ae13` | ei |
 | `DrawingPrep.Core/App/DwgScaleDecision.cs` | `src/Calculaator.App/Services/DwgScaleDecision.cs` | `fd2c040f1f8b0bba9592b5cb868e72269afc8a074f536dcfcf5f828b7a8bc37c` | ei |
 | `DrawingPrep.Core/App/PreparedDxfExportService.cs` | `src/Calculaator.App/Services/PreparedDxfExportService.cs` | `6420ba2ccd6b48f26fa1042451a86c013f86b45d37c54c653cdccfd629649d89` | ei |
+| `DrawingPrep.Regression/DimensionEvidenceChecks.cs` | `tests/Dxf.Import.Regression/DimensionEvidenceChecks.cs` | `850f65fe104eb2df870a345fafd7a6ab11ce668633b44c53f256154476629cf5` | ei |
+| `DrawingPrep.Regression/Fixtures.cs` | `tests/Dxf.Import.Regression/Fixtures.cs` | `9c0138b66b18cd5d560cd791d5ee90a4e1b0eaa885f5f403584e9cc55572447f` | jah (T3) |
+| `DrawingPrep.Regression/LockedFileChecks.cs` | `tests/Dxf.Import.Regression/LockedFileChecks.cs` | `c11a4fab6df280b1b975f53f869ba9949153d54b58d38bb8cfb65fba2ef280e6` | ei |
+| `DrawingPrep.Regression/Program.cs` | `tests/Dxf.Import.Regression/Program.cs` | `22aa9f3dc0d48851453f86e915946dc75e23afa107c5125a22c470d8d7db959f` | jah (T1, T3) |
+
+Lisaks (ei ole .cs-fail, seega räsikontrolli all pole): `examples/drawing_preparation/sample_with_dimensions.dxf` on Calculaatori sama nimega fail (`examples/drawing_preparation/`), muutmata. Sünteetiline ezdxf-iga loodud 100×100 joonis, kliendiandmeid selles ei ole. `DrawingPrep.Regression` kopeerib selle jooksu ajal fikstuuride kausta.
 
 ## Muudatused Calculaatori koodis
 
 - **M1** `DrawingPreparationService.RenderPreview`: WPF-i pildieelvaadet ei looda (teek on ilma WPF-ita; korrastajal on oma eelvaade).
 - **M2** `DrawingPreparationService`: Calculaatori Pythoni impordimootorit ei otsita ega kasutata (`FindPython` = null, `AnalyzeWithWorkerAsync` annab selge teate); veateade ei soovita impordimootorit paigaldada. Calculaatori haru `catch (OutlineNotClosedException ex) when (FindPython() != null)` ja selle hoiatus jäävad muutmata, kuid ei täitu kunagi, sest `FindPython()` on alati null.
 - **M3** `AppLogger.cs`: Calculaatori staatilise logija asendus (vt faili kommentaari). Failikirjutus loeb logikausta üks kord kohalikku muutujasse (`SetLogDirectory(null)` teisest lõimest ei tee kontrolli ja kirjutamise vahel kausta tühjaks) ja neelab kõik erindid (halb tee, lukus fail, õigused), nagu Calculaatori originaal: logimine ei tohi analüüsi katkestada.
+- **T1** `DrawingPrep.Regression/Program.cs`: juurkaust `"../../../../.."` → `"../../../.."`. Calculaatori testprojekt on `tests/Dxf.Import.Regression/` (väljund `bin/<konf>/net8.0/`, juur 5 taset üles), DrawingPrep-i oma on `DrawingPrep/DrawingPrep.Regression/` (juur 4 taset üles = `DrawingPrep/`, kus asub `examples/`). `root` kasutust on ainult üks: fikstuuride kaust `Path.Combine(root, "examples", "drawing_preparation")`.
+- **T3** `DrawingPrep.Regression/Fixtures.cs` (3 kommentaari) ja `Program.cs` (1 kommentaar): kommentaaridest on eemaldatud tegelike klientide nimed (`Client case (<nimi>)` → `Customer case`), väide kliendifailide kihtide kohta ja ühe päris joonise mõõtmistulemus (segmentide arv, aeg, mälu). Põhjus: globaalne piirang „kliendiandmeid repo'sse ei tohi panna“. Fikstuuride kihinimed (`MÕÕDUD`, `dim`, `Defpoints`) ja geomeetria jäävad: fikstuurid on sünteetilised ja kontrollid sõltuvad neist. Muutub ainult kommentaaritekst; kood, fikstuurid ja kontrollid on Calculaatori omad.
 
 ## Kontrollid, mida Calculaatorist üle ei toodud
 

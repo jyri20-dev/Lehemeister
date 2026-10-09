@@ -46,13 +46,13 @@ DxfSorter.sln
 - `net8.0`, ilma WPF-ita; paketid ACadSharp 3.8.0 ja netDxf 2023.11.10.
 - Failid tulevad Calculaatori commit'ist `bb7107b` (versioon 2.7.27) samade suhteliste nimedega:
   - `Core/` ← `src/Calculaator.Core/…` (mudelid: `Part`, `ContourInfo`, `DrawingContours`, `DxfParseResult`, `NestGeometry`, `Point2D` jt);
-  - `Infra/` ← `src/Calculaator.Infra/Services/…` (`DxfImportService`, `Dxf/DxfAsciiReader`, `Dxf/DxfContourBuilder`, `Dxf/DxfGeometryCollector`, `Dxf/DxfLayerPolicy`, `Dxf/CurveTessellation`, `DxfDimensionScaleService`, `DrawingFileAccess`, `BoxImportService`);
+  - `Infra/` ← `src/Calculaator.Infrastructure/Services/…` (`DxfImportService`, `Dxf/DxfAsciiReader`, `Dxf/DxfContourBuilder`, `Dxf/DxfGeometryCollector`, `Dxf/DxfLayerPolicy`, `Dxf/CurveTessellation`, `DxfDimensionScaleService`, `DrawingFileAccess`, `BoxImportService`);
   - `App/` ← `src/Calculaator.App/Services/…` (`DrawingPreparationService`, `DrawingContourSelection`, `DrawingViewCandidate`, `DwgConversionService`, `DwgConversionChild`, `DwgDimensionScale`, `DwgScaleDecision`, `PreparedDxfExportService`).
 - Nimeruumid jäävad Calculaatori omadeks (`FinestSteelCalculator.*`), et faile saaks sünkroonida muutmata kujul.
 - Muudatused Calculaatori koodis on lubatud ainult siis, kui need on kirjas failis `DrawingPrep/SOURCE.md`. E1-s on neid kolm:
-  1. `DrawingPreparationService.RenderPreview` (WPF-i eelvaade) on asendatud meetodiga, mis eelvaadet ei tee. Korrastajal on oma eelvaade.
+  1. `DrawingPreparationService.RenderPreview` (WPF-i eelvaade) on asendatud meetodiga, mis eelvaadet ei tee ega lisa hoiatust. Korrastajal on oma eelvaade.
   2. Calculaatori Pythoni varutee (`FindPython`, `AnalyzeWithWorkerAsync`) on välja lülitatud. Teek ei tohi otsida Calculaatori impordimootorit ega anda teadet „Setup-Import.cmd“.
-  3. Calculaatori staatilise `AppLogger`-i asemel on teegis väike `AppLogger`. Selle väljund suunatakse korrastaja logisse (`Diagnostics`).
+  3. Calculaatori staatilise `AppLogger`-i asemel on teegis väike `AppLogger` (sama nimeruum ja need liikmed, mida teegi failid kasutavad). See kirjutab Calculaatoriga sama vorminguga logifaili, kui `LogFilePath` on määratud, ja annab iga rea edasi `Sink`-ile; korrastaja suunab `Sink`-i oma logisse (`Diagnostics`).
 - `SOURCE.md` sisaldab lähte-commit'i, failide vastavust (Calculaatori tee → teegi tee), iga faili SHA256 ja muudatuste loetelu. Kontrollskript `DrawingPrep/Test-DrawingPrepSource.ps1` võrdleb räsisid. CI jookseb selle läbi, nii et märkamatut muudatust teegis ei jää.
 
 ### 3.2 Avalik kasutus (VB-st)
@@ -68,7 +68,7 @@ DrawingPreparationService.AnalyzeAsync(path, …) → tulemus:
   Diagnostics  (hoiatused, toetamata objektid)
 ```
 
-Täpsed tüübinimed tulevad Calculaatori koodist ja on kirjas `SOURCE.md`-s. VB-kood ei sõltu teegi sisemusest. Kõik teegi kutsed on ühes VB-moodulis `DxfSorter.App/DrawingPrepBridge.vb`.
+Täpsed tüübinimed tulevad Calculaatori koodist (`PreparedDrawing`, `DwgScaleDecision`, `DwgScaleState`, `ViewCandidate`). VB-kood ei sõltu teegi sisemusest: kõik teegi kutsed on ühes VB-failis `DxfSorter.Core/DrawingPrepAnalysis.vb`, mis tagastab lihtsa tulemuse `DrawingPrepResult`. Sild on Core-is, et nii kasutajaliides kui ka `DxfSorter.Checks` saaksid seda kasutada ja seda saaks kontrollida ilma aknata.
 
 ### 3.3 `DrawingPrep.Worker` (E3)
 
@@ -90,7 +90,9 @@ Väike C# exe, mis teeb DWG → DXF teisenduse ja vajadusel kogu analüüsi eral
 | Mõõtkava | `✔ ×6` (Ok), `⚠ ×1 eeldatud` (Assumed), `⚠ kontrolli` (Check), `✖ vastuolu` / `✖ teadmata` (Conflict / Unknown) |
 | Leht/vaated | nt `raam, 1 kirjanurk, 1 vaade` või `3 sarnast vaadet – vali vaade` |
 
-Rea hoiatus tekib, kui „Eemalda mõõdud“ on sees ja kehtib vähemalt üks tingimustest: mõõtkava ≠ 1, mõõtkava olek ei ole Ok või joonisel on rohkem kui üks sarnane vaade. Hoiatus ei blokeeri salvestamist.
+Rea hoiatus tekib, kui „Eemalda mõõdud“ on sees ja mõõtude eemaldamine kaotaks tõendi: joonisel on mõõtkava tõendeid (≥ 1) ning mõõtkava ≠ 1 või olek ei ole Ok, või joonisel on rohkem kui üks sarnane vaade. Mõõtudeta joonisel (nt PDF-ist imporditud) hoiatust ei ole, sest kaotada pole midagi. Hoiatus ei blokeeri salvestamist.
+
+Analüüs tehakse ainult DXF- ja DWG-algfailile. PDF-ist, STEP-ist või IGES-ist imporditud joonise real on „—“ (mõõtkava kinnitati impordil).
 
 ### 4.2 Aruanne (E1)
 

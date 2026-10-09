@@ -16,23 +16,29 @@ jobs:
       - name: Build Visual Basic solution
         run: dotnet build DxfSorter.sln -c Release
       - name: Check runtime logging, concurrent writes and fallback folders
+        if: ${{ !cancelled() }}
         run: dotnet run --project DxfSorter.Checks -c Release -- --log-checks
       - name: Check parser and export with Estonian culture
+        if: ${{ !cancelled() }}
         run: dotnet run --project DxfSorter.Checks -c Release -- Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/parser-output" et-EE
       - uses: actions/setup-python@v5
+        if: ${{ !cancelled() }}
         with:
           python-version: '3.12'
       - name: Independently verify all exported DXF files
+        if: ${{ !cancelled() }}
         run: |
           python -m pip install ezdxf==1.4.4
           python DxfSorter.Checks/verify_dxf.py Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/parser-output"
       - name: Check Russian position table and cutting geometry
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           dotnet run --project DxfSorter.Checks -c Release -- "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "${{ runner.temp }}/position-output" et-EE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python DxfSorter.Checks/verify_dxf.py "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "${{ runner.temp }}/position-output" Samples/position-table.expected.json
       - name: Check drawing cleanup and independently verify retained geometry
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           dotnet run --project DxfSorter.Checks -c Release -- --clean-checks Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/cleaned-original.dxf"
@@ -43,9 +49,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python DxfSorter.Checks/verify_cleaning.py "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "${{ runner.temp }}/cleaned-position.dxf"
       - name: Publish standalone Windows program
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: ./Build-Exe.ps1 -OutputDirectory publish
       - name: Verify reusable engine setup and Visual Studio Debug runtime
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           ./Setup-CadEngine.ps1
@@ -56,28 +64,33 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path ./DxfSorter.App/bin/Debug/net8.0-windows/CadTools/cad_worker.py)) { throw 'Debug CAD worker missing.' }
       - name: Check open contour repair and original curve preservation
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           dotnet run --project DxfSorter.Checks -c Release -- --repair-checks Samples/3AFP9464428.dxf "${{ runner.temp }}/repaired.dxf"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python DxfSorter.Checks/verify_repair.py Samples/3AFP9464428.dxf "${{ runner.temp }}/repaired.dxf"
       - name: Check STEP names, nested assemblies, quantities and transforms
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           & ./publish/StepTools/runtime/python.exe -I -X utf8 -m unittest discover -s StepTools -p test_step_splitter.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check PDF vectors, scale, cropping and STEP face contours
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           & ./publish/StepTools/runtime/python.exe -I -X utf8 -m unittest discover -s CadTools -p test_cad_worker.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify imported contours with the .NET cleaner and repair engine
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           & ./publish/StepTools/runtime/python.exe -I -X utf8 CadTools/create_test_inputs.py "${{ runner.temp }}/cad-fixtures"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet run --project DxfSorter.Checks -c Release -- --cad-import-checks "${{ runner.temp }}/cad-fixtures"
       - name: Test CAD import Windows form and PDF export
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $inputFile = Join-Path '${{ runner.temp }}' 'cad-fixtures/drawing.pdf'
@@ -91,6 +104,7 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Windows CAD import test failed: $($process.ExitCode)" }
           Get-Content (Join-Path $outputFolder 'cad-ui-smoke-pass.txt')
       - name: Test actual Windows form and published executable
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $inputFile = (Resolve-Path 'Samples/EM2746_5150+B_4TK.dxf').Path
@@ -106,6 +120,7 @@ jobs:
           $files = Get-ChildItem $outputFolder -Recurse -Filter '*.dxf'
           if ($files.Count -ne 90) { throw "Expected 90 DXF files, found $($files.Count)" }
       - name: Test Windows form with Russian position table
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $inputFile = (Resolve-Path 'Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf').Path
@@ -120,6 +135,7 @@ jobs:
           Get-Content (Join-Path $outputFolder 'ui-smoke-pass.txt')
           python DxfSorter.Checks/verify_dxf.py $inputFile $outputFolder Samples/position-table.expected.json
       - name: Test STEP Windows form and portable engine
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $inputFile = (Resolve-Path 'Samples/STEP-naidiskoost.step').Path
@@ -133,6 +149,7 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Windows STEP UI test failed: $($process.ExitCode)" }
           Get-Content (Join-Path $outputFolder 'step-ui-smoke-pass.txt')
       - name: Test cleaner Windows form, batch recovery, preview and report
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $inputFile = (Resolve-Path 'Samples/EM2746_5150+B_4TK.dxf').Path
@@ -146,11 +163,13 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Windows cleaner UI test failed: $($process.ExitCode)" }
           Get-Content (Join-Path $outputFolder 'clean-ui-smoke-pass.txt')
       - name: Upload cleanup preview from Windows
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: cleaner-preview
           path: ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
       - name: Test contour repair Windows form and repaired sample
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $inputFile = (Resolve-Path 'Samples/3AFP9464428.dxf').Path
@@ -165,6 +184,7 @@ jobs:
           Get-Content (Join-Path $outputFolder 'repair-ui-smoke-pass.txt')
           python DxfSorter.Checks/verify_repair.py $inputFile (Join-Path $outputFolder '3AFP9464428_parandatud.dxf')
       - name: Verify diagnostics from published EXE and build transcript
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $logs = @(Get-ChildItem ./publish/Logi -Filter 'cad-*.log')

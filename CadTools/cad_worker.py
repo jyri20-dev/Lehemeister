@@ -293,6 +293,10 @@ def main():
     return dict(ok=True,output=str(target),source_sha256=hashlib.sha256(Path(args.input).read_bytes()).hexdigest(),**result)
 
 if __name__=='__main__':
+    # The JSON on stdout carries Cyrillic and Estonian names; a Windows pipe defaults to the ANSI code page (cp1252),
+    # so the worker sets UTF-8 itself instead of relying on every caller to pass -X utf8.
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
     try: result=main()
     except Exception as exc:result={'ok':False,'error':str(exc)}
     print(json.dumps(result,ensure_ascii=False))

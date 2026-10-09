@@ -430,6 +430,10 @@ def inspect_step(input_path):
 
 
 def main():
+    # The JSON on stdout carries Cyrillic and Estonian names; a Windows pipe defaults to the ANSI code page (cp1252),
+    # so the worker sets UTF-8 itself instead of relying on every caller to pass -X utf8.
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
     parser = argparse.ArgumentParser(description='Eralda STEP-koostu detailid ja alamkoostud nimede järgi.')
     parser.add_argument('--input', required=True)
     parser.add_argument('--mode', choices=['split', 'inspect'], default='split')

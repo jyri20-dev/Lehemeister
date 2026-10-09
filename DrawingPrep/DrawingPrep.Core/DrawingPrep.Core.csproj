@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Calculaatori 2.7.27 joonisepuhastaja (commit bb7107b) teegina. Failid ja muudatused: ../SOURCE.md -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Visual Studio 2022 ja GitHub Actions ehitavad .NET 8 SDK-ga: C# 12. -->
+    <LangVersion>12</LangVersion>
+    <RootNamespace>FinestSteelCalculator</RootNamespace>
+    <AssemblyName>DrawingPrep.Core</AssemblyName>
+    <!-- DwgConversionChild kasutab [ModuleInitializer]-it nagu Calculaatoris; teegis on see teadlik (E3: DrawingPrep.Worker). -->
+    <NoWarn>$(NoWarn);CA2255</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ACadSharp" Version="3.8.0" />
+    <PackageReference Include="netDxf" Version="2023.11.10" />
+  </ItemGroup>
+</Project>

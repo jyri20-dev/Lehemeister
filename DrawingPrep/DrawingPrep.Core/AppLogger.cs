@@ -21,14 +21,15 @@ public static class AppLogger
 
     public static void Log(string category, string message)
     {
-        if (_directory != null)
+        var dir = _directory;   // kohalik koopia: SetLogDirectory(null) teisest lõimest ei tohi kausta kontrolli ja kirjutamise vahel nulliks muuta
+        if (dir != null)
         {
             string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] [{category}] {message}";
             lock (Gate)
             {
-                try { Directory.CreateDirectory(_directory); File.AppendAllText(LogFilePath, line + Environment.NewLine); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                // Mis tahes viga (halb tee, lukus fail, õigused) neelatakse: logimine ei tohi analüüsi katkestada (nagu Calculaatori originaalis).
+                try { Directory.CreateDirectory(dir); File.AppendAllText(Path.Combine(dir, "app.log"), line + Environment.NewLine); }
+                catch (Exception) { }
             }
         }
         try { Sink?.Invoke(category, message); } catch (Exception) { }

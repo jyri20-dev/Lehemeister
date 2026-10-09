@@ -11,7 +11,7 @@ Reeglid:
 
 | Teegi fail | Calculaatori fail | SHA256 | Muudetud |
 |---|---|---|---|
-| `DrawingPrep.Core/AppLogger.cs` | — | `da11ada8edf0f70819e0757871c7325973d1a183061c92c46afee78c1bffb1fc` | uus (M3) |
+| `DrawingPrep.Core/AppLogger.cs` | — | `92e679c4bd234ba783bb140e3ace6235b700db0e2ded256f7cea067837470d10` | uus (M3) |
 | `DrawingPrep.Core/Core/ContourGeometry.cs` | `src/Calculaator.Core/Geometry/ContourGeometry.cs` | `099b476c699eb68845af841291a30fb9c7831ba85e4bdaa3b24d1fe31889c495` | ei |
 | `DrawingPrep.Core/Core/ContourInfo.cs` | `src/Calculaator.Core/Models/ContourInfo.cs` | `02029479e7c37082d392a2d02fe1ca7e2d7efa311860e18b490be15b59e4870b` | ei |
 | `DrawingPrep.Core/Core/DrawingContours.cs` | `src/Calculaator.Core/Geometry/DrawingContours.cs` | `29eacb6d76c51e5de41b659c50b660902327f43d407a13c5a80cd4d91e70c24f` | ei |
@@ -44,7 +44,7 @@ Reeglid:
 
 - **M1** `DrawingPreparationService.RenderPreview`: WPF-i pildieelvaadet ei looda (teek on ilma WPF-ita; korrastajal on oma eelvaade).
 - **M2** `DrawingPreparationService`: Calculaatori Pythoni impordimootorit ei otsita ega kasutata (`FindPython` = null, `AnalyzeWithWorkerAsync` annab selge teate); veateade ei soovita impordimootorit paigaldada. Calculaatori haru `catch (OutlineNotClosedException ex) when (FindPython() != null)` ja selle hoiatus jäävad muutmata, kuid ei täitu kunagi, sest `FindPython()` on alati null.
-- **M3** `AppLogger.cs`: Calculaatori staatilise logija asendus (vt faili kommentaari).
+- **M3** `AppLogger.cs`: Calculaatori staatilise logija asendus (vt faili kommentaari). Failikirjutus loeb logikausta üks kord kohalikku muutujasse (`SetLogDirectory(null)` teisest lõimest ei tee kontrolli ja kirjutamise vahel kausta tühjaks) ja neelab kõik erindid (halb tee, lukus fail, õigused), nagu Calculaatori originaal: logimine ei tohi analüüsi katkestada.
 
 ## Kontrollid, mida Calculaatorist üle ei toodud
 

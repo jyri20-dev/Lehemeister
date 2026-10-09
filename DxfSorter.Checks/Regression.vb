@@ -16,6 +16,9 @@ Module Regression
             Using cad As New FileStream(input, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)
                 d = New DxfSorter.Drawing(input)
                 If d.Parts.Count <> 1 OrElse d.Parts(0).EntityCount <> 5 Then Throw New Exception("Avatud CAD-fail peab olema loetav")
+                ' The window runs these before the part reader on every load.
+                DxfSorter.DxfPreparation.Describe(input)
+                If DxfSorter.DxfPreparation.NeedsNormalization(input) Then Throw New Exception("Avatud CAD-faili ettevalmistuse kontroll peab olema loetav")
             End Using
             If OperatingSystem.IsWindows() Then
                 Using exclusive As New FileStream(input, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
@@ -25,6 +28,14 @@ Module Regression
                     Catch ex As IOException
                         If Not ex.Message.Contains("Sulge joonis") OrElse ex.InnerException Is Nothing Then Throw
                     End Try
+                    For Each check In New Action() {Sub() DxfSorter.DxfPreparation.Describe(input), Sub() DxfSorter.DxfPreparation.NeedsNormalization(input)}
+                        Try
+                            check()
+                            Throw New Exception("Lukustatud faili ettevalmistuse kontroll peab andma arusaadava vea")
+                        Catch ex As IOException
+                            If Not ex.Message.Contains("Sulge joonis") OrElse ex.InnerException Is Nothing Then Throw
+                        End Try
+                    Next
                 End Using
                 Console.WriteLine("PASS: Windowsi jagatud CAD-fail ja täielik faililukk.")
             Else

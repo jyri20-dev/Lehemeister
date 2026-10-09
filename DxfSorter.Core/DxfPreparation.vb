@@ -13,7 +13,9 @@ Public NotInheritable Class DxfPreparation
                                   counts(kind) += 1
                                   If reasons.Count > 0 AndAlso Not paper Then issues.Add(kind & " | kiht=" & layer & " | tunnus=" & handle & " | " & String.Join("; ", reasons))
                               End Sub
-        Using stream As New FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
+        ' Same snapshot as the part reader: a CAD-open file stays readable and a
+        ' locked file reports "Sulge joonis …" instead of a bare sharing error.
+        Using stream As New MemoryStream(Drawing.ReadInputBytes(filename), False)
             Using reader As New StreamReader(stream)
                 Dim entities = False, section = False
                 While Not reader.EndOfStream
@@ -51,7 +53,7 @@ Public NotInheritable Class DxfPreparation
 
     Public Shared Function NeedsNormalization(filename As String) As Boolean
         If Not Path.GetExtension(filename).Equals(".dxf", StringComparison.OrdinalIgnoreCase) Then Return False
-        Using stream As New FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
+        Using stream As New MemoryStream(Drawing.ReadInputBytes(filename), False)
             Using reader As New StreamReader(stream)
                 Dim entities = False, section = False, paper = False, needs = False
                 Dim kind As String = ""

@@ -209,6 +209,8 @@ Public Class StepAssemblyForm
                 definitions.Add(definition.GetProperty("id").GetString(), definition)
             Next
             Dim nodes As New Dictionary(Of String, TreeNode)(StringComparer.Ordinal)
+            ' The manifest tree replaces the flat inspection list from LoadInputAsync.
+            tree.Nodes.Clear()
             Dim partCount = 0, assemblyCount = 0
             For Each definition In definitions.Values
                 If definition.GetProperty("kind").GetString() = "part" Then

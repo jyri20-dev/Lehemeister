@@ -1,0 +1,167 @@
+# DrawingPrep: Calculaatori joonisepuhastaja korrastajas — kavand
+
+Kuupäev: 09.10.2026. Staatus: kinnitatud kavand, teostus etappide kaupa (E0–E4).
+
+## 1. Eesmärk
+
+DXF korrastaja puhastab kliendijooniseid enne Calculaatorit. Calculaatori 2.7.27 puhastaja oskab joonisel rohkem: leiab mõõtkava joonise enda mõõtudest, eemaldab leheraami ja kirjanurga, valib põhivaate ning märkab, kui joonisel on mitu sarnast vaadet. Korrastaja seda ei tee. Kui korrastaja kustutab mõõdud enne Calculaatorit, kaob Calculaatori jaoks ka mõõtkava tõend: 1:6 joonis jõuab Calculaatorisse 6× liiga väikesena ja mitme vaatega joonisel võib valituks saada vale vaade.
+
+Eesmärk on tuua Calculaatori puhastaja loogika korrastajasse nii, et:
+
+1. korrastaja näeb joonise mõõtkava, raami, kirjanurga ja vaated **enne**, kui ta midagi kustutab;
+2. hiljem saab korrastajast teha ka otse lõigatava detaili (režiim „lõikedetail“);
+3. sama loogika on ühes kohas ning Calculaator ja korrastaja ei lahkne.
+
+Edu mõõdud:
+
+- iga etapp jõuab `main`-i rohelise GitHub Actionsi kontrolliga;
+- E1 järel annab korrastaja sama joonise kohta samad mõõtkava- ja vaateotsused kui Calculaator 2.7.27;
+- E1 ei muuda ühtegi korrastaja väljundfaili (DXF, PDF, detailifailid).
+
+## 2. Otsused
+
+| Otsus | Valik |
+|---|---|
+| Ülekandeviis | Calculaatori loogika tuleb **C# klassiteegina** `DrawingPrep` korrastaja lahendusse. VB-projektid viitavad sellele. Kasutajaliides jääb VB-sse. |
+| Riskantne lugemine | DWG ja riskantsed DXF-id loetakse etapis E3 eraldi protsessis (`DrawingPrep.Worker`), millel on mälu- ja ajapiir. |
+| Eksport | Calculaatori eksporti 1:1 üle ei tooda: see tükeldab kaared ja ringid polüjoonteks. Korrastaja täpsed kaared jäävad. |
+| Teegi põhiallikas | Pärast E1-te on `DrawingPrep/` põhikoht see repo. Calculaator võtab teegi hiljem siit üle (E4). |
+| Tarne | Commit'id lähevad otse `main`-i, iga commit ehitub ja läbib kontrollid. Force-push'i ei tehta. |
+| ACadSharp | 3.8.0 nagu korrastaja Core-is. Ühes protsessis saab olla ainult üks versioon. |
+
+## 3. Ülesehitus
+
+```
+DxfSorter.sln
+├─ DxfSorter.App          (VB, WinForms)   ── kasutab ──┐
+├─ DxfSorter.Core         (VB)                          │
+├─ DxfSorter.Checks       (VB, konsool)    ── kasutab ──┤
+├─ DrawingPrep/DrawingPrep.Core        (C#, net8.0) ◄───┘   Calculaatori 2.7.27 loogika
+├─ DrawingPrep/DrawingPrep.Regression  (C#, konsool)        Calculaatori kontrollid teegi vastu
+└─ DrawingPrep/DrawingPrep.Worker      (C#, exe, E3)        DWG/DXF lugemine eraldi protsessis
+```
+
+### 3.1 `DrawingPrep.Core`
+
+- `net8.0`, ilma WPF-ita; paketid ACadSharp 3.8.0 ja netDxf 2023.11.10.
+- Failid tulevad Calculaatori commit'ist `bb7107b` (versioon 2.7.27) samade suhteliste nimedega:
+  - `Core/` ← `src/Calculaator.Core/…` (mudelid: `Part`, `ContourInfo`, `DrawingContours`, `DxfParseResult`, `NestGeometry`, `Point2D` jt);
+  - `Infra/` ← `src/Calculaator.Infra/Services/…` (`DxfImportService`, `Dxf/DxfAsciiReader`, `Dxf/DxfContourBuilder`, `Dxf/DxfGeometryCollector`, `Dxf/DxfLayerPolicy`, `Dxf/CurveTessellation`, `DxfDimensionScaleService`, `DrawingFileAccess`, `BoxImportService`);
+  - `App/` ← `src/Calculaator.App/Services/…` (`DrawingPreparationService`, `DrawingContourSelection`, `DrawingViewCandidate`, `DwgConversionService`, `DwgConversionChild`, `DwgDimensionScale`, `DwgScaleDecision`, `PreparedDxfExportService`).
+- Nimeruumid jäävad Calculaatori omadeks (`FinestSteelCalculator.*`), et faile saaks sünkroonida muutmata kujul.
+- Muudatused Calculaatori koodis on lubatud ainult siis, kui need on kirjas failis `DrawingPrep/SOURCE.md`. E1-s on neid kolm:
+  1. `DrawingPreparationService.RenderPreview` (WPF-i eelvaade) on asendatud meetodiga, mis eelvaadet ei tee. Korrastajal on oma eelvaade.
+  2. Calculaatori Pythoni varutee (`FindPython`, `AnalyzeWithWorkerAsync`) on välja lülitatud. Teek ei tohi otsida Calculaatori impordimootorit ega anda teadet „Setup-Import.cmd“.
+  3. Calculaatori staatilise `AppLogger`-i asemel on teegis väike `AppLogger`. Selle väljund suunatakse korrastaja logisse (`Diagnostics`).
+- `SOURCE.md` sisaldab lähte-commit'i, failide vastavust (Calculaatori tee → teegi tee), iga faili SHA256 ja muudatuste loetelu. Kontrollskript `DrawingPrep/Test-DrawingPrepSource.ps1` võrdleb räsisid. CI jookseb selle läbi, nii et märkamatut muudatust teegis ei jää.
+
+### 3.2 Avalik kasutus (VB-st)
+
+E1 kasutab ainult analüüsi:
+
+```
+DrawingPreparationService.AnalyzeAsync(path, …) → tulemus:
+  Scale        (DwgScaleDecision: State = Ok | Check | Assumed | Conflict | Unknown, Factor, tõendid)
+  Sheet        (leheraam leitud / eemaldatud, kirjanurgad)
+  Views        (mitu sarnast mõõdetud vaadet → vaate valik vajalik)
+  Contours     (puhastatud suletud kontuurid, valitud kontuurid)
+  Diagnostics  (hoiatused, toetamata objektid)
+```
+
+Täpsed tüübinimed tulevad Calculaatori koodist ja on kirjas `SOURCE.md`-s. VB-kood ei sõltu teegi sisemusest. Kõik teegi kutsed on ühes VB-moodulis `DxfSorter.App/DrawingPrepBridge.vb`.
+
+### 3.3 `DrawingPrep.Worker` (E3)
+
+Väike C# exe, mis teeb DWG → DXF teisenduse ja vajadusel kogu analüüsi eraldi protsessis. Tal on mälupiir, failisuuruse piir ja ajapiir ning ta suhtleb JSON-iga. Calculaatoris käivitatakse sama alamprotsess `[ModuleInitializer]`-iga Calculaatori exe-st. Teegis see ei sobi, seega saab `DwgConversionChild` avaliku sisendmeetodi ja Worker kutsub seda. See on neljas lubatud muudatus ja see kirjutatakse `SOURCE.md`-sse. `DwgConversionService.ChildExecutable` osutab Workerile. Kuni E3-ni loeb teek DWG-d korrastaja protsessis, nagu korrastaja juba praegu teeb.
+
+## 4. Andmevoog
+
+1. Kasutaja lisab puhastajasse DXF-/DWG-failid.
+2. **Analüüs tehakse alati algfailil**, enne mis tahes ettevalmistust, normaliseerimist või kustutamist. Algfaili ei muudeta.
+3. Analüüsi tulemus läheb puhastaja tabelisse ja `puhastuse-aruanne.json`-i.
+4. Väljundirežiimid:
+   - **A „Puhas joonis“** (tänane puhastaja): eemaldab märkused, ei skaleeri ja säilitab kaared. E1-s ei muutu selle väljund üldse. Kui „Eemalda mõõdud“ kaotaks mõõtkava või vaate tõendi, kuvatakse real hoiatus.
+   - **B „Lõikedetail“** (E3): ühe detaili suletud kontuurid, kiht `CUT`, millimeetrid, mõõtkava rakendatud. Operaator kinnitab mõõtkava ja vajadusel valib vaate. Kinnitamata rida ei ekspordita.
+
+### 4.1 Tabeli veerud (E1)
+
+| Veerg | Sisu |
+|---|---|
+| Mõõtkava | `✔ ×6` (Ok), `⚠ ×1 eeldatud` (Assumed), `⚠ kontrolli` (Check), `✖ vastuolu` / `✖ teadmata` (Conflict / Unknown) |
+| Leht/vaated | nt `raam, 1 kirjanurk, 1 vaade` või `3 sarnast vaadet – vali vaade` |
+
+Rea hoiatus tekib, kui „Eemalda mõõdud“ on sees ja kehtib vähemalt üks tingimustest: mõõtkava ≠ 1, mõõtkava olek ei ole Ok või joonisel on rohkem kui üks sarnane vaade. Hoiatus ei blokeeri salvestamist.
+
+### 4.2 Aruanne (E1)
+
+`puhastuse-aruanne.json` saab iga faili kohta ploki `analysis`:
+
+```json
+"analysis": {
+  "library": "DrawingPrep",
+  "library_source_commit": "bb7107b",
+  "scale_state": "Ok",
+  "scale": 6.0,
+  "scale_evidence_count": 4,
+  "sheet_frame": true,
+  "title_blocks": 1,
+  "view_candidates": 1,
+  "warnings": ["…"]
+}
+```
+
+Olemasolevad väljad jäävad samaks. Analüüsi viga ei peata puhastust: kui analüüs ebaõnnestub, tuleb plokki `"error"` ja tabelisse `analüüs ebaõnnestus`.
+
+## 5. Vigade käsitlus
+
+- Analüüs jookseb taustalõimes faili kaupa, iga fail eraldi `Try/Catch`-iga. Ühe faili viga ei peata teisi (sama põhimõte nagu puhastajas praegu).
+- Faili ajapiir on 3 minutit (Calculaatori väärtus). Ajapiiri ületamisel saab rida `analüüs katkestati (ajapiir)`. E3-s tapab ajapiir Workeri protsessi.
+- Teegi logi (`[Puhastaja]` read) läheb korrastaja sessioonilogisse. Joonise teksti logisse ei kirjutata.
+- Toetamata objektid ja lugemisvead kuvatakse hoiatustena. Osalist geomeetriat ei kasutata vaikides.
+
+## 6. Testid ja CI
+
+| Kontroll | Sisu | Kus |
+|---|---|---|
+| `DrawingPrep.Regression` | Calculaatori `tests/Dxf.Import.Regression` muutmata kujul (355 kontrolli) + sünteetiline `sample_with_dimensions.dxf` | E1 |
+| `DrawingPrep.Regression` lisajaotis | Calculaatori `Ui.Smoke` puhastaja teenustaseme kontrollid (DwgScaleSmoke T1–T10, DwgViewChoiceSmoke V1–V6) ilma akendeta. DWG-testfailid luuakse jooksu ajal ACadSharp 3.8.0-ga. | E1 |
+| `DxfSorter.Checks --prep-checks` | VB kutsub teeki kolme jooksu ajal loodud joonisega: 1:6 raami ja kirjanurgaga → Ok ×6, raam eemaldatud; kolm sarnast vaadet → vaate valik; ühikuta ja mõõtudeta → Unknown | E1 |
+| `Test-DrawingPrepSource.ps1` | teegi failide räsid vastavad `SOURCE.md`-le | E1 |
+| GitHub Actions | `DrawingPrep.Regression`, `--prep-checks` ja räsikontroll jooksevad enne Pythoni samme; testisammud jooksevad ka siis, kui mõni varasem testisamm kukkus (`if: ${{ !cancelled() }}`), nii et üks viga ei peida teisi | E0 + E1 |
+
+Kliendijooniseid repos ega testides ei kasutata. Võrdlust päris joonistega tehakse kohalikult ja tulemustest kirjutatakse repo'sse ainult kokkuvõte ilma failinimede ja mõõtudeta.
+
+## 7. Etapid
+
+| Etapp | Sisu | Väljund muutub? |
+|---|---|---|
+| **E0** | CI roheliseks: STEP-testi alamprotsess saab UTF-8 (`PYTHONUTF8=1`), `step_splitter.py` kirjutab stdout-i alati UTF-8-s, testisammud ei peida üksteist | ei |
+| **E1** | `DrawingPrep.Core` + `DrawingPrep.Regression` + `--prep-checks` + räsikontroll; puhastaja tabeli veerud, hoiatus ja JSON-i `analysis` plokk; `AGENTS.md` | ei |
+| E2 | 08.10 analüüsi parandused (silt augus, kodeering, paberiruum, kihid/duplikaadid, nimed, kiirus); mõõtjooned ei tohi CAD-ettevalmistuse kaudu lõikesse jõuda; katkise DXF-i eelkontroll; `Prepared` kausta koristus | jah, vigade parandused |
+| E3 | `DrawingPrep.Worker`; režiim B „Lõikedetail“ (vaate valik, käsitsi mõõtkava, „Märgi kõik kasutatavad“ reeglid, eksport `CUT`/mm); kihid `BEND` ja `ANNOTATION`; detaili andmefail (JSON) koguse, paksuse, mõõtkava ja päritoluga | uus režiim |
+| E4 | Režiimis B täpsed kaared (algsed LINE/ARC/CIRCLE valitud kontuuridel); väljundi kontroll (suletud välisääris, augud sees, raam ei ole detail); Calculaator kasutab sama teeki | |
+
+E0 ja E1 on esimene teostuskava. E2–E4 saavad eraldi kavad pärast E1 tulemuste ülevaatust.
+
+## 8. Hooldusreeglid
+
+- `DrawingPrep/` muudetakse ainult koos testi ja `SOURCE.md` uuendusega. Need reeglid on kirjas `AGENTS.md`-s ka AI-abilistele.
+- Teegi parandused tehakse siin ja Calculaator võtab need üle sünkroonimisega, mitte vastupidi.
+- Teegi ACadSharp-i versiooni uuendamisel tuleb läbi joosta R14-teisenduse test, sest `DwgConversionService` muudab ACadSharp-i privaatset välja peegelduse kaudu.
+
+## 9. Riskid
+
+| Risk | Leevendus |
+|---|---|
+| `main`-i pushivad samal ajal mitu osapoolt | iga push'i eel `pull --rebase`; väikesed commit'id; uus kood uues kaustas |
+| Teegi R14-parandus sõltub ACadSharp-i sisemusest | test + räsikontroll; versiooni uuendus ainult testiga |
+| DWG loetakse E1-s UI-protsessis kaks korda (teek + puhastaja) | analüüs taustalõimes; E3-s Worker |
+| Katkine DXF võib netDxf-i hanguma panna | ajapiir; E2 eelkontroll; E3 Worker |
+| Heuristikad (raam, vaated) on proovitud väikesel valimil | E1 ainult aruandev; otsus jääb operaatorile |
+
+## 10. Lahtised küsimused
+
+1. Kas töövoog jääb „korrastaja enne Calculaatorit“? Kui jah, siis kas Calculaator peaks lugema režiimi B väljundit kui juba puhastatut (E3–E4)?
+2. Kas BySoft/TruTops vajavad lõikefailis päris kaari või sobivad polüjooned (E4)?
+3. Kus hoida painutus- ja märgistusjooni: kihid `BEND`/`ANNOTATION` lõikefailis või eraldi failis (E3)?
+4. Kas ühikuta R14 joonised on alati millimeetrites?

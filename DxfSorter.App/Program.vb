@@ -93,15 +93,15 @@ Public Class MainForm
     Private ReadOnly labels As New CheckBox With {.Text = "Lisa DXF-faili ka detaili infotekst", .AutoSize = True}
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AutoGenerateColumns = False, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill}
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
-    Private ReadOnly open As New Button With {.Text = "Vali DXF…", .AutoSize = True}
-    Private ReadOnly stepButton As New Button With {.Text = "STEP-koostud", .AutoSize = True}
+    Private ReadOnly open As New Button With {.Text = "Ava CAD-fail…", .AutoSize = True}
+    Private ReadOnly stepButton As New Button With {.Text = "STEP-detailid / koostud", .AutoSize = True}
     Private ReadOnly cleanerButton As New Button With {.Text = "Jooniste puhastaja", .AutoSize = True}
     Private ReadOnly repairButton As New Button With {.Text = "Kontuuride parandaja", .AutoSize = True}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.1.2" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.2.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
@@ -144,6 +144,7 @@ Public Class MainForm
         Dim importButton As New Button With {.Text = "CAD import ja PDF", .Dock = DockStyle.Fill}
         navigation.Controls.Add(importButton, 0, 5)
         AddHandler importButton.Click, Sub()
+                                           If busy Then Return
                                            Using window As New CadImportForm()
                                                window.ShowDialog(Me)
                                            End Using
@@ -207,7 +208,37 @@ Public Class MainForm
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 filename = dialog.FileName
             End Using
-            Await LoadFileAsync(CadBridge.Prepare(Me, filename))
+            If {".step", ".stp"}.Contains(Path.GetExtension(filename).ToLowerInvariant()) Then
+                Using window As New StepAssemblyForm(filename, destination.Text, prefix.Text, quantityInName.Checked)
+                    window.ShowDialog(Me)
+                End Using
+                Return
+            End If
+            If {".iges", ".igs"}.Contains(Path.GetExtension(filename).ToLowerInvariant()) Then
+                Using window As New CadImportForm(filename)
+                    window.ShowDialog(Me)
+                End Using
+                Return
+            End If
+            filename = CadBridge.Prepare(Me, filename)
+            SetBusy(True)
+            Dim hasLabels As Boolean
+            Try
+                filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename)
+                hasLabels = Await Task.Run(Function() DxfSorter.Drawing.HasDetailLabels(filename))
+            Finally
+                SetBusy(False)
+            End Try
+            If hasLabels Then
+                Await LoadFileAsync(filename)
+            Else
+                Using window As New DrawingCleanerForm()
+                    AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(filename)
+                    window.ShowDialog(Me)
+                End Using
+            End If
+        Catch ex As OperationCanceledException
+            Diagnostics.EventInfo("CAD-i avamine", "Kasutaja katkestas importimise.")
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Joonise laadimine ebaõnnestus", ex)
         End Try

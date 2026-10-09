@@ -21,12 +21,16 @@ Public Class StepAssemblyForm
     Private ReadOnly openFolderButton As New Button With {.Text = "Ava tulemuste kaust", .AutoSize = True, .Enabled = False}
     Private ReadOnly browseSource As New Button With {.Text = "Vali STEP…", .AutoSize = True}
     Private ReadOnly browseDestination As New Button With {.Text = "Vali kaust…", .AutoSize = True}
+    Private ReadOnly analyzeButton As New Button With {.Text = "Analüüsi STEP-i", .AutoSize = True}
+    Private ReadOnly cutButton As New Button With {.Text = "Lõikekontuur / painutus", .AutoSize = True, .Enabled = False}
+    Private modelKind As String
+    Private modelPartStem As String
     Private resultFolder As String
     Private busy As Boolean
 
-    Public Sub New()
+    Public Sub New(Optional filename As String = Nothing, Optional destinationFolder As String = Nothing, Optional namePrefix As String = Nothing, Optional includeQuantity As Boolean = False)
         AppTheme.Initialize(Me)
-        Text = "STEP-koostude eraldamine"
+        Text = "STEP-detailid ja koostud"
         Size = New Size(1180, 850)
         MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterParent
@@ -38,9 +42,9 @@ Public Class StepAssemblyForm
             layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 48))
         Next
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 56))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 110))
-        layout.Controls.Add(New Label With {.Text = "Algne STEP-koost", .AutoSize = True}, 0, 0)
+        layout.Controls.Add(New Label With {.Text = "Algne STEP-fail", .AutoSize = True}, 0, 0)
         layout.Controls.Add(source, 1, 0)
         layout.Controls.Add(browseSource, 2, 0)
         layout.Controls.Add(New Label With {.Text = "Salvestuskaust", .AutoSize = True}, 0, 1)
@@ -53,7 +57,7 @@ Public Class StepAssemblyForm
         layout.Controls.Add(tree, 0, 5)
         layout.SetColumnSpan(tree, 3)
         Dim actions As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True}
-        actions.Controls.AddRange({exportButton, openFileButton, openFolderButton})
+        actions.Controls.AddRange({analyzeButton, exportButton, cutButton, openFileButton, openFolderButton})
         layout.Controls.Add(actions, 0, 6)
         layout.SetColumnSpan(actions, 3)
         layout.Controls.Add(status, 0, 7)
@@ -61,9 +65,10 @@ Public Class StepAssemblyForm
         Controls.Add(layout)
         AppTheme.Apply(Me)
         status.Text = "Eraldab 3D-detailid ja alamkoostud STEP-failidena ning loob koguste tabeli. Kogus näitab komponendi esinemisi kogu valitud koostus. Vali uus salvestuskaust."
-        AddHandler browseSource.Click, Sub()
+        AddHandler browseSource.Click, Async Sub()
+                                          If busy Then Return
                                           Using dialog As New OpenFileDialog With {.Filter = "STEP mudel (*.step;*.stp)|*.step;*.stp", .CheckFileExists = True}
-                                              If dialog.ShowDialog(Me) = DialogResult.OK Then source.Text = dialog.FileName
+                                              If dialog.ShowDialog(Me) = DialogResult.OK Then Await LoadInputAsync(dialog.FileName)
                                           End Using
                                       End Sub
         AddHandler browseDestination.Click, Sub()
@@ -72,7 +77,27 @@ Public Class StepAssemblyForm
                                                End Using
                                            End Sub
         AddHandler exportButton.Click, AddressOf ExportAssembly
-        AddHandler tree.AfterSelect, Sub(sender, e) openFileButton.Enabled = Not busy AndAlso TryCast(e.Node.Tag, String) IsNot Nothing
+        AddHandler analyzeButton.Click, Async Sub()
+                                            If Not busy AndAlso source.Text <> "" Then Await LoadInputAsync(source.Text)
+                                        End Sub
+        AddHandler tree.AfterSelect, Sub(sender, e)
+                                         openFileButton.Enabled = Not busy AndAlso TryCast(e.Node.Tag, String) IsNot Nothing
+                                         cutButton.Enabled = Not busy AndAlso CutSource() IsNot Nothing
+                                     End Sub
+        AddHandler cutButton.Click, Sub()
+                                       If busy Then Return
+                                       Dim input = CutSource()
+                                       If input Is Nothing Then Return
+                                       Try
+                                           Dim stem = Path.GetFileNameWithoutExtension(input)
+                                           If input = source.Text AndAlso modelKind = "single_part" Then stem = DxfSorter.Drawing.SafeName(prefix.Text.Trim() & modelPartStem & If(quantity.Checked, "_1TK", ""))
+                                           Using window As New CadImportForm(input, destinationFolder:=destination.Text, outputStem:=stem)
+                                               window.ShowDialog(Me)
+                                           End Using
+                                       Catch ex As Exception
+                                           Diagnostics.ShowError(Me, "STEP-i lõikekontuur või painutus", ex)
+                                       End Try
+                                   End Sub
         AddHandler openFileButton.Click, Sub() OpenSelectedFile()
         AddHandler tree.NodeMouseDoubleClick, Sub(sender, e)
                                                   tree.SelectedNode = e.Node
@@ -85,15 +110,63 @@ Public Class StepAssemblyForm
                                         status.Text = "Oota, kuni STEP-koostu töötlemine lõpeb."
                                     End If
                                 End Sub
+        If destinationFolder IsNot Nothing Then destination.Text = destinationFolder
+        If namePrefix IsNot Nothing Then prefix.Text = namePrefix
+        quantity.Checked = includeQuantity
+        If filename IsNot Nothing Then AddHandler Shown, Async Sub() Await LoadInputAsync(filename)
     End Sub
+
+    Friend Async Function LoadInputAsync(filename As String, Optional throwOnError As Boolean = False) As Task
+        If busy Then Return
+        source.Text = filename : modelKind = Nothing : modelPartStem = Nothing : resultFolder = Nothing : tree.Nodes.Clear()
+        SetBusy(True)
+        status.Text = "Analüüsin STEP-i: detailid, koostustruktuur, nimed ja geomeetria…"
+        Try
+            Using report = JsonDocument.Parse(Await StepBridge.InspectAsync(filename))
+                Dim root = report.RootElement
+                modelKind = root.GetProperty("model_kind").GetString()
+                For Each definition In root.GetProperty("definitions").EnumerateArray()
+                    Dim kind = definition.GetProperty("kind").GetString()
+                    If kind = "part" AndAlso modelKind = "single_part" Then modelPartStem = definition.GetProperty("filename_stem").GetString()
+                    tree.Nodes.Add(New TreeNode(definition.GetProperty("name").GetString() & " — " & If(kind = "part", "Detail", "Koost") & "; " & definition.GetProperty("quantity").GetInt32().ToString() & " TK") With {.Name = kind})
+                Next
+                Select Case modelKind
+                    Case "single_part"
+                        status.Text = "Tuvastatud üks detail. Eraldamine pole lõikekontuuri või painutuse jaoks vajalik: vajuta 'Lõikekontuur / painutus'. STEP-i nime ja koguste tabeli salvestamiseks kasuta eraldamist."
+                    Case "assembly"
+                        status.Text = "Tuvastatud koost. Eralda STEP-detailid, vali puust detail ning vajuta 'Lõikekontuur / painutus'. Kogused lähtuvad komponentide esinemistest."
+                    Case "multiple_parts"
+                        status.Text = "Fail sisaldab mitut keha või eraldi detaili. Eralda komponendid ja vali töötluseks üks detail. Ühe mitmekehalise detaili kehad vajavad CAD-is eraldi valimist."
+                    Case Else
+                        status.Text = "Failis ei leitud tahkeid kehi. Kontrolli CAD-programmis pindade ja kehade struktuuri."
+                End Select
+                status.Text &= Environment.NewLine & "Lehtmetalli geomeetriline vihje ei kinnita lahtivolditavust; lähtepind ja K-tegur valitakse eraldi." & Environment.NewLine & String.Join(Environment.NewLine, root.GetProperty("warnings").EnumerateArray().Select(Function(item) item.GetString()))
+            End Using
+        Catch ex As Exception
+            status.Text = "STEP-i analüüs ebaõnnestus: " & ex.Message
+            If throwOnError Then Throw
+            Diagnostics.ShowError(Me, "STEP-i analüüs", ex)
+        Finally
+            SetBusy(False)
+        End Try
+    End Function
+
+    Private Function CutSource() As String
+        If tree.SelectedNode IsNot Nothing AndAlso tree.SelectedNode.Name = "part" Then
+            Dim exported = TryCast(tree.SelectedNode.Tag, String)
+            If exported IsNot Nothing Then Return exported
+        End If
+        Return If(modelKind = "single_part", source.Text, Nothing)
+    End Function
 
     Private Sub SetBusy(value As Boolean)
         busy = value
-        For Each control As Control In New Control() {browseSource, browseDestination, prefix, quantity, assemblies, exportButton}
+        For Each control As Control In New Control() {browseSource, browseDestination, prefix, quantity, assemblies, exportButton, analyzeButton}
             control.Enabled = Not value
         Next
         openFileButton.Enabled = Not value AndAlso tree.SelectedNode IsNot Nothing AndAlso TryCast(tree.SelectedNode.Tag, String) IsNot Nothing
         openFolderButton.Enabled = Not value AndAlso resultFolder IsNot Nothing
+        cutButton.Enabled = Not value AndAlso CutSource() IsNot Nothing
         UseWaitCursor = value
     End Sub
 
@@ -124,43 +197,7 @@ Public Class StepAssemblyForm
     End Sub
 
     Friend Shared Async Function RunEngineAsync(input As String, output As String, namePrefix As String, includeQuantity As Boolean, includeAssemblies As Boolean) As Task
-        input = Path.GetFullPath(input)
-        output = Path.GetFullPath(output)
-        Dim engine = DxfSorter.CadEngineLocator.Resolve(AppContext.BaseDirectory, "StepTools/step_splitter.py", Environment.GetEnvironmentVariable(DxfSorter.CadEngineLocator.HomeVariable))
-        Dim python = engine.Python, worker = engine.Worker
-        Dim engineFolder = Path.GetDirectoryName(worker)
-        Diagnostics.EventInfo("STEP-mootori asukoht", "Python=" & python & "; skript=" & worker)
-        Dim start As New ProcessStartInfo With {
-            .FileName = python, .UseShellExecute = False, .CreateNoWindow = True,
-            .RedirectStandardOutput = True, .RedirectStandardError = True,
-            .StandardOutputEncoding = Encoding.UTF8, .StandardErrorEncoding = Encoding.UTF8,
-            .WorkingDirectory = engineFolder
-        }
-        For Each argument In {"-I", "-X", "utf8", worker, "--input", input, "--output", output}
-            start.ArgumentList.Add(argument)
-        Next
-        start.ArgumentList.Add("--prefix=" & namePrefix)
-        If includeQuantity Then start.ArgumentList.Add("--include-quantity")
-        If includeAssemblies Then start.ArgumentList.Add("--include-assemblies")
-        Using process As New Process With {.StartInfo = start}
-            If Not process.Start() Then Throw New IOException("STEP-mootorit ei saanud käivitada.")
-            Dim stdoutTask = process.StandardOutput.ReadToEndAsync()
-            Dim stderrTask = process.StandardError.ReadToEndAsync()
-            Await process.WaitForExitAsync()
-            Dim stdout = Await stdoutTask
-            Diagnostics.EventInfo("STEP-mootor", "Sisend=" & input & "; väljund=" & output & Environment.NewLine & stdout)
-            Dim stderr = Await stderrTask
-            Try
-                Using response = JsonDocument.Parse(stdout.Trim())
-                    If process.ExitCode = 0 AndAlso response.RootElement.GetProperty("ok").GetBoolean() Then Return
-                    Dim errorText As JsonElement
-                    If response.RootElement.TryGetProperty("error", errorText) Then Throw New IOException(errorText.GetString())
-                End Using
-            Catch ex As JsonException
-                ' Preserve the worker diagnostics if startup failed before JSON was available.
-            End Try
-            Throw New IOException("STEP-mootor lõpetas veaga " & process.ExitCode.ToString() & ". " & stderr & " " & stdout)
-        End Using
+        Await StepBridge.SplitAsync(input, output, namePrefix, includeQuantity, includeAssemblies)
     End Function
 
     Private Sub ShowManifest(folder As String)
@@ -182,7 +219,7 @@ Public Class StepAssemblyForm
             For Each occurrence In root.GetProperty("occurrences").EnumerateArray()
                 Dim definition = definitions(occurrence.GetProperty("definition").GetString())
                 Dim kind = If(definition.GetProperty("kind").GetString() = "assembly", "Koost", "Detail")
-                Dim node As New TreeNode(occurrence.GetProperty("name").GetString() & " — " & kind & "; kokku " & definition.GetProperty("quantity").GetInt32().ToString() & " TK")
+                Dim node As New TreeNode(occurrence.GetProperty("name").GetString() & " — " & kind & "; kokku " & definition.GetProperty("quantity").GetInt32().ToString() & " TK") With {.Name = definition.GetProperty("kind").GetString()}
                 Dim file = definition.GetProperty("file")
                 If file.ValueKind = JsonValueKind.String Then node.Tag = Path.Combine(folder, file.GetString().Replace("/"c, Path.DirectorySeparatorChar))
                 Dim parent = occurrence.GetProperty("parent")
@@ -209,7 +246,9 @@ Public Class StepAssemblyForm
     End Sub
 
     Friend Async Function RunSmokeTestAsync(filename As String, folder As String) As Task
-        source.Text = filename
+        AppTheme.CheckButtonLayout(Me)
+        Await LoadInputAsync(filename, True)
+        If modelKind <> "assembly" Then Throw New InvalidDataException("STEP-näidis peab tuvastuma koostuna.")
         destination.Text = folder
         SetBusy(True)
         Try
@@ -219,10 +258,22 @@ Public Class StepAssemblyForm
             If tree.Nodes.Count <> 1 OrElse tree.GetNodeCount(True) <> 8 Then Throw New InvalidDataException("STEP-näidis peab kuvama 8 esinemisega koostupuu.")
             Dim exported = Directory.GetFiles(folder, "*.step", SearchOption.AllDirectories)
             If exported.Length <> 4 OrElse Not exported.Any(Function(name) name.EndsWith("_4TK.step", StringComparison.Ordinal)) Then Throw New InvalidDataException("STEP-näidis peab eksportima 2 detaili ja 2 koostu õigete kogustega.")
+            tree.SelectedNode = tree.Nodes.Cast(Of TreeNode)().SelectMany(Function(node) Descendants(node)).First(Function(node) node.Name = "part" AndAlso TypeOf node.Tag Is String)
         Finally
             SetBusy(False)
         End Try
         If Not openFolderButton.Enabled Then Throw New InvalidOperationException("STEP tulemuste kausta peab saama avada.")
+        If Not cutButton.Enabled Then Throw New InvalidOperationException("Eraldatud detaili lõikekontuuri ja painutuse tööriist peab olema kättesaadav.")
+        Dim singlePart = CutSource()
+        Await LoadInputAsync(singlePart, True)
+        If modelKind <> "single_part" OrElse Not cutButton.Enabled Then Throw New InvalidOperationException("Üksik STEP-detail peab avanema otse lõikekontuuri ja painutuse töövoogu.")
+    End Function
+
+    Private Shared Iterator Function Descendants(node As TreeNode) As IEnumerable(Of TreeNode)
+        Yield node
+        For Each child As TreeNode In node.Nodes
+            For Each descendant In Descendants(child) : Yield descendant : Next
+        Next
     End Function
 
     Private Sub OpenPath(filename As String)

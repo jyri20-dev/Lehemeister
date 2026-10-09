@@ -13,4 +13,4 @@ Rakenduse käivitamine ega tavaline `dotnet build` ei laadi mootoreid alla. Kui 
 
 **Valmispakett:** paki kogu `DxfSorter-Windows-<versioon>.zip` ühte kausta. Hoia EXE ning `CadTools` ja `StepTools/runtime` koos. Ära käivita EXE-t otse ZIP-i seest. `-DXF-only` pakett ei sisalda Python-mootorit; see ei võimalda PDF/STEP teisendamist ega plokkide/kõverate DXF-ettevalmistust. Täispaketi koostamiseks kasuta `Build-Exe.cmd`: see seadistab vajadusel mootori, kopeerib selle ja kontrollib avaldatud paketi terviklikkust enne ZIP-i loomist.
 
-**DWG ja lahtivoltimine:** ODA File Converter ning FreeCAD/SheetMetal paigaldatakse eraldi, sest need pole ühise Python-mootori osad. Nende failiteed valitakse CAD importimise aknas. Need pole tavalise DXF-i ettevalmistamiseks ega PDF-iks vajalikud.
+**DWG ja lahtivoltimine:** ACadSharp on .NET-rakenduses kaasas; ODA File Converter paigaldatakse ainult vajadusel DWG varuteeks. FreeCAD/SheetMetal paigaldatakse eraldi, sest need pole ühise Python-mootori osad. Nende failiteed valitakse CAD importimise aknas. Need pole tavalise DXF-i ettevalmistamiseks ega PDF-iks vajalikud.

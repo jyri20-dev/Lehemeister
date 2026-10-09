@@ -289,17 +289,161 @@ def shape_signature(shape):
     return (*counts, properties.Mass())
 
 
+def sheet_metal_hint(shape, solid_count):
+    """Conservative face-pair hint, never a promise that a solid can unfold.
+
+    Planar surfaces alone occur on almost every machined part. Require broad,
+    similarly sized parallel face pairs separated by a small distance instead.
+    Even this can identify a thin wall on a machined part, so the actual
+    SheetMetal thickness/topology check and selected base face remain required.
+    Cylinders may be holes rather than bends and are reported without guessing.
+    """
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane
+    from OCP.TopoDS import TopoDS
+    planes = []
+    cylinders = 0
+    explorer = TopExp_Explorer(shape, TopAbs_FACE)
+    while explorer.More():
+        face = TopoDS.Face_s(explorer.Current())
+        surface = BRepAdaptor_Surface(face)
+        if surface.GetType() == GeomAbs_Plane:
+            properties = GProp_GProps()
+            BRepGProp.SurfaceProperties_s(face, properties)
+            plane = surface.Plane()
+            planes.append((properties.Mass(), plane.Location().Coord(), plane.Axis().Direction().Coord()))
+        elif surface.GetType() == GeomAbs_Cylinder:
+            cylinders += 1
+        explorer.Next()
+    hint = {'candidate': False, 'confidence': 'geometric_hint',
+            'thickness_candidates_mm': [], 'planar_faces': len(planes),
+            'cylindrical_faces': cylinders, 'requires_unfold_check': True,
+            'reason': 'Lahtivoltimine vajab konstantse paksuse ja painutuste eraldi kontrolli.'}
+    if solid_count != 1:
+        hint['reason'] = 'Lehtmetalli kontroll vajab ühte eraldi tahkist.'
+        return hint
+    if not planes or len(planes) > 512:
+        hint['reason'] = 'Tasapinnaliste tahupaaride vihjet ei leitud või mudel on automaatvihjeks liiga keerukas.'
+        return hint
+    largest = max(area for area, _, _ in planes)
+    broad = [p for p in planes if p[0] >= largest * 0.25 and p[0] > 1e-9]
+    thicknesses = []
+    for index, (area, point, normal) in enumerate(broad):
+        for other_area, other_point, other_normal in broad[index + 1:]:
+            if min(area, other_area) / max(area, other_area) < 0.9:
+                continue
+            if abs(sum(a * b for a, b in zip(normal, other_normal))) < 1 - 1e-7:
+                continue
+            distance = abs(sum((b - a) * n for a, b, n in zip(point, other_point, normal)))
+            if not 1e-6 < distance <= 0.15 * math.sqrt(min(area, other_area)):
+                continue
+            if not any(math.isclose(distance, existing, rel_tol=1e-4, abs_tol=1e-5) for existing in thicknesses):
+                thicknesses.append(distance)
+    hint['thickness_candidates_mm'] = sorted(round(value, 6) for value in thicknesses)
+    hint['candidate'] = bool(thicknesses)
+    if thicknesses:
+        hint['reason'] = 'Leiti õhukese seina tahupaar; see ei kinnita lehtmetalli, painutusi ega lahtivolditavust.'
+    return hint
+
+
+def inspect_step(input_path):
+    """Read a snapshot and return routing information without exporting files."""
+    globals().update(load_ocp())
+    source = Path(input_path).resolve()
+    if source.suffix.lower() not in {'.step', '.stp'} or not source.is_file():
+        raise ValueError('Vali olemasolev STEP (.step või .stp) fail.')
+    with tempfile.TemporaryDirectory(prefix='step-inspect-') as temporary:
+        snapshot = Path(temporary) / 'source.step'
+        before = source.stat()
+        shutil.copyfile(source, snapshot)
+        after = source.stat()
+        if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+            raise ValueError('STEP-fail muutus lugemise ajal. Salvesta fail ja proovi uuesti.')
+        doc, tool = read_document(snapshot)
+        roots = TDF_LabelSequence()
+        tool.GetFreeShapes(roots)
+        if not roots.Length():
+            raise ValueError('STEP-fail ei sisalda loetavaid kujusid.')
+        definitions = {}
+        warnings = []
+        occurrence_count = 0
+
+        def visit(label, ancestors):
+            nonlocal occurrence_count
+            definition = label
+            if tool.IsReference_s(label):
+                definition = TDF_Label()
+                if not tool.GetReferredShape_s(label, definition):
+                    raise ValueError('Koostu komponendi viide ei ole loetav.')
+            key = label_id(definition)
+            if key in ancestors:
+                raise ValueError('STEP-koostus leiti tsükliline komponentide viide.')
+            occurrence_count += 1
+            if occurrence_count > 100000:
+                raise ValueError('Koost sisaldab üle 100 000 komponendi esinemise; kontroll katkestati.')
+            assembly = bool(tool.IsAssembly_s(definition))
+            if key not in definitions:
+                shape = tool.GetShape_s(definition)
+                if shape.IsNull():
+                    raise ValueError('STEP-komponendil puudub geomeetria.')
+                solids, faces, _ = shape_signature(shape)
+                original_name = label_name(definition)
+                name = original_name or ('Koost' if assembly else 'Detail') + f'_{len(definitions)+1:04d}'
+                if not original_name:
+                    warnings.append(f'Nimi puudus: {key}; kuvamiseks kasutati nime {name}.')
+                definitions[key] = {'id': key, 'name': name, 'filename_stem': safe_name(name), 'original_name': original_name,
+                                    'kind': 'assembly' if assembly else 'part', 'quantity': 0,
+                                    'solid_count': solids, 'face_count': faces,
+                                    'sheet_metal': sheet_metal_hint(shape, solids) if not assembly else None}
+            definitions[key]['quantity'] += 1
+            if assembly:
+                children = TDF_LabelSequence()
+                tool.GetComponents_s(definition, children)
+                if not children.Length():
+                    raise ValueError('STEP-koostul puuduvad komponendid.')
+                for index in range(1, children.Length() + 1):
+                    visit(children.Value(index), ancestors | {key})
+
+        for index in range(1, roots.Length() + 1):
+            visit(roots.Value(index), set())
+        records = list(definitions.values())
+        parts = [record for record in records if record['kind'] == 'part']
+        assemblies = [record for record in records if record['kind'] == 'assembly']
+        part_occurrences = sum(record['quantity'] for record in parts)
+        solid_occurrences = sum(record['quantity'] * record['solid_count'] for record in parts)
+        # A single child compound/reference is a common STEP export wrapper,
+        # not evidence that the user has an assembly requiring dismantling.
+        if not solid_occurrences:
+            model_kind, workflow = 'no_solids', 'geometry_review'
+        elif part_occurrences == 1 and solid_occurrences == 1:
+            model_kind = 'single_part'
+            workflow = 'sheet_metal_review' if parts[0]['sheet_metal']['candidate'] else 'planar_face'
+        elif assemblies and part_occurrences > 1:
+            model_kind, workflow = 'assembly', 'split_assembly'
+        else:
+            model_kind, workflow = 'multiple_parts', 'select_body'
+        return {'ok': True, 'mode': 'inspect', 'format_version': 1, 'source': str(source),
+                'length_unit': 'mm', 'model_kind': model_kind, 'suggested_workflow': workflow,
+                'root_count': roots.Length(), 'part_definitions': len(parts),
+                'part_occurrences': part_occurrences, 'solid_occurrences': solid_occurrences,
+                'assembly_definitions': len(assemblies), 'definitions': records, 'warnings': warnings}
+
+
 def main():
     parser = argparse.ArgumentParser(description='Eralda STEP-koostu detailid ja alamkoostud nimede järgi.')
     parser.add_argument('--input', required=True)
-    parser.add_argument('--output', required=True)
+    parser.add_argument('--mode', choices=['split', 'inspect'], default='split')
+    parser.add_argument('--output')
     parser.add_argument('--prefix', default='')
     parser.add_argument('--include-quantity', action='store_true')
     parser.add_argument('--include-assemblies', action='store_true')
     args = parser.parse_args()
+    if args.mode == 'split' and not args.output:
+        parser.error('--output is required in split mode')
     try:
         with native_output_to_stderr():
-            result = split_step(args.input, args.output, args.prefix, args.include_quantity, args.include_assemblies)
+            result = (inspect_step(args.input) if args.mode == 'inspect' else
+                      split_step(args.input, args.output, args.prefix, args.include_quantity, args.include_assemblies))
     except Exception as exc:
         print(json.dumps({'ok': False, 'error': str(exc)}, ensure_ascii=False))
         return 1

@@ -86,7 +86,7 @@ PART_NAME-vormingu detaili metaandmed peavad olema ühes TEXT/MTEXT objektis kuj
 
 See lahendus sobib kaasas olnud joonise laadile, kus detailid on üksteisest eraldi. See ei ole universaalne pesastatud kontuuride või tihedalt kokku paigutatud detailide tuvastaja: kattuvate piiravate ristkülikute, kontuurist väljas oleva teksti või mitme sildi puhul võib detail jääda eraldamata. Ebaselged seosed kuvatakse tabelis ja neid ei ekspordita. Lahtise või haruneva kontuuri puhul kuvatakse hoiatus, kuid algne geomeetria säilitatakse. Vaata eksporditud joonised CAD-programmis üle enne tootmises kasutamist.
 
-Toetatud: AutoCAD 2000 või uuem ASCII DXF, tasapinnalised LINE, ARC, CIRCLE ja sirgetest lõikudest LWPOLYLINE. Binaarne DXF, INSERT-plokid, SPLINE, kõverad LWPOLYLINE lõigud ning kaldtasandid annavad selge veateate. Vajadusel kasuta CAD-is Explode/ASCII DXF eksporti. DWG otse ei toetata. Uute erikujuliste jooniste puhul võib eraldusalgoritm vajada täiendamist.
+Toetatud: AutoCAD 2000 või uuem ASCII DXF, tasapinnalised LINE, ARC, CIRCLE ja sirgetest lõikudest LWPOLYLINE. Binaarne DXF, INSERT-plokid, SPLINE, kõverad LWPOLYLINE lõigud ning kaldtasandid annavad selge veateate. Vajadusel kasuta CAD-is Explode/ASCII DXF eksporti. DWG imporditakse sisseehitatud ACadSharp-lugejaga või piirangute korral kasutaja valitud ODA teisendajaga. Uute erikujuliste jooniste puhul võib eraldusalgoritm vajada täiendamist.
 
 ## Kontrollitud näidis
 
@@ -244,3 +244,16 @@ Parandatud mootori leidmine ja seadistamine Visual Studios ning CAD-importimise 
 Vastupidise tasandisuunaga `(0,0,-1)` tasapinnalised ringid ja kaared parandatakse nüüd täpselt programmi sees: asukoht, raadius ja kaare geomeetria säilivad ning Python-mootorit ei vajata. Algfail, tekstid, tabelid ja paberiruum säilivad eraldi töökoopias. See toimib juhul, kui ülejäänud mudeliruumi objektid on eraldaja toetatud kujul; keerukad plokid ja splainid vajavad üldist CAD-ettevalmistust.
 
 Lähtekoodist käivitamiseks kasuta vajaduse korral **Setup-CadEngine.cmd** ja koosta projekt uuesti. Täieliku Windowsi ZIP-i mootor on juba kaasas. Mootori leidja kontrollib EXE kausta, selle lähtekoodi hoidlat või selgelt määratud `DXFSORTER_ENGINE_HOME` kausta, mitte suvalist süsteemi Pythonit.
+
+
+## Versioon 1.2.0: ühine CAD-töövoog ja painutusväljund
+
+**Ava CAD-fail…** valib DXF-i, DWG, STEP-i või PDF-i samast dialoogist. Infosiltidega 2D-joonis avaneb detailide eraldajas; ilma detailiinfota kontuur avaneb puhastajas. STEP suunatakse detailide/koostude tööriista, kus loetakse tegelik XCAF-struktuur ja nimed. Üks detail saab otse **Lõikekontuur / painutus** tööriista; koost eraldatakse esmalt detailideks. Salvestuskaust, valikuline eesliide ja koguse valik antakse edasi. CAD-importimise aknas saab muuta väljundi nime.
+
+Sisseehitatud **ACadSharp 3.8.0** DWG-lugeja kasutab .NET-i ega vaja eraldi Pythonit või ODA-t toetatud 2D-objektidele. Hoiatused, tundmatud objektid, dünaamilised plokid, välisviited ja 3D-kehad suunavad välise teisendaja juurde. DWG lugemine ei tähenda 3D-lahtivoltimist. Kontrollitud on binaarse DWG2000 ja DWG2013 näidiste geomeetria, ühikud, kihid, tekst, atribuudid ning pööratud/peegeldatud plokid.
+
+FreeCAD + SheetMetal lahtivoltimise juures on vaikimisi märkimata valik **Salvesta ka eraldi painutusjoonis ja painutuste andmed**. Lõike-DXF sisaldab endiselt ainult kontuure ja auke. Lisaväljund `_painutus.dxf` sisaldab `CUT`- ja `BEND`-kihte; `_painutus.json` sisaldab jooneasukohti, paksust, ANSI K-tegurit ning SheetMetali märgiga sisenurka ja valitud pinnaraadiust. Need ei ole painutuspingi juhtprogramm ega automaatselt siseraadiuse/painutusjärjekorra määrang.
+
+STEP-i lehtmetallivihje on geomeetriline abi, mitte lubadus et iga detail on lahtivolditav. Üksik tahkis, konstantne paksus, sobiv lähtepind, paigaldatud FreeCAD/SheetMetal ja kontrollitud K-tegur on jätkuvalt vajalikud. Kui 3D-fail muutub pärast pindade analüüsi, tuleb pinnad uuesti leida.
+
+[GitHubi teegid, uurimistulemused ja järgmised võimalikud täiendused](docs/dwg-dxf-research-20261009.md).

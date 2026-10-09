@@ -1,11 +1,11 @@
-# CAD import ja puhas PDF (1.1.0)
+# CAD import, puhas PDF ja painutusväljund (1.2.0)
 
 Külgmenüü **CAD import ja PDF** avab ühise teisendamisakna. Samad sisendvormingud saab valida detailide eraldaja, puhastaja ja kontuuride parandaja failivalikust. Töödeldakse teisendatud 2D-DXF-i; algfail säilib. Puhastaja ei kustuta 3D-mudeli auke ega muid konstruktsioonielemente.
 
 | Sisend | Töövoog | Vajalik mootor |
 | --- | --- | --- |
 | DXF | Puhastamine, eelvaade, duplikaadid, kihid, kontuuride parandus, puhas PDF | DXF paketis; PDF vajab täielikku paketti |
-| DWG | Mudeliruumi teisendus DXF-iks ja samad 2D-tööriistad | Eraldi paigaldatud [ODA File Converter](https://www.opendesign.com/guestfiles/oda_file_converter) |
+| DWG | Mudeliruumi teisendus DXF-iks ja samad 2D-tööriistad | Sisseehitatud ACadSharp; varuteeks eraldi paigaldatud [ODA File Converter](https://www.opendesign.com/guestfiles/oda_file_converter) |
 | Vektor-PDF | Lehe ja ala valik, mõõtkava, joonestatud kontuurid DXF-iks, puhastamine ja puhas PDF | Täielikus paketis pdfplumber, ezdxf, ReportLab |
 | STEP / STP | Valitud tasapinnalise pinna väliskontuur ja augud DXF-iks | Täielikus paketis Open CASCADE |
 | IGES / IGS | Valitud tasapinnalise pinna kontuur DXF-iks | Täielikus paketis Open CASCADE |
@@ -27,7 +27,7 @@ Puhas PDF sisaldab musti vektorkontuure, kohandatud lehesuurust ja 10 mm ääris
 
 ## DWG
 
-Paigalda ODA File Converter ise ja vali aknas selle `ODAFileConverter.exe`. Programm kopeerib ainult valitud DWG ajutisse kausta ja käivitab teisendaja ACAD2000 DXF-väljundiga. Teisi samas lähtekaustas olevaid faile ei töödelda. Tee säilib `%LocalAppData%/DxfSorter/cad-tools.json` seadistuses. DWG-d ise üle ei kirjutata, väljund on DXF. See pole ODA tarkvara levitus ega DWG toe tagatis kõigile versioonidele ja objektidele.
+Sisseehitatud ACadSharp 3.8.0 proovib esmalt DWG-d lugeda, säilitades objektid ja plokid. Hoiatused, tundmatud objektid, 3D-kehad, välisviited ja dünaamilised plokid peatavad selle tee. Vajadusel paigalda ODA File Converter ja vali aknas selle `ODAFileConverter.exe`. Programm kopeerib ainult valitud DWG ajutisse kausta ja käivitab teisendaja ACAD2000 DXF-väljundiga. Teisi samas lähtekaustas olevaid faile ei töödelda. Tee säilib `%LocalAppData%/DxfSorter/cad-tools.json` seadistuses. DWG-d ise üle ei kirjutata, väljund on DXF. See pole ODA tarkvara levitus ega DWG toe tagatis kõigile versioonidele ja objektidele.
 
 ## STEP / IGES ja lahtivoltimine
 
@@ -37,7 +37,7 @@ Lahtivoltimiseks paigalda FreeCAD ja SheetMetal tööpink FreeCADi lisade haldur
 
 Märgi lahtivoltimise valik **enne** pindade otsimist: FreeCADi pinnanumbrid võivad Open CASCADE'i lugeja omadest erineda. Vali üks konstantse paksusega lehtmetalli detail ja tasapinnaline lähtepind. Kooste eralda kõigepealt STEP-koostude tööriistaga. Sisesta materjalile ja painutusele sobiv **ANSI K-tegur** (0 < K ≤ 0,5) ning kinnita selle kontroll. Vaikimisi 0,4 on sisestamise lähteväärtus, mitte materjali soovitus. Koostud, muutuva paksusega detailid, venitatud pinnad ja kõik painutusvormid ei ole automaatselt lahtivolditavad.
 
-Tulemus sisaldab väliskontuuri ja auke; painutusjooni ja nende silte ei lisata lõikefaili. Aruanne sisaldab mootoriga tuvastatud paksust, painutuste arvu ja K-tegurit. Puhastamine ja kontuuride parandus toimuvad saadud DXF-il. FreeCAD käivitatakse eraldi protsessina; töö katkestatakse, kui see kestab üle 10 minuti.
+Lõikefail sisaldab väliskontuuri ja auke; painutusjooni ja nende silte ei lisata lõikefaili. Märkimata lisavalik **Salvesta ka eraldi painutusjoonis ja painutuste andmed** loob soovi korral `_painutus.dxf` (`CUT` ja `BEND` kihid) ja `_painutus.json` (jooneasukoht, paksus, K-tegur, SheetMetali märgiga sisenurk ning valitud pinnaraadius). Pinnaraadius ei pruugi olla siseraadius. Painutusandmeid ei kasutata automaatselt pingiprogrammiks ega painutusjärjekorra määramiseks. Aruanne sisaldab mootoriga tuvastatud paksust, painutuste arvu ja K-tegurit. Puhastamine ja kontuuride parandus toimuvad saadud DXF-il. FreeCAD käivitatakse eraldi protsessina; töö katkestatakse, kui see kestab üle 10 minuti.
 
 ## Kontrollitud ja kontrollimata
 
@@ -50,3 +50,10 @@ Windowsi rakendus koostati, kuid selle uut akent, DWG teisendaja käivitamist ja
 Detailide eraldaja ja parandaja tunnevad nüüd failivalikul ära `INSERT`, `SPLINE`, `ELLIPSE`, vanad `POLYLINE`-objektid ja kaarega `LWPOLYLINE`-objektid ning avavad DXF-i ettevalmistusakna. Vali tulemuste kaust ja **Teisenda DXF-iks**: plokid avatakse, kõverad lähendatakse lühikesteks sirglõikudeks, detaili infotekstid säilivad. Täited ja pildiobjektid jäetakse välja ning sellest kirjutatakse aruanne. Vajuta **Kasuta DXF-i**. Algne fail jääb alles.
 
 DXF-i ettevalmistamise tolerants on lähtestatud joonise ühikutes (erinevalt PDF/3D tolerantsist, mis on mm). 3D-geomeetriat ei tasandata automaatselt. Muud tundmatud objektid peatavad ettevalmistamise, et ükski lõikekontuur märkamatult ei kaoks. Puhastaja saab mitmeid neid objekte juba otse töödelda; detailide eraldamiseks on vajalik 2D-ettevalmistus.
+
+
+## Üks detail või koost
+
+Peaakna **Ava CAD-fail…** suunab STEP-i analüüsi enne kontuuride tegemist. XCAF-esinemiste järgi eristatakse üksikdetaili, päris koostu ning mitut keha. Ühe tahkisega ekspordi koostuümbris ei sunni kasutajat seda esmalt koostuna eraldama. STEP-detaili või koostu tööriista saab avada ka CAD-importimise aknast. Üksikdetailil või eraldatud komponendil on **Lõikekontuur / painutus** nupp. Valitud salvestuskaust ja failinime valikud säilivad; CAD-aknas saab väljundi nime veel muuta.
+
+Tasapindade paaridest saadud paksusevihje ja silindriliste pindade arv ei tõesta painutusi: silindrid võivad olla augud. STEP-lahtivoltimine kasutab SheetMetali tegelikku tulemust, mitte 2D-joonise järgi oletatud nurki. DWG/DXF olemasolevaid painutuskihte võib puhastamisel säilitada, kuid nendest ei taastata automaatselt täpset 3D-mudelit.

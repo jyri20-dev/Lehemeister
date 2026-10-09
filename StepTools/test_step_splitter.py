@@ -8,6 +8,9 @@ from pathlib import Path
 
 from OCP.BRep import BRep_Builder
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Common, BRepAlgoAPI_Fuse
+from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPCAFControl import STEPCAFControl_Writer
 from OCP.TCollection import TCollection_ExtendedString
@@ -19,7 +22,7 @@ from OCP.TopoDS import TopoDS_Compound
 from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ColorGen, XCAFDoc_ColorSurf
 from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
 from OCP.Interface import Interface_Static
-from OCP.gp import gp_Trsf, gp_Vec, gp_Ax1, gp_Pnt, gp_Dir
+from OCP.gp import gp_Trsf, gp_Vec, gp_Ax1, gp_Ax2, gp_Pnt, gp_Dir
 import math
 
 import step_splitter as worker
@@ -68,6 +71,41 @@ def make_fixture(path, write_unit='MM', rotate_second=False):
     assert writer.Transfer(doc)
     assert writer.Write(str(path)) == IFSelect_RetDone
     Interface_Static.SetCVal_s('write.step.unit', 'MM')
+
+
+def write_shapes(path, shapes, wrapped=False):
+    doc = TDocStd_Document(TCollection_ExtendedString('BinXCAF'))
+    XCAFDoc_DocumentTool.SetLengthUnit_s(doc, 0.001)
+    tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+    for shape, name in shapes:
+        label = tool.AddShape(shape, False)
+        TDataStd_Name.Set_s(label, TCollection_ExtendedString(name, True))
+        if wrapped:
+            parent = tool.AddShape(empty_compound(), False)
+            TDataStd_Name.Set_s(parent, TCollection_ExtendedString('Ekspordi ümbris', True))
+            tool.AddComponent(parent, label, location(0))
+    tool.UpdateAssemblies()
+    writer = STEPCAFControl_Writer()
+    writer.SetNameMode(True)
+    Interface_Static.SetCVal_s('write.step.unit', 'MM')
+    assert writer.Transfer(doc)
+    assert writer.Write(str(path)) == IFSelect_RetDone
+
+
+def bent_sheet():
+    # Two 30 mm straight flanges and a real cylindrical 90 degree bend,
+    # inside radius 3, outside radius 5, thickness 2, width 40 mm.
+    axis = gp_Ax2(gp_Pnt(30, 0, 5), gp_Dir(0, 1, 0))
+    outer = BRepPrimAPI_MakeCylinder(axis, 5, 40).Shape()
+    inner = BRepPrimAPI_MakeCylinder(axis, 3, 40).Shape()
+    quarter = BRepPrimAPI_MakeBox(gp_Pnt(30, 0, 0), 5, 40, 5).Shape()
+    bend = BRepAlgoAPI_Common(BRepAlgoAPI_Cut(outer, inner).Shape(), quarter).Shape()
+    left = BRepPrimAPI_MakeBox(30, 40, 2).Shape()
+    right = BRepPrimAPI_MakeBox(gp_Pnt(33, 0, 5), 2, 40, 30).Shape()
+    shape = BRepAlgoAPI_Fuse(BRepAlgoAPI_Fuse(left, bend).Shape(), right).Shape()
+    unify = ShapeUpgrade_UnifySameDomain(shape, True, True, True)
+    unify.Build()
+    return unify.Shape()
 
 
 class StepTests(unittest.TestCase):
@@ -169,6 +207,69 @@ class StepTests(unittest.TestCase):
             self.assertFalse(name.endswith((' ', '.')))
             self.assertNotIn('<', name)
         self.assertEqual(worker.safe_name('CON'), '_CON')
+
+    def test_inspect_nested_assembly_quantities_is_read_only(self):
+        before = self.source.read_bytes()
+        files_before = set(self.base.iterdir())
+        result = worker.inspect_step(self.source)
+        self.assertEqual(result['model_kind'], 'assembly')
+        self.assertEqual(result['suggested_workflow'], 'split_assembly')
+        self.assertEqual((result['part_definitions'], result['part_occurrences'], result['solid_occurrences']), (2, 5, 5))
+        by_name = {item['name']: item for item in result['definitions']}
+        self.assertEqual(by_name['Пластина/02']['quantity'], 4)
+        self.assertEqual(by_name['Пластина/02']['original_name'], 'Пластина/02')
+        self.assertEqual(by_name['Alamkoost']['quantity'], 2)
+        self.assertEqual(self.source.read_bytes(), before)
+        self.assertEqual(set(self.base.iterdir()), files_before)
+
+    def test_inspect_flat_part_and_single_child_wrapper(self):
+        for wrapped in (False, True):
+            source = self.base / f'flat-{wrapped}.step'
+            write_shapes(source, [(BRepPrimAPI_MakeBox(100, 40, 2).Shape(), 'Plaat õä')], wrapped)
+            result = worker.inspect_step(source)
+            self.assertEqual(result['model_kind'], 'single_part')
+            self.assertEqual(result['suggested_workflow'], 'sheet_metal_review')
+            part = next(item for item in result['definitions'] if item['kind'] == 'part')
+            self.assertEqual(part['name'], 'Plaat õä')
+            self.assertEqual(part['sheet_metal']['thickness_candidates_mm'], [2.0])
+            self.assertTrue(part['sheet_metal']['requires_unfold_check'])
+            self.assertEqual(result['part_occurrences'], 1)
+
+    def test_inspect_bent_single_part_keeps_cylinders_as_hints(self):
+        source = self.base / 'bent.step'
+        write_shapes(source, [(bent_sheet(), 'Painutatud plaat')])
+        result = worker.inspect_step(source)
+        self.assertEqual(result['model_kind'], 'single_part')
+        part = next(item for item in result['definitions'] if item['kind'] == 'part')
+        self.assertEqual(part['solid_count'], 1)
+        self.assertTrue(part['sheet_metal']['candidate'])
+        self.assertIn(2.0, part['sheet_metal']['thickness_candidates_mm'])
+        self.assertEqual(part['sheet_metal']['cylindrical_faces'], 2)
+        self.assertNotIn('bend_count', part['sheet_metal'])
+        self.assertTrue(part['sheet_metal']['requires_unfold_check'])
+
+    def test_inspect_block_not_identified_from_planar_faces_alone(self):
+        source = self.base / 'block.step'
+        write_shapes(source, [(BRepPrimAPI_MakeBox(40, 40, 40).Shape(), 'Kuubik')])
+        result = worker.inspect_step(source)
+        self.assertEqual(result['model_kind'], 'single_part')
+        self.assertEqual(result['suggested_workflow'], 'planar_face')
+        self.assertFalse(result['definitions'][0]['sheet_metal']['candidate'])
+
+    def test_inspect_multiple_independent_roots(self):
+        source = self.base / 'separate.step'
+        write_shapes(source, [(BRepPrimAPI_MakeBox(40, 40, 40).Shape(), 'Üks'),
+                              (BRepPrimAPI_MakeBox(20, 20, 20).Shape(), 'Teine')])
+        result = worker.inspect_step(source)
+        self.assertEqual(result['model_kind'], 'multiple_parts')
+        self.assertEqual(result['suggested_workflow'], 'select_body')
+        self.assertEqual(result['part_occurrences'], 2)
+
+    def test_inspect_cli_needs_no_output_and_json_stdout(self):
+        completed = subprocess.run([sys.executable, str(Path(worker.__file__)), '--mode', 'inspect',
+                                    '--input', str(self.source)], text=True, encoding='utf-8', capture_output=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(json.loads(completed.stdout)['model_kind'], 'assembly')
 
 
 if __name__ == '__main__':

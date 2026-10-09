@@ -24,6 +24,15 @@ Public Partial Class Drawing
     Private Shared Function EntityText(e As Entity) As String
         Return PlainText(String.Concat(e.Data.Where(Function(item) item.Code = 1 OrElse item.Code = 3).Select(Function(item) item.Value)))
     End Function
+    Public Shared Function HasDetailLabels(filename As String) As Boolean
+        Dim document = netDxf.DxfDocument.Load(filename)
+        If document Is Nothing Then Throw New InvalidDataException("DXF ei ole CAD-lugejaga loetav.")
+        Dim labels = document.Entities.Texts.Select(Function(item) item.Value).Concat(document.Entities.MTexts.Select(Function(item) item.Value))
+        Return labels.Any(Function(value)
+                              Dim text = PlainText(value).Normalize(System.Text.NormalizationForm.FormC)
+                              Return text.Contains("PART_NAME", StringComparison.OrdinalIgnoreCase) OrElse PositionPattern.IsMatch(text)
+                          End Function)
+    End Function
     Private Shared Function TryParseThickness(text As String, ByRef thickness As String) As Boolean
         thickness = Nothing
         Dim values As New List(Of Decimal)

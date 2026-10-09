@@ -61,8 +61,14 @@ Friend Module CadBridge
     End Function
 
     Public Async Function ConvertDwgAsync(input As String, output As String, converter As String) As Task
-        If Not File.Exists(converter) Then Throw New FileNotFoundException("Vali paigaldatud ODA File Converteri EXE. DWG teisendajat ei ole paketis.")
         Diagnostics.EventInfo("DWG teisendamine", "Sisend=" & input & "; väljund=" & output)
+        Dim reason As String = Nothing
+        If Await Task.Run(Function() DxfSorter.NativeDwgConversion.TryConvert(input, output, reason, Sub(message) Diagnostics.EventInfo("DWG-lugeja", message))) Then
+            Diagnostics.EventInfo("DWG teisendamine", "Sisseehitatud DWG-lugeja lõi kontrollitud DXF-i.")
+            Return
+        End If
+        Diagnostics.EventInfo("DWG-lugeja varutee", reason)
+        If Not File.Exists(converter) Then Throw New FileNotFoundException("Sisseehitatud DWG-lugeja ei saanud seda faili täielikult teisendada: " & reason & Environment.NewLine & "Vali varuteeks paigaldatud ODA File Converteri EXE.")
         Dim staging = Path.Combine(Path.GetTempPath(), "CadDwg-" & Guid.NewGuid().ToString("N"))
         Directory.CreateDirectory(Path.Combine(staging, "in"))
         Directory.CreateDirectory(Path.Combine(staging, "out"))
@@ -84,13 +90,24 @@ Friend Module CadBridge
         End Try
     End Function
 
-    Public Async Function UnfoldAsync(input As String, output As String, freecad As String, sheetmetal As String, face As Integer, k As Decimal, Optional inspect As Boolean = False) As Task(Of String)
+    Public Async Function UnfoldAsync(input As String, output As String, freecad As String, sheetmetal As String, face As Integer, k As Decimal, Optional inspect As Boolean = False, Optional includeBendOutputs As Boolean = False) As Task(Of String)
         If Not File.Exists(freecad) OrElse Not File.Exists(Path.Combine(sheetmetal, "SheetMetalNewUnfolder.py")) Then Throw New FileNotFoundException("Vali FreeCAD.exe ja paigaldatud SheetMetal tööpingi kaust. Vajalik on uue lahtivoltija ja NetworkX toega versioon.")
+        Dim targets As New Dictionary(Of String, String)
+        If Not inspect Then
+            targets.Add("cut_dxf", output)
+            If includeBendOutputs Then
+                Dim stem = Path.Combine(Path.GetDirectoryName(output), Path.GetFileNameWithoutExtension(output) & "_painutus")
+                targets.Add("bend_dxf", stem & ".dxf") : targets.Add("bend_data_json", stem & ".json")
+            End If
+            For Each target In targets.Values
+                If File.Exists(target) Then Throw New IOException("Fail on juba olemas: " & target)
+            Next
+        End If
         Dim staging = Path.Combine(Path.GetTempPath(), "CadUnfold-" & Guid.NewGuid().ToString("N"))
         Directory.CreateDirectory(staging)
         Try
             Dim request = Path.Combine(staging, "request.json"), result = Path.Combine(staging, "result.json"), converted = Path.Combine(staging, "unfold.dxf")
-            File.WriteAllText(request, JsonSerializer.Serialize(New With {.input = input, .output = converted, .result = result, .sheetmetal = sheetmetal, .face = face, .k_factor = k, .inspect = inspect}))
+            File.WriteAllText(request, JsonSerializer.Serialize(New With {.input = input, .output = converted, .result = result, .sheetmetal = sheetmetal, .face = face, .k_factor = k, .inspect = inspect, .include_bend_outputs = includeBendOutputs}))
             Dim macro = Path.Combine(staging, "unfold.FCMacro")
             Dim unfoldScript = DxfSorter.CadEngineLocator.ResolveScript(AppContext.BaseDirectory, "CadTools/unfold_macro.py", Environment.GetEnvironmentVariable(DxfSorter.CadEngineLocator.HomeVariable))
             Dim unfoldLibrary = Path.GetDirectoryName(unfoldScript)
@@ -104,10 +121,33 @@ Friend Module CadBridge
                 If Not response.RootElement.GetProperty("ok").GetBoolean() Then Throw New IOException(response.RootElement.GetProperty("error").GetString())
             End Using
             If inspect Then Return json
-            Dim check = netDxf.DxfDocument.Load(converted)
-            If check Is Nothing Then Throw New IOException("Lahtivolditud DXF ei ole loetav.")
-            File.Copy(converted, output, False)
-            Return json
+            Dim responseNode = System.Text.Json.Nodes.JsonNode.Parse(json)
+            Dim staged As New Dictionary(Of String, String)
+            For Each target In targets
+                Dim path = responseNode("files")(target.Key).GetValue(Of String)()
+                If Not System.IO.Path.GetFullPath(path).StartsWith(staging & System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) OrElse Not File.Exists(path) Then Throw New IOException("Lahtivoltimise väljund puudub ajutisest töökaustast: " & target.Key)
+                staged.Add(target.Key, path)
+                If target.Key.EndsWith("dxf", StringComparison.Ordinal) Then
+                    Dim valid = Await Task.Run(Function() netDxf.DxfDocument.Load(path) IsNot Nothing)
+                    If Not valid Then Throw New IOException("Lahtivolditud DXF ei ole loetav: " & target.Key)
+                End If
+            Next
+            Dim created As New List(Of String)
+            Try
+                For Each target In targets
+                    Using destination As New FileStream(target.Value, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+                        created.Add(target.Value)
+                        Using source As New FileStream(staged(target.Key), FileMode.Open, FileAccess.Read)
+                            Await source.CopyToAsync(destination)
+                        End Using
+                    End Using
+                    responseNode("files")(target.Key) = System.Text.Json.Nodes.JsonValue.Create(target.Value)
+                Next
+            Catch
+                For Each path In created : File.Delete(path) : Next
+                Throw
+            End Try
+            Return responseNode.ToJsonString()
         Finally
             Directory.Delete(staging, True)
         End Try

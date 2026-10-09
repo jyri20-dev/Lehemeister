@@ -9,6 +9,10 @@ Public Class CadImportForm
     Inherits Form
     Private ReadOnly source As New TextBox With {.ReadOnly = True, .Dock = DockStyle.Fill}
     Private ReadOnly folder As New TextBox With {.ReadOnly = True, .Dock = DockStyle.Fill}
+    Private ReadOnly outputName As New TextBox With {.Dock = DockStyle.Fill, .PlaceholderText = "Väljundi nimi ilma laiendita"}
+    Private inspectedFilename As String
+    Private inspectedLength As Long
+    Private inspectedModified As Long
     Private ReadOnly page As New NumericUpDown With {.Minimum = 1, .Maximum = 10000, .Value = 1, .Width = 100}
     Private ReadOnly pdfScale As New NumericUpDown With {.Minimum = 0.0001D, .Maximum = 10000, .Value = 1, .DecimalPlaces = 4, .Width = 120}
     Private ReadOnly tolerance As New NumericUpDown With {.Minimum = 0.0001D, .Maximum = 10, .Value = 0.01D, .DecimalPlaces = 4, .Width = 120}
@@ -17,11 +21,13 @@ Public Class CadImportForm
     Private ReadOnly face As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 530}
     Private ReadOnly unfold As New CheckBox With {.Text = "Painutustega lehtmetalli lahtivoltimine (FreeCAD + SheetMetal)", .AutoSize = True}
     Private ReadOnly kConfirmed As New CheckBox With {.Text = "K-tegur kontrollitud vastavalt materjalile ja painutusele", .AutoSize = True}
+    Private ReadOnly bendOutputs As New CheckBox With {.Text = "Salvesta ka eraldi painutusjoonis ja painutuste andmed", .AutoSize = True, .Checked = False}
     Private ReadOnly kfactor As New NumericUpDown With {.Minimum = 0.01D, .Maximum = 0.5D, .Value = 0.4D, .DecimalPlaces = 3, .Increment = 0.01D, .Width = 100}
     Private ReadOnly oda As New TextBox With {.Dock = DockStyle.Fill}
     Private ReadOnly freecad As New TextBox With {.Dock = DockStyle.Fill}
     Private ReadOnly sheetmetal As New TextBox With {.Dock = DockStyle.Fill}
     Private ReadOnly inspect As New Button With {.Text = "Leia tasapinnalised pinnad", .AutoSize = True}
+    Private ReadOnly stepComponents As New Button With {.Text = "STEP-detailid ja koostud", .AutoSize = True}
     Private ReadOnly convert As New Button With {.Text = "Teisenda DXF-iks", .AutoSize = True, .Tag = "primary"}
     Private ReadOnly print As New Button With {.Text = "Salvesta puhas PDF (1:1)", .AutoSize = True}
     Private ReadOnly preview As New Button With {.Text = "Eelvaade ja puhastamine", .AutoSize = True, .Enabled = False}
@@ -42,7 +48,7 @@ Public Class CadImportForm
     Private ReadOnly embedded As Boolean
     Private ReadOnly requireConversion As Boolean
 
-    Public Sub New(Optional filename As String = Nothing, Optional requireConversion As Boolean = False)
+    Public Sub New(Optional filename As String = Nothing, Optional requireConversion As Boolean = False, Optional destinationFolder As String = Nothing, Optional outputStem As String = Nothing)
         AppTheme.Initialize(Me)
         embedded = filename IsNot Nothing
         Me.requireConversion = requireConversion
@@ -61,13 +67,15 @@ Public Class CadImportForm
         layout.Controls.Add(heading, 0, 0)
         settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         For i = 0 To settings.RowCount - 1 : settings.RowStyles.Add(New RowStyle(SizeType.AutoSize)) : Next
-        Dim paths As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 3, .RowCount = 2}
+        Dim paths As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 3, .RowCount = 3}
         paths.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize)) : paths.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100)) : paths.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         paths.RowStyles.Add(New RowStyle(SizeType.AutoSize)) : paths.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        paths.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Dim browse As New Button With {.Text = "Vali CAD / PDF…", .AutoSize = True}
         Dim destination As New Button With {.Text = "Vali kaust…", .AutoSize = True}
         paths.Controls.Add(New Label With {.Text = "Algfail", .AutoSize = True}, 0, 0) : paths.Controls.Add(source, 1, 0) : paths.Controls.Add(browse, 2, 0)
         paths.Controls.Add(New Label With {.Text = "Tulemuste kaust", .AutoSize = True}, 0, 1) : paths.Controls.Add(folder, 1, 1) : paths.Controls.Add(destination, 2, 1)
+        paths.Controls.Add(New Label With {.Text = "Väljundi nimi", .AutoSize = True}, 0, 2) : paths.Controls.Add(outputName, 1, 2)
         settings.Controls.Add(paths, 0, 0)
         Dim commonOptions = Section()
         commonOptions.Controls.Add(Row("Kontuuride tolerants (DXF: joonise ühik; PDF/3D: mm)", tolerance))
@@ -77,7 +85,7 @@ Public Class CadImportForm
         settings.Controls.Add(commonOptions, 0, 1)
         solidOptions.Controls.Add(Row("3D lähtepind", face, "", inspect))
         solidOptions.Controls.Add(unfold)
-        unfoldingOptions.Controls.Add(Row("ANSI K-tegur", kfactor)) : unfoldingOptions.Controls.Add(kConfirmed)
+        unfoldingOptions.Controls.Add(Row("ANSI K-tegur", kfactor)) : unfoldingOptions.Controls.Add(kConfirmed) : unfoldingOptions.Controls.Add(bendOutputs)
         solidOptions.Controls.Add(unfoldingOptions)
         settings.Controls.Add(solidOptions, 0, 2)
         AddEngineRow(odaSettings, 0, "ODA File Converter.exe", oda, False)
@@ -87,7 +95,7 @@ Public Class CadImportForm
         settings.Controls.Add(unfoldingSettings, 0, 4)
         settingsViewport.Controls.Add(settings)
         layout.Controls.Add(settingsViewport, 0, 1)
-        actions.Controls.AddRange({convert, print, preview, repair, useResult}) : useResult.Visible = embedded
+        actions.Controls.AddRange({stepComponents, convert, print, preview, repair, useResult}) : useResult.Visible = embedded
         layout.Controls.Add(actions, 0, 2) : layout.Controls.Add(note, 0, 3)
         Controls.Add(layout) : AppTheme.Apply(Me)
         AddHandler settingsViewport.SizeChanged, Sub() FitOptions(settings, Math.Max(250, settingsViewport.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 12))
@@ -110,6 +118,12 @@ Public Class CadImportForm
                                               note.Text = "Vali 'Leia tasapinnalised pinnad' uuesti. Lahtivoltimine eeldab üht konstantse paksusega lehtmetalli detaili."
                                           End Sub
         AddHandler inspect.Click, Async Sub() Await GuardAsync(AddressOf InspectAsync)
+        AddHandler stepComponents.Click, Sub()
+                                             If busy Then Return
+                                             Using window As New StepAssemblyForm(source.Text, folder.Text)
+                                                 window.ShowDialog(Me)
+                                             End Using
+                                         End Sub
         AddHandler convert.Click, Async Sub() Await GuardAsync(AddressOf ConvertAsync)
         AddHandler print.Click, Async Sub() Await GuardAsync(AddressOf PrintAsync)
         AddHandler preview.Click, Sub()
@@ -138,6 +152,8 @@ Public Class CadImportForm
             UpdateFormatControls()
             note.Text = "Vali algfail. Kuvatakse ainult selle vormingu valikud. DXF-i saab kohe avada puhastajas või kontrollida selle kontuure; ettevalmistus on vajalik plokkide ja keerukamate kõverate korral."
         End If
+        If Not String.IsNullOrWhiteSpace(destinationFolder) Then folder.Text = destinationFolder
+        If outputStem IsNot Nothing Then outputName.Text = outputStem
     End Sub
 
     Private Shared Function Section() As FlowLayoutPanel
@@ -208,6 +224,8 @@ Public Class CadImportForm
     End Sub
     Private Sub SetSource(filename As String)
         source.Text = filename : face.Items.Clear() : confirmed.Checked = False : kConfirmed.Checked = False
+        outputName.Text = Path.GetFileNameWithoutExtension(filename)
+        inspectedFilename = Nothing
         If Not {".step", ".stp", ".iges", ".igs"}.Contains(Path.GetExtension(filename).ToLowerInvariant()) Then unfold.Checked = False
         ResultPath = If(Not requireConversion AndAlso Path.GetExtension(filename).Equals(".dxf", StringComparison.OrdinalIgnoreCase), filename, Nothing)
         UpdateFormatControls()
@@ -217,7 +235,7 @@ Public Class CadImportForm
             Case ".pdf"
                 note.Text = "Vektor-PDF-ist tehakse DXF-kontuurid. Kontrolli lehte, mõõtkava ja vajadusel lõikeala. Tekste, täiteid ega pilte ei ekspordita; mõõdujooned võivad alles jääda. Skannitud PDF-i automaatset vektoriseerimist ei tehta. Algfail säilib."
             Case ".dwg"
-                note.Text = "DWG teisendatakse ODA File Converteriga eraldi DXF-failiks. Vali teisendaja asukoht. Pärast teisendamist kontrolli eelvaates ühikuid ja puhasta lõikekontuurid. Algfail säilib."
+                note.Text = "DWG-d loeb esmalt sisseehitatud lugeja. Toetamata failide jaoks vali varuteeks ODA File Converter. Pärast importi kontrolli eelvaates ühikuid ja puhasta lõikekontuurid. Algfail säilib; 2D-joonis ei anna automaatselt 3D-painutuste infot."
             Case Else
                 note.Text = "Leia ja vali mudeli tasapinnaline lähtepind. Painutuste lahtivoltimiseks märgi vastav valik ja määra FreeCADi ning SheetMetali asukohad. Kontrolli materjali K-tegurit. Algfail säilib; enne lõikamist kontrolli saadud DXF-i."
         End Select
@@ -225,6 +243,7 @@ Public Class CadImportForm
     Private Sub UpdateFormatControls()
         Dim extension = Path.GetExtension(source.Text).ToLowerInvariant()
         Dim isSolid = {".step", ".stp", ".iges", ".igs"}.Contains(extension)
+        stepComponents.Visible = {".step", ".stp"}.Contains(extension)
         settings.SuspendLayout()
         pdfOptions.Visible = extension = ".pdf"
         solidOptions.Visible = isSolid
@@ -256,7 +275,15 @@ Public Class CadImportForm
         End Try
     End Function
     Private Async Function InspectAsync() As Task
+        inspectedFilename = Nothing
+        Dim inputStamp As New FileInfo(source.Text)
+        Dim length = inputStamp.Length, modified = inputStamp.LastWriteTimeUtc.Ticks
         If Not {".step", ".stp", ".iges", ".igs"}.Contains(Path.GetExtension(source.Text).ToLowerInvariant()) Then Throw New InvalidOperationException("Vali STEP- või IGES-fail.")
+        If {".step", ".stp"}.Contains(Path.GetExtension(source.Text).ToLowerInvariant()) Then
+            Using model = JsonDocument.Parse(Await StepBridge.InspectAsync(source.Text))
+                If model.RootElement.GetProperty("model_kind").GetString() <> "single_part" Then Throw New InvalidOperationException("STEP sisaldab koostu, mitut keha või mittetahket geomeetriat. Ava 'STEP-detailid ja koostud', eralda komponendid ning vali töötluseks üks tahke detail.")
+            End Using
+        End If
         Dim text = If(unfold.Checked, Await CadBridge.UnfoldAsync(source.Text, Nothing, freecad.Text, sheetmetal.Text, 1, kfactor.Value, True), Await CadBridge.RunWorkerAsync("faces", source.Text, Nothing))
         Using json = JsonDocument.Parse(text)
             face.Items.Clear()
@@ -264,11 +291,18 @@ Public Class CadImportForm
                 face.Items.Add(New FaceItem(f.GetProperty("face").GetInt32(), f.GetProperty("area_mm2").GetDouble()))
             Next
         End Using
+        inputStamp.Refresh()
+        If inputStamp.Length <> length OrElse inputStamp.LastWriteTimeUtc.Ticks <> modified Then
+            face.Items.Clear()
+            Throw New IOException("3D-fail muutus analüüsi ajal. Leia pinnad uuesti.")
+        End If
+        inspectedFilename = source.Text : inspectedLength = length : inspectedModified = modified
         note.Text = "Vali lähtepind pindala ja numbri järgi. Pinna eksport ei ole 3D-koostu siluett; lahtivoltimine kasutab FreeCADi enda pinnanumbreid."
     End Function
     Private Function OutputPath(suffix As String, extension As String) As String
         If source.Text = "" OrElse folder.Text = "" Then Throw New InvalidOperationException("Vali algfail ja tulemuste kaust.")
-        Dim output = Path.Combine(folder.Text, Path.GetFileNameWithoutExtension(source.Text) & suffix & extension)
+        Dim stem = If(String.IsNullOrWhiteSpace(outputName.Text), Path.GetFileNameWithoutExtension(source.Text), outputName.Text.Trim())
+        Dim output = Path.Combine(folder.Text, DxfSorter.Drawing.SafeName(stem) & suffix & extension)
         If File.Exists(output) OrElse File.Exists(output & ".import.json") Then Throw New IOException("Fail on olemas: " & output & ". Vali uus kaust.")
         Return output
     End Function
@@ -296,11 +330,16 @@ Public Class CadImportForm
                 If Not confirmed.Checked Then Throw New InvalidOperationException("Kontrolli PDF-i mõõtkava ning märgi vastav linnuke.")
                 response = Await CadBridge.RunWorkerAsync("pdf", source.Text, output, {"--page", page.Value.ToString(CultureInfo.InvariantCulture), "--scale", pdfScale.Value.ToString(CultureInfo.InvariantCulture), "--crop", crop.Text, "--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
             Case ".step", ".stp", ".iges", ".igs"
+                Dim currentFile As New FileInfo(source.Text)
+                If inspectedFilename <> source.Text OrElse currentFile.Length <> inspectedLength OrElse currentFile.LastWriteTimeUtc.Ticks <> inspectedModified Then
+                    face.Items.Clear() : inspectedFilename = Nothing
+                    Throw New IOException("3D-faili tuleb uuesti analüüsida: leia pinnad ja vali lähtepind.")
+                End If
                 Dim selected = TryCast(face.SelectedItem, FaceItem)
                 If selected Is Nothing Then Throw New InvalidOperationException("Leia pinnad ja vali lähtepind.")
                 If unfold.Checked Then
                     If Not kConfirmed.Checked Then Throw New InvalidOperationException("Kontrolli K-tegurit ja märgi vastav linnuke.")
-                    response = Await CadBridge.UnfoldAsync(source.Text, output, freecad.Text, sheetmetal.Text, selected.Number, kfactor.Value)
+                    response = Await CadBridge.UnfoldAsync(source.Text, output, freecad.Text, sheetmetal.Text, selected.Number, kfactor.Value, includeBendOutputs:=bendOutputs.Checked)
                 Else
                     response = Await CadBridge.RunWorkerAsync("face", source.Text, output, {"--face", selected.Number.ToString(), "--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
                 End If
@@ -330,6 +369,12 @@ Public Class CadImportForm
                 note.Text = "DXF salvestatud: " & output & Environment.NewLine & String.Join(Environment.NewLine, json.RootElement.GetProperty("warnings").EnumerateArray().Select(Function(x) x.GetString()))
             End Using
             File.WriteAllText(output & ".import.json", response)
+            Using json = JsonDocument.Parse(response)
+                Dim files As JsonElement
+                If json.RootElement.TryGetProperty("files", files) Then
+                    note.Text &= Environment.NewLine & "Loodud failid:" & Environment.NewLine & String.Join(Environment.NewLine, files.EnumerateObject().Select(Function(item) item.Value.GetString()))
+                End If
+            End Using
         End If
         note.Text &= Environment.NewLine & "Enne lõikamist ava eelvaade ja kontuuride kontroll."
     End Function

@@ -63,6 +63,7 @@ Module Program
         Next
         For Each warning In drawing.Warnings : Console.WriteLine(warning) : Next
         If drawing.Parts.Any(Function(p) p.Status <> "Valmis") Then Throw New Exception("Kõik näidise detailid peavad olema tuvastatud.")
+        If DxfSorter.DxfPreparation.NeedsPreparationForExtraction(args(0)) Then Throw New Exception("Eraldaja loeb näidise otse; ettevalmistuse aken ei tohi avaneda.")
         Dim files = drawing.Export(args(1), "EM2746_")
         For Each exportedPath In files
             Dim reopened = netDxf.DxfDocument.Load(exportedPath)

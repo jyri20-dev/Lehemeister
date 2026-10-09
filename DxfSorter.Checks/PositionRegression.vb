@@ -13,6 +13,12 @@ Module PositionRegression
             If reopened Is Nothing OrElse reopened.Entities.All.Count() <> 2 Then Throw New Exception("Tabeli ekspordis peavad olema ainult kontuur ja auk")
             Dim curve = DirectCast(reopened.Entities.All.First(Function(e) TypeOf e Is netDxf.Entities.Polyline2D), netDxf.Entities.Polyline2D)
             If Math.Abs(curve.Vertexes(0).Bulge - 1) > 0.000000001 Then Throw New Exception("Kõver polüjoon peab säilima")
+            ' The reader takes a bulged contour and skips dimensions/splines off the
+            ' cutting layer itself; only what it cannot read may open the CAD preparation.
+            File.WriteAllText(input, Fixture("Поз.2 - 2шт.", "S=10", extraGeometry:=Pairs("0", "DIMENSION", "8", "DIM", "10", "0", "20", "-20") & Pairs("0", "SPLINE", "8", "INFO", "10", "0", "20", "-30")))
+            If Not DxfSorter.DxfPreparation.NeedsNormalization(input) OrElse DxfSorter.DxfPreparation.NeedsPreparationForExtraction(input) Then Throw New Exception("Otse loetav positsioonitabel ei tohi avada ettevalmistuse akent")
+            File.WriteAllText(input, Fixture("Поз.2 - 2шт.", "S=10", extraGeometry:=Pairs("0", "SPLINE", "8", "CUT", "10", "30", "20", "30")))
+            If Not DxfSorter.DxfPreparation.NeedsPreparationForExtraction(input) Then Throw New Exception("Lõikekihi SPLINE vajab endiselt ettevalmistust")
             File.WriteAllText(input, Fixture("Pos 2 - 4 pcs", "S=2,5"))
             drawing = New DxfSorter.Drawing(input)
             AssertPart(drawing, "2", 4, "2.5")

@@ -7,8 +7,10 @@ Friend Module PreparationRegression
             Dim filename = Path.Combine(folder, "test.dxf")
             For Each kind In {"INSERT", "SPLINE", "ELLIPSE", "POLYLINE", "POINT", "DIMENSION", "HATCH"}
                 WriteFixture(filename, "0", kind)
-                If Not DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("Ettevalmistus peab tuvastama " & kind)
+                If Not DxfSorter.DxfPreparation.NeedsNormalization(filename) OrElse Not DxfSorter.DxfPreparation.NeedsPreparationForExtraction(filename) Then Throw New Exception("Ettevalmistus peab tuvastama " & kind)
             Next
+            WriteFixture(filename, "0", "MTEXT", "1", "QUANTITY=1\PPART_NAME=A\PTHICKNESS=5", "0", "SPLINE", "8", "CUT")
+            If Not DxfSorter.DxfPreparation.NeedsPreparationForExtraction(filename) Then Throw New Exception("PART_NAME-joonise SPLINE vajab ettevalmistust.")
             WriteFixture(filename, "0", "MTEXT", "42", "25", "1", "PART_NAME=A")
             If DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("MTEXT-i laius ei ole kaarega kontuur.")
             WriteFixture(filename, "0", "CIRCLE", "5", "AB", "8", "CUT", "230", "-1")

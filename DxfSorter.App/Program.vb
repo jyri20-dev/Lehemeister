@@ -264,7 +264,7 @@ Public Class MainForm
             SetBusy(True)
             Dim hasLabels As Boolean
             Try
-                filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename)
+                filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename, forPartExtraction:=True)
                 hasLabels = Await Task.Run(Function() DxfSorter.Drawing.HasDetailLabels(filename))
             Finally
                 SetBusy(False)
@@ -295,7 +295,7 @@ Public Class MainForm
                 Catch ex As Exception
                     Diagnostics.Record("DXF-i diagnostika", ex, filename)
                 End Try
-                filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename)
+                filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename, forPartExtraction:=True)
                 source.Text = filename
                 current = Nothing
                 grid.Rows.Clear()

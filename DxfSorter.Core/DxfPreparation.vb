@@ -86,4 +86,17 @@ Public NotInheritable Class DxfPreparation
             End Using
         End Using
     End Function
+
+    ' NeedsNormalization mirrors the PART_NAME reader's object check. A position
+    ' table is read from its cutting layer only (bulged contours included), so its
+    ' dimensions, blocks and splines elsewhere need no CAD engine. Prepare only a
+    ' drawing the reader cannot fully use; lock errors still reach the caller.
+    Public Shared Function NeedsPreparationForExtraction(filename As String) As Boolean
+        If Not NeedsNormalization(filename) Then Return False
+        Try
+            Return New Drawing(filename).Parts.Any(Function(p) p.Status <> "Valmis")
+        Catch ex As Exception When TypeOf ex IsNot IOException
+            Return True
+        End Try
+    End Function
 End Class

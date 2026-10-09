@@ -42,21 +42,30 @@ Friend Module CadBridge
         If environment IsNot Nothing Then
             For Each entry In environment : start.Environment(entry.Key) = entry.Value : Next
         End If
-        Using process As New Process With {.StartInfo = start}
-            If Not process.Start() Then Throw New IOException("Teisendajat ei saanud käivitada.")
-            Dim stdout = process.StandardOutput.ReadToEndAsync(), stderr = process.StandardError.ReadToEndAsync()
-            Using timeout As New Threading.CancellationTokenSource(TimeSpan.FromMinutes(10))
-                Try
-                    Await process.WaitForExitAsync(timeout.Token)
-                Catch ex As OperationCanceledException
-                    process.Kill(True)
-                    process.WaitForExit(5000)
+        Using operation = Diagnostics.BeginOperation("Väline mootor", "EXE=" & exe & System.Environment.NewLine & "Argumendid=" & JsonSerializer.Serialize(start.ArgumentList.ToArray()))
+            Using process As New Process With {.StartInfo = start}
+                If Not process.Start() Then Throw New IOException("Teisendajat ei saanud käivitada.")
+                Dim stdout = process.StandardOutput.ReadToEndAsync(), stderr = process.StandardError.ReadToEndAsync()
+                Dim timedOut As Boolean
+                Using timeout As New Threading.CancellationTokenSource(TimeSpan.FromMinutes(10))
+                    Try
+                        Await process.WaitForExitAsync(timeout.Token)
+                    Catch ex As OperationCanceledException
+                        process.Kill(True)
+                        process.WaitForExit(5000)
+                        timedOut = True
+                    End Try
+                End Using
+                If timedOut Then
+                    Diagnostics.EventInfo("Mootori ajalõpp", "EXE=" & exe & System.Environment.NewLine & "STDOUT=" & If(stdout.IsCompletedSuccessfully, stdout.Result, "Väljundvoog ei sulgunud pärast peatamist.") & System.Environment.NewLine & "STDERR=" & If(stderr.IsCompletedSuccessfully, stderr.Result, "Veavoog ei sulgunud pärast peatamist."))
                     Throw New TimeoutException("Teisendamine kestis üle 10 minuti ja peatati.")
-                End Try
+                End If
+                Dim text = Await stdout, errors = Await stderr
+                Diagnostics.EventInfo("Mootori väljund", "EXE=" & exe & "; ExitCode=" & process.ExitCode.ToString() & System.Environment.NewLine & "STDOUT:" & System.Environment.NewLine & text & System.Environment.NewLine & "STDERR:" & System.Environment.NewLine & errors)
+                If process.ExitCode <> 0 Then Throw New IOException("Teisendaja viga: " & text & " " & errors)
+                operation.Complete("ExitCode=0")
+                Return text
             End Using
-            Dim text = Await stdout, errors = Await stderr
-            If process.ExitCode <> 0 Then Throw New IOException("Teisendaja viga: " & text & " " & errors)
-            Return text
         End Using
     End Function
 
@@ -116,6 +125,7 @@ Friend Module CadBridge
             Await RunProcessAsync(freecad, {macro}, New Dictionary(Of String, String) From {{"CAD_UNFOLD_REQUEST", request}, {"CAD_UNFOLD_LIBRARY", unfoldLibrary}})
             If Not File.Exists(result) Then Throw New IOException("FreeCAD ei loonud lahtivoltimise tulemust.")
             Dim json = File.ReadAllText(result)
+            Diagnostics.EventInfo("FreeCAD-i tulemus", json)
             Diagnostics.EventInfo("FreeCAD lahtivoltimine", "Sisend=" & input & "; väljund=" & output & Environment.NewLine & json)
             Using response = JsonDocument.Parse(json)
                 If Not response.RootElement.GetProperty("ok").GetBoolean() Then Throw New IOException(response.RootElement.GetProperty("error").GetString())
@@ -147,7 +157,9 @@ Friend Module CadBridge
                 For Each path In created : File.Delete(path) : Next
                 Throw
             End Try
-            Return responseNode.ToJsonString()
+            Dim published = responseNode.ToJsonString()
+            Diagnostics.EventInfo("Lahtivoltimisel loodud failid", published)
+            Return published
         Finally
             Directory.Delete(staging, True)
         End Try

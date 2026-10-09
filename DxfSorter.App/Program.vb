@@ -24,8 +24,9 @@ Module Program
                                                                   Dim failure = TryCast(e.ExceptionObject, Exception)
                                                                   If failure IsNot Nothing Then Diagnostics.Record("Käsitlemata viga", failure)
                                                               End Sub
+        AddHandler AppDomain.CurrentDomain.ProcessExit, Sub() Diagnostics.EventInfo("Sulgemine", "ExitCode=" & Environment.ExitCode.ToString() & "; mälu_baiti=" & Environment.WorkingSet.ToString())
         Try
-            Diagnostics.EventInfo("Käivitamine", "OS=" & Environment.OSVersion.ToString() & "; .NET=" & Environment.Version.ToString() & "; kaust=" & AppContext.BaseDirectory)
+            Diagnostics.Initialize()
             Application.SetHighDpiMode(HighDpiMode.SystemAware)
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
@@ -101,7 +102,7 @@ Public Class MainForm
     Private busy As Boolean
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.2.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.2.1" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
@@ -128,9 +129,9 @@ Public Class MainForm
         Dim workspace As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(18)}
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 260))
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 7, .Padding = New Padding(0, 0, 16, 0)}
+        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 8, .Padding = New Padding(0, 0, 16, 0)}
         navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 115))
-        For index = 1 To 5 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
+        For index = 1 To 6 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
         navigation.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         navigation.Controls.Add(New Label With {.Text = "CAD", .Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
         Dim dxfButton As New Button With {.Text = "DXF-detailid", .Dock = DockStyle.Fill, .Tag = "primary"}
@@ -149,7 +150,10 @@ Public Class MainForm
                                                window.ShowDialog(Me)
                                            End Using
                                        End Sub
-        navigation.Controls.Add(New Label With {.Text = "Detailide eraldamine" & Environment.NewLine & "STEP-koostude avamine" & Environment.NewLine & "DXF-ide puhastamine" & Environment.NewLine & "Kontuuride parandamine", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 30, 0, 0)}, 0, 6)
+        Dim logs As New Button With {.Text = "Ava logid", .Dock = DockStyle.Fill}
+        navigation.Controls.Add(logs, 0, 6)
+        AddHandler logs.Click, Sub() Diagnostics.OpenFolder(Me)
+        navigation.Controls.Add(New Label With {.Text = "Detailide eraldamine" & Environment.NewLine & "STEP-koostude avamine" & Environment.NewLine & "DXF-ide puhastamine" & Environment.NewLine & "Kontuuride parandamine", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 12, 0, 0)}, 0, 7)
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2}
         content.RowStyles.Add(New RowStyle(SizeType.Absolute, 94))
         content.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
@@ -246,36 +250,39 @@ Public Class MainForm
     Friend Async Function LoadFileAsync(filename As String) As Task
         If busy Then Throw New InvalidOperationException("Joonise töötlemine juba käib.")
         SetBusy(True)
-        Try
-            Diagnostics.EventInfo("Joonise laadimine", filename)
+        Using operation = Diagnostics.BeginOperation("DXF-detailide laadimine", "Sisend=" & filename)
             Try
-                Diagnostics.EventInfo("DXF-i objektide ja probleemide analüüs", Await Task.Run(Function() DxfSorter.DxfPreparation.Describe(filename)))
-            Catch ex As Exception
-                Diagnostics.Record("DXF-i diagnostika", ex)
+                Diagnostics.EventInfo("Joonise laadimine", filename)
+                Try
+                    Diagnostics.EventInfo("DXF-i objektide ja probleemide analüüs", Await Task.Run(Function() DxfSorter.DxfPreparation.Describe(filename)))
+                Catch ex As Exception
+                    Diagnostics.Record("DXF-i diagnostika", ex)
+                End Try
+                filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename)
+                source.Text = filename
+                current = Nothing
+                grid.Rows.Clear()
+                grid.Columns("Status").ToolTipText = ""
+                ' Only immutable file data crosses the thread boundary. Dialogs and
+                ' controls stay on the UI thread and are not captured by the worker.
+                Dim loaded = Await Task.Run(Function() New DxfSorter.Drawing(filename))
+                ' Explicit rows avoid reflection-based binding and deferred getters
+                ' being evaluated during DataGridView painting outside the load catch.
+                For Each part In loaded.Parts
+                    grid.Rows.Add(part.Name, part.Quantity, part.Thickness, part.EntityCount, part.Status)
+                Next
+                current = loaded
+                Diagnostics.EventInfo("Detailide analüüs", "Faile/detailide ridu=" & loaded.Parts.Count.ToString() & Environment.NewLine & String.Join(Environment.NewLine, loaded.Warnings) & Environment.NewLine & String.Join(Environment.NewLine, loaded.Parts.Select(Function(p) p.Name & "; kogus=" & p.Quantity.ToString() & "; paksus=" & p.Thickness & "; objekte=" & p.EntityCount.ToString() & "; kontroll=" & p.Status)))
+                grid.Columns("Status").ToolTipText = String.Join(Environment.NewLine, loaded.Warnings)
+                operation.Complete("Detailide ridu=" & loaded.Parts.Count.ToString())
+            Catch
+                current = Nothing
+                grid.Rows.Clear()
+                Throw
+            Finally
+                SetBusy(False)
             End Try
-            filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename)
-            source.Text = filename
-            current = Nothing
-            grid.Rows.Clear()
-            grid.Columns("Status").ToolTipText = ""
-            ' Only immutable file data crosses the thread boundary. Dialogs and
-            ' controls stay on the UI thread and are not captured by the worker.
-            Dim loaded = Await Task.Run(Function() New DxfSorter.Drawing(filename))
-            ' Explicit rows avoid reflection-based binding and deferred getters
-            ' being evaluated during DataGridView painting outside the load catch.
-            For Each part In loaded.Parts
-                grid.Rows.Add(part.Name, part.Quantity, part.Thickness, part.EntityCount, part.Status)
-            Next
-            current = loaded
-            Diagnostics.EventInfo("Detailide analüüs", "Faile/detailide ridu=" & loaded.Parts.Count.ToString() & Environment.NewLine & String.Join(Environment.NewLine, loaded.Warnings) & Environment.NewLine & String.Join(Environment.NewLine, loaded.Parts.Where(Function(p) p.Status <> "Valmis").Select(Function(p) p.Name & ": " & p.Status)))
-            grid.Columns("Status").ToolTipText = String.Join(Environment.NewLine, loaded.Warnings)
-        Catch
-            current = Nothing
-            grid.Rows.Clear()
-            Throw
-        Finally
-            SetBusy(False)
-        End Try
+        End Using
     End Function
     Private Async Sub SaveDrawing(sender As Object, e As EventArgs)
         If busy OrElse current Is Nothing Then Return
@@ -288,11 +295,14 @@ Public Class MainForm
             If skipped > 0 AndAlso MessageBox.Show(Me, $"{skipped} detaili jääb vea tõttu salvestamata. Kas salvestada ülejäänud?", "Kontrolli detaile", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
             Dim folder = destination.Text, namePrefix = prefix.Text, include = labels.Checked, includeQuantity = quantityInName.Checked
             SetBusy(True)
-            Try
-                Await Task.Run(Function() drawing.Export(folder, namePrefix, include, includeQuantity))
-            Finally
-                SetBusy(False)
-            End Try
+            Using operation = Diagnostics.BeginOperation("DXF-detailide salvestamine", System.Text.Json.JsonSerializer.Serialize(New With {.source = source.Text, .folder = folder, .prefix = namePrefix, .include_labels = include, .include_quantity = includeQuantity, .detail_count = drawing.Parts.Count, .skipped_parts = skipped}))
+                Try
+                    Dim created = Await Task.Run(Function() drawing.Export(folder, namePrefix, include, includeQuantity))
+                    operation.Complete("Faile=" & created.Count.ToString() & Environment.NewLine & String.Join(Environment.NewLine, created))
+                Finally
+                    SetBusy(False)
+                End Try
+            End Using
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Salvestamine ebaõnnestus", ex)
         End Try

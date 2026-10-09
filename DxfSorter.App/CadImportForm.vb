@@ -322,67 +322,73 @@ Public Class CadImportForm
         Directory.CreateDirectory(folder.Text)
         Dim output = OutputPath("_import", ".dxf"), extension = Path.GetExtension(source.Text).ToLowerInvariant(), response As String = Nothing
         SaveSettings()
-        Select Case extension
-            Case ".dwg"
-                Await CadBridge.ConvertDwgAsync(source.Text, output, oda.Text)
-                note.Text = "DWG teisendatud DXF-iks. Kontrolli eelvaates mudeliruumi ja ühikuid."
-            Case ".pdf"
-                If Not confirmed.Checked Then Throw New InvalidOperationException("Kontrolli PDF-i mõõtkava ning märgi vastav linnuke.")
-                response = Await CadBridge.RunWorkerAsync("pdf", source.Text, output, {"--page", page.Value.ToString(CultureInfo.InvariantCulture), "--scale", pdfScale.Value.ToString(CultureInfo.InvariantCulture), "--crop", crop.Text, "--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
-            Case ".step", ".stp", ".iges", ".igs"
-                Dim currentFile As New FileInfo(source.Text)
-                If inspectedFilename <> source.Text OrElse currentFile.Length <> inspectedLength OrElse currentFile.LastWriteTimeUtc.Ticks <> inspectedModified Then
-                    face.Items.Clear() : inspectedFilename = Nothing
-                    Throw New IOException("3D-faili tuleb uuesti analüüsida: leia pinnad ja vali lähtepind.")
-                End If
-                Dim selected = TryCast(face.SelectedItem, FaceItem)
-                If selected Is Nothing Then Throw New InvalidOperationException("Leia pinnad ja vali lähtepind.")
-                If unfold.Checked Then
-                    If Not kConfirmed.Checked Then Throw New InvalidOperationException("Kontrolli K-tegurit ja märgi vastav linnuke.")
-                    response = Await CadBridge.UnfoldAsync(source.Text, output, freecad.Text, sheetmetal.Text, selected.Number, kfactor.Value, includeBendOutputs:=bendOutputs.Checked)
-                Else
-                    response = Await CadBridge.RunWorkerAsync("face", source.Text, output, {"--face", selected.Number.ToString(), "--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
-                End If
-            Case ".dxf"
-                Dim input = source.Text
-                If Not Await Task.Run(Function() DxfSorter.DxfPreparation.NeedsNormalization(input)) Then
-                    Await Task.Run(Sub() DxfSorter.NativeDxfPreparation.CopyUnmodified(input, output))
-                    note.Text = "DXF on juba sobivas vormis. Salvestati muutmata töökoopia: " & output
-                    Diagnostics.EventInfo("DXF-i ettevalmistus", "Sisend=" & source.Text & Environment.NewLine & "Väljund=" & output & Environment.NewLine & "Sobiv DXF kopeeriti muutmata; CAD-mootorit ei kasutatud.")
-                ElseIf Await Task.Run(Function() DxfSorter.NativeDxfPreparation.TryPrepareFlatNormals(input, output)) Then
-                    note.Text = "Ringide ja kaarte tasandi suund parandati täpselt, CAD-mootorit kasutamata: " & output
-                    Diagnostics.EventInfo("DXF-i täpne ettevalmistus", "Sisend=" & source.Text & Environment.NewLine & "Väljund=" & output & Environment.NewLine & "Vastupidise suunaga tasapinnalised ringid/kaared teisendati täpselt. CAD-mootorit ei kasutatud.")
-                Else
-                    response = Await CadBridge.RunWorkerAsync("normalize", source.Text, output, {"--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
-                End If
-            Case Else
-                Throw New NotSupportedException("Selle vormingu import pole toetatud.")
-        End Select
-        Dim readable = Await Task.Run(Function()
-                                          Dim document = netDxf.DxfDocument.Load(output)
-                                          Return document IsNot Nothing AndAlso document.Entities.All.Any()
-                                      End Function)
-        If Not readable Then Throw New InvalidDataException("Valmistatud DXF ei ole CAD-lugejaga loetav või mudeliruum on tühi: " & output)
-        ResultPath = output : preview.Enabled = True : repair.Enabled = True : useResult.Enabled = True
-        If response IsNot Nothing Then
-            Using json = JsonDocument.Parse(response)
-                note.Text = "DXF salvestatud: " & output & Environment.NewLine & String.Join(Environment.NewLine, json.RootElement.GetProperty("warnings").EnumerateArray().Select(Function(x) x.GetString()))
-            End Using
-            File.WriteAllText(output & ".import.json", response)
-            Using json = JsonDocument.Parse(response)
-                Dim files As JsonElement
-                If json.RootElement.TryGetProperty("files", files) Then
-                    note.Text &= Environment.NewLine & "Loodud failid:" & Environment.NewLine & String.Join(Environment.NewLine, files.EnumerateObject().Select(Function(item) item.Value.GetString()))
-                End If
-            End Using
-        End If
-        note.Text &= Environment.NewLine & "Enne lõikamist ava eelvaade ja kontuuride kontroll."
+        Using operation = Diagnostics.BeginOperation("CAD-i import", JsonSerializer.Serialize(New With {.source = source.Text, .output = output, .format = extension, .tolerance = tolerance.Value, .pdf_page = page.Value, .pdf_scale = pdfScale.Value, .pdf_crop = crop.Text, .unfold = unfold.Checked, .base_face = If(TryCast(face.SelectedItem, FaceItem)?.Number, 0), .k_factor = kfactor.Value, .bend_outputs = bendOutputs.Checked, .oda = oda.Text, .freecad = freecad.Text, .sheetmetal = sheetmetal.Text}))
+            Select Case extension
+                Case ".dwg"
+                    Await CadBridge.ConvertDwgAsync(source.Text, output, oda.Text)
+                    note.Text = "DWG teisendatud DXF-iks. Kontrolli eelvaates mudeliruumi ja ühikuid."
+                Case ".pdf"
+                    If Not confirmed.Checked Then Throw New InvalidOperationException("Kontrolli PDF-i mõõtkava ning märgi vastav linnuke.")
+                    response = Await CadBridge.RunWorkerAsync("pdf", source.Text, output, {"--page", page.Value.ToString(CultureInfo.InvariantCulture), "--scale", pdfScale.Value.ToString(CultureInfo.InvariantCulture), "--crop", crop.Text, "--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
+                Case ".step", ".stp", ".iges", ".igs"
+                    Dim currentFile As New FileInfo(source.Text)
+                    If inspectedFilename <> source.Text OrElse currentFile.Length <> inspectedLength OrElse currentFile.LastWriteTimeUtc.Ticks <> inspectedModified Then
+                        face.Items.Clear() : inspectedFilename = Nothing
+                        Throw New IOException("3D-faili tuleb uuesti analüüsida: leia pinnad ja vali lähtepind.")
+                    End If
+                    Dim selected = TryCast(face.SelectedItem, FaceItem)
+                    If selected Is Nothing Then Throw New InvalidOperationException("Leia pinnad ja vali lähtepind.")
+                    If unfold.Checked Then
+                        If Not kConfirmed.Checked Then Throw New InvalidOperationException("Kontrolli K-tegurit ja märgi vastav linnuke.")
+                        response = Await CadBridge.UnfoldAsync(source.Text, output, freecad.Text, sheetmetal.Text, selected.Number, kfactor.Value, includeBendOutputs:=bendOutputs.Checked)
+                    Else
+                        response = Await CadBridge.RunWorkerAsync("face", source.Text, output, {"--face", selected.Number.ToString(), "--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
+                    End If
+                Case ".dxf"
+                    Dim input = source.Text
+                    If Not Await Task.Run(Function() DxfSorter.DxfPreparation.NeedsNormalization(input)) Then
+                        Await Task.Run(Sub() DxfSorter.NativeDxfPreparation.CopyUnmodified(input, output))
+                        note.Text = "DXF on juba sobivas vormis. Salvestati muutmata töökoopia: " & output
+                        Diagnostics.EventInfo("DXF-i ettevalmistus", "Sisend=" & source.Text & Environment.NewLine & "Väljund=" & output & Environment.NewLine & "Sobiv DXF kopeeriti muutmata; CAD-mootorit ei kasutatud.")
+                    ElseIf Await Task.Run(Function() DxfSorter.NativeDxfPreparation.TryPrepareFlatNormals(input, output)) Then
+                        note.Text = "Ringide ja kaarte tasandi suund parandati täpselt, CAD-mootorit kasutamata: " & output
+                        Diagnostics.EventInfo("DXF-i täpne ettevalmistus", "Sisend=" & source.Text & Environment.NewLine & "Väljund=" & output & Environment.NewLine & "Vastupidise suunaga tasapinnalised ringid/kaared teisendati täpselt. CAD-mootorit ei kasutatud.")
+                    Else
+                        response = Await CadBridge.RunWorkerAsync("normalize", source.Text, output, {"--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
+                    End If
+                Case Else
+                    Throw New NotSupportedException("Selle vormingu import pole toetatud.")
+            End Select
+            Dim readable = Await Task.Run(Function()
+                                              Dim document = netDxf.DxfDocument.Load(output)
+                                              Return document IsNot Nothing AndAlso document.Entities.All.Any()
+                                          End Function)
+            If Not readable Then Throw New InvalidDataException("Valmistatud DXF ei ole CAD-lugejaga loetav või mudeliruum on tühi: " & output)
+            ResultPath = output : preview.Enabled = True : repair.Enabled = True : useResult.Enabled = True
+            If response IsNot Nothing Then
+                Using json = JsonDocument.Parse(response)
+                    note.Text = "DXF salvestatud: " & output & Environment.NewLine & String.Join(Environment.NewLine, json.RootElement.GetProperty("warnings").EnumerateArray().Select(Function(x) x.GetString()))
+                End Using
+                File.WriteAllText(output & ".import.json", response)
+                Using json = JsonDocument.Parse(response)
+                    Dim files As JsonElement
+                    If json.RootElement.TryGetProperty("files", files) Then
+                        note.Text &= Environment.NewLine & "Loodud failid:" & Environment.NewLine & String.Join(Environment.NewLine, files.EnumerateObject().Select(Function(item) item.Value.GetString()))
+                    End If
+                End Using
+            End If
+            note.Text &= Environment.NewLine & "Enne lõikamist ava eelvaade ja kontuuride kontroll."
+            operation.Complete("Valmis DXF=" & ResultPath & Environment.NewLine & note.Text)
+        End Using
     End Function
     Private Async Function PrintAsync() As Task
         If ResultPath Is Nothing Then Throw New InvalidOperationException("Teisenda kõigepealt DXF-iks või vali puhastatud DXF-fail.")
         Dim output = OutputPath("_puhas", ".pdf")
-        Dim response = Await CadBridge.RunWorkerAsync("print", ResultPath, output, {"--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
-        note.Text = "Puhas vektor-PDF salvestatud: " & output & Environment.NewLine & "PDF on 1:1 millimeetrites; tekste ega täiteid ei lisata. Mõõdujooned eemalda puhastajas enne PDF-i loomist."
+        Using operation = Diagnostics.BeginOperation("Puhta PDF-i salvestamine", "Sisend=" & ResultPath & "; väljund=" & output)
+            Dim response = Await CadBridge.RunWorkerAsync("print", ResultPath, output, {"--tolerance", tolerance.Value.ToString(CultureInfo.InvariantCulture)})
+            note.Text = "Puhas vektor-PDF salvestatud: " & output & Environment.NewLine & "PDF on 1:1 millimeetrites; tekste ega täiteid ei lisata. Mõõdujooned eemalda puhastajas enne PDF-i loomist."
+            operation.Complete(response)
+        End Using
     End Function
     Friend Async Function RunSmokeTestAsync(filename As String, output As String) As Task
         SetSource(filename) : folder.Text = output : confirmed.Checked = True

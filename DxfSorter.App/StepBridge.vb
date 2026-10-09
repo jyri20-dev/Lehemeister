@@ -3,15 +3,22 @@ Imports System.Text.Json
 Imports System.Threading.Tasks
 
 Friend Module StepBridge
-    Public Function InspectAsync(input As String) As Task(Of String)
-        Return RunAsync(input, {"--mode", "inspect"})
+    Public Async Function InspectAsync(input As String) As Task(Of String)
+        Using operation = Diagnostics.BeginOperation("STEP-i analüüs", "Sisend=" & input)
+            Dim response = Await RunAsync(input, {"--mode", "inspect"})
+            operation.Complete(response)
+            Return response
+        End Using
     End Function
 
     Public Async Function SplitAsync(input As String, output As String, prefix As String, includeQuantity As Boolean, includeAssemblies As Boolean) As Task
         Dim options As New List(Of String) From {"--output", Path.GetFullPath(output), "--prefix=" & prefix}
         If includeQuantity Then options.Add("--include-quantity")
         If includeAssemblies Then options.Add("--include-assemblies")
-        Await RunAsync(input, options)
+        Using operation = Diagnostics.BeginOperation("STEP-i eraldamine", JsonSerializer.Serialize(New With {.source = input, .output = output, .prefix = prefix, .include_quantity = includeQuantity, .include_assemblies = includeAssemblies}))
+            Dim response = Await RunAsync(input, options)
+            operation.Complete(response)
+        End Using
     End Function
 
     Private Async Function RunAsync(input As String, options As IEnumerable(Of String)) As Task(Of String)

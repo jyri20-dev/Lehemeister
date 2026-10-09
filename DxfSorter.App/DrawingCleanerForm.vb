@@ -204,49 +204,53 @@ Public Class DrawingCleanerForm
         grid.Rows.Clear()
         SetBusy(True)
         status.Text = "Analüüsin jooniseid ja kontrollin puhastatud DXF-ide taasavamist…"
-        Try
-            Dim results = Await Task.Run(Function()
-                                             Dim items As New List(Of (Source As String, Plan As DxfSorter.CleaningPlan, ErrorText As String))
-                                             For Each filename In inputPaths
-                                                 Try
-                                                     items.Add((filename, DxfSorter.DrawingCleaner.Analyze(filename, options), Nothing))
-                                                 Catch ex As Exception
-                                                     items.Add((filename, Nothing, ex.Message))
-                                                 End Try
-                                             Next
-                                             Return items
-                                         End Function)
-            Dim loaded = results.Where(Function(item) item.Plan IsNot Nothing).Select(Function(item) item.Plan).ToList()
-            If updateLayers Then
-                populating = True
-                Try
-                    layers.Items.Clear()
-                    For Each layer In loaded.SelectMany(Function(plan) plan.Layers).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name)
-                        layers.Items.Add(layer)
-                    Next
-                Finally
-                    populating = False
-                End Try
-            End If
-            plans = loaded
-            For Each item In results
-                Dim plan = item.Plan
-                If plan Is Nothing Then
-                    failures.Add(item.Source, item.ErrorText)
-                    Diagnostics.EventInfo("Puhastaja probleem", item.Source & Environment.NewLine & item.ErrorText)
-                    Dim index = grid.Rows.Add(Path.GetFileName(item.Source), Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, item.ErrorText)
-                    grid.Rows(index).DefaultCellStyle.ForeColor = Color.Firebrick
-                Else
-                    Diagnostics.EventInfo("Puhastaja analüüs", plan.SourcePath & "; alguses=" & plan.OriginalCount.ToString() & "; alles=" & plan.KeptCount.ToString() & Environment.NewLine & String.Join(Environment.NewLine, plan.Warnings))
-                    Dim index = grid.Rows.Add(Path.GetFileName(plan.SourcePath), plan.OriginalCount, plan.RemovedCount, plan.KeptCount, plan.Removed("Tekst"), plan.Removed("Mõõdud"), plan.Removed("Täited"), plan.Removed("Duplikaadid"), plan.Removed("Kiht"), plan.Removed("Nullpikkus"), If(plan.KeptCount > 0, "Valmis", "Muuda valikuid"))
-                    grid.Rows(index).Tag = plan
+        Using operation = Diagnostics.BeginOperation("Jooniste puhastamise analüüs", JsonSerializer.Serialize(New With {.files = inputPaths, .options = options}))
+            Try
+                Dim results = Await Task.Run(Function()
+                                                 Dim items As New List(Of (Source As String, Plan As DxfSorter.CleaningPlan, ErrorText As String))
+                                                 For Each filename In inputPaths
+                                                     Try
+                                                         items.Add((filename, DxfSorter.DrawingCleaner.Analyze(filename, options), Nothing))
+                                                     Catch ex As Exception
+                                                         Diagnostics.Record("Puhastaja faili analüüs: " & filename, ex)
+                                                         items.Add((filename, Nothing, ex.Message))
+                                                     End Try
+                                                 Next
+                                                 Return items
+                                             End Function)
+                Dim loaded = results.Where(Function(item) item.Plan IsNot Nothing).Select(Function(item) item.Plan).ToList()
+                If updateLayers Then
+                    populating = True
+                    Try
+                        layers.Items.Clear()
+                        For Each layer In loaded.SelectMany(Function(plan) plan.Layers).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name)
+                            layers.Items.Add(layer)
+                        Next
+                    Finally
+                        populating = False
+                    End Try
                 End If
-            Next
-            summary.Text = $"{plans.Count} faili analüüsitud · {failures.Count} veaga · {plans.Sum(Function(plan) plan.RemovedCount)} objekti eemaldatakse"
-            status.Text = "Eelkontroll valmis. Salvestatakse ainult tabelis 'Valmis' failid. Väljundnimedele lisatakse '_puhas'." & Environment.NewLine & String.Join(Environment.NewLine, plans.SelectMany(Function(plan) plan.Warnings).Distinct())
-        Finally
-            SetBusy(False)
-        End Try
+                plans = loaded
+                For Each item In results
+                    Dim plan = item.Plan
+                    If plan Is Nothing Then
+                        failures.Add(item.Source, item.ErrorText)
+                        Diagnostics.EventInfo("Puhastaja probleem", item.Source & Environment.NewLine & item.ErrorText)
+                        Dim index = grid.Rows.Add(Path.GetFileName(item.Source), Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, item.ErrorText)
+                        grid.Rows(index).DefaultCellStyle.ForeColor = Color.Firebrick
+                    Else
+                        Diagnostics.EventInfo("Puhastaja analüüs", plan.SourcePath & "; alguses=" & plan.OriginalCount.ToString() & "; alles=" & plan.KeptCount.ToString() & Environment.NewLine & String.Join(Environment.NewLine, plan.Warnings))
+                        Dim index = grid.Rows.Add(Path.GetFileName(plan.SourcePath), plan.OriginalCount, plan.RemovedCount, plan.KeptCount, plan.Removed("Tekst"), plan.Removed("Mõõdud"), plan.Removed("Täited"), plan.Removed("Duplikaadid"), plan.Removed("Kiht"), plan.Removed("Nullpikkus"), If(plan.KeptCount > 0, "Valmis", "Muuda valikuid"))
+                        grid.Rows(index).Tag = plan
+                    End If
+                Next
+                summary.Text = $"{plans.Count} faili analüüsitud · {failures.Count} veaga · {plans.Sum(Function(plan) plan.RemovedCount)} objekti eemaldatakse"
+                status.Text = "Eelkontroll valmis. Salvestatakse ainult tabelis 'Valmis' failid. Väljundnimedele lisatakse '_puhas'." & Environment.NewLine & String.Join(Environment.NewLine, plans.SelectMany(Function(plan) plan.Warnings).Distinct())
+                operation.Complete(JsonSerializer.Serialize(New With {.successful_files = plans.Count, .failed_files = failures.Count, .results = plans.Select(Function(p) New With {.source = p.SourcePath, .source_sha256 = p.SourceSha256, .kept = p.KeptCount, .removed = p.Removed, .warnings = p.Warnings}).ToArray()}))
+            Finally
+                SetBusy(False)
+            End Try
+        End Using
     End Function
 
     Private Async Function ExportFilesAsync() As Task
@@ -284,37 +288,40 @@ Public Class DrawingCleanerForm
             .skipped_empty_files = plans.Where(Function(plan) plan.KeptCount = 0).Select(Function(plan) plan.SourcePath).ToArray()
         }, New JsonSerializerOptions With {.WriteIndented = True})
         SetBusy(True)
-        Try
-            Await Task.Run(Async Function()
-                               Dim written As New List(Of String)
-                               Try
-                                   For Each job In jobs
-                                       job.Plan.Export(job.Filename)
-                                       written.Add(job.Filename)
-                                       If includePdf Then
-                                           Dim pdfPath = Path.ChangeExtension(job.Filename, ".pdf")
-                                           Await CadBridge.RunWorkerAsync("print", job.Filename, pdfPath)
-                                           written.Add(pdfPath)
-                                       End If
-                                   Next
-                                   Using output As New FileStream(reportPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)
-                                       written.Add(reportPath)
-                                       Dim data = Encoding.UTF8.GetBytes(report)
-                                       output.Write(data, 0, data.Length)
-                                   End Using
-                               Catch
-                                   For Each filename In written
-                                       File.Delete(filename)
-                                   Next
-                                   Throw
-                               End Try
-                           End Function)
-            ExportedFiles.Clear() : ExportedFiles.AddRange(jobs.Select(Function(job) job.Filename))
-            exported = True
-            status.Text = $"Salvestatud {jobs.Count} puhastatud DXF-faili kausta {folder}. Algfailid säilivad." & Environment.NewLine & If(includePdf, "Salvestati ka puhtad PDF-id mõõtkavas 1:1. ", "") & "Kaasa salvestati puhastuse-aruanne.json; veaga faile ei eksporditud."
-        Finally
-            SetBusy(False)
-        End Try
+        Using operation = Diagnostics.BeginOperation("Puhastatud jooniste salvestamine", report)
+            Try
+                Await Task.Run(Async Function()
+                                   Dim written As New List(Of String)
+                                   Try
+                                       For Each job In jobs
+                                           job.Plan.Export(job.Filename)
+                                           written.Add(job.Filename)
+                                           If includePdf Then
+                                               Dim pdfPath = Path.ChangeExtension(job.Filename, ".pdf")
+                                               Await CadBridge.RunWorkerAsync("print", job.Filename, pdfPath)
+                                               written.Add(pdfPath)
+                                           End If
+                                       Next
+                                       Using output As New FileStream(reportPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+                                           written.Add(reportPath)
+                                           Dim data = Encoding.UTF8.GetBytes(report)
+                                           output.Write(data, 0, data.Length)
+                                       End Using
+                                   Catch
+                                       For Each filename In written
+                                           File.Delete(filename)
+                                       Next
+                                       Throw
+                                   End Try
+                               End Function)
+                ExportedFiles.Clear() : ExportedFiles.AddRange(jobs.Select(Function(job) job.Filename))
+                exported = True
+                status.Text = $"Salvestatud {jobs.Count} puhastatud DXF-faili kausta {folder}. Algfailid säilivad." & Environment.NewLine & If(includePdf, "Salvestati ka puhtad PDF-id mõõtkavas 1:1. ", "") & "Kaasa salvestati puhastuse-aruanne.json; veaga faile ei eksporditud."
+                operation.Complete("Aruanne=" & reportPath & Environment.NewLine & status.Text)
+            Finally
+                SetBusy(False)
+            End Try
+        End Using
     End Function
 
     Friend Async Function RunSmokeTestAsync(filename As String, folder As String) As Task

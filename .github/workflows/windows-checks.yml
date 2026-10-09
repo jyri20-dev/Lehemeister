@@ -15,6 +15,8 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Build Visual Basic solution
         run: dotnet build DxfSorter.sln -c Release
+      - name: Check runtime logging, concurrent writes and fallback folders
+        run: dotnet run --project DxfSorter.Checks -c Release -- --log-checks
       - name: Check parser and export with Estonian culture
         run: dotnet run --project DxfSorter.Checks -c Release -- Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/parser-output" et-EE
       - uses: actions/setup-python@v5
@@ -162,10 +164,26 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Windows contour repair UI test failed: $($process.ExitCode)" }
           Get-Content (Join-Path $outputFolder 'repair-ui-smoke-pass.txt')
           python DxfSorter.Checks/verify_repair.py $inputFile (Join-Path $outputFolder '3AFP9464428_parandatud.dxf')
+      - name: Verify diagnostics from published EXE and build transcript
+        shell: pwsh
+        run: |
+          $logs = @(Get-ChildItem ./publish/Logi -Filter 'cad-*.log')
+          if ($logs.Count -lt 6) { throw 'Every published EXE test must write its own session log.' }
+          $content = ($logs | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw -Encoding utf8 }) -join "`n"
+          foreach ($marker in @('Käivitamine', 'EXE=', 'Mootori väljund', 'STDERR:', 'Sulgemine', '/ ALGUS /', '/ VALMIS /', 'Kestus_ms=', 'Puhastaja faili analüüs:')) {
+            if (-not $content.Contains($marker)) { throw "Published EXE diagnostics missing: $marker" }
+          }
+          $latest = (Get-Content ./publish/Logi/viimane-logi.txt -Raw -Encoding utf8).Trim()
+          if (-not (Test-Path -LiteralPath $latest)) { throw 'Latest session marker must point to an existing log.' }
+          if (-not (Test-Path ./publish/Logi/error.log)) { throw 'Batch errors must have full exception logs.' }
+          $buildLogs = @(Get-ChildItem ./Logi -Filter 'build-*.log')
+          if ($buildLogs.Count -eq 0) { throw 'Build transcript missing.' }
+          $buildContent = Get-Content -LiteralPath $buildLogs[-1].FullName -Raw
+          if (-not $buildContent.Contains('EXE:') -or -not $buildContent.Contains('ZIP:')) { throw 'Build transcript must record resulting package paths.' }
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.2.0
+          name: DxfSorter-Windows-1.2.1
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()
@@ -173,6 +191,7 @@ jobs:
         with:
           name: windows-error-log
           path: |
+            Logi/
             publish/Logi/
             ~/AppData/Local/DxfSorter/Logi/
           if-no-files-found: ignore

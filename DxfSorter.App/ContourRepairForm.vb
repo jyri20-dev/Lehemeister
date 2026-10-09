@@ -1,5 +1,6 @@
 Imports System.Drawing
 Imports System.IO
+Imports System.Text.Json
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
 Imports DxfSorter
@@ -125,28 +126,31 @@ Public Class ContourRepairForm
         Dim filename = source.Text
         Dim options As New RepairOptions With {.MaximumGap = CDbl(gap.Value), .JoinTolerance = CDbl(precision.Value), .LayerName = If(layer.SelectedIndex > 0, CStr(layer.SelectedItem), Nothing)}
         SetBusy(True)
-        Try
-            filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename)
-            source.Text = filename
-            plan = Await Task.Run(Function() ContourRepair.Analyze(filename, options))
-            Diagnostics.EventInfo("Kontuuride kontroll", filename & "; lahtisi otsi=" & plan.OpenEndpointsBefore.ToString() & "; pärast=" & plan.OpenEndpointsAfter.ToString() & "; harunevaid=" & plan.BranchEndpoints.ToString() & "; toetamata=" & plan.UnsupportedEntities.ToString())
-            If updateLayers Then
-                populating = True
-                Try
-                    For Each layerName As String In plan.Layers : layer.Items.Add(layerName) : Next
-                Finally
-                    populating = False
-                End Try
-            End If
-            For i = 0 To plan.Bridges.Count - 1
-                grid.Rows.Add(i + 1, plan.Bridges(i).Layer, plan.Bridges(i).Length.ToString("0.########"))
-            Next
-            canvas.Plan = plan
-            summary.Text = $"Lahtisi otsi: {plan.OpenEndpointsBefore} → {plan.OpenEndpointsAfter}. Lisatakse {plan.Bridges.Count} ühendusjoont. Harunevaid otsi: {plan.BranchEndpoints}; toetamata objekte: {plan.UnsupportedEntities}." & Environment.NewLine & "Ühikud: " & plan.Units & ". Vajuta ühenduse reale, et vahet suurendada."
-            saveButton.Text = If(plan.OpenEndpointsAfter > 0 OrElse plan.BranchEndpoints > 0, "Salvesta osaline parandus", "Salvesta parandatud DXF")
-        Finally
-            SetBusy(False)
-        End Try
+        Using operation = Diagnostics.BeginOperation("Kontuuride analüüs", JsonSerializer.Serialize(New With {.source = filename, .options = options}))
+            Try
+                filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename)
+                source.Text = filename
+                plan = Await Task.Run(Function() ContourRepair.Analyze(filename, options))
+                Diagnostics.EventInfo("Kontuuride kontroll", filename & "; lahtisi otsi=" & plan.OpenEndpointsBefore.ToString() & "; pärast=" & plan.OpenEndpointsAfter.ToString() & "; harunevaid=" & plan.BranchEndpoints.ToString() & "; toetamata=" & plan.UnsupportedEntities.ToString())
+                If updateLayers Then
+                    populating = True
+                    Try
+                        For Each layerName As String In plan.Layers : layer.Items.Add(layerName) : Next
+                    Finally
+                        populating = False
+                    End Try
+                End If
+                For i = 0 To plan.Bridges.Count - 1
+                    grid.Rows.Add(i + 1, plan.Bridges(i).Layer, plan.Bridges(i).Length.ToString("0.########"))
+                Next
+                canvas.Plan = plan
+                summary.Text = $"Lahtisi otsi: {plan.OpenEndpointsBefore} → {plan.OpenEndpointsAfter}. Lisatakse {plan.Bridges.Count} ühendusjoont. Harunevaid otsi: {plan.BranchEndpoints}; toetamata objekte: {plan.UnsupportedEntities}." & Environment.NewLine & "Ühikud: " & plan.Units & ". Vajuta ühenduse reale, et vahet suurendada."
+                saveButton.Text = If(plan.OpenEndpointsAfter > 0 OrElse plan.BranchEndpoints > 0, "Salvesta osaline parandus", "Salvesta parandatud DXF")
+                operation.Complete(summary.Text & Environment.NewLine & "Algfaili SHA256=" & plan.SourceSha256 & Environment.NewLine & "Ühendused=" & JsonSerializer.Serialize(plan.Bridges))
+            Finally
+                SetBusy(False)
+            End Try
+        End Using
     End Function
     Private Async Function SaveAsync() As Task
         If busy OrElse plan Is Nothing Then Return
@@ -154,13 +158,16 @@ Public Class ContourRepairForm
         Dim current = plan
         Dim filename = Path.Combine(destination.Text, Path.GetFileNameWithoutExtension(source.Text) & "_parandatud.dxf")
         SetBusy(True)
-        Try
-            Await Task.Run(Sub() current.Export(filename))
-            summary.Text = "Salvestatud " & filename & Environment.NewLine & "Kaasa salvestati parandus.json aruanne. Algfail säilib."
-            plan = Nothing
-        Finally
-            SetBusy(False)
-        End Try
+        Using operation = Diagnostics.BeginOperation("Kontuuride paranduse salvestamine", JsonSerializer.Serialize(New With {.source = source.Text, .source_sha256 = current.SourceSha256, .output = filename, .maximum_gap = current.MaximumGap, .join_tolerance = current.JoinTolerance, .layer = current.SelectedLayer, .bridges = current.Bridges.Count}))
+            Try
+                Await Task.Run(Sub() current.Export(filename))
+                summary.Text = "Salvestatud " & filename & Environment.NewLine & "Kaasa salvestati parandus.json aruanne. Algfail säilib."
+                operation.Complete(summary.Text)
+                plan = Nothing
+            Finally
+                SetBusy(False)
+            End Try
+        End Using
     End Function
     Friend Async Function RunSmokeTestAsync(filename As String, folder As String) As Task
         source.Text = filename : destination.Text = folder

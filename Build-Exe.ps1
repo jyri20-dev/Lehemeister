@@ -7,8 +7,32 @@ param(
 $ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
 $createdOutput = $null
+$transcribing = $false
+$buildLog = $null
 
 try {
+    $logFolders = @(
+        (Join-Path $projectRoot 'Logi'),
+        (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'DxfSorter/Logi')
+    )
+    foreach ($logFolder in $logFolders) {
+        try {
+            $null = New-Item -ItemType Directory -Path $logFolder -Force
+            $logName = 'build-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + "-$PID-" + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '.log'
+            $buildLog = Join-Path $logFolder $logName
+            Start-Transcript -Path $buildLog -NoClobber | Out-Null
+            $transcribing = $true
+            break
+        } catch {
+            $buildLog = $null
+        }
+    }
+    if ($transcribing) {
+        Write-Host "Build log: $buildLog"
+        Write-Host "Source folder: $projectRoot"
+    } else {
+        Write-Warning 'Could not start the build log. Build output is still available in this console.'
+    }
     if (-not $SkipStepEngine -and $env:OS -ne 'Windows_NT') {
         throw 'The complete STEP package must be built on Windows. Use -SkipStepEngine for a DXF-only cross-publish.'
     }
@@ -112,4 +136,8 @@ try {
         Write-Host "Partial output was preserved for diagnosis: $createdOutput"
     }
     exit 1
+} finally {
+    if ($transcribing) {
+        try { Stop-Transcript | Out-Null } catch { Write-Warning 'Could not finish the build transcript.' }
+    }
 }

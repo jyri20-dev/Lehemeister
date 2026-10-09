@@ -2,6 +2,10 @@ Imports System.IO
 Imports System.Globalization
 Module Program
     Sub Main(args As String())
+        If args.Length = 1 AndAlso args(0) = "--log-checks" Then
+            DiagnosticLogRegression.Run()
+            Return
+        End If
         If args.Length = 3 AndAlso args(0) = "--native-prepare" Then
             If Not DxfSorter.NativeDxfPreparation.TryPrepareFlatNormals(args(1), args(2)) Then Throw New Exception("Joonis vajab üldist mootoriga ettevalmistust.")
             Console.WriteLine("PASS: täpne ettevalmistus ilma välise mootorita.")

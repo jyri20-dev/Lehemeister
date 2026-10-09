@@ -98,7 +98,7 @@ Koostamine ja eraldamine on kontrollitud Linuxi pilvekeskkonnas; Windowsi graafi
 
 DXF-i laadimine kasutab taustal ainult failitee koopiat; failivalimise dialoog ja tabeli uuendamine jäävad kasutajaliidese lõime. Tabel täidetakse konkreetsete väärtustega. Vigase faili järel puhastatakse tabel, salvestamine keelatakse ning uut faili saab valida. Töötlemise ajal akna sulgemine ootab töö lõppu.
 
-Veateate korral näidatakse põhjust ning logi asukohta: `%LOCALAPPDATA%\DxfSorter\error.log`. Logi sisaldab versiooni ja erindi üksikasju. Algse kasutaja kirjeldatud Windowsi krahhi täpset põhjust pole ilma vealogita kinnitatud; Linuxi kontrollis sama näidisfail krahhi ei tekitanud.
+Veateate korral näidatakse põhjust ning tegeliku logi asukohta. Praegune versioon kasutab EXE kõrval olevat `Logi` kausta või varukausta `%LOCALAPPDATA%\DxfSorter\Logi`. Logi sisaldab versiooni ja erindi üksikasju.
 
 Windowsi EXE pakib kaasa ka vajalikud kohalikud DLL-id. Uus `.github/workflows/windows-checks.yml` koostab programmi Windowsis ning kontrollib avaldatud EXE-ga päris Windows Forms akent: 90 detaili kuvamine, vigase faili käsitlemine, uus laadimine ja 90 faili eksport. Windowsi testi tulemust vaata GitHubi **Actions** lehelt.
 
@@ -257,3 +257,9 @@ FreeCAD + SheetMetal lahtivoltimise juures on vaikimisi märkimata valik **Salve
 STEP-i lehtmetallivihje on geomeetriline abi, mitte lubadus et iga detail on lahtivolditav. Üksik tahkis, konstantne paksus, sobiv lähtepind, paigaldatud FreeCAD/SheetMetal ja kontrollitud K-tegur on jätkuvalt vajalikud. Kui 3D-fail muutub pärast pindade analüüsi, tuleb pinnad uuesti leida.
 
 [GitHubi teegid, uurimistulemused ja järgmised võimalikud täiendused](docs/dwg-dxf-research-20261009.md).
+
+## Versioon 1.2.1: EXE töölogi ja koostamise logi
+
+Valmis EXE salvestab automaatselt oma `Logi` kausta käivitamise info, tööetappide alguse/lõpu ja kestuse, valitud seaded, analüüsi tulemused, väljundfailide asukohad ning mootorite täieliku `STDOUT`/`STDERR` väljundi. Ka puhastaja üksikute failide vead säilivad koos tehnilise veajäljega. Peaaknas on **Ava logid**; kirjutuskeelu korral kasutatakse kasutaja kohalikku varukausta.
+
+`Build-Exe.cmd` tekitab lisaks lähtekoodi juurde `Logi/build-...log`, mis salvestab EXE koostamise ja pakkimise konsooliväljundi. Töölogi tekib ka siis, kui kasutad ainult valmis EXE-t. [Logide sisu ja asukohad](docs/logging.md).

@@ -7,6 +7,10 @@ Module Program
             DiagnosticReportRegression.Run()
             Return
         End If
+        If args.Length = 2 AndAlso args(0) = "--prep-checks" Then
+            PrepLibraryRegression.Run(args(1))
+            Return
+        End If
         If args.Length = 3 AndAlso args(0) = "--native-prepare" Then
             If Not DxfSorter.NativeDxfPreparation.TryPrepareFlatNormals(args(1), args(2)) Then Throw New Exception("Joonis vajab üldist mootoriga ettevalmistust.")
             Console.WriteLine("PASS: täpne ettevalmistus ilma välise mootorita.")

@@ -1,13 +1,16 @@
 Imports System.Globalization
 Imports System.IO
 Imports System.Text.Json
+Imports System.Diagnostics
 Imports System.Threading
+Imports System.Threading.Tasks
 Imports Logger = FinestSteelCalculator.App.Wpf.AppLogger
 
 ' DrawingPrep (Calculaatori 2.7.27 puhastaja teek) korrastaja sillast: mõõtkava, leht, vaated, hoiatus ja aruande plokk.
 ' Testjoonised kirjutab DrawingPrep.Regression --write-prep-fixtures (sünteetilised, ACadSharp).
 ' Silla otsustusloogika (tekstid, hoiatus, aruanne) on kontrollitud käsitsi koostatud tulemustega, ilma fikstuurideta;
-' vead, ajapiir ja katkestus ning logi läbiviik on kontrollitud päris failidega.
+' vead, ajapiir ja katkestus ning logi läbiviik on kontrollitud päris failidega. Mahajäetud töö (ajapiir suurel failil)
+' ja mõõtkava põhjused aruandes on kontrollitud sünteetiliste failidega.
 Module PrepLibraryRegression
     Public Sub Run(fixtures As String)
         Dim workspacesBefore = WorkspaceFolders()
@@ -18,7 +21,7 @@ Module PrepLibraryRegression
             Require(r.SheetFrame AndAlso r.TitleBlocks >= 1, name & ": leheraam ja kirjanurk peavad olema leitud")
             Require(r.ViewCandidates <= 1, name & ": ühe vaatega joonisel ei tohi olla vaate valikut")
             Require(r.ScaleText = "✔ ×6", name & ": mõõtkava tekst, sai " & r.ScaleText)
-            Require(r.DimensionRemovalWarning() IsNot Nothing, name & ": mõõtude eemaldamine kaotab ×6 tõendi, hoiatus puudub")
+            Require(r.DimensionRemovalWarning() IsNot Nothing AndAlso r.DimensionRemovalWarning().Contains("mõõtkava ×6"), name & ": mõõtude eemaldamine kaotab ×6 tõendi, hoiatus puudub või ei nimeta mõõtkava sõnadega")
         Next
         Dim views = DxfSorter.DrawingPrepAnalysis.Analyze(Path.Combine(fixtures, "three-views.dwg"))
         Require(views.ViewCandidates = 3, "three-views.dwg: 3 sarnast vaadet, sai " & views.ViewCandidates.ToString() & " " & views.ErrorText)
@@ -55,17 +58,33 @@ Module PrepLibraryRegression
         SheetTextTable()
         WarningTable()
         ReportTable()
+        RowWarningTable()
+        ScaleReasonChecks(fixtures)
+        InputAndTimeoutChecks(fixtures)
         TimeoutAndCancelChecks(fixtures)
-        Dim leftovers = WorkspaceFolders()
-        leftovers.ExceptWith(workspacesBefore)
+        AbandonedWorkChecks(fixtures)
+        ' Mahajäetud töö koristab oma kausta alles pärast lõppu: oota, kuni see on tehtud.
+        Dim leftovers = WaitForWorkspaces(workspacesBefore)
         Require(leftovers.Count = 0, "analüüs jättis ajutised kaustad alles: " & String.Join(", ", leftovers))
-        Console.WriteLine("PASS: DrawingPrep korrastaja sillas: ×6 DWG/DXF, raam, kirjanurk, 3 vaadet, teadmata mõõtkava, PDF '—', viga, aruande plokk, logi läbiviik (" & fixtureChecks.ToString(CultureInfo.InvariantCulture) & " logirida), otsustustabelid, ajapiir, katkestus.")
+        Console.WriteLine("PASS: DrawingPrep korrastaja sillas: ×6 DWG/DXF, raam, kirjanurk, 3 vaadet, teadmata ja eeldatud mõõtkava, mõõtkava vastuolu põhjus aruandes, PDF '—', viga, tühi tee, aruande plokk, logi läbiviik (" & fixtureChecks.ToString(CultureInfo.InvariantCulture) & " logirida), otsustustabelid, rea hoiatus, ajapiir (ka mahajäetud töö), katkestus.")
     End Sub
 
     ' Silla ajutised kaustad (DxfSorter-DrawingPrep\<guid>): pärast analüüsi (ka vea, ajapiiri ja katkestuse korral) ei tohi ükski alles olla.
     Private Function WorkspaceFolders() As HashSet(Of String)
         Dim root = Path.Combine(Path.GetTempPath(), "DxfSorter-DrawingPrep")
         Return If(Directory.Exists(root), New HashSet(Of String)(Directory.GetDirectories(root), StringComparer.OrdinalIgnoreCase), New HashSet(Of String)(StringComparer.OrdinalIgnoreCase))
+    End Function
+
+    ' Mahajäetud töö koristab oma kausta alles pärast lõppu (kuni minut); tagastab kaustad, mis siis veel alles on.
+    Private Function WaitForWorkspaces(before As HashSet(Of String)) As HashSet(Of String)
+        Dim clock = Stopwatch.StartNew()
+        Dim leftovers As HashSet(Of String)
+        Do
+            leftovers = WorkspaceFolders()
+            leftovers.ExceptWith(before)
+            If leftovers.Count = 0 OrElse clock.Elapsed > TimeSpan.FromSeconds(60) Then Return leftovers
+            Thread.Sleep(50)
+        Loop
     End Function
 
     ' Logi-sink: seadmine/lugemine käib läbi silla, silla enda veateated jõuavad sink'i ja eelmine sink taastatakse.
@@ -113,7 +132,7 @@ Module PrepLibraryRegression
             logged.Clear()
 
             ' Ajapiiri haru logib samuti (muidu jääb kadunud analüüs logis nähtamatuks).
-            Dim timedOut = DxfSorter.DrawingPrepAnalysis.Analyze(Path.Combine(fixtures, "scale6.dxf"), TimeSpan.Zero)
+            Dim timedOut = DxfSorter.DrawingPrepAnalysis.Analyze(Path.Combine(fixtures, "scale6.dxf"), ExpiredAtOnce)
             Require(timedOut.ScaleState = "Error" AndAlso timedOut.ErrorDetail Is Nothing, "ajapiir: olek peab olema Error ja ErrorDetail tühi, sai " & timedOut.ScaleState & " " & timedOut.ErrorDetail)
             Require(logged.Count = 1 AndAlso logged(0).StartsWith("Puhastaja: ", StringComparison.Ordinal) AndAlso logged(0).Contains("scale6.dxf") AndAlso logged(0).Contains("katkestati"), "ajapiir: logis peab olema Puhastaja rida failinime ja sõnaga katkestati, sai " & String.Join(" | ", logged))
             total += logged.Count
@@ -202,6 +221,8 @@ Module PrepLibraryRegression
     Private Sub ExpectWarning(label As String, r As DxfSorter.DrawingPrepResult, Optional contains As String = Nothing)
         Dim text = r.DimensionRemovalWarning()
         Require(text IsNot Nothing, "hoiatus " & label & ": hoiatus peab olema")
+        ' Kuvasümbolid kuuluvad tabeli veergu, mitte lausesse.
+        Require(Not text.Contains("✔") AndAlso Not text.Contains("⚠") AndAlso Not text.Contains("✖"), "hoiatus " & label & ": lauses ei tohi olla kuvasümboleid, sai '" & text & "'")
         If contains IsNot Nothing Then Require(text.Contains(contains), "hoiatus " & label & ": tekstis peab olema '" & contains & "', sai '" & text & "'")
     End Sub
 
@@ -222,14 +243,14 @@ Module PrepLibraryRegression
         ExpectNoWarning("Ok ×6 ilma tõenditeta", Make("Ok", 6, 0))
         ExpectNoWarning("Unknown ilma tõenditeta", Make("Unknown"))
         ExpectNoWarning("Assumed ilma tõenditeta", Make("Assumed", 1, 0))
-        ExpectWarning("Ok ×6", Make("Ok", 6, 2, True, 1, 0), "✔ ×6")
+        ExpectWarning("Ok ×6", Make("Ok", 6, 2, True, 1, 0), "mõõtkava ×6")
         ExpectWarning("Ok ×0,5", Make("Ok", 0.5, 1, True, 1, 0), "×0,5")
-        ExpectWarning("Ok ilma mõõtkavata", Make("Ok", Nothing, 1, True, 1, 0), "✔ ×?")
-        ExpectWarning("Check ×1", Make("Check", 1, 2, True, 1, 0), "⚠ kontrolli ×1")
-        ExpectWarning("Check ilma mõõtkavata", Make("Check", Nothing, 1, True, 1, 0), "⚠ kontrolli")
-        ExpectWarning("Assumed ×1 tõenditega", Make("Assumed", 1, 1, True, 1, 0), "⚠ ×1 eeldatud")
-        ExpectWarning("Conflict", Make("Conflict", Nothing, 2, True, 1, 0), "✖ vastuolu")
-        ExpectWarning("Unknown tõenditega", Make("Unknown", Nothing, 1, True, 1, 0), "✖ teadmata")
+        ExpectWarning("Ok ilma mõõtkavata", Make("Ok", Nothing, 1, True, 1, 0), "mõõtkava ×?")
+        ExpectWarning("Check ×1", Make("Check", 1, 2, True, 1, 0), "mõõtkava vajab kontrolli (×1)")
+        ExpectWarning("Check ilma mõõtkavata", Make("Check", Nothing, 1, True, 1, 0), "mõõtkava vajab kontrolli.")
+        ExpectWarning("Assumed ×1 tõenditega", Make("Assumed", 1, 1, True, 1, 0), "mõõtkava ×1 on eeldatud")
+        ExpectWarning("Conflict", Make("Conflict", Nothing, 2, True, 1, 0), "mõõtkava on vastuolus")
+        ExpectWarning("Unknown tõenditega", Make("Unknown", Nothing, 1, True, 1, 0), "mõõtkava on teadmata")
         ' Mitu sarnast vaadet annab hoiatuse ka siis, kui mõõtkava on Ok ×1 või tõendeid pole.
         ExpectWarning("2 vaadet, Ok ×1", Make("Ok", 1, 2, True, 1, 2), "2 sarnast mõõdetud vaadet")
         ExpectWarning("3 vaadet, tõendeid pole", Make("Unknown", Nothing, 0, True, 1, 3), "3 sarnast mõõdetud vaadet")
@@ -251,11 +272,149 @@ Module PrepLibraryRegression
         Require(JsonSerializer.Serialize(warned.ToReport()).Contains("""warnings"":[""one"",""two""]"), "aruanne: hoiatused peavad järgnema")
     End Sub
 
+    ' Kavand 4.1: hoiatus tabeli real ainult siis, kui rida on kasutatav, "Eemalda mõõdud" on sees ja plaan eemaldab tegelikult mõõte.
+    Private Sub RowWarningTable()
+        Dim six = Make("Ok", 6, 2, True, 1, 0)
+        Dim expected = six.DimensionRemovalWarning()
+        Require(expected IsNot Nothing, "rea hoiatus: ×6 tõendiga joonisel peab hoiatus olema")
+        Require(six.RowDimensionWarning(5, True, 3) = expected, "rea hoiatus: kasutatav rida, mõõdud sees ja eemaldatavad: hoiatus peab olema")
+        Require(six.RowDimensionWarning(0, True, 3) Is Nothing, "rea hoiatus: 'Muuda valikuid' real (alles 0) hoiatust ei tohi olla, sest faili ei salvestata")
+        Require(six.RowDimensionWarning(5, False, 3) Is Nothing, "rea hoiatus: 'Eemalda mõõdud' väljas: hoiatust ei tohi olla")
+        Require(six.RowDimensionWarning(5, True, 0) Is Nothing, "rea hoiatus: plaan ei eemalda ühtegi mõõtu: hoiatust ei tohi olla")
+        Require(Make("Ok", 1, 2, True, 1, 0).RowDimensionWarning(5, True, 3) Is Nothing, "rea hoiatus: Ok ×1 joonisel pole midagi kaotada")
+        Dim views = Make("Ok", 6, 4, True, 1, 3)
+        Require(views.RowDimensionWarning(1, True, 1) = views.DimensionRemovalWarning() AndAlso views.RowDimensionWarning(0, True, 1) Is Nothing, "rea hoiatus: mitme vaatega joonis järgib samu reegleid")
+    End Sub
+
+    Private Function Reasons(r As DxfSorter.DrawingPrepResult, part As String) As Integer
+        Return r.Warnings.Where(Function(w) w.Contains(part)).Count()
+    End Function
+
+    ' Aruande mõõtkava on see, mida tabel näitab (eeldatud = 1), ja mõõtkava põhjused jõuavad hoiatustesse ühe korra.
+    Private Sub ScaleReasonChecks(fixtures As String)
+        Dim assumed = DxfSorter.DrawingPrepAnalysis.Analyze(Path.Combine(fixtures, "assumed.dxf"))
+        Require(assumed.ScaleState = "Assumed" AndAlso assumed.Evidence = 0, "assumed.dxf: mõõtkava peab olema eeldatud ja tõenditeta, sai " & assumed.ScaleState & " " & assumed.ErrorText)
+        Require(assumed.Scale.HasValue AndAlso Math.Abs(assumed.Scale.Value - 1) < 0.000001 AndAlso assumed.ScaleText = "⚠ ×1 eeldatud", "assumed.dxf: tabel näitab ×1 eeldatud, aruande mõõtkava peab olema 1, sai " & If(assumed.Scale.HasValue, assumed.Scale.Value.ToString(CultureInfo.InvariantCulture), "puudub"))
+        Dim assumedReport = JsonSerializer.Serialize(assumed.ToReport())
+        Require(assumedReport.Contains("""scale_state"":""Assumed"",""scale"":1,"), "assumed.dxf: aruandes peab olema ""scale"":1, sai " & assumedReport)
+        Require(assumed.DimensionRemovalWarning() Is Nothing, "assumed.dxf: mõõtudeta joonisel pole midagi kaotada")
+
+        Dim conflict = DxfSorter.DrawingPrepAnalysis.Analyze(Path.Combine(fixtures, "conflict.dxf"))
+        Require(conflict.ScaleState = "Conflict" AndAlso conflict.Evidence > 0 AndAlso Not conflict.Scale.HasValue, "conflict.dxf: mõõtkava peab olema vastuolus, tõenditega ja ilma mõõtkavata, sai " & conflict.ScaleState & " " & conflict.ErrorText)
+        Require(Reasons(conflict, "erineva mõõtkava") = 1, "conflict.dxf: mõõtkava põhjus peab olema hoiatustes täpselt üks kord, sai " & String.Join(" | ", conflict.Warnings))
+        Require(conflict.Warnings.Distinct().Count() = conflict.Warnings.Count, "conflict.dxf: hoiatused ei tohi korduda, sai " & String.Join(" | ", conflict.Warnings))
+        Dim conflictReport = conflict.ToReport()
+        Require(DirectCast(conflictReport("warnings"), IEnumerable(Of String)).Any(Function(w) w.Contains("erineva mõõtkava")) AndAlso JsonSerializer.Serialize(conflictReport).Contains("""scale"":null"), "conflict.dxf: aruandes peab olema mõõtkava põhjus ja ""scale"":null")
+        Dim conflictWarning = conflict.DimensionRemovalWarning()
+        Require(conflictWarning IsNot Nothing AndAlso conflictWarning.Contains("mõõtkava on vastuolus"), "conflict.dxf: mõõtude eemaldamise hoiatus peab ütlema sõnadega 'mõõtkava on vastuolus', sai '" & conflictWarning & "'")
+
+        Dim six = DxfSorter.DrawingPrepAnalysis.Analyze(Path.Combine(fixtures, "scale6.dxf"))
+        Require(six.Warnings.Distinct().Count() = six.Warnings.Count, "scale6.dxf: hoiatused ei tohi korduda, sai " & String.Join(" | ", six.Warnings))
+    End Sub
+
+    ' Tühi tee, kehtetu ajapiir ja ajapiiri tekst: silla leping on "ei viska erindit", ajapiir <= 0 tähendab vaikimisi ajapiiri.
+    Private Sub InputAndTimeoutChecks(fixtures As String)
+        For Each missing In New String() {Nothing, "", "   "}
+            Dim r = DxfSorter.DrawingPrepAnalysis.Analyze(missing)
+            Require(r.ScaleState = "Error" AndAlso r.ErrorText = "faili tee puudub" AndAlso Not r.TimedOut AndAlso r.SourcePath = "", "tühi tee '" & If(missing, "Nothing") & "': peab andma Error-tulemuse 'faili tee puudub', sai " & r.ScaleState & " " & r.ErrorText)
+            Require(r.ScaleText = "analüüs ebaõnnestus" AndAlso r.SheetText = "—" AndAlso r.DimensionRemovalWarning() Is Nothing, "tühi tee: rida näitab 'analüüs ebaõnnestus' ja hoiatust ei ole")
+            Require(Not DxfSorter.DrawingPrepAnalysis.IsAnalyzable(missing), "IsAnalyzable: tühi tee ei tohi olla analüüsitav")
+        Next
+        Dim defaultLimit = DxfSorter.DrawingPrepAnalysis.DefaultTimeout
+        Require(DxfSorter.DrawingPrepAnalysis.EffectiveTimeout(Nothing) = defaultLimit, "ajapiir puudub: vaikimisi ajapiir")
+        For Each invalid In New TimeSpan() {TimeSpan.Zero, TimeSpan.FromSeconds(-5), Timeout.InfiniteTimeSpan}
+            Require(DxfSorter.DrawingPrepAnalysis.EffectiveTimeout(invalid) = defaultLimit, "ajapiir " & invalid.ToString() & ": peab tähendama vaikimisi ajapiiri")
+        Next
+        Require(DxfSorter.DrawingPrepAnalysis.EffectiveTimeout(TimeSpan.FromSeconds(30)) = TimeSpan.FromSeconds(30), "ajapiir 30 s jääb samaks")
+        Require(DxfSorter.DrawingPrepAnalysis.EffectiveTimeout(TimeSpan.MaxValue) = TimeSpan.FromHours(24), "liiga pikk ajapiir piiratakse ööpäevaga")
+        ' Kehtetu ajapiir ei tohi analüüsi katkestada ega viskada: fail analüüsitakse vaikimisi ajapiiriga.
+        For Each invalid In New TimeSpan() {TimeSpan.Zero, TimeSpan.FromSeconds(-5), Timeout.InfiniteTimeSpan, TimeSpan.MaxValue}
+            Dim r = DxfSorter.DrawingPrepAnalysis.Analyze(Path.Combine(fixtures, "scale6.dxf"), invalid)
+            Require(r.ScaleState = "Ok" AndAlso Not r.TimedOut, "ajapiir " & invalid.ToString() & ": analüüs peab õnnestuma, sai " & r.ScaleState & " " & r.ErrorText)
+        Next
+        ' Ajapiiri tekst: täisminutid minutites, alla minuti sekundites, alla sekundi millisekundites.
+        Dim expected As New Dictionary(Of TimeSpan, String) From {
+            {TimeSpan.FromMinutes(3), "3 min"}, {TimeSpan.FromMinutes(1), "1 min"}, {TimeSpan.FromMinutes(120), "120 min"},
+            {TimeSpan.FromSeconds(90), "90 s"}, {TimeSpan.FromSeconds(30), "30 s"}, {TimeSpan.FromSeconds(1), "1 s"}, {TimeSpan.FromMilliseconds(200), "200 ms"},
+            {TimeSpan.FromTicks(1), "1 ms"}
+        }
+        For Each item In expected
+            Dim actual = DxfSorter.DrawingPrepAnalysis.TimeoutText(item.Key)
+            Require(actual = item.Value, "ajapiiri tekst " & item.Key.ToString() & ": oodatud '" & item.Value & "', sai '" & actual & "'")
+        Next
+    End Sub
+
+    ' Suur fail: sünteetilise joonise koopia, millele on lisatud palju lahtisi jooni (lugemine võtab sekundeid); poison = vigane rida lõpus, mille lugeja leiab alles pärast ajapiiri.
+    Private Function WriteLargeDxf(source As String, target As String, extraLines As Integer, poison As Boolean) As String
+        Dim lines = File.ReadAllLines(source).ToList()
+        Dim entities = lines.FindIndex(Function(line) line.Trim() = "ENTITIES")
+        Dim endsection = lines.FindIndex(entities, Function(line) line.Trim() = "ENDSEC")
+        Require(entities >= 0 AndAlso endsection > entities, "suur DXF: ENTITIES-sektsiooni ei leitud failist " & source)
+        Dim extra As New List(Of String)
+        For i = 0 To extraLines - 1
+            Dim x = (5000 + (i Mod 500) * 3).ToString(CultureInfo.InvariantCulture), y = (5000 + (i \ 500) * 3).ToString(CultureInfo.InvariantCulture)
+            Dim x2 = (5001 + (i Mod 500) * 3).ToString(CultureInfo.InvariantCulture), y2 = (5001 + (i \ 500) * 3).ToString(CultureInfo.InvariantCulture)
+            extra.AddRange({"  0", "LINE", "  8", "0", " 10", x, " 20", y, " 30", "0", " 11", x2, " 21", y2, " 31", "0"})
+        Next
+        If poison Then extra.AddRange({"abc", "LINE"})
+        ' Ridade "  0" enne ENDSEC-i jääb lisatud ridade järele.
+        lines.InsertRange(endsection - 1, extra)
+        File.WriteAllLines(target, lines)
+        Return target
+    End Function
+
+    ' M3: lugejad (netDxf, ACadSharp) ei kontrolli tühistust. Ajapiir peab ootamise lõpetama ka siis, kui töö käib edasi, ja mahajäetud töö viga ei tohi jääda jälgimata.
+    Private Sub AbandonedWorkChecks(fixtures As String)
+        Dim scratch = Path.Combine(Path.GetTempPath(), "prep-checks-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(scratch)
+        Dim handler As EventHandler(Of UnobservedTaskExceptionEventArgs) = Nothing
+        Dim unobserved As New List(Of String)
+        Try
+            Dim large = WriteLargeDxf(Path.Combine(fixtures, "scale6.dxf"), Path.Combine(scratch, "suur.dxf"), 30000, False)
+            Dim poisoned = WriteLargeDxf(Path.Combine(fixtures, "scale6.dxf"), Path.Combine(scratch, "suur-vigane.dxf"), 30000, True)
+            Dim limit = TimeSpan.FromMilliseconds(100)
+            ' Suur terve fail: kogu analüüs võtab sekundeid, ajapiir 100 ms peab rea tagastama ajapiiri tulemusena, mitte ootama töö lõppu (Ok).
+            Dim timedOut = DxfSorter.DrawingPrepAnalysis.Analyze(large, limit)
+            Require(timedOut.TimedOut AndAlso timedOut.ScaleState = "Error" AndAlso timedOut.ErrorText = "analüüs katkestati (ajapiir 100 ms)", "suur fail: ajapiir 100 ms peab lõpetama ootamise, sai " & timedOut.ScaleState & " " & timedOut.ErrorText)
+            ' Vigane fail: lugeja kukub pärast ajapiiri; see erind peab olema jälgitud (muidu UnobservedTaskException).
+            Dim before = WorkspaceFolders()
+            For i = 1 To 3
+                GC.Collect() : GC.WaitForPendingFinalizers()
+            Next
+            handler = Sub(sender As Object, e As UnobservedTaskExceptionEventArgs)
+                          SyncLock unobserved
+                              unobserved.Add(e.Exception.GetBaseException().Message)
+                          End SyncLock
+                          e.SetObserved()
+                      End Sub
+            AddHandler TaskScheduler.UnobservedTaskException, handler
+            Dim abandoned = DxfSorter.DrawingPrepAnalysis.Analyze(poisoned, limit)
+            Require(abandoned.TimedOut AndAlso abandoned.ScaleState = "Error", "vigane suur fail: ajapiir 100 ms peab lõpetama ootamise enne lugeja viga, sai " & abandoned.ScaleState & " " & abandoned.ErrorText)
+            Dim leftovers = WaitForWorkspaces(before)
+            Require(leftovers.Count = 0, "vigane suur fail: mahajäetud töö ajutine kaust peab pärast töö lõppu kaduma, alles: " & String.Join(", ", leftovers))
+            For i = 1 To 5
+                GC.Collect() : GC.WaitForPendingFinalizers()
+                Thread.Sleep(20)
+            Next
+            SyncLock unobserved
+                Require(unobserved.Count = 0, "mahajäetud töö viga jäi jälgimata (UnobservedTaskException): " & String.Join(" | ", unobserved))
+            End SyncLock
+        Finally
+            If handler IsNot Nothing Then RemoveHandler TaskScheduler.UnobservedTaskException, handler
+            Try
+                Directory.Delete(scratch, True)
+            Catch ex As IOException
+            Catch ex As UnauthorizedAccessException
+            End Try
+        End Try
+    End Sub
+
     ' Ajapiir annab rea, kasutaja katkestus väljub erindina (silla leping: ei viska erindit, v.a kasutaja katkestus).
     Private Sub TimeoutAndCancelChecks(fixtures As String)
         Dim source = Path.Combine(fixtures, "scale6.dxf")
-        Dim timedOut = DxfSorter.DrawingPrepAnalysis.Analyze(source, TimeSpan.Zero)
+        Dim timedOut = DxfSorter.DrawingPrepAnalysis.Analyze(source, ExpiredAtOnce)
         Require(timedOut.ScaleState = "Error" AndAlso timedOut.ErrorText IsNot Nothing AndAlso timedOut.ErrorText.Contains("katkestati"), "ajapiir: oodatud Error ja 'katkestati', sai " & timedOut.ScaleState & " " & timedOut.ErrorText)
+        Require(timedOut.ErrorText = "analüüs katkestati (ajapiir 1 ms)", "ajapiir: põhjus nimetab ajapiiri, sai '" & timedOut.ErrorText & "'")
         ' Kavand 5: ajapiiri ületamisel on rea tekst 'analüüs katkestati (ajapiir)'; põhjus (koos minutitega) on ErrorText-is ja aruande 'error' väljal.
         Require(timedOut.TimedOut AndAlso timedOut.ScaleText = "analüüs katkestati (ajapiir)", "ajapiir: ajapiiri tunnus ja mõõtkava veeru tekst, sai " & timedOut.TimedOut.ToString() & " " & timedOut.ScaleText)
         Using timedOutReport = JsonSerializer.SerializeToDocument(timedOut.ToReport())
@@ -265,7 +424,7 @@ Module PrepLibraryRegression
         Require(timedOut.DimensionRemovalWarning() Is Nothing AndAlso timedOut.SheetText = "—", "ajapiir: tulemust ei tohi analüüsituks pidada")
         Using stopped As New CancellationTokenSource()
             stopped.Cancel()
-            For Each limit In New TimeSpan?() {Nothing, TimeSpan.Zero}
+            For Each limit In New TimeSpan?() {Nothing, ExpiredAtOnce}
                 Dim thrown As OperationCanceledException = Nothing
                 Dim returned As DxfSorter.DrawingPrepResult = Nothing
                 Try
@@ -273,12 +432,15 @@ Module PrepLibraryRegression
                 Catch ex As OperationCanceledException
                     thrown = ex
                 End Try
-                Require(thrown IsNot Nothing, "kasutaja katkestus (ajapiir " & If(limit.HasValue, "0", "vaikimisi") & "): peab väljuma OperationCanceledException, sai " & If(returned Is Nothing, "-", returned.ScaleState & " " & returned.ErrorText))
+                Require(thrown IsNot Nothing, "kasutaja katkestus (ajapiir " & If(limit.HasValue, "aegunud", "vaikimisi") & "): peab väljuma OperationCanceledException, sai " & If(returned Is Nothing, "-", returned.ScaleState & " " & returned.ErrorText))
             Next
         End Using
         Dim after = DxfSorter.DrawingPrepAnalysis.Analyze(source)
         Require(after.ScaleState = "Ok", "pärast katkestust peab analüüs edasi töötama, sai " & after.ScaleState & " " & after.ErrorText)
     End Sub
+
+    ' Alla millisekundi pikkune ajapiir on kohe läbi (TimeSpan.Zero tähendab vaikimisi ajapiiri).
+    Private ReadOnly ExpiredAtOnce As TimeSpan = TimeSpan.FromTicks(1)
 
     Private Sub Require(condition As Boolean, message As String)
         If Not condition Then Throw New Exception(message)

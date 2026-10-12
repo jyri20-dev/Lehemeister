@@ -2,6 +2,7 @@ Imports System.Globalization
 Imports System.IO
 Imports System.Text.Json
 Imports System.Threading
+Imports System.Threading.Tasks
 Imports FinestSteelCalculator.App.Wpf
 Imports FinestSteelCalculator.App.Wpf.Services
 
@@ -60,13 +61,30 @@ Public Class DrawingPrepResult
         End Get
     End Property
 
+    ''' <summary>Mõõtkava olek lauses sõnadega (hoiatuse tekstis ei ole kuvasümboleid ✔/⚠/✖, mis on mõeldud ainult tabeli veerule).</summary>
+    Private Function ScaleSentence() As String
+        Select Case ScaleState
+            Case "Ok" : Return "Mõõdud näitavad mõõtkava ×" & Factor() & "."
+            Case "Assumed" : Return "Joonise mõõtkava ×1 on eeldatud."
+            Case "Check" : Return "Joonise mõõtkava vajab kontrolli" & If(Scale.HasValue, " (×" & Factor() & ")", "") & "."
+            Case "Conflict" : Return "Joonise mõõtkava on vastuolus."
+            Case Else : Return "Joonise mõõtkava on teadmata."
+        End Select
+    End Function
+
     ''' <summary>Hoiatus, kui mõõtude eemaldamine kaotaks Calculaatori jaoks mõõtkava või vaate tõendi; Nothing, kui kaotada pole midagi.</summary>
     Public Function DimensionRemovalWarning() As String
         If Not Analysed Then Return Nothing
         If ViewCandidates > 1 Then Return $"Joonisel on {ViewCandidates} sarnast mõõdetud vaadet. Mõõtude eemaldamisel ei saa vaadet hiljem mõõtude järgi valida; Calculaatori jaoks kasuta algfaili või jäta mõõdud alles."
         If Evidence <= 0 Then Return Nothing
         If ScaleState = "Ok" AndAlso Scale.HasValue AndAlso Math.Abs(Scale.Value - 1) < 0.000001 Then Return Nothing
-        Return $"Mõõdud näitavad mõõtkava {ScaleText}. Mõõtude eemaldamisel kaob see tõend ja Calculaator loeb joonise mõõtkavas 1:1; kasuta Calculaatori jaoks algfaili või jäta mõõdud alles."
+        Return ScaleSentence() & " Mõõtude eemaldamisel kaob mõõtkava tõend ja Calculaator loeb joonise mõõtkavas 1:1; kasuta Calculaatori jaoks algfaili või jäta mõõdud alles."
+    End Function
+
+    ''' <summary>Hoiatus tabeli real: ainult siis, kui rida on kasutatav (alles jääb geomeetriat), "Eemalda mõõdud" on sees ja see plaan eemaldab tegelikult mõõte.</summary>
+    Public Function RowDimensionWarning(keptCount As Integer, removeDimensions As Boolean, removedDimensions As Integer) As String
+        If keptCount <= 0 OrElse Not removeDimensions OrElse removedDimensions <= 0 Then Return Nothing
+        Return DimensionRemovalWarning()
     End Function
 
     Public Function ToReport() As Dictionary(Of String, Object)
@@ -89,6 +107,7 @@ End Class
 Public NotInheritable Class DrawingPrepAnalysis
     Public Const SourceCommit As String = "bb7107b"
     Public Shared ReadOnly DefaultTimeout As TimeSpan = TimeSpan.FromMinutes(3)
+    Private Shared ReadOnly MaxTimeout As TimeSpan = TimeSpan.FromHours(24)
 
     Private Sub New()
     End Sub
@@ -104,22 +123,46 @@ Public NotInheritable Class DrawingPrepAnalysis
     End Property
 
     Public Shared Function IsAnalyzable(path As String) As Boolean
+        If String.IsNullOrWhiteSpace(path) Then Return False
         Dim extension = IO.Path.GetExtension(path)
         Return extension.Equals(".dxf", StringComparison.OrdinalIgnoreCase) OrElse extension.Equals(".dwg", StringComparison.OrdinalIgnoreCase)
     End Function
 
-    ''' <summary>Analüüsib algfaili (DXF/DWG) Calculaatori puhastajaga. Ei viska erindit (v.a kasutaja katkestus): vea korral ScaleState = "Error" (lühike põhjus ErrorText-is, täisjälg ErrorDetail-is ja LogSink-is).</summary>
+    ''' <summary>Kasutatav ajapiir: puuduv, null, negatiivne või lõpmatu ajapiir tähendab vaikimisi ajapiiri, liiga pikk piiratakse ööpäevaga (CancelAfter ei võta rohkem).</summary>
+    Public Shared Function EffectiveTimeout(timeout As TimeSpan?) As TimeSpan
+        If Not timeout.HasValue OrElse timeout.Value <= TimeSpan.Zero Then Return DefaultTimeout
+        Return If(timeout.Value > MaxTimeout, MaxTimeout, timeout.Value)
+    End Function
+
+    ''' <summary>Ajapiir sõnades: täisminutid minutites, muu alla minuti sekundites ("30 s"), alla sekundi millisekundites.</summary>
+    Public Shared Function TimeoutText(limit As TimeSpan) As String
+        If limit >= TimeSpan.FromMinutes(1) AndAlso limit.Ticks Mod TimeSpan.TicksPerMinute = 0 Then Return CLng(limit.TotalMinutes).ToString(CultureInfo.InvariantCulture) & " min"
+        If limit >= TimeSpan.FromSeconds(1) Then Return CLng(Math.Ceiling(limit.TotalSeconds)).ToString(CultureInfo.InvariantCulture) & " s"
+        Return Math.Max(1L, CLng(Math.Ceiling(limit.TotalMilliseconds))).ToString(CultureInfo.InvariantCulture) & " ms"
+    End Function
+
+    ''' <summary>Analüüsib algfaili (DXF/DWG) Calculaatori puhastajaga. Ei viska erindit (v.a kasutaja katkestus): vea korral ScaleState = "Error" (lühike põhjus ErrorText-is, täisjälg ErrorDetail-is ja LogSink-is); tühi tee on samuti Error.
+    ''' Ajapiiri korral lõpetab kutsuja ootamise kohe, sest lugejad (netDxf, ACadSharp) tühistust ei kontrolli: mahajäetud töö jookseb taustal lõpuni, selle viga jälgitakse ja ajutine kaust koristatakse alles pärast selle lõppu.</summary>
     Public Shared Function Analyze(path As String, Optional timeout As TimeSpan? = Nothing, Optional cancel As CancellationToken = Nothing) As DrawingPrepResult
+        If String.IsNullOrWhiteSpace(path) Then
+            AppLogger.Log("Puhastaja", "analüüs: faili tee puudub")
+            Return New DrawingPrepResult With {.SourcePath = "", .ScaleState = "Error", .ErrorText = "faili tee puudub"}
+        End If
         If Not IsAnalyzable(path) Then Return New DrawingPrepResult With {.SourcePath = path, .ScaleState = "NotApplicable"}
+        Dim limitTime = EffectiveTimeout(timeout)
         Dim workspace = IO.Path.Combine(IO.Path.GetTempPath(), "DxfSorter-DrawingPrep", Guid.NewGuid().ToString("N"))
+        Dim work As Task(Of PreparedDrawing) = Nothing
         Using limit = CancellationTokenSource.CreateLinkedTokenSource(cancel)
-            limit.CancelAfter(If(timeout, DefaultTimeout))
+            ' Alla millisekundi pikkune ajapiir on kohe läbi (CancelAfter(0) oleks ajastatud, mitte kohene).
+            If limitTime < TimeSpan.FromMilliseconds(1) Then limit.Cancel() Else limit.CancelAfter(limitTime)
             Try
                 Dim request As New Dictionary(Of String, Object) From {{"input", path}, {"layers", ""}, {"join_tolerance", 0.1}}
-                Dim drawing = DrawingPreparationService.AnalyzeAsync(request, workspace, limit.Token).GetAwaiter().GetResult()
+                work = DrawingPreparationService.AnalyzeAsync(request, workspace, limit.Token)
+                ' WaitAsync lõpetab ootamise ajapiiril ja katkestusel ka siis, kui lugeja ise tühistust ei kontrolli.
+                Dim drawing = work.WaitAsync(limit.Token).GetAwaiter().GetResult()
                 Return FromDrawing(path, drawing)
             Catch ex As OperationCanceledException When Not cancel.IsCancellationRequested
-                Dim reason = "analüüs katkestati (ajapiir " & CInt(If(timeout, DefaultTimeout).TotalMinutes).ToString(CultureInfo.InvariantCulture) & " min)"
+                Dim reason = "analüüs katkestati (ajapiir " & TimeoutText(limitTime) & ")"
                 AppLogger.Log("Puhastaja", IO.Path.GetFileName(path) & ": " & reason)
                 Return New DrawingPrepResult With {.SourcePath = path, .ScaleState = "Error", .ErrorText = reason, .TimedOut = True}
             Catch ex As Exception When TypeOf ex IsNot OperationCanceledException
@@ -129,14 +172,36 @@ Public NotInheritable Class DrawingPrepAnalysis
                 AppLogger.Log("Puhastaja", IO.Path.GetFileName(path) & ": veajälg" & Environment.NewLine & detail)
                 Return New DrawingPrepResult With {.SourcePath = path, .ScaleState = "Error", .ErrorText = ex.Message, .ErrorDetail = detail}
             Finally
-                Try
-                    If Directory.Exists(workspace) Then Directory.Delete(workspace, True)
-                Catch ex As IOException
-                Catch ex As UnauthorizedAccessException
-                End Try
+                Release(work, workspace)
             End Try
         End Using
     End Function
+
+    ''' <summary>Koristab ajutise kausta. Lõpetanud töö korral kohe; pooleli (mahajäetud) töö korral alles pärast selle lõppu, sest see võib veel kausta kirjutada.
+    ''' Mahajäetud töö viga loetakse välja, et see ei jääks jälgimata (UnobservedTaskException), nagu DwgConversionService teeb.</summary>
+    Private Shared Sub Release(work As Task, workspace As String)
+        If work Is Nothing OrElse work.IsCompleted Then
+            Observe(work)
+            DeleteWorkspace(workspace)
+            Return
+        End If
+        work.ContinueWith(Sub(finished As Task)
+                              Observe(finished)
+                              DeleteWorkspace(workspace)
+                          End Sub, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default)
+    End Sub
+
+    Private Shared Sub Observe(work As Task)
+        If work IsNot Nothing AndAlso work.IsFaulted Then GC.KeepAlive(work.Exception)
+    End Sub
+
+    Private Shared Sub DeleteWorkspace(workspace As String)
+        Try
+            If Directory.Exists(workspace) Then Directory.Delete(workspace, True)
+        Catch ex As IOException
+        Catch ex As UnauthorizedAccessException
+        End Try
+    End Sub
 
     Private Shared Function FromDrawing(path As String, drawing As PreparedDrawing) As DrawingPrepResult
         Dim warnings As New List(Of String)
@@ -145,10 +210,18 @@ Public NotInheritable Class DrawingPrepAnalysis
             warnings.AddRange(stored.EnumerateArray().Select(Function(w) w.GetString()).Where(Function(w) Not String.IsNullOrWhiteSpace(w)))
         End If
         Dim decision = drawing.Scale
+        ' Mõõtkava põhjused (Check/Conflict/Unknown) aruandesse; sama tekst ei kordu.
+        If decision IsNot Nothing Then
+            For Each reason In decision.Warnings
+                If Not String.IsNullOrWhiteSpace(reason) AndAlso Not warnings.Contains(reason, StringComparer.Ordinal) Then warnings.Add(reason)
+            Next
+        End If
+        ' Aruande mõõtkava on see, mida tabel näitab: eeldatud korral ×1 (EffectiveScale), teadmata ja vastuolu korral puudub.
+        Dim effective = If(decision Is Nothing, 0.0, decision.EffectiveScale)
         Return New DrawingPrepResult With {
             .SourcePath = path,
             .ScaleState = If(decision Is Nothing, "Unknown", decision.State.ToString()),
-            .Scale = decision?.Scale,
+            .Scale = If(effective > 0, CType(effective, Double?), Nothing),
             .Evidence = If(decision Is Nothing, 0, decision.Evidence),
             .SheetFrame = drawing.Sheet.HasValue,
             .TitleBlocks = drawing.TitleBlocks.Count,

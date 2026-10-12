@@ -124,6 +124,13 @@ sealed class DwgViewChoiceChecks : ICleanerSection
         check(unmeasured.Scale is { State: DwgScaleState.Assumed } && unmeasured.ScaleFactor == 0 && unmeasured.SizeText.StartsWith("eeldatud") && unmeasured.SizeText.Contains("150 × 45")
               && holes.ViewCandidates.Where(v => v.Dimensions == 3).All(v => Near(v.ScaleFactor, 1) && !v.SizeText.StartsWith("eeldatud") && !v.SizeText.Contains("?")),
             $"V2b: the unmeasured view of a millimetre file has no measured scale (×1 is only assumed, size \"{unmeasured.SizeText}\"), the measured ones keep ×1 and their real size");
+        // DrawingPrep: the service half of the original third V2b check (the row's yellow, unticked state is left out with the row model: ../../SOURCE.md)
+        var chosenGap = Analyze(gap, Path.Combine(dir, "w-gap-choice"));
+        DrawingContourSelection.ChooseView(chosenGap, 1);
+        string gapChoice = chosenGap.Stats["main_view_choice"].GetString() ?? "";
+        check(!chosenGap.ViewChoiceOpen && chosenGap.ViewChosenByOperator && Near(Selected(chosenGap).Width, 150, .01) && Near(Selected(chosenGap).Height, 45, .01)
+              && gapChoice.Contains("mõõtkava ×1 on eeldatud") && gapChoice.Contains("vaade 2/3"),   // the sentence of the ScaleAssumed branch; SizeText alone also starts with "eeldatud"
+            $"V2b: choosing that view gives its 150 × 45 geometry and the decision says the scale is assumed ({gapChoice})");
 
         var scales = Analyze(mixed, Path.Combine(dir, "w-mixed"));
         check(scales.ViewCandidates.Count == 3 && scales.ViewCandidates.Select(v => Math.Round(v.ScaleFactor, 3)).SequenceEqual(new[] { 1.0, 2.0, 1.0 })

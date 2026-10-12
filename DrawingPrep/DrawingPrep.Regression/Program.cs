@@ -10,6 +10,7 @@ using netDxf.Entities;
 // DrawingPrep T2: --cleaner-checks ja --write-prep-fixtures (vt Cleaner/); ilma liputa jookseb Calculaatori DXF-impordi komplekt nagu originaalis.
 if (args.Length == 1 && args[0] == "--cleaner-checks") return CleanerChecks.Run();
 if (args.Length == 2 && args[0] == "--write-prep-fixtures") return PrepFixtures.Write(args[1]);
+if (args.Length > 0 && args[0].StartsWith("--", StringComparison.Ordinal)) { Console.Error.WriteLine("Tundmatu lipp või puudulikud argumendid: " + string.Join(' ', args)); return 2; }
 
 // Testarvuti kasutajaprofiili server.json ei tohi teste serverirežiimi lülitada: olematu tee = kohalik režiim.
 Environment.SetEnvironmentVariable("CALCULAATOR_SERVER_JSON", System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"calculaator-test-{Guid.NewGuid():N}", "server.json"));

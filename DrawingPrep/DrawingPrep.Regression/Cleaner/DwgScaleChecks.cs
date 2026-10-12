@@ -36,6 +36,7 @@ sealed class DwgScaleChecks : ICleanerSection
             MassCheck(check, dir);
             DamagedFiles(check, dir);
             DamagedReasons(check, dir);
+            LockedDxfFiles(check, dir);
         }
         finally { try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }
@@ -474,5 +475,38 @@ sealed class DwgScaleChecks : ICleanerSection
                 "T11b: an unknown failure keeps the general Estonian sentence (damaged or unsupported objects) and no library text (" + unknown + ")");
         }
         finally { DwgConversionService.ChildExecutable = oldExecutable; }
+    }
+
+    // ── T12d: DXF files that are open in a CAD program (2.7.27 viimistlus), service level ──
+    /// <summary>The original T12d runs four DXF files through the batch cleaner window. DrawingPrep: the same two special files through
+    /// <see cref="DrawingPreparationService.AnalyzeAsync"/> without the window: one that a CAD program holds open for writing (it lets others read) is cleaned like
+    /// any other, one that the other program really locks (share mode none) is refused with the one clear Estonian message (../../SOURCE.md, T5).</summary>
+    void LockedDxfFiles(Action<bool, string> check, string dir)
+    {
+        string Dxf(string name)
+        {
+            var doc = NewDoc();
+            PartView(doc, 1, 100, 50);
+            SheetWithTitleBlock(doc, 1);
+            string path = Path.Combine(dir, name + ".dxf");
+            DxfWriter.Write(path, doc, false, null, (_, _) => { });
+            return path;
+        }
+        string ordinary = Dxf("t12d-a"), cad = Dxf("t12d-cad"), locked = Dxf("t12d-locked");
+        var free = Analyze(ordinary, Path.Combine(dir, "w-t12d-a"));
+        PreparedDrawing? held = null;
+        Exception? heldFailure;
+        using (new FileStream(cad, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))         // the CAD program: write access, others may read
+            heldFailure = Fails(() => { held = Analyze(cad, Path.Combine(dir, "w-t12d-cad")); return null; });
+        check(heldFailure == null && held != null && Near(Selected(held).Width, 100, .01) && Near(Selected(held).Height, 50, .01) && State(held) == State(free) && Near(ScaleOf(held) ?? 0, ScaleOf(free) ?? -1)
+              && held.Contours.Count(c => c.Selected) == free.Contours.Count(c => c.Selected),
+            heldFailure != null ? $"T12d: a DXF that a CAD program holds open for writing is cleaned like any other ({heldFailure.GetType().Name}: {heldFailure.Message})"
+                : $"T12d: a DXF that a CAD program holds open for writing is cleaned like any other: {Selected(held!).Width:0.##} × {Selected(held!).Height:0.##} mm, scale ×{ScaleOf(held!)}, state {State(held!)}");
+
+        Exception? failure;
+        using (new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None))      // a program that excludes every reader
+            failure = Fails(() => Analyze(locked, Path.Combine(dir, "w-t12d-locked")));
+        check(failure is DrawingFileLockedException && failure.Message == DrawingFileLockedException.MessageEt && !failure.Message.Contains("process cannot access") && failure.InnerException is IOException,
+            $"T12d: the DXF that is really locked is refused with the one clear message and nothing else ({failure?.GetType().Name}: {failure?.Message})");
     }
 }

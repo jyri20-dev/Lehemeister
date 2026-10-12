@@ -32,6 +32,8 @@ Module PrepLibraryRegression
         Require(pdf.ScaleState = "NotApplicable" AndAlso pdf.ScaleText = "—" AndAlso pdf.DimensionRemovalWarning() Is Nothing, "PDF-i ei analüüsita (—)")
         Dim missing = DxfSorter.DrawingPrepAnalysis.Analyze(Path.Combine(fixtures, "puudub.dxf"))
         Require(missing.ScaleState = "Error" AndAlso Not String.IsNullOrEmpty(missing.ErrorText), "puuduv fail annab vea, mitte erindi")
+        Require(Not missing.TimedOut AndAlso missing.ScaleText = "analüüs ebaõnnestus", "puuduv fail: ajapiiri tunnust ei tohi olla ja rea tekst on 'analüüs ebaõnnestus', sai " & missing.TimedOut.ToString() & " " & missing.ScaleText)
+        Require(Not DxfSorter.DrawingPrepAnalysis.Analyze(Path.Combine(fixtures, "scale6.dxf")).TimedOut, "terve joonis: ajapiiri tunnust ei tohi olla")
         Dim report = JsonSerializer.Serialize(DxfSorter.DrawingPrepAnalysis.Analyze(Path.Combine(fixtures, "scale6.dxf")).ToReport())
         For Each key In {"""library"":""DrawingPrep""", """library_source_commit"":""bb7107b""", """scale_state"":""Ok""", """scale"":6", """sheet_frame"":true", """view_candidates"":"}
             Require(report.Contains(key), "aruande plokis puudub " & key & ": " & report)
@@ -155,6 +157,8 @@ Module PrepLibraryRegression
         ExpectScaleText("NotApplicable", Nothing, "—")
         ExpectScaleText("Error", Nothing, "analüüs ebaõnnestus")
         ExpectScaleText("Error", 6, "analüüs ebaõnnestus")
+        Dim timeoutText = New DxfSorter.DrawingPrepResult With {.ScaleState = "Error", .ErrorText = "analüüs katkestati (ajapiir 3 min)", .TimedOut = True}.ScaleText
+        Require(timeoutText = "analüüs katkestati (ajapiir)", "ScaleText Error + ajapiir: oodatud 'analüüs katkestati (ajapiir)', sai '" & timeoutText & "'")
         ExpectScaleText("Ok", 6, "✔ ×6")
         ExpectScaleText("Ok", 1, "✔ ×1")
         ExpectScaleText("Ok", 2.5, "✔ ×2,5")
@@ -252,7 +256,12 @@ Module PrepLibraryRegression
         Dim source = Path.Combine(fixtures, "scale6.dxf")
         Dim timedOut = DxfSorter.DrawingPrepAnalysis.Analyze(source, TimeSpan.Zero)
         Require(timedOut.ScaleState = "Error" AndAlso timedOut.ErrorText IsNot Nothing AndAlso timedOut.ErrorText.Contains("katkestati"), "ajapiir: oodatud Error ja 'katkestati', sai " & timedOut.ScaleState & " " & timedOut.ErrorText)
-        Require(timedOut.ScaleText = "analüüs ebaõnnestus", "ajapiir: mõõtkava veeru tekst, sai " & timedOut.ScaleText)
+        ' Kavand 5: ajapiiri ületamisel on rea tekst 'analüüs katkestati (ajapiir)'; põhjus (koos minutitega) on ErrorText-is ja aruande 'error' väljal.
+        Require(timedOut.TimedOut AndAlso timedOut.ScaleText = "analüüs katkestati (ajapiir)", "ajapiir: ajapiiri tunnus ja mõõtkava veeru tekst, sai " & timedOut.TimedOut.ToString() & " " & timedOut.ScaleText)
+        Using timedOutReport = JsonSerializer.SerializeToDocument(timedOut.ToReport())
+            Dim reportedError As JsonElement
+            Require(timedOutReport.RootElement.TryGetProperty("error", reportedError) AndAlso reportedError.GetString() = timedOut.ErrorText, "ajapiir: aruande 'error' peab sisaldama põhjust, sai " & timedOutReport.RootElement.GetRawText())
+        End Using
         Require(timedOut.DimensionRemovalWarning() Is Nothing AndAlso timedOut.SheetText = "—", "ajapiir: tulemust ei tohi analüüsituks pidada")
         Using stopped As New CancellationTokenSource()
             stopped.Cancel()

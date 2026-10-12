@@ -21,6 +21,8 @@ Public Class DrawingPrepResult
     Public Property ErrorText As String
     ''' <summary>Ootamatu vea täisjälg (tüüp, teade, sisemised erindid, veajälg) logi jaoks; tabelisse ja aruandesse ei lähe. Ajapiiri korral Nothing.</summary>
     Public Property ErrorDetail As String
+    ''' <summary>Analüüs katkestati ajapiiri tõttu (ScaleState = Error ja ErrorText on ajapiiri põhjus); tabelis kuvatakse see eraldi reana, kasutaja katkestus ei jõua siia (väljub erindina).</summary>
+    Public Property TimedOut As Boolean
 
     Private ReadOnly Property Analysed As Boolean
         Get
@@ -36,7 +38,7 @@ Public Class DrawingPrepResult
         Get
             Select Case ScaleState
                 Case "NotApplicable" : Return "—"
-                Case "Error" : Return "analüüs ebaõnnestus"
+                Case "Error" : Return If(TimedOut, "analüüs katkestati (ajapiir)", "analüüs ebaõnnestus")
                 Case "Ok" : Return "✔ ×" & Factor()
                 Case "Assumed" : Return "⚠ ×1 eeldatud"
                 Case "Check" : Return "⚠ kontrolli" & If(Scale.HasValue, " ×" & Factor(), "")
@@ -119,7 +121,7 @@ Public NotInheritable Class DrawingPrepAnalysis
             Catch ex As OperationCanceledException When Not cancel.IsCancellationRequested
                 Dim reason = "analüüs katkestati (ajapiir " & CInt(If(timeout, DefaultTimeout).TotalMinutes).ToString(CultureInfo.InvariantCulture) & " min)"
                 AppLogger.Log("Puhastaja", IO.Path.GetFileName(path) & ": " & reason)
-                Return New DrawingPrepResult With {.SourcePath = path, .ScaleState = "Error", .ErrorText = reason}
+                Return New DrawingPrepResult With {.SourcePath = path, .ScaleState = "Error", .ErrorText = reason, .TimedOut = True}
             Catch ex As Exception When TypeOf ex IsNot OperationCanceledException
                 ' Tabelisse läheb ainult lühike põhjus; tüüp, sisemised erindid ja veajälg jäävad logisse (ja ErrorDetail-i), muidu ei saa kliendijoonise ootamatut viga diagnoosida.
                 Dim detail = ex.ToString()

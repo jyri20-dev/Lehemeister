@@ -292,7 +292,8 @@ Public Class DrawingCleanerForm
                         ShowPrepError(grid.Rows(index), item.Prep)
                     Else
                         Diagnostics.EventInfo("Puhastaja analüüs", plan.SourcePath & "; alguses=" & plan.OriginalCount.ToString() & "; alles=" & plan.KeptCount.ToString() & Environment.NewLine & String.Join(Environment.NewLine, plan.Warnings))
-                        Dim warning = If(options.RemoveDimensions AndAlso item.Prep IsNot Nothing, item.Prep.DimensionRemovalWarning(), Nothing)
+                        ' Hoiatus ainult kasutataval real (alles jääb geomeetriat), kui 'Eemalda mõõdud' on sees ja see plaan eemaldab tegelikult mõõte.
+                        Dim warning = If(item.Prep IsNot Nothing, item.Prep.RowDimensionWarning(plan.KeptCount, options.RemoveDimensions, plan.Removed("Mõõdud")), Nothing)
                         Dim index = grid.Rows.Add(Path.GetFileName(plan.SourcePath), plan.OriginalCount, plan.RemovedCount, plan.KeptCount, plan.Removed("Tekst"), plan.Removed("Mõõdud"), plan.Removed("Täited"), plan.Removed("Duplikaadid"), plan.Removed("Kiht"), plan.Removed("Nullpikkus"), item.Prep?.ScaleText, item.Prep?.SheetText, If(plan.KeptCount > 0, If(warning Is Nothing, "Valmis", "Valmis · ⚠ mõõdud"), "Muuda valikuid"))
                         grid.Rows(index).Tag = plan
                         ShowPrepError(grid.Rows(index), item.Prep)

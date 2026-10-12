@@ -4,13 +4,15 @@ Calculaatori 2.7.27 joonisepuhastaja kood (Calculaatori repo, commit `bb7107b`).
 
 Reeglid:
 - Faili muudetakse ainult koos kontrolliga (`DrawingPrep.Regression` või `DxfSorter.Checks --prep-checks`) ja muudatuse kirjeldusega allpool.
-- Pärast muudatust: `./DrawingPrep/Test-DrawingPrepSource.ps1 -Update` (PowerShell 5.1 või 7). CI kontrollib räsid igal push'il.
+- Muudetud faili veerg „Muudetud“ muuda enne `ei` → `jah (Mx)` (või `(Tx)`) ja kirjelda muudatus allpool jaotises „Muudatused Calculaatori koodis“. Alles siis: `./DrawingPrep/Test-DrawingPrepSource.ps1 -Update` (PowerShell 5.1 või 7). Skript keeldub (exit 1, tabelit ei kirjutata), kui „ei“-rea fail on muutunud, või kui tabeli fail puudub või failil pole tabelis rida. CI kontrollib räsid igal push'il.
+- Uue faili korral lisa tabelisse rida räsiga `-` ja jooksuta siis `-Update`. Tabelis peavad olema kõik teegi ja testide `.cs`- ja `.csproj`-failid ning kõik `examples/` failid.
 - Räsi = SHA256 faili sisust, millest on eemaldatud CR (reavahetuse kujust sõltumatu).
 
 ## Failid
 
 | Teegi fail | Calculaatori fail | SHA256 | Muudetud |
 |---|---|---|---|
+| `DrawingPrep.Core/DrawingPrep.Core.csproj` | — | `eb16722c085346a5cf9dee025103e0c1bbeb6e49151db7246048a99421f8a677` | uus (E1) |
 | `DrawingPrep.Core/AppLogger.cs` | — | `92e679c4bd234ba783bb140e3ace6235b700db0e2ded256f7cea067837470d10` | uus (M3) |
 | `DrawingPrep.Core/Core/ContourGeometry.cs` | `src/Calculaator.Core/Geometry/ContourGeometry.cs` | `099b476c699eb68845af841291a30fb9c7831ba85e4bdaa3b24d1fe31889c495` | ei |
 | `DrawingPrep.Core/Core/ContourInfo.cs` | `src/Calculaator.Core/Models/ContourInfo.cs` | `02029479e7c37082d392a2d02fe1ca7e2d7efa311860e18b490be15b59e4870b` | ei |
@@ -48,8 +50,10 @@ Reeglid:
 | `DrawingPrep.Regression/Fixtures.cs` | `tests/Dxf.Import.Regression/Fixtures.cs` | `9c0138b66b18cd5d560cd791d5ee90a4e1b0eaa885f5f403584e9cc55572447f` | jah (T3) |
 | `DrawingPrep.Regression/LockedFileChecks.cs` | `tests/Dxf.Import.Regression/LockedFileChecks.cs` | `c11a4fab6df280b1b975f53f869ba9949153d54b58d38bb8cfb65fba2ef280e6` | ei |
 | `DrawingPrep.Regression/Program.cs` | `tests/Dxf.Import.Regression/Program.cs` | `235bd4816367db1ec18e87a0af88aff6b93b1f694d4d6786d1cd8fdd756bc6d0` | jah (T1, T2, T3) |
+| `DrawingPrep.Regression/DrawingPrep.Regression.csproj` | `tests/Dxf.Import.Regression/Dxf.Import.Regression.csproj` | `6a85fc7bd9e89262ee63fe6307188596f6050e496d43f1c7cac977ef84d32ee6` | jah (T6) |
+| `examples/drawing_preparation/sample_with_dimensions.dxf` | `examples/drawing_preparation/sample_with_dimensions.dxf` | `f4b99d3209b7a6d3e1d189d68323d2ec1018b35cd394942dce49a97d09be897f` | ei |
 
-Lisaks (ei ole .cs-fail, seega räsikontrolli all pole): `examples/drawing_preparation/sample_with_dimensions.dxf` on Calculaatori sama nimega fail (`examples/drawing_preparation/`), muutmata. Sünteetiline ezdxf-iga loodud 100×100 joonis, kliendiandmeid selles ei ole. `DrawingPrep.Regression` kopeerib selle jooksu ajal fikstuuride kausta.
+Tabelis on lisaks `.cs`-failidele mõlemad projektifailid ja näidisjoonis. `DrawingPrep.Core.csproj` (`uus (E1)`) on teegi projektifail: Calculaatori kolme projekti (Core, Infrastructure, App) asemel üks net8.0 teek ilma WPF-ita, paketid ACadSharp 3.8.0 ja netDxf 2023.11.10, `LangVersion 12` hoiab C# 12 ühilduvuse ja `NoWarn CA2255` vaigistab `[ModuleInitializer]` hoiatuse (`DwgConversionChild`, E3-s Worker). `examples/drawing_preparation/sample_with_dimensions.dxf` on Calculaatori sama nimega fail, muutmata (`ei`): sünteetiline ezdxf-iga loodud 100×100 joonis, kliendiandmeid selles ei ole. `DrawingPrep.Regression` kopeerib selle jooksu ajal fikstuuride kausta.
 
 ## Muudatused Calculaatori koodis
 
@@ -68,6 +72,7 @@ Lisaks (ei ole .cs-fail, seega räsikontrolli all pole): `examples/drawing_prepa
   6. T11 ja T11b: `DwgConversionService.ChildExecutable` seatakse kontrollis `null`-iks (T11b, protsessisisene läbimine) või puuduvaks teeks (T11); `ChildMemoryLimitMb`-i ei puudutata. Jäänud kontrollide ootused ja sõnumid on Calculaatori omad; T11b sõnumites on `(converter process)` / `(in this process)` asemel ainult `(in this process)`.
   7. `DwgScaleChecks.LockedDxfFiles` on **uus meetod** (`Run`-is pärast `DamagedReasons`-i) ja selle 2 kontrolli on Calculaatori T12d teenusetaseme vasted, kirjutatud uuesti: Calculaatori T12d käis rea ja `DrawingBatchPreparationWindow` kaudu, siin lähevad samad kaks erifaili (CAD-i poolt kirjutamiseks avatud DXF ja `FileShare.None` lukus DXF) otse `DrawingPreparationService.AnalyzeAsync`-i. Põhjus: ilma nendeta ei kataks miski puhastaja analüüsi teed lukus DXF-iga (`LockedFileChecks.cs` kutsub `DxfImportService`-i, `DxfDimensionScaleService`-i ja BOX-i, mitte `AnalyzeAsync`-i). Esimene kontroll: CAD-i poolt avatud DXF annab sama tulemuse kui tavaline (100 × 50 mm, sama olek ja mõõtkava, sama valitud kontuuride arv). Teine: lukus DXF annab `DrawingFileLockedException`-i (`IOException`; DWG puhul on sama teade `InvalidDataException`-is, vt T11b) teatega `DrawingFileLockedException.MessageEt`, ilma .NET ingliskeelse tekstita, algne `IOException` jääb `InnerException`-iks. Kontrollitud: tahtlik rike (`DrawingFileAccess.OpenRead` jagamisrežiim `Read` või `DrawingFileLockedException`-i teade võetud `IOException`-ilt) annab kummagi kontrolli puhul FAIL.
   8. `DwgViewChoiceChecks.Candidates`: V2b teenuse pool on jäetud (vt „Kontrollid, mida Calculaatorist üle ei toodud“, V2b). Uus `Analyze(gap, "w-gap-choice")` asendab rea `Apply`-d ja `DrawingContourSelection.ChooseView(…, 1)` rea `ChooseView(1)`-d. Kontrollitav lause on `ScaleAssumed` haru oma („mõõtkava ×1 on eeldatud“): ainult sõna „eeldatud“ ei kõlbaks, sest `SizeText` algab samuti sellega ja haru kadumine jääks märkamata (kontrollitud: haru välja lülitamine annab FAIL).
+- **T6** `DrawingPrep.Regression.csproj`: Calculaatori `tests/Dxf.Import.Regression/Dxf.Import.Regression.csproj` viitas projektile `Calculaator.Infrastructure`; siin viitab see teegile (`../DrawingPrep.Core/DrawingPrep.Core.csproj`). Lisatud `LangVersion 12` ja päritolukommentaar; `OutputType` Exe, `net8.0`, `ImplicitUsings` ja `Nullable` on samad.
 
 ## Kontrollid, mida Calculaatorist üle ei toodud
 

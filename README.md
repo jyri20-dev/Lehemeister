@@ -279,4 +279,14 @@ Logi jälgib ka akende, nuppude, valikute, sisestuste ja töötluse oleku muutum
 
 Puhastaja analüüsib iga DXF-/DWG-algfaili Calculaatori 2.7.27 puhastajaga (C# teek `DrawingPrep`) enne, kui midagi eemaldatakse. Tabelis on uued veerud **Mõõtkava** (nt `✔ ×6`, `⚠ ×1 eeldatud`, `✖ teadmata`) ja **Leht/vaated** (raam, kirjanurk, sarnaste vaadete arv). Kui „Eemalda mõõdud“ kaotaks Calculaatori jaoks mõõtkava või vaate tõendi, on real **Valmis · ⚠ mõõdud** koos selgitusega; salvestamist see ei takista. `puhastuse-aruanne.json` saab iga faili juurde ploki `analysis`. Puhastatud DXF-id ei muutu.
 
-Calculaatorisse mineva joonise jaoks kasuta algfaili või jäta mõõdud alles. Kontrollid: `dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release` (Calculaatori DXF-impordi kontrollid), `-- --cleaner-checks` ja `DxfSorter.Checks --prep-checks`. [Kavand ja järgmised etapid](docs/drawingprep-kavand.md).
+Calculaatorisse mineva joonise jaoks kasuta algfaili või jäta mõõdud alles. Kontrollid (kõik ilma akendeta):
+
+```powershell
+./DrawingPrep/Test-DrawingPrepSource.ps1                                                    # teegi failide räsid vs DrawingPrep/SOURCE.md
+dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release                         # Calculaatori DXF-impordi kontrollid
+dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release -- --cleaner-checks     # puhastaja otsustuskontrollid
+dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release -- --write-prep-fixtures prep-fixtures
+dotnet run --project DxfSorter.Checks -c Release -- --prep-checks prep-fixtures            # Visual Basicu sild (vajab eelmise käsu kausta)
+```
+
+[Kavand ja järgmised etapid](docs/drawingprep-kavand.md).

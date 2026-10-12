@@ -1,6 +1,6 @@
 # DrawingPrep: Calculaatori joonisepuhastaja korrastajas — kavand
 
-Kuupäev: 09.10.2026. Staatus: E0 ja E1 tehtud (versioon 1.3.0); E2–E4 ootel.
+Kuupäev: 09.10.2026. Staatus: E0 tehtud (CI roheline 09.10); E1 valmis (versioon 1.3.0), CI kinnitus pärast push'i; E2–E4 ootel.
 
 ## 1. Eesmärk
 
@@ -53,7 +53,7 @@ DxfSorter.sln
   1. `DrawingPreparationService.RenderPreview` (WPF-i eelvaade) on asendatud meetodiga, mis eelvaadet ei tee ega lisa hoiatust. Korrastajal on oma eelvaade.
   2. Calculaatori Pythoni varutee (`FindPython`, `AnalyzeWithWorkerAsync`) on välja lülitatud. Teek ei tohi otsida Calculaatori impordimootorit ega anda teadet „Setup-Import.cmd“.
   3. Calculaatori staatilise `AppLogger`-i asemel on teegis väike `AppLogger` (sama nimeruum ja need liikmed, mida teegi failid kasutavad). See kirjutab Calculaatoriga sama vorminguga logifaili, kui `LogFilePath` on määratud, ja annab iga rea edasi `Sink`-ile; korrastaja suunab `Sink`-i oma logisse (`Diagnostics`).
-- `SOURCE.md` sisaldab lähte-commit'i, failide vastavust (Calculaatori tee → teegi tee), iga faili SHA256 ja muudatuste loetelu. Kontrollskript `DrawingPrep/Test-DrawingPrepSource.ps1` võrdleb räsisid. CI jookseb selle läbi, nii et märkamatut muudatust teegis ei jää.
+- `SOURCE.md` sisaldab lähte-commit'i, failide vastavust (Calculaatori tee → teegi tee), iga faili SHA256 ja muudatuste loetelu. Kontrollskript `DrawingPrep/Test-DrawingPrepSource.ps1` võrdleb räsisid (kõik `.cs`- ja `.csproj`-failid ning näidisjoonis); `-Update` keeldub, kui „ei“-rea fail on muutunud. CI jookseb skripti läbi, nii et märkamatut muudatust teegis ei jää.
 
 ### 3.2 Avalik kasutus (VB-st)
 
@@ -68,7 +68,7 @@ DrawingPreparationService.AnalyzeAsync(path, …) → tulemus:
   Diagnostics  (hoiatused, toetamata objektid)
 ```
 
-Täpsed tüübinimed tulevad Calculaatori koodist (`PreparedDrawing`, `DwgScaleDecision`, `DwgScaleState`, `ViewCandidate`). VB-kood ei sõltu teegi sisemusest: kõik teegi kutsed on ühes VB-failis `DxfSorter.Core/DrawingPrepAnalysis.vb`, mis tagastab lihtsa tulemuse `DrawingPrepResult`. Sild on Core-is, et nii kasutajaliides kui ka `DxfSorter.Checks` saaksid seda kasutada ja seda saaks kontrollida ilma aknata.
+Täpsed tüübinimed tulevad Calculaatori koodist (`PreparedDrawing`, `DwgScaleDecision`, `DwgScaleState`, `ViewCandidate`). Programmikood ei sõltu teegi sisemusest: `DxfSorter.App` ja `DxfSorter.Core` kutsuvad teeki ainult VB-failist `DxfSorter.Core/DrawingPrepAnalysis.vb`, mis tagastab lihtsa tulemuse `DrawingPrepResult`. Kontrollid (`DxfSorter.Checks`) võivad teeki kasutada ka otse (nt `AppLogger`). Sild on Core-is, et nii kasutajaliides kui ka `DxfSorter.Checks` saaksid seda kasutada ja seda saaks kontrollida ilma aknata.
 
 ### 3.3 `DrawingPrep.Worker` (E3)
 
@@ -117,7 +117,7 @@ Olemasolevad väljad jäävad samaks. Analüüsi viga ei peata puhastust: kui an
 ## 5. Vigade käsitlus
 
 - Analüüs jookseb taustalõimes faili kaupa, iga fail eraldi `Try/Catch`-iga. Ühe faili viga ei peata teisi (sama põhimõte nagu puhastajas praegu).
-- Faili ajapiir on 3 minutit (Calculaatori väärtus). Ajapiiri ületamisel saab rida `analüüs katkestati (ajapiir)`. E3-s tapab ajapiir Workeri protsessi.
+- Faili ajapiir on 3 minutit (Calculaatori väärtus). Ajapiiri ületamisel saab rida `analüüs katkestati (ajapiir)` ja korrastaja lõpetab ootamise (sild ootab `WaitAsync`-iga). Lugejad (netDxf `DxfDocument.Load`, ACadSharp) tühistust ei kontrolli, seega jätkub lugemine mahajäetud ülesandena taustal, kuni see ise lõpeb: selle viga jälgitakse, ajutine kaust koristatakse alles pärast lõppu ja hanguv lugemine hoiab taustalõime kinni kuni programmi sulgemiseni. Peatada saab seda alles E3-s: ajapiir tapab Workeri protsessi.
 - Teegi logi (`[Puhastaja]` read) läheb korrastaja sessioonilogisse. Joonise teksti logisse ei kirjutata.
 - Toetamata objektid ja lugemisvead kuvatakse hoiatustena. Osalist geomeetriat ei kasutata vaikides.
 
@@ -125,10 +125,10 @@ Olemasolevad väljad jäävad samaks. Analüüsi viga ei peata puhastust: kui an
 
 | Kontroll | Sisu | Kus |
 |---|---|---|
-| `DrawingPrep.Regression` | Calculaatori `tests/Dxf.Import.Regression` muutmata kujul (355 kontrolli) + sünteetiline `sample_with_dimensions.dxf` | E1 |
+| `DrawingPrep.Regression` | Calculaatori `tests/Dxf.Import.Regression` SOURCE.md-s kirjeldatud minimaalsete muudatustega (T1–T3; 355 kontrolli) + sünteetiline `sample_with_dimensions.dxf` | E1 |
 | `DrawingPrep.Regression` lisajaotis | Calculaatori `Ui.Smoke` puhastaja teenustaseme kontrollid (DwgScaleSmoke T1–T10, DwgViewChoiceSmoke V1–V6) ilma akendeta. DWG-testfailid luuakse jooksu ajal ACadSharp 3.8.0-ga. | E1 |
-| `DxfSorter.Checks --prep-checks` | VB kutsub teeki kolme jooksu ajal loodud joonisega: 1:6 raami ja kirjanurgaga → Ok ×6, raam eemaldatud; kolm sarnast vaadet → vaate valik; ühikuta ja mõõtudeta → Unknown | E1 |
-| `Test-DrawingPrepSource.ps1` | teegi failide räsid vastavad `SOURCE.md`-le | E1 |
+| `DxfSorter.Checks --prep-checks` | VB kutsub teeki jooksu ajal loodud joonistega (`--write-prep-fixtures <kaust>`): 1:6 raami ja kirjanurgaga → Ok ×6, raam eemaldatud; kolm sarnast vaadet → vaate valik; ühikuta ja mõõtudeta → Unknown; millimeetrid ilma mõõtudeta → Assumed ×1; kaks mõõtkava samal vaatel → Conflict koos põhjusega aruandes. Lisaks otsustustabelid, ajapiir, katkestus ja suur sünteetiline DXF mahajäetud töö kontrolliks | E1 |
+| `Test-DrawingPrepSource.ps1` | teegi ja testide `.cs`- ja `.csproj`-failide ning näidisjoonise räsid vastavad `SOURCE.md`-le | E1 |
 | GitHub Actions | `DrawingPrep.Regression`, `--prep-checks` ja räsikontroll jooksevad enne Pythoni samme; testisammud jooksevad ka siis, kui mõni varasem testisamm kukkus (`if: ${{ !cancelled() }}`), nii et üks viga ei peida teisi | E0 + E1 |
 
 Kliendijooniseid repos ega testides ei kasutata. Võrdlust päris joonistega tehakse kohalikult ja tulemustest kirjutatakse repo'sse ainult kokkuvõte ilma failinimede ja mõõtudeta.
@@ -158,7 +158,7 @@ E0 ja E1 on esimene teostuskava. E2–E4 saavad eraldi kavad pärast E1 tulemust
 | `main`-i pushivad samal ajal mitu osapoolt | iga push'i eel `pull --rebase`; väikesed commit'id; uus kood uues kaustas |
 | Teegi R14-parandus sõltub ACadSharp-i sisemusest | test + räsikontroll; versiooni uuendus ainult testiga |
 | DWG loetakse E1-s UI-protsessis kaks korda (teek + puhastaja) | analüüs taustalõimes; E3-s Worker |
-| Katkine DXF võib netDxf-i hanguma panna | ajapiir; E2 eelkontroll; E3 Worker |
+| Katkine DXF võib netDxf-i hanguma panna | ajapiir lõpetab ootamise, kuid hanguv lugemine jääb taustale kuni programmi sulgemiseni; E2 eelkontroll; E3 Worker tapab protsessi |
 | Heuristikad (raam, vaated) on proovitud väikesel valimil | E1 ainult aruandev; otsus jääb operaatorile |
 
 ## 10. Lahtised küsimused

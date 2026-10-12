@@ -19,6 +19,8 @@ Public Class DrawingPrepResult
     Public Property ViewCandidates As Integer
     Public Property Warnings As IReadOnlyList(Of String) = Array.Empty(Of String)()
     Public Property ErrorText As String
+    ''' <summary>Ootamatu vea täisjälg (tüüp, teade, sisemised erindid, veajälg) logi jaoks; tabelisse ja aruandesse ei lähe. Ajapiiri korral Nothing.</summary>
+    Public Property ErrorDetail As String
 
     Private ReadOnly Property Analysed As Boolean
         Get
@@ -104,7 +106,7 @@ Public NotInheritable Class DrawingPrepAnalysis
         Return extension.Equals(".dxf", StringComparison.OrdinalIgnoreCase) OrElse extension.Equals(".dwg", StringComparison.OrdinalIgnoreCase)
     End Function
 
-    ''' <summary>Analüüsib algfaili (DXF/DWG) Calculaatori puhastajaga. Ei viska erindit (v.a kasutaja katkestus): vea korral ScaleState = "Error".</summary>
+    ''' <summary>Analüüsib algfaili (DXF/DWG) Calculaatori puhastajaga. Ei viska erindit (v.a kasutaja katkestus): vea korral ScaleState = "Error" (lühike põhjus ErrorText-is, täisjälg ErrorDetail-is ja LogSink-is).</summary>
     Public Shared Function Analyze(path As String, Optional timeout As TimeSpan? = Nothing, Optional cancel As CancellationToken = Nothing) As DrawingPrepResult
         If Not IsAnalyzable(path) Then Return New DrawingPrepResult With {.SourcePath = path, .ScaleState = "NotApplicable"}
         Dim workspace = IO.Path.Combine(IO.Path.GetTempPath(), "DxfSorter-DrawingPrep", Guid.NewGuid().ToString("N"))
@@ -115,9 +117,15 @@ Public NotInheritable Class DrawingPrepAnalysis
                 Dim drawing = DrawingPreparationService.AnalyzeAsync(request, workspace, limit.Token).GetAwaiter().GetResult()
                 Return FromDrawing(path, drawing)
             Catch ex As OperationCanceledException When Not cancel.IsCancellationRequested
-                Return New DrawingPrepResult With {.SourcePath = path, .ScaleState = "Error", .ErrorText = "analüüs katkestati (ajapiir " & CInt(If(timeout, DefaultTimeout).TotalMinutes).ToString(CultureInfo.InvariantCulture) & " min)"}
+                Dim reason = "analüüs katkestati (ajapiir " & CInt(If(timeout, DefaultTimeout).TotalMinutes).ToString(CultureInfo.InvariantCulture) & " min)"
+                AppLogger.Log("Puhastaja", IO.Path.GetFileName(path) & ": " & reason)
+                Return New DrawingPrepResult With {.SourcePath = path, .ScaleState = "Error", .ErrorText = reason}
             Catch ex As Exception When TypeOf ex IsNot OperationCanceledException
-                Return New DrawingPrepResult With {.SourcePath = path, .ScaleState = "Error", .ErrorText = ex.Message}
+                ' Tabelisse läheb ainult lühike põhjus; tüüp, sisemised erindid ja veajälg jäävad logisse (ja ErrorDetail-i), muidu ei saa kliendijoonise ootamatut viga diagnoosida.
+                Dim detail = ex.ToString()
+                AppLogger.LogException("Puhastaja", ex, IO.Path.GetFileName(path))
+                AppLogger.Log("Puhastaja", IO.Path.GetFileName(path) & ": veajälg" & Environment.NewLine & detail)
+                Return New DrawingPrepResult With {.SourcePath = path, .ScaleState = "Error", .ErrorText = ex.Message, .ErrorDetail = detail}
             Finally
                 Try
                     If Directory.Exists(workspace) Then Directory.Delete(workspace, True)

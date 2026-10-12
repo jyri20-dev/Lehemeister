@@ -372,10 +372,10 @@ Module PrepLibraryRegression
         Try
             Dim large = WriteLargeDxf(Path.Combine(fixtures, "scale6.dxf"), Path.Combine(scratch, "suur.dxf"), 30000, False)
             Dim poisoned = WriteLargeDxf(Path.Combine(fixtures, "scale6.dxf"), Path.Combine(scratch, "suur-vigane.dxf"), 30000, True)
-            Dim limit = TimeSpan.FromMilliseconds(100)
-            ' Suur terve fail: kogu analüüs võtab sekundeid, ajapiir 100 ms peab rea tagastama ajapiiri tulemusena, mitte ootama töö lõppu (Ok).
+            Dim limit = TimeSpan.FromMilliseconds(30)
+            ' Suur terve fail: kogu analüüs võtab sekundeid, ajapiir 30 ms peab rea tagastama ajapiiri tulemusena, mitte ootama töö lõppu (Ok).
             Dim timedOut = DxfSorter.DrawingPrepAnalysis.Analyze(large, limit)
-            Require(timedOut.TimedOut AndAlso timedOut.ScaleState = "Error" AndAlso timedOut.ErrorText = "analüüs katkestati (ajapiir 100 ms)", "suur fail: ajapiir 100 ms peab lõpetama ootamise, sai " & timedOut.ScaleState & " " & timedOut.ErrorText)
+            Require(timedOut.TimedOut AndAlso timedOut.ScaleState = "Error" AndAlso timedOut.ErrorText = "analüüs katkestati (ajapiir 30 ms)", "suur fail: ajapiir 30 ms peab lõpetama ootamise, sai " & timedOut.ScaleState & " " & timedOut.ErrorText)
             ' Vigane fail: lugeja kukub pärast ajapiiri; see erind peab olema jälgitud (muidu UnobservedTaskException).
             Dim before = WorkspaceFolders()
             For i = 1 To 3
@@ -389,7 +389,7 @@ Module PrepLibraryRegression
                       End Sub
             AddHandler TaskScheduler.UnobservedTaskException, handler
             Dim abandoned = DxfSorter.DrawingPrepAnalysis.Analyze(poisoned, limit)
-            Require(abandoned.TimedOut AndAlso abandoned.ScaleState = "Error", "vigane suur fail: ajapiir 100 ms peab lõpetama ootamise enne lugeja viga, sai " & abandoned.ScaleState & " " & abandoned.ErrorText)
+            Require(abandoned.TimedOut AndAlso abandoned.ScaleState = "Error", "vigane suur fail: ajapiir 30 ms peab lõpetama ootamise enne lugeja viga, sai " & abandoned.ScaleState & " " & abandoned.ErrorText)
             Dim leftovers = WaitForWorkspaces(before)
             Require(leftovers.Count = 0, "vigane suur fail: mahajäetud töö ajutine kaust peab pärast töö lõppu kaduma, alles: " & String.Join(", ", leftovers))
             For i = 1 To 5

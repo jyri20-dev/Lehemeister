@@ -1,6 +1,6 @@
 # DrawingPrep: Calculaatori joonisepuhastaja korrastajas — kavand
 
-Kuupäev: 09.10.2026. Staatus: kinnitatud kavand, teostus etappide kaupa (E0–E4).
+Kuupäev: 09.10.2026. Staatus: E0 ja E1 tehtud (versioon 1.3.0); E2–E4 ootel.
 
 ## 1. Eesmärk
 
@@ -137,7 +137,7 @@ Kliendijooniseid repos ega testides ei kasutata. Võrdlust päris joonistega teh
 
 | Etapp | Sisu | Väljund muutub? |
 |---|---|---|
-| **E0** | CI roheliseks: STEP-testi alamprotsess saab UTF-8 (`PYTHONUTF8=1`), `step_splitter.py` kirjutab stdout-i alati UTF-8-s, testisammud ei peida üksteist | ei |
+| **E0** | CI roheliseks: `step_splitter.py` ja `cad_worker.py` seadistavad stdout-i ise UTF-8-ks (`sys.stdout.reconfigure`), nii et testi alamprotsess ei sõltu helistaja `-X utf8`-st; testisammud ei peida üksteist (`if: ${{ !cancelled() }}`) | ei |
 | **E1** | `DrawingPrep.Core` + `DrawingPrep.Regression` + `--prep-checks` + räsikontroll; puhastaja tabeli veerud, hoiatus ja JSON-i `analysis` plokk; `AGENTS.md` | ei |
 | E2 | 08.10 analüüsi parandused (silt augus, kodeering, paberiruum, kihid/duplikaadid, nimed, kiirus); mõõtjooned ei tohi CAD-ettevalmistuse kaudu lõikesse jõuda; katkise DXF-i eelkontroll; `Prepared` kausta koristus | jah, vigade parandused |
 | E3 | `DrawingPrep.Worker`; režiim B „Lõikedetail“ (vaate valik, käsitsi mõõtkava, „Märgi kõik kasutatavad“ reeglid, eksport `CUT`/mm); kihid `BEND` ja `ANNOTATION`; detaili andmefail (JSON) koguse, paksuse, mõõtkava ja päritoluga | uus režiim |

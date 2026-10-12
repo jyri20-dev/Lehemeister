@@ -36,7 +36,7 @@ Visual Studio kopeerib tööskriptid ja olemasoleva mootori EXE kõrvale automaa
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. Täielik pakett sisaldab .NET-i ja CAD/PDF/STEP-mootorit koos Pythoniga; programmi kasutaja ei pea neid eraldi paigaldama. Hoia EXE ning kaasasolevad `StepTools` ja `CadTools` kaustad koos. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust. Edasised koostamised kasutavad juba seadistatud mootorit ja kontrollivad selle versioone ning importimist.
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.2.2/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist. Seejärel kontrollitakse mootorit ja pakitakse ZIP, mis võib võtta mitu minutit. Pakkimise edenemisriba ei ole koostamise viga. Oota lõplikku **ZIP:** teadet, kui soovid tervet paketti edasi anda.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.3.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist. Seejärel kontrollitakse mootorit ja pakitakse ZIP, mis võib võtta mitu minutit. Pakkimise edenemisriba ei ole koostamise viga. Oota lõplikku **ZIP:** teadet, kui soovid tervet paketti edasi anda.
 
 PowerShelli valikud:
 
@@ -75,6 +75,7 @@ Projektid:
 - `DxfSorter.Core`: DXF lugemine, detailide leidmine ja eksport, Visual Basic; DXF kirjutamiseks kasutatakse MIT litsentsiga netDxf 2023.11.10 teeki (NuGet taastab automaatselt).
 - `DxfSorter.Checks`: käsurea kontroll tegeliku DXF-joonisega.
 - `StepTools`: eraldi OpenCascade'i STEP-mootor, selle paigaldusskript ja koostustruktuuri kontrollid. Kasutajaliides jääb Visual Basicusse.
+- `DrawingPrep`: Calculaatori 2.7.27 joonisepuhastaja analüüs C# teegina (mõõtkava mõõtudest, leheraam, kirjanurk, vaated); vt [kavand](docs/drawingprep-kavand.md) ja `DrawingPrep/SOURCE.md`.
 
 ```powershell
 dotnet build DxfSorter.sln
@@ -273,3 +274,9 @@ Puhastaja loeb nüüd ka kasutaja saadetud vanemaid DWG-jooniseid otse: nullkõr
 Logi jälgib ka akende, nuppude, valikute, sisestuste ja töötluse oleku muutumist. Tekstilogi kõrval on JSONL-sündmuslogi, mis seob failitee, versiooni, toimingu tunnuse, kestuse ja vea jälje. Vigane fail ilmub kohe akna allosas teateribale, ka puhastaja taustatöö ajal. Teate klõps avab logikausta; teiste failide töötlemine jätkub.
 
 **Arendusraport (7 päeva)** loob ZIP-i algsete töölogide ning inim- ja masinloetava koondraportiga: korduvad vead, vigadega failid, kasutatud versioonid ja tööajad. Raport sobib järgmise iganädalase uuenduse kavandamiseks. Sama raporti saab luua käsuga `DxfSorter.App.exe --diagnostics-report uus-raport.zip`. [Tegevuslogi, kohe nähtavad probleemid ja raporti piirangud](docs/logging.md).
+
+## Versioon 1.3.0: mõõtkava ja vaated puhastajas (Calculaatori puhastaja)
+
+Puhastaja analüüsib iga DXF-/DWG-algfaili Calculaatori 2.7.27 puhastajaga (C# teek `DrawingPrep`) enne, kui midagi eemaldatakse. Tabelis on uued veerud **Mõõtkava** (nt `✔ ×6`, `⚠ ×1 eeldatud`, `✖ teadmata`) ja **Leht/vaated** (raam, kirjanurk, sarnaste vaadete arv). Kui „Eemalda mõõdud“ kaotaks Calculaatori jaoks mõõtkava või vaate tõendi, on real **Valmis · ⚠ mõõdud** koos selgitusega; salvestamist see ei takista. `puhastuse-aruanne.json` saab iga faili juurde ploki `analysis`. Puhastatud DXF-id ei muutu.
+
+Calculaatorisse mineva joonise jaoks kasuta algfaili või jäta mõõdud alles. Kontrollid: `dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release` (Calculaatori DXF-impordi kontrollid), `-- --cleaner-checks` ja `DxfSorter.Checks --prep-checks`. [Kavand ja järgmised etapid](docs/drawingprep-kavand.md).

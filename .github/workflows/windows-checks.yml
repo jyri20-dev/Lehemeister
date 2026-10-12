@@ -15,6 +15,23 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Build Visual Basic solution
         run: dotnet build DxfSorter.sln -c Release
+      - name: Check DrawingPrep library files against SOURCE.md
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./DrawingPrep/Test-DrawingPrepSource.ps1
+      - name: Check DrawingPrep library with the Calculaator DXF import checks
+        if: ${{ !cancelled() }}
+        run: dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release
+      - name: Check DrawingPrep cleaner decisions without windows
+        if: ${{ !cancelled() }}
+        run: dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release -- --cleaner-checks
+      - name: Check DrawingPrep from Visual Basic (scale, sheet, views, report)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release -- --write-prep-fixtures "${{ runner.temp }}/prep-fixtures"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project DxfSorter.Checks -c Release -- --prep-checks "${{ runner.temp }}/prep-fixtures"
       - name: Check runtime logging, concurrent writes and fallback folders
         if: ${{ !cancelled() }}
         run: dotnet run --project DxfSorter.Checks -c Release -- --log-checks
@@ -218,7 +235,7 @@ jobs:
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.2.2
+          name: DxfSorter-Windows-1.3.0
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

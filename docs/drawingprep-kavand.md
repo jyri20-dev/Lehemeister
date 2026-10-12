@@ -1,6 +1,6 @@
 # DrawingPrep: Calculaatori joonisepuhastaja korrastajas — kavand
 
-Kuupäev: 09.10.2026. Staatus: E0 tehtud (CI roheline 09.10); E1 valmis (versioon 1.3.0), CI kinnitus pärast push'i; E2–E4 ootel.
+Kuupäev: 09.10.2026, täiendatud 12.10.2026. Staatus: E0 ja E1 tehtud (versioon 1.3.0, CI roheline 09.10 ja 12.10); E2 ja E3 teostuses (otsused 12.10, §11); E4 ootel.
 
 ## 1. Eesmärk
 
@@ -90,7 +90,7 @@ Väike C# exe, mis teeb DWG → DXF teisenduse ja vajadusel kogu analüüsi eral
 | Mõõtkava | `✔ ×6` (Ok), `⚠ ×1 eeldatud` (Assumed), `⚠ kontrolli` (Check), `✖ vastuolu` / `✖ teadmata` (Conflict / Unknown) |
 | Leht/vaated | nt `raam, 1 kirjanurk, 1 vaade` või `3 sarnast vaadet – vali vaade` |
 
-Rea hoiatus tekib, kui „Eemalda mõõdud“ on sees ja mõõtude eemaldamine kaotaks tõendi: joonisel on mõõtkava tõendeid (≥ 1) ning mõõtkava ≠ 1 või olek ei ole Ok, või joonisel on rohkem kui üks sarnane vaade. Mõõtudeta joonisel (nt PDF-ist imporditud) hoiatust ei ole, sest kaotada pole midagi. Hoiatus ei blokeeri salvestamist.
+Rea hoiatus tekib, kui rida on salvestatav, „Eemalda mõõdud“ on sees, puhastus eemaldab sellelt joonistelt tegelikult mõõte ja mõõtude eemaldamine kaotaks tõendi: joonisel on mõõtkava tõendeid (≥ 1) ning mõõtkava ≠ 1 või olek ei ole Ok, või joonisel on rohkem kui üks sarnane vaade. Mõõtudeta joonisel (nt PDF-ist imporditud) hoiatust ei ole, sest kaotada pole midagi. Hoiatus ei blokeeri salvestamist.
 
 Analüüs tehakse ainult DXF- ja DWG-algfailile. PDF-ist, STEP-ist või IGES-ist imporditud joonise real on „—“ (mõõtkava kinnitati impordil).
 
@@ -112,7 +112,7 @@ Analüüs tehakse ainult DXF- ja DWG-algfailile. PDF-ist, STEP-ist või IGES-ist
 }
 ```
 
-Olemasolevad väljad jäävad samaks. Analüüsi viga ei peata puhastust: kui analüüs ebaõnnestub, tuleb plokki `"error"` ja tabelisse `analüüs ebaõnnestus`.
+Eeldatud mõõtkava (`Assumed`) kirjutatakse väärtusega `"scale": 1`, nagu tabelis (`⚠ ×1 eeldatud`); mõõtkava otsuse põhjused lähevad `warnings`-i. Olemasolevad väljad jäävad samaks. Analüüsi viga ei peata puhastust: kui analüüs ebaõnnestub, tuleb plokki `"error"` ja tabelisse `analüüs ebaõnnestus`.
 
 ## 5. Vigade käsitlus
 
@@ -140,10 +140,10 @@ Kliendijooniseid repos ega testides ei kasutata. Võrdlust päris joonistega teh
 | **E0** | CI roheliseks: `step_splitter.py` ja `cad_worker.py` seadistavad stdout-i ise UTF-8-ks (`sys.stdout.reconfigure`), nii et testi alamprotsess ei sõltu helistaja `-X utf8`-st; testisammud ei peida üksteist (`if: ${{ !cancelled() }}`) | ei |
 | **E1** | `DrawingPrep.Core` + `DrawingPrep.Regression` + `--prep-checks` + räsikontroll; puhastaja tabeli veerud, hoiatus ja JSON-i `analysis` plokk; `AGENTS.md` | ei |
 | E2 | 08.10 analüüsi parandused (silt augus, kodeering, paberiruum, kihid/duplikaadid, nimed, kiirus); mõõtjooned ei tohi CAD-ettevalmistuse kaudu lõikesse jõuda; katkise DXF-i eelkontroll; `Prepared` kausta koristus | jah, vigade parandused |
-| E3 | `DrawingPrep.Worker`; režiim B „Lõikedetail“ (vaate valik, käsitsi mõõtkava, „Märgi kõik kasutatavad“ reeglid, eksport `CUT`/mm); kihid `BEND` ja `ANNOTATION`; detaili andmefail (JSON) koguse, paksuse, mõõtkava ja päritoluga | uus režiim |
-| E4 | Režiimis B täpsed kaared (algsed LINE/ARC/CIRCLE valitud kontuuridel); väljundi kontroll (suletud välisääris, augud sees, raam ei ole detail); Calculaator kasutab sama teeki | |
+| E3 | `DrawingPrep.Worker`; režiim B „Lõikedetail“ (vaate valik, käsitsi mõõtkava, „Märgi kõik kasutatavad“ reeglid, eksport `CUT`/mm **täpsete kaartega**); kihid `BEND` ja `ANNOTATION` samas failis; detaili andmefail (JSON) koguse, paksuse, mõõtkava ja päritoluga | uus režiim |
+| E4 | Väljundi kontroll Nesti reeglitega (suletud välisääris, augud sees, raam ei ole detail); Calculaator kasutab sama teeki ja loeb andmefaili | |
 
-E0 ja E1 on esimene teostuskava. E2–E4 saavad eraldi kavad pärast E1 tulemuste ülevaatust.
+E0 ja E1 olid esimene teostuskava. E2 ja E3 on kirjeldatud §11-s ja saavad kumbki oma teostuskava; E4 hiljem.
 
 ## 8. Hooldusreeglid
 
@@ -164,6 +164,33 @@ E0 ja E1 on esimene teostuskava. E2–E4 saavad eraldi kavad pärast E1 tulemust
 ## 10. Lahtised küsimused
 
 1. Kas töövoog jääb „korrastaja enne Calculaatorit“? Kui jah, siis kas Calculaator peaks lugema režiimi B väljundit kui juba puhastatut (E3–E4)?
-2. Kas BySoft/TruTops vajavad lõikefailis päris kaari või sobivad polüjooned (E4)?
-3. Kus hoida painutus- ja märgistusjooni: kihid `BEND`/`ANNOTATION` lõikefailis või eraldi failis (E3)?
+2. Kas BySoft/TruTops vajavad lõikefailis päris kaari? Otsus 12.10: E3 kirjutab täpsed kaared (Jüri kinnitus ootel).
+3. Kus hoida painutus- ja märgistusjooni? Otsus 12.10: samas failis kihtidel `BEND` ja `ANNOTATION` (Jüri kinnitus ootel).
 4. Kas ühikuta R14 joonised on alati millimeetrites?
+
+## 11. E2 ja E3 (otsused 12.10.2026)
+
+Kasutaja otsused 12.10: E2 käitumismuutused tehakse kohe; E3 lõikedetail kirjutab kohe täpsed kaared; painutus- ja märgistusjooned samas failis kihtidel `BEND`/`ANNOTATION`; E2 ja E3 järjest, iga etapp pushitakse rohelise CI-ga.
+
+### 11.1 E2 — parandused
+
+| Osa | Sisu |
+|---|---|
+| 08.10 parandused | Sildiga detaili valik (`ChooseGroup`): silt augus ei anna detaili, millel on ainult auk; ebaselge seos → „seos on ebaselge“. Paberiruum (`InPaperSpace`, ka AutoCADi kujul `67 = "     1"`) asendab kõik toored `Value(67)` võrdlused. Tekstilugemine (`DxfInput.DecodeText`): BOM, ainult-CR, tühjad read, vigane UTF-8, `$DWGCODEPAGE` koodilehed; üks funktsioon eraldajale, ettevalmistusele ja puhastajale. Kihid (`Layers`): külmutatud, välja lülitatud ja `Defpoints` jäävad automaatselt välja; duplikaadid 0,01 tolerantsiga. Failinimed (`FileNames`): `/` → `-`, keelatud märgid → `_`, Windowsi reserveeritud nimed, ≤ 120 märki; üks halb nimi ei peata teisi. Kiirus (`PointGrid`, `IsClosed`): ruutaeg → lineaarne. Peaaknas edenemisriba ja **Katkesta**. Toetamata objekt väljaspool detaile jäetakse vahele hoiatusega; detaili kastis saab vea ainult see detail. |
+| Mõõtjooned | CAD-ettevalmistus (`cad_worker.py normalize`) ei võta DIMENSION-, LEADER- ega MULTILEADER-objekte ega `*D` plokke lahti: need jäetakse välja ja loendatakse aruandesse. `NeedsNormalization` ei käivitu ainult märkuste pärast. |
+| Katkise DXF-i eelkontroll | `DxfStructureCheck`: iga `SECTION` saab `ENDSEC`-i ja `ENTITIES` on olemas; jookseb enne iga netDxf `DxfDocument.Load`-i korrastajas. Asendab paaritu reaarvu keelu, mis keelas ka korrektseid faile. Teade: „fail on poolik (tõenäoliselt katkenud kopeerimine)“. |
+| Ajutised kaustad | `%LOCALAPPDATA%\DxfSorter\Prepared\<guid>`: oma sessiooni kaust kustutatakse programmi sulgemisel, käivitusel kõik üle 7 päeva vanad. |
+| E1 järelkorrad | Puhastaja vorm ei kuku, kui `DrawingPrep.Core.dll` ei laadi (analüüsi veerg ütleb põhjuse); analüüsi vahemälu aegub, kui algfaili suurus või muutmisaeg muutub; akna smoke-test kontrollib ka hoiatuse haru; `DrawingPrep.Core.csproj` kommentaar CI SDK kohta; README näidiskaust ajutisse kausta. |
+| Muutuvad väljundid | Positsioonitabeli näidise ootefail 85 → 83 objekti (kaks peaaegu kattuvat kaart); 13 sünteetilisel juhul kogu joonise tagasilükkamise asemel detaili viga. README loetleb muutused. |
+
+### 11.2 E3 — „Lõikedetail“
+
+| Osa | Sisu |
+|---|---|
+| Worker | `DrawingPrep/DrawingPrep.Worker` (net8.0 exe). `DwgConversionChild` saab avaliku sisendmeetodi (M4 `SOURCE.md`-s); Worker teeb DWG → DXF teisenduse ja DXF-analüüsi eraldi protsessis, mälupiir (60 % vabast mälust, 768–3072 MB), ajapiir 3 min, **Katkesta** tapab protsessi. Kui Workerit ei leita, töötab sild protsessisiseselt nagu E1-s ja rida ütleb seda. Worker on `Build-Exe` paketis EXE kõrval. |
+| Režiim | Puhastajas valik „Puhas joonis“ (A, tänane) / „Lõikedetail“ (B). |
+| Tabel (B) | Olekud ja värvid: roheline (Ok), kollane (Check, Assumed), punane (Conflict, Unknown), sinine (vaate valik). Käsitsi mõõtkava või tegelik laius mm (rida „Mõõtkava käsitsi“). Vaate valiku aken: pisipilt, joonistatud ja päris suurus, mõõtude ja aukude arv. „Märgi kõik kasutatavad“ märgib ainult rohelised read. Kinnituse linnuke: kinnitamata rida ei ekspordita; mõõtkava või vaate muutmine tühistab kinnituse. |
+| Eksport (B) | Üks detail faili kohta, `$INSUNITS = 4` (mm), kiht `CUT`. **Täpsed kaared:** valitud kontuurid kaardistatakse tagasi algsetele LINE-, ARC-, CIRCLE- ja LWPOLYLINE-objektidele (ka kaarelõigud) tolerantsiga 0,02 joonisühikut; mõõtkava rakendatakse geomeetriale (skaleerimine, siis nihe nullpunkti lähedale); SPLINE ja ELLIPSE lähendatakse ja märgitakse. Kui tagasikaardistus ebaõnnestub, kirjutatakse polüjoon, andmefaili `geometry.approximation` ja rea hoiatus. Korrastaja ekspordimuster jääb: uus fail (`CreateNew`), taasavamise kontroll. |
+| Kihid (B) | Valitud vaate sees olevad lahtised jooned ja mitte-lõikekihtide geomeetria: painutus (`bend*`, `painut*`, `biege*`, `bendline`) → `BEND`; märgistus (`*mark*`, `engrav*`, `graveer*`, `märg*`) → `ANNOTATION`; raam, mõõdud ja tekst jäävad välja. Reegel tuleb Calculaatori `DxfLayerPolicy`-st, lisaks `painut.*`. |
+| Andmefail | `<nimi>.dxf.json` iga lõikedetaili ja iga eraldaja väljundi kõrval: `schema_version`, `tool{name, version, commit, mode}`, `source{sha256, file_name, format}`, `output{sha256, file_name, insunits}`, `part{name, quantity{value, origin}, thickness_mm{value, origin}, material}`, `scale{state, factor, evidence_count, operator_override}`, `geometry{outer, holes, bbox_mm, area_mm2, bend_lines, annotation_entities, approximation}`, `removed{…}`, `operator{confirmed}`. Teadmata väärtus on `null`, igal väärtusel on päritolu. |
+| Ei kuulu E3-sse | Väljundi täiskontroll Nesti reeglitega ja Calculaatori andmefaili lugeja (E4, Calculaatori repo). |

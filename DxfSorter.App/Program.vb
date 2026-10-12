@@ -260,6 +260,7 @@ Public Class MainForm
                 End If
                 Return
             End If
+            Dim sourceFile = filename
             filename = CadBridge.Prepare(Me, filename)
             SetBusy(True)
             Dim hasLabels As Boolean
@@ -273,7 +274,7 @@ Public Class MainForm
                 Await LoadFileAsync(filename)
             Else
                 Using window As New DrawingCleanerForm()
-                    AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(filename)
+                    AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(filename, sourceFile)
                     window.ShowDialog(Me)
                 End Using
             End If

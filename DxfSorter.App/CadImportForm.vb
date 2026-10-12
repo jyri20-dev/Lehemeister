@@ -129,7 +129,7 @@ Public Class CadImportForm
         AddHandler preview.Click, Sub()
                                       Try
                                           Using window As New DrawingCleanerForm()
-                                              AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(ResultPath)
+                                              AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(ResultPath, source.Text)
                                               window.ShowDialog(Me)
                                               If window.ExportedFiles.Count = 1 Then ResultPath = window.ExportedFiles(0)
                                           End Using

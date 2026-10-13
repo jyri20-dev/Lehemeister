@@ -64,7 +64,7 @@ Module Program
                 Application.Run(toolWindow)
                 Return
             End If
-            Dim window As New MainForm()
+            Dim window As New MainForm() With {.SmokeMode = smoke}
             If smoke Then
                 If args.Length < 3 OrElse args.Length > 4 Then Throw New ArgumentException("--smoke-test sisend.dxf väljundkaust [detailide-arv]")
                 Dim expectedParts = If(args.Length = 4, Integer.Parse(args(3)), 90)
@@ -134,6 +134,7 @@ Public Class MainForm
             Dim titles = New Dictionary(Of String, String) From {{"Name", "Detail"}, {"Quantity", "Kogus (TK)"}, {"Thickness", "Paksus (mm)"}, {"EntityCount", "Objekte"}, {"Status", "Kontroll"}}
             grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column, .HeaderText = titles(column)})
         Next
+        SetUpContourChoice()
         Dim workspace As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(18)}
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 260))
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
@@ -210,7 +211,7 @@ Public Class MainForm
         stepButton.Enabled = Not value
         cleanerButton.Enabled = Not value
         repairButton.Enabled = Not value
-        save.Enabled = Not value AndAlso current IsNot Nothing AndAlso current.Parts.Any(Function(p) p.Status = "Valmis")
+        UpdateSave()
         UseWaitCursor = value
     End Sub
     Private Async Sub LoadDrawing(sender As Object, e As EventArgs)
@@ -311,7 +312,7 @@ Public Class MainForm
                 ' Explicit rows avoid reflection-based binding and deferred getters
                 ' being evaluated during DataGridView painting outside the load catch.
                 For Each part In loaded.Parts
-                    grid.Rows.Add(part.Name, part.Quantity, part.Thickness, part.EntityCount, part.Status)
+                    AddPartRow(part)
                     If part.Status <> "Valmis" Then Diagnostics.Problem("Detaili eraldamine", part.Name & ": " & part.Status, filename)
                 Next
                 For Each warning In loaded.Warnings : Diagnostics.Warn("Detailide analüüsi hoiatus", warning, filename) : Next
@@ -327,6 +328,7 @@ Public Class MainForm
                 SetBusy(False)
             End Try
         End Using
+        OfferContourChoice()
     End Function
     Private Async Sub SaveDrawing(sender As Object, e As EventArgs)
         If busy OrElse current Is Nothing Then Return
@@ -335,7 +337,7 @@ Public Class MainForm
                 MessageBox.Show(Me, "Vali kõigepealt salvestuskaust.") : Return
             End If
             Dim drawing = current
-            Dim skipped = drawing.Parts.Where(Function(p) p.Status <> "Valmis").Count()
+            Dim skipped = drawing.Parts.Where(Function(p) Not p.IsReady).Count()
             If skipped > 0 AndAlso MessageBox.Show(Me, $"{skipped} detaili jääb vea tõttu salvestamata. Kas salvestada ülejäänud?", "Kontrolli detaile", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
             Dim folder = destination.Text, namePrefix = prefix.Text, include = labels.Checked, includeQuantity = quantityInName.Checked
             SetBusy(True)
@@ -347,6 +349,7 @@ Public Class MainForm
                     SetBusy(False)
                 End Try
             End Using
+            ReportFailedSaves(drawing)
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Salvestamine ebaõnnestus", ex, source.Text)
         End Try
@@ -389,5 +392,6 @@ Public Class MainForm
         Dim loaded = current
         Dim files = Await Task.Run(Function() loaded.Export(folder, "EM2746_"))
         If files.Count <> expectedParts Then Throw New Exception($"Eksport peab looma {expectedParts} DXF-faili.")
+        Await ValikuAken.RunSmokeTestAsync(Me)
     End Function
 End Class

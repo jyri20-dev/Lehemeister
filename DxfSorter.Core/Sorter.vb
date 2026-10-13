@@ -4,10 +4,31 @@ Imports System.Text
 Imports System.Text.RegularExpressions
 
 Public Class Part
+    Public Const ReadyStatus As String = "Valmis"
+    Public Const ManualStatus As String = "Valmis (käsitsi valitud)"
     Public Property Name As String
+    ' Algne nimi, kui keelatud märgid asendati (nt 02/21 -> 02-21); muidu Nothing.
+    Public Property OriginalName As String
     Public Property Quantity As Integer
+    ' Nothing = paksus puudub (detail salvestatakse kausta "Paksuseta"; paksust ei valita vaikimisi).
     Public Property Thickness As String
-    Public Property Status As String = "Valmis"
+    Public Property Status As String = ReadyStatus
+    ' Detail on salvestamiseks valmis (automaatselt tuvastatud või kontuur käsitsi valitud).
+    Public ReadOnly Property IsReady As Boolean
+        Get
+            Return Status = ReadyStatus OrElse Status = ManualStatus
+        End Get
+    End Property
+    ' Tuvastus jäi segaseks (seos on ebaselge, mitu infotekst kontuuris, kontuuri ei leitud, kontuurid kattuvad): operaator saab kontuuri
+    ' valida (Drawing.ChooseContourAt).
+    Public Property NeedsContourChoice As Boolean
+    ' Detaili kontuur valiti käsitsi (Drawing.ChooseContourAt).
+    Public Property ContourChosenManually As Boolean
+    ' Sildi asukoht joonisel (maailmakoordinaadid); NaN, kui sildi koordinaat on vigane.
+    Public Property LabelX As Double = Double.NaN
+    Public Property LabelY As Double = Double.NaN
+    ' Märkus, kui automaatne valik tugines eeldusele (nt silt augus: valiti ümbritsev väliskontuur); muidu Nothing.
+    Public Property Note As String
     Friend Property Label As Entity
     Friend Property Geometry As New List(Of Entity)
     Friend Property Bounds As Box
@@ -52,6 +73,9 @@ Friend Class Box
     Public Function Contains(b As Box) As Boolean
         Return Contains(New Point(b.MinX, b.MinY)) AndAlso Contains(New Point(b.MaxX, b.MaxY))
     End Function
+    Public Function Intersects(b As Box) As Boolean
+        Return b.MinX <= MaxX + 0.01 AndAlso b.MaxX >= MinX - 0.01 AndAlso b.MinY <= MaxY + 0.01 AndAlso b.MaxY >= MinY - 0.01
+    End Function
     Public ReadOnly Property Area As Double
         Get
             Return (MaxX - MinX) * (MaxY - MinY)
@@ -66,11 +90,18 @@ Friend Class Entity
             Return Data(0).Value.Trim()
         End Get
     End Property
+    ' Tsükkel LINQ-i asemel: objekti väärtust loetakse väga sageli (sadu tuhandeid kordi suurel joonisel).
     Public Function Value(code As Integer, Optional fallback As String = "") As String
-        Return Data.Where(Function(p) p.Code = code).Select(Function(p) p.Value).FirstOrDefault(fallback)
+        For i = 0 To Data.Count - 1
+            If Data(i).Code = code Then Return Data(i).Value
+        Next
+        Return fallback
     End Function
     Public Function Number(code As Integer, Optional fallback As Double = 0) As Double
-        Return Double.Parse(Value(code, fallback.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture)
+        For i = 0 To Data.Count - 1
+            If Data(i).Code = code Then Return Double.Parse(Data(i).Value, CultureInfo.InvariantCulture)
+        Next
+        Return fallback
     End Function
     Public ReadOnly Property Position As Point
         Get
@@ -104,10 +135,11 @@ Friend Class Entity
     End Function
     Public Function CadVertices() As List(Of netDxf.Entities.Polyline2DVertex)
         Dim result As New List(Of netDxf.Entities.Polyline2DVertex)
+        Dim defaultWidth = Number(43)
         For i = 0 To Data.Count - 1
             If Data(i).Code <> 10 Then Continue For
             Dim x = Double.Parse(Data(i).Value, CultureInfo.InvariantCulture), y = 0.0
-            Dim bulge = 0.0, startWidth = Number(43), endWidth = Number(43)
+            Dim bulge = 0.0, startWidth = defaultWidth, endWidth = defaultWidth
             Dim j = i + 1
             While j < Data.Count AndAlso Data(j).Code <> 10
                 Select Case Data(j).Code
@@ -162,12 +194,91 @@ Friend Class Entity
         End Select
         Return b
     End Function
+
+    ' Paberiruumi objekt (67 = 1). AutoCAD kirjutab 16-bitised täisarvud tühikutega ("     1"), seepärast Trim.
+    Public ReadOnly Property InPaperSpace As Boolean
+        Get
+            Return Value(67).Trim() = "1"
+        End Get
+    End Property
+    Public ReadOnly Property Layer As String
+        Get
+            Return Value(8, "0")
+        End Get
+    End Property
+    ' LINE/ARC/CIRCLE/LWPOLYLINE, mida see programm ei oska lugeda: kõver lõik (bulge) või kaldtasand (extrusion).
+    Public Function HasUnsupportedShape() As Boolean
+        Return Data.Any(Function(p) p.Code = 42 AndAlso Math.Abs(Double.Parse(p.Value, CultureInfo.InvariantCulture)) > 0) OrElse Math.Abs(Number(210)) > 0.000001 OrElse Math.Abs(Number(220)) > 0.000001 OrElse Math.Abs(Number(230, 1) - 1) > 0.000001
+    End Function
+    ' Objekti punktid (grupikoodid 10..18 koos 20..28-ga): toetamata objekti asukoha leidmiseks. Ei ole asukohad: ELLIPSE peatelje
+    ' suhteline vektor (11), SPLINE puutujad (12, 13), VIEWPORT-i lisapunktid ja HATCH-i esimene punkt (kõrgus, alati 0,0).
+    Public Function PointList() As List(Of Point)
+        Dim result As New List(Of Point)
+        Dim lastCode = If({"ELLIPSE", "VIEWPORT"}.Contains(Kind), 10, If(Kind = "SPLINE", 11, 18))
+        Dim skipFirst = Kind = "HATCH"
+        For i = 0 To Data.Count - 2
+            Dim x, y As Double
+            If Data(i).Code >= 10 AndAlso Data(i).Code <= lastCode AndAlso Data(i + 1).Code = Data(i).Code + 10 AndAlso Double.TryParse(Data(i).Value, NumberStyles.Float, CultureInfo.InvariantCulture, x) AndAlso Double.TryParse(Data(i + 1).Value, NumberStyles.Float, CultureInfo.InvariantCulture, y) Then
+                If skipFirst Then skipFirst = False Else result.Add(New Point(x, y))
+            End If
+        Next
+        Return result
+    End Function
+    ' Bounds() maailmakoordinaatides: tavalise normaali (0,0,1) korral muutmata, muidu AutoCADi suvalise telje algoritmi järgi.
+    Public Function WcsBounds() As Box
+        Dim b = Bounds()
+        Dim nx = Number(210), ny = Number(220), nz = Number(230, 1)
+        Dim length = Math.Sqrt(nx * nx + ny * ny + nz * nz)
+        If Kind = "LINE" OrElse b.MinX > b.MaxX OrElse length < 0.000001 OrElse (Math.Abs(nx) < 0.000001 AndAlso Math.Abs(ny) < 0.000001 AndAlso nz > 0) Then Return b
+        nx /= length : ny /= length : nz /= length
+        Dim small = Math.Abs(nx) < 1 / 64 AndAlso Math.Abs(ny) < 1 / 64
+        Dim axX = If(small, nz, -ny), axY = If(small, 0.0, nx), axZ = If(small, -nx, 0.0)
+        Dim axLength = Math.Sqrt(axX * axX + axY * axY + axZ * axZ)
+        axX /= axLength : axY /= axLength : axZ /= axLength
+        Dim ayX = ny * axZ - nz * axY, ayY = nz * axX - nx * axZ
+        Dim z = If(Kind = "LWPOLYLINE", Number(38), Number(30))
+        Dim result As New Box
+        For Each x In {b.MinX, b.MaxX}
+            For Each y In {b.MinY, b.MaxY}
+                result.Add(New Point(x * axX + y * ayX + z * nx, x * axY + y * ayY + z * ny))
+            Next
+        Next
+        Return result
+    End Function
+End Class
+
+' Mudeliruumi objekt, mida see programm ei oska lugeda (SPLINE, INSERT, DIMENSION, kõver polüjoon, kaldtasand jne).
+' See ei lükka enam kogu joonist tagasi: mõjutab ainult detaili, mille kasti ta satub.
+Friend Class UnsupportedObject
+    Public Description As String
+    Public Layer As String
+    Private points As New List(Of Point)
+    Private extent As Box
+    ' Nothing, kui objekti asukohta ei saa tuvastada.
+    Public Shared Function Create(e As Entity) As UnsupportedObject
+        Dim result As New UnsupportedObject With {.Description = e.Kind, .Layer = e.Layer}
+        If {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(e.Kind) Then
+            result.extent = e.WcsBounds()
+            If result.extent.MinX > result.extent.MaxX Then Return Nothing
+            result.Description &= If(e.Data.Any(Function(p) p.Code = 42 AndAlso Math.Abs(Double.Parse(p.Value, CultureInfo.InvariantCulture)) > 0), " (kõver lõik)", " (kaldtasand)")
+        Else
+            result.points = e.PointList()
+            If result.points.Count = 0 Then Return Nothing
+        End If
+        Return result
+    End Function
+    ' Tavalised objektid satuvad kasti punkti järgi, kuju poolest toetamata LINE/ARC/CIRCLE/LWPOLYLINE kasti ristumise järgi.
+    Public Function Touches(b As Box) As Boolean
+        Return If(extent IsNot Nothing, extent.Intersects(b), points.Any(Function(p) b.Contains(p)))
+    End Function
+    Public Function Covers(p As Point) As Boolean
+        Return extent IsNot Nothing AndAlso extent.Contains(p)
+    End Function
 End Class
 
 Public Partial Class Drawing
     Private ReadOnly pairs As List(Of Pair)
     Private ReadOnly sourceBytes As Byte()
-    Private ReadOnly textEncoding As Encoding
     Private ReadOnly entities As New List(Of Entity)
     Private ReadOnly firstEntity As Integer
     Private ReadOnly endEntity As Integer
@@ -176,21 +287,22 @@ Public Partial Class Drawing
 
     Public Sub New(path As String)
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
-        Dim bytes = ReadInputBytes(path)
+        Dim bytes = ConvertToAsciiDxf(path, ReadInputBytes(path))
         sourceBytes = bytes
-        If Encoding.ASCII.GetString(bytes.Take(22).ToArray()).StartsWith("AutoCAD Binary DXF") Then Throw New InvalidDataException("Binaarne DXF ei ole toetatud. Salvesta ASCII DXF-ina.")
+        If bytes.Length >= 2 AndAlso ((bytes(0) = &HFF AndAlso bytes(1) = &HFE) OrElse (bytes(0) = &HFE AndAlso bytes(1) = &HFF)) Then Throw New InvalidDataException("DXF on UTF-16 kodeeringus, seda ei toetata. Salvesta joonis ASCII DXF-ina.")
         Dim header = Encoding.ASCII.GetString(bytes.Take(4096).ToArray())
         Dim version = Regex.Match(header, "AC(\d{4})")
-        Dim codePage = Regex.Match(header, "\$DWGCODEPAGE\s*\r?\n\s*3\s*\r?\n\s*ANSI_(\d+)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
-        Dim legacyCodePage = If(codePage.Success, Integer.Parse(codePage.Groups(1).Value, CultureInfo.InvariantCulture), 1252)
-        textEncoding = If(version.Success AndAlso Integer.Parse(version.Groups(1).Value, CultureInfo.InvariantCulture) >= 1021, New UTF8Encoding(False, True), Encoding.GetEncoding(legacyCodePage))
-        Dim lines = textEncoding.GetString(bytes).Replace(vbCr, "").Split(ChrW(10))
+        Dim isUnicode = version.Success AndAlso Integer.Parse(version.Groups(1).Value, CultureInfo.InvariantCulture) >= 1021
+        Dim text = DecodeText(bytes, isUnicode, sourceBytes)
+        Dim lines = If(text.Contains(vbLf), text.Replace(vbCr, ""), text.Replace(vbCr, vbLf)).Split(ChrW(10))
         Dim count = lines.Length
-        If count > 0 AndAlso lines(count - 1) = "" Then count -= 1
+        While count > 0 AndAlso lines(count - 1).Trim().Trim(ChrW(26), ChrW(0)) = "" : count -= 1 : End While
         If count Mod 2 <> 0 Then Throw New InvalidDataException("Vigane DXF: puudulik kood/väärtus paar.")
         pairs = New List(Of Pair)
         For i = 0 To count - 1 Step 2
-            pairs.Add(New Pair(Integer.Parse(lines(i).Trim(), CultureInfo.InvariantCulture), lines(i + 1)))
+            Dim code As Integer
+            If Not Integer.TryParse(lines(i).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, code) Then Throw New InvalidDataException($"Vigane DXF: rida {i + 1} ei ole grupikood ('{Shorten(lines(i))}'). Fail on vigane või binaarne.")
+            pairs.Add(New Pair(code, lines(i + 1)))
         Next
         firstEntity = -1 : endEntity = -1
         For i = 1 To pairs.Count - 1
@@ -208,7 +320,14 @@ Public Partial Class Drawing
             If current Is Nothing Then Throw New InvalidDataException("Vigane ENTITIES sektsioon.")
             current.Data.Add(pairs(i))
         Next
-        Analyze()
+        Try
+            Analyze()
+        Catch ex As OverflowException
+            ' Ebareaalselt suur või vigane koordinaat (rikutud fail): arvutus ei mahu arvuvahemikku, joonis lükatakse selge teatega tagasi.
+            Throw New InvalidDataException("Joonisel on ebareaalselt suur või vigane koordinaat (üle 9E16); fail on tõenäoliselt rikutud. Salvesta joonis CAD-programmis uuesti (DXF või DWG).", ex)
+        End Try
+        CheckPartNames()
+        ReportMissingThickness()
     End Sub
 
     Friend Shared Function ReadInputBytes(path As String) As Byte()
@@ -239,7 +358,8 @@ Public Partial Class Drawing
         Return s.Replace("{", "").Replace("}", "").Normalize(NormalizationForm.FormC)
     End Function
     Private Sub Analyze()
-        Dim modelTexts = entities.Where(Function(e) {"TEXT", "MTEXT"}.Contains(e.Kind) AndAlso e.Value(67) <> "1").ToList()
+        ' Paberiruumi (paigutuse) tekst ei ole detaili silt: see jäetakse vahele (kokkuvõte CountSkippedObjects).
+        Dim modelTexts = entities.Where(Function(e) {"TEXT", "MTEXT"}.Contains(e.Kind) AndAlso Not e.InPaperSpace).ToList()
         If Not modelTexts.Any(Function(e) EntityText(e).Contains("PART_NAME", StringComparison.OrdinalIgnoreCase)) Then
             AnalyzePositionDrawing()
             Return
@@ -248,36 +368,63 @@ Public Partial Class Drawing
         For Each e In modelTexts
             Dim text = PlainText(String.Concat(e.Data.Where(Function(item) item.Code = 1 OrElse item.Code = 3).Select(Function(item) item.Value)))
             If Not text.Contains("PART_NAME", StringComparison.OrdinalIgnoreCase) Then Continue For
-            Dim name = Regex.Match(text, "PART_NAME\s*=\s*([^\r\n]+)", RegexOptions.IgnoreCase)
+            Dim name = Regex.Match(text, "PART_NAME[ \t]*=[ \t]*([^\r\n]+)", RegexOptions.IgnoreCase)
             Dim p As New Part With {.Name = name.Groups(1).Value.Trim(), .Label = e}
             Dim q As Integer
             Dim thickness As String = Nothing
-            If Not name.Success OrElse Not TryParseQuantity(text, q) OrElse Not TryParseThickness(text, thickness) OrElse thickness Is Nothing Then
-                p.Status = "Puudulik nimi, kogus või paksus"
+            If Not name.Success OrElse p.Name = "" OrElse Not TryParseQuantity(text, q) Then
+                p.Status = "Puudulik nimi või kogus"
+            ElseIf Not TryParseThickness(text, thickness) Then
+                ' Paksuse märge on olemas, kuid vigane või vastuoluline (THICKNESS=0, THICKNESS=abc, PAKSUS=5 ja THICKNESS=6): vaikimisi paksust ei panda.
+                p.Quantity = q : p.Status = "Paksus on vigane või vastuoluline"
             Else
+                ' Paksuse puudumisel ei valita midagi (J6): detail salvestatakse kausta "Paksuseta".
                 p.Quantity = q : p.Thickness = thickness
             End If
             Parts.Add(p)
         Next
-        For Each duplicate In Parts.GroupBy(Function(p) p.Name & ":" & p.Thickness).Where(Function(g) g.Count() > 1)
+        For Each duplicate In Parts.GroupBy(Function(p) p.Name & ":" & p.Thickness, StringComparer.OrdinalIgnoreCase).Where(Function(g) g.Count() > 1)
             Warnings.Add("Korduv detail " & duplicate.First().Name & ": salvestatakse eraldi failid (_joonis2 jne); koguseid ei liideta.")
         Next
         If Parts.Count = 0 Then Throw New InvalidDataException("Ei leitud PART_NAME / QUANTITY / THICKNESS infotekste.")
-        Dim geometry = entities.Where(Function(e) {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(e.Kind) AndAlso e.Value(67) <> "1").ToList()
-        If entities.Any(Function(e) e.Value(67) <> "1" AndAlso Not {"LINE", "ARC", "CIRCLE", "LWPOLYLINE", "TEXT", "MTEXT"}.Contains(e.Kind)) OrElse geometry.Any(Function(e) e.Data.Any(Function(p) p.Code = 42 AndAlso Math.Abs(Double.Parse(p.Value, CultureInfo.InvariantCulture)) > 0) OrElse Math.Abs(e.Number(210)) > 0.000001 OrElse Math.Abs(e.Number(220)) > 0.000001 OrElse Math.Abs(e.Number(230, 1) - 1) > 0.000001) Then
-            Throw New InvalidDataException("Joonisel on toetamata objektid (nt INSERT, SPLINE, kõver polüjoon või kaldtasand). Ekspordi tasapinnaliste LINE/ARC/CIRCLE objektidena.")
+        Dim geometry = UsableGeometry(entities.Where(Function(e) {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(e.Kind) AndAlso Not e.InPaperSpace AndAlso Not e.HasUnsupportedShape()))
+        ' Paberiruumi (67=1) objektid ning mõõdud ja viited (ka detaili kastis) jäetakse vahele hoiatusega. Muu toetamata objekt ei lükka
+        ' kogu joonist tagasi: geomeetriat kandev objekt mõjutab ainult detaili, mille kasti ta satub.
+        Dim unsupported As New List(Of UnsupportedObject)
+        unsupportedObjects = unsupported
+        displayGeometry = geometry
+        Dim unlocated As New List(Of String)
+        CountSkippedObjects()
+        For Each e In entities.Where(Function(x) Not x.InPaperSpace AndAlso x.Kind <> "SEQEND" AndAlso Not {"TEXT", "MTEXT"}.Contains(x.Kind) AndAlso Not IsAnnotation(x) AndAlso Not ({"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(x.Kind) AndAlso Not x.HasUnsupportedShape()) AndAlso Not HiddenLayerObject(x))
+            Dim item = UnsupportedObject.Create(e)
+            If item Is Nothing Then
+                Dim description = e.Kind & " kihil '" & e.Layer & "'"
+                If Not unlocated.Contains(description) Then unlocated.Add(description)
+            Else
+                unsupported.Add(item)
+            End If
+        Next
+        ' Objekti, mille asukohta ei saa tuvastada, ei saa ühegi detailiga siduda: ükski detail ei ole kindel, kuid joonist tervikuna tagasi ei lükata.
+        If unlocated.Count > 0 Then
+            For Each p In Parts.Where(Function(x) x.Status = "Valmis")
+                p.Status = "Joonisel on toetamata objekt, mille asukohta ei saa tuvastada: " & String.Join("; ", unlocated) & ". Ekspordi tasapinnaliste LINE/ARC/CIRCLE objektidena"
+            Next
         End If
+        ReportSkipped()
         Dim parent = Enumerable.Range(0, geometry.Count).ToArray()
         Dim endpoints As New Dictionary(Of String, List(Of Integer))
+        ' Otspunktid arvutatakse korra (Ends() parsib iga kutsega tekstist uuesti).
+        Dim geometryEnds = geometry.Select(Function(e) e.Ends()).ToList()
         For i = 0 To geometry.Count - 1
-            For Each p In geometry(i).Ends()
+            For Each p In geometryEnds(i)
                 Dim gx = CLng(Math.Floor(p.X / 0.01)), gy = CLng(Math.Floor(p.Y / 0.01))
                 For dx = -1 To 1
                     For dy = -1 To 1
                         Dim key = (gx + dx).ToString() & ":" & (gy + dy).ToString()
                         If endpoints.ContainsKey(key) Then
                             For Each j In endpoints(key)
-                                If geometry(j).Ends().Any(Function(other) Math.Abs(other.X - p.X) <= 0.01 AndAlso Math.Abs(other.Y - p.Y) <= 0.01) Then parent(Root(parent, i)) = Root(parent, j)
+                                ' Juba samas rühmas olevat objekti punkte ei võrrelda (tuhat samast punktist algavat joont ei tee seda ruutajaks).
+                                If Root(parent, j) <> Root(parent, i) AndAlso geometryEnds(j).Any(Function(other) Math.Abs(other.X - p.X) <= 0.01 AndAlso Math.Abs(other.Y - p.Y) <= 0.01) Then parent(Root(parent, i)) = Root(parent, j)
                             Next
                         End If
                     Next
@@ -293,23 +440,76 @@ Public Partial Class Drawing
                                       For Each e In g : b.Add(e.Bounds()) : Next
                                       Return b
                                   End Function).ToList()
-        For Each p In Parts.Where(Function(x) x.Status = "Valmis")
-            Dim candidates = Enumerable.Range(0, groups.Count).Where(Function(i) boxes(i).Area > 0 AndAlso boxes(i).Contains(p.Label.Position)).OrderBy(Function(i) boxes(i).Area).ToList()
-            If candidates.Count = 0 Then
-                p.Status = "Infoteksti ümber ei leitud kontuuri" : Continue For
+        Dim named As New HashSet(Of UnsupportedObject)
+        ' Sildi positsioon arvutatakse korra (Position parsib tekstist, varem iga detaili x rühma kohta) ja
+        ' ruudustikud leiavad sildi/kasti naabrid ilma kõiki detaile x rühmi läbi käimata (varem O(n²)).
+        ' Vigase koordinaadiga silt (mittenumbriline väärtus) ei kuulu ühtegi kasti ega lükka kogu joonist tagasi.
+        Dim labelPositions = Parts.Select(Function(x) LabelPoint(x.Label)).ToList()
+        Dim labelGrid As New PointGrid(labelPositions)
+        Dim cornerGrid As New PointGrid(boxes.Select(Function(b) New Point(b.MinX, b.MinY)).ToList())
+        Dim groupsAround = labelPositions.Select(Function(position) New List(Of Integer)).ToList()
+        For i = 0 To groups.Count - 1
+            If Not (boxes(i).Area > 0) Then Continue For
+            For Each k In labelGrid.Near(boxes(i))
+                If boxes(i).Contains(labelPositions(k)) Then groupsAround(k).Add(i)
+            Next
+        Next
+        ' Kokkupuutuvad detailid (TouchingParts): mitu silti on sama väikseima rühma kastis.
+        Dim smallestCount(boxes.Count - 1) As Integer
+        For k = 0 To Parts.Count - 1
+            Dim smallest = -1
+            For Each i In groupsAround(k)
+                If smallest < 0 OrElse boxes(i).Area < boxes(smallest).Area Then smallest = i
+            Next
+            If smallest >= 0 Then smallestCount(smallest) += 1
+        Next
+        ' Silt seotakse kontuuriga suletud kontuuride pesastuse järgi (vt LabelLinker): kindel seos või veaolek, mitte vaikselt vale detail.
+        Dim linker As New LabelLinker(groups, boxes, cornerGrid, labelPositions, groupsAround)
+        contourGroups = groups : contourBoxes = boxes : contourLinker = linker : contourCorners = cornerGrid
+        For k = 0 To Parts.Count - 1
+            Parts(k).LabelX = labelPositions(k).X : Parts(k).LabelY = labelPositions(k).Y
+        Next
+        For k = 0 To Parts.Count - 1
+            Dim p = Parts(k), position = labelPositions(k)
+            If p.Status <> "Valmis" Then Continue For
+            If linker.ContourCount(k) = 0 Then
+                Dim covering = unsupported.Where(Function(u) u.Covers(position)).ToList()
+                named.UnionWith(covering)
+                If covering.Count > 0 Then
+                    p.Status = "Detaili kontuur on toetamata objekt: " & Describe(covering)
+                Else
+                    p.Status = "Infoteksti ümber ei leitud kontuuri" : p.NeedsContourChoice = True
+                End If
+                Continue For
             End If
-            Dim selected = candidates(0)
-            If Not IsClosed(groups(selected)) Then
+            Dim problem As String = Nothing, holeLabel As Boolean
+            Dim selected = linker.Choose(k, holeLabel, problem)
+            If selected < 0 Then
+                p.Status = problem : p.NeedsContourChoice = True : Continue For
+            End If
+            If Not linker.IsClosedGroup(selected) AndAlso Not NoteTouching(selected, smallestCount(selected), p.Name) Then
                 Warnings.Add(p.Name & ": välimisel kontuuril on lahtine ots või harunev ühendus. Kontrolli seda CAD-programmis enne lõikamist.")
             End If
             p.Bounds = boxes(selected)
-            If Parts.Where(Function(other) p.Bounds.Contains(other.Label.Position)).Count() <> 1 Then
-                p.Status = "Kontuuri sees on mitu infoteksti" : Continue For
+            If labelGrid.Near(p.Bounds).Where(Function(m) p.Bounds.Contains(labelPositions(m))).Count() <> 1 Then
+                p.Status = "Kontuuri sees on mitu infoteksti" : p.NeedsContourChoice = True : Continue For
             End If
-            For i = 0 To groups.Count - 1
-                If p.Bounds.Contains(boxes(i)) Then p.Geometry.AddRange(groups(i))
+            Dim inside = unsupported.Where(Function(u) u.Touches(p.Bounds)).ToList()
+            If inside.Count > 0 Then
+                p.Status = "Detaili kastis on toetamata objekt: " & Describe(inside) : Continue For
+            End If
+            If holeLabel Then
+                p.Note = "silt asub augus, detailiks valiti ümbritsev väliskontuur"
+                Warnings.Add(p.Name & ": silt asub augus, detailiks valiti ümbritsev väliskontuur. Kontrolli seda CAD-programmis enne lõikamist.")
+            End If
+            For Each i In cornerGrid.Near(p.Bounds).Where(Function(m) p.Bounds.Contains(boxes(m))).OrderBy(Function(m) m)
+                p.Geometry.AddRange(groups(i))
             Next
         Next
+        ReportTouching()
+        ReportSkippedByPart()
+        Dim ignored = unsupported.Where(Function(u) Not named.Contains(u) AndAlso Not Parts.Any(Function(p) p.Bounds IsNot Nothing AndAlso u.Touches(p.Bounds))).ToList()
+        If ignored.Count > 0 Then Warnings.Add("Toetamata objektid jäeti vahele, sest nad ei asu ühegi detaili kastis: " & Describe(ignored) & ".")
         Dim owners As New Dictionary(Of Entity, List(Of Part))
         For Each p In Parts.Where(Function(x) x.Status = "Valmis")
             For Each e In p.Geometry
@@ -318,17 +518,50 @@ Public Partial Class Drawing
             Next
         Next
         For Each entry In owners.Where(Function(k) k.Value.Count > 1)
-            For Each p In entry.Value : p.Status = "Kontuur kattub teise detailiga" : Next
+            For Each p In entry.Value : p.Status = "Kontuur kattub teise detailiga" : p.NeedsContourChoice = True : Next
+        Next
+        For Each p In Parts.Where(Function(x) x.Status = "Valmis")
+            ResolveDuplicates(p)
         Next
         Dim assigned = owners.Keys.Count
         If assigned < geometry.Count Then Warnings.Add($"{geometry.Count - assigned} geomeetriaobjekti jäi detailidega sidumata.")
     End Sub
-    Private Shared Function IsClosed(group As List(Of Entity)) As Boolean
+    Private Shared Function Describe(items As IEnumerable(Of UnsupportedObject)) As String
+        Return String.Join("; ", items.GroupBy(Function(u) u.Description & " kihil '" & u.Layer & "'").Select(Function(g) If(g.Count() > 1, g.Count().ToString(CultureInfo.InvariantCulture) & " x ", "") & g.Key))
+    End Function
+    Private Shared Function LabelPoint(e As Entity) As Point
+        Dim x, y As Double
+        If Double.TryParse(e.Value(10, "0"), NumberStyles.Float, CultureInfo.InvariantCulture, x) AndAlso Double.TryParse(e.Value(20, "0"), NumberStyles.Float, CultureInfo.InvariantCulture, y) Then Return New Point(x, y)
+        Return New Point(Double.NaN, Double.NaN)
+    End Function
+    Friend Shared Function IsClosed(group As List(Of Entity)) As Boolean
         If group.Count = 1 AndAlso group(0).Kind = "CIRCLE" Then Return True
         If group.Count = 1 AndAlso group(0).Kind = "LWPOLYLINE" Then Return (CInt(group(0).Number(70)) And 1) = 1
         If group.Any(Function(e) e.Kind <> "LINE" AndAlso e.Kind <> "ARC") Then Return False
         Dim points = group.SelectMany(Function(e) e.Ends()).ToList()
-        Return points.All(Function(p) points.Where(Function(q) Math.Abs(p.X - q.X) <= 0.01 AndAlso Math.Abs(p.Y - q.Y) <= 0.01).Count() = 2)
+        ' Igal otspunktil peab olema tolerantsi sees täpselt üks teine otspunkt. Varem võrreldi kõiki
+        ' punkte kõigiga (O(n²)); nüüd vaadatakse 0,02 laiuse ruudustiku naaberlahtreid (tolerants 0,01).
+        Dim cells As New Dictionary(Of (Long, Long), List(Of Point))
+        For Each p In points
+            Dim key = (CLng(Math.Floor(p.X / 0.02)), CLng(Math.Floor(p.Y / 0.02)))
+            If Not cells.ContainsKey(key) Then cells(key) = New List(Of Point)
+            cells(key).Add(p)
+        Next
+        Return points.All(Function(p) NeighbourCount(cells, p) = 2)
+    End Function
+    Private Shared Function NeighbourCount(cells As Dictionary(Of (Long, Long), List(Of Point)), p As Point) As Integer
+        Dim gx = CLng(Math.Floor(p.X / 0.02)), gy = CLng(Math.Floor(p.Y / 0.02)), count = 0
+        For dx = -1 To 1
+            For dy = -1 To 1
+                Dim cell As List(Of Point) = Nothing
+                If Not cells.TryGetValue((gx + dx, gy + dy), cell) Then Continue For
+                For Each q In cell
+                    If Math.Abs(p.X - q.X) <= 0.01 AndAlso Math.Abs(p.Y - q.Y) <= 0.01 Then count += 1
+                Next
+                If count > 2 Then Return count
+            Next
+        Next
+        Return count
     End Function
     Private Shared Function Root(parent As Integer(), i As Integer) As Integer
         While parent(i) <> i
@@ -341,63 +574,102 @@ Public Partial Class Drawing
         If Regex.IsMatch(value, "^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", RegexOptions.IgnoreCase) Then Throw New ArgumentException("Windowsi reserveeritud failinimi.")
         Return value
     End Function
+    ' Ühe detaili viga (nt operatsioonisüsteem keeldub faili kirjutamast) ei peata teisi: see detail saab veaoleku ja hoiatuse.
     Public Function Export(folder As String, prefix As String, Optional includeLabels As Boolean = False, Optional includeQuantity As Boolean = True) As List(Of String)
         prefix = prefix.Trim()
+        simplifiedCopies = 0
         If prefix <> "" Then SafeName(prefix)
         Dim plans As New List(Of (Part As Part, Path As String))
-        For Each p In Parts.Where(Function(x) x.Status = "Valmis")
+        Dim planned As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each p In Parts.Where(Function(x) x.IsReady).ToList()
             Dim suffix = If(includeQuantity, "_" & p.Quantity.ToString() & "TK", "")
-            Dim filename = SafeName(prefix & p.Name & suffix) & ".dxf"
-            Dim target = Path.Combine(Path.GetFullPath(folder), p.Thickness & "mm", filename)
+            Dim stem = prefix & p.Name & suffix
+            ' Eesliide, nimi ja kogus eraldi on lubatud, kuid kokku ei tohi anda Windowsi seadme nime (nt eesliide "CO" ja nimi "N").
+            If ReservedNamePattern.IsMatch(stem) Then
+                FailPart(p, "failinimi '" & stem & "' on Windowsi reserveeritud")
+                Continue For
+            End If
+            Dim filename = stem & ".dxf"
+            Dim target = Path.Combine(Path.GetFullPath(folder), ThicknessFolder(p), filename)
             Dim occurrence = 1
-            While plans.Any(Function(item) String.Equals(item.Path, target, StringComparison.OrdinalIgnoreCase))
+            While planned.Contains(target)
                 occurrence += 1
-                target = Path.Combine(Path.GetFullPath(folder), p.Thickness & "mm", Path.GetFileNameWithoutExtension(filename) & "_joonis" & occurrence.ToString() & ".dxf")
+                target = Path.Combine(Path.GetFullPath(folder), ThicknessFolder(p), Path.GetFileNameWithoutExtension(filename) & "_joonis" & occurrence.ToString() & ".dxf")
             End While
             If File.Exists(target) Then Throw New IOException("Fail on juba olemas: " & target & ". Vali uus sihtkaust.")
             plans.Add((p, target))
+            planned.Add(target)
         Next
         If plans.Count = 0 Then Throw New InvalidOperationException("Salvestamiseks pole ühtegi üheselt tuvastatud detaili.")
         Dim sourceDocument As netDxf.DxfDocument = Nothing
-        If entities.Any(Function(e) e.Value(5) <> "") Then
-            Using source As New MemoryStream(sourceBytes, False)
-                sourceDocument = netDxf.DxfDocument.Load(source)
-            End Using
-            If sourceDocument Is Nothing Then Throw New InvalidDataException("DXF-i CAD-struktuuri ei saanud lugeda. Salvesta algjoonis CAD-programmis uuesti ASCII DXF-ina.")
-        End If
+        Dim fallbackUnits As netDxf.Units.DrawingUnits? = Nothing
+        If entities.Any(Function(e) e.Value(5) <> "") Then sourceDocument = LoadSourceDocument(fallbackUnits)
         Dim written As New List(Of String)
         Try
             For Each plan In plans
-                Directory.CreateDirectory(Path.GetDirectoryName(plan.Path))
-                Dim document As New netDxf.DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)
-                If sourceDocument IsNot Nothing Then document.DrawingVariables.InsUnits = sourceDocument.DrawingVariables.InsUnits
-                For Each e In plan.Part.Geometry
-                    document.Entities.Add(CopyCadEntity(e, sourceDocument))
-                Next
-                If includeLabels Then document.Entities.Add(CopyCadEntity(plan.Part.Label, sourceDocument))
-                document.Viewport.ViewCenter = New netDxf.Vector2((plan.Part.Bounds.MinX + plan.Part.Bounds.MaxX) / 2, (plan.Part.Bounds.MinY + plan.Part.Bounds.MaxY) / 2)
-                document.Viewport.ViewHeight = Math.Max(1, Math.Max(plan.Part.Bounds.MaxY - plan.Part.Bounds.MinY, (plan.Part.Bounds.MaxX - plan.Part.Bounds.MinX) / document.Viewport.ViewAspectRatio) * 1.2)
-                ' CreateNew keeps the no-overwrite guarantee even when another
-                ' process creates a destination after the initial preflight.
-                Using stream As New FileStream(plan.Path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None)
-                    written.Add(plan.Path)
-                    Using serialized As New MemoryStream()
-                        If Not document.Save(serialized, False) Then Throw New IOException("DXF-i salvestamine ebaõnnestus: " & plan.Path)
-                        Dim outputBytes = NormalizeRasterOwner(serialized.ToArray())
-                        stream.Write(outputBytes, 0, outputBytes.Length)
+                Dim newFolders As New List(Of String)
+                Try
+                    For Each folderPath In {Path.GetFullPath(folder), Path.GetDirectoryName(plan.Path)}.Distinct()
+                        If Not Directory.Exists(folderPath) Then newFolders.Add(folderPath)
+                    Next
+                    Directory.CreateDirectory(Path.GetDirectoryName(plan.Path))
+                    Dim document As New netDxf.DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)
+                    If sourceDocument IsNot Nothing Then document.DrawingVariables.InsUnits = sourceDocument.DrawingVariables.InsUnits Else If fallbackUnits.HasValue Then document.DrawingVariables.InsUnits = fallbackUnits.Value
+                    For Each e In plan.Part.Geometry
+                        document.Entities.Add(CopyCadEntity(e, sourceDocument))
+                    Next
+                    If includeLabels Then document.Entities.Add(CopyCadEntity(plan.Part.Label, sourceDocument))
+                    document.Viewport.ViewCenter = New netDxf.Vector2((plan.Part.Bounds.MinX + plan.Part.Bounds.MaxX) / 2, (plan.Part.Bounds.MinY + plan.Part.Bounds.MaxY) / 2)
+                    document.Viewport.ViewHeight = Math.Max(1, Math.Max(plan.Part.Bounds.MaxY - plan.Part.Bounds.MinY, (plan.Part.Bounds.MaxX - plan.Part.Bounds.MinX) / document.Viewport.ViewAspectRatio) * 1.2)
+                    ' CreateNew keeps the no-overwrite guarantee even when another
+                    ' process creates a destination after the initial preflight.
+                    Using stream As New FileStream(plan.Path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None)
+                        written.Add(plan.Path)
+                        Using serialized As New MemoryStream()
+                            If Not document.Save(serialized, False) Then Throw New IOException("DXF-i salvestamine ebaõnnestus: " & plan.Path)
+                            Dim outputBytes = NormalizeRasterOwner(serialized.ToArray())
+                            stream.Write(outputBytes, 0, outputBytes.Length)
+                        End Using
+                        stream.Position = 0
+                        Dim reopened = netDxf.DxfDocument.Load(stream)
+                        Dim expectedCount = plan.Part.Geometry.Count + If(includeLabels, 1, 0)
+                        If reopened Is Nothing OrElse reopened.Entities.All.Count() <> expectedCount Then Throw New InvalidDataException("Loodud DXF-i taasavamise kontroll ebaõnnestus: " & plan.Path)
                     End Using
-                    stream.Position = 0
-                    Dim reopened = netDxf.DxfDocument.Load(stream)
-                    Dim expectedCount = plan.Part.Geometry.Count + If(includeLabels, 1, 0)
-                    If reopened Is Nothing OrElse reopened.Entities.All.Count() <> expectedCount Then Throw New InvalidDataException("Loodud DXF-i taasavamise kontroll ebaõnnestus: " & plan.Path)
-                End Using
+                Catch ex As Exception
+                    ' Ainult see fail kustutatakse (ja ainult siis, kui just meie selle lõime); teised detailid salvestatakse edasi.
+                    If written.Remove(plan.Path) Then
+                        Try : File.Delete(plan.Path) : Catch : End Try
+                    End If
+                    For Each newFolder In Enumerable.Reverse(newFolders)
+                        Try
+                            If Directory.Exists(newFolder) AndAlso Not Directory.EnumerateFileSystemEntries(newFolder).Any() Then Directory.Delete(newFolder)
+                        Catch
+                        End Try
+                    Next
+                    FailPart(plan.Part, FailReason(ex, plan.Path))
+                End Try
             Next
         Catch
             For Each writtenPath In written : File.Delete(writtenPath) : Next
             Throw
         End Try
+        ReportSimplifiedCopies()
         Return written
     End Function
+    ' Eestikeelne põhjus faili salvestamise veale (operatsioonisüsteemi enda tekst lisatakse sulgudes).
+    Private Shared Function FailReason(ex As Exception, path As String) As String
+        If TypeOf ex Is PathTooLongException Then Return "tee on liiga pikk: " & path
+        If TypeOf ex Is UnauthorizedAccessException Then Return "juurdepääs on keelatud (fail või kaust on kaitstud või kasutusel): " & ex.Message
+        If TypeOf ex Is DirectoryNotFoundException Then Return "kausta ei leitud: " & ex.Message
+        If TypeOf ex Is IOException Then Return "faili ei saanud kirjutada: " & ex.Message
+        Return "tehniline viga: " & ex.Message
+    End Function
+    ' Detail jäi salvestamata: veaolek ja hoiatus (teised detailid salvestatakse edasi).
+    Private Sub FailPart(p As Part, reason As String)
+        p.Status = "Salvestamine ebaõnnestus: " & reason
+        Warnings.Add(p.Name & ": salvestamine ebaõnnestus, " & reason & ".")
+    End Sub
+
     Friend Shared Function NormalizeRasterOwner(data As Byte()) As Byte()
         ' netDxf 2023.11.10 points RASTERVARIABLES at the image dictionary,
         ' although ACAD_IMAGE_VARS belongs to the root dictionary. Derive the
@@ -440,11 +712,12 @@ Public Partial Class Drawing
         Return Encoding.Latin1.GetBytes(String.Join(vbLf, lines))
     End Function
 
-    Private Shared Function CopyCadEntity(e As Entity, source As netDxf.DxfDocument) As netDxf.Entities.EntityObject
+    Private Function CopyCadEntity(e As Entity, source As netDxf.DxfDocument) As netDxf.Entities.EntityObject
         If source IsNot Nothing Then
             Dim original = TryCast(source.GetObjectByHandle(e.Value(5)), netDxf.Entities.EntityObject)
-            If original Is Nothing Then Throw New InvalidDataException("DXF-objekti ei leitud: " & e.Value(5))
-            Return DirectCast(original.Clone(), netDxf.Entities.EntityObject)
+            If original IsNot Nothing Then Return DirectCast(original.Clone(), netDxf.Entities.EntityObject)
+            ' Objekti ei ole algdokumendis (nt käepide puudub): ehitatakse joonise andmetest, eksport ei peatu.
+            simplifiedCopies += 1
         End If
         ' Small ASCII drawings without handles can still be exported. The CAD
         ' library generates valid handles, owners, tables and layout objects.

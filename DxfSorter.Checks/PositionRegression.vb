@@ -89,7 +89,10 @@ Module PositionRegression
             AssertRejected(input, Fixture("Positsioon 2 - -2tk", "S=5"), "Negatiivset kogust ei tohi positiivsena lugeda", temp)
             AssertRejected(input, Fixture("Positsioon 2 - 2,5tk", "S=5"), "Murdarvulist kogust ei tohi osaliselt lugeda", temp)
             AssertRejected(input, Fixture("Positsioon 2 - 2tk Paksus=-5", "S=5"), "Negatiivset paksust ei tohi päise abil varjata", temp)
-            AssertRejected(input, Fixture("Positsioon 2 - 2tk", "GRADE=S 355"), "Materjali S 355 ei tohi võtta paksuseks", temp)
+            ' Materjal S 355 ei ole paksus; paksuseta positsioon läheb kausta "Paksuseta" (J6), paksust ei valita.
+            File.WriteAllText(input, Fixture("Positsioon 2 - 2tk", "GRADE=S 355"))
+            drawing = New DxfSorter.Drawing(input)
+            If drawing.Parts.Count <> 1 OrElse drawing.Parts(0).Thickness IsNot Nothing OrElse drawing.Parts(0).Status <> "Valmis" Then Throw New Exception("Materjali S 355 ei tohi võtta paksuseks (paksuseta positsioon): " & drawing.Parts(0).Thickness & "/" & drawing.Parts(0).Status)
             For Each malformed In {"Pos 2 Kogus=2/5", "Pos 2 Kogus=2-3", "Pos 2 Kogus=abc 2TK", "Pos 2 Kogus=2 Paksus=abc", "Pos 2 - 2TK Paksus=5/6", "Pos 2 - 2TK Thickness=0.25 in", "Pos 2 - 2TK Thickness=0.25""", "Pos 2 - 2TK Paksus=0.5 cm"}
                 AssertRejected(input, Fixture(malformed, "S=5"), "Vigane või toetamata väljaväärtus ei tohi jääda märkamata: " & malformed, temp)
             Next
@@ -126,6 +129,8 @@ Module PositionRegression
             If drawing.Parts(0).Status <> "Valmis" OrElse drawing.Parts(0).EntityCount <> 5 Then Throw New Exception("Samal kihil LINE kontuur ja auk peavad kõik säilima")
             Console.WriteLine($"PASS: {languageCases.Count} keelte/kirjapiltide näidet; vastuolud, negatiivsed/murdarvulised kogused, sõnapiirid ja Unicode-märked.")
             Console.WriteLine("PASS: Поз./Pos, шт./pcs/TK, S=veerupäis, komapaksus, Unicode, kõver kontuur, vastuoluline kogus/paksus, mitme kihi ja lahtri piiri kontroll.")
+            UnsupportedObjects(temp)
+            LayerNameRegression.RunPosition()
         Finally
             Directory.Delete(temp, True)
         End Try
@@ -141,6 +146,25 @@ Module PositionRegression
         Catch ex As InvalidOperationException
             If Directory.Exists(output) AndAlso Directory.EnumerateFiles(output, "*.dxf", SearchOption.AllDirectories).Any() Then Throw New Exception(message & ": faili ei tohi luua")
         End Try
+    End Sub
+    ' Toetamata objekt lõikekihil: paberiruumi objekt ja lahtrist väljas olev objekt ei lükka positsioone tagasi, lahtri sees olev annab veaoleku ainult sellele positsioonile.
+    Public Sub UnsupportedObjects(temp As String)
+        Dim input = Path.Combine(temp, "unsupported-position.dxf")
+        File.WriteAllText(input, Fixture("Pos 2 - 4 pcs", "S=10", extraGeometry:=Pairs("0", "SPLINE", "8", "CUT", "67", "1", "11", "35", "21", "35")))
+        Dim drawing As New DxfSorter.Drawing(input)
+        AssertPart(drawing, "2", 4, "10")
+        File.WriteAllText(input, Fixture("Pos 2 - 4 pcs", "S=10", extraGeometry:=Pairs("0", "SPLINE", "8", "CUT", "11", "500", "21", "500")))
+        drawing = New DxfSorter.Drawing(input)
+        AssertPart(drawing, "2", 4, "10")
+        If Not drawing.Warnings.Any(Function(w) w.Contains("SPLINE") AndAlso w.Contains("CUT")) Then Throw New Exception("Lahtrist väljas olev SPLINE peab olema ignoreeritud hoiatusega, mis nimetab tüübi ja kihi")
+        File.WriteAllText(input, Fixture("Pos 2 - 4 pcs", "S=10", extraGeometry:=Pairs("0", "SPLINE", "8", "CUT", "11", "30", "21", "30")))
+        drawing = New DxfSorter.Drawing(input)
+        If drawing.Parts(0).Status = "Valmis" OrElse Not drawing.Parts(0).Status.Contains("SPLINE") OrElse Not drawing.Parts(0).Status.Contains("CUT") Then Throw New Exception("Lahtris olev SPLINE peab andma veaoleku, mis nimetab tüübi ja kihi")
+        ' AutoCADi paberiruumi märge on tühikutega täidetud ("     1").
+        File.WriteAllText(input, Fixture("Pos 2 - 4 pcs", "S=10", extraGeometry:=Pairs("0", "SPLINE", "8", "CUT", "67", "     1", "11", "35", "21", "35")))
+        drawing = New DxfSorter.Drawing(input)
+        AssertPart(drawing, "2", 4, "10")
+        Console.WriteLine("PASS: tabelirežiimi toetamata objektid (paberiruum, lahtrist väljas, lahtri sees).")
     End Sub
     Private Sub AssertPart(drawing As DxfSorter.Drawing, name As String, quantity As Integer, thickness As String)
         If drawing.Parts.Count <> 1 Then Throw New Exception("Peab leidma ühe positsiooni")

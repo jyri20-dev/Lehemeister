@@ -16,6 +16,8 @@ Public Partial Class Drawing
     Private Const LabelOptions As RegexOptions = RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant
     Private Shared ReadOnly PositionPattern As New Regex("(?<![\p{L}\p{Nd}\p{M}_])(?:" & PositionKeywords & ")\.?\s*[:=]?\s*(?:(?:NR|NO|N)\.?\s*|[№#]\s*)?([0-9]+(?:[/._-][0-9]+)*[\p{L}]?)(?![\p{L}\p{Nd}\p{M}]|[/._+\-][\p{L}\p{Nd}\p{M}])", LabelOptions)
     Private Shared ReadOnly ThicknessKeyPattern As New Regex(ThicknessKey, LabelOptions)
+    ' Tühi paksuse märge (THICKNESS= rea lõpus) on puuduv paksus, mitte vigane (J6: detail läheb kausta "Paksuseta").
+    Private Shared ReadOnly EmptyThicknessPattern As New Regex(ThicknessKey & "(?=[ \t]*(?:\r?\n|$))", LabelOptions)
     Private Shared ReadOnly ThicknessPattern As New Regex(ThicknessKey & "(" & NumericValue & ")(?:\s*(?:MM|ММ))?" & NumericEnd & "(?!\s*(?:(?:IN(?:CH(?:ES)?)?|CM|СМ|M|М)\b|[""″]))", LabelOptions)
     Private Shared ReadOnly QuantityPattern As New Regex("(?<![\p{L}\p{Nd}\p{M}.,+\-−])(" & NumericValue & ")\s*(?:" & QuantityUnits & ")\.?(?![\p{L}\p{Nd}\p{M}_])", LabelOptions)
     Private Shared ReadOnly NamedQuantityKeyPattern As New Regex(QuantityKey, LabelOptions)
@@ -37,7 +39,7 @@ Public Partial Class Drawing
         thickness = Nothing
         Dim values As New List(Of Decimal)
         Dim matches = ThicknessPattern.Matches(text)
-        If ThicknessKeyPattern.Matches(text).Count <> matches.Count Then Return False
+        If ThicknessKeyPattern.Matches(text).Count - EmptyThicknessPattern.Matches(text).Count <> matches.Count Then Return False
         For Each match As Match In matches
             Dim value As Decimal
             If Not Decimal.TryParse(match.Groups(1).Value.Replace(",", "."), NumberStyles.Number, CultureInfo.InvariantCulture, value) OrElse value <= 0 Then Return False
@@ -84,7 +86,7 @@ Public Partial Class Drawing
         Return True
     End Function
     Private Sub AnalyzePositionDrawing()
-        Dim texts = entities.Where(Function(e) {"TEXT", "MTEXT"}.Contains(e.Kind) AndAlso e.Value(67) <> "1").ToList()
+        Dim texts = entities.Where(Function(e) {"TEXT", "MTEXT"}.Contains(e.Kind) AndAlso Not e.InPaperSpace).ToList()
         For Each label In texts
             Dim text = EntityText(label)
             Dim names = PositionPattern.Matches(text).Cast(Of Match)().Select(Function(match) match.Groups(1).Value.Replace("/", "-")).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
@@ -104,26 +106,41 @@ Public Partial Class Drawing
             Parts.Add(p)
         Next
         If Parts.Count = 0 Then Throw New InvalidDataException("Ei leitud PART_NAME ega positsioonimärkeid (nt Positsioon, Pos, Position, Поз., Позиция). Kogus ja paksus peavad olema märgitud, nt Kogus=2 ja Paksus=5 või 2шт. ja S=5.")
-        Dim frames = entities.Where(Function(e) e.Value(67) <> "1" AndAlso IsTableRectangle(e)).ToList()
+        Dim frames = entities.Where(Function(e) Not e.InPaperSpace AndAlso IsTableRectangle(e)).ToList()
         Dim headers = texts.Where(Function(e) Not PositionPattern.IsMatch(EntityText(e)) AndAlso ThicknessPattern.IsMatch(EntityText(e))).ToList()
         Dim regions As New Dictionary(Of Part, Box)
         Dim frameByPart As New Dictionary(Of Part, Entity)
-        For Each p In Parts.Where(Function(part) part.Status = "Valmis")
-            Dim candidates = frames.Where(Function(item) item.Bounds().Contains(p.Label.Position)).OrderBy(Function(item) item.Bounds().Area).ToList()
+        ' Sildi raamid ja raami sildid leitakse ruudustiku kaudu (800 positsiooni = 15-23 s, kui iga silti võrreldakse iga raamiga).
+        Dim frameBounds = frames.Select(Function(f) f.Bounds()).ToList()
+        Dim labelPositions = Parts.Select(Function(x) LabelPoint(x.Label)).ToList()
+        Dim labelGrid As New PointGrid(labelPositions)
+        Dim framesAround = labelPositions.Select(Function(position) New List(Of Integer)).ToList()
+        For i = 0 To frames.Count - 1
+            For Each k In labelGrid.Near(frameBounds(i))
+                If frameBounds(i).Contains(labelPositions(k)) Then framesAround(k).Add(i)
+            Next
+        Next
+        For partIndex = 0 To Parts.Count - 1
+            Dim p = Parts(partIndex)
+            If p.Status <> "Valmis" Then Continue For
+            Dim candidates = framesAround(partIndex).OrderBy(Function(i) frameBounds(i).Area).ToList()
             If candidates.Count = 0 Then
                 p.Status = "Positsiooni ümber ei leitud tabelilahtri raami" : Continue For
             End If
-            Dim frame = candidates(0), original = frame.Bounds()
-            If Parts.Where(Function(other) original.Contains(other.Label.Position)).Count() <> 1 Then
+            Dim frame = frames(candidates(0)), original = frameBounds(candidates(0))
+            If labelGrid.Near(original).Where(Function(m) original.Contains(labelPositions(m))).Count() <> 1 Then
                 p.Status = "Tabelilahtris on mitu positsiooni" : Continue For
             End If
-            If p.Thickness Is Nothing Then p.Thickness = ColumnThickness(original, headers)
+            ' Paksust ei valita vaikimisi: puuduva paksusega positsioon salvestatakse kausta "Paksuseta".
             If p.Thickness Is Nothing Then
-                p.Status = "S=paksus päist ei saanud selle veeruga üheselt siduda" : Continue For
+                Dim conflict As Boolean
+                p.Thickness = ColumnThickness(original, headers, conflict)
+                If conflict Then
+                    p.Status = "S=paksus päist ei saanud selle veeruga üheselt siduda" : Continue For
+                End If
             End If
             Dim region As New Box With {.MinX = original.MinX, .MinY = original.MinY, .MaxX = original.MaxX, .MaxY = original.MaxY}
-            For Each divider In entities.Where(Function(e) e.Kind = "LINE" AndAlso e.Value(8, "0") = frame.Value(8, "0"))
-                Dim b = divider.Bounds()
+            For Each b In LineBounds(frame.Value(8, "0"))
                 If Math.Abs(b.MaxX - b.MinX) <= 0.01 AndAlso Math.Abs(b.MinY - original.MinY) < 0.01 AndAlso Math.Abs(b.MaxY - original.MaxY) < 0.01 AndAlso b.MinX > original.MinX + 0.01 AndAlso b.MinX < original.MaxX - 0.01 Then
                     If Math.Abs(p.Label.Position.X - b.MinX) <= 0.01 Then
                         p.Status = "Positsiooni tekst asub vaadete eraldusjoonel" : Exit For
@@ -142,18 +159,24 @@ Public Partial Class Drawing
         ' Infer the cutting layer from closed contours in the labeled cells.
         ' Frames and annotation layers must not be exported as physical parts.
         Dim scores As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
+        ' Suletud kujundid (ring, suletud polüjoon) kastide indeksina: iga positsiooni kohta vaadatakse ainult tema lahtrisse jäävaid.
+        Dim shapes = If(regions.Count = 0, New List(Of Entity), entities.Where(Function(item) {"CIRCLE", "LWPOLYLINE"}.Contains(item.Kind) AndAlso Not item.InPaperSpace AndAlso LayerExclusion(item) = "" AndAlso Not (item.Kind = "LWPOLYLINE" AndAlso (CInt(item.Number(70)) And 1) <> 1)).ToList())
+        Dim shapeIndex As New BoxIndex(shapes.Select(Function(item) item.Bounds()).ToList())
+        ' LINE/ARC objektid ja nende kastid indeksina üks kord: iga lahtri kohta kogu objektide loendi läbimine võttis 1500 positsiooni juures 4-5 s.
+        Dim lineArcs = If(regions.Count = 0, New List(Of Entity), entities.Where(Function(e) {"LINE", "ARC"}.Contains(e.Kind) AndAlso Not e.InPaperSpace).ToList())
+        Dim lineArcIndex As New BoxIndex(lineArcs.Select(Function(e) e.Bounds()).ToList())
         For Each entry In regions
-            For Each e In entities.Where(Function(item) {"CIRCLE", "LWPOLYLINE"}.Contains(item.Kind) AndAlso item.Value(8, "0") <> frameByPart(entry.Key).Value(8, "0") AndAlso item.Value(67) <> "1")
-                If e.Kind = "LWPOLYLINE" AndAlso (CInt(e.Number(70)) And 1) <> 1 Then Continue For
-                If Not entry.Value.Contains(e.Bounds()) Then Continue For
-                Dim layer = e.Value(8, "0")
+            Dim frameLayer = frameByPart(entry.Key).Value(8, "0")
+            For Each k In shapeIndex.Inside(entry.Value)
+                Dim layer = shapes(k).Value(8, "0")
+                If layer = frameLayer Then Continue For
                 If Not scores.ContainsKey(layer) Then scores(layer) = 0
                 scores(layer) += 1
             Next
             ' A separate layer may contain a LINE/ARC outer contour, not a
             ' closed polyline. Count its closed loops too, or a hole-only layer
             ' could win and silently discard the outer shape.
-            Dim lineLayers = entities.Where(Function(e) {"LINE", "ARC"}.Contains(e.Kind) AndAlso e.Value(67) <> "1" AndAlso Not e.Value(8, "0").Equals(frameByPart(entry.Key).Value(8, "0"), StringComparison.OrdinalIgnoreCase) AndAlso entry.Value.Contains(e.Bounds())).GroupBy(Function(e) e.Value(8, "0"), StringComparer.OrdinalIgnoreCase)
+            Dim lineLayers = lineArcIndex.Inside(entry.Value).Select(Function(m) lineArcs(m)).Where(Function(e) Not e.Value(8, "0").Equals(frameLayer, StringComparison.OrdinalIgnoreCase)).GroupBy(Function(e) e.Value(8, "0"), StringComparer.OrdinalIgnoreCase)
             For Each layerGroup In lineLayers
                 Dim closed = ClosedLineArcCount(layerGroup.ToList())
                 If closed = 0 Then Continue For
@@ -169,23 +192,38 @@ Public Partial Class Drawing
             Return
         End If
         Dim cuttingLayer = ranking(0).Key
-        If entities.Any(Function(e) e.Value(67) <> "1" AndAlso e.Value(8, "0").Equals(cuttingLayer, StringComparison.OrdinalIgnoreCase) AndAlso {"SPLINE", "INSERT", "ELLIPSE", "POLYLINE", "3DFACE"}.Contains(e.Kind)) Then
-            For Each p In regions.Keys : p.Status = "Lõikekihil on toetamata kontuur (nt SPLINE või INSERT)" : Next
-            Return
-        End If
+        ' Toetamata kontuur (nt SPLINE või INSERT) lõikekihil: veaoleku saab ainult lahter, mille sisse objekt jääb. Paberiruumi (67=1) objekte ei vaadata.
+        Dim unsupported As New List(Of UnsupportedObject)
+        For Each e In entities.Where(Function(x) Not x.InPaperSpace AndAlso x.Value(8, "0").Equals(cuttingLayer, StringComparison.OrdinalIgnoreCase) AndAlso {"SPLINE", "INSERT", "ELLIPSE", "POLYLINE", "3DFACE"}.Contains(x.Kind))
+            Dim item = UnsupportedObject.Create(e)
+            If item Is Nothing Then
+                For Each p In regions.Keys : p.Status = "Lõikekihil on toetamata kontuur, mille asukohta ei saa tuvastada: " & e.Kind : Next
+                Return
+            End If
+            unsupported.Add(item)
+        Next
         Warnings.Add("Tabelirežiim: lõikekontuuride kiht '" & cuttingLayer & "'. Raamid, mõõdud ja teise vaate geomeetria jäetakse välja.")
+        Dim ignored = unsupported.Where(Function(u) Not regions.Values.Any(Function(r) u.Touches(r))).ToList()
+        If ignored.Count > 0 Then Warnings.Add("Toetamata objektid jäeti vahele, sest nad ei asu ühegi positsiooni lahtris: " & Describe(ignored) & ".")
+        Dim cutGeometry = UsableGeometry(entities.Where(Function(e) e.Value(8, "0").Equals(cuttingLayer, StringComparison.OrdinalIgnoreCase) AndAlso {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(e.Kind) AndAlso Not e.InPaperSpace))
+        displayGeometry = cutGeometry
+        CountSkippedObjects()
+        ReportSkipped()
+        Dim cutBounds = cutGeometry.Select(Function(e) e.Bounds()).ToList()
+        Dim cutIndex As New BoxIndex(cutBounds)
+        Dim collected = 0
         For Each entry In regions
+            collected += 1
             Dim p = entry.Key, region = entry.Value
-            Dim layerGeometry = entities.Where(Function(e) e.Value(8, "0").Equals(cuttingLayer, StringComparison.OrdinalIgnoreCase) AndAlso {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(e.Kind) AndAlso e.Value(67) <> "1").ToList()
-            ' Reject a contour that enters the cell but extends beyond it instead
-            ' of silently dropping it from an otherwise ready part.
-            If layerGeometry.Any(Function(e)
-                                     Dim b = e.Bounds()
-                                     Return Not region.Contains(b) AndAlso b.MaxX > region.MinX + 0.01 AndAlso b.MinX < region.MaxX - 0.01 AndAlso b.MaxY > region.MinY + 0.01 AndAlso b.MinY < region.MaxY - 0.01
-                                 End Function) Then
+            Dim inside = unsupported.Where(Function(u) u.Touches(region)).ToList()
+            If inside.Count > 0 Then
+                p.Status = "Lahtris on toetamata objekt: " & Describe(inside) : Continue For
+            End If
+            ' Lõikekontuur, mis ulatub lahtrist või vaatest välja, lükkab positsiooni tagasi (1.2.x reegel); lahtri sisu tuleb indeksist (1.0.5 kiirus).
+            If cutBounds.Any(Function(b) Not region.Contains(b) AndAlso b.MaxX > region.MinX + 0.01 AndAlso b.MinX < region.MaxX - 0.01 AndAlso b.MaxY > region.MinY + 0.01 AndAlso b.MinY < region.MaxY - 0.01) Then
                 p.Status = "Lõikekontuur ületab positsiooni lahtri või vaate piiri" : Continue For
             End If
-            Dim candidates = layerGeometry.Where(Function(e) region.Contains(e.Bounds())).ToList()
+            Dim candidates = cutIndex.Inside(region).Select(Function(m) cutGeometry(m)).ToList()
             If candidates.Any(Function(e) Math.Abs(e.Number(210)) > 0.000001 OrElse Math.Abs(e.Number(220)) > 0.000001 OrElse Math.Abs(e.Number(230, 1) - 1) > 0.000001) Then
                 p.Status = "Lahtris on kaldtasandi kontuur" : Continue For
             End If
@@ -196,6 +234,7 @@ Public Partial Class Drawing
             p.Bounds = New Box
             For Each e In candidates : p.Bounds.Add(e.Bounds()) : Next
         Next
+        ReportSkippedByPart()
         Dim owners As New Dictionary(Of Entity, Part)
         For Each p In Parts.Where(Function(part) part.Status = "Valmis")
             For Each e In p.Geometry
@@ -207,7 +246,10 @@ Public Partial Class Drawing
                 End If
             Next
         Next
-        For Each duplicate In Parts.GroupBy(Function(p) p.Name & ":" & p.Thickness).Where(Function(g) g.Count() > 1)
+        For Each p In Parts.Where(Function(part) part.Status = "Valmis")
+            ResolveDuplicates(p)
+        Next
+        For Each duplicate In Parts.GroupBy(Function(p) p.Name & ":" & p.Thickness, StringComparer.OrdinalIgnoreCase).Where(Function(g) g.Count() > 1)
             Warnings.Add("Korduv positsioon " & duplicate.First().Name & ": salvestatakse eraldi joonised; koguseid ei liideta.")
         Next
     End Sub
@@ -232,16 +274,20 @@ Public Partial Class Drawing
         Next
         Return count
     End Function
-    Private Function ColumnThickness(region As Box, headers As List(Of Entity)) As String
+    ' Nothing ja conflict = False: ühtegi sobivat päist pole (paksus puudub); conflict = True: päised on vastuolus.
+    Private Function ColumnThickness(region As Box, headers As List(Of Entity), ByRef conflict As Boolean) As String
         Dim matches As New List(Of String)
         For Each header In headers.Where(Function(e) e.Position.Y > region.MaxY)
-            Dim verticals = entities.Where(Function(e) e.Kind = "LINE" AndAlso e.Value(8, "0") = header.Value(8, "0") AndAlso Math.Abs(e.Number(10) - e.Number(11)) < 0.01 AndAlso e.Bounds().MaxY >= header.Position.Y AndAlso e.Bounds().MinY <= region.MinY).ToList()
-            Dim left = verticals.Where(Function(e) e.Position.X < header.Position.X).Select(Function(e) e.Position.X).OrderByDescending(Function(x) x).ToList()
-            Dim right = verticals.Where(Function(e) e.Position.X > header.Position.X).Select(Function(e) e.Position.X).OrderBy(Function(x) x).ToList()
-            If left.Count > 0 AndAlso right.Count > 0 AndAlso region.MinX >= left(0) - 0.01 AndAlso region.MaxX <= right(0) + 0.01 Then matches.Add(ParseThickness(EntityText(header)))
+            Dim verticals = HeaderVerticals(header).Where(Function(v) v.MinY <= region.MinY).Select(Function(v) v.X).ToList()
+            Dim headerX = header.Position.X
+            Dim left = verticals.Where(Function(x) x < headerX).OrderByDescending(Function(x) x).ToList()
+            Dim right = verticals.Where(Function(x) x > headerX).OrderBy(Function(x) x).ToList()
+            If left.Count > 0 AndAlso right.Count > 0 AndAlso region.MinX >= left(0) - 0.01 AndAlso region.MaxX <= right(0) + 0.01 Then matches.Add(If(ParseThickness(EntityText(header)), "vigane"))
         Next
         Dim distinct = matches.Distinct().ToList()
-        If distinct.Count <> 1 Then Return Nothing
-        Return distinct(0)
+        conflict = distinct.Count > 1
+        ' Vigane või vastuoluline veerupäis (S=0, S=6 S=10) ei tähenda puuduvat paksust: positsioon saab veaoleku (sama mis 1.0.5 5631068).
+        If distinct.Count = 1 AndAlso distinct(0) = "vigane" Then conflict = True
+        Return If(distinct.Count = 1 AndAlso Not conflict, distinct(0), Nothing)
     End Function
 End Class

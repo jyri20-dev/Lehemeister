@@ -239,11 +239,11 @@ Public Class MainForm
                 Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Prepared", Guid.NewGuid().ToString("N"))
                 Directory.CreateDirectory(folder)
                 Dim converted = Path.Combine(folder, Path.GetFileNameWithoutExtension(filename) & ".dxf"), reason As String = Nothing, skipped As String = Nothing
+                Dim skippedGeometry As String = Nothing
                 Dim dwgHasLabels As Boolean
                 SetBusy(True)
                 Try
-                    If Await Task.Run(Function() DxfSorter.NativeDwgConversion.TryConvertForExtraction(original, converted, reason, skipped, Sub(message) Diagnostics.EventInfo("DWG-i eelkontroll", message, original))) Then
-                        If skipped IsNot Nothing Then Diagnostics.Warn("DWG teisendus", "Detailide eraldamiseks jäeti DWG-st välja objektid, mida ei lõigata: " & skipped & ". Kontrolli, et need ei kuulu detaili.", original)
+                    If Await Task.Run(Function() DxfSorter.NativeDwgConversion.TryConvertForExtraction(original, converted, reason, skipped, skippedGeometry, Sub(message) Diagnostics.EventInfo("DWG-i eelkontroll", message, original))) Then
                         dwgHasLabels = Await Task.Run(Function() DxfSorter.Drawing.HasDetailLabels(converted))
                     Else
                         Diagnostics.EventInfo("DWG puhastaja import", "Täieliku impordi asemel kasutatakse puhastaja kontrollitud mudeliruumi lugemist: " & reason, original)
@@ -252,6 +252,9 @@ Public Class MainForm
                     SetBusy(False)
                 End Try
                 If dwgHasLabels Then
+                    If skipped IsNot Nothing Then Diagnostics.Warn("DWG teisendus", DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry), original)
+                    ' Objekt, mida DXF-i ei saa kirjutada, võib olla detaili kontuur või ava; olekuriba hoiatus kirjutatakse detailide laadimisel üle, seepärast küsi.
+                    If skippedGeometry IsNot Nothing AndAlso MessageBox.Show(Me, DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry) & vbCrLf & vbCrLf & "Kas jätkata?", "DWG teisendus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
                     Await LoadFileAsync(converted)
                 Else
                     Using window As New DrawingCleanerForm()

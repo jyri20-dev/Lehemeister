@@ -3,8 +3,10 @@ Imports System.Text.RegularExpressions
 ' ACadSharp-i DWG lugemise ja DXF-i kirjutamise teated, mis ei mõjuta mudeliruumi geomeetriat: puuduva reaktori viide, tundmatu
 ' vaate- või renderdusstiili objekt, tabelistiili lahtri tekstistiil, joonistusjärjestuse tabeli puuduv objekt ning mõõdu seose
 ' (DimensionAssociation) ja visuaalse stiili objektid, mida DXF-i ei kirjutata. AutoCADi päris DWG-des
-' on need tavalised (1.0.5 J7: "DXF ja DWG alates AutoCAD 2004"). NativeDwgConversion ja DwgCleaningInput jätavad need vahele;
-' iga muu hoiatus või viga lükkab teisenduse endiselt tagasi ja teisenduse järel kontrollitakse struktuuri nagu varem.
+' on need tavalised (1.0.5 J7: "DXF ja DWG alates AutoCAD 2004"). NativeDwgConversion ei lükka DWG-d nende tõttu tagasi (ka CAD-import mitte);
+' DwgCleaningInput võtab need vastu (puuduv reaktor ei lükka puhastajat enam tagasi) ja näitab hoiatustena. Iga muu hoiatus või viga lükkab
+' teisenduse endiselt tagasi ja teisenduse järel kontrollitakse struktuuri nagu varem.
+' Kontrollid: CadInputRegression (HarmlessNoticesEndToEnd, MissingReactorDwg, HarmlessNoticeRules).
 Public Module DwgNotices
     Private ReadOnly Harmless As Regex() = {
         New Regex("^Reactor with handle [0-9A-F]+ not found$", RegexOptions.CultureInvariant),

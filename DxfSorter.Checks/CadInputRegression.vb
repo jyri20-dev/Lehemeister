@@ -37,7 +37,13 @@ Module CadInputRegression
             Check("DWG paberiruumi objektid ei ole detailid", AddressOf PaperSpaceInDwg)
             Check("DWG .dxf laiendiga: tuvastus sisu järgi, eraldaja annab selge teate", AddressOf DwgNamedDxf)
             Check("DWG: ELLIPSE detaili kastis annab vea ainult sellele detailile", AddressOf UnsupportedInDwg)
-            Check("DWG: eraldamisel jäetakse lõikamata objekt (3DFACE) välja ja loendatakse; kahjutud lugemisteated", AddressOf SkippedInExtraction)
+            Check("DWG: 3DFACE ja MLINE jäävad DXF-i ja annavad detaili kastis vea nagu ASCII DXF; range teisendus lükkab tagasi", AddressOf KeptGeometryInDwg)
+            Check("DWG: mõõdud, abijooned ja muud lõikesse mitte minevad objektid jäetakse välja ja loendatakse; detail jääb kehtivaks", AddressOf NonCuttingInDwg)
+            Check("DWG: DXF-i mittekirjutatav objekt (MESH) jäetakse välja, antakse eraldi loendina ja hoiatus nimetab seda", AddressOf UncertainInDwg)
+            Check("DWG: ebaõnnestunud teisendus ei anna väljajäetute loendit", AddressOf NoSkippedListOnFailure)
+            Check("DWG: ACadSharp kirjutaja otse (kahjutud lugemisteated) = ASCII DXF; teisendus, eraldaja ja puhastaja", AddressOf HarmlessNoticesEndToEnd)
+            Check("DWG: puuduv reaktor ei lükka teisendust, eraldajat ega puhastajat tagasi", AddressOf MissingReactorDwg)
+            Check("DwgNotices.IsHarmless: kõik kuus reeglit, positiivsed ja negatiivsed näited", AddressOf HarmlessNoticeRules)
             Check("netDxf-ile loetamatu SPLINE detailidest väljas ei takista salvestamist", AddressOf NarrowedCadSource)
             For Each c In LegacyPages()
                 Dim spec = c
@@ -64,8 +70,10 @@ Module CadInputRegression
         End Try
     End Sub
 
-    ' DWG nagu CAD-programmi salvestatud. ACadSharp 3.8.0 uus CadDocument kirjutab tabelistiili tühja tekstistiili viitega, mille
-    ' NativeDwgConversion hoiatuse tõttu tagasi lükkab; seepärast käib dokument läbi netDxf-i (nagu NativeDwgRegression.vb-s):
+    ' DWG nagu CAD-programmi salvestatud, ilma lugemisteadeteta. ACadSharp 3.8.0 uus CadDocument kirjutab tabelistiili tühja
+    ' tekstistiili viitega; see annab lugemisel kahjutu teate (DwgNotices), mille NativeDwgConversion jätab vahele, aga mida see
+    ' kirjutaja-tee (WriteDwgDirect) tahtlikult kasutab. Siin käib dokument läbi netDxf-i (nagu NativeDwgRegression.vb-s), et
+    ' fikstuurid oleksid puhtad ja iga juhtum kontrolliks ainult oma asja:
     ' ACadSharp DXF -> netDxf -> DXF (R2013, UTF-8) -> ACadSharp -> DWG soovitud versiooni ja koodilehega.
     Private Sub WriteDwg(dwgPath As String, doc As CadDocument)
         Dim staging = dwgPath & ".staging.dxf", relay = dwgPath & ".relay.dxf"
@@ -85,6 +93,14 @@ Module CadInputRegression
         File.Delete(staging) : File.Delete(relay)
     End Sub
 
+    ' DWG ACadSharp-i kirjutajaga otse, ilma netDxf-i releeta: lugemisel tulevad kahjutud TextStyle/TableStyle+CellStyle teated,
+    ' mida NativeDwgConversion ja puhastaja peavad vahele jätma (relee-fikstuurid ei anna ühtegi teadet, seega ei kata nad seda
+    ' filtrit). Kirjutaja enda teated (nt "Region ei ole kirjutatav") ei huvita.
+    Private Sub WriteDwgDirect(dwgPath As String, doc As CadDocument)
+        DwgWriter.Write(dwgPath, doc, Nothing, Sub(sender As Object, entry As NotificationEventArgs)
+                                               End Sub)
+    End Sub
+
     ' DWG läheb sama teed mis peaaknas: NativeDwgConversion.TryConvertForExtraction teisendab DXF-iks ja eraldaja loeb selle.
     Private Function LoadDwg(dwgPath As String) As DxfSorter.Drawing
         Dim skipped As String = Nothing
@@ -92,28 +108,193 @@ Module CadInputRegression
     End Function
 
     Private Function LoadDwg(dwgPath As String, ByRef skipped As String) As DxfSorter.Drawing
-        Dim output = Path.Combine(temp, Path.GetFileNameWithoutExtension(dwgPath) & "-" & Guid.NewGuid().ToString("N").Substring(0, 8) & ".dxf")
-        Dim reason As String = Nothing
-        If Not DxfSorter.NativeDwgConversion.TryConvertForExtraction(dwgPath, output, reason, skipped) Then Throw New Exception("DWG teisendus ebaõnnestus: " & reason)
-        Return New DxfSorter.Drawing(output)
+        Dim geometry As String = Nothing
+        Return LoadDwg(dwgPath, skipped, geometry)
     End Function
 
-    ' Detailide eraldamisel jäetakse objekt, mida ei lõigata (siin 3DFACE detailidest väljas), välja ja loendatakse; tavaline
-    ' teisendus (CAD-import) lükkab sama faili endiselt tagasi. Päris AutoCADi DWG geomeetriat mitte mõjutavad hoiatused on kahjutud.
-    Private Sub SkippedInExtraction()
-        Dim doc = BuildDocument(ACadVersion.AC1032, "ansi_1252", {"Face-1", "Face-2"})
-        doc.ModelSpace.Entities.Add(New Face3D With {.FirstCorner = New CSMath.XYZ(5000, 0, 0), .SecondCorner = New CSMath.XYZ(5010, 0, 0), .ThirdCorner = New CSMath.XYZ(5010, 10, 5), .FourthCorner = New CSMath.XYZ(5000, 10, 5)})
-        Dim stem = Path.Combine(temp, "face3d")
-        WriteDwg(stem & ".dwg", doc)
+    Private Function LoadDwg(dwgPath As String, ByRef skipped As String, ByRef skippedGeometry As String) As DxfSorter.Drawing
+        Return New DxfSorter.Drawing(ConvertDwg(dwgPath, skipped, skippedGeometry, Nothing))
+    End Function
+
+    ' Teisendus nagu peaaknas; report kogub ACadSharp-i teated (sh kahjutud), et kontroll näeks, et filtri haru tõesti jooksis.
+    Private Function ConvertDwg(dwgPath As String, ByRef skipped As String, ByRef skippedGeometry As String, report As List(Of String)) As String
+        Dim output = Path.Combine(temp, Path.GetFileNameWithoutExtension(dwgPath) & "-" & Guid.NewGuid().ToString("N").Substring(0, 8) & ".dxf")
+        Dim reason As String = Nothing, callback As Action(Of String) = Nothing
+        If report IsNot Nothing Then callback = Sub(message) report.Add(message)
+        If Not DxfSorter.NativeDwgConversion.TryConvertForExtraction(dwgPath, output, reason, skipped, skippedGeometry, callback) Then Throw New Exception("DWG teisendus ebaõnnestus: " & reason)
+        Return output
+    End Function
+
+    ' Kaks 100 x 60 detaili (Box-1 x 0..100, Box-2 x 200..300) ja üks lisaobjekt esimese detaili kastis.
+    Private Function BoxDocument(extra As ACadSharp.Entities.Entity) As CadDocument
+        Dim doc = BuildDocument(ACadVersion.AC1032, "ansi_1252", {"Box-1", "Box-2"})
+        doc.ModelSpace.Entities.Add(extra)
+        Return doc
+    End Function
+
+    ' Tavaline teisendus (CAD-import) lükkab selle liigi tagasi ja nimetab seda põhjuses.
+    Private Sub AssertStrictRejects(dwgPath As String, kind As String)
         Dim reason As String = Nothing
-        If DxfSorter.NativeDwgConversion.TryConvert(stem & ".dwg", stem & "-strict.dxf", reason) OrElse Not reason.Contains("3DFACE") Then Throw New Exception("Tavaline DWG teisendus peab 3DFACE-iga faili tagasi lükkama, põhjus: " & reason)
-        Dim skipped As String = Nothing
-        AssertParts(LoadDwg(stem & ".dwg", skipped), {"Face-1", "Face-2"}, "3DFACE-iga DWG eraldamisel")
-        If skipped <> "1 x 3DFACE" Then Throw New Exception("Väljajäetud objektid peavad olema loendatud ('1 x 3DFACE'), sai " & skipped)
-        For Each message In {"Reactor with handle 4A2 not found", "Unlisted object with DXF name ACDBDETAILVIEWSTYLE has been read as an UnknownNonGraphicalObject"}
+        If DxfSorter.NativeDwgConversion.TryConvert(dwgPath, dwgPath & "-strict.dxf", reason) OrElse reason Is Nothing OrElse Not reason.Contains(kind) Then Throw New Exception(kind & ": tavaline DWG teisendus peab faili tagasi lükkama ja liiki nimetama, põhjus: " & reason)
+    End Sub
+
+    ' Geomeetriat kandev objekt, mida ACadSharp kirjutab DXF-i ja loeb tagasi (3DFACE, MLINE), jääb DXF-i: eraldaja otsustab ise,
+    ' seega sama joonis annab DWG-na ja ASCII DXF-ina sama tulemuse (J5: detaili kastis olev toetamata objekt annab detailile vea).
+    ' Enne seda jäeti see vaikselt välja ja detail jäi "Valmis".
+    Private Sub KeptGeometryInDwg()
+        Dim kinds As New Dictionary(Of String, ACadSharp.Entities.Entity) From {
+            {"3DFACE", New Face3D With {.FirstCorner = New CSMath.XYZ(10, 10, 0), .SecondCorner = New CSMath.XYZ(20, 10, 0), .ThirdCorner = New CSMath.XYZ(20, 20, 5), .FourthCorner = New CSMath.XYZ(10, 20, 5)}},
+            {"MLINE", New MLine With {.StartPoint = New CSMath.XYZ(10, 10, 0)}}}
+        For Each kind In kinds
+            Dim doc = BoxDocument(kind.Value)
+            Dim stem = Path.Combine(temp, "kept-" & kind.Key)
+            WriteDwgDirect(stem & ".dwg", doc)
+            DxfWriter.Write(stem & ".dxf", doc, False)
+            AssertStrictRejects(stem & ".dwg", kind.Key)
+            Dim skipped As String = Nothing, geometry As String = Nothing
+            Dim converted = ConvertDwg(stem & ".dwg", skipped, geometry, Nothing)
+            If skipped IsNot Nothing OrElse geometry IsNot Nothing Then Throw New Exception(kind.Key & " peab DXF-i jääma, väljajäetuks loendati " & skipped & " / " & geometry)
+            ' Peaaken kontrollib teisendatud faili siltide otsingu ja ettevalmistuse vajadusega: sama mis ASCII DXF-il.
+            If Not DxfSorter.Drawing.HasDetailLabels(converted) Then Throw New Exception(kind.Key & ": peaaken peab teisendatud DWG-st sildid leidma")
+            If DxfSorter.DxfPreparation.NeedsPreparationForExtraction(converted) <> DxfSorter.DxfPreparation.NeedsPreparationForExtraction(stem & ".dxf") Then Throw New Exception(kind.Key & ": ettevalmistuse vajadus peab DWG-l ja DXF-il ühtima")
+            Dim dwg As New DxfSorter.Drawing(converted)
+            Dim dxf As New DxfSorter.Drawing(stem & ".dxf")
+            If Describe(dwg) <> Describe(dxf) OrElse String.Join(" | ", dwg.Warnings) <> String.Join(" | ", dxf.Warnings) Then Throw New Exception(kind.Key & ": DWG ja DXF tulemus erineb: " & Describe(dwg) & " <> " & Describe(dxf))
+            If dwg.Parts.Count <> 2 OrElse dwg.Parts(0).Status = "Valmis" OrElse Not dwg.Parts(0).Status.Contains(kind.Key) OrElse dwg.Parts(1).Status <> "Valmis" Then Throw New Exception(kind.Key & " esimese detaili kastis peab andma vea ainult sellele detailile: " & Describe(dwg))
+        Next
+    End Sub
+
+    ' Objekt, mis ei lähe lõikesse (mõõt, abijoon, kattemask, tolerants), jäetakse DXF-ist välja ja loendatakse; see ei tee detaili vigaseks
+    ' ja hoiatus ei nõua kasutaja otsust (skippedGeometry on Nothing).
+    Private Sub NonCuttingInDwg()
+        Dim mask As New Wipeout() With {.InsertPoint = New CSMath.XYZ(10, 10, 0)}
+        For Each corner In {New CSMath.XY(0, 0), New CSMath.XY(10, 0), New CSMath.XY(10, 10), New CSMath.XY(0, 0)}
+            mask.ClipBoundaryVertices.Add(corner)
+        Next
+        Dim entities As ACadSharp.Entities.Entity() = {
+            New DimensionArc() With {.Center = New CSMath.XYZ(30, 30, 0), .FirstPoint = New CSMath.XYZ(50, 30, 0), .SecondPoint = New CSMath.XYZ(30, 50, 0)},
+            New Ray() With {.StartPoint = New CSMath.XYZ(10, 10, 0), .Direction = New CSMath.XYZ(1, 0, 0)},
+            New XLine() With {.FirstPoint = New CSMath.XYZ(10, 10, 0), .Direction = New CSMath.XYZ(1, 0, 0)},
+            New Tolerance() With {.InsertionPoint = New CSMath.XYZ(10, 10, 0), .Text = "0.1"},
+            mask}
+        For Each entity In entities
+            Dim kind = entity.ObjectName
+            Dim stem = Path.Combine(temp, "noncutting-" & kind)
+            WriteDwgDirect(stem & ".dwg", BoxDocument(entity))
+            AssertStrictRejects(stem & ".dwg", kind)
+            Dim skipped As String = Nothing, geometry As String = Nothing
+            Dim dwg = LoadDwg(stem & ".dwg", skipped, geometry)
+            If skipped <> "1 x " & kind OrElse geometry IsNot Nothing Then Throw New Exception(kind & ": väljajäetud peab olema '1 x " & kind & "' ilma lõikegeomeetria loendita, sai " & skipped & " / " & geometry)
+            AssertParts(dwg, {"Box-1", "Box-2"}, kind & " detaili kastis")
+            If DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, geometry) <> "Detailide eraldamiseks jäeti DWG-st välja objektid, mis ei lähe lõikesse: 1 x " & kind & "." Then Throw New Exception(kind & ": hoiatuse tekst: " & DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, geometry))
+        Next
+    End Sub
+
+    ' Objekt, mida DXF-i ei saa kirjutada või netDxf ei loe (siin MESH; REGION, 3DSOLID ja BODY käituvad samamoodi, kuid ACadSharp ei
+    ' kirjuta neid DWG-sse, seega fikstuuri ei saa teha), võib olla detaili kontuur või ava. Ta jäetakse välja, antakse eraldi loendina
+    ' (peaaken küsib selle põhjal kasutajalt) ja hoiatus nimetab seda.
+    ' Teadaolev piirang (E3, kavandi R8): eraldaja ei tea, et objekt oli detaili kastis, seega detail jääb "Valmis". Kui E3 toob selle
+    ' vea detailile, muuda siin viimast kontrolli.
+    Private Sub UncertainInDwg()
+        Dim stem = Path.Combine(temp, "uncertain-mesh")
+        WriteDwgDirect(stem & ".dwg", BoxDocument(New Mesh()))
+        AssertStrictRejects(stem & ".dwg", "MESH")
+        Dim skipped As String = Nothing, geometry As String = Nothing
+        Dim dwg = LoadDwg(stem & ".dwg", skipped, geometry)
+        If skipped <> "1 x MESH" OrElse geometry <> "1 x MESH" Then Throw New Exception("MESH peab olema loendatud nii kogu loendis kui lõikegeomeetria loendis, sai " & skipped & " / " & geometry)
+        Dim text = DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, geometry)
+        If Not text.Contains("1 x MESH") OrElse Not text.Contains("kontuur või ava") OrElse Not text.Contains("kontrolli joonist") Then Throw New Exception("Hoiatus peab nimetama objekti ja ohtu: " & text)
+        AssertParts(dwg, {"Box-1", "Box-2"}, "MESH detaili kastis (piirang: detail jääb kehtivaks)")
+    End Sub
+
+    ' Ebaõnnestunud teisendus ei jäta pooleli loendit: MESH loendatakse enne välisviite plokki, mis lükkab DWG tagasi.
+    Private Sub NoSkippedListOnFailure()
+        Dim doc = BoxDocument(New Mesh())
+        Dim external As New ACadSharp.Tables.BlockRecord("External")
+        external.BlockEntity.Flags = ACadSharp.Blocks.BlockTypeFlags.XRef
+        doc.BlockRecords.Add(external)
+        Dim stem = Path.Combine(temp, "failed-mesh")
+        WriteDwgDirect(stem & ".dwg", doc)
+        Dim skipped As String = "?", geometry As String = "?", reason As String = Nothing
+        If DxfSorter.NativeDwgConversion.TryConvertForExtraction(stem & ".dwg", stem & "-failed.dxf", reason, skipped, geometry) Then Throw New Exception("Välisviitega DWG peab tagasi lükkuma")
+        If reason Is Nothing OrElse Not reason.Contains("välist plokiviidet") Then Throw New Exception("Tagasilükkamise põhjus peab olema välisviide, sai: " & reason)
+        If skipped IsNot Nothing OrElse geometry IsNot Nothing OrElse File.Exists(stem & "-failed.dxf") Then Throw New Exception("Ebaõnnestunud teisendus ei tohi jätta loendit ega faili: " & skipped & " / " & geometry & " / " & reason)
+        If DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, geometry) IsNot Nothing Then Throw New Exception("Ilma loendita ei tohi hoiatust olla")
+    End Sub
+
+    ' Otse kirjutatud DWG (kolm versiooni): ACadSharp annab kahjutu TextStyle/TableStyle+CellStyle teate. Teisendus (tavaline ja eraldamine),
+    ' eraldaja ja puhastaja peavad selle vastu võtma ning tulemus peab võrduma ASCII DXF-iga.
+    Private Sub HarmlessNoticesEndToEnd()
+        For Each version In {ACadVersion.AC1018, ACadVersion.AC1024, ACadVersion.AC1032}
+            Dim names = {"Direct-1", "Direct-2"}
+            Dim doc = BuildDocument(version, "ansi_1252", names)
+            AssertNoticesAccepted(Path.Combine(temp, "direct-" & version.ToString()), doc, names, "TextStyle table reference")
+        Next
+    End Sub
+
+    ' Puuduv reaktor ("Reactor with handle N not found"): ACadSharp kirjutab reaktori käepideme objektile, mida ta DWG-sse ei kirjuta
+    ' (Region ei ole kirjutatav), ja lugemisel on viide katkine. Puhastaja lükkas selle enne tagasi, nüüd mitte.
+    Private Sub MissingReactorDwg()
+        For Each version In {ACadVersion.AC1018, ACadVersion.AC1032}
+            Dim names = {"React-1", "React-2"}
+            Dim doc = BuildDocument(version, "ansi_1252", names)
+            Dim unwritten As New ACadSharp.Entities.Region()
+            doc.ModelSpace.Entities.Add(unwritten)
+            doc.ModelSpace.Entities.OfType(Of Line)().First().AddReactor(unwritten)
+            AssertNoticesAccepted(Path.Combine(temp, "reactor-" & version.ToString()), doc, names, "Reactor with handle")
+        Next
+    End Sub
+
+    ' Kirjuta dokument otse, kontrolli et ACadSharp andis oodatud kahjutu teate (muidu ei jookse filtri haru ja kontroll oleks tühi),
+    ' ja et tavaline teisendus, eraldamine ja puhastaja võtavad selle vastu.
+    Private Sub AssertNoticesAccepted(stem As String, doc As CadDocument, names As String(), expectedNotice As String)
+        WriteDwgDirect(stem & ".dwg", doc)
+        Dim seenStrict As New List(Of String), reason As String = Nothing
+        If Not DxfSorter.NativeDwgConversion.TryConvert(stem & ".dwg", stem & "-strict.dxf", reason, Sub(message) seenStrict.Add(message)) Then Throw New Exception("Tavaline teisendus lükkas kahjutu teate tõttu tagasi: " & reason)
+        If Not seenStrict.Any(Function(message) message.Contains(expectedNotice)) Then Throw New Exception("ACadSharp ei andnud teadet '" & expectedNotice & "': kontroll ei kata filtrit. Teated: " & String.Join(" | ", seenStrict))
+        Dim skipped As String = Nothing, geometry As String = Nothing, seen As New List(Of String)
+        Dim dwg As New DxfSorter.Drawing(ConvertDwg(stem & ".dwg", skipped, geometry, seen))
+        If Not seen.Any(Function(message) message.Contains(expectedNotice)) Then Throw New Exception("Eraldamise teisendus ei näinud teadet '" & expectedNotice & "'")
+        If skipped IsNot Nothing OrElse geometry IsNot Nothing Then Throw New Exception("Kahjutu teade ei tohi midagi välja jätta: " & skipped & " / " & geometry)
+        AssertParts(dwg, names, "otse kirjutatud DWG")
+        Dim plain = stem & "-ascii.dxf"
+        DxfWriter.Write(plain, BuildDocument(doc.Header.Version, "ansi_1252", names), False)
+        If Describe(dwg) <> Describe(New DxfSorter.Drawing(plain)) Then Throw New Exception("DWG ja ASCII DXF tulemus erineb")
+        Dim plan = DxfSorter.DrawingCleaner.Analyze(stem & ".dwg", New DxfSorter.CleaningOptions())
+        If plan.KeptCount < 10 Then Throw New Exception("Puhastaja pidi otse kirjutatud DWG vastu võtma, säilitas " & plan.KeptCount & " objekti")
+    End Sub
+
+    ' Kuus reeglit, igaühel tõeline või tõelisele kujule vastav positiivne näide ja lähedane negatiivne: kitsad reeglid ei tohi laieneda
+    ' geomeetriat mõjutavatele teadetele (nt tekstistiil TEXT-objektil, Region, tundmatu vaatestiil).
+    Private Sub HarmlessNoticeRules()
+        Dim harmless As String() = {
+            "Reactor with handle 4A2 not found", "Reactor with handle 72 not found",
+            "Unlisted object with DXF name RAPIDRTRENDERSETTINGS has been read as an UnknownNonGraphicalObject",
+            "Unlisted object with DXF name MENTALRAYRENDERSETTINGS has been read as an UnknownNonGraphicalObject",
+            "Unlisted object with DXF name ACDBDETAILVIEWSTYLE has been read as an UnknownNonGraphicalObject",
+            "Unlisted object with DXF name ACDBSECTIONVIEWSTYLE has been read as an UnknownNonGraphicalObject",
+            "ACadSharp.Tables.TextStyle table reference with handle:  | name:  not found for ACadSharp.Objects.TableStyle+CellStyle",
+            "ACadSharp.Tables.TextStyle table reference with handle: 5F | name: Standard not found for ACadSharp.Objects.TableStyle+CellStyle",
+            "Entity in SortEntitiesTable 3F not found in block entities",
+            "ACadSharp.Objects.XRecord does not implement IDxfClassDefined",
+            "ACadSharp.Entities.Hatch does not implement IDxfClassDefined",
+            "Object not implemented : ACadSharp.Objects.DimensionAssociation",
+            "Object not implemented : ACadSharp.Objects.VisualStyle"}
+        For Each message In harmless
             If Not DxfSorter.DwgNotices.IsHarmless(message) Then Throw New Exception("Kahjutu DWG teade: " & message)
         Next
-        For Each message In {"Could not read LINE", "Reactor with handle 4A2 not found extra", "", Nothing}
+        Dim harmful As String() = {
+            "Could not read LINE", "", Nothing,
+            "Reactor with handle 4A2 not found extra", "Reactor with handle  not found", "Reactor with handle xyz not found",
+            "Unlisted object with DXF name LAYOUT has been read as an UnknownNonGraphicalObject",
+            "Unlisted object with DXF name ACDBDETAILVIEWSTYLE has been read as an UnknownEntity",
+            "ACadSharp.Tables.TextStyle table reference with handle: 5F | name: Standard not found for ACadSharp.Entities.TextEntity",
+            "ACadSharp.Tables.DimensionStyle table reference with handle: 5F | name: Standard not found for ACadSharp.Objects.TableStyle+CellStyle",
+            "Entity in SortEntitiesTable 3F is missing",
+            "ACadSharp.Entities.Line does not implement IDxfClassDefined",
+            "Object not implemented : ACadSharp.Entities.Region",
+            "Entity type not implemented ACadSharp.Entities.Region"}
+        For Each message In harmful
             If DxfSorter.DwgNotices.IsHarmless(message) Then Throw New Exception("Ei ole kahjutu: " & message)
         Next
     End Sub

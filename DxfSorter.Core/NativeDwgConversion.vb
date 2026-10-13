@@ -10,20 +10,56 @@ Public NotInheritable Class NativeDwgConversion
     ' This adapter preserves CAD entities. It never projects or unfolds 3D geometry.
     ' False requests the explicitly configured external converter instead.
     Public Shared Function TryConvert(source As String, output As String, ByRef reason As String, Optional report As Action(Of String) = Nothing) As Boolean
-        Return ConvertCore(source, output, reason, report, Nothing)
+        Return ConvertCore(source, output, reason, report, Nothing, Nothing)
     End Function
 
-    ' Detailide eraldamiseks (peaaken, 1.0.5 J7 "DXF ja DWG alates AutoCAD 2004"): objektid, mida eraldaja niikuinii ei lõika
-    ' (nt REGION, MULTILEADER, 3DFACE, IMAGE), jäetakse DXF-ist välja ja nende arv antakse skipped-is ("2 x REGION, 1 x MULTILEADER");
-    ' kõik muud kontrollid (dünaamiline plokk, välisviide, struktuuri ja objektide arvu võrdlus) on samad mis TryConvert-is.
+    ' Detailide eraldamiseks (peaaken, 1.0.5 J7 "DXF ja DWG alates AutoCAD 2004"): kõik TryConvert-i kontrollid (dünaamiline plokk,
+    ' välisviide, struktuuri ja objektide arvu võrdlus) kehtivad, kuid objekt, mida CAD-import ei kinnita, ei lükka DWG-d tagasi.
+    ' Selle saatus sõltub liigist:
+    '   - ExtractionKept (3DFACE, MLINE): jääb DXF-i, eraldaja otsustab ise nagu ASCII DXF-i puhul (J5: detaili kastis olev toetamata
+    '     objekt annab sellele detailile vea), seega sama joonis annab DWG-na ja DXF-ina sama tulemuse;
+    '   - ExtractionNonCutting (mõõdud ja viited, pildid, tabelid, abijooned): ei lähe lõikesse, jäetakse välja ja loendatakse skipped-is;
+    '   - muu (REGION, 3DSOLID, BODY, MESH jt): ACadSharp ei kirjuta seda DXF-i või netDxf ei loe seda, aga see võib olla detaili kontuur
+    '     või ava. Jäetakse välja, loendatakse skipped-is ja eraldi skippedGeometry-s, et kutsuja saaks kasutajat hoiatada.
+    ' Teadaolev piirang (E3): eraldaja ei tea, et välja jäetud objekt oli detaili kastis, seega detail võib jääda "Valmis".
+    ' skipped ja skippedGeometry on Nothing, kui midagi ei jäetud välja või teisendus ebaõnnestus ("2 x REGION, 1 x MULTILEADER").
     Public Shared Function TryConvertForExtraction(source As String, output As String, ByRef reason As String, ByRef skipped As String, Optional report As Action(Of String) = Nothing) As Boolean
-        Dim counts As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
-        Dim converted = ConvertCore(source, output, reason, report, counts)
-        skipped = If(counts.Count = 0, Nothing, String.Join(", ", counts.OrderByDescending(Function(item) item.Value).ThenBy(Function(item) item.Key, StringComparer.Ordinal).Select(Function(item) item.Value.ToString(Globalization.CultureInfo.InvariantCulture) & " x " & item.Key)))
+        Dim skippedGeometry As String = Nothing
+        Return TryConvertForExtraction(source, output, reason, skipped, skippedGeometry, report)
+    End Function
+
+    Public Shared Function TryConvertForExtraction(source As String, output As String, ByRef reason As String, ByRef skipped As String, ByRef skippedGeometry As String, Optional report As Action(Of String) = Nothing) As Boolean
+        Dim counts As New Dictionary(Of String, Integer)(StringComparer.Ordinal), geometry As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
+        Dim converted = ConvertCore(source, output, reason, report, counts, geometry)
+        skipped = If(converted, FormatCounts(counts), Nothing)
+        skippedGeometry = If(converted, FormatCounts(geometry), Nothing)
         Return converted
     End Function
 
-    Private Shared Function ConvertCore(source As String, output As String, ByRef reason As String, report As Action(Of String), skippedCounts As Dictionary(Of String, Integer)) As Boolean
+    ' Kasutajale nähtav kokkuvõte väljajäetud objektidest (peaaken: olekuriba ja teatekast). Nothing, kui midagi ei jäetud välja.
+    Public Shared Function DescribeSkipped(skipped As String, skippedGeometry As String) As String
+        If skipped Is Nothing Then Return Nothing
+        If skippedGeometry Is Nothing Then Return "Detailide eraldamiseks jäeti DWG-st välja objektid, mis ei lähe lõikesse: " & skipped & "."
+        Return "Detailide eraldamiseks jäeti DWG-st välja objektid, mida teisendus ei säilita: " & skipped & ". Neist võivad olla lõikegeomeetria (detaili kontuur või ava): " & skippedGeometry & ". Kui need kuuluvad detaili, ei ole eraldatud detail õige; kontrolli joonist CAD-is."
+    End Function
+
+    ' Geomeetriat kandvad objektid, mida ACadSharp kirjutab DXF-i ja loeb tagasi ning mille liigi, kihi ja asukoha eraldaja loeb.
+    ' Lisa liik siia ainult koos kontrolliga (CadInputRegression.KeptGeometryInDwg).
+    Private Shared ReadOnly ExtractionKept As String() = {"3DFACE", "MLINE"}
+    ' Ei lähe lõikesse ega muuda ühegi detaili kontuuri: mõõdud ja viited (eraldaja jätab need ka ise vahele), pildid, kattemask,
+    ' manustatud objektid, tabelid ja lõputud abijooned.
+    Private Shared ReadOnly ExtractionNonCutting As String() = {"MULTILEADER", "MLEADER", "TOLERANCE", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION", "IMAGE", "WIPEOUT", "OLE2FRAME", "PDFUNDERLAY", "DWFUNDERLAY", "DGNUNDERLAY", "ACAD_TABLE", "RAY", "XLINE"}
+
+    Private Shared Function FormatCounts(counts As Dictionary(Of String, Integer)) As String
+        If counts.Count = 0 Then Return Nothing
+        Return String.Join(", ", counts.OrderByDescending(Function(item) item.Value).ThenBy(Function(item) item.Key, StringComparer.Ordinal).Select(Function(item) item.Value.ToString(Globalization.CultureInfo.InvariantCulture) & " x " & item.Key))
+    End Function
+
+    Private Shared Sub Increment(counts As Dictionary(Of String, Integer), kind As String)
+        counts(kind) = If(counts.ContainsKey(kind), counts(kind), 0) + 1
+    End Sub
+
+    Private Shared Function ConvertCore(source As String, output As String, ByRef reason As String, report As Action(Of String), skippedCounts As Dictionary(Of String, Integer), geometryCounts As Dictionary(Of String, Integer)) As Boolean
         If File.Exists(output) Then Throw New IOException("Väljundfail on juba olemas: " & output)
         Dim created As Boolean = False
         reason = Nothing
@@ -51,9 +87,11 @@ Public NotInheritable Class NativeDwgConversion
                 For Each entity In block.Entities.ToList()
                     If supported.Contains(entity.ObjectName) Then Continue For
                     If skippedCounts Is Nothing Then Throw New InvalidDataException("Sisseehitatud DWG-lugeja ei kinnita objekti säilimist: " & entity.ObjectName & "; kiht=" & entity.Layer.Name)
-                    ' Detailide eraldamisel: objekt, mida ei lõigata, jäetakse välja ja loendatakse (kasutaja saab hoiatuse).
+                    ' Detailide eraldamisel (vt TryConvertForExtraction): säilitatav objekt jääb DXF-i, muu jäetakse välja ja loendatakse.
+                    If ExtractionKept.Contains(entity.ObjectName) Then Continue For
                     block.Entities.Remove(entity)
-                    skippedCounts(entity.ObjectName) = If(skippedCounts.ContainsKey(entity.ObjectName), skippedCounts(entity.ObjectName), 0) + 1
+                    Increment(skippedCounts, entity.ObjectName)
+                    If Not ExtractionNonCutting.Contains(entity.ObjectName) Then Increment(geometryCounts, entity.ObjectName)
                 Next
             Next
             Dim expected = DescribeStructure(document)

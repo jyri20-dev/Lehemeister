@@ -234,15 +234,16 @@ Public Class MainForm
                 End Using
                 Return
             End If
-            If Path.GetExtension(filename).Equals(".dwg", StringComparison.OrdinalIgnoreCase) Then
+            If Path.GetExtension(filename).Equals(".dwg", StringComparison.OrdinalIgnoreCase) OrElse DxfSorter.Drawing.IsDwgFile(filename) Then
                 Dim original = filename
                 Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Prepared", Guid.NewGuid().ToString("N"))
                 Directory.CreateDirectory(folder)
-                Dim converted = Path.Combine(folder, Path.GetFileNameWithoutExtension(filename) & ".dxf"), reason As String = Nothing
+                Dim converted = Path.Combine(folder, Path.GetFileNameWithoutExtension(filename) & ".dxf"), reason As String = Nothing, skipped As String = Nothing
                 Dim dwgHasLabels As Boolean
                 SetBusy(True)
                 Try
-                    If Await Task.Run(Function() DxfSorter.NativeDwgConversion.TryConvert(original, converted, reason, Sub(message) Diagnostics.EventInfo("DWG-i eelkontroll", message, original))) Then
+                    If Await Task.Run(Function() DxfSorter.NativeDwgConversion.TryConvertForExtraction(original, converted, reason, skipped, Sub(message) Diagnostics.EventInfo("DWG-i eelkontroll", message, original))) Then
+                        If skipped IsNot Nothing Then Diagnostics.Warn("DWG teisendus", "Detailide eraldamiseks jäeti DWG-st välja objektid, mida ei lõigata: " & skipped & ". Kontrolli, et need ei kuulu detaili.", original)
                         dwgHasLabels = Await Task.Run(Function() DxfSorter.Drawing.HasDetailLabels(converted))
                     Else
                         Diagnostics.EventInfo("DWG puhastaja import", "Täieliku impordi asemel kasutatakse puhastaja kontrollitud mudeliruumi lugemist: " & reason, original)

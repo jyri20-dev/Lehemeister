@@ -120,6 +120,7 @@ Friend NotInheritable Class DwgCleaningInput
         End If
         If item.NotificationType <> NotificationType.Warning Then Return False
         Dim message = item.Message
+        If DwgNotices.IsHarmless(message) Then Return True
         If {"ACadSharp.Objects.XRecord does not implement IDxfClassDefined", "ACadSharp.Entities.Hatch does not implement IDxfClassDefined"}.Contains(message) Then Return True
         If Regex.IsMatch(message, "^Unlisted object with DXF name (RAPIDRTRENDERSETTINGS|MENTALRAYRENDERSETTINGS|ACDBDETAILVIEWSTYLE|ACDBSECTIONVIEWSTYLE) has been read as an UnknownNonGraphicalObject$") Then Return True
         If removeDimensions AndAlso message = "Unlisted object with DXF name LARGE_RADIAL_DIMENSION has been read as an UnknownEntity" Then Return True

@@ -61,6 +61,7 @@ Module Program
         Regression.Run()
         PositionRegression.Run()
         InputRegression.Run()
+        CadInputRegression.Run()
         PerformanceRegression.Run()
         PartRulesRegression.Run()
         G3Regression.Run()

@@ -10,6 +10,20 @@ Public NotInheritable Class NativeDwgConversion
     ' This adapter preserves CAD entities. It never projects or unfolds 3D geometry.
     ' False requests the explicitly configured external converter instead.
     Public Shared Function TryConvert(source As String, output As String, ByRef reason As String, Optional report As Action(Of String) = Nothing) As Boolean
+        Return ConvertCore(source, output, reason, report, Nothing)
+    End Function
+
+    ' Detailide eraldamiseks (peaaken, 1.0.5 J7 "DXF ja DWG alates AutoCAD 2004"): objektid, mida eraldaja niikuinii ei lõika
+    ' (nt REGION, MULTILEADER, 3DFACE, IMAGE), jäetakse DXF-ist välja ja nende arv antakse skipped-is ("2 x REGION, 1 x MULTILEADER");
+    ' kõik muud kontrollid (dünaamiline plokk, välisviide, struktuuri ja objektide arvu võrdlus) on samad mis TryConvert-is.
+    Public Shared Function TryConvertForExtraction(source As String, output As String, ByRef reason As String, ByRef skipped As String, Optional report As Action(Of String) = Nothing) As Boolean
+        Dim counts As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
+        Dim converted = ConvertCore(source, output, reason, report, counts)
+        skipped = If(counts.Count = 0, Nothing, String.Join(", ", counts.OrderByDescending(Function(item) item.Value).ThenBy(Function(item) item.Key, StringComparer.Ordinal).Select(Function(item) item.Value.ToString(Globalization.CultureInfo.InvariantCulture) & " x " & item.Key)))
+        Return converted
+    End Function
+
+    Private Shared Function ConvertCore(source As String, output As String, ByRef reason As String, report As Action(Of String), skippedCounts As Dictionary(Of String, Integer)) As Boolean
         If File.Exists(output) Then Throw New IOException("Väljundfail on juba olemas: " & output)
         Dim created As Boolean = False
         reason = Nothing
@@ -20,6 +34,8 @@ Public NotInheritable Class NativeDwgConversion
                 Sub(sender, entry)
                     Dim message = entry.NotificationType.ToString() & ": " & entry.Message
                     If report IsNot Nothing Then report(message)
+                    ' Geomeetriat mitte mõjutav hoiatus (DwgNotices, nt puuduv reaktor) ei lükka päris AutoCADi DWG-d tagasi.
+                    If (entry.NotificationType = NotificationType.Warning OrElse entry.NotificationType = NotificationType.NotImplemented) AndAlso entry.Exception Is Nothing AndAlso DwgNotices.IsHarmless(entry.Message) Then Return
                     If entry.NotificationType = NotificationType.NotImplemented OrElse entry.NotificationType = NotificationType.NotSupported OrElse entry.NotificationType = NotificationType.Error OrElse entry.NotificationType = NotificationType.Warning OrElse entry.Exception IsNot Nothing Then notifications.Add(message)
                 End Sub
             Dim document As CadDocument
@@ -32,8 +48,12 @@ Public NotInheritable Class NativeDwgConversion
             For Each block In document.BlockRecords
                 If block.IsDynamic Then Throw New InvalidDataException("DWG dünaamiline plokk vajab välist teisendajat: " & block.Name)
                 If block.BlockEntity.Flags.HasFlag(ACadSharp.Blocks.BlockTypeFlags.XRef) OrElse block.BlockEntity.Flags.HasFlag(ACadSharp.Blocks.BlockTypeFlags.XRefOverlay) Then Throw New InvalidDataException("DWG sisaldab välist plokiviidet: " & block.Name)
-                For Each entity In block.Entities
-                    If Not supported.Contains(entity.ObjectName) Then Throw New InvalidDataException("Sisseehitatud DWG-lugeja ei kinnita objekti säilimist: " & entity.ObjectName & "; kiht=" & entity.Layer.Name)
+                For Each entity In block.Entities.ToList()
+                    If supported.Contains(entity.ObjectName) Then Continue For
+                    If skippedCounts Is Nothing Then Throw New InvalidDataException("Sisseehitatud DWG-lugeja ei kinnita objekti säilimist: " & entity.ObjectName & "; kiht=" & entity.Layer.Name)
+                    ' Detailide eraldamisel: objekt, mida ei lõigata, jäetakse välja ja loendatakse (kasutaja saab hoiatuse).
+                    block.Entities.Remove(entity)
+                    skippedCounts(entity.ObjectName) = If(skippedCounts.ContainsKey(entity.ObjectName), skippedCounts(entity.ObjectName), 0) + 1
                 Next
             Next
             Dim expected = DescribeStructure(document)

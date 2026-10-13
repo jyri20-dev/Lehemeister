@@ -10,3 +10,4 @@
 ## Üldine
 - Kliendijooniseid, nende nimesid ega mõõte repo'sse ei panda. Testid kasutavad sünteetilisi faile.
 - `main` peab jääma roheliseks (GitHub Actions „Windows build and DXF checks“).
+- DWG loetakse ainult `DxfSorter.Core/NativeDwgConversion.vb` kaudu (ACadSharp 3.8.0; detailide eraldamiseks `TryConvertForExtraction`). Teist DWG-lugejat ega teist ACadSharp-i versiooni ei lisata; geomeetriat mitte mõjutavad teated lisatakse `DwgNotices.vb`-sse koos kontrolliga.

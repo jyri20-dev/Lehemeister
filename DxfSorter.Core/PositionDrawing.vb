@@ -163,7 +163,8 @@ Public Partial Class Drawing
         Dim shapes = If(regions.Count = 0, New List(Of Entity), entities.Where(Function(item) {"CIRCLE", "LWPOLYLINE"}.Contains(item.Kind) AndAlso Not item.InPaperSpace AndAlso LayerExclusion(item) = "" AndAlso Not (item.Kind = "LWPOLYLINE" AndAlso (CInt(item.Number(70)) And 1) <> 1)).ToList())
         Dim shapeIndex As New BoxIndex(shapes.Select(Function(item) item.Bounds()).ToList())
         ' LINE/ARC objektid ja nende kastid indeksina üks kord: iga lahtri kohta kogu objektide loendi läbimine võttis 1500 positsiooni juures 4-5 s.
-        Dim lineArcs = If(regions.Count = 0, New List(Of Entity), entities.Where(Function(e) {"LINE", "ARC"}.Contains(e.Kind) AndAlso Not e.InPaperSpace).ToList())
+        ' Külmutatud, väljalülitatud ja Defpoints kihi objektid ei hääleta, nagu ring ja suletud polüjoon ülal.
+        Dim lineArcs = If(regions.Count = 0, New List(Of Entity), entities.Where(Function(e) {"LINE", "ARC"}.Contains(e.Kind) AndAlso Not e.InPaperSpace AndAlso LayerExclusion(e) = "").ToList())
         Dim lineArcIndex As New BoxIndex(lineArcs.Select(Function(e) e.Bounds()).ToList())
         For Each entry In regions
             Dim frameLayer = frameByPart(entry.Key).Value(8, "0")

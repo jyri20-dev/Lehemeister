@@ -11,7 +11,8 @@ Module LayerNameRegression
             ReservedAndDotNames(temp)
             LongNamesAreRejected(temp)
             CaseInsensitiveDuplicateWarning(temp)
-            Console.WriteLine("PASS: külmutatud/väljas/Defpoints kihid ja duplikaadid, keelatud märkidega nimed asendatakse, reserveeritud ja liiga pikad nimed jäävad salvestamata ilma teisi peatamata, korduvad nimed tõstutundetult.")
+            RelativeVectorsAreNotLocations(temp)
+            Console.WriteLine("PASS: külmutatud/väljas/Defpoints kihid ja duplikaadid, keelatud märkidega nimed asendatakse, reserveeritud ja liiga pikad nimed jäävad salvestamata ilma teisi peatamata, korduvad nimed tõstutundetult; IMAGE, WIPEOUT, XLINE ja RAY suhtelised vektorid ei ole asukohad.")
         Finally
             Directory.Delete(temp, True)
         End Try
@@ -23,7 +24,8 @@ Module LayerNameRegression
         Try
             PositionFrozenLayerIsNotCutLayer(temp)
             PositionDuplicateOnCutLayer(temp)
-            Console.WriteLine("PASS: tabelirežiimis külmutatud kiht ei saa lõikekihiks ja duplikaat lõikekihil jäetakse välja.")
+            PositionHiddenLineLayerIsNotCutLayer(temp)
+            Console.WriteLine("PASS: tabelirežiimis külmutatud kiht ei saa lõikekihiks ja duplikaat lõikekihil jäetakse välja; sama kehtib LINE/ARC kontuuri kohta külmutatud, väljas ja Defpoints kihil.")
         Finally
             Directory.Delete(temp, True)
         End Try
@@ -129,9 +131,76 @@ Module LayerNameRegression
         If Not d.Warnings.Any(Function(w) w.Contains("jäeti välja") AndAlso w.Contains("duplikaat")) Then Throw New Exception("Duplikaadi kohta peab olema hoiatus")
     End Sub
 
+    ' Peidetud (külmutatud, väljas, Defpoints) kihi suletud LINE/ARC kontuur ei hääleta lõikekihi üle, nagu ei hääleta ka ring ja suletud polüjoon;
+    ' muidu oleks lahtris kaks lõikekihi kandidaati ja iga positsioon saaks veaoleku "kihti ei saanud üheselt tuvastada".
+    Public Sub PositionHiddenLineLayerIsNotCutLayer(temp As String)
+        Dim input = Path.Combine(temp, "pos-hidden-lines.dxf")
+        Dim shapes As New Dictionary(Of String, String) From {
+            {"LINE", DxfLineBox("{0}", 60, 10, 90, 40)},
+            {"ARC", DxfArc("{0}", "75", "25", "15", "0", "180") & DxfArc("{0}", "75", "25", "15", "180", "360")}}
+        For Each layer In {"OLD", "OFF", "Defpoints"}
+            For Each shape In shapes
+                Dim what = shape.Key & " kontuur " & layer & " kihil"
+                File.WriteAllText(input, PositionDrawing(LayerTable("0|0|7", "CUT|0|7", "OLD|1|7", "OFF|0|-7"), shape.Value.Replace("{0}", layer)))
+                Dim d As New DxfSorter.Drawing(input)
+                If d.Parts.Count <> 1 OrElse d.Parts(0).Status <> "Valmis" OrElse d.Parts(0).EntityCount <> 2 Then Throw New Exception(what & " ei tohi saada lõikekihiks ega positsiooni tagasi lükata (" & PartState(d) & ", peab olema Valmis ja 2 objekti)")
+                Dim files = d.Export(Path.Combine(temp, "out-pos-hidden-" & shape.Key & "-" & layer), "")
+                If netDxf.DxfDocument.Load(files(0)).Entities.All.Any(Function(e) e.Layer.Name.Equals(layer, StringComparison.OrdinalIgnoreCase)) Then Throw New Exception("Väljundis ei tohi olla " & what)
+            Next
+        Next
+        ' Lõikekihi enda LINE kontuur (väliskontuur LINE-dest) peab endiselt lõikekihiks saama.
+        File.WriteAllText(input, PositionDrawing(LayerTable("0|0|7", "CUT|0|7", "OLD|1|7"), DxfLineBox("CUT", 60, 10, 90, 40) & DxfLineBox("OLD", 60, 50, 90, 70)))
+        Dim visible As New DxfSorter.Drawing(input)
+        If visible.Parts.Count <> 1 OrElse visible.Parts(0).Status <> "Valmis" OrElse visible.Parts(0).EntityCount <> 6 Then Throw New Exception("Nähtava lõikekihi LINE kontuur peab jääma detaili (" & PartState(visible) & ", peab olema Valmis ja 6 objekti)")
+    End Sub
+
+    ' Toetamata objekti asukoht on ainult kood 10. IMAGE-i ja WIPEOUT-i 11/12 (piksli U/V vektor), 13 (suurus pikslites), 14 (lõikepunktid) ning
+    ' XLINE-i ja RAY 11 (suunavektor) ei ole joonise punktid: kauge objekt ei tohi päritolu juures olevat detaili tagasi lükata.
+    Public Sub RelativeVectorsAreNotLocations(temp As String)
+        Dim input = Path.Combine(temp, "relative-vectors.dxf")
+        Dim text = "PART_NAME=VEC\PQUANTITY=1\PTHICKNESS=5"
+        Dim imageLike = Function(kind As String, x As String, y As String) Pairs("0", kind, "8", "0", "10", x, "20", y, "30", "0", "11", "0.5", "21", "0", "31", "0", "12", "0", "22", "0.5", "32", "0", "13", "640", "23", "480", "14", "50", "24", "50")
+        Dim lineLike = Function(kind As String, x As String, y As String, dx As String, dy As String) Pairs("0", kind, "8", "0", "10", x, "20", y, "30", "0", "11", dx, "21", dy, "31", "0")
+        Dim distant = New Dictionary(Of String, String) From {
+            {"IMAGE", imageLike("IMAGE", "5000", "5000")},
+            {"WIPEOUT", imageLike("WIPEOUT", "5000", "5000")},
+            {"XLINE", lineLike("XLINE", "5000", "5000", "1", "0")},
+            {"RAY", lineLike("RAY", "5000", "5000", "0", "1")}}
+        Dim inside = New Dictionary(Of String, String) From {
+            {"IMAGE", imageLike("IMAGE", "50", "50")},
+            {"WIPEOUT", imageLike("WIPEOUT", "50", "50")},
+            {"XLINE", lineLike("XLINE", "50", "50", "1", "0")},
+            {"RAY", lineLike("RAY", "50", "50", "0", "1")}}
+        File.WriteAllText(input, PartNameDrawing(text))
+        Dim control As New DxfSorter.Drawing(input)
+        If control.Parts.Count <> 1 OrElse control.Parts(0).Status <> "Valmis" OrElse control.Parts(0).EntityCount <> 5 Then Throw New Exception("Võrdlusdetail ilma lisaobjektita peab olema valmis ja 5 objektiga")
+        For Each kind In distant.Keys
+            File.WriteAllText(input, PartNameDrawing(text, distant(kind)))
+            Dim d As New DxfSorter.Drawing(input)
+            If d.Parts.Count <> 1 OrElse d.Parts(0).Status <> "Valmis" OrElse d.Parts(0).EntityCount <> 5 Then Throw New Exception("Kauge " & kind & " (suhtelised vektorid detaili kasti sees) ei tohi detaili tagasi lükata (" & PartState(d) & ")")
+            If Not d.Warnings.Any(Function(w) w.Contains("jäeti vahele") AndAlso w.Contains(kind)) Then Throw New Exception("Kauge " & kind & " peab olema ignoreeritud hoiatusega, mis nimetab tüübi")
+            ' Asukoht (kood 10) detaili kastis annab detailile endiselt veaoleku.
+            File.WriteAllText(input, PartNameDrawing(text, inside(kind)))
+            d = New DxfSorter.Drawing(input)
+            If d.Parts(0).Status = "Valmis" OrElse Not d.Parts(0).Status.Contains(kind) Then Throw New Exception("Detaili kastis olev " & kind & " peab andma veaoleku, mis nimetab tüübi (oli '" & d.Parts(0).Status & "')")
+        Next
+    End Sub
+
     ' ---- fixtures ----
     Private Function Pairs(ParamArray values As String()) As String
         Return String.Join(vbLf, values) & vbLf
+    End Function
+    Private Function PartState(d As DxfSorter.Drawing) As String
+        If d.Parts.Count = 0 Then Return "detaile 0"
+        Return "olek '" & d.Parts(0).Status & "', objekte " & d.Parts(0).EntityCount.ToString(CultureInfo.InvariantCulture)
+    End Function
+    Private Function DxfLineBox(layer As String, x0 As Integer, y0 As Integer, x1 As Integer, y1 As Integer) As String
+        Dim left = x0.ToString(CultureInfo.InvariantCulture), bottom = y0.ToString(CultureInfo.InvariantCulture)
+        Dim right = x1.ToString(CultureInfo.InvariantCulture), top = y1.ToString(CultureInfo.InvariantCulture)
+        Return DxfLine(layer, left, bottom, right, bottom) & DxfLine(layer, right, bottom, right, top) & DxfLine(layer, right, top, left, top) & DxfLine(layer, left, top, left, bottom)
+    End Function
+    Private Function DxfArc(layer As String, x As String, y As String, r As String, startAngle As String, endAngle As String) As String
+        Return Pairs("0", "ARC") & If(layer = "", "", Pairs("8", layer)) & Pairs("10", x, "20", y, "40", r, "50", startAngle, "51", endAngle)
     End Function
     Private Function DxfLine(layer As String, x1 As String, y1 As String, x2 As String, y2 As String) As String
         Return Pairs("0", "LINE") & If(layer = "", "", Pairs("8", layer)) & Pairs("10", x1, "20", y1, "11", x2, "21", y2)

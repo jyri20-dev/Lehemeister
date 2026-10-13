@@ -211,10 +211,12 @@ Friend Class Entity
         Return Data.Any(Function(p) p.Code = 42 AndAlso Math.Abs(Double.Parse(p.Value, CultureInfo.InvariantCulture)) > 0) OrElse Math.Abs(Number(210)) > 0.000001 OrElse Math.Abs(Number(220)) > 0.000001 OrElse Math.Abs(Number(230, 1) - 1) > 0.000001
     End Function
     ' Objekti punktid (grupikoodid 10..18 koos 20..28-ga): toetamata objekti asukoha leidmiseks. Ei ole asukohad: ELLIPSE peatelje
-    ' suhteline vektor (11), SPLINE puutujad (12, 13), VIEWPORT-i lisapunktid ja HATCH-i esimene punkt (kõrgus, alati 0,0).
+    ' suhteline vektor (11), SPLINE puutujad (12, 13), VIEWPORT-i lisapunktid ja HATCH-i esimene punkt (kõrgus, alati 0,0). IMAGE ja WIPEOUT:
+    ' ainult sisestuspunkt (10), sest 11/12 on piksli U/V vektor, 13 suurus pikslites ja 14 lõikepunktid pikslites. XLINE ja RAY: ainult
+    ' alguspunkt (10), sest 11 on suunavektor.
     Public Function PointList() As List(Of Point)
         Dim result As New List(Of Point)
-        Dim lastCode = If({"ELLIPSE", "VIEWPORT"}.Contains(Kind), 10, If(Kind = "SPLINE", 11, 18))
+        Dim lastCode = If({"ELLIPSE", "VIEWPORT", "IMAGE", "WIPEOUT", "XLINE", "RAY"}.Contains(Kind), 10, If(Kind = "SPLINE", 11, 18))
         Dim skipFirst = Kind = "HATCH"
         For i = 0 To Data.Count - 2
             Dim x, y As Double

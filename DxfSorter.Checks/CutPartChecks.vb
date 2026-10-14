@@ -21,6 +21,7 @@ Friend NotInheritable Class CutPartChecks
         Try
             PrepCutDataRegression.Run(fixtures)
             CutPartRowRegression.Run(fixtures)
+            ExactContoursRegression.Run(fixtures, temp)
         Finally
             Try
                 Directory.Delete(temp, True)
@@ -28,7 +29,7 @@ Friend NotInheritable Class CutPartChecks
             End Try
         End Try
         If failures.Count > 0 Then Throw New Exception("Lõikedetaili kontrollid ebaõnnestusid (" & failures.Count.ToString(CultureInfo.InvariantCulture) & "):" & Environment.NewLine & String.Join(Environment.NewLine, failures))
-        Console.WriteLine("PASS: lõikedetail: Prep andmed ja vaate valik, rea olekud ja reeglid.")
+        Console.WriteLine("PASS: lõikedetail: Prep andmed ja vaate valik, rea olekud ja reeglid, tagasikaardistus (ring, ava, kumerus, peegel, plokk, kuusnurk, splain, puuduv vaste, vahe, lõikepunkt, teegi rõngad, 1:6 DXF/DWG).")
     End Sub
 
     Friend Shared Sub Check(name As String, action As Action)

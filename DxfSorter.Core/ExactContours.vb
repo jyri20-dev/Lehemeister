@@ -69,14 +69,25 @@ Public NotInheritable Class MappedContour
 End Class
 
 Public NotInheritable Class ExactContourMap
-    Friend Sub New(contours As List(Of MappedContour), used As HashSet(Of EntityObject), problems As List(Of String))
+    Friend Sub New(contours As List(Of MappedContour), items As List(Of SourceItem), used As HashSet(Of SourceItem), problems As List(Of String))
         Me.Contours = contours.AsReadOnly()
-        UsedEntities = used
+        Me.Items = items.AsReadOnly()
+        UsedItems = used
+        SourceEntities = items.Select(Function(item) item.Entity).ToList().AsReadOnly()
+        UsedSourceEntities = New HashSet(Of EntityObject)(used.Select(Function(item) item.Entity))
         Me.Problems = problems.AsReadOnly()
     End Sub
     Public ReadOnly Property Contours As IReadOnlyList(Of MappedContour)
-    ' Mudeliruumi objektid, mille geomeetria on lõikes (INSERT-i puhul INSERT): need ei lähe kihtidele BEND ega ANNOTATION.
-    Public ReadOnly Property UsedEntities As IReadOnlyCollection(Of EntityObject)
+    ' Algjoonise geomeetria, millega rõngad seoti (SourceGeometry.Collect; tühi, kui algfaili ei saanud lugeda). Lõikedetaili eksport
+    ' kasutab sama loendit, mitte ei kogu uuesti: Insert.Explode teeb igal kutsel uued koopiad, mida UsedItems ei tunne.
+    Friend ReadOnly Property Items As IReadOnlyList(Of SourceItem)
+    ' Items-i objektid, mille geomeetria on lõikes (ka sama lõiku katvad duplikaadid): need ei lähe kihtidele BEND ega ANNOTATION.
+    ' Objekti, mitte mudeliruumi omaniku täpsusega: plokina joonistatud detaili lõikejooned on kasutatud, sama ploki painutus- ja
+    ' märgistusjooned mitte.
+    Friend ReadOnly Property UsedItems As IReadOnlyCollection(Of SourceItem)
+    ' Items ja UsedItems avalikult objektidena (kontrollide jaoks): mudeliruumi objekt või ploki lahti võetud objekt maailmakoordinaatides.
+    Public ReadOnly Property SourceEntities As IReadOnlyList(Of EntityObject)
+    Public ReadOnly Property UsedSourceEntities As IReadOnlyCollection(Of EntityObject)
     ' Algfaili lugemise probleemid (loetamatu algfail, lahti võtmata plokk).
     Public ReadOnly Property Problems As IReadOnlyList(Of String)
 End Class
@@ -93,6 +104,10 @@ Public NotInheritable Class ExactContours
     ' Ühenduspunkt võib tipust olla kuni teegi vahede sulgemise piirini (DxfContourBuilder.CloseTol): teegi sõlm on lauge lõikumise korral
     ' kõõlul kaugel tegelikust lõikepunktist.
     Private Const JunctionLimit As Double = 0.25
+    ' LWPOLYLINE-i lõik, mille kumerus on alla selle, on sirge. Nool on |b| · kõõl / 2 ja kaare raadius kõõl / (4|b|); alla 1e-8 on nool
+    ' väiksem kui keskpunkti kaudu arvutatud ühenduspunktide ümardusviga (raadius × 2,2e-16), seega sirge on kaarest täpsem. Teek ei
+    ' tükelda sellist lõiku (nool alla kõõluvea 0,02; lisanduda võib ainult veerandpunkt).
+    Private Const StraightBulge As Double = 0.00000001
 
     Private Sub New()
     End Sub
@@ -121,17 +136,16 @@ Public NotInheritable Class ExactContours
     Public Shared Function Map(source As DxfDocument, rings As IReadOnlyList(Of IReadOnlyList(Of Vector2))) As ExactContourMap
         Dim problems As New List(Of String)
         Dim primitives As New List(Of Primitive), others As New List(Of Other)
-        If source IsNot Nothing Then
-            For Each item In SourceGeometry.Collect(source, problems)
-                AddPrimitives(item, primitives, others)
-            Next
-        End If
-        Dim used As New HashSet(Of EntityObject)
+        Dim items = If(source Is Nothing, New List(Of SourceItem), SourceGeometry.Collect(source, problems))
+        For Each item In items
+            AddPrimitives(item, primitives, others)
+        Next
+        Dim used As New HashSet(Of SourceItem)
         Dim result As New List(Of MappedContour)
         For Each ring In rings
             result.Add(MapRing(ring, primitives, others, used, source Is Nothing))
         Next
-        Return New ExactContourMap(result, used, problems)
+        Return New ExactContourMap(result, items, used, problems)
     End Function
 
     Private Shared Sub AddPrimitives(item As SourceItem, primitives As List(Of Primitive), others As List(Of Other))
@@ -182,7 +196,7 @@ Public NotInheritable Class ExactContours
                     Dim a = vertices(i).Position, b = vertices((i + 1) Mod vertices.Count).Position
                     Dim bulge = vertices(i).Bulge
                     Dim chord = Vector2.Distance(a, b)
-                    If Math.Abs(bulge) < 0.0000000001 OrElse chord < 0.000000000001 OrElse Not Double.IsFinite(bulge) Then
+                    If Math.Abs(bulge) < StraightBulge OrElse chord < 0.000000000001 OrElse Not Double.IsFinite(bulge) Then
                         AddSegment(primitives, New Vector2(sign * a.X, a.Y), New Vector2(sign * b.X, b.Y), "LWPOLYLINE", rank, item)
                     Else
                         ' Kumeruse keskpunkt objektikoordinaatides (sama valem mis teegi CurveTessellation.BulgeInterior-is).
@@ -280,7 +294,7 @@ Public NotInheritable Class ExactContours
         Return Math.Abs(Vector2.Distance(middle, p.C) - p.R) <= Tolerance + p.Allowance
     End Function
 
-    Private Shared Function MapRing(ring As IReadOnlyList(Of Vector2), primitives As List(Of Primitive), others As List(Of Other), used As HashSet(Of EntityObject), noSource As Boolean) As MappedContour
+    Private Shared Function MapRing(ring As IReadOnlyList(Of Vector2), primitives As List(Of Primitive), others As List(Of Other), used As HashSet(Of SourceItem), noSource As Boolean) As MappedContour
         Dim n = ring.Count
         If n < 3 Then Throw New ArgumentException("Kontuuris peab olema vähemalt kolm tippu.")
         Dim grid = New PrimitiveGrid(ring, primitives)
@@ -346,7 +360,7 @@ Public NotInheritable Class ExactContours
             If chosen(r) < 0 Then Continue For
             For k = 0 To runs(r).Count - 1
                 For Each index In coverSets((runs(r).First + k) Mod n)
-                    used.Add(primitives(index).Item.Owner)
+                    used.Add(primitives(index).Item)
                 Next
             Next
         Next
@@ -521,8 +535,8 @@ Public NotInheritable Class ExactContours
                 Dim p = primitives(index)
                 Dim grow = Tolerance + p.Allowance
                 If p.MaxX + grow < minX OrElse p.MinX - grow > maxX OrElse p.MaxY + grow < minY OrElse p.MinY - grow > maxY Then Continue For
-                Dim x0 = Clamp(CInt(Math.Floor((p.MinX - grow - minX) / cell)), columns), x1 = Clamp(CInt(Math.Floor((p.MaxX + grow - minX) / cell)), columns)
-                Dim y0 = Clamp(CInt(Math.Floor((p.MinY - grow - minY) / cell)), rows), y1 = Clamp(CInt(Math.Floor((p.MaxY + grow - minY) / cell)), rows)
+                Dim x0 = CellIndex(p.MinX - grow - minX, columns), x1 = CellIndex(p.MaxX + grow - minX, columns)
+                Dim y0 = CellIndex(p.MinY - grow - minY, rows), y1 = CellIndex(p.MaxY + grow - minY, rows)
                 If CLng(x1 - x0 + 1) * (y1 - y0 + 1) > 4096 Then
                     oversize.Add(index)
                     Continue For
@@ -541,12 +555,17 @@ Public NotInheritable Class ExactContours
             Next
         End Sub
 
-        Private Shared Function Clamp(value As Integer, limit As Integer) As Integer
-            Return Math.Max(0, Math.Min(limit - 1, value))
+        ' Lahtri number 0 … limit - 1. Piiratakse Double-is enne teisendust: väga suure raadiusega kaare (ka peaaegu sirge kumeruse või
+        ' kauge suure ARC-i) piirkast ei mahu Int32-sse ja CInt viskaks OverflowException-i kogu kaardistusele.
+        Private Function CellIndex(offset As Double, limit As Integer) As Integer
+            Dim index = Math.Floor(offset / cell)
+            If Not (index > 0) Then Return 0
+            If index >= limit - 1 Then Return limit - 1
+            Return CInt(index)
         End Function
 
         Public Function Candidates(v As Vector2) As IEnumerable(Of Integer)
-            Dim x = Clamp(CInt(Math.Floor((v.X - minX) / cell)), columns), y = Clamp(CInt(Math.Floor((v.Y - minY) / cell)), rows)
+            Dim x = CellIndex(v.X - minX, columns), y = CellIndex(v.Y - minY, rows)
             Dim list As List(Of Integer) = Nothing
             If cells.TryGetValue(CLng(x) * rows + y, list) Then Return list.Concat(oversize)
             Return oversize

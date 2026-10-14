@@ -17,6 +17,7 @@ Module ExactContoursRegression
         Check("Kaardistus: LWPOLYLINE kumerusega", AddressOf MapBulgePolyline)
         Check("Kaardistus: peegeldatud kaar (normaal -Z)", AddressOf MapMirroredArc)
         Check("Kaardistus: plokk (pööratud ×2 ja peegeldatud)", AddressOf MapInsert)
+        Check("Kaardistus: plokina detail, painutus- ja märgistusjoon jäävad lõikest välja", AddressOf MapBlockPart)
         Check("Kaardistus: kuusnurk abiringi sees jääb sirgeteks", AddressOf MapHexagonInCircle)
         Check("Kaardistus: SPLINE lähendatakse ja märgitakse", AddressOf MapSpline)
         Check("Kaardistus: puuduv vaste ja loetamatu algfail → polüjoon lipuga", AddressOf MapMissing)
@@ -24,6 +25,7 @@ Module ExactContoursRegression
         Check("Kaardistus teegi rõngastega: ava, kumerus ja ring", AddressOf MapLibraryRings)
         Check("Kaardistus teegi rõngastega: ülejooksuga sirge ja kaar → täpne lõikepunkt", AddressOf MapCrossingJunction)
         Check("Kaardistus teegi rõngastega: 1:6 DXF ja DWG", Sub() MapFixtureRings(fixtures))
+        Check("Kaardistus: peaaegu sirge kumerus ja kauge suure raadiusega kaar", AddressOf MapNearlyStraight)
     End Sub
 
     Private Function ArcPoints(cx As Double, cy As Double, r As Double, start As Double, sweep As Double) As List(Of Vector2)
@@ -126,7 +128,28 @@ Module ExactContoursRegression
         Dim rotated = result.Contours(0), mirrored = result.Contours(1)
         Require(rotated.IsCircle AndAlso Near(rotated.Pieces(0).Center.X, 100, 0.000000001) AndAlso Near(rotated.Pieces(0).Center.Y, 70, 0.000000001) AndAlso Near(rotated.Pieces(0).Radius, 4, 0.000000001), "pööratud ×2 plokk: ring (100,70) r 4")
         Require(mirrored.IsCircle AndAlso Near(mirrored.Pieces(0).Center.X, 190, 0.000000001) AndAlso Near(mirrored.Pieces(0).Radius, 2, 0.000000001), "peegeldatud plokk: võrdsete telgedega ELLIPSE on ring (190,50) r 2")
-        Require(result.UsedEntities.Count = 2 AndAlso result.UsedEntities.All(Function(e) TypeOf e Is Insert), "lõikes kasutatud objektid on INSERT-id")
+        Require(result.UsedSourceEntities.Count = 2 AndAlso result.UsedSourceEntities.All(Function(e) TypeOf e Is Circle OrElse TypeOf e Is Ellipse), "lõikes on ploki lahti võetud ringid (mitte INSERT-id), sai " & String.Join(",", result.UsedSourceEntities.Select(Function(e) e.Type.ToString())))
+    End Sub
+
+    ' Plokina joonistatud detail: välisäär (4 LINE ploki kihil 0), painutusjoon kihil BEND ja märgistus kihil MARK. Lõikes on ainult
+    ' välisääre jooned: painutus- ja märgistusjoon jäävad kasutamata, et eksport (ülesanne 5) kirjutaks need kihtidele BEND ja ANNOTATION.
+    Private Sub MapBlockPart()
+        Dim block As New Block("DETAIL")
+        block.Entities.Add(New Line(New Vector3(0, 0, 0), New Vector3(60, 0, 0)))
+        block.Entities.Add(New Line(New Vector3(60, 0, 0), New Vector3(60, 40, 0)))
+        block.Entities.Add(New Line(New Vector3(60, 40, 0), New Vector3(0, 40, 0)))
+        block.Entities.Add(New Line(New Vector3(0, 40, 0), New Vector3(0, 0, 0)))
+        block.Entities.Add(New Line(New Vector3(20, 0, 0), New Vector3(20, 40, 0)) With {.Layer = New netDxf.Tables.Layer("BEND")})
+        block.Entities.Add(New Line(New Vector3(30, 15, 0), New Vector3(45, 15, 0)) With {.Layer = New netDxf.Tables.Layer("MARK")})
+        Dim document As New DxfDocument()
+        document.Entities.Add(New Insert(block, New Vector3(100, 50, 0)) With {.Layer = New netDxf.Tables.Layer("CUT")})
+        Dim result = DxfSorter.ExactContours.Map(document, {MakeRing(Segment(100, 50, 160, 50), Segment(160, 50, 160, 90), Segment(160, 90, 100, 90), Segment(100, 90, 100, 50))})
+        Dim mapped = result.Contours(0)
+        Require(mapped.ApproximatedEdges = 0 AndAlso mapped.Pieces.Count = 4 AndAlso mapped.Pieces.All(Function(p) p.Kind = DxfSorter.ContourPieceKind.Line), "ploki välisäär: 4 täpset sirget, sai " & String.Join(",", mapped.Pieces.Select(Function(p) p.Kind.ToString())))
+        Require(result.SourceEntities.Count = 6 AndAlso result.SourceEntities.All(Function(e) TypeOf e Is Line), "algjoonises 6 lahti võetud joont, sai " & result.SourceEntities.Count.ToString())
+        Require(result.UsedSourceEntities.Count = 4 AndAlso result.UsedSourceEntities.All(Function(e) result.SourceEntities.Contains(e)), "lõikes 4 välisääre joont, sai " & result.UsedSourceEntities.Count.ToString())
+        Dim unused = result.SourceEntities.Where(Function(e) Not result.UsedSourceEntities.Contains(e)).Select(Function(e) e.Layer.Name).OrderBy(Function(name) name, StringComparer.Ordinal).ToList()
+        Require(unused.SequenceEqual({"BEND", "MARK"}), "kasutamata jäävad painutus- ja märgistusjoon, sai " & String.Join(",", unused))
     End Sub
 
     Private Sub MapHexagonInCircle()
@@ -161,8 +184,10 @@ Module ExactContoursRegression
         ' Rõngas on 1 ühiku võrra suurem kui ring: vastet ei ole.
         Dim offset = MapOne(document, MakeRing(ArcPoints(0, 0, 11, 0, 2 * Math.PI)))
         Require(offset.Pieces.All(Function(p) p.Kind = DxfSorter.ContourPieceKind.Approximation) AndAlso offset.ApproximationKinds.SequenceEqual({"UNKNOWN"}), "puuduv vaste: kõik lähendus, põhjus UNKNOWN, sai " & String.Join(",", offset.ApproximationKinds))
-        Dim unreadable = DxfSorter.ExactContours.Map(Nothing, {MakeRing(ArcPoints(0, 0, 10, 0, 2 * Math.PI))}).Contours(0)
+        Dim unreadableMap = DxfSorter.ExactContours.Map(Nothing, {MakeRing(ArcPoints(0, 0, 10, 0, 2 * Math.PI))})
+        Dim unreadable = unreadableMap.Contours(0)
         Require(unreadable.Pieces.All(Function(p) p.Kind = DxfSorter.ContourPieceKind.Approximation) AndAlso unreadable.ApproximationKinds.SequenceEqual({"SOURCE"}), "loetamatu algfail: põhjus SOURCE")
+        Require(unreadableMap.SourceEntities.Count = 0 AndAlso unreadableMap.UsedSourceEntities.Count = 0, "loetamatu algfail: algobjekte ei ole")
     End Sub
 
     Private Sub MapGap()
@@ -196,7 +221,7 @@ Module ExactContoursRegression
         Dim arcs = result.Contours.SelectMany(Function(c) c.Pieces).Where(Function(p) p.Kind = DxfSorter.ContourPieceKind.Arc).ToList()
         Require(result.Contours.Where(Function(c) c.IsCircle).Count() = 1 AndAlso arcs.Count = 5, "1 ring + 2 ümardust + 2 pilu kaart, sai " & arcs.Count.ToString())
         Require(arcs.Where(Function(a) a.SourceKind = "LWPOLYLINE").All(Function(a) Near(a.Radius, 10, 0.000000001) AndAlso Near(Math.Abs(a.Sweep), Math.PI / 2, 0.000000001)), "ümardused r 10, 90°")
-        Require(result.UsedEntities.Count = 6, "kõik 6 algobjekti on lõikes, sai " & result.UsedEntities.Count.ToString())
+        Require(result.UsedSourceEntities.Count = 6, "kõik 6 algobjekti on lõikes, sai " & result.UsedSourceEntities.Count.ToString())
     End Sub
 
     ' Sirge lõikab kaart ja jookseb üle: teegi sõlm on kaare kõõlul (mitte ringil). Ühenduspunkt peab olema sirge ja ringi täpne lõikepunkt.
@@ -232,6 +257,55 @@ Module ExactContoursRegression
             Dim circle = result.Contours.SingleOrDefault(Function(c) c.IsCircle)
             Require(circle IsNot Nothing AndAlso Near(circle.Pieces(0).Radius, 5 / 6, 0.000000001), name & ": auk on ring r 5/6 joonisühikut")
             Require(result.Contours.Any(Function(c) c.Pieces.Count = 4 AndAlso c.Pieces.All(Function(p) p.Kind = DxfSorter.ContourPieceKind.Line)), name & ": välisäär 4 sirget")
+        Next
+    End Sub
+
+    ' Peaaegu sirge kumerus (|b| ≈ 1e-9 … 2e-8) on kaarena raadiusega kõõl / (4|b|), 100 ühiku kõõlul kuni 2,5e10; ka kauge suur ARC
+    ' katab oma piirkastiga rõnga. Piirkast ei mahtunud ruudustiku Int32 lahtrinumbrisse ja kogu kaardistus katkes (OverflowException).
+    ' Teek teeb sellisest lõigust ühe kõõlu (pluss veerandpunkti); alla 1e-8 on kumerus sirge, sellest suurem jääb täpseks kaareks.
+    Private Sub MapNearlyStraight()
+        For Each bulge In {0.000000001, -0.000000001, 0.000000005}
+            Dim mapped = MapLibraryRectangle(bulge)
+            Dim label = "kumerus " & bulge.ToString("R", CultureInfo.InvariantCulture)
+            Require(mapped.ApproximatedEdges = 0 AndAlso mapped.Pieces.Count = 4 AndAlso mapped.Pieces.All(Function(p) p.Kind = DxfSorter.ContourPieceKind.Line), label & ": 4 täpset sirget, sai " & String.Join(",", mapped.Pieces.Select(Function(p) p.Kind.ToString())) & ", lähendusi " & mapped.ApproximatedEdges.ToString())
+            RequireRectangleCorners(mapped, 0.000000001, label)
+        Next
+        Dim curved = MapLibraryRectangle(0.00000002)
+        Require(curved.ApproximatedEdges = 0 AndAlso curved.Pieces.Count = 4, "kumerus 2e-8: 4 täpset tükki, sai " & curved.Pieces.Count.ToString() & ", lähendusi " & curved.ApproximatedEdges.ToString())
+        Dim arc = curved.Pieces.SingleOrDefault(Function(p) p.Kind = DxfSorter.ContourPieceKind.Arc)
+        Require(arc IsNot Nothing AndAlso Near(arc.Radius, 100 / (4 * 0.00000002), 1) AndAlso Near(Math.Abs(arc.Bulge), 0.00000002, 0.000000000001) AndAlso arc.SourceKind = "LWPOLYLINE", "kumerus 2e-8: kaar r 1,25e9 ja kumerus 2e-8 algobjektist")
+        RequireRectangleCorners(curved, 0.000001, "kumerus 2e-8")
+        Dim document As New DxfDocument()
+        document.Entities.Add(New Line(New Vector3(0, 0, 0), New Vector3(100, 0, 0)))
+        document.Entities.Add(New Line(New Vector3(100, 0, 0), New Vector3(100, 50, 0)))
+        document.Entities.Add(New Line(New Vector3(100, 50, 0), New Vector3(0, 50, 0)))
+        document.Entities.Add(New Line(New Vector3(0, 50, 0), New Vector3(0, 0, 0)))
+        ' Kaar on rõngast 1e10 kaugusel, aga selle ringi piirkast katab rõnga.
+        document.Entities.Add(New Arc(New Vector3(50, 25, 0), 10000000000.0, 0, 1))
+        Dim far = MapOne(document, MakeRing(Segment(0, 0, 100, 0), Segment(100, 0, 100, 50), Segment(100, 50, 0, 50), Segment(0, 50, 0, 0)))
+        Require(far.ApproximatedEdges = 0 AndAlso far.Pieces.Count = 4 AndAlso far.Pieces.All(Function(p) p.Kind = DxfSorter.ContourPieceKind.Line AndAlso p.SourceKind = "LINE"), "kauge kaar R 1e10: 4 täpset sirget, sai " & String.Join(",", far.Pieces.Select(Function(p) p.Kind.ToString())))
+        RequireRectangleCorners(far, 0.000000001, "kauge kaar R 1e10")
+    End Sub
+
+    ' Ristkülik 100 × 50, mille alumisel lõigul on kumerus; rõngas tuleb DrawingPrep teegist.
+    Private Function MapLibraryRectangle(bulge As Double) As DxfSorter.MappedContour
+        Dim document As New DxfDocument()
+        document.DrawingVariables.InsUnits = Units.DrawingUnits.Millimeters
+        document.Entities.Add(New Polyline2D({New Polyline2DVertex(0, 0, bulge), New Polyline2DVertex(100, 0, 0), New Polyline2DVertex(100, 50, 0), New Polyline2DVertex(0, 50, 0)}, True))
+        Dim drawingPath = Path.Combine(temp, "near-straight.dxf")
+        document.Save(drawingPath)
+        Dim analysis = DxfSorter.DrawingPrepAnalysis.Analyze(drawingPath)
+        Require(analysis.SelectedRings.Count = 1, "kumerus " & bulge.ToString("R", CultureInfo.InvariantCulture) & ": teek leiab ühe kontuuri, sai " & analysis.SelectedRings.Count.ToString() & " " & analysis.ErrorText)
+        Return DxfSorter.ExactContours.Map(DxfSorter.DxfStructureCheck.Load(drawingPath), analysis.SelectedRings).Contours(0)
+    End Function
+
+    ' Kõik ühenduspunktid on ristküliku 100 × 50 nurgad.
+    Private Sub RequireRectangleCorners(mapped As DxfSorter.MappedContour, tolerance As Double, label As String)
+        Dim corners = {New Vector2(0, 0), New Vector2(100, 0), New Vector2(100, 50), New Vector2(0, 50)}
+        For Each piece In mapped.Pieces
+            For Each p In {piece.Start, piece.Finish}
+                Require(corners.Any(Function(q) Vector2.Distance(p, q) <= tolerance), label & ": ühenduspunkt nurgas, sai " & p.ToString())
+            Next
         Next
     End Sub
 End Module

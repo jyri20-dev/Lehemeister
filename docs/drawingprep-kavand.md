@@ -1,6 +1,6 @@
 # DrawingPrep: Calculaatori joonisepuhastaja korrastajas — kavand
 
-Kuupäev: 09.10.2026, täiendatud 12.10.2026. Staatus: E0 ja E1 tehtud (versioon 1.3.0, CI roheline 09.10 ja 12.10); E2 ja E3 teostuses (otsused 12.10, §11); E4 ootel.
+Kuupäev: 09.10.2026, täiendatud 12.10.2026. Staatus: E0 ja E1 tehtud (versioon 1.3.0, CI roheline 09.10 ja 12.10); E2 tehtud (versioon 1.4.0, §11.3); E3 teostuses (otsused 12.10, §11); E4 ootel.
 
 ## 1. Eesmärk
 
@@ -199,3 +199,14 @@ Allikas: korrastaja 1.0.5 töö (kohalik katserepo, haru `rel-1.0.5`), mis tehti
 | Kihid (B) | Valitud vaate sees olevad lahtised jooned ja mitte-lõikekihtide geomeetria: painutus (`bend*`, `painut*`, `biege*`, `bendline`) → `BEND`; märgistus (`*mark*`, `engrav*`, `graveer*`, `märg*`) → `ANNOTATION`; raam, mõõdud ja tekst jäävad välja. Reegel tuleb Calculaatori `DxfLayerPolicy`-st, lisaks `painut.*`. |
 | Andmefail | Jälgitavuseks (Jüri: Calculaator ja korrastaja jäävad eraldi, seega Calculaator seda ei loe; hiljem kasutab Nest). `<nimi>.dxf.json` iga lõikedetaili ja iga eraldaja väljundi kõrval: `schema_version`, `tool{name, version, commit, mode}`, `source{sha256, file_name, format}`, `output{sha256, file_name, insunits}`, `part{name, quantity{value, origin}, thickness_mm{value, origin}, material}`, `scale{state, factor, evidence_count, operator_override}`, `geometry{outer, holes, bbox_mm, area_mm2, bend_lines, annotation_entities, approximation}`, `removed{…}`, `operator{confirmed}`. Teadmata väärtus on `null`, igal väärtusel on päritolu. |
 | Ei kuulu E3-sse | Väljundi täiskontroll Nesti reeglitega (E4). Calculaatori andmefaili lugejat ei tehta (kasutaja otsus 13.10). |
+
+### 11.3 E2 teostuse täpsustused (14.10)
+
+- Allikas: korrastaja 1.0.5 haru `rel-1.0.5` lõppseis `6823e38`. Haru `r105-g4` commit `5631068` ei ole `rel-1.0.5`-s; E2-s on sellest ainult vigase `S=` veerupäise reegel.
+- Sildid: 1.2.x mitmekeelsed reeglid jäävad ülimaks (`THICKNESS 5` on paksus, vastuolulised väärtused on viga); J6 rakendub neile: puuduv ja tühi paksus → kaust „Paksuseta“.
+- DWG: eraldaja ise DWG-d ei loe; peaaken teisendab `NativeDwgConversion.TryConvertForExtraction`-iga (objektid, mida ei lõigata (REGION, MULTILEADER, 3DFACE jt), jäetakse välja ka detaili kastist ja loendatakse joonise hoiatuses, nagu 1.0.5 `DwgInput`; nende kohta detaili viga ei tule — E3; geomeetriat mitte mõjutavad ACadSharp-i teated on `DwgNotices`-is). 1.0.5 alamprotsess, mälupiir ja versioonipiir jäävad E3 Workerile; R14/2000 DWG-sid ei keelata. Kaug-Ida koodilehtedega AutoCAD 2004–2006 DWG ei läbi teisenduse netDxf-i kontrolli (E3).
+- Binaarne DXF ja kõik koodilehed on eraldajas. Peaaken suunab need eraldajasse: siltide otsing (`HasDetailLabels`) annab netDxf-ile sama päise nagu eraldaja eksport (`NetDxfInput`) ja netDxf-ile loetamatu DXF-i (ainult `ENTITIES`, R12, tundmatu koodilehe nimi) kontrollib eraldaja. Puhastaja ja parandaja vajavad endiselt ASCII DXF-i ja loevad koodilehte nagu 1.3.0.
+- Mõõtude perekond (ettevalmistus, `NeedsNormalization`, parandaja): DIMENSION, ARC_DIMENSION, LARGE_RADIAL_DIMENSION, LEADER, MULTILEADER, MLEADER, TOLERANCE ja `*D` viited. Positsioonitabeli lõikekihil on toetamata kõik peale LINE/ARC/CIRCLE/LWPOLYLINE, tekstide ja mõõtude.
+- `DxfStructureCheck` asendab lugejate paaritu reaarvu keelu; sisendfaili netDxf-laadimine käib `DxfStructureCheck.Load`-i kaudu; DrawingPrep analüüsi ajapiiri kell käivitub pärast eelkontrolli. Kontuuride parandaja nõuab endiselt `0/EOF`-i.
+- `Prepared`: sulgemisel selle protsessi kaustad, käivitusel üle 7 päeva vanad; CAD-impordi vaikekaust ainult 7 päeva reegliga.
+- Kontrollide jõudluspiir on CI jaoks 8 s; CI töö ajapiir jääb 25 minutiks.

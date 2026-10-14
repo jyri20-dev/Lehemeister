@@ -26,3 +26,5 @@ Mitmekordsed eri keelte märked peavad andma sama väärtuse. `Kogus=2 Quantity=
 `PART_NAME` vormingus jääb detaili nime võtmesõna `PART_NAME`-ks, koguse ja paksuse jaoks saab kasutada tabelis toodud sõnu. PART_NAME- ja positsioonivormingu segu mudeliruumis ei ekspordita osaliselt: mõlemad vormingud tuleb enne töötlemist eraldada. Paberiruumi infotekst ei vali mudeliruumi tuvastamisrežiimi.
 
 `PositionRegression.vb` kontrollib 33 keele- ja kirjapildinäidet, sõnapiire, Unicode'i, täpsust, ühikuid ja vigaseid/vastuolulisi väärtusi. `Regression.vb` kontrollib sama lugejat PART_NAME-vormingus. Ka mõlemad algsed kasutaja näidisjoonised läbivad ekspordi- ja sõltumatu geomeetriakontrolli.
+
+Alates versioonist 1.4.0: kui paksust ei ole (ka tühi `THICKNESS=` või `PAKSUS=` rea lõpus), salvestatakse detail kausta `Paksuseta`; paksust ei oletata. Vigane, vastuoluline või vale ühikuga paksus annab endiselt vea. Positsioonitabelis annab vigane või vastuoluline `S=` veerupäis (nt `S=0`, `S=6 S=10`) vea, mitte paksuseta positsiooni.

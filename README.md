@@ -1,6 +1,6 @@
 # DXF ja STEP detailide sorteerija — Visual Basic / Visual Studio
 
-Windowsi töölauaprogramm, mis eraldab ühelt ASCII DXF-jooniselt detailid ning salvestab need paksuse järgi kaustadesse. STEP-vaade eraldab 3D-koostust detailid ja alamkoostud nimedega ning koostab koguste tabeli. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. Kontuuride parandaja analüüsib lahtisi otsi ning lisab väikestele, üheselt sobivatele vahedele ühendusjooned. AutoCADi paigaldus pole vajalik.
+Windowsi töölauaprogramm, mis eraldab ühelt DXF- või DWG-jooniselt detailid ning salvestab need paksuse järgi kaustadesse. STEP-vaade eraldab 3D-koostust detailid ja alamkoostud nimedega ning koostab koguste tabeli. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. Kontuuride parandaja analüüsib lahtisi otsi ning lisab väikestele, üheselt sobivatele vahedele ühendusjooned. AutoCADi paigaldus pole vajalik.
 
 ## Valmis programmi kasutamine
 
@@ -36,7 +36,7 @@ Visual Studio kopeerib tööskriptid ja olemasoleva mootori EXE kõrvale automaa
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. Täielik pakett sisaldab .NET-i ja CAD/PDF/STEP-mootorit koos Pythoniga; programmi kasutaja ei pea neid eraldi paigaldama. Hoia EXE ning kaasasolevad `StepTools` ja `CadTools` kaustad koos. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust. Edasised koostamised kasutavad juba seadistatud mootorit ja kontrollivad selle versioone ning importimist.
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.3.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist. Seejärel kontrollitakse mootorit ja pakitakse ZIP, mis võib võtta mitu minutit. Pakkimise edenemisriba ei ole koostamise viga. Oota lõplikku **ZIP:** teadet, kui soovid tervet paketti edasi anda.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.4.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist. Seejärel kontrollitakse mootorit ja pakitakse ZIP, mis võib võtta mitu minutit. Pakkimise edenemisriba ei ole koostamise viga. Oota lõplikku **ZIP:** teadet, kui soovid tervet paketti edasi anda.
 
 PowerShelli valikud:
 
@@ -89,7 +89,7 @@ PART_NAME-vormingu detaili metaandmed peavad olema ühes TEXT/MTEXT objektis kuj
 
 See lahendus sobib kaasas olnud joonise laadile, kus detailid on üksteisest eraldi. See ei ole universaalne pesastatud kontuuride või tihedalt kokku paigutatud detailide tuvastaja: kattuvate piiravate ristkülikute, kontuurist väljas oleva teksti või mitme sildi puhul võib detail jääda eraldamata. Ebaselged seosed kuvatakse tabelis ja neid ei ekspordita. Lahtise või haruneva kontuuri puhul kuvatakse hoiatus, kuid algne geomeetria säilitatakse. Vaata eksporditud joonised CAD-programmis üle enne tootmises kasutamist.
 
-Toetatud: AutoCAD 2000 või uuem ASCII DXF, tasapinnalised LINE, ARC, CIRCLE ja sirgetest lõikudest LWPOLYLINE. Binaarne DXF, INSERT-plokid, SPLINE, kõverad LWPOLYLINE lõigud ning kaldtasandid annavad selge veateate. Vajadusel kasuta CAD-is Explode/ASCII DXF eksporti. DWG imporditakse sisseehitatud ACadSharp-lugejaga või piirangute korral kasutaja valitud ODA teisendajaga. Uute erikujuliste jooniste puhul võib eraldusalgoritm vajada täiendamist.
+Toetatud: AutoCAD 2000 või uuem DXF (ka binaarne) ja DWG alates AutoCAD 2004 (vt versioon 1.4.0), tasapinnalised LINE, ARC, CIRCLE ja sirgetest lõikudest LWPOLYLINE. INSERT-plokid, SPLINE, kõverad LWPOLYLINE lõigud ning kaldtasandid annavad eraldajas vea ainult detailile, mille kastis nad on; peaaknas avab selline detail enne eraldamist CAD-ettevalmistuse, mis võtab plokid lahti ja lähendab kõverad. Vajadusel kasuta CAD-is Explode eksporti. DWG imporditakse sisseehitatud ACadSharp-lugejaga või piirangute korral kasutaja valitud ODA teisendajaga. Uute erikujuliste jooniste puhul võib eraldusalgoritm vajada täiendamist.
 
 ## Kontrollitud näidis
 
@@ -151,7 +151,7 @@ Kaldkriips positsioonis asendatakse Windowsi failinime jaoks sidekriipsuga:
 - Sama detail tühja eesliitega → `10mm/02-21.dxf`.
 
 Kontrollitud fail: `Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf`.
-Kõik **35 positsiooni** eraldati; väljundites on **85 lõikekontuuri objekti**. Kahe sõltumatu lugejaga kontrolliti taasavamist, auditit, iga positsiooni geomeetriat, kogust ning paksusekausta. Kontrollandmed on `Samples/position-table.expected.json`. Vana näidise 90 detaili kontroll läbib samuti. AutoCAD LT ega Windowsi akent Linuxis ei käivitata; Windowsi kontrollid on GitHub Actionsi töövoos.
+Kõik **35 positsiooni** eraldati; väljundites oli **85 lõikekontuuri objekti** (alates 1.4.0 on **83**, vt versioon 1.4.0). Kahe sõltumatu lugejaga kontrolliti taasavamist, auditit, iga positsiooni geomeetriat, kogust ning paksusekausta. Kontrollandmed on `Samples/position-table.expected.json`. Vana näidise 90 detaili kontroll läbib samuti. AutoCAD LT ega Windowsi akent Linuxis ei käivitata; Windowsi kontrollid on GitHub Actionsi töövoos.
 
 ```powershell
 dotnet run --project DxfSorter.Checks -- "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "C:\kontroll\positsioonid" et-EE
@@ -285,8 +285,32 @@ Calculaatorisse mineva joonise jaoks kasuta algfaili või jäta mõõdud alles. 
 ./DrawingPrep/Test-DrawingPrepSource.ps1                                                    # teegi failide räsid vs DrawingPrep/SOURCE.md
 dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release                         # Calculaatori DXF-impordi kontrollid
 dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release -- --cleaner-checks     # puhastaja otsustuskontrollid
-dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release -- --write-prep-fixtures prep-fixtures
-dotnet run --project DxfSorter.Checks -c Release -- --prep-checks prep-fixtures            # Visual Basicu sild (vajab eelmise käsu kausta)
+dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release -- --write-prep-fixtures $env:TEMP\prep-fixtures
+dotnet run --project DxfSorter.Checks -c Release -- --prep-checks $env:TEMP\prep-fixtures            # Visual Basicu sild (vajab eelmise käsu kausta)
 ```
 
 [Kavand ja järgmised etapid](docs/drawingprep-kavand.md).
+
+## Versioon 1.4.0: Jüri 1.0.5 otsused, DWG detailide eraldamisel, mõõtjooned ja katkised DXF-id
+
+**Detailide eraldaja** (Jüri otsused 09.–12.10.2026):
+
+- **Kattuvad jooned ja kaared** samal kihil (tolerants 0,01 jooniseühikut): alles jääb see, mis jätab detaili materjali rohkem — väliskontuuril välimine, avadel sisemine. Positsioonitabeli näidises eemaldatakse seetõttu kaks topeltkaart (`position-table.expected.json`: 85 → 83 objekti).
+- **Peidetud kihid:** külmutatud, välja lülitatud ja `Defpoints` kihi objektid jäävad lõikest välja (hoiatus detaili kaupa). Nimepõhiseid abikihte (CENTER, DIM jne) välja ei jäeta.
+- **Detaili nimi** on kuni 12 märki. `/` ja `\` → `-` (`02/21` → `02-21`), muud Windowsi failinimes keelatud märgid → `_` (hoiatus „Nimi muudetud“). Kui nimi on üle 12 märgi, Windowsi reserveeritud (CON, PRN, COM1 …) või lõpeb punktiga, jääb ainult see detail salvestamata; teised salvestatakse. Ühe faili kirjutamise viga (nt fail on teises programmis avatud) ei peata teisi; real on eestikeelne põhjus.
+- **Paksus:** kui sildil paksust pole (ka tühi `THICKNESS=`), salvestatakse detail kausta `Paksuseta` ja tabelis on „puudub“. Paksust ei valita kunagi vaikimisi. Vigane või vastuoluline paksus (`THICKNESS=abc`, `THICKNESS=0`, kaks eri väärtust, positsioonitabelis vigane `S=` veerupäis) annab vea. `THICKNESS 5` ja `THICKNESS:5` loetakse nagu varem ([märksõnad](docs/multilingual-labels.md)).
+- **Mõõdud ja viited** (DIMENSION, LEADER, MULTILEADER, TOLERANCE) jäetakse vahele ka detaili kastis. Paberiruum tuvastatakse ka AutoCADi kujul `67 = "     1"`.
+- **Toetamata objekt** (SPLINE, INSERT, ELLIPSE, HATCH, kõver või 3D polüjoon) ei lükka enam kogu joonist tagasi: detailidest väljas jäetakse vahele hoiatusega, detaili kastis annab vea ainult sellele detailile. Positsioonitabelis ei jää lõikekihi HATCH, SOLID ega MLINE enam vaikselt lõikest välja: lahtri sees olev objekt annab vea sellele lahtrile, lahtritest väljas olev hoiatuse ja objekt, mille asukohta ei saa tuvastada (nt asukohapunktita HATCH), vea kõigile positsioonidele.
+- **Silt augus:** detailiks saab ümbritsev väliskontuur (hoiatusega); silt kontuuri joonel seotakse sama kontuuriga.
+- **Segane tuvastus → vali joonisel:** kui detaili ja kontuuri seos on ebaselge (silt nelinurkses augus, raam ühe detaili ümber, mitu silti ühes kontuuris jms), saab rida veaoleku ja veerus **Kontuur** lingi „Vali kontuur…“. Pärast laadimist küsib programm, kas avada joonis. Aknas klõpsa detaili materjalile ja vajuta **Kinnita**; **Jäta vahele** jätab detaili salvestamata, **Eelmine/Järgmine** liigub segaste detailide vahel, **Sobita** ja **Silt** muudavad vaadet, hiireratas suumib ja lohistamine nihutab. Valitud detaili olek on „Valmis (käsitsi valitud)“; rea topeltklõps avab akna uuesti. Positsioonitabelis klõpsuvalikut ei ole.
+- **Kiirus:** 3000 detaili, 30 000 lõiku ja 1500 positsiooni loetakse alla sekundi (1.3.0-s kuni minuteid). Edenemisriba ja Katkesta nuppu ei lisatud (Jüri otsus).
+
+**Sisendid:** DXF (ka binaarne) ja DWG alates AutoCAD 2004. Kõik AutoCADi `$DWGCODEPAGE` koodilehed (ANSI_n, DOSn, 8859_n, BIG5, GB2312, KSC5601, JOHAB, MACINTOSH jt), BOM, ainult-CR reavahetused ja vigane UTF-8 (hoiatusega) loetakse detailide eraldamisel; peaaken suunab sellise joonise eraldajasse, samuti ainult `ENTITIES`-sektsiooniga DXF-i. Jooniste puhastaja loeb teksti nagu 1.3.0: vanemas kui AutoCAD 2007 DXF-is ainult koodilehed ANSI_n ja 8859_n, BOM-i ja ainult-CR reavahetusega faile mitte. Teises programmis lukus DXF annab teate „Sulge joonis …“. DWG teisendatakse sisseehitatud lugejaga (ACadSharp 3.8.0); fail tuvastatakse sisu järgi, nii et ka `.dxf` nimega DWG avaneb. Detailide eraldamisel jäetakse DWG-st välja objektid, mida ei lõigata (nt REGION, MULTILEADER), ka detaili kastist, ja nende arv on teateribal hoiatuses (kontrolli siis detaile; nagu 1.0.5-s); AutoCADi tavalised kahjutud lugemisteated (puuduv reaktor, tundmatu vaatestiil) ei lükka joonist enam tagasi.
+
+**CAD-ettevalmistus** ei lõhu enam mõõte ega viiteid (DIMENSION, LEADER, MULTILEADER, mõõtude `*D` plokid) joonteks, mis jõudsid lõikefaili: need jäetakse välja ja loendatakse impordi aruandes. Ainult mõõtude pärast ettevalmistust ei avata, nii et puhastaja „Eemalda mõõdud“ töötab algfailil; kontuuride parandaja jätab mõõdud vahele.
+
+**Katkine DXF** (nt pooleli jäänud kopeerimine) antakse eraldajas, puhastajas, parandajas ja mõõtkava analüüsis kohe tagasi teatega „Fail on poolik (tõenäoliselt katkenud kopeerimine)“, enne kui CAD-lugeja jõuab hanguda. Korrektseid faile, mille reaarv on paaritu (nt rida pärast `EOF`-i), enam ei keelata.
+
+Ettevalmistuse ajutised koopiad (`%LOCALAPPDATA%\DxfSorter\Prepared`) kustutatakse programmi sulgemisel; käivitusel kustutatakse kõik üle 7 päeva vanad (CAD-impordi vaikekaust ainult 7 päeva järel). Puhastaja ei kuku, kui mõõtkava teek ei laadi (veerus on põhjus), ja analüüsib uuesti, kui algfail on kettal muutunud.
+
+Kontrollid: `DxfSorter.Checks` vaikimisi jooks (sisendid ja DWG, kihid, nimed, paksus, kontuuri valik, jõudlus ajapiiriga 8 s, katkised failid), `--log-checks` (ajutised kaustad) ja `--prep-checks` (teegita laps, vahemälu). Peaakna valikuakent kontrollib GitHub Actionsi akna test.

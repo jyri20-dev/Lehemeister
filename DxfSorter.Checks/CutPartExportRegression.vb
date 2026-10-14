@@ -17,7 +17,7 @@ Module CutPartExportRegression
         Check("Eksport: kaared jäävad kaarteks ka mõõtkavas 1:6", AddressOf ExportArcsAtScale)
         Check("Eksport: painutus BEND, märgistus ANNOTATION, lahtine joon lõikekihil välja", AddressOf ExportLayers)
         Check("Eksport: kaks detaili → kaks faili, suurem enne", AddressOf ExportTwoParts)
-        Check("Eksport: olemasolevat faili üle ei kirjutata, vale failide arv keelatakse", AddressOf ExportRefusals)
+        Check("Eksport: kinnitamata päringut ei ekspordita, olemasolevat faili üle ei kirjutata, vale failide arv keelatakse", AddressOf ExportRefusals)
         Check("Eksport: SPLINE kontuur kirjutatakse polüjoonena ja märgitakse", AddressOf ExportApproximation)
         Check("Eksport: plokina detail, ploki painutus BEND ja märgistus ANNOTATION", AddressOf ExportBlockPart)
         Check("Eksport: lähendatud kontuuri algobjekt (SPLINE, ELLIPSE) ei ole välja jäetud ega BEND/ANNOTATION", AddressOf ExportApproximatedSources)
@@ -29,6 +29,12 @@ Module CutPartExportRegression
         Return row
     End Function
 
+    ' Operaator kinnitab rea (CutPartRow.TrySetReviewed): Export võtab vastu ainult kinnitatud päringu.
+    Private Sub Confirm(row As DxfSorter.CutPartRow, name As String)
+        Dim reason As String = Nothing
+        Require(row.TrySetReviewed(True, reason), name & ": kinnitus " & reason)
+    End Sub
+
     ' Joonis netDxf-iga (mm) ja selle eksport kinnitatud reana (mõõtkava käsitsi, kui antud).
     Private Function ExportDrawing(name As String, document As DxfDocument, Optional scaleText As String = Nothing) As (Row As DxfSorter.CutPartRow, Files As List(Of DxfSorter.CutPartFile))
         Dim drawingFile = Path.Combine(temp, name & ".dxf")
@@ -37,6 +43,7 @@ Module CutPartExportRegression
         Dim row = RowFor(drawingFile)
         If scaleText IsNot Nothing Then row.SetScaleText(scaleText)
         Require(row.CanExport, name & ": rida peab olema eksporditav, sai " & row.Level.ToString() & " " & row.Status)
+        Confirm(row, name)
         Dim folder = Path.Combine(output, name)
         Dim targets = DxfSorter.CutPartExport.FileNames(Path.GetFileNameWithoutExtension(drawingFile), row.Result.PartCount).Select(Function(n) Path.Combine(folder, n)).ToList()
         Return (row, DxfSorter.CutPartExport.Export(row.ToRequest(targets)))
@@ -137,6 +144,16 @@ Module CutPartExportRegression
         Directory.CreateDirectory(folder)
         Dim target = Path.Combine(folder, "refuse_detail.dxf")
         File.WriteAllText(target, "olemas")
+        ' Kinnitamata rida ei ekspordita ja keeldumine tuleb enne faili olemasolu kontrolli (kinnitus ei jää andmefaili konstandiks).
+        Require(row.CanExport AndAlso Not row.Reviewed AndAlso Not row.ToRequest({target}).Confirmed, "kinnitamata rida kannab päringusse kinnituse false")
+        Try
+            DxfSorter.CutPartExport.Export(row.ToRequest({target}))
+            Throw New Exception("kinnitamata päring peab andma InvalidOperationException-i")
+        Catch ex As InvalidOperationException
+        End Try
+        Require(Directory.GetFiles(folder).Length = 1 AndAlso File.ReadAllText(target) = "olemas", "kinnitamata päringuga ei teki ega muutu faile")
+        Confirm(row, "refuse")
+        Require(row.ToRequest({target}).Confirmed, "kinnitatud rida kannab päringusse kinnituse true")
         Try
             DxfSorter.CutPartExport.Export(row.ToRequest({target}))
             Throw New Exception("olemasolev fail peab andma IOException-i")
@@ -183,6 +200,7 @@ Module CutPartExportRegression
         document.Save(drawingFile)
         Dim row = RowFor(drawingFile)
         Require(row.CanExport, "lähendus: rida peab olema eksporditav, sai " & row.Level.ToString() & " " & row.Status)
+        Confirm(row, "lähendus")
         Dim info = DxfSorter.CutPartExport.Export(row.ToRequest({Path.Combine(temp, "approximated-out", "approximated_detail.dxf")})).Single()
         Require(info.Lines = 3 AndAlso info.Holes = 1 AndAlso info.ApproximationKinds.SequenceEqual({"ELLIPSE", "SPLINE"}), "3 täpset sirget, 1 auk, lähendus ELLIPSE ja SPLINE; sai " & info.Lines.ToString() & "/" & info.Holes.ToString() & " " & String.Join(",", info.ApproximationKinds))
         Require(info.BendLines = 1 AndAlso info.AnnotationEntities = 0 AndAlso info.UnclassifiedEntities = 1, "BEND 1 (ainult päris painutusjoon), ANNOTATION 0, välja 1 (ainult lahtine joon); sai " & info.BendLines.ToString() & "/" & info.AnnotationEntities.ToString() & "/" & info.UnclassifiedEntities.ToString())
@@ -210,6 +228,7 @@ Module CutPartExportRegression
         document.Save(drawingFile)
         Dim row = RowFor(drawingFile)
         Require(row.CanExport, "plokk: rida peab olema eksporditav, sai " & row.Level.ToString() & " " & row.Status)
+        Confirm(row, "plokk")
         Dim info = DxfSorter.CutPartExport.Export(row.ToRequest({Path.Combine(temp, "block-out", "block_detail.dxf")})).Single()
         Require(info.Lines = 4 AndAlso info.ApproximatedEdges = 0 AndAlso info.BendLines = 1 AndAlso info.AnnotationEntities = 1 AndAlso info.UnclassifiedEntities = 0, "sirged 4, BEND 1, ANNOTATION 1, välja 0; sai " & info.Lines.ToString() & "/" & info.BendLines.ToString() & "/" & info.AnnotationEntities.ToString() & "/" & info.UnclassifiedEntities.ToString())
         Dim reopened = Reopen(info.Path)

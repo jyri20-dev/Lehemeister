@@ -26,6 +26,8 @@ Public NotInheritable Class CutPartRequest
     Public Property SheetFrame As Boolean
     Public Property TitleBlocks As Integer
     Public Property OtherViews As Integer
+    ' Operaatori kinnitus (CutPartRow.Reviewed): Export keeldub kinnitamata päringust ja andmefail kirjutab selle väärtuse, mitte konstanti.
+    Public Property Confirmed As Boolean
 End Class
 
 Public NotInheritable Class CutPartFile
@@ -75,9 +77,11 @@ Public NotInheritable Class CutPartExport
         Return order.Where(Function(i) depth(i) Mod 2 = 0).Select(Function(i) (i, order.Where(Function(h) parent(h) = i).ToList())).ToList()
     End Function
 
-    ''' <summary>Kirjutab detailid. Vea korral kustutatakse selle päringu juba kirjutatud failid ja erind antakse edasi.</summary>
+    ''' <summary>Kirjutab detailid. Vea korral kustutatakse selle päringu juba kirjutatud failid ja erind antakse edasi.
+    ''' Kinnitamata päringut ei ekspordita (kavand §11.2): InvalidOperationException enne mis tahes faili või kausta loomist.</summary>
     Public Shared Function Export(request As CutPartRequest) As List(Of CutPartFile)
         If request Is Nothing Then Throw New ArgumentNullException(NameOf(request))
+        If Not request.Confirmed Then Throw New InvalidOperationException("Kinnitamata lõikedetaili ei ekspordita: kinnita rida enne salvestamist.")
         If Not (request.Scale > 0) OrElse Not Double.IsFinite(request.Scale) Then Throw New ArgumentException("Mõõtkava peab olema positiivne arv.")
         Dim parts = GroupParts(request.Rings)
         If parts.Count = 0 Then Throw New InvalidDataException("Valitud kontuure ei ole.")
@@ -168,7 +172,7 @@ Public NotInheritable Class CutPartExport
         Return info
     End Function
 
-    ' Andmefail (docs/cut-part.md §4): režiim "part", kogus ja paksus teadmata (null), mõõtkava päritoluga, operaatori kinnitus.
+    ' Andmefail (docs/cut-part.md §4): režiim "part", kogus ja paksus teadmata (null), mõõtkava päritoluga, operaatori kinnitus (päringust).
     Private Shared Function SidecarData(request As CutPartRequest, source As CutPartSource, file As CutPartFile, name As String) As Dictionary(Of String, Object)
         Dim approximation As Object = Nothing
         If file.ApproximatedEdges > 0 Then
@@ -190,7 +194,7 @@ Public NotInheritable Class CutPartExport
                 {"approximation", approximation},
                 {"source_origin", {PartSidecar.Round(file.SourceOrigin.X), PartSidecar.Round(file.SourceOrigin.Y)}}}},
             {"removed", New Dictionary(Of String, Object) From {{"sheet_frame", request.SheetFrame}, {"title_blocks", request.TitleBlocks}, {"other_views", request.OtherViews}, {"unclassified_entities", file.UnclassifiedEntities}, {"label_text", Nothing}}},
-            {"operator", New Dictionary(Of String, Object) From {{"confirmed", True}, {"view_chosen", request.ViewChosen}, {"scale_entered", request.ScaleEntered}, {"contour_chosen_manually", Nothing}}}}
+            {"operator", New Dictionary(Of String, Object) From {{"confirmed", request.Confirmed},{"view_chosen", request.ViewChosen}, {"scale_entered", request.ScaleEntered}, {"contour_chosen_manually", Nothing}}}}
     End Function
 
     ' Valitud vaate (välisäär) sees olevad lõikesse mitte kuuluvad objektid kihi rolli järgi: BEND, ANNOTATION või välja (loendatakse).

@@ -56,7 +56,13 @@ jobs:
           python DxfSorter.Checks/verify_dxf.py Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/parser-output"
       - name: Verify part data files and cut parts with an independent CAD reader
         if: ${{ !cancelled() }}
-        run: python DxfSorter.Checks/verify_sidecars.py "${{ runner.temp }}/cutpart-output" "${{ runner.temp }}/parser-output"
+        shell: pwsh
+        run: |
+          python DxfSorter.Checks/verify_sidecars.py "${{ runner.temp }}/cutpart-output"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python DxfSorter.Checks/verify_sidecars.py "${{ runner.temp }}/parser-output" "${{ runner.temp }}/parser-output-no-prefix" --expect quantity=label --expect thickness=label --expect label_text=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python DxfSorter.Checks/verify_sidecars.py "${{ runner.temp }}/parser-output-with-labels" --expect quantity=label --expect thickness=label --expect label_text=false
       - name: Check Russian position table and cutting geometry
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -64,6 +70,8 @@ jobs:
           dotnet run --project DxfSorter.Checks -c Release -- "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "${{ runner.temp }}/position-output" et-EE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python DxfSorter.Checks/verify_dxf.py "Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf" "${{ runner.temp }}/position-output" Samples/position-table.expected.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python DxfSorter.Checks/verify_sidecars.py "${{ runner.temp }}/position-output" --expect quantity=position_label --expect thickness=table_header --expect label_text=true
       - name: Check drawing cleanup and independently verify retained geometry
         if: ${{ !cancelled() }}
         shell: pwsh

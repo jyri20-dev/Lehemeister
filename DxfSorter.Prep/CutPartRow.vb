@@ -363,14 +363,15 @@ Public NotInheritable Class CutPartRow
         End Get
     End Property
 
-    ''' <summary>Ekspordi päring kinnitatud reast (CutPartExport.Export): valitud kontuurid, mõõtkava ja andmefaili väljad. Rida peab olema eksporditav.</summary>
+    ''' <summary>Ekspordi päring reast (CutPartExport.Export): valitud kontuurid, mõõtkava ja andmefaili väljad. Rida peab olema eksporditav;
+    ''' kinnitus (Reviewed) kantakse päringusse ja Export keeldub kinnitamata päringust, nii et andmefail ei väida kinnitust, mida ei olnud.</summary>
     Public Function ToRequest(targets As IReadOnlyList(Of String)) As CutPartRequest
         If Not CanExport Then Throw New InvalidOperationException(Name & ": puudub kasutatav kontuur või tegelik laius mm.")
         Return New CutPartRequest With {
             .SourcePath = SourcePath, .Rings = Result.SelectedRings, .Scale = Scale, .Targets = targets,
             .ScaleState = If(Result.HasScaleDecision, Result.ScaleState, Nothing), .ScaleEvidence = If(Result.HasScaleDecision, CType(Result.Evidence, Integer?), Nothing),
             .ScaleOrigin = ScaleOrigin, .ScaleEntered = ScaleEdited, .ViewChosen = Result.ViewChosenByOperator,
-            .SheetFrame = Result.SheetFrame, .TitleBlocks = Result.TitleBlocks, .OtherViews = Math.Max(0, Result.Views.Count - 1)}
+            .SheetFrame = Result.SheetFrame, .TitleBlocks = Result.TitleBlocks, .OtherViews = Math.Max(0, Result.Views.Count - 1), .Confirmed = Reviewed}
     End Function
 
     ''' <summary>Arv nagu Calculaatoris (BatchDrawingRow.ParseNumber + NumberInput.TryParse): "12,5" = "12.5", lõpus võib olla "mm", ees "×". Tühi = 0.

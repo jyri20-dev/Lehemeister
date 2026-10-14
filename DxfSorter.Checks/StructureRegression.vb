@@ -51,7 +51,9 @@ Module StructureRegression
             ExpectRejected("tühi fail", Array.Empty(Of Byte)(), "ENTITIES")
             ExpectRejected("ENDSEC ilma SECTION-ita", Encoding.ASCII.GetBytes("0" & vbLf & "ENDSEC" & vbLf & "0" & vbLf & "EOF" & vbLf), "ENDSEC")
             ExpectRejected("tühi rida keskel (nihkunud paar)", Encoding.ASCII.GetBytes("0" & vbLf & "SECTION" & vbLf & vbLf & "2" & vbLf & "ENTITIES" & vbLf & "0" & vbLf & "ENDSEC" & vbLf & "0" & vbLf & "EOF" & vbLf), "ei ole grupikood")
-            Console.WriteLine($"PASS: poolik DXF ({cuts} sektsiooni lõiget) antakse kohe tagasi eraldajas, siltide otsingus, ettevalmistuses, puhastajas, parandajas ja mõõtkava analüüsis; ilma EOF-ita, EOF-i järel paaritu reaga ja lõpu tühjade ridadega fail loetakse.")
+            ' UTF-8 tekstina loetud faili esimese rea BOM (U+FEFF) ei ole grupikoodi viga: täpne ettevalmistus loeb faili nii.
+            If DxfSorter.DxfStructureCheck.UsableLineCount({ChrW(&HFEFF) & "  0", "SECTION", "  2", "ENTITIES", "  0", "ENDSEC", "  0", "EOF"}, 8) <> 8 Then Throw New Exception("BOM esimesel real: kõik 8 rida peavad olema loetavad")
+            Console.WriteLine($"PASS: poolik DXF ({cuts} sektsiooni lõiget) antakse kohe tagasi eraldajas, siltide otsingus, ettevalmistuses, puhastajas, parandajas ja mõõtkava analüüsis; ilma EOF-ita, EOF-i järel paaritu reaga, lõpu tühjade ridadega ja esimese rea BOM-iga fail loetakse.")
         Finally
             Directory.Delete(temp, True)
         End Try

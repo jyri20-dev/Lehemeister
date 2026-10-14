@@ -27,7 +27,8 @@ Public NotInheritable Class NativeDxfPreparation
         Try
             count = DxfStructureCheck.UsableLineCount(lines, count)
         Catch ex As InvalidDataException
-            ' Struktuurilt vigane fail läheb üldisesse ettevalmistusse nagu varem (eelkontroll on juba NeedsNormalization-is teate andnud).
+            ' Fail, mida see lugeja ei loe (nt ainult-CR reavahetused) või mis on struktuurilt vigane, läheb üldisesse ettevalmistusse
+            ' nagu varem; poolikust failist on NeedsNormalization-i eelkontroll juba teatanud. BOM ei ole viga (UsableLineCount).
             Return False
         End Try
         Dim pairs As New List(Of (Code As Integer, ValueIndex As Integer))

@@ -50,12 +50,14 @@ Public NotInheritable Class DxfStructureCheck
     End Function
 
     ''' <summary>Ridade arv, mida lugeda: kuni 0/EOF paarini (kaasa arvatud) või viimase täieliku paarini. Viskab, kui grupikood ei ole
-    ''' täisarv, sektsioon jääb lõpetamata või ENTITIES puudub.</summary>
+    ''' täisarv, sektsioon jääb lõpetamata või ENTITIES puudub. Esimese rea alguse BOM (U+FEFF) ei ole viga.</summary>
     Public Shared Function UsableLineCount(lines As String(), count As Integer) As Integer
         Dim open As String = Nothing, inSection = False, expectName = False, hasEntities = False
         Dim index = 0
         While index + 1 < count
-            Dim code = lines(index).Trim(), value = lines(index + 1).Trim(), number As Integer
+            ' UTF-8-na dekodeeritud faili (AutoCAD 2007+) esimene rida algab BOM-iga, kui failis on see olemas: .NET-i Trim
+            ' U+FEFF-i ei eemalda ja see ei ole grupikoodi osa (senine paaritu reaarvu keeld lasi sellise faili läbi).
+            Dim code = If(index = 0, lines(0).TrimStart(ChrW(&HFEFF)), lines(index)).Trim(), value = lines(index + 1).Trim(), number As Integer
             ' Nihkunud paar (nt tühi rida keskel või binaarne fail) ei ole poolik fail: teade nimetab rea.
             If Not Integer.TryParse(code, NumberStyles.Integer, CultureInfo.InvariantCulture, number) Then Throw New InvalidDataException($"Vigane DXF: rida {index + 1} ei ole grupikood ('{Shorten(lines(index))}'). Fail on vigane või binaarne.")
             If expectName Then

@@ -24,6 +24,13 @@ Friend Module NativePreparationRegression
             Dim correctedArc = actual.Entities.Arcs.Single()
             If Math.Abs(correctedArc.Center.X - arc.Center.X) > 0.000001 OrElse Math.Abs(correctedArc.StartAngle - 50) > 0.000001 OrElse Math.Abs(correctedArc.EndAngle - 170) > 0.000001 Then Throw New Exception("Kaare asukoht ja pööratud nurgad peavad säilima.")
             If actual.Entities.MTexts.Single().Value <> "PART_NAME=ÄÕ-ring" Then Throw New Exception("Unicode-infotekst peab säilima.")
+            ' UTF-8 BOM-iga sama fail (AutoCAD 2007+): BOM ei ole struktuuriviga, täpne ettevalmistus annab sama väljundi ja BOM jääb alles.
+            Dim bom = New Byte() {&HEF, &HBB, &HBF}
+            Dim bomSource = Path.Combine(folder, "bom.dxf"), bomOutput = Path.Combine(folder, "bom-prepared.dxf")
+            File.WriteAllBytes(bomSource, bom.Concat(before).ToArray())
+            If Not DxfSorter.DxfPreparation.NeedsNormalization(bomSource) Then Throw New Exception("BOM-iga fail: pööratud ringid/kaared vajavad ettevalmistust.")
+            If Not DxfSorter.NativeDxfPreparation.TryPrepareFlatNormals(bomSource, bomOutput) Then Throw New Exception("BOM-iga UTF-8 DXF peab saama täpse ettevalmistuse, mitte minema CAD-mootorisse.")
+            If Not bom.Concat(File.ReadAllBytes(output)).SequenceEqual(File.ReadAllBytes(bomOutput)) Then Throw New Exception("BOM-iga faili väljund peab olema sama mis ilma BOM-ita, BOM alles.")
             Try
                 DxfSorter.NativeDxfPreparation.TryPrepareFlatNormals(source, output)
                 Throw New Exception("Väljundit ei tohi üle kirjutada.")
@@ -44,7 +51,7 @@ Friend Module NativePreparationRegression
             original.Save(source)
             Dim rejected = Path.Combine(folder, "not-created.dxf")
             If DxfSorter.NativeDxfPreparation.TryPrepareFlatNormals(source, rejected) OrElse File.Exists(rejected) Then Throw New Exception("Muud toetamata objektid peavad minema üldisesse ettevalmistusse.")
-            Console.WriteLine("PASS: mootorita ringide/kaarte täpne ettevalmistus, Unicode, algfail ja ülekirjutamise kaitse.")
+            Console.WriteLine("PASS: mootorita ringide/kaarte täpne ettevalmistus (ka UTF-8 BOM-iga), Unicode, algfail ja ülekirjutamise kaitse.")
         Finally
             Directory.Delete(folder, True)
         End Try

@@ -345,7 +345,9 @@ Module PrepLibraryRegression
     End Sub
 
     ' Suur fail: sünteetilise joonise koopia, millele on lisatud palju lahtisi jooni (lugemine võtab sekundeid); poison = vigane rida lõpus, mille lugeja leiab alles pärast ajapiiri.
-    Private Function WriteLargeDxf(source As String, target As String, extraLines As Integer, poison As Boolean) As String
+    ' padding = kommentaaripaaride (999) arv 0/EOF-i järel: netDxf lõpetab lugemise EOF-il, nii et joonis ja lugeja viga jäävad samaks, aga
+    ' eelkontroll (DxfStructureCheck.Verify) jagab kogu faili ridadeks ja kestab kauem.
+    Private Function WriteLargeDxf(source As String, target As String, extraLines As Integer, poison As Boolean, Optional padding As Integer = 0) As String
         Dim lines = File.ReadAllLines(source).ToList()
         Dim entities = lines.FindIndex(Function(line) line.Trim() = "ENTITIES")
         Dim endsection = lines.FindIndex(entities, Function(line) line.Trim() = "ENDSEC")
@@ -360,6 +362,11 @@ Module PrepLibraryRegression
         If poison Then extra.AddRange({"  0", "LINE", " 10", "abc", " 20", "0"})
         ' Ridade "  0" enne ENDSEC-i jääb lisatud ridade järele.
         lines.InsertRange(endsection - 1, extra)
+        If padding > 0 Then
+            Dim eof = lines.FindLastIndex(Function(line) line.Trim() = "EOF")
+            Require(eof > endsection, "suur DXF: 0/EOF-i ei leitud failist " & source)
+            lines.InsertRange(eof + 1, Enumerable.Repeat({"999", "-"}, padding).SelectMany(Function(pair) pair))
+        End If
         File.WriteAllLines(target, lines)
         Return target
     End Function
@@ -372,8 +379,18 @@ Module PrepLibraryRegression
         Dim unobserved As New List(Of String)
         Try
             Dim large = WriteLargeDxf(Path.Combine(fixtures, "scale6.dxf"), Path.Combine(scratch, "suur.dxf"), 30000, False)
-            Dim poisoned = WriteLargeDxf(Path.Combine(fixtures, "scale6.dxf"), Path.Combine(scratch, "suur-vigane.dxf"), 30000, True)
+            Dim poisoned = WriteLargeDxf(Path.Combine(fixtures, "scale6.dxf"), Path.Combine(scratch, "suur-vigane.dxf"), 30000, True, 2000000)
             Dim limit = TimeSpan.FromMilliseconds(30)
+            ' Eeltingimus mahajäetud töö valvele (allpool): vale järjekorra korral (ajapiiri kell enne eelkontrolli) tühistab kell töö enne
+            ' käivitamist ainult siis, kui eelkontroll kestab kauem kui ajapiir koos taimeri sammuga (~16 ms). Lühim kolmest mõõtmisest peab
+            ' ületama ajapiiri vähemalt 50 ms-ga, muidu sõltuks valve juhusest (E2 ülesande 5 ülevaatuse leid I2).
+            Dim fastest = TimeSpan.MaxValue
+            For i = 1 To 3
+                Dim clock = Stopwatch.StartNew()
+                DxfSorter.DxfStructureCheck.Verify(File.ReadAllBytes(poisoned))
+                If clock.Elapsed < fastest Then fastest = clock.Elapsed
+            Next
+            Require(fastest > limit + TimeSpan.FromMilliseconds(50), "vigane suur fail: eelkontroll peab kestma üle " & (limit + TimeSpan.FromMilliseconds(50)).TotalMilliseconds.ToString(CultureInfo.InvariantCulture) & " ms, et valve tabaks vale järjekorra, kestis " & fastest.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture) & " ms (suurenda EOF-i järel olevat täidet)")
             ' Suur terve fail: kogu analüüs võtab sekundeid, ajapiir 30 ms peab rea tagastama ajapiiri tulemusena, mitte ootama töö lõppu (Ok).
             Dim timedOut = DxfSorter.DrawingPrepAnalysis.Analyze(large, limit)
             Require(timedOut.TimedOut AndAlso timedOut.ScaleState = "Error" AndAlso timedOut.ErrorText = "analüüs katkestati (ajapiir 30 ms)", "suur fail: ajapiir 30 ms peab lõpetama ootamise, sai " & timedOut.ScaleState & " " & timedOut.ErrorText)
@@ -390,7 +407,7 @@ Module PrepLibraryRegression
                       End Sub
             AddHandler TaskScheduler.UnobservedTaskException, handler
             ' Mahajäetud töö peab päriselt käivituma (teek loob ajutise tööruumi), muidu läbiks see kontroll tühjalt: ajapiiri kell
-            ' hakkab jooksma alles pärast eelkontrolli (E2 kava ülevaatuse leid B2).
+            ' hakkab jooksma alles pärast eelkontrolli (E2 kava ülevaatuse leid B2). Eeltingimuse tõttu ei teki vale järjekorra korral tööruumi kunagi.
             Dim root = Path.Combine(Path.GetTempPath(), "DxfSorter-DrawingPrep")
             Directory.CreateDirectory(root)
             Dim started = 0

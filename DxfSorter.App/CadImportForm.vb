@@ -362,7 +362,7 @@ Public Class CadImportForm
                     Throw New NotSupportedException("Selle vormingu import pole toetatud.")
             End Select
             Dim readable = Await Task.Run(Function()
-                                              Dim document = netDxf.DxfDocument.Load(output)
+                                              Dim document = DxfSorter.DxfStructureCheck.Load(output)
                                               Return document IsNot Nothing AndAlso document.Entities.All.Any()
                                           End Function)
             If Not readable Then Throw New InvalidDataException("Valmistatud DXF ei ole CAD-lugejaga loetav või mudeliruum on tühi: " & output)

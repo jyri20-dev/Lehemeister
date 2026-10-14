@@ -24,7 +24,12 @@ Public NotInheritable Class NativeDxfPreparation
         Dim lines = original.Replace(vbCr, "").Split(ChrW(10))
         Dim count = lines.Length
         If count > 0 AndAlso lines(count - 1) = "" Then count -= 1
-        If count Mod 2 <> 0 Then Return False
+        Try
+            count = DxfStructureCheck.UsableLineCount(lines, count)
+        Catch ex As InvalidDataException
+            ' Struktuurilt vigane fail läheb üldisesse ettevalmistusse nagu varem (eelkontroll on juba NeedsNormalization-is teate andnud).
+            Return False
+        End Try
         Dim pairs As New List(Of (Code As Integer, ValueIndex As Integer))
         For index = 0 To count - 1 Step 2
             Dim code As Integer

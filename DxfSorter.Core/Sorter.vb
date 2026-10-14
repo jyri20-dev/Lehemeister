@@ -299,7 +299,8 @@ Public Partial Class Drawing
         Dim lines = If(text.Contains(vbLf), text.Replace(vbCr, ""), text.Replace(vbCr, vbLf)).Split(ChrW(10))
         Dim count = lines.Length
         While count > 0 AndAlso lines(count - 1).Trim().Trim(ChrW(26), ChrW(0)) = "" : count -= 1 : End While
-        If count Mod 2 <> 0 Then Throw New InvalidDataException("Vigane DXF: puudulik kood/väärtus paar.")
+        ' Struktuurikontroll (DxfStructureCheck) asendab paaritu reaarvu keelu: loetakse kuni 0/EOF-ini, poolik fail antakse kohe tagasi.
+        count = DxfStructureCheck.UsableLineCount(lines, count)
         pairs = New List(Of Pair)
         For i = 0 To count - 1 Step 2
             Dim code As Integer

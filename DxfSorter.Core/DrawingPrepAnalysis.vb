@@ -153,9 +153,12 @@ Public NotInheritable Class DrawingPrepAnalysis
         Dim workspace = IO.Path.Combine(IO.Path.GetTempPath(), "DxfSorter-DrawingPrep", Guid.NewGuid().ToString("N"))
         Dim work As Task(Of PreparedDrawing) = Nothing
         Using limit = CancellationTokenSource.CreateLinkedTokenSource(cancel)
-            ' Alla millisekundi pikkune ajapiir on kohe läbi (CancelAfter(0) oleks ajastatud, mitte kohene).
-            If limitTime < TimeSpan.FromMilliseconds(1) Then limit.Cancel() Else limit.CancelAfter(limitTime)
             Try
+                ' Poolik DXF võib teegi netDxf-i lugemise lõputuks teha (see ei kontrolli tühistust): eelkontroll keeldub kohe. Eelkontroll on
+                ' lineaarne ega hangu, seepärast käivitub ajapiiri kell alles pärast seda; muidu kulutaks ta ajapiiri ära ja mahajäetud töö jääks käivitamata.
+                If IO.Path.GetExtension(path).Equals(".dxf", StringComparison.OrdinalIgnoreCase) Then DxfStructureCheck.Verify(Global.DxfSorter.Drawing.ReadInputBytes(path))
+                ' Alla millisekundi pikkune ajapiir on kohe läbi (CancelAfter(0) oleks ajastatud, mitte kohene).
+                If limitTime < TimeSpan.FromMilliseconds(1) Then limit.Cancel() Else limit.CancelAfter(limitTime)
                 Dim request As New Dictionary(Of String, Object) From {{"input", path}, {"layers", ""}, {"join_tolerance", 0.1}}
                 work = DrawingPreparationService.AnalyzeAsync(request, workspace, limit.Token)
                 ' WaitAsync lõpetab ootamise ajapiiril ja katkestusel ka siis, kui lugeja ise tühistust ei kontrolli.

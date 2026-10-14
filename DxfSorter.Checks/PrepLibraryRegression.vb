@@ -356,7 +356,8 @@ Module PrepLibraryRegression
             Dim x2 = (5001 + (i Mod 500) * 3).ToString(CultureInfo.InvariantCulture), y2 = (5001 + (i \ 500) * 3).ToString(CultureInfo.InvariantCulture)
             extra.AddRange({"  0", "LINE", "  8", "0", " 10", x, " 20", y, " 30", "0", " 11", x2, " 21", y2, " 31", "0"})
         Next
-        If poison Then extra.AddRange({"abc", "LINE"})
+        ' Struktuurilt korrektne (eelkontroll DxfStructureCheck laseb läbi), aga lugejale vigane: koordinaat ei ole arv.
+        If poison Then extra.AddRange({"  0", "LINE", " 10", "abc", " 20", "0"})
         ' Ridade "  0" enne ENDSEC-i jääb lisatud ridade järele.
         lines.InsertRange(endsection - 1, extra)
         File.WriteAllLines(target, lines)
@@ -388,8 +389,26 @@ Module PrepLibraryRegression
                           e.SetObserved()
                       End Sub
             AddHandler TaskScheduler.UnobservedTaskException, handler
-            Dim abandoned = DxfSorter.DrawingPrepAnalysis.Analyze(poisoned, limit)
+            ' Mahajäetud töö peab päriselt käivituma (teek loob ajutise tööruumi), muidu läbiks see kontroll tühjalt: ajapiiri kell
+            ' hakkab jooksma alles pärast eelkontrolli (E2 kava ülevaatuse leid B2).
+            Dim root = Path.Combine(Path.GetTempPath(), "DxfSorter-DrawingPrep")
+            Directory.CreateDirectory(root)
+            Dim started = 0
+            Dim abandoned As DxfSorter.DrawingPrepResult
+            Using watcher As New FileSystemWatcher(root) With {.NotifyFilter = NotifyFilters.DirectoryName}
+                AddHandler watcher.Created, Sub(sender, e) Interlocked.Increment(started)
+                watcher.EnableRaisingEvents = True
+                abandoned = DxfSorter.DrawingPrepAnalysis.Analyze(poisoned, limit)
+                Dim waiting = Stopwatch.StartNew()
+                While Volatile.Read(started) = 0 AndAlso waiting.Elapsed < TimeSpan.FromSeconds(10)
+                    Thread.Sleep(20)
+                End While
+            End Using
             Require(abandoned.TimedOut AndAlso abandoned.ScaleState = "Error", "vigane suur fail: ajapiir 30 ms peab lõpetama ootamise enne lugeja viga, sai " & abandoned.ScaleState & " " & abandoned.ErrorText)
+            Require(Volatile.Read(started) >= 1, "vigane suur fail: mahajäetud töö peab käivituma (teek loob tööruumi), aga tööruumi ei tekkinud")
+            ' Ilma ajapiirita kukub sama fail lugejas (mitte eelkontrollis): mahajäetud töö lõpeb seega veaga, mida Release jälgib.
+            Dim direct = DxfSorter.DrawingPrepAnalysis.Analyze(poisoned)
+            Require(direct.ScaleState = "Error" AndAlso Not direct.TimedOut AndAlso Not direct.ErrorText.Contains(DxfSorter.DxfStructureCheck.IncompleteText), "vigane suur fail peab lugejas kukkuma, sai " & direct.ScaleState & " " & direct.ErrorText)
             Dim leftovers = WaitForWorkspaces(before)
             Require(leftovers.Count = 0, "vigane suur fail: mahajäetud töö ajutine kaust peab pärast töö lõppu kaduma, alles: " & String.Join(", ", leftovers))
             For i = 1 To 5

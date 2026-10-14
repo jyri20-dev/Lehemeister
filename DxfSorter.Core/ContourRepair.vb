@@ -138,7 +138,7 @@ Public NotInheritable Class ContourRepair
         Dim lines = text.Replace(vbCr, "").Split(ChrW(10))
         Dim count = lines.Length
         If count > 0 AndAlso lines(count - 1) = "" Then count -= 1
-        If count Mod 2 <> 0 Then Throw New InvalidDataException("DXF-is on puudulik kood/väärtus paar.")
+        count = DxfStructureCheck.UsableLineCount(lines, count)
         Dim pairs As New List(Of Pair)
         Dim maxHandle As ULong = 0
         For index = 0 To count - 1 Step 2

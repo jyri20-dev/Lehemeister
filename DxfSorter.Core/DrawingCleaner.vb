@@ -240,7 +240,7 @@ Public NotInheritable Class DrawingCleaner
         Dim lines = readerEncoding.GetString(data).Replace(vbCr, "").Split(ChrW(10))
         Dim count = lines.Length
         If count > 0 AndAlso lines(count - 1) = "" Then count -= 1
-        If count Mod 2 <> 0 Then Throw New InvalidDataException("DXF-is on puudulik kood/väärtus paar.")
+        count = DxfStructureCheck.UsableLineCount(lines, count)
         Dim retained As New List(Of String), inEntities = False, index = 0
         While index < count
             Dim code As Integer
@@ -315,7 +315,7 @@ Public NotInheritable Class DrawingCleaner
         Dim lines = Encoding.Latin1.GetString(snapshot).Replace(vbCr, "").Split(ChrW(10))
         Dim count = lines.Length
         If count > 0 AndAlso lines(count - 1) = "" Then count -= 1
-        If count Mod 2 <> 0 Then Throw New InvalidDataException("DXF-is on puudulik kood/väärtus paar.")
+        count = DxfStructureCheck.UsableLineCount(lines, count)
         Dim inEntities = False, inBlocks = False, topCount = 0
         For index = 0 To count - 2 Step 2
             Dim code As Integer

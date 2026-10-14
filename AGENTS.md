@@ -11,3 +11,4 @@
 - Kliendijooniseid, nende nimesid ega mõõte repo'sse ei panda. Testid kasutavad sünteetilisi faile.
 - `main` peab jääma roheliseks (GitHub Actions „Windows build and DXF checks“).
 - DWG loetakse ainult `DxfSorter.Core/NativeDwgConversion.vb` kaudu (ACadSharp 3.8.0; detailide eraldamiseks `TryConvertForExtraction`). Teist DWG-lugejat ega teist ACadSharp-i versiooni ei lisata; geomeetriat mitte mõjutavad teated lisatakse `DwgNotices.vb`-sse koos kontrolliga.
+- Sisendfaili netDxf-laadimine käib `DxfSorter.DxfStructureCheck.Load`-i kaudu ja DXF-i tekstilugejad kontrollivad struktuuri `DxfStructureCheck.UsableLineCount`-iga: poolik fail ei tohi ühtegi lugejat hanguma panna. DrawingPrep analüüsi ajapiiri kell käivitub alles pärast eelkontrolli.

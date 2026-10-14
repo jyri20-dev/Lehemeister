@@ -96,7 +96,7 @@ Friend Module CadBridge
             Await RunProcessAsync(converter, {Path.Combine(staging, "in"), Path.Combine(staging, "out"), "ACAD2000", "DXF", "0", "1", "*.dwg"})
             Dim converted = Path.Combine(staging, "out", Path.GetFileNameWithoutExtension(name) & ".dxf")
             If Not File.Exists(converted) Then Throw New IOException("DWG teisendaja ei loonud DXF-faili.")
-            Dim check = netDxf.DxfDocument.Load(converted)
+            Dim check = DxfSorter.DxfStructureCheck.Load(converted)
             If check Is Nothing Then Throw New IOException("DWG teisenduse DXF ei ole loetav.")
             File.Copy(converted, output, False)
         Finally
@@ -143,7 +143,7 @@ Friend Module CadBridge
                 If Not System.IO.Path.GetFullPath(path).StartsWith(staging & System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) OrElse Not File.Exists(path) Then Throw New IOException("Lahtivoltimise väljund puudub ajutisest töökaustast: " & target.Key)
                 staged.Add(target.Key, path)
                 If target.Key.EndsWith("dxf", StringComparison.Ordinal) Then
-                    Dim valid = Await Task.Run(Function() netDxf.DxfDocument.Load(path) IsNot Nothing)
+                    Dim valid = Await Task.Run(Function() DxfSorter.DxfStructureCheck.Load(path) IsNot Nothing)
                     If Not valid Then Throw New IOException("Lahtivolditud DXF ei ole loetav: " & target.Key)
                 End If
             Next

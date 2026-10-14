@@ -19,7 +19,9 @@ Public NotInheritable Class DxfPreparation
                               End Sub
         ' Same snapshot as the part reader: a CAD-open file stays readable and a
         ' locked file reports "Sulge joonis …" instead of a bare sharing error.
-        Using stream As New MemoryStream(Drawing.ReadInputBytes(filename), False)
+        Dim bytes = Drawing.ReadInputBytes(filename)
+        DxfStructureCheck.Verify(bytes)
+        Using stream As New MemoryStream(bytes, False)
             Using reader As New StreamReader(stream)
                 Dim entities = False, section = False
                 While Not reader.EndOfStream
@@ -57,7 +59,9 @@ Public NotInheritable Class DxfPreparation
 
     Public Shared Function NeedsNormalization(filename As String) As Boolean
         If Not Path.GetExtension(filename).Equals(".dxf", StringComparison.OrdinalIgnoreCase) Then Return False
-        Using stream As New MemoryStream(Drawing.ReadInputBytes(filename), False)
+        Dim bytes = Drawing.ReadInputBytes(filename)
+        DxfStructureCheck.Verify(bytes)
+        Using stream As New MemoryStream(bytes, False)
             Using reader As New StreamReader(stream)
                 Dim entities = False, section = False, paper = False, needs = False
                 Dim kind As String = ""

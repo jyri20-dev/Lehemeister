@@ -340,6 +340,39 @@ Public NotInheritable Class CutPartRow
             If(looked > 0, $" {looked} kollast: vaata rida ja märgi see ise.", "")
     End Function
 
+    ''' <summary>Salvestuse tulemus real: failide arv; lähendatud lõigud teevad rea kollaseks (põhjusega); lõikekihil välja jäetud lahtised jooned
+    ''' on vihjes. Kinnitus jääb.</summary>
+    Public Sub NoteExport(files As IReadOnlyList(Of CutPartFile))
+        Dim approximated = files.Sum(Function(f) f.ApproximatedEdges)
+        Dim unclassified = files.Sum(Function(f) f.UnclassifiedEntities)
+        Dim note = $"Salvestatud {files.Count} faili." & If(approximated > 0, $" ⚠ {approximated} lõiku polüjoonena ({String.Join(", ", files.SelectMany(Function(f) f.ApproximationKinds).Distinct())}): algobjekti ei leitud, vt andmefail.", "")
+        _status = note & " " & _status
+        _detail = note & Environment.NewLine & If(unclassified > 0, $"{unclassified} lahtist joont või valimata kontuuri lõikekihil jäeti välja (kihi nimi ei ütle, kas painutus või märgistus)." & Environment.NewLine, "") & _detail
+        If approximated > 0 Then _level = CutPartLevel.Warn
+    End Sub
+
+    ' Andmefaili mõõtkava päritolu: operator (sisestatud), assumed_mm (×1 faili ühikust), dimensions (joonise mõõdud), file_units
+    ' (vihjeteta joonis, ühik mm); Nothing = teadmata.
+    Public ReadOnly Property ScaleOrigin As String
+        Get
+            If ScaleEdited Then Return "operator"
+            If Result Is Nothing Then Return Nothing
+            If Result.HasScaleDecision Then Return If(Result.ScaleState = "Assumed", "assumed_mm", "dimensions")
+            If Result.FallbackScale.HasValue Then Return "dimensions"
+            Return If(Result.UnitsKnown, "file_units", Nothing)
+        End Get
+    End Property
+
+    ''' <summary>Ekspordi päring kinnitatud reast (CutPartExport.Export): valitud kontuurid, mõõtkava ja andmefaili väljad. Rida peab olema eksporditav.</summary>
+    Public Function ToRequest(targets As IReadOnlyList(Of String)) As CutPartRequest
+        If Not CanExport Then Throw New InvalidOperationException(Name & ": puudub kasutatav kontuur või tegelik laius mm.")
+        Return New CutPartRequest With {
+            .SourcePath = SourcePath, .Rings = Result.SelectedRings, .Scale = Scale, .Targets = targets,
+            .ScaleState = If(Result.HasScaleDecision, Result.ScaleState, Nothing), .ScaleEvidence = If(Result.HasScaleDecision, CType(Result.Evidence, Integer?), Nothing),
+            .ScaleOrigin = ScaleOrigin, .ScaleEntered = ScaleEdited, .ViewChosen = Result.ViewChosenByOperator,
+            .SheetFrame = Result.SheetFrame, .TitleBlocks = Result.TitleBlocks, .OtherViews = Math.Max(0, Result.Views.Count - 1)}
+    End Function
+
     ''' <summary>Arv nagu Calculaatoris (BatchDrawingRow.ParseNumber + NumberInput.TryParse): "12,5" = "12.5", lõpus võib olla "mm", ees "×". Tühi = 0.
     ''' Tuhandeid võib rühmitada ainult tühikuga ja kolmekaupa ("1 500,5" = 1500,5); "12 5", "1 50" ja "1 2 3" on vead, mitte 125, 150 ja 123.
     ''' Vigane või negatiivne: ArgumentException.</summary>

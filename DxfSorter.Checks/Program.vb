@@ -12,6 +12,10 @@ Module Program
             PrepLibraryRegression.Run(args(1))
             Return
         End If
+        If args.Length = 3 AndAlso args(0) = "--cutpart-checks" Then
+            CutPartChecks.Run(args(1), args(2))
+            Return
+        End If
         If args.Length = 2 AndAlso args(0) = "--prep-missing-library" Then
             PrepMissingLibraryCheck.Run(args(1))
             Return

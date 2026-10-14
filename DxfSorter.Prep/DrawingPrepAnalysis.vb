@@ -281,7 +281,7 @@ Public NotInheritable Class DrawingPrepAnalysis
         End If
         ' Aruande mõõtkava on see, mida tabel näitab: eeldatud korral ×1 (EffectiveScale), teadmata ja vastuolu korral puudub.
         Dim effective = If(decision Is Nothing, 0.0, decision.EffectiveScale)
-        Return New DrawingPrepResult With {
+        Dim result = New DrawingPrepResult With {
             .SourcePath = path,
             .ScaleState = If(decision Is Nothing, "Unknown", decision.State.ToString()),
             .Scale = If(effective > 0, CType(effective, Double?), Nothing),
@@ -291,5 +291,8 @@ Public NotInheritable Class DrawingPrepAnalysis
             .ViewCandidates = drawing.ViewCandidates.Count,
             .Warnings = warnings
         }
+        ' Lõikedetaili (E3a) andmed: DrawingPrepViews.vb.
+        AddCutData(result, drawing)
+        Return result
     End Function
 End Class

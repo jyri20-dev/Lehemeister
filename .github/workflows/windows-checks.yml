@@ -32,6 +32,13 @@ jobs:
           dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release -- --write-prep-fixtures "${{ runner.temp }}/prep-fixtures"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet run --project DxfSorter.Checks -c Release -- --prep-checks "${{ runner.temp }}/prep-fixtures"
+      - name: Check cut-part mode, exact arcs, export and part data files
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $fixtures = Join-Path '${{ runner.temp }}' 'prep-fixtures'
+          if (-not (Test-Path -LiteralPath (Join-Path $fixtures 'scale6.dxf'))) { throw 'prep-fixtures puudub: vaata sammu Check DrawingPrep from Visual Basic' }
+          dotnet run --project DxfSorter.Checks -c Release -- --cutpart-checks $fixtures "${{ runner.temp }}/cutpart-output"
       - name: Check runtime logging, concurrent writes and fallback folders
         if: ${{ !cancelled() }}
         run: dotnet run --project DxfSorter.Checks -c Release -- --log-checks

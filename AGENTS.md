@@ -1,8 +1,10 @@
 # Juhised arendajatele ja AI-abilistele
 
 ## DrawingPrep (C# teek)
-- `DrawingPrep/` on Calculaatori 2.7.27 joonisepuhastaja kood (lähte-commit `bb7107b`). Teek pärineb Calculaatorist ja Calculaator võtab sama teegi üle hilisemas etapis (E4). Ära kirjuta seda ümber Visual Basicusse ega kopeeri teise kohta.
-- Teegi faili muutmisel: (1) lisa või muuda kontroll `DrawingPrep.Regression`-is või `DxfSorter.Checks --prep-checks`-is, (2) muuda `DrawingPrep/SOURCE.md` failide tabelis selle faili veerg „Muudetud“ väärtusest `ei` väärtuseks `jah (Mx)` ja kirjelda muudatus Mx jaotises „Muudatused Calculaatori koodis“, (3) alles siis uuenda räsid: `./DrawingPrep/Test-DrawingPrepSource.ps1 -Update` (PowerShell 5.1 või 7). Skript keeldub (exit 1) räsi uuendamast, kui „ei“-rea fail on muutunud. CI kontrollib räsid igal push'il.
+- `DrawingPrep/` on Calculaatori joonisepuhastaja kood (praegu Calculaatori 2.7.27, lähte-commit `bb7107b`). **Põhikoht on Calculaator** (kasutaja otsus 14.10.2026): teeki arendatakse Calculaatori repos ja korrastaja võtab failid sealt muutmata kujul üle. `DrawingPrep/SOURCE.md` näitab lähte-commit'i ja failide räsid. Ära kirjuta teeki ümber Visual Basicusse ega kopeeri seda teise kohta.
+- Korrastajas teegi faile ei muudeta. Vajadused ja vead saadetakse Calculaatori arendajale; parandus tehakse Calculaatoris ja jõuab korrastajasse sünkroonimisega.
+- Erand on sünkroonimise commit: see kopeerib uue Calculaatori versiooni failid muutmata kujul ja uuendab `SOURCE.md`-d (lähte-commit ja räsid). Kontroll: `./DrawingPrep/Test-DrawingPrepSource.ps1 -CalculaatorRepo <Calculaatori repo>` (PowerShell 5.1 või 7) võrdleb „ei“-ridade faile Calculaatori lähte-commit'iga; `-Update` keeldub (exit 1) räsi uuendamast, kui „ei“-rea fail on muutunud. CI kontrollib räsid igal push'il.
+- Kuni Calculaatoris on konksud (eelvaade, Pythoni varutee, logi; etapp E4), kehtivad `SOURCE.md` muudatused M1–M3. Pärast E4 sünkroonimist asendavad need Calculaatori konksud.
 - `LangVersion 12` hoiab teegi ühilduvana C# 12-ga (Visual Studio 2022, .NET 8 SDK). Ära tõsta `LangVersion`-it. `global.json` puudub ja CI ei kinnita SDK versiooni, seega ära väida, et CI ehitab .NET 8 SDK-ga.
 - Visual Basicu programmikood (`DxfSorter.App`, `DxfSorter.Core`) kutsub teeki ainult failist `DxfSorter.Core/DrawingPrepAnalysis.vb`. Kontrollid (`DxfSorter.Checks`) võivad kasutada teeki otse (nt `AppLogger`).
 - Kavand ja järgmised etapid: `docs/drawingprep-kavand.md`.
@@ -10,5 +12,5 @@
 ## Üldine
 - Kliendijooniseid, nende nimesid ega mõõte repo'sse ei panda. Testid kasutavad sünteetilisi faile.
 - `main` peab jääma roheliseks (GitHub Actions „Windows build and DXF checks“).
-- DWG loetakse ainult `DxfSorter.Core/NativeDwgConversion.vb` kaudu (ACadSharp 3.8.0; detailide eraldamiseks `TryConvertForExtraction`). Teist DWG-lugejat ega teist ACadSharp-i versiooni ei lisata; geomeetriat mitte mõjutavad teated lisatakse `DwgNotices.vb`-sse koos kontrolliga.
+- Uut DWG-lugejat ega teist ACadSharp-i versiooni (praegu 3.8.0) ei lisata. Olemasolevad DWG-lugejad on `DxfSorter.Core/NativeDwgConversion.vb` (peaaken ja detailide eraldaja `TryConvertForExtraction`, CAD-import `TryConvert`), `DxfSorter.Core/DwgCleaningInput.vb` (jooniste puhastaja) ja DrawingPrep-i `DwgConversionService` (mõõtkava analüüs; Calculaatori kood, vt eespool). Geomeetriat mitte mõjutavad ACadSharp-i teated lisatakse `DwgNotices.vb`-sse koos kontrolliga.
 - Sisendfaili netDxf-laadimine käib `DxfSorter.DxfStructureCheck.Load`-i kaudu ja DXF-i tekstilugejad kontrollivad struktuuri `DxfStructureCheck.UsableLineCount`-iga: poolik fail ei tohi ühtegi lugejat hanguma panna. DrawingPrep analüüsi ajapiiri kell käivitub alles pärast eelkontrolli.

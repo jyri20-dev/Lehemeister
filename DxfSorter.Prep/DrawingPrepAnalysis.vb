@@ -216,7 +216,7 @@ Public NotInheritable Class DrawingPrepAnalysis
             Try
                 ' Poolik DXF võib teegi netDxf-i lugemise lõputuks teha (see ei kontrolli tühistust): eelkontroll keeldub kohe. Eelkontroll on
                 ' lineaarne ega hangu, seepärast käivitub ajapiiri kell alles pärast seda; muidu kulutaks ta ajapiiri ära ja mahajäetud töö jääks käivitamata.
-                If IO.Path.GetExtension(path).Equals(".dxf", StringComparison.OrdinalIgnoreCase) Then DxfStructureCheck.Verify(Global.DxfSorter.Drawing.ReadInputBytes(path))
+                If IO.Path.GetExtension(path).Equals(".dxf", StringComparison.OrdinalIgnoreCase) Then DxfStructureCheck.VerifyFile(path)
                 ' Alla millisekundi pikkune ajapiir on kohe läbi (CancelAfter(0) oleks ajastatud, mitte kohene).
                 If limitTime < TimeSpan.FromMilliseconds(1) Then limit.Cancel() Else limit.CancelAfter(limitTime)
                 Dim request As New Dictionary(Of String, Object) From {{"input", path}, {"layers", ""}, {"join_tolerance", 0.1}}

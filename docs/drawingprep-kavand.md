@@ -34,7 +34,8 @@ Edu mõõdud:
 ```
 DxfSorter.sln
 ├─ DxfSorter.App          (VB, WinForms)   ── kasutab ──┐
-├─ DxfSorter.Core         (VB)                          │
+├─ DxfSorter.Core         (VB, ilma teegita)            │
+├─ DxfSorter.Prep         (VB, sild)       ── kasutab ──┤
 ├─ DxfSorter.Checks       (VB, konsool)    ── kasutab ──┤
 ├─ DrawingPrep/DrawingPrep.Core        (C#, net8.0) ◄───┘   Calculaatori 2.7.27 loogika
 ├─ DrawingPrep/DrawingPrep.Regression  (C#, konsool)        Calculaatori kontrollid teegi vastu
@@ -68,7 +69,7 @@ DrawingPreparationService.AnalyzeAsync(path, …) → tulemus:
   Diagnostics  (hoiatused, toetamata objektid)
 ```
 
-Täpsed tüübinimed tulevad Calculaatori koodist (`PreparedDrawing`, `DwgScaleDecision`, `DwgScaleState`, `ViewCandidate`). Programmikood ei sõltu teegi sisemusest: `DxfSorter.App` ja `DxfSorter.Core` kutsuvad teeki ainult VB-failist `DxfSorter.Core/DrawingPrepAnalysis.vb`, mis tagastab lihtsa tulemuse `DrawingPrepResult`. Kontrollid (`DxfSorter.Checks`) võivad teeki kasutada ka otse (nt `AppLogger`). Sild on Core-is, et nii kasutajaliides kui ka `DxfSorter.Checks` saaksid seda kasutada ja seda saaks kontrollida ilma aknata.
+Täpsed tüübinimed tulevad Calculaatori koodist (`PreparedDrawing`, `DwgScaleDecision`, `DwgScaleState`, `ViewCandidate`). Programmikood ei sõltu teegi sisemusest: `DxfSorter.App` kutsub teeki ainult projektist `DxfSorter.Prep` (VB-fail `DrawingPrepAnalysis.vb`, mis tagastab lihtsa tulemuse `DrawingPrepResult`). Kontrollid (`DxfSorter.Checks`) võivad teeki kasutada ka otse (nt `AppLogger`). Sild on eraldi projektis (E3a, Jüri soov 14.10), et `DxfSorter.Core` ei viitaks teegile ja Calculaator saaks hiljem kasutada eraldajat ilma teise `DrawingPrep.Core` koopiata; nii kasutajaliides kui ka `DxfSorter.Checks` saavad silda kasutada ja seda saab kontrollida ilma aknata.
 
 ### 3.3 `DrawingPrep.Worker` (E3)
 
@@ -141,7 +142,7 @@ Kliendijooniseid repos ega testides ei kasutata. Võrdlust päris joonistega teh
 | **E1** | `DrawingPrep.Core` + `DrawingPrep.Regression` + `--prep-checks` + räsikontroll; puhastaja tabeli veerud, hoiatus ja JSON-i `analysis` plokk; `AGENTS.md` | ei |
 | E2 | Jüri otsustega 1.0.5 parandused GitHubi peale (silt augus, kodeering, paberiruum, kihid/duplikaadid, nimed ≤ 12, „Paksuseta“, DWG/binaarne DXF, valikuaken; edenemisriba ei tule); mõõtjooned ei tohi CAD-ettevalmistuse kaudu lõikesse jõuda; katkise DXF-i eelkontroll; `Prepared` kausta koristus | jah, vigade parandused |
 | E3 | `DrawingPrep.Worker`; režiim B „Lõikedetail“ (vaate valik, käsitsi mõõtkava, „Märgi kõik kasutatavad“ reeglid, eksport `CUT`/mm **täpsete kaartega**); kihid `BEND` ja `ANNOTATION` samas failis; detaili andmefail (JSON) koguse, paksuse, mõõtkava ja päritoluga | uus režiim |
-| E4 | Calculaator eraldab teegi `DrawingPrep.Core` (konksud eelvaatele, Pythoni varuteele ja logile; ACadSharp 3.8.0; `LangVersion 12`) ja korrastaja sünkroonib selle muutmata kujul. Korrastaja VB sild `DrawingPrepAnalysis.vb` kolib eraldi projekti (nt `DxfSorter.Prep`), et Calculaator saaks kasutada `DxfSorter.Core` eraldajat ilma teise `DrawingPrep.Core` koopiata (Jüri soov 14.10: sorteerija Calculaatoris). Väljundi täiskontroll Nesti reeglitega (suletud välisääris, augud sees, raam ei ole detail) | |
+| E4 | Calculaator eraldab teegi `DrawingPrep.Core` (konksud eelvaatele, Pythoni varuteele ja logile; ACadSharp 3.8.0; `LangVersion 12`) ja korrastaja sünkroonib selle muutmata kujul. Korrastaja VB sild on E3a-st eraldi projektis `DxfSorter.Prep`, nii et Calculaator saab kasutada `DxfSorter.Core` eraldajat ilma teise `DrawingPrep.Core` koopiata (Jüri soov 14.10: sorteerija Calculaatoris). Väljundi täiskontroll Nesti reeglitega (suletud välisääris, augud sees, raam ei ole detail) | |
 
 E0 ja E1 olid esimene teostuskava. E2 ja E3 on kirjeldatud §11-s ja saavad kumbki oma teostuskava; E4 teegi osa tehakse Calculaatori repos ja korrastaja sünkroonib selle; `DxfSorter.Prep` eraldus ja väljundi täiskontroll on korrastaja töö.
 

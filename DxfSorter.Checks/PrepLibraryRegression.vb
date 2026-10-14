@@ -13,6 +13,7 @@ Imports Logger = FinestSteelCalculator.App.Wpf.AppLogger
 ' ja mõõtkava põhjused aruandes on kontrollitud sünteetiliste failidega.
 Module PrepLibraryRegression
     Public Sub Run(fixtures As String)
+        BridgeProjectChecks()
         Dim workspacesBefore = WorkspaceFolders()
         For Each name In {"scale6.dwg", "scale6.dxf"}
             Dim r = DxfSorter.DrawingPrepAnalysis.Analyze(Path.Combine(fixtures, name))
@@ -544,5 +545,19 @@ Module PrepLibraryRegression
 
     Private Sub Require(condition As Boolean, message As String)
         If Not condition Then Throw New Exception(message)
+    End Sub
+
+    ' E3a: sild on eraldi projektis DxfSorter.Prep, nii et Calculaator saab hiljem kasutada DxfSorter.Core eraldajat ilma teise DrawingPrep.Core
+    ' koopiata (E4 nõue §6). Projektifaili kontroll jookseb, kui kontroll käivitatakse lähtekoodi kaustast (dotnet run, CI).
+    Private Sub BridgeProjectChecks()
+        Require(GetType(DxfSorter.DrawingPrepAnalysis).Assembly.GetName().Name = "DxfSorter.Prep", "DrawingPrepAnalysis peab olema projektis DxfSorter.Prep")
+        Require(Not GetType(DxfSorter.Drawing).Assembly.GetReferencedAssemblies().Any(Function(name) name.Name = "DrawingPrep.Core"), "DxfSorter.Core ei tohi viidata DrawingPrep.Core-ile")
+        Dim folder = New DirectoryInfo(AppContext.BaseDirectory)
+        While folder IsNot Nothing AndAlso Not File.Exists(Path.Combine(folder.FullName, "DxfSorter.sln"))
+            folder = folder.Parent
+        End While
+        If folder Is Nothing Then Return
+        Dim project = File.ReadAllText(Path.Combine(folder.FullName, "DxfSorter.Core", "DxfSorter.Core.vbproj"))
+        Require(Not project.Contains("DrawingPrep", StringComparison.OrdinalIgnoreCase), "DxfSorter.Core.vbproj ei tohi viidata DrawingPrep teegile (sild on DxfSorter.Prep-is)")
     End Sub
 End Module

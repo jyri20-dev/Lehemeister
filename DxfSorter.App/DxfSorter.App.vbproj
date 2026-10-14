@@ -14,6 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DxfSorter.Core/DxfSorter.Core.vbproj" />
+    <ProjectReference Include="../DxfSorter.Prep/DxfSorter.Prep.vbproj" />
     <EmbeddedResource Include="Assets/cad-drawing.ico" LogicalName="CadDrawing.ico" />
     <Content Include="../CadTools/*.py;../CadTools/*.txt;../CadTools/*.md">
       <Link>CadTools/%(Filename)%(Extension)</Link>

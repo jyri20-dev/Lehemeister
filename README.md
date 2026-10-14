@@ -73,6 +73,7 @@ Projektid:
 
 - `DxfSorter.App`: eestikeelne Windows Forms kasutajaliides, Visual Basic.
 - `DxfSorter.Core`: DXF lugemine, detailide leidmine ja eksport, Visual Basic; DXF kirjutamiseks kasutatakse MIT litsentsiga netDxf 2023.11.10 teeki (NuGet taastab automaatselt).
+- `DxfSorter.Prep`: Visual Basicu sild C# teegini `DrawingPrep` (puhastaja mõõtkava, leht ja vaated); `DxfSorter.Core` ei sõltu teegist.
 - `DxfSorter.Checks`: käsurea kontroll tegeliku DXF-joonisega.
 - `StepTools`: eraldi OpenCascade'i STEP-mootor, selle paigaldusskript ja koostustruktuuri kontrollid. Kasutajaliides jääb Visual Basicusse.
 - `DrawingPrep`: Calculaatori 2.7.27 joonisepuhastaja analüüs C# teegina (mõõtkava mõõtudest, leheraam, kirjanurk, vaated); vt [kavand](docs/drawingprep-kavand.md) ja `DrawingPrep/SOURCE.md`.

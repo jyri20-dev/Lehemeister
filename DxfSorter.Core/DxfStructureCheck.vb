@@ -24,6 +24,12 @@ Public NotInheritable Class DxfStructureCheck
         UsableLineCount(lines, TrimmedCount(lines))
     End Sub
 
+    ''' <summary>Loeb faili nagu eraldaja (CAD-is avatud fail jääb loetavaks, lukus fail annab "Sulge joonis …") ja kontrollib struktuuri.
+    ''' DxfSorter.Prep kutsub seda enne DrawingPrep analüüsi (Drawing.ReadInputBytes on Core'i sisemine).</summary>
+    Public Shared Sub VerifyFile(path As String)
+        Verify(Drawing.ReadInputBytes(path))
+    End Sub
+
     ''' <summary>Kontrollib ja loeb netDxf-iga. Kasuta iga sisendfaili jaoks DxfDocument.Load-i asemel.</summary>
     Public Shared Function Load(bytes As Byte()) As netDxf.DxfDocument
         Verify(bytes)

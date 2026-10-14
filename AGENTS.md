@@ -6,7 +6,7 @@
 - Erand on sünkroonimise commit: see kopeerib uue Calculaatori versiooni failid muutmata kujul ja uuendab `SOURCE.md`-d (lähte-commit ja räsid). Kontroll: `./DrawingPrep/Test-DrawingPrepSource.ps1 -CalculaatorRepo <Calculaatori repo>` (PowerShell 5.1 või 7) võrdleb „ei“-ridade faile Calculaatori lähte-commit'iga; `-Update` keeldub (exit 1) räsi uuendamast, kui „ei“-rea fail on muutunud. CI kontrollib räsid igal push'il.
 - Kuni Calculaatoris on konksud (eelvaade, Pythoni varutee, logi; etapp E4), kehtivad `SOURCE.md` muudatused M1–M3. Pärast E4 sünkroonimist asendavad need Calculaatori konksud.
 - `LangVersion 12` hoiab teegi ühilduvana C# 12-ga (Visual Studio 2022, .NET 8 SDK). Ära tõsta `LangVersion`-it. `global.json` puudub ja CI ei kinnita SDK versiooni, seega ära väida, et CI ehitab .NET 8 SDK-ga.
-- Visual Basicu programmikood (`DxfSorter.App`, `DxfSorter.Core`) kutsub teeki ainult failist `DxfSorter.Core/DrawingPrepAnalysis.vb`. Kontrollid (`DxfSorter.Checks`) võivad kasutada teeki otse (nt `AppLogger`).
+- Visual Basicu programmikood kutsub teeki ainult projektist `DxfSorter.Prep` (sild `DxfSorter.Prep/DrawingPrepAnalysis.vb`). `DxfSorter.Core` ei viita teegile: Calculaator kasutab hiljem `DxfSorter.Core` detailide eraldajat ilma teise `DrawingPrep.Core` koopiata (kontroll `--prep-checks`). Kontrollid (`DxfSorter.Checks`) võivad kasutada teeki otse (nt `AppLogger`).
 - Kavand ja järgmised etapid: `docs/drawingprep-kavand.md`.
 
 ## Üldine

@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><RootNamespace>DxfSorter</RootNamespace><OptionStrict>On</OptionStrict></PropertyGroup><ItemGroup>
   <PackageReference Include="netDxf" Version="2023.11.10" />
   <PackageReference Include="ACadSharp" Version="3.8.0" />
-  <ProjectReference Include="../DrawingPrep/DrawingPrep.Core/DrawingPrep.Core.csproj" />
 </ItemGroup></Project>

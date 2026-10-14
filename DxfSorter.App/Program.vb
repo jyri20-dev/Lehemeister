@@ -256,7 +256,7 @@ Public Class MainForm
                     If skipped IsNot Nothing Then Diagnostics.Warn("DWG teisendus", DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry), original)
                     ' Objekt, mida DXF-i ei saa kirjutada, võib olla detaili kontuur või ava; olekuriba hoiatus kirjutatakse detailide laadimisel üle, seepärast küsi.
                     If skippedGeometry IsNot Nothing AndAlso MessageBox.Show(Me, DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry) & vbCrLf & vbCrLf & "Kas jätkata?", "DWG teisendus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
-                    Await LoadFileAsync(converted)
+                    Await LoadFileAsync(converted, original)
                 Else
                     Using window As New DrawingCleanerForm()
                         AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(original)
@@ -276,7 +276,7 @@ Public Class MainForm
                 SetBusy(False)
             End Try
             If hasLabels Then
-                Await LoadFileAsync(filename)
+                Await LoadFileAsync(filename, If(String.Equals(filename, sourceFile, StringComparison.OrdinalIgnoreCase), Nothing, sourceFile))
             Else
                 Using window As New DrawingCleanerForm()
                     AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(filename, sourceFile)
@@ -289,7 +289,8 @@ Public Class MainForm
             Diagnostics.ShowError(Me, "Joonise laadimine ebaõnnestus", ex, filename)
         End Try
     End Sub
-    Friend Async Function LoadFileAsync(filename As String) As Task
+    Friend Async Function LoadFileAsync(filename As String, Optional original As String = Nothing) As Task
+        Dim requested = filename
         If busy Then Throw New InvalidOperationException("Joonise töötlemine juba käib.")
         SetBusy(True)
         Diagnostics.ObserveFile(filename, "DXF-faili töötlemine")
@@ -309,6 +310,8 @@ Public Class MainForm
                 ' Only immutable file data crosses the thread boundary. Dialogs and
                 ' controls stay on the UI thread and are not captured by the worker.
                 Dim loaded = Await Task.Run(Function() New DxfSorter.Drawing(filename))
+                ' Andmefaili algfail: peaakna teisendatud või ettevalmistatud joonise puhul kasutaja valitud fail.
+                loaded.OriginalFile = If(original, If(String.Equals(filename, requested, StringComparison.OrdinalIgnoreCase), Nothing, requested))
                 ' Explicit rows avoid reflection-based binding and deferred getters
                 ' being evaluated during DataGridView painting outside the load catch.
                 For Each part In loaded.Parts

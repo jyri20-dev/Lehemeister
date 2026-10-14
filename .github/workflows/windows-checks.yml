@@ -54,6 +54,9 @@ jobs:
         run: |
           python -m pip install ezdxf==1.4.4
           python DxfSorter.Checks/verify_dxf.py Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/parser-output"
+      - name: Verify part data files and cut parts with an independent CAD reader
+        if: ${{ !cancelled() }}
+        run: python DxfSorter.Checks/verify_sidecars.py "${{ runner.temp }}/cutpart-output" "${{ runner.temp }}/parser-output"
       - name: Check Russian position table and cutting geometry
         if: ${{ !cancelled() }}
         shell: pwsh

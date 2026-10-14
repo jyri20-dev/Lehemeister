@@ -289,6 +289,7 @@ Public Partial Class Drawing
 
     Public Sub New(path As String)
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
+        SourceFile = path
         Dim bytes = ConvertToAsciiDxf(path, ReadInputBytes(path))
         sourceBytes = bytes
         If bytes.Length >= 2 AndAlso ((bytes(0) = &HFF AndAlso bytes(1) = &HFE) OrElse (bytes(0) = &HFE AndAlso bytes(1) = &HFF)) Then Throw New InvalidDataException("DXF on UTF-16 kodeeringus, seda ei toetata. Salvesta joonis ASCII DXF-ina.")
@@ -638,6 +639,7 @@ Public Partial Class Drawing
                         Dim expectedCount = plan.Part.Geometry.Count + If(includeLabels, 1, 0)
                         If reopened Is Nothing OrElse reopened.Entities.All.Count() <> expectedCount Then Throw New InvalidDataException("Loodud DXF-i taasavamise kontroll ebaõnnestus: " & plan.Path)
                     End Using
+                    WriteSidecar(plan.Part, plan.Path, includeLabels)
                 Catch ex As Exception
                     ' Ainult see fail kustutatakse (ja ainult siis, kui just meie selle lõime); teised detailid salvestatakse edasi.
                     If written.Remove(plan.Path) Then

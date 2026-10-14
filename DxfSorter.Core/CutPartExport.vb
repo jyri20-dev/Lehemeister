@@ -83,7 +83,7 @@ Public NotInheritable Class CutPartExport
         If parts.Count = 0 Then Throw New InvalidDataException("Valitud kontuure ei ole.")
         If request.Targets Is Nothing OrElse request.Targets.Count <> parts.Count Then Throw New ArgumentException("Väljundfailide arv peab olema detailide arv (" & parts.Count.ToString(Globalization.CultureInfo.InvariantCulture) & ").")
         For Each target In request.Targets
-            If File.Exists(target) Then Throw New IOException("Fail on juba olemas: " & target & ". Vali uus kaust.")
+            If File.Exists(target) OrElse File.Exists(PartSidecar.PathFor(target)) Then Throw New IOException("Fail on juba olemas: " & target & ". Vali uus kaust.")
         Next
         Dim source = CutPartSource.Load(request.SourcePath)
         Dim map = ExactContours.Map(source.Document, request.Rings)
@@ -93,7 +93,11 @@ Public NotInheritable Class CutPartExport
             For k = 0 To parts.Count - 1
                 Dim part = parts(k)
                 Dim indices = {part.Outer}.Concat(part.Holes).ToList()
+                Dim name = Path.GetFileNameWithoutExtension(request.SourcePath) & If(parts.Count > 1, "_" & (k + 1).ToString(Globalization.CultureInfo.InvariantCulture), "")
                 Dim partFile = WritePart(request, source, map, items, part.Outer, indices, request.Targets(k), written)
+                ' Andmefail: CreateNew (poolik kustutab Write ise); alles pärast õnnestumist meie failide hulka.
+                PartSidecar.Write(partFile.Path, SidecarData(request, source, partFile, name))
+                written.Add(PartSidecar.PathFor(partFile.Path))
                 result.Add(partFile)
             Next
         Catch
@@ -162,6 +166,31 @@ Public NotInheritable Class CutPartExport
         End Using
         info.Sha256 = Convert.ToHexString(Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant()
         Return info
+    End Function
+
+    ' Andmefail (docs/cut-part.md §4): režiim "part", kogus ja paksus teadmata (null), mõõtkava päritoluga, operaatori kinnitus.
+    Private Shared Function SidecarData(request As CutPartRequest, source As CutPartSource, file As CutPartFile, name As String) As Dictionary(Of String, Object)
+        Dim approximation As Object = Nothing
+        If file.ApproximatedEdges > 0 Then
+            approximation = New Dictionary(Of String, Object) From {{"edges", file.ApproximatedEdges}, {"kinds", file.ApproximationKinds}, {"chord_tolerance_mm", PartSidecar.Round(ExactContours.LibraryChordTolerance * request.Scale)}}
+        End If
+        Return New Dictionary(Of String, Object) From {
+            {"schema_version", PartSidecar.SchemaVersion},
+            {"tool", PartSidecar.Tool("part")},
+            {"source", PartSidecar.Source(source.Path, source.Sha256, source.Format)},
+            {"output", PartSidecar.Output(file.Path, file.Sha256, 4)},
+            {"part", New Dictionary(Of String, Object) From {{"name", name}, {"quantity", PartSidecar.Valued(Nothing, Nothing)}, {"thickness_mm", PartSidecar.Valued(Nothing, Nothing)}, {"material", Nothing}}},
+            {"scale", New Dictionary(Of String, Object) From {{"state", request.ScaleState}, {"factor", PartSidecar.Round(request.Scale)}, {"factor_origin", request.ScaleOrigin}, {"evidence_count", request.ScaleEvidence}, {"operator_override", request.ScaleEntered}}},
+            {"geometry", New Dictionary(Of String, Object) From {
+                {"outer", file.Outer}, {"holes", file.Holes},
+                {"bbox_mm", {PartSidecar.Round(file.WidthMm), PartSidecar.Round(file.HeightMm)}},
+                {"area_mm2", PartSidecar.Round(file.AreaMm2)}, {"entities", file.Outer + file.Holes + file.BendLines + file.AnnotationEntities},
+                {"segments", New Dictionary(Of String, Object) From {{"lines", file.Lines}, {"arcs", file.Arcs}, {"circles", file.Circles}, {"approximated", file.ApproximatedEdges}}},
+                {"bend_lines", file.BendLines}, {"annotation_entities", file.AnnotationEntities},
+                {"approximation", approximation},
+                {"source_origin", {PartSidecar.Round(file.SourceOrigin.X), PartSidecar.Round(file.SourceOrigin.Y)}}}},
+            {"removed", New Dictionary(Of String, Object) From {{"sheet_frame", request.SheetFrame}, {"title_blocks", request.TitleBlocks}, {"other_views", request.OtherViews}, {"unclassified_entities", file.UnclassifiedEntities}, {"label_text", Nothing}}},
+            {"operator", New Dictionary(Of String, Object) From {{"confirmed", True}, {"view_chosen", request.ViewChosen}, {"scale_entered", request.ScaleEntered}, {"contour_chosen_manually", Nothing}}}}
     End Function
 
     ' Valitud vaate (välisäär) sees olevad lõikesse mitte kuuluvad objektid kihi rolli järgi: BEND, ANNOTATION või välja (loendatakse).

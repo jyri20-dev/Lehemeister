@@ -4,7 +4,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <!-- Visual Studio 2022 ja GitHub Actions ehitavad .NET 8 SDK-ga: C# 12. -->
+    <!-- LangVersion 12 hoiab teegi C# 12 ühilduvana (Visual Studio 2022, .NET 8 SDK). CI ehitab runneri SDK-ga; global.json-i ei ole. -->
     <LangVersion>12</LangVersion>
     <RootNamespace>FinestSteelCalculator</RootNamespace>
     <AssemblyName>DrawingPrep.Core</AssemblyName>

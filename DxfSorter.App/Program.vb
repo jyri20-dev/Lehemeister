@@ -40,7 +40,7 @@ Module Program
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
             If cadSmoke OrElse stepSmoke OrElse cleanerSmoke OrElse repairSmoke Then
-                If args.Length <> 3 Then Throw New ArgumentException(args(0) & " sisendfail väljundkaust")
+                If args.Length <> 3 AndAlso Not (cleanerSmoke AndAlso args.Length = 4) Then Throw New ArgumentException(args(0) & " sisendfail väljundkaust [puhastaja: mõõtkava näidis]")
                 Dim toolWindow As Form = If(cadSmoke, DirectCast(New CadImportForm(), Form), If(stepSmoke, DirectCast(New StepAssemblyForm(), Form), If(cleanerSmoke, DirectCast(New DrawingCleanerForm(), Form), New ContourRepairForm())))
                 AddHandler toolWindow.Shown, Async Sub(sender, e)
                                                  Try
@@ -49,7 +49,7 @@ Module Program
                                                      ElseIf stepSmoke Then
                                                          Await DirectCast(toolWindow, StepAssemblyForm).RunSmokeTestAsync(args(1), args(2))
                                                      ElseIf cleanerSmoke Then
-                                                         Await DirectCast(toolWindow, DrawingCleanerForm).RunSmokeTestAsync(args(1), args(2))
+                                                         Await DirectCast(toolWindow, DrawingCleanerForm).RunSmokeTestAsync(args(1), args(2), If(args.Length = 4, args(3), Nothing))
                                                      Else
                                                          Await DirectCast(toolWindow, ContourRepairForm).RunSmokeTestAsync(args(1), args(2))
                                                      End If

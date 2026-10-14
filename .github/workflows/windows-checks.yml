@@ -171,7 +171,9 @@ jobs:
         run: |
           $inputFile = (Resolve-Path 'Samples/EM2746_5150+B_4TK.dxf').Path
           $outputFolder = Join-Path '${{ runner.temp }}' 'clean-ui-output'
-          $arguments = '--clean-smoke-test "' + $inputFile + '" "' + $outputFolder + '"'
+          # Mõõtkava hoiatuse haru: 1:6 joonis sammust "Check DrawingPrep from Visual Basic".
+          $scaleFixture = Join-Path '${{ runner.temp }}' 'prep-fixtures/scale6.dxf'
+          $arguments = '--clean-smoke-test "' + $inputFile + '" "' + $outputFolder + '" "' + $scaleFixture + '"'
           $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(120000)) {
             Stop-Process -Id $process.Id -Force

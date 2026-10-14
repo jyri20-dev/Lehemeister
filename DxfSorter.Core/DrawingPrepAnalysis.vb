@@ -1,5 +1,6 @@
 Imports System.Globalization
 Imports System.IO
+Imports System.Runtime.CompilerServices
 Imports System.Text.Json
 Imports System.Threading
 Imports System.Threading.Tasks
@@ -24,6 +25,20 @@ Public Class DrawingPrepResult
     Public Property ErrorDetail As String
     ''' <summary>Analüüs katkestati ajapiiri tõttu (ScaleState = Error ja ErrorText on ajapiiri põhjus); tabelis kuvatakse see eraldi reana, kasutaja katkestus ei jõua siia (väljub erindina).</summary>
     Public Property TimedOut As Boolean
+    ''' <summary>Algfaili suurus ja muutmisaeg analüüsi alguses (-1 = faili ei olnud); IsCurrent võrdleb neid kettal olevaga.</summary>
+    Public Property SourceLength As Long = -1
+    Public Property SourceWriteTimeUtc As DateTime
+
+    ''' <summary>Kas algfail on kettal sama (suurus ja muutmisaeg) mis analüüsi ajal. Puhastaja analüüsib muutunud, kadunud või loetamatu faili uuesti.</summary>
+    Public Function IsCurrent() As Boolean
+        If SourceLength < 0 OrElse String.IsNullOrWhiteSpace(SourcePath) Then Return False
+        Try
+            Dim info As New FileInfo(SourcePath)
+            Return info.Exists AndAlso info.Length = SourceLength AndAlso info.LastWriteTimeUtc = SourceWriteTimeUtc
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException
+            Return False
+        End Try
+    End Function
 
     Private ReadOnly Property Analysed As Boolean
         Get
@@ -112,15 +127,37 @@ Public NotInheritable Class DrawingPrepAnalysis
     Private Sub New()
     End Sub
 
-    ''' <summary>Teegi logiread (kategooria, teade); korrastajas suunatakse Diagnostics-isse.</summary>
+    ''' <summary>Teegi logiread (kategooria, teade); korrastajas suunatakse Diagnostics-isse. Kui teek ei laadi, ei viska (logi läbiviiku siis pole).</summary>
     Public Shared Property LogSink As Action(Of String, String)
         Get
-            Return AppLogger.Sink
+            Try
+                Return LibrarySink()
+            Catch ex As Exception When IsLibraryLoadFailure(ex)
+                Return Nothing
+            End Try
         End Get
         Set(value As Action(Of String, String))
-            AppLogger.Sink = value
+            Try
+                SetLibrarySink(value)
+            Catch ex As Exception When IsLibraryLoadFailure(ex)
+            End Try
         End Set
     End Property
+
+    ' Teegi tüübid on ainult nendes meetodites (NoInlining): kui DrawingPrep.Core.dll või selle sõltuvus ei laadi, tuleb viga kutsel ja selle saab kinni püüda.
+    <MethodImpl(MethodImplOptions.NoInlining)>
+    Private Shared Function LibrarySink() As Action(Of String, String)
+        Return AppLogger.Sink
+    End Function
+
+    <MethodImpl(MethodImplOptions.NoInlining)>
+    Private Shared Sub SetLibrarySink(value As Action(Of String, String))
+        AppLogger.Sink = value
+    End Sub
+
+    Private Shared Function IsLibraryLoadFailure(ex As Exception) As Boolean
+        Return TypeOf ex Is FileNotFoundException OrElse TypeOf ex Is FileLoadException OrElse TypeOf ex Is BadImageFormatException OrElse TypeOf ex Is TypeLoadException OrElse TypeOf ex Is MissingMethodException
+    End Function
 
     Public Shared Function IsAnalyzable(path As String) As Boolean
         If String.IsNullOrWhiteSpace(path) Then Return False
@@ -144,11 +181,34 @@ Public NotInheritable Class DrawingPrepAnalysis
     ''' <summary>Analüüsib algfaili (DXF/DWG) Calculaatori puhastajaga. Ei viska erindit (v.a kasutaja katkestus): vea korral ScaleState = "Error" (lühike põhjus ErrorText-is, täisjälg ErrorDetail-is ja LogSink-is); tühi tee on samuti Error.
     ''' Ajapiiri korral lõpetab kutsuja ootamise kohe, sest lugejad (netDxf, ACadSharp) tühistust ei kontrolli: mahajäetud töö jookseb taustal lõpuni, selle viga jälgitakse ja ajutine kaust koristatakse alles pärast selle lõppu.</summary>
     Public Shared Function Analyze(path As String, Optional timeout As TimeSpan? = Nothing, Optional cancel As CancellationToken = Nothing) As DrawingPrepResult
+        ' Algfaili tempel enne analüüsi: kui fail analüüsi ajal muutub, on tulemus järgmisel korral aegunud (IsCurrent).
+        Dim length = -1L, written As DateTime
+        Try
+            Dim info As New FileInfo(path)
+            If info.Exists Then length = info.Length : written = info.LastWriteTimeUtc
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException
+        End Try
+        Dim result As DrawingPrepResult
+        If Not String.IsNullOrWhiteSpace(path) AndAlso Not IsAnalyzable(path) Then
+            result = New DrawingPrepResult With {.SourcePath = path, .ScaleState = "NotApplicable"}
+        Else
+            Try
+                result = AnalyzeWithLibrary(path, timeout, cancel)
+            Catch ex As Exception When IsLibraryLoadFailure(ex)
+                ' Puhastaja vorm ei tohi kukkuda: rida ütleb põhjuse, puhastus jätkub.
+                result = New DrawingPrepResult With {.SourcePath = If(path, ""), .ScaleState = "Error", .ErrorText = "DrawingPrep teek ei laadinud: " & ex.Message, .ErrorDetail = ex.ToString()}
+            End Try
+        End If
+        result.SourceLength = length : result.SourceWriteTimeUtc = written
+        Return result
+    End Function
+
+    <MethodImpl(MethodImplOptions.NoInlining)>
+    Private Shared Function AnalyzeWithLibrary(path As String, timeout As TimeSpan?, cancel As CancellationToken) As DrawingPrepResult
         If String.IsNullOrWhiteSpace(path) Then
             AppLogger.Log("Puhastaja", "analüüs: faili tee puudub")
             Return New DrawingPrepResult With {.SourcePath = "", .ScaleState = "Error", .ErrorText = "faili tee puudub"}
         End If
-        If Not IsAnalyzable(path) Then Return New DrawingPrepResult With {.SourcePath = path, .ScaleState = "NotApplicable"}
         Dim limitTime = EffectiveTimeout(timeout)
         Dim workspace = IO.Path.Combine(IO.Path.GetTempPath(), "DxfSorter-DrawingPrep", Guid.NewGuid().ToString("N"))
         Dim work As Task(Of PreparedDrawing) = Nothing

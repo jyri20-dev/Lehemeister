@@ -13,7 +13,7 @@ Public Class DrawingCleanerForm
     Private ReadOnly failures As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
     ' Puhastatava faili algfail (DXF/DWG enne ettevalmistust; PDF/STEP/IGES puhul nende fail): DrawingPrep analüüsib alati algfaili.
     Private ReadOnly sources As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
-    ' DrawingPrep tulemus algfaili kaupa; valikute muutmine ei mõjuta analüüsi, seega arvutatakse uuesti ainult uue failivaliku korral.
+    ' DrawingPrep tulemus algfaili kaupa; valikute muutmine ei mõjuta analüüsi, seega arvutatakse uuesti uue failivaliku korral või kui algfail kettal muutus (IsCurrent).
     Private ReadOnly prepResults As New Dictionary(Of String, DxfSorter.DrawingPrepResult)(StringComparer.OrdinalIgnoreCase)
     Private ReadOnly destination As New TextBox With {.ReadOnly = True, .Dock = DockStyle.Fill}
     Private ReadOnly selectFiles As New Button With {.Text = "Vali CAD / PDF…", .AutoSize = True}
@@ -225,7 +225,7 @@ Public Class DrawingCleanerForm
 
     Private Async Function AnalyzeFilesAsync(updateLayers As Boolean) As Task
         If busy Then Return
-        Dim inputPaths = files.ToArray(), options = GetOptions()
+        Dim inputPaths = files.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), options = GetOptions()
         Dim known = New Dictionary(Of String, DxfSorter.DrawingPrepResult)(prepResults, StringComparer.OrdinalIgnoreCase)
         Dim originals = inputPaths.ToDictionary(Function(file) file, Function(file) SourceOf(file), StringComparer.OrdinalIgnoreCase)
         plans.Clear()
@@ -254,7 +254,7 @@ Public Class DrawingCleanerForm
                                                          End Try
                                                      End Using
                                                      Dim original = originals(filename), prep As DxfSorter.DrawingPrepResult = Nothing
-                                                     If Not known.TryGetValue(original, prep) Then
+                                                     If Not known.TryGetValue(original, prep) OrElse Not prep.IsCurrent() Then
                                                          Using prepOperation = Diagnostics.BeginOperation("Mõõtkava ja vaadete analüüs (DrawingPrep)", original, original)
                                                              prep = DxfSorter.DrawingPrepAnalysis.Analyze(original)
                                                              known(original) = prep
@@ -401,7 +401,7 @@ Public Class DrawingCleanerForm
         Return block.ValueKind = JsonValueKind.Object AndAlso block.TryGetProperty("library", library) AndAlso library.ValueKind = JsonValueKind.String AndAlso library.GetString() = "DrawingPrep"
     End Function
 
-    Friend Async Function RunSmokeTestAsync(filename As String, folder As String) As Task
+    Friend Async Function RunSmokeTestAsync(filename As String, folder As String, Optional scaleFixture As String = Nothing) As Task
         Directory.CreateDirectory(folder)
         Dim invalid = Path.Combine(folder, "invalid.dxf")
         File.WriteAllText(invalid, "not a DXF")
@@ -449,5 +449,24 @@ Public Class DrawingCleanerForm
         If exportButton.Enabled OrElse plans.Count <> 0 Then Throw New InvalidOperationException("Valikute muutmine peab vana eelkontrolli tühistama.")
         Await AnalyzeFilesAsync(False)
         If plans(0).Removed("Tekst") <> 0 Then Throw New InvalidOperationException("Tekstide eemaldamise valik peab toimima.")
+        If scaleFixture IsNot Nothing Then Await CheckDimensionWarningAsync(scaleFixture)
+    End Function
+
+    ' Hoiatuse haru: 1:6 joonis (DrawingPrep --write-prep-fixtures scale6.dxf), mille mõõdud "Eemalda mõõdud" eemaldaks.
+    Private Async Function CheckDimensionWarningAsync(scaleFixture As String) As Task
+        dimensionsOption.Checked = True
+        files.Clear() : files.Add(scaleFixture)
+        sources.Clear() : prepResults.Clear()
+        sources(scaleFixture) = scaleFixture
+        Await AnalyzeFilesAsync(True)
+        Dim row = grid.Rows(0), check = row.Cells("Kontroll")
+        If TryCast(row.Cells("Mõõtkava").Value, String) <> "✔ ×6" Then Throw New InvalidDataException("1:6 joonise mõõtkava peab olema ✔ ×6, sai " & TryCast(row.Cells("Mõõtkava").Value, String))
+        If TryCast(check.Value, String) <> "Valmis · ⚠ mõõdud" OrElse check.Style.ForeColor <> Color.DarkOrange OrElse String.IsNullOrEmpty(check.ToolTipText) Then Throw New InvalidDataException("Mõõtude eemaldamine kaotab ×6 tõendi: real peab olema oranž 'Valmis · ⚠ mõõdud' koos selgitusega.")
+        If Not summary.Text.Contains("1 mõõtkava hoiatust") OrElse Not status.Text.Contains("⚠ ") Then Throw New InvalidDataException("Kokkuvõte ja olek peavad mõõtkava hoiatust näitama: " & summary.Text)
+        ' Sama algfail kettal muutunud kujul: vahemälu aegub ja analüüs tehakse uuesti.
+        Dim cached = prepResults(scaleFixture)
+        File.SetLastWriteTimeUtc(scaleFixture, File.GetLastWriteTimeUtc(scaleFixture).AddMinutes(1))
+        Await AnalyzeFilesAsync(False)
+        If ReferenceEquals(prepResults(scaleFixture), cached) Then Throw New InvalidDataException("Muutunud algfaili mõõtkava analüüs peab uuesti tehtama.")
     End Function
 End Class

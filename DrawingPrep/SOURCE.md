@@ -12,7 +12,7 @@ Reeglid:
 
 | Teegi fail | Calculaatori fail | SHA256 | Muudetud |
 |---|---|---|---|
-| `DrawingPrep.Core/DrawingPrep.Core.csproj` | — | `eb16722c085346a5cf9dee025103e0c1bbeb6e49151db7246048a99421f8a677` | uus (E1) |
+| `DrawingPrep.Core/DrawingPrep.Core.csproj` | — | `af7e709b75de2f5b32af1dcf9deb748dd31c87721eba9b80548588c5584b2033` | uus (E1; E2 kommentaar) |
 | `DrawingPrep.Core/AppLogger.cs` | — | `92e679c4bd234ba783bb140e3ace6235b700db0e2ded256f7cea067837470d10` | uus (M3) |
 | `DrawingPrep.Core/Core/ContourGeometry.cs` | `src/Calculaator.Core/Geometry/ContourGeometry.cs` | `099b476c699eb68845af841291a30fb9c7831ba85e4bdaa3b24d1fe31889c495` | ei |
 | `DrawingPrep.Core/Core/ContourInfo.cs` | `src/Calculaator.Core/Models/ContourInfo.cs` | `02029479e7c37082d392a2d02fe1ca7e2d7efa311860e18b490be15b59e4870b` | ei |

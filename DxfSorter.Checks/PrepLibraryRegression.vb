@@ -63,10 +63,12 @@ Module PrepLibraryRegression
         InputAndTimeoutChecks(fixtures)
         TimeoutAndCancelChecks(fixtures)
         AbandonedWorkChecks(fixtures)
+        CacheStampChecks(fixtures)
+        MissingLibraryCheck(fixtures)
         ' Mahajäetud töö koristab oma kausta alles pärast lõppu: oota, kuni see on tehtud.
         Dim leftovers = WaitForWorkspaces(workspacesBefore)
         Require(leftovers.Count = 0, "analüüs jättis ajutised kaustad alles: " & String.Join(", ", leftovers))
-        Console.WriteLine("PASS: DrawingPrep korrastaja sillas: ×6 DWG/DXF, raam, kirjanurk, 3 vaadet, teadmata ja eeldatud mõõtkava, mõõtkava vastuolu põhjus aruandes, PDF '—', viga, tühi tee, aruande plokk, logi läbiviik (" & fixtureChecks.ToString(CultureInfo.InvariantCulture) & " logirida), otsustustabelid, rea hoiatus, ajapiir (ka mahajäetud töö), katkestus.")
+        Console.WriteLine("PASS: DrawingPrep korrastaja sillas: ×6 DWG/DXF, raam, kirjanurk, 3 vaadet, teadmata ja eeldatud mõõtkava, mõõtkava vastuolu põhjus aruandes, PDF '—', viga, tühi tee, aruande plokk, logi läbiviik (" & fixtureChecks.ToString(CultureInfo.InvariantCulture) & " logirida), otsustustabelid, rea hoiatus, ajapiir (ka mahajäetud töö), katkestus, vahemälu aegumine, teegita laps.")
     End Sub
 
     ' Silla ajutised kaustad (DxfSorter-DrawingPrep\<guid>): pärast analüüsi (ka vea, ajapiiri ja katkestuse korral) ei tohi ükski alles olla.
@@ -477,6 +479,68 @@ Module PrepLibraryRegression
 
     ' Alla millisekundi pikkune ajapiir on kohe läbi (TimeSpan.Zero tähendab vaikimisi ajapiiri).
     Private ReadOnly ExpiredAtOnce As TimeSpan = TimeSpan.FromTicks(1)
+
+    ' Puhastaja analüüsi vahemälu aegub, kui algfaili suurus või muutmisaeg muutub (DrawingCleanerForm küsib IsCurrent).
+    Private Sub CacheStampChecks(fixtures As String)
+        Dim copy = Path.Combine(Path.GetTempPath(), "prep-stamp-" & Guid.NewGuid().ToString("N") & ".dxf")
+        File.Copy(Path.Combine(fixtures, "scale6.dxf"), copy)
+        Try
+            Dim first = DxfSorter.DrawingPrepAnalysis.Analyze(copy)
+            Require(first.IsCurrent() AndAlso first.SourceLength = New FileInfo(copy).Length, "värske analüüs peab kehtima")
+            File.SetLastWriteTimeUtc(copy, first.SourceWriteTimeUtc.AddMinutes(1))
+            Require(Not first.IsCurrent(), "muutmisaja muutus peab analüüsi aegunuks tegema")
+            Dim second = DxfSorter.DrawingPrepAnalysis.Analyze(copy)
+            Require(second.IsCurrent(), "uus analüüs peab kehtima")
+            File.AppendAllText(copy, "999" & vbLf & "lisarida" & vbLf)
+            File.SetLastWriteTimeUtc(copy, second.SourceWriteTimeUtc)
+            Require(Not second.IsCurrent(), "suuruse muutus samal muutmisajal peab analüüsi aegunuks tegema")
+            File.Delete(copy)
+            Require(Not second.IsCurrent(), "kustutatud faili analüüs ei kehti")
+            Require(Not DxfSorter.DrawingPrepAnalysis.Analyze("").IsCurrent(), "tühja tee tulemus ei kehti")
+        Finally
+            If File.Exists(copy) Then File.Delete(copy)
+        End Try
+    End Sub
+
+    ' Puhastaja ei tohi kukkuda, kui DrawingPrep.Core.dll ei laadi: sama kontrollprogramm jookseb koopiast, kust teek
+    ' ja deps.json (mis teeki nõuaks) on eemaldatud; analüüs peab andma rea vea ja LogSink ei tohi visata.
+    Private Sub MissingLibraryCheck(fixtures As String)
+        Dim copy = Path.Combine(Path.GetTempPath(), "prep-missing-library-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(copy)
+        Try
+            For Each file In Directory.GetFiles(AppContext.BaseDirectory)
+                Dim name = Path.GetFileName(file)
+                If name.Equals("DrawingPrep.Core.dll", StringComparison.OrdinalIgnoreCase) OrElse name.EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase) Then Continue For
+                IO.File.Copy(file, Path.Combine(copy, name))
+            Next
+            Dim host = Path.Combine(copy, "DxfSorter.Checks.exe")
+            Dim start As ProcessStartInfo
+            If IO.File.Exists(host) Then
+                start = New ProcessStartInfo(host)
+            Else
+                start = New ProcessStartInfo("dotnet")
+                start.ArgumentList.Add(Path.Combine(copy, "DxfSorter.Checks.dll"))
+            End If
+            start.ArgumentList.Add("--prep-missing-library")
+            start.ArgumentList.Add(Path.Combine(fixtures, "scale6.dxf"))
+            start.UseShellExecute = False : start.CreateNoWindow = True
+            start.RedirectStandardOutput = True : start.RedirectStandardError = True
+            Using child = Process.Start(start)
+                Dim output = child.StandardOutput.ReadToEndAsync(), errors = child.StandardError.ReadToEndAsync()
+                If Not child.WaitForExit(120000) Then
+                    child.Kill(True)
+                    Throw New Exception("teegita kontroll ei lõppenud 2 minutiga")
+                End If
+                Require(child.ExitCode = 0 AndAlso output.Result.Contains("PASS: DrawingPrep teegita"), "teegita puhastaja analüüs peab andma rea vea, exit " & child.ExitCode.ToString(CultureInfo.InvariantCulture) & ": " & output.Result & errors.Result)
+            End Using
+        Finally
+            Try
+                Directory.Delete(copy, True)
+            Catch ex As IOException
+            Catch ex As UnauthorizedAccessException
+            End Try
+        End Try
+    End Sub
 
     Private Sub Require(condition As Boolean, message As String)
         If Not condition Then Throw New Exception(message)

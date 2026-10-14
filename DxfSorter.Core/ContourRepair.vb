@@ -174,7 +174,7 @@ Public NotInheritable Class ContourRepair
         Dim selected = records.Where(Function(r) r.Value(67) <> "1" AndAlso (String.IsNullOrEmpty(options.LayerName) OrElse options.LayerName.Equals(r.Layer, StringComparison.OrdinalIgnoreCase))).ToList()
         Dim geometry As New List(Of Record)
         For Each item In selected
-            If {"TEXT", "MTEXT", "DIMENSION", "LEADER", "MULTILEADER", "MLEADER", "HATCH", "POINT", "ATTDEF", "ATTRIB", "SEQEND"}.Contains(item.Kind) Then Continue For
+            If {"TEXT", "MTEXT", "HATCH", "POINT", "ATTDEF", "ATTRIB", "SEQEND"}.Contains(item.Kind) OrElse DxfPreparation.AnnotationKinds.Contains(item.Kind) OrElse (item.Kind = "INSERT" AndAlso item.Value(2).StartsWith("*D", StringComparison.OrdinalIgnoreCase)) Then Continue For
             If Not {"LINE", "ARC", "CIRCLE"}.Contains(item.Kind) OrElse item.Number(210) <> 0 OrElse item.Number(220) <> 0 OrElse item.Number(230, 1) <> 1 OrElse item.Number(30) <> 0 OrElse (item.Kind = "LINE" AndAlso item.Number(31) <> 0) OrElse item.Number(39) <> 0 Then
                 unsupported += 1 : Continue For
             End If

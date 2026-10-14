@@ -1,6 +1,10 @@
 Imports System.IO
 
 Public NotInheritable Class DxfPreparation
+    ' Mõõdud ja viited ei ole lõikegeomeetria: CAD-ettevalmistus (cad_worker.py normalize) jätab need välja,
+    ' seega ainult nende pärast ettevalmistust ei avata. Eraldaja jätab need vahele hoiatusega (1.0.5 J5),
+    ' puhastaja eemaldab need valikuga "Eemalda mõõdud", kontuuride parandaja jätab need vahele.
+    Friend Shared ReadOnly AnnotationKinds As String() = {"DIMENSION", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION", "LEADER", "MULTILEADER", "MLEADER", "TOLERANCE"}
     Public Shared Function Describe(filename As String) As String
         Dim counts As New Dictionary(Of String, Integer)
         Dim issues As New List(Of String)
@@ -72,9 +76,11 @@ Public NotInheritable Class DxfPreparation
                         If value = "ENDSEC" Then
                             entities = False : kind = "" : Continue While
                         End If
-                        needs = Not {"LINE", "ARC", "CIRCLE", "LWPOLYLINE", "TEXT", "MTEXT"}.Contains(kind)
+                        needs = Not {"LINE", "ARC", "CIRCLE", "LWPOLYLINE", "TEXT", "MTEXT"}.Contains(kind) AndAlso Not AnnotationKinds.Contains(kind)
                     End If
                     If code = "67" AndAlso value = "1" Then paper = True
+                    ' Mõõdu anonüümse ploki (*D…) viide on samuti mõõt.
+                    If kind = "INSERT" AndAlso code = "2" AndAlso value.StartsWith("*D", StringComparison.OrdinalIgnoreCase) Then needs = False
                     Dim number As Double
                     If {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(kind) AndAlso Double.TryParse(value, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, number) Then
                         If code = "42" AndAlso Math.Abs(number) > 0 Then needs = True

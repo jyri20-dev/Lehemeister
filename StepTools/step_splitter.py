@@ -434,6 +434,9 @@ def main():
     # so the worker sets UTF-8 itself instead of relying on every caller to pass -X utf8.
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
+    # Tracebacks and warnings go to the diagnostics log, which CadBridge.RunProcessAsync (called by StepBridge) reads as UTF-8.
+    if hasattr(sys.stderr, 'reconfigure'):
+        sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     parser = argparse.ArgumentParser(description='Eralda STEP-koostu detailid ja alamkoostud nimede järgi.')
     parser.add_argument('--input', required=True)
     parser.add_argument('--mode', choices=['split', 'inspect'], default='split')

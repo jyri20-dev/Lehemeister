@@ -164,7 +164,19 @@ Module PositionRegression
         File.WriteAllText(input, Fixture("Pos 2 - 4 pcs", "S=10", extraGeometry:=Pairs("0", "SPLINE", "8", "CUT", "67", "     1", "11", "35", "21", "35")))
         drawing = New DxfSorter.Drawing(input)
         AssertPart(drawing, "2", 4, "10")
-        Console.WriteLine("PASS: tabelirežiimi toetamata objektid (paberiruum, lahtrist väljas, lahtri sees).")
+        ' Lõikekihi täide, tahke ala ja mitmikjoon ei tohi lõikest vaikselt välja jääda: lahter saab veaoleku.
+        For Each extra In {Pairs("0", "HATCH", "8", "CUT", "10", "0", "20", "0", "30", "0", "10", "30", "20", "30", "10", "40", "20", "40"),
+                           Pairs("0", "SOLID", "8", "CUT", "10", "30", "20", "30", "11", "40", "21", "30", "12", "35", "22", "40", "13", "35", "23", "40"),
+                           Pairs("0", "MLINE", "8", "CUT", "10", "30", "20", "30", "11", "30", "21", "30", "11", "40", "21", "40")}
+            File.WriteAllText(input, Fixture("Pos 2 - 4 pcs", "S=10", extraGeometry:=extra))
+            drawing = New DxfSorter.Drawing(input)
+            Dim kind = extra.Split(ChrW(10))(1)
+            If drawing.Parts(0).Status = "Valmis" OrElse Not drawing.Parts(0).Status.Contains(kind) Then Throw New Exception("Lõikekihi " & kind & " lahtris peab andma veaoleku, sai " & drawing.Parts(0).Status)
+        Next
+        ' Mõõt lõikekihil ei ole lõikegeomeetria ja jäetakse vahele (J5).
+        File.WriteAllText(input, Fixture("Pos 2 - 4 pcs", "S=10", extraGeometry:=Pairs("0", "DIMENSION", "8", "CUT", "10", "30", "20", "30", "11", "40", "21", "30")))
+        AssertPart(New DxfSorter.Drawing(input), "2", 4, "10")
+        Console.WriteLine("PASS: tabelirežiimi toetamata objektid (paberiruum, lahtrist väljas, lahtri sees, lõikekihi täide/SOLID/MLINE, mõõt lõikekihil).")
     End Sub
     Private Sub AssertPart(drawing As DxfSorter.Drawing, name As String, quantity As Integer, thickness As String)
         If drawing.Parts.Count <> 1 Then Throw New Exception("Peab leidma ühe positsiooni")

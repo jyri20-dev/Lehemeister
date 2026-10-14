@@ -193,9 +193,10 @@ Public Partial Class Drawing
             Return
         End If
         Dim cuttingLayer = ranking(0).Key
-        ' Toetamata kontuur (nt SPLINE või INSERT) lõikekihil: veaoleku saab ainult lahter, mille sisse objekt jääb. Paberiruumi (67=1) objekte ei vaadata.
+        ' Toetamata objekt lõikekihil (SPLINE, INSERT, HATCH, SOLID, MLINE jne): veaoleku saab ainult lahter, mille sisse objekt jääb, ja
+        ' midagi ei jää vaikselt lõikest välja. Tekstid ning mõõdud ja viited (IsAnnotation, J5) ei ole lõikegeomeetria. Paberiruumi (67=1) objekte ei vaadata.
         Dim unsupported As New List(Of UnsupportedObject)
-        For Each e In entities.Where(Function(x) Not x.InPaperSpace AndAlso x.Value(8, "0").Equals(cuttingLayer, StringComparison.OrdinalIgnoreCase) AndAlso {"SPLINE", "INSERT", "ELLIPSE", "POLYLINE", "3DFACE"}.Contains(x.Kind))
+        For Each e In entities.Where(Function(x) Not x.InPaperSpace AndAlso x.Value(8, "0").Equals(cuttingLayer, StringComparison.OrdinalIgnoreCase) AndAlso Not {"LINE", "ARC", "CIRCLE", "LWPOLYLINE", "TEXT", "MTEXT", "SEQEND"}.Contains(x.Kind) AndAlso Not IsAnnotation(x))
             Dim item = UnsupportedObject.Create(e)
             If item Is Nothing Then
                 For Each p In regions.Keys : p.Status = "Lõikekihil on toetamata kontuur, mille asukohta ei saa tuvastada: " & e.Kind : Next

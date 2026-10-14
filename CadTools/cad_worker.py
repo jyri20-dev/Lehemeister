@@ -215,17 +215,43 @@ def dxf_to_pdf(source, target, tolerance):
     return {'paths':len(paths),'width_mm':width,'height_mm':height,'warnings':['PDF on 1:1 millimeetrites. Printimisel vali tegelik suurus; sirgeks lähendatud kõverate tolerants '+str(tolerance)+' mm.']}
 
 
+# Measurements and leaders are drawing annotations, not cutting geometry. Preparation leaves them out
+# (with the anonymous *D blocks that draw them) and counts them, instead of exploding them into LINEs.
+ANNOTATION_KINDS={'DIMENSION','ARC_DIMENSION','LARGE_RADIAL_DIMENSION','LEADER','MULTILEADER','MLEADER','TOLERANCE'}
+
+
+def geometry_entities(entities,skipped):
+    """ezdxf.disassemble.recursive_decompose without annotations: blocks are expanded the same way,
+    but DIMENSION/LEADER/MULTILEADER/TOLERANCE and references to *D blocks are counted in skipped."""
+    from ezdxf.entities import Insert
+    from ezdxf.protocols import SupportsVirtualEntities,virtual_entities
+    for entity in entities:
+        kind=entity.dxftype()
+        if kind in ANNOTATION_KINDS or (isinstance(entity,Insert) and entity.dxf.name.upper().startswith('*D')):
+            key='*D' if isinstance(entity,Insert) else kind
+            skipped[key]=skipped.get(key,0)+1
+        elif isinstance(entity,Insert):
+            if entity.mcount>1:
+                yield from geometry_entities(entity.multi_insert(),skipped)
+            else:
+                yield from entity.attribs
+                yield from geometry_entities(virtual_entities(entity),skipped)
+        elif isinstance(entity,SupportsVirtualEntities):
+            yield from geometry_entities(virtual_entities(entity),skipped)
+        else:
+            yield entity
+
+
 def normalize_dxf(source,target,tolerance):
     import ezdxf
-    from ezdxf.disassemble import recursive_decompose
     from ezdxf.path import make_path
     from ezdxf.addons import Importer
     from ezdxf.math import Vec3
     original=ezdxf.readfile(source)
     doc=ezdxf.new('R2000');doc.units=original.units
     model=doc.modelspace(); importer=Importer(original,doc)
-    approximated=annotations=0
-    for entity in recursive_decompose(original.modelspace()):
+    approximated=annotations=0; skipped={}
+    for entity in geometry_entities(original.modelspace(),skipped):
         kind=entity.dxftype()
         if kind in {'TEXT','MTEXT'}:
             if abs(entity.dxf.insert.z)>1e-7:raise ValueError('Infotekst ei ole XY-tasandil.')
@@ -259,7 +285,10 @@ def normalize_dxf(source,target,tolerance):
     importer.finalize()
     if not len(model):raise ValueError('DXF-is puudub toetatud mudeliruumi geomeetria.')
     doc.saveas(target)
-    return {'entities':len(model),'warnings':[f'Plokid avati; {approximated} kõverat/polüjoont lähendati sirglõikudeks tolerantsiga {tolerance} jooniseühikut. {annotations} täite-, pildi- või abipunktiobjekti jäeti välja. Infotekstid säilivad. Kontrolli kontuure eelvaates.']}
+    warnings=[f'Plokid avati; {approximated} kõverat/polüjoont lähendati sirglõikudeks tolerantsiga {tolerance} jooniseühikut. {annotations} täite-, pildi- või abipunktiobjekti jäeti välja. Infotekstid säilivad. Kontrolli kontuure eelvaates.']
+    if skipped:
+        warnings.append(f'{sum(skipped.values())} mõõtu või viidet jäeti välja, neid ei lõigata ('+', '.join(f'{k} {v}' for k,v in sorted(skipped.items()))+').')
+    return {'entities':len(model),'annotations_skipped':dict(sorted(skipped.items())),'warnings':warnings}
 
 
 def main():
@@ -297,6 +326,9 @@ if __name__=='__main__':
     # so the worker sets UTF-8 itself instead of relying on every caller to pass -X utf8.
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
+    # Tracebacks and warnings go to the diagnostics log, which CadBridge.RunProcessAsync reads as UTF-8.
+    if hasattr(sys.stderr, 'reconfigure'):
+        sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
     try: result=main()
     except Exception as exc:result={'ok':False,'error':str(exc)}
     print(json.dumps(result,ensure_ascii=False))

@@ -72,6 +72,32 @@ class CadTests(unittest.TestCase):
    self.assertFalse(normalized.modelspace().query('INSERT SPLINE LWPOLYLINE'))
    self.assertTrue(any(e.dxf.start.isclose(Vec3(100,50,0)) for e in normalized.modelspace().query('LINE')))
    self.assertIn('PART_NAME=A',next(iter(normalized.modelspace().query('MTEXT'))).text)
+ def test_normalization_skips_dimensions_and_leaders(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);doc=ezdxf.new('R2000',setup=True);doc.units=4;msp=doc.modelspace()
+   for a,b in [((0,0),(100,0)),((100,0),(100,50)),((100,50),(0,50)),((0,50),(0,0))]:msp.add_line(a,b)
+   msp.add_circle((50,25),5)
+   msp.add_spline(fit_points=[(0,70,0),(5,75,0),(10,70,0)])
+   msp.add_linear_dim(base=(0,-10),p1=(0,0),p2=(100,0)).render()
+   msp.add_leader([(120,60),(110,50)])
+   block=doc.blocks.new_anonymous_block(type_char='D');block.add_line((0,-30),(100,-30))
+   msp.add_blockref(block.name,(0,0))
+   msp.add_mtext('PART_NAME=A\\PQUANTITY=1\\PTHICKNESS=5',dxfattribs={'insert':(10,10,0)})
+   doc.saveas(root/'dim.dxf');result=normalize_dxf(root/'dim.dxf',root/'out.dxf',.01)
+   out=ezdxf.readfile(root/'out.dxf').modelspace()
+   self.assertFalse(out.query('DIMENSION LEADER MULTILEADER INSERT SOLID'))
+   self.assertEqual(sorted((round(e.dxf.start.y,6),round(e.dxf.end.y,6)) for e in out.query('LINE') if e.dxf.start.y<60 and e.dxf.end.y<60),[(0,0),(0,50),(50,0),(50,50)])
+   self.assertEqual(len(out.query('CIRCLE')),1)
+   self.assertEqual(result['annotations_skipped'],{'*D':1,'DIMENSION':1,'LEADER':1})
+   self.assertTrue(any('3 mõõtu või viidet jäeti välja' in w for w in result['warnings']))
+ def test_cli_json_is_utf8_without_x_utf8(self):
+  import json,os,subprocess,sys
+  with tempfile.TemporaryDirectory(prefix='Детали-õ-') as d:
+   root=Path(d);source=root/'joonis.dxf';doc=ezdxf.new('R2000');doc.modelspace().add_line((0,0),(10,0));doc.saveas(source)
+   env={k:v for k,v in os.environ.items() if k not in ('PYTHONUTF8','PYTHONIOENCODING')}
+   result=subprocess.run([sys.executable,str(Path(__file__).with_name('cad_worker.py')),'normalize','--input',str(source),'--output',str(root/'valmis.dxf')],capture_output=True,env=env)
+   self.assertEqual(result.returncode,0,result.stderr.decode('utf-8','replace'))
+   self.assertIn('Детали-õ-',json.loads(result.stdout.decode('utf-8'))['output'])
  def test_normalization_rejects_3d(self):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d);doc=ezdxf.new('R2000');doc.modelspace().add_line((0,0,2),(10,0,2));doc.saveas(root/'3d.dxf')

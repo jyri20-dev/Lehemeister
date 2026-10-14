@@ -20,6 +20,7 @@ Friend NotInheritable Class CutPartChecks
         Directory.CreateDirectory(temp)
         Try
             PrepCutDataRegression.Run(fixtures)
+            CutPartRowRegression.Run(fixtures)
         Finally
             Try
                 Directory.Delete(temp, True)
@@ -27,7 +28,7 @@ Friend NotInheritable Class CutPartChecks
             End Try
         End Try
         If failures.Count > 0 Then Throw New Exception("Lõikedetaili kontrollid ebaõnnestusid (" & failures.Count.ToString(CultureInfo.InvariantCulture) & "):" & Environment.NewLine & String.Join(Environment.NewLine, failures))
-        Console.WriteLine("PASS: lõikedetail: Prep andmed ja vaate valik.")
+        Console.WriteLine("PASS: lõikedetail: Prep andmed ja vaate valik, rea olekud ja reeglid.")
     End Sub
 
     Friend Shared Sub Check(name As String, action As Action)

@@ -105,11 +105,13 @@ Public NotInheritable Class DxfPreparation
     End Function
 
     ' Detaili olekud, mida CAD-ettevalmistus (plokkide lahtivõtmine, kõverate lähendamine, tasandi pööramine) võib muuta: toetamata
-    ' objekt detaili kastis, lahtris või kontuurina, asukohata toetamata objekt ja puuduv kontuur (kontuur on SPLINE või plokk). Nime,
-    ' koguse, paksuse, mitme sildi, ebaselge seose ega kattuva kontuuri olekut ettevalmistus ei muuda, seepärast neid sinna ei saadeta.
+    ' objekt detaili kastis, lahtris või kontuurina, asukohata toetamata objekt ning puuduv kontuur, lahtri raam või lõikekiht (need
+    ' võivad olla SPLINE-na või plokis). Nime, koguse, paksuse, mitme sildi, ebaselge seose ega kattuva kontuuri olekut ettevalmistus ei
+    ' muuda, seepärast neid sinna ei saadeta.
     Private Shared ReadOnly PreparationStatuses As String() = {
         "Detaili kastis on toetamata objekt", "Detaili kontuur on toetamata objekt", "Joonisel on toetamata objekt", "Infoteksti ümber ei leitud kontuuri",
-        "Lahtris on toetamata objekt", "Lõikekihil on toetamata kontuur", "Lahtris on kaldtasandi kontuur", "Positsiooni lahtris puudub lõikekontuur"}
+        "Lahtris on toetamata objekt", "Lõikekihil on toetamata kontuur", "Lahtris on kaldtasandi kontuur", "Positsiooni lahtris puudub lõikekontuur",
+        "Positsiooni ümber ei leitud tabelilahtri raami", "Lõikekontuuride kihti ei saanud üheselt tuvastada"}
 
     ' NeedsNormalization mirrors the PART_NAME reader's object check. A position
     ' table is read from its cutting layer only (bulged contours included), so its

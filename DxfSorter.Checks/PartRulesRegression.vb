@@ -168,12 +168,17 @@ Module PartRulesRegression
     End Sub
 
     ' Peaaken avab enne eraldamist CAD-ettevalmistuse (NeedsPreparationForExtraction) ainult siis, kui see võib detaili olekut muuta:
-    ' toetamata objekt detaili kastis, lahtris või kontuurina, asukohata toetamata objekt või puuduv kontuur (kontuur on SPLINE või plokk).
-    ' Nime, koguse, paksuse, mitme sildi ega ebaselge seose olekut ettevalmistus ei muuda. Igal joonisel on ettevalmistust vajav objekt.
+    ' toetamata objekt detaili kastis, lahtris või kontuurina, asukohata toetamata objekt või puuduv kontuur, lahtri raam või lõikekiht
+    ' (SPLINE või plokk). Nime, koguse, paksuse, mitme sildi ega ebaselge seose olekut ettevalmistus ei muuda. Igal joonisel on
+    ' ettevalmistust vajav objekt.
     Private Sub PreparationOnlyForUnsupported(temp As String)
         Dim input = Path.Combine(temp, "preparation-status.dxf")
         Dim far = Pairs("0", "SPLINE", "8", "CUT", "10", "1000", "20", "1000")
         Dim other = RectXY(200, 0, 300, 60) & LabelXY(250, 30, "Ok")
+        ' PositionFixture-i lahtri raam ning lõikekontuur koos auguga (plokiks asendamiseks)
+        Dim frame = Pairs("0", "LWPOLYLINE", "8", "FRAME", "70", "1", "10", "0", "20", "0", "10", "100", "20", "0", "10", "100", "20", "80", "10", "0", "20", "80")
+        Dim cut = Pairs("0", "LWPOLYLINE", "8", "CUT", "70", "1", "10", "20", "20", "20", "10", "50", "20", "20", "10", "50", "20", "50", "10", "20", "20", "50") & Pairs("0", "CIRCLE", "8", "CUT", "10", "35", "20", "35", "40", "5")
+        If Not PositionFixture("Pos 2", "").Contains(frame & cut) Then Throw New Exception("Eeltingimus: PositionFixture-i raam ja lõikekontuur on muutunud")
         Dim cases As New List(Of (What As String, Content As String, Status As String, Expected As Boolean)) From {
             ("vigane paksus", Doc(RectXY(0, 0, 100, 60), Label(50, 30, "Bad", "QUANTITY=1\PPART_NAME=Bad\PTHICKNESS=abc"), far), "Paksus on vigane", False),
             ("puuduv kogus", Doc(RectXY(0, 0, 100, 60), Label(50, 30, "NoQty", "PART_NAME=NoQty\PTHICKNESS=5"), far), "Puudulik nimi või kogus", False),
@@ -187,7 +192,9 @@ Module PartRulesRegression
             ("asukohata SPLINE", Doc(RectXY(0, 0, 100, 60), LabelXY(50, 30, "U1"), Pairs("0", "SPLINE", "8", "CUT")), "Joonisel on toetamata objekt", True),
             ("tabelirežiim: lõikekihi SPLINE lahtris", PositionFixture("Pos 2 - 2TK", "S=5", Pairs("0", "SPLINE", "8", "CUT", "10", "30", "20", "30")), "Lahtris on toetamata objekt", True),
             ("tabelirežiim: asukohata SPLINE lõikekihil", PositionFixture("Pos 2 - 2TK", "S=5", Pairs("0", "SPLINE", "8", "CUT")), "Lõikekihil on toetamata kontuur", True),
-            ("tabelirežiim: pööratud tasandiga ring lahtris", PositionFixture("Pos 2 - 2TK", "S=5", Pairs("0", "CIRCLE", "8", "CUT", "10", "40", "20", "40", "40", "3", "230", "-1")), "Lahtris on kaldtasandi kontuur", True)}
+            ("tabelirežiim: pööratud tasandiga ring lahtris", PositionFixture("Pos 2 - 2TK", "S=5", Pairs("0", "CIRCLE", "8", "CUT", "10", "40", "20", "40", "40", "3", "230", "-1")), "Lahtris on kaldtasandi kontuur", True),
+            ("tabelirežiim: lahtri raam on plokk", PositionFixture("Pos 2 - 2TK", "S=5").Replace(frame, Pairs("0", "INSERT", "8", "FRAME", "2", "RAAM", "10", "0", "20", "0")), "Positsiooni ümber ei leitud tabelilahtri raami", True),
+            ("tabelirežiim: lõikekontuur on plokk", PositionFixture("Pos 2 - 2TK", "S=5").Replace(cut, Pairs("0", "INSERT", "8", "CUT", "2", "DETAIL", "10", "20", "20", "20")), "Lõikekontuuride kihti ei saanud üheselt tuvastada", True)}
         For Each c In cases
             File.WriteAllText(input, c.Content)
             Dim d As New DxfSorter.Drawing(input)

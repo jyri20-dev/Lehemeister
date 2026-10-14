@@ -76,10 +76,11 @@ Module CutPartRowRegression
     End Sub
 
     ' Tulemused käsitsi: teegita, et kontrollida reegleid, mida fikstuurid ei kata (mitu detaili, valiku viga, vihjeteta joonis, analüüsi viga).
-    Private Function Made(state As String, Optional parts As Integer = 1, Optional problem As String = Nothing, Optional decision As Boolean = True, Optional unitsKnown As Boolean = True) As DxfSorter.DrawingPrepResult
+    ' fills: päris laiuse võib mõõtkavast täita (vaikimisi nagu otsus); False otsusega joonisel = mitte-mm fail, kus mõõtkava on teada, laius mitte.
+    Private Function Made(state As String, Optional parts As Integer = 1, Optional problem As String = Nothing, Optional decision As Boolean = True, Optional unitsKnown As Boolean = True, Optional fills As Boolean? = Nothing) As DxfSorter.DrawingPrepResult
         Dim square As IReadOnlyList(Of Vector2) = {New Vector2(0, 0), New Vector2(10, 0), New Vector2(10, 5), New Vector2(0, 5)}
         Return New DxfSorter.DrawingPrepResult With {.SourcePath = "x.dxf", .ScaleState = state, .Scale = If(state = "Ok" OrElse state = "Check", 2.0, If(state = "Assumed", 1.0, CType(Nothing, Double?))),
-            .HasScaleDecision = decision, .FillsRealSize = decision, .UnitsKnown = unitsKnown, .PartCount = parts, .SelectionProblem = problem,
+            .HasScaleDecision = decision, .FillsRealSize = If(fills, decision), .UnitsKnown = unitsKnown, .PartCount = parts, .SelectionProblem = problem,
             .Contours = {New DxfSorter.PrepContour With {.Id = 0, .Selected = True, .Area = 50, .Points = square}}}
     End Function
 
@@ -93,11 +94,14 @@ Module CutPartRowRegression
             (Made("Ok", parts:=2), DxfSorter.CutPartLevel.Warn, 20.0),
             (Made("Ok", problem:="Valitud kontuurid lõikuvad"), DxfSorter.CutPartLevel.Error, 20.0),
             (Made("Unknown", decision:=False), DxfSorter.CutPartLevel.Neutral, 10.0),
-            (Made("Unknown", decision:=False, unitsKnown:=False), DxfSorter.CutPartLevel.Error, 0.0)}
+            (Made("Unknown", decision:=False, unitsKnown:=False), DxfSorter.CutPartLevel.Error, 0.0),
+            (Made("Ok", fills:=False), DxfSorter.CutPartLevel.Error, 0.0),
+            (Made("Check", fills:=False), DxfSorter.CutPartLevel.Error, 0.0),
+            (Made("Ok", parts:=0), DxfSorter.CutPartLevel.Error, 20.0)}
         For Each c In cases
             Dim row As New DxfSorter.CutPartRow("x.dxf")
             row.Assign(c.Item1)
-            Require(row.Level = c.Item2 AndAlso Near(row.RealWidth, c.Item3), c.Item1.ScaleState & "/" & c.Item1.PartCount.ToString() & "/" & If(c.Item1.SelectionProblem, "-") & "/" & c.Item1.HasScaleDecision.ToString() & ": oodati " & c.Item2.ToString() & " " & c.Item3.ToString(CultureInfo.InvariantCulture) & ", sai " & row.Level.ToString() & " " & row.RealWidth.ToString(CultureInfo.InvariantCulture))
+            Require(row.Level = c.Item2 AndAlso Near(row.RealWidth, c.Item3), c.Item1.ScaleState & "/" & c.Item1.PartCount.ToString() & "/" & If(c.Item1.SelectionProblem, "-") & "/" & c.Item1.HasScaleDecision.ToString() & "/" & c.Item1.FillsRealSize.ToString() & ": oodati " & c.Item2.ToString() & " " & c.Item3.ToString(CultureInfo.InvariantCulture) & ", sai " & row.Level.ToString() & " " & row.RealWidth.ToString(CultureInfo.InvariantCulture))
             Require(row.IsUsable = (c.Item2 = DxfSorter.CutPartLevel.Ok), c.Item1.ScaleState & ": IsUsable ainult rohelisel")
         Next
         Dim failed As New DxfSorter.CutPartRow("x.dxf")
@@ -110,13 +114,46 @@ Module CutPartRowRegression
         two.Assign(Made("Ok", parts:=2))
         two.SetScaleText("3")
         Require(two.Level = DxfSorter.CutPartLevel.Warn, "mitu detaili jääb käsitsi mõõtkavaga kollaseks")
+
+        ' Mitte-mm fail (mõõtkava otsus Ok/Check, päris laiust ei täideta): punane põhjusega, kinnitada ei saa, kuni operaator laiuse sisestab.
+        Dim reason As String = Nothing
+        For Each state In {"Ok", "Check"}
+            Dim noWidth As New DxfSorter.CutPartRow("x.dxf")
+            noWidth.Assign(Made(state, fills:=False))
+            Require(noWidth.Level = DxfSorter.CutPartLevel.Error AndAlso noWidth.RealWidth = 0 AndAlso Not noWidth.CanExport AndAlso Not noWidth.IsUsable, state & " + FillsRealSize=False: punane, laiust ei ole")
+            Require(noWidth.Status.Contains("Sisesta tegelik laius mm."), state & " + FillsRealSize=False: olekus on põhjus, sai " & noWidth.Status)
+            Require(Not noWidth.TrySetReviewed(True, reason) AndAlso reason.Contains("tegelik laius"), state & " + FillsRealSize=False: kinnitada ei saa")
+            Dim marked = DxfSorter.CutPartRow.MarkUsable({noWidth}, True)
+            Require(marked.StartsWith("Märgitud 0/1 rohelist faili.", StringComparison.Ordinal) AndAlso Not noWidth.Reviewed, state & " + FillsRealSize=False: Märgi kõik kasutatavad jätab märkimata, sai " & marked)
+            noWidth.SetRealWidthText("100")
+            Require(noWidth.Level = DxfSorter.CutPartLevel.Ok AndAlso noWidth.CanExport AndAlso noWidth.TrySetReviewed(True, reason), state & " + FillsRealSize=False: sisestatud laiusega roheline ja kinnitatav")
+        Next
+        ' Valikust ei teki ühtegi detaili ja valiku viga puudub: punane põhjusega, ka käsitsi sisestatud laiusega.
+        Dim noParts As New DxfSorter.CutPartRow("x.dxf")
+        noParts.Assign(Made("Ok", parts:=0))
+        Require(noParts.Level = DxfSorter.CutPartLevel.Error AndAlso Not noParts.CanExport AndAlso Not noParts.IsUsable AndAlso noParts.Status.Contains("ühtegi detaili"), "PartCount=0 ilma valiku veata: punane põhjusega, sai " & noParts.Level.ToString() & " " & noParts.Status)
+        Require(Not noParts.TrySetReviewed(True, reason), "PartCount=0: kinnitada ei saa")
+        noParts.SetScaleText("3")
+        Require(noParts.Level = DxfSorter.CutPartLevel.Error AndAlso Not noParts.IsUsable, "PartCount=0: käsitsi mõõtkava ei tee rida roheliseks")
+        noParts.SetRealWidthText("100")
+        Require(noParts.Level = DxfSorter.CutPartLevel.Error AndAlso Not noParts.TrySetReviewed(True, reason), "PartCount=0: käsitsi laius ei tee rida roheliseks")
+        ' Vaate valikut ootav rida jääb siniseks ka siis, kui laiust pole: valik tuleb enne.
+        Dim open = Made("Ok", fills:=False)
+        open.Views = {New DxfSorter.PrepView With {.Index = 0, .ContourId = 0}, New DxfSorter.PrepView With {.Index = 1, .ContourId = 0}}
+        Dim blue As New DxfSorter.CutPartRow("x.dxf")
+        blue.Assign(open)
+        Require(blue.NeedsViewChoice AndAlso blue.Level = DxfSorter.CutPartLevel.Choose AndAlso blue.RealWidth = 0, "avatud vaate valik ilma laiuseta: sinine, sai " & blue.Level.ToString())
     End Sub
 
     Private Sub ParseNumbers()
-        For Each c In {("12,5", 12.5), ("12.5", 12.5), (" 12,5 mm ", 12.5), ("×6", 6.0), ("x0,5", 0.5), ("1 500", 1500.0), ("", 0.0)}
+        Dim nbsp = ChrW(&HA0), narrow = ChrW(&H202F), thin = ChrW(&H2009)
+        ' Tühikurühmitus nagu Calculaatori NumberInput: 1-3 numbrit ja seejärel täpselt kolm numbrit rühma kohta.
+        For Each c In {("12,5", 12.5), ("12.5", 12.5), (" 12,5 mm ", 12.5), ("×6", 6.0), ("x0,5", 0.5), ("1 500", 1500.0), ("", 0.0),
+                       ("1 500,5", 1500.5), ("12 500", 12500.0), ("123 456 789", 123456789.0), ("1" & nbsp & "500", 1500.0), ("1" & narrow & "500,5", 1500.5), ("1" & thin & "500", 1500.0),
+                       (",5", 0.5), ("+12,5", 12.5), ("-0", 0.0), ("1 500 mm", 1500.0)}
             Require(Near(DxfSorter.CutPartRow.ParseNumber(c.Item1, "arv"), c.Item2), "'" & c.Item1 & "'")
         Next
-        For Each bad In {"1.000,5", "abc", "-3", "1e3"}
+        For Each bad In {"1.000,5", "abc", "-3", "1e3", "12 5", "1 50", "1 2 3", "1 5000", "1234 567", "1 500 5", "12" & nbsp & "5", "1,5 0", "mm", "-", "1,5,5"}
             Try
                 DxfSorter.CutPartRow.ParseNumber(bad, "arv")
                 Throw New Exception("'" & bad & "' peab andma ArgumentException-i")

@@ -3,7 +3,8 @@ Imports System.IO
 
 ' Lõikedetaili tabeli rida (kavand §11.2 „Tabel (B)“): Calculaatori 2.7.27 BatchDrawingRow otsustusloogika ilma aknata.
 ' Olekud: roheline Ok (mõõtkava ja kontuurid sobivad, kinnita), kollane Warn (Check, Assumed, mitu detaili), punane Error (Conflict,
-' Unknown, analüüsi või valiku viga, tegelik laius puudub), sinine Choose (mitu sarnast vaadet, vali vaade).
+' Unknown, analüüsi või valiku viga, tegelik laius puudub ka siis, kui mõõtkava otsus on Ok või Check, valikust ei teki detaile), sinine Choose
+' (mitu sarnast vaadet, vali vaade; sinine jääb siniseks ka laiuseta).
 ' „Märgi kõik kasutatavad“ märgib ainult rohelised read (IsUsable). Kinnitamata rida ei ekspordita. Mõõtkava või tegeliku laiuse muutmine
 ' ja vaate valik tühistavad kinnituse; vaate valiku aken kinnitab rea uuesti ainult siis, kui rida on pärast valikut roheline (Calculaator).
 Public Enum CutPartLevel
@@ -214,6 +215,8 @@ Public NotInheritable Class CutPartRow
                 computed = CutPartLevel.Error
             End If
         End If
+        Dim widthMissing = Not (real > 0 AndAlso Double.IsFinite(real))
+        If widthMissing Then real = 0
         _realWidth = real
         Dim open = result.ViewChoiceOpen
         If open Then
@@ -223,11 +226,25 @@ Public NotInheritable Class CutPartRow
         ElseIf computed = CutPartLevel.Ok AndAlso (result.MainViewWarning.Length > 0 OrElse result.PartCount > 1) Then
             computed = CutPartLevel.Warn
         End If
+        ' Kava p 4: tegeliku laiuseta või detailideta valik on punane ka siis, kui mõõtkava otsus on Ok või Check (mitte-mm fail: mõõtkava on teada, laius mitte;
+        ' Calculaator jätaks sellise rea rohelisena, kuid ei lubaks seda märkida). Muidu oleks rida roheline või kollane, aga mitte kasutatav ja
+        ' „Märgi kõik kasutatavad“ jätaks selle põhjuseta märkimata. Vaate valikut ootav rida jääb siniseks: valik tuleb enne.
+        Dim noParts = ""
+        If Not open AndAlso result.SelectionProblem Is Nothing Then
+            If widthMissing Then
+                If sentence.IndexOf("tegelik laius", StringComparison.OrdinalIgnoreCase) < 0 Then sentence &= " Sisesta tegelik laius mm."
+                computed = CutPartLevel.Error
+            End If
+            If result.PartCount <= 0 Then
+                noParts = " Valikust ei teki ühtegi detaili."
+                computed = CutPartLevel.Error
+            End If
+        End If
         Dim text = If(open, "VAJAB VAATE VALIKUT. ", "") & $"{result.PartCount} detaili · {selected.Count} valitud kontuuri. " &
             If(result.FrameRemoved, "Leheraam ja lisavaated eemaldatud. ", "") & sentence &
             If(result.MainViewWarning.Length > 0, " " & result.MainViewWarning, "") & If(result.MainViewChoice.Length > 0, " " & result.MainViewChoice, "") &
             If(result.PartCount > 1, $" Valikus on {result.PartCount} eraldi detaili: iga detail salvestatakse eraldi faili.", "") &
-            If(result.SelectionProblem IsNot Nothing, " " & result.SelectionProblem, "")
+            If(result.SelectionProblem IsNot Nothing, " " & result.SelectionProblem, "") & noParts
         Dim lines As New List(Of String) From {text}
         If open Then
             For Each view In result.Views
@@ -268,7 +285,7 @@ Public NotInheritable Class CutPartRow
         Dim mine = If(RealWidth > 0, FormattableString.Invariant($"Mõõtkava käsitsi: ×{Scale:0.####} → päris {SizeText} mm."), "Mõõtkava ja tegelik laius on käsitsi tühjendatud: sisesta mõõtkava või tegelik laius.")
         _status = mine & " Analüüs: " & analysedStatus
         _detail = mine & Environment.NewLine & analysedDetail
-        If RealWidth <= 0 OrElse Result.SelectionProblem IsNot Nothing Then
+        If RealWidth <= 0 OrElse Result.SelectionProblem IsNot Nothing OrElse Result.PartCount <= 0 Then
             _level = CutPartLevel.Error
         ElseIf Result.PartCount > 1 Then
             _level = CutPartLevel.Warn
@@ -323,17 +340,56 @@ Public NotInheritable Class CutPartRow
             If(looked > 0, $" {looked} kollast: vaata rida ja märgi see ise.", "")
     End Function
 
-    ''' <summary>Arv nagu Calculaatoris: "12,5" = "12.5", lõpus võib olla "mm", ees "×". Tühi = 0. Vigane või negatiivne: ArgumentException.</summary>
+    ''' <summary>Arv nagu Calculaatoris (BatchDrawingRow.ParseNumber + NumberInput.TryParse): "12,5" = "12.5", lõpus võib olla "mm", ees "×". Tühi = 0.
+    ''' Tuhandeid võib rühmitada ainult tühikuga ja kolmekaupa ("1 500,5" = 1500,5); "12 5", "1 50" ja "1 2 3" on vead, mitte 125, 150 ja 123.
+    ''' Vigane või negatiivne: ArgumentException.</summary>
     Public Shared Function ParseNumber(text As String, what As String) As Double
         Dim t = If(text, "").Trim().TrimStart("×"c, "x"c, "X"c).Trim()
-        If t.EndsWith("mm", StringComparison.OrdinalIgnoreCase) Then t = t.Substring(0, t.Length - 2).TrimEnd()
         If t.Length = 0 Then Return 0
-        t = t.Replace(" ", "").Replace(ChrW(&HA0), "").Replace(ChrW(&H202F), "")
-        Dim separators = t.Count(Function(c) c = "."c OrElse c = ","c)
         Dim value As Double
-        If separators > 1 OrElse Not Double.TryParse(t.Replace(","c, "."c), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, value) OrElse Not Double.IsFinite(value) Then
-            Throw New ArgumentException($"Vigane {what} '{text}'. Näide: 12,5 või 12.5")
-        End If
+        If Not TryReadNumber(t, value) OrElse value < 0 Then Throw New ArgumentException($"Vigane {what} '{text}'. Näide: 12,5 või 12.5")
         Return value
+    End Function
+
+    Private Shared ReadOnly GroupSeparators As Char() = {" "c, ChrW(&HA0), ChrW(&H202F), ChrW(&H2009)}
+
+    Private Shared Function IsAsciiDigit(c As Char) As Boolean
+        Return c >= "0"c AndAlso c <= "9"c
+    End Function
+
+    ' Calculaatori NumberInput.TryParse (Core/Common/NumberInput.cs, TrySplit) ühikuga "mm": ',' ja '.' on kümnendkoma, üks eraldaja on alati kümnendkoma,
+    ' kaks või rohkem on viga; tühikurühmad (' ', U+00A0, U+202F, U+2009) kehtivad ainult kujul 1-3 numbrit + täpselt kolm numbrit rühma kohta;
+    ' märk '-', '+' või U+2212 on lubatud, kümnendlugu e/E, valuuta, NaN ja lõpmatus mitte. Tühi tekst on False.
+    Private Shared Function TryReadNumber(text As String, ByRef value As Double) As Boolean
+        value = 0
+        Dim s = If(text, "").Trim()
+        If s.Length = 0 Then Return False
+        If s.Length > 2 AndAlso s.EndsWith("mm", StringComparison.OrdinalIgnoreCase) Then s = s.Substring(0, s.Length - 2).TrimEnd()
+        Dim negative = False
+        If s.Length > 0 AndAlso (s(0) = "-"c OrElse s(0) = "+"c OrElse s(0) = ChrW(&H2212)) Then
+            negative = s(0) <> "+"c
+            s = s.Substring(1)
+        End If
+        If s.Length = 0 Then Return False
+        Dim whole = s, fraction = ""
+        Dim separator = s.IndexOfAny({"."c, ","c})
+        If separator >= 0 Then
+            If s.IndexOfAny({"."c, ","c}, separator + 1) >= 0 Then Return False
+            whole = s.Substring(0, separator)
+            fraction = s.Substring(separator + 1)
+        End If
+        If Not fraction.All(AddressOf IsAsciiDigit) Then Return False
+        Dim groups = whole.Split(GroupSeparators)
+        If groups.Length > 1 AndAlso (groups(0).Length < 1 OrElse groups(0).Length > 3 OrElse groups.Skip(1).Any(Function(g) g.Length <> 3)) Then Return False
+        If Not groups.All(Function(g) g.All(AddressOf IsAsciiDigit)) Then Return False
+        Dim digits = String.Concat(groups)
+        If digits.Length = 0 AndAlso fraction.Length = 0 Then Return False
+        Dim invariant = If(negative, "-", "") & If(digits.Length = 0, "0", digits) & If(fraction.Length = 0, "", "." & fraction)
+        If Not Double.TryParse(invariant, NumberStyles.AllowLeadingSign Or NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, value) OrElse Not Double.IsFinite(value) Then
+            value = 0
+            Return False
+        End If
+        If value = 0 Then value = 0 ' "-0" on 0
+        Return True
     End Function
 End Class

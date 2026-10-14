@@ -35,6 +35,7 @@ Module Program
                 Diagnostics.EventInfo("7 päeva arendusraport", System.Text.Json.JsonSerializer.Serialize(report))
                 Return
             End If
+            PreparedWork.Start()
             Application.SetHighDpiMode(HighDpiMode.SystemAware)
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
@@ -237,8 +238,7 @@ Public Class MainForm
             End If
             If Path.GetExtension(filename).Equals(".dwg", StringComparison.OrdinalIgnoreCase) OrElse DxfSorter.Drawing.IsDwgFile(filename) Then
                 Dim original = filename
-                Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Prepared", Guid.NewGuid().ToString("N"))
-                Directory.CreateDirectory(folder)
+                Dim folder = DxfSorter.PreparedFolders.NewFolder()
                 Dim converted = Path.Combine(folder, Path.GetFileNameWithoutExtension(filename) & ".dxf"), reason As String = Nothing, skipped As String = Nothing
                 Dim skippedGeometry As String = Nothing
                 Dim dwgHasLabels As Boolean

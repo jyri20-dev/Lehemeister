@@ -147,7 +147,8 @@ Public Class CadImportForm
         AddHandler FormClosing, Sub(sender, e) If busy Then e.Cancel = True
         If filename IsNot Nothing Then
             SetSource(filename)
-            folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Prepared", Guid.NewGuid().ToString("N"))
+            ' Vaikekaust jääb 7 päeva reegli alla (kasutaja võib sinna ise PDF-i või DXF-i salvestada); antud sihtkausta korral seda ei looda.
+            If String.IsNullOrWhiteSpace(destinationFolder) Then folder.Text = DxfSorter.PreparedFolders.NewFolder(deleteOnExit:=False)
         Else
             UpdateFormatControls()
             note.Text = "Vali algfail. Kuvatakse ainult selle vormingu valikud. DXF-i saab kohe avada puhastajas või kontrollida selle kontuure; ettevalmistus on vajalik plokkide ja keerukamate kõverate korral."

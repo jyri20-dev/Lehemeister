@@ -5,6 +5,7 @@ Module Program
         If args.Length = 1 AndAlso args(0) = "--log-checks" Then
             DiagnosticLogRegression.Run()
             DiagnosticReportRegression.Run()
+            PreparedFolderRegression.Run()
             Return
         End If
         If args.Length = 2 AndAlso args(0) = "--prep-checks" Then

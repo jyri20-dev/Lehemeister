@@ -5,6 +5,17 @@ Public NotInheritable Class DxfPreparation
     ' seega ainult nende pärast ettevalmistust ei avata. Eraldaja jätab need vahele hoiatusega (1.0.5 J5),
     ' puhastaja eemaldab need valikuga "Eemalda mõõdud", kontuuride parandaja jätab need vahele.
     Friend Shared ReadOnly AnnotationKinds As String() = {"DIMENSION", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION", "LEADER", "MULTILEADER", "MLEADER", "TOLERANCE"}
+
+    ' Same snapshot as the part reader: a CAD-open file stays readable and a
+    ' locked file reports "Sulge joonis …" instead of a bare sharing error.
+    ' Binaarne DXF teisendatakse ASCII-ks nagu eraldajas (BinaryDxf): tekstina loetuna andis see peaaknas vale veakirje
+    ' ("kood/väärtus paar on poolik") ja INSERT/SPLINE jäi märkamata. Kärbitud binaarfail annab eraldajaga sama teate.
+    Private Shared Function ReadAsAscii(filename As String) As Byte()
+        Dim bytes = Drawing.ReadInputBytes(filename)
+        If BinaryDxf.IsBinary(bytes) Then bytes = BinaryDxf.ToAscii(bytes)
+        DxfStructureCheck.Verify(bytes)
+        Return bytes
+    End Function
     Public Shared Function Describe(filename As String) As String
         Dim counts As New Dictionary(Of String, Integer)
         Dim issues As New List(Of String)
@@ -17,10 +28,7 @@ Public NotInheritable Class DxfPreparation
                                   counts(kind) += 1
                                   If reasons.Count > 0 AndAlso Not paper Then issues.Add(kind & " | kiht=" & layer & " | tunnus=" & handle & " | " & String.Join("; ", reasons))
                               End Sub
-        ' Same snapshot as the part reader: a CAD-open file stays readable and a
-        ' locked file reports "Sulge joonis …" instead of a bare sharing error.
-        Dim bytes = Drawing.ReadInputBytes(filename)
-        DxfStructureCheck.Verify(bytes)
+        Dim bytes = ReadAsAscii(filename)
         Using stream As New MemoryStream(bytes, False)
             Using reader As New StreamReader(stream)
                 Dim entities = False, section = False
@@ -59,8 +67,7 @@ Public NotInheritable Class DxfPreparation
 
     Public Shared Function NeedsNormalization(filename As String) As Boolean
         If Not Path.GetExtension(filename).Equals(".dxf", StringComparison.OrdinalIgnoreCase) Then Return False
-        Dim bytes = Drawing.ReadInputBytes(filename)
-        DxfStructureCheck.Verify(bytes)
+        Dim bytes = ReadAsAscii(filename)
         Using stream As New MemoryStream(bytes, False)
             Using reader As New StreamReader(stream)
                 Dim entities = False, section = False, paper = False, needs = False
@@ -97,6 +104,13 @@ Public NotInheritable Class DxfPreparation
         End Using
     End Function
 
+    ' Detaili olekud, mida CAD-ettevalmistus (plokkide lahtivõtmine, kõverate lähendamine, tasandi pööramine) võib muuta: toetamata
+    ' objekt detaili kastis, lahtris või kontuurina, asukohata toetamata objekt ja puuduv kontuur (kontuur on SPLINE või plokk). Nime,
+    ' koguse, paksuse, mitme sildi, ebaselge seose ega kattuva kontuuri olekut ettevalmistus ei muuda, seepärast neid sinna ei saadeta.
+    Private Shared ReadOnly PreparationStatuses As String() = {
+        "Detaili kastis on toetamata objekt", "Detaili kontuur on toetamata objekt", "Joonisel on toetamata objekt", "Infoteksti ümber ei leitud kontuuri",
+        "Lahtris on toetamata objekt", "Lõikekihil on toetamata kontuur", "Lahtris on kaldtasandi kontuur", "Positsiooni lahtris puudub lõikekontuur"}
+
     ' NeedsNormalization mirrors the PART_NAME reader's object check. A position
     ' table is read from its cutting layer only (bulged contours included), so its
     ' dimensions, blocks and splines elsewhere need no CAD engine. Prepare only a
@@ -104,7 +118,7 @@ Public NotInheritable Class DxfPreparation
     Public Shared Function NeedsPreparationForExtraction(filename As String) As Boolean
         If Not NeedsNormalization(filename) Then Return False
         Try
-            Return New Drawing(filename).Parts.Any(Function(p) p.Status <> "Valmis")
+            Return New Drawing(filename).Parts.Any(Function(p) PreparationStatuses.Any(Function(status) p.Status.StartsWith(status, StringComparison.Ordinal)))
         Catch ex As Exception When TypeOf ex IsNot IOException
             Return True
         End Try

@@ -55,6 +55,7 @@ Module CadInputRegression
             Check("käsitsi kokku pandud binaarne DXF (R12, 1-baidine grupikood ja 255 laiendus)", Sub() HandMadeBinary(False))
             Check("kärbitud binaarne DXF annab eestikeelse teate", AddressOf TruncatedBinary)
             Check("binaarne DXF peaakna teel: ettevalmistust ei vaja, sildid leitakse", AddressOf BinaryMainWindowRoute)
+            Check("binaarne DXF peaakna teel: diagnostika ei viska, INSERT tuvastatakse ja detaili kastis avab ettevalmistuse", AddressOf BinaryPreparationChecks)
             Check("ainult ENTITIES-sektsiooniga ja R12 DXF peaakna teel: sildid leiab eraldaja", AddressOf MinimalDxfMainWindowRoute)
         Finally
             Directory.Delete(temp, True)
@@ -505,6 +506,54 @@ Module CadInputRegression
         If Not DxfSorter.Drawing.HasDetailLabels(stem & "-b.dxf") Then Throw New Exception("Binaarse DXF-i PART_NAME sildid peavad leiduma")
         AssertParts(New DxfSorter.Drawing(stem & "-b.dxf"), {"Route-1", "Route-2"}, "binaarne DXF peaakna teel")
     End Sub
+
+    ' Peaaken kutsub enne eraldajat DxfPreparation.Describe (logi diagnostika) ja NeedsPreparationForExtraction (CAD-ettevalmistus). Mõlemad
+    ' peavad lugema binaarset DXF-i ASCII-ks teisendatuna nagu eraldaja: tekstina loetud binaarfail andis paaritu ridade arvu korral vale
+    ' veakirje "DXF-i viimane kood/väärtus paar on poolik" ja INSERT jäi märkamata. Fikstuur valitakse nii, et tekstina loetuna on ridu paaritu arv.
+    Private Sub BinaryPreparationChecks()
+        For Each spec In {(Name:="far", X:=500.0, Y:=500.0, InBox:=False), (Name:="box", X:=50.0, Y:=50.0, InBox:=True)}
+            Dim bytes As Byte() = Nothing
+            ' Laiendandmete 1071 väärtus 10 annab baidi 0x0A (tekstina reavahetus), 11 mitte.
+            For Each marker In {11, 10}
+                bytes = BinaryOf(TagsWithInsert(spec.X, spec.Y, marker), Encoding.ASCII, True)
+                If TextLineCount(bytes) Mod 2 = 1 Then Exit For
+            Next
+            If TextLineCount(bytes) Mod 2 = 0 Then Throw New Exception("Eeltingimus: tekstina loetud binaarfailis peab olema paaritu arv ridu")
+            Dim source = WriteFile("binary-insert-" & spec.Name & ".dxf", bytes)
+            Dim report As String
+            Try
+                report = DxfSorter.DxfPreparation.Describe(source)
+            Catch ex As InvalidDataException
+                Throw New Exception(spec.Name & ": Describe ei tohi binaarse DXF-i korral visata: " & ex.Message)
+            End Try
+            Using json = System.Text.Json.JsonDocument.Parse(report)
+                Dim objects = json.RootElement.GetProperty("objects")
+                Dim inserts, lines As System.Text.Json.JsonElement
+                If Not objects.TryGetProperty("INSERT", inserts) OrElse inserts.GetInt32() <> 1 OrElse Not objects.TryGetProperty("LINE", lines) OrElse lines.GetInt32() <> 4 Then Throw New Exception(spec.Name & ": Describe peab loendama teisendatud objektid (INSERT 1, LINE 4): " & objects.ToString())
+            End Using
+            If Not DxfSorter.DxfPreparation.NeedsNormalization(source) Then Throw New Exception(spec.Name & ": binaarse DXF-i INSERT peab vajama ettevalmistust")
+            Dim part = New DxfSorter.Drawing(source).Parts.Single()
+            If part.Status.StartsWith("Detaili kastis on toetamata objekt: INSERT", StringComparison.Ordinal) <> spec.InBox OrElse (Not spec.InBox AndAlso part.Status <> "Valmis") Then Throw New Exception(spec.Name & ": eraldaja olek " & part.Status)
+            If DxfSorter.DxfPreparation.NeedsPreparationForExtraction(source) <> spec.InBox Then Throw New Exception(spec.Name & ": CAD-ettevalmistus " & If(spec.InBox, "peab avanema (INSERT detaili kastis)", "ei tohi avaneda (INSERT detailidest väljas)"))
+        Next
+    End Sub
+
+    Private Function TagsWithInsert(x As Double, y As Double, marker As Integer) As List(Of KeyValuePair(Of Integer, Object))
+        Dim tags = HandMadeTags("PART_NAME=Blk-1\PQUANTITY=2\PTHICKNESS=5")
+        Dim at = tags.FindLastIndex(Function(t) t.Key = 0 AndAlso TryCast(t.Value, String) = "ENDSEC")
+        Dim insert = {(0, CObj("INSERT")), (5, CObj("300")), (8, CObj("CUT")), (2, CObj("BLK")), (10, CObj(x)), (20, CObj(y)), (30, CObj(0.0)), (1001, CObj("TESTAPP")), (1071, CObj(marker))}
+        tags.InsertRange(at, insert.Select(Function(t) New KeyValuePair(Of Integer, Object)(t.Item1, t.Item2)))
+        Return tags
+    End Function
+
+    ' Ridade arv nagu DxfPreparation-i tekstilugeja (StreamReader) seda näeb.
+    Private Function TextLineCount(bytes As Byte()) As Integer
+        Dim count = 0
+        Using reader As New StreamReader(New MemoryStream(bytes, False))
+            While reader.ReadLine() IsNot Nothing : count += 1 : End While
+        End Using
+        Return count
+    End Function
 
     ' Struktuurilt minimaalne DXF (ainult ENTITIES, ka R12 päisega) on netDxf-ile loetamatu, eraldajale mitte (1.0.5 avas selle peaaknas):
     ' siltide otsing kasutab siis eraldajat. Siltideta minimaalne DXF annab endise teate, sest ka puhastaja loeb netDxf-iga.

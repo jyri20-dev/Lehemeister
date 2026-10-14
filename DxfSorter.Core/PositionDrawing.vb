@@ -16,8 +16,9 @@ Public Partial Class Drawing
     Private Const LabelOptions As RegexOptions = RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant
     Private Shared ReadOnly PositionPattern As New Regex("(?<![\p{L}\p{Nd}\p{M}_])(?:" & PositionKeywords & ")\.?\s*[:=]?\s*(?:(?:NR|NO|N)\.?\s*|[№#]\s*)?([0-9]+(?:[/._-][0-9]+)*[\p{L}]?)(?![\p{L}\p{Nd}\p{M}]|[/._+\-][\p{L}\p{Nd}\p{M}])", LabelOptions)
     Private Shared ReadOnly ThicknessKeyPattern As New Regex(ThicknessKey, LabelOptions)
-    ' Tühi paksuse märge (THICKNESS= rea lõpus) on puuduv paksus, mitte vigane (J6: detail läheb kausta "Paksuseta").
-    Private Shared ReadOnly EmptyThicknessPattern As New Regex(ThicknessKey & "(?=[ \t]*(?:\r?\n|$))", LabelOptions)
+    ' Tühi paksuse märge (THICKNESS= rea lõpus) on puuduv paksus, mitte vigane (J6: detail läheb kausta "Paksuseta"). Kui märksõnale järgneb
+    ' arv ka pärast tühikuid või reavahetusi (MTEXT \P), on see paksus nagu 1.3.0-s (ThicknessPattern), mitte tühi märge.
+    Private Shared ReadOnly EmptyThicknessPattern As New Regex(ThicknessKey & "(?=[ \t]*(?:\r?\n|$))(?!\s*" & NumericValue & ")", LabelOptions)
     Private Shared ReadOnly ThicknessPattern As New Regex(ThicknessKey & "(" & NumericValue & ")(?:\s*(?:MM|ММ))?" & NumericEnd & "(?!\s*(?:(?:IN(?:CH(?:ES)?)?|CM|СМ|M|М)\b|[""″]))", LabelOptions)
     Private Shared ReadOnly QuantityPattern As New Regex("(?<![\p{L}\p{Nd}\p{M}.,+\-−])(" & NumericValue & ")\s*(?:" & QuantityUnits & ")\.?(?![\p{L}\p{Nd}\p{M}_])", LabelOptions)
     Private Shared ReadOnly NamedQuantityKeyPattern As New Regex(QuantityKey, LabelOptions)

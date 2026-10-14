@@ -15,6 +15,7 @@ Module PartRulesRegression
             ("paksus: puudumisel kaust Paksuseta, väärtust ei valita", AddressOf MissingThickness),
             ("paksus: vigane paksus ja puuduv nimi või kogus jäävad veaoleku peale", AddressOf InvalidThickness),
             ("paksus: tabelirežiimis kaust Paksuseta", AddressOf PositionMissingThickness),
+            ("paksus: väärtus märksõnast järgmisel real, tühi märksõna enne teist välja (sildi- ja tabelirežiim)", AddressOf ThicknessOnNextLine),
             ("mõõdud ja viited detaili kastis jäetakse vahele hoiatusega", AddressOf AnnotationsInBox),
             ("mõõt tabelirežiimi lahtris jäetakse vahele hoiatusega", AddressOf PositionAnnotation),
             ("paberiruum ja asukohata objekt ei lükka joonist tagasi", AddressOf PaperSpaceAndUnlocated),
@@ -45,7 +46,8 @@ Module PartRulesRegression
             ("kontuuri valik: toetamata objekt kontuuri kastis keelab valiku", AddressOf ChooseRefusesUnsupportedInBox),
             ("paberiruumi PART_NAME silt ei ole detaili silt", AddressOf PaperSpaceLabelIgnored),
             ("segane detail: nimeprobleem on märkuses juba enne klõpsu", AddressOf ChoiceNameNote),
-            ("rikutud fail: ebareaalselt suur koordinaat annab eestikeelse teate", AddressOf HugeCoordinate)}
+            ("rikutud fail: ebareaalselt suur koordinaat annab eestikeelse teate", AddressOf HugeCoordinate),
+            ("CAD-ettevalmistus avaneb toetamata objekti või puuduva kontuuri pärast, mitte nime, koguse, paksuse ega ebaselge seose pärast", AddressOf PreparationOnlyForUnsupported)}
     End Function
 
     Public Sub Run()
@@ -165,6 +167,36 @@ Module PartRulesRegression
         End Try
     End Sub
 
+    ' Peaaken avab enne eraldamist CAD-ettevalmistuse (NeedsPreparationForExtraction) ainult siis, kui see võib detaili olekut muuta:
+    ' toetamata objekt detaili kastis, lahtris või kontuurina, asukohata toetamata objekt või puuduv kontuur (kontuur on SPLINE või plokk).
+    ' Nime, koguse, paksuse, mitme sildi ega ebaselge seose olekut ettevalmistus ei muuda. Igal joonisel on ettevalmistust vajav objekt.
+    Private Sub PreparationOnlyForUnsupported(temp As String)
+        Dim input = Path.Combine(temp, "preparation-status.dxf")
+        Dim far = Pairs("0", "SPLINE", "8", "CUT", "10", "1000", "20", "1000")
+        Dim other = RectXY(200, 0, 300, 60) & LabelXY(250, 30, "Ok")
+        Dim cases As New List(Of (What As String, Content As String, Status As String, Expected As Boolean)) From {
+            ("vigane paksus", Doc(RectXY(0, 0, 100, 60), Label(50, 30, "Bad", "QUANTITY=1\PPART_NAME=Bad\PTHICKNESS=abc"), far), "Paksus on vigane", False),
+            ("puuduv kogus", Doc(RectXY(0, 0, 100, 60), Label(50, 30, "NoQty", "PART_NAME=NoQty\PTHICKNESS=5"), far), "Puudulik nimi või kogus", False),
+            ("liiga pikk nimi", Doc(RectXY(0, 0, 100, 60), LabelXY(50, 30, "ABCDEFGHIJKLM"), far), "Nimi ei sobi", False),
+            ("silt nelinurkses augus", Doc(RectXY(0, 0, 100, 60), RectXY(30, 20, 70, 40), LabelXY(50, 30, "Plate"), far), "Silt asub kontuuris", False),
+            ("kaks silti ühes kontuuris", Doc(RectXY(0, 0, 100, 60), LabelXY(25, 30, "A"), LabelXY(75, 30, "B"), far), "Kontuuri sees on mitu infoteksti", False),
+            ("tabelirežiim: vigane paksus", PositionFixture("Pos 2 - 2TK Paksus=abc", "", Pairs("0", "SPLINE", "8", "INFO", "10", "500", "20", "500")), "Positsiooni paksus on vigane", False),
+            ("SPLINE detaili kastis", Doc(RectXY(0, 0, 100, 60), LabelXY(50, 30, "S1"), Pairs("0", "SPLINE", "8", "CUT", "10", "20", "20", "10")), "Detaili kastis on toetamata objekt", True),
+            ("kõver polüjoon on detaili kontuur", Doc(Pairs("0", "LWPOLYLINE", "70", "1", "10", "0", "20", "0", "42", "0.5", "10", "100", "20", "0", "10", "100", "20", "60", "10", "0", "20", "60"), LabelXY(50, 30, "Bulge"), other), "Detaili kontuur on toetamata objekt", True),
+            ("suletud SPLINE on detaili kontuur", Doc(Pairs("0", "SPLINE", "8", "CUT", "70", "1", "10", "0", "20", "0", "10", "100", "20", "0", "10", "100", "20", "60", "10", "0", "20", "60"), LabelXY(50, 30, "Spl"), other), "Infoteksti ümber ei leitud kontuuri", True),
+            ("asukohata SPLINE", Doc(RectXY(0, 0, 100, 60), LabelXY(50, 30, "U1"), Pairs("0", "SPLINE", "8", "CUT")), "Joonisel on toetamata objekt", True),
+            ("tabelirežiim: lõikekihi SPLINE lahtris", PositionFixture("Pos 2 - 2TK", "S=5", Pairs("0", "SPLINE", "8", "CUT", "10", "30", "20", "30")), "Lahtris on toetamata objekt", True),
+            ("tabelirežiim: asukohata SPLINE lõikekihil", PositionFixture("Pos 2 - 2TK", "S=5", Pairs("0", "SPLINE", "8", "CUT")), "Lõikekihil on toetamata kontuur", True),
+            ("tabelirežiim: pööratud tasandiga ring lahtris", PositionFixture("Pos 2 - 2TK", "S=5", Pairs("0", "CIRCLE", "8", "CUT", "10", "40", "20", "40", "40", "3", "230", "-1")), "Lahtris on kaldtasandi kontuur", True)}
+        For Each c In cases
+            File.WriteAllText(input, c.Content)
+            Dim d As New DxfSorter.Drawing(input)
+            If Not d.Parts.Any(Function(p) p.Status.StartsWith(c.Status, StringComparison.Ordinal)) Then Throw New Exception(c.What & ": eeltingimus, oodati olekut '" & c.Status & "', sai " & String.Join(" / ", d.Parts.Select(Function(p) p.Status)))
+            If Not DxfSorter.DxfPreparation.NeedsNormalization(input) Then Throw New Exception(c.What & ": eeltingimus, joonisel peab olema ettevalmistust vajav objekt")
+            If DxfSorter.DxfPreparation.NeedsPreparationForExtraction(input) <> c.Expected Then Throw New Exception(c.What & ": CAD-ettevalmistus " & If(c.Expected, "peab avanema", "ei tohi avaneda") & " olekuga '" & c.Status & "'")
+        Next
+    End Sub
+
     Private Sub InvalidThickness(temp As String)
         Dim input = Path.Combine(temp, "invalid-thickness.dxf")
         File.WriteAllText(input, Doc(RectXY(0, 0, 100, 60), Label(50, 30, "Bad", "QUANTITY=1\PPART_NAME=Bad\PTHICKNESS=abc")))
@@ -186,6 +218,35 @@ Module PartRulesRegression
         If files.Count <> 1 OrElse Path.GetFileName(Path.GetDirectoryName(files(0))) <> "Paksuseta" Then Throw New Exception("Paksuseta positsioon peab minema kausta Paksuseta")
         d = Load(temp, PositionFixture("Pos 2 - 4 pcs S=0", ""))
         If d.Parts(0).Status = "Valmis" Then Throw New Exception("Vigane paksus (S=0) ei tohi saada paksuseta detailiks")
+    End Sub
+
+    ' Väärtus märksõnast järgmisel real (MTEXT \P, ka tühja rea või tühikute järel) on paksus nagu 1.3.0-s. Tühi on märksõna ainult siis,
+    ' kui talle ei järgne arv: rea lõpus, teksti lõpus või enne järgmist välja ("Paksuseta"). Arvuna algav vigane väärtus jääb veaks.
+    Private Sub ThicknessOnNextLine(temp As String)
+        Dim input = Path.Combine(temp, "thickness-next-line.dxf")
+        Dim labelCases As New List(Of (Text As String, Thickness As String)) From {
+            ("QUANTITY=2\PPART_NAME=N1\PTHICKNESS=\P5", "5"),
+            ("QUANTITY=2\PPART_NAME=N2\PPAKSUS:\P5 mm", "5"),
+            ("QUANTITY=2\PPART_NAME=N3\PTHICKNESS= \P\P 2,5", "2.5"),
+            ("PART_NAME=N4\PTHICKNESS=\PQUANTITY=2", Nothing),
+            ("QUANTITY=2\PPART_NAME=N5\PTHICKNESS=", Nothing),
+            ("PART_NAME=N6\PTHICKNESS=\PMATERIAL=S355\PQUANTITY=2", Nothing)}
+        For Each c In labelCases
+            File.WriteAllText(input, Doc(RectXY(0, 0, 100, 60), Label(50, 30, "N", c.Text)))
+            Dim p = New DxfSorter.Drawing(input).Parts(0)
+            If p.Status <> "Valmis" OrElse p.Quantity <> 2 OrElse Not String.Equals(p.Thickness, c.Thickness, StringComparison.Ordinal) Then Throw New Exception("Sildirežiim '" & c.Text & "': oodati Valmis, kogus 2, paksus " & If(c.Thickness, "puudub") & "; sai " & p.Status & "/" & p.Quantity & "/" & If(p.Thickness, "puudub"))
+        Next
+        File.WriteAllText(input, Doc(RectXY(0, 0, 100, 60), Label(50, 30, "N7", "QUANTITY=2\PPART_NAME=N7\PTHICKNESS=\P5x")))
+        If Not New DxfSorter.Drawing(input).Parts(0).Status.StartsWith("Paksus on vigane", StringComparison.Ordinal) Then Throw New Exception("Järgmisel real vigane arv (5x) on vigane paksus nagu samal real")
+        Dim positionCases As New List(Of (Text As String, Thickness As String)) From {
+            ("Pos 2 - 2TK\PTHICKNESS=\P5", "5"),
+            ("Pos 2 - 2TK\PPAKSUS:\P5 mm", "5"),
+            ("Pos 2\PTHICKNESS=\PQUANTITY=2", Nothing),
+            ("Pos 2 - 2TK\PTHICKNESS=", Nothing)}
+        For Each c In positionCases
+            Dim p = Load(temp, PositionFixture(c.Text, "")).Parts(0)
+            If p.Status <> "Valmis" OrElse p.Name <> "2" OrElse p.Quantity <> 2 OrElse Not String.Equals(p.Thickness, c.Thickness, StringComparison.Ordinal) Then Throw New Exception("Tabelirežiim '" & c.Text & "': oodati Valmis, kogus 2, paksus " & If(c.Thickness, "puudub") & "; sai " & p.Status & "/" & p.Quantity & "/" & If(p.Thickness, "puudub"))
+        Next
     End Sub
 
     ' ---- J5: toetamata objektid ----

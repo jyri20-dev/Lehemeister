@@ -27,13 +27,27 @@ Public Partial Class Drawing
         Return PlainText(String.Concat(e.Data.Where(Function(item) item.Code = 1 OrElse item.Code = 3).Select(Function(item) item.Value)))
     End Function
     Public Shared Function HasDetailLabels(filename As String) As Boolean
-        Dim document = DxfStructureCheck.Load(filename)
-        If document Is Nothing Then Throw New InvalidDataException("DXF ei ole CAD-lugejaga loetav.")
+        Dim document As netDxf.DxfDocument
+        Try
+            document = DxfStructureCheck.Load(NetDxfInput(ReadInputBytes(filename)))
+        Catch ex As netDxf.IO.DxfVersionNotSupportedException
+            document = Nothing
+        End Try
+        If document Is Nothing Then Return ExtractorFindsLabels(filename)
         Dim labels = document.Entities.Texts.Select(Function(item) item.Value).Concat(document.Entities.MTexts.Select(Function(item) item.Value))
         Return labels.Any(Function(value)
                               Dim text = PlainText(value).Normalize(System.Text.NormalizationForm.FormC)
                               Return text.Contains("PART_NAME", StringComparison.OrdinalIgnoreCase) OrElse PositionPattern.IsMatch(text)
                           End Function)
+    End Function
+    ' netDxf ei loe kõike, mida eraldaja loeb (ainult ENTITIES-sektsiooniga või R12 DXF, tundmatu koodilehe nimi; 1.0.5 avas need
+    ' peaaknas): siis otsib silte eraldaja ise. Siltideta joonis annab endise teate, sest puhastaja loeb samuti netDxf-iga.
+    Private Shared Function ExtractorFindsLabels(filename As String) As Boolean
+        Try
+            Return New Drawing(filename).Parts.Count > 0
+        Catch ex As InvalidDataException When ex.Message.StartsWith("Ei leitud ", StringComparison.Ordinal)
+            Throw New InvalidDataException("DXF ei ole CAD-lugejaga loetav.", ex)
+        End Try
     End Function
     Private Shared Function TryParseThickness(text As String, ByRef thickness As String) As Boolean
         thickness = Nothing

@@ -29,7 +29,9 @@ Module Regression
                     Catch ex As IOException
                         If Not ex.Message.Contains("Sulge joonis") OrElse ex.InnerException Is Nothing Then Throw
                     End Try
-                    For Each check In New Action() {Sub() DxfSorter.DxfPreparation.Describe(input), Sub() DxfSorter.DxfPreparation.NeedsNormalization(input)}
+                    ' Peaaken vaatab enne lugemist DWG-sisu (IsDwgFile) ja silte (HasDetailLabels): lukus .dxf annab sama teate "Sulge joonis …".
+                    If DxfSorter.Drawing.IsDwgFile(input) Then Throw New Exception("Lukustatud DXF ei ole DWG")
+                    For Each check In New Action() {Sub() DxfSorter.DxfPreparation.Describe(input), Sub() DxfSorter.DxfPreparation.NeedsNormalization(input), Sub() DxfSorter.Drawing.HasDetailLabels(input)}
                         Try
                             check()
                             Throw New Exception("Lukustatud faili ettevalmistuse kontroll peab andma arusaadava vea")

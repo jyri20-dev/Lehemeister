@@ -60,6 +60,18 @@ Public Partial Class Drawing
         Return result
     End Function
 
+    ' Peaakna siltide otsing (HasDetailLabels) loeb faili netDxf-iga: see saab sama päise nagu eraldaja eksport (NetDxfSource), et
+    ' iga koodileht, mida eraldaja loeb (DOS866, BIG5, MACINTOSH jt), jõuaks eraldajasse. Binaarne fail ja tundmatu koodileht jäävad muutmata.
+    Friend Shared Function NetDxfInput(bytes As Byte()) As Byte()
+        If BinaryDxf.IsBinary(bytes) Then Return bytes
+        Dim header = Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 262144))
+        Dim headerEnd = header.IndexOf("ENDSEC", StringComparison.Ordinal)
+        If headerEnd >= 0 Then header = header.Substring(0, headerEnd)
+        Dim page = CodePageHeader.Match(header)
+        Dim pageEncoding = If(page.Success, FindCodePage(page.Groups(1).Value.Trim()), Nothing)
+        Return If(pageEncoding Is Nothing, bytes, NetDxfSource(bytes, pageEncoding.CodePage))
+    End Function
+
     ' Vigase rea lühend veateate jaoks: kontrollmärgid asendatakse ja pikkus piiratakse.
     Private Shared Function Shorten(line As String) As String
         Dim text = Regex.Replace(line.Trim(), "[\x00-\x1F]", "?")
@@ -84,11 +96,16 @@ Public Partial Class Drawing
 
     ' Faili sisu järgi (mitte laiendi järgi): kas fail on DWG. Peaaken suunab sellise faili DWG-teele ka siis, kui laiend on .dxf.
     Public Shared Function IsDwgFile(path As String) As Boolean
-        Using input As New FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
-            Dim head(5) As Byte
-            Dim read = input.Read(head, 0, head.Length)
-            Return read = head.Length AndAlso IsDwg(head)
-        End Using
+        Try
+            Using input As New FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
+                Dim head(5) As Byte
+                Dim read = input.Read(head, 0, head.Length)
+                Return read = head.Length AndAlso IsDwg(head)
+            End Using
+        Catch ex As IOException
+            ' Lukus või puuduv fail ei ole tuvastatav DWG: lugeja (ReadInputBytes) annab seejärel arusaadava teate ("Sulge joonis …").
+            Return False
+        End Try
     End Function
 
     ' $DWGCODEPAGE väärtusele (ANSI_1251, DOS866, BIG5, 8859_5 jt) vastav kodeering või Nothing, kui koodilehte ei tunta.

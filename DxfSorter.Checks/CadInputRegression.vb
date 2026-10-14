@@ -55,11 +55,12 @@ Module CadInputRegression
             Check("käsitsi kokku pandud binaarne DXF (R12, 1-baidine grupikood ja 255 laiendus)", Sub() HandMadeBinary(False))
             Check("kärbitud binaarne DXF annab eestikeelse teate", AddressOf TruncatedBinary)
             Check("binaarne DXF peaakna teel: ettevalmistust ei vaja, sildid leitakse", AddressOf BinaryMainWindowRoute)
+            Check("ainult ENTITIES-sektsiooniga ja R12 DXF peaakna teel: sildid leiab eraldaja", AddressOf MinimalDxfMainWindowRoute)
         Finally
             Directory.Delete(temp, True)
         End Try
         If failures.Count > 0 Then Throw New Exception("DWG, binaarse DXF ja koodilehtede kontrollid ebaõnnestusid (" & failures.Count & "):" & vbLf & String.Join(vbLf, failures))
-        Console.WriteLine("PASS: DWG (AC1018 ANSI_1250-1257, AC1024, AC1027, AC1032) NativeDwgConversioni kaudu ja binaarne DXF annavad sama tulemuse mis ASCII DXF; koodilehed (1250-1258, 874, 932, 936, 949, 950, DOS866, BIG5, GB2312, KSC5601 jt) loevad nimed ja salvestavad; .dxf nimega DWG tuvastatakse sisu järgi.")
+        Console.WriteLine("PASS: DWG (AC1018 ANSI_1250-1257, AC1024, AC1027, AC1032) NativeDwgConversioni kaudu ja binaarne DXF annavad sama tulemuse mis ASCII DXF; koodilehed (1250-1258, 874, 932, 936, 949, 950, DOS866, BIG5, GB2312, KSC5601, JOHAB jt) suunatakse peaaknas eraldajasse, loevad nimed ja salvestavad; .dxf nimega DWG tuvastatakse sisu järgi; ainult ENTITIES-sektsiooniga ja R12 DXF jõuavad peaaknas eraldajasse.")
     End Sub
 
     Private Sub Check(name As String, test As Action)
@@ -453,7 +454,7 @@ Module CadInputRegression
                 ("ANSI_1255", 1255, "חלק-1"), ("ANSI_1256", 1256, "قطعة-1"), ("ANSI_1257", 1257, "Šaht-ž1"), ("ANSI_1258", 1258, "Tám-ơ1"),
                 ("ANSI_874", 874, "ชิ้นงาน-1"), ("ANSI_932", 932, "部品-ソ表1"), ("ANSI_936", 936, "零件-1"), ("ANSI_949", 949, "부품-1"), ("ANSI_950", 950, "鋼板-1"),
                 ("DOS866", 866, "Деталь-1"), ("DOS437", 437, "ÇüéÅ-1"), ("DOS852", 852, "Łódź-ą1"), ("BIG5", 950, "鋼板-1"), ("GB2312", 936, "零件-1"), ("KSC5601", 949, "부품-1"),
-                ("8859_5", 28595, "Деталь-1"), ("8859_2", 28592, "Łódź-ą1"), ("ISO8859-15", 28605, "Õäöü€-1"), ("MACINTOSH", 10000, "Õäöü-1")}
+                ("8859_5", 28595, "Деталь-1"), ("8859_2", 28592, "Łódź-ą1"), ("ISO8859-15", 28605, "Õäöü€-1"), ("MACINTOSH", 10000, "Õäöü-1"), ("JOHAB", 1361, "부품-1")}
     End Function
 
     ' ACadSharp kirjutab R2004 DXF-i; ASCII-märgendiga kirjutatud nimi ja koodilehe väärtus asendatakse soovitud koodilehe baitidega.
@@ -470,6 +471,8 @@ Module CadInputRegression
 
     Private Sub LegacyPageExport(pageName As String, pageNumber As Integer, name As String)
         Dim source = WriteFile("legacy-" & pageName & ".dxf", LegacyDxf(pageName, pageNumber, name))
+        ' Peaaken (LoadDrawing) suunab joonise eraldajasse siltide otsinguga (HasDetailLabels): see peab lugema iga koodilehte, mida eraldaja loeb.
+        If Not DxfSorter.Drawing.HasDetailLabels(source) OrElse DxfSorter.DxfPreparation.NeedsPreparationForExtraction(source) Then Throw New Exception("Peaaken peab koodilehega " & pageName & " joonise suunama eraldajasse")
         Dim d As New DxfSorter.Drawing(source)
         If d.Parts.Count <> 1 OrElse d.Parts(0).Name <> name OrElse d.Parts(0).Quantity <> 2 OrElse d.Parts(0).Thickness <> "5" OrElse d.Parts(0).Status <> "Valmis" OrElse d.Parts(0).EntityCount <> 5 Then Throw New Exception("Detail peab tuvastuma nimega " & name & ": " & Describe(d))
         If d.Warnings.Count <> 0 Then Throw New Exception("Hoiatust ei tohi olla: " & d.Warnings(0))
@@ -501,6 +504,33 @@ Module CadInputRegression
         If DxfSorter.DxfPreparation.NeedsPreparationForExtraction(stem & "-b.dxf") Then Throw New Exception("Binaarne DXF lihtsate detailidega ei vaja CAD-ettevalmistust")
         If Not DxfSorter.Drawing.HasDetailLabels(stem & "-b.dxf") Then Throw New Exception("Binaarse DXF-i PART_NAME sildid peavad leiduma")
         AssertParts(New DxfSorter.Drawing(stem & "-b.dxf"), {"Route-1", "Route-2"}, "binaarne DXF peaakna teel")
+    End Sub
+
+    ' Struktuurilt minimaalne DXF (ainult ENTITIES, ka R12 päisega) on netDxf-ile loetamatu, eraldajale mitte (1.0.5 avas selle peaaknas):
+    ' siltide otsing kasutab siis eraldajat. Siltideta minimaalne DXF annab endise teate, sest ka puhastaja loeb netDxf-iga.
+    Private Sub MinimalDxfMainWindowRoute()
+        Dim n = Function(value As Double) value.ToString(CultureInfo.InvariantCulture)
+        Dim body As New List(Of String) From {"0", "SECTION", "2", "ENTITIES"}
+        Dim corners = {(0.0, 0.0), (100.0, 0.0), (100.0, 60.0), (0.0, 60.0)}
+        For k = 0 To 3
+            body.AddRange({"0", "LINE", "8", "0", "10", n(corners(k).Item1), "20", n(corners(k).Item2), "11", n(corners((k + 1) Mod 4).Item1), "21", n(corners((k + 1) Mod 4).Item2)})
+        Next
+        Dim label = {"0", "MTEXT", "8", "0", "10", "20", "20", "20", "1", "PART_NAME=Min-1\PQUANTITY=2\PTHICKNESS=5"}
+        Dim ending = {"0", "ENDSEC", "0", "EOF"}
+        Dim r12Header = {"0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1009", "0", "ENDSEC"}
+        For Each sample In {(Name:="ainult ENTITIES", Lines:=body.Concat(label).Concat(ending).ToArray()), (Name:="R12 päisega", Lines:=r12Header.Concat(body).Concat(label).Concat(ending).ToArray())}
+            Dim source = WriteFile("minimal-" & sample.Lines.Length & ".dxf", Encoding.ASCII.GetBytes(String.Join(vbCrLf, sample.Lines) & vbCrLf))
+            If Not DxfSorter.Drawing.HasDetailLabels(source) OrElse DxfSorter.DxfPreparation.NeedsPreparationForExtraction(source) Then Throw New Exception(sample.Name & ": peaaken peab joonise suunama eraldajasse")
+            Dim d As New DxfSorter.Drawing(source)
+            If d.Parts.Count <> 1 OrElse d.Parts(0).Name <> "Min-1" OrElse d.Parts(0).Quantity <> 2 OrElse d.Parts(0).Thickness <> "5" OrElse d.Parts(0).Status <> "Valmis" Then Throw New Exception(sample.Name & ": detail peab tuvastuma: " & Describe(d))
+        Next
+        Dim plain = WriteFile("minimal-plain.dxf", Encoding.ASCII.GetBytes(String.Join(vbCrLf, body.Concat(ending)) & vbCrLf))
+        Try
+            DxfSorter.Drawing.HasDetailLabels(plain)
+        Catch ex As InvalidDataException When ex.Message = "DXF ei ole CAD-lugejaga loetav."
+            Return
+        End Try
+        Throw New Exception("Siltideta minimaalne DXF peab andma teate 'DXF ei ole CAD-lugejaga loetav.' (puhastaja ei loe seda)")
     End Sub
 
     ' Tüübitud grupid: Short = 16 bitti, Integer = 32 bitti, Long = 64 bitti, Double, Boolean = 1 bait, Byte() = andmeplokk, String.

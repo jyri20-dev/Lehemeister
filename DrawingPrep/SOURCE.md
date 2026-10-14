@@ -3,9 +3,8 @@
 Calculaatori 2.7.27 joonisepuhastaja kood (Calculaatori repo, commit `bb7107b`). Põhjus ja ülesehitus: [../docs/drawingprep-kavand.md](../docs/drawingprep-kavand.md).
 
 Reeglid:
-- Faili muudetakse ainult koos kontrolliga (`DrawingPrep.Regression` või `DxfSorter.Checks --prep-checks`) ja muudatuse kirjeldusega allpool.
-- Muudetud faili veerg „Muudetud“ muuda enne `ei` → `jah (Mx)` (või `(Tx)`) ja kirjelda muudatus allpool jaotises „Muudatused Calculaatori koodis“. Alles siis: `./DrawingPrep/Test-DrawingPrepSource.ps1 -Update` (PowerShell 5.1 või 7). Skript keeldub (exit 1, tabelit ei kirjutata), kui „ei“-rea fail on muutunud, või kui tabeli fail puudub või failil pole tabelis rida. CI kontrollib räsid igal push'il.
-- Uue faili korral lisa tabelisse rida räsiga `-` ja jooksuta siis `-Update`. Tabelis peavad olema kõik teegi ja testide `.cs`- ja `.csproj`-failid ning kõik `examples/` failid.
+- Põhikoht on Calculaator (kasutaja otsus 14.10.2026). Korrastajas ei muudeta teegi faile (`DrawingPrep.Core`) ega Calculaatorist tulnud teste; vajadused ja vead saadetakse Calculaatori arendajale (vt `../AGENTS.md`).
+- Ainus lubatud muudatus on sünkroonimise commit: failid kopeeritakse uuest Calculaatori versioonist muutmata kujul, tabel ja lähte-commit uuendatakse ning `./DrawingPrep/Test-DrawingPrepSource.ps1 -CalculaatorRepo <Calculaatori repo>` peab läbima. Kuni Calculaatoris on konksud (etapp E4), kehtivad allpool kirjeldatud muudatused M1–M3 ning testide T1–T5 ja P1.
 - Räsi = SHA256 faili sisust, millest on eemaldatud CR (reavahetuse kujust sõltumatu).
 
 ## Failid

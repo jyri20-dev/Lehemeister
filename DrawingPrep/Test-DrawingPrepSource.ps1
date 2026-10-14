@@ -5,10 +5,8 @@
   Tabelis on .cs-failid, mõlemad .csproj-failid ja examples/ all olev näidisjoonis. Fail, mida tabelis ei ole, on viga.
   Töötab nii Windows PowerShell 5.1 kui pwsh 7-ga.
 .PARAMETER Update
-  Arvutab räsid uuesti ja kirjutab need SOURCE.md tabelisse. Kasuta ainult koos muudatuse kirjeldusega SOURCE.md-s.
-  Keeldub (exit 1, tabelit ei kirjutata), kui "ei"-rea fail on muutunud: muuda veerg "jah (Mx)"-ks ja kirjelda muudatus
-  jaotises "Muudatused Calculaatori koodis", alles siis -Update. Keeldub ka siis, kui tabeli fail puudub või failil pole tabelis rida
-  (uue faili korral lisa tabelisse rida räsiga `-`).
+  Arvutab räsid uuesti ja kirjutab need SOURCE.md tabelisse. Ainult sünkroonimise commit'is (uus Calculaatori versioon),
+  pärast seda kui SOURCE.md lähte-commit ja read on uuendatud. Korrastajas teegi faile ei muudeta (vt AGENTS.md).
 .PARAMETER CalculaatorRepo
   Calculaatori git-repo. Kui antud, kontrollitakse ka, et "ei"-ridade failid on samad mis lähte-commit'is.
 #>
@@ -57,7 +55,7 @@ foreach ($row in $rows) {
     if ($Update) {
         if ($changed -and $row.Kind -eq 'ei' -and $row.Hash -ne '-') {
             # "ei" tähendab "sama mis Calculaatoris": räsi vaikne ümberarvutus peidaks muudetud faili.
-            $failures.Add("$($row.Path): tabelis on 'ei', aga fail on muutunud: muuda veerg 'jah (Mx)'-ks ja kirjelda muudatus SOURCE.md jaotises 'Muudatused Calculaatori koodis', alles siis -Update")
+            $failures.Add("$($row.Path): tabelis on 'ei', aga fail erineb SOURCE.md räsist. Korrastajas teegi faile ei muudeta (põhikoht on Calculaator, vt AGENTS.md): taasta fail või tee sünkroonimise commit uuest Calculaatori versioonist")
         } elseif ($changed) {
             $lines[$row.Index] = $lines[$row.Index] -replace '`([0-9a-f]{64}|-)`', ('`' + $hash + '`')
             $updated.Add($row.Path)

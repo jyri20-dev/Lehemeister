@@ -173,6 +173,7 @@ jobs:
           $outputFolder = Join-Path '${{ runner.temp }}' 'clean-ui-output'
           # Mõõtkava hoiatuse haru: 1:6 joonis sammust "Check DrawingPrep from Visual Basic".
           $scaleFixture = Join-Path '${{ runner.temp }}' 'prep-fixtures/scale6.dxf'
+          if (-not (Test-Path -LiteralPath $scaleFixture)) { throw 'prep-fixtures puudub: vaata sammu Check DrawingPrep from Visual Basic' }
           $arguments = '--clean-smoke-test "' + $inputFile + '" "' + $outputFolder + '" "' + $scaleFixture + '"'
           $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(120000)) {

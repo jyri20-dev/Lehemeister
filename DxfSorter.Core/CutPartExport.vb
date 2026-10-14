@@ -138,7 +138,7 @@ Public NotInheritable Class CutPartExport
         info.AreaMm2 = area
         info.WidthMm = (points.Max(Function(p) p.X) - origin.X) * s
         info.HeightMm = (points.Max(Function(p) p.Y) - origin.Y) * s
-        AddMarkings(document, request.Rings(outer), items, map, origin, s, info)
+        AddMarkings(document, request.Rings(outer), request.Rings, items, map, origin, s, info)
         Dim bytes As Byte()
         Using buffer As New MemoryStream()
             If Not document.Save(buffer, False) Then Throw New IOException("DXF-i koostamine ebaõnnestus: " & target)
@@ -165,7 +165,10 @@ Public NotInheritable Class CutPartExport
     End Function
 
     ' Valitud vaate (välisäär) sees olevad lõikesse mitte kuuluvad objektid kihi rolli järgi: BEND, ANNOTATION või välja (loendatakse).
-    Private Shared Sub AddMarkings(document As DxfDocument, outer As IReadOnlyList(Of Vector2), items As IReadOnlyList(Of SourceItem), map As ExactContourMap, origin As Vector2, s As Double, info As CutPartFile)
+    ' Lõikes on ka objekt, mille kõik punktid on mõne valitud rõnga peal (ka teise detaili oma): lähendatud kontuuri algobjekt (SPLINE,
+    ' mitteringikujuline ELLIPSE, silutud polüjoon, vasteta lõik), mida ExactContours UsedItems-iga ei seo. See ei ole välja jäetud ega
+    ' painutus- või märgistusjoon (muidu läheks see lõikejoone peale kihile BEND või ANNOTATION).
+    Private Shared Sub AddMarkings(document As DxfDocument, outer As IReadOnlyList(Of Vector2), rings As IReadOnlyList(Of IReadOnlyList(Of Vector2)), items As IReadOnlyList(Of SourceItem), map As ExactContourMap, origin As Vector2, s As Double, info As CutPartFile)
         Dim bend As Layer = Nothing, annotation As Layer = Nothing
         Dim matrix As New Matrix3(s, 0, 0, 0, s, 0, 0, 0, s)
         Dim shift As New Vector3(-origin.X * s, -origin.Y * s, 0)
@@ -175,6 +178,7 @@ Public NotInheritable Class CutPartExport
             If samples Is Nothing OrElse samples.Count = 0 OrElse Not samples.All(Function(p) InsideOrOn(outer, p)) Then Continue For
             Dim role = CutPartLayers.Role(item.Layer)
             If role = CutPartRole.Excluded Then Continue For
+            If rings.Any(Function(candidate) samples.All(Function(p) OnRing(candidate, p))) Then Continue For
             If role = CutPartRole.Cut Then
                 info.UnclassifiedEntities += 1
                 Continue For
@@ -259,7 +263,11 @@ Public NotInheritable Class CutPartExport
 
     ' Sees või kontuuril (kuni ExactContours.Tolerance): painutusjoone otsad on välisäärel.
     Private Shared Function InsideOrOn(ring As IReadOnlyList(Of Vector2), p As Vector2) As Boolean
-        If Inside(ring, p) Then Return True
+        Return Inside(ring, p) OrElse OnRing(ring, p)
+    End Function
+
+    ' Rõnga peal: lähima lõiguni kuni ExactContours.Tolerance + teegi kõõluviga (kõvera punkt on teegi kõõlust nii kaugel).
+    Private Shared Function OnRing(ring As IReadOnlyList(Of Vector2), p As Vector2) As Boolean
         For i = 0 To ring.Count - 1
             Dim a = ring(i), b = ring((i + 1) Mod ring.Count)
             Dim dx = b.X - a.X, dy = b.Y - a.Y, length2 = dx * dx + dy * dy

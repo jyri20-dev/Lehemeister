@@ -20,6 +20,7 @@ Module CutPartExportRegression
         Check("Eksport: olemasolevat faili üle ei kirjutata, vale failide arv keelatakse", AddressOf ExportRefusals)
         Check("Eksport: SPLINE kontuur kirjutatakse polüjoonena ja märgitakse", AddressOf ExportApproximation)
         Check("Eksport: plokina detail, ploki painutus BEND ja märgistus ANNOTATION", AddressOf ExportBlockPart)
+        Check("Eksport: lähendatud kontuuri algobjekt (SPLINE, ELLIPSE) ei ole välja jäetud ega BEND/ANNOTATION", AddressOf ExportApproximatedSources)
     End Sub
 
     Private Function RowFor(path As String) As DxfSorter.CutPartRow
@@ -159,8 +160,37 @@ Module CutPartExportRegression
         Dim result = ExportDrawing("spline", document)
         Dim info = result.Files.Single()
         Require(info.ApproximatedEdges > 0 AndAlso info.ApproximationKinds.SequenceEqual({"SPLINE"}) AndAlso info.Lines = 3, "splaini osa on lähendus (SPLINE), 3 sirget täpsed; sai " & info.ApproximatedEdges.ToString() & " " & String.Join(",", info.ApproximationKinds))
+        Require(info.UnclassifiedEntities = 0 AndAlso info.BendLines = 0 AndAlso info.AnnotationEntities = 0, "splain on lõikes, mitte välja jäetud: välja 0, BEND 0, ANNOTATION 0; sai " & info.UnclassifiedEntities.ToString() & "/" & info.BendLines.ToString() & "/" & info.AnnotationEntities.ToString())
         Dim outline = Reopen(info.Path).Entities.Polylines2D.Single()
         Require(outline.IsClosed AndAlso outline.Vertexes.All(Function(v) v.Bulge = 0) AndAlso outline.Vertexes.Count = 3 + info.ApproximatedEdges, "üks suletud polüjoon, splain sirglõikudena")
+    End Sub
+
+    ' Lähendatud kontuuri algobjekt on lõikes, mitte välja jäetud ega märgistus: SPLINE kihil Painutus (teegile tundmatu lõikekiht, siin
+    ' painutuskiht) ei lähe BEND-ile lõikejoone peale ja mitteringikujuline ELLIPSE-auk lõikekihil ei ole välja jäetute hulgas. Päris
+    ' painutusjoon samal kihil ja lahtine joon lõikekihil loetakse edasi. Fail kirjutatakse ajutisse kausta (väljundkausta failide arv ei muutu).
+    Private Sub ExportApproximatedSources()
+        Dim document As New DxfDocument()
+        Dim painutus As New Tables.Layer("Painutus")
+        document.Entities.Add(New Line(New Vector3(0, 0, 0), New Vector3(80, 0, 0)))
+        document.Entities.Add(New Line(New Vector3(80, 0, 0), New Vector3(80, 40, 0)))
+        document.Entities.Add(New Line(New Vector3(0, 40, 0), New Vector3(0, 0, 0)))
+        document.Entities.Add(New Spline(New List(Of Vector3) From {New Vector3(80, 40, 0), New Vector3(60, 60, 0), New Vector3(20, 20, 0), New Vector3(0, 40, 0)}, Nothing, 3, False) With {.Layer = painutus})
+        document.Entities.Add(New Ellipse(New Vector3(40, 15, 0), 20, 10))
+        document.Entities.Add(New Line(New Vector3(70, 0, 0), New Vector3(70, 40, 0)) With {.Layer = painutus})
+        document.Entities.Add(New Line(New Vector3(10, 5, 0), New Vector3(20, 5, 0)))
+        Dim drawingFile = Path.Combine(temp, "approximated.dxf")
+        document.DrawingVariables.InsUnits = Units.DrawingUnits.Millimeters
+        document.Save(drawingFile)
+        Dim row = RowFor(drawingFile)
+        Require(row.CanExport, "lähendus: rida peab olema eksporditav, sai " & row.Level.ToString() & " " & row.Status)
+        Dim info = DxfSorter.CutPartExport.Export(row.ToRequest({Path.Combine(temp, "approximated-out", "approximated_detail.dxf")})).Single()
+        Require(info.Lines = 3 AndAlso info.Holes = 1 AndAlso info.ApproximationKinds.SequenceEqual({"ELLIPSE", "SPLINE"}), "3 täpset sirget, 1 auk, lähendus ELLIPSE ja SPLINE; sai " & info.Lines.ToString() & "/" & info.Holes.ToString() & " " & String.Join(",", info.ApproximationKinds))
+        Require(info.BendLines = 1 AndAlso info.AnnotationEntities = 0 AndAlso info.UnclassifiedEntities = 1, "BEND 1 (ainult päris painutusjoon), ANNOTATION 0, välja 1 (ainult lahtine joon); sai " & info.BendLines.ToString() & "/" & info.AnnotationEntities.ToString() & "/" & info.UnclassifiedEntities.ToString())
+        Dim reopened = Reopen(info.Path)
+        Dim byLayer = reopened.Entities.All.GroupBy(Function(e) e.Layer.Name).ToDictionary(Function(g) g.Key, Function(g) g.Count())
+        Require(byLayer.Count = 2 AndAlso byLayer("CUT") = 2 AndAlso byLayer("BEND") = 1, "kihid CUT 2, BEND 1; sai " & String.Join(", ", byLayer.Select(Function(p) p.Key & "=" & p.Value.ToString())))
+        Dim bend = reopened.Entities.Lines.Single(Function(l) l.Layer.Name = "BEND")
+        Require(Near(bend.StartPoint.X, 70, 0.000001) AndAlso Near(bend.EndPoint.X, 70, 0.000001), "BEND-il on päris painutusjoon x = 70, mitte splain")
     End Sub
 
     ' Plokina joonistatud detail: lõikesse lähevad ainult ploki välisääre jooned, sama ploki painutusjoon (kiht BEND) ja märgistus (kiht MARK)

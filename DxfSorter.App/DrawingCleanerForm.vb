@@ -450,6 +450,7 @@ Public Class DrawingCleanerForm
         Await AnalyzeFilesAsync(False)
         If plans(0).Removed("Tekst") <> 0 Then Throw New InvalidOperationException("Tekstide eemaldamise valik peab toimima.")
         If scaleFixture IsNot Nothing Then Await CheckDimensionWarningAsync(scaleFixture)
+        If scaleFixture IsNot Nothing Then Await ViewChoiceForm.RunSmokeTestAsync(Me, Path.Combine(Path.GetDirectoryName(scaleFixture), "three-views.dwg"), folder)
     End Function
 
     ' Hoiatuse haru: 1:6 joonis (DrawingPrep --write-prep-fixtures scale6.dxf), mille mõõdud "Eemalda mõõdud" eemaldaks.

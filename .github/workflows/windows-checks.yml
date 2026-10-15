@@ -205,7 +205,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cleaner-preview
-          path: ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
+          path: |
+            ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
+            ${{ runner.temp }}/clean-ui-output/vaate-valik.png
       - name: Test contour repair Windows form and repaired sample
         if: ${{ !cancelled() }}
         shell: pwsh

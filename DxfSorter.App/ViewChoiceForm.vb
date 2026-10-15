@@ -58,7 +58,11 @@ Friend Class ViewChoiceForm
         sheet.Result = result
         AddHandler list.DrawItem, AddressOf DrawCard
         AddHandler list.SelectedIndexChanged, Sub() ShowSelected()
-        AddHandler list.DoubleClick, Sub() If list.SelectedIndex >= 0 Then Accept()
+        ' Topeltklõps kinnitab ainult kaardil: loendi tühjal alal (viimase kaardi all) ei kinnitata parajasti valitud vaadet.
+        AddHandler list.MouseDoubleClick, Sub(sender, e)
+                                              Dim card = list.IndexFromPoint(e.Location)
+                                              If e.Button = MouseButtons.Left AndAlso card <> ListBox.NoMatches AndAlso card = list.SelectedIndex AndAlso list.GetItemRectangle(card).Contains(e.Location) Then Accept()
+                                          End Sub
         AddHandler confirm.Click, Sub() Accept()
         ' Varem valitud vaade avaneb valituna; muidu ei ole midagi valitud, et kinnitus oleks operaatori tegu.
         If result.ViewChosenByOperator AndAlso result.ActiveView >= 0 AndAlso result.ActiveView < list.Items.Count Then list.SelectedIndex = result.ActiveView

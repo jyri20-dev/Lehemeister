@@ -62,6 +62,11 @@ Friend Class CutPartPanel
         For Each column In {("Olek", 40), ("Fail", 170), ("Allika laius", 70), ("Mõõtkava ×", 70), ("Tegelik laius mm", 80), ("Suurus mm", 90), ("Detaile", 50), ("Tulemus", 330)}
             grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column.Item1, .HeaderText = column.Item1, .FillWeight = column.Item2, .ReadOnly = column.Item1 <> "Mõõtkava ×" AndAlso column.Item1 <> "Tegelik laius mm"})
         Next
+        ' Tabelit ei sordita: tabeli rida i on rows(i) (linnuke, mõõtkava, laius, vaate valik). Päise klõpsuga sorditud tabelis läheks operaatori
+        ' muudatus teise faili külge ja RefreshRows kirjutaks read vaikselt tagasi algjärjekorda.
+        For Each gridColumn As DataGridViewColumn In grid.Columns
+            gridColumn.SortMode = DataGridViewColumnSortMode.NotSortable
+        Next
         grid.Columns("Olek").DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter
         grid.Columns("Tulemus").DefaultCellStyle.WrapMode = DataGridViewTriState.True
         AddHandler grid.CellBeginEdit, AddressOf BeginEdit
@@ -112,6 +117,33 @@ Friend Class CutPartPanel
     Friend Sub SetMarkAll(value As Boolean)
         markAll.Checked = value
     End Sub
+
+    ' Akna test: sorditavate veergude nimed (peab olema tühi).
+    Friend Function SortableColumns() As List(Of String)
+        Return grid.Columns.Cast(Of DataGridViewColumn)().Where(Function(c) c.SortMode <> DataGridViewColumnSortMode.NotSortable).Select(Function(c) c.Name).ToList()
+    End Function
+
+    ' Akna test: operaator liigub tabelis rea mõõtkava ja tegeliku laiuse lahtrist läbi midagi sisestamata (CurrentCell nagu klõps või Tab:
+    ' muutmine algab ja lõpeb tabeli enda sündmustega CellBeginEdit/CellEndEdit). Tagastab nende lahtrite lõppenud muutmiste arvu, et test
+    ' ei läbiks tühjalt.
+    Friend Function PassThroughEditCells(index As Integer) As Integer
+        Dim ended = 0
+        Dim onEnd As DataGridViewCellEventHandler = Sub(sender, e)
+                                                        Dim edited = grid.Columns(e.ColumnIndex).Name
+                                                        If e.RowIndex = index AndAlso (edited = "Mõõtkava ×" OrElse edited = "Tegelik laius mm") Then ended += 1
+                                                    End Sub
+        AddHandler grid.CellEndEdit, onEnd
+        Try
+            For Each columnName In {"Mõõtkava ×", "Tegelik laius mm"}
+                grid.CurrentCell = grid.Rows(index).Cells(columnName)
+                If Not grid.IsCurrentCellInEditMode AndAlso Not grid.BeginEdit(False) Then Throw New InvalidOperationException(rows(index).Name & ": lahter '" & columnName & "' ei läinud muutmisrežiimi. " & status.Text)
+            Next
+            grid.CurrentCell = Nothing
+        Finally
+            RemoveHandler grid.CellEndEdit, onEnd
+        End Try
+        Return ended
+    End Function
 
     Private Async Function LoadCoreAsync(sources As List(Of String)) As Task
         If busy Then Return
@@ -209,10 +241,17 @@ Friend Class CutPartPanel
         End If
     End Sub
 
+    ' EditOnEnter: muutmine algab juba lahtrisse klõpsamisel või Tabiga liikumisel ja lõpeb ka muutmata (Esc, teine lahter, fookus mujale, nt
+    ' „Salvesta lõikedetailid“). Lahtri tekst on ümardatud ("0.###", "0.####"): muutmata tekst ei ole operaatori sisestus. Muidu muutuks
+    ' mitte-ümmarguse laiusega (nt 100,0002 mm) rida „Mõõtkava käsitsi“-ks, kaotaks kinnituse ja kollane rida võiks muutuda roheliseks.
     Private Sub EndEdit(sender As Object, e As DataGridViewCellEventArgs)
         Dim name = grid.Columns(e.ColumnIndex).Name
         If name <> "Mõõtkava ×" AndAlso name <> "Tegelik laius mm" Then Return
-        SetCellText(e.RowIndex, name, TryCast(grid.Rows(e.RowIndex).Cells(e.ColumnIndex).Value, String))
+        Dim text = TryCast(grid.Rows(e.RowIndex).Cells(e.ColumnIndex).Value, String)
+        Dim row = rows(e.RowIndex)
+        Dim shown = If(name = "Mõõtkava ×", row.ScaleText, row.RealWidthText)
+        If String.Equals(If(text, ""), shown, StringComparison.Ordinal) Then Return
+        SetCellText(e.RowIndex, name, text)
     End Sub
 
     ''' <summary>Operaatori mõõtkava või tegelik laius (ka akna testis). Vigane arv: rida jääb endiseks ja põhjus on olekureal.</summary>

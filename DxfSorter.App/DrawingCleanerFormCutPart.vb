@@ -83,7 +83,8 @@ Partial Class DrawingCleanerForm
     ' Akna test CI-s (--clean-smoke-test, kolmas argument = prep-fixtures\scale6.dxf; samas kaustas three-views.dwg): režiim „Lõikedetail“,
     ' failivalik selles režiimis (analüüsi ajal failivalik ja režiimi vahetus keelatud, puhastaja vana eelkontroll tühistatud), värvid ja
     ' olekud, pilt loikedetail.png, „Märgi kõik kasutatavad“ ainult roheline, vaate valik real (aken), käsitsi mõõtkava tühistab kinnituse,
-    ' salvestus koos andmefailidega ja tagasi „Puhas joonis“ (puhastaja analüüsib uued failid). Kohalikult seda ei käivitata (avab akna).
+    ' lahtrist läbi liikumine ilma sisestuseta ei muuda rida, tabelit ei saa sortida, salvestus koos andmefailidega ja tagasi „Puhas joonis“
+    ' (puhastaja analüüsib uued failid). Kohalikult seda ei käivitata (avab akna).
     Private Async Function CheckCutPartModeAsync(scaleFixture As String, folder As String) As Task
         Dim threeViews = Path.Combine(Path.GetDirectoryName(scaleFixture), "three-views.dwg")
         If Not File.Exists(threeViews) Then Throw New InvalidDataException("prep-fixtures kaustas puudub three-views.dwg: " & threeViews)
@@ -132,6 +133,19 @@ Partial Class DrawingCleanerForm
         cutPanel.SetReviewed(0, True)
         If Not views.Reviewed Then cutPanel.SetReviewed(1, True)
         If Not scale6.Reviewed OrElse Not views.Reviewed Then Throw New InvalidDataException("Mõlemad read peavad olema kinnitatavad.")
+        ' Lahtrist läbi liikumine (EditOnEnter: klõps või Tab, tabeli sündmused CellBeginEdit/CellEndEdit) ilma sisestuseta ei ole sisestus: ka
+        ' mitte-ümmarguse laiusega rida (×5 → 83,333… mm, lahtris ümardatud) jääb kinnitatuks ning laius, olek ja „Mõõtkava käsitsi“ ei muutu.
+        If Math.Round(scale6.RealWidth, 3) = scale6.RealWidth Then Throw New InvalidDataException("Testi eeldus: 1:6 rea tegelik laius pärast ×5 peab olema mitte-ümmargune, sai " & scale6.RealWidthText)
+        For i = 0 To rows.Count - 1
+            Dim cutRow = rows(i)
+            Dim before = (cutRow.RealWidth, cutRow.Reviewed, cutRow.ScaleEdited, cutRow.Level, cutRow.Status)
+            Dim ended = cutPanel.PassThroughEditCells(i)
+            Dim after = (cutRow.RealWidth, cutRow.Reviewed, cutRow.ScaleEdited, cutRow.Level, cutRow.Status)
+            If ended <> 2 OrElse Not after.Equals(before) Then Throw New InvalidDataException($"Lahtrist läbi liikumine ilma sisestuseta ei tohi rida muuta: rida {i + 1}, lõppenud muutmisi {ended}/2, enne {before}, pärast {after}")
+        Next
+        ' Päise klõps ei sordi tabelit: tabeli rida i on rows(i).
+        Dim sortable = cutPanel.SortableColumns()
+        If sortable.Count > 0 Then Throw New InvalidDataException("Lõikedetaili tabelit ei tohi päisest sortida (linnuke ja mõõtkava läheksid teise faili külge); sorditavad veerud: " & String.Join(", ", sortable))
         Await cutPanel.ExportAsync()
         Dim written = Directory.GetFiles(destination.Text, "*.dxf")
         If written.Length <> 2 OrElse written.Any(Function(path) Not File.Exists(DxfSorter.PartSidecar.PathFor(path))) Then Throw New InvalidDataException("Salvestus peab looma 2 lõikedetaili koos andmefailidega, sai " & written.Length.ToString())

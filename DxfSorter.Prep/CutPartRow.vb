@@ -374,6 +374,25 @@ Public NotInheritable Class CutPartRow
             .SheetFrame = Result.SheetFrame, .TitleBlocks = Result.TitleBlocks, .OtherViews = Math.Max(0, Result.Views.Count - 1), .Confirmed = Reviewed}
     End Function
 
+    ' Rea tekst, kui algfail muutus pärast analüüsi (ExportParts keeldub).
+    Public Const SourceChangedText As String = "Algfail muutus pärast analüüsi — analüüsi uuesti ja kinnita uuesti."
+
+    ''' <summary>Salvestab kinnitatud rea (puhastaja „Salvesta lõikedetailid“ iga rea kohta eraldi): päring (ToRequest), CutPartExport.Export ja
+    ''' tulemus reale (NoteExport). Salvestus loeb algfaili uuesti (CutPartSource), seega peab see olema sama mis analüüsi ajal
+    ''' (DrawingPrepResult.IsCurrent: suurus ja muutmisaeg): muidu kaardistataks vana analüüsi kontuurid uue faili vastu (CAD-is lisatud auk
+    ''' puuduks vaikselt) ja andmefail kannaks uue faili räsi. Muutunud, kadunud või loetamatu algfail: midagi ei kirjutata, rida on punane
+    ''' (SourceChangedText), kinnitus tühistatakse ja tagastab Nothing. Muu viga tuleb erindina; puhastaja märgib selle rea ja salvestab
+    ''' teised edasi.</summary>
+    Public Function ExportParts(targets As IReadOnlyList(Of String)) As IReadOnlyList(Of CutPartFile)
+        If Result IsNot Nothing AndAlso Not Result.IsCurrent() Then
+            SetFailure(SourceChangedText, "Algfaili suurus või muutmisaeg erineb analüüsi omast (fail muudeti, asendati või kustutati pärast analüüsi); vana analüüsi kontuure uue faili vastu ei salvestata. Vali failid uuesti ('Vali CAD / PDF…') või vaheta režiim 'Puhas joonis' ja tagasi 'Lõikedetail': muutunud fail analüüsitakse uuesti. Siis kontrolli rida ja kinnita see uuesti.")
+            Return Nothing
+        End If
+        Dim files = CutPartExport.Export(ToRequest(targets))
+        NoteExport(files)
+        Return files
+    End Function
+
     ''' <summary>Arv nagu Calculaatoris (BatchDrawingRow.ParseNumber + NumberInput.TryParse): "12,5" = "12.5", lõpus võib olla "mm", ees "×". Tühi = 0.
     ''' Tuhandeid võib rühmitada ainult tühikuga ja kolmekaupa ("1 500,5" = 1500,5); "12 5", "1 50" ja "1 2 3" on vead, mitte 125, 150 ja 123.
     ''' Vigane või negatiivne: ArgumentException.</summary>

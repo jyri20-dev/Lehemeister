@@ -304,7 +304,8 @@ Friend Class CutPartPanel
         RefreshRows()
     End Sub
 
-    ''' <summary>Salvestab kinnitatud read. Kõik sihtfailid kontrollitakse enne kirjutamist (olemasolevat üle ei kirjutata); ühe rea viga ei peata teisi.</summary>
+    ''' <summary>Salvestab kinnitatud read. Kõik sihtfailid kontrollitakse enne kirjutamist (olemasolevat üle ei kirjutata); ühe rea viga ei peata teisi.
+    ''' Rida, mille algfail muutus pärast analüüsi, jääb salvestamata (CutPartRow.ExportParts).</summary>
     Friend Function ExportAsync() As Task
         Pending = ExportCoreAsync()
         Return Pending
@@ -324,7 +325,8 @@ Friend Class CutPartPanel
                 occurrence += 1
                 unique = stem & "_joonis" & occurrence.ToString(CultureInfo.InvariantCulture)
             End While
-            Dim targets = DxfSorter.CutPartExport.FileNames(unique, row.Result.PartCount).Select(Function(n) Path.Combine(folder, n)).ToList()
+            ' Failide arv nagu CutPartExport.Export-is (GroupParts), mitte teegi PartCount: lahknemisel ei kuku rida failide arvu pärast.
+            Dim targets = DxfSorter.CutPartExport.FileNames(unique, DxfSorter.CutPartExport.GroupParts(row.Result.SelectedRings).Count).Select(Function(n) Path.Combine(folder, n)).ToList()
             For Each target In targets
                 If File.Exists(target) OrElse File.Exists(DxfSorter.PartSidecar.PathFor(target)) Then Throw New IOException("Fail on juba olemas: " & target & ". Vali uus kaust.")
             Next
@@ -336,15 +338,20 @@ Friend Class CutPartPanel
         Using operation = Diagnostics.BeginOperation("Lõikedetailide salvestamine", JsonSerializer.Serialize(jobs.Select(Function(j) New With {.source = j.Row.SourcePath, .targets = j.Targets, .scale = j.Row.Scale})))
             Try
                 For Each job In jobs
-                    Dim request = job.Row.ToRequest(job.Targets)
                     Try
-                        Dim files = Await Task.Run(Function() DxfSorter.CutPartExport.Export(request))
-                        job.Row.NoteExport(files)
+                        Dim row = job.Row, targets = job.Targets
+                        Dim files = Await Task.Run(Function() row.ExportParts(targets))
+                        If files Is Nothing Then
+                            ' Algfail muutus pärast analüüsi: rida keeldus (punane, kinnitus maas), teised read salvestatakse.
+                            Diagnostics.Warn("Lõikedetaili salvestamine", row.Name & ": " & row.Status, row.SourcePath)
+                            failed.Add(row.Name & ": " & row.Status)
+                            Continue For
+                        End If
                         saved.AddRange(files.Select(Function(f) f.Path))
                         For Each item In files.Where(Function(f) f.ApproximatedEdges > 0)
                             Dim note = Path.GetFileName(item.Path) & ": " & item.ApproximatedEdges.ToString(CultureInfo.InvariantCulture) & " lõiku polüjoonena (" & String.Join(", ", item.ApproximationKinds) & "), vt andmefail."
                             notes.Add(note)
-                            Diagnostics.Warn("Lõikedetaili lähendus", note, job.Row.SourcePath)
+                            Diagnostics.Warn("Lõikedetaili lähendus", note, row.SourcePath)
                         Next
                     Catch ex As Exception
                         Diagnostics.Record("Lõikedetaili salvestamine: " & job.Row.SourcePath, ex, job.Row.SourcePath)

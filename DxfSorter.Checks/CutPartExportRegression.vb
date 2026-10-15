@@ -21,6 +21,7 @@ Module CutPartExportRegression
         Check("Eksport: SPLINE kontuur kirjutatakse polüjoonena ja märgitakse", AddressOf ExportApproximation)
         Check("Eksport: plokina detail, ploki painutus BEND ja märgistus ANNOTATION", AddressOf ExportBlockPart)
         Check("Eksport: lähendatud kontuuri algobjekt (SPLINE, ELLIPSE) ei ole välja jäetud ega BEND/ANNOTATION", AddressOf ExportApproximatedSources)
+        Check("Eksport: algfail muutus pärast analüüsi → rida keeldub, faile ei teki, teine rida salvestub; uus analüüs salvestab", AddressOf ExportStaleSource)
     End Sub
 
     Private Function RowFor(path As String) As DxfSorter.CutPartRow
@@ -236,5 +237,47 @@ Module CutPartExportRegression
         Require(byLayer.Count = 3 AndAlso byLayer("CUT") = 1 AndAlso byLayer("BEND") = 1 AndAlso byLayer("ANNOTATION") = 1, "kihid CUT 1, BEND 1, ANNOTATION 1; sai " & String.Join(", ", byLayer.Select(Function(p) p.Key & "=" & p.Value.ToString())))
         Dim bend = reopened.Entities.Lines.Single(Function(l) l.Layer.Name = "BEND")
         Require(Near(bend.StartPoint.X, 20, 0.000001) AndAlso Near(bend.EndPoint.X, 20, 0.000001) AndAlso Near(Math.Min(bend.StartPoint.Y, bend.EndPoint.Y), 0, 0.000001) AndAlso Near(Math.Max(bend.StartPoint.Y, bend.EndPoint.Y), 40, 0.000001), "painutusjoon x = 20 servast servani (detail nullpunktis)")
+    End Sub
+
+    ' Operaator analüüsib, parandab joonise CAD-is (lisab augu) ja salvestab kohe, ilma uue analüüsita. Salvestus loeb algfaili uuesti
+    ' (CutPartSource): vana analüüsi kontuurid kaardistataks uue faili vastu, lisatud auk puuduks väljundist vaikselt ja andmefail kannaks uue
+    ' faili räsi. Puhastaja salvestab iga rea CutPartRow.ExportParts-iga: muutunud algfailiga rida keeldub (punane, kinnitus maas, põhjus reas),
+    ' faile ei teki ja järgmine rida salvestub. Pärast uut analüüsi ja kinnitust salvestub muudetud joonis koos auguga ning andmefaili räsi on
+    ' selle faili oma. Failid on ajutises kaustas, et väljundkausta failide arv (sõltumatu ezdxf-i kontroll) jääks samaks.
+    Private Sub ExportStaleSource()
+        Dim drawingFile = Path.Combine(temp, "stale.dxf"), otherFile = Path.Combine(temp, "fresh.dxf")
+        Dim document As New DxfDocument()
+        document.Entities.Add(New Polyline2D({New Polyline2DVertex(0, 0), New Polyline2DVertex(100, 0), New Polyline2DVertex(100, 50), New Polyline2DVertex(0, 50)}, True))
+        document.DrawingVariables.InsUnits = Units.DrawingUnits.Millimeters
+        document.Save(drawingFile)
+        Dim otherDocument As New DxfDocument()
+        otherDocument.Entities.Add(New Polyline2D({New Polyline2DVertex(0, 0), New Polyline2DVertex(60, 0), New Polyline2DVertex(60, 30), New Polyline2DVertex(0, 30)}, True))
+        otherDocument.DrawingVariables.InsUnits = Units.DrawingUnits.Millimeters
+        otherDocument.Save(otherFile)
+        Dim row = RowFor(drawingFile), other = RowFor(otherFile)
+        Confirm(row, "muutunud algfail")
+        Confirm(other, "muutmata algfail")
+        ' CAD-is lisatud auk: algfaili suurus ja muutmisaeg muutuvad pärast analüüsi.
+        document.Entities.Add(New Circle(New Vector3(50, 25, 0), 5))
+        document.Save(drawingFile)
+        Require(Not row.Result.IsCurrent(), "testi eeldus: analüüs peab pärast algfaili muutmist olema aegunud")
+        Dim folder = Path.Combine(temp, "stale-out")
+        Dim target = Path.Combine(folder, "stale_detail.dxf")
+        Dim refused = row.ExportParts({target})
+        Require(refused Is Nothing, "muutunud algfail: rida peab salvestamisest keelduma, sai " & If(refused Is Nothing, "", refused.Count.ToString() & " faili, auke " & refused.Sum(Function(f) f.Holes).ToString()))
+        Require(Not Directory.Exists(folder) OrElse Not Directory.EnumerateFileSystemEntries(folder).Any(), "muutunud algfail: väljundit ega andmefaili ei teki")
+        Require(row.Level = DxfSorter.CutPartLevel.Error AndAlso Not row.Reviewed AndAlso row.Status.StartsWith("Algfail muutus pärast analüüsi — analüüsi uuesti ja kinnita uuesti", StringComparison.Ordinal), "muutunud algfail: rida punane, kinnitus tühistatud ja põhjus reas; sai " & row.Level.ToString() & " " & row.Reviewed.ToString() & " " & row.Status)
+        Dim otherTarget = Path.Combine(temp, "fresh-out", "fresh_detail.dxf")
+        Dim otherFiles = other.ExportParts({otherTarget})
+        Require(otherFiles IsNot Nothing AndAlso otherFiles.Count = 1 AndAlso File.Exists(otherTarget) AndAlso File.Exists(DxfSorter.PartSidecar.PathFor(otherTarget)), "muutmata algfailiga rida salvestub edasi")
+        ' Uus analüüs ja kinnitus: muudetud joonis salvestub koos lisatud auguga ja andmefail kannab selle faili räsi.
+        row.Assign(DxfSorter.DrawingPrepAnalysis.Analyze(drawingFile))
+        Confirm(row, "uuesti analüüsitud algfail")
+        Dim saved = row.ExportParts({target})
+        Require(saved IsNot Nothing AndAlso saved.Count = 1 AndAlso saved(0).Holes = 1 AndAlso File.Exists(target), "uus analüüs: üks fail lisatud auguga; sai " & If(saved Is Nothing, "keeldumine " & row.Status, saved.Count.ToString() & " faili, auke " & saved.Sum(Function(f) f.Holes).ToString()))
+        Dim expectedHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(drawingFile))).ToLowerInvariant()
+        Using json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(DxfSorter.PartSidecar.PathFor(target)))
+            Require(json.RootElement.GetProperty("source").GetProperty("sha256").GetString() = expectedHash, "andmefaili source.sha256 peab olema analüüsitud algfaili räsi")
+        End Using
     End Sub
 End Module

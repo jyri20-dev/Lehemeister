@@ -208,6 +208,7 @@ jobs:
           path: |
             ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
             ${{ runner.temp }}/clean-ui-output/vaate-valik.png
+            ${{ runner.temp }}/clean-ui-output/loikedetail.png
       - name: Test contour repair Windows form and repaired sample
         if: ${{ !cancelled() }}
         shell: pwsh

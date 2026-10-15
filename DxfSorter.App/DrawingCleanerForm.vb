@@ -86,6 +86,7 @@ Public Class DrawingCleanerForm
         actions.Controls.AddRange(New Control() {analyzeButton, previewButton, exportButton})
         layout.Controls.Add(actions, 0, 5)
         layout.Controls.Add(status, 0, 6)
+        SetUpCutPart(layout, input, fileNote, settings, actions)
         Controls.Add(layout)
         AppTheme.Apply(Me)
         AddHandler selectFiles.Click, AddressOf SelectInputFiles
@@ -126,7 +127,7 @@ Public Class DrawingCleanerForm
                                            End Try
                                        End Sub
         AddHandler FormClosing, Sub(sender, e)
-                                    If busy Then
+                                    If busy OrElse cutPanel.IsBusy Then
                                         e.Cancel = True
                                         status.Text = "Oota, kuni puhastamine lõpeb."
                                     End If
@@ -167,7 +168,7 @@ Public Class DrawingCleanerForm
     Private Sub SetBusy(value As Boolean)
         busy = value
         Diagnostics.EventInfo("Programmi olek", "DrawingCleanerForm; busy=" & value.ToString() & "; faile=" & files.Count.ToString(), eventKind:="state_changed")
-        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, pdfOption, layers}
+        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, pdfOption, layers, cleanMode, cutMode}
             control.Enabled = Not value
         Next
         analyzeButton.Enabled = Not value AndAlso files.Count > 0
@@ -197,7 +198,7 @@ Public Class DrawingCleanerForm
                 For Each origin In origins : sources(origin.Key) = origin.Value : Next
             End Using
             layers.Items.Clear()
-            Await AnalyzeFilesAsync(True)
+            Await AnalyzeForModeAsync()
         Catch ex As Exception
             ShowFailure("DXF-ide laadimine ebaõnnestus", ex)
         End Try
@@ -208,7 +209,7 @@ Public Class DrawingCleanerForm
             files.Clear() : files.Add(filename) : layers.Items.Clear()
             sources.Clear() : prepResults.Clear()
             sources(filename) = If(originalPath, filename)
-            Await AnalyzeFilesAsync(True)
+            Await AnalyzeForModeAsync()
         Catch ex As Exception
             ShowFailure("Joonise laadimine", ex)
         End Try
@@ -451,6 +452,7 @@ Public Class DrawingCleanerForm
         If plans(0).Removed("Tekst") <> 0 Then Throw New InvalidOperationException("Tekstide eemaldamise valik peab toimima.")
         If scaleFixture IsNot Nothing Then Await CheckDimensionWarningAsync(scaleFixture)
         If scaleFixture IsNot Nothing Then Await ViewChoiceForm.RunSmokeTestAsync(Me, Path.Combine(Path.GetDirectoryName(scaleFixture), "three-views.dwg"), folder)
+        If scaleFixture IsNot Nothing Then Await CheckCutPartModeAsync(scaleFixture, folder)
     End Function
 
     ' Hoiatuse haru: 1:6 joonis (DrawingPrep --write-prep-fixtures scale6.dxf), mille mõõdud "Eemalda mõõdud" eemaldaks.

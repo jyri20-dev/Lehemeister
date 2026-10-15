@@ -40,7 +40,7 @@ Partial Public Class Drawing
             {"source", sourceSidecar},
             {"output", PartSidecar.Output(dxfPath, PartSidecar.Sha256Hex(bytes), insUnits)},
             {"part", New Dictionary(Of String, Object) From {{"name", p.Name}, {"quantity", PartSidecar.Valued(p.Quantity, If(fromLabel, "label", "position_label"))}, {"thickness_mm", PartSidecar.Valued(thicknessValue, thicknessOrigin)}, {"material", Nothing}}},
-            {"scale", New Dictionary(Of String, Object) From {{"state", Nothing}, {"factor", Nothing}, {"factor_origin", "not_scaled"}, {"evidence_count", Nothing}, {"operator_override", False}}},
+            {"scale", New Dictionary(Of String, Object) From {{"state", Nothing}, {"factor", Nothing}, {"factor_origin", "not_scaled"}, {"evidence_count", Nothing}, {"operator_override", Nothing}}},
             {"geometry", New Dictionary(Of String, Object) From {
                 {"outer", Nothing}, {"holes", Nothing}, {"bbox_mm", box}, {"area_mm2", Nothing}, {"entities", p.EntityCount}, {"segments", Nothing},
                 {"bend_lines", Nothing}, {"annotation_entities", Nothing}, {"approximation", Nothing}, {"source_origin", Nothing}}},

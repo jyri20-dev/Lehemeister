@@ -11,7 +11,7 @@ outer + holes, kaarte ja ringide arv = geometry.segments, BEND/ANNOTATION arv = 
 kinnitas (Export keeldub kinnitamata päringust), mõõtkava päritolu "operator" ainult siis, kui operaator mõõtkava sisestas.
 
 Režiim "sorter" (eraldaja): mõõtkava ei analüüsita (not_scaled), kogus on alati päritoluga ja võrdub faili nime lõpuga "_<n>TK", paksus on
-võrdne paksuskaustaga ("<paksus>mm" või "Paksuseta"), operaatori kinnitust ei ole (null), failis on geometry.entities objekti ning lisaks
+võrdne paksuskaustaga ("<paksus>mm" või "Paksuseta"), operaatori kinnitust ja käsitsi mõõtkava ei ole (operator.confirmed ja scale.operator_override on null), failis on geometry.entities objekti ning lisaks
 üks silt täpselt siis, kui removed.label_text on false.
 
 --expect nõuab, et iga eraldaja andmefail kaustades oleks väärtusega: quantity=<päritolu>, thickness=<päritolu> või label_text=true|false.
@@ -78,6 +78,8 @@ def check_sorter(sidecar, dxf, data, doc, errors):
         errors.append(f"{sidecar}: eraldaja ei skaleeri (factor_origin not_scaled, factor null)")
     if data["operator"]["confirmed"] is not None:
         errors.append(f"{sidecar}: eraldajal ei ole operaatori kinnitust (operator.confirmed null)")
+    if data["scale"]["operator_override"] is not None:
+        errors.append(f"{sidecar}: eraldajal ei ole käsitsi mõõtkava (scale.operator_override null), sai {data['scale']['operator_override']!r}")
     quantity, thickness = data["part"]["quantity"], data["part"]["thickness_mm"]
     if not (isinstance(quantity["value"], int) and not isinstance(quantity["value"], bool) and quantity["value"] > 0) or quantity["origin"] is None:
         errors.append(f"{sidecar}: eraldaja kogus peab olema positiivne täisarv päritoluga: {quantity}")

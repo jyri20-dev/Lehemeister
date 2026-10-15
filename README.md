@@ -36,7 +36,7 @@ Visual Studio kopeerib tööskriptid ja olemasoleva mootori EXE kõrvale automaa
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. Täielik pakett sisaldab .NET-i ja CAD/PDF/STEP-mootorit koos Pythoniga; programmi kasutaja ei pea neid eraldi paigaldama. Hoia EXE ning kaasasolevad `StepTools` ja `CadTools` kaustad koos. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust. Edasised koostamised kasutavad juba seadistatud mootorit ja kontrollivad selle versioone ning importimist.
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.4.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist. Seejärel kontrollitakse mootorit ja pakitakse ZIP, mis võib võtta mitu minutit. Pakkimise edenemisriba ei ole koostamise viga. Oota lõplikku **ZIP:** teadet, kui soovid tervet paketti edasi anda.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.5.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist. Seejärel kontrollitakse mootorit ja pakitakse ZIP, mis võib võtta mitu minutit. Pakkimise edenemisriba ei ole koostamise viga. Oota lõplikku **ZIP:** teadet, kui soovid tervet paketti edasi anda.
 
 PowerShelli valikud:
 
@@ -66,6 +66,8 @@ STEP-tugi kasutab OpenCascade XCAF-i, mis säilitab koostustruktuuri. See ekspor
 3. Vajuta **Analüüsi valikuid**. Tabel näitab iga faili algset, eemaldatavat ja alles jäävat objektide arvu. Ühe vigase faili korral saab teisi faile edasi töödelda.
 4. Soovi korral märgi eemaldatavad kihid, analüüsi uuesti ja vajuta valitud faili jaoks **Vaata kontuure**. Valikute muutmisel tuleb tulemus enne salvestamist uuesti analüüsida.
 5. Vali salvestuskaust ja vajuta **Salvesta puhtad DXF-id**. Väljundisse tekivad `_puhas.dxf` failid ja `puhastuse-aruanne.json`. Algfailid säilivad ning olemasolevaid väljundeid ei kirjutata üle.
+
+**Režiim „Lõikedetail“** (failivaliku kõrval) teeb igast DXF-/DWG-algfailist pärast operaatori kinnitust lõigatava detaili: põhivaade, mõõtkava rakendatud, millimeetrid, kiht `CUT` algjoonise täpsete kaartega. Vt [lõikedetaili juhend](docs/cut-part.md) ja versioon 1.5.0.
 
 Puhastaja ei nõua PART_NAME-, S=- ega positsioonitekste. DXF-is puhastatakse mudeliruumi iseseisvaid objekte; plokkide sisu ja paberiruumi paigutused säilitatakse. DWG-st koostatakse mudeliruumi koopia, kus teksti, mõõtude ja kihtide valikud kehtivad ka viidatud plokkides; paberiruum ei kuulu väljundisse. Painutatud detaili 2D-vaade jääb samaks vaateks; 3D-lahtivoltimiseks kasuta STEP-i lehtmetalli tööriista. Kontuure ei skaleerita ega asendata ristkülikutega. Täpne duplikaat tähendab samu koordinaate samal kihil samade kuvamisomadustega; lähedal asuvaid jooni ei liideta. Kõigi objektide eemaldamise korral on salvestamine keelatud. Toetuse üksikasjad ja kontrollid: [puhastaja juhend](docs/cleaner-support.md).
 
@@ -315,3 +317,17 @@ dotnet run --project DxfSorter.Checks -c Release -- --prep-checks $env:TEMP\prep
 Ettevalmistuse ajutised koopiad (`%LOCALAPPDATA%\DxfSorter\Prepared`) kustutatakse programmi sulgemisel; käivitusel kustutatakse kõik üle 7 päeva vanad (CAD-impordi vaikekaust ainult 7 päeva järel). Puhastaja ei kuku, kui mõõtkava teek ei laadi (veerus on põhjus), ja analüüsib uuesti, kui algfail on kettal muutunud.
 
 Kontrollid: `DxfSorter.Checks` vaikimisi jooks (sisendid ja DWG, kihid, nimed, paksus, kontuuri valik, jõudlus ajapiiriga 8 s, katkised failid), `--log-checks` (sessioonilogi, 7 päeva arendusraport, ajutised kaustad) ja `--prep-checks` (teegita laps, vahemälu). Peaakna valikuakent kontrollib GitHub Actionsi akna test.
+
+## Versioon 1.5.0: lõikedetail täpsete kaartega ja andmefailid
+
+**Jooniste puhastajas on režiim „Lõikedetail“** ([juhend](docs/cut-part.md)). Valik **Režiim: Puhas joonis / Lõikedetail** on failivaliku kõrval; „Puhas joonis“ töötab nagu varem.
+
+- Iga DXF-/DWG-algfail analüüsitakse Calculaatori 2.7.27 loogikaga: leheraam, kirjanurk, põhivaade ja mõõtkava joonise mõõtudest. Tabelis on olek värviga: **roheline** = kinnita, **kollane** = kontrolli (nõrk tõend, ×1 ainult eeldatud, mitu detaili), **punane** = sisesta mõõtkava või paranda, **sinine** = joonisel on mitu sarnast vaadet.
+- **Mõõtkava ×** ja **Tegelik laius mm** saab tabelis muuta (`12,5` või `12.5`); muutus tühistab kinnituse ja rea tekst algab „Mõõtkava käsitsi“.
+- **Vali vaade…** (või topeltklõps sinisel real) avab vaate valiku akna: pisipildid, joonistatud ja päris suurus, mõõtude ja aukude arv ning terve leht nummerdatud vaadetega. **Kinnita see vaade** valib detaili kontuurid ja mõõtkava selle vaate mõõtudest.
+- **Märgi kõik kasutatavad** märgib ainult rohelised read; teised märgib operaator ise. Kinnitamata rida ei salvestata.
+- **Salvesta lõikedetailid:** `<algfail>_detail.dxf` millimeetrites (`$INSUNITS = 4`), üks detail faili kohta (mitu detaili → `_detail_1`, `_detail_2` …), detail algab nullpunktist. Kontuurid on kihil `CUT` **algjoonise täpsete kaartega** (keskpunkt ja raadius algobjektist, mõõtkavaga korrutatud), mitte lõikudeks tükeldatult. Painutusjooned (`bend*`, `painut*`, `biege*`) on kihil `BEND`, märgistus (`*mark*`, `engrav*`, `graveer*`, `märg*`) kihil `ANNOTATION`; raam, mõõdud ja tekst jäävad välja. Kui kontuuri osa on algjoonises SPLINE või algobjekti ei leitud, kirjutatakse see osa polüjoonena ja rida muutub kollaseks.
+
+**Andmefail `<fail>.dxf.json`** iga lõikedetaili ja iga detailide eraldaja väljundi kõrval (jälgitavuseks; Calculaator seda ei loe): programmi versioon ja commit, algfail ja väljund koos SHA256-ga, detaili nimi, kogus ja paksus koos päritoluga (silt, positsioonisilt, veerupäis; puuduv = `null`), mõõtkava ja selle päritolu, kontuuride arv, mõõdud ja pindala ning operaatori kinnitus. Detailide eraldaja väljundkaustas on nüüd iga `.dxf`-i kõrval `.dxf.json`; DXF-failid ise ei muutunud. Kui sihtkaustas on sama nimega andmefail juba olemas, jääb see detail salvestamata (teised salvestatakse).
+
+**Arendajale:** puhastaja sild C# teegini on eraldi projektis `DxfSorter.Prep`; `DxfSorter.Core` ei sõltu enam teegist. Kontrollid: `dotnet run --project DxfSorter.Checks -c Release -- --cutpart-checks $env:TEMP\prep-fixtures $env:TEMP\cutpart-output` (vajab `--write-prep-fixtures` kausta, vt versioon 1.3.0) ja `python DxfSorter.Checks/verify_sidecars.py $env:TEMP\cutpart-output`.

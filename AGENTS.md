@@ -7,6 +7,8 @@
 - Kuni Calculaatoris on konksud (eelvaade, Pythoni varutee, logi; etapp E4), kehtivad `SOURCE.md` muudatused M1–M3. Pärast E4 sünkroonimist asendavad need Calculaatori konksud.
 - `LangVersion 12` hoiab teegi ühilduvana C# 12-ga (Visual Studio 2022, .NET 8 SDK). Ära tõsta `LangVersion`-it. `global.json` puudub ja CI ei kinnita SDK versiooni, seega ära väida, et CI ehitab .NET 8 SDK-ga.
 - Visual Basicu programmikood kutsub teeki ainult projektist `DxfSorter.Prep` (sild `DxfSorter.Prep/DrawingPrepAnalysis.vb`). `DxfSorter.Core` ei viita teegile: Calculaator kasutab hiljem `DxfSorter.Core` detailide eraldajat ilma teise `DrawingPrep.Core` koopiata (kontroll `--prep-checks`). Kontrollid (`DxfSorter.Checks`) võivad kasutada teeki otse (nt `AppLogger`).
+- Lõikedetail (puhastaja režiim B): rea reeglid on `DxfSorter.Prep/CutPartRow.vb`-s, tagasikaardistus ja eksport `DxfSorter.Core`-is (`ExactContours.vb`, `CutPartExport.vb`) ilma teegita; juhend `docs/cut-part.md`. Kui lõikedetail vajab teegist rohkem (nt kontuuri ja algobjekti seost), saada soov Calculaatori arendajale (kavand §11.4); teeki korrastajas ei muudeta.
+- Andmefaili (`.dxf.json`) skeemi muutmisel tõsta `PartSidecar.SchemaVersion`-it ning uuenda `docs/cut-part.md` §4 ja `DxfSorter.Checks/verify_sidecars.py`.
 - Kavand ja järgmised etapid: `docs/drawingprep-kavand.md`.
 
 ## Üldine

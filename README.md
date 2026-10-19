@@ -1,5 +1,9 @@
 # DXF ja STEP detailide sorteerija — Visual Basic / Visual Studio
 
+## GitHubi ja Forgejo uuendamine
+
+**Seda projekti tuleb uuendada samaaegselt nii GitHubis kui ka Forgejos.** Avalda sama commit mõlemasse teenusesse ja kontrolli, et harude ning tag'ide SHA-d ühtivad. Vt [sünkroonimise juhendit](SYNKRONISEERIMINE.md).
+
 Windowsi töölauaprogramm, mis eraldab ühelt DXF- või DWG-jooniselt detailid ning salvestab need paksuse järgi kaustadesse. STEP-vaade eraldab 3D-koostust detailid ja alamkoostud nimedega ning koostab koguste tabeli. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. Kontuuride parandaja analüüsib lahtisi otsi ning lisab väikestele, üheselt sobivatele vahedele ühendusjooned. AutoCADi paigaldus pole vajalik.
 
 ## Valmis programmi kasutamine

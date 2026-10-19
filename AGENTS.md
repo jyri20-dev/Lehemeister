@@ -16,3 +16,9 @@
 - `main` peab jääma roheliseks (GitHub Actions „Windows build and DXF checks“).
 - Uut DWG-lugejat ega teist ACadSharp-i versiooni (praegu 3.8.0) ei lisata. Olemasolevad DWG-lugejad on `DxfSorter.Core/NativeDwgConversion.vb` (peaaken ja detailide eraldaja `TryConvertForExtraction`, CAD-import `TryConvert`), `DxfSorter.Core/DwgCleaningInput.vb` (jooniste puhastaja) ja DrawingPrep-i `DwgConversionService` (mõõtkava analüüs; Calculaatori kood, vt eespool). Lõikedetaili algfail (`DxfSorter.Core/CutPartSource.vb`) kasutab neidsamu: `NativeDwgConversion.TryConvertForExtraction` ja varuks `DwgCleaningInput` (oma DWG-lugejat sellel ei ole). Geomeetriat mitte mõjutavad ACadSharp-i teated lisatakse `DwgNotices.vb`-sse koos kontrolliga.
 - Sisendfaili netDxf-laadimine käib `DxfSorter.DxfStructureCheck.Load`-i kaudu ja DXF-i tekstilugejad kontrollivad struktuuri `DxfStructureCheck.UsableLineCount`-iga: poolik fail ei tohi ühtegi lugejat hanguma panna. DrawingPrep analüüsi ajapiiri kell käivitub alles pärast eelkontrolli.
+
+## GitHubi ja Forgejo samaaegne uuendamine
+
+- Seda projekti tuleb uuendada nii GitHubis kui ka Forgejos. Iga avaldatud haru ja tag peab mõlemas teenuses osutama samale Git-objekti SHA-le.
+- Järgi [sünkroonimise juhendit](SYNKRONISEERIMINE.md): loe enne tööd mõlema serveri seis, avalda sama commit mõlemasse ning kontrolli lõpus kõigi harude ja tag'ide nimesid ja SHA-sid serveritest uuesti.
+- Ühe sihtkoha push'i tõrke korral on avaldamine lõpetamata; säilita commit ja taasta sünkroon enne järgmisi avaldamisi. Ära kasuta lahknemise lahendamiseks force- ega mirror-push'i.

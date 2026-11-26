@@ -43,7 +43,7 @@ Module CadInputRegression
             Check("DWG: ebaõnnestunud teisendus ei anna väljajäetute loendit", AddressOf NoSkippedListOnFailure)
             Check("DWG: ACadSharp kirjutaja otse (kahjutud lugemisteated) = ASCII DXF; teisendus, eraldaja ja puhastaja", AddressOf HarmlessNoticesEndToEnd)
             Check("DWG: puuduv reaktor ei lükka teisendust, eraldajat ega puhastajat tagasi", AddressOf MissingReactorDwg)
-            Check("DwgNotices.IsHarmless: kõik kuus reeglit, positiivsed ja negatiivsed näited", AddressOf HarmlessNoticeRules)
+            Check("DwgNotices.IsHarmless: kõik seitse reeglit (ka AutoCAD 2018+ mittegraafilised objektid), positiivsed ja negatiivsed näited", AddressOf HarmlessNoticeRules)
             Check("netDxf-ile loetamatu SPLINE detailidest väljas ei takista salvestamist", AddressOf NarrowedCadSource)
             For Each c In LegacyPages()
                 Dim spec = c
@@ -281,7 +281,12 @@ Module CadInputRegression
             "ACadSharp.Objects.XRecord does not implement IDxfClassDefined",
             "ACadSharp.Entities.Hatch does not implement IDxfClassDefined",
             "Object not implemented : ACadSharp.Objects.DimensionAssociation",
-            "Object not implemented : ACadSharp.Objects.VisualStyle"}
+            "Object not implemented : ACadSharp.Objects.VisualStyle",
+            "Object not implemented : ACadSharp.Objects.Evaluations.EvaluationGraph",
+            "Unlisted object with DXF name ACDBASSOCNETWORK has been read as an UnknownNonGraphicalObject",
+            "Unlisted object with DXF name ACDB_BLOCKREPRESENTATION_DATA has been read as an UnknownNonGraphicalObject",
+            "Unlisted object with DXF name BLOCKVISIBILITYPARAMETER has been read as an UnknownNonGraphicalObject",
+            "Unlisted object with DXF name ACAD_EVALUATION_GRAPH has been read as an UnknownNonGraphicalObject"}
         For Each message In harmless
             If Not DxfSorter.DwgNotices.IsHarmless(message) Then Throw New Exception("Kahjutu DWG teade: " & message)
         Next
@@ -295,6 +300,8 @@ Module CadInputRegression
             "Entity in SortEntitiesTable 3F is missing",
             "ACadSharp.Entities.Line does not implement IDxfClassDefined",
             "Object not implemented : ACadSharp.Entities.Region",
+            "Unlisted object with DXF name ACDBASSOCNETWORK has been read as an UnknownEntity",
+            "Unlisted object with DXF name BLOCK has been read as an UnknownNonGraphicalObject",
             "Entity type not implemented ACadSharp.Entities.Region"}
         For Each message In harmful
             If DxfSorter.DwgNotices.IsHarmless(message) Then Throw New Exception("Ei ole kahjutu: " & message)

@@ -60,9 +60,46 @@ Friend Module NativeDwgRegression
             File.WriteAllText(invalid, "not DWG")
             Dim failure As String = Nothing
             If DxfSorter.NativeDwgConversion.TryConvert(invalid, rejected, failure) OrElse File.Exists(rejected) OrElse String.IsNullOrWhiteSpace(failure) Then Throw New Exception("Vigane DWG peab tagastama põhjuse ilma pooliku väljundita.")
-            Console.WriteLine("PASS: native ACadSharp DWG 2000/2013, geomeetria, ühikud, Unicode, ploki atribuut ja paigutus, algfail ning ülekirjutamise kaitse.")
+            SplineInBlockDwg(folder)
+            Console.WriteLine("PASS: native ACadSharp DWG 2000/2013, geomeetria, ühikud, Unicode, ploki atribuut ja paigutus, algfail, ülekirjutamise kaitse ning tiitelploki SPLINE.")
         Finally
             Directory.Delete(folder, True)
         End Try
+    End Sub
+
+    ' Päris AutoCAD 2026 (AC1032) joonis 26.11.2026: tiitelploki logo on 31 SPLINE-i plokis "Stamp". ACadSharp luges ja kirjutas kõik
+    ' korrektselt, kuid netDxf ei lugenud ploki SPLINE-i (ArgumentOutOfRange ReadSpline-is) ja "sõltumatu netDxf kontroll" lükkas kogu
+    ' DWG vaikselt tagasi; peaaken avas puhastaja ja 22 positsiooni jäid eraldamata. Nüüd on netDxf-i taaslugemine ainult logiteade:
+    ' teisendus peab õnnestuma ja eraldaja (oma tekstilugeja) peab mudeliruumi detaili leidma, sõltumata sellest, kas netDxf faili loeb.
+    Private Sub SplineInBlockDwg(folder As String)
+        Dim dwg = Path.Combine(folder, "stamp-spline.dwg"), output = Path.Combine(folder, "stamp-spline.dxf")
+        Dim doc As New ACadSharp.CadDocument()
+        doc.Header.Version = ACadSharp.ACadVersion.AC1032
+        doc.Header.InsUnits = ACadSharp.Types.Units.UnitsType.Millimeters
+        Dim cut As New ACadSharp.Tables.Layer("CUT")
+        doc.Layers.Add(cut)
+        For Each segment In {((0.0, 0.0), (100.0, 0.0)), ((100.0, 0.0), (100.0, 60.0)), ((100.0, 60.0), (0.0, 60.0)), ((0.0, 60.0), (0.0, 0.0))}
+            doc.ModelSpace.Entities.Add(New ACadSharp.Entities.Line With {.StartPoint = New CSMath.XYZ(segment.Item1.Item1, segment.Item1.Item2, 0), .EndPoint = New CSMath.XYZ(segment.Item2.Item1, segment.Item2.Item2, 0), .Layer = cut})
+        Next
+        doc.ModelSpace.Entities.Add(New ACadSharp.Entities.MText With {.Value = "PART_NAME=Logo-1\PQUANTITY=2\PTHICKNESS=4", .InsertPoint = New CSMath.XYZ(50, 30, 0), .Height = 3})
+        Dim stamp As New ACadSharp.Tables.BlockRecord("Stamp")
+        Dim logo As New ACadSharp.Entities.Spline With {.Degree = 3}
+        For Each point In {New CSMath.XYZ(0, 0, 0), New CSMath.XYZ(5, 8, 0), New CSMath.XYZ(12, 3, 0), New CSMath.XYZ(20, 9, 0), New CSMath.XYZ(27, 1, 0)}
+            logo.ControlPoints.Add(point)
+        Next
+        For Each knot In {0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0}
+            logo.Knots.Add(knot)
+        Next
+        stamp.Entities.Add(logo)
+        stamp.Entities.Add(New ACadSharp.Entities.Line With {.StartPoint = New CSMath.XYZ(0, -5, 0), .EndPoint = New CSMath.XYZ(30, -5, 0)})
+        doc.BlockRecords.Add(stamp)
+        doc.ModelSpace.Entities.Add(New ACadSharp.Entities.Insert(stamp) With {.InsertPoint = New CSMath.XYZ(200, 0, 0)})
+        ACadSharp.IO.DwgWriter.Write(dwg, doc)
+        Dim reason As String = Nothing, skipped As String = Nothing, geometry As String = Nothing, messages As New List(Of String)
+        If Not DxfSorter.NativeDwgConversion.TryConvertForExtraction(dwg, output, reason, skipped, geometry, Sub(message) messages.Add(message)) Then Throw New Exception("Tiitelploki SPLINE ei tohi DWG teisendust tagasi lükata: " & reason)
+        If skipped IsNot Nothing OrElse geometry IsNot Nothing Then Throw New Exception("Ploki SPLINE on toetatud objekt, midagi ei tohi välja jääda: " & skipped)
+        If netDxf.DxfDocument.Load(output) Is Nothing AndAlso Not messages.Any(Function(m) m.Contains("netDxf ei lugenud", StringComparison.Ordinal)) Then Throw New Exception("netDxf-i lugemise tõrge peab jõudma logisse.")
+        Dim drawing As New DxfSorter.Drawing(output)
+        If drawing.Parts.Count <> 1 OrElse drawing.Parts(0).Name <> "Logo-1" OrElse drawing.Parts(0).Status <> "Valmis" OrElse drawing.Parts(0).Thickness <> "4" Then Throw New Exception("Tiitelploki SPLINE-iga DWG-st peab detail eralduma: " & String.Join("; ", drawing.Parts.Select(Function(p) p.Name & " " & p.Status)))
     End Sub
 End Module

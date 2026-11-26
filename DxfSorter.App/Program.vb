@@ -241,23 +241,33 @@ Public Class MainForm
                 Dim folder = DxfSorter.PreparedFolders.NewFolder()
                 Dim converted = Path.Combine(folder, Path.GetFileNameWithoutExtension(filename) & ".dxf"), reason As String = Nothing, skipped As String = Nothing
                 Dim skippedGeometry As String = Nothing
-                Dim dwgHasLabels As Boolean
+                Dim dwgHasLabels As Boolean, dwgConverted As Boolean
                 SetBusy(True)
                 Try
-                    If Await Task.Run(Function() DxfSorter.NativeDwgConversion.TryConvertForExtraction(original, converted, reason, skipped, skippedGeometry, Sub(message) Diagnostics.EventInfo("DWG-i eelkontroll", message, original))) Then
-                        dwgHasLabels = Await Task.Run(Function() DxfSorter.Drawing.HasDetailLabels(converted))
+                    dwgConverted = Await Task.Run(Function() DxfSorter.NativeDwgConversion.TryConvertForExtraction(original, converted, reason, skipped, skippedGeometry, Sub(message) Diagnostics.EventInfo("DWG-i eelkontroll", message, original)))
+                    If dwgConverted Then
+                        Try
+                            dwgHasLabels = Await Task.Run(Function() DxfSorter.Drawing.HasDetailLabels(converted))
+                        Catch ex As InvalidDataException When ex.Message = "DXF ei ole CAD-lugejaga loetav."
+                            ' netDxf ei loe teisendatud DXF-i (nt ploki SPLINE) ja silte ei ole: DWG-l loeb puhastaja algfaili oma lugejaga, seega mitte viga, vaid puhastaja.
+                            dwgHasLabels = False
+                        End Try
                     Else
-                        Diagnostics.EventInfo("DWG puhastaja import", "Täieliku impordi asemel kasutatakse puhastaja kontrollitud mudeliruumi lugemist: " & reason, original)
+                        Diagnostics.Warn("DWG teisendus", "Sisseehitatud DWG-lugeja ei saanud joonist detailide eraldamiseks teisendada: " & reason, original)
                     End If
                 Finally
                     SetBusy(False)
                 End Try
+                ' Objekt, mida DXF-i ei saa kirjutada, võib olla detaili kontuur või ava; olekuriba hoiatus kirjutatakse detailide laadimisel üle, seepärast küsi.
+                ' Küsitakse ka siltideta joonisel: puhastajasse minnes ei tohi info kaduda.
+                If skipped IsNot Nothing Then Diagnostics.Warn("DWG teisendus", DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry), original)
+                If skippedGeometry IsNot Nothing AndAlso MessageBox.Show(Me, DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry) & vbCrLf & vbCrLf & "Kas jätkata?", "DWG teisendus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
                 If dwgHasLabels Then
-                    If skipped IsNot Nothing Then Diagnostics.Warn("DWG teisendus", DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry), original)
-                    ' Objekt, mida DXF-i ei saa kirjutada, võib olla detaili kontuur või ava; olekuriba hoiatus kirjutatakse detailide laadimisel üle, seepärast küsi.
-                    If skippedGeometry IsNot Nothing AndAlso MessageBox.Show(Me, DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry) & vbCrLf & vbCrLf & "Kas jätkata?", "DWG teisendus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
                     Await LoadFileAsync(converted, original)
                 Else
+                    ' Varem avanes puhastaja vaikselt ja põhjus jäi ainult logisse: kasutaja ei saanud teada, miks detaile ei eraldatud.
+                    Dim why = If(dwgConverted, "Joonisel ei leitud PART_NAME- ega positsioonimärkeid (nt Pos 2 - 2TK, Поз.2 - 2шт.), seepärast detaile ei eraldata.", "Sisseehitatud DWG-lugeja ei saanud joonist detailide eraldamiseks teisendada:" & vbCrLf & reason)
+                    MessageBox.Show(Me, why & vbCrLf & vbCrLf & "Avatakse jooniste puhastaja. Täpsem info: Ava logid.", "DWG: detaile ei eraldata", MessageBoxButtons.OK, MessageBoxIcon.Information)
                     Using window As New DrawingCleanerForm()
                         AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(original)
                         window.ShowDialog(Me)

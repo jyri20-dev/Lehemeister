@@ -40,7 +40,7 @@ Visual Studio kopeerib tööskriptid ja olemasoleva mootori EXE kõrvale automaa
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. Täielik pakett sisaldab .NET-i ja CAD/PDF/STEP-mootorit koos Pythoniga; programmi kasutaja ei pea neid eraldi paigaldama. Hoia EXE ning kaasasolevad `StepTools` ja `CadTools` kaustad koos. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust. Edasised koostamised kasutavad juba seadistatud mootorit ja kontrollivad selle versioone ning importimist.
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.5.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist. Seejärel kontrollitakse mootorit ja pakitakse ZIP, mis võib võtta mitu minutit. Pakkimise edenemisriba ei ole koostamise viga. Oota lõplikku **ZIP:** teadet, kui soovid tervet paketti edasi anda.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.5.1/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist. Seejärel kontrollitakse mootorit ja pakitakse ZIP, mis võib võtta mitu minutit. Pakkimise edenemisriba ei ole koostamise viga. Oota lõplikku **ZIP:** teadet, kui soovid tervet paketti edasi anda.
 
 PowerShelli valikud:
 
@@ -335,3 +335,13 @@ Kontrollid: `DxfSorter.Checks` vaikimisi jooks (sisendid ja DWG, kihid, nimed, p
 **Andmefail `<fail>.dxf.json`** iga lõikedetaili ja iga detailide eraldaja väljundi kõrval (jälgitavuseks; Calculaator seda ei loe): programmi versioon ja commit, algfail ja väljund koos SHA256-ga, detaili nimi, kogus ja paksus koos päritoluga (silt, positsioonisilt, veerupäis; puuduv = `null`), mõõtkava ja selle päritolu, kontuuride arv, mõõdud ja pindala ning operaatori kinnitus. Detailide eraldaja väljundkaustas on nüüd iga `.dxf`-i kõrval `.dxf.json`; DXF-failid ise ei muutunud. Kui sihtkaustas on sama nimega andmefail juba olemas, jääb see detail salvestamata (teised salvestatakse).
 
 **Arendajale:** puhastaja sild C# teegini on eraldi projektis `DxfSorter.Prep`; `DxfSorter.Core` ei sõltu enam teegist. Kontrollid: `dotnet run --project DxfSorter.Checks -c Release -- --cutpart-checks $env:TEMP\prep-fixtures $env:TEMP\cutpart-output` (vajab `--write-prep-fixtures` kausta, vt versioon 1.3.0; väljundkaust peab olema uus või tühi, kordusjooksul kustuta see enne) ja `python DxfSorter.Checks/verify_sidecars.py $env:TEMP\cutpart-output` (vajab Pythoni paketti `ezdxf`, CI-s `pip install ezdxf==1.4.4`).
+
+## Versioon 1.5.1: AutoCAD 2026 DWG ja mitme kihiga positsioonitabel
+
+Päris AutoCAD 2026 (AC1032) laserlõikejoonis 22 positsiooniga ei eraldunud: peaaken avas vaikselt puhastaja. Kaks põhjust ja parandused:
+
+- **DWG teisendus lükati tagasi netDxf-i pärast.** ACadSharp luges ja kirjutas joonise korrektselt (kõik teated kahjutud), kuid tiitelploki logo 31 SPLINE-i plokis `Stamp` ajasid netDxf-i lugeja kokku (`ReadSpline`) ja „sõltumatu netDxf mudeliruumi kontroll“ lükkas kogu DWG tagasi. Eraldaja ei vaja netDxf-i (oma tekstilugeja), seega on see kontroll nüüd **logiteade**, mitte otsustaja (`NativeDwgConversion`). ACadSharp-i taaslugemise struktuurikontroll jääb. Kahjutute teadete loend (`DwgNotices`) katab nüüd ka AutoCAD 2018+ mittegraafilised objektid (`ACDBASSOC*`, `ACDB_*`, ploki parameetrid, hindamisgraaf jm) ja kõik `ACadSharp.Objects.*` „not implemented“ teated; graafiline tundmatu objekt jääb endiselt ohtlikuks. Kontroll: `NativeDwgRegression` (SPLINE plokis).
+- **Tabelirežiim nõudis kogu joonisel üht lõikekihti.** Joonisel olid 19 positsiooni kontuurid kihil `03`, kolm kihil `КОНТУР` ja mõõdunoolte täidetud polüjooned kihil `30_Dim` hääletasid kaasa, seega „Lõikekontuuride kihti ei saanud üheselt tuvastada“. Nüüd leitakse lõikekiht **iga lahtri kohta eraldi**: lahtri suurima suletud kontuuri (väliskontuuri) kiht. Väliskontuuri *sees* olev teise kihi suletud kujund on endiselt viga („Lahtris on suletud kontuurid mitmel kihil …“: augud eraldi kihil ei tohi kaduda), väliskontuurist *väljas* olevad teise kihi kujundid (mõõdunooled, teise vaate geomeetria) ei sega. Hoiatus loetleb kasutatud kihid.
+- **Peaaken ütleb põhjuse.** Kui DWG-d ei saa teisendada või joonisel pole silte, näidatakse enne puhastaja avamist teatekast põhjusega (varem ainult logi).
+
+Tulemus: 22 positsiooni kaustadesse `4mm/`, `6mm/`, `10mm/` koos koguste ja veerupäise paksustega. Kliendijoonist repo'sse ei lisatud.

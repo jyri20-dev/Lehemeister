@@ -171,58 +171,69 @@ Public Partial Class Drawing
             If p.Status <> "Valmis" Then Continue For
             regions.Add(p, region) : frameByPart.Add(p, frame)
         Next
-        ' Infer the cutting layer from closed contours in the labeled cells.
-        ' Frames and annotation layers must not be exported as physical parts.
-        Dim scores As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
+        ' Lõikekiht leitakse iga lahtri kohta eraldi: lahtri suurima suletud kontuuri (väliskontuuri) kiht. Varem hääletati üks kiht
+        ' kogu joonisele ja teise kihi iga suletud kujund (ka mõõdunoole täidetud polüjoon kihil 30_Dim või kolme positsiooni kontuur
+        ' kihil КОНТУР, kui ülejäänud on kihil 03) tühistas kogu tabeli ("Lõikekontuuride kihti ei saanud üheselt tuvastada").
+        ' Raamid ja peidetud kihid ei kandideeri. Väliskontuuri SEES olev teise kihi suletud kujund (nt augud eraldi kihil) on endiselt
+        ' vastuolu: osa detailist ei tohi vaikselt välja jääda (PositionRegression "Mitu lõikekihti ei tohi kaotada väliskontuuri").
+        ' Väliskontuurist VÄLJAS olev teise kihi kujund (mõõdunooled, raamid, teise vaate geomeetria) ei sega.
         ' Suletud kujundid (ring, suletud polüjoon) kastide indeksina: iga positsiooni kohta vaadatakse ainult tema lahtrisse jäävaid.
         Dim shapes = If(regions.Count = 0, New List(Of Entity), entities.Where(Function(item) {"CIRCLE", "LWPOLYLINE"}.Contains(item.Kind) AndAlso Not item.InPaperSpace AndAlso LayerExclusion(item) = "" AndAlso Not (item.Kind = "LWPOLYLINE" AndAlso (CInt(item.Number(70)) And 1) <> 1)).ToList())
         Dim shapeIndex As New BoxIndex(shapes.Select(Function(item) item.Bounds()).ToList())
         ' LINE/ARC objektid ja nende kastid indeksina üks kord: iga lahtri kohta kogu objektide loendi läbimine võttis 1500 positsiooni juures 4-5 s.
-        ' Külmutatud, väljalülitatud ja Defpoints kihi objektid ei hääleta, nagu ring ja suletud polüjoon ülal.
+        ' Külmutatud, väljalülitatud ja Defpoints kihi objektid ei kandideeri, nagu ring ja suletud polüjoon ülal.
         Dim lineArcs = If(regions.Count = 0, New List(Of Entity), entities.Where(Function(e) {"LINE", "ARC"}.Contains(e.Kind) AndAlso Not e.InPaperSpace AndAlso LayerExclusion(e) = "").ToList())
         Dim lineArcIndex As New BoxIndex(lineArcs.Select(Function(e) e.Bounds()).ToList())
+        Dim cutLayerByPart As New Dictionary(Of Part, String)
         For Each entry In regions
             Dim frameLayer = frameByPart(entry.Key).Value(8, "0")
+            Dim loops As New List(Of (Layer As String, Bounds As Box))
             For Each k In shapeIndex.Inside(entry.Value)
                 Dim layer = shapes(k).Value(8, "0")
-                If layer = frameLayer Then Continue For
-                If Not scores.ContainsKey(layer) Then scores(layer) = 0
-                scores(layer) += 1
+                If layer.Equals(frameLayer, StringComparison.OrdinalIgnoreCase) Then Continue For
+                loops.Add((layer, shapes(k).Bounds()))
             Next
-            ' A separate layer may contain a LINE/ARC outer contour, not a
-            ' closed polyline. Count its closed loops too, or a hole-only layer
-            ' could win and silently discard the outer shape.
+            ' A separate layer may contain a LINE/ARC outer contour, not a closed polyline: its closed loops count too.
             Dim lineLayers = lineArcIndex.Inside(entry.Value).Select(Function(m) lineArcs(m)).Where(Function(e) Not e.Value(8, "0").Equals(frameLayer, StringComparison.OrdinalIgnoreCase)).GroupBy(Function(e) e.Value(8, "0"), StringComparer.OrdinalIgnoreCase)
             For Each layerGroup In lineLayers
-                Dim closed = ClosedLineArcCount(layerGroup.ToList())
-                If closed = 0 Then Continue For
-                If Not scores.ContainsKey(layerGroup.Key) Then scores(layerGroup.Key) = 0
-                scores(layerGroup.Key) += closed
+                For Each bounds In ClosedLineArcBounds(layerGroup.ToList())
+                    loops.Add((layerGroup.Key, bounds))
+                Next
             Next
+            If loops.Count = 0 Then Continue For
+            Dim outer = loops.OrderByDescending(Function(l) l.Bounds.Area).First()
+            Dim competing = loops.Where(Function(l) Not l.Layer.Equals(outer.Layer, StringComparison.OrdinalIgnoreCase) AndAlso outer.Bounds.Contains(l.Bounds)).Select(Function(l) l.Layer).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            If competing.Count > 0 Then
+                entry.Key.Status = "Lahtris on suletud kontuurid mitmel kihil: '" & outer.Layer & "', '" & String.Join("', '", competing) & "'. Vii lõikekontuurid ja augud ühele kihile"
+                Continue For
+            End If
+            cutLayerByPart(entry.Key) = outer.Layer
         Next
-        ' Multiple contour layers can separate the outer outline from its holes.
-        ' A majority vote would silently export only a subset of the part.
-        Dim ranking = scores.OrderByDescending(Function(entry) entry.Value).ToList()
-        If ranking.Count <> 1 Then
-            For Each p In regions.Keys : p.Status = "Lõikekontuuride kihti ei saanud üheselt tuvastada" : Next
+        If cutLayerByPart.Count = 0 Then
+            For Each p In regions.Keys.Where(Function(x) x.Status = "Valmis") : p.Status = "Lõikekontuuride kihti ei saanud üheselt tuvastada" : Next
             Return
         End If
-        Dim cuttingLayer = ranking(0).Key
+        ' Lahter ilma suletud kontuurita saab teiste lahtrite tavalisima kihi: nii jõuab ta edasi toetamata objekti või puuduva kontuuri kontrollini.
+        Dim commonLayer = cutLayerByPart.Values.GroupBy(Function(l) l, StringComparer.OrdinalIgnoreCase).OrderByDescending(Function(g) g.Count()).ThenBy(Function(g) g.Key, StringComparer.Ordinal).First().Key
+        For Each p In regions.Keys.Where(Function(x) x.Status = "Valmis" AndAlso Not cutLayerByPart.ContainsKey(x)).ToList()
+            cutLayerByPart(p) = commonLayer
+        Next
+        Dim cuttingLayers = cutLayerByPart.Values.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(l) l, StringComparer.Ordinal).ToList()
         ' Toetamata objekt lõikekihil (SPLINE, INSERT, HATCH, SOLID, MLINE jne): veaoleku saab ainult lahter, mille sisse objekt jääb, ja
         ' midagi ei jää vaikselt lõikest välja. Tekstid ning mõõdud ja viited (IsAnnotation, J5) ei ole lõikegeomeetria. Paberiruumi (67=1) objekte ei vaadata.
         Dim unsupported As New List(Of UnsupportedObject)
-        For Each e In entities.Where(Function(x) Not x.InPaperSpace AndAlso x.Value(8, "0").Equals(cuttingLayer, StringComparison.OrdinalIgnoreCase) AndAlso Not {"LINE", "ARC", "CIRCLE", "LWPOLYLINE", "TEXT", "MTEXT", "SEQEND"}.Contains(x.Kind) AndAlso Not IsAnnotation(x))
+        For Each e In entities.Where(Function(x) Not x.InPaperSpace AndAlso cuttingLayers.Contains(x.Value(8, "0"), StringComparer.OrdinalIgnoreCase) AndAlso Not {"LINE", "ARC", "CIRCLE", "LWPOLYLINE", "TEXT", "MTEXT", "SEQEND"}.Contains(x.Kind) AndAlso Not IsAnnotation(x))
             Dim item = UnsupportedObject.Create(e)
             If item Is Nothing Then
-                For Each p In regions.Keys : p.Status = "Lõikekihil on toetamata kontuur, mille asukohta ei saa tuvastada: " & e.Kind : Next
+                For Each p In regions.Keys.Where(Function(x) x.Status = "Valmis") : p.Status = "Lõikekihil on toetamata kontuur, mille asukohta ei saa tuvastada: " & e.Kind : Next
                 Return
             End If
             unsupported.Add(item)
         Next
-        Warnings.Add("Tabelirežiim: lõikekontuuride kiht '" & cuttingLayer & "'. Raamid, mõõdud ja teise vaate geomeetria jäetakse välja.")
+        Warnings.Add(If(cuttingLayers.Count = 1, "Tabelirežiim: lõikekontuuride kiht '" & cuttingLayers(0) & "'.", "Tabelirežiim: lõikekontuuride kihid '" & String.Join("', '", cuttingLayers) & "' (iga lahtri väliskontuuri kiht).") & " Raamid, mõõdud ja teise vaate geomeetria jäetakse välja.")
         Dim ignored = unsupported.Where(Function(u) Not regions.Values.Any(Function(r) u.Touches(r))).ToList()
         If ignored.Count > 0 Then Warnings.Add("Toetamata objektid jäeti vahele, sest nad ei asu ühegi positsiooni lahtris: " & Describe(ignored) & ".")
-        Dim cutGeometry = UsableGeometry(entities.Where(Function(e) e.Value(8, "0").Equals(cuttingLayer, StringComparison.OrdinalIgnoreCase) AndAlso {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(e.Kind) AndAlso Not e.InPaperSpace))
+        Dim cutGeometry = UsableGeometry(entities.Where(Function(e) cuttingLayers.Contains(e.Value(8, "0"), StringComparer.OrdinalIgnoreCase) AndAlso {"LINE", "ARC", "CIRCLE", "LWPOLYLINE"}.Contains(e.Kind) AndAlso Not e.InPaperSpace))
         displayGeometry = cutGeometry
         CountSkippedObjects()
         ReportSkipped()
@@ -232,15 +243,17 @@ Public Partial Class Drawing
         For Each entry In regions
             collected += 1
             Dim p = entry.Key, region = entry.Value
+            If p.Status <> "Valmis" Then Continue For
+            Dim partLayer = cutLayerByPart(p)
             Dim inside = unsupported.Where(Function(u) u.Touches(region)).ToList()
             If inside.Count > 0 Then
                 p.Status = "Lahtris on toetamata objekt: " & Describe(inside) : Continue For
             End If
             ' Lõikekontuur, mis ulatub lahtrist või vaatest välja, lükkab positsiooni tagasi (1.2.x reegel); lahtri sisu tuleb indeksist (1.0.5 kiirus).
-            If cutBounds.Any(Function(b) Not region.Contains(b) AndAlso b.MaxX > region.MinX + 0.01 AndAlso b.MinX < region.MaxX - 0.01 AndAlso b.MaxY > region.MinY + 0.01 AndAlso b.MinY < region.MaxY - 0.01) Then
+            If Enumerable.Range(0, cutGeometry.Count).Any(Function(m) cutGeometry(m).Value(8, "0").Equals(partLayer, StringComparison.OrdinalIgnoreCase) AndAlso Not region.Contains(cutBounds(m)) AndAlso cutBounds(m).MaxX > region.MinX + 0.01 AndAlso cutBounds(m).MinX < region.MaxX - 0.01 AndAlso cutBounds(m).MaxY > region.MinY + 0.01 AndAlso cutBounds(m).MinY < region.MaxY - 0.01) Then
                 p.Status = "Lõikekontuur ületab positsiooni lahtri või vaate piiri" : Continue For
             End If
-            Dim candidates = cutIndex.Inside(region).Select(Function(m) cutGeometry(m)).ToList()
+            Dim candidates = cutIndex.Inside(region).Select(Function(m) cutGeometry(m)).Where(Function(e) e.Value(8, "0").Equals(partLayer, StringComparison.OrdinalIgnoreCase)).ToList()
             If candidates.Any(Function(e) Math.Abs(e.Number(210)) > 0.000001 OrElse Math.Abs(e.Number(220)) > 0.000001 OrElse Math.Abs(e.Number(230, 1) - 1) > 0.000001) Then
                 p.Status = "Lahtris on kaldtasandi kontuur" : Continue For
             End If
@@ -270,7 +283,8 @@ Public Partial Class Drawing
             Warnings.Add("Korduv positsioon " & duplicate.First().Name & ": salvestatakse eraldi joonised; koguseid ei liideta.")
         Next
     End Sub
-    Private Shared Function ClosedLineArcCount(geometry As List(Of Entity)) As Integer
+    ' Ühe kihi LINE/ARC objektidest kokku ühendatud suletud kontuuride kastid (ühe lahtri sisu).
+    Private Shared Function ClosedLineArcBounds(geometry As List(Of Entity)) As List(Of Box)
         Dim parent = Enumerable.Range(0, geometry.Count).ToArray()
         Dim ends = geometry.Select(Function(e) e.Ends()).ToList()
         For i = 0 To geometry.Count - 1
@@ -279,7 +293,7 @@ Public Partial Class Drawing
                 If firstEnds.Any(Function(p) secondEnds.Any(Function(q) Math.Abs(p.X - q.X) <= 0.01 AndAlso Math.Abs(p.Y - q.Y) <= 0.01)) Then parent(Root(parent, i)) = Root(parent, j)
             Next
         Next
-        Dim count = 0
+        Dim result As New List(Of Box)
         For Each group In Enumerable.Range(0, geometry.Count).GroupBy(Function(i) Root(parent, i))
             Dim objects = group.Select(Function(i) geometry(i)).ToList()
             If objects.Count < 2 OrElse Not IsClosed(objects) Then Continue For
@@ -287,9 +301,9 @@ Public Partial Class Drawing
             For Each item In objects : bounds.Add(item.Bounds()) : Next
             ' The frame layer was excluded by the caller. A contour touching
             ' the cell border on another layer must not lose its outer shape.
-            If bounds.Area > 0 Then count += 1
+            If bounds.Area > 0 Then result.Add(bounds)
         Next
-        Return count
+        Return result
     End Function
     ' Nothing ja conflict = False: ühtegi sobivat päist pole (paksus puudub); conflict = True: päised on vastuolus.
     Private Function ColumnThickness(region As Box, headers As List(Of Entity), ByRef conflict As Boolean) As String

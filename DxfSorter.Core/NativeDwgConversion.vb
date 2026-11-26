@@ -103,8 +103,17 @@ Public NotInheritable Class NativeDwgConversion
             If notifications.Count > 0 Then Throw New InvalidDataException(String.Join(Environment.NewLine, notifications))
             Dim reread = DxfReader.Read(output, notify)
             If notifications.Count > 0 OrElse DescribeStructure(reread) <> expected Then Throw New InvalidDataException("DWG→DXF objektide, kihtide või plokkide kontroll ebaõnnestus.")
+            ' netDxf-i taaslugemine on lisateave, mitte otsustaja: netDxf ei loe kõike, mida ACadSharp kirjutab (nt ploki SPLINE tiitelploki
+            ' logos lõpetas kogu dokumendi lugemise), aga eraldaja loeb DXF-i oma tekstilugejaga ega vaja netDxf-i. Varem lükkas see rida
+            ' päris AutoCAD 2026 DWG vaikselt tagasi. Erinevus kirjutatakse logisse (report).
             Dim checked = netDxf.DxfDocument.Load(output)
-            If checked Is Nothing OrElse checked.Entities.All.Count() <> document.Entities.Count Then Throw New InvalidDataException("DWG→DXF sõltumatu netDxf mudeliruumi kontroll ebaõnnestus.")
+            Dim netDxfNotice As String = Nothing
+            If checked Is Nothing Then
+                netDxfNotice = "netDxf ei lugenud teisendatud DXF-i (nt plokis olev SPLINE); eraldaja kasutab oma lugejat."
+            ElseIf checked.Entities.All.Count() <> document.Entities.Count Then
+                netDxfNotice = "netDxf luges mudeliruumist " & checked.Entities.All.Count().ToString(Globalization.CultureInfo.InvariantCulture) & " objekti, ACadSharp " & document.Entities.Count.ToString(Globalization.CultureInfo.InvariantCulture) & "; eraldaja kasutab oma lugejat."
+            End If
+            If netDxfNotice IsNot Nothing AndAlso report IsNot Nothing Then report("Kontroll: " & netDxfNotice)
             If report IsNot Nothing Then report("ACadSharp 3.8.0: DWG→DXF; mudeliobjekte=" & document.Entities.Count.ToString() & "; plokke=" & document.BlockRecords.Count.ToString())
             Return True
         Catch ex As Exception When Not (TypeOf ex Is OutOfMemoryException OrElse TypeOf ex Is StackOverflowException)

@@ -356,4 +356,11 @@ Tulemus: 22 positsiooni kaustadesse `4mm/`, `6mm/`, `10mm/` koos koguste ja veer
 - Puhastaja: MULTILEADER, MLEADER, TOLERANCE ja ARC_DIMENSION eemaldatakse valikuga „Eemalda mõõdud ja viitejooned“ (varem keeldus faili).
 - DWG, mida sisseehitatud lugeja ei teisenda, annab teatekasti põhjusega (ei ava enam puhastajat).
 
-Kontrollid: `UnlabelledRegression` (failinimi, üks detail aukudega, raam tekstiga ja leheraam, mitu detaili, nool ja lahtised jooned, kaarega polüjoon, kinnitus ja eksport), `DrawingRouteRegression` ja `CadInputRegression` ootavad sildita režiimi, `PositionRegression` joontest raami.
+**Pilt ja PDF → DXF (uus projekt `DxfSorter.Import`, puhas .NET, ilma Pythonita).** „Ava fail…“ võtab vastu ka `*.png;*.jpg;*.bmp;*.gif;*.tif` ja `*.pdf`. Avaneb importaken eelvaatega:
+
+- **Pilt** (nt tehisaru loodud joonis): lävi (Otsu automaatne või liugur), „Joonis: jooned on kontuurid“ (joonekomponentide sisalduvus: paarisarvuline sügavus = detail, paaritu = auk; lahtised kriipsud ja tekst jäetakse ära) või „Täidetud kujund: tume ala on materjal“ (heledad alad sees on augud), silumine (sulgeb katkendid), lihtsustus (Douglas–Peucker), väikseim auk, mõõtkava kontuuride kogulaiuse järgi (eeltäidetud pildi DPI-st). Ring tuntakse ära ja kirjutatakse CIRCLE-ks. Kontuur jookseb piki joone välisserva.
+- **Vektor-PDF** (CAD-ist trükitud): teed → LWPOLYLINE/LINE mm-des (Bezier lamendatakse), nelja kaarega suletud tee → CIRCLE, katkendjoon → kiht `Peitjooned`, täidetud õhuke riba → LINE, sõnad → TEXT; leht ja joonise mõõtkava (1:2 → 2) on valitavad.
+- **Skaneeritud PDF**: suurim pilt lehel → sama rastritee; mm/piksel tuleb pildi suurusest lehel.
+- „Ava eraldajas“ kirjutab DXF-i ettevalmistuskausta ja peaaken avab selle sildita režiimis (nimi/paksus/kogus failinimest, nt `kronstein_s4_2tk.png`).
+
+Kontrollid: `GeometrySourceRegression` (joonis joontena: plaat, ringauk, nelinurkauk, kriips ja tekst välja; täidetud ketas auguga ja mõõtkava; PNG lugeja ja DPI; vektor-PDF: ristkülik, ring, katkendjoon, riba, tekst, mõõtkava 1:2; skaneeritud PDF; DXF eraldajas sildita režiimis), `UnlabelledRegression` (failinimi, üks detail aukudega, raam tekstiga ja leheraam, mitu detaili, nool ja lahtised jooned, kaarega polüjoon, kinnitus ja eksport), `DrawingRouteRegression` ja `CadInputRegression` ootavad sildita režiimi, `PositionRegression` joontest raami.

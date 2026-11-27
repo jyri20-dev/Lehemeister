@@ -12,6 +12,8 @@ Module Program
         Dim repairSmoke = args.Length > 0 AndAlso args(0) = "--repair-smoke-test"
         Dim reportOnly = args.Length > 0 AndAlso args(0) = "--diagnostics-report"
         Dim smoke = reportOnly OrElse cadSmoke OrElse stepSmoke OrElse cleanerSmoke OrElse repairSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
+        ' 1.6.0: JPG/BMP/GIF/TIFF loetakse System.Drawing-iga (PNG ja PGM loeb DxfSorter.Import ise).
+        DxfSorter.Import.ImageImporter.PixelReader = AddressOf BitmapReader.Read
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
         AddHandler Application.ThreadException, Sub(sender, e)
                                                    If smoke Then
@@ -103,6 +105,8 @@ Public Class MainForm
     Private ReadOnly labels As New CheckBox With {.Text = "Lisa DXF-faili ka detaili infotekst", .AutoSize = True}
     ' Tabel on muudetav ainult sildita režiimis (MainFormChoice.SetUpUnlabelledEditing): Detail, Kogus ja Paksus.
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AutoGenerateColumns = False, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill}
+    ' Avatavad failid: CAD (eraldaja), pilt ja PDF (import), 3D (STEP/IGES).
+    Friend Const OpenFilter As String = "Joonised ja pildid (*.dxf;*.dwg;*.pdf;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.step;*.stp;*.iges;*.igs)|*.dxf;*.dwg;*.pdf;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.step;*.stp;*.iges;*.igs|DXF ja DWG (*.dxf;*.dwg)|*.dxf;*.dwg|PDF (*.pdf)|*.pdf|Pildid (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|3D STEP / IGES|*.step;*.stp;*.iges;*.igs"
     Private ReadOnly confirmButton As New Button With {.Text = "Kinnita detailid", .AutoSize = True, .Enabled = False}
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
     Private ReadOnly open As New Button With {.Text = "Ava CAD-fail…", .AutoSize = True}
@@ -226,11 +230,21 @@ Public Class MainForm
         If busy Then Return
         Dim filename As String = Nothing
         Try
-            Using dialog As New OpenFileDialog With {.Filter = CadBridge.Filter, .CheckFileExists = True}
+            Using dialog As New OpenFileDialog With {.Filter = OpenFilter, .CheckFileExists = True}
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 filename = dialog.FileName
             End Using
             Diagnostics.ObserveFile(filename, "CAD-fail valitud")
+            ' 1.6.0: pilt või PDF → DXF importaknas (eelvaade, lävi, mõõtkava), seejärel eraldajasse sildita režiimis.
+            If Path.GetExtension(filename).Equals(".pdf", StringComparison.OrdinalIgnoreCase) OrElse DxfSorter.Import.ImageImporter.IsRaster(filename) Then
+                Dim imported As String = Nothing
+                Using window As New ImportForm(filename)
+                    If window.ShowDialog(Me) <> DialogResult.OK OrElse window.ResultPath Is Nothing Then Return
+                    imported = window.ResultPath
+                End Using
+                Await LoadFileAsync(imported, filename)
+                Return
+            End If
             If {".step", ".stp"}.Contains(Path.GetExtension(filename).ToLowerInvariant()) Then
                 Using window As New StepAssemblyForm(filename, destination.Text, prefix.Text, quantityInName.Checked)
                     window.ShowDialog(Me)

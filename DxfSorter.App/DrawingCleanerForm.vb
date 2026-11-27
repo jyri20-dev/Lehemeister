@@ -11,12 +11,10 @@ Public Class DrawingCleanerForm
     Private ReadOnly files As New List(Of String)
     Private plans As New List(Of DxfSorter.CleaningPlan)
     Private ReadOnly failures As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
-    ' Puhastatava faili algfail (DXF/DWG enne ettevalmistust; PDF/STEP/IGES puhul nende fail): DrawingPrep analüüsib alati algfaili.
+    ' Puhastatava faili algfail (DWG enne teisendust): aruandesse.
     Private ReadOnly sources As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
-    ' DrawingPrep tulemus algfaili kaupa; valikute muutmine ei mõjuta analüüsi, seega arvutatakse uuesti uue failivaliku korral või kui algfail kettal muutus (IsCurrent).
-    Private ReadOnly prepResults As New Dictionary(Of String, DxfSorter.DrawingPrepResult)(StringComparer.OrdinalIgnoreCase)
     Private ReadOnly destination As New TextBox With {.ReadOnly = True, .Dock = DockStyle.Fill}
-    Private ReadOnly selectFiles As New Button With {.Text = "Vali CAD / PDF…", .AutoSize = True}
+    Private ReadOnly selectFiles As New Button With {.Text = "Vali DXF / DWG…", .AutoSize = True}
     Private ReadOnly selectFolder As New Button With {.Text = "Vali kaust…", .AutoSize = True}
     Private ReadOnly analyzeButton As New Button With {.Text = "Analüüsi valikuid", .AutoSize = True, .Enabled = False}
     Private ReadOnly exportButton As New Button With {.Text = "Salvesta puhtad DXF-id", .AutoSize = True, .Enabled = False, .Tag = "primary"}
@@ -25,7 +23,6 @@ Public Class DrawingCleanerForm
     Private ReadOnly dimensionsOption As New CheckBox With {.Text = "Eemalda mõõdud ja viitejooned", .Checked = True, .AutoSize = True}
     Private ReadOnly hatchesOption As New CheckBox With {.Text = "Eemalda viirutused / täited", .AutoSize = True}
     Private ReadOnly duplicatesOption As New CheckBox With {.Text = "Eemalda täpsed duplikaadid", .Checked = True, .AutoSize = True}
-    Private ReadOnly pdfOption As New CheckBox With {.Text = "Salvesta ka puhas PDF (1:1)", .AutoSize = True}
     Friend ReadOnly ExportedFiles As New List(Of String)
     Private ReadOnly zeroOption As New CheckBox With {.Text = "Eemalda nullpikkusega sirged", .AutoSize = True}
     Private ReadOnly layers As New CheckedListBox With {.Dock = DockStyle.Fill, .CheckOnClick = True}
@@ -38,7 +35,6 @@ Public Class DrawingCleanerForm
 
     Public Sub New()
         AppTheme.Initialize(Me)
-        DxfSorter.DrawingPrepAnalysis.LogSink = Sub(category, message) Diagnostics.EventInfo("Puhastaja analüüs (DrawingPrep): " & category, message)
         Text = "Jooniste puhastaja"
         Size = New Size(1180, 850)
         MinimumSize = New Size(1000, 750)
@@ -67,7 +63,7 @@ Public Class DrawingCleanerForm
         settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 55))
         settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 45))
         Dim options As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Padding = New Padding(8)}
-        options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, pdfOption})
+        options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption})
         settings.Controls.Add(options, 0, 0)
         Dim layerPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 2}
         layerPanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 28))
@@ -77,7 +73,7 @@ Public Class DrawingCleanerForm
         settings.Controls.Add(layerPanel, 1, 0)
         layout.Controls.Add(settings, 0, 2)
         layout.Controls.Add(summary, 0, 3)
-        For Each column In {"Fail", "Alguses", "Eemaldatakse", "Alles", "Tekstid", "Mõõdud", "Täited", "Duplikaadid", "Kihid", "Nullpikkus", "Mõõtkava", "Leht/vaated", "Kontroll"}
+        For Each column In {"Fail", "Alguses", "Eemaldatakse", "Alles", "Tekstid", "Mõõdud", "Täited", "Duplikaadid", "Kihid", "Nullpikkus", "Kontroll"}
             grid.Columns.Add(column, column)
         Next
         grid.Columns(0).FillWeight = 250
@@ -86,7 +82,6 @@ Public Class DrawingCleanerForm
         actions.Controls.AddRange(New Control() {analyzeButton, previewButton, exportButton})
         layout.Controls.Add(actions, 0, 5)
         layout.Controls.Add(status, 0, 6)
-        SetUpCutPart(layout, input, fileNote, settings, actions)
         Controls.Add(layout)
         AppTheme.Apply(Me)
         AddHandler selectFiles.Click, AddressOf SelectInputFiles
@@ -95,7 +90,7 @@ Public Class DrawingCleanerForm
                                               If dialog.ShowDialog(Me) = DialogResult.OK Then destination.Text = dialog.SelectedPath
                                           End Using
                                       End Sub
-        For Each optionControl In {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, pdfOption}
+        For Each optionControl In {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption}
             AddHandler optionControl.CheckedChanged, Sub() InvalidatePlans()
         Next
         AddHandler layers.ItemCheck, Sub() InvalidatePlans()
@@ -127,7 +122,7 @@ Public Class DrawingCleanerForm
                                            End Try
                                        End Sub
         AddHandler FormClosing, Sub(sender, e)
-                                    If busy OrElse cutPanel.IsBusy Then
+                                    If busy Then
                                         e.Cancel = True
                                         status.Text = "Oota, kuni puhastamine lõpeb."
                                     End If
@@ -144,15 +139,6 @@ Public Class DrawingCleanerForm
         Return If(sources.TryGetValue(filename, original), original, filename)
     End Function
 
-    Private Function AnalysisFor(filename As String) As Object
-        Dim result As DxfSorter.DrawingPrepResult = Nothing
-        Return If(prepResults.TryGetValue(SourceOf(filename), result), result.ToReport(), Nothing)
-    End Function
-
-    ' Mõõtkava lahter näitab ainult lühikest 'analüüs ebaõnnestus' / 'analüüs katkestati (ajapiir)'; põhjus (ErrorText) on lahtri vihjes, et operaator näeks, miks analüüs ei õnnestunud.
-    Private Shared Sub ShowPrepError(row As DataGridViewRow, prep As DxfSorter.DrawingPrepResult)
-        If prep IsNot Nothing AndAlso prep.ErrorText IsNot Nothing Then row.Cells("Mõõtkava").ToolTipText = prep.ErrorText
-    End Sub
 
     Private Sub InvalidatePlans()
         If populating OrElse busy Then Return
@@ -168,7 +154,7 @@ Public Class DrawingCleanerForm
     Private Sub SetBusy(value As Boolean)
         busy = value
         Diagnostics.EventInfo("Programmi olek", "DrawingCleanerForm; busy=" & value.ToString() & "; faile=" & files.Count.ToString(), eventKind:="state_changed")
-        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, pdfOption, layers, cleanMode, cutMode}
+        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, layers}
             control.Enabled = Not value
         Next
         analyzeButton.Enabled = Not value AndAlso files.Count > 0
@@ -183,22 +169,16 @@ Public Class DrawingCleanerForm
 
     Private Async Sub SelectInputFiles(sender As Object, e As EventArgs)
         Try
-            Using dialog As New OpenFileDialog With {.Filter = CadBridge.Filter, .Multiselect = True, .CheckFileExists = True}
+            Using dialog As New OpenFileDialog With {.Filter = MainForm.CadFilter, .Multiselect = True, .CheckFileExists = True}
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-                Dim imported As New List(Of String)
-                Dim origins As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
-                For Each filename In dialog.FileNames
-                    Dim input = If(Path.GetExtension(filename).Equals(".dwg", StringComparison.OrdinalIgnoreCase), filename, CadBridge.Prepare(Me, filename))
-                    imported.Add(input)
-                    origins(input) = filename
-                Next
+                ' DWG loetakse puhastajas otse (DwgCleaningInput); DXF samuti otse.
                 files.Clear()
-                files.AddRange(imported)
-                sources.Clear() : prepResults.Clear()
-                For Each origin In origins : sources(origin.Key) = origin.Value : Next
+                files.AddRange(dialog.FileNames)
+                sources.Clear()
+                For Each filename In dialog.FileNames : sources(filename) = filename : Next
             End Using
             layers.Items.Clear()
-            Await AnalyzeForModeAsync()
+            Await AnalyzeFilesAsync(True)
         Catch ex As Exception
             ShowFailure("DXF-ide laadimine ebaõnnestus", ex)
         End Try
@@ -207,9 +187,9 @@ Public Class DrawingCleanerForm
     Friend Async Function LoadInputAsync(filename As String, Optional originalPath As String = Nothing) As Task
         Try
             files.Clear() : files.Add(filename) : layers.Items.Clear()
-            sources.Clear() : prepResults.Clear()
+            sources.Clear()
             sources(filename) = If(originalPath, filename)
-            Await AnalyzeForModeAsync()
+            Await AnalyzeFilesAsync(True)
         Catch ex As Exception
             ShowFailure("Joonise laadimine", ex)
         End Try
@@ -227,8 +207,6 @@ Public Class DrawingCleanerForm
     Private Async Function AnalyzeFilesAsync(updateLayers As Boolean) As Task
         If busy Then Return
         Dim inputPaths = files.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), options = GetOptions()
-        Dim known = New Dictionary(Of String, DxfSorter.DrawingPrepResult)(prepResults, StringComparer.OrdinalIgnoreCase)
-        Dim originals = inputPaths.ToDictionary(Function(file) file, Function(file) SourceOf(file), StringComparer.OrdinalIgnoreCase)
         plans.Clear()
         failures.Clear()
         exported = False
@@ -238,7 +216,7 @@ Public Class DrawingCleanerForm
         Using operation = Diagnostics.BeginOperation("Jooniste puhastamise analüüs", JsonSerializer.Serialize(New With {.files = inputPaths, .options = options}))
             Try
                 Dim results = Await Task.Run(Function()
-                                                 Dim items As New List(Of (Source As String, Plan As DxfSorter.CleaningPlan, ErrorText As String, Prep As DxfSorter.DrawingPrepResult))
+                                                 Dim items As New List(Of (Source As String, Plan As DxfSorter.CleaningPlan, ErrorText As String))
                                                  For Each filename In inputPaths
                                                      Diagnostics.ObserveFile(filename, "Puhastaja sisend")
                                                      Dim plan As DxfSorter.CleaningPlan = Nothing, errorText As String = Nothing
@@ -254,21 +232,10 @@ Public Class DrawingCleanerForm
                                                              errorText = ex.Message
                                                          End Try
                                                      End Using
-                                                     Dim original = originals(filename), prep As DxfSorter.DrawingPrepResult = Nothing
-                                                     If Not known.TryGetValue(original, prep) OrElse Not prep.IsCurrent() Then
-                                                         Using prepOperation = Diagnostics.BeginOperation("Mõõtkava ja vaadete analüüs (DrawingPrep)", original, original)
-                                                             prep = DxfSorter.DrawingPrepAnalysis.Analyze(original)
-                                                             known(original) = prep
-                                                             prepOperation.Complete(prep.ScaleText & "; " & prep.SheetText & If(prep.ErrorText Is Nothing, "", "; " & prep.ErrorText))
-                                                         End Using
-                                                     End If
-                                                     items.Add((filename, plan, errorText, prep))
+                                                     items.Add((filename, plan, errorText))
                                                  Next
                                                  Return items
                                              End Function)
-                For Each item In results
-                    If item.Prep IsNot Nothing Then prepResults(originals(item.Source)) = item.Prep
-                Next
                 Dim loaded = results.Where(Function(item) item.Plan IsNot Nothing).Select(Function(item) item.Plan).ToList()
                 If updateLayers Then
                     populating = True
@@ -282,33 +249,22 @@ Public Class DrawingCleanerForm
                     End Try
                 End If
                 plans = loaded
-                Dim dimensionWarnings As New List(Of String)
                 For Each item In results
                     Dim plan = item.Plan
                     If plan Is Nothing Then
                         failures.Add(item.Source, item.ErrorText)
                         Diagnostics.EventInfo("Puhastaja probleem", item.Source & Environment.NewLine & item.ErrorText)
-                        Dim index = grid.Rows.Add(Path.GetFileName(item.Source), Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, item.Prep?.ScaleText, item.Prep?.SheetText, item.ErrorText)
+                        Dim index = grid.Rows.Add(Path.GetFileName(item.Source), Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, item.ErrorText)
                         grid.Rows(index).DefaultCellStyle.ForeColor = Color.Firebrick
-                        ShowPrepError(grid.Rows(index), item.Prep)
                     Else
                         Diagnostics.EventInfo("Puhastaja analüüs", plan.SourcePath & "; alguses=" & plan.OriginalCount.ToString() & "; alles=" & plan.KeptCount.ToString() & Environment.NewLine & String.Join(Environment.NewLine, plan.Warnings))
-                        ' Hoiatus ainult kasutataval real (alles jääb geomeetriat), kui 'Eemalda mõõdud' on sees ja see plaan eemaldab tegelikult mõõte.
-                        Dim warning = If(item.Prep IsNot Nothing, item.Prep.RowDimensionWarning(plan.KeptCount, options.RemoveDimensions, plan.Removed("Mõõdud")), Nothing)
-                        Dim index = grid.Rows.Add(Path.GetFileName(plan.SourcePath), plan.OriginalCount, plan.RemovedCount, plan.KeptCount, plan.Removed("Tekst"), plan.Removed("Mõõdud"), plan.Removed("Täited"), plan.Removed("Duplikaadid"), plan.Removed("Kiht"), plan.Removed("Nullpikkus"), item.Prep?.ScaleText, item.Prep?.SheetText, If(plan.KeptCount > 0, If(warning Is Nothing, "Valmis", "Valmis · ⚠ mõõdud"), "Muuda valikuid"))
+                        Dim index = grid.Rows.Add(Path.GetFileName(plan.SourcePath), plan.OriginalCount, plan.RemovedCount, plan.KeptCount, plan.Removed("Tekst"), plan.Removed("Mõõdud"), plan.Removed("Täited"), plan.Removed("Duplikaadid"), plan.Removed("Kiht"), plan.Removed("Nullpikkus"), If(plan.KeptCount > 0, "Valmis", "Muuda valikuid"))
                         grid.Rows(index).Tag = plan
-                        ShowPrepError(grid.Rows(index), item.Prep)
-                        If warning IsNot Nothing Then
-                            grid.Rows(index).Cells("Kontroll").Style.ForeColor = Color.DarkOrange
-                            grid.Rows(index).Cells("Kontroll").ToolTipText = warning
-                            dimensionWarnings.Add(Path.GetFileName(plan.SourcePath) & ": " & warning)
-                            Diagnostics.Warn("Puhastaja mõõtkava hoiatus", warning, plan.SourcePath)
-                        End If
                     End If
                 Next
-                summary.Text = $"{plans.Count} faili analüüsitud · {failures.Count} veaga · {plans.Sum(Function(plan) plan.RemovedCount)} objekti eemaldatakse" & If(dimensionWarnings.Count > 0, $" · {dimensionWarnings.Count} mõõtkava hoiatust", "")
+                summary.Text = $"{plans.Count} faili analüüsitud · {failures.Count} veaga · {plans.Sum(Function(plan) plan.RemovedCount)} objekti eemaldatakse"
                 summary.ForeColor = If(failures.Count > 0, Color.Firebrick, ForeColor)
-                status.Text = "Eelkontroll valmis. Salvestatakse ainult tabelis 'Valmis' failid. Väljundnimedele lisatakse '_puhas'." & Environment.NewLine & String.Join(Environment.NewLine, plans.SelectMany(Function(plan) plan.Warnings).Distinct()) & If(dimensionWarnings.Count > 0, Environment.NewLine & String.Join(Environment.NewLine, dimensionWarnings.Select(Function(w) "⚠ " & w)), "")
+                status.Text = "Eelkontroll valmis. Salvestatakse ainult tabelis 'Valmis' failid. Väljundnimedele lisatakse '_puhas'." & Environment.NewLine & String.Join(Environment.NewLine, plans.SelectMany(Function(plan) plan.Warnings).Distinct())
                 operation.Complete(JsonSerializer.Serialize(New With {.successful_files = plans.Count, .failed_files = failures.Count, .results = plans.Select(Function(p) New With {.source = p.SourcePath, .source_sha256 = p.SourceSha256, .kept = p.KeptCount, .removed = p.Removed, .warnings = p.Warnings}).ToArray()}))
             Finally
                 SetBusy(False)
@@ -322,7 +278,7 @@ Public Class DrawingCleanerForm
         Dim folder = Path.GetFullPath(destination.Text)
         Dim reportPath = Path.Combine(folder, "puhastuse-aruanne.json")
         If File.Exists(reportPath) Then Throw New IOException("Puhastusaruande fail on juba olemas. Vali uus kaust.")
-        Dim options = GetOptions(), includePdf = pdfOption.Checked
+        Dim options = GetOptions()
         Dim jobs As New List(Of (Plan As DxfSorter.CleaningPlan, Filename As String))
         Dim names As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         For Each plan In plans.Where(Function(item) item.KeptCount > 0)
@@ -334,7 +290,6 @@ Public Class DrawingCleanerForm
             End While
             Dim filename = Path.Combine(folder, name)
             If File.Exists(filename) Then Throw New IOException("Fail on juba olemas: " & filename & ". Vali uus kaust.")
-            If includePdf AndAlso File.Exists(Path.ChangeExtension(filename, ".pdf")) Then Throw New IOException("PDF on juba olemas: " & Path.ChangeExtension(filename, ".pdf"))
             jobs.Add((plan, filename))
         Next
         Dim report = JsonSerializer.Serialize(New With {
@@ -343,18 +298,17 @@ Public Class DrawingCleanerForm
             .options = options,
             .files = jobs.Select(Function(job) New With {
                 .source = job.Plan.SourcePath, .source_sha256 = job.Plan.SourceSha256,
-                .output = job.Filename, .pdf = If(includePdf, Path.ChangeExtension(job.Filename, ".pdf"), Nothing), .original_count = job.Plan.OriginalCount,
+                .output = job.Filename, .original_count = job.Plan.OriginalCount,
                 .kept_count = job.Plan.KeptCount, .removed = job.Plan.Removed,
-                .warnings = job.Plan.Warnings,
-                .analysis = AnalysisFor(job.Plan.SourcePath)
+                .warnings = job.Plan.Warnings
             }).ToArray(),
-            .failed_files = failures.Select(Function(entry) New With {.source = entry.Key, .error_message = entry.Value, .analysis = AnalysisFor(entry.Key)}).ToArray(),
+            .failed_files = failures.Select(Function(entry) New With {.source = entry.Key, .error_message = entry.Value}).ToArray(),
             .skipped_empty_files = plans.Where(Function(plan) plan.KeptCount = 0).Select(Function(plan) plan.SourcePath).ToArray()
         }, New JsonSerializerOptions With {.WriteIndented = True})
         SetBusy(True)
         Using operation = Diagnostics.BeginOperation("Puhastatud jooniste salvestamine", report)
             Try
-                Await Task.Run(Async Function()
+                Await Task.Run(Sub()
                                    Dim written As New List(Of String)
                                    Try
                                        For Each job In jobs
@@ -362,11 +316,6 @@ Public Class DrawingCleanerForm
                                                Try
                                                    job.Plan.Export(job.Filename)
                                                    written.Add(job.Filename)
-                                                   If includePdf Then
-                                                       Dim pdfPath = Path.ChangeExtension(job.Filename, ".pdf")
-                                                       Await CadBridge.RunWorkerAsync("print", job.Filename, pdfPath)
-                                                       written.Add(pdfPath)
-                                                   End If
                                                    fileOperation.Complete("DXF=" & job.Filename)
                                                Catch ex As Exception
                                                    ex.Data("DxfSorter.SourceFile") = job.Plan.SourcePath
@@ -385,10 +334,10 @@ Public Class DrawingCleanerForm
                                        Next
                                        Throw
                                    End Try
-                               End Function)
+                               End Sub)
                 ExportedFiles.Clear() : ExportedFiles.AddRange(jobs.Select(Function(job) job.Filename))
                 exported = True
-                status.Text = $"Salvestatud {jobs.Count} puhastatud DXF-faili kausta {folder}. Algfailid säilivad." & Environment.NewLine & If(includePdf, "Salvestati ka puhtad PDF-id mõõtkavas 1:1. ", "") & "Kaasa salvestati puhastuse-aruanne.json; veaga faile ei eksporditud."
+                status.Text = $"Salvestatud {jobs.Count} puhastatud DXF-faili kausta {folder}. Algfailid säilivad." & Environment.NewLine & "Kaasa salvestati puhastuse-aruanne.json; veaga faile ei eksporditud."
                 operation.Complete("Aruanne=" & reportPath & Environment.NewLine & status.Text)
             Finally
                 SetBusy(False)
@@ -396,27 +345,15 @@ Public Class DrawingCleanerForm
         End Using
     End Function
 
-    ' Aruande analüüsi plokk peab olema objekt (mitte null, mis tuleb siis, kui analüüsi tulemust ei leitud) ja pärinema DrawingPrepist.
-    Private Shared Function IsPrepAnalysisBlock(block As JsonElement) As Boolean
-        Dim library As JsonElement
-        Return block.ValueKind = JsonValueKind.Object AndAlso block.TryGetProperty("library", library) AndAlso library.ValueKind = JsonValueKind.String AndAlso library.GetString() = "DrawingPrep"
-    End Function
-
-    Friend Async Function RunSmokeTestAsync(filename As String, folder As String, Optional scaleFixture As String = Nothing) As Task
+    Friend Async Function RunSmokeTestAsync(filename As String, folder As String) As Task
         Directory.CreateDirectory(folder)
         Dim invalid = Path.Combine(folder, "invalid.dxf")
         File.WriteAllText(invalid, "not a DXF")
         files.Add(filename)
         files.Add(invalid)
+        sources(filename) = filename : sources(invalid) = invalid
         destination.Text = folder
         Await AnalyzeFilesAsync(True)
-        If Not grid.Columns.Contains("Mõõtkava") OrElse Not grid.Columns.Contains("Leht/vaated") Then Throw New InvalidDataException("Puhastaja tabelis peavad olema veerud Mõõtkava ja Leht/vaated.")
-        ' Avaldatud single-file exe on ainus koht, kus DrawingPrep teek päriselt koos rakendusega jookseb: analüüsi viga ei tohi jääda märkamata.
-        Dim scaleCell = TryCast(grid.Rows(0).Cells("Mõõtkava").Value, String), prep As DxfSorter.DrawingPrepResult = Nothing
-        If String.IsNullOrEmpty(scaleCell) Then Throw New InvalidDataException("Korras faili real peab olema mõõtkava analüüsi tulemus.")
-        If Not prepResults.TryGetValue(SourceOf(filename), prep) Then Throw New InvalidDataException("Korras faili DrawingPrep analüüsi tulemust ei jäetud meelde.")
-        If prep.ScaleState = "Error" Then Throw New InvalidDataException("Korras faili DrawingPrep analüüs ebaõnnestus: " & prep.ErrorText & Environment.NewLine & prep.ErrorDetail)
-        If scaleCell <> prep.ScaleText Then Throw New InvalidDataException("Korras faili real peab Mõõtkava veerus olema analüüsi tulemus '" & prep.ScaleText & "', sai '" & scaleCell & "'.")
         Dim notice = Controls.OfType(Of StatusStrip)().Single().Items.OfType(Of ToolStripStatusLabel)().Single(Function(item) item.Name = "DiagnosticNotice")
         Dim liveIssue = TryCast(notice.Tag, DiagnosticIssue)
         If liveIssue Is Nothing OrElse Not liveIssue.IsError OrElse liveIssue.FilePath <> invalid Then Throw New InvalidDataException("Taustal leitud failiviga peab kohe ilmuma akna teateribale.")
@@ -439,37 +376,10 @@ Public Class DrawingCleanerForm
         Using report = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "puhastuse-aruanne.json")))
             Dim exportedFiles = report.RootElement.GetProperty("files"), failedFiles = report.RootElement.GetProperty("failed_files")
             If exportedFiles.GetArrayLength() = 0 OrElse failedFiles.GetArrayLength() = 0 Then Throw New InvalidDataException("Aruandes peavad olema nii salvestatud kui ka veaga fail.")
-            ' Salvestatud faili analüüs peab olema õnnestunud; veaga faili puhul piisab plokist endast (vigane fail ei pruugi analüüsida).
-            Dim analysis As JsonElement, errorValue As JsonElement, stateValue As JsonElement
-            If Not exportedFiles(0).TryGetProperty("analysis", analysis) OrElse Not IsPrepAnalysisBlock(analysis) Then Throw New InvalidDataException("Aruandes peab iga faili juures olema DrawingPrep analüüsi plokk.")
-            If analysis.TryGetProperty("error", errorValue) OrElse Not analysis.TryGetProperty("scale_state", stateValue) OrElse stateValue.GetString() = "Error" Then Throw New InvalidDataException("Salvestatud faili DrawingPrep analüüs ei tohi aruandes veaga olla: " & analysis.GetRawText())
-            Dim failedAnalysis As JsonElement
-            If Not failedFiles(0).TryGetProperty("analysis", failedAnalysis) OrElse Not IsPrepAnalysisBlock(failedAnalysis) Then Throw New InvalidDataException("Aruandes peab veaga faili juures olema DrawingPrep analüüsi plokk.")
         End Using
         textOption.Checked = False
         If exportButton.Enabled OrElse plans.Count <> 0 Then Throw New InvalidOperationException("Valikute muutmine peab vana eelkontrolli tühistama.")
         Await AnalyzeFilesAsync(False)
         If plans(0).Removed("Tekst") <> 0 Then Throw New InvalidOperationException("Tekstide eemaldamise valik peab toimima.")
-        If scaleFixture IsNot Nothing Then Await CheckDimensionWarningAsync(scaleFixture)
-        If scaleFixture IsNot Nothing Then Await ViewChoiceForm.RunSmokeTestAsync(Me, Path.Combine(Path.GetDirectoryName(scaleFixture), "three-views.dwg"), folder)
-        If scaleFixture IsNot Nothing Then Await CheckCutPartModeAsync(scaleFixture, folder)
-    End Function
-
-    ' Hoiatuse haru: 1:6 joonis (DrawingPrep --write-prep-fixtures scale6.dxf), mille mõõdud "Eemalda mõõdud" eemaldaks.
-    Private Async Function CheckDimensionWarningAsync(scaleFixture As String) As Task
-        dimensionsOption.Checked = True
-        files.Clear() : files.Add(scaleFixture)
-        sources.Clear() : prepResults.Clear()
-        sources(scaleFixture) = scaleFixture
-        Await AnalyzeFilesAsync(True)
-        Dim row = grid.Rows(0), check = row.Cells("Kontroll")
-        If TryCast(row.Cells("Mõõtkava").Value, String) <> "✔ ×6" Then Throw New InvalidDataException("1:6 joonise mõõtkava peab olema ✔ ×6, sai " & TryCast(row.Cells("Mõõtkava").Value, String))
-        If TryCast(check.Value, String) <> "Valmis · ⚠ mõõdud" OrElse check.Style.ForeColor <> Color.DarkOrange OrElse String.IsNullOrEmpty(check.ToolTipText) Then Throw New InvalidDataException("Mõõtude eemaldamine kaotab ×6 tõendi: real peab olema oranž 'Valmis · ⚠ mõõdud' koos selgitusega.")
-        If Not summary.Text.Contains("1 mõõtkava hoiatust") OrElse Not status.Text.Contains("⚠ ") Then Throw New InvalidDataException("Kokkuvõte ja olek peavad mõõtkava hoiatust näitama: " & summary.Text)
-        ' Sama algfail kettal muutunud kujul: vahemälu aegub ja analüüs tehakse uuesti.
-        Dim cached = prepResults(scaleFixture)
-        File.SetLastWriteTimeUtc(scaleFixture, File.GetLastWriteTimeUtc(scaleFixture).AddMinutes(1))
-        Await AnalyzeFilesAsync(False)
-        If ReferenceEquals(prepResults(scaleFixture), cached) Then Throw New InvalidDataException("Muutunud algfaili mõõtkava analüüs peab uuesti tehtama.")
     End Function
 End Class

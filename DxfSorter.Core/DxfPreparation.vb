@@ -1,7 +1,7 @@
 Imports System.IO
 
 Public NotInheritable Class DxfPreparation
-    ' Mõõdud ja viited ei ole lõikegeomeetria: CAD-ettevalmistus (cad_worker.py normalize) jätab need välja,
+    ' Mõõdud ja viited ei ole lõikegeomeetria: DXF-i ettevalmistus (DxfNormalization) jätab need välja,
     ' seega ainult nende pärast ettevalmistust ei avata. Eraldaja jätab need vahele hoiatusega (1.0.5 J5),
     ' puhastaja eemaldab need valikuga "Eemalda mõõdud", kontuuride parandaja jätab need vahele.
     Friend Shared ReadOnly AnnotationKinds As String() = {"DIMENSION", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION", "LEADER", "MULTILEADER", "MLEADER", "TOLERANCE"}

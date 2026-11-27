@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><RootNamespace>DxfSorter</RootNamespace><OptionStrict>On</OptionStrict></PropertyGroup><ItemGroup>
-  <ProjectReference Include="../DxfSorter.Core/DxfSorter.Core.vbproj" />
-  <ProjectReference Include="../DrawingPrep/DrawingPrep.Core/DrawingPrep.Core.csproj" />
-</ItemGroup></Project>

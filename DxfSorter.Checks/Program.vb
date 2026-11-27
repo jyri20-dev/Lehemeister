@@ -8,40 +8,18 @@ Module Program
             PreparedFolderRegression.Run()
             Return
         End If
-        If args.Length = 2 AndAlso args(0) = "--prep-checks" Then
-            PrepLibraryRegression.Run(args(1))
-            Return
-        End If
-        If args.Length = 3 AndAlso args(0) = "--cutpart-checks" Then
-            CutPartChecks.Run(args(1), args(2))
-            Return
-        End If
-        If args.Length = 2 AndAlso args(0) = "--prep-missing-library" Then
-            PrepMissingLibraryCheck.Run(args(1))
+        If args.Length = 1 AndAlso args(0) = "--preparation-checks" Then
+            PreparationRegression.Run()
+            NativePreparationRegression.Run()
+            NormalizationRegression.Run()
+            NativeDwgRegression.Run()
+            DrawingRouteRegression.Run()
+            SidecarRegression.Run()
             Return
         End If
         If args.Length = 3 AndAlso args(0) = "--native-prepare" Then
-            If Not DxfSorter.NativeDxfPreparation.TryPrepareFlatNormals(args(1), args(2)) Then Throw New Exception("Joonis vajab üldist mootoriga ettevalmistust.")
+            If Not DxfSorter.NativeDxfPreparation.TryPrepareFlatNormals(args(1), args(2)) Then Throw New Exception("Joonis vajab üldist ettevalmistust (DxfNormalization).")
             Console.WriteLine("PASS: täpne ettevalmistus ilma välise mootorita.")
-            Return
-        End If
-        If args.Length = 2 AndAlso args(0) = "--cad-import-checks" Then
-            PreparationRegression.Run()
-            EngineLocatorRegression.Run()
-            NativePreparationRegression.Run()
-            NativeDwgRegression.Run()
-            DrawingRouteRegression.Run()
-            Dim imported = Directory.GetFiles(args(1), "*.dxf")
-            If imported.Length <> 2 Then Throw New InvalidDataException("PDF ja STEP testifailid peavad mõlemad olemas olema.")
-            For Each filename In imported
-                Dim document = netDxf.DxfDocument.Load(filename)
-                If document Is Nothing OrElse document.Entities.All.Count() = 0 Then Throw New InvalidDataException("Imporditud DXF peab olema loetav.")
-                Dim repair = DxfSorter.ContourRepair.Analyze(filename, New DxfSorter.RepairOptions())
-                If repair.UnsupportedEntities <> 0 OrElse repair.OpenEndpointsBefore <> 0 OrElse repair.BranchEndpoints <> 0 Then Throw New InvalidDataException("Impordi kontuurid peavad säilima suletud ja parandajas toetatud.")
-                Dim clean = DxfSorter.DrawingCleaner.Analyze(filename, New DxfSorter.CleaningOptions())
-                If clean.KeptCount <> document.Entities.All.Count() OrElse clean.RemovedCount <> 0 Then Throw New InvalidDataException("Puhastaja ei tohi imporditud lõikekontuure kaotada.")
-            Next
-            Console.WriteLine("PASS: PDF/STEP imporditud DXF-id loetavad, suletud ja puhastamisel säilivad.")
             Return
         End If
         If args.Length > 0 AndAlso args(0) = "--repair-checks" Then
@@ -77,6 +55,7 @@ Module Program
         G3Regression.Run()
         UnlabelledRegression.Run()
         GeometrySourceRegression.Run()
+        NormalizationRegression.Run()
         If args.Length < 2 OrElse args.Length > 3 Then Throw New ArgumentException("Kasutus: DxfSorter.Checks sisend.dxf väljundkaust")
         Dim drawing As New DxfSorter.Drawing(args(0))
         For Each p In drawing.Parts

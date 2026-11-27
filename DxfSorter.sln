@@ -11,14 +11,6 @@ Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "DxfSorter.Checks", "DxfSort
 EndProject
 Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "DxfSorter.Import", "DxfSorter.Import\DxfSorter.Import.vbproj", "{7A2E5C11-4B8D-4F3E-9C6A-1D2E3F4A5B6C}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "DrawingPrep", "DrawingPrep", "{FF3D0023-4AB6-9CD1-639B-C2B04D40C499}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DrawingPrep.Core", "DrawingPrep\DrawingPrep.Core\DrawingPrep.Core.csproj", "{163D728A-49AF-40CC-9181-2B62F29D563E}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DrawingPrep.Regression", "DrawingPrep\DrawingPrep.Regression\DrawingPrep.Regression.csproj", "{FA974894-0833-44A4-B2D0-FB7D42BB0DD1}"
-EndProject
-Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "DxfSorter.Prep", "DxfSorter.Prep\DxfSorter.Prep.vbproj", "{6E1D2B47-3C5A-4F0E-9B8D-2A7C1E5F4D90}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -44,21 +36,5 @@ Global
 		{7A2E5C11-4B8D-4F3E-9C6A-1D2E3F4A5B6C}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7A2E5C11-4B8D-4F3E-9C6A-1D2E3F4A5B6C}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7A2E5C11-4B8D-4F3E-9C6A-1D2E3F4A5B6C}.Release|Any CPU.Build.0 = Release|Any CPU
-		{163D728A-49AF-40CC-9181-2B62F29D563E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{163D728A-49AF-40CC-9181-2B62F29D563E}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{163D728A-49AF-40CC-9181-2B62F29D563E}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{163D728A-49AF-40CC-9181-2B62F29D563E}.Release|Any CPU.Build.0 = Release|Any CPU
-		{FA974894-0833-44A4-B2D0-FB7D42BB0DD1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{FA974894-0833-44A4-B2D0-FB7D42BB0DD1}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{FA974894-0833-44A4-B2D0-FB7D42BB0DD1}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{FA974894-0833-44A4-B2D0-FB7D42BB0DD1}.Release|Any CPU.Build.0 = Release|Any CPU
-		{6E1D2B47-3C5A-4F0E-9B8D-2A7C1E5F4D90}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{6E1D2B47-3C5A-4F0E-9B8D-2A7C1E5F4D90}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{6E1D2B47-3C5A-4F0E-9B8D-2A7C1E5F4D90}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{6E1D2B47-3C5A-4F0E-9B8D-2A7C1E5F4D90}.Release|Any CPU.Build.0 = Release|Any CPU
-	EndGlobalSection
-	GlobalSection(NestedProjects) = preSolution
-		{163D728A-49AF-40CC-9181-2B62F29D563E} = {FF3D0023-4AB6-9CD1-639B-C2B04D40C499}
-		{FA974894-0833-44A4-B2D0-FB7D42BB0DD1} = {FF3D0023-4AB6-9CD1-639B-C2B04D40C499}
 	EndGlobalSection
 EndGlobal

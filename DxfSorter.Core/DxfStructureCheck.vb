@@ -25,7 +25,7 @@ Public NotInheritable Class DxfStructureCheck
     End Sub
 
     ''' <summary>Loeb faili nagu eraldaja (CAD-is avatud fail jääb loetavaks, lukus fail annab "Sulge joonis …") ja kontrollib struktuuri.
-    ''' DxfSorter.Prep kutsub seda enne DrawingPrep analüüsi (Drawing.ReadInputBytes on Core'i sisemine).</summary>
+    ''' Puhastaja, parandaja ja ettevalmistus kutsuvad seda enne netDxf-i laadimist (Drawing.ReadInputBytes on Core'i sisemine).</summary>
     Public Shared Sub VerifyFile(path As String)
         Verify(Drawing.ReadInputBytes(path))
     End Sub

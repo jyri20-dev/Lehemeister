@@ -30,8 +30,6 @@ Module StructureRegression
                 ExpectIncomplete(section & ": ettevalmistuse vajadus", Sub() DxfSorter.DxfPreparation.NeedsNormalization(input))
                 ExpectIncomplete(section & ": puhastaja", Sub() DxfSorter.DrawingCleaner.Analyze(input, New DxfSorter.CleaningOptions()))
                 ExpectIncomplete(section & ": parandaja", Sub() DxfSorter.ContourRepair.Analyze(input, New DxfSorter.RepairOptions()))
-                Dim prep = DxfSorter.DrawingPrepAnalysis.Analyze(input, Limit)
-                If prep.ScaleState <> "Error" OrElse prep.TimedOut OrElse Not prep.ErrorText.Contains("poolik") Then Throw New Exception(section & ": mõõtkava analüüs peab andma kohe vea 'poolik', sai " & prep.ScaleState & " " & prep.ErrorText)
                 cuts += 1
             Next
             ' Korrektne fail: ilma 0/EOF-ita, EOF-ile järgneva paaritu reaga ja lõpu tühjade ridadega loetakse nagu tavaline.

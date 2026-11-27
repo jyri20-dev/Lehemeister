@@ -4,7 +4,7 @@
 
 **Seda projekti tuleb uuendada samaaegselt nii GitHubis kui ka Forgejos.** Avalda sama commit mõlemasse teenusesse ja kontrolli, et harude ning tag'ide SHA-d ühtivad. Vt [sünkroonimise juhendit](SYNKRONISEERIMINE.md).
 
-Windowsi töölauaprogramm, mis eraldab DXF-, DWG-, PDF- või pildijooniselt (JPG/PNG, ka tehisaru loodud) detailid ning salvestab need paksuse järgi kaustadesse. Siltideta joonisel (üksik kliendijoonis, pilt) on iga suletud kontuur detail, mille paksuse ja koguse operaator kinnitab; failinimest (`_s4_2tk`) täidetakse need ette. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. AutoCADi ega Pythoni paigaldus pole vajalik: kõik töötab .NET-is.
+Windowsi töölauaprogramm, mis eraldab DXF-, DWG-, PDF- või pildijooniselt (JPG/PNG, ka tehisaru loodud) detailid ning salvestab need paksuse järgi kaustadesse. Siltideta joonisel (üksik kliendijoonis, pilt) on iga suletud kontuur detail, mille paksuse ja koguse operaator kinnitab; failinimest (`_s4_2tk`) täidetakse need ette. Painde kontroll annab painutatava detaili pinnalaotuse Bystronicu painutustabelist. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. AutoCADi ega Pythoni paigaldus pole vajalik: kõik töötab .NET-is.
 
 ## Valmis programmi kasutamine
 
@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.6.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.7.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -350,3 +350,16 @@ Tulemus: 22 positsiooni kaustadesse `4mm/`, `6mm/`, `10mm/` koos koguste ja veer
 - „Ava eraldajas“ kirjutab DXF-i ettevalmistuskausta ja peaaken avab selle sildita režiimis (nimi/paksus/kogus failinimest, nt `kronstein_s4_2tk.png`).
 
 Kontrollid: `GeometrySourceRegression` (joonis joontena: plaat, ringauk, nelinurkauk, kriips ja tekst välja; täidetud ketas auguga ja mõõtkava; PNG lugeja ja DPI; vektor-PDF: ristkülik, ring, katkendjoon, riba, tekst, mõõtkava 1:2; skaneeritud PDF; DXF eraldajas sildita režiimis), `UnlabelledRegression` (failinimi, üks detail aukudega, raam tekstiga ja leheraam, mitu detaili, nool ja lahtised jooned, kaarega polüjoon, kinnitus ja eksport), `DrawingRouteRegression` ja `CadInputRegression` ootavad sildita režiimi, `PositionRegression` joontest raami.
+
+
+## Versioon 1.7.0: Painde kontroll
+
+Uus tööriist **Painde kontroll** (peaakna vasakul). Vali **materjal**, **paksus**, **matriits** ja **tempel**, sisesta **äärte mõõdud** (90° painded, nt `50 100 50` = U-profiil) välis- või sisemõõtudena ja detaili laius. Programm annab **pinnalaotuse**, mahaarvamise painde kohta, allika, profiili visandi ja lahtilõike painde joontega. **Salvesta DXF…** kirjutab ristküliku (kiht `0`) ja painde jooned (kiht `BEND`, kollane) millimeetrites; olemasolevat faili üle ei kirjutata.
+
+- **Andmed:** programmi sisse on ehitatud ettevõtte Bystronicu eksport (BySoft 7: 13 materjali tabelitega, 30 matriitsi, 17 templit; `DxfSorter.Core/Bending/Bystronic`). Pinnalaotus = välismõõtude summa − Σ `DeltaX` (Bystronicu mahaarvamine välismõõtudest). Tabeli väärtused on samad, mida operaatorid käsitsi joonistele kirjutasid (nt DC01 3 mm V16 4,85; S355MC 6 mm V32 r3 10,21; 1.4401 5 mm V32 r1 9,28).
+- **Eelistus:** operaatori kinnitatud sama detail → kinnitatud tulemuste mediaan (sama materjal, paksus, V, templi raadius) → tabel täpselt → tabel lähima templi raadiusega → paksuse järgi interpoleeritud → valem (DIN 6935, ri ≈ V/6, k = 0,44). Väljaspool tabelit ei ekstrapoleerita; iga mitte-täpse väärtusega on hoiatus. Kontrollitakse ka liiga lühikest äärt (< 0,7·V) ja ebatavalist V-ava.
+- **Kinnitused:** **Lisa kinnitatud tulemus…** salvestab pingis sobinud pinnalaotuse faili `%LOCALAPPDATA%\DxfSorter\Painutus\kinnitatud.csv` (semikoolon, avaneb Excelis; **Ava andmekaust**). Edaspidi eelistatakse seda tabelile ja näidatakse erinevust.
+- **Uus eksport masinast:** kopeeri `*.bendingmaterialx` (ja soovi korral `*.lowertoolx`, `*.uppertoolx`) kausta `%LOCALAPPDATA%\DxfSorter\Painutus\Bystronic` — programm kasutab neid sisse ehitatud tabelite asemel ilma uue koostamiseta.
+- **Teada:** ekspordis on mõlemad masinaprofiilid sama Xpert 320×4100; väikese pingi andmeid veel ei ole. BySoftis on S235JR seotud S355MC tabeliga ning DC01/DX51D/1.4301/AW5754 Bystronicu üldkõveratega; S355MC alla 90° väärtused on vigased ja 1.4301 ≥ 5 mm on kopeeritud S235-st. Praegu ainult 90° painded; nurgad, valtsid, joonistamine ja DXF-profiili lugemine on järgmine etapp (andmed nurkadele 45–160° on tabelites olemas).
+
+Kontroll: `BendRegression` (sisse ehitatud eksport, operaatorite mahaarvamised, välis-/sisemõõdud, lähim tööriist, interpoleerimine, valem, kinnitused, CSV, DXF).

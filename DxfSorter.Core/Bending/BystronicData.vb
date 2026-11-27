@@ -1,0 +1,213 @@
+Imports System.Globalization
+Imports System.IO
+Imports System.IO.Compression
+Imports System.Xml.Linq
+
+Namespace Bending
+
+    ' Bystronicu painutustabelid ja tööriistad (BySoft 7 eksport): *.bendingmaterialx, *.lowertoolx ja *.uppertoolx on ZIP-id, mille sees
+    ' on üks .box-fail = GZIP-iga pakitud XML. DeltaX = ühe painde mahaarvamine välismõõtudest (virtuaalse teravnurgani):
+    ' pinnalaotus = välismõõtude summa − ΣDeltaX. Kontrollitud: DeltaX + MValue = 2(ri + t)·tan(φ/2) kõigis tabelites.
+    Public Class BendTableEntry
+        Public Property Angle As Double
+        Public Property DeltaX As Double
+        Public Property MValue As Double
+    End Class
+
+    Public Class BendTableSet
+        Public Property Thickness As Double
+        Public Property DieWidth As Double
+        Public Property DieRadius As Double
+        Public Property PunchRadius As Double
+        Public Property Entries As New List(Of BendTableEntry)
+
+        ' DeltaX täpselt selle nurga real; Nothing, kui rida puudub.
+        Public Function DeltaXAt(angle As Double) As Double?
+            Dim entry = Entries.FirstOrDefault(Function(e) Math.Abs(e.Angle - angle) < 0.01)
+            Return If(entry Is Nothing, CType(Nothing, Double?), entry.DeltaX)
+        End Function
+
+        Public Overrides Function ToString() As String
+            Return String.Format(CultureInfo.InvariantCulture, "t{0} V{1} rd{2} rp{3}", Thickness, DieWidth, DieRadius, PunchRadius)
+        End Function
+    End Class
+
+    Public Class BendMaterial
+        Public Property Name As String
+        Public Property TensileStrength As Double
+        Public Property Tables As New List(Of BendTableSet)
+
+        Public Function Thicknesses() As List(Of Double)
+            Return Tables.Select(Function(t) t.Thickness).Distinct().OrderBy(Function(t) t).ToList()
+        End Function
+
+        Public Overrides Function ToString() As String
+            Return Name
+        End Function
+    End Class
+
+    Public Class DieTool
+        Public Property Name As String
+        Public Property OpeningWidth As Double
+        Public Property OpeningRadius As Double
+        Public Property OpeningAngle As Double
+
+        Public Overrides Function ToString() As String
+            Return String.Format(CultureInfo.CurrentCulture, "{0}  (V{1}, r{2})", Name, OpeningWidth, OpeningRadius)
+        End Function
+    End Class
+
+    Public Class PunchTool
+        Public Property Name As String
+        Public Property Radius As Double
+
+        Public Overrides Function ToString() As String
+            Return String.Format(CultureInfo.CurrentCulture, "{0}  (r{1})", Name, Radius)
+        End Function
+    End Class
+
+    Public Class BystronicData
+        Public ReadOnly Property Materials As New List(Of BendMaterial)
+        Public ReadOnly Property Dies As New List(Of DieTool)
+        Public ReadOnly Property Punches As New List(Of PunchTool)
+        ' Kust andmed tulid (programmi sisse ehitatud või kasutaja kaust) ja mis faile ei saanud lugeda.
+        Public Property Origin As String = ""
+        Public ReadOnly Property Problems As New List(Of String)
+
+        Public Const FolderName As String = "Bystronic"
+
+        ' Kasutaja kaust: %LOCALAPPDATA%\DxfSorter\Painutus. Kui alamkaustas Bystronic on *.bendingmaterialx faile, kasutatakse neid
+        ' (uus eksport masinast ilma programmi uuesti ehitamata); muidu programmi sisse ehitatud andmeid.
+        Public Shared Function DefaultFolder() As String
+            Return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Painutus")
+        End Function
+
+        Public Shared Function LoadDefault(userFolder As String) As BystronicData
+            Dim custom = System.IO.Path.Combine(userFolder, FolderName)
+            If Directory.Exists(custom) AndAlso Directory.EnumerateFiles(custom, "*.bendingmaterialx", SearchOption.AllDirectories).Any() Then
+                Dim data = LoadFolder(custom)
+                If data.Materials.Count > 0 Then
+                    If Not data.Dies.Any() OrElse Not data.Punches.Any() Then
+                        ' Kaustas on ainult tabelid: tööriistad programmist.
+                        Dim builtIn = LoadEmbedded()
+                        If Not data.Dies.Any() Then data.Dies.AddRange(builtIn.Dies)
+                        If Not data.Punches.Any() Then data.Punches.AddRange(builtIn.Punches)
+                    End If
+                    Return data
+                End If
+            End If
+            Return LoadEmbedded()
+        End Function
+
+        Public Shared Function LoadEmbedded() As BystronicData
+            Dim data As New BystronicData With {.Origin = "programmi sisse ehitatud Bystronicu eksport"}
+            Dim assembly = GetType(BystronicData).Assembly
+            For Each resource In assembly.GetManifestResourceNames().OrderBy(Function(n) n, StringComparer.Ordinal)
+                If Not resource.StartsWith("Bystronic.", StringComparison.Ordinal) Then Continue For
+                Using stream = assembly.GetManifestResourceStream(resource)
+                    data.Add(resource, stream)
+                End Using
+            Next
+            data.Finish()
+            Return data
+        End Function
+
+        Public Shared Function LoadFolder(folder As String) As BystronicData
+            Dim data As New BystronicData With {.Origin = folder}
+            For Each fileName In Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories).OrderBy(Function(n) n, StringComparer.Ordinal)
+                Dim extension = System.IO.Path.GetExtension(fileName).ToLowerInvariant()
+                If extension <> ".bendingmaterialx" AndAlso extension <> ".lowertoolx" AndAlso extension <> ".uppertoolx" Then Continue For
+                Using stream = File.OpenRead(fileName)
+                    data.Add(fileName, stream)
+                End Using
+            Next
+            data.Finish()
+            Return data
+        End Function
+
+        ' ZIP (üks .box) → GZIP → XML. Lubatud ka otse GZIP või XML.
+        Public Shared Function ReadBox(stream As Stream) As XElement
+            Dim bytes As Byte()
+            Using copy As New MemoryStream
+                stream.CopyTo(copy)
+                bytes = copy.ToArray()
+            End Using
+            If bytes.Length >= 2 AndAlso bytes(0) = &H50 AndAlso bytes(1) = &H4B Then
+                Using zip As New ZipArchive(New MemoryStream(bytes), ZipArchiveMode.Read)
+                    Dim entry = zip.Entries.FirstOrDefault(Function(e) e.Length > 0)
+                    If entry Is Nothing Then Throw New InvalidDataException("ZIP on tühi.")
+                    Using inner = entry.Open(), copy As New MemoryStream
+                        inner.CopyTo(copy)
+                        bytes = copy.ToArray()
+                    End Using
+                End Using
+            End If
+            If bytes.Length >= 2 AndAlso bytes(0) = &H1F AndAlso bytes(1) = &H8B Then
+                Using gzip As New GZipStream(New MemoryStream(bytes), CompressionMode.Decompress), copy As New MemoryStream
+                    gzip.CopyTo(copy)
+                    bytes = copy.ToArray()
+                End Using
+            End If
+            Using reader As New MemoryStream(bytes)
+                Return XDocument.Load(reader).Root
+            End Using
+        End Function
+
+        Private Shared Function Number(element As XElement, name As String) As Double
+            Dim attribute = element.Attribute(name)
+            Dim value As Double
+            If attribute Is Nothing OrElse Not Double.TryParse(attribute.Value, NumberStyles.Float, CultureInfo.InvariantCulture, value) Then Return Double.NaN
+            Return value
+        End Function
+
+        Friend Sub Add(source As String, stream As Stream)
+            Try
+                Dim root = ReadBox(stream)
+                Select Case root.Name.LocalName
+                    Case "BendingMaterial"
+                        Dim material As New BendMaterial With {.Name = If(root.Attribute("Name")?.Value, System.IO.Path.GetFileNameWithoutExtension(source)), .TensileStrength = Number(root, "TensileStrength")}
+                        For Each table In root.Descendants().Where(Function(e) e.Name.LocalName = "BendingMaterialTable")
+                            Dim item As New BendTableSet With {
+                                .Thickness = Number(table, "SheetThickness"), .DieWidth = Number(table, "DieOpeningWidth"),
+                                .DieRadius = Number(table, "DieOpeningRadius"), .PunchRadius = Number(table, "PunchRadius")}
+                            For Each row In table.Descendants().Where(Function(e) e.Name.LocalName = "BendingMaterialTableEntry")
+                                Dim entry As New BendTableEntry With {.Angle = Number(row, "BendAngle"), .DeltaX = Number(row, "DeltaX"), .MValue = Number(row, "MValue")}
+                                If Double.IsFinite(entry.Angle) AndAlso Double.IsFinite(entry.DeltaX) Then item.Entries.Add(entry)
+                            Next
+                            If Not (item.Thickness > 0) OrElse Not (item.DieWidth > 0) OrElse item.Entries.Count = 0 Then Continue For
+                            If Not Double.IsFinite(item.DieRadius) Then item.DieRadius = 0
+                            If Not Double.IsFinite(item.PunchRadius) Then item.PunchRadius = 0
+                            ' Korduv tabeli võti (sama t, V, rd, rp): jääb esimene.
+                            If material.Tables.Any(Function(t) Same(t.Thickness, item.Thickness) AndAlso Same(t.DieWidth, item.DieWidth) AndAlso Same(t.DieRadius, item.DieRadius) AndAlso Same(t.PunchRadius, item.PunchRadius)) Then Continue For
+                            material.Tables.Add(item)
+                        Next
+                        If material.Tables.Count > 0 Then Materials.Add(material)
+                    Case "LowerTool"
+                        Dim width = Number(root, "OpeningWidth")
+                        If width > 0 Then Dies.Add(New DieTool With {.Name = root.Attribute("Name")?.Value, .OpeningWidth = width, .OpeningRadius = If(Double.IsFinite(Number(root, "OpeningRadius")), Number(root, "OpeningRadius"), 0), .OpeningAngle = Number(root, "OpeningAngle")})
+                    Case "UpperTool"
+                        Dim radius = Number(root, "Radius")
+                        If radius > 0 Then Punches.Add(New PunchTool With {.Name = root.Attribute("Name")?.Value, .Radius = radius})
+                    Case Else
+                        Problems.Add(System.IO.Path.GetFileName(source) & ": tundmatu objekt " & root.Name.LocalName)
+                End Select
+            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is System.Xml.XmlException OrElse TypeOf ex Is IOException
+                Problems.Add(System.IO.Path.GetFileName(source) & ": " & ex.Message)
+            End Try
+        End Sub
+
+        Private Sub Finish()
+            Materials.Sort(Function(a, b) String.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase))
+            Dies.Sort(Function(a, b) If(a.OpeningWidth = b.OpeningWidth, String.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase), a.OpeningWidth.CompareTo(b.OpeningWidth)))
+            Punches.Sort(Function(a, b) If(a.Radius = b.Radius, String.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase), a.Radius.CompareTo(b.Radius)))
+        End Sub
+
+        Public Shared Function Same(a As Double, b As Double, Optional tolerance As Double = 0.05) As Boolean
+            Return Math.Abs(a - b) <= tolerance
+        End Function
+
+        Public Function Material(name As String) As BendMaterial
+            Return Materials.FirstOrDefault(Function(m) String.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase))
+        End Function
+    End Class
+End Namespace

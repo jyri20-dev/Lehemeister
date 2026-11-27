@@ -101,11 +101,12 @@ Public Class MainForm
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
     Private ReadOnly open As New Button With {.Text = "Ava fail…", .AutoSize = True}
     Private ReadOnly cleanerButton As New Button With {.Text = "Jooniste puhastaja", .AutoSize = True}
+    Private ReadOnly bendButton As New Button With {.Text = "Painde kontroll", .AutoSize = True}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.6.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.7.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
@@ -137,19 +138,21 @@ Public Class MainForm
         Dim workspace As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(18)}
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 260))
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 5, .Padding = New Padding(0, 0, 16, 0)}
+        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6, .Padding = New Padding(0, 0, 16, 0)}
         navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 115))
-        For index = 1 To 3 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
+        For index = 1 To 4 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
         navigation.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         navigation.Controls.Add(New Label With {.Text = "CAD", .Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
         Dim dxfButton As New Button With {.Text = "DXF-detailid", .Dock = DockStyle.Fill, .Tag = "primary"}
         cleanerButton.Dock = DockStyle.Fill
+        bendButton.Dock = DockStyle.Fill
         navigation.Controls.Add(dxfButton, 0, 1)
         navigation.Controls.Add(cleanerButton, 0, 2)
+        navigation.Controls.Add(bendButton, 0, 3)
         Dim logs As New Button With {.Text = "Ava logid", .Dock = DockStyle.Fill}
-        navigation.Controls.Add(logs, 0, 3)
+        navigation.Controls.Add(logs, 0, 4)
         AddHandler logs.Click, Sub() Diagnostics.OpenFolder(Me)
-        navigation.Controls.Add(New Label With {.Text = "Detailide eraldamine" & Environment.NewLine & "DXF, DWG, PDF ja pilt" & Environment.NewLine & "DXF-ide puhastamine", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 12, 0, 0)}, 0, 4)
+        navigation.Controls.Add(New Label With {.Text = "Detailide eraldamine" & Environment.NewLine & "DXF, DWG, PDF ja pilt" & Environment.NewLine & "DXF-ide puhastamine" & Environment.NewLine & "Painutuse pinnalaotus", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 12, 0, 0)}, 0, 5)
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2}
         content.RowStyles.Add(New RowStyle(SizeType.Absolute, 94))
         content.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
@@ -167,6 +170,12 @@ Public Class MainForm
                                      End Using
                                  End Sub
         AddHandler save.Click, AddressOf SaveDrawing
+        AddHandler bendButton.Click, Sub()
+                                         If busy Then Return
+                                         Using window As New BendCheckForm()
+                                             window.ShowDialog(Me)
+                                         End Using
+                                     End Sub
         AddHandler cleanerButton.Click, Sub()
                                             If busy Then Return
                                             Using window As New DrawingCleanerForm()
@@ -184,6 +193,7 @@ Public Class MainForm
         Diagnostics.EventInfo("Programmi olek", "MainForm; busy=" & value.ToString(), source.Text, "state_changed")
         open.Enabled = Not value
         cleanerButton.Enabled = Not value
+        bendButton.Enabled = Not value
         confirmButton.Enabled = Not value AndAlso current IsNot Nothing AndAlso current.Mode = DxfSorter.DrawingMode.Unlabelled
         UpdateSave()
         UseWaitCursor = value

@@ -47,6 +47,7 @@ Module Program
         UnlabelledRegression.Run()
         GeometrySourceRegression.Run()
         NormalizationRegression.Run()
+        BendRegression.Run()
         If args.Length < 2 OrElse args.Length > 3 Then Throw New ArgumentException("Kasutus: DxfSorter.Checks sisend.dxf väljundkaust")
         Dim drawing As New DxfSorter.Drawing(args(0))
         For Each p In drawing.Parts

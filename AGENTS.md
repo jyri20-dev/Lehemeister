@@ -4,6 +4,7 @@
 - Kõik töötab .NET-is: välist mootorit (Python, ODA, FreeCAD) ei ole. `CadTools`, `StepTools`, `DrawingPrep`, `DxfSorter.Prep`, STEP/IGES, kontuuride parandaja ja puhastaja lõikedetaili režiim eemaldati 1.6.0-s (kasutaja otsus 27.11.2026). Ära lisa neid tagasi ega lisa uut välist mootorit ilma kasutaja otsuseta.
 - `DxfSorter.Core`: eraldaja (PART_NAME, positsioonitabel, sildita režiim), DXF-i ettevalmistus `DxfNormalization` (netDxf), puhastaja, eksport ja andmefail (`.dxf.json`).
 - `DxfSorter.Import`: pilt ja PDF → DXF (raster: `RasterVectorizer`, PDF: PdfPig 0.1.16). Väljund avaneb eraldajas sildita režiimis.
+- Painde kontroll (1.7.0): arvutus `DxfSorter.Core/Bending` (BystronicData, BendCalculator, VerifiedBends, FlatPatternExport), aken `DxfSorter.App/BendCheckForm.vb`, kontroll `BendRegression`. Bystronicu eksport on `DxfSorter.Core/Bending/Bystronic` all manustatud ressursina (ettevõtte masinaandmed, mitte kliendijoonised). Operaatorite käsitsi märkmeid (kliendi detailid ja mõõdud) repo'sse ei panda; testides on ainult mahaarvamised sünteetiliste mõõtudega.
 - Andmefaili (`.dxf.json`) skeemi muutmisel tõsta `PartSidecar.SchemaVersion`-it ja uuenda `DxfSorter.Checks/verify_sidecars.py`.
 
 ## Üldine

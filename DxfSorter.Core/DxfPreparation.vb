@@ -120,7 +120,10 @@ Public NotInheritable Class DxfPreparation
     Public Shared Function NeedsPreparationForExtraction(filename As String) As Boolean
         If Not NeedsNormalization(filename) Then Return False
         Try
-            Return New Drawing(filename).Parts.Any(Function(p) PreparationStatuses.Any(Function(status) p.Status.StartsWith(status, StringComparison.Ordinal)))
+            Dim drawing As New Drawing(filename)
+            ' Sildita joonis ilma ühegi detailita (nt ainult INSERT-plokid või SPLINE-id): ettevalmistus (plokid lahti, kõverad lõikudeks) võib detailid leida.
+            If drawing.Parts.Count = 0 Then Return True
+            Return drawing.Parts.Any(Function(p) PreparationStatuses.Any(Function(status) p.Status.StartsWith(status, StringComparison.Ordinal)))
         Catch ex As Exception When TypeOf ex IsNot IOException
             Return True
         End Try

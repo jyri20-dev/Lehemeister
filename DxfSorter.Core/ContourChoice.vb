@@ -42,7 +42,7 @@ Public Class ContourChoiceResult
     End Sub
 End Class
 
-' Segaste detailide käsitsi valik (JC): joonise kuvamise andmed ja kontuuri valik klõpsuga. Ainult PART_NAME-režiimis.
+' Segaste detailide käsitsi valik (JC): joonise kuvamise andmed ja kontuuri valik klõpsuga. PART_NAME- ja sildita režiimis.
 Public Partial Class Drawing
     Private displayGeometry As List(Of Entity)
     Private unsupportedObjects As List(Of UnsupportedObject)
@@ -112,7 +112,7 @@ Public Partial Class Drawing
     Public Function ChooseContourAt(part As Part, x As Double, y As Double) As ContourChoiceResult
         If part Is Nothing OrElse Not Parts.Contains(part) Then Return New ContourChoiceResult(False, "Detaili ei leitud sellest joonisest.")
         If contourLinker Is Nothing Then Return New ContourChoiceResult(False, "Kontuuri käsitsi valik ei ole selles joonises (tabelirežiim) toetatud.")
-        If Not (part.NeedsContourChoice OrElse part.ContourChosenManually OrElse part.Status = Part.ReadyStatus) Then Return New ContourChoiceResult(False, "Detaili olek ei luba kontuuri valida: " & part.Status)
+        If Not (part.NeedsContourChoice OrElse part.ContourChosenManually OrElse part.Status = Part.ReadyStatus OrElse part.IsUnlabelled) Then Return New ContourChoiceResult(False, "Detaili olek ei luba kontuuri valida: " & part.Status)
         If Not Double.IsFinite(x) OrElse Not Double.IsFinite(y) Then Return New ContourChoiceResult(False, "Punkti koordinaat on vigane.")
         ' Käsitsi valitud detail peab täitma samad nimereeglid mis automaatselt tuvastatud (J4): keelatud märgid asendatakse, liiga pikk või
         ' reserveeritud nimi keeldub (detail jääb segaseks ja operaator saab ta vahele jätta).

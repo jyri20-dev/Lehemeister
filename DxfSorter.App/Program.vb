@@ -101,7 +101,9 @@ Public Class MainForm
     Private ReadOnly prefix As New TextBox With {.PlaceholderText = "Soovi korral, näiteks EM2746_", .Dock = DockStyle.Fill}
     Private ReadOnly quantityInName As New CheckBox With {.Text = "Lisa failinimesse kogus (_2TK)", .Checked = False, .AutoSize = True}
     Private ReadOnly labels As New CheckBox With {.Text = "Lisa DXF-faili ka detaili infotekst", .AutoSize = True}
+    ' Tabel on muudetav ainult sildita režiimis (MainFormChoice.SetUpUnlabelledEditing): Detail, Kogus ja Paksus.
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AutoGenerateColumns = False, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill}
+    Private ReadOnly confirmButton As New Button With {.Text = "Kinnita detailid", .AutoSize = True, .Enabled = False}
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
     Private ReadOnly open As New Button With {.Text = "Ava CAD-fail…", .AutoSize = True}
     Private ReadOnly stepButton As New Button With {.Text = "STEP-detailid / koostud", .AutoSize = True}
@@ -111,7 +113,7 @@ Public Class MainForm
     Private busy As Boolean
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.5.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.6.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
@@ -130,12 +132,16 @@ Public Class MainForm
         layout.Controls.Add(quantityInName, 1, 3)
         layout.Controls.Add(labels, 1, 4)
         layout.Controls.Add(grid, 0, 5) : layout.SetColumnSpan(grid, 3)
-        layout.Controls.Add(save, 1, 6)
+        Dim actions As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False}
+        actions.Controls.Add(confirmButton)
+        actions.Controls.Add(save)
+        layout.Controls.Add(actions, 1, 6)
         For Each column In New String() {"Name", "Quantity", "Thickness", "EntityCount", "Status"}
             Dim titles = New Dictionary(Of String, String) From {{"Name", "Detail"}, {"Quantity", "Kogus (TK)"}, {"Thickness", "Paksus (mm)"}, {"EntityCount", "Objekte"}, {"Status", "Kontroll"}}
             grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column, .HeaderText = titles(column)})
         Next
         SetUpContourChoice()
+        SetUpUnlabelledEditing()
         Dim workspace As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(18)}
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 260))
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
@@ -212,6 +218,7 @@ Public Class MainForm
         stepButton.Enabled = Not value
         cleanerButton.Enabled = Not value
         repairButton.Enabled = Not value
+        confirmButton.Enabled = Not value AndAlso current IsNot Nothing AndAlso current.Mode = DxfSorter.DrawingMode.Unlabelled
         UpdateSave()
         UseWaitCursor = value
     End Sub
@@ -241,58 +248,36 @@ Public Class MainForm
                 Dim folder = DxfSorter.PreparedFolders.NewFolder()
                 Dim converted = Path.Combine(folder, Path.GetFileNameWithoutExtension(filename) & ".dxf"), reason As String = Nothing, skipped As String = Nothing
                 Dim skippedGeometry As String = Nothing
-                Dim dwgHasLabels As Boolean, dwgConverted As Boolean
+                Dim dwgConverted As Boolean
                 SetBusy(True)
                 Try
                     dwgConverted = Await Task.Run(Function() DxfSorter.NativeDwgConversion.TryConvertForExtraction(original, converted, reason, skipped, skippedGeometry, Sub(message) Diagnostics.EventInfo("DWG-i eelkontroll", message, original)))
-                    If dwgConverted Then
-                        Try
-                            dwgHasLabels = Await Task.Run(Function() DxfSorter.Drawing.HasDetailLabels(converted))
-                        Catch ex As InvalidDataException When ex.Message = "DXF ei ole CAD-lugejaga loetav."
-                            ' netDxf ei loe teisendatud DXF-i (nt ploki SPLINE) ja silte ei ole: DWG-l loeb puhastaja algfaili oma lugejaga, seega mitte viga, vaid puhastaja.
-                            dwgHasLabels = False
-                        End Try
-                    Else
-                        Diagnostics.Warn("DWG teisendus", "Sisseehitatud DWG-lugeja ei saanud joonist detailide eraldamiseks teisendada: " & reason, original)
-                    End If
+                    If Not dwgConverted Then Diagnostics.Warn("DWG teisendus", "Sisseehitatud DWG-lugeja ei saanud joonist detailide eraldamiseks teisendada: " & reason, original)
                 Finally
                     SetBusy(False)
                 End Try
+                If Not dwgConverted Then
+                    ' Varem avanes puhastaja vaikselt ja põhjus jäi ainult logisse: kasutaja ei saanud teada, miks detaile ei eraldatud.
+                    MessageBox.Show(Me, "Sisseehitatud DWG-lugeja ei saanud joonist detailide eraldamiseks teisendada:" & vbCrLf & reason & vbCrLf & vbCrLf & "Salvesta joonis CAD-programmis DXF-ina (AutoCAD 2000 või uuem) ja ava uuesti. Täpsem info: Ava logid.", "DWG: detaile ei eraldata", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    Return
+                End If
                 ' Objekt, mida DXF-i ei saa kirjutada, võib olla detaili kontuur või ava; olekuriba hoiatus kirjutatakse detailide laadimisel üle, seepärast küsi.
-                ' Küsitakse ka siltideta joonisel: puhastajasse minnes ei tohi info kaduda.
                 If skipped IsNot Nothing Then Diagnostics.Warn("DWG teisendus", DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry), original)
                 If skippedGeometry IsNot Nothing AndAlso MessageBox.Show(Me, DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry) & vbCrLf & vbCrLf & "Kas jätkata?", "DWG teisendus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
-                If dwgHasLabels Then
-                    Await LoadFileAsync(converted, original)
-                Else
-                    ' Varem avanes puhastaja vaikselt ja põhjus jäi ainult logisse: kasutaja ei saanud teada, miks detaile ei eraldatud.
-                    Dim why = If(dwgConverted, "Joonisel ei leitud PART_NAME- ega positsioonimärkeid (nt Pos 2 - 2TK, Поз.2 - 2шт.), seepärast detaile ei eraldata.", "Sisseehitatud DWG-lugeja ei saanud joonist detailide eraldamiseks teisendada:" & vbCrLf & reason)
-                    MessageBox.Show(Me, why & vbCrLf & vbCrLf & "Avatakse jooniste puhastaja. Täpsem info: Ava logid.", "DWG: detaile ei eraldata", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                    Using window As New DrawingCleanerForm()
-                        AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(original)
-                        window.ShowDialog(Me)
-                    End Using
-                End If
+                ' 1.6.0: ka siltideta DWG läheb eraldajasse (sildita režiim).
+                Await LoadFileAsync(converted, original)
                 Return
             End If
             Dim sourceFile = filename
             filename = CadBridge.Prepare(Me, filename)
             SetBusy(True)
-            Dim hasLabels As Boolean
             Try
                 filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename, forPartExtraction:=True)
-                hasLabels = Await Task.Run(Function() DxfSorter.Drawing.HasDetailLabels(filename))
             Finally
                 SetBusy(False)
             End Try
-            If hasLabels Then
-                Await LoadFileAsync(filename, If(String.Equals(filename, sourceFile, StringComparison.OrdinalIgnoreCase), Nothing, sourceFile))
-            Else
-                Using window As New DrawingCleanerForm()
-                    AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(filename, sourceFile)
-                    window.ShowDialog(Me)
-                End Using
-            End If
+            ' 1.6.0: iga joonis läheb eraldajasse; siltideta joonis on sildita režiimis (Drawing.Mode = Unlabelled), puhastaja on eraldi tööriist.
+            Await LoadFileAsync(filename, If(String.Equals(filename, sourceFile, StringComparison.OrdinalIgnoreCase), Nothing, sourceFile))
         Catch ex As OperationCanceledException
             Diagnostics.EventInfo("CAD-i avamine", "Kasutaja katkestas importimise.")
         Catch ex As Exception
@@ -332,7 +317,8 @@ Public Class MainForm
                 current = loaded
                 Diagnostics.EventInfo("Detailide analüüs", "Faile/detailide ridu=" & loaded.Parts.Count.ToString() & Environment.NewLine & String.Join(Environment.NewLine, loaded.Warnings) & Environment.NewLine & String.Join(Environment.NewLine, loaded.Parts.Select(Function(p) p.Name & "; kogus=" & p.Quantity.ToString() & "; paksus=" & p.Thickness & "; objekte=" & p.EntityCount.ToString() & "; kontroll=" & p.Status)))
                 grid.Columns("Status").ToolTipText = String.Join(Environment.NewLine, loaded.Warnings)
-                operation.Complete("Detailide ridu=" & loaded.Parts.Count.ToString())
+                ApplyModeToGrid(loaded)
+                operation.Complete("Detailide ridu=" & loaded.Parts.Count.ToString() & "; režiim=" & loaded.Mode.ToString())
             Catch
                 current = Nothing
                 grid.Rows.Clear()

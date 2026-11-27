@@ -31,6 +31,14 @@ Module PositionRegression
             File.WriteAllText(input, Fixture("Pos 2 - 2TK S=6", ""))
             drawing = New DxfSorter.Drawing(input)
             AssertPart(drawing, "2", 2, "6")
+            ' Lahtri raam neljast LINE-ist (lahti võetud plokk, Explode): raam leitakse joontest (1.6.0); raami kiht ei saa lõikekihiks.
+            Dim polylineFrame = Pairs("0", "LWPOLYLINE", "8", "FRAME", "70", "1", "10", "0", "20", "0", "10", "100", "20", "0", "10", "100", "20", "80", "10", "0", "20", "80")
+            Dim lineFrame = Pairs("0", "LINE", "8", "FRAME", "10", "0", "20", "0", "11", "100", "21", "0") & Pairs("0", "LINE", "8", "FRAME", "10", "100", "20", "0", "11", "100", "21", "80") &
+                Pairs("0", "LINE", "8", "FRAME", "10", "100", "20", "80", "11", "0", "21", "80") & Pairs("0", "LINE", "8", "FRAME", "10", "0", "20", "80", "11", "0", "21", "0")
+            File.WriteAllText(input, Fixture("Pos 2 - 2TK", "S=6").Replace(polylineFrame, lineFrame))
+            drawing = New DxfSorter.Drawing(input)
+            AssertPart(drawing, "2", 2, "6")
+            If drawing.Parts(0).EntityCount <> 2 Then Throw New Exception("Joontest raami korral peab lahtri sisu olema kontuur ja auk: " & drawing.Parts(0).EntityCount)
             AssertRejected(input, Fixture("Pos 2 - 2TK", "S=6", contourLayer:="OUTER", holeLayer:="HOLES",
                 extraGeometry:=Pairs("0", "CIRCLE", "8", "HOLES", "10", "40", "20", "40", "40", "2")), "Mitu lõikekihti ei tohi kaotada väliskontuuri", temp)
             AssertRejected(input, Fixture("Pos 2 - 2TK", "S=6",
@@ -98,11 +106,9 @@ Module PositionRegression
             Next
             For Each unrelated In {"kompositsioon 2 - 2TK", "deposition 2 - 2TK", "позиционный 2 - 2шт", "Pos 2ABC - 2TK", "Pos 2-A - 2TK", "Pos 2_ABC - 2TK", "Pos 2/ABC - 2TK", "Pos 2+AB - 2TK"}
                 File.WriteAllText(input, Fixture(unrelated, "S=5"))
-                Try
-                    drawing = New DxfSorter.Drawing(input)
-                    Throw New Exception("Sõna osa ega poolikut positsiooninime ei tohi lugeda märgiks: " & unrelated)
-                Catch ex As InvalidDataException
-                End Try
+                ' Silti ei leita: joonis läheb sildita režiimi (1.6.0), mitte tabelirežiimi.
+                drawing = New DxfSorter.Drawing(input)
+                If drawing.Mode <> DxfSorter.DrawingMode.Unlabelled OrElse drawing.Parts.Any(Function(p) Not p.IsUnlabelled) Then Throw New Exception("Sõna osa ega poolikut positsiooninime ei tohi lugeda märgiks: " & unrelated)
             Next
             If DxfSorter.Drawing.PlainText("\U+041F\U+043E\U+0437.2") <> "Поз.2" Then Throw New Exception("DXF Unicode koodid peavad dekodeeruma")
             File.WriteAllText(input, Fixture("\U+041F\U+043E\U+0437.\U+2116 2 - 2\U+0448\U+0442.", "S=5"))

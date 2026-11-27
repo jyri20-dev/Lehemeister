@@ -40,7 +40,10 @@ Friend NotInheritable Class DwgCleaningInput
                        For Each entity In entities
                            If Not result.Layers.Contains(entity.Layer.Name, StringComparer.OrdinalIgnoreCase) Then result.Layers.Add(entity.Layer.Name)
                            If RemovalReason(entity, options) IsNot Nothing Then Continue For
-                           If Not supported.Contains(entity.ObjectName) Then Throw New NotSupportedException("DWG mudelis on puhastajale toetamata objekt " & entity.ObjectName & ". 3D-keha lahtivoltimiseks kasuta STEP-i ja lehtmetalli tööriista; 2D-vaadet ei loeta pinnalaotuseks.")
+                           If Not supported.Contains(entity.ObjectName) Then
+                               If {"MULTILEADER", "MLEADER", "TOLERANCE", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION"}.Contains(entity.ObjectName) Then Throw New NotSupportedException("DWG mudelis on viide või mõõt " & entity.ObjectName & ", mida puhastaja ei saa säilitada. Märgi valik 'Eemalda mõõdud ja viitejooned'.")
+                               Throw New NotSupportedException("DWG mudelis on puhastajale toetamata objekt " & entity.ObjectName & ". 3D-keha lahtivoltimiseks kasuta STEP-i ja lehtmetalli tööriista; 2D-vaadet ei loeta pinnalaotuseks.")
+                           End If
                            If TypeOf entity Is Insert Then
                                Dim block = DirectCast(entity, Insert).Block
                                If block.IsDynamic OrElse block.BlockEntity.Flags.HasFlag(ACadSharp.Blocks.BlockTypeFlags.XRef) OrElse block.BlockEntity.Flags.HasFlag(ACadSharp.Blocks.BlockTypeFlags.XRefOverlay) Then Throw New NotSupportedException("DWG sisaldab dünaamilist plokki või välisviidet: " & block.Name & ". Kasuta täielikku CAD-teisendajat.")
@@ -104,7 +107,7 @@ Friend NotInheritable Class DwgCleaningInput
 
     Private Shared Function RemovalReason(entity As CadEntity, options As CleaningOptions) As String
         If options.ExcludedLayers.Contains(entity.Layer.Name) Then Return "Kiht"
-        If options.RemoveDimensions AndAlso (TypeOf entity Is Dimension OrElse TypeOf entity Is Leader OrElse entity.ObjectName = "LARGE_RADIAL_DIMENSION") Then Return "Mõõdud"
+        If options.RemoveDimensions AndAlso (TypeOf entity Is Dimension OrElse TypeOf entity Is Leader OrElse entity.ObjectName = "LARGE_RADIAL_DIMENSION" OrElse entity.ObjectName = "MULTILEADER" OrElse entity.ObjectName = "MLEADER" OrElse entity.ObjectName = "TOLERANCE" OrElse entity.ObjectName = "ARC_DIMENSION") Then Return "Mõõdud"
         If options.RemoveText AndAlso (TypeOf entity Is TextEntity OrElse TypeOf entity Is MText) Then Return "Tekst"
         If options.RemoveHatches AndAlso TypeOf entity Is Hatch Then Return "Täited"
         Return Nothing

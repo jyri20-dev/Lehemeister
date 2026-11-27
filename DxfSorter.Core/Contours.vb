@@ -207,6 +207,28 @@ Friend Class LabelLinker
         Return levels(index)
     End Function
 
+    ' ---- päringud sildita režiimile (UnlabelledDrawing) ----
+
+    ' Kas suletud kontuur outer ümbritseb suletud kontuuri inner; kokku langevad kontuurid (sama kontuur kahel kihil) ei ümbritse teineteist.
+    Public Function Encloses(outer As Integer, inner As Integer) As Boolean
+        If outer = inner OrElse Not IsClosedGroup(outer) OrElse Not IsClosedGroup(inner) OrElse Coincident(outer, inner) Then Return False
+        Return Nested(inner, outer)
+    End Function
+
+    Public Function SameOutline(a As Integer, b As Integer) As Boolean
+        Return a <> b AndAlso Coincident(a, b)
+    End Function
+
+    ' Kas punkt on suletud kontuuri sees (polügoontest, mitte kast).
+    Public Function EnclosesPoint(i As Integer, p As Point) As Boolean
+        Return boxes(i).Contains(p) AndAlso ContainsPoint(i, p)
+    End Function
+
+    ' Suletud kontuuri pindala (polügoonist; ringil täpne).
+    Public Function ClosedArea(i As Integer) As Double
+        Return AreaOf(i)
+    End Function
+
     ' ---- päringud käsitsi kontuuri valikuks ----
 
     Private Function ContainsPoint(i As Integer, p As Point) As Boolean

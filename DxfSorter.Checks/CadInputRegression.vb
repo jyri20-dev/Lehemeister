@@ -563,7 +563,7 @@ Module CadInputRegression
     End Function
 
     ' Struktuurilt minimaalne DXF (ainult ENTITIES, ka R12 päisega) on netDxf-ile loetamatu, eraldajale mitte (1.0.5 avas selle peaaknas):
-    ' siltide otsing kasutab siis eraldajat. Siltideta minimaalne DXF annab endise teate, sest ka puhastaja loeb netDxf-iga.
+    ' siltide otsing kasutab siis eraldajat. Siltideta minimaalne DXF läheb sildita režiimi (1.6.0).
     Private Sub MinimalDxfMainWindowRoute()
         Dim n = Function(value As Double) value.ToString(CultureInfo.InvariantCulture)
         Dim body As New List(Of String) From {"0", "SECTION", "2", "ENTITIES"}
@@ -580,13 +580,11 @@ Module CadInputRegression
             Dim d As New DxfSorter.Drawing(source)
             If d.Parts.Count <> 1 OrElse d.Parts(0).Name <> "Min-1" OrElse d.Parts(0).Quantity <> 2 OrElse d.Parts(0).Thickness <> "5" OrElse d.Parts(0).Status <> "Valmis" Then Throw New Exception(sample.Name & ": detail peab tuvastuma: " & Describe(d))
         Next
+        ' 1.6.0: siltideta minimaalne DXF (netDxf seda ei loe) läheb sildita režiimi: HasDetailLabels = False ilma erindita, eraldaja leiab kontuuri.
         Dim plain = WriteFile("minimal-plain.dxf", Encoding.ASCII.GetBytes(String.Join(vbCrLf, body.Concat(ending)) & vbCrLf))
-        Try
-            DxfSorter.Drawing.HasDetailLabels(plain)
-        Catch ex As InvalidDataException When ex.Message = "DXF ei ole CAD-lugejaga loetav."
-            Return
-        End Try
-        Throw New Exception("Siltideta minimaalne DXF peab andma teate 'DXF ei ole CAD-lugejaga loetav.' (puhastaja ei loe seda)")
+        If DxfSorter.Drawing.HasDetailLabels(plain) Then Throw New Exception("Siltideta minimaalne DXF: silte ei ole")
+        Dim unlabelled As New DxfSorter.Drawing(plain)
+        If unlabelled.Mode <> DxfSorter.DrawingMode.Unlabelled OrElse unlabelled.Parts.Count <> 1 OrElse unlabelled.Parts(0).Status <> DxfSorter.Part.ConfirmStatus Then Throw New Exception("Siltideta minimaalne DXF peab andma kinnitust ootava detaili: " & Describe(unlabelled))
     End Sub
 
     ' Tüübitud grupid: Short = 16 bitti, Integer = 32 bitti, Long = 64 bitti, Double, Boolean = 1 bait, Byte() = andmeplokk, String.

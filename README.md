@@ -40,7 +40,7 @@ Visual Studio kopeerib tööskriptid ja olemasoleva mootori EXE kõrvale automaa
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. Täielik pakett sisaldab .NET-i ja CAD/PDF/STEP-mootorit koos Pythoniga; programmi kasutaja ei pea neid eraldi paigaldama. Hoia EXE ning kaasasolevad `StepTools` ja `CadTools` kaustad koos. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust. Edasised koostamised kasutavad juba seadistatud mootorit ja kontrollivad selle versioone ning importimist.
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.5.1/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist. Seejärel kontrollitakse mootorit ja pakitakse ZIP, mis võib võtta mitu minutit. Pakkimise edenemisriba ei ole koostamise viga. Oota lõplikku **ZIP:** teadet, kui soovid tervet paketti edasi anda.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.6.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist. Seejärel kontrollitakse mootorit ja pakitakse ZIP, mis võib võtta mitu minutit. Pakkimise edenemisriba ei ole koostamise viga. Oota lõplikku **ZIP:** teadet, kui soovid tervet paketti edasi anda.
 
 PowerShelli valikud:
 
@@ -345,3 +345,15 @@ Päris AutoCAD 2026 (AC1032) laserlõikejoonis 22 positsiooniga ei eraldunud: pe
 - **Peaaken ütleb põhjuse.** Kui DWG-d ei saa teisendada või joonisel pole silte, näidatakse enne puhastaja avamist teatekast põhjusega (varem ainult logi).
 
 Tulemus: 22 positsiooni kaustadesse `4mm/`, `6mm/`, `10mm/` koos koguste ja veerupäise paksustega. Kliendijoonist repo'sse ei lisatud.
+
+## Versioon 1.6.0: sildita joonis, failinime andmed ja iga joonis eraldajasse
+
+**Iga DXF/DWG läheb nüüd detailide eraldajasse.** Varem suunati joonis ilma `PART_NAME`- või positsioonimärgeteta vaikselt puhastajasse. Nüüd on kolm režiimi (`Drawing.Mode`): `PartName`, `PositionTable` ja uus **`Unlabelled`** (sildita).
+
+- **Sildita režiim:** iga suletud väliskontuur koos oma aukudega on detail. Raam või kirjanurk (ristkülik, mille sees on tekste ja teisi kontuure, või vähemalt kaks detaili, millest ühel on augud) jäetakse välja; alla 2 mm kujundid (mõõdunooled) ja lahtised jooned ei ole detailid; kaarega polüjoon on lubatud. Detailid ootavad **kinnitust**: tabelis on Detail, Kogus ja Paksus muudetavad, nupp **Kinnita detailid** kinnitab täidetud read (tühi paksus → kaust `Paksuseta`). Kinnitamata detaili ei salvestata. Topeltklõps real näitab kontuuri; kontuuri saab ka käsitsi valida.
+- **Failinimest** loetakse nimi, positsioon, paksus ja kogus: `090926-1_pos1_s4_1tk.dwg` → nimi `090926-1`, paksus 4, kogus 1 (`s4`/`t4`/`4mm`, `3tk`/`3pcs`, `pos7`). Siltidega joonisel on see ainult teabeks.
+- **Tabelirežiim leiab lahtri raami ka neljast joonest** (lahti võetud plokid, Explode) — varem „Positsiooni ümber ei leitud tabelilahtri raami“.
+- Puhastaja: MULTILEADER, MLEADER, TOLERANCE ja ARC_DIMENSION eemaldatakse valikuga „Eemalda mõõdud ja viitejooned“ (varem keeldus faili).
+- DWG, mida sisseehitatud lugeja ei teisenda, annab teatekasti põhjusega (ei ava enam puhastajat).
+
+Kontrollid: `UnlabelledRegression` (failinimi, üks detail aukudega, raam tekstiga ja leheraam, mitu detaili, nool ja lahtised jooned, kaarega polüjoon, kinnitus ja eksport), `DrawingRouteRegression` ja `CadInputRegression` ootavad sildita režiimi, `PositionRegression` joontest raami.

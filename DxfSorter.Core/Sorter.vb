@@ -3,9 +3,22 @@ Imports System.IO
 Imports System.Text
 Imports System.Text.RegularExpressions
 
+Public Enum DrawingMode
+    ' Infotekstid PART_NAME=… QUANTITY=… THICKNESS=…
+    PartName = 0
+    ' Positsioonitabel: Pos N - N tk, S=paksus veerupäises
+    PositionTable = 1
+    ' Silte pole (nt pilt, PDF, üksik kliendijoonis): suletud väliskontuurid + augud, nimi ja paksus failinimest või operaatorilt
+    Unlabelled = 2
+End Enum
+
 Public Class Part
     Public Const ReadyStatus As String = "Valmis"
     Public Const ManualStatus As String = "Valmis (käsitsi valitud)"
+    ' Sildita joonise detail ootab operaatori kinnitust (Drawing.ConfirmPart): paksus ja kogus tabelist või failinimest.
+    Public Const ConfirmStatus As String = "Kinnita paksus ja kogus"
+    ' Sildita joonise detail (Drawing.Mode = Unlabelled): Label puudub, nimi failinimest.
+    Public Property IsUnlabelled As Boolean
     Public Property Name As String
     ' Algne nimi, kui keelatud märgid asendati (nt 02/21 -> 02-21); muidu Nothing.
     Public Property OriginalName As String
@@ -210,6 +223,10 @@ Friend Class Entity
     Public Function HasUnsupportedShape() As Boolean
         Return Data.Any(Function(p) p.Code = 42 AndAlso Math.Abs(Double.Parse(p.Value, CultureInfo.InvariantCulture)) > 0) OrElse Math.Abs(Number(210)) > 0.000001 OrElse Math.Abs(Number(220)) > 0.000001 OrElse Math.Abs(Number(230, 1) - 1) > 0.000001
     End Function
+    ' Ainult kaldtasand (extrusion); kaarega polüjoon on lubatud (sildita režiim).
+    Public Function HasNonPlanarShape() As Boolean
+        Return Math.Abs(Number(210)) > 0.000001 OrElse Math.Abs(Number(220)) > 0.000001 OrElse Math.Abs(Number(230, 1) - 1) > 0.000001
+    End Function
     ' Objekti punktid (grupikoodid 10..18 koos 20..28-ga): toetamata objekti asukoha leidmiseks. Ei ole asukohad: ELLIPSE peatelje
     ' suhteline vektor (11), SPLINE puutujad (12, 13), VIEWPORT-i lisapunktid ja HATCH-i esimene punkt (kõrgus, alati 0,0). IMAGE ja WIPEOUT:
     ' ainult sisestuspunkt (10), sest 11/12 on piksli U/V vektor, 13 suurus pikslites ja 14 lõikepunktid pikslites. XLINE ja RAY: ainult
@@ -286,6 +303,8 @@ Public Partial Class Drawing
     Private ReadOnly endEntity As Integer
     Public ReadOnly Property Parts As New List(Of Part)
     Public ReadOnly Property Warnings As New List(Of String)
+    ' Kuidas detailid leiti (vt DrawingMode). Määratakse Analyze-s.
+    Public Property Mode As DrawingMode
 
     Public Sub New(path As String)
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
@@ -368,6 +387,7 @@ Public Partial Class Drawing
             AnalyzePositionDrawing()
             Return
         End If
+        Mode = DrawingMode.PartName
         If modelTexts.Any(Function(e) Not EntityText(e).Contains("PART_NAME", StringComparison.OrdinalIgnoreCase) AndAlso PositionPattern.IsMatch(EntityText(e))) Then Throw New InvalidDataException("Joonisel on korraga PART_NAME- ja positsioonimärked. Osalise ekspordi vältimiseks eralda need joonised enne töötlemist.")
         For Each e In modelTexts
             Dim text = PlainText(String.Concat(e.Data.Where(Function(item) item.Code = 1 OrElse item.Code = 3).Select(Function(item) item.Value)))
@@ -415,35 +435,8 @@ Public Partial Class Drawing
             Next
         End If
         ReportSkipped()
-        Dim parent = Enumerable.Range(0, geometry.Count).ToArray()
-        Dim endpoints As New Dictionary(Of String, List(Of Integer))
-        ' Otspunktid arvutatakse korra (Ends() parsib iga kutsega tekstist uuesti).
-        Dim geometryEnds = geometry.Select(Function(e) e.Ends()).ToList()
-        For i = 0 To geometry.Count - 1
-            For Each p In geometryEnds(i)
-                Dim gx = CLng(Math.Floor(p.X / 0.01)), gy = CLng(Math.Floor(p.Y / 0.01))
-                For dx = -1 To 1
-                    For dy = -1 To 1
-                        Dim key = (gx + dx).ToString() & ":" & (gy + dy).ToString()
-                        If endpoints.ContainsKey(key) Then
-                            For Each j In endpoints(key)
-                                ' Juba samas rühmas olevat objekti punkte ei võrrelda (tuhat samast punktist algavat joont ei tee seda ruutajaks).
-                                If Root(parent, j) <> Root(parent, i) AndAlso geometryEnds(j).Any(Function(other) Math.Abs(other.X - p.X) <= 0.01 AndAlso Math.Abs(other.Y - p.Y) <= 0.01) Then parent(Root(parent, i)) = Root(parent, j)
-                            Next
-                        End If
-                    Next
-                Next
-                Dim own = gx.ToString() & ":" & gy.ToString()
-                If Not endpoints.ContainsKey(own) Then endpoints(own) = New List(Of Integer)
-                endpoints(own).Add(i)
-            Next
-        Next
-        Dim groups = Enumerable.Range(0, geometry.Count).GroupBy(Function(i) Root(parent, i)).Select(Function(g) g.Select(Function(i) geometry(i)).ToList()).ToList()
-        Dim boxes = groups.Select(Function(g)
-                                      Dim b As New Box
-                                      For Each e In g : b.Add(e.Bounds()) : Next
-                                      Return b
-                                  End Function).ToList()
+        Dim groups = GroupByEndpoints(geometry)
+        Dim boxes = GroupBoxes(groups)
         Dim named As New HashSet(Of UnsupportedObject)
         ' Sildi positsioon arvutatakse korra (Position parsib tekstist, varem iga detaili x rühma kohta) ja
         ' ruudustikud leiavad sildi/kasti naabrid ilma kõiki detaile x rühmi läbi käimata (varem O(n²)).
@@ -530,6 +523,41 @@ Public Partial Class Drawing
         Dim assigned = owners.Keys.Count
         If assigned < geometry.Count Then Warnings.Add($"{geometry.Count - assigned} geomeetriaobjekti jäi detailidega sidumata.")
     End Sub
+    ' Objektid, mille otspunktid langevad kokku (tolerants 0,01), ühte rühma (union-find ruudustikuga). Sama rühmitus PART_NAME- ja
+    ' sildita režiimis.
+    Friend Shared Function GroupByEndpoints(geometry As List(Of Entity)) As List(Of List(Of Entity))
+        Dim parent = Enumerable.Range(0, geometry.Count).ToArray()
+        Dim endpoints As New Dictionary(Of String, List(Of Integer))
+        ' Otspunktid arvutatakse korra (Ends() parsib iga kutsega tekstist uuesti).
+        Dim geometryEnds = geometry.Select(Function(e) e.Ends()).ToList()
+        For i = 0 To geometry.Count - 1
+            For Each p In geometryEnds(i)
+                Dim gx = CLng(Math.Floor(p.X / 0.01)), gy = CLng(Math.Floor(p.Y / 0.01))
+                For dx = -1 To 1
+                    For dy = -1 To 1
+                        Dim key = (gx + dx).ToString() & ":" & (gy + dy).ToString()
+                        If endpoints.ContainsKey(key) Then
+                            For Each j In endpoints(key)
+                                ' Juba samas rühmas olevat objekti punkte ei võrrelda (tuhat samast punktist algavat joont ei tee seda ruutajaks).
+                                If Root(parent, j) <> Root(parent, i) AndAlso geometryEnds(j).Any(Function(other) Math.Abs(other.X - p.X) <= 0.01 AndAlso Math.Abs(other.Y - p.Y) <= 0.01) Then parent(Root(parent, i)) = Root(parent, j)
+                            Next
+                        End If
+                    Next
+                Next
+                Dim own = gx.ToString() & ":" & gy.ToString()
+                If Not endpoints.ContainsKey(own) Then endpoints(own) = New List(Of Integer)
+                endpoints(own).Add(i)
+            Next
+        Next
+        Return Enumerable.Range(0, geometry.Count).GroupBy(Function(i) Root(parent, i)).Select(Function(g) g.Select(Function(i) geometry(i)).ToList()).ToList()
+    End Function
+    Friend Shared Function GroupBoxes(groups As List(Of List(Of Entity))) As List(Of Box)
+        Return groups.Select(Function(g)
+                                 Dim b As New Box
+                                 For Each e In g : b.Add(e.Bounds()) : Next
+                                 Return b
+                             End Function).ToList()
+    End Function
     Private Shared Function Describe(items As IEnumerable(Of UnsupportedObject)) As String
         Return String.Join("; ", items.GroupBy(Function(u) u.Description & " kihil '" & u.Layer & "'").Select(Function(g) If(g.Count() > 1, g.Count().ToString(CultureInfo.InvariantCulture) & " x ", "") & g.Key))
     End Function
@@ -622,7 +650,8 @@ Public Partial Class Drawing
                     For Each e In plan.Part.Geometry
                         document.Entities.Add(CopyCadEntity(e, sourceDocument))
                     Next
-                    If includeLabels Then document.Entities.Add(CopyCadEntity(plan.Part.Label, sourceDocument))
+                    ' Sildita detailil (Unlabelled) silti pole: infoteksti ei lisata.
+                    If includeLabels AndAlso plan.Part.Label IsNot Nothing Then document.Entities.Add(CopyCadEntity(plan.Part.Label, sourceDocument))
                     document.Viewport.ViewCenter = New netDxf.Vector2((plan.Part.Bounds.MinX + plan.Part.Bounds.MaxX) / 2, (plan.Part.Bounds.MinY + plan.Part.Bounds.MaxY) / 2)
                     document.Viewport.ViewHeight = Math.Max(1, Math.Max(plan.Part.Bounds.MaxY - plan.Part.Bounds.MinY, (plan.Part.Bounds.MaxX - plan.Part.Bounds.MinX) / document.Viewport.ViewAspectRatio) * 1.2)
                     ' CreateNew keeps the no-overwrite guarantee even when another
@@ -636,7 +665,7 @@ Public Partial Class Drawing
                         End Using
                         stream.Position = 0
                         Dim reopened = netDxf.DxfDocument.Load(stream)
-                        Dim expectedCount = plan.Part.Geometry.Count + If(includeLabels, 1, 0)
+                        Dim expectedCount = plan.Part.Geometry.Count + If(includeLabels AndAlso plan.Part.Label IsNot Nothing, 1, 0)
                         If reopened Is Nothing OrElse reopened.Entities.All.Count() <> expectedCount Then Throw New InvalidDataException("Loodud DXF-i taasavamise kontroll ebaõnnestus: " & plan.Path)
                     End Using
                     WriteSidecar(plan.Part, plan.Path, includeLabels)

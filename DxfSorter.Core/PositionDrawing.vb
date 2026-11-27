@@ -27,6 +27,8 @@ Public Partial Class Drawing
     Private Shared Function EntityText(e As Entity) As String
         Return PlainText(String.Concat(e.Data.Where(Function(item) item.Code = 1 OrElse item.Code = 3).Select(Function(item) item.Value)))
     End Function
+    ' Kas joonisel on detailide sildid (PART_NAME või positsioonimärge). Alates sildita režiimist (1.6.0) ei otsusta see enam, kas joonis
+    ' läheb eraldajasse: eraldaja võtab iga joonise (Drawing.Mode). Jääb teabeks ja kontrollidele.
     Public Shared Function HasDetailLabels(filename As String) As Boolean
         Dim document As netDxf.DxfDocument
         Try
@@ -34,21 +36,14 @@ Public Partial Class Drawing
         Catch ex As netDxf.IO.DxfVersionNotSupportedException
             document = Nothing
         End Try
-        If document Is Nothing Then Return ExtractorFindsLabels(filename)
+        ' netDxf ei loe kõike, mida eraldaja loeb (ainult ENTITIES-sektsiooniga või R12 DXF, tundmatu koodilehe nimi, ploki SPLINE):
+        ' siis otsustab eraldaja ise.
+        If document Is Nothing Then Return New Drawing(filename).Mode <> DrawingMode.Unlabelled
         Dim labels = document.Entities.Texts.Select(Function(item) item.Value).Concat(document.Entities.MTexts.Select(Function(item) item.Value))
         Return labels.Any(Function(value)
                               Dim text = PlainText(value).Normalize(System.Text.NormalizationForm.FormC)
                               Return text.Contains("PART_NAME", StringComparison.OrdinalIgnoreCase) OrElse PositionPattern.IsMatch(text)
                           End Function)
-    End Function
-    ' netDxf ei loe kõike, mida eraldaja loeb (ainult ENTITIES-sektsiooniga või R12 DXF, tundmatu koodilehe nimi; 1.0.5 avas need
-    ' peaaknas): siis otsib silte eraldaja ise. Siltideta joonis annab endise teate, sest puhastaja loeb samuti netDxf-iga.
-    Private Shared Function ExtractorFindsLabels(filename As String) As Boolean
-        Try
-            Return New Drawing(filename).Parts.Count > 0
-        Catch ex As InvalidDataException When ex.Message.StartsWith("Ei leitud ", StringComparison.Ordinal)
-            Throw New InvalidDataException("DXF ei ole CAD-lugejaga loetav.", ex)
-        End Try
     End Function
     Private Shared Function TryParseThickness(text As String, ByRef thickness As String) As Boolean
         thickness = Nothing
@@ -85,6 +80,51 @@ Public Partial Class Drawing
         quantity = distinct(0)
         Return True
     End Function
+    ' Neljast telgedega paralleelsest LINE-ist kokku pandud ristkülikud mudeliruumis, iga ristkülik sünteetilise suletud LWPOLYLINE-ina
+    ' (kiht ülemise joone kiht). Kasutatakse tabelilahtri raamina, kui polüjoon-raami ei ole (lahti võetud plokid, Explode). Lahtrid
+    ' leitakse joonte paaridest, mitte ühendatud rühmadest: tabeli võrgustikus jagavad naaberlahtrid otspunkte ja rühm oleks kogu tabel.
+    Private Function LineRectangles() As List(Of Entity)
+        Dim result As New List(Of Entity)
+        Dim key = Function(value As Double) CLng(Math.Round(value / 0.02))
+        Dim horizontals As New Dictionary(Of (Long, Long), List(Of (Y As Double, Layer As String)))
+        Dim verticals As New HashSet(Of (Long, Long, Long))
+        For Each e In entities
+            If e.Kind <> "LINE" OrElse e.InPaperSpace Then Continue For
+            Dim v = e.Ends()
+            Dim dx = Math.Abs(v(1).X - v(0).X), dy = Math.Abs(v(1).Y - v(0).Y)
+            If dy <= 0.01 AndAlso dx > 0.01 Then
+                Dim k = (key(Math.Min(v(0).X, v(1).X)), key(Math.Max(v(0).X, v(1).X)))
+                If Not horizontals.ContainsKey(k) Then horizontals(k) = New List(Of (Y As Double, Layer As String))
+                horizontals(k).Add((v(0).Y, e.Layer))
+            ElseIf dx <= 0.01 AndAlso dy > 0.01 Then
+                verticals.Add((key(v(0).X), key(Math.Min(v(0).Y, v(1).Y)), key(Math.Max(v(0).Y, v(1).Y))))
+            End If
+        Next
+        Dim n = Function(value As Double) value.ToString("R", CultureInfo.InvariantCulture)
+        For Each entry In horizontals
+            Dim ys = entry.Value.OrderBy(Function(item) item.Y).ToList()
+            If ys.Count < 2 OrElse ys.Count > 400 Then Continue For
+            For a = 0 To ys.Count - 2
+                For b = a + 1 To ys.Count - 1
+                    Dim y0 = ys(a).Y, y1 = ys(b).Y
+                    If y1 - y0 <= 0.01 Then Continue For
+                    If Not verticals.Contains((entry.Key.Item1, key(y0), key(y1))) OrElse Not verticals.Contains((entry.Key.Item2, key(y0), key(y1))) Then Continue For
+                    Dim x0 = entry.Key.Item1 * 0.02, x1 = entry.Key.Item2 * 0.02
+                    Dim frame As New Entity
+                    frame.Data.Add(New Pair(0, "LWPOLYLINE"))
+                    frame.Data.Add(New Pair(8, ys(b).Layer))
+                    frame.Data.Add(New Pair(70, "1"))
+                    frame.Data.Add(New Pair(10, n(x0))) : frame.Data.Add(New Pair(20, n(y0)))
+                    frame.Data.Add(New Pair(10, n(x1))) : frame.Data.Add(New Pair(20, n(y0)))
+                    frame.Data.Add(New Pair(10, n(x1))) : frame.Data.Add(New Pair(20, n(y1)))
+                    frame.Data.Add(New Pair(10, n(x0))) : frame.Data.Add(New Pair(20, n(y1)))
+                    result.Add(frame)
+                Next
+            Next
+        Next
+        Return result
+    End Function
+
     Private Shared Function IsTableRectangle(e As Entity) As Boolean
         If e.Kind <> "LWPOLYLINE" OrElse (CInt(e.Number(70)) And 1) <> 1 Then Return False
         If e.Data.Any(Function(item) item.Code = 42 AndAlso Math.Abs(Double.Parse(item.Value, CultureInfo.InvariantCulture)) > 0.000000001) Then Return False
@@ -120,7 +160,12 @@ Public Partial Class Drawing
             End If
             Parts.Add(p)
         Next
-        If Parts.Count = 0 Then Throw New InvalidDataException("Ei leitud PART_NAME ega positsioonimärkeid (nt Positsioon, Pos, Position, Поз., Позиция). Kogus ja paksus peavad olema märgitud, nt Kogus=2 ja Paksus=5 või 2шт. ja S=5.")
+        ' Silte pole (üksik kliendijoonis, pilt, PDF): sildita režiim leiab suletud väliskontuurid ise (UnlabelledDrawing.vb).
+        If Parts.Count = 0 Then
+            AnalyzeUnlabelled()
+            Return
+        End If
+        Mode = DrawingMode.PositionTable
         Dim frames = entities.Where(Function(e) Not e.InPaperSpace AndAlso IsTableRectangle(e)).ToList()
         Dim headers = texts.Where(Function(e) Not PositionPattern.IsMatch(EntityText(e)) AndAlso ThicknessPattern.IsMatch(EntityText(e))).ToList()
         Dim regions As New Dictionary(Of Part, Box)
@@ -135,6 +180,24 @@ Public Partial Class Drawing
                 If frameBounds(i).Contains(labelPositions(k)) Then framesAround(k).Add(i)
             Next
         Next
+        ' Plokkide lahtivõtmine või CAD-i Explode teeb lahtri raamist (suletud LWPOLYLINE) neli LINE-i: kui sildil ei ole ühtegi polüjoon-raami,
+        ' otsitakse raami neljast joonest kokku pandud ristkülikutest (sünteetiline suletud polüjoon joonte kihil). Ainult varuvariandina,
+        ' et neljast joonest ristkülikukujuline detail ei saaks polüjoon-raami asemel raamiks.
+        If Enumerable.Range(0, Parts.Count).Any(Function(k) Parts(k).Status = "Valmis" AndAlso framesAround(k).Count = 0) Then
+            Dim lineFrames = LineRectangles()
+            If lineFrames.Count > 0 Then
+                Dim offset = frames.Count
+                frames.AddRange(lineFrames)
+                frameBounds.AddRange(lineFrames.Select(Function(f) f.Bounds()))
+                For i = offset To frames.Count - 1
+                    For Each k In labelGrid.Near(frameBounds(i))
+                        If framesAround(k).Count = 0 OrElse framesAround(k).All(Function(m) m >= offset) Then
+                            If frameBounds(i).Contains(labelPositions(k)) Then framesAround(k).Add(i)
+                        End If
+                    Next
+                Next
+            End If
+        End If
         For partIndex = 0 To Parts.Count - 1
             Dim p = Parts(partIndex)
             If p.Status <> "Valmis" Then Continue For

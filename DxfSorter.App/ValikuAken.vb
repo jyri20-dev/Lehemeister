@@ -116,7 +116,15 @@ Public Class ValikuAken
     ' Vaade sildi ümber: väikseim suletud kontuur sildi punktis kolmekordselt, muidu kümnendik joonise mõõtmetest.
     Private Sub FocusLabel()
         Dim p = CurrentPart
-        If Not Double.IsFinite(p.LabelX) OrElse Not Double.IsFinite(p.LabelY) Then Return
+        If Not Double.IsFinite(p.LabelX) OrElse Not Double.IsFinite(p.LabelY) Then
+            ' Sildita detail (1.6.0): vaade detaili enda kontuurile.
+            Dim own = view.BoundsOf(sheet.PartShapes(p))
+            If own IsNot Nothing Then
+                Dim ow = own.Value.MaxX - own.Value.MinX, oh = own.Value.MaxY - own.Value.MinY, om = Math.Max(Math.Max(ow, oh), 1.0) / 2
+                view.FitTo((own.Value.MinX - om, own.Value.MinY - om, own.Value.MaxX + om, own.Value.MaxY + om))
+            End If
+            Return
+        End If
         Dim hit = sheet.ContourShapesAt(p.LabelX, p.LabelY)
         Dim box = view.BoundsOf(hit)
         If box Is Nothing Then

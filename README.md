@@ -4,7 +4,7 @@
 
 **Seda projekti tuleb uuendada samaaegselt nii GitHubis kui ka Forgejos.** Avalda sama commit mõlemasse teenusesse ja kontrolli, et harude ning tag'ide SHA-d ühtivad. Vt [sünkroonimise juhendit](SYNKRONISEERIMINE.md).
 
-Windowsi töölauaprogramm, mis eraldab DXF-, DWG-, PDF- või pildijooniselt (JPG/PNG, ka tehisaru loodud) detailid ning salvestab need paksuse järgi kaustadesse. Siltideta joonisel (üksik kliendijoonis, pilt) on iga suletud kontuur detail, mille paksuse ja koguse operaator kinnitab; failinimest (`_s4_2tk`) täidetakse need ette. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. Kontuuride parandaja analüüsib lahtisi otsi ning lisab väikestele, üheselt sobivatele vahedele ühendusjooned. AutoCADi ega Pythoni paigaldus pole vajalik: kõik töötab .NET-is.
+Windowsi töölauaprogramm, mis eraldab DXF-, DWG-, PDF- või pildijooniselt (JPG/PNG, ka tehisaru loodud) detailid ning salvestab need paksuse järgi kaustadesse. Siltideta joonisel (üksik kliendijoonis, pilt) on iga suletud kontuur detail, mille paksuse ja koguse operaator kinnitab; failinimest (`_s4_2tk`) täidetakse need ette. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. AutoCADi ega Pythoni paigaldus pole vajalik: kõik töötab .NET-is.
 
 ## Valmis programmi kasutamine
 
@@ -62,7 +62,7 @@ Puhastaja ei nõua PART_NAME-, S=- ega positsioonitekste. DXF-is puhastatakse mu
 Projektid:
 
 - `DxfSorter.App`: eestikeelne Windows Forms kasutajaliides, Visual Basic.
-- `DxfSorter.Core`: DXF/DWG lugemine, detailide leidmine (PART_NAME, positsioonitabel, sildita), DXF-i ettevalmistus (`DxfNormalization`), puhastaja, parandaja ja eksport, Visual Basic; teegid netDxf 2023.11.10 (MIT) ja ACadSharp 3.8.0 (MIT).
+- `DxfSorter.Core`: DXF/DWG lugemine, detailide leidmine (PART_NAME, positsioonitabel, sildita), DXF-i ettevalmistus (`DxfNormalization`), puhastaja ja eksport, Visual Basic; teegid netDxf 2023.11.10 (MIT) ja ACadSharp 3.8.0 (MIT).
 - `DxfSorter.Import`: pilt (PNG/JPG/BMP) ja PDF → DXF puhtas .NET-is; PDF-i lugemiseks PdfPig 0.1.16 (Apache-2.0).
 - `DxfSorter.Checks`: käsurea kontrollid sünteetiliste joonistega ja tegeliku DXF-näidisega.
 
@@ -330,7 +330,7 @@ Tulemus: 22 positsiooni kaustadesse `4mm/`, `6mm/`, `10mm/` koos koguste ja veer
 
 ## Versioon 1.6.0: sildita joonis, pilt ja PDF, Pythonita
 
-**Eemaldatud (lihtsustus):** Python-mootor (`CadTools`, `StepTools`, `Setup-CadEngine`), STEP-/IGES-koostud, vana „CAD import ja PDF“ aken (ODA, FreeCAD/SheetMetal lahtivoltimine), puhastaja režiim „Lõikedetail“ ja Calculaatori `DrawingPrep` teek koos mõõtkava/vaadete veergudega puhastajas ning puhastaja PDF-väljund. Neid kirjeldavad vanemad versiooniosad eespool on ajalugu. Joonise ettevalmistus (plokid lahti, SPLINE/ELLIPSE lõikudeks, kaarega polüjoon LINE/ARC-ideks, mõõdud ja täited välja) tehakse nüüd netDxf-iga (`DxfSorter.Core/DxfNormalization.vb`, kontroll `NormalizationRegression`). Jooniste puhastaja ja kontuuride parandaja jäid; nende failivalik on DXF/DWG.
+**Eemaldatud (lihtsustus):** Python-mootor (`CadTools`, `StepTools`, `Setup-CadEngine`), STEP-/IGES-koostud, vana „CAD import ja PDF“ aken (ODA, FreeCAD/SheetMetal lahtivoltimine), puhastaja režiim „Lõikedetail“ ja Calculaatori `DrawingPrep` teek koos mõõtkava/vaadete veergudega puhastajas ning puhastaja PDF-väljund. Neid kirjeldavad vanemad versiooniosad eespool on ajalugu. Joonise ettevalmistus (plokid lahti, SPLINE/ELLIPSE lõikudeks, kaarega polüjoon LINE/ARC-ideks, mõõdud ja täited välja) tehakse nüüd netDxf-iga (`DxfSorter.Core/DxfNormalization.vb`, kontroll `NormalizationRegression`). Jooniste puhastaja jäi; selle failivalik on DXF/DWG. Kontuuride parandaja eemaldati samuti (kasutaja otsus 27.11.2026).
 
 ### Sildita joonis, failinime andmed ja iga joonis eraldajasse
 

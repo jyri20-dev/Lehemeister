@@ -1,15 +1,15 @@
 # Juhised arendajatele ja AI-abilistele
 
 ## Ülesehitus (alates 1.6.0)
-- Kõik töötab .NET-is: välist mootorit (Python, ODA, FreeCAD) ei ole. `CadTools`, `StepTools`, `DrawingPrep`, `DxfSorter.Prep`, STEP/IGES ja puhastaja lõikedetaili režiim eemaldati 1.6.0-s (kasutaja otsus 27.11.2026). Ära lisa neid tagasi ega lisa uut välist mootorit ilma kasutaja otsuseta.
-- `DxfSorter.Core`: eraldaja (PART_NAME, positsioonitabel, sildita režiim), DXF-i ettevalmistus `DxfNormalization` (netDxf), puhastaja, parandaja, eksport ja andmefail (`.dxf.json`).
+- Kõik töötab .NET-is: välist mootorit (Python, ODA, FreeCAD) ei ole. `CadTools`, `StepTools`, `DrawingPrep`, `DxfSorter.Prep`, STEP/IGES, kontuuride parandaja ja puhastaja lõikedetaili režiim eemaldati 1.6.0-s (kasutaja otsus 27.11.2026). Ära lisa neid tagasi ega lisa uut välist mootorit ilma kasutaja otsuseta.
+- `DxfSorter.Core`: eraldaja (PART_NAME, positsioonitabel, sildita režiim), DXF-i ettevalmistus `DxfNormalization` (netDxf), puhastaja, eksport ja andmefail (`.dxf.json`).
 - `DxfSorter.Import`: pilt ja PDF → DXF (raster: `RasterVectorizer`, PDF: PdfPig 0.1.16). Väljund avaneb eraldajas sildita režiimis.
 - Andmefaili (`.dxf.json`) skeemi muutmisel tõsta `PartSidecar.SchemaVersion`-it ja uuenda `DxfSorter.Checks/verify_sidecars.py`.
 
 ## Üldine
 - Kliendijooniseid, nende nimesid ega mõõte repo'sse ei panda. Testid kasutavad sünteetilisi faile.
 - `main` peab jääma roheliseks (GitHub Actions „Windows build and DXF checks“).
-- Uut DWG-lugejat ega teist ACadSharp-i versiooni (praegu 3.8.0) ei lisata. Olemasolevad DWG-lugejad on `DxfSorter.Core/NativeDwgConversion.vb` (peaaken, detailide eraldaja ja parandaja `TryConvertForExtraction`) ja `DxfSorter.Core/DwgCleaningInput.vb` (jooniste puhastaja). Geomeetriat mitte mõjutavad ACadSharp-i teated lisatakse `DwgNotices.vb`-sse koos kontrolliga.
+- Uut DWG-lugejat ega teist ACadSharp-i versiooni (praegu 3.8.0) ei lisata. Olemasolevad DWG-lugejad on `DxfSorter.Core/NativeDwgConversion.vb` (peaaken ja detailide eraldaja `TryConvertForExtraction`) ja `DxfSorter.Core/DwgCleaningInput.vb` (jooniste puhastaja). Geomeetriat mitte mõjutavad ACadSharp-i teated lisatakse `DwgNotices.vb`-sse koos kontrolliga.
 - Sisendfaili netDxf-laadimine käib `DxfSorter.DxfStructureCheck.Load`-i kaudu ja DXF-i tekstilugejad kontrollivad struktuuri `DxfStructureCheck.UsableLineCount`-iga: poolik fail ei tohi ühtegi lugejat hanguma panna.
 
 ## GitHubi ja Forgejo samaaegne uuendamine

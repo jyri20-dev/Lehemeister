@@ -64,13 +64,6 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: ./Build-Exe.ps1 -OutputDirectory publish
-      - name: Check open contour repair and original curve preservation
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          dotnet run --project DxfSorter.Checks -c Release -- --repair-checks Samples/3AFP9464428.dxf "${{ runner.temp }}/repaired.dxf"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python DxfSorter.Checks/verify_repair.py Samples/3AFP9464428.dxf "${{ runner.temp }}/repaired.dxf"
       - name: Test actual Windows form and published executable
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -122,27 +115,12 @@ jobs:
         with:
           name: cleaner-preview
           path: ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
-      - name: Test contour repair Windows form and repaired sample
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          $inputFile = (Resolve-Path 'Samples/3AFP9464428.dxf').Path
-          $outputFolder = Join-Path '${{ runner.temp }}' 'repair-ui-output'
-          $arguments = '--repair-smoke-test "' + $inputFile + '" "' + $outputFolder + '"'
-          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
-          if (-not $process.WaitForExit(120000)) {
-            Stop-Process -Id $process.Id -Force
-            throw 'Windows contour repair UI test timed out.'
-          }
-          if ($process.ExitCode -ne 0) { throw "Windows contour repair UI test failed: $($process.ExitCode)" }
-          Get-Content (Join-Path $outputFolder 'repair-ui-smoke-pass.txt')
-          python DxfSorter.Checks/verify_repair.py $inputFile (Join-Path $outputFolder '3AFP9464428_parandatud.dxf')
       - name: Verify diagnostics from published EXE and build transcript
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $logs = @(Get-ChildItem ./publish/Logi -Filter 'cad-*.log')
-          if ($logs.Count -lt 4) { throw 'Every published EXE test must write its own session log.' }
+          if ($logs.Count -lt 3) { throw 'Every published EXE test must write its own session log.' }
           $content = ($logs | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw -Encoding utf8 }) -join "`n"
           foreach ($marker in @('Käivitamine', 'EXE=', 'Sulgemine', '/ ALGUS /', '/ VALMIS /', 'Kestus_ms=', 'Puhastaja faili analüüs:')) {
             if (-not $content.Contains($marker)) { throw "Published EXE diagnostics missing: $marker" }
@@ -167,7 +145,7 @@ jobs:
           try {
             $reader = [IO.StreamReader]::new($zip.GetEntry('arendusraport.json').Open())
             try { $summary = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
-            if ($summary.error_count -lt 1 -or $summary.session_count -lt 4 -or $summary.operation_timings.Count -lt 1) { throw 'EXE report must summarize real session failures and timings.' }
+            if ($summary.error_count -lt 1 -or $summary.session_count -lt 3 -or $summary.operation_timings.Count -lt 1) { throw 'EXE report must summarize real session failures and timings.' }
           } finally { $zip.Dispose() }
       - name: Upload Windows program
         uses: actions/upload-artifact@v4

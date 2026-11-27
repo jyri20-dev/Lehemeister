@@ -22,15 +22,6 @@ Module Program
             Console.WriteLine("PASS: täpne ettevalmistus ilma välise mootorita.")
             Return
         End If
-        If args.Length > 0 AndAlso args(0) = "--repair-checks" Then
-            If args.Length <> 3 Then Throw New ArgumentException("--repair-checks sisend.dxf väljund.dxf")
-            RepairRegression.Run()
-            Dim plan = DxfSorter.ContourRepair.Analyze(args(1), New DxfSorter.RepairOptions())
-            plan.Export(args(2))
-            If plan.OriginalEntityCount <> 454 OrElse plan.Bridges.Count <> 7 OrElse plan.OpenEndpointsAfter <> 0 OrElse plan.UnsupportedEntities <> 0 OrElse plan.BranchEndpoints <> 0 Then Throw New InvalidDataException("Tegeliku parandaja näidise tulemused ei klapi.")
-            Console.WriteLine($"PASS: {plan.OriginalEntityCount} algobjekti säilivad; {plan.Bridges.Count} ühendust; lahtisi otsi {plan.OpenEndpointsBefore} -> {plan.OpenEndpointsAfter}; suurim vahe {plan.Bridges.Max(Function(b) b.Length):R}.")
-            Return
-        End If
         If args.Length > 0 AndAlso args(0) = "--clean-checks" Then
             CleaningRegression.Run()
             DwgCleaningRegression.Run()

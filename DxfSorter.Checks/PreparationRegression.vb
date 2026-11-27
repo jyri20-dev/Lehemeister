@@ -18,11 +18,8 @@ Friend Module PreparationRegression
             If DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("Mõõdu anonüümse ploki (*D) viide üksi ei tohi avada CAD-ettevalmistust.")
             WriteFixture(filename, "0", "DIMENSION", "8", "MOOT", "0", "SPLINE", "8", "CUT")
             If Not DxfSorter.DxfPreparation.NeedsNormalization(filename) Then Throw New Exception("SPLINE avab ettevalmistuse ka mõõdu kõrval.")
-            ' Kontuuride parandaja jätab sama mõõtude perekonna vahele (ettevalmistust enam ei avata, seega peab ta need ise taluma).
             WriteFixture(filename, "0", "LINE", "10", "0", "20", "0", "11", "50", "21", "0", "0", "LINE", "10", "50", "20", "0", "11", "50", "21", "30", "0", "LINE", "10", "50", "20", "30", "11", "0", "21", "30", "0", "LINE", "10", "0", "20", "30", "11", "0", "21", "0",
                          "0", "ARC_DIMENSION", "8", "MOOT", "0", "LARGE_RADIAL_DIMENSION", "8", "MOOT", "0", "TOLERANCE", "8", "MOOT", "0", "INSERT", "8", "MOOT", "2", "*D7", "10", "0", "20", "0")
-            Dim repair = DxfSorter.ContourRepair.Analyze(filename, New DxfSorter.RepairOptions())
-            If repair.UnsupportedEntities <> 0 OrElse repair.OpenEndpointsBefore <> 0 Then Throw New Exception("Parandaja peab mõõdud ja *D viited vahele jätma, toetamata objekte " & repair.UnsupportedEntities.ToString())
             WriteFixture(filename, "0", "MTEXT", "1", "QUANTITY=1\PPART_NAME=A\PTHICKNESS=5", "0", "SPLINE", "8", "CUT")
             If Not DxfSorter.DxfPreparation.NeedsPreparationForExtraction(filename) Then Throw New Exception("PART_NAME-joonise SPLINE vajab ettevalmistust.")
             WriteFixture(filename, "0", "MTEXT", "42", "25", "1", "PART_NAME=A")

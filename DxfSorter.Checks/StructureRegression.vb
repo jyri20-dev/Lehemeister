@@ -29,7 +29,6 @@ Module StructureRegression
                 ExpectIncomplete(section & ": siltide otsing", Sub() DxfSorter.Drawing.HasDetailLabels(input))
                 ExpectIncomplete(section & ": ettevalmistuse vajadus", Sub() DxfSorter.DxfPreparation.NeedsNormalization(input))
                 ExpectIncomplete(section & ": puhastaja", Sub() DxfSorter.DrawingCleaner.Analyze(input, New DxfSorter.CleaningOptions()))
-                ExpectIncomplete(section & ": parandaja", Sub() DxfSorter.ContourRepair.Analyze(input, New DxfSorter.RepairOptions()))
                 cuts += 1
             Next
             ' Korrektne fail: ilma 0/EOF-ita, EOF-ile järgneva paaritu reaga ja lõpu tühjade ridadega loetakse nagu tavaline.
@@ -43,8 +42,6 @@ Module StructureRegression
                 If drawing.Parts.Count <> 1 OrElse drawing.Parts(0).Status <> "Valmis" OrElse drawing.Parts(0).EntityCount <> 5 Then Throw New Exception(sample.Name & ": eraldaja peab lugema detaili")
                 If Not DxfSorter.Drawing.HasDetailLabels(input) Then Throw New Exception(sample.Name & ": silt peab leiduma")
                 If DxfSorter.DrawingCleaner.Analyze(input, New DxfSorter.CleaningOptions With {.RemoveText = False}).KeptCount <> 6 Then Throw New Exception(sample.Name & ": puhastaja peab lugema 6 objekti")
-                ' Kontuuride parandaja nõuab 0/EOF-i (1.3.0 reegel, ta kirjutab faili tagasi); EOF-i järel paaritu rida ja tühjad read ei sega teda.
-                If sample.Name <> "ilma 0/EOF-ita" AndAlso DxfSorter.ContourRepair.Analyze(input, New DxfSorter.RepairOptions()).OpenEndpointsBefore <> 0 Then Throw New Exception(sample.Name & ": parandaja peab lugema suletud kontuurid")
             Next
             ExpectRejected("tühi fail", Array.Empty(Of Byte)(), "ENTITIES")
             ExpectRejected("ENDSEC ilma SECTION-ita", Encoding.ASCII.GetBytes("0" & vbLf & "ENDSEC" & vbLf & "0" & vbLf & "EOF" & vbLf), "ENDSEC")

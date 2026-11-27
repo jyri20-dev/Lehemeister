@@ -30,22 +30,22 @@ Friend Class ImportForm
     Private ReadOnly pdfTexts As New CheckBox With {.Text = "Võta tekstid kaasa (kirjanurk, märkused)", .AutoSize = True, .Checked = True}
     Private ReadOnly previewButton As New Button With {.Text = "Uuenda eelvaade", .AutoSize = True}
     Private ReadOnly okButton As New Button With {.Text = "Ava eraldajas", .AutoSize = True, .Enabled = False}
-    Private ReadOnly cancelButton As New Button With {.Text = "Loobu", .AutoSize = True, .DialogResult = DialogResult.Cancel}
-    Private ReadOnly refresh As New System.Windows.Forms.Timer With {.Interval = 400}
+    Private ReadOnly cancelImport As New Button With {.Text = "Loobu", .AutoSize = True, .DialogResult = DialogResult.Cancel}
+    Private ReadOnly refreshTimer As New System.Windows.Forms.Timer With {.Interval = 400}
     Private working As Boolean
 
     ' Kirjutatud DXF (pärast "Ava eraldajas").
     Public Property ResultPath As String
 
-    Public Sub New(path As String)
-        sourcePath = path
-        isPdf = Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+    Public Sub New(file As String)
+        sourcePath = file
+        isPdf = Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
         AppTheme.Initialize(Me)
-        Text = If(isPdf, "PDF-i import — ", "Pildi import — ") & Path.GetFileName(path)
+        Text = If(isPdf, "PDF-i import — ", "Pildi import — ") & Path.GetFileName(file)
         Size = New Size(1150, 760)
         MinimumSize = New Size(900, 600)
         StartPosition = FormStartPosition.CenterParent
-        CancelButton = cancelButton
+        Me.CancelButton = cancelImport
 
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 2, .Padding = New Padding(18)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 400))
@@ -73,7 +73,7 @@ Friend Class ImportForm
         settings.Controls.Add(Row("Lihtsustus (pikslit):", simplify))
         settings.Controls.Add(Row("Väikseim auk (mm²):", minHole))
         Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .Margin = New Padding(0, 12, 0, 0)}
-        buttons.Controls.Add(previewButton) : buttons.Controls.Add(okButton) : buttons.Controls.Add(cancelButton)
+        buttons.Controls.Add(previewButton) : buttons.Controls.Add(okButton) : buttons.Controls.Add(cancelImport)
         settings.Controls.Add(buttons)
         settings.Controls.Add(summary)
         layout.Controls.Add(settings, 0, 1)
@@ -86,15 +86,18 @@ Friend Class ImportForm
                                                      threshold.Enabled = Not autoThreshold.Checked
                                                      Schedule()
                                                  End Sub
-        For Each control In {modeOutline, modeFilled, invert, pdfTexts}
+        For Each control In New CheckBox() {invert, pdfTexts}
             AddHandler control.CheckedChanged, Sub() Schedule()
         Next
-        For Each control In {smoothing, simplify, minHole, widthMm, pdfPage, pdfScale}
+        For Each control In New RadioButton() {modeOutline, modeFilled}
+            AddHandler control.CheckedChanged, Sub() Schedule()
+        Next
+        For Each control In New NumericUpDown() {smoothing, simplify, minHole, widthMm, pdfPage, pdfScale}
             AddHandler control.ValueChanged, Sub() Schedule()
         Next
         AddHandler threshold.ValueChanged, Sub() Schedule()
-        AddHandler refresh.Tick, Sub()
-                                     refresh.Stop()
+        AddHandler refreshTimer.Tick, Sub()
+                                     refreshTimer.Stop()
                                      RunPreview()
                                  End Sub
         AddHandler previewButton.Click, Sub() RunPreview()
@@ -110,7 +113,7 @@ Friend Class ImportForm
     End Function
 
     Private Sub Schedule()
-        refresh.Stop() : refresh.Start()
+        refreshTimer.Stop() : refreshTimer.Start()
     End Sub
 
     ' Esimene laadimine: pilt mällu (DPI-st laius), PDF-il lehtede arv.

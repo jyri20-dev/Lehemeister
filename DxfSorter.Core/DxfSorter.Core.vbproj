@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><RootNamespace>DxfSorter</RootNamespace><OptionStrict>On</OptionStrict></PropertyGroup><ItemGroup>
   <PackageReference Include="netDxf" Version="2023.11.10" />
   <PackageReference Include="ACadSharp" Version="3.8.0" />
+  <!-- Painde kontroll: Bystronicu painutustabelid ja tööriistad (BySoft 7 eksport), loetakse BystronicData.LoadEmbedded-iga. -->
+  <EmbeddedResource Include="Bending/Bystronic/**/*.bendingmaterialx;Bending/Bystronic/**/*.lowertoolx;Bending/Bystronic/**/*.uppertoolx" LogicalName="Bystronic.%(Filename)%(Extension)" />
 </ItemGroup></Project>

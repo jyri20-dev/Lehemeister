@@ -5,10 +5,8 @@ Imports System.Windows.Forms
 ' DXF-i ettevalmistus ilma välise mootorita (1.6.0): kui lugeja ei saa joonist täielikult kasutada (plokid, SPLINE, kaarega polüjoon
 ' PART_NAME-režiimis, pööratud tasand), tehakse kõigepealt täpne teisendus (NativeDxfPreparation, ainult teistpidi ringid/kaared) ja
 ' muidu netDxf-iga DxfNormalization (plokid lahti, kõverad lõikudeks). Hoiatused lähevad logisse ja kasutajale teatena.
-' DWG (parandaja, puhastaja): sisseehitatud lugeja teisendab DXF-iks (NativeDwgConversion.TryConvertForExtraction).
 Friend Module DrawingInputPreparation
-    ' The part reader reads more than the contour repair engine (LINE/ARC/CIRCLE only),
-    ' so only part extraction may skip preparation for a drawing the reader fully uses.
+    ' Detailide eraldaja loeb ise rohkem kui netDxf-i ettevalmistus vajab: ettevalmistus tehakse ainult siis, kui eraldaja joonist täielikult ei kasuta.
     Public Async Function PrepareIfRequiredAsync(owner As IWin32Window, filename As String, Optional forPartExtraction As Boolean = False) As Task(Of String)
         If Not Await Task.Run(Function() If(forPartExtraction, DxfSorter.DxfPreparation.NeedsPreparationForExtraction(filename), DxfSorter.DxfPreparation.NeedsNormalization(filename))) Then Return filename
         Dim output = Path.Combine(DxfSorter.PreparedFolders.NewFolder(), Path.GetFileNameWithoutExtension(filename) & "_ettevalmistatud.dxf")
@@ -25,15 +23,4 @@ Friend Module DrawingInputPreparation
         Return output
     End Function
 
-    ' DWG → DXF sisseehitatud lugejaga tööriistade (parandaja, puhastaja) jaoks; DXF tagastatakse muutmata.
-    Public Function ConvertDwgIfNeeded(owner As IWin32Window, filename As String) As String
-        If Not (Path.GetExtension(filename).Equals(".dwg", StringComparison.OrdinalIgnoreCase) OrElse DxfSorter.Drawing.IsDwgFile(filename)) Then Return filename
-        Dim converted = Path.Combine(DxfSorter.PreparedFolders.NewFolder(), Path.GetFileNameWithoutExtension(filename) & ".dxf")
-        Dim reason As String = Nothing, skipped As String = Nothing, skippedGeometry As String = Nothing
-        If Not DxfSorter.NativeDwgConversion.TryConvertForExtraction(filename, converted, reason, skipped, skippedGeometry, Sub(message) Diagnostics.EventInfo("DWG-i eelkontroll", message, filename)) Then
-            Throw New InvalidDataException("Sisseehitatud DWG-lugeja ei saanud joonist teisendada: " & reason & Environment.NewLine & "Salvesta joonis CAD-programmis DXF-ina (AutoCAD 2000 või uuem).")
-        End If
-        If skipped IsNot Nothing Then Diagnostics.Warn("DWG teisendus", DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry), filename)
-        Return converted
-    End Function
 End Module

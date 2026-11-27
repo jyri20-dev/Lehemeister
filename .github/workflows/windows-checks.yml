@@ -15,33 +15,12 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Build Visual Basic solution
         run: dotnet build DxfSorter.sln -c Release
-      - name: Check DrawingPrep library files against SOURCE.md
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: ./DrawingPrep/Test-DrawingPrepSource.ps1
-      - name: Check DrawingPrep library with the Calculaator DXF import checks
-        if: ${{ !cancelled() }}
-        run: dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release
-      - name: Check DrawingPrep cleaner decisions without windows
-        if: ${{ !cancelled() }}
-        run: dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release -- --cleaner-checks
-      - name: Check DrawingPrep from Visual Basic (scale, sheet, views, report)
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          dotnet run --project DrawingPrep/DrawingPrep.Regression -c Release -- --write-prep-fixtures "${{ runner.temp }}/prep-fixtures"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet run --project DxfSorter.Checks -c Release -- --prep-checks "${{ runner.temp }}/prep-fixtures"
-      - name: Check cut-part mode, exact arcs, export and part data files
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          $fixtures = Join-Path '${{ runner.temp }}' 'prep-fixtures'
-          if (-not (Test-Path -LiteralPath (Join-Path $fixtures 'scale6.dxf'))) { throw 'prep-fixtures puudub: vaata sammu Check DrawingPrep from Visual Basic' }
-          dotnet run --project DxfSorter.Checks -c Release -- --cutpart-checks $fixtures "${{ runner.temp }}/cutpart-output"
       - name: Check runtime logging, concurrent writes and fallback folders
         if: ${{ !cancelled() }}
         run: dotnet run --project DxfSorter.Checks -c Release -- --log-checks
+      - name: Check DXF preparation without an external engine, DWG reader, drawing routes and part data files
+        if: ${{ !cancelled() }}
+        run: dotnet run --project DxfSorter.Checks -c Release -- --preparation-checks
       - name: Check parser and export with Estonian culture
         if: ${{ !cancelled() }}
         run: dotnet run --project DxfSorter.Checks -c Release -- Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/parser-output" et-EE
@@ -54,12 +33,10 @@ jobs:
         run: |
           python -m pip install ezdxf==1.4.4
           python DxfSorter.Checks/verify_dxf.py Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/parser-output"
-      - name: Verify part data files and cut parts with an independent CAD reader
+      - name: Verify part data files with an independent CAD reader
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
-          python DxfSorter.Checks/verify_sidecars.py "${{ runner.temp }}/cutpart-output"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python DxfSorter.Checks/verify_sidecars.py "${{ runner.temp }}/parser-output" "${{ runner.temp }}/parser-output-no-prefix" --expect quantity=label --expect thickness=label --expect label_text=true
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python DxfSorter.Checks/verify_sidecars.py "${{ runner.temp }}/parser-output-with-labels" --expect quantity=label --expect thickness=label --expect label_text=false
@@ -87,17 +64,6 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: ./Build-Exe.ps1 -OutputDirectory publish
-      - name: Verify reusable engine setup and Visual Studio Debug runtime
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          ./Setup-CadEngine.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet build DxfSorter.App -c Debug
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./DxfSorter.App/bin/Debug/net8.0-windows/StepTools/runtime/python.exe -I -X utf8 ./DxfSorter.App/bin/Debug/net8.0-windows/StepTools/check_engine.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path ./DxfSorter.App/bin/Debug/net8.0-windows/CadTools/cad_worker.py)) { throw 'Debug CAD worker missing.' }
       - name: Check open contour repair and original curve preservation
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -105,39 +71,6 @@ jobs:
           dotnet run --project DxfSorter.Checks -c Release -- --repair-checks Samples/3AFP9464428.dxf "${{ runner.temp }}/repaired.dxf"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python DxfSorter.Checks/verify_repair.py Samples/3AFP9464428.dxf "${{ runner.temp }}/repaired.dxf"
-      - name: Check STEP names, nested assemblies, quantities and transforms
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          & ./publish/StepTools/runtime/python.exe -I -X utf8 -m unittest discover -s StepTools -p test_step_splitter.py -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Check PDF vectors, scale, cropping and STEP face contours
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          & ./publish/StepTools/runtime/python.exe -I -X utf8 -m unittest discover -s CadTools -p test_cad_worker.py -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Verify imported contours with the .NET cleaner and repair engine
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          & ./publish/StepTools/runtime/python.exe -I -X utf8 CadTools/create_test_inputs.py "${{ runner.temp }}/cad-fixtures"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet run --project DxfSorter.Checks -c Release -- --cad-import-checks "${{ runner.temp }}/cad-fixtures"
-      - name: Test CAD import Windows form and PDF export
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          $inputFile = Join-Path '${{ runner.temp }}' 'cad-fixtures/drawing.pdf'
-          $outputFolder = Join-Path '${{ runner.temp }}' 'cad-ui-output'
-          $arguments = '--cad-smoke-test "' + $inputFile + '" "' + $outputFolder + '"'
-          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
-          if (-not $process.WaitForExit(120000)) {
-            Stop-Process -Id $process.Id -Force
-            throw 'Windows CAD import test timed out.'
-          }
-          if ($process.ExitCode -ne 0) { throw "Windows CAD import test failed: $($process.ExitCode)" }
-          Get-Content (Join-Path $outputFolder 'cad-ui-smoke-pass.txt')
       - name: Test actual Windows form and published executable
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -169,30 +102,13 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Windows position-table test failed: $($process.ExitCode)" }
           Get-Content (Join-Path $outputFolder 'ui-smoke-pass.txt')
           python DxfSorter.Checks/verify_dxf.py $inputFile $outputFolder Samples/position-table.expected.json
-      - name: Test STEP Windows form and portable engine
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          $inputFile = (Resolve-Path 'Samples/STEP-naidiskoost.step').Path
-          $outputFolder = Join-Path '${{ runner.temp }}' 'step-ui-output'
-          $arguments = '--step-smoke-test "' + $inputFile + '" "' + $outputFolder + '"'
-          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
-          if (-not $process.WaitForExit(120000)) {
-            Stop-Process -Id $process.Id -Force
-            throw 'Windows STEP UI test timed out.'
-          }
-          if ($process.ExitCode -ne 0) { throw "Windows STEP UI test failed: $($process.ExitCode)" }
-          Get-Content (Join-Path $outputFolder 'step-ui-smoke-pass.txt')
       - name: Test cleaner Windows form, batch recovery, preview and report
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $inputFile = (Resolve-Path 'Samples/EM2746_5150+B_4TK.dxf').Path
           $outputFolder = Join-Path '${{ runner.temp }}' 'clean-ui-output'
-          # Mõõtkava hoiatuse haru: 1:6 joonis sammust "Check DrawingPrep from Visual Basic".
-          $scaleFixture = Join-Path '${{ runner.temp }}' 'prep-fixtures/scale6.dxf'
-          if (-not (Test-Path -LiteralPath $scaleFixture)) { throw 'prep-fixtures puudub: vaata sammu Check DrawingPrep from Visual Basic' }
-          $arguments = '--clean-smoke-test "' + $inputFile + '" "' + $outputFolder + '" "' + $scaleFixture + '"'
+          $arguments = '--clean-smoke-test "' + $inputFile + '" "' + $outputFolder + '"'
           $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(120000)) {
             Stop-Process -Id $process.Id -Force
@@ -205,10 +121,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cleaner-preview
-          path: |
-            ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
-            ${{ runner.temp }}/clean-ui-output/vaate-valik.png
-            ${{ runner.temp }}/clean-ui-output/loikedetail.png
+          path: ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
       - name: Test contour repair Windows form and repaired sample
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -229,9 +142,9 @@ jobs:
         shell: pwsh
         run: |
           $logs = @(Get-ChildItem ./publish/Logi -Filter 'cad-*.log')
-          if ($logs.Count -lt 6) { throw 'Every published EXE test must write its own session log.' }
+          if ($logs.Count -lt 4) { throw 'Every published EXE test must write its own session log.' }
           $content = ($logs | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw -Encoding utf8 }) -join "`n"
-          foreach ($marker in @('Käivitamine', 'EXE=', 'Mootori väljund', 'STDERR:', 'Sulgemine', '/ ALGUS /', '/ VALMIS /', 'Kestus_ms=', 'Puhastaja faili analüüs:')) {
+          foreach ($marker in @('Käivitamine', 'EXE=', 'Sulgemine', '/ ALGUS /', '/ VALMIS /', 'Kestus_ms=', 'Puhastaja faili analüüs:')) {
             if (-not $content.Contains($marker)) { throw "Published EXE diagnostics missing: $marker" }
           }
           $latest = (Get-Content ./publish/Logi/viimane-logi.txt -Raw -Encoding utf8).Trim()
@@ -254,12 +167,12 @@ jobs:
           try {
             $reader = [IO.StreamReader]::new($zip.GetEntry('arendusraport.json').Open())
             try { $summary = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
-            if ($summary.error_count -lt 1 -or $summary.session_count -lt 6 -or $summary.operation_timings.Count -lt 1) { throw 'EXE report must summarize real session failures and timings.' }
+            if ($summary.error_count -lt 1 -or $summary.session_count -lt 4 -or $summary.operation_timings.Count -lt 1) { throw 'EXE report must summarize real session failures and timings.' }
           } finally { $zip.Dispose() }
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.5.0
+          name: DxfSorter-Windows-1.6.0
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

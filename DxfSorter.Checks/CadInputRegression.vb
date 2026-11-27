@@ -43,7 +43,7 @@ Module CadInputRegression
             Check("DWG: ebaõnnestunud teisendus ei anna väljajäetute loendit", AddressOf NoSkippedListOnFailure)
             Check("DWG: ACadSharp kirjutaja otse (kahjutud lugemisteated) = ASCII DXF; teisendus, eraldaja ja puhastaja", AddressOf HarmlessNoticesEndToEnd)
             Check("DWG: puuduv reaktor ei lükka teisendust, eraldajat ega puhastajat tagasi", AddressOf MissingReactorDwg)
-            Check("DwgNotices.IsHarmless: kõik kuus reeglit, positiivsed ja negatiivsed näited", AddressOf HarmlessNoticeRules)
+            Check("DwgNotices.IsHarmless: kõik seitse reeglit (ka AutoCAD 2018+ mittegraafilised objektid), positiivsed ja negatiivsed näited", AddressOf HarmlessNoticeRules)
             Check("netDxf-ile loetamatu SPLINE detailidest väljas ei takista salvestamist", AddressOf NarrowedCadSource)
             For Each c In LegacyPages()
                 Dim spec = c
@@ -281,7 +281,12 @@ Module CadInputRegression
             "ACadSharp.Objects.XRecord does not implement IDxfClassDefined",
             "ACadSharp.Entities.Hatch does not implement IDxfClassDefined",
             "Object not implemented : ACadSharp.Objects.DimensionAssociation",
-            "Object not implemented : ACadSharp.Objects.VisualStyle"}
+            "Object not implemented : ACadSharp.Objects.VisualStyle",
+            "Object not implemented : ACadSharp.Objects.Evaluations.EvaluationGraph",
+            "Unlisted object with DXF name ACDBASSOCNETWORK has been read as an UnknownNonGraphicalObject",
+            "Unlisted object with DXF name ACDB_BLOCKREPRESENTATION_DATA has been read as an UnknownNonGraphicalObject",
+            "Unlisted object with DXF name BLOCKVISIBILITYPARAMETER has been read as an UnknownNonGraphicalObject",
+            "Unlisted object with DXF name ACAD_EVALUATION_GRAPH has been read as an UnknownNonGraphicalObject"}
         For Each message In harmless
             If Not DxfSorter.DwgNotices.IsHarmless(message) Then Throw New Exception("Kahjutu DWG teade: " & message)
         Next
@@ -295,6 +300,8 @@ Module CadInputRegression
             "Entity in SortEntitiesTable 3F is missing",
             "ACadSharp.Entities.Line does not implement IDxfClassDefined",
             "Object not implemented : ACadSharp.Entities.Region",
+            "Unlisted object with DXF name ACDBASSOCNETWORK has been read as an UnknownEntity",
+            "Unlisted object with DXF name BLOCK has been read as an UnknownNonGraphicalObject",
             "Entity type not implemented ACadSharp.Entities.Region"}
         For Each message In harmful
             If DxfSorter.DwgNotices.IsHarmless(message) Then Throw New Exception("Ei ole kahjutu: " & message)
@@ -556,7 +563,7 @@ Module CadInputRegression
     End Function
 
     ' Struktuurilt minimaalne DXF (ainult ENTITIES, ka R12 päisega) on netDxf-ile loetamatu, eraldajale mitte (1.0.5 avas selle peaaknas):
-    ' siltide otsing kasutab siis eraldajat. Siltideta minimaalne DXF annab endise teate, sest ka puhastaja loeb netDxf-iga.
+    ' siltide otsing kasutab siis eraldajat. Siltideta minimaalne DXF läheb sildita režiimi (1.6.0).
     Private Sub MinimalDxfMainWindowRoute()
         Dim n = Function(value As Double) value.ToString(CultureInfo.InvariantCulture)
         Dim body As New List(Of String) From {"0", "SECTION", "2", "ENTITIES"}
@@ -573,13 +580,11 @@ Module CadInputRegression
             Dim d As New DxfSorter.Drawing(source)
             If d.Parts.Count <> 1 OrElse d.Parts(0).Name <> "Min-1" OrElse d.Parts(0).Quantity <> 2 OrElse d.Parts(0).Thickness <> "5" OrElse d.Parts(0).Status <> "Valmis" Then Throw New Exception(sample.Name & ": detail peab tuvastuma: " & Describe(d))
         Next
+        ' 1.6.0: siltideta minimaalne DXF (netDxf seda ei loe) läheb sildita režiimi: HasDetailLabels = False ilma erindita, eraldaja leiab kontuuri.
         Dim plain = WriteFile("minimal-plain.dxf", Encoding.ASCII.GetBytes(String.Join(vbCrLf, body.Concat(ending)) & vbCrLf))
-        Try
-            DxfSorter.Drawing.HasDetailLabels(plain)
-        Catch ex As InvalidDataException When ex.Message = "DXF ei ole CAD-lugejaga loetav."
-            Return
-        End Try
-        Throw New Exception("Siltideta minimaalne DXF peab andma teate 'DXF ei ole CAD-lugejaga loetav.' (puhastaja ei loe seda)")
+        If DxfSorter.Drawing.HasDetailLabels(plain) Then Throw New Exception("Siltideta minimaalne DXF: silte ei ole")
+        Dim unlabelled As New DxfSorter.Drawing(plain)
+        If unlabelled.Mode <> DxfSorter.DrawingMode.Unlabelled OrElse unlabelled.Parts.Count <> 1 OrElse unlabelled.Parts(0).Status <> DxfSorter.Part.ConfirmStatus Then Throw New Exception("Siltideta minimaalne DXF peab andma kinnitust ootava detaili: " & Describe(unlabelled))
     End Sub
 
     ' Tüübitud grupid: Short = 16 bitti, Integer = 32 bitti, Long = 64 bitti, Double, Boolean = 1 bait, Byte() = andmeplokk, String.

@@ -3,27 +3,46 @@ Imports System.Text.Json
 Imports System.Text.RegularExpressions
 Imports netDxf
 Imports netDxf.Entities
-Imports DxfSorter.Checks.CutPartChecks
+Imports System.Globalization
 
-' E3a: andmefail "<väljund>.dxf.json" (PartSidecar, docs/cut-part.md §4) lõikedetailile ja eraldaja väljundile: skeem, päritolud, räsid,
-' operaatori otsused, programmi versioon ja commit. Kirjutatud failid kontrollib CI lisaks ezdxf-iga (verify_sidecars.py).
+' Andmefail "<väljund>.dxf.json" (PartSidecar) eraldaja väljundile: skeem, päritolud, räsid, programmi versioon ja commit.
+' Kirjutatud failid kontrollib CI lisaks ezdxf-iga (verify_sidecars.py). (Lõikedetaili osa eemaldati 1.6.0-s koos DrawingPrep-iga.)
 Module SidecarRegression
     Private output As String
     Private temp As String
+    Private ReadOnly failures As New List(Of String)
 
-    Public Sub Run(fixtures As String, outputFolder As String, workFolder As String)
-        output = outputFolder
-        temp = workFolder
-        Check("Andmefail: programmi versioon ja commit", AddressOf ToolIdentityChecks)
-        Check("Andmefail: lõikedetail 1:6 (mõõtkava mõõtudest, raam, kinnitus)", Sub() PartFromDimensions(fixtures))
-        Check("Andmefail: lõikedetail käsitsi mõõtkavaga ja DWG-st", Sub() PartOperatorScaleDwg(fixtures))
-        Check("Andmefail: lõikedetail valitud vaatega", Sub() PartChosenView(fixtures))
-        Check("Andmefail: lähendus (SPLINE) on märgitud", AddressOf PartApproximation)
-        Check("Andmefail: kinnitamata või kinnituse tühistanud rida ei ekspordita, kinnitatud rida kirjutab kinnituse", Sub() PartUnconfirmedRefused(fixtures))
-        Check("Andmefail: eraldaja väljund (kogus, paksus, Paksuseta, algfail)", AddressOf SorterSidecars)
-        Check("Andmefail: eraldaja positsioonitabel (position_label ja table_header päritolud)", AddressOf SorterPositionTable)
-        Check("Andmefail: eraldaja väljund koos infotekstiga (removed.label_text = false)", AddressOf SorterWithLabels)
-        Check("Andmefail: olemasolev andmefail annab ainult sellele detailile salvestusvea", AddressOf SorterSidecarCollision)
+    Public Sub Run()
+        temp = Path.Combine(Path.GetTempPath(), "DxfSorter-sidecar-" & Guid.NewGuid().ToString("N"))
+        output = Path.Combine(temp, "out")
+        Directory.CreateDirectory(output)
+        failures.Clear()
+        Try
+            Check("Andmefail: programmi versioon ja commit", AddressOf ToolIdentityChecks)
+            Check("Andmefail: eraldaja väljund (kogus, paksus, Paksuseta, algfail)", AddressOf SorterSidecars)
+            Check("Andmefail: eraldaja positsioonitabel (position_label ja table_header päritolud)", AddressOf SorterPositionTable)
+            Check("Andmefail: eraldaja väljund koos infotekstiga (removed.label_text = false)", AddressOf SorterWithLabels)
+            Check("Andmefail: olemasolev andmefail annab ainult sellele detailile salvestusvea", AddressOf SorterSidecarCollision)
+        Finally
+            Try
+                Directory.Delete(temp, True)
+            Catch ex As IOException
+            End Try
+        End Try
+        If failures.Count > 0 Then Throw New Exception("Andmefaili kontrollid ebaõnnestusid (" & failures.Count.ToString(CultureInfo.InvariantCulture) & "):" & Environment.NewLine & String.Join(Environment.NewLine, failures))
+        Console.WriteLine("PASS: andmefailid: versioon ja commit, eraldaja väljund, positsioonitabel, infotekstiga eksport, olemasoleva andmefaili salvestusviga.")
+    End Sub
+
+    Private Sub Check(name As String, action As Action)
+        Try
+            action()
+        Catch ex As Exception
+            failures.Add(name & ": " & ex.Message)
+        End Try
+    End Sub
+
+    Private Sub Require(condition As Boolean, message As String)
+        If Not condition Then Throw New Exception(message)
     End Sub
 
     Private Function Read(dxfPath As String) As JsonElement
@@ -42,26 +61,6 @@ Module SidecarRegression
         Return If(current.ValueKind = JsonValueKind.Null, Nothing, If(current.ValueKind = JsonValueKind.String, current.GetString(), current.GetRawText()))
     End Function
 
-    ' Operaator kinnitab rea (TrySetReviewed): andmefail väidab kinnitust ainult kinnitatud reale (kavand §11.2).
-    Private Function Confirmed(row As DxfSorter.CutPartRow) As DxfSorter.CutPartRow
-        Dim reason As String = Nothing
-        If Not row.Reviewed Then Require(row.TrySetReviewed(True, reason), row.Name & ": kinnitus " & reason)
-        Return row
-    End Function
-
-    Private Function Export(row As DxfSorter.CutPartRow, folderName As String) As List(Of DxfSorter.CutPartFile)
-        Require(row.Reviewed, row.Name & ": kinnitamata rida ei ekspordita")
-        Dim folder = Path.Combine(output, folderName)
-        Dim targets = DxfSorter.CutPartExport.FileNames(Path.GetFileNameWithoutExtension(row.SourcePath), row.Result.PartCount).Select(Function(n) Path.Combine(folder, n)).ToList()
-        Return DxfSorter.CutPartExport.Export(row.ToRequest(targets))
-    End Function
-
-    Private Function RowFor(path As String) As DxfSorter.CutPartRow
-        Dim row As New DxfSorter.CutPartRow(path)
-        row.Assign(DxfSorter.DrawingPrepAnalysis.Analyze(path))
-        Return row
-    End Function
-
     Private Sub ToolIdentityChecks()
         Require(Not String.IsNullOrWhiteSpace(DxfSorter.ToolIdentity.Version) AndAlso Not DxfSorter.ToolIdentity.Version.Contains("+"c), "versioon ilma commit'ita, sai " & DxfSorter.ToolIdentity.Version)
         Dim commit = DxfSorter.ToolIdentity.Commit
@@ -71,83 +70,6 @@ Module SidecarRegression
         If Not String.IsNullOrEmpty(expected) Then Require(String.Equals(commit, expected, StringComparison.OrdinalIgnoreCase), "commit " & commit & " peab olema GITHUB_SHA " & expected)
     End Sub
 
-    Private Sub PartFromDimensions(fixtures As String)
-        Dim source = Path.Combine(fixtures, "scale6.dxf")
-        Dim info = Export(Confirmed(RowFor(source)), "sidecar-scale6").Single()
-        Dim data = Read(info.Path)
-        Require(Field(data, "schema_version") = "1" AndAlso Field(data, "tool", "mode") = "part" AndAlso Field(data, "tool", "name") = "DXF korrastaja" AndAlso Field(data, "tool", "version") = DxfSorter.ToolIdentity.Version AndAlso Field(data, "tool", "commit") = DxfSorter.ToolIdentity.Commit, "tool plokk: " & data.GetProperty("tool").GetRawText())
-        Require(Field(data, "source", "file_name") = "scale6.dxf" AndAlso Field(data, "source", "format") = "dxf" AndAlso Field(data, "source", "sha256") = DxfSorter.PartSidecar.Sha256Hex(File.ReadAllBytes(source)), "source plokk: " & data.GetProperty("source").GetRawText())
-        Require(Field(data, "output", "file_name") = "scale6_detail.dxf" AndAlso Field(data, "output", "sha256") = DxfSorter.PartSidecar.Sha256Hex(File.ReadAllBytes(info.Path)) AndAlso Field(data, "output", "insunits") = "4", "output plokk: " & data.GetProperty("output").GetRawText())
-        Require(Field(data, "part", "name") = "scale6" AndAlso Field(data, "part", "quantity", "value") Is Nothing AndAlso Field(data, "part", "quantity", "origin") Is Nothing AndAlso Field(data, "part", "thickness_mm", "value") Is Nothing AndAlso Field(data, "part", "material") Is Nothing, "part plokk: kogus, paksus ja materjal teadmata (null)")
-        Require(Field(data, "scale", "state") = "Ok" AndAlso Field(data, "scale", "factor") = "6" AndAlso Field(data, "scale", "factor_origin") = "dimensions" AndAlso CInt(Field(data, "scale", "evidence_count")) >= 1 AndAlso Field(data, "scale", "operator_override") = "false", "scale plokk: " & data.GetProperty("scale").GetRawText())
-        Dim geometry = data.GetProperty("geometry")
-        Require(Field(geometry, "outer") = "1" AndAlso Field(geometry, "holes") = "1" AndAlso geometry.GetProperty("bbox_mm")(0).GetDouble() = 100 AndAlso geometry.GetProperty("bbox_mm")(1).GetDouble() = 50, "geometry: 1 välisäär, 1 auk, 100 × 50")
-        Require(Near(geometry.GetProperty("area_mm2").GetDouble(), 5000 - Math.PI * 25, 0.000001) AndAlso Field(geometry, "segments", "lines") = "4" AndAlso Field(geometry, "segments", "circles") = "1" AndAlso Field(geometry, "approximation") Is Nothing, "geometry: pindala, lõigud, lähendust pole")
-        Require(Field(data, "removed", "sheet_frame") = "true" AndAlso Field(data, "removed", "title_blocks") = "1" AndAlso Field(data, "operator", "confirmed") = "true" AndAlso Field(data, "operator", "view_chosen") = "false", "removed/operator: " & data.GetProperty("removed").GetRawText() & data.GetProperty("operator").GetRawText())
-    End Sub
-
-    Private Sub PartOperatorScaleDwg(fixtures As String)
-        Dim row = RowFor(Path.Combine(fixtures, "scale6.dwg"))
-        row.SetScaleText("5")
-        Dim data = Read(Export(Confirmed(row), "sidecar-operator").Single().Path)
-        Require(Field(data, "source", "format") = "dwg" AndAlso Field(data, "source", "file_name") = "scale6.dwg", "DWG algfail")
-        Require(Field(data, "scale", "factor") = "5" AndAlso Field(data, "scale", "factor_origin") = "operator" AndAlso Field(data, "scale", "operator_override") = "true" AndAlso Field(data, "operator", "scale_entered") = "true", "käsitsi mõõtkava: " & data.GetProperty("scale").GetRawText())
-        Require(Near(data.GetProperty("geometry").GetProperty("bbox_mm")(0).GetDouble(), 500 / 6, 0.000001), "laius 100/6 × 5")
-    End Sub
-
-    Private Sub PartChosenView(fixtures As String)
-        Dim row = RowFor(Path.Combine(fixtures, "three-views.dwg"))
-        row.ChooseView(1)
-        Dim data = Read(Export(Confirmed(row), "sidecar-view").Single().Path)
-        Require(Field(data, "operator", "view_chosen") = "true" AndAlso Field(data, "removed", "other_views") = "2", "vaade valitud, 2 vaadet välja: " & data.GetProperty("removed").GetRawText())
-    End Sub
-
-    Private Sub PartApproximation()
-        Dim document As New DxfDocument()
-        document.DrawingVariables.InsUnits = Units.DrawingUnits.Millimeters
-        document.Entities.Add(New Line(New Vector3(0, 0, 0), New Vector3(40, 0, 0)))
-        document.Entities.Add(New Line(New Vector3(40, 0, 0), New Vector3(40, 20, 0)))
-        document.Entities.Add(New Line(New Vector3(0, 20, 0), New Vector3(0, 0, 0)))
-        document.Entities.Add(New Spline(New List(Of Vector3) From {New Vector3(40, 20, 0), New Vector3(30, 30, 0), New Vector3(10, 10, 0), New Vector3(0, 20, 0)}, Nothing, 3, False))
-        Dim drawingFile = Path.Combine(temp, "sidecar-spline.dxf")
-        document.Save(drawingFile)
-        Dim row = RowFor(drawingFile)
-        row.SetScaleText("2")
-        Dim approximation = Read(Export(Confirmed(row), "sidecar-spline").Single().Path).GetProperty("geometry").GetProperty("approximation")
-        Require(approximation.ValueKind = JsonValueKind.Object AndAlso approximation.GetProperty("edges").GetInt32() > 0 AndAlso approximation.GetProperty("kinds")(0).GetString() = "SPLINE" AndAlso Near(approximation.GetProperty("chord_tolerance_mm").GetDouble(), 0.04, 0.000000001), "approximation: " & approximation.GetRawText())
-    End Sub
-
-    ' Andmefail väidab operaatori kinnitust ainult kinnitatud reale: kinnitamata ja kinnituse tühistanud (mõõtkava muutus) rida ei ekspordita
-    ' (Export keeldub enne mis tahes faili või kausta loomist), kinnitatud rida kirjutab kinnituse päringust. Kirjutatakse ajutisse kausta.
-    Private Sub PartUnconfirmedRefused(fixtures As String)
-        Dim row = RowFor(Path.Combine(fixtures, "scale6.dxf"))
-        Dim targets = {Path.Combine(temp, "unconfirmed-out", "scale6_detail.dxf")}
-        Require(row.CanExport AndAlso Not row.Reviewed, "värske rida on eksporditav, kuid kinnitamata")
-        RequireRefused(row.ToRequest(targets), "kinnitamata rida")
-        Dim reason As String = Nothing
-        Require(row.TrySetReviewed(True, reason), "kinnitus " & reason)
-        row.SetScaleText("5")
-        Require(Not row.Reviewed, "mõõtkava muutmine tühistab kinnituse")
-        RequireRefused(row.ToRequest(targets), "kinnituse tühistanud rida")
-        Require(row.TrySetReviewed(True, reason), "uus kinnitus " & reason)
-        Dim request = row.ToRequest(targets)
-        Require(request.Confirmed, "kinnitatud rida kannab kinnituse päringusse")
-        Dim data = Read(DxfSorter.CutPartExport.Export(request).Single().Path)
-        Require(Field(data, "operator", "confirmed") = "true" AndAlso Field(data, "operator", "scale_entered") = "true", "kinnitatud rida: operator plokk " & data.GetProperty("operator").GetRawText())
-    End Sub
-
-    Private Sub RequireRefused(request As DxfSorter.CutPartRequest, what As String)
-        Require(Not request.Confirmed, what & ": päring peab olema kinnitamata")
-        Dim target = request.Targets(0)
-        Try
-            DxfSorter.CutPartExport.Export(request)
-            Throw New Exception(what & ": kinnitamata päring peab andma InvalidOperationException-i")
-        Catch ex As InvalidOperationException When ex.Message.StartsWith("Kinnitamata", StringComparison.Ordinal)
-        End Try
-        Require(Not File.Exists(target) AndAlso Not File.Exists(DxfSorter.PartSidecar.PathFor(target)) AndAlso Not Directory.Exists(Path.GetDirectoryName(target)), what & ": keeldumisel ei teki faile ega kaustu")
-    End Sub
-
-    ' Kaks detaili sildiga (MTEXT): A1 paksusega 6, B2 paksuseta.
     Private Function SorterDrawing(name As String) As String
         Dim document As New DxfDocument()
         document.DrawingVariables.InsUnits = Units.DrawingUnits.Millimeters

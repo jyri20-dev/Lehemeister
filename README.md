@@ -1,15 +1,15 @@
-# DXF ja STEP detailide sorteerija — Visual Basic / Visual Studio
+# DXF korrastaja — detailide sorteerija (Visual Basic / Visual Studio)
 
 ## GitHubi ja Forgejo uuendamine
 
 **Seda projekti tuleb uuendada samaaegselt nii GitHubis kui ka Forgejos.** Avalda sama commit mõlemasse teenusesse ja kontrolli, et harude ning tag'ide SHA-d ühtivad. Vt [sünkroonimise juhendit](SYNKRONISEERIMINE.md).
 
-Windowsi töölauaprogramm, mis eraldab ühelt DXF- või DWG-jooniselt detailid ning salvestab need paksuse järgi kaustadesse. STEP-vaade eraldab 3D-koostust detailid ja alamkoostud nimedega ning koostab koguste tabeli. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. Kontuuride parandaja analüüsib lahtisi otsi ning lisab väikestele, üheselt sobivatele vahedele ühendusjooned. AutoCADi paigaldus pole vajalik.
+Windowsi töölauaprogramm, mis eraldab DXF-, DWG-, PDF- või pildijooniselt (JPG/PNG, ka tehisaru loodud) detailid ning salvestab need paksuse järgi kaustadesse. Siltideta joonisel (üksik kliendijoonis, pilt) on iga suletud kontuur detail, mille paksuse ja koguse operaator kinnitab; failinimest (`_s4_2tk`) täidetakse need ette. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. Kontuuride parandaja analüüsib lahtisi otsi ning lisab väikestele, üheselt sobivatele vahedele ühendusjooned. AutoCADi ega Pythoni paigaldus pole vajalik: kõik töötab .NET-is.
 
 ## Valmis programmi kasutamine
 
 1. Paki `DxfSorter-Windows.zip` lahti ja käivita `DxfSorter.App.exe` Windows 10/11 64-bit arvutis. Kaasas on .NET käituskeskkond.
-2. Vajuta **Ava CAD-fail…** ja vali algne mitme detailiga joonis.
+2. Vajuta **Ava fail…** ja vali joonis (DXF, DWG, PDF või pilt). PDF ja pilt avanevad importaknas (eelvaade, lävi, mõõtkava); siltideta joonisel kontrolli tabelis nime, kogust ja paksust ning vajuta **Kinnita detailid**.
 3. Vajuta **Vali kaust…** ja vali salvestamise põhikaust.
 4. Nime eesliite väli on alguses tühi. Soovi korral sisesta enda eesliide, näiteks `EM2746_`. Linnuke **Lisa failinimesse kogus (_2TK)** määrab, kas kogus lisatakse nime lõppu. Ainult detailinime saamiseks jäta eesliide tühjaks ja eemalda koguse linnuke.
 5. Vaata leitud detailide tabelit ning teateid. Vajuta **Salvesta detailid**.
@@ -32,36 +32,22 @@ Olemasolevaid faile ei kirjutata üle. Korduv sama nimi salvestatakse eraldi lis
 
 ## Visual Studios avamine
 
-Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** töökoormuse ja .NET 8 SDK-ga. CAD/PDF/STEP tööriistade jaoks käivita kõigepealt projekti juurkaustas **Setup-CadEngine.cmd** (vajab esimesel korral internetti). See paigaldab kindla versiooniga mootori kausta `StepTools/runtime`; juba korras mootorit ei laadita uuesti alla. Ava `DxfSorter.sln`, määra `DxfSorter.App` käivitusprojektiks, koosta projekt uuesti ning vajuta **F5**. Tavaline DXF-i puhastamine ja kontuuride kontroll töötavad ka ilma lisamootorita.
-
-Visual Studio kopeerib tööskriptid ja olemasoleva mootori EXE kõrvale automaatselt. Lähtekoodist silumisel leitakse mootor ka projekti `StepTools/runtime` kaustast. Rakendus ega tavaline koostamine ei laadi midagi alla. Puuduva mootori korral kasuta **Setup-CadEngine.cmd**, mitte käsitsi DLL-ide või Python-pakettide kopeerimist. [Arendaja mootoriseadistus](docs/development-setup.md).
+Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** töökoormuse ja .NET 8 SDK-ga. Ava `DxfSorter.sln`, määra `DxfSorter.App` käivitusprojektiks ja vajuta **F5**. Lisamootorit (Python, ODA, FreeCAD) ei ole vaja: NuGet taastab netDxf, ACadSharp ja PdfPig teegid automaatselt.
 
 ## EXE loomine ühe klõpsuga
 
-Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. Täielik pakett sisaldab .NET-i ja CAD/PDF/STEP-mootorit koos Pythoniga; programmi kasutaja ei pea neid eraldi paigaldama. Hoia EXE ning kaasasolevad `StepTools` ja `CadTools` kaustad koos. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust. Edasised koostamised kasutavad juba seadistatud mootorit ja kontrollivad selle versioone ning importimist.
+Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.5.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist. Seejärel kontrollitakse mootorit ja pakitakse ZIP, mis võib võtta mitu minutit. Pakkimise edenemisriba ei ole koostamise viga. Oota lõplikku **ZIP:** teadet, kui soovid tervet paketti edasi anda.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.6.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
 ```powershell
-.\Build-Exe.ps1                              # DXF + STEP, täielik pakett
-.\Build-Exe.ps1 -SkipStepEngine              # ainult DXF, väiksem pakett
+.\Build-Exe.ps1                              # pakett vaikekausta
 .\Build-Exe.ps1 -OutputDirectory C:\MinuEXE   # vali uus väljundkaust
 ```
 
-Olemasolevat väljundkausta ei kirjutata üle; vaikekausta korduskoostamisel luuakse ajatempliga kaust. Visual Studio **Publish** menüü `Windows-x64` profiil kopeerib kaasa olemasoleva seadistatud mootori; see ise mootorit ei paigalda. Kontrollitud täieliku ZIP-paketi jaoks kasuta `Build-Exe.cmd`.
-
-## STEP-koostude kasutamine
-
-1. Vajuta peaaknas **STEP-koostud…** ja vali `.step` või `.stp` fail.
-2. Vali uus salvestuskaust. Eesliide on valikuline, koguse linnuke toimib eraldi.
-3. Jäta **Salvesta ka koostud ja alamkoostud** märgituks, kui soovid neid eraldi avada.
-4. Vajuta **Eralda STEP-failid**. Tulemuste puus saab koostu harusid avada; valitud detail või alamkoost avaneb nupuga sinu arvuti STEP-failidega seotud CAD-programmis.
-
-`Detailid` kausta lähevad erinevad detailid, `Koostud` kausta koostud ja alamkoostud. `step-manifest.csv` on koguste tabel; `step-manifest.json` säilitab komponentide hierarhia ja paigutusmaatriksid. Kogus tähendab komponendi esinemiste arvu kogu sisendkoostus, sealhulgas korduvates alamkoostudes. Üks detaili määratlus eksporditakse ühe failina; eri määratlusi ei ühendata automaatselt sama nime põhjal. STEP-ist puuduvatele nimedele antakse asendusnimi koos hoiatusega.
-
-STEP-tugi kasutab OpenCascade XCAF-i, mis säilitab koostustruktuuri. See ekspordib 3D STEP-i; paksuseid ega lehtmetalli laotusi ei oletata. Näidis: `Samples/STEP-naidiskoost.step`. Teekide võrdlus ja piirangud: [STEP-i juhend](docs/step-support.md).
+Olemasolevat väljundkausta ei kirjutata üle; vaikekausta korduskoostamisel luuakse ajatempliga kaust. Visual Studio **Publish** menüü `Windows-x64` profiil annab sama EXE; ZIP-paketi jaoks kasuta `Build-Exe.cmd`.
 
 ## Jooniste puhastaja
 
@@ -71,18 +57,14 @@ STEP-tugi kasutab OpenCascade XCAF-i, mis säilitab koostustruktuuri. See ekspor
 4. Soovi korral märgi eemaldatavad kihid, analüüsi uuesti ja vajuta valitud faili jaoks **Vaata kontuure**. Valikute muutmisel tuleb tulemus enne salvestamist uuesti analüüsida.
 5. Vali salvestuskaust ja vajuta **Salvesta puhtad DXF-id**. Väljundisse tekivad `_puhas.dxf` failid ja `puhastuse-aruanne.json`. Algfailid säilivad ning olemasolevaid väljundeid ei kirjutata üle.
 
-**Režiim „Lõikedetail“** (failivaliku kõrval) teeb igast DXF-/DWG-algfailist pärast operaatori kinnitust lõigatava detaili: põhivaade, mõõtkava rakendatud, millimeetrid, kiht `CUT` algjoonise täpsete kaartega. Vt [lõikedetaili juhend](docs/cut-part.md) ja versioon 1.5.0.
-
-Puhastaja ei nõua PART_NAME-, S=- ega positsioonitekste. DXF-is puhastatakse mudeliruumi iseseisvaid objekte; plokkide sisu ja paberiruumi paigutused säilitatakse. DWG-st koostatakse mudeliruumi koopia, kus teksti, mõõtude ja kihtide valikud kehtivad ka viidatud plokkides; paberiruum ei kuulu väljundisse. Painutatud detaili 2D-vaade jääb samaks vaateks; 3D-lahtivoltimiseks kasuta STEP-i lehtmetalli tööriista. Režiimis „Puhas joonis“ kontuure ei skaleerita ega asendata ristkülikutega. Täpne duplikaat tähendab samu koordinaate samal kihil samade kuvamisomadustega; lähedal asuvaid jooni ei liideta. Kõigi objektide eemaldamise korral on salvestamine keelatud. Toetuse üksikasjad ja kontrollid: [puhastaja juhend](docs/cleaner-support.md).
+Puhastaja ei nõua PART_NAME-, S=- ega positsioonitekste. DXF-is puhastatakse mudeliruumi iseseisvaid objekte; plokkide sisu ja paberiruumi paigutused säilitatakse. DWG-st koostatakse mudeliruumi koopia, kus teksti, mõõtude ja kihtide valikud kehtivad ka viidatud plokkides; paberiruum ei kuulu väljundisse. Painutatud detaili 2D-vaade jääb samaks vaateks. Kontuure ei skaleerita ega asendata ristkülikutega. Täpne duplikaat tähendab samu koordinaate samal kihil samade kuvamisomadustega; lähedal asuvaid jooni ei liideta. Kõigi objektide eemaldamise korral on salvestamine keelatud. Toetuse üksikasjad ja kontrollid: [puhastaja juhend](docs/cleaner-support.md).
 
 Projektid:
 
 - `DxfSorter.App`: eestikeelne Windows Forms kasutajaliides, Visual Basic.
-- `DxfSorter.Core`: DXF lugemine, detailide leidmine ja eksport, Visual Basic; DXF kirjutamiseks kasutatakse MIT litsentsiga netDxf 2023.11.10 teeki (NuGet taastab automaatselt).
-- `DxfSorter.Prep`: Visual Basicu sild C# teegini `DrawingPrep` (puhastaja mõõtkava, leht ja vaated); `DxfSorter.Core` ei sõltu teegist.
-- `DxfSorter.Checks`: käsurea kontroll tegeliku DXF-joonisega.
-- `StepTools`: eraldi OpenCascade'i STEP-mootor, selle paigaldusskript ja koostustruktuuri kontrollid. Kasutajaliides jääb Visual Basicusse.
-- `DrawingPrep`: Calculaatori 2.7.27 joonisepuhastaja analüüs C# teegina (mõõtkava mõõtudest, leheraam, kirjanurk, vaated); vt [kavand](docs/drawingprep-kavand.md) ja `DrawingPrep/SOURCE.md`.
+- `DxfSorter.Core`: DXF/DWG lugemine, detailide leidmine (PART_NAME, positsioonitabel, sildita), DXF-i ettevalmistus (`DxfNormalization`), puhastaja, parandaja ja eksport, Visual Basic; teegid netDxf 2023.11.10 (MIT) ja ACadSharp 3.8.0 (MIT).
+- `DxfSorter.Import`: pilt (PNG/JPG/BMP) ja PDF → DXF puhtas .NET-is; PDF-i lugemiseks PdfPig 0.1.16 (Apache-2.0).
+- `DxfSorter.Checks`: käsurea kontrollid sünteetiliste joonistega ja tegeliku DXF-näidisega.
 
 ```powershell
 dotnet build DxfSorter.sln
@@ -96,7 +78,7 @@ PART_NAME-vormingu detaili metaandmed peavad olema ühes TEXT/MTEXT objektis kuj
 
 See lahendus sobib kaasas olnud joonise laadile, kus detailid on üksteisest eraldi. See ei ole universaalne pesastatud kontuuride või tihedalt kokku paigutatud detailide tuvastaja: kattuvate piiravate ristkülikute, kontuurist väljas oleva teksti või mitme sildi puhul võib detail jääda eraldamata. Ebaselged seosed kuvatakse tabelis ja neid ei ekspordita. Lahtise või haruneva kontuuri puhul kuvatakse hoiatus, kuid algne geomeetria säilitatakse. Vaata eksporditud joonised CAD-programmis üle enne tootmises kasutamist.
 
-Toetatud: AutoCAD 2000 või uuem DXF (ka binaarne) ja DWG alates AutoCAD 2004 (vt versioon 1.4.0), tasapinnalised LINE, ARC, CIRCLE ja sirgetest lõikudest LWPOLYLINE. INSERT-plokid, SPLINE, kõverad LWPOLYLINE lõigud ning kaldtasandid annavad eraldajas vea ainult detailile, mille kastis nad on; peaaknas avab selline detail enne eraldamist CAD-ettevalmistuse, mis võtab plokid lahti ja lähendab kõverad. Vajadusel kasuta CAD-is Explode eksporti. DWG imporditakse sisseehitatud ACadSharp-lugejaga või piirangute korral kasutaja valitud ODA teisendajaga. Uute erikujuliste jooniste puhul võib eraldusalgoritm vajada täiendamist.
+Toetatud: AutoCAD 2000 või uuem DXF (ka binaarne) ja DWG alates AutoCAD 2004 (vt versioon 1.4.0), tasapinnalised LINE, ARC, CIRCLE ja sirgetest lõikudest LWPOLYLINE. INSERT-plokid, SPLINE, kõverad LWPOLYLINE lõigud ning kaldtasandid annavad eraldajas vea ainult detailile, mille kastis nad on; peaaknas tehakse enne eraldamist DXF-i ettevalmistus (netDxf, `DxfNormalization`), mis võtab plokid lahti ja lähendab kõverad. DWG imporditakse sisseehitatud ACadSharp-lugejaga. Uute erikujuliste jooniste puhul võib eraldusalgoritm vajada täiendamist.
 
 ## Kontrollitud näidis
 
@@ -335,3 +317,36 @@ Kontrollid: `DxfSorter.Checks` vaikimisi jooks (sisendid ja DWG, kihid, nimed, p
 **Andmefail `<fail>.dxf.json`** iga lõikedetaili ja iga detailide eraldaja väljundi kõrval (jälgitavuseks; Calculaator seda ei loe): programmi versioon ja commit, algfail ja väljund koos SHA256-ga, detaili nimi, kogus ja paksus koos päritoluga (silt, positsioonisilt, veerupäis; puuduv = `null`), mõõtkava ja selle päritolu, kontuuride arv, mõõdud ja pindala ning operaatori kinnitus. Detailide eraldaja väljundkaustas on nüüd iga `.dxf`-i kõrval `.dxf.json`; DXF-failid ise ei muutunud. Kui sihtkaustas on sama nimega andmefail juba olemas, jääb see detail salvestamata (teised salvestatakse).
 
 **Arendajale:** puhastaja sild C# teegini on eraldi projektis `DxfSorter.Prep`; `DxfSorter.Core` ei sõltu enam teegist. Kontrollid: `dotnet run --project DxfSorter.Checks -c Release -- --cutpart-checks $env:TEMP\prep-fixtures $env:TEMP\cutpart-output` (vajab `--write-prep-fixtures` kausta, vt versioon 1.3.0; väljundkaust peab olema uus või tühi, kordusjooksul kustuta see enne) ja `python DxfSorter.Checks/verify_sidecars.py $env:TEMP\cutpart-output` (vajab Pythoni paketti `ezdxf`, CI-s `pip install ezdxf==1.4.4`).
+
+## Versioon 1.5.1: AutoCAD 2026 DWG ja mitme kihiga positsioonitabel
+
+Päris AutoCAD 2026 (AC1032) laserlõikejoonis 22 positsiooniga ei eraldunud: peaaken avas vaikselt puhastaja. Kaks põhjust ja parandused:
+
+- **DWG teisendus lükati tagasi netDxf-i pärast.** ACadSharp luges ja kirjutas joonise korrektselt (kõik teated kahjutud), kuid tiitelploki logo 31 SPLINE-i plokis `Stamp` ajasid netDxf-i lugeja kokku (`ReadSpline`) ja „sõltumatu netDxf mudeliruumi kontroll“ lükkas kogu DWG tagasi. Eraldaja ei vaja netDxf-i (oma tekstilugeja), seega on see kontroll nüüd **logiteade**, mitte otsustaja (`NativeDwgConversion`). ACadSharp-i taaslugemise struktuurikontroll jääb. Kahjutute teadete loend (`DwgNotices`) katab nüüd ka AutoCAD 2018+ mittegraafilised objektid (`ACDBASSOC*`, `ACDB_*`, ploki parameetrid, hindamisgraaf jm) ja kõik `ACadSharp.Objects.*` „not implemented“ teated; graafiline tundmatu objekt jääb endiselt ohtlikuks. Kontroll: `NativeDwgRegression` (SPLINE plokis).
+- **Tabelirežiim nõudis kogu joonisel üht lõikekihti.** Joonisel olid 19 positsiooni kontuurid kihil `03`, kolm kihil `КОНТУР` ja mõõdunoolte täidetud polüjooned kihil `30_Dim` hääletasid kaasa, seega „Lõikekontuuride kihti ei saanud üheselt tuvastada“. Nüüd leitakse lõikekiht **iga lahtri kohta eraldi**: lahtri suurima suletud kontuuri (väliskontuuri) kiht. Väliskontuuri *sees* olev teise kihi suletud kujund on endiselt viga („Lahtris on suletud kontuurid mitmel kihil …“: augud eraldi kihil ei tohi kaduda), väliskontuurist *väljas* olevad teise kihi kujundid (mõõdunooled, teise vaate geomeetria) ei sega. Hoiatus loetleb kasutatud kihid.
+- **Peaaken ütleb põhjuse.** Kui DWG-d ei saa teisendada või joonisel pole silte, näidatakse enne puhastaja avamist teatekast põhjusega (varem ainult logi).
+
+Tulemus: 22 positsiooni kaustadesse `4mm/`, `6mm/`, `10mm/` koos koguste ja veerupäise paksustega. Kliendijoonist repo'sse ei lisatud.
+
+## Versioon 1.6.0: sildita joonis, pilt ja PDF, Pythonita
+
+**Eemaldatud (lihtsustus):** Python-mootor (`CadTools`, `StepTools`, `Setup-CadEngine`), STEP-/IGES-koostud, vana „CAD import ja PDF“ aken (ODA, FreeCAD/SheetMetal lahtivoltimine), puhastaja režiim „Lõikedetail“ ja Calculaatori `DrawingPrep` teek koos mõõtkava/vaadete veergudega puhastajas ning puhastaja PDF-väljund. Neid kirjeldavad vanemad versiooniosad eespool on ajalugu. Joonise ettevalmistus (plokid lahti, SPLINE/ELLIPSE lõikudeks, kaarega polüjoon LINE/ARC-ideks, mõõdud ja täited välja) tehakse nüüd netDxf-iga (`DxfSorter.Core/DxfNormalization.vb`, kontroll `NormalizationRegression`). Jooniste puhastaja ja kontuuride parandaja jäid; nende failivalik on DXF/DWG.
+
+### Sildita joonis, failinime andmed ja iga joonis eraldajasse
+
+**Iga DXF/DWG läheb nüüd detailide eraldajasse.** Varem suunati joonis ilma `PART_NAME`- või positsioonimärgeteta vaikselt puhastajasse. Nüüd on kolm režiimi (`Drawing.Mode`): `PartName`, `PositionTable` ja uus **`Unlabelled`** (sildita).
+
+- **Sildita režiim:** iga suletud väliskontuur koos oma aukudega on detail. Raam või kirjanurk (ristkülik, mille sees on tekste ja teisi kontuure, või vähemalt kaks detaili, millest ühel on augud) jäetakse välja; alla 2 mm kujundid (mõõdunooled) ja lahtised jooned ei ole detailid; kaarega polüjoon on lubatud. Detailid ootavad **kinnitust**: tabelis on Detail, Kogus ja Paksus muudetavad, nupp **Kinnita detailid** kinnitab täidetud read (tühi paksus → kaust `Paksuseta`). Kinnitamata detaili ei salvestata. Topeltklõps real näitab kontuuri; kontuuri saab ka käsitsi valida.
+- **Failinimest** loetakse nimi, positsioon, paksus ja kogus: `090926-1_pos1_s4_1tk.dwg` → nimi `090926-1`, paksus 4, kogus 1 (`s4`/`t4`/`4mm`, `3tk`/`3pcs`, `pos7`). Siltidega joonisel on see ainult teabeks.
+- **Tabelirežiim leiab lahtri raami ka neljast joonest** (lahti võetud plokid, Explode) — varem „Positsiooni ümber ei leitud tabelilahtri raami“.
+- Puhastaja: MULTILEADER, MLEADER, TOLERANCE ja ARC_DIMENSION eemaldatakse valikuga „Eemalda mõõdud ja viitejooned“ (varem keeldus faili).
+- DWG, mida sisseehitatud lugeja ei teisenda, annab teatekasti põhjusega (ei ava enam puhastajat).
+
+**Pilt ja PDF → DXF (uus projekt `DxfSorter.Import`, puhas .NET, ilma Pythonita).** „Ava fail…“ võtab vastu ka `*.png;*.jpg;*.bmp;*.gif;*.tif` ja `*.pdf`. Avaneb importaken eelvaatega:
+
+- **Pilt** (nt tehisaru loodud joonis): lävi (Otsu automaatne või liugur), „Joonis: jooned on kontuurid“ (joonekomponentide sisalduvus: paarisarvuline sügavus = detail, paaritu = auk; lahtised kriipsud ja tekst jäetakse ära) või „Täidetud kujund: tume ala on materjal“ (heledad alad sees on augud), silumine (sulgeb katkendid), lihtsustus (Douglas–Peucker), väikseim auk, mõõtkava kontuuride kogulaiuse järgi (eeltäidetud pildi DPI-st). Ring tuntakse ära ja kirjutatakse CIRCLE-ks. Kontuur jookseb piki joone välisserva.
+- **Vektor-PDF** (CAD-ist trükitud): teed → LWPOLYLINE/LINE mm-des (Bezier lamendatakse), nelja kaarega suletud tee → CIRCLE, katkendjoon → kiht `Peitjooned`, täidetud õhuke riba → LINE, sõnad → TEXT; leht ja joonise mõõtkava (1:2 → 2) on valitavad.
+- **Skaneeritud PDF**: suurim pilt lehel → sama rastritee; mm/piksel tuleb pildi suurusest lehel.
+- „Ava eraldajas“ kirjutab DXF-i ettevalmistuskausta ja peaaken avab selle sildita režiimis (nimi/paksus/kogus failinimest, nt `kronstein_s4_2tk.png`).
+
+Kontrollid: `GeometrySourceRegression` (joonis joontena: plaat, ringauk, nelinurkauk, kriips ja tekst välja; täidetud ketas auguga ja mõõtkava; PNG lugeja ja DPI; vektor-PDF: ristkülik, ring, katkendjoon, riba, tekst, mõõtkava 1:2; skaneeritud PDF; DXF eraldajas sildita režiimis), `UnlabelledRegression` (failinimi, üks detail aukudega, raam tekstiga ja leheraam, mitu detaili, nool ja lahtised jooned, kaarega polüjoon, kinnitus ja eksport), `DrawingRouteRegression` ja `CadInputRegression` ootavad sildita režiimi, `PositionRegression` joontest raami.

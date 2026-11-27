@@ -6,12 +6,12 @@ Imports System.Drawing
 Module Program
     <STAThread>
     Public Sub Main(args As String())
-        Dim cadSmoke = args.Length > 0 AndAlso args(0) = "--cad-smoke-test"
-        Dim stepSmoke = args.Length > 0 AndAlso args(0) = "--step-smoke-test"
         Dim cleanerSmoke = args.Length > 0 AndAlso args(0) = "--clean-smoke-test"
         Dim repairSmoke = args.Length > 0 AndAlso args(0) = "--repair-smoke-test"
         Dim reportOnly = args.Length > 0 AndAlso args(0) = "--diagnostics-report"
-        Dim smoke = reportOnly OrElse cadSmoke OrElse stepSmoke OrElse cleanerSmoke OrElse repairSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
+        Dim smoke = reportOnly OrElse cleanerSmoke OrElse repairSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
+        ' 1.6.0: JPG/BMP/GIF/TIFF loetakse System.Drawing-iga (PNG ja PGM loeb DxfSorter.Import ise).
+        DxfSorter.Import.ImageImporter.PixelReader = AddressOf BitmapReader.Read
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
         AddHandler Application.ThreadException, Sub(sender, e)
                                                    If smoke Then
@@ -39,21 +39,17 @@ Module Program
             Application.SetHighDpiMode(HighDpiMode.SystemAware)
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
-            If cadSmoke OrElse stepSmoke OrElse cleanerSmoke OrElse repairSmoke Then
-                If args.Length <> 3 AndAlso Not (cleanerSmoke AndAlso args.Length = 4) Then Throw New ArgumentException(args(0) & " sisendfail väljundkaust [puhastaja: mõõtkava näidis]")
-                Dim toolWindow As Form = If(cadSmoke, DirectCast(New CadImportForm(), Form), If(stepSmoke, DirectCast(New StepAssemblyForm(), Form), If(cleanerSmoke, DirectCast(New DrawingCleanerForm(), Form), New ContourRepairForm())))
+            If cleanerSmoke OrElse repairSmoke Then
+                If args.Length <> 3 Then Throw New ArgumentException(args(0) & " sisendfail väljundkaust")
+                Dim toolWindow As Form = If(cleanerSmoke, DirectCast(New DrawingCleanerForm(), Form), New ContourRepairForm())
                 AddHandler toolWindow.Shown, Async Sub(sender, e)
                                                  Try
-                                                     If cadSmoke Then
-                                                         Await DirectCast(toolWindow, CadImportForm).RunSmokeTestAsync(args(1), args(2))
-                                                     ElseIf stepSmoke Then
-                                                         Await DirectCast(toolWindow, StepAssemblyForm).RunSmokeTestAsync(args(1), args(2))
-                                                     ElseIf cleanerSmoke Then
-                                                         Await DirectCast(toolWindow, DrawingCleanerForm).RunSmokeTestAsync(args(1), args(2), If(args.Length = 4, args(3), Nothing))
+                                                     If cleanerSmoke Then
+                                                         Await DirectCast(toolWindow, DrawingCleanerForm).RunSmokeTestAsync(args(1), args(2))
                                                      Else
                                                          Await DirectCast(toolWindow, ContourRepairForm).RunSmokeTestAsync(args(1), args(2))
                                                      End If
-                                                     File.WriteAllText(Path.Combine(args(2), If(cadSmoke, "cad-ui-smoke-pass.txt", If(stepSmoke, "step-ui-smoke-pass.txt", If(cleanerSmoke, "clean-ui-smoke-pass.txt", "repair-ui-smoke-pass.txt")))), "PASS: Windowsi aken, analüüs ja eksport.")
+                                                     File.WriteAllText(Path.Combine(args(2), If(cleanerSmoke, "clean-ui-smoke-pass.txt", "repair-ui-smoke-pass.txt")), "PASS: Windowsi aken, analüüs ja eksport.")
                                                      Environment.ExitCode = 0
                                                  Catch ex As Exception
                                                      Diagnostics.Record(args(0) & " Windows UI smoke test", ex)
@@ -101,17 +97,21 @@ Public Class MainForm
     Private ReadOnly prefix As New TextBox With {.PlaceholderText = "Soovi korral, näiteks EM2746_", .Dock = DockStyle.Fill}
     Private ReadOnly quantityInName As New CheckBox With {.Text = "Lisa failinimesse kogus (_2TK)", .Checked = False, .AutoSize = True}
     Private ReadOnly labels As New CheckBox With {.Text = "Lisa DXF-faili ka detaili infotekst", .AutoSize = True}
+    ' Tabel on muudetav ainult sildita režiimis (MainFormChoice.SetUpUnlabelledEditing): Detail, Kogus ja Paksus.
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AutoGenerateColumns = False, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill}
+    ' Avatavad failid: DXF/DWG (eraldaja), pilt ja PDF (import → sildita režiim).
+    Friend Const OpenFilter As String = "Joonised ja pildid (*.dxf;*.dwg;*.pdf;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff)|*.dxf;*.dwg;*.pdf;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|DXF ja DWG (*.dxf;*.dwg)|*.dxf;*.dwg|PDF (*.pdf)|*.pdf|Pildid (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff"
+    Friend Const CadFilter As String = "DXF ja DWG (*.dxf;*.dwg)|*.dxf;*.dwg|DXF (*.dxf)|*.dxf|DWG (*.dwg)|*.dwg"
+    Private ReadOnly confirmButton As New Button With {.Text = "Kinnita detailid", .AutoSize = True, .Enabled = False}
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
-    Private ReadOnly open As New Button With {.Text = "Ava CAD-fail…", .AutoSize = True}
-    Private ReadOnly stepButton As New Button With {.Text = "STEP-detailid / koostud", .AutoSize = True}
+    Private ReadOnly open As New Button With {.Text = "Ava fail…", .AutoSize = True}
     Private ReadOnly cleanerButton As New Button With {.Text = "Jooniste puhastaja", .AutoSize = True}
     Private ReadOnly repairButton As New Button With {.Text = "Kontuuride parandaja", .AutoSize = True}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.5.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.6.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
@@ -130,40 +130,34 @@ Public Class MainForm
         layout.Controls.Add(quantityInName, 1, 3)
         layout.Controls.Add(labels, 1, 4)
         layout.Controls.Add(grid, 0, 5) : layout.SetColumnSpan(grid, 3)
-        layout.Controls.Add(save, 1, 6)
+        Dim actions As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False}
+        actions.Controls.Add(confirmButton)
+        actions.Controls.Add(save)
+        layout.Controls.Add(actions, 1, 6)
         For Each column In New String() {"Name", "Quantity", "Thickness", "EntityCount", "Status"}
             Dim titles = New Dictionary(Of String, String) From {{"Name", "Detail"}, {"Quantity", "Kogus (TK)"}, {"Thickness", "Paksus (mm)"}, {"EntityCount", "Objekte"}, {"Status", "Kontroll"}}
             grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column, .HeaderText = titles(column)})
         Next
         SetUpContourChoice()
+        SetUpUnlabelledEditing()
         Dim workspace As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(18)}
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 260))
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 8, .Padding = New Padding(0, 0, 16, 0)}
+        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6, .Padding = New Padding(0, 0, 16, 0)}
         navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 115))
-        For index = 1 To 6 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
+        For index = 1 To 4 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
         navigation.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         navigation.Controls.Add(New Label With {.Text = "CAD", .Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
         Dim dxfButton As New Button With {.Text = "DXF-detailid", .Dock = DockStyle.Fill, .Tag = "primary"}
-        stepButton.Dock = DockStyle.Fill
         cleanerButton.Dock = DockStyle.Fill
         repairButton.Dock = DockStyle.Fill
         navigation.Controls.Add(dxfButton, 0, 1)
-        navigation.Controls.Add(stepButton, 0, 2)
-        navigation.Controls.Add(cleanerButton, 0, 3)
-        navigation.Controls.Add(repairButton, 0, 4)
-        Dim importButton As New Button With {.Text = "CAD import ja PDF", .Dock = DockStyle.Fill}
-        navigation.Controls.Add(importButton, 0, 5)
-        AddHandler importButton.Click, Sub()
-                                           If busy Then Return
-                                           Using window As New CadImportForm()
-                                               window.ShowDialog(Me)
-                                           End Using
-                                       End Sub
+        navigation.Controls.Add(cleanerButton, 0, 2)
+        navigation.Controls.Add(repairButton, 0, 3)
         Dim logs As New Button With {.Text = "Ava logid", .Dock = DockStyle.Fill}
-        navigation.Controls.Add(logs, 0, 6)
+        navigation.Controls.Add(logs, 0, 4)
         AddHandler logs.Click, Sub() Diagnostics.OpenFolder(Me)
-        navigation.Controls.Add(New Label With {.Text = "Detailide eraldamine" & Environment.NewLine & "STEP-koostude avamine" & Environment.NewLine & "DXF-ide puhastamine" & Environment.NewLine & "Kontuuride parandamine", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 12, 0, 0)}, 0, 7)
+        navigation.Controls.Add(New Label With {.Text = "Detailide eraldamine" & Environment.NewLine & "DXF, DWG, PDF ja pilt" & Environment.NewLine & "DXF-ide puhastamine" & Environment.NewLine & "Kontuuride parandamine", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 12, 0, 0)}, 0, 5)
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2}
         content.RowStyles.Add(New RowStyle(SizeType.Absolute, 94))
         content.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
@@ -181,12 +175,6 @@ Public Class MainForm
                                      End Using
                                  End Sub
         AddHandler save.Click, AddressOf SaveDrawing
-        AddHandler stepButton.Click, Sub()
-                                         If busy Then Return
-                                         Using window As New StepAssemblyForm()
-                                             window.ShowDialog(Me)
-                                         End Using
-                                     End Sub
         AddHandler cleanerButton.Click, Sub()
                                             If busy Then Return
                                             Using window As New DrawingCleanerForm()
@@ -209,9 +197,9 @@ Public Class MainForm
         busy = value
         Diagnostics.EventInfo("Programmi olek", "MainForm; busy=" & value.ToString(), source.Text, "state_changed")
         open.Enabled = Not value
-        stepButton.Enabled = Not value
         cleanerButton.Enabled = Not value
         repairButton.Enabled = Not value
+        confirmButton.Enabled = Not value AndAlso current IsNot Nothing AndAlso current.Mode = DxfSorter.DrawingMode.Unlabelled
         UpdateSave()
         UseWaitCursor = value
     End Sub
@@ -219,21 +207,19 @@ Public Class MainForm
         If busy Then Return
         Dim filename As String = Nothing
         Try
-            Using dialog As New OpenFileDialog With {.Filter = CadBridge.Filter, .CheckFileExists = True}
+            Using dialog As New OpenFileDialog With {.Filter = OpenFilter, .CheckFileExists = True}
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 filename = dialog.FileName
             End Using
             Diagnostics.ObserveFile(filename, "CAD-fail valitud")
-            If {".step", ".stp"}.Contains(Path.GetExtension(filename).ToLowerInvariant()) Then
-                Using window As New StepAssemblyForm(filename, destination.Text, prefix.Text, quantityInName.Checked)
-                    window.ShowDialog(Me)
+            ' 1.6.0: pilt või PDF → DXF importaknas (eelvaade, lävi, mõõtkava), seejärel eraldajasse sildita režiimis.
+            If Path.GetExtension(filename).Equals(".pdf", StringComparison.OrdinalIgnoreCase) OrElse DxfSorter.Import.ImageImporter.IsRaster(filename) Then
+                Dim imported As String = Nothing
+                Using window As New ImportForm(filename)
+                    If window.ShowDialog(Me) <> DialogResult.OK OrElse window.ResultPath Is Nothing Then Return
+                    imported = window.ResultPath
                 End Using
-                Return
-            End If
-            If {".iges", ".igs"}.Contains(Path.GetExtension(filename).ToLowerInvariant()) Then
-                Using window As New CadImportForm(filename)
-                    window.ShowDialog(Me)
-                End Using
+                Await LoadFileAsync(imported, filename)
                 Return
             End If
             If Path.GetExtension(filename).Equals(".dwg", StringComparison.OrdinalIgnoreCase) OrElse DxfSorter.Drawing.IsDwgFile(filename) Then
@@ -241,50 +227,31 @@ Public Class MainForm
                 Dim folder = DxfSorter.PreparedFolders.NewFolder()
                 Dim converted = Path.Combine(folder, Path.GetFileNameWithoutExtension(filename) & ".dxf"), reason As String = Nothing, skipped As String = Nothing
                 Dim skippedGeometry As String = Nothing
-                Dim dwgHasLabels As Boolean
+                Dim dwgConverted As Boolean
                 SetBusy(True)
                 Try
-                    If Await Task.Run(Function() DxfSorter.NativeDwgConversion.TryConvertForExtraction(original, converted, reason, skipped, skippedGeometry, Sub(message) Diagnostics.EventInfo("DWG-i eelkontroll", message, original))) Then
-                        dwgHasLabels = Await Task.Run(Function() DxfSorter.Drawing.HasDetailLabels(converted))
-                    Else
-                        Diagnostics.EventInfo("DWG puhastaja import", "Täieliku impordi asemel kasutatakse puhastaja kontrollitud mudeliruumi lugemist: " & reason, original)
-                    End If
+                    dwgConverted = Await Task.Run(Function() DxfSorter.NativeDwgConversion.TryConvertForExtraction(original, converted, reason, skipped, skippedGeometry, Sub(message) Diagnostics.EventInfo("DWG-i eelkontroll", message, original)))
+                    If Not dwgConverted Then Diagnostics.Warn("DWG teisendus", "Sisseehitatud DWG-lugeja ei saanud joonist detailide eraldamiseks teisendada: " & reason, original)
                 Finally
                     SetBusy(False)
                 End Try
-                If dwgHasLabels Then
-                    If skipped IsNot Nothing Then Diagnostics.Warn("DWG teisendus", DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry), original)
-                    ' Objekt, mida DXF-i ei saa kirjutada, võib olla detaili kontuur või ava; olekuriba hoiatus kirjutatakse detailide laadimisel üle, seepärast küsi.
-                    If skippedGeometry IsNot Nothing AndAlso MessageBox.Show(Me, DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry) & vbCrLf & vbCrLf & "Kas jätkata?", "DWG teisendus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
-                    Await LoadFileAsync(converted, original)
-                Else
-                    Using window As New DrawingCleanerForm()
-                        AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(original)
-                        window.ShowDialog(Me)
-                    End Using
+                If Not dwgConverted Then
+                    ' Varem avanes puhastaja vaikselt ja põhjus jäi ainult logisse: kasutaja ei saanud teada, miks detaile ei eraldatud.
+                    MessageBox.Show(Me, "Sisseehitatud DWG-lugeja ei saanud joonist detailide eraldamiseks teisendada:" & vbCrLf & reason & vbCrLf & vbCrLf & "Salvesta joonis CAD-programmis DXF-ina (AutoCAD 2000 või uuem) ja ava uuesti. Täpsem info: Ava logid.", "DWG: detaile ei eraldata", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    Return
                 End If
+                ' Objekt, mida DXF-i ei saa kirjutada, võib olla detaili kontuur või ava; olekuriba hoiatus kirjutatakse detailide laadimisel üle, seepärast küsi.
+                If skipped IsNot Nothing Then Diagnostics.Warn("DWG teisendus", DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry), original)
+                If skippedGeometry IsNot Nothing AndAlso MessageBox.Show(Me, DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry) & vbCrLf & vbCrLf & "Kas jätkata?", "DWG teisendus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
+                ' 1.6.0: ka siltideta DWG läheb eraldajasse (sildita režiim).
+                Await LoadFileAsync(converted, original)
                 Return
             End If
-            Dim sourceFile = filename
-            filename = CadBridge.Prepare(Me, filename)
-            SetBusy(True)
-            Dim hasLabels As Boolean
-            Try
-                filename = Await DrawingInputPreparation.PrepareIfRequiredAsync(Me, filename, forPartExtraction:=True)
-                hasLabels = Await Task.Run(Function() DxfSorter.Drawing.HasDetailLabels(filename))
-            Finally
-                SetBusy(False)
-            End Try
-            If hasLabels Then
-                Await LoadFileAsync(filename, If(String.Equals(filename, sourceFile, StringComparison.OrdinalIgnoreCase), Nothing, sourceFile))
-            Else
-                Using window As New DrawingCleanerForm()
-                    AddHandler window.Shown, Async Sub() Await window.LoadInputAsync(filename, sourceFile)
-                    window.ShowDialog(Me)
-                End Using
-            End If
+            ' 1.6.0: iga joonis läheb eraldajasse; siltideta joonis on sildita režiimis (Drawing.Mode = Unlabelled), puhastaja on eraldi tööriist.
+            ' Ettevalmistus (plokid lahti, kõverad lõikudeks) tehakse LoadFileAsync-is netDxf-iga (DrawingInputPreparation).
+            Await LoadFileAsync(filename)
         Catch ex As OperationCanceledException
-            Diagnostics.EventInfo("CAD-i avamine", "Kasutaja katkestas importimise.")
+            Diagnostics.EventInfo("CAD-i avamine", "Kasutaja katkestas.")
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Joonise laadimine ebaõnnestus", ex, filename)
         End Try
@@ -322,7 +289,8 @@ Public Class MainForm
                 current = loaded
                 Diagnostics.EventInfo("Detailide analüüs", "Faile/detailide ridu=" & loaded.Parts.Count.ToString() & Environment.NewLine & String.Join(Environment.NewLine, loaded.Warnings) & Environment.NewLine & String.Join(Environment.NewLine, loaded.Parts.Select(Function(p) p.Name & "; kogus=" & p.Quantity.ToString() & "; paksus=" & p.Thickness & "; objekte=" & p.EntityCount.ToString() & "; kontroll=" & p.Status)))
                 grid.Columns("Status").ToolTipText = String.Join(Environment.NewLine, loaded.Warnings)
-                operation.Complete("Detailide ridu=" & loaded.Parts.Count.ToString())
+                ApplyModeToGrid(loaded)
+                operation.Complete("Detailide ridu=" & loaded.Parts.Count.ToString() & "; režiim=" & loaded.Mode.ToString())
             Catch
                 current = Nothing
                 grid.Rows.Clear()

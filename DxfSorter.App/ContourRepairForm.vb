@@ -64,9 +64,9 @@ Public Class ContourRepairForm
                                    End Sub
         AddHandler openButton.Click, Async Sub()
                                         Try
-                                            Using dialog As New OpenFileDialog With {.Filter = CadBridge.Filter, .CheckFileExists = True}
+                                            Using dialog As New OpenFileDialog With {.Filter = MainForm.CadFilter, .CheckFileExists = True}
                                                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-                                                source.Text = CadBridge.Prepare(Me, dialog.FileName)
+                                                source.Text = DrawingInputPreparation.ConvertDwgIfNeeded(Me, dialog.FileName)
                                             End Using
                                             populating = True : layer.Items.Clear() : layer.Items.Add("Kõik geomeetriakihid") : layer.SelectedIndex = 0 : populating = False
                                             Await AnalyzeAsync(True)

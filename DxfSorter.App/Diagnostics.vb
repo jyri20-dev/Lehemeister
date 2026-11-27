@@ -86,16 +86,6 @@ Friend Module Diagnostics
     Public Sub Initialize()
         EventInfo("Käivitamine", "EXE=" & Environment.ProcessPath & Environment.NewLine & "Programmi kaust=" & AppContext.BaseDirectory & Environment.NewLine & "Töökaust=" & Environment.CurrentDirectory & Environment.NewLine & "OS=" & RuntimeInformation.OSDescription & "; arhitektuur=" & RuntimeInformation.OSArchitecture.ToString() & Environment.NewLine & ".NET=" & RuntimeInformation.FrameworkDescription & "; protsess=" & RuntimeInformation.ProcessArchitecture.ToString() & Environment.NewLine & "Keel=" & CultureInfo.CurrentCulture.Name & "; UI=" & CultureInfo.CurrentUICulture.Name & Environment.NewLine & "Logi=" & LogPath)
         EventInfo("Laaditud teegid", String.Join(Environment.NewLine, AppDomain.CurrentDomain.GetAssemblies().Select(Function(assembly) assembly.GetName().FullName).OrderBy(Function(name) name)))
-        For Each worker In {"CadTools/cad_worker.py", "StepTools/step_splitter.py"}
-            Try
-                Dim engine = DxfSorter.CadEngineLocator.Resolve(AppContext.BaseDirectory, worker, Environment.GetEnvironmentVariable(DxfSorter.CadEngineLocator.HomeVariable))
-                EventInfo("Mootori olemasolu", "Skript=" & engine.Worker & "; Python=" & engine.Python)
-                Dim manifest = Path.Combine(Path.GetDirectoryName(engine.Python), "cad-packages.json")
-                If File.Exists(manifest) Then EventInfo("Mootori pakettide versioonid", File.ReadAllText(manifest))
-            Catch ex As Exception
-                EventInfo("Mootori olemasolu", "Lisamootor pole saadaval: " & worker & Environment.NewLine & ex.Message)
-            End Try
-        Next
     End Sub
     Public Sub OpenFolder(owner As IWin32Window)
         Try

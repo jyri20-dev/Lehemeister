@@ -17,8 +17,11 @@ Friend Module DrawingRouteRegression
             plain.Entities.Add(New netDxf.Entities.Circle(netDxf.Vector3.Zero, 5))
             plain.Entities.Add(New netDxf.Entities.Text("Kogus=2; joonise üldmärkus", New netDxf.Vector3(10, 20, 0), 3))
             plain.Save(source)
-            If DxfSorter.Drawing.HasDetailLabels(source) Then Throw New Exception("Üldmärkuseta nimega geomeetriat ei tohi detailide eraldajasse suunata.")
-            Console.WriteLine("PASS: CAD-töövoo suunamine mitmekeelsete infosiltide ja lihtsa kontuuri järgi.")
+            If DxfSorter.Drawing.HasDetailLabels(source) Then Throw New Exception("Üldmärkus ei ole detaili silt.")
+            ' 1.6.0: sildita joonis läheb samuti eraldajasse (sildita režiim), mitte enam puhastajasse: ring on kinnitust ootav detail.
+            Dim unlabelled As New DxfSorter.Drawing(source)
+            If unlabelled.Mode <> DxfSorter.DrawingMode.Unlabelled OrElse unlabelled.Parts.Count <> 1 OrElse unlabelled.Parts(0).IsReady OrElse unlabelled.Parts(0).Status <> DxfSorter.Part.ConfirmStatus Then Throw New Exception("Sildita joonis peab andma kinnitust ootava detaili.")
+            Console.WriteLine("PASS: CAD-töövoo suunamine mitmekeelsete infosiltide ja lihtsa kontuuri järgi; sildita joonis sildita režiimi.")
         Finally
             Directory.Delete(folder, True)
         End Try

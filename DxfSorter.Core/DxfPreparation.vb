@@ -1,7 +1,7 @@
 Imports System.IO
 
 Public NotInheritable Class DxfPreparation
-    ' Mõõdud ja viited ei ole lõikegeomeetria: CAD-ettevalmistus (cad_worker.py normalize) jätab need välja,
+    ' Mõõdud ja viited ei ole lõikegeomeetria: DXF-i ettevalmistus (DxfNormalization) jätab need välja,
     ' seega ainult nende pärast ettevalmistust ei avata. Eraldaja jätab need vahele hoiatusega (1.0.5 J5),
     ' puhastaja eemaldab need valikuga "Eemalda mõõdud", kontuuride parandaja jätab need vahele.
     Friend Shared ReadOnly AnnotationKinds As String() = {"DIMENSION", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION", "LEADER", "MULTILEADER", "MLEADER", "TOLERANCE"}
@@ -120,7 +120,10 @@ Public NotInheritable Class DxfPreparation
     Public Shared Function NeedsPreparationForExtraction(filename As String) As Boolean
         If Not NeedsNormalization(filename) Then Return False
         Try
-            Return New Drawing(filename).Parts.Any(Function(p) PreparationStatuses.Any(Function(status) p.Status.StartsWith(status, StringComparison.Ordinal)))
+            Dim drawing As New Drawing(filename)
+            ' Sildita joonis ilma ühegi detailita (nt ainult INSERT-plokid või SPLINE-id): ettevalmistus (plokid lahti, kõverad lõikudeks) võib detailid leida.
+            If drawing.Parts.Count = 0 Then Return True
+            Return drawing.Parts.Any(Function(p) PreparationStatuses.Any(Function(status) p.Status.StartsWith(status, StringComparison.Ordinal)))
         Catch ex As Exception When TypeOf ex IsNot IOException
             Return True
         End Try

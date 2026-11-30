@@ -274,8 +274,24 @@ Namespace Bending
                     verdict.Notes.Add("Jõud on pingi piiri lähedal (" & (verdict.RequiredTons / MachineTons * 100).ToString("0", CultureInfo.CurrentCulture) & " % 320 tonnist).")
                 End If
                 Dim toolLimit = Math.Min(If(setup.Die.MaxLoad > 0, setup.Die.MaxLoad, Double.MaxValue), If(setup.Punch.MaxLoad > 0, setup.Punch.MaxLoad, Double.MaxValue))
-                ' Märkus, mitte keeld: Bystronicu MaxLoad ühik (t/m) on eeldus ja töökojas on selliseid paindeid tehtud.
-                If toolLimit < Double.MaxValue AndAlso result.TonsPerMetre > toolLimit Then verdict.Notes.Add("Tööriista koormus: vaja ≈ " & result.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t/m, Bystronicu andmetes lubatud " & toolLimit.ToString("0", CultureInfo.CurrentCulture) & " t/m. Kaalu laiemat matriitsi.")
+                ' Bystronicu tööriistaandmete MaxLoad (t/m) on keeld (kasutaja otsus 30.11.2026): punane märk.
+                If toolLimit < Double.MaxValue AndAlso result.TonsPerMetre > toolLimit Then
+                    verdict.CanBend = False
+                    Dim weakest = If(setup.Punch.MaxLoad > 0 AndAlso setup.Punch.MaxLoad <= toolLimit, "tempel " & setup.Punch.Name.Trim(), "matriits " & setup.Die.Name.Trim())
+                    verdict.Problems.Add("Bystronicu andmed ei luba: vaja ≈ " & result.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t/m, " & weakest & " lubab " & toolLimit.ToString("0", CultureInfo.CurrentCulture) & " t/m. Vali laiem matriits või tugevam tööriist.")
+                End If
+            End If
+            ' Tööriista väikseim lubatud sisenurk Bystronicu andmetes.
+            If result.Angles.Length > 0 Then
+                Dim sharpest = 180 - result.Angles.Max()
+                If setup.Die.MinBendAngle > 0 AndAlso sharpest < setup.Die.MinBendAngle - 0.01 Then
+                    verdict.CanBend = False
+                    verdict.Problems.Add("Bystronicu andmed ei luba: matriits " & setup.Die.Name.Trim() & " lubab painet kuni " & Fmt(180 - setup.Die.MinBendAngle) & "°, profiilis on " & Fmt(result.Angles.Max()) & "°.")
+                End If
+                If setup.Punch.MinBendAngle > 0 AndAlso sharpest < setup.Punch.MinBendAngle - 0.01 Then
+                    verdict.CanBend = False
+                    verdict.Problems.Add("Bystronicu andmed ei luba: tempel " & setup.Punch.Name.Trim() & " lubab painet kuni " & Fmt(180 - setup.Punch.MinBendAngle) & "°, profiilis on " & Fmt(result.Angles.Max()) & "°.")
+                End If
             End If
             verdict.Summary = If(verdict.CanBend, "Pink jõuab: ", "EI SAA PAINUTADA: ") & If(Double.IsNaN(verdict.RequiredTons), "jõud teadmata", "jõud ≈ " & verdict.RequiredTons.ToString("0.#", CultureInfo.CurrentCulture) & " t / " & Fmt(MachineTons) & " t") & ", pikkus " & Fmt(bendLengthMm) & " / " & Fmt(MachineLengthMm) & " mm"
             Return verdict

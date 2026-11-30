@@ -203,10 +203,17 @@ Friend Module BendRegression
         Expect(Near(acute.TonsPerMetre, 70.1, 0.1), "Jõud t5 V32: " & acute.TonsPerMetre)
         Dim heavy = BendCalculator.Calculate(New Double() {50, 100, 50}, DimensionMode.Outer, New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 10, .Die = data.Dies.First(Function(d) d.Name.Trim() = "V50-60"), .Punch = data.Punches.First(Function(p) p.Name.StartsWith("P12SR-110-R10"))})
         Expect(Near(heavy.TonsPerMetre, 179.4, 0.1) AndAlso Near(heavy.FlatLength, 159.2, 0.01), $"10 mm V50 R10: {heavy.FlatLength} / {heavy.TonsPerMetre}")
+        Dim limitedSetup As New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 5, .Die = data.Dies.First(Function(d) d.Name = "V32-85"), .Punch = data.Punches.First(Function(p) p.Name.StartsWith("P07R"))}
+        Dim limitedResult = BendCalculator.Calculate(Flanges(100, 120, 200), DimensionMode.Outer, limitedSetup)
         ' Pink 320 t × 4100 mm: 10 mm S355 V50 — 1000 mm paine 179 t mahub; 2000 mm vajab 359 t → puudu 39 t, V ≥ 57; 4200 mm on liiga pikk.
         Dim heavySetup As New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 10, .Die = data.Dies.First(Function(d) d.Name.Trim() = "V50-60"), .Punch = data.Punches.First(Function(p) p.Name.StartsWith("P12SR-110-R10"))}
         Dim fits = BendCalculator.CheckMachine(heavy, heavySetup, 1000)
-        Expect(fits.CanBend AndAlso Near(fits.RequiredTons, 179.4, 0.1) AndAlso fits.Problems.Count = 0 AndAlso fits.Notes.Any(Function(w) w.Contains("Tööriista koormus")), "1000 mm mahub: " & fits.Summary)
+        ' Pingi jõust piisab (179 t), aga tempel P12SR lubab Bystronicu andmetes 160 t/m → punane; V80-ga (112 t/m) on lubatud.
+        Expect(Not fits.CanBend AndAlso Near(fits.RequiredTons, 179.4, 0.1) AndAlso fits.Problems.Count = 1 AndAlso fits.Problems(0).Contains("Bystronicu andmed ei luba") AndAlso fits.Problems(0).Contains("tempel P12SR"), "1000 mm V50: " & String.Join(" | ", fits.Problems))
+        Dim wideSetup As New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 10, .Die = data.Dies.First(Function(d) d.Name.Trim() = "V80-80"), .Punch = heavySetup.Punch}
+        Dim wide = BendCalculator.CheckMachine(BendCalculator.Calculate(New Double() {80, 150, 80}, DimensionMode.Outer, wideSetup), wideSetup, 1000)
+        Expect(wide.CanBend AndAlso Near(wide.RequiredTons, 112.1, 0.1) AndAlso wide.Problems.Count = 0, "1000 mm V80 on lubatud: " & wide.Summary)
+        Expect(Not BendCalculator.CheckMachine(limitedResult, limitedSetup, 500).CanBend, "Tööriista nurgapiir on keeld")
         Dim tooHeavy = BendCalculator.CheckMachine(heavy, heavySetup, 2000)
         Expect(Not tooHeavy.CanBend AndAlso Near(tooHeavy.RequiredTons, 358.8, 0.2) AndAlso tooHeavy.Problems.Any(Function(w) w.Contains("puudu ≈ 39 t") AndAlso w.Contains("V ≥ 57") AndAlso w.Contains("1784")), "2000 mm: " & String.Join(" | ", tooHeavy.Problems))
         Dim tooLong = BendCalculator.CheckMachine(BendCalculator.Calculate(New Double() {50, 50}, DimensionMode.Outer, dc), dc, 4200)
@@ -215,7 +222,7 @@ Friend Module BendRegression
         Dim bySteel = BendCalculator.Calculate(New Double() {200, 200}, DimensionMode.Outer, Setup(data, BystronicData.GenericSteel, 15, 120, 15, 10))
         Expect(Near(BendCalculator.CheckMachine(bySteel, Setup(data, BystronicData.GenericSteel, 15, 120, 15, 10), 1186.88).RequiredTons, 152.5, 0.3), "By Steel jõud = BySoft")
         ' Tööriista nurgapiir: V32-85 (sisenurk ≥ 85°) ja paine 120° → hoiatus.
-        Dim limited = BendCalculator.Calculate(Flanges(100, 120, 200), DimensionMode.Outer, New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 5, .Die = data.Dies.First(Function(d) d.Name = "V32-85"), .Punch = data.Punches.First(Function(p) p.Name.StartsWith("P07R"))})
+        Dim limited = limitedResult
         Expect(limited.Warnings.Any(Function(w) w.Contains("lubab sisenurka")), "Matriitsi nurgapiir")
         ' By Steel = BySofti üldkõver: tabel on koostatud ettevõtte BySofti programmide mahaarvamistest, seega tulemus = BySoft.
         For Each c In New(T As Double, V As Double, Rd As Double, Rp As Double, Angle As Double, Bd As Double)() {(3, 16, 2, 1, 90, 4.862), (10, 50, 5, 3, 90, 16.753), (15, 120, 15, 10, 90, 27.7316), (10, 50, 5, 3, 15, 1.4754)}

@@ -17,9 +17,11 @@ Friend Module BendRegression
             EmbeddedData()
             SyntheticTable()
             Verified()
+            Angles()
+            Geometry()
             Csv()
             Export()
-            Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga.")
+            Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga; nurgad tabeli ridadest ja ridade vahelt, S355MC puutuja-read, templi raadius, jõud, tööriista nurgapiir, 3D ristlõige, võrk ja projektsioon.")
         Finally
             Directory.Delete(folder, True)
         End Try
@@ -42,7 +44,7 @@ Friend Module BendRegression
     Private Sub EmbeddedData()
         Dim data = BystronicData.LoadEmbedded()
         Expect(data.Problems.Count = 0, "Sisse ehitatud andmete vead: " & String.Join("; ", data.Problems))
-        Expect(data.Materials.Count = 13 AndAlso data.Dies.Count >= 25 AndAlso data.Punches.Count >= 15, $"Andmed: {data.Materials.Count} materjali, {data.Dies.Count} matriitsi, {data.Punches.Count} templit")
+        Expect(data.Materials.Count = 14 AndAlso data.Dies.Count >= 25 AndAlso data.Punches.Count >= 15, $"Andmed: {data.Materials.Count} materjali, {data.Dies.Count} matriitsi, {data.Punches.Count} templit")
         Expect(data.Dies.Any(Function(d) Near(d.OpeningWidth, 32) AndAlso Near(d.OpeningRadius, 4)), "V32 r4 matriits puudub")
         ' Operaatorite käsitsi kirjutatud mahaarvamised (tabeli väärtus täpselt).
         For Each c In New(Material As String, T As Double, V As Double, Rd As Double, Rp As Double, Bd As Double)() {
@@ -59,7 +61,7 @@ Friend Module BendRegression
         Dim u = BendCalculator.Calculate(New Double() {60, 100, 60}, DimensionMode.Outer, Setup(data, "S355MC", 5, 32, 4, 3))
         Expect(Near(u.FlatLength, 201.88) AndAlso u.BendLines.Length = 2 AndAlso Near(u.BendLines(0), 55.47) AndAlso Near(u.BendLines(1), 146.41), $"U-profiil: {u.FlatLength} / {String.Join(",", u.BendLines)}")
         ' Kasutaja kaust ilma failideta → sisse ehitatud andmed.
-        Expect(BystronicData.LoadDefault(Path.Combine(folder, "tühi")).Materials.Count = 13, "Tühi kasutaja kaust peab andma sisse ehitatud andmed")
+        Expect(BystronicData.LoadDefault(Path.Combine(folder, "tühi")).Materials.Count = 14, "Tühi kasutaja kaust peab andma sisse ehitatud andmed")
     End Sub
 
     ' Sünteetiline BySoft 7 tabel kasutaja kaustas: TEST, t2 ja t3 V16 r2 rp1 (90°: 3,6 ja 5,0), t3 V16 r2 rp3 (5,2).
@@ -114,9 +116,10 @@ Friend Module BendRegression
         Expect(mid.Value.Source = BendSource.TableInterpolated AndAlso Near(mid.Value.Deduction, 4.3) AndAlso mid.Warnings.Any(Function(w) w.Contains("interpoleeritud")), "Interpoleerimine: " & mid.Value.Deduction)
         ' Väljaspool tabelit: t4 → valem + hoiatus, ei ekstrapoleerita.
         Dim outside = BendCalculator.Calculate(New Double() {80, 80}, DimensionMode.Outer, Setup(data, "TEST", 4, 16, 2, 1))
-        Expect(outside.Value.Source = BendSource.Formula AndAlso Near(outside.Value.Deduction, BendCalculator.FormulaDeduction(4, 16)) AndAlso outside.Warnings.Any(Function(w) w.Contains("ei ekstrapoleerita")), "Valem: " & outside.Value.Deduction)
-        ' Valem: t2, V16 → ri = 2,667; 2·4,667 − π/2·(2,667 + 0,88) = 3,762.
-        Expect(Near(BendCalculator.FormulaDeduction(2, 16), 3.762, 0.002), "Valemi väärtus " & BendCalculator.FormulaDeduction(2, 16))
+        Expect(outside.Value.Source = BendSource.Formula AndAlso Near(outside.Value.Deduction, BendCalculator.FormulaDeduction("TEST", 4, 16, 1)) AndAlso outside.Warnings.Any(Function(w) w.Contains("ei ekstrapoleerita")), "Valem: " & outside.Value.Deduction)
+        ' Valem materjalipere järgi (ri = max(c·V, templi raadius)): pehme teras t2 V16 → 3,879; alumiinium 3,699; S355 t6 V32 r3 → 10,333.
+        Expect(Near(BendCalculator.FormulaDeduction("DC01", 2, 16, 1), 3.879, 0.002), "Valem DC01 " & BendCalculator.FormulaDeduction("DC01", 2, 16, 1))
+        Expect(Near(BendCalculator.FormulaDeduction("AW5754", 2, 16, 1), 3.699, 0.002) AndAlso Near(BendCalculator.FormulaDeduction("S355MC", 6, 32, 3), 10.333, 0.002) AndAlso Near(BendCalculator.FormulaDeduction("1.4301", 2, 16, 1), 4.137, 0.002), "Valem Al/S355/RV")
         ' Kontrollid.
         Expect(BendCalculator.Validate(New Double() {50}, Setup(data, "TEST", 2, 16, 2, 1)) IsNot Nothing, "Üks äär peab andma vea")
         Expect(BendCalculator.Validate(New Double() {50, 0}, Setup(data, "TEST", 2, 16, 2, 1)) IsNot Nothing, "Null-äär peab andma vea")
@@ -147,6 +150,121 @@ Friend Module BendRegression
         ' Teise paksuse kinnitus ei mõjuta.
         Dim t3 = BendCalculator.Calculate(New Double() {50, 50}, DimensionMode.Outer, Setup(data, "TEST", 3, 16, 2, 1), verified)
         Expect(t3.Value.Source = BendSource.TableExact, "Teise paksuse kinnitus ei tohi mõjuda")
+    End Sub
+
+    Private Function Flanges(ParamArray values As Double()) As List(Of BendFlange)
+        ' Paarid: pikkus, nurk (miinus = alla); viimane arv on viimase ääre pikkus.
+        Dim list As New List(Of BendFlange)
+        For i = 0 To values.Length - 1 Step 2
+            If i = values.Length - 1 Then
+                list.Add(New BendFlange With {.Length = values(i)})
+            Else
+                list.Add(New BendFlange With {.Length = values(i), .BendAngle = Math.Abs(values(i + 1)), .Up = values(i + 1) > 0})
+            End If
+        Next
+        Return list
+    End Function
+
+    ' Muud nurgad kui 90° (paindenurk sirgest; tabeli rida = 180 − nurk), ettevõtte tabelitega.
+    Private Sub Angles()
+        Dim data = BystronicData.LoadEmbedded()
+        Dim dc = Setup(data, "DC01", 3, 16, 2, 1)
+        ' Tabeli read: paine 60° (sisenurk 120) 2,42; 30° 0,96; 120° 9,97; 135° 15,67.
+        For Each c In New(Angle As Double, Bd As Double)() {(60, 2.42), (30, 0.96), (120, 9.97), (135, 15.67)}
+            Dim r = BendCalculator.Calculate(Flanges(100, c.Angle, 200), DimensionMode.Outer, dc)
+            Expect(r.Bends(0).Source = BendSource.TableExact AndAlso Near(r.Bends(0).Deduction, c.Bd) AndAlso Near(r.FlatLength, 300 - c.Bd), $"DC01 paine {c.Angle}°: {r.Bends(0).Deduction} ({r.Bends(0).Source})")
+        Next
+        ' Ridade vahel (k interpoleeritud): paine 85° 4,327; 45° 1,609; 105° 6,825.
+        For Each c In New(Angle As Double, Bd As Double)() {(85, 4.327), (45, 1.609), (105, 6.825)}
+            Dim r = BendCalculator.Calculate(Flanges(100, c.Angle, 200), DimensionMode.Outer, dc)
+            Expect(r.Bends(0).Source = BendSource.GeometricModel AndAlso Near(r.Bends(0).Deduction, c.Bd, 0.006), $"DC01 paine {c.Angle}° ridade vahelt: {r.Bends(0).Deduction}")
+        Next
+        ' Kaks eri nurgaga painet: 50 / 100 / 50, 90° ja 60° → 192,73; painde jooned 47,575 ja 143,94.
+        Dim mixed = BendCalculator.Calculate(Flanges(50, 90, 100, -60, 50), DimensionMode.Outer, dc)
+        Expect(Near(mixed.FlatLength, 192.73) AndAlso Near(mixed.BendLines(0), 47.575) AndAlso Near(mixed.BendLines(1), 143.94) AndAlso Not mixed.Ups(1), $"Segaprofiil: {mixed.FlatLength} / {String.Join(";", mixed.BendLines)}")
+        ' Sisemõõdud suvalise nurgaga: t3, paine 60° lisab 1,732, 120° 5,196, 90° 3.
+        Dim outer = BendCalculator.ToOuter(New Double() {100, 100, 100, 100}, DimensionMode.Inner, 3, New Double() {60, 120, 90})
+        Expect(Near(outer(0), 101.732) AndAlso Near(outer(1), 106.928) AndAlso Near(outer(2), 108.196) AndAlso Near(outer(3), 103), "Sisemõõdud nurgaga: " & String.Join(";", outer))
+        ' S355MC: teravnurga read on mõõdetud puutujani → ümber arvutatud teravnurgani + hoiatus. t5 V32 r3: paine 120° → 19,267; 105° → 12,389; 80° → 7,292.
+        Dim s355 = Setup(data, "S355MC", 5, 32, 4, 3)
+        Expect(BendCalculator.AcuteConvention(s355.Material.Tables.First(Function(x) Near(x.Thickness, 5) AndAlso Near(x.DieWidth, 32) AndAlso Near(x.DieRadius, 4) AndAlso Near(x.PunchRadius, 3))) = 2, "S355MC t5 V32 r3 teravnurga read: puutujani")
+        Dim acute = BendCalculator.Calculate(Flanges(100, 120, 200), DimensionMode.Outer, s355)
+        Expect(Near(acute.Bends(0).Deduction, 19.267, 0.006) AndAlso acute.Warnings.Any(Function(w) w.Contains("puutujani")), "S355MC paine 120°: " & acute.Bends(0).Deduction)
+        Expect(Near(BendCalculator.Calculate(Flanges(100, 105, 200), DimensionMode.Outer, s355).Bends(0).Deduction, 12.389, 0.006), "S355MC paine 105°")
+        Expect(Near(BendCalculator.Calculate(Flanges(100, 80, 200), DimensionMode.Outer, s355).Bends(0).Deduction, 7.292, 0.006), "S355MC paine 80°")
+        Expect(BendCalculator.AcuteConvention(dc.Material.Tables.First(Function(x) Near(x.Thickness, 3) AndAlso Near(x.DieWidth, 16))) = 1, "DC01 teravnurga read: teravnurgani")
+        ' Templi raadius üle loomuliku: S235 t3 V32 tabel r3 (6,71), valitud r8 → 6,71 + 0,4292·(8 − 5,44) = 7,809; valitud r1 → tabeli r1 rida.
+        Dim big = BendCalculator.Calculate(New Double() {100, 100}, DimensionMode.Outer, Setup(data, "S235", 3, 32, 4, 8))
+        Expect(Near(big.Value.Deduction, 7.809, 0.006) AndAlso big.Warnings.Any(Function(w) w.Contains("templi raadiuse järgi")) AndAlso Near(big.InnerRadius, 8), "Suur templi raadius: " & big.Value.Deduction)
+        ' Lühim äär nurga järgi: V16, paine 120° → 16,0; 15 mm äär annab hoiatuse, 90° juures (11,3) ei anna.
+        Expect(BendCalculator.Calculate(Flanges(15, 120, 200), DimensionMode.Outer, dc).Warnings.Any(Function(w) w.Contains("liiga lühike")), "Lühike äär 120° painde juures")
+        Expect(Not BendCalculator.Calculate(Flanges(15, 90, 200), DimensionMode.Outer, dc).Warnings.Any(Function(w) w.Contains("liiga lühike")), "15 mm äär 90° juures on piisav")
+        ' Jõud: S355 (Rm 550) t5 V32 → 62,2 t/m; t10 V50 → 159,3 t/m.
+        Expect(Near(acute.TonsPerMetre, 62.2, 0.1), "Jõud t5 V32: " & acute.TonsPerMetre)
+        Dim heavy = BendCalculator.Calculate(New Double() {50, 100, 50}, DimensionMode.Outer, New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 10, .Die = data.Dies.First(Function(d) d.Name.Trim() = "V50-60"), .Punch = data.Punches.First(Function(p) p.Name.StartsWith("P12SR-110-R10"))})
+        Expect(Near(heavy.TonsPerMetre, 159.3, 0.1) AndAlso Near(heavy.FlatLength, 159.2, 0.01) AndAlso Not heavy.Warnings.Any(Function(w) w.Contains("ületab")), $"10 mm V50 R10: {heavy.FlatLength} / {heavy.TonsPerMetre}")
+        ' Tööriista nurgapiir: V32-85 (sisenurk ≥ 85°) ja paine 120° → hoiatus.
+        Dim limited = BendCalculator.Calculate(Flanges(100, 120, 200), DimensionMode.Outer, New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 5, .Die = data.Dies.First(Function(d) d.Name = "V32-85"), .Punch = data.Punches.First(Function(p) p.Name.StartsWith("P07R"))})
+        Expect(limited.Warnings.Any(Function(w) w.Contains("lubab sisenurka")), "Matriitsi nurgapiir")
+        ' By Steel = BySofti üldkõver: tabel on koostatud ettevõtte BySofti programmide mahaarvamistest, seega tulemus = BySoft.
+        For Each c In New(T As Double, V As Double, Rd As Double, Rp As Double, Angle As Double, Bd As Double)() {(3, 16, 2, 1, 90, 4.862), (10, 50, 5, 3, 90, 16.753), (15, 120, 15, 10, 90, 27.7316), (10, 50, 5, 3, 15, 1.4754)}
+            Dim r = BendCalculator.Calculate(Flanges(100, c.Angle, 200), DimensionMode.Outer, Setup(data, BystronicData.GenericSteel, c.T, c.V, c.Rd, c.Rp))
+            Expect(r.Bends(0).Source = BendSource.TableExact AndAlso Near(r.Bends(0).Deduction, c.Bd), $"By Steel t{c.T} V{c.V} {c.Angle}°: {r.Bends(0).Deduction} ({r.Bends(0).Source}; BySoft {c.Bd})")
+        Next
+        ' By Steel ilma tabelireata (t2 V16): valem ri = max(0,14·V; rp), k = 0,40 + hoiatus.
+        Dim generic = BendCalculator.Calculate(Flanges(100, 90, 200), DimensionMode.Outer, Setup(data, BystronicData.GenericSteel, 2, 16, 2, 1))
+        Expect(generic.Bends(0).Source = BendSource.Formula AndAlso Near(generic.Bends(0).Deduction, BendCalculator.ModelDeduction(90, 2.24, 0.4, 2)) AndAlso generic.Warnings.Count > 0, "By Steel valem: " & generic.Bends(0).Deduction)
+        ' Nurga kontroll.
+        Expect(BendCalculator.Validate(Flanges(50, 0.5, 50), dc) IsNot Nothing AndAlso BendCalculator.Validate(Flanges(50, 180, 50), dc) IsNot Nothing, "Nurk 1…179")
+        ' Kinnitus 90° juures kandub teisele nurgale; kinnitatud detail nurkadega.
+        Dim csv = Path.Combine(folder, "nurgad", VerifiedBends.FileName)
+        VerifiedBends.Append(csv, New VerifiedRecord With {.Date = New DateTime(2026, 11, 30), .Material = "DC01", .Thickness = 3, .DieWidth = 16, .DieRadius = 2, .PunchRadius = 1, .Mode = DimensionMode.Outer, .Segments = New Double() {100, 100}, .FlatLength = 195.0})
+        VerifiedBends.Append(csv, New VerifiedRecord With {.Date = New DateTime(2026, 11, 30), .Material = "DC01", .Thickness = 3, .DieWidth = 16, .DieRadius = 2, .PunchRadius = 1, .Mode = DimensionMode.Outer, .Segments = New Double() {40, 60}, .Angles = New Double() {-60}, .FlatLength = 97.0})
+        Dim verified = VerifiedBends.Load(csv)
+        Expect(verified.Problems.Count = 0 AndAlso verified.Records.Count = 2 AndAlso verified.Records(0).Angles Is Nothing AndAlso verified.Records(1).Angles(0) = -60, "CSV nurgad")
+        Dim v90 = BendCalculator.Calculate(Flanges(80, 90, 80), DimensionMode.Outer, dc, verified)
+        Expect(v90.Bends(0).Source = BendSource.VerifiedRecords AndAlso Near(v90.Bends(0).Deduction, 5.0), "Kinnitus 90°: ainult 90° kirjed (" & v90.Bends(0).Deduction & ")")
+        Dim v60 = BendCalculator.Calculate(Flanges(80, 60, 80), DimensionMode.Outer, dc, verified)
+        Expect(v60.Bends(0).Source = BendSource.VerifiedCorrected AndAlso v60.Bends(0).Deduction > 2.42 AndAlso v60.Bends(0).Deduction < 2.62, "Kinnitus üle kantud 60° paindele: " & v60.Bends(0).Deduction)
+        Dim part = BendCalculator.Calculate(Flanges(40, 60, 60), DimensionMode.Outer, dc, verified)
+        Expect(part.Bends(0).Source = BendSource.VerifiedPart AndAlso Near(part.FlatLength, 97.0), "Kinnitatud detail 60° paindega")
+        Expect(BendCalculator.Calculate(Flanges(40, 90, 60), DimensionMode.Outer, dc, verified).Bends(0).Source = BendSource.VerifiedRecords, "Sama mõõduga, aga teise nurgaga detail ei ole sama detail")
+    End Sub
+
+    ' 3D-vaate geomeetria: ristlõige, võrk ja projektsioon (sünteetiline tabel TEST t2 V16: ri = max(0,17·16; 1) = 2,72).
+    Private Sub Geometry()
+        Dim data = SyntheticData()
+        Dim s = Setup(data, "TEST", 2, 16, 2, 1)
+        Dim l = BendCalculator.Calculate(Flanges(50, 90, 50), DimensionMode.Outer, s)
+        Dim profile = BendGeometry.BuildProfile(l)
+        Dim last = profile.FaceA.Count - 1
+        ' L 50/50: pind A (välispind) lõpeb punktis (50, 50), pind B (sisepind) punktis (48, 50).
+        Expect(Near(profile.FaceA(last).X, 50) AndAlso Near(profile.FaceA(last).Y, 50) AndAlso Near(profile.FaceB(last).X, 48) AndAlso Near(profile.FaceB(last).Y, 50), $"L-profiili lõpp: ({profile.FaceA(last).X}; {profile.FaceA(last).Y})")
+        Expect(profile.FaceA.Count = 9 AndAlso profile.SegmentBend.Where(Function(b) b = 0).Count() = 6, "L-profiili lõigud: 2 sirget + 6 kaarelõiku")
+        ' Z 30/40/30 (üles, alla): lõpp (58, 38) ja (58, 40).
+        Dim z = BendGeometry.BuildProfile(BendCalculator.Calculate(Flanges(30, 90, 40, -90, 30), DimensionMode.Outer, s))
+        Dim zl = z.FaceA.Count - 1
+        Expect(Near(z.FaceA(zl).X, 58) AndAlso Near(z.FaceA(zl).Y, 38) AndAlso Near(z.FaceB(zl).Y, 40), $"Z-profiili lõpp: ({z.FaceA(zl).X}; {z.FaceA(zl).Y})")
+        ' Paine 45°: lõpp (50 + 50·cos45; 50·sin45).
+        Dim p45 = BendGeometry.BuildProfile(BendCalculator.Calculate(Flanges(50, 45, 50), DimensionMode.Outer, s))
+        Expect(Near(p45.FaceA(p45.FaceA.Count - 1).X, 85.3553, 0.001) AndAlso Near(p45.FaceA(p45.FaceA.Count - 1).Y, 35.3553, 0.001), "45° profiili lõpp")
+        ' Painutamata (simulatsiooni algus): profiil on sirge ja sama pikk kui pinnalaotus (neutraalkiht).
+        Dim flat = BendGeometry.BuildProfile(l, New Double() {0})
+        Expect(Near(flat.FaceA(flat.FaceA.Count - 1).Y, 0) AndAlso Math.Abs(flat.FaceA(flat.FaceA.Count - 1).X - l.FlatLength) < 0.05, "Painutamata profiil = pinnalaotus: " & flat.FaceA(flat.FaceA.Count - 1).X & " / " & l.FlatLength)
+        ' Võrk: 4·lõike + 2 nelinurka, ühiknormaalid, z = 0…laius.
+        Dim mesh = BendGeometry.BuildMesh(profile, 100)
+        Expect(mesh.Count = 34, "Võrgu nelinurki: " & mesh.Count)
+        Expect(mesh.All(Function(q) Math.Abs(q.Normal.X ^ 2 + q.Normal.Y ^ 2 + q.Normal.Z ^ 2 - 1) < 0.000001), "Ühiknormaalid")
+        Expect(mesh.SelectMany(Function(q) q.Corners).Min(Function(c) c.Z) = 0 AndAlso mesh.SelectMany(Function(q) q.Corners).Max(Function(c) c.Z) = 100, "Võrgu laius")
+        ' Normaalid väljapoole: esimese ääre pind A vaatab alla (−y), pind B üles (+y).
+        Expect(mesh(0).Normal.Y < -0.99 AndAlso mesh(1).Normal.Y > 0.99 AndAlso mesh(2).Normal.Z < -0.99 AndAlso mesh(3).Normal.Z > 0.99, "Normaalide suund")
+        ' Projektsioon: otsevaates (0°, 0°) jäävad ainult +z pinnad, kaugemast lähemani; pööratuna on nähtavaid rohkem.
+        Dim front = BendGeometry.Project(mesh, 0, 0)
+        Expect(front.Count = 8 AndAlso front.All(Function(q) q.Shade > 0.35 AndAlso q.Shade <= 1.0), "Otsevaate pinnad: " & front.Count)
+        Dim turned = BendGeometry.Project(mesh, -35, 25)
+        Expect(turned.Count > 8 AndAlso Enumerable.Range(1, turned.Count - 1).All(Function(i) turned(i).Depth >= turned(i - 1).Depth), "Pööratud vaade on sügavuse järgi järjestatud")
+        Dim centre As Vec3
+        Expect(BendGeometry.Bounds(mesh, centre) > 50 AndAlso Near(centre.Z, 50), "Võrgu keskpunkt")
     End Sub
 
     Private Sub Csv()

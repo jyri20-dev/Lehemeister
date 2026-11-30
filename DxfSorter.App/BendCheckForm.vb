@@ -3,6 +3,7 @@ Imports System.Globalization
 Imports System.IO
 Imports System.Windows.Forms
 Imports DxfSorter.Bending
+Imports DxfSorter.StepImport
 
 ' Painde kontroll (1.8.0): materjal, paksus, matriits, tempel ja ääred ridadena (pikkus, paindenurk, suund) → pinnalaotus Bystronicu tabelist või operaatorite
 ' kinnitustest; profiili visand ja lahtilõige; DXF painde joontega (kiht BEND); kinnitatud tulemuse lisamine (kinnitatud.csv).
@@ -41,6 +42,15 @@ Friend Class BendCheckForm
     Private ReadOnly simPlayButton As New Button With {.Text = "▶ Esita", .AutoSize = True}
     Private ReadOnly simNextButton As New Button With {.Text = "▶|", .AutoSize = True}
     Private ReadOnly simTimer As New System.Windows.Forms.Timer With {.Interval = 40}
+    Private ReadOnly stepOpenButton As New Button With {.Text = "Ava STEP…", .AutoSize = True, .Tag = "primary"}
+    Private ReadOnly stepExportButton As New Button With {.Text = "Salvesta STEP-i lahtilaotus DXF…", .AutoSize = True, .Enabled = False}
+    Private ReadOnly stepCloseButton As New Button With {.Text = "Sule STEP", .AutoSize = True, .Enabled = False}
+    Private ReadOnly stepLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(400, 0), .Tag = "muted"}
+    Private stepModel As SheetMetalModel
+    Private stepIsProfile As Boolean
+    Private stepName As String = ""
+    Private stepShop As StepShopResult
+    Private loadingStep As Boolean
     Private toolContours As BendTools
     Private simTools As BendToolSet
     Private simPlan As SimulationResult
@@ -86,7 +96,7 @@ Friend Class BendCheckForm
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 75))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        Dim header = AppTheme.Header("Painde kontroll", "Vali materjal ja tööriistad, lisa ääred ridadena: pikkus, paindenurk ja suund. Pinnalaotus Bystronicu tabelist või operaatorite kinnitustest.")
+        Dim header = AppTheme.Header("Painde kontroll", "Vali materjal ja tööriistad, lisa ääred ridadena või ava STEP-fail. Pinnalaotus Bystronicu tabelist või operaatorite kinnitustest; pingi ja kokkupõrke kontroll.")
         layout.Controls.Add(header, 0, 0)
         layout.SetColumnSpan(header, 2)
 
@@ -95,6 +105,10 @@ Friend Class BendCheckForm
         settings.Controls.Add(Row("Paksus (mm):", thicknessBox))
         settings.Controls.Add(Row("Matriits:", dieBox))
         settings.Controls.Add(Row("Tempel:", punchBox))
+        Dim stepRow As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
+        stepRow.Controls.Add(stepOpenButton) : stepRow.Controls.Add(stepExportButton) : stepRow.Controls.Add(stepCloseButton)
+        settings.Controls.Add(stepRow)
+        settings.Controls.Add(stepLabel)
         Dim modes As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
         modes.Controls.Add(outerOption) : modes.Controls.Add(innerOption)
         settings.Controls.Add(modes)
@@ -114,7 +128,10 @@ Friend Class BendCheckForm
         For Each preset In New(Caption As String, Values As Double())() {("L", New Double() {50, 90, 50}), ("U", New Double() {50, 90, 100, 90, 50}), ("Z", New Double() {50, 90, 100, -90, 50}), ("Kübar", New Double() {30, 90, 50, -90, 100, -90, 50, 90, 30})}
             Dim presetButton As New Button With {.Text = preset.Caption, .AutoSize = True}
             Dim values = preset.Values
-            AddHandler presetButton.Click, Sub() SetRows(values)
+            AddHandler presetButton.Click, Sub()
+                                               CloseStep()
+                                               SetRows(values)
+                                           End Sub
             presets.Controls.Add(presetButton)
         Next
         settings.Controls.Add(presets)
@@ -181,9 +198,23 @@ Friend Class BendCheckForm
         AddHandler simPlayButton.Click, Sub() PlaySimulation()
         AddHandler simTimer.Tick, Sub() AdvanceSimulation()
         AddHandler FormClosed, Sub() simTimer.Stop()
-        AddHandler addRowButton.Click, Sub() AddFlangeRow()
-        AddHandler removeRowButton.Click, Sub() RemoveFlangeRow()
+        AddHandler stepOpenButton.Click, AddressOf OpenStep
+        AddHandler stepExportButton.Click, AddressOf ExportStepDxf
+        AddHandler stepCloseButton.Click, Sub()
+                                              CloseStep()
+                                              Schedule()
+                                          End Sub
+        AddHandler addRowButton.Click, Sub()
+                                           CloseStep()
+                                           AddFlangeRow()
+                                       End Sub
+        AddHandler removeRowButton.Click, Sub()
+                                              CloseStep()
+                                              RemoveFlangeRow()
+                                          End Sub
         AddHandler flangeGrid.CellValueChanged, Sub(sender, e)
+                                                    ' Käsitsi muudetud read ei vasta enam STEP-ile.
+                                                    If Not filling AndAlso Not loadingStep AndAlso e.RowIndex >= 0 AndAlso e.ColumnIndex >= 1 AndAlso e.ColumnIndex <= 3 Then CloseStep()
                                                     If Not filling AndAlso e.RowIndex >= 0 AndAlso e.ColumnIndex >= 1 AndAlso e.ColumnIndex <= 3 Then Schedule()
                                                 End Sub
         AddHandler flangeGrid.CurrentCellDirtyStateChanged, Sub()
@@ -419,6 +450,10 @@ Friend Class BendCheckForm
         Try
             Dim die = TryCast(dieBox.SelectedItem, DieChoice), punch = TryCast(punchBox.SelectedItem, PunchChoice)
             Dim setup As New BendSetup With {.Material = SelectedMaterial(), .Thickness = Thickness(), .Die = If(die Is Nothing, Nothing, die.Tool), .Punch = If(punch Is Nothing, Nothing, punch.Tool)}
+            If stepModel IsNot Nothing AndAlso Not stepIsProfile Then
+                ShowStepGeneral(setup)
+                Return
+            End If
             Dim flanges = ReadFlanges()
             Dim problem = BendCalculator.Validate(flanges, setup)
             If problem IsNot Nothing Then
@@ -448,6 +483,7 @@ Friend Class BendCheckForm
             flatCanvas.Display(current, CDbl(partWidthBox.Value))
             HighlightCurrent()
             Simulate(setup)
+            ShowStepProfilePattern(setup)
             exportButton.Enabled = True
             verifyButton.Enabled = True
         Catch ex As FormatException
@@ -468,6 +504,141 @@ Friend Class BendCheckForm
         canvas3D.Display(Nothing)
         flatCanvas.Display(Nothing, 0)
         ClearSimulation("")
+    End Sub
+
+    ' ---- STEP: 3D-mudelist lahtilaotus (DxfSorter.Core/Step; kontroll StepRegression) ----
+
+    Private Sub OpenStep(sender As Object, e As EventArgs)
+        Dim fileName As String
+        Using dialog As New OpenFileDialog With {.Title = "Ava STEP-fail", .Filter = "STEP (*.step;*.stp)|*.step;*.stp|Kõik failid (*.*)|*.*"}
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+            fileName = dialog.FileName
+        End Using
+        Try
+            Cursor = Cursors.WaitCursor
+            Dim model = SheetMetalModel.Load(fileName)
+            Dim reason As String = Nothing
+            Dim profile = Unfolder.TryProfile(model, reason)
+            stepModel = model
+            stepIsProfile = profile IsNot Nothing
+            stepName = System.IO.Path.GetFileNameWithoutExtension(fileName)
+            stepShop = Nothing
+            nameBox.Text = stepName
+            stepCloseButton.Enabled = True
+            loadingStep = True
+            Try
+                thicknessBox.Text = Math.Round(model.Thickness, 2).ToString("0.##", CultureInfo.CurrentCulture)
+                If stepIsProfile Then
+                    ' Profiil: ääred lähevad tabelisse välismõõtudena ja arvutus käib nagu käsitsi sisestusel (koos simulatsiooniga).
+                    outerOption.Checked = True
+                    Dim values As New List(Of Double)
+                    For i = 0 To profile.Flanges.Count - 1
+                        values.Add(Math.Round(profile.Flanges(i).Length, 2))
+                        If i < profile.Flanges.Count - 1 Then values.Add(Math.Round(profile.Flanges(i).BendAngle, 2) * If(profile.Flanges(i).Up, 1, -1))
+                    Next
+                    SetRows(values.ToArray())
+                    partWidthBox.Value = CDec(Math.Min(Math.Max(Math.Round(profile.Width, 1), CDbl(partWidthBox.Minimum)), CDbl(partWidthBox.Maximum)))
+                    stepLabel.Text = "STEP: " & stepName & " — profiil, " & (profile.Flanges.Count - 1).ToString() & " painet, paksus " & Fmt(model.Thickness) & " mm." &
+                        If(profile.IsConstantSection, "", " Detailil on avad või väljalõiked: tegelik kontuur on all lahtilaotuse pildil ja STEP-i DXF-is.") &
+                        If(profile.Warnings.Count > 0, Environment.NewLine & String.Join(Environment.NewLine, profile.Warnings), "")
+                Else
+                    stepLabel.Text = "STEP: " & stepName & " — üldine lahtilaotus (" & reason & "), paksus " & Fmt(model.Thickness) & " mm. Äärte tabelit ja simulatsiooni selle detaili jaoks ei kasutata."
+                End If
+            Finally
+                loadingStep = False
+            End Try
+            flangeGrid.Enabled = stepIsProfile
+            RecalculateNow()
+        Catch ex As SheetMetalException
+            CloseStep()
+            MessageBox.Show(Me, "Seda STEP-faili ei saa lehtmetallina lahti laotada:" & Environment.NewLine & ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Schedule()
+        Catch ex As Exception
+            CloseStep()
+            Diagnostics.ShowError(Me, "STEP-faili avamine", ex, fileName)
+            Schedule()
+        Finally
+            Cursor = Cursors.Default
+        End Try
+    End Sub
+
+    Private Sub CloseStep()
+        If stepModel Is Nothing AndAlso stepShop Is Nothing Then Return
+        stepModel = Nothing
+        stepShop = Nothing
+        stepIsProfile = False
+        stepLabel.Text = ""
+        stepExportButton.Enabled = False
+        stepCloseButton.Enabled = False
+        flangeGrid.Enabled = True
+        flatCanvas.DisplayPattern(Nothing)
+    End Sub
+
+    ' Profiildetail: äärte arvutuse kõrvale tegelik kontuur (avad, väljalõiked) samade mahaarvamistega.
+    Private Sub ShowStepProfilePattern(setup As BendSetup)
+        If stepModel Is Nothing Then Return
+        Try
+            stepShop = StepBending.ShopPattern(stepModel, setup, verified)
+            flatCanvas.DisplayPattern(stepShop.Pattern)
+            stepExportButton.Enabled = True
+        Catch ex As Exception
+            stepShop = Nothing
+            stepExportButton.Enabled = False
+            flatCanvas.DisplayPattern(Nothing)
+            Diagnostics.Record("Painde kontroll: STEP-i lahtilaotus", ex)
+        End Try
+    End Sub
+
+    ' Mitteprofiil (painded eri suundades või valtsitud osa): lahtilaotus ja iga painde pingi kontroll ilma äärte tabelita.
+    Private Sub ShowStepGeneral(setup As BendSetup)
+        stepExportButton.Enabled = False
+        If setup.Material Is Nothing OrElse setup.Die Is Nothing OrElse setup.Punch Is Nothing OrElse Not (setup.Thickness > 0) Then
+            ShowProblem("Vali materjal, paksus, matriits ja tempel.")
+            Return
+        End If
+        stepShop = StepBending.ShopPattern(stepModel, setup, verified)
+        currentSetup = setup
+        Dim pattern = stepShop.Pattern
+        resultLabel.Text = "Lahtilaotus: " & pattern.Width.ToString("0.00", CultureInfo.CurrentCulture) & " × " & pattern.Height.ToString("0.00", CultureInfo.CurrentCulture) & " mm"
+        resultLabel.ForeColor = ForeColor
+        If stepShop.CanBend Then
+            machineLabel.Text = "Pink 320 t / 4100 mm: saab painutada" & If(Double.IsNaN(stepShop.MaxTons), "", " (suurim paine ≈ " & stepShop.MaxTons.ToString("0", CultureInfo.CurrentCulture) & " t)")
+            machineLabel.ForeColor = Color.ForestGreen
+        Else
+            machineLabel.Text = "EI SAA PAINUTADA: " & stepShop.Problems.Count.ToString() & " probleem(i), vt allpool"
+            machineLabel.ForeColor = Color.Firebrick
+        End If
+        Dim lines As New List(Of String)
+        For i = 0 To stepShop.Bends.Count - 1
+            Dim bend = stepShop.Bends(i)
+            lines.Add("Paine " & (i + 1).ToString() & ": " & Fmt(bend.Angle) & "° " & If(bend.Up, "üles", "alla") & ", r " & Fmt(bend.Radius) & ", pikkus " & bend.Length.ToString("0.#", CultureInfo.CurrentCulture) & " mm" &
+                If(bend.IsRolled, ", valtsitud", ", mahaarv. " & bend.Deduction.ToString("0.00", CultureInfo.CurrentCulture) & " (" & bend.Source & ")" & If(Double.IsNaN(bend.RequiredTons), "", ", ≈ " & bend.RequiredTons.ToString("0", CultureInfo.CurrentCulture) & " t")))
+        Next
+        detailLabel.Text = String.Join(Environment.NewLine, lines)
+        warningLabel.Text = String.Join(Environment.NewLine, stepShop.Problems.Select(Function(w) "✖ " & w).Concat(stepShop.Notes.Select(Function(w) "⚠ " & w)))
+        ShowRowResults(Nothing)
+        canvas3D.Display(Nothing)
+        flatCanvas.DisplayPattern(pattern)
+        ClearSimulation("Simulatsioon töötab profiildetailil (kõik painded paralleelsed).")
+        stepExportButton.Enabled = True
+    End Sub
+
+    Private Sub ExportStepDxf(sender As Object, e As EventArgs)
+        If stepShop Is Nothing OrElse stepShop.Pattern Is Nothing Then Return
+        Try
+            Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust STEP-i lahtilaotuse DXF-i jaoks", .UseDescriptionForTitle = True}
+                If lastFolder IsNot Nothing Then dialog.SelectedPath = lastFolder
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                lastFolder = dialog.SelectedPath
+            End Using
+            Using operation = Diagnostics.BeginOperation("Painde kontroll: STEP-i DXF", "Kaust=" & lastFolder)
+                Dim written = StepFlatExport.Export(stepShop.Pattern, lastFolder, If(String.IsNullOrWhiteSpace(nameBox.Text), stepName, nameBox.Text))
+                operation.Complete("Fail=" & written & Environment.NewLine & "Painded=" & stepShop.Bends.Count.ToString() & Environment.NewLine & "Mõõt=" & Fmt(stepShop.Pattern.Width) & "x" & Fmt(stepShop.Pattern.Height))
+                MessageBox.Show(Me, "Salvestatud:" & Environment.NewLine & written, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            End Using
+        Catch ex As Exception
+            Diagnostics.ShowError(Me, "STEP-i lahtilaotuse DXF-i salvestamine", ex, lastFolder)
+        End Try
     End Sub
 
     ' ---- Simulatsioon: painutusjärjekord ja kokkupõrked tööriistadega (DxfSorter.Core/Bending/BendSimulation) ----

@@ -330,6 +330,12 @@ Friend Module StepRegression
         Expect(Near(calculated.Value.Deduction, 4.85) AndAlso Near(calculated.FlatLength, 110 - 4.85), $"BendCalculator profiilist: {calculated.FlatLength}")
         Dim shop = Unfolder.Unfold(model, Unfolder.DeductionAllowance(3, Function(angle, radius) calculated.Value.Deduction))
         Expect(Near(Math.Max(shop.Width, shop.Height), calculated.FlatLength) AndAlso SameOrMirrored(BendPositions(shop, calculated.FlatLength), {45 - 4.85 / 2}, calculated.FlatLength, 0.001), $"L mahaarvamisega: {shop.Width} × {shop.Height}")
+        ' Sama ühe kutsega (StepBending): lahtilaotus tabeli mahaarvamisega + pingi kontroll iga painde kohta.
+        Dim shopResult = StepBending.ShopPattern(model, setup)
+        Expect(Near(Math.Max(shopResult.Pattern.Width, shopResult.Pattern.Height), 110 - 4.85) AndAlso shopResult.Bends.Count = 1 AndAlso Near(shopResult.Bends(0).Deduction, 4.85) AndAlso Near(shopResult.Bends(0).Length, 80) AndAlso shopResult.CanBend AndAlso shopResult.Problems.Count = 0 AndAlso shopResult.MaxTons > 0 AndAlso shopResult.MaxTons < 10, $"StepBending L: {shopResult.Pattern.Width} × {shopResult.Pattern.Height}, {shopResult.MaxTons} t")
+        ' Sama detail 5 m pikkusena ei mahu pinki (4100 mm): punane.
+        Dim longResult = StepBending.ShopPattern(SheetMetalModel.FromStep(StepFile.Parse(SheetStep({40, 60}, {90}, 2, 3, 5000))), setup)
+        Expect(Not longResult.CanBend AndAlso longResult.Problems.Count > 0 AndAlso longResult.Problems(0).StartsWith("Paine 1:"), "StepBending: 5 m paine peab olema keelatud: " & String.Join(" | ", longResult.Problems))
         Expect(Near(Unfolder.BumpAllowance(90, 882, 8, 10, 0.886), 10 * (2 * 890 * Math.Tan(Math.PI / 40) - 0.886)), "valtsimise sammud")
         ' DXF: kontuur kihil 0, painde joon kihil BEND; olemasolevat faili üle ei kirjutata.
         Dim target = StepFlatExport.Export(pattern, folder, "L-profiil")

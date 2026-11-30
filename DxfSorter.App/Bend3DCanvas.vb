@@ -3,6 +3,7 @@ Imports System.Drawing.Drawing2D
 Imports System.Globalization
 Imports System.Windows.Forms
 Imports DxfSorter.Bending
+Imports DxfSorter.StepImport
 
 ' Painutatud detaili 3D-vaade (1.8.0): GDI+ joonistus ilma lisateekideta. Võrk ja projektsioon tulevad DxfSorter.Core/Bending/BendGeometry-st
 ' (kontroll BendRegression); siin on ainult kaamera (lohistamine pöörab, ratas suumib, topeltklõps taastab) ja värvimine.
@@ -111,12 +112,39 @@ Friend Class BendFlatCanvas
     Inherits Control
 
     Private shownResult As FlatResult
+    Private shownPattern As FlatPattern
     Private stripWidthMm As Double
     Private pickedBend As Integer = -1
 
     Public Sub New()
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw, True)
         BackColor = Color.White
+    End Sub
+
+    ' STEP-ist loetud detaili tegelik lahtilaotus (kontuur, avad, painde jooned); Nothing = tagasi ristküliku vaatesse.
+    Public Sub DisplayPattern(pattern As FlatPattern)
+        shownPattern = pattern
+        Invalidate()
+    End Sub
+
+    Private Sub PaintPattern(g As Graphics)
+        Dim spanX = CSng(Math.Max(shownPattern.Width, 0.001)), spanY = CSng(Math.Max(shownPattern.Height, 0.001))
+        Dim areaW = ClientSize.Width - 40.0F, areaH = ClientSize.Height - 50.0F
+        If areaW <= 10 OrElse areaH <= 10 Then Return
+        Dim fit = Math.Min(areaW / spanX, areaH / spanY)
+        Dim leftX = 20 + (areaW - spanX * fit) / 2, bottomY = 34 + (areaH + spanY * fit) / 2
+        Dim originX = shownPattern.MinX, originY = shownPattern.MinY
+        Dim place As Func(Of Double, Double, PointF) = Function(x, y) New PointF(leftX + CSng(x - originX) * fit, bottomY - CSng(y - originY) * fit)
+        Using outline As New Pen(Color.Black, 1.5F), upPen As New Pen(Color.Red, 2.0F), downPen As New Pen(Color.Blue, 1.5F) With {.DashStyle = DashStyle.Dash}, rolledPen As New Pen(Color.DarkOrange, 1.5F) With {.DashStyle = DashStyle.Dot}, labelBrush As New SolidBrush(Color.Black)
+            g.DrawString("STEP-i lahtilaotus " & shownPattern.Width.ToString("0.00", CultureInfo.CurrentCulture) & " × " & shownPattern.Height.ToString("0.00", CultureInfo.CurrentCulture) & " mm    (punane = paine üles, sinine katkend = alla)", Font, labelBrush, 20, 8)
+            For Each contour In shownPattern.Contours.Concat(shownPattern.Holes)
+                Dim points = contour.ToPoints(0.05).Select(Function(v) place(v.X, v.Y)).ToArray()
+                If points.Length >= 3 Then g.DrawPolygon(outline, points)
+            Next
+            For Each line In shownPattern.BendLines
+                g.DrawLine(If(line.IsRolled, rolledPen, If(line.Up, upPen, downPen)), place(line.X1, line.Y1), place(line.X2, line.Y2))
+            Next
+        End Using
     End Sub
 
     Public Sub Display(result As FlatResult, partWidthMm As Double)
@@ -135,6 +163,10 @@ Friend Class BendFlatCanvas
         Dim g = e.Graphics
         g.Clear(BackColor)
         g.SmoothingMode = SmoothingMode.AntiAlias
+        If shownPattern IsNot Nothing AndAlso shownPattern.Contours.Count > 0 Then
+            PaintPattern(g)
+            Return
+        End If
         If shownResult Is Nothing Then Return
         Dim flatLen = CSng(shownResult.FlatLength), stripW = CSng(Math.Max(stripWidthMm, 1))
         Dim areaW = ClientSize.Width - 40.0F, areaH = ClientSize.Height - 70.0F

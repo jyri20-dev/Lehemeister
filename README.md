@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.8.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.9.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -374,3 +374,12 @@ Kontroll: `BendRegression` (sisse ehitatud eksport, operaatorite mahaarvamised, 
 - **Kontrollid:** lühim äär nurga järgi V/(2·cos(β/2)), tööriista väikseim lubatud nurk (Bystronicu `MinBendAngle`), hinnanguline jõud 1,42·Rm·t²/V võrrelduna tööriista lubatud koormusega.
 - **Kinnitused:** `kinnitatud.csv` sai veeru `nurgad` (nt `90|-45`; vanad read = kõik 90°). 90° kinnitused täpsustavad ka teiste nurkade arvutust.
 - Järgmine etapp (pole veel tehtud): painutusjärjekorra ja kokkupõrke simulatsioon tööriistade kontuuridega, STEP-faili sisselugemine.
+
+## Versioon 1.9.0: Painde kontroll — STEP, simulatsioon ja pingi kontroll
+
+- **Ava STEP…:** SolidWorksi vm STEP-fail (üks lehtmetallkeha) loetakse puhtas .NET-is. Profiildetail (kõik painded paralleelsed) täidab äärte tabeli ja arvutus käib nagu käsitsi sisestusel; muu detail (painded eri suundades, valtsitud osa) saab üldise lahtilaotuse. Mõlemal juhul kasutatakse samu Bystronicu tabeli mahaarvamisi. **Salvesta STEP-i lahtilaotus DXF…** kirjutab tegeliku kontuuri ja avad kihile `0` ning painde jooned kihile `BEND`.
+- **Simulatsioon:** ristlõige Bystronicu templi ja matriitsi tegeliku kontuuriga, tala, laud ja tagapiire; sammude esitus; programm otsib kokkupõrgeteta painutusjärjekorra vähima pööramiste arvuga. Kui järjekorda ei ole, on põhjus kirjas ja pilt näitab kokkupõrget.
+- **Pingi kontroll (punane märk):** 320 t, 4100 mm, tööriista lubatud koormus (t/m) ja väikseim nurk Bystronicu andmetest. Puuduvate tonnide arv ja vajalik V-ava on tekstis.
+- **Piirid:** simulatsioon on 2D (sarvi, väljalõikeid, tööriista segmente ei arvesta), kuni 10 painet; tala ja laua laius 100 mm on oletus. STEP: vahetult kõrvuti painded ilma sirge osata ja koonus-/splain-pinnaga kestad annavad vea; üles/alla võib olla BySoftiga peegelpildis; valtsitud osa laotatakse k-teguriga 0,45 ja vajab proovitükki; lahtilaotuse isekattuvust ei kontrollita.
+
+Kontroll: `StepRegression`, `BendSimulationRegression`, `BendRegression`.

@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.1/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.2/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -433,3 +433,8 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 
 - Tabelis on veerg **Sirgelt**: linnuke tähendab, et selle rea mõõt on joonisel antud sirgelt (projektsioon järgmise ääre suunas; viimasel real eelmise ääre suunas), mitte piki kaldäärt. Programm arvutab tegeliku pikkuse = mõõt / cos(nurk) ja näitab seda tulemuse real, üksikasjades ja linnukese kohtspikris. Näide: 20 sirgelt 45° all → 28,28 mm; aste 130 + 20 sirgelt = 150.
 - Kehtib kuni 85° nurgani; arvestus käib samal teravate nurkadeni murdjoonel nagu välismõõdud.
+
+## Versioon 1.12.2: Painde kontroll — arvutatud pikkus lahtris sulgudes
+
+- Sirgelt mõõdetud ja x-ga rea lahtris on arvutatud pikkus sulgudes sisestatud väärtuse järel, nt `20 (23,09)` või `x (134,18)`. Muutmise ajal on lahtris ainult sisestatud väärtus.
+- Tabeli päised on lühemad (Sirge, Nurk, Maha), et need 7 veeruga ära mahuksid; täisnimi on päise kohtspikris.

@@ -86,6 +86,7 @@ Friend Class BendCheckForm
     Private ReadOnly projectionNotes As New List(Of String)
     ' Rea number → arvutatud ääre pikkus (sirgelt mõõdust või x-ist); näidatakse lahtris sulgudes sisestatud väärtuse järel.
     Private ReadOnly computedLengths As New Dictionary(Of Integer, String)
+    Private ReadOnly labelsBox As New CheckBox With {.Text = "Mõõdud peal", .AutoSize = True, .Margin = New Padding(12, 10, 3, 3)}
     Private inputMode As String = "manual"
     Private currentView As String = "3d"
     Private simState As SimulationState = SimulationState.NotRun
@@ -246,7 +247,7 @@ Friend Class BendCheckForm
         Dim fitButton As New Button With {.Text = "Mahuta vaatesse", .AutoSize = True, .Margin = New Padding(16, 3, 3, 3)}
         viewButtons.Controls.Add(view3dButton) : viewButtons.Controls.Add(viewSideButton) : viewButtons.Controls.Add(viewFlatButton) : viewButtons.Controls.Add(viewSimButton)
         viewButtons.Controls.Add(viewProtocolButton)
-        viewButtons.Controls.Add(fitButton) : viewButtons.Controls.Add(sideBySideBox)
+        viewButtons.Controls.Add(fitButton) : viewButtons.Controls.Add(sideBySideBox) : viewButtons.Controls.Add(labelsBox)
         simPanel.Controls.Add(simPrevButton) : simPanel.Controls.Add(simPlayButton) : simPanel.Controls.Add(simNextButton)
         viewButtons.Controls.Add(simPanel)
         Dim sketchDoneButton As New Button With {.Text = "Valmis → tabelisse", .AutoSize = True, .Tag = "primary"}
@@ -340,6 +341,7 @@ Friend Class BendCheckForm
                                         simCanvas.Invalidate()
                                     End Sub
         AddHandler sideBySideBox.CheckedChanged, Sub() UpdateViewArea()
+        AddHandler labelsBox.CheckedChanged, Sub() canvas3D.ShowAllLabels(labelsBox.Checked)
         AddHandler viewArea.Resize, Sub() UpdateViewArea()
         AddHandler manualButton.Click, Sub()
                                            CloseStep()
@@ -356,6 +358,7 @@ Friend Class BendCheckForm
                                              End Sub
         ' Klõps 3D-mudelil või lahtilaotuse paindejoonel valib sama rea tabelis (ja vastupidi, vt HighlightCurrent).
         AddHandler canvas3D.RowPicked, Sub(rowIndex) SelectRow(rowIndex)
+        AddHandler canvas3D.LabelClicked, Sub(onBend, elementIndex) EditDimension(onBend, elementIndex)
         AddHandler flatCanvas.RowPicked, Sub(rowIndex) SelectRow(rowIndex)
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason = CloseReason.UserClosing AndAlso Not ConfirmDiscard("Kas sulgen akna?") Then e.Cancel = True
@@ -825,6 +828,9 @@ Friend Class BendCheckForm
             warningLabel.Text = String.Join(Environment.NewLine, verdict.Problems.Select(Function(w) "✖ " & w).Concat(verdict.Notes.Concat(current.Warnings).Select(Function(w) "⚠ " & w)))
             ShowRowResults(current)
             canvas3D.Display(BendGeometry.BuildMesh(BendGeometry.BuildProfile(current), CDbl(partWidthBox.Value)))
+            ' Mõõdusildid 3D- ja külgvaates: äärel välismõõt, paindel siseraadius, nurk ja mahaarvamine.
+            canvas3D.SetLabels(current.OuterSegments.Select(Function(length) Fmt(length) & " mm").ToArray(),
+                Enumerable.Range(0, current.BendCount).Select(Function(index) "R " & Fmt(current.InnerRadius) & "  ·  " & Fmt(current.Angles(index)) & "°  ·  −" & current.Bends(index).Deduction.ToString("0.00", CultureInfo.CurrentCulture)).ToArray())
             flatCanvas.Display(current, CDbl(partWidthBox.Value))
             HighlightCurrent()
             FillProtocol(BendProtocol.Rows(current, setup, CDbl(partWidthBox.Value)))
@@ -859,6 +865,7 @@ Friend Class BendCheckForm
         warningLabel.Text = ""
         ShowRowResults(Nothing)
         canvas3D.Display(Nothing)
+        canvas3D.SetLabels(Nothing, Nothing)
         flatCanvas.Display(Nothing, 0)
         ClearSimulation("")
         FillProtocol(New List(Of BendProtocolRow))
@@ -967,6 +974,49 @@ Friend Class BendCheckForm
         If totalRow.Visible <> (found >= 0) Then totalRow.Visible = found >= 0
         Return found
     End Function
+
+    ' Klõps mõõdusildil vaates: mõõdu saab lukku panna ja muuta. Lukus mõõdu muutmine kirjutab uue väärtuse tabelisse ja kontuur
+    ' arvutatakse ümber; lukustamata mõõt on ainult vaatamiseks.
+    Private Sub EditDimension(onBend As Boolean, elementIndex As Integer)
+        If Not flangeGrid.Visible OrElse elementIndex < 0 OrElse elementIndex >= flangeGrid.Rows.Count Then Return
+        Dim columnName = If(onBend, "Nurk", "Pikkus")
+        Dim gridRow = flangeGrid.Rows(elementIndex)
+        Dim before = CellText(gridRow, columnName)
+        Dim straight = Not onBend AndAlso TypeOf gridRow.Cells("Sirgelt").Value Is Boolean AndAlso CBool(gridRow.Cells("Sirgelt").Value)
+        Using dialog As New Form With {.Text = If(onBend, "Paine " & (elementIndex + 1).ToString() & ": nurk", "Äär " & (elementIndex + 1).ToString() & ": mõõt"), .FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog, .StartPosition = FormStartPosition.CenterParent, .MinimizeBox = False, .MaximizeBox = False, .ClientSize = New Size(460, 230)}
+            AppTheme.Initialize(dialog)
+            Dim lockBox As New CheckBox With {.Text = "Lukus: selle mõõdu muutmine muudab kontuuri", .AutoSize = True, .Checked = True}
+            Dim valueBox As New TextBox With {.Width = 140, .Text = before}
+            Dim note As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Tag = "muted",
+                .Text = If(onBend, "Paindenurk kraadides sirgest (90 = täisnurk).", If(straight, "Äär on märgitud 'Sirgelt': siin on sirgelt mõõdetud väärtus (mm).", "Ääre pikkus millimeetrites."))}
+            Dim saveButton As New Button With {.Text = "Rakenda", .AutoSize = True, .DialogResult = DialogResult.OK, .Tag = "primary"}
+            Dim cancelEdit As New Button With {.Text = "Loobu", .AutoSize = True, .DialogResult = DialogResult.Cancel}
+            Dim panel As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Padding = New Padding(14)}
+            panel.Controls.Add(note)
+            panel.Controls.Add(valueBox)
+            panel.Controls.Add(lockBox)
+            Dim editButtons As New FlowLayoutPanel With {.AutoSize = True}
+            editButtons.Controls.Add(saveButton) : editButtons.Controls.Add(cancelEdit)
+            panel.Controls.Add(editButtons)
+            dialog.Controls.Add(panel)
+            dialog.AcceptButton = saveButton
+            dialog.CancelButton = cancelEdit
+            AppTheme.Apply(dialog)
+            AddHandler lockBox.CheckedChanged, Sub() valueBox.Enabled = lockBox.Checked
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+            canvas3D.SetLocked(onBend, elementIndex, lockBox.Checked)
+            Dim after = valueBox.Text.Trim()
+            If Not lockBox.Checked OrElse after = before Then Return
+            Dim problem = If(onBend, BendInput.CheckAngle(after), If(BendSolver.IsUnknown(after), Nothing, BendInput.CheckLength(after)))
+            If problem IsNot Nothing Then
+                MessageBox.Show(Me, problem, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+            flangeGrid.EndEdit()
+            ' Lahtri muutmine käivitab sama tee mis käsitsi sisestus: STEP suletakse, tabel märgitakse muudetuks, arvutus uueneb.
+            gridRow.Cells(columnName).Value = after
+        End Using
+    End Sub
 
     Private Sub SelectRow(rowIndex As Integer)
         If Not flangeGrid.Visible OrElse rowIndex < 0 OrElse rowIndex >= flangeGrid.Rows.Count Then Return
@@ -1369,6 +1419,7 @@ Friend Class BendCheckForm
         ShowRowResults(Nothing)
         canvas3D.SetEmptyMessage("STEP-i üldise lahtilaotuse korral 3D-vaadet ei ole. Tulemus on all: tööriistad, PL ja painded.")
         canvas3D.Display(Nothing)
+        canvas3D.SetLabels(Nothing, Nothing)
         flatCanvas.DisplayPattern(pattern)
         ClearSimulation("Simulatsioon töötab profiildetailil (kõik painded paralleelsed).")
         Dim generalRows As New List(Of BendProtocolRow)
@@ -1435,10 +1486,18 @@ Friend Class BendCheckForm
                 simIndex = simPlan.Steps.Count - 1
                 simFraction = 1
             Else
-                simLabel.Text = "Simulatsioon: " & simPlan.Message
-                simLabel.ForeColor = Color.Firebrick
-                simState = SimulationState.Infeasible
-                simNote = simPlan.Message
+                If BendSimulation.RestsOnAssumptions(simPlan) Then
+                    ' Takistab ainult oletuslik pingimõõt (tagapiirde ulatus 600 mm või tala/laua laius 100 mm): ei ole kindel keeld.
+                    simLabel.Text = "Simulatsioon (oletuslik pingimõõt, mõõda pingilt): " & simPlan.Message
+                    simLabel.ForeColor = Color.DarkOrange
+                    simState = SimulationState.NotRun
+                    simNote = "simulatsioon peatus oletusliku pingimõõdu taga: tagapiirde ulatus 600 mm või tala/laua laius 100 mm on mõõtmata"
+                Else
+                    simLabel.Text = "Simulatsioon: " & simPlan.Message
+                    simLabel.ForeColor = Color.Firebrick
+                    simState = SimulationState.Infeasible
+                    simNote = simPlan.Message
+                End If
                 simIndex = simPlan.Steps.Count
                 simFraction = 1
             End If

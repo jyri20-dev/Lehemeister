@@ -74,6 +74,8 @@ Namespace Bending
     End Class
 
     Public Class SimFailure
+        ' True: vähemalt ühe otsaga takistab seda painet ainult oletuslik pingimõõt (tagapiirde ulatus üle GaugeMax või tala/laua laius).
+        Public Property Assumed As Boolean
         Public Property BendIndex As Integer
         Public Property Kind As SimFailureKind
         Public Property Element As SimElement
@@ -131,6 +133,19 @@ Namespace Bending
 
         Private Function Fmt(value As Double) As String
             Return value.ToString("0.#", CultureInfo.InvariantCulture).Replace("."c, ","c)
+        End Function
+
+        ' Kas plaan jäi pooleli AINULT oletuslike pingimõõtude taha: tagapiirde ulatus üle GaugeMax (600 mm on oletus) või kokkupõrge
+        ' tala/lauaga (laius 100 mm on oletus). Sellist tulemust ei tohi näidata kindla keeluna, kuni mõõdud on pingilt mõõtmata.
+        Public Function RestsOnAssumptions(plan As SimulationResult) As Boolean
+            If plan Is Nothing OrElse plan.Feasible OrElse plan.Failures.Count = 0 Then Return False
+            Return plan.Failures.All(Function(f) f.Assumed)
+        End Function
+
+        Private Function OnlyAssumed(check As SimStepCheck) As Boolean
+            If check Is Nothing OrElse check.Ok Then Return False
+            If check.Kind = SimFailureKind.GaugeOutOfRange Then Return check.GaugeDistance > PressBrakeMachine.GaugeMax
+            Return check.Kind = SimFailureKind.Collision AndAlso (check.Element = SimElement.Ram OrElse check.Element = SimElement.Table)
         End Function
 
         Public Function ElementText(element As SimElement) As String
@@ -505,6 +520,7 @@ Namespace Bending
                     End If
                     failure.Kind = shown.Kind : failure.Element = shown.Element : failure.Angle = shown.Angle : failure.Text = shown.Text
                     If hidden.Kind <> shown.Kind OrElse hidden.Element <> shown.Element Then failure.Text &= " Teise otsaga ees: " & hidden.Text
+                    failure.Assumed = OnlyAssumed(same) OrElse OnlyAssumed(other)
                 End If
                 outcome.Failures.Add(failure)
             Next

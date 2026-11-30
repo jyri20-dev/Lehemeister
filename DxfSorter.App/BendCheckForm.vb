@@ -15,6 +15,11 @@ Friend Class BendCheckForm
     Private ReadOnly thicknessBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDown, .Width = 100}
     Private ReadOnly dieBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 240}
     Private ReadOnly punchBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 240}
+    ' Siseraadius: näitab arvutatud raadiust; muutmisel (Enter või lahtrist lahkumine) valitakse selle järgi matriits ja tempel.
+    Private ReadOnly radiusField As New TextBox With {.Width = 110}
+    Private ReadOnly radiusNote As New Label With {.AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted", .Visible = False}
+    Private radiusShown As String = ""
+    Private radiusNoteTools As String = ""
     Private ReadOnly outerOption As New RadioButton With {.Text = "Välismõõdud", .AutoSize = True, .Checked = True}
     Private ReadOnly innerOption As New RadioButton With {.Text = "Sisemõõdud", .AutoSize = True}
     ' Üks rida = üks äär ja sellele järgnev paine (nurk sirgest, suund); viimase rea painet ei kasutata.
@@ -186,6 +191,8 @@ Friend Class BendCheckForm
         setupCard.Controls.Add(Row("Paksus (mm):", thicknessBox))
         setupCard.Controls.Add(Row("Matriits:", dieBox))
         setupCard.Controls.Add(Row("Tempel:", punchBox))
+        setupCard.Controls.Add(Row("Siseraadius (mm):", radiusField))
+        setupCard.Controls.Add(radiusNote)
         Dim widthRow = Row("Painde pikkus (mm):", partWidthBox)
         setupCard.Controls.Add(widthRow)
         setupCard.Controls.Add(suggestButton)
@@ -425,6 +432,13 @@ Friend Class BendCheckForm
         AddHandler thicknessBox.TextChanged, Sub() ToolsChanged()
         AddHandler dieBox.SelectedIndexChanged, Sub() PunchesChanged()
         AddHandler punchBox.SelectedIndexChanged, Sub() Schedule()
+        AddHandler radiusField.Leave, Sub() RadiusEdited()
+        AddHandler radiusField.KeyDown, Sub(sender, e)
+                                            If e.KeyCode = Keys.Enter Then
+                                                e.SuppressKeyPress = True
+                                                RadiusEdited()
+                                            End If
+                                        End Sub
         AddHandler outerOption.CheckedChanged, Sub() Schedule()
         AddHandler innerOption.CheckedChanged, Sub() Schedule()
         AddHandler partWidthBox.ValueChanged, Sub() Schedule()
@@ -828,6 +842,7 @@ Friend Class BendCheckForm
             warningLabel.Text = String.Join(Environment.NewLine, verdict.Problems.Select(Function(w) "✖ " & w).Concat(verdict.Notes.Concat(current.Warnings).Select(Function(w) "⚠ " & w)))
             ShowRowResults(current)
             canvas3D.Display(BendGeometry.BuildMesh(BendGeometry.BuildProfile(current), CDbl(partWidthBox.Value)))
+            ShowRadius(current.InnerRadius)
             ' Mõõdusildid 3D- ja külgvaates: äärel välismõõt, paindel siseraadius, nurk ja mahaarvamine.
             canvas3D.SetLabels(current.OuterSegments.Select(Function(length) Fmt(length) & " mm").ToArray(),
                 Enumerable.Range(0, current.BendCount).Select(Function(index) "R " & Fmt(current.InnerRadius) & "  ·  " & Fmt(current.Angles(index)) & "°  ·  −" & current.Bends(index).Deduction.ToString("0.00", CultureInfo.CurrentCulture)).ToArray())
@@ -994,6 +1009,14 @@ Friend Class BendCheckForm
             Dim panel As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Padding = New Padding(14)}
             panel.Controls.Add(note)
             panel.Controls.Add(valueBox)
+            ' Paindel saab eraldi muuta ka siseraadiust: programm valib selle järgi matriitsi ja templi.
+            Dim radiusBefore = If(onBend AndAlso current IsNot Nothing, Fmt(current.InnerRadius), "")
+            Dim radiusBox As New TextBox With {.Width = 140, .Text = radiusBefore}
+            If onBend Then
+                panel.Controls.Add(New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Tag = "muted", .Margin = New Padding(3, 10, 3, 0),
+                    .Text = "Siseraadius (mm). Raadiuse määravad tööriistad: muutmisel valib programm sobiva matriitsi ja templi. Kõik painded tehakse sama tööriistaga, seega on raadius kõigil sama."})
+                panel.Controls.Add(radiusBox)
+            End If
             panel.Controls.Add(lockBox)
             Dim editButtons As New FlowLayoutPanel With {.AutoSize = True}
             editButtons.Controls.Add(saveButton) : editButtons.Controls.Add(cancelEdit)
@@ -1006,6 +1029,8 @@ Friend Class BendCheckForm
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             canvas3D.SetLocked(onBend, elementIndex, lockBox.Checked)
             Dim after = valueBox.Text.Trim()
+            Dim radiusAfter = radiusBox.Text.Trim()
+            If onBend AndAlso radiusAfter <> radiusBefore AndAlso radiusAfter.Length > 0 Then ApplyRadius(radiusAfter)
             If Not lockBox.Checked OrElse after = before Then Return
             Dim problem = If(onBend, BendInput.CheckAngle(after), If(BendSolver.IsUnknown(after), Nothing, BendInput.CheckLength(after)))
             If problem IsNot Nothing Then
@@ -1016,6 +1041,71 @@ Friend Class BendCheckForm
             ' Lahtri muutmine käivitab sama tee mis käsitsi sisestus: STEP suletakse, tabel märgitakse muudetuks, arvutus uueneb.
             gridRow.Cells(columnName).Value = after
         End Using
+    End Sub
+
+    ' Soovitud siseraadius → matriits ja tempel, kohe ja ilma vaheaknata. Raadiust ei saa vabalt määrata: selle annavad V ja templi
+    ' raadius, seega valitakse lähim paar; lahtri all öeldakse, mis vahetus ja mis raadius tegelikult tuleb.
+    Private Sub ApplyRadius(wanted As String)
+        Dim target As Double
+        If Not BendInput.TryNumber(wanted, target) OrElse Not (target > 0) Then
+            RadiusMessage("Siseraadius '" & wanted & "' ei ole nullist suurem arv.", True)
+            radiusField.Text = radiusShown
+            Return
+        End If
+        Dim dieNow = TryCast(dieBox.SelectedItem, DieChoice), punchNow = TryCast(punchBox.SelectedItem, PunchChoice)
+        Dim choice = BendAdvisor.ForRadius(bystronic, SelectedMaterial(), Thickness(), target, If(dieNow Is Nothing, Nothing, dieNow.Tool), If(punchNow Is Nothing, Nothing, punchNow.Tool))
+        If choice Is Nothing Then
+            RadiusMessage("Selle materjali ja paksusega ei leidnud tööriistapaari: vali materjal ja paksus.", True)
+            radiusField.Text = radiusShown
+            Return
+        End If
+        If choice.DieChanged Then
+            Dim dieItem = dieBox.Items.OfType(Of DieChoice)().FirstOrDefault(Function(c) c.Tool.Name = choice.Die.Name)
+            If dieItem IsNot Nothing Then dieBox.SelectedItem = dieItem
+        End If
+        ' Tempel valitakse alati uuesti: matriitsi vahetus täidab templite loendi uuesti ja võib valiku muuta.
+        Dim punchItem = punchBox.Items.OfType(Of PunchChoice)().FirstOrDefault(Function(c) c.Tool.Name = choice.Punch.Name)
+        If punchItem IsNot Nothing Then punchBox.SelectedItem = punchItem
+        Dim changes As New List(Of String)
+        If choice.DieChanged Then changes.Add("matriits " & choice.Die.Name.Trim())
+        If choice.PunchChanged Then changes.Add("tempel " & choice.Punch.Name.Trim())
+        RadiusMessage(If(changes.Count = 0, "Tööriistad jäid samaks", "Pandud " & String.Join(" ja ", changes)) & "; siseraadius " & Fmt(choice.Radius) & " mm." &
+            If(choice.Exact, "", " Täpselt " & Fmt(target) & " mm meie tööriistadega ei saa: see on lähim.") &
+            If(choice.InTable OrElse changes.Count = 0, "", " Paari Bystronicu tabelis ei ole: mahaarvamine on arvutatud, kontrolli proovipaindega."), Not choice.Exact)
+        radiusNoteTools = ToolsKey()
+        ' Lahtrisse läheb tegelik raadius (ka siis, kui soovitud väärtust täpselt ei saanud).
+        radiusShown = Fmt(choice.Radius)
+        radiusField.Text = radiusShown
+        radiusField.SelectAll()
+        Schedule()
+    End Sub
+
+    Private Sub RadiusEdited()
+        Dim wanted = radiusField.Text.Trim()
+        If wanted.Length = 0 Then
+            radiusField.Text = radiusShown
+        ElseIf wanted <> radiusShown Then
+            ApplyRadius(wanted)
+        End If
+    End Sub
+
+    Private Function ToolsKey() As String
+        Dim dieNow = TryCast(dieBox.SelectedItem, DieChoice), punchNow = TryCast(punchBox.SelectedItem, PunchChoice)
+        Return If(dieNow Is Nothing, "", dieNow.Tool.Name) & "|" & If(punchNow Is Nothing, "", punchNow.Tool.Name)
+    End Function
+
+    Private Sub RadiusMessage(note As String, warn As Boolean)
+        radiusNote.Text = note
+        radiusNote.ForeColor = If(warn, Color.DarkOrange, Color.ForestGreen)
+        radiusNote.Visible = note.Length > 0
+        radiusNoteTools = ""
+    End Sub
+
+    ' Arvutatud raadius lahtrisse (mitte siis, kui kasutaja seal parajasti kirjutab). Selgitus kaob, kui tööriistu on vahepeal käsitsi muudetud.
+    Private Sub ShowRadius(radius As Double)
+        radiusShown = Fmt(radius)
+        If Not radiusField.Focused Then radiusField.Text = radiusShown
+        If radiusNote.Visible AndAlso radiusNoteTools.Length > 0 AndAlso radiusNoteTools <> ToolsKey() Then radiusNote.Visible = False
     End Sub
 
     Private Sub SelectRow(rowIndex As Integer)

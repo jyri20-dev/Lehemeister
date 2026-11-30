@@ -348,6 +348,28 @@ Friend Module StepRegression
         End Try
     End Sub
 
+    ' Sünteetiline avaga Z-profiil faili (Windowsi akna suitsutesti sisend; kliendifaile ei kasutata).
+    Public Sub WriteSample(fileName As String)
+        File.WriteAllText(fileName, SheetStep({30, 50, 40}, {90, -60}, 2, 2, 60, 1, 25, 4))
+    End Sub
+
+    ' Lahtilaotuse vaade ja DXF kasutavad sama FlatPattern-it: DXF-i kontuuride, avade ja painde joonte arv ning piirdekast peavad klappima.
+    Private Sub ViewMatchesDxf(pattern As FlatPattern, label As String)
+        Dim target = StepFlatExport.Export(pattern, folder, "vaade-" & label)
+        Dim document = netDxf.DxfDocument.Load(target)
+        Dim minX = Double.MaxValue, minY = Double.MaxValue, maxX = Double.MinValue, maxY = Double.MinValue
+        For Each polyline In document.Entities.Polylines2D
+            ' Kaartega polüjoone ulatus võetakse tükeldatud punktidest, nagu vaade seda joonistab.
+            For Each vertex In polyline.PolygonalVertexes(64)
+                minX = Math.Min(minX, vertex.X) : maxX = Math.Max(maxX, vertex.X) : minY = Math.Min(minY, vertex.Y) : maxY = Math.Max(maxY, vertex.Y)
+            Next
+        Next
+        Dim closed = document.Entities.Polylines2D.Count() + document.Entities.Circles.Count()
+        Expect(closed = pattern.Contours.Count + pattern.Holes.Count AndAlso document.Entities.Lines.Count() = pattern.BendLines.Count, $"{label}: DXF-is {closed} kontuuri ja {document.Entities.Lines.Count()} painde joont, vaates {pattern.Contours.Count + pattern.Holes.Count} ja {pattern.BendLines.Count}")
+        Expect(Near(maxX - minX, pattern.Width, 0.05) AndAlso Near(maxY - minY, pattern.Height, 0.05) AndAlso Near(minX, 0, 0.05) AndAlso Near(minY, 0, 0.05), $"{label}: DXF-i ulatus {maxX - minX} × {maxY - minY}, vaates {pattern.Width} × {pattern.Height}")
+        Expect(document.Entities.Lines.All(Function(l) l.Layer.Name = StepFlatExport.BendLayer), label & ": painde jooned kihil BEND")
+    End Sub
+
     Private Sub ZProfileWithHole()
         ' Z: sirged osad 30, 50, 40; painded 90° vasakule ja 60° paremale; r 2, t 2, laius 60; ava Ø8 keskmise ääre keskel.
         Dim model = SheetMetalModel.FromStep(StepFile.Parse(SheetStep({30, 50, 40}, {90, -60}, 2, 2, 60, 1, 25, 4)))
@@ -368,6 +390,7 @@ Friend Module StepRegression
         Dim ba1 = Math.PI / 2 * 3, ba2 = Math.PI / 3 * 3
         Dim total = 120 + ba1 + ba2
         Dim pattern = Unfolder.Unfold(model, Unfolder.KFactorAllowance(2, 0.5))
+        ViewMatchesDxf(pattern, "Z-avaga")
         Expect(pattern.IsMerged AndAlso pattern.Contours.Count = 1 AndAlso pattern.Holes.Count = 1, $"Z kontuur: liidetud {pattern.IsMerged}, {pattern.Holes.Count} ava")
         Dim alongX = Near(pattern.Width, total)
         Expect((alongX AndAlso Near(pattern.Height, 60)) OrElse (Near(pattern.Height, total) AndAlso Near(pattern.Width, 60)), $"Z lahtilaotus {pattern.Width} × {pattern.Height}")
@@ -402,6 +425,7 @@ Friend Module StepRegression
         Expect(Near(steppedShop.FlatLength, steppedFlat, 0.01) AndAlso steppedShop.Bends.Count = 1 AndAlso steppedShop.Bends(0).Steps = 5 AndAlso Not Double.IsNaN(steppedShop.Bends(0).Deduction), $"valtsitud osa: profiil {steppedFlat} vs üldine {steppedShop.FlatLength}")
         Dim rolledPattern = Unfolder.Unfold(rolled, Unfolder.KFactorAllowance(3, 0.5))
         Expect(rolledPattern.BendLines.Count = 1 AndAlso rolledPattern.BendLines(0).IsRolled AndAlso Near(Math.Max(rolledPattern.Width, rolledPattern.Height), 100 + Math.PI / 4 * 101.5), "valtsitud osa lahtilaotus")
+        ViewMatchesDxf(rolledPattern, "valtsitud")
     End Sub
 
     Private Sub InchUnits()

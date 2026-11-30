@@ -1,0 +1,244 @@
+Imports System.Globalization
+
+Namespace Bending
+
+    ' Painde kontrolli tabeli sisestus (GitHubi ülesanne #5): ühe lahtri kontroll koos parandusjuhisega ja Excelist kleebitud ridade lugemine.
+    Public Module BendInput
+        ' Ääre pikkuse lahter: Nothing = korras, muidu tekst, mida parandada.
+        Public Function CheckLength(text As String) As String
+            Dim value As Double
+            If String.IsNullOrWhiteSpace(text) Then Return "Sisesta ääre pikkus millimeetrites, nt 50 või 50,5."
+            If Not TryNumber(text, value) Then Return "'" & text.Trim() & "' ei ole arv. Sisesta pikkus millimeetrites, nt 50 või 50,5."
+            If Not (value > 0) Then Return "Ääre pikkus peab olema nullist suurem."
+            If value > 20000 Then Return "Ääre pikkus on liiga suur (üle 20 000 mm)."
+            Return Nothing
+        End Function
+
+        ' Paindenurga lahter (° sirgest): Nothing = korras.
+        Public Function CheckAngle(text As String) As String
+            Dim value As Double
+            If String.IsNullOrWhiteSpace(text) Then Return "Sisesta paindenurk kraadides sirgest, nt 90."
+            If Not TryNumber(text, value) Then Return "'" & text.Trim() & "' ei ole arv. Sisesta nurk kraadides, nt 90 või 45,5."
+            If value < 1 OrElse value > 179 Then Return "Nurk peab olema 1…179° (kõrvalekalle sirgest; 90 = täisnurk)."
+            Return Nothing
+        End Function
+
+        ' Koma ja punkt on mõlemad kümnendkohad; tühikud arvu sees (1 250,5) lubatud.
+        Public Function TryNumber(text As String, ByRef value As Double) As Boolean
+            Dim clean = If(text, "").Trim().Replace(" ", "").Replace(ChrW(160), "").Replace(","c, "."c)
+            Return clean.Length > 0 AndAlso Double.TryParse(clean, NumberStyles.Float, CultureInfo.InvariantCulture, value) AndAlso Double.IsFinite(value)
+        End Function
+
+        ' Lõikelaualt (Excel, tekst): iga rida = äär [nurk] [suund]. Veerud eraldab tabulaator või semikoolon. Nurk puudub → 90; miinusmärgiga
+        ' nurk või suund "alla"/"down"/"dn" → alla. Üks rida mitme arvuga ja ilma veergudeta ("50 100 50") = ääred 90° painetega.
+        ' Päiserida ja tühjad read jäetakse vahele. Vigane lahter annab FormatException-i koos rea numbriga.
+        Public Function ParsePaste(text As String) As List(Of BendFlange)
+            Dim flanges As New List(Of BendFlange)
+            Dim lines = If(text, "").Replace(ControlChars.CrLf, ControlChars.Lf).Replace(ControlChars.Cr, ControlChars.Lf).Split(ControlChars.Lf).Where(Function(l) l.Trim().Length > 0).ToList()
+            If lines.Count = 1 AndAlso Not lines(0).Contains(ControlChars.Tab) AndAlso Not lines(0).Contains(";"c) Then
+                For Each length In BendCalculator.ParseSegments(lines(0))
+                    flanges.Add(New BendFlange With {.Length = length})
+                Next
+                Return flanges
+            End If
+            Dim number = 0
+            For Each line In lines
+                number += 1
+                Dim cells = line.Split(New Char() {ControlChars.Tab, ";"c}).Select(Function(c) c.Trim()).ToArray()
+                Dim length As Double
+                If Not TryNumber(cells(0), length) Then
+                    ' Päis ("Äär", "Pikkus") ainult esimesel real.
+                    If number = 1 Then Continue For
+                    Throw New FormatException("Kleebitud rida " & number.ToString(CultureInfo.InvariantCulture) & ": '" & cells(0) & "' ei ole ääre pikkus.")
+                End If
+                Dim problem = CheckLength(cells(0))
+                If problem IsNot Nothing Then Throw New FormatException("Kleebitud rida " & number.ToString(CultureInfo.InvariantCulture) & ": " & problem)
+                Dim flange As New BendFlange With {.Length = length}
+                If cells.Length > 1 AndAlso cells(1).Length > 0 Then
+                    Dim angle As Double
+                    If Not TryNumber(cells(1), angle) Then Throw New FormatException("Kleebitud rida " & number.ToString(CultureInfo.InvariantCulture) & ": '" & cells(1) & "' ei ole nurk.")
+                    If angle < 0 Then flange.Up = False
+                    flange.BendAngle = Math.Abs(angle)
+                End If
+                If cells.Length > 2 AndAlso cells(2).Length > 0 Then
+                    Dim direction = cells(2).ToLowerInvariant()
+                    If direction.StartsWith("al") OrElse direction.StartsWith("d") OrElse direction = "-" Then flange.Up = False
+                End If
+                flanges.Add(flange)
+            Next
+            Return flanges
+        End Function
+    End Module
+
+    ' Üks painde rida protokollis.
+    Public Class BendProtocolRow
+        Public Property Number As Integer
+        Public Property Angle As Double
+        Public Property Up As Boolean
+        Public Property Deduction As Double
+        Public Property TableDeduction As Double = Double.NaN
+        Public Property Source As String = ""
+        Public Property Detail As String = ""
+        Public Property TonsPerMetre As Double = Double.NaN
+        Public Property RequiredTons As Double = Double.NaN
+        ' Tööriista lubatud koormus (t/m); NaN, kui Bystronicu andmetes puudub.
+        Public Property LimitTonsPerMetre As Double = Double.NaN
+        Public Property Allowed As Boolean = True
+    End Class
+
+    ' Paindeprotokoll: painde kaupa nurk, mahaarvamine, allikas ja koormus; tekstina kopeeritav (tabulaatoriga, kleepub Excelisse).
+    Public Module BendProtocol
+        Public Function Rows(result As FlatResult, setup As BendSetup, bendLengthMm As Double) As List(Of BendProtocolRow)
+            Dim list As New List(Of BendProtocolRow)
+            If result Is Nothing OrElse setup Is Nothing Then Return list
+            Dim limit = Math.Min(If(setup.Die IsNot Nothing AndAlso setup.Die.MaxLoad > 0, setup.Die.MaxLoad, Double.MaxValue), If(setup.Punch IsNot Nothing AndAlso setup.Punch.MaxLoad > 0, setup.Punch.MaxLoad, Double.MaxValue))
+            For i = 0 To result.BendCount - 1
+                Dim row As New BendProtocolRow With {.Number = i + 1, .Angle = result.Angles(i), .Up = result.Ups(i), .Deduction = result.Bends(i).Deduction,
+                    .Source = BendCalculator.SourceText(result.Bends(i).Source), .Detail = If(result.Bends(i).Detail, ""), .TonsPerMetre = result.TonsPerMetre}
+                If result.TableValues IsNot Nothing AndAlso i < result.TableValues.Length AndAlso result.TableValues(i) IsNot Nothing Then row.TableDeduction = result.TableValues(i).Deduction
+                If Not Double.IsNaN(result.TonsPerMetre) Then row.RequiredTons = result.TonsPerMetre * bendLengthMm / 1000
+                If limit < Double.MaxValue Then row.LimitTonsPerMetre = limit
+                Dim sharpest = 180 - row.Angle
+                row.Allowed = Not (row.RequiredTons > BendCalculator.MachineTons) AndAlso Not (row.TonsPerMetre > limit) AndAlso bendLengthMm <= BendCalculator.MachineLengthMm AndAlso
+                    Not (setup.Die IsNot Nothing AndAlso setup.Die.MinBendAngle > 0 AndAlso sharpest < setup.Die.MinBendAngle - 0.01) AndAlso
+                    Not (setup.Punch IsNot Nothing AndAlso setup.Punch.MinBendAngle > 0 AndAlso sharpest < setup.Punch.MinBendAngle - 0.01)
+                list.Add(row)
+            Next
+            Return list
+        End Function
+
+        Public ReadOnly Headers As String() = {"Paine", "Nurk °", "Suund", "Mahaarv. mm", "Tabelis mm", "Allikas", "Jõud t/m", "Lubatud t/m", "Jõud t", "Lubatud"}
+
+        Public Function Cells(row As BendProtocolRow) As String()
+            Dim culture = CultureInfo.CurrentCulture
+            Return New String() {row.Number.ToString(culture), row.Angle.ToString("0.##", culture), If(row.Up, "Üles", "Alla"), If(Double.IsNaN(row.Deduction), "", row.Deduction.ToString("0.00", culture)),
+                If(Double.IsNaN(row.TableDeduction), "", row.TableDeduction.ToString("0.00", culture)), row.Source,
+                If(Double.IsNaN(row.TonsPerMetre), "", row.TonsPerMetre.ToString("0.#", culture)), If(Double.IsNaN(row.LimitTonsPerMetre), "", row.LimitTonsPerMetre.ToString("0.#", culture)),
+                If(Double.IsNaN(row.RequiredTons), "", row.RequiredTons.ToString("0.#", culture)), If(row.Allowed, "jah", "EI")}
+        End Function
+
+        Public Function ToText(rows As IEnumerable(Of BendProtocolRow)) As String
+            Dim lines As New List(Of String) From {String.Join(ControlChars.Tab, Headers)}
+            lines.AddRange(rows.Select(Function(r) String.Join(ControlChars.Tab, Cells(r))))
+            Return String.Join(Environment.NewLine, lines)
+        End Function
+    End Module
+
+    ' Üks soovitatud tööriistapaar.
+    Public Class ToolSuggestion
+        Public Property Die As DieTool
+        Public Property Punch As PunchTool
+        Public Property InTable As Boolean
+        Public Property TonsPerMetre As Double
+        Public Property LimitTonsPerMetre As Double = Double.NaN
+        Public Property RequiredTons As Double
+        Public Property FlatLength As Double
+        Public Property Note As String = ""
+    End Class
+
+    ' Sobivad matriitsi ja templi paarid Bystronicu piirangute järgi (pink 320 t / 4100 mm, tööriista lubatud koormus ja väikseim nurk).
+    ' Järjestus: tabelis olev paar enne, siis V lähim 8 × paksusele, siis suurem koormuse varu. Valtsimistööriistad (R900) jäetakse välja.
+    Public Module BendAdvisor
+        Public Function Suggest(data As BystronicData, material As BendMaterial, thickness As Double, flanges As IList(Of BendFlange), mode As DimensionMode, bendLengthMm As Double, Optional maxCount As Integer = 8) As List(Of ToolSuggestion)
+            Dim found As New List(Of ToolSuggestion)
+            If data Is Nothing OrElse material Is Nothing OrElse Not (thickness > 0) OrElse flanges Is Nothing OrElse flanges.Count < 2 Then Return found
+            For Each die In data.Dies
+                ' Mõistlik V: 5…14 × paksus (tabelis olev V on alati lubatud).
+                Dim dieInTable = material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, thickness, 0.001))
+                If Not dieInTable AndAlso (die.OpeningWidth < 5 * thickness OrElse die.OpeningWidth > 14 * thickness) Then Continue For
+                For Each punch In data.Punches
+                    If punch.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase) Then Continue For
+                    Dim setup As New BendSetup With {.Material = material, .Thickness = thickness, .Die = die, .Punch = punch}
+                    If BendCalculator.Validate(flanges, setup) IsNot Nothing Then Continue For
+                    Dim result As FlatResult
+                    Try
+                        result = BendCalculator.Calculate(flanges, mode, setup)
+                    Catch ex As FormatException
+                        Continue For
+                    End Try
+                    Dim verdict = BendCalculator.CheckMachine(result, setup, bendLengthMm)
+                    If Not verdict.CanBend OrElse Double.IsNaN(result.TonsPerMetre) Then Continue For
+                    Dim limit = Math.Min(If(die.MaxLoad > 0, die.MaxLoad, Double.MaxValue), If(punch.MaxLoad > 0, punch.MaxLoad, Double.MaxValue))
+                    Dim pairInTable = dieInTable AndAlso material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, thickness, 0.001) AndAlso BystronicData.Same(x.PunchRadius, punch.Radius))
+                    found.Add(New ToolSuggestion With {.Die = die, .Punch = punch, .InTable = pairInTable, .TonsPerMetre = result.TonsPerMetre, .RequiredTons = verdict.RequiredTons, .FlatLength = result.FlatLength,
+                        .LimitTonsPerMetre = If(limit < Double.MaxValue, limit, Double.NaN),
+                        .Note = If(pairInTable, "mahaarvamine Bystronicu tabelist", If(dieInTable, "matriits tabelis, templi raadius erineb", "tabelis puudub: arvutatud valemiga"))})
+                Next
+            Next
+            ' Sama matriitsi kohta jäetakse kuni kaks templit, et nimekiri ei oleks ühe V kordus.
+            Dim ranked = found.OrderByDescending(Function(s) s.InTable).ThenBy(Function(s) Math.Abs(s.Die.OpeningWidth - 8 * thickness)).
+                ThenBy(Function(s) If(Double.IsNaN(s.LimitTonsPerMetre), 0, s.TonsPerMetre / s.LimitTonsPerMetre)).ThenBy(Function(s) s.Die.Name, StringComparer.Ordinal).ThenBy(Function(s) s.Punch.Name, StringComparer.Ordinal).ToList()
+            Dim picked As New List(Of ToolSuggestion)
+            For Each suggestion In ranked
+                If picked.Where(Function(p) p.Die Is suggestion.Die).Count() >= 2 Then Continue For
+                picked.Add(suggestion)
+                If picked.Count >= maxCount Then Exit For
+            Next
+            Return picked
+        End Function
+    End Module
+
+    ' Painde kontrolli akna meelespeetavad seaded (asukoht, suurus, viimane töökaust, vaated). Fail: võti=väärtus ridadena.
+    Public Class BendWindowSettings
+        Public Property Left As Integer = Integer.MinValue
+        Public Property Top As Integer = Integer.MinValue
+        Public Property Width As Integer
+        Public Property Height As Integer
+        Public Property Maximized As Boolean
+        Public Property SideBySide As Boolean = True
+        Public Property DetailsOpen As Boolean
+        Public Property LastFolder As String = ""
+
+        Public ReadOnly Property HasBounds As Boolean
+            Get
+                Return Left <> Integer.MinValue AndAlso Top <> Integer.MinValue AndAlso Width >= 600 AndAlso Height >= 400
+            End Get
+        End Property
+
+        Public Function ToText() As String
+            Return String.Join(Environment.NewLine, New String() {"left=" & Left.ToString(CultureInfo.InvariantCulture), "top=" & Top.ToString(CultureInfo.InvariantCulture), "width=" & Width.ToString(CultureInfo.InvariantCulture),
+                "height=" & Height.ToString(CultureInfo.InvariantCulture), "maximized=" & If(Maximized, "1", "0"), "sidebyside=" & If(SideBySide, "1", "0"), "details=" & If(DetailsOpen, "1", "0"), "folder=" & If(LastFolder, "")})
+        End Function
+
+        ' Vigane või puuduv rida jätab vaikeväärtuse; kunagi ei viska.
+        Public Shared Function Parse(text As String) As BendWindowSettings
+            Dim settings As New BendWindowSettings
+            For Each line In If(text, "").Split(New Char() {ControlChars.Cr, ControlChars.Lf}, StringSplitOptions.RemoveEmptyEntries)
+                Dim split = line.IndexOf("="c)
+                If split <= 0 Then Continue For
+                Dim key = line.Substring(0, split).Trim().ToLowerInvariant(), value = line.Substring(split + 1).Trim()
+                Dim number As Integer
+                Dim isNumber = Integer.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, number)
+                Select Case key
+                    Case "left" : If isNumber Then settings.Left = number
+                    Case "top" : If isNumber Then settings.Top = number
+                    Case "width" : If isNumber Then settings.Width = number
+                    Case "height" : If isNumber Then settings.Height = number
+                    Case "maximized" : settings.Maximized = value = "1"
+                    Case "sidebyside" : settings.SideBySide = value <> "0"
+                    Case "details" : settings.DetailsOpen = value = "1"
+                    Case "folder" : settings.LastFolder = value
+                End Select
+            Next
+            Return settings
+        End Function
+
+        Public Shared Function Load(fileName As String) As BendWindowSettings
+            Try
+                If IO.File.Exists(fileName) Then Return Parse(IO.File.ReadAllText(fileName))
+            Catch ex As IO.IOException
+            Catch ex As UnauthorizedAccessException
+            End Try
+            Return New BendWindowSettings
+        End Function
+
+        Public Sub Save(fileName As String)
+            Try
+                IO.Directory.CreateDirectory(IO.Path.GetDirectoryName(fileName))
+                IO.File.WriteAllText(fileName, ToText())
+            Catch ex As IO.IOException
+            Catch ex As UnauthorizedAccessException
+            End Try
+        End Sub
+    End Class
+End Namespace

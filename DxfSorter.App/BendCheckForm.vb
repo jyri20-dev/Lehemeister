@@ -13,8 +13,8 @@ Friend Class BendCheckForm
 
     Private ReadOnly materialBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 220}
     Private ReadOnly thicknessBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDown, .Width = 100}
-    Private ReadOnly dieBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 260}
-    Private ReadOnly punchBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 260}
+    Private ReadOnly dieBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 240}
+    Private ReadOnly punchBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 240}
     Private ReadOnly outerOption As New RadioButton With {.Text = "Välismõõdud", .AutoSize = True, .Checked = True}
     Private ReadOnly innerOption As New RadioButton With {.Text = "Sisemõõdud", .AutoSize = True}
     ' Üks rida = üks äär ja sellele järgnev paine (nurk sirgest, suund); viimase rea painet ei kasutata.
@@ -55,7 +55,7 @@ Friend Class BendCheckForm
     Private ReadOnly manualControls As New List(Of Control)
     ' Ainult käsitsi sisestuse juurde kuuluvad osad (mõõtude liik, mallid).
     Private ReadOnly manualOnly As New List(Of Control)
-    Private ReadOnly manualButton As New Button With {.Text = "Sisesta mõõdud", .AutoSize = True}
+    Private ReadOnly manualButton As New Button With {.Text = "Mõõdud", .AutoSize = True}
     Private ReadOnly sketchButton As New Button With {.Text = "✎ Joonista", .AutoSize = True}
     Private ReadOnly sketchHint As New Label With {.Text = "Joonista profiil paremal külgvaates ja vajuta 'Valmis → tabelisse'. Täpsed mõõdud kirjuta seejärel tabelisse.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted", .Visible = False}
     Private ReadOnly view3dButton As New Button With {.Text = "3D", .AutoSize = True}
@@ -67,6 +67,8 @@ Friend Class BendCheckForm
     Private ReadOnly mainView As New Panel With {.Dock = DockStyle.Fill}
     Private ReadOnly exportInfo As New Label With {.AutoSize = True, .MaximumSize = New Size(300, 0), .Tag = "muted"}
     Private ReadOnly openFolderButton As New Button With {.Text = "Ava kaust", .AutoSize = True, .Visible = False}
+    Private ReadOnly detailsToggle As New Button With {.Text = "Näita üksikasju ▾", .AutoSize = True}
+    Private ReadOnly detailsBody As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .Visible = False}
     Private inputMode As String = "manual"
     Private currentView As String = "3d"
     Private simState As SimulationState = SimulationState.NotRun
@@ -131,8 +133,8 @@ Friend Class BendCheckForm
         Dim leftPanel As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
 
         Dim detailCard = Card("1. Detail")
-        detailCard.Controls.Add(New Label With {.Text = "Kust detail tuleb?", .AutoSize = True, .Tag = "muted"})
-        Dim inputRow As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
+        detailCard.Controls.Add(New Label With {.Text = "Kust detail tuleb? Ava STEP-fail, sisesta mõõdud või joonista profiil.", .AutoSize = True, .MaximumSize = New Size(412, 0), .Tag = "muted"})
+        Dim inputRow As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .MaximumSize = New Size(412, 0)}
         inputRow.Controls.Add(stepOpenButton) : inputRow.Controls.Add(manualButton) : inputRow.Controls.Add(sketchButton)
         detailCard.Controls.Add(inputRow)
         detailCard.Controls.Add(stepLabel)
@@ -143,7 +145,7 @@ Friend Class BendCheckForm
         Dim modes As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
         modes.Controls.Add(outerOption) : modes.Controls.Add(innerOption)
         detailCard.Controls.Add(modes)
-        Dim presets As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
+        Dim presets As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .MaximumSize = New Size(412, 0)}
         presets.Controls.Add(New Label With {.Text = "Mall:", .AutoSize = True, .Margin = New Padding(0, 8, 6, 0)})
         For Each preset In New(Caption As String, Values As Double())() {("L", New Double() {50, 90, 50}), ("U", New Double() {50, 90, 100, 90, 50}), ("Z", New Double() {50, 90, 100, -90, 50}), ("Kübar", New Double() {30, 90, 50, -90, 100, -90, 50, 90, 30})}
             Dim presetButton As New Button With {.Text = preset.Caption, .AutoSize = True}
@@ -159,39 +161,50 @@ Friend Class BendCheckForm
         detailCard.Controls.Add(Row("Detaili nimi:", nameBox))
         leftPanel.Controls.Add(detailCard)
 
-        Dim setupCard = Card("2. Seadistus")
+        Dim setupCard = Card("3. Seadistus")
         setupCard.Controls.Add(Row("Materjal:", materialBox))
         setupCard.Controls.Add(Row("Paksus (mm):", thicknessBox))
         setupCard.Controls.Add(Row("Matriits:", dieBox))
         setupCard.Controls.Add(Row("Tempel:", punchBox))
         Dim widthRow = Row("Painde pikkus (mm):", partWidthBox)
         setupCard.Controls.Add(widthRow)
-        leftPanel.Controls.Add(setupCard)
 
-        Dim bendCard = Card("3. Painded")
-        For Each column In New String()() {New String() {"Nr", "Nr"}, New String() {"Pikkus", "Äär (mm)"}, New String() {"Nurk", "Paine (°)"}}
+        Dim bendCard = Card("2. Painded")
+        For Each column In New String()() {New String() {"Nr", "Nr"}, New String() {"Pikkus", "Äär mm"}, New String() {"Nurk", "Nurk °"}}
             flangeGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column(0), .HeaderText = column(1), .SortMode = DataGridViewColumnSortMode.NotSortable})
         Next
         Dim directionColumn As New DataGridViewComboBoxColumn With {.Name = "Suund", .HeaderText = "Suund", .FlatStyle = FlatStyle.Flat}
         directionColumn.Items.Add("Üles") : directionColumn.Items.Add("Alla")
         flangeGrid.Columns.Add(directionColumn)
-        flangeGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Mahaarv", .HeaderText = "Mahaarv. (mm)", .ReadOnly = True, .SortMode = DataGridViewColumnSortMode.NotSortable})
+        flangeGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Mahaarv", .HeaderText = "Mahaarv.", .ReadOnly = True, .SortMode = DataGridViewColumnSortMode.NotSortable})
         flangeGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Allikas", .HeaderText = "Allikas", .ReadOnly = True, .SortMode = DataGridViewColumnSortMode.NotSortable})
         flangeGrid.Columns("Nr").ReadOnly = True
         flangeGrid.Columns("Nr").FillWeight = 30 : flangeGrid.Columns("Pikkus").FillWeight = 70 : flangeGrid.Columns("Nurk").FillWeight = 65
         flangeGrid.Columns("Suund").FillWeight = 65 : flangeGrid.Columns("Mahaarv").FillWeight = 75 : flangeGrid.Columns("Allikas").FillWeight = 100
-        Dim gridHint As New Label With {.Text = "Üks rida = äär ja sellele järgnev paine. Nurk on sirgest (90 = täisnurk, nagu joonisel 'UP 90°').", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted"}
+        Dim gridHint As New Label With {.Text = "Üks rida = äär (mm) ja sellele järgnev paine. Nurk on sirgest: 90 = täisnurk.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted"}
         bendCard.Controls.Add(gridHint)
         bendCard.Controls.Add(flangeGrid)
         Dim rowButtons As New FlowLayoutPanel With {.AutoSize = True}
         rowButtons.Controls.Add(addRowButton) : rowButtons.Controls.Add(removeRowButton)
         bendCard.Controls.Add(rowButtons)
         manualControls.Add(gridHint) : manualControls.Add(flangeGrid) : manualControls.Add(rowButtons) : manualControls.Add(widthRow)
-        bendCard.Controls.Add(detailLabel)
-        bendCard.Controls.Add(warningLabel)
-        bendCard.Controls.Add(verifyButton)
-        bendCard.Controls.Add(sourceLabel)
+        ' Järjekord: detail → selle painded (tabel kohe sisendi all, alati näha) → seadistus.
         leftPanel.Controls.Add(bendCard)
+        leftPanel.Controls.Add(setupCard)
+        ' Arvutuse üksikasjad ja hoiatused eraldi plokis kõige all, et tabel ja seadistus püsiksid üleval.
+        ' Vaikimisi peidus: nupp avab ja sulgeb; nupul on hoiatuste arv, et oleks näha, kas tasub avada.
+        Dim detailsCard = Card("4. Üksikasjad ja hoiatused")
+        detailsCard.Controls.Add(detailsToggle)
+        detailsBody.Controls.Add(detailLabel)
+        detailsBody.Controls.Add(warningLabel)
+        detailsBody.Controls.Add(verifyButton)
+        detailsBody.Controls.Add(sourceLabel)
+        detailsCard.Controls.Add(detailsBody)
+        leftPanel.Controls.Add(detailsCard)
+        AddHandler detailsToggle.Click, Sub()
+                                            detailsBody.Visible = Not detailsBody.Visible
+                                            UpdateDetailsToggle()
+                                        End Sub
         layout.Controls.Add(leftPanel, 0, 0)
 
         ' ---- Parem pool: vaated (suurim osa aknast) ja all alati nähtav otsus + eksport ----
@@ -256,6 +269,11 @@ Friend Class BendCheckForm
         flatCanvas.BackColor = Color.White
         ' AppTheme seab tabelile terve rea valiku; sisestuseks on vaja lahtri valikut.
         flangeGrid.SelectionMode = DataGridViewSelectionMode.CellSelect
+        ' Päised ühel real (kahele reale murdudes lõigati need ära).
+        flangeGrid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False
+        flangeGrid.ColumnHeadersDefaultCellStyle.Font = New Font("Segoe UI", 9.5F, FontStyle.Bold)
+        flangeGrid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing
+        flangeGrid.ScrollBars = ScrollBars.Vertical
         flangeGrid.ReadOnly = False
         flangeGrid.Columns("Nr").ReadOnly = True : flangeGrid.Columns("Mahaarv").ReadOnly = True : flangeGrid.Columns("Allikas").ReadOnly = True
         SetRows(New Double() {50, 90, 100, 90, 50})
@@ -386,7 +404,17 @@ Friend Class BendCheckForm
         End If
     End Sub
 
+    ' Üksikasjade nupu tekst: avatud/suletud ja mitu keeldu (✖) ning hoiatust (⚠) seal on.
+    Private Sub UpdateDetailsToggle()
+        Dim lines = warningLabel.Text.Split(New String() {Environment.NewLine}, StringSplitOptions.RemoveEmptyEntries)
+        Dim blocks = lines.Where(Function(line) line.StartsWith("✖")).Count()
+        Dim notes = lines.Where(Function(line) line.StartsWith("⚠")).Count()
+        Dim counts = If(blocks > 0, "   ✖ " & blocks.ToString(), "") & If(notes > 0, "   ⚠ " & notes.ToString(), "")
+        detailsToggle.Text = If(detailsBody.Visible, "Peida üksikasjad ▴", "Näita üksikasju ▾") & counts
+    End Sub
+
     Private Sub ShowStatus(status As BendCheckStatus)
+        UpdateDetailsToggle()
         summaryVerdict.Text = status.ToString()
         Select Case status.State
             Case BendCheckState.Passed
@@ -421,7 +449,7 @@ Friend Class BendCheckForm
 
     Private Shared Function Row(caption As String, control As Control) As Control
         Dim panel As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Margin = New Padding(0, 4, 0, 0)}
-        panel.Controls.Add(New Label With {.Text = caption, .AutoSize = False, .Width = 130, .Margin = New Padding(0, 6, 6, 0)})
+        panel.Controls.Add(New Label With {.Text = caption, .AutoSize = False, .Width = 150, .Margin = New Padding(0, 6, 6, 0)})
         panel.Controls.Add(control)
         Return panel
     End Function
@@ -484,6 +512,13 @@ Friend Class BendCheckForm
             OrderByDescending(Function(c) c.InTable).ThenBy(Function(c) c.Tool.OpeningWidth).ThenBy(Function(c) c.Tool.Name).ToList()
         For Each choice In choices : dieBox.Items.Add(choice) : Next
         Dim keep = If(previous Is Nothing, Nothing, choices.FirstOrDefault(Function(c) c.Tool.Name = previous.Tool.Name))
+        ' Eelmine matriits jääb ainult siis, kui see uue paksusega sobib: on tabelis või V on vahemikus 5…14 × paksus.
+        ' Muidu valitakse tabelis olev (või selle puudumisel ükskõik milline) matriits, mille V on lähim 8 × paksusele.
+        If keep IsNot Nothing AndAlso t > 0 AndAlso Not keep.InTable AndAlso (choices.Any(Function(c) c.InTable) OrElse keep.Tool.OpeningWidth < 5 * t OrElse keep.Tool.OpeningWidth > 14 * t) Then keep = Nothing
+        If keep Is Nothing AndAlso t > 0 Then
+            Dim pool = If(choices.Any(Function(c) c.InTable), choices.Where(Function(c) c.InTable).ToList(), choices)
+            keep = pool.OrderBy(Function(c) Math.Abs(c.Tool.OpeningWidth - 8 * t)).ThenBy(Function(c) c.Tool.Name.Length).FirstOrDefault()
+        End If
         filling = False
         dieBox.SelectedItem = If(keep, choices.FirstOrDefault())
         PunchesChanged()
@@ -499,7 +534,7 @@ Friend Class BendCheckForm
         filling = True
         punchBox.Items.Clear()
         Dim choices = bystronic.Punches.Select(Function(p) New PunchChoice With {.Tool = p, .InTable = die IsNot Nothing AndAlso material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.Tool.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, t, 0.001) AndAlso BystronicData.Same(x.PunchRadius, p.Radius))}).
-            OrderByDescending(Function(c) c.InTable).ThenBy(Function(c) c.Tool.Radius).ThenBy(Function(c) c.Tool.Name).ToList()
+            OrderByDescending(Function(c) c.InTable).ThenBy(Function(c) If(c.Tool.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase), 1, 0)).ThenBy(Function(c) c.Tool.Radius).ThenBy(Function(c) c.Tool.Name).ToList()
         For Each choice In choices : punchBox.Items.Add(choice) : Next
         Dim keep = If(previous Is Nothing, Nothing, choices.FirstOrDefault(Function(c) c.Tool.Name = previous.Tool.Name AndAlso c.InTable = previous.InTable))
         If keep Is Nothing AndAlso previous IsNot Nothing Then keep = choices.FirstOrDefault(Function(c) c.Tool.Name = previous.Tool.Name AndAlso c.InTable)
@@ -564,6 +599,15 @@ Friend Class BendCheckForm
             gridRow.Cells("Suund").Style.BackColor = If(lastRow, Color.Gainsboro, Color.Empty)
             gridRow.Cells("Suund").Style.ForeColor = If(lastRow, Color.Gainsboro, Color.Empty)
         Next
+        FitGridHeight()
+    End Sub
+
+    ' Tabel on täpselt ridade kõrgune (3…10 rida; rohkem ridu → kerimisriba), et selle alla ei jääks tühja auku.
+    Private Sub FitGridHeight()
+        Dim rowHeight = If(flangeGrid.Rows.Count > 0, flangeGrid.Rows(0).Height, flangeGrid.RowTemplate.Height)
+        Dim shown = Math.Min(Math.Max(flangeGrid.Rows.Count, 3), 10)
+        Dim wanted = flangeGrid.ColumnHeadersHeight + shown * rowHeight + 4
+        If flangeGrid.Height <> wanted Then flangeGrid.Height = wanted
     End Sub
 
     Private Shared Function CellText(gridRow As DataGridViewRow, columnName As String) As String
@@ -692,6 +736,8 @@ Friend Class BendCheckForm
         summaryFlat.Text = flatText
         summaryFlat.ForeColor = ForeColor
         ShowStatus(BendStatus.Decide(canBend, problems, simState, simNote))
+        ' Kui simulatsiooni põhjus on juba otsuse real, siis seda teist korda ei näidata.
+        simLabel.Visible = Not (canBend AndAlso simState = SimulationState.Infeasible)
     End Sub
 
     Private Sub ShowManualInput(visible As Boolean)
@@ -828,7 +874,7 @@ Friend Class BendCheckForm
             machineLabel.Text = "Pink 320 t / 4100 mm: saab painutada" & If(Double.IsNaN(stepShop.MaxTons), "", " (suurim paine ≈ " & stepShop.MaxTons.ToString("0", CultureInfo.CurrentCulture) & " t)")
             machineLabel.ForeColor = Color.ForestGreen
         Else
-            machineLabel.Text = "Pink 320 t / 4100 mm: ei saa painutada (" & stepShop.Problems.Count.ToString() & " põhjust, vt vasakul 3. Painded)"
+            machineLabel.Text = "Pink 320 t / 4100 mm: ei saa painutada (" & stepShop.Problems.Count.ToString() & " põhjust, vt vasakul 4. Üksikasjad)"
             machineLabel.ForeColor = Color.Firebrick
         End If
         Dim lines As New List(Of String)

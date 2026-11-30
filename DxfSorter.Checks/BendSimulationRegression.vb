@@ -128,6 +128,10 @@ Friend Module BendSimulationRegression
     End Sub
 
     Private Sub SimpleProfiles()
+        ' 85° tempel (P02R-175) ja väike V6: 90° paine ei tohi olla "kokkupõrge" ainult 3° ülepainutuse pärast (leht toetub templi küljele).
+        Dim sharpPunch = Make(New Double() {50, 100, 50}, New Boolean() {True, True}, "P02R-175", 90, "V06-30")
+        Dim sharpPlan = BendSimulation.FindOrder(sharpPunch, Tools("P02R-175", "V06-30"))
+        Expect(sharpPlan.Feasible AndAlso sharpPlan.Order.Length = 2, "U 85° templiga V6-s: " & sharpPlan.Message)
         ' L: üks samm, pööramisi ei ole; tagapiire = pinnalaotuse kaugus paindejoonest servani.
         Dim l = Make(New Double() {50, 50}, New Boolean() {True}, Straight)
         Dim plan = BendSimulation.FindOrder(l, Tools(Straight))

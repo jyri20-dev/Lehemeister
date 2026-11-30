@@ -86,6 +86,7 @@ Friend Class BendCheckForm
     Private ReadOnly projectionNotes As New List(Of String)
     ' Rea number → arvutatud ääre pikkus (sirgelt mõõdust või x-ist); näidatakse lahtris sulgudes sisestatud väärtuse järel.
     Private ReadOnly computedLengths As New Dictionary(Of Integer, String)
+    Private ReadOnly labelsBox As New CheckBox With {.Text = "Mõõdud peal", .AutoSize = True, .Margin = New Padding(12, 10, 3, 3)}
     Private inputMode As String = "manual"
     Private currentView As String = "3d"
     Private simState As SimulationState = SimulationState.NotRun
@@ -246,7 +247,7 @@ Friend Class BendCheckForm
         Dim fitButton As New Button With {.Text = "Mahuta vaatesse", .AutoSize = True, .Margin = New Padding(16, 3, 3, 3)}
         viewButtons.Controls.Add(view3dButton) : viewButtons.Controls.Add(viewSideButton) : viewButtons.Controls.Add(viewFlatButton) : viewButtons.Controls.Add(viewSimButton)
         viewButtons.Controls.Add(viewProtocolButton)
-        viewButtons.Controls.Add(fitButton) : viewButtons.Controls.Add(sideBySideBox)
+        viewButtons.Controls.Add(fitButton) : viewButtons.Controls.Add(sideBySideBox) : viewButtons.Controls.Add(labelsBox)
         simPanel.Controls.Add(simPrevButton) : simPanel.Controls.Add(simPlayButton) : simPanel.Controls.Add(simNextButton)
         viewButtons.Controls.Add(simPanel)
         Dim sketchDoneButton As New Button With {.Text = "Valmis → tabelisse", .AutoSize = True, .Tag = "primary"}
@@ -340,6 +341,7 @@ Friend Class BendCheckForm
                                         simCanvas.Invalidate()
                                     End Sub
         AddHandler sideBySideBox.CheckedChanged, Sub() UpdateViewArea()
+        AddHandler labelsBox.CheckedChanged, Sub() canvas3D.ShowAllLabels(labelsBox.Checked)
         AddHandler viewArea.Resize, Sub() UpdateViewArea()
         AddHandler manualButton.Click, Sub()
                                            CloseStep()
@@ -825,6 +827,9 @@ Friend Class BendCheckForm
             warningLabel.Text = String.Join(Environment.NewLine, verdict.Problems.Select(Function(w) "✖ " & w).Concat(verdict.Notes.Concat(current.Warnings).Select(Function(w) "⚠ " & w)))
             ShowRowResults(current)
             canvas3D.Display(BendGeometry.BuildMesh(BendGeometry.BuildProfile(current), CDbl(partWidthBox.Value)))
+            ' Mõõdusildid 3D- ja külgvaates: äärel välismõõt, paindel siseraadius, nurk ja mahaarvamine.
+            canvas3D.SetLabels(current.OuterSegments.Select(Function(length) Fmt(length) & " mm").ToArray(),
+                Enumerable.Range(0, current.BendCount).Select(Function(index) "R " & Fmt(current.InnerRadius) & "  ·  " & Fmt(current.Angles(index)) & "°  ·  −" & current.Bends(index).Deduction.ToString("0.00", CultureInfo.CurrentCulture)).ToArray())
             flatCanvas.Display(current, CDbl(partWidthBox.Value))
             HighlightCurrent()
             FillProtocol(BendProtocol.Rows(current, setup, CDbl(partWidthBox.Value)))
@@ -859,6 +864,7 @@ Friend Class BendCheckForm
         warningLabel.Text = ""
         ShowRowResults(Nothing)
         canvas3D.Display(Nothing)
+        canvas3D.SetLabels(Nothing, Nothing)
         flatCanvas.Display(Nothing, 0)
         ClearSimulation("")
         FillProtocol(New List(Of BendProtocolRow))
@@ -1369,6 +1375,7 @@ Friend Class BendCheckForm
         ShowRowResults(Nothing)
         canvas3D.SetEmptyMessage("STEP-i üldise lahtilaotuse korral 3D-vaadet ei ole. Tulemus on all: tööriistad, PL ja painded.")
         canvas3D.Display(Nothing)
+        canvas3D.SetLabels(Nothing, Nothing)
         flatCanvas.DisplayPattern(pattern)
         ClearSimulation("Simulatsioon töötab profiildetailil (kõik painded paralleelsed).")
         Dim generalRows As New List(Of BendProtocolRow)

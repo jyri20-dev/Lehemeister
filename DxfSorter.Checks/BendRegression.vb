@@ -272,6 +272,16 @@ Friend Module BendRegression
         Next
         Expect(rows.Contains(0) AndAlso rows.Contains(1) AndAlso rows.Contains(-1) AndAlso rows.All(Function(r) r >= -1 AndAlso r <= 1), "Klõpsu rida 3D-vaates: " & String.Join(",", rows.OrderBy(Function(r) r)))
         Expect(BendGeometry.PickRow(view, maxX + 50, maxY + 50) = -1 AndAlso BendGeometry.PickRow(Nothing, 0, 0) = -1, "Klõps detailist väljas")
+        ' Klõps eristab painet ja äärt (mõõdusildi jaoks): ruudustikust peab leiduma nii painde 0 kui ka äärte 0 ja 1 tabamusi.
+        Dim hits As New HashSet(Of String)
+        For i = 0 To 80
+            For j = 0 To 80
+                Dim onBend As Boolean
+                Dim index = BendGeometry.PickElement(view, minX + (maxX - minX) * i / 80, minY + (maxY - minY) * j / 80, onBend)
+                If index >= 0 Then hits.Add(If(onBend, "paine", "äär") & index.ToString())
+            Next
+        Next
+        Expect(hits.Contains("paine0") AndAlso hits.Contains("äär0") AndAlso hits.Contains("äär1") AndAlso hits.Count = 3, "Klõps eristab painet ja äärt: " & String.Join(",", hits.OrderBy(Function(h) h)))
     End Sub
 
     Private Sub Sketch()

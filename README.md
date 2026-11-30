@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.2/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.3/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -438,3 +438,8 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 
 - Sirgelt mõõdetud ja x-ga rea lahtris on arvutatud pikkus sulgudes sisestatud väärtuse järel, nt `20 (23,09)` või `x (134,18)`. Muutmise ajal on lahtris ainult sisestatud väärtus.
 - Tabeli päised on lühemad (Sirge, Nurk, Maha), et need 7 veeruga ära mahuksid; täisnimi on päise kohtspikris.
+
+## Versioon 1.12.3: Painde kontroll — mõõdusildid 3D- ja külgvaates
+
+- Klõps äärel näitab selle välismõõtu, klõps paindel siseraadiust, nurka ja mahaarvamist (nt `R 3 · 90° · −5,30`); teine klõps peidab sildi. Linnuke **Mõõdud peal** näitab kõiki silte korraga. Klõps valib endiselt ka sama rea tabelis.
+- Siseraadius on arvutuslik (matriitsi ja templi järgi), sama kõigil painetel.

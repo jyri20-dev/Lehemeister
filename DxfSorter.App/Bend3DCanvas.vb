@@ -19,6 +19,70 @@ Friend Class Bend3DCanvas
     Private pickedBend As Integer = -1
     Private emptyMessage As String = DefaultEmptyMessage
     Private pressOrigin As Point
+    ' Mõõdusildid: klõps äärel või paindel lülitab selle sildi sisse/välja; ShowAllLabels näitab kõiki.
+    Private flangeLabels As String() = Array.Empty(Of String)()
+    Private bendLabels As String() = Array.Empty(Of String)()
+    Private ReadOnly shownFlanges As New HashSet(Of Integer)
+    Private ReadOnly shownBends As New HashSet(Of Integer)
+    Private allLabels As Boolean
+
+    ' Ääre i silt (nt "47 mm") ja painde i silt (nt "R 3 · 90° · −5,30"); Nothing = silte ei ole.
+    Public Sub SetLabels(flanges As String(), bends As String())
+        flangeLabels = If(flanges, Array.Empty(Of String)())
+        bendLabels = If(bends, Array.Empty(Of String)())
+        shownFlanges.RemoveWhere(Function(index) index >= flangeLabels.Length)
+        shownBends.RemoveWhere(Function(index) index >= bendLabels.Length)
+        Invalidate()
+    End Sub
+
+    Public Sub ShowAllLabels(value As Boolean)
+        allLabels = value
+        If Not value Then
+            shownFlanges.Clear()
+            shownBends.Clear()
+        End If
+        Invalidate()
+    End Sub
+
+    ' Sildid detaili peale: ankur = elemendi nelinurkade keskpunkt, kast lükatakse detaili keskelt eemale ja ühendatakse joonega.
+    Private Sub PaintLabels(g As Graphics, quads As List(Of ViewQuad), fit As Double, midX As Double, midY As Double)
+        If flangeLabels.Length = 0 AndAlso bendLabels.Length = 0 Then Return
+        Using boxBrush As New SolidBrush(Color.FromArgb(245, 255, 255, 255)), flangePen As New Pen(Color.FromArgb(40, 60, 90), 1.0F), bendPen As New Pen(Color.FromArgb(0, 90, 200), 1.5F), textBrush As New SolidBrush(Color.Black)
+            For pass = 0 To 1
+                Dim labels = If(pass = 0, flangeLabels, bendLabels)
+                For index = 0 To labels.Length - 1
+                    If String.IsNullOrEmpty(labels(index)) Then Continue For
+                    If Not allLabels AndAlso Not If(pass = 0, shownFlanges.Contains(index), shownBends.Contains(index)) Then Continue For
+                    Dim sumX = 0.0, sumY = 0.0, count = 0
+                    For Each quad In quads
+                        If If(pass = 0, quad.BendIndex < 0 AndAlso quad.FlangeIndex = index, quad.BendIndex = index) Then
+                            For corner = 0 To 3
+                                sumX += quad.X(corner) : sumY += quad.Y(corner) : count += 1
+                            Next
+                        End If
+                    Next
+                    If count = 0 Then Continue For
+                    Dim anchorX = CSng(midX + sumX / count * fit), anchorY = CSng(midY - sumY / count * fit)
+                    ' Kast detaili keskelt eemale; painde silt kaugemale kui ääre silt, et need ei kattuks.
+                    Dim awayX = anchorX - CSng(midX), awayY = anchorY - CSng(midY)
+                    Dim away = CSng(Math.Sqrt(awayX * awayX + awayY * awayY))
+                    If away < 1 Then
+                        awayX = 0 : awayY = -1 : away = 1
+                    End If
+                    Dim reach = If(pass = 0, 30.0F, 54.0F)
+                    Dim textSize = g.MeasureString(labels(index), Font)
+                    Dim boxX = anchorX + awayX / away * reach - textSize.Width / 2, boxY = anchorY + awayY / away * reach - textSize.Height / 2
+                    boxX = Math.Max(2, Math.Min(ClientSize.Width - textSize.Width - 6, boxX))
+                    boxY = Math.Max(2, Math.Min(ClientSize.Height - textSize.Height - 6, boxY))
+                    Dim linePen = If(pass = 0, flangePen, bendPen)
+                    g.DrawLine(linePen, anchorX, anchorY, boxX + textSize.Width / 2, boxY + textSize.Height / 2)
+                    g.FillRectangle(boxBrush, boxX - 3, boxY - 1, textSize.Width + 6, textSize.Height + 2)
+                    g.DrawRectangle(linePen, boxX - 3, boxY - 1, textSize.Width + 6, textSize.Height + 2)
+                    g.DrawString(labels(index), Font, textBrush, boxX, boxY)
+                Next
+            Next
+        End Using
+    End Sub
     ' Klõps (ilma lohistamata) detailil: tabelirea number.
     Public Event RowPicked(rowIndex As Integer)
     Public Const DefaultEmptyMessage As String = "3D-vaade ilmub, kui valikud ja mõõdud on korras."
@@ -70,7 +134,8 @@ Friend Class Bend3DCanvas
         Dim fit = Math.Min(ClientSize.Width, ClientSize.Height) / (2 * Math.Max(radius, 1)) * 0.9 * viewZoom
         Dim midX = ClientSize.Width / 2.0, midY = ClientSize.Height / 2.0
         Using edgePen As New Pen(Color.FromArgb(70, 80, 95), 1.0F)
-            For Each quad In BendGeometry.Project(meshQuads, viewYaw, viewPitch)
+            Dim projected = BendGeometry.Project(meshQuads, viewYaw, viewPitch)
+            For Each quad In projected
                 Dim corners(3) As PointF
                 For i = 0 To 3
                     corners(i) = New PointF(CSng(midX + quad.X(i) * fit), CSng(midY - quad.Y(i) * fit))
@@ -84,7 +149,8 @@ Friend Class Bend3DCanvas
                 If quad.BendIndex < 0 Then g.DrawPolygon(edgePen, corners)
             Next
         End Using
-        TextRenderer.DrawText(g, "Lohista = pööra · ratas = suum · topeltklõps = algvaade", Font, New Point(8, ClientSize.Height - Font.Height - 8), Color.Gray)
+        PaintLabels(g, BendGeometry.Project(meshQuads, viewYaw, viewPitch), fit, midX, midY)
+        TextRenderer.DrawText(g, "Lohista = pööra · ratas = suum · topeltklõps = algvaade · klõps äärel või paindel = mõõt", Font, New Point(8, ClientSize.Height - Font.Height - 8), Color.Gray)
     End Sub
 
     Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
@@ -118,8 +184,15 @@ Friend Class Bend3DCanvas
             Dim radius = BendGeometry.Bounds(meshQuads, centre)
             Dim fit = Math.Min(ClientSize.Width, ClientSize.Height) / (2 * Math.Max(radius, 1)) * 0.9 * viewZoom
             If fit > 0 Then
-                Dim row = BendGeometry.PickRow(BendGeometry.Project(meshQuads, viewYaw, viewPitch), (e.X - ClientSize.Width / 2.0) / fit, (ClientSize.Height / 2.0 - e.Y) / fit)
-                If row >= 0 Then RaiseEvent RowPicked(row)
+                Dim onBend As Boolean
+                Dim picked = BendGeometry.PickElement(BendGeometry.Project(meshQuads, viewYaw, viewPitch), (e.X - ClientSize.Width / 2.0) / fit, (ClientSize.Height / 2.0 - e.Y) / fit, onBend)
+                If picked >= 0 Then
+                    ' Klõps lülitab selle elemendi mõõdusildi ja valib sama rea tabelis.
+                    Dim shown = If(onBend, shownBends, shownFlanges)
+                    If Not shown.Remove(picked) Then shown.Add(picked)
+                    Invalidate()
+                    RaiseEvent RowPicked(picked)
+                End If
             End If
         End If
     End Sub

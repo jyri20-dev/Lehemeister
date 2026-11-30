@@ -139,6 +139,13 @@ Namespace Bending
         ' Vaates klõpsatud punkti (vaate ühikutes, +Y üles) alla jääv tabelirida: kõige eesmine nelinurk, mis punkti sisaldab.
         ' Rida i = äär i ja sellele järgnev paine i; -1, kui punkt ei taba detaili. viewQuads peab olema Project-i järjekorras (tagant ette).
         Public Function PickRow(viewQuads As IList(Of ViewQuad), x As Double, y As Double) As Integer
+            Dim isBend As Boolean
+            Return PickElement(viewQuads, x, y, isBend)
+        End Function
+
+        ' Sama, aga ütleb ka, kas tabati painet (isBend = True → painde number) või äärt (isBend = False → ääre number).
+        Public Function PickElement(viewQuads As IList(Of ViewQuad), x As Double, y As Double, ByRef isBend As Boolean) As Integer
+            isBend = False
             If viewQuads Is Nothing Then Return -1
             For index = viewQuads.Count - 1 To 0 Step -1
                 Dim quad = viewQuads(index)
@@ -149,7 +156,10 @@ Namespace Bending
                     If cross > 0.000000001 Then positive += 1
                     If cross < -0.000000001 Then negative += 1
                 Next
-                If positive = 0 OrElse negative = 0 Then Return If(quad.BendIndex >= 0, quad.BendIndex, quad.FlangeIndex)
+                If positive = 0 OrElse negative = 0 Then
+                    isBend = quad.BendIndex >= 0
+                    Return If(isBend, quad.BendIndex, quad.FlangeIndex)
+                End If
             Next
             Return -1
         End Function

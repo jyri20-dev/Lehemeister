@@ -242,6 +242,8 @@ Namespace Bending
         Public Property SideBySide As Boolean = True
         Public Property DetailsOpen As Boolean
         Public Property LastFolder As String = ""
+        ' Viimati valitud painutuspink (PressBrakeMachine.MachineNames).
+        Public Property Machine As String = ""
 
         Public ReadOnly Property HasBounds As Boolean
             Get
@@ -251,7 +253,7 @@ Namespace Bending
 
         Public Function ToText() As String
             Return String.Join(Environment.NewLine, New String() {"left=" & Left.ToString(CultureInfo.InvariantCulture), "top=" & Top.ToString(CultureInfo.InvariantCulture), "width=" & Width.ToString(CultureInfo.InvariantCulture),
-                "height=" & Height.ToString(CultureInfo.InvariantCulture), "maximized=" & If(Maximized, "1", "0"), "sidebyside=" & If(SideBySide, "1", "0"), "details=" & If(DetailsOpen, "1", "0"), "folder=" & If(LastFolder, "")})
+                "height=" & Height.ToString(CultureInfo.InvariantCulture), "maximized=" & If(Maximized, "1", "0"), "sidebyside=" & If(SideBySide, "1", "0"), "details=" & If(DetailsOpen, "1", "0"), "folder=" & If(LastFolder, ""), "machine=" & If(Machine, "")})
         End Function
 
         ' Vigane või puuduv rida jätab vaikeväärtuse; kunagi ei viska.
@@ -272,6 +274,7 @@ Namespace Bending
                     Case "sidebyside" : settings.SideBySide = value <> "0"
                     Case "details" : settings.DetailsOpen = value = "1"
                     Case "folder" : settings.LastFolder = value
+                    Case "machine" : settings.Machine = value
                 End Select
             Next
             Return settings

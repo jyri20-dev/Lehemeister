@@ -20,6 +20,9 @@ Namespace Bending
         Private Sub New()
         End Sub
         Public Const MachineName As String = "Bystronic Xpert 320"
+        ' Töökoja painutuspingid. Sama tööriista ja tabeli juures võib tegelik pinnalaotus pingiti erineda, seepärast hoitakse
+        ' operaatorite kinnitused pingi kaupa (VerifiedRecord.Machine). Piirid allpool on Xpert 320 omad.
+        Public Shared ReadOnly MachineNames As String() = {"Xpert 320", "Xpert 150"}
         Public Const TonnageTons As Double = 320
         Public Const WorkingLength As Double = 4100
         ' Y-telje käik (mm).

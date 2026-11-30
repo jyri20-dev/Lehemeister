@@ -116,6 +116,8 @@ Namespace StepImport
         Public Property InnerRadii As Double() = Array.Empty(Of Double)()
         ' False: väljalõiked või kaldservad; mõõdud on suurima ulatuse järgi.
         Public Property IsConstantSection As Boolean = True
+        ' Mitu valtsitud osa (suur raadius) on jagatud sammudeks; 0 = ei ole.
+        Public Property RolledBends As Integer
         Public ReadOnly Property Warnings As New List(Of String)
     End Class
 
@@ -143,13 +145,17 @@ Namespace StepImport
 
 #Region "Profiil"
         ' Profiilirežiim: kõik painde teljed paralleelsed ja ääred ühes reas. Tagastab Nothing ja põhjuse, kui detail ei ole profiil.
-        Public Function TryProfile(model As SheetMetalModel, ByRef reason As String) As SheetProfile
+        ' rolledSteps (nurk, siseraadius → sammude arv): valtsitud osa asendatakse n võrdse väikese paindega, nagu töökojas sammudena painutades
+        ' (välismõõtudes hulknurk ümber välise kaare: sammu külg 2·(ri + t)·tan(β/2n)). Nothing = valtsitud osaga detail ei ole profiil.
+        Public Function TryProfile(model As SheetMetalModel, ByRef reason As String, Optional rolledSteps As Func(Of Double, Double, Integer) = Nothing) As SheetProfile
             reason = Nothing
             If model.Bends.Count = 0 Then reason = "Detailil ei ole paindeid." : Return Nothing
-            If model.HasRolledBends Then reason = "Detailil on suure raadiusega valtsitud osa; seda ei saa käsitleda ühe paindena." : Return Nothing
+            Dim stepsOf = Function(b As SheetBend) If(b IsNot Nothing AndAlso b.IsRolled AndAlso rolledSteps IsNot Nothing, Math.Max(2, rolledSteps(b.Angle, b.InnerRadius)), 1)
+            If model.HasRolledBends AndAlso rolledSteps Is Nothing Then reason = "Detailil on suure raadiusega valtsitud osa; seda ei saa käsitleda ühe paindena." : Return Nothing
             Dim axis = model.Bends(0).AxisDirection
             If model.Bends.Any(Function(b) Math.Abs(b.AxisDirection.Dot(axis)) < 0.99999) Then reason = "Painde teljed ei ole paralleelsed." : Return Nothing
-            If model.Bends.Any(Function(b) b.Sides.Any(Function(s) s.Flanges.Count = 0)) Then reason = "Paine lõpeb vaba servaga (äär puudub)." : Return Nothing
+            ' Vaba servaga lõppev paine on lubatud ainult sammudeks jagatud valtsitud osal (kaar ulatub detaili servani).
+            If model.Bends.Any(Function(b) b.Sides.Any(Function(s) s.Flanges.Count = 0) AndAlso stepsOf(b) = 1) Then reason = "Paine lõpeb vaba servaga (äär puudub)." : Return Nothing
             If model.Bends.Any(Function(b) b.Angle < 1 OrElse b.Angle > 179) Then reason = "Paindenurk on väljaspool vahemikku 1…179°." : Return Nothing
             ' Sõlm = samal tasapinnal ja sama painde samal küljel olevad ääred.
             Dim node As New Dictionary(Of SheetFlange, List(Of SheetFlange))
@@ -168,16 +174,29 @@ Namespace StepImport
                     Next
                 Next
             Next
-            Dim nodes = node.Values.Distinct().ToList()
-            Dim bendsOf = Function(n As List(Of SheetFlange)) n.SelectMany(Function(f) f.Bends).Distinct().ToList()
+            ' Vaba serv = tühi sõlm (sirget osa ei ole).
+            Dim freeNode As New Dictionary(Of BendSide, List(Of SheetFlange))
+            Dim freeBend As New Dictionary(Of List(Of SheetFlange), SheetBend)
+            For Each b In model.Bends
+                For Each side In b.Sides
+                    If side.Flanges.Count = 0 Then
+                        Dim empty As New List(Of SheetFlange)
+                        freeNode(side) = empty
+                        freeBend(empty) = b
+                    End If
+                Next
+            Next
+            Dim nodeOfSide = Function(side As BendSide) If(side.Flanges.Count = 0, freeNode(side), node(side.Flanges(0)))
+            Dim nodes = node.Values.Distinct().Concat(freeBend.Keys).ToList()
+            Dim bendsOf = Function(n As List(Of SheetFlange)) If(n.Count = 0, New List(Of SheetBend) From {freeBend(n)}, n.SelectMany(Function(f) f.Bends).Distinct().ToList())
             If nodes.Count <> model.Bends.Count + 1 OrElse nodes.Any(Function(n) bendsOf(n).Count > 2 OrElse bendsOf(n).Count = 0) Then reason = "Ääred ei moodusta ühte rida (hargnev või mitmes suunas painutatud detail)." : Return Nothing
-            Dim current = nodes.Where(Function(n) bendsOf(n).Count = 1).OrderBy(Function(n) n.Min(Function(f) f.Index)).FirstOrDefault()
+            Dim current = nodes.Where(Function(n) bendsOf(n).Count = 1).OrderBy(Function(n) If(n.Count = 0, Integer.MaxValue, n.Min(Function(f) f.Index))).FirstOrDefault()
             If current Is Nothing Then reason = "Äärte rida on suletud." : Return Nothing
             Dim t = model.Thickness
             Dim profile As New SheetProfile With {.Thickness = t}
             Dim radii As New List(Of Double)
             Dim previous As SheetBend = Nothing
-            Dim ups = 0
+            Dim ups = 0, extraFlanges = 0
             Dim minS = Double.MaxValue, maxS = Double.MinValue
             For Each face In model.SkinFaces
                 For Each use In face.AllUses()
@@ -191,11 +210,13 @@ Namespace StepImport
             For count = 1 To nodes.Count
                 Dim bends = bendsOf(current)
                 Dim nextBend = bends.FirstOrDefault(Function(b) b IsNot previous)
-                Dim normal = current(0).Normal
-                Dim across = axis.Cross(normal).Unit()
-                ' Sirge osa ulatus risti teljega; puutujajooned on painde külgedel.
-                Dim lo = Double.MaxValue, hi = Double.MinValue, constant = True
+                ' Sirge osa ulatus risti teljega; puutujajooned on painde külgedel. Tühjal sõlmel (vaba serv) sirget osa ei ole.
+                Dim lo = 0.0, hi = 0.0, constant = True
                 Dim values As New List(Of Double)
+                Dim across = If(current.Count = 0, axis, axis.Cross(current(0).Normal).Unit())
+                If current.Count > 0 Then
+                    lo = Double.MaxValue : hi = Double.MinValue
+                End If
                 For Each f In current
                     For Each use In f.Face.Loops.Where(Function(l) l.IsOuter).SelectMany(Function(l) l.Uses)
                         For Each p In use.Sample(0.2)
@@ -208,24 +229,34 @@ Namespace StepImport
                 If values.Any(Function(c) c - lo > 0.05 AndAlso hi - c > 0.05) OrElse current.Any(Function(f) f.Face.Loops.Count > 1) Then constant = False
                 Dim length = hi - lo
                 For Each b In {previous, nextBend}
-                    If b IsNot Nothing Then length += (b.InnerRadius + t) * Math.Tan(b.Angle * Math.PI / 360)
+                    If b IsNot Nothing Then length += (b.InnerRadius + t) * Math.Tan(b.Angle / stepsOf(b) * Math.PI / 360)
                 Next
                 If Not constant Then profile.IsConstantSection = False
                 Dim flange As New BendFlange With {.Length = length}
+                Dim steps = stepsOf(nextBend)
                 If nextBend IsNot Nothing Then
-                    flange.BendAngle = nextBend.Angle
+                    flange.BendAngle = nextBend.Angle / steps
                     flange.Up = nextBend.Up
                     If nextBend.Up Then ups += 1
                     radii.Add(nextBend.InnerRadius)
                 End If
                 profile.Flanges.Add(flange)
+                If steps > 1 Then
+                    ' Valtsitud osa: n − 1 vahekülge, igaühe järel sama väike paine.
+                    profile.RolledBends += 1
+                    extraFlanges += steps - 1
+                    For k = 2 To steps
+                        profile.Flanges.Add(New BendFlange With {.Length = 2 * (nextBend.InnerRadius + t) * Math.Tan(nextBend.Angle / steps * Math.PI / 360), .BendAngle = nextBend.Angle / steps, .Up = nextBend.Up})
+                        radii.Add(nextBend.InnerRadius)
+                    Next
+                End If
                 If nextBend Is Nothing Then Exit For
-                Dim nextNode = nextBend.Sides.Select(Function(s) node(s.Flanges(0))).FirstOrDefault(Function(n) n IsNot current)
+                Dim nextNode = nextBend.Sides.Select(Function(s) nodeOfSide(s)).FirstOrDefault(Function(n) n IsNot current)
                 If nextNode Is Nothing Then reason = "Paine ühendab ääre iseendaga." : Return Nothing
                 previous = nextBend
                 current = nextNode
             Next
-            If profile.Flanges.Count <> nodes.Count Then reason = "Äärte rida on katkenud." : Return Nothing
+            If profile.Flanges.Count <> nodes.Count + extraFlanges Then reason = "Äärte rida on katkenud." : Return Nothing
             ' Suund on suhteline: enamus paindeid loetakse "üles".
             If ups * 2 < model.Bends.Count Then
                 For i = 0 To profile.Flanges.Count - 2
@@ -234,6 +265,7 @@ Namespace StepImport
             End If
             profile.InnerRadii = radii.ToArray()
             If Not profile.IsConstantSection Then profile.Warnings.Add("Ristlõige ei ole kogu laiuses ühesugune (avad, väljalõiked või kaldservad); äärte mõõdud on suurima ulatuse järgi.")
+            If profile.RolledBends > 0 Then profile.Warnings.Add("Suure raadiusega osa on jagatud väikesteks painutussammudeks; pinnalaotus sõltub sammude arvust. Kontrolli proovitükiga.")
             profile.Warnings.AddRange(model.Warnings)
             Return profile
         End Function

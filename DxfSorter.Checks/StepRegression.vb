@@ -332,7 +332,7 @@ Friend Module StepRegression
         Expect(Near(Math.Max(shop.Width, shop.Height), calculated.FlatLength) AndAlso SameOrMirrored(BendPositions(shop, calculated.FlatLength), {45 - 4.85 / 2}, calculated.FlatLength, 0.001), $"L mahaarvamisega: {shop.Width} × {shop.Height}")
         ' Sama ühe kutsega (StepBending): lahtilaotus tabeli mahaarvamisega + pingi kontroll iga painde kohta.
         Dim shopResult = StepBending.ShopPattern(model, setup)
-        Expect(Near(Math.Max(shopResult.Pattern.Width, shopResult.Pattern.Height), 110 - 4.85) AndAlso shopResult.Bends.Count = 1 AndAlso Near(shopResult.Bends(0).Deduction, 4.85) AndAlso Near(shopResult.Bends(0).Length, 80) AndAlso shopResult.CanBend AndAlso shopResult.Problems.Count = 0 AndAlso shopResult.MaxTons > 0 AndAlso shopResult.MaxTons < 10, $"StepBending L: {shopResult.Pattern.Width} × {shopResult.Pattern.Height}, {shopResult.MaxTons} t")
+        Expect(Near(Math.Max(shopResult.Pattern.Width, shopResult.Pattern.Height), 110 - 4.85) AndAlso shopResult.Bends.Count = 1 AndAlso Near(shopResult.Bends(0).Deduction, 4.85) AndAlso Near(shopResult.Bends(0).Length, 80) AndAlso shopResult.CanBend AndAlso shopResult.Problems.Count = 0 AndAlso shopResult.MaxTons > 0 AndAlso shopResult.MaxTons < 10 AndAlso Near(shopResult.FlatLength, 110 - 4.85) AndAlso Near(shopResult.AlongLength, 80), $"StepBending L: {shopResult.Pattern.Width} × {shopResult.Pattern.Height}, {shopResult.MaxTons} t")
         ' Sama detail 5 m pikkusena ei mahu pinki (4100 mm): punane.
         Dim longResult = StepBending.ShopPattern(SheetMetalModel.FromStep(StepFile.Parse(SheetStep({40, 60}, {90}, 2, 3, 5000))), setup)
         Expect(Not longResult.CanBend AndAlso longResult.Problems.Count > 0 AndAlso longResult.Problems(0).StartsWith("Paine 1:"), "StepBending: 5 m paine peab olema keelatud: " & String.Join(" | ", longResult.Problems))
@@ -387,6 +387,19 @@ Friend Module StepRegression
         Dim rolled = SheetMetalModel.FromStep(StepFile.Parse(SheetStep({50, 50}, {45}, 100, 3, 40)))
         Expect(rolled.Bends.Count = 1 AndAlso rolled.Bends(0).IsRolled AndAlso rolled.HasRolledBends AndAlso Near(rolled.Bends(0).InnerRadius, 100) AndAlso Near(rolled.Bends(0).Angle, 45), "valtsitud osa tuvastus")
         Expect(Unfolder.TryProfile(rolled, reason) Is Nothing AndAlso reason.Contains("valtsitud"), "valtsitud osa ei ole profiil")
+        ' Sammudena: 45° r100 t3 viie sammuga → 6 äärt, 5 painet à 9°; vahekülg 2·103·tan(4,5°); otsmised 50 + 103·tan(4,5°).
+        Dim stepped = Unfolder.TryProfile(rolled, reason, Function(angle, radius) 5)
+        Dim side = 2 * 103 * Math.Tan(4.5 * Math.PI / 180)
+        Expect(stepped IsNot Nothing AndAlso stepped.Flanges.Count = 6 AndAlso stepped.RolledBends = 1 AndAlso stepped.Flanges.Take(5).All(Function(f) Near(f.BendAngle, 9)) AndAlso Near(stepped.Flanges(0).Length, 50 + side / 2) AndAlso Near(stepped.Flanges(5).Length, 50 + side / 2) AndAlso Near(stepped.Flanges(2).Length, side), "valtsitud osa sammudena: " & reason)
+        ' Mahaarvamisega 0 võrdub pinnalaotus sirgete osade + BumpAllowance-iga.
+        Expect(Near(stepped.Flanges.Sum(Function(f) f.Length), 100 + Unfolder.BumpAllowance(45, 100, 3, 5, 0)), "valtsimise sammude summa")
+        Expect(StepBending.DefaultRolledSteps(45, 100, 3) = 6 AndAlso StepBending.DefaultRolledSteps(90, 450, 8) >= 20 AndAlso StepBending.DefaultRolledSteps(10, 30, 5) = 2, "valtsimise sammude vaikimisi arv: " & StepBending.DefaultRolledSteps(45, 100, 3).ToString() & ", " & StepBending.DefaultRolledSteps(90, 450, 8).ToString())
+        ' Üldine lahtilaotus samade sammudega annab sama pikkuse kui profiil + BendCalculator (DC01 3 mm).
+        Dim rolledData = BystronicData.LoadEmbedded()
+        Dim rolledSetup As New BendSetup With {.Material = rolledData.Material("DC01"), .Thickness = 3, .Die = New DieTool With {.Name = "V16", .OpeningWidth = 16, .OpeningRadius = 2}, .Punch = New PunchTool With {.Name = "P r1", .Radius = 1}}
+        Dim steppedFlat = BendCalculator.Calculate(stepped.Flanges, DimensionMode.Outer, rolledSetup).FlatLength
+        Dim steppedShop = StepBending.ShopPattern(rolled, rolledSetup, Nothing, Function(angle, radius) 5)
+        Expect(Near(steppedShop.FlatLength, steppedFlat, 0.01) AndAlso steppedShop.Bends.Count = 1 AndAlso steppedShop.Bends(0).Steps = 5 AndAlso Not Double.IsNaN(steppedShop.Bends(0).Deduction), $"valtsitud osa: profiil {steppedFlat} vs üldine {steppedShop.FlatLength}")
         Dim rolledPattern = Unfolder.Unfold(rolled, Unfolder.KFactorAllowance(3, 0.5))
         Expect(rolledPattern.BendLines.Count = 1 AndAlso rolledPattern.BendLines(0).IsRolled AndAlso Near(Math.Max(rolledPattern.Width, rolledPattern.Height), 100 + Math.PI / 4 * 101.5), "valtsitud osa lahtilaotus")
     End Sub

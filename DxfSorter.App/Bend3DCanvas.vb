@@ -25,6 +25,26 @@ Friend Class Bend3DCanvas
     Private ReadOnly shownFlanges As New HashSet(Of Integer)
     Private ReadOnly shownBends As New HashSet(Of Integer)
     Private allLabels As Boolean
+    ' Lukus mõõdud (kasutaja pani mõõdu lukku: selle muutmine muudab kontuuri) ja viimati joonistatud siltide kastid klõpsu jaoks.
+    Private ReadOnly lockedFlanges As New HashSet(Of Integer)
+    Private ReadOnly lockedBends As New HashSet(Of Integer)
+    Private ReadOnly labelBoxes As New List(Of (Box As RectangleF, IsBend As Boolean, Index As Integer))
+    ' Klõps mõõdusildil: kasutaja tahab seda mõõtu muuta või lukku panna.
+    Public Event LabelClicked(isBend As Boolean, index As Integer)
+
+    Public Function IsLocked(isBend As Boolean, index As Integer) As Boolean
+        Return If(isBend, lockedBends.Contains(index), lockedFlanges.Contains(index))
+    End Function
+
+    Public Sub SetLocked(isBend As Boolean, index As Integer, value As Boolean)
+        Dim target = If(isBend, lockedBends, lockedFlanges)
+        If value Then target.Add(index) Else target.Remove(index)
+        ' Lukus mõõt jääb alati nähtavale.
+        If value Then
+            If isBend Then shownBends.Add(index) Else shownFlanges.Add(index)
+        End If
+        Invalidate()
+    End Sub
 
     ' Ääre i silt (nt "47 mm") ja painde i silt (nt "R 3 · 90° · −5,30"); Nothing = silte ei ole.
     Public Sub SetLabels(flanges As String(), bends As String())
@@ -32,6 +52,8 @@ Friend Class Bend3DCanvas
         bendLabels = If(bends, Array.Empty(Of String)())
         shownFlanges.RemoveWhere(Function(index) index >= flangeLabels.Length)
         shownBends.RemoveWhere(Function(index) index >= bendLabels.Length)
+        lockedFlanges.RemoveWhere(Function(index) index >= flangeLabels.Length)
+        lockedBends.RemoveWhere(Function(index) index >= bendLabels.Length)
         Invalidate()
     End Sub
 
@@ -46,13 +68,16 @@ Friend Class Bend3DCanvas
 
     ' Sildid detaili peale: ankur = elemendi nelinurkade keskpunkt, kast lükatakse detaili keskelt eemale ja ühendatakse joonega.
     Private Sub PaintLabels(g As Graphics, quads As List(Of ViewQuad), fit As Double, midX As Double, midY As Double)
+        labelBoxes.Clear()
         If flangeLabels.Length = 0 AndAlso bendLabels.Length = 0 Then Return
-        Using boxBrush As New SolidBrush(Color.FromArgb(245, 255, 255, 255)), flangePen As New Pen(Color.FromArgb(40, 60, 90), 1.0F), bendPen As New Pen(Color.FromArgb(0, 90, 200), 1.5F), textBrush As New SolidBrush(Color.Black)
+        Using lockPen As New Pen(Color.DarkOrange, 2.5F), boxBrush As New SolidBrush(Color.FromArgb(245, 255, 255, 255)), flangePen As New Pen(Color.FromArgb(40, 60, 90), 1.0F), bendPen As New Pen(Color.FromArgb(0, 90, 200), 1.5F), textBrush As New SolidBrush(Color.Black)
             For pass = 0 To 1
                 Dim labels = If(pass = 0, flangeLabels, bendLabels)
                 For index = 0 To labels.Length - 1
                     If String.IsNullOrEmpty(labels(index)) Then Continue For
-                    If Not allLabels AndAlso Not If(pass = 0, shownFlanges.Contains(index), shownBends.Contains(index)) Then Continue For
+                    Dim locked = If(pass = 0, lockedFlanges.Contains(index), lockedBends.Contains(index))
+                    If Not allLabels AndAlso Not locked AndAlso Not If(pass = 0, shownFlanges.Contains(index), shownBends.Contains(index)) Then Continue For
+                    Dim caption = labels(index) & If(locked, "  (lukus)", "")
                     Dim sumX = 0.0, sumY = 0.0, count = 0
                     For Each quad In quads
                         If If(pass = 0, quad.BendIndex < 0 AndAlso quad.FlangeIndex = index, quad.BendIndex = index) Then
@@ -70,15 +95,16 @@ Friend Class Bend3DCanvas
                         awayX = 0 : awayY = -1 : away = 1
                     End If
                     Dim reach = If(pass = 0, 30.0F, 54.0F)
-                    Dim textSize = g.MeasureString(labels(index), Font)
+                    Dim textSize = g.MeasureString(caption, Font)
                     Dim boxX = anchorX + awayX / away * reach - textSize.Width / 2, boxY = anchorY + awayY / away * reach - textSize.Height / 2
                     boxX = Math.Max(2, Math.Min(ClientSize.Width - textSize.Width - 6, boxX))
                     boxY = Math.Max(2, Math.Min(ClientSize.Height - textSize.Height - 6, boxY))
                     Dim linePen = If(pass = 0, flangePen, bendPen)
                     g.DrawLine(linePen, anchorX, anchorY, boxX + textSize.Width / 2, boxY + textSize.Height / 2)
                     g.FillRectangle(boxBrush, boxX - 3, boxY - 1, textSize.Width + 6, textSize.Height + 2)
-                    g.DrawRectangle(linePen, boxX - 3, boxY - 1, textSize.Width + 6, textSize.Height + 2)
-                    g.DrawString(labels(index), Font, textBrush, boxX, boxY)
+                    g.DrawRectangle(If(locked, lockPen, linePen), boxX - 3, boxY - 1, textSize.Width + 6, textSize.Height + 2)
+                    g.DrawString(caption, Font, textBrush, boxX, boxY)
+                    labelBoxes.Add((New RectangleF(boxX - 3, boxY - 1, textSize.Width + 6, textSize.Height + 2), pass = 1, index))
                 Next
             Next
         End Using
@@ -150,7 +176,7 @@ Friend Class Bend3DCanvas
             Next
         End Using
         PaintLabels(g, BendGeometry.Project(meshQuads, viewYaw, viewPitch), fit, midX, midY)
-        TextRenderer.DrawText(g, "Lohista = pööra · ratas = suum · topeltklõps = algvaade · klõps äärel või paindel = mõõt", Font, New Point(8, ClientSize.Height - Font.Height - 8), Color.Gray)
+        TextRenderer.DrawText(g, "Lohista = pööra · ratas = suum · topeltklõps = algvaade · klõps detailil = mõõt · klõps mõõdul = muuda / lukusta", Font, New Point(8, ClientSize.Height - Font.Height - 8), Color.Gray)
     End Sub
 
     Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
@@ -178,6 +204,15 @@ Friend Class Bend3DCanvas
         Dim wasClick = dragActive AndAlso e.Button = MouseButtons.Left AndAlso Math.Abs(e.X - pressOrigin.X) <= 3 AndAlso Math.Abs(e.Y - pressOrigin.Y) <= 3
         dragActive = False
         Capture = False
+        If wasClick Then
+            ' Klõps sildil: mõõdu muutmine / lukustamine (enne detaili enda tabamist, sest silt on detaili peal).
+            For boxNumber = labelBoxes.Count - 1 To 0 Step -1
+                If labelBoxes(boxNumber).Box.Contains(e.X, e.Y) Then
+                    RaiseEvent LabelClicked(labelBoxes(boxNumber).IsBend, labelBoxes(boxNumber).Index)
+                    Return
+                End If
+            Next
+        End If
         If wasClick AndAlso meshQuads IsNot Nothing AndAlso meshQuads.Count > 0 Then
             ' Sama teisendus mis OnPaint-is.
             Dim centre As Vec3

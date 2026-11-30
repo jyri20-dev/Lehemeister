@@ -443,3 +443,4 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 
 - Klõps äärel näitab selle välismõõtu, klõps paindel siseraadiust, nurka ja mahaarvamist (nt `R 3 · 90° · −5,30`); teine klõps peidab sildi. Linnuke **Mõõdud peal** näitab kõiki silte korraga. Klõps valib endiselt ka sama rea tabelis.
 - Siseraadius on arvutuslik (matriitsi ja templi järgi), sama kõigil painetel.
+- **Mõõdu muutmine ja lukustamine vaates:** klõps mõõdusildil avab väikese akna. Linnuke „Lukus“ tähendab, et selle mõõdu muutmine kirjutab uue väärtuse tabelisse ja kontuur arvutatakse ümber; lukus mõõt jääb vaates alati nähtavale märkega „(lukus)“. Lukustamata mõõt on ainult vaatamiseks.

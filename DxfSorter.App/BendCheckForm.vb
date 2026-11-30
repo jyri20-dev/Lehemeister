@@ -358,6 +358,7 @@ Friend Class BendCheckForm
                                              End Sub
         ' Klõps 3D-mudelil või lahtilaotuse paindejoonel valib sama rea tabelis (ja vastupidi, vt HighlightCurrent).
         AddHandler canvas3D.RowPicked, Sub(rowIndex) SelectRow(rowIndex)
+        AddHandler canvas3D.LabelClicked, Sub(onBend, elementIndex) EditDimension(onBend, elementIndex)
         AddHandler flatCanvas.RowPicked, Sub(rowIndex) SelectRow(rowIndex)
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason = CloseReason.UserClosing AndAlso Not ConfirmDiscard("Kas sulgen akna?") Then e.Cancel = True
@@ -973,6 +974,49 @@ Friend Class BendCheckForm
         If totalRow.Visible <> (found >= 0) Then totalRow.Visible = found >= 0
         Return found
     End Function
+
+    ' Klõps mõõdusildil vaates: mõõdu saab lukku panna ja muuta. Lukus mõõdu muutmine kirjutab uue väärtuse tabelisse ja kontuur
+    ' arvutatakse ümber; lukustamata mõõt on ainult vaatamiseks.
+    Private Sub EditDimension(onBend As Boolean, elementIndex As Integer)
+        If Not flangeGrid.Visible OrElse elementIndex < 0 OrElse elementIndex >= flangeGrid.Rows.Count Then Return
+        Dim columnName = If(onBend, "Nurk", "Pikkus")
+        Dim gridRow = flangeGrid.Rows(elementIndex)
+        Dim before = CellText(gridRow, columnName)
+        Dim straight = Not onBend AndAlso TypeOf gridRow.Cells("Sirgelt").Value Is Boolean AndAlso CBool(gridRow.Cells("Sirgelt").Value)
+        Using dialog As New Form With {.Text = If(onBend, "Paine " & (elementIndex + 1).ToString() & ": nurk", "Äär " & (elementIndex + 1).ToString() & ": mõõt"), .FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog, .StartPosition = FormStartPosition.CenterParent, .MinimizeBox = False, .MaximizeBox = False, .ClientSize = New Size(460, 230)}
+            AppTheme.Initialize(dialog)
+            Dim lockBox As New CheckBox With {.Text = "Lukus: selle mõõdu muutmine muudab kontuuri", .AutoSize = True, .Checked = True}
+            Dim valueBox As New TextBox With {.Width = 140, .Text = before}
+            Dim note As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Tag = "muted",
+                .Text = If(onBend, "Paindenurk kraadides sirgest (90 = täisnurk).", If(straight, "Äär on märgitud 'Sirgelt': siin on sirgelt mõõdetud väärtus (mm).", "Ääre pikkus millimeetrites."))}
+            Dim saveButton As New Button With {.Text = "Rakenda", .AutoSize = True, .DialogResult = DialogResult.OK, .Tag = "primary"}
+            Dim cancelEdit As New Button With {.Text = "Loobu", .AutoSize = True, .DialogResult = DialogResult.Cancel}
+            Dim panel As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Padding = New Padding(14)}
+            panel.Controls.Add(note)
+            panel.Controls.Add(valueBox)
+            panel.Controls.Add(lockBox)
+            Dim editButtons As New FlowLayoutPanel With {.AutoSize = True}
+            editButtons.Controls.Add(saveButton) : editButtons.Controls.Add(cancelEdit)
+            panel.Controls.Add(editButtons)
+            dialog.Controls.Add(panel)
+            dialog.AcceptButton = saveButton
+            dialog.CancelButton = cancelEdit
+            AppTheme.Apply(dialog)
+            AddHandler lockBox.CheckedChanged, Sub() valueBox.Enabled = lockBox.Checked
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+            canvas3D.SetLocked(onBend, elementIndex, lockBox.Checked)
+            Dim after = valueBox.Text.Trim()
+            If Not lockBox.Checked OrElse after = before Then Return
+            Dim problem = If(onBend, BendInput.CheckAngle(after), If(BendSolver.IsUnknown(after), Nothing, BendInput.CheckLength(after)))
+            If problem IsNot Nothing Then
+                MessageBox.Show(Me, problem, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
+            End If
+            flangeGrid.EndEdit()
+            ' Lahtri muutmine käivitab sama tee mis käsitsi sisestus: STEP suletakse, tabel märgitakse muudetuks, arvutus uueneb.
+            gridRow.Cells(columnName).Value = after
+        End Using
+    End Sub
 
     Private Sub SelectRow(rowIndex As Integer)
         If Not flangeGrid.Visible OrElse rowIndex < 0 OrElse rowIndex >= flangeGrid.Rows.Count Then Return

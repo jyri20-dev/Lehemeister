@@ -434,6 +434,18 @@ Friend Module BendRegression
         ' Sama sisemõõtudes: tulemus on sisemõõt.
         Dim innerTotal = BendSolver.Extent(BendCalculator.Calculate(Flanges(50, 90, 76), DimensionMode.Inner, s), 1)
         Expect(Near(BendSolver.Solve(Flanges(50, 90, 1), 1, innerTotal, DimensionMode.Inner, s), 76, 0.01), "Sisemõõtudes x")
+        ' Sirgelt mõõdetud kaldäär: 20 sirgelt 45° all = 28,284; aste 130 + 20 sirgelt annab ülemise osa otsast alumise nurgani 150.
+        Expect(Near(BendSolver.FromProjection(20, 45), 28.284, 0.001) AndAlso Near(BendSolver.FromProjection(20, 30), 23.094, 0.001) AndAlso Near(BendSolver.FromProjection(10, 60), 20, 0.001), "Sirgelt mõõt → kaldääre pikkus")
+        Dim joggle = BendGeometry.BuildProfile(BendCalculator.Calculate(Flanges(130, 45, BendSolver.FromProjection(20, 45), -45, 45), DimensionMode.Outer, s))
+        ' Välismõõtude murdjoon: 130 piki x-telge, siis 28,284 45° all → x = 150.
+        Expect(Near(130 + BendSolver.FromProjection(20, 45) * Math.Cos(Math.PI / 4), 150, 0.001) AndAlso joggle.FaceA.Count > 4, "Aste: 130 + 20 sirgelt = 150")
+        For Each steep In New Double() {90, 0}
+            Try
+                BendSolver.FromProjection(20, steep)
+                Expect(False, "Sirgelt mõõt " & steep.ToString() & "° juures peab andma vea")
+            Catch ex As FormatException
+            End Try
+        Next
         ' Liiga väike kogupikkus ja kogupikkuse puudumine.
         For Each bad In New Double() {5, 0}
             Try

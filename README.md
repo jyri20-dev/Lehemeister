@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.1/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -428,3 +428,8 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 - **Tundmatu äär:** tabelis võib ühe ääre pikkuseks kirjutada `x`; ilmub väli **Kogupikkus (mm)** = painutatud detaili välisgabariit mõõdetuna piki seda äärt. Programm arvutab x-i (sama ristlõige, mida näitab 3D-vaade) ja näitab seda PL kõrval. Kui kogupikkus on väiksem kui ülejäänud detail või x-äär ei ulatu detaili servani, öeldakse see välja.
 - **Kontrollid (ülesanne #5):** kaldservaga sünteetiline STEP-plaat (`StepRegression.SlantedEdge`, vaade = DXF); akna suitsutest katab nüüd ka üldise STEP-lahtilaotuse ja tundmatu ääre.
 - Parandus 1.11.0-le: koostamisviga BC30455 protokolli täitmisel.
+
+## Versioon 1.12.1: Painde kontroll — kaldääre mõõt sirgelt
+
+- Tabelis on veerg **Sirgelt**: linnuke tähendab, et selle rea mõõt on joonisel antud sirgelt (projektsioon järgmise ääre suunas; viimasel real eelmise ääre suunas), mitte piki kaldäärt. Programm arvutab tegeliku pikkuse = mõõt / cos(nurk) ja näitab seda tulemuse real, üksikasjades ja linnukese kohtspikris. Näide: 20 sirgelt 45° all → 28,28 mm; aste 130 + 20 sirgelt = 150.
+- Kehtib kuni 85° nurgani; arvestus käib samal teravate nurkadeni murdjoonel nagu välismõõdud.

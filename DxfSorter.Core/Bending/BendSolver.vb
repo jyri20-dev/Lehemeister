@@ -10,6 +10,16 @@ Namespace Bending
             Return String.Equals(If(text, "").Trim(), UnknownMark, StringComparison.OrdinalIgnoreCase)
         End Function
 
+        ' "Sirgelt" mõõdetud kaldäär: joonisel on antud ääre projektsioon naaberääre suunas (nt astme horisontaalne samm), mitte kaldääre
+        ' enda pikkus. Välismõõtude murdjoonel (teravate nurkadeni) on tegelik pikkus = projektsioon / cos(nurk naaberäärega).
+        Public Const MaxProjectionAngle As Double = 85
+
+        Public Function FromProjection(projected As Double, bendAngle As Double) As Double
+            If Not (projected > 0) Then Throw New FormatException("Sirgelt mõõt peab olema nullist suurem.")
+            If Not (bendAngle >= 1 AndAlso bendAngle <= MaxProjectionAngle) Then Throw New FormatException("Sirgelt mõõtu saab kasutada, kui äär on naaberääre suhtes kuni " & MaxProjectionAngle.ToString("0") & "° all (praegu " & bendAngle.ToString("0.##", Globalization.CultureInfo.CurrentCulture) & "°). Sisesta ääre tegelik pikkus.")
+            Return Math.Round(projected / Math.Cos(bendAngle * Math.PI / 180), 3)
+        End Function
+
         ' Painutatud detaili välisgabariit piki äärt flangeIndex (mm).
         Public Function Extent(result As FlatResult, flangeIndex As Integer) As Double
             Dim profile = BendGeometry.BuildProfile(result)

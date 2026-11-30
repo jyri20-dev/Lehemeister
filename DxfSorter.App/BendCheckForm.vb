@@ -84,6 +84,8 @@ Friend Class BendCheckForm
     Private ReadOnly totalBox As New TextBox With {.Width = 100}
     Private totalRow As Control
     Private ReadOnly projectionNotes As New List(Of String)
+    ' Rea number → arvutatud ääre pikkus (sirgelt mõõdust või x-ist); näidatakse lahtris sulgudes sisestatud väärtuse järel.
+    Private ReadOnly computedLengths As New Dictionary(Of Integer, String)
     Private inputMode As String = "manual"
     Private currentView As String = "3d"
     Private simState As SimulationState = SimulationState.NotRun
@@ -188,20 +190,20 @@ Friend Class BendCheckForm
         setupCard.Controls.Add(suggestButton)
 
         Dim bendCard = Card("2. Painded")
-        For Each column In New String()() {New String() {"Nr", "Nr"}, New String() {"Pikkus", "Äär mm"}, New String() {"Nurk", "Nurk °"}}
+        For Each column In New String()() {New String() {"Nr", "Nr"}, New String() {"Pikkus", "Äär mm"}, New String() {"Nurk", "Nurk"}}
             flangeGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column(0), .HeaderText = column(1), .SortMode = DataGridViewColumnSortMode.NotSortable})
         Next
         Dim directionColumn As New DataGridViewComboBoxColumn With {.Name = "Suund", .HeaderText = "Suund", .FlatStyle = FlatStyle.Flat}
         directionColumn.Items.Add("Üles") : directionColumn.Items.Add("Alla")
         flangeGrid.Columns.Add(directionColumn)
-        flangeGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Mahaarv", .HeaderText = "Mahaarv.", .ReadOnly = True, .SortMode = DataGridViewColumnSortMode.NotSortable})
+        flangeGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Mahaarv", .HeaderText = "Maha", .ReadOnly = True, .SortMode = DataGridViewColumnSortMode.NotSortable})
         flangeGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Allikas", .HeaderText = "Allikas", .ReadOnly = True, .SortMode = DataGridViewColumnSortMode.NotSortable})
         flangeGrid.Columns("Nr").ReadOnly = True
-        flangeGrid.Columns("Nr").FillWeight = 30 : flangeGrid.Columns("Pikkus").FillWeight = 70 : flangeGrid.Columns("Nurk").FillWeight = 65
-        flangeGrid.Columns("Suund").FillWeight = 65 : flangeGrid.Columns("Mahaarv").FillWeight = 75 : flangeGrid.Columns("Allikas").FillWeight = 80
+        flangeGrid.Columns("Nr").FillWeight = 30 : flangeGrid.Columns("Pikkus").FillWeight = 92 : flangeGrid.Columns("Nurk").FillWeight = 50
+        flangeGrid.Columns("Suund").FillWeight = 62 : flangeGrid.Columns("Mahaarv").FillWeight = 58 : flangeGrid.Columns("Allikas").FillWeight = 62
         ' Linnuke "Sirgelt": ääre mõõt on antud sirgelt (projektsioon naaberääre suunas), programm arvutab kaldääre tegeliku pikkuse.
         ' Veerg lisatakse viimasena (ridade lisamine käib veergude järjekorras), aga näidatakse kohe pikkuse kõrval.
-        flangeGrid.Columns.Add(New DataGridViewCheckBoxColumn With {.Name = "Sirgelt", .HeaderText = "Sirgelt", .FillWeight = 55, .SortMode = DataGridViewColumnSortMode.NotSortable, .ToolTipText = "Märgi, kui kaldääre mõõt on joonisel antud sirgelt (nt astme horisontaalne samm), mitte piki kaldäärt."})
+        flangeGrid.Columns.Add(New DataGridViewCheckBoxColumn With {.Name = "Sirgelt", .HeaderText = "Sirge", .FillWeight = 46, .SortMode = DataGridViewColumnSortMode.NotSortable, .ToolTipText = "Märgi, kui kaldääre mõõt on joonisel antud sirgelt (nt astme horisontaalne samm), mitte piki kaldäärt."})
         flangeGrid.Columns("Sirgelt").DisplayIndex = 2
         Dim gridHint As New Label With {.Text = "Üks rida = äär (mm) ja sellele järgnev paine. Nurk on sirgest: 90 = täisnurk.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted"}
         bendCard.Controls.Add(gridHint)
@@ -309,7 +311,11 @@ Friend Class BendCheckForm
         flangeGrid.SelectionMode = DataGridViewSelectionMode.CellSelect
         ' Päised ühel real (kahele reale murdudes lõigati need ära).
         flangeGrid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False
-        flangeGrid.ColumnHeadersDefaultCellStyle.Font = New Font("Segoe UI", 9.5F, FontStyle.Bold)
+        flangeGrid.ColumnHeadersDefaultCellStyle.Font = New Font("Segoe UI", 9, FontStyle.Bold)
+        flangeGrid.Width = 412
+        flangeGrid.Columns("Mahaarv").ToolTipText = "Mahaarvamine (mm) selle rea painde kohta"
+        flangeGrid.Columns("Sirgelt").ToolTipText = "Märgi, kui kaldääre mõõt on joonisel antud sirgelt; tegelik pikkus ilmub sulgudes."
+        flangeGrid.Columns("Nurk").ToolTipText = "Paindenurk kraadides sirgest (90 = täisnurk)"
         flangeGrid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing
         flangeGrid.ScrollBars = ScrollBars.Vertical
         flangeGrid.ReadOnly = False
@@ -397,6 +403,19 @@ Friend Class BendCheckForm
                                                                 If flangeGrid.IsCurrentCellDirty AndAlso (TypeOf flangeGrid.CurrentCell Is DataGridViewComboBoxCell OrElse TypeOf flangeGrid.CurrentCell Is DataGridViewCheckBoxCell) Then flangeGrid.CommitEdit(DataGridViewDataErrorContexts.Commit)
                                                             End Sub
         AddHandler flangeGrid.DataError, Sub(sender, e) e.ThrowException = False
+        ' Arvutatud pikkus sulgudes sisestatud mõõdu järel, nt "20 (28,28)" või "x (134,18)". Lahtris, mida parajasti muudetakse,
+        ' näidatakse ainult sisestatud väärtust, et sulud ei satuks sisestusse.
+        AddHandler flangeGrid.CellFormatting, Sub(sender, e)
+                                                  If e.RowIndex < 0 OrElse e.ColumnIndex <> flangeGrid.Columns("Pikkus").Index OrElse e.Value Is Nothing Then Return
+                                                  Dim active = flangeGrid.CurrentCell
+                                                  If active IsNot Nothing AndAlso active.RowIndex = e.RowIndex AndAlso active.ColumnIndex = e.ColumnIndex Then Return
+                                                  Dim computed As String = Nothing
+                                                  If computedLengths.TryGetValue(e.RowIndex, computed) Then
+                                                      e.Value = e.Value.ToString() & " (" & computed & ")"
+                                                      e.FormattingApplied = True
+                                                  End If
+                                              End Sub
+        AddHandler flangeGrid.CurrentCellChanged, Sub() flangeGrid.InvalidateColumn(flangeGrid.Columns("Pikkus").Index)
         AddHandler flangeGrid.CurrentCellChanged, Sub() HighlightCurrent()
 
         AddHandler materialBox.SelectedIndexChanged, Sub() MaterialChanged()
@@ -691,6 +710,7 @@ Friend Class BendCheckForm
         Next
         ' "Sirgelt" märgitud read: sisestatud mõõt on projektsioon järgmise ääre suunas (viimasel real eelmise ääre suunas).
         projectionNotes.Clear()
+        computedLengths.Clear()
         For i = 0 To flanges.Count - 1
             Dim gridRow = flangeGrid.Rows(i)
             Dim marked = TypeOf gridRow.Cells("Sirgelt").Value Is Boolean AndAlso CBool(gridRow.Cells("Sirgelt").Value)
@@ -708,6 +728,7 @@ Friend Class BendCheckForm
             Dim note = "Rida " & (i + 1).ToString(CultureInfo.InvariantCulture) & ": sirgelt " & Fmt(entered) & " mm, " & Fmt(reference) & "° all → äär " & flanges(i).Length.ToString("0.00", CultureInfo.CurrentCulture) & " mm"
             gridRow.Cells("Sirgelt").ToolTipText = note
             projectionNotes.Add(note)
+            computedLengths(i) = flanges(i).Length.ToString("0.00", CultureInfo.CurrentCulture)
         Next
         Return flanges
     End Function
@@ -763,6 +784,7 @@ Friend Class BendCheckForm
                 Return
             End If
             Dim flanges = ReadFlanges()
+            flangeGrid.InvalidateColumn(flangeGrid.Columns("Pikkus").Index)
             Dim problem = BendCalculator.Validate(flanges, setup)
             If problem IsNot Nothing Then
                 ShowProblem(problem)
@@ -780,6 +802,8 @@ Friend Class BendCheckForm
                 End If
                 flanges(unknownRow).Length = BendSolver.Solve(flanges, unknownRow, total, mode, setup, verified)
                 solvedText = "x = " & flanges(unknownRow).Length.ToString("0.00", CultureInfo.CurrentCulture) & " mm"
+                computedLengths(unknownRow) = flanges(unknownRow).Length.ToString("0.00", CultureInfo.CurrentCulture)
+                flangeGrid.InvalidateColumn(flangeGrid.Columns("Pikkus").Index)
             End If
             current = BendCalculator.Calculate(flanges, mode, setup, verified)
             currentSetup = setup

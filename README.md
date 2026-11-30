@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.9.1/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.10.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -391,3 +391,13 @@ Kontroll: `StepRegression`, `BendSimulationRegression`, `BendRegression`.
 - **✎ Joonista:** profiili külgvaate visandamine hiirega (klõps = nurk, suund haardub 15° ja pikkus 5 mm külge, Shift = vaba, paremklõps = samm tagasi). **Valmis → tabelisse** teeb visandist ääred (nurk 5° täpsusega, suund üles/alla); täpsed mõõdud kirjutatakse tabelis.
 
 Kontroll: `StepRegression` (sammud, vaba servaga kaar kasutaja failidel käsitsi võrreldud), `BendRegression` (visand).
+
+## Versioon 1.10.0: Painde kontroll — uus paigutus, kontrolli olek ja üks eksport (ülesanne #5, 1. etapp)
+
+- **Vasak paneel kolmes plokis:** *1. Detail* (sisend: Ava STEP / Sisesta mõõdud / Joonista; nähtavad on ainult valitud sisendi väljad, mallid on mõõtude sisestuse juures), *2. Seadistus* (materjal, paksus, matriits, tempel, painde pikkus), *3. Painded* (tabel, ridade lisamine, arvutuse üksikasjad ja hoiatused).
+- **Eelvaade on suurim osa aknast:** vaated 3D, Külgvaade, Lahtilaotus ja Simulatsioon; „Mahuta vaatesse“; 3D ja lahtilaotus kõrvuti (kitsas aknas üks vaade korraga).
+- **Alumine riba on alati nähtav:** olek ikooni, teksti ja värviga — *Sisend puudub*, *Arvutan*, *Kontroll läbitud* (või *Kontroll läbitud, simulatsioonita* koos põhjusega), *Painutus blokeeritud* koos esimese põhjusega —, suurelt PL, tööriistad ja ekspordinupp.
+- **Üks nupp „Salvesta DXF…“:** kui on nii STEP-i tegelik kontuur kui ka mõõtudest tuletatud ristkülik, küsitakse eelvaatega, kumb salvestada. Pärast salvestamist on näha sihtkoht ja nupp „Ava kaust“.
+- **Menüü Abi:** andmekaust ja logid.
+
+Kontroll: `BendRegression` (oleku otsus `BendStatus`). Ülesande #5 ülejäänud punktid (klaviatuur ja Excelist kleepimine, valiku sidumine vaadete vahel, tööriistapaaride soovitus, paindeprotokoll, avaleht, skaleeringu suitsutest) on tegemata.

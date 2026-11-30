@@ -7,7 +7,7 @@
     <RootNamespace>DxfSorter.App</RootNamespace>
     <StartupObject>DxfSorter.App.Program</StartupObject>
     <OptionStrict>On</OptionStrict>
-    <Version>1.12.5</Version>
+    <Version>1.12.6</Version>
     <ApplicationIcon>Assets/cad-drawing.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>

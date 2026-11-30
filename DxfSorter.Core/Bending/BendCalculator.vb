@@ -301,6 +301,15 @@ Namespace Bending
                     verdict.Problems.Add("Bystronicu andmed ei luba: tempel " & setup.Punch.Name.Trim() & " lubab painet kuni " & Fmt(180 - setup.Punch.MinBendAngle) & "°, profiilis on " & Fmt(result.Angles.Max()) & "°.")
                 End If
             End If
+            ' Painutajate reeglid (painutus_reeglid.csv, BendRules.Active): keelatud paar on keeld, ülejäänu märkus.
+            For Each finding In BendRules.Active.Check(setup, result, bendLengthMm)
+                If finding.Blocking Then
+                    verdict.CanBend = False
+                    verdict.Problems.Add(finding.Text)
+                Else
+                    verdict.Notes.Add(finding.Text)
+                End If
+            Next
             verdict.Summary = If(verdict.CanBend, "Pink jõuab: ", "EI SAA PAINUTADA: ") & If(Double.IsNaN(verdict.RequiredTons), "jõud teadmata", "jõud ≈ " & verdict.RequiredTons.ToString("0.#", CultureInfo.CurrentCulture) & " t / " & Fmt(MachineTons) & " t") & ", pikkus " & Fmt(bendLengthMm) & " / " & Fmt(MachineLengthMm) & " mm"
             Return verdict
         End Function

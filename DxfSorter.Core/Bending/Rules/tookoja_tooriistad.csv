@@ -1,0 +1,129 @@
+# Töökoja tööriistapaarid paksuse järgi: BySofti Parts-arhiivi painded, millel on tööriist (5 969 painet, 2014–2026).
+# Koostatud 30.11.2026 (box_bends.py + bends_sum.py); ainult koondarvud, detailide nimesid ega mõõte ei ole.
+# osakaal = selle paari painete osakaal (%) samal materjaliperel ja paksusel; painded = painete arv sellel paksusel kokku.
+materjalipere;paksus;painded;matriits;tempel;osakaal
+alumiinium;1.0;75;V06S-30;P05SR-155;49
+alumiinium;1.0;75;V10S-30;P05SR-155;23
+alumiinium;1.0;75;V10-30;P05SR-175;17
+alumiinium;1.0;75;V16-85 - BY20132;P05SR-155;5
+alumiinium;1.5;22;V10-30;P05SR-175;50
+alumiinium;1.5;22;V32-85;P05R-250 - BY10032;41
+alumiinium;1.5;22;V10 Suur;P05SR-175;9
+alumiinium;2.0;219;V16-30;P02SR-155;36
+alumiinium;2.0;219;V10 Suur;P02R-175;19
+alumiinium;2.0;219;V16-30;P07R-250 - BY10258;9
+alumiinium;2.5;62;V24-30;P07R-250 - BY10258;34
+alumiinium;2.5;62;V16-85;P05R-155;32
+alumiinium;2.5;62;V16-30;P05SR-155;23
+alumiinium;2.5;62;V24-85;P07R-175;11
+alumiinium;3.0;193;V16-85 - BY20132;P07SR-155;57
+alumiinium;3.0;193;V16-30;P07SR-155;11
+alumiinium;3.0;193;V10S-30;P05R-155;8
+alumiinium;4.0;59;V24-85;P07R-175;75
+alumiinium;4.0;59;V24-30;P07R-175;7
+alumiinium;5.0;23;V32-30;P12SR-110-R10;35
+alumiinium;5.0;23;V32-30;P05R-250 - BY10032;30
+alumiinium;5.0;23;V32-85;P07R-175;22
+alumiinium;5.0;23;V50-60;P07R-175;13
+alumiinium;6.0;59;V50-60;P12SR-110-R10;46
+alumiinium;6.0;59;V50-60;P12R-110-R05;34
+alumiinium;6.0;59;V32-85;P05R-155;8
+alumiinium;8.0;2;V80-80;P10SR-130-R20;100
+kõrgtugev;8.0;12;V80-80;P12R-110-R05;100
+roostevaba;0.5;8;V06S-30;P05SR-155;100
+roostevaba;0.8;16;V06-30;P02R-175;50
+roostevaba;0.8;16;V10S-30;P02R-175;50
+roostevaba;1.0;160;V10S-30;P05R-155;27
+roostevaba;1.0;160;V10S-30;P05R-250 - BY10032;15
+roostevaba;1.0;160;V10-30;P05R-155;9
+roostevaba;1.5;99;V10-30;P05R-155;36
+roostevaba;1.5;99;V16-30;P05SR-175;12
+roostevaba;1.5;99;V10-30;P05R-250 - BY10032;9
+roostevaba;2.0;188;V16-85;P05SR-175;46
+roostevaba;2.0;188;V10-30;P05SR-175;10
+roostevaba;2.5;6;V16-85;P05R-155;67
+roostevaba;2.5;6;V24-85;P02R-175;33
+roostevaba;3.0;622;V16-85;P07R-175;21
+roostevaba;3.0;622;V16-85;P05R-155;19
+roostevaba;3.0;622;V16-30;P05R-155;16
+roostevaba;3.0;622;V16-85;P07R-250 - BY10258;11
+roostevaba;4.0;116;V24-85;P05R-155;21
+roostevaba;4.0;116;V24-30;P05SR-175;19
+roostevaba;4.0;116;V32-85;P02R-175;14
+roostevaba;4.0;116;V24-30;P05R-155;11
+roostevaba;5.0;97;V32-85;P07R-250 - BY10258;34
+roostevaba;5.0;97;V32-85;P05R-155;23
+roostevaba;5.0;97;V24-85;P07R-175;10
+roostevaba;5.0;97;V32-85;P07R-175;9
+roostevaba;6.0;91;V32-85;P07R-175;34
+roostevaba;6.0;91;V32-85 H155;P07R-175;25
+roostevaba;6.0;91;V24-85;P07R-175;16
+roostevaba;6.0;91;V12-85;P07SR-155;11
+roostevaba;8.0;95;V50-60;P07R-175;46
+roostevaba;8.0;95;V50-60;P02R-175;11
+roostevaba;8.0;95;V32-30;P07R-175;9
+roostevaba;10.0;13;V100-80;P02R-175;62
+roostevaba;10.0;13;V80-80;P12SR-110-R10;23
+roostevaba;10.0;13;V80-80;P07R-175;15
+roostevaba;12.0;1;V100-80;P10SR-130-R20;100
+teras;0.75;1;V16-85;P02SR-155;100
+teras;1.0;66;V06-30;P02R-175;20
+teras;1.0;66;V10S-30;P05R-250 - BY10032;17
+teras;1.0;66;V10S-30;P05R-155;14
+teras;1.0;66;V10-30;P02R-175;12
+teras;1.25;6;V10S-30;P05SR-175;100
+teras;1.5;116;V10-30;P05SR-175;12
+teras;1.5;116;V10S-30;P05SR-155;10
+teras;1.5;116;V10S-30;P04SR-155;10
+teras;1.5;116;V16-85;P02R-175;10
+teras;2.0;410;V16-85;P02SR-155;57
+teras;2.0;410;V16-85;P05R-155;8
+teras;3.0;618;V16-85;P05SR-175;12
+teras;3.0;618;V16-85;P07R-175;10
+teras;4.0;404;V32-85;P05SR-175;13
+teras;4.0;404;V24-85;P05R-155;13
+teras;4.0;404;V24-85;P05SR-175;11
+teras;4.0;404;V24-85;P07R-250 - BY10258;6
+teras;5.0;430;V32-85;P07R-175;39
+teras;5.0;430;V32-85;P05SR-175;26
+teras;5.0;430;V50-60;P07R-175;8
+teras;6.0;498;V32-85;P07R-175;29
+teras;6.0;498;V50-60;P07R-175;22
+teras;6.0;498;V32-85;P07R-250 - BY10258;9
+teras;8.0;508;V50-60;P07R-175;47
+teras;8.0;508;V120-80;P10SR-130-R20;11
+teras;8.0;508;V50-60;P07R-250 - BY10258;6
+teras;10.0;228;V50-60;P07R-175;23
+teras;10.0;228;V80-80;P07R-175;18
+teras;10.0;228;V100-80;P10SR-130-R20;7
+teras;12.0;73;V80-80;P07R-175;41
+teras;12.0;73;V80-80;P12SR-110-R10;18
+teras;12.0;73;V100-80;P07R-175;8
+teras;15.0;30;V100-80;P07R-175;23
+teras;15.0;30;V120-80;P10SR-130-R20;17
+teras;15.0;30;V120-80;P12SR-110-R10;13
+teras;15.0;30;V100-80;P10SR-130-R20;10
+teras;16.0;21;V120-80;P07R-175;29
+teras;16.0;21;V80-80;P07R-175;24
+teras;16.0;21;V100-80;P07R-175;24
+teras;16.0;21;V120-80;P10SR-130-R20;10
+teras;20.0;11;V120-80;P10SR-130-R20;55
+teras;20.0;11;V100-80;P07R-175;27
+teras;20.0;11;V100-80;P10SR-130-R20;9
+tsingitud;0.8;39;V06S-30;P02SR-155;100
+tsingitud;1.0;76;V10S-30;P05SR-175;97
+tsingitud;1.0;76;V06-30;P05R-155;3
+tsingitud;1.25;41;V10S-30;P04SR-155;73
+tsingitud;1.25;41;V16-30;P07R-250 - BY10258;17
+tsingitud;1.25;41;V10S-30;P05SR-175;10
+tsingitud;2.0;15;V10S-30;P02R-175;60
+tsingitud;2.0;15;V10-30;P02R-175;27
+tsingitud;2.0;15;V16-85;P05SR-175;13
+tsingitud;3.0;30;V16-85;P05SR-175;63
+tsingitud;3.0;30;V24-30;P05SR-175;20
+tsingitud;3.0;30;V16-85;P05R-155;13
+tsingitud;3.0;30;V16-30;P02R-175;3
+tsingitud;4.0;110;V24-85;P07R-175;28
+tsingitud;4.0;110;V24-85;P04SR-155;27
+tsingitud;4.0;110;V24-85;P05SR-175;23
+tsingitud;4.0;110;V24-85;P07R-250 - BY10258;13

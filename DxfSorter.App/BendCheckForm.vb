@@ -1026,6 +1026,12 @@ Friend Class BendCheckForm
             dialog.CancelButton = cancelEdit
             AppTheme.Apply(dialog)
             AddHandler lockBox.CheckedChanged, Sub() valueBox.Enabled = lockBox.Checked
+            ' Akna kõrgus sisu järgi (ka 125% ja 150% teksti juures): nupud ei tohi jääda alumise olekuriba alla.
+            AddHandler dialog.Load, Sub()
+                                        Dim wanted = panel.GetPreferredSize(New Size(dialog.ClientSize.Width, 0)).Height
+                                        Dim strips = dialog.Controls.OfType(Of StatusStrip)().Sum(Function(strip) strip.Height)
+                                        dialog.ClientSize = New Size(Math.Max(dialog.ClientSize.Width, panel.GetPreferredSize(Size.Empty).Width), wanted + strips + 8)
+                                    End Sub
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             canvas3D.SetLocked(onBend, elementIndex, lockBox.Checked)
             Dim after = valueBox.Text.Trim()

@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.4/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.5/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -438,6 +438,10 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 
 - Sirgelt mõõdetud ja x-ga rea lahtris on arvutatud pikkus sulgudes sisestatud väärtuse järel, nt `20 (23,09)` või `x (134,18)`. Muutmise ajal on lahtris ainult sisestatud väärtus.
 - Tabeli päised on lühemad (Sirge, Nurk, Maha), et need 7 veeruga ära mahuksid; täisnimi on päise kohtspikris.
+
+## Versioon 1.12.5: Painde kontroll — mõõdu akna kõrgus
+
+- Mõõdu ja raadiuse muutmise aken (klõps mõõdusildil) võtab kõrguse sisu järgi: nupud „Rakenda“ ja „Loobu“ ei jää enam alumise olekuriba alla.
 
 ## Versioon 1.12.4: Painde kontroll — siseraadiuse muutmine valib tööriista
 

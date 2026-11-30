@@ -407,3 +407,5 @@ Kontroll: `BendRegression` (oleku otsus `BendStatus`). Ülesande #5 ülejäänud
 - **Järjekord vasakul:** 1. Detail → 2. Painded (tabel kohe sisendi all) → 3. Seadistus → Arvutuse üksikasjad. Tabel on täpselt ridade kõrgune (3–10 rida), päised on ühel real, sisendinupud mahuvad ära.
 - **Simulatsioon:** ülepainutust ei simuleerita teravamaks, kui templi nurk lubab. Enne andis 85° tempel (nt P02R-175) väikese V-ga iga 90° painde kohta vale teate „põrkab templiga 93° juures“.
 - Simulatsiooni põhjust ei korrata alumisel ribal kaks korda.
+- **Üksikasjad ja hoiatused on vaikimisi peidus** (plokk 4): nupp „Näita üksikasju ▾“ avab need; nupul on keeldude (✖) ja hoiatuste (⚠) arv.
+- **Matriits ja tempel valitakse mõistlikult:** paksuse muutumisel (ka STEP-i avamisel) jääb eelmine matriits ainult siis, kui see uue paksusega sobib; muidu valitakse tabelis olev või V ≈ 8 × paksus. Valtsimistööriist R900 ei ole enam vaikimisi tempel.

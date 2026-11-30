@@ -67,6 +67,8 @@ Friend Class BendCheckForm
     Private ReadOnly mainView As New Panel With {.Dock = DockStyle.Fill}
     Private ReadOnly exportInfo As New Label With {.AutoSize = True, .MaximumSize = New Size(300, 0), .Tag = "muted"}
     Private ReadOnly openFolderButton As New Button With {.Text = "Ava kaust", .AutoSize = True, .Visible = False}
+    Private ReadOnly detailsToggle As New Button With {.Text = "Näita üksikasju ▾", .AutoSize = True}
+    Private ReadOnly detailsBody As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .Visible = False}
     Private inputMode As String = "manual"
     Private currentView As String = "3d"
     Private simState As SimulationState = SimulationState.NotRun
@@ -190,12 +192,19 @@ Friend Class BendCheckForm
         leftPanel.Controls.Add(bendCard)
         leftPanel.Controls.Add(setupCard)
         ' Arvutuse üksikasjad ja hoiatused eraldi plokis kõige all, et tabel ja seadistus püsiksid üleval.
-        Dim detailsCard = Card("Arvutuse üksikasjad")
-        detailsCard.Controls.Add(detailLabel)
-        detailsCard.Controls.Add(warningLabel)
-        detailsCard.Controls.Add(verifyButton)
-        detailsCard.Controls.Add(sourceLabel)
+        ' Vaikimisi peidus: nupp avab ja sulgeb; nupul on hoiatuste arv, et oleks näha, kas tasub avada.
+        Dim detailsCard = Card("4. Üksikasjad ja hoiatused")
+        detailsCard.Controls.Add(detailsToggle)
+        detailsBody.Controls.Add(detailLabel)
+        detailsBody.Controls.Add(warningLabel)
+        detailsBody.Controls.Add(verifyButton)
+        detailsBody.Controls.Add(sourceLabel)
+        detailsCard.Controls.Add(detailsBody)
         leftPanel.Controls.Add(detailsCard)
+        AddHandler detailsToggle.Click, Sub()
+                                            detailsBody.Visible = Not detailsBody.Visible
+                                            UpdateDetailsToggle()
+                                        End Sub
         layout.Controls.Add(leftPanel, 0, 0)
 
         ' ---- Parem pool: vaated (suurim osa aknast) ja all alati nähtav otsus + eksport ----
@@ -395,7 +404,17 @@ Friend Class BendCheckForm
         End If
     End Sub
 
+    ' Üksikasjade nupu tekst: avatud/suletud ja mitu keeldu (✖) ning hoiatust (⚠) seal on.
+    Private Sub UpdateDetailsToggle()
+        Dim lines = warningLabel.Text.Split(New String() {Environment.NewLine}, StringSplitOptions.RemoveEmptyEntries)
+        Dim blocks = lines.Where(Function(line) line.StartsWith("✖")).Count()
+        Dim notes = lines.Where(Function(line) line.StartsWith("⚠")).Count()
+        Dim counts = If(blocks > 0, "   ✖ " & blocks.ToString(), "") & If(notes > 0, "   ⚠ " & notes.ToString(), "")
+        detailsToggle.Text = If(detailsBody.Visible, "Peida üksikasjad ▴", "Näita üksikasju ▾") & counts
+    End Sub
+
     Private Sub ShowStatus(status As BendCheckStatus)
+        UpdateDetailsToggle()
         summaryVerdict.Text = status.ToString()
         Select Case status.State
             Case BendCheckState.Passed
@@ -493,6 +512,13 @@ Friend Class BendCheckForm
             OrderByDescending(Function(c) c.InTable).ThenBy(Function(c) c.Tool.OpeningWidth).ThenBy(Function(c) c.Tool.Name).ToList()
         For Each choice In choices : dieBox.Items.Add(choice) : Next
         Dim keep = If(previous Is Nothing, Nothing, choices.FirstOrDefault(Function(c) c.Tool.Name = previous.Tool.Name))
+        ' Eelmine matriits jääb ainult siis, kui see uue paksusega sobib: on tabelis või V on vahemikus 5…14 × paksus.
+        ' Muidu valitakse tabelis olev (või selle puudumisel ükskõik milline) matriits, mille V on lähim 8 × paksusele.
+        If keep IsNot Nothing AndAlso t > 0 AndAlso Not keep.InTable AndAlso (choices.Any(Function(c) c.InTable) OrElse keep.Tool.OpeningWidth < 5 * t OrElse keep.Tool.OpeningWidth > 14 * t) Then keep = Nothing
+        If keep Is Nothing AndAlso t > 0 Then
+            Dim pool = If(choices.Any(Function(c) c.InTable), choices.Where(Function(c) c.InTable).ToList(), choices)
+            keep = pool.OrderBy(Function(c) Math.Abs(c.Tool.OpeningWidth - 8 * t)).ThenBy(Function(c) c.Tool.Name.Length).FirstOrDefault()
+        End If
         filling = False
         dieBox.SelectedItem = If(keep, choices.FirstOrDefault())
         PunchesChanged()
@@ -508,7 +534,7 @@ Friend Class BendCheckForm
         filling = True
         punchBox.Items.Clear()
         Dim choices = bystronic.Punches.Select(Function(p) New PunchChoice With {.Tool = p, .InTable = die IsNot Nothing AndAlso material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.Tool.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, t, 0.001) AndAlso BystronicData.Same(x.PunchRadius, p.Radius))}).
-            OrderByDescending(Function(c) c.InTable).ThenBy(Function(c) c.Tool.Radius).ThenBy(Function(c) c.Tool.Name).ToList()
+            OrderByDescending(Function(c) c.InTable).ThenBy(Function(c) If(c.Tool.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase), 1, 0)).ThenBy(Function(c) c.Tool.Radius).ThenBy(Function(c) c.Tool.Name).ToList()
         For Each choice In choices : punchBox.Items.Add(choice) : Next
         Dim keep = If(previous Is Nothing, Nothing, choices.FirstOrDefault(Function(c) c.Tool.Name = previous.Tool.Name AndAlso c.InTable = previous.InTable))
         If keep Is Nothing AndAlso previous IsNot Nothing Then keep = choices.FirstOrDefault(Function(c) c.Tool.Name = previous.Tool.Name AndAlso c.InTable)
@@ -848,7 +874,7 @@ Friend Class BendCheckForm
             machineLabel.Text = "Pink 320 t / 4100 mm: saab painutada" & If(Double.IsNaN(stepShop.MaxTons), "", " (suurim paine ≈ " & stepShop.MaxTons.ToString("0", CultureInfo.CurrentCulture) & " t)")
             machineLabel.ForeColor = Color.ForestGreen
         Else
-            machineLabel.Text = "Pink 320 t / 4100 mm: ei saa painutada (" & stepShop.Problems.Count.ToString() & " põhjust, vt vasakul Arvutuse üksikasjad)"
+            machineLabel.Text = "Pink 320 t / 4100 mm: ei saa painutada (" & stepShop.Problems.Count.ToString() & " põhjust, vt vasakul 4. Üksikasjad)"
             machineLabel.ForeColor = Color.Firebrick
         End If
         Dim lines As New List(Of String)

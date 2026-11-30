@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.9.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.9.1/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -383,3 +383,11 @@ Kontroll: `BendRegression` (sisse ehitatud eksport, operaatorite mahaarvamised, 
 - **Piirid:** simulatsioon on 2D (sarvi, väljalõikeid, tööriista segmente ei arvesta), kuni 10 painet; tala ja laua laius 100 mm on oletus. STEP: vahetult kõrvuti painded ilma sirge osata ja koonus-/splain-pinnaga kestad annavad vea; üles/alla võib olla BySoftiga peegelpildis; valtsitud osa laotatakse k-teguriga 0,45 ja vajab proovitükki; lahtilaotuse isekattuvust ei kontrollita.
 
 Kontroll: `StepRegression`, `BendSimulationRegression`, `BendRegression`.
+
+## Versioon 1.9.1: Painde kontroll — kokkuvõte pildi all, valtsitud osa sammudena, pliiats
+
+- **Kokkuvõte vaadete all** (alati nähtav): tööriistad ja materjal, suurelt **PL = … mm**, pingi otsus (roheline/punane) ja painded. STEP-i üldise lahtilaotuse korral peidetakse käsitsi sisestuse tabel.
+- **Valtsitud osa (suur raadius) STEP-ist:** jagatakse väikesteks painutussammudeks ja ääred lähevad tabelisse automaatselt, ka siis, kui kaar ulatub detaili servani. **Valtsimise sammud** on muudetav (vaikimisi nii, et hulknurk ei eemaldu kaarest üle 0,3 mm); pinnalaotus arvutatakse tabeli mahaarvamisega iga sammu kohta. Simulatsiooni sammudeks jagatud detailile ei tehta.
+- **✎ Joonista:** profiili külgvaate visandamine hiirega (klõps = nurk, suund haardub 15° ja pikkus 5 mm külge, Shift = vaba, paremklõps = samm tagasi). **Valmis → tabelisse** teeb visandist ääred (nurk 5° täpsusega, suund üles/alla); täpsed mõõdud kirjutatakse tabelis.
+
+Kontroll: `StepRegression` (sammud, vaba servaga kaar kasutaja failidel käsitsi võrreldud), `BendRegression` (visand).

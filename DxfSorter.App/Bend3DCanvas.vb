@@ -17,6 +17,14 @@ Friend Class Bend3DCanvas
     Private dragOrigin As Point
     Private dragActive As Boolean
     Private pickedBend As Integer = -1
+    Private emptyMessage As String = DefaultEmptyMessage
+    Public Const DefaultEmptyMessage As String = "3D-vaade ilmub, kui valikud ja mõõdud on korras."
+
+    ' Tekst, mida näidatakse, kui detaili ei ole (nt miks 3D-vaadet ei saa teha).
+    Public Sub SetEmptyMessage(message As String)
+        emptyMessage = If(String.IsNullOrEmpty(message), DefaultEmptyMessage, message)
+        Invalidate()
+    End Sub
 
     Public Sub New()
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw Or ControlStyles.Selectable, True)
@@ -45,7 +53,7 @@ Friend Class Bend3DCanvas
         g.Clear(BackColor)
         g.SmoothingMode = SmoothingMode.AntiAlias
         If meshQuads Is Nothing OrElse meshQuads.Count = 0 Then
-            TextRenderer.DrawText(g, "3D-vaade ilmub, kui valikud ja mõõdud on korras.", Font, ClientRectangle, Color.Gray, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+            TextRenderer.DrawText(g, emptyMessage, Font, ClientRectangle, Color.Gray, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             Return
         End If
         Dim centre As Vec3

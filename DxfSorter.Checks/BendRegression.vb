@@ -21,6 +21,7 @@ Friend Module BendRegression
             Geometry()
             Csv()
             Export()
+            Sketch()
             Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga; nurgad tabeli ridadest ja ridade vahelt, S355MC puutuja-read, templi raadius, jõud, tööriista nurgapiir, 3D ristlõige, võrk ja projektsioon.")
         Finally
             Directory.Delete(folder, True)
@@ -250,6 +251,20 @@ Friend Module BendRegression
     End Sub
 
     ' 3D-vaate geomeetria: ristlõige, võrk ja projektsioon (sünteetiline tabel TEST t2 V16: ri = max(0,17·16; 1) = 2,72).
+    ' Visand → ääred: Z (vasakule = üles, paremale = alla), peaaegu sirge jätk liidetakse, nurk ja pikkus ümardatakse.
+    Private Sub Sketch()
+        Dim z = BendSketch.ToFlanges(New SimPoint() {New SimPoint(0, 0), New SimPoint(30, 0.4), New SimPoint(52, 0), New SimPoint(52, 98), New SimPoint(52, 98.2), New SimPoint(104, 98)})
+        Expect(z.Count = 3 AndAlso Near(z(0).Length, 50) AndAlso Near(z(1).Length, 100) AndAlso Near(z(2).Length, 50) AndAlso Near(z(0).BendAngle, 90) AndAlso Near(z(1).BendAngle, 90) AndAlso z(0).Up AndAlso Not z(1).Up, "Visand Z: " & String.Join(" ", z.Select(Function(f) f.Length.ToString() & "/" & f.BendAngle.ToString() & "/" & f.Up.ToString())))
+        Dim slanted = BendSketch.ToFlanges(New SimPoint() {New SimPoint(0, 0), New SimPoint(100, 0), New SimPoint(170, -73)})
+        Expect(slanted.Count = 2 AndAlso Near(slanted(0).BendAngle, 45) AndAlso Not slanted(0).Up AndAlso Near(slanted(1).Length, 100), "Visand 46° → 45° alla")
+        Expect(BendSketch.ToFlanges(New SimPoint() {New SimPoint(0, 0)}).Count = 0 AndAlso BendSketch.ToFlanges(Nothing).Count = 0, "Visand: liiga vähe punkte")
+        ' Sama kuju 3D-vaates: Z lõpeb samas suunas, kust algas, ja kõrgemal.
+        Dim data = SyntheticData()
+        Dim profile = BendGeometry.BuildProfile(BendCalculator.Calculate(z, DimensionMode.Outer, Setup(data, "TEST", 2, 16, 2, 1)))
+        Dim last = profile.FaceA.Count - 1
+        Expect(profile.FaceA(last).Y > 50 AndAlso profile.FaceA(last).X > 50 AndAlso Near(profile.FaceA(last).Y, profile.FaceA(last - 1).Y, 0.01), "Visandi Z 3D-s sama kujuga")
+    End Sub
+
     Private Sub Geometry()
         Dim data = SyntheticData()
         Dim s = Setup(data, "TEST", 2, 16, 2, 1)

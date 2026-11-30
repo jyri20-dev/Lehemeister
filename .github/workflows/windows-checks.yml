@@ -89,7 +89,10 @@ jobs:
           $stepFile = Join-Path $outputFolder 'z-avaga.step'
           dotnet run --project DxfSorter.Checks -c Release -- --step-sample $stepFile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $arguments = '--bend-smoke-test "' + $outputFolder + '" "' + $stepFile + '"'
+          $plateFile = Join-Path $outputFolder 'kaldservaga-plaat.step'
+          dotnet run --project DxfSorter.Checks -c Release -- --step-sample-plate $plateFile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $arguments = '--bend-smoke-test "' + $outputFolder + '" "' + $stepFile + '" "' + $plateFile + '"'
           $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(120000)) {
             Stop-Process -Id $process.Id -Force
@@ -167,7 +170,7 @@ jobs:
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.11.0
+          name: DxfSorter-Windows-1.12.0
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

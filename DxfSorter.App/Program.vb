@@ -60,7 +60,7 @@ Module Program
             If bendSmoke Then
                 ' Painde kontrolli akna test kolme tekstisuurusega (100 %, 125 %, 150 %): käsitsi sisestus, vigane väärtus, blokeeriv hoiatus,
                 ' STEP-profiil (kui fail on antud) ja nuputekstide mahtumine. Skaleeringut matkitakse kirja suurusega, mitte Windowsi DPI-ga.
-                If args.Length < 2 OrElse args.Length > 3 Then Throw New ArgumentException("--bend-smoke-test väljundkaust [profiil.step]")
+                If args.Length < 2 OrElse args.Length > 4 Then Throw New ArgumentException("--bend-smoke-test väljundkaust [profiil.step [plaat.step]]")
                 Directory.CreateDirectory(args(1))
                 Dim failures As New List(Of String)
                 For Each factor In New Single() {1.0F, 1.25F, 1.5F}
@@ -68,13 +68,13 @@ Module Program
                         If factor > 1 Then bendWindow.Font = New Font(bendWindow.Font.FontFamily, bendWindow.Font.Size * factor)
                         bendWindow.Show()
                         Application.DoEvents()
-                        Dim problem = bendWindow.RunSmokeChecks(If(args.Length = 3, args(2), Nothing))
+                        Dim problem = bendWindow.RunSmokeChecks(If(args.Length >= 3, args(2), Nothing), If(args.Length = 4, args(3), Nothing))
                         If problem IsNot Nothing Then failures.Add((factor * 100).ToString("0") & " %: " & problem)
                         bendWindow.Close()
                     End Using
                 Next
                 If failures.Count > 0 Then Throw New InvalidOperationException(String.Join(Environment.NewLine, failures))
-                File.WriteAllText(Path.Combine(args(1), "bend-ui-smoke-pass.txt"), "PASS: Painde kontrolli aken 100/125/150 %: käsitsi sisestus, vigane väärtus, blokeeriv hoiatus, STEP-profiil, nuputekstid.")
+                File.WriteAllText(Path.Combine(args(1), "bend-ui-smoke-pass.txt"), "PASS: Painde kontrolli aken 100/125/150 %: käsitsi sisestus, vigane väärtus, blokeeriv hoiatus, tundmatu äär x, STEP-profiil, üldine STEP-lahtilaotus, nuputekstid.")
                 Environment.ExitCode = 0
                 Return
             End If
@@ -128,7 +128,7 @@ Public Class MainForm
     Private busy As Boolean
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.11.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.12.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))

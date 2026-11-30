@@ -2,6 +2,12 @@ Imports System.IO
 Imports System.Globalization
 Module Program
     Sub Main(args As String())
+        If args.Length = 2 AndAlso args(0) = "--step-sample-plate" Then
+            ' Sünteetiline kaldservaga plaat (üldine STEP-lahtilaotus) akna suitsutesti jaoks.
+            StepRegression.WritePlateSample(args(1))
+            Console.WriteLine("PASS: STEP-plaadi näidis kirjutatud: " & args(1))
+            Return
+        End If
         If args.Length = 2 AndAlso args(0) = "--step-sample" Then
             ' Sünteetiline STEP Painde kontrolli akna suitsutesti jaoks.
             StepRegression.WriteSample(args(1))

@@ -22,6 +22,7 @@ Friend Module BendRegression
             Csv()
             Export()
             Sketch()
+            Status()
             Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga; nurgad tabeli ridadest ja ridade vahelt, S355MC puutuja-read, templi raadius, jõud, tööriista nurgapiir, 3D ristlõige, võrk ja projektsioon.")
         Finally
             Directory.Delete(folder, True)
@@ -263,6 +264,19 @@ Friend Module BendRegression
         Dim profile = BendGeometry.BuildProfile(BendCalculator.Calculate(z, DimensionMode.Outer, Setup(data, "TEST", 2, 16, 2, 1)))
         Dim last = profile.FaceA.Count - 1
         Expect(profile.FaceA(last).Y > 50 AndAlso profile.FaceA(last).X > 50 AndAlso Near(profile.FaceA(last).Y, profile.FaceA(last - 1).Y, 0.01), "Visandi Z 3D-s sama kujuga")
+    End Sub
+
+    ' Otsus operaatorile: pingi keeld > teostamatu simulatsioon > tegemata simulatsioon (märgitud) > läbitud.
+    Private Sub Status()
+        Dim blocked = BendStatus.Decide(False, {"Pink: puudu 39 t", "Tempel lubab 160 t/m"}, SimulationState.Feasible, "")
+        Expect(blocked.State = BendCheckState.Blocked AndAlso blocked.Icon = "✖" AndAlso blocked.Title = "Painutus blokeeritud" AndAlso blocked.Detail.Contains("puudu 39 t") AndAlso blocked.Detail.Contains("+1 veel"), "Olek: pingi keeld: " & blocked.ToString())
+        Dim collision = BendStatus.Decide(True, Nothing, SimulationState.Infeasible, "Paine 2: detail põrkab templiga.")
+        Expect(collision.State = BendCheckState.Blocked AndAlso collision.Detail.Contains("Paine 2"), "Olek: kokkupõrge blokeerib")
+        Dim noSim = BendStatus.Decide(True, Nothing, SimulationState.NotRun, "kuni 10 painet.")
+        Expect(noSim.State = BendCheckState.Passed AndAlso noSim.SimulationMissing AndAlso noSim.Title.Contains("simulatsioonita") AndAlso noSim.Detail.Contains("kuni 10 painet") AndAlso Not noSim.Detail.Contains(".."), "Olek: simulatsioon puudub: " & noSim.ToString())
+        Dim passed = BendStatus.Decide(True, New String() {}, SimulationState.Feasible, "")
+        Expect(passed.State = BendCheckState.Passed AndAlso Not passed.SimulationMissing AndAlso passed.Icon = "✔" AndAlso passed.Title = "Kontroll läbitud", "Olek: läbitud")
+        Expect(BendStatus.NoInput("Rida 2: äär peab olema arv.").ToString() = "○  Sisend puudub — Rida 2: äär peab olema arv." AndAlso BendStatus.Calculating().ToString() = "…  Arvutan", "Olek: sisend puudub / arvutan")
     End Sub
 
     Private Sub Geometry()

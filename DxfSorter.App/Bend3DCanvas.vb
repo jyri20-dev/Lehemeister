@@ -43,6 +43,12 @@ Friend Class Bend3DCanvas
         Invalidate()
     End Sub
 
+    ' Mahuta vaatesse: suum tagasi algseks, vaatenurk jääb.
+    Public Sub Fit()
+        viewZoom = 1
+        Invalidate()
+    End Sub
+
     Public Sub SetView(yawDegrees As Double, pitchDegrees As Double)
         viewYaw = yawDegrees : viewPitch = pitchDegrees : viewZoom = 1
         Invalidate()

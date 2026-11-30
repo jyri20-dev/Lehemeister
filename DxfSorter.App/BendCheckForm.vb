@@ -80,6 +80,9 @@ Friend Class BendCheckForm
     Private dirty As Boolean
     Private smokeRunning As Boolean
     Private ReadOnly settingsFile As String = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(BystronicData.DefaultFolder()), "painde-aken.txt")
+    ' Tundmatu äär: ühe rea pikkuseks võib kirjutada x ja anda kogupikkuse (välisgabariit piki x-äärt); vt BendSolver.
+    Private ReadOnly totalBox As New TextBox With {.Width = 100}
+    Private totalRow As Control
     Private inputMode As String = "manual"
     Private currentView As String = "3d"
     Private simState As SimulationState = SimulationState.NotRun
@@ -198,9 +201,15 @@ Friend Class BendCheckForm
         Dim gridHint As New Label With {.Text = "Üks rida = äär (mm) ja sellele järgnev paine. Nurk on sirgest: 90 = täisnurk.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted"}
         bendCard.Controls.Add(gridHint)
         bendCard.Controls.Add(flangeGrid)
-        Dim rowButtons As New FlowLayoutPanel With {.AutoSize = True}
+        Dim rowButtons As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .MaximumSize = New Size(412, 0)}
         rowButtons.Controls.Add(addRowButton) : rowButtons.Controls.Add(removeRowButton)
         bendCard.Controls.Add(rowButtons)
+        Dim unknownHint As New Label With {.Text = "Kui ühte äärt ei tea, kirjuta selle pikkuseks x ja sisesta detaili kogupikkus piki seda äärt.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted"}
+        bendCard.Controls.Add(unknownHint)
+        totalRow = Row("Kogupikkus (mm):", totalBox)
+        totalRow.Visible = False
+        bendCard.Controls.Add(totalRow)
+        manualControls.Add(unknownHint)
         manualControls.Add(gridHint) : manualControls.Add(flangeGrid) : manualControls.Add(rowButtons) : manualControls.Add(widthRow)
         ' Järjekord: detail → selle painded (tabel kohe sisendi all, alati näha) → seadistus.
         leftPanel.Controls.Add(bendCard)
@@ -392,6 +401,7 @@ Friend Class BendCheckForm
         AddHandler outerOption.CheckedChanged, Sub() Schedule()
         AddHandler innerOption.CheckedChanged, Sub() Schedule()
         AddHandler partWidthBox.ValueChanged, Sub() Schedule()
+        AddHandler totalBox.TextChanged, Sub() Schedule()
         AddHandler recalcTimer.Tick, Sub()
                                          recalcTimer.Stop()
                                          RecalculateNow()
@@ -665,7 +675,8 @@ Friend Class BendCheckForm
             Dim gridRow = flangeGrid.Rows(i)
             Dim lengthText = CellText(gridRow, "Pikkus")
             If lengthText = "" Then Throw New FormatException("Rida " & (i + 1).ToString(CultureInfo.InvariantCulture) & ": sisesta ääre pikkus.")
-            Dim flange As New BendFlange With {.Length = BendCalculator.ParseNumber(lengthText)}
+            ' x = tundmatu äär: ajutine pikkus, mille RecalculateNow asendab kogupikkusest arvutatud väärtusega.
+            Dim flange As New BendFlange With {.Length = If(BendSolver.IsUnknown(lengthText), 1.0, BendCalculator.ParseNumber(lengthText))}
             If i < flangeGrid.Rows.Count - 1 Then
                 Dim angleText = CellText(gridRow, "Nurk")
                 If angleText <> "" Then flange.BendAngle = BendCalculator.ParseNumber(angleText)
@@ -715,6 +726,7 @@ Friend Class BendCheckForm
                 ShowStepGeneral(setup)
                 Return
             End If
+            UnknownRowIndex()
             Dim cellProblem = MarkInvalidCells()
             If cellProblem IsNot Nothing Then
                 ShowProblem(cellProblem)
@@ -727,6 +739,18 @@ Friend Class BendCheckForm
                 Return
             End If
             Dim mode = If(innerOption.Checked, DimensionMode.Inner, DimensionMode.Outer)
+            ' Tundmatu äär x: arvutatakse kogupikkusest enne pinnalaotust.
+            Dim unknownRow = UnknownRowIndex()
+            Dim solvedText = ""
+            If unknownRow >= 0 Then
+                Dim total As Double
+                If Not BendInput.TryNumber(totalBox.Text, total) OrElse Not (total > 0) Then
+                    ShowProblem("Rida " & (unknownRow + 1).ToString() & " on x: sisesta kogupikkus (detaili välisgabariit piki seda äärt).")
+                    Return
+                End If
+                flanges(unknownRow).Length = BendSolver.Solve(flanges, unknownRow, total, mode, setup, verified)
+                solvedText = "x = " & flanges(unknownRow).Length.ToString("0.00", CultureInfo.CurrentCulture) & " mm"
+            End If
             current = BendCalculator.Calculate(flanges, mode, setup, verified)
             currentSetup = setup
             currentFlanges = flanges
@@ -752,7 +776,11 @@ Friend Class BendCheckForm
             FillProtocol(BendProtocol.Rows(current, setup, CDbl(partWidthBox.Value)))
             Simulate(setup)
             ShowStepProfilePattern(setup)
-            ShowSummary(setup, "PL = " & current.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm", verdict.CanBend, verdict.Problems)
+            ShowSummary(setup, "PL = " & current.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm" & If(solvedText = "", "", "      " & solvedText), verdict.CanBend, verdict.Problems)
+            If unknownRow >= 0 Then
+                flangeGrid.Rows(unknownRow).Cells("Pikkus").ToolTipText = solvedText & " (kogupikkusest " & totalBox.Text.Trim() & " mm)"
+                detailLabel.Text = "Rida " & (unknownRow + 1).ToString() & ": " & solvedText & ", arvutatud kogupikkusest " & totalBox.Text.Trim() & " mm piki seda äärt." & Environment.NewLine & detailLabel.Text
+            End If
             summaryFlat.ForeColor = If(current.Value.Source = BendSource.Formula, Color.DarkOrange, ForeColor)
             exportButton.Enabled = True
             verifyButton.Enabled = True
@@ -802,6 +830,7 @@ Friend Class BendCheckForm
     ' Märgib vigased lahtrid (punakas taust + veaikoon koos juhisega) ja tagastab esimese vea teksti; Nothing = kõik korras.
     Private Function MarkInvalidCells() As String
         Dim first As String = Nothing
+        Dim unknownCount = 0
         For i = 0 To flangeGrid.Rows.Count - 1
             Dim lastRow = i = flangeGrid.Rows.Count - 1
             For Each columnName In New String() {"Pikkus", "Nurk"}
@@ -811,6 +840,10 @@ Friend Class BendCheckForm
                     Continue For
                 End If
                 Dim problem = If(columnName = "Pikkus", BendInput.CheckLength(CellText(flangeGrid.Rows(i), columnName)), BendInput.CheckAngle(CellText(flangeGrid.Rows(i), columnName)))
+                If columnName = "Pikkus" AndAlso BendSolver.IsUnknown(CellText(flangeGrid.Rows(i), columnName)) Then
+                    unknownCount += 1
+                    problem = If(unknownCount > 1, "Ainult üks äär võib olla x. Sisesta siia pikkus.", Nothing)
+                End If
                 cell.ErrorText = If(problem, "")
                 cell.Style.BackColor = If(problem Is Nothing, Color.Empty, Color.MistyRose)
                 If problem IsNot Nothing AndAlso first Is Nothing Then first = "Rida " & (i + 1).ToString() & ", veerg '" & flangeGrid.Columns(columnName).HeaderText & "': " & problem
@@ -861,6 +894,19 @@ Friend Class BendCheckForm
             MessageBox.Show(Me, ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End Try
         Return True
+    End Function
+
+    ' Rea number, mille pikkus on x; -1, kui sellist ei ole. Hoiab kogupikkuse välja nähtaval ainult siis, kui seda on vaja.
+    Private Function UnknownRowIndex() As Integer
+        Dim found = -1
+        For i = 0 To flangeGrid.Rows.Count - 1
+            If BendSolver.IsUnknown(CellText(flangeGrid.Rows(i), "Pikkus")) Then
+                found = i
+                Exit For
+            End If
+        Next
+        If totalRow.Visible <> (found >= 0) Then totalRow.Visible = found >= 0
+        Return found
     End Function
 
     Private Sub SelectRow(rowIndex As Integer)
@@ -1060,7 +1106,7 @@ Friend Class BendCheckForm
 
     ' ---- Akna suitsutest (--bend-smoke-test): käsitsi sisestus, vigane väärtus, blokeeriv hoiatus, STEP ja nuputekstide mahtumine ----
 
-    Friend Function RunSmokeChecks(stepFile As String) As String
+    Friend Function RunSmokeChecks(stepFile As String, Optional plateFile As String = Nothing) As String
         smokeRunning = True
         Dim problems As New List(Of String)
         If bystronic Is Nothing Then LoadData()
@@ -1079,6 +1125,20 @@ Friend Class BendCheckForm
         If Not summaryVerdict.Text.Contains("Painutus blokeeritud") OrElse summaryVerdict.Width <= 0 Then problems.Add("Blokeeriv hoiatus ei ole nähtav (" & summaryVerdict.Text & ").")
         partWidthBox.Value = 100D
         RecalculateNow()
+        ' Tundmatu äär: L 50 / x kogupikkusega 80 → x = 80.
+        SetRows(New Double() {50, 90, 50})
+        flangeGrid.Rows(1).Cells("Pikkus").Value = "x"
+        totalBox.Text = "80"
+        RecalculateNow()
+        If Not summaryFlat.Text.Contains("x = 80") Then problems.Add("Tundmatu äär x: tulemus puudub (" & summaryFlat.Text & " / " & summaryVerdict.Text & ").")
+        totalBox.Text = ""
+        SetRows(New Double() {50, 90, 100, 90, 50})
+        RecalculateNow()
+        If Not String.IsNullOrEmpty(plateFile) Then
+            LoadStep(plateFile)
+            If stepModel Is Nothing OrElse stepIsProfile OrElse stepShop Is Nothing OrElse Not exportButton.Enabled OrElse Not summaryFlat.Text.StartsWith("Lahtilaotus") Then problems.Add("Üldine STEP-lahtilaotus: tulemus puudub (" & summaryFlat.Text & " / " & summaryVerdict.Text & ").")
+            CloseStep()
+        End If
         If Not String.IsNullOrEmpty(stepFile) Then
             LoadStep(stepFile)
             If stepModel Is Nothing OrElse stepShop Is Nothing OrElse Not exportButton.Enabled Then problems.Add("STEP-profiil: lahtilaotust ei tekkinud (" & summaryVerdict.Text & ").")

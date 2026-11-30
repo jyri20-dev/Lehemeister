@@ -26,6 +26,7 @@ Friend Module BendRegression
             InputAndProtocol()
             DrawingProfile()
             Picking()
+            Unknown()
             Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga; nurgad tabeli ridadest ja ridade vahelt, S355MC puutuja-read, templi raadius, jõud, tööriista nurgapiir, 3D ristlõige, võrk ja projektsioon.")
         Finally
             Directory.Delete(folder, True)
@@ -412,6 +413,36 @@ Friend Module BendRegression
         Dim cornerOnly = BendProfileDetector.Detect(New DrawSegment() {DrawSegment.Arc(0, 0, 2, 0, Math.PI / 2), DrawSegment.Arc(0, 0, 4, 0, Math.PI / 2), DrawSegment.Line(2, 0, 2, -50), DrawSegment.Line(4, 0, 4, -60), DrawSegment.Line(0, 2, -40, 2), DrawSegment.Line(0, 4, -50, 4)})
         Expect(cornerOnly.Count = 1 AndAlso Not cornerOnly(0).Certain AndAlso cornerOnly(0).Warnings.Count > 0, "Joonise ebakindel profiil saab hoiatuse")
         Expect(BendProfileDetector.Detect(New DrawSegment() {DrawSegment.Line(0, 0, 10, 0)}).Count = 0 AndAlso BendProfileDetector.Detect(Nothing).Count = 0, "Joonis ilma profiilita")
+    End Sub
+
+    ' Tundmatu äär "x" kogupikkusest: L, U ja kaldpainetega profiil; võimatu kogupikkus annab selge vea.
+    Private Sub Unknown()
+        Dim data = SyntheticData()
+        Dim s = Setup(data, "TEST", 2, 16, 2, 1)
+        Expect(BendSolver.IsUnknown(" X ") AndAlso BendSolver.IsUnknown("x") AndAlso Not BendSolver.IsUnknown("10") AndAlso Not BendSolver.IsUnknown(Nothing), "x-märk")
+        ' L 50/x välismõõtudes: kogupikkus piki x-äärt = selle ääre välismõõt.
+        Dim l = Flanges(50, 90, 1)
+        Expect(Near(BendSolver.Solve(l, 1, 80, DimensionMode.Outer, s), 80, 0.01), "L: x = kogupikkus")
+        ' U 40/x/40: kogupikkus piki põhja = põhja välismõõt.
+        Expect(Near(BendSolver.Solve(Flanges(40, 90, 1, 90, 40), 1, 120, DimensionMode.Outer, s), 120, 0.01), "U: x = põhja välismõõt")
+        ' Kontroll tagurpidi: suvaline profiil kaldpainetega — arvuta ulatus teadaoleva x-iga ja lahenda sama x tagasi.
+        Dim known = Flanges(20, -90, 47, -90, 45, -30, 20, 30, 130)
+        Dim total = BendSolver.Extent(BendCalculator.Calculate(known, DimensionMode.Outer, s), 4)
+        Dim asked = Flanges(20, -90, 47, -90, 45, -30, 20, 30, 1)
+        Dim solved = BendSolver.Solve(asked, 4, total, DimensionMode.Outer, s)
+        Expect(Near(solved, 130, 0.01) AndAlso total > 130, $"Kaldpainetega profiil: x = {solved}, kogupikkus {total}")
+        ' Sama sisemõõtudes: tulemus on sisemõõt.
+        Dim innerTotal = BendSolver.Extent(BendCalculator.Calculate(Flanges(50, 90, 76), DimensionMode.Inner, s), 1)
+        Expect(Near(BendSolver.Solve(Flanges(50, 90, 1), 1, innerTotal, DimensionMode.Inner, s), 76, 0.01), "Sisemõõtudes x")
+        ' Liiga väike kogupikkus ja kogupikkuse puudumine.
+        For Each bad In New Double() {5, 0}
+            Try
+                BendSolver.Solve(Flanges(20, -90, 47, -90, 45, -30, 20, 30, 1), 4, bad, DimensionMode.Outer, s)
+                Expect(False, "x: kogupikkus " & bad.ToString() & " peab andma vea")
+            Catch ex As FormatException
+                Expect(ex.Message.Contains("ogupikkus"), "x-i viga on arusaadav: " & ex.Message)
+            End Try
+        Next
     End Sub
 
     Private Sub Geometry()

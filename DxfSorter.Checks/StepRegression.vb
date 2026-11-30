@@ -16,6 +16,7 @@ Friend Module StepRegression
             ParserEdgeCases()
             LProfile()
             ZProfileWithHole()
+            SlantedEdge()
             InchUnits()
             Failures()
             Console.WriteLine("PASS: STEP-i import — lugeja (kommentaarid, liitkirjed, '' ja \X2\ stringid, pesastatud loendid, $, *, mitmerealised kirjed, vigane kirje ei katkesta), L-profiil (t 3, r 2, 90°: ääred 45 + 65, lahtilaotus 105,03 × 80, painde joon 42,51), Z-profiil avaga (90° üles + 60° alla, ava ja painde jooned paigas), profiil = BendCalculator = üldine lahtilaotus, toll → mm, DXF BEND-kihiga; tõrked: kaks keha, mitte-leht, koonuspaine, suletud toru.")
@@ -351,6 +352,30 @@ Friend Module StepRegression
     ' Sünteetiline avaga Z-profiil faili (Windowsi akna suitsutesti sisend; kliendifaile ei kasutata).
     Public Sub WriteSample(fileName As String)
         File.WriteAllText(fileName, SheetStep({30, 50, 40}, {90, -60}, 2, 2, 60, 1, 25, 4))
+    End Sub
+
+    ' Kaldservaga tasane plaat (trapets 120/90 × 60, t 3): painedeta detail = üldise lahtilaotuse näide.
+    Private Function SlantedPlate() As String
+        Dim corners = {New V3(0, 0, 0), New V3(120, 0, 0), New V3(90, 60, 0), New V3(0, 60, 0)}
+        Dim contour As New List(Of Seg)
+        For i = 0 To 3
+            contour.Add(New Seg With {.P = corners(i), .Q = corners((i + 1) Mod 4)})
+        Next
+        Dim writer As New StepWriter
+        writer.Extrude(New List(Of List(Of Seg)) From {contour}, 3)
+        Return writer.Text()
+    End Function
+
+    Public Sub WritePlateSample(fileName As String)
+        File.WriteAllText(fileName, SlantedPlate())
+    End Sub
+
+    Private Sub SlantedEdge()
+        Dim model = SheetMetalModel.FromStep(StepFile.Parse(SlantedPlate()))
+        Dim pattern = Unfolder.Unfold(model, Unfolder.KFactorAllowance(3, 0.4))
+        Expect(Near(model.Thickness, 3) AndAlso model.Bends.Count = 0 AndAlso pattern.Contours.Count = 1 AndAlso pattern.Contours(0).Vertices.Count = 4, $"Kaldservaga plaat: t {model.Thickness}, {pattern.Contours.Count} kontuuri")
+        Expect(Near(Math.Max(pattern.Width, pattern.Height), 120, 0.01) AndAlso Near(Math.Min(pattern.Width, pattern.Height), 60, 0.01) AndAlso Near(Math.Abs(pattern.Contours(0).SignedArea()), 6300, 0.05), $"Kaldservaga plaat: {pattern.Width} × {pattern.Height}, pindala {pattern.Contours(0).SignedArea()}")
+        ViewMatchesDxf(pattern, "kaldserv")
     End Sub
 
     ' Lahtilaotuse vaade ja DXF kasutavad sama FlatPattern-it: DXF-i kontuuride, avade ja painde joonte arv ning piirdekast peavad klappima.

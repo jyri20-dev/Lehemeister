@@ -900,10 +900,11 @@ Friend Class BendCheckForm
     Private Sub FillProtocol(rows As List(Of BendProtocolRow))
         protocolRows = rows
         protocolGrid.Rows.Clear()
-        For Each row In rows
-            Dim index = protocolGrid.Rows.Add(DirectCast(BendProtocol.Cells(row), Object()))
-            If Not row.Allowed Then protocolGrid.Rows(index).DefaultCellStyle.ForeColor = Color.Firebrick
-            protocolGrid.Rows(index).Cells(5).ToolTipText = row.Detail
+        ' NB: muutuja nimi ei tohi olla "row" — VB ei erista suurtähti ja see kattuks funktsiooniga Row(caption, control).
+        For Each protocolRow In rows
+            Dim index = protocolGrid.Rows.Add(DirectCast(BendProtocol.Cells(protocolRow), Object()))
+            If Not protocolRow.Allowed Then protocolGrid.Rows(index).DefaultCellStyle.ForeColor = Color.Firebrick
+            protocolGrid.Rows(index).Cells(5).ToolTipText = protocolRow.Detail
         Next
         protocolCopyButton.Enabled = rows.Count > 0
     End Sub

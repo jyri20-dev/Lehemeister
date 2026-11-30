@@ -441,6 +441,7 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 
 ## Versioon 1.12.4: Painde kontroll — siseraadiuse muutmine valib tööriista
 
+- Plokis „3. Seadistus“ on lahter **Siseraadius**: see näitab arvutatud raadiust; uue väärtuse sisestamisel (Enter või lahtrist lahkumine) pannakse matriits ja tempel kohe ja ilma vaheaknata. Lahtri all on kirjas, mis pandi ja mis raadius tuleb.
 - Painde sildil klõpsates saab nurga kõrval eraldi muuta ka **siseraadiust**. Raadiust ei määrata vabalt: selle annavad matriitsi V ja templi raadius. Programm valib soovitud raadiusele lähima matriitsi ja templi (`BendAdvisor.ForRadius`) ning ütleb, mis vahetus ja mis raadius tegelikult tuleb.
 - Eelistus: praegune paar jääb, kui raadius juba klapib (±0,05 mm); muidu sama matriits teise templiga, siis tabelis olev paar, siis V lähim 8 × paksusele. V on 5…14 × paksus või tabelis olev; valtsimistööriistu (R900) ei pakuta.
 - Raadiustempel peab matriitsi mahtuma: V ≥ 2 × (templi raadius + paksus). See on rusikareegel, mitte Bystronicu andmetest.

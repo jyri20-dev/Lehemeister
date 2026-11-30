@@ -19,9 +19,20 @@ Namespace Bending
         Public Property FlatLength As Double
         Public Property Who As String = ""
         Public Property Note As String = ""
+        ' Paindenurgad (° sirgest; miinus = alla). Nothing = kõik 90° üles (vanad read).
+        Public Property Angles As Double()
+
+        Public Function BendAngles() As Double()
+            If Angles IsNot Nothing AndAlso Angles.Length = Segments.Length - 1 Then Return Angles.Select(Function(a) Math.Abs(a)).ToArray()
+            Return Enumerable.Repeat(90.0, Segments.Length - 1).ToArray()
+        End Function
+
+        Public Function AllRightAngles() As Boolean
+            Return BendAngles().All(Function(a) Math.Abs(a - 90) < 0.001)
+        End Function
 
         Public Function OuterSegments() As Double()
-            Return BendCalculator.ToOuter(Segments, Mode, Thickness)
+            Return BendCalculator.ToOuter(Segments, Mode, Thickness, BendAngles())
         End Function
 
         Public Function Deduction() As Double
@@ -37,7 +48,7 @@ Namespace Bending
 
     Public Class VerifiedBends
         Public Const FileName As String = "kinnitatud.csv"
-        Public Const Header As String = "kuupaev;materjal;paksus;v_ava;matriitsi_raadius;templi_raadius;matriits;tempel;mootmine;servad;pinnalaotus;kes;markus"
+        Public Const Header As String = "kuupaev;materjal;paksus;v_ava;matriitsi_raadius;templi_raadius;matriits;tempel;mootmine;servad;pinnalaotus;kes;markus;nurgad"
 
         Public ReadOnly Property Records As New List(Of VerifiedRecord)
         Public ReadOnly Property Problems As New List(Of String)
@@ -118,6 +129,10 @@ Namespace Bending
             If Not (record.Thickness > 0) OrElse Not (record.FlatLength > 0) Then Throw New FormatException("paksus ja pinnalaotus peavad olema positiivsed")
             If f.Count > 11 Then record.Who = f(11).Trim()
             If f.Count > 12 Then record.Note = f(12).Trim()
+            If f.Count > 13 AndAlso f(13).Trim() <> "" Then
+                record.Angles = f(13).Split(New Char() {"|"c, " "c}, StringSplitOptions.RemoveEmptyEntries).Select(Function(a) Num(a, "nurk")).ToArray()
+                If record.Angles.Length <> record.Segments.Length - 1 OrElse record.Angles.Any(Function(a) Math.Abs(a) < 1 OrElse Math.Abs(a) > 179) Then Throw New FormatException("nurki peab olema üks vähem kui ääri, igaüks 1…179°")
+            End If
             Return record
         End Function
 
@@ -127,7 +142,8 @@ Namespace Bending
                 record.Date.ToString("yyyy-MM-dd", inv), Quote(record.Material), record.Thickness.ToString("0.###", inv), record.DieWidth.ToString("0.###", inv),
                 record.DieRadius.ToString("0.###", inv), record.PunchRadius.ToString("0.###", inv), Quote(record.DieName), Quote(record.PunchName),
                 If(record.Mode = DimensionMode.Inner, "sise", "valis"), String.Join("|", record.Segments.Select(Function(s) s.ToString("0.###", inv))),
-                record.FlatLength.ToString("0.###", inv), Quote(record.Who), Quote(record.Note)})
+                record.FlatLength.ToString("0.###", inv), Quote(record.Who), Quote(record.Note),
+                If(record.Angles Is Nothing, "", String.Join("|", record.Angles.Select(Function(a) a.ToString("0.###", inv))))})
         End Function
 
         ' Lisab rea faili lõppu (loob kausta ja päise, kui puuduvad).
@@ -144,16 +160,18 @@ Namespace Bending
         End Sub
 
         ' Sama detail: materjal, paksus, V, templi raadius ja välismõõdud (±tolerance) klapivad; uusim võidab.
-        Public Function FindPart(setup As BendSetup, outerSegments As Double(), Optional tolerance As Double = 0.5) As VerifiedRecord
+        Public Function FindPart(setup As BendSetup, outerSegments As Double(), Optional angles As Double() = Nothing, Optional tolerance As Double = 0.5) As VerifiedRecord
             Return Records.Where(Function(r) r.Matches(setup)).Where(Function(r)
-                                                                         Dim outer = r.OuterSegments()
-                                                                         Return outer.Length = outerSegments.Length AndAlso Enumerable.Range(0, outer.Length).All(Function(i) Math.Abs(outer(i) - outerSegments(i)) <= tolerance)
+                                                                         Dim outer = r.OuterSegments(), own = r.BendAngles()
+                                                                         If outer.Length <> outerSegments.Length Then Return False
+                                                                         If Not Enumerable.Range(0, own.Length).All(Function(i) Math.Abs(own(i) - If(angles Is Nothing, 90.0, Math.Abs(angles(i)))) <= 0.5) Then Return False
+                                                                         Return Enumerable.Range(0, outer.Length).All(Function(i) Math.Abs(outer(i) - outerSegments(i)) <= tolerance)
                                                                      End Function).OrderByDescending(Function(r) r.Date).FirstOrDefault()
         End Function
 
         ' Kinnitatud tulemuste mediaan-mahaarvamine (sama materjal, paksus, V, tempel).
         Public Function DerivedDeduction(setup As BendSetup) As BendValue
-            Dim values = Records.Where(Function(r) r.Matches(setup)).Select(Function(r) r.Deduction()).OrderBy(Function(v) v).ToList()
+            Dim values = Records.Where(Function(r) r.Matches(setup) AndAlso r.AllRightAngles()).Select(Function(r) r.Deduction()).OrderBy(Function(v) v).ToList()
             If values.Count = 0 Then Return Nothing
             Dim median = If(values.Count Mod 2 = 1, values(values.Count \ 2), (values(values.Count \ 2 - 1) + values(values.Count \ 2)) / 2)
             Dim detail = values.Count.ToString(CultureInfo.InvariantCulture) & " kinnitust" & If(values.Count > 1, ", vahemik " & values.First().ToString("0.##", CultureInfo.CurrentCulture) & "…" & values.Last().ToString("0.##", CultureInfo.CurrentCulture), "")
@@ -161,7 +179,7 @@ Namespace Bending
         End Function
 
         Public Function Spread(setup As BendSetup) As Double
-            Dim values = Records.Where(Function(r) r.Matches(setup)).Select(Function(r) r.Deduction()).ToList()
+            Dim values = Records.Where(Function(r) r.Matches(setup) AndAlso r.AllRightAngles()).Select(Function(r) r.Deduction()).ToList()
             Return If(values.Count < 2, 0, values.Max() - values.Min())
         End Function
     End Class

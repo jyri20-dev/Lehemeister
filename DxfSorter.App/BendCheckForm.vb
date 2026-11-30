@@ -1,11 +1,11 @@
 Imports System.Drawing
-Imports System.Drawing.Drawing2D
 Imports System.Globalization
 Imports System.IO
 Imports System.Windows.Forms
 Imports DxfSorter.Bending
+Imports DxfSorter.StepImport
 
-' Painde kontroll (1.7.0): materjal, paksus, matriits, tempel ja äärte mõõdud (90° painded) → pinnalaotus Bystronicu tabelist või operaatorite
+' Painde kontroll (1.8.0): materjal, paksus, matriits, tempel ja ääred ridadena (pikkus, paindenurk, suund) → pinnalaotus Bystronicu tabelist või operaatorite
 ' kinnitustest; profiili visand ja lahtilõige; DXF painde joontega (kiht BEND); kinnitatud tulemuse lisamine (kinnitatud.csv).
 ' Arvutus on DxfSorter.Core/Bending-is (kontroll BendRegression); see aken ainult kogub valikud ja näitab tulemust.
 Friend Class BendCheckForm
@@ -17,10 +17,15 @@ Friend Class BendCheckForm
     Private ReadOnly punchBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 260}
     Private ReadOnly outerOption As New RadioButton With {.Text = "Välismõõdud", .AutoSize = True, .Checked = True}
     Private ReadOnly innerOption As New RadioButton With {.Text = "Sisemõõdud", .AutoSize = True}
-    Private ReadOnly segmentsBox As New TextBox With {.Width = 260, .Text = "50 100 50"}
-    Private ReadOnly partWidthBox As New NumericUpDown With {.Minimum = 1, .Maximum = 10000, .DecimalPlaces = 1, .Value = 100D, .Width = 100}
+    ' Üks rida = üks äär ja sellele järgnev paine (nurk sirgest, suund); viimase rea painet ei kasutata.
+    Private ReadOnly flangeGrid As New DataGridView With {.Width = 400, .Height = 210, .AllowUserToAddRows = False, .AllowUserToDeleteRows = False, .AllowUserToResizeRows = False, .RowHeadersVisible = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, .EditMode = DataGridViewEditMode.EditOnEnter}
+    Private ReadOnly addRowButton As New Button With {.Text = "Lisa järgmine äär", .AutoSize = True}
+    Private ReadOnly removeRowButton As New Button With {.Text = "Eemalda viimane äär", .AutoSize = True}
+    Private ReadOnly partWidthBox As New NumericUpDown With {.Minimum = 1, .Maximum = 20000, .DecimalPlaces = 1, .Value = 100D, .Width = 100}
     Private ReadOnly nameBox As New TextBox With {.Width = 200, .Text = "painutus"}
     Private ReadOnly resultLabel As New Label With {.AutoSize = True, .Text = "—", .Margin = New Padding(0, 10, 0, 0)}
+    ' Kas pink (320 t, 4100 mm) jõuab: roheline või punane rida.
+    Private ReadOnly machineLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(400, 0), .Margin = New Padding(0, 4, 0, 4)}
     Private ReadOnly detailLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(380, 0)}
     Private ReadOnly warningLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(380, 0), .ForeColor = Color.DarkOrange}
     Private ReadOnly sourceLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(380, 0), .Tag = "muted"}
@@ -28,7 +33,29 @@ Friend Class BendCheckForm
     Private ReadOnly verifyButton As New Button With {.Text = "Lisa kinnitatud tulemus…", .AutoSize = True, .Enabled = False}
     Private ReadOnly folderButton As New Button With {.Text = "Ava andmekaust", .AutoSize = True}
     Private ReadOnly closeButton As New Button With {.Text = "Sulge", .AutoSize = True, .DialogResult = DialogResult.Cancel}
-    Private ReadOnly canvas As New BendCanvas With {.Dock = DockStyle.Fill}
+    Private ReadOnly canvas3D As New Bend3DCanvas With {.Dock = DockStyle.Fill}
+    Private ReadOnly flatCanvas As New BendFlatCanvas With {.Dock = DockStyle.Fill}
+    Private ReadOnly simCanvas As New BendSimCanvas With {.Dock = DockStyle.Fill, .Visible = False}
+    Private ReadOnly simLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(400, 0), .Margin = New Padding(0, 0, 0, 4)}
+    Private ReadOnly simPanel As New FlowLayoutPanel With {.AutoSize = True, .Visible = False, .Margin = New Padding(12, 0, 0, 0)}
+    Private ReadOnly simPrevButton As New Button With {.Text = "◀", .AutoSize = True}
+    Private ReadOnly simPlayButton As New Button With {.Text = "▶ Esita", .AutoSize = True}
+    Private ReadOnly simNextButton As New Button With {.Text = "▶|", .AutoSize = True}
+    Private ReadOnly simTimer As New System.Windows.Forms.Timer With {.Interval = 40}
+    Private ReadOnly stepOpenButton As New Button With {.Text = "Ava STEP…", .AutoSize = True, .Tag = "primary"}
+    Private ReadOnly stepExportButton As New Button With {.Text = "Salvesta STEP-i lahtilaotus DXF…", .AutoSize = True, .Enabled = False}
+    Private ReadOnly stepCloseButton As New Button With {.Text = "Sule STEP", .AutoSize = True, .Enabled = False}
+    Private ReadOnly stepLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(400, 0), .Tag = "muted"}
+    Private stepModel As SheetMetalModel
+    Private stepIsProfile As Boolean
+    Private stepName As String = ""
+    Private stepShop As StepShopResult
+    Private loadingStep As Boolean
+    Private toolContours As BendTools
+    Private simTools As BendToolSet
+    Private simPlan As SimulationResult
+    Private simIndex As Integer
+    Private simFraction As Double = 1
     Private ReadOnly recalcTimer As New System.Windows.Forms.Timer With {.Interval = 300}
 
     Private ReadOnly userFolder As String = BystronicData.DefaultFolder()
@@ -36,7 +63,7 @@ Friend Class BendCheckForm
     Private verified As VerifiedBends
     Private current As FlatResult
     Private currentSetup As BendSetup
-    Private currentSegments As List(Of Double)
+    Private currentFlanges As List(Of BendFlange)
     Private filling As Boolean
     Private lastFolder As String
 
@@ -59,17 +86,17 @@ Friend Class BendCheckForm
     Public Sub New()
         AppTheme.Initialize(Me)
         Text = "Painde kontroll"
-        Size = New Size(1200, 800)
-        MinimumSize = New Size(950, 650)
+        Size = New Size(1280, 860)
+        MinimumSize = New Size(1000, 700)
         StartPosition = FormStartPosition.CenterParent
         Me.CancelButton = closeButton
 
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 2, .Padding = New Padding(18)}
-        layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 420))
+        layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 440))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 75))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        Dim header = AppTheme.Header("Painde kontroll", "Vali materjal ja tööriistad, sisesta äärte mõõdud (90° painded). Pinnalaotus Bystronicu tabelist või operaatorite kinnitustest.")
+        Dim header = AppTheme.Header("Painde kontroll", "Vali materjal ja tööriistad, lisa ääred ridadena või ava STEP-fail. Pinnalaotus Bystronicu tabelist või operaatorite kinnitustest; pingi ja kokkupõrke kontroll.")
         layout.Controls.Add(header, 0, 0)
         layout.SetColumnSpan(header, 2)
 
@@ -78,14 +105,46 @@ Friend Class BendCheckForm
         settings.Controls.Add(Row("Paksus (mm):", thicknessBox))
         settings.Controls.Add(Row("Matriits:", dieBox))
         settings.Controls.Add(Row("Tempel:", punchBox))
+        Dim stepRow As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
+        stepRow.Controls.Add(stepOpenButton) : stepRow.Controls.Add(stepExportButton) : stepRow.Controls.Add(stepCloseButton)
+        settings.Controls.Add(stepRow)
+        settings.Controls.Add(stepLabel)
         Dim modes As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
         modes.Controls.Add(outerOption) : modes.Controls.Add(innerOption)
         settings.Controls.Add(modes)
-        settings.Controls.Add(Row("Ääred (mm):", segmentsBox))
-        settings.Controls.Add(New Label With {.Text = "nt 50 100 50 = U-profiil; 40 60 = L-nurk", .AutoSize = True, .Tag = "muted"})
-        settings.Controls.Add(Row("Detaili laius (mm):", partWidthBox))
+        For Each column In New String()() {New String() {"Nr", "Nr"}, New String() {"Pikkus", "Äär (mm)"}, New String() {"Nurk", "Paine (°)"}}
+            flangeGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column(0), .HeaderText = column(1), .SortMode = DataGridViewColumnSortMode.NotSortable})
+        Next
+        Dim directionColumn As New DataGridViewComboBoxColumn With {.Name = "Suund", .HeaderText = "Suund", .FlatStyle = FlatStyle.Flat}
+        directionColumn.Items.Add("Üles") : directionColumn.Items.Add("Alla")
+        flangeGrid.Columns.Add(directionColumn)
+        flangeGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Mahaarv", .HeaderText = "Mahaarv.", .ReadOnly = True, .SortMode = DataGridViewColumnSortMode.NotSortable})
+        flangeGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Allikas", .HeaderText = "Allikas", .ReadOnly = True, .SortMode = DataGridViewColumnSortMode.NotSortable})
+        flangeGrid.Columns("Nr").ReadOnly = True
+        flangeGrid.Columns("Nr").FillWeight = 30 : flangeGrid.Columns("Pikkus").FillWeight = 70 : flangeGrid.Columns("Nurk").FillWeight = 65
+        flangeGrid.Columns("Suund").FillWeight = 65 : flangeGrid.Columns("Mahaarv").FillWeight = 65 : flangeGrid.Columns("Allikas").FillWeight = 110
+        Dim presets As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
+        presets.Controls.Add(New Label With {.Text = "Mall:", .AutoSize = True, .Margin = New Padding(0, 8, 6, 0)})
+        For Each preset In New(Caption As String, Values As Double())() {("L", New Double() {50, 90, 50}), ("U", New Double() {50, 90, 100, 90, 50}), ("Z", New Double() {50, 90, 100, -90, 50}), ("Kübar", New Double() {30, 90, 50, -90, 100, -90, 50, 90, 30})}
+            Dim presetButton As New Button With {.Text = preset.Caption, .AutoSize = True}
+            Dim values = preset.Values
+            AddHandler presetButton.Click, Sub()
+                                               CloseStep()
+                                               SetRows(values)
+                                           End Sub
+            presets.Controls.Add(presetButton)
+        Next
+        settings.Controls.Add(presets)
+        settings.Controls.Add(New Label With {.Text = "Äär (mm) ja selle järel tulev paine: nurk sirgest (90 = täisnurk, nagu joonisel 'UP 90°') ning suund.", .AutoSize = True, .MaximumSize = New Size(400, 0), .Tag = "muted"})
+        settings.Controls.Add(flangeGrid)
+        Dim rowButtons As New FlowLayoutPanel With {.AutoSize = True}
+        rowButtons.Controls.Add(addRowButton) : rowButtons.Controls.Add(removeRowButton)
+        settings.Controls.Add(rowButtons)
+        settings.Controls.Add(Row("Painde pikkus (mm):", partWidthBox))
         settings.Controls.Add(Row("Faili nimi:", nameBox))
         settings.Controls.Add(resultLabel)
+        settings.Controls.Add(machineLabel)
+        settings.Controls.Add(simLabel)
         settings.Controls.Add(detailLabel)
         settings.Controls.Add(warningLabel)
         Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .Margin = New Padding(0, 10, 0, 0)}
@@ -96,11 +155,73 @@ Friend Class BendCheckForm
         settings.Controls.Add(more)
         settings.Controls.Add(sourceLabel)
         layout.Controls.Add(settings, 0, 1)
-        layout.Controls.Add(canvas, 1, 1)
+        Dim views As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3}
+        views.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        views.RowStyles.Add(New RowStyle(SizeType.Percent, 62))
+        views.RowStyles.Add(New RowStyle(SizeType.Percent, 38))
+        Dim viewButtons As New FlowLayoutPanel With {.AutoSize = True}
+        Dim sideViewButton As New Button With {.Text = "Külgvaade", .AutoSize = True}
+        Dim isoViewButton As New Button With {.Text = "3D-vaade", .AutoSize = True}
+        Dim simViewButton As New Button With {.Text = "Simulatsioon", .AutoSize = True}
+        viewButtons.Controls.Add(isoViewButton) : viewButtons.Controls.Add(sideViewButton) : viewButtons.Controls.Add(simViewButton)
+        simPanel.Controls.Add(simPrevButton) : simPanel.Controls.Add(simPlayButton) : simPanel.Controls.Add(simNextButton)
+        viewButtons.Controls.Add(simPanel)
+        views.Controls.Add(viewButtons, 0, 0)
+        Dim mainView As New Panel With {.Dock = DockStyle.Fill}
+        mainView.Controls.Add(canvas3D) : mainView.Controls.Add(simCanvas)
+        views.Controls.Add(mainView, 0, 1)
+        views.Controls.Add(flatCanvas, 0, 2)
+        layout.Controls.Add(views, 1, 1)
         Controls.Add(layout)
         AppTheme.Apply(Me)
         resultLabel.Font = New Font("Segoe UI", 16, FontStyle.Bold)
-        canvas.BackColor = Color.White
+        machineLabel.Font = New Font("Segoe UI", 10, FontStyle.Bold)
+        simLabel.Font = New Font("Segoe UI", 9, FontStyle.Bold)
+        canvas3D.BackColor = Color.White
+        flatCanvas.BackColor = Color.White
+        ' AppTheme seab tabelile terve rea valiku; sisestuseks on vaja lahtri valikut.
+        flangeGrid.SelectionMode = DataGridViewSelectionMode.CellSelect
+        flangeGrid.ReadOnly = False
+        flangeGrid.Columns("Nr").ReadOnly = True : flangeGrid.Columns("Mahaarv").ReadOnly = True : flangeGrid.Columns("Allikas").ReadOnly = True
+        SetRows(New Double() {50, 90, 100, 90, 50})
+        AddHandler sideViewButton.Click, Sub()
+                                             ShowSimulationView(False)
+                                             canvas3D.SetView(0, 0)
+                                         End Sub
+        AddHandler isoViewButton.Click, Sub()
+                                            ShowSimulationView(False)
+                                            canvas3D.SetView(-35, 25)
+                                        End Sub
+        AddHandler simViewButton.Click, Sub() ShowSimulationView(True)
+        AddHandler simPrevButton.Click, Sub() StepSimulation(-1)
+        AddHandler simNextButton.Click, Sub() StepSimulation(1)
+        AddHandler simPlayButton.Click, Sub() PlaySimulation()
+        AddHandler simTimer.Tick, Sub() AdvanceSimulation()
+        AddHandler FormClosed, Sub() simTimer.Stop()
+        AddHandler stepOpenButton.Click, AddressOf OpenStep
+        AddHandler stepExportButton.Click, AddressOf ExportStepDxf
+        AddHandler stepCloseButton.Click, Sub()
+                                              CloseStep()
+                                              Schedule()
+                                          End Sub
+        AddHandler addRowButton.Click, Sub()
+                                           CloseStep()
+                                           AddFlangeRow()
+                                       End Sub
+        AddHandler removeRowButton.Click, Sub()
+                                              CloseStep()
+                                              RemoveFlangeRow()
+                                          End Sub
+        AddHandler flangeGrid.CellValueChanged, Sub(sender, e)
+                                                    ' Käsitsi muudetud read ei vasta enam STEP-ile.
+                                                    If Not filling AndAlso Not loadingStep AndAlso e.RowIndex >= 0 AndAlso e.ColumnIndex >= 1 AndAlso e.ColumnIndex <= 3 Then CloseStep()
+                                                    If Not filling AndAlso e.RowIndex >= 0 AndAlso e.ColumnIndex >= 1 AndAlso e.ColumnIndex <= 3 Then Schedule()
+                                                End Sub
+        AddHandler flangeGrid.CurrentCellDirtyStateChanged, Sub()
+                                                                If flangeGrid.IsCurrentCellDirty AndAlso TypeOf flangeGrid.CurrentCell Is DataGridViewComboBoxCell Then flangeGrid.CommitEdit(DataGridViewDataErrorContexts.Commit)
+                                                            End Sub
+        AddHandler flangeGrid.DataError, Sub(sender, e) e.ThrowException = False
+        AddHandler flangeGrid.CurrentCellChanged, Sub() HighlightCurrent()
 
         AddHandler materialBox.SelectedIndexChanged, Sub() MaterialChanged()
         AddHandler thicknessBox.TextChanged, Sub() ToolsChanged()
@@ -108,7 +229,6 @@ Friend Class BendCheckForm
         AddHandler punchBox.SelectedIndexChanged, Sub() Schedule()
         AddHandler outerOption.CheckedChanged, Sub() Schedule()
         AddHandler innerOption.CheckedChanged, Sub() Schedule()
-        AddHandler segmentsBox.TextChanged, Sub() Schedule()
         AddHandler partWidthBox.ValueChanged, Sub() Schedule()
         AddHandler recalcTimer.Tick, Sub()
                                          recalcTimer.Stop()
@@ -216,6 +336,108 @@ Friend Class BendCheckForm
         Schedule()
     End Sub
 
+    ' Read paaridena: pikkus, nurk (miinus = alla), pikkus, nurk, …, viimase ääre pikkus.
+    Private Sub SetRows(values As Double())
+        filling = True
+        Try
+            flangeGrid.EndEdit()
+            flangeGrid.Rows.Clear()
+            For i = 0 To values.Length - 1 Step 2
+                Dim hasBend = i < values.Length - 1
+                flangeGrid.Rows.Add("", Fmt(values(i)), If(hasBend, Fmt(Math.Abs(values(i + 1))), "90"), If(hasBend AndAlso values(i + 1) < 0, "Alla", "Üles"), "", "")
+            Next
+            StyleRows()
+        Finally
+            filling = False
+        End Try
+        Schedule()
+    End Sub
+
+    Private Sub AddFlangeRow()
+        filling = True
+        Try
+            flangeGrid.EndEdit()
+            flangeGrid.Rows.Add("", "50", "90", "Üles", "", "")
+            StyleRows()
+            flangeGrid.CurrentCell = flangeGrid.Rows(flangeGrid.Rows.Count - 1).Cells("Pikkus")
+        Finally
+            filling = False
+        End Try
+        Schedule()
+    End Sub
+
+    Private Sub RemoveFlangeRow()
+        If flangeGrid.Rows.Count <= 2 Then Return
+        filling = True
+        Try
+            flangeGrid.EndEdit()
+            flangeGrid.Rows.RemoveAt(flangeGrid.Rows.Count - 1)
+            StyleRows()
+        Finally
+            filling = False
+        End Try
+        Schedule()
+    End Sub
+
+    ' Numbrid ja viimase rea painde lahtrid (hallid, ei kasutata).
+    Private Sub StyleRows()
+        For i = 0 To flangeGrid.Rows.Count - 1
+            Dim lastRow = i = flangeGrid.Rows.Count - 1
+            Dim gridRow = flangeGrid.Rows(i)
+            gridRow.Cells("Nr").Value = (i + 1).ToString(CultureInfo.InvariantCulture)
+            gridRow.Cells("Nurk").ReadOnly = lastRow
+            gridRow.Cells("Suund").ReadOnly = lastRow
+            gridRow.Cells("Nurk").Style.BackColor = If(lastRow, Color.Gainsboro, Color.Empty)
+            gridRow.Cells("Nurk").Style.ForeColor = If(lastRow, Color.Gainsboro, Color.Empty)
+            gridRow.Cells("Suund").Style.BackColor = If(lastRow, Color.Gainsboro, Color.Empty)
+            gridRow.Cells("Suund").Style.ForeColor = If(lastRow, Color.Gainsboro, Color.Empty)
+        Next
+    End Sub
+
+    Private Shared Function CellText(gridRow As DataGridViewRow, columnName As String) As String
+        Dim value = gridRow.Cells(columnName).Value
+        Return If(value Is Nothing, "", value.ToString().Trim())
+    End Function
+
+    Private Function ReadFlanges() As List(Of BendFlange)
+        Dim flanges As New List(Of BendFlange)
+        For i = 0 To flangeGrid.Rows.Count - 1
+            Dim gridRow = flangeGrid.Rows(i)
+            Dim lengthText = CellText(gridRow, "Pikkus")
+            If lengthText = "" Then Throw New FormatException("Rida " & (i + 1).ToString(CultureInfo.InvariantCulture) & ": sisesta ääre pikkus.")
+            Dim flange As New BendFlange With {.Length = BendCalculator.ParseNumber(lengthText)}
+            If i < flangeGrid.Rows.Count - 1 Then
+                Dim angleText = CellText(gridRow, "Nurk")
+                If angleText <> "" Then flange.BendAngle = BendCalculator.ParseNumber(angleText)
+                flange.Up = CellText(gridRow, "Suund") <> "Alla"
+            End If
+            flanges.Add(flange)
+        Next
+        Return flanges
+    End Function
+
+    ' Valitud rea paine tõstetakse 3D-vaates ja lahtilõikes esile.
+    Private Sub HighlightCurrent()
+        Dim index = If(flangeGrid.CurrentCell Is Nothing, -1, flangeGrid.CurrentCell.RowIndex)
+        If index >= flangeGrid.Rows.Count - 1 Then index = flangeGrid.Rows.Count - 2
+        canvas3D.Highlight(index)
+        flatCanvas.Highlight(index)
+    End Sub
+
+    Private Sub ShowRowResults(result As FlatResult)
+        filling = True
+        Try
+            For i = 0 To flangeGrid.Rows.Count - 1
+                Dim hasBend = result IsNot Nothing AndAlso i < result.Bends.Length
+                flangeGrid.Rows(i).Cells("Mahaarv").Value = If(hasBend, result.Bends(i).Deduction.ToString("0.00", CultureInfo.CurrentCulture), "")
+                flangeGrid.Rows(i).Cells("Allikas").Value = If(hasBend, BendCalculator.SourceText(result.Bends(i).Source), "")
+                flangeGrid.Rows(i).Cells("Allikas").ToolTipText = If(hasBend, result.Bends(i).Detail, "")
+            Next
+        Finally
+            filling = False
+        End Try
+    End Sub
+
     Private Sub Schedule()
         If filling Then Return
         recalcTimer.Stop() : recalcTimer.Start()
@@ -228,25 +450,40 @@ Friend Class BendCheckForm
         Try
             Dim die = TryCast(dieBox.SelectedItem, DieChoice), punch = TryCast(punchBox.SelectedItem, PunchChoice)
             Dim setup As New BendSetup With {.Material = SelectedMaterial(), .Thickness = Thickness(), .Die = If(die Is Nothing, Nothing, die.Tool), .Punch = If(punch Is Nothing, Nothing, punch.Tool)}
-            Dim segments = BendCalculator.ParseSegments(segmentsBox.Text)
-            Dim problem = BendCalculator.Validate(segments, setup)
+            If stepModel IsNot Nothing AndAlso Not stepIsProfile Then
+                ShowStepGeneral(setup)
+                Return
+            End If
+            Dim flanges = ReadFlanges()
+            Dim problem = BendCalculator.Validate(flanges, setup)
             If problem IsNot Nothing Then
                 ShowProblem(problem)
                 Return
             End If
             Dim mode = If(innerOption.Checked, DimensionMode.Inner, DimensionMode.Outer)
-            current = BendCalculator.Calculate(segments, mode, setup, verified)
+            current = BendCalculator.Calculate(flanges, mode, setup, verified)
             currentSetup = setup
-            currentSegments = segments
+            currentFlanges = flanges
             resultLabel.Text = "Pinnalaotus: " & current.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm"
             resultLabel.ForeColor = If(current.Value.Source = BendSource.Formula, Color.DarkOrange, ForeColor)
-            detailLabel.Text = "Mahaarvamine " & current.Value.Deduction.ToString("0.00", CultureInfo.CurrentCulture) & " mm painde kohta × " & current.BendCount.ToString() & Environment.NewLine &
-                "Allikas: " & BendCalculator.SourceText(current.Value.Source) & " — " & current.Value.Detail &
-                If(current.Value.Source = BendSource.VerifiedPart OrElse current.Value.Source = BendSource.VerifiedRecords, Environment.NewLine & "Tabel võrdluseks: " & current.TableValue.Deduction.ToString("0.00", CultureInfo.CurrentCulture) & " mm (" & BendCalculator.SourceText(current.TableValue.Source) & ")", "") & Environment.NewLine &
+            Dim tableFlat = current.OuterSegments.Sum() - current.TableValues.Sum(Function(b) b.Deduction)
+            Dim usesVerified = current.Bends.Any(Function(b) b.Source = BendSource.VerifiedPart OrElse b.Source = BendSource.VerifiedRecords OrElse b.Source = BendSource.VerifiedCorrected)
+            detailLabel.Text = "Mahaarvamine kokku " & current.Bends.Sum(Function(b) b.Deduction).ToString("0.00", CultureInfo.CurrentCulture) & " mm (" & current.BendCount.ToString() & " painet; iga painde väärtus ja allikas on tabelis)" & Environment.NewLine &
+                "Siseraadius ≈ " & Fmt(current.InnerRadius) & " mm" & If(Double.IsNaN(current.TonsPerMetre), "", "; jõud ≈ " & current.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t meetri kohta") &
+                If(usesVerified, Environment.NewLine & "Tabeli järgi oleks pinnalaotus " & tableFlat.ToString("0.00", CultureInfo.CurrentCulture) & " mm", "") & Environment.NewLine &
                 "Välismõõdud: " & String.Join(" + ", current.OuterSegments.Select(AddressOf Fmt)) & " mm" & Environment.NewLine &
                 "Painde jooned: " & String.Join("; ", current.BendLines.Select(Function(x) x.ToString("0.00", CultureInfo.CurrentCulture))) & " mm"
-            warningLabel.Text = String.Join(Environment.NewLine, current.Warnings.Select(Function(w) "⚠ " & w))
-            canvas.Display(current, setup.Thickness, CDbl(partWidthBox.Value))
+            ' Detaili laius = painde pikkus: kas 320 t ja 4100 mm on piisav.
+            Dim verdict = BendCalculator.CheckMachine(current, setup, CDbl(partWidthBox.Value))
+            machineLabel.Text = verdict.Summary
+            machineLabel.ForeColor = If(verdict.CanBend, Color.ForestGreen, Color.Firebrick)
+            warningLabel.Text = String.Join(Environment.NewLine, verdict.Problems.Select(Function(w) "✖ " & w).Concat(verdict.Notes.Concat(current.Warnings).Select(Function(w) "⚠ " & w)))
+            ShowRowResults(current)
+            canvas3D.Display(BendGeometry.BuildMesh(BendGeometry.BuildProfile(current), CDbl(partWidthBox.Value)))
+            flatCanvas.Display(current, CDbl(partWidthBox.Value))
+            HighlightCurrent()
+            Simulate(setup)
+            ShowStepProfilePattern(setup)
             exportButton.Enabled = True
             verifyButton.Enabled = True
         Catch ex As FormatException
@@ -260,9 +497,293 @@ Friend Class BendCheckForm
     Private Sub ShowProblem(message As String)
         resultLabel.Text = "—"
         resultLabel.ForeColor = ForeColor
+        machineLabel.Text = ""
         detailLabel.Text = message
         warningLabel.Text = ""
-        canvas.Display(Nothing, 0, 0)
+        ShowRowResults(Nothing)
+        canvas3D.Display(Nothing)
+        flatCanvas.Display(Nothing, 0)
+        ClearSimulation("")
+    End Sub
+
+    ' ---- STEP: 3D-mudelist lahtilaotus (DxfSorter.Core/Step; kontroll StepRegression) ----
+
+    Private Sub OpenStep(sender As Object, e As EventArgs)
+        Dim fileName As String
+        Using dialog As New OpenFileDialog With {.Title = "Ava STEP-fail", .Filter = "STEP (*.step;*.stp)|*.step;*.stp|Kõik failid (*.*)|*.*"}
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+            fileName = dialog.FileName
+        End Using
+        Try
+            Cursor = Cursors.WaitCursor
+            Dim model = SheetMetalModel.Load(fileName)
+            Dim reason As String = Nothing
+            Dim profile = Unfolder.TryProfile(model, reason)
+            stepModel = model
+            stepIsProfile = profile IsNot Nothing
+            stepName = System.IO.Path.GetFileNameWithoutExtension(fileName)
+            stepShop = Nothing
+            nameBox.Text = stepName
+            stepCloseButton.Enabled = True
+            loadingStep = True
+            Try
+                thicknessBox.Text = Math.Round(model.Thickness, 2).ToString("0.##", CultureInfo.CurrentCulture)
+                If stepIsProfile Then
+                    ' Profiil: ääred lähevad tabelisse välismõõtudena ja arvutus käib nagu käsitsi sisestusel (koos simulatsiooniga).
+                    outerOption.Checked = True
+                    Dim values As New List(Of Double)
+                    For i = 0 To profile.Flanges.Count - 1
+                        values.Add(Math.Round(profile.Flanges(i).Length, 2))
+                        If i < profile.Flanges.Count - 1 Then values.Add(Math.Round(profile.Flanges(i).BendAngle, 2) * If(profile.Flanges(i).Up, 1, -1))
+                    Next
+                    SetRows(values.ToArray())
+                    partWidthBox.Value = CDec(Math.Min(Math.Max(Math.Round(profile.Width, 1), CDbl(partWidthBox.Minimum)), CDbl(partWidthBox.Maximum)))
+                    stepLabel.Text = "STEP: " & stepName & " — profiil, " & (profile.Flanges.Count - 1).ToString() & " painet, paksus " & Fmt(model.Thickness) & " mm." &
+                        If(profile.IsConstantSection, "", " Detailil on avad või väljalõiked: tegelik kontuur on all lahtilaotuse pildil ja STEP-i DXF-is.") &
+                        If(profile.Warnings.Count > 0, Environment.NewLine & String.Join(Environment.NewLine, profile.Warnings), "")
+                Else
+                    stepLabel.Text = "STEP: " & stepName & " — üldine lahtilaotus (" & reason & "), paksus " & Fmt(model.Thickness) & " mm. Äärte tabelit ja simulatsiooni selle detaili jaoks ei kasutata."
+                End If
+            Finally
+                loadingStep = False
+            End Try
+            flangeGrid.Enabled = stepIsProfile
+            RecalculateNow()
+        Catch ex As SheetMetalException
+            CloseStep()
+            MessageBox.Show(Me, "Seda STEP-faili ei saa lehtmetallina lahti laotada:" & Environment.NewLine & ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Schedule()
+        Catch ex As Exception
+            CloseStep()
+            Diagnostics.ShowError(Me, "STEP-faili avamine", ex, fileName)
+            Schedule()
+        Finally
+            Cursor = Cursors.Default
+        End Try
+    End Sub
+
+    Private Sub CloseStep()
+        If stepModel Is Nothing AndAlso stepShop Is Nothing Then Return
+        stepModel = Nothing
+        stepShop = Nothing
+        stepIsProfile = False
+        stepLabel.Text = ""
+        stepExportButton.Enabled = False
+        stepCloseButton.Enabled = False
+        flangeGrid.Enabled = True
+        flatCanvas.DisplayPattern(Nothing)
+    End Sub
+
+    ' Profiildetail: äärte arvutuse kõrvale tegelik kontuur (avad, väljalõiked) samade mahaarvamistega.
+    Private Sub ShowStepProfilePattern(setup As BendSetup)
+        If stepModel Is Nothing Then Return
+        Try
+            stepShop = StepBending.ShopPattern(stepModel, setup, verified)
+            flatCanvas.DisplayPattern(stepShop.Pattern)
+            stepExportButton.Enabled = True
+        Catch ex As Exception
+            stepShop = Nothing
+            stepExportButton.Enabled = False
+            flatCanvas.DisplayPattern(Nothing)
+            Diagnostics.Record("Painde kontroll: STEP-i lahtilaotus", ex)
+        End Try
+    End Sub
+
+    ' Mitteprofiil (painded eri suundades või valtsitud osa): lahtilaotus ja iga painde pingi kontroll ilma äärte tabelita.
+    Private Sub ShowStepGeneral(setup As BendSetup)
+        stepExportButton.Enabled = False
+        If setup.Material Is Nothing OrElse setup.Die Is Nothing OrElse setup.Punch Is Nothing OrElse Not (setup.Thickness > 0) Then
+            ShowProblem("Vali materjal, paksus, matriits ja tempel.")
+            Return
+        End If
+        stepShop = StepBending.ShopPattern(stepModel, setup, verified)
+        currentSetup = setup
+        Dim pattern = stepShop.Pattern
+        resultLabel.Text = "Lahtilaotus: " & pattern.Width.ToString("0.00", CultureInfo.CurrentCulture) & " × " & pattern.Height.ToString("0.00", CultureInfo.CurrentCulture) & " mm"
+        resultLabel.ForeColor = ForeColor
+        If stepShop.CanBend Then
+            machineLabel.Text = "Pink 320 t / 4100 mm: saab painutada" & If(Double.IsNaN(stepShop.MaxTons), "", " (suurim paine ≈ " & stepShop.MaxTons.ToString("0", CultureInfo.CurrentCulture) & " t)")
+            machineLabel.ForeColor = Color.ForestGreen
+        Else
+            machineLabel.Text = "EI SAA PAINUTADA: " & stepShop.Problems.Count.ToString() & " probleem(i), vt allpool"
+            machineLabel.ForeColor = Color.Firebrick
+        End If
+        Dim lines As New List(Of String)
+        For i = 0 To stepShop.Bends.Count - 1
+            Dim bend = stepShop.Bends(i)
+            lines.Add("Paine " & (i + 1).ToString() & ": " & Fmt(bend.Angle) & "° " & If(bend.Up, "üles", "alla") & ", r " & Fmt(bend.Radius) & ", pikkus " & bend.Length.ToString("0.#", CultureInfo.CurrentCulture) & " mm" &
+                If(bend.IsRolled, ", valtsitud", ", mahaarv. " & bend.Deduction.ToString("0.00", CultureInfo.CurrentCulture) & " (" & bend.Source & ")" & If(Double.IsNaN(bend.RequiredTons), "", ", ≈ " & bend.RequiredTons.ToString("0", CultureInfo.CurrentCulture) & " t")))
+        Next
+        detailLabel.Text = String.Join(Environment.NewLine, lines)
+        warningLabel.Text = String.Join(Environment.NewLine, stepShop.Problems.Select(Function(w) "✖ " & w).Concat(stepShop.Notes.Select(Function(w) "⚠ " & w)))
+        ShowRowResults(Nothing)
+        canvas3D.Display(Nothing)
+        flatCanvas.DisplayPattern(pattern)
+        ClearSimulation("Simulatsioon töötab profiildetailil (kõik painded paralleelsed).")
+        stepExportButton.Enabled = True
+    End Sub
+
+    Private Sub ExportStepDxf(sender As Object, e As EventArgs)
+        If stepShop Is Nothing OrElse stepShop.Pattern Is Nothing Then Return
+        Try
+            Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust STEP-i lahtilaotuse DXF-i jaoks", .UseDescriptionForTitle = True}
+                If lastFolder IsNot Nothing Then dialog.SelectedPath = lastFolder
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                lastFolder = dialog.SelectedPath
+            End Using
+            Using operation = Diagnostics.BeginOperation("Painde kontroll: STEP-i DXF", "Kaust=" & lastFolder)
+                Dim written = StepFlatExport.Export(stepShop.Pattern, lastFolder, If(String.IsNullOrWhiteSpace(nameBox.Text), stepName, nameBox.Text))
+                operation.Complete("Fail=" & written & Environment.NewLine & "Painded=" & stepShop.Bends.Count.ToString() & Environment.NewLine & "Mõõt=" & Fmt(stepShop.Pattern.Width) & "x" & Fmt(stepShop.Pattern.Height))
+                MessageBox.Show(Me, "Salvestatud:" & Environment.NewLine & written, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            End Using
+        Catch ex As Exception
+            Diagnostics.ShowError(Me, "STEP-i lahtilaotuse DXF-i salvestamine", ex, lastFolder)
+        End Try
+    End Sub
+
+    ' ---- Simulatsioon: painutusjärjekord ja kokkupõrked tööriistadega (DxfSorter.Core/Bending/BendSimulation) ----
+
+    Private Sub ClearSimulation(message As String)
+        simTimer.Stop()
+        simPlayButton.Text = "▶ Esita"
+        simPlan = Nothing
+        simTools = Nothing
+        simLabel.Text = message
+        simLabel.ForeColor = Color.Gray
+        simCanvas.Display(Nothing, message)
+    End Sub
+
+    Private Sub Simulate(setup As BendSetup)
+        Try
+            If current.BendCount = 0 Then
+                ClearSimulation("")
+                Return
+            End If
+            If current.BendCount > BendSimulation.MaxBends Then
+                ClearSimulation("Simulatsioon: kuni " & BendSimulation.MaxBends.ToString() & " painet.")
+                Return
+            End If
+            If toolContours Is Nothing Then toolContours = BendTools.LoadEmbedded()
+            If toolContours.FindDie(setup.Die.Name) Is Nothing OrElse toolContours.FindPunch(setup.Punch.Name) Is Nothing Then
+                ' Oma kaustast laetud tööriist: kontuur võetakse samast kaustast.
+                If Directory.Exists(userFolder) Then toolContours = BendTools.LoadFolder(userFolder)
+            End If
+            If toolContours.FindDie(setup.Die.Name) Is Nothing OrElse toolContours.FindPunch(setup.Punch.Name) Is Nothing Then
+                ClearSimulation("Simulatsioon: selle tööriista kontuuri ei ole andmetes.")
+                Return
+            End If
+            simTimer.Stop()
+            simPlayButton.Text = "▶ Esita"
+            simTools = toolContours.ToolSet(setup.Die.Name, setup.Punch.Name)
+            simPlan = BendSimulation.FindOrder(current, simTools)
+            If simPlan.Feasible Then
+                Dim moves = New List(Of String)
+                If simPlan.Flips > 0 Then moves.Add(simPlan.Flips.ToString() & " ümberpööramist")
+                If simPlan.Turns > 0 Then moves.Add(simPlan.Turns.ToString() & " otsa vahetust")
+                simLabel.Text = "Painutusjärjekord: " & String.Join(" → ", simPlan.Order.Select(Function(b) (b + 1).ToString())) & If(moves.Count > 0, " (" & String.Join(", ", moves) & ")", "") & " — kokkupõrkeid ei ole."
+                simLabel.ForeColor = Color.ForestGreen
+                simIndex = simPlan.Steps.Count - 1
+                simFraction = 1
+            Else
+                simLabel.Text = "EI SAA PAINUTADA (simulatsioon): " & simPlan.Message
+                simLabel.ForeColor = Color.Firebrick
+                simIndex = simPlan.Steps.Count
+                simFraction = 1
+            End If
+            DrawSimulation()
+        Catch ex As Exception
+            ClearSimulation("Simulatsiooni ei saanud teha: " & ex.Message)
+            Diagnostics.Record("Painde kontroll: simulatsioon", ex)
+        End Try
+    End Sub
+
+    Private Sub DrawSimulation()
+        If simPlan Is Nothing OrElse simTools Is Nothing OrElse current Is Nothing Then Return
+        Try
+            Dim total = simPlan.Steps.Count
+            If simIndex >= total AndAlso simPlan.Failures.Count > 0 Then
+                ' Teostamatu: näita esimest paindet, mida teha ei saa, kokkupõrke nurga juures.
+                Dim failure = simPlan.Failures(0)
+                Dim order = simPlan.Order.Concat(New Integer() {failure.BendIndex}).Concat(Enumerable.Range(0, current.BendCount).Where(Function(b) b <> failure.BendIndex AndAlso Not simPlan.Order.Contains(b))).ToList()
+                Dim full = Math.Max(current.Angles(failure.BendIndex), 0.001)
+                Dim view = BendSimulation.Frame(current, simTools, order, simPlan.Order.Length, Math.Min(Math.Max(failure.Angle, 0) / full, 1))
+                simCanvas.Display(view, failure.Text)
+                Return
+            End If
+            If total = 0 Then
+                simCanvas.Display(Nothing, simPlan.Message)
+                Return
+            End If
+            Dim index = Math.Min(Math.Max(simIndex, 0), total - 1)
+            Dim planned = simPlan.Steps(index)
+            Dim stepText = "Samm " & (index + 1).ToString() & "/" & total.ToString() & ": paine " & (planned.BendIndex + 1).ToString() & ", " & Fmt(planned.Angle * simFraction) & "° / " & Fmt(planned.Angle) & "°, tagapiire " & planned.GaugeDistance.ToString("0.0", CultureInfo.CurrentCulture) & " mm" &
+                If(planned.FlipNeeded, " — enne pööra detail ümber", "") & If(planned.TurnNeeded, " — enne vaheta otsad", "")
+            simCanvas.Display(BendSimulation.Frame(current, simTools, simPlan, index, simFraction), stepText)
+            canvas3D.Highlight(planned.BendIndex)
+            flatCanvas.Highlight(planned.BendIndex)
+        Catch ex As Exception
+            simCanvas.Display(Nothing, "Simulatsiooni kaadrit ei saanud joonistada: " & ex.Message)
+        End Try
+    End Sub
+
+    Private Sub ShowSimulationView(showSimulation As Boolean)
+        simCanvas.Visible = showSimulation
+        canvas3D.Visible = Not showSimulation
+        simPanel.Visible = showSimulation
+        If Not showSimulation Then
+            simTimer.Stop()
+            simPlayButton.Text = "▶ Esita"
+        Else
+            DrawSimulation()
+        End If
+    End Sub
+
+    Private Sub StepSimulation(delta As Integer)
+        If simPlan Is Nothing OrElse simPlan.Steps.Count = 0 Then Return
+        simTimer.Stop()
+        simPlayButton.Text = "▶ Esita"
+        Dim last = simPlan.Steps.Count - If(simPlan.Feasible, 1, 0)
+        simIndex = Math.Min(Math.Max(simIndex + delta, 0), last)
+        simFraction = 1
+        DrawSimulation()
+    End Sub
+
+    Private Sub PlaySimulation()
+        If simPlan Is Nothing OrElse simPlan.Steps.Count = 0 Then Return
+        If simTimer.Enabled Then
+            simTimer.Stop()
+            simPlayButton.Text = "▶ Esita"
+            Return
+        End If
+        simIndex = 0
+        simFraction = 0
+        simPlayButton.Text = "■ Peata"
+        simTimer.Start()
+        DrawSimulation()
+    End Sub
+
+    Private Sub AdvanceSimulation()
+        If simPlan Is Nothing OrElse simPlan.Steps.Count = 0 Then
+            simTimer.Stop()
+            Return
+        End If
+        simFraction += 0.04
+        If simFraction >= 1.3 Then
+            ' Lühike paus lõppnurgas, siis järgmine samm.
+            If simIndex >= simPlan.Steps.Count - 1 Then
+                simFraction = 1
+                simTimer.Stop()
+                simPlayButton.Text = "▶ Esita"
+                If Not simPlan.Feasible Then simIndex = simPlan.Steps.Count
+            Else
+                simIndex += 1
+                simFraction = 0
+            End If
+        End If
+        Dim shown = simFraction
+        simFraction = Math.Min(simFraction, 1)
+        DrawSimulation()
+        simFraction = shown
     End Sub
 
     Private Sub ExportDxf(sender As Object, e As EventArgs)
@@ -278,7 +799,7 @@ Friend Class BendCheckForm
                 operation.Complete(String.Join(Environment.NewLine, New String() {
                     "Fail=" & written, "Materjal=" & currentSetup.Material.Name, "Paksus=" & Fmt(currentSetup.Thickness), "Matriits=" & currentSetup.Die.Name, "Tempel=" & currentSetup.Punch.Name,
                     "Välismõõdud=" & String.Join("+", current.OuterSegments.Select(AddressOf Fmt)), "Pinnalaotus=" & Fmt(current.FlatLength),
-                    "Mahaarvamine=" & Fmt(current.Value.Deduction) & " (" & BendCalculator.SourceText(current.Value.Source) & ")", "Hoiatused=" & String.Join(" | ", current.Warnings)}))
+                    "Painded=" & String.Join(" | ", current.Bends.Select(Function(b) Fmt(b.BendAngle) & "° " & Fmt(b.Deduction) & " (" & BendCalculator.SourceText(b.Source) & ")")), "Hoiatused=" & String.Join(" | ", current.Warnings)}))
                 MessageBox.Show(Me, "Salvestatud:" & Environment.NewLine & written, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
             End Using
         Catch ex As Exception
@@ -314,11 +835,12 @@ Friend Class BendCheckForm
                     .Date = DateTime.Today, .Material = currentSetup.Material.Name, .Thickness = currentSetup.Thickness,
                     .DieWidth = currentSetup.Die.OpeningWidth, .DieRadius = currentSetup.Die.OpeningRadius, .PunchRadius = currentSetup.Punch.Radius,
                     .DieName = currentSetup.Die.Name, .PunchName = currentSetup.Punch.Name,
-                    .Mode = If(innerOption.Checked, DimensionMode.Inner, DimensionMode.Outer), .Segments = currentSegments.ToArray(),
+                    .Mode = If(innerOption.Checked, DimensionMode.Inner, DimensionMode.Outer), .Segments = currentFlanges.Select(Function(f) f.Length).ToArray(),
+                    .Angles = Enumerable.Range(0, currentFlanges.Count - 1).Select(Function(i) If(currentFlanges(i).Up, 1, -1) * currentFlanges(i).BendAngle).ToArray(),
                     .FlatLength = CDbl(flatBox.Value), .Who = whoBox.Text, .Note = noteBox.Text}
                 Dim fileName = Path.Combine(userFolder, VerifiedBends.FileName)
                 VerifiedBends.Append(fileName, record)
-                Diagnostics.EventInfo("Painde kinnitus lisatud", VerifiedBends.FormatLine(record) & Environment.NewLine & "Tabel=" & Fmt(current.TableValue.Deduction) & "; kinnitusest=" & Fmt(record.Deduction()), fileName)
+                Diagnostics.EventInfo("Painde kinnitus lisatud", VerifiedBends.FormatLine(record) & Environment.NewLine & "Tabeli järgi pinnalaotus=" & Fmt(current.OuterSegments.Sum() - current.TableValues.Sum(Function(b) b.Deduction)), fileName)
                 verified = VerifiedBends.Load(fileName)
                 sourceLabel.Text = "Tabelid: " & bystronic.Origin & Environment.NewLine & "Kinnitused: " & verified.Records.Count.ToString() & " (" & fileName & ")"
                 RecalculateNow()
@@ -327,71 +849,4 @@ Friend Class BendCheckForm
             End Try
         End Using
     End Sub
-
-    ' Ülemine pool: profiil (ääred, 90° pöörded vastupäeva: L, U, kast); alumine pool: lahtilõige painde joontega.
-    Private Class BendCanvas
-        Inherits Panel
-        Private shownResult As FlatResult
-        Private sheet As Double
-        Private stripWidth As Double
-
-        Public Sub New()
-            DoubleBuffered = True
-            AddHandler Resize, Sub() Invalidate()
-        End Sub
-
-        Public Sub Display(result As FlatResult, thickness As Double, partWidth As Double)
-            shownResult = result
-            sheet = thickness
-            stripWidth = partWidth
-            Invalidate()
-        End Sub
-
-        Protected Overrides Sub OnPaint(e As PaintEventArgs)
-            MyBase.OnPaint(e)
-            Dim g = e.Graphics
-            g.SmoothingMode = SmoothingMode.AntiAlias
-            If shownResult Is Nothing Then
-                TextRenderer.DrawText(g, "Eelvaade ilmub, kui valikud ja mõõdud on korras.", Font, ClientRectangle, Color.Gray, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-                Return
-            End If
-            Dim upper As New RectangleF(20, 20, ClientSize.Width - 40, ClientSize.Height * 0.55F - 30)
-            Dim lower As New RectangleF(20, ClientSize.Height * 0.55F + 10, ClientSize.Width - 40, ClientSize.Height * 0.45F - 30)
-            ' Profiil.
-            Dim directions = New PointF() {New PointF(0, -1), New PointF(1, 0), New PointF(0, 1), New PointF(-1, 0)}
-            Dim points As New List(Of PointF) From {New PointF(0, 0)}
-            For i = 0 To shownResult.OuterSegments.Length - 1
-                Dim d = directions(i Mod 4)
-                Dim last = points(points.Count - 1)
-                points.Add(New PointF(last.X + d.X * CSng(shownResult.OuterSegments(i)), last.Y + d.Y * CSng(shownResult.OuterSegments(i))))
-            Next
-            Dim minX = points.Min(Function(p) p.X), maxX = points.Max(Function(p) p.X), minY = points.Min(Function(p) p.Y), maxY = points.Max(Function(p) p.Y)
-            Dim zoom = Math.Min(upper.Width / Math.Max(maxX - minX, 1), upper.Height / Math.Max(maxY - minY, 1)) * 0.8F
-            Dim ox = upper.X + (upper.Width - (maxX - minX) * zoom) / 2 - minX * zoom
-            Dim oy = upper.Y + (upper.Height + (maxY - minY) * zoom) / 2 + minY * zoom
-            Dim map = Function(p As PointF) New PointF(ox + p.X * zoom, oy - p.Y * zoom)
-            Using profilePen As New Pen(Color.FromArgb(30, 30, 30), Math.Max(2.0F, CSng(sheet) * zoom)), textBrush As New SolidBrush(Color.FromArgb(40, 70, 140))
-                profilePen.LineJoin = LineJoin.Round
-                g.DrawLines(profilePen, points.Select(map).ToArray())
-                For i = 0 To shownResult.OuterSegments.Length - 1
-                    Dim a = map(points(i)), b = map(points(i + 1))
-                    g.DrawString(shownResult.OuterSegments(i).ToString("0.##", CultureInfo.CurrentCulture), Font, textBrush, (a.X + b.X) / 2 + 6, (a.Y + b.Y) / 2 + 4)
-                Next
-            End Using
-            ' Lahtilõige.
-            Dim flat = CSng(shownResult.FlatLength)
-            Dim stripW = CSng(Math.Max(stripWidth, 1))
-            Dim s2 = Math.Min(lower.Width / flat, (lower.Height - 30) / stripW)
-            Dim leftX = lower.X + (lower.Width - flat * s2) / 2, topY = lower.Y + 20
-            Using outline As New Pen(Color.Black, 1.5F), bendPen As New Pen(Color.DarkOrange, 1.5F) With {.DashStyle = DashStyle.Dash}, labelBrush As New SolidBrush(Color.Black)
-                g.DrawRectangle(outline, leftX, topY, flat * s2, stripW * s2)
-                For Each x In shownResult.BendLines
-                    Dim px = leftX + CSng(x) * s2
-                    g.DrawLine(bendPen, px, topY, px, topY + stripW * s2)
-                    g.DrawString(x.ToString("0.##", CultureInfo.CurrentCulture), Font, labelBrush, px + 2, topY + stripW * s2 + 2)
-                Next
-                g.DrawString("Pinnalaotus " & shownResult.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " × " & stripWidth.ToString("0.##", CultureInfo.CurrentCulture) & " mm", Font, labelBrush, leftX, lower.Y)
-            End Using
-        End Sub
-    End Class
 End Class

@@ -27,6 +27,12 @@ Namespace Bending
             Return If(entry Is Nothing, CType(Nothing, Double?), entry.DeltaX)
         End Function
 
+        ' MValue (painde tsooni pikkus) selle nurga real; Nothing, kui rida puudub või väärtus on 0 (töökojas muudetud tabelites sageli 0).
+        Public Function MValueAt(angle As Double) As Double?
+            Dim entry = Entries.FirstOrDefault(Function(e) Math.Abs(e.Angle - angle) < 0.01)
+            Return If(entry Is Nothing OrElse Not (entry.MValue > 0), CType(Nothing, Double?), entry.MValue)
+        End Function
+
         Public Overrides Function ToString() As String
             Return String.Format(CultureInfo.InvariantCulture, "t{0} V{1} rd{2} rp{3}", Thickness, DieWidth, DieRadius, PunchRadius)
         End Function
@@ -51,6 +57,10 @@ Namespace Bending
         Public Property OpeningWidth As Double
         Public Property OpeningRadius As Double
         Public Property OpeningAngle As Double
+        ' Bystronicu MaxLoad (eeldatavalt t/m); NaN, kui puudub.
+        Public Property MaxLoad As Double = Double.NaN
+        ' Väikseim lubatud sisenurk (°) Bystronicu andmetes; NaN, kui puudub.
+        Public Property MinBendAngle As Double = Double.NaN
 
         Public Overrides Function ToString() As String
             Return String.Format(CultureInfo.CurrentCulture, "{0}  (V{1}, r{2})", Name, OpeningWidth, OpeningRadius)
@@ -60,6 +70,9 @@ Namespace Bending
     Public Class PunchTool
         Public Property Name As String
         Public Property Radius As Double
+        Public Property MaxLoad As Double = Double.NaN
+        ' Väikseim lubatud sisenurk (°) Bystronicu andmetes; NaN, kui puudub.
+        Public Property MinBendAngle As Double = Double.NaN
 
         Public Overrides Function ToString() As String
             Return String.Format(CultureInfo.CurrentCulture, "{0}  (r{1})", Name, Radius)
@@ -108,9 +121,14 @@ Namespace Bending
                     data.Add(resource, stream)
                 End Using
             Next
+            ' "By Steel" on BySofti üldkõver, millega on tehtud enamik ettevõtte painutusprogramme; tabelit sellel ei ole, arvutus käib valemiga
+            ' (ri = max(0,14·V; templi raadius), k = 0,40), mis on sobitatud 3044 BySofti programmi paindega (90° juures tüüpiline vahe 0,15 mm).
+            If data.Material(GenericSteel) Is Nothing Then data.Materials.Add(New BendMaterial With {.Name = GenericSteel, .TensileStrength = 420})
             data.Finish()
             Return data
         End Function
+
+        Public Const GenericSteel As String = "By Steel"
 
         Public Shared Function LoadFolder(folder As String) As BystronicData
             Dim data As New BystronicData With {.Origin = folder}
@@ -184,10 +202,10 @@ Namespace Bending
                         If material.Tables.Count > 0 Then Materials.Add(material)
                     Case "LowerTool"
                         Dim width = Number(root, "OpeningWidth")
-                        If width > 0 Then Dies.Add(New DieTool With {.Name = root.Attribute("Name")?.Value, .OpeningWidth = width, .OpeningRadius = If(Double.IsFinite(Number(root, "OpeningRadius")), Number(root, "OpeningRadius"), 0), .OpeningAngle = Number(root, "OpeningAngle")})
+                        If width > 0 Then Dies.Add(New DieTool With {.Name = root.Attribute("Name")?.Value, .OpeningWidth = width, .OpeningRadius = If(Double.IsFinite(Number(root, "OpeningRadius")), Number(root, "OpeningRadius"), 0), .OpeningAngle = Number(root, "OpeningAngle"), .MaxLoad = Number(root, "MaxLoad"), .MinBendAngle = Number(root, "MinBendAngle")})
                     Case "UpperTool"
                         Dim radius = Number(root, "Radius")
-                        If radius > 0 Then Punches.Add(New PunchTool With {.Name = root.Attribute("Name")?.Value, .Radius = radius})
+                        If radius > 0 Then Punches.Add(New PunchTool With {.Name = root.Attribute("Name")?.Value, .Radius = radius, .MaxLoad = Number(root, "MaxLoad"), .MinBendAngle = Number(root, "MinBendAngle")})
                     Case Else
                         Problems.Add(System.IO.Path.GetFileName(source) & ": tundmatu objekt " & root.Name.LocalName)
                 End Select

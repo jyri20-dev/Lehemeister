@@ -1,0 +1,517 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BySofti üldkõvera "By Steel" mahaarvamised (LengthReduction) ettevõtte painutusprogrammidest (.bpx), koondatud t, V, raadiuste ja nurga kaupa. Detailide nimesid ega mõõte siin ei ole. -->
+<BendingMaterial Name="By Steel" TensileStrength="420" xmlns:box="http://www.bystronic.com/bysoft7/scheme">
+	<Tables>
+		<BendingMaterialTable SheetThickness="3" PunchRadius="1" DieOpeningWidth="16" DieOpeningRadius="2">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="4.8618" />
+				<BendingMaterialTableEntry BendAngle="167.19" MValue="0" DeltaX="0.3631" />
+				<BendingMaterialTableEntry BendAngle="167.23" MValue="0" DeltaX="0.3618" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="3" PunchRadius="1" DieOpeningWidth="24" DieOpeningRadius="3">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="5.7049" />
+				<BendingMaterialTableEntry BendAngle="167.19" MValue="0" DeltaX="0.4261" />
+				<BendingMaterialTableEntry BendAngle="167.22" MValue="0" DeltaX="0.4251" />
+				<BendingMaterialTableEntry BendAngle="167.23" MValue="0" DeltaX="0.4245" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="3" PunchRadius="3" DieOpeningWidth="32" DieOpeningRadius="4">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="6.7361" />
+				<BendingMaterialTableEntry BendAngle="167.29" MValue="0" DeltaX="0.4988" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="4" PunchRadius="1" DieOpeningWidth="24" DieOpeningRadius="3">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="105.36" MValue="0" DeltaX="4.7701" />
+				<BendingMaterialTableEntry BendAngle="106.81" MValue="0" DeltaX="4.6034" />
+				<BendingMaterialTableEntry BendAngle="170.05" MValue="0" DeltaX="0.3959" />
+				<BendingMaterialTableEntry BendAngle="170.24" MValue="0" DeltaX="0.3881" />
+				<BendingMaterialTableEntry BendAngle="175.02" MValue="0" DeltaX="0.1962" />
+				<BendingMaterialTableEntry BendAngle="175.12" MValue="0" DeltaX="0.1924" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="4" PunchRadius="1" DieOpeningWidth="32" DieOpeningRadius="4">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="7.3616" />
+				<BendingMaterialTableEntry BendAngle="162.86" MValue="0" DeltaX="0.7468" />
+				<BendingMaterialTableEntry BendAngle="168.6" MValue="0" DeltaX="0.487" />
+				<BendingMaterialTableEntry BendAngle="168.61" MValue="0" DeltaX="0.4868" />
+				<BendingMaterialTableEntry BendAngle="168.62" MValue="0" DeltaX="0.4863" />
+				<BendingMaterialTableEntry BendAngle="171.43" MValue="0" DeltaX="0.3639" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="4" PunchRadius="3" DieOpeningWidth="32" DieOpeningRadius="4">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="164.4" MValue="0" DeltaX="0.6936" />
+				<BendingMaterialTableEntry BendAngle="167.86" MValue="0" DeltaX="0.5337" />
+				<BendingMaterialTableEntry BendAngle="173.93" MValue="0" DeltaX="0.2634" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="4" PunchRadius="3" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="167.86" MValue="0" DeltaX="0.6204" />
+				<BendingMaterialTableEntry BendAngle="173.93" MValue="0" DeltaX="0.3062" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="4" PunchRadius="5" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="172.36" MValue="0" DeltaX="0.3946" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="5" PunchRadius="1" DieOpeningWidth="32" DieOpeningRadius="4">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="8.5898" />
+				<BendingMaterialTableEntry BendAngle="165" MValue="0" DeltaX="0.7565" />
+				<BendingMaterialTableEntry BendAngle="170.69" MValue="0" DeltaX="0.462" />
+				<BendingMaterialTableEntry BendAngle="172" MValue="0" DeltaX="0.3959" />
+				<BendingMaterialTableEntry BendAngle="174" MValue="0" DeltaX="0.2959" />
+				<BendingMaterialTableEntry BendAngle="175" MValue="0" DeltaX="0.2463" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="5" PunchRadius="3" DieOpeningWidth="32" DieOpeningRadius="4">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="8.7848" />
+				<BendingMaterialTableEntry BendAngle="95" MValue="0" DeltaX="7.859" />
+				<BendingMaterialTableEntry BendAngle="106.81" MValue="0" DeltaX="5.8812" />
+				<BendingMaterialTableEntry BendAngle="135" MValue="0" DeltaX="2.8059" />
+				<BendingMaterialTableEntry BendAngle="140" MValue="0" DeltaX="2.3923" />
+				<BendingMaterialTableEntry BendAngle="145" MValue="0" DeltaX="2.0147" />
+				<BendingMaterialTableEntry BendAngle="156.17" MValue="0" DeltaX="1.2781" />
+				<BendingMaterialTableEntry BendAngle="160" MValue="0" DeltaX="1.0525" />
+				<BendingMaterialTableEntry BendAngle="161.06" MValue="0" DeltaX="0.992" />
+				<BendingMaterialTableEntry BendAngle="162.86" MValue="0" DeltaX="0.8912" />
+				<BendingMaterialTableEntry BendAngle="165" MValue="0" DeltaX="0.7736" />
+				<BendingMaterialTableEntry BendAngle="167.21" MValue="0" DeltaX="0.6548" />
+				<BendingMaterialTableEntry BendAngle="167.45" MValue="0" DeltaX="0.6422" />
+				<BendingMaterialTableEntry BendAngle="167.68" MValue="0" DeltaX="0.6298" />
+				<BendingMaterialTableEntry BendAngle="167.69" MValue="0" DeltaX="0.6296" />
+				<BendingMaterialTableEntry BendAngle="168" MValue="0" DeltaX="0.6131" />
+				<BendingMaterialTableEntry BendAngle="169.56" MValue="0" DeltaX="0.5312" />
+				<BendingMaterialTableEntry BendAngle="170" MValue="0" DeltaX="0.5083" />
+				<BendingMaterialTableEntry BendAngle="170.24" MValue="0" DeltaX="0.4957" />
+				<BendingMaterialTableEntry BendAngle="173.61" MValue="0" DeltaX="0.3227" />
+				<BendingMaterialTableEntry BendAngle="174.78" MValue="0" DeltaX="0.263" />
+				<BendingMaterialTableEntry BendAngle="175" MValue="0" DeltaX="0.2519" />
+				<BendingMaterialTableEntry BendAngle="175.12" MValue="0" DeltaX="0.2458" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="5" PunchRadius="3" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="10.0093" />
+				<BendingMaterialTableEntry BendAngle="95" MValue="0" DeltaX="8.9545" />
+				<BendingMaterialTableEntry BendAngle="135" MValue="0" DeltaX="3.197" />
+				<BendingMaterialTableEntry BendAngle="160" MValue="0" DeltaX="1.1992" />
+				<BendingMaterialTableEntry BendAngle="162.86" MValue="0" DeltaX="1.0154" />
+				<BendingMaterialTableEntry BendAngle="165" MValue="0" DeltaX="0.8815" />
+				<BendingMaterialTableEntry BendAngle="166.67" MValue="0" DeltaX="0.7792" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="5" PunchRadius="3" DieOpeningWidth="80" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="120" MValue="0" DeltaX="5.7011" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="6" PunchRadius="3" DieOpeningWidth="24" DieOpeningRadius="3">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="9.7738" />
+				<BendingMaterialTableEntry BendAngle="125" MValue="0" DeltaX="4.1695" />
+				<BendingMaterialTableEntry BendAngle="130" MValue="0" DeltaX="3.6253" />
+				<BendingMaterialTableEntry BendAngle="145" MValue="0" DeltaX="2.2415" />
+				<BendingMaterialTableEntry BendAngle="170.62" MValue="0" DeltaX="0.5294" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="6" PunchRadius="1.5" DieOpeningWidth="32" DieOpeningRadius="4">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="10.1502" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="6" PunchRadius="3" DieOpeningWidth="32" DieOpeningRadius="4">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="10.2964" />
+				<BendingMaterialTableEntry BendAngle="120" MValue="0" DeltaX="5.0041" />
+				<BendingMaterialTableEntry BendAngle="125" MValue="0" DeltaX="4.3924" />
+				<BendingMaterialTableEntry BendAngle="130" MValue="0" DeltaX="3.8191" />
+				<BendingMaterialTableEntry BendAngle="135" MValue="0" DeltaX="3.2887" />
+				<BendingMaterialTableEntry BendAngle="145" MValue="0" DeltaX="2.3614" />
+				<BendingMaterialTableEntry BendAngle="155.4" MValue="0" DeltaX="1.5527" />
+				<BendingMaterialTableEntry BendAngle="160.9" MValue="0" DeltaX="1.1945" />
+				<BendingMaterialTableEntry BendAngle="163.59" MValue="0" DeltaX="0.9972" />
+				<BendingMaterialTableEntry BendAngle="165" MValue="0" DeltaX="0.9068" />
+				<BendingMaterialTableEntry BendAngle="165.79" MValue="0" DeltaX="0.8564" />
+				<BendingMaterialTableEntry BendAngle="167.14" MValue="0" DeltaX="0.7718" />
+				<BendingMaterialTableEntry BendAngle="169.56" MValue="0" DeltaX="0.6226" />
+				<BendingMaterialTableEntry BendAngle="171" MValue="0" DeltaX="0.535" />
+				<BendingMaterialTableEntry BendAngle="171.79" MValue="0" DeltaX="0.487" />
+				<BendingMaterialTableEntry BendAngle="173.57" MValue="0" DeltaX="0.3803" />
+				<BendingMaterialTableEntry BendAngle="174.78" MValue="0" DeltaX="0.3083" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="6" PunchRadius="10" DieOpeningWidth="32" DieOpeningRadius="4">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="11.4622" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="6" PunchRadius="3" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="11.6152" />
+				<BendingMaterialTableEntry BendAngle="120" MValue="0" DeltaX="5.645" />
+				<BendingMaterialTableEntry BendAngle="130" MValue="0" DeltaX="4.3083" />
+				<BendingMaterialTableEntry BendAngle="135" MValue="0" DeltaX="3.7099" />
+				<BendingMaterialTableEntry BendAngle="155.4" MValue="0" DeltaX="1.7516" />
+				<BendingMaterialTableEntry BendAngle="163.63" MValue="0" DeltaX="1.1222" />
+				<BendingMaterialTableEntry BendAngle="165.95" MValue="0" DeltaX="0.9547" />
+				<BendingMaterialTableEntry BendAngle="166.67" MValue="0" DeltaX="0.9042" />
+				<BendingMaterialTableEntry BendAngle="167.96" MValue="0" DeltaX="0.8134" />
+				<BendingMaterialTableEntry BendAngle="168.5" MValue="0" DeltaX="0.7758" />
+				<BendingMaterialTableEntry BendAngle="169.56" MValue="0" DeltaX="0.7023" />
+				<BendingMaterialTableEntry BendAngle="170.62" MValue="0" DeltaX="0.6291" />
+				<BendingMaterialTableEntry BendAngle="171.25" MValue="0" DeltaX="0.5864" />
+				<BendingMaterialTableEntry BendAngle="171.78" MValue="0" DeltaX="0.5504" />
+				<BendingMaterialTableEntry BendAngle="174.78" MValue="0" DeltaX="0.3478" />
+				<BendingMaterialTableEntry BendAngle="175.89" MValue="0" DeltaX="0.2736" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="6" PunchRadius="3" DieOpeningWidth="80" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="13.4689" />
+				<BendingMaterialTableEntry BendAngle="162" MValue="0" DeltaX="1.4401" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="3" DieOpeningWidth="32" DieOpeningRadius="4">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="12.6813" />
+				<BendingMaterialTableEntry BendAngle="109" MValue="0" DeltaX="8.0484" />
+				<BendingMaterialTableEntry BendAngle="120" MValue="0" DeltaX="6.1631" />
+				<BendingMaterialTableEntry BendAngle="127.1" MValue="0" DeltaX="5.1072" />
+				<BendingMaterialTableEntry BendAngle="138.3" MValue="0" DeltaX="3.6503" />
+				<BendingMaterialTableEntry BendAngle="144.5" MValue="0" DeltaX="2.9607" />
+				<BendingMaterialTableEntry BendAngle="163.16" MValue="0" DeltaX="1.2624" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="10" DieOpeningWidth="32" DieOpeningRadius="4">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="109" MValue="0" DeltaX="9.8247" />
+				<BendingMaterialTableEntry BendAngle="127.1" MValue="0" DeltaX="6.0975" />
+				<BendingMaterialTableEntry BendAngle="139.3" MValue="0" DeltaX="4.2645" />
+				<BendingMaterialTableEntry BendAngle="144.5" MValue="0" DeltaX="3.5967" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="1" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="127.1" MValue="0" DeltaX="5.5597" />
+				<BendingMaterialTableEntry BendAngle="138.3" MValue="0" DeltaX="3.9737" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="3" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="14" />
+				<BendingMaterialTableEntry BendAngle="103.45" MValue="0" DeltaX="10.1859" />
+				<BendingMaterialTableEntry BendAngle="105" MValue="0" DeltaX="9.8" />
+				<BendingMaterialTableEntry BendAngle="109" MValue="0" DeltaX="8.8853" />
+				<BendingMaterialTableEntry BendAngle="120" MValue="0" DeltaX="6.804" />
+				<BendingMaterialTableEntry BendAngle="127.1" MValue="0" DeltaX="5.6383" />
+				<BendingMaterialTableEntry BendAngle="130" MValue="0" DeltaX="5.1929" />
+				<BendingMaterialTableEntry BendAngle="135" MValue="0" DeltaX="4.4716" />
+				<BendingMaterialTableEntry BendAngle="135.54" MValue="0" DeltaX="4.3967" />
+				<BendingMaterialTableEntry BendAngle="138.3" MValue="0" DeltaX="4.0299" />
+				<BendingMaterialTableEntry BendAngle="139.5" MValue="0" DeltaX="3.8758" />
+				<BendingMaterialTableEntry BendAngle="140" MValue="0" DeltaX="3.8126" />
+				<BendingMaterialTableEntry BendAngle="144.5" MValue="0" DeltaX="3.2686" />
+				<BendingMaterialTableEntry BendAngle="150" MValue="0" DeltaX="2.659" />
+				<BendingMaterialTableEntry BendAngle="165.26" MValue="0" DeltaX="1.2101" />
+				<BendingMaterialTableEntry BendAngle="168.75" MValue="0" DeltaX="0.9141" />
+				<BendingMaterialTableEntry BendAngle="169.25" MValue="0" DeltaX="0.8724" />
+				<BendingMaterialTableEntry BendAngle="169.29" MValue="0" DeltaX="0.8694" />
+				<BendingMaterialTableEntry BendAngle="170" MValue="0" DeltaX="0.81" />
+				<BendingMaterialTableEntry BendAngle="172" MValue="0" DeltaX="0.6453" />
+				<BendingMaterialTableEntry BendAngle="174" MValue="0" DeltaX="0.4823" />
+				<BendingMaterialTableEntry BendAngle="176.3" MValue="0" DeltaX="0.2967" />
+				<BendingMaterialTableEntry BendAngle="176.54" MValue="0" DeltaX="0.2775" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="5" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="170" MValue="0" DeltaX="0.8213" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="10" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="100" MValue="0" DeltaX="11.8799" />
+				<BendingMaterialTableEntry BendAngle="168.56" MValue="0" DeltaX="0.9957" />
+				<BendingMaterialTableEntry BendAngle="170.87" MValue="0" DeltaX="0.7902" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="1.5" DieOpeningWidth="80" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="15.7075" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="3" DieOpeningWidth="80" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="144" MValue="0" DeltaX="3.7674" />
+				<BendingMaterialTableEntry BendAngle="162" MValue="0" DeltaX="1.6946" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="5" DieOpeningWidth="80" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="168.86" MValue="0" DeltaX="1.0376" />
+				<BendingMaterialTableEntry BendAngle="175.42" MValue="0" DeltaX="0.4213" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="10" DieOpeningWidth="80" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="16.5362" />
+				<BendingMaterialTableEntry BendAngle="135" MValue="0" DeltaX="5.2817" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="1" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="171" MValue="0" DeltaX="0.8863" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="10" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="130" MValue="0" DeltaX="6.6529" />
+				<BendingMaterialTableEntry BendAngle="169.29" MValue="0" DeltaX="1.1138" />
+				<BendingMaterialTableEntry BendAngle="171" MValue="0" DeltaX="0.9319" />
+				<BendingMaterialTableEntry BendAngle="172.32" MValue="0" DeltaX="0.7927" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="15" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="140" MValue="0" DeltaX="4.0605" />
+				<BendingMaterialTableEntry BendAngle="167.14" MValue="0" DeltaX="1.0849" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="20" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="118.97" MValue="0" DeltaX="8.0867" />
+				<BendingMaterialTableEntry BendAngle="169.39" MValue="0" DeltaX="0.8675" />
+				<BendingMaterialTableEntry BendAngle="173.08" MValue="0" DeltaX="0.5604" />
+				<BendingMaterialTableEntry BendAngle="174.69" MValue="0" DeltaX="0.4282" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="8" PunchRadius="20" DieOpeningWidth="120" DieOpeningRadius="15">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="130" MValue="0" DeltaX="5.6965" />
+				<BendingMaterialTableEntry BendAngle="170.62" MValue="0" DeltaX="0.7551" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="10" PunchRadius="3" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="75" MValue="0" DeltaX="11.1823" />
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="16.7534" />
+				<BendingMaterialTableEntry BendAngle="120" MValue="0" DeltaX="8.1421" />
+				<BendingMaterialTableEntry BendAngle="155" MValue="0" DeltaX="2.5732" />
+				<BendingMaterialTableEntry BendAngle="155.4" MValue="0" DeltaX="2.5264" />
+				<BendingMaterialTableEntry BendAngle="162.5" MValue="0" DeltaX="1.7375" />
+				<BendingMaterialTableEntry BendAngle="165" MValue="0" DeltaX="1.4754" />
+				<BendingMaterialTableEntry BendAngle="165.74" MValue="0" DeltaX="1.3995" />
+				<BendingMaterialTableEntry BendAngle="170" MValue="0" DeltaX="0.9693" />
+				<BendingMaterialTableEntry BendAngle="170.6" MValue="0" DeltaX="0.9097" />
+				<BendingMaterialTableEntry BendAngle="170.73" MValue="0" DeltaX="0.8971" />
+				<BendingMaterialTableEntry BendAngle="171" MValue="0" DeltaX="0.8704" />
+				<BendingMaterialTableEntry BendAngle="172.5" MValue="0" DeltaX="0.7232" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="10" PunchRadius="4" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="16.8509" />
+				<BendingMaterialTableEntry BendAngle="160" MValue="0" DeltaX="2.0188" />
+				<BendingMaterialTableEntry BendAngle="172.8" MValue="0" DeltaX="0.698" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="10" PunchRadius="15" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="139.5" MValue="0" DeltaX="5.2346" />
+				<BendingMaterialTableEntry BendAngle="140" MValue="0" DeltaX="5.1503" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="10" PunchRadius="3" DieOpeningWidth="80" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="17.945" />
+				<BendingMaterialTableEntry BendAngle="120" MValue="0" DeltaX="8.8744" />
+				<BendingMaterialTableEntry BendAngle="145" MValue="0" DeltaX="4.1155" />
+				<BendingMaterialTableEntry BendAngle="145.13" MValue="0" DeltaX="4.0959" />
+				<BendingMaterialTableEntry BendAngle="157.18" MValue="0" DeltaX="2.5308" />
+				<BendingMaterialTableEntry BendAngle="160.13" MValue="0" DeltaX="2.1726" />
+				<BendingMaterialTableEntry BendAngle="165.09" MValue="0" DeltaX="1.5699" />
+				<BendingMaterialTableEntry BendAngle="165.74" MValue="0" DeltaX="1.5254" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="10" PunchRadius="1" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="167.14" MValue="0" DeltaX="1.398" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="10" PunchRadius="10" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="19.5275" />
+				<BendingMaterialTableEntry BendAngle="135" MValue="0" DeltaX="6.2371" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="10" PunchRadius="15" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="135" MValue="0" DeltaX="6.0149" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="10" PunchRadius="3" DieOpeningWidth="120" DieOpeningRadius="15">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="172.8" MValue="0" DeltaX="0.8134" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="12" PunchRadius="3" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="108" MValue="0" DeltaX="12.8222" />
+				<BendingMaterialTableEntry BendAngle="135" MValue="0" DeltaX="6.298" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="12" PunchRadius="20" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="25.4125" />
+				<BendingMaterialTableEntry BendAngle="122" MValue="0" DeltaX="10.6083" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="12" PunchRadius="3" DieOpeningWidth="80" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="20.91" />
+				<BendingMaterialTableEntry BendAngle="120" MValue="0" DeltaX="10.3154" />
+				<BendingMaterialTableEntry BendAngle="122" MValue="0" DeltaX="9.6567" />
+				<BendingMaterialTableEntry BendAngle="125" MValue="0" DeltaX="8.9201" />
+				<BendingMaterialTableEntry BendAngle="135" MValue="0" DeltaX="6.6787" />
+				<BendingMaterialTableEntry BendAngle="165.74" MValue="0" DeltaX="1.7731" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="12" PunchRadius="5" DieOpeningWidth="80" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="122" MValue="0" DeltaX="9.7467" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="12" PunchRadius="10" DieOpeningWidth="80" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="21.5925" />
+				<BendingMaterialTableEntry BendAngle="100" MValue="0" DeltaX="17.1211" />
+				<BendingMaterialTableEntry BendAngle="125" MValue="0" DeltaX="9.2113" />
+				<BendingMaterialTableEntry BendAngle="135" MValue="0" DeltaX="6.8966" />
+				<BendingMaterialTableEntry BendAngle="144" MValue="0" DeltaX="5.1311" />
+				<BendingMaterialTableEntry BendAngle="145" MValue="0" DeltaX="4.952" />
+				<BendingMaterialTableEntry BendAngle="169.5" MValue="0" DeltaX="1.3133" />
+				<BendingMaterialTableEntry BendAngle="170" MValue="0" DeltaX="1.2493" />
+				<BendingMaterialTableEntry BendAngle="174.5" MValue="0" DeltaX="0.6815" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="12" PunchRadius="20" DieOpeningWidth="80" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="122" MValue="0" DeltaX="10.6083" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="12" PunchRadius="3" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="21.81" />
+				<BendingMaterialTableEntry BendAngle="100" MValue="0" DeltaX="17.2935" />
+				<BendingMaterialTableEntry BendAngle="105" MValue="0" DeltaX="15.267" />
+				<BendingMaterialTableEntry BendAngle="135" MValue="0" DeltaX="6.9661" />
+				<BendingMaterialTableEntry BendAngle="145" MValue="0" DeltaX="5.0019" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="12" PunchRadius="20" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="25.4125" />
+				<BendingMaterialTableEntry BendAngle="122" MValue="0" DeltaX="10.6083" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="12" PunchRadius="10" DieOpeningWidth="120" DieOpeningRadius="15">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="23.2841" />
+				<BendingMaterialTableEntry BendAngle="100" MValue="0" DeltaX="18.4624" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="15" PunchRadius="3" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="24.1658" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="15" PunchRadius="20" DieOpeningWidth="50" DieOpeningRadius="5">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="122" MValue="0" DeltaX="13.1466" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="15" PunchRadius="3" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="26.2574" />
+				<BendingMaterialTableEntry BendAngle="120" MValue="0" DeltaX="12.7611" />
+				<BendingMaterialTableEntry BendAngle="140" MValue="0" DeltaX="7.1505" />
+				<BendingMaterialTableEntry BendAngle="143" MValue="0" DeltaX="6.4613" />
+				<BendingMaterialTableEntry BendAngle="163" MValue="0" DeltaX="2.6401" />
+				<BendingMaterialTableEntry BendAngle="178" MValue="0" DeltaX="0.3004" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="15" PunchRadius="20" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="122" MValue="0" DeltaX="13.1466" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="15" PunchRadius="10" DieOpeningWidth="120" DieOpeningRadius="15">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="27.7316" />
+				<BendingMaterialTableEntry BendAngle="125.05" MValue="0" DeltaX="11.8142" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="15" PunchRadius="15" DieOpeningWidth="120" DieOpeningRadius="15">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="29.6793" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="15" PunchRadius="20" DieOpeningWidth="120" DieOpeningRadius="15">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="125.05" MValue="0" DeltaX="12.0983" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="16" PunchRadius="3" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="173.5" MValue="0" DeltaX="1.0361" />
+				<BendingMaterialTableEntry BendAngle="175" MValue="0" DeltaX="0.7954" />
+				<BendingMaterialTableEntry BendAngle="178" MValue="0" DeltaX="0.3174" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="16" PunchRadius="10" DieOpeningWidth="120" DieOpeningRadius="15">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="125.05" MValue="0" DeltaX="12.4458" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="16" PunchRadius="20" DieOpeningWidth="120" DieOpeningRadius="15">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="90" MValue="0" DeltaX="31.807" />
+				<BendingMaterialTableEntry BendAngle="130" MValue="0" DeltaX="11.2447" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="20" PunchRadius="20" DieOpeningWidth="80" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="122" MValue="0" DeltaX="17.519" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="20" PunchRadius="3" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="145" MValue="0" DeltaX="7.7218" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="20" PunchRadius="20" DieOpeningWidth="100" DieOpeningRadius="10">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="122" MValue="0" DeltaX="17.519" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="20" PunchRadius="3" DieOpeningWidth="120" DieOpeningRadius="15">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="145" MValue="0" DeltaX="7.9034" />
+			</Entries>
+		</BendingMaterialTable>
+		<BendingMaterialTable SheetThickness="20" PunchRadius="20" DieOpeningWidth="120" DieOpeningRadius="15">
+			<Entries>
+				<BendingMaterialTableEntry BendAngle="122" MValue="0" DeltaX="17.519" />
+			</Entries>
+		</BendingMaterialTable>
+	</Tables>
+</BendingMaterial>

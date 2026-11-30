@@ -1,0 +1,166 @@
+Namespace Bending
+
+    Public Structure Vec3
+        Public X As Double
+        Public Y As Double
+        Public Z As Double
+        Public Sub New(x As Double, y As Double, z As Double)
+            Me.X = x : Me.Y = y : Me.Z = z
+        End Sub
+    End Structure
+
+    ' Painutatud detaili ristlõige: kaks paralleelset punktirida (pind A ja pind B, vahe = paksus). Lõik i on punktide i ja i+1 vahel;
+    ' SegmentBend(i) = painde number (kaare lõigud) või −1 (sirge äär); SegmentFlange(i) = ääre number või −1.
+    Public Class BendProfile
+        Public ReadOnly FaceA As New List(Of (X As Double, Y As Double))
+        Public ReadOnly FaceB As New List(Of (X As Double, Y As Double))
+        Public ReadOnly SegmentBend As New List(Of Integer)
+        Public ReadOnly SegmentFlange As New List(Of Integer)
+    End Class
+
+    Public Class MeshQuad
+        Public Corners As Vec3()
+        Public Normal As Vec3
+        ' Painde number, kuhu nelinurk kuulub, või −1.
+        Public BendIndex As Integer = -1
+        Public FlangeIndex As Integer = -1
+    End Class
+
+    ' Ekraanile projitseeritud nelinurk (ortograafiline): X paremale, Y üles, Depth = kaugus vaatajast (väiksem = kaugemal), Shade 0…1.
+    Public Class ViewQuad
+        Public X As Double()
+        Public Y As Double()
+        Public Depth As Double
+        Public Shade As Double
+        Public BendIndex As Integer
+        Public FlangeIndex As Integer
+    End Class
+
+    ' Painde kontrolli 3D-vaate geomeetria (1.8.0): ristlõige pinnalaotuse tulemusest, võrk (ekstrusioon detaili laiuse võrra) ja projektsioon.
+    ' Kuvatakse nimigeomeetriat (siseraadius 90° tabelireast); pinnalaotus tuleb alati tabelist/kinnitustest, mitte siit.
+    Public Module BendGeometry
+        Public Const ArcStepDegrees As Double = 15
+
+        ' Ristlõige: ääre sirge osa = välismõõt − (ri + t)·tan(β/2) kummagi painde juures; üles = pööre vasakule (pinna A poole normaali suunas).
+        ' angleOverride: painde nurgad simulatsiooni jaoks (0 = veel painutamata); Nothing = lõppnurgad.
+        Public Function BuildProfile(result As FlatResult, Optional angleOverride As IList(Of Double) = Nothing) As BendProfile
+            Dim profile As New BendProfile
+            Dim t = result.Thickness, ri = Math.Max(result.InnerRadius, 0.05)
+            Dim n = result.BendCount
+            Dim px = 0.0, py = 0.0, heading = 0.0
+            Dim add = Sub(x As Double, y As Double, h As Double)
+                          profile.FaceA.Add((x, y))
+                          profile.FaceB.Add((x - Math.Sin(h) * t, y + Math.Cos(h) * t))
+                      End Sub
+            add(px, py, heading)
+            For i = 0 To n
+                Dim setbacks = If(i > 0, (ri + t) * Math.Tan(result.Angles(i - 1) * Math.PI / 360), 0) + If(i < n, (ri + t) * Math.Tan(result.Angles(i) * Math.PI / 360), 0)
+                ' Sirge osa pikkus sõltub lõppnurkadest (materjali hulk ei muutu, kui paine on alles tegemata).
+                Dim straight = Math.Max(result.OuterSegments(i) - setbacks, 0.01)
+                px += Math.Cos(heading) * straight : py += Math.Sin(heading) * straight
+                add(px, py, heading)
+                profile.SegmentBend.Add(-1) : profile.SegmentFlange.Add(i)
+                If i = n Then Exit For
+                Dim beta = If(angleOverride Is Nothing, result.Angles(i), angleOverride(i)) * Math.PI / 180
+                Dim neutral = result.Angles(i) * Math.PI / 180 * (ri + result.KFactor * t)
+                If beta < 0.0001 Then
+                    ' Painutamata: painde tsoon on sirge (neutraalkihi pikkus).
+                    px += Math.Cos(heading) * neutral : py += Math.Sin(heading) * neutral
+                    add(px, py, heading)
+                    profile.SegmentBend.Add(i) : profile.SegmentFlange.Add(-1)
+                    Continue For
+                End If
+                Dim up = result.Ups(i)
+                Dim nx = -Math.Sin(heading), ny = Math.Cos(heading)
+                Dim cx = If(up, px + (ri + t) * nx, px - ri * nx), cy = If(up, py + (ri + t) * ny, py - ri * ny)
+                Dim steps = Math.Max(1, CInt(Math.Ceiling(beta * 180 / Math.PI / ArcStepDegrees)))
+                For j = 1 To steps
+                    Dim h = heading + If(up, 1, -1) * beta * j / steps
+                    Dim hx = -Math.Sin(h), hy = Math.Cos(h)
+                    If up Then
+                        profile.FaceA.Add((cx - (ri + t) * hx, cy - (ri + t) * hy))
+                        profile.FaceB.Add((cx - ri * hx, cy - ri * hy))
+                    Else
+                        profile.FaceA.Add((cx + ri * hx, cy + ri * hy))
+                        profile.FaceB.Add((cx + (ri + t) * hx, cy + (ri + t) * hy))
+                    End If
+                    profile.SegmentBend.Add(i) : profile.SegmentFlange.Add(-1)
+                Next
+                heading += If(up, 1, -1) * beta
+                px = profile.FaceA(profile.FaceA.Count - 1).X : py = profile.FaceA(profile.FaceA.Count - 1).Y
+            Next
+            Return profile
+        End Function
+
+        Private Function Quad(a As Vec3, b As Vec3, c As Vec3, d As Vec3, bend As Integer, flange As Integer) As MeshQuad
+            Dim ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z, vx = d.X - a.X, vy = d.Y - a.Y, vz = d.Z - a.Z
+            Dim nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+            Dim length = Math.Sqrt(nx * nx + ny * ny + nz * nz)
+            If length < 0.000000000001 Then length = 1
+            Return New MeshQuad With {.Corners = New Vec3() {a, b, c, d}, .Normal = New Vec3(nx / length, ny / length, nz / length), .BendIndex = bend, .FlangeIndex = flange}
+        End Function
+
+        ' Võrk: iga ristlõike lõigu kohta pind A, pind B ja kaks otsakatet (z = 0 ja z = laius) + kaks servapinda profiili otstes.
+        ' Normaalid on suunatud väljapoole. Nelinurki = 4·lõike + 2.
+        Public Function BuildMesh(profile As BendProfile, partWidth As Double) As List(Of MeshQuad)
+            Dim quads As New List(Of MeshQuad)
+            Dim w = Math.Max(partWidth, 0.01)
+            Dim p3 = Function(p As (X As Double, Y As Double), z As Double) New Vec3(p.X, p.Y, z)
+            For i = 0 To profile.FaceA.Count - 2
+                Dim a0 = profile.FaceA(i), a1 = profile.FaceA(i + 1), b0 = profile.FaceB(i), b1 = profile.FaceB(i + 1)
+                Dim bend = profile.SegmentBend(i), flange = profile.SegmentFlange(i)
+                quads.Add(Quad(p3(a0, 0), p3(a1, 0), p3(a1, w), p3(a0, w), bend, flange))   ' pind A (normaal −n)
+                quads.Add(Quad(p3(b0, 0), p3(b0, w), p3(b1, w), p3(b1, 0), bend, flange))   ' pind B (normaal +n)
+                quads.Add(Quad(p3(a0, 0), p3(b0, 0), p3(b1, 0), p3(a1, 0), bend, flange))   ' ots z = 0 (normaal −z)
+                quads.Add(Quad(p3(a0, w), p3(a1, w), p3(b1, w), p3(b0, w), bend, flange))   ' ots z = w (normaal +z)
+            Next
+            Dim last = profile.FaceA.Count - 1
+            quads.Add(Quad(p3(profile.FaceA(0), 0), p3(profile.FaceA(0), w), p3(profile.FaceB(0), w), p3(profile.FaceB(0), 0), -1, 0))
+            quads.Add(Quad(p3(profile.FaceA(last), 0), p3(profile.FaceB(last), 0), p3(profile.FaceB(last), w), p3(profile.FaceA(last), w), -1, profile.SegmentFlange(last - 1)))
+            Return quads
+        End Function
+
+        ' Võrgu keskpunkt ja ümbritseva kera raadius (vaate mahutamiseks, et pööramisel suurus ei hüppaks).
+        Public Function Bounds(quads As IList(Of MeshQuad), ByRef centre As Vec3) As Double
+            Dim minX = Double.MaxValue, minY = Double.MaxValue, minZ = Double.MaxValue, maxX = Double.MinValue, maxY = Double.MinValue, maxZ = Double.MinValue
+            For Each q In quads
+                For Each c In q.Corners
+                    minX = Math.Min(minX, c.X) : maxX = Math.Max(maxX, c.X)
+                    minY = Math.Min(minY, c.Y) : maxY = Math.Max(maxY, c.Y)
+                    minZ = Math.Min(minZ, c.Z) : maxZ = Math.Max(maxZ, c.Z)
+                Next
+            Next
+            centre = New Vec3((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2)
+            Return Math.Sqrt((maxX - minX) ^ 2 + (maxY - minY) ^ 2 + (maxZ - minZ) ^ 2) / 2
+        End Function
+
+        ' Ortograafiline projektsioon: p' = Rx(pitch)·Ry(yaw)·(p − keskpunkt); vaataja on +z' suunas. Tagaküljed jäetakse välja,
+        ' tulemus on järjestatud kaugemast lähemani (maalri algoritm), varjutus 0,35 + 0,65·max(0, n'·valgus).
+        Public Function Project(quads As IList(Of MeshQuad), yawDegrees As Double, pitchDegrees As Double) As List(Of ViewQuad)
+            Dim centre As Vec3
+            Bounds(quads, centre)
+            Dim yaw = yawDegrees * Math.PI / 180, pitch = pitchDegrees * Math.PI / 180
+            Dim cy = Math.Cos(yaw), sy = Math.Sin(yaw), cp = Math.Cos(pitch), sp = Math.Sin(pitch)
+            Dim rotate = Function(x As Double, y As Double, z As Double) As Vec3
+                             Dim x1 = cy * x + sy * z, z1 = -sy * x + cy * z
+                             Return New Vec3(x1, cp * y - sp * z1, sp * y + cp * z1)
+                         End Function
+            Dim lightLength = Math.Sqrt(0.3 * 0.3 + 0.5 * 0.5 + 0.81 * 0.81)
+            Dim result As New List(Of ViewQuad)
+            For Each q In quads
+                Dim normal = rotate(q.Normal.X, q.Normal.Y, q.Normal.Z)
+                If normal.Z <= 0.000001 Then Continue For
+                Dim view As New ViewQuad With {.X = New Double(3) {}, .Y = New Double(3) {}, .BendIndex = q.BendIndex, .FlangeIndex = q.FlangeIndex}
+                Dim depth = 0.0
+                For i = 0 To 3
+                    Dim p = rotate(q.Corners(i).X - centre.X, q.Corners(i).Y - centre.Y, q.Corners(i).Z - centre.Z)
+                    view.X(i) = p.X : view.Y(i) = p.Y : depth += p.Z / 4
+                Next
+                view.Depth = depth
+                view.Shade = 0.35 + 0.65 * Math.Max(0, (normal.X * 0.3 + normal.Y * 0.5 + normal.Z * 0.81) / lightLength)
+                result.Add(view)
+            Next
+            Return result.OrderBy(Function(v) v.Depth).ToList()
+        End Function
+    End Module
+End Namespace

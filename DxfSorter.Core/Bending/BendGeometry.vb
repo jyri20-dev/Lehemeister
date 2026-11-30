@@ -136,6 +136,24 @@ Namespace Bending
 
         ' Ortograafiline projektsioon: p' = Rx(pitch)·Ry(yaw)·(p − keskpunkt); vaataja on +z' suunas. Tagaküljed jäetakse välja,
         ' tulemus on järjestatud kaugemast lähemani (maalri algoritm), varjutus 0,35 + 0,65·max(0, n'·valgus).
+        ' Vaates klõpsatud punkti (vaate ühikutes, +Y üles) alla jääv tabelirida: kõige eesmine nelinurk, mis punkti sisaldab.
+        ' Rida i = äär i ja sellele järgnev paine i; -1, kui punkt ei taba detaili. viewQuads peab olema Project-i järjekorras (tagant ette).
+        Public Function PickRow(viewQuads As IList(Of ViewQuad), x As Double, y As Double) As Integer
+            If viewQuads Is Nothing Then Return -1
+            For index = viewQuads.Count - 1 To 0 Step -1
+                Dim quad = viewQuads(index)
+                Dim positive = 0, negative = 0
+                For i = 0 To 3
+                    Dim j = (i + 1) Mod 4
+                    Dim cross = (quad.X(j) - quad.X(i)) * (y - quad.Y(i)) - (quad.Y(j) - quad.Y(i)) * (x - quad.X(i))
+                    If cross > 0.000000001 Then positive += 1
+                    If cross < -0.000000001 Then negative += 1
+                Next
+                If positive = 0 OrElse negative = 0 Then Return If(quad.BendIndex >= 0, quad.BendIndex, quad.FlangeIndex)
+            Next
+            Return -1
+        End Function
+
         Public Function Project(quads As IList(Of MeshQuad), yawDegrees As Double, pitchDegrees As Double) As List(Of ViewQuad)
             Dim centre As Vec3
             Bounds(quads, centre)

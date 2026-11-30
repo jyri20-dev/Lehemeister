@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.10.1/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.11.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -409,3 +409,16 @@ Kontroll: `BendRegression` (oleku otsus `BendStatus`). Ülesande #5 ülejäänud
 - Simulatsiooni põhjust ei korrata alumisel ribal kaks korda.
 - **Üksikasjad ja hoiatused on vaikimisi peidus** (plokk 4): nupp „Näita üksikasju ▾“ avab need; nupul on keeldude (✖) ja hoiatuste (⚠) arv.
 - **Matriits ja tempel valitakse mõistlikult:** paksuse muutumisel (ka STEP-i avamisel) jääb eelmine matriits ainult siis, kui see uue paksusega sobib; muidu valitakse tabelis olev või V ≈ 8 × paksus. Valtsimistööriist R900 ei ole enam vaikimisi tempel.
+
+## Versioon 1.11.0: Painde kontroll — joonise (DXF/DWG) profiil, ülesande #5 ülejäänud punktid
+
+- **Ava joonis…** (DXF/DWG): programm otsib jooniselt külgvaate, kus leht on joonistatud kahe paralleelse joonena ja painded sise- ja väliskaarena, ning paneb ääred (välismõõdud), nurgad, suunad ja paksuse tabelisse. Pinnalaotus tuleb samast Bystronicu tabelist. Peegelvaade loetakse samaks profiiliks; teiste vaadete ümardatud nurgad jäetakse kõrvale. Painde pikkust jooniselt ei loeta. Piirid: terava (raadiuseta) nurgaga profiil ja plokkide sees olev joonis jäävad tuvastamata.
+- **Tabel:** vigane lahter saab punaka tausta ja veaikooni koos juhisega; Enter viimasel real lisab ääre; Ctrl+V kleebib Excelist terve tabeli (äär, nurk, suund; koma või punkt).
+- **Valiku sidumine:** klõps 3D-mudelil või lahtilaotuse paindejoonel valib sama rea tabelis; simulatsioonis takistatud paine on märgitud ka 3D-vaates ja lahtilaotusel.
+- **Soovita tööriistad…:** matriitsi ja templi paarid, mida pink (320 t, 4100 mm) ja Bystronicu tööriistaandmed lubavad, koos jõu ja piirväärtusega.
+- **Protokoll:** vaade painde kaupa (nurk, mahaarvamine, tabeli väärtus, allikas, jõud, lubatud); „Kopeeri protokoll“ kleepub Excelisse.
+- **Muudatuste kaitse ja mälu:** enne käsitsi sisestatud tabeli asendamist või akna sulgemist küsitakse; akna asukoht, suurus, vaate valikud ja viimane töökaust jäävad meelde (`%LOCALAPPDATA%\DxfSorter\painde-aken.txt`).
+- **Avaleht:** kolm tööülesannet (Eralda detailid, Puhasta joonis, Kontrolli painet), igaühe all avatav fail ja tulemus. Nuppudel on fookuse raam klaviatuuriga liikumiseks.
+- **Kontrollid:** `BendRegression` (lahtri kontroll, kleepimine, protokoll, soovitus, akna seaded, joonise profiil, klõpsu rida), `StepRegression` (vaade = DXF avaga ja valtsitud näitel), Windowsi töövoos uus samm `--bend-smoke-test` (100/125/150 % tekstisuurus).
+
+Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni tagapiirde vahemiku ja pingi tegelike mõõtude võrdlus (vajab mõõte pingilt).

@@ -23,6 +23,9 @@ Friend Module BendRegression
             Export()
             Sketch()
             Status()
+            InputAndProtocol()
+            DrawingProfile()
+            Picking()
             Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga; nurgad tabeli ridadest ja ridade vahelt, S355MC puutuja-read, templi raadius, jõud, tööriista nurgapiir, 3D ristlõige, võrk ja projektsioon.")
         Finally
             Directory.Delete(folder, True)
@@ -253,6 +256,23 @@ Friend Module BendRegression
 
     ' 3D-vaate geomeetria: ristlõige, võrk ja projektsioon (sünteetiline tabel TEST t2 V16: ri = max(0,17·16; 1) = 2,72).
     ' Visand → ääred: Z (vasakule = üles, paremale = alla), peaaegu sirge jätk liidetakse, nurk ja pikkus ümardatakse.
+    ' Klõps 3D-vaates → tabelirida: külgvaates L 50/50 esimese ääre keskel on rida 0, teise ääre keskel rida 1, detailist väljas -1.
+    Private Sub Picking()
+        Dim data = SyntheticData()
+        Dim l = BendCalculator.Calculate(Flanges(50, 90, 50), DimensionMode.Outer, Setup(data, "TEST", 2, 16, 2, 1))
+        Dim mesh = BendGeometry.BuildMesh(BendGeometry.BuildProfile(l), 100)
+        Dim view = BendGeometry.Project(mesh, 0, 0)
+        Dim minX = view.Min(Function(q) q.X.Min()), maxX = view.Max(Function(q) q.X.Max()), minY = view.Min(Function(q) q.Y.Min()), maxY = view.Max(Function(q) q.Y.Max())
+        Dim rows As New HashSet(Of Integer)
+        For i = 0 To 40
+            For j = 0 To 40
+                rows.Add(BendGeometry.PickRow(view, minX + (maxX - minX) * i / 40, minY + (maxY - minY) * j / 40))
+            Next
+        Next
+        Expect(rows.Contains(0) AndAlso rows.Contains(1) AndAlso rows.Contains(-1) AndAlso rows.All(Function(r) r >= -1 AndAlso r <= 1), "Klõpsu rida 3D-vaates: " & String.Join(",", rows.OrderBy(Function(r) r)))
+        Expect(BendGeometry.PickRow(view, maxX + 50, maxY + 50) = -1 AndAlso BendGeometry.PickRow(Nothing, 0, 0) = -1, "Klõps detailist väljas")
+    End Sub
+
     Private Sub Sketch()
         Dim z = BendSketch.ToFlanges(New SimPoint() {New SimPoint(0, 0), New SimPoint(30, 0.4), New SimPoint(52, 0), New SimPoint(52, 98), New SimPoint(52, 98.2), New SimPoint(104, 98)})
         Expect(z.Count = 3 AndAlso Near(z(0).Length, 50) AndAlso Near(z(1).Length, 100) AndAlso Near(z(2).Length, 50) AndAlso Near(z(0).BendAngle, 90) AndAlso Near(z(1).BendAngle, 90) AndAlso z(0).Up AndAlso Not z(1).Up, "Visand Z: " & String.Join(" ", z.Select(Function(f) f.Length.ToString() & "/" & f.BendAngle.ToString() & "/" & f.Up.ToString())))
@@ -277,6 +297,121 @@ Friend Module BendRegression
         Dim passed = BendStatus.Decide(True, New String() {}, SimulationState.Feasible, "")
         Expect(passed.State = BendCheckState.Passed AndAlso Not passed.SimulationMissing AndAlso passed.Icon = "✔" AndAlso passed.Title = "Kontroll läbitud", "Olek: läbitud")
         Expect(BendStatus.NoInput("Rida 2: äär peab olema arv.").ToString() = "○  Sisend puudub — Rida 2: äär peab olema arv." AndAlso BendStatus.Calculating().ToString() = "…  Arvutan", "Olek: sisend puudub / arvutan")
+    End Sub
+
+    ' Ülesanne #5: lahtri kontroll, kleepimine, protokoll, tööriistapaaride soovitus, akna seaded.
+    Private Sub InputAndProtocol()
+        Expect(BendInput.CheckLength("50,5") Is Nothing AndAlso BendInput.CheckLength("50.5") Is Nothing AndAlso BendInput.CheckLength("1 250") Is Nothing AndAlso BendInput.CheckLength("abc").Contains("ei ole arv") AndAlso BendInput.CheckLength("0").Contains("suurem") AndAlso BendInput.CheckLength("").Contains("Sisesta"), "Lahter: pikkus")
+        Expect(BendInput.CheckAngle("90") Is Nothing AndAlso BendInput.CheckAngle("45,5") Is Nothing AndAlso BendInput.CheckAngle("180").Contains("1…179") AndAlso BendInput.CheckAngle("x9").Contains("ei ole arv"), "Lahter: nurk")
+        ' Excel: tabulaatoriga veerud, päis, koma kümnendkohana, miinus = alla, suuna tekst.
+        Dim pasted = BendInput.ParsePaste("Äär" & vbTab & "Nurk" & vbTab & "Suund" & vbCrLf & "50,5" & vbTab & "90" & vbTab & "Üles" & vbCrLf & "100" & vbTab & "-45" & vbCrLf & "30" & vbTab & "60" & vbTab & "alla" & vbCrLf & "25" & vbCrLf)
+        Expect(pasted.Count = 4 AndAlso Near(pasted(0).Length, 50.5) AndAlso pasted(0).Up AndAlso Near(pasted(1).BendAngle, 45) AndAlso Not pasted(1).Up AndAlso Near(pasted(2).BendAngle, 60) AndAlso Not pasted(2).Up AndAlso Near(pasted(3).Length, 25) AndAlso Near(pasted(3).BendAngle, 90), "Kleepimine Excelist: " & pasted.Count.ToString())
+        Dim oneLine = BendInput.ParsePaste("50 100 50")
+        Expect(oneLine.Count = 3 AndAlso Near(oneLine(1).Length, 100) AndAlso Near(oneLine(0).BendAngle, 90), "Kleepimine ühe reana")
+        Try
+            BendInput.ParsePaste("50" & vbTab & "90" & vbLf & "viga" & vbTab & "90")
+            Expect(False, "Kleepimine: vigane rida peab andma vea")
+        Catch ex As FormatException
+            Expect(ex.Message.Contains("rida 2"), "Kleepimise viga nimetab rea: " & ex.Message)
+        End Try
+        ' Protokoll: U 50/100/50, 10 mm S355MC, V50 + P12SR (lubab 160 t/m, vaja ≈ 179) → mõlemad painded "EI".
+        Dim data = BystronicData.LoadEmbedded()
+        Dim heavy As New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 10, .Die = data.Dies.First(Function(d) d.Name.Trim() = "V50-60"), .Punch = data.Punches.First(Function(p) p.Name.StartsWith("P12SR"))}
+        Dim heavyResult = BendCalculator.Calculate(Flanges(80, 90, 150, 90, 80), DimensionMode.Outer, heavy)
+        Dim protocol = BendProtocol.Rows(heavyResult, heavy, 1000)
+        Expect(protocol.Count = 2 AndAlso Not protocol(0).Allowed AndAlso Near(protocol(0).TonsPerMetre, 179.4, 0.1) AndAlso Near(protocol(0).LimitTonsPerMetre, 160) AndAlso Near(protocol(0).RequiredTons, 179.4, 0.1) AndAlso Near(protocol(1).Angle, 90), "Protokoll: " & protocol.Count.ToString())
+        Dim text = BendProtocol.ToText(protocol)
+        Dim textLines = text.Split(New String() {Environment.NewLine}, StringSplitOptions.None)
+        Expect(textLines.Length = 3 AndAlso textLines(0).Split(vbTab).Length = BendProtocol.Headers.Length AndAlso textLines(1).Split(vbTab).Length = BendProtocol.Headers.Length AndAlso textLines(1).EndsWith("EI"), "Protokolli tekst: " & textLines.Length.ToString())
+        ' Soovitus: sama detail → ükski pakutud paar ei tohi olla keelatud; esimene on tabelis ja koormus jääb piiri alla.
+        Dim suggestions = BendAdvisor.Suggest(data, data.Material("S355MC"), 10, Flanges(80, 90, 150, 90, 80), DimensionMode.Outer, 1000)
+        Expect(suggestions.Count > 0 AndAlso suggestions.Count <= 8, "Soovitus: paare " & suggestions.Count.ToString())
+        For Each suggestion In suggestions
+            Dim setup As New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 10, .Die = suggestion.Die, .Punch = suggestion.Punch}
+            Dim verdict = BendCalculator.CheckMachine(BendCalculator.Calculate(Flanges(80, 90, 150, 90, 80), DimensionMode.Outer, setup), setup, 1000)
+            Expect(verdict.CanBend AndAlso Not suggestion.Punch.Name.StartsWith("R900") AndAlso (Double.IsNaN(suggestion.LimitTonsPerMetre) OrElse suggestion.TonsPerMetre <= suggestion.LimitTonsPerMetre), "Soovitatud paar peab olema lubatud: " & suggestion.Die.Name & " + " & suggestion.Punch.Name)
+        Next
+        Expect(Not suggestions.Any(Function(x) x.Die.Name.Trim() = "V50-60" AndAlso x.Punch.Name.StartsWith("P12SR")), "Soovitus ei paku keelatud paari")
+        Expect(suggestions.GroupBy(Function(x) x.Die.Name).All(Function(g) g.Count() <= 2), "Soovitus: kuni kaks templit matriitsi kohta")
+        Expect(BendAdvisor.Suggest(data, data.Material("S355MC"), 10, Flanges(80, 90, 150, 90, 80), DimensionMode.Outer, 5000).Count = 0, "Soovitus: 5 m paine ei mahu pinki")
+        ' Akna seaded: edasi-tagasi ja vigane fail.
+        Dim window As New BendWindowSettings With {.Left = -1200, .Top = 40, .Width = 1440, .Height = 900, .Maximized = True, .SideBySide = False, .DetailsOpen = True, .LastFolder = "C:\Töö\DXF = proov"}
+        Dim back = BendWindowSettings.Parse(window.ToText())
+        Expect(back.Left = -1200 AndAlso back.Top = 40 AndAlso back.Width = 1440 AndAlso back.Height = 900 AndAlso back.Maximized AndAlso Not back.SideBySide AndAlso back.DetailsOpen AndAlso back.LastFolder = window.LastFolder AndAlso back.HasBounds, "Akna seaded edasi-tagasi")
+        Dim broken = BendWindowSettings.Parse("width=abc" & vbLf & "jama" & vbLf & "=5")
+        Expect(Not broken.HasBounds AndAlso broken.SideBySide AndAlso broken.LastFolder = "", "Akna seaded: vigane fail annab vaikeväärtused")
+        Dim settingsFile = Path.Combine(folder, "aken", "painde-aken.txt")
+        window.Save(settingsFile)
+        Expect(BendWindowSettings.Load(settingsFile).Width = 1440 AndAlso Not BendWindowSettings.Load(Path.Combine(folder, "puudub.txt")).HasBounds, "Akna seaded failis")
+    End Sub
+
+    ' Sünteetiline külgvaade: leht kahe paralleelse joonena, painded kaarepaaridena (sama ehitus mis BendGeometry.BuildProfile-il).
+    Private Function SideView(flats As Double(), angles As Double(), ups As Boolean(), ri As Double, t As Double, originX As Double, originY As Double, Optional mirror As Boolean = False) As List(Of DrawSegment)
+        Dim list As New List(Of DrawSegment)
+        Dim px = originX, py = originY, heading = 0.0
+        Dim sign = If(mirror, -1.0, 1.0)
+        Dim place = Function(x As Double) originX + sign * (x - originX)
+        Dim addLine = Sub(x1 As Double, y1 As Double, x2 As Double, y2 As Double) list.Add(DrawSegment.Line(place(x1), y1, place(x2), y2))
+        Dim addArc = Sub(cx As Double, cy As Double, r As Double, a0 As Double, a1 As Double)
+                         ' Peegeldus x-teljel: nurk → π − nurk ja kaare suund pöördub.
+                         If mirror Then list.Add(DrawSegment.Arc(place(cx), cy, r, Math.PI - a1, Math.PI - a0)) Else list.Add(DrawSegment.Arc(cx, cy, r, a0, a1))
+                     End Sub
+        addLine(px, py, px - Math.Sin(heading) * t, py + Math.Cos(heading) * t)
+        For i = 0 To flats.Length - 1
+            Dim nx = -Math.Sin(heading), ny = Math.Cos(heading), dx = Math.Cos(heading), dy = Math.Sin(heading)
+            ' Pind A üheks jooneks, pind B kaheks tükiks (nagu ava serv seda joonisel jagab).
+            addLine(px, py, px + dx * flats(i), py + dy * flats(i))
+            addLine(px + nx * t, py + ny * t, px + nx * t + dx * flats(i) / 2, py + ny * t + dy * flats(i) / 2)
+            addLine(px + nx * t + dx * flats(i) / 2, py + ny * t + dy * flats(i) / 2, px + nx * t + dx * flats(i), py + ny * t + dy * flats(i))
+            px += dx * flats(i) : py += dy * flats(i)
+            If i = flats.Length - 1 Then Exit For
+            Dim beta = angles(i) * Math.PI / 180
+            If ups(i) Then
+                Dim cx = px + nx * (t + ri), cy = py + ny * (t + ri), a0 = heading - Math.PI / 2
+                addArc(cx, cy, ri + t, a0, a0 + beta)
+                addArc(cx, cy, ri, a0, a0 + beta)
+                px = cx + (ri + t) * Math.Cos(a0 + beta) : py = cy + (ri + t) * Math.Sin(a0 + beta)
+                heading += beta
+            Else
+                Dim cx = px - nx * ri, cy = py - ny * ri, a1 = heading + Math.PI / 2
+                addArc(cx, cy, ri, a1 - beta, a1)
+                addArc(cx, cy, ri + t, a1 - beta, a1)
+                px = cx + ri * Math.Cos(a1 - beta) : py = cy + ri * Math.Sin(a1 - beta)
+                heading -= beta
+            End If
+        Next
+        addLine(px, py, px - Math.Sin(heading) * t, py + Math.Cos(heading) * t)
+        Return list
+    End Function
+
+    ' 2D-joonise külgvaatest profiil: Z 23/36/22 sirgete osadega, t 2, r 2 → välismõõdud 27/44/26; peegelvaade ja pealtvaate ümar nurk ei sega.
+    Private Sub DrawingProfile()
+        Dim segments = SideView(New Double() {23, 36, 22}, New Double() {90, 90}, New Boolean() {True, False}, 2, 2, 100, 50)
+        segments.AddRange(SideView(New Double() {23, 36, 22}, New Double() {90, 90}, New Boolean() {True, False}, 2, 2, 400, 50, True))
+        ' Müra: telgjoon, ava serv läbi lehe paksuse ja pealtvaate nurk kahe sama keskpunktiga kaarega (ei ole lehe ots).
+        segments.Add(DrawSegment.Line(90, 51, 140, 51))
+        segments.Add(DrawSegment.Line(110, 50, 110, 52))
+        segments.Add(DrawSegment.Arc(300, 300, 2, 0, Math.PI / 2))
+        segments.Add(DrawSegment.Arc(300, 300, 4, 0, Math.PI / 2))
+        segments.Add(DrawSegment.Line(302, 300, 302, 250)) : segments.Add(DrawSegment.Line(304, 300, 304, 240))
+        segments.Add(DrawSegment.Line(300, 302, 260, 302)) : segments.Add(DrawSegment.Line(300, 304, 250, 304))
+        Dim found = BendProfileDetector.Detect(segments)
+        Expect(found.Count = 1, "Jooniselt peab leidma ühe profiili (peegelvaade = sama), leiti " & found.Count.ToString() & ": " & String.Join(" | ", found.Select(Function(p) p.Describe())))
+        Dim z = found(0)
+        Dim lengths = z.Flanges.Select(Function(f) f.Length).ToArray()
+        Expect(z.Certain AndAlso Near(z.Thickness, 2) AndAlso lengths.Length = 3 AndAlso Near(lengths(1), 44) AndAlso ((Near(lengths(0), 27) AndAlso Near(lengths(2), 26)) OrElse (Near(lengths(0), 26) AndAlso Near(lengths(2), 27))) AndAlso Near(z.Flanges(0).BendAngle, 90) AndAlso Near(z.Flanges(1).BendAngle, 90) AndAlso z.Flanges(0).Up <> z.Flanges(1).Up AndAlso Near(z.InnerRadii(0), 2), "Joonise Z-profiil: " & z.Describe())
+        ' Sama profiil annab BendCalculator-is sama pinnalaotuse kui käsitsi sisestatud 27/44/26.
+        Dim data = BystronicData.LoadEmbedded()
+        Dim setup As New BendSetup With {.Material = data.Material("1.4301"), .Thickness = 2, .Die = data.Dies.First(Function(d) d.Name.Trim() = "V16-30"), .Punch = data.Punches.First(Function(p) p.Name.StartsWith("P05R-155"))}
+        Dim fromDrawing = BendCalculator.Calculate(z.Flanges, DimensionMode.Outer, setup).FlatLength
+        Dim typed = BendCalculator.Calculate(Flanges(27, 90, 44, -90, 26), DimensionMode.Outer, setup).FlatLength
+        Expect(Near(fromDrawing, typed, 0.001) AndAlso fromDrawing > 85 AndAlso fromDrawing < 95, $"Joonise profiili pinnalaotus {fromDrawing} vs käsitsi {typed}")
+        ' 60° paine ja ainult pealtvaate nurk (ebakindel) ning tühi joonis.
+        Dim angled = BendProfileDetector.Detect(SideView(New Double() {30, 40}, New Double() {60}, New Boolean() {True}, 3, 4, 0, 0))
+        Expect(angled.Count = 1 AndAlso Near(angled(0).Flanges(0).BendAngle, 60) AndAlso Near(angled(0).Thickness, 4) AndAlso Near(angled(0).Flanges(0).Length, 30 + 7 * Math.Tan(Math.PI / 6), 0.001), "Joonise 60° profiil")
+        Dim cornerOnly = BendProfileDetector.Detect(New DrawSegment() {DrawSegment.Arc(0, 0, 2, 0, Math.PI / 2), DrawSegment.Arc(0, 0, 4, 0, Math.PI / 2), DrawSegment.Line(2, 0, 2, -50), DrawSegment.Line(4, 0, 4, -60), DrawSegment.Line(0, 2, -40, 2), DrawSegment.Line(0, 4, -50, 4)})
+        Expect(cornerOnly.Count = 1 AndAlso Not cornerOnly(0).Certain AndAlso cornerOnly(0).Warnings.Count > 0, "Joonise ebakindel profiil saab hoiatuse")
+        Expect(BendProfileDetector.Detect(New DrawSegment() {DrawSegment.Line(0, 0, 10, 0)}).Count = 0 AndAlso BendProfileDetector.Detect(Nothing).Count = 0, "Joonis ilma profiilita")
     End Sub
 
     Private Sub Geometry()

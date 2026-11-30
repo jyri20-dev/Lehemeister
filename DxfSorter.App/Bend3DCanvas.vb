@@ -18,6 +18,9 @@ Friend Class Bend3DCanvas
     Private dragActive As Boolean
     Private pickedBend As Integer = -1
     Private emptyMessage As String = DefaultEmptyMessage
+    Private pressOrigin As Point
+    ' Klõps (ilma lohistamata) detailil: tabelirea number.
+    Public Event RowPicked(rowIndex As Integer)
     Public Const DefaultEmptyMessage As String = "3D-vaade ilmub, kui valikud ja mõõdud on korras."
 
     ' Tekst, mida näidatakse, kui detaili ei ole (nt miks 3D-vaadet ei saa teha).
@@ -90,6 +93,7 @@ Friend Class Bend3DCanvas
         If e.Button = MouseButtons.Left Then
             dragActive = True
             dragOrigin = e.Location
+            pressOrigin = e.Location
             Capture = True
         End If
     End Sub
@@ -105,8 +109,19 @@ Friend Class Bend3DCanvas
 
     Protected Overrides Sub OnMouseUp(e As MouseEventArgs)
         MyBase.OnMouseUp(e)
+        Dim wasClick = dragActive AndAlso e.Button = MouseButtons.Left AndAlso Math.Abs(e.X - pressOrigin.X) <= 3 AndAlso Math.Abs(e.Y - pressOrigin.Y) <= 3
         dragActive = False
         Capture = False
+        If wasClick AndAlso meshQuads IsNot Nothing AndAlso meshQuads.Count > 0 Then
+            ' Sama teisendus mis OnPaint-is.
+            Dim centre As Vec3
+            Dim radius = BendGeometry.Bounds(meshQuads, centre)
+            Dim fit = Math.Min(ClientSize.Width, ClientSize.Height) / (2 * Math.Max(radius, 1)) * 0.9 * viewZoom
+            If fit > 0 Then
+                Dim row = BendGeometry.PickRow(BendGeometry.Project(meshQuads, viewYaw, viewPitch), (e.X - ClientSize.Width / 2.0) / fit, (ClientSize.Height / 2.0 - e.Y) / fit)
+                If row >= 0 Then RaiseEvent RowPicked(row)
+            End If
+        End If
     End Sub
 
     Protected Overrides Sub OnMouseWheel(e As MouseEventArgs)
@@ -127,6 +142,27 @@ Friend Class BendFlatCanvas
 
     Private shownResult As FlatResult
     Private shownPattern As FlatPattern
+    ' Klõps painde joonel (ristküliku vaates): tabelirea number.
+    Public Event RowPicked(rowIndex As Integer)
+
+    Protected Overrides Sub OnMouseClick(e As MouseEventArgs)
+        MyBase.OnMouseClick(e)
+        If shownResult Is Nothing OrElse (shownPattern IsNot Nothing AndAlso shownPattern.Contours.Count > 0) Then Return
+        ' Sama paigutus mis OnPaint-is.
+        Dim flatLen = CSng(shownResult.FlatLength), stripW = CSng(Math.Max(stripWidthMm, 1))
+        Dim areaW = ClientSize.Width - 40.0F, areaH = ClientSize.Height - 70.0F
+        If areaW <= 10 OrElse areaH <= 10 OrElse flatLen <= 0 Then Return
+        Dim fit = Math.Min(areaW / flatLen, areaH / stripW)
+        Dim leftX = 20 + (areaW - flatLen * fit) / 2
+        Dim best = -1, bestGap = 10.0
+        For i = 0 To shownResult.BendLines.Length - 1
+            Dim gap = Math.Abs(leftX + shownResult.BendLines(i) * fit - e.X)
+            If gap < bestGap Then
+                best = i : bestGap = gap
+            End If
+        Next
+        If best >= 0 Then RaiseEvent RowPicked(best)
+    End Sub
     Private stripWidthMm As Double
     Private pickedBend As Integer = -1
 

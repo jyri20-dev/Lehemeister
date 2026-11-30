@@ -80,6 +80,23 @@ jobs:
           Get-Content (Join-Path $outputFolder 'ui-smoke-pass.txt')
           $files = Get-ChildItem $outputFolder -Recurse -Filter '*.dxf'
           if ($files.Count -ne 90) { throw "Expected 90 DXF files, found $($files.Count)" }
+      - name: Test bend check form at 100, 125 and 150 percent text size
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $outputFolder = Join-Path '${{ runner.temp }}' 'bend-ui-output'
+          New-Item -ItemType Directory -Force $outputFolder | Out-Null
+          $stepFile = Join-Path $outputFolder 'z-avaga.step'
+          dotnet run --project DxfSorter.Checks -c Release -- --step-sample $stepFile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $arguments = '--bend-smoke-test "' + $outputFolder + '" "' + $stepFile + '"'
+          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(120000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'Bend check form test timed out.'
+          }
+          if ($process.ExitCode -ne 0) { throw "Bend check form test failed: $($process.ExitCode)" }
+          Get-Content (Join-Path $outputFolder 'bend-ui-smoke-pass.txt')
       - name: Test Windows form with Russian position table
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -150,7 +167,7 @@ jobs:
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.10.1
+          name: DxfSorter-Windows-1.11.0
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

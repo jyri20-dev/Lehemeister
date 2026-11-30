@@ -99,6 +99,15 @@ Friend Module AppTheme
             button.MinimumSize = New Size(0, 38)
             button.Cursor = Cursors.Hand
             button.UseVisualStyleBackColor = False
+            ' Fookuse tähis klaviatuuriga liikumiseks: sinine (põhinupul tume) raam, kui nupp on fookuses.
+            AddHandler button.Enter, Sub()
+                                         button.FlatAppearance.BorderColor = If(button.BackColor = Accent, Color.FromArgb(0, 46, 92), Accent)
+                                         button.FlatAppearance.BorderSize = 2
+                                     End Sub
+            AddHandler button.Leave, Sub()
+                                         button.FlatAppearance.BorderColor = Border
+                                         button.FlatAppearance.BorderSize = If(button.BackColor = Accent, 0, 1)
+                                     End Sub
         ElseIf TypeOf control Is TextBox Then
             Dim box = DirectCast(control, TextBox)
             box.BorderStyle = BorderStyle.FixedSingle

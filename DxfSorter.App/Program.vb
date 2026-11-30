@@ -8,7 +8,8 @@ Module Program
     Public Sub Main(args As String())
         Dim cleanerSmoke = args.Length > 0 AndAlso args(0) = "--clean-smoke-test"
         Dim reportOnly = args.Length > 0 AndAlso args(0) = "--diagnostics-report"
-        Dim smoke = reportOnly OrElse cleanerSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
+        Dim bendSmoke = args.Length > 0 AndAlso args(0) = "--bend-smoke-test"
+        Dim smoke = reportOnly OrElse cleanerSmoke OrElse bendSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
         ' 1.6.0: JPG/BMP/GIF/TIFF loetakse System.Drawing-iga (PNG ja PGM loeb DxfSorter.Import ise).
         DxfSorter.Import.ImageImporter.PixelReader = AddressOf BitmapReader.Read
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
@@ -56,6 +57,27 @@ Module Program
                 Application.Run(toolWindow)
                 Return
             End If
+            If bendSmoke Then
+                ' Painde kontrolli akna test kolme tekstisuurusega (100 %, 125 %, 150 %): käsitsi sisestus, vigane väärtus, blokeeriv hoiatus,
+                ' STEP-profiil (kui fail on antud) ja nuputekstide mahtumine. Skaleeringut matkitakse kirja suurusega, mitte Windowsi DPI-ga.
+                If args.Length < 2 OrElse args.Length > 3 Then Throw New ArgumentException("--bend-smoke-test väljundkaust [profiil.step]")
+                Directory.CreateDirectory(args(1))
+                Dim failures As New List(Of String)
+                For Each factor In New Single() {1.0F, 1.25F, 1.5F}
+                    Using bendWindow As New BendCheckForm()
+                        If factor > 1 Then bendWindow.Font = New Font(bendWindow.Font.FontFamily, bendWindow.Font.Size * factor)
+                        bendWindow.Show()
+                        Application.DoEvents()
+                        Dim problem = bendWindow.RunSmokeChecks(If(args.Length = 3, args(2), Nothing))
+                        If problem IsNot Nothing Then failures.Add((factor * 100).ToString("0") & " %: " & problem)
+                        bendWindow.Close()
+                    End Using
+                Next
+                If failures.Count > 0 Then Throw New InvalidOperationException(String.Join(Environment.NewLine, failures))
+                File.WriteAllText(Path.Combine(args(1), "bend-ui-smoke-pass.txt"), "PASS: Painde kontrolli aken 100/125/150 %: käsitsi sisestus, vigane väärtus, blokeeriv hoiatus, STEP-profiil, nuputekstid.")
+                Environment.ExitCode = 0
+                Return
+            End If
             Dim window As New MainForm() With {.SmokeMode = smoke}
             If smoke Then
                 If args.Length < 3 OrElse args.Length > 4 Then Throw New ArgumentException("--smoke-test sisend.dxf väljundkaust [detailide-arv]")
@@ -100,13 +122,13 @@ Public Class MainForm
     Private ReadOnly confirmButton As New Button With {.Text = "Kinnita detailid", .AutoSize = True, .Enabled = False}
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
     Private ReadOnly open As New Button With {.Text = "Ava fail…", .AutoSize = True}
-    Private ReadOnly cleanerButton As New Button With {.Text = "Jooniste puhastaja", .AutoSize = True}
-    Private ReadOnly bendButton As New Button With {.Text = "Painde kontroll", .AutoSize = True}
+    Private ReadOnly cleanerButton As New Button With {.Text = "Puhasta joonis", .AutoSize = True}
+    Private ReadOnly bendButton As New Button With {.Text = "Kontrolli painet", .AutoSize = True}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.10.1" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.11.0" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
@@ -138,25 +160,33 @@ Public Class MainForm
         Dim workspace As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(18)}
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 260))
         workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6, .Padding = New Padding(0, 0, 16, 0)}
-        navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 115))
-        For index = 1 To 4 : navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 62)) : Next
+        ' Kolm tööülesannet (GitHubi ülesanne #5): iga nupu all on kirjas, mis faili saab avada ja mis on tulemus.
+        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 9, .Padding = New Padding(0, 0, 16, 0)}
+        navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 80))
+        For index = 1 To 3
+            navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 58))
+            navigation.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        Next
         navigation.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 58))
         navigation.Controls.Add(New Label With {.Text = "CAD", .Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
-        Dim dxfButton As New Button With {.Text = "DXF-detailid", .Dock = DockStyle.Fill, .Tag = "primary"}
+        Dim dxfButton As New Button With {.Text = "Eralda detailid", .Dock = DockStyle.Fill, .Tag = "primary"}
         cleanerButton.Dock = DockStyle.Fill
         bendButton.Dock = DockStyle.Fill
+        Dim taskNote = Function(note As String) New Label With {.Text = note, .AutoSize = True, .MaximumSize = New Size(236, 0), .Margin = New Padding(3, 2, 3, 14), .Tag = "muted", .Font = New Font("Segoe UI", 9)}
         navigation.Controls.Add(dxfButton, 0, 1)
-        navigation.Controls.Add(cleanerButton, 0, 2)
-        navigation.Controls.Add(bendButton, 0, 3)
+        navigation.Controls.Add(taskNote("Ava: DXF, DWG, PDF või pilt." & Environment.NewLine & "Saad: iga detaili eraldi DXF-ina paksuse kaustades."), 0, 2)
+        navigation.Controls.Add(cleanerButton, 0, 3)
+        navigation.Controls.Add(taskNote("Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta."), 0, 4)
+        navigation.Controls.Add(bendButton, 0, 5)
+        navigation.Controls.Add(taskNote("Ava: STEP või külgvaatega joonis, või sisesta mõõdud." & Environment.NewLine & "Saad: pinnalaotuse, pingi kontrolli ja DXF-i."), 0, 6)
         Dim logs As New Button With {.Text = "Ava logid", .Dock = DockStyle.Fill}
-        navigation.Controls.Add(logs, 0, 4)
+        navigation.Controls.Add(logs, 0, 8)
         AddHandler logs.Click, Sub() Diagnostics.OpenFolder(Me)
-        navigation.Controls.Add(New Label With {.Text = "Detailide eraldamine" & Environment.NewLine & "DXF, DWG, PDF ja pilt" & Environment.NewLine & "DXF-ide puhastamine" & Environment.NewLine & "Painutuse pinnalaotus", .Dock = DockStyle.Fill, .Tag = "muted", .Padding = New Padding(0, 12, 0, 0)}, 0, 5)
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2}
         content.RowStyles.Add(New RowStyle(SizeType.Absolute, 94))
         content.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        content.Controls.Add(AppTheme.Header("DXF-detailid", "Eralda detailid, vali failinimed ja salvesta paksuse järgi kaustadesse."), 0, 0)
+        content.Controls.Add(AppTheme.Header("Eralda detailid", "Ava joonis, vali failinimed ja salvesta detailid paksuse järgi kaustadesse."), 0, 0)
         content.Controls.Add(layout, 0, 1)
         workspace.Controls.Add(navigation, 0, 0)
         workspace.Controls.Add(content, 1, 0)

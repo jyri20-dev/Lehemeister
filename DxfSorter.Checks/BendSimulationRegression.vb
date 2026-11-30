@@ -1,0 +1,280 @@
+Imports DxfSorter.Bending
+
+' Painutuse 2D-simulatsioon: tööriistade kontuurid Bystronicu ekspordist, detaili asend, kokkupõrke kontroll ja järjekorra otsing.
+' Kõik profiilid on sünteetilised (DC01 2 mm, V16); tööriistad on programmi sisse ehitatud.
+Friend Module BendSimulationRegression
+    Private data As BystronicData
+    Private library As BendTools
+
+    Private Const Straight As String = "P07R-175"                  ' sirge tempel, 20 mm lai, kõrgus 175
+    Private Const StraightTall As String = "P07R-250 - BY10258"    ' sama, kõrgus 250
+    Private Const Gooseneck As String = "P04SR-155"                ' kaelaga tempel (kael 50 mm operaatori poole, tasku tagapiirde pool)
+
+    Public Sub Run()
+        data = BystronicData.LoadEmbedded()
+        library = BendTools.LoadEmbedded()
+        Contours()
+        Placement()
+        SimpleProfiles()
+        DeepChannel()
+        FlipAndHat()
+        Rules()
+        DeterminismAndSpeed()
+        Console.WriteLine("PASS: painutuse simulatsioon — kõigi matriitside ja templite kontuurid (suletud, kaared ≤ 0,05 mm, ühine teljestik, tala ja laud), sümmeetriline õhkpainutuse asend, L ja U 50/100/50 teostatavad, kitsas U sirge templiga võimatu ja 50/30/50 ainult kaelaga templiga, Z vajab ümberpööramist, kübarprofiili järjekord, tagapiirde ja vähima ääre reeglid, kaadrid joonistamiseks, sama sisend → sama järjekord, 8 painet alla 2 s.")
+    End Sub
+
+    Private Sub Expect(condition As Boolean, message As String)
+        If Not condition Then Throw New Exception("Painutuse simulatsioon: " & message)
+    End Sub
+
+    Private Function Near(a As Double, b As Double, Optional tolerance As Double = 0.001) As Boolean
+        Return Math.Abs(a - b) <= tolerance
+    End Function
+
+    ' Sünteetiline profiil: välismõõdud, kõik painded sama nurgaga, suund painde kaupa.
+    Private Function Make(segments As Double(), ups As Boolean(), punchName As String, Optional angle As Double = 90, Optional dieName As String = "V16-30") As FlatResult
+        Dim flanges = segments.Select(Function(s, i) New BendFlange With {.Length = s, .BendAngle = angle, .Up = i >= ups.Length OrElse ups(i)}).ToList()
+        Dim setup As New BendSetup With {.Material = data.Material("DC01"), .Thickness = 2,
+            .Die = data.Dies.First(Function(d) d.Name.Trim() = dieName), .Punch = data.Punches.First(Function(p) p.Name = punchName)}
+        Return BendCalculator.Calculate(flanges, DimensionMode.Outer, setup)
+    End Function
+
+    Private Function Tools(punchName As String, Optional dieName As String = "V16-30") As BendToolSet
+        Return library.ToolSet(dieName, punchName)
+    End Function
+
+    Private Function IsClosed(points As SimPoint()) As Boolean
+        Return points.Length >= 4 AndAlso points(0).X = points(points.Length - 1).X AndAlso points(0).Y = points(points.Length - 1).Y
+    End Function
+
+    Private Sub Contours()
+        Expect(library.Problems.Count = 0, "kontuuride vead: " & String.Join("; ", library.Problems))
+        Expect(library.Dies.Count = data.Dies.Count AndAlso library.Punches.Count >= data.Punches.Count AndAlso library.Dies.Count >= 25 AndAlso library.Punches.Count >= 15, $"kontuure {library.Dies.Count} matriitsi / {library.Punches.Count} templit")
+        For Each die In library.Dies
+            Dim label = "matriits '" & die.Name & "'"
+            Expect(die.IsDie AndAlso IsClosed(die.Points), label & " ei ole suletud")
+            ' Ülapind y = 0, V telg x = 0: laius 20…170, kõrgus 50…130, telje kohal ülapinnal materjali ei ole (V on lahti).
+            Expect(Near(die.MaxY, 0, 0.000001) AndAlso die.MinX < -8 AndAlso die.MaxX > 8 AndAlso die.MaxX - die.MinX < 170 AndAlso -die.MinY > 50 AndAlso -die.MinY < 130, $"{label} piirid {die.MinX} {die.MinY} {die.MaxX} {die.MaxY}")
+            Expect(Math.Abs(die.MinX + die.MaxX) < 0.5, label & " ei ole V telje suhtes sümmeetriline")
+            Expect(Not die.Points.Any(Function(p) Math.Abs(p.X) < die.OpeningWidth / 4 AndAlso p.Y > -1), label & ": V keskel on materjal")
+            Expect(die.OpeningWidth > 0 AndAlso die.BodyHeight > 30 AndAlso die.BodyHeight <= -die.MinY + 0.001, label & " keha kõrgus " & die.BodyHeight)
+        Next
+        For Each punch In library.Punches
+            Dim label = "tempel '" & punch.Name & "'"
+            Expect(Not punch.IsDie AndAlso IsClosed(punch.Points), label & " ei ole suletud")
+            ' Tipp y = 0 teljel x = 0; kõrgus 100…260, laius 15…70.
+            Expect(Near(punch.MinY, 0, 0.000001) AndAlso punch.MaxY > 100 AndAlso punch.MaxY < 260 AndAlso punch.MaxX - punch.MinX > 15 AndAlso punch.MaxX - punch.MinX < 70 AndAlso punch.MinX < 0 AndAlso punch.MaxX > 0, $"{label} piirid {punch.MinX} {punch.MinY} {punch.MaxX} {punch.MaxY}")
+            Dim lowest = punch.Points.Where(Function(p) p.Y < 0.05).ToList()
+            Expect(lowest.Min(Function(p) p.X) <= 0.01 AndAlso lowest.Max(Function(p) p.X) >= -0.01, $"{label}: tipp ei ole teljel ({lowest.Min(Function(p) p.X)}…{lowest.Max(Function(p) p.X)})")
+            ' Saba (kinnituse osa) on 20 mm lai.
+            Expect(Near(punch.TopWidth, 18, 2.5), $"{label} saba laius {punch.TopWidth}")
+        Next
+        ' Nimed: tühikud lõpus ei sega.
+        Expect(library.FindDie("V50-60") IsNot Nothing AndAlso library.FindDie("v16-30") IsNot Nothing AndAlso library.FindPunch(StraightTall) IsNot Nothing AndAlso library.FindDie("puudub") Is Nothing, "tööriista otsing nime järgi")
+        Dim missing = False
+        Try
+            library.ToolSet("puudub", Straight)
+        Catch ex As ArgumentException
+            missing = True
+        End Try
+        Expect(missing, "puuduv matriits peab andma ArgumentException-i")
+
+        ' Kaar: kaks poolringi (bulge 1) raadiusega 10 → kõik punktid ringil, kõõlu viga ≤ 0,05, pindala ≈ π·r².
+        Dim circle = BendTools.Tessellate(New Double() {-10, 10, -10}, New Double() {0, 0, 0}, New Double() {1, 1, 0}, 0.05)
+        Dim area = 0.0, worst = 0.0
+        For i = 0 To circle.Length - 2
+            Dim a = circle(i), b = circle(i + 1)
+            area += (a.X * b.Y - b.X * a.Y) / 2
+            Expect(Near(Math.Sqrt(a.X * a.X + a.Y * a.Y), 10, 0.000001), "kaare punkt ei ole ringil")
+            worst = Math.Max(worst, 10 - Math.Sqrt(((a.X + b.X) / 2) ^ 2 + ((a.Y + b.Y) / 2) ^ 2))
+        Next
+        Expect(IsClosed(circle) AndAlso worst <= 0.05 AndAlso worst > 0.01 AndAlso area > 0 AndAlso Near(area, Math.PI * 100, 2.5), $"kaare tükeldus: viga {worst}, pindala {area}")
+        ' V16-30 õla ümardus r2 algab x = 9,535 juures ja V külg lõpeb 7,603 / −1,482 juures: tükeldatud punktid jäävad nende vahele.
+        Dim v16 = library.FindDie("V16-30")
+        Expect(v16.Points.Any(Function(p) p.X > 7.7 AndAlso p.X < 9.4 AndAlso p.Y < -0.02 AndAlso p.Y > -1.4), "V16-30 õla ümardus on tükeldamata")
+
+        ' Laud ja tala: V16-30 kõrgus 55 → laua ülaserv −55; H105 → kõrgendus matriitsi laiusega −55…−105; tala alumine serv = 175 − 28.
+        Dim plain = Tools(Straight), raised = Tools(Straight, "V16-30 H105")
+        Expect(IsClosed(plain.Table) AndAlso Near(plain.Table.Max(Function(p) p.Y), -55) AndAlso Near(plain.Table.Max(Function(p) p.X), PressBrakeMachine.TableWidth / 2), "laud V16-30")
+        Expect(IsClosed(raised.Table) AndAlso Near(raised.Table.Max(Function(p) p.Y), -55) AndAlso raised.Table.Any(Function(p) Near(p.Y, -105) AndAlso Near(p.X, PressBrakeMachine.TableWidth / 2)) AndAlso raised.Table.Where(Function(p) p.Y > -104).All(Function(p) Math.Abs(p.X) < 15.2), "laud V16-30 H105")
+        Expect(IsClosed(plain.Ram) AndAlso Near(plain.Ram.Min(Function(p) p.Y), 175 - PressBrakeMachine.ClampDepth) AndAlso Near(plain.Ram.Max(Function(p) p.X), PressBrakeMachine.RamWidth / 2), "tala P07R-175")
+        Expect(PressBrakeMachine.GaugeMin = 5 AndAlso PressBrakeMachine.GaugeMax = 600 AndAlso PressBrakeMachine.TonnageTons = 320 AndAlso PressBrakeMachine.WorkingLength = 4100 AndAlso PressBrakeMachine.YTravelMin = 180 AndAlso PressBrakeMachine.YTravelMax = 545, "masina piirid")
+    End Sub
+
+    ' Asend: L 50 + 50. Algul lebab leht matriitsil (alapind y = 0) ja templi tipp on lehe peal (y = t); lõpus on mõlemad ääred 45° all,
+    ' peegelpildis ümber vertikaaltelje, paine on V-sse vajunud ja tipp on painde sisepinnal.
+    Private Sub Placement()
+        Dim l = Make(New Double() {50, 50}, New Boolean() {True}, Straight)
+        Dim set1 = Tools(Straight)
+        Dim order = New Integer() {0}
+        Dim start = BendSimulation.Frame(l, set1, order, 0, 0)
+        Expect(IsClosed(start.Part) AndAlso Near(start.Part.Min(Function(p) p.Y), 0) AndAlso Near(start.Part.Max(Function(p) p.Y), 2) AndAlso Near(start.Punch.Min(Function(p) p.Y), 2, 0.000001), "algasend: leht matriitsil, tipp lehel")
+        Expect(Near(start.Part.Min(Function(p) p.X), -start.Part.Max(Function(p) p.X), 0.01) AndAlso Near(start.GaugeDistance, l.FlatLength / 2, 0.01) AndAlso Not start.Collision, $"algasend: paindejoon keskel ({start.Part.Min(Function(p) p.X)} / {start.Part.Max(Function(p) p.X)})")
+        Expect(Near(start.Die.Max(Function(p) p.Y), 0) AndAlso start.Table.Max(Function(p) p.Y) < -50 AndAlso start.Ram.Min(Function(p) p.Y) > 140, "algasend: matriits all, tala üleval")
+        Dim finish = BendSimulation.Frame(l, set1, order, 0, 1)
+        Dim leftEnd = finish.Part.OrderBy(Function(p) p.X).First(), rightEnd = finish.Part.OrderByDescending(Function(p) p.X).First()
+        Expect(Near(leftEnd.X, -rightEnd.X, 0.01) AndAlso Near(leftEnd.Y, rightEnd.Y, 0.01) AndAlso rightEnd.Y > 25 AndAlso rightEnd.Y < 36, $"lõppasend ei ole sümmeetriline: {leftEnd.X};{leftEnd.Y} / {rightEnd.X};{rightEnd.Y}")
+        Dim lowestY = finish.Part.Min(Function(p) p.Y), tipY = finish.Punch.Min(Function(p) p.Y)
+        ' V16 ja 90°: vajumine umbes V/2·tan(45°) miinus raadiuste mõju → 3…8 mm; tipu ja välispinna vahe on täpselt paksus.
+        Expect(lowestY < -3 AndAlso lowestY > -8 AndAlso Near(tipY - lowestY, 2, 0.01) AndAlso Near(finish.Angle, 90) AndAlso Not finish.Collision, $"lõppasend: vajumine {lowestY}, tipp {tipY}")
+        ' Poolel teel on nurk 45° ja vajumine väiksem.
+        Dim middle = BendSimulation.Frame(l, set1, order, 0, 0.5)
+        Expect(Near(middle.Angle, 45) AndAlso middle.Part.Min(Function(p) p.Y) < 0 AndAlso middle.Part.Min(Function(p) p.Y) > lowestY, "vaheasend")
+        ' Otste vahetus = peegeldus ümber vertikaaltelje; alla-paine = sama asend ümberpööratud detailiga.
+        Dim uneven = Make(New Double() {30, 80}, New Boolean() {True}, Straight), unevenDown = Make(New Double() {30, 80}, New Boolean() {False}, Straight)
+        Dim normal = BendSimulation.Frame(uneven, set1, order, 0, 1, False), swapped = BendSimulation.Frame(uneven, set1, order, 0, 1, True), down = BendSimulation.Frame(unevenDown, set1, order, 0, 1, False)
+        Expect(normal.Part.Max(Function(p) p.X) > 50 AndAlso Near(normal.Part.Max(Function(p) p.X), -swapped.Part.Min(Function(p) p.X), 0.001) AndAlso normal.GaugeDistance > 75 AndAlso swapped.GaugeDistance < 30, "otste vahetus")
+        Expect(Near(down.Part.Max(Function(p) p.X), normal.Part.Max(Function(p) p.X), 0.001) AndAlso Near(down.Part.Max(Function(p) p.Y), normal.Part.Max(Function(p) p.Y), 0.001) AndAlso Near(down.Part.Min(Function(p) p.Y), normal.Part.Min(Function(p) p.Y), 0.001), "alla-paine peab olema ümberpööratult sama asend")
+    End Sub
+
+    Private Sub SimpleProfiles()
+        ' L: üks samm, pööramisi ei ole; tagapiire = pinnalaotuse kaugus paindejoonest servani.
+        Dim l = Make(New Double() {50, 50}, New Boolean() {True}, Straight)
+        Dim plan = BendSimulation.FindOrder(l, Tools(Straight))
+        Expect(plan.Feasible AndAlso plan.Order.SequenceEqual(New Integer() {0}) AndAlso plan.Steps.Count = 1 AndAlso plan.Flips = 0 AndAlso plan.Turns = 0 AndAlso plan.Failures.Count = 0, "L: " & plan.Message)
+        Expect(Not plan.Steps(0).FlipNeeded AndAlso Not plan.Steps(0).TurnNeeded AndAlso Near(plan.Steps(0).GaugeDistance, l.FlatLength - l.BendLines(0), 0.01) AndAlso plan.Message.Contains("Painutusjärjekord: 1"), "L samm: " & plan.Steps(0).GaugeDistance)
+        ' U 50/100/50 sirge templiga: teise painde ajal on esimene äär 45° all templi poole kaldu, kuid 100 mm põhja tõttu jääb selle
+        ' ots templist ~35 mm kaugusele ja 106 mm kõrgusele (tala on 147 mm kõrgusel) → teostatav ilma pööramata.
+        Dim u = Make(New Double() {50, 100, 50}, New Boolean() {True, True}, Straight)
+        Dim uPlan = BendSimulation.FindOrder(u, Tools(Straight))
+        Expect(uPlan.Feasible AndAlso uPlan.Order.Length = 2 AndAlso uPlan.Flips = 0 AndAlso uPlan.Turns = 0, "U 50/100/50: " & uPlan.Message)
+        ' Teisel sammul on tagapiirde vastas juba painutatud äär või sirge äär: kaugus = ääre välismõõt või pinnalaotuse osa (≤ 100).
+        Expect(uPlan.Steps(1).GaugeDistance > 40 AndAlso uPlan.Steps(1).GaugeDistance <= 100.01, "U teine samm, tagapiire " & uPlan.Steps(1).GaugeDistance)
+        For k = 0 To 1
+            For Each fraction In New Double() {0, 0.25, 0.5, 0.75, 1}
+                Dim frame = BendSimulation.Frame(u, Tools(Straight), uPlan, k, fraction)
+                Expect(Not frame.Collision AndAlso frame.BendIndex = uPlan.Order(k) AndAlso IsClosed(frame.Part) AndAlso IsClosed(frame.Punch), $"U kaader {k}/{fraction}: {frame.CollisionText}")
+            Next
+        Next
+        ' Paindeta leht.
+        Expect(BendSimulation.FindOrder(New FlatResult With {.OuterSegments = New Double() {100}, .Thickness = 2}, Tools(Straight)).Feasible, "paindeta leht")
+    End Sub
+
+    ' Sügav kitsas U. Õhkpainutusel tõuseb kumbki pool 45°: teise painde lõpus on põhi 45° all ja juba painutatud äär 45° all TEMPLI POOLE
+    ' kaldu; ta jõuab templi teljeni, kui ääre pikkus ≈ põhja laius. Seega:
+    '  • 100/30/100 sirge kõrge templiga: äär (100) on põhjast (30) palju pikem → lõikab templit; võimatu (füüsikaliselt õige: nii sügavat
+    '    kitsast U-d sirge templiga ei painutata).
+    '  • 50/30/50 sirge templiga: samuti võimatu (50 > 30); kaelaga templiga P04SR-155 mahub äär kaela taha taskusse (tasku sügavus
+    '    ~22 mm telje taga, kõrgus ~45…77 mm) → teostatav, kui äär on tagapiirde pool. See on "vajab kaelaga templit" juhtum.
+    '  • 100/30/100 kaelaga templiga: äär on taskust pikem (ulatub ~60 mm järel kaela seinani) → ikka võimatu.
+    Private Sub DeepChannel()
+        Dim deep = Make(New Double() {100, 30, 100}, New Boolean() {True, True}, StraightTall)
+        Dim deepPlan = BendSimulation.FindOrder(deep, Tools(StraightTall))
+        Expect(Not deepPlan.Feasible AndAlso deepPlan.Order.Length = 1 AndAlso deepPlan.Failures.Count = 1, "100/30/100 sirge templiga peab olema võimatu: " & deepPlan.Message)
+        Dim failure = deepPlan.Failures(0)
+        Expect(failure.Kind = SimFailureKind.Collision AndAlso failure.Element = SimElement.Punch AndAlso failure.Angle > 0 AndAlso failure.Angle < 60 AndAlso failure.BendIndex <> deepPlan.Order(0), $"100/30/100 põhjus: {failure.Kind} {failure.Element} {failure.Angle}")
+        Expect(failure.Text.Contains("põrkab templiga") AndAlso deepPlan.Message.Contains("Kokkupõrgeteta järjekorda ei leitud") AndAlso deepPlan.Message.Contains(failure.Text), "100/30/100 tekst: " & deepPlan.Message)
+        ' Etteantud järjekord: esimene põrkav samm (paine, nurk, element).
+        Dim fixedPlan = BendSimulation.CheckOrder(deep, Tools(StraightTall), New Integer() {0, 1})
+        Expect(Not fixedPlan.Feasible AndAlso fixedPlan.Order.SequenceEqual(New Integer() {0}) AndAlso fixedPlan.Failures.Count = 1 AndAlso fixedPlan.Failures(0).BendIndex = 1 AndAlso fixedPlan.Failures(0).Element = SimElement.Punch AndAlso fixedPlan.Failures(0).Angle > 0, "100/30/100 etteantud järjekord")
+        Dim step1 = BendSimulation.CheckStep(deep, Tools(StraightTall), New Integer() {0}, 1, False)
+        Expect(Not step1.Ok AndAlso step1.Kind = SimFailureKind.Collision AndAlso step1.Element = SimElement.Punch, "100/30/100 samm")
+        ' Kokkupõrge on näha ka kaadris.
+        Dim hit = BendSimulation.Frame(deep, Tools(StraightTall), New Integer() {0, 1}, 1, 1)
+        Expect(hit.Collision AndAlso hit.CollisionElement = SimElement.Punch AndAlso hit.CollisionText.Contains("templiga"), "100/30/100 kaader")
+
+        Dim deepGoose = Make(New Double() {100, 30, 100}, New Boolean() {True, True}, Gooseneck)
+        Dim deepGoosePlan = BendSimulation.FindOrder(deepGoose, Tools(Gooseneck))
+        Expect(Not deepGoosePlan.Feasible AndAlso deepGoosePlan.Failures(0).Kind = SimFailureKind.Collision AndAlso deepGoosePlan.Failures(0).Element = SimElement.Punch, "100/30/100 kaelaga templiga: " & deepGoosePlan.Message)
+
+        Dim narrow = Make(New Double() {50, 30, 50}, New Boolean() {True, True}, Straight)
+        Dim narrowPlan = BendSimulation.FindOrder(narrow, Tools(Straight))
+        Expect(Not narrowPlan.Feasible AndAlso narrowPlan.Failures(0).Element = SimElement.Punch, "50/30/50 sirge templiga peab olema võimatu: " & narrowPlan.Message)
+        Dim narrowGoose = Make(New Double() {50, 30, 50}, New Boolean() {True, True}, Gooseneck)
+        Dim goosePlan = BendSimulation.FindOrder(narrowGoose, Tools(Gooseneck))
+        Expect(goosePlan.Feasible AndAlso goosePlan.Order.Length = 2 AndAlso goosePlan.Flips = 0 AndAlso goosePlan.Turns = 0, "50/30/50 kaelaga templiga: " & goosePlan.Message)
+        ' Teisel sammul peab painutatud äär olema tagapiirde pool (kaela tasku on seal); teistpidi põrkab kaelaga.
+        Dim second = goosePlan.Steps(1)
+        Dim gaugeSideBent = If(second.BendIndex = 1, second.Turned, Not second.Turned)
+        Expect(gaugeSideBent, "50/30/50: painutatud äär peab olema kaela tasku pool")
+        Expect(Not BendSimulation.CheckStep(narrowGoose, Tools(Gooseneck), New Integer() {goosePlan.Order(0)}, second.BendIndex, Not second.Turned).Ok, "50/30/50: teistpidi peab kaelaga põrkama")
+    End Sub
+
+    Private Sub FlipAndHat()
+        ' Z: üks paine üles, teine alla → tempel peab olema painde sees, seega üks ümberpööramine.
+        Dim z = Make(New Double() {50, 60, 50}, New Boolean() {True, False}, Straight)
+        Dim zPlan = BendSimulation.FindOrder(z, Tools(Straight))
+        Expect(zPlan.Feasible AndAlso zPlan.Flips = 1 AndAlso zPlan.Steps(1).FlipNeeded AndAlso Not zPlan.Steps(0).FlipNeeded AndAlso zPlan.Steps(0).Flipped <> zPlan.Steps(1).Flipped AndAlso zPlan.Message.Contains("ümberpööramisi 1"), "Z: " & zPlan.Message)
+        ' Kübarprofiil 25/40/80/40/25 (üles, alla, alla, üles): kehtiv järjekord, täpselt üks ümberpööramine (kaks üles ja kaks alla koos).
+        Dim hat = Make(New Double() {25, 40, 80, 40, 25}, New Boolean() {True, False, False, True}, Straight)
+        Dim hatPlan = BendSimulation.FindOrder(hat, Tools(Straight))
+        Expect(hatPlan.Feasible AndAlso hatPlan.Order.OrderBy(Function(b) b).SequenceEqual(New Integer() {0, 1, 2, 3}) AndAlso hatPlan.Flips = 1 AndAlso hatPlan.Steps.Count = 4, "kübar: " & hatPlan.Message)
+        ' Iga samm eraldi kontrollituna on vaba ja loendurid klapivad sammudega.
+        Dim made As New List(Of Integer)
+        For Each s In hatPlan.Steps
+            Dim check = BendSimulation.CheckStep(hat, Tools(Straight), made, s.BendIndex, s.Turned)
+            Expect(check.Ok AndAlso check.Flipped = s.Flipped AndAlso s.Flipped = Not hat.Ups(s.BendIndex) AndAlso Near(check.GaugeDistance, s.GaugeDistance) AndAlso s.GaugeDistance >= PressBrakeMachine.GaugeMin AndAlso s.GaugeDistance <= PressBrakeMachine.GaugeMax, $"kübar samm {s.BendIndex}: {check.Text}")
+            made.Add(s.BendIndex)
+        Next
+        Expect(hatPlan.Steps.Where(Function(s) s.FlipNeeded).Count() = hatPlan.Flips AndAlso hatPlan.Steps.Where(Function(s) s.TurnNeeded).Count() = hatPlan.Turns, "kübar: loendurid")
+        ' Sama järjekord etteantuna on samuti teostatav; vigane järjekord annab ArgumentException-i.
+        Dim again = BendSimulation.CheckOrder(hat, Tools(Straight), hatPlan.Order)
+        Expect(again.Feasible AndAlso again.Order.SequenceEqual(hatPlan.Order) AndAlso again.Flips = hatPlan.Flips, "kübar etteantud järjekorras")
+        Dim rejected = False
+        Try
+            BendSimulation.CheckOrder(hat, Tools(Straight), New Integer() {0, 0, 1, 2})
+        Catch ex As ArgumentException
+            rejected = True
+        End Try
+        Expect(rejected, "vigane järjekord")
+    End Sub
+
+    Private Sub Rules()
+        Dim set1 = Tools(Straight)
+        ' Tagapiire 5…600: L 700 + 50 — pikk äär tagapiirde poole ei mahu (≈ 698 mm), lühike äär mahub → plaan valib lühikese ääre.
+        Dim longL = Make(New Double() {700, 50}, New Boolean() {True}, Straight)
+        Dim away = BendSimulation.CheckStep(longL, set1, Nothing, 0, True)
+        Expect(Not away.Ok AndAlso away.Kind = SimFailureKind.GaugeOutOfRange AndAlso away.GaugeDistance > 690 AndAlso away.Text.Contains("tagapiire ei ulatu"), "tagapiire 700: " & away.Text)
+        Dim longPlan = BendSimulation.FindOrder(longL, set1)
+        Expect(longPlan.Feasible AndAlso Not longPlan.Steps(0).Turned AndAlso longPlan.Steps(0).GaugeDistance < 50, "L 700/50: " & longPlan.Message)
+        ' Mõlemad ääred 700: kumbagi pidi ei mahu → võimatu, põhjus tagapiire.
+        Dim wide = BendSimulation.FindOrder(Make(New Double() {700, 700}, New Boolean() {True}, Straight), set1)
+        Expect(Not wide.Feasible AndAlso wide.Order.Length = 0 AndAlso wide.Failures.Count = 1 AndAlso wide.Failures(0).Kind = SimFailureKind.GaugeOutOfRange AndAlso wide.Message.Contains("ei saa ühtegi painet teha"), "L 700/700: " & wide.Message)
+        ' Vähim äär V/(2·cos(β/2)): V16 ja 90° → 11,31 mm. Äär 8 mm on liiga lühike, 12 mm piisab.
+        Dim shortL = BendSimulation.FindOrder(Make(New Double() {50, 8}, New Boolean() {True}, Straight), set1)
+        Expect(Not shortL.Feasible AndAlso shortL.Failures(0).Kind = SimFailureKind.FlangeTooShort AndAlso shortL.Failures(0).Text.Contains("11,3"), "L 50/8: " & shortL.Message)
+        Expect(BendSimulation.CheckStep(Make(New Double() {50, 12}, New Boolean() {True}, Straight), set1, Nothing, 0, False).Ok, "L 50/12 peab olema lubatud")
+        ' 120° paine: nõue 16/(2·cos 60°) = 16 mm → 14 mm äär ei sobi, 90° juures sobiks.
+        Dim obtuse = BendSimulation.CheckStep(Make(New Double() {50, 14}, New Boolean() {True}, Straight, 120), set1, Nothing, 0, False)
+        Expect(obtuse.Kind = SimFailureKind.FlangeTooShort AndAlso BendSimulation.CheckStep(Make(New Double() {50, 14}, New Boolean() {True}, Straight), set1, Nothing, 0, False).Ok, "vähim äär 120°: " & obtuse.Text)
+        ' Järjekord loeb: 50/8/50 — esimese painde ajal toetub matriitsile 8 + 50 (naaberpaine tegemata), teise ajal ainult 8.
+        Dim stepped = Make(New Double() {50, 8, 50}, New Boolean() {True, False}, Straight)
+        Expect(BendSimulation.CheckStep(stepped, set1, Nothing, 0, False).Ok, "50/8/50 esimene paine")
+        Expect(BendSimulation.CheckStep(stepped, set1, New Integer() {0}, 1, False).Kind = SimFailureKind.FlangeTooShort, "50/8/50 teine paine")
+        Dim steppedPlan = BendSimulation.FindOrder(stepped, set1)
+        Expect(Not steppedPlan.Feasible AndAlso steppedPlan.Order.Length = 1 AndAlso steppedPlan.Failures.Single().Kind = SimFailureKind.FlangeTooShort, "50/8/50: " & steppedPlan.Message)
+        ' Alla rippuv äär matriitsi kõrval: Z 50/40/150, teine paine ümberpööratult — esimene äär ripub 40 mm kaugusel 50 mm alla; matriits
+        ' on 15 mm poollaiusega ja laud 55 mm all → vaba. Kui aste on 12 mm, jääb rippuv äär matriitsi sisse → kokkupõrge matriitsiga.
+        Dim tight = Make(New Double() {50, 12, 150}, New Boolean() {True, False}, Straight)
+        Dim tightStep = BendSimulation.CheckStep(tight, set1, New Integer() {0}, 1, False)
+        Expect(Not tightStep.Ok AndAlso tightStep.Kind = SimFailureKind.Collision AndAlso tightStep.Element = SimElement.Die, $"Z 50/12/150: {tightStep.Kind} {tightStep.Element} {tightStep.Text}")
+    End Sub
+
+    Private Sub DeterminismAndSpeed()
+        ' 8 painet (lainjas profiil pika keskosaga): kaks korda sama tulemus ja alla 2 s.
+        Dim wave = Make(New Double() {30, 30, 30, 30, 200, 30, 30, 30, 30}, New Boolean() {True, False, True, False, False, True, False, True}, Straight)
+        Dim watch = Diagnostics.Stopwatch.StartNew()
+        Dim first = BendSimulation.FindOrder(wave, Tools(Straight))
+        watch.Stop()
+        Expect(first.Feasible AndAlso first.Order.OrderBy(Function(b) b).SequenceEqual(Enumerable.Range(0, 8)), "8 painet: " & first.Message)
+        Expect(watch.Elapsed.TotalSeconds < 2, $"8 painet võttis {watch.Elapsed.TotalSeconds:0.00} s")
+        Dim second = BendSimulation.FindOrder(wave, Tools(Straight))
+        Expect(second.Order.SequenceEqual(first.Order) AndAlso second.Steps.Select(Function(s) s.Turned).SequenceEqual(first.Steps.Select(Function(s) s.Turned)) AndAlso second.Message = first.Message AndAlso second.Flips = first.Flips AndAlso second.Turns = first.Turns, "sama sisend peab andma sama järjekorra")
+        ' Iga leitud samm on eraldi kontrollides vaba.
+        Dim made As New List(Of Integer)
+        For Each s In first.Steps
+            Expect(BendSimulation.CheckStep(wave, Tools(Straight), made, s.BendIndex, s.Turned).Ok, "8 painet, samm " & s.BendIndex)
+            made.Add(s.BendIndex)
+        Next
+        ' Võimatu 8 paindega profiil (kitsad sügavad U-d) peab samuti lõppema mõistliku ajaga ja andma põhjused.
+        Dim hard = Make(New Double() {80, 20, 80, 20, 80, 20, 80, 20, 80}, New Boolean() {True, True, False, False, True, True, False, False}, Straight)
+        watch.Restart()
+        Dim hardPlan = BendSimulation.FindOrder(hard, Tools(Straight))
+        watch.Stop()
+        Expect(Not hardPlan.Feasible AndAlso hardPlan.Failures.Count = 8 - hardPlan.Order.Length AndAlso hardPlan.Failures.All(Function(f) f.Text.Length > 0), "võimatu 8 painet: " & hardPlan.Message)
+        Expect(watch.Elapsed.TotalSeconds < 5, $"võimatu 8 painet võttis {watch.Elapsed.TotalSeconds:0.00} s")
+        ' Üle 10 painde otsingut ei tehta.
+        Dim many = BendSimulation.FindOrder(Make(Enumerable.Repeat(40.0, 12).ToArray(), Enumerable.Repeat(True, 11).ToArray(), Straight), Tools(Straight))
+        Expect(Not many.Feasible AndAlso many.Message.Contains("kuni 10"), "11 painet")
+    End Sub
+End Module

@@ -20,9 +20,11 @@ Friend Class BendCheckForm
     Private ReadOnly flangeGrid As New DataGridView With {.Width = 400, .Height = 210, .AllowUserToAddRows = False, .AllowUserToDeleteRows = False, .AllowUserToResizeRows = False, .RowHeadersVisible = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, .EditMode = DataGridViewEditMode.EditOnEnter}
     Private ReadOnly addRowButton As New Button With {.Text = "Lisa järgmine äär", .AutoSize = True}
     Private ReadOnly removeRowButton As New Button With {.Text = "Eemalda viimane äär", .AutoSize = True}
-    Private ReadOnly partWidthBox As New NumericUpDown With {.Minimum = 1, .Maximum = 10000, .DecimalPlaces = 1, .Value = 100D, .Width = 100}
+    Private ReadOnly partWidthBox As New NumericUpDown With {.Minimum = 1, .Maximum = 20000, .DecimalPlaces = 1, .Value = 100D, .Width = 100}
     Private ReadOnly nameBox As New TextBox With {.Width = 200, .Text = "painutus"}
     Private ReadOnly resultLabel As New Label With {.AutoSize = True, .Text = "—", .Margin = New Padding(0, 10, 0, 0)}
+    ' Kas pink (320 t, 4100 mm) jõuab: roheline või punane rida.
+    Private ReadOnly machineLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(400, 0), .Margin = New Padding(0, 4, 0, 4)}
     Private ReadOnly detailLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(380, 0)}
     Private ReadOnly warningLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(380, 0), .ForeColor = Color.DarkOrange}
     Private ReadOnly sourceLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(380, 0), .Tag = "muted"}
@@ -109,9 +111,10 @@ Friend Class BendCheckForm
         Dim rowButtons As New FlowLayoutPanel With {.AutoSize = True}
         rowButtons.Controls.Add(addRowButton) : rowButtons.Controls.Add(removeRowButton)
         settings.Controls.Add(rowButtons)
-        settings.Controls.Add(Row("Detaili laius (mm):", partWidthBox))
+        settings.Controls.Add(Row("Painde pikkus (mm):", partWidthBox))
         settings.Controls.Add(Row("Faili nimi:", nameBox))
         settings.Controls.Add(resultLabel)
+        settings.Controls.Add(machineLabel)
         settings.Controls.Add(detailLabel)
         settings.Controls.Add(warningLabel)
         Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .Margin = New Padding(0, 10, 0, 0)}
@@ -137,6 +140,7 @@ Friend Class BendCheckForm
         Controls.Add(layout)
         AppTheme.Apply(Me)
         resultLabel.Font = New Font("Segoe UI", 16, FontStyle.Bold)
+        machineLabel.Font = New Font("Segoe UI", 10, FontStyle.Bold)
         canvas3D.BackColor = Color.White
         flatCanvas.BackColor = Color.White
         ' AppTheme seab tabelile terve rea valiku; sisestuseks on vaja lahtri valikut.
@@ -399,11 +403,15 @@ Friend Class BendCheckForm
             Dim tableFlat = current.OuterSegments.Sum() - current.TableValues.Sum(Function(b) b.Deduction)
             Dim usesVerified = current.Bends.Any(Function(b) b.Source = BendSource.VerifiedPart OrElse b.Source = BendSource.VerifiedRecords OrElse b.Source = BendSource.VerifiedCorrected)
             detailLabel.Text = "Mahaarvamine kokku " & current.Bends.Sum(Function(b) b.Deduction).ToString("0.00", CultureInfo.CurrentCulture) & " mm (" & current.BendCount.ToString() & " painet; iga painde väärtus ja allikas on tabelis)" & Environment.NewLine &
-                "Siseraadius ≈ " & Fmt(current.InnerRadius) & " mm" & If(Double.IsNaN(current.TonsPerMetre), "", "; jõud ≈ " & current.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t/m (selle laiusega ≈ " & (current.TonsPerMetre * CDbl(partWidthBox.Value) / 1000).ToString("0.#", CultureInfo.CurrentCulture) & " t)") &
+                "Siseraadius ≈ " & Fmt(current.InnerRadius) & " mm" & If(Double.IsNaN(current.TonsPerMetre), "", "; jõud ≈ " & current.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t meetri kohta") &
                 If(usesVerified, Environment.NewLine & "Tabeli järgi oleks pinnalaotus " & tableFlat.ToString("0.00", CultureInfo.CurrentCulture) & " mm", "") & Environment.NewLine &
                 "Välismõõdud: " & String.Join(" + ", current.OuterSegments.Select(AddressOf Fmt)) & " mm" & Environment.NewLine &
                 "Painde jooned: " & String.Join("; ", current.BendLines.Select(Function(x) x.ToString("0.00", CultureInfo.CurrentCulture))) & " mm"
-            warningLabel.Text = String.Join(Environment.NewLine, current.Warnings.Select(Function(w) "⚠ " & w))
+            ' Detaili laius = painde pikkus: kas 320 t ja 4100 mm on piisav.
+            Dim verdict = BendCalculator.CheckMachine(current, setup, CDbl(partWidthBox.Value))
+            machineLabel.Text = verdict.Summary
+            machineLabel.ForeColor = If(verdict.CanBend, Color.ForestGreen, Color.Firebrick)
+            warningLabel.Text = String.Join(Environment.NewLine, verdict.Problems.Select(Function(w) "✖ " & w).Concat(verdict.Notes.Concat(current.Warnings).Select(Function(w) "⚠ " & w)))
             ShowRowResults(current)
             canvas3D.Display(BendGeometry.BuildMesh(BendGeometry.BuildProfile(current), CDbl(partWidthBox.Value)))
             flatCanvas.Display(current, CDbl(partWidthBox.Value))
@@ -421,6 +429,7 @@ Friend Class BendCheckForm
     Private Sub ShowProblem(message As String)
         resultLabel.Text = "—"
         resultLabel.ForeColor = ForeColor
+        machineLabel.Text = ""
         detailLabel.Text = message
         warningLabel.Text = ""
         ShowRowResults(Nothing)

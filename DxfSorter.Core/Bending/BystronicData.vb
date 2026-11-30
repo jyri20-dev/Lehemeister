@@ -123,7 +123,7 @@ Namespace Bending
             Next
             ' "By Steel" on BySofti üldkõver, millega on tehtud enamik ettevõtte painutusprogramme; tabelit sellel ei ole, arvutus käib valemiga
             ' (ri = max(0,14·V; templi raadius), k = 0,40), mis on sobitatud 3044 BySofti programmi paindega (90° juures tüüpiline vahe 0,15 mm).
-            If data.Material(GenericSteel) Is Nothing Then data.Materials.Add(New BendMaterial With {.Name = GenericSteel, .TensileStrength = 450})
+            If data.Material(GenericSteel) Is Nothing Then data.Materials.Add(New BendMaterial With {.Name = GenericSteel, .TensileStrength = 420})
             data.Finish()
             Return data
         End Function

@@ -240,6 +240,47 @@ Namespace Bending
             Return Nothing
         End Function
 
+        ' Ettevõtte pink: Bystronic Xpert 320 × 4100 (320 t, tööpikkus 4100 mm).
+        Public Const MachineTons As Double = 320
+        Public Const MachineLengthMm As Double = 4100
+        Public Const ForceFactor As Double = 1.6 / 9.81
+
+        Public Class MachineVerdict
+            Public Property CanBend As Boolean = True
+            ' Vajalik jõud selle painde pikkusega (t); NaN, kui materjali tõmbetugevus puudub.
+            Public Property RequiredTons As Double = Double.NaN
+            Public Property Summary As String = ""
+            Public ReadOnly Property Problems As New List(Of String)
+            Public ReadOnly Property Notes As New List(Of String)
+        End Class
+
+        ' Kas pink jõuab selle detaili ära painutada: painde pikkus ≤ 4100 mm ja jõud ≤ 320 t. Kui jõust jääb puudu, öeldakse, mitu tonni,
+        ' milline on väikseim piisav V-ava ja kui pika painde praegune matriits välja annab. Tööriista lubatud koormus (t/m) on märkus.
+        Public Function CheckMachine(result As FlatResult, setup As BendSetup, bendLengthMm As Double) As MachineVerdict
+            Dim verdict As New MachineVerdict
+            If bendLengthMm > MachineLengthMm Then
+                verdict.CanBend = False
+                verdict.Problems.Add("Painde pikkus " & Fmt(bendLengthMm) & " mm on suurem kui pingi tööpikkus " & Fmt(MachineLengthMm) & " mm (" & Fmt(bendLengthMm - MachineLengthMm) & " mm üle).")
+            End If
+            If Double.IsNaN(result.TonsPerMetre) Then
+                verdict.Notes.Add("Jõudu ei saa hinnata: materjali tõmbetugevus puudub.")
+            Else
+                verdict.RequiredTons = result.TonsPerMetre * bendLengthMm / 1000
+                If verdict.RequiredTons > MachineTons Then
+                    verdict.CanBend = False
+                    Dim neededV = ForceFactor * setup.Material.TensileStrength * setup.Thickness * setup.Thickness * bendLengthMm / 1000 / MachineTons
+                    verdict.Problems.Add("Jõust jääb puudu: vaja ≈ " & verdict.RequiredTons.ToString("0", CultureInfo.CurrentCulture) & " t, pingil on " & Fmt(MachineTons) & " t (puudu ≈ " & (verdict.RequiredTons - MachineTons).ToString("0", CultureInfo.CurrentCulture) & " t). Selle pikkusega on vaja matriitsi V ≥ " & Math.Ceiling(neededV).ToString("0", CultureInfo.CurrentCulture) & " mm; praeguse matriitsiga saab painutada kuni " & (MachineTons / result.TonsPerMetre * 1000).ToString("0", CultureInfo.CurrentCulture) & " mm pikkust.")
+                ElseIf verdict.RequiredTons > 0.8 * MachineTons Then
+                    verdict.Notes.Add("Jõud on pingi piiri lähedal (" & (verdict.RequiredTons / MachineTons * 100).ToString("0", CultureInfo.CurrentCulture) & " % 320 tonnist).")
+                End If
+                Dim toolLimit = Math.Min(If(setup.Die.MaxLoad > 0, setup.Die.MaxLoad, Double.MaxValue), If(setup.Punch.MaxLoad > 0, setup.Punch.MaxLoad, Double.MaxValue))
+                ' Märkus, mitte keeld: Bystronicu MaxLoad ühik (t/m) on eeldus ja töökojas on selliseid paindeid tehtud.
+                If toolLimit < Double.MaxValue AndAlso result.TonsPerMetre > toolLimit Then verdict.Notes.Add("Tööriista koormus: vaja ≈ " & result.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t/m, Bystronicu andmetes lubatud " & toolLimit.ToString("0", CultureInfo.CurrentCulture) & " t/m. Kaalu laiemat matriitsi.")
+            End If
+            verdict.Summary = If(verdict.CanBend, "Pink jõuab: ", "EI SAA PAINUTADA: ") & If(Double.IsNaN(verdict.RequiredTons), "jõud teadmata", "jõud ≈ " & verdict.RequiredTons.ToString("0.#", CultureInfo.CurrentCulture) & " t / " & Fmt(MachineTons) & " t") & ", pikkus " & Fmt(bendLengthMm) & " / " & Fmt(MachineLengthMm) & " mm"
+            Return verdict
+        End Function
+
         ' Vana kuju: kõik painded 90° üles.
         Public Function Calculate(segments As IList(Of Double), mode As DimensionMode, setup As BendSetup, Optional verified As VerifiedBends = Nothing) As FlatResult
             Dim problem = Validate(segments, setup)
@@ -432,12 +473,8 @@ Namespace Bending
             Dim sharpestIncluded = 180 - angles.Max()
             If setup.Die.MinBendAngle > 0 AndAlso sharpestIncluded < setup.Die.MinBendAngle - 0.01 Then result.Warnings.Add("Matriits " & setup.Die.Name & " lubab sisenurka alates " & Fmt(setup.Die.MinBendAngle) & "° (paine kuni " & Fmt(180 - setup.Die.MinBendAngle) & "°); profiilis on teravam paine.")
             If setup.Punch.MinBendAngle > 0 AndAlso sharpestIncluded < setup.Punch.MinBendAngle - 0.01 Then result.Warnings.Add("Tempel " & setup.Punch.Name & " lubab sisenurka alates " & Fmt(setup.Punch.MinBendAngle) & "° (paine kuni " & Fmt(180 - setup.Punch.MinBendAngle) & "°); profiilis on teravam paine.")
-            ' Painutusjõud (õhkpainutus): F = 1,42·Rm·t²/V kN/m.
-            If setup.Material.TensileStrength > 0 Then
-                result.TonsPerMetre = 1.42 * setup.Material.TensileStrength * t * t / v / 9.81
-                Dim limit = Math.Min(If(setup.Die.MaxLoad > 0, setup.Die.MaxLoad, Double.MaxValue), If(setup.Punch.MaxLoad > 0, setup.Punch.MaxLoad, Double.MaxValue))
-                If limit < Double.MaxValue AndAlso result.TonsPerMetre > limit Then result.Warnings.Add("Hinnanguline painutusjõud " & result.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t/m ületab tööriista lubatud koormuse (" & limit.ToString("0", CultureInfo.CurrentCulture) & "): vali laiem matriits.")
-            End If
+            ' Painutusjõud nagu BySoft (PressForce ettevõtte programmides): F [t/m] = 0,1631·Rm·t²/V (= 1,6·Rm·t²/V kN/m), nurgast sõltumata.
+            If setup.Material.TensileStrength > 0 Then result.TonsPerMetre = ForceFactor * setup.Material.TensileStrength * t * t / v
             Return result
         End Function
     End Module

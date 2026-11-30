@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- BySofti üldkõvera "By Steel" mahaarvamised (LengthReduction) ettevõtte painutusprogrammidest (.bpx), koondatud t, V, raadiuste ja nurga kaupa. Detailide nimesid ega mõõte siin ei ole. -->
-<BendingMaterial Name="By Steel" TensileStrength="0" xmlns:box="http://www.bystronic.com/bysoft7/scheme">
+<BendingMaterial Name="By Steel" TensileStrength="420" xmlns:box="http://www.bystronic.com/bysoft7/scheme">
 	<Tables>
 		<BendingMaterialTable SheetThickness="3" PunchRadius="1" DieOpeningWidth="16" DieOpeningRadius="2">
 			<Entries>

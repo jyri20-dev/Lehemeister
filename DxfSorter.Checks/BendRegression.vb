@@ -199,10 +199,21 @@ Friend Module BendRegression
         ' Lühim äär nurga järgi: V16, paine 120° → 16,0; 15 mm äär annab hoiatuse, 90° juures (11,3) ei anna.
         Expect(BendCalculator.Calculate(Flanges(15, 120, 200), DimensionMode.Outer, dc).Warnings.Any(Function(w) w.Contains("liiga lühike")), "Lühike äär 120° painde juures")
         Expect(Not BendCalculator.Calculate(Flanges(15, 90, 200), DimensionMode.Outer, dc).Warnings.Any(Function(w) w.Contains("liiga lühike")), "15 mm äär 90° juures on piisav")
-        ' Jõud: S355 (Rm 550) t5 V32 → 62,2 t/m; t10 V50 → 159,3 t/m.
-        Expect(Near(acute.TonsPerMetre, 62.2, 0.1), "Jõud t5 V32: " & acute.TonsPerMetre)
+        ' Jõud nagu BySoft (0,1631·Rm·t²/V): S355 (Rm 550) t5 V32 → 70,1 t/m; t10 V50 → 179,4 t/m (tööriist lubab 180).
+        Expect(Near(acute.TonsPerMetre, 70.1, 0.1), "Jõud t5 V32: " & acute.TonsPerMetre)
         Dim heavy = BendCalculator.Calculate(New Double() {50, 100, 50}, DimensionMode.Outer, New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 10, .Die = data.Dies.First(Function(d) d.Name.Trim() = "V50-60"), .Punch = data.Punches.First(Function(p) p.Name.StartsWith("P12SR-110-R10"))})
-        Expect(Near(heavy.TonsPerMetre, 159.3, 0.1) AndAlso Near(heavy.FlatLength, 159.2, 0.01) AndAlso Not heavy.Warnings.Any(Function(w) w.Contains("ületab")), $"10 mm V50 R10: {heavy.FlatLength} / {heavy.TonsPerMetre}")
+        Expect(Near(heavy.TonsPerMetre, 179.4, 0.1) AndAlso Near(heavy.FlatLength, 159.2, 0.01), $"10 mm V50 R10: {heavy.FlatLength} / {heavy.TonsPerMetre}")
+        ' Pink 320 t × 4100 mm: 10 mm S355 V50 — 1000 mm paine 179 t mahub; 2000 mm vajab 359 t → puudu 39 t, V ≥ 57; 4200 mm on liiga pikk.
+        Dim heavySetup As New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 10, .Die = data.Dies.First(Function(d) d.Name.Trim() = "V50-60"), .Punch = data.Punches.First(Function(p) p.Name.StartsWith("P12SR-110-R10"))}
+        Dim fits = BendCalculator.CheckMachine(heavy, heavySetup, 1000)
+        Expect(fits.CanBend AndAlso Near(fits.RequiredTons, 179.4, 0.1) AndAlso fits.Problems.Count = 0 AndAlso fits.Notes.Any(Function(w) w.Contains("Tööriista koormus")), "1000 mm mahub: " & fits.Summary)
+        Dim tooHeavy = BendCalculator.CheckMachine(heavy, heavySetup, 2000)
+        Expect(Not tooHeavy.CanBend AndAlso Near(tooHeavy.RequiredTons, 358.8, 0.2) AndAlso tooHeavy.Problems.Any(Function(w) w.Contains("puudu ≈ 39 t") AndAlso w.Contains("V ≥ 57") AndAlso w.Contains("1784")), "2000 mm: " & String.Join(" | ", tooHeavy.Problems))
+        Dim tooLong = BendCalculator.CheckMachine(BendCalculator.Calculate(New Double() {50, 50}, DimensionMode.Outer, dc), dc, 4200)
+        Expect(Not tooLong.CanBend AndAlso tooLong.Problems.Any(Function(w) w.Contains("tööpikkus")) AndAlso tooLong.RequiredTons < 320, "4200 mm on pingist pikem")
+        ' By Steel: BySofti PressForce 15 mm V120, 1186,9 mm → 152,5 t.
+        Dim bySteel = BendCalculator.Calculate(New Double() {200, 200}, DimensionMode.Outer, Setup(data, BystronicData.GenericSteel, 15, 120, 15, 10))
+        Expect(Near(BendCalculator.CheckMachine(bySteel, Setup(data, BystronicData.GenericSteel, 15, 120, 15, 10), 1186.88).RequiredTons, 152.5, 0.3), "By Steel jõud = BySoft")
         ' Tööriista nurgapiir: V32-85 (sisenurk ≥ 85°) ja paine 120° → hoiatus.
         Dim limited = BendCalculator.Calculate(Flanges(100, 120, 200), DimensionMode.Outer, New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 5, .Die = data.Dies.First(Function(d) d.Name = "V32-85"), .Punch = data.Punches.First(Function(p) p.Name.StartsWith("P07R"))})
         Expect(limited.Warnings.Any(Function(w) w.Contains("lubab sisenurka")), "Matriitsi nurgapiir")

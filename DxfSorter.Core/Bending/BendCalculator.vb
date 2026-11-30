@@ -34,6 +34,8 @@ Namespace Bending
         Public Property Die As DieTool
         Public Property Punch As PunchTool
         Public Property Angle As Double = 90
+        ' Painutuspink (PressBrakeMachine.MachineNames); "" = valimata. Kinnitused, millel on pink, kehtivad ainult sellele pingile.
+        Public Property Machine As String = ""
     End Class
 
     Public Class BendValue
@@ -141,6 +143,9 @@ Namespace Bending
                 radiusOverV = 0.13 : kFactor = 0.38
             ElseIf name.StartsWith("S355") Then
                 radiusOverV = 0.16 : kFactor = 0.41
+            ElseIf name.StartsWith("S235") Then
+                ' Sobitatud S235/S235JR tabelite 90° ridadele (37 rida): keskmine |viga| 0,54 → 0,35 mm painde kohta.
+                radiusOverV = 0.11 : kFactor = 0.33
             ElseIf name.StartsWith("HARDOX") Then
                 radiusOverV = 0.08 : kFactor = 0.48
             ElseIf name.StartsWith("WELDOX") OrElse name.StartsWith("ALFORM") OrElse name.StartsWith("DOMEX") Then
@@ -187,6 +192,9 @@ Namespace Bending
                 If Not BystronicData.Same(near.PunchRadius, rp) Then parts.Add("templi raadius tabelis r" & Fmt(near.PunchRadius) & " (valitud r" & Fmt(rp) & ")")
                 If Not BystronicData.Same(near.DieRadius, rd) Then parts.Add("matriitsi raadius tabelis r" & Fmt(near.DieRadius) & " (valitud r" & Fmt(rd) & ")")
                 warnings.Add("Tabelis puudub täpne tööriist: " & String.Join(", ", parts) & ".")
+                ' Pingiproov (Xpert 320, S355 6–8 mm, P12R05 vs P07 R3): suurem templi raadius andis 2,1–3,4 mm painde kohta suurema
+                ' mahaarvamise, mida lähima templi tabel ei näe.
+                If rp > near.PunchRadius + 0.01 AndAlso t >= 4 Then warnings.Add("Templi raadius r" & Fmt(rp) & " on tabeli omast suurem ja leht on paks: pingis võib mahaarvamine olla mitu mm painde kohta suurem (Xpert 320 proov: P12R05 6–8 mm +2…3,4 mm). Kontrolli proovipainutusega ja lisa kinnitus.")
                 Return New BendValue With {.Deduction = near.DeltaXAt(angle).Value, .Source = BendSource.TableNearTool, .Detail = material.Name & " " & near.ToString(), .TableSet = near}
             End If
             ' 3. Sama V, interpoleeritud paksuse järgi (sama templi raadius, kui on; muidu lähim).

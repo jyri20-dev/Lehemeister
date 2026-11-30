@@ -15,6 +15,8 @@ Friend Class BendCheckForm
     Private ReadOnly thicknessBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDown, .Width = 100}
     Private ReadOnly dieBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 240}
     Private ReadOnly punchBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 240}
+    ' Painutuspink: pingi kinnitused (kinnitatud.csv veerg pink) kehtivad ainult sellele pingile.
+    Private ReadOnly machineBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 140}
     ' Siseraadius: näitab arvutatud raadiust; muutmisel (Enter või lahtrist lahkumine) valitakse selle järgi matriits ja tempel.
     Private ReadOnly radiusField As New TextBox With {.Width = 110}
     Private ReadOnly radiusNote As New Label With {.AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted", .Visible = False}
@@ -187,6 +189,9 @@ Friend Class BendCheckForm
         leftPanel.Controls.Add(detailCard)
 
         Dim setupCard = Card("3. Seadistus")
+        For Each machineChoice As String In PressBrakeMachine.MachineNames : machineBox.Items.Add(machineChoice) : Next
+        machineBox.SelectedIndex = 0
+        setupCard.Controls.Add(Row("Pink:", machineBox))
         setupCard.Controls.Add(Row("Materjal:", materialBox))
         setupCard.Controls.Add(Row("Paksus (mm):", thicknessBox))
         setupCard.Controls.Add(Row("Matriits:", dieBox))
@@ -432,6 +437,7 @@ Friend Class BendCheckForm
         AddHandler thicknessBox.TextChanged, Sub() ToolsChanged()
         AddHandler dieBox.SelectedIndexChanged, Sub() PunchesChanged()
         AddHandler punchBox.SelectedIndexChanged, Sub() Schedule()
+        AddHandler machineBox.SelectedIndexChanged, Sub() Schedule()
         AddHandler radiusField.Leave, Sub() RadiusEdited()
         AddHandler radiusField.KeyDown, Sub(sender, e)
                                             If e.KeyCode = Keys.Enter Then
@@ -573,6 +579,10 @@ Friend Class BendCheckForm
 
     Private Function SelectedMaterial() As BendMaterial
         Return TryCast(materialBox.SelectedItem, BendMaterial)
+    End Function
+
+    Private Function SelectedMachine() As String
+        Return If(TryCast(machineBox.SelectedItem, String), "")
     End Function
 
     Private Function Thickness() As Double
@@ -789,7 +799,7 @@ Friend Class BendCheckForm
         verifyButton.Enabled = False
         Try
             Dim die = TryCast(dieBox.SelectedItem, DieChoice), punch = TryCast(punchBox.SelectedItem, PunchChoice)
-            Dim setup As New BendSetup With {.Material = SelectedMaterial(), .Thickness = Thickness(), .Die = If(die Is Nothing, Nothing, die.Tool), .Punch = If(punch Is Nothing, Nothing, punch.Tool)}
+            Dim setup As New BendSetup With {.Material = SelectedMaterial(), .Thickness = Thickness(), .Die = If(die Is Nothing, Nothing, die.Tool), .Punch = If(punch Is Nothing, Nothing, punch.Tool), .Machine = SelectedMachine()}
             If stepModel IsNot Nothing AndAlso Not stepIsProfile Then
                 ShowStepGeneral(setup)
                 Return
@@ -1132,13 +1142,14 @@ Friend Class BendCheckForm
         sideBySideBox.Checked = saved.SideBySide
         detailsBody.Visible = saved.DetailsOpen
         If saved.LastFolder <> "" AndAlso Directory.Exists(saved.LastFolder) Then lastFolder = saved.LastFolder
+        If PressBrakeMachine.MachineNames.Contains(saved.Machine) Then machineBox.SelectedItem = saved.Machine
     End Sub
 
     Private Sub SaveWindowSettings()
         If smokeRunning Then Return
         Dim area = If(WindowState = FormWindowState.Normal, Bounds, RestoreBounds)
         Dim saved As New BendWindowSettings With {.Left = area.Left, .Top = area.Top, .Width = area.Width, .Height = area.Height, .Maximized = WindowState = FormWindowState.Maximized,
-            .SideBySide = sideBySideBox.Checked, .DetailsOpen = detailsBody.Visible, .LastFolder = If(lastFolder, "")}
+            .SideBySide = sideBySideBox.Checked, .DetailsOpen = detailsBody.Visible, .LastFolder = If(lastFolder, ""), .Machine = SelectedMachine()}
         saved.Save(settingsFile)
     End Sub
 
@@ -1838,7 +1849,7 @@ Friend Class BendCheckForm
                     .DieName = currentSetup.Die.Name, .PunchName = currentSetup.Punch.Name,
                     .Mode = If(innerOption.Checked, DimensionMode.Inner, DimensionMode.Outer), .Segments = currentFlanges.Select(Function(f) f.Length).ToArray(),
                     .Angles = Enumerable.Range(0, currentFlanges.Count - 1).Select(Function(i) If(currentFlanges(i).Up, 1, -1) * currentFlanges(i).BendAngle).ToArray(),
-                    .FlatLength = CDbl(flatBox.Value), .Who = whoBox.Text, .Note = noteBox.Text}
+                    .FlatLength = CDbl(flatBox.Value), .Who = whoBox.Text, .Note = noteBox.Text, .Machine = If(currentSetup.Machine, "")}
                 Dim fileName = Path.Combine(userFolder, VerifiedBends.FileName)
                 VerifiedBends.Append(fileName, record)
                 Diagnostics.EventInfo("Painde kinnitus lisatud", VerifiedBends.FormatLine(record) & Environment.NewLine & "Tabeli järgi pinnalaotus=" & Fmt(current.OuterSegments.Sum() - current.TableValues.Sum(Function(b) b.Deduction)), fileName)

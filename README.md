@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.4/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.5/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -438,6 +438,13 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 
 - Sirgelt mõõdetud ja x-ga rea lahtris on arvutatud pikkus sulgudes sisestatud väärtuse järel, nt `20 (23,09)` või `x (134,18)`. Muutmise ajal on lahtris ainult sisestatud väärtus.
 - Tabeli päised on lühemad (Sirge, Nurk, Maha), et need 7 veeruga ära mahuksid; täisnimi on päise kohtspikris.
+
+## Versioon 1.12.5: Painde kontroll — pingi valik ja pingi kinnitused
+
+- Plokis „3. Seadistus“ on valik **Pink** (Xpert 320 / Xpert 150, viimane valik jäetakse meelde). Sama tabeli ja tööriista juures võib tegelik pinnalaotus pingiti erineda. Pingi piirid (jõud, pikkus) on endiselt Xpert 320 omad.
+- `kinnitatud.csv`-l on uus viimane veerg `pink`. Uus kinnitus salvestatakse koos valitud pingiga ja kehtib ainult sellele pingile. Vanad read (ilma pingita) kehtivad kõigile pinkidele nagu enne. Vana fail jääb loetavaks.
+- Hoiatus: kui valitud templi raadius on tabeli omast suurem ja leht on vähemalt 4 mm, võib mahaarvamine pingis olla mitu mm painde kohta suurem. Xpert 320 proovis andis P12R05 6–8 mm S355-l 2,1–3,4 mm painde kohta rohkem kui P07 R3, lähima templi tabel seda ei näe.
+- S235/S235JR valemi tegurid on sobitatud ettevõtte S235 tabelite 90° ridadele: c = 0,11, k = 0,33 (oli 0,17 ja 0,41). Keskmine viga väheneb 0,54 mm-lt 0,35 mm-le painde kohta. Tabeli väärtused 90° juures ei muutu. Muutuvad valemi juhud, teiste nurkade k ja suurema templi ümberarvutus (nt S235 3 mm V32 r8: 7,81 → 8,63).
 
 ## Versioon 1.12.4: Painde kontroll — siseraadiuse muutmine valib tööriista
 

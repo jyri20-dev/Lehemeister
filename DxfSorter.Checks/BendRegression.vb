@@ -156,6 +156,19 @@ Friend Module BendRegression
         ' Teise paksuse kinnitus ei mõjuta.
         Dim t3 = BendCalculator.Calculate(New Double() {50, 50}, DimensionMode.Outer, Setup(data, "TEST", 3, 16, 2, 1), verified)
         Expect(t3.Value.Source = BendSource.TableExact, "Teise paksuse kinnitus ei tohi mõjuda")
+        ' Pingi kinnitus: kehtib ainult samale pingile; pingita (vanad) read kehtivad kõigile.
+        Dim machineCsv = Path.Combine(folder, "kinnitused-pink", VerifiedBends.FileName)
+        Dim onMachine As New VerifiedRecord With {.Date = New DateTime(2026, 11, 30), .Material = "TEST", .Thickness = 2, .DieWidth = 16, .DieRadius = 2, .PunchRadius = 1, .Mode = DimensionMode.Outer, .Segments = New Double() {50, 100, 50}, .FlatLength = 192, .Machine = "Xpert 320"}
+        VerifiedBends.Append(machineCsv, onMachine)
+        Expect(VerifiedBends.FormatLine(onMachine).EndsWith(";Xpert 320") AndAlso VerifiedBends.Header.EndsWith(";pink"), "Pingi veerg: " & VerifiedBends.FormatLine(onMachine))
+        Dim perMachine = VerifiedBends.Load(machineCsv)
+        Expect(perMachine.Problems.Count = 0 AndAlso perMachine.Records(0).Machine = "Xpert 320", "Pingi veeru lugemine")
+        Dim s320 = Setup(data, "TEST", 2, 16, 2, 1) : s320.Machine = "Xpert 320"
+        Dim s150 = Setup(data, "TEST", 2, 16, 2, 1) : s150.Machine = "Xpert 150"
+        Expect(BendCalculator.Calculate(New Double() {50, 100, 50}, DimensionMode.Outer, s320, perMachine).Value.Source = BendSource.VerifiedPart, "Sama pingi kinnitus peab kehtima")
+        Expect(BendCalculator.Calculate(New Double() {50, 100, 50}, DimensionMode.Outer, s150, perMachine).Value.Source = BendSource.TableExact, "Teise pingi kinnitus ei tohi mõjuda")
+        Expect(BendCalculator.Calculate(New Double() {50, 100, 50}, DimensionMode.Outer, s, perMachine).Value.Source = BendSource.TableExact, "Pingita seadistusele ei kehti pingi kinnitus")
+        Expect(BendCalculator.Calculate(New Double() {50, 100, 50}, DimensionMode.Outer, s150, verified).Value.Source = BendSource.VerifiedPart, "Pingita kinnitus kehtib igale pingile")
     End Sub
 
     Private Function Flanges(ParamArray values As Double()) As List(Of BendFlange)
@@ -199,9 +212,14 @@ Friend Module BendRegression
         Expect(Near(BendCalculator.Calculate(Flanges(100, 105, 200), DimensionMode.Outer, s355).Bends(0).Deduction, 12.389, 0.006), "S355MC paine 105°")
         Expect(Near(BendCalculator.Calculate(Flanges(100, 80, 200), DimensionMode.Outer, s355).Bends(0).Deduction, 7.292, 0.006), "S355MC paine 80°")
         Expect(BendCalculator.AcuteConvention(dc.Material.Tables.First(Function(x) Near(x.Thickness, 3) AndAlso Near(x.DieWidth, 16))) = 1, "DC01 teravnurga read: teravnurgani")
-        ' Templi raadius üle loomuliku: S235 t3 V32 tabel r3 (6,71), valitud r8 → 6,71 + 0,4292·(8 − 5,44) = 7,809; valitud r1 → tabeli r1 rida.
+        ' Templi raadius üle loomuliku: S235 t3 V32 tabel r3 (6,71), c = 0,11 → tabeli siseraadius max(3,52; 3) = 3,52, k = 0,170;
+        ' valitud r8 → 2·(8 + 3) − π/2·(8 + 0,170·3) = 8,633; valitud r1 → tabeli r1 rida.
         Dim big = BendCalculator.Calculate(New Double() {100, 100}, DimensionMode.Outer, Setup(data, "S235", 3, 32, 4, 8))
-        Expect(Near(big.Value.Deduction, 7.809, 0.006) AndAlso big.Warnings.Any(Function(w) w.Contains("templi raadiuse järgi")) AndAlso Near(big.InnerRadius, 8), "Suur templi raadius: " & big.Value.Deduction)
+        Expect(Near(big.Value.Deduction, 8.633, 0.006) AndAlso big.Warnings.Any(Function(w) w.Contains("templi raadiuse järgi")) AndAlso Near(big.InnerRadius, 8), "Suur templi raadius: " & big.Value.Deduction)
+        ' Paks leht ja tabeli omast suurem templi raadius (S355MC 6 mm V32, tabelis r1 ja r3, valitud r5): hoiatus pingiproovi kohta.
+        Dim r5 = BendCalculator.Calculate(New Double() {100, 100}, DimensionMode.Outer, Setup(data, "S355MC", 6, 32, 4, 5))
+        Expect(r5.Value.Source = BendSource.TableNearTool AndAlso r5.Warnings.Any(Function(w) w.Contains("Xpert 320 proov")), "Suur templi raadius paksul lehel: " & String.Join("|", r5.Warnings))
+        Expect(Not BendCalculator.Calculate(New Double() {100, 100}, DimensionMode.Outer, Setup(data, "S355MC", 6, 32, 4, 1)).Warnings.Any(Function(w) w.Contains("Xpert 320 proov")), "Tabeli templiga hoiatust ei ole")
         ' Lühim äär nurga järgi: V16, paine 120° → 16,0; 15 mm äär annab hoiatuse, 90° juures (11,3) ei anna.
         Expect(BendCalculator.Calculate(Flanges(15, 120, 200), DimensionMode.Outer, dc).Warnings.Any(Function(w) w.Contains("liiga lühike")), "Lühike äär 120° painde juures")
         Expect(Not BendCalculator.Calculate(Flanges(15, 90, 200), DimensionMode.Outer, dc).Warnings.Any(Function(w) w.Contains("liiga lühike")), "15 mm äär 90° juures on piisav")
@@ -365,9 +383,9 @@ Friend Module BendRegression
         Next
         Expect(BendAdvisor.ForRadius(data, inox, 3, 0, die24, thinPunch) Is Nothing AndAlso BendAdvisor.ForRadius(Nothing, inox, 3, 5, die24, thinPunch) Is Nothing AndAlso Double.IsNaN(BendAdvisor.RadiusOf(inox, 3, Nothing, thinPunch)), "Raadius: vigane sisend")
         ' Akna seaded: edasi-tagasi ja vigane fail.
-        Dim window As New BendWindowSettings With {.Left = -1200, .Top = 40, .Width = 1440, .Height = 900, .Maximized = True, .SideBySide = False, .DetailsOpen = True, .LastFolder = "C:\Töö\DXF = proov"}
+        Dim window As New BendWindowSettings With {.Left = -1200, .Top = 40, .Width = 1440, .Height = 900, .Maximized = True, .SideBySide = False, .DetailsOpen = True, .LastFolder = "C:\Töö\DXF = proov", .Machine = "Xpert 150"}
         Dim back = BendWindowSettings.Parse(window.ToText())
-        Expect(back.Left = -1200 AndAlso back.Top = 40 AndAlso back.Width = 1440 AndAlso back.Height = 900 AndAlso back.Maximized AndAlso Not back.SideBySide AndAlso back.DetailsOpen AndAlso back.LastFolder = window.LastFolder AndAlso back.HasBounds, "Akna seaded edasi-tagasi")
+        Expect(back.Machine = "Xpert 150" AndAlso back.Left = -1200 AndAlso back.Top = 40 AndAlso back.Width = 1440 AndAlso back.Height = 900 AndAlso back.Maximized AndAlso Not back.SideBySide AndAlso back.DetailsOpen AndAlso back.LastFolder = window.LastFolder AndAlso back.HasBounds, "Akna seaded edasi-tagasi")
         Dim broken = BendWindowSettings.Parse("width=abc" & vbLf & "jama" & vbLf & "=5")
         Expect(Not broken.HasBounds AndAlso broken.SideBySide AndAlso broken.LastFolder = "", "Akna seaded: vigane fail annab vaikeväärtused")
         Dim settingsFile = Path.Combine(folder, "aken", "painde-aken.txt")

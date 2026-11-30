@@ -21,6 +21,8 @@ Namespace Bending
         Public Property Note As String = ""
         ' Paindenurgad (° sirgest; miinus = alla). Nothing = kõik 90° üles (vanad read).
         Public Property Angles As Double()
+        ' Painutuspink, millel tulemus saadi; "" = vana rida, kehtib kõigile pinkidele.
+        Public Property Machine As String = ""
 
         Public Function BendAngles() As Double()
             If Angles IsNot Nothing AndAlso Angles.Length = Segments.Length - 1 Then Return Angles.Select(Function(a) Math.Abs(a)).ToArray()
@@ -42,13 +44,14 @@ Namespace Bending
 
         Friend Function Matches(setup As BendSetup) As Boolean
             Return String.Equals(Material, setup.Material.Name, StringComparison.OrdinalIgnoreCase) AndAlso BystronicData.Same(Thickness, setup.Thickness, 0.001) AndAlso
-                BystronicData.Same(DieWidth, setup.Die.OpeningWidth) AndAlso BystronicData.Same(PunchRadius, setup.Punch.Radius)
+                BystronicData.Same(DieWidth, setup.Die.OpeningWidth) AndAlso BystronicData.Same(PunchRadius, setup.Punch.Radius) AndAlso
+                (Machine = "" OrElse String.Equals(Machine, If(setup.Machine, ""), StringComparison.OrdinalIgnoreCase))
         End Function
     End Class
 
     Public Class VerifiedBends
         Public Const FileName As String = "kinnitatud.csv"
-        Public Const Header As String = "kuupaev;materjal;paksus;v_ava;matriitsi_raadius;templi_raadius;matriits;tempel;mootmine;servad;pinnalaotus;kes;markus;nurgad"
+        Public Const Header As String = "kuupaev;materjal;paksus;v_ava;matriitsi_raadius;templi_raadius;matriits;tempel;mootmine;servad;pinnalaotus;kes;markus;nurgad;pink"
 
         Public ReadOnly Property Records As New List(Of VerifiedRecord)
         Public ReadOnly Property Problems As New List(Of String)
@@ -133,6 +136,7 @@ Namespace Bending
                 record.Angles = f(13).Split(New Char() {"|"c, " "c}, StringSplitOptions.RemoveEmptyEntries).Select(Function(a) Num(a, "nurk")).ToArray()
                 If record.Angles.Length <> record.Segments.Length - 1 OrElse record.Angles.Any(Function(a) Math.Abs(a) < 1 OrElse Math.Abs(a) > 179) Then Throw New FormatException("nurki peab olema üks vähem kui ääri, igaüks 1…179°")
             End If
+            If f.Count > 14 Then record.Machine = f(14).Trim()
             Return record
         End Function
 
@@ -143,7 +147,7 @@ Namespace Bending
                 record.DieRadius.ToString("0.###", inv), record.PunchRadius.ToString("0.###", inv), Quote(record.DieName), Quote(record.PunchName),
                 If(record.Mode = DimensionMode.Inner, "sise", "valis"), String.Join("|", record.Segments.Select(Function(s) s.ToString("0.###", inv))),
                 record.FlatLength.ToString("0.###", inv), Quote(record.Who), Quote(record.Note),
-                If(record.Angles Is Nothing, "", String.Join("|", record.Angles.Select(Function(a) a.ToString("0.###", inv))))})
+                If(record.Angles Is Nothing, "", String.Join("|", record.Angles.Select(Function(a) a.ToString("0.###", inv)))), Quote(record.Machine)})
         End Function
 
         ' Lisab rea faili lõppu (loob kausta ja päise, kui puuduvad).

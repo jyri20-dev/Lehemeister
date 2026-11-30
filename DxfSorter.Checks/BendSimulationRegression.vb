@@ -234,6 +234,10 @@ Friend Module BendSimulationRegression
         ' Mõlemad ääred 700: kumbagi pidi ei mahu → võimatu, põhjus tagapiire.
         Dim wide = BendSimulation.FindOrder(Make(New Double() {700, 700}, New Boolean() {True}, Straight), set1)
         Expect(Not wide.Feasible AndAlso wide.Order.Length = 0 AndAlso wide.Failures.Count = 1 AndAlso wide.Failures(0).Kind = SimFailureKind.GaugeOutOfRange AndAlso wide.Message.Contains("ei saa ühtegi painet teha"), "L 700/700: " & wide.Message)
+        ' Tagapiirde 600 mm on oletus: selline takistus märgitakse oletuslikuks; päris kokkupõrge templiga mitte.
+        Expect(BendSimulation.RestsOnAssumptions(wide) AndAlso wide.Failures(0).Assumed AndAlso Not BendSimulation.RestsOnAssumptions(longPlan) AndAlso Not BendSimulation.RestsOnAssumptions(Nothing), "Oletuslik takistus: tagapiire")
+        Dim realBlock = BendSimulation.FindOrder(Make(New Double() {100, 30, 100}, New Boolean() {True, True}, Straight), set1)
+        Expect(Not realBlock.Feasible AndAlso Not BendSimulation.RestsOnAssumptions(realBlock), "U 100/30/100 on päris takistus: " & realBlock.Message)
         ' Vähim äär V/(2·cos(β/2)): V16 ja 90° → 11,31 mm. Äär 8 mm on liiga lühike, 12 mm piisab.
         Dim shortL = BendSimulation.FindOrder(Make(New Double() {50, 8}, New Boolean() {True}, Straight), set1)
         Expect(Not shortL.Feasible AndAlso shortL.Failures(0).Kind = SimFailureKind.FlangeTooShort AndAlso shortL.Failures(0).Text.Contains("11,3"), "L 50/8: " & shortL.Message)

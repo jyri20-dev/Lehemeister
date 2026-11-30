@@ -1486,10 +1486,18 @@ Friend Class BendCheckForm
                 simIndex = simPlan.Steps.Count - 1
                 simFraction = 1
             Else
-                simLabel.Text = "Simulatsioon: " & simPlan.Message
-                simLabel.ForeColor = Color.Firebrick
-                simState = SimulationState.Infeasible
-                simNote = simPlan.Message
+                If BendSimulation.RestsOnAssumptions(simPlan) Then
+                    ' Takistab ainult oletuslik pingimõõt (tagapiirde ulatus 600 mm või tala/laua laius 100 mm): ei ole kindel keeld.
+                    simLabel.Text = "Simulatsioon (oletuslik pingimõõt, mõõda pingilt): " & simPlan.Message
+                    simLabel.ForeColor = Color.DarkOrange
+                    simState = SimulationState.NotRun
+                    simNote = "simulatsioon peatus oletusliku pingimõõdu taga: tagapiirde ulatus 600 mm või tala/laua laius 100 mm on mõõtmata"
+                Else
+                    simLabel.Text = "Simulatsioon: " & simPlan.Message
+                    simLabel.ForeColor = Color.Firebrick
+                    simState = SimulationState.Infeasible
+                    simNote = simPlan.Message
+                End If
                 simIndex = simPlan.Steps.Count
                 simFraction = 1
             End If

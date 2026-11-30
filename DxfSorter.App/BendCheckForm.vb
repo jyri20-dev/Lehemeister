@@ -34,6 +34,18 @@ Friend Class BendCheckForm
     Private ReadOnly closeButton As New Button With {.Text = "Sulge", .AutoSize = True, .DialogResult = DialogResult.Cancel}
     Private ReadOnly canvas3D As New Bend3DCanvas With {.Dock = DockStyle.Fill}
     Private ReadOnly flatCanvas As New BendFlatCanvas With {.Dock = DockStyle.Fill}
+    Private ReadOnly simCanvas As New BendSimCanvas With {.Dock = DockStyle.Fill, .Visible = False}
+    Private ReadOnly simLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(400, 0), .Margin = New Padding(0, 0, 0, 4)}
+    Private ReadOnly simPanel As New FlowLayoutPanel With {.AutoSize = True, .Visible = False, .Margin = New Padding(12, 0, 0, 0)}
+    Private ReadOnly simPrevButton As New Button With {.Text = "◀", .AutoSize = True}
+    Private ReadOnly simPlayButton As New Button With {.Text = "▶ Esita", .AutoSize = True}
+    Private ReadOnly simNextButton As New Button With {.Text = "▶|", .AutoSize = True}
+    Private ReadOnly simTimer As New System.Windows.Forms.Timer With {.Interval = 40}
+    Private toolContours As BendTools
+    Private simTools As BendToolSet
+    Private simPlan As SimulationResult
+    Private simIndex As Integer
+    Private simFraction As Double = 1
     Private ReadOnly recalcTimer As New System.Windows.Forms.Timer With {.Interval = 300}
 
     Private ReadOnly userFolder As String = BystronicData.DefaultFolder()
@@ -115,6 +127,7 @@ Friend Class BendCheckForm
         settings.Controls.Add(Row("Faili nimi:", nameBox))
         settings.Controls.Add(resultLabel)
         settings.Controls.Add(machineLabel)
+        settings.Controls.Add(simLabel)
         settings.Controls.Add(detailLabel)
         settings.Controls.Add(warningLabel)
         Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .Margin = New Padding(0, 10, 0, 0)}
@@ -132,15 +145,21 @@ Friend Class BendCheckForm
         Dim viewButtons As New FlowLayoutPanel With {.AutoSize = True}
         Dim sideViewButton As New Button With {.Text = "Külgvaade", .AutoSize = True}
         Dim isoViewButton As New Button With {.Text = "3D-vaade", .AutoSize = True}
-        viewButtons.Controls.Add(isoViewButton) : viewButtons.Controls.Add(sideViewButton)
+        Dim simViewButton As New Button With {.Text = "Simulatsioon", .AutoSize = True}
+        viewButtons.Controls.Add(isoViewButton) : viewButtons.Controls.Add(sideViewButton) : viewButtons.Controls.Add(simViewButton)
+        simPanel.Controls.Add(simPrevButton) : simPanel.Controls.Add(simPlayButton) : simPanel.Controls.Add(simNextButton)
+        viewButtons.Controls.Add(simPanel)
         views.Controls.Add(viewButtons, 0, 0)
-        views.Controls.Add(canvas3D, 0, 1)
+        Dim mainView As New Panel With {.Dock = DockStyle.Fill}
+        mainView.Controls.Add(canvas3D) : mainView.Controls.Add(simCanvas)
+        views.Controls.Add(mainView, 0, 1)
         views.Controls.Add(flatCanvas, 0, 2)
         layout.Controls.Add(views, 1, 1)
         Controls.Add(layout)
         AppTheme.Apply(Me)
         resultLabel.Font = New Font("Segoe UI", 16, FontStyle.Bold)
         machineLabel.Font = New Font("Segoe UI", 10, FontStyle.Bold)
+        simLabel.Font = New Font("Segoe UI", 9, FontStyle.Bold)
         canvas3D.BackColor = Color.White
         flatCanvas.BackColor = Color.White
         ' AppTheme seab tabelile terve rea valiku; sisestuseks on vaja lahtri valikut.
@@ -148,8 +167,20 @@ Friend Class BendCheckForm
         flangeGrid.ReadOnly = False
         flangeGrid.Columns("Nr").ReadOnly = True : flangeGrid.Columns("Mahaarv").ReadOnly = True : flangeGrid.Columns("Allikas").ReadOnly = True
         SetRows(New Double() {50, 90, 100, 90, 50})
-        AddHandler sideViewButton.Click, Sub() canvas3D.SetView(0, 0)
-        AddHandler isoViewButton.Click, Sub() canvas3D.SetView(-35, 25)
+        AddHandler sideViewButton.Click, Sub()
+                                             ShowSimulationView(False)
+                                             canvas3D.SetView(0, 0)
+                                         End Sub
+        AddHandler isoViewButton.Click, Sub()
+                                            ShowSimulationView(False)
+                                            canvas3D.SetView(-35, 25)
+                                        End Sub
+        AddHandler simViewButton.Click, Sub() ShowSimulationView(True)
+        AddHandler simPrevButton.Click, Sub() StepSimulation(-1)
+        AddHandler simNextButton.Click, Sub() StepSimulation(1)
+        AddHandler simPlayButton.Click, Sub() PlaySimulation()
+        AddHandler simTimer.Tick, Sub() AdvanceSimulation()
+        AddHandler FormClosed, Sub() simTimer.Stop()
         AddHandler addRowButton.Click, Sub() AddFlangeRow()
         AddHandler removeRowButton.Click, Sub() RemoveFlangeRow()
         AddHandler flangeGrid.CellValueChanged, Sub(sender, e)
@@ -416,6 +447,7 @@ Friend Class BendCheckForm
             canvas3D.Display(BendGeometry.BuildMesh(BendGeometry.BuildProfile(current), CDbl(partWidthBox.Value)))
             flatCanvas.Display(current, CDbl(partWidthBox.Value))
             HighlightCurrent()
+            Simulate(setup)
             exportButton.Enabled = True
             verifyButton.Enabled = True
         Catch ex As FormatException
@@ -435,6 +467,152 @@ Friend Class BendCheckForm
         ShowRowResults(Nothing)
         canvas3D.Display(Nothing)
         flatCanvas.Display(Nothing, 0)
+        ClearSimulation("")
+    End Sub
+
+    ' ---- Simulatsioon: painutusjärjekord ja kokkupõrked tööriistadega (DxfSorter.Core/Bending/BendSimulation) ----
+
+    Private Sub ClearSimulation(message As String)
+        simTimer.Stop()
+        simPlayButton.Text = "▶ Esita"
+        simPlan = Nothing
+        simTools = Nothing
+        simLabel.Text = message
+        simLabel.ForeColor = Color.Gray
+        simCanvas.Display(Nothing, message)
+    End Sub
+
+    Private Sub Simulate(setup As BendSetup)
+        Try
+            If current.BendCount = 0 Then
+                ClearSimulation("")
+                Return
+            End If
+            If current.BendCount > BendSimulation.MaxBends Then
+                ClearSimulation("Simulatsioon: kuni " & BendSimulation.MaxBends.ToString() & " painet.")
+                Return
+            End If
+            If toolContours Is Nothing Then toolContours = BendTools.LoadEmbedded()
+            If toolContours.FindDie(setup.Die.Name) Is Nothing OrElse toolContours.FindPunch(setup.Punch.Name) Is Nothing Then
+                ' Oma kaustast laetud tööriist: kontuur võetakse samast kaustast.
+                If Directory.Exists(userFolder) Then toolContours = BendTools.LoadFolder(userFolder)
+            End If
+            If toolContours.FindDie(setup.Die.Name) Is Nothing OrElse toolContours.FindPunch(setup.Punch.Name) Is Nothing Then
+                ClearSimulation("Simulatsioon: selle tööriista kontuuri ei ole andmetes.")
+                Return
+            End If
+            simTimer.Stop()
+            simPlayButton.Text = "▶ Esita"
+            simTools = toolContours.ToolSet(setup.Die.Name, setup.Punch.Name)
+            simPlan = BendSimulation.FindOrder(current, simTools)
+            If simPlan.Feasible Then
+                Dim moves = New List(Of String)
+                If simPlan.Flips > 0 Then moves.Add(simPlan.Flips.ToString() & " ümberpööramist")
+                If simPlan.Turns > 0 Then moves.Add(simPlan.Turns.ToString() & " otsa vahetust")
+                simLabel.Text = "Painutusjärjekord: " & String.Join(" → ", simPlan.Order.Select(Function(b) (b + 1).ToString())) & If(moves.Count > 0, " (" & String.Join(", ", moves) & ")", "") & " — kokkupõrkeid ei ole."
+                simLabel.ForeColor = Color.ForestGreen
+                simIndex = simPlan.Steps.Count - 1
+                simFraction = 1
+            Else
+                simLabel.Text = "EI SAA PAINUTADA (simulatsioon): " & simPlan.Message
+                simLabel.ForeColor = Color.Firebrick
+                simIndex = simPlan.Steps.Count
+                simFraction = 1
+            End If
+            DrawSimulation()
+        Catch ex As Exception
+            ClearSimulation("Simulatsiooni ei saanud teha: " & ex.Message)
+            Diagnostics.Record("Painde kontroll: simulatsioon", ex)
+        End Try
+    End Sub
+
+    Private Sub DrawSimulation()
+        If simPlan Is Nothing OrElse simTools Is Nothing OrElse current Is Nothing Then Return
+        Try
+            Dim total = simPlan.Steps.Count
+            If simIndex >= total AndAlso simPlan.Failures.Count > 0 Then
+                ' Teostamatu: näita esimest paindet, mida teha ei saa, kokkupõrke nurga juures.
+                Dim failure = simPlan.Failures(0)
+                Dim order = simPlan.Order.Concat(New Integer() {failure.BendIndex}).Concat(Enumerable.Range(0, current.BendCount).Where(Function(b) b <> failure.BendIndex AndAlso Not simPlan.Order.Contains(b))).ToList()
+                Dim full = Math.Max(current.Angles(failure.BendIndex), 0.001)
+                Dim view = BendSimulation.Frame(current, simTools, order, simPlan.Order.Length, Math.Min(Math.Max(failure.Angle, 0) / full, 1))
+                simCanvas.Display(view, failure.Text)
+                Return
+            End If
+            If total = 0 Then
+                simCanvas.Display(Nothing, simPlan.Message)
+                Return
+            End If
+            Dim index = Math.Min(Math.Max(simIndex, 0), total - 1)
+            Dim planned = simPlan.Steps(index)
+            Dim stepText = "Samm " & (index + 1).ToString() & "/" & total.ToString() & ": paine " & (planned.BendIndex + 1).ToString() & ", " & Fmt(planned.Angle * simFraction) & "° / " & Fmt(planned.Angle) & "°, tagapiire " & planned.GaugeDistance.ToString("0.0", CultureInfo.CurrentCulture) & " mm" &
+                If(planned.FlipNeeded, " — enne pööra detail ümber", "") & If(planned.TurnNeeded, " — enne vaheta otsad", "")
+            simCanvas.Display(BendSimulation.Frame(current, simTools, simPlan, index, simFraction), stepText)
+            canvas3D.Highlight(planned.BendIndex)
+            flatCanvas.Highlight(planned.BendIndex)
+        Catch ex As Exception
+            simCanvas.Display(Nothing, "Simulatsiooni kaadrit ei saanud joonistada: " & ex.Message)
+        End Try
+    End Sub
+
+    Private Sub ShowSimulationView(showSimulation As Boolean)
+        simCanvas.Visible = showSimulation
+        canvas3D.Visible = Not showSimulation
+        simPanel.Visible = showSimulation
+        If Not showSimulation Then
+            simTimer.Stop()
+            simPlayButton.Text = "▶ Esita"
+        Else
+            DrawSimulation()
+        End If
+    End Sub
+
+    Private Sub StepSimulation(delta As Integer)
+        If simPlan Is Nothing OrElse simPlan.Steps.Count = 0 Then Return
+        simTimer.Stop()
+        simPlayButton.Text = "▶ Esita"
+        Dim last = simPlan.Steps.Count - If(simPlan.Feasible, 1, 0)
+        simIndex = Math.Min(Math.Max(simIndex + delta, 0), last)
+        simFraction = 1
+        DrawSimulation()
+    End Sub
+
+    Private Sub PlaySimulation()
+        If simPlan Is Nothing OrElse simPlan.Steps.Count = 0 Then Return
+        If simTimer.Enabled Then
+            simTimer.Stop()
+            simPlayButton.Text = "▶ Esita"
+            Return
+        End If
+        simIndex = 0
+        simFraction = 0
+        simPlayButton.Text = "■ Peata"
+        simTimer.Start()
+        DrawSimulation()
+    End Sub
+
+    Private Sub AdvanceSimulation()
+        If simPlan Is Nothing OrElse simPlan.Steps.Count = 0 Then
+            simTimer.Stop()
+            Return
+        End If
+        simFraction += 0.04
+        If simFraction >= 1.3 Then
+            ' Lühike paus lõppnurgas, siis järgmine samm.
+            If simIndex >= simPlan.Steps.Count - 1 Then
+                simFraction = 1
+                simTimer.Stop()
+                simPlayButton.Text = "▶ Esita"
+                If Not simPlan.Feasible Then simIndex = simPlan.Steps.Count
+            Else
+                simIndex += 1
+                simFraction = 0
+            End If
+        End If
+        Dim shown = simFraction
+        simFraction = Math.Min(simFraction, 1)
+        DrawSimulation()
+        simFraction = shown
     End Sub
 
     Private Sub ExportDxf(sender As Object, e As EventArgs)

@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.10.0/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.10.1/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -401,3 +401,9 @@ Kontroll: `StepRegression` (sammud, vaba servaga kaar kasutaja failidel käsitsi
 - **Menüü Abi:** andmekaust ja logid.
 
 Kontroll: `BendRegression` (oleku otsus `BendStatus`). Ülesande #5 ülejäänud punktid (klaviatuur ja Excelist kleepimine, valiku sidumine vaadete vahel, tööriistapaaride soovitus, paindeprotokoll, avaleht, skaleeringu suitsutest) on tegemata.
+
+## Versioon 1.10.1: Painde kontroll — tabel kohe detaili all, parandatud paigutus ja vale kokkupõrke teade
+
+- **Järjekord vasakul:** 1. Detail → 2. Painded (tabel kohe sisendi all) → 3. Seadistus → Arvutuse üksikasjad. Tabel on täpselt ridade kõrgune (3–10 rida), päised on ühel real, sisendinupud mahuvad ära.
+- **Simulatsioon:** ülepainutust ei simuleerita teravamaks, kui templi nurk lubab. Enne andis 85° tempel (nt P02R-175) väikese V-ga iga 90° painde kohta vale teate „põrkab templiga 93° juures“.
+- Simulatsiooni põhjust ei korrata alumisel ribal kaks korda.

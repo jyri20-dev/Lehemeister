@@ -111,6 +111,8 @@ Namespace Bending
 
     Public Module BendSimulation
         Public Const OverbendDegrees As Double = 3
+        ' Varu templi nurgast (°), kuni milleni ülepainutust simuleeritakse.
+        Public Const ToolAngleMargin As Double = 3
         Public Const MaxStepDegrees As Double = 3
         Public Const MaxBends As Integer = 10
         ' Väiksem läbitung kui see (mm) on puudutus, mitte kokkupõrge.
@@ -248,8 +250,13 @@ Namespace Bending
         End Function
 
         ' Lõppnurk koos ülepainutusega (° sirgest).
-        Private Function SweepTarget(result As FlatResult, bend As Integer) As Double
-            Return Math.Min(result.Angles(bend) + OverbendDegrees, 178)
+        ' Ülepainutus ei lähe teravamaks, kui tempel lubab (MinBendAngle = templi nurk): 85° templiga 90° painet tehes toetub leht templi
+        ' küljele juba enne 3° ülepainutust ja see ei ole kokkupõrge. Varu ToolAngleMargin hoiab puutekontakti kontrollist väljas.
+        Private Function SweepTarget(result As FlatResult, bend As Integer, tools As BendToolSet) As Double
+            Dim target = Math.Min(result.Angles(bend) + OverbendDegrees, 178)
+            Dim punchAngle = If(tools Is Nothing OrElse tools.Punch Is Nothing, Double.NaN, tools.Punch.MinBendAngle)
+            If Not Double.IsNaN(punchAngle) AndAlso punchAngle > 0 Then target = Math.Max(result.Angles(bend), Math.Min(target, 180 - punchAngle - ToolAngleMargin))
+            Return target
         End Function
 
         Private Function DoneMask(result As FlatResult, doneBends As IEnumerable(Of Integer)) As Integer
@@ -308,7 +315,7 @@ Namespace Bending
                 Return check
             End If
 
-            Dim target = SweepTarget(result, bend)
+            Dim target = SweepTarget(result, bend, tools)
             Dim steps = Math.Max(1, CInt(Math.Ceiling(target / MaxStepDegrees)))
             For k = 0 To steps
                 Dim angle = target * k / steps

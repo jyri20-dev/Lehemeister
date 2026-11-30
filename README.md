@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.3/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.4/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -438,6 +438,13 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 
 - Sirgelt mõõdetud ja x-ga rea lahtris on arvutatud pikkus sulgudes sisestatud väärtuse järel, nt `20 (23,09)` või `x (134,18)`. Muutmise ajal on lahtris ainult sisestatud väärtus.
 - Tabeli päised on lühemad (Sirge, Nurk, Maha), et need 7 veeruga ära mahuksid; täisnimi on päise kohtspikris.
+
+## Versioon 1.12.4: Painde kontroll — siseraadiuse muutmine valib tööriista
+
+- Painde sildil klõpsates saab nurga kõrval eraldi muuta ka **siseraadiust**. Raadiust ei määrata vabalt: selle annavad matriitsi V ja templi raadius. Programm valib soovitud raadiusele lähima matriitsi ja templi (`BendAdvisor.ForRadius`) ning ütleb, mis vahetus ja mis raadius tegelikult tuleb.
+- Eelistus: praegune paar jääb, kui raadius juba klapib (±0,05 mm); muidu sama matriits teise templiga, siis tabelis olev paar, siis V lähim 8 × paksusele. V on 5…14 × paksus või tabelis olev; valtsimistööriistu (R900) ei pakuta.
+- Raadiustempel peab matriitsi mahtuma: V ≥ 2 × (templi raadius + paksus). See on rusikareegel, mitte Bystronicu andmetest.
+- Kõik painded tehakse sama tööriistaga, seega on raadius kõigil painetel sama. Kui täpset raadiust ei saa, näidatakse lähim võimalik.
 
 ## Versioon 1.12.3: Painde kontroll — mõõdusildid 3D- ja külgvaates
 

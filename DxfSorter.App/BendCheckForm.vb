@@ -994,6 +994,14 @@ Friend Class BendCheckForm
             Dim panel As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Padding = New Padding(14)}
             panel.Controls.Add(note)
             panel.Controls.Add(valueBox)
+            ' Paindel saab eraldi muuta ka siseraadiust: programm valib selle järgi matriitsi ja templi.
+            Dim radiusBefore = If(onBend AndAlso current IsNot Nothing, Fmt(current.InnerRadius), "")
+            Dim radiusBox As New TextBox With {.Width = 140, .Text = radiusBefore}
+            If onBend Then
+                panel.Controls.Add(New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Tag = "muted", .Margin = New Padding(3, 10, 3, 0),
+                    .Text = "Siseraadius (mm). Raadiuse määravad tööriistad: muutmisel valib programm sobiva matriitsi ja templi. Kõik painded tehakse sama tööriistaga, seega on raadius kõigil sama."})
+                panel.Controls.Add(radiusBox)
+            End If
             panel.Controls.Add(lockBox)
             Dim editButtons As New FlowLayoutPanel With {.AutoSize = True}
             editButtons.Controls.Add(saveButton) : editButtons.Controls.Add(cancelEdit)
@@ -1006,6 +1014,8 @@ Friend Class BendCheckForm
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             canvas3D.SetLocked(onBend, elementIndex, lockBox.Checked)
             Dim after = valueBox.Text.Trim()
+            Dim radiusAfter = radiusBox.Text.Trim()
+            If onBend AndAlso radiusAfter <> radiusBefore AndAlso radiusAfter.Length > 0 Then ApplyRadius(radiusAfter)
             If Not lockBox.Checked OrElse after = before Then Return
             Dim problem = If(onBend, BendInput.CheckAngle(after), If(BendSolver.IsUnknown(after), Nothing, BendInput.CheckLength(after)))
             If problem IsNot Nothing Then
@@ -1016,6 +1026,38 @@ Friend Class BendCheckForm
             ' Lahtri muutmine käivitab sama tee mis käsitsi sisestus: STEP suletakse, tabel märgitakse muudetuks, arvutus uueneb.
             gridRow.Cells(columnName).Value = after
         End Using
+    End Sub
+
+    ' Soovitud siseraadius → matriits ja tempel. Raadiust ei saa vabalt määrata: selle annavad V ja templi raadius, seega valitakse
+    ' lähim paar ja öeldakse, mis vahetus ning mis raadius tegelikult tuleb.
+    Private Sub ApplyRadius(text As String)
+        Dim target As Double
+        If Not BendInput.TryNumber(text, target) OrElse Not (target > 0) Then
+            MessageBox.Show(Me, "Siseraadius '" & text & "' ei ole nullist suurem arv.", "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+        Dim dieNow = TryCast(dieBox.SelectedItem, DieChoice), punchNow = TryCast(punchBox.SelectedItem, PunchChoice)
+        Dim choice = BendAdvisor.ForRadius(bystronic, SelectedMaterial(), Thickness(), target, If(dieNow Is Nothing, Nothing, dieNow.Tool), If(punchNow Is Nothing, Nothing, punchNow.Tool))
+        If choice Is Nothing Then
+            MessageBox.Show(Me, "Selle materjali ja paksusega ei leidnud tööriistapaari. Vali materjal ja paksus.", "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+        If choice.DieChanged Then
+            Dim dieItem = dieBox.Items.OfType(Of DieChoice)().FirstOrDefault(Function(c) c.Tool.Name = choice.Die.Name)
+            If dieItem IsNot Nothing Then dieBox.SelectedItem = dieItem
+        End If
+        ' Tempel valitakse alati uuesti: matriitsi vahetus täidab templite loendi uuesti ja võib valiku muuta.
+        Dim punchItem = punchBox.Items.OfType(Of PunchChoice)().FirstOrDefault(Function(c) c.Tool.Name = choice.Punch.Name)
+        If punchItem IsNot Nothing Then punchBox.SelectedItem = punchItem
+        Schedule()
+        Dim changes As New List(Of String)
+        If choice.DieChanged Then changes.Add("matriits → " & choice.Die.Name.Trim())
+        If choice.PunchChanged Then changes.Add("tempel → " & choice.Punch.Name.Trim())
+        Dim message = If(changes.Count = 0, "Tööriistad jäid samaks.", "Tööriist vahetatud: " & String.Join(", ", changes) & ".") & Environment.NewLine &
+            "Siseraadius: " & Fmt(choice.Radius) & " mm." &
+            If(choice.Exact, "", Environment.NewLine & "Täpselt " & Fmt(target) & " mm ei saa: see on meie tööriistadega lähim võimalik (raadiuse annab matriitsi V ja templi raadius).") &
+            If(choice.InTable OrElse changes.Count = 0, "", Environment.NewLine & "Seda paari Bystronicu tabelis ei ole: mahaarvamine on arvutatud, mitte tabelist. Kontrolli proovipaindega.")
+        MessageBox.Show(Me, message, "Painde kontroll", MessageBoxButtons.OK, If(choice.Exact, MessageBoxIcon.Information, MessageBoxIcon.Warning))
     End Sub
 
     Private Sub SelectRow(rowIndex As Integer)

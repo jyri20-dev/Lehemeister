@@ -136,6 +136,18 @@ Namespace Bending
         Public Property Note As String = ""
     End Class
 
+    ' Soovitud siseraadiusele lähim matriitsi ja templi paar.
+    Public Class RadiusChoice
+        Public Property Die As DieTool
+        Public Property Punch As PunchTool
+        Public Property Radius As Double
+        Public Property InTable As Boolean
+        Public Property DieChanged As Boolean
+        Public Property PunchChanged As Boolean
+        ' True: saadud raadius erineb soovitust alla 0,05 mm.
+        Public Property Exact As Boolean
+    End Class
+
     ' Sobivad matriitsi ja templi paarid Bystronicu piirangute järgi (pink 320 t / 4100 mm, tööriista lubatud koormus ja väikseim nurk).
     ' Järjestus: tabelis olev paar enne, siis V lähim 8 × paksusele, siis suurem koormuse varu. Valtsimistööriistad (R900) jäetakse välja.
     Public Module BendAdvisor
@@ -175,6 +187,48 @@ Namespace Bending
                 If picked.Count >= maxCount Then Exit For
             Next
             Return picked
+        End Function
+
+        ' Siseraadius, mille arvutus selle paariga annab (õhkpainutus: loomulik raadius V järgi, kuid mitte alla templi raadiuse; tabeli reeglid kaasa arvatud).
+        Public Function RadiusOf(material As BendMaterial, thickness As Double, die As DieTool, punch As PunchTool) As Double
+            If material Is Nothing OrElse die Is Nothing OrElse punch Is Nothing OrElse Not (thickness > 0) Then Return Double.NaN
+            Dim setup As New BendSetup With {.Material = material, .Thickness = thickness, .Die = die, .Punch = punch}
+            Dim probe = New BendFlange() {New BendFlange With {.Length = 500}, New BendFlange With {.Length = 500}}
+            Try
+                If BendCalculator.Validate(probe, setup) IsNot Nothing Then Return Double.NaN
+                Return BendCalculator.Calculate(probe, DimensionMode.Outer, setup).InnerRadius
+            Catch ex As FormatException
+                Return Double.NaN
+            End Try
+        End Function
+
+        ' Tööriistad soovitud siseraadiuse järgi. Praegune paar jääb, kui see juba annab soovitud raadiuse (±0,05 mm).
+        ' Muidu valitakse lähima raadiusega paar; võrdsete seast eelistatakse: sama matriits (vahetub ainult tempel), tabelis olev paar,
+        ' V lähim 8 × paksusele. Mõistlik V on 5…14 × paksus või tabelis olev V; valtsimistööriistu (R900) ei pakuta.
+        ' Raadiustempel peab matriitsi mahtuma: V ≥ 2 × (templi raadius + paksus) (rusikareegel); kitsamat paari pakutakse ainult siis, kui muud ei ole.
+        ' Nothing, kui ühtegi paari ei saa arvutada.
+        Public Function ForRadius(data As BystronicData, material As BendMaterial, thickness As Double, target As Double, currentDie As DieTool, currentPunch As PunchTool) As RadiusChoice
+            If data Is Nothing OrElse material Is Nothing OrElse Not (thickness > 0) OrElse Not (target > 0) Then Return Nothing
+            Dim nowRadius = RadiusOf(material, thickness, currentDie, currentPunch)
+            If Not Double.IsNaN(nowRadius) AndAlso Math.Abs(nowRadius - target) < 0.05 Then
+                Return New RadiusChoice With {.Die = currentDie, .Punch = currentPunch, .Radius = nowRadius, .Exact = True}
+            End If
+            Dim found As New List(Of RadiusChoice)
+            For Each die In data.Dies
+                Dim dieInTable = material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, thickness, 0.001))
+                If Not dieInTable AndAlso (die.OpeningWidth < 5 * thickness OrElse die.OpeningWidth > 14 * thickness) Then Continue For
+                For Each punch In data.Punches
+                    If punch.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase) Then Continue For
+                    Dim radius = RadiusOf(material, thickness, die, punch)
+                    If Double.IsNaN(radius) Then Continue For
+                    found.Add(New RadiusChoice With {.Die = die, .Punch = punch, .Radius = radius, .Exact = Math.Abs(radius - target) < 0.05,
+                        .InTable = dieInTable AndAlso material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, thickness, 0.001) AndAlso BystronicData.Same(x.PunchRadius, punch.Radius)),
+                        .DieChanged = currentDie Is Nothing OrElse die.Name <> currentDie.Name, .PunchChanged = currentPunch Is Nothing OrElse punch.Name <> currentPunch.Name})
+                Next
+            Next
+            Return found.OrderBy(Function(c) If(c.Die.OpeningWidth < 2 * (c.Punch.Radius + thickness) - 0.001, 1, 0)).ThenBy(Function(c) Math.Round(Math.Abs(c.Radius - target) / 0.05)).ThenBy(Function(c) If(c.DieChanged, 1, 0)).ThenByDescending(Function(c) c.InTable).
+                ThenBy(Function(c) Math.Abs(c.Die.OpeningWidth - 8 * thickness)).ThenBy(Function(c) If(c.PunchChanged, 1, 0)).ThenBy(Function(c) c.Punch.Radius).
+                ThenBy(Function(c) c.Die.Name, StringComparer.Ordinal).ThenBy(Function(c) c.Punch.Name, StringComparer.Ordinal).FirstOrDefault()
         End Function
     End Module
 

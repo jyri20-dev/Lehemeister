@@ -345,6 +345,25 @@ Friend Module BendRegression
         Expect(Not suggestions.Any(Function(x) x.Die.Name.Trim() = "V50-60" AndAlso x.Punch.Name.StartsWith("P12SR")), "Soovitus ei paku keelatud paari")
         Expect(suggestions.GroupBy(Function(x) x.Die.Name).All(Function(g) g.Count() <= 2), "Soovitus: kuni kaks templit matriitsi kohta")
         Expect(BendAdvisor.Suggest(data, data.Material("S355MC"), 10, Flanges(80, 90, 150, 90, 80), DimensionMode.Outer, 5000).Count = 0, "Soovitus: 5 m paine ei mahu pinki")
+        ' Raadiuse järgi tööriist: praegune paar jääb, kui raadius juba klapib; suurem raadius → sama matriits ja suurema raadiusega tempel;
+        ' väiksem raadius → kitsam matriits; kättesaamatu raadius → lähim, märgitud ebatäpseks; raadiustempel ei tohi olla matriitsist laiem.
+        Dim inox = data.Material("1.4301")
+        Dim die24 = data.Dies.First(Function(d) d.Name.Trim() = "V24-30"), thinPunch = data.Punches.First(Function(p) p.Name.Trim() = "P02R-175")
+        Dim nowRadius = BendAdvisor.RadiusOf(inox, 3, die24, thinPunch)
+        Dim same = BendAdvisor.ForRadius(data, inox, 3, nowRadius, die24, thinPunch)
+        Expect(same IsNot Nothing AndAlso same.Exact AndAlso Not same.DieChanged AndAlso Not same.PunchChanged AndAlso same.Die Is die24, "Raadius: sama raadius ei vaheta tööriista")
+        Dim bigger = BendAdvisor.ForRadius(data, inox, 3, 6, die24, thinPunch)
+        Expect(bigger.Exact AndAlso Not bigger.DieChanged AndAlso bigger.PunchChanged AndAlso Near(bigger.Punch.Radius, 6) AndAlso Near(bigger.Radius, 6), "Raadius 6: sama matriits, tempel R6 (" & bigger.Die.Name & " / " & bigger.Punch.Name & ")")
+        Dim smaller = BendAdvisor.ForRadius(data, inox, 3, 3, die24, thinPunch)
+        Expect(smaller.Exact AndAlso smaller.DieChanged AndAlso smaller.Die.OpeningWidth < 24 AndAlso Near(smaller.Radius, 3), "Raadius 3: kitsam matriits (" & smaller.Die.Name & " / " & smaller.Punch.Name & ")")
+        Dim tiny = BendAdvisor.ForRadius(data, inox, 3, 0.5, die24, thinPunch)
+        Expect(tiny IsNot Nothing AndAlso Not tiny.Exact AndAlso tiny.Radius > 0.5 AndAlso tiny.Radius < nowRadius, "Raadius 0,5: lähim võimalik " & tiny.Radius.ToString(CultureInfo.InvariantCulture))
+        For Each wanted In New Double() {1, 2, 3, 4, 5, 6, 8, 10, 15, 30}
+            Dim choice = BendAdvisor.ForRadius(data, inox, 3, wanted, die24, thinPunch)
+            Expect(choice IsNot Nothing AndAlso choice.Die.OpeningWidth >= 2 * (choice.Punch.Radius + 3) - 0.001 AndAlso Not choice.Punch.Name.StartsWith("R900") AndAlso
+                Near(choice.Radius, BendAdvisor.RadiusOf(inox, 3, choice.Die, choice.Punch)), "Raadius " & wanted.ToString(CultureInfo.InvariantCulture) & ": tempel mahub matriitsi")
+        Next
+        Expect(BendAdvisor.ForRadius(data, inox, 3, 0, die24, thinPunch) Is Nothing AndAlso BendAdvisor.ForRadius(Nothing, inox, 3, 5, die24, thinPunch) Is Nothing AndAlso Double.IsNaN(BendAdvisor.RadiusOf(inox, 3, Nothing, thinPunch)), "Raadius: vigane sisend")
         ' Akna seaded: edasi-tagasi ja vigane fail.
         Dim window As New BendWindowSettings With {.Left = -1200, .Top = 40, .Width = 1440, .Height = 900, .Maximized = True, .SideBySide = False, .DetailsOpen = True, .LastFolder = "C:\Töö\DXF = proov"}
         Dim back = BendWindowSettings.Parse(window.ToText())

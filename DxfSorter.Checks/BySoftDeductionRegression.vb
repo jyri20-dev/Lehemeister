@@ -25,14 +25,14 @@ Friend Module BySoftDeductionRegression
         Public Source As String
     End Class
 
-    ' Mõõdetud 01.12.2026 (main fe32461 sisse ehitatud Bystronicu andmed): allikas → (painded, keskmine |viga| mm painde kohta).
-    ' Kui tabel või valem paraneb, langeta siin taset; kui kasvab, uuri enne, kas BySoft või programm on õige.
+    ' Mõõdetud 01.12.2026 (main fe32461 sisse ehitatud Bystronicu andmed + templid P05SR-155 ja P07SR-155): allikas → (painded,
+    ' keskmine |viga| mm painde kohta). Kui tabel või valem paraneb, langeta siin taset; kui kasvab, uuri enne, kas BySoft või programm on õige.
     Private ReadOnly Baseline As New Dictionary(Of String, (Bends As Integer, Mae As Double)) From {
-        {"TableExact", (2129, 0.285)},
-        {"TableNearTool", (243, 0.503)},
-        {"TableInterpolated", (116, 0.047)},
-        {"GeometricModel", (1852, 0.22)},
-        {"Formula", (855, 0.27)}}
+        {"TableExact", (2340, 0.276)},
+        {"TableNearTool", (259, 0.499)},
+        {"TableInterpolated", (128, 0.044)},
+        {"GeometricModel", (1975, 0.228)},
+        {"Formula", (865, 0.27)}}
 
     Private Const ResourceName As String = "DxfSorter.Checks.bysoft_mahaarvamised.csv"
 

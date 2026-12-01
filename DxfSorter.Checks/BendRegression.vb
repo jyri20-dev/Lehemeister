@@ -27,6 +27,7 @@ Friend Module BendRegression
             DrawingProfile()
             Picking()
             Unknown()
+            ShopRules()
             Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga; nurgad tabeli ridadest ja ridade vahelt, S355MC puutuja-read, templi raadius, jõud, tööriista nurgapiir, 3D ristlõige, võrk ja projektsioon.")
         Finally
             Directory.Delete(folder, True)
@@ -433,6 +434,102 @@ Friend Module BendRegression
     End Function
 
     ' 2D-joonise külgvaatest profiil: Z 23/36/22 sirgete osadega, t 2, r 2 → välismõõdud 27/44/26; peegelvaade ja pealtvaate ümar nurk ei sega.
+    ' ANALYYS 30.11.2026 §3.1 ja §3.0: soovitused töökoja statistika järgi; painutajate reeglid failist (sisse ehitatud + kasutaja fail).
+    Private Sub ShopRules()
+        Dim data = BystronicData.LoadEmbedded()
+        Dim shop = ShopToolStats.LoadEmbedded()
+        Expect(shop.Entries.Count > 100 AndAlso shop.Problems.Count = 0, "Statistika: ridu " & shop.Entries.Count.ToString() & ", vigu " & shop.Problems.Count.ToString())
+        Dim dc01 = data.Material("DC01"), s355 = data.Material("S355MC")
+        Expect(ShopToolStats.Family("DC01") = "teras" AndAlso ShopToolStats.Family("1.4301") = "roostevaba" AndAlso ShopToolStats.Family("AW5754") = "alumiinium" AndAlso ShopToolStats.Family("S355MC") = "kõrgtugev" AndAlso ShopToolStats.Family("DX51D") = "tsingitud", "Materjalipere")
+        Expect(ShopToolStats.ToolKey("V16-85 - BY20132") = "V16-85" AndAlso ShopToolStats.ToolKey(" V50-60  ") = "V50-60", "Tööriista nimi võrdluseks")
+        Dim v16 = data.Dies.First(Function(d) d.Name.Trim() = "V16-85"), v24 = data.Dies.First(Function(d) d.Name.Trim() = "V24-85")
+        Expect(shop.DieShare(dc01, 2, v16) >= 57 AndAlso shop.DieShare(dc01, 3, v16) > shop.DieShare(dc01, 3, v24), "Statistika: 2–3 mm teras V16-85 (" & shop.DieShare(dc01, 2, v16).ToString(CultureInfo.InvariantCulture) & " %)")
+        Expect(Near(ShopToolStats.PreferredOpening(2), 16) AndAlso Near(ShopToolStats.PreferredOpening(3), 18) AndAlso Near(ShopToolStats.PreferredOpening(6), 36), "Siht-V: 8 × t, alates 3 mm 6 × t")
+        ' 3 mm teras: töökoja peamine matriits V16-85 on esimene (reegel 8 × t andis V24) ja märkusel on osakaal.
+        Dim three = BendAdvisor.Suggest(data, dc01, 3, Flanges(60, 90, 60), DimensionMode.Outer, 1000)
+        Expect(three.Count > 0 AndAlso three(0).Die.Name.Trim() = "V16-85" AndAlso three(0).ShopDieShare > 0 AndAlso three(0).Note.StartsWith("töökojas "), "Soovitus 3 mm: " & If(three.Count = 0, "-", three(0).Die.Name & " / " & three(0).Note))
+        For i = 1 To three.Count - 1
+            Expect(three(i - 1).ShopDieShare >= three(i).ShopDieShare - 0.001, "Soovitus: töökoja osakaal järjestab")
+        Next
+        ' Statistikata paksus (7 mm): osakaalu ei ole, järjestus jääb tabeli ja siht-V järgi.
+        Dim seven = BendAdvisor.Suggest(data, dc01, 7, Flanges(80, 90, 80), DimensionMode.Outer, 500)
+        Expect(seven.All(Function(s) s.ShopDieShare = 0 AndAlso Not s.Note.StartsWith("töökojas")), "Soovitus 7 mm: statistikat pole")
+        ' Raadiuse järgi: võrdse raadiuse korral eelistatakse töökoja matriitsi.
+        Dim byRadius = BendAdvisor.ForRadius(data, dc01, 3, 30, Nothing, Nothing)
+        Expect(byRadius IsNot Nothing AndAlso byRadius.ShopDieShare >= 0, "Raadius statistikaga")
+
+        ' Sisse ehitatud reeglid (Painutus INFO).
+        Dim rules = BendRules.LoadEmbedded()
+        Expect(rules.Problems.Count = 0 AndAlso rules.Rules.Count >= 30, "Reeglid: " & rules.Rules.Count.ToString() & " / " & String.Join(" | ", rules.Problems))
+        Dim r3 = rules.OpeningRange(dc01, 3)
+        Expect(r3.HasValue AndAlso Near(r3.Value.Min, 16) AndAlso Near(r3.Value.Optimal, 24) AndAlso Near(r3.Value.Max, 32), "V-vahemik 3 mm")
+        Dim r25 = rules.OpeningRange(dc01, 2.5)
+        Expect(r25.HasValue AndAlso Near(r25.Value.Min, 10) AndAlso Near(r25.Value.Max, 32), "V-vahemik 2,5 mm (ümbritsevad read)")
+        Expect(Not rules.OpeningRange(dc01, 25).HasValue AndAlso Near(rules.MinOuterFlange(dc01, 3), 12) AndAlso Double.IsNaN(rules.MinOuterFlange(dc01, 0.3)), "V-vahemik ja äär tabelist väljas")
+        Expect(BendRules.ToolMatches("V32", "V32-85") AndAlso BendRules.ToolMatches("v32-85", "V32-85 H155") AndAlso Not BendRules.ToolMatches("V3", "V32-85") AndAlso BendRules.ToolMatches("P04R-H250", "P04R-H250 - BY10040"), "Tööriista sobitus")
+        Dim saved = BendRules.Active
+        Try
+            BendRules.Active = rules
+            Dim die32 = data.Dies.First(Function(d) d.Name.Trim() = "V32-85")
+            Dim p10 = data.Punches.First(Function(p) p.Name.Trim() = "P12SR-110-R10"), p05 = data.Punches.First(Function(p) p.Name.Trim() = "P12R-110-R05")
+            ' Keelatud paar: punane märk; soovitus seda ei paku.
+            Dim forbidden As New BendSetup With {.Material = dc01, .Thickness = 6, .Die = die32, .Punch = p10}
+            Dim fv = BendCalculator.CheckMachine(BendCalculator.Calculate(Flanges(100, 90, 100), DimensionMode.Outer, forbidden), forbidden, 500)
+            Expect(Not fv.CanBend AndAlso fv.Problems.Any(Function(p) p.Contains("ei sobi kokku")), "Keelatud paar: " & String.Join(" | ", fv.Problems))
+            Expect(Not BendAdvisor.Suggest(data, dc01, 6, Flanges(100, 90, 100), DimensionMode.Outer, 500, 50).Any(Function(s) s.Die Is die32 AndAlso s.Punch Is p10), "Soovitus ei paku keelatud paari (reegel)")
+            ' Kahtlane paar: märkus, painutada saab.
+            Dim doubtful As New BendSetup With {.Material = dc01, .Thickness = 5, .Die = die32, .Punch = p05}
+            Dim dv = BendCalculator.CheckMachine(BendCalculator.Calculate(Flanges(100, 90, 100), DimensionMode.Outer, doubtful), doubtful, 500)
+            Expect(dv.CanBend AndAlso dv.Notes.Any(Function(n) n.Contains("kahtlane")), "Kahtlane paar: " & String.Join(" | ", dv.Notes))
+            ' PL-parandus: märkus, arvutus ei muutu.
+            Dim p04 = data.Punches.First(Function(p) p.Name.StartsWith("P04R-H250")), v80 = data.Dies.First(Function(d) d.Name.Trim() = "V80-80")
+            Dim corrected As New BendSetup With {.Material = s355, .Thickness = 10, .Die = v80, .Punch = p04}
+            Dim cr = BendCalculator.Calculate(Flanges(150, 90, 300, 90, 150), DimensionMode.Outer, corrected)
+            Dim cv = BendCalculator.CheckMachine(cr, corrected, 500)
+            Expect(cv.Notes.Any(Function(n) n.Contains("PL-parandus") AndAlso n.Contains("11")), "PL-parandus: " & String.Join(" | ", cv.Notes))
+            ' Lühike äär ja V väljaspool vahemikku.
+            Dim shortSetup As New BendSetup With {.Material = dc01, .Thickness = 3, .Die = data.Dies.First(Function(d) d.Name.Trim() = "V50-60"), .Punch = data.Punches.First(Function(p) p.Name.Trim() = "P07R-175")}
+            Dim sv = BendCalculator.CheckMachine(BendCalculator.Calculate(Flanges(40, 90, 100), DimensionMode.Outer, shortSetup), shortSetup, 500)
+            Expect(sv.Notes.Any(Function(n) n.Contains("max V32")), "V üle maksimumi: " & String.Join(" | ", sv.Notes))
+            Dim okSetup As New BendSetup With {.Material = dc01, .Thickness = 3, .Die = v16, .Punch = data.Punches.First(Function(p) p.Name.Trim() = "P05SR-175")}
+            Dim ov = BendCalculator.CheckMachine(BendCalculator.Calculate(Flanges(10, 90, 100), DimensionMode.Outer, okSetup), okSetup, 500)
+            Expect(ov.Notes.Any(Function(n) n.Contains("lühim äär")) AndAlso Not ov.Notes.Any(Function(n) n.Contains("max V") OrElse n.Contains("min V")), "Lühike äär: " & String.Join(" | ", ov.Notes))
+            ' Xpert 320: pikk U-profiil laia sisemõõduga → poolitada; Xpert 150 valitud → reegel ei kehti.
+            Dim wide As New BendSetup With {.Material = dc01, .Thickness = 3, .Die = v16, .Punch = okSetup.Punch, .Machine = "Xpert 320"}
+            Dim wideResult = BendCalculator.Calculate(Flanges(100, 90, 500, 90, 100), DimensionMode.Outer, wide)
+            Expect(BendCalculator.CheckMachine(wideResult, wide, 3800).Notes.Any(Function(n) n.Contains("poolitada")), "Xpert 320 poolitamine")
+            wide.Machine = "Xpert 150"
+            Expect(Not BendCalculator.CheckMachine(wideResult, wide, 3800).Notes.Any(Function(n) n.Contains("poolitada")), "Xpert 150: pingi reegel ei kehti")
+            Dim deep As New BendSetup With {.Material = dc01, .Thickness = 3, .Die = v16, .Punch = okSetup.Punch}
+            Expect(BendCalculator.CheckMachine(BendCalculator.Calculate(Flanges(1200, 90, 1200), DimensionMode.Outer, deep), deep, 500).Notes.Any(Function(n) n.Contains("piirajad")), "Sisesügavus üle piirajate")
+        Finally
+            BendRules.Active = saved
+        End Try
+
+        ' Kasutaja fail: vigased read → hoiatused; failis olev tüüp asendab sisse ehitatud, puuduvad tüübid jäävad.
+        Dim user = Path.Combine(folder, "reeglid-kasutaja")
+        Dim sharedDir = Path.Combine(folder, "reeglid-yhine")
+        Directory.CreateDirectory(user)
+        Directory.CreateDirectory(sharedDir)
+        Expect(BendRules.FindFile(user) = "" AndAlso BendRules.LoadDefault(user).Origin = "programmi sisse ehitatud", "Reeglifaili pole: sisse ehitatud")
+        File.WriteAllText(Path.Combine(sharedDir, BendRules.FileName), BendRules.Header & vbLf & "# märkus" & vbLf & "V;;3;;;;V20;V24;V40;" & vbLf & "jama;;;;;;;;;" & vbLf & "V;;abc;;;;1;2;3;" & vbLf & "keelatud;;6;V32;;;;;;" & vbLf & "aar;;3;;;;9,5;14;;" & vbLf, New UTF8Encoding(False))
+        File.WriteAllText(Path.Combine(user, BendRules.LocationFileName), "# ühine kaust" & vbLf & """" & sharedDir & """" & vbLf, New UTF8Encoding(False))
+        Expect(BendRules.FindFile(user) = Path.Combine(sharedDir, BendRules.FileName), "reeglite_asukoht.txt → kaust")
+        Dim loaded = BendRules.LoadDefault(user)
+        Dim lr = loaded.OpeningRange(dc01, 3)
+        Expect(loaded.Problems.Count = 3 AndAlso lr.HasValue AndAlso Near(lr.Value.Min, 20) AndAlso Near(lr.Value.Max, 40) AndAlso Not loaded.OpeningRange(dc01, 6).HasValue AndAlso
+            Near(loaded.MinOuterFlange(dc01, 3), 14) AndAlso loaded.Rules.Any(Function(r) r.Kind = BendRuleKind.Forbidden) AndAlso loaded.Rules.Any(Function(r) r.Kind = BendRuleKind.MachineMax),
+            "Kasutaja fail: vigu " & loaded.Problems.Count.ToString() & " (" & String.Join(" | ", loaded.Problems) & ")")
+        File.WriteAllText(Path.Combine(user, BendRules.LocationFileName), Path.Combine(folder, "puudub", BendRules.FileName), New UTF8Encoding(False))
+        Dim missing = BendRules.LoadDefault(user)
+        Expect(missing.Origin = "programmi sisse ehitatud" AndAlso missing.Problems.Count = 1 AndAlso missing.Rules.Count = rules.Rules.Count, "Puuduv ühine fail: sisse ehitatud + hoiatus")
+        File.WriteAllText(Path.Combine(user, BendRules.FileName), "keelatud;;6;V32-85;P12SR-110-R10;;;;;" & vbLf, New UTF8Encoding(False))
+        Expect(BendRules.FindFile(user) = Path.Combine(user, BendRules.FileName) AndAlso BendRules.LoadDefault(user).Rules.Where(Function(r) r.Kind = BendRuleKind.Forbidden).Count() = 1, "Kasutaja kausta fail on eelistatud")
+        File.WriteAllText(Path.Combine(user, ShopToolStats.FileName), "materjalipere;paksus;painded;matriits;tempel;osakaal" & vbLf & "teras;3;10;V24-85;P05SR-175;80" & vbLf, New UTF8Encoding(False))
+        Dim customShop = ShopToolStats.LoadDefault(user)
+        Expect(customShop.Entries.Count = 1 AndAlso Near(customShop.DieShare(dc01, 3, v24), 80), "Kasutaja statistika")
+    End Sub
+
     Private Sub DrawingProfile()
         Dim segments = SideView(New Double() {23, 36, 22}, New Double() {90, 90}, New Boolean() {True, False}, 2, 2, 100, 50)
         segments.AddRange(SideView(New Double() {23, 36, 22}, New Double() {90, 90}, New Boolean() {True, False}, 2, 2, 400, 50, True))

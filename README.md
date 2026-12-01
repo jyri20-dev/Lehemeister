@@ -38,7 +38,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.5/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.6/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -438,6 +438,18 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 
 - Sirgelt mõõdetud ja x-ga rea lahtris on arvutatud pikkus sulgudes sisestatud väärtuse järel, nt `20 (23,09)` või `x (134,18)`. Muutmise ajal on lahtris ainult sisestatud väärtus.
 - Tabeli päised on lühemad (Sirge, Nurk, Maha), et need 7 veeruga ära mahuksid; täisnimi on päise kohtspikris.
+
+## Versioon 1.12.6: Painde kontroll — töökoja tööriistavalik ja painutajate reeglid failis
+
+- **Tööriistapaaride soovitus** (ja siseraadiuse järgi valik) järjestab nüüd kõigepealt töökoja tegeliku valiku järgi: programmi sees on tabel (materjalipere, paksus) → matriits, tempel, osakaal, mis on koostatud BySofti detailide tööriistaga painetest (5 969 painet, ainult koondarvud). Soovituse märkuses on näha näiteks „töökojas 65 % (paar 57 %)“. Näide: 3 mm terasel pakub programm esimesena V16-85 (varem V24, reegel 8 × t).
+- Paksusel, mille kohta statistikat pole, jääb reegel alles: V lähim 8 × t, alates 3 mm aga 6 × t (töökojas on paksematel lehtedel V ≈ 5–6,5 × t).
+- **Painutajate reeglid** (Painutus INFO) on failis `painutus_reeglid.csv`, mitte koodis: min / optimaalne / max V paksuse järgi, lühima ääre min välismõõt, keelatud ja kahtlased tööriistapaarid, PL-parandused (P04-250) ja Xpert 320 piirid (poolitamine 3700 / 400 mm, max pikkus 4100, piirajate ulatus 1000 mm).
+  - Programmi sees on vaikimisi fail (`DxfSorter.Core/Bending/Rules/painutus_reeglid.csv`, failis endas on lahtrite selgitus).
+  - Painutajate oma fail: `%LOCALAPPDATA%\DxfSorter\Painutus\painutus_reeglid.csv` või ühine fail võrgukaustas — selle tee (fail või kaust) kirjutatakse samasse kausta faili `reeglite_asukoht.txt`. Failis olev reegli tüüp asendab programmi sama tüübi read; tüübid, mida failis pole, tulevad programmist.
+  - Vigased read jäetakse vahele ja neist tuleb hoiatus diagnostikalogisse; puuduv ühine fail → programmi reeglid + hoiatus.
+  - Keelatud paar on keeld (punane märk, soovitus seda ei paku). Ülejäänud on märkused (⚠): V väljaspool vahemikku, liiga lühike äär, kahtlane paar, pingi piirid. PL-parandus näidatakse märkusena, arvutust see ei muuda.
+  - Pingi reeglid kehtivad valitud pingil ja siis, kui pinki pole valitud; Xpert 150 valimisel Xpert 320 reegleid ei kontrollita.
+  - Tõlgendus, mida tuleb painutajatega kinnitada: poolitamise „sisemõõt“ = suurim kahe painde vaheline sisemõõt (välismõõt − 2t); piirajate „sisesügavus“ = paindejoonest lähema servani.
 
 ## Versioon 1.12.5: Painde kontroll — pingi valik ja pingi kinnitused
 

@@ -301,7 +301,7 @@ Friend Class BendCheckForm
         ' Menüü Abi: andmekaust ja logid (ei võta töövoos ruumi).
         Dim helpStrip As New MenuStrip
         Dim helpMenu As New ToolStripMenuItem("Abi")
-        Dim dataFolderItem As New ToolStripMenuItem("Ava andmekaust (Bystronicu tabelid, kinnitatud.csv)")
+        Dim dataFolderItem As New ToolStripMenuItem("Ava andmekaust (Bystronicu tabelid, kinnitatud.csv, painutus_reeglid.csv)")
         Dim logsItem As New ToolStripMenuItem("Ava logid")
         helpMenu.DropDownItems.Add(dataFolderItem) : helpMenu.DropDownItems.Add(logsItem)
         helpStrip.Items.Add(helpMenu)
@@ -565,7 +565,15 @@ Friend Class BendCheckForm
             verified = VerifiedBends.Load(Path.Combine(userFolder, VerifiedBends.FileName))
             Diagnostics.EventInfo("Painde andmed", "Allikas=" & bystronic.Origin & "; materjale=" & bystronic.Materials.Count.ToString() & "; matriitse=" & bystronic.Dies.Count.ToString() & "; tempeid=" & bystronic.Punches.Count.ToString() & "; kinnitusi=" & verified.Records.Count.ToString() & If(bystronic.Problems.Count + verified.Problems.Count > 0, Environment.NewLine & String.Join(Environment.NewLine, bystronic.Problems.Concat(verified.Problems)), ""))
             If verified.Problems.Count > 0 Then Diagnostics.Warn("Painde kinnitused", VerifiedBends.FileName & ": " & verified.Problems.Count.ToString() & " rida jäeti vahele (" & verified.Problems(0) & ")", Path.Combine(userFolder, VerifiedBends.FileName))
-            sourceLabel.Text = "Tabelid: " & bystronic.Origin & Environment.NewLine & "Kinnitused: " & verified.Records.Count.ToString() & " (" & Path.Combine(userFolder, VerifiedBends.FileName) & ")"
+            ' Painutajate reeglid (painutus_reeglid.csv: kasutaja kaust või reeglite_asukoht.txt) ja töökoja tööriistastatistika.
+            BendRules.Active = BendRules.LoadDefault(userFolder)
+            ShopToolStats.Active = ShopToolStats.LoadDefault(userFolder)
+            Diagnostics.EventInfo("Painutajate reeglid", "Allikas=" & BendRules.Active.Origin & "; reegleid=" & BendRules.Active.Rules.Count.ToString() & "; statistika=" & ShopToolStats.Active.Origin & " (" & ShopToolStats.Active.Entries.Count.ToString() & " rida)")
+            For Each ruleProblem In BendRules.Active.Problems.Concat(ShopToolStats.Active.Problems)
+                Diagnostics.Warn("Painutajate reeglid", ruleProblem, BendRules.Active.Origin)
+            Next
+            sourceLabel.Text = "Tabelid: " & bystronic.Origin & Environment.NewLine & "Kinnitused: " & verified.Records.Count.ToString() & " (" & Path.Combine(userFolder, VerifiedBends.FileName) & ")" &
+                Environment.NewLine & "Reeglid: " & BendRules.Active.Origin & " (" & BendRules.Active.Rules.Count.ToString() & ")"
             filling = True
             materialBox.Items.Clear()
             For Each material In bystronic.Materials : materialBox.Items.Add(material) : Next

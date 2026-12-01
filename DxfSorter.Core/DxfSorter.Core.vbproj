@@ -3,4 +3,6 @@
   <PackageReference Include="ACadSharp" Version="3.8.0" />
   <!-- Painde kontroll: Bystronicu painutustabelid ja tööriistad (BySoft 7 eksport), loetakse BystronicData.LoadEmbedded-iga. -->
   <EmbeddedResource Include="Bending/Bystronic/**/*.bendingmaterialx;Bending/Bystronic/**/*.lowertoolx;Bending/Bystronic/**/*.uppertoolx" LogicalName="Bystronic.%(Filename)%(Extension)" />
+  <!-- Painde kontroll: töökoja tööriistastatistika ja painutajate reeglid (ShopToolStats, BendRules); kasutaja kaustas olev fail asendab. -->
+  <EmbeddedResource Include="Bending/Rules/*.csv" LogicalName="BendRules.%(Filename)%(Extension)" />
 </ItemGroup></Project>

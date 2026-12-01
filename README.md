@@ -439,6 +439,14 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 - Sirgelt mõõdetud ja x-ga rea lahtris on arvutatud pikkus sulgudes sisestatud väärtuse järel, nt `20 (23,09)` või `x (134,18)`. Muutmise ajal on lahtris ainult sisestatud väärtus.
 - Tabeli päised on lühemad (Sirge, Nurk, Maha), et need 7 veeruga ära mahuksid; täisnimi on päise kohtspikris.
 
+## Kontroll: Painde kontroll vs BySofti päris painded (programmi ei muuda)
+
+- `DxfSorter.Checks/BySoftDeductionRegression.vb` võrdleb programmi mahaarvamist BySoft 7 detailide (`Parts\*.box`) tööriistaga painetega: 5 774 painet, 1 228 erinevat rida failis `DxfSorter.Checks/Data/bysoft_mahaarvamised.csv` (materjal, pere, t, matriits, tempel, BySofti sisenurk, BySofti mahaarvamine, arv). Detailide, klientide ega jooniste nimesid failis ei ole.
+- Iga rea jaoks arvutab `BendCalculator.Calculate` sama materjali, paksuse, matriitsi, templi ja nurgaga (kinnitusteta) ühe painde. Paindenurk = 180 − BySofti sisenurk. Tööriist leitakse nime järgi, BySofti kataloogikoodiga variant (`V16-85 - BY20132`) nime järgi enne ` - `. Materjal või tööriist, mida programmis ei ole, jääb võrdlusest välja (579 painet).
+- Mõõdetud keskmine |viga| mm painde kohta (01.12.2026): tabel 0,28 (2 129 painet), tabel lähima tööriistaga 0,50 (243), interpoleeritud 0,05 (116), 90° reast mudel teistele nurkadele 0,22 (1 852), valem 0,27 (855). Kontroll kukub, kui mõne allika viga kasvab üle selle taseme või võrreldavaid painded jääb vähemaks. Kui tabel või valem paraneb, langeta tase failis `BySoftDeductionRegression.vb`.
+- Ka „tabel“ ei ole 0: ainult 69 painet 1 956-st 90° tabelipaindest langeb BySofti detailiga täpselt kokku. Detailis salvestatud mahaarvamine on detaili tegemise aja tabel või käsitsi muudetud väärtus (nt DD11 8 mm V50: detailides 14,00, tabelis 14,77).
+- Käivitamine: kontroll jookseb `DxfSorter.Checks` vaikimisi jooksus; eraldi `dotnet run --project DxfSorter.Checks -c Release -- --bysoft-checks`. Rea kaupa tulemus analüüsiks: `-- --bysoft-report C:\kontroll\bysoft_vs_programm.csv`.
+
 ## Versioon 1.12.5: Painde kontroll — pingi valik ja pingi kinnitused
 
 - Plokis „3. Seadistus“ on valik **Pink** (Xpert 320 / Xpert 150, viimane valik jäetakse meelde). Sama tabeli ja tööriista juures võib tegelik pinnalaotus pingiti erineda. Pingi piirid (jõud, pikkus) on endiselt Xpert 320 omad.

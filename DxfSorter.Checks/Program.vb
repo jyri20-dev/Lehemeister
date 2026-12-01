@@ -14,6 +14,16 @@ Module Program
             Console.WriteLine("PASS: STEP-näidis kirjutatud: " & args(1))
             Return
         End If
+        If args.Length = 2 AndAlso args(0) = "--bysoft-report" Then
+            ' BySofti painded vs programm rea kaupa (anonüümne CSV analüüsi jaoks).
+            BySoftDeductionRegression.WriteReport(args(1))
+            Console.WriteLine("PASS: BySofti võrdlus kirjutatud: " & args(1))
+            Return
+        End If
+        If args.Length = 1 AndAlso args(0) = "--bysoft-checks" Then
+            BySoftDeductionRegression.Run()
+            Return
+        End If
         If args.Length = 1 AndAlso args(0) = "--log-checks" Then
             DiagnosticLogRegression.Run()
             DiagnosticReportRegression.Run()
@@ -60,6 +70,7 @@ Module Program
         GeometrySourceRegression.Run()
         NormalizationRegression.Run()
         BendRegression.Run()
+        BySoftDeductionRegression.Run()
         BendSimulationRegression.Run()
         StepRegression.Run()
         If args.Length < 2 OrElse args.Length > 3 Then Throw New ArgumentException("Kasutus: DxfSorter.Checks sisend.dxf väljundkaust")

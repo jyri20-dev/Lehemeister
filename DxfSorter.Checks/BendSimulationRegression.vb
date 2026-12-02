@@ -1,3 +1,4 @@
+Imports System.IO
 Imports DxfSorter.Bending
 
 ' Painutuse 2D-simulatsioon: tööriistade kontuurid Bystronicu ekspordist, detaili asend, kokkupõrke kontroll ja järjekorra otsing.
@@ -14,6 +15,7 @@ Friend Module BendSimulationRegression
         data = BystronicData.LoadEmbedded()
         library = BendTools.LoadEmbedded()
         Contours()
+        CustomContours()
         Placement()
         SimpleProfiles()
         DeepChannel()
@@ -103,6 +105,33 @@ Friend Module BendSimulationRegression
 
     ' Asend: L 50 + 50. Algul lebab leht matriitsil (alapind y = 0) ja templi tipp on lehe peal (y = t); lõpus on mõlemad ääred 45° all,
     ' peegelpildis ümber vertikaaltelje, paine on V-sse vajunud ja tipp on painde sisepinnal.
+    Private Sub CustomContours()
+        Dim userFolder = Path.Combine(Path.GetTempPath(), "BendTools-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim bystronic = Directory.CreateDirectory(Path.Combine(userFolder, BystronicData.FolderName)).FullName
+            File.WriteAllText(Path.Combine(bystronic, "broken.lowertoolx"), "<broken>")
+            File.WriteAllText(Path.Combine(bystronic, "custom.uppertoolx"),
+                "<UpperTool Name=""p07r-175 "" Radius=""2""><Contour><Vertices>" &
+                "<Vertex Location=""0 0""/><Vertex Location=""10 175""/><Vertex Location=""-10 175""/>" &
+                "</Vertices></Contour></UpperTool>")
+            Dim loaded = BendTools.LoadDefault(userFolder)
+            Dim custom = loaded.FindPunch(Straight)
+            Dim die = data.Dies.First(Function(d) d.Name.Trim() = "V16-30")
+            Expect(custom IsNot Nothing AndAlso Near(custom.Radius, 2) AndAlso loaded.FindDie(die.Name) IsNot Nothing AndAlso
+                loaded.FindPunch(Gooseneck) IsNot Nothing AndAlso loaded.Problems.Any(Function(p) p.Contains("broken.lowertoolx")),
+                "kohalik kontuur asendab nimeliselt ning vigane fail ei eemalda manustatud kontuure")
+            Dim mismatched = False
+            Try
+                loaded.ToolSet(die, data.Punches.First(Function(p) p.Name = Straight))
+            Catch ex As ArgumentException When ex.Message.Contains("raadius")
+                mismatched = True
+            End Try
+            Expect(mismatched, "erineva raadiusega samanimelist kontuuri ei kasutata")
+        Finally
+            If Directory.Exists(userFolder) Then Directory.Delete(userFolder, True)
+        End Try
+    End Sub
+
     Private Sub Placement()
         Dim l = Make(New Double() {50, 50}, New Boolean() {True}, Straight)
         Dim set1 = Tools(Straight)
@@ -171,6 +200,14 @@ Friend Module BendSimulationRegression
         ' Etteantud järjekord: esimene põrkav samm (paine, nurk, element).
         Dim fixedPlan = BendSimulation.CheckOrder(deep, Tools(StraightTall), New Integer() {0, 1})
         Expect(Not fixedPlan.Feasible AndAlso fixedPlan.Order.SequenceEqual(New Integer() {0}) AndAlso fixedPlan.Failures.Count = 1 AndAlso fixedPlan.Failures(0).BendIndex = 1 AndAlso fixedPlan.Failures(0).Element = SimElement.Punch AndAlso fixedPlan.Failures(0).Angle > 0, "100/30/100 etteantud järjekord")
+        Dim fixedFailure = fixedPlan.Failures(0)
+        Dim failureFrame = BendSimulation.FrameAtFailure(deep, Tools(StraightTall), fixedPlan, fixedFailure)
+        Expect(failureFrame.Collision AndAlso failureFrame.CollisionElement = fixedFailure.Element AndAlso
+            Near(failureFrame.Angle, fixedFailure.Angle) AndAlso failureFrame.BendIndex = fixedFailure.BendIndex,
+            "takistuse kaader näitab sama asendit, kus kokkupõrge tuvastati")
+        Dim lastDone = BendSimulation.Frame(deep, Tools(StraightTall), fixedPlan, 5, 0)
+        Expect(Not lastDone.Collision AndAlso lastDone.BendIndex = fixedPlan.Order(0) AndAlso Near(lastDone.Angle, 90),
+            "osalise plaani viimane kaader kuvab viimasena tehtud painet")
         Dim step1 = BendSimulation.CheckStep(deep, Tools(StraightTall), New Integer() {0}, 1, False)
         Expect(Not step1.Ok AndAlso step1.Kind = SimFailureKind.Collision AndAlso step1.Element = SimElement.Punch, "100/30/100 samm")
         ' Kokkupõrge on näha ka kaadris.

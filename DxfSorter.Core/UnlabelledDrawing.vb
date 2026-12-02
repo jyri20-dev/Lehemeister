@@ -170,6 +170,8 @@ Public Partial Class Drawing
         If Parts.Any(Function(o) o IsNot part AndAlso o.IsReady AndAlso o.Name.Equals(cleanedName, StringComparison.OrdinalIgnoreCase) AndAlso String.Equals(o.Thickness, thicknessValue, StringComparison.OrdinalIgnoreCase)) Then
             Warnings.Add("Korduv detail " & cleanedName & ": salvestatakse eraldi failid (_joonis2 jne); koguseid ei liideta.")
         End If
+        part.QuantityFromOperator = part.QuantityFromOperator OrElse part.Quantity <> quantity OrElse (part.IsUnlabelled AndAlso Not FileName.Quantity.HasValue)
+        part.ThicknessFromOperator = part.ThicknessFromOperator OrElse Not String.Equals(part.Thickness, thicknessValue, StringComparison.Ordinal)
         part.Name = cleanedName : part.Quantity = quantity : part.Thickness = thicknessValue
         part.Status = If(part.ContourChosenManually, Part.ManualStatus, Part.ReadyStatus)
         If part.IsUnlabelled Then part.Note = "kinnitatud käsitsi" & If(thicknessValue Is Nothing, ", paksuseta", "")

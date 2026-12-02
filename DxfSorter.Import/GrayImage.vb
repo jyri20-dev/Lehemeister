@@ -100,22 +100,28 @@ Public Class GrayImage
         If data.Length < 8 OrElse data(0) <> &H89 OrElse data(1) <> &H50 OrElse data(2) <> &H4E OrElse data(3) <> &H47 Then Throw New InvalidDataException("Ei ole PNG-fail.")
         Dim position = 8
         Dim width = 0, height = 0, depth = 0, colorType = 0, interlace = 0
-        Dim palette As Byte() = Nothing
+        Dim palette As Byte() = Nothing, transparency As Byte() = Nothing
         Dim dpi = 0.0
         Dim idat As New MemoryStream
         While position + 8 <= data.Length
             Dim length = (CInt(data(position)) << 24) Or (CInt(data(position + 1)) << 16) Or (CInt(data(position + 2)) << 8) Or data(position + 3)
             Dim kind = System.Text.Encoding.ASCII.GetString(data, position + 4, 4)
             Dim body = position + 8
+            If length < 0 OrElse length > data.Length - body - 4 Then Throw New InvalidDataException("PNG andmeplokk on poolik.")
             Select Case kind
                 Case "IHDR"
+                    If length <> 13 Then Throw New InvalidDataException("PNG päis on vigane.")
                     width = (CInt(data(body)) << 24) Or (CInt(data(body + 1)) << 16) Or (CInt(data(body + 2)) << 8) Or data(body + 3)
                     height = (CInt(data(body + 4)) << 24) Or (CInt(data(body + 5)) << 16) Or (CInt(data(body + 6)) << 8) Or data(body + 7)
                     depth = data(body + 8) : colorType = data(body + 9) : interlace = data(body + 12)
                 Case "PLTE"
                     palette = New Byte(length - 1) {}
                     Array.Copy(data, body, palette, 0, length)
+                Case "tRNS"
+                    transparency = New Byte(length - 1) {}
+                    Array.Copy(data, body, transparency, 0, length)
                 Case "pHYs"
+                    If length <> 9 Then Throw New InvalidDataException("PNG eraldusvõime andmed on vigased.")
                     Dim ppu = (CLng(data(body)) << 24) Or (CLng(data(body + 1)) << 16) Or (CLng(data(body + 2)) << 8) Or data(body + 3)
                     If data(body + 8) = 1 AndAlso ppu > 0 Then dpi = ppu * 0.0254
                 Case "IDAT"
@@ -136,6 +142,16 @@ Public Class GrayImage
             Case 6 : channels = 4
             Case Else : Throw New InvalidDataException("Tundmatu PNG värvitüüp " & colorType)
         End Select
+        If transparency IsNot Nothing Then
+            Select Case colorType
+                Case 0
+                    If transparency.Length <> 2 Then Throw New InvalidDataException("PNG halltooni läbipaistvus on vigane.")
+                Case 2
+                    If transparency.Length <> 6 Then Throw New InvalidDataException("PNG RGB läbipaistvus on vigane.")
+                Case 3
+                    If palette Is Nothing OrElse transparency.Length > palette.Length \ 3 Then Throw New InvalidDataException("PNG paleti läbipaistvus on vigane.")
+            End Select
+        End If
         Dim stride = width * channels
         Dim raw As Byte()
         idat.Position = 2 ' zlib päis
@@ -170,11 +186,23 @@ Public Class GrayImage
             For x = 0 To width - 1
                 Dim gray As Integer
                 Select Case colorType
-                    Case 0 : gray = current(x)
-                    Case 2 : gray = (299 * current(x * 3) + 587 * current(x * 3 + 1) + 114 * current(x * 3 + 2)) \ 1000
+                    Case 0
+                        gray = current(x)
+                        If transparency IsNot Nothing AndAlso transparency(0) = 0 AndAlso transparency(1) = current(x) Then gray = 255
+                    Case 2
+                        Dim r = current(x * 3), g = current(x * 3 + 1), b = current(x * 3 + 2)
+                        gray = (299 * r + 587 * g + 114 * b) \ 1000
+                        If transparency IsNot Nothing AndAlso transparency(0) = 0 AndAlso transparency(2) = 0 AndAlso transparency(4) = 0 AndAlso
+                            transparency(1) = r AndAlso transparency(3) = g AndAlso transparency(5) = b Then gray = 255
                     Case 3
-                        Dim index = CInt(current(x)) * 3
-                        gray = If(palette IsNot Nothing AndAlso index + 2 < palette.Length, (299 * palette(index) + 587 * palette(index + 1) + 114 * palette(index + 2)) \ 1000, current(x))
+                        Dim sample = CInt(current(x))
+                        Dim index = sample * 3
+                        If palette Is Nothing OrElse index + 2 >= palette.Length Then Throw New InvalidDataException("PNG paletis puudub piksli värv.")
+                        gray = (299 * palette(index) + 587 * palette(index + 1) + 114 * palette(index + 2)) \ 1000
+                        If transparency IsNot Nothing AndAlso sample < transparency.Length Then
+                            Dim a = CInt(transparency(sample))
+                            gray = (gray * a + 255 * (255 - a)) \ 255
+                        End If
                     Case 4
                         Dim a = current(x * 2 + 1)
                         gray = (CInt(current(x * 2)) * a + 255 * (255 - a)) \ 255

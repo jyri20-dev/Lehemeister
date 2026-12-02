@@ -60,6 +60,7 @@ Module Program
         GeometrySourceRegression.Run()
         NormalizationRegression.Run()
         BendRegression.Run()
+        FlatDxfProfileRegression.Run()
         BendSimulationRegression.Run()
         StepRegression.Run()
         If args.Length < 2 OrElse args.Length > 3 Then Throw New ArgumentException("Kasutus: DxfSorter.Checks sisend.dxf väljundkaust")

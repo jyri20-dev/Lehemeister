@@ -470,10 +470,11 @@ Module CadInputRegression
         Dim stem = Path.Combine(temp, "legacy-" & Guid.NewGuid().ToString("N").Substring(0, 8))
         DxfWriter.Write(stem & ".dxf", BuildDocument(ACadVersion.AC1018, "ansi_1252", {"ZQXNAMEZQX"}), False)
         Dim text = Encoding.GetEncoding(1252).GetString(File.ReadAllBytes(stem & ".dxf"))
-        Dim marker = "$DWGCODEPAGE" & vbCrLf & "  3" & vbCrLf & "ansi_1252"
+        Dim lineEnd = If(text.Contains(vbCrLf), vbCrLf, vbLf)
+        Dim marker = "$DWGCODEPAGE" & lineEnd & "  3" & lineEnd & "ansi_1252"
         If Not text.Contains(marker) Then Throw New Exception("ACadSharp ei kirjutanud $DWGCODEPAGE väärtust ansi_1252")
         If Not text.Contains("ZQXNAMEZQX") Then Throw New Exception("Nime märget ei leitud")
-        text = text.Replace(marker, "$DWGCODEPAGE" & vbCrLf & "  3" & vbCrLf & pageName).Replace("ZQXNAMEZQX", name)
+        text = text.Replace(marker, "$DWGCODEPAGE" & lineEnd & "  3" & lineEnd & pageName).Replace("ZQXNAMEZQX", name)
         Return Encoding.GetEncoding(pageNumber).GetBytes(text)
     End Function
 

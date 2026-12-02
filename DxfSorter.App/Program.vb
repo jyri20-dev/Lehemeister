@@ -301,9 +301,9 @@ Public Class MainForm
                 grid.Columns("Status").ToolTipText = ""
                 ' Only immutable file data crosses the thread boundary. Dialogs and
                 ' controls stay on the UI thread and are not captured by the worker.
-                Dim loaded = Await Task.Run(Function() New DxfSorter.Drawing(filename))
-                ' Andmefaili algfail: peaakna teisendatud või ettevalmistatud joonise puhul kasutaja valitud fail.
-                loaded.OriginalFile = If(original, If(String.Equals(filename, requested, StringComparison.OrdinalIgnoreCase), Nothing, requested))
+                ' Algfaili nime kasutatakse juba sildita joonise analüüsis ja hiljem andmefailis.
+                Dim originalFile = If(original, If(String.Equals(filename, requested, StringComparison.OrdinalIgnoreCase), Nothing, requested))
+                Dim loaded = Await Task.Run(Function() DxfSorter.Drawing.FromSource(filename, originalFile))
                 ' Explicit rows avoid reflection-based binding and deferred getters
                 ' being evaluated during DataGridView painting outside the load catch.
                 For Each part In loaded.Parts

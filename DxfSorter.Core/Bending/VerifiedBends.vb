@@ -45,8 +45,20 @@ Namespace Bending
         Friend Function Matches(setup As BendSetup) As Boolean
             Return String.Equals(Material, setup.Material.Name, StringComparison.OrdinalIgnoreCase) AndAlso BystronicData.Same(Thickness, setup.Thickness, 0.001) AndAlso
                 BystronicData.Same(DieWidth, setup.Die.OpeningWidth) AndAlso BystronicData.Same(PunchRadius, setup.Punch.Radius) AndAlso
-                (Machine = "" OrElse String.Equals(Machine, If(setup.Machine, ""), StringComparison.OrdinalIgnoreCase))
+                (DieRadius <= 0 OrElse BystronicData.Same(DieRadius, setup.Die.OpeningRadius)) AndAlso
+                MatchesName(DieName, setup.Die.Name) AndAlso MatchesName(PunchName, setup.Punch.Name) AndAlso MatchesName(Machine, setup.Machine)
         End Function
+
+        Private Shared Function MatchesName(recordName As String, selectedName As String) As Boolean
+            Return String.IsNullOrWhiteSpace(recordName) OrElse String.Equals(recordName.Trim(), If(selectedName, "").Trim(), StringComparison.OrdinalIgnoreCase)
+        End Function
+
+        Friend ReadOnly Property Specificity As Integer
+            Get
+                Return If(String.IsNullOrWhiteSpace(Machine), 0, 4) + If(String.IsNullOrWhiteSpace(DieName), 0, 1) +
+                    If(String.IsNullOrWhiteSpace(PunchName), 0, 1) + If(DieRadius > 0, 1, 0)
+            End Get
+        End Property
     End Class
 
     Public Class VerifiedBends
@@ -74,7 +86,9 @@ Namespace Bending
 
         Private Shared Function Num(text As String, what As String) As Double
             Dim value As Double
-            If Not Double.TryParse(text.Trim().Replace(","c, "."c), NumberStyles.Float, CultureInfo.InvariantCulture, value) Then Throw New FormatException(what & " '" & text & "' ei ole arv")
+            If Not Double.TryParse(text.Trim().Replace(","c, "."c), NumberStyles.Float, CultureInfo.InvariantCulture, value) OrElse Not Double.IsFinite(value) Then
+                Throw New FormatException(what & " '" & text & "' ei ole lõplik arv")
+            End If
             Return value
         End Function
 
@@ -163,19 +177,28 @@ Namespace Bending
             End Using
         End Sub
 
-        ' Sama detail: materjal, paksus, V, templi raadius ja välismõõdud (±tolerance) klapivad; uusim võidab.
+        ' Sama detail: tööriistade, pingi ja geomeetria sobivus. Vana nurgata kirje sisaldab ainult 90° painete infot.
         Public Function FindPart(setup As BendSetup, outerSegments As Double(), Optional angles As Double() = Nothing, Optional tolerance As Double = 0.5) As VerifiedRecord
-            Return Records.Where(Function(r) r.Matches(setup)).Where(Function(r)
-                                                                         Dim outer = r.OuterSegments(), own = r.BendAngles()
-                                                                         If outer.Length <> outerSegments.Length Then Return False
-                                                                         If Not Enumerable.Range(0, own.Length).All(Function(i) Math.Abs(own(i) - If(angles Is Nothing, 90.0, Math.Abs(angles(i)))) <= 0.5) Then Return False
-                                                                         Return Enumerable.Range(0, outer.Length).All(Function(i) Math.Abs(outer(i) - outerSegments(i)) <= tolerance)
-                                                                     End Function).OrderByDescending(Function(r) r.Date).FirstOrDefault()
+            Dim expectedAngles = If(angles, Enumerable.Repeat(90.0, outerSegments.Length - 1).ToArray())
+            Return Records.Select(Function(r, i) New With {.Record = r, .Index = i}).
+                Where(Function(item) item.Record.Matches(setup) AndAlso item.Record.Segments.Length = outerSegments.Length).
+                Where(Function(item)
+                          Dim r = item.Record
+                          Return If(r.Angles Is Nothing, expectedAngles.All(Function(a) Math.Abs(Math.Abs(a) - 90) <= 0.5),
+                              r.Angles.Length = expectedAngles.Length AndAlso r.Angles.Zip(expectedAngles, Function(a, b) Math.Abs(a - b) <= 0.5).All(Function(matches) matches))
+                      End Function).
+                Select(Function(item) New With {item.Record, item.Index, .Differences = item.Record.OuterSegments().Zip(outerSegments, Function(a, b) Math.Abs(a - b)).ToArray()}).
+                Where(Function(m) m.Differences.All(Function(d) d <= tolerance)).
+                OrderBy(Function(m) m.Differences.Sum()).
+                ThenByDescending(Function(m) m.Record.Specificity).
+                ThenByDescending(Function(m) m.Record.Angles IsNot Nothing).
+                ThenByDescending(Function(m) m.Record.Date).
+                ThenByDescending(Function(m) m.Index).Select(Function(m) m.Record).FirstOrDefault()
         End Function
 
         ' Kinnitatud tulemuste mediaan-mahaarvamine (sama materjal, paksus, V, tempel).
         Public Function DerivedDeduction(setup As BendSetup) As BendValue
-            Dim values = Records.Where(Function(r) r.Matches(setup) AndAlso r.AllRightAngles()).Select(Function(r) r.Deduction()).OrderBy(Function(v) v).ToList()
+            Dim values = MatchingRightAngleDeductions(setup)
             If values.Count = 0 Then Return Nothing
             Dim median = If(values.Count Mod 2 = 1, values(values.Count \ 2), (values(values.Count \ 2 - 1) + values(values.Count \ 2)) / 2)
             Dim detail = values.Count.ToString(CultureInfo.InvariantCulture) & " kinnitust" & If(values.Count > 1, ", vahemik " & values.First().ToString("0.##", CultureInfo.CurrentCulture) & "…" & values.Last().ToString("0.##", CultureInfo.CurrentCulture), "")
@@ -183,8 +206,16 @@ Namespace Bending
         End Function
 
         Public Function Spread(setup As BendSetup) As Double
-            Dim values = Records.Where(Function(r) r.Matches(setup) AndAlso r.AllRightAngles()).Select(Function(r) r.Deduction()).ToList()
-            Return If(values.Count < 2, 0, values.Max() - values.Min())
+            Dim values = MatchingRightAngleDeductions(setup)
+            Return If(values.Count < 2, 0, values.Last() - values.First())
+        End Function
+
+        Private Function MatchingRightAngleDeductions(setup As BendSetup) As List(Of Double)
+            Dim matches = Records.Where(Function(r) r.Matches(setup) AndAlso r.AllRightAngles()).ToList()
+            If matches.Count = 0 Then Return New List(Of Double)
+            ' Täpselt teada pingi ja tööriista mõõtmisi ei segata vähem täpsustatud kirjetega.
+            Dim specificity = matches.Max(Function(r) r.Specificity)
+            Return matches.Where(Function(r) r.Specificity = specificity).Select(Function(r) r.Deduction()).OrderBy(Function(v) v).ToList()
         End Function
     End Class
 End Namespace

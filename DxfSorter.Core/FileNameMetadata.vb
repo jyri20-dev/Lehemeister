@@ -17,7 +17,7 @@ Public NotInheritable Class FileNameMetadata
     Public ReadOnly Property Thickness As String
     Public ReadOnly Property Quantity As Integer?
 
-    Private Shared ReadOnly Separator As New Regex("[ _\-]+", RegexOptions.CultureInvariant)
+    Private Shared ReadOnly PiecePattern As New Regex("[^ _\-]+", RegexOptions.CultureInvariant)
     Private Shared ReadOnly PositionToken As New Regex("^(?:POSITSIOON|POSITION|POZYCJA|POZ|POS|ПОЗ)\.?\s*[:=]?\s*(\d+[A-Za-z]?)$", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
     Private Shared ReadOnly ThicknessToken As New Regex("^(?:(?:S|T|С)\s*[:=]?\s*(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s*MM)$", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
     Private Shared ReadOnly QuantityToken As New Regex("^(\d+)\s*(?:TK|TÜKKI|PCS|PC|ST|STK|ШТ|KPL)\.?$", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
@@ -29,63 +29,67 @@ Public NotInheritable Class FileNameMetadata
 
     Public Shared Function Parse(path As String) As FileNameMetadata
         Dim stem = If(path Is Nothing, "", IO.Path.GetFileNameWithoutExtension(path))
-        For Each suffix In Suffixes
-            While stem.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
-                stem = stem.Substring(0, stem.Length - suffix.Length)
-            End While
-        Next
+        While True
+            Dim suffix = Suffixes.FirstOrDefault(Function(value) stem.EndsWith(value, StringComparison.OrdinalIgnoreCase))
+            If suffix Is Nothing Then Exit While
+            stem = stem.Substring(0, stem.Length - suffix.Length)
+        End While
         Dim position As String = Nothing, thickness As String = Nothing, quantity As Integer? = Nothing
+        Dim pieces = PiecePattern.Matches(stem)
         Dim kept As New List(Of String)
-        ' Tunnuseid otsitakse ainult tükkidest, mis ei ole esimene (esimene tükk on nimi, nt "s4" nimelist joonist ei loeta paksuseks).
-        Dim pieces = Separator.Split(stem).Where(Function(piece) piece <> "").ToList()
+        Dim firstToken = -1
+        ' Esimene tükk on nimi. Mitmesõnaline tunnus võib sisaldada tühikut (nt "pos. 7", "4 mm", "3 tk").
         For index = 0 To pieces.Count - 1
             Dim piece = pieces(index)
-            Dim match As Match
             If index > 0 Then
-                match = PositionToken.Match(piece)
-                If match.Success AndAlso position Is Nothing Then
-                    position = match.Groups(1).Value : Continue For
+                Dim consumed = 0
+                If index + 1 < pieces.Count Then
+                    Dim following = pieces(index + 1)
+                    Dim gap = stem.Substring(piece.Index + piece.Length, following.Index - piece.Index - piece.Length)
+                    If gap.All(Function(c) c = " "c) AndAlso TryReadToken(piece.Value & " " & following.Value, position, thickness, quantity) Then consumed = 2
                 End If
-                match = QuantityToken.Match(piece)
-                If match.Success AndAlso quantity Is Nothing Then
-                    Dim value As Integer
-                    If Integer.TryParse(match.Groups(1).Value, NumberStyles.Integer, CultureInfo.InvariantCulture, value) AndAlso value > 0 Then
-                        quantity = value : Continue For
-                    End If
-                End If
-                match = ThicknessToken.Match(piece)
-                If match.Success AndAlso thickness Is Nothing Then
-                    Dim raw = If(match.Groups(1).Success, match.Groups(1).Value, match.Groups(2).Value).Replace(","c, "."c)
-                    Dim value As Decimal
-                    If Decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, value) AndAlso value > 0 AndAlso value <= 500 Then
-                        thickness = value.ToString("0.############################", CultureInfo.InvariantCulture) : Continue For
-                    End If
+                If consumed = 0 AndAlso TryReadToken(piece.Value, position, thickness, quantity) Then consumed = 1
+                If consumed > 0 Then
+                    If firstToken < 0 Then firstToken = piece.Index
+                    index += consumed - 1
+                    Continue For
                 End If
             End If
-            kept.Add(piece)
+            kept.Add(piece.Value)
         Next
-        ' Nimi: tükid kuni esimese tunnuseni algses kirjapildis (nt "090926-1" jääb sidekriipsuga), muidu kõik alles jäänud tükid.
-        Dim name As String
-        Dim firstToken = FirstTokenIndex(stem)
-        If firstToken > 0 Then
-            name = stem.Substring(0, firstToken).Trim(" "c, "_"c, "-"c, "."c)
-        Else
-            name = String.Join("_", kept)
-        End If
+        ' Nimi kuni esimese tunnuseni algses kirjapildis (nt "090926-1" jääb sidekriipsuga).
+        Dim name = If(firstToken > 0, stem.Substring(0, firstToken).Trim(" "c, "_"c, "-"c, "."c), String.Join("_", kept))
         If name = "" Then name = stem
         Return New FileNameMetadata(stem, name, position, thickness, quantity)
     End Function
 
-    ' Esimese tunnuse (pos/s/tk) alguskoht tüves; -1, kui tunnuseid pole.
-    Private Shared Function FirstTokenIndex(stem As String) As Integer
-        Dim offset = 0
-        Dim first = True
-        For Each piece In Separator.Split(stem)
-            Dim at = stem.IndexOf(piece, offset, StringComparison.Ordinal)
-            If piece <> "" AndAlso Not first AndAlso (PositionToken.IsMatch(piece) OrElse QuantityToken.IsMatch(piece) OrElse ThicknessToken.IsMatch(piece)) Then Return at
-            If piece <> "" Then first = False
-            offset = at + piece.Length
-        Next
-        Return -1
+    Private Shared Function TryReadToken(token As String, ByRef position As String, ByRef thickness As String, ByRef quantity As Integer?) As Boolean
+        If position Is Nothing Then
+            Dim match = PositionToken.Match(token)
+            If match.Success Then
+                position = match.Groups(1).Value
+                Return True
+            End If
+        End If
+        If quantity Is Nothing Then
+            Dim match = QuantityToken.Match(token)
+            Dim value As Integer
+            If match.Success AndAlso Integer.TryParse(match.Groups(1).Value, NumberStyles.Integer, CultureInfo.InvariantCulture, value) AndAlso value > 0 Then
+                quantity = value
+                Return True
+            End If
+        End If
+        If thickness Is Nothing Then
+            Dim match = ThicknessToken.Match(token)
+            If match.Success Then
+                Dim raw = If(match.Groups(1).Success, match.Groups(1).Value, match.Groups(2).Value).Replace(","c, "."c)
+                Dim value As Decimal
+                If Decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, value) AndAlso value > 0 AndAlso value <= 500 Then
+                    thickness = value.ToString("0.############################", CultureInfo.InvariantCulture)
+                    Return True
+                End If
+            End If
+        End If
+        Return False
     End Function
 End Class

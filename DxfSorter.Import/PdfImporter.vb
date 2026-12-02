@@ -36,8 +36,11 @@ Public Module PdfImporter
             Dim drawing = FromPaths(page, options)
             If drawing.ClosedCount = 0 AndAlso drawing.Lines.Count + drawing.Polylines.Count < 5 Then
                 Dim scanned = FromImage(page, options)
-                If scanned IsNot Nothing Then Return scanned
-                drawing.Notes.Add("PDF-is ei ole vektorjooni ega pilti.")
+                If scanned IsNot Nothing Then
+                    scanned.Texts.AddRange(drawing.Texts)
+                    Return scanned
+                End If
+                If drawing.Bounds() Is Nothing Then drawing.Notes.Add("PDF-is ei ole vektorjooni ega pilti.")
             End If
             Return drawing
         End Using

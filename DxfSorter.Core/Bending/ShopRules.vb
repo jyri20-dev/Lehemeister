@@ -46,13 +46,19 @@ Namespace Bending
         Public Shared Function LoadDefault(userFolder As String) As ShopToolStats
             Dim custom = If(String.IsNullOrEmpty(userFolder), "", System.IO.Path.Combine(userFolder, FileName))
             If custom <> "" AndAlso File.Exists(custom) Then
-                Dim stats = Parse(File.ReadAllText(custom, Encoding.UTF8))
-                stats.Origin = custom
-                If stats.Entries.Count > 0 Then Return stats
-                Dim fallback = LoadEmbedded()
-                fallback.Problems.Add(custom & ": ühtegi rida ei saanud lugeda, kasutan programmi sisse ehitatud statistikat")
-                fallback.Problems.AddRange(stats.Problems)
-                Return fallback
+                Try
+                    Dim stats = Parse(File.ReadAllText(custom, Encoding.UTF8))
+                    stats.Origin = custom
+                    If stats.Entries.Count > 0 Then Return stats
+                    Dim fallback = LoadEmbedded()
+                    fallback.Problems.Add(custom & ": ühtegi rida ei saanud lugeda, kasutan programmi sisse ehitatud statistikat")
+                    fallback.Problems.AddRange(stats.Problems)
+                    Return fallback
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                    Dim fallback = LoadEmbedded()
+                    fallback.Problems.Add(custom & ": " & ex.Message & " — kasutan programmi sisse ehitatud statistikat")
+                    Return fallback
+                End Try
             End If
             Return LoadEmbedded()
         End Function
@@ -66,11 +72,12 @@ Namespace Bending
                 Dim f = VerifiedBends.SplitCsv(line)
                 Dim t, share As Double
                 Dim bends As Integer
-                If f.Count < 6 OrElse Not BendRules.TryNum(f(1), t) OrElse Not BendRules.TryNum(f(5), share) OrElse f(3).Trim() = "" OrElse f(4).Trim() = "" Then
+                If f.Count < 6 OrElse f(0).Trim() = "" OrElse Not BendRules.TryNum(f(1), t) OrElse t <= 0 OrElse
+                    Not Integer.TryParse(f(2).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, bends) OrElse bends <= 0 OrElse
+                    Not BendRules.TryNum(f(5), share) OrElse share < 0 OrElse share > 100 OrElse f(3).Trim() = "" OrElse f(4).Trim() = "" Then
                     stats.Problems.Add("rida " & (i + 1).ToString(CultureInfo.InvariantCulture) & ": vaja materjalipere;paksus;painded;matriits;tempel;osakaal")
                     Continue For
                 End If
-                Integer.TryParse(f(2).Trim(), bends)
                 stats.Entries.Add(New Entry With {.Family = f(0).Trim(), .Thickness = t, .Bends = bends, .DieName = f(3).Trim(), .PunchName = f(4).Trim(), .Share = share})
             Next
             Return stats
@@ -134,6 +141,7 @@ Namespace Bending
         FlatCorrection
         MachineSplit
         MachineMax
+        SymmetricU90Deduction
     End Enum
 
     ' Üks painutajate reegel (painutus_reeglid.csv rida).
@@ -154,7 +162,7 @@ Namespace Bending
     ' PL-parandused ja pingi piirid. Reeglid on failis, mida painutajad ise täiendavad, mitte koodis:
     ' %LOCALAPPDATA%\DxfSorter\Painutus\painutus_reeglid.csv või ühine fail, mille tee (fail või kaust) on samas kaustas failis
     ' reeglite_asukoht.txt. Faili tüüp asendab sisse ehitatud sama tüübi read; puuduvad tüübid tulevad programmist (Rules/painutus_reeglid.csv).
-    ' Keelatud paar on keeld (BendCalculator.CheckMachine: punane märk), ülejäänud on märkused; arvutust reeglid ei muuda.
+    ' Keelatud paar on keeld (BendCalculator.CheckMachine). Mõõdetud U90 mahaarvamine on eraldi reegel; muud PL-parandused on märkused.
     Public Class BendRules
         Public Const FileName As String = "painutus_reeglid.csv"
         Public Const LocationFileName As String = "reeglite_asukoht.txt"
@@ -187,7 +195,7 @@ Namespace Bending
         End Function
 
         Friend Shared Function TryNum(text As String, ByRef value As Double) As Boolean
-            Return Double.TryParse(If(text, "").Trim().Replace(","c, "."c), NumberStyles.Float, CultureInfo.InvariantCulture, value)
+            Return Double.TryParse(If(text, "").Trim().Replace(","c, "."c), NumberStyles.Float, CultureInfo.InvariantCulture, value) AndAlso Double.IsFinite(value)
         End Function
 
         Public Shared Function LoadEmbedded() As BendRules
@@ -212,17 +220,18 @@ Namespace Bending
 
         Public Shared Function LoadDefault(userFolder As String) As BendRules
             Dim builtIn = LoadEmbedded()
-            Dim path = FindFile(userFolder)
-            If path = "" Then Return builtIn
+            Dim path As String = ""
             Dim text As String
             Try
+                path = FindFile(userFolder)
+                If path = "" Then Return builtIn
                 If Not File.Exists(path) Then
                     builtIn.Problems.Add(path & ": faili ei leitud (vt " & LocationFileName & "), kasutan programmi sisse ehitatud reegleid")
                     Return builtIn
                 End If
                 text = File.ReadAllText(path, Encoding.UTF8)
             Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
-                builtIn.Problems.Add(path & ": " & ex.Message & " — kasutan programmi sisse ehitatud reegleid")
+                builtIn.Problems.Add(If(path = "", LocationFileName, path) & ": " & ex.Message & " — kasutan programmi sisse ehitatud reegleid")
                 Return builtIn
             End Try
             Dim fromFile = Parse(text)
@@ -246,6 +255,7 @@ Namespace Bending
                 Case "keelatud" : kind = BendRuleKind.Forbidden
                 Case "kahtlane" : kind = BendRuleKind.Doubtful
                 Case "pl_parandus", "parandus" : kind = BendRuleKind.FlatCorrection
+                Case "pl_u90_kinnitus" : kind = BendRuleKind.SymmetricU90Deduction
                 Case "pink_poolita" : kind = BendRuleKind.MachineSplit
                 Case "pink_max" : kind = BendRuleKind.MachineMax
                 Case Else : Return False
@@ -255,7 +265,7 @@ Namespace Bending
 
         ' V-ava väärtus: "V16", "16" või "16 mm".
         Private Shared Function TryOpening(text As String, ByRef value As Double) As Boolean
-            Dim s = If(text, "").Trim().TrimStart("V"c, "v"c).Replace("mm", "").Trim()
+            Dim s = If(text, "").Trim().TrimStart("V"c, "v"c).Replace("mm", "", StringComparison.OrdinalIgnoreCase).Trim()
             Return TryNum(s, value)
         End Function
 
@@ -284,6 +294,7 @@ Namespace Bending
                     Dim cell = f(6 + k).Trim()
                     If cell = "" Then Continue For
                     If Not If(isOpening, TryOpening(cell, v), TryNum(cell, v)) Then rules.Problems.Add(where & "vaartus" & (k + 1).ToString(CultureInfo.InvariantCulture) & " '" & cell & "' ei ole arv") : rule = Nothing : Exit For
+                    If kind <> BendRuleKind.FlatCorrection AndAlso v < 0 Then rules.Problems.Add(where & "vaartus" & (k + 1).ToString(CultureInfo.InvariantCulture) & " ei tohi olla negatiivne") : rule = Nothing : Exit For
                     Select Case k
                         Case 0 : rule.Value1 = v
                         Case 1 : rule.Value2 = v
@@ -311,6 +322,13 @@ Namespace Bending
                 Case BendRuleKind.FlatCorrection
                     If Double.IsNaN(rule.Value1) Then Return "PL-parandusel puudub väärtus (vaartus1)"
                     If rule.Die = "" AndAlso rule.Punch = "" Then Return "PL-parandusel puudub tööriist"
+                Case BendRuleKind.SymmetricU90Deduction
+                    If rule.Material = "" OrElse rule.Machine = "" OrElse rule.Die = "" OrElse rule.Punch = "" OrElse Not (rule.Thickness > 0) Then
+                        Return "U90 kinnitus vajab täpset materjali, paksust, pinki, matriitsi ja templit"
+                    End If
+                    If Not (rule.Value1 > 0) OrElse Not (rule.Value2 > 0) OrElse Not (rule.Value3 >= 0) Then
+                        Return "U90 kinnitus vajab mahaarvamist (vaartus1), V-ava (vaartus2) ja templi raadiust (vaartus3)"
+                    End If
                 Case BendRuleKind.MachineSplit
                     If Double.IsNaN(rule.Value1) OrElse Double.IsNaN(rule.Value2) Then Return "pink_poolita vajab painde pikkust ja sisemõõtu"
                 Case BendRuleKind.MachineMax
@@ -348,12 +366,57 @@ Namespace Bending
             Return value.ToString("0.##", CultureInfo.CurrentCulture)
         End Function
 
+        ' Paindepikkuse reegel on pingi üldine tööpikkus ainult siis, kui see kehtib kõigi materjalide ja tööriistade korral.
+        Private Shared Function IsGeneralLengthRule(rule As BendRule) As Boolean
+            Return rule.Kind = BendRuleKind.MachineMax AndAlso rule.Material = "" AndAlso Double.IsNaN(rule.Thickness) AndAlso rule.Die = "" AndAlso rule.Punch = ""
+        End Function
+
+        Public Function EffectiveLengthLimit(machine As String) As Double?
+            Dim chosenMachine = If(String.IsNullOrWhiteSpace(machine), PressBrakeMachine.MachineNames(0), machine)
+            Dim limit = PressBrakeMachine.LengthLimit(chosenMachine)
+            For Each rule In Rules
+                If IsGeneralLengthRule(rule) AndAlso MachineMatches(rule, chosenMachine) AndAlso rule.Value1 > 0 AndAlso Double.IsFinite(rule.Value1) AndAlso
+                    (Not limit.HasValue OrElse rule.Value1 < limit.GetValueOrDefault()) Then limit = rule.Value1
+            Next
+            Return limit
+        End Function
+
+        Private Shared Function MatchesSetup(rule As BendRule, setup As BendSetup) As Boolean
+            Return MachineMatches(rule, setup.Machine) AndAlso SameThickness(rule, setup.Thickness) AndAlso MaterialMatches(rule, setup.Material) AndAlso
+                ToolMatches(rule.Die, If(setup.Die Is Nothing, "", setup.Die.Name)) AndAlso ToolMatches(rule.Punch, If(setup.Punch Is Nothing, "", setup.Punch.Name))
+        End Function
+
+        ' Kahe ühes suunas 90° painutatud lühikese võrdse äärega U-profiil, sama füüsilise tööriistapaari ja pingiga.
+        Public Function SymmetricU90Deduction(setup As BendSetup, result As FlatResult) As BendRule
+            If result.BendCount <> 2 OrElse result.Angles.Any(Function(angle) Math.Abs(angle - 90) > 0.001) OrElse
+                Not result.Ups.All(Function(up) up) Then Return Nothing
+            Dim edges = result.OuterSegments
+            If Math.Abs(edges(0) - edges(2)) > 0.001 OrElse edges(1) <= Math.Max(edges(0), edges(2)) + 0.001 Then Return Nothing
+            Return Rules.FirstOrDefault(Function(rule) rule.Kind = BendRuleKind.SymmetricU90Deduction AndAlso
+                ExactName(rule.Material, setup.Material.Name) AndAlso ExactName(rule.Machine, setup.Machine) AndAlso
+                ExactName(rule.Die, setup.Die.Name) AndAlso ExactName(rule.Punch, setup.Punch.Name) AndAlso
+                BystronicData.Same(rule.Thickness, setup.Thickness, 0.001) AndAlso
+                BystronicData.Same(rule.Value2, setup.Die.OpeningWidth, 0.001) AndAlso BystronicData.Same(rule.Value3, setup.Punch.Radius, 0.001))
+        End Function
+
+        Private Shared Function ExactName(a As String, b As String) As Boolean
+            Return String.Equals(If(a, "").Trim(), If(b, "").Trim(), StringComparison.OrdinalIgnoreCase)
+        End Function
+
+        Public Function IsForbidden(setup As BendSetup) As Boolean
+            Return setup IsNot Nothing AndAlso Rules.Any(Function(r) r.Kind = BendRuleKind.Forbidden AndAlso MatchesSetup(r, setup))
+        End Function
+
+        Private Function DimensionRules(kind As BendRuleKind, material As BendMaterial, thickness As Double, machine As String) As List(Of BendRule)
+            If Not (thickness > 0) Then Return New List(Of BendRule)
+            Dim chosenMachine = If(String.IsNullOrWhiteSpace(machine), PressBrakeMachine.MachineNames(0), machine)
+            Return Rules.Where(Function(r) r.Kind = kind AndAlso MaterialMatches(r, material) AndAlso MachineMatches(r, chosenMachine)).
+                OrderByDescending(Function(r) r.Material <> "").ThenByDescending(Function(r) r.Machine <> "").ToList()
+        End Function
+
         ' V-vahemik paksusel: täpne rida või ümbritsevad read (min alumiselt, optimaalne lähimalt, max ülemiselt). Nothing, kui paksus on tabelist väljas.
-        Public Function OpeningRange(material As BendMaterial, thickness As Double) As (Min As Double, Optimal As Double, Max As Double)?
-            Dim rows = Rules.Where(Function(r) r.Kind = BendRuleKind.OpeningRange AndAlso MaterialMatches(r, material)).ToList()
-            If rows.Count = 0 OrElse Not (thickness > 0) Then Return Nothing
-            ' Materjalile täpsem rida (materjal antud) eelistatakse üldisele.
-            If rows.Any(Function(r) r.Material <> "") Then rows = rows.Where(Function(r) r.Material <> "").ToList()
+        Public Function OpeningRange(material As BendMaterial, thickness As Double, Optional machine As String = "") As (Min As Double, Optimal As Double, Max As Double)?
+            Dim rows = DimensionRules(BendRuleKind.OpeningRange, material, thickness, machine)
             Dim exact = rows.FirstOrDefault(Function(r) SameThickness(r, thickness))
             If exact IsNot Nothing Then Return (exact.Value1, exact.Value2, exact.Value3)
             Dim lower = rows.Where(Function(r) r.Thickness < thickness).OrderByDescending(Function(r) r.Thickness).FirstOrDefault()
@@ -364,9 +427,8 @@ Namespace Bending
         End Function
 
         ' Lühima ääre piir (min välismõõt) paksusel: täpne rida või alumine rida (lubavam). NaN, kui reeglit pole.
-        Public Function MinOuterFlange(material As BendMaterial, thickness As Double) As Double
-            Dim rows = Rules.Where(Function(r) r.Kind = BendRuleKind.MinFlange AndAlso MaterialMatches(r, material)).ToList()
-            If rows.Count = 0 OrElse Not (thickness > 0) Then Return Double.NaN
+        Public Function MinOuterFlange(material As BendMaterial, thickness As Double, Optional machine As String = "") As Double
+            Dim rows = DimensionRules(BendRuleKind.MinFlange, material, thickness, machine)
             Dim exact = rows.FirstOrDefault(Function(r) SameThickness(r, thickness))
             If exact IsNot Nothing Then Return exact.Value2
             Dim lower = rows.Where(Function(r) r.Thickness < thickness).OrderByDescending(Function(r) r.Thickness).FirstOrDefault()
@@ -383,12 +445,12 @@ Namespace Bending
         End Class
 
         ' Reeglite kontroll ühele arvutusele. result võib olla Nothing (siis ääre ja pingi mõõtude kontrolli ei tehta).
-        Public Function Check(setup As BendSetup, result As FlatResult, bendLengthMm As Double) As List(Of Finding)
+        Public Function Check(setup As BendSetup, result As FlatResult, bendLengthMm As Double, Optional checkGeneralLength As Boolean = True) As List(Of Finding)
             Dim found As New List(Of Finding)
             If setup Is Nothing OrElse setup.Die Is Nothing OrElse setup.Punch Is Nothing OrElse Not (setup.Thickness > 0) Then Return found
             Dim t = setup.Thickness
             Dim tText = Fmt(t) & " mm"
-            Dim range = OpeningRange(setup.Material, t)
+            Dim range = OpeningRange(setup.Material, t, setup.Machine)
             If range.HasValue Then
                 Dim v = setup.Die.OpeningWidth
                 Dim r = range.Value
@@ -399,11 +461,9 @@ Namespace Bending
                 End If
             End If
             For Each rule In Rules
-                If Not MachineMatches(rule, setup.Machine) Then Continue For
+                If Not MatchesSetup(rule, setup) Then Continue For
                 Select Case rule.Kind
                     Case BendRuleKind.Forbidden, BendRuleKind.Doubtful, BendRuleKind.FlatCorrection
-                        If Not SameThickness(rule, t) OrElse Not MaterialMatches(rule, setup.Material) Then Continue For
-                        If Not ToolMatches(rule.Die, setup.Die.Name) OrElse Not ToolMatches(rule.Punch, setup.Punch.Name) Then Continue For
                         Dim pair = setup.Die.Name.Trim() & " + " & setup.Punch.Name.Trim()
                         Dim note = If(rule.Note = "", "", ": " & rule.Note)
                         Select Case rule.Kind
@@ -420,7 +480,7 @@ Namespace Bending
                             found.Add(New Finding With {.Rule = rule, .Text = "Pingi reegel (" & MachineText(rule) & "): painde pikkus " & Fmt(bendLengthMm) & " > " & Fmt(rule.Value1) & " mm ja sisemõõt " & Fmt(inner) & " > " & Fmt(rule.Value2) & " mm — painet ei saa teha, detail tuleb poolitada."})
                         End If
                     Case BendRuleKind.MachineMax
-                        If Not Double.IsNaN(rule.Value1) AndAlso bendLengthMm > rule.Value1 AndAlso bendLengthMm <= BendCalculator.MachineLengthMm Then
+                        If (checkGeneralLength OrElse Not IsGeneralLengthRule(rule)) AndAlso rule.Value1 > 0 AndAlso bendLengthMm > rule.Value1 Then
                             found.Add(New Finding With {.Blocking = True, .Rule = rule, .Text = "Pingi reegel (" & MachineText(rule) & "): painde pikkus " & Fmt(bendLengthMm) & " mm on suurem kui " & Fmt(rule.Value1) & " mm."})
                         End If
                         Dim depth = GaugeDepth(result)
@@ -429,7 +489,7 @@ Namespace Bending
                         End If
                 End Select
             Next
-            Dim minFlange = MinOuterFlange(setup.Material, t)
+            Dim minFlange = MinOuterFlange(setup.Material, t, setup.Machine)
             If result IsNot Nothing AndAlso result.OuterSegments IsNot Nothing AndAlso result.OuterSegments.Length >= 2 AndAlso Not Double.IsNaN(minFlange) Then
                 Dim shortest = result.OuterSegments.Min()
                 If shortest < minFlange - 0.001 Then

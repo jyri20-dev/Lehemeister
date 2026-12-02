@@ -25,11 +25,12 @@ Partial Public Class Drawing
         ' Sildita detail (Label puudub): kogus ja paksus operaatorilt või failinimest.
         Dim labelText = If(p.Label Is Nothing, "", EntityText(p.Label))
         Dim fromLabel = labelText.Contains("PART_NAME", StringComparison.OrdinalIgnoreCase)
-        Dim unlabelledOrigin = If(p.Note IsNot Nothing AndAlso p.Note.StartsWith("kinnitatud käsitsi", StringComparison.Ordinal), "operator", "file_name")
+        Dim quantityOrigin = If(p.QuantityFromOperator, "operator", If(p.Label Is Nothing, "file_name", If(fromLabel, "label", "position_label")))
         Dim thicknessOrigin As String = Nothing
         If p.Thickness IsNot Nothing Then
             Dim own As String = Nothing
-            thicknessOrigin = If(p.Label Is Nothing, unlabelledOrigin, If(fromLabel, "label", If(TryParseThickness(labelText, own) AndAlso own IsNot Nothing, "position_label", "table_header")))
+            thicknessOrigin = If(p.ThicknessFromOperator, "operator",
+                If(p.Label Is Nothing, "file_name", If(fromLabel, "label", If(TryParseThickness(labelText, own) AndAlso own IsNot Nothing, "position_label", "table_header"))))
         End If
         Dim thickness As Double, thicknessValue As Object = Nothing
         If p.Thickness IsNot Nothing AndAlso Double.TryParse(p.Thickness.Replace(","c, "."c), NumberStyles.Float, CultureInfo.InvariantCulture, thickness) Then thicknessValue = thickness
@@ -41,12 +42,12 @@ Partial Public Class Drawing
             {"tool", PartSidecar.Tool("sorter")},
             {"source", sourceSidecar},
             {"output", PartSidecar.Output(dxfPath, PartSidecar.Sha256Hex(bytes), insUnits)},
-            {"part", New Dictionary(Of String, Object) From {{"name", p.Name}, {"quantity", PartSidecar.Valued(p.Quantity, If(p.Label Is Nothing, unlabelledOrigin, If(fromLabel, "label", "position_label")))}, {"thickness_mm", PartSidecar.Valued(thicknessValue, thicknessOrigin)}, {"material", Nothing}}},
+            {"part", New Dictionary(Of String, Object) From {{"name", p.Name}, {"quantity", PartSidecar.Valued(p.Quantity, quantityOrigin)}, {"thickness_mm", PartSidecar.Valued(thicknessValue, thicknessOrigin)}, {"material", Nothing}}},
             {"scale", New Dictionary(Of String, Object) From {{"state", Nothing}, {"factor", Nothing}, {"factor_origin", "not_scaled"}, {"evidence_count", Nothing}, {"operator_override", Nothing}}},
             {"geometry", New Dictionary(Of String, Object) From {
                 {"outer", Nothing}, {"holes", Nothing}, {"bbox_mm", box}, {"area_mm2", Nothing}, {"entities", p.EntityCount}, {"segments", Nothing},
                 {"bend_lines", Nothing}, {"annotation_entities", Nothing}, {"approximation", Nothing}, {"source_origin", Nothing}}},
-            {"removed", New Dictionary(Of String, Object) From {{"sheet_frame", Nothing}, {"title_blocks", Nothing}, {"other_views", Nothing}, {"unclassified_entities", Nothing}, {"label_text", Not includeLabels}}},
+            {"removed", New Dictionary(Of String, Object) From {{"sheet_frame", Nothing}, {"title_blocks", Nothing}, {"other_views", Nothing}, {"unclassified_entities", Nothing}, {"label_text", Not includeLabels OrElse p.Label Is Nothing}}},
             {"operator", New Dictionary(Of String, Object) From {{"confirmed", If(p.Label Is Nothing, CObj(True), Nothing)}, {"view_chosen", Nothing}, {"scale_entered", Nothing}, {"contour_chosen_manually", p.ContourChosenManually}}}}
         PartSidecar.Write(dxfPath, data)
     End Sub

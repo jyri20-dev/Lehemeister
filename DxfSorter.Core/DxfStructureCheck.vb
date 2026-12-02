@@ -18,9 +18,7 @@ Public NotInheritable Class DxfStructureCheck
     ''' (selle loeb BinaryDxf, mis annab kärbitud failile oma teate).</summary>
     Public Shared Sub Verify(bytes As Byte())
         If BinaryDxf.IsBinary(bytes) Then Return
-        Dim skip = If(bytes.Length >= 3 AndAlso bytes(0) = &HEF AndAlso bytes(1) = &HBB AndAlso bytes(2) = &HBF, 3, 0)
-        ' Struktuurisõnad on ASCII; Latin1 loeb iga baidi üheks märgiks ega viska kunagi.
-        Dim lines = SplitLines(Encoding.Latin1.GetString(bytes, skip, bytes.Length - skip))
+        Dim lines = AsciiLines(bytes)
         UsableLineCount(lines, TrimmedCount(lines))
     End Sub
 
@@ -41,6 +39,16 @@ Public NotInheritable Class DxfStructureCheck
     ''' <summary>Loeb faili nagu eraldaja (CAD-is avatud fail jääb loetavaks, lukus fail annab "Sulge joonis …"), kontrollib ja loeb netDxf-iga.</summary>
     Public Shared Function Load(path As String) As netDxf.DxfDocument
         Return Load(Drawing.ReadInputBytes(path))
+    End Function
+
+    Friend Shared Function Utf8BomLength(bytes As Byte()) As Integer
+        Return If(bytes.Length >= 3 AndAlso bytes(0) = &HEF AndAlso bytes(1) = &HBB AndAlso bytes(2) = &HBF, 3, 0)
+    End Function
+
+    ' Struktuurisõnad on ASCII; Latin1 loeb iga baidi üheks märgiks.
+    Friend Shared Function AsciiLines(bytes As Byte()) As String()
+        Dim skip = Utf8BomLength(bytes)
+        Return SplitLines(Encoding.Latin1.GetString(bytes, skip, bytes.Length - skip))
     End Function
 
     ''' <summary>Ridadeks: kui failis on LF, eemaldatakse CR; ainult-CR failis on CR reavahetus.</summary>

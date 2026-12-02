@@ -150,14 +150,38 @@ Namespace Bending
             Return tools
         End Function
 
+        ' Kasutaja Bystronicu kaustast pärit kontuur asendab samanimelise manustatud kontuuri.
+        Public Shared Function LoadDefault(userFolder As String) As BendTools
+            Dim embedded = LoadEmbedded()
+            Dim customFolder = Path.Combine(userFolder, BystronicData.FolderName)
+            If Not Directory.Exists(customFolder) Then Return embedded
+            Try
+                Dim custom = LoadFolder(customFolder)
+                Dim customDies As New HashSet(Of String)(custom.Dies.Select(Function(d) d.Name.Trim()), StringComparer.OrdinalIgnoreCase)
+                Dim customPunches As New HashSet(Of String)(custom.Punches.Select(Function(p) p.Name.Trim()), StringComparer.OrdinalIgnoreCase)
+                custom.Dies.AddRange(embedded.Dies.Where(Function(d) Not customDies.Contains(d.Name.Trim())))
+                custom.Punches.AddRange(embedded.Punches.Where(Function(p) Not customPunches.Contains(p.Name.Trim())))
+                custom.Problems.AddRange(embedded.Problems)
+                Return custom
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                embedded.Problems.Add(customFolder & ": " & ex.Message)
+                Return embedded
+            End Try
+        End Function
+
         Public Shared Function LoadFolder(folder As String) As BendTools
             Dim tools As New BendTools
-            For Each fileName In Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories).OrderBy(Function(n) n, StringComparer.Ordinal)
+            Dim options As New EnumerationOptions With {.RecurseSubdirectories = True, .IgnoreInaccessible = True}
+            For Each fileName In Directory.EnumerateFiles(folder, "*.*", options).OrderBy(Function(n) n, StringComparer.Ordinal)
                 Dim extension = System.IO.Path.GetExtension(fileName).ToLowerInvariant()
                 If extension <> ".lowertoolx" AndAlso extension <> ".uppertoolx" Then Continue For
-                Using stream = File.OpenRead(fileName)
-                    tools.Add(fileName, stream)
-                End Using
+                Try
+                    Using stream = File.OpenRead(fileName)
+                        tools.Add(fileName, stream)
+                    End Using
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                    tools.Problems.Add(Path.GetFileName(fileName) & ": " & ex.Message)
+                End Try
             Next
             Return tools
         End Function
@@ -167,12 +191,14 @@ Namespace Bending
                 Dim contour = ReadContour(BystronicData.ReadBox(stream))
                 If contour Is Nothing Then
                     Problems.Add(System.IO.Path.GetFileName(source) & ": kontuur puudub")
+                ElseIf String.IsNullOrWhiteSpace(contour.Name) Then
+                    Problems.Add(Path.GetFileName(source) & ": tööriista nimi puudub")
                 ElseIf contour.IsDie Then
                     Dies.Add(contour)
                 Else
                     Punches.Add(contour)
                 End If
-            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is System.Xml.XmlException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is FormatException
+            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is System.Xml.XmlException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is FormatException OrElse TypeOf ex Is OverflowException
                 Problems.Add(System.IO.Path.GetFileName(source) & ": " & ex.Message)
             End Try
         End Sub
@@ -200,6 +226,21 @@ Namespace Bending
             Dim upper = FindPunch(punchName)
             If upper Is Nothing Then Throw New ArgumentException("Templi '" & punchName & "' kontuuri ei leitud.")
             Return Combine(lower, upper)
+        End Function
+
+        ' Kui samanimeline kontuur tuli teisest allikast, peab see vastama arvutuses kasutatud tööriistade mõõtudele.
+        Public Function ToolSet(die As DieTool, punch As PunchTool) As BendToolSet
+            If die Is Nothing OrElse punch Is Nothing Then Throw New ArgumentNullException(If(die Is Nothing, NameOf(die), NameOf(punch)))
+            Dim tools = ToolSet(die.Name, punch.Name)
+            If Not BystronicData.Same(tools.Die.OpeningWidth, die.OpeningWidth, 0.001) OrElse
+                Not BystronicData.Same(tools.OpeningRadius, die.OpeningRadius, 0.001) OrElse
+                (die.OpeningAngle > 0 AndAlso die.OpeningAngle < 180 AndAlso Not BystronicData.Same(tools.OpeningAngle, die.OpeningAngle, 0.001)) Then
+                Throw New ArgumentException("Matriitsi '" & die.Name & "' kontuuri mõõdud ei vasta valitud tööriistale.")
+            End If
+            If Not BystronicData.Same(tools.Punch.Radius, punch.Radius, 0.001) Then
+                Throw New ArgumentException("Templi '" & punch.Name & "' kontuuri raadius ei vasta valitud tööriistale.")
+            End If
+            Return tools
         End Function
 
         Public Shared Function Combine(lower As ToolContour, upper As ToolContour) As BendToolSet
@@ -254,7 +295,8 @@ Namespace Bending
         ' "x y" → punkt; False, kui ei ole kaks arvu.
         Private Shared Function TryPair(text As String, ByRef x As Double, ByRef y As Double) As Boolean
             Dim pieces = If(text, "").Split(New Char() {" "c, ";"c, ControlChars.Tab}, StringSplitOptions.RemoveEmptyEntries)
-            Return pieces.Length >= 2 AndAlso Double.TryParse(pieces(0), NumberStyles.Float, CultureInfo.InvariantCulture, x) AndAlso Double.TryParse(pieces(1), NumberStyles.Float, CultureInfo.InvariantCulture, y)
+            Return pieces.Length >= 2 AndAlso Double.TryParse(pieces(0), NumberStyles.Float, CultureInfo.InvariantCulture, x) AndAlso Double.TryParse(pieces(1), NumberStyles.Float, CultureInfo.InvariantCulture, y) AndAlso
+                Double.IsFinite(x) AndAlso Double.IsFinite(y)
         End Function
 
         ' LowerTool / UpperTool XML → paigutatud kontuur; Nothing, kui objekt ei ole tööriist või kontuuris on alla 3 punkti.

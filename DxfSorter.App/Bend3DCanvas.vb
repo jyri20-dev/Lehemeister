@@ -176,7 +176,9 @@ Friend Class Bend3DCanvas
             Next
         End Using
         PaintLabels(g, BendGeometry.Project(meshQuads, viewYaw, viewPitch), fit, midX, midY)
-        TextRenderer.DrawText(g, "Lohista = pööra · ratas = suum · topeltklõps = algvaade · klõps detailil = mõõt · klõps mõõdul = muuda / lukusta", Font, New Point(8, ClientSize.Height - Font.Height - 8), Color.Gray)
+        Dim hint = "Lohista = pööra · ratas = suum · topeltklõps = algvaade"
+        If flangeLabels.Length > 0 OrElse bendLabels.Length > 0 Then hint &= " · klõps detailil = mõõt · klõps mõõdul = muuda / lukusta"
+        TextRenderer.DrawText(g, hint, Font, New Point(8, ClientSize.Height - Font.Height - 8), Color.Gray)
     End Sub
 
     Protected Overrides Sub OnMouseDown(e As MouseEventArgs)

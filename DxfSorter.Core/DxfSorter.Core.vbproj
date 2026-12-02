@@ -5,4 +5,6 @@
   <EmbeddedResource Include="Bending/Bystronic/**/*.bendingmaterialx;Bending/Bystronic/**/*.lowertoolx;Bending/Bystronic/**/*.uppertoolx" LogicalName="Bystronic.%(Filename)%(Extension)" />
   <!-- Painde kontroll: töökoja tööriistastatistika ja painutajate reeglid (ShopToolStats, BendRules); kasutaja kaustas olev fail asendab. -->
   <EmbeddedResource Include="Bending/Rules/*.csv" LogicalName="BendRules.%(Filename)%(Extension)" />
+  <!-- Painde kontroll: Xpert 150 pingi enda 90° tabel (BOS), loetakse PressTable-iga; ainult BySoftist erinevad ja puuduvad read. -->
+  <EmbeddedResource Include="Bending/Press/*.csv" LogicalName="PressTable.%(Filename)%(Extension)" />
 </ItemGroup></Project>

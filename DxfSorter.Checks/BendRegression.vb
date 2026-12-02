@@ -29,6 +29,7 @@ Friend Module BendRegression
             Unknown()
             ShopRules()
             MeasuredSymmetricU()
+            Xpert150PressTable()
             Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga; nurgad tabeli ridadest ja ridade vahelt, S355MC puutuja-read, templi raadius, jõud, tööriista nurgapiir, 3D ristlõige, võrk ja projektsioon.")
         Finally
             Directory.Delete(folder, True)
@@ -500,6 +501,62 @@ Friend Module BendRegression
 
     ' 2D-joonise külgvaatest profiil: Z 23/36/22 sirgete osadega, t 2, r 2 → välismõõdud 27/44/26; peegelvaade ja pealtvaate ümar nurk ei sega.
     ' ANALYYS 30.11.2026 §3.1 ja §3.0: soovitused töökoja statistika järgi; painutajate reeglid failist (sisse ehitatud + kasutaja fail).
+    ' Xpert 150 pingi enda 90° tabel (BOS): kehtib ainult pingil Xpert 150 ja täpse võtmega; kinnitused on sellest eespool.
+    Private Sub Xpert150PressTable()
+        Dim data = BystronicData.LoadEmbedded()
+        Expect(PressTable.Xpert150.Count = 77 AndAlso PressTable.Xpert150.Where(Function(r) r.Kind = "erineb").Count() = 25, "Xpert 150 tabeli read: " & PressTable.Xpert150.Count)
+        Dim saved = BendRules.Active
+        Try
+            BendRules.Active = BendRules.LoadEmbedded()
+            Dim s150 = Setup(data, "S355MC", 3, 16, 2, 1) : s150.Machine = PressBrakeMachine.Xpert150Name
+            Dim s320 = Setup(data, "S355MC", 3, 16, 2, 1) : s320.Machine = "Xpert 320"
+            Dim one = New Double() {50, 100}
+            Dim r150 = BendCalculator.Calculate(one, DimensionMode.Outer, s150)
+            Expect(r150.Value.Source = BendSource.PressTable AndAlso Near(r150.Value.Deduction, 4.97) AndAlso Near(r150.FlatLength, 145.03) AndAlso r150.Value.Detail.Contains("BySoft"),
+                "Xpert 150 S355MC 3 mm V16 rd2 rp1: " & r150.Value.Deduction & " (" & r150.Value.Source.ToString() & ", " & r150.Value.Detail & ")")
+            Expect(BendCalculator.SourceText(r150.Value.Source) = "Xpert 150 pingi tabel" AndAlso BendProtocol.Rows(r150, s150, 500)(0).Source = "Xpert 150 pingi tabel", "Protokolli allikas")
+            Dim r320 = BendCalculator.Calculate(one, DimensionMode.Outer, s320)
+            Expect(r320.Value.Source = BendSource.TableExact AndAlso Near(r320.Value.Deduction, 5.33), "Xpert 320 jääb BySofti tabelile: " & r320.Value.Deduction)
+            Dim unset = Setup(data, "S355MC", 3, 16, 2, 1)
+            Expect(BendCalculator.Calculate(one, DimensionMode.Outer, unset).Value.Source = BendSource.TableExact, "Pingita seadistus jääb BySofti tabelile")
+            ' Teine erinev võti ja BySoftis puuduvad tabelid.
+            Dim s4 = Setup(data, "S355MC", 4, 24, 3, 3) : s4.Machine = PressBrakeMachine.Xpert150Name
+            Expect(Near(BendCalculator.Calculate(one, DimensionMode.Outer, s4).Value.Deduction, 6.8), "Xpert 150 S355MC 4 mm V24 rd3 rp3 = 6,80")
+            For Each missing In PressTable.Xpert150.Where(Function(r) r.Kind = "puudub")
+                Dim sMissing = Setup(data, missing.Material, missing.Thickness, missing.DieWidth, missing.DieRadius, missing.PunchRadius) : sMissing.Machine = PressBrakeMachine.Xpert150Name
+                Dim rMissing = BendCalculator.Calculate(one, DimensionMode.Outer, sMissing)
+                Expect(rMissing.Value.Source = BendSource.PressTable AndAlso Near(rMissing.Value.Deduction, missing.Deduction) AndAlso Not rMissing.Warnings.Any(Function(w) w.Contains("valemiga") OrElse w.Contains("lähima")),
+                    "BySoftis puuduv tabel tuleb pingi tabelist: " & missing.Material & " " & missing.ToString() & " " & rMissing.Value.Deduction & " " & String.Join(" | ", rMissing.Warnings))
+            Next
+            For Each differing In PressTable.Xpert150.Where(Function(r) r.Kind = "erineb")
+                Dim sDiff = Setup(data, differing.Material, differing.Thickness, differing.DieWidth, differing.DieRadius, differing.PunchRadius)
+                Dim bySoft = BendCalculator.Calculate(one, DimensionMode.Outer, sDiff).Value
+                sDiff.Machine = PressBrakeMachine.Xpert150Name
+                Dim press = BendCalculator.Calculate(one, DimensionMode.Outer, sDiff).Value
+                Expect(bySoft.Source = BendSource.TableExact AndAlso Near(bySoft.Deduction, differing.BySoft) AndAlso press.Source = BendSource.PressTable AndAlso Near(press.Deduction, differing.Deduction),
+                    "Erinev rida: " & differing.Material & " " & differing.ToString() & " BySoft " & bySoft.Deduction & ", pink " & press.Deduction)
+            Next
+            ' Rida, mis on BySoftiga sama (DC01 3 mm V16), jääb BySofti tabelile ka Xpert 150-l.
+            Dim dc = Setup(data, "DC01", 3, 16, 2, 1) : dc.Machine = PressBrakeMachine.Xpert150Name
+            Dim rDc = BendCalculator.Calculate(one, DimensionMode.Outer, dc)
+            Expect(rDc.Value.Source = BendSource.TableExact AndAlso Near(rDc.Value.Deduction, 4.85), "DC01 Xpert 150: " & rDc.Value.Deduction)
+            ' Muu nurk: nurgarida tuleb BySofti tabelist, 90° alus pingi tabelist.
+            Dim angled = BendCalculator.Calculate(Flanges(50, 45, 100), DimensionMode.Outer, s150)
+            Expect(angled.Bends(0).Source <> BendSource.PressTable AndAlso Double.IsFinite(angled.Bends(0).Deduction), "Muu nurk: " & angled.Bends(0).Source.ToString())
+            ' Töökoja kinnitus (kinnitatud.csv) on pingi tabelist eespool.
+            Dim verified As New VerifiedBends
+            verified.Records.Add(New VerifiedRecord With {.Machine = PressBrakeMachine.Xpert150Name, .Material = "S355MC", .Thickness = 3, .DieWidth = 16, .DieRadius = 2, .PunchRadius = 1,
+                .DieName = s150.Die.Name, .PunchName = s150.Punch.Name, .Mode = DimensionMode.Outer, .Segments = {40.0, 60.0}, .FlatLength = 94.8})
+            Dim confirmed = BendCalculator.Calculate(one, DimensionMode.Outer, s150, verified)
+            Expect(confirmed.Value.Source = BendSource.VerifiedRecords AndAlso Near(confirmed.Value.Deduction, 5.2) AndAlso confirmed.TableValue.Source = BendSource.PressTable AndAlso Near(confirmed.TableValue.Deduction, 4.97),
+                "Kinnitus on pingi tabelist eespool: " & confirmed.Value.Deduction & " (" & confirmed.Value.Source.ToString() & ")")
+            Dim samePart = BendCalculator.Calculate(New Double() {40, 60}, DimensionMode.Outer, s150, verified)
+            Expect(samePart.Value.Source = BendSource.VerifiedPart AndAlso Near(samePart.FlatLength, 94.8), "Sama detaili kinnitus Xpert 150-l")
+        Finally
+            BendRules.Active = saved
+        End Try
+    End Sub
+
     Private Sub MeasuredSymmetricU()
         Dim data = BystronicData.LoadEmbedded()
         Dim die = data.Dies.First(Function(tool) tool.Name.Trim() = "V16-30 H105")
@@ -511,7 +568,7 @@ Friend Module BendRegression
             BendRules.Active = BendRules.LoadEmbedded()
             Dim measured = BendCalculator.Calculate(symmetric, DimensionMode.Outer, setup)
             Expect(Near(measured.FlatLength, 121.06) AndAlso measured.Bends.All(Function(b) b.Source = BendSource.WorkshopProfile AndAlso Near(b.Deduction, 4.97)) AndAlso
-                measured.TableValues.All(Function(b) Near(b.Deduction, 5.33)), "Sümmeetriline U: mõõdetud mahaarvamine ja algne tabeliväärtus")
+                measured.TableValues.All(Function(b) b.Source = BendSource.PressTable AndAlso Near(b.Deduction, 4.97)), "Sümmeetriline U: mõõdetud mahaarvamine ja Xpert 150 pingi tabeli väärtus")
             For Each different In New List(Of BendFlange)() {Flanges(24, 89, 83, 90, 24), Flanges(24, -90, 83, 90, 24),
                 Flanges(24, 90, 83, 90, 25), Flanges(24, 90, 23, 90, 24), Flanges(24, 90, 83)}
                 Expect(BendCalculator.Calculate(different, DimensionMode.Outer, setup).Bends.All(Function(b) b.Source <> BendSource.WorkshopProfile),

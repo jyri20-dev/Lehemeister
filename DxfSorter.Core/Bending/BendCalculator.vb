@@ -20,6 +20,8 @@ Namespace Bending
         ' Muu nurk kui 90°: mudel, mille k-tegur on täpsustatud operaatorite 90° kinnitustega.
         VerifiedCorrected
         WorkshopProfile
+        ' Xpert 150 pingi enda 90° tabel (PressTable); BySofti tabelist eespool, kinnitustest tagapool.
+        PressTable
     End Enum
 
     ' Üks äär ja sellele järgnev paine. Paindenurk on kõrvalekalle sirgest (90 = täisnurk, nagu joonistel "UP 90°"); viimase ääre painet ei kasutata.
@@ -90,6 +92,7 @@ Namespace Bending
                 Case BendSource.GeometricModel : Return "arvutatud 90° tabelireast"
                 Case BendSource.VerifiedCorrected : Return "arvutatud kinnituste järgi"
                 Case BendSource.WorkshopProfile : Return "töökojas mõõdetud U-profiil"
+                Case BendSource.PressTable : Return "Xpert 150 pingi tabel"
                 Case Else : Return "valem"
             End Select
         End Function
@@ -175,8 +178,22 @@ Namespace Bending
             Return value.ToString("0.##", CultureInfo.CurrentCulture)
         End Function
 
-        ' Bystronicu tabelist; Nothing, kui sobivat tabelit ega interpolatsiooni ei ole.
+        ' Bystronicu tabelist; Nothing, kui sobivat tabelit ega interpolatsiooni ei ole. Pingil Xpert 150 on pingi enda 90° rida
+        ' (sama materjal, t, V, matriitsi ja templi raadius) BySofti reast eespool; BySofti täpne tabel jääb teiste nurkade jaoks alles.
         Public Function TableDeduction(setup As BendSetup, warnings As List(Of String)) As BendValue
+            Dim bySoftWarnings As New List(Of String)
+            Dim bySoft = BySoftTableDeduction(setup, bySoftWarnings)
+            Dim press = PressTable.Find(setup.Machine, setup.Material.Name, setup.Thickness, setup.Die.OpeningWidth, setup.Die.OpeningRadius, setup.Punch.Radius)
+            If press Is Nothing Then
+                warnings.AddRange(bySoftWarnings)
+                Return bySoft
+            End If
+            Dim sameKey = bySoft IsNot Nothing AndAlso bySoft.Source = BendSource.TableExact
+            Dim detail = setup.Material.Name & " " & press.ToString() & If(sameKey, " (BySoft " & Fmt(bySoft.Deduction) & ")", " (BySoftis täpset tabelit ei ole)")
+            Return New BendValue With {.Deduction = press.Deduction, .Source = BendSource.PressTable, .Detail = detail, .TableSet = If(sameKey, bySoft.TableSet, Nothing)}
+        End Function
+
+        Private Function BySoftTableDeduction(setup As BendSetup, warnings As List(Of String)) As BendValue
             Dim material = setup.Material, t = setup.Thickness, v = setup.Die.OpeningWidth, rd = setup.Die.OpeningRadius, rp = setup.Punch.Radius, angle = 90.0
             Dim withAngle = material.Tables.Where(Function(x) x.DeltaXAt(angle).HasValue).ToList()
             Dim sameV = withAngle.Where(Function(x) BystronicData.Same(x.DieWidth, v)).ToList()
@@ -459,7 +476,8 @@ Namespace Bending
                     If Double.IsNaN(k) Then
                         tableValue = New BendValue With {.Deduction = ModelDeduction(beta, ri, k90, t), .Source = If(base.Source = BendSource.Formula, BendSource.Formula, BendSource.GeometricModel), .Detail = "ri " & Fmt(ri) & ", k " & k90.ToString("0.00", CultureInfo.CurrentCulture) & " (" & base.Detail & ")"}
                     ElseIf exactRow AndAlso Math.Abs(ri - tableRadius) <= 0.01 Then
-                        Dim angleSource = If(tableSet IsNot Nothing, base.Source, If(angleSetNearTool, BendSource.TableNearTool, BendSource.TableExact))
+                        ' Pingi tabelis on ainult 90° read: muu nurga rida on BySofti tabelist.
+                        Dim angleSource = If(tableSet IsNot Nothing AndAlso base.Source <> BendSource.PressTable, base.Source, If(angleSetNearTool, BendSource.TableNearTool, BendSource.TableExact))
                         tableValue = New BendValue With {.Deduction = angleSet.DeltaXAt(180 - beta).Value, .Source = angleSource, .Detail = setup.Material.Name & " " & angleSet.ToString() & ", " & Fmt(beta) & "° rida", .TableSet = angleSet}
                     Else
                         tableValue = New BendValue With {.Deduction = ModelDeduction(beta, ri, k, t), .Source = BendSource.GeometricModel, .Detail = setup.Material.Name & " " & angleSet.ToString() & ", " & Fmt(beta) & "° tabeli ridade vahelt (k " & k.ToString("0.00", CultureInfo.CurrentCulture) & ")", .TableSet = angleSet}

@@ -1,0 +1,132 @@
+Imports System.Globalization
+Imports System.IO
+Imports System.Text
+Imports DxfSorter.Bending
+
+' Painde kontroll vs BySofti päris painded (ANALYYS §3 p 2): BySoft 7 Parts\*.box detailide tööriistaga painded (koondatud, anonüümne
+' CSV: materjal, pere, t, matriits, tempel, sisenurk, BySofti mahaarvamine, arv; detailide nimesid ei ole). Iga rea kohta arvutab
+' programm sama materjali, paksuse, matriitsi, templi ja nurgaga mahaarvamise (BendCalculator.Calculate, kinnitusteta) ja võrdleb.
+' Kontroll kukub, kui mõne allika keskmine absoluutviga kasvab üle mõõdetud taseme või kui võrreldavaid painded jääb vähemaks
+' (nt tööriistade või materjalide laadimine läks katki).
+Friend Module BySoftDeductionRegression
+
+    Friend Class Row
+        Public Material As String
+        Public Family As String
+        Public Thickness As Double
+        Public Die As String
+        Public Punch As String
+        ' BySofti sisenurk (90 = täisnurk, 180 = sirge); programmi paindenurk = 180 − sisenurk.
+        Public IncludedAngle As Double
+        Public BySoft As Double
+        Public Count As Integer
+        ' Programmi tulemus; Source = Nothing, kui materjali või tööriista programmis ei ole.
+        Public Program As Double = Double.NaN
+        Public Source As String
+    End Class
+
+    ' Mõõdetud 01.12.2026 (main fe32461 sisse ehitatud Bystronicu andmed + templid P05SR-155 ja P07SR-155): allikas → (painded,
+    ' keskmine |viga| mm painde kohta). Kui tabel või valem paraneb, langeta siin taset; kui kasvab, uuri enne, kas BySoft või programm on õige.
+    Private ReadOnly Baseline As New Dictionary(Of String, (Bends As Integer, Mae As Double)) From {
+        {"TableExact", (2340, 0.276)},
+        {"TableNearTool", (259, 0.499)},
+        {"TableInterpolated", (128, 0.044)},
+        {"GeometricModel", (1975, 0.228)},
+        {"Formula", (865, 0.27)}}
+
+    Private Const ResourceName As String = "DxfSorter.Checks.bysoft_mahaarvamised.csv"
+
+    Public Function Load() As List(Of Row)
+        Dim rows As New List(Of Row)
+        Using stream = GetType(BySoftDeductionRegression).Assembly.GetManifestResourceStream(ResourceName)
+            If stream Is Nothing Then Throw New Exception("Manustatud " & ResourceName & " puudub.")
+            Using reader As New StreamReader(stream, Encoding.UTF8)
+                Dim header = reader.ReadLine()
+                If header <> "materjal;pere;t;matriits;tempel;sisenurk;bysoft;arv" Then Throw New Exception("BySofti CSV päis on muutunud: " & header)
+                Do
+                    Dim line = reader.ReadLine()
+                    If line Is Nothing Then Exit Do
+                    If line.Trim().Length = 0 Then Continue Do
+                    Dim f = line.Split(";"c)
+                    If f.Length <> 8 Then Throw New Exception("BySofti CSV rida: " & line)
+                    rows.Add(New Row With {.Material = f(0), .Family = f(1), .Thickness = Num(f(2)), .Die = f(3), .Punch = f(4),
+                        .IncludedAngle = Num(f(5)), .BySoft = Num(f(6)), .Count = Integer.Parse(f(7), CultureInfo.InvariantCulture)})
+                Loop
+            End Using
+        End Using
+        Return rows
+    End Function
+
+    Private Function Num(text As String) As Double
+        Return Double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture)
+    End Function
+
+    ' Tööriist nime järgi (tühikud otstes ei loe); kui täpset nime ei ole, siis nimi enne " - " (BySofti kataloogikoodi variant).
+    Private Function FindByName(Of T)(items As IEnumerable(Of T), name As String, getName As Func(Of T, String)) As T
+        Dim wanted = name.Trim()
+        Dim hit = items.FirstOrDefault(Function(x) String.Equals(If(getName(x), "").Trim(), wanted, StringComparison.OrdinalIgnoreCase))
+        If hit IsNot Nothing Then Return hit
+        Dim cut = wanted.IndexOf(" - ", StringComparison.Ordinal)
+        If cut <= 0 Then Return Nothing
+        Dim stem = wanted.Substring(0, cut).Trim()
+        Return items.FirstOrDefault(Function(x) String.Equals(If(getName(x), "").Trim(), stem, StringComparison.OrdinalIgnoreCase))
+    End Function
+
+    Public Function Evaluate(rows As List(Of Row)) As List(Of Row)
+        Dim data = BystronicData.LoadEmbedded()
+        For Each r In rows
+            Dim material = data.Material(r.Material)
+            Dim die = FindByName(data.Dies, r.Die, Function(d) d.Name)
+            Dim punch = FindByName(data.Punches, r.Punch, Function(p) p.Name)
+            Dim beta = 180 - r.IncludedAngle
+            If material Is Nothing OrElse die Is Nothing OrElse punch Is Nothing OrElse Not (beta > 0.001) Then Continue For
+            Dim setup As New BendSetup With {.Material = material, .Thickness = r.Thickness, .Die = die, .Punch = punch}
+            Dim flanges As New List(Of BendFlange) From {New BendFlange With {.Length = 100, .BendAngle = beta}, New BendFlange With {.Length = 100}}
+            Dim result = BendCalculator.Calculate(flanges, DimensionMode.Outer, setup)
+            r.Program = result.Bends(0).Deduction
+            r.Source = result.Bends(0).Source.ToString()
+        Next
+        Return rows
+    End Function
+
+    Public Function Summary(rows As List(Of Row)) As Dictionary(Of String, (Bends As Integer, Mae As Double))
+        Dim result As New Dictionary(Of String, (Bends As Integer, Mae As Double))
+        For Each g In rows.Where(Function(r) r.Source IsNot Nothing).GroupBy(Function(r) r.Source)
+            Dim n = g.Sum(Function(r) r.Count)
+            result(g.Key) = (n, g.Sum(Function(r) r.Count * Math.Abs(r.Program - r.BySoft)) / n)
+        Next
+        Return result
+    End Function
+
+    Public Sub Run()
+        Dim rows = Evaluate(Load())
+        Dim total = rows.Sum(Function(r) r.Count)
+        Dim measured = Summary(rows)
+        Dim parts As New List(Of String)
+        For Each item In Baseline
+            Dim now As (Bends As Integer, Mae As Double) = Nothing
+            If Not measured.TryGetValue(item.Key, now) Then now = (0, 0)
+            If now.Bends < item.Value.Bends Then Throw New Exception($"BySofti painded: allikas {item.Key} võrreldi {now.Bends} painet, oodati vähemalt {item.Value.Bends}.")
+            If now.Mae > item.Value.Mae + 0.0005 Then Throw New Exception($"BySofti painded: allika {item.Key} keskmine |viga| {now.Mae:0.000} mm > mõõdetud {item.Value.Mae:0.000} mm ({now.Bends} painet).")
+            parts.Add($"{item.Key} {now.Bends} painet {now.Mae.ToString("0.00", CultureInfo.InvariantCulture)} mm")
+        Next
+        For Each extra In measured.Keys.Where(Function(k) Not Baseline.ContainsKey(k))
+            Throw New Exception("BySofti painded: uus allikas " & extra & " — lisa see mõõdetud tasemetesse.")
+        Next
+        Console.WriteLine($"PASS: BySofti päris painded ({total} painet, võrreldi {measured.Values.Sum(Function(v) v.Bends)}): " & String.Join("; ", parts) & ".")
+    End Sub
+
+    ' Rea kaupa tulemus analüüsi jaoks (anonüümne: sama sisend + programmi väärtus ja allikas).
+    Public Sub WriteReport(target As String)
+        Dim rows = Evaluate(Load())
+        Using writer As New StreamWriter(target, False, New UTF8Encoding(False))
+            writer.WriteLine("materjal;pere;t;matriits;tempel;sisenurk;bysoft;arv;programm;allikas")
+            For Each r In rows
+                writer.WriteLine(String.Join(";", r.Material, r.Family, r.Thickness.ToString(CultureInfo.InvariantCulture), r.Die, r.Punch,
+                    r.IncludedAngle.ToString(CultureInfo.InvariantCulture), r.BySoft.ToString("0.000", CultureInfo.InvariantCulture),
+                    r.Count.ToString(CultureInfo.InvariantCulture),
+                    If(r.Source Is Nothing, "", r.Program.ToString("0.000", CultureInfo.InvariantCulture)), If(r.Source, "puudub")))
+            Next
+        End Using
+    End Sub
+End Module

@@ -437,6 +437,16 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 - Sirgelt mõõdetud ja x-ga rea lahtris on arvutatud pikkus sulgudes sisestatud väärtuse järel, nt `20 (23,09)` või `x (134,18)`. Muutmise ajal on lahtris ainult sisestatud väärtus.
 - Tabeli päised on lühemad (Sirge, Nurk, Maha), et need 7 veeruga ära mahuksid; täisnimi on päise kohtspikris.
 
+## Kontroll: Painde kontroll vs BySofti päris painded; templid P05SR-155 ja P07SR-155
+
+- Templid **P05SR-155** (r1, 100 t/m) ja **P07SR-155** (r3, 160 t/m) on lisatud programmi tööriistade hulka (`Bending/Bystronic/Punches`). Andmed on BySofti 2019. aasta varukoopiast (`BySoft7\System\UpperTools`), sest praeguses BySofti tööriistade kaustas neid nimesid ei ole. BySoftis on P05SR-155 sama tööriist (sama Guid) mis praegune P05SR-175, mis 2025 nimetati ümber ja mille kõrgus muudeti 175 peale. P07SR-155 painded on detailides kuni 2025. Kontrolli Jüriga, kas need templid on töökojas veel olemas; kui ei, võib failid eemaldada.
+
+- `DxfSorter.Checks/BySoftDeductionRegression.vb` võrdleb programmi mahaarvamist BySoft 7 detailide (`Parts\*.box`) tööriistaga painetega: 5 774 painet, 1 228 erinevat rida failis `DxfSorter.Checks/Data/bysoft_mahaarvamised.csv` (materjal, pere, t, matriits, tempel, BySofti sisenurk, BySofti mahaarvamine, arv). Detailide, klientide ega jooniste nimesid failis ei ole.
+- Iga rea jaoks arvutab `BendCalculator.Calculate` sama materjali, paksuse, matriitsi, templi ja nurgaga (kinnitusteta) ühe painde. Paindenurk = 180 − BySofti sisenurk. Tööriist leitakse nime järgi, BySofti kataloogikoodiga variant (`V16-85 - BY20132`) nime järgi enne ` - `. Materjal või tööriist, mida programmis ei ole, jääb võrdlusest välja (207 painet; enne kahe templi lisamist 579).
+- Mõõdetud keskmine |viga| mm painde kohta (01.12.2026): tabel 0,28 (2 340 painet), tabel lähima tööriistaga 0,50 (259), interpoleeritud 0,04 (128), 90° reast mudel teistele nurkadele 0,23 (1 975), valem 0,27 (865). Kontroll kukub, kui mõne allika viga kasvab üle selle taseme või võrreldavaid painded jääb vähemaks. Kui tabel või valem paraneb, langeta tase failis `BySoftDeductionRegression.vb`.
+- Ka „tabel“ ei ole 0: ainult 69 painet 1 956-st 90° tabelipaindest langeb BySofti detailiga täpselt kokku. Detailis salvestatud mahaarvamine on detaili tegemise aja tabel või käsitsi muudetud väärtus (nt DD11 8 mm V50: detailides 14,00, tabelis 14,77).
+- Käivitamine: kontroll jookseb `DxfSorter.Checks` vaikimisi jooksus; eraldi `dotnet run --project DxfSorter.Checks -c Release -- --bysoft-checks`. Rea kaupa tulemus analüüsiks: `-- --bysoft-report C:\kontroll\bysoft_vs_programm.csv`.
+
 ## Versioon 1.12.6: Painde kontroll — töökoja tööriistavalik ja painutajate reeglid failis
 
 - **Tööriistapaaride soovitus** (ja siseraadiuse järgi valik) järjestab nüüd kõigepealt töökoja tegeliku valiku järgi: programmi sees on tabel (materjalipere, paksus) → matriits, tempel, osakaal, mis on koostatud BySofti detailide tööriistaga painetest (5 969 painet, ainult koondarvud). Soovituse märkuses on näha näiteks „töökojas 65 % (paar 57 %)“. Näide: 3 mm terasel pakub programm esimesena V16-85 (varem V24, reegel 8 × t).

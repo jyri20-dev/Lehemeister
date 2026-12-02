@@ -1,10 +1,8 @@
 # DXF korrastaja — detailide sorteerija (Visual Basic / Visual Studio)
 
-## GitHubi ja Forgejo uuendamine
+## Avaldamine
 
-**Seda projekti tuleb uuendada samaaegselt nii GitHubis kui ka Forgejos.** Avalda sama commit mõlemasse teenusesse ja kontrolli, et harude ning tag'ide SHA-d ühtivad. Vt [sünkroonimise juhendit](SYNKRONISEERIMINE.md).
-
-Windowsi töölauaprogramm, mis eraldab DXF-, DWG-, PDF- või pildijooniselt (JPG/PNG, ka tehisaru loodud) detailid ning salvestab need paksuse järgi kaustadesse. Siltideta joonisel (üksik kliendijoonis, pilt) on iga suletud kontuur detail, mille paksuse ja koguse operaator kinnitab; failinimest (`_s4_2tk`) täidetakse need ette. Painde kontroll annab painutatava detaili pinnalaotuse Bystronicu painutustabelist. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. AutoCADi ega Pythoni paigaldus pole vajalik: kõik töötab .NET-is.
+Selle projekti muudatused avaldatakse ainult [GitHubi hoidlasse](https://github.com/jyri20-dev/DXF_korrastaja).
 
 ## Valmis programmi kasutamine
 

@@ -1,0 +1,191 @@
+Imports System.Drawing
+Imports System.Globalization
+Imports System.IO
+Imports System.Windows.Forms
+Imports DxfSorter.Bending
+Imports DxfSorter.StepImport
+
+Partial Friend Class BendCheckForm
+
+    Private ReadOnly trayButton As New Button With {.Text = "Karbi painded", .AutoSize = True}
+    Private ReadOnly trayInputs As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoSize = True}
+    Private ReadOnly trayGrid As New DataGridView With {.Width = 400, .Height = 118, .AllowUserToAddRows = False, .AllowUserToDeleteRows = False,
+        .AllowUserToResizeRows = False, .RowHeadersVisible = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+        .EditMode = DataGridViewEditMode.EditOnEnter}
+    Private ReadOnly trayOriginal As New CheckBox With {.Text = "Algne DXF", .AutoSize = True, .Margin = New Padding(10, 10, 3, 3)}
+    Private traySource As FlatDxfProfile
+    Private trayPattern As FlatPattern
+
+    Private Sub BuildTrayInputs()
+        trayInputs.Controls.Add(New Label With {.Text = "Välismõõdud (mm) · Painded (°): + üles, − alla, 0 sirge", .AutoSize = True, .MaximumSize = New Size(395, 0), .Tag = "muted"})
+        For Each heading In New(Caption As String, Help As String)() {("Suund", "Pinnalaotuse suund"), ("Äär A", "Esimese ääre välismõõt (mm)"),
+            ("Põhi", "Põhja välismõõt (mm)"), ("Äär B", "Teise ääre välismõõt (mm)"), ("Paine A", "Esimene paine (°)"), ("Paine B", "Teine paine (°)")}
+            trayGrid.Columns.Add(New DataGridViewTextBoxColumn With {.HeaderText = heading.Caption, .ToolTipText = heading.Help, .SortMode = DataGridViewColumnSortMode.NotSortable})
+        Next
+        trayGrid.Columns(0).ReadOnly = True
+        trayInputs.Controls.Add(trayGrid)
+        AddHandler trayGrid.CellValueChanged, Sub(sender, e)
+                                                 If filling OrElse inputMode <> "tray" OrElse e.RowIndex < 0 Then Return
+                                                 dirty = True
+                                                 Schedule()
+                                             End Sub
+        AddHandler trayOriginal.CheckedChanged, Sub()
+                                                    If inputMode <> "tray" Then Return
+                                                    ShowTrayFlat()
+                                                    If trayOriginal.Checked AndAlso Not flatCanvas.Visible Then ShowView("flat")
+                                                End Sub
+    End Sub
+
+    Private Sub OpenTray(Optional profile As FlatDxfProfile = Nothing, Optional baseName As String = "karp", Optional confirmReplacement As Boolean = True)
+        Dim setup = CurrentSetupFromInputs()
+        Dim problem = BendCalculator.Validate(New Double() {50, 100, 50}, setup)
+        If problem IsNot Nothing Then
+            MessageBox.Show(Me, problem, "Karbi painded", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+        Dim primary = If(profile Is Nothing, New Double() {30, 200, 30}, OuterLengthsFromFlat(profile.StripWidths, setup))
+        Dim cross = If(profile Is Nothing, New Double() {30, 150, 30}, OuterLengthsFromFlat(profile.CrossStripWidths, setup))
+        If confirmReplacement AndAlso Not ConfirmDiscard("Kas asendan praeguse detaili karbiga?") Then Return
+        CloseStep()
+        traySource = profile
+        trayPattern = Nothing
+        filling = True
+        Try
+            Dim displayLength = Function(value As Double) value.ToString("0.####", CultureInfo.CurrentCulture)
+            trayGrid.Rows.Clear()
+            trayGrid.Rows.Add("PL1", displayLength(primary(0)), displayLength(primary(1)), displayLength(primary(2)), "90", "90")
+            trayGrid.Rows.Add("PL2", displayLength(cross(0)), displayLength(cross(1)), displayLength(cross(2)), "90", "90")
+            outerOption.Checked = True
+            nameBox.Text = baseName
+        Finally
+            filling = False
+        End Try
+        SetInputMode("tray")
+        trayOriginal.Checked = False
+        stepLabel.Text = If(profile Is Nothing, "Karbi mall · välismõõdud",
+            "Karbi DXF-laotus: " & Fmt(profile.FlatLength) & " × " & Fmt(profile.Width) & " mm · algnurk 90° üles." &
+            If(profile.AssumedMillimeters, " DXF-is puudus ühik, kasutatud on millimeetreid.", ""))
+        ShowView("3d", view3dButton)
+        canvas3D.SetView(-35, 25)
+        dirty = False
+        RecalculateNow()
+    End Sub
+
+    Private Function ReadTraySection(index As Integer) As (Flanges As List(Of BendFlange), Turns As Double())
+        Dim cells = trayGrid.Rows(index).Cells
+        Dim numbers(4) As Double
+        For column = 1 To numbers.Length
+            If Not BendInput.TryNumber(Convert.ToString(cells(column).Value, CultureInfo.CurrentCulture), numbers(column - 1)) Then
+                Throw New FormatException("PL" & (index + 1).ToString() & " · " & trayGrid.Columns(column).HeaderText & " vajab arvulist väärtust.")
+            End If
+        Next
+        Dim turns = {numbers(3), numbers(4)}
+        For Each turn In turns
+            If turn <> 0 AndAlso (Math.Abs(turn) < 1 OrElse Math.Abs(turn) > 179) Then Throw New FormatException("Paine peab olema 0° või vahemikus 1…179° üles või alla.")
+        Next
+        Dim flanges As New List(Of BendFlange) From {New BendFlange With {.Length = numbers(0), .BendAngle = Math.Max(1, Math.Abs(turns(0))), .Up = turns(0) >= 0},
+            New BendFlange With {.Length = numbers(1), .BendAngle = Math.Max(1, Math.Abs(turns(1))), .Up = turns(1) >= 0},
+            New BendFlange With {.Length = numbers(2)}}
+        Return (flanges, turns)
+    End Function
+
+    Private Function CalculateTraySection(index As Integer, setup As BendSetup) As FlatResult
+        Dim section = ReadTraySection(index)
+        Dim issue = BendCalculator.Validate(section.Flanges, setup)
+        If issue IsNot Nothing Then Throw New FormatException(issue)
+        Dim result = BendCalculator.Calculate(section.Flanges, DimensionMode.Outer, setup, verified)
+        For n = 0 To section.Turns.Length - 1
+            If section.Turns(n) <> 0 Then Continue For
+            result.FlatLength += result.Bends(n).Deduction
+            result.Angles(n) = 0
+        Next
+        Return result
+    End Function
+
+    Private Sub RecalculateTray(setup As BendSetup)
+        Dim primary = CalculateTraySection(0, setup), cross = CalculateTraySection(1, setup)
+        canvas3D.SetEmptyMessage(Nothing)
+        canvas3D.SetLabels(Nothing, Nothing)
+        canvas3D.Highlight(-1)
+        canvas3D.Display(BendGeometry.BuildTrayMesh(primary, cross))
+        flatCanvas.Display(Nothing, 0)
+        FillProtocol(New List(Of BendProtocolRow))
+        ClearSimulation("Karbi painutusjärjekorda ja nurkade kokkupõrget siin ei kontrollita.")
+        machineLabel.Text = ""
+        detailLabel.Text = "PL1 ja PL2 on karbi kahe ristlõike pinnalaotused."
+        warningLabel.Text = String.Join(Environment.NewLine, primary.Warnings.Concat(cross.Warnings).Distinct().Select(Function(note) "⚠ " & note))
+        ShowRadius(primary.InnerRadius)
+
+        Dim flatText = "PL1 = " & primary.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm   ·   PL2 = " &
+            cross.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm"
+        resultLabel.Text = flatText
+        ShowSummary(setup, flatText, True, Nothing, False)
+        simLabel.Visible = False
+        If traySource Is Nothing Then
+            detailLabel.Text &= Environment.NewLine & "Karbi DXF-i salvestamiseks ava nurgavabastustega algne DXF-laotus."
+        ElseIf primary.Angles.Concat(cross.Angles).Any(Function(angle) angle = 0) Then
+            warningLabel.Text &= Environment.NewLine & "⚠ Selle DXF-i nurgavabastused on nelja paindega karbile. Sirge külje korral eksporti ei pakuta."
+        Else
+            Try
+                trayPattern = traySource.ResizeTrayPattern(primary, cross)
+            Catch ex As InvalidDataException
+                warningLabel.Text &= Environment.NewLine & "⚠ " & ex.Message
+            End Try
+        End If
+        ShowTrayFlat()
+        exportButton.Enabled = trayPattern IsNot Nothing
+        UpdateDetailsToggle()
+    End Sub
+
+    Private Sub ShowTrayFlat()
+        If trayOriginal.Checked AndAlso traySource IsNot Nothing Then
+            flatCanvas.DisplayPattern(traySource.OriginalPattern, "Algne DXF", unknownDirection:=True)
+        Else
+            flatCanvas.DisplayPattern(trayPattern, "Arvutatud karbi laotus")
+        End If
+    End Sub
+    Private Sub CheckTrayInMainWindow(problems As List(Of String))
+        Dim testFile = Path.Combine(Path.GetTempPath(), "karp-" & Guid.NewGuid().ToString("N") & ".dxf")
+        Try
+            Dim drawing As New netDxf.DxfDocument
+            Dim outline = {(25, 0), (110, 0), (110, 20), (150, 20), (150, 53), (110, 53),
+                (110, 72), (25, 72), (25, 53), (0, 53), (0, 20), (25, 20)}
+            drawing.Entities.Add(New netDxf.Entities.Polyline2D(outline.Select(Function(point) New netDxf.Vector2(point.Item1, point.Item2)), True))
+            For Each fold In {(25, 20, 25, 53), (110, 20, 110, 53), (25, 20, 110, 20), (25, 53, 110, 53)}
+                drawing.Entities.Add(New netDxf.Entities.Line(New netDxf.Vector2(fold.Item1, fold.Item2), New netDxf.Vector2(fold.Item3, fold.Item4)) With {.Color = netDxf.AciColor.Green})
+            Next
+            drawing.Save(testFile)
+            LoadFlatDxf(testFile)
+            If inputMode <> "tray" OrElse Not trayInputs.Visible OrElse flangeGrid.Visible OrElse currentView <> "3d" OrElse
+                trayGrid.Rows.Count <> 2 OrElse trayPattern Is Nothing OrElse Not exportButton.Enabled Then
+                problems.Add("Karbi sisend, vaated või salvestus ei ole Painde kontrolli põhiaknas.")
+                Return
+            End If
+            AppTheme.CheckButtonLayout(Me)
+            trayOriginal.Checked = True
+            If Not flatCanvas.Visible Then problems.Add("Karbi algse DXF-i vaade ei avanenud.")
+            trayOriginal.Checked = False
+
+            Dim oldWidth = trayPattern.Width, oldHeight = trayPattern.Height
+            Dim added = CalculateTraySection(0, CurrentSetupFromInputs()).OuterSegments(1) + 10
+            trayGrid.Rows(0).Cells(2).Value = Fmt(added)
+            RecalculateNow()
+            If trayPattern Is Nothing OrElse Math.Abs(trayPattern.Width - oldWidth - 10) > 0.02 OrElse Math.Abs(trayPattern.Height - oldHeight) > 0.02 Then
+                problems.Add("Karbi muudetud PL1 ei jõudnud põhiakna laotusse.")
+            End If
+
+            trayGrid.Rows(0).Cells(2).Value = "vigane"
+            RecalculateNow()
+            If exportButton.Enabled OrElse trayPattern IsNot Nothing Then problems.Add("Vigase karbi korral jäi varasem eksport aktiivseks.")
+        Finally
+            dirty = False
+            SetInputMode("manual")
+            ShowView("3d")
+            RecalculateNow()
+            If File.Exists(testFile) Then File.Delete(testFile)
+        End Try
+        If trayInputs.Visible OrElse Not flangeGrid.Visible OrElse trayPattern IsNot Nothing OrElse current Is Nothing Then
+            problems.Add("Karbi vahetamisel käsitsi mõõtude vastu ei taastunud profiil.")
+        End If
+    End Sub
+End Class

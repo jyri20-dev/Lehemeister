@@ -8,7 +8,7 @@ Imports DxfSorter.StepImport
 ' Painde kontroll (1.8.0): materjal, paksus, matriits, tempel ja ääred ridadena (pikkus, paindenurk, suund) → pinnalaotus Bystronicu tabelist või operaatorite
 ' kinnitustest; profiili visand ja lahtilõige; DXF painde joontega (kiht BEND); kinnitatud tulemuse lisamine (kinnitatud.csv).
 ' Arvutus on DxfSorter.Core/Bending-is (kontroll BendRegression); see aken ainult kogub valikud ja näitab tulemust.
-Friend Class BendCheckForm
+Partial Friend Class BendCheckForm
     Inherits Form
 
     Private ReadOnly materialBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 220}
@@ -184,7 +184,6 @@ Friend Class BendCheckForm
                                            End Sub
             presets.Controls.Add(presetButton)
         Next
-        Dim trayButton As New Button With {.Text = "Karbi painded…", .AutoSize = True}
         AddHandler trayButton.Click, Sub() OpenTray()
         detailCard.Controls.Add(trayButton)
         detailCard.Controls.Add(presets)
@@ -225,6 +224,8 @@ Friend Class BendCheckForm
         Dim gridHint As New Label With {.Text = "Üks rida = äär (mm) ja sellele järgnev paine. Nurk on sirgest: 90 = täisnurk.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted"}
         bendCard.Controls.Add(gridHint)
         bendCard.Controls.Add(flangeGrid)
+        BuildTrayInputs()
+        bendCard.Controls.Add(trayInputs)
         Dim rowButtons As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .MaximumSize = New Size(412, 0)}
         rowButtons.Controls.Add(addRowButton) : rowButtons.Controls.Add(removeRowButton)
         bendCard.Controls.Add(rowButtons)
@@ -264,6 +265,7 @@ Friend Class BendCheckForm
         viewButtons.Controls.Add(view3dButton) : viewButtons.Controls.Add(viewSideButton) : viewButtons.Controls.Add(viewFlatButton) : viewButtons.Controls.Add(viewSimButton)
         viewButtons.Controls.Add(viewProtocolButton)
         viewButtons.Controls.Add(fitButton) : viewButtons.Controls.Add(sideBySideBox) : viewButtons.Controls.Add(labelsBox)
+        viewButtons.Controls.Add(trayOriginal)
         simPanel.Controls.Add(simPrevButton) : simPanel.Controls.Add(simPlayButton) : simPanel.Controls.Add(simNextButton)
         viewButtons.Controls.Add(simPanel)
         Dim sketchDoneButton As New Button With {.Text = "Kanna tabelisse", .AutoSize = True, .Tag = "primary"}
@@ -349,6 +351,7 @@ Friend Class BendCheckForm
         flangeGrid.ReadOnly = False
         flangeGrid.Columns("Nr").ReadOnly = True : flangeGrid.Columns("Mahaarv").ReadOnly = True : flangeGrid.Columns("Allikas").ReadOnly = True
         SetRows(New Double() {50, 90, 100, 90, 50})
+        trayGrid.SelectionMode = DataGridViewSelectionMode.CellSelect
         SetInputMode("manual")
         ShowView("3d")
         ShowStatus(BendStatus.Calculating())
@@ -371,11 +374,19 @@ Friend Class BendCheckForm
         AddHandler labelsBox.CheckedChanged, Sub() canvas3D.ShowAllLabels(labelsBox.Checked)
         AddHandler viewArea.Resize, Sub() UpdateViewArea()
         AddHandler manualButton.Click, Sub()
+                                           If inputMode = "tray" AndAlso Not ConfirmDiscard("Kas asendan karbi mõõtude sisestusega?") Then Return
+                                           If inputMode = "tray" Then dirty = False
                                            CloseStep()
                                            SetInputMode("manual")
                                            Schedule()
                                        End Sub
-        AddHandler sketchButton.Click, Sub() SetInputMode("sketch")
+        AddHandler sketchButton.Click, Sub()
+                                           Dim wasTray = inputMode = "tray"
+                                           If wasTray AndAlso Not ConfirmDiscard("Kas asendan karbi visandiga?") Then Return
+                                           If wasTray Then dirty = False
+                                           SetInputMode("sketch")
+                                           If wasTray Then Schedule()
+                                       End Sub
         AddHandler openFolderButton.Click, Sub() OpenExportFolder()
         AddHandler drawingButton.Click, Sub() OpenDrawing()
         AddHandler flatDxfButton.Click, Sub() OpenFlatDxf()
@@ -490,17 +501,37 @@ Friend Class BendCheckForm
 
     ' Sisend: "step", "manual" või "sketch" — näidatakse ainult sellele sobivaid välju.
     Private Sub SetInputMode(mode As String)
+        Dim leavingTray = inputMode = "tray" AndAlso mode <> "tray"
         inputMode = mode
+        Dim isTray = mode = "tray"
+        If leavingTray Then
+            traySource = Nothing
+            trayPattern = Nothing
+            trayOriginal.Checked = False
+            flatCanvas.DisplayPattern(Nothing)
+            exportButton.Enabled = False
+        End If
+        ShowManualInput(Not isTray AndAlso (mode <> "step" OrElse stepIsProfile))
+        If isTray Then totalRow.Visible = False
+        trayInputs.Visible = isTray
+        trayOriginal.Visible = isTray AndAlso traySource IsNot Nothing
+        viewFlatButton.Enabled = Not isTray OrElse traySource IsNot Nothing
+        sideBySideBox.Enabled = viewFlatButton.Enabled
+        suggestButton.Enabled = Not isTray
+        viewSimButton.Enabled = Not isTray
+        viewProtocolButton.Enabled = Not isTray
+        labelsBox.Enabled = Not isTray
+        MarkActive(trayButton, isTray AndAlso traySource Is Nothing)
         MarkActive(stepOpenButton, mode = "step")
         MarkActive(drawingButton, mode = "drawing")
-        MarkActive(flatDxfButton, mode = "flat-dxf")
+        MarkActive(flatDxfButton, mode = "flat-dxf" OrElse (isTray AndAlso traySource IsNot Nothing))
         MarkActive(manualButton, mode = "manual")
         MarkActive(sketchButton, mode = "sketch")
         For Each item In manualOnly
             item.Visible = mode = "manual" OrElse mode = "flat-dxf"
         Next
         sketchHint.Visible = mode = "sketch"
-        stepLabel.Visible = mode = "step" OrElse mode = "drawing" OrElse mode = "flat-dxf"
+        stepLabel.Visible = mode = "step" OrElse mode = "drawing" OrElse mode = "flat-dxf" OrElse isTray
         If mode = "sketch" Then
             ShowView("sketch")
         ElseIf currentView = "sketch" Then
@@ -512,7 +543,7 @@ Friend Class BendCheckForm
     Private Sub UpdateViewArea()
         If viewArea.ColumnStyles.Count < 2 Then Return
         Dim onlyFlat = currentView = "flat"
-        Dim both = currentView = "3d" AndAlso sideBySideBox.Checked AndAlso viewArea.Width >= 760
+        Dim both = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso sideBySideBox.Checked AndAlso viewArea.Width >= 760
         Dim leftShare = If(onlyFlat, 0.0F, If(both, 55.0F, 100.0F))
         If mainView.Visible <> (Not onlyFlat) Then mainView.Visible = Not onlyFlat
         If flatCanvas.Visible <> (both OrElse onlyFlat) Then flatCanvas.Visible = both OrElse onlyFlat
@@ -839,10 +870,15 @@ Friend Class BendCheckForm
         recalcTimer.Stop()
         current = Nothing
         stepShop = Nothing
+        trayPattern = Nothing
         exportButton.Enabled = False
         verifyButton.Enabled = False
         Try
             Dim setup = CurrentSetupFromInputs()
+            If inputMode = "tray" Then
+                RecalculateTray(setup)
+                Return
+            End If
             If stepModel IsNot Nothing AndAlso Not StepBending.MatchesThickness(stepModel, setup.Thickness) Then
                 ShowProblem("STEP-i lehe paksus on " & Fmt(stepModel.Thickness) & " mm. Vali sama paksus.")
                 Return
@@ -940,6 +976,7 @@ Friend Class BendCheckForm
         canvas3D.SetLabels(Nothing, Nothing)
         flatCanvas.DisplayPattern(Nothing)
         flatCanvas.Display(Nothing, 0)
+        If inputMode = "tray" Then ShowTrayFlat()
         ClearSimulation("")
         FillProtocol(New List(Of BendProtocolRow))
         summaryTools.Text = ""
@@ -1235,7 +1272,7 @@ Friend Class BendCheckForm
         Dim profile = FlatDxfProfile.Load(fileName)
         Dim setup = CurrentSetupFromInputs()
         If profile.IsTray Then
-            OpenTray(profile, Path.GetFileNameWithoutExtension(fileName))
+            OpenTray(profile, Path.GetFileNameWithoutExtension(fileName), confirmReplacement)
             Return
         End If
         Dim outerLengths = OuterLengthsFromFlat(profile.StripWidths, setup)
@@ -1280,20 +1317,6 @@ Friend Class BendCheckForm
         Next
         Return outerLengths
     End Function
-
-    Private Sub OpenTray(Optional profile As FlatDxfProfile = Nothing, Optional baseName As String = "karp")
-        Dim setup = CurrentSetupFromInputs()
-        Dim problem = BendCalculator.Validate(New Double() {50, 100, 50}, setup)
-        If problem IsNot Nothing Then
-            MessageBox.Show(Me, problem, "Karbi painded", MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
-        End If
-        Dim primary = If(profile Is Nothing, New Double() {30, 200, 30}, OuterLengthsFromFlat(profile.StripWidths, setup))
-        Dim cross = If(profile Is Nothing, New Double() {30, 150, 30}, OuterLengthsFromFlat(profile.CrossStripWidths, setup))
-        Using tray As New BendTrayForm(setup, verified, primary, cross, profile, baseName)
-            tray.ShowDialog(Me)
-        End Using
-    End Sub
 
     Private Sub OpenDrawing()
         If Not ConfirmDiscard("Kas asendan need joonise profiiliga?") Then Return
@@ -1513,6 +1536,7 @@ Friend Class BendCheckForm
         End If
         Try
             CheckFlatDxfImport(problems)
+            CheckTrayInMainWindow(problems)
         Catch ex As Exception
             problems.Add("DXF-laotuse import: " & ex.Message)
         End Try
@@ -1652,7 +1676,7 @@ Friend Class BendCheckForm
         stepLabel.Text = ""
         stepExportButton.Enabled = False
         stepCloseButton.Enabled = False
-        ShowManualInput(True)
+        ShowManualInput(inputMode <> "tray")
         canvas3D.SetEmptyMessage(Nothing)
         flatCanvas.DisplayPattern(Nothing)
         If inputMode = "step" Then SetInputMode("manual")
@@ -1925,7 +1949,13 @@ Friend Class BendCheckForm
 
     ' Üks ekspordinupp. Kui on nii STEP-i tegelik kontuur kui ka mõõtudest tuletatud ristkülik, küsitakse eelvaatega, kumb salvestada.
     Private Sub ExportAny(sender As Object, e As EventArgs)
-        Dim hasContour = stepShop IsNot Nothing AndAlso stepShop.Pattern IsNot Nothing AndAlso stepShop.Pattern.Contours.Count > 0
+        Dim isTray = inputMode = "tray"
+        If isTray Then
+            If Not trayGrid.EndEdit() Then Return
+            RecalculateNow()
+        End If
+        Dim contour = If(isTray, trayPattern, stepShop?.Pattern)
+        Dim hasContour = contour IsNot Nothing AndAlso contour.Contours.Count > 0
         Dim hasProfile = current IsNot Nothing AndAlso currentSetup IsNot Nothing
         If Not hasContour AndAlso Not hasProfile Then Return
         Dim useContour = hasContour
@@ -1944,8 +1974,9 @@ Friend Class BendCheckForm
                 Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), If(stepName = "", "painutus", stepName), nameBox.Text)
                 Dim written As String
                 If useContour Then
-                    written = StepFlatExport.Export(stepShop.Pattern, lastFolder, baseName)
-                    operation.Complete("Fail=" & written & Environment.NewLine & "Liik=STEP-i tegelik kontuur" & Environment.NewLine & "Painded=" & stepShop.Bends.Count.ToString() & Environment.NewLine & "Mõõt=" & Fmt(stepShop.Pattern.Width) & "x" & Fmt(stepShop.Pattern.Height))
+                    written = StepFlatExport.Export(contour, lastFolder, baseName)
+                    operation.Complete("Fail=" & written & Environment.NewLine & "Liik=" & If(isTray, "Karbi kontuur", "STEP-i tegelik kontuur") &
+                        Environment.NewLine & "Painded=" & contour.BendLines.Count.ToString() & Environment.NewLine & "Mõõt=" & Fmt(contour.Width) & "x" & Fmt(contour.Height))
                 Else
                     written = FlatPatternExport.Export(current, CDbl(partWidthBox.Value), lastFolder, baseName, currentSetup.Thickness)
                     operation.Complete(String.Join(Environment.NewLine, New String() {

@@ -27,9 +27,11 @@ Friend Module BySoftDeductionRegression
 
     ' Mõõdetud 01.12.2026 (main fe32461 sisse ehitatud Bystronicu andmed + templid P05SR-155 ja P07SR-155): allikas → (painded,
     ' keskmine |viga| mm painde kohta). Kui tabel või valem paraneb, langeta siin taset; kui kasvab, uuri enne, kas BySoft või programm on õige.
+    ' Ümber mõõdetud 02.12.2026 (main 7253d07): 63ca931 märgib sama templi raadiusega, kuid teise matriitsi õlaraadiusega tabeli
+    ' (samm 1b) TableNearTool-iks, mitte enam TableExact-iks. 324 painet vahetas ainult allikat, ühegi painde mahaarvamine ei muutunud.
     Private ReadOnly Baseline As New Dictionary(Of String, (Bends As Integer, Mae As Double)) From {
-        {"TableExact", (2340, 0.276)},
-        {"TableNearTool", (259, 0.499)},
+        {"TableExact", (2016, 0.274)},
+        {"TableNearTool", (583, 0.381)},
         {"TableInterpolated", (128, 0.044)},
         {"GeometricModel", (1975, 0.228)},
         {"Formula", (865, 0.27)}}

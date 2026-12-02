@@ -42,14 +42,22 @@ Namespace StepImport
             For Each line In pattern.BendLines
                 document.Entities.Add(New Line(New Vector2(line.X1 - ox, line.Y1 - oy), New Vector2(line.X2 - ox, line.Y2 - oy)) With {.Layer = bend})
             Next
-            Using stream As New FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None)
-                If Not document.Save(stream) Then Throw New IOException("DXF-i kirjutamine ebaõnnestus: " & target)
-            End Using
-            Dim reopened = DxfDocument.Load(target)
-            If reopened Is Nothing OrElse reopened.Entities.Lines.Count() <> pattern.BendLines.Count OrElse reopened.Entities.Polylines2D.Count() + reopened.Entities.Circles.Count() <> count Then
-                File.Delete(target)
-                Throw New IOException("Kirjutatud DXF-i kontroll ebaõnnestus: " & target)
-            End If
+            ' Avalda DXF alles pärast seda, kui sama faili sisu saab uuesti avada.
+            Dim temporary = Path.Combine(folder, ".step-" & Guid.NewGuid().ToString("N") & ".dxf")
+            Dim created = False
+            Try
+                Using stream As New FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+                    created = True
+                    If Not document.Save(stream) Then Throw New IOException("DXF-i kirjutamine ebaõnnestus: " & target)
+                End Using
+                Dim reopened = DxfDocument.Load(temporary)
+                If reopened Is Nothing OrElse reopened.Entities.Lines.Count() <> pattern.BendLines.Count OrElse reopened.Entities.Polylines2D.Count() + reopened.Entities.Circles.Count() <> count Then
+                    Throw New IOException("Kirjutatud DXF-i kontroll ebaõnnestus: " & target)
+                End If
+                File.Move(temporary, target)
+            Finally
+                If created Then File.Delete(temporary)
+            End Try
             Return target
         End Function
     End Module

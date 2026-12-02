@@ -89,28 +89,37 @@ Namespace Bending
 
         Public Const FolderName As String = "Bystronic"
 
-        ' Kasutaja kaust: %LOCALAPPDATA%\DxfSorter\Painutus. Kui alamkaustas Bystronic on *.bendingmaterialx faile, kasutatakse neid
-        ' (uus eksport masinast ilma programmi uuesti ehitamata); muidu programmi sisse ehitatud andmeid.
+        ' Kasutaja kaust: %LOCALAPPDATA%\DxfSorter\Painutus. Alamkausta Bystronic eksport asendab materjali- ja tööriistaandmed nime järgi.
         Public Shared Function DefaultFolder() As String
             Return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Painutus")
         End Function
 
         Public Shared Function LoadDefault(userFolder As String) As BystronicData
             Dim custom = System.IO.Path.Combine(userFolder, FolderName)
-            If Directory.Exists(custom) AndAlso Directory.EnumerateFiles(custom, "*.bendingmaterialx", SearchOption.AllDirectories).Any() Then
-                Dim data = LoadFolder(custom)
-                If data.Materials.Count > 0 Then
-                    If Not data.Dies.Any() OrElse Not data.Punches.Any() Then
-                        ' Kaustas on ainult tabelid: tööriistad programmist.
-                        Dim builtIn = LoadEmbedded()
-                        If Not data.Dies.Any() Then data.Dies.AddRange(builtIn.Dies)
-                        If Not data.Punches.Any() Then data.Punches.AddRange(builtIn.Punches)
-                    End If
-                    Return data
+            Dim builtIn = LoadEmbedded()
+            If Not Directory.Exists(custom) Then Return builtIn
+            Try
+                Dim localData = LoadFolder(custom)
+                builtIn.Problems.AddRange(localData.Problems)
+                If localData.Materials.Count + localData.Dies.Count + localData.Punches.Count > 0 Then
+                    OverlayByName(builtIn.Materials, localData.Materials, Function(item) item.Name)
+                    OverlayByName(builtIn.Dies, localData.Dies, Function(item) item.Name)
+                    OverlayByName(builtIn.Punches, localData.Punches, Function(item) item.Name)
+                    builtIn.Origin = custom & " ja sisse ehitatud Bystronicu eksport"
+                    builtIn.Finish()
                 End If
-            End If
-            Return LoadEmbedded()
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                builtIn.Problems.Add(custom & ": " & ex.Message)
+            End Try
+            Return builtIn
         End Function
+
+        Private Shared Sub OverlayByName(Of T)(target As List(Of T), source As List(Of T), name As Func(Of T, String))
+            Dim localByName = source.GroupBy(Function(item) If(name(item), "").Trim(), StringComparer.OrdinalIgnoreCase).
+                Where(Function(matches) matches.Key.Length > 0).ToDictionary(Function(matches) matches.Key, Function(matches) matches.First(), StringComparer.OrdinalIgnoreCase)
+            target.RemoveAll(Function(item) localByName.ContainsKey(If(name(item), "").Trim()))
+            target.AddRange(localByName.Values)
+        End Sub
 
         Public Shared Function LoadEmbedded() As BystronicData
             Dim data As New BystronicData With {.Origin = "programmi sisse ehitatud Bystronicu eksport"}
@@ -135,9 +144,13 @@ Namespace Bending
             For Each fileName In Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories).OrderBy(Function(n) n, StringComparer.Ordinal)
                 Dim extension = System.IO.Path.GetExtension(fileName).ToLowerInvariant()
                 If extension <> ".bendingmaterialx" AndAlso extension <> ".lowertoolx" AndAlso extension <> ".uppertoolx" Then Continue For
-                Using stream = File.OpenRead(fileName)
-                    data.Add(fileName, stream)
-                End Using
+                Try
+                    Using stream = File.OpenRead(fileName)
+                        data.Add(fileName, stream)
+                    End Using
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                    data.Problems.Add(System.IO.Path.GetFileName(fileName) & ": " & ex.Message)
+                End Try
             Next
             data.Finish()
             Return data
@@ -174,7 +187,7 @@ Namespace Bending
         Private Shared Function Number(element As XElement, name As String) As Double
             Dim attribute = element.Attribute(name)
             Dim value As Double
-            If attribute Is Nothing OrElse Not Double.TryParse(attribute.Value, NumberStyles.Float, CultureInfo.InvariantCulture, value) Then Return Double.NaN
+            If attribute Is Nothing OrElse Not Double.TryParse(attribute.Value, NumberStyles.Float, CultureInfo.InvariantCulture, value) OrElse Not Double.IsFinite(value) Then Return Double.NaN
             Return value
         End Function
 

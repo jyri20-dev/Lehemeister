@@ -37,6 +37,8 @@ Namespace Bending
             Dim lines = If(text, "").Replace(ControlChars.CrLf, ControlChars.Lf).Replace(ControlChars.Cr, ControlChars.Lf).Split(ControlChars.Lf).Where(Function(l) l.Trim().Length > 0).ToList()
             If lines.Count = 1 AndAlso Not lines(0).Contains(ControlChars.Tab) AndAlso Not lines(0).Contains(";"c) Then
                 For Each length In BendCalculator.ParseSegments(lines(0))
+                    Dim problem = CheckLength(length.ToString(CultureInfo.InvariantCulture))
+                    If problem IsNot Nothing Then Throw New FormatException(problem)
                     flanges.Add(New BendFlange With {.Length = length})
                 Next
                 Return flanges
@@ -48,7 +50,7 @@ Namespace Bending
                 Dim length As Double
                 If Not TryNumber(cells(0), length) Then
                     ' Päis ("Äär", "Pikkus") ainult esimesel real.
-                    If number = 1 Then Continue For
+                    If number = 1 AndAlso {"äär", "äär (mm)", "äär mm", "pikkus", "pikkus (mm)", "pikkus mm", "length", "length (mm)"}.Contains(cells(0).ToLowerInvariant()) Then Continue For
                     Throw New FormatException("Kleebitud rida " & number.ToString(CultureInfo.InvariantCulture) & ": '" & cells(0) & "' ei ole ääre pikkus.")
                 End If
                 Dim problem = CheckLength(cells(0))
@@ -57,8 +59,12 @@ Namespace Bending
                 If cells.Length > 1 AndAlso cells(1).Length > 0 Then
                     Dim angle As Double
                     If Not TryNumber(cells(1), angle) Then Throw New FormatException("Kleebitud rida " & number.ToString(CultureInfo.InvariantCulture) & ": '" & cells(1) & "' ei ole nurk.")
+                    Dim absoluteAngle = Math.Abs(angle)
+                    If number < lines.Count AndAlso (absoluteAngle < 1 OrElse absoluteAngle > 179) Then
+                        Throw New FormatException("Kleebitud rida " & number.ToString(CultureInfo.InvariantCulture) & ": paindenurk peab olema 1…179° (miinusmärgiga alla).")
+                    End If
                     If angle < 0 Then flange.Up = False
-                    flange.BendAngle = Math.Abs(angle)
+                    flange.BendAngle = absoluteAngle
                 End If
                 If cells.Length > 2 AndAlso cells(2).Length > 0 Then
                     Dim direction = cells(2).ToLowerInvariant()
@@ -84,6 +90,7 @@ Namespace Bending
         ' Tööriista lubatud koormus (t/m); NaN, kui Bystronicu andmetes puudub.
         Public Property LimitTonsPerMetre As Double = Double.NaN
         Public Property Allowed As Boolean = True
+        Public Property MachineCheckComplete As Boolean = True
     End Class
 
     ' Paindeprotokoll: painde kaupa nurk, mahaarvamine, allikas ja koormus; tekstina kopeeritav (tabulaatoriga, kleepub Excelisse).
@@ -92,6 +99,10 @@ Namespace Bending
             Dim list As New List(Of BendProtocolRow)
             If result Is Nothing OrElse setup Is Nothing Then Return list
             Dim limit = Math.Min(If(setup.Die IsNot Nothing AndAlso setup.Die.MaxLoad > 0, setup.Die.MaxLoad, Double.MaxValue), If(setup.Punch IsNot Nothing AndAlso setup.Punch.MaxLoad > 0, setup.Punch.MaxLoad, Double.MaxValue))
+            Dim maxTons = PressBrakeMachine.ForceLimit(setup.Machine)
+            Dim rules = BendRules.Active
+            Dim maxLength = rules.EffectiveLengthLimit(setup.Machine)
+            Dim workshopBlocked = rules.Check(setup, result, bendLengthMm, checkGeneralLength:=False).Any(Function(f) f.Blocking)
             For i = 0 To result.BendCount - 1
                 Dim row As New BendProtocolRow With {.Number = i + 1, .Angle = result.Angles(i), .Up = result.Ups(i), .Deduction = result.Bends(i).Deduction,
                     .Source = BendCalculator.SourceText(result.Bends(i).Source), .Detail = If(result.Bends(i).Detail, ""), .TonsPerMetre = result.TonsPerMetre}
@@ -99,7 +110,9 @@ Namespace Bending
                 If Not Double.IsNaN(result.TonsPerMetre) Then row.RequiredTons = result.TonsPerMetre * bendLengthMm / 1000
                 If limit < Double.MaxValue Then row.LimitTonsPerMetre = limit
                 Dim sharpest = 180 - row.Angle
-                row.Allowed = Not (row.RequiredTons > BendCalculator.MachineTons) AndAlso Not (row.TonsPerMetre > limit) AndAlso bendLengthMm <= BendCalculator.MachineLengthMm AndAlso
+                row.MachineCheckComplete = maxLength.HasValue AndAlso Not Double.IsNaN(row.RequiredTons)
+                row.Allowed = Not workshopBlocked AndAlso Not (row.RequiredTons > maxTons) AndAlso Not (row.TonsPerMetre > limit) AndAlso
+                    (Not maxLength.HasValue OrElse bendLengthMm <= maxLength.GetValueOrDefault()) AndAlso
                     Not (setup.Die IsNot Nothing AndAlso setup.Die.MinBendAngle > 0 AndAlso sharpest < setup.Die.MinBendAngle - 0.01) AndAlso
                     Not (setup.Punch IsNot Nothing AndAlso setup.Punch.MinBendAngle > 0 AndAlso sharpest < setup.Punch.MinBendAngle - 0.01)
                 list.Add(row)
@@ -114,7 +127,7 @@ Namespace Bending
             Return New String() {row.Number.ToString(culture), row.Angle.ToString("0.##", culture), If(row.Up, "Üles", "Alla"), If(Double.IsNaN(row.Deduction), "", row.Deduction.ToString("0.00", culture)),
                 If(Double.IsNaN(row.TableDeduction), "", row.TableDeduction.ToString("0.00", culture)), row.Source,
                 If(Double.IsNaN(row.TonsPerMetre), "", row.TonsPerMetre.ToString("0.#", culture)), If(Double.IsNaN(row.LimitTonsPerMetre), "", row.LimitTonsPerMetre.ToString("0.#", culture)),
-                If(Double.IsNaN(row.RequiredTons), "", row.RequiredTons.ToString("0.#", culture)), If(row.Allowed, "jah", "EI")}
+                If(Double.IsNaN(row.RequiredTons), "", row.RequiredTons.ToString("0.#", culture)), If(Not row.Allowed, "EI", If(row.MachineCheckComplete, "jah", "osaline"))}
         End Function
 
         Public Function ToText(rows As IEnumerable(Of BendProtocolRow)) As String
@@ -153,32 +166,47 @@ Namespace Bending
         Public Property ShopPairShare As Double
     End Class
 
-    ' Sobivad matriitsi ja templi paarid Bystronicu piirangute järgi (pink 320 t / 4100 mm, tööriista lubatud koormus ja väikseim nurk) ja
+    ' Sobivad matriitsi ja templi paarid valitud pingi ja Bystronicu tööriista piirangute ning
     ' painutajate reeglite järgi (BendRules: keelatud paari ei pakuta).
     ' Järjestus (ANALYYS 30.11.2026 §3.1): töökoja osakaal (matriits, siis paar; ShopToolStats) enne, siis tabelis olev paar, siis V lähim
-    ' sihile (ShopToolStats.PreferredOpening: 8 × t, alates 3 mm 6 × t), siis suurem koormuse varu. Valtsimistööriistad (R900) jäetakse välja.
+    ' sihile (töökoja reeglite optimaalne V või 8 × t, alates 3 mm 6 × t), siis suurem koormuse varu. Valtsimistööriistad (R900) jäetakse välja.
     Public Module BendAdvisor
+        Private Function PreferredOpening(material As BendMaterial, thickness As Double, machine As String) As Double
+            Dim limits = BendRules.Active.OpeningRange(material, thickness, machine)
+            Return If(limits.HasValue AndAlso limits.GetValueOrDefault().Optimal > 0,
+                limits.GetValueOrDefault().Optimal, ShopToolStats.PreferredOpening(thickness))
+        End Function
+
+        Private Function ConsiderOpening(opening As Double, thickness As Double, inTable As Boolean, shopShare As Double,
+                                         limits As (Min As Double, Optimal As Double, Max As Double)?) As Boolean
+            If inTable OrElse shopShare > 0 OrElse (opening >= 5 * thickness AndAlso opening <= 14 * thickness) Then Return True
+            If Not limits.HasValue Then Return False
+            Return opening >= limits.Value.Min - 0.001 AndAlso opening <= limits.Value.Max + 0.001
+        End Function
+
         ' Soovituse märkuse algus: "töökojas 69 % (paar 57 %); ".
         Public Function ShopNote(dieShare As Double, pairShare As Double) As String
             If Not (dieShare > 0) Then Return ""
             Return "töökojas " & dieShare.ToString("0", CultureInfo.CurrentCulture) & " %" & If(pairShare > 0 AndAlso pairShare < dieShare - 0.5, " (paar " & pairShare.ToString("0", CultureInfo.CurrentCulture) & " %)", "") & "; "
         End Function
 
-        Public Function Suggest(data As BystronicData, material As BendMaterial, thickness As Double, flanges As IList(Of BendFlange), mode As DimensionMode, bendLengthMm As Double, Optional maxCount As Integer = 8) As List(Of ToolSuggestion)
+        Public Function Suggest(data As BystronicData, material As BendMaterial, thickness As Double, flanges As IList(Of BendFlange), mode As DimensionMode, bendLengthMm As Double, Optional maxCount As Integer = 8, Optional machine As String = "", Optional verified As VerifiedBends = Nothing) As List(Of ToolSuggestion)
             Dim found As New List(Of ToolSuggestion)
-            If data Is Nothing OrElse material Is Nothing OrElse Not (thickness > 0) OrElse flanges Is Nothing OrElse flanges.Count < 2 Then Return found
+            If data Is Nothing OrElse material Is Nothing OrElse Not (thickness > 0) OrElse flanges Is Nothing OrElse flanges.Count < 2 OrElse maxCount <= 0 Then Return found
             Dim shop = ShopToolStats.Active
+            Dim limits = BendRules.Active.OpeningRange(material, thickness, machine)
             For Each die In data.Dies
-                ' Mõistlik V: 5…14 × paksus (tabelis olev V on alati lubatud).
+                ' Ka väljaspool üldist V-vahemikku arvestatakse tegelikke töökoja valikuid ja tabelit.
                 Dim dieInTable = material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, thickness, 0.001))
-                If Not dieInTable AndAlso (die.OpeningWidth < 5 * thickness OrElse die.OpeningWidth > 14 * thickness) Then Continue For
+                Dim dieShare = shop.DieShare(material, thickness, die)
+                If Not ConsiderOpening(die.OpeningWidth, thickness, dieInTable, dieShare, limits) Then Continue For
                 For Each punch In data.Punches
                     If punch.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase) Then Continue For
-                    Dim setup As New BendSetup With {.Material = material, .Thickness = thickness, .Die = die, .Punch = punch}
+                    Dim setup As New BendSetup With {.Material = material, .Thickness = thickness, .Die = die, .Punch = punch, .Machine = machine}
                     If BendCalculator.Validate(flanges, setup) IsNot Nothing Then Continue For
                     Dim result As FlatResult
                     Try
-                        result = BendCalculator.Calculate(flanges, mode, setup)
+                        result = BendCalculator.Calculate(flanges, mode, setup, verified)
                     Catch ex As FormatException
                         Continue For
                     End Try
@@ -186,15 +214,14 @@ Namespace Bending
                     If Not verdict.CanBend OrElse Double.IsNaN(result.TonsPerMetre) Then Continue For
                     Dim limit = Math.Min(If(die.MaxLoad > 0, die.MaxLoad, Double.MaxValue), If(punch.MaxLoad > 0, punch.MaxLoad, Double.MaxValue))
                     Dim pairInTable = dieInTable AndAlso material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, thickness, 0.001) AndAlso BystronicData.Same(x.PunchRadius, punch.Radius))
-                    Dim dieShare = shop.DieShare(material, thickness, die)
                     Dim pairShare = shop.PairShare(material, thickness, die, punch)
                     found.Add(New ToolSuggestion With {.Die = die, .Punch = punch, .InTable = pairInTable, .TonsPerMetre = result.TonsPerMetre, .RequiredTons = verdict.RequiredTons, .FlatLength = result.FlatLength,
                         .LimitTonsPerMetre = If(limit < Double.MaxValue, limit, Double.NaN), .ShopDieShare = dieShare, .ShopPairShare = pairShare,
-                        .Note = ShopNote(dieShare, pairShare) & If(pairInTable, "mahaarvamine Bystronicu tabelist", If(dieInTable, "matriits tabelis, templi raadius erineb", "tabelis puudub: arvutatud valemiga"))})
+                        .Note = If(verdict.IsComplete, "", "pingi kontroll osaline; ") & ShopNote(dieShare, pairShare) & String.Join(", ", result.Bends.Select(Function(b) BendCalculator.SourceText(b.Source)).Distinct())})
                 Next
             Next
             ' Sama matriitsi kohta jäetakse kuni kaks templit, et nimekiri ei oleks ühe V kordus.
-            Dim targetV = ShopToolStats.PreferredOpening(thickness)
+            Dim targetV = PreferredOpening(material, thickness, machine)
             Dim ranked = found.OrderByDescending(Function(s) s.ShopDieShare).ThenByDescending(Function(s) s.ShopPairShare).ThenByDescending(Function(s) s.InTable).ThenBy(Function(s) Math.Abs(s.Die.OpeningWidth - targetV)).
                 ThenBy(Function(s) If(Double.IsNaN(s.LimitTonsPerMetre), 0, s.TonsPerMetre / s.LimitTonsPerMetre)).ThenBy(Function(s) s.Die.Name, StringComparer.Ordinal).ThenBy(Function(s) s.Punch.Name, StringComparer.Ordinal).ToList()
             Dim picked As New List(Of ToolSuggestion)
@@ -220,32 +247,38 @@ Namespace Bending
         End Function
 
         ' Tööriistad soovitud siseraadiuse järgi. Praegune paar jääb, kui see juba annab soovitud raadiuse (±0,05 mm).
-        ' Muidu valitakse lähima raadiusega paar; võrdsete seast eelistatakse: sama matriits (vahetub ainult tempel), tabelis olev paar,
-        ' töökoja osakaal (ShopToolStats), tabelis olev paar, V lähim sihile (8 × t, alates 3 mm 6 × t). Mõistlik V on 5…14 × paksus või tabelis olev V; valtsimistööriistu (R900) ei pakuta.
+        ' Muidu valitakse lähima raadiusega paar; võrdsete seast eelistatakse sama matriitsi, töökoja osakaalu, tabelis olevat paari ja siht-V-d.
+        ' Valtsimistööriistu (R900) ei pakuta.
         ' Raadiustempel peab matriitsi mahtuma: V ≥ 2 × (templi raadius + paksus) (rusikareegel); kitsamat paari pakutakse ainult siis, kui muud ei ole.
         ' Nothing, kui ühtegi paari ei saa arvutada.
-        Public Function ForRadius(data As BystronicData, material As BendMaterial, thickness As Double, target As Double, currentDie As DieTool, currentPunch As PunchTool) As RadiusChoice
+        Public Function ForRadius(data As BystronicData, material As BendMaterial, thickness As Double, target As Double, currentDie As DieTool, currentPunch As PunchTool, Optional machine As String = "") As RadiusChoice
             If data Is Nothing OrElse material Is Nothing OrElse Not (thickness > 0) OrElse Not (target > 0) Then Return Nothing
             Dim nowRadius = RadiusOf(material, thickness, currentDie, currentPunch)
-            If Not Double.IsNaN(nowRadius) AndAlso Math.Abs(nowRadius - target) < 0.05 Then
+            Dim rules = BendRules.Active
+            Dim currentSetup As New BendSetup With {.Material = material, .Thickness = thickness, .Die = currentDie, .Punch = currentPunch, .Machine = machine}
+            If Not Double.IsNaN(nowRadius) AndAlso Math.Abs(nowRadius - target) < 0.05 AndAlso Not rules.IsForbidden(currentSetup) Then
                 Return New RadiusChoice With {.Die = currentDie, .Punch = currentPunch, .Radius = nowRadius, .Exact = True}
             End If
             Dim found As New List(Of RadiusChoice)
             Dim shop = ShopToolStats.Active
+            Dim limits = rules.OpeningRange(material, thickness, machine)
             For Each die In data.Dies
                 Dim dieInTable = material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, thickness, 0.001))
-                If Not dieInTable AndAlso (die.OpeningWidth < 5 * thickness OrElse die.OpeningWidth > 14 * thickness) Then Continue For
+                Dim dieShare = shop.DieShare(material, thickness, die)
+                If Not ConsiderOpening(die.OpeningWidth, thickness, dieInTable, dieShare, limits) Then Continue For
                 For Each punch In data.Punches
                     If punch.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase) Then Continue For
+                    Dim candidate As New BendSetup With {.Material = material, .Thickness = thickness, .Die = die, .Punch = punch, .Machine = machine}
+                    If rules.IsForbidden(candidate) Then Continue For
                     Dim radius = RadiusOf(material, thickness, die, punch)
                     If Double.IsNaN(radius) Then Continue For
                     found.Add(New RadiusChoice With {.Die = die, .Punch = punch, .Radius = radius, .Exact = Math.Abs(radius - target) < 0.05,
-                        .ShopDieShare = shop.DieShare(material, thickness, die), .ShopPairShare = shop.PairShare(material, thickness, die, punch),
+                        .ShopDieShare = dieShare, .ShopPairShare = shop.PairShare(material, thickness, die, punch),
                         .InTable = dieInTable AndAlso material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, thickness, 0.001) AndAlso BystronicData.Same(x.PunchRadius, punch.Radius)),
                         .DieChanged = currentDie Is Nothing OrElse die.Name <> currentDie.Name, .PunchChanged = currentPunch Is Nothing OrElse punch.Name <> currentPunch.Name})
                 Next
             Next
-            Dim targetV = ShopToolStats.PreferredOpening(thickness)
+            Dim targetV = PreferredOpening(material, thickness, machine)
             Return found.OrderBy(Function(c) If(c.Die.OpeningWidth < 2 * (c.Punch.Radius + thickness) - 0.001, 1, 0)).ThenBy(Function(c) Math.Round(Math.Abs(c.Radius - target) / 0.05)).ThenBy(Function(c) If(c.DieChanged, 1, 0)).
                 ThenByDescending(Function(c) c.ShopDieShare).ThenByDescending(Function(c) c.ShopPairShare).ThenByDescending(Function(c) c.InTable).
                 ThenBy(Function(c) Math.Abs(c.Die.OpeningWidth - targetV)).ThenBy(Function(c) If(c.PunchChanged, 1, 0)).ThenBy(Function(c) c.Punch.Radius).

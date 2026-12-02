@@ -250,6 +250,8 @@ Friend Class BendFlatCanvas
 
     Private shownResult As FlatResult
     Private shownPattern As FlatPattern
+    Private patternCaption As String = "STEP-i lahtilaotus"
+    Private directionUnknown As Boolean
     ' Klõps painde joonel (ristküliku vaates): tabelirea number.
     Public Event RowPicked(rowIndex As Integer)
 
@@ -280,8 +282,10 @@ Friend Class BendFlatCanvas
     End Sub
 
     ' STEP-ist loetud detaili tegelik lahtilaotus (kontuur, avad, painde jooned); Nothing = tagasi ristküliku vaatesse.
-    Public Sub DisplayPattern(pattern As FlatPattern)
+    Public Sub DisplayPattern(pattern As FlatPattern, Optional caption As String = "STEP-i lahtilaotus", Optional unknownDirection As Boolean = False)
         shownPattern = pattern
+        patternCaption = caption
+        directionUnknown = unknownDirection
         Invalidate()
     End Sub
 
@@ -293,14 +297,14 @@ Friend Class BendFlatCanvas
         Dim leftX = 20 + (areaW - spanX * fit) / 2, bottomY = 34 + (areaH + spanY * fit) / 2
         Dim originX = shownPattern.MinX, originY = shownPattern.MinY
         Dim place As Func(Of Double, Double, PointF) = Function(x, y) New PointF(leftX + CSng(x - originX) * fit, bottomY - CSng(y - originY) * fit)
-        Using outline As New Pen(Color.Black, 1.5F), upPen As New Pen(Color.Red, 2.0F), downPen As New Pen(Color.Blue, 1.5F) With {.DashStyle = DashStyle.Dash}, rolledPen As New Pen(Color.DarkOrange, 1.5F) With {.DashStyle = DashStyle.Dot}, labelBrush As New SolidBrush(Color.Black)
-            g.DrawString("STEP-i lahtilaotus " & shownPattern.Width.ToString("0.00", CultureInfo.CurrentCulture) & " × " & shownPattern.Height.ToString("0.00", CultureInfo.CurrentCulture) & " mm    (punane = paine üles, sinine katkend = alla)", Font, labelBrush, 20, 8)
+        Using outline As New Pen(Color.Black, 1.5F), upPen As New Pen(Color.Red, 2.0F), downPen As New Pen(Color.Blue, 1.5F) With {.DashStyle = DashStyle.Dash}, rolledPen As New Pen(Color.DarkOrange, 1.5F) With {.DashStyle = DashStyle.Dot}, unknownPen As New Pen(Color.ForestGreen, 1.5F), labelBrush As New SolidBrush(Color.Black)
+            g.DrawString(patternCaption & " " & shownPattern.Width.ToString("0.00", CultureInfo.CurrentCulture) & " × " & shownPattern.Height.ToString("0.00", CultureInfo.CurrentCulture) & " mm" & If(directionUnknown, " · roheline = paindejoon", " · punane = üles, sinine katkend = alla"), Font, labelBrush, 20, 8)
             For Each contour In shownPattern.Contours.Concat(shownPattern.Holes)
                 Dim points = contour.ToPoints(0.05).Select(Function(v) place(v.X, v.Y)).ToArray()
                 If points.Length >= 3 Then g.DrawPolygon(outline, points)
             Next
             For Each line In shownPattern.BendLines
-                g.DrawLine(If(line.IsRolled, rolledPen, If(line.Up, upPen, downPen)), place(line.X1, line.Y1), place(line.X2, line.Y2))
+                g.DrawLine(If(directionUnknown, unknownPen, If(line.IsRolled, rolledPen, If(line.Up, upPen, downPen))), place(line.X1, line.Y1), place(line.X2, line.Y2))
             Next
         End Using
     End Sub

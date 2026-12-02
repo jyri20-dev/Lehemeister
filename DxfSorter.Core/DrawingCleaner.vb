@@ -81,10 +81,7 @@ Public NotInheritable Class DrawingCleaner
         If Encoding.ASCII.GetString(snapshot.Take(22).ToArray()).StartsWith("AutoCAD Binary DXF", StringComparison.Ordinal) Then Throw New InvalidDataException("Puhastaja vajab ASCII DXF-faili.")
         Dim extraDimensions = 0, extraLayers = 0
         snapshot = RemoveSelectedMultileaders(snapshot, options, extraDimensions, extraLayers)
-        Dim document As DxfDocument
-        Using source As New MemoryStream(snapshot, False)
-            document = DxfDocument.Load(source)
-        End Using
+        Dim document = DxfStructureCheck.Load(Drawing.NetDxfInput(snapshot))
         If document Is Nothing Then Throw New InvalidDataException("DXF-faili CAD-struktuuri ei saanud lugeda.")
         ValidateLoadedEntities(snapshot, document)
         document.Entities.ActiveLayout = "Model"
@@ -151,7 +148,7 @@ Public NotInheritable Class DrawingCleaner
         ' netDxf assigns External|Derived to every hatch boundary on load.
         ' Restore each original path flag, including hole/outer boundary semantics.
         Dim paths As New Dictionary(Of String, List(Of String))(StringComparer.OrdinalIgnoreCase)
-        Dim sourceLines = Encoding.Latin1.GetString(source).Replace(vbCr, "").Split(ChrW(10))
+        Dim sourceLines = DxfStructureCheck.AsciiLines(source)
         Dim kind As String = Nothing, handle As String = Nothing
         For index = 0 To sourceLines.Length - 2 Step 2
             Dim code = sourceLines(index).Trim()
@@ -199,7 +196,7 @@ Public NotInheritable Class DrawingCleaner
         ' netDxf 2023.11.10 writes open clamped splines with the closed flag.
         ' Preserve the input flags by handle so CAD does not close an open curve.
         Dim flags As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
-        Dim sourceLines = Encoding.Latin1.GetString(source).Replace(vbCr, "").Split(ChrW(10))
+        Dim sourceLines = DxfStructureCheck.AsciiLines(source)
         Dim kind As String = Nothing, handle As String = Nothing, value As String = Nothing
         For index = 0 To sourceLines.Length - 2 Step 2
             Dim code = sourceLines(index).Trim()
@@ -236,11 +233,11 @@ Public NotInheritable Class DrawingCleaner
         Dim header = Encoding.ASCII.GetString(data.Take(4096).ToArray())
         Dim version = Regex.Match(header, "AC(\d{4})")
         Dim codePage = Regex.Match(header, "\$DWGCODEPAGE\s*\r?\n\s*3\s*\r?\n\s*ANSI_(\d+)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
-        Dim readerEncoding As Encoding = If(version.Success AndAlso Integer.Parse(version.Groups(1).Value, CultureInfo.InvariantCulture) >= 1021, New UTF8Encoding(False, True), Encoding.GetEncoding(If(codePage.Success, Integer.Parse(codePage.Groups(1).Value, CultureInfo.InvariantCulture), 1252)))
-        Dim lines = readerEncoding.GetString(data).Replace(vbCr, "").Split(ChrW(10))
-        Dim count = lines.Length
-        If count > 0 AndAlso lines(count - 1) = "" Then count -= 1
-        count = DxfStructureCheck.UsableLineCount(lines, count)
+        Dim skip = DxfStructureCheck.Utf8BomLength(data)
+        Dim readerEncoding As Encoding = If(skip > 0 OrElse (version.Success AndAlso Integer.Parse(version.Groups(1).Value, CultureInfo.InvariantCulture) >= 1021),
+            New UTF8Encoding(False, True), Encoding.GetEncoding(If(codePage.Success, Integer.Parse(codePage.Groups(1).Value, CultureInfo.InvariantCulture), 1252)))
+        Dim lines = DxfStructureCheck.SplitLines(readerEncoding.GetString(data, skip, data.Length - skip))
+        Dim count = DxfStructureCheck.UsableLineCount(lines, DxfStructureCheck.TrimmedCount(lines))
         Dim retained As New List(Of String), inEntities = False, index = 0
         While index < count
             Dim code As Integer
@@ -251,7 +248,7 @@ Public NotInheritable Class DrawingCleaner
             If inEntities AndAlso code = 0 AndAlso {"MULTILEADER", "MLEADER"}.Contains(value) Then
                 Dim finish = index + 2, layer = "0", paper = False
                 While finish < count AndAlso lines(finish).Trim() <> "0"
-                    If lines(finish).Trim() = "8" Then layer = lines(finish + 1)
+                    If lines(finish).Trim() = "8" Then layer = lines(finish + 1).Trim()
                     If lines(finish).Trim() = "67" AndAlso lines(finish + 1).Trim() = "1" Then paper = True
                     If lines(finish).Trim() = "410" AndAlso Not lines(finish + 1).Trim().Equals("Model", StringComparison.OrdinalIgnoreCase) Then paper = True
                     finish += 2
@@ -312,10 +309,8 @@ Public NotInheritable Class DrawingCleaner
     Private Shared Sub ValidateLoadedEntities(snapshot As Byte(), document As DxfDocument)
         ' Refuse unsupported entities that the CAD library silently skips.
         ' Inventory structural records separately from top-level objects.
-        Dim lines = Encoding.Latin1.GetString(snapshot).Replace(vbCr, "").Split(ChrW(10))
-        Dim count = lines.Length
-        If count > 0 AndAlso lines(count - 1) = "" Then count -= 1
-        count = DxfStructureCheck.UsableLineCount(lines, count)
+        Dim lines = DxfStructureCheck.AsciiLines(snapshot)
+        Dim count = DxfStructureCheck.UsableLineCount(lines, DxfStructureCheck.TrimmedCount(lines))
         Dim inEntities = False, inBlocks = False, topCount = 0
         For index = 0 To count - 2 Step 2
             Dim code As Integer

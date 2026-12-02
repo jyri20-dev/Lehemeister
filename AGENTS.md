@@ -15,8 +15,7 @@
 - Uut DWG-lugejat ega teist ACadSharp-i versiooni (praegu 3.8.0) ei lisata. Olemasolevad DWG-lugejad on `DxfSorter.Core/NativeDwgConversion.vb` (peaaken ja detailide eraldaja `TryConvertForExtraction`) ja `DxfSorter.Core/DwgCleaningInput.vb` (jooniste puhastaja). Geomeetriat mitte mõjutavad ACadSharp-i teated lisatakse `DwgNotices.vb`-sse koos kontrolliga.
 - Sisendfaili netDxf-laadimine käib `DxfSorter.DxfStructureCheck.Load`-i kaudu ja DXF-i tekstilugejad kontrollivad struktuuri `DxfStructureCheck.UsableLineCount`-iga: poolik fail ei tohi ühtegi lugejat hanguma panna.
 
-## GitHubi ja Forgejo samaaegne uuendamine
+## Avaldamine
 
-- Seda projekti tuleb uuendada nii GitHubis kui ka Forgejos. Iga avaldatud haru ja tag peab mõlemas teenuses osutama samale Git-objekti SHA-le.
-- Järgi [sünkroonimise juhendit](SYNKRONISEERIMINE.md): loe enne tööd mõlema serveri seis, avalda sama commit mõlemasse ning kontrolli lõpus kõigi harude ja tag'ide nimesid ja SHA-sid serveritest uuesti.
-- Ühe sihtkoha push'i tõrke korral on avaldamine lõpetamata; säilita commit ja taasta sünkroon enne järgmisi avaldamisi. Ära kasuta lahknemise lahendamiseks force- ega mirror-push'i.
+- Avalda selle projekti muudatused ainult GitHubi hoidlasse `jyri20-dev/DXF_korrastaja`.
+- Enne avaldamist kontrolli, et haru üleslaadimise sihtkoht oleks see GitHubi hoidla. Kasuta ülevaatuseks pull request'i ning järgi Windowsi ehituse ja DXF-i kontrollide tulemusi.

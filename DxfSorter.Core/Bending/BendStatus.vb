@@ -5,6 +5,7 @@ Namespace Bending
         Calculating
         Passed
         Blocked
+        Incomplete
     End Enum
 
     Public Enum SimulationState
@@ -38,7 +39,7 @@ Namespace Bending
         End Function
 
         ' Pingi ja tööriistade keeld on tähtsam kui simulatsioon; teostamatu simulatsioon blokeerib; tegemata simulatsioon märgitakse otsuse juurde.
-        Public Function Decide(machineCanBend As Boolean, machineProblems As IEnumerable(Of String), simulation As SimulationState, simulationText As String) As BendCheckStatus
+        Public Function Decide(machineCanBend As Boolean, machineProblems As IEnumerable(Of String), simulation As SimulationState, simulationText As String, Optional machineCheckComplete As Boolean = True) As BendCheckStatus
             Dim problems = If(machineProblems, Enumerable.Empty(Of String)()).Where(Function(p) Not String.IsNullOrWhiteSpace(p)).ToList()
             If Not machineCanBend Then
                 Dim detail = If(problems.Count = 0, "Pink või tööriist ei luba seda painet.", problems(0) & If(problems.Count > 1, " (+" & (problems.Count - 1).ToString() & " veel)", ""))
@@ -46,6 +47,11 @@ Namespace Bending
             End If
             If simulation = SimulationState.Infeasible Then
                 Return New BendCheckStatus With {.State = BendCheckState.Blocked, .Icon = "✖", .Title = "Painutus blokeeritud", .Detail = If(String.IsNullOrWhiteSpace(simulationText), "Kokkupõrgeteta painutusjärjekorda ei leitud.", simulationText)}
+            End If
+            If Not machineCheckComplete Then
+                Dim detail = If(String.IsNullOrWhiteSpace(simulationText), "Vaata pingi kontrolli üksikasju.", simulationText)
+                Return New BendCheckStatus With {.State = BendCheckState.Incomplete, .Icon = "⚠", .Title = "Kontroll osaline", .Detail = detail,
+                    .SimulationMissing = simulation = SimulationState.NotRun}
             End If
             If simulation = SimulationState.NotRun Then
                 Return New BendCheckStatus With {.State = BendCheckState.Passed, .Icon = "✔", .Title = "Kontroll läbitud, simulatsioonita", .SimulationMissing = True,

@@ -1,0 +1,151 @@
+Imports System.Globalization
+Imports System.IO
+Imports DxfSorter.StepImport
+Imports DxfSorter.Bending
+Imports netDxf
+Imports netDxf.Entities
+Imports netDxf.Tables
+Imports netDxf.Units
+
+Friend Module FlatDxfProfileRegression
+    Public Sub Run()
+        Dim folder = Path.Combine(Path.GetTempPath(), "flat-profile-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(folder)
+        Try
+            Dim fileName = Path.Combine(folder, "flat.dxf")
+            Dim doc = Outline(DrawingUnits.Millimeters)
+            Dim bend As New Layer("paindejooned") With {.Color = AciColor.Green}
+            ' Kihilt pärit ACI 3, otse määratud RGB-roheline, katkestatud paindejoon ühel sirgel.
+            doc.Entities.Add(New Line(New Vector2(30, 0), New Vector2(30, 12)) With {.Layer = bend})
+            doc.Entities.Add(New Line(New Vector2(30, 20), New Vector2(30, 12)) With {.Layer = bend})
+            doc.Entities.Add(New Line(New Vector2(80, 20), New Vector2(80, 0)) With {.Color = New AciColor(CByte(0), CByte(128), CByte(0))})
+            Dim found = Read(doc, fileName)
+            If Not found.StripWidths.SequenceEqual({30.0, 50.0, 40.0}) OrElse Not found.BendPositions.SequenceEqual({30.0, 80.0}) OrElse
+                found.FlatLength <> 120 OrElse found.Width <> 20 OrElse found.AssumedMillimeters Then
+                Throw New Exception("DXF-i rohelised paindejooned või pinnalaotuse mõõdud ei klapi.")
+            End If
+
+            Dim imperial = Outline(DrawingUnits.Inches)
+            imperial.Entities.Add(New Line(New Vector2(40, 0), New Vector2(40, 20)) With {.Layer = New Layer(FlatPatternExport.BendLayer) With {.Color = AciColor.Yellow}})
+            found = Read(imperial, fileName)
+            If Math.Abs(found.Width - 508) > 0.0001 OrElse Math.Abs(found.BendPositions.Single() - 1016) > 0.0001 Then
+                Throw New Exception("DXF-i tollmõõt ei muutunud millimeetriteks.")
+            End If
+
+            Dim unitless = Outline(DrawingUnits.Unitless)
+            unitless.Entities.Add(New Line(New Vector2(60, 0), New Vector2(60, 20)) With {.Color = AciColor.Green})
+            If Not Read(unitless, fileName).AssumedMillimeters Then Throw New Exception("Ühikuta DXF-i eeldus puudub.")
+
+            Dim incomplete = Outline(DrawingUnits.Millimeters)
+            incomplete.Entities.Add(New Line(New Vector2(60, 0), New Vector2(60, 19)) With {.Color = AciColor.Green})
+            ExpectRejected(incomplete, fileName, "vastasservani")
+
+            Dim withHole = Outline(DrawingUnits.Millimeters)
+            withHole.Entities.Add(New Line(New Vector2(60, 0), New Vector2(60, 20)) With {.Color = AciColor.Green})
+            withHole.Entities.Add(New Circle(New Vector2(30, 10), 3))
+            ExpectRejected(withHole, fileName, "sirglõikudest")
+
+            Dim crossing = Outline(DrawingUnits.Millimeters)
+            crossing.Entities.Add(New Line(New Vector2(60, 0), New Vector2(60, 20)) With {.Color = AciColor.Green})
+            crossing.Entities.Add(New Line(New Vector2(0, 10), New Vector2(120, 10)) With {.Color = AciColor.Green})
+            ExpectRejected(crossing, fileName, "paralleelsed")
+
+            Const angle As Double = Math.PI / 6
+            Dim rotate = Function(x As Double, y As Double) New Vector2(300 + x * Math.Cos(angle) - y * Math.Sin(angle), -80 + x * Math.Sin(angle) + y * Math.Cos(angle))
+            Dim tilted As New DxfDocument()
+            tilted.DrawingVariables.InsUnits = DrawingUnits.Millimeters
+            Dim corners = {rotate(0, 0), rotate(120, 0), rotate(120, 20), rotate(0, 20)}
+            For i = 0 To 3
+                tilted.Entities.Add(New Line(corners(i), corners((i + 1) Mod 4)))
+            Next
+            tilted.Entities.Add(New Line(rotate(45, 0), rotate(45, 20)) With {.Color = AciColor.Green})
+            found = Read(tilted, fileName)
+            If Math.Abs(found.BendPositions.Single() - 45) > 0.0001 OrElse Math.Abs(found.Width - 20) > 0.0001 Then
+                Throw New Exception("Pööratud DXF-i pinnalaotuse mõõdud ei klapi.")
+            End If
+
+            VerifyTray(folder)
+
+            Console.WriteLine("PASS: pinnalaotuse DXF — rohelised paindejooned, BEND-kiht, mõõtühikud, pööratud ristkülik ja mittetoetatud kuju tagasilükkamine.")
+        Finally
+            Directory.Delete(folder, recursive:=True)
+        End Try
+    End Sub
+
+    Private Sub VerifyTray(folder As String)
+        Dim records As New List(Of String)
+        AddPairs(records, 0, "SECTION", 2, "HEADER", 9, "$ACADVER", 1, "AC1009", 0, "ENDSEC",
+            0, "SECTION", 2, "TABLES", 0, "TABLE", 2, "LAYER", 70, 2,
+            0, "LAYER", 2, "OUTER", 70, 0, 62, 7, 6, "CONTINUOUS", 0, "LAYER", 2, "FOLDS", 70, 0, 62, 3, 6, "CONTINUOUS",
+            0, "ENDTAB", 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES")
+        For Each side In {(12.0, 0.0, 49.0, 0.0), (49.0, 0.0, 49.0, 8.0), (50.0, 9.0, 62.0, 9.0),
+                (62.0, 9.0, 62.0, 30.0), (62.0, 30.0, 50.25, 30.0), (49.0, 31.25, 49.0, 42.0),
+                (49.0, 42.0, 12.0, 42.0), (12.0, 42.0, 12.0, 31.5), (10.5, 30.0, 0.0, 30.0),
+                (0.0, 30.0, 0.0, 9.0), (0.0, 9.0, 11.25, 9.0), (12.0, 8.25, 12.0, 0.0)}
+            AddPairs(records, 0, "LINE", 8, "OUTER", 10, side.Item1, 20, side.Item2, 11, side.Item3, 21, side.Item4)
+        Next
+        For Each relief In {(12.0, 9.0, 0.75, -90, 180), (49.0, 9.0, 1.0, 0, 270), (49.0, 30.0, 1.25, 90, 360), (12.0, 30.0, 1.5, 180, 450)}
+            AddPairs(records, 0, "ARC", 8, "OUTER", 10, relief.Item1, 20, relief.Item2, 40, relief.Item3, 50, relief.Item4, 51, relief.Item5)
+        Next
+        For Each marker In {(12.0, 9.75, 12.0, 28.5), (49.0, 10.0, 49.0, 28.75), (12.75, 9.0, 48.0, 9.0), (13.5, 30.0, 47.75, 30.0)}
+            AddPairs(records, 0, "LINE", 8, "FOLDS", 10, marker.Item1, 20, marker.Item2, 11, marker.Item3, 21, marker.Item4)
+        Next
+        AddPairs(records, 0, "ENDSEC", 0, "EOF")
+        Dim legacyFile = Path.Combine(folder, "rounded-tray.dxf")
+        File.WriteAllLines(legacyFile, records)
+
+        Dim tray = FlatDxfProfile.Load(legacyFile)
+        If Not tray.IsTray OrElse Not tray.StripWidths.SequenceEqual({12.0, 37.0, 13.0}) OrElse
+            Not tray.CrossStripWidths.SequenceEqual({9.0, 21.0, 12.0}) OrElse tray.OriginalPattern.Contours.Single().Vertices.Count <> 16 OrElse
+            tray.OriginalPattern.BendLines.Count <> 4 Then
+            Throw New Exception("R12 lahtilaotus ei säilitanud kasti nelja painet ja nurgavabastusi.")
+        End If
+        Dim primary As New FlatResult With {.Thickness = 2, .FlatLength = 72, .BendLines = {14.0, 54.0}, .OuterSegments = {1.0, 1.0, 1.0},
+            .Angles = {90.0, 45.0}, .Ups = {True, False}, .InnerRadius = 2}
+        Dim cross As New FlatResult With {.Thickness = 2, .FlatLength = 52, .BendLines = {11.0, 36.0}, .OuterSegments = {1.0, 1.0, 1.0},
+            .Angles = {90.0, 90.0}, .Ups = {True, True}, .InnerRadius = 2}
+        Dim adjusted = tray.ResizeTrayPattern(primary, cross)
+        If adjusted.Width <> 72 OrElse adjusted.Height <> 52 OrElse adjusted.BendLines(1).X1 <> 54 OrElse
+            adjusted.BendLines(1).Angle <> 45 OrElse adjusted.BendLines(1).Up OrElse adjusted.BendLines(0).Y1 <> 11.75 OrElse
+            adjusted.Contours.Single().Vertices.Where(Function(v) v.Bulge < 0).Count() <> 4 Then
+            Throw New Exception("Muudetud kast ei säilitanud paindejooni või nurgavabastusi.")
+        End If
+        Dim exported = StepFlatExport.Export(adjusted, folder, "updated-tray")
+        Dim roundTrip = FlatDxfProfile.Load(exported)
+        If Not roundTrip.IsTray OrElse roundTrip.BendPositions(0) <> 14 OrElse roundTrip.CrossBendPositions(1) <> 36 Then
+            Throw New Exception("Muudetud kasti eksporditud DXF ei avanud sama geomeetriaga.")
+        End If
+
+        primary.BendLines = {0.5, 54.0}
+        Try
+            tray.ResizeTrayPattern(primary, cross)
+            Throw New Exception("Programm lubas nurgavabastusel väljuda kasti kontuurist.")
+        Catch ex As InvalidDataException When ex.Message.Contains("nurgavabastused", StringComparison.Ordinal)
+        End Try
+    End Sub
+
+    Private Sub AddPairs(target As List(Of String), ParamArray values As Object())
+        target.AddRange(values.Select(Function(value) Convert.ToString(value, CultureInfo.InvariantCulture)))
+    End Sub
+
+    Private Function Outline(units As DrawingUnits) As DxfDocument
+        Dim doc As New DxfDocument()
+        doc.DrawingVariables.InsUnits = units
+        Dim points = {New Vector2(0, 0), New Vector2(120, 0), New Vector2(120, 20), New Vector2(0, 20)}
+        doc.Entities.Add(New Polyline2D(points.Select(Function(p) New Polyline2DVertex(p.X, p.Y)), True))
+        Return doc
+    End Function
+
+    Private Function Read(doc As DxfDocument, fileName As String) As FlatDxfProfile
+        If Not doc.Save(fileName) Then Throw New Exception("Pinnalaotuse DXF-i näidist ei saanud kirjutada.")
+        Return FlatDxfProfile.Load(fileName)
+    End Function
+
+    Private Sub ExpectRejected(doc As DxfDocument, fileName As String, reason As String)
+        Try
+            Read(doc, fileName)
+            Throw New Exception("Programm võttis vastu mittetoetatud pinnalaotuse.")
+        Catch ex As InvalidDataException When ex.Message.Contains(reason, StringComparison.Ordinal)
+        End Try
+    End Sub
+End Module

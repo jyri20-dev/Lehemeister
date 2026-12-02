@@ -120,6 +120,39 @@ Namespace Bending
             Return quads
         End Function
 
+        ' Nelja küljega karp: mõlemad ristlõiked joondatakse ühise põhja järgi.
+        Public Function BuildTrayMesh(primary As FlatResult, cross As FlatResult) As List(Of MeshQuad)
+            If primary.BendCount <> 2 OrElse cross.BendCount <> 2 Then Throw New ArgumentException("Karbil peab kummaski suunas olema kaks painet.")
+            Dim first = BuildProfile(primary), second = BuildProfile(cross)
+            Dim firstCentre = first.SegmentFlange.IndexOf(1), secondCentre = second.SegmentFlange.IndexOf(1)
+            Dim firstSpan = CentralSpan(first, firstCentre), secondSpan = CentralSpan(second, secondCentre)
+            Dim mesh As New List(Of MeshQuad)
+            For axis = 0 To 1
+                Dim firstAxis = axis = 0
+                Dim section = If(firstAxis, first, second)
+                Dim centre = If(firstAxis, firstCentre, secondCentre)
+                Dim origin = section.FaceA(centre)
+                Dim atEnd = section.FaceA(centre + 1)
+                Dim angle = Math.Atan2(atEnd.Y - origin.Y, atEnd.X - origin.X)
+                Dim cosine = Math.Cos(angle), sine = Math.Sin(angle)
+                For Each face In BuildMesh(section, If(firstAxis, secondSpan, firstSpan))
+                    If Not firstAxis AndAlso face.FlangeIndex = 1 Then Continue For
+                    Dim points = face.Corners.Select(Function(point)
+                                                         Dim x = (point.X - origin.X) * cosine + (point.Y - origin.Y) * sine
+                                                         Dim y = -(point.X - origin.X) * sine + (point.Y - origin.Y) * cosine
+                                                         Return If(firstAxis, New Vec3(x, y, point.Z), New Vec3(point.Z, y, secondSpan - x))
+                                                     End Function).ToArray()
+                    mesh.Add(Quad(points(0), points(1), points(2), points(3), -1, -1))
+                Next
+            Next
+            Return mesh
+        End Function
+
+        Private Function CentralSpan(section As BendProfile, centre As Integer) As Double
+            Dim a = section.FaceA(centre), b = section.FaceA(centre + 1)
+            Return Math.Sqrt((b.X - a.X) ^ 2 + (b.Y - a.Y) ^ 2)
+        End Function
+
         ' Võrgu keskpunkt ja ümbritseva kera raadius (vaate mahutamiseks, et pööramisel suurus ei hüppaks).
         Public Function Bounds(quads As IList(Of MeshQuad), ByRef centre As Vec3) As Double
             Dim minX = Double.MaxValue, minY = Double.MaxValue, minZ = Double.MaxValue, maxX = Double.MinValue, maxY = Double.MinValue, maxZ = Double.MinValue

@@ -10,6 +10,8 @@
 #   keelatud      paksus + matriits + tempel: seda paari ei saa kasutada (punane märk)
 #   kahtlane      paksus + matriits + tempel: tundub kahtlane, aga saab teha (märkus)
 #   PL_parandus   materjal + paksus + matriits + tempel; vaartus1 = parandus mm (märkus, arvutust ei muudeta)
+#   PL_U90_kinnitus täpsed materjal, paksus, matriits, tempel ja pink; vaartus1 = mõõdetud mahaarvamine painde kohta (mm),
+#                    vaartus2 = V-ava (mm), vaartus3 = templi raadius (mm). Ainult kaks 90° üles painet ja võrdsed lühikesed otsaääred.
 #   pink_poolita  pink; vaartus1 = painde pikkus, vaartus2 = sisemõõt: mõlema ületamisel tuleb detail poolitada
 #   pink_max      pink; vaartus1 = max painde pikkus, vaartus2 = max sisesügavus (piirajate ulatus)
 reegel;materjal;paksus;matriits;tempel;pink;vaartus1;vaartus2;vaartus3;markus
@@ -44,6 +46,8 @@ kahtlane;;5;V32-85;P12R-110-R05;;;;;90° saab teha
 # P04-250 parandus (must teras)
 PL_parandus;S355;10;V80;P04R-H250;;11;;;U-karp, PL + 11 mm
 PL_parandus;S650;5;;P04R-H250;;4.5;;;PL + 4,5 mm
+# Töökoja kinnitatud mõõtmine: anonüümne mahaarvamine, detaili mõõte ei salvestata.
+PL_U90_kinnitus;S355MC;3;V16-30 H105;P05R-155;Xpert 150;4.97;16;1;Kahe 90° paindega sümmeetriline U-profiil
 # Xpert320 info
 pink_poolita;;;;;Xpert 320;3700;400;;detail tuleb poolitada
 pink_max;;;;;Xpert 320;4100;1000;;max painde pikkus, max sisesügavus (piirajate ulatus)

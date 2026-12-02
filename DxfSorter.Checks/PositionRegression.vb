@@ -115,6 +115,19 @@ Module PositionRegression
             AssertPart(New DxfSorter.Drawing(input), "2", 2, "5")
             File.WriteAllText(input, Fixture("Positsioon 2 - 2TK", "S=5", extraGeometry:=Pairs("0", "TEXT", "67", "1", "10", "10", "20", "10", "40", "2.5", "1", "PART_NAME=PAPER")))
             AssertPart(New DxfSorter.Drawing(input), "2", 2, "5")
+            Dim paperGuides = Pairs("0", "LINE", "8", "FRAME", "67", "1", "10", "15", "20", "0", "11", "15", "21", "80") &
+                Pairs("0", "LINE", "8", "TABLE", "67", "1", "10", "15", "20", "0", "11", "15", "21", "150")
+            Dim paperGuideFixture = Fixture("Positsioon 2 - 2TK", "S=5", extraGeometry:=paperGuides)
+            ' Paberiruumi jooned ei poolita mudeliruumi lahtrit ega piira paksuse veergu.
+            File.WriteAllText(input, paperGuideFixture.Replace(Pairs("0", "LINE", "8", "TABLE", "10"), Pairs("0", "LINE", "8", "table", "10")))
+            AssertPart(New DxfSorter.Drawing(input), "2", 2, "5")
+            ' Käepidemeteta ASCII DXF kasutab eksportides päise ühikuid ja hoiab geomeetria mõõtmed endistena.
+            File.WriteAllText(input, paperGuideFixture.Replace(Pairs("1", "AC1032"), Pairs("1", "AC1032", "9", "$INSUNITS", "70", "1")))
+            drawing = New DxfSorter.Drawing(input)
+            Dim inInches = netDxf.DxfDocument.Load(drawing.Export(Path.Combine(temp, "out-inches"), "").Single())
+            If inInches.DrawingVariables.InsUnits <> netDxf.Units.DrawingUnits.Inches OrElse inInches.Entities.Circles.Single().Radius <> 5 Then
+                Throw New Exception("Käepidemeteta DXF-i eksport peab säilitama tollid ja geomeetria.")
+            End If
             Dim outerPolyline = Pairs("0", "LWPOLYLINE", "8", "OUTER", "70", "1", "10", "20", "20", "20", "42", "1", "10", "50", "20", "20", "10", "50", "20", "50", "10", "20", "20", "50")
             Dim outerLines = Pairs("0", "LINE", "8", "OUTER", "10", "20", "20", "20", "11", "50", "21", "20") &
                 Pairs("0", "LINE", "8", "OUTER", "10", "50", "20", "20", "11", "50", "21", "50") &

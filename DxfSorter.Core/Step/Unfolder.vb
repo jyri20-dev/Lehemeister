@@ -150,8 +150,14 @@ Namespace StepImport
         Public Function TryProfile(model As SheetMetalModel, ByRef reason As String, Optional rolledSteps As Func(Of Double, Double, Integer) = Nothing) As SheetProfile
             reason = Nothing
             If model.Bends.Count = 0 Then reason = "Detailil ei ole paindeid." : Return Nothing
-            Dim stepsOf = Function(b As SheetBend) If(b IsNot Nothing AndAlso b.IsRolled AndAlso rolledSteps IsNot Nothing, Math.Max(2, rolledSteps(b.Angle, b.InnerRadius)), 1)
             If model.HasRolledBends AndAlso rolledSteps Is Nothing Then reason = "Detailil on suure raadiusega valtsitud osa; seda ei saa käsitleda ühe paindena." : Return Nothing
+            Dim stepCounts As New Dictionary(Of SheetBend, Integer)
+            For Each bend In model.Bends.Where(Function(b) b.IsRolled)
+                Dim count = StepBending.RolledStepCount(bend.Angle, rolledSteps(bend.Angle, bend.InnerRadius))
+                If count = 1 Then reason = "Valtsitud osa nurk on alla 2° ja seda ei saa jagada vähemalt 1° sammudeks." : Return Nothing
+                stepCounts.Add(bend, count)
+            Next
+            Dim stepsOf = Function(b As SheetBend) If(b IsNot Nothing AndAlso b.IsRolled, stepCounts(b), 1)
             Dim axis = model.Bends(0).AxisDirection
             If model.Bends.Any(Function(b) Math.Abs(b.AxisDirection.Dot(axis)) < 0.99999) Then reason = "Painde teljed ei ole paralleelsed." : Return Nothing
             ' Vaba servaga lõppev paine on lubatud ainult sammudeks jagatud valtsitud osal (kaar ulatub detaili servani).

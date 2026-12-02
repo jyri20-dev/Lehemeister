@@ -73,10 +73,25 @@ Module CleaningRegression
             Catch ex As InvalidDataException
             End Try
             CheckHatchIslands(temp)
+            CheckBom(temp)
             Console.WriteLine("PASS: puhastaja valikud, täpsed duplikaadid, kihid/värvid/XData, algfail, plokid, ühikud ja keeldumised.")
         Finally
             Directory.Delete(temp, True)
         End Try
+    End Sub
+
+    Private Sub CheckBom(folder As String)
+        Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2010)
+        document.Entities.Add(New Circle(Vector3.Zero, 3))
+        document.Entities.Add(New Text("Õõnes", Vector3.Zero, 2))
+        Dim source = Path.Combine(folder, "bom.dxf"), output = Path.Combine(folder, "bom-clean.dxf")
+        document.Save(source)
+        Dim text = File.ReadAllText(source)
+        File.WriteAllText(source, text, New System.Text.UTF8Encoding(True))
+        Dim plan = DrawingCleaner.Analyze(source, New CleaningOptions With {.RemoveText = False})
+        plan.Export(output)
+        Dim reopened = DxfStructureCheck.Load(output)
+        If plan.KeptCount <> 2 OrElse reopened.Entities.Texts.Single().Value <> "Õõnes" Then Throw New Exception("UTF-8 BOM ja täpitähed ei tohi puhastamist rikkuda.")
     End Sub
 
     Private Sub CheckHatchIslands(folder As String)

@@ -334,6 +334,23 @@ Friend Module StepRegression
         ' Sama ühe kutsega (StepBending): lahtilaotus tabeli mahaarvamisega + pingi kontroll iga painde kohta.
         Dim shopResult = StepBending.ShopPattern(model, setup)
         Expect(Near(Math.Max(shopResult.Pattern.Width, shopResult.Pattern.Height), 110 - 4.85) AndAlso shopResult.Bends.Count = 1 AndAlso Near(shopResult.Bends(0).Deduction, 4.85) AndAlso Near(shopResult.Bends(0).Length, 80) AndAlso shopResult.CanBend AndAlso shopResult.Problems.Count = 0 AndAlso shopResult.MaxTons > 0 AndAlso shopResult.MaxTons < 10 AndAlso Near(shopResult.FlatLength, 110 - 4.85) AndAlso Near(shopResult.AlongLength, 80), $"StepBending L: {shopResult.Pattern.Width} × {shopResult.Pattern.Height}, {shopResult.MaxTons} t")
+        Dim confirmations As New VerifiedBends
+        confirmations.Records.Add(New VerifiedRecord With {.Material = "DC01", .Thickness = 3, .DieWidth = 16, .DieRadius = 2,
+            .PunchRadius = 1, .DieName = "V16", .PunchName = "P r1", .Mode = DimensionMode.Outer,
+            .Segments = {1000.0, 1000.0}, .FlatLength = 1996})
+        confirmations.Records.Add(New VerifiedRecord With {.Material = "DC01", .Thickness = 3, .DieWidth = 16, .DieRadius = 2,
+            .PunchRadius = 1, .DieName = "V16", .PunchName = "P r1", .Mode = DimensionMode.Outer,
+            .Segments = {40.0, 60.0}, .FlatLength = 94})
+        Dim probed = StepBending.ProbeBend(setup, 90, confirmations)
+        Expect(probed.Bends(0).Source = BendSource.VerifiedRecords AndAlso Near(probed.Bends(0).Deduction, 5),
+            "STEP-i prooviserva sünteetiline mõõt ei tohi rakendada võõra detaili kinnitust.")
+        Expect(StepBending.MatchesThickness(model, 3.004) AndAlso Not StepBending.MatchesThickness(model, 2), "STEP-i paksuse võrdlus")
+        Try
+            Dim incorrect As New BendSetup With {.Material = setup.Material, .Thickness = 2, .Die = setup.Die, .Punch = setup.Punch}
+            StepBending.ShopPattern(model, incorrect)
+            Throw New Exception("STEP-i erineva paksusega tööriistaarvutus lubati.")
+        Catch ex As ArgumentException When ex.ParamName = "setup"
+        End Try
         ' Sama detail 5 m pikkusena ei mahu pinki (4100 mm): punane.
         Dim longResult = StepBending.ShopPattern(SheetMetalModel.FromStep(StepFile.Parse(SheetStep({40, 60}, {90}, 2, 3, 5000))), setup)
         Expect(Not longResult.CanBend AndAlso longResult.Problems.Count > 0 AndAlso longResult.Problems(0).StartsWith("Paine 1:"), "StepBending: 5 m paine peab olema keelatud: " & String.Join(" | ", longResult.Problems))
@@ -448,6 +465,17 @@ Friend Module StepRegression
         Dim steppedFlat = BendCalculator.Calculate(stepped.Flanges, DimensionMode.Outer, rolledSetup).FlatLength
         Dim steppedShop = StepBending.ShopPattern(rolled, rolledSetup, Nothing, Function(angle, radius) 5)
         Expect(Near(steppedShop.FlatLength, steppedFlat, 0.01) AndAlso steppedShop.Bends.Count = 1 AndAlso steppedShop.Bends(0).Steps = 5 AndAlso Not Double.IsNaN(steppedShop.Bends(0).Deduction), $"valtsitud osa: profiil {steppedFlat} vs üldine {steppedShop.FlatLength}")
+        Dim shallow = SheetMetalModel.FromStep(StepFile.Parse(SheetStep({50, 50}, {7.5}, 100, 3, 40)))
+        Dim shallowProfile = Unfolder.TryProfile(shallow, reason, Function(angle, radius) 40)
+        Dim shallowShop = StepBending.ShopPattern(shallow, rolledSetup, Nothing, Function(angle, radius) 40)
+        Expect(shallowProfile IsNot Nothing AndAlso shallowProfile.Flanges.Count = 8 AndAlso shallowShop.Bends.Single().Steps = 7 AndAlso
+            Near(shallowShop.FlatLength, BendCalculator.Calculate(shallowProfile.Flanges, DimensionMode.Outer, rolledSetup).FlatLength, 0.02),
+            "STEP-i väikese nurga sammud piiratakse nii profiilis kui lahtilaotusel.")
+        Dim almostFlat = SheetMetalModel.FromStep(StepFile.Parse(SheetStep({50, 50}, {1.5}, 100, 3, 40)))
+        Dim almostShop = StepBending.ShopPattern(almostFlat, rolledSetup, Nothing, Function(angle, radius) 5)
+        Expect(Unfolder.TryProfile(almostFlat, reason, Function(angle, radius) 5) Is Nothing AndAlso
+            reason.Contains("alla 2°") AndAlso Not almostShop.MachineCheckComplete AndAlso almostShop.Bends.Single().Steps = 1,
+            "STEP-i alla 2° valtsitud osa laotatakse pingi kinnituseta.")
         Dim rolledPattern = Unfolder.Unfold(rolled, Unfolder.KFactorAllowance(3, 0.5))
         Expect(rolledPattern.BendLines.Count = 1 AndAlso rolledPattern.BendLines(0).IsRolled AndAlso Near(Math.Max(rolledPattern.Width, rolledPattern.Height), 100 + Math.PI / 4 * 101.5), "valtsitud osa lahtilaotus")
         ViewMatchesDxf(rolledPattern, "valtsitud")

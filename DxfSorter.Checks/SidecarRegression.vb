@@ -22,6 +22,7 @@ Module SidecarRegression
             Check("Andmefail: eraldaja väljund (kogus, paksus, Paksuseta, algfail)", AddressOf SorterSidecars)
             Check("Andmefail: eraldaja positsioonitabel (position_label ja table_header päritolud)", AddressOf SorterPositionTable)
             Check("Andmefail: eraldaja väljund koos infotekstiga (removed.label_text = false)", AddressOf SorterWithLabels)
+            Check("Andmefail: parandatud väljade päritolu ja sildita teisenduse algfail", AddressOf SorterOperatorOrigins)
             Check("Andmefail: olemasolev andmefail annab ainult sellele detailile salvestusvea", AddressOf SorterSidecarCollision)
         Finally
             Try
@@ -144,6 +145,38 @@ Module SidecarRegression
         For Each document In {a, b}
             Require(Field(document, "removed", "label_text") = "true" AndAlso Field(document, "scale", "factor_origin") = "not_scaled" AndAlso Field(document, "geometry", "entities") = "2", "silt eemaldatud, ei skaleeri, 2 objekti: " & document.GetProperty("removed").GetRawText())
         Next
+    End Sub
+
+    Private Sub SorterOperatorOrigins()
+        Dim position As New DxfSorter.Drawing(PositionTableDrawing("origins-position"))
+        Dim first = position.Parts.Single(Function(p) p.Name = "1")
+        Dim second = position.Parts.Single(Function(p) p.Name = "2")
+        Require(position.ConfirmPart(first, first.Name, 4, first.Thickness).Success, "positsiooni kogust saab muuta")
+        Require(position.ConfirmPart(second, second.Name, second.Quantity, "12").Success, "veerupäise paksust saab muuta")
+        Dim files = position.Export(Path.Combine(output, "operator-position"), "")
+        Dim a = Read(files.Single(Function(f) Path.GetFileName(f) = "1_4TK.dxf"))
+        Dim b = Read(files.Single(Function(f) Path.GetFileName(f) = "2_2TK.dxf"))
+        Require(Field(a, "part", "quantity", "origin") = "operator" AndAlso Field(a, "part", "thickness_mm", "origin") = "position_label",
+            "muudetud kogus on operaatorilt, muutmata paksus sildilt")
+        Require(Field(b, "part", "quantity", "origin") = "position_label" AndAlso Field(b, "part", "thickness_mm", "origin") = "operator",
+            "kogus on sildilt, muudetud paksus operaatorilt")
+
+        Dim input = Path.Combine(temp, "generated.dxf")
+        Dim document As New DxfDocument()
+        document.Entities.Add(New Circle(New Vector3(30, 30, 0), 10))
+        document.Save(input)
+        Dim original = Path.Combine(temp, "detail 3 mm 2 tk.pdf")
+        File.WriteAllText(original, "%PDF-1.4")
+        Dim imported = DxfSorter.Drawing.FromSource(input, original)
+        Dim part = imported.Parts.Single()
+        Require(part.Name = "detail" AndAlso part.Quantity = 2 AndAlso part.Thickness = "3", "sildita teisendus kasutab algfaili nime andmeid")
+        Require(imported.ConfirmPart(part, part.Name, 2, "4").Success, "sildita detaili kinnitus")
+        Dim exported = Read(imported.Export(Path.Combine(output, "operator-imported"), "", includeLabels:=True).Single())
+        Require(Field(exported, "source", "file_name") = Path.GetFileName(original), "andmefail viitab algfailile")
+        Require(Field(exported, "part", "quantity", "origin") = "file_name" AndAlso Field(exported, "part", "thickness_mm", "origin") = "operator",
+            "muutmata kogus pärineb failinimest, muudetud paksus operaatorilt")
+        Require(Field(exported, "operator", "confirmed") = "true" AndAlso Field(exported, "removed", "label_text") = "true",
+            "sildita detaili kinnitus ei luba olematut silti väljundisse")
     End Sub
 
     ' Eraldaja väljund infotekstiga (Export includeLabels): silt jääb faili, seega removed.label_text = false; geometry.entities loeb ainult

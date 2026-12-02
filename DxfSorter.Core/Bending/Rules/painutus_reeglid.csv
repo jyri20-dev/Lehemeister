@@ -1,0 +1,53 @@
+# Painutajate reeglid (Painutus INFO, 2026). Seda faili täiendavad painutajad ise; programm loeb selle iga kord, kui Painde kontroll avatakse.
+# Asukoht: %LOCALAPPDATA%\DxfSorter\Painutus\painutus_reeglid.csv või ühine fail, mille tee on samas kaustas failis reeglite_asukoht.txt.
+# Failis olev reegli tüüp asendab programmi sisse ehitatud sama tüübi read; tüübid, mida failis pole, tulevad programmist.
+# Read, mis algavad #-ga, on märkused. Eraldaja on semikoolon, kümnendmärk punkt või koma. Tühi lahter = kehtib kõigile.
+# materjal: materjali nimi (osa nimest, nt S355) või pere: teras, kõrgtugev, roostevaba, alumiinium, tsingitud.
+# matriits ja tempel: tööriista nimi või selle algus kuni sidekriipsuni (V32 = V32-85 ja V32-30; P12SR-110-R10).
+# Tüübid:
+#   V             paksus; vaartus1 = min V, vaartus2 = optimaalne V, vaartus3 = max V (mm)
+#   aar           paksus; vaartus1 = min sisemõõt, vaartus2 = min välismõõt (lühim äär, mm)
+#   keelatud      paksus + matriits + tempel: seda paari ei saa kasutada (punane märk)
+#   kahtlane      paksus + matriits + tempel: tundub kahtlane, aga saab teha (märkus)
+#   PL_parandus   materjal + paksus + matriits + tempel; vaartus1 = parandus mm (märkus, arvutust ei muudeta)
+#   PL_U90_kinnitus täpsed materjal, paksus, matriits, tempel ja pink; vaartus1 = mõõdetud mahaarvamine painde kohta (mm),
+#                    vaartus2 = V-ava (mm), vaartus3 = templi raadius (mm). Ainult kaks 90° üles painet ja võrdsed lühikesed otsaääred.
+#   pink_poolita  pink; vaartus1 = painde pikkus, vaartus2 = sisemõõt: mõlema ületamisel tuleb detail poolitada
+#   pink_max      pink; vaartus1 = max painde pikkus, vaartus2 = max sisesügavus (piirajate ulatus)
+reegel;materjal;paksus;matriits;tempel;pink;vaartus1;vaartus2;vaartus3;markus
+# Painutus Min. mõõtud.pdf (01.07.2026, x150 simulatsioon, must teras, R1 tempel)
+V;;0.5;;;;6;6;10;
+V;;1;;;;6;10;16;
+V;;2;;;;10;16;24;
+V;;3;;;;16;24;32;
+V;;4;;;;24;32;50;
+V;;5;;;;32;50;80;
+V;;6;;;;32;50;80;
+V;;8;;;;50;80;120;
+V;;10;;;;80;80;120;
+V;;12;;;;80;100;120;
+V;;15;;;;100;120;120;
+V;;20;;;;100;120;120;
+aar;;0.5;;;;5.37;4.0;;
+aar;;1;;;;5.10;4.0;;
+aar;;2;;;;5.82;7.5;;
+aar;;3;;;;9.57;12.0;;
+aar;;4;;;;13.8;18.0;;
+aar;;5;;;;18.12;22.0;;
+aar;;6;;;;18.45;24.0;;
+aar;;8;;;;28.65;36.0;;
+aar;;10;;;;45.51;57.0;;
+aar;;12;;;;43.98;57.0;;
+aar;;15;;;;55.71;72.0;;
+aar;;20;;;;69.0;90.0;;
+# Tööriistad, mis ei sobi kokku / tundub kahtlane, aga saab teha
+keelatud;;6;V32-85;P12SR-110-R10;;;;;90° painet ei saa lõpuni teha
+kahtlane;;5;V32-85;P12R-110-R05;;;;;90° saab teha
+# P04-250 parandus (must teras)
+PL_parandus;S355;10;V80;P04R-H250;;11;;;U-karp, PL + 11 mm
+PL_parandus;S650;5;;P04R-H250;;4.5;;;PL + 4,5 mm
+# Töökoja kinnitatud mõõtmine: anonüümne mahaarvamine, detaili mõõte ei salvestata.
+PL_U90_kinnitus;S355MC;3;V16-30 H105;P05R-155;Xpert 150;4.97;16;1;Kahe 90° paindega sümmeetriline U-profiil
+# Xpert320 info
+pink_poolita;;;;;Xpert 320;3700;400;;detail tuleb poolitada
+pink_max;;;;;Xpert 320;4100;1000;;max painde pikkus, max sisesügavus (piirajate ulatus)

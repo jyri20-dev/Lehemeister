@@ -32,21 +32,23 @@ Public NotInheritable Class DxfNormalization
         Dim target As New DxfDocument(DxfVersion.AutoCad2000)
         target.DrawingVariables.InsUnits = document.DrawingVariables.InsUnits
         Dim result As New Result
-        Dim layerOf = Function(name As String) As netDxf.Tables.Layer
-                          If String.IsNullOrEmpty(name) OrElse name = "0" Then Return netDxf.Tables.Layer.Default
-                          Dim existing = target.Layers(name)
+        Dim sourceDefault = document.Layers("0")
+        Dim targetDefault = target.Layers("0")
+        targetDefault.IsVisible = sourceDefault.IsVisible
+        targetDefault.IsFrozen = sourceDefault.IsFrozen
+        targetDefault.IsLocked = sourceDefault.IsLocked
+        Dim layerOf = Function(sourceLayer As netDxf.Tables.Layer) As netDxf.Tables.Layer
+                          Dim existing = target.Layers(sourceLayer.Name)
                           If existing IsNot Nothing Then Return existing
-                          Dim created As New netDxf.Tables.Layer(name)
-                          target.Layers.Add(created)
-                          Return created
+                          Return target.Layers.Add(DirectCast(sourceLayer.Clone(), netDxf.Tables.Layer))
                       End Function
         Dim add = Sub(entity As EntityObject)
                       Dim copy = DirectCast(entity.Clone(), EntityObject)
-                      copy.Layer = layerOf(entity.Layer.Name)
+                      copy.Layer = layerOf(entity.Layer)
                       target.Entities.Add(copy)
                       result.Entities += 1
                   End Sub
-        Dim addLine = Sub(a As Vector3, b As Vector3, layer As String)
+        Dim addLine = Sub(a As Vector3, b As Vector3, layer As netDxf.Tables.Layer)
                           If Vector3.Distance(a, b) <= 1e-12 Then Return
                           target.Entities.Add(New Line(New Vector2(a.X, a.Y), New Vector2(b.X, b.Y)) With {.Layer = layerOf(layer)})
                           result.Entities += 1
@@ -57,24 +59,25 @@ Public NotInheritable Class DxfNormalization
                     add(entity)
                 Case EntityType.Line
                     Dim line = DirectCast(entity, Line)
-                    addLine(line.StartPoint, line.EndPoint, line.Layer.Name)
+                    addLine(line.StartPoint, line.EndPoint, line.Layer)
                 Case EntityType.Circle
                     Dim circle = DirectCast(entity, Circle)
                     If IsFlat(circle.Normal) Then
-                        Dim centre = MathHelper.Transform(circle.Center, circle.Normal, CoordinateSystem.Object, CoordinateSystem.World)
-                        target.Entities.Add(New Circle(New Vector2(centre.X, centre.Y), circle.Radius) With {.Layer = layerOf(circle.Layer.Name)})
+                        ' netDxf annab keskpunkti juba maailma koordinaatides ka -Z normaali korral.
+                        Dim centre = circle.Center
+                        target.Entities.Add(New Circle(New Vector2(centre.X, centre.Y), circle.Radius) With {.Layer = layerOf(circle.Layer)})
                         result.Entities += 1
                     Else
-                        Segments(circle.ToPolyline2D(Precision(circle.Radius, tolerance, 2 * Math.PI)), addLine, circle.Layer.Name) : result.Approximated += 1
+                        Segments(circle.ToPolyline2D(Precision(circle.Radius, tolerance, 2 * Math.PI)), addLine, circle.Layer) : result.Approximated += 1
                     End If
                 Case EntityType.Arc
                     Dim arc = DirectCast(entity, Arc)
                     If IsFlat(arc.Normal) AndAlso arc.Normal.Z > 0 Then
-                        target.Entities.Add(New Arc(New Vector2(arc.Center.X, arc.Center.Y), arc.Radius, arc.StartAngle, arc.EndAngle) With {.Layer = layerOf(arc.Layer.Name)})
+                        target.Entities.Add(New Arc(New Vector2(arc.Center.X, arc.Center.Y), arc.Radius, arc.StartAngle, arc.EndAngle) With {.Layer = layerOf(arc.Layer)})
                         result.Entities += 1
                     Else
                         ' Teistpidi normaal: Explode teisendab tipud WCS-i, kaar jääb täpne LINE-idena lähendatult.
-                        Segments(arc.ToPolyline2D(Precision(arc.Radius, tolerance, Sweep(arc))), addLine, arc.Layer.Name) : result.Approximated += 1
+                        Segments(arc.ToPolyline2D(Precision(arc.Radius, tolerance, Sweep(arc))), addLine, arc.Layer) : result.Approximated += 1
                     End If
                 Case EntityType.Polyline2D
                     Dim polyline = DirectCast(entity, Polyline2D)
@@ -85,13 +88,13 @@ Public NotInheritable Class DxfNormalization
                         ' Kaarega polüjoon: täpne jaotus LINE/ARC-ideks (Explode viib tipud WCS-i; ARC teistpidi normaaliga lähendatakse).
                         For Each piece In polyline.Explode()
                             If TypeOf piece Is Line Then
-                                Dim l = DirectCast(piece, Line) : addLine(l.StartPoint, l.EndPoint, polyline.Layer.Name)
+                                Dim l = DirectCast(piece, Line) : addLine(l.StartPoint, l.EndPoint, polyline.Layer)
                             ElseIf TypeOf piece Is Arc Then
                                 Dim a = DirectCast(piece, Arc)
                                 If IsFlat(a.Normal) AndAlso a.Normal.Z > 0 Then
-                                    target.Entities.Add(New Arc(New Vector2(a.Center.X, a.Center.Y), a.Radius, a.StartAngle, a.EndAngle) With {.Layer = layerOf(polyline.Layer.Name)}) : result.Entities += 1
+                                    target.Entities.Add(New Arc(New Vector2(a.Center.X, a.Center.Y), a.Radius, a.StartAngle, a.EndAngle) With {.Layer = layerOf(polyline.Layer)}) : result.Entities += 1
                                 Else
-                                    Segments(a.ToPolyline2D(Precision(a.Radius, tolerance, Sweep(a))), addLine, polyline.Layer.Name)
+                                    Segments(a.ToPolyline2D(Precision(a.Radius, tolerance, Sweep(a))), addLine, polyline.Layer)
                                 End If
                             End If
                         Next
@@ -101,8 +104,8 @@ Public NotInheritable Class DxfNormalization
                     Dim polyline = DirectCast(entity, Polyline3D)
                     Dim pts = polyline.Vertexes.ToList()
                     If pts.Any(Function(p) Math.Abs(p.Z) > 1e-7) Then Throw New InvalidDataException("3D-polüjoont ei projitseerita automaatselt XY-tasandile.")
-                    For i = 0 To pts.Count - 2 : addLine(pts(i), pts(i + 1), polyline.Layer.Name) : Next
-                    If polyline.IsClosed AndAlso pts.Count > 2 Then addLine(pts(pts.Count - 1), pts(0), polyline.Layer.Name)
+                    For i = 0 To pts.Count - 2 : addLine(pts(i), pts(i + 1), polyline.Layer) : Next
+                    If polyline.IsClosed AndAlso pts.Count > 2 Then addLine(pts(pts.Count - 1), pts(0), polyline.Layer)
                     result.Approximated += 1
                 Case EntityType.Spline
                     Dim spline = DirectCast(entity, Spline)
@@ -110,13 +113,13 @@ Public NotInheritable Class DxfNormalization
                     Dim vertices = spline.ToPolyline3D(count).Vertexes.ToList()
                     If vertices.Any(Function(p) Math.Abs(p.Z) > 1e-7 OrElse Not (Double.IsFinite(p.X) AndAlso Double.IsFinite(p.Y))) Then Throw New InvalidDataException("Kõver ei ole XY-tasandil või koordinaadid ei ole kehtivad.")
                     Dim simplified = Simplify(vertices.Select(Function(p) (p.X, p.Y)).ToList(), tolerance)
-                    For i = 0 To simplified.Count - 2 : addLine(New Vector3(simplified(i).X, simplified(i).Y, 0), New Vector3(simplified(i + 1).X, simplified(i + 1).Y, 0), spline.Layer.Name) : Next
+                    For i = 0 To simplified.Count - 2 : addLine(New Vector3(simplified(i).X, simplified(i).Y, 0), New Vector3(simplified(i + 1).X, simplified(i + 1).Y, 0), spline.Layer) : Next
                     Dim closesItself = simplified.Count > 2 AndAlso Math.Abs(simplified(0).X - simplified(simplified.Count - 1).X) < 1e-9 AndAlso Math.Abs(simplified(0).Y - simplified(simplified.Count - 1).Y) < 1e-9
-                    If (spline.IsClosed OrElse spline.IsClosedPeriodic) AndAlso simplified.Count > 2 AndAlso Not closesItself Then addLine(New Vector3(simplified(simplified.Count - 1).X, simplified(simplified.Count - 1).Y, 0), New Vector3(simplified(0).X, simplified(0).Y, 0), spline.Layer.Name)
+                    If (spline.IsClosed OrElse spline.IsClosedPeriodic) AndAlso simplified.Count > 2 AndAlso Not closesItself Then addLine(New Vector3(simplified(simplified.Count - 1).X, simplified(simplified.Count - 1).Y, 0), New Vector3(simplified(0).X, simplified(0).Y, 0), spline.Layer)
                     result.Approximated += 1
                 Case EntityType.Ellipse
                     Dim ellipse = DirectCast(entity, Ellipse)
-                    Segments(ellipse.ToPolyline2D(Precision(ellipse.MajorAxis / 2, tolerance, 2 * Math.PI)), addLine, ellipse.Layer.Name)
+                    Segments(ellipse.ToPolyline2D(Precision(ellipse.MajorAxis / 2, tolerance, 2 * Math.PI)), addLine, ellipse.Layer)
                     result.Approximated += 1
                 Case Else
                     If DroppedTypes.Contains(entity.Type) Then
@@ -177,7 +180,7 @@ Public NotInheritable Class DxfNormalization
     End Function
 
     ' Polüjoone (juba WCS-is pärast Explode) tipud joonteks.
-    Private Shared Sub Segments(polyline As Polyline2D, addLine As Action(Of Vector3, Vector3, String), layer As String)
+    Private Shared Sub Segments(polyline As Polyline2D, addLine As Action(Of Vector3, Vector3, netDxf.Tables.Layer), layer As netDxf.Tables.Layer)
         For Each piece In polyline.Explode()
             If TypeOf piece Is Line Then
                 Dim l = DirectCast(piece, Line)

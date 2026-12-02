@@ -1,10 +1,8 @@
 # DXF korrastaja — detailide sorteerija (Visual Basic / Visual Studio)
 
-## GitHubi ja Forgejo uuendamine
+## Avaldamine
 
-**Seda projekti tuleb uuendada samaaegselt nii GitHubis kui ka Forgejos.** Avalda sama commit mõlemasse teenusesse ja kontrolli, et harude ning tag'ide SHA-d ühtivad. Vt [sünkroonimise juhendit](SYNKRONISEERIMINE.md).
-
-Windowsi töölauaprogramm, mis eraldab DXF-, DWG-, PDF- või pildijooniselt (JPG/PNG, ka tehisaru loodud) detailid ning salvestab need paksuse järgi kaustadesse. Siltideta joonisel (üksik kliendijoonis, pilt) on iga suletud kontuur detail, mille paksuse ja koguse operaator kinnitab; failinimest (`_s4_2tk`) täidetakse need ette. Painde kontroll annab painutatava detaili pinnalaotuse Bystronicu painutustabelist. Jooniste puhastaja eemaldab valitud DXF-failidest tekstid, mõõdud, valitud kihid ja täpsed duplikaadid. AutoCADi ega Pythoni paigaldus pole vajalik: kõik töötab .NET-is.
+Selle projekti muudatused avaldatakse ainult [GitHubi hoidlasse](https://github.com/jyri20-dev/DXF_korrastaja).
 
 ## Valmis programmi kasutamine
 
@@ -38,7 +36,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.5/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.6/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -448,6 +446,18 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 - Mõõdetud keskmine |viga| mm painde kohta (01.12.2026): tabel 0,28 (2 340 painet), tabel lähima tööriistaga 0,50 (259), interpoleeritud 0,04 (128), 90° reast mudel teistele nurkadele 0,23 (1 975), valem 0,27 (865). Kontroll kukub, kui mõne allika viga kasvab üle selle taseme või võrreldavaid painded jääb vähemaks. Kui tabel või valem paraneb, langeta tase failis `BySoftDeductionRegression.vb`.
 - Ka „tabel“ ei ole 0: ainult 69 painet 1 956-st 90° tabelipaindest langeb BySofti detailiga täpselt kokku. Detailis salvestatud mahaarvamine on detaili tegemise aja tabel või käsitsi muudetud väärtus (nt DD11 8 mm V50: detailides 14,00, tabelis 14,77).
 - Käivitamine: kontroll jookseb `DxfSorter.Checks` vaikimisi jooksus; eraldi `dotnet run --project DxfSorter.Checks -c Release -- --bysoft-checks`. Rea kaupa tulemus analüüsiks: `-- --bysoft-report C:\kontroll\bysoft_vs_programm.csv`.
+
+## Versioon 1.12.6: Painde kontroll — töökoja tööriistavalik ja painutajate reeglid failis
+
+- **Tööriistapaaride soovitus** (ja siseraadiuse järgi valik) järjestab nüüd kõigepealt töökoja tegeliku valiku järgi: programmi sees on tabel (materjalipere, paksus) → matriits, tempel, osakaal, mis on koostatud BySofti detailide tööriistaga painetest (5 969 painet, ainult koondarvud). Soovituse märkuses on näha näiteks „töökojas 65 % (paar 57 %)“. Näide: 3 mm terasel pakub programm esimesena V16-85 (varem V24, reegel 8 × t).
+- Paksusel, mille kohta statistikat pole, jääb reegel alles: V lähim 8 × t, alates 3 mm aga 6 × t (töökojas on paksematel lehtedel V ≈ 5–6,5 × t).
+- **Painutajate reeglid** (Painutus INFO) on failis `painutus_reeglid.csv`, mitte koodis: min / optimaalne / max V paksuse järgi, lühima ääre min välismõõt, keelatud ja kahtlased tööriistapaarid, PL-parandused (P04-250) ja Xpert 320 piirid (poolitamine 3700 / 400 mm, max pikkus 4100, piirajate ulatus 1000 mm).
+  - Programmi sees on vaikimisi fail (`DxfSorter.Core/Bending/Rules/painutus_reeglid.csv`, failis endas on lahtrite selgitus).
+  - Painutajate oma fail: `%LOCALAPPDATA%\DxfSorter\Painutus\painutus_reeglid.csv` või ühine fail võrgukaustas — selle tee (fail või kaust) kirjutatakse samasse kausta faili `reeglite_asukoht.txt`. Failis olev reegli tüüp asendab programmi sama tüübi read; tüübid, mida failis pole, tulevad programmist.
+  - Vigased read jäetakse vahele ja neist tuleb hoiatus diagnostikalogisse; puuduv ühine fail → programmi reeglid + hoiatus.
+  - Keelatud paar on keeld (punane märk, soovitus seda ei paku). Ülejäänud on märkused (⚠): V väljaspool vahemikku, liiga lühike äär, kahtlane paar, pingi piirid. PL-parandus näidatakse märkusena, arvutust see ei muuda.
+  - Pingi reeglid kehtivad valitud pingil ja siis, kui pinki pole valitud; Xpert 150 valimisel Xpert 320 reegleid ei kontrollita.
+  - Tõlgendus, mida tuleb painutajatega kinnitada: poolitamise „sisemõõt“ = suurim kahe painde vaheline sisemõõt (välismõõt − 2t); piirajate „sisesügavus“ = paindejoonest lähema servani.
 
 ## Versioon 1.12.5: Painde kontroll — pingi valik ja pingi kinnitused
 

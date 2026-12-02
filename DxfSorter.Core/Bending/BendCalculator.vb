@@ -19,6 +19,7 @@ Namespace Bending
         GeometricModel
         ' Muu nurk kui 90°: mudel, mille k-tegur on täpsustatud operaatorite 90° kinnitustega.
         VerifiedCorrected
+        WorkshopProfile
     End Enum
 
     ' Üks äär ja sellele järgnev paine. Paindenurk on kõrvalekalle sirgest (90 = täisnurk, nagu joonistel "UP 90°"); viimase ääre painet ei kasutata.
@@ -88,6 +89,7 @@ Namespace Bending
                 Case BendSource.TableInterpolated : Return "Bystronicu tabel (interpoleeritud)"
                 Case BendSource.GeometricModel : Return "arvutatud 90° tabelireast"
                 Case BendSource.VerifiedCorrected : Return "arvutatud kinnituste järgi"
+                Case BendSource.WorkshopProfile : Return "töökojas mõõdetud U-profiil"
                 Case Else : Return "valem"
             End Select
         End Function
@@ -182,9 +184,14 @@ Namespace Bending
             ' 1. Täpne: t, V, matriitsi raadius ja templi raadius.
             Dim exact = exactT.FirstOrDefault(Function(x) BystronicData.Same(x.DieRadius, rd) AndAlso BystronicData.Same(x.PunchRadius, rp))
             If exact IsNot Nothing Then Return New BendValue With {.Deduction = exact.DeltaXAt(angle).Value, .Source = BendSource.TableExact, .Detail = material.Name & " " & exact.ToString(), .TableSet = exact}
-            ' 1b. Sama t, V ja templi raadius, matriitsi raadius erineb (nt tabel r1, matriits r0,5): mõju pinnalaotusele on väike, hoiatust ei anta.
+            ' 1b. Sama t, V ja templi raadius; lähima matriitsi õlaraadiuse tabel on hinnang.
             Dim samePunch = exactT.Where(Function(x) BystronicData.Same(x.PunchRadius, rp)).OrderBy(Function(x) Math.Abs(x.DieRadius - rd)).FirstOrDefault()
-            If samePunch IsNot Nothing Then Return New BendValue With {.Deduction = samePunch.DeltaXAt(angle).Value, .Source = BendSource.TableExact, .Detail = material.Name & " " & samePunch.ToString() & " (matriitsi raadius tabelis r" & Fmt(samePunch.DieRadius) & ")", .TableSet = samePunch}
+            If samePunch IsNot Nothing Then
+                Dim radiusDetail = "matriitsi õlaraadius tabelis r" & Fmt(samePunch.DieRadius) & ", valitud r" & Fmt(rd)
+                warnings.Add("Pinnalaotus kasutab lähima tööriista tabelit: " & radiusDetail & ".")
+                Return New BendValue With {.Deduction = samePunch.DeltaXAt(angle).Value, .Source = BendSource.TableNearTool,
+                    .Detail = material.Name & " " & samePunch.ToString() & " (" & radiusDetail & ")", .TableSet = samePunch}
+            End If
             ' 2. Sama t ja V, lähim templi raadius.
             If exactT.Count > 0 Then
                 Dim near = exactT.OrderBy(Function(x) Math.Abs(x.PunchRadius - rp)).ThenBy(Function(x) Math.Abs(x.DieRadius - rd)).First()
@@ -249,12 +256,14 @@ Namespace Bending
         End Function
 
         ' Ettevõtte pink: Bystronic Xpert 320 × 4100 (320 t, tööpikkus 4100 mm).
-        Public Const MachineTons As Double = 320
-        Public Const MachineLengthMm As Double = 4100
+        Public Const MachineTons As Double = PressBrakeMachine.TonnageTons
+        Public Const MachineLengthMm As Double = PressBrakeMachine.WorkingLength
         Public Const ForceFactor As Double = 1.6 / 9.81
 
         Public Class MachineVerdict
+            ' CanBend indicates that no checked limit was exceeded; IsComplete indicates whether all machine limits could be checked.
             Public Property CanBend As Boolean = True
+            Public Property IsComplete As Boolean = True
             ' Vajalik jõud selle painde pikkusega (t); NaN, kui materjali tõmbetugevus puudub.
             Public Property RequiredTons As Double = Double.NaN
             Public Property Summary As String = ""
@@ -262,24 +271,30 @@ Namespace Bending
             Public ReadOnly Property Notes As New List(Of String)
         End Class
 
-        ' Kas pink jõuab selle detaili ära painutada: painde pikkus ≤ 4100 mm ja jõud ≤ 320 t. Kui jõust jääb puudu, öeldakse, mitu tonni,
-        ' milline on väikseim piisav V-ava ja kui pika painde praegune matriits välja annab. Tööriista lubatud koormus (t/m) on märkus.
-        Public Function CheckMachine(result As FlatResult, setup As BendSetup, bendLengthMm As Double) As MachineVerdict
+        ' Kontrollib valitud pingi jõudu ja avaldatud tööpikkust ning tööriistade piiranguid.
+        Public Function CheckMachine(result As FlatResult, setup As BendSetup, bendLengthMm As Double, Optional workingSpanMm As Double = Double.NaN) As MachineVerdict
             Dim verdict As New MachineVerdict
-            If bendLengthMm > MachineLengthMm Then
+            Dim maxTons = PressBrakeMachine.ForceLimit(setup.Machine)
+            Dim maxLength = BendRules.Active.EffectiveLengthLimit(setup.Machine)
+            Dim span = If(Double.IsNaN(workingSpanMm), bendLengthMm, workingSpanMm)
+            If Not maxLength.HasValue Then
+                verdict.IsComplete = False
+                verdict.Notes.Add("Xpert 150 tegelik tööpikkus on seadistamata. Painde pikkust ei kontrollitud.")
+            ElseIf span > maxLength.Value Then
                 verdict.CanBend = False
-                verdict.Problems.Add("Painde pikkus " & Fmt(bendLengthMm) & " mm on suurem kui pingi tööpikkus " & Fmt(MachineLengthMm) & " mm (" & Fmt(bendLengthMm - MachineLengthMm) & " mm üle).")
+                verdict.Problems.Add("Painde pikkus " & Fmt(span) & " mm on suurem kui pingi tööpikkus " & Fmt(maxLength.Value) & " mm (" & Fmt(span - maxLength.Value) & " mm üle).")
             End If
             If Double.IsNaN(result.TonsPerMetre) Then
+                verdict.IsComplete = False
                 verdict.Notes.Add("Jõudu ei saa hinnata: materjali tõmbetugevus puudub.")
             Else
                 verdict.RequiredTons = result.TonsPerMetre * bendLengthMm / 1000
-                If verdict.RequiredTons > MachineTons Then
+                If verdict.RequiredTons > maxTons Then
                     verdict.CanBend = False
-                    Dim neededV = ForceFactor * setup.Material.TensileStrength * setup.Thickness * setup.Thickness * bendLengthMm / 1000 / MachineTons
-                    verdict.Problems.Add("Jõust jääb puudu: vaja ≈ " & verdict.RequiredTons.ToString("0", CultureInfo.CurrentCulture) & " t, pingil on " & Fmt(MachineTons) & " t (puudu ≈ " & (verdict.RequiredTons - MachineTons).ToString("0", CultureInfo.CurrentCulture) & " t). Selle pikkusega on vaja matriitsi V ≥ " & Math.Ceiling(neededV).ToString("0", CultureInfo.CurrentCulture) & " mm; praeguse matriitsiga saab painutada kuni " & (MachineTons / result.TonsPerMetre * 1000).ToString("0", CultureInfo.CurrentCulture) & " mm pikkust.")
-                ElseIf verdict.RequiredTons > 0.8 * MachineTons Then
-                    verdict.Notes.Add("Jõud on pingi piiri lähedal (" & (verdict.RequiredTons / MachineTons * 100).ToString("0", CultureInfo.CurrentCulture) & " % 320 tonnist).")
+                    Dim neededV = ForceFactor * setup.Material.TensileStrength * setup.Thickness * setup.Thickness * bendLengthMm / 1000 / maxTons
+                    verdict.Problems.Add("Jõust jääb puudu: vaja ≈ " & verdict.RequiredTons.ToString("0", CultureInfo.CurrentCulture) & " t, pingil on " & Fmt(maxTons) & " t (puudu ≈ " & (verdict.RequiredTons - maxTons).ToString("0", CultureInfo.CurrentCulture) & " t). Selle pikkusega on vaja matriitsi V ≥ " & Math.Ceiling(neededV).ToString("0", CultureInfo.CurrentCulture) & " mm; praeguse matriitsiga saab painutada kuni " & (maxTons / result.TonsPerMetre * 1000).ToString("0", CultureInfo.CurrentCulture) & " mm pikkust.")
+                ElseIf verdict.RequiredTons > 0.8 * maxTons Then
+                    verdict.Notes.Add("Jõud on pingi piiri lähedal (" & (verdict.RequiredTons / maxTons * 100).ToString("0", CultureInfo.CurrentCulture) & " % " & Fmt(maxTons) & " tonnist).")
                 End If
                 Dim toolLimit = Math.Min(If(setup.Die.MaxLoad > 0, setup.Die.MaxLoad, Double.MaxValue), If(setup.Punch.MaxLoad > 0, setup.Punch.MaxLoad, Double.MaxValue))
                 ' Bystronicu tööriistaandmete MaxLoad (t/m) on keeld (kasutaja otsus 30.11.2026): punane märk.
@@ -301,7 +316,19 @@ Namespace Bending
                     verdict.Problems.Add("Bystronicu andmed ei luba: tempel " & setup.Punch.Name.Trim() & " lubab painet kuni " & Fmt(180 - setup.Punch.MinBendAngle) & "°, profiilis on " & Fmt(result.Angles.Max()) & "°.")
                 End If
             End If
-            verdict.Summary = If(verdict.CanBend, "Pink jõuab: ", "EI SAA PAINUTADA: ") & If(Double.IsNaN(verdict.RequiredTons), "jõud teadmata", "jõud ≈ " & verdict.RequiredTons.ToString("0.#", CultureInfo.CurrentCulture) & " t / " & Fmt(MachineTons) & " t") & ", pikkus " & Fmt(bendLengthMm) & " / " & Fmt(MachineLengthMm) & " mm"
+            ' Painutajate reeglid (painutus_reeglid.csv, BendRules.Active): keelatud paar on keeld, ülejäänu märkus.
+            For Each finding In BendRules.Active.Check(setup, result, span, checkGeneralLength:=False)
+                If finding.Blocking Then
+                    verdict.CanBend = False
+                    verdict.Problems.Add(finding.Text)
+                Else
+                    verdict.Notes.Add(finding.Text)
+                End If
+            Next
+            Dim heading = If(Not verdict.CanBend, "EI SAA PAINUTADA: ", If(verdict.IsComplete, "Pink jõuab: ", "Pingi kontroll osaline: "))
+            Dim forceText = If(Double.IsNaN(verdict.RequiredTons), "jõud teadmata", "jõud ≈ " & verdict.RequiredTons.ToString("0.#", CultureInfo.CurrentCulture) & " t / " & Fmt(maxTons) & " t")
+            Dim lengthText = "pikkus " & Fmt(span) & If(maxLength.HasValue, " / " & Fmt(maxLength.GetValueOrDefault()) & " mm", " mm (tööpikkus teadmata)")
+            verdict.Summary = heading & forceText & ", " & lengthText
             Return verdict
         End Function
 
@@ -362,7 +389,8 @@ Namespace Bending
             Return RowK(nearest, innerRadius, thickness, tangent)
         End Function
 
-        Public Function Calculate(flanges As IList(Of BendFlange), mode As DimensionMode, setup As BendSetup, Optional verified As VerifiedBends = Nothing) As FlatResult
+        Public Function Calculate(flanges As IList(Of BendFlange), mode As DimensionMode, setup As BendSetup, Optional verified As VerifiedBends = Nothing,
+                                  Optional allowPartMatch As Boolean = True) As FlatResult
             Dim problem = Validate(flanges, setup)
             If problem IsNot Nothing Then Throw New ArgumentException(problem)
             Dim t = setup.Thickness, v = setup.Die.OpeningWidth, rp = setup.Punch.Radius
@@ -408,6 +436,7 @@ Namespace Bending
             ' Tabel, millel 90° rida puudub (nt ainult rullimise nurgad), kõlbab siiski teiste nurkade jaoks.
             Dim angleSet = tableSet
             If angleSet Is Nothing Then angleSet = setup.Material.Tables.Where(Function(x) BystronicData.Same(x.Thickness, t, 0.001) AndAlso BystronicData.Same(x.DieWidth, v) AndAlso BystronicData.Same(x.PunchRadius, rp)).OrderBy(Function(x) Math.Abs(x.DieRadius - setup.Die.OpeningRadius)).FirstOrDefault()
+            Dim angleSetNearTool = tableSet Is Nothing AndAlso angleSet IsNot Nothing AndAlso Not BystronicData.Same(angleSet.DieRadius, setup.Die.OpeningRadius)
             ' Operaatorite 90° kinnitused: 90° paindele otse, muule nurgale täpsustatud k-teguriga.
             Dim derived = If(verified Is Nothing, Nothing, verified.DerivedDeduction(setup))
             Dim kVerified = If(derived Is Nothing, Double.NaN, ((2 * (ri + t) - derived.Deduction) * 2 / Math.PI - ri) / t)
@@ -424,10 +453,14 @@ Namespace Bending
                     Dim label = "Paine " & (i + 1).ToString(CultureInfo.InvariantCulture)
                     Dim exactRow = False
                     Dim k = If(angleSet Is Nothing, Double.NaN, TableK(angleSet, beta, tableRadius, t, label, angleWarnings, exactRow))
+                    If angleSetNearTool AndAlso Not Double.IsNaN(k) Then
+                        angleWarnings.Add("Täpne tööriist puudub nurgatabelis: matriitsi õlaraadius tabelis r" & Fmt(angleSet.DieRadius) & " mm (valitud r" & Fmt(setup.Die.OpeningRadius) & " mm).")
+                    End If
                     If Double.IsNaN(k) Then
                         tableValue = New BendValue With {.Deduction = ModelDeduction(beta, ri, k90, t), .Source = If(base.Source = BendSource.Formula, BendSource.Formula, BendSource.GeometricModel), .Detail = "ri " & Fmt(ri) & ", k " & k90.ToString("0.00", CultureInfo.CurrentCulture) & " (" & base.Detail & ")"}
                     ElseIf exactRow AndAlso Math.Abs(ri - tableRadius) <= 0.01 Then
-                        tableValue = New BendValue With {.Deduction = angleSet.DeltaXAt(180 - beta).Value, .Source = If(tableSet Is Nothing, BendSource.TableExact, base.Source), .Detail = setup.Material.Name & " " & angleSet.ToString() & ", " & Fmt(beta) & "° rida", .TableSet = angleSet}
+                        Dim angleSource = If(tableSet IsNot Nothing, base.Source, If(angleSetNearTool, BendSource.TableNearTool, BendSource.TableExact))
+                        tableValue = New BendValue With {.Deduction = angleSet.DeltaXAt(180 - beta).Value, .Source = angleSource, .Detail = setup.Material.Name & " " & angleSet.ToString() & ", " & Fmt(beta) & "° rida", .TableSet = angleSet}
                     Else
                         tableValue = New BendValue With {.Deduction = ModelDeduction(beta, ri, k, t), .Source = BendSource.GeometricModel, .Detail = setup.Material.Name & " " & angleSet.ToString() & ", " & Fmt(beta) & "° tabeli ridade vahelt (k " & k.ToString("0.00", CultureInfo.CurrentCulture) & ")", .TableSet = angleSet}
                     End If
@@ -449,28 +482,39 @@ Namespace Bending
             If derived IsNot Nothing AndAlso Not kVerifiedUsable AndAlso angles.Any(Function(a) Math.Abs(a - 90) >= 0.001) Then angleWarnings.Add("Kinnitusi ei saanud muule nurgale üle kanda (k-tegur " & kVerified.ToString("0.00", CultureInfo.CurrentCulture) & " ei ole usutav); muud nurgad on tabeli järgi.")
             If derived IsNot Nothing AndAlso derived.Detail.Contains("vahemik") AndAlso verified.Spread(setup) > 0.3 Then result.Warnings.Add("Kinnitatud tulemused erinevad üle 0,3 mm painde kohta: " & derived.Detail & ".")
             ' Sama detail kinnitatud: pinnalaotus kinnitusest, mahaarvamine jagatakse painete vahel tabeli väärtuste suhtes.
-            If verified IsNot Nothing Then
-                Dim match = verified.FindPart(setup, result.OuterSegments, angles)
+            If allowPartMatch AndAlso verified IsNot Nothing Then
+                Dim signedAngles = angles.Select(Function(angle, i) If(result.Ups(i), angle, -angle)).ToArray()
+                Dim match = verified.FindPart(setup, result.OuterSegments, signedAngles)
                 If match IsNot Nothing Then
                     result.VerifiedMatch = match
-                    Dim total = sumOuter - match.FlatLength, tableTotal = tableValues.Sum(Function(x) x.Deduction)
+                    Dim total = match.OuterSegments().Sum() - match.FlatLength
+                    Dim tableTotal = tableValues.Sum(Function(x) x.Deduction)
                     Dim detail = match.Date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) & If(String.IsNullOrWhiteSpace(match.Who), "", " (" & match.Who & ")")
                     For i = 0 To n - 1
                         bends(i) = New BendValue With {.Deduction = If(tableTotal > 0, tableValues(i).Deduction * total / tableTotal, total / n), .Source = BendSource.VerifiedPart, .Detail = detail, .BendAngle = angles(i)}
                     Next
                 End If
             End If
-            Dim usesVerified = bends.Any(Function(b) b.Source = BendSource.VerifiedPart OrElse b.Source = BendSource.VerifiedRecords OrElse b.Source = BendSource.VerifiedCorrected)
+            If result.VerifiedMatch Is Nothing AndAlso derived Is Nothing Then
+                Dim calibration = BendRules.Active.SymmetricU90Deduction(setup, result)
+                If calibration IsNot Nothing Then
+                    Dim detail = If(String.IsNullOrWhiteSpace(calibration.Note), "Kaks 90° painet", calibration.Note)
+                    For i = 0 To n - 1
+                        bends(i) = New BendValue With {.Deduction = calibration.Value1, .Source = BendSource.WorkshopProfile, .Detail = detail, .BendAngle = angles(i)}
+                    Next
+                End If
+            End If
+            Dim usesVerified = bends.Any(Function(b) b.Source = BendSource.VerifiedPart OrElse b.Source = BendSource.VerifiedRecords OrElse b.Source = BendSource.VerifiedCorrected OrElse b.Source = BendSource.WorkshopProfile)
             If usesVerified Then
                 Dim worst = Enumerable.Range(0, n).OrderByDescending(Function(i) Math.Abs(bends(i).Deduction - tableValues(i).Deduction)).First()
                 If Math.Abs(bends(worst).Deduction - tableValues(worst).Deduction) > 0.3 Then result.Warnings.Add("Kinnitus erineb tabelist " & Fmt(bends(worst).Deduction - tableValues(worst).Deduction) & " mm painde kohta (" & SourceText(tableValues(worst).Source) & " " & Fmt(tableValues(worst).Deduction) & ").")
-            Else
+            ElseIf base.Source <> BendSource.Formula OrElse bends.Any(Function(b) b.Source = BendSource.Formula) Then
                 result.Warnings.AddRange(tableWarnings)
             End If
             result.Warnings.AddRange(angleWarnings.Distinct())
             result.Bends = bends : result.TableValues = tableValues
             result.Value = bends(0) : result.TableValue = tableValues(0)
-            result.FlatLength = If(result.VerifiedMatch IsNot Nothing, result.VerifiedMatch.FlatLength, sumOuter - bends.Sum(Function(b) b.Deduction))
+            result.FlatLength = sumOuter - bends.Sum(Function(b) b.Deduction)
             ' Painde joon on painde tsooni keskel: x_i = Σ välismõõdud (0…i) − Σ BD (0…i−1) − BD_i/2.
             Dim lines(n - 1) As Double
             Dim running = 0.0, deducted = 0.0

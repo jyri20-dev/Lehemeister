@@ -30,8 +30,8 @@ import ezdxf
 REQUIRED = ("schema_version", "tool", "source", "output", "part", "scale", "geometry", "removed", "operator")
 PART_LAYERS = {"CUT", "BEND", "ANNOTATION"}
 # Lubatud päritolud ja väärtused (docs/cut-part.md §4): refaktor, mis päritolu ümber nimetab, ära jätab või teise vastu vahetab, kukub siin.
-QUANTITY_ORIGINS = {"label", "position_label"}
-THICKNESS_ORIGINS = {"label", "position_label", "table_header"}
+QUANTITY_ORIGINS = {"label", "position_label", "file_name", "operator"}
+THICKNESS_ORIGINS = {"label", "position_label", "table_header", "file_name", "operator"}
 SCALE_ORIGINS = {"dimensions", "assumed_mm", "file_units", "operator"}
 SCALE_STATES = {"Ok", "Check", "Assumed", "Conflict", "Unknown"}
 SOURCE_FORMATS = {"dxf", "dxf-binary", "dwg", "pdf", "step", "iges"}
@@ -76,8 +76,8 @@ def check_common(sidecar, dxf, data, errors):
 def check_sorter(sidecar, dxf, data, doc, errors):
     if data["scale"]["factor_origin"] != "not_scaled" or data["scale"]["factor"] is not None:
         errors.append(f"{sidecar}: eraldaja ei skaleeri (factor_origin not_scaled, factor null)")
-    if data["operator"]["confirmed"] is not None:
-        errors.append(f"{sidecar}: eraldajal ei ole operaatori kinnitust (operator.confirmed null)")
+    if data["operator"]["confirmed"] is not None and data["operator"]["confirmed"] is not True:
+        errors.append(f"{sidecar}: eraldaja operator.confirmed peab olema null või true")
     if data["scale"]["operator_override"] is not None:
         errors.append(f"{sidecar}: eraldajal ei ole käsitsi mõõtkava (scale.operator_override null), sai {data['scale']['operator_override']!r}")
     quantity, thickness = data["part"]["quantity"], data["part"]["thickness_mm"]

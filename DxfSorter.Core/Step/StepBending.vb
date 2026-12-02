@@ -11,6 +11,8 @@ Namespace StepImport
         Public Property Radius As Double
         ' Painde pikkus kokku (kõik lõigud samal joonel).
         Public Property Length As Double
+        ' Töölaua vajalik ulatus, koos katkestustega paindejoonel.
+        Public Property WorkingSpan As Double
         Public Property IsRolled As Boolean
         ' Valtsitud osa sammude arv (1 = tavaline paine); Deduction ja RequiredTons on ühe sammu kohta.
         Public Property Steps As Integer = 1
@@ -24,6 +26,7 @@ Namespace StepImport
         Public Property Pattern As FlatPattern
         Public ReadOnly Property Bends As New List(Of StepBendInfo)
         Public Property CanBend As Boolean = True
+        Public Property MachineCheckComplete As Boolean = True
         Public Property MaxTons As Double = Double.NaN
         ' Pinnalaotus (PL): lahtilaotuse ulatus risti painde joontega; NaN, kui painde jooned ei ole paralleelsed või neid ei ole.
         Public Property FlatLength As Double = Double.NaN
@@ -34,31 +37,49 @@ Namespace StepImport
     End Class
 
     ' STEP-detaili üldine lahtilaotus töökoja mahaarvamistega (sama BendCalculator, mis käsitsi sisestusel) ja iga painde pingi kontroll
-    ' (320 t, 4100 mm, Bystronicu tööriistapiirid). Valtsitud osa (siseraadius > 4·t) laotatakse k-teguriga RolledKFactor ja seda ei kontrollita.
+    ' (valitud pingi piirid, Bystronicu tööriistapiirid). Valtsitud osa (siseraadius > 4·t) laotatakse k-teguriga RolledKFactor ja seda ei kontrollita.
     Public Module StepBending
         Public Const RolledKFactor As Double = 0.45
         ' Valtsimise sammude vaikimisi arv: hulknurga nurk ei eemaldu kaarest rohkem kui RolledSagitta (mm).
         Public Const RolledSagitta As Double = 0.3
         Public Const RolledMaxSteps As Integer = 40
 
+        ' Vorm kuvab STEP-ist leitud paksust kahe komakohaga.
+        Public Function MatchesThickness(model As SheetMetalModel, thickness As Double) As Boolean
+            Return model IsNot Nothing AndAlso Double.IsFinite(thickness) AndAlso
+                Math.Abs(model.Thickness - thickness) <= 0.005 + 0.000000001
+        End Function
+
         Public Function DefaultRolledSteps(bendAngle As Double, innerRadius As Double, thickness As Double) As Integer
             Dim outer = Math.Max(innerRadius + thickness, 0.001)
             ' (ri + t)·(1/cos(β/2n) − 1) ≤ sagitta
             Dim half = Math.Acos(Math.Min(1, outer / (outer + RolledSagitta))) * 180 / Math.PI
-            If half <= 0 Then Return RolledMaxSteps
-            Return Math.Min(RolledMaxSteps, Math.Max(2, CInt(Math.Ceiling(bendAngle / (2 * half)))))
+            Dim requested = If(half <= 0, RolledMaxSteps, CInt(Math.Min(RolledMaxSteps, Math.Ceiling(bendAngle / (2 * half)))))
+            Return RolledStepCount(bendAngle, requested)
+        End Function
+
+        ' BendCalculator toetab vähemalt ühe kraadi suurust osapainet.
+        Friend Function RolledStepCount(bendAngle As Double, requested As Integer) As Integer
+            If bendAngle < 2 Then Return 1
+            Dim maximum = CInt(Math.Floor(Math.Min(bendAngle, RolledMaxSteps)))
+            Return Math.Clamp(requested, 2, maximum)
         End Function
 
         ' Ühe painde arvutus antud nurgaga: kaks pikka äärt, et vähima ääre hoiatus ei segaks.
         Public Function ProbeBend(setup As BendSetup, bendAngle As Double, Optional verified As VerifiedBends = Nothing) As FlatResult
             Dim flanges As New List(Of BendFlange) From {New BendFlange With {.Length = 1000, .BendAngle = bendAngle}, New BendFlange With {.Length = 1000}}
-            Return BendCalculator.Calculate(flanges, DimensionMode.Outer, setup, verified)
+            Return BendCalculator.Calculate(flanges, DimensionMode.Outer, setup, verified, allowPartMatch:=False)
         End Function
 
         ' rolledSteps (nurk, siseraadius → sammude arv): valtsitud osa arvutatakse n väikese paindena tabeli mahaarvamisega (nagu BySofti
         ' raadiuspaine); Nothing = k-tegur RolledKFactor ja pingi kontrollita.
         Public Function ShopPattern(model As SheetMetalModel, setup As BendSetup, Optional verified As VerifiedBends = Nothing, Optional rolledSteps As Func(Of Double, Double, Integer) = Nothing) As StepShopResult
             If model Is Nothing Then Throw New ArgumentNullException(NameOf(model))
+            If setup Is Nothing Then Throw New ArgumentNullException(NameOf(setup))
+            If Not MatchesThickness(model, setup.Thickness) Then
+                Throw New ArgumentException("Valitud paksus " & setup.Thickness.ToString("0.##", CultureInfo.CurrentCulture) &
+                    " mm ei vasta STEP-i paksusele " & model.Thickness.ToString("0.##", CultureInfo.CurrentCulture) & " mm.", NameOf(setup))
+            End If
             Dim outcome As New StepShopResult
             Dim probes As New Dictionary(Of Double, FlatResult)
             Dim probe = Function(angle As Double) As FlatResult
@@ -71,37 +92,52 @@ Namespace StepImport
                             Return found
                         End Function
             Dim t = model.Thickness
+            Dim steps As New Dictionary(Of (Double, Double), Integer)
+            Dim stepsFor = Function(angle As Double, radius As Double) As Integer
+                               If rolledSteps Is Nothing Then Return 1
+                               Dim count As Integer
+                               Dim key = (angle, radius)
+                               If Not steps.TryGetValue(key, count) Then
+                                   count = RolledStepCount(angle, rolledSteps(angle, radius))
+                                   steps.Add(key, count)
+                               End If
+                               Return count
+                           End Function
             Dim allowance As Func(Of Double, Double, Double) =
                 Function(angle, radius)
                     If radius > SheetMetalModel.RolledRadiusFactor * t Then
-                        If rolledSteps Is Nothing Then Return angle * Math.PI / 180 * (radius + RolledKFactor * t)
-                        Dim n = Math.Max(2, rolledSteps(angle, radius))
+                        Dim n = stepsFor(angle, radius)
+                        If n = 1 Then Return angle * Math.PI / 180 * (radius + RolledKFactor * t)
                         Return Unfolder.BumpAllowance(angle, radius, t, n, probe(angle / n).Bends(0).Deduction)
                     End If
                     Return 2 * (radius + t) * Math.Tan(angle * Math.PI / 360) - probe(angle).Bends(0).Deduction
                 End Function
             outcome.Pattern = Unfolder.Unfold(model, allowance)
-            outcome.Notes.AddRange(model.Warnings)
             outcome.Notes.AddRange(outcome.Pattern.Warnings)
+            Dim bendsByIndex = model.Bends.ToDictionary(Function(b) b.Index)
             For Each group In outcome.Pattern.BendLines.GroupBy(Function(b) b.BendIndex).OrderBy(Function(g) g.Key)
                 Dim first = group.First()
                 Dim info As New StepBendInfo With {.Index = group.Key, .Angle = first.Angle, .Up = first.Up, .Radius = first.Radius, .IsRolled = first.IsRolled, .Length = group.Sum(Function(b) b.Length)}
+                info.WorkingSpan = Math.Max(info.Length, bendsByIndex(info.Index).Length)
                 outcome.Bends.Add(info)
                 Dim label = "Paine " & (outcome.Bends.Count).ToString(CultureInfo.InvariantCulture)
-                Dim stepCount = If(info.IsRolled AndAlso rolledSteps IsNot Nothing, Math.Max(2, rolledSteps(info.Angle, info.Radius)), 1)
+                Dim stepCount = If(info.IsRolled, stepsFor(info.Angle, info.Radius), 1)
                 info.Steps = stepCount
                 If info.IsRolled AndAlso stepCount > 1 Then outcome.Notes.Add(label & ": suure raadiusega (r " & info.Radius.ToString("0.#", CultureInfo.CurrentCulture) & ") osa on arvutatud " & stepCount.ToString(CultureInfo.InvariantCulture) & " sammuna à " & (info.Angle / stepCount).ToString("0.##", CultureInfo.CurrentCulture) & "°; pinnalaotus sõltub sammude arvust. Kontrolli proovitükiga.")
                 If info.IsRolled AndAlso stepCount = 1 Then
+                    outcome.MachineCheckComplete = False
+                    If rolledSteps IsNot Nothing Then outcome.Notes.Add(label & ": nurk on alla 2° ja seda ei saa jagada vähemalt 1° sammudeks.")
                     outcome.Notes.Add(label & ": suure raadiusega (r " & info.Radius.ToString("0.#", CultureInfo.CurrentCulture) & ") valtsitud osa — laotatud k-teguriga " & RolledKFactor.ToString("0.00", CultureInfo.CurrentCulture) & ", pinki ei kontrollitud. Kontrolli proovitükiga.")
                     Continue For
                 End If
                 Dim calculated = probe(info.Angle / stepCount)
                 info.Deduction = calculated.Bends(0).Deduction
                 info.Source = BendCalculator.SourceText(calculated.Bends(0).Source)
-                Dim verdict = BendCalculator.CheckMachine(calculated, setup, info.Length)
+                Dim verdict = BendCalculator.CheckMachine(calculated, setup, info.Length, info.WorkingSpan)
                 info.RequiredTons = verdict.RequiredTons
                 If Not Double.IsNaN(verdict.RequiredTons) AndAlso (Double.IsNaN(outcome.MaxTons) OrElse verdict.RequiredTons > outcome.MaxTons) Then outcome.MaxTons = verdict.RequiredTons
                 If Not verdict.CanBend Then outcome.CanBend = False
+                If Not verdict.IsComplete Then outcome.MachineCheckComplete = False
                 For Each problem In verdict.Problems
                     Dim line = label & ": " & problem
                     If Not outcome.Problems.Contains(line) Then outcome.Problems.Add(line)
@@ -110,6 +146,9 @@ Namespace StepImport
                     If Not outcome.Notes.Contains(note) Then outcome.Notes.Add(note)
                 Next
             Next
+            If outcome.Bends.Any(Function(b) b.IsRolled AndAlso b.Steps > 1) Then
+                outcome.Notes.Add("Valtsitud osa lahtilaotusel ja DXF-is on painderiba keskjoon. Üksikute sammude asukohti seal ei kuvata.")
+            End If
             SetFlatLength(outcome)
             Return outcome
         End Function

@@ -12,6 +12,7 @@ Friend Module NormalizationRegression
         Try
             BlockWithLabel(folder)
             SplineAndBulge(folder)
+            WorldCoordinatesAndLayers(folder)
             Console.WriteLine("PASS: DXF-i ettevalmistus netDxf-iga — plokk mõõtkava ja pöördega lahti, atribuut tekstiks, HATCH ja mõõt välja, SPLINE lähendatud ja kaarega polüjoon LINE/ARC-ideks; eraldaja loeb ettevalmistatud faili.")
         Finally
             Directory.Delete(folder, True)
@@ -68,5 +69,22 @@ Friend Module NormalizationRegression
         Dim drawing As New DxfSorter.Drawing(output)
         If drawing.Mode <> DxfSorter.DrawingMode.Unlabelled OrElse drawing.Parts.Count <> 2 Then Throw New Exception("Sildita režiimis kaks detaili: " & drawing.Parts.Count & " " & String.Join(" | ", drawing.Warnings))
         If drawing.Parts.Any(Function(p) p.Thickness <> "3" OrElse p.Quantity <> 2) Then Throw New Exception("Failinime paksus ja kogus (s3, 2tk) peavad säilima ettevalmistatud faili nimes")
+    End Sub
+    Private Sub WorldCoordinatesAndLayers(folder As String)
+        Dim document As New DxfDocument(Header.DxfVersion.AutoCad2010)
+        Dim frozen As New Tables.Layer("Frozen") With {.IsFrozen = True}
+        Dim off As New Tables.Layer("Off") With {.IsVisible = False}
+        document.Entities.Add(New Circle(New Vector3(12, 34, 0), 5) With {.Normal = New Vector3(0, 0, -1)})
+        document.Entities.Add(New Circle(New Vector2(70, 40), 5) With {.Layer = frozen})
+        document.Entities.Add(New Circle(New Vector2(90, 40), 5) With {.Layer = off})
+        Dim source = Path.Combine(folder, "kihid_s1.dxf"), output = Path.Combine(folder, "kihid_ettevalmistatud_s1.dxf")
+        document.Save(source)
+        DxfSorter.DxfNormalization.Normalize(source, output)
+        Dim prepared = DxfSorter.DxfStructureCheck.Load(output)
+        Dim circle = prepared.Entities.Circles.Single(Function(c) c.Layer.Name = "0")
+        If Math.Abs(circle.Center.X - 12) > 1e-6 OrElse Math.Abs(circle.Center.Y - 34) > 1e-6 OrElse circle.Normal.Z <> 1 Then Throw New Exception("−Z ring peab säilitama keskpunkti maailma koordinaatides.")
+        If Not prepared.Layers("Frozen").IsFrozen OrElse prepared.Layers("Off").IsVisible Then Throw New Exception("Ettevalmistus peab säilitama kihi nähtavuse.")
+        Dim drawing As New DxfSorter.Drawing(output)
+        If drawing.Parts.Count <> 1 Then Throw New Exception("Külmutatud või väljalülitatud kihi ring ei tohi saada lõikedetailiks.")
     End Sub
 End Module

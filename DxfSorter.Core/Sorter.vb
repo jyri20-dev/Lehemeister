@@ -42,6 +42,8 @@ Public Class Part
     Public Property LabelY As Double = Double.NaN
     ' Märkus, kui automaatne valik tugines eeldusele (nt silt augus: valiti ümbritsev väliskontuur); muidu Nothing.
     Public Property Note As String
+    Friend Property QuantityFromOperator As Boolean
+    Friend Property ThicknessFromOperator As Boolean
     Friend Property Label As Entity
     Friend Property Geometry As New List(Of Entity)
     Friend Property Bounds As Box
@@ -307,8 +309,17 @@ Public Partial Class Drawing
     Public Property Mode As DrawingMode
 
     Public Sub New(path As String)
+        Me.New(path, Nothing)
+    End Sub
+
+    Public Shared Function FromSource(path As String, originalFile As String) As Drawing
+        Return New Drawing(path, originalFile)
+    End Function
+
+    Private Sub New(path As String, originalFile As String)
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
         SourceFile = path
+        Me.OriginalFile = originalFile
         Dim bytes = ConvertToAsciiDxf(path, ReadInputBytes(path))
         sourceBytes = bytes
         If bytes.Length >= 2 AndAlso ((bytes(0) = &HFF AndAlso bytes(1) = &HFE) OrElse (bytes(0) = &HFE AndAlso bytes(1) = &HFF)) Then Throw New InvalidDataException("DXF on UTF-16 kodeeringus, seda ei toetata. Salvesta joonis ASCII DXF-ina.")
@@ -635,7 +646,11 @@ Public Partial Class Drawing
         If plans.Count = 0 Then Throw New InvalidOperationException("Salvestamiseks pole ühtegi üheselt tuvastatud detaili.")
         Dim sourceDocument As netDxf.DxfDocument = Nothing
         Dim fallbackUnits As netDxf.Units.DrawingUnits? = Nothing
-        If entities.Any(Function(e) e.Value(5) <> "") Then sourceDocument = LoadSourceDocument(fallbackUnits)
+        If entities.Any(Function(e) e.Value(5) <> "") Then
+            sourceDocument = LoadSourceDocument(fallbackUnits)
+        Else
+            fallbackUnits = HeaderUnits()
+        End If
         Dim written As New List(Of String)
         Try
             For Each plan In plans

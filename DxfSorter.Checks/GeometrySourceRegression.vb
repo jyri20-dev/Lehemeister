@@ -139,6 +139,13 @@ Friend Module GeometrySourceRegression
         Expect(gray.Pixel(15, 15) = 0 AndAlso gray.Dpi = 0, "PNG hall lugeja")
         Dim drawing = ImageImporter.Import(png, New RasterOptions With {.FillOutlines = False, .MillimetresPerPixel = 1, .MinRegionPixels = 10, .MorphologyRadius = 0})
         Expect(drawing.Polylines.Count = 1 AndAlso drawing.Polylines(0).Closed AndAlso drawing.Polylines(0).Points.Count = 4, "PNG → üks suletud nelinurk: " & drawing.Summary())
+        Dim palette As Byte() = {0, 0, 0, 0, 0, 0, 0, 0, 0}
+        Dim indexed = GrayImage.ReadPng(MakePng(3, 1, {CByte(0), CByte(1), CByte(2)}, 3, 0, palette, {CByte(0), CByte(128)}))
+        Expect(indexed.Pixels.SequenceEqual({CByte(255), CByte(127), CByte(0)}), "PNG paleti läbipaistvus peab segunema valge taustaga")
+        Dim transparentGray = GrayImage.ReadPng(MakePng(2, 1, {CByte(0), CByte(24)}, 0, 0, transparency:={CByte(0), CByte(0)}))
+        Expect(transparentGray.Pixels.SequenceEqual({CByte(255), CByte(24)}), "PNG läbipaistev halltoon")
+        Dim transparentRgb = GrayImage.ReadPng(MakePng(2, 1, {CByte(0), CByte(24)}, 2, 0, transparency:=New Byte(5) {}))
+        Expect(transparentRgb.Pixels.SequenceEqual({CByte(255), CByte(24)}), "PNG läbipaistev RGB värv")
     End Sub
 
     ' Vektor-PDF: ristkülik 100×50 mm (tee), ring R=10 (4 Bezier'i), katkendjoon, täidetud riba 80×0.3 mm, tekst "ABC"; mõõtkava 1:2.
@@ -185,10 +192,12 @@ Friend Module GeometrySourceRegression
         Dim image = (Width:=200, Height:=100, Data:=Zlib(c.P))
         Dim content = $"q {(100 * pt).ToString("0.###", CultureInfo.InvariantCulture)} 0 0 {(50 * pt).ToString("0.###", CultureInfo.InvariantCulture)} {(10 * pt).ToString("0.###", CultureInfo.InvariantCulture)} {(10 * pt).ToString("0.###", CultureInfo.InvariantCulture)} cm /Im1 Do Q"
         Dim pdf = Path.Combine(folder, "skann.pdf")
-        File.WriteAllBytes(pdf, MakePdf(content, image))
+        File.WriteAllBytes(pdf, MakePdf(content & vbLf & "BT /F1 12 Tf 25 25 Td (OCR) Tj ET", image))
         Dim drawing = PdfImporter.Import(pdf, New PdfImportOptions())
         Expect(drawing.Notes.Any(Function(n) n.StartsWith("Skaneeritud")), "Skaneeritud PDF tee: " & String.Join(" | ", drawing.Notes))
         Expect(drawing.Polylines.Count = 1 AndAlso drawing.Polylines(0).Closed, "Skann → üks suletud kontuur: " & drawing.Summary())
+        Expect(drawing.Texts.Count = 1 AndAlso drawing.Texts(0).Value = "OCR", "Skaneeritud PDF-i tekstikiht peab säilima")
+        Expect(PdfImporter.Import(pdf, New PdfImportOptions With {.IncludeTexts = False}).Texts.Count = 0, "Skanni teksti valikut peab järgima")
         Dim b = drawing.Bounds().Value
         Expect(Math.Abs((b.MaxX - b.MinX) - 100) < 1 AndAlso Math.Abs((b.MaxY - b.MinY) - 50) < 1 AndAlso Math.Abs(b.MinX - 10) < 1, $"Skanni mõõt lehe järgi 100×50 mm alates (10,10): {b.MaxX - b.MinX:0.0}×{b.MaxY - b.MinY:0.0} @ {b.MinX:0.0}")
     End Sub
@@ -204,7 +213,7 @@ Friend Module GeometrySourceRegression
         End Using
     End Function
 
-    Private Function MakePng(w As Integer, h As Integer, gray As Byte(), colorType As Integer, pixelsPerMm As Double) As Byte()
+    Private Function MakePng(w As Integer, h As Integer, gray As Byte(), colorType As Integer, pixelsPerMm As Double, Optional palette As Byte() = Nothing, Optional transparency As Byte() = Nothing) As Byte()
         Dim channels = If(colorType = 2, 3, 1)
         Dim raw As New List(Of Byte)
         For y = 0 To h - 1
@@ -224,6 +233,8 @@ Friend Module GeometrySourceRegression
             phys.AddRange(Big(ppm)) : phys.AddRange(Big(ppm)) : phys.Add(1)
             Chunk(result, "pHYs", phys.ToArray())
         End If
+        If palette IsNot Nothing Then Chunk(result, "PLTE", palette)
+        If transparency IsNot Nothing Then Chunk(result, "tRNS", transparency)
         Chunk(result, "IDAT", Zlib(raw.ToArray()))
         Chunk(result, "IEND", New Byte() {})
         Return result.ToArray()

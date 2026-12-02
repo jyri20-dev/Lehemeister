@@ -77,6 +77,7 @@ Namespace Bending
         ' True: vähemalt ühe otsaga takistab seda painet ainult oletuslik pingimõõt (tagapiirde ulatus üle GaugeMax või tala/laua laius).
         Public Property Assumed As Boolean
         Public Property BendIndex As Integer
+        Public Property Turned As Boolean
         Public Property Kind As SimFailureKind
         Public Property Element As SimElement
         Public Property Angle As Double
@@ -511,6 +512,7 @@ Namespace Bending
                 Dim failure As New SimFailure With {.BendIndex = bend}
                 If same.Ok OrElse other.Ok Then
                     failure.Kind = SimFailureKind.None
+                    failure.Turned = If(same.Ok, same.Turned, other.Turned)
                     failure.Text = "Paine " & (bend + 1).ToString(CultureInfo.InvariantCulture) & ": selle sammu saab teha, kuid pärast seda ei saa ülejäänud paindeid enam teha."
                 Else
                     ' Kui mõlemat pidi on kokkupõrge, näidatakse seda otsa, millega jõutakse kaugemale.
@@ -518,7 +520,11 @@ Namespace Bending
                     If same.Kind = SimFailureKind.Collision AndAlso other.Kind = SimFailureKind.Collision AndAlso other.Angle > same.Angle Then
                         shown = other : hidden = same
                     End If
-                    failure.Kind = shown.Kind : failure.Element = shown.Element : failure.Angle = shown.Angle : failure.Text = shown.Text
+                    failure.Kind = shown.Kind
+                    failure.Element = shown.Element
+                    failure.Angle = shown.Angle
+                    failure.Turned = shown.Turned
+                    failure.Text = shown.Text
                     If hidden.Kind <> shown.Kind OrElse hidden.Element <> shown.Element Then failure.Text &= " Teise otsaga ees: " & hidden.Text
                     failure.Assumed = OnlyAssumed(same) OrElse OnlyAssumed(other)
                 End If
@@ -545,7 +551,20 @@ Namespace Bending
                 mask = mask Or (1 << order(k))
             Next
             Dim bend = order(stepIndex)
-            Dim angle = result.Angles(bend) * fraction
+            Return MakeFrame(result, tools, mask, bend, result.Angles(bend) * fraction, turned)
+        End Function
+
+        ' Takistuse kaader näitab sama otsa ja nurka (ka ülepainutusel), kus kontroll takistuse leidis.
+        Public Function FrameAtFailure(result As FlatResult, tools As BendToolSet, plan As SimulationResult, failure As SimFailure) As SimulationFrame
+            Validate(result, tools)
+            If plan Is Nothing Then Throw New ArgumentNullException(NameOf(plan))
+            If failure Is Nothing Then Throw New ArgumentNullException(NameOf(failure))
+            If failure.BendIndex < 0 OrElse failure.BendIndex >= result.BendCount Then Throw New ArgumentOutOfRangeException(NameOf(failure))
+            Dim angle = If(failure.Kind = SimFailureKind.Collision, failure.Angle, 0)
+            Return MakeFrame(result, tools, DoneMask(result, plan.Order), failure.BendIndex, angle, failure.Turned)
+        End Function
+
+        Private Function MakeFrame(result As FlatResult, tools As BendToolSet, mask As Integer, bend As Integer, angle As Double, turned As Boolean) As SimulationFrame
             Dim placed = Place(result, tools, mask, bend, angle, turned)
             Dim count = placed.AX.Length
             Dim part = New SimPoint(2 * count) {}
@@ -571,10 +590,11 @@ Namespace Bending
         ' Kaader leitud plaani järgi (ots võetakse plaani sammust).
         Public Function Frame(result As FlatResult, tools As BendToolSet, plan As SimulationResult, stepIndex As Integer, fraction As Double) As SimulationFrame
             If plan Is Nothing OrElse plan.Steps.Count = 0 Then Throw New ArgumentException("Plaanis ei ole samme.")
-            Dim index = Math.Min(Math.Max(stepIndex, 0), plan.Steps.Count - 1)
-            ' Osalise plaani kaadriks täiendatakse järjekord ülejäänud painetega.
-            Dim order = plan.Order.Concat(Enumerable.Range(0, result.BendCount).Where(Function(b) Not plan.Order.Contains(b))).ToList()
-            Return Frame(result, tools, order, If(stepIndex >= plan.Steps.Count, order.Count, index), fraction, plan.Steps(index).Turned)
+            Validate(result, tools)
+            Dim index = Math.Clamp(stepIndex, 0, plan.Steps.Count - 1)
+            Dim stepInfo = plan.Steps(index)
+            Dim progress = If(stepIndex >= plan.Steps.Count, 1, If(Double.IsNaN(fraction), 0, Math.Clamp(fraction, 0, 1)))
+            Return MakeFrame(result, tools, DoneMask(result, plan.Order.Take(index)), stepInfo.BendIndex, result.Angles(stepInfo.BendIndex) * progress, stepInfo.Turned)
         End Function
     End Module
 End Namespace

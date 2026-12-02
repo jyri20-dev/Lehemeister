@@ -520,6 +520,8 @@ Friend Class BendCheckForm
         Select Case status.State
             Case BendCheckState.Passed
                 summaryVerdict.ForeColor = If(status.SimulationMissing, Color.FromArgb(120, 110, 0), Color.ForestGreen)
+            Case BendCheckState.Incomplete
+                summaryVerdict.ForeColor = Color.SaddleBrown
             Case BendCheckState.Blocked
                 summaryVerdict.ForeColor = Color.Firebrick
             Case BendCheckState.NoInput
@@ -852,10 +854,10 @@ Friend Class BendCheckForm
                 If(usesVerified, Environment.NewLine & "Tabeli järgi oleks pinnalaotus " & tableFlat.ToString("0.00", CultureInfo.CurrentCulture) & " mm", "") & Environment.NewLine &
                 "Välismõõdud: " & String.Join(" + ", current.OuterSegments.Select(AddressOf Fmt)) & " mm" & Environment.NewLine &
                 "Painde jooned: " & String.Join("; ", current.BendLines.Select(Function(x) x.ToString("0.00", CultureInfo.CurrentCulture))) & " mm"
-            ' Detaili laius = painde pikkus: kas 320 t ja 4100 mm on piisav.
+            ' Detaili laius on painde pikkus.
             Dim verdict = BendCalculator.CheckMachine(current, setup, CDbl(partWidthBox.Value))
             machineLabel.Text = verdict.Summary
-            machineLabel.ForeColor = If(verdict.CanBend, Color.ForestGreen, Color.Firebrick)
+            machineLabel.ForeColor = If(Not verdict.CanBend, Color.Firebrick, If(verdict.IsComplete, Color.ForestGreen, Color.SaddleBrown))
             canvas3D.SetEmptyMessage(Nothing)
             warningLabel.Text = String.Join(Environment.NewLine, verdict.Problems.Select(Function(w) "✖ " & w).Concat(verdict.Notes.Concat(current.Warnings).Select(Function(w) "⚠ " & w)))
             ShowRowResults(current)
@@ -869,7 +871,7 @@ Friend Class BendCheckForm
             FillProtocol(BendProtocol.Rows(current, setup, CDbl(partWidthBox.Value)))
             Simulate(setup)
             ShowStepProfilePattern(setup)
-            ShowSummary(setup, "PL = " & current.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm" & If(solvedText = "", "", "      " & solvedText), verdict.CanBend, verdict.Problems)
+            ShowSummary(setup, "PL = " & current.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm" & If(solvedText = "", "", "      " & solvedText), verdict.CanBend, verdict.Problems, verdict.IsComplete)
             If projectionNotes.Count > 0 Then
                 ' Sirgelt mõõdetud äärte tegelik pikkus on näha kohe tööriistade real ja üksikasjades.
                 summaryTools.Text = String.Join("   ·   ", projectionNotes) & Environment.NewLine & summaryTools.Text
@@ -909,11 +911,11 @@ Friend Class BendCheckForm
     End Sub
 
     ' Alumine riba: otsus (ikoon + tekst + värv), PL ja tööriistad. Kutsutakse pärast simulatsiooni, et otsus arvestaks ka kokkupõrget.
-    Private Sub ShowSummary(setup As BendSetup, flatText As String, canBend As Boolean, problems As IEnumerable(Of String))
+    Private Sub ShowSummary(setup As BendSetup, flatText As String, canBend As Boolean, problems As IEnumerable(Of String), machineCheckComplete As Boolean)
         summaryTools.Text = "Matriits " & setup.Die.ToString().Trim() & "   ·   Tempel " & setup.Punch.ToString().Trim() & "   ·   " & setup.Material.Name & " " & Fmt(setup.Thickness) & " mm"
         summaryFlat.Text = flatText
         summaryFlat.ForeColor = ForeColor
-        ShowStatus(BendStatus.Decide(canBend, problems, simState, simNote))
+        ShowStatus(BendStatus.Decide(canBend, problems, simState, simNote, machineCheckComplete))
         ' Kui simulatsiooni põhjus on juba otsuse real, siis seda teist korda ei näidata.
         simLabel.Visible = Not (canBend AndAlso simState = SimulationState.Infeasible)
     End Sub
@@ -1270,7 +1272,7 @@ Friend Class BendCheckForm
             MessageBox.Show(Me, "Paranda enne tabeli mõõdud: " & ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End Try
-        Dim suggestions = BendAdvisor.Suggest(bystronic, material, sheet, flanges, If(innerOption.Checked, DimensionMode.Inner, DimensionMode.Outer), bendLength)
+        Dim suggestions = BendAdvisor.Suggest(bystronic, material, sheet, flanges, If(innerOption.Checked, DimensionMode.Inner, DimensionMode.Outer), bendLength, machine:=SelectedMachine())
         If suggestions.Count = 0 Then
             MessageBox.Show(Me, "Selle detaili jaoks ei leitud ühtegi lubatud matriitsi ja templi paari (pink 320 t / 4100 mm, tööriistade lubatud koormus ja nurk).", "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
@@ -1510,13 +1512,11 @@ Friend Class BendCheckForm
             "PL = " & stepShop.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm   (laius " & stepShop.AlongLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm)")
         resultLabel.Text = flatText
         resultLabel.ForeColor = ForeColor
-        If stepShop.CanBend Then
-            machineLabel.Text = "Pink 320 t / 4100 mm: saab painutada" & If(Double.IsNaN(stepShop.MaxTons), "", " (suurim paine ≈ " & stepShop.MaxTons.ToString("0", CultureInfo.CurrentCulture) & " t)")
-            machineLabel.ForeColor = Color.ForestGreen
-        Else
-            machineLabel.Text = "Pink 320 t / 4100 mm: ei saa painutada (" & stepShop.Problems.Count.ToString() & " põhjust, vt vasakul 4. Üksikasjad)"
-            machineLabel.ForeColor = Color.Firebrick
-        End If
+        Dim machineName = If(String.IsNullOrWhiteSpace(setup.Machine), PressBrakeMachine.MachineNames(0), setup.Machine)
+        machineLabel.Text = machineName & " · " & If(Not stepShop.CanBend, "Piirang ületatud",
+            If(stepShop.MachineCheckComplete, "Pingi kontroll läbitud", "Pingi kontroll osaline")) &
+            If(Double.IsNaN(stepShop.MaxTons), "", " · suurim paine ≈ " & stepShop.MaxTons.ToString("0.#", CultureInfo.CurrentCulture) & " t")
+        machineLabel.ForeColor = If(Not stepShop.CanBend, Color.Firebrick, If(stepShop.MachineCheckComplete, Color.ForestGreen, Color.SaddleBrown))
         Dim lines As New List(Of String)
         For i = 0 To stepShop.Bends.Count - 1
             Dim bend = stepShop.Bends(i)
@@ -1536,10 +1536,10 @@ Friend Class BendCheckForm
             Dim bend = stepShop.Bends(i)
             Dim bendLabel = "Paine " & (i + 1).ToString() & ":"
             generalRows.Add(New BendProtocolRow With {.Number = i + 1, .Angle = bend.Angle, .Up = bend.Up, .Deduction = bend.Deduction, .Source = bend.Source & If(bend.Steps > 1, " (" & bend.Steps.ToString() & " sammu)", ""), .RequiredTons = bend.RequiredTons,
-                .TonsPerMetre = If(bend.Length > 0, bend.RequiredTons / bend.Length * 1000, Double.NaN), .Allowed = Not stepShop.Problems.Any(Function(p) p.StartsWith(bendLabel))})
+                .TonsPerMetre = If(bend.Length > 0, bend.RequiredTons / bend.Length * 1000, Double.NaN), .Allowed = Not stepShop.Problems.Any(Function(p) p.StartsWith(bendLabel)), .MachineCheckComplete = stepShop.MachineCheckComplete})
         Next
         FillProtocol(generalRows)
-        ShowSummary(setup, flatText, stepShop.CanBend, stepShop.Problems)
+        ShowSummary(setup, flatText, stepShop.CanBend, stepShop.Problems, stepShop.MachineCheckComplete)
         exportButton.Enabled = True
     End Sub
 
@@ -1561,6 +1561,10 @@ Friend Class BendCheckForm
         Try
             If current.BendCount = 0 Then
                 ClearSimulation("")
+                Return
+            End If
+            If PressBrakeMachine.IsXpert150(setup.Machine) Then
+                ClearSimulation("Xpert 150 kokkupõrkemudel puudub.")
                 Return
             End If
             If stepRolledProfile Then

@@ -24,6 +24,7 @@ Namespace StepImport
         Public Property Pattern As FlatPattern
         Public ReadOnly Property Bends As New List(Of StepBendInfo)
         Public Property CanBend As Boolean = True
+        Public Property MachineCheckComplete As Boolean = True
         Public Property MaxTons As Double = Double.NaN
         ' Pinnalaotus (PL): lahtilaotuse ulatus risti painde joontega; NaN, kui painde jooned ei ole paralleelsed või neid ei ole.
         Public Property FlatLength As Double = Double.NaN
@@ -34,7 +35,7 @@ Namespace StepImport
     End Class
 
     ' STEP-detaili üldine lahtilaotus töökoja mahaarvamistega (sama BendCalculator, mis käsitsi sisestusel) ja iga painde pingi kontroll
-    ' (320 t, 4100 mm, Bystronicu tööriistapiirid). Valtsitud osa (siseraadius > 4·t) laotatakse k-teguriga RolledKFactor ja seda ei kontrollita.
+    ' (valitud pingi piirid, Bystronicu tööriistapiirid). Valtsitud osa (siseraadius > 4·t) laotatakse k-teguriga RolledKFactor ja seda ei kontrollita.
     Public Module StepBending
         Public Const RolledKFactor As Double = 0.45
         ' Valtsimise sammude vaikimisi arv: hulknurga nurk ei eemaldu kaarest rohkem kui RolledSagitta (mm).
@@ -92,6 +93,7 @@ Namespace StepImport
                 info.Steps = stepCount
                 If info.IsRolled AndAlso stepCount > 1 Then outcome.Notes.Add(label & ": suure raadiusega (r " & info.Radius.ToString("0.#", CultureInfo.CurrentCulture) & ") osa on arvutatud " & stepCount.ToString(CultureInfo.InvariantCulture) & " sammuna à " & (info.Angle / stepCount).ToString("0.##", CultureInfo.CurrentCulture) & "°; pinnalaotus sõltub sammude arvust. Kontrolli proovitükiga.")
                 If info.IsRolled AndAlso stepCount = 1 Then
+                    outcome.MachineCheckComplete = False
                     outcome.Notes.Add(label & ": suure raadiusega (r " & info.Radius.ToString("0.#", CultureInfo.CurrentCulture) & ") valtsitud osa — laotatud k-teguriga " & RolledKFactor.ToString("0.00", CultureInfo.CurrentCulture) & ", pinki ei kontrollitud. Kontrolli proovitükiga.")
                     Continue For
                 End If
@@ -102,6 +104,7 @@ Namespace StepImport
                 info.RequiredTons = verdict.RequiredTons
                 If Not Double.IsNaN(verdict.RequiredTons) AndAlso (Double.IsNaN(outcome.MaxTons) OrElse verdict.RequiredTons > outcome.MaxTons) Then outcome.MaxTons = verdict.RequiredTons
                 If Not verdict.CanBend Then outcome.CanBend = False
+                If Not verdict.IsComplete Then outcome.MachineCheckComplete = False
                 For Each problem In verdict.Problems
                     Dim line = label & ": " & problem
                     If Not outcome.Problems.Contains(line) Then outcome.Problems.Add(line)

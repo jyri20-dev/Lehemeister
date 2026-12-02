@@ -84,6 +84,7 @@ Namespace Bending
         ' Tööriista lubatud koormus (t/m); NaN, kui Bystronicu andmetes puudub.
         Public Property LimitTonsPerMetre As Double = Double.NaN
         Public Property Allowed As Boolean = True
+        Public Property MachineCheckComplete As Boolean = True
     End Class
 
     ' Paindeprotokoll: painde kaupa nurk, mahaarvamine, allikas ja koormus; tekstina kopeeritav (tabulaatoriga, kleepub Excelisse).
@@ -92,6 +93,8 @@ Namespace Bending
             Dim list As New List(Of BendProtocolRow)
             If result Is Nothing OrElse setup Is Nothing Then Return list
             Dim limit = Math.Min(If(setup.Die IsNot Nothing AndAlso setup.Die.MaxLoad > 0, setup.Die.MaxLoad, Double.MaxValue), If(setup.Punch IsNot Nothing AndAlso setup.Punch.MaxLoad > 0, setup.Punch.MaxLoad, Double.MaxValue))
+            Dim maxTons = PressBrakeMachine.ForceLimit(setup.Machine)
+            Dim maxLength = PressBrakeMachine.LengthLimit(setup.Machine)
             For i = 0 To result.BendCount - 1
                 Dim row As New BendProtocolRow With {.Number = i + 1, .Angle = result.Angles(i), .Up = result.Ups(i), .Deduction = result.Bends(i).Deduction,
                     .Source = BendCalculator.SourceText(result.Bends(i).Source), .Detail = If(result.Bends(i).Detail, ""), .TonsPerMetre = result.TonsPerMetre}
@@ -99,7 +102,9 @@ Namespace Bending
                 If Not Double.IsNaN(result.TonsPerMetre) Then row.RequiredTons = result.TonsPerMetre * bendLengthMm / 1000
                 If limit < Double.MaxValue Then row.LimitTonsPerMetre = limit
                 Dim sharpest = 180 - row.Angle
-                row.Allowed = Not (row.RequiredTons > BendCalculator.MachineTons) AndAlso Not (row.TonsPerMetre > limit) AndAlso bendLengthMm <= BendCalculator.MachineLengthMm AndAlso
+                row.MachineCheckComplete = maxLength.HasValue AndAlso Not Double.IsNaN(row.RequiredTons)
+                row.Allowed = Not (row.RequiredTons > maxTons) AndAlso Not (row.TonsPerMetre > limit) AndAlso
+                    (Not maxLength.HasValue OrElse bendLengthMm <= maxLength.GetValueOrDefault()) AndAlso
                     Not (setup.Die IsNot Nothing AndAlso setup.Die.MinBendAngle > 0 AndAlso sharpest < setup.Die.MinBendAngle - 0.01) AndAlso
                     Not (setup.Punch IsNot Nothing AndAlso setup.Punch.MinBendAngle > 0 AndAlso sharpest < setup.Punch.MinBendAngle - 0.01)
                 list.Add(row)
@@ -114,7 +119,7 @@ Namespace Bending
             Return New String() {row.Number.ToString(culture), row.Angle.ToString("0.##", culture), If(row.Up, "Üles", "Alla"), If(Double.IsNaN(row.Deduction), "", row.Deduction.ToString("0.00", culture)),
                 If(Double.IsNaN(row.TableDeduction), "", row.TableDeduction.ToString("0.00", culture)), row.Source,
                 If(Double.IsNaN(row.TonsPerMetre), "", row.TonsPerMetre.ToString("0.#", culture)), If(Double.IsNaN(row.LimitTonsPerMetre), "", row.LimitTonsPerMetre.ToString("0.#", culture)),
-                If(Double.IsNaN(row.RequiredTons), "", row.RequiredTons.ToString("0.#", culture)), If(row.Allowed, "jah", "EI")}
+                If(Double.IsNaN(row.RequiredTons), "", row.RequiredTons.ToString("0.#", culture)), If(Not row.Allowed, "EI", If(row.MachineCheckComplete, "jah", "osaline"))}
         End Function
 
         Public Function ToText(rows As IEnumerable(Of BendProtocolRow)) As String
@@ -164,7 +169,7 @@ Namespace Bending
             Return "töökojas " & dieShare.ToString("0", CultureInfo.CurrentCulture) & " %" & If(pairShare > 0 AndAlso pairShare < dieShare - 0.5, " (paar " & pairShare.ToString("0", CultureInfo.CurrentCulture) & " %)", "") & "; "
         End Function
 
-        Public Function Suggest(data As BystronicData, material As BendMaterial, thickness As Double, flanges As IList(Of BendFlange), mode As DimensionMode, bendLengthMm As Double, Optional maxCount As Integer = 8) As List(Of ToolSuggestion)
+        Public Function Suggest(data As BystronicData, material As BendMaterial, thickness As Double, flanges As IList(Of BendFlange), mode As DimensionMode, bendLengthMm As Double, Optional maxCount As Integer = 8, Optional machine As String = "") As List(Of ToolSuggestion)
             Dim found As New List(Of ToolSuggestion)
             If data Is Nothing OrElse material Is Nothing OrElse Not (thickness > 0) OrElse flanges Is Nothing OrElse flanges.Count < 2 Then Return found
             Dim shop = ShopToolStats.Active
@@ -174,7 +179,7 @@ Namespace Bending
                 If Not dieInTable AndAlso (die.OpeningWidth < 5 * thickness OrElse die.OpeningWidth > 14 * thickness) Then Continue For
                 For Each punch In data.Punches
                     If punch.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase) Then Continue For
-                    Dim setup As New BendSetup With {.Material = material, .Thickness = thickness, .Die = die, .Punch = punch}
+                    Dim setup As New BendSetup With {.Material = material, .Thickness = thickness, .Die = die, .Punch = punch, .Machine = machine}
                     If BendCalculator.Validate(flanges, setup) IsNot Nothing Then Continue For
                     Dim result As FlatResult
                     Try
@@ -190,7 +195,7 @@ Namespace Bending
                     Dim pairShare = shop.PairShare(material, thickness, die, punch)
                     found.Add(New ToolSuggestion With {.Die = die, .Punch = punch, .InTable = pairInTable, .TonsPerMetre = result.TonsPerMetre, .RequiredTons = verdict.RequiredTons, .FlatLength = result.FlatLength,
                         .LimitTonsPerMetre = If(limit < Double.MaxValue, limit, Double.NaN), .ShopDieShare = dieShare, .ShopPairShare = pairShare,
-                        .Note = ShopNote(dieShare, pairShare) & If(pairInTable, "mahaarvamine Bystronicu tabelist", If(dieInTable, "matriits tabelis, templi raadius erineb", "tabelis puudub: arvutatud valemiga"))})
+                        .Note = If(verdict.IsComplete, "", "pingi kontroll osaline; ") & ShopNote(dieShare, pairShare) & If(pairInTable, "mahaarvamine Bystronicu tabelist", If(dieInTable, "matriits tabelis, templi raadius erineb", "tabelis puudub: arvutatud valemiga"))})
                 Next
             Next
             ' Sama matriitsi kohta jäetakse kuni kaks templit, et nimekiri ei oleks ühe V kordus.

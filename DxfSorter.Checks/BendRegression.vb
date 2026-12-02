@@ -53,14 +53,18 @@ Friend Module BendRegression
         Expect(data.Problems.Count = 0, "Sisse ehitatud andmete vead: " & String.Join("; ", data.Problems))
         Expect(data.Materials.Count = 14 AndAlso data.Dies.Count >= 25 AndAlso data.Punches.Count >= 15, $"Andmed: {data.Materials.Count} materjali, {data.Dies.Count} matriitsi, {data.Punches.Count} templit")
         Expect(data.Dies.Any(Function(d) Near(d.OpeningWidth, 32) AndAlso Near(d.OpeningRadius, 4)), "V32 r4 matriits puudub")
-        ' Operaatorite käsitsi kirjutatud mahaarvamised (tabeli väärtus täpselt).
+        ' Operaatorite käsitsi kirjutatud mahaarvamised (tabeli väärtus, ka lähima matriitsi korral).
         For Each c In New(Material As String, T As Double, V As Double, Rd As Double, Rp As Double, Bd As Double)() {
                 ("DC01", 3, 16, 2, 1, 4.85), ("S355MC", 6, 32, 4, 3, 10.21), ("S355MC", 5, 32, 4, 3, 9.06), ("1.4401", 5, 32, 4, 1, 9.28), ("DC01", 1, 10, 0.5, 1, 2.21), ("1.4301", 1, 6, 0.75, 1, 1.96)}
             Dim s = Setup(data, c.Material, c.T, c.V, c.Rd, c.Rp)
             Dim r = BendCalculator.Calculate(New Double() {100, 200}, DimensionMode.Outer, s)
-            Expect(r.Value.Source = BendSource.TableExact AndAlso Near(r.Value.Deduction, c.Bd), $"{c.Material} t{c.T} V{c.V}: oodati {c.Bd}, sai {r.Value.Deduction} ({r.Value.Source})")
+            Expect((r.Value.Source = BendSource.TableExact OrElse r.Value.Source = BendSource.TableNearTool) AndAlso Near(r.Value.Deduction, c.Bd), $"{c.Material} t{c.T} V{c.V}: oodati {c.Bd}, sai {r.Value.Deduction} ({r.Value.Source})")
             Expect(Near(r.FlatLength, 300 - c.Bd), "Pinnalaotus 100+200")
         Next
+        Dim nearDieSetup = Setup(data, "DD11", 1.5, 10, 0.5, 1)
+        Dim nearDie = BendCalculator.Calculate(New Double() {100, 200}, DimensionMode.Outer, nearDieSetup)
+        Expect(nearDie.Value.Source = BendSource.TableNearTool AndAlso Near(nearDie.Value.Deduction, 2.78) AndAlso
+            nearDie.Warnings.Any(Function(w) w.Contains("õlaraadius tabelis r1")), "Teise õlaraadiusega tabelirida on lähend.")
         ' Sisemõõdud: DC01 3 mm V16, sise 20 + 40 → välis 23 + 43 = 66 − 4,85 = 61,15.
         Dim inner = BendCalculator.Calculate(New Double() {20, 40}, DimensionMode.Inner, Setup(data, "DC01", 3, 16, 2, 1))
         Expect(Near(inner.FlatLength, 61.15), "Sisemõõdud: " & inner.FlatLength)
@@ -238,6 +242,15 @@ Friend Module BendRegression
         Dim wideSetup As New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 10, .Die = data.Dies.First(Function(d) d.Name.Trim() = "V80-80"), .Punch = heavySetup.Punch}
         Dim wide = BendCalculator.CheckMachine(BendCalculator.Calculate(New Double() {80, 150, 80}, DimensionMode.Outer, wideSetup), wideSetup, 1000)
         Expect(wide.CanBend AndAlso Near(wide.RequiredTons, 112.1, 0.1) AndAlso wide.Problems.Count = 0, "1000 mm V80 on lubatud: " & wide.Summary)
+        Dim wideResult = BendCalculator.Calculate(New Double() {80, 150, 80}, DimensionMode.Outer, wideSetup)
+        Expect(BendCalculator.CheckMachine(wideResult, wideSetup, 1500).CanBend, "1500 mm V80 mahub Xpert 320 jõupiiri")
+        wideSetup.Machine = PressBrakeMachine.Xpert150Name
+        Dim partialCheck = BendCalculator.CheckMachine(wideResult, wideSetup, 1000)
+        Expect(partialCheck.CanBend AndAlso Not partialCheck.IsComplete AndAlso partialCheck.Summary.Contains("/ 150 t") AndAlso partialCheck.Summary.Contains("tööpikkus teadmata") AndAlso Not partialCheck.Summary.Contains("4100"), "Xpert 150 kontroll on osaline: " & partialCheck.Summary)
+        Dim overloaded150 = BendCalculator.CheckMachine(wideResult, wideSetup, 1500)
+        Expect(Not overloaded150.CanBend AndAlso overloaded150.Problems.Any(Function(p) p.Contains("pingil on 150 t")), "Xpert 150 jõupiir: " & overloaded150.Summary)
+        Dim partialRow = BendProtocol.Rows(wideResult, wideSetup, 1000)(0)
+        Expect(partialRow.Allowed AndAlso BendProtocol.Cells(partialRow).Last() = "osaline" AndAlso Not BendProtocol.Rows(wideResult, wideSetup, 1500)(0).Allowed, "Protokoll järgib Xpert 150 jõupiiri ja eristab osalist kontrolli")
         Expect(Not BendCalculator.CheckMachine(limitedResult, limitedSetup, 500).CanBend, "Tööriista nurgapiir on keeld")
         Dim tooHeavy = BendCalculator.CheckMachine(heavy, heavySetup, 2000)
         Expect(Not tooHeavy.CanBend AndAlso Near(tooHeavy.RequiredTons, 358.8, 0.2) AndAlso tooHeavy.Problems.Any(Function(w) w.Contains("puudu ≈ 39 t") AndAlso w.Contains("V ≥ 57") AndAlso w.Contains("1784")), "2000 mm: " & String.Join(" | ", tooHeavy.Problems))
@@ -322,6 +335,8 @@ Friend Module BendRegression
         Expect(blocked.State = BendCheckState.Blocked AndAlso blocked.Icon = "✖" AndAlso blocked.Title = "Painutus blokeeritud" AndAlso blocked.Detail.Contains("puudu 39 t") AndAlso blocked.Detail.Contains("+1 veel"), "Olek: pingi keeld: " & blocked.ToString())
         Dim collision = BendStatus.Decide(True, Nothing, SimulationState.Infeasible, "Paine 2: detail põrkab templiga.")
         Expect(collision.State = BendCheckState.Blocked AndAlso collision.Detail.Contains("Paine 2"), "Olek: kokkupõrge blokeerib")
+        Dim partialCheck = BendStatus.Decide(True, Nothing, SimulationState.NotRun, "Xpert 150 kokkupõrkemudel puudub.", machineCheckComplete:=False)
+        Expect(partialCheck.State = BendCheckState.Incomplete AndAlso partialCheck.SimulationMissing AndAlso partialCheck.Detail.Contains("Xpert 150"), "Olek: osaline pingi kontroll")
         Dim noSim = BendStatus.Decide(True, Nothing, SimulationState.NotRun, "kuni 10 painet.")
         Expect(noSim.State = BendCheckState.Passed AndAlso noSim.SimulationMissing AndAlso noSim.Title.Contains("simulatsioonita") AndAlso noSim.Detail.Contains("kuni 10 painet") AndAlso Not noSim.Detail.Contains(".."), "Olek: simulatsioon puudub: " & noSim.ToString())
         Dim passed = BendStatus.Decide(True, New String() {}, SimulationState.Feasible, "")

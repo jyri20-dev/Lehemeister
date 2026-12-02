@@ -22,9 +22,24 @@ Namespace Bending
         Public Const MachineName As String = "Bystronic Xpert 320"
         ' Töökoja painutuspingid. Sama tööriista ja tabeli juures võib tegelik pinnalaotus pingiti erineda, seepärast hoitakse
         ' operaatorite kinnitused pingi kaupa (VerifiedRecord.Machine). Piirid allpool on Xpert 320 omad.
-        Public Shared ReadOnly MachineNames As String() = {"Xpert 320", "Xpert 150"}
+        Public Const Xpert150Name As String = "Xpert 150"
+        Public Shared ReadOnly MachineNames As String() = {"Xpert 320", Xpert150Name}
         Public Const TonnageTons As Double = 320
         Public Const WorkingLength As Double = 4100
+
+        Public Shared Function IsXpert150(machine As String) As Boolean
+            Return String.Equals(If(machine, "").Trim(), Xpert150Name, StringComparison.OrdinalIgnoreCase)
+        End Function
+
+        Public Shared Function ForceLimit(machine As String) As Double
+            Return If(IsXpert150(machine), 150, TonnageTons)
+        End Function
+
+        Public Shared Function LengthLimit(machine As String) As Double?
+            If IsXpert150(machine) Then Return Nothing
+            Return WorkingLength
+        End Function
+
         ' Y-telje käik (mm).
         Public Const YTravelMin As Double = 180
         Public Const YTravelMax As Double = 545

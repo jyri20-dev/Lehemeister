@@ -182,9 +182,14 @@ Namespace Bending
             ' 1. Täpne: t, V, matriitsi raadius ja templi raadius.
             Dim exact = exactT.FirstOrDefault(Function(x) BystronicData.Same(x.DieRadius, rd) AndAlso BystronicData.Same(x.PunchRadius, rp))
             If exact IsNot Nothing Then Return New BendValue With {.Deduction = exact.DeltaXAt(angle).Value, .Source = BendSource.TableExact, .Detail = material.Name & " " & exact.ToString(), .TableSet = exact}
-            ' 1b. Sama t, V ja templi raadius, matriitsi raadius erineb (nt tabel r1, matriits r0,5): mõju pinnalaotusele on väike, hoiatust ei anta.
+            ' 1b. Sama t, V ja templi raadius; lähima matriitsi õlaraadiuse tabel on hinnang.
             Dim samePunch = exactT.Where(Function(x) BystronicData.Same(x.PunchRadius, rp)).OrderBy(Function(x) Math.Abs(x.DieRadius - rd)).FirstOrDefault()
-            If samePunch IsNot Nothing Then Return New BendValue With {.Deduction = samePunch.DeltaXAt(angle).Value, .Source = BendSource.TableExact, .Detail = material.Name & " " & samePunch.ToString() & " (matriitsi raadius tabelis r" & Fmt(samePunch.DieRadius) & ")", .TableSet = samePunch}
+            If samePunch IsNot Nothing Then
+                Dim radiusDetail = "matriitsi õlaraadius tabelis r" & Fmt(samePunch.DieRadius) & ", valitud r" & Fmt(rd)
+                warnings.Add("Pinnalaotus kasutab lähima tööriista tabelit: " & radiusDetail & ".")
+                Return New BendValue With {.Deduction = samePunch.DeltaXAt(angle).Value, .Source = BendSource.TableNearTool,
+                    .Detail = material.Name & " " & samePunch.ToString() & " (" & radiusDetail & ")", .TableSet = samePunch}
+            End If
             ' 2. Sama t ja V, lähim templi raadius.
             If exactT.Count > 0 Then
                 Dim near = exactT.OrderBy(Function(x) Math.Abs(x.PunchRadius - rp)).ThenBy(Function(x) Math.Abs(x.DieRadius - rd)).First()
@@ -249,12 +254,14 @@ Namespace Bending
         End Function
 
         ' Ettevõtte pink: Bystronic Xpert 320 × 4100 (320 t, tööpikkus 4100 mm).
-        Public Const MachineTons As Double = 320
-        Public Const MachineLengthMm As Double = 4100
+        Public Const MachineTons As Double = PressBrakeMachine.TonnageTons
+        Public Const MachineLengthMm As Double = PressBrakeMachine.WorkingLength
         Public Const ForceFactor As Double = 1.6 / 9.81
 
         Public Class MachineVerdict
+            ' CanBend indicates that no checked limit was exceeded; IsComplete indicates whether all machine limits could be checked.
             Public Property CanBend As Boolean = True
+            Public Property IsComplete As Boolean = True
             ' Vajalik jõud selle painde pikkusega (t); NaN, kui materjali tõmbetugevus puudub.
             Public Property RequiredTons As Double = Double.NaN
             Public Property Summary As String = ""
@@ -262,24 +269,29 @@ Namespace Bending
             Public ReadOnly Property Notes As New List(Of String)
         End Class
 
-        ' Kas pink jõuab selle detaili ära painutada: painde pikkus ≤ 4100 mm ja jõud ≤ 320 t. Kui jõust jääb puudu, öeldakse, mitu tonni,
-        ' milline on väikseim piisav V-ava ja kui pika painde praegune matriits välja annab. Tööriista lubatud koormus (t/m) on märkus.
+        ' Kontrollib valitud pingi jõudu ja avaldatud tööpikkust ning tööriistade piiranguid.
         Public Function CheckMachine(result As FlatResult, setup As BendSetup, bendLengthMm As Double) As MachineVerdict
             Dim verdict As New MachineVerdict
-            If bendLengthMm > MachineLengthMm Then
+            Dim maxTons = PressBrakeMachine.ForceLimit(setup.Machine)
+            Dim maxLength = PressBrakeMachine.LengthLimit(setup.Machine)
+            If Not maxLength.HasValue Then
+                verdict.IsComplete = False
+                verdict.Notes.Add("Xpert 150 tegelik tööpikkus on seadistamata. Painde pikkust ei kontrollitud.")
+            ElseIf bendLengthMm > maxLength.Value Then
                 verdict.CanBend = False
-                verdict.Problems.Add("Painde pikkus " & Fmt(bendLengthMm) & " mm on suurem kui pingi tööpikkus " & Fmt(MachineLengthMm) & " mm (" & Fmt(bendLengthMm - MachineLengthMm) & " mm üle).")
+                verdict.Problems.Add("Painde pikkus " & Fmt(bendLengthMm) & " mm on suurem kui pingi tööpikkus " & Fmt(maxLength.Value) & " mm (" & Fmt(bendLengthMm - maxLength.Value) & " mm üle).")
             End If
             If Double.IsNaN(result.TonsPerMetre) Then
+                verdict.IsComplete = False
                 verdict.Notes.Add("Jõudu ei saa hinnata: materjali tõmbetugevus puudub.")
             Else
                 verdict.RequiredTons = result.TonsPerMetre * bendLengthMm / 1000
-                If verdict.RequiredTons > MachineTons Then
+                If verdict.RequiredTons > maxTons Then
                     verdict.CanBend = False
-                    Dim neededV = ForceFactor * setup.Material.TensileStrength * setup.Thickness * setup.Thickness * bendLengthMm / 1000 / MachineTons
-                    verdict.Problems.Add("Jõust jääb puudu: vaja ≈ " & verdict.RequiredTons.ToString("0", CultureInfo.CurrentCulture) & " t, pingil on " & Fmt(MachineTons) & " t (puudu ≈ " & (verdict.RequiredTons - MachineTons).ToString("0", CultureInfo.CurrentCulture) & " t). Selle pikkusega on vaja matriitsi V ≥ " & Math.Ceiling(neededV).ToString("0", CultureInfo.CurrentCulture) & " mm; praeguse matriitsiga saab painutada kuni " & (MachineTons / result.TonsPerMetre * 1000).ToString("0", CultureInfo.CurrentCulture) & " mm pikkust.")
-                ElseIf verdict.RequiredTons > 0.8 * MachineTons Then
-                    verdict.Notes.Add("Jõud on pingi piiri lähedal (" & (verdict.RequiredTons / MachineTons * 100).ToString("0", CultureInfo.CurrentCulture) & " % 320 tonnist).")
+                    Dim neededV = ForceFactor * setup.Material.TensileStrength * setup.Thickness * setup.Thickness * bendLengthMm / 1000 / maxTons
+                    verdict.Problems.Add("Jõust jääb puudu: vaja ≈ " & verdict.RequiredTons.ToString("0", CultureInfo.CurrentCulture) & " t, pingil on " & Fmt(maxTons) & " t (puudu ≈ " & (verdict.RequiredTons - maxTons).ToString("0", CultureInfo.CurrentCulture) & " t). Selle pikkusega on vaja matriitsi V ≥ " & Math.Ceiling(neededV).ToString("0", CultureInfo.CurrentCulture) & " mm; praeguse matriitsiga saab painutada kuni " & (maxTons / result.TonsPerMetre * 1000).ToString("0", CultureInfo.CurrentCulture) & " mm pikkust.")
+                ElseIf verdict.RequiredTons > 0.8 * maxTons Then
+                    verdict.Notes.Add("Jõud on pingi piiri lähedal (" & (verdict.RequiredTons / maxTons * 100).ToString("0", CultureInfo.CurrentCulture) & " % " & Fmt(maxTons) & " tonnist).")
                 End If
                 Dim toolLimit = Math.Min(If(setup.Die.MaxLoad > 0, setup.Die.MaxLoad, Double.MaxValue), If(setup.Punch.MaxLoad > 0, setup.Punch.MaxLoad, Double.MaxValue))
                 ' Bystronicu tööriistaandmete MaxLoad (t/m) on keeld (kasutaja otsus 30.11.2026): punane märk.
@@ -310,7 +322,10 @@ Namespace Bending
                     verdict.Notes.Add(finding.Text)
                 End If
             Next
-            verdict.Summary = If(verdict.CanBend, "Pink jõuab: ", "EI SAA PAINUTADA: ") & If(Double.IsNaN(verdict.RequiredTons), "jõud teadmata", "jõud ≈ " & verdict.RequiredTons.ToString("0.#", CultureInfo.CurrentCulture) & " t / " & Fmt(MachineTons) & " t") & ", pikkus " & Fmt(bendLengthMm) & " / " & Fmt(MachineLengthMm) & " mm"
+            Dim heading = If(Not verdict.CanBend, "EI SAA PAINUTADA: ", If(verdict.IsComplete, "Pink jõuab: ", "Pingi kontroll osaline: "))
+            Dim forceText = If(Double.IsNaN(verdict.RequiredTons), "jõud teadmata", "jõud ≈ " & verdict.RequiredTons.ToString("0.#", CultureInfo.CurrentCulture) & " t / " & Fmt(maxTons) & " t")
+            Dim lengthText = "pikkus " & Fmt(bendLengthMm) & If(maxLength.HasValue, " / " & Fmt(maxLength.GetValueOrDefault()) & " mm", " mm (tööpikkus teadmata)")
+            verdict.Summary = heading & forceText & ", " & lengthText
             Return verdict
         End Function
 

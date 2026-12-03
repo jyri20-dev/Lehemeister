@@ -310,12 +310,13 @@ Friend Class BendFlatCanvas
     Private Function ProjectFlat() As Func(Of Double, Double, PointF)
         Dim width = If(HasPattern, shownPattern.Width, If(shownResult?.FlatLength, 0))
         Dim height = If(HasPattern, shownPattern.Height, Math.Max(1, stripWidthMm))
-        Dim areaWidth = ClientSize.Width - 40, areaHeight = ClientSize.Height - 3 * Font.Height - 26
+        Dim top = Font.Height + 13
+        Dim areaWidth = ClientSize.Width - 40, areaHeight = ClientSize.Height - top - 12
         If areaWidth <= 10 OrElse areaHeight <= 10 OrElse width <= 0 OrElse height <= 0 Then Return Nothing
         Dim scale = Math.Min(areaWidth / width, areaHeight / height)
         Dim originX = If(HasPattern, shownPattern.MinX, 0), originY = If(HasPattern, shownPattern.MinY, 0)
         Dim left = (ClientSize.Width - width * scale) / 2
-        Dim bottom = Font.Height + 18 + (areaHeight + height * scale) / 2
+        Dim bottom = top + (areaHeight + height * scale) / 2
         Return Function(x, y) New PointF(CSng(left + (x - originX) * scale), CSng(bottom - (y - originY) * scale))
     End Function
 

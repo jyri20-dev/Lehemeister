@@ -176,6 +176,9 @@ Friend Class Bend3DCanvas
             Next
         End Using
         PaintLabels(g, BendGeometry.Project(meshQuads, viewYaw, viewPitch), fit, midX, midY)
+        If meshQuads.Any(Function(quad) pickedBend >= 0 AndAlso quad.BendIndex = pickedBend) Then
+            TextRenderer.DrawText(g, "Valitud paine P" & (pickedBend + 1).ToString(), Font, New Point(12, 8), Color.SaddleBrown)
+        End If
         Dim hint = "Lohista = pööra · ratas = suum · topeltklõps = algvaade"
         If flangeLabels.Length > 0 OrElse bendLabels.Length > 0 Then hint &= " · klõps detailil = mõõt · klõps mõõdul = muuda / lukusta"
         TextRenderer.DrawText(g, hint, Font, New Point(8, ClientSize.Height - Font.Height - 8), Color.Gray)
@@ -246,81 +249,42 @@ Friend Class Bend3DCanvas
     End Sub
 End Class
 
-' Lahtilõige: ristkülik pinnalaotus × laius, painde jooned (üles = punane pidev, alla = sinine katkend, nagu BySofti 2D-vaates) ja nende kaugused.
 Friend Class BendFlatCanvas
     Inherits Control
 
     Private shownResult As FlatResult
-    Private markingsVisible As Boolean = True
-
-    Public Sub ShowMarkings(value As Boolean)
-        markingsVisible = value
-        Invalidate()
-    End Sub
     Private shownPattern As FlatPattern
-    Private patternCaption As String = "STEP-i lahtilaotus"
+    Private patternCaption As String
     Private directionUnknown As Boolean
-    ' Klõps painde joonel (ristküliku vaates): tabelirea number.
-    Public Event RowPicked(rowIndex As Integer)
-
-    Protected Overrides Sub OnMouseClick(e As MouseEventArgs)
-        MyBase.OnMouseClick(e)
-        If Not markingsVisible OrElse shownResult Is Nothing OrElse (shownPattern IsNot Nothing AndAlso shownPattern.Contours.Count > 0) Then Return
-        ' Sama paigutus mis OnPaint-is.
-        Dim flatLen = CSng(shownResult.FlatLength), stripW = CSng(Math.Max(stripWidthMm, 1))
-        Dim areaW = ClientSize.Width - 40.0F, areaH = ClientSize.Height - 70.0F
-        If areaW <= 10 OrElse areaH <= 10 OrElse flatLen <= 0 Then Return
-        Dim fit = Math.Min(areaW / flatLen, areaH / stripW)
-        Dim leftX = 20 + (areaW - flatLen * fit) / 2
-        Dim best = -1, bestGap = 10.0
-        For i = 0 To shownResult.BendLines.Length - 1
-            Dim gap = Math.Abs(leftX + shownResult.BendLines(i) * fit - e.X)
-            If gap < bestGap Then
-                best = i : bestGap = gap
-            End If
-        Next
-        If best >= 0 Then RaiseEvent RowPicked(best)
-    End Sub
+    Private markingsVisible As Boolean = True
     Private stripWidthMm As Double
     Private pickedBend As Integer = -1
+    Private rowForLine As Func(Of FlatBendLine, Integer)
+
+    Public Event RowPicked(rowIndex As Integer)
 
     Public Sub New()
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw, True)
         BackColor = Color.White
     End Sub
 
-    ' STEP-ist loetud detaili tegelik lahtilaotus (kontuur, avad, painde jooned); Nothing = tagasi ristküliku vaatesse.
-    Public Sub DisplayPattern(pattern As FlatPattern, Optional caption As String = "STEP-i lahtilaotus", Optional unknownDirection As Boolean = False)
-        shownPattern = pattern
-        patternCaption = caption
-        directionUnknown = unknownDirection
-        Invalidate()
-    End Sub
-
-    Private Sub PaintPattern(g As Graphics)
-        Dim spanX = CSng(Math.Max(shownPattern.Width, 0.001)), spanY = CSng(Math.Max(shownPattern.Height, 0.001))
-        Dim areaW = ClientSize.Width - 40.0F, areaH = ClientSize.Height - 50.0F
-        If areaW <= 10 OrElse areaH <= 10 Then Return
-        Dim fit = Math.Min(areaW / spanX, areaH / spanY)
-        Dim leftX = 20 + (areaW - spanX * fit) / 2, bottomY = 34 + (areaH + spanY * fit) / 2
-        Dim originX = shownPattern.MinX, originY = shownPattern.MinY
-        Dim place As Func(Of Double, Double, PointF) = Function(x, y) New PointF(leftX + CSng(x - originX) * fit, bottomY - CSng(y - originY) * fit)
-        Using outline As New Pen(Color.Black, 1.5F), upPen As New Pen(Color.Red, 2.0F), downPen As New Pen(Color.Blue, 1.5F) With {.DashStyle = DashStyle.Dash}, rolledPen As New Pen(Color.DarkOrange, 1.5F) With {.DashStyle = DashStyle.Dot}, unknownPen As New Pen(Color.ForestGreen, 1.5F), labelBrush As New SolidBrush(Color.Black)
-            g.DrawString(patternCaption & " " & shownPattern.Width.ToString("0.00", CultureInfo.CurrentCulture) & " × " & shownPattern.Height.ToString("0.00", CultureInfo.CurrentCulture) & " mm" & If(directionUnknown, " · roheline = paindejoon", If(markingsVisible, " · punane = üles, sinine katkend = alla, oranž = valtsimissamm", "")), Font, labelBrush, 20, 8)
-            For Each contour In shownPattern.Contours.Concat(shownPattern.Holes)
-                Dim points = contour.ToPoints(0.05).Select(Function(v) place(v.X, v.Y)).ToArray()
-                If points.Length >= 3 Then g.DrawPolygon(outline, points)
-            Next
-            If Not markingsVisible AndAlso Not directionUnknown Then Return
-            For Each line In If(directionUnknown, shownPattern.BendLines.AsEnumerable(), shownPattern.MarkingLines)
-                g.DrawLine(If(directionUnknown, unknownPen, If(line.IsRolled, rolledPen, If(line.Up, upPen, downPen))), place(line.X1, line.Y1), place(line.X2, line.Y2))
-            Next
-        End Using
-    End Sub
-
     Public Sub Display(result As FlatResult, partWidthMm As Double)
         shownResult = result
         stripWidthMm = partWidthMm
+        Invalidate()
+    End Sub
+
+    Public Sub DisplayPattern(pattern As FlatPattern, Optional caption As String = "STEP-i lahtilaotus", Optional unknownDirection As Boolean = False,
+                              Optional rowForLine As Func(Of FlatBendLine, Integer) = Nothing)
+        shownPattern = pattern
+        patternCaption = caption
+        directionUnknown = unknownDirection
+        Me.rowForLine = rowForLine
+        Invalidate()
+    End Sub
+
+    Public Sub ShowMarkings(value As Boolean)
+        markingsVisible = value
         Invalidate()
     End Sub
 
@@ -330,29 +294,126 @@ Friend Class BendFlatCanvas
         Invalidate()
     End Sub
 
+    Friend ReadOnly Property SelectedBend As Integer
+        Get
+            Return pickedBend
+        End Get
+    End Property
+
+    Private ReadOnly Property HasPattern As Boolean
+        Get
+            Return shownPattern IsNot Nothing AndAlso shownPattern.Contours.Count > 0
+        End Get
+    End Property
+
+    ' Sama projektsioon joonistamiseks ja klõpsu tabamiseks.
+    Private Function ProjectFlat() As Func(Of Double, Double, PointF)
+        Dim width = If(HasPattern, shownPattern.Width, If(shownResult?.FlatLength, 0))
+        Dim height = If(HasPattern, shownPattern.Height, Math.Max(1, stripWidthMm))
+        Dim top = Font.Height + 13
+        Dim areaWidth = ClientSize.Width - 40, areaHeight = ClientSize.Height - top - 12
+        If areaWidth <= 10 OrElse areaHeight <= 10 OrElse width <= 0 OrElse height <= 0 Then Return Nothing
+        Dim scale = Math.Min(areaWidth / width, areaHeight / height)
+        Dim originX = If(HasPattern, shownPattern.MinX, 0), originY = If(HasPattern, shownPattern.MinY, 0)
+        Dim left = (ClientSize.Width - width * scale) / 2
+        Dim bottom = top + (areaHeight + height * scale) / 2
+        Return Function(x, y) New PointF(CSng(left + (x - originX) * scale), CSng(bottom - (y - originY) * scale))
+    End Function
+
+    Private Iterator Function VisibleBends() As IEnumerable(Of (Bend As FlatBendLine, Row As Integer))
+        If HasPattern Then
+            If Not markingsVisible AndAlso Not directionUnknown Then Return
+            For Each bend In If(directionUnknown, shownPattern.BendLines.AsEnumerable(), shownPattern.MarkingLines)
+                Yield (bend, If(rowForLine Is Nothing, bend.BendIndex, rowForLine(bend)))
+            Next
+        ElseIf shownResult IsNot Nothing AndAlso markingsVisible Then
+            For i = 0 To shownResult.BendCount - 1
+                Dim x = shownResult.BendLines(i)
+                Yield (New FlatBendLine With {.X1 = x, .X2 = x, .Y2 = Math.Max(1, stripWidthMm), .Up = shownResult.Ups(i)}, i)
+            Next
+        End If
+    End Function
+
+    Friend Function PickBend(point As Point) As Integer
+        Dim project = ProjectFlat()
+        If project Is Nothing Then Return -1
+        Dim best = -1, distance = (9 * DeviceDpi / 96.0) ^ 2
+        For Each item In VisibleBends()
+            If item.Row < 0 Then Continue For
+            Dim a = project(item.Bend.X1, item.Bend.Y1), b = project(item.Bend.X2, item.Bend.Y2)
+            Dim dx = CDbl(b.X - a.X), dy = CDbl(b.Y - a.Y)
+            Dim length = dx * dx + dy * dy
+            If length = 0 Then Continue For
+            Dim t = Math.Clamp(((point.X - a.X) * dx + (point.Y - a.Y) * dy) / length, 0, 1)
+            Dim gap = (point.X - a.X - t * dx) ^ 2 + (point.Y - a.Y - t * dy) ^ 2
+            If gap < distance Then
+                best = item.Row
+                distance = gap
+            End If
+        Next
+        Return best
+    End Function
+
+    Friend Sub CheckBendClick(line As FlatBendLine, expected As Integer)
+        Dim project = ProjectFlat()
+        If project Is Nothing Then Throw New InvalidOperationException("Laotuse klõpsutesti vaate suurus on " & ClientSize.ToString() & ".")
+        Dim clickPoint = Point.Round(project((line.X1 + line.X2) / 2, (line.Y1 + line.Y2) / 2))
+        If PickBend(clickPoint) <> expected Then Throw New InvalidOperationException("Laotuse lõigult ei leitud õiget painet.")
+        OnMouseClick(New MouseEventArgs(MouseButtons.Left, 1, clickPoint.X, clickPoint.Y, 0))
+    End Sub
+
+    Protected Overrides Sub OnMouseClick(e As MouseEventArgs)
+        MyBase.OnMouseClick(e)
+        If e.Button <> MouseButtons.Left Then Return
+        Dim index = PickBend(e.Location)
+        If index >= 0 Then RaiseEvent RowPicked(index)
+    End Sub
+
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
         Dim g = e.Graphics
         g.Clear(BackColor)
         g.SmoothingMode = SmoothingMode.AntiAlias
-        If shownPattern IsNot Nothing AndAlso shownPattern.Contours.Count > 0 Then
-            PaintPattern(g)
-            Return
-        End If
-        If shownResult Is Nothing Then Return
-        Dim flatLen = CSng(shownResult.FlatLength), stripW = CSng(Math.Max(stripWidthMm, 1))
-        Dim areaW = ClientSize.Width - 40.0F, areaH = ClientSize.Height - 70.0F
-        If areaW <= 10 OrElse areaH <= 10 OrElse flatLen <= 0 Then Return
-        Dim fit = Math.Min(areaW / flatLen, areaH / stripW)
-        Dim leftX = 20 + (areaW - flatLen * fit) / 2, topY = 30.0F
-        Using outline As New Pen(Color.Black, 1.5F), upPen As New Pen(Color.Red, 2.0F), downPen As New Pen(Color.Blue, 1.5F) With {.DashStyle = DashStyle.Dash}, pickPen As New Pen(Color.DarkOrange, 4.0F), labelBrush As New SolidBrush(Color.Black)
-            g.DrawString("Pinnalaotus " & shownResult.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " × " & stripWidthMm.ToString("0.##", CultureInfo.CurrentCulture) & " mm    (punane = paine üles, sinine katkend = alla)", Font, labelBrush, 20, 8)
-            g.DrawRectangle(outline, leftX, topY, flatLen * fit, stripW * fit)
-            If Not markingsVisible Then Return
-            For i = 0 To shownResult.BendLines.Length - 1
-                Dim px = leftX + CSng(shownResult.BendLines(i)) * fit
-                If i = pickedBend Then g.DrawLine(pickPen, px, topY, px, topY + stripW * fit)
-                g.DrawLine(If(shownResult.Ups(i), upPen, downPen), px, topY, px, topY + stripW * fit)
-                g.DrawString(shownResult.BendLines(i).ToString("0.##", CultureInfo.CurrentCulture), Font, labelBrush, px + 2, topY + stripW * fit + 2 + (i Mod 2) * Font.Height)
+        Dim project = ProjectFlat()
+        If project Is Nothing Then Return
+        Dim caption = If(HasPattern, patternCaption & " · " & shownPattern.Width.ToString("0.##") & " × " & shownPattern.Height.ToString("0.##"),
+                         "Lahtilaotus · " & If(shownResult?.FlatLength, 0).ToString("0.##") & " × " & stripWidthMm.ToString("0.##")) & " mm"
+        TextRenderer.DrawText(g, caption, Font, New Rectangle(16, 5, Math.Max(1, ClientSize.Width - 32), Font.Height + 8),
+                              Color.FromArgb(32, 54, 80), TextFormatFlags.EndEllipsis Or TextFormatFlags.VerticalCenter)
+        Using outline As New Pen(Color.FromArgb(46, 63, 83), 1.5F),
+              upPen As New Pen(Color.Firebrick, 1.7F), downPen As New Pen(Color.RoyalBlue, 1.7F) With {.DashStyle = DashStyle.Dash},
+              rolledPen As New Pen(Color.DarkOrange, 1.6F) With {.DashStyle = DashStyle.Dot}, unknownPen As New Pen(Color.ForestGreen, 1.6F),
+              selectedPen As New Pen(Color.FromArgb(204, 129, 44), 5.0F)
+            If HasPattern Then
+                For Each contour In shownPattern.Contours.Concat(shownPattern.Holes)
+                    Dim points = contour.ToPoints(0.05).Select(Function(v) project(v.X, v.Y)).ToArray()
+                    If points.Length >= 3 Then g.DrawPolygon(outline, points)
+                Next
+            Else
+                Dim a = project(0, Math.Max(1, stripWidthMm)), b = project(shownResult.FlatLength, 0)
+                g.DrawRectangle(outline, a.X, a.Y, b.X - a.X, b.Y - a.Y)
+            End If
+            Dim labels As New List(Of (Bend As FlatBendLine, Row As Integer, A As PointF, B As PointF))
+            For Each item In VisibleBends()
+                Dim a = project(item.Bend.X1, item.Bend.Y1), b = project(item.Bend.X2, item.Bend.Y2)
+                If item.Row >= 0 AndAlso item.Row = pickedBend Then g.DrawLine(selectedPen, a, b)
+                g.DrawLine(If(directionUnknown, unknownPen, If(item.Bend.IsRolled, rolledPen, If(item.Bend.Up, upPen, downPen))), a, b)
+                If item.Row >= 0 Then labels.Add((item.Bend, item.Row, a, b))
+            Next
+            Dim used As New List(Of Rectangle)
+            For Each group In labels.GroupBy(Function(item) item.Row).OrderByDescending(Function(items) items.Key = pickedBend)
+                Dim item = group.OrderByDescending(Function(entry) entry.Bend.Length).First()
+                Dim label = "P" & (item.Row + 1).ToString()
+                If Not directionUnknown Then label &= If(item.Bend.Up, " ↑", " ↓")
+                Dim size = TextRenderer.MeasureText(g, label, Font)
+                Dim x = CInt((item.A.X + item.B.X - size.Width) / 2)
+                Dim y = CInt(Math.Min(item.A.Y, item.B.Y)) - size.Height - 2
+                Dim bounds As New Rectangle(Math.Clamp(x, 2, Math.Max(2, ClientSize.Width - size.Width - 2)),
+                                            Math.Clamp(y, Font.Height + 8, Math.Max(Font.Height + 8, ClientSize.Height - size.Height - 2)), size.Width, size.Height)
+                If used.Any(Function(box) box.IntersectsWith(bounds)) Then Continue For
+                used.Add(bounds)
+                Dim active = item.Row = pickedBend
+                TextRenderer.DrawText(g, label, Font, bounds, If(active, Color.SaddleBrown, Color.FromArgb(32, 54, 80)),
+                                      If(active, Color.Linen, BackColor), TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             Next
         End Using
     End Sub

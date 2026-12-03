@@ -64,6 +64,7 @@ Namespace Bending
         Public Property TableValues As BendValue() = Array.Empty(Of BendValue)()
         Public Property Angles As Double() = Array.Empty(Of Double)()
         Public Property Ups As Boolean() = Array.Empty(Of Boolean)()
+        Public Property SpringBackAngles As Double() = Array.Empty(Of Double)()
         Public Property InnerRadius As Double
         Public Property KFactor As Double
         Public Property Thickness As Double
@@ -420,6 +421,17 @@ Namespace Bending
             Dim result As New FlatResult With {
                 .OuterSegments = ToOuter(flanges.Select(Function(f) f.Length).ToList(), mode, t, angles), .Angles = angles,
                 .Ups = Enumerable.Range(0, n).Select(Function(i) flanges(i).Up).ToArray(), .Thickness = t}
+            If setup.Material.HasNativeSpringBack AndAlso String.Equals(setup.Machine, PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase) Then
+                Dim exact = setup.Material.Tables.Where(Function(entry) BystronicData.Same(entry.Thickness, t, 0.001) AndAlso
+                    BystronicData.Same(entry.DieWidth, v, 0.001) AndAlso BystronicData.Same(entry.DieRadius, setup.Die.OpeningRadius, 0.001) AndAlso
+                    BystronicData.Same(entry.PunchRadius, rp, 0.001)).ToList()
+                If exact.Count = 1 Then
+                    result.SpringBackAngles = angles.Select(Function(angle)
+                        Dim rows = exact(0).Entries.Where(Function(entry) Math.Abs(entry.Angle - (180 - angle)) < 0.01).ToList()
+                        Return If(rows.Count = 1 AndAlso rows(0).SpringBack > 0 AndAlso rows(0).SpringBack < 180 - angle, rows(0).SpringBack, Double.NaN)
+                    End Function).ToArray()
+                End If
+            End If
             Dim sumOuter = result.OuterSegments.Sum()
             Dim familyC As Double, familyK As Double
             FamilyFactors(setup.Material.Name, familyC, familyK)

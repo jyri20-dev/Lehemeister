@@ -16,6 +16,8 @@ Namespace StepImport
         Public Property IsRolled As Boolean
         ' Valtsitud osa sammude arv (1 = tavaline paine); Deduction ja RequiredTons on ühe sammu kohta.
         Public Property Steps As Integer = 1
+        Public Property StepPitch As Double = Double.NaN
+        Public Property MinimumStepPitch As Double = Double.NaN
         ' Mahaarvamine Bystronicu tabelist / kinnitustest; NaN valtsitud osal.
         Public Property Deduction As Double = Double.NaN
         Public Property Source As String = ""
@@ -124,6 +126,13 @@ Namespace StepImport
                 info.Steps = stepCount
                 If stepCount > 1 Then
                     Dim marks = outcome.Pattern.MarkingLines.Where(Function(line) line.BendIndex = info.Index).GroupBy(Function(line) line.StepNumber).ToList()
+                    info.StepPitch = first.Allowance / stepCount
+                    info.MinimumStepPitch = BendSimulation.MinimumSupportedFlange(setup.Die.OpeningWidth, setup.Die.OpeningRadius, setup.Die.OpeningAngle, info.Angle / stepCount)
+                    If info.StepPitch < info.MinimumStepPitch Then
+                        outcome.MachineCheckComplete = False
+                        outcome.Notes.Add(label & ": sammude vahe " & info.StepPitch.ToString("0.##", CultureInfo.CurrentCulture) &
+                            " mm on väiksem kui matriitsi hinnanguline toetuspiir " & info.MinimumStepPitch.ToString("0.##", CultureInfo.CurrentCulture) & " mm. Kontrolli sammude plaani.")
+                    End If
                     If marks.Count > 0 Then info.Length = Math.Max(info.Length, marks.Max(Function(lines) lines.Sum(Function(line) line.Length)))
                     If marks.Count <> stepCount Then
                         outcome.MachineCheckComplete = False

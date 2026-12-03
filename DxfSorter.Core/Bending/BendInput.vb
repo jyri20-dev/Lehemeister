@@ -91,6 +91,7 @@ Namespace Bending
         Public Property LimitTonsPerMetre As Double = Double.NaN
         Public Property Allowed As Boolean = True
         Public Property MachineCheckComplete As Boolean = True
+        Public Property Overbend As String = ""
     End Class
 
     ' Paindeprotokoll: painde kaupa nurk, mahaarvamine, allikas ja koormus; tekstina kopeeritav (tabulaatoriga, kleepub Excelisse).
@@ -120,14 +121,14 @@ Namespace Bending
             Return list
         End Function
 
-        Public ReadOnly Headers As String() = {"Paine", "Nurk °", "Suund", "Mahaarv. mm", "Tabelis mm", "Allikas", "Jõud t/m", "Lubatud t/m", "Jõud t", "Lubatud"}
+        Public ReadOnly Headers As String() = {"Paine", "Nurk °", "Suund", "Mahaarv. mm", "Tabelis mm", "Allikas", "Jõud t/m", "Lubatud t/m", "Jõud t", "Ülepainutus", "Lubatud"}
 
         Public Function Cells(row As BendProtocolRow) As String()
             Dim culture = CultureInfo.CurrentCulture
             Return New String() {row.Number.ToString(culture), row.Angle.ToString("0.##", culture), If(row.Up, "Üles", "Alla"), If(Double.IsNaN(row.Deduction), "", row.Deduction.ToString("0.00", culture)),
                 If(Double.IsNaN(row.TableDeduction), "", row.TableDeduction.ToString("0.00", culture)), row.Source,
                 If(Double.IsNaN(row.TonsPerMetre), "", row.TonsPerMetre.ToString("0.#", culture)), If(Double.IsNaN(row.LimitTonsPerMetre), "", row.LimitTonsPerMetre.ToString("0.#", culture)),
-                If(Double.IsNaN(row.RequiredTons), "", row.RequiredTons.ToString("0.#", culture)), If(Not row.Allowed, "EI", If(row.MachineCheckComplete, "jah", "osaline"))}
+                If(Double.IsNaN(row.RequiredTons), "", row.RequiredTons.ToString("0.#", culture)), row.Overbend, If(Not row.Allowed, "EI", If(row.MachineCheckComplete, "jah", "osaline"))}
         End Function
 
         Public Function ToText(rows As IEnumerable(Of BendProtocolRow)) As String

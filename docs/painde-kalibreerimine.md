@@ -18,3 +18,11 @@ Karbi vaates arvutatakse PL1 ja PL2 eraldi ristlõigetena. Mõlema suuna mõõdu
 ## Xpert 150, 1,5 mm ja V10/P05
 
 V10S-30 H155 puhul kasutab tabel lähima õlaraadiusega rida. DD11 1,5 mm töökojatulemust saab lisada kohaliku detailikinnitusena pärast materjali ja seadistuse võrdlemist. Xpert 150 jõupiir on 150 t. Töökoja reeglifailist saab kasutada konkreetse pingi tööpikkust. Kokkupõrgete kontroll vajab selle pingi mudelit.
+
+## Xpert 320 simulatsiooni täpsustamine
+
+Imporditud BySofti ZIP annab tala ja laua kontuurid ning tööriistade ühenduspunktid. Kaadris võib näha ka tagapiirde sõrme ja masinafaili järgi pakutavat X-asendit. Teljevahemikud on näha arvutuse üksikasjades. R-, Z- ja Y-telje tegelikud asendid ning tööjärjekord vajavad võrdlust BySoftis või pingil. Seetõttu on masinafailiga ristlõike kontroll märgitud osaliseks.
+
+Sama materjali, paksuse, tööriistade raadiuste ja nurga positiivne `SpringBack` väärtus läheb simulatsiooni ülepainutuse arvutusse. Ülepainutuse allikas on näha simulatsiooni sammul ja paindeprotokollis. Puuduv või nullväärtus jätab simulatsioonis kasutusele 3° hinnangu koos tööriista nurgapiiriga. Pinnalaotus arvutatakse edasi `DeltaX` järgi.
+
+Lühikese ääre toetuspiir arvestab V-ava, õlaraadiust ja nurka. Suure raadiuse sammude puhul võrreldakse laotusel määratud sammu vahet selle hinnanguga. Kui vahe on toetuspiirist väiksem, tuleb sammude plaan töökojas üle kontrollida.

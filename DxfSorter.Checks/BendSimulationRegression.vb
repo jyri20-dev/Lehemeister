@@ -275,9 +275,14 @@ Friend Module BendSimulationRegression
         Expect(BendSimulation.RestsOnAssumptions(wide) AndAlso wide.Failures(0).Assumed AndAlso Not BendSimulation.RestsOnAssumptions(longPlan) AndAlso Not BendSimulation.RestsOnAssumptions(Nothing), "Oletuslik takistus: tagapiire")
         Dim realBlock = BendSimulation.FindOrder(Make(New Double() {100, 30, 100}, New Boolean() {True, True}, Straight), set1)
         Expect(Not realBlock.Feasible AndAlso Not BendSimulation.RestsOnAssumptions(realBlock), "U 100/30/100 on päris takistus: " & realBlock.Message)
-        ' Vähim äär V/(2·cos(β/2)): V16 ja 90° → 11,31 mm. Äär 8 mm on liiga lühike, 12 mm piisab.
+        ' Õlaraadius nihutab puutepunkti. V16 ja 90° puhul on 8 mm äär liiga lühike ja 12 mm piisab.
         Dim shortL = BendSimulation.FindOrder(Make(New Double() {50, 8}, New Boolean() {True}, Straight), set1)
-        Expect(Not shortL.Feasible AndAlso shortL.Failures(0).Kind = SimFailureKind.FlangeTooShort AndAlso shortL.Failures(0).Text.Contains("11,3"), "L 50/8: " & shortL.Message)
+        Expect(Not shortL.Feasible AndAlso shortL.Failures(0).Kind = SimFailureKind.FlangeTooShort AndAlso shortL.Failures(0).Text.Contains("11,5"), "L 50/8: " & shortL.Message)
+        Expect(BendSimulation.MinimumSupportedFlange(16, 2, 30, 30) > BendSimulation.MinimumSupportedFlange(16, 0, 30, 30), "Matriitsi ümardatud õlg mõjutab väikenurga toetust")
+        Dim corrected = Make(New Double() {50, 50}, New Boolean() {True}, Straight)
+        corrected.SpringBackAngles = {1.6}
+        Dim compensation = BendSimulation.CheckStep(corrected, set1, Nothing, 0, False)
+        Expect(compensation.UsesTableSpringBack AndAlso Near(compensation.SweepAngle, 91.6), "Simulatsioon kasutab painde tabelipõhist ülepainutust")
         Expect(BendSimulation.CheckStep(Make(New Double() {50, 12}, New Boolean() {True}, Straight), set1, Nothing, 0, False).Ok, "L 50/12 peab olema lubatud")
         ' 120° paine: nõue 16/(2·cos 60°) = 16 mm → 14 mm äär ei sobi, 90° juures sobiks.
         Dim obtuse = BendSimulation.CheckStep(Make(New Double() {50, 14}, New Boolean() {True}, Straight, 120), set1, Nothing, 0, False)

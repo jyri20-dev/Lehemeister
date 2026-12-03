@@ -51,7 +51,7 @@ Friend Class BendSimCanvas
             minX = Math.Min(minX, p.X) : maxX = Math.Max(maxX, p.X)
         Next
         maxX = Math.Max(maxX, shownFrame.GaugeDistance + 12)
-        Dim topPad = 26, margin = 14
+        Dim topPad = Font.Height * 3 + 5, margin = 14
         Dim spanX = Math.Max(maxX - minX, 1), spanY = Math.Max(maxY - minY, 1)
         Dim zoom = Math.Min((Width - 2 * margin) / spanX, (Height - topPad - margin) / spanY)
         If zoom <= 0 OrElse Double.IsNaN(zoom) Then Return
@@ -63,13 +63,19 @@ Friend Class BendSimCanvas
               gaugeBrush As New SolidBrush(Color.FromArgb(240, 160, 40)), textBrush As New SolidBrush(If(shownFrame.Collision, Color.Firebrick, ForeColor))
             FillShape(g, shownFrame.Table, map, frameBrush, toolPen)
             FillShape(g, shownFrame.Ram, map, frameBrush, toolPen)
+            FillShape(g, shownFrame.DieAdapter, map, frameBrush, toolPen)
             FillShape(g, shownFrame.Die, map, toolBrush, toolPen)
             FillShape(g, shownFrame.Punch, map, toolBrush, toolPen)
             ' Tagapiire: detaili tagumine serv enne painutust.
-            Dim stopAt = map(New SimPoint(shownFrame.GaugeDistance, 0))
-            g.FillRectangle(gaugeBrush, stopAt.X, stopAt.Y - CSng(Math.Max(10, 14 * zoom)), CSng(Math.Max(6, 8 * zoom)), CSng(Math.Max(12, 18 * zoom)))
+            If shownFrame.BackGauge IsNot Nothing Then
+                FillShape(g, shownFrame.BackGauge, map, gaugeBrush, toolPen)
+            Else
+                Dim stopAt = map(New SimPoint(shownFrame.GaugeDistance, 0))
+                g.FillRectangle(gaugeBrush, stopAt.X, stopAt.Y - CSng(Math.Max(10, 14 * zoom)), CSng(Math.Max(6, 8 * zoom)), CSng(Math.Max(12, 18 * zoom)))
+            End If
             FillShape(g, shownFrame.Part, map, partBrush, partPen)
-            g.DrawString(If(shownFrame.Collision AndAlso shownFrame.CollisionText.Length > 0, shownFrame.CollisionText, caption), Font, textBrush, 8, 5)
+            g.DrawString(If(shownFrame.Collision AndAlso shownFrame.CollisionText.Length > 0, shownFrame.CollisionText, caption), Font, textBrush,
+                New RectangleF(8, 5, Math.Max(1, Width - 16), topPad - 5))
         End Using
     End Sub
 

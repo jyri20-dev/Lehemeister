@@ -13,7 +13,7 @@ Namespace Bending
     '     Templi tipp on painde sisepinna põhjas. Matriitsi nurk α = OpeningAngle, puudumisel 30°. Üle 160° painde korral sügavust enam ei
     '     suurendata (valem läheb lõpmatusse); V põhja puudutamist ei kontrollita (painde tsoon on kontrollist väljas).
     '  4. Painde tsoon on ringkaar siseraadiusega FlatResult.InnerRadius kogu painutuse vältel (tegelikult raadius muutub nurgaga);
-    '     tagasivetrumist arvestab ainult konstantne ülepainutus OverbendDegrees. Ristlõige tuleb BendGeometry.BuildProfile-ist
+    '     tagasivetrumist arvestab valitud pingi tabelirida või eeldatav ülepainutus. Ristlõige tuleb BendGeometry.BuildProfile-ist
     '     (tehtud painded lõppnurgas, tegemata painded sirged, käesolev paine jooksva nurgaga).
     '  5. Alla-paine tehakse ümberpööratud detailiga (peegeldus), nii et tempel on alati painde sees. Detaili võib hoida kummagi otsaga
     '     tagapiirde poole (Turned). Ümberpööramist ja otste vahetamist loetakse eraldi liigutustena; liigutuse enda (detaili tõstmine,
@@ -57,6 +57,8 @@ Namespace Bending
         Public Property Element As SimElement
         Public Property Angle As Double
         Public Property GaugeDistance As Double
+        Public Property SweepAngle As Double
+        Public Property UsesTableSpringBack As Boolean
         ' Eestikeelne põhjus operaatorile; "" kui korras.
         Public Property Text As String = ""
     End Class
@@ -71,6 +73,8 @@ Namespace Bending
         Public Property TurnNeeded As Boolean
         Public Property GaugeDistance As Double
         Public Property Angle As Double
+        Public Property SweepAngle As Double
+        Public Property UsesTableSpringBack As Boolean
     End Class
 
     Public Class SimFailure
@@ -104,6 +108,9 @@ Namespace Bending
         Public Property Die As SimPoint()
         Public Property Ram As SimPoint()
         Public Property Table As SimPoint()
+        Public Property DieAdapter As SimPoint()
+        Public Property BackGauge As SimPoint()
+        Public Property GaugeAxis As Double?
         Public Property BendIndex As Integer
         Public Property Angle As Double
         Public Property GaugeDistance As Double
@@ -143,9 +150,9 @@ Namespace Bending
             Return plan.Failures.All(Function(f) f.Assumed)
         End Function
 
-        Private Function OnlyAssumed(check As SimStepCheck) As Boolean
+        Private Function OnlyAssumed(check As SimStepCheck, tools As BendToolSet) As Boolean
             If check Is Nothing OrElse check.Ok Then Return False
-            If check.Kind = SimFailureKind.GaugeOutOfRange Then Return check.GaugeDistance > PressBrakeMachine.GaugeMax
+            If check.Kind = SimFailureKind.GaugeOutOfRange Then Return tools.Machine IsNot Nothing OrElse check.GaugeDistance > PressBrakeMachine.GaugeMax
             Return check.Kind = SimFailureKind.Collision AndAlso (check.Element = SimElement.Ram OrElse check.Element = SimElement.Table)
         End Function
 
@@ -164,10 +171,23 @@ Namespace Bending
         End Function
 
         ' Painde kaare keskpunkti kõrgus: ääre alapind (kaldega h) puutub matriitsi õla ümardust.
+        Private Function ShoulderCentreX(width As Double, radius As Double, openingAngle As Double) As Double
+            Return width / 2 + radius * Math.Tan((180 - openingAngle) * Math.PI / 720)
+        End Function
+
+        Public Function MinimumSupportedFlange(openingWidth As Double, shoulderRadius As Double, openingAngle As Double, bendAngle As Double) As Double
+            Dim h = Math.Clamp(bendAngle, 0, 179) * Math.PI / 360
+            Dim radius = If(Double.IsFinite(shoulderRadius), Math.Max(0, shoulderRadius), 0)
+            Dim angle = If(openingAngle > 0 AndAlso openingAngle < 180, openingAngle, 30)
+            ' Kaugus virtuaalsest nurgast õla puutepunktini mööda ääre alapinda.
+            Return Math.Max(openingWidth / 2, ShoulderCentreX(openingWidth, radius, angle) - radius * Math.Sin(h)) /
+                Math.Max(Math.Cos(h), 0.2)
+        End Function
+
         Private Function ArcCentreY(tools As BendToolSet, outerRadius As Double, halfAngle As Double) As Double
             Dim h = Math.Min(halfAngle, MaxPoseHalfAngle * Math.PI / 180)
             Dim rd = tools.OpeningRadius
-            Dim shoulderX = tools.OpeningWidth / 2 + rd * Math.Tan((90 - tools.OpeningAngle / 2) * Math.PI / 360)
+            Dim shoulderX = ShoulderCentreX(tools.OpeningWidth, rd, tools.OpeningAngle)
             Return (outerRadius + rd - Math.Sin(h) * shoulderX - rd * Math.Cos(h)) / Math.Cos(h)
         End Function
 
@@ -241,9 +261,10 @@ Namespace Bending
         Private Function Collide(placed As Pose, tools As BendToolSet, bend As Integer, flangeCount As Integer) As SimElement
             Dim count = placed.AX.Length
             Dim tip = Math.Max(tools.PunchRadius, 0.5) + 0.5
-            For pass = 0 To 3
-                Dim element = CType(pass + 1, SimElement)
-                Dim tool = If(pass = 0, tools.PunchSegments, If(pass = 1, tools.DieSegments, If(pass = 2, tools.RamSegments, tools.TableSegments)))
+            For pass = 0 To 4
+                Dim element = If(pass = 4, SimElement.Table, CType(pass + 1, SimElement))
+                Dim tool = If(pass = 0, tools.PunchSegments, If(pass = 1, tools.DieSegments, If(pass = 2, tools.RamSegments, If(pass = 3, tools.TableSegments, tools.AdapterSegments))))
+                If tool Is Nothing Then Continue For
                 Dim moving = pass = 0 OrElse pass = 2
                 Dim offsetY = If(moving, placed.TipY, 0.0)
                 Dim tipRadius = If(pass = 0, tip, 0.0)
@@ -268,8 +289,14 @@ Namespace Bending
         ' Lõppnurk koos ülepainutusega (° sirgest).
         ' Ülepainutus ei lähe teravamaks, kui tempel lubab (MinBendAngle = templi nurk): 85° templiga 90° painet tehes toetub leht templi
         ' küljele juba enne 3° ülepainutust ja see ei ole kokkupõrge. Varu ToolAngleMargin hoiab puutekontakti kontrollist väljas.
+        Private Function TableSpringBack(result As FlatResult, bend As Integer) As Double
+            If result.SpringBackAngles Is Nothing OrElse bend >= result.SpringBackAngles.Length Then Return Double.NaN
+            Return result.SpringBackAngles(bend)
+        End Function
+
         Private Function SweepTarget(result As FlatResult, bend As Integer, tools As BendToolSet) As Double
-            Dim target = Math.Min(result.Angles(bend) + OverbendDegrees, 178)
+            Dim correction = TableSpringBack(result, bend)
+            Dim target = Math.Max(result.Angles(bend), Math.Min(result.Angles(bend) + If(Double.IsFinite(correction), correction, OverbendDegrees), 178))
             Dim punchAngle = If(tools Is Nothing OrElse tools.Punch Is Nothing, Double.NaN, tools.Punch.MinBendAngle)
             If Not Double.IsNaN(punchAngle) AndAlso punchAngle > 0 Then target = Math.Max(result.Angles(bend), Math.Min(target, 180 - punchAngle - ToolAngleMargin))
             Return target
@@ -305,7 +332,7 @@ Namespace Bending
             Dim check As New SimStepCheck With {.BendIndex = bend, .Turned = turned, .Flipped = Not result.Ups(bend), .Angle = result.Angles(bend)}
 
             ' Vähim äär mõlemal pool: välismõõt paindest kuni järgmise tehtud painde või servani.
-            Dim required = tools.OpeningWidth / (2 * Math.Max(Math.Cos(result.Angles(bend) * Math.PI / 360), 0.2))
+            Dim required = MinimumSupportedFlange(tools.OpeningWidth, tools.OpeningRadius, tools.OpeningAngle, result.Angles(bend))
             Dim left = 0.0, right = 0.0
             For j = bend To 0 Step -1
                 left += result.OuterSegments(j)
@@ -325,13 +352,19 @@ Namespace Bending
             ' Tagapiire: detaili tagumine äärmine punkt enne painutust.
             Dim flat = Place(result, tools, mask, bend, 0, turned)
             check.GaugeDistance = Math.Max(flat.AX.Max(), flat.BX.Max())
-            If check.GaugeDistance < PressBrakeMachine.GaugeMin OrElse check.GaugeDistance > PressBrakeMachine.GaugeMax Then
+            Dim nativeGauge = tools.Machine IsNot Nothing AndAlso tools.Machine.BackStops.Count > 0
+            Dim canReach = If(nativeGauge, tools.Machine.GaugeAt(check.GaugeDistance).HasValue,
+                check.GaugeDistance >= PressBrakeMachine.GaugeMin AndAlso check.GaugeDistance <= PressBrakeMachine.GaugeMax)
+            If Not canReach Then
                 check.Kind = SimFailureKind.GaugeOutOfRange
-                check.Text = label & ": tagapiire ei ulatu — kaugus paindejoonest " & Fmt(check.GaugeDistance) & " mm, lubatud " & Fmt(PressBrakeMachine.GaugeMin) & "…" & Fmt(PressBrakeMachine.GaugeMax) & " mm."
+                check.Text = label & ": tagapiire ei ulatu — kaugus paindejoonest " & Fmt(check.GaugeDistance) & " mm" &
+                    If(nativeGauge, ", masinafailis puudub sobiv X-asend.", ", lubatud " & Fmt(PressBrakeMachine.GaugeMin) & "…" & Fmt(PressBrakeMachine.GaugeMax) & " mm.")
                 Return check
             End If
 
             Dim target = SweepTarget(result, bend, tools)
+            check.SweepAngle = target
+            check.UsesTableSpringBack = Double.IsFinite(TableSpringBack(result, bend))
             Dim steps = Math.Max(1, CInt(Math.Ceiling(target / MaxStepDegrees)))
             For k = 0 To steps
                 Dim angle = target * k / steps
@@ -484,7 +517,8 @@ Namespace Bending
             For Each state In chain
                 Dim bend = (state \ 2) Mod n, turned = (state And 1) = 1
                 Dim check = evaluate(madeMask, bend, turned)
-                Dim stepInfo As New SimStep With {.BendIndex = bend, .Flipped = Not result.Ups(bend), .Turned = turned, .GaugeDistance = check.GaugeDistance, .Angle = result.Angles(bend)}
+                Dim stepInfo As New SimStep With {.BendIndex = bend, .Flipped = Not result.Ups(bend), .Turned = turned, .GaugeDistance = check.GaugeDistance, .Angle = result.Angles(bend),
+                    .SweepAngle = check.SweepAngle, .UsesTableSpringBack = check.UsesTableSpringBack}
                 If outcome.Steps.Count > 0 Then
                     Dim last = outcome.Steps(outcome.Steps.Count - 1)
                     stepInfo.FlipNeeded = last.Flipped <> stepInfo.Flipped
@@ -526,7 +560,7 @@ Namespace Bending
                     failure.Turned = shown.Turned
                     failure.Text = shown.Text
                     If hidden.Kind <> shown.Kind OrElse hidden.Element <> shown.Element Then failure.Text &= " Teise otsaga ees: " & hidden.Text
-                    failure.Assumed = OnlyAssumed(same) OrElse OnlyAssumed(other)
+                    failure.Assumed = OnlyAssumed(same, tools) OrElse OnlyAssumed(other, tools)
                 End If
                 outcome.Failures.Add(failure)
             Next
@@ -575,10 +609,18 @@ Namespace Bending
             part(2 * count) = part(0)
             Dim flat = If(angle < 0.0001, placed, Place(result, tools, mask, bend, 0, turned))
             Dim view As New SimulationFrame With {
-                .Part = part, .Die = tools.Die.Points, .Table = tools.Table,
+                .Part = part, .Die = tools.Die.Points, .Table = tools.Table, .DieAdapter = tools.DieAdapter,
                 .Punch = tools.Punch.Points.Select(Function(p) New SimPoint(p.X, p.Y + placed.TipY)).ToArray(),
                 .Ram = tools.Ram.Select(Function(p) New SimPoint(p.X, p.Y + placed.TipY)).ToArray(),
                 .BendIndex = bend, .Angle = angle, .GaugeDistance = Math.Max(flat.AX.Max(), flat.BX.Max())}
+            If tools.Machine IsNot Nothing Then
+                Dim finger = tools.Machine.GaugeAt(view.GaugeDistance)
+                If finger.HasValue Then
+                    Dim position = finger.Value
+                    view.GaugeAxis = position.X
+                    view.BackGauge = position.StopModel.Contour.Select(Function(p) New SimPoint(p.X + position.X, p.Y - position.ContactY)).ToArray()
+                End If
+            End If
             Dim element = Collide(placed, tools, bend, result.BendCount + 1)
             If element <> SimElement.None Then
                 view.Collision = True : view.CollisionElement = element

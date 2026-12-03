@@ -7,7 +7,7 @@ Imports DxfSorter.StepImport
 
 Partial Friend Class BendCheckForm
 
-    Private ReadOnly trayButton As New Button With {.Text = "Karbi painded", .AutoSize = True}
+    Private ReadOnly trayButton As New Button With {.Text = "Karp", .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .AccessibleName = "Karbi painded"}
     Private ReadOnly trayInputs As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoSize = True}
     Private ReadOnly trayGrid As New DataGridView With {.Width = 400, .Height = 118, .AllowUserToAddRows = False, .AllowUserToDeleteRows = False,
         .AllowUserToResizeRows = False, .RowHeadersVisible = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
@@ -180,7 +180,7 @@ Partial Friend Class BendCheckForm
                 drawing.Entities.Add(New netDxf.Entities.Line(New netDxf.Vector2(fold.Item1, fold.Item2), New netDxf.Vector2(fold.Item3, fold.Item4)) With {.Color = netDxf.AciColor.Green})
             Next
             drawing.Save(testFile)
-            LoadFlatDxf(testFile)
+            ImportDrawing(testFile)
             If inputMode <> "tray" OrElse Not trayInputs.Visible OrElse flangeGrid.Visible OrElse currentView <> "3d" OrElse
                 trayGrid.Rows.Count <> 2 OrElse trayPattern Is Nothing OrElse Not exportButton.Enabled Then
                 problems.Add("Karbi sisend, vaated või salvestus ei ole Painde kontrolli põhiaknas.")

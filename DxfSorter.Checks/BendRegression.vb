@@ -510,11 +510,11 @@ Friend Module BendRegression
         Next
         Expect(BendAdvisor.ForRadius(data, inox, 3, 0, die24, thinPunch) Is Nothing AndAlso BendAdvisor.ForRadius(Nothing, inox, 3, 5, die24, thinPunch) Is Nothing AndAlso Double.IsNaN(BendAdvisor.RadiusOf(inox, 3, Nothing, thinPunch)), "Raadius: vigane sisend")
         ' Akna seaded: edasi-tagasi ja vigane fail.
-        Dim window As New BendWindowSettings With {.Left = -1200, .Top = 40, .Width = 1440, .Height = 900, .Maximized = True, .SideBySide = False, .DetailsOpen = True, .LastFolder = "C:\Töö\DXF = proov", .Machine = "Xpert 150"}
+        Dim window As New BendWindowSettings With {.Left = -1200, .Top = 40, .Width = 1440, .Height = 900, .Maximized = True, .SideBySide = False, .DetailsOpen = True, .ShowHelpTexts = True, .LastFolder = "C:\Töö\DXF = proov", .Machine = "Xpert 150"}
         Dim back = BendWindowSettings.Parse(window.ToText())
-        Expect(back.Machine = "Xpert 150" AndAlso back.Left = -1200 AndAlso back.Top = 40 AndAlso back.Width = 1440 AndAlso back.Height = 900 AndAlso back.Maximized AndAlso Not back.SideBySide AndAlso back.DetailsOpen AndAlso back.LastFolder = window.LastFolder AndAlso back.HasBounds, "Akna seaded edasi-tagasi")
+        Expect(back.Machine = "Xpert 150" AndAlso back.Left = -1200 AndAlso back.Top = 40 AndAlso back.Width = 1440 AndAlso back.Height = 900 AndAlso back.Maximized AndAlso Not back.SideBySide AndAlso back.DetailsOpen AndAlso back.ShowHelpTexts AndAlso back.LastFolder = window.LastFolder AndAlso back.HasBounds, "Akna seaded edasi-tagasi")
         Dim broken = BendWindowSettings.Parse("width=abc" & vbLf & "jama" & vbLf & "=5")
-        Expect(Not broken.HasBounds AndAlso broken.SideBySide AndAlso broken.LastFolder = "", "Akna seaded: vigane fail annab vaikeväärtused")
+        Expect(Not broken.HasBounds AndAlso broken.SideBySide AndAlso Not broken.ShowHelpTexts AndAlso broken.LastFolder = "", "Akna seaded: vigane fail annab vaikeväärtused")
         Dim settingsFile = Path.Combine(folder, "aken", "painde-aken.txt")
         window.Save(settingsFile)
         Expect(BendWindowSettings.Load(settingsFile).Width = 1440 AndAlso Not BendWindowSettings.Load(Path.Combine(folder, "puudub.txt")).HasBounds, "Akna seaded failis")

@@ -72,6 +72,8 @@ Partial Friend Class BendCheckForm
     Private ReadOnly viewSideButton As New Button With {.Text = "Külgvaade", .AutoSize = True}
     Private ReadOnly viewFlatButton As New Button With {.Text = "Lahtilaotus", .AutoSize = True}
     Private ReadOnly viewSimButton As New Button With {.Text = "Simulatsioon", .AutoSize = True}
+    Private ReadOnly viewPicker As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 212, .Visible = False, .AccessibleName = "Vaade"}
+    Private ReadOnly compactActions As New ToolStripMenuItem("Toimingud") With {.Visible = False}
     Private ReadOnly fitButton As New Button With {.Text = "Mahuta vaatesse", .AutoSize = True, .Margin = New Padding(10, 3, 3, 3)}
     Private ReadOnly sideBySideBox As New CheckBox With {.Text = "3D ja lahtilaotus kõrvuti", .AutoSize = True, .Checked = True, .Margin = New Padding(12, 10, 3, 3)}
     Private ReadOnly viewArea As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1}
@@ -269,6 +271,8 @@ Partial Friend Class BendCheckForm
         rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Dim viewButtons As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .Dock = DockStyle.Fill}
+        viewPicker.Items.AddRange(New Object() {"Detail", "Külgvaade", "Lahtilaotus", "Simulatsioon", "Protokoll"})
+        viewButtons.Controls.Add(viewPicker)
         viewButtons.Controls.Add(view3dButton) : viewButtons.Controls.Add(viewFlatButton) : viewButtons.Controls.Add(viewSimButton)
         viewButtons.Controls.Add(viewProtocolButton)
         viewButtons.Controls.Add(viewSideButton) : viewButtons.Controls.Add(fitButton) : viewButtons.Controls.Add(sideBySideBox) : viewButtons.Controls.Add(labelsBox)
@@ -365,6 +369,17 @@ Partial Friend Class BendCheckForm
         settingsMenu.DropDownItems.Add("Ekspordi Xpert 320 BySofti ZIP…", Nothing, Sub() ExportXpert320Package())
         helpStrip.Items.Add(settingsMenu)
         helpStrip.Items.Add(helpMenu)
+        helpStrip.Items.Add(compactActions)
+        Dim compactToolItem = compactActions.DropDownItems.Add("Vali tööriistad…", Nothing, Sub() ChooseProductionTools())
+        AddHandler chooseToolsButton.EnabledChanged, Sub() compactToolItem.Enabled = chooseToolsButton.Enabled
+        Dim compactMarking As New ToolStripMenuItem("Graveerimisjooned DXF-is") With {.CheckOnClick = True, .Checked = markingsBox.Checked}
+        compactActions.DropDownItems.Add(compactMarking)
+        AddHandler compactMarking.CheckedChanged, Sub() markingsBox.Checked = compactMarking.Checked
+        AddHandler markingsBox.CheckedChanged, Sub() compactMarking.Checked = markingsBox.Checked
+        compactActions.DropDownItems.Add("Mahuta detail vaatesse", Nothing, Sub() canvas3D.Fit())
+        compactActions.DropDownItems.Add("Mõõdud detailil", Nothing, Sub() labelsBox.Checked = Not labelsBox.Checked)
+        compactActions.DropDownItems.Add("Ava salvestuskaust", Nothing, Sub() OpenExportFolder())
+        compactActions.DropDownItems.Add("Sulge", Nothing, Sub() Close())
         AddHandler dataFolderItem.Click, Sub() OpenDataFolder()
         AddHandler logsItem.Click, Sub() Diagnostics.OpenFolder(Me)
         ' Täitev paneel lisatakse esimesena, et menüü ja olekuriba saaksid oma serva enne.
@@ -408,6 +423,7 @@ Partial Friend Class BendCheckForm
                                          End Sub
         AddHandler viewFlatButton.Click, Sub() ShowView("flat")
         AddHandler viewSimButton.Click, Sub() ShowView("sim")
+        AddHandler viewPicker.SelectionChangeCommitted, Sub() SelectCompactView()
         AddHandler fitButton.Click, Sub()
                                         canvas3D.Fit()
                                         flatCanvas.Invalidate()
@@ -602,6 +618,18 @@ Partial Friend Class BendCheckForm
     Private Sub UpdateViewArea()
         If viewArea.ColumnStyles.Count < 2 Then Return
         Dim onlyFlat = currentView = "flat"
+        Dim compact = viewArea.Width < 700
+        viewPicker.Visible = compact AndAlso currentView <> "sketch"
+        compactActions.Visible = compact
+        For Each viewButton In {view3dButton, viewFlatButton, viewSimButton, viewProtocolButton}
+            viewButton.Visible = Not compact
+        Next
+        For Each tool In New Control() {viewSideButton, fitButton, labelsBox}
+            tool.Visible = Not compact AndAlso currentView = "3d"
+        Next
+        For Each action In New Control() {chooseToolsButton, markingsBox, closeButton, summaryTools}
+            action.Visible = Not compact
+        Next
         sideBySideBox.Visible = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso viewArea.Width >= 760
         Dim both = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso sideBySideBox.Checked AndAlso viewArea.Width >= 760
         Dim leftShare = If(onlyFlat, 0.0F, If(both, 55.0F, 100.0F))
@@ -616,6 +644,23 @@ Partial Friend Class BendCheckForm
         Finally
             viewArea.ResumeLayout(True)
         End Try
+    End Sub
+
+    Private Sub SelectCompactView()
+        Select Case viewPicker.SelectedIndex
+            Case 0
+                canvas3D.SetView(-35, 25)
+                ShowView("3d", view3dButton)
+            Case 1
+                canvas3D.SetView(0, 0)
+                ShowView("3d", viewSideButton)
+            Case 2
+                If viewFlatButton.Enabled Then ShowView("flat") Else ShowView("3d")
+            Case 3
+                If viewSimButton.Enabled Then ShowView("sim") Else ShowView("3d")
+            Case 4
+                If viewProtocolButton.Enabled Then ShowView("protocol") Else ShowView("3d")
+        End Select
     End Sub
 
     ' Üksikasjade nupu tekst: avatud/suletud ja mitu keeldu (✖) ning hoiatust (⚠) seal on.
@@ -1683,8 +1728,9 @@ Partial Friend Class BendCheckForm
             Try
                 Size = New Size(Math.Max(MinimumSize.Width, 1000), Math.Max(MinimumSize.Height, 740))
                 ShowView("3d")
-                If sideBySideBox.Visible OrElse flatCanvas.Visible Then problems.Add("Kitsas aken peab kuvama ühe detailivaate korraga.")
-                ShowView("flat")
+                If Not viewPicker.Visible OrElse sideBySideBox.Visible OrElse flatCanvas.Visible Then problems.Add("Kitsas aken peab kuvama ühe detailivaate korraga.")
+                viewPicker.SelectedIndex = 2
+                SelectCompactView()
                 If Not flatCanvas.Visible OrElse canvas3D.Visible Then problems.Add("Kitsas aknas ei saanud laotuse vaadet valida.")
             Finally
                 Size = original
@@ -1703,7 +1749,8 @@ Partial Friend Class BendCheckForm
             If importHint.Visible OrElse manualHints.Any(Function(hint) hint.Visible) Then problems.Add("Vasaku paneeli abitekstid jäid nähtavaks.")
             showHelpItem.Checked = True
             If Not importHint.Visible OrElse manualHints.Any(Function(hint) Not hint.Visible) Then problems.Add("Vasaku paneeli abitekstid ei avanenud.")
-            If Not importButton.Bounds.IntersectsWith(New Rectangle(0, sketchButton.Top, sketchButton.Left, sketchButton.Height)) Then problems.Add("Import ja Joonista ei ole kõrvuti.")
+            Dim importWidth = importButton.Width + sketchButton.Width + importButton.Margin.Horizontal + sketchButton.Margin.Horizontal
+            If importWidth <= importButton.Parent.ClientSize.Width AndAlso importButton.Top <> sketchButton.Top Then problems.Add("Import ja Joonista ei ole kõrvuti, kuigi ruumi jagub.")
             If Not addRowButton.Bounds.IntersectsWith(New Rectangle(0, removeRowButton.Top, removeRowButton.Left, removeRowButton.Height)) Then problems.Add("Lisa ja Eemalda ei ole kõrvuti.")
             If trayButton.Right > trayButton.Parent.ClientSize.Width Then problems.Add("Karbi mall ei mahu paneeli.")
         Finally
@@ -2071,13 +2118,11 @@ Partial Friend Class BendCheckForm
         simCanvas.Visible = mode = "sim"
         sketchCanvas.Visible = mode = "sketch"
         canvas3D.Visible = mode = "3d"
-        viewSideButton.Visible = mode = "3d"
-        labelsBox.Visible = mode = "3d"
-        fitButton.Visible = mode = "3d"
         simPanel.Visible = mode = "sim"
         sketchPanel.Visible = mode = "sketch"
         protocolPanel.Visible = mode = "protocol"
         If activeButton Is Nothing Then activeButton = If(mode = "3d", view3dButton, If(mode = "flat", viewFlatButton, If(mode = "sim", viewSimButton, If(mode = "protocol", viewProtocolButton, Nothing))))
+        viewPicker.SelectedIndex = If(mode = "3d", If(activeButton Is viewSideButton, 1, 0), If(mode = "flat", 2, If(mode = "sim", 3, If(mode = "protocol", 4, -1))))
         For Each viewButton In New Button() {view3dButton, viewSideButton, viewFlatButton, viewSimButton, viewProtocolButton}
             MarkActive(viewButton, viewButton Is activeButton)
         Next

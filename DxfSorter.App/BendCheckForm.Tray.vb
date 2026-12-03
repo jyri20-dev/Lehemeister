@@ -193,6 +193,7 @@ Partial Friend Class BendCheckForm
             End If
             AppTheme.CheckButtonLayout(Me)
             ShowView("flat")
+            Application.DoEvents()
             flatCanvas.CheckBendClick(trayPattern.BendLines(3), 3)
             If trayGrid.CurrentCell?.RowIndex <> 1 OrElse trayGrid.CurrentCell?.ColumnIndex <> 5 OrElse flatCanvas.SelectedBend <> 3 Then
                 problems.Add("Karbi laotus ei valinud PL2 teist painet.")

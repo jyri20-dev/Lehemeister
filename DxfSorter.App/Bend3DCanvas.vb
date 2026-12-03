@@ -355,7 +355,7 @@ Friend Class BendFlatCanvas
 
     Friend Sub CheckBendClick(line As FlatBendLine, expected As Integer)
         Dim project = ProjectFlat()
-        If project Is Nothing Then Throw New InvalidOperationException("Laotuse klõpsutesti jaoks puudub vaade.")
+        If project Is Nothing Then Throw New InvalidOperationException("Laotuse klõpsutesti vaate suurus on " & ClientSize.ToString() & ".")
         Dim clickPoint = Point.Round(project((line.X1 + line.X2) / 2, (line.Y1 + line.Y2) / 2))
         If PickBend(clickPoint) <> expected Then Throw New InvalidOperationException("Laotuse lõigult ei leitud õiget painet.")
         OnMouseClick(New MouseEventArgs(MouseButtons.Left, 1, clickPoint.X, clickPoint.Y, 0))

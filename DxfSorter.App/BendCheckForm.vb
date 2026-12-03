@@ -248,6 +248,8 @@ Partial Friend Class BendCheckForm
         ' Vaikimisi peidus: nupp avab ja sulgeb; nupul on hoiatuste arv, et oleks näha, kas tasub avada.
         Dim detailsCard = Card("4. Üksikasjad ja hoiatused")
         detailsCard.Controls.Add(detailsToggle)
+        detailsBody.Controls.Add(machineLabel)
+        detailsBody.Controls.Add(simLabel)
         detailsBody.Controls.Add(detailLabel)
         detailsBody.Controls.Add(warningLabel)
         detailsBody.Controls.Add(verifyButton)
@@ -312,14 +314,12 @@ Partial Friend Class BendCheckForm
         resultBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         resultBar.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         resultBar.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        Dim resultText As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Dock = DockStyle.Fill}
-        resultText.Controls.Add(summaryVerdict) : resultText.Controls.Add(summaryFlat) : resultText.Controls.Add(summaryTools) : resultText.Controls.Add(machineLabel) : resultText.Controls.Add(simLabel)
+        Dim resultText As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Dock = DockStyle.Fill}
+        resultText.Controls.Add(summaryVerdict) : resultText.Controls.Add(summaryFlat) : resultText.Controls.Add(summaryTools)
         resultBar.Controls.Add(resultText, 0, 0)
-        Dim resultActions As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.TopDown, .WrapContents = False}
-        Dim toolActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Margin = New Padding(0)}
-        toolActions.Controls.Add(checkButton)
-        toolActions.Controls.Add(chooseToolsButton)
-        resultActions.Controls.Add(toolActions)
+        Dim resultActions As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .FlowDirection = FlowDirection.TopDown, .WrapContents = False}
+        resultActions.Controls.Add(checkButton)
+        resultActions.Controls.Add(chooseToolsButton)
         resultActions.Controls.Add(exportButton)
         resultActions.Controls.Add(markingsBox)
         resultActions.Controls.Add(exportInfo) : resultActions.Controls.Add(openFolderButton) : resultActions.Controls.Add(closeButton)
@@ -605,12 +605,17 @@ Partial Friend Class BendCheckForm
         sideBySideBox.Visible = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso viewArea.Width >= 760
         Dim both = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso sideBySideBox.Checked AndAlso viewArea.Width >= 760
         Dim leftShare = If(onlyFlat, 0.0F, If(both, 55.0F, 100.0F))
-        If mainView.Visible <> (Not onlyFlat) Then mainView.Visible = Not onlyFlat
-        If flatCanvas.Visible <> (both OrElse onlyFlat) Then flatCanvas.Visible = both OrElse onlyFlat
-        If viewArea.ColumnStyles(0).Width <> leftShare Then
-            viewArea.ColumnStyles(0).Width = leftShare
-            viewArea.ColumnStyles(1).Width = 100.0F - leftShare
-        End If
+        viewArea.SuspendLayout()
+        Try
+            If mainView.Visible <> (Not onlyFlat) Then mainView.Visible = Not onlyFlat
+            If flatCanvas.Visible <> (both OrElse onlyFlat) Then flatCanvas.Visible = both OrElse onlyFlat
+            If viewArea.ColumnStyles(0).Width <> leftShare Then
+                viewArea.ColumnStyles(0).Width = leftShare
+                viewArea.ColumnStyles(1).Width = 100.0F - leftShare
+            End If
+        Finally
+            viewArea.ResumeLayout(True)
+        End Try
     End Sub
 
     ' Üksikasjade nupu tekst: avatud/suletud ja mitu keeldu (✖) ning hoiatust (⚠) seal on.
@@ -1633,9 +1638,14 @@ Partial Friend Class BendCheckForm
                 If Not exportButton.Enabled Then problems.Add("STEP: õige paksusega lahtilaotus ei taastunud.")
                 If stepShop IsNot Nothing AndAlso stepIsProfile AndAlso current IsNot Nothing AndAlso current.BendCount > 0 Then
                     ShowView("flat")
+                    Application.DoEvents()
                     Dim expected = Math.Min(1, current.BendCount - 1)
                     Dim line = stepShop.Pattern.MarkingLines.First(Function(mark) ProfileBendRow(mark) = expected)
-                    flatCanvas.CheckBendClick(line, expected)
+                    Try
+                        flatCanvas.CheckBendClick(line, expected)
+                    Catch ex As InvalidOperationException
+                        problems.Add(ex.Message & " (STEP)")
+                    End Try
                     If flangeGrid.CurrentCell?.RowIndex <> expected OrElse flatCanvas.SelectedBend <> expected OrElse Not selectedBendLabel.Text.StartsWith("P" & (expected + 1).ToString() & " ") Then
                         problems.Add("STEP-laotuse klõps ei valinud sama painet tabelis.")
                     End If

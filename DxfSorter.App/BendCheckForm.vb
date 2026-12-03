@@ -192,8 +192,8 @@ Partial Friend Class BendCheckForm
         leftPanel.Controls.Add(detailCard)
 
         Dim setupCard = Card("3. Seadistus")
-        For Each machineChoice As String In PressBrakeMachine.MachineNames : machineBox.Items.Add(machineChoice) : Next
-        machineBox.SelectedIndex = 0
+        LoadPressSettings()
+        RefreshMachineChoices(PressBrakeMachine.Xpert320Name)
         setupCard.Controls.Add(Row("Pink:", machineBox))
         setupCard.Controls.Add(Row("Materjal:", materialBox))
         setupCard.Controls.Add(Row("Paksus (mm):", thicknessBox))
@@ -330,6 +330,11 @@ Partial Friend Class BendCheckForm
         Dim dataFolderItem As New ToolStripMenuItem("Ava andmekaust (Bystronicu tabelid, kinnitatud.csv, painutus_reeglid.csv)")
         Dim logsItem As New ToolStripMenuItem("Ava logid")
         helpMenu.DropDownItems.Add(dataFolderItem) : helpMenu.DropDownItems.Add(logsItem)
+        Dim settingsMenu As New ToolStripMenuItem("Seaded")
+        Dim pressSettingsItem As New ToolStripMenuItem("Painutuspingid ja paindetabelid…")
+        AddHandler pressSettingsItem.Click, Sub() OpenPressSettings()
+        settingsMenu.DropDownItems.Add(pressSettingsItem)
+        helpStrip.Items.Add(settingsMenu)
         helpStrip.Items.Add(helpMenu)
         AddHandler dataFolderItem.Click, Sub() OpenDataFolder()
         AddHandler logsItem.Click, Sub() Diagnostics.OpenFolder(Me)
@@ -619,6 +624,54 @@ Partial Friend Class BendCheckForm
         Return value.ToString("0.##", CultureInfo.CurrentCulture)
     End Function
 
+    Private Sub LoadPressSettings()
+        Try
+            PressSettings.Active = PressSettings.Load(userFolder)
+        Catch ex As Exception
+            PressSettings.Active = PressSettings.CreateDefault()
+            Diagnostics.Warn("Painutuse seaded", ex.Message, userFolder)
+        End Try
+    End Sub
+
+    Private Sub RefreshMachineChoices(selected As String)
+        filling = True
+        Try
+            machineBox.Items.Clear()
+            For Each profile In PressSettings.Active.Machines
+                machineBox.Items.Add(profile.Name)
+            Next
+            Dim match = PressSettings.Active.Find(selected)
+            machineBox.SelectedItem = If(match?.Name, PressBrakeMachine.Xpert320Name)
+        Finally
+            filling = False
+        End Try
+    End Sub
+
+    Private Sub OpenPressSettings()
+        Dim selected = SelectedMachine()
+        Try
+            Dim settings As PressSettings
+            Try
+                settings = PressSettings.Load(userFolder)
+            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is System.Text.Json.JsonException
+                Diagnostics.Warn("Painutuse seaded", ex.Message, userFolder)
+                settings = PressSettings.PrepareRecovery(userFolder)
+                MessageBox.Show(Me, "Seadete fail on vigane. Avasin algseaded. Varasema seisu taastamiseks kasuta varukoopia avamise nuppu.",
+                                "Painutuse seaded", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            End Try
+            Using editor As New PressSettingsForm(userFolder, settings, CurrentSetupFromInputs())
+                If editor.ShowDialog(Me) <> DialogResult.OK Then Return
+                PressSettings.Active = editor.Settings
+                RefreshMachineChoices(selected)
+                If verified IsNot Nothing Then UpdateDataSources()
+                RecalculateNow()
+                Diagnostics.EventInfo("Painutuse seaded salvestatud", "Varukoopia=" & editor.BackupPath)
+            End Using
+        Catch ex As Exception
+            Diagnostics.ShowError(Me, "Painutuse seadete avamine", ex, userFolder)
+        End Try
+    End Sub
+
     Private Sub LoadData()
         Try
             bystronic = BystronicData.LoadDefault(userFolder)
@@ -645,7 +698,8 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub UpdateDataSources()
-        sourceLabel.Text = "Tabelid: " & bystronic.Origin &
+        sourceLabel.Text = "Tööriistaandmed: " & bystronic.Origin &
+            Environment.NewLine & "Pingipõhised tabelid: " & Path.Combine(userFolder, PressSettings.FileName) &
             Environment.NewLine & "Kinnitused: " & verified.Records.Count.ToString() & " (" & Path.Combine(userFolder, VerifiedBends.FileName) & ")" &
             Environment.NewLine & "Reeglid: " & BendRules.Active.Origin & " (" & BendRules.Active.Rules.Count.ToString() & ")" &
             Environment.NewLine & "Tööriistastatistika: " & ShopToolStats.Active.Origin & " (" & ShopToolStats.Active.Entries.Count.ToString() & ")"
@@ -1234,7 +1288,7 @@ Partial Friend Class BendCheckForm
         sideBySideBox.Checked = saved.SideBySide
         detailsBody.Visible = saved.DetailsOpen
         If saved.LastFolder <> "" AndAlso Directory.Exists(saved.LastFolder) Then lastFolder = saved.LastFolder
-        If PressBrakeMachine.MachineNames.Contains(saved.Machine) Then machineBox.SelectedItem = saved.Machine
+        If machineBox.Items.Contains(saved.Machine) Then machineBox.SelectedItem = saved.Machine
     End Sub
 
     Private Sub SaveWindowSettings()
@@ -1537,12 +1591,30 @@ Partial Friend Class BendCheckForm
             problems.Add("DXF-laotuse import: " & ex.Message)
         End Try
         Try
+            CheckPressSettingsEditor()
+        Catch ex As Exception
+            problems.Add("Painutuse seaded: " & ex.Message)
+        End Try
+        Try
             AppTheme.CheckButtonLayout(Me)
         Catch ex As InvalidOperationException
             problems.Add(ex.Message)
         End Try
         Return If(problems.Count = 0, Nothing, String.Join(" ", problems))
     End Function
+
+    Private Sub CheckPressSettingsEditor()
+        Dim testFolder = Path.Combine(Path.GetTempPath(), "press-settings-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim setup = CurrentSetupFromInputs()
+            setup.Machine = PressBrakeMachine.Xpert150Name
+            Using editor As New PressSettingsForm(testFolder, PressSettings.CreateDefault(), setup)
+                editor.RunSmokeCheck()
+            End Using
+        Finally
+            If Directory.Exists(testFolder) Then Directory.Delete(testFolder, True)
+        End Try
+    End Sub
 
     Private Sub CheckFlatDxfImport(problems As List(Of String))
         Dim testFile = Path.Combine(Path.GetTempPath(), "paindelaotus-" & Guid.NewGuid().ToString("N") & ".dxf")
@@ -1766,8 +1838,8 @@ Partial Friend Class BendCheckForm
                 ClearSimulation("")
                 Return
             End If
-            If PressBrakeMachine.IsXpert150(setup.Machine) Then
-                ClearSimulation("Xpert 150 kokkupõrkemudel puudub.")
+            If Not PressBrakeMachine.SupportsSimulation(setup.Machine) Then
+                ClearSimulation(setup.Machine & " kokkupõrkemudel puudub.")
                 Return
             End If
             If stepRolledProfile Then

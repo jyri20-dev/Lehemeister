@@ -84,7 +84,7 @@ Partial Friend Class BendCheckForm
                 If Not verdict.CanBend Then Return Nothing
                 complete = verdict.IsComplete
             End If
-            If PressBrakeMachine.IsXpert150(setup.Machine) OrElse answer.BendCount > BendSimulation.MaxBends Then Return False
+            If Not PressBrakeMachine.SupportsSimulation(setup.Machine) OrElse answer.BendCount > BendSimulation.MaxBends Then Return False
             If toolContours Is Nothing Then toolContours = BendTools.LoadDefault(userFolder)
             If toolContours.FindDie(setup.Die.Name) Is Nothing OrElse toolContours.FindPunch(setup.Punch.Name) Is Nothing Then Return False
             Dim tools As BendToolSet

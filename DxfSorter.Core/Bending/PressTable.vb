@@ -20,9 +20,12 @@ Namespace Bending
             Public Property DieWidth As Double
             Public Property DieRadius As Double
             Public Property PunchRadius As Double
+            Public Property Angle As Double = 90
             Public Property Deduction As Double
             ' "erineb" (BySoftis teine väärtus) või "puudub" (BySoftis seda tabelit ei ole).
             Public Property Kind As String = ""
+            Public Property IsCustom As Boolean
+            <System.Text.Json.Serialization.JsonIgnore>
             Public Property BySoft As Double = Double.NaN
 
             Public Overrides Function ToString() As String
@@ -39,13 +42,19 @@ Namespace Bending
             End Get
         End Property
 
-        ' Pingi tabeli rida; Nothing, kui pink ei ole Xpert 150 või täpset võtit ei ole.
-        Public Shared Function Find(machine As String, materialName As String, thickness As Double, dieWidth As Double, dieRadius As Double, punchRadius As Double) As Row
-            If Not PressBrakeMachine.IsXpert150(machine) Then Return Nothing
-            Dim name = If(materialName, "").Trim()
-            Return Xpert150.FirstOrDefault(Function(r) String.Equals(r.Material, name, StringComparison.OrdinalIgnoreCase) AndAlso
-                BystronicData.Same(r.Thickness, thickness, 0.001) AndAlso BystronicData.Same(r.DieWidth, dieWidth) AndAlso
-                BystronicData.Same(r.DieRadius, dieRadius) AndAlso BystronicData.Same(r.PunchRadius, punchRadius))
+        ' Igale pingile kehtib tema enda tabel. Nurk on kõrvalekalle sirgest nagu paindetabelis.
+        Public Shared Function Find(machine As String, materialName As String, thickness As Double, dieWidth As Double,
+                                    dieRadius As Double, punchRadius As Double, Optional angle As Double = 90) As Row
+            Dim profile = PressSettings.Active.Find(machine)
+            Return profile?.Table.FirstOrDefault(Function(entry) SameKey(entry, materialName, thickness, dieWidth, dieRadius, punchRadius, angle))
+        End Function
+
+        Friend Shared Function SameKey(entry As Row, materialName As String, thickness As Double, dieWidth As Double,
+                                       dieRadius As Double, punchRadius As Double, angle As Double) As Boolean
+            Return String.Equals(entry.Material, If(materialName, "").Trim(), StringComparison.OrdinalIgnoreCase) AndAlso
+                BystronicData.Same(entry.Thickness, thickness, 0.001) AndAlso BystronicData.Same(entry.DieWidth, dieWidth) AndAlso
+                BystronicData.Same(entry.DieRadius, dieRadius) AndAlso BystronicData.Same(entry.PunchRadius, punchRadius) AndAlso
+                BystronicData.Same(entry.Angle, angle, 0.001)
         End Function
 
         Public Shared Function Parse(text As String) As List(Of Row)

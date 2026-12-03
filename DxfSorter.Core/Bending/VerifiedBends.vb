@@ -46,7 +46,8 @@ Namespace Bending
             Return String.Equals(Material, setup.Material.Name, StringComparison.OrdinalIgnoreCase) AndAlso BystronicData.Same(Thickness, setup.Thickness, 0.001) AndAlso
                 BystronicData.Same(DieWidth, setup.Die.OpeningWidth) AndAlso BystronicData.Same(PunchRadius, setup.Punch.Radius) AndAlso
                 (DieRadius <= 0 OrElse BystronicData.Same(DieRadius, setup.Die.OpeningRadius)) AndAlso
-                MatchesName(DieName, setup.Die.Name) AndAlso MatchesName(PunchName, setup.Punch.Name) AndAlso MatchesName(Machine, setup.Machine)
+                MatchesName(DieName, setup.Die.Name) AndAlso MatchesName(PunchName, setup.Punch.Name) AndAlso
+                If(String.IsNullOrWhiteSpace(Machine), PressBrakeMachine.UsesBySoft(setup.Machine), MatchesName(Machine, setup.Machine))
         End Function
 
         Private Shared Function MatchesName(recordName As String, selectedName As String) As Boolean

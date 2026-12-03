@@ -14,6 +14,7 @@ Friend Module BendRegression
         folder = Path.Combine(Path.GetTempPath(), "Bend-" & Guid.NewGuid().ToString("N"))
         Directory.CreateDirectory(folder)
         Try
+            PressConfiguration()
             EmbeddedData()
             SyntheticTable()
             Verified()
@@ -49,6 +50,62 @@ Friend Module BendRegression
         Expect(m IsNot Nothing, "Materjal puudub: " & material)
         Return New BendSetup With {.Material = m, .Thickness = t, .Die = New DieTool With {.Name = "V" & v, .OpeningWidth = v, .OpeningRadius = rd}, .Punch = New PunchTool With {.Name = "P r" & rp, .Radius = rp}}
     End Function
+
+    Private Sub PressConfiguration()
+        Dim localFolder = Path.Combine(folder, "press-settings")
+        Dim original = PressSettings.Active
+        Try
+            Dim fixture = PressSettings.CreateDefault()
+            Dim shop As New PressProfile With {.Manufacturer = "TRUMPF", .Name = "Testpink", .ForceTons = 80, .WorkingLengthMm = 1250}
+            Dim row As New PressTable.Row With {.Material = "DC01", .Thickness = 3, .DieWidth = 16, .DieRadius = 2,
+                .PunchRadius = 1, .Angle = 60, .Deduction = 2.45, .IsCustom = True}
+            shop.Table.Add(row)
+            fixture.Machines.Add(shop)
+            Dim firstBackup = fixture.Save(localFolder)
+            Dim oldVersion = PressSettings.Load(localFolder)
+            Dim stale = PressSettings.Load(localFolder)
+            Expect(oldVersion.Find(shop.Name).Table.Single().Deduction = 2.45 AndAlso File.Exists(firstBackup), "Pingi tabel salvestub ja esimesest seisust tekib varukoopia")
+            row.Deduction = 2.85
+            Dim secondBackup = fixture.Save(localFolder)
+            Expect(File.Exists(secondBackup) AndAlso firstBackup <> secondBackup, "Igal salvestusel tekib uus varukoopia")
+            Try
+                stale.Save(localFolder)
+                Throw New Exception("Vana seadistus kirjutas uuema versiooni üle.")
+            Catch ex As IOException
+            End Try
+            fixture.LoadBackup(secondBackup)
+            Dim thirdBackup = fixture.Save(localFolder)
+            Dim backup = PressSettings.CreateDefault()
+            backup.LoadBackup(thirdBackup)
+            Expect(Near(backup.Find(shop.Name).Table.Single().Deduction, 2.85), "Taastamine säilitab enne seda kehtinud versiooni")
+            PressSettings.Active = PressSettings.Load(localFolder)
+            Dim data = BystronicData.LoadEmbedded()
+            Dim configured = Setup(data, "DC01", 3, 16, 2, 1)
+            configured.Machine = shop.Name
+            Dim calculated = BendCalculator.Calculate(Flanges(100, 60, 200), DimensionMode.Outer, configured)
+            Expect(calculated.Value.Source = BendSource.PressTable AndAlso Near(calculated.Value.Deduction, 2.45),
+                "Valitud pingi käsitsi lisatud 60° rida jõuab arvutusse")
+            Expect(BendCalculator.Calculate(Flanges(100, 90, 200), DimensionMode.Outer, configured).Value.Source = BendSource.Formula,
+                "Muul tootjal kasutatakse puuduva rea puhul arvutuslikku hinnangut")
+            Expect(PressBrakeMachine.ForceLimit(shop.Name) = 80 AndAlso PressBrakeMachine.LengthLimit(shop.Name).GetValueOrDefault() = 1250 AndAlso
+                Not PressBrakeMachine.SupportsSimulation(shop.Name) AndAlso Not BendCalculator.CheckMachine(calculated, configured, 1300).CanBend,
+                "Valitud pingi piirid, arvutus ja simulatsioonimudel on eraldi")
+            Dim copy = PressSettings.CreateDefault().Find(PressBrakeMachine.Xpert320Name)
+            Expect(copy.CopyBySoftRows(data.Material("DC01"), 3) > 0 AndAlso copy.CopyBySoftRows(data.Material("DC01"), 3) = 0 AndAlso
+                shop.CopyBySoftRows(data.Material("DC01"), 3) = 0, "BySofti lähteridade koopia on tootjapõhine ja ei tekita duplikaate")
+            configured.Machine = PressBrakeMachine.Xpert320Name
+            Expect(BendCalculator.Calculate(Flanges(100, 60, 200), DimensionMode.Outer, configured).Value.Source <> BendSource.PressTable,
+                "Teine pink ei kasuta sama võtmega tabelirida")
+            File.WriteAllText(Path.Combine(localFolder, PressSettings.FileName), "{")
+            Dim recovery = PressSettings.PrepareRecovery(localFolder)
+            recovery.LoadBackup(thirdBackup)
+            Dim damaged = recovery.Save(localFolder)
+            Expect(File.ReadAllText(damaged) = "{" AndAlso Near(PressSettings.Load(localFolder).Find(shop.Name).Table.Single().Deduction, 2.85),
+                "Varukoopia taastub ka vigase andmefaili korral")
+        Finally
+            PressSettings.Active = original
+        End Try
+    End Sub
 
     Private Sub EmbeddedData()
         Dim data = BystronicData.LoadEmbedded()
@@ -517,7 +574,7 @@ Friend Module BendRegression
             Dim r150 = BendCalculator.Calculate(one, DimensionMode.Outer, s150)
             Expect(r150.Value.Source = BendSource.PressTable AndAlso Near(r150.Value.Deduction, 4.97) AndAlso Near(r150.FlatLength, 145.03) AndAlso r150.Value.Detail.Contains("BySoft"),
                 "Xpert 150 S355MC 3 mm V16 rd2 rp1: " & r150.Value.Deduction & " (" & r150.Value.Source.ToString() & ", " & r150.Value.Detail & ")")
-            Expect(BendCalculator.SourceText(r150.Value.Source) = "Xpert 150 pingi tabel" AndAlso BendProtocol.Rows(r150, s150, 500)(0).Source = "Xpert 150 pingi tabel", "Protokolli allikas")
+            Expect(BendCalculator.SourceText(r150.Value.Source) = "Pingi paindetabel" AndAlso BendProtocol.Rows(r150, s150, 500)(0).Source = "Pingi paindetabel", "Protokolli allikas")
             Dim r320 = BendCalculator.Calculate(one, DimensionMode.Outer, s320)
             Expect(r320.Value.Source = BendSource.TableExact AndAlso Near(r320.Value.Deduction, 5.33), "Xpert 320 jääb BySofti tabelile: " & r320.Value.Deduction)
             Dim unset = Setup(data, "S355MC", 3, 16, 2, 1)

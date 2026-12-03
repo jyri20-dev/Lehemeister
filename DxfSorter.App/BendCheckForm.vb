@@ -160,7 +160,7 @@ Partial Friend Class BendCheckForm
         Dim leftPanel As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
 
         Dim detailCard = Card("1. Detail")
-        Dim inputRow As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Margin = Padding.Empty}
+        Dim inputRow As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False, .Margin = Padding.Empty}
         inputRow.Controls.Add(importButton) : inputRow.Controls.Add(sketchButton) : inputRow.Controls.Add(manualButton)
         detailCard.Controls.Add(inputRow)
         detailCard.Controls.Add(importHint)
@@ -171,7 +171,7 @@ Partial Friend Class BendCheckForm
         detailCard.Controls.Add(sketchHint)
         Dim modes As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
         modes.Controls.Add(outerOption) : modes.Controls.Add(innerOption)
-        Dim presets As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .MaximumSize = New Size(403, 0), .Margin = Padding.Empty}
+        Dim presets As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False, .Margin = Padding.Empty}
         presets.Controls.Add(New Label With {.Text = "Mallid", .AutoSize = True, .Margin = New Padding(2, 11, 6, 0)})
         For Each preset In New(Caption As String, Values As Double())() {("L", New Double() {50, 90, 50}), ("U", New Double() {50, 90, 100, 90, 50}), ("Z", New Double() {50, 90, 100, -90, 50}), ("Kübar", New Double() {30, 90, 50, -90, 100, -90, 50, 90, 30})}
             Dim presetButton As New Button With {.Text = preset.Caption, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink}
@@ -229,7 +229,7 @@ Partial Friend Class BendCheckForm
         bendCard.Controls.Add(flangeGrid)
         BuildTrayInputs()
         bendCard.Controls.Add(trayInputs)
-        Dim rowButtons As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Margin = Padding.Empty}
+        Dim rowButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False, .Margin = Padding.Empty}
         rowButtons.Controls.Add(addRowButton) : rowButtons.Controls.Add(removeRowButton)
         bendCard.Controls.Add(rowButtons)
         Dim unknownHint As New Label With {.Text = "Kaldäär: kui mõõt on joonisel antud sirgelt, märgi linnuke 'Sirgelt'. Kui ühte äärt ei tea, kirjuta selle pikkuseks x ja sisesta detaili kogupikkus piki seda äärt.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted"}
@@ -1645,10 +1645,11 @@ Partial Friend Class BendCheckForm
             If importHint.Visible OrElse manualHints.Any(Function(hint) hint.Visible) Then problems.Add("Vasaku paneeli abitekstid jäid nähtavaks.")
             showHelpItem.Checked = True
             If Not importHint.Visible OrElse manualHints.Any(Function(hint) Not hint.Visible) Then problems.Add("Vasaku paneeli abitekstid ei avanenud.")
-            If importButton.Top <> sketchButton.Top OrElse importButton.Right > sketchButton.Left OrElse
-                addRowButton.Top <> removeRowButton.Top OrElse addRowButton.Right > removeRowButton.Left OrElse
-                trayButton.Top <> trayButton.Parent.Controls.OfType(Of Button)().First().Top OrElse
-                trayButton.Right > trayButton.Parent.ClientSize.Width Then problems.Add("Vasaku paneeli nupud ei mahu oma ritta.")
+            If Not importButton.Bounds.IntersectsWith(New Rectangle(0, sketchButton.Top, sketchButton.Left, sketchButton.Height)) Then problems.Add("Import ja Joonista ei ole kõrvuti.")
+            If Not addRowButton.Bounds.IntersectsWith(New Rectangle(0, removeRowButton.Top, removeRowButton.Left, removeRowButton.Height)) Then problems.Add("Lisa ja Eemalda ei ole kõrvuti.")
+            Dim firstPreset = trayButton.Parent.Controls.OfType(Of Button)().First()
+            If Not firstPreset.Bounds.IntersectsWith(New Rectangle(0, trayButton.Top, trayButton.Left, trayButton.Height)) OrElse
+                trayButton.Right > trayButton.Parent.ClientSize.Width Then problems.Add("Karp ei mahu mallide ritta.")
         Finally
             showHelpItem.Checked = original
         End Try

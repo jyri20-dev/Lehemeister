@@ -112,17 +112,25 @@ Namespace StepImport
                     End If
                     Return 2 * (radius + t) * Math.Tan(angle * Math.PI / 360) - probe(angle).Bends(0).Deduction
                 End Function
-            outcome.Pattern = Unfolder.Unfold(model, allowance)
+            outcome.Pattern = Unfolder.Unfold(model, allowance, If(rolledSteps Is Nothing, Nothing, stepsFor))
             outcome.Notes.AddRange(outcome.Pattern.Warnings)
             Dim bendsByIndex = model.Bends.ToDictionary(Function(b) b.Index)
             For Each group In outcome.Pattern.BendLines.GroupBy(Function(b) b.BendIndex).OrderBy(Function(g) g.Key)
                 Dim first = group.First()
                 Dim info As New StepBendInfo With {.Index = group.Key, .Angle = first.Angle, .Up = first.Up, .Radius = first.Radius, .IsRolled = first.IsRolled, .Length = group.Sum(Function(b) b.Length)}
-                info.WorkingSpan = Math.Max(info.Length, bendsByIndex(info.Index).Length)
                 outcome.Bends.Add(info)
                 Dim label = "Paine " & (outcome.Bends.Count).ToString(CultureInfo.InvariantCulture)
                 Dim stepCount = If(info.IsRolled, stepsFor(info.Angle, info.Radius), 1)
                 info.Steps = stepCount
+                If stepCount > 1 Then
+                    Dim marks = outcome.Pattern.MarkingLines.Where(Function(line) line.BendIndex = info.Index).GroupBy(Function(line) line.StepNumber).ToList()
+                    If marks.Count > 0 Then info.Length = Math.Max(info.Length, marks.Max(Function(lines) lines.Sum(Function(line) line.Length)))
+                    If marks.Count <> stepCount Then
+                        outcome.MachineCheckComplete = False
+                        outcome.Notes.Add(label & ": kõigi sammude graveerimisjooni ei saanud kontuuriga lõigata.")
+                    End If
+                End If
+                info.WorkingSpan = Math.Max(info.Length, bendsByIndex(info.Index).Length)
                 If info.IsRolled AndAlso stepCount > 1 Then outcome.Notes.Add(label & ": suure raadiusega (r " & info.Radius.ToString("0.#", CultureInfo.CurrentCulture) & ") osa on arvutatud " & stepCount.ToString(CultureInfo.InvariantCulture) & " sammuna à " & (info.Angle / stepCount).ToString("0.##", CultureInfo.CurrentCulture) & "°; pinnalaotus sõltub sammude arvust. Kontrolli proovitükiga.")
                 If info.IsRolled AndAlso stepCount = 1 Then
                     outcome.MachineCheckComplete = False
@@ -147,7 +155,7 @@ Namespace StepImport
                 Next
             Next
             If outcome.Bends.Any(Function(b) b.IsRolled AndAlso b.Steps > 1) Then
-                outcome.Notes.Add("Valtsitud osa lahtilaotusel ja DXF-is on painderiba keskjoon. Üksikute sammude asukohti seal ei kuvata.")
+                outcome.Notes.Add("Valtsitud osa graveerimisjooned on iga sammu keskel.")
             End If
             SetFlatLength(outcome)
             Return outcome

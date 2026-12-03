@@ -190,6 +190,18 @@ Namespace Bending
             Return "töökojas " & dieShare.ToString("0", CultureInfo.CurrentCulture) & " %" & If(pairShare > 0 AndAlso pairShare < dieShare - 0.5, " (paar " & pairShare.ToString("0", CultureInfo.CurrentCulture) & " %)", "") & "; "
         End Function
 
+        Public Function AlternativeSetups(data As BystronicData, selected As BendSetup) As IEnumerable(Of BendSetup)
+            Dim shop = ShopToolStats.Active
+            Dim target = PreferredOpening(selected.Material, selected.Thickness, selected.Machine)
+            Return From die In data.Dies
+                   From punch In data.Punches
+                   Where Not (die Is selected.Die AndAlso punch Is selected.Punch) AndAlso
+                       Not punch.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase)
+                   Order By shop.DieShare(selected.Material, selected.Thickness, die) Descending,
+                       shop.PairShare(selected.Material, selected.Thickness, die, punch) Descending, Math.Abs(die.OpeningWidth - target)
+                   Select New BendSetup With {.Material = selected.Material, .Thickness = selected.Thickness, .Machine = selected.Machine, .Die = die, .Punch = punch}
+        End Function
+
         Public Function Suggest(data As BystronicData, material As BendMaterial, thickness As Double, flanges As IList(Of BendFlange), mode As DimensionMode, bendLengthMm As Double, Optional maxCount As Integer = 8, Optional machine As String = "", Optional verified As VerifiedBends = Nothing) As List(Of ToolSuggestion)
             Dim found As New List(Of ToolSuggestion)
             If data Is Nothing OrElse material Is Nothing OrElse Not (thickness > 0) OrElse flanges Is Nothing OrElse flanges.Count < 2 OrElse maxCount <= 0 Then Return found
@@ -234,9 +246,9 @@ Namespace Bending
         End Function
 
         ' Siseraadius, mille arvutus selle paariga annab (õhkpainutus: loomulik raadius V järgi, kuid mitte alla templi raadiuse; tabeli reeglid kaasa arvatud).
-        Public Function RadiusOf(material As BendMaterial, thickness As Double, die As DieTool, punch As PunchTool) As Double
+        Public Function RadiusOf(material As BendMaterial, thickness As Double, die As DieTool, punch As PunchTool, Optional machine As String = "") As Double
             If material Is Nothing OrElse die Is Nothing OrElse punch Is Nothing OrElse Not (thickness > 0) Then Return Double.NaN
-            Dim setup As New BendSetup With {.Material = material, .Thickness = thickness, .Die = die, .Punch = punch}
+            Dim setup As New BendSetup With {.Material = material, .Thickness = thickness, .Die = die, .Punch = punch, .Machine = machine}
             Dim probe = New BendFlange() {New BendFlange With {.Length = 500}, New BendFlange With {.Length = 500}}
             Try
                 If BendCalculator.Validate(probe, setup) IsNot Nothing Then Return Double.NaN
@@ -253,12 +265,19 @@ Namespace Bending
         ' Nothing, kui ühtegi paari ei saa arvutada.
         Public Function ForRadius(data As BystronicData, material As BendMaterial, thickness As Double, target As Double, currentDie As DieTool, currentPunch As PunchTool, Optional machine As String = "") As RadiusChoice
             If data Is Nothing OrElse material Is Nothing OrElse Not (thickness > 0) OrElse Not (target > 0) Then Return Nothing
-            Dim nowRadius = RadiusOf(material, thickness, currentDie, currentPunch)
+            Dim nowRadius = RadiusOf(material, thickness, currentDie, currentPunch, machine)
             Dim rules = BendRules.Active
             Dim currentSetup As New BendSetup With {.Material = material, .Thickness = thickness, .Die = currentDie, .Punch = currentPunch, .Machine = machine}
             If Not Double.IsNaN(nowRadius) AndAlso Math.Abs(nowRadius - target) < 0.05 AndAlso Not rules.IsForbidden(currentSetup) Then
                 Return New RadiusChoice With {.Die = currentDie, .Punch = currentPunch, .Radius = nowRadius, .Exact = True}
             End If
+            Return RadiusChoices(data, material, thickness, target, currentDie, currentPunch, machine).FirstOrDefault()
+        End Function
+
+        Public Function RadiusChoices(data As BystronicData, material As BendMaterial, thickness As Double, target As Double, currentDie As DieTool,
+                                      currentPunch As PunchTool, machine As String, Optional rankByExactDistance As Boolean = False) As IEnumerable(Of RadiusChoice)
+            If data Is Nothing OrElse material Is Nothing OrElse Not (thickness > 0) OrElse Not (target > 0) Then Return Enumerable.Empty(Of RadiusChoice)()
+            Dim rules = BendRules.Active
             Dim found As New List(Of RadiusChoice)
             Dim shop = ShopToolStats.Active
             Dim limits = rules.OpeningRange(material, thickness, machine)
@@ -270,7 +289,7 @@ Namespace Bending
                     If punch.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase) Then Continue For
                     Dim candidate As New BendSetup With {.Material = material, .Thickness = thickness, .Die = die, .Punch = punch, .Machine = machine}
                     If rules.IsForbidden(candidate) Then Continue For
-                    Dim radius = RadiusOf(material, thickness, die, punch)
+                    Dim radius = RadiusOf(material, thickness, die, punch, machine)
                     If Double.IsNaN(radius) Then Continue For
                     found.Add(New RadiusChoice With {.Die = die, .Punch = punch, .Radius = radius, .Exact = Math.Abs(radius - target) < 0.05,
                         .ShopDieShare = dieShare, .ShopPairShare = shop.PairShare(material, thickness, die, punch),
@@ -279,10 +298,10 @@ Namespace Bending
                 Next
             Next
             Dim targetV = PreferredOpening(material, thickness, machine)
-            Return found.OrderBy(Function(c) If(c.Die.OpeningWidth < 2 * (c.Punch.Radius + thickness) - 0.001, 1, 0)).ThenBy(Function(c) Math.Round(Math.Abs(c.Radius - target) / 0.05)).ThenBy(Function(c) If(c.DieChanged, 1, 0)).
+            Return found.OrderBy(Function(c) If(c.Die.OpeningWidth < 2 * (c.Punch.Radius + thickness) - 0.001, 1, 0)).ThenBy(Function(c) If(rankByExactDistance, Math.Abs(c.Radius - target), Math.Round(Math.Abs(c.Radius - target) / 0.05))).ThenBy(Function(c) If(c.DieChanged, 1, 0)).
                 ThenByDescending(Function(c) c.ShopDieShare).ThenByDescending(Function(c) c.ShopPairShare).ThenByDescending(Function(c) c.InTable).
                 ThenBy(Function(c) Math.Abs(c.Die.OpeningWidth - targetV)).ThenBy(Function(c) If(c.PunchChanged, 1, 0)).ThenBy(Function(c) c.Punch.Radius).
-                ThenBy(Function(c) c.Die.Name, StringComparer.Ordinal).ThenBy(Function(c) c.Punch.Name, StringComparer.Ordinal).FirstOrDefault()
+                ThenBy(Function(c) c.Die.Name, StringComparer.Ordinal).ThenBy(Function(c) c.Punch.Name, StringComparer.Ordinal)
         End Function
     End Module
 

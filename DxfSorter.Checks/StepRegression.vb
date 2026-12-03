@@ -407,7 +407,7 @@ Friend Module StepRegression
             Next
         Next
         Dim closed = document.Entities.Polylines2D.Count() + document.Entities.Circles.Count()
-        Expect(closed = pattern.Contours.Count + pattern.Holes.Count AndAlso document.Entities.Lines.Count() = pattern.BendLines.Count, $"{label}: DXF-is {closed} kontuuri ja {document.Entities.Lines.Count()} painde joont, vaates {pattern.Contours.Count + pattern.Holes.Count} ja {pattern.BendLines.Count}")
+        Expect(closed = pattern.Contours.Count + pattern.Holes.Count AndAlso document.Entities.Lines.Count() = pattern.MarkingLines.Count, $"{label}: DXF-is {closed} kontuuri ja {document.Entities.Lines.Count()} painde joont, vaates {pattern.Contours.Count + pattern.Holes.Count} ja {pattern.MarkingLines.Count}")
         Expect(Near(maxX - minX, pattern.Width, 0.05) AndAlso Near(maxY - minY, pattern.Height, 0.05) AndAlso Near(minX, 0, 0.05) AndAlso Near(minY, 0, 0.05), $"{label}: DXF-i ulatus {maxX - minX} × {maxY - minY}, vaates {pattern.Width} × {pattern.Height}")
         Expect(document.Entities.Lines.All(Function(l) l.Layer.Name = StepFlatExport.BendLayer), label & ": painde jooned kihil BEND")
     End Sub
@@ -465,6 +465,20 @@ Friend Module StepRegression
         Dim steppedFlat = BendCalculator.Calculate(stepped.Flanges, DimensionMode.Outer, rolledSetup).FlatLength
         Dim steppedShop = StepBending.ShopPattern(rolled, rolledSetup, Nothing, Function(angle, radius) 5)
         Expect(Near(steppedShop.FlatLength, steppedFlat, 0.01) AndAlso steppedShop.Bends.Count = 1 AndAlso steppedShop.Bends(0).Steps = 5 AndAlso Not Double.IsNaN(steppedShop.Bends(0).Deduction), $"valtsitud osa: profiil {steppedFlat} vs üldine {steppedShop.FlatLength}")
+        Dim manySteps = StepBending.ShopPattern(rolled, rolledSetup, Nothing, Function(angle, radius) 31)
+        Dim engravings = manySteps.Pattern.MarkingLines
+        Expect(manySteps.Pattern.BendLines.Count = 1 AndAlso engravings.Count = 31 AndAlso
+            engravings.Select(Function(line) line.StepNumber).SequenceEqual(Enumerable.Range(1, 31)) AndAlso
+            engravings.All(Function(line) Near(line.Length, 40) AndAlso Near(line.Angle, 45 / 31)), "31 graveerimissammu")
+        Dim pitch = manySteps.Pattern.BendLines(0).Allowance / 31
+        For index = 1 To engravings.Count - 1
+            Dim distance = Math.Sqrt((engravings(index).X1 - engravings(index - 1).X1) ^ 2 +
+                                     (engravings(index).Y1 - engravings(index - 1).Y1) ^ 2)
+            Expect(Near(distance, pitch), "Graveerimissammude vahe")
+        Next
+        ViewMatchesDxf(manySteps.Pattern, "valtsitud-sammud")
+        Dim withoutMarking = netDxf.DxfDocument.Load(StepFlatExport.Export(manySteps.Pattern, folder, "ainult-kontuur", includeMarkings:=False))
+        Expect(withoutMarking.Entities.Lines.Count() = 0 AndAlso withoutMarking.Entities.Polylines2D.Count() = 1, "DXF ilma graveerimisjoonteta")
         Dim shallow = SheetMetalModel.FromStep(StepFile.Parse(SheetStep({50, 50}, {7.5}, 100, 3, 40)))
         Dim shallowProfile = Unfolder.TryProfile(shallow, reason, Function(angle, radius) 40)
         Dim shallowShop = StepBending.ShopPattern(shallow, rolledSetup, Nothing, Function(angle, radius) 40)

@@ -6,6 +6,7 @@ Namespace Bending
         Passed
         Blocked
         Incomplete
+        Alternative
     End Enum
 
     Public Enum SimulationState
@@ -36,6 +37,13 @@ Namespace Bending
 
         Public Function Calculating() As BendCheckStatus
             Return New BendCheckStatus With {.State = BendCheckState.Calculating, .Icon = "…", .Title = "Arvutan"}
+        End Function
+
+        Public Function WithAlternative(die As String, punch As String, fullyChecked As Boolean) As BendCheckStatus
+            Return New BendCheckStatus With {.State = BendCheckState.Alternative, .Icon = "⚠",
+                .Title = If(fullyChecked, "Sobib teiste tööriistadega", "Võimalik teise tööriistapaariga"),
+                .Detail = "(" & die.Trim() & " / " & punch.Trim() & ")" &
+                    If(fullyChecked, ".", " · teadaolevad piirid sobivad, kontroll osaline.")}
         End Function
 
         ' Pingi ja tööriistade keeld on tähtsam kui simulatsioon; teostamatu simulatsioon blokeerib; tegemata simulatsioon märgitakse otsuse juurde.

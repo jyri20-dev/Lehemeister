@@ -310,7 +310,16 @@ Partial Friend Class BendCheckForm
         resultText.Controls.Add(summaryVerdict) : resultText.Controls.Add(summaryFlat) : resultText.Controls.Add(summaryTools) : resultText.Controls.Add(machineLabel) : resultText.Controls.Add(simLabel)
         resultBar.Controls.Add(resultText, 0, 0)
         Dim resultActions As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.TopDown, .WrapContents = False}
-        resultActions.Controls.Add(exportButton) : resultActions.Controls.Add(exportInfo) : resultActions.Controls.Add(openFolderButton) : resultActions.Controls.Add(closeButton)
+        Dim toolActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Margin = New Padding(0)}
+        toolActions.Controls.Add(checkButton)
+        toolActions.Controls.Add(chooseToolsButton)
+        resultActions.Controls.Add(toolActions)
+        resultActions.Controls.Add(exportButton)
+        resultActions.Controls.Add(markingsBox)
+        resultActions.Controls.Add(exportInfo) : resultActions.Controls.Add(openFolderButton) : resultActions.Controls.Add(closeButton)
+        AddHandler checkButton.Click, Sub() CheckProduction()
+        AddHandler chooseToolsButton.Click, Sub() ChooseProductionTools()
+        AddHandler markingsBox.CheckedChanged, Sub() flatCanvas.ShowMarkings(markingsBox.Checked)
         resultBar.Controls.Add(resultActions, 1, 0)
         rightPanel.Controls.Add(resultBar, 0, 2)
         layout.Controls.Add(rightPanel, 1, 0)
@@ -564,12 +573,13 @@ Partial Friend Class BendCheckForm
 
     Private Sub ShowStatus(status As BendCheckStatus)
         UpdateDetailsToggle()
+        lastStatus = status
         summaryVerdict.Text = status.ToString()
         Select Case status.State
             Case BendCheckState.Passed
                 summaryVerdict.ForeColor = If(status.SimulationMissing, Color.FromArgb(120, 110, 0), Color.ForestGreen)
-            Case BendCheckState.Incomplete
-                summaryVerdict.ForeColor = Color.SaddleBrown
+            Case BendCheckState.Incomplete, BendCheckState.Alternative
+                summaryVerdict.ForeColor = Color.FromArgb(120, 110, 0)
             Case BendCheckState.Blocked
                 summaryVerdict.ForeColor = Color.Firebrick
             Case BendCheckState.NoInput
@@ -944,7 +954,10 @@ Partial Friend Class BendCheckForm
             FillProtocol(BendProtocol.Rows(current, setup, CDbl(partWidthBox.Value)))
             Simulate(setup)
             ShowStepProfilePattern(setup)
-            ShowSummary(setup, "PL = " & current.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm" & If(solvedText = "", "", "      " & solvedText), verdict.CanBend, verdict.Problems, verdict.IsComplete)
+            Dim displayedLength = If(stepShop IsNot Nothing AndAlso Not Double.IsNaN(stepShop.FlatLength), stepShop.FlatLength, current.FlatLength)
+            ShowSummary(setup, "PL = " & displayedLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm" & If(solvedText = "", "", "      " & solvedText),
+                If(stepShop Is Nothing, verdict.CanBend, stepShop.CanBend),
+                If(stepShop Is Nothing, verdict.Problems, stepShop.Problems), If(stepShop Is Nothing, verdict.IsComplete, stepShop.MachineCheckComplete))
             If projectionNotes.Count > 0 Then
                 ' Sirgelt mõõdetud äärte tegelik pikkus on näha kohe tööriistade real ja üksikasjades.
                 summaryTools.Text = String.Join("   ·   ", projectionNotes) & Environment.NewLine & summaryTools.Text
@@ -1154,13 +1167,7 @@ Partial Friend Class BendCheckForm
             radiusField.Text = radiusShown
             Return
         End If
-        If choice.DieChanged Then
-            Dim dieItem = dieBox.Items.OfType(Of DieChoice)().FirstOrDefault(Function(c) c.Tool.Name = choice.Die.Name)
-            If dieItem IsNot Nothing Then dieBox.SelectedItem = dieItem
-        End If
-        ' Tempel valitakse alati uuesti: matriitsi vahetus täidab templite loendi uuesti ja võib valiku muuta.
-        Dim punchItem = punchBox.Items.OfType(Of PunchChoice)().FirstOrDefault(Function(c) c.Tool.Name = choice.Punch.Name)
-        If punchItem IsNot Nothing Then punchBox.SelectedItem = punchItem
+        SelectTools(choice.Die, choice.Punch)
         Dim changes As New List(Of String)
         If choice.DieChanged Then changes.Add("matriits " & choice.Die.Name.Trim())
         If choice.PunchChanged Then changes.Add("tempel " & choice.Punch.Name.Trim())
@@ -1459,20 +1466,7 @@ Partial Friend Class BendCheckForm
             AddHandler table.CellDoubleClick, Sub() dialog.DialogResult = DialogResult.OK
             If dialog.ShowDialog(Me) <> DialogResult.OK OrElse table.CurrentRow Is Nothing Then Return
             Dim chosen = suggestions(table.CurrentRow.Index)
-            For Each item In dieBox.Items
-                Dim choice = TryCast(item, DieChoice)
-                If choice IsNot Nothing AndAlso choice.Tool Is chosen.Die Then
-                    dieBox.SelectedItem = choice
-                    Exit For
-                End If
-            Next
-            For Each item In punchBox.Items
-                Dim choice = TryCast(item, PunchChoice)
-                If choice IsNot Nothing AndAlso choice.Tool Is chosen.Punch Then
-                    punchBox.SelectedItem = choice
-                    Exit For
-                End If
-            Next
+            SelectTools(chosen.Die, chosen.Punch)
             RecalculateNow()
         End Using
     End Sub
@@ -1496,6 +1490,7 @@ Partial Friend Class BendCheckForm
         flangeGrid.Rows(1).Cells("Pikkus").Value = "100"
         partWidthBox.Value = 5000D
         RecalculateNow()
+        CheckProduction()
         If Not summaryVerdict.Text.Contains("Painutus blokeeritud") OrElse summaryVerdict.Width <= 0 Then problems.Add("Blokeeriv hoiatus ei ole nähtav (" & summaryVerdict.Text & ").")
         partWidthBox.Value = 100D
         RecalculateNow()
@@ -1537,6 +1532,7 @@ Partial Friend Class BendCheckForm
         Try
             CheckFlatDxfImport(problems)
             CheckTrayInMainWindow(problems)
+            CheckAlternativeSmoke(problems)
         Catch ex As Exception
             problems.Add("DXF-laotuse import: " & ex.Message)
         End Try
@@ -1688,6 +1684,11 @@ Partial Friend Class BendCheckForm
         Try
             stepShop = StepBending.ShopPattern(stepModel, setup, verified, RolledSteps())
             flatCanvas.DisplayPattern(stepShop.Pattern)
+            warningLabel.Text = String.Join(Environment.NewLine, stepShop.Problems.Select(Function(problem) "✖ " & problem).
+                Concat(stepShop.Notes.Concat(current.Warnings).Distinct().Select(Function(note) "⚠ " & note)))
+            machineLabel.Text = If(stepShop.MachineCheckComplete, "Pingi ja tööriistade kontroll", "Pingi kontroll osaline") &
+                If(Double.IsNaN(stepShop.MaxTons), "", " · suurim paine ≈ " & Fmt(stepShop.MaxTons) & " / " & Fmt(PressBrakeMachine.ForceLimit(setup.Machine)) & " t")
+            machineLabel.ForeColor = If(Not stepShop.CanBend, Color.Firebrick, If(stepShop.MachineCheckComplete, Color.ForestGreen, Color.SaddleBrown))
             stepExportButton.Enabled = True
         Catch ex As Exception
             stepShop = Nothing
@@ -1971,14 +1972,15 @@ Partial Friend Class BendCheckForm
                 lastFolder = dialog.SelectedPath
             End Using
             Using operation = Diagnostics.BeginOperation("Painde kontroll: DXF", "Kaust=" & lastFolder)
+                Dim includeMarkings = markingsBox.Checked
                 Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), If(stepName = "", "painutus", stepName), nameBox.Text)
                 Dim written As String
                 If useContour Then
-                    written = StepFlatExport.Export(contour, lastFolder, baseName)
+                    written = StepFlatExport.Export(contour, lastFolder, baseName, includeMarkings)
                     operation.Complete("Fail=" & written & Environment.NewLine & "Liik=" & If(isTray, "Karbi kontuur", "STEP-i tegelik kontuur") &
                         Environment.NewLine & "Painded=" & contour.BendLines.Count.ToString() & Environment.NewLine & "Mõõt=" & Fmt(contour.Width) & "x" & Fmt(contour.Height))
                 Else
-                    written = FlatPatternExport.Export(current, CDbl(partWidthBox.Value), lastFolder, baseName, currentSetup.Thickness)
+                    written = FlatPatternExport.Export(current, CDbl(partWidthBox.Value), lastFolder, baseName, currentSetup.Thickness, includeMarkings)
                     operation.Complete(String.Join(Environment.NewLine, New String() {
                         "Fail=" & written, "Liik=ristkülik mõõtudest", "Materjal=" & currentSetup.Material.Name, "Paksus=" & Fmt(currentSetup.Thickness), "Matriits=" & currentSetup.Die.Name, "Tempel=" & currentSetup.Punch.Name,
                         "Välismõõdud=" & String.Join("+", current.OuterSegments.Select(AddressOf Fmt)), "Pinnalaotus=" & Fmt(current.FlatLength),
@@ -2004,6 +2006,8 @@ Partial Friend Class BendCheckForm
             Dim rectanglePreview As New BendFlatCanvas With {.Dock = DockStyle.Fill}
             contourPreview.DisplayPattern(stepShop.Pattern)
             rectanglePreview.Display(current, CDbl(partWidthBox.Value))
+            contourPreview.ShowMarkings(markingsBox.Checked)
+            rectanglePreview.ShowMarkings(markingsBox.Checked)
             Dim saveChoice As New Button With {.Text = "Salvesta valitud", .AutoSize = True, .DialogResult = DialogResult.OK, .Tag = "primary"}
             Dim cancelChoice As New Button With {.Text = "Loobu", .AutoSize = True, .DialogResult = DialogResult.Cancel}
             Dim grid As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 3, .Padding = New Padding(14)}

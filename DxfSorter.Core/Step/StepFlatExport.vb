@@ -16,7 +16,7 @@ Namespace StepImport
             Return clean & "_" & pattern.Thickness.ToString("0.##", CultureInfo.InvariantCulture) & "mm_" & pattern.Width.ToString("0.##", CultureInfo.InvariantCulture) & "x" & pattern.Height.ToString("0.##", CultureInfo.InvariantCulture) & ".dxf"
         End Function
 
-        Public Function Export(pattern As FlatPattern, folder As String, baseName As String) As String
+        Public Function Export(pattern As FlatPattern, folder As String, baseName As String, Optional includeMarkings As Boolean = True) As String
             If pattern Is Nothing OrElse pattern.Contours.Count = 0 Then Throw New ArgumentException("Lahtilaotus puudub.")
             Directory.CreateDirectory(folder)
             Dim target = System.IO.Path.Combine(folder, FileNameFor(baseName, pattern))
@@ -39,7 +39,8 @@ Namespace StepImport
                 End If
                 count += 1
             Next
-            For Each line In pattern.BendLines
+            Dim markings = If(includeMarkings, pattern.MarkingLines, Array.Empty(Of FlatBendLine)())
+            For Each line In markings
                 document.Entities.Add(New Line(New Vector2(line.X1 - ox, line.Y1 - oy), New Vector2(line.X2 - ox, line.Y2 - oy)) With {.Layer = bend})
             Next
             ' Avalda DXF alles pärast seda, kui sama faili sisu saab uuesti avada.
@@ -51,7 +52,7 @@ Namespace StepImport
                     If Not document.Save(stream) Then Throw New IOException("DXF-i kirjutamine ebaõnnestus: " & target)
                 End Using
                 Dim reopened = DxfDocument.Load(temporary)
-                If reopened Is Nothing OrElse reopened.Entities.Lines.Count() <> pattern.BendLines.Count OrElse reopened.Entities.Polylines2D.Count() + reopened.Entities.Circles.Count() <> count Then
+                If reopened Is Nothing OrElse reopened.Entities.Lines.Count() <> markings.Count OrElse reopened.Entities.Polylines2D.Count() + reopened.Entities.Circles.Count() <> count Then
                     Throw New IOException("Kirjutatud DXF-i kontroll ebaõnnestus: " & target)
                 End If
                 File.Move(temporary, target)

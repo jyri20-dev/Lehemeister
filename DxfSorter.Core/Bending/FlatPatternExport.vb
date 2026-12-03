@@ -16,7 +16,7 @@ Namespace Bending
             Return clean & "_" & thickness.ToString("0.##", CultureInfo.InvariantCulture) & "mm_L" & flatLength.ToString("0.##", CultureInfo.InvariantCulture) & ".dxf"
         End Function
 
-        Public Function Export(result As FlatResult, partWidth As Double, folder As String, baseName As String, thickness As Double) As String
+        Public Function Export(result As FlatResult, partWidth As Double, folder As String, baseName As String, thickness As Double, Optional includeMarkings As Boolean = True) As String
             If result Is Nothing OrElse Not (result.FlatLength > 0) Then Throw New ArgumentException("Pinnalaotus puudub.")
             If Not (partWidth > 0) Then Throw New ArgumentException("Detaili laius peab olema positiivne.")
             Directory.CreateDirectory(folder)
@@ -31,14 +31,15 @@ Namespace Bending
                                               New Vector2() {New Vector2(l, partWidth), New Vector2(0, partWidth)}, New Vector2() {New Vector2(0, partWidth), New Vector2(0, 0)}}
                 document.Entities.Add(New Line(edge(0), edge(1)))
             Next
-            For Each x In result.BendLines
+            Dim markings = If(includeMarkings, result.BendLines, Array.Empty(Of Double)())
+            For Each x In markings
                 document.Entities.Add(New Line(New Vector2(x, 0), New Vector2(x, partWidth)) With {.Layer = bend})
             Next
             Using stream As New FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None)
                 If Not document.Save(stream) Then Throw New IOException("DXF-i kirjutamine ebaõnnestus: " & target)
             End Using
             Dim reopened = DxfDocument.Load(target)
-            If reopened Is Nothing OrElse reopened.Entities.Lines.Count() <> 4 + result.BendLines.Length Then
+            If reopened Is Nothing OrElse reopened.Entities.Lines.Count() <> 4 + markings.Length Then
                 File.Delete(target)
                 Throw New IOException("Kirjutatud DXF-i kontroll ebaõnnestus: " & target)
             End If

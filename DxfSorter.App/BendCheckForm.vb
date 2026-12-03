@@ -339,6 +339,9 @@ Partial Friend Class BendCheckForm
         settingsMenu.DropDownItems.Add(pressSettingsItem)
         settingsMenu.DropDownItems.Add(showHelpItem)
         AddHandler showHelpItem.CheckedChanged, Sub() UpdateHelpTexts()
+        settingsMenu.DropDownItems.Add(New ToolStripSeparator())
+        settingsMenu.DropDownItems.Add("Impordi Xpert 320 BySofti ZIP…", Nothing, Sub() ImportXpert320Package())
+        settingsMenu.DropDownItems.Add("Ekspordi Xpert 320 BySofti ZIP…", Nothing, Sub() ExportXpert320Package())
         helpStrip.Items.Add(settingsMenu)
         helpStrip.Items.Add(helpMenu)
         AddHandler dataFolderItem.Click, Sub() OpenDataFolder()
@@ -481,7 +484,10 @@ Partial Friend Class BendCheckForm
         AddHandler thicknessBox.TextChanged, Sub() ToolsChanged()
         AddHandler dieBox.SelectedIndexChanged, Sub() PunchesChanged()
         AddHandler punchBox.SelectedIndexChanged, Sub() Schedule()
-        AddHandler machineBox.SelectedIndexChanged, Sub() Schedule()
+        AddHandler machineBox.SelectedIndexChanged, Sub()
+                                                       If Not filling Then ApplyMachineData()
+                                                       Schedule()
+                                                   End Sub
         AddHandler radiusField.Leave, Sub() RadiusEdited()
         AddHandler radiusField.KeyDown, Sub(sender, e)
                                             If e.KeyCode = Keys.Enter Then
@@ -669,10 +675,11 @@ Partial Friend Class BendCheckForm
                 MessageBox.Show(Me, "Seadete fail on vigane. Avasin algseaded. Varasema seisu taastamiseks kasuta varukoopia avamise nuppu.",
                                 "Painutuse seaded", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             End Try
-            Using editor As New PressSettingsForm(userFolder, settings, CurrentSetupFromInputs())
+            Using editor As New PressSettingsForm(userFolder, settings, CurrentSetupFromInputs(), defaultBendData, xpert320Data)
                 If editor.ShowDialog(Me) <> DialogResult.OK Then Return
                 PressSettings.Active = editor.Settings
                 RefreshMachineChoices(selected)
+                ApplyMachineData()
                 If verified IsNot Nothing Then UpdateDataSources()
                 RecalculateNow()
                 Diagnostics.EventInfo("Painutuse seaded salvestatud", "Varukoopia=" & editor.BackupPath)
@@ -684,8 +691,10 @@ Partial Friend Class BendCheckForm
 
     Private Sub LoadData()
         Try
-            bystronic = BystronicData.LoadDefault(userFolder)
+            defaultBendData = BystronicData.LoadDefault(userFolder)
+            LoadInstalledXpert320()
             verified = VerifiedBends.Load(Path.Combine(userFolder, VerifiedBends.FileName))
+            ApplyMachineData()
             Diagnostics.EventInfo("Painde andmed", "Allikas=" & bystronic.Origin & "; materjale=" & bystronic.Materials.Count.ToString() & "; matriitse=" & bystronic.Dies.Count.ToString() & "; tempeid=" & bystronic.Punches.Count.ToString() & "; kinnitusi=" & verified.Records.Count.ToString() & If(bystronic.Problems.Count + verified.Problems.Count > 0, Environment.NewLine & String.Join(Environment.NewLine, bystronic.Problems.Concat(verified.Problems)), ""))
             If verified.Problems.Count > 0 Then Diagnostics.Warn("Painde kinnitused", VerifiedBends.FileName & ": " & verified.Problems.Count.ToString() & " rida jäeti vahele (" & verified.Problems(0) & ")", Path.Combine(userFolder, VerifiedBends.FileName))
             ' Painutajate reeglid (painutus_reeglid.csv: kasutaja kaust või reeglite_asukoht.txt) ja töökoja tööriistastatistika.
@@ -696,12 +705,6 @@ Partial Friend Class BendCheckForm
                 Diagnostics.Warn("Painutajate reeglid", ruleProblem, BendRules.Active.Origin)
             Next
             UpdateDataSources()
-            filling = True
-            materialBox.Items.Clear()
-            For Each material In bystronic.Materials : materialBox.Items.Add(material) : Next
-            filling = False
-            Dim preferred = bystronic.Material("S355MC")
-            materialBox.SelectedItem = If(preferred, If(bystronic.Materials.Count > 0, bystronic.Materials(0), Nothing))
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Painde andmete laadimine", ex, userFolder)
         End Try

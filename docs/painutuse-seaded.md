@@ -7,3 +7,11 @@ Pingi rida sobitatakse materjali, paksuse, V-ava, matriitsi ja templi raadiuse n
 **Lisa pink** loob eraldi profiili. Näiteks TRUMPF-i pingi puhul sisesta tootja, pingi kordumatu nimi ja selle pingi dokumentatsioonist pärit piirid. Olemasolevat nime kasutatakse kinnituste ja töökoja reeglite sidumiseks. Uue pingi kokkupõrkekontroll sõltub eraldi mudeli olemasolust. Tööriistade mõõdud tulevad programmi praegusest tööriistakogust.
 
 Seaded salvestatakse andmekausta faili `painutus_pingid.json`. Enne iga uuendust tehakse eelmisest seisust kuupäevaga varukoopia alamkausta `varukoopiad`. Esimese salvestuse varukoopia sisaldab programmi algseadeid. **Ava varukoopia…** laadib versiooni aknasse ülevaatamiseks. **Salvesta** taastab selle andmebaasis ja varundab vahetult enne taastamist kehtinud seisu. Need on kohalikud töökoja andmed.
+
+## Xpert 320 BySofti andmebaas
+
+**Seaded → Impordi Xpert 320 BySofti ZIP…** avab BySofti kaustadega ZIP-i ja salvestab selle kohalikuks lähtefailiks. Xpert 320 valikul kasutatakse selle paketi paindetabeleid, tööriistade mõõte ja kontuure. Uue paketi import varundab varasema lähtefaili alamkausta `varukoopiad`.
+
+Paindetabeli parandamiseks vali painutusaknas materjal ja paksus. Ava pingi paindetabel, vali **Lisa BySofti lähteread**, muuda soovitud mahaarvamist ja salvesta. **Seaded → Ekspordi Xpert 320 BySofti ZIP…** kirjutab eraldi ekspordifaili samade kaustade, failinimede ja BySofti failivorminguga. Rakendatakse olemasoleva võtmega käsitsi muudetud read. Kui mõnel käsitsi lisatud real puudub lähtefailis vaste, kuvab eksport selle teate enne sihtfaili muutmist. Muutmata ekspordi sisu on originaaliga baidi täpsusega sama.
+
+Programm loeb uuesti eksporditud faili. Füüsilise pingi importi tuleb eraldi kontrollida BySoftis või pingi juhtprogrammis.

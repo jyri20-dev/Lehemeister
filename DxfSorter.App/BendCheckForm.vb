@@ -64,7 +64,7 @@ Partial Friend Class BendCheckForm
     Private ReadOnly manualOnly As New List(Of Control)
     Private ReadOnly manualButton As New Button With {.Text = "Mõõdud", .AutoSize = True}
     Private ReadOnly sketchButton As New Button With {.Text = "✎ Joonista", .AutoSize = True}
-    Private ReadOnly sketchHint As New Label With {.Text = "Joonista profiil paremal. Mõõdu ja nurga muutmiseks tee lõigul topeltklõps. Lõpetamiseks vali 'Kanna tabelisse'.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted", .Visible = False}
+    Private ReadOnly sketchHint As New Label With {.Text = "Mõõdu ja nurga muutmiseks tee lõigul topeltklõps. Esc katkestab poolelioleva lõigu. Lõpetamiseks vali 'Kanna tabelisse'.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted", .Visible = False}
     Private ReadOnly view3dButton As New Button With {.Text = "3D", .AutoSize = True}
     Private ReadOnly viewSideButton As New Button With {.Text = "Külgvaade", .AutoSize = True}
     Private ReadOnly viewFlatButton As New Button With {.Text = "Lahtilaotus", .AutoSize = True}
@@ -1109,6 +1109,14 @@ Partial Friend Class BendCheckForm
         Return MyBase.ProcessCmdKey(msg, keyData)
     End Function
 
+    Protected Overrides Function ProcessDialogKey(keyData As Keys) As Boolean
+        If keyData = Keys.Escape AndAlso inputMode = "sketch" Then
+            sketchCanvas.CancelPendingSegment()
+            Return True
+        End If
+        Return MyBase.ProcessDialogKey(keyData)
+    End Function
+
     ' True = lõikelaual oli tabel ja see on käsitletud; False = tavaline kleepimine ühte lahtrisse.
     Private Function PasteRows() As Boolean
         Dim clip As String
@@ -1594,6 +1602,15 @@ Partial Friend Class BendCheckForm
             CheckPressSettingsEditor()
         Catch ex As Exception
             problems.Add("Painutuse seaded: " & ex.Message)
+        End Try
+        Try
+            sketchButton.PerformClick()
+            sketchCanvas.CheckEscapeSmoke(sketchButton)
+            If DialogResult <> DialogResult.None OrElse Not sketchCanvas.Visible Then problems.Add("Esc sulges joonistusvaate.")
+        Catch ex As InvalidOperationException
+            problems.Add(ex.Message)
+        Finally
+            SetInputMode("manual")
         End Try
         Try
             AppTheme.CheckButtonLayout(Me)

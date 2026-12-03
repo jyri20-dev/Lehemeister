@@ -68,6 +68,12 @@ Friend Class BendSketchCanvas
         UpdateSketch()
     End Sub
 
+    Public Sub CancelPendingSegment()
+        clickedSegment = -1
+        hoverActive = False
+        Invalidate()
+    End Sub
+
     Private Sub SaveUndo()
         undoHistory.Push(sketchPoints.ToArray())
     End Sub
@@ -261,14 +267,30 @@ Friend Class BendSketchCanvas
     End Function
 
     Protected Overrides Function IsInputKey(keyData As Keys) As Boolean
-        Return keyData = Keys.Enter OrElse keyData = Keys.Escape OrElse MyBase.IsInputKey(keyData)
+        Return keyData = Keys.Enter OrElse MyBase.IsInputKey(keyData)
     End Function
 
     Protected Overrides Sub OnKeyDown(e As KeyEventArgs)
         MyBase.OnKeyDown(e)
         If e.KeyCode = Keys.Enter AndAlso Flanges().Count >= 2 Then RaiseEvent Finished(Me, EventArgs.Empty)
-        If e.KeyCode = Keys.Escape Then Clear()
         If e.KeyCode = Keys.Back Then Undo()
+    End Sub
+
+    Friend Sub CheckEscapeSmoke(toolbarButton As Button)
+        OnMouseDown(New MouseEventArgs(MouseButtons.Left, 1, 30, 30, 0))
+        OnMouseDown(New MouseEventArgs(MouseButtons.Left, 1, 110, 30, 0))
+        Dim original = sketchPoints.ToArray()
+        If original.Length <> 2 Then Throw New InvalidOperationException("Esc testi jaoks ei tekkinud visandilõiku.")
+        Const keyDownMessage As Integer = &H100
+        For Each target As Control In New Control() {Me, toolbarButton}
+            OnMouseMove(New MouseEventArgs(MouseButtons.None, 0, 110, 90, 0))
+            target.Focus()
+            Dim escapeMessage = Message.Create(target.Handle, keyDownMessage, New IntPtr(CInt(Keys.Escape)), IntPtr.Zero)
+            If Not hoverActive OrElse Not target.PreProcessMessage(escapeMessage) OrElse hoverActive OrElse
+                Not sketchPoints.SequenceEqual(original) Then
+                Throw New InvalidOperationException("Esc ei katkestanud lõigu eelvaadet või muutis valmis joonist.")
+            End If
+        Next
     End Sub
 
     Protected Overrides Sub OnPaint(e As PaintEventArgs)

@@ -9,6 +9,8 @@ Friend Class PressSettingsForm
 
     Private ReadOnly folder As String
     Private ReadOnly initial As BendSetup
+    Private ReadOnly defaultData As BystronicData
+    Private ReadOnly xpert320Data As BystronicData
     Private ReadOnly machineList As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 270, .AccessibleName = "Painutuspink"}
     Private ReadOnly machineName As New TextBox With {.Width = 220}
     Private ReadOnly manufacturer As New TextBox With {.Width = 220}
@@ -25,10 +27,13 @@ Friend Class PressSettingsForm
     Public ReadOnly Property Settings As PressSettings
     Public Property BackupPath As String
 
-    Public Sub New(folder As String, settings As PressSettings, initial As BendSetup)
+    Public Sub New(folder As String, settings As PressSettings, initial As BendSetup,
+                   Optional defaultData As BystronicData = Nothing, Optional xpert320Data As BystronicData = Nothing)
         Me.folder = folder
         Me.Settings = settings
         Me.initial = initial
+        Me.defaultData = defaultData
+        Me.xpert320Data = xpert320Data
         stableNames = New HashSet(Of String)(settings.Machines.Select(Function(profile) profile.Name), StringComparer.OrdinalIgnoreCase)
 
         AppTheme.Initialize(Me)
@@ -160,7 +165,7 @@ Friend Class PressSettingsForm
         workingLength.Text = If(profile.WorkingLengthMm.HasValue, Number(profile.WorkingLengthMm.GetValueOrDefault()), "")
         note.Text = "Sisesta paindenurk sirgest, 90° tähendab täisnurka. " &
             If(profile.UsesBySoft, "Puuduva rea korral kasutatakse BySofti andmeid.", "Puuduva rea korral kuvatakse arvutuslik hinnang.")
-        importBySoft.Visible = profile.UsesBySoft AndAlso initial.Material IsNot Nothing AndAlso initial.Thickness > 0
+        importBySoft.Visible = profile.UsesBySoft AndAlso ReferenceMaterial(profile) IsNot Nothing AndAlso initial.Thickness > 0
         table.Rows.Clear()
         For Each entry In profile.Table
             Dim rowIndex = table.Rows.Add(entry.Material, Number(entry.Thickness), Number(entry.DieWidth), Number(entry.DieRadius),
@@ -225,10 +230,18 @@ Friend Class PressSettingsForm
     Private Sub CopyReferenceRows()
         If Not CommitCurrent() Then Return
         Dim profile = Settings.Machines(currentIndex)
-        Dim count = profile.CopyBySoftRows(initial.Material, initial.Thickness)
+        Dim material = ReferenceMaterial(profile)
+        If material Is Nothing Then Return
+        Dim count = profile.CopyBySoftRows(material, initial.Thickness)
         LoadMachine(currentIndex)
-        note.Text &= Environment.NewLine & initial.Material.Name & " " & Number(initial.Thickness) & " mm · lisatud ridu " & count.ToString()
+        note.Text &= Environment.NewLine & material.Name & " " & Number(initial.Thickness) & " mm · lisatud ridu " & count.ToString()
     End Sub
+
+    Private Function ReferenceMaterial(profile As PressProfile) As BendMaterial
+        Dim data = If(String.Equals(profile.Name, PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase),
+            If(xpert320Data, defaultData), defaultData)
+        Return If(data Is Nothing, initial.Material, data.Material(initial.Material?.Name))
+    End Function
 
     Private Sub SaveSettings()
         If Not CommitCurrent() Then Return

@@ -94,11 +94,11 @@ Namespace Bending
             Return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Painutus")
         End Function
 
-        Public Shared Function LoadDefault(userFolder As String) As BystronicData
+        Public Shared Function LoadDefault(userFolder As String, Optional machineData As BystronicData = Nothing) As BystronicData
             Dim custom = System.IO.Path.Combine(userFolder, FolderName)
             Dim builtIn = LoadEmbedded()
-            If Not Directory.Exists(custom) Then Return builtIn
             Try
+                If Not Directory.Exists(custom) Then Return WithMachineData(builtIn, machineData)
                 Dim localData = LoadFolder(custom)
                 builtIn.Problems.AddRange(localData.Problems)
                 If localData.Materials.Count + localData.Dies.Count + localData.Punches.Count > 0 Then
@@ -111,6 +111,18 @@ Namespace Bending
             Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
                 builtIn.Problems.Add(custom & ": " & ex.Message)
             End Try
+            Return WithMachineData(builtIn, machineData)
+        End Function
+
+        Private Shared Function WithMachineData(builtIn As BystronicData, machineData As BystronicData) As BystronicData
+            If machineData Is Nothing Then Return builtIn
+            OverlayByName(builtIn.Materials, machineData.Materials, Function(item) item.Name)
+            builtIn.Dies.Clear()
+            builtIn.Dies.AddRange(machineData.Dies)
+            builtIn.Punches.Clear()
+            builtIn.Punches.AddRange(machineData.Punches)
+            builtIn.Origin = machineData.Origin
+            builtIn.Finish()
             Return builtIn
         End Function
 
@@ -184,14 +196,14 @@ Namespace Bending
             End Using
         End Function
 
-        Private Shared Function Number(element As XElement, name As String) As Double
+        Friend Shared Function Number(element As XElement, name As String) As Double
             Dim attribute = element.Attribute(name)
             Dim value As Double
             If attribute Is Nothing OrElse Not Double.TryParse(attribute.Value, NumberStyles.Float, CultureInfo.InvariantCulture, value) OrElse Not Double.IsFinite(value) Then Return Double.NaN
             Return value
         End Function
 
-        Friend Sub Add(source As String, stream As Stream)
+        Friend Sub Add(source As String, stream As Stream, Optional includeCurveMaterial As Boolean = False)
             Try
                 Dim root = ReadBox(stream)
                 Select Case root.Name.LocalName
@@ -212,7 +224,7 @@ Namespace Bending
                             If material.Tables.Any(Function(t) Same(t.Thickness, item.Thickness) AndAlso Same(t.DieWidth, item.DieWidth) AndAlso Same(t.DieRadius, item.DieRadius) AndAlso Same(t.PunchRadius, item.PunchRadius)) Then Continue For
                             material.Tables.Add(item)
                         Next
-                        If material.Tables.Count > 0 Then Materials.Add(material)
+                        If material.Tables.Count > 0 OrElse (includeCurveMaterial AndAlso material.TensileStrength > 0) Then Materials.Add(material)
                     Case "LowerTool"
                         Dim width = Number(root, "OpeningWidth")
                         If width > 0 Then Dies.Add(New DieTool With {.Name = root.Attribute("Name")?.Value, .OpeningWidth = width, .OpeningRadius = If(Double.IsFinite(Number(root, "OpeningRadius")), Number(root, "OpeningRadius"), 0), .OpeningAngle = Number(root, "OpeningAngle"), .MaxLoad = Number(root, "MaxLoad"), .MinBendAngle = Number(root, "MinBendAngle")})
@@ -227,7 +239,7 @@ Namespace Bending
             End Try
         End Sub
 
-        Private Sub Finish()
+        Friend Sub Finish()
             Materials.Sort(Function(a, b) String.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase))
             Dies.Sort(Function(a, b) If(a.OpeningWidth = b.OpeningWidth, String.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase), a.OpeningWidth.CompareTo(b.OpeningWidth)))
             Punches.Sort(Function(a, b) If(a.Radius = b.Radius, String.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase), a.Radius.CompareTo(b.Radius)))

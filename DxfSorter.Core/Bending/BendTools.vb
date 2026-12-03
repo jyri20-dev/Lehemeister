@@ -195,7 +195,7 @@ Namespace Bending
             Return tools
         End Function
 
-        Private Sub Add(source As String, stream As Stream)
+        Friend Sub Add(source As String, stream As Stream)
             Try
                 Dim contour = ReadContour(BystronicData.ReadBox(stream))
                 If contour Is Nothing Then

@@ -15,6 +15,7 @@ Friend Module BendRegression
         Directory.CreateDirectory(folder)
         Try
             PressConfiguration()
+            BySoftRoundTrip()
             EmbeddedData()
             SyntheticTable()
             Verified()
@@ -104,6 +105,52 @@ Friend Module BendRegression
                 "Varukoopia taastub ka vigase andmefaili korral")
         Finally
             PressSettings.Active = original
+        End Try
+    End Sub
+
+    Private Sub BySoftRoundTrip()
+        Dim working = Path.Combine(folder, "bysoft-package")
+        Dim tableFile = WriteTable(working)
+        Dim source = Path.Combine(working, "source.zip")
+        Dim copied = Path.Combine(working, "copied.zip")
+        Dim exported = Path.Combine(working, "exported.zip")
+        Dim machineContents = "<BendingMachine Width=""4100"" />"
+        Using archive = ZipFile.Open(source, ZipArchiveMode.Create)
+            archive.CreateEntryFromFile(tableFile, "Database/Tables/TEST.bendingmaterialx")
+            For Each entry In New (Name As String, Xml As String)() {
+                ("Tools/test.lowertoolx", "<LowerTool Name=""Test V16"" OpeningWidth=""16"" OpeningRadius=""2"" />"),
+                ("Tools/test.uppertoolx", "<UpperTool Name=""Test P1"" Radius=""1"" />"),
+                ("Machine/test.bendingmachinex", machineContents)}
+                Using writer As New StreamWriter(archive.CreateEntry(entry.Name).Open())
+                    writer.Write(entry.Xml)
+                End Using
+            Next
+        End Using
+        Dim data = BySoftPackage.Install(source, working)
+        Dim active = Path.Combine(working, BySoftPackage.FileName)
+        Expect(BySoftPackage.Export(active, copied, Array.Empty(Of PressTable.Row)()) = 0 AndAlso
+            File.ReadAllBytes(source).SequenceEqual(File.ReadAllBytes(copied)), "Muutmata BySofti ZIP on baidi täpsusega sama")
+        Dim machine = PressSettings.CreateDefault().Find(PressBrakeMachine.Xpert320Name)
+        machine.CopyBySoftRows(data.Material("TEST"), 3)
+        Dim row = machine.Table.First(Function(r) r.Angle = 90 AndAlso r.PunchRadius = 1)
+        row.Deduction = 5.1
+        row.IsCustom = True
+        Expect(BySoftPackage.Export(active, exported, machine.Table) = 1, "BySofti eksport rakendab käsitsi muudetud rea")
+        Dim updated = BySoftPackage.Load(exported).Material("TEST").Tables.First(Function(t) t.Thickness = 3 AndAlso t.PunchRadius = 1).
+            Entries.Single(Function(entry) entry.Angle = 90)
+        Expect(Near(updated.DeltaX, 5.1) AndAlso Near(updated.MValue, 0.9), "Muudetud BySofti fail loetakse tagasi ja MValue järgib mahaarvamist")
+        Using archive = ZipFile.OpenRead(exported), reader As New StreamReader(archive.GetEntry("Machine/test.bendingmachinex").Open())
+            Expect(archive.Entries.Count = 4 AndAlso reader.ReadToEnd() = machineContents, "Originaalsed failinimed, kaustad ja muud failid säilivad")
+        End Using
+        BySoftPackage.Install(exported, working)
+        Dim backup = Directory.GetFiles(Path.Combine(working, PressSettings.BackupFolderName)).Single()
+        Expect(File.ReadAllBytes(backup).SequenceEqual(File.ReadAllBytes(source)), "BySofti andmebaasi uuendamine varundab eelmise ZIP-i")
+        row.Angle = 17
+        Try
+            BySoftPackage.Export(active, copied, machine.Table)
+            Throw New Exception("Puuduva BySofti reaga eksport läks läbi.")
+        Catch ex As InvalidDataException
+            Expect(File.ReadAllBytes(source).SequenceEqual(File.ReadAllBytes(copied)), "Ebaõnnestunud eksport jätab sihtfaili terveks")
         End Try
     End Sub
 
@@ -510,11 +557,11 @@ Friend Module BendRegression
         Next
         Expect(BendAdvisor.ForRadius(data, inox, 3, 0, die24, thinPunch) Is Nothing AndAlso BendAdvisor.ForRadius(Nothing, inox, 3, 5, die24, thinPunch) Is Nothing AndAlso Double.IsNaN(BendAdvisor.RadiusOf(inox, 3, Nothing, thinPunch)), "Raadius: vigane sisend")
         ' Akna seaded: edasi-tagasi ja vigane fail.
-        Dim window As New BendWindowSettings With {.Left = -1200, .Top = 40, .Width = 1440, .Height = 900, .Maximized = True, .SideBySide = False, .DetailsOpen = True, .LastFolder = "C:\Töö\DXF = proov", .Machine = "Xpert 150"}
+        Dim window As New BendWindowSettings With {.Left = -1200, .Top = 40, .Width = 1440, .Height = 900, .Maximized = True, .SideBySide = False, .DetailsOpen = True, .ShowHelpTexts = True, .LastFolder = "C:\Töö\DXF = proov", .Machine = "Xpert 150"}
         Dim back = BendWindowSettings.Parse(window.ToText())
-        Expect(back.Machine = "Xpert 150" AndAlso back.Left = -1200 AndAlso back.Top = 40 AndAlso back.Width = 1440 AndAlso back.Height = 900 AndAlso back.Maximized AndAlso Not back.SideBySide AndAlso back.DetailsOpen AndAlso back.LastFolder = window.LastFolder AndAlso back.HasBounds, "Akna seaded edasi-tagasi")
+        Expect(back.Machine = "Xpert 150" AndAlso back.Left = -1200 AndAlso back.Top = 40 AndAlso back.Width = 1440 AndAlso back.Height = 900 AndAlso back.Maximized AndAlso Not back.SideBySide AndAlso back.DetailsOpen AndAlso back.ShowHelpTexts AndAlso back.LastFolder = window.LastFolder AndAlso back.HasBounds, "Akna seaded edasi-tagasi")
         Dim broken = BendWindowSettings.Parse("width=abc" & vbLf & "jama" & vbLf & "=5")
-        Expect(Not broken.HasBounds AndAlso broken.SideBySide AndAlso broken.LastFolder = "", "Akna seaded: vigane fail annab vaikeväärtused")
+        Expect(Not broken.HasBounds AndAlso broken.SideBySide AndAlso Not broken.ShowHelpTexts AndAlso broken.LastFolder = "", "Akna seaded: vigane fail annab vaikeväärtused")
         Dim settingsFile = Path.Combine(folder, "aken", "painde-aken.txt")
         window.Save(settingsFile)
         Expect(BendWindowSettings.Load(settingsFile).Width = 1440 AndAlso Not BendWindowSettings.Load(Path.Combine(folder, "puudub.txt")).HasBounds, "Akna seaded failis")

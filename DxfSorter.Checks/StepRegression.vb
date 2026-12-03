@@ -471,6 +471,12 @@ Friend Module StepRegression
             engravings.Select(Function(line) line.StepNumber).SequenceEqual(Enumerable.Range(1, 31)) AndAlso
             engravings.All(Function(line) Near(line.Length, 40) AndAlso Near(line.Angle, 45 / 31)), "31 graveerimissammu")
         Dim pitch = manySteps.Pattern.BendLines(0).Allowance / 31
+        Dim reference = Unfolder.TryProfile(rolled, reason, Function(angle, radius) 31)
+        Expect(reference.BendReferences.Count = 31 AndAlso reference.BendReferences.All(
+            Function(item) engravings.Any(Function(mark) mark.BendIndex = item.BendIndex AndAlso mark.SourceStepNumber = item.SourceStep)),
+            "Valtsimise samm näitab sama painet kontuuris ja profiilis")
+        Expect(Near(manySteps.Bends(0).StepPitch, pitch) AndAlso manySteps.Bends(0).MinimumStepPitch > pitch AndAlso
+            Not manySteps.MachineCheckComplete AndAlso manySteps.Notes.Any(Function(note) note.Contains("toetuspiir")), "Tihe sammude vahe märgitakse osaliseks kontrolliks")
         For index = 1 To engravings.Count - 1
             Dim distance = Math.Sqrt((engravings(index).X1 - engravings(index - 1).X1) ^ 2 +
                                      (engravings(index).Y1 - engravings(index - 1).Y1) ^ 2)

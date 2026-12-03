@@ -90,6 +90,8 @@ Namespace Bending
         Public Property BodyHeight As Double
         ' Kontuuri laius ülaservas (templi saba) — pikendusosa joonistamiseks, kui Height on kontuurist suurem.
         Public Property TopWidth As Double
+        Friend Property UpperContact As SimPoint?
+        Friend Property LowerContact As SimPoint?
 
         Public Overrides Function ToString() As String
             Return Name
@@ -131,6 +133,9 @@ Namespace Bending
         Public Property OpeningRadius As Double
         Public Property OpeningAngle As Double
         Public Property PunchRadius As Double
+        Public Property Machine As BySoftMachineModel
+        Friend Property DieAdapter As SimPoint()
+        Friend Property AdapterSegments As SegmentSet
 
         Friend DieSegments As SegmentSet
         Friend PunchSegments As SegmentSet
@@ -145,6 +150,7 @@ Namespace Bending
         Public ReadOnly Property Dies As New List(Of ToolContour)
         Public ReadOnly Property Punches As New List(Of ToolContour)
         Public ReadOnly Property Problems As New List(Of String)
+        Public Property MachineModel As BySoftMachineModel
 
         Public Shared Function LoadEmbedded() As BendTools
             Dim tools As New BendTools
@@ -234,7 +240,7 @@ Namespace Bending
             If lower Is Nothing Then Throw New ArgumentException("Matriitsi '" & dieName & "' kontuuri ei leitud.")
             Dim upper = FindPunch(punchName)
             If upper Is Nothing Then Throw New ArgumentException("Templi '" & punchName & "' kontuuri ei leitud.")
-            Return Combine(lower, upper)
+            Return Combine(lower, upper, MachineModel)
         End Function
 
         ' Kui samanimeline kontuur tuli teisest allikast, peab see vastama arvutuses kasutatud tööriistade mõõtudele.
@@ -252,7 +258,7 @@ Namespace Bending
             Return tools
         End Function
 
-        Public Shared Function Combine(lower As ToolContour, upper As ToolContour) As BendToolSet
+        Public Shared Function Combine(lower As ToolContour, upper As ToolContour, Optional machine As BySoftMachineModel = Nothing) As BendToolSet
             If lower Is Nothing OrElse upper Is Nothing Then Throw New ArgumentNullException(If(lower Is Nothing, NameOf(lower), NameOf(upper)))
             Dim tools As New BendToolSet With {.Die = lower, .Punch = upper,
                 .OpeningWidth = If(lower.OpeningWidth > 0, lower.OpeningWidth, Math.Max(lower.MaxX - lower.MinX, 1) / 2),
@@ -287,6 +293,19 @@ Namespace Bending
             Else
                 tools.Ram = New SimPoint() {New SimPoint(-ramHalf, ramBottom), New SimPoint(ramHalf, ramBottom), New SimPoint(ramHalf, ramTop), New SimPoint(-ramHalf, ramTop), New SimPoint(-ramHalf, ramBottom)}
             End If
+            If machine IsNot Nothing AndAlso upper.UpperContact.HasValue AndAlso lower.LowerContact.HasValue Then
+                Dim dieContact = lower.LowerContact.Value, punchContact = upper.UpperContact.Value
+                ' Kõrgenduse puhul on Height kooste kõrgus, kontakti Y on tööriista oma.
+                Dim mountedY = -Math.Max(If(lower.Height > 0, lower.Height, -dieContact.Y), -dieContact.Y)
+                tools.Table = machine.Table.Select(Function(point) New SimPoint(point.X + dieContact.X, point.Y + mountedY)).ToArray()
+                tools.Ram = machine.Ram.Select(Function(point) New SimPoint(point.X + punchContact.X, point.Y + punchContact.Y)).ToArray()
+                tools.Machine = machine
+                If dieContact.Y - mountedY > 0.5 Then
+                    tools.DieAdapter = {New SimPoint(lower.MinX, mountedY), New SimPoint(lower.MaxX, mountedY),
+                        New SimPoint(lower.MaxX, dieContact.Y), New SimPoint(lower.MinX, dieContact.Y), New SimPoint(lower.MinX, mountedY)}
+                    tools.AdapterSegments = New SegmentSet(tools.DieAdapter)
+                End If
+            End If
             tools.DieSegments = New SegmentSet(lower.Points)
             tools.PunchSegments = New SegmentSet(upper.Points)
             tools.RamSegments = New SegmentSet(tools.Ram)
@@ -302,7 +321,7 @@ Namespace Bending
         End Function
 
         ' "x y" → punkt; False, kui ei ole kaks arvu.
-        Private Shared Function TryPair(text As String, ByRef x As Double, ByRef y As Double) As Boolean
+        Friend Shared Function TryPair(text As String, ByRef x As Double, ByRef y As Double) As Boolean
             Dim pieces = If(text, "").Split(New Char() {" "c, ";"c, ControlChars.Tab}, StringSplitOptions.RemoveEmptyEntries)
             Return pieces.Length >= 2 AndAlso Double.TryParse(pieces(0), NumberStyles.Float, CultureInfo.InvariantCulture, x) AndAlso Double.TryParse(pieces(1), NumberStyles.Float, CultureInfo.InvariantCulture, y) AndAlso
                 Double.IsFinite(x) AndAlso Double.IsFinite(y)
@@ -312,17 +331,7 @@ Namespace Bending
         Public Shared Function ReadContour(root As XElement) As ToolContour
             Dim isLower = root.Name.LocalName = "LowerTool"
             If Not isLower AndAlso root.Name.LocalName <> "UpperTool" Then Return Nothing
-            Dim contourElement = root.Elements().FirstOrDefault(Function(e) e.Name.LocalName = "Contour")
-            If contourElement Is Nothing Then Return Nothing
-            Dim xs As New List(Of Double), ys As New List(Of Double), bulges As New List(Of Double)
-            For Each vertex In contourElement.Descendants().Where(Function(e) e.Name.LocalName = "Vertex")
-                Dim x As Double, y As Double
-                If Not TryPair(vertex.Attribute("Location")?.Value, x, y) Then Throw New FormatException("vigane Vertex Location")
-                Dim bulge = Number(vertex, "Bulge")
-                xs.Add(x) : ys.Add(y) : bulges.Add(If(Double.IsFinite(bulge), bulge, 0))
-            Next
-            If xs.Count < 3 Then Return Nothing
-            Dim raw = Tessellate(xs, ys, bulges, PressBrakeMachine.ChordError)
+            Dim raw = ContourPoints(root)
             Dim minX = raw.Min(Function(p) p.X), maxX = raw.Max(Function(p) p.X), minY = raw.Min(Function(p) p.Y), maxY = raw.Max(Function(p) p.Y)
             ' Matriits: ülapind nulli; tempel: tipp nulli.
             Dim shift = If(isLower, -maxY, -minY)
@@ -334,17 +343,29 @@ Namespace Bending
                 .MinX = minX, .MaxX = maxX, .MinY = minY + shift, .MaxY = maxY + shift}
             ' Sulgemine täpselt.
             contour.Points(contour.Points.Length - 1) = contour.Points(0)
-            If isLower Then
-                Dim cx As Double, cy As Double
-                Dim contact = If(TryPair(root.Attribute("LowerContactPoint")?.Value, cx, cy), maxY - cy, Double.NaN)
-                ' Toetuspind peab jääma kontuuri sisse; muidu kogu kontuuri kõrgus.
-                contour.BodyHeight = If(contact > 1 AndAlso contact <= maxY - minY + 0.5, contact, maxY - minY)
-            Else
-                contour.BodyHeight = maxY - minY
-            End If
+            Dim cx As Double, cy As Double
+            If TryPair(root.Attribute("UpperContactPoint")?.Value, cx, cy) Then contour.UpperContact = New SimPoint(cx, cy + shift)
+            If TryPair(root.Attribute("LowerContactPoint")?.Value, cx, cy) Then contour.LowerContact = New SimPoint(cx, cy + shift)
+            Dim body = If(isLower AndAlso contour.LowerContact.HasValue, -contour.LowerContact.GetValueOrDefault().Y, Double.NaN)
+            contour.BodyHeight = If(body > 1 AndAlso body <= maxY - minY + 0.5, body, maxY - minY)
             Dim top = contour.Points.Where(Function(p) p.Y >= contour.MaxY - 1).ToList()
             contour.TopWidth = top.Max(Function(p) p.X) - top.Min(Function(p) p.X)
             Return contour
+        End Function
+
+        Friend Shared Function ContourPoints(root As XElement) As SimPoint()
+            Dim contour = root.Elements().FirstOrDefault(Function(e) e.Name.LocalName = "Contour")
+            Dim xs As New List(Of Double), ys As New List(Of Double), bulges As New List(Of Double)
+            If contour IsNot Nothing Then
+                For Each vertex In contour.Descendants().Where(Function(e) e.Name.LocalName = "Vertex")
+                    Dim x As Double, y As Double
+                    If Not TryPair(vertex.Attribute("Location")?.Value, x, y) Then Throw New FormatException("Vigane kontuuri tipp.")
+                    Dim bulge = Number(vertex, "Bulge")
+                    xs.Add(x) : ys.Add(y) : bulges.Add(If(Double.IsFinite(bulge), bulge, 0))
+                Next
+            End If
+            If xs.Count < 3 Then Throw New InvalidDataException("BySofti kontuuris peab olema vähemalt kolm tippu.")
+            Return Tessellate(xs, ys, bulges, PressBrakeMachine.ChordError)
         End Function
 
         ' Tipud + bulge'id → suletud murdjoon (esimene punkt korratakse lõpus). Kaare sammu nurk valitakse nii, et kõõlu viga ≤ maxError.

@@ -12,6 +12,7 @@ Namespace Bending
         Public Property Angle As Double
         Public Property DeltaX As Double
         Public Property MValue As Double
+        Public Property SpringBack As Double = Double.NaN
     End Class
 
     Public Class BendTableSet
@@ -41,6 +42,7 @@ Namespace Bending
     Public Class BendMaterial
         Public Property Name As String
         Public Property TensileStrength As Double
+        Public Property HasNativeSpringBack As Boolean
         Public Property Tables As New List(Of BendTableSet)
 
         Public Function Thicknesses() As List(Of Double)
@@ -208,13 +210,15 @@ Namespace Bending
                 Dim root = ReadBox(stream)
                 Select Case root.Name.LocalName
                     Case "BendingMaterial"
-                        Dim material As New BendMaterial With {.Name = If(root.Attribute("Name")?.Value, System.IO.Path.GetFileNameWithoutExtension(source)), .TensileStrength = Number(root, "TensileStrength")}
+                        Dim material As New BendMaterial With {.Name = If(root.Attribute("Name")?.Value, System.IO.Path.GetFileNameWithoutExtension(source)),
+                            .TensileStrength = Number(root, "TensileStrength"), .HasNativeSpringBack = includeCurveMaterial}
                         For Each table In root.Descendants().Where(Function(e) e.Name.LocalName = "BendingMaterialTable")
                             Dim item As New BendTableSet With {
                                 .Thickness = Number(table, "SheetThickness"), .DieWidth = Number(table, "DieOpeningWidth"),
                                 .DieRadius = Number(table, "DieOpeningRadius"), .PunchRadius = Number(table, "PunchRadius")}
                             For Each row In table.Descendants().Where(Function(e) e.Name.LocalName = "BendingMaterialTableEntry")
-                                Dim entry As New BendTableEntry With {.Angle = Number(row, "BendAngle"), .DeltaX = Number(row, "DeltaX"), .MValue = Number(row, "MValue")}
+                                Dim entry As New BendTableEntry With {.Angle = Number(row, "BendAngle"), .DeltaX = Number(row, "DeltaX"),
+                                    .MValue = Number(row, "MValue"), .SpringBack = Number(row, "SpringBack")}
                                 If Double.IsFinite(entry.Angle) AndAlso Double.IsFinite(entry.DeltaX) Then item.Entries.Add(entry)
                             Next
                             If Not (item.Thickness > 0) OrElse Not (item.DieWidth > 0) OrElse item.Entries.Count = 0 Then Continue For

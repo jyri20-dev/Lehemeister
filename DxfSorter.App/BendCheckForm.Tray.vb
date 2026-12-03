@@ -24,6 +24,9 @@ Partial Friend Class BendCheckForm
         Next
         trayGrid.Columns(0).ReadOnly = True
         trayInputs.Controls.Add(trayGrid)
+        AddHandler trayGrid.CurrentCellChanged, Sub()
+                                                    If Not filling AndAlso inputMode = "tray" Then HighlightCurrent()
+                                                End Sub
         AddHandler trayGrid.CellValueChanged, Sub(sender, e)
                                                  If filling OrElse inputMode <> "tray" OrElse e.RowIndex < 0 Then Return
                                                  dirty = True
@@ -104,6 +107,7 @@ Partial Friend Class BendCheckForm
 
     Private Sub RecalculateTray(setup As BendSetup)
         Dim primary = CalculateTraySection(0, setup), cross = CalculateTraySection(1, setup)
+        trayResults = {primary, cross}
         canvas3D.SetEmptyMessage(Nothing)
         canvas3D.SetLabels(Nothing, Nothing)
         canvas3D.Highlight(-1)
@@ -138,6 +142,7 @@ Partial Friend Class BendCheckForm
         ShowSummary(setup, flatText, problems.Count = 0, problems, False)
         simLabel.Visible = False
         ShowTrayFlat()
+        HighlightCurrent()
         exportButton.Enabled = trayPattern IsNot Nothing
         UpdateDetailsToggle()
     End Sub
@@ -187,6 +192,12 @@ Partial Friend Class BendCheckForm
                 Return
             End If
             AppTheme.CheckButtonLayout(Me)
+            ShowView("flat")
+            flatCanvas.CheckBendClick(trayPattern.BendLines(3), 3)
+            If trayGrid.CurrentCell?.RowIndex <> 1 OrElse trayGrid.CurrentCell?.ColumnIndex <> 5 OrElse flatCanvas.SelectedBend <> 3 Then
+                problems.Add("Karbi laotus ei valinud PL2 teist painet.")
+            End If
+            ShowView("3d")
             trayOriginal.Checked = True
             If Not flatCanvas.Visible Then problems.Add("Karbi algse DXF-i vaade ei avanenud.")
             trayOriginal.Checked = False

@@ -94,7 +94,8 @@ Partial Friend Class BendCheckForm
                 Return False
             End Try
             Dim plan = BendSimulation.FindOrder(answer, tools)
-            If plan.Feasible Then Return complete
+            If plan.Feasible Then Return complete AndAlso (xpert320Data Is Nothing OrElse bystronic IsNot xpert320Data) AndAlso
+                (stepModel Is Nothing OrElse stepConstantSection)
             If BendSimulation.RestsOnAssumptions(plan) Then Return False
             Return Nothing
         Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is FormatException OrElse

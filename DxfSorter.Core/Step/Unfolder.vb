@@ -75,6 +75,8 @@ Namespace StepImport
         Public Property Allowance As Double
         Public Property BendIndex As Integer
         Public Property StepNumber As Integer
+        ' Sammu järjenumber vaadatuna painde mudeli esimeselt küljelt.
+        Public Property SourceStepNumber As Integer
         Public Property IsRolled As Boolean
         Public ReadOnly Property Length As Double
             Get
@@ -117,6 +119,7 @@ Namespace StepImport
     ' Profiil painde kontrolli jaoks: ääred välismõõtudes (teravnurgani), paindenurk sirgest ja suund.
     Public Class SheetProfile
         Public ReadOnly Property Flanges As New List(Of BendFlange)
+        Public ReadOnly Property BendReferences As New List(Of (BendIndex As Integer, SourceStep As Integer))
         ' Detaili ulatus piki painde telge.
         Public Property Width As Double
         Public Property Thickness As Double
@@ -248,6 +251,10 @@ Namespace StepImport
                 Dim flange As New BendFlange With {.Length = length}
                 Dim steps = stepsOf(nextBend)
                 If nextBend IsNot Nothing Then
+                    Dim followsSource = nodeOfSide(nextBend.Sides(0)) Is current
+                    For k = 1 To steps
+                        profile.BendReferences.Add((nextBend.Index, If(steps = 1, 0, If(followsSource, k, steps + 1 - k))))
+                    Next
                     flange.BendAngle = nextBend.Angle / steps
                     flange.Up = nextBend.Up
                     If nextBend.Up Then ups += 1
@@ -502,7 +509,8 @@ Namespace StepImport
                 Dim first = strip.At(part.Min, fraction), second = strip.At(part.Max, fraction)
                 target.Add(New FlatBendLine With {.X1 = first.X, .Y1 = first.Y, .X2 = second.X, .Y2 = second.Y,
                     .Angle = strip.Bend.Angle / count, .Up = strip.Bend.Up, .Radius = strip.Bend.InnerRadius, .Allowance = strip.Allowance / count,
-                    .BendIndex = strip.Bend.Index, .IsRolled = strip.Bend.IsRolled, .StepNumber = number})
+                    .BendIndex = strip.Bend.Index, .IsRolled = strip.Bend.IsRolled, .StepNumber = number,
+                    .SourceStepNumber = If(count = 1, 0, If(strip.NearIndex = 0, number, count + 1 - number))})
             Next
         End Sub
 

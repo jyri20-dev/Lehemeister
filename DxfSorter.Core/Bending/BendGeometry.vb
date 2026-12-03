@@ -142,7 +142,7 @@ Namespace Bending
                                                          Dim y = -(point.X - origin.X) * sine + (point.Y - origin.Y) * cosine
                                                          Return If(firstAxis, New Vec3(x, y, point.Z), New Vec3(point.Z, y, secondSpan - x))
                                                      End Function).ToArray()
-                    mesh.Add(Quad(points(0), points(1), points(2), points(3), -1, -1))
+                    mesh.Add(Quad(points(0), points(1), points(2), points(3), -1, If(face.BendIndex < 0, -1, face.BendIndex + 2 * axis)))
                 Next
             Next
             Return mesh

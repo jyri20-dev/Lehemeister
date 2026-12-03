@@ -65,6 +65,13 @@ Namespace Bending
                 Validate(archive)
                 For Each entry In archive.Entries
                     Select Case IO.Path.GetExtension(entry.Name).ToLowerInvariant()
+                        Case ".bendingmachinex"
+                            If tools.MachineModel IsNot Nothing Then Throw New InvalidDataException("Vali ühe masina BySofti ZIP.")
+                            Try
+                                tools.MachineModel = BySoftMachineModel.Read(ReadNative(entry).Document.Root)
+                            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is FormatException OrElse TypeOf ex Is System.Xml.XmlException
+                                tools.Problems.Add(entry.Name & ": " & ex.Message)
+                            End Try
                         Case ".lowertoolx", ".uppertoolx"
                             Using stream = entry.Open()
                                 tools.Add(entry.Name, stream)

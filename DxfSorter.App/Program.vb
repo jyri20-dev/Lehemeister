@@ -58,12 +58,11 @@ Module Program
                 Return
             End If
             If bendSmoke Then
-                ' Painde kontrolli akna test kolme tekstisuurusega (100 %, 125 %, 150 %): käsitsi sisestus, vigane väärtus, blokeeriv hoiatus,
-                ' STEP-profiil (kui fail on antud) ja nuputekstide mahtumine. Skaleeringut matkitakse kirja suurusega, mitte Windowsi DPI-ga.
+                ' Painde kontrolli testi skaleeringut matkitakse kirja suurusega, mitte Windowsi DPI-ga.
                 If args.Length < 2 OrElse args.Length > 4 Then Throw New ArgumentException("--bend-smoke-test väljundkaust [profiil.step [plaat.step]]")
                 Directory.CreateDirectory(args(1))
                 Dim failures As New List(Of String)
-                For Each factor In New Single() {1.0F, 1.25F, 1.5F}
+                For Each factor In New Single() {1.0F, 1.25F, 1.5F, 2.0F}
                     Using bendWindow As New BendCheckForm()
                         If factor > 1 Then bendWindow.Font = New Font(bendWindow.Font.FontFamily, bendWindow.Font.Size * factor)
                         bendWindow.Show()
@@ -74,7 +73,7 @@ Module Program
                     End Using
                 Next
                 If failures.Count > 0 Then Throw New InvalidOperationException(String.Join(Environment.NewLine, failures))
-                File.WriteAllText(Path.Combine(args(1), "bend-ui-smoke-pass.txt"), "PASS: Painde kontrolli aken 100/125/150 %: käsitsi sisestus, vigane väärtus, blokeeriv hoiatus, tundmatu äär x, ühine STEP- ja DXF-import, Esc joonistamisel, vasaku paneeli paigutus ja abitekstid.")
+                File.WriteAllText(Path.Combine(args(1), "bend-ui-smoke-pass.txt"), "PASS: Painde kontrolli aken tekstisuurusega 100/125/150/200 %: sisend, piirangud, STEP/DXF-import, painde valik laotuselt, Esc, abitekstid ja kitsas aken.")
                 Environment.ExitCode = 0
                 Return
             End If

@@ -435,6 +435,7 @@ Partial Friend Class BendCheckForm
                                         selectedBendLabel.MaximumSize = New Size(Math.Max(1, viewArea.Width - 6), 0)
                                         UpdateViewArea()
                                     End Sub
+        AddHandler ClientSizeChanged, Sub() UpdateViewArea()
         AddHandler manualButton.Click, Sub()
                                            If inputMode = "tray" AndAlso Not ConfirmDiscard("Kas asendan karbi mõõtude sisestusega?") Then Return
                                            If inputMode = "tray" Then dirty = False
@@ -618,7 +619,12 @@ Partial Friend Class BendCheckForm
     Private Sub UpdateViewArea()
         If viewArea.ColumnStyles.Count < 2 Then Return
         Dim onlyFlat = currentView = "flat"
-        Dim compact = viewArea.Width < 700
+        Dim workspace = TryCast(viewArea.Parent?.Parent, TableLayoutPanel)
+        Dim available = viewArea.Width
+        If workspace IsNot Nothing Then
+            available = Math.Min(available, ClientSize.Width - workspace.Padding.Horizontal - CInt(workspace.ColumnStyles(0).Width) - 16)
+        End If
+        Dim compact = available < 700
         viewPicker.Visible = compact AndAlso currentView <> "sketch"
         compactActions.Visible = compact
         For Each viewButton In {view3dButton, viewFlatButton, viewSimButton, viewProtocolButton}
@@ -630,8 +636,8 @@ Partial Friend Class BendCheckForm
         For Each action In New Control() {chooseToolsButton, markingsBox, closeButton, summaryTools}
             action.Visible = Not compact
         Next
-        sideBySideBox.Visible = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso viewArea.Width >= 760
-        Dim both = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso sideBySideBox.Checked AndAlso viewArea.Width >= 760
+        sideBySideBox.Visible = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso available >= 760
+        Dim both = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso sideBySideBox.Checked AndAlso available >= 760
         Dim leftShare = If(onlyFlat, 0.0F, If(both, 55.0F, 100.0F))
         viewArea.SuspendLayout()
         Try
@@ -1728,7 +1734,9 @@ Partial Friend Class BendCheckForm
             Try
                 Size = New Size(Math.Max(MinimumSize.Width, 1000), Math.Max(MinimumSize.Height, 740))
                 ShowView("3d")
-                If Not viewPicker.Visible OrElse sideBySideBox.Visible OrElse flatCanvas.Visible Then problems.Add("Kitsas aken peab kuvama ühe detailivaate korraga.")
+                Application.DoEvents()
+                If Not viewPicker.Visible Then problems.Add("Kitsas aknas puudub vaate valik (aken " & ClientSize.Width.ToString() & ", vaade " & viewArea.Width.ToString() & ").")
+                If sideBySideBox.Visible OrElse flatCanvas.Visible Then problems.Add("Kitsas aken peab kuvama ühe detailivaate korraga.")
                 viewPicker.SelectedIndex = 2
                 SelectCompactView()
                 If Not flatCanvas.Visible OrElse canvas3D.Visible Then problems.Add("Kitsas aknas ei saanud laotuse vaadet valida.")

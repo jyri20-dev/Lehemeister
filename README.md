@@ -36,7 +36,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.6/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.7/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -446,6 +446,16 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 - Mõõdetud keskmine |viga| mm painde kohta (02.12.2026): tabel 0,27 (2 016 painet), tabel lähima tööriistaga 0,38 (583; siia kuulub ka sama templi raadiusega, kuid teise matriitsi õlaraadiusega tabel), interpoleeritud 0,04 (128), 90° reast mudel teistele nurkadele 0,23 (1 975), valem 0,27 (865). Kontroll kukub, kui mõne allika viga kasvab üle selle taseme või võrreldavaid painded jääb vähemaks. Kui tabel või valem paraneb, langeta tase failis `BySoftDeductionRegression.vb`.
 - Ka „tabel“ ei ole 0: ainult 69 painet 1 956-st 90° tabelipaindest langeb BySofti detailiga täpselt kokku. Detailis salvestatud mahaarvamine on detaili tegemise aja tabel või käsitsi muudetud väärtus (nt DD11 8 mm V50: detailides 14,00, tabelis 14,77).
 - Käivitamine: kontroll jookseb `DxfSorter.Checks` vaikimisi jooksus; eraldi `dotnet run --project DxfSorter.Checks -c Release -- --bysoft-checks`. Rea kaupa tulemus analüüsiks: `-- --bysoft-report C:\kontroll\bysoft_vs_programm.csv`.
+
+## Versioon 1.12.7: Painde kontroll — Xpert 150 pingi enda 90° tabel
+
+- Pingivalikul **Xpert 150** kasutab Painde kontroll 90° painde mahaarvamiseks pingi enda tabelit (Xpert 150 BOS-i painutusandmebaas `database_bey`), kui seal on täpselt sama materjali, paksuse, V, matriitsi õlaraadiuse ja templi raadiusega rida. Allikas on tabelis ja protokollis **„Xpert 150 pingi tabel“**; detailis on näha ka BySofti väärtus.
+- Fail `DxfSorter.Core/Bending/Press/xpert150_90.csv` (manustatud, `Bending/PressTable.vb`) sisaldab ainult 77 rida: 25 rida, mis erinevad BySofti tabelist (S355MC 12, AW5754 12, DD11 1), ja 52 rida, mida BySoftis ei ole (AW5754 44, S355MC 6, DC01 2). Ülejäänud 600 ühist 90° rida on pingis ja BySoftis samad (vahe alla 0,005 mm), nii et need jäävad BySofti tabelisse ja allikas „Bystronicu tabel“ on nende puhul õige.
+- S355MC: pingi tabel langeb kokku Xpert 320 pingiproovidega seal, kus BySoft erineb: 3 mm V16 r2/r1 **4,97** (BySoft 5,33), 4 mm V24 r3/r3 **6,80** (7,11), 8 mm V50 r5/r3 **14,77** (13,81).
+- Kinnitused on endiselt eespool: sama detaili kinnitus ja kinnituste mediaan (`kinnitatud.csv`) ning töökoja U-profiili reegel (`PL_U90_kinnitus`). Pingi tabelit näidatakse siis võrdlusväärtusena.
+- Pingi tabelis on ainult 90° read. Muu nurga jaoks jääb BySofti nurgatabel; 90° alus (k-tegur) tuleb pingi reast. Xpert 320 ja pingita valik töötavad nagu enne.
+- Välja jäävad pingi materjalid, mida programmis ei ole (St verzinkt, ALU35/50, S400–S500MC) ja S460MC, sest Domex 460 on BySoftis ainult üldkõver ilma tabelita.
+- Kontroll: `BendRegression.Xpert150PressTable` (150 → 4,97, 320 → 5,33, kõik 25 erinevat ja 52 puuduvat rida, kinnitus pingi tabelist eespool).
 
 ## Versioon 1.12.6: Painde kontroll — töökoja tööriistavalik ja painutajate reeglid failis
 

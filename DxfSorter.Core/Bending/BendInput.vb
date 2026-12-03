@@ -190,6 +190,18 @@ Namespace Bending
             Return "töökojas " & dieShare.ToString("0", CultureInfo.CurrentCulture) & " %" & If(pairShare > 0 AndAlso pairShare < dieShare - 0.5, " (paar " & pairShare.ToString("0", CultureInfo.CurrentCulture) & " %)", "") & "; "
         End Function
 
+        Public Function AlternativeSetups(data As BystronicData, selected As BendSetup) As IEnumerable(Of BendSetup)
+            Dim shop = ShopToolStats.Active
+            Dim target = PreferredOpening(selected.Material, selected.Thickness, selected.Machine)
+            Return From die In data.Dies
+                   From punch In data.Punches
+                   Where Not (die Is selected.Die AndAlso punch Is selected.Punch) AndAlso
+                       Not punch.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase)
+                   Order By shop.DieShare(selected.Material, selected.Thickness, die) Descending,
+                       shop.PairShare(selected.Material, selected.Thickness, die, punch) Descending, Math.Abs(die.OpeningWidth - target)
+                   Select New BendSetup With {.Material = selected.Material, .Thickness = selected.Thickness, .Machine = selected.Machine, .Die = die, .Punch = punch}
+        End Function
+
         Public Function Suggest(data As BystronicData, material As BendMaterial, thickness As Double, flanges As IList(Of BendFlange), mode As DimensionMode, bendLengthMm As Double, Optional maxCount As Integer = 8, Optional machine As String = "", Optional verified As VerifiedBends = Nothing) As List(Of ToolSuggestion)
             Dim found As New List(Of ToolSuggestion)
             If data Is Nothing OrElse material Is Nothing OrElse Not (thickness > 0) OrElse flanges Is Nothing OrElse flanges.Count < 2 OrElse maxCount <= 0 Then Return found

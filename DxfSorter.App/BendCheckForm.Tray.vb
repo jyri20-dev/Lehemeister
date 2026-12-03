@@ -119,23 +119,48 @@ Partial Friend Class BendCheckForm
         Dim flatText = "PL1 = " & primary.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm   ·   PL2 = " &
             cross.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm"
         resultLabel.Text = flatText
-        ShowSummary(setup, flatText, True, Nothing, False)
-        simLabel.Visible = False
         If traySource Is Nothing Then
             detailLabel.Text &= Environment.NewLine & "Karbi DXF-i salvestamiseks ava nurgavabastustega algne DXF-laotus."
         ElseIf primary.Angles.Concat(cross.Angles).Any(Function(angle) angle = 0) Then
             warningLabel.Text &= Environment.NewLine & "⚠ Selle DXF-i nurgavabastused on nelja paindega karbile. Sirge külje korral eksporti ei pakuta."
         Else
             Try
-                trayPattern = traySource.ResizeTrayPattern(primary, cross)
+                trayPattern = TrayExportPattern(primary, cross)
             Catch ex As InvalidDataException
                 warningLabel.Text &= Environment.NewLine & "⚠ " & ex.Message
             End Try
         End If
+        Dim checks = CheckTrayLimits(primary, cross, setup, trayPattern)
+        Dim problems = checks.SelectMany(Function(check) check.Problems).Distinct().ToList()
+        Dim findings = problems.Select(Function(problem) "✖ " & problem).
+            Concat(checks.SelectMany(Function(check) check.Notes).Distinct().Select(Function(note) "⚠ " & note))
+        warningLabel.Text = String.Join(Environment.NewLine, findings.Append(warningLabel.Text).Where(Function(line) line <> ""))
+        ShowSummary(setup, flatText, problems.Count = 0, problems, False)
+        simLabel.Visible = False
         ShowTrayFlat()
         exportButton.Enabled = trayPattern IsNot Nothing
         UpdateDetailsToggle()
     End Sub
+
+    Private Function TrayExportPattern(primary As FlatResult, cross As FlatResult) As FlatPattern
+        If traySource Is Nothing OrElse primary.Angles.Concat(cross.Angles).Any(Function(angle) angle = 0) Then Return Nothing
+        Return traySource.ResizeTrayPattern(primary, cross)
+    End Function
+
+    Private Shared Function CheckTrayLimits(primary As FlatResult, cross As FlatResult, setup As BendSetup, pattern As FlatPattern) As List(Of BendCalculator.MachineVerdict)
+        Dim checks As New List(Of BendCalculator.MachineVerdict)
+        For Each section In {primary, cross}
+            If Not section.Angles.Any(Function(angle) angle > 0) Then Continue For
+            Dim firstDirection = section Is primary
+            Dim other = If(firstDirection, cross, primary)
+            Dim length = other.OuterSegments(1)
+            If pattern IsNot Nothing Then
+                length = If(firstDirection, pattern.BendLines.Take(2), pattern.BendLines.Skip(2)).Max(Function(line) line.Length)
+            End If
+            checks.Add(BendCalculator.CheckMachine(section, setup, length))
+        Next
+        Return checks
+    End Function
 
     Private Sub ShowTrayFlat()
         If trayOriginal.Checked AndAlso traySource IsNot Nothing Then

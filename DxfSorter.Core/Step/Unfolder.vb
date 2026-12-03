@@ -74,6 +74,7 @@ Namespace StepImport
         ' Painderiba laius lahtilaotuses (neutraalkiu pikkus).
         Public Property Allowance As Double
         Public Property BendIndex As Integer
+        Public Property StepNumber As Integer
         Public Property IsRolled As Boolean
         Public ReadOnly Property Length As Double
             Get
@@ -88,6 +89,12 @@ Namespace StepImport
         Public ReadOnly Property Contours As New List(Of FlatLoop)
         Public ReadOnly Property Holes As New List(Of FlatLoop)
         Public ReadOnly Property BendLines As New List(Of FlatBendLine)
+        Friend Property StepMarkings As List(Of FlatBendLine)
+        Public ReadOnly Property MarkingLines As IReadOnlyList(Of FlatBendLine)
+            Get
+                Return If(StepMarkings, BendLines)
+            End Get
+        End Property
         Public ReadOnly Property Faces As New List(Of FlatFace)
         Public Property IsMerged As Boolean
         Public ReadOnly Property Warnings As New List(Of String)
@@ -327,10 +334,11 @@ Namespace StepImport
 
         ' Üldrežiim: äärte graaf laotatakse suurimast äärest alates tasapinnale. allowance(paindenurk °, siseraadius) = painderiba laius
         ' (neutraalkiu pikkus); töökoja mahaarvamise jaoks vt DeductionAllowance.
-        Public Function Unfold(model As SheetMetalModel, allowance As Func(Of Double, Double, Double)) As FlatPattern
+        Public Function Unfold(model As SheetMetalModel, allowance As Func(Of Double, Double, Double),
+                               Optional bendSteps As Func(Of Double, Double, Integer) = Nothing) As FlatPattern
             If model Is Nothing OrElse model.Flanges.Count = 0 Then Throw New SheetMetalException(SheetMetalFailure.NotSheetMetal, "Lehtdetailil ei ole ääri.")
             If allowance Is Nothing Then Throw New ArgumentNullException(NameOf(allowance))
-            Dim pattern As New FlatPattern With {.Thickness = model.Thickness}
+            Dim pattern As New FlatPattern With {.Thickness = model.Thickness, .StepMarkings = If(bendSteps Is Nothing, Nothing, New List(Of FlatBendLine))}
             pattern.Warnings.AddRange(model.Warnings)
             Dim root = model.Flanges.OrderByDescending(Function(f) f.Area).First()
             Dim placed As New Dictionary(Of SheetFlange, Placement)
@@ -399,11 +407,13 @@ Namespace StepImport
                     own.AddRange(AddFace(pattern, face, True, strip.Bend.Index, Function(use) StripSegments(use, current)))
                 Next
                 all.AddRange(own)
-                For Each part In MidLineParts(strip, own)
-                    Dim p1 = strip.At(part.Min, 0.5), p2 = strip.At(part.Max, 0.5)
-                    pattern.BendLines.Add(New FlatBendLine With {.X1 = p1.X, .Y1 = p1.Y, .X2 = p2.X, .Y2 = p2.Y, .Angle = strip.Bend.Angle, .Up = strip.Bend.Up, .Radius = strip.Bend.InnerRadius,
-                                          .Allowance = strip.Allowance, .BendIndex = strip.Bend.Index, .IsRolled = strip.Bend.IsRolled})
-                Next
+                AddBendLines(pattern.BendLines, strip, own, 0.5, 1, 0)
+                If bendSteps IsNot Nothing Then
+                    Dim count = If(strip.Bend.IsRolled, bendSteps(strip.Bend.Angle, strip.Bend.InnerRadius), 1)
+                    For index = 0 To count - 1
+                        AddBendLines(pattern.StepMarkings, strip, own, (index + 0.5) / count, count, index + 1)
+                    Next
+                End If
             Next
             ' Ühendamine: kahe laotatud tahu ühine serv jääb detaili sisse ja kaob; ülejäänud lõigud liidetakse kontuurideks.
             Dim loops = Stitch(all.Where(Function(s) Not (s.Edge.Faces.Count = 2 AndAlso placedFaces.Contains(s.Edge.Faces(0)) AndAlso placedFaces.Contains(s.Edge.Faces(1)))).ToList())
@@ -487,14 +497,23 @@ Namespace StepImport
             Return result
         End Function
 
+        Private Sub AddBendLines(target As List(Of FlatBendLine), strip As Strip, segments As List(Of Segment), fraction As Double, count As Integer, number As Integer)
+            For Each part In MidLineParts(strip, segments, fraction, count = 1)
+                Dim first = strip.At(part.Min, fraction), second = strip.At(part.Max, fraction)
+                target.Add(New FlatBendLine With {.X1 = first.X, .Y1 = first.Y, .X2 = second.X, .Y2 = second.Y,
+                    .Angle = strip.Bend.Angle / count, .Up = strip.Bend.Up, .Radius = strip.Bend.InnerRadius, .Allowance = strip.Allowance / count,
+                    .BendIndex = strip.Bend.Index, .IsRolled = strip.Bend.IsRolled, .StepNumber = number})
+            Next
+        End Sub
+
         ' Painde joone lõigud: riba keskjoon (pool nurka) seal, kus see on silindritahkude sees (väljalõiked ja avad jäävad vahele).
-        Private Function MidLineParts(strip As Strip, segments As List(Of Segment)) As List(Of (Min As Double, Max As Double))
+        Private Function MidLineParts(strip As Strip, segments As List(Of Segment), fraction As Double, allowFallback As Boolean) As List(Of (Min As Double, Max As Double))
             Dim result As New List(Of (Min As Double, Max As Double))
             If strip.Allowance > 0.000001 Then
                 Dim crossings As New List(Of Double)
                 For Each seg In segments
-                    Dim fa = ((seg.A.X - strip.Origin.X) * strip.Dx + (seg.A.Y - strip.Origin.Y) * strip.Dy) / strip.Allowance - 0.5
-                    Dim fb = ((seg.B.X - strip.Origin.X) * strip.Dx + (seg.B.Y - strip.Origin.Y) * strip.Dy) / strip.Allowance - 0.5
+                    Dim fa = ((seg.A.X - strip.Origin.X) * strip.Dx + (seg.A.Y - strip.Origin.Y) * strip.Dy) / strip.Allowance - fraction
+                    Dim fb = ((seg.B.X - strip.Origin.X) * strip.Dx + (seg.B.Y - strip.Origin.Y) * strip.Dy) / strip.Allowance - fraction
                     If (fa < 0) = (fb < 0) Then Continue For
                     Dim k = fa / (fa - fb)
                     Dim x = seg.A.X + (seg.B.X - seg.A.X) * k, y = seg.A.Y + (seg.B.Y - seg.A.Y) * k
@@ -512,7 +531,7 @@ Namespace StepImport
                     Return result
                 End If
             End If
-            result.AddRange(strip.Bend.Segments)
+            If allowFallback Then result.AddRange(strip.Bend.Segments)
             Return result
         End Function
 

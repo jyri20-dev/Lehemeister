@@ -1,0 +1,130 @@
+Imports System.Drawing
+Imports System.IO
+Imports System.Windows.Forms
+Imports DxfSorter.Bending
+Imports DxfSorter.StepImport
+
+Partial Friend Class BendCheckForm
+    Private ReadOnly checkButton As New Button With {.Text = "Kontrolli", .AutoSize = True}
+    Private ReadOnly markingsBox As New CheckBox With {.Text = "Graveerimisjooned DXF-is", .Checked = True, .AutoSize = True}
+    Private lastStatus As BendCheckStatus
+
+    Private Sub CheckProduction()
+        If inputMode = "tray" Then
+            If Not trayGrid.EndEdit() Then Return
+        ElseIf Not flangeGrid.EndEdit() Then
+            Return
+        End If
+        Cursor = Cursors.WaitCursor
+        Dim blocked As BendCheckStatus = Nothing
+        Try
+            RecalculateNow()
+            If lastStatus Is Nothing OrElse lastStatus.State <> BendCheckState.Blocked OrElse bystronic Is Nothing Then Return
+            blocked = lastStatus
+            Dim selected = CurrentSetupFromInputs()
+            Dim maxLength = BendRules.Active.EffectiveLengthLimit(selected.Machine)
+            If maxLength.HasValue AndAlso inputMode <> "tray" AndAlso
+                If(stepShop IsNot Nothing AndAlso stepShop.Bends.Count > 0, stepShop.Bends.Max(Function(bend) bend.WorkingSpan), CDbl(partWidthBox.Value)) > maxLength.Value Then Return
+
+            ShowStatus(New BendCheckStatus With {.State = BendCheckState.Calculating, .Icon = "…", .Title = "Kontrollin teisi tööriistu"})
+            summaryVerdict.Update()
+            For Each candidate In BendAdvisor.AlternativeSetups(bystronic, selected)
+                Dim suitability = CheckAlternative(candidate)
+                If Not suitability.HasValue Then Continue For
+                Dim alternative = BendStatus.WithAlternative(candidate.Die.Name, candidate.Punch.Name, suitability.Value)
+                ShowStatus(alternative)
+                Return
+            Next
+            ShowStatus(blocked)
+        Catch ex As Exception
+            If blocked IsNot Nothing Then ShowStatus(blocked)
+            Diagnostics.ShowError(Me, "Painde kontroll", ex)
+        Finally
+            Cursor = Cursors.Default
+        End Try
+    End Sub
+
+    ' Nothing = teadaolev takistus, False = teadaolevad piirid sobivad, True = ka simulatsioon läbitud.
+    Private Function CheckAlternative(setup As BendSetup) As Boolean?
+        Try
+            If inputMode = "tray" Then
+                Dim primary = CalculateTraySection(0, setup), cross = CalculateTraySection(1, setup)
+                Dim pattern = TrayExportPattern(primary, cross)
+                If CheckTrayLimits(primary, cross, setup, pattern).Any(Function(check) Not check.CanBend) Then Return Nothing
+                Return False
+            End If
+
+            Dim complete As Boolean
+            If stepModel IsNot Nothing Then
+                If stepShop Is Nothing Then Return Nothing
+                ' Enne tegeliku kontuuri arvutamist välista paarid, mis ületavad mõne tegeliku painde piire.
+                For Each bend In stepShop.Bends
+                    If bend.IsRolled AndAlso bend.Steps <= 1 Then Continue For
+                    Dim measured = StepBending.ProbeBend(setup, bend.Angle / bend.Steps, verified)
+                    If Not BendCalculator.CheckMachine(measured, setup, bend.Length, bend.WorkingSpan).CanBend Then Return Nothing
+                Next
+                Dim shop = StepBending.ShopPattern(stepModel, setup, verified, RolledSteps())
+                If Not shop.CanBend Then Return Nothing
+                complete = shop.MachineCheckComplete
+                If Not stepIsProfile OrElse stepRolledProfile Then Return False
+            End If
+
+            Dim mode = If(innerOption.Checked, DimensionMode.Inner, DimensionMode.Outer)
+            Dim flanges = ReadFlanges()
+            Dim unknown = UnknownRowIndex()
+            If unknown >= 0 Then
+                Dim total As Double
+                If Not BendInput.TryNumber(totalBox.Text, total) Then Return Nothing
+                flanges(unknown).Length = BendSolver.Solve(flanges, unknown, total, mode, setup, verified)
+            End If
+            If BendCalculator.Validate(flanges, setup) IsNot Nothing Then Return Nothing
+            Dim answer = BendCalculator.Calculate(flanges, mode, setup, verified)
+            If stepModel Is Nothing Then
+                Dim verdict = BendCalculator.CheckMachine(answer, setup, CDbl(partWidthBox.Value))
+                If Not verdict.CanBend Then Return Nothing
+                complete = verdict.IsComplete
+            End If
+            If PressBrakeMachine.IsXpert150(setup.Machine) OrElse answer.BendCount > BendSimulation.MaxBends Then Return False
+            If toolContours Is Nothing Then toolContours = BendTools.LoadDefault(userFolder)
+            If toolContours.FindDie(setup.Die.Name) Is Nothing OrElse toolContours.FindPunch(setup.Punch.Name) Is Nothing Then Return False
+            Dim tools As BendToolSet
+            Try
+                tools = toolContours.ToolSet(setup.Die, setup.Punch)
+            Catch ex As ArgumentException
+                Return False
+            End Try
+            Dim plan = BendSimulation.FindOrder(answer, tools)
+            If plan.Feasible Then Return complete
+            If BendSimulation.RestsOnAssumptions(plan) Then Return False
+            Return Nothing
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is FormatException OrElse
+            TypeOf ex Is InvalidDataException OrElse TypeOf ex Is SheetMetalException
+            Return Nothing
+        End Try
+    End Function
+    Private Sub CheckAlternativeSmoke(problems As List(Of String))
+        Dim savedMachine = machineBox.SelectedItem, savedMaterial = materialBox.SelectedItem
+        Dim savedThickness = thicknessBox.Text, savedLength = partWidthBox.Value
+        Try
+            SetInputMode("manual")
+            machineBox.SelectedItem = PressBrakeMachine.Xpert150Name
+            materialBox.SelectedItem = bystronic.Material("S355MC")
+            thicknessBox.Text = "8"
+            dieBox.SelectedItem = dieBox.Items.OfType(Of DieChoice)().First(Function(choice) choice.Tool.OpeningWidth = 6)
+            SetRows(New Double() {90, 90, 160, 90, 90})
+            partWidthBox.Value = 600
+            RecalculateNow()
+            If lastStatus.State <> BendCheckState.Blocked Then problems.Add("Kontrolli test: kitsas matriits ei põhjustanud jõupiiri ületust.")
+            CheckProduction()
+            If lastStatus.State <> BendCheckState.Alternative OrElse Not lastStatus.Detail.Contains(" / ") Then
+                problems.Add("Kontrolli test: sobiva alternatiivi tööriistu ei kuvatud (" & lastStatus.ToString() & ").")
+            End If
+        Finally
+            machineBox.SelectedItem = savedMachine
+            materialBox.SelectedItem = savedMaterial
+            thicknessBox.Text = savedThickness
+            partWidthBox.Value = savedLength
+            RecalculateNow()
+        End Try
+    End Sub
+End Class

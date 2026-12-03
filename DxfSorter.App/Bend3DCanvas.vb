@@ -251,6 +251,12 @@ Friend Class BendFlatCanvas
     Inherits Control
 
     Private shownResult As FlatResult
+    Private markingsVisible As Boolean = True
+
+    Public Sub ShowMarkings(value As Boolean)
+        markingsVisible = value
+        Invalidate()
+    End Sub
     Private shownPattern As FlatPattern
     Private patternCaption As String = "STEP-i lahtilaotus"
     Private directionUnknown As Boolean
@@ -259,7 +265,7 @@ Friend Class BendFlatCanvas
 
     Protected Overrides Sub OnMouseClick(e As MouseEventArgs)
         MyBase.OnMouseClick(e)
-        If shownResult Is Nothing OrElse (shownPattern IsNot Nothing AndAlso shownPattern.Contours.Count > 0) Then Return
+        If Not markingsVisible OrElse shownResult Is Nothing OrElse (shownPattern IsNot Nothing AndAlso shownPattern.Contours.Count > 0) Then Return
         ' Sama paigutus mis OnPaint-is.
         Dim flatLen = CSng(shownResult.FlatLength), stripW = CSng(Math.Max(stripWidthMm, 1))
         Dim areaW = ClientSize.Width - 40.0F, areaH = ClientSize.Height - 70.0F
@@ -300,12 +306,13 @@ Friend Class BendFlatCanvas
         Dim originX = shownPattern.MinX, originY = shownPattern.MinY
         Dim place As Func(Of Double, Double, PointF) = Function(x, y) New PointF(leftX + CSng(x - originX) * fit, bottomY - CSng(y - originY) * fit)
         Using outline As New Pen(Color.Black, 1.5F), upPen As New Pen(Color.Red, 2.0F), downPen As New Pen(Color.Blue, 1.5F) With {.DashStyle = DashStyle.Dash}, rolledPen As New Pen(Color.DarkOrange, 1.5F) With {.DashStyle = DashStyle.Dot}, unknownPen As New Pen(Color.ForestGreen, 1.5F), labelBrush As New SolidBrush(Color.Black)
-            g.DrawString(patternCaption & " " & shownPattern.Width.ToString("0.00", CultureInfo.CurrentCulture) & " × " & shownPattern.Height.ToString("0.00", CultureInfo.CurrentCulture) & " mm" & If(directionUnknown, " · roheline = paindejoon", " · punane = üles, sinine katkend = alla"), Font, labelBrush, 20, 8)
+            g.DrawString(patternCaption & " " & shownPattern.Width.ToString("0.00", CultureInfo.CurrentCulture) & " × " & shownPattern.Height.ToString("0.00", CultureInfo.CurrentCulture) & " mm" & If(directionUnknown, " · roheline = paindejoon", If(markingsVisible, " · punane = üles, sinine katkend = alla, oranž = valtsimissamm", "")), Font, labelBrush, 20, 8)
             For Each contour In shownPattern.Contours.Concat(shownPattern.Holes)
                 Dim points = contour.ToPoints(0.05).Select(Function(v) place(v.X, v.Y)).ToArray()
                 If points.Length >= 3 Then g.DrawPolygon(outline, points)
             Next
-            For Each line In shownPattern.BendLines
+            If Not markingsVisible AndAlso Not directionUnknown Then Return
+            For Each line In If(directionUnknown, shownPattern.BendLines.AsEnumerable(), shownPattern.MarkingLines)
                 g.DrawLine(If(directionUnknown, unknownPen, If(line.IsRolled, rolledPen, If(line.Up, upPen, downPen))), place(line.X1, line.Y1), place(line.X2, line.Y2))
             Next
         End Using
@@ -340,6 +347,7 @@ Friend Class BendFlatCanvas
         Using outline As New Pen(Color.Black, 1.5F), upPen As New Pen(Color.Red, 2.0F), downPen As New Pen(Color.Blue, 1.5F) With {.DashStyle = DashStyle.Dash}, pickPen As New Pen(Color.DarkOrange, 4.0F), labelBrush As New SolidBrush(Color.Black)
             g.DrawString("Pinnalaotus " & shownResult.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " × " & stripWidthMm.ToString("0.##", CultureInfo.CurrentCulture) & " mm    (punane = paine üles, sinine katkend = alla)", Font, labelBrush, 20, 8)
             g.DrawRectangle(outline, leftX, topY, flatLen * fit, stripW * fit)
+            If Not markingsVisible Then Return
             For i = 0 To shownResult.BendLines.Length - 1
                 Dim px = leftX + CSng(shownResult.BendLines(i)) * fit
                 If i = pickedBend Then g.DrawLine(pickPen, px, topY, px, topY + stripW * fit)

@@ -110,7 +110,7 @@ Namespace Bending
                 If Not Double.IsNaN(result.TonsPerMetre) Then row.RequiredTons = result.TonsPerMetre * bendLengthMm / 1000
                 If limit < Double.MaxValue Then row.LimitTonsPerMetre = limit
                 Dim sharpest = 180 - row.Angle
-                row.MachineCheckComplete = maxLength.HasValue AndAlso Not Double.IsNaN(row.RequiredTons)
+                row.MachineCheckComplete = maxLength.HasValue AndAlso Not Double.IsNaN(maxTons) AndAlso Not Double.IsNaN(row.RequiredTons)
                 row.Allowed = Not workshopBlocked AndAlso Not (row.RequiredTons > maxTons) AndAlso Not (row.TonsPerMetre > limit) AndAlso
                     (Not maxLength.HasValue OrElse bendLengthMm <= maxLength.GetValueOrDefault()) AndAlso
                     Not (setup.Die IsNot Nothing AndAlso setup.Die.MinBendAngle > 0 AndAlso sharpest < setup.Die.MinBendAngle - 0.01) AndAlso

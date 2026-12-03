@@ -22,8 +22,9 @@ Namespace Bending
         Public Const MachineName As String = "Bystronic Xpert 320"
         ' Töökoja painutuspingid. Sama tööriista ja tabeli juures võib tegelik pinnalaotus pingiti erineda, seepärast hoitakse
         ' operaatorite kinnitused pingi kaupa (VerifiedRecord.Machine). Piirid allpool on Xpert 320 omad.
+        Public Const Xpert320Name As String = "Xpert 320"
         Public Const Xpert150Name As String = "Xpert 150"
-        Public Shared ReadOnly MachineNames As String() = {"Xpert 320", Xpert150Name}
+        Public Shared ReadOnly MachineNames As String() = {Xpert320Name, Xpert150Name}
         Public Const TonnageTons As Double = 320
         Public Const WorkingLength As Double = 4100
 
@@ -32,12 +33,20 @@ Namespace Bending
         End Function
 
         Public Shared Function ForceLimit(machine As String) As Double
-            Return If(IsXpert150(machine), 150, TonnageTons)
+            Dim profile = PressSettings.Active.Find(machine)
+            Return If(profile Is Nothing, Double.NaN, profile.ForceTons)
         End Function
 
         Public Shared Function LengthLimit(machine As String) As Double?
-            If IsXpert150(machine) Then Return Nothing
-            Return WorkingLength
+            Return PressSettings.Active.Find(machine)?.WorkingLengthMm
+        End Function
+
+        Public Shared Function SupportsSimulation(machine As String) As Boolean
+            Return UsesBySoft(machine) AndAlso (String.IsNullOrWhiteSpace(machine) OrElse String.Equals(machine.Trim(), Xpert320Name, StringComparison.OrdinalIgnoreCase))
+        End Function
+
+        Public Shared Function UsesBySoft(machine As String) As Boolean
+            Return If(PressSettings.Active.Find(machine)?.UsesBySoft, False)
         End Function
 
         ' Y-telje käik (mm).

@@ -92,7 +92,7 @@ Namespace Bending
                 Case BendSource.GeometricModel : Return "arvutatud 90° tabelireast"
                 Case BendSource.VerifiedCorrected : Return "arvutatud kinnituste järgi"
                 Case BendSource.WorkshopProfile : Return "töökojas mõõdetud U-profiil"
-                Case BendSource.PressTable : Return "Xpert 150 pingi tabel"
+                Case BendSource.PressTable : Return "Pingi paindetabel"
                 Case Else : Return "valem"
             End Select
         End Function
@@ -182,14 +182,14 @@ Namespace Bending
         ' (sama materjal, t, V, matriitsi ja templi raadius) BySofti reast eespool; BySofti täpne tabel jääb teiste nurkade jaoks alles.
         Public Function TableDeduction(setup As BendSetup, warnings As List(Of String)) As BendValue
             Dim bySoftWarnings As New List(Of String)
-            Dim bySoft = BySoftTableDeduction(setup, bySoftWarnings)
+            Dim bySoft = If(PressBrakeMachine.UsesBySoft(setup.Machine), BySoftTableDeduction(setup, bySoftWarnings), Nothing)
             Dim press = PressTable.Find(setup.Machine, setup.Material.Name, setup.Thickness, setup.Die.OpeningWidth, setup.Die.OpeningRadius, setup.Punch.Radius)
             If press Is Nothing Then
                 warnings.AddRange(bySoftWarnings)
                 Return bySoft
             End If
             Dim sameKey = bySoft IsNot Nothing AndAlso bySoft.Source = BendSource.TableExact
-            Dim detail = setup.Material.Name & " " & press.ToString() & If(sameKey, " (BySoft " & Fmt(bySoft.Deduction) & ")", " (BySoftis täpset tabelit ei ole)")
+            Dim detail = If(String.IsNullOrWhiteSpace(setup.Machine), PressBrakeMachine.Xpert320Name, setup.Machine) & " · " & setup.Material.Name & " " & press.ToString() & If(sameKey, " (BySoft " & Fmt(bySoft.Deduction) & ")", "")
             Return New BendValue With {.Deduction = press.Deduction, .Source = BendSource.PressTable, .Detail = detail, .TableSet = If(sameKey, bySoft.TableSet, Nothing)}
         End Function
 
@@ -296,10 +296,14 @@ Namespace Bending
             Dim span = If(Double.IsNaN(workingSpanMm), bendLengthMm, workingSpanMm)
             If Not maxLength.HasValue Then
                 verdict.IsComplete = False
-                verdict.Notes.Add("Xpert 150 tegelik tööpikkus on seadistamata. Painde pikkust ei kontrollitud.")
+                verdict.Notes.Add("Valitud pingi tööpikkus on seadistamata. Painde pikkust ei kontrollitud.")
             ElseIf span > maxLength.Value Then
                 verdict.CanBend = False
                 verdict.Problems.Add("Painde pikkus " & Fmt(span) & " mm on suurem kui pingi tööpikkus " & Fmt(maxLength.Value) & " mm (" & Fmt(span - maxLength.Value) & " mm üle).")
+            End If
+            If Double.IsNaN(maxTons) Then
+                verdict.IsComplete = False
+                verdict.Notes.Add("Valitud pingi jõupiir puudub.")
             End If
             If Double.IsNaN(result.TonsPerMetre) Then
                 verdict.IsComplete = False
@@ -427,7 +431,9 @@ Namespace Bending
             If base Is Nothing Then
                 Dim thicknesses = setup.Material.Tables.Where(Function(x) BystronicData.Same(x.DieWidth, v)).Select(Function(x) x.Thickness).Distinct().OrderBy(Function(x) x).ToList()
                 base = New BendValue With {.Deduction = ModelDeduction(90, ri, familyK, t), .Source = BendSource.Formula, .Detail = "ri " & Fmt(ri) & ", k " & familyK.ToString("0.00", CultureInfo.CurrentCulture)}
-                If setup.Material.Tables.Count = 0 Then
+                If Not PressBrakeMachine.UsesBySoft(setup.Machine) Then
+                    tableWarnings.Add("Valitud pingi paindetabelis puudub sobiv rida. Pinnalaotus on arvutuslik hinnang.")
+                ElseIf setup.Material.Tables.Count = 0 Then
                     base.Detail = "BySofti üldkõver, " & base.Detail
                     tableWarnings.Add(setup.Material.Name & " on BySofti üldkõver ilma tabelita: arvutatud valemiga, mis kordab BySofti programme (90° juures tüüpiline vahe 0,15 mm, suurim umbes 1–2 mm paksul lehel).")
                 Else
@@ -452,7 +458,7 @@ Namespace Bending
             result.InnerRadius = ri : result.KFactor = k90
             ' Tabel, millel 90° rida puudub (nt ainult rullimise nurgad), kõlbab siiski teiste nurkade jaoks.
             Dim angleSet = tableSet
-            If angleSet Is Nothing Then angleSet = setup.Material.Tables.Where(Function(x) BystronicData.Same(x.Thickness, t, 0.001) AndAlso BystronicData.Same(x.DieWidth, v) AndAlso BystronicData.Same(x.PunchRadius, rp)).OrderBy(Function(x) Math.Abs(x.DieRadius - setup.Die.OpeningRadius)).FirstOrDefault()
+            If angleSet Is Nothing AndAlso PressBrakeMachine.UsesBySoft(setup.Machine) Then angleSet = setup.Material.Tables.Where(Function(x) BystronicData.Same(x.Thickness, t, 0.001) AndAlso BystronicData.Same(x.DieWidth, v) AndAlso BystronicData.Same(x.PunchRadius, rp)).OrderBy(Function(x) Math.Abs(x.DieRadius - setup.Die.OpeningRadius)).FirstOrDefault()
             Dim angleSetNearTool = tableSet Is Nothing AndAlso angleSet IsNot Nothing AndAlso Not BystronicData.Same(angleSet.DieRadius, setup.Die.OpeningRadius)
             ' Operaatorite 90° kinnitused: 90° paindele otse, muule nurgale täpsustatud k-teguriga.
             Dim derived = If(verified Is Nothing, Nothing, verified.DerivedDeduction(setup))
@@ -460,12 +466,17 @@ Namespace Bending
             Dim kVerifiedUsable = kVerified >= 0.2 AndAlso kVerified <= 0.6
             Dim tableValues(n - 1) As BendValue, bends(n - 1) As BendValue
             Dim angleWarnings As New List(Of String)
+            Dim hasCustomSetting = False
             For i = 0 To n - 1
                 Dim beta = angles(i)
                 Dim straight = Math.Abs(beta - 90) < 0.001
                 Dim tableValue As BendValue
+                Dim press = PressTable.Find(setup.Machine, setup.Material.Name, t, v, setup.Die.OpeningRadius, rp, beta)
                 If straight Then
                     tableValue = New BendValue With {.Deduction = base.Deduction, .Source = base.Source, .Detail = base.Detail, .TableSet = tableSet}
+                ElseIf press IsNot Nothing Then
+                    tableValue = New BendValue With {.Deduction = press.Deduction, .Source = BendSource.PressTable,
+                        .Detail = setup.Machine & " · " & press.ToString() & " · " & Fmt(beta) & "°"}
                 Else
                     Dim label = "Paine " & (i + 1).ToString(CultureInfo.InvariantCulture)
                     Dim exactRow = False
@@ -486,7 +497,9 @@ Namespace Bending
                 tableValue.BendAngle = beta
                 tableValues(i) = tableValue
                 Dim chosen = tableValue
-                If derived IsNot Nothing Then
+                Dim custom = press IsNot Nothing AndAlso press.IsCustom
+                hasCustomSetting = hasCustomSetting OrElse custom
+                If derived IsNot Nothing AndAlso Not custom Then
                     If straight Then
                         chosen = New BendValue With {.Deduction = derived.Deduction, .Source = BendSource.VerifiedRecords, .Detail = derived.Detail, .BendAngle = beta}
                     ElseIf kVerifiedUsable Then
@@ -513,7 +526,7 @@ Namespace Bending
                     Next
                 End If
             End If
-            If result.VerifiedMatch Is Nothing AndAlso derived Is Nothing Then
+            If result.VerifiedMatch Is Nothing AndAlso derived Is Nothing AndAlso Not hasCustomSetting Then
                 Dim calibration = BendRules.Active.SymmetricU90Deduction(setup, result)
                 If calibration IsNot Nothing Then
                     Dim detail = If(String.IsNullOrWhiteSpace(calibration.Note), "Kaks 90° painet", calibration.Note)

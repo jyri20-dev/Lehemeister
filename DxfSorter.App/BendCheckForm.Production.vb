@@ -119,6 +119,20 @@ Partial Friend Class BendCheckForm
             If lastStatus.State <> BendCheckState.Alternative OrElse Not lastStatus.Detail.Contains(" / ") Then
                 problems.Add("Kontrolli test: sobiva alternatiivi tööriistu ei kuvatud (" & lastStatus.ToString() & ").")
             End If
+            Dim blockedSetup = CurrentSetupFromInputs()
+            Dim wantedRadius = BendAdvisor.RadiusOf(blockedSetup.Material, blockedSetup.Thickness, blockedSetup.Die, blockedSetup.Punch, blockedSetup.Machine)
+            Dim nearest = FindToolsForRadius(wantedRadius, blockedSetup)
+            If nearest.Pair Is Nothing OrElse nearest.Pair.Die Is blockedSetup.Die Then
+                problems.Add("Raadiuse järgi valik ei välistanud ülekoormatud matriitsi.")
+            Else
+                SelectTools(nearest.Pair.Die, nearest.Pair.Punch)
+                RecalculateNow()
+                Dim applied = CurrentSetupFromInputs()
+                If applied.Die IsNot nearest.Pair.Die OrElse applied.Punch IsNot nearest.Pair.Punch OrElse
+                    lastStatus.State = BendCheckState.Blocked OrElse current Is Nothing OrElse Math.Abs(current.InnerRadius - nearest.Pair.Radius) > 0.001 Then
+                    problems.Add("Raadiuse järgi valitud paari ei rakendatud õigesti.")
+                End If
+            End If
         Finally
             machineBox.SelectedItem = savedMachine
             materialBox.SelectedItem = savedMaterial

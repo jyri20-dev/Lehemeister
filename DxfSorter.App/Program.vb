@@ -122,8 +122,8 @@ Public Class MainForm
     Private ReadOnly confirmButton As New Button With {.Text = "Kinnita detailid", .AutoSize = True, .Enabled = False}
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
     Private ReadOnly open As New Button With {.Text = "Ava fail…", .AutoSize = True}
-    Private ReadOnly cleanerButton As New Button With {.Text = "Puhasta joonis", .AutoSize = True}
-    Private ReadOnly bendButton As New Button With {.Text = "Kontrolli painet", .AutoSize = True}
+    Private ReadOnly cleanerButton As New Button With {.Text = "Jooniste puhastaja", .AutoSize = True}
+    Private ReadOnly bendButton As New Button With {.Text = "Painutus", .AutoSize = True}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     Public Sub New()

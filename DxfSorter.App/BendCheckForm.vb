@@ -310,11 +310,15 @@ Partial Friend Class BendCheckForm
         resultText.Controls.Add(summaryVerdict) : resultText.Controls.Add(summaryFlat) : resultText.Controls.Add(summaryTools) : resultText.Controls.Add(machineLabel) : resultText.Controls.Add(simLabel)
         resultBar.Controls.Add(resultText, 0, 0)
         Dim resultActions As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.TopDown, .WrapContents = False}
-        resultActions.Controls.Add(checkButton)
+        Dim toolActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Margin = New Padding(0)}
+        toolActions.Controls.Add(checkButton)
+        toolActions.Controls.Add(chooseToolsButton)
+        resultActions.Controls.Add(toolActions)
         resultActions.Controls.Add(exportButton)
         resultActions.Controls.Add(markingsBox)
         resultActions.Controls.Add(exportInfo) : resultActions.Controls.Add(openFolderButton) : resultActions.Controls.Add(closeButton)
         AddHandler checkButton.Click, Sub() CheckProduction()
+        AddHandler chooseToolsButton.Click, Sub() ChooseProductionTools()
         AddHandler markingsBox.CheckedChanged, Sub() flatCanvas.ShowMarkings(markingsBox.Checked)
         resultBar.Controls.Add(resultActions, 1, 0)
         rightPanel.Controls.Add(resultBar, 0, 2)
@@ -1163,13 +1167,7 @@ Partial Friend Class BendCheckForm
             radiusField.Text = radiusShown
             Return
         End If
-        If choice.DieChanged Then
-            Dim dieItem = dieBox.Items.OfType(Of DieChoice)().FirstOrDefault(Function(c) c.Tool.Name = choice.Die.Name)
-            If dieItem IsNot Nothing Then dieBox.SelectedItem = dieItem
-        End If
-        ' Tempel valitakse alati uuesti: matriitsi vahetus täidab templite loendi uuesti ja võib valiku muuta.
-        Dim punchItem = punchBox.Items.OfType(Of PunchChoice)().FirstOrDefault(Function(c) c.Tool.Name = choice.Punch.Name)
-        If punchItem IsNot Nothing Then punchBox.SelectedItem = punchItem
+        SelectTools(choice.Die, choice.Punch)
         Dim changes As New List(Of String)
         If choice.DieChanged Then changes.Add("matriits " & choice.Die.Name.Trim())
         If choice.PunchChanged Then changes.Add("tempel " & choice.Punch.Name.Trim())
@@ -1468,20 +1466,7 @@ Partial Friend Class BendCheckForm
             AddHandler table.CellDoubleClick, Sub() dialog.DialogResult = DialogResult.OK
             If dialog.ShowDialog(Me) <> DialogResult.OK OrElse table.CurrentRow Is Nothing Then Return
             Dim chosen = suggestions(table.CurrentRow.Index)
-            For Each item In dieBox.Items
-                Dim choice = TryCast(item, DieChoice)
-                If choice IsNot Nothing AndAlso choice.Tool Is chosen.Die Then
-                    dieBox.SelectedItem = choice
-                    Exit For
-                End If
-            Next
-            For Each item In punchBox.Items
-                Dim choice = TryCast(item, PunchChoice)
-                If choice IsNot Nothing AndAlso choice.Tool Is chosen.Punch Then
-                    punchBox.SelectedItem = choice
-                    Exit For
-                End If
-            Next
+            SelectTools(chosen.Die, chosen.Punch)
             RecalculateNow()
         End Using
     End Sub

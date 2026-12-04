@@ -258,6 +258,10 @@ Namespace Bending
             Else
                 document = DxfStructureCheck.Load(fileName)
             End If
+            Return ReadSegments(document)
+        End Function
+
+        Private Function ReadSegments(document As netDxf.DxfDocument) As List(Of DrawSegment)
             Dim result As New List(Of DrawSegment)
             Dim pending As New List(Of netDxf.Entities.EntityObject)
             pending.AddRange(document.Entities.Lines)
@@ -279,6 +283,7 @@ Namespace Bending
         End Function
 
         Private Function Visible(entity As netDxf.Entities.EntityObject) As Boolean
+            If String.Equals(entity.Layer?.Name, FlatPatternExport.BendLayer, StringComparison.OrdinalIgnoreCase) Then Return False
             Dim name = If(entity.Linetype Is Nothing, "", entity.Linetype.Name).ToUpperInvariant()
             If name = "BYLAYER" AndAlso entity.Layer IsNot Nothing AndAlso entity.Layer.Linetype IsNot Nothing Then name = entity.Layer.Linetype.Name.ToUpperInvariant()
             Return Not (name.Contains("HIDDEN") OrElse name.Contains("CENTER") OrElse name.Contains("PHANTOM") OrElse name.Contains("DASH") OrElse name.Contains("DOT"))
@@ -286,6 +291,10 @@ Namespace Bending
 
         Public Function DetectFile(fileName As String) As List(Of DetectedProfile)
             Return Detect(Load(fileName))
+        End Function
+
+        Public Function DetectDrawing(document As netDxf.DxfDocument) As List(Of DetectedProfile)
+            Return Detect(ReadSegments(document))
         End Function
     End Module
 End Namespace

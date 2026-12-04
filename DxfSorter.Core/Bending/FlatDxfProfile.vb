@@ -44,6 +44,10 @@ Namespace Bending
         Public Shared Function Load(fileName As String) As FlatDxfProfile
             Dim bytes = Drawing.ReadInputBytes(fileName)
             Dim document = If(IsLegacy(bytes), LoadLegacy(bytes), DxfStructureCheck.Load(bytes))
+            Return FromDrawing(document)
+        End Function
+
+        Public Shared Function FromDrawing(document As DxfDocument) As FlatDxfProfile
             If document Is Nothing Then Throw New InvalidDataException("DXF-i ei saanud avada.")
 
             Dim units = document.DrawingVariables.InsUnits

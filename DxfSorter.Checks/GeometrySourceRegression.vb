@@ -2,7 +2,9 @@ Imports System.Globalization
 Imports System.IO
 Imports System.IO.Compression
 Imports System.Text
+Imports DxfSorter.Bending
 Imports DxfSorter.Import
+Imports DxfSorter.StepImport
 
 ' Pildi ja PDF-i import (1.6.0, DxfSorter.Import): rasterjoonis (jooned) → plaat aukudega, täidetud kujund → ring augu ja mõõtkavaga,
 ' vektor-PDF → polüjooned, ring, katkendjoon, täidetud riba jooneks, tekst; skaneeritud PDF → raster mm/piksliga lehe järgi;
@@ -19,10 +21,62 @@ Friend Module GeometrySourceRegression
             PngReader()
             VectorPdf()
             ScannedPdf()
+            BendPdf()
             Console.WriteLine("PASS: pildi ja PDF-i import — joonis joontena (plaat, ringauk, nelinurkauk, kriips ja tekst välja), täidetud kujund (ring, mõõtkava laiuse järgi), PNG lugeja, vektor-PDF (ristkülik, ring, katkendjoon, täidetud riba, tekst, mõõtkava), skaneeritud PDF, DXF eraldajas sildita režiimis.")
         Finally
             Directory.Delete(folder, True)
         End Try
+    End Sub
+
+    Public Sub WriteBendPdfSamples(outputFolder As String)
+        Directory.CreateDirectory(outputFolder)
+        Dim f = Function(mm As Double) (mm * 72 / 25.4 / 2).ToString("0.#####", CultureInfo.InvariantCulture)
+        Dim point = Function(x As Double, y As Double) f(x) & " " & f(y)
+        Dim kappa = 4 * (Math.Sqrt(2) - 1) / 3
+        Dim side As New StringBuilder
+        For Each radius In {2.0, 5.0}
+            side.AppendLine($"{point(80 + radius, 30)} m {point(80 + radius, 80)} l")
+            side.AppendLine($"{point(80 + radius, 80 + kappa * radius)} {point(80 + kappa * radius, 80 + radius)} {point(80, 80 + radius)} c {point(20, 80 + radius)} l S")
+        Next
+        side.AppendLine($"{point(82, 30)} m {point(85, 30)} l S {point(20, 82)} m {point(20, 85)} l S")
+        File.WriteAllBytes(Path.Combine(outputFolder, "kulg.pdf"), MakePdf(side.ToString(), Nothing))
+
+        Dim flat As New StringBuilder
+        flat.AppendLine($"{point(20, 20)} m {point(120, 20)} l S {point(120, 80)} m {point(120, 20)} l S")
+        flat.AppendLine($"{point(120, 80)} m {point(20, 80)} l S {point(20, 20)} m {point(20, 80)} l S")
+        flat.AppendLine($"{point(47, 42)} {f(10)} {f(12)} re S")
+        flat.AppendLine($"0 0.8 0 RG {point(80, 20)} m {point(80, 80)} l S")
+        File.WriteAllBytes(Path.Combine(outputFolder, "laotus.pdf"), MakePdf(flat.ToString(), Nothing))
+        File.WriteAllBytes(Path.Combine(outputFolder, "paindejooned.pdf"), MakePdf($"{point(20, 20)} {f(100)} {f(60)} re S 0 1 0 RG {point(80, 20)} m {point(80, 80)} l S", Nothing))
+    End Sub
+
+    Private Sub BendPdf()
+        Dim fixtures = Path.Combine(folder, "bend")
+        WriteBendPdfSamples(fixtures)
+        Dim options As New PdfImportOptions With {.BendingGeometry = True, .IncludeTexts = False, .ScaleFactor = 2}
+
+        Dim profileDrawing = PdfImporter.Import(Path.Combine(fixtures, "kulg.pdf"), options)
+        profileDrawing.MoveToOrigin()
+        Dim profile = BendProfileDetector.DetectDrawing(profileDrawing.ToDxf(includeHidden:=False)).Single()
+        Expect(profile.Certain AndAlso Math.Abs(profile.Thickness - 3) < 0.01 AndAlso Math.Abs(profile.InnerRadii(0) - 2) < 0.01,
+            "PDF-i külgvaate Bézier-kaarte peab saama kasutada painde ja paksuse tuvastamiseks.")
+        Expect(Math.Abs(profile.Flanges(0).BendAngle - 90) < 0.05 AndAlso
+            Math.Abs(profile.Flanges.Min(Function(flange) flange.Length) - 55) < 0.05 AndAlso
+            Math.Abs(profile.Flanges.Max(Function(flange) flange.Length) - 65) < 0.05, "PDF-i külgvaate mõõdud ja mõõtkava.")
+
+        Dim layout = PdfImporter.Import(Path.Combine(fixtures, "laotus.pdf"), options)
+        Dim pattern = BendDrawingLayout.FromDrawing(layout.ToDxf(includeHidden:=False))
+        Expect(Math.Abs(pattern.Width - 100) < 0.01 AndAlso Math.Abs(pattern.Height - 60) < 0.01 AndAlso
+            pattern.Holes.Count = 1 AndAlso pattern.BendLines.Count = 1, "PDF-laotus säilitab neljast lõigust kontuuri, ava ja rohelise paindejoone.")
+        pattern.Thickness = 3
+        Dim pathOut = StepFlatExport.Export(pattern, fixtures, "laotus")
+        Dim saved = DxfSorter.DxfStructureCheck.Load(pathOut)
+        Expect(saved.Entities.Polylines2D.Count() = 2 AndAlso saved.Entities.Lines.Single().Layer.Name = "BEND",
+            "PDF-laotuse DXF-is jäävad märgistus ja lõikekontuur eraldi.")
+
+        Dim markedDrawing = PdfImporter.Import(Path.Combine(fixtures, "paindejooned.pdf"), options)
+        Dim flat = FlatDxfProfile.FromDrawing(markedDrawing.ToDxf())
+        Expect(Math.Abs(flat.BendPositions.Single() - 60) < 0.01, "PDF-i roheline joon tuvastatakse olemasoleva laotuse paindena.")
     End Sub
 
     ' Lõuend valge, joonistatakse musta: ristkülik joonena, ring joonena, täidetud ketas, kriips.

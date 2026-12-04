@@ -14,6 +14,10 @@ Module Program
             Console.WriteLine("PASS: STEP-näidis kirjutatud: " & args(1))
             Return
         End If
+        If args.Length = 2 AndAlso args(0) = "--bend-pdf-samples" Then
+            GeometrySourceRegression.WriteBendPdfSamples(args(1))
+            Return
+        End If
         If args.Length = 2 AndAlso args(0) = "--bysoft-report" Then
             ' BySofti painded vs programm rea kaupa (anonüümne CSV analüüsi jaoks).
             BySoftDeductionRegression.WriteReport(args(1))

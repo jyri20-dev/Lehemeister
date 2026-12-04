@@ -7,7 +7,7 @@ Partial Friend Class BendCheckForm
     Private pairedSource As PairedTrayBlank
     Private pairedSheet As PairedBendPdf
     Private pairedOriginal As FlatPattern
-    Private pairedResult As PairedFlatDrawing
+    Private trayDrawing As PairedFlatDrawing
     Private pairedAutoTools As String = ""
 
     Private ReadOnly Property HasTraySource As Boolean
@@ -20,7 +20,7 @@ Partial Friend Class BendCheckForm
         pairedSource = Nothing
         pairedSheet = Nothing
         pairedOriginal = Nothing
-        pairedResult = Nothing
+        trayDrawing = Nothing
         pairedAutoTools = ""
     End Sub
 

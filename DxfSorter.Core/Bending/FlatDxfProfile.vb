@@ -8,10 +8,11 @@ Imports netDxf.Units
 
 Namespace Bending
 
-    ''' <summary>A rectangular DXF blank with straight, parallel, full-width bend lines.</summary>
+    ''' <summary>A DXF blank with parallel bend lines or four tray bends.</summary>
     Public NotInheritable Class FlatDxfProfile
         Private Const Tolerance As Double = 0.02
         Private ReadOnly reliefRadii As Double()
+        Private ReadOnly nativeTray As PairedTrayBlank
 
         Public ReadOnly Property StripWidths As Double()
         Public ReadOnly Property BendPositions As Double()
@@ -29,7 +30,7 @@ Namespace Bending
 
         Private Sub New(strips As Double(), positions As Double(), width As Double, length As Double, assumedMillimeters As Boolean,
             Optional crossStrips As Double() = Nothing, Optional crossPositions As Double() = Nothing, Optional pattern As FlatPattern = Nothing,
-            Optional radii As Double() = Nothing)
+            Optional radii As Double() = Nothing, Optional nativeTray As PairedTrayBlank = Nothing)
             StripWidths = strips
             BendPositions = positions
             Me.Width = width
@@ -39,6 +40,7 @@ Namespace Bending
             CrossBendPositions = If(crossPositions, Array.Empty(Of Double)())
             OriginalPattern = pattern
             reliefRadii = radii
+            Me.nativeTray = nativeTray
         End Sub
 
         Public Shared Function Load(fileName As String) As FlatDxfProfile
@@ -49,7 +51,16 @@ Namespace Bending
 
         Public Shared Function FromDrawing(document As DxfDocument) As FlatDxfProfile
             If document Is Nothing Then Throw New InvalidDataException("DXF-i ei saanud avada.")
+            Try
+                Return ReadSimpleBlank(document)
+            Catch ex As InvalidDataException
+                Dim tray = TryReadNativeTray(document)
+                If tray IsNot Nothing Then Return tray
+                Throw
+            End Try
+        End Function
 
+        Private Shared Function ReadSimpleBlank(document As DxfDocument) As FlatDxfProfile
             Dim units = document.DrawingVariables.InsUnits
             Dim unitless = units = DrawingUnits.Unitless
             Dim scale = If(unitless, 1.0, UnitHelper.ConversionFactor(units, DrawingUnits.Millimeters))
@@ -62,13 +73,12 @@ Namespace Bending
                 If TypeOf entity Is Text OrElse TypeOf entity Is MText OrElse TypeOf entity Is Dimension OrElse TypeOf entity Is Leader Then Continue For
 
                 Dim color = If(entity.Color.IsByLayer, entity.Layer.Color, entity.Color)
-                Dim onBendLayer = String.Equals(entity.Layer.Name.Trim(), FlatPatternExport.BendLayer, StringComparison.OrdinalIgnoreCase)
-                Dim green = If(color.UseTrueColor, color.R = 0 AndAlso color.G > 0 AndAlso color.B = 0, color.Index = 3)
+                Dim marked = PairedTrayBlank.IsBendMarker(entity)
                 Dim white = If(color.UseTrueColor, color.R = 255 AndAlso color.G = 255 AndAlso color.B = 255, color.Index = 7 OrElse color.IsByBlock)
-                If Not onBendLayer AndAlso Not green AndAlso Not white Then
+                If Not marked AndAlso Not white Then
                     Throw New InvalidDataException("DXF-i lõik peab olema valge kontuur või roheline paindejoon. Paindejooned võib märkida ka kihile BEND.")
                 End If
-                Dim target = If(onBendLayer OrElse green, markers, outline)
+                Dim target = If(marked, markers, outline)
                 Dim pieces As IEnumerable(Of EntityObject) = {entity}
                 If TypeOf entity Is Polyline2D Then
                     Dim polyline = DirectCast(entity, Polyline2D)
@@ -156,6 +166,84 @@ Namespace Bending
             Return New FlatDxfProfile(strips, positions.ToArray(), maxY - minY, total, unitless)
         End Function
 
+        ' CAD-i nurgavabastustega laotus võib sisaldada avasid ning lühemaid paindejooni.
+        Private Shared Function TryReadNativeTray(document As DxfDocument) As FlatDxfProfile
+            Dim units = document.DrawingVariables.InsUnits
+            If units <> DrawingUnits.Millimeters AndAlso units <> DrawingUnits.Unitless Then Return Nothing
+            Dim marks As New List(Of (A As Vector3, B As Vector3))
+            For Each entity In document.Entities.All.Where(Function(item) item.IsVisible AndAlso item.Layer.IsVisible AndAlso Not item.Layer.IsFrozen AndAlso PairedTrayBlank.IsBendMarker(item))
+                Dim polyline = TryCast(entity, Polyline2D)
+                Dim pieces As IEnumerable(Of EntityObject) = {entity}
+                If polyline IsNot Nothing Then pieces = polyline.Explode()
+                For Each piece In pieces
+                    Dim line = TryCast(piece, Line)
+                    If line Is Nothing OrElse Not Near(line.StartPoint.Z, 0) OrElse Not Near(line.EndPoint.Z, 0) Then Return Nothing
+                    AddLine(marks, line, 1)
+                Next
+            Next
+            If marks.Count <> 4 Then Return Nothing
+            Dim vertical = marks.Where(Function(mark) Near(mark.A.X, mark.B.X)).OrderBy(Function(mark) mark.A.X).ToArray()
+            Dim horizontal = marks.Where(Function(mark) Near(mark.A.Y, mark.B.Y)).OrderBy(Function(mark) mark.A.Y).ToArray()
+            If vertical.Length <> 2 OrElse horizontal.Length <> 2 Then Return Nothing
+
+            Dim blank As New PairedTrayBlank(document)
+            Dim x = vertical.Select(Function(mark) (mark.A.X + mark.B.X) / 2 - blank.Origin.X).ToArray()
+            Dim y = horizontal.Select(Function(mark) (mark.A.Y + mark.B.Y) / 2 - blank.Origin.Y).ToArray()
+            Dim strips = {x(0), x(1) - x(0), blank.Width - x(1)}
+            Dim crossStrips = {y(0), y(1) - y(0), blank.Height - y(1)}
+            If strips.Concat(crossStrips).Any(Function(length) length <= Tolerance) Then
+                Throw New InvalidDataException("Kasti paindejooned peavad ümbritsema põhja lõikekontuuri sees.")
+            End If
+            For Each mark In vertical
+                CheckNativeMark(mark.A.Y - blank.Origin.Y, mark.B.Y - blank.Origin.Y, y)
+            Next
+            For Each mark In horizontal
+                CheckNativeMark(mark.A.X - blank.Origin.X, mark.B.X - blank.Origin.X, x)
+            Next
+            Dim segments = vertical.Concat(horizontal).Select(Function(mark, index)
+                Return New FlatBendLine With {.X1 = mark.A.X - blank.Origin.X, .Y1 = mark.A.Y - blank.Origin.Y,
+                    .X2 = mark.B.X - blank.Origin.X, .Y2 = mark.B.Y - blank.Origin.Y, .BendIndex = index}
+            End Function).ToArray()
+            Dim original = blank.Original(x, y, 0, segments)
+            Dim outline = original.Contours.Single().ToPoints().Select(Function(p) New Point(p.X, p.Y)).ToArray()
+            Dim outer As New Ring With {.Poly = outline}
+            For Each cornerX In {x(0) / 2, (x(1) + blank.Width) / 2}
+                For Each cornerY In {y(0) / 2, (y(1) + blank.Height) / 2}
+                    If outer.Contains(New Point(cornerX, cornerY)) Then
+                        Throw New InvalidDataException("Nelja servapaindega karbi kontuuril peavad olema nurgavabastused.")
+                    End If
+                Next
+            Next
+            For Each mark In segments
+                For Each portion In {0.0, 0.5, 1.0}
+                    Dim sample = New Point(mark.X1 + portion * (mark.X2 - mark.X1), mark.Y1 + portion * (mark.Y2 - mark.Y1))
+                    If Not outer.Contains(sample) AndAlso Not TouchesOutline(sample, outline) Then
+                        Throw New InvalidDataException("Roheline paindejoon ulatub lõikekontuurist välja.")
+                    End If
+                Next
+            Next
+            Return New FlatDxfProfile(strips, x, blank.Height, blank.Width, units = DrawingUnits.Unitless, crossStrips, y, original, nativeTray:=blank)
+        End Function
+
+        Private Shared Sub CheckNativeMark(a As Double, b As Double, baseLimits As Double())
+            Dim first = Math.Min(a, b), last = Math.Max(a, b), centre = (baseLimits(0) + baseLimits(1)) / 2
+            If first < baseLimits(0) - Tolerance OrElse last > baseLimits(1) + Tolerance OrElse first >= centre OrElse last <= centre Then
+                Throw New InvalidDataException("Kasti paindejoon peab kulgema mööda põhja serva.")
+            End If
+        End Sub
+
+        Private Shared Function TouchesOutline(sample As Point, outline As Point()) As Boolean
+            For i = 0 To outline.Length - 1
+                Dim a = outline(i), b = outline((i + 1) Mod outline.Length)
+                Dim dx = b.X - a.X, dy = b.Y - a.Y
+                Dim lengthSquared = dx * dx + dy * dy
+                If lengthSquared <= 0 Then Continue For
+                Dim portion = Math.Clamp(((sample.X - a.X) * dx + (sample.Y - a.Y) * dy) / lengthSquared, 0, 1)
+                If (sample.X - a.X - portion * dx) ^ 2 + (sample.Y - a.Y - portion * dy) ^ 2 <= Tolerance ^ 2 Then Return True
+            Next
+            Return False
+        End Function
+
         Private Shared Function BuildTray(outline As List(Of (A As Vector3, B As Vector3)), arcs As List(Of DrawSegment),
             vertical As List(Of (A As Vector3, B As Vector3)), horizontal As List(Of (A As Vector3, B As Vector3)), unitless As Boolean) As FlatDxfProfile
             Dim points = outline.SelectMany(Function(piece) {piece.A, piece.B}).ToArray()
@@ -220,12 +308,8 @@ Namespace Bending
 
         ''' <summary>Rebuilds an imported tray's flat DXF outline from edited perpendicular section results.</summary>
         Public Function ResizeTrayPattern(primary As FlatResult, cross As FlatResult) As FlatPattern
-            If Not IsTray Then Throw New InvalidOperationException("DXF ei sisalda nelja paindega kasti.")
-            VerifySection(primary)
-            VerifySection(cross)
-            If Not (primary.Thickness > 0) OrElse Not Near(cross.Thickness, primary.Thickness) Then
-                Throw New InvalidDataException("Kasti mõlemal lõikel peab olema sama positiivne lehepaksus.")
-            End If
+            VerifyTraySections(primary, cross)
+            If nativeTray IsNot Nothing Then Return ResizeNativeTray(primary, cross).Pattern
 
             Dim left = OriginalPattern.MinX, bottom = OriginalPattern.MinY
             Dim right = left + primary.FlatLength, top = bottom + cross.FlatLength
@@ -252,6 +336,21 @@ Namespace Bending
             result.BendLines.Add(TrayBend(x1 + tl, y2, x2 - tr, y2, cross, 1, 3))
             Return result
         End Function
+
+        Public Function ResizeNativeTray(primary As FlatResult, cross As FlatResult) As PairedFlatDrawing
+            If nativeTray Is Nothing Then Return Nothing
+            VerifyTraySections(primary, cross)
+            Return nativeTray.Resize(BendPositions, CrossBendPositions, primary, cross, OriginalPattern.BendLines)
+        End Function
+
+        Private Sub VerifyTraySections(primary As FlatResult, cross As FlatResult)
+            If Not IsTray Then Throw New InvalidOperationException("DXF ei sisalda nelja paindega kasti.")
+            VerifySection(primary)
+            VerifySection(cross)
+            If Not (primary.Thickness > 0) OrElse Not Near(cross.Thickness, primary.Thickness) Then
+                Throw New InvalidDataException("Kasti mõlemal lõikel peab olema sama positiivne lehepaksus.")
+            End If
+        End Sub
 
         Private Shared Sub VerifySection(section As FlatResult)
             If section Is Nothing OrElse section.BendCount <> 2 OrElse section.BendLines Is Nothing OrElse section.BendLines.Length <> 2 OrElse

@@ -11,16 +11,16 @@ Namespace Bending
         Private ReadOnly cutters As List(Of EntityObject)
         Private ReadOnly protectedX As List(Of (Low As Double, High As Double))
         Private ReadOnly protectedY As List(Of (Low As Double, High As Double))
-        Private ReadOnly origin As Vector2
+        Friend ReadOnly Origin As Vector2
         Public ReadOnly Property Width As Double
         Public ReadOnly Property Height As Double
 
-        Private Sub New(document As DxfDocument)
+        Friend Sub New(document As DxfDocument)
             If document.DrawingVariables.InsUnits <> DrawingUnits.Millimeters AndAlso document.DrawingVariables.InsUnits <> DrawingUnits.Unitless Then
                 Throw New InvalidDataException("DXF-laotus peab olema millimeetrites.")
             End If
             cutters = document.Entities.All.Where(Function(entity) entity.IsVisible AndAlso entity.Layer.IsVisible AndAlso Not entity.Layer.IsFrozen AndAlso
-                Not IsExistingMark(entity) AndAlso
+                Not IsBendMarker(entity) AndAlso
                 Not (TypeOf entity Is Text OrElse TypeOf entity Is MText OrElse TypeOf entity Is Dimension OrElse TypeOf entity Is Leader)).ToList()
             If cutters.Count = 0 Then Throw New InvalidDataException("DXF-is ei ole lõikekontuuri.")
             Dim measured = cutters.SelectMany(AddressOf SamplePoints).ToList()
@@ -39,8 +39,10 @@ Namespace Bending
             Next
         End Sub
 
-        Private Shared Function IsExistingMark(entity As EntityObject) As Boolean
-            If String.Equals(entity.Layer.Name, StepFlatExport.BendLayer, StringComparison.OrdinalIgnoreCase) Then Return True
+        Friend Shared Function IsBendMarker(entity As EntityObject) As Boolean
+            Dim layer = entity.Layer.Name.Trim()
+            If String.Equals(layer, StepFlatExport.BendLayer, StringComparison.OrdinalIgnoreCase) OrElse
+                String.Equals(layer, "Bend Centerline (ISO)", StringComparison.OrdinalIgnoreCase) Then Return True
             If Not (TypeOf entity Is Line OrElse TypeOf entity Is Polyline2D) Then Return False
             Dim color = If(entity.Color.IsByLayer, entity.Layer.Color, entity.Color)
             Return If(color.UseTrueColor, color.R = 0 AndAlso color.G > 0 AndAlso color.B = 0, color.Index = 3)
@@ -77,16 +79,17 @@ Namespace Bending
             Return actual
         End Function
 
-        Public Function Original(x As Double(), y As Double(), thickness As Double) As FlatPattern
-            Return Build(x, y, x, y, Width, Height, thickness, Nothing, Nothing).Pattern
+        Public Function Original(x As Double(), y As Double(), thickness As Double, Optional marks As IReadOnlyList(Of FlatBendLine) = Nothing) As FlatPattern
+            Return Build(x, y, x, y, Width, Height, thickness, Nothing, Nothing, marks).Pattern
         End Function
 
-        Public Function Resize(x As Double(), y As Double(), primary As FlatResult, cross As FlatResult) As PairedFlatDrawing
-            Return Build(x, y, primary.BendLines, cross.BendLines, primary.FlatLength, cross.FlatLength, primary.Thickness, primary, cross)
+        Public Function Resize(x As Double(), y As Double(), primary As FlatResult, cross As FlatResult,
+                               Optional marks As IReadOnlyList(Of FlatBendLine) = Nothing) As PairedFlatDrawing
+            Return Build(x, y, primary.BendLines, cross.BendLines, primary.FlatLength, cross.FlatLength, primary.Thickness, primary, cross, marks)
         End Function
 
         Private Function Build(x As Double(), y As Double(), newX As Double(), newY As Double(), widthMm As Double, heightMm As Double,
-                               thickness As Double, primary As FlatResult, cross As FlatResult) As PairedFlatDrawing
+                               thickness As Double, primary As FlatResult, cross As FlatResult, marks As IReadOnlyList(Of FlatBendLine)) As PairedFlatDrawing
             Dim mapX As New AxisMap({0.0, x(0), x(1), Width}, {0.0, newX(0), newX(1), widthMm}, protectedX)
             Dim mapY As New AxisMap({0.0, y(0), y(1), Height}, {0.0, newY(0), newY(1), heightMm}, protectedY)
             Dim output As New DxfDocument(Header.DxfVersion.AutoCad2010)
@@ -113,12 +116,19 @@ Namespace Bending
             Next
             Dim pattern = BendDrawingLayout.FromDrawing(preview)
             pattern.Thickness = thickness
-            For i = 0 To 1
-                pattern.BendLines.Add(Marking(newX(i), newY(0), newX(i), newY(1), i, primary))
-            Next
-            For i = 0 To 1
-                pattern.BendLines.Add(Marking(newX(0), newY(i), newX(1), newY(i), 2 + i, cross))
-            Next
+            If marks Is Nothing Then
+                For i = 0 To 1
+                    pattern.BendLines.Add(Marking(newX(i), newY(0), newX(i), newY(1), i, primary))
+                Next
+                For i = 0 To 1
+                    pattern.BendLines.Add(Marking(newX(0), newY(i), newX(1), newY(i), 2 + i, cross))
+                Next
+            Else
+                For Each mark In marks
+                    pattern.BendLines.Add(Marking(mapX.Position(mark.X1), mapY.Position(mark.Y1), mapX.Position(mark.X2),
+                        mapY.Position(mark.Y2), mark.BendIndex, If(mark.BendIndex < 2, primary, cross)))
+                Next
+            End If
             Return New PairedFlatDrawing With {.Drawing = output, .Pattern = pattern}
         End Function
 

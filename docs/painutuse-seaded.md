@@ -27,6 +27,10 @@ Ava **Painutus → Impordi joonis** ja vali PDF. Vali lehekülg ning sisesta PDF
 
 Vektor-PDF annab mõõtkava ja kaarte jaoks täpseima tulemuse. Skaneeritud laotusest saadud kontuur on rasterpildi järgi ligikaudne. Kontrolli eelvaates mõõte enne lõikefaili salvestamist.
 
+## Roheliste paindejoontega DXF
+
+Vali **Painutus → Impordi joonis** ja ava DXF. Rohelised jooned ning jooned kihil **BEND** või **Bend Centerline (ISO)** tähistavad paindeid. Nelja servapaindega karp avaneb ka siis, kui lõikekontuuril on nurgavabastused ja avad või rohelised jooned lõpevad enne nurki. Kõik neli painet alustavad 90° üles. Muuda nurka tabeli veerus **Paine A** või **Paine B**. Uus DXF säilitab avad ja nurgavabastused.
+
 ### DXF-laotus koos PDF-paindejoonisega
 
 Vali **Impordi joonis** aknas korraga üks DXF ja üks PDF. Nelja servapaindega karbil seob programm PDF-i rõhtsad ja püstised paindejooned DXF-i väliskontuuriga. Kummaski suunas vajab automaatne import kahte sama nurga ja raadiusega painet samas suunas. PDF-ist kasutatakse mõõtkava, lehe paksust, painutatud gabariite ning painde suunda, nurka ja siseraadiust. Materjalimargi puudumisel näitab aken, et valitud mark vajab kontrollimist.

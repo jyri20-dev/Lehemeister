@@ -65,11 +65,51 @@ Friend Module FlatDxfProfileRegression
             End If
 
             VerifyTray(folder)
+            VerifyTrayWithHoles(folder)
 
-            Console.WriteLine("PASS: pinnalaotuse DXF — rohelised paindejooned, BEND-kiht, mõõtühikud, pööratud ristkülik ja mittetoetatud kuju tagasilükkamine.")
+            Console.WriteLine("PASS: pinnalaotuse DXF — rohelised ja ISO-paindejooned, avadega karp, mõõtühikud ja mittetoetatud kuju tagasilükkamine.")
         Finally
             Directory.Delete(folder, recursive:=True)
         End Try
+    End Sub
+
+    Private Sub VerifyTrayWithHoles(folder As String)
+        Dim doc As New DxfDocument
+        doc.DrawingVariables.InsUnits = DrawingUnits.Millimeters
+        Dim outline = {(25, 0), (110, 0), (110, 20), (150, 20), (150, 60), (110, 60),
+            (110, 90), (25, 90), (25, 60), (0, 60), (0, 20), (25, 20)}
+        doc.Entities.Add(New Polyline2D(outline.Select(Function(vertex) New Vector2(vertex.Item1, vertex.Item2)), True))
+        doc.Entities.Add(New Circle(New Vector2(70, 8), 3))
+        doc.Entities.Add(New Circle(New Vector2(132, 40), 4))
+        Dim layer As New Layer("Bend Centerline (ISO)")
+        For Each fold In {(25, 23, 25, 57), (110, 23, 110, 57), (28, 20, 107, 20), (28, 60, 107, 60)}
+            doc.Entities.Add(New Line(New Vector2(fold.Item1, fold.Item2), New Vector2(fold.Item3, fold.Item4)) With {.Layer = layer})
+        Next
+        Dim found = Read(doc, Path.Combine(folder, "tray-with-holes.dxf"))
+        If Not found.IsTray OrElse found.OriginalPattern.Holes.Count <> 2 OrElse found.OriginalPattern.BendLines.Count <> 4 OrElse
+            found.OriginalPattern.BendLines(0).Length <> 34 Then
+            Throw New Exception("Avadega DXF-ist ei leitud lühendatud ISO-paindejooni.")
+        End If
+        Dim primary As New FlatResult With {.Thickness = 2, .FlatLength = 153, .BendLines = {26.0, 112.0}, .OuterSegments = {1.0, 1.0, 1.0},
+            .Angles = {75.0, 90.0}, .Ups = {True, True}, .InnerRadius = 2}
+        Dim cross As New FlatResult With {.Thickness = 2, .FlatLength = 90, .BendLines = {20.0, 60.0}, .OuterSegments = {1.0, 1.0, 1.0},
+            .Angles = {90.0, 90.0}, .Ups = {True, True}, .InnerRadius = 2}
+        Dim adjusted = found.ResizeNativeTray(primary, cross)
+        If adjusted Is Nothing OrElse adjusted.Pattern.BendLines(0).X1 <> 26 OrElse adjusted.Pattern.BendLines(0).Angle <> 75 OrElse
+            adjusted.Pattern.BendLines(0).Length <> 34 OrElse adjusted.Pattern.Holes.Count <> 2 Then
+            Throw New Exception("Muudetud kast ei säilitanud avasid ja paindejoonte algset ulatust.")
+        End If
+        Dim saved = adjusted.Export(folder, "tray-with-holes", True)
+        Dim check = DxfStructureCheck.Load(saved)
+        If Not check.Entities.Circles.Select(Function(hole) hole.Radius).SequenceEqual({3.0, 4.0}) OrElse
+            check.Entities.Lines.Count(Function(line) line.Layer.Name = "BEND") <> 4 OrElse
+            Not FlatDxfProfile.Load(saved).IsTray Then
+            Throw New Exception("Uus DXF ei säilitanud avade läbimõõte või paindejooni.")
+        End If
+
+        doc.Entities.Remove(doc.Entities.Polylines2D.Single())
+        doc.Entities.Add(New Polyline2D({New Vector2(0, 0), New Vector2(150, 0), New Vector2(150, 90), New Vector2(0, 90)}, True))
+        ExpectRejected(doc, Path.Combine(folder, "without-corner-reliefs.dxf"), "nurgavabastused")
     End Sub
 
     Private Sub VerifyTray(folder As String)

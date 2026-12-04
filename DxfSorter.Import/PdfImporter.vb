@@ -18,6 +18,7 @@ Public Class PdfImportOptions
     ' Rastri seaded skaneeritud PDF-ile.
     Public Property Raster As New RasterOptions
     Public Property IncludeTexts As Boolean = True
+    Public Property BendingGeometry As Boolean
 End Class
 
 Public Module PdfImporter
@@ -53,13 +54,18 @@ Public Module PdfImporter
         For Each path In page.Paths
             If path.IsClipping Then Continue For
             Dim isDashed = path.LineDashPattern.HasValue AndAlso path.LineDashPattern.Value.Array IsNot Nothing AndAlso path.LineDashPattern.Value.Array.Count > 0 AndAlso path.LineDashPattern.Value.Array.Any(Function(v) v > 0)
-            Dim layer = If(isDashed, VectorDrawing.HiddenLayer, VectorDrawing.CutLayer)
+            Dim layer = If(options.BendingGeometry AndAlso GreenPath(path), VectorDrawing.BendLayer, If(isDashed, VectorDrawing.HiddenLayer, VectorDrawing.CutLayer))
             If isDashed Then dashed += 1
             For Each subpath In path
-                Dim points = Flatten(subpath, k, options.FlattenTolerance)
+                Dim vertices = If(options.BendingGeometry, New List(Of (X As Double, Y As Double, Bulge As Double)), Nothing)
+                Dim points = Flatten(subpath, k, options.FlattenTolerance, vertices)
                 If points.Count < 2 Then Continue For
                 Dim closed = subpath.IsClosed() OrElse (points.Count >= 3 AndAlso Near(points(0), points(points.Count - 1), options.FlattenTolerance))
                 If closed AndAlso Near(points(0), points(points.Count - 1), options.FlattenTolerance) AndAlso points.Count > 1 Then points.RemoveAt(points.Count - 1)
+                If closed AndAlso vertices IsNot Nothing AndAlso vertices.Count > 1 AndAlso
+                    Near((vertices(0).X, vertices(0).Y), (vertices.Last().X, vertices.Last().Y), options.FlattenTolerance) Then
+                    vertices.RemoveAt(vertices.Count - 1)
+                End If
                 ' Täidetud õhuke riba (joon trükitud täidetud nelinurgana) → joon piki keskjoont.
                 If path.IsFilled AndAlso Not path.IsStroked AndAlso closed AndAlso points.Count = 4 Then
                     Dim centre = ThinQuadCentreLine(points, options.ThinFillWidth)
@@ -79,7 +85,7 @@ Public Module PdfImporter
                 If points.Count = 2 Then
                     drawing.Lines.Add((points(0).X, points(0).Y, points(1).X, points(1).Y, layer))
                 Else
-                    drawing.Polylines.Add(New VectorDrawing.Polyline With {.Points = points, .Closed = closed, .Layer = layer})
+                    drawing.Polylines.Add(New VectorDrawing.Polyline With {.Points = points, .Closed = closed, .Layer = layer, .CadVertices = vertices})
                 End If
             Next
         Next
@@ -93,6 +99,13 @@ Public Module PdfImporter
         If thin > 0 Then drawing.Notes.Add($"{thin} täidetud riba teisendati jooneks.")
         If dashed > 0 Then drawing.Notes.Add($"{dashed} katkendjoont pandi kihile '{VectorDrawing.HiddenLayer}'.")
         Return drawing
+    End Function
+
+    Private Function GreenPath(path As Graphics.PdfPath) As Boolean
+        Dim color = If(path.IsStroked, path.StrokeColor, path.FillColor)
+        If color Is Nothing OrElse TypeOf color Is Graphics.Colors.PatternColor Then Return False
+        Dim rgb = color.ToRGBValues()
+        Return rgb.g > 0.3 AndAlso rgb.r < 0.25 AndAlso rgb.b < 0.25
     End Function
 
     ' Skaneeritud PDF: suurim pilt → raster. Pildi mm/piksel = pildi laius lehel (pt → mm) / pikslite arv.
@@ -122,22 +135,29 @@ Public Module PdfImporter
     End Function
 
     ' Alamtee punktideks mm-des; Bezier jagatakse nii mitmeks, et hälve jääb alla tolerance.
-    Friend Function Flatten(subpath As PdfSubpath, k As Double, tolerance As Double) As List(Of (X As Double, Y As Double))
+    Friend Function Flatten(subpath As PdfSubpath, k As Double, tolerance As Double,
+                            Optional vertices As List(Of (X As Double, Y As Double, Bulge As Double)) = Nothing) As List(Of (X As Double, Y As Double))
         Dim points As New List(Of (X As Double, Y As Double))
         Dim add = Sub(p As PdfPoint)
                       Dim q = (p.X * k, p.Y * k)
                       If points.Count = 0 OrElse Not Near(points(points.Count - 1), q, 1e-6) Then points.Add(q)
                   End Sub
+        Dim addVertex = Sub(p As PdfPoint)
+                            Dim count = points.Count
+                            add(p)
+                            If vertices IsNot Nothing AndAlso points.Count > count Then vertices.Add((p.X * k, p.Y * k, 0))
+                        End Sub
         For Each cmd In subpath.Commands
             If TypeOf cmd Is PdfSubpath.Move Then
-                add(DirectCast(cmd, PdfSubpath.Move).Location)
+                addVertex(DirectCast(cmd, PdfSubpath.Move).Location)
             ElseIf TypeOf cmd Is PdfSubpath.Line Then
                 Dim line = DirectCast(cmd, PdfSubpath.Line)
-                If points.Count = 0 Then add(line.From)
-                add(line.To)
+                If points.Count = 0 Then addVertex(line.From)
+                addVertex(line.To)
             ElseIf TypeOf cmd Is PdfSubpath.BezierCurve Then
                 Dim curve = DirectCast(cmd, PdfSubpath.BezierCurve)
-                If points.Count = 0 Then add(curve.StartPoint)
+                If points.Count = 0 Then addVertex(curve.StartPoint)
+                Dim begin = points.Count - 1
                 Dim p0 = curve.StartPoint, p3 = curve.EndPoint
                 Dim p1 As PdfPoint, p2 As PdfPoint
                 If TypeOf curve Is PdfSubpath.CubicBezierCurve Then
@@ -158,11 +178,40 @@ Public Module PdfImporter
                     Dim y = u * u * u * p0.Y + 3 * u * u * t * p1.Y + 3 * u * t * t * p2.Y + t * t * t * p3.Y
                     add(New PdfPoint(x, y))
                 Next
+                If vertices IsNot Nothing AndAlso points.Count > begin + 1 Then
+                    Dim samples = points.GetRange(begin, points.Count - begin)
+                    Dim bulge = CircularBulge(samples)
+                    If bulge = 0 Then
+                        vertices.AddRange(samples.Skip(1).Select(Function(p) (p.X, p.Y, 0.0)))
+                    Else
+                        Dim first = vertices.Last(), last = samples.Last()
+                        vertices(vertices.Count - 1) = (first.X, first.Y, bulge)
+                        vertices.Add((last.X, last.Y, 0))
+                    End If
+                End If
             ElseIf TypeOf cmd Is PdfSubpath.Close Then
                 If points.Count > 0 Then points.Add(points(0))
             End If
         Next
         Return points
+    End Function
+
+    ' CAD-i ringikaar on PDF-is sageli kuup-Bézier. Sobita keskpunkt kolme punkti järgi ja kontrolli ülejäänud punkte.
+    Private Function CircularBulge(points As List(Of (X As Double, Y As Double))) As Double
+        If points.Count < 5 Then Return 0
+        Dim a = points(0), mid = points(points.Count \ 2), last = points.Last()
+        Dim mx = mid.X - a.X, my = mid.Y - a.Y, bx = last.X - a.X, by = last.Y - a.Y
+        Dim cross = mx * by - my * bx
+        If Math.Abs(cross) < 0.00000001 Then Return 0
+        Dim m2 = mx * mx + my * my, b2 = bx * bx + by * by
+        Dim cx = (m2 * by - b2 * my) / (2 * cross), cy = (mx * b2 - bx * m2) / (2 * cross)
+        Dim radius = Math.Sqrt(cx * cx + cy * cy)
+        Dim tolerance = Math.Min(0.02, Math.Max(0.001, radius * 0.00035))
+        If points.Any(Function(p) Math.Abs(Math.Sqrt((p.X - a.X - cx) ^ 2 + (p.Y - a.Y - cy) ^ 2) - radius) > tolerance) Then Return 0
+        Dim sweep = (Math.Atan2(by - cy, bx - cx) - Math.Atan2(-cy, -cx)) * Math.Sign(cross)
+        sweep = (sweep + 2 * Math.PI) Mod (2 * Math.PI)
+        If sweep < Math.PI / 180 OrElse sweep > Math.PI + 0.00001 Then Return 0
+        Return Math.Sign(cross) * Math.Tan(sweep / 4)
     End Function
 
     ' Nelinurk, mille üks külg on alla width: tagastab pikema telje keskjoone.

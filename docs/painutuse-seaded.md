@@ -17,3 +17,12 @@ Paindetabeli parandamiseks vali painutusaknas materjal ja paksus. Ava pingi pain
 3D-vaade arvutab iga painde siseraadiuse valitud tööriistade ja selle painde nurga järgi. Kui imporditud Xpert 320 tabelis leidub täpne vaste, tuletatakse raadius mahaarvamisest ja paindetsooni pikkusest. Muudel juhtudel kuvab programm V-ava ja templi põhjal arvutatud hinnangu. Välisraadius on siseraadius pluss lehe paksus. Mõlemad uuenevad tööriista või paksuse muutmisel. Esimese painde raadiused on tööriistade all. Iga painde raadiusi näeb painde valimisel või vaates **Mõõdud peal**. Üldise STEP-laotuse valitud painde juures kuvatakse STEP-mudeli raadiused ja tööriistaga arvutatud raadiused eraldi.
 
 Programm loeb uuesti eksporditud faili. Füüsilise pingi importi tuleb eraldi kontrollida BySoftis või pingi juhtprogrammis.
+
+## PDF-joonise import
+
+Ava **Painutus → Impordi joonis** ja vali PDF. Vali lehekülg ning sisesta PDF-i mõõtkava. Näiteks 1:2 joonise tegur on 2. Mitme vaatega lehel piiritle vajalik vaade eelvaates hiirega.
+
+- **Painutatud külgvaade** loeb vektorjooniselt painde sise- ja väliskaared, lehe paksuse, ääred ja nurgad. Sisesta detaili pikkus piki paindejoont. Seejärel vali materjal ja tööriistad, vaata laotust ning salvesta DXF.
+- **Olemasolev laotus** avab suletud kontuuri koos avade ja roheliste märgistusjoontega. Ristkülikulise laotuse ja toetatud karbi paindejooned saab avada ka muudetava 3D-detailina. Paindenurga algväärtus on 90° üles. Muul kujul säilitatakse PDF-i tasapinnaline kontuur.
+
+Vektor-PDF annab mõõtkava ja kaarte jaoks täpseima tulemuse. Skaneeritud laotusest saadud kontuur on rasterpildi järgi ligikaudne. Kontrolli eelvaates mõõte enne lõikefaili salvestamist.

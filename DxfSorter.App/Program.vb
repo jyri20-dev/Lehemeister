@@ -59,7 +59,7 @@ Module Program
             End If
             If bendSmoke Then
                 ' Painde kontrolli testi skaleeringut matkitakse kirja suurusega, mitte Windowsi DPI-ga.
-                If args.Length < 2 OrElse args.Length > 4 Then Throw New ArgumentException("--bend-smoke-test väljundkaust [profiil.step [plaat.step]]")
+                If args.Length < 2 OrElse args.Length > 5 Then Throw New ArgumentException("--bend-smoke-test väljundkaust [profiil.step [plaat.step [PDF-näidiste kaust]]]")
                 Directory.CreateDirectory(args(1))
                 Dim failures As New List(Of String)
                 For Each factor In New Single() {1.0F, 1.25F, 1.5F, 2.0F}
@@ -67,13 +67,15 @@ Module Program
                         If factor > 1 Then bendWindow.Font = New Font(bendWindow.Font.FontFamily, bendWindow.Font.Size * factor)
                         bendWindow.Show()
                         Application.DoEvents()
-                        Dim problem = bendWindow.RunSmokeChecks(If(args.Length >= 3, args(2), Nothing), If(args.Length = 4, args(3), Nothing))
+                        Dim problem = bendWindow.RunSmokeChecks(If(args.Length >= 3, args(2), Nothing), If(args.Length >= 4, args(3), Nothing),
+                            If(args.Length = 5, args(4), Nothing))
                         If problem IsNot Nothing Then failures.Add((factor * 100).ToString("0") & " %: " & problem)
                         bendWindow.Close()
                     End Using
                 Next
                 If failures.Count > 0 Then Throw New InvalidOperationException(String.Join(Environment.NewLine, failures))
-                File.WriteAllText(Path.Combine(args(1), "bend-ui-smoke-pass.txt"), "PASS: Painde kontrolli aken tekstisuurusega 100/125/150/200 %: sisend, piirangud, STEP/DXF-import, painde valik laotuselt, Tab, Shift+Tab, Esc, abitekstid ja kitsas aken.")
+                File.WriteAllText(Path.Combine(args(1), "bend-ui-smoke-pass.txt"), "PASS: Painde kontrolli aken tekstisuurusega 100/125/150/200 %: sisend, piirangud, STEP/DXF-import, painde valik laotuselt, Tab, Shift+Tab, Esc, abitekstid ja kitsas aken." &
+                    If(args.Length = 5, Environment.NewLine & "PASS: PDF-i külgvaade, laotuse kontuur ja paindejooned Painutuse aknas.", ""))
                 Environment.ExitCode = 0
                 Return
             End If

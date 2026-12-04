@@ -92,7 +92,10 @@ jobs:
           $plateFile = Join-Path $outputFolder 'kaldservaga-plaat.step'
           dotnet run --project DxfSorter.Checks -c Release -- --step-sample-plate $plateFile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $arguments = '--bend-smoke-test "' + $outputFolder + '" "' + $stepFile + '" "' + $plateFile + '"'
+          $pdfSamples = Join-Path $outputFolder 'pdf'
+          dotnet run --project DxfSorter.Checks -c Release -- --bend-pdf-samples $pdfSamples
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $arguments = '--bend-smoke-test "' + $outputFolder + '" "' + $stepFile + '" "' + $plateFile + '" "' + $pdfSamples + '"'
           $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(120000)) {
             Stop-Process -Id $process.Id -Force

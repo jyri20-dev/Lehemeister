@@ -19,6 +19,10 @@ Friend Module BySoftDeductionRegression
         ' BySofti sisenurk (90 = täisnurk, 180 = sirge); programmi paindenurk = 180 − sisenurk.
         Public IncludedAngle As Double
         Public BySoft As Double
+        ' Võrdlusväärtus. Teravnurga juures (sisenurk < 90°) salvestab BySoft detaili mahaarvamise välismõõdust puutujani
+        ' (DIN 6935), programm aga virtuaalse teravnurgani. Siin teisendatakse BySofti väärtus teravnurgani:
+        ' + 2(ri + t)(tan(β/2) − 1), ri = programmi siseraadius. Muul nurgal on see sama mis BySoft.
+        Public Reference As Double = Double.NaN
         Public Count As Integer
         ' Programmi tulemus; Source = Nothing, kui materjali või tööriista programmis ei ole.
         Public Program As Double = Double.NaN
@@ -29,12 +33,14 @@ Friend Module BySoftDeductionRegression
     ' keskmine |viga| mm painde kohta). Kui tabel või valem paraneb, langeta siin taset; kui kasvab, uuri enne, kas BySoft või programm on õige.
     ' Ümber mõõdetud 02.12.2026 (main 7253d07): 63ca931 märgib sama templi raadiusega, kuid teise matriitsi õlaraadiusega tabeli
     ' (samm 1b) TableNearTool-iks, mitte enam TableExact-iks. 324 painet vahetas ainult allikat, ühegi painde mahaarvamine ei muutunud.
+    ' Ümber mõõdetud 04.12.2026 (main 9a8c767): teravnurga painded (74, sisenurk < 90°) võrreldakse nüüd BySofti teravnurgani
+    ' teisendatud väärtusega (vt Row.Reference). Varem oli neil näiv viga 4–6 mm. Ühegi painde programmi väärtus ei muutunud.
     Private ReadOnly Baseline As New Dictionary(Of String, (Bends As Integer, Mae As Double)) From {
-        {"TableExact", (2016, 0.274)},
-        {"TableNearTool", (583, 0.381)},
+        {"TableExact", (2016, 0.242)},
+        {"TableNearTool", (583, 0.293)},
         {"TableInterpolated", (128, 0.044)},
-        {"GeometricModel", (1975, 0.228)},
-        {"Formula", (865, 0.27)}}
+        {"GeometricModel", (1975, 0.144)},
+        {"Formula", (865, 0.262)}}
 
     Private Const ResourceName As String = "DxfSorter.Checks.bysoft_mahaarvamised.csv"
 
@@ -87,6 +93,7 @@ Friend Module BySoftDeductionRegression
             Dim result = BendCalculator.Calculate(flanges, DimensionMode.Outer, setup)
             r.Program = result.Bends(0).Deduction
             r.Source = result.Bends(0).Source.ToString()
+            r.Reference = If(IsAcute(r), r.BySoft + 2 * (result.InnerRadius + r.Thickness) * (Math.Tan(beta * Math.PI / 360) - 1), r.BySoft)
         Next
         Return rows
     End Function
@@ -95,9 +102,13 @@ Friend Module BySoftDeductionRegression
         Dim result As New Dictionary(Of String, (Bends As Integer, Mae As Double))
         For Each g In rows.Where(Function(r) r.Source IsNot Nothing).GroupBy(Function(r) r.Source)
             Dim n = g.Sum(Function(r) r.Count)
-            result(g.Key) = (n, g.Sum(Function(r) r.Count * Math.Abs(r.Program - r.BySoft)) / n)
+            result(g.Key) = (n, g.Sum(Function(r) r.Count * Math.Abs(r.Program - r.Reference)) / n)
         Next
         Return result
+    End Function
+
+    Private Function IsAcute(r As Row) As Boolean
+        Return r.IncludedAngle < 89.99
     End Function
 
     Public Sub Run()
@@ -115,19 +126,24 @@ Friend Module BySoftDeductionRegression
         For Each extra In measured.Keys.Where(Function(k) Not Baseline.ContainsKey(k))
             Throw New Exception("BySofti painded: uus allikas " & extra & " — lisa see mõõdetud tasemetesse.")
         Next
-        Console.WriteLine($"PASS: BySofti päris painded ({total} painet, võrreldi {measured.Values.Sum(Function(v) v.Bends)}): " & String.Join("; ", parts) & ".")
+        Dim acute = rows.Where(Function(r) r.Source IsNot Nothing AndAlso IsAcute(r)).ToList()
+        Dim acuteBends = acute.Sum(Function(r) r.Count)
+        Dim acuteMae = If(acuteBends = 0, 0.0, acute.Sum(Function(r) r.Count * Math.Abs(r.Program - r.Reference)) / acuteBends)
+        Console.WriteLine($"PASS: BySofti päris painded ({total} painet, võrreldi {measured.Values.Sum(Function(v) v.Bends)}): " & String.Join("; ", parts) &
+            $"; neist teravnurgad (BySoft puutujast teravnurgani) {acuteBends} painet {acuteMae.ToString("0.00", CultureInfo.InvariantCulture)} mm.")
     End Sub
 
     ' Rea kaupa tulemus analüüsi jaoks (anonüümne: sama sisend + programmi väärtus ja allikas).
     Public Sub WriteReport(target As String)
         Dim rows = Evaluate(Load())
         Using writer As New StreamWriter(target, False, New UTF8Encoding(False))
-            writer.WriteLine("materjal;pere;t;matriits;tempel;sisenurk;bysoft;arv;programm;allikas")
+            writer.WriteLine("materjal;pere;t;matriits;tempel;sisenurk;bysoft;arv;programm;allikas;vordlus")
             For Each r In rows
                 writer.WriteLine(String.Join(";", r.Material, r.Family, r.Thickness.ToString(CultureInfo.InvariantCulture), r.Die, r.Punch,
                     r.IncludedAngle.ToString(CultureInfo.InvariantCulture), r.BySoft.ToString("0.000", CultureInfo.InvariantCulture),
                     r.Count.ToString(CultureInfo.InvariantCulture),
-                    If(r.Source Is Nothing, "", r.Program.ToString("0.000", CultureInfo.InvariantCulture)), If(r.Source, "puudub")))
+                    If(r.Source Is Nothing, "", r.Program.ToString("0.000", CultureInfo.InvariantCulture)), If(r.Source, "puudub"),
+                    If(r.Source Is Nothing, "", r.Reference.ToString("0.000", CultureInfo.InvariantCulture))))
             Next
         End Using
     End Sub

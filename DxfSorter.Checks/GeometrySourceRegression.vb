@@ -34,12 +34,27 @@ Friend Module GeometrySourceRegression
         Dim point = Function(x As Double, y As Double) f(x) & " " & f(y)
         Dim kappa = 4 * (Math.Sqrt(2) - 1) / 3
         Dim side As New StringBuilder
+        Dim tessellated As New StringBuilder
+        Dim splitCurves As New StringBuilder
+        Dim turn = Math.PI / 4, u = Math.Cos(turn), control = 4 * Math.Tan(turn / 4) / 3
         For Each radius In {2.0, 5.0}
-            side.AppendLine($"{point(80 + radius, 30)} m {point(80 + radius, 80)} l")
+            Dim begin = $"{point(80 + radius, 30)} m {point(80 + radius, 80)} l"
+            side.AppendLine(begin)
+            tessellated.AppendLine(begin)
+            splitCurves.AppendLine(begin)
             side.AppendLine($"{point(80 + radius, 80 + kappa * radius)} {point(80 + kappa * radius, 80 + radius)} {point(80, 80 + radius)} c {point(20, 80 + radius)} l S")
+            For sample = 1 To 12
+                Dim angle = sample * Math.PI / 24
+                tessellated.AppendLine($"{point(80 + radius * Math.Cos(angle), 80 + radius * Math.Sin(angle))} l")
+            Next
+            tessellated.AppendLine($"{point(20, 80 + radius)} l S")
+            splitCurves.AppendLine($"{point(80 + radius, 80 + control * radius)} {point(80 + radius * u * (1 + control), 80 + radius * u * (1 - control))} {point(80 + radius * u, 80 + radius * u)} c")
+            splitCurves.AppendLine($"{point(80 + radius * u * (1 - control), 80 + radius * u * (1 + control))} {point(80 + control * radius, 80 + radius)} {point(80, 80 + radius)} c {point(20, 80 + radius)} l S")
         Next
-        side.AppendLine($"{point(82, 30)} m {point(85, 30)} l S {point(20, 82)} m {point(20, 85)} l S")
-        File.WriteAllBytes(Path.Combine(outputFolder, "kulg.pdf"), MakePdf(side.ToString(), Nothing))
+        Dim ends = $"{point(82, 30)} m {point(85, 30)} l S {point(20, 82)} m {point(20, 85)} l S"
+        For Each fixture In {(Name:="kulg.pdf", Content:=side), (Name:="kulg-loigud.pdf", Content:=tessellated), (Name:="kulg-kaared.pdf", Content:=splitCurves)}
+            File.WriteAllBytes(Path.Combine(outputFolder, fixture.Name), MakePdf(fixture.Content.ToString() & vbLf & ends, Nothing))
+        Next
 
         Dim flat As New StringBuilder
         flat.AppendLine($"{point(20, 20)} m {point(120, 20)} l S {point(120, 80)} m {point(120, 20)} l S")
@@ -48,6 +63,7 @@ Friend Module GeometrySourceRegression
         flat.AppendLine($"0 0.8 0 RG {point(80, 20)} m {point(80, 80)} l S")
         File.WriteAllBytes(Path.Combine(outputFolder, "laotus.pdf"), MakePdf(flat.ToString(), Nothing))
         File.WriteAllBytes(Path.Combine(outputFolder, "paindejooned.pdf"), MakePdf($"{point(20, 20)} {f(100)} {f(60)} re S 0 1 0 RG {point(80, 20)} m {point(80, 80)} l S", Nothing))
+        File.WriteAllBytes(Path.Combine(outputFolder, "joonteta.pdf"), MakePdf($"{point(20, 20)} {f(100)} {f(60)} re S", Nothing))
     End Sub
 
     Private Sub BendPdf()
@@ -55,14 +71,26 @@ Friend Module GeometrySourceRegression
         WriteBendPdfSamples(fixtures)
         Dim options As New PdfImportOptions With {.BendingGeometry = True, .IncludeTexts = False, .ScaleFactor = 2}
 
-        Dim profileDrawing = PdfImporter.Import(Path.Combine(fixtures, "kulg.pdf"), options)
-        profileDrawing.MoveToOrigin()
-        Dim profile = BendProfileDetector.DetectDrawing(profileDrawing.ToDxf(includeHidden:=False)).Single()
-        Expect(profile.Certain AndAlso Math.Abs(profile.Thickness - 3) < 0.01 AndAlso Math.Abs(profile.InnerRadii(0) - 2) < 0.01,
-            "PDF-i külgvaate Bézier-kaarte peab saama kasutada painde ja paksuse tuvastamiseks.")
-        Expect(Math.Abs(profile.Flanges(0).BendAngle - 90) < 0.05 AndAlso
-            Math.Abs(profile.Flanges.Min(Function(flange) flange.Length) - 55) < 0.05 AndAlso
-            Math.Abs(profile.Flanges.Max(Function(flange) flange.Length) - 65) < 0.05, "PDF-i külgvaate mõõdud ja mõõtkava.")
+        For Each sample In {"kulg.pdf", "kulg-loigud.pdf", "kulg-kaared.pdf"}
+            Dim profileDrawing = PdfImporter.Import(Path.Combine(fixtures, sample), options)
+            profileDrawing.MoveToOrigin()
+            Dim document = profileDrawing.ToDxf(includeHidden:=False)
+            Dim profiles = BendProfileDetector.DetectDrawing(document, requireClosedEnds:=True)
+            Expect(profiles.Count = 1, "PDF-i külgvaatest puudub profiil: " & sample)
+            Dim profile = profiles.Single()
+            Expect(profile.Certain AndAlso profile.InnerRadii.Length = 1 AndAlso Math.Abs(profile.Thickness - 3) < 0.01 AndAlso
+                Math.Abs(profile.InnerRadii(0) - 2) < 0.01, "PDF-i külgvaate kaarte peab saama kasutada painde ja paksuse tuvastamiseks: " & sample)
+            Expect(Math.Abs(profile.Flanges(0).BendAngle - 90) < 0.05 AndAlso
+                Math.Abs(profile.Flanges.Min(Function(flange) flange.Length) - 55) < 0.05 AndAlso
+                Math.Abs(profile.Flanges.Max(Function(flange) flange.Length) - 65) < 0.05, "PDF-i külgvaate mõõdud ja mõõtkava: " & sample)
+            If sample = "kulg.pdf" Then
+                For Each cap In document.Entities.Lines.ToArray()
+                    document.Entities.Remove(cap)
+                Next
+                Expect(Not BendProfileDetector.DetectDrawing(document, requireClosedEnds:=True).Any(Function(p) p.Certain),
+                    "Ilma otsajooneta profiil vajab PDF-is vaate käsitsi valimist.")
+            End If
+        Next
 
         Dim layout = PdfImporter.Import(Path.Combine(fixtures, "laotus.pdf"), options)
         Dim pattern = BendDrawingLayout.FromDrawing(layout.ToDxf(includeHidden:=False))

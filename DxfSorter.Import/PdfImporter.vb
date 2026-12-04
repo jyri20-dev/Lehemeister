@@ -85,6 +85,7 @@ Public Module PdfImporter
                 If points.Count = 2 Then
                     drawing.Lines.Add((points(0).X, points(0).Y, points(1).X, points(1).Y, layer))
                 Else
+                    If vertices IsNot Nothing AndAlso layer = VectorDrawing.CutLayer Then vertices = RestoreArcRuns(vertices, closed)
                     drawing.Polylines.Add(New VectorDrawing.Polyline With {.Points = points, .Closed = closed, .Layer = layer, .CadVertices = vertices})
                 End If
             Next
@@ -99,6 +100,68 @@ Public Module PdfImporter
         If thin > 0 Then drawing.Notes.Add($"{thin} täidetud riba teisendati jooneks.")
         If dashed > 0 Then drawing.Notes.Add($"{dashed} katkendjoont pandi kihile '{VectorDrawing.HiddenLayer}'.")
         Return drawing
+    End Function
+
+    ' CAD-i PDF võib ühe ringikaare trükkida mitme Bézier' kõvera või hulga lühikeste sirglõikudena.
+    Private Function RestoreArcRuns(source As List(Of (X As Double, Y As Double, Bulge As Double)), closed As Boolean) As List(Of (X As Double, Y As Double, Bulge As Double))
+        Dim vertices = source.ToList()
+        If closed Then
+            ' Alusta pikima sirge juurest, et sulgumiskoht ei poolitaks kaart.
+            Dim start = Enumerable.Range(0, source.Count).OrderByDescending(Function(i)
+                Dim a = source(i), b = source((i + 1) Mod source.Count)
+                Return If(a.Bulge = 0, (a.X - b.X) ^ 2 + (a.Y - b.Y) ^ 2, 0)
+            End Function).First()
+            vertices = source.Skip(start).Concat(source.Take(start)).ToList()
+            vertices.Add(vertices(0))
+        End If
+
+        Dim result As New List(Of (X As Double, Y As Double, Bulge As Double))
+        Dim index = 0
+        While index < vertices.Count - 1
+            Dim first = vertices(index)
+            Dim finish = index + 1, bulge = first.Bulge
+            If bulge <> 0 Then
+                Dim centre = ArcCentre(first, vertices(finish))
+                Dim sweep = 4 * Math.Atan(bulge)
+                While finish < vertices.Count - 1 AndAlso Math.Sign(vertices(finish).Bulge) = Math.Sign(bulge)
+                    Dim nextArc = vertices(finish)
+                    Dim nextCentre = ArcCentre(nextArc, vertices(finish + 1))
+                    Dim nextSweep = sweep + 4 * Math.Atan(nextArc.Bulge)
+                    If Math.Abs(nextSweep) >= Math.PI OrElse Not Near(centre, nextCentre, 0.01) Then Exit While
+                    sweep = nextSweep
+                    finish += 1
+                End While
+                bulge = Math.Tan(sweep / 4)
+            ElseIf index + 3 < vertices.Count AndAlso ArcTurn(vertices(index), vertices(index + 1), vertices(index + 2)) Then
+                For nextIndex = index + 3 To vertices.Count - 1
+                    If Not ArcTurn(vertices(nextIndex - 2), vertices(nextIndex - 1), vertices(nextIndex)) Then Exit For
+                    Dim samples = vertices.GetRange(index, nextIndex - index + 1).Select(Function(v) (v.X, v.Y)).ToList()
+                    Dim candidate = CircularBulge(samples)
+                    If candidate = 0 Then Exit For
+                    bulge = candidate
+                    finish = nextIndex
+                Next
+            End If
+            result.Add((first.X, first.Y, bulge))
+            index = finish
+        End While
+        If Not closed Then result.Add(vertices.Last())
+        Return result
+    End Function
+
+    Private Function ArcCentre(a As (X As Double, Y As Double, Bulge As Double), b As (X As Double, Y As Double, Bulge As Double)) As (X As Double, Y As Double)
+        Dim offset = (1 - a.Bulge ^ 2) / (4 * a.Bulge)
+        Return ((a.X + b.X) / 2 - (b.Y - a.Y) * offset, (a.Y + b.Y) / 2 + (b.X - a.X) * offset)
+    End Function
+
+    Private Function ArcTurn(a As (X As Double, Y As Double, Bulge As Double), b As (X As Double, Y As Double, Bulge As Double),
+                             c As (X As Double, Y As Double, Bulge As Double)) As Boolean
+        If a.Bulge <> 0 OrElse b.Bulge <> 0 Then Return False
+        Dim ux = b.X - a.X, uy = b.Y - a.Y, vx = c.X - b.X, vy = c.Y - b.Y
+        Dim first = ux * ux + uy * uy, second = vx * vx + vy * vy
+        If Math.Min(first, second) * 9 < Math.Max(first, second) Then Return False
+        Dim turn = Math.Abs(Math.Atan2(ux * vy - uy * vx, ux * vx + uy * vy))
+        Return turn >= Math.PI / 180 AndAlso turn <= Math.PI / 6
     End Function
 
     Private Function GreenPath(path As Graphics.PdfPath) As Boolean
@@ -198,7 +261,7 @@ Public Module PdfImporter
 
     ' CAD-i ringikaar on PDF-is sageli kuup-Bézier. Sobita keskpunkt kolme punkti järgi ja kontrolli ülejäänud punkte.
     Private Function CircularBulge(points As List(Of (X As Double, Y As Double))) As Double
-        If points.Count < 5 Then Return 0
+        If points.Count < 4 Then Return 0
         Dim a = points(0), mid = points(points.Count \ 2), last = points.Last()
         Dim mx = mid.X - a.X, my = mid.Y - a.Y, bx = last.X - a.X, by = last.Y - a.Y
         Dim cross = mx * by - my * bx

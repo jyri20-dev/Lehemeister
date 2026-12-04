@@ -112,7 +112,7 @@ Namespace Bending
             Return total
         End Function
 
-        Public Function Detect(segments As IEnumerable(Of DrawSegment)) As List(Of DetectedProfile)
+        Public Function Detect(segments As IEnumerable(Of DrawSegment), Optional requireClosedEnds As Boolean = False) As List(Of DetectedProfile)
             Dim profiles As New List(Of DetectedProfile)
             If segments Is Nothing Then Return profiles
             Dim all = segments.ToList()
@@ -149,7 +149,9 @@ Namespace Bending
                     Dim outerLength = Travel(lines, outerPoint.X, outerPoint.Y, dx, dy, ox, oy)
                     bend.Flat(side) = Math.Max(innerLength, outerLength)
                     Dim gap = Math.Sqrt((ix - ox) ^ 2 + (iy - oy) ^ 2), sheet = bend.Outer.R - bend.Inner.R
-                    bend.SquareEnd(side) = Math.Abs(innerLength - outerLength) <= 0.05 AndAlso Math.Abs(gap - sheet) <= 0.05
+                    bend.SquareEnd(side) = Math.Abs(innerLength - outerLength) <= 0.05 AndAlso Math.Abs(gap - sheet) <= 0.05 AndAlso
+                        (Not requireClosedEnds OrElse lines.Any(Function(line) (Near(line.X1, line.Y1, ix, iy) AndAlso Near(line.X2, line.Y2, ox, oy)) OrElse
+                            (Near(line.X2, line.Y2, ix, iy) AndAlso Near(line.X1, line.Y1, ox, oy))))
                     For Each other In bends
                         If other Is bend Then Continue For
                         For otherSide = 0 To 1
@@ -293,8 +295,8 @@ Namespace Bending
             Return Detect(Load(fileName))
         End Function
 
-        Public Function DetectDrawing(document As netDxf.DxfDocument) As List(Of DetectedProfile)
-            Return Detect(ReadSegments(document))
+        Public Function DetectDrawing(document As netDxf.DxfDocument, Optional requireClosedEnds As Boolean = False) As List(Of DetectedProfile)
+            Return Detect(ReadSegments(document), requireClosedEnds)
         End Function
     End Module
 End Namespace

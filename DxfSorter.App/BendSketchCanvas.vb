@@ -276,6 +276,14 @@ Friend Class BendSketchCanvas
         If e.KeyCode = Keys.Back Then Undo()
     End Sub
 
+    Friend Sub DrawRightAngleSmoke()
+        Clear()
+        FitSketch()
+        OnMouseDown(New MouseEventArgs(MouseButtons.Left, 1, 30, 170, 0))
+        OnMouseDown(New MouseEventArgs(MouseButtons.Left, 1, 140, 170, 0))
+        OnMouseDown(New MouseEventArgs(MouseButtons.Left, 1, 140, 40, 0))
+    End Sub
+
     Friend Sub CheckEscapeSmoke(toolbarButton As Button)
         OnMouseDown(New MouseEventArgs(MouseButtons.Left, 1, 30, 30, 0))
         OnMouseDown(New MouseEventArgs(MouseButtons.Left, 1, 110, 30, 0))

@@ -416,12 +416,30 @@ Friend Module BendRegression
         Dim wideResult = BendCalculator.Calculate(New Double() {80, 150, 80}, DimensionMode.Outer, wideSetup)
         Expect(BendCalculator.CheckMachine(wideResult, wideSetup, 1500).CanBend, "1500 mm V80 mahub Xpert 320 jõupiiri")
         wideSetup.Machine = PressBrakeMachine.Xpert150Name
-        Dim partialCheck = BendCalculator.CheckMachine(wideResult, wideSetup, 1000)
-        Expect(partialCheck.CanBend AndAlso Not partialCheck.IsComplete AndAlso partialCheck.Summary.Contains("/ 150 t") AndAlso partialCheck.Summary.Contains("tööpikkus teadmata") AndAlso Not partialCheck.Summary.Contains("4100"), "Xpert 150 kontroll on osaline: " & partialCheck.Summary)
+        ' Xpert 150 vaikeprofiil: 150 t × 3100 mm (pingi arvuti MachineDataSet.xml) → jõud ja pikkus on mõlemad kontrollitud.
+        Dim check150 = BendCalculator.CheckMachine(wideResult, wideSetup, 1000)
+        Expect(check150.CanBend AndAlso check150.IsComplete AndAlso check150.Summary.Contains("/ 150 t") AndAlso check150.Summary.Contains("/ 3100 mm") AndAlso Not check150.Summary.Contains("4100"), "Xpert 150 kontroll: " & check150.Summary)
+        Expect(BendProtocol.Cells(BendProtocol.Rows(wideResult, wideSetup, 1000)(0)).Last() = "jah", "Xpert 150 protokoll: pingi kontroll täielik")
+        Dim tooLong150 = BendCalculator.CheckMachine(wideResult, wideSetup, 1000, 3200)
+        Expect(Not tooLong150.CanBend AndAlso tooLong150.Problems.Any(Function(p) p.Contains("tööpikkus 3100 mm")), "Xpert 150 pikkusepiir 3100 mm: " & tooLong150.Summary)
+        wideSetup.Machine = PressBrakeMachine.Xpert320Name
+        Expect(BendCalculator.CheckMachine(wideResult, wideSetup, 1000, 3200).Problems.All(Function(p) Not p.Contains("tööpikkus")), "Xpert 320-le mahub 3200 mm")
+        wideSetup.Machine = PressBrakeMachine.Xpert150Name
         Dim overloaded150 = BendCalculator.CheckMachine(wideResult, wideSetup, 1500)
         Expect(Not overloaded150.CanBend AndAlso overloaded150.Problems.Any(Function(p) p.Contains("pingil on 150 t")), "Xpert 150 jõupiir: " & overloaded150.Summary)
-        Dim partialRow = BendProtocol.Rows(wideResult, wideSetup, 1000)(0)
-        Expect(partialRow.Allowed AndAlso BendProtocol.Cells(partialRow).Last() = "osaline" AndAlso Not BendProtocol.Rows(wideResult, wideSetup, 1500)(0).Allowed, "Protokoll järgib Xpert 150 jõupiiri ja eristab osalist kontrolli")
+        Expect(Not BendProtocol.Rows(wideResult, wideSetup, 1500)(0).Allowed, "Protokoll järgib Xpert 150 jõupiiri")
+        ' Tööpikkuseta profiil (nt vanem salvestatud painutus_pingid.json) jääb osaliseks kontrolliks.
+        Dim savedSettings = PressSettings.Active
+        Try
+            Dim noLength = PressSettings.CreateDefault()
+            noLength.Find(PressBrakeMachine.Xpert150Name).WorkingLengthMm = Nothing
+            PressSettings.Active = noLength
+            Dim partialCheck = BendCalculator.CheckMachine(wideResult, wideSetup, 1000)
+            Expect(partialCheck.CanBend AndAlso Not partialCheck.IsComplete AndAlso partialCheck.Summary.Contains("tööpikkus teadmata"), "Tööpikkuseta pink: kontroll osaline: " & partialCheck.Summary)
+            Expect(BendProtocol.Cells(BendProtocol.Rows(wideResult, wideSetup, 1000)(0)).Last() = "osaline", "Protokoll eristab osalist kontrolli")
+        Finally
+            PressSettings.Active = savedSettings
+        End Try
         Expect(Not BendCalculator.CheckMachine(limitedResult, limitedSetup, 500).CanBend, "Tööriista nurgapiir on keeld")
         Dim tooHeavy = BendCalculator.CheckMachine(heavy, heavySetup, 2000)
         Expect(Not tooHeavy.CanBend AndAlso Near(tooHeavy.RequiredTons, 358.8, 0.2) AndAlso tooHeavy.Problems.Any(Function(w) w.Contains("puudu ≈ 39 t") AndAlso w.Contains("V ≥ 57") AndAlso w.Contains("1784")), "2000 mm: " & String.Join(" | ", tooHeavy.Problems))
@@ -762,13 +780,16 @@ Friend Module BendRegression
         Expect(BendRules.ToolMatches("V32", "V32-85") AndAlso BendRules.ToolMatches("v32-85", "V32-85 H155") AndAlso Not BendRules.ToolMatches("V3", "V32-85") AndAlso BendRules.ToolMatches("P04R-H250", "P04R-H250 - BY10040"), "Tööriista sobitus")
         Dim scoped = BendRules.Parse("V;;3;;;;16;24;32;" & vbLf & "V;;3;;;Xpert 150;10;12;16;" & vbLf &
             "aar;;3;;;;8;12;;" & vbLf & "aar;;3;;;Xpert 150;6;8;;" & vbLf &
-            "pink_max;;;;;Xpert 150;4500;;;" & vbLf & "pink_max;DC01;;;;Xpert 150;2000;;;" & vbLf & "pink_max;;;;;Xpert 320;Infinity;;;")
+            "pink_max;;;;;Xpert 150;3000;;;" & vbLf & "pink_max;DC01;;;;Xpert 150;2000;;;" & vbLf & "pink_max;;;;;Xpert 320;Infinity;;;")
         Dim standardOpening = scoped.OpeningRange(dc01, 3, "Xpert 320")
         Dim scopedOpening = scoped.OpeningRange(dc01, 3, "Xpert 150")
         Expect(scoped.Problems.Count = 1 AndAlso standardOpening.HasValue AndAlso standardOpening.Value.Optimal = 24 AndAlso
             scopedOpening.HasValue AndAlso scopedOpening.Value.Optimal = 12 AndAlso scoped.MinOuterFlange(dc01, 3, "Xpert 150") = 8 AndAlso
             scoped.MinOuterFlange(dc01, 3, "Xpert 320") = 12, "Pingi järgi määratud V- ja ääremõõdud")
-        Expect(scoped.EffectiveLengthLimit("Xpert 150").GetValueOrDefault() = 4500 AndAlso scoped.EffectiveLengthLimit("").GetValueOrDefault() = 4100,
+        ' Reegel saab pingi tööpikkust ainult vähendada (Xpert 150 profiil 3100 → reegel 3000); suurem reegel ei laienda.
+        Dim looser = BendRules.Parse("pink_max;;;;;Xpert 150;4500;;;")
+        Expect(scoped.EffectiveLengthLimit("Xpert 150").GetValueOrDefault() = 3000 AndAlso scoped.EffectiveLengthLimit("").GetValueOrDefault() = 4100 AndAlso
+            looser.EffectiveLengthLimit("Xpert 150").GetValueOrDefault() = PressBrakeMachine.Xpert150WorkingLength,
             "Üldine tööpikkus on pingipõhine; materjalireegel ei muuda teiste materjalide tööpikkust")
         Dim saved = BendRules.Active
         Try

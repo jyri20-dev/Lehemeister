@@ -36,7 +36,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.7/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.8/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
 
 PowerShelli valikud:
 
@@ -447,6 +447,15 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 - Mõõdetud keskmine |viga| mm painde kohta (02.12.2026): tabel 0,27 (2 016 painet), tabel lähima tööriistaga 0,38 (583; siia kuulub ka sama templi raadiusega, kuid teise matriitsi õlaraadiusega tabel), interpoleeritud 0,04 (128), 90° reast mudel teistele nurkadele 0,23 (1 975), valem 0,27 (865). Kontroll kukub, kui mõne allika viga kasvab üle selle taseme või võrreldavaid painded jääb vähemaks. Kui tabel või valem paraneb, langeta tase failis `BySoftDeductionRegression.vb`.
 - Ka „tabel“ ei ole 0: ainult 69 painet 1 956-st 90° tabelipaindest langeb BySofti detailiga täpselt kokku. Detailis salvestatud mahaarvamine on detaili tegemise aja tabel või käsitsi muudetud väärtus (nt DD11 8 mm V50: detailides 14,00, tabelis 14,77).
 - Käivitamine: kontroll jookseb `DxfSorter.Checks` vaikimisi jooksus; eraldi `dotnet run --project DxfSorter.Checks -c Release -- --bysoft-checks`. Rea kaupa tulemus analüüsiks: `-- --bysoft-report C:\kontroll\bysoft_vs_programm.csv`.
+
+## Versioon 1.12.8: Painde kontroll — Xpert 150 tööpikkus 3100 mm
+
+- Xpert 150 vaikeprofiil on nüüd **150 t × 3100 mm**. Allikas on pingi arvuti `Misc/Tables/MachineDataSet.xml` (Tonnage 150, MachineWidth 3100). Varem oli tööpikkus seadistamata ja pingi kontroll jäi alati osaliseks („tööpikkus teadmata“).
+- Nüüd kontrollitakse ka Xpert 150-l painde pikkust. Üle 3100 mm on keeld nagu Xpert 320-l üle 4100 mm. Protokolli veerg „pingi kontroll“ on „jah“, kui jõud ja pikkus on kontrollitud.
+- Painde kontrolli üldolek jääb Xpert 150-l endiselt „Kontroll osaline“, sest selle pingi simulatsioonimudelit (tala, laud, Y-käik, kurgu sügavus) ei ole.
+- **Kui arvutis on juba salvestatud `painutus_pingid.json`**, jääb sealne Xpert 150 tööpikkus tühjaks. Sisesta „Pingi seadistused“ aknas tööpikkuseks 3100 või kustuta fail, et vaikeväärtused taastuksid.
+- `pink_max` reegel saab pingi tööpikkust ainult vähendada, mitte suurendada. Seda reeglit pole muudetud, kontrolli test kasutab nüüd 3000 mm.
+- Pingi arvutist on teada ka tagapiirde ulatus: X 3…600, R −85…195, Z1 440…2410, Z2 570…2540 mm. See on kirjas `PressBrakeMachine` kommentaaris, kuid seda ei kasutata, sest Xpert 150 simulatsiooni ei ole.
 
 ## Versioon 1.12.7: Painde kontroll — Xpert 150 pingi enda 90° tabel
 

@@ -20,9 +20,9 @@ Programm loeb uuesti eksporditud faili. Füüsilise pingi importi tuleb eraldi k
 
 ## PDF-joonise import
 
-Ava **Painutus → Impordi joonis** ja vali PDF. Vali lehekülg ning sisesta PDF-i mõõtkava. Näiteks 1:2 joonise tegur on 2. Mitme vaatega lehel piiritle vajalik vaade eelvaates hiirega.
+Ava **Painutus → Impordi joonis** ja vali PDF. Vali lehekülg ning sisesta PDF-i mõõtkava. Näiteks 1:2 joonise tegur on 2. Mitme vaatega lehel piiritle vajalik vaade eelvaates hiirega. Vaikimisi tuvastab programm suletud painutatud külgvaate või roheliste paindejoontega laotuse. Ebaselge või märgisteta vaate puhul vali vaate liik käsitsi.
 
-- **Painutatud külgvaade** loeb vektorjooniselt painde sise- ja väliskaared, lehe paksuse, ääred ja nurgad. Sisesta detaili pikkus piki paindejoont. Seejärel vali materjal ja tööriistad, vaata laotust ning salvesta DXF.
+- **Painutatud külgvaade** loeb vektorjooniselt painde sise- ja väliskaared, lehe paksuse, ääred ja nurgad. Programm oskab liita sama ringikaare osad ning taastada kaare lühikestest ühtlaselt pööravatest sirglõikudest. Sisesta detaili pikkus piki paindejoont. PDF-ist tuvastatud paine kuvatakse samas tabelis ja 3D-vaates nagu **Joonista** tööriistaga tehtud paine. Vali materjal ja tööriistad, vaata laotust ning salvesta DXF.
 - **Olemasolev laotus** avab suletud kontuuri koos avade ja roheliste märgistusjoontega. Ristkülikulise laotuse ja toetatud karbi paindejooned saab avada ka muudetava 3D-detailina. Paindenurga algväärtus on 90° üles. Muul kujul säilitatakse PDF-i tasapinnaline kontuur.
 
 Vektor-PDF annab mõõtkava ja kaarte jaoks täpseima tulemuse. Skaneeritud laotusest saadud kontuur on rasterpildi järgi ligikaudne. Kontrolli eelvaates mõõte enne lõikefaili salvestamist.

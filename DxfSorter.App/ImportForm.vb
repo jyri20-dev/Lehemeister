@@ -39,12 +39,12 @@ Friend Class ImportForm
 
     ' Kirjutatud DXF (pärast "Ava eraldajas").
     Public Property ResultPath As String
-    Public Property ResultDrawing As VectorDrawing
+    Public Property ResultBendDrawing As PdfBendDrawing
     Public Property ResultBendLength As Double
 
-    Public ReadOnly Property ImportAsLayout As Boolean
+    Private ReadOnly Property BendView As PdfBendView
         Get
-            Return pdfView.SelectedIndex = 1
+            Return CType(pdfView.SelectedIndex, PdfBendView)
         End Get
     End Property
 
@@ -75,11 +75,14 @@ Friend Class ImportForm
             settings.Controls.Add(Row("Joonise mõõtkava PDF-is (1:2 → 2):", pdfScale))
             If Me.forBending Then
                 pdfTexts.Checked = False
-                pdfView.Items.AddRange(New Object() {"Painutatud külgvaade", "Olemasolev laotus"})
+                pdfView.Items.AddRange(New Object() {"Tuvasta automaatselt", "Painutatud külgvaade", "Olemasolev laotus"})
                 pdfView.SelectedIndex = 0
                 settings.Controls.Add(Row("Joonise vaade", pdfView))
-                Dim lengthRow = Row("Painde pikkus (mm)", bendLength)
-                AddHandler pdfView.SelectedIndexChanged, Sub() lengthRow.Visible = Not ImportAsLayout
+                Dim lengthRow = Row("Painde pikkus külgvaate puhul (mm)", bendLength)
+                AddHandler pdfView.SelectedIndexChanged, Sub()
+                                                            lengthRow.Visible = BendView <> PdfBendView.FlatLayout
+                                                            UpdatePreviewSummary()
+                                                        End Sub
                 settings.Controls.Add(lengthRow)
                 Dim clearChoice As New Button With {.Text = "Vali kogu leht", .AutoSize = True}
                 AddHandler clearChoice.Click, Sub() canvas.ClearSelection()
@@ -235,12 +238,19 @@ Friend Class ImportForm
         If forBending Then
             Dim selected = canvas.SelectedDrawing()
             If selected Is Nothing OrElse Not selected.Bounds(includeHidden:=False).HasValue Then Return
-            If Not ImportAsLayout AndAlso (Not Bending.BendInput.TryNumber(bendLength.Text, ResultBendLength) OrElse Not (ResultBendLength >= 1)) Then
-                summary.Text = "Sisesta detaili pikkus piki paindejoont millimeetrites."
-                bendLength.Focus()
+            Try
+                Dim detected = PdfBendDrawing.Analyze(selected, BendView)
+                If detected.SideProfiles IsNot Nothing AndAlso
+                    (Not Bending.BendInput.TryNumber(bendLength.Text, ResultBendLength) OrElse Not (ResultBendLength >= 1)) Then
+                    summary.Text = "Külgvaade tuvastatud. Sisesta detaili pikkus piki paindejoont millimeetrites."
+                    bendLength.Focus()
+                    Return
+                End If
+                ResultBendDrawing = detected
+            Catch ex As InvalidDataException
+                summary.Text = ex.Message
                 Return
-            End If
-            ResultDrawing = selected
+            End Try
             DialogResult = DialogResult.OK
             Close()
             Return

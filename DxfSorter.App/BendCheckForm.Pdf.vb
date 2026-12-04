@@ -9,39 +9,26 @@ Partial Friend Class BendCheckForm
 
     Private Sub OpenPdf(fileName As String)
         Using dialog As New ImportForm(fileName, forBending:=True)
-            If dialog.ShowDialog(Me) <> DialogResult.OK OrElse dialog.ResultDrawing Is Nothing Then Return
-            LoadPdfGeometry(fileName, dialog.ResultDrawing, dialog.ImportAsLayout, dialog.ResultBendLength)
+            If dialog.ShowDialog(Me) <> DialogResult.OK OrElse dialog.ResultBendDrawing Is Nothing Then Return
+            LoadPdfGeometry(fileName, dialog.ResultBendDrawing, dialog.ResultBendLength)
         End Using
     End Sub
 
-    Private Sub LoadPdfGeometry(fileName As String, drawing As VectorDrawing, asLayout As Boolean, length As Double)
-        Dim document = drawing.ToDxf(includeHidden:=False)
-        If Not asLayout Then
+    Private Sub LoadPdfGeometry(fileName As String, drawing As PdfBendDrawing, length As Double)
+        If drawing.SideProfiles IsNot Nothing Then
             If Not Double.IsFinite(length) OrElse length < CDbl(partWidthBox.Minimum) OrElse length > CDbl(partWidthBox.Maximum) Then
                 Throw New InvalidDataException("Painde pikkus peab olema " & Fmt(CDbl(partWidthBox.Minimum)) & "–" & Fmt(CDbl(partWidthBox.Maximum)) & " mm.")
             End If
-            Dim profiles = BendProfileDetector.DetectDrawing(document)
-            If profiles.Count = 0 Then
-                Throw New InvalidDataException("Valitud PDF-i alast ei leitud paaris paindekaarte. Vali painutatud detaili külgvaade, millel on nii sise- kui väliskaar.")
-            End If
-            LoadSideProfiles(fileName, profiles, length)
+            LoadSideProfiles(fileName, drawing.SideProfiles, length)
             Return
         End If
 
-        Dim profile As FlatDxfProfile = Nothing
-        If document.Layers.Contains(FlatPatternExport.BendLayer) Then
-            Try
-                profile = FlatDxfProfile.FromDrawing(document)
-            Catch ex As InvalidDataException
-                ' Ristküliku või karbi mudelist keerukama laotuse puhul säilita algne lõikekontuur koos märgistega.
-            End Try
-        End If
-        If profile IsNot Nothing Then
-            LoadFlatDxf(fileName, profile)
+        If drawing.ProfileLayout IsNot Nothing Then
+            LoadFlatDxf(fileName, drawing.ProfileLayout)
             Return
         End If
 
-        Dim pattern = BendDrawingLayout.FromDrawing(document)
+        Dim pattern = drawing.FlatLayout
         CloseStep()
         pdfLayout = pattern
         nameBox.Text = Path.GetFileNameWithoutExtension(fileName)
@@ -78,26 +65,56 @@ Partial Friend Class BendCheckForm
     Private Sub CheckPdfBendImport(samples As String, problems As List(Of String))
         Dim options As New PdfImportOptions With {.BendingGeometry = True, .IncludeTexts = False, .ScaleFactor = 2}
         Try
-            Dim side = Path.Combine(samples, "kulg.pdf")
-            LoadPdfGeometry(side, PdfImporter.Import(side, options), asLayout:=False, length:=125)
-            If inputMode <> "drawing" OrElse current Is Nothing OrElse current.BendCount <> 1 OrElse Not exportButton.Enabled OrElse
+            Dim side = Path.Combine(samples, "kulg-loigud.pdf")
+            LoadPdfGeometry(side, PdfBendDrawing.Analyze(PdfImporter.Import(side, options), PdfBendView.Automatic), length:=125)
+            If inputMode <> "drawing" OrElse current Is Nothing OrElse current.BendCount <> 1 OrElse Not exportButton.Enabled OrElse currentView <> "3d" OrElse
                 Math.Abs(current.Thickness - 3) > 0.01 OrElse partWidthBox.Value <> 125 Then
                 problems.Add("PDF-i külgvaade ei andnud Painutuses eksporditavat laotust.")
+            Else
+                Dim fromPdf = current
+                ShowView("flat")
+                Application.DoEvents()
+                flatCanvas.CheckBendClick(New FlatBendLine With {.X1 = fromPdf.BendLines(0), .X2 = fromPdf.BendLines(0), .Y2 = 125}, 0)
+                If Not selectedBendLabel.Text.StartsWith("P1") OrElse Not selectedBendLabel.Text.Contains("välis-R") Then
+                    problems.Add("PDF-i painde valimisel puudub sama raadiuste riba.")
+                End If
+                SetInputMode("sketch")
+                sketchCanvas.DrawRightAngleSmoke()
+                FinishSketch()
+                If current Is Nothing OrElse current.BendCount <> 1 OrElse Not current.Angles.SequenceEqual(fromPdf.Angles) OrElse
+                    Not current.Ups.SequenceEqual(fromPdf.Ups) OrElse Math.Abs(current.RadiusAt(0) - fromPdf.RadiusAt(0)) > 0.01 OrElse
+                    Math.Abs(current.FlatLength - fromPdf.FlatLength) > 0.01 OrElse
+                    current.OuterSegments.Where(Function(segment, index) Math.Abs(segment - fromPdf.OuterSegments(index)) > 0.01).Any() Then
+                    problems.Add("Sama paine PDF-ist ja Joonista tööriistast andis erineva tulemuse.")
+                End If
+                sketchCanvas.Clear()
             End If
 
             Dim flat = Path.Combine(samples, "laotus.pdf")
-            LoadPdfGeometry(flat, PdfImporter.Import(flat, options), asLayout:=True, length:=0)
+            LoadPdfGeometry(flat, PdfBendDrawing.Analyze(PdfImporter.Import(flat, options), PdfBendView.Automatic), length:=0)
             If inputMode <> "pdf-layout" OrElse currentView <> "flat" OrElse pdfLayout Is Nothing OrElse pdfLayout.Holes.Count <> 1 OrElse
                 pdfLayout.BendLines.Count <> 1 OrElse Not exportButton.Enabled OrElse view3dButton.Enabled Then
                 problems.Add("PDF-i kontuur, ava või paindejoon puudub laotuse vaates.")
             End If
 
             Dim marked = Path.Combine(samples, "paindejooned.pdf")
-            LoadPdfGeometry(marked, PdfImporter.Import(marked, options), asLayout:=True, length:=0)
+            LoadPdfGeometry(marked, PdfBendDrawing.Analyze(PdfImporter.Import(marked, options), PdfBendView.Automatic), length:=0)
             If inputMode <> "flat-dxf" OrElse current Is Nothing OrElse current.BendCount <> 1 OrElse pdfLayout IsNot Nothing OrElse
                 Not view3dButton.Enabled OrElse Math.Abs(current.FlatLength - 100) > 0.05 Then
                 problems.Add("PDF-i paindejoon ei jõudnud 3D-profiili või vana kontuur jäi aktiivseks.")
             End If
+
+            Dim unmarked = Path.Combine(samples, "joonteta.pdf")
+            Dim unmarkedPdf = PdfImporter.Import(unmarked, options)
+            Try
+                PdfBendDrawing.Analyze(unmarkedPdf, PdfBendView.Automatic)
+                problems.Add("Automaattuvastus näitas paindemärkideta ebaselget vaadet laotusena.")
+            Catch ex As InvalidDataException
+                LoadPdfGeometry(unmarked, PdfBendDrawing.Analyze(unmarkedPdf, PdfBendView.FlatLayout), length:=0)
+                If inputMode <> "pdf-layout" OrElse pdfLayout Is Nothing OrElse Not exportButton.Enabled Then
+                    problems.Add("Käsitsi valitud märgisteta PDF-laotus ei avanenud.")
+                End If
+            End Try
         Finally
             SetInputMode("manual")
         End Try

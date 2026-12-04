@@ -22,10 +22,71 @@ Friend Module GeometrySourceRegression
             VectorPdf()
             ScannedPdf()
             BendPdf()
+            PairedTrayPdf()
             Console.WriteLine("PASS: pildi ja PDF-i import — joonis joontena (plaat, ringauk, nelinurkauk, kriips ja tekst välja), täidetud kujund (ring, mõõtkava laiuse järgi), PNG lugeja, vektor-PDF (ristkülik, ring, katkendjoon, täidetud riba, tekst, mõõtkava), skaneeritud PDF, DXF eraldajas sildita režiimis.")
         Finally
             Directory.Delete(folder, True)
         End Try
+    End Sub
+
+    Private Sub WritePairedTraySamples(outputFolder As String)
+        Dim pdf = Path.Combine(outputFolder, "paired-tray.pdf")
+        Dim flat As New StringBuilder
+        Dim scale = 72 / 25.4 / 4
+        Dim point = Function(x As Double, y As Double) $"{(200 + x * scale).ToString("0.#####", CultureInfo.InvariantCulture)} {(400 + y * scale).ToString("0.#####", CultureInfo.InvariantCulture)}"
+        flat.AppendLine($"{point(0, 0)} m {point(320, 0)} l {point(320, 280)} l {point(0, 280)} l h S")
+        flat.AppendLine($"{point(30, 30)} m {point(30, 250)} l S {point(290, 30)} m {point(290, 250)} l S")
+        flat.AppendLine($"{point(30, 30)} m {point(290, 30)} l S {point(30, 250)} m {point(290, 250)} l S")
+        For Each y In {35, 245}
+            flat.AppendLine($"BT /F1 9 Tf 1 0 0 1 {point(140, y)} Tm (UP 135\260 R2) Tj ET")
+        Next
+        For Each x In {35, 285}
+            flat.AppendLine($"BT /F1 9 Tf 0 1 -1 0 {point(x, 115)} Tm (UP 135\260 R2) Tj ET")
+        Next
+        flat.AppendLine("BT /F1 9 Tf 90 600 Td (261) Tj ET")
+        flat.AppendLine("BT /F1 9 Tf 0 1 -1 0 35 495 Tm (221) Tj ET")
+        flat.AppendLine("BT /F1 9 Tf 245 95 Td (Plate 1.5-320x280  Stainless Steel  Scale 1 : 4) Tj ET")
+        File.WriteAllBytes(pdf, MakePdf(flat.ToString(), Nothing))
+
+        Dim dxf = Path.Combine(outputFolder, "paired-tray.dxf")
+        Dim dia As New netDxf.DxfDocument
+        dia.DrawingVariables.InsUnits = netDxf.Units.DrawingUnits.Millimeters
+        dia.Entities.Add(New netDxf.Entities.Polyline2D({New netDxf.Vector2(0, 0), New netDxf.Vector2(320, 0), New netDxf.Vector2(320, 280), New netDxf.Vector2(0, 280)}, True))
+        dia.Entities.Add(New netDxf.Entities.Circle(New netDxf.Vector2(80, 10), 3.5))
+        dia.Entities.Add(New netDxf.Entities.Circle(New netDxf.Vector2(240, 270), 3.5))
+        dia.Save(dxf)
+    End Sub
+
+    Private Sub PairedTrayPdf()
+        WritePairedTraySamples(folder)
+        Dim blank = PairedTrayBlank.Load(Path.Combine(folder, "paired-tray.dxf"))
+        Dim sheet = PairedBendPdf.Load(Path.Combine(folder, "paired-tray.pdf"), blank.Width, blank.Height)
+        Expect(sheet.Thickness = 1.5 AndAlso sheet.Material = "Stainless Steel" AndAlso sheet.X.FinishedWidth = 261 AndAlso sheet.Y.FinishedWidth = 221,
+            "PDF-i karbi materjal, paksus ja painutatud gabariidid.")
+        Expect(Math.Abs(sheet.X.Marks(0) - 30) < 0.02 AndAlso Math.Abs(sheet.Y.Marks(1) - 250) < 0.02 AndAlso
+            sheet.X.Angles.Concat(sheet.Y.Angles).All(Function(angle) angle = 135), "PDF-i püstised ja rõhtsad paindejooned.")
+
+        Dim setup As New BendSetup With {.Thickness = sheet.Thickness, .Machine = PressBrakeMachine.Xpert320Name,
+            .Material = BystronicData.LoadEmbedded().Material("1.4301"), .Die = New DieTool With {.OpeningWidth = 12}, .Punch = New PunchTool With {.Radius = 2}}
+        Dim calculate = Function(length As Double, axis As PairedBendAxis)
+                            Dim legs = PairedTrayBlank.FoldedLengths(length, axis.Marks, axis.FinishedWidth, axis.Angles(0), axis.Radius, sheet.Thickness).
+                                Select(Function(value, i) New BendFlange With {.Length = value, .BendAngle = If(i < 2, axis.Angles(i), 90)}).ToList()
+                            Return BendCalculator.Calculate(legs, DimensionMode.Outer, setup)
+                        End Function
+        Dim primary = calculate(blank.Width, sheet.X), cross = calculate(blank.Height, sheet.Y)
+        Dim nominalX = PairedTrayBlank.FoldedLengths(blank.Width, sheet.X.Marks, sheet.X.FinishedWidth, 135, 2, sheet.Thickness)
+        Dim adjusted = PairedTrayBlank.ToolAdjustedLengths(nominalX, {135.0, 135.0}, 2, {1.8, 1.8})
+        Dim tangent = Math.Tan(135 * Math.PI / 360)
+        Expect(Math.Abs(adjusted(1) - 2 * (1.8 + sheet.Thickness) * (tangent - 1) - sheet.X.FinishedWidth) < 0.000001 AndAlso
+            Math.Abs(adjusted(0) - (1.8 + sheet.Thickness) * tangent - (nominalX(0) - (2 + sheet.Thickness) * tangent)) < 0.000001,
+            "Tööriista raadiuse muutmisel säilivad painutatud gabariit ja ääre sirge osa.")
+        Dim result = blank.Resize(sheet.X.Marks, sheet.Y.Marks, primary, cross)
+        Expect(result.Pattern.BendLines.Count = 4 AndAlso result.Pattern.Holes.Count = 2 AndAlso
+            Math.Abs(result.Pattern.Width - primary.FlatLength) < 0.001 AndAlso Math.Abs(result.Pattern.Height - cross.FlatLength) < 0.001,
+            "Uus karbi laotus vastab arvutatud PL1 ja PL2 väärtustele.")
+        Dim out = DxfSorter.DxfStructureCheck.Load(result.Export(folder, "paired-cut", True))
+        Expect(out.Entities.Circles.Count() = 2 AndAlso out.Entities.Circles.All(Function(hole) hole.Radius = 3.5) AndAlso
+            out.Entities.Lines.Count(Function(line) line.Layer.Name = "BEND") = 4, "DXF-i ringavade läbimõõdud ja paindejooned säilivad ekspordis.")
     End Sub
 
     Public Sub WriteBendPdfSamples(outputFolder As String)
@@ -64,6 +125,7 @@ Friend Module GeometrySourceRegression
         File.WriteAllBytes(Path.Combine(outputFolder, "laotus.pdf"), MakePdf(flat.ToString(), Nothing))
         File.WriteAllBytes(Path.Combine(outputFolder, "paindejooned.pdf"), MakePdf($"{point(20, 20)} {f(100)} {f(60)} re S 0 1 0 RG {point(80, 20)} m {point(80, 80)} l S", Nothing))
         File.WriteAllBytes(Path.Combine(outputFolder, "joonteta.pdf"), MakePdf($"{point(20, 20)} {f(100)} {f(60)} re S", Nothing))
+        WritePairedTraySamples(outputFolder)
     End Sub
 
     Private Sub BendPdf()

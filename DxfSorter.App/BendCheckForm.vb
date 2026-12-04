@@ -67,7 +67,7 @@ Partial Friend Class BendCheckForm
     Private ReadOnly bendSetupRows As New List(Of Control)
     Private ReadOnly manualHints As New List(Of Control)
     Private ReadOnly showHelpItem As New ToolStripMenuItem("Näita abitekste") With {.CheckOnClick = True}
-    Private ReadOnly importHint As New Label With {.Text = "Ava STEP-, DXF-, DWG- või PDF-joonis. Roheline joon või DXF-i BEND-kiht märgib paindejoont.", .AutoSize = True, .MaximumSize = New Size(402, 0), .Tag = "muted"}
+    Private ReadOnly importHint As New Label With {.Text = "Ava STEP-, DXF-, DWG- või PDF-joonis. Vali korraga DXF ja PDF, et siduda karbi kontuur ja paindejoonis.", .AutoSize = True, .MaximumSize = New Size(402, 0), .Tag = "muted"}
     Private ReadOnly manualButton As New Button With {.Text = "Mõõdud", .AutoSize = True}
     Private ReadOnly sketchButton As New Button With {.Text = "✎ Joonista", .AutoSize = True}
     Private ReadOnly sketchHint As New Label With {.Text = "Mõõdu ja nurga muutmiseks tee lõigul topeltklõps. Esc katkestab poolelioleva lõigu. Lõpetamiseks vali 'Kanna tabelisse'.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted", .Visible = False}
@@ -593,6 +593,7 @@ Partial Friend Class BendCheckForm
         Dim isPdfLayout = mode = "pdf-layout"
         If leavingTray Then
             traySource = Nothing
+            ClearPairedTray()
             trayPattern = Nothing
             trayOriginal.Checked = False
             flatCanvas.DisplayPattern(Nothing)
@@ -605,8 +606,8 @@ Partial Friend Class BendCheckForm
         Next
         If isPdfLayout Then radiusNote.Visible = False
         trayInputs.Visible = isTray
-        trayOriginal.Visible = isTray AndAlso traySource IsNot Nothing
-        viewFlatButton.Enabled = Not isTray OrElse traySource IsNot Nothing
+        trayOriginal.Visible = isTray AndAlso HasTraySource
+        viewFlatButton.Enabled = Not isTray OrElse HasTraySource
         sideBySideBox.Enabled = viewFlatButton.Enabled
         suggestButton.Enabled = Not isTray AndAlso Not isPdfLayout
         chooseToolsButton.Enabled = Not isPdfLayout
@@ -616,8 +617,8 @@ Partial Friend Class BendCheckForm
         viewSimButton.Enabled = Not isTray AndAlso Not isPdfLayout
         viewProtocolButton.Enabled = Not isTray AndAlso Not isPdfLayout
         labelsBox.Enabled = Not isTray
-        MarkActive(trayButton, isTray AndAlso traySource Is Nothing)
-        MarkActive(importButton, isPdfLayout OrElse mode = "step" OrElse mode = "drawing" OrElse mode = "flat-dxf" OrElse (isTray AndAlso traySource IsNot Nothing))
+        MarkActive(trayButton, isTray AndAlso Not HasTraySource)
+        MarkActive(importButton, isPdfLayout OrElse mode = "step" OrElse mode = "drawing" OrElse mode = "flat-dxf" OrElse (isTray AndAlso HasTraySource))
         MarkActive(manualButton, mode = "manual")
         MarkActive(sketchButton, mode = "sketch")
         For Each item In manualOnly
@@ -1459,12 +1460,20 @@ Partial Friend Class BendCheckForm
     ' ---- Ühine import STEP-mudelile, DXF-laotusele ja DXF/DWG-külgvaatele ----
 
     Private Sub OpenDrawing()
-        Using dialog As New OpenFileDialog With {.Title = "Ava joonis", .Filter = "Joonised (*.step;*.stp;*.dxf;*.dwg;*.pdf)|*.step;*.stp;*.dxf;*.dwg;*.pdf|STEP-mudel (*.step;*.stp)|*.step;*.stp|DXF/DWG-joonis (*.dxf;*.dwg)|*.dxf;*.dwg|PDF-joonis (*.pdf)|*.pdf"}
+        Using dialog As New OpenFileDialog With {.Title = "Ava joonis või vali koos DXF ja PDF", .Multiselect = True,
+            .Filter = "Joonised (*.step;*.stp;*.dxf;*.dwg;*.pdf)|*.step;*.stp;*.dxf;*.dwg;*.pdf|STEP-mudel (*.step;*.stp)|*.step;*.stp|DXF/DWG-joonis (*.dxf;*.dwg)|*.dxf;*.dwg|PDF-joonis (*.pdf)|*.pdf"}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             If Not ConfirmDiscard("Kas asendan praeguse detaili valitud joonisega?") Then Return
             Try
                 If Not Path.GetExtension(dialog.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase) Then Cursor = Cursors.WaitCursor
-                ImportDrawing(dialog.FileName)
+                If dialog.FileNames.Length = 1 Then
+                    ImportDrawing(dialog.FileName)
+                Else
+                    Dim dxf = dialog.FileNames.FirstOrDefault(Function(file) Path.GetExtension(file).Equals(".dxf", StringComparison.OrdinalIgnoreCase))
+                    Dim pdf = dialog.FileNames.FirstOrDefault(Function(file) Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                    If dialog.FileNames.Length <> 2 OrElse dxf Is Nothing OrElse pdf Is Nothing Then Throw New InvalidDataException("Vali üks joonis või koos üks DXF-laotus ja üks PDF-paindejoonis.")
+                    OpenPairedTray(dxf, pdf)
+                End If
             Catch ex As InvalidDataException
                 MessageBox.Show(Me, ex.Message, "Ava joonis", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Catch ex As Exception
@@ -2323,7 +2332,8 @@ Partial Friend Class BendCheckForm
                 Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), If(stepName = "", "painutus", stepName), nameBox.Text)
                 Dim written As String
                 If useContour Then
-                    written = StepFlatExport.Export(contour, lastFolder, baseName, includeMarkings)
+                    written = If(pairedResult IsNot Nothing, pairedResult.Export(lastFolder, baseName, includeMarkings),
+                        StepFlatExport.Export(contour, lastFolder, baseName, includeMarkings))
                     operation.Complete("Fail=" & written & Environment.NewLine & "Liik=" & If(isTray, "Karbi kontuur", If(pdfLayout IsNot Nothing, "PDF-laotus", "STEP-i tegelik kontuur")) &
                         Environment.NewLine & "Painded=" & contour.BendLines.Count.ToString() & Environment.NewLine & "Mõõt=" & Fmt(contour.Width) & "x" & Fmt(contour.Height))
                 Else

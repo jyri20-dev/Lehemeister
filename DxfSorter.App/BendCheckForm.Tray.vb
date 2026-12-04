@@ -13,11 +13,12 @@ Partial Friend Class BendCheckForm
         .AllowUserToResizeRows = False, .RowHeadersVisible = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
         .EditMode = DataGridViewEditMode.EditOnEnter}
     Private ReadOnly trayOriginal As New CheckBox With {.Text = "Algne DXF", .AutoSize = True, .Margin = New Padding(10, 10, 3, 3)}
+    Private ReadOnly trayDimensions As New Label With {.AutoSize = True, .MaximumSize = New Size(395, 0), .Tag = "muted"}
     Private traySource As FlatDxfProfile
     Private trayPattern As FlatPattern
 
     Private Sub BuildTrayInputs()
-        trayInputs.Controls.Add(New Label With {.Text = "Välismõõdud (mm) · Painded (°): + üles, − alla, 0 sirge", .AutoSize = True, .MaximumSize = New Size(395, 0), .Tag = "muted"})
+        trayInputs.Controls.Add(trayDimensions)
         For Each heading In New(Caption As String, Help As String)() {("Suund", "Pinnalaotuse suund"), ("Äär A", "Esimese ääre välismõõt (mm)"),
             ("Põhi", "Põhja välismõõt (mm)"), ("Äär B", "Teise ääre välismõõt (mm)"), ("Paine A", "Esimene paine (°)"), ("Paine B", "Teine paine (°)")}
             trayGrid.Columns.Add(New DataGridViewTextBoxColumn With {.HeaderText = heading.Caption, .ToolTipText = heading.Help, .SortMode = DataGridViewColumnSortMode.NotSortable})
@@ -50,19 +51,10 @@ Partial Friend Class BendCheckForm
         Dim cross = If(profile Is Nothing, New Double() {30, 150, 30}, OuterLengthsFromFlat(profile.CrossStripWidths, setup))
         If confirmReplacement AndAlso Not ConfirmDiscard("Kas asendan praeguse detaili karbiga?") Then Return
         CloseStep()
+        ClearPairedTray()
         traySource = profile
         trayPattern = Nothing
-        filling = True
-        Try
-            Dim displayLength = Function(value As Double) value.ToString("0.####", CultureInfo.CurrentCulture)
-            trayGrid.Rows.Clear()
-            trayGrid.Rows.Add("PL1", displayLength(primary(0)), displayLength(primary(1)), displayLength(primary(2)), "90", "90")
-            trayGrid.Rows.Add("PL2", displayLength(cross(0)), displayLength(cross(1)), displayLength(cross(2)), "90", "90")
-            outerOption.Checked = True
-            nameBox.Text = baseName
-        Finally
-            filling = False
-        End Try
+        SetTrayRows(primary, cross, {90.0, 90.0}, {90.0, 90.0}, baseName)
         SetInputMode("tray")
         trayOriginal.Checked = False
         stepLabel.Text = If(profile Is Nothing, "Karbi mall · välismõõdud",
@@ -72,6 +64,22 @@ Partial Friend Class BendCheckForm
         canvas3D.SetView(-35, 25)
         dirty = False
         RecalculateNow()
+    End Sub
+
+    Private Sub SetTrayRows(primary As Double(), cross As Double(), primaryAngles As Double(), crossAngles As Double(), baseName As String)
+        trayDimensions.Text = If(pairedSource Is Nothing, "Välismõõdud (mm)", "Välismõõdud PDF-i raadiusega (mm)") &
+            " · Painded (°): + üles, − alla, 0 sirge"
+        filling = True
+        Try
+            Dim displayLength = Function(value As Double) value.ToString("0.####", CultureInfo.CurrentCulture)
+            trayGrid.Rows.Clear()
+            trayGrid.Rows.Add("PL1", displayLength(primary(0)), displayLength(primary(1)), displayLength(primary(2)), Fmt(primaryAngles(0)), Fmt(primaryAngles(1)))
+            trayGrid.Rows.Add("PL2", displayLength(cross(0)), displayLength(cross(1)), displayLength(cross(2)), Fmt(crossAngles(0)), Fmt(crossAngles(1)))
+            outerOption.Checked = True
+            nameBox.Text = baseName
+        Finally
+            filling = False
+        End Try
     End Sub
 
     Private Function ReadTraySection(index As Integer) As (Flanges As List(Of BendFlange), Turns As Double())
@@ -97,6 +105,17 @@ Partial Friend Class BendCheckForm
         Dim issue = BendCalculator.Validate(section.Flanges, setup)
         If issue IsNot Nothing Then Throw New FormatException(issue)
         Dim result = BendCalculator.Calculate(section.Flanges, DimensionMode.Outer, setup, verified)
+        If pairedSource IsNot Nothing Then
+            Dim axis = If(index = 0, pairedSheet.X, pairedSheet.Y)
+            Dim nominal = section.Flanges.Select(Function(flange) flange.Length).ToArray()
+            Dim actual = PairedTrayBlank.ToolAdjustedLengths(nominal, section.Turns.Select(Function(turn) Math.Abs(turn)).ToArray(), axis.Radius, result.BendRadii)
+            If Not actual.SequenceEqual(nominal) Then
+                For i = 0 To actual.Length - 1
+                    section.Flanges(i).Length = actual(i)
+                Next
+                result = BendCalculator.Calculate(section.Flanges, DimensionMode.Outer, setup, verified)
+            End If
+        End If
         For n = 0 To section.Turns.Length - 1
             If section.Turns(n) <> 0 Then Continue For
             result.FlatLength += result.Bends(n).Deduction
@@ -128,23 +147,34 @@ Partial Friend Class BendCheckForm
         Dim flatText = "PL1 = " & primary.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm   ·   PL2 = " &
             cross.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm"
         resultLabel.Text = flatText
-        If traySource Is Nothing Then
+        pairedResult = Nothing
+        If Not HasTraySource Then
             detailLabel.Text &= Environment.NewLine & "Karbi DXF-i salvestamiseks ava nurgavabastustega algne DXF-laotus."
         ElseIf primary.Angles.Concat(cross.Angles).Any(Function(angle) angle = 0) Then
             warningLabel.Text &= Environment.NewLine & "⚠ Selle DXF-i nurgavabastused on nelja paindega karbile. Sirge külje korral eksporti ei pakuta."
         Else
             Try
-                trayPattern = TrayExportPattern(primary, cross)
+                If pairedSource IsNot Nothing Then
+                    pairedResult = pairedSource.Resize(pairedSheet.X.Marks, pairedSheet.Y.Marks, primary, cross)
+                    trayPattern = pairedResult.Pattern
+                Else
+                    trayPattern = TrayExportPattern(primary, cross)
+                End If
             Catch ex As InvalidDataException
                 warningLabel.Text &= Environment.NewLine & "⚠ " & ex.Message
             End Try
         End If
-        Dim checks = CheckTrayLimits(primary, cross, setup, trayPattern)
+        Dim checks = CheckTrayLimits(primary, cross, setup, If(trayPattern, pairedOriginal), checkSupport:=pairedSource IsNot Nothing)
         Dim problems = checks.SelectMany(Function(check) check.Problems).Distinct().ToList()
         Dim findings = problems.Select(Function(problem) "✖ " & problem).
             Concat(checks.SelectMany(Function(check) check.Notes).Distinct().Select(Function(note) "⚠ " & note))
         warningLabel.Text = String.Join(Environment.NewLine, findings.Append(warningLabel.Text).Where(Function(line) line <> ""))
         ShowSummary(setup, flatText, problems.Count = 0, problems, False)
+        If pairedSource IsNot Nothing Then
+            Dim radii = trayResults.SelectMany(Function(section) section.BendRadii).Select(AddressOf Fmt).Distinct()
+            summaryTools.Text &= Environment.NewLine & "PDF-i R " & Fmt(PairedTargetRadius()) & " mm · tööriistade R " & String.Join(" / ", radii) & " mm" &
+                If(pairedAutoTools.Length > 0 AndAlso pairedAutoTools = ToolsKey(), " · tööriistad valiti automaatselt", "")
+        End If
         simLabel.Visible = False
         ShowTrayFlat()
         HighlightCurrent()
@@ -157,7 +187,8 @@ Partial Friend Class BendCheckForm
         Return traySource.ResizeTrayPattern(primary, cross)
     End Function
 
-    Private Shared Function CheckTrayLimits(primary As FlatResult, cross As FlatResult, setup As BendSetup, pattern As FlatPattern) As List(Of BendCalculator.MachineVerdict)
+    Private Shared Function CheckTrayLimits(primary As FlatResult, cross As FlatResult, setup As BendSetup, pattern As FlatPattern,
+                                            Optional checkSupport As Boolean = False) As List(Of BendCalculator.MachineVerdict)
         Dim checks As New List(Of BendCalculator.MachineVerdict)
         For Each section In {primary, cross}
             If Not section.Angles.Any(Function(angle) angle > 0) Then Continue For
@@ -167,14 +198,27 @@ Partial Friend Class BendCheckForm
             If pattern IsNot Nothing Then
                 length = If(firstDirection, pattern.BendLines.Take(2), pattern.BendLines.Skip(2)).Max(Function(line) line.Length)
             End If
-            checks.Add(BendCalculator.CheckMachine(section, setup, length))
+            Dim verdict = BendCalculator.CheckMachine(section, setup, length)
+            If checkSupport Then
+                For bend = 0 To section.BendCount - 1
+                    If section.Angles(bend) <= 0 Then Continue For
+                    Dim required = BendSimulation.MinimumSupportedFlange(setup.Die.OpeningWidth, setup.Die.OpeningRadius, setup.Die.OpeningAngle, section.Angles(bend))
+                    Dim support = Math.Min(section.OuterSegments(bend), section.OuterSegments(bend + 1))
+                    If support < required Then
+                        verdict.CanBend = False
+                        verdict.Problems.Add(If(firstDirection, "PL1", "PL2") & " paine " & (bend + 1).ToString() &
+                            " · äär " & Fmt(support) & " mm, matriitsi jaoks vaja vähemalt " & Fmt(required) & " mm.")
+                    End If
+                Next
+            End If
+            checks.Add(verdict)
         Next
         Return checks
     End Function
 
     Private Sub ShowTrayFlat()
-        If trayOriginal.Checked AndAlso traySource IsNot Nothing Then
-            flatCanvas.DisplayPattern(traySource.OriginalPattern, "Algne DXF", unknownDirection:=True)
+        If trayOriginal.Checked AndAlso HasTraySource Then
+            flatCanvas.DisplayPattern(If(pairedOriginal, traySource?.OriginalPattern), "Algne DXF", unknownDirection:=True)
         Else
             flatCanvas.DisplayPattern(trayPattern, "Arvutatud karbi laotus")
         End If

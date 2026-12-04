@@ -62,6 +62,7 @@ Projektid:
 - `DxfSorter.App`: eestikeelne Windows Forms kasutajaliides, Visual Basic.
 - `DxfSorter.Core`: DXF/DWG lugemine, detailide leidmine (PART_NAME, positsioonitabel, sildita), DXF-i ettevalmistus (`DxfNormalization`), puhastaja ja eksport, Visual Basic; teegid netDxf 2023.11.10 (MIT) ja ACadSharp 3.8.0 (MIT).
 - `DxfSorter.Import`: pilt (PNG/JPG/BMP) ja PDF → DXF puhtas .NET-is; PDF-i lugemiseks PdfPig 0.1.16 (Apache-2.0).
+- [PDF-i ja DXF-i arenduskontroll ning teekide litsentsid](docs/pdf-dxf-teegid.md)
 - `DxfSorter.Checks`: käsurea kontrollid sünteetiliste joonistega ja tegeliku DXF-näidisega.
 
 ```powershell

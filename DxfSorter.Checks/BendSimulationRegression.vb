@@ -1,4 +1,5 @@
 Imports System.IO
+Imports System.IO.Compression
 Imports DxfSorter.Bending
 
 ' Painutuse 2D-simulatsioon: tööriistade kontuurid Bystronicu ekspordist, detaili asend, kokkupõrke kontroll ja järjekorra otsing.
@@ -16,6 +17,7 @@ Friend Module BendSimulationRegression
         library = BendTools.LoadEmbedded()
         Contours()
         CustomContours()
+        NativeMachineGeometry()
         Placement()
         SimpleProfiles()
         DeepChannel()
@@ -129,6 +131,69 @@ Friend Module BendSimulationRegression
             Expect(mismatched, "erineva raadiusega samanimelist kontuuri ei kasutata")
         Finally
             If Directory.Exists(userFolder) Then Directory.Delete(userFolder, True)
+        End Try
+    End Sub
+
+    Private Sub NativeMachineGeometry()
+        Dim archivePath = Path.Combine(Path.GetTempPath(), "BendMachine-" & Guid.NewGuid().ToString("N") & ".zip")
+        Try
+            Dim demo =
+                <BendingMachine>
+                    <Beam>
+                        <Model LowerContactPoint="7 3">
+                            <Contour><Vertices><Vertex Location="-13 3"/><Vertex Location="27 3"/><Vertex Location="27 63"/><Vertex Location="-13 63"/></Vertices></Contour>
+                        </Model>
+                        <Axis AxisName="Y1" PositionRange="100 220"/>
+                    </Beam>
+                    <Table>
+                        <Model UpperContactPoint="3 9">
+                            <Contour><Vertices><Vertex Location="-31 -51"/><Vertex Location="37 -51"/><Vertex Location="37 9"/><Vertex Location="-31 9"/></Vertices></Contour>
+                        </Model>
+                    </Table>
+                    <BackStops>
+                        <BackStop>
+                            <Axis AxisName="XB1" PositionRange="5 80"/>
+                            <Axis AxisName="RB1" PositionRange="-15 30"/>
+                            <Axis AxisName="ZB1" PositionRange="20 150"/>
+                            <Model>
+                                <Contour><Vertices><Vertex Location="0 0"/><Vertex Location="30 0"/><Vertex Location="30 16"/><Vertex Location="0 16"/></Vertices></Contour>
+                                <BackStopReferencePoint Type="Stop" OffsetX="12" OffsetY="4" OffsetZ="32"/>
+                            </Model>
+                        </BackStop>
+                    </BackStops>
+                </BendingMachine>
+            Using archive = ZipFile.Open(archivePath, ZipArchiveMode.Create)
+                Dim machineEntry = archive.CreateEntry("Machine/test.bendingmachinex")
+                Using native = machineEntry.Open(), box As New ZipArchive(native, ZipArchiveMode.Create)
+                    Using raw = box.CreateEntry("test.box").Open(), stream As New GZipStream(raw, CompressionLevel.Optimal)
+                        demo.Save(stream)
+                    End Using
+                End Using
+            End Using
+            Dim imported = BySoftPackage.LoadToolContours(archivePath)
+            Dim model = imported.MachineModel
+            Expect(model IsNot Nothing AndAlso imported.Problems.Count = 0, "masina pakett: " & String.Join(", ", imported.Problems))
+            Expect(model.Axes("XB1").Maximum = 80 AndAlso model.Axes("RB1").Minimum = -15 AndAlso
+                model.Axes("ZB1").Minimum = 20 AndAlso model.Axes("Y1").Maximum = 220 AndAlso
+                model.BackStops.Single().Contacts.Single().Z = 32, "masina teljevahemikud ja kontaktpunktid")
+            Dim lower = BendTools.ReadContour(<LowerTool Name="test" Height="50" OpeningWidth="16" OpeningRadius="2" OpeningAngle="30" LowerContactPoint="0 10">
+                            <Contour><Vertices><Vertex Location="-15 10"/><Vertex Location="15 10"/><Vertex Location="15 40"/><Vertex Location="8 40"/><Vertex Location="0 27"/><Vertex Location="-8 40"/><Vertex Location="-15 40"/></Vertices></Contour>
+                        </LowerTool>)
+            Dim upper = BendTools.ReadContour(<UpperTool Name="test" Radius="1" Height="20" UpperContactPoint="0 18">
+                            <Contour><Vertices><Vertex Location="0 -2"/><Vertex Location="4 18"/><Vertex Location="-4 18"/></Vertices></Contour>
+                        </UpperTool>)
+            Dim configured = BendTools.Combine(lower, upper, model)
+            Dim blank = Make(New Double() {50, 50}, {True}, Straight)
+            Dim frame = BendSimulation.Frame(blank, configured, {0}, 0, 0)
+            Expect(Near(frame.Table.Max(Function(point) point.Y), -50) AndAlso Near(frame.Table.Max(Function(point) point.X), 34) AndAlso
+                Near(frame.Ram.Min(Function(point) point.Y), 22) AndAlso Near(frame.DieAdapter.Max(Function(point) point.Y), -30),
+                "tala ja laud paigaldatakse ühenduspunktide järgi, kõrgendus täidab vahe")
+            Expect(frame.GaugeAxis.HasValue AndAlso Near(frame.GaugeAxis.Value, frame.GaugeDistance - 12) AndAlso
+                Near(frame.BackGauge.Min(Function(point) point.Y), -4), "tagapiirde kontakt nihutab telje X- ja Y-asendit")
+            Dim beyond = BendSimulation.CheckStep(Make(New Double() {150, 150}, {True}, Straight), configured, Nothing, 0, False)
+            Expect(beyond.Kind = SimFailureKind.GaugeOutOfRange AndAlso beyond.GaugeDistance > 92, "Masinafaili X-ulatus koos kontaktnihkega piirab asendit.")
+        Finally
+            If File.Exists(archivePath) Then File.Delete(archivePath)
         End Try
     End Sub
 
@@ -287,6 +352,11 @@ Friend Module BendSimulationRegression
         ' 120° paine: nõue 16/(2·cos 60°) = 16 mm → 14 mm äär ei sobi, 90° juures sobiks.
         Dim obtuse = BendSimulation.CheckStep(Make(New Double() {50, 14}, New Boolean() {True}, Straight, 120), set1, Nothing, 0, False)
         Expect(obtuse.Kind = SimFailureKind.FlangeTooShort AndAlso BendSimulation.CheckStep(Make(New Double() {50, 14}, New Boolean() {True}, Straight), set1, Nothing, 0, False).Ok, "vähim äär 120°: " & obtuse.Text)
+        Dim narrow = Tools(Straight, "V10-30")
+        Dim shallowWide = BendSimulation.CheckStep(Make({50.0, 8.0}, {True}, Straight, 30), set1, Nothing, 0, False)
+        Dim shallowNarrow = BendSimulation.CheckStep(Make({50.0, 8.0}, {True}, Straight, 30, "V10-30"), narrow, Nothing, 0, False)
+        Expect(shallowWide.Kind = SimFailureKind.FlangeTooShort AndAlso shallowNarrow.Kind <> SimFailureKind.FlangeTooShort,
+            "Sama 8 mm äär saab 30° juures kitsama V-avaga toetuda.")
         ' Järjekord loeb: 50/8/50 — esimese painde ajal toetub matriitsile 8 + 50 (naaberpaine tegemata), teise ajal ainult 8.
         Dim stepped = Make(New Double() {50, 8, 50}, New Boolean() {True, False}, Straight)
         Expect(BendSimulation.CheckStep(stepped, set1, Nothing, 0, False).Ok, "50/8/50 esimene paine")

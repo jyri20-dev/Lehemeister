@@ -1730,6 +1730,7 @@ Partial Friend Class BendCheckForm
         Try
             AppTheme.CheckButtonLayout(Me)
             CheckSidebarLayout(problems)
+            CheckKeyboardNavigation(problems)
             Dim original = Size
             Try
                 Size = New Size(Math.Max(MinimumSize.Width, 1000), Math.Max(MinimumSize.Height, 740))
@@ -1749,6 +1750,16 @@ Partial Friend Class BendCheckForm
         End Try
         Return If(problems.Count = 0, Nothing, String.Join(" ", problems))
     End Function
+
+    Private Sub CheckKeyboardNavigation(problems As List(Of String))
+        importButton.Select()
+        If Not ProcessDialogKey(Keys.Tab) OrElse Not sketchButton.Focused Then
+            problems.Add("Tab ei liigu joonise avamiselt joonistamisele.")
+            Return
+        End If
+        If Not ProcessDialogKey(Keys.Tab) OrElse Not manualButton.Focused Then problems.Add("Tab ei liigu joonistamiselt mõõtudele.")
+        If Not ProcessDialogKey(Keys.Shift Or Keys.Tab) OrElse Not sketchButton.Focused Then problems.Add("Shift+Tab ei liigu tagasi joonistamisele.")
+    End Sub
 
     Private Sub CheckSidebarLayout(problems As List(Of String))
         Dim original = showHelpItem.Checked

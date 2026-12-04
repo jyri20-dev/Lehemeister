@@ -73,7 +73,7 @@ Module Program
                     End Using
                 Next
                 If failures.Count > 0 Then Throw New InvalidOperationException(String.Join(Environment.NewLine, failures))
-                File.WriteAllText(Path.Combine(args(1), "bend-ui-smoke-pass.txt"), "PASS: Painde kontrolli aken tekstisuurusega 100/125/150/200 %: sisend, piirangud, STEP/DXF-import, painde valik laotuselt, Esc, abitekstid ja kitsas aken.")
+                File.WriteAllText(Path.Combine(args(1), "bend-ui-smoke-pass.txt"), "PASS: Painde kontrolli aken tekstisuurusega 100/125/150/200 %: sisend, piirangud, STEP/DXF-import, painde valik laotuselt, Tab, Shift+Tab, Esc, abitekstid ja kitsas aken.")
                 Environment.ExitCode = 0
                 Return
             End If

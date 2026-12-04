@@ -253,7 +253,10 @@ Namespace Bending
             End If
             Dim temporary = Path.Combine(folder, ".paired-" & Guid.NewGuid().ToString("N") & ".dxf")
             Try
-                If Not document.Save(temporary) Then Throw New IOException("DXF-i ei saanud salvestada.")
+                Using serialized As New MemoryStream
+                    If Not document.Save(serialized) Then Throw New IOException("DXF-i ei saanud salvestada.")
+                    File.WriteAllBytes(temporary, Global.DxfSorter.Drawing.NormalizeRasterOwner(serialized.ToArray()))
+                End Using
                 Dim reopened = DxfStructureCheck.Load(temporary)
                 If reopened Is Nothing OrElse reopened.Entities.All.Count() <> document.Entities.All.Count() Then Throw New IOException("Salvestatud DXF-i kontroll ebaõnnestus.")
                 File.Move(temporary, target)

@@ -29,6 +29,6 @@ Vektor-PDF annab mõõtkava ja kaarte jaoks täpseima tulemuse. Skaneeritud laot
 
 ### DXF-laotus koos PDF-paindejoonisega
 
-Vali **Impordi joonis** aknas korraga üks DXF ja üks PDF. Nelja servapaindega karbil seob programm PDF-i rõhtsad ja püstised paindejooned DXF-i väliskontuuriga. PDF-ist kasutatakse mõõtkava, lehe paksust, painutatud gabariite ning painde suunda, nurka ja siseraadiust. Materjalimargi puudumisel näitab aken, et valitud mark vajab kontrollimist.
+Vali **Impordi joonis** aknas korraga üks DXF ja üks PDF. Nelja servapaindega karbil seob programm PDF-i rõhtsad ja püstised paindejooned DXF-i väliskontuuriga. Kummaski suunas vajab automaatne import kahte sama nurga ja raadiusega painet samas suunas. PDF-ist kasutatakse mõõtkava, lehe paksust, painutatud gabariite ning painde suunda, nurka ja siseraadiust. Materjalimargi puudumisel näitab aken, et valitud mark vajab kontrollimist.
 
 Programm eelistab soovitud raadiusele lähedast tööriistapaari ning kontrollib mõlemas suunas pingi jõudu, tööpikkust, tööriistade nurgapiire ja ääre toetust. Valitud paari saab Seadistusest muuta. Paindetabeli mõõdud on PDF-i nimiraadiusega. Laotuse arvutus kompenseerib tööriista raadiuse erinevuse, et painutatud gabariit ja ääre sirge osa säiliksid. Nelja külje kokkupõrkekontroll vajab eraldi kinnitamist. **Algne DXF** võrdleb algset kontuuri uue laotusega. DXF-i ekspordis jäävad ringavad, kaared ja splainid alles ning paindejooned salvestatakse eraldi **BEND**-kihile.

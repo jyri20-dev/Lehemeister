@@ -82,17 +82,23 @@ Namespace Bending
                 Dim first = edges(firstEdge).A, finish = edges(firstEdge).B
                 contour.Vertices.Add(first)
                 used(firstEdge) = True
-                While Math.Abs(finish.X - first.X) > 0.02 OrElse Math.Abs(finish.Y - first.Y) > 0.02
+                Do
                     Dim area As New Box With {.MinX = finish.X - 0.01, .MaxX = finish.X + 0.01, .MinY = finish.Y - 0.01, .MaxY = finish.Y + 0.01}
-                    Dim candidates = index.Near(area).Where(Function(endpoint) Not used(endpoint \ 2)).Take(2).ToArray()
-                    If candidates.Length <> 1 Then Throw New InvalidDataException("Laotuse kontuur on lahtine või hargneb. Vali eelvaates kontuur ilma mõõt- ja abijoonteta.")
-                    Dim id = candidates(0), nextEdge = edges(id \ 2)
+                    Dim candidates = index.Near(area).Where(Function(endpoint) Not used(endpoint \ 2)).
+                        Select(Function(endpoint) (Id:=endpoint, Distance:=(finish.X - endpoints(endpoint).X) ^ 2 + (finish.Y - endpoints(endpoint).Y) ^ 2)).
+                        OrderBy(Function(candidate) candidate.Distance).Take(2).ToArray()
+                    Dim closure = (finish.X - first.X) ^ 2 + (finish.Y - first.Y) ^ 2
+                    If closure <= 0.02 ^ 2 AndAlso (candidates.Length = 0 OrElse closure <= candidates(0).Distance) Then Exit Do
+                    If candidates.Length = 0 OrElse (candidates.Length > 1 AndAlso Math.Abs(candidates(0).Distance - candidates(1).Distance) < 0.000000000001) Then
+                        Throw New InvalidDataException("Laotuse kontuur on lahtine või hargneb. Vali kontuur ilma mõõt- ja abijoonteta.")
+                    End If
+                    Dim id = candidates(0).Id, nextEdge = edges(id \ 2)
                     Dim reverse = id Mod 2 = 1
                     Dim start = If(reverse, nextEdge.B, nextEdge.A)
                     contour.Vertices.Add(New FlatVertex(start.X, start.Y, If(reverse, -nextEdge.A.Bulge, nextEdge.A.Bulge)))
                     used(id \ 2) = True
                     finish = If(reverse, nextEdge.A, nextEdge.B)
-                End While
+                Loop
                 loops.Add(contour)
             Next
             Return loops

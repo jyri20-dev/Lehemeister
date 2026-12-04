@@ -49,8 +49,14 @@ Partial Friend Class BendCheckForm
         Try
             If inputMode = "tray" Then
                 Dim primary = CalculateTraySection(0, setup), cross = CalculateTraySection(1, setup)
-                Dim pattern = TrayExportPattern(primary, cross)
-                If CheckTrayLimits(primary, cross, setup, pattern).Any(Function(check) Not check.CanBend) Then Return Nothing
+                If pairedSource IsNot Nothing Then
+                    If CheckTrayLimits(primary, cross, setup, pairedOriginal, checkSupport:=True).Any(Function(check) Not check.CanBend) Then Return Nothing
+                    Dim resized = pairedSource.Resize(pairedSheet.X.Marks, pairedSheet.Y.Marks, primary, cross).Pattern
+                    If CheckTrayLimits(primary, cross, setup, resized, checkSupport:=True).Any(Function(check) Not check.CanBend) Then Return Nothing
+                Else
+                    Dim pattern = TrayExportPattern(primary, cross)
+                    If CheckTrayLimits(primary, cross, setup, pattern).Any(Function(check) Not check.CanBend) Then Return Nothing
+                End If
                 Return False
             End If
 

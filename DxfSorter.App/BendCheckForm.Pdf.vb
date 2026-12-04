@@ -115,6 +115,12 @@ Partial Friend Class BendCheckForm
                     problems.Add("Käsitsi valitud märgisteta PDF-laotus ei avanenud.")
                 End If
             End Try
+            OpenPairedTray(Path.Combine(samples, "paired-tray.dxf"), Path.Combine(samples, "paired-tray.pdf"))
+            If inputMode <> "tray" OrElse currentView <> "3d" OrElse pairedResult Is Nothing OrElse Not exportButton.Enabled OrElse
+                pairedResult.Pattern.Holes.Count <> 2 OrElse pairedAutoTools.Length = 0 OrElse
+                trayResults.Length <> 2 OrElse trayResults.SelectMany(Function(section) section.Angles).Any(Function(angle) angle <> 135) Then
+                problems.Add("DXF + PDF ei avanud paindeinfoga karpi või ei valinud tööriistu.")
+            End If
         Finally
             SetInputMode("manual")
         End Try

@@ -2332,7 +2332,7 @@ Partial Friend Class BendCheckForm
                 Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), If(stepName = "", "painutus", stepName), nameBox.Text)
                 Dim written As String
                 If useContour Then
-                    written = If(pairedResult IsNot Nothing, pairedResult.Export(lastFolder, baseName, includeMarkings),
+                    written = If(trayDrawing IsNot Nothing, trayDrawing.Export(lastFolder, baseName, includeMarkings),
                         StepFlatExport.Export(contour, lastFolder, baseName, includeMarkings))
                     operation.Complete("Fail=" & written & Environment.NewLine & "Liik=" & If(isTray, "Karbi kontuur", If(pdfLayout IsNot Nothing, "PDF-laotus", "STEP-i tegelik kontuur")) &
                         Environment.NewLine & "Painded=" & contour.BendLines.Count.ToString() & Environment.NewLine & "Mõõt=" & Fmt(contour.Width) & "x" & Fmt(contour.Height))

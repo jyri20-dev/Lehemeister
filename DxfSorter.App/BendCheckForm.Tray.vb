@@ -58,7 +58,7 @@ Partial Friend Class BendCheckForm
         SetInputMode("tray")
         trayOriginal.Checked = False
         stepLabel.Text = If(profile Is Nothing, "Karbi mall · välismõõdud",
-            "Karbi DXF-laotus: " & Fmt(profile.FlatLength) & " × " & Fmt(profile.Width) & " mm · algnurk 90° üles." &
+            "Karbi DXF-laotus: " & Fmt(profile.FlatLength) & " × " & Fmt(profile.Width) & " mm · algnurk 90° üles. Muuda nurki lahtrites Paine A ja Paine B." &
             If(profile.AssumedMillimeters, " DXF-is puudus ühik, kasutatud on millimeetreid.", ""))
         ShowView("3d", view3dButton)
         canvas3D.SetView(-35, 25)
@@ -147,7 +147,7 @@ Partial Friend Class BendCheckForm
         Dim flatText = "PL1 = " & primary.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm   ·   PL2 = " &
             cross.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm"
         resultLabel.Text = flatText
-        pairedResult = Nothing
+        trayDrawing = Nothing
         If Not HasTraySource Then
             detailLabel.Text &= Environment.NewLine & "Karbi DXF-i salvestamiseks ava nurgavabastustega algne DXF-laotus."
         ElseIf primary.Angles.Concat(cross.Angles).Any(Function(angle) angle = 0) Then
@@ -155,11 +155,11 @@ Partial Friend Class BendCheckForm
         Else
             Try
                 If pairedSource IsNot Nothing Then
-                    pairedResult = pairedSource.Resize(pairedSheet.X.Marks, pairedSheet.Y.Marks, primary, cross)
-                    trayPattern = pairedResult.Pattern
+                    trayDrawing = pairedSource.Resize(pairedSheet.X.Marks, pairedSheet.Y.Marks, primary, cross)
                 Else
-                    trayPattern = TrayExportPattern(primary, cross)
+                    trayDrawing = traySource.ResizeNativeTray(primary, cross)
                 End If
+                trayPattern = If(trayDrawing?.Pattern, TrayExportPattern(primary, cross))
             Catch ex As InvalidDataException
                 warningLabel.Text &= Environment.NewLine & "⚠ " & ex.Message
             End Try
@@ -263,6 +263,21 @@ Partial Friend Class BendCheckForm
             trayGrid.Rows(0).Cells(2).Value = "vigane"
             RecalculateNow()
             If exportButton.Enabled OrElse trayPattern IsNot Nothing Then problems.Add("Vigase karbi korral jäi varasem eksport aktiivseks.")
+
+            drawing.Entities.Add(New netDxf.Entities.Circle(New netDxf.Vector2(42, 30), 2))
+            drawing.Entities.Add(New netDxf.Entities.Circle(New netDxf.Vector2(60, 38), 3))
+            drawing.Save(testFile)
+            ImportDrawing(testFile)
+            If trayDrawing Is Nothing OrElse trayPattern.Holes.Count <> 2 OrElse
+                Not trayResults.SelectMany(Function(section) section.Angles).SequenceEqual({90.0, 90.0, 90.0, 90.0}) Then
+                problems.Add("Avadega DXF-karp ei avanenud nelja 90° paindega.")
+                Return
+            End If
+            trayGrid.Rows(0).Cells(4).Value = "75"
+            RecalculateNow()
+            If trayResults(0).Angles(0) <> 75 OrElse Not exportButton.Enabled OrElse trayDrawing Is Nothing OrElse trayPattern.Holes.Count <> 2 Then
+                problems.Add("Avadega DXF-karbi muudetud nurk ei jõudnud laotusse.")
+            End If
         Finally
             dirty = False
             SetInputMode("manual")

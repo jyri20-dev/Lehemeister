@@ -109,7 +109,9 @@ Partial Friend Class BendCheckForm
         Dim primary = CalculateTraySection(0, setup), cross = CalculateTraySection(1, setup)
         trayResults = {primary, cross}
         canvas3D.SetEmptyMessage(Nothing)
-        canvas3D.SetLabels(Nothing, Nothing)
+        canvas3D.SetLabels(Nothing, trayResults.SelectMany(Function(section)
+            Return section.Angles.Select(Function(angle, bend) If(angle > 0, BendMeasureText(angle, section.RadiusAt(bend), section.Thickness), ""))
+        End Function).ToArray())
         canvas3D.Highlight(-1)
         canvas3D.Display(BendGeometry.BuildTrayMesh(primary, cross))
         flatCanvas.Display(Nothing, 0)
@@ -118,7 +120,10 @@ Partial Friend Class BendCheckForm
         machineLabel.Text = ""
         detailLabel.Text = "PL1 ja PL2 on karbi kahe ristlõike pinnalaotused."
         warningLabel.Text = String.Join(Environment.NewLine, primary.Warnings.Concat(cross.Warnings).Distinct().Select(Function(note) "⚠ " & note))
-        ShowRadius(BendAdvisor.RadiusOf(setup.Material, setup.Thickness, setup.Die, setup.Punch, setup.Machine, FirstToolBendAngle()))
+        Dim firstRadius = trayResults.SelectMany(Function(section)
+            Return Enumerable.Range(0, section.BendCount).Where(Function(bend) section.Angles(bend) > 0).Select(Function(bend) section.RadiusAt(bend))
+        End Function).DefaultIfEmpty(Double.NaN).First()
+        ShowRadius(firstRadius, setup.Thickness)
 
         Dim flatText = "PL1 = " & primary.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm   ·   PL2 = " &
             cross.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm"

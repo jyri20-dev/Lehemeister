@@ -46,7 +46,7 @@ Friend Class Bend3DCanvas
         Invalidate()
     End Sub
 
-    ' Ääre i silt (nt "47 mm") ja painde i silt (nt "R 3 · 90° · −5,30"); Nothing = silte ei ole.
+    ' Ääre ja painde sildid indeksite järjekorras. Nothing jätab vastavad sildid välja.
     Public Sub SetLabels(flanges As String(), bends As String())
         flangeLabels = If(flanges, Array.Empty(Of String)())
         bendLabels = If(bends, Array.Empty(Of String)())

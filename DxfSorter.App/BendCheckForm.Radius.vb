@@ -1,6 +1,7 @@
 Imports System.Drawing
 Imports System.Windows.Forms
 Imports DxfSorter.Bending
+Imports DxfSorter.StepImport
 
 Partial Friend Class BendCheckForm
     Private ReadOnly chooseToolsButton As New Button With {.Text = "Vali tööriistad…", .AutoSize = True}
@@ -17,8 +18,61 @@ Partial Friend Class BendCheckForm
         If inputMode = "tray" Then
             Return trayResults.SelectMany(Function(section) section.Angles).Where(Function(angle) angle > 0).DefaultIfEmpty(90).First()
         End If
-        Return If(current IsNot Nothing AndAlso current.Angles.Length > 0, current.Angles(0), 90.0)
+        If current IsNot Nothing AndAlso current.Angles.Length > 0 Then Return current.Angles(0)
+        Dim stepAngle = StepToolAngle(stepShop?.Bends.FirstOrDefault())
+        Return If(Double.IsFinite(stepAngle), stepAngle, 90.0)
     End Function
+
+    Private Shared Function StepToolAngle(bend As StepBendInfo) As Double
+        If bend Is Nothing OrElse (bend.IsRolled AndAlso bend.Steps <= 1) Then Return Double.NaN
+        Return bend.Angle / Math.Max(bend.Steps, 1)
+    End Function
+
+    Private Shared Function StepToolRadius(bend As StepBendInfo, setup As BendSetup) As Double
+        Dim angle = StepToolAngle(bend)
+        If Not Double.IsFinite(angle) Then Return Double.NaN
+        Return BendAdvisor.RadiusOf(setup.Material, setup.Thickness, setup.Die, setup.Punch, setup.Machine, angle)
+    End Function
+
+    Private Shared Function RadiusPairText(radius As Double, thickness As Double) As String
+        Return "Sise-R " & Fmt(radius) & " · välis-R " & Fmt(radius + thickness) & " mm"
+    End Function
+
+    Private Shared Function BendMeasureText(angle As Double, radius As Double, thickness As Double) As String
+        Return Fmt(angle) & "° · " & RadiusPairText(radius, thickness)
+    End Function
+
+    Private Sub CheckRadiusRefresh(problems As List(Of String))
+        If current Is Nothing Then Return
+        Dim setup = CurrentSetupFromInputs()
+        Dim original = current.RadiusAt(0)
+        Dim alternative = punchBox.Items.OfType(Of PunchChoice)().FirstOrDefault(
+            Function(choice) Not choice.Tool.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase) AndAlso
+                Math.Abs(BendAdvisor.RadiusOf(setup.Material, setup.Thickness, setup.Die, choice.Tool, setup.Machine, current.Angles(0)) - original) >= 0.1)
+        If alternative Is Nothing Then
+            problems.Add("Raadiuse uuenduse testiks ei leitud teist templit.")
+            Return
+        End If
+        Try
+            flangeGrid.CurrentCell = flangeGrid.Rows(0).Cells("Pikkus")
+            punchBox.SelectedItem = alternative
+            If Not recalcTimer.Enabled Then problems.Add("Templi vahetus ei käivitanud uut arvutust.")
+            RecalculateNow()
+            If current Is Nothing Then
+                problems.Add("Templi vahetuse järel puudub paindetulemus.")
+                Return
+            End If
+            Dim inner = current.RadiusAt(0)
+            Dim outer = inner + setup.Thickness
+            If Math.Abs(inner - original) < 0.1 OrElse radiusField.Text <> Fmt(inner) OrElse outerRadiusValue.Text <> Fmt(outer) OrElse
+                Not selectedBendLabel.Text.Contains("Sise-R " & Fmt(inner)) OrElse Not selectedBendLabel.Text.Contains("välis-R " & Fmt(outer) & " mm") Then
+                problems.Add("Templi vahetus ei uuendanud sise- ja välisraadiust.")
+            End If
+        Finally
+            SelectTools(setup.Die, setup.Punch)
+            RecalculateNow()
+        End Try
+    End Sub
 
     Private Function FindToolsForRadius(target As Double, selected As BendSetup) As (Pair As RadiusChoice, Complete As Boolean)
         For Each choice In BendAdvisor.RadiusChoices(bystronic, selected.Material, selected.Thickness, target, selected.Die, selected.Punch,
@@ -102,7 +156,8 @@ Partial Friend Class BendCheckForm
                                                      Return
                                                  End If
                                                  result.Text = chosen.Die.Name.Trim() & " / " & chosen.Punch.Name.Trim() & Environment.NewLine &
-                                                     "Arvutuslik R " & Fmt(chosen.Radius) & " mm · erinevus " & Fmt(Math.Abs(chosen.Radius - target)) & " mm" &
+                                                     "Arvutuslik " & RadiusPairText(chosen.Radius, setup.Thickness) &
+                                                     " · sise-R erinevus " & Fmt(Math.Abs(chosen.Radius - target)) & " mm" &
                                                      Environment.NewLine & If(match.Complete, "Pingi ja tööriista piirid ning simulatsioon on läbitud.",
                                                          "Teadaolevad piirid sobivad. Osa kontrolle vajab kinnitamist.")
                                                  useButton.Enabled = True
@@ -122,6 +177,6 @@ Partial Friend Class BendCheckForm
         End Using
         SelectTools(chosen.Die, chosen.Punch)
         RecalculateNow()
-        summaryTools.Text &= Environment.NewLine & "Soovitud R " & Fmt(target) & " mm · tööriistapainde arvutuslik R " & Fmt(chosen.Radius) & " mm"
+        summaryTools.Text &= Environment.NewLine & "Soovitud sise-R " & Fmt(target) & " mm · arvutuslik " & RadiusPairText(chosen.Radius, setup.Thickness)
     End Sub
 End Class

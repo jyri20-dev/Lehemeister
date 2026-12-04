@@ -18,6 +18,19 @@ Paindetabeli parandamiseks vali painutusaknas materjal ja paksus. Ava pingi pain
 
 Programm loeb uuesti eksporditud faili. Füüsilise pingi importi tuleb eraldi kontrollida BySoftis või pingi juhtprogrammis.
 
+## Operaatori mõõdetud pinnalaotused
+
+Vali **Painutus → Seaded → Operaatori pinnalaotused → Ava CSV…** või **Kleebi CSV…**. Enne importi vali pink, materjal, paksus ning täpne matriits ja tempel. Eelvaade võrdleb operaatori PL-i programmi tabelarvutusega. Kui märkmetel on tööriista lühinimi (nt P05 või V16), kontrolli eelvaates, et valitud oleks sama tööriistavariant. Kui CSV-s puudub pingi nimi, kinnita eelvaates tegelikult kasutatud pink. Kinnitused salvestatakse ainult valitud seadistusele. Olemasolevast **kinnitatud.csv** failist tehakse enne täiendamist varukoopia. Sama faili uuesti importides topeltkirjeid ei teki.
+
+CSV on UTF-8 ja veerueraldaja on semikoolon. Välismõõdud ja nurgad on järjestatud samast äärest alates ning eraldatud märgiga `|`. Nurgad on kõrvalekalded sirgest. Näiteks 135° sisenurk tähendab 45° painet. Positiivne on üles ja negatiivne alla. Karbi PL1 ja PL2 jaoks saab kasutada kahte rida, kummaski oma ristlõike mõõdud ning nurgad.
+
+```csv
+materjal;paksus;matriits;tempel;pink;valismoodud;nurgad_sirgest;pinnalaotus;markus
+S355MC;3;V16;P05;Xpert 150;30|120|25;90|90;165,20;näidisrida
+```
+
+Sama mõõtude ja nurkadega detail kasutab kinnitatud PL-i mahaarvamist. Teise detaili puhul kasutatakse sama seadistuse ja nurga kinnituste mediaani. Selleks sobivad ühe paindega detailid ning detailid, mille kõik painded on sama nurga all. Eri nurkadega detaili ühest PL-ist saab kasutada kogu profiili mahaarvamist. Täpse nurgamõõtmise puudumisel saab programm hinnata teise nurga mahaarvamist 90° kinnituse põhjal. Käsitsi muudetud pingi paindetabeli rida jääb konkreetse detaili kinnituseta eelistatuks.
+
 ## PDF-joonise import
 
 Ava **Painutus → Impordi joonis** ja vali PDF. Vali lehekülg ning sisesta PDF-i mõõtkava. Näiteks 1:2 joonise tegur on 2. Mitme vaatega lehel piiritle vajalik vaade eelvaates hiirega. Vaikimisi tuvastab programm suletud painutatud külgvaate või roheliste paindejoontega laotuse. Ebaselge või märgisteta vaate puhul vali vaate liik käsitsi.

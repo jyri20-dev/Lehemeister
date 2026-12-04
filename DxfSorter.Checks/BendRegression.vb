@@ -345,6 +345,42 @@ Friend Module BendRegression
         perMachine.Records.Add(corrected)
         Expect(Near(BendCalculator.Calculate(New Double() {50, 100, 50}, DimensionMode.Outer, s320, perMachine).FlatLength, 192.25),
             "Samal päeval lisatud parandus peab jõudma pinnalaotusse")
+        WorkshopMeasurementImport(s320, s150)
+    End Sub
+
+    Private Sub WorkshopMeasurementImport(selected As BendSetup, anotherMachine As BendSetup)
+        Dim importFolder = Path.Combine(folder, "operaatori-import")
+        Directory.CreateDirectory(importFolder)
+        Dim source = Path.Combine(importFolder, "operaatori-pl.csv")
+        File.WriteAllLines(source, {WorkshopMeasurements.Header,
+            "TEST;2;V16;" & selected.Punch.Name & ";;70|85;45;153,20;üks paine",
+            "TEST;2;V16;" & selected.Punch.Name & ";Xpert 150;80|95;90;170,1;teine pink",
+            "TEST;2;V16;" & selected.Punch.Name & ";;70|80;90;180;vigane PL"})
+        Dim incoming As New WorkshopMeasurements(source, selected, New DateTime(2026, 12, 4))
+        Expect(incoming.Records.Count = 1 AndAlso incoming.OtherSetups = 1 AndAlso incoming.Problems.Count = 1,
+            "Operaatori CSV peab tuvastama õige seadistuse ja vigase rea")
+        Expect(WorkshopMeasurements.FromText(File.ReadAllText(source), selected, New DateTime(2026, 12, 4)).Records.Count = 1,
+            "Lõikelaualt peab saama importida sama CSV-i")
+        Dim confirmation = incoming.Records.Single()
+        Expect(confirmation.Machine = selected.Machine AndAlso confirmation.DieName = selected.Die.Name AndAlso Near(confirmation.FlatLength, 153.2),
+            "Imporditud mõõt peab kasutama valitud pingi ja tööriista täpseid andmeid")
+        confirmation.DieName &= "  "
+        Dim target = Path.Combine(importFolder, VerifiedBends.FileName)
+        VerifiedBends.Append(target, New VerifiedRecord With {.Date = New DateTime(2026, 12, 4), .Material = "TEST",
+            .Thickness = selected.Thickness, .DieName = selected.Die.Name, .DieWidth = selected.Die.OpeningWidth, .DieRadius = selected.Die.OpeningRadius,
+            .PunchName = selected.Punch.Name, .PunchRadius = selected.Punch.Radius, .Machine = selected.Machine,
+            .Segments = {80.0, 100.0}, .FlatLength = 176})
+        Dim previous = File.ReadAllBytes(target)
+        Expect(VerifiedBends.ImportMeasurements(target, incoming.Records) = 1 AndAlso
+            VerifiedBends.ImportMeasurements(target, incoming.Records) = 0, "Impordi kordamine ei tohi kinnitust duplitseerida")
+        Expect(File.ReadAllBytes(Directory.GetFiles(Path.Combine(importFolder, "varukoopiad")).Single()).SequenceEqual(previous),
+            "Kinnituste import peab säilitama varasema faili byte-täpselt")
+        Dim imported = VerifiedBends.Load(target)
+        Expect(imported.Records.Count = 2 AndAlso imported.Problems.Count = 0, "Varasemad ja uued PL-id peavad pärast importi alles olema")
+        Expect(Near(BendCalculator.Calculate(Flanges(40, 45, 50), DimensionMode.Outer, selected, imported).FlatLength, 88.2),
+            "Mõõdetud 45° mahaarvamine peab rakenduma ka teisele detailile")
+        Expect(BendCalculator.Calculate(Flanges(40, 45, 50), DimensionMode.Outer, anotherMachine, imported).Value.Source <> BendSource.VerifiedRecords,
+            "Imporditud PL ei tohi kanduda teisele pingile")
     End Sub
 
     Private Function Flanges(ParamArray values As Double()) As List(Of BendFlange)
@@ -470,7 +506,9 @@ Friend Module BendRegression
         Dim v90 = BendCalculator.Calculate(Flanges(80, 90, 80), DimensionMode.Outer, dc, verified)
         Expect(v90.Bends(0).Source = BendSource.VerifiedRecords AndAlso Near(v90.Bends(0).Deduction, 5.0), "Kinnitus 90°: ainult 90° kirjed (" & v90.Bends(0).Deduction & ")")
         Dim v60 = BendCalculator.Calculate(Flanges(80, 60, 80), DimensionMode.Outer, dc, verified)
-        Expect(v60.Bends(0).Source = BendSource.VerifiedCorrected AndAlso v60.Bends(0).Deduction > 2.42 AndAlso v60.Bends(0).Deduction < 2.62, "Kinnitus üle kantud 60° paindele: " & v60.Bends(0).Deduction)
+        Expect(v60.Bends(0).Source = BendSource.VerifiedRecords AndAlso Near(v60.Bends(0).Deduction, 3), "Sama nurga mõõtmist peab kasutama 90° hinnangu asemel")
+        Dim v55 = BendCalculator.Calculate(Flanges(80, 55, 80), DimensionMode.Outer, dc, verified)
+        Expect(v55.Bends(0).Source = BendSource.VerifiedCorrected, "Mõõtmata nurgale jääb 90° kinnituse hinnang")
         Dim part = BendCalculator.Calculate(Flanges(40, -60, 60), DimensionMode.Outer, dc, verified)
         Expect(part.Bends(0).Source = BendSource.VerifiedPart AndAlso Near(part.FlatLength, 97.0), "Kinnitatud detail 60° paindega")
         Expect(BendCalculator.Calculate(Flanges(40, 60, 60), DimensionMode.Outer, dc, verified).Bends(0).Source <> BendSource.VerifiedPart,

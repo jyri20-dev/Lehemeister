@@ -513,10 +513,11 @@ Namespace Bending
             Dim angleSet = tableSet
             If angleSet Is Nothing AndAlso PressBrakeMachine.UsesBySoft(setup.Machine) Then angleSet = setup.Material.Tables.Where(Function(x) BystronicData.Same(x.Thickness, t, 0.001) AndAlso BystronicData.Same(x.DieWidth, v) AndAlso BystronicData.Same(x.PunchRadius, rp)).OrderBy(Function(x) Math.Abs(x.DieRadius - setup.Die.OpeningRadius)).FirstOrDefault()
             Dim angleSetNearTool = tableSet Is Nothing AndAlso angleSet IsNot Nothing AndAlso Not BystronicData.Same(angleSet.DieRadius, setup.Die.OpeningRadius)
-            ' Operaatorite 90° kinnitused: 90° paindele otse, muule nurgale täpsustatud k-teguriga.
+            ' Sama nurga mõõtmised on eelistatud. Puuduval nurgal saab 90° mõõtmist kasutada k-teguri kaudu.
             Dim derived = If(verified Is Nothing, Nothing, verified.DerivedDeduction(setup))
             Dim kVerified = If(derived Is Nothing, Double.NaN, ((2 * (ri + t) - derived.Deduction) * 2 / Math.PI - ri) / t)
             Dim kVerifiedUsable = kVerified >= 0.2 AndAlso kVerified <= 0.6
+            Dim measuredByAngle As New Dictionary(Of Double, BendValue) From {{90, derived}}
             Dim tableValues(n - 1) As BendValue, bends(n - 1) As BendValue
             Dim angleWarnings As New List(Of String)
             Dim hasCustomSetting = False
@@ -552,19 +553,28 @@ Namespace Bending
                 Dim chosen = tableValue
                 Dim custom = press IsNot Nothing AndAlso press.IsCustom
                 hasCustomSetting = hasCustomSetting OrElse custom
-                If derived IsNot Nothing AndAlso Not custom Then
-                    If straight Then
-                        chosen = New BendValue With {.Deduction = derived.Deduction, .Source = BendSource.VerifiedRecords, .Detail = derived.Detail, .BendAngle = beta}
-                    ElseIf kVerifiedUsable Then
+                If Not custom AndAlso verified IsNot Nothing Then
+                    Dim measured As BendValue = Nothing
+                    Dim angleKey = If(straight, 90.0, beta)
+                    If Not measuredByAngle.TryGetValue(angleKey, measured) Then
+                        measured = verified.DerivedDeduction(setup, angleKey)
+                        measuredByAngle.Add(angleKey, measured)
+                    End If
+                    If measured IsNot Nothing Then
+                        chosen = New BendValue With {.Deduction = measured.Deduction, .Source = BendSource.VerifiedRecords, .Detail = measured.Detail, .BendAngle = beta}
+                        If measured.Detail.Contains("vahemik") AndAlso verified.Spread(setup, angleKey) > 0.3 Then
+                            angleWarnings.Add(Fmt(beta) & "° kinnitatud tulemused erinevad üle 0,3 mm painde kohta. " & measured.Detail & ".")
+                        End If
+                    ElseIf derived IsNot Nothing AndAlso kVerifiedUsable Then
                         ' Kinnituse ja tabeli vahe 90° juures kantakse k-teguri kaudu teisele nurgale.
                         Dim kHere = ((2 * (ri + t) * Math.Tan(Radians(beta) / 2) - tableValue.Deduction) / Radians(beta) - ri) / t
                         chosen = New BendValue With {.Deduction = ModelDeduction(beta, ri, kHere + (kVerified - k90), t), .Source = BendSource.VerifiedCorrected, .Detail = derived.Detail, .BendAngle = beta}
+                    ElseIf derived IsNot Nothing Then
+                        angleWarnings.Add("90° kinnitust ei saanud teisele nurgale üle kanda (k-tegur " & kVerified.ToString("0.00", CultureInfo.CurrentCulture) & "). Mudel kasutab selle nurga tabeliväärtust.")
                     End If
                 End If
                 bends(i) = chosen
             Next
-            If derived IsNot Nothing AndAlso Not kVerifiedUsable AndAlso angles.Any(Function(a) Math.Abs(a - 90) >= 0.001) Then angleWarnings.Add("Kinnitusi ei saanud muule nurgale üle kanda (k-tegur " & kVerified.ToString("0.00", CultureInfo.CurrentCulture) & " ei ole usutav); muud nurgad on tabeli järgi.")
-            If derived IsNot Nothing AndAlso derived.Detail.Contains("vahemik") AndAlso verified.Spread(setup) > 0.3 Then result.Warnings.Add("Kinnitatud tulemused erinevad üle 0,3 mm painde kohta: " & derived.Detail & ".")
             ' Sama detail kinnitatud: pinnalaotus kinnitusest, mahaarvamine jagatakse painete vahel tabeli väärtuste suhtes.
             If allowPartMatch AndAlso verified IsNot Nothing Then
                 Dim signedAngles = angles.Select(Function(angle, i) If(result.Ups(i), angle, -angle)).ToArray()
@@ -572,10 +582,10 @@ Namespace Bending
                 If match IsNot Nothing Then
                     result.VerifiedMatch = match
                     Dim total = match.OuterSegments().Sum() - match.FlatLength
-                    Dim tableTotal = tableValues.Sum(Function(x) x.Deduction)
+                    Dim estimatedTotal = bends.Sum(Function(x) x.Deduction)
                     Dim detail = match.Date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) & If(String.IsNullOrWhiteSpace(match.Who), "", " (" & match.Who & ")")
                     For i = 0 To n - 1
-                        bends(i) = New BendValue With {.Deduction = If(tableTotal > 0, tableValues(i).Deduction * total / tableTotal, total / n), .Source = BendSource.VerifiedPart, .Detail = detail, .BendAngle = angles(i)}
+                        bends(i) = New BendValue With {.Deduction = If(estimatedTotal > 0, bends(i).Deduction * total / estimatedTotal, total / n), .Source = BendSource.VerifiedPart, .Detail = detail, .BendAngle = angles(i)}
                     Next
                 End If
             End If

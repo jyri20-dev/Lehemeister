@@ -178,6 +178,63 @@ Namespace Bending
             End Using
         End Sub
 
+        Public Shared Function ImportMeasurements(fileName As String, records As IEnumerable(Of VerifiedRecord)) As Integer
+            Dim folder = Path.GetDirectoryName(Path.GetFullPath(fileName))
+            Directory.CreateDirectory(folder)
+            Using stream As New FileStream(fileName, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)
+                Dim originalLength = stream.Length
+                Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+                Dim needsNewline = False
+                If originalLength > 0 Then
+                    Using reader As New StreamReader(stream, Encoding.UTF8, True, 1024, leaveOpen:=True)
+                        While Not reader.EndOfStream
+                            Dim line = reader.ReadLine()
+                            If String.IsNullOrWhiteSpace(line) OrElse line.TrimStart().StartsWith("kuupaev", StringComparison.OrdinalIgnoreCase) Then Continue While
+                            Try
+                                seen.Add(MeasurementKey(ParseLine(line)))
+                            Catch ex As FormatException
+                                ' Varem vigaseks märgitud read jäävad andmefaili muutmata kujul.
+                            End Try
+                        End While
+                    End Using
+                    stream.Position = originalLength - 1
+                    needsNewline = stream.ReadByte() <> 10
+                End If
+                Dim added = records.Where(Function(record) seen.Add(MeasurementKey(record))).Select(AddressOf FormatLine).ToArray()
+                If added.Length = 0 Then Return 0
+                If originalLength > 0 Then
+                    Dim backups = Path.Combine(folder, "varukoopiad")
+                    Directory.CreateDirectory(backups)
+                    Dim backup = Path.Combine(backups, "kinnitatud-" & DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture) &
+                                              "-" & Guid.NewGuid().ToString("N") & ".csv")
+                    stream.Position = 0
+                    Using copy As New FileStream(backup, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+                        stream.CopyTo(copy)
+                    End Using
+                End If
+                stream.Position = originalLength
+                Try
+                    Using writer As New StreamWriter(stream, New UTF8Encoding(originalLength = 0), 1024, leaveOpen:=True)
+                        If originalLength = 0 Then writer.WriteLine(Header)
+                        If needsNewline Then writer.WriteLine()
+                        For Each line In added
+                            writer.WriteLine(line)
+                        Next
+                    End Using
+                    stream.Flush(flushToDisk:=True)
+                Catch
+                    stream.SetLength(originalLength)
+                    Throw
+                End Try
+                Return added.Length
+            End Using
+        End Function
+
+        Private Shared Function MeasurementKey(record As VerifiedRecord) As String
+            Dim fields = SplitCsv(FormatLine(record))
+            Return String.Join(vbTab, fields.Skip(1).Take(10).Concat(fields.Skip(13)).Select(Function(value) value.Trim()))
+        End Function
+
         ' Sama detail: tööriistade, pingi ja geomeetria sobivus. Vana nurgata kirje sisaldab ainult 90° painete infot.
         Public Function FindPart(setup As BendSetup, outerSegments As Double(), Optional angles As Double() = Nothing, Optional tolerance As Double = 0.5) As VerifiedRecord
             Dim expectedAngles = If(angles, Enumerable.Repeat(90.0, outerSegments.Length - 1).ToArray())
@@ -197,22 +254,22 @@ Namespace Bending
                 ThenByDescending(Function(m) m.Index).Select(Function(m) m.Record).FirstOrDefault()
         End Function
 
-        ' Kinnitatud tulemuste mediaan-mahaarvamine (sama materjal, paksus, V, tempel).
-        Public Function DerivedDeduction(setup As BendSetup) As BendValue
-            Dim values = MatchingRightAngleDeductions(setup)
+        ' Üks paine või sama nurgaga painded annavad selle nurga mahaarvamise.
+        Public Function DerivedDeduction(setup As BendSetup, Optional angle As Double = 90) As BendValue
+            Dim values = MatchingDeductions(setup, angle)
             If values.Count = 0 Then Return Nothing
             Dim median = If(values.Count Mod 2 = 1, values(values.Count \ 2), (values(values.Count \ 2 - 1) + values(values.Count \ 2)) / 2)
             Dim detail = values.Count.ToString(CultureInfo.InvariantCulture) & " kinnitust" & If(values.Count > 1, ", vahemik " & values.First().ToString("0.##", CultureInfo.CurrentCulture) & "…" & values.Last().ToString("0.##", CultureInfo.CurrentCulture), "")
             Return New BendValue With {.Deduction = median, .Source = BendSource.VerifiedRecords, .Detail = detail}
         End Function
 
-        Public Function Spread(setup As BendSetup) As Double
-            Dim values = MatchingRightAngleDeductions(setup)
+        Public Function Spread(setup As BendSetup, Optional angle As Double = 90) As Double
+            Dim values = MatchingDeductions(setup, angle)
             Return If(values.Count < 2, 0, values.Last() - values.First())
         End Function
 
-        Private Function MatchingRightAngleDeductions(setup As BendSetup) As List(Of Double)
-            Dim matches = Records.Where(Function(r) r.Matches(setup) AndAlso r.AllRightAngles()).ToList()
+        Private Function MatchingDeductions(setup As BendSetup, angle As Double) As List(Of Double)
+            Dim matches = Records.Where(Function(r) r.Matches(setup) AndAlso r.BendAngles().All(Function(value) Math.Abs(value - angle) < 0.001)).ToList()
             If matches.Count = 0 Then Return New List(Of Double)
             ' Täpselt teada pingi ja tööriista mõõtmisi ei segata vähem täpsustatud kirjetega.
             Dim specificity = matches.Max(Function(r) r.Specificity)

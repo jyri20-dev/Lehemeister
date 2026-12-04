@@ -46,12 +46,14 @@ Partial Friend Class BendCheckForm
         If index >= 0 Then
             If inputMode = "tray" AndAlso index \ 2 < trayResults.Length Then
                 Dim section = trayResults(index \ 2), bend = index Mod 2
-                If section.Angles(bend) > 0 Then text = BendSelectionText(index, section.Angles(bend), section.Ups(bend), section.Bends(bend).Deduction, BendCalculator.SourceText(section.Bends(bend).Source))
+                If section.Angles(bend) > 0 Then text = BendSelectionText(index, section.Angles(bend), section.Ups(bend), section.RadiusAt(bend),
+                    section.Bends(bend).Deduction, BendCalculator.SourceText(section.Bends(bend).Source))
             ElseIf current IsNot Nothing AndAlso index < current.BendCount Then
-                text = BendSelectionText(index, current.Angles(index), current.Ups(index), current.Bends(index).Deduction, BendCalculator.SourceText(current.Bends(index).Source))
+                text = BendSelectionText(index, current.Angles(index), current.Ups(index), current.RadiusAt(index),
+                    current.Bends(index).Deduction, BendCalculator.SourceText(current.Bends(index).Source))
             ElseIf stepShop IsNot Nothing AndAlso Not stepIsProfile AndAlso index < stepShop.Bends.Count Then
                 Dim bend = stepShop.Bends(index)
-                text = BendSelectionText(index, bend.Angle, bend.Up, bend.Deduction, bend.Source)
+                text = BendSelectionText(index, bend.Angle, bend.Up, bend.Radius, bend.Deduction, bend.Source)
                 If bend.Steps > 1 Then text &= "  ·  " & bend.Steps.ToString() & " sammu à " & Fmt(bend.Angle / bend.Steps) &
                     "°  ·  vahe " & Fmt(bend.StepPitch) & " / toetus ≥ " & Fmt(bend.MinimumStepPitch) & " mm"
             End If
@@ -60,8 +62,9 @@ Partial Friend Class BendCheckForm
         selectedBendLabel.Visible = text.Length > 0 AndAlso currentView <> "sketch"
     End Sub
 
-    Private Shared Function BendSelectionText(index As Integer, angle As Double, up As Boolean, deduction As Double, source As String) As String
+    Private Shared Function BendSelectionText(index As Integer, angle As Double, up As Boolean, radius As Double, deduction As Double, source As String) As String
         Return "P" & (index + 1).ToString() & "  " & If(up, "↑ üles", "↓ alla") & " " & Fmt(angle) & "°" &
+            If(Double.IsFinite(radius) AndAlso radius > 0, "  ·  R " & Fmt(radius) & " mm", "") &
             If(Double.IsFinite(deduction), "  ·  Mahaarvamine " & Fmt(deduction) & " mm", "") & If(String.IsNullOrEmpty(source), "", "  ·  " & source)
     End Function
 End Class

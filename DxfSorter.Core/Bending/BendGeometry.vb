@@ -37,7 +37,7 @@ Namespace Bending
     End Class
 
     ' Painde kontrolli 3D-vaate geomeetria (1.8.0): ristlõige pinnalaotuse tulemusest, võrk (ekstrusioon detaili laiuse võrra) ja projektsioon.
-    ' Kuvatakse nimigeomeetriat (siseraadius 90° tabelireast); pinnalaotus tuleb alati tabelist/kinnitustest, mitte siit.
+    ' Kuvatakse valitud tööriistade ja iga nurga järgi arvutatud nimigeomeetriat.
     Public Module BendGeometry
         Public Const ArcStepDegrees As Double = 15
 
@@ -45,7 +45,7 @@ Namespace Bending
         ' angleOverride: painde nurgad simulatsiooni jaoks (0 = veel painutamata); Nothing = lõppnurgad.
         Public Function BuildProfile(result As FlatResult, Optional angleOverride As IList(Of Double) = Nothing) As BendProfile
             Dim profile As New BendProfile
-            Dim t = result.Thickness, ri = Math.Max(result.InnerRadius, 0.05)
+            Dim t = result.Thickness
             Dim n = result.BendCount
             Dim px = 0.0, py = 0.0, heading = 0.0
             Dim add = Sub(x As Double, y As Double, h As Double)
@@ -54,13 +54,14 @@ Namespace Bending
                       End Sub
             add(px, py, heading)
             For i = 0 To n
-                Dim setbacks = If(i > 0, (ri + t) * Math.Tan(result.Angles(i - 1) * Math.PI / 360), 0) + If(i < n, (ri + t) * Math.Tan(result.Angles(i) * Math.PI / 360), 0)
+                Dim setbacks = If(i > 0, result.SetbackAt(i - 1), 0) + If(i < n, result.SetbackAt(i), 0)
                 ' Sirge osa pikkus sõltub lõppnurkadest (materjali hulk ei muutu, kui paine on alles tegemata).
                 Dim straight = Math.Max(result.OuterSegments(i) - setbacks, 0.01)
                 px += Math.Cos(heading) * straight : py += Math.Sin(heading) * straight
                 add(px, py, heading)
                 profile.SegmentBend.Add(-1) : profile.SegmentFlange.Add(i)
                 If i = n Then Exit For
+                Dim ri = Math.Max(result.RadiusAt(i), 0.05)
                 Dim beta = If(angleOverride Is Nothing, result.Angles(i), angleOverride(i)) * Math.PI / 180
                 Dim neutral = result.Angles(i) * Math.PI / 180 * (ri + result.KFactor * t)
                 If beta < 0.0001 Then

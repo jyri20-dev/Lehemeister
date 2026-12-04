@@ -65,6 +65,7 @@ Namespace Bending
         Public Property Angles As Double() = Array.Empty(Of Double)()
         Public Property Ups As Boolean() = Array.Empty(Of Boolean)()
         Public Property SpringBackAngles As Double() = Array.Empty(Of Double)()
+        Public Property BendRadii As Double() = Array.Empty(Of Double)()
         Public Property InnerRadius As Double
         Public Property KFactor As Double
         Public Property Thickness As Double
@@ -76,6 +77,14 @@ Namespace Bending
                 Return If(OuterSegments Is Nothing, 0, OuterSegments.Length - 1)
             End Get
         End Property
+
+        Public Function RadiusAt(index As Integer) As Double
+            Return If(index >= 0 AndAlso index < BendRadii.Length, BendRadii(index), InnerRadius)
+        End Function
+
+        Friend Function SetbackAt(index As Integer) As Double
+            Return (Math.Max(RadiusAt(index), 0.05) + Thickness) * Math.Tan(Angles(index) * Math.PI / 360)
+        End Function
     End Class
 
     ' Painde kontroll: pinnalaotus = välismõõtude summa − Σ mahaarvamine (Bystronicu DeltaX). Eelistus: operaatori kinnitatud sama detail →
@@ -166,6 +175,41 @@ Namespace Bending
             Dim c As Double, k As Double
             FamilyFactors(materialName, c, k)
             Return Math.Max(c * dieWidth, punchRadius)
+        End Function
+
+        Private Function ExactNativeTable(setup As BendSetup) As BendTableSet
+            If Not setup.Material.HasNativeSpringBack OrElse Not String.Equals(setup.Machine, PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase) Then Return Nothing
+            Dim matches = setup.Material.Tables.Where(Function(entry) BystronicData.Same(entry.Thickness, setup.Thickness, 0.001) AndAlso
+                BystronicData.Same(entry.DieWidth, setup.Die.OpeningWidth, 0.001) AndAlso BystronicData.Same(entry.DieRadius, setup.Die.OpeningRadius, 0.001) AndAlso
+                BystronicData.Same(entry.PunchRadius, setup.Punch.Radius, 0.001)).Take(2).ToList()
+            Return If(matches.Count = 1, matches(0), Nothing)
+        End Function
+
+        Private Function ExactNativeRow(table As BendTableSet, bendAngle As Double) As BendTableEntry
+            If table Is Nothing Then Return Nothing
+            Dim rows = table.Entries.Where(Function(entry) Math.Abs(entry.Angle - (180 - bendAngle)) < 0.01).Take(2).ToList()
+            Return If(rows.Count = 1, rows(0), Nothing)
+        End Function
+
+        Private Function GeometryRadius(setup As BendSetup, table As BendTableSet, entry As BendTableEntry) As Double
+            Dim punch = setup.Punch.Radius
+            Dim fallback = NaturalRadius(setup.Material.Name, setup.Die.OpeningWidth, punch)
+            If entry Is Nothing OrElse Not (entry.MValue > 0) Then Return fallback
+            Dim convention = If(entry.Angle < 89.99, AcuteConvention(table), 1)
+            If convention <= 0 Then Return fallback
+            ' DeltaX + MValue on kahe välise mõõdu summa paindetsoonis. Teravnurga puutujamõõt kasutab tegurit 1.
+            Dim turn = Radians(180 - entry.Angle)
+            Dim factor = If(convention = 2, 1.0, Math.Tan(turn / 2))
+            Dim radius = (entry.DeltaX + entry.MValue) / (2 * factor) - setup.Thickness
+            Dim neutral = entry.MValue / turn - radius
+            If Not Double.IsFinite(radius) OrElse radius < 0 OrElse radius < punch - 0.05 OrElse
+                Not Double.IsFinite(neutral) OrElse neutral < -0.01 OrElse neutral > setup.Thickness + 0.01 Then Return fallback
+            Return Math.Max(radius, punch)
+        End Function
+
+        Friend Function ToolRadius(setup As BendSetup, bendAngle As Double) As Double
+            Dim exact = ExactNativeTable(setup)
+            Return GeometryRadius(setup, exact, ExactNativeRow(exact, bendAngle))
         End Function
 
         ' Valem, kui tabelit ei ole: BD = 2(ri + t)·tan(β/2) − β·(ri + k·t), ri = max(c·V, templi raadius), c ja k materjalipere järgi.
@@ -421,16 +465,13 @@ Namespace Bending
             Dim result As New FlatResult With {
                 .OuterSegments = ToOuter(flanges.Select(Function(f) f.Length).ToList(), mode, t, angles), .Angles = angles,
                 .Ups = Enumerable.Range(0, n).Select(Function(i) flanges(i).Up).ToArray(), .Thickness = t}
-            If setup.Material.HasNativeSpringBack AndAlso String.Equals(setup.Machine, PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase) Then
-                Dim exact = setup.Material.Tables.Where(Function(entry) BystronicData.Same(entry.Thickness, t, 0.001) AndAlso
-                    BystronicData.Same(entry.DieWidth, v, 0.001) AndAlso BystronicData.Same(entry.DieRadius, setup.Die.OpeningRadius, 0.001) AndAlso
-                    BystronicData.Same(entry.PunchRadius, rp, 0.001)).ToList()
-                If exact.Count = 1 Then
-                    result.SpringBackAngles = angles.Select(Function(angle)
-                        Dim rows = exact(0).Entries.Where(Function(entry) Math.Abs(entry.Angle - (180 - angle)) < 0.01).ToList()
-                        Return If(rows.Count = 1 AndAlso rows(0).SpringBack > 0 AndAlso rows(0).SpringBack < 180 - angle, rows(0).SpringBack, Double.NaN)
-                    End Function).ToArray()
-                End If
+            Dim exact = ExactNativeTable(setup)
+            Dim nativeRows = angles.Select(Function(angle) ExactNativeRow(exact, angle)).ToArray()
+            result.BendRadii = nativeRows.Select(Function(entry) GeometryRadius(setup, exact, entry)).ToArray()
+            result.InnerRadius = result.BendRadii(0)
+            If exact IsNot Nothing Then
+                result.SpringBackAngles = nativeRows.Select(Function(entry) If(entry IsNot Nothing AndAlso entry.SpringBack > 0 AndAlso
+                    entry.SpringBack < entry.Angle, entry.SpringBack, Double.NaN)).ToArray()
             End If
             Dim sumOuter = result.OuterSegments.Sum()
             Dim familyC As Double, familyK As Double
@@ -467,7 +508,7 @@ Namespace Bending
                     base = New BendValue With {.Deduction = adjusted, .Source = base.Source, .Detail = base.Detail, .TableSet = tableSet}
                 End If
             End If
-            result.InnerRadius = ri : result.KFactor = k90
+            result.KFactor = k90
             ' Tabel, millel 90° rida puudub (nt ainult rullimise nurgad), kõlbab siiski teiste nurkade jaoks.
             Dim angleSet = tableSet
             If angleSet Is Nothing AndAlso PressBrakeMachine.UsesBySoft(setup.Machine) Then angleSet = setup.Material.Tables.Where(Function(x) BystronicData.Same(x.Thickness, t, 0.001) AndAlso BystronicData.Same(x.DieWidth, v) AndAlso BystronicData.Same(x.PunchRadius, rp)).OrderBy(Function(x) Math.Abs(x.DieRadius - setup.Die.OpeningRadius)).FirstOrDefault()
@@ -569,7 +610,7 @@ Namespace Bending
             result.BendLines = lines
             ' Praktilised kontrollid. Lühim äär matriitsil: V / (2·cos(β/2)) (90° → 0,71·V).
             For i = 0 To result.OuterSegments.Length - 1
-                Dim setbacks = If(i > 0, (ri + t) * Math.Tan(Radians(angles(i - 1)) / 2), 0) + If(i < n, (ri + t) * Math.Tan(Radians(angles(i)) / 2), 0)
+                Dim setbacks = If(i > 0, result.SetbackAt(i - 1), 0) + If(i < n, result.SetbackAt(i), 0)
                 Dim sharpest = Math.Max(If(i > 0, angles(i - 1), 0), If(i < n, angles(i), 0))
                 Dim minFlange = v / (2 * Math.Cos(Radians(Math.Min(sharpest, 170)) / 2))
                 If result.OuterSegments(i) - setbacks <= 0 Then

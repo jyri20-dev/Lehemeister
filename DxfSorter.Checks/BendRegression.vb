@@ -142,6 +142,31 @@ Friend Module BendRegression
         Using archive = ZipFile.OpenRead(exported), reader As New StreamReader(archive.GetEntry("Machine/test.bendingmachinex").Open())
             Expect(archive.Entries.Count = 4 AndAlso reader.ReadToEnd() = machineContents, "Originaalsed failinimed, kaustad ja muud failid säilivad")
         End Using
+        Dim inputTree = Path.Combine(working, "input-tree")
+        ZipFile.ExtractToDirectory(source, inputTree)
+        Directory.CreateDirectory(Path.Combine(inputTree, "Database", "Empty"))
+        Dim installFolder = Path.Combine(working, "folder-install")
+        BySoftPackage.InstallFolder(inputTree, installFolder)
+        Dim folderPackage = Path.Combine(installFolder, BySoftPackage.FileName)
+        Dim resultTree = Path.Combine(working, "result-tree")
+        Expect(BySoftPackage.ExportFolder(folderPackage, resultTree, Array.Empty(Of PressTable.Row)()) = 0, "Kausta eksport ilma muudatusteta")
+        For Each inputFile In Directory.EnumerateFiles(inputTree, "*", SearchOption.AllDirectories)
+            Expect(File.ReadAllBytes(inputFile).SequenceEqual(File.ReadAllBytes(Path.Combine(resultTree, Path.GetRelativePath(inputTree, inputFile)))),
+                "BySofti kausta eksport säilitab failinime ja sisu")
+        Next
+        Dim editedTree = Path.Combine(working, "edited-tree")
+        Expect(BySoftPackage.ExportFolder(folderPackage, editedTree, machine.Table) = 1 AndAlso
+            Directory.Exists(Path.Combine(editedTree, "Database", "Empty")) AndAlso
+            File.ReadAllText(Path.Combine(editedTree, "Machine", "test.bendingmachinex")) = machineContents, "Kausta eksport säilitab ka tühjad kaustad ja masinaseaded")
+        Dim fromEditedTree = BySoftPackage.InstallFolder(editedTree, installFolder)
+        Expect(Near(fromEditedTree.Material("TEST").Tables.First(Function(t) t.Thickness = 3 AndAlso t.PunchRadius = 1).DeltaXAt(90).Value, 5.1) AndAlso
+            Directory.GetFiles(Path.Combine(installFolder, PressSettings.BackupFolderName)).Length = 1, "Eksporditud kaust loetakse tagasi ja import varundab eelmise")
+        Try
+            BySoftPackage.ExportFolder(folderPackage, editedTree, machine.Table)
+            Throw New Exception("Kausta eksport kirjutas üle olemasoleva sihtkausta.")
+        Catch ex As IOException
+            Expect(File.ReadAllText(Path.Combine(editedTree, "Machine", "test.bendingmachinex")) = machineContents, "Olemasolev kaust säilib")
+        End Try
         BySoftPackage.Install(exported, working)
         Dim backup = Directory.GetFiles(Path.Combine(working, PressSettings.BackupFolderName)).Single()
         Expect(File.ReadAllBytes(backup).SequenceEqual(File.ReadAllBytes(source)), "BySofti andmebaasi uuendamine varundab eelmise ZIP-i")
@@ -891,6 +916,32 @@ Friend Module BendRegression
     End Sub
 
     Private Sub Geometry()
+        Dim nativeMaterial As New BendMaterial With {.Name = "S355MC", .HasNativeSpringBack = True}
+        Dim nativeTable As New BendTableSet With {.Thickness = 3, .DieWidth = 16, .DieRadius = 2, .PunchRadius = 1}
+        nativeTable.Entries.Add(New BendTableEntry With {.Angle = 90, .DeltaX = 5.33, .MValue = 6.33})
+        nativeTable.Entries.Add(New BendTableEntry With {.Angle = 120, .DeltaX = 2.47, .MValue = 4.04})
+        nativeMaterial.Tables.Add(nativeTable)
+        Dim nativeSetup As New BendSetup With {.Material = nativeMaterial, .Machine = PressBrakeMachine.Xpert320Name, .Thickness = 3,
+            .Die = New DieTool With {.OpeningWidth = 16, .OpeningRadius = 2}, .Punch = New PunchTool With {.Radius = 1}}
+        Dim profileFlanges = {New BendFlange With {.Length = 50, .BendAngle = 90, .Up = True},
+            New BendFlange With {.Length = 50, .BendAngle = 60, .Up = True}, New BendFlange With {.Length = 50}}
+        Dim imported = BendCalculator.Calculate(profileFlanges, DimensionMode.Outer, nativeSetup)
+        Expect(Near(imported.RadiusAt(0), 2.83) AndAlso Near(imported.RadiusAt(1), 2.638, 0.001) AndAlso
+            Near(BendAdvisor.RadiusOf(nativeMaterial, 3, nativeSetup.Die, nativeSetup.Punch, nativeSetup.Machine, 60), imported.RadiusAt(1)), "Iga nurk kasutab enda BySofti raadiust ka tööriistade valikul")
+        Dim shape = BendGeometry.BuildProfile(imported)
+        For bend = 0 To imported.BendCount - 1
+            Dim start = shape.FaceB(shape.SegmentBend.IndexOf(bend))
+            Dim finish = shape.FaceB(shape.SegmentBend.LastIndexOf(bend) + 1)
+            Dim chord = Math.Sqrt((start.X - finish.X) ^ 2 + (start.Y - finish.Y) ^ 2)
+            Expect(Near(chord, 2 * imported.RadiusAt(bend) * Math.Sin(imported.Angles(bend) * Math.PI / 360)), "3D-võrgu paindekaar järgib selle painde siseraadiust")
+        Next
+        nativeMaterial.HasNativeSpringBack = False
+        Dim withoutNativeGeometry = BendCalculator.Calculate(profileFlanges, DimensionMode.Outer, nativeSetup)
+        Expect(Near(imported.FlatLength, withoutNativeGeometry.FlatLength), "3D raadius ei muuda pinnalaotuse arvutust")
+        nativeSetup.Punch = New PunchTool With {.Radius = 5}
+        Dim changedPunch = BendCalculator.Calculate(profileFlanges, DimensionMode.Outer, nativeSetup)
+        Expect(changedPunch.BendRadii.All(Function(radius) Near(radius, 5)), "Lähima tabeli väiksem tempel ei muuda valitud templi 3D raadiust")
+
         Dim data = SyntheticData()
         Dim s = Setup(data, "TEST", 2, 16, 2, 1)
         Dim l = BendCalculator.Calculate(Flanges(50, 90, 50), DimensionMode.Outer, s)

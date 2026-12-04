@@ -18,7 +18,9 @@ Partial Friend Class BendCheckForm
     ' Painutuspink: pingi kinnitused (kinnitatud.csv veerg pink) kehtivad ainult sellele pingile.
     Private ReadOnly machineBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 140}
     ' Siseraadius: näitab arvutatud raadiust; muutmisel (Enter või lahtrist lahkumine) valitakse selle järgi matriits ja tempel.
-    Private ReadOnly radiusField As New TextBox With {.Width = 110}
+    Private ReadOnly radiusField As New TextBox With {.Width = 110, .AccessibleName = "Esimese painde siseraadius millimeetrites"}
+    Private ReadOnly outerRadiusValue As New Label With {.AutoSize = True, .Text = "—", .Margin = New Padding(3, 6, 3, 0),
+        .AccessibleName = "Esimese painde välisraadius millimeetrites"}
     Private ReadOnly radiusNote As New Label With {.AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted", .Visible = False}
     Private radiusShown As String = ""
     Private radiusNoteTools As String = ""
@@ -206,7 +208,8 @@ Partial Friend Class BendCheckForm
         setupCard.Controls.Add(Row("Paksus (mm):", thicknessBox))
         setupCard.Controls.Add(Row("Matriits:", dieBox))
         setupCard.Controls.Add(Row("Tempel:", punchBox))
-        setupCard.Controls.Add(Row("1. painde R (mm):", radiusField))
+        setupCard.Controls.Add(Row("1. painde sise-R (mm)", radiusField))
+        setupCard.Controls.Add(Row("1. painde välis-R (mm)", outerRadiusValue))
         setupCard.Controls.Add(radiusNote)
         Dim widthRow = Row("Painde pikkus (mm):", partWidthBox)
         setupCard.Controls.Add(widthRow)
@@ -461,7 +464,13 @@ Partial Friend Class BendCheckForm
                                              End Sub
         ' Klõps 3D-mudelil või lahtilaotuse paindejoonel valib sama rea tabelis (ja vastupidi, vt HighlightCurrent).
         AddHandler canvas3D.RowPicked, Sub(rowIndex) SelectRow(rowIndex)
-        AddHandler canvas3D.LabelClicked, Sub(onBend, elementIndex) EditDimension(onBend, elementIndex)
+        AddHandler canvas3D.LabelClicked, Sub(onBend, elementIndex)
+                                            If inputMode = "tray" Then
+                                                If onBend Then SelectRow(elementIndex)
+                                            Else
+                                                EditDimension(onBend, elementIndex)
+                                            End If
+                                        End Sub
         AddHandler flatCanvas.RowPicked, Sub(rowIndex) SelectRow(rowIndex)
         AddHandler protocolGrid.CurrentCellChanged, Sub()
                                                         If stepModel IsNot Nothing AndAlso Not stepIsProfile AndAlso protocolGrid.CurrentCell IsNot Nothing Then ShowBendSelection(protocolGrid.CurrentCell.RowIndex)
@@ -1079,9 +1088,9 @@ Partial Friend Class BendCheckForm
             resultLabel.ForeColor = If(current.Value.Source = BendSource.Formula, Color.DarkOrange, ForeColor)
             Dim tableFlat = current.OuterSegments.Sum() - current.TableValues.Sum(Function(b) b.Deduction)
             Dim usesVerified = current.Bends.Any(Function(b) b.Source = BendSource.VerifiedPart OrElse b.Source = BendSource.VerifiedRecords OrElse b.Source = BendSource.VerifiedCorrected OrElse b.Source = BendSource.WorkshopProfile)
-            Dim radii = current.BendRadii.Select(AddressOf Fmt).Distinct().ToArray()
+            Dim radiusPairs = current.BendRadii.Select(Function(radius) RadiusPairText(radius, current.Thickness)).Distinct()
             detailLabel.Text = "Mahaarvamine kokku " & current.Bends.Sum(Function(b) b.Deduction).ToString("0.00", CultureInfo.CurrentCulture) & " mm (" & current.BendCount.ToString() & " painet; iga painde väärtus ja allikas on tabelis)" & Environment.NewLine &
-                "Siseraadius ≈ " & String.Join(" / ", radii) & " mm" & If(Double.IsNaN(current.TonsPerMetre), "", " · jõud ≈ " & current.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t meetri kohta") &
+                String.Join(" / ", radiusPairs) & If(Double.IsNaN(current.TonsPerMetre), "", " · jõud ≈ " & current.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t meetri kohta") &
                 If(usesVerified, Environment.NewLine & "Tabeli järgi oleks pinnalaotus " & tableFlat.ToString("0.00", CultureInfo.CurrentCulture) & " mm", "") & Environment.NewLine &
                 "Välismõõdud: " & String.Join(" + ", current.OuterSegments.Select(AddressOf Fmt)) & " mm" & Environment.NewLine &
                 "Painde jooned: " & String.Join("; ", current.BendLines.Select(Function(x) x.ToString("0.00", CultureInfo.CurrentCulture))) & " mm"
@@ -1093,10 +1102,10 @@ Partial Friend Class BendCheckForm
             warningLabel.Text = String.Join(Environment.NewLine, verdict.Problems.Select(Function(w) "✖ " & w).Concat(verdict.Notes.Concat(current.Warnings).Select(Function(w) "⚠ " & w)))
             ShowRowResults(current)
             canvas3D.Display(BendGeometry.BuildMesh(BendGeometry.BuildProfile(current), CDbl(partWidthBox.Value)))
-            ShowRadius(current.InnerRadius)
-            ' Mõõdusildid 3D- ja külgvaates: äärel välismõõt, paindel siseraadius, nurk ja mahaarvamine.
+            ShowRadius(current.RadiusAt(0), current.Thickness)
+            ' 3D-mõõdusildid näitavad painde nurka ja raadiusi. Valiku ribal on lisaks mahaarvamine ja selle allikas.
             canvas3D.SetLabels(current.OuterSegments.Select(Function(length) Fmt(length) & " mm").ToArray(),
-                Enumerable.Range(0, current.BendCount).Select(Function(index) "R " & Fmt(current.RadiusAt(index)) & "  ·  " & Fmt(current.Angles(index)) & "°  ·  −" & current.Bends(index).Deduction.ToString("0.00", CultureInfo.CurrentCulture)).ToArray())
+                Enumerable.Range(0, current.BendCount).Select(Function(index) BendMeasureText(current.Angles(index), current.RadiusAt(index), current.Thickness)).ToArray())
             flatCanvas.Display(current, CDbl(partWidthBox.Value))
             If currentView <> "sim" Then HighlightCurrent()
             Simulate(setup)
@@ -1147,6 +1156,7 @@ Partial Friend Class BendCheckForm
         ClearSimulation("")
         FillProtocol(New List(Of BendProtocolRow))
         ShowBendSelection(-1)
+        ShowRadius(Double.NaN, Double.NaN)
         summaryTools.Text = ""
         summaryFlat.Text = "PL = —"
         summaryFlat.ForeColor = Color.Gray
@@ -1340,7 +1350,7 @@ Partial Friend Class BendCheckForm
         Dim changes As New List(Of String)
         If choice.DieChanged Then changes.Add("matriits " & choice.Die.Name.Trim())
         If choice.PunchChanged Then changes.Add("tempel " & choice.Punch.Name.Trim())
-        RadiusMessage(If(changes.Count = 0, "Tööriistad jäid samaks", "Pandud " & String.Join(" ja ", changes)) & "; siseraadius " & Fmt(choice.Radius) & " mm." &
+        RadiusMessage(If(changes.Count = 0, "Praegused tööriistad", "Pandud " & String.Join(" ja ", changes)) & " · " & BendMeasureText(bendAngle, choice.Radius, Thickness()) & "." &
             If(choice.Exact, "", " Täpselt " & Fmt(target) & " mm meie tööriistadega ei saa: see on lähim.") &
             If(choice.InTable OrElse changes.Count = 0, "", " Paari Bystronicu tabelis ei ole: mahaarvamine on arvutatud, kontrolli proovipaindega."), Not choice.Exact)
         radiusNoteTools = ToolsKey()
@@ -1362,7 +1372,8 @@ Partial Friend Class BendCheckForm
 
     Private Function ToolsKey() As String
         Dim dieNow = TryCast(dieBox.SelectedItem, DieChoice), punchNow = TryCast(punchBox.SelectedItem, PunchChoice)
-        Return If(dieNow Is Nothing, "", dieNow.Tool.Name) & "|" & If(punchNow Is Nothing, "", punchNow.Tool.Name)
+        Return String.Join("|", If(dieNow Is Nothing, "", dieNow.Tool.Name), If(punchNow Is Nothing, "", punchNow.Tool.Name),
+            SelectedMachine(), SelectedMaterial()?.Name, Thickness().ToString("R", CultureInfo.InvariantCulture))
     End Function
 
     Private Sub RadiusMessage(note As String, warn As Boolean)
@@ -1373,10 +1384,12 @@ Partial Friend Class BendCheckForm
     End Sub
 
     ' Arvutatud raadius lahtrisse (mitte siis, kui kasutaja seal parajasti kirjutab). Selgitus kaob, kui tööriistu on vahepeal käsitsi muudetud.
-    Private Sub ShowRadius(radius As Double)
-        radiusShown = Fmt(radius)
+    Private Sub ShowRadius(radius As Double, thickness As Double)
+        Dim available = Double.IsFinite(radius) AndAlso Double.IsFinite(thickness) AndAlso radius >= 0 AndAlso thickness > 0
+        radiusShown = If(available, Fmt(radius), "")
         If Not radiusField.Focused Then radiusField.Text = radiusShown
-        If radiusNote.Visible AndAlso radiusNoteTools.Length > 0 AndAlso radiusNoteTools <> ToolsKey() Then radiusNote.Visible = False
+        outerRadiusValue.Text = If(available, Fmt(radius + thickness), "—")
+        If radiusNote.Visible AndAlso radiusNoteTools.Length > 0 AndAlso (Not available OrElse radiusNoteTools <> ToolsKey()) Then radiusNote.Visible = False
     End Sub
 
     Private Function ConfirmDiscard(question As String) As Boolean
@@ -1654,9 +1667,11 @@ Partial Friend Class BendCheckForm
         partWidthBox.Value = 100D
         RecalculateNow()
         If current Is Nothing OrElse Not summaryFlat.Text.StartsWith("PL = ") OrElse summaryFlat.Text.Contains("—") Then problems.Add("Käsitsi U: pinnalaotust ei arvutatud (" & summaryVerdict.Text & ").")
+        CheckRadiusRefresh(problems)
         flangeGrid.Rows(1).Cells("Pikkus").Value = "abc"
         RecalculateNow()
         If Not summaryVerdict.Text.Contains("Sisend puudub") OrElse flangeGrid.Rows(1).Cells("Pikkus").ErrorText = "" Then problems.Add("Vigane väärtus: olek või lahtri märge puudub (" & summaryVerdict.Text & ").")
+        If outerRadiusValue.Text <> "—" Then problems.Add("Vigase sisendi järel jäi varasem välisraadius nähtavale.")
         flangeGrid.Rows(1).Cells("Pikkus").Value = "100"
         partWidthBox.Value = 5000D
         RecalculateNow()
@@ -1981,8 +1996,10 @@ Partial Friend Class BendCheckForm
             ShowProblem("Vali materjal, paksus, matriits ja tempel.")
             Return
         End If
+        Dim selected = If(protocolGrid.CurrentCell?.RowIndex, -1)
         stepShop = StepBending.ShopPattern(stepModel, setup, verified, RolledSteps())
         currentSetup = setup
+        ShowRadius(StepToolRadius(stepShop.Bends.FirstOrDefault(), setup), setup.Thickness)
         Dim pattern = stepShop.Pattern
         Dim sizeText = pattern.Width.ToString("0.00", CultureInfo.CurrentCulture) & " × " & pattern.Height.ToString("0.00", CultureInfo.CurrentCulture) & " mm"
         Dim flatText = If(Double.IsNaN(stepShop.FlatLength), "Lahtilaotus " & sizeText,
@@ -1997,7 +2014,8 @@ Partial Friend Class BendCheckForm
         Dim lines As New List(Of String)
         For i = 0 To stepShop.Bends.Count - 1
             Dim bend = stepShop.Bends(i)
-            lines.Add("Paine " & (i + 1).ToString() & ": " & Fmt(bend.Angle) & "° " & If(bend.Up, "üles", "alla") & ", r " & Fmt(bend.Radius) & ", pikkus " & bend.Length.ToString("0.#", CultureInfo.CurrentCulture) & " mm" &
+            lines.Add("Paine " & (i + 1).ToString() & " · " & Fmt(bend.Angle) & "° " & If(bend.Up, "üles", "alla") &
+                " · STEP " & RadiusPairText(bend.Radius, stepModel.Thickness) & " · pikkus " & bend.Length.ToString("0.#", CultureInfo.CurrentCulture) & " mm" &
                 If(bend.IsRolled AndAlso bend.Steps <= 1, ", valtsitud", If(bend.Steps > 1, ", " & bend.Steps.ToString() & " sammu à " & Fmt(bend.Angle / bend.Steps) & "°", "") & ", mahaarv. " & bend.Deduction.ToString("0.00", CultureInfo.CurrentCulture) & " (" & bend.Source & ")" & If(Double.IsNaN(bend.RequiredTons), "", ", ≈ " & bend.RequiredTons.ToString("0", CultureInfo.CurrentCulture) & " t")))
         Next
         detailLabel.Text = String.Join(Environment.NewLine, lines)
@@ -2007,7 +2025,6 @@ Partial Friend Class BendCheckForm
         canvas3D.Display(Nothing)
         canvas3D.SetLabels(Nothing, Nothing)
         flatCanvas.DisplayPattern(pattern, rowForLine:=Function(bendLine) stepShop.Bends.FindIndex(Function(bend) bend.Index = bendLine.BendIndex))
-        ShowBendSelection(-1)
         ClearSimulation("Simulatsioon töötab profiildetailil (kõik painded paralleelsed).")
         Dim generalRows As New List(Of BendProtocolRow)
         For i = 0 To stepShop.Bends.Count - 1
@@ -2017,6 +2034,8 @@ Partial Friend Class BendCheckForm
                 .TonsPerMetre = If(bend.Length > 0, bend.RequiredTons / bend.Length * 1000, Double.NaN), .Allowed = Not stepShop.Problems.Any(Function(p) p.StartsWith(bendLabel)), .MachineCheckComplete = stepShop.MachineCheckComplete})
         Next
         FillProtocol(generalRows)
+        If selected >= 0 AndAlso selected < generalRows.Count Then protocolGrid.CurrentCell = protocolGrid.Rows(selected).Cells(0)
+        HighlightCurrent()
         ShowSummary(setup, flatText, stepShop.CanBend, stepShop.Problems, stepShop.MachineCheckComplete)
         exportButton.Enabled = True
     End Sub

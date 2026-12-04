@@ -49,7 +49,8 @@ Namespace Bending
             Return New PressSettings With {.Machines = New List(Of PressProfile) From {
                 New PressProfile With {.Manufacturer = "Bystronic", .Name = PressBrakeMachine.Xpert320Name,
                     .ForceTons = PressBrakeMachine.TonnageTons, .WorkingLengthMm = PressBrakeMachine.WorkingLength},
-                New PressProfile With {.Manufacturer = "Bystronic", .Name = PressBrakeMachine.Xpert150Name, .ForceTons = 150,
+                New PressProfile With {.Manufacturer = "Bystronic", .Name = PressBrakeMachine.Xpert150Name,
+                    .ForceTons = PressBrakeMachine.Xpert150Tonnage, .WorkingLengthMm = PressBrakeMachine.Xpert150WorkingLength,
                     .Table = PressTable.Xpert150.Select(Function(entry) New PressTable.Row With {.Material = entry.Material, .Thickness = entry.Thickness,
                         .DieWidth = entry.DieWidth, .DieRadius = entry.DieRadius, .PunchRadius = entry.PunchRadius, .Deduction = entry.Deduction, .Kind = entry.Kind}).ToList()}}}
         End Function

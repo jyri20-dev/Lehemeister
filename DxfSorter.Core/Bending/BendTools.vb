@@ -27,6 +27,10 @@ Namespace Bending
         Public Shared ReadOnly MachineNames As String() = {Xpert320Name, Xpert150Name}
         Public Const TonnageTons As Double = 320
         Public Const WorkingLength As Double = 4100
+        ' Xpert 150 × 3100: pingi arvuti Misc/Tables/MachineDataSet.xml (Tonnage 150, MachineWidth 3100).
+        ' Tagapiire seal X 3…600, R −85…195, Z1 440…2410, Z2 570…2540; Y-käik ja kurgu sügavus puuduvad, simulatsioonimudelit pole.
+        Public Const Xpert150Tonnage As Double = 150
+        Public Const Xpert150WorkingLength As Double = 3100
 
         Public Shared Function IsXpert150(machine As String) As Boolean
             Return String.Equals(If(machine, "").Trim(), Xpert150Name, StringComparison.OrdinalIgnoreCase)

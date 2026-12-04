@@ -46,45 +46,69 @@ Partial Friend Class BendCheckForm
         If verified IsNot Nothing Then UpdateDataSources()
     End Sub
 
-    Private Sub ImportXpert320Package()
-        Using dialog As New OpenFileDialog With {.Title = "Impordi Xpert 320 BySofti andmebaas", .Filter = "BySofti ZIP (*.zip)|*.zip"}
-            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-            Try
-                Cursor = Cursors.WaitCursor
-                Dim data = BySoftPackage.Install(dialog.FileName, userFolder)
-                xpert320Data = BystronicData.LoadDefault(userFolder, data)
-                xpert320Contours = BySoftPackage.LoadToolContours(Xpert320PackagePath)
-                machineBox.SelectedItem = PressBrakeMachine.Xpert320Name
-                ApplyMachineData()
-                RecalculateNow()
-                MessageBox.Show(Me, "Xpert 320 andmebaas on kasutusel.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Catch ex As Exception
-                Diagnostics.ShowError(Me, "Xpert 320 andmebaasi import", ex, dialog.FileName)
-            Finally
-                Cursor = Cursors.Default
-            End Try
-        End Using
+    Private Sub ImportXpert320Package(Optional fromFolder As Boolean = False)
+        Dim source As String
+        If fromFolder Then
+            Using dialog As New FolderBrowserDialog With {.Description = "Vali BySofti andmebaasi peakaust", .UseDescriptionForTitle = True}
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                source = dialog.SelectedPath
+            End Using
+        Else
+            Using dialog As New OpenFileDialog With {.Title = "Impordi Xpert 320 BySofti andmebaas", .Filter = "BySofti ZIP (*.zip)|*.zip"}
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                source = dialog.FileName
+            End Using
+        End If
+        Try
+            Cursor = Cursors.WaitCursor
+            Dim data = If(fromFolder, BySoftPackage.InstallFolder(source, userFolder), BySoftPackage.Install(source, userFolder))
+            xpert320Data = BystronicData.LoadDefault(userFolder, data)
+            xpert320Contours = BySoftPackage.LoadToolContours(Xpert320PackagePath)
+            machineBox.SelectedItem = PressBrakeMachine.Xpert320Name
+            ApplyMachineData()
+            RecalculateNow()
+            MessageBox.Show(Me, "Xpert 320 andmebaas on kasutusel.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Catch ex As Exception
+            Diagnostics.ShowError(Me, "Xpert 320 andmebaasi import", ex, source)
+        Finally
+            Cursor = Cursors.Default
+        End Try
     End Sub
 
-    Private Sub ExportXpert320Package()
+    Private Sub ExportXpert320Package(Optional toFolder As Boolean = False)
         If Not File.Exists(Xpert320PackagePath) Then
-            MessageBox.Show(Me, "Vali esmalt Seaded → Impordi Xpert 320 BySofti ZIP…", Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
+            MessageBox.Show(Me, "Impordi esmalt Seadete menüüst Xpert 320 BySofti kaust või ZIP.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
-        Using dialog As New SaveFileDialog With {.Title = "Ekspordi Xpert 320 BySofti andmebaas", .Filter = "BySofti ZIP (*.zip)|*.zip",
-            .FileName = "Xpert320-eksport.zip", .AddExtension = True}
-            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-            Try
-                Cursor = Cursors.WaitCursor
-                Dim profile = PressSettings.Active.Find(PressBrakeMachine.Xpert320Name)
-                Dim updated = BySoftPackage.Export(Xpert320PackagePath, dialog.FileName, profile.Table)
-                MessageBox.Show(Me, "BySofti ZIP salvestatud. Uuendatud paindetabeli ridu " & updated.ToString() & ".", Text,
-                    MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Catch ex As Exception
-                Diagnostics.ShowError(Me, "Xpert 320 andmebaasi eksport", ex, dialog.FileName)
-            Finally
-                Cursor = Cursors.Default
-            End Try
-        End Using
+        Dim destination As String
+        If toFolder Then
+            Using dialog As New FolderBrowserDialog With {.Description = "Vali, kuhu luua Xpert 320 ekspordikaust", .UseDescriptionForTitle = True}
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                destination = Path.Combine(dialog.SelectedPath, "Xpert320-eksport")
+                Dim number = 2
+                While Directory.Exists(destination) OrElse File.Exists(destination)
+                    destination = Path.Combine(dialog.SelectedPath, "Xpert320-eksport-" & number.ToString())
+                    number += 1
+                End While
+            End Using
+        Else
+            Using dialog As New SaveFileDialog With {.Title = "Ekspordi Xpert 320 BySofti andmebaas", .Filter = "BySofti ZIP (*.zip)|*.zip",
+                .FileName = "Xpert320-eksport.zip", .AddExtension = True}
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                destination = dialog.FileName
+            End Using
+        End If
+        Try
+            Cursor = Cursors.WaitCursor
+            Dim profile = PressSettings.Active.Find(PressBrakeMachine.Xpert320Name)
+            Dim updated = If(toFolder, BySoftPackage.ExportFolder(Xpert320PackagePath, destination, profile.Table),
+                BySoftPackage.Export(Xpert320PackagePath, destination, profile.Table))
+            MessageBox.Show(Me, "BySofti andmebaas salvestatud." & Environment.NewLine & destination & Environment.NewLine &
+                "Uuendatud paindetabeli ridu " & updated.ToString() & ".", Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Catch ex As Exception
+            Diagnostics.ShowError(Me, "Xpert 320 andmebaasi eksport", ex, destination)
+        Finally
+            Cursor = Cursors.Default
+        End Try
     End Sub
 End Class

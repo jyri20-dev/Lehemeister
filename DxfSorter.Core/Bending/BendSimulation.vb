@@ -12,7 +12,7 @@ Namespace Bending
     '     matriitsi õla ümardust (raadius OpeningRadius, keskpunkt x = ±(V/2 + r·tan((90° − α/2)/2)), y = −r); sellest tuleb painde sügavus.
     '     Templi tipp on painde sisepinna põhjas. Matriitsi nurk α = OpeningAngle, puudumisel 30°. Üle 160° painde korral sügavust enam ei
     '     suurendata (valem läheb lõpmatusse); V põhja puudutamist ei kontrollita (painde tsoon on kontrollist väljas).
-    '  4. Painde tsoon on ringkaar siseraadiusega FlatResult.InnerRadius kogu painutuse vältel (tegelikult raadius muutub nurgaga);
+    '  4. Painde tsoon kasutab kogu painutuse vältel selle painde lõppraadiust (tegelikult raadius muutub protsessi käigus);
     '     tagasivetrumist arvestab valitud pingi tabelirida või eeldatav ülepainutus. Ristlõige tuleb BendGeometry.BuildProfile-ist
     '     (tehtud painded lõppnurgas, tegemata painded sirged, käesolev paine jooksva nurgaga).
     '  5. Alla-paine tehakse ümberpööratud detailiga (peegeldus), nii et tempel on alati painde sees. Detaili võib hoida kummagi otsaga
@@ -213,7 +213,7 @@ Namespace Bending
             Dim c = Math.Cos(rotation), s = Math.Sin(rotation)
             Dim startX = c * lower(first).X - s * lower(first).Y * mirror, startY = s * lower(first).X + c * lower(first).Y * mirror
             Dim endX = c * lower(final + 1).X - s * lower(final + 1).Y * mirror
-            Dim ri = Math.Max(result.InnerRadius, 0.05), outer = ri + result.Thickness
+            Dim ri = Math.Max(result.RadiusAt(bend), 0.05), outer = ri + result.Thickness
             Dim centreY = ArcCentreY(tools, outer, half)
             Dim dx = -(startX + endX) / 2, dy = centreY - outer * Math.Cos(half) - startY
             Dim side = If(turned, -1.0, 1.0)

@@ -34,6 +34,16 @@ Namespace Bending
             Return data
         End Function
 
+        Public Shared Function InstallFolder(source As String, folder As String) As BystronicData
+            Dim pending = Path.Combine(Path.GetTempPath(), "bysoft-" & Guid.NewGuid().ToString("N") & ".zip")
+            Try
+                ZipFile.CreateFromDirectory(source, pending, CompressionLevel.Optimal, includeBaseDirectory:=False)
+                Return Install(pending, folder)
+            Finally
+                File.Delete(pending)
+            End Try
+        End Function
+
         Public Shared Function Install(source As String, folder As String) As BystronicData
             Directory.CreateDirectory(folder)
             Dim target = Path.Combine(folder, FileName)
@@ -80,6 +90,23 @@ Namespace Bending
                 Next
             End Using
             Return tools
+        End Function
+
+        Public Shared Function ExportFolder(source As String, destination As String, edited As IEnumerable(Of PressTable.Row)) As Integer
+            destination = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination))
+            If Directory.Exists(destination) OrElse File.Exists(destination) Then Throw New IOException("Vali ekspordile uus sihtkaust.")
+            Dim staging = Path.Combine(Path.GetDirectoryName(destination), ".bysoft-" & Guid.NewGuid().ToString("N"))
+            Directory.CreateDirectory(staging)
+            Try
+                Dim zip = Path.Combine(staging, FileName)
+                Dim updated = Export(source, zip, edited)
+                Dim contents = Path.Combine(staging, "contents")
+                ZipFile.ExtractToDirectory(zip, contents)
+                Directory.Move(contents, destination)
+                Return updated
+            Finally
+                Directory.Delete(staging, recursive:=True)
+            End Try
         End Function
 
         Public Shared Function Export(source As String, destination As String, edited As IEnumerable(Of PressTable.Row)) As Integer

@@ -259,7 +259,7 @@ Namespace Bending
 
         Private Shared Function TrayBend(ax As Double, ay As Double, bx As Double, by As Double, section As FlatResult, index As Integer, overallIndex As Integer) As FlatBendLine
             Return New FlatBendLine With {.X1 = ax, .Y1 = ay, .X2 = bx, .Y2 = by, .Angle = section.Angles(index),
-                .Up = section.Ups(index), .Radius = section.InnerRadius, .BendIndex = overallIndex}
+                .Up = section.Ups(index), .Radius = section.RadiusAt(index), .BendIndex = overallIndex}
         End Function
 
         Private Shared Function TrayOutline(x1 As Double, x2 As Double, y1 As Double, y2 As Double, left As Double, right As Double,

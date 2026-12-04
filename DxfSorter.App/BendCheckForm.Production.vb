@@ -121,7 +121,8 @@ Partial Friend Class BendCheckForm
                 problems.Add("Kontrolli test: sobiva alternatiivi tööriistu ei kuvatud (" & lastStatus.ToString() & ").")
             End If
             Dim blockedSetup = CurrentSetupFromInputs()
-            Dim wantedRadius = BendAdvisor.RadiusOf(blockedSetup.Material, blockedSetup.Thickness, blockedSetup.Die, blockedSetup.Punch, blockedSetup.Machine)
+            Dim wantedRadius = BendAdvisor.RadiusOf(blockedSetup.Material, blockedSetup.Thickness, blockedSetup.Die, blockedSetup.Punch,
+                blockedSetup.Machine, FirstToolBendAngle())
             Dim nearest = FindToolsForRadius(wantedRadius, blockedSetup)
             If nearest.Pair Is Nothing OrElse nearest.Pair.Die Is blockedSetup.Die Then
                 problems.Add("Raadiuse järgi valik ei välistanud ülekoormatud matriitsi.")

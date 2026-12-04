@@ -118,7 +118,7 @@ Partial Friend Class BendCheckForm
         machineLabel.Text = ""
         detailLabel.Text = "PL1 ja PL2 on karbi kahe ristlõike pinnalaotused."
         warningLabel.Text = String.Join(Environment.NewLine, primary.Warnings.Concat(cross.Warnings).Distinct().Select(Function(note) "⚠ " & note))
-        ShowRadius(primary.InnerRadius)
+        ShowRadius(BendAdvisor.RadiusOf(setup.Material, setup.Thickness, setup.Die, setup.Punch, setup.Machine, FirstToolBendAngle()))
 
         Dim flatText = "PL1 = " & primary.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm   ·   PL2 = " &
             cross.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm"

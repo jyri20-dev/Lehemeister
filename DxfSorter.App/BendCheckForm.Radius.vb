@@ -13,9 +13,16 @@ Partial Friend Class BendCheckForm
         If upper IsNot Nothing Then punchBox.SelectedItem = upper
     End Sub
 
+    Private Function FirstToolBendAngle() As Double
+        If inputMode = "tray" Then
+            Return trayResults.SelectMany(Function(section) section.Angles).Where(Function(angle) angle > 0).DefaultIfEmpty(90).First()
+        End If
+        Return If(current IsNot Nothing AndAlso current.Angles.Length > 0, current.Angles(0), 90.0)
+    End Function
+
     Private Function FindToolsForRadius(target As Double, selected As BendSetup) As (Pair As RadiusChoice, Complete As Boolean)
         For Each choice In BendAdvisor.RadiusChoices(bystronic, selected.Material, selected.Thickness, target, selected.Die, selected.Punch,
-                                                      selected.Machine, rankByExactDistance:=True)
+                                                      selected.Machine, rankByExactDistance:=True, bendAngle:=FirstToolBendAngle())
             Dim candidate As New BendSetup With {.Material = selected.Material, .Thickness = selected.Thickness, .Machine = selected.Machine,
                 .Die = choice.Die, .Punch = choice.Punch}
             Dim outcome = CheckAlternative(candidate)
@@ -47,7 +54,8 @@ Partial Friend Class BendCheckForm
             .FormBorderStyle = FormBorderStyle.FixedDialog, .ClientSize = New Size(590, 290), .MinimizeBox = False, .MaximizeBox = False}
             AppTheme.Initialize(dialog)
             Dim radiusBox As New TextBox With {.Width = 100, .AccessibleName = "Soovitud siseraadius millimeetrites"}
-            Dim guess = BendAdvisor.RadiusOf(setup.Material, setup.Thickness, setup.Die, setup.Punch, setup.Machine)
+            Dim angle = FirstToolBendAngle()
+            Dim guess = BendAdvisor.RadiusOf(setup.Material, setup.Thickness, setup.Die, setup.Punch, setup.Machine, angle)
             If Double.IsFinite(guess) Then radiusBox.Text = Fmt(guess)
             Dim result As New Label With {.AutoSize = True, .MaximumSize = New Size(550, 0), .Margin = New Padding(4, 8, 4, 6)}
             Dim findButton As New Button With {.Text = "Leia lähim paar", .AutoSize = True}
@@ -59,7 +67,7 @@ Partial Friend Class BendCheckForm
             actions.Controls.Add(cancel)
             Dim panel As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Padding = New Padding(12)}
             panel.Controls.Add(New Label With {.Text = setup.Machine & " · " & setup.Material.Name & " " & Fmt(setup.Thickness) & " mm", .AutoSize = True, .Tag = "muted"})
-            panel.Controls.Add(Row("Soovitud R (mm)", radiusBox))
+            panel.Controls.Add(Row("Soovitud R (mm), paine " & Fmt(angle) & "°", radiusBox))
             If stepModel IsNot Nothing Then
                 panel.Controls.Add(New Label With {.Text = "Raadius kehtib ühe tööriistapainde kohta. STEP-i mudeli raadius jääb samaks.",
                     .AutoSize = True, .MaximumSize = New Size(550, 0), .Tag = "muted"})

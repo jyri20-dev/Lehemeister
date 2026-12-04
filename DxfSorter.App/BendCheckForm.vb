@@ -206,7 +206,7 @@ Partial Friend Class BendCheckForm
         setupCard.Controls.Add(Row("Paksus (mm):", thicknessBox))
         setupCard.Controls.Add(Row("Matriits:", dieBox))
         setupCard.Controls.Add(Row("Tempel:", punchBox))
-        setupCard.Controls.Add(Row("Siseraadius (mm):", radiusField))
+        setupCard.Controls.Add(Row("1. painde R (mm):", radiusField))
         setupCard.Controls.Add(radiusNote)
         Dim widthRow = Row("Painde pikkus (mm):", partWidthBox)
         setupCard.Controls.Add(widthRow)
@@ -365,6 +365,8 @@ Partial Friend Class BendCheckForm
         settingsMenu.DropDownItems.Add(showHelpItem)
         AddHandler showHelpItem.CheckedChanged, Sub() UpdateHelpTexts()
         settingsMenu.DropDownItems.Add(New ToolStripSeparator())
+        settingsMenu.DropDownItems.Add("Impordi Xpert 320 BySofti kaust…", Nothing, Sub() ImportXpert320Package(fromFolder:=True))
+        settingsMenu.DropDownItems.Add("Ekspordi Xpert 320 BySofti kausta…", Nothing, Sub() ExportXpert320Package(toFolder:=True))
         settingsMenu.DropDownItems.Add("Impordi Xpert 320 BySofti ZIP…", Nothing, Sub() ImportXpert320Package())
         settingsMenu.DropDownItems.Add("Ekspordi Xpert 320 BySofti ZIP…", Nothing, Sub() ExportXpert320Package())
         helpStrip.Items.Add(settingsMenu)
@@ -1077,8 +1079,9 @@ Partial Friend Class BendCheckForm
             resultLabel.ForeColor = If(current.Value.Source = BendSource.Formula, Color.DarkOrange, ForeColor)
             Dim tableFlat = current.OuterSegments.Sum() - current.TableValues.Sum(Function(b) b.Deduction)
             Dim usesVerified = current.Bends.Any(Function(b) b.Source = BendSource.VerifiedPart OrElse b.Source = BendSource.VerifiedRecords OrElse b.Source = BendSource.VerifiedCorrected OrElse b.Source = BendSource.WorkshopProfile)
+            Dim radii = current.BendRadii.Select(AddressOf Fmt).Distinct().ToArray()
             detailLabel.Text = "Mahaarvamine kokku " & current.Bends.Sum(Function(b) b.Deduction).ToString("0.00", CultureInfo.CurrentCulture) & " mm (" & current.BendCount.ToString() & " painet; iga painde väärtus ja allikas on tabelis)" & Environment.NewLine &
-                "Siseraadius ≈ " & Fmt(current.InnerRadius) & " mm" & If(Double.IsNaN(current.TonsPerMetre), "", "; jõud ≈ " & current.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t meetri kohta") &
+                "Siseraadius ≈ " & String.Join(" / ", radii) & " mm" & If(Double.IsNaN(current.TonsPerMetre), "", " · jõud ≈ " & current.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t meetri kohta") &
                 If(usesVerified, Environment.NewLine & "Tabeli järgi oleks pinnalaotus " & tableFlat.ToString("0.00", CultureInfo.CurrentCulture) & " mm", "") & Environment.NewLine &
                 "Välismõõdud: " & String.Join(" + ", current.OuterSegments.Select(AddressOf Fmt)) & " mm" & Environment.NewLine &
                 "Painde jooned: " & String.Join("; ", current.BendLines.Select(Function(x) x.ToString("0.00", CultureInfo.CurrentCulture))) & " mm"
@@ -1093,7 +1096,7 @@ Partial Friend Class BendCheckForm
             ShowRadius(current.InnerRadius)
             ' Mõõdusildid 3D- ja külgvaates: äärel välismõõt, paindel siseraadius, nurk ja mahaarvamine.
             canvas3D.SetLabels(current.OuterSegments.Select(Function(length) Fmt(length) & " mm").ToArray(),
-                Enumerable.Range(0, current.BendCount).Select(Function(index) "R " & Fmt(current.InnerRadius) & "  ·  " & Fmt(current.Angles(index)) & "°  ·  −" & current.Bends(index).Deduction.ToString("0.00", CultureInfo.CurrentCulture)).ToArray())
+                Enumerable.Range(0, current.BendCount).Select(Function(index) "R " & Fmt(current.RadiusAt(index)) & "  ·  " & Fmt(current.Angles(index)) & "°  ·  −" & current.Bends(index).Deduction.ToString("0.00", CultureInfo.CurrentCulture)).ToArray())
             flatCanvas.Display(current, CDbl(partWidthBox.Value))
             If currentView <> "sim" Then HighlightCurrent()
             Simulate(setup)
@@ -1278,11 +1281,11 @@ Partial Friend Class BendCheckForm
             panel.Controls.Add(note)
             panel.Controls.Add(valueBox)
             ' Paindel saab eraldi muuta ka siseraadiust: programm valib selle järgi matriitsi ja templi.
-            Dim radiusBefore = If(onBend AndAlso current IsNot Nothing, Fmt(current.InnerRadius), "")
+            Dim radiusBefore = If(onBend AndAlso current IsNot Nothing, Fmt(current.RadiusAt(elementIndex)), "")
             Dim radiusBox As New TextBox With {.Width = 140, .Text = radiusBefore}
             If onBend Then
                 panel.Controls.Add(New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Tag = "muted", .Margin = New Padding(3, 10, 3, 0),
-                    .Text = "Siseraadius (mm). Raadiuse määravad tööriistad: muutmisel valib programm sobiva matriitsi ja templi. Kõik painded tehakse sama tööriistaga, seega on raadius kõigil sama."})
+                    .Text = "Siseraadius (mm). Uue raadiuse sisestamisel otsib programm sellele nurgale sobiva tööriistapaari. Valitud paar rakendub kogu detailile."})
                 panel.Controls.Add(radiusBox)
             End If
             panel.Controls.Add(lockBox)
@@ -1298,7 +1301,12 @@ Partial Friend Class BendCheckForm
             canvas3D.SetLocked(onBend, elementIndex, lockBox.Checked)
             Dim after = valueBox.Text.Trim()
             Dim radiusAfter = radiusBox.Text.Trim()
-            If onBend AndAlso radiusAfter <> radiusBefore AndAlso radiusAfter.Length > 0 Then ApplyRadius(radiusAfter)
+            If onBend AndAlso radiusAfter <> radiusBefore AndAlso radiusAfter.Length > 0 Then
+                Dim angle = If(current IsNot Nothing AndAlso elementIndex < current.Angles.Length, current.Angles(elementIndex), 90.0)
+                Dim editedAngle As Double
+                If lockBox.Checked AndAlso BendInput.CheckAngle(after) Is Nothing AndAlso BendInput.TryNumber(after, editedAngle) Then angle = editedAngle
+                ApplyRadius(radiusAfter, angle)
+            End If
             If Not lockBox.Checked OrElse after = before Then Return
             Dim problem = If(onBend, BendInput.CheckAngle(after), If(BendSolver.IsUnknown(after), Nothing, BendInput.CheckLength(after)))
             If problem IsNot Nothing Then
@@ -1313,7 +1321,7 @@ Partial Friend Class BendCheckForm
 
     ' Soovitud siseraadius → matriits ja tempel, kohe ja ilma vaheaknata. Raadiust ei saa vabalt määrata: selle annavad V ja templi
     ' raadius, seega valitakse lähim paar; lahtri all öeldakse, mis vahetus ja mis raadius tegelikult tuleb.
-    Private Sub ApplyRadius(wanted As String)
+    Private Sub ApplyRadius(wanted As String, bendAngle As Double)
         Dim target As Double
         If Not BendInput.TryNumber(wanted, target) OrElse Not (target > 0) Then
             RadiusMessage("Siseraadius '" & wanted & "' ei ole nullist suurem arv.", True)
@@ -1321,7 +1329,8 @@ Partial Friend Class BendCheckForm
             Return
         End If
         Dim dieNow = TryCast(dieBox.SelectedItem, DieChoice), punchNow = TryCast(punchBox.SelectedItem, PunchChoice)
-        Dim choice = BendAdvisor.ForRadius(bystronic, SelectedMaterial(), Thickness(), target, If(dieNow Is Nothing, Nothing, dieNow.Tool), If(punchNow Is Nothing, Nothing, punchNow.Tool), machine:=SelectedMachine())
+        Dim choice = BendAdvisor.ForRadius(bystronic, SelectedMaterial(), Thickness(), target, If(dieNow Is Nothing, Nothing, dieNow.Tool),
+            If(punchNow Is Nothing, Nothing, punchNow.Tool), machine:=SelectedMachine(), bendAngle:=bendAngle)
         If choice Is Nothing Then
             RadiusMessage("Selle materjali, paksuse ja pingiga ei leitud sobivat tööriistapaari.", True)
             radiusField.Text = radiusShown
@@ -1347,7 +1356,7 @@ Partial Friend Class BendCheckForm
         If wanted.Length = 0 Then
             radiusField.Text = radiusShown
         ElseIf wanted <> radiusShown Then
-            ApplyRadius(wanted)
+            ApplyRadius(wanted, FirstToolBendAngle())
         End If
     End Sub
 

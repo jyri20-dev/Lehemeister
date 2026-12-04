@@ -10,8 +10,10 @@ Seaded salvestatakse andmekausta faili `painutus_pingid.json`. Enne iga uuendust
 
 ## Xpert 320 BySofti andmebaas
 
-**Seaded → Impordi Xpert 320 BySofti ZIP…** avab BySofti kaustadega ZIP-i ja salvestab selle kohalikuks lähtefailiks. Xpert 320 valikul kasutatakse selle paketi paindetabeleid, tööriistade mõõte ja kontuure. Uue paketi import varundab varasema lähtefaili alamkausta `varukoopiad`.
+**Seaded → Impordi Xpert 320 BySofti kaust…** avab BySoftist eksporditud peakausta koos alamkaustadega. Kui andmed on pakitud, vali **Impordi Xpert 320 BySofti ZIP…**. Xpert 320 kasutab paketi paindetabeleid, tööriistade mõõte ja kontuure. Uue kausta või ZIP-i import varundab varasema lähtefaili alamkausta `varukoopiad`.
 
-Paindetabeli parandamiseks vali painutusaknas materjal ja paksus. Ava pingi paindetabel, vali **Lisa BySofti lähteread**, muuda soovitud mahaarvamist ja salvesta. **Seaded → Ekspordi Xpert 320 BySofti ZIP…** kirjutab eraldi ekspordifaili samade kaustade, failinimede ja BySofti failivorminguga. Rakendatakse olemasoleva võtmega käsitsi muudetud read. Kui mõnel käsitsi lisatud real puudub lähtefailis vaste, kuvab eksport selle teate enne sihtfaili muutmist. Muutmata ekspordi sisu on originaaliga baidi täpsusega sama.
+Paindetabeli parandamiseks vali painutusaknas materjal ja paksus. Ava pingi paindetabel, vali **Lisa BySofti lähteread**, muuda soovitud mahaarvamist ja salvesta. Vali **Seaded → Ekspordi Xpert 320 BySofti kausta…**, et luua valitud asukohta uus `Xpert320-eksport` kaust. ZIP-faili jaoks vali **Ekspordi Xpert 320 BySofti ZIP…**. Mõlemad väljundid säilitavad alamkaustad, failinimed ja BySofti failivormingu. Eksport rakendab käsitsi muudatused olemasolevatele tabeliridadele. Kui lisatud real lähtefailis vaste puudub, annab eksport sellest teada. Muudatusteta ekspordis säilivad failid baidi täpsusega.
+
+3D-vaade arvutab iga painde siseraadiuse valitud tööriistade ja selle painde nurga järgi. Kui imporditud Xpert 320 tabelis leidub täpne vaste, tuletatakse raadius mahaarvamisest ja paindetsooni pikkusest. Muudel juhtudel kuvab programm V-ava ja templi põhjal arvutatud hinnangu. Üksiku painde R-i näeb selle painde valimisel või vaates **Mõõdud peal**.
 
 Programm loeb uuesti eksporditud faili. Füüsilise pingi importi tuleb eraldi kontrollida BySoftis või pingi juhtprogrammis.

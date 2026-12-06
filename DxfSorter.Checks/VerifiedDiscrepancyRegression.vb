@@ -74,8 +74,40 @@ Friend Module VerifiedDiscrepancyRegression
         Finally
             BendRules.Active = savedRules
         End Try
+        BendWarning()
         Console.WriteLine("PASS: kinnituste lahknevused — üle 0,3 mm painde kohta seadistuse kaupa (Xpert 320 S355MC 3/V16 −0,36), pingi tabeli järgi (Xpert 150 4,97 ei ole lahknev), muu nurk, piir, CSV, puuduv materjal.")
         PrintLocal()
+    End Sub
+
+    ' Joonestaja hoiatus painde tulemuses: tabeliväärtus vs kinnitatud mõõt sama seadistuse jaoks (üle 0,3 mm painde kohta), üks rida seadistuse kohta.
+    Private Sub BendWarning()
+        Dim data = BystronicData.LoadEmbedded()
+        Dim savedRules = BendRules.Active
+        Try
+            BendRules.Active = BendRules.LoadEmbedded()
+            Dim setup = VerifiedDiscrepancies.SetupFor(Record("Xpert 320", "S355MC", 3, 16, 2, 1, {50.0, 100.0, 50.0}, 0), data)
+            Dim threeBends As New List(Of BendFlange) From {New BendFlange With {.Length = 40, .BendAngle = 90, .Up = True}, New BendFlange With {.Length = 80, .BendAngle = 90, .Up = True},
+                New BendFlange With {.Length = 80, .BendAngle = 90, .Up = True}, New BendFlange With {.Length = 40}}
+            ' Tabel 5,33, kinnitus 4,97 → +0,36: hoiatus, üks kord, kuigi painded on kolm.
+            Dim far As New VerifiedBends
+            far.Records.Add(Record("Xpert 320", "S355MC", 3, 16, 2, 1, {50.0, 100.0, 50.0}, 200 - 2 * 4.97))
+            Dim warned = BendCalculator.Calculate(threeBends, DimensionMode.Outer, setup, far)
+            Dim lines = warned.Warnings.Where(Function(w) w.StartsWith("Selle seadistuse tabeliväärtus erineb kinnitatud mõõdust")).ToList()
+            Expect(lines.Count = 1 AndAlso lines(0).Contains("0,36") OrElse lines.Count = 1 AndAlso lines(0).Contains("0.36"), "Joonestaja hoiatus: " & String.Join(" | ", warned.Warnings))
+            Expect(lines(0).Contains("Bystronicu tabel") AndAlso lines(0).Contains("kinnitatud mõõtu") AndAlso Not warned.Warnings.Any(Function(w) w.StartsWith("Kinnitus erineb tabelist")),
+                "Hoiatus nimetab tabeli ja ei kordu: " & String.Join(" | ", warned.Warnings))
+            ' Kinnitus 5,10 → 0,23 ≤ 0,3: hoiatust ei ole.
+            Dim near As New VerifiedBends
+            near.Records.Add(Record("Xpert 320", "S355MC", 3, 16, 2, 1, {50.0, 100.0, 50.0}, 200 - 2 * 5.1))
+            Expect(Not BendCalculator.Calculate(threeBends, DimensionMode.Outer, setup, near).Warnings.Any(Function(w) w.Contains("kinnitatud mõõdust")), "Vahe 0,23 mm: hoiatust ei tohi olla")
+            ' Teise pingi kinnitus ei mõju (Xpert 150 kasutab oma tabelit 4,97 ja selle pingi kinnitust ei ole).
+            Dim other = VerifiedDiscrepancies.SetupFor(Record("Xpert 150", "S355MC", 3, 16, 2, 1, {50.0, 100.0, 50.0}, 0), data)
+            Expect(Not BendCalculator.Calculate(threeBends, DimensionMode.Outer, other, far).Warnings.Any(Function(w) w.Contains("kinnitatud mõõdust")), "Teise pingi kinnitus ei anna hoiatust")
+            ' Kinnituseta: hoiatust ei ole.
+            Expect(Not BendCalculator.Calculate(threeBends, DimensionMode.Outer, setup).Warnings.Any(Function(w) w.Contains("kinnitatud mõõdust")), "Kinnituseta hoiatust ei ole")
+        Finally
+            BendRules.Active = savedRules
+        End Try
     End Sub
 
     ' Ainult info: selle arvuti kinnitatud.csv (%LOCALAPPDATA%\DxfSorter\Painutus) aruanne. Ei kuku.

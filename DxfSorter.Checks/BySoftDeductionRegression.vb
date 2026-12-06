@@ -178,7 +178,8 @@ Friend Module BySoftDeductionRegression
     End Sub
 
     ' Mõõdetud 06.12.2026 (main b5b0615, xpert150_90.csv 77 rida): 176 BySofti painet (3 tabelirida) saab pingil Xpert 150 väärtuse pingi tabelist.
-    Private Const MinXpert150PressBends As Integer = 176
+    ' 1.12.9 (+ xpert150_nurgad.csv 934 rida): 178 painet, 4 tabelirida.
+    Private Const MinXpert150PressBends As Integer = 178
 
     ' Rea kaupa tulemus analüüsi jaoks (anonüümne: sama sisend + programmi väärtus ja allikas).
     Public Sub WriteReport(target As String)

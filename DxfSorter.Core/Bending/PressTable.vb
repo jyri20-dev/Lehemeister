@@ -8,11 +8,15 @@ Namespace Bending
     ' Failis on ainult read, mis BySofti tabelist erinevad (25) või mida BySoftis ei ole (52); ülejäänud 600 ühist 90° rida on BySoftiga samad.
     ' Pingi materjalid, mida DXF_korrastajas ei ole (St verzinkt, ALU35/50, S400–S500MC; S460MC = Domex 460 on ainult üldkõver), jäävad välja.
     ' Kasutatakse ainult pingivalikul "Xpert 150" ja ainult täpse võtmega (materjal, t, V, matriitsi ja templi raadius).
+    ' 1.12.9: muud nurgad failist Bending/Press/xpert150_nurgad.csv (BOS-i read, mis BySoftist erinevad või mida BySoft ei anna;
+    ' veerg nurk = paindenurk β, BOS-i sisenurk = 180 − β). Teravnurga read on virtuaalse teravnurgani nagu programmis.
+    ' BOS-i read, mis ei ole järjekindlad või ei klapi võtme enda 90°/120° mudeliga, on välja jäetud (generaator xpert150_nurgad_pr.py).
     Public NotInheritable Class PressTable
         Private Sub New()
         End Sub
 
         Public Const Xpert150Resource As String = "PressTable.xpert150_90.csv"
+        Public Const Xpert150AnglesResource As String = "PressTable.xpert150_nurgad.csv"
 
         Public Class Row
             Public Property Material As String = ""
@@ -37,7 +41,11 @@ Namespace Bending
 
         Public Shared ReadOnly Property Xpert150 As IReadOnlyList(Of Row)
             Get
-                If xpert150Rows Is Nothing Then xpert150Rows = Parse(EmbeddedText(Xpert150Resource))
+                If xpert150Rows Is Nothing Then
+                    Dim rows = Parse(EmbeddedText(Xpert150Resource))
+                    rows.AddRange(Parse(EmbeddedText(Xpert150AnglesResource)))
+                    xpert150Rows = rows
+                End If
                 Return xpert150Rows
             End Get
         End Property
@@ -74,6 +82,9 @@ Namespace Bending
                     .Kind = If(f.Length > 6, f(6).Trim(), "")}
                 Dim bysoft As Double
                 If f.Length > 7 AndAlso Double.TryParse(f(7).Trim().Replace(","c, "."c), NumberStyles.Float, CultureInfo.InvariantCulture, bysoft) Then row.BySoft = bysoft
+                ' Veerg 9 (nurk, paindenurk β): puudub = 90°.
+                Dim angle As Double
+                If f.Length > 8 AndAlso Double.TryParse(f(8).Trim().Replace(","c, "."c), NumberStyles.Float, CultureInfo.InvariantCulture, angle) Then row.Angle = angle
                 rows.Add(row)
             Next
             Return rows

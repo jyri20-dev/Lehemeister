@@ -52,8 +52,20 @@ Namespace Bending
                 New PressProfile With {.Manufacturer = "Bystronic", .Name = PressBrakeMachine.Xpert150Name,
                     .ForceTons = PressBrakeMachine.Xpert150Tonnage, .WorkingLengthMm = PressBrakeMachine.Xpert150WorkingLength,
                     .Table = PressTable.Xpert150.Select(Function(entry) New PressTable.Row With {.Material = entry.Material, .Thickness = entry.Thickness,
-                        .DieWidth = entry.DieWidth, .DieRadius = entry.DieRadius, .PunchRadius = entry.PunchRadius, .Deduction = entry.Deduction, .Kind = entry.Kind}).ToList()}}}
+                        .DieWidth = entry.DieWidth, .DieRadius = entry.DieRadius, .PunchRadius = entry.PunchRadius, .Angle = entry.Angle, .Deduction = entry.Deduction, .Kind = entry.Kind}).ToList()}}}
         End Function
+
+        ' Enne 1.12.9 salvestatud seadistuses on Xpert 150 tabelis ainult 90° read. Sisse ehitatud muude nurkade read, mille võtit ja
+        ' nurka salvestatud tabelis ei ole, lisatakse lugemisel juurde; olemasolevaid (ka käsitsi muudetud) ridu ei muudeta.
+        Friend Sub AddMissingBuiltInRows()
+            Dim profile = Find(PressBrakeMachine.Xpert150Name)
+            If profile Is Nothing OrElse profile.Table Is Nothing Then Return
+            For Each entry In PressTable.Xpert150.Where(Function(r) Math.Abs(r.Angle - 90) >= 0.001)
+                If profile.Table.Any(Function(r) PressTable.SameKey(r, entry.Material, entry.Thickness, entry.DieWidth, entry.DieRadius, entry.PunchRadius, entry.Angle)) Then Continue For
+                profile.Table.Add(New PressTable.Row With {.Material = entry.Material, .Thickness = entry.Thickness, .DieWidth = entry.DieWidth, .DieRadius = entry.DieRadius,
+                    .PunchRadius = entry.PunchRadius, .Angle = entry.Angle, .Deduction = entry.Deduction, .Kind = entry.Kind})
+            Next
+        End Sub
 
         Public Function Find(machine As String) As PressProfile
             Dim name = If(String.IsNullOrWhiteSpace(machine), PressBrakeMachine.Xpert320Name, machine.Trim())
@@ -83,6 +95,7 @@ Namespace Bending
             Dim settings = JsonSerializer.Deserialize(Of PressSettings)(bytes, JsonOptions)
             If settings Is Nothing Then Throw New InvalidDataException("Painutuspinkide seadistus on tühi.")
             settings.Validate()
+            settings.AddMissingBuiltInRows()
             Return settings
         End Function
 

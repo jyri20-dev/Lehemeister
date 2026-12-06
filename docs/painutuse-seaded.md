@@ -29,6 +29,20 @@ materjal;paksus;matriits;tempel;pink;valismoodud;nurgad_sirgest;pinnalaotus;mark
 S355MC;3;V16;P05;Xpert 150;30|120|25;90|90;165,20;näidisrida
 ```
 
+**Teravnurga mõõtmine (nurk sirgest üle 90°, sisenurk alla 90°).** Programm arvutab välismõõdu virtuaalse teravnurgani, nagu joonise profiil. Operaator ei saa teravnurgani mõõta. Ta mõõdab äärt kaare puutujani, mis on DIN 6935 tava. Seepärast loetakse operaatori CSV teravnurga välismõõdud **vaikimisi puutujani mõõdetuks**. Impordil teisendatakse need teravnurgani: mõlemale naaberäärele lisatakse (ri + t)(tan(β/2) − 1), painde kohta kokku 2(ri + t)(tan(β/2) − 1). Siin on β nurk sirgest ja ri programmi siseraadius selle seadistusega. Sama valemit kasutab BySofti regressioon (#33). Näiteks 135° paine 2 mm lehel, kui ri = 2,5, annab painde kohta umbes +6,7 mm. Teisendus on näha eelvaate märkuses ja `kinnitatud.csv` märkuse veerus. Kuni 90° painde mõõte ei muudeta.
+
+Päise lõppu võib lisada kaks valikulist veergu, suvalises järjekorras:
+
+- `teravnurga_moot`: `puutuja` (vaikimisi, kui veerg on tühi või puudub) või `teravnurk`. Kasuta `teravnurk`, kui mõõt on juba teravnurgani arvutatud, näiteks võetud jooniselt.
+- `kuupaev`: mõõtmise kuupäev kujul `2026-12-06` või `06.12.2026`. Tühja välja korral kasutatakse impordi kuupäeva.
+
+```csv
+materjal;paksus;matriits;tempel;pink;valismoodud;nurgad_sirgest;pinnalaotus;markus;teravnurga_moot;kuupaev
+S355MC;3;V16;P05;Xpert 150;60|70;135;118,4;terav paine;puutuja;2026-12-04
+```
+
+Nurk loetakse samaks, kui see erineb kuni 0,5°. Näiteks 135,4° detail kasutab 135° kinnituste mediaani, 136° detail mitte.
+
 Sama mõõtude ja nurkadega detail kasutab kinnitatud PL-i mahaarvamist. Teise detaili puhul kasutatakse sama seadistuse ja nurga kinnituste mediaani. Selleks sobivad ühe paindega detailid ning detailid, mille kõik painded on sama nurga all. Eri nurkadega detaili ühest PL-ist saab kasutada kogu profiili mahaarvamist. Täpse nurgamõõtmise puudumisel saab programm hinnata teise nurga mahaarvamist 90° kinnituse põhjal. Käsitsi muudetud pingi paindetabeli rida jääb konkreetse detaili kinnituseta eelistatuks.
 
 ## PDF-joonise import

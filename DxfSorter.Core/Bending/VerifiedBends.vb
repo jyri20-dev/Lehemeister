@@ -268,8 +268,11 @@ Namespace Bending
             Return If(values.Count < 2, 0, values.Last() - values.First())
         End Function
 
+        ' Nurga sobivus kinnituste mediaanis: operaator mõõdab nurka umbes ±0,5° täpsusega (sama mis FindPart-is).
+        Public Const AngleTolerance As Double = 0.5
+
         Private Function MatchingDeductions(setup As BendSetup, angle As Double) As List(Of Double)
-            Dim matches = Records.Where(Function(r) r.Matches(setup) AndAlso r.BendAngles().All(Function(value) Math.Abs(value - angle) < 0.001)).ToList()
+            Dim matches = Records.Where(Function(r) r.Matches(setup) AndAlso r.BendAngles().All(Function(value) Math.Abs(value - angle) <= AngleTolerance)).ToList()
             If matches.Count = 0 Then Return New List(Of Double)
             ' Täpselt teada pingi ja tööriista mõõtmisi ei segata vähem täpsustatud kirjetega.
             Dim specificity = matches.Max(Function(r) r.Specificity)

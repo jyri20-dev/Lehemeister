@@ -381,6 +381,56 @@ Friend Module BendRegression
             "Mõõdetud 45° mahaarvamine peab rakenduma ka teisele detailile")
         Expect(BendCalculator.Calculate(Flanges(40, 45, 50), DimensionMode.Outer, anotherMachine, imported).Value.Source <> BendSource.VerifiedRecords,
             "Imporditud PL ei tohi kanduda teisele pingile")
+        WorkshopAcuteMeasurement(selected)
+    End Sub
+
+    ' Operaatori import, teravnurk: välismõõt on vaikimisi puutujani (operaator ei saa virtuaalse teravnurgani mõõta) ja teisendatakse
+    ' + (ri + t)(tan(β/2) − 1) mõlemale naaberäärele; veerg teravnurga_moot = teravnurk jätab mõõdud alles. Kuupäeva veerg, nurga lubatud viga 0,5°.
+    Private Sub WorkshopAcuteMeasurement(selected As BendSetup)
+        Dim header = WorkshopMeasurements.Header & ";" & WorkshopMeasurements.AcuteColumn & ";" & WorkshopMeasurements.DateColumn
+        Dim punch = selected.Punch.Name
+        Dim text = String.Join(ChrW(10), {header,
+            "TEST;2;V16;" & punch & ";;60|70;135;120;terav puutujani;;2026-11-20",
+            "TEST;2;V16;" & punch & ";;60|70;135;120;terav teravnurgani;teravnurk;",
+            "TEST;2;V16;" & punch & ";;60|70;-135;120;alla, vaikimisi puutuja",
+            "TEST;2;V16;" & punch & ";;60|70;45;125;nüri;puutuja;20.11.2026",
+            "TEST;2;V16;" & punch & ";;60|70;135;120;vale;kuskile;",
+            "TEST;2;V16;" & punch & ";;60|70;135;120;vale kuupäev;;31.31.2026"})
+        Dim today = New DateTime(2026, 12, 6)
+        Dim incoming = WorkshopMeasurements.FromText(text, selected, today)
+        Expect(incoming.Records.Count = 4 AndAlso incoming.Problems.Count = 2 AndAlso incoming.Problems.Any(Function(p) p.Contains(WorkshopMeasurements.AcuteColumn)) AndAlso
+            incoming.Problems.Any(Function(p) p.Contains("kuupäev")), "Teravnurga veerg: " & incoming.Records.Count & " / " & String.Join(" | ", incoming.Problems))
+        ' Oodatav lisand programmi siseraadiusega.
+        Dim radius = BendCalculator.Calculate(Flanges(60, 135, 70), DimensionMode.Outer, selected).BendRadii(0)
+        Dim perFlange = (radius + selected.Thickness) * (Math.Tan(135 * Math.PI / 360) - 1)
+        Expect(perFlange > 1, "Teravnurga lisand peab olema positiivne: " & perFlange)
+        Dim tangent = incoming.Records(0), sharp = incoming.Records(1), down = incoming.Records(2), obtuse = incoming.Records(3)
+        Expect(Near(tangent.Segments(0), 60 + perFlange) AndAlso Near(tangent.Segments(1), 70 + perFlange) AndAlso tangent.Note.Contains("puutujast teravnurgani") AndAlso
+            Near(tangent.Deduction(), 130 + 2 * perFlange - 120), "Puutujani mõõdetud teravnurk teisendatud: " & String.Join("|", tangent.Segments))
+        Expect(Near(sharp.Segments(0), 60) AndAlso Near(sharp.Segments(1), 70) AndAlso Not sharp.Note.Contains("puutujast"), "Teravnurgani mõõdetud jääb muutmata")
+        Expect(Near(down.Segments(0), 60 + perFlange), "Alla painutatud teravnurk (−135°) teisendatakse samuti")
+        Expect(Near(obtuse.Segments(0), 60) AndAlso Near(obtuse.Segments(1), 70), "Nürinurk (45°) ei muutu")
+        ' Kuupäev: veerust, muidu impordi kuupäev.
+        Expect(tangent.Date = New DateTime(2026, 11, 20) AndAlso sharp.Date = today AndAlso obtuse.Date = New DateTime(2026, 11, 20), "Mõõtmise kuupäev: " & tangent.Date.ToString("yyyy-MM-dd"))
+        ' Vana päis (9 veergu) töötab edasi; teravnurk vaikimisi puutujani. Vaikimisi saab muuta (nt kasutajaliidesest).
+        Dim oldText = String.Join(ChrW(10), {WorkshopMeasurements.Header, "TEST;2;V16;" & punch & ";;60|70;135;120;vana päis"})
+        Expect(Near(WorkshopMeasurements.FromText(oldText, selected, today).Records.Single().Segments(0), 60 + perFlange), "Vana päis: vaikimisi puutuja")
+        Expect(Near(WorkshopMeasurements.FromText(oldText, selected, today, AcuteMeasure.Sharp).Records.Single().Segments(0), 60), "Vaikimisi teravnurk")
+        Try
+            WorkshopMeasurements.FromText(WorkshopMeasurements.Header & ";muu" & ChrW(10), selected, today)
+            Throw New Exception("Tundmatu veerg päises peab olema viga")
+        Catch ex As InvalidDataException
+        End Try
+        ' Teisendatud kinnitus annab programmis sama pinnalaotuse sama (teravnurgani mõõdetud) detaili jaoks.
+        Dim verified As New VerifiedBends
+        verified.Records.Add(tangent)
+        Dim sameNoDate = BendCalculator.Calculate(Flanges(60 + perFlange, 135, 70 + perFlange), DimensionMode.Outer, selected, verified)
+        Expect(sameNoDate.Value.Source = BendSource.VerifiedPart AndAlso Near(sameNoDate.FlatLength, 120), "Teisendatud kinnitus vastab teravnurgani detailile: " & sameNoDate.FlatLength)
+        ' Nurga lubatud viga 0,5°: 135,4° detail kasutab 135° kinnituse mahaarvamist, 136° mitte.
+        Dim other = BendCalculator.Calculate(Flanges(50, 135.4, 50), DimensionMode.Outer, selected, verified)
+        Expect(other.Bends(0).Source = BendSource.VerifiedRecords AndAlso Near(other.Bends(0).Deduction, tangent.Deduction()), "135,4° kasutab 135° kinnitust: " & other.Bends(0).Source.ToString())
+        Expect(BendCalculator.Calculate(Flanges(50, 136, 50), DimensionMode.Outer, selected, verified).Bends(0).Source <> BendSource.VerifiedRecords, "136° ei kasuta 135° kinnitust")
+        Expect(verified.DerivedDeduction(selected, 134.6) IsNot Nothing AndAlso verified.DerivedDeduction(selected, 134.4) Is Nothing, "Nurga lubatud viga on 0,5°")
     End Sub
 
     Private Function Flanges(ParamArray values As Double()) As List(Of BendFlange)

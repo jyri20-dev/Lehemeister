@@ -26,3 +26,12 @@ Imporditud BySofti ZIP annab tala ja laua kontuurid ning tööriistade ühendusp
 Sama materjali, paksuse, tööriistade raadiuste ja nurga positiivne `SpringBack` väärtus läheb simulatsiooni ülepainutuse arvutusse. Ülepainutuse allikas on näha simulatsiooni sammul ja paindeprotokollis. Puuduv või nullväärtus jätab simulatsioonis kasutusele 3° hinnangu koos tööriista nurgapiiriga. Pinnalaotus arvutatakse edasi `DeltaX` järgi.
 
 Lühikese ääre toetuspiir arvestab V-ava, õlaraadiust ja nurka. Suure raadiuse sammude puhul võrreldakse laotusel määratud sammu vahet selle hinnanguga. Kui vahe on toetuspiirist väiksem, tuleb sammude plaan töökojas üle kontrollida.
+
+## Kinnituste lahknevused tabelist
+
+Painde kontroll võrdleb iga `kinnitatud.csv` rida tabeli väärtusega. Tabeli väärtus arvutatakse sama seadistusega: materjal, paksus, tööriistad, pink ja nurgad, kuid ilma kinnitusteta. Kui vahe on üle **0,3 mm painde kohta**, on seadistus lahknevate nimekirjas. Ühe seadistuse kinnitused on koondatud ühele reale, kus on kinnituste arv, piiri ületavate arv, keskmine mõõdetud väärtus, tabeli väärtus, vahe (mõõdetud − tabel) ja tabeli allikas. Suurim lahknevus on eespool.
+
+- Aknas: **Seaded → Kinnituste lahknevused tabelist…**. Seal saab nimekirja ka CSV-na salvestada.
+- Konsoolis: `dotnet run --project DxfSorter.Checks -c Release -- --kinnituste-lahknevused [kinnitatud.csv] [aruanne.csv]`. Ilma failita loetakse `%LOCALAPPDATA%\DxfSorter\Painutus\kinnitatud.csv`.
+- Kontrollide tavajooks trükib sama aruande selle arvuti kohta infona (`INFO:`). Aruanne kontrolli kukkuma ei pane.
+- Pingi kinnitust võrreldakse selle pingi tabeliga. Xpert 150 kinnituse puhul on see pingi enda tabel, kui see seadistus seal olemas on.

@@ -24,6 +24,11 @@ Module Program
             Console.WriteLine("PASS: BySofti võrdlus kirjutatud: " & args(1))
             Return
         End If
+        If args.Length >= 1 AndAlso args.Length <= 3 AndAlso args(0) = "--kinnituste-lahknevused" Then
+            ' Kinnitatud.csv (vaikimisi %LOCALAPPDATA%\DxfSorter\Painutus) vs tabel: seadistused, kus vahe on üle 0,3 mm painde kohta; valikuliselt CSV.
+            VerifiedDiscrepancyRegression.PrintLocal(If(args.Length > 1, args(1), Nothing), If(args.Length > 2, args(2), Nothing))
+            Return
+        End If
         If args.Length = 1 AndAlso args(0) = "--bysoft-checks" Then
             BySoftDeductionRegression.Run()
             Return
@@ -76,6 +81,7 @@ Module Program
         BendRegression.Run()
         BendRegression.Run()
         BySoftDeductionRegression.Run()
+        VerifiedDiscrepancyRegression.Run()
         FlatDxfProfileRegression.Run()
         BendSimulationRegression.Run()
         BendSimulationRegression.Run()

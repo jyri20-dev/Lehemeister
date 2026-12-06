@@ -368,6 +368,7 @@ Partial Friend Class BendCheckForm
         Dim pressSettingsItem As New ToolStripMenuItem("Painutuspingid ja paindetabelid…")
         AddHandler pressSettingsItem.Click, Sub() OpenPressSettings()
         settingsMenu.DropDownItems.Add(pressSettingsItem)
+        settingsMenu.DropDownItems.Add("Kinnituste lahknevused tabelist…", Nothing, Sub() ShowVerifiedDiscrepancies())
         settingsMenu.DropDownItems.Add(showHelpItem)
         AddHandler showHelpItem.CheckedChanged, Sub() UpdateHelpTexts()
         settingsMenu.DropDownItems.Add(New ToolStripSeparator())

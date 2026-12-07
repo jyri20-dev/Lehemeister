@@ -32,6 +32,7 @@ Friend Module BendRegression
             ShopRules()
             MeasuredSymmetricU()
             Xpert150PressTable()
+            Xpert150SourceOrder()
             Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga; nurgad tabeli ridadest ja ridade vahelt, S355MC puutuja-read, templi raadius, jõud, tööriista nurgapiir, 3D ristlõige, võrk ja projektsioon.")
         Finally
             Directory.Delete(folder, True)
@@ -345,6 +346,92 @@ Friend Module BendRegression
         perMachine.Records.Add(corrected)
         Expect(Near(BendCalculator.Calculate(New Double() {50, 100, 50}, DimensionMode.Outer, s320, perMachine).FlatLength, 192.25),
             "Samal päeval lisatud parandus peab jõudma pinnalaotusse")
+        WorkshopMeasurementImport(s320, s150)
+    End Sub
+
+    Private Sub WorkshopMeasurementImport(selected As BendSetup, anotherMachine As BendSetup)
+        Dim importFolder = Path.Combine(folder, "operaatori-import")
+        Directory.CreateDirectory(importFolder)
+        Dim source = Path.Combine(importFolder, "operaatori-pl.csv")
+        File.WriteAllLines(source, {WorkshopMeasurements.Header,
+            "TEST;2;V16;" & selected.Punch.Name & ";;70|85;45;153,20;üks paine",
+            "TEST;2;V16;" & selected.Punch.Name & ";Xpert 150;80|95;90;170,1;teine pink",
+            "TEST;2;V16;" & selected.Punch.Name & ";;70|80;90;180;vigane PL"})
+        Dim incoming As New WorkshopMeasurements(source, selected, New DateTime(2026, 12, 4))
+        Expect(incoming.Records.Count = 1 AndAlso incoming.OtherSetups = 1 AndAlso incoming.Problems.Count = 1,
+            "Operaatori CSV peab tuvastama õige seadistuse ja vigase rea")
+        Expect(WorkshopMeasurements.FromText(File.ReadAllText(source), selected, New DateTime(2026, 12, 4)).Records.Count = 1,
+            "Lõikelaualt peab saama importida sama CSV-i")
+        Dim confirmation = incoming.Records.Single()
+        Expect(confirmation.Machine = selected.Machine AndAlso confirmation.DieName = selected.Die.Name AndAlso Near(confirmation.FlatLength, 153.2),
+            "Imporditud mõõt peab kasutama valitud pingi ja tööriista täpseid andmeid")
+        confirmation.DieName &= "  "
+        Dim target = Path.Combine(importFolder, VerifiedBends.FileName)
+        VerifiedBends.Append(target, New VerifiedRecord With {.Date = New DateTime(2026, 12, 4), .Material = "TEST",
+            .Thickness = selected.Thickness, .DieName = selected.Die.Name, .DieWidth = selected.Die.OpeningWidth, .DieRadius = selected.Die.OpeningRadius,
+            .PunchName = selected.Punch.Name, .PunchRadius = selected.Punch.Radius, .Machine = selected.Machine,
+            .Segments = {80.0, 100.0}, .FlatLength = 176})
+        Dim previous = File.ReadAllBytes(target)
+        Expect(VerifiedBends.ImportMeasurements(target, incoming.Records) = 1 AndAlso
+            VerifiedBends.ImportMeasurements(target, incoming.Records) = 0, "Impordi kordamine ei tohi kinnitust duplitseerida")
+        Expect(File.ReadAllBytes(Directory.GetFiles(Path.Combine(importFolder, "varukoopiad")).Single()).SequenceEqual(previous),
+            "Kinnituste import peab säilitama varasema faili byte-täpselt")
+        Dim imported = VerifiedBends.Load(target)
+        Expect(imported.Records.Count = 2 AndAlso imported.Problems.Count = 0, "Varasemad ja uued PL-id peavad pärast importi alles olema")
+        Expect(Near(BendCalculator.Calculate(Flanges(40, 45, 50), DimensionMode.Outer, selected, imported).FlatLength, 88.2),
+            "Mõõdetud 45° mahaarvamine peab rakenduma ka teisele detailile")
+        Expect(BendCalculator.Calculate(Flanges(40, 45, 50), DimensionMode.Outer, anotherMachine, imported).Value.Source <> BendSource.VerifiedRecords,
+            "Imporditud PL ei tohi kanduda teisele pingile")
+        WorkshopAcuteMeasurement(selected)
+    End Sub
+
+    ' Operaatori import, teravnurk: välismõõt on vaikimisi puutujani (operaator ei saa virtuaalse teravnurgani mõõta) ja teisendatakse
+    ' + (ri + t)(tan(β/2) − 1) mõlemale naaberäärele; veerg teravnurga_moot = teravnurk jätab mõõdud alles. Kuupäeva veerg, nurga lubatud viga 0,5°.
+    Private Sub WorkshopAcuteMeasurement(selected As BendSetup)
+        Dim header = WorkshopMeasurements.Header & ";" & WorkshopMeasurements.AcuteColumn & ";" & WorkshopMeasurements.DateColumn
+        Dim punch = selected.Punch.Name
+        Dim text = String.Join(ChrW(10), {header,
+            "TEST;2;V16;" & punch & ";;60|70;135;120;terav puutujani;;2026-11-20",
+            "TEST;2;V16;" & punch & ";;60|70;135;120;terav teravnurgani;teravnurk;",
+            "TEST;2;V16;" & punch & ";;60|70;-135;120;alla, vaikimisi puutuja",
+            "TEST;2;V16;" & punch & ";;60|70;45;125;nüri;puutuja;20.11.2026",
+            "TEST;2;V16;" & punch & ";;60|70;135;120;vale;kuskile;",
+            "TEST;2;V16;" & punch & ";;60|70;135;120;vale kuupäev;;31.31.2026"})
+        Dim today = New DateTime(2026, 12, 6)
+        Dim incoming = WorkshopMeasurements.FromText(text, selected, today)
+        Expect(incoming.Records.Count = 4 AndAlso incoming.Problems.Count = 2 AndAlso incoming.Problems.Any(Function(p) p.Contains(WorkshopMeasurements.AcuteColumn)) AndAlso
+            incoming.Problems.Any(Function(p) p.Contains("kuupäev")), "Teravnurga veerg: " & incoming.Records.Count & " / " & String.Join(" | ", incoming.Problems))
+        ' Oodatav lisand programmi siseraadiusega.
+        Dim radius = BendCalculator.Calculate(Flanges(60, 135, 70), DimensionMode.Outer, selected).BendRadii(0)
+        Dim perFlange = (radius + selected.Thickness) * (Math.Tan(135 * Math.PI / 360) - 1)
+        Expect(perFlange > 1, "Teravnurga lisand peab olema positiivne: " & perFlange)
+        Dim tangent = incoming.Records(0), sharp = incoming.Records(1), down = incoming.Records(2), obtuse = incoming.Records(3)
+        Expect(Near(tangent.Segments(0), 60 + perFlange) AndAlso Near(tangent.Segments(1), 70 + perFlange) AndAlso tangent.Note.Contains("puutujast teravnurgani") AndAlso
+            Near(tangent.Deduction(), 130 + 2 * perFlange - 120), "Puutujani mõõdetud teravnurk teisendatud: " & String.Join("|", tangent.Segments))
+        Expect(Near(sharp.Segments(0), 60) AndAlso Near(sharp.Segments(1), 70) AndAlso Not sharp.Note.Contains("puutujast"), "Teravnurgani mõõdetud jääb muutmata")
+        Expect(Near(down.Segments(0), 60 + perFlange), "Alla painutatud teravnurk (−135°) teisendatakse samuti")
+        Expect(Near(obtuse.Segments(0), 60) AndAlso Near(obtuse.Segments(1), 70), "Nürinurk (45°) ei muutu")
+        ' Kuupäev: veerust, muidu impordi kuupäev.
+        Expect(tangent.Date = New DateTime(2026, 11, 20) AndAlso sharp.Date = today AndAlso obtuse.Date = New DateTime(2026, 11, 20), "Mõõtmise kuupäev: " & tangent.Date.ToString("yyyy-MM-dd"))
+        ' Vana päis (9 veergu) töötab edasi; teravnurk vaikimisi puutujani. Vaikimisi saab muuta (nt kasutajaliidesest).
+        Dim oldText = String.Join(ChrW(10), {WorkshopMeasurements.Header, "TEST;2;V16;" & punch & ";;60|70;135;120;vana päis"})
+        Expect(Near(WorkshopMeasurements.FromText(oldText, selected, today).Records.Single().Segments(0), 60 + perFlange), "Vana päis: vaikimisi puutuja")
+        Expect(Near(WorkshopMeasurements.FromText(oldText, selected, today, AcuteMeasure.Sharp).Records.Single().Segments(0), 60), "Vaikimisi teravnurk")
+        Try
+            WorkshopMeasurements.FromText(WorkshopMeasurements.Header & ";muu" & ChrW(10), selected, today)
+            Throw New Exception("Tundmatu veerg päises peab olema viga")
+        Catch ex As InvalidDataException
+        End Try
+        ' Teisendatud kinnitus annab programmis sama pinnalaotuse sama (teravnurgani mõõdetud) detaili jaoks.
+        Dim verified As New VerifiedBends
+        verified.Records.Add(tangent)
+        Dim sameNoDate = BendCalculator.Calculate(Flanges(60 + perFlange, 135, 70 + perFlange), DimensionMode.Outer, selected, verified)
+        Expect(sameNoDate.Value.Source = BendSource.VerifiedPart AndAlso Near(sameNoDate.FlatLength, 120), "Teisendatud kinnitus vastab teravnurgani detailile: " & sameNoDate.FlatLength)
+        ' Nurga lubatud viga 0,5°: 135,4° detail kasutab 135° kinnituse mahaarvamist, 136° mitte.
+        Dim other = BendCalculator.Calculate(Flanges(50, 135.4, 50), DimensionMode.Outer, selected, verified)
+        Expect(other.Bends(0).Source = BendSource.VerifiedRecords AndAlso Near(other.Bends(0).Deduction, tangent.Deduction()), "135,4° kasutab 135° kinnitust: " & other.Bends(0).Source.ToString())
+        Expect(BendCalculator.Calculate(Flanges(50, 136, 50), DimensionMode.Outer, selected, verified).Bends(0).Source <> BendSource.VerifiedRecords, "136° ei kasuta 135° kinnitust")
+        Expect(verified.DerivedDeduction(selected, 134.6) IsNot Nothing AndAlso verified.DerivedDeduction(selected, 134.4) Is Nothing, "Nurga lubatud viga on 0,5°")
     End Sub
 
     Private Function Flanges(ParamArray values As Double()) As List(Of BendFlange)
@@ -470,7 +557,9 @@ Friend Module BendRegression
         Dim v90 = BendCalculator.Calculate(Flanges(80, 90, 80), DimensionMode.Outer, dc, verified)
         Expect(v90.Bends(0).Source = BendSource.VerifiedRecords AndAlso Near(v90.Bends(0).Deduction, 5.0), "Kinnitus 90°: ainult 90° kirjed (" & v90.Bends(0).Deduction & ")")
         Dim v60 = BendCalculator.Calculate(Flanges(80, 60, 80), DimensionMode.Outer, dc, verified)
-        Expect(v60.Bends(0).Source = BendSource.VerifiedCorrected AndAlso v60.Bends(0).Deduction > 2.42 AndAlso v60.Bends(0).Deduction < 2.62, "Kinnitus üle kantud 60° paindele: " & v60.Bends(0).Deduction)
+        Expect(v60.Bends(0).Source = BendSource.VerifiedRecords AndAlso Near(v60.Bends(0).Deduction, 3), "Sama nurga mõõtmist peab kasutama 90° hinnangu asemel")
+        Dim v55 = BendCalculator.Calculate(Flanges(80, 55, 80), DimensionMode.Outer, dc, verified)
+        Expect(v55.Bends(0).Source = BendSource.VerifiedCorrected, "Mõõtmata nurgale jääb 90° kinnituse hinnang")
         Dim part = BendCalculator.Calculate(Flanges(40, -60, 60), DimensionMode.Outer, dc, verified)
         Expect(part.Bends(0).Source = BendSource.VerifiedPart AndAlso Near(part.FlatLength, 97.0), "Kinnitatud detail 60° paindega")
         Expect(BendCalculator.Calculate(Flanges(40, 60, 60), DimensionMode.Outer, dc, verified).Bends(0).Source <> BendSource.VerifiedPart,
@@ -706,6 +795,94 @@ Friend Module BendRegression
             BendRules.Active = saved
         End Try
     End Sub
+
+    ' Xpert 150 komplekt: manustatud tabel = repo fail Bending/Press/xpert150_90.csv rida-realt; ühe võtme peal kogu allikate järjekord
+    ' kinnitus → pingi tabel → BySofti tabel → mudel/valem (iga kiht eemaldatakse kordamööda).
+    Private Sub Xpert150SourceOrder()
+        Dim csvPath = RepoFile(Path.Combine("DxfSorter.Core", "Bending", "Press", "xpert150_90.csv"))
+        Dim fromFile = PressTable.Parse(File.ReadAllText(csvPath, Encoding.UTF8))
+        Expect(fromFile.Count = PressTable.Xpert150.Count, "Manustatud Xpert 150 tabel ei vasta failile: " & fromFile.Count & " vs " & PressTable.Xpert150.Count)
+        For i = 0 To fromFile.Count - 1
+            Dim f = fromFile(i), e = PressTable.Xpert150(i)
+            Expect(SamePressKey(e, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius, f.Angle) AndAlso Near(e.Deduction, f.Deduction) AndAlso e.Kind = f.Kind,
+                "Xpert 150 rida " & (i + 1) & ": fail " & f.Material & " " & f.ToString() & " " & f.Deduction & ", manustatud " & e.Material & " " & e.ToString() & " " & e.Deduction)
+        Next
+        ' Vaikeseadistuse Xpert 150 profiil kannab kõik read (sh nurga) üle; Xpert 320 profiilil tabelit ei ole.
+        Dim defaults = PressSettings.CreateDefault()
+        Dim profile150 = defaults.Find(PressBrakeMachine.Xpert150Name)
+        Expect(profile150.Table.Count = fromFile.Count AndAlso fromFile.All(Function(f) profile150.Table.Any(Function(r) SamePressKey(r, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius, f.Angle) AndAlso Near(r.Deduction, f.Deduction))),
+            "Xpert 150 vaikeprofiil ei vasta tabelile")
+        Expect(defaults.Find(PressBrakeMachine.Xpert320Name).Table.Count = 0, "Xpert 320 vaikeprofiilis ei ole pingi tabelit")
+
+        Dim data = BystronicData.LoadEmbedded()
+        Dim one = New Double() {50, 100}
+        Dim savedRules = BendRules.Active, savedPress = PressSettings.Active
+        Try
+            BendRules.Active = BendRules.LoadEmbedded()
+            ' Iga faili rida 90° painde juures: Xpert 150 → pingi tabel, Xpert 320 → mitte kunagi pingi tabel.
+            For Each f In fromFile.Where(Function(r) Math.Abs(r.Angle - 90) < 0.001)
+                Dim s = Setup(data, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius)
+                s.Machine = PressBrakeMachine.Xpert150Name
+                Dim r150 = BendCalculator.Calculate(one, DimensionMode.Outer, s)
+                Expect(r150.Value.Source = BendSource.PressTable AndAlso Near(r150.Value.Deduction, f.Deduction) AndAlso Near(r150.FlatLength, 150 - f.Deduction),
+                    "Xpert 150 fail " & f.Material & " " & f.ToString() & ": " & r150.Value.Source.ToString() & " " & r150.Value.Deduction)
+                s.Machine = PressBrakeMachine.Xpert320Name
+                Expect(BendCalculator.Calculate(one, DimensionMode.Outer, s).Value.Source <> BendSource.PressTable, "Xpert 320 ei kasuta pingi tabelit: " & f.Material & " " & f.ToString())
+            Next
+
+            ' 1) BySoftis olemas ja erinev võti; 2) BySoftis puuduv võti (mudel/valem, kui pingi tabelit ei ole).
+            For Each kind In {"erineb", "puudub"}
+                Dim row = fromFile.First(Function(r) r.Kind = kind AndAlso Math.Abs(r.Angle - 90) < 0.001)
+                Dim s = Setup(data, row.Material, row.Thickness, row.DieWidth, row.DieRadius, row.PunchRadius)
+                s.Machine = PressBrakeMachine.Xpert150Name
+                Dim verified As New VerifiedBends
+                verified.Records.Add(New VerifiedRecord With {.Machine = PressBrakeMachine.Xpert150Name, .Material = row.Material, .Thickness = row.Thickness,
+                    .DieWidth = row.DieWidth, .DieRadius = row.DieRadius, .PunchRadius = row.PunchRadius, .DieName = s.Die.Name, .PunchName = s.Punch.Name,
+                    .Mode = DimensionMode.Outer, .Segments = {40.0, 60.0}, .FlatLength = 100 - (row.Deduction + 0.4)})
+                Dim level1 = BendCalculator.Calculate(one, DimensionMode.Outer, s, verified)
+                Expect(level1.Value.Source = BendSource.VerifiedRecords AndAlso Near(level1.Value.Deduction, row.Deduction + 0.4) AndAlso level1.TableValue.Source = BendSource.PressTable,
+                    "Järjekord " & kind & " 1 (kinnitus): " & level1.Value.Source.ToString() & " " & level1.Value.Deduction)
+                Dim level2 = BendCalculator.Calculate(one, DimensionMode.Outer, s)
+                Expect(level2.Value.Source = BendSource.PressTable AndAlso Near(level2.Value.Deduction, row.Deduction), "Järjekord " & kind & " 2 (pingi tabel): " & level2.Value.Source.ToString())
+                ' Pingi tabel tühjaks: alles jääb BySoft (erineb) või mudel/valem (puudub).
+                Dim noPress = PressSettings.CreateDefault()
+                noPress.Find(PressBrakeMachine.Xpert150Name).Table.Clear()
+                PressSettings.Active = noPress
+                Dim level3 = BendCalculator.Calculate(one, DimensionMode.Outer, s)
+                If kind = "erineb" Then
+                    Expect(level3.Value.Source = BendSource.TableExact AndAlso Near(level3.Value.Deduction, row.BySoft), "Järjekord erineb 3 (BySoft): " & level3.Value.Source.ToString() & " " & level3.Value.Deduction)
+                    ' BySofti tabel samuti eemale (teine materjali paksus sama V-ga puudub) → mudel/valem: tööriist, mida tabelis ei ole.
+                    Dim bare = Setup(data, row.Material, row.Thickness, 200, row.DieRadius, row.PunchRadius) : bare.Machine = PressBrakeMachine.Xpert150Name
+                    Dim level4 = BendCalculator.Calculate(one, DimensionMode.Outer, bare)
+                    Expect(level4.Value.Source = BendSource.Formula, "Järjekord erineb 4 (valem): " & level4.Value.Source.ToString())
+                Else
+                    Expect(level3.Value.Source <> BendSource.PressTable AndAlso level3.Value.Source <> BendSource.TableExact, "Järjekord puudub 3 (ilma pingi tabelita ei ole täpset rida): " & level3.Value.Source.ToString())
+                End If
+                PressSettings.Active = savedPress
+            Next
+        Finally
+            BendRules.Active = savedRules
+            PressSettings.Active = savedPress
+        End Try
+    End Sub
+
+    Private Function SamePressKey(r As PressTable.Row, material As String, t As Double, v As Double, rd As Double, rp As Double, angle As Double) As Boolean
+        Return String.Equals(r.Material, material, StringComparison.OrdinalIgnoreCase) AndAlso Near(r.Thickness, t) AndAlso Near(r.DieWidth, v) AndAlso
+            Near(r.DieRadius, rd) AndAlso Near(r.PunchRadius, rp) AndAlso Near(r.Angle, angle)
+    End Function
+
+    ' Repo fail (Checks töötab bin\…\ kaustast või repo juurest).
+    Private Function RepoFile(relative As String) As String
+        Dim dir = New DirectoryInfo(AppContext.BaseDirectory)
+        While dir IsNot Nothing
+            Dim candidate = Path.Combine(dir.FullName, relative)
+            If File.Exists(candidate) Then Return candidate
+            dir = dir.Parent
+        End While
+        Dim fromCwd = Path.Combine(Directory.GetCurrentDirectory(), relative)
+        If File.Exists(fromCwd) Then Return fromCwd
+        Throw New Exception("Repo faili ei leitud: " & relative)
+    End Function
 
     Private Sub MeasuredSymmetricU()
         Dim data = BystronicData.LoadEmbedded()

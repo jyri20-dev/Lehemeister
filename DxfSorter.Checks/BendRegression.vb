@@ -32,6 +32,7 @@ Friend Module BendRegression
             ShopRules()
             MeasuredSymmetricU()
             Xpert150PressTable()
+            Xpert150SourceOrder()
             Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga; nurgad tabeli ridadest ja ridade vahelt, S355MC puutuja-read, templi raadius, jõud, tööriista nurgapiir, 3D ristlõige, võrk ja projektsioon.")
         Finally
             Directory.Delete(folder, True)
@@ -794,6 +795,94 @@ Friend Module BendRegression
             BendRules.Active = saved
         End Try
     End Sub
+
+    ' Xpert 150 komplekt: manustatud tabel = repo fail Bending/Press/xpert150_90.csv rida-realt; ühe võtme peal kogu allikate järjekord
+    ' kinnitus → pingi tabel → BySofti tabel → mudel/valem (iga kiht eemaldatakse kordamööda).
+    Private Sub Xpert150SourceOrder()
+        Dim csvPath = RepoFile(Path.Combine("DxfSorter.Core", "Bending", "Press", "xpert150_90.csv"))
+        Dim fromFile = PressTable.Parse(File.ReadAllText(csvPath, Encoding.UTF8))
+        Expect(fromFile.Count = PressTable.Xpert150.Count, "Manustatud Xpert 150 tabel ei vasta failile: " & fromFile.Count & " vs " & PressTable.Xpert150.Count)
+        For i = 0 To fromFile.Count - 1
+            Dim f = fromFile(i), e = PressTable.Xpert150(i)
+            Expect(SamePressKey(e, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius, f.Angle) AndAlso Near(e.Deduction, f.Deduction) AndAlso e.Kind = f.Kind,
+                "Xpert 150 rida " & (i + 1) & ": fail " & f.Material & " " & f.ToString() & " " & f.Deduction & ", manustatud " & e.Material & " " & e.ToString() & " " & e.Deduction)
+        Next
+        ' Vaikeseadistuse Xpert 150 profiil kannab kõik read (sh nurga) üle; Xpert 320 profiilil tabelit ei ole.
+        Dim defaults = PressSettings.CreateDefault()
+        Dim profile150 = defaults.Find(PressBrakeMachine.Xpert150Name)
+        Expect(profile150.Table.Count = fromFile.Count AndAlso fromFile.All(Function(f) profile150.Table.Any(Function(r) SamePressKey(r, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius, f.Angle) AndAlso Near(r.Deduction, f.Deduction))),
+            "Xpert 150 vaikeprofiil ei vasta tabelile")
+        Expect(defaults.Find(PressBrakeMachine.Xpert320Name).Table.Count = 0, "Xpert 320 vaikeprofiilis ei ole pingi tabelit")
+
+        Dim data = BystronicData.LoadEmbedded()
+        Dim one = New Double() {50, 100}
+        Dim savedRules = BendRules.Active, savedPress = PressSettings.Active
+        Try
+            BendRules.Active = BendRules.LoadEmbedded()
+            ' Iga faili rida 90° painde juures: Xpert 150 → pingi tabel, Xpert 320 → mitte kunagi pingi tabel.
+            For Each f In fromFile.Where(Function(r) Math.Abs(r.Angle - 90) < 0.001)
+                Dim s = Setup(data, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius)
+                s.Machine = PressBrakeMachine.Xpert150Name
+                Dim r150 = BendCalculator.Calculate(one, DimensionMode.Outer, s)
+                Expect(r150.Value.Source = BendSource.PressTable AndAlso Near(r150.Value.Deduction, f.Deduction) AndAlso Near(r150.FlatLength, 150 - f.Deduction),
+                    "Xpert 150 fail " & f.Material & " " & f.ToString() & ": " & r150.Value.Source.ToString() & " " & r150.Value.Deduction)
+                s.Machine = PressBrakeMachine.Xpert320Name
+                Expect(BendCalculator.Calculate(one, DimensionMode.Outer, s).Value.Source <> BendSource.PressTable, "Xpert 320 ei kasuta pingi tabelit: " & f.Material & " " & f.ToString())
+            Next
+
+            ' 1) BySoftis olemas ja erinev võti; 2) BySoftis puuduv võti (mudel/valem, kui pingi tabelit ei ole).
+            For Each kind In {"erineb", "puudub"}
+                Dim row = fromFile.First(Function(r) r.Kind = kind AndAlso Math.Abs(r.Angle - 90) < 0.001)
+                Dim s = Setup(data, row.Material, row.Thickness, row.DieWidth, row.DieRadius, row.PunchRadius)
+                s.Machine = PressBrakeMachine.Xpert150Name
+                Dim verified As New VerifiedBends
+                verified.Records.Add(New VerifiedRecord With {.Machine = PressBrakeMachine.Xpert150Name, .Material = row.Material, .Thickness = row.Thickness,
+                    .DieWidth = row.DieWidth, .DieRadius = row.DieRadius, .PunchRadius = row.PunchRadius, .DieName = s.Die.Name, .PunchName = s.Punch.Name,
+                    .Mode = DimensionMode.Outer, .Segments = {40.0, 60.0}, .FlatLength = 100 - (row.Deduction + 0.4)})
+                Dim level1 = BendCalculator.Calculate(one, DimensionMode.Outer, s, verified)
+                Expect(level1.Value.Source = BendSource.VerifiedRecords AndAlso Near(level1.Value.Deduction, row.Deduction + 0.4) AndAlso level1.TableValue.Source = BendSource.PressTable,
+                    "Järjekord " & kind & " 1 (kinnitus): " & level1.Value.Source.ToString() & " " & level1.Value.Deduction)
+                Dim level2 = BendCalculator.Calculate(one, DimensionMode.Outer, s)
+                Expect(level2.Value.Source = BendSource.PressTable AndAlso Near(level2.Value.Deduction, row.Deduction), "Järjekord " & kind & " 2 (pingi tabel): " & level2.Value.Source.ToString())
+                ' Pingi tabel tühjaks: alles jääb BySoft (erineb) või mudel/valem (puudub).
+                Dim noPress = PressSettings.CreateDefault()
+                noPress.Find(PressBrakeMachine.Xpert150Name).Table.Clear()
+                PressSettings.Active = noPress
+                Dim level3 = BendCalculator.Calculate(one, DimensionMode.Outer, s)
+                If kind = "erineb" Then
+                    Expect(level3.Value.Source = BendSource.TableExact AndAlso Near(level3.Value.Deduction, row.BySoft), "Järjekord erineb 3 (BySoft): " & level3.Value.Source.ToString() & " " & level3.Value.Deduction)
+                    ' BySofti tabel samuti eemale (teine materjali paksus sama V-ga puudub) → mudel/valem: tööriist, mida tabelis ei ole.
+                    Dim bare = Setup(data, row.Material, row.Thickness, 200, row.DieRadius, row.PunchRadius) : bare.Machine = PressBrakeMachine.Xpert150Name
+                    Dim level4 = BendCalculator.Calculate(one, DimensionMode.Outer, bare)
+                    Expect(level4.Value.Source = BendSource.Formula, "Järjekord erineb 4 (valem): " & level4.Value.Source.ToString())
+                Else
+                    Expect(level3.Value.Source <> BendSource.PressTable AndAlso level3.Value.Source <> BendSource.TableExact, "Järjekord puudub 3 (ilma pingi tabelita ei ole täpset rida): " & level3.Value.Source.ToString())
+                End If
+                PressSettings.Active = savedPress
+            Next
+        Finally
+            BendRules.Active = savedRules
+            PressSettings.Active = savedPress
+        End Try
+    End Sub
+
+    Private Function SamePressKey(r As PressTable.Row, material As String, t As Double, v As Double, rd As Double, rp As Double, angle As Double) As Boolean
+        Return String.Equals(r.Material, material, StringComparison.OrdinalIgnoreCase) AndAlso Near(r.Thickness, t) AndAlso Near(r.DieWidth, v) AndAlso
+            Near(r.DieRadius, rd) AndAlso Near(r.PunchRadius, rp) AndAlso Near(r.Angle, angle)
+    End Function
+
+    ' Repo fail (Checks töötab bin\…\ kaustast või repo juurest).
+    Private Function RepoFile(relative As String) As String
+        Dim dir = New DirectoryInfo(AppContext.BaseDirectory)
+        While dir IsNot Nothing
+            Dim candidate = Path.Combine(dir.FullName, relative)
+            If File.Exists(candidate) Then Return candidate
+            dir = dir.Parent
+        End While
+        Dim fromCwd = Path.Combine(Directory.GetCurrentDirectory(), relative)
+        If File.Exists(fromCwd) Then Return fromCwd
+        Throw New Exception("Repo faili ei leitud: " & relative)
+    End Function
 
     Private Sub MeasuredSymmetricU()
         Dim data = BystronicData.LoadEmbedded()

@@ -80,7 +80,8 @@ Friend Module BySoftDeductionRegression
         Return items.FirstOrDefault(Function(x) String.Equals(If(getName(x), "").Trim(), stem, StringComparison.OrdinalIgnoreCase))
     End Function
 
-    Public Function Evaluate(rows As List(Of Row)) As List(Of Row)
+    ' machine = "" → vaikepink Xpert 320 (BySofti tabelid); Xpert 150 → pingi enda tabel (PressTable) BySofti tabelist eespool.
+    Public Function Evaluate(rows As List(Of Row), Optional machine As String = "") As List(Of Row)
         Dim data = BystronicData.LoadEmbedded()
         For Each r In rows
             Dim material = data.Material(r.Material)
@@ -88,7 +89,7 @@ Friend Module BySoftDeductionRegression
             Dim punch = FindByName(data.Punches, r.Punch, Function(p) p.Name)
             Dim beta = 180 - r.IncludedAngle
             If material Is Nothing OrElse die Is Nothing OrElse punch Is Nothing OrElse Not (beta > 0.001) Then Continue For
-            Dim setup As New BendSetup With {.Material = material, .Thickness = r.Thickness, .Die = die, .Punch = punch}
+            Dim setup As New BendSetup With {.Material = material, .Thickness = r.Thickness, .Die = die, .Punch = punch, .Machine = machine}
             Dim flanges As New List(Of BendFlange) From {New BendFlange With {.Length = 100, .BendAngle = beta}, New BendFlange With {.Length = 100}}
             Dim result = BendCalculator.Calculate(flanges, DimensionMode.Outer, setup)
             r.Program = result.Bends(0).Deduction
@@ -131,7 +132,53 @@ Friend Module BySoftDeductionRegression
         Dim acuteMae = If(acuteBends = 0, 0.0, acute.Sum(Function(r) r.Count * Math.Abs(r.Program - r.Reference)) / acuteBends)
         Console.WriteLine($"PASS: BySofti päris painded ({total} painet, võrreldi {measured.Values.Sum(Function(v) v.Bends)}): " & String.Join("; ", parts) &
             $"; neist teravnurgad (BySoft puutujast teravnurgani) {acuteBends} painet {acuteMae.ToString("0.00", CultureInfo.InvariantCulture)} mm.")
+        RunXpert150(rows)
     End Sub
+
+    ' Sama andmestik pingiga Xpert 150. Iga painde kohta, mille võti (materjal, t, V, matriitsi ja templi raadius, nurk) on pingi
+    ' tabelis (PressTable, Bending/Press/*.csv), peab allikas olema PressTable ja väärtus tabeli oma. Painded, mille võtit pingi
+    ' tabelis ei ole üheski nurgas, peavad jääma täpselt samaks kui Xpert 320-l (BySofti tabel → mudel → valem).
+    ' Sama võtme muu nurk (pingi tabelis ainult 90°) võib erineda ainult siis, kui 90° alus tuleb pingi tabelist.
+    Private Sub RunXpert150(on320 As List(Of Row))
+        Dim data = BystronicData.LoadEmbedded()
+        Dim copy = on320.Select(Function(r) New Row With {.Material = r.Material, .Family = r.Family, .Thickness = r.Thickness, .Die = r.Die, .Punch = r.Punch,
+            .IncludedAngle = r.IncludedAngle, .BySoft = r.BySoft, .Count = r.Count}).ToList()
+        Dim on150 = Evaluate(copy, PressBrakeMachine.Xpert150Name)
+        Dim press = 0, same = 0, sameKeyOther = 0, pressRows As New HashSet(Of String)
+        For i = 0 To on150.Count - 1
+            Dim a = on320(i), b = on150(i)
+            If a.Source Is Nothing Then
+                If b.Source IsNot Nothing Then Throw New Exception("Xpert 150: rida arvutati, aga Xpert 320-l mitte: " & b.Material & " " & b.Die & " " & b.Punch)
+                Continue For
+            End If
+            Dim die = FindByName(data.Dies, b.Die, Function(d) d.Name)
+            Dim punch = FindByName(data.Punches, b.Punch, Function(p) p.Name)
+            Dim beta = 180 - b.IncludedAngle
+            Dim hit = PressTable.Find(PressBrakeMachine.Xpert150Name, b.Material, b.Thickness, die.OpeningWidth, die.OpeningRadius, punch.Radius, beta)
+            Dim anyAngle = PressTable.Find(PressBrakeMachine.Xpert150Name, b.Material, b.Thickness, die.OpeningWidth, die.OpeningRadius, punch.Radius, 90)
+            If hit IsNot Nothing Then
+                If b.Source <> "PressTable" OrElse Math.Abs(b.Program - hit.Deduction) > 0.0005 Then
+                    Throw New Exception($"Xpert 150: {b.Material} t{b.Thickness} {b.Die} {b.Punch} {beta}° peab tulema pingi tabelist {hit.Deduction}, tuli {b.Source} {b.Program}.")
+                End If
+                press += b.Count
+                pressRows.Add(hit.Material & " " & hit.ToString() & " " & hit.Angle.ToString(CultureInfo.InvariantCulture))
+            ElseIf anyAngle Is Nothing Then
+                If b.Source <> a.Source OrElse Math.Abs(b.Program - a.Program) > 0.0005 Then
+                    Throw New Exception($"Xpert 150: {b.Material} t{b.Thickness} {b.Die} {b.Punch} {beta}° ei ole pingi tabelis, aga erineb Xpert 320-st: {b.Source} {b.Program} vs {a.Source} {a.Program}.")
+                End If
+                same += b.Count
+            Else
+                If b.Source = "PressTable" OrElse Double.IsNaN(b.Program) Then Throw New Exception($"Xpert 150: {b.Material} t{b.Thickness} {b.Die} {b.Punch} {beta}°: pingi tabelis seda nurka ei ole, allikas {b.Source}.")
+                sameKeyOther += b.Count
+            End If
+        Next
+        If press = 0 Then Throw New Exception("Xpert 150: ükski BySofti paine ei kasutanud pingi tabelit (PressTable ei rakendu).")
+        If press < MinXpert150PressBends Then Throw New Exception($"Xpert 150: pingi tabelist tuli {press} painet, oodati vähemalt {MinXpert150PressBends}.")
+        Console.WriteLine($"PASS: BySofti painded pingil Xpert 150: pingi tabelist {press} painet ({pressRows.Count} tabelirida), sama mis Xpert 320 {same} painet, sama võtme muu nurk {sameKeyOther} painet.")
+    End Sub
+
+    ' Mõõdetud 06.12.2026 (main b5b0615, xpert150_90.csv 77 rida): 176 BySofti painet (3 tabelirida) saab pingil Xpert 150 väärtuse pingi tabelist.
+    Private Const MinXpert150PressBends As Integer = 176
 
     ' Rea kaupa tulemus analüüsi jaoks (anonüümne: sama sisend + programmi väärtus ja allikas).
     Public Sub WriteReport(target As String)

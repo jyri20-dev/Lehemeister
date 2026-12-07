@@ -33,6 +33,7 @@ Friend Module BendRegression
             MeasuredSymmetricU()
             Xpert150PressTable()
             Xpert150SourceOrder()
+            Xpert150Angles()
             Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga; nurgad tabeli ridadest ja ridade vahelt, S355MC puutuja-read, templi raadius, jõud, tööriista nurgapiir, 3D ristlõige, võrk ja projektsioon.")
         Finally
             Directory.Delete(folder, True)
@@ -743,7 +744,8 @@ Friend Module BendRegression
     ' Xpert 150 pingi enda 90° tabel (BOS): kehtib ainult pingil Xpert 150 ja täpse võtmega; kinnitused on sellest eespool.
     Private Sub Xpert150PressTable()
         Dim data = BystronicData.LoadEmbedded()
-        Expect(PressTable.Xpert150.Count = 77 AndAlso PressTable.Xpert150.Where(Function(r) r.Kind = "erineb").Count() = 25, "Xpert 150 tabeli read: " & PressTable.Xpert150.Count)
+        Dim rows90 = PressTable.Xpert150.Where(Function(r) Math.Abs(r.Angle - 90) < 0.001).ToList()
+        Expect(rows90.Count = 77 AndAlso rows90.Where(Function(r) r.Kind = "erineb").Count() = 25, "Xpert 150 tabeli 90° read: " & rows90.Count)
         Dim saved = BendRules.Active
         Try
             BendRules.Active = BendRules.LoadEmbedded()
@@ -761,13 +763,13 @@ Friend Module BendRegression
             ' Teine erinev võti ja BySoftis puuduvad tabelid.
             Dim s4 = Setup(data, "S355MC", 4, 24, 3, 3) : s4.Machine = PressBrakeMachine.Xpert150Name
             Expect(Near(BendCalculator.Calculate(one, DimensionMode.Outer, s4).Value.Deduction, 6.8), "Xpert 150 S355MC 4 mm V24 rd3 rp3 = 6,80")
-            For Each missing In PressTable.Xpert150.Where(Function(r) r.Kind = "puudub")
+            For Each missing In rows90.Where(Function(r) r.Kind = "puudub")
                 Dim sMissing = Setup(data, missing.Material, missing.Thickness, missing.DieWidth, missing.DieRadius, missing.PunchRadius) : sMissing.Machine = PressBrakeMachine.Xpert150Name
                 Dim rMissing = BendCalculator.Calculate(one, DimensionMode.Outer, sMissing)
                 Expect(rMissing.Value.Source = BendSource.PressTable AndAlso Near(rMissing.Value.Deduction, missing.Deduction) AndAlso Not rMissing.Warnings.Any(Function(w) w.Contains("valemiga") OrElse w.Contains("lähima")),
                     "BySoftis puuduv tabel tuleb pingi tabelist: " & missing.Material & " " & missing.ToString() & " " & rMissing.Value.Deduction & " " & String.Join(" | ", rMissing.Warnings))
             Next
-            For Each differing In PressTable.Xpert150.Where(Function(r) r.Kind = "erineb")
+            For Each differing In rows90.Where(Function(r) r.Kind = "erineb")
                 Dim sDiff = Setup(data, differing.Material, differing.Thickness, differing.DieWidth, differing.DieRadius, differing.PunchRadius)
                 Dim bySoft = BendCalculator.Calculate(one, DimensionMode.Outer, sDiff).Value
                 sDiff.Machine = PressBrakeMachine.Xpert150Name
@@ -801,6 +803,7 @@ Friend Module BendRegression
     Private Sub Xpert150SourceOrder()
         Dim csvPath = RepoFile(Path.Combine("DxfSorter.Core", "Bending", "Press", "xpert150_90.csv"))
         Dim fromFile = PressTable.Parse(File.ReadAllText(csvPath, Encoding.UTF8))
+        fromFile.AddRange(PressTable.Parse(File.ReadAllText(RepoFile(Path.Combine("DxfSorter.Core", "Bending", "Press", "xpert150_nurgad.csv")), Encoding.UTF8)))
         Expect(fromFile.Count = PressTable.Xpert150.Count, "Manustatud Xpert 150 tabel ei vasta failile: " & fromFile.Count & " vs " & PressTable.Xpert150.Count)
         For i = 0 To fromFile.Count - 1
             Dim f = fromFile(i), e = PressTable.Xpert150(i)
@@ -859,6 +862,72 @@ Friend Module BendRegression
                     Expect(level3.Value.Source <> BendSource.PressTable AndAlso level3.Value.Source <> BendSource.TableExact, "Järjekord puudub 3 (ilma pingi tabelita ei ole täpset rida): " & level3.Value.Source.ToString())
                 End If
                 PressSettings.Active = savedPress
+            Next
+        Finally
+            BendRules.Active = savedRules
+            PressSettings.Active = savedPress
+        End Try
+    End Sub
+
+    ' 1.12.9: Xpert 150 pingi tabeli muud nurgad (BOS, xpert150_nurgad.csv). Iga rida Xpert 150-l allikaga PressTable ja faili väärtusega,
+    ' Xpert 320-l mitte kunagi; vana (ainult 90° ridadega) salvestatud seadistus saab read lugemisel juurde; Xpert 320 proovid 90°.
+    Private Sub Xpert150Angles()
+        Dim angleRows = PressTable.Parse(File.ReadAllText(RepoFile(Path.Combine("DxfSorter.Core", "Bending", "Press", "xpert150_nurgad.csv")), Encoding.UTF8))
+        Expect(angleRows.Count = 934 AndAlso angleRows.All(Function(r) r.Angle >= 1 AndAlso r.Angle <= 179 AndAlso Math.Abs(r.Angle - 90) >= 0.001 AndAlso (r.Kind = "erineb" OrElse r.Kind = "puudub")),
+            "Xpert 150 nurgaread: " & angleRows.Count)
+        Expect(angleRows.Where(Function(r) r.Angle > 90).Count() = 190 AndAlso angleRows.Where(Function(r) r.Kind = "erineb").Count() = 107, "Xpert 150 teravnurga / erinevad read")
+        Dim data = BystronicData.LoadEmbedded()
+        Dim savedRules = BendRules.Active, savedPress = PressSettings.Active
+        Try
+            BendRules.Active = BendRules.LoadEmbedded()
+            PressSettings.Active = PressSettings.CreateDefault()
+            For Each f In angleRows
+                Dim s = Setup(data, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius)
+                s.Machine = PressBrakeMachine.Xpert150Name
+                Dim bent = Flanges(80, f.Angle, 120)
+                Dim r150 = BendCalculator.Calculate(bent, DimensionMode.Outer, s)
+                Expect(r150.Bends(0).Source = BendSource.PressTable AndAlso Near(r150.Bends(0).Deduction, f.Deduction) AndAlso r150.Bends(0).Detail.Contains("Xpert 150"),
+                    "Xpert 150 nurgarida " & f.Material & " " & f.ToString() & " " & f.Angle & "°: " & r150.Bends(0).Source.ToString() & " " & r150.Bends(0).Deduction)
+                s.Machine = PressBrakeMachine.Xpert320Name
+                Dim r320 = BendCalculator.Calculate(bent, DimensionMode.Outer, s)
+                Expect(r320.Bends(0).Source <> BendSource.PressTable, "Xpert 320 ei kasuta pingi nurgarida: " & f.Material & " " & f.ToString() & " " & f.Angle & "°")
+                ' BySoftis olemas ja erinev rida: Xpert 320 annab BySofti väärtuse (S355MC teravnurgal teisendatud teravnurgani, ~ bysoft-veerg).
+                If f.Kind = "erineb" AndAlso f.Angle < 90 Then
+                    Expect(Near(r320.Bends(0).Deduction, f.BySoft, 0.002), "Xpert 320 BySofti nurgarida " & f.Material & " " & f.ToString() & " " & f.Angle & "°: " & r320.Bends(0).Deduction & " vs " & f.BySoft)
+                End If
+            Next
+            ' Kinnitus on ka muu nurga juures pingi tabelist eespool (90° kinnitus kantakse k kaudu üle; allikas ei ole PressTable).
+            Dim acute = angleRows.First(Function(r) r.Material = "S355MC" AndAlso r.Angle > 90)
+            Dim sv = Setup(data, acute.Material, acute.Thickness, acute.DieWidth, acute.DieRadius, acute.PunchRadius)
+            sv.Machine = PressBrakeMachine.Xpert150Name
+            Dim base90 = BendCalculator.Calculate(New Double() {50, 100}, DimensionMode.Outer, sv).Value.Deduction
+            Dim verified As New VerifiedBends
+            verified.Records.Add(New VerifiedRecord With {.Machine = PressBrakeMachine.Xpert150Name, .Material = acute.Material, .Thickness = acute.Thickness,
+                .DieWidth = acute.DieWidth, .DieRadius = acute.DieRadius, .PunchRadius = acute.PunchRadius, .DieName = sv.Die.Name, .PunchName = sv.Punch.Name,
+                .Mode = DimensionMode.Outer, .Segments = {40.0, 60.0}, .FlatLength = 100 - (base90 + 0.3)})
+            Dim confirmedAcute = BendCalculator.Calculate(Flanges(80, acute.Angle, 120), DimensionMode.Outer, sv, verified)
+            Expect(confirmedAcute.TableValues(0).Source = BendSource.PressTable AndAlso confirmedAcute.Bends(0).Source <> BendSource.PressTable,
+                "Kinnitus muu nurga juures: " & confirmedAcute.Bends(0).Source.ToString())
+
+            ' Vana seadistus (ainult 90° read) → lugemisel lisanduvad nurgaread; käsitsi muudetud rida jääb alles.
+            Dim oldFolder = Path.Combine(folder, "press-old")
+            Dim old = PressSettings.CreateDefault()
+            Dim t150 = old.Find(PressBrakeMachine.Xpert150Name).Table
+            t150.RemoveAll(Function(r) Math.Abs(r.Angle - 90) >= 0.001)
+            Dim edited = angleRows(0)
+            t150.Add(New PressTable.Row With {.Material = edited.Material, .Thickness = edited.Thickness, .DieWidth = edited.DieWidth, .DieRadius = edited.DieRadius,
+                .PunchRadius = edited.PunchRadius, .Angle = edited.Angle, .Deduction = edited.Deduction + 1, .IsCustom = True})
+            old.Save(oldFolder)
+            Dim reloaded = PressSettings.Load(oldFolder).Find(PressBrakeMachine.Xpert150Name).Table
+            Expect(reloaded.Count = 77 + angleRows.Count, "Vanale seadistusele lisanduvad nurgaread: " & reloaded.Count)
+            Expect(reloaded.Single(Function(r) SamePressKey(r, edited.Material, edited.Thickness, edited.DieWidth, edited.DieRadius, edited.PunchRadius, edited.Angle)).IsCustom,
+                "Käsitsi muudetud nurgarida jääb alles")
+
+            ' Xpert 320 pingil mõõdetud 90° proovid (kinnitatud_xpert320.csv), mille võti on pingi tabelis: BOS = mõõdetud.
+            For Each m In {(3.0, 16.0, 2.0, 1.0, 4.97), (4.0, 24.0, 3.0, 3.0, 6.8), (8.0, 50.0, 5.0, 3.0, 14.77)}
+                Dim sm = Setup(data, "S355MC", m.Item1, m.Item2, m.Item3, m.Item4) : sm.Machine = PressBrakeMachine.Xpert150Name
+                Dim rm = BendCalculator.Calculate(New Double() {50, 100}, DimensionMode.Outer, sm)
+                Expect(rm.Value.Source = BendSource.PressTable AndAlso Near(rm.Value.Deduction, m.Item5), "Mõõdetud proov S355MC " & m.Item1 & " V" & m.Item2 & ": " & rm.Value.Deduction)
             Next
         Finally
             BendRules.Active = savedRules

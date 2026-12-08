@@ -940,15 +940,15 @@ Friend Module BendRegression
     ' vanale salvestatud seadistusele lisanduvad lugemisel, käsitsi muudetud rida jääb. Mõõdud on sünteetilised.
     Private Sub Xpert320Measured()
         Dim rows = PressTable.Parse(File.ReadAllText(RepoFile(Path.Combine("DxfSorter.Core", "Bending", "Press", "xpert320.csv")), Encoding.UTF8))
-        Expect(rows.Count = PressTable.Xpert320.Count AndAlso rows.Count >= 2, "Manustatud Xpert 320 tabel ei vasta failile: " & rows.Count & " vs " & PressTable.Xpert320.Count)
+        Expect(rows.Count = PressTable.Xpert320.Count, "Manustatud Xpert 320 tabel ei vasta failile: " & rows.Count & " vs " & PressTable.Xpert320.Count)
         For i = 0 To rows.Count - 1
             Dim f = rows(i), e = PressTable.Xpert320(i)
             Expect(SamePressKey(e, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius, f.Angle) AndAlso Near(e.Deduction, f.Deduction) AndAlso f.Kind = "mõõdetud",
                 "Xpert 320 rida " & (i + 1) & ": " & f.Material & " " & f.ToString() & " " & f.Deduction)
             Expect(Not PressTable.Xpert150.Any(Function(r) SamePressKey(r, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius, f.Angle)), "Xpert 320 rida on ka Xpert 150 tabelis: " & f.ToString())
         Next
-        Dim r10 = rows.Single(Function(r) r.Material = "S355MC" AndAlso Near(r.Thickness, 8) AndAlso Near(r.DieWidth, 80) AndAlso Near(r.PunchRadius, 10) AndAlso Math.Abs(r.Angle - 90) < 0.001)
-        Expect(Near(r10.Deduction, 19.94), "S355MC t8 V80 r10 90° = 19,94: " & r10.Deduction)
+        ' Z:-ketta andmed: t8 V80 = BySofti 15,1; 1.12.9 mõõdetud rida (19,94) ei kinnitunud ja on eemaldatud.
+        Expect(Not rows.Any(Function(r) r.Material = "S355MC" AndAlso Near(r.Thickness, 8) AndAlso Near(r.DieWidth, 80)), "S355MC t8 V80 rida ei tohi Xpert 320 tabelis olla")
 
         Dim data = BystronicData.LoadEmbedded()
         Dim savedRules = BendRules.Active, savedPress = PressSettings.Active
@@ -968,28 +968,26 @@ Friend Module BendRegression
                 s.Machine = PressBrakeMachine.Xpert150Name
                 Expect(BendCalculator.Calculate(parts, DimensionMode.Outer, s).Bends(0).Source <> BendSource.PressTable, "Xpert 150 ei kasuta Xpert 320 rida: " & f.ToString())
             Next
-            ' 90° rida: BySofti lähima templi (r3) väärtus jääb tabeli võrdluseks alles, hoiatust suurema templi kohta enam ei ole.
+            ' t8 V80 + P12-R10 Xpert 320-l: BySofti tabel 15,1 nagu Z:-ketta P07/V80 detailidel (mitte 1.12.9 mõõdetud 19,94).
             Dim s90 = Setup(data, "S355MC", 8, 80, 10, 10) : s90.Machine = PressBrakeMachine.Xpert320Name
             Dim r90 = BendCalculator.Calculate(Flanges(50, 90, 100), DimensionMode.Outer, s90)
-            Expect(Not r90.Warnings.Any(Function(w) w.Contains("tabeli omast suurem")), "Mõõdetud rida ei hoiata templi raadiuse üle: " & String.Join(" | ", r90.Warnings))
-            ' 38° mõõdetud rida: 90° BySofti alusrea hoiatusi (lähim tööriist, ümberarvutus) ei näidata.
-            Dim r38 = rows.Single(Function(r) Math.Abs(r.Angle - 38) < 0.001)
-            Dim s38 = Setup(data, r38.Material, r38.Thickness, r38.DieWidth, r38.DieRadius, r38.PunchRadius) : s38.Machine = PressBrakeMachine.Xpert320Name
-            Dim w38 = BendCalculator.Calculate(Flanges(80, 38, 120), DimensionMode.Outer, s38).Warnings
-            Expect(Not w38.Any(Function(w) w.Contains("ümber arvutatud") OrElse w.Contains("täpne tööriist") OrElse w.Contains("tabeli omast suurem")), "38° mõõdetud rida ilma 90° hoiatusteta: " & String.Join(" | ", w38))
+            Expect(r90.Bends(0).Source <> BendSource.PressTable AndAlso Math.Abs(r90.Bends(0).Deduction - 15.1) < 0.05,
+                "S355MC t8 V80 r10 Xpert 320 = 15,1: " & r90.Bends(0).Source.ToString() & " " & r90.Bends(0).Deduction)
 
-            ' Vana seadistus (Xpert 320 tabel tühi või ainult BySofti lähteread) → lugemisel lisanduvad mõõdetud read; käsitsi muudetud rida jääb.
+            ' Salvestatud seadistus 1.12.9-st: eemaldatud mõõdetud read kustutatakse lugemisel; käsitsi muudetud ja BySofti lähterida jäävad.
             Dim oldFolder = Path.Combine(folder, "press-old-320")
             Dim old = PressSettings.CreateDefault()
             Dim t320 = old.Find(PressBrakeMachine.Xpert320Name).Table
             t320.Clear()
-            t320.Add(New PressTable.Row With {.Material = r10.Material, .Thickness = r10.Thickness, .DieWidth = r10.DieWidth, .DieRadius = r10.DieRadius,
-                .PunchRadius = r10.PunchRadius, .Angle = 90, .Deduction = 18.5, .IsCustom = True})
+            t320.Add(New PressTable.Row With {.Material = "S355MC", .Thickness = 8, .DieWidth = 80, .DieRadius = 10, .PunchRadius = 10, .Angle = 90, .Deduction = 19.94, .Kind = PressTable.MeasuredKind})
+            t320.Add(New PressTable.Row With {.Material = "S355MC", .Thickness = 8, .DieWidth = 50, .DieRadius = 5, .PunchRadius = 15, .Angle = 38, .Deduction = 3.82, .Kind = PressTable.MeasuredKind})
+            t320.Add(New PressTable.Row With {.Material = "S355MC", .Thickness = 6, .DieWidth = 50, .DieRadius = 5, .PunchRadius = 10, .Angle = 90, .Deduction = 11.5, .Kind = PressTable.MeasuredKind, .IsCustom = True})
             t320.Add(New PressTable.Row With {.Material = "S355MC", .Thickness = 0.5, .DieWidth = 6, .DieRadius = 2, .PunchRadius = 1, .Angle = 90, .Deduction = 1.35, .Kind = "BySofti lähterida"})
             old.Save(oldFolder)
             Dim reloaded = PressSettings.Load(oldFolder).Find(PressBrakeMachine.Xpert320Name).Table
-            Expect(reloaded.Count = rows.Count + 1, "Vanale seadistusele lisanduvad Xpert 320 read: " & reloaded.Count)
-            Expect(Near(reloaded.Single(Function(r) SamePressKey(r, r10.Material, r10.Thickness, r10.DieWidth, r10.DieRadius, r10.PunchRadius, 90)).Deduction, 18.5), "Käsitsi muudetud Xpert 320 rida jääb alles")
+            Expect(reloaded.Count = rows.Count + 2, "Eemaldatud mõõdetud read kustutatakse salvestatud seadistusest: " & reloaded.Count)
+            Expect(Not reloaded.Any(Function(r) SamePressKey(r, "S355MC", 8, 80, 10, 10, 90)), "1.12.9 V80+R10 rida (19,94) kustutati")
+            Expect(reloaded.Any(Function(r) r.IsCustom AndAlso SamePressKey(r, "S355MC", 6, 50, 5, 10, 90)), "Käsitsi muudetud Xpert 320 rida jääb alles")
         Finally
             BendRules.Active = savedRules
             PressSettings.Active = savedPress

@@ -58,9 +58,19 @@ Namespace Bending
         ' Enne 1.12.9 salvestatud seadistuses on Xpert 150 tabelis ainult 90° read. Sisse ehitatud muude nurkade read, mille võtit ja
         ' nurka salvestatud tabelis ei ole, lisatakse lugemisel juurde; olemasolevaid (ka käsitsi muudetud) ridu ei muudeta.
         ' Xpert 320 mõõdetud read (xpert320.csv) lisatakse samamoodi kõigi nurkade kohta.
+        ' Sisse ehitatud mõõdetud read, mis on xpert320.csv-st eemaldatud (1.12.9 V80+R10 ja 38° read, mida Z:-ketta andmed ei kinnitanud),
+        ' kustutatakse salvestatud seadistusest; käsitsi muudetud read jäävad.
         Friend Sub AddMissingBuiltInRows()
             AddMissing(PressBrakeMachine.Xpert150Name, PressTable.Xpert150.Where(Function(r) Math.Abs(r.Angle - 90) >= 0.001))
+            RemoveWithdrawn(PressBrakeMachine.Xpert320Name, PressTable.Xpert320)
             AddMissing(PressBrakeMachine.Xpert320Name, PressTable.Xpert320)
+        End Sub
+
+        Private Sub RemoveWithdrawn(machine As String, builtIn As IReadOnlyList(Of PressTable.Row))
+            Dim profile = Find(machine)
+            If profile Is Nothing OrElse profile.Table Is Nothing Then Return
+            profile.Table.RemoveAll(Function(r) Not r.IsCustom AndAlso String.Equals(r.Kind, PressTable.MeasuredKind, StringComparison.OrdinalIgnoreCase) AndAlso
+                Not builtIn.Any(Function(b) PressTable.SameKey(r, b.Material, b.Thickness, b.DieWidth, b.DieRadius, b.PunchRadius, b.Angle)))
         End Sub
 
         Private Sub AddMissing(machine As String, rows As IEnumerable(Of PressTable.Row))

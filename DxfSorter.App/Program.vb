@@ -72,6 +72,18 @@ Module Program
                         If problem IsNot Nothing Then failures.Add((factor * 100).ToString("0") & " %: " & problem)
                         bendWindow.Close()
                     End Using
+                    ' Päis: kolme tööülesande nupud peavad mahtuma ka suurema kirjaga.
+                    Using mainWindow As New MainForm()
+                        If factor > 1 Then mainWindow.Font = New Font(mainWindow.Font.FontFamily, mainWindow.Font.Size * factor)
+                        mainWindow.Show()
+                        Application.DoEvents()
+                        Try
+                            AppTheme.CheckButtonLayout(mainWindow)
+                        Catch ex As InvalidOperationException
+                            failures.Add((factor * 100).ToString("0") & " %: põhiakna päis — " & ex.Message)
+                        End Try
+                        mainWindow.Close()
+                    End Using
                 Next
                 ' Painde kontroll põhiakna sees: eraldi akent ei teki ja "← Tagasi" annab põhiaknale teada.
                 Using host As New Form With {.Size = New Size(1200, 820), .StartPosition = FormStartPosition.CenterScreen, .Text = "Põhiaken"}
@@ -89,6 +101,7 @@ Module Program
                     If backButton IsNot Nothing Then backButton.PerformClick()
                     Application.DoEvents()
                     If backCount <> 1 Then failures.Add("Põhiakna sees: '← Tagasi' ei andnud põhiaknale teada")
+                    If inside.Controls.OfType(Of StatusStrip)().Any(Function(strip) strip.Visible) Then failures.Add("Põhiakna sees: painde kontrollil on oma olekuriba (kahekordne)")
                     host.Close()
                 End Using
                 If failures.Count > 0 Then Throw New InvalidOperationException(String.Join(Environment.NewLine, failures))
@@ -151,9 +164,11 @@ Public Class MainForm
     Private extractorView As Control
     Private bendView As BendCheckForm
     Private baseTitle As String = ""
+    Private extractorTaskButton As Button
+    Private ReadOnly tips As New ToolTip()
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.12.11" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.12.12" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
@@ -182,42 +197,40 @@ Public Class MainForm
         Next
         SetUpContourChoice()
         SetUpUnlabelledEditing()
-        Dim workspace As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(18)}
-        workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 260))
-        workspace.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        ' Kolm tööülesannet (GitHubi ülesanne #5): iga nupu all on kirjas, mis faili saab avada ja mis on tulemus.
-        Dim navigation As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 9, .Padding = New Padding(0, 0, 16, 0)}
-        navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 80))
-        For index = 1 To 3
-            navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 58))
-            navigation.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        Next
-        navigation.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        navigation.RowStyles.Add(New RowStyle(SizeType.Absolute, 58))
-        navigation.Controls.Add(New Label With {.Text = "CAD", .Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
-        Dim dxfButton As New Button With {.Text = "Eralda detailid", .Dock = DockStyle.Fill, .Tag = "primary"}
-        cleanerButton.Dock = DockStyle.Fill
-        bendButton.Dock = DockStyle.Fill
-        Dim taskNote = Function(note As String) New Label With {.Text = note, .AutoSize = True, .MaximumSize = New Size(236, 0), .Margin = New Padding(3, 2, 3, 14), .Tag = "muted", .Font = New Font("Segoe UI", 9)}
-        navigation.Controls.Add(dxfButton, 0, 1)
-        navigation.Controls.Add(taskNote("Ava: DXF, DWG, PDF või pilt." & Environment.NewLine & "Saad: iga detaili eraldi DXF-ina paksuse kaustades."), 0, 2)
-        navigation.Controls.Add(cleanerButton, 0, 3)
-        navigation.Controls.Add(taskNote("Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta."), 0, 4)
-        navigation.Controls.Add(bendButton, 0, 5)
-        navigation.Controls.Add(taskNote("Ava: STEP või külgvaatega joonis, või sisesta mõõdud." & Environment.NewLine & "Saad: pinnalaotuse, pingi kontrolli ja DXF-i."), 0, 6)
-        Dim logs As New Button With {.Text = "Ava logid", .Dock = DockStyle.Fill}
-        navigation.Controls.Add(logs, 0, 8)
+        ' Kolm tööülesannet on akna päises (GitHubi ülesanne #5): nupud kõrvuti, aktiivne vaade on sinine ja selle
+        ' selgitus on vaate enda päises. Nuppude kohta käiv "Ava: … Saad: …" on kohtspikris.
+        Dim headerBar As New TableLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            .ColumnCount = 3, .RowCount = 1, .Padding = New Padding(18, 10, 18, 10), .Tag = "card"}
+        headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        headerBar.Controls.Add(New Label With {.Text = "CAD töölaud", .AutoSize = True, .Font = New Font("Segoe UI", 17, FontStyle.Bold),
+            .Margin = New Padding(0, 4, 24, 0), .Anchor = AnchorStyles.Left}, 0, 0)
+        Dim tasks As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .Margin = Padding.Empty, .Anchor = AnchorStyles.Left}
+        Dim dxfButton As New Button With {.Text = "Eralda detailid", .AutoSize = True, .MinimumSize = New Size(168, 40), .Tag = "primary"}
+        cleanerButton.MinimumSize = New Size(168, 40)
+        bendButton.MinimumSize = New Size(168, 40)
+        tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(bendButton)
+        headerBar.Controls.Add(tasks, 1, 0)
+        Dim logs As New Button With {.Text = "Ava logid", .AutoSize = True, .MinimumSize = New Size(0, 40), .Anchor = AnchorStyles.Right}
+        headerBar.Controls.Add(logs, 2, 0)
         AddHandler logs.Click, Sub() Diagnostics.OpenFolder(Me)
+        tips.SetToolTip(dxfButton, "Ava: DXF, DWG, PDF või pilt." & Environment.NewLine & "Saad: iga detaili eraldi DXF-ina paksuse kaustades.")
+        tips.SetToolTip(cleanerButton, "Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
+        tips.SetToolTip(bendButton, "Ava: STEP või külgvaatega joonis, või sisesta mõõdud." & Environment.NewLine & "Saad: pinnalaotuse, pingi kontrolli ja DXF-i.")
+        extractorTaskButton = dxfButton
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2}
-        content.RowStyles.Add(New RowStyle(SizeType.Absolute, 94))
+        content.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         content.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         content.Controls.Add(AppTheme.Header("Eralda detailid", "Ava joonis, vali failinimed ja salvesta detailid paksuse järgi kaustadesse."), 0, 0)
         content.Controls.Add(layout, 0, 1)
         extractorView = content
+        viewHost.Padding = New Padding(18)
         viewHost.Controls.Add(content)
-        workspace.Controls.Add(navigation, 0, 0)
-        workspace.Controls.Add(viewHost, 1, 0)
-        Controls.Add(workspace)
+        ' Täitev ala lisatakse esimesena, siis eraldusjoon ja kõige viimasena päis: nii saab päis akna ülaserva.
+        Controls.Add(viewHost)
+        Controls.Add(AppTheme.Separator())
+        Controls.Add(headerBar)
         AppTheme.Apply(Me)
         AddHandler dxfButton.Click, Sub()
                                         ShowExtractorView()
@@ -261,6 +274,8 @@ Public Class MainForm
         End If
         If baseTitle = "" Then baseTitle = Text
         Text = baseTitle & " — Painde kontroll"
+        AppTheme.Highlight(bendButton, True)
+        If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, False)
         extractorView.Visible = False
         bendView.Visible = True
         bendView.BringToFront()
@@ -270,6 +285,8 @@ Public Class MainForm
 
     Private Sub ShowExtractorView()
         If baseTitle <> "" Then Text = baseTitle
+        AppTheme.Highlight(bendButton, False)
+        If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, True)
         If bendView IsNot Nothing Then bendView.Visible = False
         extractorView.Visible = True
         extractorView.BringToFront()

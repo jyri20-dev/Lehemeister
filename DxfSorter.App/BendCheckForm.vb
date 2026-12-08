@@ -1479,6 +1479,8 @@ Partial Friend Class BendCheckForm
                     OpenPairedTray(dxf, pdf)
                 End If
             Catch ex As InvalidDataException
+                ' Kasutajale selgitus, logisse sama tekst koos failiga, et tagasilükatud joonist saaks hiljem uurida.
+                Diagnostics.EventInfo("Painde kontroll: joonist ei avatud", ex.Message, dialog.FileName, "rejected_input")
                 MessageBox.Show(Me, ex.Message, "Ava joonis", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Catch ex As Exception
                 Diagnostics.ShowError(Me, "Joonise avamine", ex, dialog.FileName)
@@ -1501,6 +1503,7 @@ Partial Friend Class BendCheckForm
                 Try
                     profile = FlatDxfProfile.Load(fileName)
                 Catch ex As InvalidDataException
+                    Diagnostics.EventInfo("Painde kontroll: DXF ei ole pinnalaotus, proovin külgvaadet", ex.Message, fileName)
                     LoadSideDrawing(fileName, ex.Message)
                     Return
                 End Try
@@ -1532,6 +1535,9 @@ Partial Friend Class BendCheckForm
         partWidthBox.Value = CDec(profile.Width)
         nameBox.Text = Path.GetFileNameWithoutExtension(fileName)
         Dim source = If(Path.GetExtension(fileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase), "PDF-laotus", "DXF-laotus")
+        If profile.SourceVersion <> "" AndAlso source = "DXF-laotus" Then source &= " " & profile.SourceVersion
+        Diagnostics.EventInfo("Painde kontroll: DXF-laotus", source & "; " & Fmt(profile.FlatLength) & " × " & Fmt(profile.Width) & " mm; paindejooni=" &
+            profile.BendPositions.Length.ToString() & If(profile.AssumedMillimeters, "; ühik puudus (mm)", ""), fileName)
         stepLabel.Text = source & " · " & Fmt(profile.FlatLength) & " × " & Fmt(profile.Width) & " mm · " &
             profile.BendPositions.Length.ToString() & " paindejoont." &
             If(profile.AssumedMillimeters, " DXF-is puudus ühik, kasutatud on millimeetreid.", "") & Environment.NewLine &
@@ -1560,7 +1566,14 @@ Partial Friend Class BendCheckForm
     End Function
 
     Private Sub LoadSideDrawing(fileName As String, Optional flatProblem As String = Nothing)
-        Dim profiles = BendProfileDetector.DetectFile(fileName)
+        Dim profiles As List(Of DetectedProfile)
+        Try
+            profiles = BendProfileDetector.DetectFile(fileName)
+        Catch ex As InvalidDataException When flatProblem IsNot Nothing
+            ' Mõlemad lugemisviisid ebaõnnestusid: näita mõlemat põhjust, mitte ainult viimast.
+            Throw New InvalidDataException("Joonist ei saanud avada pinnalaotuse ega külgvaatena." & Environment.NewLine &
+                "DXF-laotus: " & flatProblem & Environment.NewLine & "Külgvaade: " & ex.Message, ex)
+        End Try
         If profiles.Count = 0 Then
             Throw New InvalidDataException("Jooniselt ei leitud painutusprofiili. Külgvaates peab lehe paindel olema sise- ja väliskaar." &
                 If(flatProblem Is Nothing, "", Environment.NewLine & "DXF-laotus: " & flatProblem))

@@ -258,7 +258,8 @@ Namespace Bending
                 Dim cleaned = DwgCleaningInput.Read(Drawing.ReadInputBytes(fileName), New CleaningOptions())
                 document = DxfStructureCheck.Load(cleaned.Data)
             Else
-                document = DxfStructureCheck.Load(fileName)
+                ' R10–R14 DXF loetakse BendDxf-iga; mõõdud, tekstid ja toetamata objektid jäetakse külgvaates vahele.
+                document = BendDxf.Load(fileName, strict:=False)
             End If
             Return ReadSegments(document)
         End Function

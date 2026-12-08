@@ -49,7 +49,7 @@ Namespace Bending
         End Function
 
         Public Shared Function Load(path As String) As PairedTrayBlank
-            Return New PairedTrayBlank(DxfStructureCheck.Load(path))
+            Return New PairedTrayBlank(BendDxf.Load(path, strict:=True))
         End Function
 
         Public Shared Function FoldedLengths(length As Double, marks As Double(), finished As Double, angle As Double, radius As Double, thickness As Double) As Double()

@@ -19,6 +19,8 @@ Namespace Bending
         Public Const Xpert150AnglesResource As String = "PressTable.xpert150_nurgad.csv"
         ' Xpert 320 pingis mõõdetud read (operaatori PL), ainult võtmed, kus BySoft eksib (fail Bending/Press/xpert320.csv).
         Public Const Xpert320Resource As String = "PressTable.xpert320.csv"
+        ' Pingis mõõdetud rea liik (veerg liik).
+        Public Const MeasuredKind As String = "mõõdetud"
 
         Public Class Row
             Public Property Material As String = ""

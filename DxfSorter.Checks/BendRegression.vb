@@ -34,6 +34,7 @@ Friend Module BendRegression
             Xpert150PressTable()
             Xpert150SourceOrder()
             Xpert150Angles()
+            Xpert320Measured()
             Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga; nurgad tabeli ridadest ja ridade vahelt, S355MC puutuja-read, templi raadius, jõud, tööriista nurgapiir, 3D ristlõige, võrk ja projektsioon.")
         Finally
             Directory.Delete(folder, True)
@@ -815,7 +816,7 @@ Friend Module BendRegression
         Dim profile150 = defaults.Find(PressBrakeMachine.Xpert150Name)
         Expect(profile150.Table.Count = fromFile.Count AndAlso fromFile.All(Function(f) profile150.Table.Any(Function(r) SamePressKey(r, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius, f.Angle) AndAlso Near(r.Deduction, f.Deduction))),
             "Xpert 150 vaikeprofiil ei vasta tabelile")
-        Expect(defaults.Find(PressBrakeMachine.Xpert320Name).Table.Count = 0, "Xpert 320 vaikeprofiilis ei ole pingi tabelit")
+        Expect(defaults.Find(PressBrakeMachine.Xpert320Name).Table.Count = PressTable.Xpert320.Count, "Xpert 320 vaikeprofiilis on ainult mõõdetud read (xpert320.csv)")
 
         Dim data = BystronicData.LoadEmbedded()
         Dim one = New Double() {50, 100}
@@ -929,6 +930,66 @@ Friend Module BendRegression
                 Dim rm = BendCalculator.Calculate(New Double() {50, 100}, DimensionMode.Outer, sm)
                 Expect(rm.Value.Source = BendSource.PressTable AndAlso Near(rm.Value.Deduction, m.Item5), "Mõõdetud proov S355MC " & m.Item1 & " V" & m.Item2 & ": " & rm.Value.Deduction)
             Next
+        Finally
+            BendRules.Active = savedRules
+            PressSettings.Active = savedPress
+        End Try
+    End Sub
+
+    ' Xpert 320 pingis mõõdetud read (xpert320.csv): kehtivad ainult Xpert 320-l (ka pingita seadistusel), mitte Xpert 150-l;
+    ' vanale salvestatud seadistusele lisanduvad lugemisel, käsitsi muudetud rida jääb. Mõõdud on sünteetilised.
+    Private Sub Xpert320Measured()
+        Dim rows = PressTable.Parse(File.ReadAllText(RepoFile(Path.Combine("DxfSorter.Core", "Bending", "Press", "xpert320.csv")), Encoding.UTF8))
+        Expect(rows.Count = PressTable.Xpert320.Count AndAlso rows.Count >= 2, "Manustatud Xpert 320 tabel ei vasta failile: " & rows.Count & " vs " & PressTable.Xpert320.Count)
+        For i = 0 To rows.Count - 1
+            Dim f = rows(i), e = PressTable.Xpert320(i)
+            Expect(SamePressKey(e, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius, f.Angle) AndAlso Near(e.Deduction, f.Deduction) AndAlso f.Kind = "mõõdetud",
+                "Xpert 320 rida " & (i + 1) & ": " & f.Material & " " & f.ToString() & " " & f.Deduction)
+            Expect(Not PressTable.Xpert150.Any(Function(r) SamePressKey(r, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius, f.Angle)), "Xpert 320 rida on ka Xpert 150 tabelis: " & f.ToString())
+        Next
+        Dim r10 = rows.Single(Function(r) r.Material = "S355MC" AndAlso Near(r.Thickness, 8) AndAlso Near(r.DieWidth, 80) AndAlso Near(r.PunchRadius, 10) AndAlso Math.Abs(r.Angle - 90) < 0.001)
+        Expect(Near(r10.Deduction, 19.94), "S355MC t8 V80 r10 90° = 19,94: " & r10.Deduction)
+
+        Dim data = BystronicData.LoadEmbedded()
+        Dim savedRules = BendRules.Active, savedPress = PressSettings.Active
+        Try
+            BendRules.Active = BendRules.LoadEmbedded()
+            PressSettings.Active = PressSettings.CreateDefault()
+            For Each f In rows
+                Dim s = Setup(data, f.Material, f.Thickness, f.DieWidth, f.DieRadius, f.PunchRadius)
+                Dim straight = Math.Abs(f.Angle - 90) < 0.001
+                Dim parts = If(straight, Flanges(50, 90, 100), Flanges(80, f.Angle, 120))
+                For Each machine In {PressBrakeMachine.Xpert320Name, ""}
+                    s.Machine = machine
+                    Dim r = BendCalculator.Calculate(parts, DimensionMode.Outer, s)
+                    Expect(r.Bends(0).Source = BendSource.PressTable AndAlso Near(r.Bends(0).Deduction, f.Deduction) AndAlso Near(r.FlatLength, parts.Sum(Function(x) x.Length) - f.Deduction),
+                        "Xpert 320 mõõdetud " & f.ToString() & " " & f.Angle & "° [" & machine & "]: " & r.Bends(0).Source.ToString() & " " & r.Bends(0).Deduction)
+                Next
+                s.Machine = PressBrakeMachine.Xpert150Name
+                Expect(BendCalculator.Calculate(parts, DimensionMode.Outer, s).Bends(0).Source <> BendSource.PressTable, "Xpert 150 ei kasuta Xpert 320 rida: " & f.ToString())
+            Next
+            ' 90° rida: BySofti lähima templi (r3) väärtus jääb tabeli võrdluseks alles, hoiatust suurema templi kohta enam ei ole.
+            Dim s90 = Setup(data, "S355MC", 8, 80, 10, 10) : s90.Machine = PressBrakeMachine.Xpert320Name
+            Dim r90 = BendCalculator.Calculate(Flanges(50, 90, 100), DimensionMode.Outer, s90)
+            Expect(Not r90.Warnings.Any(Function(w) w.Contains("tabeli omast suurem")), "Mõõdetud rida ei hoiata templi raadiuse üle: " & String.Join(" | ", r90.Warnings))
+            ' 38° mõõdetud rida: 90° BySofti alusrea hoiatusi (lähim tööriist, ümberarvutus) ei näidata.
+            Dim r38 = rows.Single(Function(r) Math.Abs(r.Angle - 38) < 0.001)
+            Dim s38 = Setup(data, r38.Material, r38.Thickness, r38.DieWidth, r38.DieRadius, r38.PunchRadius) : s38.Machine = PressBrakeMachine.Xpert320Name
+            Dim w38 = BendCalculator.Calculate(Flanges(80, 38, 120), DimensionMode.Outer, s38).Warnings
+            Expect(Not w38.Any(Function(w) w.Contains("ümber arvutatud") OrElse w.Contains("täpne tööriist") OrElse w.Contains("tabeli omast suurem")), "38° mõõdetud rida ilma 90° hoiatusteta: " & String.Join(" | ", w38))
+
+            ' Vana seadistus (Xpert 320 tabel tühi või ainult BySofti lähteread) → lugemisel lisanduvad mõõdetud read; käsitsi muudetud rida jääb.
+            Dim oldFolder = Path.Combine(folder, "press-old-320")
+            Dim old = PressSettings.CreateDefault()
+            Dim t320 = old.Find(PressBrakeMachine.Xpert320Name).Table
+            t320.Clear()
+            t320.Add(New PressTable.Row With {.Material = r10.Material, .Thickness = r10.Thickness, .DieWidth = r10.DieWidth, .DieRadius = r10.DieRadius,
+                .PunchRadius = r10.PunchRadius, .Angle = 90, .Deduction = 18.5, .IsCustom = True})
+            t320.Add(New PressTable.Row With {.Material = "S355MC", .Thickness = 0.5, .DieWidth = 6, .DieRadius = 2, .PunchRadius = 1, .Angle = 90, .Deduction = 1.35, .Kind = "BySofti lähterida"})
+            old.Save(oldFolder)
+            Dim reloaded = PressSettings.Load(oldFolder).Find(PressBrakeMachine.Xpert320Name).Table
+            Expect(reloaded.Count = rows.Count + 1, "Vanale seadistusele lisanduvad Xpert 320 read: " & reloaded.Count)
+            Expect(Near(reloaded.Single(Function(r) SamePressKey(r, r10.Material, r10.Thickness, r10.DieWidth, r10.DieRadius, r10.PunchRadius, 90)).Deduction, 18.5), "Käsitsi muudetud Xpert 320 rida jääb alles")
         Finally
             BendRules.Active = savedRules
             PressSettings.Active = savedPress
@@ -1138,6 +1199,13 @@ Friend Module BendRegression
         Dim cornerOnly = BendProfileDetector.Detect(New DrawSegment() {DrawSegment.Arc(0, 0, 2, 0, Math.PI / 2), DrawSegment.Arc(0, 0, 4, 0, Math.PI / 2), DrawSegment.Line(2, 0, 2, -50), DrawSegment.Line(4, 0, 4, -60), DrawSegment.Line(0, 2, -40, 2), DrawSegment.Line(0, 4, -50, 4)})
         Expect(cornerOnly.Count = 1 AndAlso Not cornerOnly(0).Certain AndAlso cornerOnly(0).Warnings.Count > 0, "Joonise ebakindel profiil saab hoiatuse")
         Expect(BendProfileDetector.Detect(New DrawSegment() {DrawSegment.Line(0, 0, 10, 0)}).Count = 0 AndAlso BendProfileDetector.Detect(Nothing).Count = 0, "Joonis ilma profiilita")
+        ' PDF-i otsalõike joon joone paksuse võrra pindade otstest eemal (t8: 0,1 mm) on endiselt kinnine ots; 1 mm eemal ei ole.
+        For Each shift In {(0.1, True), (1.0, False)}
+            Dim capped = SideView(New Double() {60, 40}, New Double() {90}, New Boolean() {True}, 4, 8, 0, 0)
+            capped(0) = DrawSegment.Line(-shift.Item1, 0, -shift.Item1, 8)
+            Dim closed = BendProfileDetector.Detect(capped, requireClosedEnds:=True)
+            Expect(closed.Count = 1 AndAlso closed(0).Certain = shift.Item2, "Otsalõike joon " & shift.Item1 & " mm eemal: kindel=" & If(closed.Count = 1, closed(0).Certain.ToString(), "profiil puudub"))
+        Next
         ' Sama Z-profiil DXF R12/R14 failina, kus kaared on kirjutatud ümberpööratuna (normaal −Z, keskpunkt ja nurgad objekti koordinaatides).
         For Each version In {"AC1009", "AC1014"}
             Dim dxfFile = Path.Combine(Path.GetTempPath(), "bend-flipped-" & Guid.NewGuid().ToString("N") & ".dxf")

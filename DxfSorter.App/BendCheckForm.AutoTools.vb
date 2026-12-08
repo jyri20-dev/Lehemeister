@@ -1,6 +1,7 @@
 Imports DxfSorter.Bending
 
-' Avamisel valitakse tööriistad joonise järgi (kasutaja otsus 08.12.2026): STEP-i ja külgvaate siseraadiusele lähim lubatud paar,
+' Avamisel valitakse tööriistad joonise järgi (kasutaja otsus 08.12.2026): STEP-i ja külgvaate siseraadiusele lähim lubatud paar
+' (sama raadiuse korral töökoja tavalisem matriits ja joonise raadiusele lähim tempel; eelmise töö tööriistu ei eelistata),
 ' lahtilaotuse DXF-ile (raadiust pole) töökoja tavaline paar. Lõike-DXF salvestatakse endiselt nupust, et tulemust saaks enne vaadata.
 Partial Friend Class BendCheckForm
 
@@ -23,7 +24,7 @@ Partial Friend Class BendCheckForm
         Dim target = DrawingRadius(radii, mixedNote)
         If Double.IsNaN(target) Then Return
         RecalculateNow()
-        Dim match = FindToolsForRadius(target, CurrentSetupFromInputs())
+        Dim match = FindToolsForRadius(target, CurrentSetupFromInputs(), fromDrawing:=True)
         Dim message As String
         If match.Pair Is Nothing Then
             message = "Joonise siseraadiusele " & Fmt(target) & " mm ei leitud selle materjali, paksuse ja pingiga sobivat tööriistapaari; tööriistad jäid samaks."
@@ -32,8 +33,10 @@ Partial Friend Class BendCheckForm
             RecalculateNow()
             message = "Tööriistad valiti joonise siseraadiuse " & Fmt(target) & " mm järgi: " & match.Pair.Die.Name.Trim() & " + " & match.Pair.Punch.Name.Trim() &
                 ", siseraadius " & Fmt(match.Pair.Radius) & " mm." &
-                If(match.Pair.Exact, "", " Täpselt seda raadiust meie tööriistadega ei saa: see on lähim.") &
-                If(match.Pair.InTable, "", " Paari Bystronicu tabelis ei ole: kontrolli proovipaindega.")
+                If(match.Pair.Measured, " Paar on " & If(String.IsNullOrWhiteSpace(CurrentSetupFromInputs().Machine), PressBrakeMachine.Xpert320Name, CurrentSetupFromInputs().Machine) & " pingis mõõdetud: pinnalaotus on teada." &
+                    If(match.Pair.Exact, "", " Joonise raadiusest erineb " & Fmt(Math.Abs(match.Pair.Radius - target)) & " mm."),
+                    If(match.Pair.Exact, "", " Täpselt seda raadiust meie tööriistadega ei saa: see on lähim.") &
+                    If(match.Pair.InTable, "", " Paari Bystronicu tabelis ei ole: kontrolli proovipaindega."))
         End If
         If mixedNote IsNot Nothing Then message &= " " & mixedNote
         stepLabel.Text &= Environment.NewLine & message

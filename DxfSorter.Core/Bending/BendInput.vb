@@ -165,6 +165,8 @@ Namespace Bending
         Public Property Exact As Boolean
         Public Property ShopDieShare As Double
         Public Property ShopPairShare As Double
+        ' True: valitud pingi tabelis on selle paari pingis mõõdetud või käsitsi sisestatud rida (materjal, t, nurk).
+        Public Property Measured As Boolean
     End Class
 
     ' Sobivad matriitsi ja templi paarid valitud pingi ja Bystronicu tööriista piirangute ning
@@ -279,7 +281,7 @@ Namespace Bending
 
         Public Function RadiusChoices(data As BystronicData, material As BendMaterial, thickness As Double, target As Double, currentDie As DieTool,
                                       currentPunch As PunchTool, machine As String, Optional rankByExactDistance As Boolean = False,
-                                      Optional bendAngle As Double = 90) As IEnumerable(Of RadiusChoice)
+                                      Optional bendAngle As Double = 90, Optional fromDrawing As Boolean = False) As IEnumerable(Of RadiusChoice)
             If data Is Nothing OrElse material Is Nothing OrElse Not (thickness > 0) OrElse Not (target > 0) Then Return Enumerable.Empty(Of RadiusChoice)()
             Dim rules = BendRules.Active
             Dim found As New List(Of RadiusChoice)
@@ -302,6 +304,20 @@ Namespace Bending
                 Next
             Next
             Dim targetV = PreferredOpening(material, thickness, machine)
+            ' Joonise avamisel (fromDrawing) on eelmise töö tööriist juhuslik: seda ei eelistata. Painutaja valik (S355 t8 võrdlus 08.12.2026):
+            ' pingis mõõdetud paar (pingi tabeli rida liigiga "mõõdetud" või käsitsi sisestatud), kui selle siseraadius on joonise omast kuni t/2,
+            ' sest selle pinnalaotus on teada; muidu lähim raadius, sama raadiuse korral töökoja tavalisem matriits ja joonise raadiusele lähim tempel.
+            If fromDrawing Then
+                For Each choice In found
+                    Dim row = PressTable.Find(machine, material.Name, thickness, choice.Die.OpeningWidth, choice.Die.OpeningRadius, choice.Punch.Radius, bendAngle)
+                    choice.Measured = row IsNot Nothing AndAlso (row.IsCustom OrElse String.Equals(row.Kind, PressTable.MeasuredKind, StringComparison.OrdinalIgnoreCase))
+                Next
+                Return found.OrderBy(Function(c) If(c.Die.OpeningWidth < 2 * (c.Punch.Radius + thickness) - 0.001, 1, 0)).
+                    ThenBy(Function(c) If(c.Measured AndAlso Math.Abs(c.Radius - target) <= thickness / 2 + 0.001, 0, 1)).ThenBy(Function(c) Math.Round(Math.Abs(c.Radius - target) / 0.05)).
+                    ThenByDescending(Function(c) c.ShopDieShare).ThenBy(Function(c) Math.Round(Math.Abs(c.Punch.Radius - target) / 0.05)).ThenByDescending(Function(c) c.ShopPairShare).
+                    ThenByDescending(Function(c) c.InTable).ThenBy(Function(c) Math.Abs(c.Die.OpeningWidth - targetV)).ThenBy(Function(c) c.Punch.Radius).
+                    ThenBy(Function(c) c.Die.Name, StringComparer.Ordinal).ThenBy(Function(c) c.Punch.Name, StringComparer.Ordinal)
+            End If
             Return found.OrderBy(Function(c) If(c.Die.OpeningWidth < 2 * (c.Punch.Radius + thickness) - 0.001, 1, 0)).ThenBy(Function(c) If(rankByExactDistance, Math.Abs(c.Radius - target), Math.Round(Math.Abs(c.Radius - target) / 0.05))).ThenBy(Function(c) If(c.DieChanged, 1, 0)).
                 ThenByDescending(Function(c) c.ShopDieShare).ThenByDescending(Function(c) c.ShopPairShare).ThenByDescending(Function(c) c.InTable).
                 ThenBy(Function(c) Math.Abs(c.Die.OpeningWidth - targetV)).ThenBy(Function(c) If(c.PunchChanged, 1, 0)).ThenBy(Function(c) c.Punch.Radius).

@@ -23,6 +23,7 @@ Friend Module BendSimulationRegression
         DeepChannel()
         FlipAndHat()
         Rules()
+        PunchContourData()
         DeterminismAndSpeed()
         Console.WriteLine("PASS: painutuse simulatsioon — kõigi matriitside ja templite kontuurid (suletud, kaared ≤ 0,05 mm, ühine teljestik, tala ja laud), sümmeetriline õhkpainutuse asend, L ja U 50/100/50 teostatavad, kitsas U sirge templiga võimatu ja 50/30/50 ainult kaelaga templiga, Z vajab ümberpööramist, kübarprofiili järjekord, tagapiirde ja vähima ääre reeglid, kaadrid joonistamiseks, sama sisend → sama järjekord, 8 painet alla 2 s.")
     End Sub
@@ -323,6 +324,23 @@ Friend Module BendSimulationRegression
             rejected = True
         End Try
         Expect(rejected, "vigane järjekord")
+    End Sub
+
+    ' Bystronicu andmetes on P10SR-130-R15 kontuur sama mis R20-l (kuul r20): leht r15 ümber r20 kuuli "põrkas" igal nurgal.
+    ' Kontuuri tipu raadius ≠ templi raadius → templiga kokkupõrge on oletuslik (kontroll osaline), mitte keeld. Õige kontuuriga tempel jääb keeluks.
+    Private Sub PunchContourData()
+        For Each name In {"P10SR-130-R20", "P12SR-110-R10", "P12R-110-R05", Straight}
+            Dim good = Tools(name, "V50-60")
+            Expect(good.PunchContourMatches AndAlso Near(good.PunchContourRadius, good.PunchRadius, 0.5), "kontuuri tipp = templi raadius: " & name & " " & good.PunchContourRadius)
+        Next
+        Dim r15 = Tools("P10SR-130-R15", "V50-60")
+        Expect(Not r15.PunchContourMatches AndAlso Near(r15.PunchContourRadius, 20, 0.1) AndAlso Near(r15.PunchRadius, 15), "R15 kontuur on r20: " & r15.PunchContourRadius)
+        Dim setup As New BendSetup With {.Material = data.Material("S355MC"), .Thickness = 8, .Machine = PressBrakeMachine.Xpert320Name,
+            .Die = data.Dies.First(Function(d) d.Name.Trim() = "V50-60"), .Punch = data.Punches.First(Function(p) p.Name.StartsWith("P10SR-130-R15"))}
+        Dim part = BendCalculator.Calculate(New List(Of BendFlange) From {New BendFlange With {.Length = 120, .BendAngle = 38, .Up = True}, New BendFlange With {.Length = 60}}, DimensionMode.Outer, setup)
+        Dim plan = BendSimulation.FindOrder(part, r15)
+        Expect(plan.Feasible OrElse (BendSimulation.RestsOnAssumptions(plan) AndAlso plan.Failures.All(Function(f) f.Text.Contains("kontuur on vale"))),
+            "R15 vale kontuuriga ei ole keeld: " & plan.Message)
     End Sub
 
     Private Sub Rules()

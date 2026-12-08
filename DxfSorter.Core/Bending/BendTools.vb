@@ -137,7 +137,17 @@ Namespace Bending
         Public Property OpeningRadius As Double
         Public Property OpeningAngle As Double
         Public Property PunchRadius As Double
+        ' Templi kontuuri tipu raadius (kolme madalaima tipupunkti ring); NaN, kui kontuurist ei saa määrata.
+        ' Bystronicu andmetes on mõnel templil teise templi kontuur (P10SR-130-R15 ja -R53 = R20 kuul, P07SR-146 AQR6 = r3).
+        Public Property PunchContourRadius As Double = Double.NaN
         Public Property Machine As BySoftMachineModel
+
+        ' False: kontuuri tipp ei vasta templi raadiusele (üle 0,5 mm) — templi kuju simulatsioonis ei ole usaldusväärne.
+        Public ReadOnly Property PunchContourMatches As Boolean
+            Get
+                Return Double.IsNaN(PunchContourRadius) OrElse Not (PunchRadius > 0) OrElse Math.Abs(PunchContourRadius - PunchRadius) <= 0.5
+            End Get
+        End Property
         Friend Property DieAdapter As SimPoint()
         Friend Property AdapterSegments As SegmentSet
 
@@ -262,13 +272,31 @@ Namespace Bending
             Return tools
         End Function
 
+        ' Templi tipu raadius kontuurist: ring läbi kolme järjestikuse tipupunkti telje paremal pool (x ≥ 0, alates madalaimast).
+        ' NaN, kui punkte on vähe või need on ühel sirgel (terav või lame tipp).
+        Friend Shared Function TipRadius(upper As ToolContour) As Double
+            If upper Is Nothing OrElse upper.Points Is Nothing OrElse upper.Points.Length < 3 Then Return Double.NaN
+            Dim zone = Math.Max(upper.Radius, 1) * 1.5 + 1
+            Dim right = upper.Points.Where(Function(q) q.X >= 0 AndAlso q.Y < zone).OrderBy(Function(q) q.X).
+                GroupBy(Function(q) Math.Round(q.X, 3)).Select(Function(g) g.First()).ToList()
+            If right.Count < 3 Then Return Double.NaN
+            Dim a = right(0), b = right(1), c = right(2)
+            Dim d = 2 * (a.X * (b.Y - c.Y) + b.X * (c.Y - a.Y) + c.X * (a.Y - b.Y))
+            If Math.Abs(d) < 0.000001 Then Return Double.NaN
+            Dim ux = ((a.X * a.X + a.Y * a.Y) * (b.Y - c.Y) + (b.X * b.X + b.Y * b.Y) * (c.Y - a.Y) + (c.X * c.X + c.Y * c.Y) * (a.Y - b.Y)) / d
+            Dim uy = ((a.X * a.X + a.Y * a.Y) * (c.X - b.X) + (b.X * b.X + b.Y * b.Y) * (a.X - c.X) + (c.X * c.X + c.Y * c.Y) * (b.X - a.X)) / d
+            ' Tipu ring peab olema tipu kohal ja telje lähedal; muidu (nt terav tipp nurgaga) raadiust ei ole.
+            If uy <= a.Y OrElse Math.Abs(ux) > 0.25 * (uy - a.Y) + 0.5 Then Return Double.NaN
+            Return Math.Sqrt((a.X - ux) ^ 2 + (a.Y - uy) ^ 2)
+        End Function
+
         Public Shared Function Combine(lower As ToolContour, upper As ToolContour, Optional machine As BySoftMachineModel = Nothing) As BendToolSet
             If lower Is Nothing OrElse upper Is Nothing Then Throw New ArgumentNullException(If(lower Is Nothing, NameOf(lower), NameOf(upper)))
             Dim tools As New BendToolSet With {.Die = lower, .Punch = upper,
                 .OpeningWidth = If(lower.OpeningWidth > 0, lower.OpeningWidth, Math.Max(lower.MaxX - lower.MinX, 1) / 2),
                 .OpeningRadius = If(lower.OpeningRadius > 0, lower.OpeningRadius, 0),
                 .OpeningAngle = If(lower.OpeningAngle > 0 AndAlso lower.OpeningAngle < 180, lower.OpeningAngle, 30),
-                .PunchRadius = If(upper.Radius > 0, upper.Radius, 0)}
+                .PunchRadius = If(upper.Radius > 0, upper.Radius, 0), .PunchContourRadius = TipRadius(upper)}
 
             ' Laud: ülaserv matriitsi kõrguse (Height) võrra allpool; kui Height on kontuuri kehast suurem (H105/H155 = kõrgendus), siis
             ' kõrgendus matriitsi laiusega ja selle all laud.

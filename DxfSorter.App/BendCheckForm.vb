@@ -2190,11 +2190,15 @@ Partial Friend Class BendCheckForm
                 simFraction = 1
             Else
                 If BendSimulation.RestsOnAssumptions(simPlan) Then
-                    simLabel.Text = "Simulatsioon: " & simPlan.Message
+                    Dim punchData = Not simTools.PunchContourMatches AndAlso simPlan.Failures.Any(Function(f) f.Element = SimElement.Punch)
+                    simLabel.Text = If(punchData, "Simulatsioon: templiga kokkupõrget ei saa kontrollida — templi " & setup.Punch.Name.Trim() &
+                        " kontuur tööriistaandmetes ei vasta selle raadiusele. Kontrolli pingis.", "Simulatsioon: " & simPlan.Message)
                     simLabel.ForeColor = Color.DarkOrange
                     simState = SimulationState.NotRun
-                    simNote = If(needsMachineCheck, "Masinafaili ristlõike järgi on võimalik takistus. Võrdle asendit BySoftis.",
-                        "Simulatsioon peatus oletusliku tala, laua või tagapiirde mõõdu juures.")
+                    simNote = If(Not simTools.PunchContourMatches AndAlso simPlan.Failures.Any(Function(f) f.Element = SimElement.Punch),
+                        "Templi " & setup.Punch.Name.Trim() & " kontuur tööriistaandmetes ei vasta templi raadiusele: templiga kokkupõrget ei saa kontrollida. Kontrolli pingis.",
+                        If(needsMachineCheck, "Masinafaili ristlõike järgi on võimalik takistus. Võrdle asendit BySoftis.",
+                        "Simulatsioon peatus oletusliku tala, laua või tagapiirde mõõdu juures."))
                 Else
                     simLabel.Text = "Simulatsioon: " & simPlan.Message
                     simLabel.ForeColor = Color.Firebrick

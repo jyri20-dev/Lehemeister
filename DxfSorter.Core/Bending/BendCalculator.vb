@@ -546,7 +546,7 @@ Namespace Bending
                     tableValue = New BendValue With {.Deduction = base.Deduction, .Source = base.Source, .Detail = base.Detail, .TableSet = tableSet}
                 ElseIf press IsNot Nothing Then
                     tableValue = New BendValue With {.Deduction = press.Deduction, .Source = BendSource.PressTable,
-                        .Detail = setup.Machine & " · " & press.ToString() & " · " & Fmt(beta) & "°"}
+                        .Detail = If(String.IsNullOrWhiteSpace(setup.Machine), PressBrakeMachine.Xpert320Name, setup.Machine) & " · " & press.ToString() & " · " & Fmt(beta) & "°"}
                 Else
                     Dim label = "Paine " & (i + 1).ToString(CultureInfo.InvariantCulture)
                     Dim exactRow = False
@@ -618,7 +618,9 @@ Namespace Bending
             If usesVerified Then
                 Dim worst = Enumerable.Range(0, n).OrderByDescending(Function(i) Math.Abs(bends(i).Deduction - tableValues(i).Deduction)).First()
                 If Math.Abs(bends(worst).Deduction - tableValues(worst).Deduction) > 0.3 Then result.Warnings.Add("Kinnitus erineb tabelist " & Fmt(bends(worst).Deduction - tableValues(worst).Deduction) & " mm painde kohta (" & SourceText(tableValues(worst).Source) & " " & Fmt(tableValues(worst).Deduction) & ").")
-            ElseIf base.Source <> BendSource.Formula OrElse bends.Any(Function(b) b.Source = BendSource.Formula) Then
+            ElseIf (base.Source <> BendSource.Formula OrElse bends.Any(Function(b) b.Source = BendSource.Formula)) AndAlso
+                Not bends.All(Function(b) b.Source = BendSource.PressTable) Then
+                ' Kõik painded pingi tabelist (nt Xpert 320 mõõdetud 38° rida): 90° BySofti alusrea hoiatused ei puuduta tulemust.
                 result.Warnings.AddRange(tableWarnings)
             End If
             result.Warnings.AddRange(angleWarnings.Distinct())

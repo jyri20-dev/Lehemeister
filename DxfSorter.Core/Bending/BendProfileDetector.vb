@@ -76,6 +76,10 @@ Namespace Bending
             Return Math.Abs(ax - bx) <= PointTolerance AndAlso Math.Abs(ay - by) <= PointTolerance
         End Function
 
+        Private Function NearWithin(ax As Double, ay As Double, bx As Double, by As Double, tolerance As Double) As Boolean
+            Return Math.Abs(ax - bx) <= tolerance AndAlso Math.Abs(ay - by) <= tolerance
+        End Function
+
         Private Function AngleGap(a As Double, b As Double) As Double
             Dim d = (a - b) Mod (2 * Math.PI)
             If d > Math.PI Then d -= 2 * Math.PI
@@ -149,9 +153,12 @@ Namespace Bending
                     Dim outerLength = Travel(lines, outerPoint.X, outerPoint.Y, dx, dy, ox, oy)
                     bend.Flat(side) = Math.Max(innerLength, outerLength)
                     Dim gap = Math.Sqrt((ix - ox) ^ 2 + (iy - oy) ^ 2), sheet = bend.Outer.R - bend.Inner.R
+                    ' PDF-is võib otsalõike joon olla joone paksuse võrra (töökoja PDF: 0,1 mm t8 juures) pindade otstest eemal:
+                    ' otsalõike lubatud nihe on 5 % lehe paksusest (vähemalt punkti tolerants), mõõtkavast sõltumata.
+                    Dim capTolerance = Math.Max(PointTolerance, 0.05 * sheet)
                     bend.SquareEnd(side) = Math.Abs(innerLength - outerLength) <= 0.05 AndAlso Math.Abs(gap - sheet) <= 0.05 AndAlso
-                        (Not requireClosedEnds OrElse lines.Any(Function(line) (Near(line.X1, line.Y1, ix, iy) AndAlso Near(line.X2, line.Y2, ox, oy)) OrElse
-                            (Near(line.X2, line.Y2, ix, iy) AndAlso Near(line.X1, line.Y1, ox, oy))))
+                        (Not requireClosedEnds OrElse lines.Any(Function(line) (NearWithin(line.X1, line.Y1, ix, iy, capTolerance) AndAlso NearWithin(line.X2, line.Y2, ox, oy, capTolerance)) OrElse
+                            (NearWithin(line.X2, line.Y2, ix, iy, capTolerance) AndAlso NearWithin(line.X1, line.Y1, ox, oy, capTolerance))))
                     For Each other In bends
                         If other Is bend Then Continue For
                         For otherSide = 0 To 1

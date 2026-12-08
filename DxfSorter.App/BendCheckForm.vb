@@ -1522,8 +1522,10 @@ Partial Friend Class BendCheckForm
             OpenTray(profile, Path.GetFileNameWithoutExtension(fileName), confirmReplacement:=False)
             Return
         End If
-        ' Tööriistad enne välismõõtude hindamist: mahaarvamine sõltub paarist.
+        ' Materjal ja tööriistad enne välismõõtude hindamist: mahaarvamine sõltub neist.
+        Dim materialNote = AutoSelectMaterial(fileName, Thickness())
         Dim toolNote = AutoSelectShopTools(profile.StripWidths, profile.Width, fileName)
+        If materialNote <> "" Then toolNote = materialNote & If(toolNote = "", "", Environment.NewLine & toolNote)
         Dim setup = CurrentSetupFromInputs()
         Dim outerLengths = OuterLengthsFromFlat(profile.StripWidths, setup)
         If profile.Width < CDbl(partWidthBox.Minimum) OrElse profile.Width > CDbl(partWidthBox.Maximum) Then
@@ -1616,6 +1618,8 @@ Partial Friend Class BendCheckForm
         ShowView("3d", viewSideButton)
         canvas3D.SetView(0, 0)
         RecalculateNow()
+        Dim materialNote = AutoSelectMaterial(fileName, Math.Round(profile.Thickness, 2))
+        If materialNote <> "" Then stepLabel.Text &= Environment.NewLine & materialNote
         AutoSelectToolsForRadius(profile.InnerRadii, fileName)
     End Sub
 
@@ -1768,6 +1772,8 @@ Partial Friend Class BendCheckForm
                 problems.Add("STEP-profiil: lahtilaotust ei tekkinud (" & summaryVerdict.Text & ").")
             ElseIf Not stepLabel.Text.Contains("Tööriistad valiti joonise siseraadiuse") Then
                 problems.Add("STEP-profiil: tööriistu ei valitud mudeli siseraadiuse järgi (" & stepLabel.Text & ").")
+            ElseIf File.Exists(Path.ChangeExtension(stepFile, ".pdf")) AndAlso (SelectedMaterial()?.Name <> "1.4301" OrElse Not stepLabel.Text.Contains("AISI304 → 1.4301")) Then
+                problems.Add("STEP-profiil: materjali ei valitud joonise PDF-i järgi (" & SelectedMaterial()?.Name & "; " & stepLabel.Text & ").")
             ElseIf flatCanvas.MarkedHoleCount <> stepShop.HoleIssues.Select(Function(issue) issue.HoleIndex).Distinct().Count() OrElse
                 stepShop.HoleIssues.Any(Function(issue) Not warningLabel.Text.Contains(issue.Message)) Then
                 problems.Add("STEP-profiil: paindele liiga lähedal olevad avad ei ole laotusel ega hoiatustes näha.")
@@ -1962,6 +1968,8 @@ Partial Friend Class BendCheckForm
             SetInputMode("step")
             dirty = False
             RecalculateNow()
+            Dim materialNote = AutoSelectMaterial(fileName, Math.Round(model.Thickness, 2))
+            If materialNote <> "" Then stepLabel.Text &= Environment.NewLine & materialNote
             ' Valtsitud osad painutatakse sammudena; tööriista raadius tuleb tavalistest painetest.
             AutoSelectToolsForRadius(model.Bends.Where(Function(b) Not b.IsRolled).Select(Function(b) b.InnerRadius), fileName)
         Catch ex As SheetMetalException

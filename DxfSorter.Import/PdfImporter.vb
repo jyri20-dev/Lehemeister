@@ -30,6 +30,21 @@ Public Module PdfImporter
         End Using
     End Function
 
+    ''' <summary>Lehtede sõnad (ja märkused) ühe tekstina, nt nurgatempli materjali lugemiseks. Esimesed maxPages lehte.</summary>
+    Public Function PlainText(path As String, Optional maxPages As Integer = 3) As String
+        Using document = PdfDocument.Open(path)
+            Dim parts As New List(Of String)
+            For number = 1 To Math.Min(maxPages, document.NumberOfPages)
+                Dim page = document.GetPage(number)
+                parts.AddRange(page.GetWords().Select(Function(word) word.Text))
+                For Each annotation In page.ExperimentalAccess.GetAnnotations()
+                    If Not String.IsNullOrWhiteSpace(annotation.Content) Then parts.Add(annotation.Content)
+                Next
+            Next
+            Return String.Join(" ", parts)
+        End Using
+    End Function
+
     Public Function Import(path As String, options As PdfImportOptions) As VectorDrawing
         Using document = PdfDocument.Open(path)
             If options.Page < 1 OrElse options.Page > document.NumberOfPages Then Throw New ArgumentException($"PDF-is on {document.NumberOfPages} lehte, küsiti lehte {options.Page}.")

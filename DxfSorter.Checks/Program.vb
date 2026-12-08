@@ -11,6 +11,8 @@ Module Program
         If args.Length = 2 AndAlso args(0) = "--step-sample" Then
             ' Sünteetiline STEP Painde kontrolli akna suitsutesti jaoks.
             StepRegression.WriteSample(args(1))
+            ' Sama nimega joonise PDF materjaliga: aken peab materjali selle järgi valima.
+            GeometrySourceRegression.WriteTextPdf(Path.ChangeExtension(args(1), ".pdf"), "Materjal: AISI 304  t=2")
             Console.WriteLine("PASS: STEP-näidis kirjutatud: " & args(1))
             Return
         End If
@@ -84,6 +86,7 @@ Module Program
         VerifiedDiscrepancyRegression.Run()
         FlatDxfProfileRegression.Run()
         FlatHoleCheckRegression.Run()
+        DrawingMaterialRegression.Run()
         BendSimulationRegression.Run()
         BendSimulationRegression.Run()
         StepRegression.Run()

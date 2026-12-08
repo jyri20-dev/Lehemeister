@@ -73,8 +73,27 @@ Module Program
                         bendWindow.Close()
                     End Using
                 Next
+                ' Painde kontroll põhiakna sees: eraldi akent ei teki ja "← Tagasi" annab põhiaknale teada.
+                Using host As New Form With {.Size = New Size(1200, 820), .StartPosition = FormStartPosition.CenterScreen, .Text = "Põhiaken"}
+                    Dim inside As New BendCheckForm()
+                    Dim backCount = 0
+                    AddHandler inside.BackRequested, Sub() backCount += 1
+                    inside.UseEmbedded()
+                    host.Controls.Add(inside)
+                    inside.Show()
+                    host.Show()
+                    Application.DoEvents()
+                    Dim backButton = TryCast(inside.MainMenuStrip.Items(0), ToolStripButton)
+                    If inside.TopLevel OrElse Not inside.Visible Then failures.Add("Põhiakna sees: painde kontroll ei ole põhiakna sisse pandud")
+                    If backButton Is Nothing OrElse Not backButton.Available Then failures.Add("Põhiakna sees: nuppu '← Tagasi' ei ole")
+                    If backButton IsNot Nothing Then backButton.PerformClick()
+                    Application.DoEvents()
+                    If backCount <> 1 Then failures.Add("Põhiakna sees: '← Tagasi' ei andnud põhiaknale teada")
+                    host.Close()
+                End Using
                 If failures.Count > 0 Then Throw New InvalidOperationException(String.Join(Environment.NewLine, failures))
                 File.WriteAllText(Path.Combine(args(1), "bend-ui-smoke-pass.txt"), "PASS: Painde kontrolli aken tekstisuurusega 100/125/150/200 %: sisend, piirangud, STEP/DXF-import, painde valik laotuselt, Tab, Shift+Tab, Esc, abitekstid ja kitsas aken." &
+                    Environment.NewLine & "PASS: Painde kontroll avaneb põhiakna sees ja '← Tagasi' viib tagasi." &
                     If(args.Length = 5, Environment.NewLine & "PASS: PDF-i külgvaade, laotuse kontuur ja paindejooned Painutuse aknas.", ""))
                 Environment.ExitCode = 0
                 Return
@@ -127,9 +146,14 @@ Public Class MainForm
     Private ReadOnly bendButton As New Button With {.Text = "Painutus", .AutoSize = True}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
+    ' Painde kontroll avaneb põhiakna sees, mitte eraldi aknas: vaated vahetuvad selles paneelis ja "← Tagasi" toob CAD-vaate tagasi.
+    Private ReadOnly viewHost As New Panel With {.Dock = DockStyle.Fill}
+    Private extractorView As Control
+    Private bendView As BendCheckForm
+    Private baseTitle As String = ""
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.12.10" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.12.11" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
@@ -189,11 +213,16 @@ Public Class MainForm
         content.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         content.Controls.Add(AppTheme.Header("Eralda detailid", "Ava joonis, vali failinimed ja salvesta detailid paksuse järgi kaustadesse."), 0, 0)
         content.Controls.Add(layout, 0, 1)
+        extractorView = content
+        viewHost.Controls.Add(content)
         workspace.Controls.Add(navigation, 0, 0)
-        workspace.Controls.Add(content, 1, 0)
+        workspace.Controls.Add(viewHost, 1, 0)
         Controls.Add(workspace)
         AppTheme.Apply(Me)
-        AddHandler dxfButton.Click, Sub() grid.Focus()
+        AddHandler dxfButton.Click, Sub()
+                                        ShowExtractorView()
+                                        grid.Focus()
+                                    End Sub
         AddHandler open.Click, AddressOf LoadDrawing
         AddHandler browse.Click, Sub()
                                      Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust, kuhu luua paksuse järgi alamkaustad", .UseDescriptionForTitle = True}
@@ -201,12 +230,7 @@ Public Class MainForm
                                      End Using
                                  End Sub
         AddHandler save.Click, AddressOf SaveDrawing
-        AddHandler bendButton.Click, Sub()
-                                         If busy Then Return
-                                         Using window As New BendCheckForm()
-                                             window.ShowDialog(Me)
-                                         End Using
-                                     End Sub
+        AddHandler bendButton.Click, Sub() ShowBendView()
         AddHandler cleanerButton.Click, Sub()
                                             If busy Then Return
                                             Using window As New DrawingCleanerForm()
@@ -214,10 +238,42 @@ Public Class MainForm
                                             End Using
                                         End Sub
         AddHandler FormClosing, Sub(sender, e)
-                                    If busy AndAlso e.CloseReason = CloseReason.UserClosing Then
-                                        e.Cancel = True
-                                    End If
+                                    If e.CloseReason <> CloseReason.UserClosing Then Return
+                                    If busy OrElse (bendView IsNot Nothing AndAlso Not bendView.ConfirmClose()) Then e.Cancel = True
                                 End Sub
+    End Sub
+
+    ' Painde kontroll samas aknas: esimesel korral luuakse vaade, edaspidi tuleb sama vaade koos sisestatud mõõtudega tagasi.
+    Private Sub ShowBendView()
+        If busy Then Return
+        If bendView Is Nothing Then
+            Dim view As New BendCheckForm()
+            AddHandler view.BackRequested, Sub() ShowExtractorView()
+            view.UseEmbedded()
+            viewHost.Controls.Add(view)
+            bendView = view
+            view.Show()
+        End If
+        ' Painde kontrolli vaade vajab rohkem ruumi kui detailide eraldamine; väiksem aken suurendatakse ekraani piires.
+        Dim room = Screen.FromControl(Me).WorkingArea
+        If WindowState = FormWindowState.Normal Then
+            Size = New Size(Math.Max(Width, Math.Min(1340, room.Width)), Math.Max(Height, Math.Min(880, room.Height)))
+        End If
+        If baseTitle = "" Then baseTitle = Text
+        Text = baseTitle & " — Painde kontroll"
+        extractorView.Visible = False
+        bendView.Visible = True
+        bendView.BringToFront()
+        bendView.Focus()
+        Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=painde kontroll", "", "state_changed")
+    End Sub
+
+    Private Sub ShowExtractorView()
+        If baseTitle <> "" Then Text = baseTitle
+        If bendView IsNot Nothing Then bendView.Visible = False
+        extractorView.Visible = True
+        extractorView.BringToFront()
+        Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=eralda detailid", source.Text, "state_changed")
     End Sub
     Private Sub SetBusy(value As Boolean)
         busy = value

@@ -10,6 +10,7 @@
 - 1.12.7: Xpert 150 pingi enda 90° tabel `DxfSorter.Core/Bending/Press/xpert150_90.csv` (`Bending/PressTable.vb`, allikas `BendSource.PressTable`): ainult BySoftist erinevad ja BySoftis puuduvad read; kehtib ainult pingil Xpert 150 täpse võtmega, kinnitused on eespool.
 - Painde kontrolli DXF-sisend käib `Bending/BendDxf.vb` kaudu: R10–R14 (AC1006–AC1014) ASCII DXF loetakse seal (LINE, ARC, CIRCLE, LWPOLYLINE, 2D POLYLINE), uuem netDxf-iga. `strict:=True` (pinnalaotus, karp) annab toetamata objektile versiooni ja objekti nimega teate, `strict:=False` (külgvaade) jätab selle vahele. Kontroll `FlatDxfProfileRegression.VerifyLegacyVersions`.
 - Automaatne tööriistavalik (kasutaja otsus 08.12.2026, `BendCheckForm.AutoTools.vb`): STEP-i ja külgvaate (DXF/DWG/PDF) avamisel valitakse siseraadiusele lähim pingil läbiv paar (`FindToolsForRadius`), lahtilaotuse DXF-ile (raadiust pole) `BendAdvisor.Suggest` esimene ehk töökoja tavaline paar. Lõike-DXF salvestatakse endiselt nupust, automaatselt ei salvestata.
+- Lõikefaili kontroll, 1. etapp (kasutaja otsus 08.12.2026): `Step/FlatHoleCheck.vb` — ava, mille serv on paindejoonele lähemal kui max(V/2, 2t + r), on hoiatus (`StepShopResult.HoleIssues`, laotusel punane), mitte keeld. `StepFlatExport` võrdleb kirjutatud DXF-i tippe, kaari, avasid ja paindejooni arvutatuga (0,001 mm). 2. etapp (PDF-i mõõtude võrdlus AI-ga) ootab kasutaja otsust jooniste API-sse saatmise kohta.
 - Andmefaili (`.dxf.json`) skeemi muutmisel tõsta `PartSidecar.SchemaVersion`-it ja uuenda `DxfSorter.Checks/verify_sidecars.py`.
 
 ## Üldine

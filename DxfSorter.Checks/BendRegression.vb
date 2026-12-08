@@ -627,7 +627,8 @@ Friend Module BendRegression
         Dim partialCheck = BendStatus.Decide(True, Nothing, SimulationState.NotRun, "Xpert 150 kokkupõrkemudel puudub.", machineCheckComplete:=False)
         Expect(partialCheck.State = BendCheckState.Incomplete AndAlso partialCheck.SimulationMissing AndAlso partialCheck.Detail.Contains("Xpert 150"), "Olek: osaline pingi kontroll")
         Dim noSim = BendStatus.Decide(True, Nothing, SimulationState.NotRun, "kuni 10 painet.")
-        Expect(noSim.State = BendCheckState.Passed AndAlso noSim.SimulationMissing AndAlso noSim.Title.Contains("simulatsioonita") AndAlso noSim.Detail.Contains("kuni 10 painet") AndAlso Not noSim.Detail.Contains(".."), "Olek: simulatsioon puudub: " & noSim.ToString())
+        Expect(noSim.State = BendCheckState.Incomplete AndAlso noSim.SimulationMissing AndAlso noSim.Icon = "⚠" AndAlso
+            noSim.Detail.Contains("kuni 10 painet"), "Olek: simulatsioon puudub: " & noSim.ToString())
         Dim alternativeCheck = BendStatus.WithAlternative("V50", "P05", False)
         Expect(alternativeCheck.State = BendCheckState.Alternative AndAlso alternativeCheck.Detail.Contains("(V50 / P05)") AndAlso
             alternativeCheck.Detail.Contains("kontroll osaline"), "Olek: teised tööriistad, osaline kontroll")

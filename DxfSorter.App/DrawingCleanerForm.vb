@@ -40,35 +40,40 @@ Public Class DrawingCleanerForm
         MinimumSize = New Size(1000, 750)
         StartPosition = FormStartPosition.CenterParent
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 7, .Padding = New Padding(20)}
-        For Each rowHeight In {90, 85, 170, 38}
-            layout.RowStyles.Add(New RowStyle(SizeType.Absolute, rowHeight))
-        Next
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 182))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 52))
-        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 95))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 82))
         layout.Controls.Add(AppTheme.Header("Jooniste puhastaja", "Vali puhastusreeglid, kontrolli eemaldatavaid objekte ja salvesta uus koopia."), 0, 0)
-        Dim input As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 2}
+        Dim input As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 3, .RowCount = 2,
+            .Padding = New Padding(12, 8, 12, 8), .Tag = "card"}
         input.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 180))
         input.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         input.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 150))
         input.Controls.Add(selectFiles, 0, 0)
-        Dim fileNote As New Label With {.Text = "Algfailid säilivad. Puhastatakse joonise mudeliruumi.", .AutoSize = True, .Dock = DockStyle.Fill}
+        Dim fileNote As New Label With {.Text = "Puhastatakse joonise mudeliruumi. Tulemus salvestatakse uude DXF-faili.",
+            .AutoSize = True, .Anchor = AnchorStyles.Left, .Tag = "muted"}
         input.Controls.Add(fileNote, 1, 0)
         input.SetColumnSpan(fileNote, 2)
-        input.Controls.Add(New Label With {.Text = "Tulemuste kaust", .AutoSize = True}, 0, 1)
+        input.Controls.Add(New Label With {.Text = "Tulemuste kaust", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 1)
+        destination.Anchor = AnchorStyles.Left Or AnchorStyles.Right
         input.Controls.Add(destination, 1, 1)
         input.Controls.Add(selectFolder, 2, 1)
         layout.Controls.Add(input, 0, 1)
-        Dim settings As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2}
+        Dim settings As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .Padding = New Padding(12, 8, 12, 8), .Tag = "card"}
         settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 55))
         settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 45))
-        Dim options As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Padding = New Padding(8)}
+        Dim options As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
+        options.Controls.Add(New Label With {.Text = "Eemaldatavad objektid", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold)})
         options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption})
         settings.Controls.Add(options, 0, 0)
         Dim layerPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 2}
         layerPanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 28))
         layerPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        layerPanel.Controls.Add(New Label With {.Text = "Eemaldatavad kihid (linnuke = eemalda)", .AutoSize = True}, 0, 0)
+        layerPanel.Controls.Add(New Label With {.Text = "Eemaldatavad kihid", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold)}, 0, 0)
         layerPanel.Controls.Add(layers, 0, 1)
         settings.Controls.Add(layerPanel, 1, 0)
         layout.Controls.Add(settings, 0, 2)
@@ -78,7 +83,7 @@ Public Class DrawingCleanerForm
         Next
         grid.Columns(0).FillWeight = 250
         layout.Controls.Add(grid, 0, 4)
-        Dim actions As New FlowLayoutPanel With {.Dock = DockStyle.Fill}
+        Dim actions As New FlowLayoutPanel With {.Anchor = AnchorStyles.Right, .AutoSize = True, .WrapContents = False}
         actions.Controls.AddRange(New Control() {analyzeButton, previewButton, exportButton})
         layout.Controls.Add(actions, 0, 5)
         layout.Controls.Add(status, 0, 6)

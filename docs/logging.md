@@ -17,7 +17,7 @@ Akende tegevuslogi sisaldab avamist, aktiveerimist, sulgemiskatseid, sulgemist, 
 
 Koondarvud kasutavad viimase seitsme ööpäeva JSONL-sündmuste ajatempleid. Algsete tekstilogide terviklikud koopiad võivad sisaldada ka varasemat konteksti, eriti eri käivitusi koondav `error.log`. Vanade versioonide tekstilogid lisatakse ZIP-i, kuid nende sündmused ei sisaldu JSONL-koondarvudes. Pooleli kirjutatud JSONL-rida säilib algses logis ja märgitakse kogumisprobleemina.
 
-Soovi korral saab sama raporti luua ilma aknata käsuga `DxfSorter.App.exe --diagnostics-report "C:\Raportid\uus-raport.zip"`. Väljund peab olema uus fail; eduka töö väljumiskood on 0. See võimaldab hiljem ühendada raporti näiteks Windowsi Task Scheduleriga; programm ei seadista ajastatud ülesannet ise.
+Soovi korral saab sama raporti luua ilma aknata käsuga `Lehemeister.exe --diagnostics-report "C:\Raportid\uus-raport.zip"`. Väljund peab olema uus fail; eduka töö väljumiskood on 0. See võimaldab hiljem ühendada raporti näiteks Windowsi Task Scheduleriga; programm ei seadista ajastatud ülesannet ise.
 
 Tööetapid saavad tunnuse, alguse ja lõpu koos kestusega millisekundites. **VALMIS** tähendab, et toiming kinnitas õnnestumise; **LÕPP EDUKUSE KINNITUSETA** tähendab katkestust või viga. Mootorite käsurea argumendid, väljumiskood ja mõlemad väljundvood (`STDOUT`, `STDERR`) salvestatakse ka eduka teisenduse korral. Puhastaja salvestab iga vigase faili täieliku veajälje ja jätkab teiste failidega. Tavapärane sulgemine lisab väljumiskoodi; sunnitud protsessi lõpetamisel ei saa sulgemiskirjet garanteerida.
 

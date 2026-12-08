@@ -2,7 +2,7 @@ Imports System.Drawing
 Imports System.Windows.Forms
 
 Friend Module AppTheme
-    Friend Const ProductName As String = "JV"
+    Friend Const ProductName As String = "Helper"
     Private ReadOnly DrawingIcon As Icon = LoadIcon()
     Private ReadOnly BrandMark As Bitmap = DrawingIcon?.ToBitmap()
     Private ReadOnly Background As Color = Color.FromArgb(234, 240, 246)
@@ -18,7 +18,7 @@ Friend Module AppTheme
     Private ReadOnly HeaderText As Color = Color.FromArgb(229, 239, 248)
 
     Private Function LoadIcon() As Icon
-        Using stream = GetType(MainForm).Assembly.GetManifestResourceStream("JV.ico")
+        Using stream = GetType(MainForm).Assembly.GetManifestResourceStream("Helper.ico")
             If stream Is Nothing Then Return Nothing
             Using resourceIcon As New Icon(stream, 64, 64)
                 Return DirectCast(resourceIcon.Clone(), Icon)
@@ -27,9 +27,15 @@ Friend Module AppTheme
     End Function
 
     Public Function WorkspaceBrand() As Control
-        If BrandMark Is Nothing Then Return New Label With {.Text = ProductName, .AutoSize = True}
-        Return New PictureBox With {.Image = BrandMark, .Size = New Size(48, 48), .SizeMode = PictureBoxSizeMode.Zoom,
-            .AccessibleName = ProductName, .Margin = New Padding(0, 0, 24, 0), .Anchor = AnchorStyles.Left}
+        Dim panel As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
+            .Margin = New Padding(0, 0, 24, 0), .Anchor = AnchorStyles.Left}
+        If BrandMark IsNot Nothing Then
+            panel.Controls.Add(New PictureBox With {.Image = BrandMark, .Size = New Size(46, 46), .SizeMode = PictureBoxSizeMode.Zoom,
+                .Margin = New Padding(0, 0, 9, 0), .Anchor = AnchorStyles.Left})
+        End If
+        panel.Controls.Add(New Label With {.Text = ProductName, .AutoSize = True, .Font = New Font("Segoe UI", 19, FontStyle.Bold),
+            .Margin = Padding.Empty, .Anchor = AnchorStyles.Left})
+        Return panel
     End Function
 
     Public Function Header(title As String, subtitle As String) As Control

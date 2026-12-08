@@ -6,17 +6,17 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>DxfSorter.App</RootNamespace>
     <StartupObject>DxfSorter.App.Program</StartupObject>
-    <AssemblyName>JV</AssemblyName>
-    <AssemblyTitle>JV</AssemblyTitle>
-    <Product>JV</Product>
+    <AssemblyName>Helper</AssemblyName>
+    <AssemblyTitle>Helper</AssemblyTitle>
+    <Product>Helper</Product>
     <OptionStrict>On</OptionStrict>
     <Version>1.12.13</Version>
-    <ApplicationIcon>Assets/jv.ico</ApplicationIcon>
+    <ApplicationIcon>Assets/helper.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DxfSorter.Core/DxfSorter.Core.vbproj" />
     <ProjectReference Include="../DxfSorter.Import/DxfSorter.Import.vbproj" />
-    <EmbeddedResource Include="Assets/jv.ico" LogicalName="JV.ico" />
+    <EmbeddedResource Include="Assets/helper.ico" LogicalName="Helper.ico" />
   </ItemGroup>
 </Project>

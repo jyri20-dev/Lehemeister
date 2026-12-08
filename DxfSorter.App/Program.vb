@@ -290,7 +290,7 @@ Public Class MainForm
             Size = New Size(Math.Min(area.Width, 1480), Math.Min(area.Height, 900))
             Location = New Point(area.Left + (area.Width - Width) \ 2, area.Top + (area.Height - Height) \ 2)
             Application.DoEvents()
-            SavePreview(Path.Combine(folder, "jv-toolaud.png"))
+            SavePreview(Path.Combine(folder, "helper-toolaud.png"))
             ShowBendView()
             Application.DoEvents()
             bendView.RecalculateNow()

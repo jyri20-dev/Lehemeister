@@ -101,7 +101,7 @@ Public NotInheritable Class DiagnosticReport
                     }
                     WriteEntry(archive, "arendusraport.json", JsonSerializer.Serialize(summary, New JsonSerializerOptions(DiagnosticSessionLog.JsonOptions) With {.WriteIndented = True}))
                     Dim text As New StringBuilder
-                    text.AppendLine("JV — arendusraport")
+                    text.AppendLine("Helper — arendusraport")
                     text.AppendLine("Ajavahemik (UTC): " & since.ToString("O") & " kuni " & until.ToString("O"))
                     text.AppendLine($"Käivitusi: {summary.session_count}; sündmusi: {events.Count}; vigu: {errors.Count}; hoiatusi: {warnings.Count}; vigadega faile: {summary.affected_file_count}.")
                     text.AppendLine("Versioonid: " & String.Join(", ", events.Select(Function(e) e.Version).Distinct()))

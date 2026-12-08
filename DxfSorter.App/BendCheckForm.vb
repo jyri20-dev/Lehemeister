@@ -1517,11 +1517,13 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub LoadFlatDxf(fileName As String, profile As FlatDxfProfile)
-        Dim setup = CurrentSetupFromInputs()
         If profile.IsTray Then
             OpenTray(profile, Path.GetFileNameWithoutExtension(fileName), confirmReplacement:=False)
             Return
         End If
+        ' Tööriistad enne välismõõtude hindamist: mahaarvamine sõltub paarist.
+        Dim toolNote = AutoSelectShopTools(profile.StripWidths, profile.Width, fileName)
+        Dim setup = CurrentSetupFromInputs()
         Dim outerLengths = OuterLengthsFromFlat(profile.StripWidths, setup)
         If profile.Width < CDbl(partWidthBox.Minimum) OrElse profile.Width > CDbl(partWidthBox.Maximum) Then
             Throw New InvalidDataException("DXF-i paindejoone pikkus " & Fmt(profile.Width) & " mm ei mahu sisestusvälja vahemikku.")
@@ -1544,7 +1546,8 @@ Partial Friend Class BendCheckForm
         stepLabel.Text = source & " · " & Fmt(profile.FlatLength) & " × " & Fmt(profile.Width) & " mm · " &
             profile.BendPositions.Length.ToString() & " paindejoont." &
             If(profile.AssumedMillimeters, " DXF-is puudus ühik, kasutatud on millimeetreid.", "") & Environment.NewLine &
-            "Välismõõdud on hinnatud valitud materjali, paksuse ja tööriistade järgi. Algväärtus on 90° üles. Muuda tabelis nurka, suunda või mõõtu."
+            "Välismõõdud on hinnatud valitud materjali, paksuse ja tööriistade järgi. Algväärtus on 90° üles. Muuda tabelis nurka, suunda või mõõtu." &
+            If(toolNote = "", "", Environment.NewLine & toolNote)
         SetInputMode("flat-dxf")
         ShowView("3d", view3dButton)
         canvas3D.SetView(-35, 25)
@@ -1612,6 +1615,7 @@ Partial Friend Class BendCheckForm
         ShowView("3d", viewSideButton)
         canvas3D.SetView(0, 0)
         RecalculateNow()
+        AutoSelectToolsForRadius(profile.InnerRadii, fileName)
     End Sub
 
     ' Mitu erinevat profiili joonisel: kasutaja valib.
@@ -1952,6 +1956,8 @@ Partial Friend Class BendCheckForm
             SetInputMode("step")
             dirty = False
             RecalculateNow()
+            ' Valtsitud osad painutatakse sammudena; tööriista raadius tuleb tavalistest painetest.
+            AutoSelectToolsForRadius(model.Bends.Where(Function(b) Not b.IsRolled).Select(Function(b) b.InnerRadius), fileName)
         Catch ex As SheetMetalException
             If replaced Then CloseStep()
             MessageBox.Show(Me, "Seda STEP-faili ei saa lehtmetallina lahti laotada:" & Environment.NewLine & ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)

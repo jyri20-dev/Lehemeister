@@ -973,6 +973,11 @@ Friend Module BendRegression
             Dim r90 = BendCalculator.Calculate(Flanges(50, 90, 100), DimensionMode.Outer, s90)
             Expect(r90.Bends(0).Source <> BendSource.PressTable AndAlso Math.Abs(r90.Bends(0).Deduction - 15.1) < 0.05,
                 "S355MC t8 V80 r10 Xpert 320 = 15,1: " & r90.Bends(0).Source.ToString() & " " & r90.Bends(0).Deduction)
+            ' Joonise avamisel: t8 r10 → painutajate reegli V80 + R10 (töökoja sagedasem V50 annaks täpse r10, aga painutaja võtab V80).
+            Dim s355 = data.Material("S355MC")
+            Dim firstChoice = BendAdvisor.RadiusChoices(data, s355, 8, 10, Nothing, Nothing, PressBrakeMachine.Xpert320Name, fromDrawing:=True).FirstOrDefault()
+            Expect(firstChoice IsNot Nothing AndAlso Near(firstChoice.Die.OpeningWidth, 80) AndAlso Near(firstChoice.Punch.Radius, 10) AndAlso firstChoice.RuleOpening,
+                "Joonise t8 r10 tööriistad V80 + R10: " & If(firstChoice Is Nothing, "puudub", firstChoice.Die.Name & " + " & firstChoice.Punch.Name))
 
             ' Salvestatud seadistus 1.12.9-st: eemaldatud mõõdetud read kustutatakse lugemisel; käsitsi muudetud ja BySofti lähterida jäävad.
             Dim oldFolder = Path.Combine(folder, "press-old-320")

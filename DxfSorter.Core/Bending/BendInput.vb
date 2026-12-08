@@ -167,6 +167,8 @@ Namespace Bending
         Public Property ShopPairShare As Double
         ' True: valitud pingi tabelis on selle paari pingis mõõdetud või käsitsi sisestatud rida (materjal, t, nurk).
         Public Property Measured As Boolean
+        ' True: matriits on painutajate reegli optimaalne V ja raadius on joonise omast kuni t/2 (joonise avamisel).
+        Public Property RuleOpening As Boolean
     End Class
 
     ' Sobivad matriitsi ja templi paarid valitud pingi ja Bystronicu tööriista piirangute ning
@@ -307,13 +309,20 @@ Namespace Bending
             ' Joonise avamisel (fromDrawing) on eelmise töö tööriist juhuslik: seda ei eelistata. Painutaja valik (S355 t8 võrdlus 08.12.2026):
             ' pingis mõõdetud paar (pingi tabeli rida liigiga "mõõdetud" või käsitsi sisestatud), kui selle siseraadius on joonise omast kuni t/2,
             ' sest selle pinnalaotus on teada; muidu lähim raadius, sama raadiuse korral töökoja tavalisem matriits ja joonise raadiusele lähim tempel.
+            ' Painutajate reegli optimaalne V (painutus_reeglid.csv, tüüp V; t8 → V80, kasutaja otsus 08.12.2026): kui selle matriitsiga paar annab
+            ' joonise raadiusest kuni t/2 erineva siseraadiuse ja templi raadius on joonise omast kuni t/2, valitakse see enne täpsemat raadiust
+            ' teise matriitsiga (076152: V80 + R10 nagu operaatoril, mitte V50 + R10).
             If fromDrawing Then
+                Dim ruleOptimal = If(limits.HasValue, limits.GetValueOrDefault().Optimal, 0.0)
                 For Each choice In found
                     Dim row = PressTable.Find(machine, material.Name, thickness, choice.Die.OpeningWidth, choice.Die.OpeningRadius, choice.Punch.Radius, bendAngle)
                     choice.Measured = row IsNot Nothing AndAlso (row.IsCustom OrElse String.Equals(row.Kind, PressTable.MeasuredKind, StringComparison.OrdinalIgnoreCase))
+                    choice.RuleOpening = ruleOptimal > 0 AndAlso BystronicData.Same(choice.Die.OpeningWidth, ruleOptimal) AndAlso
+                        Math.Abs(choice.Radius - target) <= thickness / 2 + 0.001 AndAlso Math.Abs(choice.Punch.Radius - target) <= thickness / 2 + 0.001
                 Next
                 Return found.OrderBy(Function(c) If(c.Die.OpeningWidth < 2 * (c.Punch.Radius + thickness) - 0.001, 1, 0)).
-                    ThenBy(Function(c) If(c.Measured AndAlso Math.Abs(c.Radius - target) <= thickness / 2 + 0.001, 0, 1)).ThenBy(Function(c) Math.Round(Math.Abs(c.Radius - target) / 0.05)).
+                    ThenBy(Function(c) If(c.Measured AndAlso Math.Abs(c.Radius - target) <= thickness / 2 + 0.001, 0, 1)).
+                    ThenBy(Function(c) If(c.RuleOpening, 0, 1)).ThenBy(Function(c) Math.Round(Math.Abs(c.Radius - target) / 0.05)).
                     ThenByDescending(Function(c) c.ShopDieShare).ThenBy(Function(c) Math.Round(Math.Abs(c.Punch.Radius - target) / 0.05)).ThenByDescending(Function(c) c.ShopPairShare).
                     ThenByDescending(Function(c) c.InTable).ThenBy(Function(c) Math.Abs(c.Die.OpeningWidth - targetV)).ThenBy(Function(c) c.Punch.Radius).
                     ThenBy(Function(c) c.Die.Name, StringComparer.Ordinal).ThenBy(Function(c) c.Punch.Name, StringComparer.Ordinal)

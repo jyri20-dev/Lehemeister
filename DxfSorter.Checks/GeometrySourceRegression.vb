@@ -408,6 +408,12 @@ Friend Module GeometrySourceRegression
         Return crc Xor &HFFFFFFFFUI
     End Function
 
+    ' Sünteetiline nurgatempliga PDF (ainult tekst, Helvetica), nt materjali tuvastuse kontrolliks.
+    Public Sub WriteTextPdf(fileName As String, text As String)
+        Dim escaped = text.Replace("\", "\\").Replace("(", "\(").Replace(")", "\)")
+        File.WriteAllBytes(fileName, MakePdf("BT /F1 10 Tf 400 60 Td (" & escaped & ") Tj ET", Nothing))
+    End Sub
+
     ' Minimaalne PDF: A4 leht, sisuvoog ja (valikuline) hall 8-bitine Flate-pilt /Im1.
     Private Function MakePdf(content As String, image As (Width As Integer, Height As Integer, Data As Byte())?) As Byte()
         Dim objects As New List(Of Byte())

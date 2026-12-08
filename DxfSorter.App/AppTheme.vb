@@ -2,7 +2,9 @@ Imports System.Drawing
 Imports System.Windows.Forms
 
 Friend Module AppTheme
+    Friend Const ProductName As String = "JV"
     Private ReadOnly DrawingIcon As Icon = LoadIcon()
+    Private ReadOnly BrandMark As Bitmap = DrawingIcon?.ToBitmap()
     Private ReadOnly Background As Color = Color.FromArgb(234, 240, 246)
     Private ReadOnly Surface As Color = Color.White
     Private ReadOnly Input As Color = Color.FromArgb(243, 247, 251)
@@ -16,12 +18,18 @@ Friend Module AppTheme
     Private ReadOnly HeaderText As Color = Color.FromArgb(229, 239, 248)
 
     Private Function LoadIcon() As Icon
-        Using stream = GetType(MainForm).Assembly.GetManifestResourceStream("CadDrawing.ico")
+        Using stream = GetType(MainForm).Assembly.GetManifestResourceStream("JV.ico")
             If stream Is Nothing Then Return Nothing
-            Using resourceIcon As New Icon(stream)
+            Using resourceIcon As New Icon(stream, 64, 64)
                 Return DirectCast(resourceIcon.Clone(), Icon)
             End Using
         End Using
+    End Function
+
+    Public Function WorkspaceBrand() As Control
+        If BrandMark Is Nothing Then Return New Label With {.Text = ProductName, .AutoSize = True}
+        Return New PictureBox With {.Image = BrandMark, .Size = New Size(48, 48), .SizeMode = PictureBoxSizeMode.Zoom,
+            .AccessibleName = ProductName, .Margin = New Padding(0, 0, 24, 0), .Anchor = AnchorStyles.Left}
     End Function
 
     Public Function Header(title As String, subtitle As String) As Control

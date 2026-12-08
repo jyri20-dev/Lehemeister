@@ -98,7 +98,7 @@ Friend Module Diagnostics
     Public Sub ShowError(owner As IWin32Window, context As String, failure As Exception, Optional filePath As String = Nothing)
         Dim log = Record(context, failure, filePath)
         MessageBox.Show(owner, context & ": " & failure.Message & Environment.NewLine & Environment.NewLine & "Logi: " & log,
-                        "CAD töölaud — viga", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                        "JV — viga", MessageBoxButtons.OK, MessageBoxIcon.Error)
     End Sub
 End Module
 

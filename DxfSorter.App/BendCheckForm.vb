@@ -41,8 +41,8 @@ Partial Friend Class BendCheckForm
     Private ReadOnly exportButton As New Button With {.Text = "Salvesta DXF…", .AutoSize = True, .Tag = "primary", .Enabled = False}
     Private ReadOnly verifyButton As New Button With {.Text = "Lisa kinnitatud tulemus…", .AutoSize = True, .Enabled = False}
     Private ReadOnly folderButton As New Button With {.Text = "Ava andmekaust", .AutoSize = True}
-    ' Painde kontroll käib põhiakna sees: eraldi akent ei avata ja "← Tagasi" viib CAD-töölaua vaatesse.
-    Private ReadOnly backItem As New ToolStripButton("← Tagasi") With {.Visible = False, .AccessibleName = "Tagasi CAD-töölauale"}
+    ' Painde kontroll käib põhiakna sees: eraldi akent ei avata ja "← Tagasi" viib JV töölaua vaatesse.
+    Private ReadOnly backItem As New ToolStripButton("← Tagasi") With {.Visible = False, .AccessibleName = "Tagasi JV töölauale"}
     Private embedded As Boolean
     Private compactCloseItem As ToolStripItem
     Private ReadOnly canvas3D As New Bend3DCanvas With {.Dock = DockStyle.Fill}
@@ -1286,7 +1286,7 @@ Partial Friend Class BendCheckForm
             sketchCanvas.CancelPendingSegment()
             Return True
         End If
-        ' Põhiakna sees ei ole Esc jaoks dialoogi, mida sulgeda: Esc viib tagasi CAD-töölauale.
+        ' Põhiakna sees ei ole Esc jaoks dialoogi, mida sulgeda: Esc viib tagasi JV töölauale.
         If keyData = Keys.Escape Then
             If embedded Then GoBack() Else Close()
             Return True
@@ -1311,7 +1311,7 @@ Partial Friend Class BendCheckForm
         If compactCloseItem IsNot Nothing Then compactCloseItem.Text = "Tagasi"
     End Sub
 
-    ' Tagasi CAD-töölauale; salvestamata mõõdud küsitakse üle nagu akna sulgemisel.
+    ' Tagasi JV töölauale; salvestamata mõõdud küsitakse üle nagu akna sulgemisel.
     Private Sub GoBack()
         If Not ConfirmDiscard("Kas lähen tagasi?") Then Return
         ' Põhiakna sees seda vormi ei suleta (FormClosed ei tule): pink, kaust ja vaated salvestatakse siin.

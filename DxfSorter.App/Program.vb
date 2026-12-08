@@ -169,7 +169,7 @@ Public Class MainForm
     Private ReadOnly tips As New ToolTip()
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud " & GetType(MainForm).Assembly.GetName().Version.ToString(3)
+        Text = AppTheme.ProductName & " " & GetType(MainForm).Assembly.GetName().Version.ToString(3)
         Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 9, .Padding = New Padding(18, 12, 18, 12), .Tag = "card"}
@@ -227,8 +227,7 @@ Public Class MainForm
             .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(22, 9, 18, 9), .Tag = "workspace-header"}
         headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        headerBar.Controls.Add(New Label With {.Text = "CAD töölaud", .AutoSize = True, .Font = New Font("Segoe UI", 17, FontStyle.Bold),
-            .Margin = New Padding(0, 0, 28, 0), .Anchor = AnchorStyles.Left}, 0, 0)
+        headerBar.Controls.Add(AppTheme.WorkspaceBrand(), 0, 0)
         Dim tasks As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .Margin = Padding.Empty, .Anchor = AnchorStyles.Left}
         Dim dxfButton As New Button With {.Text = "Eralda detailid", .AutoSize = True, .Tag = "workspace-tab"}
         tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(bendButton)
@@ -291,7 +290,7 @@ Public Class MainForm
             Size = New Size(Math.Min(area.Width, 1480), Math.Min(area.Height, 900))
             Location = New Point(area.Left + (area.Width - Width) \ 2, area.Top + (area.Height - Height) \ 2)
             Application.DoEvents()
-            SavePreview(Path.Combine(folder, "cad-toolaud.png"))
+            SavePreview(Path.Combine(folder, "jv-toolaud.png"))
             ShowBendView()
             Application.DoEvents()
             bendView.RecalculateNow()

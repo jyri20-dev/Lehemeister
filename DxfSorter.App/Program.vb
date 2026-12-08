@@ -293,6 +293,7 @@ Public Class MainForm
             Application.DoEvents()
             SavePreview(Path.Combine(folder, "cad-toolaud.png"))
             ShowBendView()
+            Application.DoEvents()
             bendView.RecalculateNow()
             SavePreview(Path.Combine(folder, "painutus.png"))
         Finally

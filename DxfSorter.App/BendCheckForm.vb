@@ -600,6 +600,7 @@ Partial Friend Class BendCheckForm
             flatCanvas.DisplayPattern(Nothing)
             exportButton.Enabled = False
         End If
+        If inputMode = "blank" AndAlso mode <> "blank" Then loadedBlank = Nothing
         inputMode = mode
         Dim isTray = mode = "tray"
         Dim isPdfLayout = mode = "pdf-layout"
@@ -630,14 +631,14 @@ Partial Friend Class BendCheckForm
         viewProtocolButton.Enabled = Not isTray AndAlso Not isPdfLayout
         labelsBox.Enabled = Not isTray
         MarkActive(trayButton, isTray AndAlso Not HasTraySource)
-        MarkActive(importButton, isPdfLayout OrElse mode = "step" OrElse mode = "drawing" OrElse mode = "flat-dxf" OrElse (isTray AndAlso HasTraySource))
+        MarkActive(importButton, isPdfLayout OrElse mode = "step" OrElse mode = "drawing" OrElse mode = "flat-dxf" OrElse mode = "blank" OrElse (isTray AndAlso HasTraySource))
         MarkActive(manualButton, mode = "manual")
         MarkActive(sketchButton, mode = "sketch")
         For Each item In manualOnly
-            item.Visible = mode = "manual" OrElse mode = "flat-dxf"
+            item.Visible = mode = "manual" OrElse mode = "flat-dxf" OrElse mode = "blank"
         Next
         UpdateHelpTexts()
-        stepLabel.Visible = mode = "step" OrElse mode = "drawing" OrElse mode = "flat-dxf" OrElse isTray OrElse isPdfLayout
+        stepLabel.Visible = mode = "step" OrElse mode = "drawing" OrElse mode = "flat-dxf" OrElse mode = "blank" OrElse isTray OrElse isPdfLayout
         If mode = "sketch" Then
             ShowView("sketch")
         ElseIf currentView = "sketch" Then
@@ -1558,14 +1559,22 @@ Partial Friend Class BendCheckForm
             Case ".step", ".stp"
                 LoadStep(fileName)
             Case ".dwg"
-                LoadSideDrawing(fileName)
+                ' DWG-s võib olla lahtilaotus (lõikekontuur) või joonisleht külgvaatega.
+                Dim blankProblem As String = Nothing
+                If TryLoadBlank(fileName, blankProblem) Then Return
+                Diagnostics.EventInfo("Painde kontroll: DWG ei ole lahtilaotus, proovin külgvaadet", blankProblem, fileName)
+                LoadSideDrawing(fileName, blankProblem)
             Case ".dxf"
                 Dim profile As FlatDxfProfile
                 Try
                     profile = FlatDxfProfile.Load(fileName)
                 Catch ex As InvalidDataException
-                    Diagnostics.EventInfo("Painde kontroll: DXF ei ole pinnalaotus, proovin külgvaadet", ex.Message, fileName)
-                    LoadSideDrawing(fileName, ex.Message)
+                    Diagnostics.EventInfo("Painde kontroll: DXF ei ole pinnalaotus, proovin lõikekontuuri", ex.Message, fileName)
+                    ' Paindejoonteta laotus (CAD-i lehtmetalli eksport): loeme kontuuri ja avad.
+                    Dim blankProblem As String = Nothing
+                    If TryLoadBlank(fileName, blankProblem) Then Return
+                    Diagnostics.EventInfo("Painde kontroll: DXF ei ole lahtilaotus, proovin külgvaadet", blankProblem, fileName)
+                    LoadSideDrawing(fileName, ex.Message & Environment.NewLine & blankProblem)
                     Return
                 End Try
                 LoadFlatDxf(fileName, profile)
@@ -1643,6 +1652,19 @@ Partial Friend Class BendCheckForm
         If profiles.Count = 0 Then
             Throw New InvalidDataException("Jooniselt ei leitud painutusprofiili. Külgvaates peab lehe paindel olema sise- ja väliskaar." &
                 If(flatProblem Is Nothing, "", Environment.NewLine & "DXF-laotus: " & flatProblem))
+        End If
+        ' Joonislehelt (nurgatempel, lõiked) leiab otsija kergesti juhusliku "lehe". Kui joonisel on paksus kirjas, peab see klappima.
+        Dim sideFacts = DrawingFactsFor(fileName, Nothing)
+        If sideFacts.Thickness > 0 Then
+            Dim matching = BendProfileDetector.MatchingThickness(profiles, sideFacts)
+            If matching.Count = 0 Then
+                Throw New InvalidDataException("Jooniselt leitud külgvaade ei klapi joonisega: leitud lehe paksus " &
+                    Fmt(profiles.Min(Function(p) p.Thickness)) & "…" & Fmt(profiles.Max(Function(p) p.Thickness)) &
+                    " mm, joonisel on kirjas " & Fmt(sideFacts.Thickness) & " mm." & Environment.NewLine &
+                    "Küllap on see joonisleht (nurgatempel ja lõiked), mitte detaili külgvaade. Ava lahtilaotuse DXF või joonista külgvaade eraldi failina." &
+                    If(flatProblem Is Nothing, "", Environment.NewLine & "DXF-laotus: " & flatProblem))
+            End If
+            profiles = matching
         End If
         LoadSideProfiles(fileName, profiles)
     End Sub
@@ -2412,6 +2434,24 @@ Partial Friend Class BendCheckForm
 
     ' Üks ekspordinupp. Kui on nii STEP-i tegelik kontuur kui ka mõõtudest tuletatud ristkülik, küsitakse eelvaatega, kumb salvestada.
     Private Sub ExportAny(sender As Object, e As EventArgs)
+        If loadedBlank IsNot Nothing Then
+            ' Jooniselt loetud laotus: kas salvestada joonise enda lõikekontuur või mõõtudest arvutatud ristkülik.
+            Dim hasRectangle = current IsNot Nothing AndAlso currentSetup IsNot Nothing
+            If Not hasRectangle Then
+                ExportBlank()
+                Return
+            End If
+            Dim answer = MessageBox.Show(Me,
+                "Salvestan joonise enda lõikekontuuri (avad ja kaared)?" & Environment.NewLine & Environment.NewLine &
+                "Jah = joonise lõikekontuur." & Environment.NewLine &
+                "Ei = mõõtudest arvutatud ristkülik.",
+                "Millise DXF-i salvestan?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question)
+            If answer = DialogResult.Cancel Then Return
+            If answer = DialogResult.Yes Then
+                ExportBlank()
+                Return
+            End If
+        End If
         Dim isTray = inputMode = "tray"
         If isTray Then
             If Not trayGrid.EndEdit() Then Return

@@ -168,7 +168,7 @@ Public Class MainForm
     Private ReadOnly tips As New ToolTip()
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.12.12" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud 1.12.13" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))

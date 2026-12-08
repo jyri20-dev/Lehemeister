@@ -48,22 +48,27 @@ Namespace Bending
         Public Shared Function CreateDefault() As PressSettings
             Return New PressSettings With {.Machines = New List(Of PressProfile) From {
                 New PressProfile With {.Manufacturer = "Bystronic", .Name = PressBrakeMachine.Xpert320Name,
-                    .ForceTons = PressBrakeMachine.TonnageTons, .WorkingLengthMm = PressBrakeMachine.WorkingLength},
+                    .ForceTons = PressBrakeMachine.TonnageTons, .WorkingLengthMm = PressBrakeMachine.WorkingLength,
+                    .Table = PressTable.Xpert320.Select(AddressOf PressTable.CopyOf).ToList()},
                 New PressProfile With {.Manufacturer = "Bystronic", .Name = PressBrakeMachine.Xpert150Name,
                     .ForceTons = PressBrakeMachine.Xpert150Tonnage, .WorkingLengthMm = PressBrakeMachine.Xpert150WorkingLength,
-                    .Table = PressTable.Xpert150.Select(Function(entry) New PressTable.Row With {.Material = entry.Material, .Thickness = entry.Thickness,
-                        .DieWidth = entry.DieWidth, .DieRadius = entry.DieRadius, .PunchRadius = entry.PunchRadius, .Angle = entry.Angle, .Deduction = entry.Deduction, .Kind = entry.Kind}).ToList()}}}
+                    .Table = PressTable.Xpert150.Select(AddressOf PressTable.CopyOf).ToList()}}}
         End Function
 
         ' Enne 1.12.9 salvestatud seadistuses on Xpert 150 tabelis ainult 90° read. Sisse ehitatud muude nurkade read, mille võtit ja
         ' nurka salvestatud tabelis ei ole, lisatakse lugemisel juurde; olemasolevaid (ka käsitsi muudetud) ridu ei muudeta.
+        ' Xpert 320 mõõdetud read (xpert320.csv) lisatakse samamoodi kõigi nurkade kohta.
         Friend Sub AddMissingBuiltInRows()
-            Dim profile = Find(PressBrakeMachine.Xpert150Name)
+            AddMissing(PressBrakeMachine.Xpert150Name, PressTable.Xpert150.Where(Function(r) Math.Abs(r.Angle - 90) >= 0.001))
+            AddMissing(PressBrakeMachine.Xpert320Name, PressTable.Xpert320)
+        End Sub
+
+        Private Sub AddMissing(machine As String, rows As IEnumerable(Of PressTable.Row))
+            Dim profile = Find(machine)
             If profile Is Nothing OrElse profile.Table Is Nothing Then Return
-            For Each entry In PressTable.Xpert150.Where(Function(r) Math.Abs(r.Angle - 90) >= 0.001)
+            For Each entry In rows
                 If profile.Table.Any(Function(r) PressTable.SameKey(r, entry.Material, entry.Thickness, entry.DieWidth, entry.DieRadius, entry.PunchRadius, entry.Angle)) Then Continue For
-                profile.Table.Add(New PressTable.Row With {.Material = entry.Material, .Thickness = entry.Thickness, .DieWidth = entry.DieWidth, .DieRadius = entry.DieRadius,
-                    .PunchRadius = entry.PunchRadius, .Angle = entry.Angle, .Deduction = entry.Deduction, .Kind = entry.Kind})
+                profile.Table.Add(PressTable.CopyOf(entry))
             Next
         End Sub
 

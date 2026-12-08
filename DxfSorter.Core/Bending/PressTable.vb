@@ -17,6 +17,8 @@ Namespace Bending
 
         Public Const Xpert150Resource As String = "PressTable.xpert150_90.csv"
         Public Const Xpert150AnglesResource As String = "PressTable.xpert150_nurgad.csv"
+        ' Xpert 320 pingis mõõdetud read (operaatori PL), ainult võtmed, kus BySoft eksib (fail Bending/Press/xpert320.csv).
+        Public Const Xpert320Resource As String = "PressTable.xpert320.csv"
 
         Public Class Row
             Public Property Material As String = ""
@@ -49,6 +51,27 @@ Namespace Bending
                 Return xpert150Rows
             End Get
         End Property
+
+        Private Shared xpert320Rows As List(Of Row)
+
+        Public Shared ReadOnly Property Xpert320 As IReadOnlyList(Of Row)
+            Get
+                If xpert320Rows Is Nothing Then xpert320Rows = Parse(EmbeddedText(Xpert320Resource))
+                Return xpert320Rows
+            End Get
+        End Property
+
+        ' Pingi sisse ehitatud read (vaikeprofiil ja vana seadistuse täiendamine).
+        Public Shared Function BuiltIn(machine As String) As IReadOnlyList(Of Row)
+            If PressBrakeMachine.IsXpert150(machine) Then Return Xpert150
+            If String.Equals(If(machine, "").Trim(), PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase) Then Return Xpert320
+            Return Array.Empty(Of Row)()
+        End Function
+
+        Friend Shared Function CopyOf(entry As Row) As Row
+            Return New Row With {.Material = entry.Material, .Thickness = entry.Thickness, .DieWidth = entry.DieWidth, .DieRadius = entry.DieRadius,
+                .PunchRadius = entry.PunchRadius, .Angle = entry.Angle, .Deduction = entry.Deduction, .Kind = entry.Kind}
+        End Function
 
         ' Igale pingile kehtib tema enda tabel. Nurk on kõrvalekalle sirgest nagu paindetabelis.
         Public Shared Function Find(machine As String, materialName As String, thickness As Double, dieWidth As Double,

@@ -546,7 +546,7 @@ Namespace Bending
                     tableValue = New BendValue With {.Deduction = base.Deduction, .Source = base.Source, .Detail = base.Detail, .TableSet = tableSet}
                 ElseIf press IsNot Nothing Then
                     tableValue = New BendValue With {.Deduction = press.Deduction, .Source = BendSource.PressTable,
-                        .Detail = setup.Machine & " · " & press.ToString() & " · " & Fmt(beta) & "°"}
+                        .Detail = If(String.IsNullOrWhiteSpace(setup.Machine), PressBrakeMachine.Xpert320Name, setup.Machine) & " · " & press.ToString() & " · " & Fmt(beta) & "°"}
                 Else
                     Dim label = "Paine " & (i + 1).ToString(CultureInfo.InvariantCulture)
                     Dim exactRow = False

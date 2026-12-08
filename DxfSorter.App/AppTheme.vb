@@ -73,6 +73,20 @@ Friend Module AppTheme
                                End Sub
     End Sub
 
+    ' Päise aktiivse vaate nupp: sama kujundus mis "primary" nupul, aga vahetatav pärast teema rakendamist.
+    Public Sub Highlight(button As Button, active As Boolean)
+        button.Tag = If(active, "primary", Nothing)
+        button.FlatAppearance.BorderSize = If(active, 0, 1)
+        button.FlatAppearance.MouseOverBackColor = If(active, Color.FromArgb(25, 122, 206), Input)
+        button.BackColor = If(active, Accent, Surface)
+        button.ForeColor = If(active, Color.White, TextColor)
+    End Sub
+
+    ' Õhuke eraldusjoon (nt päise all); värv tuleb teemast.
+    Public Function Separator(Optional edge As DockStyle = DockStyle.Top) As Control
+        Return New Panel With {.Dock = edge, .Height = 1, .BackColor = Border, .Tag = "separator"}
+    End Function
+
     Public Sub CheckButtonLayout(root As Control)
         For Each control As Control In root.Controls
             If TypeOf control Is Button AndAlso control.Visible Then
@@ -84,6 +98,10 @@ Friend Module AppTheme
     End Sub
 
     Private Sub Style(control As Control)
+        If CStr(control.Tag) = "separator" Then
+            control.BackColor = Border
+            Return
+        End If
         control.BackColor = If(CStr(control.Tag) = "card", Surface, If(control.Parent IsNot Nothing, control.Parent.BackColor, Background))
         control.ForeColor = If(CStr(control.Tag) = "muted", Muted, TextColor)
         If TypeOf control Is Button Then

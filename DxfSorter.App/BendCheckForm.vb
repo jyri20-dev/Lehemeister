@@ -1279,6 +1279,10 @@ Partial Friend Class BendCheckForm
         FormBorderStyle = FormBorderStyle.None
         Dock = DockStyle.Fill
         MinimumSize = Size.Empty
+        ' Põhiaknal on oma olekuriba (autor, probleemide teated, logid): teist samasugust vaate alla ei jäeta.
+        For Each strip In Controls.OfType(Of StatusStrip)().ToList()
+            strip.Visible = False
+        Next
         backItem.Visible = True
         closeButton.Text = "← Tagasi"
         closeButton.DialogResult = DialogResult.None

@@ -1767,6 +1767,9 @@ Partial Friend Class BendCheckForm
                 problems.Add("STEP-profiil: lahtilaotust ei tekkinud (" & summaryVerdict.Text & ").")
             ElseIf Not stepLabel.Text.Contains("Tööriistad valiti joonise siseraadiuse") Then
                 problems.Add("STEP-profiil: tööriistu ei valitud mudeli siseraadiuse järgi (" & stepLabel.Text & ").")
+            ElseIf flatCanvas.MarkedHoleCount <> stepShop.HoleIssues.Select(Function(issue) issue.HoleIndex).Distinct().Count() OrElse
+                stepShop.HoleIssues.Any(Function(issue) Not warningLabel.Text.Contains(issue.Message)) Then
+                problems.Add("STEP-profiil: paindele liiga lähedal olevad avad ei ole laotusel ega hoiatustes näha.")
             Else
                 Dim originalThickness = thicknessBox.Text
                 thicknessBox.Text = Fmt(stepModel.Thickness + 1)
@@ -2042,6 +2045,7 @@ Partial Friend Class BendCheckForm
         Try
             stepShop = StepBending.ShopPattern(stepModel, setup, verified, RolledSteps())
             flatCanvas.DisplayPattern(stepShop.Pattern, rowForLine:=AddressOf ProfileBendRow)
+            flatCanvas.MarkHoles(stepShop.HoleIssues.Select(Function(issue) issue.HoleIndex))
             If currentView <> "sim" Then HighlightCurrent()
             Dim stepNotes = String.Join(Environment.NewLine, stepShop.Problems.Select(Function(problem) "✖ " & problem).
                 Concat(stepShop.Notes.Concat(current.Warnings).Distinct().Select(Function(note) "⚠ " & note)))
@@ -2096,6 +2100,7 @@ Partial Friend Class BendCheckForm
         canvas3D.Display(Nothing)
         canvas3D.SetLabels(Nothing, Nothing)
         flatCanvas.DisplayPattern(pattern, rowForLine:=Function(bendLine) stepShop.Bends.FindIndex(Function(bend) bend.Index = bendLine.BendIndex))
+        flatCanvas.MarkHoles(stepShop.HoleIssues.Select(Function(issue) issue.HoleIndex))
         ClearSimulation("Simulatsioon töötab profiildetailil (kõik painded paralleelsed).")
         Dim generalRows As New List(Of BendProtocolRow)
         For i = 0 To stepShop.Bends.Count - 1

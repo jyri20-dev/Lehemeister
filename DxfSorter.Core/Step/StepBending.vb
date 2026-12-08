@@ -36,6 +36,8 @@ Namespace StepImport
         Public Property AlongLength As Double = Double.NaN
         Public ReadOnly Property Problems As New List(Of String)
         Public ReadOnly Property Notes As New List(Of String)
+        ''' <summary>Paindele liiga lähedal olevad avad (<see cref="FlatHoleCheck"/>); teated on ka <see cref="Notes"/>-is.</summary>
+        Public ReadOnly Property HoleIssues As New List(Of FlatHoleIssue)
     End Class
 
     ' STEP-detaili üldine lahtilaotus töökoja mahaarvamistega (sama BendCalculator, mis käsitsi sisestusel) ja iga painde pingi kontroll
@@ -167,6 +169,9 @@ Namespace StepImport
                 outcome.Notes.Add("Valtsitud osa graveerimisjooned on iga sammu keskel.")
             End If
             SetFlatLength(outcome)
+            ' Lõikefaili kontroll: avad, mis painutamisel venivad (hoiatus, mitte keeld — otsustab painutaja).
+            outcome.HoleIssues.AddRange(FlatHoleCheck.Check(outcome.Pattern, t, If(setup.Die Is Nothing, 0, setup.Die.OpeningWidth)))
+            outcome.Notes.AddRange(outcome.HoleIssues.Select(Function(issue) issue.Message))
             Return outcome
         End Function
 

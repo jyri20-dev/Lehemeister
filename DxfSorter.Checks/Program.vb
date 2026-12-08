@@ -77,6 +77,7 @@ Module Program
         BendRegression.Run()
         BySoftDeductionRegression.Run()
         FlatDxfProfileRegression.Run()
+        FlatHoleCheckRegression.Run()
         BendSimulationRegression.Run()
         BendSimulationRegression.Run()
         StepRegression.Run()

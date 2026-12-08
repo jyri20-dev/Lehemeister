@@ -260,6 +260,7 @@ Friend Class BendFlatCanvas
     Private stripWidthMm As Double
     Private pickedBend As Integer = -1
     Private rowForLine As Func(Of FlatBendLine, Integer)
+    Private ReadOnly markedHoles As New HashSet(Of Integer)
 
     Public Event RowPicked(rowIndex As Integer)
 
@@ -280,8 +281,22 @@ Friend Class BendFlatCanvas
         patternCaption = caption
         directionUnknown = unknownDirection
         Me.rowForLine = rowForLine
+        markedHoles.Clear()
         Invalidate()
     End Sub
+
+    ''' <summary>Avad (indeks FlatPattern.Holes-is), mis on paindele liiga lähedal: joonistatakse punaselt.</summary>
+    Public Sub MarkHoles(indices As IEnumerable(Of Integer))
+        markedHoles.Clear()
+        If indices IsNot Nothing Then markedHoles.UnionWith(indices)
+        Invalidate()
+    End Sub
+
+    Friend ReadOnly Property MarkedHoleCount As Integer
+        Get
+            Return markedHoles.Count
+        End Get
+    End Property
 
     Public Sub ShowMarkings(value As Boolean)
         markingsVisible = value
@@ -382,11 +397,15 @@ Friend Class BendFlatCanvas
         Using outline As New Pen(Color.FromArgb(46, 63, 83), 1.5F),
               upPen As New Pen(Color.Firebrick, 1.7F), downPen As New Pen(Color.RoyalBlue, 1.7F) With {.DashStyle = DashStyle.Dash},
               rolledPen As New Pen(Color.DarkOrange, 1.6F) With {.DashStyle = DashStyle.Dot}, unknownPen As New Pen(Color.ForestGreen, 1.6F),
-              selectedPen As New Pen(Color.FromArgb(204, 129, 44), 5.0F)
+              selectedPen As New Pen(Color.FromArgb(204, 129, 44), 5.0F), holePen As New Pen(Color.Red, 2.5F)
             If HasPattern Then
-                For Each contour In shownPattern.Contours.Concat(shownPattern.Holes)
+                For Each contour In shownPattern.Contours
                     Dim points = contour.ToPoints(0.05).Select(Function(v) project(v.X, v.Y)).ToArray()
                     If points.Length >= 3 Then g.DrawPolygon(outline, points)
+                Next
+                For holeIndex = 0 To shownPattern.Holes.Count - 1
+                    Dim points = shownPattern.Holes(holeIndex).ToPoints(0.05).Select(Function(v) project(v.X, v.Y)).ToArray()
+                    If points.Length >= 3 Then g.DrawPolygon(If(markedHoles.Contains(holeIndex), holePen, outline), points)
                 Next
             Else
                 Dim a = project(0, Math.Max(1, stripWidthMm)), b = project(shownResult.FlatLength, 0)

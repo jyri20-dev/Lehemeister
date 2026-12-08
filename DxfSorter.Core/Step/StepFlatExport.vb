@@ -55,11 +55,42 @@ Namespace StepImport
                 If reopened Is Nothing OrElse reopened.Entities.Lines.Count() <> markings.Count OrElse reopened.Entities.Polylines2D.Count() + reopened.Entities.Circles.Count() <> count Then
                     Throw New IOException("Kirjutatud DXF-i kontroll ebaõnnestus: " & target)
                 End If
+                ' Lõikefail peab olema täpselt arvutatud kontuur: iga tipp, kaar, ava ja paindejoon samas kohas.
+                Dim mismatch = CompareGeometry(document, reopened)
+                If mismatch IsNot Nothing Then Throw New IOException("Kirjutatud DXF erineb arvutatud lahtilaotusest (" & mismatch & "): " & target)
                 File.Move(temporary, target)
             Finally
                 If created Then File.Delete(temporary)
             End Try
             Return target
+        End Function
+
+        ''' <summary>Esimene erinevus kirjutatud ja uuesti loetud dokumendi vahel (0,001 mm täpsusega) või Nothing.</summary>
+        Friend Function CompareGeometry(written As DxfDocument, reopened As DxfDocument) As String
+            Const tolerance As Double = 0.001
+            Dim near = Function(a As Double, b As Double) Math.Abs(a - b) <= tolerance
+            Dim writtenPolylines = written.Entities.Polylines2D.ToList(), readPolylines = reopened.Entities.Polylines2D.ToList()
+            For i = 0 To writtenPolylines.Count - 1
+                Dim a = writtenPolylines(i).Vertexes, b = readPolylines(i).Vertexes
+                If a.Count <> b.Count OrElse writtenPolylines(i).IsClosed <> readPolylines(i).IsClosed Then Return "kontuur " & (i + 1).ToString(CultureInfo.InvariantCulture) & " tippude arv"
+                For j = 0 To a.Count - 1
+                    If Not near(a(j).Position.X, b(j).Position.X) OrElse Not near(a(j).Position.Y, b(j).Position.Y) OrElse Not near(a(j).Bulge, b(j).Bulge) Then
+                        Return "kontuur " & (i + 1).ToString(CultureInfo.InvariantCulture) & " tipp " & (j + 1).ToString(CultureInfo.InvariantCulture)
+                    End If
+                Next
+            Next
+            Dim writtenCircles = written.Entities.Circles.ToList(), readCircles = reopened.Entities.Circles.ToList()
+            For i = 0 To writtenCircles.Count - 1
+                If Not near(writtenCircles(i).Center.X, readCircles(i).Center.X) OrElse Not near(writtenCircles(i).Center.Y, readCircles(i).Center.Y) OrElse
+                    Not near(writtenCircles(i).Radius, readCircles(i).Radius) Then Return "ümar ava " & (i + 1).ToString(CultureInfo.InvariantCulture)
+            Next
+            Dim writtenLines = written.Entities.Lines.ToList(), readLines = reopened.Entities.Lines.ToList()
+            For i = 0 To writtenLines.Count - 1
+                If Not near(writtenLines(i).StartPoint.X, readLines(i).StartPoint.X) OrElse Not near(writtenLines(i).StartPoint.Y, readLines(i).StartPoint.Y) OrElse
+                    Not near(writtenLines(i).EndPoint.X, readLines(i).EndPoint.X) OrElse Not near(writtenLines(i).EndPoint.Y, readLines(i).EndPoint.Y) OrElse
+                    Not String.Equals(readLines(i).Layer.Name, BendLayer, StringComparison.OrdinalIgnoreCase) Then Return "paindejoon " & (i + 1).ToString(CultureInfo.InvariantCulture)
+            Next
+            Return Nothing
         End Function
     End Module
 End Namespace

@@ -83,6 +83,7 @@ Module Program
         BySoftDeductionRegression.Run()
         VerifiedDiscrepancyRegression.Run()
         FlatDxfProfileRegression.Run()
+        FlatHoleCheckRegression.Run()
         BendSimulationRegression.Run()
         BendSimulationRegression.Run()
         StepRegression.Run()

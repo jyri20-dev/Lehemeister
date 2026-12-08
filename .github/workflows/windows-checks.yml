@@ -80,7 +80,7 @@ jobs:
           Get-Content (Join-Path $outputFolder 'ui-smoke-pass.txt')
           $files = Get-ChildItem $outputFolder -Recurse -Filter '*.dxf'
           if ($files.Count -ne 90) { throw "Expected 90 DXF files, found $($files.Count)" }
-      - name: Test bend check form at 100, 125 and 150 percent text size
+      - name: Test workspace at 100, 125, 150 and 200 percent text size
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
@@ -138,6 +138,14 @@ jobs:
         with:
           name: cleaner-preview
           path: ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
+      - name: Upload workspace previews from Windows
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cad-workspace-previews
+          path: |
+            ${{ runner.temp }}/bend-ui-output/cad-toolaud.png
+            ${{ runner.temp }}/bend-ui-output/painutus.png
       - name: Verify diagnostics from published EXE and build transcript
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -173,7 +181,7 @@ jobs:
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.12.12
+          name: DxfSorter-Windows-1.12.13
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

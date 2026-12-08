@@ -28,8 +28,8 @@ Partial Friend Class BendCheckForm
     Private ReadOnly innerOption As New RadioButton With {.Text = "Sisemõõdud", .AutoSize = True}
     ' Üks rida = üks äär ja sellele järgnev paine (nurk sirgest, suund); viimase rea painet ei kasutata.
     Private ReadOnly flangeGrid As New DataGridView With {.Width = 400, .Height = 210, .AllowUserToAddRows = False, .AllowUserToDeleteRows = False, .AllowUserToResizeRows = False, .RowHeadersVisible = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, .EditMode = DataGridViewEditMode.EditOnEnter}
-    Private ReadOnly addRowButton As New Button With {.Text = "Lisa", .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .AccessibleName = "Lisa järgmine äär"}
-    Private ReadOnly removeRowButton As New Button With {.Text = "Eemalda", .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .AccessibleName = "Eemalda viimane äär"}
+    Private ReadOnly addRowButton As New Button With {.Text = "+ Lisa", .AutoSize = True, .Tag = "compact", .AccessibleName = "Lisa järgmine äär"}
+    Private ReadOnly removeRowButton As New Button With {.Text = "Eemalda", .AutoSize = True, .Tag = "compact", .AccessibleName = "Eemalda viimane äär"}
     Private ReadOnly partWidthBox As New NumericUpDown With {.Minimum = 1, .Maximum = 20000, .DecimalPlaces = 1, .Value = 100D, .Width = 100}
     Private ReadOnly nameBox As New TextBox With {.Width = 200, .Text = "painutus"}
     Private ReadOnly resultLabel As New Label With {.AutoSize = True, .Text = "—", .Margin = New Padding(0, 10, 0, 0)}
@@ -41,7 +41,6 @@ Partial Friend Class BendCheckForm
     Private ReadOnly exportButton As New Button With {.Text = "Salvesta DXF…", .AutoSize = True, .Tag = "primary", .Enabled = False}
     Private ReadOnly verifyButton As New Button With {.Text = "Lisa kinnitatud tulemus…", .AutoSize = True, .Enabled = False}
     Private ReadOnly folderButton As New Button With {.Text = "Ava andmekaust", .AutoSize = True}
-    Private ReadOnly closeButton As New Button With {.Text = "Sulge", .AutoSize = True, .DialogResult = DialogResult.Cancel}
     ' Painde kontroll käib põhiakna sees: eraldi akent ei avata ja "← Tagasi" viib CAD-töölaua vaatesse.
     Private ReadOnly backItem As New ToolStripButton("← Tagasi") With {.Visible = False, .AccessibleName = "Tagasi CAD-töölauale"}
     Private embedded As Boolean
@@ -62,7 +61,9 @@ Partial Friend Class BendCheckForm
     ' Kokkuvõte vaadete all: tööriistad, PL ja pingi otsus (alati nähtav, ei vaja vasaku paneeli kerimist).
     Private ReadOnly summaryTools As New Label With {.AutoSize = True, .MaximumSize = New Size(640, 0), .Margin = New Padding(4, 2, 0, 0), .Tag = "muted"}
     Private ReadOnly summaryFlat As New Label With {.AutoSize = True, .Margin = New Padding(0, 0, 0, 0)}
-    Private ReadOnly summaryVerdict As New Label With {.AutoSize = True, .MaximumSize = New Size(640, 0), .Margin = New Padding(4, 0, 0, 0)}
+    Private ReadOnly summaryVerdict As New Label With {.AutoSize = True, .MaximumSize = New Size(640, 0),
+        .Padding = New Padding(8, 3, 8, 3), .Margin = New Padding(0, 0, 0, 3)}
+    Private ReadOnly summaryReason As New Label With {.AutoSize = True, .Margin = New Padding(0, 2, 0, 0), .Tag = "muted"}
     Private ReadOnly summaryBends As New Label With {.AutoSize = True, .Margin = New Padding(4, 2, 0, 6)}
     ' Käsitsi sisestuse osad, mis peidetakse STEP-i üldise lahtilaotuse ajal.
     Private ReadOnly manualControls As New List(Of Control)
@@ -75,7 +76,7 @@ Partial Friend Class BendCheckForm
     Private ReadOnly manualButton As New Button With {.Text = "Mõõdud", .AutoSize = True}
     Private ReadOnly sketchButton As New Button With {.Text = "✎ Joonista", .AutoSize = True}
     Private ReadOnly sketchHint As New Label With {.Text = "Mõõdu ja nurga muutmiseks tee lõigul topeltklõps. Esc katkestab poolelioleva lõigu. Lõpetamiseks vali 'Kanna tabelisse'.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted", .Visible = False}
-    Private ReadOnly view3dButton As New Button With {.Text = "Detail", .AutoSize = True}
+    Private ReadOnly view3dButton As New Button With {.Text = "3D-detail", .AutoSize = True, .Tag = "compact"}
     Private ReadOnly viewSideButton As New Button With {.Text = "Külgvaade", .AutoSize = True}
     Private ReadOnly viewFlatButton As New Button With {.Text = "Lahtilaotus", .AutoSize = True}
     Private ReadOnly viewSimButton As New Button With {.Text = "Simulatsioon", .AutoSize = True}
@@ -160,7 +161,6 @@ Partial Friend Class BendCheckForm
         Size = New Size(1440, 900)
         MinimumSize = New Size(1000, 700)
         StartPosition = FormStartPosition.CenterParent
-        Me.CancelButton = closeButton
 
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(14, 8, 14, 8)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 462))
@@ -170,7 +170,7 @@ Partial Friend Class BendCheckForm
         ' ---- Vasak paneel: detail, painded ja seadistus ----
         Dim leftPanel As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
 
-        Dim detailCard = Card("1. Detail")
+        Dim detailCard = Card("Detail")
         Dim inputRow As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .MaximumSize = New Size(406, 0), .Margin = Padding.Empty}
         inputRow.Controls.Add(importButton) : inputRow.Controls.Add(sketchButton) : inputRow.Controls.Add(manualButton)
         detailCard.Controls.Add(inputRow)
@@ -183,9 +183,9 @@ Partial Friend Class BendCheckForm
         Dim modes As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
         modes.Controls.Add(outerOption) : modes.Controls.Add(innerOption)
         Dim presets As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .MaximumSize = New Size(406, 0), .Margin = Padding.Empty}
-        presets.Controls.Add(New Label With {.Text = "Mallid", .AutoSize = True, .Margin = New Padding(2, 11, 6, 0)})
+        presets.Controls.Add(New Label With {.Text = "Mallid", .AutoSize = True, .Tag = "muted", .Margin = New Padding(2, 8, 6, 0)})
         For Each preset In New(Caption As String, Values As Double())() {("L", New Double() {50, 90, 50}), ("U", New Double() {50, 90, 100, 90, 50}), ("Z", New Double() {50, 90, 100, -90, 50}), ("Kübar", New Double() {30, 90, 50, -90, 100, -90, 50, 90, 30})}
-            Dim presetButton As New Button With {.Text = preset.Caption, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink}
+            Dim presetButton As New Button With {.Text = preset.Caption, .AutoSize = True, .Tag = "compact", .AutoSizeMode = AutoSizeMode.GrowAndShrink}
             Dim values = preset.Values
             AddHandler presetButton.Click, Sub()
                                                If Not ConfirmDiscard("Kas asendan need malliga?") Then Return
@@ -205,7 +205,7 @@ Partial Friend Class BendCheckForm
         detailCard.Controls.Add(Row("Detaili nimi:", nameBox))
         leftPanel.Controls.Add(detailCard)
 
-        Dim setupCard = Card("3. Seadistus")
+        Dim setupCard = Card("Pink ja tööriistad")
         LoadPressSettings()
         RefreshMachineChoices(PressBrakeMachine.Xpert320Name)
         bendSetupRows.Add(Row("Pink:", machineBox))
@@ -222,7 +222,7 @@ Partial Friend Class BendCheckForm
         setupCard.Controls.Add(widthRow)
         setupCard.Controls.Add(suggestButton)
 
-        Dim bendCard = Card("2. Painded")
+        Dim bendCard = Card("Painded")
         For Each column In New String()() {New String() {"Nr", "Nr"}, New String() {"Pikkus", "Äär mm"}, New String() {"Nurk", "Nurk"}}
             flangeGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column(0), .HeaderText = column(1), .SortMode = DataGridViewColumnSortMode.NotSortable})
         Next
@@ -258,7 +258,7 @@ Partial Friend Class BendCheckForm
         leftPanel.Controls.Add(setupCard)
         ' Arvutuse üksikasjad ja hoiatused eraldi plokis kõige all, et tabel ja seadistus püsiksid üleval.
         ' Vaikimisi peidus: nupp avab ja sulgeb; nupul on hoiatuste arv, et oleks näha, kas tasub avada.
-        Dim detailsCard = Card("4. Üksikasjad ja hoiatused")
+        Dim detailsCard = Card("Arvutuse üksikasjad")
         detailsCard.Controls.Add(detailsToggle)
         detailsBody.Controls.Add(machineLabel)
         detailsBody.Controls.Add(simLabel)
@@ -280,12 +280,17 @@ Partial Friend Class BendCheckForm
         rightPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        Dim viewButtons As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .Dock = DockStyle.Fill}
-        viewPicker.Items.AddRange(New Object() {"Detail", "Külgvaade", "Lahtilaotus", "Simulatsioon", "Protokoll"})
+        Dim viewButtons As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .Dock = DockStyle.Fill,
+            .Margin = New Padding(0, 0, 0, 6), .Padding = New Padding(5, 3, 5, 3), .Tag = "card"}
+        For Each viewAction In {viewSideButton, viewFlatButton, viewSimButton, viewProtocolButton, fitButton}
+            viewAction.Tag = "compact"
+        Next
+        viewPicker.Items.AddRange(New Object() {"3D-detail", "Külgvaade", "Lahtilaotus", "Simulatsioon", "Protokoll"})
         viewButtons.Controls.Add(viewPicker)
-        viewButtons.Controls.Add(view3dButton) : viewButtons.Controls.Add(viewFlatButton) : viewButtons.Controls.Add(viewSimButton)
+        viewButtons.Controls.Add(view3dButton) : viewButtons.Controls.Add(viewSideButton)
+        viewButtons.Controls.Add(viewFlatButton) : viewButtons.Controls.Add(viewSimButton)
         viewButtons.Controls.Add(viewProtocolButton)
-        viewButtons.Controls.Add(viewSideButton) : viewButtons.Controls.Add(fitButton) : viewButtons.Controls.Add(sideBySideBox) : viewButtons.Controls.Add(labelsBox)
+        viewButtons.Controls.Add(fitButton) : viewButtons.Controls.Add(sideBySideBox) : viewButtons.Controls.Add(labelsBox)
         viewButtons.Controls.Add(trayOriginal)
         simPanel.Controls.Add(simPrevButton) : simPanel.Controls.Add(simPlayButton) : simPanel.Controls.Add(simNextButton)
         viewButtons.Controls.Add(simPanel)
@@ -319,44 +324,52 @@ Partial Friend Class BendCheckForm
         Next
         protocolPanel.Controls.Add(protocolGrid, 0, 1)
         mainView.Controls.Add(protocolPanel)
+        mainView.Margin = New Padding(0, 0, 3, 0)
+        mainView.Tag = "card"
+        flatCanvas.Margin = New Padding(3, 0, 0, 0)
+        flatCanvas.Tag = "card"
         viewArea.Controls.Add(mainView, 0, 0)
         viewArea.Controls.Add(flatCanvas, 1, 0)
         rightPanel.Controls.Add(viewArea, 0, 1)
 
-        Dim resultBar As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 2, .RowCount = 2, .Tag = "card", .Padding = New Padding(12, 8, 12, 8), .Margin = New Padding(3, 8, 3, 0)}
+        Dim resultBar As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 2, .RowCount = 2, .Tag = "card",
+            .Padding = New Padding(12, 8, 12, 8), .Margin = New Padding(0, 8, 0, 0)}
         resultBar.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         resultBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         resultBar.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         resultBar.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Dim resultText As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Dock = DockStyle.Fill}
-        resultText.Controls.Add(summaryVerdict) : resultText.Controls.Add(summaryFlat) : resultText.Controls.Add(summaryTools)
+        resultText.Controls.Add(summaryFlat) : resultText.Controls.Add(summaryVerdict) : resultText.Controls.Add(summaryReason)
+        resultText.Controls.Add(summaryTools) : resultText.Controls.Add(exportInfo)
         resultBar.Controls.Add(resultText, 0, 0)
-        Dim resultActions As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .FlowDirection = FlowDirection.TopDown, .WrapContents = False}
-        resultActions.Controls.Add(checkButton)
-        resultActions.Controls.Add(chooseToolsButton)
-        resultActions.Controls.Add(exportButton)
+        Dim resultActions As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
+        Dim mainActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
+        mainActions.Controls.AddRange({checkButton, exportButton})
+        Dim toolActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
+        toolActions.Controls.AddRange(New Control() {chooseToolsButton, alternativeButton, openFolderButton})
+        resultActions.Controls.Add(mainActions)
+        resultActions.Controls.Add(toolActions)
+        markingsBox.Anchor = AnchorStyles.Right
         resultActions.Controls.Add(markingsBox)
-        resultActions.Controls.Add(exportInfo) : resultActions.Controls.Add(openFolderButton) : resultActions.Controls.Add(closeButton)
         AddHandler checkButton.Click, Sub() CheckProduction()
+        AddHandler alternativeButton.Click, Sub() ApplyAlternative()
         AddHandler chooseToolsButton.Click, Sub() ChooseProductionTools()
         AddHandler markingsBox.CheckedChanged, Sub() flatCanvas.ShowMarkings(markingsBox.Checked)
         resultBar.Controls.Add(resultActions, 1, 0)
         AddHandler resultBar.Resize, Sub()
-            Dim stacked = resultBar.ClientSize.Width < 790
+            Dim stacked = resultBar.ClientSize.Width < 790 * DeviceDpi / 96.0
             If (resultBar.GetRow(resultActions) = 1) <> stacked Then
                 resultBar.SuspendLayout()
                 resultBar.SetCellPosition(resultActions, New TableLayoutPanelCellPosition(If(stacked, 0, 1), If(stacked, 1, 0)))
                 resultBar.SetColumnSpan(resultText, If(stacked, 2, 1))
                 resultBar.SetColumnSpan(resultActions, If(stacked, 2, 1))
-                resultActions.FlowDirection = If(stacked, FlowDirection.LeftToRight, FlowDirection.TopDown)
-                resultActions.WrapContents = stacked
                 resultBar.ResumeLayout()
             End If
             Dim textWidth = Math.Max(150, resultBar.ClientSize.Width - 36 - If(stacked, 0, resultActions.PreferredSize.Width))
             For Each caption As Control In resultText.Controls
                 caption.MaximumSize = New Size(textWidth, 0)
             Next
-            resultActions.MaximumSize = If(stacked, New Size(Math.Max(1, resultBar.ClientSize.Width - 30), 0), Size.Empty)
         End Sub
         rightPanel.Controls.Add(selectedBendLabel, 0, 2)
         rightPanel.Controls.Add(resultBar, 0, 3)
@@ -408,8 +421,9 @@ Partial Friend Class BendCheckForm
         AppTheme.Apply(Me)
         machineLabel.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
         simLabel.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
-        summaryVerdict.Font = New Font("Segoe UI", 13, FontStyle.Bold)
-        summaryFlat.Font = New Font("Segoe UI", 22, FontStyle.Bold)
+        summaryVerdict.Font = New Font("Segoe UI", 10, FontStyle.Bold)
+        summaryFlat.Font = New Font("Segoe UI", 23, FontStyle.Bold)
+        summaryReason.Font = New Font("Segoe UI", 10)
         summaryTools.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
         exportInfo.Font = New Font("Segoe UI", 9, FontStyle.Regular)
         canvas3D.BackColor = Color.White
@@ -489,7 +503,6 @@ Partial Friend Class BendCheckForm
         AddHandler protocolGrid.CurrentCellChanged, Sub()
                                                         If stepModel IsNot Nothing AndAlso Not stepIsProfile AndAlso protocolGrid.CurrentCell IsNot Nothing Then ShowBendSelection(protocolGrid.CurrentCell.RowIndex)
                                                     End Sub
-        AddHandler closeButton.Click, Sub() If embedded Then GoBack()
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason = CloseReason.UserClosing AndAlso Not ConfirmDiscard("Kas sulgen akna?") Then e.Cancel = True
                                 End Sub
@@ -587,9 +600,7 @@ Partial Friend Class BendCheckForm
 
     ' Valitud sisendi või vaate nupp on sinine.
     Private Shared Sub MarkActive(button As Button, active As Boolean)
-        button.BackColor = If(active, Color.FromArgb(0, 103, 192), Color.White)
-        button.ForeColor = If(active, Color.White, Color.FromArgb(25, 34, 47))
-        button.FlatAppearance.BorderSize = If(active, 0, 1)
+        AppTheme.Highlight(button, active)
     End Sub
 
     ' Sisend: "step", "manual" või "sketch" — näidatakse ainult sellele sobivaid välju.
@@ -670,14 +681,14 @@ Partial Friend Class BendCheckForm
         Dim compact = available < 700 * dpiScale
         Dim roomForBoth = available >= 760 * dpiScale
         viewPicker.Visible = compact AndAlso currentView <> "sketch" AndAlso inputMode <> "pdf-layout"
-        compactActions.Visible = compact
+        compactActions.Visible = True
         For Each viewButton In {view3dButton, viewFlatButton, viewSimButton, viewProtocolButton}
             viewButton.Visible = Not compact AndAlso (inputMode <> "pdf-layout" OrElse viewButton Is viewFlatButton)
         Next
         For Each tool In New Control() {viewSideButton, fitButton, labelsBox}
             tool.Visible = Not compact AndAlso currentView = "3d"
         Next
-        For Each action In New Control() {chooseToolsButton, markingsBox, closeButton, summaryTools}
+        For Each action In New Control() {chooseToolsButton, markingsBox, summaryTools}
             action.Visible = Not compact
         Next
         sideBySideBox.Visible = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso roomForBoth
@@ -725,18 +736,25 @@ Partial Friend Class BendCheckForm
     Private Sub ShowStatus(status As BendCheckStatus)
         UpdateDetailsToggle()
         lastStatus = status
-        summaryVerdict.Text = status.ToString()
+        If status.State <> BendCheckState.Alternative Then availableAlternative = Nothing
+        summaryVerdict.Text = status.Icon & "  " & status.Title
+        summaryVerdict.AccessibleDescription = status.Detail
+        summaryReason.Text = status.Detail
+        summaryReason.Visible = status.Detail.Length > 0
+        alternativeButton.Visible = status.State = BendCheckState.Alternative AndAlso availableAlternative IsNot Nothing
         Select Case status.State
             Case BendCheckState.Passed
-                summaryVerdict.ForeColor = If(status.SimulationMissing, Color.FromArgb(120, 110, 0), Color.ForestGreen)
+                summaryVerdict.ForeColor = Color.FromArgb(23, 91, 65)
+                summaryVerdict.BackColor = Color.FromArgb(222, 243, 232)
             Case BendCheckState.Incomplete, BendCheckState.Alternative
-                summaryVerdict.ForeColor = Color.FromArgb(120, 110, 0)
+                summaryVerdict.ForeColor = Color.FromArgb(121, 67, 11)
+                summaryVerdict.BackColor = Color.FromArgb(255, 242, 215)
             Case BendCheckState.Blocked
-                summaryVerdict.ForeColor = Color.Firebrick
-            Case BendCheckState.NoInput
-                summaryVerdict.ForeColor = Color.DarkOrange
+                summaryVerdict.ForeColor = Color.FromArgb(153, 35, 44)
+                summaryVerdict.BackColor = Color.FromArgb(251, 229, 232)
             Case Else
-                summaryVerdict.ForeColor = Color.Gray
+                summaryVerdict.ForeColor = Color.FromArgb(50, 76, 101)
+                summaryVerdict.BackColor = Color.FromArgb(232, 240, 248)
         End Select
     End Sub
 
@@ -1263,8 +1281,8 @@ Partial Friend Class BendCheckForm
             Return True
         End If
         ' Põhiakna sees ei ole Esc jaoks dialoogi, mida sulgeda: Esc viib tagasi CAD-töölauale.
-        If keyData = Keys.Escape AndAlso embedded Then
-            GoBack()
+        If keyData = Keys.Escape Then
+            If embedded Then GoBack() Else Close()
             Return True
         End If
         Return MyBase.ProcessDialogKey(keyData)
@@ -1284,8 +1302,6 @@ Partial Friend Class BendCheckForm
             strip.Visible = False
         Next
         backItem.Visible = True
-        closeButton.Text = "← Tagasi"
-        closeButton.DialogResult = DialogResult.None
         If compactCloseItem IsNot Nothing Then compactCloseItem.Text = "Tagasi"
     End Sub
 
@@ -2226,7 +2242,7 @@ Partial Friend Class BendCheckForm
             Dim nativeMachine = toolContours.MachineModel
             Dim nativePackage = xpert320Data IsNot Nothing AndAlso bystronic Is xpert320Data
             Dim varyingSection = stepModel IsNot Nothing AndAlso Not stepConstantSection
-            Dim needsMachineCheck = nativePackage OrElse varyingSection
+            Dim needsMachineCheck = Not simTools.PunchContourMatches OrElse nativePackage OrElse varyingSection
             If nativeMachine IsNot Nothing Then
                 detailLabel.Text &= Environment.NewLine & "BySofti masina teljed: " & nativeMachine.DescribeAxes()
                 If simTools.Machine Is Nothing Then
@@ -2241,8 +2257,9 @@ Partial Friend Class BendCheckForm
                     If(moves.Count > 0, " (" & String.Join(", ", moves) & ")", "")
                 simLabel.ForeColor = If(needsMachineCheck, Color.SaddleBrown, Color.ForestGreen)
                 simState = If(needsMachineCheck, SimulationState.NotRun, SimulationState.Feasible)
-                simNote = If(nativePackage, "BySofti ristlõike mudel: Y/R/Z telgede asendid ja tööjärjekord vajavad pingi kontrolli.",
-                    If(varyingSection, "Detaili ristlõige muutub painde ulatuses. Kokkupõrget kontrolliti ühel ristlõikel.", ""))
+                simNote = If(Not simTools.PunchContourMatches, "Templi " & setup.Punch.Name.Trim() & " kontuur ja raadius ei klapi. Kokkupõrge vajab pingi kontrolli.",
+                    If(nativePackage, "BySofti ristlõike mudel: Y/R/Z telgede asendid ja tööjärjekord vajavad pingi kontrolli.",
+                    If(varyingSection, "Detaili ristlõige muutub painde ulatuses. Kokkupõrget kontrolliti ühel ristlõikel.", "")))
                 simIndex = simPlan.Steps.Count - 1
                 simFraction = 1
             Else
@@ -2451,7 +2468,7 @@ Partial Friend Class BendCheckForm
                 End If
                 lastExport = written
                 dirty = False
-                exportInfo.Text = "Salvestatud: " & written
+                exportInfo.Text = "Salvestatud · " & Path.GetFileName(written)
                 openFolderButton.Visible = True
             End Using
         Catch ex As Exception

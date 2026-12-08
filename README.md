@@ -36,7 +36,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.12/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.13/DxfSorter.App.exe`. Korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab EXE asukohta ja seejärel ZIP-paketi asukohta.
 
 PowerShelli valikud:
 
@@ -447,6 +447,12 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 - Mõõdetud keskmine |viga| mm painde kohta (02.12.2026): tabel 0,27 (2 016 painet), tabel lähima tööriistaga 0,38 (583; siia kuulub ka sama templi raadiusega, kuid teise matriitsi õlaraadiusega tabel), interpoleeritud 0,04 (128), 90° reast mudel teistele nurkadele 0,23 (1 975), valem 0,27 (865). Kontroll kukub, kui mõne allika viga kasvab üle selle taseme või võrreldavaid painded jääb vähemaks. Kui tabel või valem paraneb, langeta tase failis `BySoftDeductionRegression.vb`.
 - Ka „tabel“ ei ole 0: ainult 69 painet 1 956-st 90° tabelipaindest langeb BySofti detailiga täpselt kokku. Detailis salvestatud mahaarvamine on detaili tegemise aja tabel või käsitsi muudetud väärtus (nt DD11 8 mm V50: detailides 14,00, tabelis 14,77).
 - Käivitamine: kontroll jookseb `DxfSorter.Checks` vaikimisi jooksus; eraldi `dotnet run --project DxfSorter.Checks -c Release -- --bysoft-checks`. Rea kaupa tulemus analüüsiks: `-- --bysoft-report C:\kontroll\bysoft_vs_programm.csv`.
+
+## Versioon 1.12.13 · CAD-töölaua uus vaade
+
+- CAD-töölaua töörežiimid on tumedas päises. Eraldaja kuvab detailide arvu ja juhise, kui ühtegi joonist pole avatud.
+- Painutuse tööriistariba ja alumine kokkuvõte jätavad rohkem ruumi 3D-vaatele ning laotusele. PL, kontrolli olek ja selle põhjus on eri ridadel. **Kontrolli** ja **Salvesta DXF** on kõrvuti.
+- **Kontroll osaline** tähendab, et mõni pingi piir või kokkupõrge vajab veel kontrollimist. See kehtib ka siis, kui simulatsioon leiab järjekorra templi kontuuriga, mille raadius erineb valitud templi andmetest. **Rakenda soovitatud paar** vahetab matriitsi ja templi ning arvutab tulemuse uuesti.
 
 ## Versioon 1.12.12: Tööülesanded akna päises
 

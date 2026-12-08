@@ -7,6 +7,8 @@ Imports DxfSorter.StepImport
 Partial Friend Class BendCheckForm
     Private ReadOnly checkButton As New Button With {.Text = "Kontrolli", .AutoSize = True}
     Private ReadOnly markingsBox As New CheckBox With {.Text = "Graveerimisjooned DXF-is", .Checked = True, .AutoSize = True}
+    Private ReadOnly alternativeButton As New Button With {.Text = "Rakenda soovitatud paar", .AutoSize = True, .Visible = False}
+    Private availableAlternative As BendSetup
     Private lastStatus As BendCheckStatus
 
     Private Sub CheckProduction()
@@ -31,6 +33,7 @@ Partial Friend Class BendCheckForm
             For Each candidate In BendAdvisor.AlternativeSetups(bystronic, selected)
                 Dim suitability = CheckAlternative(candidate)
                 If Not suitability.HasValue Then Continue For
+                availableAlternative = candidate
                 Dim alternative = BendStatus.WithAlternative(candidate.Die.Name, candidate.Punch.Name, suitability.Value)
                 ShowStatus(alternative)
                 Return
@@ -42,6 +45,13 @@ Partial Friend Class BendCheckForm
         Finally
             Cursor = Cursors.Default
         End Try
+    End Sub
+
+    Private Sub ApplyAlternative()
+        Dim selected = availableAlternative
+        If selected Is Nothing OrElse lastStatus?.State <> BendCheckState.Alternative Then Return
+        SelectTools(selected.Die, selected.Punch)
+        RecalculateNow()
     End Sub
 
     ' Nothing = teadaolev takistus, False = teadaolevad piirid sobivad, True = ka simulatsioon läbitud.
@@ -100,7 +110,7 @@ Partial Friend Class BendCheckForm
                 Return False
             End Try
             Dim plan = BendSimulation.FindOrder(answer, tools)
-            If plan.Feasible Then Return complete AndAlso (xpert320Data Is Nothing OrElse bystronic IsNot xpert320Data) AndAlso
+            If plan.Feasible Then Return complete AndAlso tools.PunchContourMatches AndAlso (xpert320Data Is Nothing OrElse bystronic IsNot xpert320Data) AndAlso
                 (stepModel Is Nothing OrElse stepConstantSection)
             If BendSimulation.RestsOnAssumptions(plan) Then Return False
             Return Nothing
@@ -125,7 +135,26 @@ Partial Friend Class BendCheckForm
             CheckProduction()
             If lastStatus.State <> BendCheckState.Alternative OrElse Not lastStatus.Detail.Contains(" / ") Then
                 problems.Add("Kontrolli test: sobiva alternatiivi tööriistu ei kuvatud (" & lastStatus.ToString() & ").")
+            Else
+                Dim proposed = availableAlternative
+                If proposed Is Nothing OrElse Not alternativeButton.Visible Then
+                    problems.Add("Kontrolli test: leitud tööriistapaari ei saa rakendada.")
+                Else
+                    partWidthBox.Value += 1
+                    If alternativeButton.Visible OrElse availableAlternative IsNot Nothing Then problems.Add("Muudetud mõõduga jäi vana tööriistapaar rakendatavaks.")
+                    partWidthBox.Value -= 1
+                    CheckProduction()
+                    proposed = availableAlternative
+                    If proposed IsNot Nothing Then alternativeButton.PerformClick()
+                    Dim actual = CurrentSetupFromInputs()
+                    If proposed Is Nothing OrElse actual.Die IsNot proposed.Die OrElse actual.Punch IsNot proposed.Punch OrElse
+                        lastStatus.State = BendCheckState.Blocked OrElse alternativeButton.Visible Then
+                        problems.Add("Soovitatud tööriistapaar ei rakendunud või tulemus jäi uuendamata.")
+                    End If
+                End If
             End If
+            dieBox.SelectedItem = dieBox.Items.OfType(Of DieChoice)().First(Function(choice) choice.Tool.OpeningWidth = 6)
+            RecalculateNow()
             Dim blockedSetup = CurrentSetupFromInputs()
             Dim wantedRadius = BendAdvisor.RadiusOf(blockedSetup.Material, blockedSetup.Thickness, blockedSetup.Die, blockedSetup.Punch,
                 blockedSetup.Machine, FirstToolBendAngle())

@@ -1,5 +1,7 @@
 # Painutuse pingid ja paindetabelid
 
+**Kontrolli** kontrollib valitud pingi ja tööriistade piire ning käivitab simulatsiooni, kui mudel on olemas. **Kontroll osaline** tähendab, et kõiki piire või kokkupõrget ei saanud kontrollida. Põhjus on kirjas pinnalaotuse all. Blokeeritud seadistusele leitud tööriistade puhul saad valida **Rakenda soovitatud paar**. Programm arvutab uue paari pinnalaotuse ja kontrolli tulemuse kohe uuesti.
+
 Ava painutusaknas **Seaded → Painutuspingid ja paindetabelid…**. Vali nimekirjast tootja ja pink. **Pingi andmed** sisaldab jõupiiri ja tööpikkust. **Pingi paindetabelis** saab muuta, lisada ja eemaldada mahaarvamise ridu. Nurk on kõrvalekalle sirgest. Täisnurk sisestatakse 90°-na. Bystronicu pingil toob **Lisa BySofti lähteread** painutusaknas valitud materjali ja paksuse read pingi muudetavasse tabelisse, jättes olemasolevad read alles.
 
 Pingi rida sobitatakse materjali, paksuse, V-ava, matriitsi ja templi raadiuse ning paindenurga järgi. Käsitsi muudetud rida saab kasutada järgmisest arvutusest. Sama detaili kinnitatud tulemus jääb eelistatuks. Xpert 150 algtabel tuleb pingi mõõteandmetest. Xpert 320 ja Xpert 150 kasutavad puuduva sobiva rea korral BySofti alusandmeid. Teise tootja pingil kuvatakse puuduva tabelirea korral arvutuslik hinnang.

@@ -3,13 +3,17 @@ Imports System.Windows.Forms
 
 Friend Module AppTheme
     Private ReadOnly DrawingIcon As Icon = LoadIcon()
-    Private ReadOnly Background As Color = Color.FromArgb(243, 246, 249)
+    Private ReadOnly Background As Color = Color.FromArgb(234, 240, 246)
     Private ReadOnly Surface As Color = Color.White
-    Private ReadOnly Input As Color = Color.FromArgb(249, 250, 252)
-    Private ReadOnly Border As Color = Color.FromArgb(217, 225, 234)
-    Private ReadOnly TextColor As Color = Color.FromArgb(25, 34, 47)
-    Private ReadOnly Muted As Color = Color.FromArgb(58, 73, 94)
-    Private ReadOnly Accent As Color = Color.FromArgb(0, 103, 192)
+    Private ReadOnly Input As Color = Color.FromArgb(243, 247, 251)
+    Private ReadOnly Border As Color = Color.FromArgb(207, 220, 233)
+    Private ReadOnly TextColor As Color = Color.FromArgb(19, 38, 57)
+    Private ReadOnly Muted As Color = Color.FromArgb(70, 91, 111)
+    Private ReadOnly Accent As Color = Color.FromArgb(0, 98, 120)
+    Private ReadOnly AccentHover As Color = Color.FromArgb(0, 78, 98)
+    Private ReadOnly Navy As Color = Color.FromArgb(18, 38, 59)
+    Private ReadOnly NavyHover As Color = Color.FromArgb(43, 66, 89)
+    Private ReadOnly HeaderText As Color = Color.FromArgb(229, 239, 248)
 
     Private Function LoadIcon() As Icon
         Using stream = GetType(MainForm).Assembly.GetManifestResourceStream("CadDrawing.ico")
@@ -23,7 +27,7 @@ Friend Module AppTheme
     Public Function Header(title As String, subtitle As String) As Control
         Dim panel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 2, .ColumnCount = 1, .Margin = New Padding(0, 0, 0, 12)}
         panel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        panel.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        panel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         panel.Controls.Add(New Label With {.Text = title, .Dock = DockStyle.Fill, .AutoSize = True, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
         panel.Controls.Add(New Label With {.Text = subtitle, .Dock = DockStyle.Fill, .AutoSize = True, .Tag = "muted"}, 0, 1)
         Return panel
@@ -75,11 +79,12 @@ Friend Module AppTheme
 
     ' Päise aktiivse vaate nupp: sama kujundus mis "primary" nupul, aga vahetatav pärast teema rakendamist.
     Public Sub Highlight(button As Button, active As Boolean)
-        button.Tag = If(active, "primary", Nothing)
+        Dim navigation = CStr(button.Tag) = "workspace-tab"
         button.FlatAppearance.BorderSize = If(active, 0, 1)
-        button.FlatAppearance.MouseOverBackColor = If(active, Color.FromArgb(25, 122, 206), Input)
-        button.BackColor = If(active, Accent, Surface)
-        button.ForeColor = If(active, Color.White, TextColor)
+        button.FlatAppearance.BorderColor = If(navigation, NavyHover, Border)
+        button.FlatAppearance.MouseOverBackColor = If(active, AccentHover, If(navigation, NavyHover, Input))
+        button.BackColor = If(active, Accent, If(navigation, Navy, Surface))
+        button.ForeColor = If(active, Color.White, If(navigation, HeaderText, TextColor))
     End Sub
 
     ' Õhuke eraldusjoon (nt päise all); värv tuleb teemast.
@@ -102,28 +107,24 @@ Friend Module AppTheme
             control.BackColor = Border
             Return
         End If
-        control.BackColor = If(CStr(control.Tag) = "card", Surface, If(control.Parent IsNot Nothing, control.Parent.BackColor, Background))
-        control.ForeColor = If(CStr(control.Tag) = "muted", Muted, TextColor)
+        Dim role = CStr(control.Tag)
+        control.BackColor = If(role = "workspace-header", Navy, If(role = "card", Surface, If(control.Parent IsNot Nothing, control.Parent.BackColor, Background)))
+        control.ForeColor = If(control.BackColor = Navy, HeaderText, If(role = "muted", Muted, TextColor))
         If TypeOf control Is Button Then
             Dim button = DirectCast(control, Button)
-            Dim primary = CStr(button.Tag) = "primary"
             button.FlatStyle = FlatStyle.Flat
-            button.FlatAppearance.BorderSize = If(primary, 0, 1)
-            button.FlatAppearance.BorderColor = Border
-            button.FlatAppearance.MouseOverBackColor = If(primary, Color.FromArgb(25, 122, 206), Input)
-            button.BackColor = If(primary, Accent, Surface)
-            button.ForeColor = If(primary, Color.White, TextColor)
-            button.Padding = New Padding(12, 3, 12, 3)
-            button.MinimumSize = New Size(0, 38)
+            Highlight(button, role = "primary")
+            button.Padding = If(role = "compact", New Padding(8, 1, 8, 1), New Padding(12, 3, 12, 3))
+            button.MinimumSize = New Size(button.MinimumSize.Width, Math.Max(button.MinimumSize.Height, If(role = "compact", 31, 38)))
             button.Cursor = Cursors.Hand
             button.UseVisualStyleBackColor = False
             ' Fookuse tähis klaviatuuriga liikumiseks: sinine (põhinupul tume) raam, kui nupp on fookuses.
             AddHandler button.Enter, Sub()
-                                         button.FlatAppearance.BorderColor = If(button.BackColor = Accent, Color.FromArgb(0, 46, 92), Accent)
+                                         button.FlatAppearance.BorderColor = If(role = "workspace-tab", Color.FromArgb(132, 213, 230), Accent)
                                          button.FlatAppearance.BorderSize = 2
                                      End Sub
             AddHandler button.Leave, Sub()
-                                         button.FlatAppearance.BorderColor = Border
+                                         button.FlatAppearance.BorderColor = If(role = "workspace-tab", NavyHover, Border)
                                          button.FlatAppearance.BorderSize = If(button.BackColor = Accent, 0, 1)
                                      End Sub
         ElseIf TypeOf control Is TextBox Then
@@ -131,6 +132,9 @@ Friend Module AppTheme
             box.BorderStyle = BorderStyle.FixedSingle
             box.BackColor = Input
             box.ForeColor = TextColor
+        ElseIf TypeOf control Is MenuStrip Then
+            control.BackColor = Surface
+            control.Padding = New Padding(8, 3, 8, 3)
         ElseIf TypeOf control Is DataGridView Then
             Dim grid = DirectCast(control, DataGridView)
             grid.BackgroundColor = Surface
@@ -143,7 +147,7 @@ Friend Module AppTheme
             grid.ColumnHeadersHeight = 42
             grid.DefaultCellStyle.BackColor = Surface
             grid.DefaultCellStyle.ForeColor = TextColor
-            grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(218, 234, 252)
+            grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(216, 238, 241)
             grid.DefaultCellStyle.SelectionForeColor = TextColor
             grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 253)
             grid.RowTemplate.Height = 32

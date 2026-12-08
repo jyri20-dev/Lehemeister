@@ -79,6 +79,7 @@ Module Program
                         Application.DoEvents()
                         Try
                             AppTheme.CheckButtonLayout(mainWindow)
+                            If factor = 1.0F Then mainWindow.SaveWorkspacePreviews(args(1))
                         Catch ex As InvalidOperationException
                             failures.Add((factor * 100).ToString("0") & " %: põhiakna päis — " & ex.Message)
                         End Try
@@ -154,9 +155,9 @@ Public Class MainForm
     Friend Const CadFilter As String = "DXF ja DWG (*.dxf;*.dwg)|*.dxf;*.dwg|DXF (*.dxf)|*.dxf|DWG (*.dwg)|*.dwg"
     Private ReadOnly confirmButton As New Button With {.Text = "Kinnita detailid", .AutoSize = True, .Enabled = False}
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
-    Private ReadOnly open As New Button With {.Text = "Ava fail…", .AutoSize = True}
-    Private ReadOnly cleanerButton As New Button With {.Text = "Jooniste puhastaja", .AutoSize = True}
-    Private ReadOnly bendButton As New Button With {.Text = "Painutus", .AutoSize = True}
+    Private ReadOnly open As New Button With {.Text = "Ava joonis…", .AutoSize = True}
+    Private ReadOnly cleanerButton As New Button With {.Text = "Jooniste puhastaja", .AutoSize = True, .Tag = "workspace-tab"}
+    Private ReadOnly bendButton As New Button With {.Text = "Painutus", .AutoSize = True, .Tag = "workspace-tab"}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     ' Painde kontroll avaneb põhiakna sees, mitte eraldi aknas: vaated vahetuvad selles paneelis ja "← Tagasi" toob CAD-vaate tagasi.
@@ -168,29 +169,52 @@ Public Class MainForm
     Private ReadOnly tips As New ToolTip()
     Public Sub New()
         AppTheme.Initialize(Me)
-        Text = "CAD töölaud 1.12.12" : Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
+        Text = "CAD töölaud " & GetType(MainForm).Assembly.GetName().Version.ToString(3)
+        Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 7, .Padding = New Padding(16), .Tag = "card"}
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 9, .Padding = New Padding(18, 12, 18, 12), .Tag = "card"}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
-        For i = 0 To 4 : layout.RowStyles.Add(New RowStyle(SizeType.AutoSize)) : Next
+        For i = 0 To 6 : layout.RowStyles.Add(New RowStyle(SizeType.AutoSize)) : Next
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        layout.Controls.Add(New Label With {.Text = "Algne joonis", .AutoSize = True}, 0, 0)
+        layout.Controls.Add(New Label With {.Text = "Algne joonis", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 0)
         layout.Controls.Add(source, 1, 0) : layout.Controls.Add(open, 2, 0)
         Dim browse As New Button With {.Text = "Vali kaust…", .AutoSize = True}
-        layout.Controls.Add(New Label With {.Text = "Salvestuskaust", .AutoSize = True}, 0, 1)
+        layout.Controls.Add(New Label With {.Text = "Salvestuskaust", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 1)
         layout.Controls.Add(destination, 1, 1) : layout.Controls.Add(browse, 2, 1)
         layout.Controls.Add(New Label With {.Text = "Valikuline eesliide", .AutoSize = True}, 0, 2)
         layout.Controls.Add(prefix, 1, 2)
         layout.Controls.Add(quantityInName, 1, 3)
         layout.Controls.Add(labels, 1, 4)
-        layout.Controls.Add(grid, 0, 5) : layout.SetColumnSpan(grid, 3)
-        Dim actions As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False}
+        For Each field As Control In {source, destination, prefix}
+            field.Dock = DockStyle.None
+            field.Anchor = AnchorStyles.Left Or AnchorStyles.Right
+        Next
+        Dim rule = AppTheme.Separator()
+        rule.Margin = New Padding(0, 12, 0, 5)
+        layout.Controls.Add(rule, 0, 5) : layout.SetColumnSpan(rule, 3)
+        Dim gridTitle As New Label With {.Text = "Detailid", .AutoSize = True, .Font = New Font("Segoe UI", 13, FontStyle.Bold), .Margin = New Padding(0, 6, 0, 6)}
+        layout.Controls.Add(gridTitle, 0, 6) : layout.SetColumnSpan(gridTitle, 3)
+        Dim listHost As New Panel With {.Dock = DockStyle.Fill, .Margin = Padding.Empty}
+        Dim emptyList As New Label With {.Text = "Ava joonis, et näha eraldatud detaile.", .Dock = DockStyle.Fill,
+            .TextAlign = ContentAlignment.MiddleCenter, .Tag = "muted"}
+        listHost.Controls.Add(grid) : listHost.Controls.Add(emptyList)
+        layout.Controls.Add(listHost, 0, 7) : layout.SetColumnSpan(listHost, 3)
+        Dim refreshList As Action = Sub()
+                                        emptyList.Visible = grid.Rows.Count = 0
+                                        grid.Visible = grid.Rows.Count > 0
+                                        gridTitle.Text = If(grid.Rows.Count > 0, "Detailid (" & grid.Rows.Count.ToString() & ")", "Detailid")
+                                    End Sub
+        AddHandler grid.RowsAdded, Sub() refreshList()
+        AddHandler grid.RowsRemoved, Sub() refreshList()
+        refreshList()
+        Dim actions As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False,
+            .Anchor = AnchorStyles.Right, .Margin = New Padding(0, 8, 0, 0)}
         actions.Controls.Add(confirmButton)
         actions.Controls.Add(save)
-        layout.Controls.Add(actions, 1, 6)
+        layout.Controls.Add(actions, 0, 8) : layout.SetColumnSpan(actions, 3)
         For Each column In New String() {"Name", "Quantity", "Thickness", "EntityCount", "Status"}
             Dim titles = New Dictionary(Of String, String) From {{"Name", "Detail"}, {"Quantity", "Kogus (TK)"}, {"Thickness", "Paksus (mm)"}, {"EntityCount", "Objekte"}, {"Status", "Kontroll"}}
             grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column, .HeaderText = titles(column)})
@@ -200,21 +224,15 @@ Public Class MainForm
         ' Kolm tööülesannet on akna päises (GitHubi ülesanne #5): nupud kõrvuti, aktiivne vaade on sinine ja selle
         ' selgitus on vaate enda päises. Nuppude kohta käiv "Ava: … Saad: …" on kohtspikris.
         Dim headerBar As New TableLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            .ColumnCount = 3, .RowCount = 1, .Padding = New Padding(18, 10, 18, 10), .Tag = "card"}
+            .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(22, 9, 18, 9), .Tag = "workspace-header"}
         headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         headerBar.Controls.Add(New Label With {.Text = "CAD töölaud", .AutoSize = True, .Font = New Font("Segoe UI", 17, FontStyle.Bold),
-            .Margin = New Padding(0, 4, 24, 0), .Anchor = AnchorStyles.Left}, 0, 0)
+            .Margin = New Padding(0, 0, 28, 0), .Anchor = AnchorStyles.Left}, 0, 0)
         Dim tasks As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .Margin = Padding.Empty, .Anchor = AnchorStyles.Left}
-        Dim dxfButton As New Button With {.Text = "Eralda detailid", .AutoSize = True, .MinimumSize = New Size(168, 40), .Tag = "primary"}
-        cleanerButton.MinimumSize = New Size(168, 40)
-        bendButton.MinimumSize = New Size(168, 40)
+        Dim dxfButton As New Button With {.Text = "Eralda detailid", .AutoSize = True, .Tag = "workspace-tab"}
         tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(bendButton)
         headerBar.Controls.Add(tasks, 1, 0)
-        Dim logs As New Button With {.Text = "Ava logid", .AutoSize = True, .MinimumSize = New Size(0, 40), .Anchor = AnchorStyles.Right}
-        headerBar.Controls.Add(logs, 2, 0)
-        AddHandler logs.Click, Sub() Diagnostics.OpenFolder(Me)
         tips.SetToolTip(dxfButton, "Ava: DXF, DWG, PDF või pilt." & Environment.NewLine & "Saad: iga detaili eraldi DXF-ina paksuse kaustades.")
         tips.SetToolTip(cleanerButton, "Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
         tips.SetToolTip(bendButton, "Ava: STEP või külgvaatega joonis, või sisesta mõõdud." & Environment.NewLine & "Saad: pinnalaotuse, pingi kontrolli ja DXF-i.")
@@ -222,19 +240,20 @@ Public Class MainForm
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2}
         content.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         content.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        content.Controls.Add(AppTheme.Header("Eralda detailid", "Ava joonis, vali failinimed ja salvesta detailid paksuse järgi kaustadesse."), 0, 0)
+        content.Controls.Add(AppTheme.Header("Eralda detailid", "Salvesta joonise detailid eraldi DXF-failidena paksuse järgi."), 0, 0)
         content.Controls.Add(layout, 0, 1)
         extractorView = content
-        viewHost.Padding = New Padding(18)
+        viewHost.Padding = New Padding(18, 12, 18, 10)
         viewHost.Controls.Add(content)
         ' Täitev ala lisatakse esimesena, siis eraldusjoon ja kõige viimasena päis: nii saab päis akna ülaserva.
         Controls.Add(viewHost)
         Controls.Add(AppTheme.Separator())
         Controls.Add(headerBar)
         AppTheme.Apply(Me)
+        AppTheme.Highlight(dxfButton, True)
         AddHandler dxfButton.Click, Sub()
                                         ShowExtractorView()
-                                        grid.Focus()
+                                        If grid.Rows.Count > 0 Then grid.Focus() Else open.Focus()
                                     End Sub
         AddHandler open.Click, AddressOf LoadDrawing
         AddHandler browse.Click, Sub()
@@ -246,14 +265,45 @@ Public Class MainForm
         AddHandler bendButton.Click, Sub() ShowBendView()
         AddHandler cleanerButton.Click, Sub()
                                             If busy Then Return
-                                            Using window As New DrawingCleanerForm()
-                                                window.ShowDialog(Me)
-                                            End Using
+                                            AppTheme.Highlight(cleanerButton, True)
+                                            AppTheme.Highlight(dxfButton, False)
+                                            AppTheme.Highlight(bendButton, False)
+                                            Try
+                                                Using window As New DrawingCleanerForm()
+                                                    window.ShowDialog(Me)
+                                                End Using
+                                            Finally
+                                                AppTheme.Highlight(cleanerButton, False)
+                                                AppTheme.Highlight(dxfButton, extractorView.Visible)
+                                                AppTheme.Highlight(bendButton, bendView IsNot Nothing AndAlso bendView.Visible)
+                                            End Try
                                         End Sub
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason <> CloseReason.UserClosing Then Return
                                     If busy OrElse (bendView IsNot Nothing AndAlso Not bendView.ConfirmClose()) Then e.Cancel = True
                                 End Sub
+    End Sub
+
+    Friend Sub SaveWorkspacePreviews(folder As String)
+        Dim originalSize = Size
+        Try
+            Size = New Size(1480, 900)
+            Application.DoEvents()
+            SavePreview(Path.Combine(folder, "cad-toolaud.png"))
+            ShowBendView()
+            Application.DoEvents()
+            SavePreview(Path.Combine(folder, "painutus.png"))
+        Finally
+            ShowExtractorView()
+            Size = originalSize
+        End Try
+    End Sub
+
+    Private Sub SavePreview(path As String)
+        Using bitmap As New Bitmap(Width, Height)
+            DrawToBitmap(bitmap, New Rectangle(Point.Empty, bitmap.Size))
+            bitmap.Save(path, Imaging.ImageFormat.Png)
+        End Using
     End Sub
 
     ' Painde kontroll samas aknas: esimesel korral luuakse vaade, edaspidi tuleb sama vaade koos sisestatud mõõtudega tagasi.

@@ -74,7 +74,7 @@ Partial Friend Class BendCheckForm
     Private ReadOnly showHelpItem As New ToolStripMenuItem("Näita abitekste") With {.CheckOnClick = True}
     Private ReadOnly importHint As New Label With {.Text = "Ava STEP-, DXF-, DWG- või PDF-joonis. Vali korraga DXF ja PDF, et siduda karbi kontuur ja paindejoonis.", .AutoSize = True, .MaximumSize = New Size(402, 0), .Tag = "muted"}
     Private ReadOnly manualButton As New Button With {.Text = "Mõõdud", .AutoSize = True}
-    Private ReadOnly sketchButton As New Button With {.Text = "✎ Joonista", .AutoSize = True}
+    Private ReadOnly sketchButton As New Button With {.Text = "Joonista", .AutoSize = True}
     Private ReadOnly sketchHint As New Label With {.Text = "Mõõdu ja nurga muutmiseks tee lõigul topeltklõps. Esc katkestab poolelioleva lõigu. Lõpetamiseks vali 'Kanna tabelisse'.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted", .Visible = False}
     Private ReadOnly view3dButton As New Button With {.Text = "3D-detail", .AutoSize = True, .Tag = "compact"}
     Private ReadOnly viewSideButton As New Button With {.Text = "Külgvaade", .AutoSize = True}
@@ -82,8 +82,9 @@ Partial Friend Class BendCheckForm
     Private ReadOnly viewSimButton As New Button With {.Text = "Simulatsioon", .AutoSize = True}
     Private ReadOnly viewPicker As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 212, .Visible = False, .AccessibleName = "Vaade"}
     Private ReadOnly compactActions As New ToolStripMenuItem("Toimingud") With {.Visible = False}
-    Private ReadOnly fitButton As New Button With {.Text = "Mahuta vaatesse", .AutoSize = True, .Margin = New Padding(10, 3, 3, 3)}
-    Private ReadOnly sideBySideBox As New CheckBox With {.Text = "3D ja lahtilaotus kõrvuti", .AutoSize = True, .Checked = True, .Margin = New Padding(12, 10, 3, 3)}
+    Private ReadOnly fitButton As New Button With {.Text = "Mahuta", .AccessibleName = "Mahuta detail vaatesse", .AutoSize = True, .Margin = New Padding(10, 3, 3, 3)}
+    Private ReadOnly sideBySideBox As New CheckBox With {.Text = "Kõrvuti", .AccessibleName = "3D ja lahtilaotus kõrvuti",
+        .AutoSize = True, .Checked = True, .Margin = New Padding(12, 10, 3, 3)}
     Private ReadOnly viewArea As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1}
     Private ReadOnly mainView As New Panel With {.Dock = DockStyle.Fill}
     Private ReadOnly exportInfo As New Label With {.AutoSize = True, .MaximumSize = New Size(300, 0), .Tag = "muted"}
@@ -197,6 +198,7 @@ Partial Friend Class BendCheckForm
                                            End Sub
             presets.Controls.Add(presetButton)
         Next
+        trayButton.Tag = "compact"
         AddHandler trayButton.Click, Sub() OpenTray()
         presets.Controls.Add(trayButton)
         detailCard.Controls.Add(presets)
@@ -213,7 +215,7 @@ Partial Friend Class BendCheckForm
         setupCard.Controls.AddRange(bendSetupRows.ToArray())
         setupCard.Controls.Add(Row("Paksus (mm):", thicknessBox))
         Dim toolRows = {Row("Matriits:", dieBox), Row("Tempel:", punchBox),
-            Row("1. painde sise-R (mm)", radiusField), Row("1. painde välis-R (mm)", outerRadiusValue)}
+            Row("Sise-R · P1 (mm)", radiusField), Row("Välis-R · P1 (mm)", outerRadiusValue)}
         bendSetupRows.AddRange(toolRows)
         setupCard.Controls.AddRange(toolRows)
         setupCard.Controls.Add(radiusNote)
@@ -1086,7 +1088,7 @@ Partial Friend Class BendCheckForm
             .Punch = If(punch Is Nothing, Nothing, punch.Tool), .Machine = SelectedMachine()}
     End Function
 
-    Private Sub RecalculateNow()
+    Friend Sub RecalculateNow()
         If Disposing OrElse IsDisposed Then Return
         recalcTimer.Stop()
         current = Nothing

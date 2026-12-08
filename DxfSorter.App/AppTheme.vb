@@ -25,7 +25,8 @@ Friend Module AppTheme
     End Function
 
     Public Function Header(title As String, subtitle As String) As Control
-        Dim panel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 2, .ColumnCount = 1, .Margin = New Padding(0, 0, 0, 12)}
+        Dim panel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            .RowCount = 2, .ColumnCount = 1, .Margin = New Padding(0, 0, 0, 12)}
         panel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         panel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         panel.Controls.Add(New Label With {.Text = title, .Dock = DockStyle.Fill, .AutoSize = True, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
@@ -113,7 +114,8 @@ Friend Module AppTheme
         If TypeOf control Is Button Then
             Dim button = DirectCast(control, Button)
             button.FlatStyle = FlatStyle.Flat
-            Highlight(button, role = "primary")
+            Highlight(button, role = "primary" AndAlso button.Enabled)
+            If role = "primary" Then AddHandler button.EnabledChanged, Sub() Highlight(button, button.Enabled)
             button.Padding = If(role = "compact", New Padding(8, 1, 8, 1), New Padding(12, 3, 12, 3))
             button.MinimumSize = New Size(button.MinimumSize.Width, Math.Max(button.MinimumSize.Height, If(role = "compact", 31, 38)))
             button.Cursor = Cursors.Hand

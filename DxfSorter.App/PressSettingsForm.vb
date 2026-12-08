@@ -19,6 +19,7 @@ Friend Class PressSettingsForm
     Private ReadOnly table As New DataGridView With {.Dock = DockStyle.Fill, .AllowUserToAddRows = False, .AllowUserToDeleteRows = False,
         .AllowUserToResizeRows = False, .RowHeadersVisible = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill}
     Private ReadOnly importBySoft As New Button With {.Text = "Lisa BySofti lähteread", .AutoSize = True}
+    Private ReadOnly restoreRows As New Button With {.Text = "Taasta algsed read", .AutoSize = True}
     Private ReadOnly note As New Label With {.AutoSize = True, .Tag = "muted", .MaximumSize = New Size(780, 0)}
     Private ReadOnly stableNames As HashSet(Of String)
     Private currentIndex As Integer = -1
@@ -71,6 +72,8 @@ Friend Class PressSettingsForm
         For Each caption In {"Materjal", "Paksus (mm)", "V-ava (mm)", "Matriitsi R (mm)", "Templi R (mm)", "Paine (°)", "Mahaarvamine (mm)"}
             table.Columns.Add(New DataGridViewTextBoxColumn With {.HeaderText = caption, .SortMode = DataGridViewColumnSortMode.NotSortable})
         Next
+        ' Allikas on ainult näitamiseks: käsitsi lisatud rida käib arvutuses kõigest muust üle, seega peab see tabelis näha olema.
+        table.Columns.Add(New DataGridViewTextBoxColumn With {.HeaderText = "Allikas", .SortMode = DataGridViewColumnSortMode.NotSortable, .ReadOnly = True})
         tableLayout.Controls.Add(table, 0, 1)
         Dim rowActions As New FlowLayoutPanel With {.AutoSize = True, .Dock = DockStyle.Fill}
         Dim add As New Button With {.Text = "Lisa rida", .AutoSize = True}
@@ -78,7 +81,9 @@ Friend Class PressSettingsForm
         rowActions.Controls.Add(add)
         rowActions.Controls.Add(remove)
         rowActions.Controls.Add(importBySoft)
+        rowActions.Controls.Add(restoreRows)
         AddHandler importBySoft.Click, Sub() CopyReferenceRows()
+        AddHandler restoreRows.Click, Sub() RestoreBuiltIn()
         tableLayout.Controls.Add(rowActions, 0, 2)
         tableTab.Controls.Add(tableLayout)
         tabs.TabPages.Add(machineTab)
@@ -111,7 +116,7 @@ Friend Class PressSettingsForm
                                   Dim index = table.Rows.Add(If(initial.Material?.Name, ""), Number(initial.Thickness),
                                       If(initial.Die Is Nothing, "", Number(initial.Die.OpeningWidth)),
                                       If(initial.Die Is Nothing, "", Number(initial.Die.OpeningRadius)),
-                                      If(initial.Punch Is Nothing, "", Number(initial.Punch.Radius)), "90", "")
+                                      If(initial.Punch Is Nothing, "", Number(initial.Punch.Radius)), "90", "", "käsitsi")
                                   table.CurrentCell = table.Rows(index).Cells(6)
                                   table.Focus()
                               End Sub
@@ -166,12 +171,36 @@ Friend Class PressSettingsForm
         note.Text = "Sisesta paindenurk sirgest, 90° tähendab täisnurka. " &
             If(profile.UsesBySoft, "Puuduva rea korral kasutatakse BySofti andmeid.", "Puuduva rea korral kuvatakse arvutuslik hinnang.")
         importBySoft.Visible = profile.UsesBySoft AndAlso ReferenceMaterial(profile) IsNot Nothing AndAlso initial.Thickness > 0
+        FillTable(profile)
+    End Sub
+
+    Private Sub FillTable(profile As PressProfile)
         table.Rows.Clear()
         For Each entry In profile.Table
             Dim rowIndex = table.Rows.Add(entry.Material, Number(entry.Thickness), Number(entry.DieWidth), Number(entry.DieRadius),
-                Number(entry.PunchRadius), Number(entry.Angle), Number(entry.Deduction))
+                Number(entry.PunchRadius), Number(entry.Angle), Number(entry.Deduction), RowSource(entry))
             table.Rows(rowIndex).Tag = entry
         Next
+    End Sub
+
+    Private Shared Function RowSource(entry As PressTable.Row) As String
+        If entry.IsCustom Then Return "käsitsi"
+        Return If(entry.Kind, "")
+    End Function
+
+    ' Kui pingi tabelisse on sattunud vigaseid käsitsi lisatud ridu, saab tabeli korraga algseisu tagasi viia.
+    ' Tabel läheb kettale alles salvestamisel ja eelmisest seisust jääb varukoopia.
+    Private Sub RestoreBuiltIn()
+        If currentIndex < 0 Then Return
+        table.CancelEdit()
+        Dim profile = Settings.Machines(currentIndex)
+        Dim custom = profile.CustomRowCount()
+        Dim question = "Kas asendan pingi " & MachineCaption(profile) & " paindetabeli algsete ridadega?" & Environment.NewLine &
+            "Eemaldatakse " & custom.ToString(CultureInfo.CurrentCulture) & " käsitsi lisatud, käsitsi muudetud või BySoftist kopeeritud rida." & Environment.NewLine &
+            "Aknas tehtud salvestamata muudatused lähevad samuti kaotsi. Muudatus jõustub pärast salvestamist."
+        If MessageBox.Show(Me, question, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+        profile.RestoreBuiltInRows()
+        FillTable(profile)
     End Sub
 
     Private Sub ChangeMachine()

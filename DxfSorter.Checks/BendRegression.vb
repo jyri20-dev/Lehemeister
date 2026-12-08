@@ -993,6 +993,39 @@ Friend Module BendRegression
             Expect(reloaded.Count = rows.Count + 2, "Eemaldatud mõõdetud read kustutatakse salvestatud seadistusest: " & reloaded.Count)
             Expect(Not reloaded.Any(Function(r) SamePressKey(r, "S355MC", 8, 80, 10, 10, 90)), "1.12.9 V80+R10 rida (19,94) kustutati")
             Expect(reloaded.Any(Function(r) r.IsCustom AndAlso SamePressKey(r, "S355MC", 6, 50, 5, 10, 90)), "Käsitsi muudetud Xpert 320 rida jääb alles")
+
+            ' Käsitsi lisatud rida käib kõigest muust üle: tulemus ütleb selle välja ja näitab, mida tabel annaks.
+            Dim handFolder = Path.Combine(folder, "press-hand-320")
+            Dim hand = PressSettings.CreateDefault()
+            Dim handRow As New PressTable.Row With {.Material = "S355MC", .Thickness = 6, .DieWidth = 50, .DieRadius = 5,
+                .PunchRadius = 10, .Angle = 90, .Deduction = 19.5, .IsCustom = True}
+            Dim handProfile = hand.Find(PressBrakeMachine.Xpert320Name)
+            handProfile.Table.Add(handRow)
+            PressSettings.Active = hand
+            Dim handSetup = Setup(data, "S355MC", 6, 50, 5, 10)
+            handSetup.Machine = PressBrakeMachine.Xpert320Name
+            Dim tableOnly = BendCalculator.TableDeduction(New BendSetup With {.Material = handSetup.Material, .Thickness = 6,
+                .Die = handSetup.Die, .Punch = handSetup.Punch, .Machine = PressBrakeMachine.Xpert150Name}, New List(Of String)())
+            Dim handResult = BendCalculator.Calculate(Flanges(50, 90, 100), DimensionMode.Outer, handSetup)
+            Dim handWarning = handResult.Warnings.FirstOrDefault(Function(w) w.Contains("käsitsi lisatud"))
+            Expect(Near(handResult.Bends(0).Deduction, 19.5) AndAlso handWarning IsNot Nothing AndAlso
+                handWarning.Contains(tableOnly.Deduction.ToString("0.##", CultureInfo.CurrentCulture)) AndAlso handWarning.Contains("Taasta algsed read"),
+                "Käsitsi lisatud rida hoiatab ja näitab tabeli väärtust: " & If(handWarning, "hoiatus puudub"))
+            ' Sisse ehitatud rida ei hoiata.
+            PressSettings.Active = PressSettings.CreateDefault()
+            Expect(Not BendCalculator.Calculate(Flanges(50, 90, 100), DimensionMode.Outer, handSetup).Warnings.Any(Function(w) w.Contains("käsitsi lisatud")),
+                "Ilma käsitsi lisatud reata hoiatust ei tule")
+            ' Taasta algsed read: käsitsi lisatud ja BySoftist kopeeritud read kaovad, sisse ehitatud read jäävad.
+            handProfile.Table.Add(New PressTable.Row With {.Material = "DC01", .Thickness = 3, .DieWidth = 16, .DieRadius = 2,
+                .PunchRadius = 1, .Angle = 90, .Deduction = 4.5, .Kind = "BySofti lähterida"})
+            Dim handCount = handProfile.CustomRowCount()
+            Dim removedRows = handProfile.RestoreBuiltInRows()
+            Expect(handCount = 2 AndAlso removedRows = 2 AndAlso handProfile.Table.Count = PressTable.Xpert320.Count AndAlso
+                Not handProfile.Table.Any(Function(r) r.IsCustom), "Taasta algsed read eemaldab käsitsi lisatud read: " & handCount & "/" & removedRows & "/" & handProfile.Table.Count)
+            Dim handXpert150 = hand.Find(PressBrakeMachine.Xpert150Name)
+            Expect(handXpert150.CustomRowCount() = 0 AndAlso handXpert150.RestoreBuiltInRows() = 0 AndAlso handXpert150.Table.Count = PressTable.Xpert150.Count,
+                "Puutumata Xpert 150 tabelis ei ole käsitsi lisatud ridu: " & handXpert150.Table.Count)
+            hand.Save(handFolder)
         Finally
             BendRules.Active = savedRules
             PressSettings.Active = savedPress

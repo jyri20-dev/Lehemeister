@@ -238,6 +238,26 @@ Namespace Bending
             Return New BendValue With {.Deduction = press.Deduction, .Source = BendSource.PressTable, .Detail = detail, .TableSet = If(sameKey, bySoft.TableSet, Nothing)}
         End Function
 
+        ' Mida tabel annaks ilma käsitsi lisatud reata: 90° juures BySofti tabel, muul nurgal sama tööriista nurgarida.
+        Private Function CustomRowWarning(setup As BendSetup, press As PressTable.Row, beta As Double, straight As Boolean, angleSet As BendTableSet) As String
+            Dim reference As Double = Double.NaN
+            If straight Then
+                If PressBrakeMachine.UsesBySoft(setup.Machine) Then
+                    Dim ignore As New List(Of String)
+                    Dim bySoft = BySoftTableDeduction(setup, ignore)
+                    If bySoft IsNot Nothing Then reference = bySoft.Deduction
+                End If
+            ElseIf angleSet IsNot Nothing Then
+                Dim value = angleSet.DeltaXAt(180 - beta)
+                If value.HasValue Then reference = value.Value
+            End If
+            Dim text = "Mahaarvamine " & Fmt(press.Deduction) & " mm tuleb käsitsi lisatud pingi tabeli reast (" &
+                If(String.IsNullOrWhiteSpace(setup.Machine), PressBrakeMachine.Xpert320Name, setup.Machine) & " · " &
+                setup.Material.Name & " " & press.ToString() & " · " & Fmt(beta) & "°)"
+            If Double.IsFinite(reference) Then text &= "; tabel annaks " & Fmt(reference) & " mm"
+            Return text & ". Vale rea saab Painutuse seadetes eemaldada (Taasta algsed read)."
+        End Function
+
         Private Function BySoftTableDeduction(setup As BendSetup, warnings As List(Of String)) As BendValue
             Dim material = setup.Material, t = setup.Thickness, v = setup.Die.OpeningWidth, rd = setup.Die.OpeningRadius, rp = setup.Punch.Radius, angle = 90.0
             Dim withAngle = material.Tables.Where(Function(x) x.DeltaXAt(angle).HasValue).ToList()
@@ -569,6 +589,9 @@ Namespace Bending
                 Dim chosen = tableValue
                 Dim custom = press IsNot Nothing AndAlso press.IsCustom
                 hasCustomSetting = hasCustomSetting OrElse custom
+                ' Käsitsi lisatud pingi tabeli rida käib kõigest muust (ka kinnitatud mõõtudest) üle. Hoiatus käib alati kaasa,
+                ' et vigane rida ei jääks märkamatult pinnalaotust muutma (kasutaja juhtum 08.12.2026).
+                If custom Then angleWarnings.Add(CustomRowWarning(setup, press, beta, straight, angleSet))
                 If Not custom AndAlso verified IsNot Nothing Then
                     Dim measured As BendValue = Nothing
                     Dim angleKey = If(straight, 90.0, beta)

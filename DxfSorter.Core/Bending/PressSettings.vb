@@ -19,6 +19,23 @@ Namespace Bending
                     String.Equals(Manufacturer, "BySoft", StringComparison.OrdinalIgnoreCase)
             End Get
         End Property
+        ' Read, mida sisse ehitatud tabelis ei ole: käsitsi lisatud, käsitsi muudetud ja BySofti lähteread.
+        ' Need käivad arvutuses kõigest muust (ka kinnitatud mõõtudest) üle, seega peab nende arvu saama näidata.
+        Public Function CustomRowCount() As Integer
+            If Table Is Nothing Then Return 0
+            Dim builtIn = PressTable.BuiltIn(Name)
+            Return Table.Where(Function(r) r.IsCustom OrElse Not builtIn.Any(Function(b) PressTable.SameKey(r, b.Material, b.Thickness, b.DieWidth, b.DieRadius, b.PunchRadius, b.Angle))).Count()
+        End Function
+
+        ' Taastab pingi paindetabeli sisse ehitatud seisu (Xpert 320 ja Xpert 150 read failidest Bending/Press): käsitsi lisatud,
+        ' käsitsi muudetud ja BySofti lähteread kaovad. Tagastab eemaldatud ridade arvu. Pingil, millel sisse ehitatud ridu ei ole,
+        ' jääb tabel tühjaks ja arvutus läheb tagasi BySofti tabeli peale.
+        Public Function RestoreBuiltInRows() As Integer
+            Dim removed = CustomRowCount()
+            Table = PressTable.BuiltIn(Name).Select(AddressOf PressTable.CopyOf).ToList()
+            Return removed
+        End Function
+
         Public Function CopyBySoftRows(material As BendMaterial, thickness As Double) As Integer
             If Not UsesBySoft OrElse material Is Nothing Then Return 0
             Dim added = 0

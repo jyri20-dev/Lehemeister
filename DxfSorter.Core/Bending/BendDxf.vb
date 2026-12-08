@@ -134,8 +134,17 @@ Namespace Bending
                 Dim normal As New Vector3(Number(record, 210, label, kind, 0), Number(record, 220, label, kind, 0), Number(record, 230, label, kind, 1))
                 If normal.X <> 0 OrElse normal.Y <> 0 OrElse normal.Z <= 0 Then
                     If strict Then Throw New InvalidDataException(label & " pinnalaotus peab asuma XY-tasapinnas (objekt " & kind & " on pööratud või peegeldatud). Kasuta CAD-is käsku EXPLODE või joonista objekt XY-tasapinnas.")
-                    If normal.Modulus() <= 0 Then Continue While
-                    entity.Normal = normal
+                    ' Külgvaade: LINE on alati maailmakoordinaatides. Ümberpööratud (−Z) kaar, ring ja polüjoon on joonise
+                    ' tasapinnas; muul viisil kallutatud kõverad ei ole 2D-joonisel ja jäetakse vahele.
+                    If TypeOf entity IsNot Line Then
+                        If Math.Abs(normal.X) > 0.000001 OrElse Math.Abs(normal.Y) > 0.000001 OrElse normal.Z >= 0 Then Continue While
+                        ' DXF hoiab kaare ja ringi keskpunkti objekti koordinaatides (−Z korral x ja z vastupidi), netDxf maailmakoordinaatides.
+                        Dim curve = TryCast(entity, Arc)
+                        If curve IsNot Nothing Then curve.Center = New Vector3(-curve.Center.X, curve.Center.Y, -curve.Center.Z)
+                        Dim round = TryCast(entity, Circle)
+                        If round IsNot Nothing Then round.Center = New Vector3(-round.Center.X, round.Center.Y, -round.Center.Z)
+                        entity.Normal = New Vector3(0, 0, -1)
+                    End If
                 End If
                 entity.Layer = layer
                 Dim color = Number(record, 62, label, kind, 256)

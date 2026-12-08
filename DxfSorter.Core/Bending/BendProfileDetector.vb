@@ -280,7 +280,14 @@ Namespace Bending
                     Continue For
                 End If
                 Dim arc = TryCast(entity, netDxf.Entities.Arc)
-                If arc IsNot Nothing Then result.Add(DrawSegment.Arc(arc.Center.X, arc.Center.Y, arc.Radius, arc.StartAngle * Math.PI / 180, arc.EndAngle * Math.PI / 180))
+                If arc Is Nothing Then Continue For
+                If arc.Normal.Z < 0 Then
+                    ' Ümberpööratud kaar: netDxf annab keskpunkti maailmakoordinaatides, nurgad aga objekti koordinaatides,
+                    ' kus x on vastupidi. Joonisel on see kaar vastupäeva nurgast 180° − lõpp nurgani 180° − algus.
+                    result.Add(DrawSegment.Arc(arc.Center.X, arc.Center.Y, arc.Radius, (180 - arc.EndAngle) * Math.PI / 180, (180 - arc.StartAngle) * Math.PI / 180))
+                Else
+                    result.Add(DrawSegment.Arc(arc.Center.X, arc.Center.Y, arc.Radius, arc.StartAngle * Math.PI / 180, arc.EndAngle * Math.PI / 180))
+                End If
             Next
             Return result
         End Function

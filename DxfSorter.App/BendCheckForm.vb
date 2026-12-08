@@ -657,7 +657,10 @@ Partial Friend Class BendCheckForm
         If workspace IsNot Nothing Then
             available = Math.Min(available, ClientSize.Width - workspace.Padding.Horizontal - CInt(workspace.ColumnStyles(0).Width) - 16)
         End If
-        Dim compact = available < 700
+        ' Piirid on 96 DPI pikslites; nupud ja kiri kasvavad Windowsi skaleeringuga, seega ka piirid.
+        Dim dpiScale = DeviceDpi / 96.0
+        Dim compact = available < 700 * dpiScale
+        Dim roomForBoth = available >= 760 * dpiScale
         viewPicker.Visible = compact AndAlso currentView <> "sketch" AndAlso inputMode <> "pdf-layout"
         compactActions.Visible = compact
         For Each viewButton In {view3dButton, viewFlatButton, viewSimButton, viewProtocolButton}
@@ -669,8 +672,8 @@ Partial Friend Class BendCheckForm
         For Each action In New Control() {chooseToolsButton, markingsBox, closeButton, summaryTools}
             action.Visible = Not compact
         Next
-        sideBySideBox.Visible = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso available >= 760
-        Dim both = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso sideBySideBox.Checked AndAlso available >= 760
+        sideBySideBox.Visible = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso roomForBoth
+        Dim both = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso sideBySideBox.Checked AndAlso roomForBoth
         Dim leftShare = If(onlyFlat, 0.0F, If(both, 55.0F, 100.0F))
         viewArea.SuspendLayout()
         Try
@@ -1812,8 +1815,10 @@ Partial Friend Class BendCheckForm
             AppTheme.CheckButtonLayout(Me)
             CheckSidebarLayout(problems)
             CheckKeyboardNavigation(problems)
-            Dim original = Size
+            Dim original = Size, originalState = WindowState
             Try
+                ' Salvestatud seadetest maksimeeritud aken ei muuda suurust; kitsa akna kontroll vajab tavaolekut.
+                WindowState = FormWindowState.Normal
                 Size = New Size(Math.Max(MinimumSize.Width, 1000), Math.Max(MinimumSize.Height, 740))
                 ShowView("3d")
                 Application.DoEvents()
@@ -1824,6 +1829,7 @@ Partial Friend Class BendCheckForm
                 If Not flatCanvas.Visible OrElse canvas3D.Visible Then problems.Add("Kitsas aknas ei saanud laotuse vaadet valida.")
             Finally
                 Size = original
+                WindowState = originalState
                 ShowView("3d")
             End Try
         Catch ex As InvalidOperationException

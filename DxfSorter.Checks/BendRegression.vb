@@ -972,6 +972,11 @@ Friend Module BendRegression
             Dim s90 = Setup(data, "S355MC", 8, 80, 10, 10) : s90.Machine = PressBrakeMachine.Xpert320Name
             Dim r90 = BendCalculator.Calculate(Flanges(50, 90, 100), DimensionMode.Outer, s90)
             Expect(Not r90.Warnings.Any(Function(w) w.Contains("tabeli omast suurem")), "Mõõdetud rida ei hoiata templi raadiuse üle: " & String.Join(" | ", r90.Warnings))
+            ' 38° mõõdetud rida: 90° BySofti alusrea hoiatusi (lähim tööriist, ümberarvutus) ei näidata.
+            Dim r38 = rows.Single(Function(r) Math.Abs(r.Angle - 38) < 0.001)
+            Dim s38 = Setup(data, r38.Material, r38.Thickness, r38.DieWidth, r38.DieRadius, r38.PunchRadius) : s38.Machine = PressBrakeMachine.Xpert320Name
+            Dim w38 = BendCalculator.Calculate(Flanges(80, 38, 120), DimensionMode.Outer, s38).Warnings
+            Expect(Not w38.Any(Function(w) w.Contains("ümber arvutatud") OrElse w.Contains("täpne tööriist") OrElse w.Contains("tabeli omast suurem")), "38° mõõdetud rida ilma 90° hoiatusteta: " & String.Join(" | ", w38))
 
             ' Vana seadistus (Xpert 320 tabel tühi või ainult BySofti lähteread) → lugemisel lisanduvad mõõdetud read; käsitsi muudetud rida jääb.
             Dim oldFolder = Path.Combine(folder, "press-old-320")
@@ -1194,6 +1199,13 @@ Friend Module BendRegression
         Dim cornerOnly = BendProfileDetector.Detect(New DrawSegment() {DrawSegment.Arc(0, 0, 2, 0, Math.PI / 2), DrawSegment.Arc(0, 0, 4, 0, Math.PI / 2), DrawSegment.Line(2, 0, 2, -50), DrawSegment.Line(4, 0, 4, -60), DrawSegment.Line(0, 2, -40, 2), DrawSegment.Line(0, 4, -50, 4)})
         Expect(cornerOnly.Count = 1 AndAlso Not cornerOnly(0).Certain AndAlso cornerOnly(0).Warnings.Count > 0, "Joonise ebakindel profiil saab hoiatuse")
         Expect(BendProfileDetector.Detect(New DrawSegment() {DrawSegment.Line(0, 0, 10, 0)}).Count = 0 AndAlso BendProfileDetector.Detect(Nothing).Count = 0, "Joonis ilma profiilita")
+        ' PDF-i otsalõike joon joone paksuse võrra pindade otstest eemal (t8: 0,1 mm) on endiselt kinnine ots; 1 mm eemal ei ole.
+        For Each shift In {(0.1, True), (1.0, False)}
+            Dim capped = SideView(New Double() {60, 40}, New Double() {90}, New Boolean() {True}, 4, 8, 0, 0)
+            capped(0) = DrawSegment.Line(-shift.Item1, 0, -shift.Item1, 8)
+            Dim closed = BendProfileDetector.Detect(capped, requireClosedEnds:=True)
+            Expect(closed.Count = 1 AndAlso closed(0).Certain = shift.Item2, "Otsalõike joon " & shift.Item1 & " mm eemal: kindel=" & If(closed.Count = 1, closed(0).Certain.ToString(), "profiil puudub"))
+        Next
         ' Sama Z-profiil DXF R12/R14 failina, kus kaared on kirjutatud ümberpööratuna (normaal −Z, keskpunkt ja nurgad objekti koordinaatides).
         For Each version In {"AC1009", "AC1014"}
             Dim dxfFile = Path.Combine(Path.GetTempPath(), "bend-flipped-" & Guid.NewGuid().ToString("N") & ".dxf")

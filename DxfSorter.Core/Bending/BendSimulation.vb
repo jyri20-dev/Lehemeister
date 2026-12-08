@@ -153,7 +153,9 @@ Namespace Bending
         Private Function OnlyAssumed(check As SimStepCheck, tools As BendToolSet) As Boolean
             If check Is Nothing OrElse check.Ok Then Return False
             If check.Kind = SimFailureKind.GaugeOutOfRange Then Return tools.Machine IsNot Nothing OrElse check.GaugeDistance > PressBrakeMachine.GaugeMax
-            Return check.Kind = SimFailureKind.Collision AndAlso (check.Element = SimElement.Ram OrElse check.Element = SimElement.Table)
+            ' Templi kontuur ei vasta templi raadiusele (andmeviga): templiga kokkupõrge ei ole kindel keeld.
+            Return check.Kind = SimFailureKind.Collision AndAlso (check.Element = SimElement.Ram OrElse check.Element = SimElement.Table OrElse
+                (check.Element = SimElement.Punch AndAlso Not tools.PunchContourMatches))
         End Function
 
         Public Function ElementText(element As SimElement) As String
@@ -373,6 +375,10 @@ Namespace Bending
                 If element <> SimElement.None Then
                     check.Kind = SimFailureKind.Collision : check.Element = element : check.Angle = angle
                     check.Text = label & ": detail põrkab " & ElementText(element) & If(angle < 0.01, " juba enne painutust.", " " & Fmt(angle) & "° juures (vaja " & Fmt(result.Angles(bend)) & "°).")
+                    If element = SimElement.Punch AndAlso Not tools.PunchContourMatches Then
+                        check.Text &= " Templi kontuur andmetes on r" & Fmt(tools.PunchContourRadius) & " tipuga, tempel ise r" & Fmt(tools.PunchRadius) &
+                            ": kontuur on vale, templiga kokkupõrget ei saa kontrollida."
+                    End If
                     Return check
                 End If
             Next

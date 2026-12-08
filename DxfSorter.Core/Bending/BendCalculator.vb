@@ -618,7 +618,9 @@ Namespace Bending
             If usesVerified Then
                 Dim worst = Enumerable.Range(0, n).OrderByDescending(Function(i) Math.Abs(bends(i).Deduction - tableValues(i).Deduction)).First()
                 If Math.Abs(bends(worst).Deduction - tableValues(worst).Deduction) > 0.3 Then result.Warnings.Add("Kinnitus erineb tabelist " & Fmt(bends(worst).Deduction - tableValues(worst).Deduction) & " mm painde kohta (" & SourceText(tableValues(worst).Source) & " " & Fmt(tableValues(worst).Deduction) & ").")
-            ElseIf base.Source <> BendSource.Formula OrElse bends.Any(Function(b) b.Source = BendSource.Formula) Then
+            ElseIf (base.Source <> BendSource.Formula OrElse bends.Any(Function(b) b.Source = BendSource.Formula)) AndAlso
+                Not bends.All(Function(b) b.Source = BendSource.PressTable) Then
+                ' Kõik painded pingi tabelist (nt Xpert 320 mõõdetud 38° rida): 90° BySofti alusrea hoiatused ei puuduta tulemust.
                 result.Warnings.AddRange(tableWarnings)
             End If
             result.Warnings.AddRange(angleWarnings.Distinct())

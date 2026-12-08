@@ -74,9 +74,9 @@ Partial Friend Class BendCheckForm
         End Try
     End Sub
 
-    Private Function FindToolsForRadius(target As Double, selected As BendSetup) As (Pair As RadiusChoice, Complete As Boolean)
+    Private Function FindToolsForRadius(target As Double, selected As BendSetup, Optional fromDrawing As Boolean = False) As (Pair As RadiusChoice, Complete As Boolean)
         For Each choice In BendAdvisor.RadiusChoices(bystronic, selected.Material, selected.Thickness, target, selected.Die, selected.Punch,
-                                                      selected.Machine, rankByExactDistance:=True, bendAngle:=FirstToolBendAngle())
+                                                      selected.Machine, rankByExactDistance:=Not fromDrawing, bendAngle:=FirstToolBendAngle(), fromDrawing:=fromDrawing)
             Dim candidate As New BendSetup With {.Material = selected.Material, .Thickness = selected.Thickness, .Machine = selected.Machine,
                 .Die = choice.Die, .Punch = choice.Punch}
             Dim outcome = CheckAlternative(candidate)

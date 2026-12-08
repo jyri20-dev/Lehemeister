@@ -285,9 +285,11 @@ Public Class MainForm
     End Sub
 
     Friend Sub SaveWorkspacePreviews(folder As String)
-        Dim originalSize = Size
+        Dim originalBounds = Bounds
         Try
-            Size = New Size(1480, 900)
+            Dim area = Screen.FromControl(Me).WorkingArea
+            Size = New Size(Math.Min(area.Width, 1480), Math.Min(area.Height, 900))
+            Location = New Point(area.Left + (area.Width - Width) \ 2, area.Top + (area.Height - Height) \ 2)
             Application.DoEvents()
             SavePreview(Path.Combine(folder, "cad-toolaud.png"))
             ShowBendView()
@@ -295,13 +297,23 @@ Public Class MainForm
             SavePreview(Path.Combine(folder, "painutus.png"))
         Finally
             ShowExtractorView()
-            Size = originalSize
+            Bounds = originalBounds
         End Try
     End Sub
 
     Private Sub SavePreview(path As String)
-        Using bitmap As New Bitmap(Width, Height)
-            DrawToBitmap(bitmap, New Rectangle(Point.Empty, bitmap.Size))
+        Activate()
+        Refresh()
+        Application.DoEvents()
+        Dim client = RectangleToScreen(ClientRectangle)
+        Using bitmap As New Bitmap(client.Width, client.Height)
+            Try
+                Using canvas = Graphics.FromImage(bitmap)
+                    canvas.CopyFromScreen(client.Location, Point.Empty, client.Size)
+                End Using
+            Catch ex As System.ComponentModel.Win32Exception
+                DrawToBitmap(bitmap, New Rectangle(Point.Empty, bitmap.Size))
+            End Try
             bitmap.Save(path, Imaging.ImageFormat.Png)
         End Using
     End Sub

@@ -516,7 +516,10 @@ Partial Friend Class BendCheckForm
         AddHandler simNextButton.Click, Sub() StepSimulation(1)
         AddHandler simPlayButton.Click, Sub() PlaySimulation()
         AddHandler simTimer.Tick, Sub() AdvanceSimulation()
-        AddHandler FormClosed, Sub() simTimer.Stop()
+        AddHandler Disposed, Sub()
+                                 recalcTimer.Dispose()
+                                 simTimer.Dispose()
+                             End Sub
         AddHandler stepsBox.ValueChanged, Sub()
                                               If loadingStep OrElse stepModel Is Nothing Then Return
                                               ApplyStepProfile()
@@ -1070,7 +1073,7 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub Schedule()
-        If filling Then Return
+        If filling OrElse Disposing OrElse IsDisposed Then Return
         exportButton.Enabled = False
         verifyButton.Enabled = False
         ShowStatus(BendStatus.Calculating())
@@ -1084,6 +1087,7 @@ Partial Friend Class BendCheckForm
     End Function
 
     Private Sub RecalculateNow()
+        If Disposing OrElse IsDisposed Then Return
         recalcTimer.Stop()
         current = Nothing
         stepShop = Nothing

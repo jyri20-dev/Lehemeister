@@ -1288,12 +1288,16 @@ Partial Friend Class BendCheckForm
     ' Tagasi CAD-töölauale; salvestamata mõõdud küsitakse üle nagu akna sulgemisel.
     Private Sub GoBack()
         If Not ConfirmDiscard("Kas lähen tagasi?") Then Return
+        ' Põhiakna sees seda vormi ei suleta (FormClosed ei tule): pink, kaust ja vaated salvestatakse siin.
+        SaveWindowSettings()
         RaiseEvent BackRequested(Me, EventArgs.Empty)
     End Sub
 
-    ' Põhiaken küsib enne programmi sulgemist, kas salvestamata mõõdud võib ära visata.
+    ' Põhiaken küsib enne programmi sulgemist, kas salvestamata mõõdud võib ära visata; nõusoleku korral salvestatakse seaded.
     Public Function ConfirmClose() As Boolean
-        Return ConfirmDiscard("Kas sulgen programmi?")
+        If Not ConfirmDiscard("Kas sulgen programmi?") Then Return False
+        If embedded Then SaveWindowSettings()
+        Return True
     End Function
 
     Public Event BackRequested As EventHandler

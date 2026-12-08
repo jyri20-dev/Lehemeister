@@ -9,6 +9,7 @@
 - 1.12.6: painutajate reeglid (Painutus INFO) ja töökoja tööriistastatistika on CSV-failides `DxfSorter.Core/Bending/Rules` (manustatud, `Bending/ShopRules.vb`: `BendRules`, `ShopToolStats`); kasutaja/võrgukausta `painutus_reeglid.csv` asendab sama tüübi read. Uusi painutusreegleid ei kirjutata koodi, vaid sinna faili. Keelatud paar on `CheckMachine`-is keeld, muu märkus; arvutust reeglid ei muuda.
 - 1.12.7: Xpert 150 pingi enda 90° tabel `DxfSorter.Core/Bending/Press/xpert150_90.csv` (`Bending/PressTable.vb`, allikas `BendSource.PressTable`): ainult BySoftist erinevad ja BySoftis puuduvad read; kehtib ainult pingil Xpert 150 täpse võtmega, kinnitused on eespool.
 - Painde kontrolli DXF-sisend käib `Bending/BendDxf.vb` kaudu: R10–R14 (AC1006–AC1014) ASCII DXF loetakse seal (LINE, ARC, CIRCLE, LWPOLYLINE, 2D POLYLINE), uuem netDxf-iga. `strict:=True` (pinnalaotus, karp) annab toetamata objektile versiooni ja objekti nimega teate, `strict:=False` (külgvaade) jätab selle vahele. Kontroll `FlatDxfProfileRegression.VerifyLegacyVersions`.
+- Automaatne tööriistavalik (kasutaja otsus 08.12.2026, `BendCheckForm.AutoTools.vb`): STEP-i ja külgvaate (DXF/DWG/PDF) avamisel valitakse siseraadiusele lähim pingil läbiv paar (`FindToolsForRadius`), lahtilaotuse DXF-ile (raadiust pole) `BendAdvisor.Suggest` esimene ehk töökoja tavaline paar. Lõike-DXF salvestatakse endiselt nupust, automaatselt ei salvestata.
 - Andmefaili (`.dxf.json`) skeemi muutmisel tõsta `PartSidecar.SchemaVersion`-it ja uuenda `DxfSorter.Checks/verify_sidecars.py`.
 
 ## Üldine

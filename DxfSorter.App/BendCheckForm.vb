@@ -1765,6 +1765,8 @@ Partial Friend Class BendCheckForm
             ImportDrawing(stepFile)
             If stepModel Is Nothing OrElse stepShop Is Nothing OrElse Not exportButton.Enabled Then
                 problems.Add("STEP-profiil: lahtilaotust ei tekkinud (" & summaryVerdict.Text & ").")
+            ElseIf Not stepLabel.Text.Contains("Tööriistad valiti joonise siseraadiuse") Then
+                problems.Add("STEP-profiil: tööriistu ei valitud mudeli siseraadiuse järgi (" & stepLabel.Text & ").")
             Else
                 Dim originalThickness = thicknessBox.Text
                 thicknessBox.Text = Fmt(stepModel.Thickness + 1)

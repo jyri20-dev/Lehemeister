@@ -1,4 +1,4 @@
-# DXF korrastaja — detailide sorteerija (Visual Basic / Visual Studio)
+# Lehemeister · jooniste eraldamine, puhastamine ja painutus
 
 ## Avaldamine
 
@@ -6,8 +6,8 @@ Selle projekti muudatused avaldatakse ainult [GitHubi hoidlasse](https://github.
 
 ## Valmis programmi kasutamine
 
-1. Paki `DxfSorter-Windows.zip` lahti ja käivita `DxfSorter.App.exe` Windows 10/11 64-bit arvutis. Kaasas on .NET käituskeskkond.
-2. Vajuta **Ava fail…** ja vali joonis (DXF, DWG, PDF või pilt). PDF ja pilt avanevad importaknas (eelvaade, lävi, mõõtkava); siltideta joonisel kontrolli tabelis nime, kogust ja paksust ning vajuta **Kinnita detailid**.
+1. Paki `Lehemeister-Windows.zip` lahti ja käivita `Lehemeister.exe` Windows 10/11 64-bit arvutis. Kaasas on .NET käituskeskkond.
+2. Vajuta **Ava joonis…** ja vali joonis (DXF, DWG, PDF või pilt). PDF ja pilt avanevad importaknas (eelvaade, lävi, mõõtkava); siltideta joonisel kontrolli tabelis nime, kogust ja paksust ning vajuta **Kinnita detailid**.
 3. Vajuta **Vali kaust…** ja vali salvestamise põhikaust.
 4. Nime eesliite väli on alguses tühi. Soovi korral sisesta enda eesliide, näiteks `EM2746_`. Linnuke **Lisa failinimesse kogus (_2TK)** määrab, kas kogus lisatakse nime lõppu. Ainult detailinime saamiseks jäta eesliide tühjaks ja eemalda koguse linnuke.
 5. Vaata leitud detailide tabelit ning teateid. Vajuta **Salvesta detailid**.
@@ -34,9 +34,9 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 ## EXE loomine ühe klõpsuga
 
-Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `DxfSorter.App.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
+Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `Lehemeister.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.12/DxfSorter.App.exe`; korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab **EXE:** asukohta kohe pärast avaldamist ja seejärel **ZIP:** paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.13/Lehemeister.exe`. Korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab EXE asukohta ja seejärel ZIP-paketi asukohta.
 
 PowerShelli valikud:
 
@@ -96,7 +96,7 @@ Windowsi EXE pakib kaasa ka vajalikud kohalikud DLL-id. Uus `.github/workflows/w
 Windowsis saab sama kontrolli käsitsi käivitada PowerShelliga (väljundkaust peab olema uus):
 
 ```powershell
-$p = Start-Process .\DxfSorter.App.exe -ArgumentList '--smoke-test "C:\joonised\EM2746_5150+B_4TK.dxf" "C:\kontroll\uus-kaust"' -PassThru -Wait
+$p = Start-Process .\Lehemeister.exe -ArgumentList '--smoke-test "C:\joonised\EM2746_5150+B_4TK.dxf" "C:\kontroll\uus-kaust"' -PassThru -Wait
 $p.ExitCode # 0 = edukas; muidu vaata error.log
 ```
 
@@ -261,7 +261,7 @@ Puhastaja loeb nüüd ka kasutaja saadetud vanemaid DWG-jooniseid otse: nullkõr
 
 Logi jälgib ka akende, nuppude, valikute, sisestuste ja töötluse oleku muutumist. Tekstilogi kõrval on JSONL-sündmuslogi, mis seob failitee, versiooni, toimingu tunnuse, kestuse ja vea jälje. Vigane fail ilmub kohe akna allosas teateribale, ka puhastaja taustatöö ajal. Teate klõps avab logikausta; teiste failide töötlemine jätkub.
 
-**Arendusraport (7 päeva)** loob ZIP-i algsete töölogide ning inim- ja masinloetava koondraportiga: korduvad vead, vigadega failid, kasutatud versioonid ja tööajad. Raport sobib järgmise iganädalase uuenduse kavandamiseks. Sama raporti saab luua käsuga `DxfSorter.App.exe --diagnostics-report uus-raport.zip`. [Tegevuslogi, kohe nähtavad probleemid ja raporti piirangud](docs/logging.md).
+**Arendusraport (7 päeva)** loob ZIP-i algsete töölogide ning inim- ja masinloetava koondraportiga: korduvad vead, vigadega failid, kasutatud versioonid ja tööajad. Raport sobib järgmise iganädalase uuenduse kavandamiseks. Sama raporti saab luua käsuga `Lehemeister.exe --diagnostics-report uus-raport.zip`. [Tegevuslogi, kohe nähtavad probleemid ja raporti piirangud](docs/logging.md).
 
 ## Versioon 1.3.0: mõõtkava ja vaated puhastajas (Calculaatori puhastaja)
 
@@ -447,6 +447,13 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 - Mõõdetud keskmine |viga| mm painde kohta (02.12.2026): tabel 0,27 (2 016 painet), tabel lähima tööriistaga 0,38 (583; siia kuulub ka sama templi raadiusega, kuid teise matriitsi õlaraadiusega tabel), interpoleeritud 0,04 (128), 90° reast mudel teistele nurkadele 0,23 (1 975), valem 0,27 (865). Kontroll kukub, kui mõne allika viga kasvab üle selle taseme või võrreldavaid painded jääb vähemaks. Kui tabel või valem paraneb, langeta tase failis `BySoftDeductionRegression.vb`.
 - Ka „tabel“ ei ole 0: ainult 69 painet 1 956-st 90° tabelipaindest langeb BySofti detailiga täpselt kokku. Detailis salvestatud mahaarvamine on detaili tegemise aja tabel või käsitsi muudetud väärtus (nt DD11 8 mm V50: detailides 14,00, tabelis 14,77).
 - Käivitamine: kontroll jookseb `DxfSorter.Checks` vaikimisi jooksus; eraldi `dotnet run --project DxfSorter.Checks -c Release -- --bysoft-checks`. Rea kaupa tulemus analüüsiks: `-- --bysoft-report C:\kontroll\bysoft_vs_programm.csv`.
+
+## Versioon 1.12.13 · Lehemeistri uus vaade
+
+- Lehemeistri töörežiimid ja Lehemeistri märk on tumedas päises. Eraldaja kuvab detailide arvu ja juhise, kui ühtegi joonist pole avatud.
+- **Help** avab kasutusabi, näitab programmi autorit Jüri Vahterit ja võimaldab meiliprogrammis koostada muudatusettepaneku. Sama akna avab klahv **F1**.
+- Painutuse tööriistariba ja alumine kokkuvõte jätavad rohkem ruumi 3D-vaatele ning laotusele. PL, kontrolli olek ja selle põhjus on eri ridadel. **Kontrolli** ja **Salvesta DXF** on kõrvuti.
+- **Kontroll osaline** tähendab, et mõni pingi piir või kokkupõrge vajab veel kontrollimist. See kehtib ka siis, kui simulatsioon leiab järjekorra templi kontuuriga, mille raadius erineb valitud templi andmetest. **Rakenda soovitatud paar** vahetab matriitsi ja templi ning arvutab tulemuse uuesti.
 
 ## Versioon 1.12.12: Tööülesanded akna päises
 

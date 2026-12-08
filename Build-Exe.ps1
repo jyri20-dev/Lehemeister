@@ -70,10 +70,10 @@ try {
     Write-Host "Building Windows x64 EXE in $OutputDirectory"
     & $dotnet.Source publish $projectFile -c Release -r win-x64 --self-contained true '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' -o $OutputDirectory
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
-    if (-not (Test-Path -LiteralPath (Join-Path $OutputDirectory 'DxfSorter.App.exe'))) {
-        throw 'Publishing did not produce DxfSorter.App.exe.'
+    if (-not (Test-Path -LiteralPath (Join-Path $OutputDirectory 'Lehemeister.exe'))) {
+        throw 'Publishing did not produce Lehemeister.exe.'
     }
-    $publishedExe = Join-Path $OutputDirectory 'DxfSorter.App.exe'
+    $publishedExe = Join-Path $OutputDirectory 'Lehemeister.exe'
     Write-Host ''
     Write-Host "EXE: $publishedExe" -ForegroundColor Green
     Write-Host 'EXE on loodud. Koostan programmi paketi...'
@@ -86,7 +86,7 @@ try {
     $null = New-Item -ItemType Directory -Path $logOutput
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/logging.md') -Destination (Join-Path $logOutput 'LoeMind.txt')
 
-    $zipName = "DxfSorter-Windows-$version"
+    $zipName = "Lehemeister-Windows-$version"
     $zipPath = Join-Path (Split-Path -Parent $OutputDirectory) ($zipName + '.zip')
     if (Test-Path -LiteralPath $zipPath) {
         $zipPath = Join-Path (Split-Path -Parent $OutputDirectory) ($zipName + "-$stamp.zip")
@@ -96,7 +96,7 @@ try {
     Write-Host "Pakendan ZIP-i: $zipPath"
     Compress-Archive -LiteralPath $packageItems -DestinationPath $zipPath -CompressionLevel Optimal
     Write-Host ''
-    Write-Host "EXE: $(Join-Path $OutputDirectory 'DxfSorter.App.exe')"
+    Write-Host "EXE: $(Join-Path $OutputDirectory 'Lehemeister.exe')"
     Write-Host "ZIP: $zipPath"
 } catch {
     Write-Host "Build failed: $($_.Exception.Message)" -ForegroundColor Red

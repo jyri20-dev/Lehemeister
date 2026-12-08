@@ -6,14 +6,18 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>DxfSorter.App</RootNamespace>
     <StartupObject>DxfSorter.App.Program</StartupObject>
+    <AssemblyName>Lehemeister</AssemblyName>
+    <AssemblyTitle>Lehemeister</AssemblyTitle>
+    <Product>Lehemeister</Product>
+    <Authors>Jüri Vahter</Authors>
     <OptionStrict>On</OptionStrict>
-    <Version>1.12.12</Version>
-    <ApplicationIcon>Assets/cad-drawing.ico</ApplicationIcon>
+    <Version>1.12.13</Version>
+    <ApplicationIcon>Assets/lehemeister.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DxfSorter.Core/DxfSorter.Core.vbproj" />
     <ProjectReference Include="../DxfSorter.Import/DxfSorter.Import.vbproj" />
-    <EmbeddedResource Include="Assets/cad-drawing.ico" LogicalName="CadDrawing.ico" />
+    <EmbeddedResource Include="Assets/lehemeister.ico" LogicalName="Lehemeister.ico" />
   </ItemGroup>
 </Project>

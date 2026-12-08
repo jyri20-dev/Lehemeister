@@ -21,7 +21,7 @@ Namespace Bending
         Public Property Icon As String = ""
         Public Property Title As String = ""
         Public Property Detail As String = ""
-        ' True: pink ja tööriistad on kontrollitud, aga kokkupõrke simulatsiooni ei tehtud.
+        ' True: kontrolliga ei saadud kokkupõrke puudumist kinnitada.
         Public Property SimulationMissing As Boolean
 
         Public Overrides Function ToString() As String
@@ -62,8 +62,8 @@ Namespace Bending
                     .SimulationMissing = simulation = SimulationState.NotRun}
             End If
             If simulation = SimulationState.NotRun Then
-                Return New BendCheckStatus With {.State = BendCheckState.Passed, .Icon = "✔", .Title = "Kontroll läbitud, simulatsioonita", .SimulationMissing = True,
-                    .Detail = "Pink ja tööriistad lubavad; kokkupõrget ei kontrollitud" & If(String.IsNullOrWhiteSpace(simulationText), ".", " (" & simulationText.TrimEnd("."c) & ").")}
+                Return New BendCheckStatus With {.State = BendCheckState.Incomplete, .Icon = "⚠", .Title = "Kontroll osaline", .SimulationMissing = True,
+                    .Detail = If(String.IsNullOrWhiteSpace(simulationText), "Pink ja tööriistad sobivad. Kokkupõrget ei kontrollitud.", simulationText)}
             End If
             Return New BendCheckStatus With {.State = BendCheckState.Passed, .Icon = "✔", .Title = "Kontroll läbitud", .Detail = "Pink, tööriistad ja kokkupõrge on kontrollitud."}
         End Function

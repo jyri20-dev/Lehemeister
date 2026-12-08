@@ -71,7 +71,7 @@ jobs:
           $inputFile = (Resolve-Path 'Samples/EM2746_5150+B_4TK.dxf').Path
           $outputFolder = Join-Path '${{ runner.temp }}' 'ui-output'
           $arguments = '--smoke-test "' + $inputFile + '" "' + $outputFolder + '"'
-          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
+          $process = Start-Process -FilePath './publish/Lehemeister.exe' -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(120000)) {
             Stop-Process -Id $process.Id -Force
             throw 'Windows UI test timed out.'
@@ -80,7 +80,7 @@ jobs:
           Get-Content (Join-Path $outputFolder 'ui-smoke-pass.txt')
           $files = Get-ChildItem $outputFolder -Recurse -Filter '*.dxf'
           if ($files.Count -ne 90) { throw "Expected 90 DXF files, found $($files.Count)" }
-      - name: Test bend check form at 100, 125 and 150 percent text size
+      - name: Test workspace at 100, 125, 150 and 200 percent text size
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
@@ -96,7 +96,7 @@ jobs:
           dotnet run --project DxfSorter.Checks -c Release -- --bend-pdf-samples $pdfSamples
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $arguments = '--bend-smoke-test "' + $outputFolder + '" "' + $stepFile + '" "' + $plateFile + '" "' + $pdfSamples + '"'
-          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
+          $process = Start-Process -FilePath './publish/Lehemeister.exe' -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(120000)) {
             Stop-Process -Id $process.Id -Force
             throw 'Bend check form test timed out.'
@@ -110,7 +110,7 @@ jobs:
           $inputFile = (Resolve-Path 'Samples/010519-1_cutting stainless steel_Rev.0_02.05.2019.dxf').Path
           $outputFolder = Join-Path '${{ runner.temp }}' 'position-ui-output'
           $arguments = '--smoke-test "' + $inputFile + '" "' + $outputFolder + '" 35'
-          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
+          $process = Start-Process -FilePath './publish/Lehemeister.exe' -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(120000)) {
             Stop-Process -Id $process.Id -Force
             throw 'Windows position-table test timed out.'
@@ -125,7 +125,7 @@ jobs:
           $inputFile = (Resolve-Path 'Samples/EM2746_5150+B_4TK.dxf').Path
           $outputFolder = Join-Path '${{ runner.temp }}' 'clean-ui-output'
           $arguments = '--clean-smoke-test "' + $inputFile + '" "' + $outputFolder + '"'
-          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList $arguments -PassThru
+          $process = Start-Process -FilePath './publish/Lehemeister.exe' -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(120000)) {
             Stop-Process -Id $process.Id -Force
             throw 'Windows cleaner UI test timed out.'
@@ -138,6 +138,15 @@ jobs:
         with:
           name: cleaner-preview
           path: ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
+      - name: Upload workspace previews from Windows
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cad-workspace-previews
+          path: |
+            ${{ runner.temp }}/bend-ui-output/lehemeister-toolaud.png
+            ${{ runner.temp }}/bend-ui-output/painutus.png
+            ${{ runner.temp }}/bend-ui-output/help.png
       - name: Verify diagnostics from published EXE and build transcript
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -161,7 +170,7 @@ jobs:
           }
           if (-not ($events | Where-Object { $_.severity -eq 'ERROR' -and $_.file_path -and $_.error_fingerprint -and $_.error_trace })) { throw 'File errors need paths, fingerprints and traces.' }
           $output = Join-Path '${{ runner.temp }}' 'weekly-diagnostics.zip'
-          $process = Start-Process -FilePath './publish/DxfSorter.App.exe' -ArgumentList ('--diagnostics-report "' + $output + '"') -PassThru
+          $process = Start-Process -FilePath './publish/Lehemeister.exe' -ArgumentList ('--diagnostics-report "' + $output + '"') -PassThru
           if (-not $process.WaitForExit(120000)) { Stop-Process -Id $process.Id -Force; throw 'EXE diagnostics report timed out.' }
           if ($process.ExitCode -ne 0) { throw 'EXE diagnostics report failed.' }
           $zip = [IO.Compression.ZipFile]::OpenRead($output)
@@ -173,7 +182,7 @@ jobs:
       - name: Upload Windows program
         uses: actions/upload-artifact@v4
         with:
-          name: DxfSorter-Windows-1.12.12
+          name: Lehemeister-Windows-1.12.13
           path: publish/
       - name: Upload diagnostics if a test fails
         if: failure()

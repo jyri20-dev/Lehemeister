@@ -66,8 +66,9 @@ Friend Module FlatDxfProfileRegression
 
             VerifyTray(folder)
             VerifyTrayWithHoles(folder)
+            VerifyLegacyVersions(folder)
 
-            Console.WriteLine("PASS: pinnalaotuse DXF — rohelised ja ISO-paindejooned, avadega karp, mõõtühikud ja mittetoetatud kuju tagasilükkamine.")
+            Console.WriteLine("PASS: pinnalaotuse DXF — rohelised ja ISO-paindejooned, avadega karp, mõõtühikud, R10/R12/R13/R14 ja mittetoetatud kuju tagasilükkamine.")
         Finally
             Directory.Delete(folder, recursive:=True)
         End Try
@@ -163,6 +164,98 @@ Friend Module FlatDxfProfileRegression
         Catch ex As InvalidDataException When ex.Message.Contains("nurgavabastused", StringComparison.Ordinal)
         End Try
     End Sub
+
+    ' netDxf ei loe AC1015-st vanemaid faile; painde kontroll peab need ise lugema (120 × 20 mm, painded 30 ja 80 mm juures).
+    Private Sub VerifyLegacyVersions(folder As String)
+        Dim header = Function(version As String) New Object() {0, "SECTION", 2, "HEADER", 9, "$ACADVER", 1, version, 0, "ENDSEC"}
+        Dim bends = Function(subclass As Boolean)
+                        Dim items As New List(Of Object)
+                        For Each x In {30, 80}
+                            items.AddRange({0, "LINE", 5, "2" & x.ToString(CultureInfo.InvariantCulture)})
+                            If subclass Then items.AddRange({100, "AcDbEntity"})
+                            items.AddRange({8, "PAINDED", 62, 3})
+                            If subclass Then items.AddRange({100, "AcDbLine"})
+                            items.AddRange({10, x, 20, 0, 30, 0, 11, x, 21, 20, 31, 0})
+                        Next
+                        Return items.ToArray()
+                    End Function
+
+        ' R14: LWPOLYLINE alamklassi märgenditega, kihitabel ja $INSUNITS.
+        Dim r14 As New List(Of String)
+        AddPairs(r14, header("AC1014"))
+        r14.RemoveRange(r14.Count - 2, 2)
+        AddPairs(r14, 9, "$INSUNITS", 70, 4, 0, "ENDSEC",
+            0, "SECTION", 2, "TABLES", 0, "TABLE", 2, "LAYER", 5, "2", 100, "AcDbSymbolTable", 70, 2,
+            0, "LAYER", 5, "10", 100, "AcDbSymbolTableRecord", 100, "AcDbLayerTableRecord", 2, "0", 70, 0, 62, 7, 6, "CONTINUOUS",
+            0, "LAYER", 5, "11", 100, "AcDbSymbolTableRecord", 100, "AcDbLayerTableRecord", 2, "PAINDED", 70, 0, 62, 7, 6, "CENTER",
+            0, "ENDTAB", 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES",
+            0, "LWPOLYLINE", 5, "20", 100, "AcDbEntity", 8, "0", 100, "AcDbPolyline", 90, 4, 70, 1, 43, 0,
+            10, 0, 20, 0, 10, 120, 20, 0, 10, 120, 20, 20, 10, 0, 20, 20,
+            0, "TEXT", 5, "21", 100, "AcDbEntity", 8, "0", 100, "AcDbText", 10, 5, 20, 5, 40, 2, 1, "PART-1")
+        AddPairs(r14, bends(True))
+        AddPairs(r14, 0, "ENDSEC", 0, "EOF")
+        Dim found = LoadLines(Path.Combine(folder, "r14.dxf"), r14)
+        If Not found.StripWidths.SequenceEqual({30.0, 50.0, 40.0}) OrElse found.Width <> 20 OrElse found.AssumedMillimeters OrElse
+            Not found.SourceVersion.StartsWith("R14", StringComparison.Ordinal) Then
+            Throw New Exception("DXF R14 (LWPOLYLINE) pinnalaotus ei avanud õigete mõõtudega.")
+        End If
+
+        ' R13: POLYLINE/VERTEX/SEQEND ja paberiruumi objekt, mida ei loeta.
+        Dim r13 As New List(Of String)
+        AddPairs(r13, header("AC1012"))
+        AddPairs(r13, 0, "SECTION", 2, "ENTITIES", 0, "POLYLINE", 8, "0", 66, 1, 10, 0, 20, 0, 30, 0, 70, 1)
+        For Each corner In {(0, 0), (120, 0), (120, 20), (0, 20)}
+            AddPairs(r13, 0, "VERTEX", 8, "0", 10, corner.Item1, 20, corner.Item2, 30, 0)
+        Next
+        AddPairs(r13, 0, "SEQEND", 8, "0", 0, "CIRCLE", 8, "0", 67, 1, 10, 5, 20, 5, 40, 1)
+        AddPairs(r13, bends(False))
+        AddPairs(r13, 0, "ENDSEC", 0, "EOF")
+        found = LoadLines(Path.Combine(folder, "r13.dxf"), r13)
+        If Not found.BendPositions.SequenceEqual({30.0, 80.0}) OrElse Not found.AssumedMillimeters OrElse Not found.SourceVersion.StartsWith("R13", StringComparison.Ordinal) Then
+            Throw New Exception("DXF R13 (POLYLINE) pinnalaotus ei avanud.")
+        End If
+
+        ' R10: kihitabel puudub, joontel on kõrgus väljal 38.
+        Dim r10 As New List(Of String)
+        AddPairs(r10, header("AC1006"))
+        AddPairs(r10, 0, "SECTION", 2, "ENTITIES")
+        For Each side In {(0, 0, 120, 0), (120, 0, 120, 20), (120, 20, 0, 20), (0, 20, 0, 0)}
+            AddPairs(r10, 0, "LINE", 8, "KONTUUR", 38, 0, 10, side.Item1, 20, side.Item2, 11, side.Item3, 21, side.Item4)
+        Next
+        AddPairs(r10, bends(False))
+        AddPairs(r10, 0, "ENDSEC", 0, "EOF")
+        If Not LoadLines(Path.Combine(folder, "r10.dxf"), r10).StripWidths.SequenceEqual({30.0, 50.0, 40.0}) Then
+            Throw New Exception("DXF R10 pinnalaotus ilma kihitabelita ei avanud.")
+        End If
+
+        ' Toetamata objekt annab versiooni ja objekti nimega teate; külgvaate lugeja jätab selle vahele.
+        Dim spline = New List(Of String)(r13.Take(r13.Count - 4))
+        AddPairs(spline, 0, "SPLINE", 8, "0", 70, 8, 71, 3, 0, "ENDSEC", 0, "EOF")
+        Dim splineFile = Path.Combine(folder, "r13-spline.dxf")
+        File.WriteAllLines(splineFile, spline)
+        Try
+            FlatDxfProfile.Load(splineFile)
+            Throw New Exception("DXF R13 SPLINE võeti pinnalaotusena vastu.")
+        Catch ex As InvalidDataException When ex.Message.Contains("DXF R13", StringComparison.Ordinal) AndAlso ex.Message.Contains("SPLINE", StringComparison.Ordinal)
+        End Try
+        Dim sideView = BendDxf.Load(splineFile, strict:=False)
+        If sideView.Entities.Polylines2D.Count() <> 1 OrElse sideView.Entities.Lines.Count() <> 2 OrElse sideView.Entities.Circles.Any() Then
+            Throw New Exception("Külgvaate lugeja ei jätnud R13 toetamata objekti vahele.")
+        End If
+
+        Dim tooOld = Path.Combine(folder, "r9.dxf")
+        File.WriteAllLines(tooOld, {"0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1004", "0", "ENDSEC", "0", "EOF"})
+        Try
+            FlatDxfProfile.Load(tooOld)
+            Throw New Exception("R10-st vanem DXF ei andnud selget teadet.")
+        Catch ex As InvalidDataException When ex.Message.Contains("vanem kui R10", StringComparison.Ordinal)
+        End Try
+    End Sub
+
+    Private Function LoadLines(fileName As String, lines As List(Of String)) As FlatDxfProfile
+        File.WriteAllLines(fileName, lines)
+        Return FlatDxfProfile.Load(fileName)
+    End Function
 
     Private Sub AddPairs(target As List(Of String), ParamArray values As Object())
         target.AddRange(values.Select(Function(value) Convert.ToString(value, CultureInfo.InvariantCulture)))

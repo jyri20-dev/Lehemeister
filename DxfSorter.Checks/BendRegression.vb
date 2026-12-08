@@ -1138,7 +1138,40 @@ Friend Module BendRegression
         Dim cornerOnly = BendProfileDetector.Detect(New DrawSegment() {DrawSegment.Arc(0, 0, 2, 0, Math.PI / 2), DrawSegment.Arc(0, 0, 4, 0, Math.PI / 2), DrawSegment.Line(2, 0, 2, -50), DrawSegment.Line(4, 0, 4, -60), DrawSegment.Line(0, 2, -40, 2), DrawSegment.Line(0, 4, -50, 4)})
         Expect(cornerOnly.Count = 1 AndAlso Not cornerOnly(0).Certain AndAlso cornerOnly(0).Warnings.Count > 0, "Joonise ebakindel profiil saab hoiatuse")
         Expect(BendProfileDetector.Detect(New DrawSegment() {DrawSegment.Line(0, 0, 10, 0)}).Count = 0 AndAlso BendProfileDetector.Detect(Nothing).Count = 0, "Joonis ilma profiilita")
+        ' Sama Z-profiil DXF R12/R14 failina, kus kaared on kirjutatud ümberpööratuna (normaal −Z, keskpunkt ja nurgad objekti koordinaatides).
+        For Each version In {"AC1009", "AC1014"}
+            Dim dxfFile = Path.Combine(Path.GetTempPath(), "bend-flipped-" & Guid.NewGuid().ToString("N") & ".dxf")
+            Try
+                File.WriteAllLines(dxfFile, FlippedArcDxf(SideView(New Double() {23, 36, 22}, New Double() {90, 90}, New Boolean() {True, False}, 2, 2, 100, 50), version))
+                Dim flipped = BendProfileDetector.DetectFile(dxfFile)
+                Dim flippedLengths = If(flipped.Count = 1, flipped(0).Flanges.Select(Function(f) f.Length).ToArray(), Array.Empty(Of Double)())
+                Expect(flipped.Count = 1 AndAlso flippedLengths.Length = 3 AndAlso Near(flippedLengths(1), 44) AndAlso Near(flipped(0).InnerRadii(0), 2) AndAlso
+                    ((Near(flippedLengths(0), 27) AndAlso Near(flippedLengths(2), 26)) OrElse (Near(flippedLengths(0), 26) AndAlso Near(flippedLengths(2), 27))),
+                    version & " ümberpööratud kaartega külgvaade: " & String.Join(" | ", flipped.Select(Function(p) p.Describe())))
+            Finally
+                File.Delete(dxfFile)
+            End Try
+        Next
     End Sub
+
+    Private Function FlippedArcDxf(segments As List(Of DrawSegment), version As String) As List(Of String)
+        Dim lines As New List(Of String) From {"0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", version, "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"}
+        Dim add = Sub(code As Integer, value As Double) lines.AddRange({code.ToString(CultureInfo.InvariantCulture), value.ToString("R", CultureInfo.InvariantCulture)})
+        For Each segment In segments
+            If segment.IsArc Then
+                ' Normaal −Z: objekti x = −maailma x; vastupäeva nurgast a0 nurgani a1 on objekti koordinaatides 180° − a1 … 180° − a0.
+                lines.AddRange({"0", "ARC", "8", "0"})
+                add(10, -segment.CX) : add(20, segment.CY) : add(30, 0) : add(40, segment.R)
+                add(50, 180 - segment.A1 * 180 / Math.PI) : add(51, 180 - segment.A0 * 180 / Math.PI)
+                add(210, 0) : add(220, 0) : add(230, -1)
+            Else
+                lines.AddRange({"0", "LINE", "8", "0"})
+                add(10, segment.X1) : add(20, segment.Y1) : add(30, 0) : add(11, segment.X2) : add(21, segment.Y2) : add(31, 0)
+            End If
+        Next
+        lines.AddRange({"0", "ENDSEC", "0", "EOF"})
+        Return lines
+    End Function
 
     ' Tundmatu äär "x" kogupikkusest: L, U ja kaldpainetega profiil; võimatu kogupikkus annab selge vea.
     Private Sub Unknown()

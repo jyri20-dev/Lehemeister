@@ -658,7 +658,10 @@ Partial Friend Class BendCheckForm
         If workspace IsNot Nothing Then
             available = Math.Min(available, ClientSize.Width - workspace.Padding.Horizontal - CInt(workspace.ColumnStyles(0).Width) - 16)
         End If
-        Dim compact = available < 700
+        ' Piirid on 96 DPI pikslites; nupud ja kiri kasvavad Windowsi skaleeringuga, seega ka piirid.
+        Dim dpiScale = DeviceDpi / 96.0
+        Dim compact = available < 700 * dpiScale
+        Dim roomForBoth = available >= 760 * dpiScale
         viewPicker.Visible = compact AndAlso currentView <> "sketch" AndAlso inputMode <> "pdf-layout"
         compactActions.Visible = compact
         For Each viewButton In {view3dButton, viewFlatButton, viewSimButton, viewProtocolButton}
@@ -670,8 +673,8 @@ Partial Friend Class BendCheckForm
         For Each action In New Control() {chooseToolsButton, markingsBox, closeButton, summaryTools}
             action.Visible = Not compact
         Next
-        sideBySideBox.Visible = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso available >= 760
-        Dim both = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso sideBySideBox.Checked AndAlso available >= 760
+        sideBySideBox.Visible = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso roomForBoth
+        Dim both = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso sideBySideBox.Checked AndAlso roomForBoth
         Dim leftShare = If(onlyFlat, 0.0F, If(both, 55.0F, 100.0F))
         viewArea.SuspendLayout()
         Try
@@ -1480,6 +1483,8 @@ Partial Friend Class BendCheckForm
                     OpenPairedTray(dxf, pdf)
                 End If
             Catch ex As InvalidDataException
+                ' Kasutajale selgitus, logisse sama tekst koos failiga, et tagasilükatud joonist saaks hiljem uurida.
+                Diagnostics.EventInfo("Painde kontroll: joonist ei avatud", ex.Message, dialog.FileName, "rejected_input")
                 MessageBox.Show(Me, ex.Message, "Ava joonis", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Catch ex As Exception
                 Diagnostics.ShowError(Me, "Joonise avamine", ex, dialog.FileName)
@@ -1502,6 +1507,7 @@ Partial Friend Class BendCheckForm
                 Try
                     profile = FlatDxfProfile.Load(fileName)
                 Catch ex As InvalidDataException
+                    Diagnostics.EventInfo("Painde kontroll: DXF ei ole pinnalaotus, proovin külgvaadet", ex.Message, fileName)
                     LoadSideDrawing(fileName, ex.Message)
                     Return
                 End Try
@@ -1512,11 +1518,13 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub LoadFlatDxf(fileName As String, profile As FlatDxfProfile)
-        Dim setup = CurrentSetupFromInputs()
         If profile.IsTray Then
             OpenTray(profile, Path.GetFileNameWithoutExtension(fileName), confirmReplacement:=False)
             Return
         End If
+        ' Tööriistad enne välismõõtude hindamist: mahaarvamine sõltub paarist.
+        Dim toolNote = AutoSelectShopTools(profile.StripWidths, profile.Width, fileName)
+        Dim setup = CurrentSetupFromInputs()
         Dim outerLengths = OuterLengthsFromFlat(profile.StripWidths, setup)
         If profile.Width < CDbl(partWidthBox.Minimum) OrElse profile.Width > CDbl(partWidthBox.Maximum) Then
             Throw New InvalidDataException("DXF-i paindejoone pikkus " & Fmt(profile.Width) & " mm ei mahu sisestusvälja vahemikku.")
@@ -1533,10 +1541,14 @@ Partial Friend Class BendCheckForm
         partWidthBox.Value = CDec(profile.Width)
         nameBox.Text = Path.GetFileNameWithoutExtension(fileName)
         Dim source = If(Path.GetExtension(fileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase), "PDF-laotus", "DXF-laotus")
+        If profile.SourceVersion <> "" AndAlso source = "DXF-laotus" Then source &= " " & profile.SourceVersion
+        Diagnostics.EventInfo("Painde kontroll: DXF-laotus", source & "; " & Fmt(profile.FlatLength) & " × " & Fmt(profile.Width) & " mm; paindejooni=" &
+            profile.BendPositions.Length.ToString() & If(profile.AssumedMillimeters, "; ühik puudus (mm)", ""), fileName)
         stepLabel.Text = source & " · " & Fmt(profile.FlatLength) & " × " & Fmt(profile.Width) & " mm · " &
             profile.BendPositions.Length.ToString() & " paindejoont." &
             If(profile.AssumedMillimeters, " DXF-is puudus ühik, kasutatud on millimeetreid.", "") & Environment.NewLine &
-            "Välismõõdud on hinnatud valitud materjali, paksuse ja tööriistade järgi. Algväärtus on 90° üles. Muuda tabelis nurka, suunda või mõõtu."
+            "Välismõõdud on hinnatud valitud materjali, paksuse ja tööriistade järgi. Algväärtus on 90° üles. Muuda tabelis nurka, suunda või mõõtu." &
+            If(toolNote = "", "", Environment.NewLine & toolNote)
         SetInputMode("flat-dxf")
         ShowView("3d", view3dButton)
         canvas3D.SetView(-35, 25)
@@ -1561,7 +1573,14 @@ Partial Friend Class BendCheckForm
     End Function
 
     Private Sub LoadSideDrawing(fileName As String, Optional flatProblem As String = Nothing)
-        Dim profiles = BendProfileDetector.DetectFile(fileName)
+        Dim profiles As List(Of DetectedProfile)
+        Try
+            profiles = BendProfileDetector.DetectFile(fileName)
+        Catch ex As InvalidDataException When flatProblem IsNot Nothing
+            ' Mõlemad lugemisviisid ebaõnnestusid: näita mõlemat põhjust, mitte ainult viimast.
+            Throw New InvalidDataException("Joonist ei saanud avada pinnalaotuse ega külgvaatena." & Environment.NewLine &
+                "DXF-laotus: " & flatProblem & Environment.NewLine & "Külgvaade: " & ex.Message, ex)
+        End Try
         If profiles.Count = 0 Then
             Throw New InvalidDataException("Jooniselt ei leitud painutusprofiili. Külgvaates peab lehe paindel olema sise- ja väliskaar." &
                 If(flatProblem Is Nothing, "", Environment.NewLine & "DXF-laotus: " & flatProblem))
@@ -1597,6 +1616,7 @@ Partial Friend Class BendCheckForm
         ShowView("3d", viewSideButton)
         canvas3D.SetView(0, 0)
         RecalculateNow()
+        AutoSelectToolsForRadius(profile.InnerRadii, fileName)
     End Sub
 
     ' Mitu erinevat profiili joonisel: kasutaja valib.
@@ -1746,6 +1766,8 @@ Partial Friend Class BendCheckForm
             ImportDrawing(stepFile)
             If stepModel Is Nothing OrElse stepShop Is Nothing OrElse Not exportButton.Enabled Then
                 problems.Add("STEP-profiil: lahtilaotust ei tekkinud (" & summaryVerdict.Text & ").")
+            ElseIf Not stepLabel.Text.Contains("Tööriistad valiti joonise siseraadiuse") Then
+                problems.Add("STEP-profiil: tööriistu ei valitud mudeli siseraadiuse järgi (" & stepLabel.Text & ").")
             Else
                 Dim originalThickness = thicknessBox.Text
                 thicknessBox.Text = Fmt(stepModel.Thickness + 1)
@@ -1800,8 +1822,10 @@ Partial Friend Class BendCheckForm
             AppTheme.CheckButtonLayout(Me)
             CheckSidebarLayout(problems)
             CheckKeyboardNavigation(problems)
-            Dim original = Size
+            Dim original = Size, originalState = WindowState
             Try
+                ' Salvestatud seadetest maksimeeritud aken ei muuda suurust; kitsa akna kontroll vajab tavaolekut.
+                WindowState = FormWindowState.Normal
                 Size = New Size(Math.Max(MinimumSize.Width, 1000), Math.Max(MinimumSize.Height, 740))
                 ShowView("3d")
                 Application.DoEvents()
@@ -1812,6 +1836,7 @@ Partial Friend Class BendCheckForm
                 If Not flatCanvas.Visible OrElse canvas3D.Visible Then problems.Add("Kitsas aknas ei saanud laotuse vaadet valida.")
             Finally
                 Size = original
+                WindowState = originalState
                 ShowView("3d")
             End Try
         Catch ex As InvalidOperationException
@@ -1934,6 +1959,8 @@ Partial Friend Class BendCheckForm
             SetInputMode("step")
             dirty = False
             RecalculateNow()
+            ' Valtsitud osad painutatakse sammudena; tööriista raadius tuleb tavalistest painetest.
+            AutoSelectToolsForRadius(model.Bends.Where(Function(b) Not b.IsRolled).Select(Function(b) b.InnerRadius), fileName)
         Catch ex As SheetMetalException
             If replaced Then CloseStep()
             MessageBox.Show(Me, "Seda STEP-faili ei saa lehtmetallina lahti laotada:" & Environment.NewLine & ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)

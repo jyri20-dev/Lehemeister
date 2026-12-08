@@ -43,10 +43,20 @@ Namespace Bending
             Me.nativeTray = nativeTray
         End Sub
 
+        ''' <summary>DXF-i versioon kasutajale (nt "R14 (AC1014)"); tühi, kui failis seda polnud.</summary>
+        Public ReadOnly Property SourceVersion As String
+            Get
+                Return versionLabel
+            End Get
+        End Property
+        Private versionLabel As String = ""
+
         Public Shared Function Load(fileName As String) As FlatDxfProfile
             Dim bytes = Drawing.ReadInputBytes(fileName)
-            Dim document = If(IsLegacy(bytes), LoadLegacy(bytes), DxfStructureCheck.Load(bytes))
-            Return FromDrawing(document)
+            Dim version = BendDxf.ReadVersion(bytes)
+            Dim result = FromDrawing(BendDxf.Load(bytes, strict:=True))
+            result.versionLabel = BendDxf.DescribeVersion(version)
+            Return result
         End Function
 
         Public Shared Function FromDrawing(document As DxfDocument) As FlatDxfProfile
@@ -394,95 +404,6 @@ Namespace Bending
         Private Shared Function MatchesEnd(piece As DrawSegment, first As Vector2, last As Vector2, backwards As Boolean) As Boolean
             Return Near(If(backwards, piece.X2, piece.X1), first.X) AndAlso Near(If(backwards, piece.Y2, piece.Y1), first.Y) AndAlso
                 Near(If(backwards, piece.X1, piece.X2), last.X) AndAlso Near(If(backwards, piece.Y1, piece.Y2), last.Y)
-        End Function
-
-        Private Shared Function IsLegacy(bytes As Byte()) As Boolean
-            If BinaryDxf.IsBinary(bytes) Then Return False
-            Dim header = DxfStructureCheck.SplitLines(Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 4096)))
-            For i = 1 To header.Length - 3 Step 2
-                If header(i).Trim() <> "$ACADVER" Then Continue For
-                Dim version = header(i + 2).Trim()
-                Return version = "AC1009"
-            Next
-            Return False
-        End Function
-
-        ' NetDxf reads newer versions. The R12 shop export uses a narrower set of model-space entities.
-        Private Shared Function LoadLegacy(bytes As Byte()) As DxfDocument
-            Dim skip = If(bytes.Length >= 3 AndAlso bytes(0) = &HEF AndAlso bytes(1) = &HBB AndAlso bytes(2) = &HBF, 3, 0)
-            Dim lines = DxfStructureCheck.SplitLines(Encoding.Latin1.GetString(bytes, skip, bytes.Length - skip))
-            Dim count = DxfStructureCheck.UsableLineCount(lines, DxfStructureCheck.TrimmedCount(lines))
-            Dim records As New List(Of List(Of (Code As Integer, Value As String)))
-            For i = 0 To count - 2 Step 2
-                Dim code = Integer.Parse(lines(i).Trim(), CultureInfo.InvariantCulture)
-                If code = 0 Then records.Add(New List(Of (Integer, String)))
-                If records.Count > 0 Then records.Last().Add((code, lines(i + 1).Trim()))
-            Next
-            Dim document As New DxfDocument
-            document.DrawingVariables.InsUnits = DrawingUnits.Unitless
-            Dim layers As New Dictionary(Of String, Tables.Layer)(StringComparer.OrdinalIgnoreCase)
-            Dim inTables = False, inEntities = False
-            For Each record In records
-                Dim kind = record(0).Value
-                If kind = "SECTION" Then
-                    inTables = LegacyValue(record, 2) = "TABLES"
-                    inEntities = LegacyValue(record, 2) = "ENTITIES"
-                    Continue For
-                End If
-                If kind = "ENDSEC" Then
-                    inTables = False
-                    inEntities = False
-                    Continue For
-                End If
-                If inTables AndAlso kind = "LAYER" Then
-                    Dim name = LegacyValue(record, 2), aci = LegacyNumber(record, 62, 7), flags = CInt(LegacyNumber(record, 70, 0))
-                    If name = "" OrElse layers.ContainsKey(name) OrElse Math.Abs(aci) < 1 OrElse Math.Abs(aci) > 255 Then
-                        Throw New InvalidDataException("DXF R12 sisaldab vigast kihikirjet.")
-                    End If
-                    layers.Add(name, New Tables.Layer(name) With {.Color = AciColor.FromCadIndex(CShort(Math.Abs(aci))), .IsVisible = aci > 0, .IsFrozen = (flags And 1) <> 0})
-                End If
-                If Not inEntities OrElse LegacyNumber(record, 67, 0) = 1 OrElse LegacyNumber(record, 60, 0) = 1 Then Continue For
-                If {"TEXT", "MTEXT", "DIMENSION", "LEADER"}.Contains(kind) Then Continue For
-                Dim layerName = LegacyValue(record, 8)
-                Dim layer As Tables.Layer = Nothing
-                If Not layers.TryGetValue(layerName, layer) Then
-                    If layerName <> "" AndAlso layerName <> "0" Then Throw New InvalidDataException("DXF R12 joon viitab puuduvale kihile.")
-                    layer = Tables.Layer.Default
-                End If
-                If Not layer.IsVisible OrElse layer.IsFrozen Then Continue For
-                Dim entity As EntityObject
-                If kind = "LINE" Then
-                    entity = New Line(New Vector3(LegacyNumber(record, 10), LegacyNumber(record, 20), LegacyNumber(record, 30, 0)),
-                        New Vector3(LegacyNumber(record, 11), LegacyNumber(record, 21), LegacyNumber(record, 31, 0))) With {.Thickness = LegacyNumber(record, 39, 0)}
-                ElseIf kind = "ARC" Then
-                    entity = New Arc(New Vector3(LegacyNumber(record, 10), LegacyNumber(record, 20), LegacyNumber(record, 30, 0)),
-                        LegacyNumber(record, 40), LegacyNumber(record, 50), LegacyNumber(record, 51)) With {.Thickness = LegacyNumber(record, 39, 0)}
-                Else
-                    Throw New InvalidDataException("DXF R12 pinnalaotuses toetatakse praegu sirgeid ja kaari. Leiti " & kind & ".")
-                End If
-                Dim normal As New Vector3(LegacyNumber(record, 210, 0), LegacyNumber(record, 220, 0), LegacyNumber(record, 230, 1))
-                If normal.X <> 0 OrElse normal.Y <> 0 OrElse normal.Z <= 0 Then Throw New InvalidDataException("DXF R12 pinnalaotus peab asuma XY-tasapinnas.")
-                entity.Layer = layer
-                Dim color = LegacyNumber(record, 62, 256)
-                If color < 0 OrElse color > 256 Then Throw New InvalidDataException("DXF R12 sisaldab vigast värviindeksit.")
-                entity.Color = AciColor.FromCadIndex(CShort(color))
-                document.Entities.Add(entity)
-            Next
-            Return document
-        End Function
-
-        Private Shared Function LegacyValue(record As List(Of (Code As Integer, Value As String)), code As Integer) As String
-            Return If(record.FirstOrDefault(Function(pair) pair.Code = code).Value, "")
-        End Function
-
-        Private Shared Function LegacyNumber(record As List(Of (Code As Integer, Value As String)), code As Integer, Optional fallback As Double = Double.NaN) As Double
-            Dim text = LegacyValue(record, code)
-            If text = "" AndAlso Not Double.IsNaN(fallback) Then Return fallback
-            Dim value As Double
-            If Not Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, value) OrElse Not Double.IsFinite(value) Then
-                Throw New InvalidDataException("DXF R12 sisaldab puuduvat või vigast arvuvälja.")
-            End If
-            Return value
         End Function
 
         Private Shared Sub AddLine(target As List(Of (A As Vector3, B As Vector3)), segment As Line, scale As Double)

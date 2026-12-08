@@ -224,14 +224,20 @@ Public Class MainForm
         ' Kolm tööülesannet on akna päises (GitHubi ülesanne #5): nupud kõrvuti, aktiivne vaade on sinine ja selle
         ' selgitus on vaate enda päises. Nuppude kohta käiv "Ava: … Saad: …" on kohtspikris.
         Dim headerBar As New TableLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(22, 9, 18, 9), .Tag = "workspace-header"}
+            .ColumnCount = 3, .RowCount = 1, .Padding = New Padding(22, 9, 18, 9), .Tag = "workspace-header"}
         headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         headerBar.Controls.Add(AppTheme.WorkspaceBrand(), 0, 0)
         Dim tasks As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .Margin = Padding.Empty, .Anchor = AnchorStyles.Left}
         Dim dxfButton As New Button With {.Text = "Eralda detailid", .AutoSize = True, .Tag = "workspace-tab"}
         tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(bendButton)
         headerBar.Controls.Add(tasks, 1, 0)
+        Dim helpButton As New Button With {.Text = "Help", .AutoSize = True, .Tag = "workspace-tab",
+            .Anchor = AnchorStyles.Right, .AccessibleName = "Help · kasutusabi ja tagasiside"}
+        AddHandler helpButton.Click, Sub() OpenHelp()
+        headerBar.Controls.Add(helpButton, 2, 0)
+        tips.SetToolTip(helpButton, "Kasutusabi, autor ja tagasiside (F1)")
         tips.SetToolTip(dxfButton, "Ava: DXF, DWG, PDF või pilt." & Environment.NewLine & "Saad: iga detaili eraldi DXF-ina paksuse kaustades.")
         tips.SetToolTip(cleanerButton, "Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
         tips.SetToolTip(bendButton, "Ava: STEP või külgvaatega joonis, või sisesta mõõdud." & Environment.NewLine & "Saad: pinnalaotuse, pingi kontrolli ja DXF-i.")
@@ -283,6 +289,20 @@ Public Class MainForm
                                 End Sub
     End Sub
 
+    Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
+        If keyData = Keys.F1 Then
+            OpenHelp()
+            Return True
+        End If
+        Return MyBase.ProcessCmdKey(msg, keyData)
+    End Function
+
+    Private Sub OpenHelp()
+        Using dialog As New WorkspaceHelpForm()
+            dialog.ShowDialog(Me)
+        End Using
+    End Sub
+
     Friend Sub SaveWorkspacePreviews(folder As String)
         Dim originalBounds = Bounds
         Try
@@ -290,29 +310,34 @@ Public Class MainForm
             Size = New Size(Math.Min(area.Width, 1480), Math.Min(area.Height, 900))
             Location = New Point(area.Left + (area.Width - Width) \ 2, area.Top + (area.Height - Height) \ 2)
             Application.DoEvents()
-            SavePreview(Path.Combine(folder, "helper-toolaud.png"))
+            SavePreview(Me, Path.Combine(folder, "lehemeister-toolaud.png"))
             ShowBendView()
             Application.DoEvents()
             bendView.RecalculateNow()
-            SavePreview(Path.Combine(folder, "painutus.png"))
+            SavePreview(Me, Path.Combine(folder, "painutus.png"))
+            Using help As New WorkspaceHelpForm()
+                help.Show(Me)
+                AppTheme.CheckButtonLayout(help)
+                SavePreview(help, Path.Combine(folder, "help.png"))
+            End Using
         Finally
             ShowExtractorView()
             Bounds = originalBounds
         End Try
     End Sub
 
-    Private Sub SavePreview(path As String)
-        Activate()
-        Refresh()
+    Private Shared Sub SavePreview(window As Form, path As String)
+        window.Activate()
+        window.Refresh()
         Application.DoEvents()
-        Dim client = RectangleToScreen(ClientRectangle)
+        Dim client = window.RectangleToScreen(window.ClientRectangle)
         Using bitmap As New Bitmap(client.Width, client.Height)
             Try
                 Using canvas = Graphics.FromImage(bitmap)
                     canvas.CopyFromScreen(client.Location, Point.Empty, client.Size)
                 End Using
             Catch ex As System.ComponentModel.Win32Exception
-                DrawToBitmap(bitmap, New Rectangle(Point.Empty, bitmap.Size))
+                window.DrawToBitmap(bitmap, New Rectangle(Point.Empty, bitmap.Size))
             End Try
             bitmap.Save(path, Imaging.ImageFormat.Png)
         End Using

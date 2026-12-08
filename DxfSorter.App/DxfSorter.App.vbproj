@@ -6,17 +6,18 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>DxfSorter.App</RootNamespace>
     <StartupObject>DxfSorter.App.Program</StartupObject>
-    <AssemblyName>Helper</AssemblyName>
-    <AssemblyTitle>Helper</AssemblyTitle>
-    <Product>Helper</Product>
+    <AssemblyName>Lehemeister</AssemblyName>
+    <AssemblyTitle>Lehemeister</AssemblyTitle>
+    <Product>Lehemeister</Product>
+    <Authors>Jüri Vahter</Authors>
     <OptionStrict>On</OptionStrict>
     <Version>1.12.13</Version>
-    <ApplicationIcon>Assets/helper.ico</ApplicationIcon>
+    <ApplicationIcon>Assets/lehemeister.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DxfSorter.Core/DxfSorter.Core.vbproj" />
     <ProjectReference Include="../DxfSorter.Import/DxfSorter.Import.vbproj" />
-    <EmbeddedResource Include="Assets/helper.ico" LogicalName="Helper.ico" />
+    <EmbeddedResource Include="Assets/lehemeister.ico" LogicalName="Lehemeister.ico" />
   </ItemGroup>
 </Project>

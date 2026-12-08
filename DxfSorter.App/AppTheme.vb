@@ -2,7 +2,8 @@ Imports System.Drawing
 Imports System.Windows.Forms
 
 Friend Module AppTheme
-    Friend Const ProductName As String = "Helper"
+    Friend Const ProductName As String = "Lehemeister"
+    Friend Const AuthorName As String = "Jüri Vahter"
     Private ReadOnly DrawingIcon As Icon = LoadIcon()
     Private ReadOnly BrandMark As Bitmap = DrawingIcon?.ToBitmap()
     Private ReadOnly Background As Color = Color.FromArgb(234, 240, 246)
@@ -18,7 +19,7 @@ Friend Module AppTheme
     Private ReadOnly HeaderText As Color = Color.FromArgb(229, 239, 248)
 
     Private Function LoadIcon() As Icon
-        Using stream = GetType(MainForm).Assembly.GetManifestResourceStream("Helper.ico")
+        Using stream = GetType(MainForm).Assembly.GetManifestResourceStream("Lehemeister.ico")
             If stream Is Nothing Then Return Nothing
             Using resourceIcon As New Icon(stream, 64, 64)
                 Return DirectCast(resourceIcon.Clone(), Icon)
@@ -55,15 +56,29 @@ Friend Module AppTheme
         form.Font = New Font("Segoe UI", 11)
     End Sub
 
-    Public Sub Apply(form As Form)
+    Public Sub Apply(form As Form, Optional showStatus As Boolean = True)
         form.BackColor = Background
         form.ForeColor = TextColor
         If DrawingIcon IsNot Nothing Then form.Icon = DirectCast(DrawingIcon.Clone(), Icon)
         For Each control As Control In form.Controls
             Style(control)
         Next
+        If showStatus Then AddStatusStrip(form)
+        form.ResumeLayout(True)
+        AddHandler form.Shown, Sub()
+                                   Dim area = Screen.FromControl(form).WorkingArea
+                                   Dim limit As New Size(Math.Max(480, area.Width - 40), Math.Max(400, area.Height - 40))
+                                   form.MinimumSize = New Size(Math.Min(form.MinimumSize.Width, limit.Width), Math.Min(form.MinimumSize.Height, limit.Height))
+                                   If form.Width > limit.Width OrElse form.Height > limit.Height Then
+                                       form.Size = New Size(Math.Min(form.Width, limit.Width), Math.Min(form.Height, limit.Height))
+                                       form.Location = New Point(area.Left + (area.Width - form.Width) \ 2, area.Top + (area.Height - form.Height) \ 2)
+                                   End If
+                               End Sub
+    End Sub
+
+    Private Sub AddStatusStrip(form As Form)
         Dim status As New StatusStrip With {.Dock = DockStyle.Bottom, .SizingGrip = False, .BackColor = Background, .Font = New Font("Segoe UI", 9), .ShowItemToolTips = True}
-        Dim author As New ToolStripStatusLabel("Autor: Jüri") With {.ForeColor = Muted, .Margin = New Padding(16, 0, 12, 0)}
+        Dim author As New ToolStripStatusLabel("Autor: " & AuthorName) With {.ForeColor = Muted, .Margin = New Padding(16, 0, 12, 0)}
         Dim notice As New ToolStripStatusLabel("Probleemide teated ilmuvad siia") With {.Name = "DiagnosticNotice", .Spring = True, .TextAlign = ContentAlignment.MiddleLeft, .ForeColor = Muted}
         Dim report As New ToolStripButton("Arendusraport (7 päeva)")
         Dim logs As New ToolStripButton("Logid")
@@ -80,16 +95,6 @@ Friend Module AppTheme
                                          If Not form.IsDisposed Then report.Enabled = True
                                      End Try
                                  End Sub
-        form.ResumeLayout(True)
-        AddHandler form.Shown, Sub()
-                                   Dim area = Screen.FromControl(form).WorkingArea
-                                   Dim limit As New Size(Math.Max(480, area.Width - 40), Math.Max(400, area.Height - 40))
-                                   form.MinimumSize = New Size(Math.Min(form.MinimumSize.Width, limit.Width), Math.Min(form.MinimumSize.Height, limit.Height))
-                                   If form.Width > limit.Width OrElse form.Height > limit.Height Then
-                                       form.Size = New Size(Math.Min(form.Width, limit.Width), Math.Min(form.Height, limit.Height))
-                                       form.Location = New Point(area.Left + (area.Width - form.Width) \ 2, area.Top + (area.Height - form.Height) \ 2)
-                                   End If
-                               End Sub
     End Sub
 
     ' Päise aktiivse vaate nupp: sama kujundus mis "primary" nupul, aga vahetatav pärast teema rakendamist.

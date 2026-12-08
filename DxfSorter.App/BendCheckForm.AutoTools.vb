@@ -1,7 +1,7 @@
 Imports DxfSorter.Bending
 
 ' Avamisel valitakse tööriistad joonise järgi (kasutaja otsus 08.12.2026): STEP-i ja külgvaate siseraadiusele lähim lubatud paar
-' (sama raadiuse korral töökoja tavalisem matriits ja joonise raadiusele lähim tempel; eelmise töö tööriistu ei eelistata),
+' (painutajate reegli optimaalne V, kui raadius jääb t/2 piiresse; sama raadiuse korral töökoja tavalisem matriits ja joonise raadiusele lähim tempel; eelmise töö tööriistu ei eelistata),
 ' lahtilaotuse DXF-ile (raadiust pole) töökoja tavaline paar. Lõike-DXF salvestatakse endiselt nupust, et tulemust saaks enne vaadata.
 Partial Friend Class BendCheckForm
 
@@ -35,7 +35,9 @@ Partial Friend Class BendCheckForm
                 ", siseraadius " & Fmt(match.Pair.Radius) & " mm." &
                 If(match.Pair.Measured, " Paar on " & If(String.IsNullOrWhiteSpace(CurrentSetupFromInputs().Machine), PressBrakeMachine.Xpert320Name, CurrentSetupFromInputs().Machine) & " pingis mõõdetud: pinnalaotus on teada." &
                     If(match.Pair.Exact, "", " Joonise raadiusest erineb " & Fmt(Math.Abs(match.Pair.Radius - target)) & " mm."),
-                    If(match.Pair.Exact, "", " Täpselt seda raadiust meie tööriistadega ei saa: see on lähim.") &
+                    If(match.Pair.Exact, "", If(match.Pair.RuleOpening,
+                        " Matriits painutajate reegli järgi (paksusele " & Fmt(CurrentSetupFromInputs().Thickness) & " mm optimaalne V" & Fmt(match.Pair.Die.OpeningWidth) & "): siseraadius erineb joonise omast " & Fmt(Math.Abs(match.Pair.Radius - target)) & " mm.",
+                        " Täpselt seda raadiust meie tööriistadega ei saa: see on lähim.")) &
                     If(match.Pair.InTable, "", " Paari Bystronicu tabelis ei ole: kontrolli proovipaindega."))
         End If
         If mixedNote IsNot Nothing Then message &= " " & mixedNote

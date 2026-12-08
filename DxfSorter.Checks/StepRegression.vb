@@ -448,6 +448,17 @@ Friend Module StepRegression
         Dim target = StepFlatExport.Export(pattern, folder, "Z-profiil")
         Dim document = netDxf.DxfDocument.Load(target)
         Expect(document.Entities.Circles.Count() = 1 AndAlso Near(document.Entities.Circles.First().Radius, 4) AndAlso document.Entities.Lines.Count() = 2 AndAlso document.Entities.Lines.All(Function(l) l.Layer.Name = "BEND"), "Z DXF: ava CIRCLE-ina ja kaks painde joont")
+        ' Paljud CAD-id kirjutavad kõik kontuurid FACE_BOUND-ina ja ava võib olla esimene: väliskontuur on siis suurim, mitte esimene.
+        Dim allBounds = System.Text.RegularExpressions.Regex.Replace(SheetStep({30, 50, 40}, {90, -60}, 2, 2, 60, 1, 25, 4).Replace("FACE_OUTER_BOUND", "FACE_BOUND"),
+            "ADVANCED_FACE \( 'NONE', \( (#\d+), (#\d+) \)", "ADVANCED_FACE ( 'NONE', ( $2, $1 )")
+        Expect(Not allBounds.Contains("FACE_OUTER_BOUND") AndAlso allBounds <> SheetStep({30, 50, 40}, {90, -60}, 2, 2, 60, 1, 25, 4).Replace("FACE_OUTER_BOUND", "FACE_BOUND"), "FACE_BOUND näidis: ava kontuur esimeseks")
+        Dim boundModel = SheetMetalModel.FromStep(StepFile.Parse(allBounds))
+        Dim boundProfile = Unfolder.TryProfile(boundModel, reason)
+        Dim boundLengths = If(boundProfile Is Nothing, Array.Empty(Of Double)(), boundProfile.Flanges.Select(Function(f) f.Length).ToArray())
+        Expect(boundLengths.Length = 3 AndAlso Enumerable.Range(0, 3).All(Function(i) Near(boundLengths(i), got(i))), $"FACE_BOUND profiil: {String.Join(" + ", boundLengths)} (oodatud {String.Join(" + ", got)})")
+        Dim boundPattern = Unfolder.Unfold(boundModel, Unfolder.KFactorAllowance(2, 0.5))
+        Expect(boundPattern.IsMerged AndAlso boundPattern.Contours.Count = 1 AndAlso boundPattern.Holes.Count = 1 AndAlso Near(boundPattern.Width, pattern.Width) AndAlso Near(boundPattern.Height, pattern.Height),
+            $"FACE_BOUND lahtilaotus: liidetud {boundPattern.IsMerged}, {boundPattern.Holes.Count} ava, {boundPattern.Width} × {boundPattern.Height}")
         ' Suure raadiusega kaar on valtsitud osa: profiilirežiim keeldub, üldine lahtilaotus märgib joone.
         Dim rolled = SheetMetalModel.FromStep(StepFile.Parse(SheetStep({50, 50}, {45}, 100, 3, 40)))
         Expect(rolled.Bends.Count = 1 AndAlso rolled.Bends(0).IsRolled AndAlso rolled.HasRolledBends AndAlso Near(rolled.Bends(0).InnerRadius, 100) AndAlso Near(rolled.Bends(0).Angle, 45), "valtsitud osa tuvastus")

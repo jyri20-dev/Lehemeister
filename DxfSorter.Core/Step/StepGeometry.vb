@@ -513,9 +513,24 @@ Namespace StepImport
                     If l.Uses.Count > 0 Then face.Loops.Add(l)
                 Next
             End If
-            ' Kui ükski kontuur ei ole märgitud väliseks, on selleks esimene.
-            If face.Loops.Count > 0 AndAlso Not face.Loops.Any(Function(x) x.IsOuter) Then face.Loops(0).IsOuter = True
+            ' Kui ükski kontuur ei ole märgitud väliseks (paljud CAD-id kirjutavad kõik FACE_BOUND-ina), on selleks suurima ulatusega
+            ' kontuur: välisserv ümbritseb kõiki avasid. Esimene kontuur võib olla ava.
+            If face.Loops.Count > 0 AndAlso Not face.Loops.Any(Function(x) x.IsOuter) Then
+                face.Loops.OrderByDescending(Function(x) LoopExtent(x)).First().IsOuter = True
+            End If
             Return face
+        End Function
+
+        ' Kontuuri ümbritseva karbi diagonaal.
+        Friend Shared Function LoopExtent(edgeLoop As BrepLoop) As Double
+            Dim minP = New V3(Double.MaxValue, Double.MaxValue, Double.MaxValue), maxP = New V3(Double.MinValue, Double.MinValue, Double.MinValue)
+            For Each u In edgeLoop.Uses
+                For Each p In u.Sample(0.5)
+                    minP = New V3(Math.Min(minP.X, p.X), Math.Min(minP.Y, p.Y), Math.Min(minP.Z, p.Z))
+                    maxP = New V3(Math.Max(maxP.X, p.X), Math.Max(maxP.Y, p.Y), Math.Max(maxP.Z, p.Z))
+                Next
+            Next
+            Return If(maxP.X < minP.X, 0, (maxP - minP).Length)
         End Function
 
         Private Function ReadEdge(entity As StepEntity, solid As BrepSolid) As BrepEdge

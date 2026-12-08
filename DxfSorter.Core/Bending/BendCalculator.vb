@@ -405,6 +405,22 @@ Namespace Bending
             Return Calculate(segments.Select(Function(s) New BendFlange With {.Length = s}).ToList(), mode, setup, verified)
         End Function
 
+        Public Const ConfirmedGapLimit As Double = 0.3
+
+        Private Function ConfirmedGapWarning(setup As BendSetup, verified As VerifiedBends, base As BendValue, bends As BendValue(), angles As Double()) As String
+            If verified Is Nothing OrElse base Is Nothing Then Return Nothing
+            Dim confirmed = verified.DerivedDeduction(setup)
+            If confirmed Is Nothing Then Return Nothing
+            Dim gap = base.Deduction - confirmed.Deduction
+            If Math.Abs(gap) <= ConfirmedGapLimit Then Return Nothing
+            Dim usesTable = Enumerable.Range(0, bends.Length).Where(Function(i) Math.Abs(angles(i) - 90) < 0.001 AndAlso
+                bends(i).Source <> BendSource.VerifiedRecords AndAlso bends(i).Source <> BendSource.VerifiedPart AndAlso
+                bends(i).Source <> BendSource.VerifiedCorrected AndAlso bends(i).Source <> BendSource.WorkshopProfile).Select(Function(i) (i + 1).ToString(CultureInfo.InvariantCulture)).ToList()
+            Return "Selle seadistuse tabeliväärtus erineb kinnitatud mõõdust " & If(gap > 0, "+", "") & gap.ToString("0.00", CultureInfo.CurrentCulture) & " mm painde kohta (" &
+                SourceText(base.Source) & " " & Fmt(base.Deduction) & ", kinnitatud " & Fmt(confirmed.Deduction) & ", " & confirmed.Detail & ")" &
+                If(usesTable.Count > 0, "; paine " & String.Join(", ", usesTable) & " kasutab tabeliväärtust.", "; arvutus kasutab kinnitatud mõõtu, ära usalda tabeli arvu (nt joonise PL).")
+        End Function
+
         ' k-tegur tabeli reast: k = ((2(ri + t)·Tn − DeltaX)/φ − ri)/t. Tn = tan(φ/2); puutujani mõõdetud tabelis (S355MC teravnurga read) Tn = 1.
         Private Function RowK(entry As BendTableEntry, innerRadius As Double, thickness As Double, tangentAcute As Boolean) As Double
             Dim phi = Radians(180 - entry.Angle)
@@ -606,6 +622,14 @@ Namespace Bending
                 result.Warnings.AddRange(tableWarnings)
             End If
             result.Warnings.AddRange(angleWarnings.Distinct())
+            ' Joonestajale: selle seadistuse (materjal, t, tööriistad, pink) 90° tabeliväärtus (BySoft, pingi tabel või valem) erineb
+            ' kinnitatud mõõdust (kinnitatud.csv mediaan) üle 0,3 mm painde kohta → üks hoiatus seadistuse kohta, et joonestaja teaks, millist
+            ' arvu mitte usaldada (nt joonise PL, mis on tehtud BySofti tabeliga). Asendab üldise „Kinnitus erineb tabelist“ hoiatuse.
+            Dim tableWarning = ConfirmedGapWarning(setup, verified, base, bends, angles)
+            If tableWarning IsNot Nothing Then
+                result.Warnings.RemoveAll(Function(w) w.StartsWith("Kinnitus erineb tabelist", StringComparison.Ordinal))
+                If Not result.Warnings.Contains(tableWarning) Then result.Warnings.Add(tableWarning)
+            End If
             result.Bends = bends : result.TableValues = tableValues
             result.Value = bends(0) : result.TableValue = tableValues(0)
             result.FlatLength = sumOuter - bends.Sum(Function(b) b.Deduction)

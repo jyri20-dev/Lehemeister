@@ -372,6 +372,7 @@ Partial Friend Class BendCheckForm
         workshopMeasurementsMenu.DropDownItems.Add("Ava CSV…", Nothing, Sub() ImportWorkshopMeasurements(fromClipboard:=False))
         workshopMeasurementsMenu.DropDownItems.Add("Kleebi CSV…", Nothing, Sub() ImportWorkshopMeasurements(fromClipboard:=True))
         settingsMenu.DropDownItems.Add(workshopMeasurementsMenu)
+        settingsMenu.DropDownItems.Add("Kinnituste lahknevused tabelist…", Nothing, Sub() ShowVerifiedDiscrepancies())
         settingsMenu.DropDownItems.Add(showHelpItem)
         AddHandler showHelpItem.CheckedChanged, Sub() UpdateHelpTexts()
         settingsMenu.DropDownItems.Add(New ToolStripSeparator())

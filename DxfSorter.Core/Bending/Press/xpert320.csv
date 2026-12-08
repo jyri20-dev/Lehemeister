@@ -1,8 +1,8 @@
 # Xpert 320 pingis mõõdetud mahaarvamised (operaatori PL tootmisdetailidest), ainult võtmed, kus BySofti tabel annab vale väärtuse.
 # Materjal = DXF_korrastaja materjali nimi. Kehtib ainult pingil Xpert 320 täpse võtmega (materjal, t, V, matriitsi ja templi raadius, nurk); kinnitused on eespool.
-# 08.12.2026: S355 t8 V80 + P12-R10 90° – kolm painet kahes detailis andsid 19,93–19,94 (BySofti lähim tabel r3: 15,10).
-#             S355 t8 V50 + P10-R15 38° – kaks detaili, 3,82 (programmi arvutus 3,60).
+# Rida lisatakse ainult siis, kui mitme detaili PL (Z:-ketta märked) kinnitab sama väärtust ja see erineb BySofti tabelist.
+# 08.12.2026: 1.12.9 read S355 t8 V80 + P12-R10 90° (19,94) ja t8 V50 + P10-R15 38° (3,82) eemaldati: Z:-ketta andmed neid ei kinnita
+#             (t8 V80 = 15,1 BySofti tabel, operaatori PL-iga vahe 0–0,6 mm), pinnalaotus läks 2 painde pealt ~9,7 mm valeks.
+#             Salvestatud seadistusest kustutatakse need lugemisel (PressSettings.AddMissingBuiltInRows), käsitsi muudetud read jäävad.
 # Veerud: materjal;t;V;matriitsi_r;templi_r;mahaarvamine (DeltaX mm, välismõõtudest);liik;bysoft;nurk (paindenurk β, puudub = 90°)
 materjal;t;V;matriitsi_r;templi_r;mahaarvamine;liik;bysoft;nurk
-S355MC;8;80;10;10;19.94;mõõdetud;15.1;
-S355MC;8;50;5;15;3.82;mõõdetud;;38

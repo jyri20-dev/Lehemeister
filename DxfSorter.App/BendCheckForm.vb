@@ -42,6 +42,10 @@ Partial Friend Class BendCheckForm
     Private ReadOnly verifyButton As New Button With {.Text = "Lisa kinnitatud tulemus…", .AutoSize = True, .Enabled = False}
     Private ReadOnly folderButton As New Button With {.Text = "Ava andmekaust", .AutoSize = True}
     Private ReadOnly closeButton As New Button With {.Text = "Sulge", .AutoSize = True, .DialogResult = DialogResult.Cancel}
+    ' Painde kontroll käib põhiakna sees: eraldi akent ei avata ja "← Tagasi" viib CAD-töölaua vaatesse.
+    Private ReadOnly backItem As New ToolStripButton("← Tagasi") With {.Visible = False, .AccessibleName = "Tagasi CAD-töölauale"}
+    Private embedded As Boolean
+    Private compactCloseItem As ToolStripItem
     Private ReadOnly canvas3D As New Bend3DCanvas With {.Dock = DockStyle.Fill}
     Private ReadOnly flatCanvas As New BendFlatCanvas With {.Dock = DockStyle.Fill}
     Private ReadOnly simCanvas As New BendSimCanvas With {.Dock = DockStyle.Fill, .Visible = False}
@@ -380,6 +384,8 @@ Partial Friend Class BendCheckForm
         settingsMenu.DropDownItems.Add("Ekspordi Xpert 320 BySofti kausta…", Nothing, Sub() ExportXpert320Package(toFolder:=True))
         settingsMenu.DropDownItems.Add("Impordi Xpert 320 BySofti ZIP…", Nothing, Sub() ImportXpert320Package())
         settingsMenu.DropDownItems.Add("Ekspordi Xpert 320 BySofti ZIP…", Nothing, Sub() ExportXpert320Package())
+        helpStrip.Items.Add(backItem)
+        AddHandler backItem.Click, Sub() GoBack()
         helpStrip.Items.Add(settingsMenu)
         helpStrip.Items.Add(helpMenu)
         helpStrip.Items.Add(compactActions)
@@ -392,7 +398,7 @@ Partial Friend Class BendCheckForm
         compactActions.DropDownItems.Add("Mahuta detail vaatesse", Nothing, Sub() canvas3D.Fit())
         compactActions.DropDownItems.Add("Mõõdud detailil", Nothing, Sub() labelsBox.Checked = Not labelsBox.Checked)
         compactActions.DropDownItems.Add("Ava salvestuskaust", Nothing, Sub() OpenExportFolder())
-        compactActions.DropDownItems.Add("Sulge", Nothing, Sub() Close())
+        compactCloseItem = compactActions.DropDownItems.Add("Sulge", Nothing, Sub() If embedded Then GoBack() Else Close())
         AddHandler dataFolderItem.Click, Sub() OpenDataFolder()
         AddHandler logsItem.Click, Sub() Diagnostics.OpenFolder(Me)
         ' Täitev paneel lisatakse esimesena, et menüü ja olekuriba saaksid oma serva enne.
@@ -483,6 +489,7 @@ Partial Friend Class BendCheckForm
         AddHandler protocolGrid.CurrentCellChanged, Sub()
                                                         If stepModel IsNot Nothing AndAlso Not stepIsProfile AndAlso protocolGrid.CurrentCell IsNot Nothing Then ShowBendSelection(protocolGrid.CurrentCell.RowIndex)
                                                     End Sub
+        AddHandler closeButton.Click, Sub() If embedded Then GoBack()
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason = CloseReason.UserClosing AndAlso Not ConfirmDiscard("Kas sulgen akna?") Then e.Cancel = True
                                 End Sub
@@ -1255,8 +1262,41 @@ Partial Friend Class BendCheckForm
             sketchCanvas.CancelPendingSegment()
             Return True
         End If
+        ' Põhiakna sees ei ole Esc jaoks dialoogi, mida sulgeda: Esc viib tagasi CAD-töölauale.
+        If keyData = Keys.Escape AndAlso embedded Then
+            GoBack()
+            Return True
+        End If
         Return MyBase.ProcessDialogKey(keyData)
     End Function
+
+    ' Avab painde kontrolli põhiakna sees: eraldi akent ei teki ja alati on näha "← Tagasi".
+    Public Sub UseEmbedded()
+        If embedded Then Return
+        embedded = True
+        WindowState = FormWindowState.Normal
+        TopLevel = False
+        FormBorderStyle = FormBorderStyle.None
+        Dock = DockStyle.Fill
+        MinimumSize = Size.Empty
+        backItem.Visible = True
+        closeButton.Text = "← Tagasi"
+        closeButton.DialogResult = DialogResult.None
+        If compactCloseItem IsNot Nothing Then compactCloseItem.Text = "Tagasi"
+    End Sub
+
+    ' Tagasi CAD-töölauale; salvestamata mõõdud küsitakse üle nagu akna sulgemisel.
+    Private Sub GoBack()
+        If Not ConfirmDiscard("Kas lähen tagasi?") Then Return
+        RaiseEvent BackRequested(Me, EventArgs.Empty)
+    End Sub
+
+    ' Põhiaken küsib enne programmi sulgemist, kas salvestamata mõõdud võib ära visata.
+    Public Function ConfirmClose() As Boolean
+        Return ConfirmDiscard("Kas sulgen programmi?")
+    End Function
+
+    Public Event BackRequested As EventHandler
 
     ' True = lõikelaual oli tabel ja see on käsitletud; False = tavaline kleepimine ühte lahtrisse.
     Private Function PasteRows() As Boolean
@@ -1447,6 +1487,15 @@ Partial Friend Class BendCheckForm
 
     Private Sub SaveWindowSettings()
         If smokeRunning Then Return
+        ' Põhiakna sees ei ole oma akna mõõte: suurus ja asukoht jäävad eelmisest eraldi aknas käigust.
+        If embedded Then
+            Dim inside = BendWindowSettings.Load(settingsFile)
+            inside.SideBySide = sideBySideBox.Checked : inside.DetailsOpen = detailsBody.Visible
+            inside.ShowHelpTexts = showHelpItem.Checked : inside.LastFolder = If(lastFolder, "")
+            inside.Machine = SelectedMachine()
+            inside.Save(settingsFile)
+            Return
+        End If
         Dim area = If(WindowState = FormWindowState.Normal, Bounds, RestoreBounds)
         Dim saved As New BendWindowSettings With {.Left = area.Left, .Top = area.Top, .Width = area.Width, .Height = area.Height, .Maximized = WindowState = FormWindowState.Maximized,
             .SideBySide = sideBySideBox.Checked, .DetailsOpen = detailsBody.Visible, .ShowHelpTexts = showHelpItem.Checked, .LastFolder = If(lastFolder, ""), .Machine = SelectedMachine()}

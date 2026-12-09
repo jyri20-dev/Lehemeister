@@ -19,6 +19,12 @@ Namespace Bending
                                               RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
 
         ''' <summary>Tähisele vastav tabeli materjal või Nothing (tähis on tuntud, aga tabelit ei ole).</summary>
+        ''' <summary>Joonise tekstis leiduvad materjali tähised, järjekorras nagu tekstis.</summary>
+        Public Function Tokens(text As String) As List(Of String)
+            If String.IsNullOrWhiteSpace(text) Then Return New List(Of String)
+            Return Pattern.Matches(text).Select(Function(m) m.Value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+        End Function
+
         Public Function TableName(token As String) As String
             Dim t = token.ToUpperInvariant().Replace(" ", "").Replace("-", "")
             If t.StartsWith("S355", StringComparison.Ordinal) Then Return "S355MC"

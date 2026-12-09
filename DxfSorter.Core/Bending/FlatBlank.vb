@@ -1,0 +1,432 @@
+Imports System.Globalization
+Imports System.IO
+Imports netDxf
+Imports netDxf.Entities
+Imports netDxf.Tables
+
+Namespace Bending
+
+    ''' <summary>Lõikefaili kontuur ilma paindejoonteta: suletud väliskontuur ja avad (nt SolidWorksi lahtilaotuse DXF/DWG,
+    ''' kus paindejooni ei eksporditud). Annab lahtilaotuse mõõdu (väikseima pindalaga ristkülik, nagu CAD-i tükiloend),
+    ''' avade loendi ja puhta lõike-DXF-i. Paindeid siit tuletada ei saa: need tulevad joonise tekstist või kasutajalt.</summary>
+    Public NotInheritable Class FlatBlank
+        ' Lõikude ühendamise lubatud vahe (CAD-ide ümardused) ja splaini asendamise lubatud hälve.
+        Private Const JoinTolerance As Double = 0.05
+        Private Const ArcTolerance As Double = 0.05
+
+        Public Class Hole
+            Public Property Diameter As Double
+            Public Property X As Double
+            Public Property Y As Double
+        End Class
+
+        ''' <summary>Väliskontuuri lõigud (sirged ja kaared); splainid on asendatud kaarte või lühikeste sirgetega.</summary>
+        Public ReadOnly Property Contour As List(Of DrawSegment)
+        Public ReadOnly Property Holes As List(Of Hole)
+        ''' <summary>Lahtilaotuse pikkus ja laius mm: väikseima pindalaga ristkülik ümber kontuuri.</summary>
+        Public ReadOnly Property Length As Double
+        Public ReadOnly Property Width As Double
+        ''' <summary>Selle ristküliku pöördenurk kraadides (0 = kontuur on telgedega kohakuti).</summary>
+        Public ReadOnly Property RectAngle As Double
+        ''' <summary>Telgedega rööpne ümbritsev ristkülik mm (CAD-i tükiloend annab laotuse mõõdu tavaliselt nii).</summary>
+        Public ReadOnly Property BoxLength As Double
+        Public ReadOnly Property BoxWidth As Double
+        ''' <summary>Kontuuri pindala mm² (avad maha arvatud).</summary>
+        Public ReadOnly Property Area As Double
+        ''' <summary>Kaarteks asendatud splainide arv ja lühikeste sirgetega asendatud splainide arv.</summary>
+        Public ReadOnly Property SplinesAsArcs As Integer
+        Public ReadOnly Property SplinesAsLines As Integer
+        ''' <summary>Kontuuri ja avade kõrvale jäänud suletud silmused (nt sisemised väljalõiked, mis ei ole ringid).</summary>
+        Public ReadOnly Property InnerLoops As Integer
+
+        Private Sub New(contour As List(Of DrawSegment), holes As List(Of Hole), length As Double, width As Double, angle As Double,
+                        area As Double, arcs As Integer, lines As Integer, inner As Integer, boxLength As Double, boxWidth As Double)
+            Me.Contour = contour
+            Me.Holes = holes
+            Me.Length = length
+            Me.Width = width
+            RectAngle = angle
+            Me.BoxLength = boxLength
+            Me.BoxWidth = boxWidth
+            Me.Area = area
+            SplinesAsArcs = arcs
+            SplinesAsLines = lines
+            InnerLoops = inner
+        End Sub
+
+        Private Shared Function Fmt(value As Double) As String
+            Return value.ToString("0.##", CultureInfo.CurrentCulture)
+        End Function
+
+        ''' <summary>Kokkuvõte kasutajale.</summary>
+        Public Function Describe() As String
+            Dim text = "Lahtilaotus " & Fmt(Length) & " × " & Fmt(Width) & " mm, kontuuris " & Contour.Count.ToString(CultureInfo.CurrentCulture) & " lõiku"
+            If Holes.Count > 0 Then
+                Dim groups = Holes.GroupBy(Function(h) Math.Round(h.Diameter, 2)).OrderBy(Function(g) g.Key).
+                    Select(Function(g) g.Count().ToString(CultureInfo.CurrentCulture) & " × ⌀" & Fmt(g.Key))
+                text &= ", avad " & String.Join(", ", groups)
+            End If
+            If InnerLoops > 0 Then text &= ", sisemisi väljalõikeid " & InnerLoops.ToString(CultureInfo.CurrentCulture)
+            If SplinesAsArcs > 0 OrElse SplinesAsLines > 0 Then
+                text &= ". Splaine kaarteks " & SplinesAsArcs.ToString(CultureInfo.CurrentCulture) &
+                    ", murdjoonteks " & SplinesAsLines.ToString(CultureInfo.CurrentCulture)
+            End If
+            Return text & "."
+        End Function
+
+        ''' <summary>Joonis, millest laotus loeti. Vajalik joonise tekstide lugemiseks (paksus, materjal, nurgad).</summary>
+        Public Property Document As DxfDocument
+
+        ''' <summary>Loeb lahtilaotuse DXF-ist või DWG-ist. Viskab InvalidDataException, kui suletud kontuuri ei ole.</summary>
+        Public Shared Function Load(fileName As String) As FlatBlank
+            Return FromDocument(BendProfileDetector.LoadDocument(fileName))
+        End Function
+
+        Public Shared Function FromDocument(document As DxfDocument) As FlatBlank
+            If document Is Nothing Then Throw New InvalidDataException("Joonis on tühi.")
+            Dim segments As New List(Of DrawSegment)
+            Dim holes As New List(Of Hole)
+            Dim asArcs = 0, asLines = 0
+            For Each circle In document.Entities.Circles
+                If circle.Radius > 0 Then holes.Add(New Hole With {.Diameter = 2 * circle.Radius, .X = circle.Center.X, .Y = circle.Center.Y})
+            Next
+            For Each line In document.Entities.Lines
+                segments.Add(DrawSegment.Line(line.StartPoint.X, line.StartPoint.Y, line.EndPoint.X, line.EndPoint.Y))
+            Next
+            For Each arc In document.Entities.Arcs
+                segments.Add(ArcSegment(arc))
+            Next
+            For Each polyline In document.Entities.Polylines2D
+                For Each piece In polyline.Explode()
+                    Dim line = TryCast(piece, Line)
+                    If line IsNot Nothing Then
+                        segments.Add(DrawSegment.Line(line.StartPoint.X, line.StartPoint.Y, line.EndPoint.X, line.EndPoint.Y))
+                        Continue For
+                    End If
+                    Dim arc = TryCast(piece, Arc)
+                    If arc IsNot Nothing Then segments.Add(ArcSegment(arc))
+                Next
+            Next
+            ' Splain (SolidWorksi laotuses on nurgakaared splainidena) asendatakse kaarega, kui punktid on ühel ringil;
+            ' muidu murdjoonega. Hälve jääb alla 0,05 mm, mis on lõikamisel märkamatu.
+            For Each spline In document.Entities.Splines
+                Dim points = SamplePoints(spline)
+                If points.Count < 2 Then Continue For
+                Dim arc = TryFitArc(points)
+                If arc IsNot Nothing Then
+                    segments.Add(arc)
+                    asArcs += 1
+                Else
+                    For i = 0 To points.Count - 2
+                        segments.Add(DrawSegment.Line(points(i).X, points(i).Y, points(i + 1).X, points(i + 1).Y))
+                    Next
+                    asLines += 1
+                End If
+            Next
+            For Each ellipse In document.Entities.Ellipses
+                Dim points = Sample(ellipse)
+                For i = 0 To points.Count - 2
+                    segments.Add(DrawSegment.Line(points(i).X, points(i).Y, points(i + 1).X, points(i + 1).Y))
+                Next
+            Next
+            segments.RemoveAll(Function(s) Not s.IsArc AndAlso Math.Abs(s.X2 - s.X1) < 0.0001 AndAlso Math.Abs(s.Y2 - s.Y1) < 0.0001)
+            If segments.Count = 0 Then Throw New InvalidDataException("Joonisel ei ole kontuuri jooni: lahtilaotust ei saa lugeda.")
+            Dim loops = Chains(segments)
+            Dim closedLoops = loops.Where(Function(chain) IsClosed(chain)).ToList()
+            If closedLoops.Count = 0 Then
+                Throw New InvalidDataException("Joonise kontuur ei ole suletud (" & segments.Count.ToString(CultureInfo.CurrentCulture) &
+                    " lõiku). Lahtilaotuse lugemiseks peab väliskontuur olema suletud.")
+            End If
+            Dim outer = closedLoops.OrderByDescending(AddressOf LoopArea).First()
+            Dim inner = closedLoops.Count - 1
+            Dim points2 = Outline(outer)
+            Dim length As Double, width As Double, angle As Double
+            MinimalRectangle(points2, length, width, angle)
+            Dim boxLength = points2.Max(Function(p) p.X) - points2.Min(Function(p) p.X)
+            Dim boxWidth = points2.Max(Function(p) p.Y) - points2.Min(Function(p) p.Y)
+            If boxWidth > boxLength Then
+                Dim swap = boxLength : boxLength = boxWidth : boxWidth = swap
+            End If
+            ' Joonisleht (A4…A0 raam) ei ole lahtilaotus: muidu loeks programm paberi serva detaili kontuuriks.
+            Dim sheet = SheetName(outer, boxLength, boxWidth)
+            If sheet IsNot Nothing Then
+                Throw New InvalidDataException("See on joonisleht (" & sheet & "): väliskontuur on paberi raam, mitte detaili kontuur. " &
+                    "Lahtilaotuse lugemiseks ava laotuse DXF (CAD-i lehtmetalli laotuse eksport) või vali joonisel külgvaade.")
+            End If
+            Dim area = LoopArea(outer) - holes.Sum(Function(h) Math.PI * h.Diameter * h.Diameter / 4)
+            Return New FlatBlank(outer, holes.OrderBy(Function(h) h.X).ThenBy(Function(h) h.Y).ToList(), length, width, angle, area, asArcs, asLines, inner,
+                                 boxLength, boxWidth) With {.Document = document}
+        End Function
+
+        ''' <summary>Standardse joonislehe nimi, kui kontuur on paberi raam (nelinurk, mõõt kuni 6 mm standardist); muidu Nothing.</summary>
+        Private Shared Function SheetName(chain As List(Of DrawSegment), boxLength As Double, boxWidth As Double) As String
+            If chain.Count > 8 OrElse chain.Any(Function(segment) segment.IsArc) Then Return Nothing
+            Dim sheets = New (Name As String, L As Double, W As Double)() {("A4 297 x 210 mm", 297, 210), ("A3 420 x 297 mm", 420, 297),
+                ("A2 594 x 420 mm", 594, 420), ("A1 841 x 594 mm", 841, 594), ("A0 1189 x 841 mm", 1189, 841)}
+            For Each sheet In sheets
+                ' Raam on tavaliselt paberist veidi väiksem (serva veeris), seepärast lubatud vahe on ühepoolne.
+                If boxLength <= sheet.L + 6 AndAlso boxLength >= sheet.L - 45 AndAlso boxWidth <= sheet.W + 6 AndAlso boxWidth >= sheet.W - 45 Then Return sheet.Name
+            Next
+            Return Nothing
+        End Function
+
+        Private Shared Function ArcSegment(arc As Arc) As DrawSegment
+            If arc.Normal.Z < 0 Then
+                ' Ümberpööratud kaar: nurgad on objekti koordinaatides, kus x on vastupidi (sama teisendus mis külgvaate lugejal).
+                Return DrawSegment.Arc(arc.Center.X, arc.Center.Y, arc.Radius, (180 - arc.EndAngle) * Math.PI / 180, (180 - arc.StartAngle) * Math.PI / 180)
+            End If
+            Return DrawSegment.Arc(arc.Center.X, arc.Center.Y, arc.Radius, arc.StartAngle * Math.PI / 180, arc.EndAngle * Math.PI / 180)
+        End Function
+
+        Friend Shared Function SamplePoints(spline As Spline) As List(Of Vector2)
+            Dim points As New List(Of Vector2)
+            For Each p In spline.PolygonalVertexes(64)
+                points.Add(New Vector2(p.X, p.Y))
+            Next
+            Return points
+        End Function
+
+        Private Shared Function Sample(ellipse As Ellipse) As List(Of Vector2)
+            Dim points As New List(Of Vector2)
+            For Each p In ellipse.PolygonalVertexes(64)
+                points.Add(New Vector2(p.X, p.Y))
+            Next
+            Return points
+        End Function
+
+        ''' <summary>Ringi sobitus punktidesse (algebraline); kaar, kui hälve alla 0,05 mm. Muidu Nothing.</summary>
+        Friend Shared Function TryFitArc(points As List(Of Vector2)) As DrawSegment
+            If points.Count < 4 Then Return Nothing
+            Dim n = points.Count
+            Dim sxx = 0.0, sxy = 0.0, syy = 0.0, sx = 0.0, sy = 0.0, sxz = 0.0, syz = 0.0, sz = 0.0
+            For Each p In points
+                Dim z = p.X * p.X + p.Y * p.Y
+                sxx += p.X * p.X : sxy += p.X * p.Y : syy += p.Y * p.Y
+                sx += p.X : sy += p.Y : sxz += p.X * z : syz += p.Y * z : sz += z
+            Next
+            Dim m = {{sxx, sxy, sx}, {sxy, syy, sy}, {sx, sy, CDbl(n)}}
+            Dim b = {sxz, syz, sz}
+            Dim solved = Solve3(m, b)
+            If solved Is Nothing Then Return Nothing
+            Dim cx = solved(0) / 2, cy = solved(1) / 2
+            Dim r2 = solved(2) + cx * cx + cy * cy
+            If r2 <= 0 Then Return Nothing
+            Dim r = Math.Sqrt(r2)
+            If r < 0.1 OrElse r > 10000 Then Return Nothing
+            For Each p In points
+                If Math.Abs(Math.Sqrt((p.X - cx) ^ 2 + (p.Y - cy) ^ 2) - r) > ArcTolerance Then Return Nothing
+            Next
+            Dim first = points(0), last = points(points.Count - 1), middle = points(points.Count \ 2)
+            Dim a0 = Math.Atan2(first.Y - cy, first.X - cx)
+            Dim a1 = Math.Atan2(last.Y - cy, last.X - cx)
+            Dim am = Math.Atan2(middle.Y - cy, middle.X - cx)
+            ' Kaare suund: keskmine punkt peab jääma algus- ja lõpunurga vahele vastupäeva.
+            If Not Between(a0, am, a1) Then
+                Dim swap = a0 : a0 = a1 : a1 = swap
+            End If
+            Return DrawSegment.Arc(cx, cy, r, a0, a1)
+        End Function
+
+        Private Shared Function Between(a0 As Double, middle As Double, a1 As Double) As Boolean
+            Dim span = Normalize(a1 - a0)
+            Dim part = Normalize(middle - a0)
+            Return part <= span
+        End Function
+
+        Private Shared Function Normalize(angle As Double) As Double
+            Dim value = angle Mod (2 * Math.PI)
+            If value < 0 Then value += 2 * Math.PI
+            Return value
+        End Function
+
+        Private Shared Function Solve3(m As Double(,), b As Double()) As Double()
+            Dim a(2, 3) As Double
+            For i = 0 To 2
+                For j = 0 To 2
+                    a(i, j) = m(i, j)
+                Next
+                a(i, 3) = b(i)
+            Next
+            For i = 0 To 2
+                Dim pivot = i
+                For r = i To 2
+                    If Math.Abs(a(r, i)) > Math.Abs(a(pivot, i)) Then pivot = r
+                Next
+                If Math.Abs(a(pivot, i)) < 0.000000001 Then Return Nothing
+                If pivot <> i Then
+                    For c = 0 To 3
+                        Dim swap = a(i, c) : a(i, c) = a(pivot, c) : a(pivot, c) = swap
+                    Next
+                End If
+                For r = 0 To 2
+                    If r = i Then Continue For
+                    Dim factor = a(r, i) / a(i, i)
+                    For c = i To 3
+                        a(r, c) -= factor * a(i, c)
+                    Next
+                Next
+            Next
+            Return New Double() {a(0, 3) / a(0, 0), a(1, 3) / a(1, 1), a(2, 3) / a(2, 2)}
+        End Function
+
+        ''' <summary>Lõigud ahelateks: järgmine lõik algab eelmise lõpust (kuni 0,05 mm vahe).</summary>
+        Private Shared Function Chains(segments As List(Of DrawSegment)) As List(Of List(Of DrawSegment))
+            Dim left As New List(Of DrawSegment)(segments)
+            Dim result As New List(Of List(Of DrawSegment))
+            While left.Count > 0
+                Dim chain As New List(Of DrawSegment) From {left(0)}
+                left.RemoveAt(0)
+                Dim grew = True
+                While grew
+                    grew = False
+                    ' Ahelat kasvatatakse mõlemast otsast: CAD-i failis ei ole lõigud alati järjekorras ja ühest otsast
+                    ' kasvatamine jätaks osa kontuurist välja (mõõt tuleks väiksem).
+                    Dim tail = chain(chain.Count - 1)
+                    For i = 0 To left.Count - 1
+                        Dim candidate = left(i)
+                        If Near(tail.X2, tail.Y2, candidate.X1, candidate.Y1) Then
+                            chain.Add(candidate)
+                        ElseIf Near(tail.X2, tail.Y2, candidate.X2, candidate.Y2) Then
+                            chain.Add(Reverse(candidate))
+                        Else
+                            Continue For
+                        End If
+                        left.RemoveAt(i)
+                        grew = True
+                        Exit For
+                    Next
+                    If grew Then Continue While
+                    Dim head = chain(0)
+                    For i = 0 To left.Count - 1
+                        Dim candidate = left(i)
+                        If Near(head.X1, head.Y1, candidate.X2, candidate.Y2) Then
+                            chain.Insert(0, candidate)
+                        ElseIf Near(head.X1, head.Y1, candidate.X1, candidate.Y1) Then
+                            chain.Insert(0, Reverse(candidate))
+                        Else
+                            Continue For
+                        End If
+                        left.RemoveAt(i)
+                        grew = True
+                        Exit For
+                    Next
+                End While
+                result.Add(chain)
+            End While
+            Return result
+        End Function
+
+        ' Kaar jääb alati vastupäeva (A0 → A1) nagu DXF-is; ahela suuna jaoks vahetatakse ainult otspunktid.
+        ' Nurkade vahetamine annaks vastupidise ehk vale kaare (ring täiendiks) ja mõõt tuleks valesti.
+        Private Shared Function Reverse(segment As DrawSegment) As DrawSegment
+            If Not segment.IsArc Then Return DrawSegment.Line(segment.X2, segment.Y2, segment.X1, segment.Y1)
+            Return New DrawSegment With {.IsArc = True, .CX = segment.CX, .CY = segment.CY, .R = segment.R,
+                .A0 = segment.A0, .A1 = segment.A1, .X1 = segment.X2, .Y1 = segment.Y2, .X2 = segment.X1, .Y2 = segment.Y1}
+        End Function
+
+        ''' <summary>True: ahelas käiakse seda kaart lõpust algusesse (otspunktid on vahetatud).</summary>
+        Private Shared Function Flipped(segment As DrawSegment) As Boolean
+            Return Math.Abs(segment.X1 - (segment.CX + segment.R * Math.Cos(segment.A0))) > 0.000001 OrElse
+                Math.Abs(segment.Y1 - (segment.CY + segment.R * Math.Sin(segment.A0))) > 0.000001
+        End Function
+
+        Private Shared Function Near(x1 As Double, y1 As Double, x2 As Double, y2 As Double) As Boolean
+            Return Math.Abs(x1 - x2) <= JoinTolerance AndAlso Math.Abs(y1 - y2) <= JoinTolerance
+        End Function
+
+        Private Shared Function IsClosed(chain As List(Of DrawSegment)) As Boolean
+            If chain.Count < 2 Then Return False
+            Return Near(chain(chain.Count - 1).X2, chain(chain.Count - 1).Y2, chain(0).X1, chain(0).Y1)
+        End Function
+
+        ''' <summary>Ahela punktid: kaared jagatakse umbes 2° sammuga.</summary>
+        Friend Shared Function Outline(chain As List(Of DrawSegment)) As List(Of Vector2)
+            Dim points As New List(Of Vector2)
+            For Each segment In chain
+                If Not segment.IsArc Then
+                    points.Add(New Vector2(segment.X1, segment.Y1))
+                    Continue For
+                End If
+                Dim span = Normalize(segment.A1 - segment.A0)
+                Dim steps = Math.Max(2, CInt(Math.Ceiling(span / (2 * Math.PI / 180))))
+                Dim back = Flipped(segment)
+                For i = 0 To steps - 1
+                    Dim a = If(back, segment.A1 - span * i / steps, segment.A0 + span * i / steps)
+                    points.Add(New Vector2(segment.CX + segment.R * Math.Cos(a), segment.CY + segment.R * Math.Sin(a)))
+                Next
+            Next
+            If points.Count > 0 Then points.Add(points(0))
+            Return points
+        End Function
+
+        Private Shared Function LoopArea(chain As List(Of DrawSegment)) As Double
+            Dim points = Outline(chain)
+            Dim sum = 0.0
+            For i = 0 To points.Count - 2
+                sum += points(i).X * points(i + 1).Y - points(i + 1).X * points(i).Y
+            Next
+            Return Math.Abs(sum) / 2
+        End Function
+
+        ''' <summary>Väikseima pindalaga ristkülik: CAD-i tükiloend annab lahtilaotuse mõõdu samamoodi.</summary>
+        Friend Shared Sub MinimalRectangle(points As List(Of Vector2), ByRef length As Double, ByRef width As Double, ByRef angle As Double)
+            length = 0 : width = 0 : angle = 0
+            If points.Count = 0 Then Return
+            Dim best = Double.MaxValue
+            For step10 = 0 To 900
+                Dim a = step10 / 10.0 * Math.PI / 180
+                Dim c = Math.Cos(a), s = Math.Sin(a)
+                Dim minU = Double.MaxValue, maxU = Double.MinValue, minV = Double.MaxValue, maxV = Double.MinValue
+                For Each p In points
+                    Dim u = p.X * c + p.Y * s, v = -p.X * s + p.Y * c
+                    If u < minU Then minU = u
+                    If u > maxU Then maxU = u
+                    If v < minV Then minV = v
+                    If v > maxV Then maxV = v
+                Next
+                Dim w = maxU - minU, h = maxV - minV
+                If w * h < best Then
+                    best = w * h
+                    length = Math.Max(w, h)
+                    width = Math.Min(w, h)
+                    angle = step10 / 10.0
+                End If
+            Next
+        End Sub
+
+        ''' <summary>Kirjutab puhta lõike-DXF-i: väliskontuur ja avad kihil 0, millimeetrites. Olemasolevat faili üle ei kirjutata.</summary>
+        Public Function WriteCutDxf(folder As String, baseName As String) As String
+            Directory.CreateDirectory(folder)
+            Dim clean = Drawing.CleanName(If(String.IsNullOrWhiteSpace(baseName), "laotus", baseName.Trim()))
+            Dim target = Path.Combine(folder, clean & "_loige_L" & Length.ToString("0.##", CultureInfo.InvariantCulture) & ".dxf")
+            If File.Exists(target) Then Throw New IOException("Fail on juba olemas: " & target)
+            Dim document As New DxfDocument(Header.DxfVersion.AutoCad2000)
+            document.DrawingVariables.InsUnits = Units.DrawingUnits.Millimeters
+            Dim written = 0
+            For Each segment In Contour
+                If segment.IsArc Then
+                    Dim sweep = Normalize(segment.A1 - segment.A0)
+                    If sweep < 0.0001 Then Continue For
+                    document.Entities.Add(New Arc(New Vector2(segment.CX, segment.CY), segment.R,
+                                                  segment.A0 * 180 / Math.PI, segment.A1 * 180 / Math.PI))
+                Else
+                    document.Entities.Add(New Line(New Vector2(segment.X1, segment.Y1), New Vector2(segment.X2, segment.Y2)))
+                End If
+                written += 1
+            Next
+            For Each hole In Holes
+                document.Entities.Add(New Circle(New Vector2(hole.X, hole.Y), hole.Diameter / 2))
+            Next
+            Using stream As New FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+                If Not document.Save(stream) Then Throw New IOException("DXF-i kirjutamine ebaõnnestus: " & target)
+            End Using
+            Dim reopened = DxfDocument.Load(target)
+            If reopened Is Nothing OrElse reopened.Entities.Circles.Count() <> Holes.Count OrElse
+                reopened.Entities.Lines.Count() + reopened.Entities.Arcs.Count() <> written Then
+                File.Delete(target)
+                Throw New IOException("Kirjutatud lõike-DXF-i kontroll ebaõnnestus: " & target)
+            End If
+            Return target
+        End Function
+    End Class
+End Namespace

@@ -36,7 +36,7 @@ Paigalda Visual Studio 2022 (17.8 või uuem) koos **.NET desktop development** t
 
 Windowsis käivita projekti juurkaustas **Build-Exe.cmd**. Valmis `Lehemeister.exe` ja versiooniga ZIP tekivad `artifacts` kausta. EXE sisaldab .NET-i; programmi kasutaja ei pea midagi eraldi paigaldama. Koostamiseks on vaja .NET 8 SDK-d ning esimesel koostamisel internetiühendust (NuGet).
 
-Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.13/Lehemeister.exe`. Korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab EXE asukohta ja seejärel ZIP-paketi asukohta.
+Praeguse versiooni EXE asub vaikimisi `artifacts/Windows-1.12.14/Lehemeister.exe`. Korduskoostamisel on kausta lõpus ajatempel. Koostamise aken näitab EXE asukohta ja seejärel ZIP-paketi asukohta.
 
 PowerShelli valikud:
 
@@ -448,6 +448,17 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 - Ka „tabel“ ei ole 0: ainult 69 painet 1 956-st 90° tabelipaindest langeb BySofti detailiga täpselt kokku. Detailis salvestatud mahaarvamine on detaili tegemise aja tabel või käsitsi muudetud väärtus (nt DD11 8 mm V50: detailides 14,00, tabelis 14,77).
 - Käivitamine: kontroll jookseb `DxfSorter.Checks` vaikimisi jooksus; eraldi `dotnet run --project DxfSorter.Checks -c Release -- --bysoft-checks`. Rea kaupa tulemus analüüsiks: `-- --bysoft-report C:\kontroll\bysoft_vs_programm.csv`.
 
+## Versioon 1.12.14: Painde kontroll loeb lahtilaotuse joonise ja annab lõike-DXF-i
+
+- **Ava joonis… (DXF/DWG) loeb ka paindejoonteta lahtilaotust.** Seni ootas programm kas Bystronicu pinnalaotust (rohelised paindejooned) või külgvaadet. CAD-i lehtmetalli laotuse eksport (nt SolidWorksi „flat pattern“) on ainult lõikekontuur ja avad — nüüd loeb programm sellest kontuuri, väikseima ümbritseva ristküliku mõõdu (laotuse pikkus × paindepikkus), avade läbimõõdud ja asukohad ning sisemised väljalõiked.
+- **Splainid saavad kaarteks.** Laotuse nurgad eksporditakse sageli splainina. Programm sobitab splainile ringi (`FlatBlank.TryFitArc`) ja kirjutab selle kaarena; kui ring ei sobi, jääb murdjoon. Mõõt loetakse kaare pealt, mitte murdjoone nurkadest, seepärast langeb tulemus joonise mõõduga kokku ka siis, kui nurgad on ümarad.
+- **Joonise tekstist loetakse andmed.** Sama nimega PDF-i kõrvalt ja joonise enda tekstidest (TEXT, MTEXT, mõõdud, juhtjooned) loeb `DrawingFacts` paksuse (`t=5`, tükiloendi rida `PL, 5 x 500 x 120`), laotuse mõõdu, materjali tähise, raadiused (`R8`), nurgad (`92°`), avade läbimõõdud (`⌀11`, `11 THRU`) ja mõõtkava (`1:2`). Need täidavad materjali, paksuse ja tööriistad: **väikseim joonisel olev siseraadius valib matriitsi ja templi**, mitu raadiust on eraldi välja öeldud.
+- **Kontroll joonise vastu.** Kui joonisel on laotuse mõõt kirjas, võrdleb programm seda kontuurist mõõdetud mõõduga ja ütleb vahe välja. Nii on kohe näha, kas DXF on sama detaili laotus.
+- **Joonisleht ei lähe laotuseks.** Kui väliskontuur on paberi raam (A4…A0), ütleb programm selle välja ja proovib faili külgvaatena. Tüüpiline DWG-joonis (A3 leht nurgatempliga) käitub nii.
+- **Lõike-DXF**: nupp **Salvesta DXF…** küsib jooniselt loetud laotuse juures, kas salvestada joonise enda lõikekontuur (kaared kaarena, avad ringidena, mm, AutoCAD 2000) või mõõtudest arvutatud ristkülik. Olemasolevat faili üle ei kirjutata.
+- **Paindeid failis ei ole**: paindejoonteta laotusest ei saa teada, kus painded on. Ääremõõdud ja nurgad sisestab kasutaja tabelisse nagu seni; mahaarvamised ja pingi kontroll käivad edasi sama arvutusega.
+- **Vale külgvaade ei lähe läbi.** Kui jooniselt leitud külgvaate paksus ei klapi joonisel kirjas oleva paksusega (ei 1:1 ega mõõtkava järgi), ütleb programm selle välja ja ei pane neid numbreid tabelisse. Enne juhtus, et A3 joonislehelt „leiti“ 0,8 mm leht, kui tegelik detail on 8 mm.
+- Kontroll: `FlatBlankRegression` (sünteetiline laotus 300 × 100 mm, kus üks nurk on splain ja kaks ava; lõike-DXF-i kirjutamine ja uuesti lugemine; A3 raami äratundmine; joonise teksti lugemine).
 ## Versioon 1.12.13 · Lehemeistri uus vaade
 
 - Lehemeistri töörežiimid ja Lehemeistri märk on tumedas päises. Eraldaja kuvab detailide arvu ja juhise, kui ühtegi joonist pole avatud.

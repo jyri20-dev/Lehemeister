@@ -259,16 +259,29 @@ Namespace Bending
         ' Joonise nähtavad sirged ja kaared (mudeliruum; polüjooned lahti võetud; varjatud, telg- ja abijooned välja jäetud).
         ' DWG loetakse olemasoleva DwgCleaningInput-iga (jooniste puhastaja lugeja); uut DWG-lugejat ei lisata.
         Public Function Load(fileName As String) As List(Of DrawSegment)
-            Dim document As netDxf.DxfDocument
+            Return ReadSegments(LoadDocument(fileName))
+        End Function
+
+        ''' <summary>Joonis netDxf-dokumendiks: DWG puhastaja lugejaga, DXF (ka vanad versioonid) BendDxf-iga.</summary>
+        ''' <summary>Jätab alles profiilid, mille paksus klapib joonise tekstis oleva paksusega — kas 1:1 või mõõtkava järgi.
+        ''' Joonislehelt (nurgatempel, lõiked, viirutus) leiab otsija kergesti juhusliku „lehe“; see kontroll hoiab need välja.
+        ''' Kui joonisel paksust kirjas ei ole, jäävad kõik profiilid alles.</summary>
+        Public Function MatchingThickness(profiles As List(Of DetectedProfile), facts As DrawingFacts) As List(Of DetectedProfile)
+            If profiles Is Nothing OrElse profiles.Count = 0 Then Return profiles
+            If facts Is Nothing OrElse Not (facts.Thickness > 0) Then Return profiles
+            Dim wanted As New List(Of Double) From {facts.Thickness}
+            If facts.DrawingScale > 1 Then wanted.Add(facts.Thickness / facts.DrawingScale)
+            Return profiles.Where(Function(p) wanted.Any(Function(w) Math.Abs(p.Thickness - w) <= Math.Max(0.2, 0.1 * w))).ToList()
+        End Function
+
+        Public Function LoadDocument(fileName As String) As netDxf.DxfDocument
             If String.Equals(Path.GetExtension(fileName), ".dwg", StringComparison.OrdinalIgnoreCase) Then
                 ' Sama lugeja mis jooniste puhastajal: mõõdud, tekstid ja täited jäetakse välja, geomeetria jääb.
                 Dim cleaned = DwgCleaningInput.Read(Drawing.ReadInputBytes(fileName), New CleaningOptions())
-                document = DxfStructureCheck.Load(cleaned.Data)
-            Else
-                ' R10–R14 DXF loetakse BendDxf-iga; mõõdud, tekstid ja toetamata objektid jäetakse külgvaates vahele.
-                document = BendDxf.Load(fileName, strict:=False)
+                Return DxfStructureCheck.Load(cleaned.Data)
             End If
-            Return ReadSegments(document)
+            ' R10-R14 DXF loetakse BendDxf-iga; mõõdud, tekstid ja toetamata objektid jäetakse külgvaates vahele.
+            Return BendDxf.Load(fileName, strict:=False)
         End Function
 
         Private Function ReadSegments(document As netDxf.DxfDocument) As List(Of DrawSegment)
@@ -278,6 +291,13 @@ Namespace Bending
             pending.AddRange(document.Entities.Arcs)
             For Each polyline In document.Entities.Polylines2D
                 If Visible(polyline) Then pending.AddRange(polyline.Explode())
+            Next
+            ' Splain (CAD-i laotuses ja külgvaates on kaared sageli splainidena) asendatakse kaarega, kui punktid on ühel ringil;
+            ' muidu jäetakse vahele, et murdjoonest ei tekiks valesid paindekaari.
+            For Each spline In document.Entities.Splines
+                If Not Visible(spline) Then Continue For
+                Dim fitted = FlatBlank.TryFitArc(FlatBlank.SamplePoints(spline))
+                If fitted IsNot Nothing Then result.Add(fitted)
             Next
             For Each entity In pending
                 If Not Visible(entity) Then Continue For

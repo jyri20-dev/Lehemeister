@@ -5,6 +5,7 @@ Imports System.Linq
 Imports System.Windows.Forms
 Imports DxfSorter.Bending
 Imports DxfSorter.Import
+Imports DxfSorter.StepImport
 
 ' "Tee pinnalaotus": PDF + sama nimega DXF/DWG korraga. PDF annab paksuse, materjali, paindejooned ja nende nurgad (DOWN/UP 89° R 12),
 ' DXF/DWG annab täpse kontuuri (paindejoone pikkus lõigatakse kontuuriga). Tulemuseks on iga painde kontroll ilma simulatsioonita:
@@ -70,6 +71,7 @@ Partial Friend Class BendCheckForm
 
     Private Sub RunFlatDrawing(fileName As String)
         bentPreview = Nothing
+        drawingSimSteps = Nothing
         lastFlatBlank = Nothing
         lastFlatMarks = Nothing
         Dim isPdf = Path.GetExtension(fileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
@@ -302,6 +304,7 @@ Partial Friend Class BendCheckForm
     ''' lahtilaotus töökoja mahaarvamistega (PL), tööriistad, pingi kontroll ja lõike-DXF painde joontega.</summary>
     Private Function OpenBentInBending() As Boolean
         Try
+            drawingSimSteps = Nothing
             If lastFlatBlank Is Nothing OrElse lastFlatMarks Is Nothing OrElse Not (lastFlatThickness > 0) Then Return False
             Dim rawName = If(String.IsNullOrWhiteSpace(nameBox.Text), "detail", nameBox.Text.Trim())
             Dim baseName = String.Join("_", rawName.Split(Path.GetInvalidFileNameChars()))
@@ -320,6 +323,8 @@ Partial Friend Class BendCheckForm
             End Try
             LoadStep(stepFile)
             ShowView("3d", view3dButton)
+            FillDrawingBendGrid()
+            UpdateDrawingBendPanel()
             Return True
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Painutatud mudeli avamine Painutuses", ex, lastFolder)
@@ -361,5 +366,304 @@ Partial Friend Class BendCheckForm
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Lõike-DXF-i salvestamine", ex, lastFolder)
         End Try
+    End Sub
+
+    ' ---- Joonise painete tabel Painutuses: nurk, suund ja siseraadius on muudetavad nagu tavalisel detailil ----
+
+    Private ReadOnly drawingBendGrid As New DataGridView With {.Width = 402, .Height = 120, .AllowUserToAddRows = False, .AllowUserToDeleteRows = False, .AllowUserToResizeRows = False, .RowHeadersVisible = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, .EditMode = DataGridViewEditMode.EditOnEnter}
+    Private ReadOnly drawingBendPanel As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Margin = Padding.Empty, .Visible = False}
+    Private fillingDrawingBends As Boolean
+    Private drawingRebuildPending As Boolean
+
+    Private Function BuildDrawingBendPanel() As Control
+        drawingBendGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Nr", .HeaderText = "Nr", .ReadOnly = True, .FillWeight = 30, .SortMode = DataGridViewColumnSortMode.NotSortable})
+        drawingBendGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Nurk", .HeaderText = "Nurk", .FillWeight = 50, .SortMode = DataGridViewColumnSortMode.NotSortable,
+                                                                        .ToolTipText = "Paindenurk kraadides sirgest (90 = täisnurk)"})
+        Dim directionColumn As New DataGridViewComboBoxColumn With {.Name = "Suund", .HeaderText = "Suund", .FlatStyle = FlatStyle.Flat, .FillWeight = 62}
+        directionColumn.Items.Add("Üles") : directionColumn.Items.Add("Alla")
+        drawingBendGrid.Columns.Add(directionColumn)
+        drawingBendGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "SiseR", .HeaderText = "Sise-R", .FillWeight = 50, .SortMode = DataGridViewColumnSortMode.NotSortable,
+                                                                        .ToolTipText = "Painde siseraadius (mm)"})
+        drawingBendGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Pikkus", .HeaderText = "Pikkus", .ReadOnly = True, .FillWeight = 58, .SortMode = DataGridViewColumnSortMode.NotSortable,
+                                                                        .ToolTipText = "Paindejoone pikkus (mm), lõigatud kontuuriga"})
+        drawingBendGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Mahaarv", .HeaderText = "Maha", .ReadOnly = True, .FillWeight = 52, .SortMode = DataGridViewColumnSortMode.NotSortable,
+                                                                        .ToolTipText = "Mahaarvamine (mm) valitud tööriistadega"})
+        drawingBendGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Jõud", .HeaderText = "t", .ReadOnly = True, .FillWeight = 36, .SortMode = DataGridViewColumnSortMode.NotSortable,
+                                                                        .ToolTipText = "Vajalik jõud (t)"})
+        AddHandler drawingBendGrid.CurrentCellDirtyStateChanged, Sub()
+                                                                     If drawingBendGrid.IsCurrentCellDirty AndAlso TypeOf drawingBendGrid.CurrentCell Is DataGridViewComboBoxCell Then drawingBendGrid.CommitEdit(DataGridViewDataErrorContexts.Commit)
+                                                                 End Sub
+        AddHandler drawingBendGrid.CellValueChanged, Sub(sender, e)
+                                                         If fillingDrawingBends OrElse e.RowIndex < 0 Then Return
+                                                         ApplyDrawingBendEdit(e.RowIndex, e.ColumnIndex)
+                                                     End Sub
+        AddHandler drawingBendGrid.DataError, Sub(sender, e) e.ThrowException = False
+        Dim tableHint As New Label With {.Text = "Joonise painded. Muuda nurka, suunda või siseraadiust: 3D, lahtilaotus (PL) ja kontroll arvutatakse uuesti.",
+                                    .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted"}
+        drawingBendPanel.Controls.Add(tableHint)
+        drawingBendPanel.Controls.Add(drawingBendGrid)
+        Return drawingBendPanel
+    End Function
+
+    ' AppTheme seab tabelid kirjutuskaitstuks ja terve rea valikuga; see tabel on sisestuseks.
+    Private Sub StyleDrawingBendGrid()
+        drawingBendGrid.SelectionMode = DataGridViewSelectionMode.CellSelect
+        drawingBendGrid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False
+        drawingBendGrid.ColumnHeadersDefaultCellStyle.Font = New Font("Segoe UI", 9, FontStyle.Bold)
+        drawingBendGrid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing
+        drawingBendGrid.ScrollBars = ScrollBars.Vertical
+        drawingBendGrid.ReadOnly = False
+        For Each columnName In {"Nr", "Pikkus", "Mahaarv", "Jõud"}
+            drawingBendGrid.Columns(columnName).ReadOnly = True
+        Next
+    End Sub
+
+    Private Sub UpdateDrawingBendPanel()
+        drawingBendPanel.Visible = inputMode = "step" AndAlso bentPreview IsNot Nothing AndAlso lastFlatMarks IsNot Nothing
+    End Sub
+
+    ''' <summary>Täidab tabeli joonise painetega. Sama ridade arvu korral uuendatakse ainult arvutatud veerge (sisestatav lahter võib olla redigeerimisel).</summary>
+    Private Sub FillDrawingBendGrid()
+        If lastFlatMarks Is Nothing Then Return
+        fillingDrawingBends = True
+        Try
+            Dim rebuildRows = drawingBendGrid.Rows.Count <> lastFlatMarks.Count
+            If rebuildRows Then
+                drawingBendGrid.EndEdit()
+                drawingBendGrid.Rows.Clear()
+                For Each mark In lastFlatMarks
+                    drawingBendGrid.Rows.Add("", If(Double.IsNaN(mark.Angle), "", Fmt(mark.Angle)), If(mark.Up, "Üles", "Alla"), If(Double.IsNaN(mark.Radius), "", Fmt(mark.Radius)), "", "", "")
+                Next
+            End If
+            Dim result As StepShopResult = Nothing
+            Try
+                Dim setup = CurrentSetupFromInputs()
+                If setup.Material IsNot Nothing AndAlso setup.Die IsNot Nothing AndAlso setup.Punch IsNot Nothing AndAlso setup.Thickness > 0 Then
+                    result = DrawingBendCheck.Check(lastFlatMarks, setup, verified)
+                End If
+            Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidDataException
+                Diagnostics.EventInfo("Pinnalaotus: painete tabeli kontroll", ex.Message, Nothing)
+            End Try
+            Dim checkedIndex = 0
+            For i = 0 To lastFlatMarks.Count - 1
+                Dim mark = lastFlatMarks(i)
+                Dim gridRow = drawingBendGrid.Rows(i)
+                gridRow.Cells("Nr").Value = "P" & (i + 1).ToString(CultureInfo.InvariantCulture)
+                gridRow.Cells("Pikkus").Value = Fmt(mark.Length)
+                Dim bend As StepBendInfo = Nothing
+                If Not Double.IsNaN(mark.Angle) Then
+                    If result IsNot Nothing AndAlso checkedIndex < result.Bends.Count Then bend = result.Bends(checkedIndex)
+                    checkedIndex += 1
+                End If
+                gridRow.Cells("Mahaarv").Value = If(bend Is Nothing OrElse Double.IsNaN(bend.Deduction), "", bend.Deduction.ToString("0.00", CultureInfo.CurrentCulture))
+                gridRow.Cells("Mahaarv").ToolTipText = If(bend Is Nothing, "", bend.Source)
+                gridRow.Cells("Jõud").Value = If(bend Is Nothing OrElse Double.IsNaN(bend.RequiredTons), "", bend.RequiredTons.ToString("0.#", CultureInfo.CurrentCulture))
+            Next
+            Dim rowHeight = If(drawingBendGrid.Rows.Count > 0, drawingBendGrid.Rows(0).Height, drawingBendGrid.RowTemplate.Height)
+            Dim wanted = drawingBendGrid.ColumnHeadersHeight + Math.Min(Math.Max(drawingBendGrid.Rows.Count, 2), 10) * rowHeight + 4
+            If drawingBendGrid.Height <> wanted Then drawingBendGrid.Height = wanted
+        Finally
+            fillingDrawingBends = False
+        End Try
+    End Sub
+
+    Private Shared Function TryReadNumber(value As Object, ByRef number As Double) As Boolean
+        Dim text = If(value?.ToString(), "").Trim().Replace("°", "").Replace(",", ".")
+        Return Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, number) AndAlso Double.IsFinite(number)
+    End Function
+
+    Private Sub ApplyDrawingBendEdit(rowIndex As Integer, columnIndex As Integer)
+        If lastFlatMarks Is Nothing OrElse rowIndex >= lastFlatMarks.Count Then Return
+        Dim mark = lastFlatMarks(rowIndex)
+        Dim cell = drawingBendGrid.Rows(rowIndex).Cells(columnIndex)
+        Dim editedColumn = drawingBendGrid.Columns(columnIndex).Name
+        Dim number As Double
+        Select Case editedColumn
+            Case "Nurk"
+                If Not TryReadNumber(cell.Value, number) OrElse number < 0.5 OrElse number > 179 Then
+                    cell.ErrorText = "Nurk peab olema 0,5…179 kraadi."
+                    Return
+                End If
+                mark.Angle = number
+            Case "SiseR"
+                If Not TryReadNumber(cell.Value, number) OrElse number <= 0 OrElse number > 1000 Then
+                    cell.ErrorText = "Siseraadius peab olema suurem kui 0 mm."
+                    Return
+                End If
+                mark.Radius = number
+            Case "Suund"
+                mark.Up = String.Equals(If(cell.Value?.ToString(), ""), "Üles", StringComparison.Ordinal)
+            Case Else
+                Return
+        End Select
+        cell.ErrorText = ""
+        If drawingRebuildPending Then Return
+        drawingRebuildPending = True
+        ' Ehitus käib pärast lahtri sündmust, et tabelit ei muudetaks selle enda sündmuse sees.
+        BeginInvoke(New Action(Sub()
+                                   drawingRebuildPending = False
+                                   RebuildBentFromGrid()
+                               End Sub))
+    End Sub
+
+    ''' <summary>Ehitab muudetud nurkade/raadiustega detaili uuesti ja avab Painutuses samas vaates, kus kasutaja oli.</summary>
+    Private Sub RebuildBentFromGrid()
+        Dim keepView = currentView
+        Dim sideView = viewPicker.SelectedIndex = 1
+        Dim changes = String.Join("; ", lastFlatMarks.Select(Function(m, i) "P" & (i + 1).ToString(CultureInfo.InvariantCulture) & " " & Fmt(m.Angle) & "° " & If(m.Up, "üles", "alla") & " R" & Fmt(m.Radius)))
+        Diagnostics.EventInfo("Pinnalaotus: painded muudetud", changes, Nothing)
+        If Not OpenBentInBending() Then Return
+        Select Case keepView
+            Case "flat"
+                If viewFlatButton.Enabled Then ShowView("flat")
+            Case "sim"
+                If viewSimButton.Enabled Then ShowView("sim")
+            Case "protocol"
+                If viewProtocolButton.Enabled Then ShowView("protocol")
+            Case Else
+                If sideView Then ShowView("3d", viewSideButton)
+        End Select
+    End Sub
+
+    ' ---- Pinnalaotuse simulatsioon: painded painutatakse 3D-s ükshaaval tabeli järjekorras (kokkupõrkeid tööriistadega ei kontrollita) ----
+
+    Private Const DrawingSimFrames As Integer = 16
+    Private drawingSimSteps As List(Of List(Of List(Of MeshQuad)))
+    Private drawingSimOrder As List(Of Integer)
+    Private drawingSimIndex As Integer
+    Private drawingSimFraction As Double = 1
+
+    Private Function IsDrawingSimMode() As Boolean
+        Return inputMode = "step" AndAlso bentPreview IsNot Nothing AndAlso lastFlatMarks IsNot Nothing AndAlso lastFlatBlank IsNot Nothing
+    End Function
+
+    ''' <summary>Kaadrid iga painde kohta: eelmised painded valmis, see paine nurgast 0 lõppnurgani, järgmised veel sirged.
+    ''' Igale kaadrile lisatakse kogu liikumise ümbris nähtamatute punktidena, et vaade animatsiooni ajal ei hüppaks.</summary>
+    Private Function BuildDrawingSim() As Boolean
+        drawingSimSteps = Nothing
+        drawingSimOrder = Enumerable.Range(0, lastFlatMarks.Count).Where(Function(i) Not Double.IsNaN(lastFlatMarks(i).Angle) AndAlso lastFlatMarks(i).Angle > 0).ToList()
+        If drawingSimOrder.Count = 0 Then Return False
+        Dim previousCursor = Cursor
+        Cursor = Cursors.WaitCursor
+        Try
+            Dim steps As New List(Of List(Of List(Of MeshQuad)))
+            Dim everyQuad As New List(Of MeshQuad)
+            For stepNumber = 0 To drawingSimOrder.Count - 1
+                Dim frames As New List(Of List(Of MeshQuad))
+                For k = 0 To DrawingSimFrames
+                    Dim fraction = k / CDbl(DrawingSimFrames)
+                    Dim stepMarks As New List(Of DrawingBendMark)
+                    For orderIndex = 0 To stepNumber
+                        Dim source = lastFlatMarks(drawingSimOrder(orderIndex))
+                        Dim angle = If(orderIndex < stepNumber, source.Angle, Math.Max(0.5, source.Angle * fraction))
+                        stepMarks.Add(New DrawingBendMark With {.X1 = source.X1, .Y1 = source.Y1, .X2 = source.X2, .Y2 = source.Y2,
+                                                              .Angle = angle, .Up = source.Up, .Radius = source.Radius, .Length = source.Length})
+                    Next
+                    Dim quads = PreviewQuads(BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, stepMarks, lastFlatThickness))
+                    frames.Add(quads)
+                    everyQuad.AddRange(quads)
+                Next
+                steps.Add(frames)
+            Next
+            Dim minX = Double.MaxValue, minY = Double.MaxValue, minZ = Double.MaxValue, maxX = Double.MinValue, maxY = Double.MinValue, maxZ = Double.MinValue
+            For Each quad In everyQuad
+                For Each corner In quad.Corners
+                    minX = Math.Min(minX, corner.X) : maxX = Math.Max(maxX, corner.X)
+                    minY = Math.Min(minY, corner.Y) : maxY = Math.Max(maxY, corner.Y)
+                    minZ = Math.Min(minZ, corner.Z) : maxZ = Math.Max(maxZ, corner.Z)
+                Next
+            Next
+            ' Nullnormaaliga nelinurgad jäetakse joonistamisel välja, aga need loetakse vaate ümbrise sisse.
+            Dim low As New Vec3(minX, minY, minZ), high As New Vec3(maxX, maxY, maxZ)
+            For Each frames In steps
+                For Each quads In frames
+                    quads.Add(New MeshQuad With {.Corners = New Vec3() {low, low, low, low}, .Normal = New Vec3(0, 0, 0)})
+                    quads.Add(New MeshQuad With {.Corners = New Vec3() {high, high, high, high}, .Normal = New Vec3(0, 0, 0)})
+                Next
+            Next
+            drawingSimSteps = steps
+            Return True
+        Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException
+            Diagnostics.EventInfo("Pinnalaotus: simulatsiooni ei saanud teha", ex.Message, Nothing)
+            canvas3D.SetOverlay("Simulatsiooni ei saanud teha: " & ex.Message)
+            Return False
+        Finally
+            Cursor = previousCursor
+        End Try
+    End Function
+
+    ''' <summary>Simulatsiooni vaade avati: näidatakse valmis detaili, ▶ Esita painutab algusest.</summary>
+    Private Sub StartDrawingSim()
+        If drawingSimSteps Is Nothing AndAlso Not BuildDrawingSim() Then Return
+        drawingSimIndex = drawingSimSteps.Count - 1
+        drawingSimFraction = 1
+        DrawDrawingSim()
+    End Sub
+
+    Private Sub StopDrawingSim()
+        canvas3D.SetOverlay(Nothing)
+        If bentPreview IsNot Nothing Then canvas3D.Display(bentPreview)
+    End Sub
+
+    Private Sub DrawDrawingSim()
+        If drawingSimSteps Is Nothing OrElse drawingSimSteps.Count = 0 Then Return
+        drawingSimIndex = Math.Min(Math.Max(drawingSimIndex, 0), drawingSimSteps.Count - 1)
+        Dim fraction = Math.Min(Math.Max(drawingSimFraction, 0), 1)
+        Dim frame = CInt(Math.Round(fraction * DrawingSimFrames))
+        canvas3D.Display(drawingSimSteps(drawingSimIndex)(frame))
+        Dim markIndex = drawingSimOrder(drawingSimIndex)
+        Dim mark = lastFlatMarks(markIndex)
+        canvas3D.SetOverlay("Samm " & (drawingSimIndex + 1).ToString(CultureInfo.InvariantCulture) & "/" & drawingSimSteps.Count.ToString(CultureInfo.InvariantCulture) &
+                            " · P" & (markIndex + 1).ToString(CultureInfo.InvariantCulture) & " " & If(mark.Up, "üles", "alla") &
+                            " · " & Fmt(Math.Round(mark.Angle * fraction, 1)) & "° / " & Fmt(mark.Angle) & "° · R" & Fmt(mark.Radius) &
+                            Environment.NewLine & "Painutamise järjekord 3D-s; kokkupõrkeid tööriistade ja pingiga ei kontrollita.")
+    End Sub
+
+    Private Sub StepDrawingSim(delta As Integer)
+        simTimer.Stop()
+        simPlayButton.Text = "▶ Esita"
+        If drawingSimSteps Is Nothing AndAlso Not BuildDrawingSim() Then Return
+        If drawingSimFraction < 1 AndAlso delta < 0 Then
+            drawingSimFraction = 1
+        Else
+            drawingSimIndex = Math.Min(Math.Max(drawingSimIndex + delta, 0), drawingSimSteps.Count - 1)
+            drawingSimFraction = 1
+        End If
+        DrawDrawingSim()
+    End Sub
+
+    Private Sub PlayDrawingSim()
+        If simTimer.Enabled Then
+            simTimer.Stop()
+            simPlayButton.Text = "▶ Esita"
+            Return
+        End If
+        If drawingSimSteps Is Nothing AndAlso Not BuildDrawingSim() Then Return
+        drawingSimIndex = 0
+        drawingSimFraction = 0
+        simPlayButton.Text = "■ Peata"
+        simTimer.Start()
+        DrawDrawingSim()
+    End Sub
+
+    Private Sub AdvanceDrawingSim()
+        If drawingSimSteps Is Nothing OrElse currentView <> "sim" Then
+            simTimer.Stop()
+            simPlayButton.Text = "▶ Esita"
+            Return
+        End If
+        drawingSimFraction += 0.03
+        If drawingSimFraction >= 1.4 Then
+            ' Lühike paus lõppnurgas, siis järgmine paine.
+            If drawingSimIndex >= drawingSimSteps.Count - 1 Then
+                drawingSimFraction = 1
+                simTimer.Stop()
+                simPlayButton.Text = "▶ Esita"
+            Else
+                drawingSimIndex += 1
+                drawingSimFraction = 0
+            End If
+        End If
+        DrawDrawingSim()
     End Sub
 End Class

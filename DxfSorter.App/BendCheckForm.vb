@@ -243,6 +243,7 @@ Partial Friend Class BendCheckForm
         Dim gridHint As New Label With {.Text = "Üks rida = äär (mm) ja sellele järgnev paine. Nurk on sirgest: 90 = täisnurk.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted"}
         bendCard.Controls.Add(gridHint)
         bendCard.Controls.Add(flangeGrid)
+        bendCard.Controls.Add(BuildDrawingBendPanel())
         BuildTrayInputs()
         bendCard.Controls.Add(trayInputs)
         Dim rowButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False, .Margin = Padding.Empty}
@@ -445,6 +446,7 @@ Partial Friend Class BendCheckForm
         flangeGrid.Columns("Nr").ReadOnly = True : flangeGrid.Columns("Mahaarv").ReadOnly = True : flangeGrid.Columns("Allikas").ReadOnly = True
         SetRows(New Double() {50, 90, 100, 90, 50})
         trayGrid.SelectionMode = DataGridViewSelectionMode.CellSelect
+        StyleDrawingBendGrid()
         SetInputMode("manual")
         ShowView("3d")
         ShowStatus(BendStatus.Calculating())
@@ -661,6 +663,7 @@ Partial Friend Class BendCheckForm
         ElseIf currentView = "sketch" Then
             ShowView("3d")
         End If
+        UpdateDrawingBendPanel()
     End Sub
 
     Private Sub UpdateHelpTexts()
@@ -2207,6 +2210,7 @@ Partial Friend Class BendCheckForm
                 If(bend.IsRolled AndAlso bend.Steps <= 1, ", valtsitud", If(bend.Steps > 1, ", " & bend.Steps.ToString() & " sammu à " & Fmt(bend.Angle / bend.Steps) & "°", "") & ", mahaarv. " & bend.Deduction.ToString("0.00", CultureInfo.CurrentCulture) & " (" & bend.Source & ")" & If(Double.IsNaN(bend.RequiredTons), "", ", ≈ " & bend.RequiredTons.ToString("0", CultureInfo.CurrentCulture) & " t")))
         Next
         detailLabel.Text = String.Join(Environment.NewLine, lines)
+        If drawingBendPanel.Visible Then FillDrawingBendGrid()
         warningLabel.Text = String.Join(Environment.NewLine, stepShop.Problems.Select(Function(w) "✖ " & w).Concat(stepShop.Notes.Select(Function(w) "⚠ " & w)))
         ShowRowResults(Nothing)
         If bentPreview IsNot Nothing Then
@@ -2220,7 +2224,12 @@ Partial Friend Class BendCheckForm
         canvas3D.SetLabels(Nothing, Nothing)
         flatCanvas.DisplayPattern(pattern, rowForLine:=Function(bendLine) stepShop.Bends.FindIndex(Function(bend) bend.Index = bendLine.BendIndex))
         flatCanvas.MarkHoles(stepShop.HoleIssues.Select(Function(issue) issue.HoleIndex))
-        ClearSimulation("Simulatsioon töötab profiildetailil (kõik painded paralleelsed).")
+        If bentPreview IsNot Nothing Then
+            ClearSimulation("Simulatsioon: painutamise järjekord 3D-s (kokkupõrkeid tööriistadega ei kontrollita).")
+            If currentView = "sim" AndAlso IsDrawingSimMode() Then StartDrawingSim()
+        Else
+            ClearSimulation("Simulatsioon töötab profiildetailil (kõik painded paralleelsed).")
+        End If
         Dim generalRows As New List(Of BendProtocolRow)
         For i = 0 To stepShop.Bends.Count - 1
             Dim bend = stepShop.Bends(i)
@@ -2366,9 +2375,11 @@ Partial Friend Class BendCheckForm
             activeButton = viewFlatButton
         End If
         currentView = mode
-        simCanvas.Visible = mode = "sim"
+        ' Pinnalaotuse joonisest painutatud detail: simulatsioon on 3D-vaates (BendCheckForm.DrawingFlat).
+        Dim drawingSim = mode = "sim" AndAlso IsDrawingSimMode()
+        simCanvas.Visible = mode = "sim" AndAlso Not drawingSim
         sketchCanvas.Visible = mode = "sketch"
-        canvas3D.Visible = mode = "3d"
+        canvas3D.Visible = mode = "3d" OrElse drawingSim
         simPanel.Visible = mode = "sim"
         sketchPanel.Visible = mode = "sketch"
         protocolPanel.Visible = mode = "protocol"
@@ -2381,6 +2392,10 @@ Partial Friend Class BendCheckForm
         If mode <> "sim" Then
             simTimer.Stop()
             simPlayButton.Text = "▶ Esita"
+            canvas3D.SetOverlay(Nothing)
+            If IsDrawingSimMode() Then canvas3D.Display(bentPreview)
+        ElseIf drawingSim Then
+            StartDrawingSim()
         Else
             DrawSimulation()
         End If
@@ -2417,6 +2432,10 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub StepSimulation(delta As Integer)
+        If currentView = "sim" AndAlso IsDrawingSimMode() Then
+            StepDrawingSim(delta)
+            Return
+        End If
         If simPlan Is Nothing OrElse simPlan.Steps.Count = 0 Then Return
         simTimer.Stop()
         simPlayButton.Text = "▶ Esita"
@@ -2427,6 +2446,10 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub PlaySimulation()
+        If currentView = "sim" AndAlso IsDrawingSimMode() Then
+            PlayDrawingSim()
+            Return
+        End If
         If simPlan Is Nothing OrElse simPlan.Steps.Count = 0 Then Return
         If simTimer.Enabled Then
             simTimer.Stop()
@@ -2441,6 +2464,10 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub AdvanceSimulation()
+        If IsDrawingSimMode() Then
+            AdvanceDrawingSim()
+            Return
+        End If
         If simPlan Is Nothing OrElse simPlan.Steps.Count = 0 Then
             simTimer.Stop()
             Return

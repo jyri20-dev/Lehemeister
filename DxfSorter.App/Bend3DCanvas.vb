@@ -18,6 +18,8 @@ Friend Class Bend3DCanvas
     Private dragActive As Boolean
     Private pickedBend As Integer = -1
     Private emptyMessage As String = DefaultEmptyMessage
+    ' Lisatekst vasakul üleval (nt pinnalaotuse simulatsiooni samm); Nothing = ei näidata.
+    Private overlayText As String
     Private pressOrigin As Point
     ' Mõõdusildid: klõps äärel või paindel lülitab selle sildi sisse/välja; ShowAllLabels näitab kõiki.
     Private flangeLabels As String() = Array.Empty(Of String)()
@@ -114,6 +116,11 @@ Friend Class Bend3DCanvas
     Public Const DefaultEmptyMessage As String = "3D-vaade ilmub, kui valikud ja mõõdud on korras."
 
     ' Tekst, mida näidatakse, kui detaili ei ole (nt miks 3D-vaadet ei saa teha).
+    Public Sub SetOverlay(value As String)
+        overlayText = value
+        Invalidate()
+    End Sub
+
     Public Sub SetEmptyMessage(message As String)
         emptyMessage = If(String.IsNullOrEmpty(message), DefaultEmptyMessage, message)
         Invalidate()
@@ -178,6 +185,11 @@ Friend Class Bend3DCanvas
         PaintLabels(g, BendGeometry.Project(meshQuads, viewYaw, viewPitch), fit, midX, midY)
         If meshQuads.Any(Function(quad) pickedBend >= 0 AndAlso quad.BendIndex = pickedBend) Then
             TextRenderer.DrawText(g, "Valitud paine P" & (pickedBend + 1).ToString(), Font, New Point(12, 8), Color.SaddleBrown)
+        End If
+        If Not String.IsNullOrEmpty(overlayText) Then
+            Using overlayFont As New Font(Font.FontFamily, Font.Size * 1.15F, FontStyle.Bold)
+                TextRenderer.DrawText(g, overlayText, overlayFont, New Point(12, 8 + Font.Height + 6), Color.FromArgb(0, 96, 112))
+            End Using
         End If
         Dim hint = "Lohista = pööra · ratas = suum · topeltklõps = algvaade"
         If flangeLabels.Length > 0 OrElse bendLabels.Length > 0 Then hint &= " · klõps detailil = mõõt · klõps mõõdul = muuda / lukusta"

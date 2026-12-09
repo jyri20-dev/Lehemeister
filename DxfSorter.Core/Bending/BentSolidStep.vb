@@ -1,0 +1,773 @@
+Imports System.Globalization
+Imports System.IO
+Imports System.Text
+
+Namespace Bending
+
+    ''' <summary>Painutatud lehtdetail täpse tahkisena STEP-faili (AP203, MANIFOLD_SOLID_BREP): ääred on tasapinnad (PLANE),
+    ''' painded silindrid (CYLINDRICAL_SURFACE, sise- ja välisraadius), kontuuri kaared ja avad ringikaared (CIRCLE). Sellise faili avab
+    ''' CAD tahkisena ja Painutuse STEP-sisend (SheetMetalModel) lehtmetalldetailina.
+    ''' Kontuuri lõik painde tsoonis on painde silindril murdjoonena (samm ≤ 1°), selle külgpind kolmnurkadena.</summary>
+    Public NotInheritable Class BentSolidStep
+        ''' <summary>Neutraalkiu asukoht paindes (K-tegur), millega joonise lahtilaotus kokku painutatakse.</summary>
+        Public Const KFactor As Double = 0.45
+        Private Const StepDegrees As Double = 1.0
+
+        Private Sub New()
+        End Sub
+
+        ' ---------- 2D ----------
+        Private Structure P2
+            Public X As Double, Y As Double
+            Public Sub New(x As Double, y As Double)
+                Me.X = x : Me.Y = y
+            End Sub
+        End Structure
+
+        ''' <summary>Sirge (A → B) või kaar keskpunktiga C, raadiusega R, nurgast T0 nurgani T1 (T1 &gt; T0 = vastupäeva).</summary>
+        Private Class Piece
+            Public IsArc As Boolean
+            Public A As P2, B As P2
+            Public C As P2, R As Double, T0 As Double, T1 As Double
+
+            Public Shared Function Line(a As P2, b As P2) As Piece
+                Return New Piece With {.A = a, .B = b}
+            End Function
+
+            Public Shared Function Arc(c As P2, r As Double, t0 As Double, t1 As Double) As Piece
+                Return New Piece With {.IsArc = True, .C = c, .R = r, .T0 = t0, .T1 = t1}
+            End Function
+
+            Public Function StartPoint() As P2
+                Return If(IsArc, New P2(C.X + R * Math.Cos(T0), C.Y + R * Math.Sin(T0)), A)
+            End Function
+
+            Public Function EndPoint() As P2
+                Return If(IsArc, New P2(C.X + R * Math.Cos(T1), C.Y + R * Math.Sin(T1)), B)
+            End Function
+
+            Public Function PointAt(f As Double) As P2
+                If IsArc Then
+                    Dim t = T0 + (T1 - T0) * f
+                    Return New P2(C.X + R * Math.Cos(t), C.Y + R * Math.Sin(t))
+                End If
+                Return New P2(A.X + (B.X - A.X) * f, A.Y + (B.Y - A.Y) * f)
+            End Function
+
+            Public Function Reversed() As Piece
+                If IsArc Then Return Arc(C, R, T1, T0)
+                Return Line(B, A)
+            End Function
+
+            Public Function Slice(f0 As Double, f1 As Double) As Piece
+                If IsArc Then Return Arc(C, R, T0 + (T1 - T0) * f0, T0 + (T1 - T0) * f1)
+                Return Line(PointAt(f0), PointAt(f1))
+            End Function
+        End Class
+
+        ''' <summary>Silmuse osa: Label -1 = tasane osa, 0.. = painde tsoon. Kind: 0 kontuur, 1 ava, 2 painde piirjoon.</summary>
+        Private Class Item
+            Public Label As Integer
+            Public Part As Piece
+            Public Kind As Integer
+            Public BendIndex As Integer = -1
+        End Class
+
+        Private Class Bend
+            Public Cx, Cy, Ux, Uy, Nx, Ny As Double
+            Public Beta, R, Rho, W, Sg As Double
+            Public Lo0, Lo1, Hi0, Hi1 As Double
+            Public Path As New List(Of Integer)
+            Public HasParent As Boolean
+        End Class
+
+        Private Class Region
+            Public Label As Integer
+            Public Outer As List(Of Integer)
+            Public Holes As New List(Of List(Of Integer))
+            Public Area As Double
+            Public Bends As New HashSet(Of Integer)
+            Public Path As List(Of Integer)
+        End Class
+
+        ' ---------- 3D ----------
+        Private Structure V
+            Public X As Double, Y As Double, Z As Double
+            Public Sub New(x As Double, y As Double, z As Double)
+                Me.X = x : Me.Y = y : Me.Z = z
+            End Sub
+            Public Shared Operator -(a As V, b As V) As V
+                Return New V(a.X - b.X, a.Y - b.Y, a.Z - b.Z)
+            End Operator
+            Public Function Length() As Double
+                Return Math.Sqrt(X * X + Y * Y + Z * Z)
+            End Function
+            Public Function Unit() As V
+                Dim l = Length()
+                Return New V(X / l, Y / l, Z / l)
+            End Function
+            Public Function Cross(o As V) As V
+                Return New V(Y * o.Z - Z * o.Y, Z * o.X - X * o.Z, X * o.Y - Y * o.X)
+            End Function
+            Public Function Dot(o As V) As Double
+                Return X * o.X + Y * o.Y + Z * o.Z
+            End Function
+        End Structure
+
+        Private Class EdgeDef
+            Public IsCircle As Boolean
+            Public V0 As Integer, V1 As Integer
+            Public Center As V, Axis As V, Ref As V, Radius As Double
+        End Class
+
+        Private Class FaceDef
+            Public IsCylinder As Boolean
+            Public Origin As V, Axis As V, Ref As V, Radius As Double
+            Public SameSense As Boolean = True
+            Public ReadOnly Loops As New List(Of List(Of (Edge As Integer, Sense As Boolean)))
+        End Class
+
+        Private ReadOnly t As Double
+        Private ReadOnly ring As New List(Of Piece)
+        Private ReadOnly items As New List(Of Item)
+        Private ReadOnly bends As New List(Of Bend)
+        Private ReadOnly flats As New List(Of Region)
+        Private ReadOnly zones As New List(Of Region)
+        Private ReadOnly vertexIds As New Dictionary(Of (Long, Long, Integer), Integer)
+        Private ReadOnly vertexPos As New List(Of V)
+        Private ReadOnly edgeDefs As New List(Of EdgeDef)
+        Private ReadOnly edgeKeys As New Dictionary(Of String, Integer)
+        Private ReadOnly faceDefs As New List(Of FaceDef)
+        Private ReadOnly sampleCache As New Dictionary(Of Integer, List(Of P2))
+
+        Private Sub New(thickness As Double)
+            t = thickness
+        End Sub
+
+        ''' <summary>Kirjutab painutatud detaili STEP-faili. Tagastab tahkude arvu. Viskab InvalidDataException, kui kuju ei sobi
+        ''' (nt ava painde tsoonis, ristuvad painded).</summary>
+        Public Shared Function Write(fileName As String, partName As String, contour As IEnumerable(Of DrawSegment),
+                                     holes As IEnumerable(Of FlatBlank.Hole), marks As IEnumerable(Of DrawingBendMark), thickness As Double) As Integer
+            If Not (thickness > 0) Then Throw New ArgumentException("Paksus peab olema suurem kui 0.", NameOf(thickness))
+            Dim builder As New BentSolidStep(thickness)
+            builder.ReadContour(contour)
+            builder.ReadBends(marks)
+            builder.SplitAndLoop(holes)
+            builder.BuildTree()
+            builder.BuildFaces()
+            builder.CheckClosed()
+            builder.WriteFile(fileName, partName)
+            Return builder.faceDefs.Count
+        End Function
+
+        ' ---------- kontuur ----------
+        Private Shared Function Dist(a As P2, b As P2) As Double
+            Return Math.Sqrt((a.X - b.X) ^ 2 + (a.Y - b.Y) ^ 2)
+        End Function
+
+        Private Shared Function AreaOf(parts As IEnumerable(Of Piece)) As Double
+            Dim sum = 0.0
+            For Each p In parts
+                Dim n = If(p.IsArc, 16, 1)
+                For k = 0 To n - 1
+                    Dim a = p.PointAt(k / n), b = p.PointAt((k + 1) / n)
+                    sum += a.X * b.Y - b.X * a.Y
+                Next
+            Next
+            Return sum / 2
+        End Function
+
+        Private Shared Function Inside(pt As P2, parts As IEnumerable(Of Piece)) As Boolean
+            Dim crossings = 0
+            For Each p In parts
+                Dim n = If(p.IsArc, 16, 1)
+                For k = 0 To n - 1
+                    Dim a = p.PointAt(k / n), b = p.PointAt((k + 1) / n)
+                    If (a.Y > pt.Y) <> (b.Y > pt.Y) Then
+                        Dim x = a.X + (pt.Y - a.Y) * (b.X - a.X) / (b.Y - a.Y)
+                        If x > pt.X Then crossings += 1
+                    End If
+                Next
+            Next
+            Return crossings Mod 2 = 1
+        End Function
+
+        Private Sub ReadContour(contour As IEnumerable(Of DrawSegment))
+            Dim rest As New List(Of Piece)
+            For Each s In contour
+                If s.IsArc Then
+                    Dim a1 = s.A1
+                    Do While a1 <= s.A0
+                        a1 += 2 * Math.PI
+                    Loop
+                    rest.Add(Piece.Arc(New P2(s.CX, s.CY), s.R, s.A0, a1))
+                Else
+                    rest.Add(Piece.Line(New P2(s.X1, s.Y1), New P2(s.X2, s.Y2)))
+                End If
+            Next
+            If rest.Count < 2 Then Throw New InvalidDataException("Kontuuris on liiga vähe lõike.")
+            ring.Add(rest(0))
+            rest.RemoveAt(0)
+            Do While rest.Count > 0
+                Dim tail = ring(ring.Count - 1).EndPoint()
+                Dim best = -1, bestReverse = False, bestDistance = 0.08
+                For i = 0 To rest.Count - 1
+                    Dim d0 = Dist(tail, rest(i).StartPoint()), d1 = Dist(tail, rest(i).EndPoint())
+                    If d0 < bestDistance Then
+                        best = i : bestReverse = False : bestDistance = d0
+                    End If
+                    If d1 < bestDistance Then
+                        best = i : bestReverse = True : bestDistance = d1
+                    End If
+                Next
+                If best < 0 Then Exit Do
+                ring.Add(If(bestReverse, rest(best).Reversed(), rest(best)))
+                rest.RemoveAt(best)
+            Loop
+            ' Väikesed vahed kinni: sirglõigu ots naabri otspunkti, kahe kaare vahele lühike sirge.
+            Dim i2 = 0
+            Do While i2 < ring.Count
+                Dim p = ring(i2), q = ring((i2 + 1) Mod ring.Count)
+                Dim e = p.EndPoint(), s = q.StartPoint()
+                If Dist(e, s) > 0.000000001 Then
+                    If Not q.IsArc Then
+                        ring((i2 + 1) Mod ring.Count) = Piece.Line(e, q.B)
+                    ElseIf Not p.IsArc Then
+                        ring(i2) = Piece.Line(p.A, s)
+                    Else
+                        ring.Insert(i2 + 1, Piece.Line(e, s))
+                        i2 += 1
+                    End If
+                End If
+                i2 += 1
+            Loop
+            If AreaOf(ring) < 0 Then
+                Dim reversedRing = ring.AsEnumerable().Reverse().Select(Function(p) p.Reversed()).ToList()
+                ring.Clear()
+                ring.AddRange(reversedRing)
+            End If
+        End Sub
+
+        ' ---------- painded ----------
+        Private Shared Function LineHits(ox As Double, oy As Double, dx As Double, dy As Double, p As Piece) As List(Of Double)
+            Dim result As New List(Of Double)
+            If Not p.IsArc Then
+                Dim sx = p.B.X - p.A.X, sy = p.B.Y - p.A.Y
+                Dim den = dx * sy - dy * sx
+                If Math.Abs(den) < 0.000000000001 Then Return result
+                Dim qx = p.A.X - ox, qy = p.A.Y - oy
+                Dim tt = (qx * sy - qy * sx) / den, f = (qx * dy - qy * dx) / den
+                If f >= -0.000000001 AndAlso f <= 1.000000001 Then result.Add(tt)
+                Return result
+            End If
+            Dim px = ox - p.C.X, py = oy - p.C.Y
+            Dim qa = dx * dx + dy * dy, qb = 2 * (px * dx + py * dy), qc = px * px + py * py - p.R * p.R
+            Dim disc = qb * qb - 4 * qa * qc
+            If disc < 0 Then Return result
+            For Each sign In {-1.0, 1.0}
+                Dim tt = (-qb + sign * Math.Sqrt(disc)) / (2 * qa)
+                If AngleOn(p, Math.Atan2(py + dy * tt, px + dx * tt)) >= 0 Then result.Add(tt)
+            Next
+            Return result
+        End Function
+
+        ''' <summary>Kaare osa (0..1), kus on nurk; -1, kui nurk ei jää kaarele.</summary>
+        Private Shared Function AngleOn(p As Piece, angle As Double) As Double
+            Dim lo = Math.Min(p.T0, p.T1), hi = Math.Max(p.T0, p.T1)
+            Do While angle < lo - 0.000000000001
+                angle += 2 * Math.PI
+            Loop
+            Do While angle > hi + 0.000000000001
+                angle -= 2 * Math.PI
+            Loop
+            If angle < lo - 0.000000001 OrElse angle > hi + 0.000000001 Then Return -1
+            Return Math.Min(1, Math.Max(0, (angle - p.T0) / (p.T1 - p.T0)))
+        End Function
+
+        Private Function BoundaryInterval(bd As Bend, s0 As Double, ByRef t0 As Double, ByRef t1 As Double) As Boolean
+            Dim ox = bd.Cx + bd.Nx * s0, oy = bd.Cy + bd.Ny * s0
+            Dim hits As New List(Of Double)
+            For Each p In ring
+                hits.AddRange(LineHits(ox, oy, bd.Ux, bd.Uy, p))
+            Next
+            hits = hits.Select(Function(h) Math.Round(h, 9)).Distinct().OrderBy(Function(h) h).ToList()
+            Dim found = False
+            For i = 0 To hits.Count - 2
+                Dim m = (hits(i) + hits(i + 1)) / 2
+                If Not Inside(New P2(ox + bd.Ux * m, oy + bd.Uy * m), ring) Then Continue For
+                If Not found OrElse Math.Abs(m) < Math.Abs((t0 + t1) / 2) Then
+                    t0 = hits(i) : t1 = hits(i + 1) : found = True
+                End If
+            Next
+            Return found
+        End Function
+
+        Private Sub ReadBends(marks As IEnumerable(Of DrawingBendMark))
+            For Each mark In marks
+                If Double.IsNaN(mark.Angle) OrElse mark.Angle <= 0 OrElse mark.Angle >= 180 Then Continue For
+                Dim dx = mark.X2 - mark.X1, dy = mark.Y2 - mark.Y1
+                Dim len = Math.Sqrt(dx * dx + dy * dy)
+                If len < 0.001 Then Continue For
+                Dim bd As New Bend With {.Cx = (mark.X1 + mark.X2) / 2, .Cy = (mark.Y1 + mark.Y2) / 2, .Ux = dx / len, .Uy = dy / len}
+                bd.Nx = -bd.Uy : bd.Ny = bd.Ux
+                bd.Beta = mark.Angle * Math.PI / 180
+                bd.R = If(Double.IsNaN(mark.Radius) OrElse mark.Radius < 0, t, mark.Radius)
+                bd.Rho = bd.R + KFactor * t
+                bd.W = bd.Beta * bd.Rho
+                bd.Sg = If(mark.Up, 1.0, -1.0)
+                If Not BoundaryInterval(bd, -bd.W / 2, bd.Lo0, bd.Lo1) OrElse Not BoundaryInterval(bd, bd.W / 2, bd.Hi0, bd.Hi1) Then
+                    Throw New InvalidDataException("Paindejoon ei läbi kontuuri: 3D mudelit ei saa teha.")
+                End If
+                bends.Add(bd)
+            Next
+            If bends.Count = 0 Then Throw New InvalidOperationException("Painutatud mudeli jaoks ei ole ühtegi painet nurgaga.")
+        End Sub
+
+        Private Function ZoneOf(pt As P2) As Integer
+            For i = 0 To bends.Count - 1
+                Dim b = bends(i)
+                Dim vx = pt.X - b.Cx, vy = pt.Y - b.Cy
+                Dim s = vx * b.Nx + vy * b.Ny, a = vx * b.Ux + vy * b.Uy
+                If Math.Abs(s) < b.W / 2 - 0.000000001 AndAlso a >= Math.Min(b.Lo0, b.Hi0) - 0.000001 AndAlso a <= Math.Max(b.Lo1, b.Hi1) + 0.000001 Then Return i
+            Next
+            Return -1
+        End Function
+
+        ' ---------- tükeldamine ja silmused ----------
+        Private Sub SplitAndLoop(holes As IEnumerable(Of FlatBlank.Hole))
+            Dim cuts As New List(Of P2)
+            Dim ends As New List(Of (Bend As Integer, A0 As P2, A1 As P2, B0 As P2, B1 As P2))
+            For i = 0 To bends.Count - 1
+                Dim b = bends(i)
+                Dim lx = b.Cx - b.Nx * b.W / 2, ly = b.Cy - b.Ny * b.W / 2
+                Dim hx = b.Cx + b.Nx * b.W / 2, hy = b.Cy + b.Ny * b.W / 2
+                Dim a0 = New P2(lx + b.Ux * b.Lo0, ly + b.Uy * b.Lo0), a1 = New P2(lx + b.Ux * b.Lo1, ly + b.Uy * b.Lo1)
+                Dim b0 = New P2(hx + b.Ux * b.Hi0, hy + b.Uy * b.Hi0), b1 = New P2(hx + b.Ux * b.Hi1, hy + b.Uy * b.Hi1)
+                cuts.AddRange({a0, a1, b0, b1})
+                ends.Add((i, a0, a1, b0, b1))
+            Next
+            Dim snap = Function(pt As P2) As P2
+                           For Each c In cuts
+                               If Dist(pt, c) < 0.000001 Then Return c
+                           Next
+                           Return pt
+                       End Function
+            For Each p In ring
+                Dim fractions As New List(Of Double)
+                For Each c In cuts
+                    Dim f As Double
+                    If p.IsArc Then
+                        If Math.Abs(Dist(c, p.C) - p.R) > 0.000001 Then Continue For
+                        f = AngleOn(p, Math.Atan2(c.Y - p.C.Y, c.X - p.C.X))
+                    Else
+                        Dim dx = p.B.X - p.A.X, dy = p.B.Y - p.A.Y
+                        f = ((c.X - p.A.X) * dx + (c.Y - p.A.Y) * dy) / (dx * dx + dy * dy)
+                        If Dist(p.PointAt(f), c) > 0.000001 Then Continue For
+                    End If
+                    If f > 0.000000001 AndAlso f < 1 - 0.000000001 Then fractions.Add(f)
+                Next
+                fractions.Sort()
+                Dim prev = 0.0
+                For Each f In fractions.Concat({1.0})
+                    Dim part = p.Slice(prev, f)
+                    If Not part.IsArc Then part = Piece.Line(snap(part.A), snap(part.B))
+                    items.Add(New Item With {.Label = ZoneOf(part.PointAt(0.5)), .Part = part, .Kind = 0})
+                    prev = f
+                Next
+            Next
+            For Each e In ends
+                items.Add(New Item With {.Label = e.Bend, .Part = Piece.Line(e.A0, e.A1), .Kind = 2, .BendIndex = e.Bend})
+                items.Add(New Item With {.Label = -1, .Part = Piece.Line(e.A1, e.A0), .Kind = 2, .BendIndex = e.Bend})
+                items.Add(New Item With {.Label = e.Bend, .Part = Piece.Line(e.B1, e.B0), .Kind = 2, .BendIndex = e.Bend})
+                items.Add(New Item With {.Label = -1, .Part = Piece.Line(e.B0, e.B1), .Kind = 2, .BendIndex = e.Bend})
+            Next
+            For Each hole In holes
+                Dim c = New P2(hole.X, hole.Y), r = hole.Diameter / 2
+                For Each b In bends
+                    Dim s = (c.X - b.Cx) * b.Nx + (c.Y - b.Cy) * b.Ny
+                    Dim a = (c.X - b.Cx) * b.Ux + (c.Y - b.Cy) * b.Uy
+                    If Math.Abs(s) < b.W / 2 + r AndAlso a >= Math.Min(b.Lo0, b.Hi0) - r AndAlso a <= Math.Max(b.Lo1, b.Hi1) + r Then
+                        Throw New InvalidDataException("Ava ⌀" & (2 * r).ToString("0.##", CultureInfo.CurrentCulture) & " on painde tsoonis või selle serval: 3D mudelit ei tehtud.")
+                    End If
+                Next
+                ' Ava silmus päripäeva (tasane osa jääb vasakule): kaks poolkaart.
+                items.Add(New Item With {.Label = -1, .Part = Piece.Arc(c, r, Math.PI, 0), .Kind = 1})
+                items.Add(New Item With {.Label = -1, .Part = Piece.Arc(c, r, 2 * Math.PI, Math.PI), .Kind = 1})
+            Next
+
+            ' Silmused sildi kaupa: lõpp → järgmise algus.
+            Dim used(items.Count - 1) As Boolean
+            Dim key = Function(pt As P2) As (Long, Long)
+                          Return (CLng(Math.Round(pt.X * 1000000.0)), CLng(Math.Round(pt.Y * 1000000.0)))
+                      End Function
+            For Each label In items.Select(Function(it) it.Label).Distinct().OrderBy(Function(l) l).ToList()
+                Dim idx = Enumerable.Range(0, items.Count).Where(Function(k) items(k).Label = label).ToList()
+                Dim starts As New Dictionary(Of (Long, Long), List(Of Integer))
+                For Each k In idx
+                    Dim sk = key(items(k).Part.StartPoint())
+                    If Not starts.ContainsKey(sk) Then starts(sk) = New List(Of Integer)
+                    starts(sk).Add(k)
+                Next
+                Dim loopsOfLabel As New List(Of List(Of Integer))
+                For Each k In idx
+                    If used(k) Then Continue For
+                    Dim chain As New List(Of Integer) From {k}
+                    used(k) = True
+                    Do
+                        Dim tail = key(items(chain(chain.Count - 1)).Part.EndPoint())
+                        If tail.Equals(key(items(chain(0)).Part.StartPoint())) Then Exit Do
+                        Dim candidates As List(Of Integer) = Nothing
+                        If Not starts.TryGetValue(tail, candidates) Then Throw New InvalidDataException("Kontuuri silmus jäi lahti (painde tsoonis " & label.ToString(CultureInfo.InvariantCulture) & ").")
+                        Dim nextItem = candidates.FirstOrDefault(Function(j) Not used(j), -1)
+                        If nextItem < 0 Then Throw New InvalidDataException("Kontuuri silmus jäi lahti.")
+                        chain.Add(nextItem)
+                        used(nextItem) = True
+                    Loop
+                    loopsOfLabel.Add(chain)
+                Next
+                Dim partsOf = Function(l As List(Of Integer)) l.Select(Function(j) items(j).Part)
+                Dim outers = loopsOfLabel.Where(Function(l) AreaOf(partsOf(l)) > 0).ToList()
+                Dim inners = loopsOfLabel.Where(Function(l) AreaOf(partsOf(l)) <= 0).ToList()
+                For Each o In outers
+                    Dim reg As New Region With {.Label = label, .Outer = o, .Area = AreaOf(partsOf(o))}
+                    For Each h In inners
+                        If Inside(items(h(0)).Part.StartPoint(), partsOf(o)) Then reg.Holes.Add(h)
+                    Next
+                    For Each j In o
+                        If items(j).Kind = 2 Then reg.Bends.Add(items(j).BendIndex)
+                    Next
+                    If label < 0 Then flats.Add(reg) Else zones.Add(reg)
+                Next
+            Next
+        End Sub
+
+        ' ---------- puu: põhiosa → paine → osa ----------
+        Private Sub BuildTree()
+            If flats.Count = 0 Then Throw New InvalidDataException("Tasaseid osi ei leitud.")
+            Dim root = flats.OrderByDescending(Function(f) f.Area).First()
+            root.Path = New List(Of Integer)
+            Dim queue As New Queue(Of Region)
+            queue.Enqueue(root)
+            Do While queue.Count > 0
+                Dim parentPart = queue.Dequeue()
+                For Each bi In parentPart.Bends
+                    Dim b = bends(bi)
+                    If b.HasParent Then Continue For
+                    b.HasParent = True
+                    ' Telg nii, et vanem osa jääb -n poolele.
+                    Dim probe = items(parentPart.Outer.First(Function(j) items(j).Kind = 0)).Part.PointAt(0.5)
+                    If (probe.X - b.Cx) * b.Nx + (probe.Y - b.Cy) * b.Ny > 0 Then
+                        b.Ux = -b.Ux : b.Uy = -b.Uy
+                        b.Nx = -b.Uy : b.Ny = b.Ux
+                    End If
+                    b.Path = New List(Of Integer)(parentPart.Path)
+                    For Each child In flats
+                        If child.Path Is Nothing AndAlso child.Bends.Contains(bi) Then
+                            child.Path = parentPart.Path.Concat({bi}).ToList()
+                            queue.Enqueue(child)
+                        End If
+                    Next
+                Next
+            Loop
+            If flats.Any(Function(f) f.Path Is Nothing) OrElse bends.Any(Function(b) Not b.HasParent) Then
+                Throw New InvalidDataException("Kõik detaili osad ei ole painetega seotud (ristuvad või katkised painded).")
+            End If
+        End Sub
+
+        Private Function Rigid(b As Bend, p As V) As V
+            Dim vx = p.X - b.Cx, vy = p.Y - b.Cy
+            Dim a = vx * b.Ux + vy * b.Uy, s = vx * b.Nx + vy * b.Ny, zz = p.Z * b.Sg, h = t / 2 + b.R
+            Dim sp = -b.W / 2 + (h - zz) * Math.Sin(b.Beta) + (s - b.W / 2) * Math.Cos(b.Beta)
+            Dim zp = h - (h - zz) * Math.Cos(b.Beta) + (s - b.W / 2) * Math.Sin(b.Beta)
+            Return New V(b.Cx + b.Ux * a + b.Nx * sp, b.Cy + b.Uy * a + b.Ny * sp, zp * b.Sg)
+        End Function
+
+        Private Shared Function RigidDir(b As Bend, d As V) As V
+            Dim a = d.X * b.Ux + d.Y * b.Uy, s = d.X * b.Nx + d.Y * b.Ny, zz = d.Z * b.Sg
+            Dim sp = s * Math.Cos(b.Beta) - zz * Math.Sin(b.Beta)
+            Dim zp = zz * Math.Cos(b.Beta) + s * Math.Sin(b.Beta)
+            Return New V(b.Ux * a + b.Nx * sp, b.Uy * a + b.Ny * sp, zp * b.Sg)
+        End Function
+
+        Private Function ArcMap(b As Bend, x As Double, y As Double, z As Double) As V
+            Dim vx = x - b.Cx, vy = y - b.Cy
+            Dim a = vx * b.Ux + vy * b.Uy, s = vx * b.Nx + vy * b.Ny, zz = z * b.Sg, h = t / 2 + b.R
+            Dim th = (s + b.W / 2) / b.Rho, r = h - zz
+            Dim sp = -b.W / 2 + r * Math.Sin(th), zp = h - r * Math.Cos(th)
+            Return New V(b.Cx + b.Ux * a + b.Nx * sp, b.Cy + b.Uy * a + b.Ny * sp, zp * b.Sg)
+        End Function
+
+        Private Function UpChain(path As List(Of Integer), p As V) As V
+            For i = path.Count - 1 To 0 Step -1
+                p = Rigid(bends(path(i)), p)
+            Next
+            Return p
+        End Function
+
+        Private Function UpDir(path As List(Of Integer), d As V) As V
+            For i = path.Count - 1 To 0 Step -1
+                d = RigidDir(bends(path(i)), d)
+            Next
+            Return d
+        End Function
+
+        ' ---------- tipud, servad, tahud ----------
+        Private Function VertexId(pt As P2, layer As Integer, mapper As Func(Of Double, Double, Double, V)) As Integer
+            Dim k = (CLng(Math.Round(pt.X * 1000000.0)), CLng(Math.Round(pt.Y * 1000000.0)), layer)
+            Dim found As Integer
+            If vertexIds.TryGetValue(k, found) Then Return found
+            found = vertexPos.Count
+            vertexIds.Add(k, found)
+            vertexPos.Add(mapper(pt.X, pt.Y, If(layer > 0, t / 2, -t / 2)))
+            Return found
+        End Function
+
+        Private Function LineEdge(va As Integer, vb As Integer) As (Edge As Integer, Sense As Boolean)
+            Dim k = "L" & Math.Min(va, vb).ToString(CultureInfo.InvariantCulture) & "_" & Math.Max(va, vb).ToString(CultureInfo.InvariantCulture)
+            Dim id As Integer
+            If Not edgeKeys.TryGetValue(k, id) Then
+                id = edgeDefs.Count
+                edgeKeys.Add(k, id)
+                edgeDefs.Add(New EdgeDef With {.V0 = va, .V1 = vb})
+            End If
+            Return (id, edgeDefs(id).V0 = va)
+        End Function
+
+        Private Function PieceUses(p As Piece, layer As Integer, mapper As Func(Of Double, Double, Double, V), path As List(Of Integer)) As List(Of (Edge As Integer, Sense As Boolean))
+            Dim vs = VertexId(p.StartPoint(), layer, mapper), ve = VertexId(p.EndPoint(), layer, mapper)
+            If Not p.IsArc Then Return New List(Of (Edge As Integer, Sense As Boolean)) From {LineEdge(vs, ve)}
+            Dim ccw = p.T1 > p.T0
+            Dim a = If(ccw, vs, ve), b = If(ccw, ve, vs)
+            Dim k = "C" & a.ToString(CultureInfo.InvariantCulture) & "_" & b.ToString(CultureInfo.InvariantCulture) & "_" &
+                Math.Round(p.C.X, 6).ToString(CultureInfo.InvariantCulture) & "_" & Math.Round(p.C.Y, 6).ToString(CultureInfo.InvariantCulture)
+            Dim id As Integer
+            If Not edgeKeys.TryGetValue(k, id) Then
+                id = edgeDefs.Count
+                edgeKeys.Add(k, id)
+                edgeDefs.Add(New EdgeDef With {.IsCircle = True, .V0 = a, .V1 = b, .Radius = p.R,
+                    .Center = mapper(p.C.X, p.C.Y, If(layer > 0, t / 2, -t / 2)), .Axis = UpDir(path, New V(0, 0, 1)), .Ref = UpDir(path, New V(1, 0, 0))})
+            End If
+            Return New List(Of (Edge As Integer, Sense As Boolean)) From {(id, ccw)}
+        End Function
+
+        Private Function Samples(k As Integer) As List(Of P2)
+            Dim cached As List(Of P2) = Nothing
+            If sampleCache.TryGetValue(k, cached) Then Return cached
+            Dim p = items(k).Part, b = bends(items(k).Label)
+            Dim s0 = (p.StartPoint().X - b.Cx) * b.Nx + (p.StartPoint().Y - b.Cy) * b.Ny
+            Dim s1 = (p.EndPoint().X - b.Cx) * b.Nx + (p.EndPoint().Y - b.Cy) * b.Ny
+            Dim span = Math.Abs(s1 - s0) / b.Rho
+            If p.IsArc Then span = Math.Max(span, Math.Abs(p.T1 - p.T0))
+            Dim n = Math.Max(1, CInt(Math.Ceiling(span / (StepDegrees * Math.PI / 180))))
+            Dim pts As New List(Of P2) From {p.StartPoint()}
+            For j = 1 To n - 1
+                pts.Add(p.PointAt(j / n))
+            Next
+            pts.Add(p.EndPoint())
+            sampleCache(k) = pts
+            Return pts
+        End Function
+
+        Private Function LoopUses(loopItems As List(Of Integer), layer As Integer, mapper As Func(Of Double, Double, Double, V),
+                                  path As List(Of Integer), inZone As Boolean) As List(Of (Edge As Integer, Sense As Boolean))
+            Dim uses As New List(Of (Edge As Integer, Sense As Boolean))
+            For Each k In loopItems
+                If inZone AndAlso items(k).Kind = 0 Then
+                    Dim pts = Samples(k)
+                    For j = 0 To pts.Count - 2
+                        uses.Add(LineEdge(VertexId(pts(j), layer, mapper), VertexId(pts(j + 1), layer, mapper)))
+                    Next
+                Else
+                    uses.AddRange(PieceUses(items(k).Part, layer, mapper, path))
+                End If
+            Next
+            If layer < 0 Then
+                uses.Reverse()
+                uses = uses.Select(Function(u) (Edge:=u.Edge, Sense:=Not u.Sense)).ToList()
+            End If
+            Return uses
+        End Function
+
+        Private Sub BuildFaces()
+            For Each f In flats
+                Dim part = f
+                Dim mapper As Func(Of Double, Double, Double, V) = Function(x, y, z) UpChain(part.Path, New V(x, y, z))
+                For Each layer In {1, -1}
+                    Dim face As New FaceDef With {.Origin = mapper(0, 0, layer * t / 2), .Axis = UpDir(part.Path, New V(0, 0, layer)), .Ref = UpDir(part.Path, New V(1, 0, 0))}
+                    For Each l In {part.Outer}.Concat(part.Holes)
+                        face.Loops.Add(LoopUses(l, layer, mapper, part.Path, False))
+                    Next
+                    faceDefs.Add(face)
+                Next
+                For Each l In {part.Outer}.Concat(part.Holes)
+                    For Each k In l
+                        If items(k).Kind = 2 Then Continue For
+                        Dim p = items(k).Part
+                        Dim s = p.StartPoint(), e = p.EndPoint()
+                        Dim uses As New List(Of (Edge As Integer, Sense As Boolean)) From {LineEdge(VertexId(s, 1, mapper), VertexId(s, -1, mapper))}
+                        uses.AddRange(PieceUses(p, -1, mapper, part.Path))
+                        uses.Add(LineEdge(VertexId(e, -1, mapper), VertexId(e, 1, mapper)))
+                        Dim top = PieceUses(p, 1, mapper, part.Path)
+                        top.Reverse()
+                        uses.AddRange(top.Select(Function(u) (Edge:=u.Edge, Sense:=Not u.Sense)))
+                        Dim side As FaceDef
+                        If p.IsArc Then
+                            side = New FaceDef With {.IsCylinder = True, .Origin = mapper(p.C.X, p.C.Y, 0), .Axis = UpDir(part.Path, New V(0, 0, 1)),
+                                .Ref = UpDir(part.Path, New V(1, 0, 0)), .Radius = p.R, .SameSense = p.T1 > p.T0}
+                        Else
+                            Dim dx = e.X - s.X, dy = e.Y - s.Y, dl = Math.Sqrt(dx * dx + dy * dy)
+                            side = New FaceDef With {.Origin = vertexPos(VertexId(s, 1, mapper)), .Axis = UpDir(part.Path, New V(dy / dl, -dx / dl, 0)),
+                                .Ref = UpDir(part.Path, New V(dx / dl, dy / dl, 0))}
+                        End If
+                        side.Loops.Add(uses)
+                        faceDefs.Add(side)
+                    Next
+                Next
+            Next
+            For Each z In zones
+                Dim b = bends(z.Label)
+                Dim label = z.Label
+                Dim mapper As Func(Of Double, Double, Double, V) = Function(x, y, zz) UpChain(bends(label).Path, ArcMap(bends(label), x, y, zz))
+                Dim h = t / 2 + b.R
+                Dim axisPoint = UpChain(b.Path, New V(b.Cx - b.Nx * b.W / 2, b.Cy - b.Ny * b.W / 2, b.Sg * h))
+                Dim axisDir = UpDir(b.Path, New V(b.Ux, b.Uy, 0)), refDir = UpDir(b.Path, New V(b.Nx, b.Ny, 0))
+                For Each layer In {1, -1}
+                    Dim face As New FaceDef With {.IsCylinder = True, .Origin = axisPoint, .Axis = axisDir, .Ref = refDir,
+                        .Radius = h - b.Sg * layer * t / 2, .SameSense = (layer > 0) = (b.Sg < 0)}
+                    For Each l In {z.Outer}.Concat(z.Holes)
+                        face.Loops.Add(LoopUses(l, layer, mapper, b.Path, True))
+                    Next
+                    faceDefs.Add(face)
+                Next
+                For Each l In {z.Outer}.Concat(z.Holes)
+                    For Each k In l
+                        If items(k).Kind <> 0 Then Continue For
+                        Dim pts = Samples(k)
+                        For j = 0 To pts.Count - 2
+                            Dim at = VertexId(pts(j), 1, mapper), ab = VertexId(pts(j), -1, mapper)
+                            Dim bt = VertexId(pts(j + 1), 1, mapper), bb = VertexId(pts(j + 1), -1, mapper)
+                            For Each tri In {New Integer() {at, ab, bb}, New Integer() {at, bb, bt}}
+                                Dim p0 = vertexPos(tri(0)), p1 = vertexPos(tri(1)), p2 = vertexPos(tri(2))
+                                Dim normal = (p1 - p0).Cross(p2 - p0)
+                                If normal.Length() < 0.000000000001 Then Continue For
+                                Dim face As New FaceDef With {.Origin = p0, .Axis = normal.Unit(), .Ref = (p1 - p0).Unit()}
+                                face.Loops.Add(New List(Of (Edge As Integer, Sense As Boolean)) From {LineEdge(tri(0), tri(1)), LineEdge(tri(1), tri(2)), LineEdge(tri(2), tri(0))})
+                                faceDefs.Add(face)
+                            Next
+                        Next
+                    Next
+                Next
+            Next
+        End Sub
+
+        ' Iga serv peab olema täpselt kahel tahul vastassuunas, muidu ei ole keha suletud.
+        Private Sub CheckClosed()
+            Dim count As New Dictionary(Of Integer, List(Of Boolean))
+            For Each f In faceDefs
+                For Each l In f.Loops
+                    For Each u In l
+                        If Not count.ContainsKey(u.Edge) Then count(u.Edge) = New List(Of Boolean)
+                        count(u.Edge).Add(u.Sense)
+                    Next
+                Next
+            Next
+            Dim bad = count.Values.Where(Function(v) v.Count <> 2 OrElse v(0) = v(1)).Count()
+            If bad > 0 Then Throw New InvalidDataException("3D mudeli pind ei sulgunud (" & bad.ToString(CultureInfo.InvariantCulture) & " serva). STEP-i ei kirjutatud.")
+        End Sub
+
+        ' ---------- STEP ----------
+        Private Shared Function Num(value As Double) As String
+            If Math.Abs(value) < 0.000000001 Then Return "0."
+            Return value.ToString("0.0#########", CultureInfo.InvariantCulture)
+        End Function
+
+        Private Sub WriteFile(fileName As String, partName As String)
+            Dim name = If(String.IsNullOrWhiteSpace(partName), "Detail", partName.Replace("'", ""))
+            Dim lines As New List(Of String)
+            Dim n = 0
+            Dim add = Function(text As String) As Integer
+                          n += 1
+                          lines.Add("#" & n.ToString(CultureInfo.InvariantCulture) & "=" & text & ";")
+                          Return n
+                      End Function
+            Dim r = Function(id As Integer) "#" & id.ToString(CultureInfo.InvariantCulture)
+            Dim point = Function(p As V) add("CARTESIAN_POINT('',(" & Num(p.X) & "," & Num(p.Y) & "," & Num(p.Z) & "))")
+            Dim direction = Function(d As V)
+                                Dim u = d.Unit()
+                                Return add("DIRECTION('',(" & Num(u.X) & "," & Num(u.Y) & "," & Num(u.Z) & "))")
+                            End Function
+            Dim placement = Function(origin As V, axis As V, refDir As V)
+                                Dim z = axis.Unit()
+                                Dim d = refDir.Dot(z)
+                                Dim x = New V(refDir.X - z.X * d, refDir.Y - z.Y * d, refDir.Z - z.Z * d)
+                                If x.Length() < 0.000001 Then x = If(Math.Abs(z.X) < 0.9, New V(1, 0, 0), New V(0, 1, 0)).Cross(z)
+                                Return add("AXIS2_PLACEMENT_3D(''," & r(point(origin)) & "," & r(direction(z)) & "," & r(direction(x)) & ")")
+                            End Function
+            Dim unused As Integer
+            Dim ac = add("APPLICATION_CONTEXT('configuration controlled 3d designs of mechanical parts and assemblies')")
+            unused = add("APPLICATION_PROTOCOL_DEFINITION('international standard','config_control_design',1994," & r(ac) & ")")
+            Dim mc = add("MECHANICAL_CONTEXT('none'," & r(ac) & ",'mechanical')")
+            Dim pr = add("PRODUCT('" & name & "','" & name & "',''," & "(" & r(mc) & "))")
+            unused = add("PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,(" & r(pr) & "))")
+            Dim pf = add("PRODUCT_DEFINITION_FORMATION('',$," & r(pr) & ")")
+            Dim dc = add("DESIGN_CONTEXT(''," & r(ac) & ",'design')")
+            Dim pd = add("PRODUCT_DEFINITION('',$," & r(pf) & "," & r(dc) & ")")
+            Dim ps = add("PRODUCT_DEFINITION_SHAPE('',$," & r(pd) & ")")
+            Dim lu = add("(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))")
+            Dim au = add("(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))")
+            Dim su = add("(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())")
+            Dim um = add("UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(0.001)," & r(lu) & ",'distance_accuracy_value','')")
+            Dim ctx = add("(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((" & r(um) & "))GLOBAL_UNIT_ASSIGNED_CONTEXT((" &
+                          r(lu) & "," & r(au) & "," & r(su) & "))REPRESENTATION_CONTEXT('',''))")
+            Dim vertexRefs = vertexPos.Select(Function(p) add("VERTEX_POINT(''," & r(point(p)) & ")")).ToList()
+            Dim edgeRefs As New List(Of Integer)
+            For Each e In edgeDefs
+                Dim curve As Integer
+                If e.IsCircle Then
+                    curve = add("CIRCLE(''," & r(placement(e.Center, e.Axis, e.Ref)) & "," & Num(e.Radius) & ")")
+                Else
+                    Dim d = vertexPos(e.V1) - vertexPos(e.V0)
+                    Dim vec = add("VECTOR(''," & r(direction(d)) & "," & Num(d.Length()) & ")")
+                    curve = add("LINE(''," & r(point(vertexPos(e.V0))) & "," & r(vec) & ")")
+                End If
+                edgeRefs.Add(add("EDGE_CURVE(''," & r(vertexRefs(e.V0)) & "," & r(vertexRefs(e.V1)) & "," & r(curve) & ",.T.)"))
+            Next
+            Dim faceRefs As New List(Of String)
+            For Each f In faceDefs
+                Dim surface As Integer
+                If f.IsCylinder Then
+                    surface = add("CYLINDRICAL_SURFACE(''," & r(placement(f.Origin, f.Axis, f.Ref)) & "," & Num(f.Radius) & ")")
+                Else
+                    surface = add("PLANE(''," & r(placement(f.Origin, f.Axis, f.Ref)) & ")")
+                End If
+                Dim bounds As New List(Of String)
+                For i = 0 To f.Loops.Count - 1
+                    Dim oriented = f.Loops(i).Select(Function(u) r(add("ORIENTED_EDGE('',*,*," & r(edgeRefs(u.Edge)) & "," & If(u.Sense, ".T.", ".F.") & ")"))).ToList()
+                    Dim edgeLoop = add("EDGE_LOOP('',(" & String.Join(",", oriented) & "))")
+                    bounds.Add(r(add(If(i = 0, "FACE_OUTER_BOUND", "FACE_BOUND") & "(''," & r(edgeLoop) & ",.T.)")))
+                Next
+                faceRefs.Add(r(add("ADVANCED_FACE('',(" & String.Join(",", bounds) & ")," & r(surface) & "," & If(f.SameSense, ".T.", ".F.") & ")")))
+            Next
+            Dim closedShell = add("CLOSED_SHELL('',(" & String.Join(",", faceRefs) & "))")
+            Dim brep = add("MANIFOLD_SOLID_BREP('" & name & "'," & r(closedShell) & ")")
+            Dim rootAxis = placement(New V(0, 0, 0), New V(0, 0, 1), New V(1, 0, 0))
+            Dim rep = add("ADVANCED_BREP_SHAPE_REPRESENTATION('',(" & r(rootAxis) & "," & r(brep) & ")," & r(ctx) & ")")
+            unused = add("SHAPE_DEFINITION_REPRESENTATION(" & r(ps) & "," & r(rep) & ")")
+            Using writer As New StreamWriter(fileName, False, New UTF8Encoding(False))
+                writer.NewLine = vbLf
+                writer.WriteLine("ISO-10303-21;")
+                writer.WriteLine("HEADER;")
+                writer.WriteLine("FILE_DESCRIPTION(('Painutatud detail'),'2;1');")
+                writer.WriteLine("FILE_NAME('" & Path.GetFileName(fileName).Replace("'", "") & "','" & DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture) & "',('Lehemeister'),(''),'Lehemeister','Lehemeister','');")
+                writer.WriteLine("FILE_SCHEMA(('CONFIG_CONTROL_DESIGN'));")
+                writer.WriteLine("ENDSEC;")
+                writer.WriteLine("DATA;")
+                For Each line In lines
+                    writer.WriteLine(line)
+                Next
+                writer.WriteLine("ENDSEC;")
+                writer.WriteLine("END-ISO-10303-21;")
+            End Using
+        End Sub
+    End Class
+End Namespace

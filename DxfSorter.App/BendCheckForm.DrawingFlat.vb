@@ -1,4 +1,5 @@
 Imports System.Drawing
+Imports System.Globalization
 Imports System.IO
 Imports System.Linq
 Imports System.Windows.Forms
@@ -231,6 +232,11 @@ Partial Friend Class BendCheckForm
                 Dim model As New Button With {.Text = "Salvesta 3D mudel (STEP, STL, DXF)", .AutoSize = True}
                 AddHandler model.Click, Sub() ExportBentModel()
                 buttons.Controls.Add(model)
+                Dim openBent As New Button With {.Text = "Ava Painutuses (3D: PL, tööriistad, lõike-DXF)", .AutoSize = True}
+                AddHandler openBent.Click, Sub()
+                                               If OpenBentInBending() Then window.Close()
+                                           End Sub
+                buttons.Controls.Add(openBent)
             End If
             window.Controls.Add(buttons)
         End If
@@ -259,17 +265,47 @@ Partial Friend Class BendCheckForm
                 For Each target In {stepFile, stlFile, dxfFile}
                     If File.Exists(target) Then Throw New IOException("Fail on juba olemas: " & target)
                 Next
-                mesh.WriteStep(stepFile, baseName)
+                Dim stepNote As String
+                Try
+                    Dim faceCount = BentSolidStep.Write(stepFile, baseName, loadedBlank.Contour, loadedBlank.Holes, lastFlatMarks, lastFlatThickness)
+                    stepNote = "STEP: tahkis, " & faceCount.ToString(CultureInfo.CurrentCulture) & " tahku."
+                Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException
+                    stepNote = "STEP-i ei tehtud: " & ex.Message
+                    stepFile = ""
+                End Try
                 mesh.WriteStl(stlFile)
                 mesh.WriteDxf(dxfFile)
-                operation.Complete("STEP=" & stepFile & Environment.NewLine & "STL=" & stlFile & Environment.NewLine & "DXF=" & dxfFile & Environment.NewLine & mesh.Describe())
-                MessageBox.Show(Me, "Salvestatud kausta " & folder & ":" & Environment.NewLine & Path.GetFileName(stepFile) & Environment.NewLine &
+                operation.Complete("STEP=" & stepFile & Environment.NewLine & "STL=" & stlFile & Environment.NewLine & "DXF=" & dxfFile & Environment.NewLine & mesh.Describe() & Environment.NewLine & stepNote)
+                MessageBox.Show(Me, "Salvestatud kausta " & folder & ":" & Environment.NewLine &
+                                If(stepFile = "", "", Path.GetFileName(stepFile) & Environment.NewLine) &
                                 Path.GetFileName(stlFile) & Environment.NewLine & Path.GetFileName(dxfFile) & Environment.NewLine & Environment.NewLine &
-                                mesh.Describe() & Environment.NewLine & "Mudel on kolmnurkvõrk: STEP on pinnamudel (vajadusel õmble CAD-is).",
+                                stepNote & Environment.NewLine & mesh.Describe(),
                                 "3D mudel", MessageBoxButtons.OK, MessageBoxIcon.Information)
             End Using
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "3D mudeli salvestamine", ex, lastFolder)
         End Try
     End Sub
+
+    ''' <summary>Kirjutab painutatud detaili tahkisena STEP-iks (ajutisse kausta) ja avab selle Painutuses nagu tavalise STEP-i:
+    ''' lahtilaotus töökoja mahaarvamistega (PL), tööriistad, pingi kontroll ja lõike-DXF painde joontega.</summary>
+    Private Function OpenBentInBending() As Boolean
+        Try
+            If loadedBlank Is Nothing OrElse lastFlatMarks Is Nothing OrElse Not (lastFlatThickness > 0) Then Return False
+            Dim rawName = If(String.IsNullOrWhiteSpace(nameBox.Text), "detail", nameBox.Text.Trim())
+            Dim baseName = String.Join("_", rawName.Split(Path.GetInvalidFileNameChars()))
+            Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "painutatud")
+            Directory.CreateDirectory(folder)
+            Dim stepFile = Path.Combine(folder, baseName & ".step")
+            Using operation = Diagnostics.BeginOperation("Pinnalaotus: ava Painutuses", "STEP=" & stepFile)
+                Dim faceCount = BentSolidStep.Write(stepFile, baseName, loadedBlank.Contour, loadedBlank.Holes, lastFlatMarks, lastFlatThickness)
+                operation.Complete("Tahke " & faceCount.ToString(CultureInfo.InvariantCulture))
+            End Using
+            LoadStep(stepFile)
+            Return True
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.ShowError(Me, "Painutatud mudeli avamine Painutuses", ex, lastFolder)
+            Return False
+        End Try
+    End Function
 End Class

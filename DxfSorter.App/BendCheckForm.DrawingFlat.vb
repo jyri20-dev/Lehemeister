@@ -1,0 +1,197 @@
+Imports System.IO
+Imports System.Linq
+Imports System.Windows.Forms
+Imports DxfSorter.Bending
+Imports DxfSorter.Import
+
+' "Tee pinnalaotus": PDF + sama nimega DXF/DWG korraga. PDF annab paksuse, materjali, paindejooned ja nende nurgad (DOWN/UP 89° R 12),
+' DXF/DWG annab täpse kontuuri (paindejoone pikkus lõigatakse kontuuriga). Tulemuseks on iga painde kontroll ilma simulatsioonita:
+' mahaarvamine, jõud, pingi ja tööriistade piirid. Töötab ka ainult PDF-iga (pikkus on siis PDF-i paindejoone pikkus) ja ainult
+' DXF-iga (siis märkmeid ei ole ja jääb lahtilaotuse mõõt, avad ning materjal/paksus joonise tekstist).
+Partial Friend Class BendCheckForm
+
+    Private ReadOnly flatDrawingButton As New Button With {.Text = "Tee pinnalaotus…", .AutoSize = True}
+
+    Private Sub OpenFlatDrawing()
+        Dim fileName As String
+        Using dialog As New OpenFileDialog With {.Title = "Vali pinnalaotuse PDF või DXF/DWG (sama nimega paarilise leiab programm ise)",
+                                                 .Filter = "Joonis (PDF, DXF, DWG)|*.pdf;*.dxf;*.dwg|PDF|*.pdf|DXF/DWG|*.dxf;*.dwg"}
+            If lastFolder IsNot Nothing Then dialog.InitialDirectory = lastFolder
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+            fileName = dialog.FileName
+        End Using
+        lastFolder = Path.GetDirectoryName(fileName)
+        Try
+            RunFlatDrawing(fileName)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.ShowError(Me, "Pinnalaotuse lugemine", ex, fileName)
+        End Try
+    End Sub
+
+    Private Shared Function CompanionCad(pdf As String) As String
+        For Each extension In {".dxf", ".dwg"}
+            Dim candidate = Path.ChangeExtension(pdf, extension)
+            If File.Exists(candidate) Then Return candidate
+        Next
+        Return Nothing
+    End Function
+
+    Private Sub RunFlatDrawing(fileName As String)
+        Dim isPdf = Path.GetExtension(fileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+        Dim pdf = If(isPdf, fileName, DrawingMaterial.CompanionPdf(fileName))
+        Dim cad = If(isPdf, CompanionCad(fileName), fileName)
+        Dim notes As New List(Of String)
+        If pdf Is Nothing Then
+            Diagnostics.Warn("Pinnalaotus", "Selle DXF/DWG-i kõrval ei ole sama nimega PDF-i: painete nurki ei saa lugeda. Pane PDF samasse kausta sama nimega.", fileName)
+            If cad IsNot Nothing Then TryLoadBlankOnly(cad)
+            Return
+        End If
+
+        Dim pdfMarks = PdfBendMarks.Read(pdf)
+        notes.AddRange(pdfMarks.Notes)
+        If pdfMarks.Marks.Count = 0 Then
+            Diagnostics.Warn("Pinnalaotus", String.Join(" ", pdfMarks.Notes) & " Ava lahtilaotuse vaatega PDF.", pdf)
+            If cad IsNot Nothing Then TryLoadBlankOnly(cad)
+            Return
+        End If
+
+        Dim facts = DrawingFactsFor(pdf, Nothing)
+        Dim scaleMm = If(Double.IsFinite(facts.DrawingScale) AndAlso facts.DrawingScale > 0, facts.DrawingScale, 1.0) * 25.4 / 72
+
+        Dim blank As FlatBlank = Nothing
+        If cad IsNot Nothing Then
+            Dim problem As String = Nothing
+            Try
+                blank = FlatBlank.Load(cad)
+            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is NotSupportedException
+                problem = ex.Message
+            End Try
+            If blank Is Nothing Then notes.Add("DXF/DWG-i ei saanud lahtilaotusena lugeda (" & problem & "): kasutan PDF-i mõõte.")
+        Else
+            notes.Add("Samas kaustas ei ole sama nimega DXF/DWG-i: paindejoone pikkus on PDF-i joone pikkus.")
+        End If
+
+        ' PDF → DXF koordinaadid: lahtilaotuse vaate kast PDF-is peab olema sama suur kui DXF-i kontuuri kast.
+        Dim mapped = False
+        Dim ox = 0.0, oy = 0.0, minPx = 0.0, minPy = 0.0
+        If blank IsNot Nothing AndAlso pdfMarks.HasBox Then
+            Dim b = ContourBounds(blank)
+            Dim boxW = pdfMarks.BoxMaxX - pdfMarks.BoxMinX, boxH = pdfMarks.BoxMaxY - pdfMarks.BoxMinY
+            If boxW > 1 AndAlso boxH > 1 AndAlso b.W > 1 AndAlso b.H > 1 Then
+                Dim sx = b.W / boxW, sy = b.H / boxH
+                If Math.Abs(sx - sy) / sx < 0.02 Then
+                    scaleMm = (sx + sy) / 2
+                    ox = b.MinX : oy = b.MinY : minPx = pdfMarks.BoxMinX : minPy = pdfMarks.BoxMinY
+                    mapped = True
+                Else
+                    notes.Add("PDF-i lahtilaotuse vaate kuju ei klapi DXF-i kontuuriga (" & Fmt(boxW * scaleMm) & " × " & Fmt(boxH * scaleMm) &
+                              " mm vs " & Fmt(b.W) & " × " & Fmt(b.H) & " mm): paindejooni DXF-i ei seotud.")
+                End If
+            End If
+        End If
+
+        Dim marks As New List(Of DrawingBendMark)
+        For Each m In pdfMarks.Marks.OrderBy(Function(q) Math.Min(q.X1, q.X2)).ThenBy(Function(q) Math.Min(q.Y1, q.Y2))
+            Dim mark As New DrawingBendMark With {.Angle = m.Angle, .Up = m.Up, .Radius = m.Radius, .Length = m.Length * scaleMm}
+            If mapped Then
+                mark.X1 = ox + (m.X1 - minPx) * scaleMm : mark.Y1 = oy + (m.Y1 - minPy) * scaleMm
+                mark.X2 = ox + (m.X2 - minPx) * scaleMm : mark.Y2 = oy + (m.Y2 - minPy) * scaleMm
+                DrawingBendCheck.ClipToContour(mark, blank.Contour)
+            Else
+                mark.X1 = m.X1 * scaleMm : mark.Y1 = m.Y1 * scaleMm : mark.X2 = m.X2 * scaleMm : mark.Y2 = m.Y2 * scaleMm
+            End If
+            marks.Add(mark)
+        Next
+
+        ' Materjal, paksus ja tööriistad lähevad vormi sama teed mis lahtilaotuse avamisel.
+        If blank IsNot Nothing Then
+            LoadBlank(cad, blank)
+        Else
+            Dim materialNote = AutoSelectMaterial(pdf, If(facts.Thickness > 0, facts.Thickness, Thickness()))
+            If materialNote <> "" Then notes.Add(materialNote)
+            If facts.Thickness > 0 AndAlso Math.Abs(facts.Thickness - Thickness()) > 0.001 Then
+                Dim material = SelectedMaterial()
+                If material IsNot Nothing AndAlso material.Thicknesses().Any(Function(t) Math.Abs(t - facts.Thickness) < 0.001) Then
+                    thicknessBox.Text = Fmt(facts.Thickness)
+                Else
+                    notes.Add("Joonisel on paksus " & Fmt(facts.Thickness) & " mm, aga valitud materjali tabelis seda ei ole.")
+                End If
+            End If
+            Dim radii = marks.Where(Function(m) Not Double.IsNaN(m.Radius)).Select(Function(m) m.Radius).ToList()
+            If radii.Count > 0 Then ApplyRadius(Fmt(radii.Min()), 90)
+        End If
+
+        Dim setup = CurrentSetupFromInputs()
+        If facts.Thickness > 0 AndAlso Math.Abs(facts.Thickness - setup.Thickness) > 0.001 Then
+            notes.Add("NB! Joonise paksus " & Fmt(facts.Thickness) & " mm, kontrolli arvutus on paksusega " & Fmt(setup.Thickness) & " mm.")
+        End If
+        If setup.Material Is Nothing OrElse setup.Die Is Nothing OrElse setup.Punch Is Nothing OrElse Not (setup.Thickness > 0) Then
+            Diagnostics.Warn("Pinnalaotus", "Vali materjal, paksus, matriits ja tempel, siis ava pinnalaotus uuesti.", fileName)
+            Return
+        End If
+        Dim result = DrawingBendCheck.Check(marks, setup, verified)
+
+        Dim lines As New List(Of String)
+        lines.Add("Fail: " & Path.GetFileName(pdf) & If(cad IsNot Nothing, " + " & Path.GetFileName(cad), " (DXF/DWG-i ei ole)"))
+        If facts.Any Then lines.Add(facts.Describe())
+        If blank IsNot Nothing Then
+            lines.Add("Lahtilaotus: " & blank.Describe())
+        ElseIf pdfMarks.HasBox Then
+            lines.Add("Lahtilaotus PDF-ist: " & Fmt((pdfMarks.BoxMaxX - pdfMarks.BoxMinX) * scaleMm) & " × " & Fmt((pdfMarks.BoxMaxY - pdfMarks.BoxMinY) * scaleMm) & " mm.")
+        End If
+        lines.Add("Valitud: " & setup.Material.Name & " · t " & Fmt(setup.Thickness) & " mm · " & If(String.IsNullOrWhiteSpace(setup.Machine), "pink valimata", setup.Machine))
+        lines.Add(If(Not result.CanBend, "PIIRANG ÜLETATUD", If(result.MachineCheckComplete, "Pingi kontroll läbitud", "Pingi kontroll osaline")) &
+                  If(Double.IsNaN(result.MaxTons), "", " · suurim paine ≈ " & Fmt(result.MaxTons) & " t"))
+        lines.Add("")
+        For Each bend In result.Bends
+            lines.Add("Paine " & bend.Index.ToString() & " · " & Fmt(bend.Angle) & "° " & If(bend.Up, "üles", "alla") &
+                      " · R" & Fmt(bend.Radius) & " · pikkus " & Fmt(bend.Length) & " mm · mahaarv. " & Fmt(bend.Deduction) & " mm" &
+                      If(Double.IsNaN(bend.RequiredTons), "", " · ≈ " & Fmt(bend.RequiredTons) & " t") & " · " & bend.Source)
+        Next
+        lines.Add("")
+        lines.AddRange(result.Problems.Select(Function(p) "✖ " & p))
+        lines.AddRange(result.Notes.Concat(notes).Select(Function(n) "⚠ " & n))
+        lines.Add("")
+        lines.Add("Simulatsiooni ei tehtud. Märge DOWN/UP ja nurk on loetud PDF-ist, kontrolli need joonisega.")
+
+        Diagnostics.EventInfo("Pinnalaotus: painete kontroll", String.Join(Environment.NewLine, lines), fileName)
+        ShowFlatDrawingResult(String.Join(Environment.NewLine, lines))
+    End Sub
+
+    Private Sub TryLoadBlankOnly(cad As String)
+        Dim problem As String = Nothing
+        If Not TryLoadBlank(cad, problem) Then Diagnostics.Warn("Pinnalaotus", "DXF/DWG-i ei saanud lahtilaotusena lugeda: " & problem, cad)
+    End Sub
+
+    Private Shared Function ContourBounds(blank As FlatBlank) As (MinX As Double, MinY As Double, W As Double, H As Double)
+        Dim xs As New List(Of Double), ys As New List(Of Double)
+        For Each segment In blank.Contour
+            If segment.IsArc Then
+                Dim sweep = segment.A1 - segment.A0
+                If sweep <= 0 Then sweep += 2 * Math.PI
+                For k = 0 To 36
+                    xs.Add(segment.CX + segment.R * Math.Cos(segment.A0 + sweep * k / 36))
+                    ys.Add(segment.CY + segment.R * Math.Sin(segment.A0 + sweep * k / 36))
+                Next
+            Else
+                xs.Add(segment.X1) : xs.Add(segment.X2) : ys.Add(segment.Y1) : ys.Add(segment.Y2)
+            End If
+        Next
+        If xs.Count = 0 Then Return (0, 0, 0, 0)
+        Return (xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min())
+    End Function
+
+    Private Sub ShowFlatDrawingResult(text As String)
+        Dim window As New Form With {.Text = "Pinnalaotus · painete kontroll", .Width = 980, .Height = 560, .StartPosition = FormStartPosition.CenterParent}
+        Dim box As New TextBox With {.Multiline = True, .ReadOnly = True, .ScrollBars = ScrollBars.Both, .WordWrap = False,
+                                      .Dock = DockStyle.Fill, .Font = New Font("Consolas", 10), .Text = text}
+        window.Controls.Add(box)
+        If loadedBlank IsNot Nothing Then
+            Dim save As New Button With {.Text = "Salvesta lõike-DXF (laserile)", .Dock = DockStyle.Bottom, .Height = 36}
+            AddHandler save.Click, Sub() ExportBlank()
+            window.Controls.Add(save)
+        End If
+        box.Select(0, 0)
+        window.Show(Me)
+    End Sub
+End Class

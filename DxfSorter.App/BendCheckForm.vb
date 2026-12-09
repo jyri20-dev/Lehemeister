@@ -173,7 +173,7 @@ Partial Friend Class BendCheckForm
 
         Dim detailCard = Card("Detail")
         Dim inputRow As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .MaximumSize = New Size(406, 0), .Margin = Padding.Empty}
-        inputRow.Controls.Add(importButton) : inputRow.Controls.Add(sketchButton) : inputRow.Controls.Add(manualButton)
+        inputRow.Controls.Add(importButton) : inputRow.Controls.Add(sketchButton) : inputRow.Controls.Add(manualButton) : inputRow.Controls.Add(flatDrawingButton)
         detailCard.Controls.Add(inputRow)
         detailCard.Controls.Add(importHint)
         detailCard.Controls.Add(stepLabel)
@@ -487,6 +487,7 @@ Partial Friend Class BendCheckForm
                                        End Sub
         AddHandler openFolderButton.Click, Sub() OpenExportFolder()
         AddHandler importButton.Click, Sub() OpenDrawing()
+        AddHandler flatDrawingButton.Click, Sub() OpenFlatDrawing()
         AddHandler suggestButton.Click, Sub() ShowSuggestions()
         AddHandler viewProtocolButton.Click, Sub() ShowView("protocol")
         AddHandler protocolCopyButton.Click, Sub()

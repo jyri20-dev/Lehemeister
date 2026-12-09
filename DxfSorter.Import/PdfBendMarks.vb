@@ -31,7 +31,7 @@ Public Class PdfBendMarks
     Public Property BoxMaxY As Double
     Public ReadOnly Property Notes As New List(Of String)
 
-    Private Shared ReadOnly NotePattern As New Regex("(?<dir>DOWN|UP)\s*(?<a>\d+(?:[.,]\d+)?)\s*°\s*R\s?(?<r>\d+(?:[.,]\d+)?)",
+    Private Shared ReadOnly NotePattern As New Regex("(?<dir>DOWN|UP)\s*(?<a>\d+(?:[.,]\d+)?)\s*[°º˚]\s*R\s?(?<r>\d+(?:[.,]\d+)?)",
                                                      RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
 
     Private Class Seg
@@ -94,48 +94,41 @@ Public Class PdfBendMarks
         Return result
     End Function
 
-    ' Märge (DOWN/UP nurk R raadius) on tekst, mis on pööratud paindejoonega samale nurgale; seotakse lähima paindejoonega.
+    ' Märge (DOWN/UP nurk R raadius) on tekst, mis on pööratud paindejoonega samale suunale ja asub joone kõrval.
+    ' Loetakse üksikute tähtede kaupa (pööratud teksti sõnadeks jagamine on PDF-ides ebakindel): tähed, mille alusjoon
+    ' on paindejoonega rööpne, mis on joonest kuni 40 pt kaugusel ja joone ulatuses (±150 pt), järjestatakse lugemissuunas.
     Private Sub AssignNotes(page As Content.Page)
-        Dim words = page.GetWords().Where(Function(w) Not String.IsNullOrWhiteSpace(w.Text)).ToList()
-        Dim found As New List(Of (Cx As Double, Cy As Double, Dir As Boolean, Angle As Double, Radius As Double))
-        Dim headPattern As New Regex("^(DOWN|UP)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
-        For Each head In words.Where(Function(w) headPattern.IsMatch(w.Text))
-            ' Teksti suund sõna alumisest servast (töötab iga pöördenurgaga).
-            Dim ex = head.BoundingBox.BottomRight.X - head.BoundingBox.BottomLeft.X
-            Dim ey = head.BoundingBox.BottomRight.Y - head.BoundingBox.BottomLeft.Y
-            Dim el = Math.Sqrt(ex * ex + ey * ey)
-            If el < 0.001 Then Continue For
-            Dim ux = ex / el, uy = ey / el
-            Dim c0 = head.BoundingBox.Centroid
-            Dim near = words.Where(Function(w)
-                                       Dim c = w.BoundingBox.Centroid
-                                       Dim dx = c.X - c0.X, dy = c.Y - c0.Y
-                                       Dim along = dx * ux + dy * uy, across = -dx * uy + dy * ux
-                                       Return along > -1 AndAlso along < 150 AndAlso Math.Abs(across) < 6
-                                   End Function).
-                            OrderBy(Function(w) (w.BoundingBox.Centroid.X - c0.X) * ux + (w.BoundingBox.Centroid.Y - c0.Y) * uy).ToList()
-            Dim m = NotePattern.Match(String.Join(" ", near.Select(Function(w) w.Text)))
-            If Not m.Success Then
-                ' Varuvariant: lähimad sõnad kauguse järjekorras (kui PDF-i lugeja ei andnud pööratud sõnale pööratud kasti).
-                Dim around = words.Where(Function(w) Math.Sqrt((w.BoundingBox.Centroid.X - c0.X) ^ 2 + (w.BoundingBox.Centroid.Y - c0.Y) ^ 2) < 120).
-                    OrderBy(Function(w) (w.BoundingBox.Centroid.X - c0.X) ^ 2 + (w.BoundingBox.Centroid.Y - c0.Y) ^ 2).Take(6).ToList()
-                m = NotePattern.Match(String.Join(" ", around.Select(Function(w) w.Text)))
-            End If
+        Dim letters = page.Letters
+        Dim found = 0
+        For Each mark In Marks
+            Dim len = mark.Length
+            If len < 0.001 Then Continue For
+            Dim ux = (mark.X2 - mark.X1) / len, uy = (mark.Y2 - mark.Y1) / len
+            Dim picked As New List(Of (Order As Double, Text As String))
+            For Each letter In letters
+                If String.IsNullOrWhiteSpace(letter.Value) Then Continue For
+                Dim bx = letter.EndBaseLine.X - letter.StartBaseLine.X
+                Dim by = letter.EndBaseLine.Y - letter.StartBaseLine.Y
+                Dim bl = Math.Sqrt(bx * bx + by * by)
+                If bl < 0.000001 Then Continue For
+                Dim dx = bx / bl, dy = by / bl
+                If Math.Abs(dx * uy - dy * ux) > 0.09 Then Continue For
+                Dim px = letter.StartBaseLine.X - mark.X1, py = letter.StartBaseLine.Y - mark.Y1
+                Dim along = px * ux + py * uy, across = -px * uy + py * ux
+                If along < -150 OrElse along > len + 150 OrElse Math.Abs(across) > 40 Then Continue For
+                picked.Add((letter.StartBaseLine.X * dx + letter.StartBaseLine.Y * dy, letter.Value))
+            Next
+            Dim text = String.Join(" ", picked.OrderBy(Function(p) p.Order).Select(Function(p) p.Text))
+            ' Tähed on tühikutega eraldatud: eemalda tühikud numbrite ja sõnade seest, jäta regulaaravaldisele lihtne kuju.
+            Dim compact = text.Replace(" ", "")
+            Dim m = NotePattern.Match(compact)
             If Not m.Success Then Continue For
-            found.Add((c0.X, c0.Y, m.Groups("dir").Value.Equals("UP", StringComparison.OrdinalIgnoreCase), Num(m.Groups("a").Value), Num(m.Groups("r").Value)))
+            mark.Angle = Num(m.Groups("a").Value)
+            mark.Up = m.Groups("dir").Value.Equals("UP", StringComparison.OrdinalIgnoreCase)
+            mark.Radius = Num(m.Groups("r").Value)
+            found += 1
         Next
-        ' Lähimad paarid esimesena; iga märge ja iga joon kasutatakse ühe korra.
-        Dim pairs = (From i In Enumerable.Range(0, Marks.Count) From j In Enumerable.Range(0, found.Count)
-                     Select New With {.I = i, .J = j, .D = DistanceToSegment(found(j).Cx, found(j).Cy, Marks(i))}).OrderBy(Function(q) q.D).ToList()
-        Dim usedLine As New HashSet(Of Integer), usedNote As New HashSet(Of Integer)
-        For Each q In pairs
-            If usedLine.Contains(q.I) OrElse usedNote.Contains(q.J) OrElse q.D > 200 Then Continue For
-            usedLine.Add(q.I) : usedNote.Add(q.J)
-            Marks(q.I).Angle = found(q.J).Angle
-            Marks(q.I).Up = found(q.J).Dir
-            Marks(q.I).Radius = found(q.J).Radius
-        Next
-        If found.Count <> Marks.Count Then Notes.Add("PDF-is on " & Marks.Count.ToString(CultureInfo.InvariantCulture) & " paindejoont, aga " & found.Count.ToString(CultureInfo.InvariantCulture) & " nurgamärget (DOWN/UP).")
+        If found <> Marks.Count Then Notes.Add("PDF-is on " & Marks.Count.ToString(CultureInfo.InvariantCulture) & " paindejoont, aga " & found.ToString(CultureInfo.InvariantCulture) & " nurgamärget (DOWN/UP).")
     End Sub
 
     Private Shared Function DistanceToSegment(px As Double, py As Double, m As PdfBendMark) As Double

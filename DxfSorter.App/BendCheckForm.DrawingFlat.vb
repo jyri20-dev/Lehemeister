@@ -65,7 +65,9 @@ Partial Friend Class BendCheckForm
     Private Sub RunFlatDrawing(fileName As String)
         Dim isPdf = Path.GetExtension(fileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
         Dim pdf = If(isPdf, fileName, DrawingMaterial.CompanionPdf(fileName))
-        Dim cad = If(isPdf, CompanionCad(fileName), fileName)
+        ' Sama nimega DXF eelistatakse (DWG on sageli joonisleht); kui kõrval CAD-faili ei ole, kasutatakse valitud faili.
+        Dim cad = If(pdf Is Nothing, Nothing, CompanionCad(pdf))
+        If cad Is Nothing AndAlso Not isPdf Then cad = fileName
         Dim notes As New List(Of String)
         If pdf Is Nothing Then
             Diagnostics.Warn("Pinnalaotus", "Selle DXF/DWG-i kõrval ei ole sama nimega PDF-i: painete nurki ei saa lugeda. Pane PDF samasse kausta sama nimega.", fileName)

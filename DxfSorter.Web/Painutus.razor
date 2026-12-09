@@ -1,0 +1,598 @@
+@inject IJSRuntime JS
+
+<div class="app">
+    <header class="top">
+        <span class="logo">Lehemeister</span>
+        <span class="tab active">Painutus</span>
+        <span class="version">veebiversioon @AppVersion · arvutus käib selles brauseris, jooniseid kuhugi ei saadeta</span>
+    </header>
+
+    <div class="work">
+        <aside class="left">
+            <section class="card">
+                <h2>Detail</h2>
+                <label class="button primary file-button">
+                    Ava joonis…
+                    <InputFile OnChange="OnFiles" multiple accept=".pdf,.dxf,.dwg" />
+                </label>
+                <p class="muted">Vali korraga sama detaili PDF ja DXF/DWG. Sobib ka ainult DWG/DXF joonisleht, kus on märked DOWN/UP 89° R 12.</p>
+                @if (busy)
+                {
+                    <p class="busy">@busyText</p>
+                }
+                @if (part?.Blank != null)
+                {
+                    <div class="row"><span>Detaili nimi:</span><input @bind="part.Name" /></div>
+                    <p class="muted">@part.Source</p>
+                    <p class="muted">@part.Blank.Describe()</p>
+                    @if (part.Facts != null && part.Facts.Any)
+                    {
+                        <p class="muted">@part.Facts.Describe()</p>
+                    }
+                }
+                @foreach (var message in messages)
+                {
+                    <p class="note">⚠ @message</p>
+                }
+            </section>
+
+            <section class="card">
+                <h2>Painded</h2>
+                @if (part?.Blank == null)
+                {
+                    <p class="muted">Ava joonis: painded tulevad joonise märgetest.</p>
+                }
+                else
+                {
+                    <p class="muted">Nurk on sirgest nagu joonise märkes (DOWN 89° = 89, lõikes näha 91°). Muuda nurka, suunda või siseraadiust: 3D, lahtilaotus ja kontroll arvutatakse uuesti.</p>
+                    <table class="grid">
+                        <thead>
+                            <tr><th>Nr</th><th>Nurk</th><th>Suund</th><th>Sise-R</th><th>Pikkus</th><th>Maha</th><th>t</th></tr>
+                        </thead>
+                        <tbody>
+                            @for (var i = 0; i < part.Marks.Count; i++)
+                            {
+                                var index = i;
+                                var mark = part.Marks[index];
+                                var info = BendInfo(index);
+                                <tr>
+                                    <td>@($"P{index + 1}")</td>
+                                    <td><input class="num" value="@BendWork.Fmt(mark.Angle)" @onchange="e => SetAngle(index, e.Value)" /></td>
+                                    <td>
+                                        <select value="@(mark.Up ? "up" : "down")" @onchange="e => SetDirection(index, e.Value)">
+                                            <option value="up">Üles</option>
+                                            <option value="down">Alla</option>
+                                        </select>
+                                    </td>
+                                    <td><input class="num" value="@BendWork.Fmt(mark.Radius)" @onchange="e => SetRadius(index, e.Value)" /></td>
+                                    <td>@BendWork.Fmt(mark.Length)</td>
+                                    <td title="@(info?.Source ?? "")">@(info == null ? "" : info.Deduction.ToString("0.00", CultureInfo.CurrentCulture))</td>
+                                    <td>@(info == null ? "" : BendWork.Fmt(Math.Round(info.RequiredTons, 1)))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </section>
+
+            <section class="card">
+                <h2>Pink ja tööriistad</h2>
+                <div class="row">
+                    <span>Pink:</span>
+                    <select value="@machine" @onchange="OnMachine">
+                        @foreach (var name in MachineNames())
+                        {
+                            <option value="@name">@name</option>
+                        }
+                    </select>
+                </div>
+                <div class="row">
+                    <span>Materjal:</span>
+                    <select value="@(material?.Name ?? "")" @onchange="OnMaterial">
+                        @foreach (var item in data.Materials.OrderBy(m => m.Name))
+                        {
+                            <option value="@item.Name">@item.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="row">
+                    <span>Paksus (mm):</span>
+                    <select value="@ThicknessKey(thickness)" @onchange="OnThickness">
+                        @foreach (var t in Thicknesses())
+                        {
+                            <option value="@ThicknessKey(t)">@BendWork.Fmt(t)</option>
+                        }
+                    </select>
+                </div>
+                <div class="row">
+                    <span>Matriits:</span>
+                    <select value="@(die?.Name ?? "")" @onchange="OnDie">
+                        @foreach (var item in data.Dies.OrderBy(d => d.OpeningWidth).ThenBy(d => d.Name))
+                        {
+                            <option value="@item.Name">@($"{item.Name.Trim()} (V{BendWork.Fmt(item.OpeningWidth)}, r{BendWork.Fmt(item.OpeningRadius)})")</option>
+                        }
+                    </select>
+                </div>
+                <div class="row">
+                    <span>Tempel:</span>
+                    <select value="@(punch?.Name ?? "")" @onchange="OnPunch">
+                        @foreach (var item in data.Punches.OrderBy(p => p.Radius).ThenBy(p => p.Name))
+                        {
+                            <option value="@item.Name">@($"{item.Name.Trim()} (r{BendWork.Fmt(item.Radius)})")</option>
+                        }
+                    </select>
+                </div>
+                <div class="row">
+                    <span>Soovitud sise-R:</span>
+                    <input class="num" @bind="wantedRadius" />
+                    <button class="button" @onclick="PickToolsForRadius" disabled="@(part?.Blank == null)">Vali tööriistad</button>
+                </div>
+                @if (!string.IsNullOrEmpty(toolNote))
+                {
+                    <p class="muted">@toolNote</p>
+                }
+            </section>
+
+            <section class="card">
+                <h2>Salvesta</h2>
+                <div class="buttons">
+                    <button class="button primary" @onclick="DownloadShopDxf" disabled="@(result?.Shop?.Pattern == null)">Lahtilaotus DXF (painutuse PL)</button>
+                    <button class="button" @onclick="DownloadCutDxf" disabled="@(part?.Blank == null)">Lõike-DXF joonise kontuurist</button>
+                    <button class="button" @onclick="DownloadStep" disabled="@(result?.StepFile == null)">Salvesta STEP</button>
+                </div>
+                <p class="muted">Failid laaditakse alla brauseri allalaadimiste kausta.</p>
+            </section>
+        </aside>
+
+        <main class="right">
+            <nav class="views">
+                <button class="@ViewClass("3d")" @onclick='() => ShowView("3d")'>3D-detail</button>
+                <button class="@ViewClass("flat")" @onclick='() => ShowView("flat")'>Lahtilaotus</button>
+                <button class="@ViewClass("sim")" @onclick='() => ShowView("sim")'>Simulatsioon</button>
+                <button class="@ViewClass("protocol")" @onclick='() => ShowView("protocol")'>Protokoll</button>
+                @if (view == "sim")
+                {
+                    <span class="sim-controls">
+                        <button class="button" @onclick='() => Sim("prev")'>◀</button>
+                        <button class="button" @onclick='() => Sim("play")'>▶ Esita / ■ Peata</button>
+                        <button class="button" @onclick='() => Sim("next")'>▶|</button>
+                    </span>
+                }
+                @if (view == "3d" || view == "sim")
+                {
+                    <button class="button" @onclick='() => Sim("fit")'>Mahuta</button>
+                }
+            </nav>
+
+            <div class="view-area">
+                <div class="canvas-host" style="@(view == "3d" || view == "sim" ? "" : "display:none")">
+                    <canvas id="view3d"></canvas>
+                    <div class="hint">Lohista = pööra · ratas = suum · topeltklõps = algvaade</div>
+                </div>
+                @if (view == "flat")
+                {
+                    <div class="flat-host">
+                        @if (string.IsNullOrEmpty(flatSvg))
+                        {
+                            <p class="muted">Lahtilaotus ilmub, kui joonis on avatud.</p>
+                        }
+                        else
+                        {
+                            @((MarkupString)flatSvg)
+                        }
+                    </div>
+                }
+                @if (view == "protocol")
+                {
+                    <pre class="protocol">@(string.Join(Environment.NewLine, Protocol()))</pre>
+                }
+            </div>
+
+            <footer class="summary">
+                <div class="big">@SummaryTitle()</div>
+                <div class="@SummaryClass()">@SummaryState()</div>
+                @foreach (var line in SummaryLines())
+                {
+                    <div class="muted">@line</div>
+                }
+            </footer>
+        </main>
+    </div>
+</div>
+
+@code {
+    private const string AppVersion = "1.12.14";
+    private const string WorkRoot = "/tmp/lehemeister";
+
+    private readonly BystronicData data = BystronicData.LoadEmbedded();
+    private LoadedPart part;
+    private BendResult result;
+    private string machine = PressBrakeMachine.Xpert320Name;
+    private BendMaterial material;
+    private double thickness = double.NaN;
+    private DieTool die;
+    private PunchTool punch;
+    private string wantedRadius = "";
+    private string toolNote = "";
+    private string flatSvg = "";
+    private string view = "3d";
+    private bool busy;
+    private string busyText = "";
+    private readonly List<string> messages = new();
+    private bool simDirty = true;
+
+    protected override void OnInitialized()
+    {
+        material = data.Material("S355MC") ?? data.Materials.FirstOrDefault();
+        thickness = Thicknesses().FirstOrDefault(t => Math.Abs(t - 2) < 0.001, Thicknesses().FirstOrDefault());
+        die = data.Dies.FirstOrDefault();
+        punch = data.Punches.FirstOrDefault();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("lm.init", "view3d");
+    }
+
+    private BendSetup Setup() => new BendSetup { Material = material, Thickness = thickness, Die = die, Punch = punch, Machine = machine };
+
+    private IEnumerable<string> MachineNames()
+    {
+        var names = PressSettings.Active?.Machines?.Select(m => m.Name).Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
+        return names != null && names.Count > 0 ? names : PressBrakeMachine.MachineNames.ToList();
+    }
+
+    private List<double> Thicknesses() => material?.Thicknesses() ?? new List<double>();
+
+    private static string ThicknessKey(double value) => double.IsFinite(value) ? value.ToString("0.###", CultureInfo.InvariantCulture) : "";
+
+    private string ViewClass(string name) => view == name ? "view-button active" : "view-button";
+
+    // ---- Faili avamine ----
+
+    private async Task OnFiles(InputFileChangeEventArgs e)
+    {
+        messages.Clear();
+        busy = true;
+        busyText = "Loen joonist…";
+        StateHasChanged();
+        await Task.Delay(20);
+        try
+        {
+            var folder = Path.Combine(WorkRoot, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            var saved = new List<string>();
+            foreach (var file in e.GetMultipleFiles(10))
+            {
+                var target = Path.Combine(folder, Path.GetFileName(file.Name));
+                await using (var source = file.OpenReadStream(200L * 1024 * 1024))
+                await using (var output = File.Create(target))
+                {
+                    await source.CopyToAsync(output);
+                }
+                saved.Add(target);
+            }
+            busyText = "Leian painded ja lahtilaotuse…";
+            StateHasChanged();
+            await Task.Delay(20);
+            var loaded = BendWork.Read(saved);
+            messages.AddRange(loaded.Notes.Distinct());
+            if (loaded.Blank == null || loaded.Marks.Count == 0)
+            {
+                part = null;
+                result = null;
+                flatSvg = "";
+                await JS.InvokeVoidAsync("lm.setMesh", "view3d", null);
+                return;
+            }
+            part = loaded;
+            ApplyDrawingSetup();
+            await Recompute();
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Joonist ei saanud avada: " + ex.Message);
+        }
+        finally
+        {
+            busy = false;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Paksus, materjal ja tööriistad joonise järgi (nagu Windowsi programmis avamisel).</summary>
+    private void ApplyDrawingSetup()
+    {
+        var facts = part.Facts;
+        var wanted = facts != null && facts.Thickness > 0 ? facts.Thickness : thickness;
+        var match = DrawingMaterial.Recognize(part.DrawingText, data, wanted);
+        if (match != null && !string.IsNullOrEmpty(match.Name) && data.Material(match.Name) != null)
+        {
+            material = data.Material(match.Name);
+            messages.Add("Materjal joonise järgi: " + match.Token + " → " + material.Name + ".");
+        }
+        else if (match != null && !string.IsNullOrEmpty(match.Note))
+        {
+            messages.Add(match.Note);
+        }
+        var available = Thicknesses();
+        if (available.Any(t => Math.Abs(t - wanted) < 0.001))
+            thickness = available.First(t => Math.Abs(t - wanted) < 0.001);
+        else if (facts != null && facts.Thickness > 0)
+            messages.Add("Joonisel on paksus " + BendWork.Fmt(facts.Thickness) + " mm, aga materjali " + material?.Name + " tabelis seda ei ole.");
+        var radius = BendWork.DrawingRadius(part.Marks);
+        wantedRadius = BendWork.Fmt(radius);
+        PickTools(radius);
+    }
+
+    private void PickTools(double target)
+    {
+        if (!(target > 0))
+        {
+            toolNote = "";
+            return;
+        }
+        var choice = BendWork.ChooseTools(data, Setup(), target);
+        if (choice == null)
+        {
+            toolNote = "Siseraadiusele " + BendWork.Fmt(target) + " mm ei leitud selle materjali, paksuse ja pingiga sobivat paari; tööriistad jäid samaks.";
+            return;
+        }
+        die = choice.Die;
+        punch = choice.Punch;
+        toolNote = "Tööriistad siseraadiuse " + BendWork.Fmt(target) + " mm järgi: " + die.Name.Trim() + " + " + punch.Name.Trim() +
+                   ", siseraadius " + BendWork.Fmt(choice.Radius) + " mm." + (choice.InTable ? "" : " Paari Bystronicu tabelis ei ole: kontrolli proovipaindega.");
+    }
+
+    private async Task PickToolsForRadius()
+    {
+        if (!BendWork.TryNumber(wantedRadius, out var target) || !(target > 0))
+        {
+            toolNote = "Sisesta nullist suurem raadius millimeetrites.";
+            return;
+        }
+        PickTools(target);
+        await Recompute();
+    }
+
+    // ---- Muudatused ----
+
+    private async Task SetAngle(int index, object value)
+    {
+        if (!BendWork.TryNumber(value, out var number) || number < 0.5 || number > 179)
+        {
+            messages.Add("P" + (index + 1) + ": nurk peab olema 0,5…179 kraadi.");
+            return;
+        }
+        part.Marks[index].Angle = number;
+        await Recompute();
+    }
+
+    private async Task SetRadius(int index, object value)
+    {
+        if (!BendWork.TryNumber(value, out var number) || number <= 0 || number > 1000)
+        {
+            messages.Add("P" + (index + 1) + ": siseraadius peab olema suurem kui 0 mm.");
+            return;
+        }
+        part.Marks[index].Radius = number;
+        await Recompute();
+    }
+
+    private async Task SetDirection(int index, object value)
+    {
+        part.Marks[index].Up = string.Equals(value?.ToString(), "up", StringComparison.Ordinal);
+        await Recompute();
+    }
+
+    private async Task OnMachine(ChangeEventArgs e)
+    {
+        machine = e.Value?.ToString() ?? PressBrakeMachine.Xpert320Name;
+        await Recompute();
+    }
+
+    private async Task OnMaterial(ChangeEventArgs e)
+    {
+        material = data.Material(e.Value?.ToString() ?? "") ?? material;
+        var available = Thicknesses();
+        if (available.Count > 0 && !available.Any(t => Math.Abs(t - thickness) < 0.001))
+            thickness = available.OrderBy(t => Math.Abs(t - thickness)).First();
+        await Recompute();
+    }
+
+    private async Task OnThickness(ChangeEventArgs e)
+    {
+        if (BendWork.TryNumber(e.Value, out var number)) thickness = number;
+        await Recompute();
+    }
+
+    private async Task OnDie(ChangeEventArgs e)
+    {
+        die = data.Dies.FirstOrDefault(d => d.Name == e.Value?.ToString()) ?? die;
+        await Recompute();
+    }
+
+    private async Task OnPunch(ChangeEventArgs e)
+    {
+        punch = data.Punches.FirstOrDefault(p => p.Name == e.Value?.ToString()) ?? punch;
+        await Recompute();
+    }
+
+    private async Task Recompute()
+    {
+        if (part?.Blank == null) return;
+        busy = true;
+        busyText = "Arvutan…";
+        StateHasChanged();
+        await Task.Delay(20);
+        try
+        {
+            result = BendWork.Compute(part, Setup(), Path.Combine(WorkRoot, "model"));
+            flatSvg = BendWork.FlatSvg(part, result);
+            simDirty = true;
+            await JS.InvokeVoidAsync("lm.setMesh", "view3d", MeshData.From(result.Mesh));
+            if (view == "sim") await LoadSimulation();
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Arvutus ebaõnnestus: " + ex.Message);
+        }
+        finally
+        {
+            busy = false;
+            StateHasChanged();
+        }
+    }
+
+    // ---- Vaated ja simulatsioon ----
+
+    private async Task ShowView(string name)
+    {
+        var leavingSim = view == "sim" && name != "sim";
+        view = name;
+        if (leavingSim) await JS.InvokeVoidAsync("lm.showModel", "view3d");
+        if (name == "sim") await LoadSimulation();
+    }
+
+    private async Task LoadSimulation()
+    {
+        if (part?.Blank == null) return;
+        if (simDirty)
+        {
+            busy = true;
+            busyText = "Koostan simulatsiooni…";
+            StateHasChanged();
+            await Task.Delay(20);
+            try
+            {
+                var steps = BendWork.BuildSimulation(part, thickness, 8);
+                await JS.InvokeVoidAsync("lm.setSimulation", "view3d", steps);
+                simDirty = false;
+            }
+            catch (Exception ex)
+            {
+                messages.Add("Simulatsiooni ei saanud teha: " + ex.Message);
+            }
+            finally
+            {
+                busy = false;
+            }
+        }
+        await JS.InvokeVoidAsync("lm.showSimulation", "view3d");
+    }
+
+    private async Task Sim(string action) => await JS.InvokeVoidAsync("lm.simAction", "view3d", action);
+
+    // ---- Allalaadimine ----
+
+    private async Task Download((string Name, byte[] Data) file)
+    {
+        await JS.InvokeVoidAsync("lm.download", file.Name, file.Data);
+    }
+
+    private async Task DownloadShopDxf()
+    {
+        try { await Download(BendWork.ShopDxf(part, result, WorkRoot)); }
+        catch (Exception ex) { messages.Add("Lahtilaotuse DXF-i ei saanud teha: " + ex.Message); }
+    }
+
+    private async Task DownloadCutDxf()
+    {
+        try { await Download(BendWork.CutDxf(part, WorkRoot)); }
+        catch (Exception ex) { messages.Add("Lõike-DXF-i ei saanud teha: " + ex.Message); }
+    }
+
+    private async Task DownloadStep()
+    {
+        try { await Download(BendWork.StepModel(part, result)); }
+        catch (Exception ex) { messages.Add("STEP-i ei saanud salvestada: " + ex.Message); }
+    }
+
+    // ---- Tulemus ----
+
+    private StepBendInfo BendInfo(int index)
+    {
+        if (result?.Check == null || part == null) return null;
+        var position = 0;
+        for (var i = 0; i < index; i++)
+            if (double.IsFinite(part.Marks[i].Angle)) position++;
+        return double.IsFinite(part.Marks[index].Angle) && position < result.Check.Bends.Count ? result.Check.Bends[position] : null;
+    }
+
+    private string SummaryTitle()
+    {
+        var pattern = result?.Shop?.Pattern;
+        if (pattern != null)
+        {
+            if (double.IsFinite(result.Shop.FlatLength))
+                return "PL = " + result.Shop.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) + " mm";
+            return "Lahtilaotus " + pattern.Width.ToString("0.00", CultureInfo.CurrentCulture) + " × " + pattern.Height.ToString("0.00", CultureInfo.CurrentCulture) + " mm";
+        }
+        if (part?.Blank != null) return "Joonise laotus " + BendWork.Fmt(part.Blank.Length) + " × " + BendWork.Fmt(part.Blank.Width) + " mm";
+        return "Ava joonis";
+    }
+
+    private string SummaryState()
+    {
+        if (result?.Check == null) return part?.Blank == null ? "Sisend puudub" : "";
+        var shop = result.Shop ?? result.Check;
+        if (!result.Check.CanBend || !shop.CanBend) return "✖ Piirang ületatud";
+        return result.Check.MachineCheckComplete ? "✔ Pingi kontroll läbitud" : "⚠ Kontroll osaline";
+    }
+
+    private string SummaryClass()
+    {
+        var state = SummaryState();
+        return state.StartsWith("✖") ? "state bad" : state.StartsWith("✔") ? "state good" : "state warn";
+    }
+
+    private IEnumerable<string> SummaryLines()
+    {
+        if (result == null) yield break;
+        var setup = Setup();
+        if (setup.Die != null && setup.Punch != null && setup.Material != null)
+            yield return "Matriits " + setup.Die.Name.Trim() + " · Tempel " + setup.Punch.Name.Trim() + " · " + setup.Material.Name + " " + BendWork.Fmt(setup.Thickness) + " mm · " + machine;
+        if (result.Check != null && double.IsFinite(result.Check.MaxTons))
+            yield return "Suurim paine ≈ " + BendWork.Fmt(Math.Round(result.Check.MaxTons, 1)) + " t";
+        foreach (var problem in result.Problems) yield return "✖ " + problem;
+    }
+
+    private IEnumerable<string> Protocol()
+    {
+        if (part == null) yield break;
+        yield return "Fail: " + part.Source;
+        if (part.Facts != null && part.Facts.Any) yield return part.Facts.Describe();
+        if (part.Blank != null) yield return "Joonise laotus: " + part.Blank.Describe();
+        var setup = Setup();
+        if (setup.Material != null) yield return "Valitud: " + setup.Material.Name + " · t " + BendWork.Fmt(setup.Thickness) + " mm · " + machine;
+        if (result?.Check != null)
+        {
+            yield return "";
+            foreach (var bend in result.Check.Bends)
+            {
+                yield return "Paine " + bend.Index + " · " + BendWork.Fmt(bend.Angle) + "° " + (bend.Up ? "üles" : "alla") + " · R" + BendWork.Fmt(bend.Radius) +
+                             " · pikkus " + BendWork.Fmt(bend.Length) + " mm · mahaarv. " + BendWork.Fmt(bend.Deduction) + " mm" +
+                             (double.IsFinite(bend.RequiredTons) ? " · ≈ " + BendWork.Fmt(bend.RequiredTons) + " t" : "") + " · " + bend.Source;
+            }
+            foreach (var problem in result.Check.Problems) yield return "✖ " + problem;
+            foreach (var note in result.Check.Notes) yield return "⚠ " + note;
+        }
+        if (result?.Shop != null)
+        {
+            yield return "";
+            yield return "Painutatud mudeli lahtilaotus (töökoja mahaarvamised): " + SummaryTitle() + (result.StepFaces > 0 ? " · STEP " + result.StepFaces + " tahku" : "");
+            for (var i = 0; i < result.Shop.Bends.Count; i++)
+            {
+                var bend = result.Shop.Bends[i];
+                yield return "Paine " + (i + 1) + " · " + BendWork.Fmt(bend.Angle) + "° " + (bend.Up ? "üles" : "alla") + " · mahaarv. " +
+                             bend.Deduction.ToString("0.00", CultureInfo.CurrentCulture) + " (" + bend.Source + ")";
+            }
+            foreach (var problem in result.Shop.Problems) yield return "✖ " + problem;
+            foreach (var note in result.Shop.Notes) yield return "⚠ " + note;
+        }
+        if (result != null)
+            foreach (var note in result.Notes) yield return "⚠ " + note;
+        yield return "";
+        yield return "Märge DOWN/UP ja nurk on loetud joonisest, kontrolli need joonisega. Simulatsioon näitab painutamise järjekorda; kokkupõrkeid tööriistadega ei kontrollita.";
+    }
+}

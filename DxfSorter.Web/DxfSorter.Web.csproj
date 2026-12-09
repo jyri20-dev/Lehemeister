@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+  <!-- Lehemeister brauseris (Painutus): sama arvutus (DxfSorter.Core, DxfSorter.Import) jookseb kasutaja brauseris WebAssembly-na.
+       Jooniseid serverisse ei saadeta. NAS-i pakett tehakse skriptiga Build-Nas.cmd (Synology .spk). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DxfSorter.Web</RootNamespace>
+    <AssemblyName>Lehemeister.Web</AssemblyName>
+    <Version>1.12.14</Version>
+    <!-- netDxf, ACadSharp ja PdfPig kasutavad peegeldust: kärpimine võiks vajalikud osad välja visata. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <!-- NAS-i veebiserver ei serveeri .br/.gz eelpakitud faile: neid pole vaja. -->
+    <BlazorEnableCompression>false</BlazorEnableCompression>
+    <!-- Eesti keele arvuvorming (koma) nagu Windowsi programmis. -->
+    <BlazorWebAssemblyLoadAllGlobalizationData>true</BlazorWebAssemblyLoadAllGlobalizationData>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="8.0.11" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="8.0.11" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DxfSorter.Core/DxfSorter.Core.vbproj" />
+    <ProjectReference Include="../DxfSorter.Import/DxfSorter.Import.vbproj" />
+  </ItemGroup>
+</Project>

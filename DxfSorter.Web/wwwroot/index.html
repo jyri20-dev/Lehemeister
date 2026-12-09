@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lehemeister · Painutus</title>
+    <!-- NAS-i paketis kirjutab Build-Nas.cmd siia aadressi /lehemeister/. -->
+    <base href="/" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+    <div id="app">
+        <div class="loading">
+            <div class="logo">Lehemeister</div>
+            <div>Laen Painutust… (esimene avamine võtab mõne sekundi)</div>
+        </div>
+    </div>
+    <div id="blazor-error-ui">
+        Viga. Lae leht uuesti. <a href="" class="reload">Lae uuesti</a>
+    </div>
+    <script src="js/lehemeister.js"></script>
+    <script src="_framework/blazor.webassembly.js"></script>
+</body>
+</html>

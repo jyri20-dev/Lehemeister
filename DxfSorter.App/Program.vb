@@ -408,6 +408,28 @@ Public Class MainForm
                 Await LoadFileAsync(imported, filename)
                 Return
             End If
+            ' Viidetega ehitusjoonis (sõlmed, lõiked; viide "Terasleht A×B mm δ=t"): plaadid viidete järgi, mitte sajad sildita kontuurid.
+            Dim chosen = filename
+            Dim leaderPlates As DxfSorter.LeaderPlateDrawing
+            SetBusy(True)
+            Try
+                leaderPlates = Await Task.Run(Function() DxfSorter.LeaderPlateDrawing.TryRead(chosen))
+            Finally
+                SetBusy(False)
+            End Try
+            If leaderPlates IsNot Nothing Then
+                Diagnostics.EventInfo("Viidetega plaadid", String.Join(Environment.NewLine, leaderPlates.Notes), chosen)
+                Dim answer = MessageBox.Show(Me, "Joonisel on " & leaderPlates.Plates.Count.ToString() & " viidetega plaati (Terasleht A×B mm δ=t)." & vbCrLf & vbCrLf &
+                    "Jah = eralda plaadid viidete järgi (avad poltidest, kogus sõlmede kordustest)." & vbCrLf & "Ei = tavaline eraldaja (sildita kontuurid).",
+                    "Viidetega joonis", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question)
+                If answer = DialogResult.Cancel Then Return
+                If answer = DialogResult.Yes Then
+                    Using window As New LeaderPlatesForm(leaderPlates, destination.Text, prefix.Text, quantityInName.Checked)
+                        window.ShowDialog(Me)
+                    End Using
+                    Return
+                End If
+            End If
             If Path.GetExtension(filename).Equals(".dwg", StringComparison.OrdinalIgnoreCase) OrElse DxfSorter.Drawing.IsDwgFile(filename) Then
                 Dim original = filename
                 Dim folder = DxfSorter.PreparedFolders.NewFolder()

@@ -4,7 +4,10 @@ using System.Security.Cryptography;
 using System.Text;
 
 // Lehemeister veebiversioon Synology NAS-i paketiks (.spk, DSM 7).
-// Pakett paneb avaldatud veebifailid Web Stationi staatilise veebiteenusena aadressile http://<NAS>/lehemeister/.
+// Pakett paneb avaldatud veebifailid Web Stationi veebiteenusena aadressile http://<NAS>/lehemeister/.
+// Arvutus käib brauseris. NAS hoiab ainult ühist andmebaasi (api.php, PHP 8.2): samad failid mis Windowsi programmi kaustas
+// %LOCALAPPDATA%\DxfSorter\Painutus, paketi andmekaustas /var/packages/lehemeister/var/data (säilib uuendamisel).
+// PHP on Synology oma pakett ja töötab kõigil mudelitel (Intel/AMD ja ARM), seega pakett on "noarch".
 // Kasutus: Lehemeister.NasPackage --web <wwwroot> --out <fail.spk> --version 1.12.14 [--icons <kaust>]
 
 const string PackageName = "lehemeister";
@@ -23,6 +26,11 @@ var index = Path.Combine(webFolder, "index.html");
 if (!File.Exists(index))
 {
     Console.Error.WriteLine("Veebikaustas ei ole index.html: " + webFolder);
+    return 3;
+}
+if (!File.Exists(Path.Combine(webFolder, "api.php")))
+{
+    Console.Error.WriteLine("Veebikaustas ei ole api.php (ühine andmebaas): avalda DxfSorter.Web uuesti.");
     return 3;
 }
 if (!File.Exists(Path.Combine(webFolder, "_framework", "blazor.webassembly.js")))
@@ -75,12 +83,12 @@ var checksum = Convert.ToHexString(MD5.HashData(packageTgz)).ToLowerInvariant();
 var info = new StringBuilder()
     .AppendLine("package=\"" + PackageName + "\"")
     .AppendLine("version=\"" + buildVersion + "\"")
-    .AppendLine("os_min_ver=\"7.0-40000\"")
+    .AppendLine("os_min_ver=\"7.2-64551\"")
     .AppendLine("displayname=\"Lehemeister\"")
-    .AppendLine("description=\"Lehemeister Painutus brauseris: PDF/DXF/DWG pinnalaotus, painded, 3D, simulatsioon, STEP ja lõike-DXF. Arvutus käib kasutaja brauseris, jooniseid NAS-i ei salvestata.\"")
+    .AppendLine("description=\"Lehemeister brauseris: Painutus (joonis, mõõdud, joonistamine, 3D, simulatsioon, STEP, lõike-DXF), detailide eraldaja ja jooniste puhastaja. Arvutus käib kasutaja brauseris; NAS hoiab ainult ühist andmebaasi (pingid, tabelid, kinnitatud PL-id). Jooniseid NAS-i ei salvestata.\"")
     .AppendLine("maintainer=\"Jüri Vahter\"")
     .AppendLine("arch=\"noarch\"")
-    .AppendLine("install_dep_packages=\"WebStation\"")
+    .AppendLine("install_dep_packages=\"WebStation:PHP8.2\"")
     .AppendLine("adminprotocol=\"http\"")
     .AppendLine("adminport=\"80\"")
     .AppendLine("adminurl=\"" + Alias + "/\"")
@@ -89,7 +97,7 @@ var info = new StringBuilder()
     .AppendLine("extractsize=\"" + ((extractBytes + 1023) / 1024) + "\"")
     .ToString().Replace("\r\n", "\n");
 
-const string Privilege = "{\n  \"defaults\": {\n    \"run-as\": \"package\"\n  }\n}\n";
+const string Privilege = "{\n  \"defaults\": {\n    \"run-as\": \"package\"\n  },\n  \"username\": \"" + PackageName + "\",\n  \"join-groupname\": \"http\"\n}\n";
 var resource =
     "{\n" +
     "  \"webservice\": {\n" +
@@ -98,9 +106,26 @@ var resource =
     "      \"display_name\": \"Lehemeister\",\n" +
     "      \"support_alias\": true,\n" +
     "      \"support_server\": true,\n" +
-    "      \"type\": \"static\",\n" +
+    "      \"type\": \"nginx_php\",\n" +
     "      \"root\": \"" + PackageName + "\",\n" +
-    "      \"index\": [\"index.html\"]\n" +
+    "      \"index\": [\"index.html\", \"index.php\"],\n" +
+    "      \"connect_timeout\": 60,\n" +
+    "      \"read_timeout\": 600,\n" +
+    "      \"send_timeout\": 60,\n" +
+    "      \"php\": {\n" +
+    "        \"profile_name\": \"Lehemeister\",\n" +
+    "        \"profile_desc\": \"Lehemeistri ühine andmebaas\",\n" +
+    "        \"backend\": 11,\n" +
+    "        \"open_basedir\": \"/var/services/web_packages/" + PackageName + ":/var/packages/" + PackageName + "/var:/tmp:/var/services/tmp\",\n" +
+    "        \"extensions\": [],\n" +
+    "        \"php_settings\": {\n" +
+    "          \"post_max_size\": \"16M\",\n" +
+    "          \"upload_max_filesize\": \"16M\",\n" +
+    "          \"memory_limit\": \"256M\"\n" +
+    "        },\n" +
+    "        \"user\": \"" + PackageName + "\",\n" +
+    "        \"group\": \"http\"\n" +
+    "      }\n" +
     "    }],\n" +
     "    \"portals\": [{\n" +
     "      \"service\": \"" + PackageName + "\",\n" +
@@ -118,7 +143,9 @@ var resource =
     "  }\n" +
     "}\n";
 const string EmptyScript = "#!/bin/sh\nexit 0\n";
-const string StartStop = "#!/bin/sh\n# Staatiline veebileht: Web Station serveerib faile, eraldi protsessi ei ole.\ncase \"$1\" in\n  start|stop|status) exit 0 ;;\nesac\nexit 0\n";
+// Andmekaust (paketi var-kaust säilib uuendamisel). Skriptid jooksevad paketi kasutajana (DSM 7), PHP samuti.
+const string PrepareData = "#!/bin/sh\nDATA=\"${SYNOPKG_PKGVAR:-/var/packages/" + PackageName + "/var}/data\"\nmkdir -p \"$DATA/files\" \"$DATA/uploads\" || exit 1\nchmod 0770 \"$DATA\" \"$DATA/files\" \"$DATA/uploads\" 2>/dev/null\nexit 0\n";
+const string StartStop = "#!/bin/sh\n# Web Station serveerib veebilehte ja api.php-d, eraldi protsessi ei ole.\ncase \"$1\" in\n  start|stop|status) exit 0 ;;\nesac\nexit 0\n";
 
 Directory.CreateDirectory(Path.GetDirectoryName(outFile)!);
 using (var output = File.Create(outFile))
@@ -129,8 +156,10 @@ using (var spk = new TarWriter(output, TarEntryFormat.Gnu, leaveOpen: false))
     AddFile(spk, "INFO", Encoding.UTF8.GetBytes(info), readable);
     AddFile(spk, "package.tgz", packageTgz, readable);
     AddDirectory(spk, "scripts");
-    foreach (var script in new[] { "preinst", "postinst", "preuninst", "postuninst", "preupgrade", "postupgrade" })
+    foreach (var script in new[] { "preinst", "preuninst", "postuninst", "preupgrade" })
         AddFile(spk, "scripts/" + script, Encoding.ASCII.GetBytes(EmptyScript), executable);
+    foreach (var script in new[] { "postinst", "postupgrade" })
+        AddFile(spk, "scripts/" + script, Encoding.ASCII.GetBytes(PrepareData), executable);
     AddFile(spk, "scripts/start-stop-status", Encoding.UTF8.GetBytes(StartStop), executable);
     AddDirectory(spk, "conf");
     AddFile(spk, "conf/privilege", Encoding.ASCII.GetBytes(Privilege), readable);

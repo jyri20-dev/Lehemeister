@@ -239,7 +239,7 @@ public static class BendWork
             result.Problems.Add("Vali materjal, paksus, matriits ja tempel.");
             return result;
         }
-        result.Check = DrawingBendCheck.Check(part.Marks, setup, null);
+        result.Check = DrawingBendCheck.Check(part.Marks, setup, Workshop.Verified);
 
         // Painutatud tahkis STEP-iks ja selle lahtilaotus töökoja mahaarvamistega (nagu Windowsi programmi Painutuses).
         Directory.CreateDirectory(workFolder);
@@ -250,7 +250,7 @@ public static class BendWork
             result.StepFaces = BentSolidStep.Write(stepFile, SafeName(part.Name), part.Blank.Contour, part.Blank.Holes, part.Marks, setup.Thickness);
             result.StepFile = stepFile;
             var model = SheetMetalModel.Load(stepFile);
-            result.Shop = StepBending.ShopPattern(model, setup, null, null);
+            result.Shop = StepBending.ShopPattern(model, setup, Workshop.Verified, null);
         }
         catch (Exception ex)
         {

@@ -226,5 +226,15 @@ window.lm = (function () {
         setTimeout(() => URL.revokeObjectURL(url), 5000);
     }
 
-    return { init, setMesh, showModel, setSimulation, showSimulation, simAction, download };
+    // Hiire asukoht SVG-i kasutajaühikutes (joonistamine): ekraanikoordinaadid → viewBox.
+    function svgPoint(id, clientX, clientY) {
+        const svg = document.getElementById(id);
+        if (!svg || !svg.getScreenCTM) return null;
+        const matrix = svg.getScreenCTM();
+        if (!matrix) return null;
+        const point = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
+        return [point.x, point.y];
+    }
+
+    return { init, setMesh, showModel, setSimulation, showSimulation, simAction, download, svgPoint };
 })();

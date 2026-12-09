@@ -1,0 +1,564 @@
+@inject IJSRuntime JS
+@implements IDisposable
+
+<div class="work">
+    <aside class="left">
+        <section class="card">
+            <h2>Andmebaas</h2>
+            <p class="@(UserData.Shared ? "state good" : "state warn")">@(UserData.Shared ? "Ühine NAS-is" : "Ainult see brauser")</p>
+            <p class="muted">@UserData.Status</p>
+            <p class="muted">Siin on samad failid, mis Windowsi programmil kaustas %LOCALAPPDATA%\DxfSorter\Painutus: pingid ja paindetabelid, oma read,
+                kinnitatud PL-id, painutajate reeglid ja Xpert 320 BySofti pakett. Kõik arvutid kasutavad neid samu andmeid.</p>
+            <div class="buttons">
+                <button class="button" @onclick="Reload" disabled="@busy">Laadi NAS-ist uuesti</button>
+                <button class="button" @onclick="ExportZip" disabled="@busy">Laadi alla varukoopia (ZIP)</button>
+            </div>
+            @if (busy)
+            {
+                <p class="busy">@busyText</p>
+            }
+            @foreach (var line in messages)
+            {
+                <p class="note">@line</p>
+            }
+            @foreach (var line in Workshop.Problems)
+            {
+                <p class="note">⚠ @line</p>
+            }
+        </section>
+
+        <section class="card">
+            <h2>Too Windowsi andmed üle</h2>
+            <p class="muted">1. Ava Windowsis kaust <b>%LOCALAPPDATA%\DxfSorter\Painutus</b> (Painutuse menüüs „Ava andmekaust“).<br />
+                2. Paki kogu kaust ZIP-iks (parem klõps → Saada → Tihendatud kaust).<br />
+                3. Vali see ZIP siin. Samanimelised failid asendatakse, vanad versioonid jäävad NAS-is varukoopiaks.</p>
+            <label class="button primary file-button">
+                Impordi andmekaust (ZIP)…
+                <InputFile OnChange="ImportFolder" accept=".zip" />
+            </label>
+        </section>
+
+        <section class="card">
+            <h2>BySoft ja kinnitused</h2>
+            <div class="buttons">
+                <button class="button" @onclick="ExportBySoft" disabled="@(busy || Workshop.Xpert320Data == null)">Ekspordi Xpert 320 BySofti andmebaas (ZIP)</button>
+                <button class="button" @onclick="Discrepancies" disabled="@(busy || Workshop.Verified == null)">Kinnituste lahknevused tabelist (CSV)</button>
+            </div>
+            <p class="muted">BySofti eksport kirjutab Xpert 320 paindetabeli (ka oma read) tagasi BySofti paketti, mida saab BySofti importida.</p>
+            <h2 style="margin-top:10px">Operaatori PL-id</h2>
+            <p class="muted">Operaatori mõõdetud pinnalaotused (CSV) kinnitusteks. Kehtib Painutuse lehel valitud pingi, materjali, paksuse ja tööriistade kohta: vali need enne.</p>
+            <label class="button file-button">
+                Impordi operaatori PL-id (CSV)…
+                <InputFile OnChange="ImportMeasurements" accept=".csv,.txt" />
+            </label>
+        </section>
+
+        <section class="card">
+            <h2>Lisa üksik fail</h2>
+            <p class="muted">Xpert 320 BySofti pakett (ZIP), painutus_reeglid.csv, tookoja_tooriistad.csv või kinnitatud.csv.</p>
+            <label class="button file-button">
+                Vali fail…
+                <InputFile OnChange="AddSingle" accept=".zip,.csv,.json,.txt" />
+            </label>
+        </section>
+    </aside>
+
+    <main class="wide">
+        <section class="card">
+            <h2>Pingid ja paindetabelid</h2>
+            @if (settings == null)
+            {
+                <p class="muted">Seaded laaditakse…</p>
+            }
+            else
+            {
+                <div class="row">
+                    <span>Pink:</span>
+                    <select @onchange="OnMachine">
+                        @for (var i = 0; i < settings.Machines.Count; i++)
+                        {
+                            var index = i;
+                            <option value="@index" selected="@(index == current)">@Caption(settings.Machines[index])</option>
+                        }
+                    </select>
+                    <button class="button" @onclick="AddMachine">Lisa pink</button>
+                </div>
+                @if (Profile != null)
+                {
+                    <div class="row"><span>Tootja:</span><input @bind="Profile.Manufacturer" /></div>
+                    <div class="row"><span>Pingi nimi:</span><input @bind="Profile.Name" disabled="@stableNames.Contains(Profile.Name)" /></div>
+                    <div class="row"><span>Jõupiir (t):</span><input class="num" @bind="forceText" /></div>
+                    <div class="row"><span>Tööpikkus (mm):</span><input class="num" @bind="lengthText" placeholder="teadmata" /></div>
+                    <p class="muted">Sisesta paindenurk sirgest, 90° tähendab täisnurka. @(Profile.UsesBySoft ? "Puuduva rea korral kasutatakse BySofti andmeid." : "Puuduva rea korral kuvatakse arvutuslik hinnang.")
+                        Käsitsi lisatud või muudetud rida käib arvutuses kõigest muust üle.</p>
+                    <div class="table-wrap">
+                        <table class="grid">
+                            <thead>
+                                <tr><th>Materjal</th><th>Paksus (mm)</th><th>V-ava (mm)</th><th>Matriitsi R</th><th>Templi R</th><th>Paine (°)</th><th>Mahaarvamine (mm)</th><th>Allikas</th><th></th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in rows)
+                                {
+                                    <tr>
+                                        <td><input class="name" @bind="row.Material" /></td>
+                                        <td><input class="num" @bind="row.Thickness" /></td>
+                                        <td><input class="num" @bind="row.DieWidth" /></td>
+                                        <td><input class="num" @bind="row.DieRadius" /></td>
+                                        <td><input class="num" @bind="row.PunchRadius" /></td>
+                                        <td><input class="num" @bind="row.Angle" /></td>
+                                        <td><input class="num" @bind="row.Deduction" /></td>
+                                        <td>@row.Source</td>
+                                        <td><button class="button" @onclick="() => rows.Remove(row)">✕</button></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="buttons" style="margin-top:8px">
+                        <button class="button" @onclick="AddRow">Lisa rida</button>
+                        <button class="button" @onclick="RestoreRows">Taasta algsed read</button>
+                        <button class="button primary" @onclick="SaveSettings" disabled="@busy">Salvesta seaded</button>
+                    </div>
+                }
+            }
+        </section>
+
+        <section class="card">
+            <h2>Kinnitatud PL-id (@(Workshop.Verified?.Records.Count ?? 0))</h2>
+            @if (Workshop.Verified == null || Workshop.Verified.Records.Count == 0)
+            {
+                <p class="muted">Kinnitusi pole. Need tulevad Windowsi kaustast (kinnitatud.csv) või Painutuse lehelt „Kinnita PL“.</p>
+            }
+            else
+            {
+                <div class="table-wrap" style="max-height:320px">
+                    <table class="grid">
+                        <thead><tr><th>Kuupäev</th><th>Pink</th><th>Materjal</th><th>t</th><th>Matriits</th><th>Tempel</th><th>Mõõdud</th><th>PL</th><th>Kes</th><th>Märkus</th></tr></thead>
+                        <tbody>
+                            @foreach (var record in Workshop.Verified.Records.OrderByDescending(r => r.Date).Take(300))
+                            {
+                                <tr>
+                                    <td>@record.Date.ToString("dd.MM.yyyy")</td>
+                                    <td>@record.Machine</td>
+                                    <td>@record.Material</td>
+                                    <td>@BendWork.Fmt(record.Thickness)</td>
+                                    <td>@record.DieName</td>
+                                    <td>@record.PunchName</td>
+                                    <td>@string.Join(" / ", (record.Segments ?? Array.Empty<double>()).Select(BendWork.Fmt))</td>
+                                    <td>@BendWork.Fmt(record.FlatLength)</td>
+                                    <td>@record.Who</td>
+                                    <td>@record.Note</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="card">
+            <h2>Failid</h2>
+            <table class="grid">
+                <thead><tr><th>Fail</th><th>Suurus</th></tr></thead>
+                <tbody>
+                    @foreach (var file in UserData.Files())
+                    {
+                        <tr><td>@file</td><td>@Size(file)</td></tr>
+                    }
+                </tbody>
+            </table>
+            <p class="muted">Painutajate reeglid: @(BendRules.Active?.Origin ?? "–") (@(BendRules.Active?.Rules.Count ?? 0) reeglit) · tööriistastatistika: @(ShopToolStats.Active?.Origin ?? "–") (@(ShopToolStats.Active?.Entries.Count ?? 0) rida) ·
+                Xpert 320 BySofti pakett: @(Workshop.Xpert320Data != null ? "kasutusel" : "puudub (kasutatakse Bystronicu tabeleid)")</p>
+        </section>
+
+        @if (UserData.Shared)
+        {
+            <section class="card">
+                <h2>NAS-i varukoopiad</h2>
+                <div class="buttons"><button class="button" @onclick="LoadBackups">Näita varukoopiaid</button></div>
+                @if (backups != null)
+                {
+                    <div class="table-wrap" style="max-height:300px">
+                        <table class="grid">
+                            <thead><tr><th>Fail</th><th>Aeg</th><th>Suurus</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var item in backups)
+                                {
+                                    <tr>
+                                        <td>@item.path</td>
+                                        <td>@item.When.ToString("dd.MM.yyyy HH:mm")</td>
+                                        <td>@(item.size / 1024) kB</td>
+                                        <td><button class="button" @onclick="() => Restore(item)">Taasta</button></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        }
+    </main>
+</div>
+
+@code {
+    private sealed class RowEdit
+    {
+        public PressTable.Row Original;
+        public string Material = "";
+        public string Thickness = "";
+        public string DieWidth = "";
+        public string DieRadius = "";
+        public string PunchRadius = "";
+        public string Angle = "90";
+        public string Deduction = "";
+        public string Source = "käsitsi";
+    }
+
+    private PressSettings settings;
+    private HashSet<string> stableNames = new(StringComparer.OrdinalIgnoreCase);
+    private int current;
+    private readonly List<RowEdit> rows = new();
+    private string forceText = "";
+    private string lengthText = "";
+    private readonly List<string> messages = new();
+    private List<UserData.BackupItem> backups;
+    private bool busy;
+    private string busyText = "";
+
+    private PressProfile Profile => settings != null && current >= 0 && current < settings.Machines.Count ? settings.Machines[current] : null;
+
+    protected override void OnInitialized()
+    {
+        UserData.Changed += OnDataChanged;
+        LoadSettings();
+    }
+
+    public void Dispose() => UserData.Changed -= OnDataChanged;
+
+    private void OnDataChanged()
+    {
+        LoadSettings();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void LoadSettings()
+    {
+        try { settings = PressSettings.Load(UserData.Folder); }
+        catch (Exception ex)
+        {
+            messages.Add("Seadete fail on vigane (" + ex.Message + "): avasin algseaded. Varasema seisu saab taastada NAS-i varukoopiatest.");
+            settings = PressSettings.PrepareRecovery(UserData.Folder);
+        }
+        stableNames = new HashSet<string>(settings.Machines.Select(m => m.Name), StringComparer.OrdinalIgnoreCase);
+        current = Math.Max(0, Math.Min(current, settings.Machines.Count - 1));
+        FillMachine();
+    }
+
+    private static string Num(double value) => double.IsFinite(value) ? value.ToString(CultureInfo.CurrentCulture) : "";
+
+    private static string Caption(PressProfile profile) => string.IsNullOrWhiteSpace(profile.Name) ? "Uus pink" : profile.Manufacturer + " · " + profile.Name;
+
+    private void FillMachine()
+    {
+        rows.Clear();
+        var profile = Profile;
+        if (profile == null) return;
+        forceText = profile.ForceTons > 0 ? Num(profile.ForceTons) : "";
+        lengthText = profile.WorkingLengthMm.HasValue ? Num(profile.WorkingLengthMm.Value) : "";
+        foreach (var entry in profile.Table)
+        {
+            rows.Add(new RowEdit
+            {
+                Original = entry, Material = entry.Material, Thickness = Num(entry.Thickness), DieWidth = Num(entry.DieWidth), DieRadius = Num(entry.DieRadius),
+                PunchRadius = Num(entry.PunchRadius), Angle = Num(entry.Angle), Deduction = Num(entry.Deduction), Source = entry.IsCustom ? "käsitsi" : entry.Kind ?? ""
+            });
+        }
+    }
+
+    private static double Required(string text, string label)
+    {
+        var value = 0.0;
+        if (!BendInput.TryNumber(text ?? "", ref value)) throw new FormatException(label + " vajab arvulist väärtust.");
+        return value;
+    }
+
+    /// <summary>Tabeli read pingi profiili (sama reegel mis Windowsi PressSettingsForm.CommitCurrent).</summary>
+    private bool CommitCurrent()
+    {
+        var profile = Profile;
+        if (profile == null) return true;
+        try
+        {
+            var entries = new List<PressTable.Row>();
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                var label = "Rida " + (i + 1) + " · ";
+                var entry = new PressTable.Row
+                {
+                    Material = (row.Material ?? "").Trim(),
+                    Thickness = Required(row.Thickness, label + "Paksus"),
+                    DieWidth = Required(row.DieWidth, label + "V-ava"),
+                    DieRadius = Required(row.DieRadius, label + "Matriitsi R"),
+                    PunchRadius = Required(row.PunchRadius, label + "Templi R"),
+                    Angle = Required(row.Angle, label + "Paine"),
+                    Deduction = Required(row.Deduction, label + "Mahaarvamine"),
+                };
+                var previous = row.Original;
+                entry.Kind = previous?.Kind ?? "";
+                entry.IsCustom = previous == null || previous.IsCustom || !string.Equals(entry.Material, previous.Material, StringComparison.OrdinalIgnoreCase) ||
+                    entry.Thickness != previous.Thickness || entry.DieWidth != previous.DieWidth || entry.DieRadius != previous.DieRadius ||
+                    entry.PunchRadius != previous.PunchRadius || entry.Angle != previous.Angle || entry.Deduction != previous.Deduction;
+                entries.Add(entry);
+            }
+            var tons = Required(forceText, "Jõupiir");
+            double? length = string.IsNullOrWhiteSpace(lengthText) ? null : Required(lengthText, "Tööpikkus");
+            profile.Manufacturer = (profile.Manufacturer ?? "").Trim();
+            profile.Name = (profile.Name ?? "").Trim();
+            profile.ForceTons = tons;
+            profile.WorkingLengthMm = length;
+            profile.Table = entries;
+            return true;
+        }
+        catch (FormatException ex)
+        {
+            messages.Clear();
+            messages.Add(ex.Message);
+            return false;
+        }
+    }
+
+    private void OnMachine(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var index)) return;
+        if (!CommitCurrent()) return;
+        current = index;
+        FillMachine();
+    }
+
+    private void AddMachine()
+    {
+        if (!CommitCurrent()) return;
+        settings.Machines.Add(new PressProfile());
+        current = settings.Machines.Count - 1;
+        FillMachine();
+    }
+
+    private void AddRow()
+    {
+        var setup = BendPage.LastSetup;
+        rows.Add(new RowEdit
+        {
+            Material = setup?.Material?.Name ?? "", Thickness = setup != null ? Num(setup.Thickness) : "",
+            DieWidth = setup?.Die != null ? Num(setup.Die.OpeningWidth) : "", DieRadius = setup?.Die != null ? Num(setup.Die.OpeningRadius) : "",
+            PunchRadius = setup?.Punch != null ? Num(setup.Punch.Radius) : "", Angle = "90"
+        });
+    }
+
+    private async Task RestoreRows()
+    {
+        var profile = Profile;
+        if (profile == null) return;
+        var question = "Kas asendan pingi " + Caption(profile) + " paindetabeli algsete ridadega? Eemaldatakse " + profile.CustomRowCount() +
+                       " käsitsi lisatud, muudetud või BySoftist kopeeritud rida. Muudatus jõustub pärast salvestamist.";
+        if (!await JS.InvokeAsync<bool>("confirm", question)) return;
+        profile.RestoreBuiltInRows();
+        FillMachine();
+    }
+
+    private async Task SaveSettings()
+    {
+        if (!CommitCurrent()) return;
+        busy = true;
+        busyText = "Salvestan NAS-i…";
+        messages.Clear();
+        try
+        {
+            settings.Save(UserData.Folder);
+            var notes = await UserData.SaveAsync();
+            messages.AddRange(notes);
+            if (notes.Count == 0) messages.Add(UserData.Shared ? "Seaded salvestati NAS-i: kõik arvutid kasutavad neid." : "Seaded kehtivad selles brauseris kuni lehe sulgemiseni (NAS-i andmebaasi ei leitud).");
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Salvestamine ebaõnnestus: " + ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task Reload()
+    {
+        busy = true;
+        busyText = "Laadin NAS-ist…";
+        messages.Clear();
+        try { await UserData.ReloadAsync(); }
+        catch (Exception ex) { messages.Add("Laadimine ebaõnnestus: " + ex.Message); }
+        finally { busy = false; }
+    }
+
+    private async Task ExportZip()
+    {
+        await JS.InvokeVoidAsync("lm.download", "Lehemeister_andmed_" + DateTime.Now.ToString("yyyyMMdd_HHmm") + ".zip", UserData.ExportZip());
+    }
+
+    private static async Task<byte[]> ReadUpload(IBrowserFile file)
+    {
+        await using var source = file.OpenReadStream(300L * 1024 * 1024);
+        using var memory = new MemoryStream();
+        await source.CopyToAsync(memory);
+        return memory.ToArray();
+    }
+
+    private async Task ImportFolder(InputFileChangeEventArgs e)
+    {
+        busy = true;
+        busyText = "Impordin ja salvestan NAS-i…";
+        messages.Clear();
+        StateHasChanged();
+        try { messages.AddRange(await UserData.ImportZipAsync(await ReadUpload(e.File))); }
+        catch (Exception ex) { messages.Add("Import ebaõnnestus: " + ex.Message); }
+        finally { busy = false; }
+    }
+
+    private async Task AddSingle(InputFileChangeEventArgs e)
+    {
+        busy = true;
+        busyText = "Lisan faili…";
+        messages.Clear();
+        StateHasChanged();
+        try
+        {
+            var bytes = await ReadUpload(e.File);
+            var name = Path.GetFileName(e.File.Name);
+            if (WebApp.Ext(name) == ".zip")
+            {
+                // Xpert 320 BySofti andmebaas: sama paigaldus mis Windowsis (BySoftPackage.Install).
+                var temp = Path.Combine(WebApp.NewFolder("bysoft"), name);
+                await File.WriteAllBytesAsync(temp, bytes);
+                BySoftPackage.Install(temp, UserData.Folder);
+                messages.Add("Xpert 320 BySofti pakett on paigaldatud.");
+            }
+            else if (string.Equals(name, VerifiedBends.FileName, StringComparison.OrdinalIgnoreCase) || string.Equals(name, BendRules.FileName, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(name, ShopToolStats.FileName, StringComparison.OrdinalIgnoreCase) || string.Equals(name, PressSettings.FileName, StringComparison.OrdinalIgnoreCase))
+            {
+                await File.WriteAllBytesAsync(Path.Combine(UserData.Folder, name), bytes);
+                messages.Add(name + " on lisatud.");
+            }
+            else
+            {
+                messages.Add("Tundmatu fail " + name + ": vali " + VerifiedBends.FileName + ", " + BendRules.FileName + ", " + ShopToolStats.FileName + ", " + PressSettings.FileName + " või BySofti ZIP.");
+                return;
+            }
+            messages.AddRange(await UserData.SaveAsync());
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Faili ei saanud lisada: " + ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ExportBySoft()
+    {
+        var package = Path.Combine(UserData.Folder, BySoftPackage.FileName);
+        if (!File.Exists(package))
+        {
+            messages.Add("Impordi esmalt Xpert 320 BySofti ZIP.");
+            return;
+        }
+        try
+        {
+            var target = Path.Combine(WebApp.NewFolder("bysoft-out"), "Xpert320-eksport.zip");
+            var table = PressSettings.Active.Find(PressBrakeMachine.Xpert320Name).Table;
+            var updated = BySoftPackage.Export(package, target, table);
+            await JS.InvokeVoidAsync("lm.download", Path.GetFileName(target), await File.ReadAllBytesAsync(target));
+            messages.Clear();
+            messages.Add("BySofti andmebaas salvestati. Uuendatud paindetabeli ridu " + updated + ".");
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Xpert 320 andmebaasi eksport ebaõnnestus: " + ex.Message);
+        }
+    }
+
+    private async Task Discrepancies()
+    {
+        try
+        {
+            var data = Workshop.DataFor(BendPage.LastSetup?.Machine ?? PressBrakeMachine.Xpert320Name);
+            var report = VerifiedDiscrepancies.Build(Workshop.Verified, data);
+            messages.Clear();
+            messages.Add(Workshop.Verified.Records.Count + " kinnitust, " + report.Groups.Count + " seadistust. Üle " + report.Limit.ToString("0.0", CultureInfo.CurrentCulture) +
+                         " mm painde kohta erineb " + report.Discrepant.Count + " seadistust" + (report.Skipped.Count > 0 ? "; vahele jäi " + report.Skipped.Count + " rida" : "") + ".");
+            if (report.Discrepant.Count == 0) return;
+            var target = Path.Combine(WebApp.NewFolder("report"), "kinnituste_lahknevused.csv");
+            report.WriteCsv(target);
+            await JS.InvokeVoidAsync("lm.download", Path.GetFileName(target), await File.ReadAllBytesAsync(target));
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Lahknevusi ei saanud arvutada: " + ex.Message);
+        }
+    }
+
+    private async Task ImportMeasurements(InputFileChangeEventArgs e)
+    {
+        messages.Clear();
+        var setup = BendPage.LastSetup;
+        if (setup?.Material == null || setup.Die == null || setup.Punch == null || string.IsNullOrWhiteSpace(setup.Machine))
+        {
+            messages.Add("Vali enne Painutuse lehel pink, materjal, paksus ja tööriistad, millega mõõtmised tehti.");
+            return;
+        }
+        try
+        {
+            var file = Path.Combine(WebApp.NewFolder("measure"), Path.GetFileName(e.File.Name));
+            await File.WriteAllBytesAsync(file, await ReadUpload(e.File));
+            var source = new WorkshopMeasurements(file, setup, DateTime.Today);
+            if (source.OtherSetups > 0) messages.Add(source.OtherSetups + " rida kuulub teise seadistuse juurde. Nende lisamiseks vali vastav seadistus ja korda importi.");
+            messages.AddRange(source.Problems);
+            if (source.Records.Count == 0)
+            {
+                messages.Add("Valitud seadistusele ei leitud sobivaid ridu.");
+                return;
+            }
+            var question = "Lisan " + source.Records.Count + " kinnitatud pinnalaotust seadistusele " + setup.Machine + " · " + setup.Material.Name + " " + BendWork.Fmt(setup.Thickness) + " mm · " +
+                           setup.Die.Name.Trim() + " + " + setup.Punch.Name.Trim() + "?";
+            if (!await JS.InvokeAsync<bool>("confirm", question)) return;
+            var imported = VerifiedBends.ImportMeasurements(Path.Combine(UserData.Folder, VerifiedBends.FileName), source.Records);
+            messages.Add(imported == 0 ? "Need mõõtmised on juba andmefailis." : "Lisati " + imported + " kinnitatud pinnalaotust.");
+            messages.AddRange(await UserData.SaveAsync());
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Importi ei saanud teha: " + ex.Message);
+        }
+    }
+
+    private static string Size(string relative)
+    {
+        var file = Path.Combine(UserData.Folder, relative);
+        return File.Exists(file) ? Math.Max(1, new FileInfo(file).Length / 1024) + " kB" : "";
+    }
+
+    private async Task LoadBackups()
+    {
+        try { backups = await UserData.BackupsAsync(); }
+        catch (Exception ex) { messages.Add("Varukoopiaid ei saanud lugeda: " + ex.Message); }
+    }
+
+    private async Task Restore(UserData.BackupItem item)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Kas taastan faili " + item.path + " seisuga " + item.When.ToString("dd.MM.yyyy HH:mm") + "? Praegune seis jääb varukoopiaks.")) return;
+        var error = await UserData.RestoreAsync(item);
+        messages.Clear();
+        messages.Add(error == null ? item.path + " on taastatud." : "Taastamine ebaõnnestus: " + error);
+        await LoadBackups();
+    }
+}

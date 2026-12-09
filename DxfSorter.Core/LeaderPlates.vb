@@ -321,7 +321,11 @@ Public Class LeaderPlateDrawing
         For Each sizeGroup In plates.GroupBy(Function(p) Fmt(p.Width) & "x" & Fmt(p.Height) & "_t" & Fmt(p.Thickness))
             Dim index = 0
             For Each plate In sizeGroup
-                plate.Name = "PL" & Fmt(plate.Thickness) & "_" & Fmt(plate.Width) & "x" & Fmt(plate.Height) & If(sizeGroup.Count() > 1, "-" & ChrW(AscW("A"c) + index), "")
+                Dim letter = If(sizeGroup.Count() > 1, ChrW(AscW("A"c) + index).ToString(), "")
+                Dim name = "PL" & Fmt(plate.Thickness) & "_" & Fmt(plate.Width) & "x" & Fmt(plate.Height) & letter
+                ' Detaili nimi on kuni Drawing.MaxPartNameLength märki: pikemast jäetakse "PL" ära (12_250x250A).
+                If name.Length > Drawing.MaxPartNameLength Then name = name.Substring(2)
+                plate.Name = name
                 index += 1
             Next
         Next
@@ -462,7 +466,12 @@ Public Class LeaderPlateDrawing
         Dim written As New List(Of String)
         prefix = If(prefix, "").Trim()
         For Each plate In Plates.Where(Function(p) p.Include)
-            Dim stem = Drawing.CleanName(prefix & plate.Name & If(includeQuantity, "_" & plate.Quantity.ToString(CultureInfo.InvariantCulture) & "TK", ""))
+            Dim problem = Drawing.NameProblem(Drawing.CleanName(If(plate.Name, "").Trim()))
+            If problem IsNot Nothing Then Throw New ArgumentException("Plaadi nimi '" & plate.Name & "' ei sobi: " & problem)
+            If plate.Quantity < 1 Then Throw New ArgumentException("Plaadi " & plate.Name & " kogus peab olema vähemalt 1.")
+        Next
+        For Each plate In Plates.Where(Function(p) p.Include)
+            Dim stem = Drawing.CleanName(prefix & plate.Name.Trim() & If(includeQuantity, "_" & plate.Quantity.ToString(CultureInfo.InvariantCulture) & "TK", ""))
             Dim target = Path.Combine(folder, Fmt(plate.Thickness) & "mm", stem & ".dxf")
             If File.Exists(target) Then Throw New IOException("Fail on juba olemas: " & target)
             Directory.CreateDirectory(Path.GetDirectoryName(target))

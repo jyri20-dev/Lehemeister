@@ -5,6 +5,7 @@
             <button class="@TabClass("bend")" @onclick='() => tab = "bend"'>Painutus</button>
             <button class="@TabClass("sort")" @onclick='() => tab = "sort"'>Eralda detailid</button>
             <button class="@TabClass("clean")" @onclick='() => tab = "clean"'>Puhastaja</button>
+            <button class="@TabClass("data")" @onclick='() => tab = "data"'>Andmebaas@(UserData.Shared ? "" : " ⚠")</button>
         </nav>
         <span class="version">veebiversioon @WebApp.Version · arvutus käib selles brauseris, jooniseid kuhugi ei saadeta</span>
     </header>
@@ -13,6 +14,7 @@
     <div class="page" style="@(tab == "bend" ? "" : "display:none")"><Painutus /></div>
     <div class="page" style="@(tab == "sort" ? "" : "display:none")"><Eraldaja /></div>
     <div class="page" style="@(tab == "clean" ? "" : "display:none")"><Puhastaja /></div>
+    <div class="page" style="@(tab == "data" ? "" : "display:none")"><Andmebaas /></div>
 </div>
 
 @code {

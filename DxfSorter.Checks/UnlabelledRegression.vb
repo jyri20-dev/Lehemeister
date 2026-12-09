@@ -16,6 +16,7 @@ Friend Module UnlabelledRegression
             FrameWithText()
             SheetFrameWithoutText()
             SeveralParts()
+            LongFileName()
             ArrowAndOpenLines()
             BulgeContour()
             NoClosedContour()
@@ -104,6 +105,19 @@ Friend Module UnlabelledRegression
         File.WriteAllText(input, Doc(RectXY(0, 0, 100, 60), CircleXY(20, 30, 5), CircleXY(80, 30, 5)))
         d = New DxfSorter.Drawing(input)
         If d.Parts.Count <> 1 OrElse d.Parts(0).EntityCount <> 6 Then Throw New Exception("Plaat kahe auguga on üks detail: " & Describe(d))
+    End Sub
+
+    ' Pikk failinimi (nt 13112026TP_EK-6-02_Sõlm_s-2): soovitatud nimi peab mahtuma 12 märgi sisse, et detaili saaks kohe kinnitada.
+    Private Sub LongFileName()
+        Dim input = Path.Combine(folder, "13112026TP_EK-6-02_Solm_s-2.dxf")
+        File.WriteAllText(input, Doc(RectXY(0, 100, 50, 130), CircleXY(100, 115, 10)))
+        Dim d As New DxfSorter.Drawing(input)
+        If d.Parts.Count <> 2 Then Throw New Exception("Pika nimega joonis: " & Describe(d))
+        If d.Parts.Any(Function(p) p.Name.Length > DxfSorter.Drawing.MaxPartNameLength) OrElse d.Parts(0).Name = d.Parts(1).Name OrElse Not d.Parts(0).Name.EndsWith("_1", StringComparison.Ordinal) Then Throw New Exception("Soovitatud nimed peavad mahtuma: " & Describe(d))
+        For Each p In d.Parts
+            Dim result = d.ConfirmPart(p, p.Name, 1, "8")
+            If Not result.Success Then Throw New Exception("Pika failinimega detaili kinnitus: " & result.Message)
+        Next
     End Sub
 
     ' Kolm eraldi detaili (ristkülik, ring, L-kuju) ülalt alla ja vasakult paremale: nimed _1.._3.

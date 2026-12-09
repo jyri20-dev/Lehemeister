@@ -4,16 +4,67 @@
     <aside class="left">
         <section class="card">
             <h2>Detail</h2>
-            <label class="button primary file-button">
-                Ava joonis…
-                <InputFile OnChange="OnFiles" multiple accept=".pdf,.dxf,.dwg" />
-            </label>
-            <p class="muted">Vali korraga sama detaili PDF ja DXF/DWG. Sobib ka ainult DWG/DXF joonisleht, kus on märked DOWN/UP 89° R 12.</p>
+            <div class="buttons">
+                <label class="@(inputMode == "drawing" ? "button primary file-button" : "button file-button")">
+                    Ava joonis…
+                    <InputFile OnChange="OnFiles" multiple accept=".pdf,.dxf,.dwg,.step,.stp" />
+                </label>
+                <button class="@(inputMode == "sketch" ? "button primary" : "button")" @onclick="StartSketch">Joonista</button>
+                <button class="@(inputMode == "manual" ? "button primary" : "button")" @onclick="StartManual">Mõõdud</button>
+                <button class="@(inputMode == "tray" ? "button primary" : "button")" @onclick="StartTray">Karp</button>
+            </div>
+            <p class="muted">@ModeHint()</p>
+            @if (pdfPending != null)
+            {
+                <div class="verify">
+                    <p class="muted">PDF-is ei olnud DXF-i paari ega DOWN/UP märkeid. Loe PDF-i geomeetria: külgvaade, paindejoontega laotus või ainult kontuur.</p>
+                    <div class="row"><span>Leht:</span><input class="num" type="number" min="1" @bind="pdfPage" /></div>
+                    <div class="row"><span>Mõõtkava (mm/ühik):</span><input class="num" @bind="pdfScale" /></div>
+                    <div class="row">
+                        <span>Vaade:</span>
+                        <select @bind="pdfView">
+                            <option value="@PdfBendView.Automatic">Automaatne</option>
+                            <option value="@PdfBendView.FoldedSide">Külgvaade (painutatud)</option>
+                            <option value="@PdfBendView.FlatLayout">Laotus</option>
+                        </select>
+                    </div>
+                    <div class="row"><span>Painde pikkus (mm):</span><input class="num" @bind="pdfBendLength" placeholder="külgvaate korral" /></div>
+                    <div class="buttons">
+                        <button class="button primary" @onclick="ReadPdf">Loe PDF</button>
+                        <button class="button" @onclick="() => pdfPending = null">Loobu</button>
+                    </div>
+                </div>
+            }
+            @if (imported != null && imported.Choices.Count > 1)
+            {
+                <div class="row">
+                    <span>Profiil:</span>
+                    <select @onchange="OnChoice">
+                        @for (var i = 0; i < imported.Choices.Count; i++)
+                        {
+                            var index = i;
+                            <option value="@index">@(imported.Choices[index].Describe() + (imported.Choices[index].Certain ? "" : " (ebakindel)"))</option>
+                        }
+                    </select>
+                </div>
+            }
+            @if (!string.IsNullOrEmpty(importNote))
+            {
+                <p class="muted">@importNote</p>
+            }
+            @if (stepModel != null && stepModel.Bends.Any(b => b.IsRolled))
+            {
+                <div class="row"><span>Valtsimise sammud:</span><input class="num" type="number" min="2" max="40" @bind="rolledSteps" @bind:after="ApplyStepProfile" /></div>
+            }
+            @if (IsProfile || inputMode is "tray" or "step" or "layout")
+            {
+                <div class="row"><span>Detaili nimi:</span><input @bind="profileName" /></div>
+            }
             @if (busy)
             {
                 <p class="busy">@busyText</p>
             }
-            @if (part?.Blank != null)
+            @if (!IsProfile && part?.Blank != null)
             {
                 <div class="row"><span>Detaili nimi:</span><input @bind="part.Name" /></div>
                 <p class="muted">@part.Source</p>
@@ -30,8 +81,160 @@
         </section>
 
         <section class="card">
-            <h2>Painded</h2>
-            @if (part?.Blank == null)
+            <h2>@(inputMode == "sketch" ? "Joonista profiil" : "Painded")</h2>
+            @if (inputMode == "tray")
+            {
+                <p class="muted">Välismõõdud (mm) · painded (°): + üles, − alla, 0 sirge.</p>
+                <table class="grid">
+                    <thead><tr><th>Suund</th><th>Äär A</th><th>Põhi</th><th>Äär B</th><th>Paine A</th><th>Paine B</th></tr></thead>
+                    <tbody>
+                        @foreach (var item in new[] { ("PL1", trayPrimary), ("PL2", trayCross) })
+                        {
+                            var section = item.Item2;
+                            <tr>
+                                <td>@item.Item1</td>
+                                <td><input class="num" @bind="section.A" @bind:after="RecomputeTray" /></td>
+                                <td><input class="num" @bind="section.Base" @bind:after="RecomputeTray" /></td>
+                                <td><input class="num" @bind="section.B" @bind:after="RecomputeTray" /></td>
+                                <td><input class="num" @bind="section.AngleA" @bind:after="RecomputeTray" /></td>
+                                <td><input class="num" @bind="section.AngleB" @bind:after="RecomputeTray" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (traySource != null || pairedTray != null)
+                {
+                    <label class="check"><input type="checkbox" @bind="trayOriginal" /> Näita algset DXF-i</label>
+                }
+            }
+            else if (inputMode == "step")
+            {
+                @if (stepShop == null)
+                {
+                    <p class="muted">@(stepProblem ?? "Vali materjal, paksus ja tööriistad.")</p>
+                }
+                else
+                {
+                    <table class="grid">
+                        <thead><tr><th>Nr</th><th>Nurk</th><th>Suund</th><th>R</th><th>Pikkus</th><th>Maha</th><th>t</th></tr></thead>
+                        <tbody>
+                            @for (var i = 0; i < stepShop.Bends.Count; i++)
+                            {
+                                var bend = stepShop.Bends[i];
+                                <tr title="@bend.Source">
+                                    <td>@("P" + (i + 1))</td>
+                                    <td>@BendWork.Fmt(bend.Angle)@(bend.Steps > 1 ? " (" + bend.Steps + " sammu)" : "")</td>
+                                    <td>@(bend.Up ? "üles" : "alla")</td>
+                                    <td>@BendWork.Fmt(bend.Radius)</td>
+                                    <td>@BendWork.Fmt(Math.Round(bend.Length, 1))</td>
+                                    <td>@bend.Deduction.ToString("0.00", CultureInfo.CurrentCulture)</td>
+                                    <td>@(double.IsNaN(bend.RequiredTons) ? "" : BendWork.Fmt(Math.Round(bend.RequiredTons, 1)))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            }
+            else if (inputMode == "layout")
+            {
+                <p class="muted">PDF-ist saadi ainult laotuse kontuur ja märgistusjooned. Sisesta lehe paksus ja salvesta kontuur DXF-ina.</p>
+            }
+            else if (inputMode == "sketch")
+            {
+                <p class="muted">Klõpsa vaates profiili murdepunktid (külgvaade). Nurk haakub 15° ja pikkus 5 mm sammuga (lülita haaramine välja, kui vaja).
+                    Mõõtu ja nurka saab muuta allpool. Lõpuks vali „Kanna tabelisse“.</p>
+                <label class="check"><input type="checkbox" @bind="sketchSnap" /> Haara 15° / 5 mm</label>
+                @if (sketchPoints.Count > 1)
+                {
+                    <table class="grid">
+                        <thead><tr><th>Äär</th><th>Pikkus mm</th><th>Pööre °</th></tr></thead>
+                        <tbody>
+                            @for (var i = 0; i < sketchPoints.Count - 1; i++)
+                            {
+                                var index = i;
+                                <tr>
+                                    <td>@(index + 1)</td>
+                                    <td><input class="num" value="@ProfileWork.Fmt(Math.Round(SegmentLength(index), 2))" @onchange="e => SetSegmentLength(index, e.Value)" /></td>
+                                    <td>
+                                        @if (index > 0)
+                                        {
+                                            <input class="num" value="@ProfileWork.Fmt(Math.Round(Turn(index), 1))" @onchange="e => SetTurn(index, e.Value)" title="Pööre eelmise ääre suhtes: + = vasakule (paine üles), − = paremale (paine alla)" />
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                <div class="buttons" style="margin-top:8px">
+                    <button class="button" @onclick="SketchUndo" disabled="@(sketchPoints.Count == 0)">Võta tagasi</button>
+                    <button class="button" @onclick="SketchClear" disabled="@(sketchPoints.Count == 0)">Tühjenda</button>
+                    <button class="button primary" @onclick="SketchFinish" disabled="@(sketchPoints.Count < 3)">Kanna tabelisse</button>
+                </div>
+            }
+            else if (inputMode == "manual")
+            {
+                <div class="mode-switch">
+                    <label class="check"><input type="radio" name="dims" checked="@(!innerMode)" @onchange="() => SetInner(false)" /> Välismõõdud</label>
+                    <label class="check"><input type="radio" name="dims" checked="@innerMode" @onchange="() => SetInner(true)" /> Sisemõõdud</label>
+                </div>
+                <div class="buttons">
+                    <span class="muted" style="margin-top:8px">Mallid</span>
+                    @foreach (var preset in ProfileWork.Presets)
+                    {
+                        var values = preset.Values;
+                        <button class="button" @onclick="() => UsePreset(values)">@preset.Caption</button>
+                    }
+                </div>
+                <table class="grid" style="margin-top:8px">
+                    <thead><tr><th>Nr</th><th>Äär mm</th><th title="Mõõt on antud sirgelt (projektsioon), mitte piki kaldäärt">Sirge</th><th>Nurk</th><th>Suund</th><th>Maha</th><th>Allikas</th></tr></thead>
+                    <tbody>
+                        @for (var i = 0; i < rows.Count; i++)
+                        {
+                            var index = i;
+                            var row = rows[index];
+                            var last = index == rows.Count - 1;
+                            var bend = profile?.Current != null && index < profile.Current.Bends.Length ? profile.Current.Bends[index] : null;
+                            <tr>
+                                <td>@(last ? "" : "P" + (index + 1))</td>
+                                <td>
+                                    <input class="num" @bind="row.Length" @bind:after="RecomputeProfile" />
+                                    @if (profile != null && profile.Computed.TryGetValue(index, out var computed))
+                                    {
+                                        <span class="muted"> (@computed)</span>
+                                    }
+                                </td>
+                                <td><input type="checkbox" @bind="row.Straight" @bind:after="RecomputeProfile" /></td>
+                                <td><input class="num" @bind="row.Angle" @bind:after="RecomputeProfile" disabled="@last" /></td>
+                                <td>
+                                    <select value="@(row.Up ? "up" : "down")" @onchange="e => SetUp(row, e.Value)" disabled="@last">
+                                        <option value="up">Üles</option>
+                                        <option value="down">Alla</option>
+                                    </select>
+                                </td>
+                                <td>@(bend == null ? "" : bend.Deduction.ToString("0.00", CultureInfo.CurrentCulture))</td>
+                                <td title="@(bend?.Detail ?? "")">@(bend == null ? "" : BendCalculator.SourceText(bend.Source))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="buttons" style="margin-top:8px">
+                    <button class="button" @onclick="AddRow">Lisa äär</button>
+                    <button class="button" @onclick="RemoveRow" disabled="@(rows.Count <= 2)">Eemalda viimane</button>
+                    <button class="button" @onclick="() => showPaste = !showPaste">Kleebi Excelist…</button>
+                </div>
+                @if (showPaste)
+                {
+                    <textarea class="paste" rows="5" @bind="pasteText" placeholder="Äär, nurk, suund (tabeldusmärgi või ; vahel), rida rea kohta"></textarea>
+                    <div class="buttons"><button class="button primary" @onclick="ApplyPaste">Kasuta kleebitud ridu</button></div>
+                }
+                @if (rows.Any(r => BendSolver.IsUnknown((r.Length ?? "").Trim())))
+                {
+                    <div class="row"><span>Kogupikkus (mm):</span><input class="num" @bind="totalText" @bind:after="RecomputeProfile" /></div>
+                }
+                <p class="muted">Üks rida = äär (mm) ja sellele järgnev paine. Nurk on sirgest: 90 = täisnurk. Ääre asemel x = tundmatu äär, mis arvutatakse kogupikkusest.</p>
+            }
+            else if (part?.Blank == null)
             {
                 <p class="muted">Ava joonis: painded tulevad joonise märgetest.</p>
             }
@@ -82,7 +285,7 @@
             <div class="row">
                 <span>Materjal:</span>
                 <select value="@(material?.Name ?? "")" @onchange="OnMaterial">
-                    @foreach (var item in data.Materials.OrderBy(m => m.Name))
+                    @foreach (var item in Data.Materials.OrderBy(m => m.Name))
                     {
                         <option value="@item.Name">@item.Name</option>
                     }
@@ -100,7 +303,7 @@
             <div class="row">
                 <span>Matriits:</span>
                 <select value="@(die?.Name ?? "")" @onchange="OnDie">
-                    @foreach (var item in data.Dies.OrderBy(d => d.OpeningWidth).ThenBy(d => d.Name))
+                    @foreach (var item in Data.Dies.OrderBy(d => d.OpeningWidth).ThenBy(d => d.Name))
                     {
                         <option value="@item.Name">@($"{item.Name.Trim()} (V{BendWork.Fmt(item.OpeningWidth)}, r{BendWork.Fmt(item.OpeningRadius)})")</option>
                     }
@@ -109,7 +312,7 @@
             <div class="row">
                 <span>Tempel:</span>
                 <select value="@(punch?.Name ?? "")" @onchange="OnPunch">
-                    @foreach (var item in data.Punches.OrderBy(p => p.Radius).ThenBy(p => p.Name))
+                    @foreach (var item in Data.Punches.OrderBy(p => p.Radius).ThenBy(p => p.Name))
                     {
                         <option value="@item.Name">@($"{item.Name.Trim()} (r{BendWork.Fmt(item.Radius)})")</option>
                     }
@@ -118,8 +321,59 @@
             <div class="row">
                 <span>Soovitud sise-R:</span>
                 <input class="num" @bind="wantedRadius" />
-                <button class="button" @onclick="PickToolsForRadius" disabled="@(part?.Blank == null)">Vali tööriistad</button>
+                <button class="button" @onclick="PickToolsForRadius" disabled="@(!IsProfile && part?.Blank == null)">Vali tööriistad</button>
             </div>
+            @if (IsProfile)
+            {
+                <div class="row"><span>Painde pikkus (mm):</span><input class="num" type="number" min="1" @bind="partWidth" @bind:after="Recompute" /></div>
+            }
+            @if (IsProfile || inputMode == "step")
+            {
+                <div class="buttons">
+                    <button class="button" @onclick="Suggest">Soovita tööriistad…</button>
+                    @if (IsProfile && profile?.Status?.State == BendCheckState.Blocked)
+                    {
+                        <button class="button" @onclick="FindAlternative">Leia teine tööriistapaar</button>
+                    }
+                </div>
+                @if (alternative != null)
+                {
+                    <p class="note">Sobib paar @alternative.Die.Name.Trim() + @alternative.Punch.Name.Trim()@(alternativeComplete ? " (ka simulatsioon läbitud)" : " (teadaolevad piirid sobivad)").</p>
+                    <div class="buttons"><button class="button primary" @onclick="ApplyAlternative">Rakenda soovitatud paar</button></div>
+                }
+                @if (suggestions != null)
+                {
+                    @if (suggestions.Count == 0)
+                    {
+                        <p class="note">Selle detaili jaoks ei leitud paari, mis mahuks valitud pingi ja tööriistade teadaolevatesse piiridesse.</p>
+                    }
+                    else
+                    {
+                        <table class="grid">
+                            <thead><tr><th>Matriits</th><th>Tempel</th><th>t/m</th><th>Lubatud</th><th>t</th>@if (IsProfile) {<th>PL</th>}<th>Märkus</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var suggestion in suggestions)
+                                {
+                                    <tr>
+                                        <td>@suggestion.Die.ToString().Trim()</td>
+                                        <td>@suggestion.Punch.ToString().Trim()</td>
+                                        <td>@suggestion.TonsPerMetre.ToString("0.#", CultureInfo.CurrentCulture)</td>
+                                        <td>@(double.IsNaN(suggestion.LimitTonsPerMetre) ? "—" : suggestion.LimitTonsPerMetre.ToString("0.#", CultureInfo.CurrentCulture))</td>
+                                        <td>@suggestion.RequiredTons.ToString("0.#", CultureInfo.CurrentCulture)</td>
+                                        @if (IsProfile)
+                                        {
+                                            <td>@suggestion.FlatLength.ToString("0.00", CultureInfo.CurrentCulture)</td>
+                                        }
+                                        <td>@suggestion.Note</td>
+                                        <td><button class="button" @onclick="() => UseSuggestion(suggestion)">Kasuta</button></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        <div class="buttons"><button class="button" @onclick="() => suggestions = null">Sulge</button></div>
+                    }
+                }
+            }
             @if (!string.IsNullOrEmpty(toolNote))
             {
                 <p class="muted">@toolNote</p>
@@ -128,22 +382,81 @@
 
         <section class="card">
             <h2>Salvesta</h2>
+            @if (inputMode == "tray")
+            {
+                <label class="check"><input type="checkbox" @bind="markings" /> Painde märgid DXF-i (graveering)</label>
+                <div class="buttons">
+                    <button class="button primary" @onclick="DownloadTrayDxf" disabled="@(tray?.Pattern == null)">Karbi lõike-DXF</button>
+                </div>
+            }
+            else if (inputMode == "step" || inputMode == "layout")
+            {
+                <label class="check"><input type="checkbox" @bind="markings" /> Painde märgid DXF-i (graveering)</label>
+                <div class="buttons">
+                    <button class="button primary" @onclick="DownloadPatternDxf" disabled="@(Pattern() == null)">Lõike-DXF laserile</button>
+                </div>
+            }
+            else if (IsProfile)
+            {
+                <label class="check"><input type="checkbox" @bind="markings" /> Painde märgid DXF-i (graveering)</label>
+                <div class="buttons">
+                    <button class="button primary" @onclick="DownloadProfileDxf" disabled="@(profile?.Current == null)">Lõike-DXF laserile@(stepShop?.Pattern != null ? " (STEP-i kontuur)" : "")</button>
+                    <button class="button" @onclick="OpenVerify" disabled="@(profile?.Current == null)">Kinnita PL…</button>
+                    @if (blankPart != null)
+                    {
+                        <button class="button" @onclick="DownloadBlankDxf" title="Joonisel olev lõikekontuur ja avad nii nagu need on (kaared kaartena, avad ringidena).">Joonise lõikekontuur (DXF)</button>
+                    }
+                </div>
+                @if (showVerify && profile?.Current != null)
+                {
+                    <div class="verify">
+                        <p class="muted">@profile.Setup.Material.Name @BendWork.Fmt(profile.Setup.Thickness) mm, @profile.Setup.Die.Name.Trim(), @profile.Setup.Punch.Name.Trim() · välismõõdud @string.Join(" + ", profile.Current.OuterSegments.Select(BendWork.Fmt)) mm</p>
+                        <div class="row"><span>PL, mis sobis (mm):</span><input class="num" type="number" step="0.01" @bind="verifyFlat" /></div>
+                        <div class="row"><span>Kes:</span><input @bind="verifyWho" /></div>
+                        <div class="row"><span>Märkus:</span><input @bind="verifyNote" /></div>
+                        <div class="buttons">
+                            <button class="button primary" @onclick="SaveVerify">Salvesta kinnitus</button>
+                            <button class="button" @onclick="() => showVerify = false">Loobu</button>
+                        </div>
+                        <p class="muted">Kinnitus läheb ühisesse andmebaasi (kinnitatud.csv) ja kehtib kohe kõigis arvutites.</p>
+                    </div>
+                }
+            }
+            else
+            {
             <div class="buttons">
                 <button class="button primary" @onclick="DownloadShopDxf" disabled="@(result?.Shop?.Pattern == null)">Lõike-DXF laserile (PL + graveering)</button>
                 <button class="button" @onclick="DownloadCutDxf" disabled="@(part?.Blank == null)" title="Joonisel olev laotus nii nagu see on: painde arvestust ja graveeringut ei lisata.">Joonise kontuur (ilma painde arvestuseta)</button>
                 <button class="button" @onclick="DownloadStep" disabled="@(result?.StepFile == null)">Salvesta STEP</button>
             </div>
+            }
             <p class="muted">Failid laaditakse alla brauseri allalaadimiste kausta.</p>
         </section>
     </aside>
 
     <main class="right">
         <nav class="views">
+            @if (inputMode == "sketch")
+            {
+                <button class="@ViewClass("sketch")" @onclick='() => ShowView("sketch")'>Joonistus</button>
+            }
             <button class="@ViewClass("3d")" @onclick='() => ShowView("3d")'>3D-detail</button>
+            @if (IsProfile)
+            {
+                <button class="@ViewClass("side")" @onclick='() => ShowView("side")'>Külgvaade</button>
+            }
             <button class="@ViewClass("flat")" @onclick='() => ShowView("flat")'>Lahtilaotus</button>
             <button class="@ViewClass("sim")" @onclick='() => ShowView("sim")'>Simulatsioon</button>
             <button class="@ViewClass("protocol")" @onclick='() => ShowView("protocol")'>Protokoll</button>
-            @if (view == "sim")
+            @if (view == "sim" && IsProfile)
+            {
+                <span class="sim-controls">
+                    <button class="button" @onclick='() => ProfileSim("prev")'>◀</button>
+                    <button class="button" @onclick='() => ProfileSim("play")'>@(simPlaying ? "■ Peata" : "▶ Esita")</button>
+                    <button class="button" @onclick='() => ProfileSim("next")'>▶|</button>
+                </span>
+            }
+            else if (view == "sim")
             {
                 <span class="sim-controls">
                     <button class="button" @onclick='() => Sim("prev")'>◀</button>
@@ -151,18 +464,136 @@
                     <button class="button" @onclick='() => Sim("next")'>▶|</button>
                 </span>
             }
-            @if (view == "3d" || view == "sim")
+            @if (view == "3d" || (view == "sim" && !IsProfile))
             {
                 <button class="button" @onclick='() => Sim("fit")'>Mahuta</button>
             }
         </nav>
 
         <div class="view-area">
-            <div class="canvas-host" style="@(view == "3d" || view == "sim" ? "" : "display:none")">
+            <div class="canvas-host" style="@(view == "3d" || (view == "sim" && inputMode == "drawing") ? "" : "display:none")">
                 <canvas id="view3d"></canvas>
                 <div class="hint">Lohista = pööra · ratas = suum · topeltklõps = algvaade</div>
             </div>
-            @if (view == "flat")
+            @if (view == "sketch")
+            {
+                <div class="flat-host">
+                    <svg id="sketch" class="sketch-svg" viewBox="@SketchViewBox" preserveAspectRatio="xMidYMid meet" @onclick="SketchClick" @onmousemove="SketchMove" @onmouseleave="() => sketchHover = null">
+                        @((MarkupString)SketchSvg())
+                    </svg>
+                </div>
+            }
+            @if (view == "side")
+            {
+                <div class="flat-host">
+                    @if (profile?.Current == null)
+                    {
+                        <p class="muted">@(profile?.Problem ?? "Sisesta mõõdud.")</p>
+                    }
+                    else
+                    {
+                        @((MarkupString)ProfileWork.SideSvg(profile.Current))
+                    }
+                </div>
+            }
+            @if (view == "sim" && IsProfile)
+            {
+                <div class="flat-host">
+                    @if (profile?.Plan == null)
+                    {
+                        <p class="muted">@(string.IsNullOrEmpty(profile?.SimNote) ? (profile?.Problem ?? "Simulatsioon ilmub, kui mõõdud ja tööriistad on korras.") : profile.SimNote)</p>
+                    }
+                    else
+                    {
+                        <div class="sim-caption">@ProfileWork.StepText(profile, simStep)</div>
+                        @((MarkupString)ProfileWork.SimFrameSvg(profile, simStep, simFraction))
+                    }
+                </div>
+            }
+            @if (view == "flat" && inputMode == "tray")
+            {
+                <div class="flat-host">
+                    @if (TrayPattern() == null)
+                    {
+                        <p class="muted">@(tray?.Problem ?? (traySource == null ? "Karbi laotus tekib, kui avad nurgavabastustega DXF-laotuse." : "Laotust ei saanud arvutada."))</p>
+                    }
+                    else
+                    {
+                        @((MarkupString)BendWork.FlatSvg(null, new BendResult { Shop = new StepShopResult { Pattern = TrayPattern() } }))
+                    }
+                </div>
+            }
+            @if (view == "protocol" && inputMode == "tray")
+            {
+                <pre class="protocol">@(string.Join(Environment.NewLine, TrayLines()))</pre>
+            }
+            @if (view == "flat" && (inputMode == "step" || inputMode == "layout"))
+            {
+                <div class="flat-host">
+                    @if (Pattern() == null)
+                    {
+                        <p class="muted">@(stepProblem ?? "Lahtilaotus puudub.")</p>
+                    }
+                    else
+                    {
+                        @((MarkupString)BendWork.FlatSvg(null, new BendResult { Shop = new StepShopResult { Pattern = Pattern() } }))
+                    }
+                </div>
+            }
+            @if (view == "flat" && IsProfile && stepShop?.Pattern != null && profile?.Current != null)
+            {
+                <div class="flat-host">
+                    @((MarkupString)BendWork.FlatSvg(null, new BendResult { Shop = stepShop }))
+                </div>
+            }
+            @if (view == "flat" && IsProfile && stepShop?.Pattern == null)
+            {
+                <div class="flat-host">
+                    @if (profile?.Current == null)
+                    {
+                        <p class="muted">@(profile?.Problem ?? "Sisesta mõõdud.")</p>
+                    }
+                    else
+                    {
+                        @((MarkupString)ProfileWork.FlatSvg(profile.Current, partWidth))
+                    }
+                </div>
+            }
+            @if (view == "protocol" && IsProfile)
+            {
+                <div class="protocol">
+                    @if (profile?.Current != null)
+                    {
+                        <table class="grid">
+                            <thead>
+                                <tr>
+                                    @foreach (var header in BendProtocol.Headers)
+                                    {
+                                        <th>@header</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var protocolRow in profile.Protocol)
+                                {
+                                    <tr class="@(protocolRow.Allowed ? "" : "bad-row")" title="@protocolRow.Detail">
+                                        @foreach (var cell in BendProtocol.Cells(protocolRow))
+                                        {
+                                            <td>@cell</td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        <div class="buttons" style="margin-top:8px"><button class="button" @onclick="CopyProtocol">Kopeeri protokoll</button></div>
+                    }
+                    @foreach (var line in ProfileLines())
+                    {
+                        <p class="muted">@line</p>
+                    }
+                </div>
+            }
+            @if (view == "flat" && inputMode == "drawing")
             {
                 <div class="flat-host">
                     @if (string.IsNullOrEmpty(flatSvg))
@@ -175,18 +606,52 @@
                     }
                 </div>
             }
-            @if (view == "protocol")
+            @if (view == "protocol" && (inputMode == "step" || inputMode == "layout"))
+            {
+                <pre class="protocol">@(string.Join(Environment.NewLine, StepProtocol()))</pre>
+            }
+            @if (view == "protocol" && inputMode == "drawing")
             {
                 <pre class="protocol">@(string.Join(Environment.NewLine, Protocol()))</pre>
             }
         </div>
 
         <footer class="summary">
-            <div class="big">@SummaryTitle()</div>
-            <div class="@SummaryClass()">@SummaryState()</div>
-            @foreach (var line in SummaryLines())
+            @if (inputMode == "tray")
             {
-                <div class="muted">@line</div>
+                <div class="big">@(tray?.Primary == null ? "PL = —" : "PL1 = " + tray.Primary.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) + " mm   ·   PL2 = " + tray.Cross.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) + " mm")</div>
+                <div class="@(tray?.Primary == null ? "state warn" : tray.Problems.Count > 0 ? "state bad" : "state warn")">@(tray?.Primary == null ? (tray?.Problem ?? "Sisend puudub") : tray.Problems.Count > 0 ? "✖ Piirang ületatud" : "⚠ Pingi kontroll osaline: karbi järjekorda ja nurkade kokkupõrget ei kontrollita")</div>
+                @foreach (var line in TrayLines())
+                {
+                    <div class="muted">@line</div>
+                }
+            }
+            else if (inputMode == "step" || inputMode == "layout")
+            {
+                <div class="big">@PatternTitle()</div>
+                <div class="@(stepShop == null ? "state warn" : !stepShop.CanBend ? "state bad" : stepShop.MachineCheckComplete ? "state good" : "state warn")">@PatternState()</div>
+                @foreach (var line in StepSummary())
+                {
+                    <div class="muted">@line</div>
+                }
+            }
+            else if (IsProfile)
+            {
+                <div class="big">@ProfileTitle()</div>
+                <div class="@ProfileStateClass()">@(profile?.Status?.ToString() ?? "Sisend puudub")</div>
+                @foreach (var line in ProfileSummary())
+                {
+                    <div class="muted">@line</div>
+                }
+            }
+            else
+            {
+                <div class="big">@SummaryTitle()</div>
+                <div class="@SummaryClass()">@SummaryState()</div>
+                @foreach (var line in SummaryLines())
+                {
+                    <div class="muted">@line</div>
+                }
             }
         </footer>
     </main>
@@ -195,7 +660,8 @@
 @code {
     private const string WorkRoot = WebApp.WorkRoot;
 
-    private readonly BystronicData data = BystronicData.LoadEmbedded();
+    /// <summary>Pingi andmed nagu Windowsis: Xpert 320 kasutab BySofti paketti, kui see on andmebaasis; muidu Bystronicu tabelid + kasutaja kaust.</summary>
+    private BystronicData Data => Workshop.DataFor(machine);
     private LoadedPart part;
     private BendResult result;
     private string machine = PressBrakeMachine.Xpert320Name;
@@ -212,12 +678,155 @@
     private readonly List<string> messages = new();
     private bool simDirty = true;
 
+    // ---- Mõõdud ja Joonista (nagu Windowsi Painde kontroll) ----
+    private string inputMode = "drawing";
+    private bool IsProfile => inputMode == "manual" || inputMode == "sketch";
+    private List<FlangeRow> rows = ProfileWork.RowsFrom(ProfileWork.Presets[0].Values);
+    private bool innerMode;
+    private string totalText = "";
+    private double partWidth = 1000;
+    private string profileName = "detail";
+    private ProfileResult profile;
+    private string pasteText = "";
+    private bool showPaste;
+    private bool markings = true;
+    private bool showVerify;
+    private double verifyFlat;
+    private string verifyWho = "";
+    private string verifyNote = "";
+    private int simStep;
+    private double simFraction = 1;
+    private bool simPlaying;
+    private readonly List<(double X, double Y)> sketchPoints = new();
+    private (double X, double Y)? sketchHover;
+    private bool sketchSnap = true;
+    private const string SketchViewBox = "-40 -260 520 320";
+
+    // ---- Tööriistade soovitus ja teine paar (BendAdvisor) ----
+    private List<ToolSuggestion> suggestions;
+    private BendSetup alternative;
+    private bool alternativeComplete;
+
+    private void Suggest()
+    {
+        alternative = null;
+        var setup = Setup();
+        if (setup.Material == null || !(setup.Thickness > 0))
+        {
+            messages.Add("Vali materjal ja paksus.");
+            return;
+        }
+        List<BendFlange> flanges;
+        double bendLength;
+        var generalStep = inputMode == "step";
+        if (generalStep)
+        {
+            if (stepShop == null || stepShop.Bends.Count == 0)
+            {
+                messages.Add("Üldisel STEP-lahtilaotusel puuduvad arvutatud painded.");
+                return;
+            }
+            // Üldine STEP: soovitus kõige teravama painde ja pikima paindejoone järgi (nagu Windowsis).
+            var sharpest = stepShop.Bends.Select(b => b.Angle / Math.Max(1, b.Steps)).Max();
+            flanges = new List<BendFlange> { new() { Length = 1000, BendAngle = sharpest }, new() { Length = 1000 } };
+            bendLength = stepShop.Bends.Max(b => b.WorkingSpan);
+        }
+        else
+        {
+            if (profile?.Flanges == null)
+            {
+                messages.Add("Paranda enne tabeli mõõdud: " + (profile?.Problem ?? "mõõdud puuduvad."));
+                return;
+            }
+            flanges = profile.Flanges;
+            bendLength = partWidth;
+        }
+        suggestions = BendAdvisor.Suggest(Data, setup.Material, setup.Thickness, flanges, innerMode ? DimensionMode.Inner : DimensionMode.Outer, bendLength, 8, machine, generalStep ? null : Workshop.Verified);
+    }
+
+    private async Task UseSuggestion(ToolSuggestion suggestion)
+    {
+        die = suggestion.Die;
+        punch = suggestion.Punch;
+        toolNote = "Tööriistad soovitusest: " + die.Name.Trim() + " + " + punch.Name.Trim() + ".";
+        suggestions = null;
+        await Recompute();
+    }
+
+    /// <summary>Pink blokeerib: proovi teisi paare (BendAdvisor.AlternativeSetups), esimene sobiv pakutakse (BendCheckForm.CheckProduction).</summary>
+    private async Task FindAlternative()
+    {
+        alternative = null;
+        suggestions = null;
+        busy = true;
+        busyText = "Kontrollin teisi tööriistu…";
+        StateHasChanged();
+        await Task.Delay(20);
+        try
+        {
+            var selected = Setup();
+            var maxLength = BendRules.Active?.EffectiveLengthLimit(selected.Machine);
+            if (maxLength.HasValue && partWidth > maxLength.Value)
+            {
+                messages.Add("Painde pikkus ületab pingi piiri: teine tööriistapaar seda ei muuda.");
+                return;
+            }
+            foreach (var candidate in BendAdvisor.AlternativeSetups(Data, selected))
+            {
+                var check = ProfileWork.Compute(rows, innerMode, totalText, partWidth, candidate, machine);
+                if (check.Current == null || check.Verdict == null || !check.Verdict.CanBend || check.SimState == SimulationState.Infeasible) continue;
+                alternative = candidate;
+                alternativeComplete = check.SimState == SimulationState.Feasible;
+                return;
+            }
+            messages.Add("Teist sobivat tööriistapaari ei leitud.");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ApplyAlternative()
+    {
+        if (alternative == null) return;
+        die = alternative.Die;
+        punch = alternative.Punch;
+        toolNote = "Tööriistad: soovitatud paar " + die.Name.Trim() + " + " + punch.Name.Trim() + ".";
+        alternative = null;
+        await Recompute();
+    }
+
+    // ---- Karp ----
+    private TraySection trayPrimary = TrayWork.Template().Primary;
+    private TraySection trayCross = TrayWork.Template().Cross;
+    private FlatDxfProfile traySource;
+    private TrayResult tray;
+    private bool trayOriginal;
+    private PairedTray pairedTray;
+    private FlatBlank blankPart;
+
+    // ---- Import (STEP, DXF-laotus, külgvaade, ainult PDF) ----
+    private ImportedProfile imported;
+    private string importNote = "";
+    private SheetMetalModel stepModel;
+    private StepShopResult stepShop;
+    private string stepProblem;
+    private int rolledSteps = 8;
+    private FlatPattern pdfLayout;
+    private string pdfPending;
+    private int pdfPage = 1;
+    private string pdfScale = "1";
+    private PdfBendView pdfView = PdfBendView.Automatic;
+    private string pdfBendLength = "";
+
     protected override void OnInitialized()
     {
-        material = data.Material("S355MC") ?? data.Materials.FirstOrDefault();
+        UserData.Changed += OnDataChanged;
+        material = Data.Material("S355MC") ?? Data.Materials.FirstOrDefault();
         thickness = Thicknesses().FirstOrDefault(t => Math.Abs(t - 2) < 0.001, Thicknesses().FirstOrDefault());
-        die = data.Dies.FirstOrDefault();
-        punch = data.Punches.FirstOrDefault();
+        die = Data.Dies.FirstOrDefault();
+        punch = Data.Punches.FirstOrDefault();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -225,7 +834,830 @@
         if (firstRender) await JS.InvokeVoidAsync("lm.init", "view3d");
     }
 
-    private BendSetup Setup() => new BendSetup { Material = material, Thickness = thickness, Die = die, Punch = punch, Machine = machine };
+    private BendSetup Setup()
+    {
+        var setup = new BendSetup { Material = material, Thickness = thickness, Die = die, Punch = punch, Machine = machine };
+        BendPage.LastSetup = setup;
+        return setup;
+    }
+
+    /// <summary>Andmebaas muutus (teine arvuti, andmebaasi leht): valikud uue pingi andmetest, arvutus uuesti.</summary>
+    private void OnDataChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            KeepSelections();
+            await Recompute();
+            StateHasChanged();
+        });
+    }
+
+    /// <summary>Pingi andmed vahetusid (nt Xpert 320 BySofti pakett): materjal, paksus ja tööriistad nime järgi uutest andmetest (ApplyMachineData).</summary>
+    private void KeepSelections()
+    {
+        var data = Data;
+        material = data.Material(material?.Name ?? "") ?? data.Material("S355MC") ?? data.Materials.FirstOrDefault();
+        var available = Thicknesses();
+        if (available.Count > 0 && !available.Any(t => Math.Abs(t - thickness) < 0.001))
+            thickness = available.OrderBy(t => Math.Abs(t - (double.IsFinite(thickness) ? thickness : 2))).First();
+        die = data.Dies.FirstOrDefault(d => d.Name == die?.Name) ?? data.Dies.FirstOrDefault();
+        punch = data.Punches.FirstOrDefault(p => p.Name == punch?.Name) ?? data.Punches.FirstOrDefault();
+    }
+
+    private string ModeHint() => inputMode switch
+    {
+        "manual" => "Sisesta ääred ja painded tabelisse või vali mall. Arvutus kasutab ühise andmebaasi tabeleid ja kinnitusi.",
+        "sketch" => "Joonista profiil vaates: klõps = murdepunkt. Lõpuks kanna mõõdud tabelisse.",
+        "step" => "STEP-i üldine lahtilaotus: painded on mudelist, mahaarvamised töökoja tabelitest.",
+        "layout" => "PDF-i laotus: ainult kontuur ja märgistusjooned.",
+        "tray" => "Karp: kaks ristlõiget (PL1, PL2). Nurgavabastustega DXF-laotusest saab karbi lõike-DXF-i.",
+        _ => "Vali korraga sama detaili PDF ja DXF/DWG, ainult DWG/DXF joonisleht (märked DOWN/UP 89° R 12), STEP-mudel, pinnalaotuse DXF, külgvaatega DXF/DWG või PDF.",
+    };
+
+    private async Task StartManual()
+    {
+        if (inputMode == "step" || inputMode == "layout") ClearImport();
+        inputMode = "manual";
+        if (view == "sketch") view = "3d";
+        await RecomputeProfile();
+    }
+
+    private async Task StartSketch()
+    {
+        ClearImport();
+        inputMode = "sketch";
+        sketchPoints.Clear();
+        sketchHover = null;
+        view = "sketch";
+        await JS.InvokeVoidAsync("lm.showModel", "view3d");
+    }
+
+    private async Task SetInner(bool inner)
+    {
+        innerMode = inner;
+        await RecomputeProfile();
+    }
+
+    private async Task UsePreset(double[] values)
+    {
+        ClearImport();
+        rows = ProfileWork.RowsFrom(values);
+        totalText = "";
+        await RecomputeProfile();
+    }
+
+    private async Task SetUp(FlangeRow row, object value)
+    {
+        row.Up = string.Equals(value?.ToString(), "up", StringComparison.Ordinal);
+        await RecomputeProfile();
+    }
+
+    private async Task AddRow()
+    {
+        rows.Add(new FlangeRow());
+        await RecomputeProfile();
+    }
+
+    private async Task RemoveRow()
+    {
+        if (rows.Count <= 2) return;
+        rows.RemoveAt(rows.Count - 1);
+        await RecomputeProfile();
+    }
+
+    private async Task ApplyPaste()
+    {
+        try
+        {
+            rows = ProfileWork.Paste(pasteText);
+            showPaste = false;
+            pasteText = "";
+            await RecomputeProfile();
+        }
+        catch (FormatException ex)
+        {
+            messages.Add(ex.Message);
+        }
+    }
+
+    private async Task RecomputeProfile()
+    {
+        if (!IsProfile) return;
+        profile = ProfileWork.Compute(rows, innerMode, totalText, partWidth, Setup(), machine);
+        stepShop = null;
+        if (stepModel != null && profile.Current != null)
+        {
+            try { stepShop = StepBending.ShopPattern(stepModel, profile.Setup, Workshop.Verified, ImportWork.Rolled(rolledSteps)); }
+            catch (Exception ex) { messages.Add("STEP-i tegelikku kontuuri ei saanud lahti laotada: näidatakse äärte põhjal arvutatud pinnalaotust. " + ex.Message); }
+        }
+        simPlaying = false;
+        simFraction = 1;
+        simStep = profile.Plan == null ? 0 : profile.Plan.Feasible ? Math.Max(0, profile.Plan.Steps.Count - 1) : profile.Plan.Steps.Count;
+        await JS.InvokeVoidAsync("lm.setMesh", "view3d", profile.Current == null ? null : ProfileWork.Mesh(profile.Current, partWidth));
+    }
+
+    private async Task ProfileSim(string action)
+    {
+        if (profile?.Plan == null) return;
+        var plan = profile.Plan;
+        var lastIndex = plan.Failures.Count > 0 ? plan.Steps.Count : Math.Max(0, plan.Steps.Count - 1);
+        switch (action)
+        {
+            case "prev":
+                simPlaying = false;
+                simStep = Math.Max(0, simStep - 1);
+                simFraction = 1;
+                break;
+            case "next":
+                simPlaying = false;
+                simStep = Math.Min(lastIndex, simStep + 1);
+                simFraction = 1;
+                break;
+            case "play":
+                if (simPlaying)
+                {
+                    simPlaying = false;
+                    return;
+                }
+                simPlaying = true;
+                for (var s = 0; s < plan.Steps.Count && simPlaying; s++)
+                {
+                    simStep = s;
+                    for (var k = 0; k <= 12 && simPlaying; k++)
+                    {
+                        simFraction = k / 12.0;
+                        StateHasChanged();
+                        await Task.Delay(50);
+                    }
+                    await Task.Delay(250);
+                }
+                if (simPlaying && plan.Failures.Count > 0)
+                {
+                    simStep = plan.Steps.Count;
+                    simFraction = 1;
+                }
+                simPlaying = false;
+                break;
+        }
+    }
+
+    private string ProfileTitle()
+    {
+        if (profile?.Current == null) return "PL = —";
+        return "PL = " + profile.Current.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) + " mm" + (profile.Solved == "" ? "" : "      " + profile.Solved);
+    }
+
+    private string ProfileStateClass()
+    {
+        var state = profile?.Status?.State ?? BendCheckState.NoInput;
+        return state == BendCheckState.Passed ? "state good" : state == BendCheckState.Blocked ? "state bad" : "state warn";
+    }
+
+    private IEnumerable<string> ProfileSummary()
+    {
+        if (profile == null) yield break;
+        if (profile.Current == null)
+        {
+            if (!string.IsNullOrEmpty(profile.Problem)) yield return profile.Problem;
+            yield break;
+        }
+        var setup = profile.Setup;
+        yield return "Matriits " + setup.Die.ToString().Trim() + " · Tempel " + setup.Punch.ToString().Trim() + " · " + setup.Material.Name + " " + BendWork.Fmt(setup.Thickness) + " mm · " + machine;
+        foreach (var note in profile.ProjectionNotes) yield return note;
+        if (!string.IsNullOrEmpty(profile.SimOrder)) yield return profile.SimOrder;
+        if (!string.IsNullOrEmpty(profile.Verdict?.Summary)) yield return profile.Verdict.Summary;
+        foreach (var problem in profile.Verdict?.Problems ?? new List<string>()) yield return "✖ " + problem;
+        foreach (var note in (profile.Verdict?.Notes ?? new List<string>()).Concat(profile.Current.Warnings)) yield return "⚠ " + note;
+    }
+
+    private IEnumerable<string> ProfileLines()
+    {
+        if (profile?.Current == null)
+        {
+            if (profile?.Problem != null) yield return profile.Problem;
+            yield break;
+        }
+        var current = profile.Current;
+        yield return "Mahaarvamine kokku " + current.Bends.Sum(b => b.Deduction).ToString("0.00", CultureInfo.CurrentCulture) + " mm (" + current.BendCount + " painet)" +
+                     (double.IsNaN(current.TonsPerMetre) ? "" : " · jõud ≈ " + current.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) + " t meetri kohta");
+        if (profile.UsesVerified) yield return "Tabeli järgi oleks pinnalaotus " + profile.TableFlat.ToString("0.00", CultureInfo.CurrentCulture) + " mm (kasutati kinnitatud PL-i).";
+        yield return "Välismõõdud: " + string.Join(" + ", current.OuterSegments.Select(BendWork.Fmt)) + " mm";
+        yield return "Painde jooned: " + string.Join("; ", current.BendLines.Select(x => x.ToString("0.00", CultureInfo.CurrentCulture))) + " mm";
+        if (profile.UnknownRow >= 0) yield return "Rida " + (profile.UnknownRow + 1) + ": " + profile.Solved + ", arvutatud kogupikkusest " + totalText.Trim() + " mm.";
+    }
+
+    private async Task CopyProtocol()
+    {
+        if (profile?.Protocol == null) return;
+        var text = string.Join("\t", BendProtocol.Headers) + "\n" + BendProtocol.ToText(profile.Protocol);
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+    }
+
+    private async Task DownloadProfileDxf()
+    {
+        if (stepShop?.Pattern != null)
+        {
+            await DownloadPatternDxf();
+            return;
+        }
+        try { await Download(ProfileWork.ExportDxf(profile, profileName, markings)); }
+        catch (Exception ex) { messages.Add("DXF-i ei saanud teha: " + ex.Message); }
+    }
+
+    private void OpenVerify()
+    {
+        if (profile?.Current == null) return;
+        verifyFlat = Math.Round(profile.Current.FlatLength, 2);
+        showVerify = true;
+    }
+
+    private async Task SaveVerify()
+    {
+        if (!(verifyFlat > 0))
+        {
+            messages.Add("Sisesta pinnalaotus, mis pingis sobis.");
+            return;
+        }
+        try
+        {
+            var notes = await ProfileWork.VerifyAsync(profile, verifyFlat, verifyWho, verifyNote);
+            messages.AddRange(notes);
+            if (notes.Count == 0) messages.Add("Kinnitus salvestati" + (UserData.Shared ? " ühisesse andmebaasi." : " (ainult selles brauseris: NAS-i andmebaasi ei leitud)."));
+            showVerify = false;
+            await RecomputeProfile();
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Kinnitust ei saanud salvestada: " + ex.Message);
+        }
+    }
+
+    // ---- Import ----
+
+    private async Task StartTray()
+    {
+        ClearImport();
+        (trayPrimary, trayCross) = TrayWork.Template();
+        inputMode = "tray";
+        importNote = "Karbi mall · välismõõdud. Karbi lõike-DXF-i jaoks ava nurgavabastustega DXF-laotus.";
+        if (view is "sketch" or "side" or "sim") view = "3d";
+        await RecomputeTray();
+    }
+
+    private async Task RecomputeTray()
+    {
+        tray = TrayWork.Compute(trayPrimary, trayCross, traySource, Setup(), pairedTray);
+        await JS.InvokeVoidAsync("lm.setMesh", "view3d", tray.Primary == null ? null : TrayWork.Mesh(tray));
+    }
+
+    private DxfSorter.StepImport.FlatPattern TrayPattern() => trayOriginal && pairedTray != null ? pairedTray.Original : trayOriginal && traySource != null ? traySource.OriginalPattern : tray?.Pattern;
+
+    private IEnumerable<string> TrayLines()
+    {
+        if (!string.IsNullOrEmpty(importNote)) yield return importNote;
+        if (tray == null) yield break;
+        if (tray.Primary == null)
+        {
+            if (tray.Problem != null) yield return tray.Problem;
+            yield break;
+        }
+        var setup = tray.Setup;
+        yield return "Matriits " + setup.Die.Name.Trim() + " · Tempel " + setup.Punch.Name.Trim() + " · " + setup.Material.Name + " " + BendWork.Fmt(setup.Thickness) + " mm · " + machine;
+        yield return "PL1 ja PL2 on karbi kahe ristlõike pinnalaotused.";
+        foreach (var problem in tray.Problems) yield return "✖ " + problem;
+        foreach (var note in tray.Notes) yield return "⚠ " + note;
+    }
+
+    private async Task OpenPaired(string dxf, string pdf)
+    {
+        var opened = TrayWork.OpenPaired(dxf, pdf);
+        pairedTray = opened.Paired;
+        traySource = null;
+        part = null;
+        result_Reset();
+        profileName = Path.GetFileNameWithoutExtension(dxf);
+        var data = Data;
+        var grade = data.Material(opened.Material ?? "");
+        string materialNote;
+        if (grade != null) materialNote = "PDF-i materjal " + grade.Name + ".";
+        else if (opened.Material == "Stainless Steel")
+        {
+            grade = material != null && material.Name.StartsWith("1.4", StringComparison.Ordinal) ? material : data.Material("1.4301");
+            materialNote = "PDF-is roostevaba teras. Kontrolli täpset marki.";
+        }
+        else materialNote = "PDF-ist ei tuvastatud täpset materjalimarki. Kontrolli materjali.";
+        if (grade != null) material = grade;
+        SelectThickness(opened.Paired.Sheet.Thickness);
+        trayPrimary = opened.Primary;
+        trayCross = opened.Cross;
+        inputMode = "tray";
+        trayOriginal = false;
+        if (view is "sketch" or "side" or "sim") view = "3d";
+        wantedRadius = BendWork.Fmt(opened.Paired.TargetRadius);
+        PickTools(opened.Paired.TargetRadius);
+        importNote = opened.Note + " " + materialNote;
+        await RecomputeTray();
+    }
+
+    private async Task DownloadBlankDxf()
+    {
+        if (blankPart == null) return;
+        try
+        {
+            var folder = WebApp.NewFolder("blank-out");
+            var file = blankPart.WriteCutDxf(folder, BendWork.SafeName(profileName));
+            await Download((Path.GetFileName(file), File.ReadAllBytes(file)));
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Lõike-DXF-i ei saanud teha: " + ex.Message);
+        }
+    }
+
+    private async Task DownloadTrayDxf()
+    {
+        if (tray?.Pattern == null) return;
+        try { await Download(TrayWork.Export(tray, profileName, markings)); }
+        catch (Exception ex) { messages.Add("Karbi DXF-i ei saanud teha: " + ex.Message); }
+    }
+
+    private void ClearImport()
+    {
+        pairedTray = null;
+        blankPart = null;
+        traySource = null;
+        tray = null;
+        imported = null;
+        importNote = "";
+        stepModel = null;
+        stepShop = null;
+        stepProblem = null;
+        pdfLayout = null;
+        pdfPending = null;
+    }
+
+    /// <summary>Joonisel ei olnud painutusmärkeid: proovi pinnalaotuse DXF-i, külgvaadet või ainult PDF-i (BendCheckForm.ImportDrawing).</summary>
+    private async Task<bool> TryOtherRoutes(List<string> saved, LoadedPart loaded)
+    {
+        var cads = saved.Where(f => WebApp.Ext(f) is ".dxf" or ".dwg").ToList();
+        var pdfs = saved.Where(f => WebApp.Ext(f) == ".pdf").ToList();
+        if (cads.Count == 1 && pdfs.Count == 1)
+        {
+            // DXF-laotus + PDF-i painutusjoonis, kus ei olnud DOWN/UP märkeid: karp (BendCheckForm.OpenPairedTray).
+            try
+            {
+                await OpenPaired(cads[0], pdfs[0]);
+                return true;
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is FormatException || ex is ArgumentException || ex is IndexOutOfRangeException)
+            {
+                messages.Add("DXF + PDF ei olnud ka karbi joonis: " + ex.Message);
+                return false;
+            }
+        }
+        if (cads.Count == 1)
+        {
+            var file = cads[0];
+            string flatProblem = null;
+            if (WebApp.Ext(file) == ".dxf")
+            {
+                try
+                {
+                    await UseImported(ImportWork.FromFlatDxf(file, Setup()));
+                    return true;
+                }
+                catch (InvalidDataException ex)
+                {
+                    flatProblem = ex.Message;
+                }
+            }
+            // Paindejoonteta laotus (CAD-i lehtmetalli eksport): kontuur ja avad jooniselt, painded tabelisse.
+            try
+            {
+                await UseImported(ImportWork.FromBlank(file));
+                return true;
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is NotSupportedException)
+            {
+                flatProblem = (flatProblem == null ? "" : flatProblem + " ") + ex.Message;
+            }
+            try
+            {
+                await UseImported(ImportWork.FromSide(file, flatProblem));
+                return true;
+            }
+            catch (InvalidDataException ex)
+            {
+                // Lahtilaotuse joonis ilma märgeteta jääb joonise teele (selle teated on allpool).
+                if (loaded.Blank == null) messages.Add(ex.Message);
+                return false;
+            }
+        }
+        if (cads.Count == 0 && pdfs.Count == 1)
+        {
+            pdfPending = pdfs[0];
+            messages.AddRange(loaded.Notes.Where(n => !n.StartsWith("Vali", StringComparison.Ordinal)).Distinct());
+            return true;
+        }
+        return false;
+    }
+
+    private async Task ReadPdf()
+    {
+        if (pdfPending == null) return;
+        messages.Clear();
+        var scale = 1.0;
+        if (!BendWork.TryNumber(pdfScale, out scale) || !(scale > 0))
+        {
+            messages.Add("Mõõtkava peab olema nullist suurem arv.");
+            return;
+        }
+        BendWork.TryNumber(pdfBendLength, out var length);
+        try
+        {
+            var result = ImportWork.FromPdf(pdfPending, Math.Max(1, pdfPage), scale, pdfView, length, Setup());
+            pdfPending = null;
+            await UseImported(result);
+        }
+        catch (Exception ex) when (ex is InvalidDataException || ex is ArgumentException || ex is IOException || ex is InvalidOperationException)
+        {
+            messages.Add(ex.Message);
+        }
+    }
+
+    private async Task OpenStep(string file)
+    {
+        try
+        {
+            var model = SheetMetalModel.Load(file);
+            StepPath = file;
+            rolledSteps = ImportWork.DefaultRolledSteps(model);
+            var result = ImportWork.FromStep(file, rolledSteps);
+            await UseImported(result);
+        }
+        catch (Exception ex) when (ex is SheetMetalException || ex is InvalidDataException || ex is FormatException || ex is NotSupportedException)
+        {
+            ClearImport();
+            messages.Add("Seda STEP-faili ei saa lehtmetallina lahti laotada: " + ex.Message);
+        }
+    }
+
+    private async Task ApplyStepProfile()
+    {
+        if (stepModel == null) return;
+        var keep = profileName;
+        var result = ImportWork.FromStep(StepPath, rolledSteps);
+        await UseImported(result);
+        profileName = keep;
+    }
+
+    private string StepPath = "";
+
+    /// <summary>Imporditud detail lehele: mõõdud tabelisse (profiil) või STEP-i üldine laotus / PDF-i kontuur.</summary>
+    private async Task UseImported(ImportedProfile result)
+    {
+        imported = result;
+        importNote = result.Note;
+        part = null;
+        result_Reset();
+        profileName = result.Name;
+        if (double.IsFinite(result.Thickness) && result.Thickness > 0) SelectThickness(result.Thickness);
+        if (result.InnerRadii.Count > 0)
+        {
+            wantedRadius = BendWork.Fmt(result.InnerRadii.First());
+            PickTools(result.InnerRadii.First());
+        }
+        if (result.StepModel != null)
+        {
+            stepModel = result.StepModel;
+            if (!result.StepIsProfile)
+            {
+                inputMode = "step";
+                view = "flat";
+                ComputeStepGeneral();
+                await JS.InvokeVoidAsync("lm.setMesh", "view3d", null);
+                return;
+            }
+        }
+        if (result.Layout != null)
+        {
+            pdfLayout = result.Layout;
+            inputMode = "layout";
+            view = "flat";
+            await JS.InvokeVoidAsync("lm.setMesh", "view3d", null);
+            return;
+        }
+        if (result.Blank != null)
+        {
+            blankPart = result.Blank;
+            innerMode = false;
+            totalText = "";
+            if (double.IsFinite(result.Width) && result.Width >= 1) partWidth = result.Width;
+            inputMode = "manual";
+            if (view is "sketch" or "protocol") view = "3d";
+            await RecomputeProfile();
+            return;
+        }
+        if (result.Tray != null)
+        {
+            traySource = result.Tray;
+            try
+            {
+                (trayPrimary, trayCross) = TrayWork.FromProfile(result.Tray, Setup());
+            }
+            catch (InvalidDataException ex)
+            {
+                messages.Add(ex.Message);
+                (trayPrimary, trayCross) = TrayWork.Template();
+            }
+            inputMode = "tray";
+            trayOriginal = false;
+            if (view is "sketch" or "side" or "sim") view = "3d";
+            importNote = "Karbi DXF-laotus: " + BendWork.Fmt(result.Tray.FlatLength) + " × " + BendWork.Fmt(result.Tray.Width) + " mm · algnurk 90° üles. Muuda nurki lahtrites Paine A ja Paine B." +
+                         (result.Tray.AssumedMillimeters ? " DXF-is puudus ühik, kasutatud on millimeetreid." : "");
+            await RecomputeTray();
+            return;
+        }
+        rows = result.Rows;
+        innerMode = false;
+        totalText = "";
+        if (double.IsFinite(result.Width) && result.Width >= 1) partWidth = result.Width;
+        inputMode = "manual";
+        if (view is "sketch" or "flat" or "protocol") view = "3d";
+        await RecomputeProfile();
+    }
+
+    private void result_Reset()
+    {
+        result = null;
+        flatSvg = "";
+    }
+
+    private void SelectThickness(double wanted)
+    {
+        var available = Thicknesses();
+        var match = available.FirstOrDefault(t => Math.Abs(t - wanted) < 0.001, double.NaN);
+        if (double.IsFinite(match)) thickness = match;
+        else messages.Add("Joonisel on paksus " + BendWork.Fmt(wanted) + " mm, aga materjali " + material?.Name + " tabelis seda ei ole: vali paksus käsitsi.");
+    }
+
+    private async Task OnChoice(ChangeEventArgs e)
+    {
+        if (imported == null || !int.TryParse(e.Value?.ToString(), out var index) || index < 0 || index >= imported.Choices.Count) return;
+        var choices = imported.Choices;
+        var chosen = ImportWork.FromDetected(choices[index], imported.Name, double.IsFinite(imported.Width) ? imported.Width : null);
+        chosen.Choices = choices;
+        await UseImported(chosen);
+    }
+
+    private void ComputeStepGeneral()
+    {
+        stepShop = null;
+        stepProblem = null;
+        var setup = Setup();
+        if (setup.Material == null || setup.Die == null || setup.Punch == null || !(setup.Thickness > 0))
+        {
+            stepProblem = "Vali materjal, paksus, matriits ja tempel.";
+            return;
+        }
+        if (!StepBending.MatchesThickness(stepModel, setup.Thickness))
+        {
+            stepProblem = "STEP-i lehe paksus on " + BendWork.Fmt(stepModel.Thickness) + " mm. Vali sama paksus.";
+            return;
+        }
+        try { stepShop = StepBending.ShopPattern(stepModel, setup, Workshop.Verified, ImportWork.Rolled(rolledSteps)); }
+        catch (Exception ex) { stepProblem = ex.Message; }
+    }
+
+    private FlatPattern Pattern() => inputMode == "layout" ? pdfLayout : stepShop?.Pattern;
+
+    private string PatternTitle()
+    {
+        var pattern = Pattern();
+        if (pattern == null) return "PL = —";
+        if (inputMode == "step" && stepShop != null && !double.IsNaN(stepShop.FlatLength))
+            return "PL = " + stepShop.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) + " mm   (laius " + stepShop.AlongLength.ToString("0.00", CultureInfo.CurrentCulture) + " mm)";
+        return (inputMode == "layout" ? "Laotus " : "Lahtilaotus ") + pattern.Width.ToString("0.00", CultureInfo.CurrentCulture) + " × " + pattern.Height.ToString("0.00", CultureInfo.CurrentCulture) + " mm";
+    }
+
+    private string PatternState()
+    {
+        if (inputMode == "layout") return double.IsFinite(thickness) && thickness > 0 ? "○ PDF-laotus — kontuur on ekspordiks valmis." : "Sisesta lehe paksus.";
+        if (stepShop == null) return stepProblem ?? "Sisend puudub";
+        if (!stepShop.CanBend) return "✖ Piirang ületatud";
+        return stepShop.MachineCheckComplete ? "✔ Pingi kontroll läbitud" : "⚠ Pingi kontroll osaline";
+    }
+
+    private IEnumerable<string> StepSummary()
+    {
+        var setup = Setup();
+        if (setup.Die != null && setup.Punch != null && setup.Material != null)
+            yield return "Matriits " + setup.Die.Name.Trim() + " · Tempel " + setup.Punch.Name.Trim() + " · " + setup.Material.Name + " " + BendWork.Fmt(setup.Thickness) + " mm · " + machine;
+        if (stepShop == null) yield break;
+        if (!double.IsNaN(stepShop.MaxTons)) yield return "Suurim paine ≈ " + stepShop.MaxTons.ToString("0.#", CultureInfo.CurrentCulture) + " t";
+        foreach (var problem in stepShop.Problems) yield return "✖ " + problem;
+        foreach (var note in stepShop.Notes) yield return "⚠ " + note;
+        if (inputMode == "step") yield return "STEP-i üldise lahtilaotuse korral 3D-vaadet ja kokkupõrke simulatsiooni ei ole (simulatsioon töötab profiildetailil).";
+    }
+
+    private IEnumerable<string> StepProtocol()
+    {
+        if (!string.IsNullOrEmpty(importNote)) yield return importNote;
+        if (stepShop == null) yield break;
+        yield return "";
+        for (var i = 0; i < stepShop.Bends.Count; i++)
+        {
+            var bend = stepShop.Bends[i];
+            yield return "Paine " + (i + 1) + " · " + BendWork.Fmt(bend.Angle) + "° " + (bend.Up ? "üles" : "alla") + " · R" + BendWork.Fmt(bend.Radius) +
+                         " · pikkus " + bend.Length.ToString("0.#", CultureInfo.CurrentCulture) + " mm" +
+                         (bend.Steps > 1 ? " · " + bend.Steps + " sammu à " + BendWork.Fmt(bend.Angle / bend.Steps) + "°" : "") +
+                         " · mahaarv. " + bend.Deduction.ToString("0.00", CultureInfo.CurrentCulture) + " (" + bend.Source + ")" +
+                         (double.IsNaN(bend.RequiredTons) ? "" : " · ≈ " + bend.RequiredTons.ToString("0", CultureInfo.CurrentCulture) + " t");
+        }
+        foreach (var problem in stepShop.Problems) yield return "✖ " + problem;
+        foreach (var note in stepShop.Notes) yield return "⚠ " + note;
+    }
+
+    private async Task DownloadPatternDxf()
+    {
+        var pattern = Pattern();
+        if (pattern == null) return;
+        try
+        {
+            if (inputMode == "layout")
+            {
+                if (!(thickness > 0))
+                {
+                    messages.Add("Sisesta lehe paksus.");
+                    return;
+                }
+                pattern.Thickness = thickness;
+            }
+            var folder = WebApp.NewFolder("pattern-out");
+            var file = StepFlatExport.Export(pattern, folder, BendWork.SafeName(profileName), markings);
+            await Download((Path.GetFileName(file), File.ReadAllBytes(file)));
+        }
+        catch (Exception ex)
+        {
+            messages.Add("DXF-i ei saanud teha: " + ex.Message);
+        }
+    }
+
+    // ---- Joonistamine (BendSketchCanvas) ----
+
+    private double SegmentLength(int index)
+    {
+        var a = sketchPoints[index];
+        var b = sketchPoints[index + 1];
+        return Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
+    }
+
+    private double Heading(int index)
+    {
+        var a = sketchPoints[index];
+        var b = sketchPoints[index + 1];
+        return Math.Atan2(b.Y - a.Y, b.X - a.X) * 180 / Math.PI;
+    }
+
+    private double Turn(int index)
+    {
+        var turn = Heading(index) - Heading(index - 1);
+        while (turn > 180) turn -= 360;
+        while (turn <= -180) turn += 360;
+        return turn;
+    }
+
+    /// <summary>Punktid uuesti pikkustest ja suundadest (ääre mõõdu või pöörde muutmisel liiguvad järgmised punktid kaasa).</summary>
+    private void Rebuild(List<double> lengths, List<double> headings)
+    {
+        var start = sketchPoints[0];
+        sketchPoints.Clear();
+        sketchPoints.Add(start);
+        for (var i = 0; i < lengths.Count; i++)
+        {
+            var last = sketchPoints[^1];
+            var radians = headings[i] * Math.PI / 180;
+            sketchPoints.Add((last.X + lengths[i] * Math.Cos(radians), last.Y + lengths[i] * Math.Sin(radians)));
+        }
+    }
+
+    private void SetSegmentLength(int index, object value)
+    {
+        if (!BendWork.TryNumber(value, out var length) || !(length > 0)) return;
+        var lengths = Enumerable.Range(0, sketchPoints.Count - 1).Select(SegmentLength).ToList();
+        var headings = Enumerable.Range(0, sketchPoints.Count - 1).Select(Heading).ToList();
+        lengths[index] = length;
+        Rebuild(lengths, headings);
+    }
+
+    private void SetTurn(int index, object value)
+    {
+        if (!BendWork.TryNumber(value, out var turn) || Math.Abs(turn) >= 180) return;
+        var lengths = Enumerable.Range(0, sketchPoints.Count - 1).Select(SegmentLength).ToList();
+        var headings = Enumerable.Range(0, sketchPoints.Count - 1).Select(Heading).ToList();
+        var delta = headings[index - 1] + turn - headings[index];
+        for (var i = index; i < headings.Count; i++) headings[i] += delta;
+        Rebuild(lengths, headings);
+    }
+
+    private (double X, double Y) Snapped(double x, double y)
+    {
+        if (sketchPoints.Count == 0) return sketchSnap ? (Math.Round(x / 5) * 5, Math.Round(y / 5) * 5) : (x, y);
+        if (!sketchSnap) return (x, y);
+        var last = sketchPoints[^1];
+        var dx = x - last.X;
+        var dy = y - last.Y;
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        var angle = Math.Round(Math.Atan2(dy, dx) * 180 / Math.PI / 15) * 15 * Math.PI / 180;
+        var snappedLength = Math.Max(5, Math.Round(length / 5) * 5);
+        return (last.X + snappedLength * Math.Cos(angle), last.Y + snappedLength * Math.Sin(angle));
+    }
+
+    private async Task<(double X, double Y)?> SketchPoint(MouseEventArgs e)
+    {
+        var point = await JS.InvokeAsync<double[]>("lm.svgPoint", "sketch", e.ClientX, e.ClientY);
+        if (point == null || point.Length < 2) return null;
+        // SVG-i y on alla; profiil on matemaatilises teljestikus (+Y üles) nagu BendSketch.
+        return Snapped(point[0], -point[1]);
+    }
+
+    private async Task SketchClick(MouseEventArgs e)
+    {
+        var point = await SketchPoint(e);
+        if (point == null) return;
+        if (sketchPoints.Count > 0)
+        {
+            var last = sketchPoints[^1];
+            if (Math.Sqrt((point.Value.X - last.X) * (point.Value.X - last.X) + (point.Value.Y - last.Y) * (point.Value.Y - last.Y)) < 1) return;
+        }
+        sketchPoints.Add(point.Value);
+    }
+
+    private async Task SketchMove(MouseEventArgs e)
+    {
+        if (sketchPoints.Count == 0) return;
+        sketchHover = await SketchPoint(e);
+    }
+
+    private void SketchUndo()
+    {
+        if (sketchPoints.Count > 0) sketchPoints.RemoveAt(sketchPoints.Count - 1);
+    }
+
+    private void SketchClear()
+    {
+        sketchPoints.Clear();
+        sketchHover = null;
+    }
+
+    private async Task SketchFinish()
+    {
+        var flanges = BendSketch.ToFlanges(sketchPoints.Select(p => new SimPoint(p.X, p.Y)).ToList(), 0.01, 0.01);
+        if (flanges.Count < 2)
+        {
+            messages.Add("Joonista vähemalt kaks äärt (kolm punkti).");
+            return;
+        }
+        rows = ProfileWork.RowsFrom(flanges);
+        inputMode = "manual";
+        view = "3d";
+        await RecomputeProfile();
+    }
+
+    private string SketchSvg()
+    {
+        static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        var sb = new System.Text.StringBuilder();
+        for (var x = -40; x <= 480; x += 10)
+            sb.Append($"<line x1=\"{x}\" y1=\"-260\" x2=\"{x}\" y2=\"60\" stroke=\"{(x % 50 == 0 ? "#d5dde5" : "#eef2f6")}\" stroke-width=\"0.4\"/>");
+        for (var y = -260; y <= 60; y += 10)
+            sb.Append($"<line x1=\"-40\" y1=\"{y}\" x2=\"480\" y2=\"{y}\" stroke=\"{(y % 50 == 0 ? "#d5dde5" : "#eef2f6")}\" stroke-width=\"0.4\"/>");
+        if (sketchPoints.Count > 1)
+        {
+            sb.Append("<polyline fill=\"none\" stroke=\"#0f2a44\" stroke-width=\"2\" stroke-linejoin=\"round\" points=\"");
+            sb.Append(string.Join(" ", sketchPoints.Select(p => N(p.X) + "," + N(-p.Y))));
+            sb.Append("\"/>");
+            for (var i = 0; i < sketchPoints.Count - 1; i++)
+            {
+                var a = sketchPoints[i];
+                var b = sketchPoints[i + 1];
+                sb.Append($"<text x=\"{N((a.X + b.X) / 2)}\" y=\"{N(-(a.Y + b.Y) / 2 - 4)}\" font-size=\"9\" text-anchor=\"middle\" fill=\"#0e7490\">{N(SegmentLength(i))}</text>");
+            }
+        }
+        foreach (var p in sketchPoints) sb.Append($"<circle cx=\"{N(p.X)}\" cy=\"{N(-p.Y)}\" r=\"2.5\" fill=\"#0e7490\"/>");
+        if (sketchHover.HasValue && sketchPoints.Count > 0)
+        {
+            var last = sketchPoints[^1];
+            var h = sketchHover.Value;
+            var length = Math.Sqrt((h.X - last.X) * (h.X - last.X) + (h.Y - last.Y) * (h.Y - last.Y));
+            sb.Append($"<line x1=\"{N(last.X)}\" y1=\"{N(-last.Y)}\" x2=\"{N(h.X)}\" y2=\"{N(-h.Y)}\" stroke=\"#0e7490\" stroke-width=\"1.5\" stroke-dasharray=\"4 3\"/>");
+            sb.Append($"<text x=\"{N(h.X + 6)}\" y=\"{N(-h.Y - 6)}\" font-size=\"9\" fill=\"#0e7490\">{N(length)} mm</text>");
+        }
+        if (sketchPoints.Count == 0)
+            sb.Append("<text x=\"220\" y=\"-100\" font-size=\"12\" text-anchor=\"middle\" fill=\"#8693a0\">Klõpsa esimene punkt</text>");
+        return sb.ToString();
+    }
+
 
     private IEnumerable<string> MachineNames()
     {
@@ -244,6 +1676,8 @@
     private async Task OnFiles(InputFileChangeEventArgs e)
     {
         messages.Clear();
+        inputMode = "drawing";
+        if (view == "sketch" || view == "side") view = "3d";
         busy = true;
         busyText = "Loen joonist…";
         StateHasChanged();
@@ -266,7 +1700,15 @@
             busyText = "Leian painded ja lahtilaotuse…";
             StateHasChanged();
             await Task.Delay(20);
+            ClearImport();
+            var stepFile = saved.FirstOrDefault(ImportWork.IsStep);
+            if (stepFile != null)
+            {
+                await OpenStep(stepFile);
+                return;
+            }
             var loaded = BendWork.Read(saved);
+            if ((loaded.Blank == null || loaded.Marks.Count == 0) && await TryOtherRoutes(saved, loaded)) return;
             messages.AddRange(loaded.Notes.Distinct());
             if (loaded.Blank == null || loaded.Marks.Count == 0)
             {
@@ -296,10 +1738,10 @@
     {
         var facts = part.Facts;
         var wanted = facts != null && facts.Thickness > 0 ? facts.Thickness : thickness;
-        var match = DrawingMaterial.Recognize(part.DrawingText, data, wanted);
-        if (match != null && !string.IsNullOrEmpty(match.Name) && data.Material(match.Name) != null)
+        var match = DrawingMaterial.Recognize(part.DrawingText, Data, wanted);
+        if (match != null && !string.IsNullOrEmpty(match.Name) && Data.Material(match.Name) != null)
         {
-            material = data.Material(match.Name);
+            material = Data.Material(match.Name);
             messages.Add("Materjal joonise järgi: " + match.Token + " → " + material.Name + ".");
         }
         else if (match != null && !string.IsNullOrEmpty(match.Note))
@@ -325,7 +1767,7 @@
             toolNote = "";
             return;
         }
-        var choice = BendWork.ChooseTools(data, Setup(), target);
+        var choice = BendWork.ChooseTools(Data, Setup(), target);
         if (choice == null)
         {
             toolNote = "Siseraadiusele " + BendWork.Fmt(target) + " mm ei leitud selle materjali, paksuse ja pingiga sobivat paari; tööriistad jäid samaks.";
@@ -381,6 +1823,7 @@
     private async Task OnMachine(ChangeEventArgs e)
     {
         machine = e.Value?.ToString() ?? PressBrakeMachine.Xpert320Name;
+        KeepSelections();
         RepickTools();
         await Recompute();
     }
@@ -393,7 +1836,7 @@
 
     private async Task OnMaterial(ChangeEventArgs e)
     {
-        material = data.Material(e.Value?.ToString() ?? "") ?? material;
+        material = Data.Material(e.Value?.ToString() ?? "") ?? material;
         var available = Thicknesses();
         if (available.Count > 0 && !available.Any(t => Math.Abs(t - thickness) < 0.001))
             thickness = available.OrderBy(t => Math.Abs(t - thickness)).First();
@@ -410,20 +1853,36 @@
 
     private async Task OnDie(ChangeEventArgs e)
     {
-        die = data.Dies.FirstOrDefault(d => d.Name == e.Value?.ToString()) ?? die;
+        die = Data.Dies.FirstOrDefault(d => d.Name == e.Value?.ToString()) ?? die;
         toolNote = "Matriits valitud käsitsi.";
         await Recompute();
     }
 
     private async Task OnPunch(ChangeEventArgs e)
     {
-        punch = data.Punches.FirstOrDefault(p => p.Name == e.Value?.ToString()) ?? punch;
+        punch = Data.Punches.FirstOrDefault(p => p.Name == e.Value?.ToString()) ?? punch;
         toolNote = "Tempel valitud käsitsi.";
         await Recompute();
     }
 
     private async Task Recompute()
     {
+        if (IsProfile)
+        {
+            await RecomputeProfile();
+            return;
+        }
+        if (inputMode == "step")
+        {
+            ComputeStepGeneral();
+            return;
+        }
+        if (inputMode == "layout") return;
+        if (inputMode == "tray")
+        {
+            await RecomputeTray();
+            return;
+        }
         if (part?.Blank == null) return;
         busy = true;
         busyText = "Arvutan…";
@@ -454,8 +1913,9 @@
     {
         var leavingSim = view == "sim" && name != "sim";
         view = name;
-        if (leavingSim) await JS.InvokeVoidAsync("lm.showModel", "view3d");
-        if (name == "sim") await LoadSimulation();
+        if (leavingSim && !IsProfile) await JS.InvokeVoidAsync("lm.showModel", "view3d");
+        if (name == "sim" && !IsProfile) await LoadSimulation();
+        if (name == "3d" && IsProfile) await JS.InvokeVoidAsync("lm.showModel", "view3d");
     }
 
     private async Task LoadSimulation()

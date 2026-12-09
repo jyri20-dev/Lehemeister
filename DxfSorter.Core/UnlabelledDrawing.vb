@@ -92,10 +92,11 @@ Public Partial Class Drawing
         For index = 0 To outers.Count - 1
             Dim c = outers(index)
             Dim p As New Part With {.IsUnlabelled = True, .Status = Part.ConfirmStatus}
-            p.Name = If(outers.Count = 1, baseName, baseName & "_" & (index + 1).ToString(CultureInfo.InvariantCulture).PadLeft(width, "0"c))
+            p.Name = SuggestedName(baseName, If(outers.Count = 1, "", "_" & (index + 1).ToString(CultureInfo.InvariantCulture).PadLeft(width, "0"c)))
             p.Quantity = If(meta.Quantity.HasValue, meta.Quantity.Value, 1)
             p.Thickness = meta.Thickness
             p.Note = "silt puudub: nimi" & If(meta.Thickness IsNot Nothing, ", paksus", "") & If(meta.Quantity.HasValue, ", kogus", "") & " failinimest"
+            If baseName.Length + If(outers.Count = 1, 0, width + 1) > MaxPartNameLength Then p.Note &= " (failinimi lühendati " & MaxPartNameLength.ToString(CultureInfo.InvariantCulture) & " märgini, muuda vajadusel)"
             Dim memberGroups = linker.Members(c, MaxInsideUnlabelled)
             If memberGroups Is Nothing Then
                 p.Status = "Kontuuri sees on üle " & MaxInsideUnlabelled.ToString(CultureInfo.InvariantCulture) & " objekti (leht või raam?)"
@@ -152,6 +153,18 @@ Public Partial Class Drawing
 
     ' Operaator kinnitab sildita detaili (või muudab siltidega detaili paksust/kogust): nimi failinime reeglitega, kogus > 0, paksus
     ' positiivne arv või tühi (kaust "Paksuseta"). Edu korral on olek "Valmis"; vea korral jääb detail muutmata ja Message ütleb põhjuse.
+    ' Sildita detaili soovitatud nimi: failinimi + järjenumber. Pikk failinimi lühendatakse soovituses MaxPartNameLength märgini
+    ' (märkus Note-is), et operaator saaks detaili kohe kinnitada; operaatori sisestatud nime ei lühendata.
+    Friend Shared Function SuggestedName(baseName As String, suffix As String) As String
+        Dim room = MaxPartNameLength - suffix.Length
+        Dim stem = If(baseName, "").Trim()
+        If stem.Length > room Then stem = stem.Substring(0, Math.Max(1, room)).TrimEnd("_"c, "-"c, "."c, " "c)
+        If stem = "" Then stem = "D"
+        Dim name = stem & suffix
+        If ReservedNamePattern.IsMatch(name) Then name = "D_" & name
+        Return If(name.Length > MaxPartNameLength, name.Substring(name.Length - MaxPartNameLength), name)
+    End Function
+
     Public Function ConfirmPart(part As Part, name As String, quantity As Integer, thickness As String) As ContourChoiceResult
         If part Is Nothing OrElse Not Parts.Contains(part) Then Return New ContourChoiceResult(False, "Detaili ei leitud sellest joonisest.")
         If Not (part.IsUnlabelled OrElse part.IsReady) Then Return New ContourChoiceResult(False, "Detaili olek ei luba kinnitada: " & part.Status)

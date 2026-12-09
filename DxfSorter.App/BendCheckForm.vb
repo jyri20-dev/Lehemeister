@@ -2209,8 +2209,14 @@ Partial Friend Class BendCheckForm
         detailLabel.Text = String.Join(Environment.NewLine, lines)
         warningLabel.Text = String.Join(Environment.NewLine, stepShop.Problems.Select(Function(w) "✖ " & w).Concat(stepShop.Notes.Select(Function(w) "⚠ " & w)))
         ShowRowResults(Nothing)
-        canvas3D.SetEmptyMessage("STEP-i üldise lahtilaotuse korral 3D-vaadet ei ole. Tulemus on all: tööriistad, PL ja painded.")
-        canvas3D.Display(Nothing)
+        If bentPreview IsNot Nothing Then
+            ' Pinnalaotuse joonisest painutatud detail: 3D-vaade tuleb painutatud võrgust (BendCheckForm.DrawingFlat).
+            canvas3D.SetEmptyMessage(Nothing)
+            canvas3D.Display(bentPreview)
+        Else
+            canvas3D.SetEmptyMessage("STEP-i üldise lahtilaotuse korral 3D-vaadet ei ole. Tulemus on all: tööriistad, PL ja painded.")
+            canvas3D.Display(Nothing)
+        End If
         canvas3D.SetLabels(Nothing, Nothing)
         flatCanvas.DisplayPattern(pattern, rowForLine:=Function(bendLine) stepShop.Bends.FindIndex(Function(bend) bend.Index = bendLine.BendIndex))
         flatCanvas.MarkHoles(stepShop.HoleIssues.Select(Function(issue) issue.HoleIndex))

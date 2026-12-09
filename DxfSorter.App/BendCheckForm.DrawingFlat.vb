@@ -15,6 +15,9 @@ Partial Friend Class BendCheckForm
     Private ReadOnly flatDrawingButton As New Button With {.Text = "Tee pinnalaotus…", .AutoSize = True}
     Private lastFlatMarks As List(Of DrawingBendMark)
     Private lastFlatThickness As Double
+    ' Laotus, millest painded tehti (loadedBlank kaob, kui Painutus läheb STEP-režiimi) ja painutatud detaili 3D-vaade STEP-režiimis.
+    Private lastFlatBlank As FlatBlank
+    Private bentPreview As List(Of MeshQuad)
 
     Private Sub OpenFlatDrawing()
         Dim fileName As String
@@ -35,6 +38,8 @@ Partial Friend Class BendCheckForm
     ''' <summary>Tavalisest avamisest ("Ava joonis…"): kui PDF-is (või DXF/DWG kõrval olevas sama nimega PDF-is) on paindemärked
     ''' DOWN/UP nurk R, tehakse pinnalaotus ja painete kontroll automaatselt. False = märkeid ei ole, avamine jätkub vanaviisi.</summary>
     Private Function TryAutoFlatDrawing(fileName As String) As Boolean
+        ' Uus fail: eelmise pinnalaotuse 3D-vaade ei kehti enam (ka STEP-i puhul).
+        bentPreview = Nothing
         Dim extension = Path.GetExtension(fileName).ToLowerInvariant()
         If extension <> ".pdf" AndAlso extension <> ".dxf" AndAlso extension <> ".dwg" Then Return False
         Dim pdf = If(extension = ".pdf", fileName, DrawingMaterial.CompanionPdf(fileName))
@@ -64,6 +69,9 @@ Partial Friend Class BendCheckForm
     End Function
 
     Private Sub RunFlatDrawing(fileName As String)
+        bentPreview = Nothing
+        lastFlatBlank = Nothing
+        lastFlatMarks = Nothing
         Dim isPdf = Path.GetExtension(fileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
         Dim pdf = If(isPdf, fileName, DrawingMaterial.CompanionPdf(fileName))
         ' Sama nimega DXF eelistatakse (DWG on sageli joonisleht); kui kõrval CAD-faili ei ole, kasutatakse valitud faili.
@@ -167,6 +175,7 @@ Partial Friend Class BendCheckForm
         Dim result = DrawingBendCheck.Check(marks, setup, verified)
         lastFlatMarks = If(mapped, marks, Nothing)
         lastFlatThickness = setup.Thickness
+        lastFlatBlank = If(mapped, blank, Nothing)
 
         Dim lines As New List(Of String)
         lines.Add("Fail: " & Path.GetFileName(pdf) & If(cad IsNot Nothing, " + " & Path.GetFileName(cad), " (DXF/DWG-i ei ole)"))
@@ -192,6 +201,8 @@ Partial Friend Class BendCheckForm
         lines.Add("Simulatsiooni ei tehtud. Märge DOWN/UP ja nurk on loetud PDF-ist, kontrolli need joonisega.")
 
         Diagnostics.EventInfo("Pinnalaotus: painete kontroll", String.Join(Environment.NewLine, lines), fileName)
+        ' Painutatud detail Painutuse põhiaknasse (STEP-režiim: PL töökoja mahaarvamistega, tööriistad, 3D ja lahtilaotus).
+        If lastFlatMarks IsNot Nothing Then OpenBentInBending()
         ShowFlatDrawingResult(String.Join(Environment.NewLine, lines))
     End Sub
 
@@ -223,16 +234,16 @@ Partial Friend Class BendCheckForm
         Dim box As New TextBox With {.Multiline = True, .ReadOnly = True, .ScrollBars = ScrollBars.Both, .WordWrap = False,
                                       .Dock = DockStyle.Fill, .Font = New Font("Consolas", 10), .Text = report}
         window.Controls.Add(box)
-        If loadedBlank IsNot Nothing Then
+        If lastFlatBlank IsNot Nothing OrElse loadedBlank IsNot Nothing Then
             Dim buttons As New FlowLayoutPanel With {.Dock = DockStyle.Bottom, .Height = 44, .FlowDirection = FlowDirection.LeftToRight}
             Dim save As New Button With {.Text = "Salvesta lõike-DXF (laserile)", .AutoSize = True}
-            AddHandler save.Click, Sub() ExportBlank()
+            AddHandler save.Click, Sub() ExportFlatCut()
             buttons.Controls.Add(save)
             If lastFlatMarks IsNot Nothing Then
                 Dim model As New Button With {.Text = "Salvesta 3D mudel (STEP, STL, DXF)", .AutoSize = True}
                 AddHandler model.Click, Sub() ExportBentModel()
                 buttons.Controls.Add(model)
-                Dim openBent As New Button With {.Text = "Ava Painutuses (3D: PL, tööriistad, lõike-DXF)", .AutoSize = True}
+                Dim openBent As New Button With {.Text = "Ava uuesti Painutuses (3D, PL, tööriistad)", .AutoSize = True}
                 AddHandler openBent.Click, Sub()
                                                If OpenBentInBending() Then window.Close()
                                            End Sub
@@ -247,7 +258,7 @@ Partial Friend Class BendCheckForm
     ''' <summary>Voldib lahtilaotuse joonise nurkade järgi ja salvestab 3D mudeli (STEP, STL ja 3D DXF).</summary>
     Private Sub ExportBentModel()
         Try
-            If loadedBlank Is Nothing OrElse lastFlatMarks Is Nothing OrElse Not (lastFlatThickness > 0) Then Return
+            If lastFlatBlank Is Nothing OrElse lastFlatMarks Is Nothing OrElse Not (lastFlatThickness > 0) Then Return
             Dim folder As String
             Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust 3D mudeli jaoks", .UseDescriptionForTitle = True}
                 If lastFolder IsNot Nothing Then dialog.SelectedPath = lastFolder
@@ -256,7 +267,7 @@ Partial Friend Class BendCheckForm
             End Using
             lastFolder = folder
             Using operation = Diagnostics.BeginOperation("Pinnalaotus: 3D mudel", "Kaust=" & folder)
-                Dim mesh = BentModelBuilder.Build(loadedBlank.Contour, loadedBlank.Holes, lastFlatMarks, lastFlatThickness)
+                Dim mesh = BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness)
                 Dim rawName = If(String.IsNullOrWhiteSpace(nameBox.Text), "detail", nameBox.Text.Trim())
                 Dim baseName = String.Join("_", rawName.Split(Path.GetInvalidFileNameChars())) & "_painutatud"
                 Dim stepFile = Path.Combine(folder, baseName & ".step")
@@ -267,7 +278,7 @@ Partial Friend Class BendCheckForm
                 Next
                 Dim stepNote As String
                 Try
-                    Dim faceCount = BentSolidStep.Write(stepFile, baseName, loadedBlank.Contour, loadedBlank.Holes, lastFlatMarks, lastFlatThickness)
+                    Dim faceCount = BentSolidStep.Write(stepFile, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness)
                     stepNote = "STEP: tahkis, " & faceCount.ToString(CultureInfo.CurrentCulture) & " tahku."
                 Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException
                     stepNote = "STEP-i ei tehtud: " & ex.Message
@@ -291,21 +302,64 @@ Partial Friend Class BendCheckForm
     ''' lahtilaotus töökoja mahaarvamistega (PL), tööriistad, pingi kontroll ja lõike-DXF painde joontega.</summary>
     Private Function OpenBentInBending() As Boolean
         Try
-            If loadedBlank Is Nothing OrElse lastFlatMarks Is Nothing OrElse Not (lastFlatThickness > 0) Then Return False
+            If lastFlatBlank Is Nothing OrElse lastFlatMarks Is Nothing OrElse Not (lastFlatThickness > 0) Then Return False
             Dim rawName = If(String.IsNullOrWhiteSpace(nameBox.Text), "detail", nameBox.Text.Trim())
             Dim baseName = String.Join("_", rawName.Split(Path.GetInvalidFileNameChars()))
             Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "painutatud")
             Directory.CreateDirectory(folder)
             Dim stepFile = Path.Combine(folder, baseName & ".step")
             Using operation = Diagnostics.BeginOperation("Pinnalaotus: ava Painutuses", "STEP=" & stepFile)
-                Dim faceCount = BentSolidStep.Write(stepFile, baseName, loadedBlank.Contour, loadedBlank.Holes, lastFlatMarks, lastFlatThickness)
+                Dim faceCount = BentSolidStep.Write(stepFile, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness)
                 operation.Complete("Tahke " & faceCount.ToString(CultureInfo.InvariantCulture))
             End Using
+            Try
+                bentPreview = PreviewQuads(BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness))
+            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException
+                bentPreview = Nothing
+                Diagnostics.EventInfo("Pinnalaotus: 3D-vaadet ei tehtud", ex.Message, stepFile)
+            End Try
             LoadStep(stepFile)
+            ShowView("3d", view3dButton)
             Return True
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Painutatud mudeli avamine Painutuses", ex, lastFolder)
             Return False
         End Try
     End Function
+
+    ''' <summary>Painutatud võrk 3D-vaatele: lehe tasapind horisontaalseks (Y üles), iga kolmnurk nelinurgana (viimane tipp korduv).</summary>
+    Private Shared Function PreviewQuads(mesh As BentMesh) As List(Of MeshQuad)
+        Dim quads As New List(Of MeshQuad)
+        Dim toView = Function(v As Double()) New Vec3(v(0), v(2), -v(1))
+        For Each tri In mesh.Triangles
+            Dim a = toView(mesh.Vertices(tri(0))), b = toView(mesh.Vertices(tri(1))), c = toView(mesh.Vertices(tri(2)))
+            Dim ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z, vx = c.X - a.X, vy = c.Y - a.Y, vz = c.Z - a.Z
+            Dim nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+            Dim length = Math.Sqrt(nx * nx + ny * ny + nz * nz)
+            If length < 0.000000000001 Then Continue For
+            quads.Add(New MeshQuad With {.Corners = New Vec3() {a, b, c, c}, .Normal = New Vec3(nx / length, ny / length, nz / length)})
+        Next
+        Return quads
+    End Function
+
+    ''' <summary>Salvestab joonise laotuse puhta lõike-DXF-ina (kontuur ja avad), nagu Lõike-DXF lahtilaotuse režiimis.</summary>
+    Private Sub ExportFlatCut()
+        Dim blank = If(lastFlatBlank, loadedBlank)
+        If blank Is Nothing Then Return
+        Try
+            Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust lõike-DXF-i jaoks", .UseDescriptionForTitle = True}
+                If lastFolder IsNot Nothing Then dialog.SelectedPath = lastFolder
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                lastFolder = dialog.SelectedPath
+            End Using
+            Using operation = Diagnostics.BeginOperation("Pinnalaotus: lõike-DXF", "Kaust=" & lastFolder)
+                Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), "loige", nameBox.Text)
+                Dim written = blank.WriteCutDxf(lastFolder, baseName)
+                operation.Complete("Fail=" & written & Environment.NewLine & blank.Describe())
+                MessageBox.Show(Me, "Salvestatud: " & written, "Lõike-DXF", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            End Using
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.ShowError(Me, "Lõike-DXF-i salvestamine", ex, lastFolder)
+        End Try
+    End Sub
 End Class

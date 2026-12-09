@@ -95,8 +95,29 @@ Namespace Bending
                 Dim asMText = TryCast(item.Annotation, Entities.MText)
                 If asMText IsNot Nothing Then parts.AppendLine(asMText.PlainText())
             Next
+            ' CAD-i joonislehel (nt SolidWorksi DWG) on vaated plokkidena: märge t=8 ja tükiloend on ploki sees.
+            For Each item In document.Entities.Inserts
+                AppendBlockTexts(item, parts, 0)
+            Next
             Return parts.ToString()
         End Function
+
+        Private Shared Sub AppendBlockTexts(insert As Entities.Insert, parts As StringBuilder, depth As Integer)
+            If insert Is Nothing OrElse depth > 8 Then Return
+            For Each entity In insert.Explode()
+                Dim asText = TryCast(entity, Entities.Text)
+                If asText IsNot Nothing Then parts.AppendLine(asText.Value) : Continue For
+                Dim asMText = TryCast(entity, Entities.MText)
+                If asMText IsNot Nothing Then parts.AppendLine(asMText.PlainText()) : Continue For
+                Dim nested = TryCast(entity, Entities.Insert)
+                If nested IsNot Nothing Then AppendBlockTexts(nested, parts, depth + 1)
+            Next
+            ' Ploki atribuudid (tükiloendi lahtrid on sageli atribuudid).
+            For Each attribute In insert.Attributes
+                Dim value = Convert.ToString(attribute.Value, CultureInfo.InvariantCulture)
+                If Not String.IsNullOrWhiteSpace(value) Then parts.AppendLine(value)
+            Next
+        End Sub
 
         ''' <summary>Loeb joonise andmed tekstist. Tekst võib olla PDF-i sõnad, DXF-i tekstid või mõlemad koos.</summary>
         Public Shared Function FromText(text As String) As DrawingFacts

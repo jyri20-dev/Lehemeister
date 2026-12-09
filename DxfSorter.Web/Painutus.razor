@@ -320,6 +320,8 @@
             thickness = available.First(t => Math.Abs(t - wanted) < 0.001);
         else if (facts != null && facts.Thickness > 0)
             messages.Add("Joonisel on paksus " + BendWork.Fmt(facts.Thickness) + " mm, aga materjali " + material?.Name + " tabelis seda ei ole.");
+        if (facts == null || !(facts.Thickness > 0))
+            messages.Add("Joonisel ei leitud paksust (t=… või PL-rida): vali paksus käsitsi, tööriistad valitakse siis uuesti.");
         var radius = BendWork.DrawingRadius(part.Marks);
         wantedRadius = BendWork.Fmt(radius);
         PickTools(radius);
@@ -388,7 +390,14 @@
     private async Task OnMachine(ChangeEventArgs e)
     {
         machine = e.Value?.ToString() ?? PressBrakeMachine.Xpert320Name;
+        RepickTools();
         await Recompute();
+    }
+
+    /// <summary>Pingi, materjali või paksuse muutmisel valitakse soovitud siseraadiusele tööriistad uuesti (nagu avamisel).</summary>
+    private void RepickTools()
+    {
+        if (part?.Blank != null && BendWork.TryNumber(wantedRadius, out var target) && target > 0) PickTools(target);
     }
 
     private async Task OnMaterial(ChangeEventArgs e)
@@ -397,24 +406,28 @@
         var available = Thicknesses();
         if (available.Count > 0 && !available.Any(t => Math.Abs(t - thickness) < 0.001))
             thickness = available.OrderBy(t => Math.Abs(t - thickness)).First();
+        RepickTools();
         await Recompute();
     }
 
     private async Task OnThickness(ChangeEventArgs e)
     {
         if (BendWork.TryNumber(e.Value, out var number)) thickness = number;
+        RepickTools();
         await Recompute();
     }
 
     private async Task OnDie(ChangeEventArgs e)
     {
         die = data.Dies.FirstOrDefault(d => d.Name == e.Value?.ToString()) ?? die;
+        toolNote = "Matriits valitud käsitsi.";
         await Recompute();
     }
 
     private async Task OnPunch(ChangeEventArgs e)
     {
         punch = data.Punches.FirstOrDefault(p => p.Name == e.Value?.ToString()) ?? punch;
+        toolNote = "Tempel valitud käsitsi.";
         await Recompute();
     }
 

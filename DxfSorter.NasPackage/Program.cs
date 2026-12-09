@@ -68,7 +68,9 @@ using (var tgz = new MemoryStream())
 }
 
 // 2) INFO, skriptid ja conf (DSM 7: pakett jookseb oma kasutajana, Web Station serveerib staatilisi faile).
-var buildVersion = version.Trim() + "-0001";
+// Ehitusnumber = minutid alates 2026-01-01 (kasvab iga ehitusega), et Paketikeskus pakuks uuendust sama versiooni peale.
+var buildNumber = (long)(DateTime.UtcNow - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMinutes;
+var buildVersion = version.Trim() + "-" + buildNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
 var checksum = Convert.ToHexString(MD5.HashData(packageTgz)).ToLowerInvariant();
 var info = new StringBuilder()
     .AppendLine("package=\"" + PackageName + "\"")

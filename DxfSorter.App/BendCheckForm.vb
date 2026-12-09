@@ -1576,6 +1576,8 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub ImportDrawing(fileName As String)
+        ' Paindemärkidega pinnalaotuse PDF (+ sama nimega DXF/DWG): automaatne pinnalaotus ja painete kontroll.
+        If TryAutoFlatDrawing(fileName) Then Return
         Select Case Path.GetExtension(fileName).ToLowerInvariant()
             Case ".pdf"
                 OpenPdf(fileName)

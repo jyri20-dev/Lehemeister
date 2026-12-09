@@ -31,6 +31,29 @@ Partial Friend Class BendCheckForm
         End Try
     End Sub
 
+    ''' <summary>Tavalisest avamisest ("Ava joonis…"): kui PDF-is (või DXF/DWG kõrval olevas sama nimega PDF-is) on paindemärked
+    ''' DOWN/UP nurk R, tehakse pinnalaotus ja painete kontroll automaatselt. False = märkeid ei ole, avamine jätkub vanaviisi.</summary>
+    Private Function TryAutoFlatDrawing(fileName As String) As Boolean
+        Dim extension = Path.GetExtension(fileName).ToLowerInvariant()
+        If extension <> ".pdf" AndAlso extension <> ".dxf" AndAlso extension <> ".dwg" Then Return False
+        Dim pdf = If(extension = ".pdf", fileName, DrawingMaterial.CompanionPdf(fileName))
+        If pdf Is Nothing Then Return False
+        Dim found As PdfBendMarks
+        Try
+            found = PdfBendMarks.Read(pdf)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Pinnalaotus: PDF-i paindemärkeid ei saanud lugeda", ex.Message, pdf)
+            Return False
+        End Try
+        If Not found.Marks.Any(Function(m) Not Double.IsNaN(m.Angle)) Then
+            Diagnostics.EventInfo("Pinnalaotus: PDF-is ei ole DOWN/UP paindemärkeid, avan vanaviisi", String.Join(" ", found.Notes), pdf)
+            Return False
+        End If
+        lastFolder = Path.GetDirectoryName(fileName)
+        RunFlatDrawing(fileName)
+        Return True
+    End Function
+
     Private Shared Function CompanionCad(pdf As String) As String
         For Each extension In {".dxf", ".dwg"}
             Dim candidate = Path.ChangeExtension(pdf, extension)
@@ -93,6 +116,11 @@ Partial Friend Class BendCheckForm
             End If
         End If
 
+        If blank IsNot Nothing AndAlso Not mapped Then
+            notes.Add("DXF/DWG-i kontuur ei vasta PDF-i lahtilaotuse vaatele (võib olla joonisleht): kasutan ainult PDF-i. Lõike-DXF-i ja 3D mudelit ei tehta.")
+            blank = Nothing
+        End If
+
         Dim marks As New List(Of DrawingBendMark)
         For Each m In pdfMarks.Marks.OrderBy(Function(q) Math.Min(q.X1, q.X2)).ThenBy(Function(q) Math.Min(q.Y1, q.Y2))
             Dim mark As New DrawingBendMark With {.Angle = m.Angle, .Up = m.Up, .Radius = m.Radius, .Length = m.Length * scaleMm}
@@ -110,6 +138,7 @@ Partial Friend Class BendCheckForm
         If blank IsNot Nothing Then
             LoadBlank(cad, blank)
         Else
+            loadedBlank = Nothing
             Dim materialNote = AutoSelectMaterial(pdf, If(facts.Thickness > 0, facts.Thickness, Thickness()))
             If materialNote <> "" Then notes.Add(materialNote)
             If facts.Thickness > 0 AndAlso Math.Abs(facts.Thickness - Thickness()) > 0.001 Then

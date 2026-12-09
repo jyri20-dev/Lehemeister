@@ -1,4 +1,5 @@
 Imports System.Globalization
+Imports DxfSorter.StepImport
 
 Namespace Bending
 
@@ -19,15 +20,18 @@ Namespace Bending
 
     ''' <summary>Pinnalaotuse joonise painete kontroll ilma simulatsioonita: iga paine mahaarvamine, pingi jõud ja tööriistapiirid
     ''' sama arvutusega mis STEP-i üldisel lahtilaotusel (<see cref="StepBending.ProbeBend"/> + <see cref="BendCalculator.CheckMachine"/>).</summary>
-    Public Module DrawingBendCheck
+    Public NotInheritable Class DrawingBendCheck
 
-        Private Function Fmt(value As Double) As String
+        Private Sub New()
+        End Sub
+
+        Private Shared Function Fmt(value As Double) As String
             Return value.ToString("0.##", CultureInfo.CurrentCulture)
         End Function
 
         ''' <summary>Pikendab paindejoone üle kontuuri ja lõikab selle kontuuriga (väliskontuuri kõige kaugemad lõikepunktid).
         ''' False, kui joon ei lõiku kontuuriga vähemalt kahes punktis (siis jääb PDF-i pikkus).</summary>
-        Public Function ClipToContour(mark As DrawingBendMark, contour As IEnumerable(Of DrawSegment)) As Boolean
+        Public Shared Function ClipToContour(mark As DrawingBendMark, contour As IEnumerable(Of DrawSegment)) As Boolean
             Dim dx = mark.X2 - mark.X1, dy = mark.Y2 - mark.Y1
             Dim len = Math.Sqrt(dx * dx + dy * dy)
             If len < 0.001 Then Return False
@@ -69,7 +73,7 @@ Namespace Bending
         End Function
 
         ''' <summary>Kontrollib iga painet valitud tööriistade ja pingiga. Märgeta paine jäetakse vahele ja märgitakse märkuses.</summary>
-        Public Function Check(marks As IEnumerable(Of DrawingBendMark), setup As BendSetup, Optional verified As VerifiedBends = Nothing) As StepShopResult
+        Public Shared Function Check(marks As IEnumerable(Of DrawingBendMark), setup As BendSetup, Optional verified As VerifiedBends = Nothing) As StepShopResult
             If marks Is Nothing Then Throw New ArgumentNullException(NameOf(marks))
             If setup Is Nothing Then Throw New ArgumentNullException(NameOf(setup))
             Dim outcome As New StepShopResult
@@ -83,7 +87,7 @@ Namespace Bending
                     Continue For
                 End If
                 Dim info As New StepBendInfo With {.Index = index, .Angle = mark.Angle, .Up = mark.Up,
-                    .Radius = If(Double.IsNaN(mark.Radius), 0, mark.Radius), .Length = mark.Length, .WorkingSpan = mark.Length}
+                    .Radius = If(Double.IsNaN(mark.Radius), 0.0, mark.Radius), .Length = mark.Length, .WorkingSpan = mark.Length}
                 outcome.Bends.Add(info)
                 Dim calculated = StepBending.ProbeBend(setup, mark.Angle, verified)
                 info.Deduction = calculated.Bends(0).Deduction
@@ -111,5 +115,5 @@ Namespace Bending
             End If
             Return outcome
         End Function
-    End Module
+    End Class
 End Namespace

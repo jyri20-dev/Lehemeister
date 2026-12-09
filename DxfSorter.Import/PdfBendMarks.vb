@@ -98,18 +98,29 @@ Public Class PdfBendMarks
     Private Sub AssignNotes(page As Content.Page)
         Dim words = page.GetWords().Where(Function(w) Not String.IsNullOrWhiteSpace(w.Text)).ToList()
         Dim found As New List(Of (Cx As Double, Cy As Double, Dir As Boolean, Angle As Double, Radius As Double))
-        For Each head In words.Where(Function(w) w.Text.Equals("DOWN", StringComparison.OrdinalIgnoreCase) OrElse w.Text.Equals("UP", StringComparison.OrdinalIgnoreCase))
-            Dim rot = head.BoundingBox.Rotation * Math.PI / 180
-            Dim ux = Math.Cos(rot), uy = Math.Sin(rot)
+        Dim headPattern As New Regex("^(DOWN|UP)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+        For Each head In words.Where(Function(w) headPattern.IsMatch(w.Text))
+            ' Teksti suund sõna alumisest servast (töötab iga pöördenurgaga).
+            Dim ex = head.BoundingBox.BottomRight.X - head.BoundingBox.BottomLeft.X
+            Dim ey = head.BoundingBox.BottomRight.Y - head.BoundingBox.BottomLeft.Y
+            Dim el = Math.Sqrt(ex * ex + ey * ey)
+            If el < 0.001 Then Continue For
+            Dim ux = ex / el, uy = ey / el
             Dim c0 = head.BoundingBox.Centroid
             Dim near = words.Where(Function(w)
                                        Dim c = w.BoundingBox.Centroid
                                        Dim dx = c.X - c0.X, dy = c.Y - c0.Y
                                        Dim along = dx * ux + dy * uy, across = -dx * uy + dy * ux
-                                       Return along > -1 AndAlso along < 90 AndAlso Math.Abs(across) < 6
+                                       Return along > -1 AndAlso along < 150 AndAlso Math.Abs(across) < 6
                                    End Function).
                             OrderBy(Function(w) (w.BoundingBox.Centroid.X - c0.X) * ux + (w.BoundingBox.Centroid.Y - c0.Y) * uy).ToList()
             Dim m = NotePattern.Match(String.Join(" ", near.Select(Function(w) w.Text)))
+            If Not m.Success Then
+                ' Varuvariant: lähimad sõnad kauguse järjekorras (kui PDF-i lugeja ei andnud pööratud sõnale pööratud kasti).
+                Dim around = words.Where(Function(w) Math.Sqrt((w.BoundingBox.Centroid.X - c0.X) ^ 2 + (w.BoundingBox.Centroid.Y - c0.Y) ^ 2) < 120).
+                    OrderBy(Function(w) (w.BoundingBox.Centroid.X - c0.X) ^ 2 + (w.BoundingBox.Centroid.Y - c0.Y) ^ 2).Take(6).ToList()
+                m = NotePattern.Match(String.Join(" ", around.Select(Function(w) w.Text)))
+            End If
             If Not m.Success Then Continue For
             found.Add((c0.X, c0.Y, m.Groups("dir").Value.Equals("UP", StringComparison.OrdinalIgnoreCase), Num(m.Groups("a").Value), Num(m.Groups("r").Value)))
         Next

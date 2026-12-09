@@ -1,3 +1,4 @@
+Imports System.Drawing
 Imports System.IO
 Imports System.Linq
 Imports System.Windows.Forms
@@ -11,6 +12,8 @@ Imports DxfSorter.Import
 Partial Friend Class BendCheckForm
 
     Private ReadOnly flatDrawingButton As New Button With {.Text = "Tee pinnalaotus…", .AutoSize = True}
+    Private lastFlatMarks As List(Of DrawingBendMark)
+    Private lastFlatThickness As Double
 
     Private Sub OpenFlatDrawing()
         Dim fileName As String
@@ -130,6 +133,8 @@ Partial Friend Class BendCheckForm
             Return
         End If
         Dim result = DrawingBendCheck.Check(marks, setup, verified)
+        lastFlatMarks = If(mapped, marks, Nothing)
+        lastFlatThickness = setup.Thickness
 
         Dim lines As New List(Of String)
         lines.Add("Fail: " & Path.GetFileName(pdf) & If(cad IsNot Nothing, " + " & Path.GetFileName(cad), " (DXF/DWG-i ei ole)"))
@@ -177,21 +182,63 @@ Partial Friend Class BendCheckForm
                 xs.Add(segment.X1) : xs.Add(segment.X2) : ys.Add(segment.Y1) : ys.Add(segment.Y2)
             End If
         Next
-        If xs.Count = 0 Then Return (0, 0, 0, 0)
+        If xs.Count = 0 Then Return (0.0, 0.0, 0.0, 0.0)
         Return (xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min())
     End Function
 
-    Private Sub ShowFlatDrawingResult(text As String)
+    Private Sub ShowFlatDrawingResult(report As String)
         Dim window As New Form With {.Text = "Pinnalaotus · painete kontroll", .Width = 980, .Height = 560, .StartPosition = FormStartPosition.CenterParent}
         Dim box As New TextBox With {.Multiline = True, .ReadOnly = True, .ScrollBars = ScrollBars.Both, .WordWrap = False,
-                                      .Dock = DockStyle.Fill, .Font = New Font("Consolas", 10), .Text = text}
+                                      .Dock = DockStyle.Fill, .Font = New Font("Consolas", 10), .Text = report}
         window.Controls.Add(box)
         If loadedBlank IsNot Nothing Then
-            Dim save As New Button With {.Text = "Salvesta lõike-DXF (laserile)", .Dock = DockStyle.Bottom, .Height = 36}
+            Dim buttons As New FlowLayoutPanel With {.Dock = DockStyle.Bottom, .Height = 44, .FlowDirection = FlowDirection.LeftToRight}
+            Dim save As New Button With {.Text = "Salvesta lõike-DXF (laserile)", .AutoSize = True}
             AddHandler save.Click, Sub() ExportBlank()
-            window.Controls.Add(save)
+            buttons.Controls.Add(save)
+            If lastFlatMarks IsNot Nothing Then
+                Dim model As New Button With {.Text = "Salvesta 3D mudel (STEP, STL, DXF)", .AutoSize = True}
+                AddHandler model.Click, Sub() ExportBentModel()
+                buttons.Controls.Add(model)
+            End If
+            window.Controls.Add(buttons)
         End If
         box.Select(0, 0)
         window.Show(Me)
+    End Sub
+
+    ''' <summary>Voldib lahtilaotuse joonise nurkade järgi ja salvestab 3D mudeli (STEP, STL ja 3D DXF).</summary>
+    Private Sub ExportBentModel()
+        Try
+            If loadedBlank Is Nothing OrElse lastFlatMarks Is Nothing OrElse Not (lastFlatThickness > 0) Then Return
+            Dim folder As String
+            Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust 3D mudeli jaoks", .UseDescriptionForTitle = True}
+                If lastFolder IsNot Nothing Then dialog.SelectedPath = lastFolder
+                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                folder = dialog.SelectedPath
+            End Using
+            lastFolder = folder
+            Using operation = Diagnostics.BeginOperation("Pinnalaotus: 3D mudel", "Kaust=" & folder)
+                Dim mesh = BentModelBuilder.Build(loadedBlank.Contour, loadedBlank.Holes, lastFlatMarks, lastFlatThickness)
+                Dim rawName = If(String.IsNullOrWhiteSpace(nameBox.Text), "detail", nameBox.Text.Trim())
+                Dim baseName = String.Join("_", rawName.Split(Path.GetInvalidFileNameChars())) & "_painutatud"
+                Dim stepFile = Path.Combine(folder, baseName & ".step")
+                Dim stlFile = Path.Combine(folder, baseName & ".stl")
+                Dim dxfFile = Path.Combine(folder, baseName & "_3D.dxf")
+                For Each target In {stepFile, stlFile, dxfFile}
+                    If File.Exists(target) Then Throw New IOException("Fail on juba olemas: " & target)
+                Next
+                mesh.WriteStep(stepFile, baseName)
+                mesh.WriteStl(stlFile)
+                mesh.WriteDxf(dxfFile)
+                operation.Complete("STEP=" & stepFile & Environment.NewLine & "STL=" & stlFile & Environment.NewLine & "DXF=" & dxfFile & Environment.NewLine & mesh.Describe())
+                MessageBox.Show(Me, "Salvestatud kausta " & folder & ":" & Environment.NewLine & Path.GetFileName(stepFile) & Environment.NewLine &
+                                Path.GetFileName(stlFile) & Environment.NewLine & Path.GetFileName(dxfFile) & Environment.NewLine & Environment.NewLine &
+                                mesh.Describe() & Environment.NewLine & "Mudel on kolmnurkvõrk: STEP on pinnamudel (vajadusel õmble CAD-is).",
+                                "3D mudel", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            End Using
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.ShowError(Me, "3D mudeli salvestamine", ex, lastFolder)
+        End Try
     End Sub
 End Class

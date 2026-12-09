@@ -106,43 +106,48 @@ Namespace Bending
                 Return result
             End If
 
-            ' Paindejooned: katkendjoonega sirged (CAD võib need anda kriipsudena, need liidetakse), igaüks oma märke juures.
+            ' Paindejooned: katkendjoonega sirged (CAD võib need anda kriipsudena, need liidetakse) või pidevjoonega sirged
+            ' (liidetakse ainult kokkupuutuvad tükid: sälkudega tükeldatud paindejoone igal tükil on oma märge).
             Dim dashedLines = MergeCollinear(pieces.Where(Function(p) p.Dashed AndAlso Not p.Segment.IsArc).Select(Function(p) p.Segment).ToList())
+            Dim solidLines = MergeCollinear(pieces.Where(Function(p) Not p.Dashed AndAlso Not p.Segment.IsArc).Select(Function(p) p.Segment).ToList(), 0.05)
+
+            ' 1. ring: esialgne paaridus ainult lahtilaotuse vaate leidmiseks.
             Dim chosen = MatchNotes(dashedLines, notes)
             If chosen.Count < notes.Count Then
-                ' Paindejoon võib olla ka pidevjoonega: kasutatakse jooni, mis ei kuulu ühegi suletud kontuuri sisse.
                 Dim solidPieces = pieces.Where(Function(p) Not p.Dashed).Select(Function(p) p.Segment).ToList()
                 Dim open = FlatBlank.ChainsOf(solidPieces).Where(Function(c) Not FlatBlank.ChainIsClosed(c)).SelectMany(Function(c) c).Where(Function(segment) Not segment.IsArc).ToList()
-                Dim extra = MatchNotes(MergeCollinear(open), notes.Where(Function(n) Not n.Used).ToList())
+                chosen.AddRange(MatchNotes(MergeCollinear(open, 0.05), notes.Where(Function(n) Not n.Used).ToList()))
+            End If
+            Dim view = FindView(pieces, chosen.Select(Function(c) c.Line).ToList(), chosen.Select(Function(c) Middle(c.Line)).ToList())
+            If view Is Nothing Then view = FindView(pieces, New List(Of DrawSegment), notes.Select(Function(n) New Vector2(n.X, n.Y)).ToList())
+            If view Is Nothing Then
+                result.Notes.Add("Paindemärkmeid ümbritsevat suletud kontuuri (lahtilaotuse vaadet) ei leitud.")
+                Return result
+            End If
+
+            ' 2. ring: paindejoon on vaate sees, ei ole vaate serv ja katab suurema osa vaatest (ava keskmärgi rist ei kata).
+            For Each note In notes
+                note.Used = False
+            Next
+            Dim spanning = Function(lines As List(Of DrawSegment)) lines.Where(Function(line) SpansView(line, view)).ToList()
+            chosen = MatchNotes(spanning(dashedLines), notes)
+            If chosen.Count < notes.Count Then
+                Dim extra = MatchNotes(spanning(solidLines), notes.Where(Function(n) Not n.Used).ToList())
                 If extra.Count > 0 Then result.Notes.Add("Pidevjoonega paindejooni: " & extra.Count.ToString(CultureInfo.InvariantCulture) & ".")
                 chosen.AddRange(extra)
             End If
             If chosen.Count = 0 Then
-                result.Notes.Add("Märkmete kõrval ei leitud paindejooni (katkendjoont märkega paralleelselt).")
+                result.Notes.Add("Märkmete kõrval ei leitud paindejooni (joont märkega paralleelselt üle lahtilaotuse).")
                 Return result
             End If
             If chosen.Count < notes.Count Then result.Notes.Add("Paindemärkeid " & notes.Count.ToString(CultureInfo.InvariantCulture) & ", paindejooni leiti " & chosen.Count.ToString(CultureInfo.InvariantCulture) & ".")
 
-            ' Lahtilaotuse vaade: väikseim suletud pidevkontuur, mille sees on kõigi paindejoonte keskpunktid.
-            Dim chosenLines As New HashSet(Of DrawSegment)(chosen.Select(Function(c) c.Line))
-            Dim solid = pieces.Where(Function(p) Not p.Dashed AndAlso Not chosenLines.Contains(p.Segment)).Select(Function(p) p.Segment).ToList()
-            Dim loops = FlatBlank.ChainsOf(solid).Where(Function(c) FlatBlank.ChainIsClosed(c)).ToList()
-            Dim mids = chosen.Select(Function(c) New Vector2((c.Line.X1 + c.Line.X2) / 2, (c.Line.Y1 + c.Line.Y2) / 2)).ToList()
-            Dim outer As List(Of DrawSegment) = Nothing
-            Dim outerPolygon As List(Of Vector2) = Nothing
-            Dim outerArea = Double.MaxValue
-            For Each chain In loops
-                Dim polygon = FlatBlank.Outline(chain)
-                If Not mids.All(Function(m) Inside(polygon, m.X, m.Y)) Then Continue For
-                Dim area = PolygonArea(polygon)
-                If area < outerArea Then
-                    outer = chain : outerPolygon = polygon : outerArea = area
-                End If
-            Next
-            If outer Is Nothing Then
-                result.Notes.Add("Paindejooni ümbritsevat suletud kontuuri (lahtilaotuse vaadet) ei leitud: " & loops.Count.ToString(CultureInfo.InvariantCulture) & " suletud kontuuri.")
-                Return result
-            End If
+            ' Vaade uuesti ilma paindejoonteta: sälgud ja paindejooned võivad koos moodustada suletud ahelaid.
+            Dim final = FindView(pieces, chosen.Select(Function(c) c.Line).ToList(), chosen.Select(Function(c) Middle(c.Line)).ToList())
+            If final IsNot Nothing Then view = final
+            Dim outer = view.Chain
+            Dim outerPolygon = view.Polygon
+            Dim loops = view.Loops
 
             ' Mõõtkava: joonise laotusmõõt (tükiloend) kontrollib; muidu joonise mõõtkava; muidu 1:1.
             Dim length As Double, width As Double, angle As Double
@@ -162,11 +167,73 @@ Namespace Bending
                 Dim mark As New DrawingBendMark With {.X1 = line.X1 * s, .Y1 = line.Y1 * s, .X2 = line.X2 * s, .Y2 = line.Y2 * s,
                                                       .Angle = item.Note.Angle, .Up = item.Note.Up, .Radius = item.Note.Radius,
                                                       .Length = Math.Sqrt((line.X2 - line.X1) ^ 2 + (line.Y2 - line.Y1) ^ 2) * s}
-                DrawingBendCheck.ClipToContour(mark, result.Blank.Contour)
+                DrawingBendCheck.ClipToContour(mark, result.Blank.Contour, ownStretch:=True)
+                If result.Marks.Any(Function(m) SameLine(m, mark)) Then
+                    result.Notes.Add("Sama paindejoon kaks korda (" & item.Note.Text & "): teine jäeti välja.")
+                    Continue For
+                End If
                 result.Marks.Add(mark)
             Next
             result.Notes.Add("Lahtilaotuse vaade joonisel " & Fmt(length) & " × " & Fmt(width) & " → mõõtkavaga 1:" & Fmt(s) & " " & result.Blank.Describe())
             Return result
+        End Function
+
+        Private Class View
+            Public Chain As List(Of DrawSegment)
+            Public Polygon As List(Of Vector2)
+            Public Loops As List(Of List(Of DrawSegment))
+        End Class
+
+        Private Shared Function Middle(line As DrawSegment) As Vector2
+            Return New Vector2((line.X1 + line.X2) / 2, (line.Y1 + line.Y2) / 2)
+        End Function
+
+        ''' <summary>Lahtilaotuse vaade: väikseim suletud pidevkontuur, mille sees on kõik antud punktid. Paindejoontel olevad tükid jäetakse välja.</summary>
+        Private Shared Function FindView(pieces As List(Of Piece), bendLines As List(Of DrawSegment), points As List(Of Vector2)) As View
+            If points.Count = 0 Then Return Nothing
+            Dim solid = pieces.Where(Function(p) Not p.Dashed AndAlso Not bendLines.Any(Function(line) OnLine(p.Segment, line))).Select(Function(p) p.Segment).ToList()
+            Dim loops = FlatBlank.ChainsOf(solid).Where(Function(c) FlatBlank.ChainIsClosed(c)).ToList()
+            Dim best As View = Nothing
+            Dim bestArea = Double.MaxValue
+            For Each chain In loops
+                Dim polygon = FlatBlank.Outline(chain)
+                If Not points.All(Function(m) Inside(polygon, m.X, m.Y)) Then Continue For
+                Dim area = PolygonArea(polygon)
+                If area < bestArea Then
+                    best = New View With {.Chain = chain, .Polygon = polygon, .Loops = loops}
+                    bestArea = area
+                End If
+            Next
+            Return best
+        End Function
+
+        ''' <summary>Sirge tükk on paindejoonel (samal sirgel ja selle ulatuses).</summary>
+        Private Shared Function OnLine(segment As DrawSegment, line As DrawSegment) As Boolean
+            If segment.IsArc OrElse line.IsArc Then Return False
+            Dim len = Math.Sqrt((line.X2 - line.X1) ^ 2 + (line.Y2 - line.Y1) ^ 2)
+            If len < 0.000001 Then Return False
+            Dim ux = (line.X2 - line.X1) / len, uy = (line.Y2 - line.Y1) / len
+            Dim a = Project(line, ux, uy, segment.X1, segment.Y1), b = Project(line, ux, uy, segment.X2, segment.Y2)
+            Return Math.Abs(a.Across) < 0.05 AndAlso Math.Abs(b.Across) < 0.05 AndAlso
+                   Math.Min(a.Along, b.Along) > -0.05 AndAlso Math.Max(a.Along, b.Along) < len + 0.05
+        End Function
+
+        ''' <summary>Paindejoone kandidaat: keskpunkt vaate sees, ei ole vaate serv ja katab vähemalt poole oma lõigust kontuurist kontuurini.</summary>
+        Private Shared Function SpansView(line As DrawSegment, view As View) As Boolean
+            Dim len = Math.Sqrt((line.X2 - line.X1) ^ 2 + (line.Y2 - line.Y1) ^ 2)
+            If len < 1 Then Return False
+            Dim m = Middle(line)
+            If Not Inside(view.Polygon, m.X, m.Y) Then Return False
+            If view.Chain.Any(Function(segment) OnLine(line, segment)) Then Return False
+            Dim probe As New DrawingBendMark With {.X1 = line.X1, .Y1 = line.Y1, .X2 = line.X2, .Y2 = line.Y2}
+            If Not DrawingBendCheck.ClipToContour(probe, view.Chain, ownStretch:=True) Then Return False
+            Dim clipped = Math.Sqrt((probe.X2 - probe.X1) ^ 2 + (probe.Y2 - probe.Y1) ^ 2)
+            Return clipped > 0 AndAlso len >= 0.5 * clipped
+        End Function
+
+        Private Shared Function SameLine(a As DrawingBendMark, b As DrawingBendMark) As Boolean
+            Dim near = Function(x1 As Double, y1 As Double, x2 As Double, y2 As Double) Math.Abs(x1 - x2) < 0.5 AndAlso Math.Abs(y1 - y2) < 0.5
+            Return (near(a.X1, a.Y1, b.X1, b.Y1) AndAlso near(a.X2, a.Y2, b.X2, b.Y2)) OrElse (near(a.X1, a.Y1, b.X2, b.Y2) AndAlso near(a.X2, a.Y2, b.X1, b.Y1))
         End Function
 
         Private Shared Function ChooseScale(facts As DrawingFacts, sheetLength As Double, notes As List(Of String)) As Double
@@ -295,6 +362,9 @@ Namespace Bending
                     AddNote(text.PlainText(), text.Position.X, text.Position.Y, text.Rotation, text.Height, notes)
                 Case TypeOf entity Is Insert
                     If depth > 8 Then Return
+                    ' Ava keskmärk (SolidWorks SW_CENTERMARKSYMBOL): telgjoonte rist, mitte paindejoon.
+                    Dim block = DirectCast(entity, Insert).Block
+                    If block IsNot Nothing AndAlso block.Name.IndexOf("CENTERMARK", StringComparison.OrdinalIgnoreCase) >= 0 Then Return
                     For Each part In DirectCast(entity, Insert).Explode()
                         AddEntity(part, dashed, depth + 1, pieces, circles, notes, texts)
                     Next
@@ -330,8 +400,8 @@ Namespace Bending
 
         ' ---- Paindejoon ja märge ----
 
-        ''' <summary>Kriipsudeks jagatud joon üheks: paralleelsed, samal sirgel (alla 0,05 ühiku), vahe kuni 15 ühikut.</summary>
-        Private Shared Function MergeCollinear(lines As List(Of DrawSegment)) As List(Of DrawSegment)
+        ''' <summary>Kriipsudeks jagatud joon üheks: paralleelsed, samal sirgel (alla 0,05 ühiku), vahe kuni maxGap ühikut (kriipsud 15, pidevjoon 0,05).</summary>
+        Private Shared Function MergeCollinear(lines As List(Of DrawSegment), Optional maxGap As Double = 15) As List(Of DrawSegment)
             Dim left = lines.Where(Function(l) Math.Sqrt((l.X2 - l.X1) ^ 2 + (l.Y2 - l.Y1) ^ 2) > 0.000001).ToList()
             Dim merged As New List(Of DrawSegment)
             While left.Count > 0
@@ -351,7 +421,7 @@ Namespace Bending
                         Dim a = Project(seed, ux, uy, other.X1, other.Y1), b = Project(seed, ux, uy, other.X2, other.Y2)
                         If Math.Abs(a.Across) > 0.05 OrElse Math.Abs(b.Across) > 0.05 Then Continue For
                         Dim lo = Math.Min(a.Along, b.Along), hi = Math.Max(a.Along, b.Along)
-                        If lo > t1 + 15 OrElse hi < t0 - 15 Then Continue For
+                        If lo > t1 + maxGap OrElse hi < t0 - maxGap Then Continue For
                         t0 = Math.Min(t0, lo) : t1 = Math.Max(t1, hi)
                         left.RemoveAt(i)
                         grew = True

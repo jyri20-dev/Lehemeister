@@ -30,6 +30,8 @@ public sealed class BendResult
     public int StepFaces;
     public List<string> Problems = new();
     public List<string> Notes = new();
+    /// <summary>Töökoja lahtilaotuse nurki ei saanud taastada: laseri DXF-i ei pakuta.</summary>
+    public bool ShopDxfBlocked;
 }
 
 /// <summary>
@@ -247,10 +249,25 @@ public static class BendWork
         try
         {
             if (File.Exists(stepFile)) File.Delete(stepFile);
-            result.StepFaces = BentSolidStep.Write(stepFile, SafeName(part.Name), part.Blank.Contour, part.Blank.Holes, part.Marks, setup.Thickness);
+            // Kandik/kast nurgasälkudega: ristuvate painete kattuv nurk lõigatakse mudelist välja ja pannakse lahtilaotuses tagasi.
+            var report = new BentSolidReport { SimplifyCorners = true };
+            result.StepFaces = BentSolidStep.Write(stepFile, SafeName(part.Name), part.Blank.Contour, part.Blank.Holes, part.Marks, setup.Thickness, report);
             result.StepFile = stepFile;
+            result.Notes.AddRange(report.Notes);
             var model = SheetMetalModel.Load(stepFile);
             result.Shop = StepBending.ShopPattern(model, setup, Workshop.Verified, null);
+            if (report.CornerCuts.Count > 0 && result.Shop?.Pattern != null)
+            {
+                var restored = BentSolidStep.RestoreCorners(result.Shop.Pattern, part.Blank.Contour, report);
+                if (restored == report.CornerCuts.Count)
+                    result.Notes.Add("Töökoja lahtilaotuses on nurgasälkude tipud joonise järgi tagasi pandud (" + restored.ToString(CultureInfo.InvariantCulture) + ").");
+                else
+                {
+                    result.Problems.Add("Töökoja lahtilaotuse nurgasälke ei saanud joonise järgi taastada (" + restored.ToString(CultureInfo.InvariantCulture) + " / " +
+                                        report.CornerCuts.Count.ToString(CultureInfo.InvariantCulture) + "): laserifaili ei pakuta, lõika joonise laotuse järgi.");
+                    result.ShopDxfBlocked = true;
+                }
+            }
         }
         catch (Exception ex)
         {

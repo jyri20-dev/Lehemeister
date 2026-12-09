@@ -30,8 +30,9 @@ Namespace Bending
         End Function
 
         ''' <summary>Pikendab paindejoone üle kontuuri ja lõikab selle kontuuriga (väliskontuuri kõige kaugemad lõikepunktid).
-        ''' False, kui joon ei lõiku kontuuriga vähemalt kahes punktis (siis jääb PDF-i pikkus).</summary>
-        Public Shared Function ClipToContour(mark As DrawingBendMark, contour As IEnumerable(Of DrawSegment)) As Boolean
+        ''' ownStretch = True: ainult joone enda lõik kontuurist kontuurini (lähimad lõikepunktid joone otstele), nii jäävad
+        ''' sälkudega tükeldatud paindejoone tükid eraldi. False, kui joon ei lõiku kontuuriga vähemalt kahes punktis (siis jääb PDF-i pikkus).</summary>
+        Public Shared Function ClipToContour(mark As DrawingBendMark, contour As IEnumerable(Of DrawSegment), Optional ownStretch As Boolean = False) As Boolean
             Dim dx = mark.X2 - mark.X1, dy = mark.Y2 - mark.Y1
             Dim len = Math.Sqrt(dx * dx + dy * dy)
             If len < 0.001 Then Return False
@@ -58,11 +59,21 @@ Namespace Bending
                     Dim qx = a.X - mark.X1, qy = a.Y - mark.Y1
                     Dim t = (qx * sy - qy * sx) / denom
                     Dim u = (qx * dy - qy * dx) / denom
-                    If u >= -0.000001 AndAlso u <= 1.000001 Then hits.Add(t)
+                    ' Sälgu nurk võib olla paindejoone otsas: väike lubatud vahe (0,05 ühikut) lõigu otstes.
+                    Dim slack = If(ownStretch, 0.05 / Math.Max(Math.Sqrt(sx * sx + sy * sy), 0.000001), 0.000001)
+                    If u >= -slack AndAlso u <= 1 + slack Then hits.Add(t)
                 Next
             Next
             If hits.Count < 2 Then Return False
             Dim t0 = hits.Min(), t1 = hits.Max()
+            If ownStretch Then
+                Dim middle = len / 2
+                Dim before = hits.Where(Function(t) t <= middle).ToList()
+                Dim after = hits.Where(Function(t) t >= middle).ToList()
+                If before.Count = 0 OrElse after.Count = 0 Then Return False
+                t0 = before.OrderBy(Function(t) Math.Abs(t)).First()
+                t1 = after.OrderBy(Function(t) Math.Abs(t - len)).First()
+            End If
             If t1 - t0 < 0.001 Then Return False
             Dim ox = mark.X1, oy = mark.Y1
             mark.X1 = ox + dx * t0 : mark.Y1 = oy + dy * t0

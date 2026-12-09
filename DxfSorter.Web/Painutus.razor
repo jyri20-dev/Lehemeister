@@ -425,7 +425,7 @@
             else
             {
             <div class="buttons">
-                <button class="button primary" @onclick="DownloadShopDxf" disabled="@(result?.Shop?.Pattern == null)">Lõike-DXF laserile (PL + graveering)</button>
+                <button class="button primary" @onclick="DownloadShopDxf" disabled="@(result?.Shop?.Pattern == null || result.ShopDxfBlocked)">Lõike-DXF laserile (PL + graveering)</button>
                 <button class="button" @onclick="DownloadCutDxf" disabled="@(part?.Blank == null)" title="Joonisel olev laotus nii nagu see on: painde arvestust ja graveeringut ei lisata.">Joonise kontuur (ilma painde arvestuseta)</button>
                 <button class="button" @onclick="DownloadStep" disabled="@(result?.StepFile == null)">Salvesta STEP</button>
             </div>

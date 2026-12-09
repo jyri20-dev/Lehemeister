@@ -466,7 +466,7 @@ Namespace Bending
                     used(edgeKey) = If(used.ContainsKey(edgeKey), used(edgeKey), 0) + 1
                 Next
             Next
-            mesh.OpenEdges = used.Values.Count(Function(c) c <> 2)
+            mesh.OpenEdges = used.Values.Where(Function(c) c <> 2).Count()
             Return mesh
         End Function
     End Class

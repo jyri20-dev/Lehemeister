@@ -378,7 +378,7 @@ Partial Friend Class BendCheckForm
     Private Function BuildDrawingBendPanel() As Control
         drawingBendGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Nr", .HeaderText = "Nr", .ReadOnly = True, .FillWeight = 30, .SortMode = DataGridViewColumnSortMode.NotSortable})
         drawingBendGrid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Nurk", .HeaderText = "Nurk", .FillWeight = 50, .SortMode = DataGridViewColumnSortMode.NotSortable,
-                                                                        .ToolTipText = "Paindenurk kraadides sirgest (90 = täisnurk)"})
+                                                                        .ToolTipText = "Paindenurk sirgest nagu PDF-i märkes (DOWN 89° = 89). Lõikevaates on sisenurk 180 − nurk (89 → 91°). Kui lõige ei ole paindejoonega risti, näitab see väiksemat nurka (10° kaldjoonel → 173° ehk 7°)."})
         Dim directionColumn As New DataGridViewComboBoxColumn With {.Name = "Suund", .HeaderText = "Suund", .FlatStyle = FlatStyle.Flat, .FillWeight = 62}
         directionColumn.Items.Add("Üles") : directionColumn.Items.Add("Alla")
         drawingBendGrid.Columns.Add(directionColumn)
@@ -398,10 +398,13 @@ Partial Friend Class BendCheckForm
                                                          ApplyDrawingBendEdit(e.RowIndex, e.ColumnIndex)
                                                      End Sub
         AddHandler drawingBendGrid.DataError, Sub(sender, e) e.ThrowException = False
-        Dim tableHint As New Label With {.Text = "Joonise painded. Muuda nurka, suunda või siseraadiust: 3D, lahtilaotus (PL) ja kontroll arvutatakse uuesti.",
+        Dim tableHint As New Label With {.Text = "Joonise painded. Nurk on sirgest nagu PDF-i märkes (DOWN 89° = 89, lõikes näha 91°). Muuda nurka, suunda või siseraadiust: 3D, lahtilaotus (PL) ja kontroll arvutatakse uuesti.",
                                     .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted"}
         drawingBendPanel.Controls.Add(tableHint)
         drawingBendPanel.Controls.Add(drawingBendGrid)
+        Dim saveStepButton As New Button With {.Text = "Salvesta STEP…", .AutoSize = True}
+        AddHandler saveStepButton.Click, Sub() SaveBentStep()
+        drawingBendPanel.Controls.Add(saveStepButton)
         Return drawingBendPanel
     End Function
 
@@ -665,5 +668,30 @@ Partial Friend Class BendCheckForm
             End If
         End If
         DrawDrawingSim()
+    End Sub
+
+    ''' <summary>Salvestab painutatud detaili (tabeli praeguste nurkade ja raadiustega) tahkise STEP-failina.</summary>
+    Private Sub SaveBentStep()
+        If lastFlatBlank Is Nothing OrElse lastFlatMarks Is Nothing OrElse Not (lastFlatThickness > 0) Then Return
+        Dim rawName = If(String.IsNullOrWhiteSpace(nameBox.Text), "detail", nameBox.Text.Trim())
+        Dim baseName = String.Join("_", rawName.Split(Path.GetInvalidFileNameChars()))
+        Dim target As String = Nothing
+        Using dialog As New SaveFileDialog With {.Title = "Salvesta painutatud detail STEP-ina", .Filter = "STEP (*.step)|*.step|STEP (*.stp)|*.stp",
+                                                 .FileName = baseName & ".step", .OverwritePrompt = True}
+            If lastFolder IsNot Nothing Then dialog.InitialDirectory = lastFolder
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+            target = dialog.FileName
+        End Using
+        lastFolder = Path.GetDirectoryName(target)
+        Try
+            Using operation = Diagnostics.BeginOperation("Pinnalaotus: salvesta STEP", "Fail=" & target)
+                Dim faceCount = BentSolidStep.Write(target, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness)
+                Dim angles = String.Join(", ", lastFlatMarks.Select(Function(m, i) "P" & (i + 1).ToString(CultureInfo.InvariantCulture) & " " & Fmt(m.Angle) & "° " & If(m.Up, "üles", "alla") & " R" & Fmt(m.Radius)))
+                operation.Complete("Tahke " & faceCount.ToString(CultureInfo.InvariantCulture) & Environment.NewLine & angles)
+                MessageBox.Show(Me, "Salvestatud: " & target & Environment.NewLine & angles, "STEP", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            End Using
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.ShowError(Me, "STEP-i salvestamine", ex, target)
+        End Try
     End Sub
 End Class

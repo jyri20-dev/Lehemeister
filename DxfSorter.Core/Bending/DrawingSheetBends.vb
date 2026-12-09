@@ -112,7 +112,7 @@ Namespace Bending
             If chosen.Count < notes.Count Then
                 ' Paindejoon võib olla ka pidevjoonega: kasutatakse jooni, mis ei kuulu ühegi suletud kontuuri sisse.
                 Dim solidPieces = pieces.Where(Function(p) Not p.Dashed).Select(Function(p) p.Segment).ToList()
-                Dim open = FlatBlank.ChainsOf(solidPieces).Where(Function(c) Not FlatBlank.ChainIsClosed(c)).SelectMany(Function(c) c).Where(Function(s) Not s.IsArc).ToList()
+                Dim open = FlatBlank.ChainsOf(solidPieces).Where(Function(c) Not FlatBlank.ChainIsClosed(c)).SelectMany(Function(c) c).Where(Function(segment) Not segment.IsArc).ToList()
                 Dim extra = MatchNotes(MergeCollinear(open), notes.Where(Function(n) Not n.Used).ToList())
                 If extra.Count > 0 Then result.Notes.Add("Pidevjoonega paindejooni: " & extra.Count.ToString(CultureInfo.InvariantCulture) & ".")
                 chosen.AddRange(extra)

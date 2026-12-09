@@ -74,9 +74,42 @@ Module CleaningRegression
             End Try
             CheckHatchIslands(temp)
             CheckBom(temp)
+            CheckTableAndOle(temp)
             Console.WriteLine("PASS: puhastaja valikud, täpsed duplikaadid, kihid/värvid/XData, algfail, plokid, ühikud ja keeldumised.")
         Finally
             Directory.Delete(temp, True)
+        End Try
+    End Sub
+
+    ' Tabel (ACAD_TABLE) ja manustatud OLE-objekt (nurgatempli logo plokis): netDxf ei loe neid. Tabel eemaldatakse teksti valikuga,
+    ' OLE alati; mõlemad on aruandes. Ilma teksti valikuta keeldutakse, et tabel ei kaoks vaikselt.
+    Private Sub CheckTableAndOle(folder As String)
+        Dim input = Path.Combine(folder, "table-ole.dxf")
+        Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)
+        document.DrawingVariables.InsUnits = netDxf.Units.DrawingUnits.Millimeters
+        document.Entities.Add(New Line(New Vector3(0, 0, 0), New Vector3(10, 0, 0)))
+        document.Entities.Add(New Text("X", New Vector3(1, 1, 0), 2))
+        Dim block As New netDxf.Blocks.Block("Tempel", New EntityObject() {New Line(New Vector3(0, 0, 0), New Vector3(5, 0, 0))})
+        document.Entities.Add(New Insert(block, New Vector3(50, 50, 0)))
+        If Not document.Save(input) Then Throw New Exception("Tabeli/OLE testjoonise loomine ebaõnnestus")
+        ' Esimene LINE on plokis (BLOCKS on enne ENTITIES): selle ette OLE2FRAME, teise LINE ette ACAD_TABLE.
+        Dim marker As New System.Text.RegularExpressions.Regex("^ *0\r?\nLINE\r?\n", System.Text.RegularExpressions.RegexOptions.Multiline)
+        Dim found = 0
+        Dim text = marker.Replace(File.ReadAllText(input), Function(m)
+                                                                 found += 1
+                                                                 If found = 1 Then Return "0" & vbLf & "OLE2FRAME" & vbLf & "5" & vbLf & "FFF1" & vbLf & "8" & vbLf & "0" & vbLf & m.Value
+                                                                 If found = 2 Then Return "0" & vbLf & "ACAD_TABLE" & vbLf & "5" & vbLf & "FFF2" & vbLf & "8" & vbLf & "0" & vbLf & m.Value
+                                                                 Return m.Value
+                                                             End Function)
+        If found < 2 Then Throw New Exception("Tabeli/OLE testjoonise LINE märkeid ei leitud")
+        File.WriteAllText(input, text)
+        Dim plan = DrawingCleaner.Analyze(input, New CleaningOptions())
+        If plan.OriginalCount <> 5 OrElse plan.KeptCount <> 2 OrElse plan.Removed("Tekst") <> 2 OrElse plan.Removed("Muud") <> 1 Then Throw New Exception("Puhastaja peab tabeli ja OLE-objekti eemaldama ja aruandes loendama")
+        If Not plan.Warnings.Any(Function(w) w.Contains("ACAD_TABLE")) OrElse Not plan.Warnings.Any(Function(w) w.Contains("OLE")) Then Throw New Exception("Tabeli ja OLE eemaldamisest peab tulema teade")
+        Try
+            DrawingCleaner.Analyze(input, New CleaningOptions With {.RemoveText = False})
+            Throw New Exception("Tabelit ei tohi ilma teksti valikuta vaikselt kaotada")
+        Catch ex As InvalidDataException
         End Try
     End Sub
 

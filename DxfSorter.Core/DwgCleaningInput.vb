@@ -105,6 +105,27 @@ Friend NotInheritable Class DwgCleaningInput
         Return result
     End Function
 
+    ''' <summary>Algne DWG ACadSharp-i dokumendiks sama lugeja seadetega mis puhastajal (viidetega joonise lugemiseks, LeaderPlateDrawing).
+    ''' Teated, mis võivad tähendada kadunud geomeetriat, lükkavad faili tagasi nagu Read.</summary>
+    Friend Shared Function ReadDocument(snapshot As Byte()) As CadDocument
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
+        Dim rejected As New List(Of String)
+        Dim recoveredStyle As Boolean
+        Dim notify As NotificationEventHandler = Sub(sender, item)
+                                                     If item.NotificationType = NotificationType.None Then Return
+                                                     If KnownNotice(item, True, recoveredStyle) Then Return
+                                                     If item.NotificationType = NotificationType.NotImplemented OrElse item.NotificationType = NotificationType.NotSupported OrElse item.NotificationType = NotificationType.Error OrElse item.NotificationType = NotificationType.Warning OrElse item.Exception IsNot Nothing Then
+                                                         rejected.Add(item.NotificationType.ToString() & ": " & item.Message)
+                                                     End If
+                                                 End Sub
+        Dim document As CadDocument
+        Using stream As New MemoryStream(snapshot, False)
+            document = DwgReader.Read(stream, New DwgReaderConfiguration With {.Failsafe = True, .KeepUnknownEntities = True, .KeepUnknownNonGraphicalObjects = True, .IgnoreProxyGraphics = False}, notify)
+        End Using
+        If rejected.Count > 0 Then Throw New InvalidDataException("DWG-d ei saanud kadudeta lugeda: " & String.Join(Environment.NewLine, rejected))
+        Return document
+    End Function
+
     Private Shared Function RemovalReason(entity As CadEntity, options As CleaningOptions) As String
         If options.ExcludedLayers.Contains(entity.Layer.Name) Then Return "Kiht"
         If options.RemoveDimensions AndAlso (TypeOf entity Is Dimension OrElse TypeOf entity Is Leader OrElse entity.ObjectName = "LARGE_RADIAL_DIMENSION" OrElse entity.ObjectName = "MULTILEADER" OrElse entity.ObjectName = "MLEADER" OrElse entity.ObjectName = "TOLERANCE" OrElse entity.ObjectName = "ARC_DIMENSION") Then Return "Mõõdud"

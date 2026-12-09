@@ -1,208 +1,199 @@
 @inject IJSRuntime JS
 
-<div class="app">
-    <header class="top">
-        <span class="logo">Lehemeister</span>
-        <span class="tab active">Painutus</span>
-        <span class="version">veebiversioon @AppVersion · arvutus käib selles brauseris, jooniseid kuhugi ei saadeta</span>
-    </header>
-
-    <div class="work">
-        <aside class="left">
-            <section class="card">
-                <h2>Detail</h2>
-                <label class="button primary file-button">
-                    Ava joonis…
-                    <InputFile OnChange="OnFiles" multiple accept=".pdf,.dxf,.dwg" />
-                </label>
-                <p class="muted">Vali korraga sama detaili PDF ja DXF/DWG. Sobib ka ainult DWG/DXF joonisleht, kus on märked DOWN/UP 89° R 12.</p>
-                @if (busy)
+<div class="work">
+    <aside class="left">
+        <section class="card">
+            <h2>Detail</h2>
+            <label class="button primary file-button">
+                Ava joonis…
+                <InputFile OnChange="OnFiles" multiple accept=".pdf,.dxf,.dwg" />
+            </label>
+            <p class="muted">Vali korraga sama detaili PDF ja DXF/DWG. Sobib ka ainult DWG/DXF joonisleht, kus on märked DOWN/UP 89° R 12.</p>
+            @if (busy)
+            {
+                <p class="busy">@busyText</p>
+            }
+            @if (part?.Blank != null)
+            {
+                <div class="row"><span>Detaili nimi:</span><input @bind="part.Name" /></div>
+                <p class="muted">@part.Source</p>
+                <p class="muted">@part.Blank.Describe()</p>
+                @if (part.Facts != null && part.Facts.Any)
                 {
-                    <p class="busy">@busyText</p>
+                    <p class="muted">@part.Facts.Describe()</p>
                 }
-                @if (part?.Blank != null)
-                {
-                    <div class="row"><span>Detaili nimi:</span><input @bind="part.Name" /></div>
-                    <p class="muted">@part.Source</p>
-                    <p class="muted">@part.Blank.Describe()</p>
-                    @if (part.Facts != null && part.Facts.Any)
+            }
+            @foreach (var message in messages)
+            {
+                <p class="note">⚠ @message</p>
+            }
+        </section>
+
+        <section class="card">
+            <h2>Painded</h2>
+            @if (part?.Blank == null)
+            {
+                <p class="muted">Ava joonis: painded tulevad joonise märgetest.</p>
+            }
+            else
+            {
+                <p class="muted">Nurk on sirgest nagu joonise märkes (DOWN 89° = 89, lõikes näha 91°). Muuda nurka, suunda või siseraadiust: 3D, lahtilaotus ja kontroll arvutatakse uuesti.</p>
+                <table class="grid">
+                    <thead>
+                        <tr><th>Nr</th><th>Nurk</th><th>Suund</th><th>Sise-R</th><th>Pikkus</th><th>Maha</th><th>t</th></tr>
+                    </thead>
+                    <tbody>
+                        @for (var i = 0; i < part.Marks.Count; i++)
+                        {
+                            var index = i;
+                            var mark = part.Marks[index];
+                            var info = BendInfo(index);
+                            <tr>
+                                <td>@($"P{index + 1}")</td>
+                                <td><input class="num" value="@BendWork.Fmt(mark.Angle)" @onchange="e => SetAngle(index, e.Value)" /></td>
+                                <td>
+                                    <select value="@(mark.Up ? "up" : "down")" @onchange="e => SetDirection(index, e.Value)">
+                                        <option value="up">Üles</option>
+                                        <option value="down">Alla</option>
+                                    </select>
+                                </td>
+                                <td><input class="num" value="@BendWork.Fmt(mark.Radius)" @onchange="e => SetRadius(index, e.Value)" /></td>
+                                <td>@BendWork.Fmt(mark.Length)</td>
+                                <td title="@(info?.Source ?? "")">@(info == null ? "" : info.Deduction.ToString("0.00", CultureInfo.CurrentCulture))</td>
+                                <td>@(info == null ? "" : BendWork.Fmt(Math.Round(info.RequiredTons, 1)))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+
+        <section class="card">
+            <h2>Pink ja tööriistad</h2>
+            <div class="row">
+                <span>Pink:</span>
+                <select value="@machine" @onchange="OnMachine">
+                    @foreach (var name in MachineNames())
                     {
-                        <p class="muted">@part.Facts.Describe()</p>
+                        <option value="@name">@name</option>
                     }
-                }
-                @foreach (var message in messages)
-                {
-                    <p class="note">⚠ @message</p>
-                }
-            </section>
-
-            <section class="card">
-                <h2>Painded</h2>
-                @if (part?.Blank == null)
-                {
-                    <p class="muted">Ava joonis: painded tulevad joonise märgetest.</p>
-                }
-                else
-                {
-                    <p class="muted">Nurk on sirgest nagu joonise märkes (DOWN 89° = 89, lõikes näha 91°). Muuda nurka, suunda või siseraadiust: 3D, lahtilaotus ja kontroll arvutatakse uuesti.</p>
-                    <table class="grid">
-                        <thead>
-                            <tr><th>Nr</th><th>Nurk</th><th>Suund</th><th>Sise-R</th><th>Pikkus</th><th>Maha</th><th>t</th></tr>
-                        </thead>
-                        <tbody>
-                            @for (var i = 0; i < part.Marks.Count; i++)
-                            {
-                                var index = i;
-                                var mark = part.Marks[index];
-                                var info = BendInfo(index);
-                                <tr>
-                                    <td>@($"P{index + 1}")</td>
-                                    <td><input class="num" value="@BendWork.Fmt(mark.Angle)" @onchange="e => SetAngle(index, e.Value)" /></td>
-                                    <td>
-                                        <select value="@(mark.Up ? "up" : "down")" @onchange="e => SetDirection(index, e.Value)">
-                                            <option value="up">Üles</option>
-                                            <option value="down">Alla</option>
-                                        </select>
-                                    </td>
-                                    <td><input class="num" value="@BendWork.Fmt(mark.Radius)" @onchange="e => SetRadius(index, e.Value)" /></td>
-                                    <td>@BendWork.Fmt(mark.Length)</td>
-                                    <td title="@(info?.Source ?? "")">@(info == null ? "" : info.Deduction.ToString("0.00", CultureInfo.CurrentCulture))</td>
-                                    <td>@(info == null ? "" : BendWork.Fmt(Math.Round(info.RequiredTons, 1)))</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                }
-            </section>
-
-            <section class="card">
-                <h2>Pink ja tööriistad</h2>
-                <div class="row">
-                    <span>Pink:</span>
-                    <select value="@machine" @onchange="OnMachine">
-                        @foreach (var name in MachineNames())
-                        {
-                            <option value="@name">@name</option>
-                        }
-                    </select>
-                </div>
-                <div class="row">
-                    <span>Materjal:</span>
-                    <select value="@(material?.Name ?? "")" @onchange="OnMaterial">
-                        @foreach (var item in data.Materials.OrderBy(m => m.Name))
-                        {
-                            <option value="@item.Name">@item.Name</option>
-                        }
-                    </select>
-                </div>
-                <div class="row">
-                    <span>Paksus (mm):</span>
-                    <select value="@ThicknessKey(thickness)" @onchange="OnThickness">
-                        @foreach (var t in Thicknesses())
-                        {
-                            <option value="@ThicknessKey(t)">@BendWork.Fmt(t)</option>
-                        }
-                    </select>
-                </div>
-                <div class="row">
-                    <span>Matriits:</span>
-                    <select value="@(die?.Name ?? "")" @onchange="OnDie">
-                        @foreach (var item in data.Dies.OrderBy(d => d.OpeningWidth).ThenBy(d => d.Name))
-                        {
-                            <option value="@item.Name">@($"{item.Name.Trim()} (V{BendWork.Fmt(item.OpeningWidth)}, r{BendWork.Fmt(item.OpeningRadius)})")</option>
-                        }
-                    </select>
-                </div>
-                <div class="row">
-                    <span>Tempel:</span>
-                    <select value="@(punch?.Name ?? "")" @onchange="OnPunch">
-                        @foreach (var item in data.Punches.OrderBy(p => p.Radius).ThenBy(p => p.Name))
-                        {
-                            <option value="@item.Name">@($"{item.Name.Trim()} (r{BendWork.Fmt(item.Radius)})")</option>
-                        }
-                    </select>
-                </div>
-                <div class="row">
-                    <span>Soovitud sise-R:</span>
-                    <input class="num" @bind="wantedRadius" />
-                    <button class="button" @onclick="PickToolsForRadius" disabled="@(part?.Blank == null)">Vali tööriistad</button>
-                </div>
-                @if (!string.IsNullOrEmpty(toolNote))
-                {
-                    <p class="muted">@toolNote</p>
-                }
-            </section>
-
-            <section class="card">
-                <h2>Salvesta</h2>
-                <div class="buttons">
-                    <button class="button primary" @onclick="DownloadShopDxf" disabled="@(result?.Shop?.Pattern == null)">Lahtilaotus DXF (painutuse PL)</button>
-                    <button class="button" @onclick="DownloadCutDxf" disabled="@(part?.Blank == null)">Lõike-DXF joonise kontuurist</button>
-                    <button class="button" @onclick="DownloadStep" disabled="@(result?.StepFile == null)">Salvesta STEP</button>
-                </div>
-                <p class="muted">Failid laaditakse alla brauseri allalaadimiste kausta.</p>
-            </section>
-        </aside>
-
-        <main class="right">
-            <nav class="views">
-                <button class="@ViewClass("3d")" @onclick='() => ShowView("3d")'>3D-detail</button>
-                <button class="@ViewClass("flat")" @onclick='() => ShowView("flat")'>Lahtilaotus</button>
-                <button class="@ViewClass("sim")" @onclick='() => ShowView("sim")'>Simulatsioon</button>
-                <button class="@ViewClass("protocol")" @onclick='() => ShowView("protocol")'>Protokoll</button>
-                @if (view == "sim")
-                {
-                    <span class="sim-controls">
-                        <button class="button" @onclick='() => Sim("prev")'>◀</button>
-                        <button class="button" @onclick='() => Sim("play")'>▶ Esita / ■ Peata</button>
-                        <button class="button" @onclick='() => Sim("next")'>▶|</button>
-                    </span>
-                }
-                @if (view == "3d" || view == "sim")
-                {
-                    <button class="button" @onclick='() => Sim("fit")'>Mahuta</button>
-                }
-            </nav>
-
-            <div class="view-area">
-                <div class="canvas-host" style="@(view == "3d" || view == "sim" ? "" : "display:none")">
-                    <canvas id="view3d"></canvas>
-                    <div class="hint">Lohista = pööra · ratas = suum · topeltklõps = algvaade</div>
-                </div>
-                @if (view == "flat")
-                {
-                    <div class="flat-host">
-                        @if (string.IsNullOrEmpty(flatSvg))
-                        {
-                            <p class="muted">Lahtilaotus ilmub, kui joonis on avatud.</p>
-                        }
-                        else
-                        {
-                            @((MarkupString)flatSvg)
-                        }
-                    </div>
-                }
-                @if (view == "protocol")
-                {
-                    <pre class="protocol">@(string.Join(Environment.NewLine, Protocol()))</pre>
-                }
+                </select>
             </div>
+            <div class="row">
+                <span>Materjal:</span>
+                <select value="@(material?.Name ?? "")" @onchange="OnMaterial">
+                    @foreach (var item in data.Materials.OrderBy(m => m.Name))
+                    {
+                        <option value="@item.Name">@item.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="row">
+                <span>Paksus (mm):</span>
+                <select value="@ThicknessKey(thickness)" @onchange="OnThickness">
+                    @foreach (var t in Thicknesses())
+                    {
+                        <option value="@ThicknessKey(t)">@BendWork.Fmt(t)</option>
+                    }
+                </select>
+            </div>
+            <div class="row">
+                <span>Matriits:</span>
+                <select value="@(die?.Name ?? "")" @onchange="OnDie">
+                    @foreach (var item in data.Dies.OrderBy(d => d.OpeningWidth).ThenBy(d => d.Name))
+                    {
+                        <option value="@item.Name">@($"{item.Name.Trim()} (V{BendWork.Fmt(item.OpeningWidth)}, r{BendWork.Fmt(item.OpeningRadius)})")</option>
+                    }
+                </select>
+            </div>
+            <div class="row">
+                <span>Tempel:</span>
+                <select value="@(punch?.Name ?? "")" @onchange="OnPunch">
+                    @foreach (var item in data.Punches.OrderBy(p => p.Radius).ThenBy(p => p.Name))
+                    {
+                        <option value="@item.Name">@($"{item.Name.Trim()} (r{BendWork.Fmt(item.Radius)})")</option>
+                    }
+                </select>
+            </div>
+            <div class="row">
+                <span>Soovitud sise-R:</span>
+                <input class="num" @bind="wantedRadius" />
+                <button class="button" @onclick="PickToolsForRadius" disabled="@(part?.Blank == null)">Vali tööriistad</button>
+            </div>
+            @if (!string.IsNullOrEmpty(toolNote))
+            {
+                <p class="muted">@toolNote</p>
+            }
+        </section>
 
-            <footer class="summary">
-                <div class="big">@SummaryTitle()</div>
-                <div class="@SummaryClass()">@SummaryState()</div>
-                @foreach (var line in SummaryLines())
-                {
-                    <div class="muted">@line</div>
-                }
-            </footer>
-        </main>
-    </div>
+        <section class="card">
+            <h2>Salvesta</h2>
+            <div class="buttons">
+                <button class="button primary" @onclick="DownloadShopDxf" disabled="@(result?.Shop?.Pattern == null)">Lõike-DXF laserile (PL + graveering)</button>
+                <button class="button" @onclick="DownloadCutDxf" disabled="@(part?.Blank == null)" title="Joonisel olev laotus nii nagu see on: painde arvestust ja graveeringut ei lisata.">Joonise kontuur (ilma painde arvestuseta)</button>
+                <button class="button" @onclick="DownloadStep" disabled="@(result?.StepFile == null)">Salvesta STEP</button>
+            </div>
+            <p class="muted">Failid laaditakse alla brauseri allalaadimiste kausta.</p>
+        </section>
+    </aside>
+
+    <main class="right">
+        <nav class="views">
+            <button class="@ViewClass("3d")" @onclick='() => ShowView("3d")'>3D-detail</button>
+            <button class="@ViewClass("flat")" @onclick='() => ShowView("flat")'>Lahtilaotus</button>
+            <button class="@ViewClass("sim")" @onclick='() => ShowView("sim")'>Simulatsioon</button>
+            <button class="@ViewClass("protocol")" @onclick='() => ShowView("protocol")'>Protokoll</button>
+            @if (view == "sim")
+            {
+                <span class="sim-controls">
+                    <button class="button" @onclick='() => Sim("prev")'>◀</button>
+                    <button class="button" @onclick='() => Sim("play")'>▶ Esita / ■ Peata</button>
+                    <button class="button" @onclick='() => Sim("next")'>▶|</button>
+                </span>
+            }
+            @if (view == "3d" || view == "sim")
+            {
+                <button class="button" @onclick='() => Sim("fit")'>Mahuta</button>
+            }
+        </nav>
+
+        <div class="view-area">
+            <div class="canvas-host" style="@(view == "3d" || view == "sim" ? "" : "display:none")">
+                <canvas id="view3d"></canvas>
+                <div class="hint">Lohista = pööra · ratas = suum · topeltklõps = algvaade</div>
+            </div>
+            @if (view == "flat")
+            {
+                <div class="flat-host">
+                    @if (string.IsNullOrEmpty(flatSvg))
+                    {
+                        <p class="muted">Lahtilaotus ilmub, kui joonis on avatud.</p>
+                    }
+                    else
+                    {
+                        @((MarkupString)flatSvg)
+                    }
+                </div>
+            }
+            @if (view == "protocol")
+            {
+                <pre class="protocol">@(string.Join(Environment.NewLine, Protocol()))</pre>
+            }
+        </div>
+
+        <footer class="summary">
+            <div class="big">@SummaryTitle()</div>
+            <div class="@SummaryClass()">@SummaryState()</div>
+            @foreach (var line in SummaryLines())
+            {
+                <div class="muted">@line</div>
+            }
+        </footer>
+    </main>
 </div>
 
 @code {
-    private const string AppVersion = "1.12.14";
-    private const string WorkRoot = "/tmp/lehemeister";
+    private const string WorkRoot = WebApp.WorkRoot;
 
     private readonly BystronicData data = BystronicData.LoadEmbedded();
     private LoadedPart part;

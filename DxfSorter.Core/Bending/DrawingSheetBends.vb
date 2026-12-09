@@ -156,7 +156,7 @@ Namespace Bending
                 holes.Add(New FlatBlank.Hole With {.X = circle.X * s, .Y = circle.Y * s, .Diameter = 2 * circle.R * s})
             Next
             Dim innerLoops = loops.Where(Function(c) c IsNot outer AndAlso FlatBlank.Outline(c).All(Function(p) Inside(outerPolygon, p.X, p.Y))).Count()
-            result.Blank = FlatBlank.FromChain(outer.Select(Function(segment) ScaleSegment(segment, s)).ToList(), holes, innerLoops, document)
+            result.Blank = FlatBlank.FromChain(Simplify(outer.Select(Function(segment) ScaleSegment(segment, s)).ToList()), holes, innerLoops, document)
             For Each item In chosen.OrderBy(Function(c) Math.Min(c.Line.X1, c.Line.X2)).ThenBy(Function(c) Math.Min(c.Line.Y1, c.Line.Y2))
                 Dim line = item.Line
                 Dim mark As New DrawingBendMark With {.X1 = line.X1 * s, .Y1 = line.Y1 * s, .X2 = line.X2 * s, .Y2 = line.Y2 * s,
@@ -189,6 +189,42 @@ Namespace Bending
             If Not Double.IsNaN(drawingScale) Then Return drawingScale
             notes.Add("Joonisel ei ole mõõtkava ega laotuse mõõtu: kasutan 1:1.")
             Return 1
+        End Function
+
+        ''' <summary>Joonislehe kontuur puhtaks: CAD-i splaini jäägid (kümned mikroskoopilised sirged) ja sama sirge tükid üheks sirgeks,
+        ''' vahed kinni. Lõike-DXF ja 3D mudel saavad siis sama kontuuri mis laotuse DXF-ist.</summary>
+        Private Shared Function Simplify(chain As List(Of DrawSegment)) As List(Of DrawSegment)
+            Dim items = chain.Where(Function(segment) segment.IsArc OrElse Math.Sqrt((segment.X2 - segment.X1) ^ 2 + (segment.Y2 - segment.Y1) ^ 2) > 0.000001).ToList()
+            Dim changed = True
+            Do While changed AndAlso items.Count > 3
+                changed = False
+                For i = 0 To items.Count - 1
+                    Dim p = items(i), q = items((i + 1) Mod items.Count)
+                    If p.IsArc OrElse q.IsArc Then Continue For
+                    Dim length = Math.Sqrt((q.X2 - p.X1) ^ 2 + (q.Y2 - p.Y1) ^ 2)
+                    If length < 0.000001 Then Continue For
+                    Dim offA = Math.Abs((q.X2 - p.X1) * (p.Y2 - p.Y1) - (q.Y2 - p.Y1) * (p.X2 - p.X1)) / length
+                    Dim offB = Math.Abs((q.X2 - p.X1) * (q.Y1 - p.Y1) - (q.Y2 - p.Y1) * (q.X1 - p.X1)) / length
+                    If offA > 0.005 OrElse offB > 0.005 Then Continue For
+                    If (p.X2 - p.X1) * (q.X2 - p.X1) + (p.Y2 - p.Y1) * (q.Y2 - p.Y1) < 0 Then Continue For
+                    If Math.Sqrt((q.X1 - p.X2) ^ 2 + (q.Y1 - p.Y2) ^ 2) > 0.5 Then Continue For
+                    items(i) = DrawSegment.Line(p.X1, p.Y1, q.X2, q.Y2)
+                    items.RemoveAt((i + 1) Mod items.Count)
+                    changed = True
+                    Exit For
+                Next
+            Loop
+            ' Vahed kinni: sirge ots naabri otspunkti (kaart ei muudeta).
+            For i = 0 To items.Count - 1
+                Dim p = items(i), q = items((i + 1) Mod items.Count)
+                If Math.Abs(p.X2 - q.X1) < 0.000000001 AndAlso Math.Abs(p.Y2 - q.Y1) < 0.000000001 Then Continue For
+                If Not q.IsArc Then
+                    items((i + 1) Mod items.Count) = DrawSegment.Line(p.X2, p.Y2, q.X2, q.Y2)
+                ElseIf Not p.IsArc Then
+                    items(i) = DrawSegment.Line(p.X1, p.Y1, q.X1, q.Y1)
+                End If
+            Next
+            Return items
         End Function
 
         Private Shared Function ScaleSegment(segment As DrawSegment, s As Double) As DrawSegment

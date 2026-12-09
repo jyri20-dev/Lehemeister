@@ -205,12 +205,15 @@ Namespace Bending
                     rest.Add(Piece.Line(New P2(s.X1, s.Y1), New P2(s.X2, s.Y2)))
                 End If
             Next
+            ' Nullpikkusega sirged (CAD-i splaini jäägid) välja.
+            rest.RemoveAll(Function(piece) Not piece.IsArc AndAlso Dist(piece.A, piece.B) < 0.000001)
             If rest.Count < 2 Then Throw New InvalidDataException("Kontuuris on liiga vähe lõike.")
             ring.Add(rest(0))
             rest.RemoveAt(0)
             Do While rest.Count > 0
                 Dim tail = ring(ring.Count - 1).EndPoint()
-                Dim best = -1, bestReverse = False, bestDistance = 0.08
+                ' Lähim järgmine lõik; joonislehelt (mõõtkavaga 1:3 jne) loetud kontuuris võivad vahed olla kuni mõnikümmend mikronit × mõõtkava.
+                Dim best = -1, bestReverse = False, bestDistance = Double.MaxValue
                 For i = 0 To rest.Count - 1
                     Dim d0 = Dist(tail, rest(i).StartPoint()), d1 = Dist(tail, rest(i).EndPoint())
                     If d0 < bestDistance Then
@@ -220,10 +223,19 @@ Namespace Bending
                         best = i : bestReverse = True : bestDistance = d1
                     End If
                 Next
-                If best < 0 Then Exit Do
+                ' Kui ahela algus on lähemal kui ükski järgmine lõik, on silmus kinni ja ülejäänud lõigud on muu kujund.
+                If best < 0 OrElse bestDistance > MaxContourGap OrElse (ring.Count > 2 AndAlso Dist(tail, ring(0).StartPoint()) < bestDistance) Then Exit Do
                 ring.Add(If(bestReverse, rest(best).Reversed(), rest(best)))
                 rest.RemoveAt(best)
             Loop
+            ' Kontuuri ei tohi vaikselt lühendada: kui mõni pikk lõik jäi ahelast välja, on kontuur katki.
+            Dim leftover = rest.Where(Function(piece) PieceLength(piece) > MaxContourGap).ToList()
+            If leftover.Count > 0 Then
+                Throw New InvalidDataException("Kontuur ei sulgu: " & leftover.Count.ToString(CultureInfo.InvariantCulture) & " lõiku jäi ahelast välja (vahe üle " &
+                    MaxContourGap.ToString("0.##", CultureInfo.CurrentCulture) & " mm). 3D mudelit ei tehtud.")
+            End If
+            If Dist(ring(ring.Count - 1).EndPoint(), ring(0).StartPoint()) > MaxContourGap Then Throw New InvalidDataException("Kontuur ei sulgu (algus ja lõpp on üle " & MaxContourGap.ToString("0.##", CultureInfo.CurrentCulture) & " mm lahus). 3D mudelit ei tehtud.")
+            MergeCollinear()
             ' Väikesed vahed kinni: sirglõigu ots naabri otspunkti, kahe kaare vahele lühike sirge.
             Dim i2 = 0
             Do While i2 < ring.Count
@@ -246,6 +258,39 @@ Namespace Bending
                 ring.Clear()
                 ring.AddRange(reversedRing)
             End If
+        End Sub
+
+        ' Suurim lubatud vahe kontuuri lõikude vahel (mm); väiksemad vahed suletakse.
+        Private Const MaxContourGap As Double = 0.5
+
+        Private Shared Function PieceLength(piece As Piece) As Double
+            If Not piece.IsArc Then Return Dist(piece.A, piece.B)
+            Return piece.R * Math.Abs(piece.T1 - piece.T0)
+        End Function
+
+        ''' <summary>Järjestikused samal sirgel olevad sirglõigud üheks (CAD-i splaini jäägid, katkine joon): mikroskoopilised lõigud
+        ''' segaksid painde tsoonide lõikamist.</summary>
+        Private Sub MergeCollinear()
+            Dim changed = True
+            Do While changed AndAlso ring.Count > 3
+                changed = False
+                For i = 0 To ring.Count - 1
+                    Dim p = ring(i), q = ring((i + 1) Mod ring.Count)
+                    If p.IsArc OrElse q.IsArc Then Continue For
+                    Dim a = p.A, b = q.B
+                    Dim length = Dist(a, b)
+                    If length < 0.000001 Then Continue For
+                    ' Mõlema lõigu otsad peavad olema uuest sirgest alla 0,005 mm.
+                    Dim off = Function(m As P2) Math.Abs((b.X - a.X) * (m.Y - a.Y) - (b.Y - a.Y) * (m.X - a.X)) / length
+                    If off(p.B) > 0.005 OrElse off(q.A) > 0.005 Then Continue For
+                    ' Suund ei tohi pöörduda (sirge ei käi tagasi).
+                    If (p.B.X - a.X) * (b.X - a.X) + (p.B.Y - a.Y) * (b.Y - a.Y) < 0 Then Continue For
+                    ring(i) = Piece.Line(a, b)
+                    ring.RemoveAt((i + 1) Mod ring.Count)
+                    changed = True
+                    Exit For
+                Next
+            Loop
         End Sub
 
         ' ---------- painded ----------

@@ -79,17 +79,19 @@ Public NotInheritable Class DrawingCleaner
             snapshot = dwg.Data
         End If
         If Encoding.ASCII.GetString(snapshot.Take(22).ToArray()).StartsWith("AutoCAD Binary DXF", StringComparison.Ordinal) Then Throw New InvalidDataException("Puhastaja vajab ASCII DXF-faili.")
-        Dim extraDimensions = 0, extraLayers = 0
-        snapshot = RemoveSelectedMultileaders(snapshot, options, extraDimensions, extraLayers)
+        Dim extraDimensions = 0, extraLayers = 0, extraTables = 0, extraOle = 0
+        snapshot = RemoveSelectedMultileaders(snapshot, options, extraDimensions, extraLayers, extraTables, extraOle)
         Dim document = DxfStructureCheck.Load(Drawing.NetDxfInput(snapshot))
         If document Is Nothing Then Throw New InvalidDataException("DXF-faili CAD-struktuuri ei saanud lugeda.")
         ValidateLoadedEntities(snapshot, document)
         document.Entities.ActiveLayout = "Model"
         Dim originals = document.Entities.All.ToList()
         Dim layers = originals.Select(Function(e) e.Layer.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
-        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}}
+        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", 0}}
         reasons("Mõõdud") = extraDimensions
         reasons("Kiht") = extraLayers
+        reasons("Tekst") = extraTables
+        reasons("Muud") = extraOle
         If dwg IsNot Nothing Then
             For Each item In dwg.Removed : reasons(item.Key) += item.Value : Next
             layers = layers.Concat(dwg.Layers).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name).ToList()
@@ -126,6 +128,8 @@ Public NotInheritable Class DrawingCleaner
         If kept <> originals.Count - removals.Count Then Throw New InvalidDataException("Puhastamisel muutus ootamatult teiste objektide arv.")
         Dim notes As New List(Of String)
         If dwg IsNot Nothing Then notes.AddRange(dwg.Warnings)
+        If extraTables > 0 Then notes.Add("Tabeleid (ACAD_TABLE) eemaldati " & extraTables.ToString(CultureInfo.InvariantCulture) & ": tabel on tekst, mitte lõikegeomeetria.")
+        If extraOle > 0 Then notes.Add("Manustatud OLE-objekte (nt logo nurgatemplis) eemaldati " & extraOle.ToString(CultureInfo.InvariantCulture) & ": need ei ole lõikegeomeetria ja puhastaja ei saa neid säilitada.")
         If dwg Is Nothing AndAlso originals.Any(Function(e) TypeOf e Is Insert) Then notes.Add("Plokkide sisu säilitatakse; teksti ja mõõtude valikud puudutavad mudeliruumi iseseisvaid objekte.")
         If document.Layouts.Any(Function(layout) layout.Name <> "Model" AndAlso layout.AssociatedBlock.Entities.Count > 0) Then notes.Add("Paberiruumi paigutused säilitatakse; puhastatakse mudeliruumi.")
         If kept = 0 Then notes.Add("Kõik mudeliruumi objektid eemaldataks. Salvestamine on keelatud.")
@@ -141,7 +145,7 @@ Public NotInheritable Class DrawingCleaner
             If reopened.Entities.All.Count() <> kept Then Throw New InvalidDataException("Puhastatud DXF-i objektide arv ei klapi.")
             If reopened.DrawingVariables.InsUnits <> document.DrawingVariables.InsUnits Then Throw New InvalidDataException("DXF-i ühikud muutusid puhastamisel.")
         End Using
-        Return New CleaningPlan(filename, serialized, originals.Count + extraDimensions + extraLayers + If(dwg Is Nothing, 0, dwg.Removed.Values.Sum()), kept, reasons, layers, notes, sourceHash)
+        Return New CleaningPlan(filename, serialized, originals.Count + extraDimensions + extraLayers + extraTables + extraOle + If(dwg Is Nothing, 0, dwg.Removed.Values.Sum()), kept, reasons, layers, notes, sourceHash)
     End Function
 
     Private Shared Function PreserveHatchPathFlags(output As Byte(), source As Byte()) As Byte()
@@ -226,9 +230,11 @@ Public NotInheritable Class DrawingCleaner
         Return Encoding.Latin1.GetBytes(String.Join(vbLf, lines))
     End Function
 
-    Private Shared Function RemoveSelectedMultileaders(data As Byte(), options As CleaningOptions, ByRef dimensions As Integer, ByRef layerCount As Integer) As Byte()
+    Private Shared Function RemoveSelectedMultileaders(data As Byte(), options As CleaningOptions, ByRef dimensions As Integer, ByRef layerCount As Integer, ByRef tables As Integer, ByRef oleFrames As Integer) As Byte()
         ' MULTILEADER is not read by netDxf. Remove it explicitly only when
         ' requested, rather than letting an unsupported object disappear.
+        ' ACAD_TABLE (tekst) eemaldatakse teksti valikuga; OLE2FRAME (manustatud pilt/logo) alati, aruandes loendatuna.
+        ' Mõlemat ei loe netDxf ja need võivad olla ka plokkides (nurgatempel).
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
         Dim header = Encoding.ASCII.GetString(data.Take(4096).ToArray())
         Dim version = Regex.Match(header, "AC(\d{4})")
@@ -238,13 +244,23 @@ Public NotInheritable Class DrawingCleaner
             New UTF8Encoding(False, True), Encoding.GetEncoding(If(codePage.Success, Integer.Parse(codePage.Groups(1).Value, CultureInfo.InvariantCulture), 1252)))
         Dim lines = DxfStructureCheck.SplitLines(readerEncoding.GetString(data, skip, data.Length - skip))
         Dim count = DxfStructureCheck.UsableLineCount(lines, DxfStructureCheck.TrimmedCount(lines))
-        Dim retained As New List(Of String), inEntities = False, index = 0
+        Dim retained As New List(Of String), inEntities = False, inBlocks = False, index = 0
         While index < count
             Dim code As Integer
             If Not Integer.TryParse(lines(index).Trim(), code) Then Throw New InvalidDataException("Vigane DXF-kood.")
             Dim value = lines(index + 1).Trim()
-            If code = 2 AndAlso index >= 2 AndAlso lines(index - 1).Trim() = "SECTION" Then inEntities = value = "ENTITIES"
-            If code = 0 AndAlso value = "ENDSEC" Then inEntities = False
+            If code = 2 AndAlso index >= 2 AndAlso lines(index - 1).Trim() = "SECTION" Then inEntities = value = "ENTITIES" : inBlocks = value = "BLOCKS"
+            If code = 0 AndAlso value = "ENDSEC" Then inEntities = False : inBlocks = False
+            If (inEntities OrElse inBlocks) AndAlso code = 0 AndAlso (value = "ACAD_TABLE" OrElse value = "OLE2FRAME") Then
+                If value = "ACAD_TABLE" AndAlso Not options.RemoveText Then Throw New InvalidDataException("Joonisel on tabel (ACAD_TABLE), mida puhastaja ei saa säilitada. Märgi valik 'Eemalda tekstid'.")
+                Dim finish = index + 2
+                While finish < count AndAlso lines(finish).Trim() <> "0"
+                    finish += 2
+                End While
+                If value = "ACAD_TABLE" Then tables += 1 Else oleFrames += 1
+                index = finish
+                Continue While
+            End If
             If inEntities AndAlso code = 0 AndAlso {"MULTILEADER", "MLEADER"}.Contains(value) Then
                 Dim finish = index + 2, layer = "0", paper = False
                 While finish < count AndAlso lines(finish).Trim() <> "0"
@@ -266,7 +282,7 @@ Public NotInheritable Class DrawingCleaner
             retained.Add(lines(index)) : retained.Add(lines(index + 1))
             index += 2
         End While
-        If dimensions + layerCount = 0 Then Return data
+        If dimensions + layerCount + tables + oleFrames = 0 Then Return data
         Return readerEncoding.GetBytes(String.Join(vbLf, retained) & vbLf)
     End Function
 

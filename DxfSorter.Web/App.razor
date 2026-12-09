@@ -1,1 +1,22 @@
-<Painutus />
+<div class="app">
+    <header class="top">
+        <span class="logo">Lehemeister</span>
+        <nav class="tabs">
+            <button class="@TabClass("bend")" @onclick='() => tab = "bend"'>Painutus</button>
+            <button class="@TabClass("sort")" @onclick='() => tab = "sort"'>Eralda detailid</button>
+            <button class="@TabClass("clean")" @onclick='() => tab = "clean"'>Puhastaja</button>
+        </nav>
+        <span class="version">veebiversioon @WebApp.Version · arvutus käib selles brauseris, jooniseid kuhugi ei saadeta</span>
+    </header>
+
+    @* Lehed jäävad mällu ka teisel vahelehel olles (avatud joonis ja 3D-vaade ei kao). *@
+    <div class="page" style="@(tab == "bend" ? "" : "display:none")"><Painutus /></div>
+    <div class="page" style="@(tab == "sort" ? "" : "display:none")"><Eraldaja /></div>
+    <div class="page" style="@(tab == "clean" ? "" : "display:none")"><Puhastaja /></div>
+</div>
+
+@code {
+    private string tab = "bend";
+
+    private string TabClass(string name) => tab == name ? "tab active" : "tab";
+}

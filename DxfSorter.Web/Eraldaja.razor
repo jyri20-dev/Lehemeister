@@ -1,0 +1,320 @@
+@inject IJSRuntime JS
+
+<div class="work">
+    <aside class="left">
+        <section class="card">
+            <h2>Joonis</h2>
+            <label class="button primary file-button">
+                Ava DXF / DWG…
+                <InputFile OnChange="OnFile" accept=".dxf,.dwg" />
+            </label>
+            <p class="muted">Detailid leitakse infotekstidest (PART_NAME), positsioonitabelist või sildita joonisel väliskontuuridest.
+                Ehitusjoonisel (sõlmed, lõiked) loetakse viidetega plaadid "Terasleht A×B mm δ=t".</p>
+            <div class="row"><span>Poldi ava:</span><input class="num" type="number" step="0.5" min="0" @bind="clearance" /> <span>mm üle poldi</span></div>
+            @if (busy)
+            {
+                <p class="busy">@busyText</p>
+            }
+            @if (job != null)
+            {
+                <p class="muted">@Path.GetFileName(job.Original)</p>
+                @if (job.Plates != null && job.Drawing != null)
+                {
+                    <div class="mode-switch">
+                        <button class="@ModeClass(true)" @onclick="() => showPlates = true">Viidetega plaadid (@job.Plates.Plates.Count)</button>
+                        <button class="@ModeClass(false)" @onclick="() => showPlates = false">Tavaline eraldaja (@job.Drawing.Parts.Count)</button>
+                    </div>
+                }
+            }
+        </section>
+
+        @if (job != null && ShowingPlates)
+        {
+            <section class="card">
+                <h2>Salvesta plaadid</h2>
+                <div class="row"><span>Nime eesliide:</span><input @bind="prefix" /></div>
+                <label class="check"><input type="checkbox" @bind="quantityInName" /> Kogus failinimes (_4TK)</label>
+                <div class="buttons">
+                    <button class="button primary" @onclick="SavePlates" disabled="@busy">Lõike-DXF-id (ZIP, kaustad paksuse järgi)</button>
+                    <button class="button" @onclick="SaveCleaned" disabled="@busy">Puhastatud joonis</button>
+                </div>
+                <p class="muted">Kogus = plaate sõlmes × sõlme viited raamides. See on hinnang: kontrolli tabelis ja paranda enne salvestamist.</p>
+            </section>
+        }
+        else if (job?.Drawing != null)
+        {
+            <section class="card">
+                <h2>Salvesta detailid</h2>
+                <div class="row"><span>Nime eesliide:</span><input @bind="prefix" /></div>
+                <label class="check"><input type="checkbox" @bind="quantityInName" /> Kogus failinimes (_4TK)</label>
+                <label class="check"><input type="checkbox" @bind="includeLabels" /> Infotekstid DXF-i (PART_NAME jne)</label>
+                <div class="buttons">
+                    <button class="button primary" @onclick="SaveParts" disabled="@(busy || ReadyCount == 0)">Salvesta @ReadyCount detaili (ZIP)</button>
+                    <button class="button" @onclick="SaveCleaned" disabled="@busy">Puhastatud joonis</button>
+                </div>
+                @if (job.Drawing.Mode == DrawingMode.Unlabelled)
+                {
+                    <p class="muted">Sildita joonis: sisesta reale nimi, kogus ja paksus ning vajuta "Kinnita". Salvestatakse ainult kinnitatud detailid.</p>
+                }
+            </section>
+        }
+
+        @if (messages.Count > 0 || job != null)
+        {
+            <section class="card">
+                <h2>Teated</h2>
+                @if (job?.Error != null)
+                {
+                    <p class="note">Tavaline eraldaja: @job.Error</p>
+                }
+                @foreach (var line in Notes())
+                {
+                    <p class="note">@line</p>
+                }
+            </section>
+        }
+    </aside>
+
+    <main class="wide">
+        @if (job == null)
+        {
+            <section class="card"><p class="muted">Ava joonis vasakult.</p></section>
+        }
+        else if (ShowingPlates)
+        {
+            <section class="card table-wrap">
+                <h2>Viidetega plaadid</h2>
+                <table class="grid">
+                    <thead>
+                        <tr><th></th><th>Kuju</th><th>Nimi</th><th>Mõõt mm</th><th>Paksus</th><th>Materjal</th><th>Kogus</th><th>Avad</th><th>Märkused</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var plate in job.Plates.Plates)
+                        {
+                            <tr class="@(plate.Include ? "" : "off")">
+                                <td><input type="checkbox" @bind="plate.Include" /></td>
+                                <td>@((MarkupString)Thumb(plate))</td>
+                                <td><input class="name" @bind="plate.Name" /></td>
+                                <td>@SortWork.Fmt(plate.Width) × @SortWork.Fmt(plate.Height)</td>
+                                <td>@SortWork.Fmt(plate.Thickness)</td>
+                                <td>@plate.Material</td>
+                                <td><input class="num" type="number" min="1" @bind="plate.Quantity" title="@plate.QuantityDetail" /></td>
+                                <td>@HoleText(plate)</td>
+                                <td class="notes">@plate.QuantityDetail<br />@string.Join(" ", plate.Notes)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </section>
+        }
+        else if (job.Drawing != null)
+        {
+            <section class="card table-wrap">
+                <h2>Detailid · @SortWork.ModeName(job.Drawing)</h2>
+                <table class="grid">
+                    <thead>
+                        <tr><th>Nimi</th><th>Kogus</th><th>Paksus</th><th>Objekte</th><th>Olek</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in rows)
+                        {
+                            <tr>
+                                @if (row.Part.IsUnlabelled)
+                                {
+                                    <td><input class="name" @bind="row.Name" /></td>
+                                    <td><input class="num" type="number" min="1" @bind="row.Quantity" /></td>
+                                    <td><input class="num" @bind="row.Thickness" placeholder="mm" /></td>
+                                }
+                                else
+                                {
+                                    <td>@row.Part.Name</td>
+                                    <td>@row.Part.Quantity</td>
+                                    <td>@row.Part.Thickness</td>
+                                }
+                                <td>@row.Part.EntityCount</td>
+                                <td class="@StatusClass(row.Part)">@row.Part.Status@(string.IsNullOrEmpty(row.Message) ? "" : " · " + row.Message)@(string.IsNullOrEmpty(row.Part.Note) ? "" : " · " + row.Part.Note)</td>
+                                <td>
+                                    @if (row.Part.IsUnlabelled)
+                                    {
+                                        <button class="button" @onclick="() => Confirm(row)">Kinnita</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </section>
+        }
+        else
+        {
+            <section class="card"><p class="note">Detaile ei leitud.</p></section>
+        }
+    </main>
+</div>
+
+@code {
+    private sealed class Row
+    {
+        public Part Part;
+        public string Name;
+        public int Quantity;
+        public string Thickness;
+        public string Message;
+    }
+
+    private SortJob job;
+    private readonly List<Row> rows = new();
+    private readonly List<string> messages = new();
+    private bool busy;
+    private string busyText = "";
+    private bool showPlates = true;
+    private double clearance = 2;
+    private string prefix = "";
+    private bool quantityInName = true;
+    private bool includeLabels;
+
+    private bool ShowingPlates => job?.Plates != null && (showPlates || job.Drawing == null);
+    private int ReadyCount => job?.Drawing?.Parts.Count(p => p.IsReady) ?? 0;
+
+    private string ModeClass(bool plates) => (ShowingPlates == plates) ? "view-button active" : "view-button";
+
+    private static string StatusClass(Part part) => part.IsReady ? "status-ok" : part.IsUnlabelled ? "status-wait" : "status-bad";
+
+    private IEnumerable<string> Notes()
+    {
+        foreach (var line in messages) yield return line;
+        if (job == null) yield break;
+        if (ShowingPlates)
+            foreach (var line in job.Plates.Notes) yield return line;
+        else if (job.Drawing != null)
+            foreach (var line in job.Drawing.Warnings) yield return line;
+        foreach (var line in job.Notes) yield return line;
+    }
+
+    private async Task OnFile(InputFileChangeEventArgs e)
+    {
+        messages.Clear();
+        busy = true;
+        busyText = "Loen joonist ja otsin detaile…";
+        StateHasChanged();
+        await Task.Delay(20);
+        try
+        {
+            var folder = WebApp.NewFolder("sort-in");
+            var target = Path.Combine(folder, Path.GetFileName(e.File.Name));
+            await using (var source = e.File.OpenReadStream(200L * 1024 * 1024))
+            await using (var output = File.Create(target))
+            {
+                await source.CopyToAsync(output);
+            }
+            job = SortWork.Read(target, clearance);
+            showPlates = job.Plates != null;
+            rows.Clear();
+            if (job.Drawing != null)
+                rows.AddRange(job.Drawing.Parts.Select(p => new Row { Part = p, Name = p.Name, Quantity = Math.Max(1, p.Quantity), Thickness = p.Thickness ?? "" }));
+            if (job.Plates == null && job.Drawing == null) messages.Add("Joonist ei saanud lugeda.");
+        }
+        catch (Exception ex)
+        {
+            job = null;
+            messages.Add("Joonist ei saanud avada: " + ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Confirm(Row row)
+    {
+        var result = job.Drawing.ConfirmPart(row.Part, row.Name, row.Quantity, row.Thickness);
+        row.Message = result.Success ? "" : result.Message;
+        row.Name = row.Part.Name;
+    }
+
+    private async Task SaveParts()
+    {
+        try
+        {
+            var file = SortWork.ExportParts(job, prefix, includeLabels, quantityInName);
+            await JS.InvokeVoidAsync("lm.download", file.Name, file.Data);
+            var failed = job.Drawing.Parts.Where(p => !p.IsReady).Count();
+            if (failed > 0) messages.Add(failed + " detaili jäi salvestamata (olek tabelis).");
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Salvestamine ebaõnnestus: " + ex.Message);
+        }
+    }
+
+    private async Task SavePlates()
+    {
+        try
+        {
+            var file = SortWork.ExportPlates(job, prefix, quantityInName);
+            await JS.InvokeVoidAsync("lm.download", file.Name, file.Data);
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Salvestamine ebaõnnestus: " + ex.Message);
+        }
+    }
+
+    private async Task SaveCleaned()
+    {
+        busy = true;
+        busyText = "Puhastan joonist…";
+        StateHasChanged();
+        await Task.Delay(20);
+        try
+        {
+            var clean = CleanWork.Analyze(job.Original, new CleaningOptions());
+            if (clean.Error != null) throw new InvalidOperationException(clean.Error);
+            var file = CleanWork.Export(clean);
+            await JS.InvokeVoidAsync("lm.download", file.Name, file.Data);
+            messages.Add("Puhastatud: " + clean.Plan.OriginalCount + " → " + clean.Plan.KeptCount + " objekti. " + string.Join(" ", clean.Plan.Warnings));
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Puhastamine ebaõnnestus: " + ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string HoleText(LeaderPlate plate)
+    {
+        if (plate.Holes.Count == 0) return plate.FromView ? "–" : "?";
+        return string.Join(", ", plate.Holes.GroupBy(h => Math.Round(h.Diameter, 1)).Select(g => g.Count() + "× ⌀" + SortWork.Fmt(g.Key)));
+    }
+
+    /// <summary>Plaadi väike eelvaade (kontuur ja avad).</summary>
+    private static string Thumb(LeaderPlate plate)
+    {
+        var w = Math.Max(plate.Width, 1);
+        var h = Math.Max(plate.Height, 1);
+        var pad = Math.Max(w, h) * 0.05;
+        string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"<svg class=\"thumb\" viewBox=\"{N(-pad)} {N(-pad)} {N(w + 2 * pad)} {N(h + 2 * pad)}\"><g transform=\"translate(0,{N(h)}) scale(1,-1)\" fill=\"none\" stroke=\"#0f2a44\" stroke-width=\"{N(Math.Max(w, h) / 60)}\">");
+        foreach (var g in plate.Contour)
+        {
+            if (g.IsArc)
+            {
+                var x1 = g.CX + g.R * Math.Cos(g.A0); var y1 = g.CY + g.R * Math.Sin(g.A0);
+                var x2 = g.CX + g.R * Math.Cos(g.A1); var y2 = g.CY + g.R * Math.Sin(g.A1);
+                var sweep = g.A1 - g.A0; while (sweep < 0) sweep += 2 * Math.PI;
+                sb.Append($"<path d=\"M{N(x1)} {N(y1)} A{N(g.R)} {N(g.R)} 0 {(sweep > Math.PI ? 1 : 0)} 1 {N(x2)} {N(y2)}\"/>");
+            }
+            else
+            {
+                sb.Append($"<line x1=\"{N(g.X1)}\" y1=\"{N(g.Y1)}\" x2=\"{N(g.X2)}\" y2=\"{N(g.Y2)}\"/>");
+            }
+        }
+        foreach (var hole in plate.Holes) sb.Append($"<circle cx=\"{N(hole.X)}\" cy=\"{N(hole.Y)}\" r=\"{N(hole.Diameter / 2)}\"/>");
+        sb.Append("</g></svg>");
+        return sb.ToString();
+    }
+}

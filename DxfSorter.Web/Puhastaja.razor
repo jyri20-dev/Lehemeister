@@ -1,0 +1,206 @@
+@inject IJSRuntime JS
+
+<div class="work">
+    <aside class="left">
+        <section class="card">
+            <h2>Joonised</h2>
+            <label class="button primary file-button">
+                Ava DXF / DWG…
+                <InputFile OnChange="OnFiles" multiple accept=".dxf,.dwg" />
+            </label>
+            <p class="muted">Puhastatud joonis on uus fail: algfaili ei muudeta. Kontroll on sama mis Windowsi programmis: kui joonisel on objekt, mida ei saa kadudeta säilitada, faili ei puhastata.</p>
+            @if (busy)
+            {
+                <p class="busy">@busyText</p>
+            }
+        </section>
+
+        <section class="card">
+            <h2>Eemalda</h2>
+            <label class="check"><input type="checkbox" @bind="options.RemoveText" /> Tekstid (ka tabelid)</label>
+            <label class="check"><input type="checkbox" @bind="options.RemoveDimensions" /> Mõõdud ja viitejooned</label>
+            <label class="check"><input type="checkbox" @bind="options.RemoveHatches" /> Täited (viirutus)</label>
+            <label class="check"><input type="checkbox" @bind="options.RemoveDuplicates" /> Kattuvad duplikaadid</label>
+            <label class="check"><input type="checkbox" @bind="options.RemoveZeroLengthLines" /> Nullpikkusega jooned</label>
+            @if (layers.Count > 0)
+            {
+                <p class="muted">Eemalda kihid:</p>
+                <div class="layer-list">
+                    @foreach (var layer in layers)
+                    {
+                        <label class="check"><input type="checkbox" checked="@options.ExcludedLayers.Contains(layer)" @onchange="e => ToggleLayer(layer, (bool)e.Value)" /> @layer</label>
+                    }
+                </div>
+            }
+            <div class="buttons" style="margin-top:8px">
+                <button class="button" @onclick="Analyze" disabled="@(busy || files.Count == 0)">Arvuta uuesti</button>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Salvesta</h2>
+            <div class="buttons">
+                <button class="button primary" @onclick="SaveAll" disabled="@(busy || !jobs.Any(j => j.Plan?.KeptCount > 0))">
+                    @(jobs.Count(j => j.Plan?.KeptCount > 0) > 1 ? "Kõik puhastatud joonised (ZIP)" : "Puhastatud joonis")
+                </button>
+            </div>
+            @foreach (var line in messages)
+            {
+                <p class="note">@line</p>
+            }
+        </section>
+    </aside>
+
+    <main class="wide">
+        @if (jobs.Count == 0)
+        {
+            <section class="card"><p class="muted">Ava üks või mitu joonist vasakult.</p></section>
+        }
+        else
+        {
+            <section class="card table-wrap">
+                <h2>Tulemus</h2>
+                <table class="grid">
+                    <thead>
+                        <tr><th>Fail</th><th>Algselt</th><th>Eemaldati</th><th>Jääb</th><th>Tekst</th><th>Mõõdud</th><th>Täited</th><th>Duplikaadid</th><th>Kiht</th><th>Nullpikkus</th><th>Muud</th><th>Olek</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var job in jobs)
+                        {
+                            <tr>
+                                <td>@Path.GetFileName(job.File)</td>
+                                @if (job.Plan != null)
+                                {
+                                    <td>@job.Plan.OriginalCount</td>
+                                    <td>@job.Plan.RemovedCount</td>
+                                    <td>@job.Plan.KeptCount</td>
+                                    <td>@Count(job, "Tekst")</td>
+                                    <td>@Count(job, "Mõõdud")</td>
+                                    <td>@Count(job, "Täited")</td>
+                                    <td>@Count(job, "Duplikaadid")</td>
+                                    <td>@Count(job, "Kiht")</td>
+                                    <td>@Count(job, "Nullpikkus")</td>
+                                    <td>@Count(job, "Muud")</td>
+                                    <td class="@(job.Plan.KeptCount > 0 ? "status-ok" : "status-bad")">@(job.Plan.KeptCount > 0 ? "Valmis" : "Muuda valikuid")</td>
+                                    <td><button class="button" @onclick="() => SaveOne(job)" disabled="@(job.Plan.KeptCount == 0)">Salvesta</button></td>
+                                }
+                                else
+                                {
+                                    <td colspan="11" class="status-bad">@job.Error</td>
+                                    <td></td>
+                                }
+                            </tr>
+                            @if (job.Plan != null && job.Plan.Warnings.Count > 0)
+                            {
+                                <tr><td></td><td colspan="12" class="notes">@string.Join(" ", job.Plan.Warnings)</td></tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </section>
+        }
+    </main>
+</div>
+
+@code {
+    private readonly CleaningOptions options = new();
+    private readonly List<string> files = new();
+    private readonly List<CleanJob> jobs = new();
+    private readonly List<string> layers = new();
+    private readonly List<string> messages = new();
+    private bool busy;
+    private string busyText = "";
+
+    private static int Count(CleanJob job, string key) => job.Plan.Removed.TryGetValue(key, out var value) ? value : 0;
+
+    private void ToggleLayer(string layer, bool remove)
+    {
+        if (remove) options.ExcludedLayers.Add(layer);
+        else options.ExcludedLayers.Remove(layer);
+    }
+
+    private async Task OnFiles(InputFileChangeEventArgs e)
+    {
+        messages.Clear();
+        files.Clear();
+        jobs.Clear();
+        layers.Clear();
+        options.ExcludedLayers.Clear();
+        busy = true;
+        busyText = "Loen jooniseid…";
+        StateHasChanged();
+        await Task.Delay(20);
+        try
+        {
+            var folder = WebApp.NewFolder("clean-in");
+            foreach (var file in e.GetMultipleFiles(50))
+            {
+                var target = Path.Combine(folder, Path.GetFileName(file.Name));
+                await using (var source = file.OpenReadStream(200L * 1024 * 1024))
+                await using (var output = File.Create(target))
+                {
+                    await source.CopyToAsync(output);
+                }
+                files.Add(target);
+            }
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Faili ei saanud avada: " + ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+        await Analyze();
+    }
+
+    private async Task Analyze()
+    {
+        busy = true;
+        jobs.Clear();
+        foreach (var file in files)
+        {
+            busyText = "Puhastan: " + Path.GetFileName(file);
+            StateHasChanged();
+            await Task.Delay(20);
+            jobs.Add(CleanWork.Analyze(file, options));
+        }
+        foreach (var layer in jobs.Where(j => j.Plan != null).SelectMany(j => j.Plan.Layers))
+            if (!layers.Contains(layer, StringComparer.OrdinalIgnoreCase)) layers.Add(layer);
+        layers.Sort(StringComparer.OrdinalIgnoreCase);
+        busy = false;
+    }
+
+    private async Task SaveOne(CleanJob job)
+    {
+        try
+        {
+            var file = CleanWork.Export(job);
+            await JS.InvokeVoidAsync("lm.download", file.Name, file.Data);
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Salvestamine ebaõnnestus: " + ex.Message);
+        }
+    }
+
+    private async Task SaveAll()
+    {
+        var ready = jobs.Where(j => j.Plan?.KeptCount > 0).ToList();
+        if (ready.Count == 1)
+        {
+            await SaveOne(ready[0]);
+            return;
+        }
+        try
+        {
+            var file = CleanWork.ExportAll(ready);
+            await JS.InvokeVoidAsync("lm.download", file.Name, file.Data);
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Salvestamine ebaõnnestus: " + ex.Message);
+        }
+    }
+}

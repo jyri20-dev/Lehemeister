@@ -37,28 +37,76 @@ Partial Friend Class BendCheckForm
     End Sub
 
     ''' <summary>Tavalisest avamisest ("Ava joonis…"): kui PDF-is (või DXF/DWG kõrval olevas sama nimega PDF-is) on paindemärked
-    ''' DOWN/UP nurk R, tehakse pinnalaotus ja painete kontroll automaatselt. False = märkeid ei ole, avamine jätkub vanaviisi.</summary>
+    ''' DOWN/UP nurk R, tehakse pinnalaotus ja painete kontroll automaatselt. DWG/DXF joonislehe puhul loetakse märked ja
+    ''' lahtilaotuse vaade ka joonisest endast (PDF-i pole vaja). False = märkeid ei ole, avamine jätkub vanaviisi.</summary>
     Private Function TryAutoFlatDrawing(fileName As String) As Boolean
         ' Uus fail: eelmise pinnalaotuse 3D-vaade ei kehti enam (ka STEP-i puhul).
         bentPreview = Nothing
+        sheetCache = Nothing
         Dim extension = Path.GetExtension(fileName).ToLowerInvariant()
         If extension <> ".pdf" AndAlso extension <> ".dxf" AndAlso extension <> ".dwg" Then Return False
         Dim pdf = If(extension = ".pdf", fileName, DrawingMaterial.CompanionPdf(fileName))
-        If pdf Is Nothing Then Return False
-        Dim found As PdfBendMarks
-        Try
-            found = PdfBendMarks.Read(pdf)
-        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
-            Diagnostics.EventInfo("Pinnalaotus: PDF-i paindemärkeid ei saanud lugeda", ex.Message, pdf)
-            Return False
-        End Try
-        If Not found.Marks.Any(Function(m) Not Double.IsNaN(m.Angle)) Then
-            Diagnostics.EventInfo("Pinnalaotus: PDF-is ei ole DOWN/UP paindemärkeid, avan vanaviisi", String.Join(" ", found.Notes), pdf)
-            Return False
+        If pdf IsNot Nothing Then
+            Dim found As PdfBendMarks = Nothing
+            Try
+                found = PdfBendMarks.Read(pdf)
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                Diagnostics.EventInfo("Pinnalaotus: PDF-i paindemärkeid ei saanud lugeda", ex.Message, pdf)
+            End Try
+            If found IsNot Nothing AndAlso found.Marks.Any(Function(m) Not Double.IsNaN(m.Angle)) Then
+                lastFolder = Path.GetDirectoryName(fileName)
+                RunFlatDrawing(fileName)
+                Return True
+            End If
+            If found IsNot Nothing Then Diagnostics.EventInfo("Pinnalaotus: PDF-is ei ole DOWN/UP paindemärkeid", String.Join(" ", found.Notes), pdf)
         End If
+        If extension = ".pdf" Then Return False
+        ' Laotuse DXF (mitte joonisleht) ilma PDF-ita läheb vana teed; joonisleht loetakse siin.
+        Dim flatProblem As String = Nothing
+        If TryFlatBlank(fileName, flatProblem) IsNot Nothing Then Return False
+        Dim sheet = ReadSheet(fileName, pdf)
+        If sheet Is Nothing OrElse sheet.Blank Is Nothing OrElse sheet.Marks.Count = 0 Then Return False
         lastFolder = Path.GetDirectoryName(fileName)
         RunFlatDrawing(fileName)
         Return True
+    End Function
+
+    ' Viimati loetud joonisleht (sama faili ei loeta automaatse avamise ja pinnalaotuse vahel kaks korda).
+    Private sheetCache As DrawingSheetBends
+
+    ''' <summary>Laotus DXF/DWG-ist, kui see on lahtilaotuse fail; Nothing (ja põhjus), kui see on joonisleht või kontuuri ei ole.</summary>
+    Private Shared Function TryFlatBlank(cad As String, ByRef problem As String) As FlatBlank
+        Try
+            Return FlatBlank.Load(cad)
+        Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is NotSupportedException
+            problem = ex.Message
+            Return Nothing
+        End Try
+    End Function
+
+    ''' <summary>Loeb DWG/DXF joonislehelt paindemärked ja lahtilaotuse vaate (PDF-i tekst lisaks, kui see on kõrval). Logib, mida leiti.</summary>
+    Private Function ReadSheet(cad As String, pdf As String) As DrawingSheetBends
+        If sheetCache IsNot Nothing AndAlso String.Equals(sheetCache.SourceFile, cad, StringComparison.OrdinalIgnoreCase) Then Return sheetCache
+        Dim pdfText = ""
+        If pdf IsNot Nothing Then
+            Try
+                pdfText = PdfImporter.PlainText(pdf)
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                Diagnostics.EventInfo("Pinnalaotus: PDF-i teksti ei saanud lugeda", ex.Message, pdf)
+            End Try
+        End If
+        Dim sheet As DrawingSheetBends
+        Try
+            sheet = DrawingSheetBends.Read(cad, pdfText)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Pinnalaotus: joonislehte ei saanud lugeda", ex.ToString(), cad)
+            Return Nothing
+        End Try
+        Diagnostics.EventInfo("Pinnalaotus: joonisleht", String.Join(Environment.NewLine, sheet.Notes.Concat(
+            sheet.Marks.Select(Function(m, i) "P" & (i + 1).ToString(CultureInfo.InvariantCulture) & " " & Fmt(m.Angle) & "° " & If(m.Up, "üles", "alla") &
+                               " R" & Fmt(m.Radius) & " · pikkus " & Fmt(m.Length) & " mm"))), cad)
+        sheetCache = sheet
+        Return sheet
     End Function
 
     Private Shared Function CompanionCad(pdf As String) As String
@@ -80,8 +128,31 @@ Partial Friend Class BendCheckForm
         Dim cad = If(pdf Is Nothing, Nothing, CompanionCad(pdf))
         If cad Is Nothing AndAlso Not isPdf Then cad = fileName
         Dim notes As New List(Of String)
+
+        ' Laotuse DXF + PDF: märked PDF-ist, kontuur DXF-ist (täpseim). Muidu (ainult DWG/DXF või DWG on joonisleht):
+        ' märked, paindejooned ja lahtilaotuse vaade joonislehelt endalt.
+        Dim flatProblem As String = Nothing
+        Dim flatCad = If(cad Is Nothing, Nothing, TryFlatBlank(cad, flatProblem))
+        If pdf Is Nothing OrElse flatCad Is Nothing Then
+            Dim candidates As New List(Of String)
+            If Not isPdf Then candidates.Add(fileName)
+            If cad IsNot Nothing Then candidates.Add(cad)
+            If pdf IsNot Nothing Then
+                For Each extension In {".dwg", ".dxf"}
+                    Dim companion = Path.ChangeExtension(pdf, extension)
+                    If File.Exists(companion) Then candidates.Add(companion)
+                Next
+            End If
+            For Each candidate In candidates.Distinct(StringComparer.OrdinalIgnoreCase)
+                Dim sheet = ReadSheet(candidate, pdf)
+                If sheet Is Nothing OrElse sheet.Blank Is Nothing OrElse sheet.Marks.Count = 0 Then Continue For
+                notes.AddRange(sheet.Notes)
+                FinishFlatDrawing(fileName, pdf, candidate, sheet.Blank, sheet.Marks, sheet.Facts, notes, True, Nothing, Path.GetFileName(candidate))
+                Return
+            Next
+        End If
         If pdf Is Nothing Then
-            Diagnostics.Warn("Pinnalaotus", "Selle DXF/DWG-i kõrval ei ole sama nimega PDF-i: painete nurki ei saa lugeda. Pane PDF samasse kausta sama nimega.", fileName)
+            Diagnostics.Warn("Pinnalaotus", "Selle DXF/DWG-i kõrval ei ole sama nimega PDF-i ja joonisel endal ei leitud paindemärkeid (DOWN/UP 89° R 12) koos lahtilaotuse vaatega. Pane PDF samasse kausta sama nimega.", fileName)
             If cad IsNot Nothing Then TryLoadBlankOnly(cad)
             Return
         End If
@@ -97,15 +168,9 @@ Partial Friend Class BendCheckForm
         Dim facts = DrawingFactsFor(pdf, Nothing)
         Dim scaleMm = If(Double.IsFinite(facts.DrawingScale) AndAlso facts.DrawingScale > 0, facts.DrawingScale, 1.0) * 25.4 / 72
 
-        Dim blank As FlatBlank = Nothing
+        Dim blank As FlatBlank = flatCad
         If cad IsNot Nothing Then
-            Dim problem As String = Nothing
-            Try
-                blank = FlatBlank.Load(cad)
-            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is NotSupportedException
-                problem = ex.Message
-            End Try
-            If blank Is Nothing Then notes.Add("DXF/DWG-i ei saanud lahtilaotusena lugeda (" & problem & "): kasutan PDF-i mõõte.")
+            If blank Is Nothing Then notes.Add("DXF/DWG-i ei saanud lahtilaotusena lugeda (" & flatProblem & "): kasutan PDF-i mõõte.")
         Else
             notes.Add("Samas kaustas ei ole sama nimega DXF/DWG-i: paindejoone pikkus on PDF-i joone pikkus.")
         End If
@@ -147,6 +212,15 @@ Partial Friend Class BendCheckForm
             marks.Add(mark)
         Next
 
+        Dim pdfFlatText = If(pdfMarks.HasBox, "Lahtilaotus PDF-ist: " & Fmt((pdfMarks.BoxMaxX - pdfMarks.BoxMinX) * scaleMm) & " × " & Fmt((pdfMarks.BoxMaxY - pdfMarks.BoxMinY) * scaleMm) & " mm.", Nothing)
+        FinishFlatDrawing(fileName, pdf, cad, blank, marks, facts, notes, mapped, pdfFlatText, Path.GetFileName(pdf))
+    End Sub
+
+    ''' <summary>Pinnalaotuse ühine lõpp (PDF või joonisleht): materjal, paksus ja tööriistad vormi, painete kontroll, aruanne
+    ''' ja painutatud detail Painutusse. mapped = paindejooned on laotuse koordinaatides (3D ja STEP on võimalikud).</summary>
+    Private Sub FinishFlatDrawing(fileName As String, pdf As String, cad As String, blank As FlatBlank, marks As List(Of DrawingBendMark),
+                                  facts As DrawingFacts, notes As List(Of String), mapped As Boolean, pdfFlatText As String, notesSource As String)
+        If facts Is Nothing Then facts = New DrawingFacts()
         ' Materjal, paksus ja tööriistad lähevad vormi sama teed mis lahtilaotuse avamisel.
         If blank IsNot Nothing Then
             LoadBlank(cad, blank)
@@ -180,12 +254,15 @@ Partial Friend Class BendCheckForm
         lastFlatBlank = If(mapped, blank, Nothing)
 
         Dim lines As New List(Of String)
-        lines.Add("Fail: " & Path.GetFileName(pdf) & If(cad IsNot Nothing, " + " & Path.GetFileName(cad), " (DXF/DWG-i ei ole)"))
+        Dim sources As New List(Of String)
+        If pdf IsNot Nothing Then sources.Add(Path.GetFileName(pdf))
+        If cad IsNot Nothing Then sources.Add(Path.GetFileName(cad))
+        lines.Add("Fail: " & String.Join(" + ", sources) & If(cad Is Nothing, " (DXF/DWG-i ei ole)", ""))
         If facts.Any Then lines.Add(facts.Describe())
         If blank IsNot Nothing Then
             lines.Add("Lahtilaotus: " & blank.Describe())
-        ElseIf pdfMarks.HasBox Then
-            lines.Add("Lahtilaotus PDF-ist: " & Fmt((pdfMarks.BoxMaxX - pdfMarks.BoxMinX) * scaleMm) & " × " & Fmt((pdfMarks.BoxMaxY - pdfMarks.BoxMinY) * scaleMm) & " mm.")
+        ElseIf pdfFlatText IsNot Nothing Then
+            lines.Add(pdfFlatText)
         End If
         lines.Add("Valitud: " & setup.Material.Name & " · t " & Fmt(setup.Thickness) & " mm · " & If(String.IsNullOrWhiteSpace(setup.Machine), "pink valimata", setup.Machine))
         lines.Add(If(Not result.CanBend, "PIIRANG ÜLETATUD", If(result.MachineCheckComplete, "Pingi kontroll läbitud", "Pingi kontroll osaline")) &
@@ -200,7 +277,7 @@ Partial Friend Class BendCheckForm
         lines.AddRange(result.Problems.Select(Function(p) "✖ " & p))
         lines.AddRange(result.Notes.Concat(notes).Select(Function(n) "⚠ " & n))
         lines.Add("")
-        lines.Add("Simulatsiooni ei tehtud. Märge DOWN/UP ja nurk on loetud PDF-ist, kontrolli need joonisega.")
+        lines.Add("Märge DOWN/UP ja nurk on loetud failist " & notesSource & ", kontrolli need joonisega.")
 
         Diagnostics.EventInfo("Pinnalaotus: painete kontroll", String.Join(Environment.NewLine, lines), fileName)
         ' Painutatud detail Painutuse põhiaknasse (STEP-režiim: PL töökoja mahaarvamistega, tööriistad, 3D ja lahtilaotus).

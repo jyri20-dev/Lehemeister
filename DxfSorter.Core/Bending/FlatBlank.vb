@@ -158,6 +158,29 @@ Namespace Bending
                                  boxLength, boxWidth) With {.Document = document}
         End Function
 
+        ''' <summary>Laotus juba leitud suletud kontuurist (nt joonislehe lahtilaotuse vaatest, mõõtkavaga teisendatud): mõõdud nagu <see cref="FromDocument"/>.</summary>
+        Friend Shared Function FromChain(outer As List(Of DrawSegment), holes As List(Of Hole), innerLoops As Integer, document As DxfDocument) As FlatBlank
+            Dim points2 = Outline(outer)
+            Dim length As Double, width As Double, angle As Double
+            MinimalRectangle(points2, length, width, angle)
+            Dim boxLength = points2.Max(Function(p) p.X) - points2.Min(Function(p) p.X)
+            Dim boxWidth = points2.Max(Function(p) p.Y) - points2.Min(Function(p) p.Y)
+            If boxWidth > boxLength Then
+                Dim swap = boxLength : boxLength = boxWidth : boxWidth = swap
+            End If
+            Dim area = LoopArea(outer) - holes.Sum(Function(h) Math.PI * h.Diameter * h.Diameter / 4)
+            Return New FlatBlank(outer, holes.OrderBy(Function(h) h.X).ThenBy(Function(h) h.Y).ToList(), length, width, angle, area, 0, 0, innerLoops,
+                                 boxLength, boxWidth) With {.Document = document}
+        End Function
+
+        Friend Shared Function ChainsOf(segments As List(Of DrawSegment)) As List(Of List(Of DrawSegment))
+            Return Chains(segments)
+        End Function
+
+        Friend Shared Function ChainIsClosed(chain As List(Of DrawSegment)) As Boolean
+            Return IsClosed(chain)
+        End Function
+
         ''' <summary>Standardse joonislehe nimi, kui kontuur on paberi raam (nelinurk, mõõt kuni 6 mm standardist); muidu Nothing.</summary>
         Private Shared Function SheetName(chain As List(Of DrawSegment), boxLength As Double, boxWidth As Double) As String
             If chain.Count > 8 OrElse chain.Any(Function(segment) segment.IsArc) Then Return Nothing

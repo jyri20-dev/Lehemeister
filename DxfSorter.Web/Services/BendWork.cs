@@ -251,7 +251,7 @@ public static class BendWork
             if (File.Exists(stepFile)) File.Delete(stepFile);
             // Kandik/kast nurgasälkudega: ristuvate painete kattuv nurk lõigatakse mudelist välja ja pannakse lahtilaotuses tagasi.
             var report = new BentSolidReport { SimplifyCorners = true };
-            result.StepFaces = BentSolidStep.Write(stepFile, SafeName(part.Name), part.Blank.Contour, part.Blank.Holes, part.Marks, setup.Thickness, report);
+            result.StepFaces = BentSolidStep.Write(stepFile, SafeName(part.Name), part.Blank.Contour, part.Blank.Holes, part.Marks, setup.Thickness, report, part.Blank.Cutouts);
             result.StepFile = stepFile;
             result.Notes.AddRange(report.Notes);
             var model = SheetMetalModel.Load(stepFile);
@@ -265,7 +265,7 @@ public static class BendWork
         }
         try
         {
-            result.Mesh = BentModelBuilder.Build(part.Blank.Contour, part.Blank.Holes, part.Marks, setup.Thickness);
+            result.Mesh = BentModelBuilder.Build(part.Blank.Contour, part.Blank.Holes, part.Marks, setup.Thickness, part.Blank.Cutouts);
         }
         catch (Exception ex)
         {
@@ -302,7 +302,7 @@ public static class BendWork
                         Angle = o < stepNumber ? m.Angle : Math.Max(0.5, m.Angle * fraction),
                     });
                 }
-                step.Frames.Add(MeshData.From(BentModelBuilder.Build(part.Blank.Contour, part.Blank.Holes, stepMarks, thickness)));
+                step.Frames.Add(MeshData.From(BentModelBuilder.Build(part.Blank.Contour, part.Blank.Holes, stepMarks, thickness, part.Blank.Cutouts)));
             }
             steps.Add(step);
         }

@@ -87,7 +87,7 @@ Namespace Bending
             Return ring
         End Function
 
-        Private Shared Function Dedupe(ring As List(Of Double()), tolerance As Double) As List(Of Double())
+        Friend Shared Function Dedupe(ring As List(Of Double()), tolerance As Double) As List(Of Double())
             Dim result As New List(Of Double()) From {ring(0)}
             For i = 1 To ring.Count - 1
                 Dim last = result(result.Count - 1)
@@ -119,7 +119,7 @@ Namespace Bending
         End Function
 
         ' Ava ühendatakse väliskontuuriga sillaga (parempoolseim ava punkt → nähtav kontuuripunkt).
-        Private Shared Function Bridge(outer As List(Of Double()), hole As List(Of Double())) As List(Of Double())
+        Friend Shared Function Bridge(outer As List(Of Double()), hole As List(Of Double())) As List(Of Double())
             Dim mi = 0
             For i = 1 To hole.Count - 1
                 If hole(i)(0) > hole(mi)(0) Then mi = i
@@ -170,7 +170,7 @@ Namespace Bending
             Return result
         End Function
 
-        Private Shared Function EarClip(poly As List(Of Double())) As List(Of Double)
+        Friend Shared Function EarClip(poly As List(Of Double())) As List(Of Double)
             Dim index As New List(Of Integer)
             For i = 0 To poly.Count - 1
                 index.Add(i)
@@ -305,10 +305,27 @@ Namespace Bending
             Return pt
         End Function
 
-        ''' <summary>Voldib lahtilaotuse mudeliks. marks on paindejooned DXF-i koordinaatides (nurk, suund, raadius joonisest).</summary>
+        ''' <summary>Voldib lahtilaotuse mudeliks. marks on paindejooned DXF-i koordinaatides (nurk, suund, raadius joonisest).
+        ''' Esmalt sama osade jaotusega mis painutatud STEP (<see cref="BentSolidStep.BuildMesh"/>: painded, mis ei ulatu üle kogu
+        ''' detaili, ristuvad painded, väljalõiked); kui see ei õnnestu, siis vana lihtne voltimine (iga paine lõpmatu joonena).</summary>
         Public Shared Function Build(contour As IEnumerable(Of DrawSegment), holes As IEnumerable(Of FlatBlank.Hole),
-                                     marks As IEnumerable(Of DrawingBendMark), thickness As Double) As BentMesh
+                                     marks As IEnumerable(Of DrawingBendMark), thickness As Double,
+                                     Optional cutouts As IEnumerable(Of List(Of DrawSegment)) = Nothing) As BentMesh
             If Not (thickness > 0) Then Throw New ArgumentException("Paksus peab olema suurem kui 0.", NameOf(thickness))
+            Dim regionNote As String = Nothing
+            Try
+                Return BentSolidStep.BuildMesh(contour, holes, marks, thickness, cutouts)
+            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException
+                regionNote = "3D-vaade lihtsustatud (" & ex.Message & ")"
+            End Try
+            Dim simple = BuildSimple(contour, holes, marks, thickness)
+            simple.Notes.Add(regionNote)
+            If cutouts IsNot Nothing AndAlso cutouts.Any() Then simple.Notes.Add("Väljalõiked ei ole lihtsustatud 3D-vaates näha.")
+            Return simple
+        End Function
+
+        Private Shared Function BuildSimple(contour As IEnumerable(Of DrawSegment), holes As IEnumerable(Of FlatBlank.Hole),
+                                            marks As IEnumerable(Of DrawingBendMark), thickness As Double) As BentMesh
             Dim bends As New List(Of Bend)
             For Each mark In marks
                 If Double.IsNaN(mark.Angle) OrElse mark.Angle <= 0 OrElse mark.Angle > 180.001 Then Continue For

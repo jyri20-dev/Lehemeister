@@ -154,12 +154,12 @@ Namespace Bending
         ''' (lahtilaotuse nurgad taastab siis <see cref="RestoreCorners"/>); ilma selleta selline kuju ei sobi.</summary>
         Public Shared Function Write(fileName As String, partName As String, contour As IEnumerable(Of DrawSegment),
                                      holes As IEnumerable(Of FlatBlank.Hole), marks As IEnumerable(Of DrawingBendMark), thickness As Double,
-                                     Optional report As BentSolidReport = Nothing) As Integer
+                                     Optional report As BentSolidReport = Nothing, Optional cutouts As IEnumerable(Of List(Of DrawSegment)) = Nothing) As Integer
             If Not (thickness > 0) Then Throw New ArgumentException("Paksus peab olema suurem kui 0.", NameOf(thickness))
             Dim builder As New BentSolidStep(thickness) With {.simplifyCorners = report IsNot Nothing AndAlso report.SimplifyCorners}
             builder.ReadContour(contour)
             builder.ReadBends(marks)
-            builder.SplitAndLoop(holes)
+            builder.SplitAndLoop(holes, cutouts)
             builder.BuildTree()
             builder.BuildFaces()
             builder.CheckClosed()
@@ -279,6 +279,55 @@ Namespace Bending
                 ring.AddRange(reversedRing)
             End If
         End Sub
+
+        ''' <summary>Väljalõike suletud silmus lõikudest: järjestus lähima otsa järgi, väikesed vahed kinni.</summary>
+        Private Shared Function ChainPieces(segments As IEnumerable(Of DrawSegment)) As List(Of Piece)
+            Dim rest As New List(Of Piece)
+            For Each s In segments
+                If s.IsArc Then
+                    Dim a1 = s.A1
+                    Do While a1 <= s.A0
+                        a1 += 2 * Math.PI
+                    Loop
+                    rest.Add(Piece.Arc(New P2(s.CX, s.CY), s.R, s.A0, a1))
+                ElseIf Math.Abs(s.X2 - s.X1) + Math.Abs(s.Y2 - s.Y1) > 0.000001 Then
+                    rest.Add(Piece.Line(New P2(s.X1, s.Y1), New P2(s.X2, s.Y2)))
+                End If
+            Next
+            If rest.Count < 2 Then Throw New InvalidDataException("Väljalõikes on liiga vähe lõike.")
+            Dim chain As New List(Of Piece) From {rest(0)}
+            rest.RemoveAt(0)
+            Do While rest.Count > 0
+                Dim tail = chain(chain.Count - 1).EndPoint()
+                Dim best = -1, bestReverse = False, bestDistance = Double.MaxValue
+                For i = 0 To rest.Count - 1
+                    Dim d0 = Dist(tail, rest(i).StartPoint()), d1 = Dist(tail, rest(i).EndPoint())
+                    If d0 < bestDistance Then best = i : bestReverse = False : bestDistance = d0
+                    If d1 < bestDistance Then best = i : bestReverse = True : bestDistance = d1
+                Next
+                If bestDistance > MaxContourGap Then Throw New InvalidDataException("Väljalõike kontuur ei sulgu: 3D mudelit ei tehtud.")
+                chain.Add(If(bestReverse, rest(best).Reversed(), rest(best)))
+                rest.RemoveAt(best)
+            Loop
+            If Dist(chain(chain.Count - 1).EndPoint(), chain(0).StartPoint()) > MaxContourGap Then Throw New InvalidDataException("Väljalõike kontuur ei sulgu: 3D mudelit ei tehtud.")
+            Dim i2 = 0
+            Do While i2 < chain.Count
+                Dim p = chain(i2), q = chain((i2 + 1) Mod chain.Count)
+                Dim e = p.EndPoint(), st = q.StartPoint()
+                If Dist(e, st) > 0.000000001 Then
+                    If Not q.IsArc Then
+                        chain((i2 + 1) Mod chain.Count) = Piece.Line(e, q.B)
+                    ElseIf Not p.IsArc Then
+                        chain(i2) = Piece.Line(p.A, st)
+                    Else
+                        chain.Insert(i2 + 1, Piece.Line(e, st))
+                        i2 += 1
+                    End If
+                End If
+                i2 += 1
+            Loop
+            Return chain
+        End Function
 
         ' Suurim lubatud vahe kontuuri lõikude vahel (mm); väiksemad vahed suletakse.
         Private Const MaxContourGap As Double = 0.5
@@ -648,7 +697,7 @@ Namespace Bending
         End Function
 
         ' ---------- tükeldamine ja silmused ----------
-        Private Sub SplitAndLoop(holes As IEnumerable(Of FlatBlank.Hole))
+        Private Sub SplitAndLoop(holes As IEnumerable(Of FlatBlank.Hole), Optional cutouts As IEnumerable(Of List(Of DrawSegment)) = Nothing)
             Dim cuts As New List(Of P2)
             Dim ends As New List(Of (Bend As Integer, A0 As P2, A1 As P2, B0 As P2, B1 As P2))
             For i = 0 To bends.Count - 1
@@ -707,6 +756,26 @@ Namespace Bending
                 ' Ava silmus päripäeva (tasane osa jääb vasakule): kaks poolkaart.
                 items.Add(New Item With {.Label = -1, .Part = Piece.Arc(c, r, Math.PI, 0), .Kind = 1})
                 items.Add(New Item With {.Label = -1, .Part = Piece.Arc(c, r, 2 * Math.PI, Math.PI), .Kind = 1})
+            Next
+            ' Muukujulised väljalõiked (aknad, pilud): samuti päripäeva silmus tasases osas; painde tsoonis ei ole lubatud.
+            For Each cutout In If(cutouts, Enumerable.Empty(Of List(Of DrawSegment))())
+                Dim pieces = ChainPieces(cutout)
+                For Each p In pieces
+                    For k = 0 To 8
+                        Dim pt = p.PointAt(k / 8)
+                        For Each b In bends
+                            Dim s = (pt.X - b.Cx) * b.Nx + (pt.Y - b.Cy) * b.Ny
+                            Dim a = (pt.X - b.Cx) * b.Ux + (pt.Y - b.Cy) * b.Uy
+                            If Math.Abs(s) < b.W / 2 AndAlso a > Math.Min(b.Lo0, b.Hi0) AndAlso a < Math.Max(b.Lo1, b.Hi1) Then
+                                Throw New InvalidDataException("Väljalõige on painde tsoonis: 3D mudelit ei tehtud.")
+                            End If
+                        Next
+                    Next
+                Next
+                If AreaOf(pieces) > 0 Then pieces = pieces.AsEnumerable().Reverse().Select(Function(p) p.Reversed()).ToList()
+                For Each p In pieces
+                    items.Add(New Item With {.Label = -1, .Part = p, .Kind = 1})
+                Next
             Next
 
             ' Silmused sildi kaupa: lõpp → järgmise algus.
@@ -972,6 +1041,215 @@ Namespace Bending
                     Next
                 Next
             Next
+        End Sub
+
+        ' ---------- 3D-vaate võrk ----------
+
+        ''' <summary>Painutatud detaili kolmnurkvõrk 3D-vaatele: sama osade jaotus ja voltimine mis STEP-is (painded, mis ei ulatu üle
+        ''' kogu detaili, ristuvad painded nurgasälguga, väljalõiked). Ristuvate painete kattuv nurk on võrgus välja lõigatud.</summary>
+        Public Shared Function BuildMesh(contour As IEnumerable(Of DrawSegment), holes As IEnumerable(Of FlatBlank.Hole),
+                                         marks As IEnumerable(Of DrawingBendMark), thickness As Double,
+                                         Optional cutouts As IEnumerable(Of List(Of DrawSegment)) = Nothing) As BentMesh
+            If Not (thickness > 0) Then Throw New ArgumentException("Paksus peab olema suurem kui 0.", NameOf(thickness))
+            Dim builder As New BentSolidStep(thickness) With {.simplifyCorners = True}
+            builder.ReadContour(contour)
+            builder.ReadBends(marks)
+            builder.SplitAndLoop(holes, cutouts)
+            builder.BuildTree()
+            Return builder.Tessellate()
+        End Function
+
+        ' Painde tsooni ribade samm võrgus (kraadi).
+        Private Const MeshStepDegrees As Double = 6
+
+        Private Function LoopPoints(loopItems As List(Of Integer), inZone As Boolean) As List(Of P2)
+            Dim pts As New List(Of P2)
+            For Each k In loopItems
+                Dim p = items(k).Part
+                If inZone AndAlso items(k).Kind = 0 Then
+                    Dim s = Samples(k)
+                    pts.AddRange(s.Take(s.Count - 1))
+                ElseIf p.IsArc Then
+                    Dim n = Math.Max(2, CInt(Math.Ceiling(Math.Abs(p.T1 - p.T0) / (10 * Math.PI / 180))))
+                    For j = 0 To n - 1
+                        pts.Add(p.PointAt(j / n))
+                    Next
+                Else
+                    pts.Add(p.StartPoint())
+                End If
+            Next
+            Return pts
+        End Function
+
+        Private Function Tessellate() As BentMesh
+            Dim mesh As New BentMesh
+            Dim ids As New Dictionary(Of (Long, Long, Integer), Integer)
+            Dim vertex = Function(pt As P2, layer As Integer, mapper As Func(Of Double, Double, Double, V)) As Integer
+                             Dim key = (CLng(Math.Round(pt.X * 100000.0)), CLng(Math.Round(pt.Y * 100000.0)), layer)
+                             Dim found As Integer
+                             If ids.TryGetValue(key, found) Then Return found
+                             found = mesh.Vertices.Count
+                             ids.Add(key, found)
+                             Dim v3 = mapper(pt.X, pt.Y, layer * t / 2)
+                             mesh.Vertices.Add({v3.X, v3.Y, v3.Z})
+                             Return found
+                         End Function
+            Dim addTriangle = Sub(a As Integer, b As Integer, c As Integer)
+                                  If a <> b AndAlso b <> c AndAlso a <> c Then mesh.Triangles.Add({a, b, c})
+                              End Sub
+            Dim regions = flats.Select(Function(f) (Region:=f, Zone:=False)).Concat(zones.Select(Function(z) (Region:=z, Zone:=True))).ToList()
+            For Each entry In regions
+                Dim reg = entry.Region
+                Dim inZone = entry.Zone
+                Dim mapper As Func(Of Double, Double, Double, V)
+                If inZone Then
+                    Dim label = reg.Label
+                    mapper = Function(x, y, zz) UpChain(bends(label).Path, ArcMap(bends(label), x, y, zz))
+                Else
+                    Dim path = reg.Path
+                    mapper = Function(x, y, zz) UpChain(path, New V(x, y, zz))
+                End If
+                ' Pealis- ja alumine pind kolmnurkadeks. Tasane osa (võib olla auke ja aknaid): ribadeks tippude x järgi, iga riba sees
+                ' servade vahel paaris-paaritu reegliga trapetsid — sildu ei ole vaja. Painde tsoon (auke ei ole): kõrvade lõikamine.
+                Dim tris As List(Of P2())
+                If inZone Then
+                    Dim poly = BentModelBuilder.Dedupe(LoopPoints(reg.Outer, True).Select(Function(p) New Double() {p.X, p.Y}).ToList(), 0.000001)
+                    If poly.Count < 3 Then Continue For
+                    Dim raw = BentModelBuilder.EarClip(poly)
+                    tris = New List(Of P2())
+                    For i = 0 To raw.Count - 1 Step 6
+                        tris.Add({New P2(raw(i), raw(i + 1)), New P2(raw(i + 2), raw(i + 3)), New P2(raw(i + 4), raw(i + 5))})
+                    Next
+                Else
+                    tris = SlabTriangles({reg.Outer}.Concat(reg.Holes).Select(Function(l) LoopPoints(l, False)).ToList())
+                End If
+                If inZone Then
+                    ' Painde tsoon ribadeks, et kaar oleks näha.
+                    Dim b = bends(reg.Label)
+                    Dim n = Math.Max(2, CInt(Math.Ceiling(b.Beta / (MeshStepDegrees * Math.PI / 180))))
+                    For j = 1 To n - 1
+                        Dim s0 = -b.W / 2 + b.W * j / n
+                        Dim split As New List(Of P2())
+                        For Each tri In tris
+                            SplitTriangle(tri, b, s0, split)
+                        Next
+                        tris = split
+                    Next
+                End If
+                For Each tri In tris
+                    Dim top = tri.Select(Function(p) vertex(p, 1, mapper)).ToArray()
+                    Dim bottom = tri.Select(Function(p) vertex(p, -1, mapper)).ToArray()
+                    addTriangle(top(0), top(1), top(2))
+                    addTriangle(bottom(0), bottom(2), bottom(1))
+                Next
+                ' Küljed: kontuuri ja avade servad (mitte painde piirjooned, need on naaberosaga ühised).
+                For Each l In {reg.Outer}.Concat(reg.Holes)
+                    For Each k In l
+                        If items(k).Kind = 2 Then Continue For
+                        Dim pts As New List(Of P2)
+                        If inZone AndAlso items(k).Kind = 0 Then
+                            pts.AddRange(Samples(k))
+                        ElseIf items(k).Part.IsArc Then
+                            Dim p = items(k).Part
+                            Dim n = Math.Max(2, CInt(Math.Ceiling(Math.Abs(p.T1 - p.T0) / (10 * Math.PI / 180))))
+                            For j = 0 To n
+                                pts.Add(p.PointAt(j / n))
+                            Next
+                        Else
+                            pts.Add(items(k).Part.StartPoint())
+                            pts.Add(items(k).Part.EndPoint())
+                        End If
+                        For j = 0 To pts.Count - 2
+                            Dim pb = vertex(pts(j), -1, mapper), qb = vertex(pts(j + 1), -1, mapper)
+                            Dim qt = vertex(pts(j + 1), 1, mapper), pt = vertex(pts(j), 1, mapper)
+                            addTriangle(pb, qb, qt)
+                            addTriangle(pb, qt, pt)
+                        Next
+                    Next
+                Next
+            Next
+            If mesh.Triangles.Count = 0 Then Throw New InvalidDataException("3D-vaate võrk jäi tühjaks.")
+            Dim used As New Dictionary(Of Long, Integer)
+            For Each tri In mesh.Triangles
+                For i = 0 To 2
+                    Dim u = tri(i), w = tri((i + 1) Mod 3)
+                    Dim edgeKey = CLng(Math.Min(u, w)) * 100000000L + Math.Max(u, w)
+                    used(edgeKey) = If(used.ContainsKey(edgeKey), used(edgeKey), 0) + 1
+                Next
+            Next
+            ' Ribade servadel on tasase osa ja naaberosa tipud eri kohtades (T-ühendused): võrk on vaatamiseks, mitte veekindel.
+            mesh.OpenEdges = used.Values.Where(Function(c) c <> 2).Count()
+            If cornerCuts.Count > 0 Then mesh.Notes.Add("Ristuvate painete nurgad on 3D-vaates lihtsustatud (nurgasälgu all väike ruut puudu).")
+            Return mesh
+        End Function
+
+        ''' <summary>Silmuste (välimine ja augud) sisemus kolmnurkadeks: ribad tippude x-koordinaatide vahel, iga riba sees servad
+        ''' järjestatakse ja paaris-paaritu reegli järgi tehakse trapetsid. Uued tipud on ainult servadel.</summary>
+        Private Shared Function SlabTriangles(loops As List(Of List(Of P2))) As List(Of P2())
+            Dim edges As New List(Of (Lo As P2, Hi As P2))
+            For Each l In loops
+                For i = 0 To l.Count - 1
+                    Dim p = l(i), q = l((i + 1) Mod l.Count)
+                    If p.X = q.X Then Continue For
+                    edges.Add(If(p.X < q.X, (p, q), (q, p)))
+                Next
+            Next
+            Dim yAt = Function(e As (Lo As P2, Hi As P2), x As Double) As Double
+                          If x = e.Lo.X Then Return e.Lo.Y
+                          If x = e.Hi.X Then Return e.Hi.Y
+                          Return e.Lo.Y + (e.Hi.Y - e.Lo.Y) * (x - e.Lo.X) / (e.Hi.X - e.Lo.X)
+                      End Function
+            Dim xs = loops.SelectMany(Function(l) l.Select(Function(p) p.X)).Distinct().OrderBy(Function(x) x).ToList()
+            Dim result As New List(Of P2())
+            For i = 0 To xs.Count - 2
+                Dim x0 = xs(i), x1 = xs(i + 1)
+                If x1 - x0 < 0.000000001 Then Continue For
+                Dim xm = (x0 + x1) / 2
+                Dim crossing = edges.Where(Function(e) e.Lo.X <= x0 AndAlso e.Hi.X >= x1).OrderBy(Function(e) yAt(e, xm)).ToList()
+                For k = 0 To crossing.Count - 2 Step 2
+                    Dim lower = crossing(k), upper = crossing(k + 1)
+                    Dim a = New P2(x0, yAt(lower, x0)), b = New P2(x1, yAt(lower, x1)), c = New P2(x1, yAt(upper, x1)), d = New P2(x0, yAt(upper, x0))
+                    If Math.Abs(c.Y - b.Y) > 0.000000001 Then result.Add({a, b, c})
+                    If Math.Abs(d.Y - a.Y) > 0.000000001 Then result.Add({a, c, d})
+                Next
+            Next
+            Return result
+        End Function
+
+        ''' <summary>Kolmnurk tükkideks joonega s = s0 (painde ristisuunas).</summary>
+        Private Shared Sub SplitTriangle(tri As P2(), b As Bend, s0 As Double, result As List(Of P2()))
+            Dim d = tri.Select(Function(p) (p.X - b.Cx) * b.Nx + (p.Y - b.Cy) * b.Ny - s0).ToArray()
+            Dim pos = d.Count(Function(x) x > 0.0000001), neg = d.Count(Function(x) x < -0.0000001)
+            If pos = 0 OrElse neg = 0 Then
+                result.Add(tri)
+                Return
+            End If
+            ' Tipp, mis on üksi ühel pool (või joonel).
+            Dim lone = -1
+            For i = 0 To 2
+                Dim others = {d((i + 1) Mod 3), d((i + 2) Mod 3)}
+                If (d(i) > 0.0000001 AndAlso others.All(Function(x) x <= 0.0000001)) OrElse (d(i) < -0.0000001 AndAlso others.All(Function(x) x >= -0.0000001)) Then lone = i : Exit For
+            Next
+            If lone < 0 Then
+                result.Add(tri)
+                Return
+            End If
+            Dim a = tri(lone), p1 = tri((lone + 1) Mod 3), p2 = tri((lone + 2) Mod 3)
+            Dim da = d(lone), d1 = d((lone + 1) Mod 3), d2 = d((lone + 2) Mod 3)
+            Dim cut = Function(p As P2, q As P2, dp As Double, dq As Double) As P2
+                          Dim f = dp / (dp - dq)
+                          Return New P2(p.X + (q.X - p.X) * f, p.Y + (q.Y - p.Y) * f)
+                      End Function
+            If Math.Abs(d1) <= 0.0000001 Then
+                Dim m2 = cut(a, p2, da, d2)
+                result.Add({a, p1, m2}) : result.Add({p1, p2, m2})
+            ElseIf Math.Abs(d2) <= 0.0000001 Then
+                Dim m1 = cut(a, p1, da, d1)
+                result.Add({a, m1, p2}) : result.Add({m1, p1, p2})
+            Else
+                Dim m1 = cut(a, p1, da, d1), m2 = cut(a, p2, da, d2)
+                result.Add({a, m1, m2}) : result.Add({m1, p1, p2}) : result.Add({m1, p2, m2})
+            End If
         End Sub
 
         ' Iga serv peab olema täpselt kahel tahul vastassuunas, muidu ei ole keha suletud.

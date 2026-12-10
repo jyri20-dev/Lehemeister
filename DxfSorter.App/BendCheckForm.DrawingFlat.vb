@@ -349,7 +349,7 @@ Partial Friend Class BendCheckForm
             End Using
             lastFolder = folder
             Using operation = Diagnostics.BeginOperation("Pinnalaotus: 3D mudel", "Kaust=" & folder)
-                Dim mesh = BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness)
+                Dim mesh = BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, lastFlatBlank.Cutouts)
                 Dim rawName = If(String.IsNullOrWhiteSpace(nameBox.Text), "detail", nameBox.Text.Trim())
                 Dim baseName = String.Join("_", rawName.Split(Path.GetInvalidFileNameChars())) & "_painutatud"
                 Dim stepFile = Path.Combine(folder, baseName & ".step")
@@ -360,7 +360,7 @@ Partial Friend Class BendCheckForm
                 Next
                 Dim stepNote As String
                 Try
-                    Dim faceCount = BentSolidStep.Write(stepFile, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness)
+                    Dim faceCount = BentSolidStep.Write(stepFile, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, cutouts:=lastFlatBlank.Cutouts)
                     stepNote = "STEP: tahkis, " & faceCount.ToString(CultureInfo.CurrentCulture) & " tahku."
                 Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException
                     stepNote = "STEP-i ei tehtud: " & ex.Message
@@ -394,12 +394,12 @@ Partial Friend Class BendCheckForm
             ' Kandik (ristuvad painded nurgasälguga): nurk lihtsustatakse mudelis, töökoja lahtilaotus paneb sälgu tipu tagasi.
             Dim cornerReport As New BentSolidReport With {.SimplifyCorners = True}
             Using operation = Diagnostics.BeginOperation("Pinnalaotus: ava Painutuses", "STEP=" & stepFile)
-                Dim faceCount = BentSolidStep.Write(stepFile, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, cornerReport)
+                Dim faceCount = BentSolidStep.Write(stepFile, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, cornerReport, lastFlatBlank.Cutouts)
                 operation.Complete("Tahke " & faceCount.ToString(CultureInfo.InvariantCulture) & If(cornerReport.Notes.Count = 0, "", Environment.NewLine & String.Join(Environment.NewLine, cornerReport.Notes)))
             End Using
             pendingStepCorners = cornerReport
             Try
-                bentPreview = PreviewQuads(BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness))
+                bentPreview = PreviewQuads(BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, lastFlatBlank.Cutouts))
             Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException
                 bentPreview = Nothing
                 Diagnostics.EventInfo("Pinnalaotus: 3D-vaadet ei tehtud", ex.Message, stepFile)
@@ -645,7 +645,7 @@ Partial Friend Class BendCheckForm
                         stepMarks.Add(New DrawingBendMark With {.X1 = source.X1, .Y1 = source.Y1, .X2 = source.X2, .Y2 = source.Y2,
                                                               .Angle = angle, .Up = source.Up, .Radius = source.Radius, .Length = source.Length})
                     Next
-                    Dim quads = PreviewQuads(BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, stepMarks, lastFlatThickness))
+                    Dim quads = PreviewQuads(BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, stepMarks, lastFlatThickness, lastFlatBlank.Cutouts))
                     frames.Add(quads)
                     everyQuad.AddRange(quads)
                 Next
@@ -768,7 +768,7 @@ Partial Friend Class BendCheckForm
         lastFolder = Path.GetDirectoryName(target)
         Try
             Using operation = Diagnostics.BeginOperation("Pinnalaotus: salvesta STEP", "Fail=" & target)
-                Dim faceCount = BentSolidStep.Write(target, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness)
+                Dim faceCount = BentSolidStep.Write(target, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, cutouts:=lastFlatBlank.Cutouts)
                 Dim angles = String.Join(", ", lastFlatMarks.Select(Function(m, i) "P" & (i + 1).ToString(CultureInfo.InvariantCulture) & " " & Fmt(m.Angle) & "° " & If(m.Up, "üles", "alla") & " R" & Fmt(m.Radius)))
                 operation.Complete("Tahke " & faceCount.ToString(CultureInfo.InvariantCulture) & Environment.NewLine & angles)
                 MessageBox.Show(Me, "Salvestatud: " & target & Environment.NewLine & angles, "STEP", MessageBoxButtons.OK, MessageBoxIcon.Information)

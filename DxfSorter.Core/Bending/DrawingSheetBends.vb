@@ -161,7 +161,8 @@ Namespace Bending
                 holes.Add(New FlatBlank.Hole With {.X = circle.X * s, .Y = circle.Y * s, .Diameter = 2 * circle.R * s})
             Next
             Dim innerLoops = loops.Where(Function(c) c IsNot outer AndAlso FlatBlank.Outline(c).All(Function(p) Inside(outerPolygon, p.X, p.Y))).Count()
-            result.Blank = FlatBlank.FromChain(Simplify(outer.Select(Function(segment) ScaleSegment(segment, s)).ToList()), holes, innerLoops, document)
+            Dim cutouts = FlatBlank.InnerCutouts(outer, loops).Select(Function(c) Simplify(c.Select(Function(segment) ScaleSegment(segment, s)).ToList())).ToList()
+            result.Blank = FlatBlank.FromChain(Simplify(outer.Select(Function(segment) ScaleSegment(segment, s)).ToList()), holes, innerLoops, document, cutouts)
             For Each item In chosen.OrderBy(Function(c) Math.Min(c.Line.X1, c.Line.X2)).ThenBy(Function(c) Math.Min(c.Line.Y1, c.Line.Y2))
                 Dim line = item.Line
                 Dim mark As New DrawingBendMark With {.X1 = line.X1 * s, .Y1 = line.Y1 * s, .X2 = line.X2 * s, .Y2 = line.Y2 * s,

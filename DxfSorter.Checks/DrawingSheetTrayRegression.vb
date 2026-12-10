@@ -40,7 +40,10 @@ Friend Module DrawingSheetTrayRegression
                     Throw New Exception("Ristisuunaline paine ulatub sälgu tipust tipuni.")
                 End If
             Next
-            Console.WriteLine("PASS: kandik joonislehelt: 8 pidevjoonega painet sälkudega tükkidena, avade keskmärgid ei ole painded.")
+            If sheet.Blank.Cutouts.Count <> 1 Then Throw New Exception("Põhja aken peab olema laotuse väljalõige, leiti " & sheet.Blank.Cutouts.Count.ToString() & ".")
+            Dim cutFile = sheet.Blank.WriteCutDxf(Path.Combine(folder, "loige"), "kandik")
+            If FlatBlank.Load(cutFile).Cutouts.Count <> 1 Then Throw New Exception("Lõike-DXF-is peab aken olema.")
+            Console.WriteLine("PASS: kandik joonislehelt: 8 pidevjoonega painet sälkudega tükkidena, avade keskmärgid ei ole painded, aken lõike-DXF-is.")
 
             ' Joonisleht mõõtkavas 1:5 (A3 raam 2100 × 1485 ühikut, sees vaated): ei ole lahtilaotus, muidu läheks programm külgvaatesse.
             Dim framed = Path.Combine(folder, "raam.dxf")
@@ -77,14 +80,14 @@ Friend Module DrawingSheetTrayRegression
             Dim thickness = 3.0
             Dim strictFile = Path.Combine(folder, "range.step")
             Try
-                BentSolidStep.Write(strictFile, "kandik", sheet.Blank.Contour, sheet.Blank.Holes, sheet.Marks, thickness)
+                BentSolidStep.Write(strictFile, "kandik", sheet.Blank.Contour, sheet.Blank.Holes, sheet.Marks, thickness, cutouts:=sheet.Blank.Cutouts)
                 Throw New Exception("Ristuvate painetega kandik vajab aruannet (SimplifyCorners).")
             Catch ex As InvalidDataException
                 If Not ex.Message.Contains("nurgasälgus") Then Throw New Exception("Keelu põhjus peab nimetama nurgasälku: " & ex.Message)
             End Try
             Dim report As New BentSolidReport With {.SimplifyCorners = True}
             Dim stepFile = Path.Combine(folder, "kandik.step")
-            Dim faces = BentSolidStep.Write(stepFile, "kandik", sheet.Blank.Contour, sheet.Blank.Holes, sheet.Marks, thickness, report)
+            Dim faces = BentSolidStep.Write(stepFile, "kandik", sheet.Blank.Contour, sheet.Blank.Holes, sheet.Marks, thickness, report, sheet.Blank.Cutouts)
             If faces <= 0 OrElse report.CornerCuts.Count <> 4 Then Throw New Exception("Kandiku tahkis 4 lihtsustatud nurgaga, saadi " & report.CornerCuts.Count.ToString() & ".")
             Dim data = BystronicData.LoadEmbedded()
             Dim setup As New BendSetup With {.Material = data.Materials.First(Function(m) m.Name.Contains("S355")), .Thickness = thickness, .Machine = PressBrakeMachine.Xpert320Name}
@@ -95,6 +98,15 @@ Friend Module DrawingSheetTrayRegression
             model.Corners = report
             Dim shop = StepBending.ShopPattern(model, setup)
             If shop.Pattern Is Nothing OrElse shop.CornersMissing Then Throw New Exception("Töökoja lahtilaotus peab tekkima ja nurgad taastuma: " & String.Join(" | ", shop.Problems))
+            Dim shopFile = StepFlatExport.Export(shop.Pattern, Path.Combine(folder, "too"), "kandik", False)
+            If FlatBlank.Load(shopFile).Cutouts.Count <> 1 Then Throw New Exception("Töökoja lahtilaotuses peab aken olema (STEP-i kaudu).")
+            ' 3D-vaade sama osade jaotusega (mitte lihtsustatud voltimine): kandiku seinad on ääre kõrgusel, aken jääb sisse.
+            Dim mesh = BentModelBuilder.Build(sheet.Blank.Contour, sheet.Blank.Holes, sheet.Marks, thickness, sheet.Blank.Cutouts)
+            If mesh.Notes.Any(Function(n) n IsNot Nothing AndAlso n.StartsWith("3D-vaade lihtsustatud")) Then Throw New Exception("3D-vaade peab tulema osade jaotusest: " & String.Join(" | ", mesh.Notes))
+            Dim heights = mesh.Vertices.Select(Function(v) v(2)).ToList()
+            If heights.Max() - heights.Min() < 90 OrElse heights.Max() - heights.Min() > 110 Then
+                Throw New Exception("Kandiku seinad on 100 mm kõrged (ristpainded), 3D kõrgus " & (heights.Max() - heights.Min()).ToString("0.#") & " mm.")
+            End If
             Dim outer = shop.Pattern.Contours.OrderByDescending(Function(c) Math.Abs(c.SignedArea())).First()
             If outer.Vertices.Count <> sheet.Blank.Contour.Count Then
                 Throw New Exception("Taastatud lahtilaotusel sama arv kontuuri lõike kui joonisel: " & outer.Vertices.Count.ToString() & " / " & sheet.Blank.Contour.Count.ToString())
@@ -126,6 +138,11 @@ Friend Module DrawingSheetTrayRegression
         Next
         For Each x In {100.0, 300.0}
             doc.Entities.Add(New Line(New Vector2(x, Flange + TipPast), New Vector2(x, Height - Flange - TipPast)))
+        Next
+        ' Aken põhjas (muukujuline väljalõige, mitte ring).
+        Dim window = {New Vector2(150, 80), New Vector2(250, 80), New Vector2(250, 170), New Vector2(150, 170)}
+        For i = 0 To 3
+            doc.Entities.Add(New Line(window(i), window((i + 1) Mod 4)))
         Next
         ' Märkmed nagu SolidWorksi joonisel: pikisuunalised tüki keskel, ristisuunalised 20 mm vasakul ja 90° pööratud.
         For Each y In {Flange + 20, Height - Flange - 6}

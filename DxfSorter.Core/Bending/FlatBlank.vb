@@ -38,6 +38,9 @@ Namespace Bending
         Public ReadOnly Property SplinesAsLines As Integer
         ''' <summary>Kontuuri ja avade kõrvale jäänud suletud silmused (nt sisemised väljalõiked, mis ei ole ringid).</summary>
         Public ReadOnly Property InnerLoops As Integer
+        ''' <summary>Muukujulised sisemised väljalõiked (aknad, pilud): suletud ahelad väliskontuuri sees, ringid on Holes-is.
+        ''' Väljalõike sees olevad saared jäävad välja.</summary>
+        Public ReadOnly Property Cutouts As New List(Of List(Of DrawSegment))
 
         Private Sub New(contour As List(Of DrawSegment), holes As List(Of Hole), length As Double, width As Double, angle As Double,
                         area As Double, arcs As Integer, lines As Integer, inner As Integer, boxLength As Double, boxWidth As Double)
@@ -153,13 +156,36 @@ Namespace Bending
                 Throw New InvalidDataException("See on joonisleht (" & sheet & "): väliskontuur on paberi raam, mitte detaili kontuur. " &
                     "Lahtilaotuse lugemiseks ava laotuse DXF (CAD-i lehtmetalli laotuse eksport) või vali joonisel külgvaade.")
             End If
-            Dim area = LoopArea(outer) - holes.Sum(Function(h) Math.PI * h.Diameter * h.Diameter / 4)
-            Return New FlatBlank(outer, holes.OrderBy(Function(h) h.X).ThenBy(Function(h) h.Y).ToList(), length, width, angle, area, asArcs, asLines, inner,
+            Dim cutouts = InnerCutouts(outer, closedLoops)
+            Dim area = LoopArea(outer) - holes.Sum(Function(h) Math.PI * h.Diameter * h.Diameter / 4) - cutouts.Sum(Function(c) LoopArea(c))
+            Dim blank = New FlatBlank(outer, holes.OrderBy(Function(h) h.X).ThenBy(Function(h) h.Y).ToList(), length, width, angle, area, asArcs, asLines, inner,
                                  boxLength, boxWidth) With {.Document = document}
+            blank.Cutouts.AddRange(cutouts)
+            Return blank
+        End Function
+
+        ''' <summary>Väliskontuuri sees olevad suletud ahelad, mis ei ole teise sellise ahela sees (saar väljalõike sees ei ole väljalõige).</summary>
+        Friend Shared Function InnerCutouts(outer As List(Of DrawSegment), loops As IEnumerable(Of List(Of DrawSegment))) As List(Of List(Of DrawSegment))
+            Dim outerPolygon = Outline(outer)
+            Dim inside = loops.Where(Function(c) c IsNot outer AndAlso Outline(c).All(Function(p) InPolygon(outerPolygon, p.X, p.Y))).ToList()
+            Return inside.Where(Function(c) Not inside.Any(Function(o) o IsNot c AndAlso LoopArea(o) > LoopArea(c) AndAlso
+                InPolygon(Outline(o), Outline(c)(0).X, Outline(c)(0).Y))).ToList()
+        End Function
+
+        Private Shared Function InPolygon(polygon As List(Of Vector2), x As Double, y As Double) As Boolean
+            Dim inside = False
+            Dim j = polygon.Count - 1
+            For i = 0 To polygon.Count - 1
+                If (polygon(i).Y > y) <> (polygon(j).Y > y) AndAlso
+                    x < (polygon(j).X - polygon(i).X) * (y - polygon(i).Y) / (polygon(j).Y - polygon(i).Y) + polygon(i).X Then inside = Not inside
+                j = i
+            Next
+            Return inside
         End Function
 
         ''' <summary>Laotus juba leitud suletud kontuurist (nt joonislehe lahtilaotuse vaatest, mõõtkavaga teisendatud): mõõdud nagu <see cref="FromDocument"/>.</summary>
-        Friend Shared Function FromChain(outer As List(Of DrawSegment), holes As List(Of Hole), innerLoops As Integer, document As DxfDocument) As FlatBlank
+        Friend Shared Function FromChain(outer As List(Of DrawSegment), holes As List(Of Hole), innerLoops As Integer, document As DxfDocument,
+                                         Optional cutouts As List(Of List(Of DrawSegment)) = Nothing) As FlatBlank
             Dim points2 = Outline(outer)
             Dim length As Double, width As Double, angle As Double
             MinimalRectangle(points2, length, width, angle)
@@ -168,9 +194,12 @@ Namespace Bending
             If boxWidth > boxLength Then
                 Dim swap = boxLength : boxLength = boxWidth : boxWidth = swap
             End If
-            Dim area = LoopArea(outer) - holes.Sum(Function(h) Math.PI * h.Diameter * h.Diameter / 4)
-            Return New FlatBlank(outer, holes.OrderBy(Function(h) h.X).ThenBy(Function(h) h.Y).ToList(), length, width, angle, area, 0, 0, innerLoops,
+            Dim inner = If(cutouts, New List(Of List(Of DrawSegment)))
+            Dim area = LoopArea(outer) - holes.Sum(Function(h) Math.PI * h.Diameter * h.Diameter / 4) - inner.Sum(Function(c) LoopArea(c))
+            Dim blank = New FlatBlank(outer, holes.OrderBy(Function(h) h.X).ThenBy(Function(h) h.Y).ToList(), length, width, angle, area, 0, 0, innerLoops,
                                  boxLength, boxWidth) With {.Document = document}
+            blank.Cutouts.AddRange(inner)
+            Return blank
         End Function
 
         Friend Shared Function ChainsOf(segments As List(Of DrawSegment)) As List(Of List(Of DrawSegment))
@@ -434,7 +463,7 @@ Namespace Bending
             Dim document As New DxfDocument(Header.DxfVersion.AutoCad2000)
             document.DrawingVariables.InsUnits = Units.DrawingUnits.Millimeters
             Dim written = 0
-            For Each segment In Contour
+            For Each segment In Contour.Concat(Cutouts.SelectMany(Function(c) c))
                 If segment.IsArc Then
                     Dim sweep = Normalize(segment.A1 - segment.A0)
                     If sweep < 0.0001 Then Continue For

@@ -151,6 +151,12 @@ Friend Module BpxExportRegression
                smallPart.Element("Sections").Element("BendSection").Attribute("BendLength").Value <> "1780" Then
                 Throw New Exception("Xpert 150 profiil: oodati 20@90 50@-90 20@0 ja 90@0 90@2, saadi " & String.Join(" ", macros) & " / " & String.Join(" ", steps))
             End If
+            ' Pink arvutab tagapiiraja selle järgi: BendEdge = painde number, DeltaXPos = makro külg (kõigil 1/50 andis X out of limits, error 1046).
+            Dim edges = smallPart.Descendants("BendProcess").Select(Function(p) p.Attribute("BendEdge").Value & "/" & p.Attribute("DeltaXPos").Value).ToList()
+            If String.Join(" ", edges) <> "1/20 2/50" Then Throw New Exception("Xpert 150 BendEdge/DeltaXPos: oodati 1/20 2/50, saadi " & String.Join(" ", edges))
+            If Not processes.Select(Function(p, k) p.Attribute("BendEdge").Value = (k + 1).ToString(Globalization.CultureInfo.InvariantCulture)).All(Function(ok) ok) Then
+                Throw New Exception("Xpert 320 BendEdge peab olema protsessi järjekorranumber.")
+            End If
             ' Xpert 150 profiil lahtilaotusest: Z-detail STEP-ist (3 paralleelset painet) ja ava läbiv paine (joon kahes tükis).
             Dim zProfile = BpxExport.ProfileFromPattern(shop.Pattern, bends)
             If Not zProfile.HasValue OrElse zProfile.Value.Sides.Length <> 4 OrElse Math.Abs(zProfile.Value.Length - 50) > 0.01 OrElse

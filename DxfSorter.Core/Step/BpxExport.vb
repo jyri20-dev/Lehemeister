@@ -277,6 +277,8 @@ Namespace StepImport
                 w.WriteStartElement("Lines") : w.WriteEndElement()
                 w.WriteStartElement("ToolSetups") : w.WriteEndElement()
                 Dim zeros = String.Join(",", Enumerable.Repeat("0", AxisCount))
+                ' BendEdge = painde number profiilis (1, 2, …) ja DeltaXPos = selle makro külg, nagu kõigis 66 väikese pingi programmis.
+                ' Kõigil BendEdge=1 ja DeltaXPos=50 andis pingil "CNC value axis X out of limits" (error 1046) ja MmcBend.exe kokkujooksu.
                 w.WriteStartElement("Processes")
                 For i = 0 To angles.Count - 1
                     w.WriteStartElement("BendProcess")
@@ -287,7 +289,7 @@ Namespace StepImport
                           "BendingSpeedDown", "0", "BendingSpeedDownC", "0", "BendingSpeedUp", "0", "BendingSpeedUpC", "0", "SwitchOverPtOffset", "0",
                           "ClampingPoint", "0", "ClampingPointC", "0", "DecompFactor", "0", "UpperDeadCentre", "0", "NumDieInserts", "0", "ToolStationOffset", "0",
                           "SheetHandling", If(angles(i) > 0, "0", "2"), "BackStopEdge", "-1,-1,-1,-1", "BackStopPosition", "0,0,0,0", "BackStopSnapping", "0,0,0,0",
-                          "BSRefPointIndex", "0,0,0,0", "ElectricContactXB", "0,0,0,0", "BendSeqDependency", "0", "BendEdge", "1", "DeltaXPos", "50",
+                          "BSRefPointIndex", "0,0,0,0", "ElectricContactXB", "0,0,0,0", "BendSeqDependency", "0", "BendEdge", (i + 1).ToString(CultureInfo.InvariantCulture), "DeltaXPos", Num(Math.Round(sides(i), 4)),
                           "TurnUT", "0", "TurnLT", "0", "AcceptableCollision", "0", "SheetThicknessC", "0", "ReturnTraverseType", "0", "PeripheryStartType", "1",
                           "BAStopSynchronisation", "45", "LDCHalt", "0", "BoxBending", "0", "WarningState", "0",
                           "WarningValue", String.Join(",", Enumerable.Repeat("0", WarningCount)), "FlangeLength", "0", "Info", "", "UniqueID", "",
@@ -591,7 +593,7 @@ Namespace StepImport
                       "SwitchOverPtOffset", "0", "ClampingPoint", Num(0.9 * s.Thickness), "ClampingPointC", "0", "DecompFactor", "0", "UpperDeadCentre", "50",
                       "NumDieInserts", "0", "ToolStationOffset", "0", "SheetHandling", If(line.Bend.Up, "0", "3"),
                       "BackStopEdge", "-1,-1,-1,-1", "BackStopPosition", "0,0,0,0", "BackStopSnapping", "0,0,0,0", "BSRefPointIndex", "0,0,0,0", "ElectricContactXB", "0,0,0,0",
-                      "BendSeqDependency", "0", "BendEdge", "1", "DeltaXPos", "1", "TurnUT", "0", "TurnLT", "0", "AcceptableCollision", "0", "ReturnTraverseType", "0",
+                      "BendSeqDependency", "0", "BendEdge", (i + 1).ToString(CultureInfo.InvariantCulture), "DeltaXPos", "1", "TurnUT", "0", "TurnLT", "0", "AcceptableCollision", "0", "ReturnTraverseType", "0",
                       "PeripheryStartType", "1", "BAStopSynchronisation", "0", "LDCHalt", "0", "BoxBending", "0", "WarningState", "0",
                       "WarningValue", String.Join(",", Enumerable.Repeat("0", WarningCount)), "NoClampingPointStop", "0", "NoBeamMove", "0",
                       "IPC_Temperature", "1", "IPC_SheetThickness", "0", "IPC_FrameDeflection", "1", "IPC_SpringBack", "0", "IPC_ToolOverLoad", "1",

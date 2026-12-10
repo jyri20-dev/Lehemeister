@@ -2053,9 +2053,12 @@ Partial Friend Class BendCheckForm
 
     Private Sub LoadStep(fileName As String)
         Dim replaced = False
+        Dim cornerReport = pendingStepCorners
+        pendingStepCorners = Nothing
         Try
             Cursor = Cursors.WaitCursor
             Dim model = SheetMetalModel.Load(fileName)
+            model.Corners = cornerReport
             stepModel = model
             replaced = True
             stepName = System.IO.Path.GetFileNameWithoutExtension(fileName)
@@ -2515,6 +2518,11 @@ Partial Friend Class BendCheckForm
         If isTray Then
             If Not trayGrid.EndEdit() Then Return
             RecalculateNow()
+        End If
+        If Not isTray AndAlso pdfLayout Is Nothing AndAlso stepShop IsNot Nothing AndAlso stepShop.CornersMissing Then
+            MessageBox.Show(Me, "Kandiku nurgasälke ei saanud lahtilaotuses joonise järgi taastada: seda lahtilaotust ei salvestata. Lõika joonise laotuse järgi.",
+                            "Lahtilaotuse DXF", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
         End If
         Dim contour = If(isTray, trayPattern, If(pdfLayout, stepShop?.Pattern))
         Dim hasContour = contour IsNot Nothing AndAlso contour.Contours.Count > 0

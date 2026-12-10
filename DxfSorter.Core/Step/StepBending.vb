@@ -28,6 +28,9 @@ Namespace StepImport
         Public Property Pattern As FlatPattern
         Public ReadOnly Property Bends As New List(Of StepBendInfo)
         Public Property CanBend As Boolean = True
+        ''' <summary>Mudel oli kandiku joonisest lihtsustatud nurkadega (<see cref="SheetMetalModel.Corners"/>) ja nurgasälke ei saanud
+        ''' lahtilaotuses taastada: seda lahtilaotust ei tohi lõigata.</summary>
+        Public Property CornersMissing As Boolean
         Public Property MachineCheckComplete As Boolean = True
         Public Property MaxTons As Double = Double.NaN
         ' Pinnalaotus (PL): lahtilaotuse ulatus risti painde joontega; NaN, kui painde jooned ei ole paralleelsed või neid ei ole.
@@ -117,6 +120,18 @@ Namespace StepImport
                     Return 2 * (radius + t) * Math.Tan(angle * Math.PI / 360) - probe(angle).Bends(0).Deduction
                 End Function
             outcome.Pattern = Unfolder.Unfold(model, allowance, If(rolledSteps Is Nothing, Nothing, stepsFor))
+            If model.Corners IsNot Nothing AndAlso model.Corners.CornerCuts.Count > 0 Then
+                ' Kandik joonislehelt: ristuvate painete nurk lõigati mudelist välja, sälgu tipp tagasi joonise järgi.
+                Dim restored = BentSolidStep.RestoreCorners(outcome.Pattern, model.Corners.DrawingContour, model.Corners)
+                Dim expected = model.Corners.CornerCuts.Count
+                If restored = expected Then
+                    outcome.Notes.Add("Kandiku nurgasälkude tipud on lahtilaotuses joonise järgi tagasi pandud (" & restored.ToString(CultureInfo.InvariantCulture) & ").")
+                Else
+                    outcome.CornersMissing = True
+                    outcome.Problems.Add("Lahtilaotuse nurgasälke ei saanud joonise järgi taastada (" & restored.ToString(CultureInfo.InvariantCulture) & " / " &
+                                         expected.ToString(CultureInfo.InvariantCulture) & "): seda lahtilaotust ei lõigata, kasuta joonise laotust.")
+                End If
+            End If
             outcome.Notes.AddRange(outcome.Pattern.Warnings)
             Dim bendsByIndex = model.Bends.ToDictionary(Function(b) b.Index)
             For Each group In outcome.Pattern.BendLines.GroupBy(Function(b) b.BendIndex).OrderBy(Function(g) g.Key)

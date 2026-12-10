@@ -108,6 +108,9 @@ Namespace StepImport
         Public ReadOnly Property Bends As New List(Of SheetBend)
         Public ReadOnly Property Warnings As New List(Of String)
         Public Property Solid As BrepSolid
+        ''' <summary>Mudel on tehtud kandiku joonisest ja ristuvate painete nurgad on lihtsustatud (<see cref="Bending.BentSolidStep.Write"/>):
+        ''' töökoja lahtilaotus taastab nende järgi joonise nurgasälgud. Nothing tavalise STEP-i puhul.</summary>
+        Public Property Corners As Bending.BentSolidReport
         ' Baaspinna (lehe ühe poole) tahud.
         Public ReadOnly Property SkinFaces As New HashSet(Of BrepFace)
 

@@ -164,6 +164,10 @@ Namespace Bending
             builder.BuildFaces()
             builder.CheckClosed()
             builder.WriteFile(fileName, partName)
+            If report IsNot Nothing Then
+                report.DrawingContour.Clear()
+                report.DrawingContour.AddRange(contour)
+            End If
             If report IsNot Nothing AndAlso builder.cornerCuts.Count > 0 Then
                 Dim size = builder.cornerCuts.Select(Function(q) Math.Max(Dist(q(0), q(1)), Dist(q(1), q(2)))).Max()
                 report.Notes.Add("Ristuvate painete nurgad (" & builder.cornerCuts.Count.ToString(CultureInfo.InvariantCulture) & "): 3D mudelis on nurgasälgu all kuni " &
@@ -1086,6 +1090,8 @@ Namespace Bending
         Public ReadOnly Property Notes As New List(Of String)
         ''' <summary>Välja lõigatud nurgad lahtilaotuse (joonise) koordinaatides.</summary>
         Public ReadOnly Property CornerCuts As New List(Of BentCornerCut)
+        ''' <summary>Joonise lahtilaotuse kontuur, millest mudel tehti (nurkade taastamiseks).</summary>
+        Public ReadOnly Property DrawingContour As New List(Of DrawSegment)
     End Class
 
     ''' <summary>Välja lõigatud nurk: keskpunkt ja kaugeim tipp keskpunktist (mm).</summary>

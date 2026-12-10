@@ -74,6 +74,9 @@ Partial Friend Class BendCheckForm
     ' Viimati loetud joonisleht (sama faili ei loeta automaatse avamise ja pinnalaotuse vahel kaks korda).
     Private sheetCache As DrawingSheetBends
 
+    ' Järgmisena avatava STEP-i (joonisest tehtud painutatud detail) nurgaaruanne; LoadStep võtab selle mudelile ja tühjendab.
+    Private pendingStepCorners As BentSolidReport
+
     ''' <summary>Laotus DXF/DWG-ist, kui see on lahtilaotuse fail; Nothing (ja põhjus), kui see on joonisleht või kontuuri ei ole.</summary>
     Private Shared Function TryFlatBlank(cad As String, ByRef problem As String) As FlatBlank
         Try
@@ -388,10 +391,13 @@ Partial Friend Class BendCheckForm
             Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "painutatud")
             Directory.CreateDirectory(folder)
             Dim stepFile = Path.Combine(folder, baseName & ".step")
+            ' Kandik (ristuvad painded nurgasälguga): nurk lihtsustatakse mudelis, töökoja lahtilaotus paneb sälgu tipu tagasi.
+            Dim cornerReport As New BentSolidReport With {.SimplifyCorners = True}
             Using operation = Diagnostics.BeginOperation("Pinnalaotus: ava Painutuses", "STEP=" & stepFile)
-                Dim faceCount = BentSolidStep.Write(stepFile, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness)
-                operation.Complete("Tahke " & faceCount.ToString(CultureInfo.InvariantCulture))
+                Dim faceCount = BentSolidStep.Write(stepFile, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, cornerReport)
+                operation.Complete("Tahke " & faceCount.ToString(CultureInfo.InvariantCulture) & If(cornerReport.Notes.Count = 0, "", Environment.NewLine & String.Join(Environment.NewLine, cornerReport.Notes)))
             End Using
+            pendingStepCorners = cornerReport
             Try
                 bentPreview = PreviewQuads(BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness))
             Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException

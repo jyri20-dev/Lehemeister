@@ -148,7 +148,7 @@ Namespace Bending
                 Dim swap = boxLength : boxLength = boxWidth : boxWidth = swap
             End If
             ' Joonisleht (A4…A0 raam) ei ole lahtilaotus: muidu loeks programm paberi serva detaili kontuuriks.
-            Dim sheet = SheetName(outer, boxLength, boxWidth)
+            Dim sheet = SheetName(outer, boxLength, boxWidth, inner)
             If sheet IsNot Nothing Then
                 Throw New InvalidDataException("See on joonisleht (" & sheet & "): väliskontuur on paberi raam, mitte detaili kontuur. " &
                     "Lahtilaotuse lugemiseks ava laotuse DXF (CAD-i lehtmetalli laotuse eksport) või vali joonisel külgvaade.")
@@ -181,14 +181,22 @@ Namespace Bending
             Return IsClosed(chain)
         End Function
 
-        ''' <summary>Standardse joonislehe nimi, kui kontuur on paberi raam (nelinurk, mõõt kuni 6 mm standardist); muidu Nothing.</summary>
-        Private Shared Function SheetName(chain As List(Of DrawSegment), boxLength As Double, boxWidth As Double) As String
+        ''' <summary>Standardse joonislehe nimi, kui kontuur on paberi raam (nelinurk, mõõt kuni 6 mm standardist); muidu Nothing.
+        ''' Raam võib olla joonistatud ka mõõtkavas (1:5 joonisel A3 raam 2100 × 1485 ühikut); siis peab raami sees olema joonise sisu
+        ''' (vähemalt 5 suletud kujundit: vaated, nurgatempli lahtrid), et suurt ristkülikplaati ei peetaks joonislehaks.</summary>
+        Friend Shared Function SheetName(chain As List(Of DrawSegment), boxLength As Double, boxWidth As Double, Optional innerLoops As Integer = 0) As String
             If chain.Count > 8 OrElse chain.Any(Function(segment) segment.IsArc) Then Return Nothing
             Dim sheets = New (Name As String, L As Double, W As Double)() {("A4 297 x 210 mm", 297, 210), ("A3 420 x 297 mm", 420, 297),
                 ("A2 594 x 420 mm", 594, 420), ("A1 841 x 594 mm", 841, 594), ("A0 1189 x 841 mm", 1189, 841)}
-            For Each sheet In sheets
-                ' Raam on tavaliselt paberist veidi väiksem (serva veeris), seepärast lubatud vahe on ühepoolne.
-                If boxLength <= sheet.L + 6 AndAlso boxLength >= sheet.L - 45 AndAlso boxWidth <= sheet.W + 6 AndAlso boxWidth >= sheet.W - 45 Then Return sheet.Name
+            For Each scale In {1.0, 2.0, 2.5, 3.0, 4.0, 5.0, 10.0, 20.0}
+                If scale > 1 AndAlso innerLoops < 5 Then Exit For
+                Dim l = boxLength / scale, w = boxWidth / scale
+                For Each sheet In sheets
+                    ' Raam on tavaliselt paberist veidi väiksem (serva veeris), seepärast lubatud vahe on ühepoolne.
+                    If l <= sheet.L + 6 AndAlso l >= sheet.L - 45 AndAlso w <= sheet.W + 6 AndAlso w >= sheet.W - 45 Then
+                        Return sheet.Name & If(scale > 1, ", mõõtkavas 1:" & scale.ToString("0.#", CultureInfo.InvariantCulture), "")
+                    End If
+                Next
             Next
             Return Nothing
         End Function

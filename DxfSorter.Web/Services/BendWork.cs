@@ -255,19 +255,9 @@ public static class BendWork
             result.StepFile = stepFile;
             result.Notes.AddRange(report.Notes);
             var model = SheetMetalModel.Load(stepFile);
+            model.Corners = report;
             result.Shop = StepBending.ShopPattern(model, setup, Workshop.Verified, null);
-            if (report.CornerCuts.Count > 0 && result.Shop?.Pattern != null)
-            {
-                var restored = BentSolidStep.RestoreCorners(result.Shop.Pattern, part.Blank.Contour, report);
-                if (restored == report.CornerCuts.Count)
-                    result.Notes.Add("Töökoja lahtilaotuses on nurgasälkude tipud joonise järgi tagasi pandud (" + restored.ToString(CultureInfo.InvariantCulture) + ").");
-                else
-                {
-                    result.Problems.Add("Töökoja lahtilaotuse nurgasälke ei saanud joonise järgi taastada (" + restored.ToString(CultureInfo.InvariantCulture) + " / " +
-                                        report.CornerCuts.Count.ToString(CultureInfo.InvariantCulture) + "): laserifaili ei pakuta, lõika joonise laotuse järgi.");
-                    result.ShopDxfBlocked = true;
-                }
-            }
+            result.ShopDxfBlocked = result.Shop.CornersMissing;
         }
         catch (Exception ex)
         {

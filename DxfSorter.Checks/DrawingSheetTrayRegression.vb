@@ -42,6 +42,37 @@ Friend Module DrawingSheetTrayRegression
             Next
             Console.WriteLine("PASS: kandik joonislehelt: 8 pidevjoonega painet sälkudega tükkidena, avade keskmärgid ei ole painded.")
 
+            ' Joonisleht mõõtkavas 1:5 (A3 raam 2100 × 1485 ühikut, sees vaated): ei ole lahtilaotus, muidu läheks programm külgvaatesse.
+            Dim framed = Path.Combine(folder, "raam.dxf")
+            Dim frameDoc As New DxfDocument(Header.DxfVersion.AutoCad2010)
+            Dim frame = {New Vector2(0, 0), New Vector2(2000, 0), New Vector2(2000, 1400), New Vector2(0, 1400)}
+            For i = 0 To 3
+                frameDoc.Entities.Add(New Line(frame(i), frame((i + 1) Mod 4)))
+            Next
+            For k = 0 To 5
+                Dim x0 = 100 + k * 300.0
+                Dim box = {New Vector2(x0, 100), New Vector2(x0 + 200, 100), New Vector2(x0 + 200, 300), New Vector2(x0, 300)}
+                For i = 0 To 3
+                    frameDoc.Entities.Add(New Line(box(i), box((i + 1) Mod 4)))
+                Next
+            Next
+            frameDoc.Save(framed)
+            Try
+                FlatBlank.Load(framed)
+                Throw New Exception("Mõõtkavas 1:5 joonislehe raam ei ole lahtilaotus.")
+            Catch ex As InvalidDataException
+                If Not ex.Message.Contains("joonisleht") Then Throw New Exception("Põhjus peab olema joonisleht: " & ex.Message)
+            End Try
+            Dim plate = Path.Combine(folder, "plaat.dxf")
+            Dim plateDoc As New DxfDocument(Header.DxfVersion.AutoCad2010)
+            For i = 0 To 3
+                plateDoc.Entities.Add(New Line(frame(i), frame((i + 1) Mod 4)))
+            Next
+            plateDoc.Entities.Add(New Circle(New Vector2(1000, 700), 20))
+            plateDoc.Save(plate)
+            If FlatBlank.Load(plate) Is Nothing Then Throw New Exception("Suur ristkülikplaat ilma joonise sisuta on lahtilaotus.")
+            Console.WriteLine("PASS: joonislehe raam mõõtkavas 1:5 ei ole lahtilaotus, sama suur plaat on.")
+
             ' Tahkis: ristuvad painded kohtuvad sälgus. Ilma aruandeta selge keeld, aruandega nurk välja ja lahtilaotuses tagasi.
             Dim thickness = 3.0
             Dim strictFile = Path.Combine(folder, "range.step")
@@ -59,10 +90,11 @@ Friend Module DrawingSheetTrayRegression
             Dim setup As New BendSetup With {.Material = data.Materials.First(Function(m) m.Name.Contains("S355")), .Thickness = thickness, .Machine = PressBrakeMachine.Xpert320Name}
             Dim choice = BendAdvisor.RadiusChoices(data, setup.Material, thickness, 4, data.Dies.First(), data.Punches.First(), setup.Machine, False, 90, True).First()
             setup.Die = choice.Die : setup.Punch = choice.Punch
-            Dim shop = StepBending.ShopPattern(SheetMetalModel.Load(stepFile), setup)
-            If shop.Pattern Is Nothing Then Throw New Exception("Töökoja lahtilaotus peab tekkima.")
-            Dim restored = BentSolidStep.RestoreCorners(shop.Pattern, sheet.Blank.Contour, report)
-            If restored <> 4 Then Throw New Exception("Kõik 4 sälgu tippu tagasi, saadi " & restored.ToString() & ".")
+            ' Sama tee mis programmis: mudel kannab aruannet, töökoja lahtilaotus taastab sälgu tipud ise.
+            Dim model = SheetMetalModel.Load(stepFile)
+            model.Corners = report
+            Dim shop = StepBending.ShopPattern(model, setup)
+            If shop.Pattern Is Nothing OrElse shop.CornersMissing Then Throw New Exception("Töökoja lahtilaotus peab tekkima ja nurgad taastuma: " & String.Join(" | ", shop.Problems))
             Dim outer = shop.Pattern.Contours.OrderByDescending(Function(c) Math.Abs(c.SignedArea())).First()
             If outer.Vertices.Count <> sheet.Blank.Contour.Count Then
                 Throw New Exception("Taastatud lahtilaotusel sama arv kontuuri lõike kui joonisel: " & outer.Vertices.Count.ToString() & " / " & sheet.Blank.Contour.Count.ToString())

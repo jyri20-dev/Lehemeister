@@ -8,7 +8,9 @@
     <base href="/" />
     <link rel="icon" type="image/png" href="icon-192.png" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="css/app.css" />
+    <!-- 3D-vaade ja stiil värskelt (brauser ei kasuta pärast NAS-i uuendust vana lehemeister.js-i: 3D jäi tühjaks). -->
+    <script>document.write('<link rel="stylesheet" href="css/app.css?v=' + Date.now() + '" />');</script>
+    <noscript><link rel="stylesheet" href="css/app.css" /></noscript>
 </head>
 <body>
     <div id="app">
@@ -20,7 +22,7 @@
     <div id="blazor-error-ui">
         Viga. Lae leht uuesti. <a href="" class="reload">Lae uuesti</a>
     </div>
-    <script src="js/lehemeister.js"></script>
+    <script>document.write('<script src="js/lehemeister.js?v=' + Date.now() + '"><\/script>');</script>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>
 </html>

@@ -78,11 +78,12 @@ Namespace StepImport
 
         ' Pingi programmides nähtud nimed (Pingid\Xpert320(Suur Pink)\BPX_Paine, Pingid\Xpert150(Väike Pink), 10.12.2026).
         ' Xpert 150 matriitsi nime lõpus on kraadimärk (V16-85°), Xpert 320-l mitte; kõrgusadapter (" H105") ei ole tööriista nimes.
-        Private ReadOnly Xpert320Dies As String() = {"V10-30", "V10S-30", "V16-30", "V16-85", "V24-85", "V32-30", "V32-85", "V50-60", "V50-60_s12", "V80-80", "V120-80"}
+        Private ReadOnly Xpert320Dies As String() = {"V10-30", "V10S-30", "V16-30", "V16-85", "V24-85", "V32-30", "V32-85", "V50-60  ", "V50-60_s12", "V80-80", "V120-80"}
         Private ReadOnly Xpert320Punches As String() = {"P02SR-155", "P04SR-155", "P05R-155", "P05SR-175", "P07R-175", "P09SR-250", "P10SR-130-R15", "P12R-110-R05", "P12SR-110-R10", "P05R-250 - BY10032", "P07R-250 - BY10258"}
-        Private ReadOnly Xpert150Dies As String() = {"V06S-30°", "V10-30°", "V10S-30°", "V16-85°", "V24-85°", "V32-85°", "V50-60°", "V100-80°"}
-        Private ReadOnly Xpert150Punches As String() = {"P02R-155", "P02R-175", "P05R-175", "P07R-155", "P07R-175", "P07RFA-250", "P10R-130-R15", "P10R-130-R20"}
-        Private ReadOnly Xpert150Materials As String() = {"DC01", "DX51", "S235JR", "S355MC", "1.4301", "1.4401", "ALU35"}
+        ' Xpert 150: 66 pingi programmi (Pingid\Xpert150(Väike Pink), 10.12.2026). Templi nimes pole „S“-i (P05R-175 = Painutuse P05SR-175).
+        Private ReadOnly Xpert150Dies As String() = {"V06-30°", "V06S-30°", "V10-30°", "V10S-30°", "V16-30°", "V16-85°", "V24-85°", "V32-85°", "V50-60°", "V100-80°"}
+        Private ReadOnly Xpert150Punches As String() = {"P02R-155", "P02R-175", "P04R-250", "P05R-175", "P05R-250", "P07R-155", "P07R-175", "P07RFA-250", "P10R-130-R15", "P10R-130-R20", "P12R-110-R05", "P12R-110-R10"}
+        Private ReadOnly Xpert150Materials As String() = {"DC01", "DX51", "S235JR", "S355MC", "1.4301", "1.4401", "ALU35", "ALU50"}
         Private ReadOnly Xpert320Materials As String() = {"By Steel", "By Stainless", "By Aluminium", "S355MC", "Weldox 700"}
 
         ''' <summary>Painutuse pingi nimi (Xpert 320 / Xpert 150) → nimi .bpx-is; Nothing, kui pingi programmi ei tehta.</summary>
@@ -92,15 +93,42 @@ Namespace StepImport
             Return Nothing
         End Function
 
-        ''' <summary>Tööriista nimi pingi andmebaasis: kõrgusadapter (" H105", " H155") ära; Xpert 150 matriitsile kraadimärk lõppu.
-        ''' Muu jääb täpselt nii, nagu Bystronicu andmetes (ka V50-60 lõputühikud, mis on Xpert 320 nimes).</summary>
+        ''' <summary>Tööriista nimi pingi andmebaasis: kõrgusadapter (" H105", " H155") ja BySofti lisatunnus (" - BY10032") ära;
+        ''' Xpert 150 matriitsile kraadimärk lõppu ja templi nimest „S“ ära (P05SR-175 → P05R-175), nagu pingi programmides.</summary>
         Public Function MachineTool(name As String, pressMachine As String, lower As Boolean) As String
             Dim n = Text.RegularExpressions.Regex.Replace(If(name, ""), "\s+H\d{3}\s*$", "")
-            If ProgramMachine(pressMachine) = Xpert150Machine AndAlso lower Then
-                n = n.TrimEnd()
+            If ProgramMachine(pressMachine) <> Xpert150Machine Then Return n
+            n = n.Trim()
+            If lower Then
                 If Not n.EndsWith("°", StringComparison.Ordinal) Then n &= "°"
+            Else
+                n = Text.RegularExpressions.Regex.Replace(n, "\s+-\s+BY\d+$", "")
+                n = Text.RegularExpressions.Regex.Replace(n, "^(P\d+)S(R)", "$1$2")
+                n = Text.RegularExpressions.Regex.Replace(n, "-H(\d+)", "-$1")
             End If
             Return n
+        End Function
+
+        ' Pingi programmides nähtud nimi: täpne nimi, muidu sama V-avaga matriits (sama nurk, tavaline enne S-i) või sama raadiusega tempel.
+        Private Function KnownTool(name As String, known As String(), lower As Boolean, die As Bending.DieTool, punch As Bending.PunchTool) As String
+            If Seen(known, name) Then Return name
+            If lower Then
+                If die Is Nothing Then Return Nothing
+                Dim angle = Text.RegularExpressions.Regex.Match(name, "-(\d+)").Groups(1).Value
+                ' Nurk nimes (-30, -85) on teine matriits: asendus ainult sama nurgaga; nurgata nimi (V10 Suur) sama V-avaga.
+                Dim candidates = known.Where(Function(k) Math.Abs(DieWidth(k) - die.OpeningWidth) < 0.01 AndAlso (angle = "" OrElse k.Contains("-" & angle))).ToList()
+                Return candidates.OrderBy(Function(k) If(Text.RegularExpressions.Regex.IsMatch(k, "^V\d+S"), 1, 0)).FirstOrDefault()
+            End If
+            If punch Is Nothing Then Return Nothing
+            Dim radius = Text.RegularExpressions.Regex.Match(name, "-R\d+$").Value
+            Dim family = Text.RegularExpressions.Regex.Match(name, "^P\d+").Value
+            Return known.Where(Function(k) k.StartsWith(family, StringComparison.OrdinalIgnoreCase) AndAlso (radius = "" OrElse k.EndsWith(radius, StringComparison.OrdinalIgnoreCase))).
+                OrderBy(Function(k) If(Text.RegularExpressions.Regex.Match(k, "-(\d+)").Value = Text.RegularExpressions.Regex.Match(name, "-(\d+)").Value, 0, 1)).FirstOrDefault()
+        End Function
+
+        Private Function DieWidth(name As String) As Double
+            Dim m = Text.RegularExpressions.Regex.Match(name, "^V(\d+)")
+            Return If(m.Success, Double.Parse(m.Groups(1).Value, CultureInfo.InvariantCulture), Double.NaN)
         End Function
 
         ''' <summary>Pingi seadistus .bpx-i jaoks: materjal, tööriistad ja pink pingi nimedega; tundmatud nimed lähevad hoiatustesse.</summary>
@@ -114,9 +142,25 @@ Namespace StepImport
                 .Material = If(small, Xpert150Material(setup.Material.Name), MachineMaterial(setup.Material.Name)),
                 .UpperTool = MachineTool(setup.Punch.Name, pressMachine, False), .LowerTool = MachineTool(setup.Die.Name, pressMachine, True)}
             Dim label = If(small, "Xpert 150", "Xpert 320")
+            Dim dieName = KnownTool(result.LowerTool, If(small, Xpert150Dies, Xpert320Dies), True, setup.Die, setup.Punch)
+            If dieName Is Nothing Then
+                result.Notes.Add("Matriitsi " & result.LowerTool.Trim() & " ei ole " & label & " programmides nähtud: kui pink seda ei tunne, küsib ta alumist tööriista.")
+            ElseIf Not String.Equals(dieName.Trim(), result.LowerTool.Trim(), StringComparison.OrdinalIgnoreCase) Then
+                result.Notes.Add("Matriits " & setup.Die.Name.Trim() & " → " & dieName.Trim() & " (" & label & " nimi, sama V-ava).")
+                result.LowerTool = dieName
+            Else
+                result.LowerTool = dieName
+            End If
+            Dim punchName = KnownTool(result.UpperTool, If(small, Xpert150Punches, Xpert320Punches), False, setup.Die, setup.Punch)
+            If punchName Is Nothing Then
+                result.Notes.Add("Templit " & result.UpperTool.Trim() & " ei ole " & label & " programmides nähtud: kui pink seda ei tunne, küsib ta ülemist tööriista.")
+            ElseIf Not String.Equals(punchName.Trim(), result.UpperTool.Trim(), StringComparison.OrdinalIgnoreCase) Then
+                result.Notes.Add("Tempel " & setup.Punch.Name.Trim() & " → " & punchName.Trim() & " (" & label & " nimi, sama raadius).")
+                result.UpperTool = punchName
+            Else
+                result.UpperTool = punchName
+            End If
             If Not Seen(If(small, Xpert150Materials, Xpert320Materials), result.Material) Then result.Notes.Add("Materjali " & result.Material & " ei ole " & label & " programmides nähtud: pink võib küsida materjali.")
-            If Not Seen(If(small, Xpert150Dies, Xpert320Dies), result.LowerTool) Then result.Notes.Add("Matriitsi " & result.LowerTool.Trim() & " ei ole " & label & " programmides nähtud: kui pink seda ei tunne, küsib ta alumist tööriista.")
-            If Not Seen(If(small, Xpert150Punches, Xpert320Punches), result.UpperTool) Then result.Notes.Add("Templit " & result.UpperTool.Trim() & " ei ole " & label & " programmides nähtud: kui pink seda ei tunne, küsib ta ülemist tööriista.")
             Return result
         End Function
 

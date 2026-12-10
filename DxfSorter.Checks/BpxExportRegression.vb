@@ -123,6 +123,16 @@ Friend Module BpxExportRegression
                 .Die = data.Dies.First(Function(d) d.Name = "V10-30"), .Punch = data.Punches.First(Function(p) p.Name = "P02R-175")}
             Dim small = BpxExport.SettingsFor(PressBrakeMachine.Xpert150Name, smallSetup, "u")
             If small.LowerTool <> "V10-30°" OrElse small.Material <> "1.4401" OrElse small.Machine <> BpxExport.Xpert150Machine Then Throw New Exception("Xpert 150 nimed: V10-30°, 1.4401, pink.")
+            ' Pingi nimekirjas puuduv Painutuse nimi: sama V-avaga matriits (nurgaga nimi ainult sama nurgaga), tempel ilma S-ita.
+            Dim mapped = BpxExport.SettingsFor(PressBrakeMachine.Xpert150Name, New BendSetup With {.Material = data.Materials.First(Function(m) m.Name = "S355MC"), .Thickness = 1.5,
+                .Die = data.Dies.First(Function(d) d.Name = "V10 Suur"), .Punch = data.Punches.First(Function(p) p.Name = "P05SR-175")}, "x")
+            If mapped.LowerTool <> "V10-30°" OrElse mapped.UpperTool <> "P05R-175" Then Throw New Exception("Xpert 150: V10 Suur → V10-30°, P05SR-175 → P05R-175, saadi " & mapped.LowerTool & " / " & mapped.UpperTool)
+            Dim acute = BpxExport.SettingsFor(PressBrakeMachine.Xpert150Name, New BendSetup With {.Material = data.Materials.First(Function(m) m.Name = "S355MC"), .Thickness = 3,
+                .Die = data.Dies.First(Function(d) d.Name = "V24-30"), .Punch = data.Punches.First(Function(p) p.Name = "P07R-175")}, "x")
+            If acute.LowerTool <> "V24-30°" OrElse Not acute.Notes.Any(Function(n) n.Contains("V24-30°")) Then Throw New Exception("V24-30 ei tohi saada V24-85°-ks.")
+            Dim wide = BpxExport.SettingsFor(PressBrakeMachine.Xpert320Name, New BendSetup With {.Material = data.Materials.First(Function(m) m.Name = "S355MC"), .Thickness = 6,
+                .Die = data.Dies.First(Function(d) d.Name = "V50-60  "), .Punch = data.Punches.First(Function(p) p.Name = "P07R-175")}, "x")
+            If wide.LowerTool <> "V50-60  " Then Throw New Exception("Xpert 320 V50-60 nimi koos lõputühikutega.")
 
             ' Mõõdetud Xpert 150 rida: 1.4401 t1,5 V10-30 + P02R-175 90° = 2,81 (U 20/50/20 → 84,38).
             Dim u = BendCalculator.Calculate(New List(Of BendFlange) From {New BendFlange With {.Length = 20, .BendAngle = 90, .Up = True},

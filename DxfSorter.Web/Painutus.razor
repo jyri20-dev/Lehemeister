@@ -123,7 +123,7 @@
                                 var bend = stepShop.Bends[i];
                                 <tr title="@bend.Source">
                                     <td>@("P" + (i + 1))</td>
-                                    <td>@BendWork.Fmt(bend.Angle)@(bend.Steps > 1 ? " (" + bend.Steps + " sammu)" : "")</td>
+                                    <td>@BendWork.Fmt(bend.Angle)@(bend.IsHem ? " (tagasipööre)" : bend.Steps > 1 ? " (" + bend.Steps + " sammu)" : "")</td>
                                     <td>@(bend.Up ? "üles" : "alla")</td>
                                     <td>@BendWork.Fmt(bend.Radius)</td>
                                     <td>@BendWork.Fmt(Math.Round(bend.Length, 1))</td>
@@ -727,7 +727,8 @@
                 return;
             }
             // Üldine STEP: soovitus kõige teravama painde ja pikima paindejoone järgi (nagu Windowsis).
-            var sharpest = stepShop.Bends.Select(b => b.Angle / Math.Max(1, b.Steps)).Max();
+            // Tagasipööre (180°) tehakse eraldi teravnurga ja kinnipressimise tööriistadega: tööriistasoovitus tavaliste painete järgi.
+            var sharpest = stepShop.Bends.Where(b => !b.IsHem).Select(b => b.Angle / Math.Max(1, b.Steps)).DefaultIfEmpty(90).Max();
             flanges = new List<BendFlange> { new() { Length = 1000, BendAngle = sharpest }, new() { Length = 1000 } };
             bendLength = stepShop.Bends.Max(b => b.WorkingSpan);
         }
@@ -1468,7 +1469,7 @@
         for (var i = 0; i < stepShop.Bends.Count; i++)
         {
             var bend = stepShop.Bends[i];
-            yield return "Paine " + (i + 1) + " · " + BendWork.Fmt(bend.Angle) + "° " + (bend.Up ? "üles" : "alla") + " · R" + BendWork.Fmt(bend.Radius) +
+            yield return "Paine " + (i + 1) + " · " + BendWork.Fmt(bend.Angle) + "° " + (bend.Up ? "üles" : "alla") + (bend.IsHem ? " · kinnipressitud tagasipööre" : "") + " · R" + BendWork.Fmt(bend.Radius) +
                          " · pikkus " + bend.Length.ToString("0.#", CultureInfo.CurrentCulture) + " mm" +
                          (bend.Steps > 1 ? " · " + bend.Steps + " sammu à " + BendWork.Fmt(bend.Angle / bend.Steps) + "°" : "") +
                          " · mahaarv. " + bend.Deduction.ToString("0.00", CultureInfo.CurrentCulture) + " (" + bend.Source + ")" +

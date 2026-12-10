@@ -369,7 +369,8 @@ Namespace Bending
 
         Private Sub ReadBends(marks As IEnumerable(Of DrawingBendMark))
             For Each mark In marks
-                If Double.IsNaN(mark.Angle) OrElse mark.Angle <= 0 OrElse mark.Angle >= 180 Then Continue For
+                ' Kuni 180° (kinnipressitud tagasipööre, ClosedHem); üle selle ei ole lehtmetallis võimalik.
+                If Double.IsNaN(mark.Angle) OrElse mark.Angle <= 0 OrElse mark.Angle > 180.001 Then Continue For
                 Dim dx = mark.X2 - mark.X1, dy = mark.Y2 - mark.Y1
                 Dim len = Math.Sqrt(dx * dx + dy * dy)
                 If len < 0.001 Then Continue For
@@ -377,6 +378,8 @@ Namespace Bending
                 bd.Nx = -bd.Uy : bd.Ny = bd.Ux
                 bd.Beta = mark.Angle * Math.PI / 180
                 bd.R = If(Double.IsNaN(mark.Radius) OrElse mark.Radius < 0, t, mark.Radius)
+                ' Tagasipöörde kihid ei tohi kokku langeda (null raadius annaks kattuvad tahud).
+                If ClosedHem.IsHem(mark.Angle) Then bd.R = Math.Max(bd.R, 0.1)
                 bd.Rho = bd.R + KFactor * t
                 bd.W = bd.Beta * bd.Rho
                 bd.Sg = If(mark.Up, 1.0, -1.0)

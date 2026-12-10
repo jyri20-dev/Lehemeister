@@ -311,7 +311,7 @@ Namespace Bending
             If Not (thickness > 0) Then Throw New ArgumentException("Paksus peab olema suurem kui 0.", NameOf(thickness))
             Dim bends As New List(Of Bend)
             For Each mark In marks
-                If Double.IsNaN(mark.Angle) OrElse mark.Angle <= 0 OrElse mark.Angle >= 180 Then Continue For
+                If Double.IsNaN(mark.Angle) OrElse mark.Angle <= 0 OrElse mark.Angle > 180.001 Then Continue For
                 Dim dx = mark.X2 - mark.X1, dy = mark.Y2 - mark.Y1
                 Dim len = Math.Sqrt(dx * dx + dy * dy)
                 If len < 0.001 Then Continue For
@@ -321,6 +321,7 @@ Namespace Bending
                 bend.Nx = -bend.Uy : bend.Ny = bend.Ux
                 bend.Beta = mark.Angle * Math.PI / 180
                 Dim radius = If(Double.IsNaN(mark.Radius) OrElse mark.Radius < 0, thickness, mark.Radius)
+                If ClosedHem.IsHem(mark.Angle) Then radius = Math.Max(radius, 0.1)
                 bend.Rho = radius + KFactor * thickness
                 bend.W = bend.Beta * bend.Rho
                 bend.Sg = If(mark.Up, 1.0, -1.0)

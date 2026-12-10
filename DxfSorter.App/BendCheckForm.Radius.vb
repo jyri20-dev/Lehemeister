@@ -19,7 +19,7 @@ Partial Friend Class BendCheckForm
             Return trayResults.SelectMany(Function(section) section.Angles).Where(Function(angle) angle > 0).DefaultIfEmpty(90).First()
         End If
         If current IsNot Nothing AndAlso current.Angles.Length > 0 Then Return current.Angles(0)
-        Dim stepAngle = StepToolAngle(stepShop?.Bends.FirstOrDefault())
+        Dim stepAngle = StepToolAngle(stepShop?.Bends.FirstOrDefault(Function(b) Not b.IsHem))
         Return If(Double.IsFinite(stepAngle), stepAngle, 90.0)
     End Function
 

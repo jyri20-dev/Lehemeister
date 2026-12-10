@@ -142,6 +142,8 @@ Namespace Bending
         MachineSplit
         MachineMax
         SymmetricU90Deduction
+        ' Kinnipressitud tagasipöörde (180°) mõõdetud mahaarvamine välismõõtudest voldi välispinnani.
+        HemDeduction
     End Enum
 
     ' Üks painutajate reegel (painutus_reeglid.csv rida).
@@ -258,6 +260,7 @@ Namespace Bending
                 Case "pl_u90_kinnitus" : kind = BendRuleKind.SymmetricU90Deduction
                 Case "pink_poolita" : kind = BendRuleKind.MachineSplit
                 Case "pink_max" : kind = BendRuleKind.MachineMax
+                Case "tagasipoore", "tagasipööre" : kind = BendRuleKind.HemDeduction
                 Case Else : Return False
             End Select
             Return True
@@ -333,6 +336,9 @@ Namespace Bending
                     If Double.IsNaN(rule.Value1) OrElse Double.IsNaN(rule.Value2) Then Return "pink_poolita vajab painde pikkust ja sisemõõtu"
                 Case BendRuleKind.MachineMax
                     If Double.IsNaN(rule.Value1) AndAlso Double.IsNaN(rule.Value2) Then Return "pink_max vajab pikkust või sisesügavust"
+                Case BendRuleKind.HemDeduction
+                    If Not (rule.Thickness > 0) Then Return "tagasipöörde reeglil puudub paksus"
+                    If Double.IsNaN(rule.Value1) Then Return "tagasipöörde reeglil puudub mahaarvamine (vaartus1)"
             End Select
             Return ""
         End Function
@@ -397,6 +403,14 @@ Namespace Bending
                 ExactName(rule.Die, setup.Die.Name) AndAlso ExactName(rule.Punch, setup.Punch.Name) AndAlso
                 BystronicData.Same(rule.Thickness, setup.Thickness, 0.001) AndAlso
                 BystronicData.Same(rule.Value2, setup.Die.OpeningWidth, 0.001) AndAlso BystronicData.Same(rule.Value3, setup.Punch.Radius, 0.001))
+        End Function
+
+        ' Kinnipressitud tagasipöörde mõõdetud mahaarvamine: sama paksus, materjal (nimi või pere) ja pink; täpsem reegel eespool.
+        Public Function HemDeduction(setup As BendSetup) As BendRule
+            If setup Is Nothing OrElse Not (setup.Thickness > 0) Then Return Nothing
+            Return Rules.Where(Function(r) r.Kind = BendRuleKind.HemDeduction AndAlso SameThickness(r, setup.Thickness) AndAlso
+                MaterialMatches(r, setup.Material) AndAlso MachineMatches(r, setup.Machine)).
+                OrderByDescending(Function(r) r.Material <> "").ThenByDescending(Function(r) r.Machine <> "").FirstOrDefault()
         End Function
 
         Private Shared Function ExactName(a As String, b As String) As Boolean

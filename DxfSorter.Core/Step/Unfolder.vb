@@ -172,6 +172,7 @@ Namespace StepImport
             If model.Bends.Any(Function(b) Math.Abs(b.AxisDirection.Dot(axis)) < 0.99999) Then reason = "Painde teljed ei ole paralleelsed." : Return Nothing
             ' Vaba servaga lõppev paine on lubatud ainult sammudeks jagatud valtsitud osal (kaar ulatub detaili servani).
             If model.Bends.Any(Function(b) b.Sides.Any(Function(s) s.Flanges.Count = 0) AndAlso stepsOf(b) = 1) Then reason = "Paine lõpeb vaba servaga (äär puudub)." : Return Nothing
+            If model.Bends.Any(Function(b) ClosedHem.IsHem(b.Angle)) Then reason = "detailil on kinnipressitud tagasipööre (180°)." : Return Nothing
             If model.Bends.Any(Function(b) b.Angle < 1 OrElse b.Angle > 179) Then reason = "Paindenurk on väljaspool vahemikku 1…179°." : Return Nothing
             ' Sõlm = samal tasapinnal ja sama painde samal küljel olevad ääred.
             Dim node As New Dictionary(Of SheetFlange, List(Of SheetFlange))

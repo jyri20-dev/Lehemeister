@@ -1777,7 +1777,8 @@ Partial Friend Class BendCheckForm
                     Return
                 End If
                 ' Üldine STEP: soovitus kõige teravama painde ja pikima paindejoone järgi.
-                Dim sharpest = stepShop.Bends.Select(Function(b) b.Angle / Math.Max(1, b.Steps)).Max()
+                ' Tagasipööre (180°) tehakse eraldi teravnurga ja kinnipressimise tööriistadega: soovitus tavaliste painete järgi.
+                Dim sharpest = stepShop.Bends.Where(Function(b) Not b.IsHem).Select(Function(b) b.Angle / Math.Max(1, b.Steps)).DefaultIfEmpty(90).Max()
                 flanges = New List(Of BendFlange) From {New BendFlange With {.Length = 1000, .BendAngle = sharpest}, New BendFlange With {.Length = 1000}}
                 bendLength = stepShop.Bends.Max(Function(b) b.WorkingSpan)
             Else
@@ -2081,7 +2082,7 @@ Partial Friend Class BendCheckForm
             Dim materialNote = AutoSelectMaterial(fileName, Math.Round(model.Thickness, 2))
             If materialNote <> "" Then stepLabel.Text &= Environment.NewLine & materialNote
             ' Valtsitud osad painutatakse sammudena; tööriista raadius tuleb tavalistest painetest.
-            AutoSelectToolsForRadius(model.Bends.Where(Function(b) Not b.IsRolled).Select(Function(b) b.InnerRadius), fileName)
+            AutoSelectToolsForRadius(model.Bends.Where(Function(b) Not b.IsRolled AndAlso Not ClosedHem.IsHem(b.Angle)).Select(Function(b) b.InnerRadius), fileName)
         Catch ex As SheetMetalException
             If replaced Then CloseStep()
             MessageBox.Show(Me, "Seda STEP-faili ei saa lehtmetallina lahti laotada:" & Environment.NewLine & ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
@@ -2193,7 +2194,7 @@ Partial Friend Class BendCheckForm
         Dim selected = If(protocolGrid.CurrentCell?.RowIndex, -1)
         stepShop = StepBending.ShopPattern(stepModel, setup, verified, RolledSteps())
         currentSetup = setup
-        ShowRadius(StepToolRadius(stepShop.Bends.FirstOrDefault(), setup), setup.Thickness)
+        ShowRadius(StepToolRadius(stepShop.Bends.FirstOrDefault(Function(b) Not b.IsHem), setup), setup.Thickness)
         Dim pattern = stepShop.Pattern
         Dim sizeText = pattern.Width.ToString("0.00", CultureInfo.CurrentCulture) & " × " & pattern.Height.ToString("0.00", CultureInfo.CurrentCulture) & " mm"
         Dim flatText = If(Double.IsNaN(stepShop.FlatLength), "Lahtilaotus " & sizeText,
@@ -2208,7 +2209,7 @@ Partial Friend Class BendCheckForm
         Dim lines As New List(Of String)
         For i = 0 To stepShop.Bends.Count - 1
             Dim bend = stepShop.Bends(i)
-            lines.Add("Paine " & (i + 1).ToString() & " · " & Fmt(bend.Angle) & "° " & If(bend.Up, "üles", "alla") &
+            lines.Add("Paine " & (i + 1).ToString() & " · " & Fmt(bend.Angle) & "° " & If(bend.Up, "üles", "alla") & If(bend.IsHem, " · kinnipressitud tagasipööre", "") &
                 " · STEP " & RadiusPairText(bend.Radius, stepModel.Thickness) & " · pikkus " & bend.Length.ToString("0.#", CultureInfo.CurrentCulture) & " mm" &
                 If(bend.IsRolled AndAlso bend.Steps <= 1, ", valtsitud", If(bend.Steps > 1, ", " & bend.Steps.ToString() & " sammu à " & Fmt(bend.Angle / bend.Steps) & "°", "") & ", mahaarv. " & bend.Deduction.ToString("0.00", CultureInfo.CurrentCulture) & " (" & bend.Source & ")" & If(Double.IsNaN(bend.RequiredTons), "", ", ≈ " & bend.RequiredTons.ToString("0", CultureInfo.CurrentCulture) & " t")))
         Next

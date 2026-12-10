@@ -14,6 +14,8 @@ Namespace StepImport
         ' Töölaua vajalik ulatus, koos katkestustega paindejoonel.
         Public Property WorkingSpan As Double
         Public Property IsRolled As Boolean
+        ' Kinnipressitud tagasipööre (180°): Deduction on mõõdetud voldi välispinnani (ClosedHem), pinki ega jõudu ei kontrollita.
+        Public Property IsHem As Boolean
         ' Valtsitud osa sammude arv (1 = tavaline paine); Deduction ja RequiredTons on ühe sammu kohta.
         Public Property Steps As Integer = 1
         Public Property StepPitch As Double = Double.NaN
@@ -110,8 +112,11 @@ Namespace StepImport
                                End If
                                Return count
                            End Function
+            Dim hem = ClosedHem.Deduction(setup)
             Dim allowance As Func(Of Double, Double, Double) =
                 Function(angle, radius)
+                    ' Tagasipööre: välistagasilöök voldi välispinnani (ri + t), mitte (ri + t)·tan(β/2), mis 180° juures on lõpmatu.
+                    If ClosedHem.IsHem(angle) Then Return 2 * ClosedHem.OuterSetback(radius, t) - hem.Deduction
                     If radius > SheetMetalModel.RolledRadiusFactor * t Then
                         Dim n = stepsFor(angle, radius)
                         If n = 1 Then Return angle * Math.PI / 180 * (radius + RolledKFactor * t)
@@ -157,6 +162,20 @@ Namespace StepImport
                     End If
                 End If
                 info.WorkingSpan = Math.Max(info.Length, bendsByIndex(info.Index).Length)
+                If ClosedHem.IsHem(info.Angle) Then
+                    info.IsHem = True
+                    info.IsRolled = False
+                    info.Steps = 1
+                    info.Deduction = hem.Deduction
+                    info.Source = "tagasipööre: " & hem.Detail
+                    outcome.MachineCheckComplete = False
+                    outcome.Notes.Add(label & ": kinnipressitud tagasipööre (180°, pikkus " & info.Length.ToString("0.#", CultureInfo.CurrentCulture) &
+                        " mm) — eelpainutus teravnurga matriitsis, siis lamedaks pressimine. Mahaarvamine " & hem.Deduction.ToString("0.##", CultureInfo.CurrentCulture) &
+                        " mm (" & hem.Detail & "), mõõdud voldi välispinnani. Pressimise jõudu ja tööriistu ei kontrollitud.")
+                    Dim preBend = ClosedHem.PreBendProblem(setup)
+                    If preBend <> "" AndAlso Not outcome.Notes.Contains("Tagasipööre: " & preBend) Then outcome.Notes.Add("Tagasipööre: " & preBend)
+                    Continue For
+                End If
                 If info.IsRolled AndAlso stepCount > 1 Then outcome.Notes.Add(label & ": suure raadiusega (r " & info.Radius.ToString("0.#", CultureInfo.CurrentCulture) & ") osa on arvutatud " & stepCount.ToString(CultureInfo.InvariantCulture) & " sammuna à " & (info.Angle / stepCount).ToString("0.##", CultureInfo.CurrentCulture) & "°; pinnalaotus sõltub sammude arvust. Kontrolli proovitükiga.")
                 If info.IsRolled AndAlso stepCount = 1 Then
                     outcome.MachineCheckComplete = False
@@ -180,6 +199,11 @@ Namespace StepImport
                     If Not outcome.Notes.Contains(note) Then outcome.Notes.Add(note)
                 Next
             Next
+            If outcome.Bends.Any(Function(b) b.IsHem) Then
+                If hem.Source = BendSource.Formula Then outcome.Notes.Add("Tagasipöörde mahaarvamine on rusikareegel 0,43·t. Mõõda proovitükk ja lisa painutajate reeglitesse rida tagasipoore (paksus, materjal, vaartus1 = mahaarvamine).")
+                outcome.Notes.Add("Tagasipöörde järjekord: painded, mis jäävad kinnipressitud kihi alla või selle lähedale, tee enne kinnipressimist; " &
+                    "lamedaks pressimise jõud on ligikaudu 4–5 korda õhkpainutuse jõust — kontrolli tööriista lubatud koormust ja vajadusel pressi osade kaupa.")
+            End If
             If outcome.Bends.Any(Function(b) b.IsRolled AndAlso b.Steps > 1) Then
                 outcome.Notes.Add("Valtsitud osa graveerimisjooned on iga sammu keskel.")
             End If

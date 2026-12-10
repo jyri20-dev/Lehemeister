@@ -49,7 +49,8 @@ public static class ImportWork
     {
         var model = SheetMetalModel.Load(file);
         var outcome = new ImportedProfile { StepModel = model, Name = Path.GetFileNameWithoutExtension(file), Thickness = Math.Round(model.Thickness, 2) };
-        outcome.InnerRadii = model.Bends.Where(b => !b.IsRolled).Select(b => b.InnerRadius).ToList();
+        // Valtsitud osad ja kinnipressitud tagasipöörded (raadius ≈ 0, eraldi tööriistad) ei määra tööriista raadiust.
+        outcome.InnerRadii = model.Bends.Where(b => !b.IsRolled && !ClosedHem.IsHem(b.Angle)).Select(b => b.InnerRadius).ToList();
         string reason = null;
         var profile = Unfolder.TryProfile(model, ref reason, Rolled(rolledSteps));
         outcome.StepIsProfile = profile != null;

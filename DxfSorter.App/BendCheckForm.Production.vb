@@ -76,6 +76,7 @@ Partial Friend Class BendCheckForm
                 ' Enne tegeliku kontuuri arvutamist välista paarid, mis ületavad mõne tegeliku painde piire.
                 For Each bend In stepShop.Bends
                     If bend.IsRolled AndAlso bend.Steps <= 1 Then Continue For
+                    If bend.IsHem Then Continue For
                     Dim measured = StepBending.ProbeBend(setup, bend.Angle / bend.Steps, verified)
                     If Not BendCalculator.CheckMachine(measured, setup, bend.Length, bend.WorkingSpan).CanBend Then Return Nothing
                 Next

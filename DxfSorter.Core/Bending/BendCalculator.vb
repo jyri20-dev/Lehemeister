@@ -212,6 +212,29 @@ Namespace Bending
             Return GeometryRadius(setup, exact, ExactNativeRow(exact, bendAngle))
         End Function
 
+        ' Xpert 150 arvutab laotuse ise DIN 6935 järgi, kui tema tabelis sobivat rida pole: siseraadius r = max(templi raadius, 0,2725·V),
+        ' k = 0,65 + 0,5·log10(r/t) (≤ 1), mahaarvamine 2(r + t)·tan(φ/2) − φ(r + k·t/2). Leitud pingi programmide tagapiiraja X-ist
+        ' (90° mahaarvamine = 2·(äär − X)): 9 kombinatsiooni 12-st täpselt, ülejäänud ≤ 0,1 mm; KL-detail S355MC 1,5 V10 + P07R-175 (r3):
+        ' pingi laotus 140,02, valem 140,01 (enne Lehemeister 140,54). Kehtib, kui Lehemeisteril pole pingi rida ja BySofti tabelis on teine
+        ' templi raadius või tabel puudub. Alumiinium jääb välja: pingis on alumiiniumile oma read, mis seda valemit ei järgi.
+        Public Const Xpert150DinRadiusOverV As Double = 0.2725
+
+        ''' <summary>{siseraadius, k (ModelDeduction-i kujul, DIN k / 2)} või Nothing, kui pink kasutab oma tabelit.</summary>
+        Friend Function Xpert150Din(setup As BendSetup, base As BendValue) As Double()
+            If Not PressBrakeMachine.IsXpert150(setup.Machine) OrElse setup.Material Is Nothing OrElse setup.Die Is Nothing OrElse setup.Punch Is Nothing Then Return Nothing
+            Dim name = If(setup.Material.Name, "").ToUpperInvariant()
+            If name.StartsWith("AW") OrElse name.Contains("ALU") Then Return Nothing
+            If base IsNot Nothing Then
+                If base.Source <> BendSource.TableNearTool OrElse base.TableSet Is Nothing Then Return Nothing
+                If BystronicData.Same(base.TableSet.PunchRadius, setup.Punch.Radius, 0.001) Then Return Nothing
+            End If
+            Dim t = setup.Thickness
+            Dim r = Math.Max(setup.Punch.Radius, Xpert150DinRadiusOverV * setup.Die.OpeningWidth)
+            If Not (t > 0) OrElse Not (r > 0) Then Return Nothing
+            Dim k = Math.Min(1.0, 0.65 + 0.5 * Math.Log10(r / t))
+            Return {r, k / 2}
+        End Function
+
         ' Valem, kui tabelit ei ole: BD = 2(ri + t)·tan(β/2) − β·(ri + k·t), ri = max(c·V, templi raadius), c ja k materjalipere järgi.
         Public Function FormulaDeduction(materialName As String, thickness As Double, dieWidth As Double, punchRadius As Double, Optional bendAngle As Double = 90) As Double
             Dim c As Double, k As Double
@@ -517,7 +540,15 @@ Namespace Bending
             Dim tableWarnings As New List(Of String)
             Dim base = TableDeduction(setup, tableWarnings)
             Dim tableSet As BendTableSet = Nothing, tableRadius = ri, k90 As Double
-            If base Is Nothing Then
+            Dim din = Xpert150Din(setup, base)
+            If din IsNot Nothing Then
+                ' Pingil endal rida pole: pink arvutab DIN 6935 järgi, Lehemeister sama valemiga (ka muud nurgad samast raadiusest ja k-st).
+                tableWarnings.Clear()
+                ri = din(0) : tableRadius = ri : k90 = din(1)
+                base = New BendValue With {.Deduction = ModelDeduction(90, ri, k90, t), .Source = BendSource.PressTable,
+                    .Detail = PressBrakeMachine.Xpert150Name & " pingi arvutus DIN 6935 (tabelis rida pole): ri " & Fmt(ri) & " = max(templi r, " &
+                        Xpert150DinRadiusOverV.ToString("0.####", CultureInfo.CurrentCulture) & "·V), k " & (2 * k90).ToString("0.000", CultureInfo.CurrentCulture)}
+            ElseIf base Is Nothing Then
                 Dim thicknesses = setup.Material.Tables.Where(Function(x) BystronicData.Same(x.DieWidth, v)).Select(Function(x) x.Thickness).Distinct().OrderBy(Function(x) x).ToList()
                 base = New BendValue With {.Deduction = ModelDeduction(90, ri, familyK, t), .Source = BendSource.Formula, .Detail = "ri " & Fmt(ri) & ", k " & familyK.ToString("0.00", CultureInfo.CurrentCulture)}
                 If Not PressBrakeMachine.UsesBySoft(setup.Machine) Then
@@ -547,7 +578,7 @@ Namespace Bending
             result.KFactor = k90
             ' Tabel, millel 90° rida puudub (nt ainult rullimise nurgad), kõlbab siiski teiste nurkade jaoks.
             Dim angleSet = tableSet
-            If angleSet Is Nothing AndAlso PressBrakeMachine.UsesBySoft(setup.Machine) Then angleSet = setup.Material.Tables.Where(Function(x) BystronicData.Same(x.Thickness, t, 0.001) AndAlso BystronicData.Same(x.DieWidth, v) AndAlso BystronicData.Same(x.PunchRadius, rp)).OrderBy(Function(x) Math.Abs(x.DieRadius - setup.Die.OpeningRadius)).FirstOrDefault()
+            If angleSet Is Nothing AndAlso din Is Nothing AndAlso PressBrakeMachine.UsesBySoft(setup.Machine) Then angleSet = setup.Material.Tables.Where(Function(x) BystronicData.Same(x.Thickness, t, 0.001) AndAlso BystronicData.Same(x.DieWidth, v) AndAlso BystronicData.Same(x.PunchRadius, rp)).OrderBy(Function(x) Math.Abs(x.DieRadius - setup.Die.OpeningRadius)).FirstOrDefault()
             Dim angleSetNearTool = tableSet Is Nothing AndAlso angleSet IsNot Nothing AndAlso Not BystronicData.Same(angleSet.DieRadius, setup.Die.OpeningRadius)
             ' Sama nurga mõõtmised on eelistatud. Puuduval nurgal saab 90° mõõtmist kasutada k-teguri kaudu.
             Dim derived = If(verified Is Nothing, Nothing, verified.DerivedDeduction(setup))

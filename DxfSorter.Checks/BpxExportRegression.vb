@@ -138,6 +138,20 @@ Friend Module BpxExportRegression
             Dim u = BendCalculator.Calculate(New List(Of BendFlange) From {New BendFlange With {.Length = 20, .BendAngle = 90, .Up = True},
                 New BendFlange With {.Length = 50, .BendAngle = 90, .Up = True}, New BendFlange With {.Length = 20}}, DimensionMode.Outer, smallSetup)
             If Math.Abs(u.FlatLength - 84.38) > 0.001 Then Throw New Exception("1.4401 t1,5 V10 Xpert 150 laotus peab olema 84,38 (mõõdetud 2,81 painde kohta), saadi " & u.FlatLength.ToString("0.###"))
+            ' Xpert 150 ilma pingi reata: pink arvutab DIN 6935 järgi, r = max(templi r, 0,2725·V) (pingi programmide tagapiiraja X-ist).
+            ' S355MC 1,5 V10 + P07R-175 (r3): 90° 3,345, 21,8° 0,363; DC01 1 V10S + r3 tempel 2,59 nagu pingis.
+            Dim dinSetup As New BendSetup With {.Material = data.Materials.First(Function(m) m.Name = "S355MC"), .Thickness = 1.5, .Machine = PressBrakeMachine.Xpert150Name,
+                .Die = data.Dies.First(Function(d) d.Name = "V10 Suur"), .Punch = data.Punches.First(Function(p) p.Name = "P07R-175")}
+            Dim dinL = BendCalculator.Calculate(New List(Of BendFlange) From {New BendFlange With {.Length = 60, .BendAngle = 90}, New BendFlange With {.Length = 40, .BendAngle = 21.8}, New BendFlange With {.Length = 30}}, DimensionMode.Outer, dinSetup)
+            If Math.Abs(dinL.Bends(0).Deduction - 3.345) > 0.002 OrElse Math.Abs(dinL.Bends(1).Deduction - 0.363) > 0.002 OrElse dinL.Bends(0).Source <> BendSource.PressTable Then
+                Throw New Exception("Xpert 150 DIN: oodati 3,345 / 0,363, saadi " & dinL.Bends(0).Deduction.ToString("0.###") & " / " & dinL.Bends(1).Deduction.ToString("0.###") & " " & dinL.Bends(0).Source.ToString())
+            End If
+            Dim dinThin = BendCalculator.Calculate({50.0, 50.0}, DimensionMode.Outer, New BendSetup With {.Material = data.Materials.First(Function(m) m.Name = "DC01"), .Thickness = 1,
+                .Machine = PressBrakeMachine.Xpert150Name, .Die = data.Dies.First(Function(d) d.Name = "V10S-30"), .Punch = data.Punches.First(Function(p) p.Name = "P07R-250 - BY10258")})
+            If Math.Abs(100 - dinThin.FlatLength - 2.59) > 0.002 Then Throw New Exception("Xpert 150 DIN DC01 1 V10S r3: oodati 2,59, saadi " & (100 - dinThin.FlatLength).ToString("0.###"))
+            ' Xpert 320 ei muutu (pink kasutab BySofti tabelit).
+            Dim big320 = BendCalculator.Calculate({50.0, 50.0}, DimensionMode.Outer, New BendSetup With {.Material = dinSetup.Material, .Thickness = 1.5, .Machine = PressBrakeMachine.Xpert320Name, .Die = dinSetup.Die, .Punch = dinSetup.Punch})
+            If big320.Bends(0).Detail.Contains("DIN") Then Throw New Exception("DIN-arvutus on ainult Xpert 150 jaoks.")
             If Not data.ThicknessChoices(data.Materials.First(Function(m) m.Name = "1.4301")).Contains(1.5) Then Throw New Exception("1.4301 paksuste valikus peab olema 1,5 (sama pere kui 1.4401).")
 
             ' Xpert 150 programm: profiili lõik, märgiga nurgad, alla = lehe asend 2.

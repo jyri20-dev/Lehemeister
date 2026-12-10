@@ -24,7 +24,9 @@ Partial Friend Class BendCheckForm
         End If
         Dim pattern As FlatPattern
         Dim bends As List(Of BpxBend)
-        Dim fromStep = stepShop IsNot Nothing AndAlso stepShop.Pattern IsNot Nothing AndAlso Not stepIsProfile
+        ' STEP-i tegelik kontuur (avad, aknad, väljalõiked) alati, kui see on olemas — ka siis, kui STEP tunti ära profiilina.
+        ' Mõõtudest ristkülik ainult käsitsi sisestatud mõõtudel (kontuuri pole).
+        Dim fromStep = stepShop IsNot Nothing AndAlso stepShop.Pattern IsNot Nothing AndAlso stepShop.Pattern.Contours.Count > 0
         If fromStep Then
             If stepShop.CornersMissing Then
                 MessageBox.Show(Me, "Kandiku nurgasälke ei saanud lahtilaotuses taastada: seda lahtilaotust ei salvestata.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Warning)

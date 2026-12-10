@@ -899,7 +899,8 @@ Partial Friend Class BendCheckForm
         Dim previous = thicknessBox.Text
         filling = True
         thicknessBox.Items.Clear()
-        For Each t In material.Thicknesses() : thicknessBox.Items.Add(Fmt(t)) : Next
+        ' Sama pere materjalidel (nt 1.4301 ja 1.4401) sama paksuste valik; tabelita paksusel interpoleeritakse.
+        For Each t In bystronic.ThicknessChoices(material) : thicknessBox.Items.Add(Fmt(t)) : Next
         thicknessBox.Text = If(stepModel IsNot Nothing, Fmt(stepModel.Thickness),
             If(thicknessBox.Items.Contains(previous), previous, If(thicknessBox.Items.Count > 0, thicknessBox.Items(0).ToString(), "")))
         filling = False

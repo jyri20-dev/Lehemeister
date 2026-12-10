@@ -114,7 +114,34 @@ Friend Module BpxExportRegression
             If BpxExport.MachineMaterial("1.4301") <> "By Stainless" OrElse BpxExport.MachineMaterial("AW5754") <> "By Aluminium" OrElse BpxExport.MachineMaterial("S355MC") <> "S355MC" Then
                 Throw New Exception("Materjali nimi pingi andmebaasis on vale.")
             End If
-            Console.WriteLine("PASS: Xpert 320 programm (.bpx): pinnad, ava läbiv paine, suund lehe asendis, telgi ei kirjutata, profiil.")
+            ' Pingi nimed: kõrgusadapter nimest ära, Xpert 150 matriitsile kraadimärk, Xpert 150 materjal margi nimega.
+            Dim big = BpxExport.SettingsFor(PressBrakeMachine.Xpert320Name, New BendSetup With {.Material = data.Materials.First(Function(m) m.Name = "S355MC"), .Thickness = 1.5,
+                .Die = data.Dies.First(Function(d) d.Name = "V10S-30 H105"), .Punch = data.Punches.First(Function(p) p.Name = "P07R-175")}, "x")
+            If big.LowerTool <> "V10S-30" OrElse big.Machine <> BpxExport.Xpert320Machine OrElse big.Notes.Count <> 0 Then Throw New Exception("Xpert 320 matriits peab olema V10S-30 (ilma H105), saadi [" & big.LowerTool & "]")
+            Dim stainless = data.Materials.First(Function(m) m.Name = "1.4401")
+            Dim smallSetup As New BendSetup With {.Material = stainless, .Thickness = 1.5, .Machine = PressBrakeMachine.Xpert150Name,
+                .Die = data.Dies.First(Function(d) d.Name = "V10-30"), .Punch = data.Punches.First(Function(p) p.Name = "P02R-175")}
+            Dim small = BpxExport.SettingsFor(PressBrakeMachine.Xpert150Name, smallSetup, "u")
+            If small.LowerTool <> "V10-30°" OrElse small.Material <> "1.4401" OrElse small.Machine <> BpxExport.Xpert150Machine Then Throw New Exception("Xpert 150 nimed: V10-30°, 1.4401, pink.")
+
+            ' Mõõdetud Xpert 150 rida: 1.4401 t1,5 V10-30 + P02R-175 90° = 2,81 (U 20/50/20 → 84,38).
+            Dim u = BendCalculator.Calculate(New List(Of BendFlange) From {New BendFlange With {.Length = 20, .BendAngle = 90, .Up = True},
+                New BendFlange With {.Length = 50, .BendAngle = 90, .Up = True}, New BendFlange With {.Length = 20}}, DimensionMode.Outer, smallSetup)
+            If Math.Abs(u.FlatLength - 84.38) > 0.001 Then Throw New Exception("1.4401 t1,5 V10 Xpert 150 laotus peab olema 84,38 (mõõdetud 2,81 painde kohta), saadi " & u.FlatLength.ToString("0.###"))
+            If Not data.ThicknessChoices(data.Materials.First(Function(m) m.Name = "1.4301")).Contains(1.5) Then Throw New Exception("1.4301 paksuste valikus peab olema 1,5 (sama pere kui 1.4401).")
+
+            ' Xpert 150 programm: profiili lõik, märgiga nurgad, alla = lehe asend 2.
+            Dim z = BpxExport.ProfileFrom(New FlatResult With {.OuterSegments = {20.0, 50.0, 20.0}, .Angles = {90.0, 90.0}, .Ups = {True, False}})
+            Dim smallFile = Path.Combine(folder, "z150.bpx")
+            BpxExport.WriteProfile(smallFile, z.Sides, z.Angles, 1780, small)
+            Dim smallPart = XDocument.Load(smallFile).Root.Element("BendPart")
+            Dim macros = smallPart.Descendants("BendMacro").Select(Function(m) m.Attribute("SideLength").Value & "@" & m.Attribute("DefAngle2").Value).ToList()
+            Dim steps = smallPart.Descendants("BendProcess").Select(Function(p) p.Attribute("BendAngle").Value & "@" & p.Attribute("SheetHandling").Value).ToList()
+            If String.Join(" ", macros) <> "20@90 50@-90 20@0" OrElse String.Join(" ", steps) <> "90@0 90@2" OrElse smallPart.Attribute("Version").Value <> "7.7.0" OrElse
+               smallPart.Element("Sections").Element("BendSection").Attribute("BendLength").Value <> "1780" Then
+                Throw New Exception("Xpert 150 profiil: oodati 20@90 50@-90 20@0 ja 90@0 90@2, saadi " & String.Join(" ", macros) & " / " & String.Join(" ", steps))
+            End If
+            Console.WriteLine("PASS: pingi programm (.bpx): Xpert 320 pinnad, ava läbiv paine, suund lehe asendis, telgi ei kirjutata, profiil; pingi tööriistanimed; Xpert 150 profiil; 1.4401 t1,5 mõõdetud rida; paksuste valik pere järgi.")
         Finally
             BendRules.Active = savedRules
             Directory.Delete(folder, True)

@@ -29,6 +29,8 @@ Namespace StepImport
         Public Property LowerTool As String = ""
         Public Property Machine As String = BpxExport.Xpert320Machine
         Public Property Author As String = "Lehemeister"
+        ''' <summary>Hoiatused: nimi, mida selle pingi programmides pole nähtud (pink küsib siis tööriista või materjali käsitsi).</summary>
+        Public ReadOnly Property Notes As New List(Of String)
     End Class
 
     ''' <summary>Lahtilaotuse tükk kahe painde joone vahel (.bpx BendSurface): väliskontuur päripäeva, avad vastupäeva.</summary>
@@ -71,6 +73,66 @@ Namespace StepImport
         ' Painde joone tüki otsad peavad olema kontuuril (mm).
         Private Const LineEndTolerance As Double = 0.5
 
+        ''' <summary>Xpert 150 nimi pingi enda programmides (ByVision 7.7).</summary>
+        Public Const Xpert150Machine As String = "Xpert-150x3100-R-T5-HA6-LAMS-AK+"
+
+        ' Pingi programmides nähtud nimed (Pingid\Xpert320(Suur Pink)\BPX_Paine, Pingid\Xpert150(Väike Pink), 10.12.2026).
+        ' Xpert 150 matriitsi nime lõpus on kraadimärk (V16-85°), Xpert 320-l mitte; kõrgusadapter (" H105") ei ole tööriista nimes.
+        Private ReadOnly Xpert320Dies As String() = {"V10-30", "V10S-30", "V16-30", "V16-85", "V24-85", "V32-30", "V32-85", "V50-60", "V50-60_s12", "V80-80", "V120-80"}
+        Private ReadOnly Xpert320Punches As String() = {"P02SR-155", "P04SR-155", "P05R-155", "P05SR-175", "P07R-175", "P09SR-250", "P10SR-130-R15", "P12R-110-R05", "P12SR-110-R10", "P05R-250 - BY10032", "P07R-250 - BY10258"}
+        Private ReadOnly Xpert150Dies As String() = {"V06S-30°", "V10-30°", "V10S-30°", "V16-85°", "V24-85°", "V32-85°", "V50-60°", "V100-80°"}
+        Private ReadOnly Xpert150Punches As String() = {"P02R-155", "P02R-175", "P05R-175", "P07R-155", "P07R-175", "P07RFA-250", "P10R-130-R15", "P10R-130-R20"}
+        Private ReadOnly Xpert150Materials As String() = {"DC01", "DX51", "S235JR", "S355MC", "1.4301", "1.4401", "ALU35"}
+        Private ReadOnly Xpert320Materials As String() = {"By Steel", "By Stainless", "By Aluminium", "S355MC", "Weldox 700"}
+
+        ''' <summary>Painutuse pingi nimi (Xpert 320 / Xpert 150) → nimi .bpx-is; Nothing, kui pingi programmi ei tehta.</summary>
+        Public Function ProgramMachine(pressMachine As String) As String
+            If String.Equals(pressMachine, Bending.PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase) Then Return Xpert320Machine
+            If String.Equals(pressMachine, Bending.PressBrakeMachine.Xpert150Name, StringComparison.OrdinalIgnoreCase) Then Return Xpert150Machine
+            Return Nothing
+        End Function
+
+        ''' <summary>Tööriista nimi pingi andmebaasis: kõrgusadapter (" H105", " H155") ära; Xpert 150 matriitsile kraadimärk lõppu.
+        ''' Muu jääb täpselt nii, nagu Bystronicu andmetes (ka V50-60 lõputühikud, mis on Xpert 320 nimes).</summary>
+        Public Function MachineTool(name As String, pressMachine As String, lower As Boolean) As String
+            Dim n = Text.RegularExpressions.Regex.Replace(If(name, ""), "\s+H\d{3}\s*$", "")
+            If ProgramMachine(pressMachine) = Xpert150Machine AndAlso lower Then
+                n = n.TrimEnd()
+                If Not n.EndsWith("°", StringComparison.Ordinal) Then n &= "°"
+            End If
+            Return n
+        End Function
+
+        ''' <summary>Pingi seadistus .bpx-i jaoks: materjal, tööriistad ja pink pingi nimedega; tundmatud nimed lähevad hoiatustesse.</summary>
+        Public Function SettingsFor(pressMachine As String, setup As Bending.BendSetup, name As String) As BpxSettings
+            Dim machine = ProgramMachine(pressMachine)
+            If machine Is Nothing Then Throw New NotSupportedException("Pingi programmi tehakse Xpert 320 ja Xpert 150 jaoks.")
+            If setup Is Nothing OrElse setup.Material Is Nothing OrElse setup.Die Is Nothing OrElse setup.Punch Is Nothing Then Throw New ArgumentException("Vali materjal, matriits ja tempel.")
+            Dim small = machine = Xpert150Machine
+            Dim result As New BpxSettings With {
+                .Name = name, .Thickness = setup.Thickness, .Machine = machine,
+                .Material = If(small, Xpert150Material(setup.Material.Name), MachineMaterial(setup.Material.Name)),
+                .UpperTool = MachineTool(setup.Punch.Name, pressMachine, False), .LowerTool = MachineTool(setup.Die.Name, pressMachine, True)}
+            Dim label = If(small, "Xpert 150", "Xpert 320")
+            If Not Seen(If(small, Xpert150Materials, Xpert320Materials), result.Material) Then result.Notes.Add("Materjali " & result.Material & " ei ole " & label & " programmides nähtud: pink võib küsida materjali.")
+            If Not Seen(If(small, Xpert150Dies, Xpert320Dies), result.LowerTool) Then result.Notes.Add("Matriitsi " & result.LowerTool.Trim() & " ei ole " & label & " programmides nähtud: kui pink seda ei tunne, küsib ta alumist tööriista.")
+            If Not Seen(If(small, Xpert150Punches, Xpert320Punches), result.UpperTool) Then result.Notes.Add("Templit " & result.UpperTool.Trim() & " ei ole " & label & " programmides nähtud: kui pink seda ei tunne, küsib ta ülemist tööriista.")
+            Return result
+        End Function
+
+        Private Function Seen(names As String(), value As String) As Boolean
+            Return names.Any(Function(n) String.Equals(n.Trim(), If(value, "").Trim(), StringComparison.OrdinalIgnoreCase))
+        End Function
+
+        ''' <summary>Xpert 150 andmebaasi materjal: margi nimi (DC01, S235JR, S355MC, 1.4301, 1.4401, DX51, ALU35).</summary>
+        Public Function Xpert150Material(name As String) As String
+            Dim n = If(name, "").Trim()
+            Dim u = n.ToUpperInvariant()
+            If u.StartsWith("DX51", StringComparison.Ordinal) Then Return "DX51"
+            If u = "S235" Then Return "S235JR"
+            If u.StartsWith("AW", StringComparison.Ordinal) OrElse u.Contains("ALUMI") OrElse u.Contains("5754") Then Return "ALU35"
+            Return n
+        End Function
         Public Function FileNameFor(baseName As String, pattern As FlatPattern) As String
             Return Path.ChangeExtension(StepFlatExport.FileNameFor(baseName, pattern), ".bpx")
         End Function
@@ -111,6 +173,113 @@ Namespace StepImport
             Return (pattern, bends)
         End Function
 
+        ''' <summary>Xpert 150 programm (ByVision 7.7): profiili lõik — külgede välismõõdud ja märgiga nurgad (+ üles, − alla),
+        ''' painde pikkus. Pinnalaotust pink ei vaja, selle arvutab ta oma tabelist (sama Xpert 150 tabel, millega Painutus lõike-DXF-i tegi).
+        ''' Tööriistajaama, tagatugesid ja telgi ei kirjutata (nagu pingi enda tühi programm): pink arvutab.</summary>
+        Public Function WriteProfile(fileName As String, sides As IList(Of Double), angles As IList(Of Double), length As Double, settings As BpxSettings) As Integer
+            If settings Is Nothing Then Throw New ArgumentNullException(NameOf(settings))
+            If sides Is Nothing OrElse angles Is Nothing OrElse sides.Count <> angles.Count + 1 OrElse angles.Count = 0 Then Throw New ArgumentException("Profiilis peab olema vähemalt üks paine ja külgi ühe võrra rohkem.")
+            If sides.Any(Function(x) Not (x > 0)) Then Throw New ArgumentException("Külje pikkus peab olema positiivne.")
+            If Not (length > 0) Then Throw New ArgumentException("Painde pikkus peab olema positiivne.")
+            If Not (settings.Thickness > 0) Then Throw New ArgumentException("Paksus puudub.")
+            For Each a In angles
+                If Math.Abs(a) >= Bending.ClosedHem.MinAngle Then Throw New NotSupportedException("Tagasipööre (180°) ei ole veel pingi programmis toetatud: tee see pingil käsitsi.")
+                If Not (Math.Abs(a) > 0 AndAlso Math.Abs(a) < 180) Then Throw New ArgumentException("Painde nurk peab olema 0…180°.")
+            Next
+            If File.Exists(fileName) Then Throw New IOException("Fail on juba olemas: " & fileName)
+            Dim folder = Path.GetDirectoryName(fileName)
+            If Not String.IsNullOrEmpty(folder) Then Directory.CreateDirectory(folder)
+            Dim xmlSettings As New XmlWriterSettings With {
+                .Encoding = Encoding.Latin1, .Indent = True, .IndentChars = vbTab, .NewLineChars = vbCrLf,
+                .NewLineOnAttributes = True, .NewLineHandling = NewLineHandling.Replace}
+            Using stream As New FileStream(fileName, FileMode.CreateNew, FileAccess.Write, FileShare.None),
+                  w = XmlWriter.Create(stream, xmlSettings)
+                Dim id = 0
+                Dim nextId As Func(Of String) = Function()
+                                                    id += 1
+                                                    Return id.ToString(CultureInfo.InvariantCulture)
+                                                End Function
+                Dim now = DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)
+                w.WriteStartDocument()
+                w.WriteStartElement("BBX")
+                w.WriteAttributeString("VERSION", "1.0")
+                w.WriteComment(" Bystronic Bending eXchange XML File ")
+                w.WriteStartElement("BendPart")
+                Attrs(w, "Name", settings.Name, "Description", "", "DateCreated", now, "LastUpdated", now, "CreatedBy", settings.Author, "UpdatedBy", settings.Author,
+                      "SheetThickness", Num(settings.Thickness), "SheetThicknessC", "0", "BendMethod", "1", "CalcType", "0", "Info", "", "TurnUT", "0", "TurnLT", "0",
+                      "Version", "7.7.0", "ActualCounter", "0", "NominalCounter", "0", "ReducedGeometry", "0", "FoilThickness", "0", "FoilApplication", "0")
+                Ref(w, "Material", "Material", settings.Material)
+                Ref(w, "UpperTool", "UpperTool", settings.UpperTool)
+                Ref(w, "LowerTool", "LowerTool", settings.LowerTool)
+                Ref(w, "Machine", "Machine", settings.Machine)
+                w.WriteStartElement("Sections")
+                w.WriteStartElement("BendSection")
+                Attrs(w, "_ID", nextId(), "BendLength", Num(length), "BendEdgeCount", angles.Count.ToString(CultureInfo.InvariantCulture), "ABSLongSideOrientation", "0",
+                      "ABSCutFaultEnabled", "0", "ABSCutFaultEdge", "1", "ABSNoBSAtAcuteAngles", "0", "ABSNoBSOnDownBend", "0", "ABSMaxBendToBS", "2",
+                      "ABSCompleteCalc", "0", "ABSAutoSelectUT", "0", "ABSElasticTolerance", "0", "ABSPrecisionEnabled", "0", "ABSPrecisionFirstEdge", "0", "ABSPrecisionLastEdge", "1")
+                w.WriteStartElement("Macros")
+                Dim macroIds As New List(Of String)
+                For i = 0 To sides.Count - 1
+                    Dim macro = nextId()
+                    macroIds.Add(macro)
+                    w.WriteStartElement("BendMacro")
+                    Attrs(w, "_ID", macro, "BendType", "0", "SideLength", Num(Math.Round(sides(i), 4)), "DefAngle1", "0",
+                          "DefAngle2", If(i < angles.Count, Num(Math.Round(angles(i), 4)), "0"), "BendRadius", "0", "TempSideLength", "0", "TempDefAngle", "0",
+                          "NumSegments", "0", "TurnUT", "0", "TurnLT", "0", "TurnUT2", "0", "TurnLT2", "0", "BendMethod", "1")
+                    w.WriteEndElement()
+                Next
+                w.WriteEndElement() : w.WriteEndElement() : w.WriteEndElement()
+                w.WriteStartElement("Surfaces") : w.WriteEndElement()
+                w.WriteStartElement("Lines") : w.WriteEndElement()
+                w.WriteStartElement("ToolSetups") : w.WriteEndElement()
+                Dim zeros = String.Join(",", Enumerable.Repeat("0", AxisCount))
+                w.WriteStartElement("Processes")
+                For i = 0 To angles.Count - 1
+                    w.WriteStartElement("BendProcess")
+                    Attrs(w, "_ID", nextId(), "BendSeqOrder", i.ToString(CultureInfo.InvariantCulture), "BendMethod", "1", "BendType", "0", "BendOperation", "0",
+                          "BendLength", Num(length), "BendAngle", Num(Math.Round(180 - Math.Abs(angles(i)), 4)), "BendAngleC", "0", "BendAngleRC", "0", "BendAngleMC", "0",
+                          "NumCycles", "1", "AxisPosition", zeros, "AxisPositionC", zeros, "AxisParked", zeros, "HCPressure", "0", "HCPressureC", "0",
+                          "PressForce", "0", "PressForceC", "0", "PressTime", "0", "AxisDelay", "0", "ReturnTraverse", "0,0,0,0",
+                          "BendingSpeedDown", "0", "BendingSpeedDownC", "0", "BendingSpeedUp", "0", "BendingSpeedUpC", "0", "SwitchOverPtOffset", "0",
+                          "ClampingPoint", "0", "ClampingPointC", "0", "DecompFactor", "0", "UpperDeadCentre", "0", "NumDieInserts", "0", "ToolStationOffset", "0",
+                          "SheetHandling", If(angles(i) > 0, "0", "2"), "BackStopEdge", "-1,-1,-1,-1", "BackStopPosition", "0,0,0,0", "BackStopSnapping", "0,0,0,0",
+                          "BSRefPointIndex", "0,0,0,0", "ElectricContactXB", "0,0,0,0", "BendSeqDependency", "0", "BendEdge", "1", "DeltaXPos", "50",
+                          "TurnUT", "0", "TurnLT", "0", "AcceptableCollision", "0", "SheetThicknessC", "0", "ReturnTraverseType", "0", "PeripheryStartType", "1",
+                          "BAStopSynchronisation", "45", "LDCHalt", "0", "BoxBending", "0", "WarningState", "0",
+                          "WarningValue", String.Join(",", Enumerable.Repeat("0", WarningCount)), "FlangeLength", "0", "Info", "", "UniqueID", "",
+                          "NoClampingPointStop", "0", "NoBeamMove", "0", "DigitalOutput", "0,0,0,0", "DigitalOutputOn", "0,0,0,0", "DigitalOutputOff", "6,6,6,6",
+                          "IPC_Temperature", "1", "IPC_SheetThickness", "0", "IPC_FrameDeflection", "1", "IPC_SpringBack", "0", "IPC_ToolOverLoad", "1",
+                          "IPC_DynamicCrowning", "1", "IPC_DynCroFactor", "1", "IPC_SpringBackUnloading", "0.25", "IPC_SpringBackOvertake", "-1",
+                          "IPC_SheetThicknessOvertake", "-1", "IPC_SpringBackEveryN", "1", "IPC_SheetThicknessEveryN", "1", "IPC_AMS", "0", "IPC_AMS_SpringBack", "0",
+                          "IPC_AMS_SpringBackUnloading", "0", "IPC_AMSOvertake", "-1", "IPC_AMS_EveryN", "1", "IPC_AMS_SpringBackDBPresetY1", "0",
+                          "IPC_AMS_SpringBackDBPresetY2", "0", "IPC_AMS_SpringBackManualPresetY1", "0", "IPC_AMS_SpringBackManualPresetY2", "0")
+                    IdRef(w, "CreatorMacro", "BendMacro", macroIds(i))
+                    w.WriteEndElement()
+                Next
+                w.WriteEndElement()
+                w.WriteEndElement()
+                w.WriteEndElement()
+                w.WriteEndDocument()
+            End Using
+            Try
+                Dim bendPart = XDocument.Load(fileName).Root.Element("BendPart")
+                If bendPart.Element("Sections").Element("BendSection").Element("Macros").Elements("BendMacro").Count() <> sides.Count OrElse
+                   bendPart.Element("Processes").Elements("BendProcess").Count() <> angles.Count Then Throw New IOException("Kirjutatud .bpx-i kontroll ebaõnnestus: " & fileName)
+            Catch
+                File.Delete(fileName)
+                Throw
+            End Try
+            Return angles.Count
+        End Function
+
+        ''' <summary>Profiil Painutuse arvutusest: välismõõdud (OuterSegments) ja märgiga nurgad (Ups: üles +, alla −).</summary>
+        Public Function ProfileFrom(result As Bending.FlatResult) As (Sides As Double(), Angles As Double())
+            If result Is Nothing OrElse result.OuterSegments Is Nothing OrElse result.OuterSegments.Length <> result.Angles.Length + 1 Then
+                Throw New InvalidDataException("Profiili mõõdud puuduvad.")
+            End If
+            Dim angles = Enumerable.Range(0, result.Angles.Length).Select(Function(i) If(i >= result.Ups.Length OrElse result.Ups(i), result.Angles(i), -result.Angles(i))).ToArray()
+            Return (result.OuterSegments.ToArray(), angles)
+        End Function
         ''' <summary>Jagab lahtilaotuse painde joontel pindadeks. Nullpunkt nihutatakse lahtilaotuse vasakusse alumisse nurka (nagu DXF-is).</summary>
         Public Function Split(pattern As FlatPattern, bends As IEnumerable(Of BpxBend)) As BpxPart
             If pattern Is Nothing OrElse Not pattern.IsMerged OrElse pattern.Contours.Count <> 1 Then

@@ -3,7 +3,9 @@ Imports System.Windows.Forms
 Imports DxfSorter.Bending
 Imports DxfSorter.StepImport
 
-' „DXF + Pink“: lõike-DXF ja Xpert 320 pingi programm (.bpx) samast lahtilaotusest samasse kausta.
+' „DXF + Pink“: lõike-DXF ja pingi programm (.bpx) samast arvutusest samasse kausta.
+' Xpert 320: lahtilaotus pindadeks (BpxExport.Write). Xpert 150: profiili lõik (BpxExport.WriteProfile), pink arvutab laotuse oma tabelist.
+' Materjal, tööriistad ja pink lähevad faili pingi nimedega (BpxExport.SettingsFor), et pink neid käsitsi ei küsiks.
 Partial Friend Class BendCheckForm
     Private ReadOnly pressButton As New Button With {.Text = "DXF + Pink…", .AutoSize = True, .Enabled = False}
 
@@ -12,11 +14,12 @@ Partial Friend Class BendCheckForm
             MessageBox.Show(Me, "Vali enne materjal, matriits ja tempel.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
-        If SelectedMachine() <> PressBrakeMachine.Xpert320Name Then
-            MessageBox.Show(Me, "Pingi programmi oskab Lehemeister praegu teha ainult Xpert 320 jaoks (.bpx)." & Environment.NewLine &
-                            "Xpert 150 jaoks on vaja üht väikese pingi enda salvestatud programmi näidiseks.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Dim machine = SelectedMachine()
+        If BpxExport.ProgramMachine(machine) Is Nothing Then
+            MessageBox.Show(Me, "Pingi programmi teeb Lehemeister Xpert 320 ja Xpert 150 jaoks. Vali pink.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
+        Dim small = machine = PressBrakeMachine.Xpert150Name
         If inputMode = "tray" OrElse pdfLayout IsNot Nothing OrElse loadedBlank IsNot Nothing AndAlso stepShop Is Nothing Then
             MessageBox.Show(Me, "Selle sisendi (karp, PDF-laotus, jooniselt loetud kontuur) pingi programmi veel ei tehta. Kasuta STEP-i, DWG/DXF joonist painde märgetega või mõõte.",
                             "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
@@ -41,42 +44,60 @@ Partial Friend Class BendCheckForm
         Else
             Return
         End If
-        Dim settings As New BpxSettings With {
-            .Thickness = currentSetup.Thickness, .Material = BpxExport.MachineMaterial(currentSetup.Material.Name),
-            .UpperTool = currentSetup.Punch.Name, .LowerTool = currentSetup.Die.Name}
+        ' Xpert 150 programm on profiili lõik: vaja on profiili (mõõdud või profiiliks tuvastatud STEP).
+        Dim sides As Double() = Nothing, signedAngles As Double() = Nothing
+        Dim length As Double
+        If small Then
+            If current Is Nothing OrElse fromStep AndAlso Not stepIsProfile Then
+                MessageBox.Show(Me, "Xpert 150 programm tehakse profiilist (sama ristlõige kogu pikkuses): sisesta mõõdud või ava STEP, mis on profiil." & Environment.NewLine &
+                                "Selle detaili jaoks vali pingiks Xpert 320.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+            Dim profile = BpxExport.ProfileFrom(current)
+            sides = profile.Sides : signedAngles = profile.Angles
+            length = If(fromStep, stepShop.Bends.Select(Function(b) b.Length).DefaultIfEmpty(0).Max(), CDbl(partWidthBox.Value))
+        End If
         Try
-            ' Programm enne kausta valikut: vigane lahtilaotus ei jäta poolikut paari.
-            BpxExport.Split(pattern, bends)
+            Dim settings = BpxExport.SettingsFor(machine, currentSetup, "")
+            ' Kontroll enne kausta valikut: vigane lahtilaotus ei jäta poolikut paari.
+            If Not small Then BpxExport.Split(pattern, bends)
             Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust lõike-DXF-i ja pingi programmi jaoks", .UseDescriptionForTitle = True}
                 If lastFolder IsNot Nothing Then dialog.SelectedPath = lastFolder
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 lastFolder = dialog.SelectedPath
             End Using
-            Using operation = Diagnostics.BeginOperation("Painde kontroll: DXF + Pink", "Kaust=" & lastFolder)
+            Using operation = Diagnostics.BeginOperation("Painde kontroll: DXF + Pink", "Kaust=" & lastFolder & ", pink=" & machine)
                 Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), If(stepName = "", "painutus", stepName), nameBox.Text)
                 settings.Name = baseName
                 Dim dxf = If(fromStep, StepFlatExport.Export(pattern, lastFolder, baseName, markingsBox.Checked),
                     FlatPatternExport.Export(current, CDbl(partWidthBox.Value), lastFolder, baseName, currentSetup.Thickness, markingsBox.Checked))
                 Dim program = Path.ChangeExtension(dxf, ".bpx")
-                Dim part As BpxPart
+                Dim summary As String
                 Try
-                    part = BpxExport.Write(program, pattern, bends, settings)
+                    If small Then
+                        BpxExport.WriteProfile(program, sides, signedAngles, length, settings)
+                        summary = "Profiil=" & String.Join(" | ", sides.Select(Function(x) Fmt(x))) & "; nurgad " & String.Join(" | ", signedAngles.Select(Function(a) Fmt(a))) & "; pikkus " & Fmt(length)
+                    Else
+                        Dim part = BpxExport.Write(program, pattern, bends, settings)
+                        summary = "Pinnad=" & part.Surfaces.Count.ToString() & "; painded " &
+                            String.Join(" | ", part.Lines.Select(Function(l) Fmt(180 - l.Bend.Angle) & "° " & If(l.Bend.Up, "üles", "alla") & " L" & Fmt(l.Bend.Deduction)))
+                    End If
                 Catch
                     File.Delete(dxf)
                     Throw
                 End Try
                 operation.Complete(String.Join(Environment.NewLine, New String() {
-                    "DXF=" & dxf, "Programm=" & program, "Materjal=" & settings.Material & " (" & currentSetup.Material.Name & ")", "Paksus=" & Fmt(settings.Thickness),
-                    "Tööriistad=" & settings.UpperTool & " / " & settings.LowerTool, "Pinnad=" & part.Surfaces.Count.ToString(),
-                    "Painded=" & String.Join(" | ", part.Lines.Select(Function(l) Fmt(180 - l.Bend.Angle) & "° " & If(l.Bend.Up, "üles", "alla") & " L" & Fmt(l.Bend.Deduction)))}))
+                    "DXF=" & dxf, "Programm=" & program, "Pink=" & settings.Machine, "Materjal=" & settings.Material & " (" & currentSetup.Material.Name & ")", "Paksus=" & Fmt(settings.Thickness),
+                    "Tööriistad=" & settings.UpperTool & " / " & settings.LowerTool, summary, "Hoiatused=" & String.Join(" | ", settings.Notes)}))
                 lastExport = dxf
                 dirty = False
                 exportInfo.Text = "Salvestatud · " & Path.GetFileName(dxf) & " + " & Path.GetFileName(program)
                 openFolderButton.Visible = True
+                Dim notes = If(settings.Notes.Count = 0, "", Environment.NewLine & Environment.NewLine & String.Join(Environment.NewLine, settings.Notes))
                 MessageBox.Show(Me, "Salvestatud:" & Environment.NewLine & Path.GetFileName(dxf) & Environment.NewLine & Path.GetFileName(program) & Environment.NewLine & Environment.NewLine &
-                    "Pingis: ava programm, lase pingil arvutada järjestus, tööriistade paigutus ja tagatoed, vaata simulatsioon läbi." & Environment.NewLine &
-                    "Materjal pingis: " & settings.Material & ". Esimene detail proovimaterjalist ja mõõda üle.",
-                    "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    machine & ": " & settings.Material & ", " & settings.UpperTool.Trim() & " / " & settings.LowerTool.Trim() & "." & Environment.NewLine &
+                    "Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed, vaata simulatsioon läbi. Esimene detail proovimaterjalist ja mõõda üle." & notes,
+                    "DXF + Pink", MessageBoxButtons.OK, If(settings.Notes.Count = 0, MessageBoxIcon.Information, MessageBoxIcon.Warning))
             End Using
         Catch ex As Exception
             Diagnostics.ShowError(Me, "DXF + Pink", ex, lastFolder)

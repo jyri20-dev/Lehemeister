@@ -1667,7 +1667,8 @@
         return names != null && names.Count > 0 ? names : PressBrakeMachine.MachineNames.ToList();
     }
 
-    private List<double> Thicknesses() => material?.Thicknesses() ?? new List<double>();
+    // Sama pere materjalidel (nt 1.4301 ja 1.4401) sama paksuste valik; tabelita paksusel interpoleeritakse.
+    private List<double> Thicknesses() => material == null ? new List<double>() : (Data?.ThicknessChoices(material) ?? material.Thicknesses());
 
     private static string ThicknessKey(double value) => double.IsFinite(value) ? value.ToString("0.###", CultureInfo.InvariantCulture) : "";
 

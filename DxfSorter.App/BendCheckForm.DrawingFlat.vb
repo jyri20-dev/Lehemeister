@@ -233,7 +233,7 @@ Partial Friend Class BendCheckForm
             If materialNote <> "" Then notes.Add(materialNote)
             If facts.Thickness > 0 AndAlso Math.Abs(facts.Thickness - Thickness()) > 0.001 Then
                 Dim material = SelectedMaterial()
-                If material IsNot Nothing AndAlso material.Thicknesses().Any(Function(t) Math.Abs(t - facts.Thickness) < 0.001) Then
+                If material IsNot Nothing AndAlso bystronic.ThicknessChoices(material).Any(Function(t) Math.Abs(t - facts.Thickness) < 0.001) Then
                     thicknessBox.Text = Fmt(facts.Thickness)
                 Else
                     notes.Add("Joonisel on paksus " & Fmt(facts.Thickness) & " mm, aga valitud materjali tabelis seda ei ole.")

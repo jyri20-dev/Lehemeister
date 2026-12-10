@@ -1,7 +1,10 @@
 # Xpert 150 pingi enda painutustabel (BOS database_bey), ainult 90° read, mis BySofti tabelist erinevad (erineb)
 # või mida BySoftis ei ole (puudub). Sama väärtusega read jäävad BySofti tabelisse. Materjal = DXF_korrastaja materjali nimi.
 # Veerud: materjal;t;V;matriitsi_r;templi_r;mahaarvamine (DeltaX mm, välismõõtudest);liik;bysoft
+# liik mõõdetud = töökojas mõõdetud detail (10.12.2026: 1.4401 t1,5 V10-30 + P02R-175, kahe 90° paindega U-profiil, mõõdetud välismõõtudest; 1.4301 sama mõõtmise järgi, kuni seda eraldi ei mõõdeta).
 materjal;t;V;matriitsi_r;templi_r;mahaarvamine;liik;bysoft
+1.4401;1.5;10;0.5;1;2.81;mõõdetud;
+1.4301;1.5;10;0.5;1;2.81;mõõdetud;
 AW5754;1;8;2.5;1;1.4;puudub;
 AW5754;1;10;1;1;1.5;erineb;2.08
 AW5754;1;10;2.5;1;1.5;puudub;

@@ -92,6 +92,15 @@ Namespace Bending
         Public Const FolderName As String = "Bystronic"
 
         ' Kasutaja kaust: %LOCALAPPDATA%\DxfSorter\Painutus. Alamkausta Bystronic eksport asendab materjali- ja tööriistaandmed nime järgi.
+        ''' <summary>Paksuse valik materjalile: kõigi sama pere (<see cref="ShopToolStats.Family"/>) materjalide tabelite paksused koos,
+        ''' nt 1.4301 ja 1.4401 sama valikuga. Paksusel, millele selle materjali tabelit pole, interpoleerib kalkulaator (hoiatusega).</summary>
+        Public Function ThicknessChoices(material As BendMaterial) As List(Of Double)
+            If material Is Nothing Then Return New List(Of Double)
+            Dim family = ShopToolStats.Family(material.Name)
+            Return Materials.Where(Function(m) m Is material OrElse ShopToolStats.Family(m.Name) = family).
+                SelectMany(Function(m) m.Thicknesses()).Select(Function(t) Math.Round(t, 3)).Distinct().OrderBy(Function(t) t).ToList()
+        End Function
+
         Public Shared Function DefaultFolder() As String
             Return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Painutus")
         End Function

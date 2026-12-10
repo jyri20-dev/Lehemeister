@@ -747,7 +747,9 @@ Friend Module BendRegression
     Private Sub Xpert150PressTable()
         Dim data = BystronicData.LoadEmbedded()
         Dim rows90 = PressTable.Xpert150.Where(Function(r) Math.Abs(r.Angle - 90) < 0.001).ToList()
-        Expect(rows90.Count = 77 AndAlso rows90.Where(Function(r) r.Kind = "erineb").Count() = 25, "Xpert 150 tabeli 90° read: " & rows90.Count)
+        ' 77 rida pingi BOS-ist (25 erineb, 52 puudub) + töökojas mõõdetud read (liik mõõdetud, 10.12.2026: roostevaba t1,5 V10-30 + P02R-175).
+        Expect(rows90.Count = 79 AndAlso rows90.Where(Function(r) r.Kind = "erineb").Count() = 25 AndAlso rows90.Where(Function(r) r.Kind = "mõõdetud").Count() = 2,
+            "Xpert 150 tabeli 90° read: " & rows90.Count)
         Dim saved = BendRules.Active
         Try
             BendRules.Active = BendRules.LoadEmbedded()
@@ -921,7 +923,7 @@ Friend Module BendRegression
                 .PunchRadius = edited.PunchRadius, .Angle = edited.Angle, .Deduction = edited.Deduction + 1, .IsCustom = True})
             old.Save(oldFolder)
             Dim reloaded = PressSettings.Load(oldFolder).Find(PressBrakeMachine.Xpert150Name).Table
-            Expect(reloaded.Count = 77 + angleRows.Count, "Vanale seadistusele lisanduvad nurgaread: " & reloaded.Count)
+            Expect(reloaded.Count = PressTable.Xpert150.Where(Function(r) Math.Abs(r.Angle - 90) < 0.001).Count() + angleRows.Count, "Vanale seadistusele lisanduvad nurgaread: " & reloaded.Count)
             Expect(reloaded.Single(Function(r) SamePressKey(r, edited.Material, edited.Thickness, edited.DieWidth, edited.DieRadius, edited.PunchRadius, edited.Angle)).IsCustom,
                 "Käsitsi muudetud nurgarida jääb alles")
 

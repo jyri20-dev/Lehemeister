@@ -334,11 +334,8 @@ public static class BendWork
         var pattern = result.Shop.Pattern;
         var file = Path.Combine(folder, BpxExport.FileNameFor(SafeName(part.Name), pattern));
         var bends = result.Shop.Bends.Select(b => new BpxBend { BendIndex = b.Index, Angle = b.Angle, Up = b.Up, Deduction = b.Deduction, Tons = b.RequiredTons });
-        BpxExport.Write(file, pattern, bends, new BpxSettings
-        {
-            Name = SafeName(part.Name), Thickness = setup.Thickness, Material = BpxExport.MachineMaterial(setup.Material.Name),
-            UpperTool = setup.Punch.Name, LowerTool = setup.Die.Name
-        });
+        // Materjal ja tööriistad pingi nimedega (kõrgusadapter nimest ära), et pink neid käsitsi ei küsiks.
+        BpxExport.Write(file, pattern, bends, BpxExport.SettingsFor(setup.Machine, setup, SafeName(part.Name)));
         return (Path.GetFileName(file), File.ReadAllBytes(file));
     }
 

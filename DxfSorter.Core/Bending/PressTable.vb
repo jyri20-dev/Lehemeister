@@ -6,6 +6,7 @@ Namespace Bending
 
     ' Xpert 150 pingi enda 90° painutustabel (pingi BOS-i andmebaas database_bey), fail Bending/Press/xpert150_90.csv (manustatud).
     ' Failis on ainult read, mis BySofti tabelist erinevad (25) või mida BySoftis ei ole (52); ülejäänud 600 ühist 90° rida on BySoftiga samad.
+    ' Lisaks töökojas mõõdetud read (liik "mõõdetud", 10.12.2026: 1.4401/1.4301 t1,5 V10-30 + P02R-175 = 2,81).
     ' Pingi materjalid, mida DXF_korrastajas ei ole (St verzinkt, ALU35/50, S400–S500MC; S460MC = Domex 460 on ainult üldkõver), jäävad välja.
     ' Kasutatakse ainult pingivalikul "Xpert 150" ja ainult täpse võtmega (materjal, t, V, matriitsi ja templi raadius).
     ' 1.12.9: muud nurgad failist Bending/Press/xpert150_nurgad.csv (BOS-i read, mis BySoftist erinevad või mida BySoft ei anna;

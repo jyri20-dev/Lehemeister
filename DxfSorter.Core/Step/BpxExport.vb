@@ -280,6 +280,62 @@ Namespace StepImport
             Dim angles = Enumerable.Range(0, result.Angles.Length).Select(Function(i) If(i >= result.Ups.Length OrElse result.Ups(i), result.Angles(i), -result.Angles(i))).ToArray()
             Return (result.OuterSegments.ToArray(), angles)
         End Function
+        ''' <summary>Profiil lahtilaotusest (Xpert 150 jaoks, kui sisend ei ole mõõtudest): kõik painde jooned paralleelsed ja üle detaili.
+        ''' Välismõõt = tasane osa joonte vahel + pool mõlema külgneva painde mahaarvamisest (sama, millega lahtilaotus arvutati).
+        ''' Nothing, kui detail ei ole lihtne profiil (ristuvad või lühikesed painded). Note: hoiatus, kui kontuur ei ole ristkülik.</summary>
+        Public Function ProfileFromPattern(pattern As FlatPattern, bends As IEnumerable(Of BpxBend)) As (Sides As Double(), Angles As Double(), Length As Double, Note As String)?
+            If pattern Is Nothing OrElse pattern.BendLines.Count = 0 OrElse pattern.Contours.Count <> 1 Then Return Nothing
+            Dim byIndex = bends.ToDictionary(Function(b) b.BendIndex)
+            Dim first = pattern.BendLines(0)
+            Dim len0 = Math.Sqrt((first.X2 - first.X1) ^ 2 + (first.Y2 - first.Y1) ^ 2)
+            If len0 < 0.01 Then Return Nothing
+            Dim dx = (first.X2 - first.X1) / len0, dy = (first.Y2 - first.Y1) / len0
+            Dim nx = -dy, ny = dx
+            Dim outline = pattern.Contours(0).ToPoints(0.05)
+            Dim minD = outline.Min(Function(p) p.X * dx + p.Y * dy), maxD = outline.Max(Function(p) p.X * dx + p.Y * dy)
+            Dim minN = outline.Min(Function(p) p.X * nx + p.Y * ny), maxN = outline.Max(Function(p) p.X * nx + p.Y * ny)
+            Dim width = maxD - minD
+            Dim positions As New List(Of (Position As Double, Bend As BpxBend))
+            For Each group In pattern.BendLines.GroupBy(Function(l) l.BendIndex)
+                If Not byIndex.ContainsKey(group.Key) OrElse group.Any(Function(l) l.IsRolled) Then Return Nothing
+                Dim lo = Double.MaxValue, hi = Double.MinValue, pos = Double.NaN
+                For Each l In group
+                    Dim ll = Math.Sqrt((l.X2 - l.X1) ^ 2 + (l.Y2 - l.Y1) ^ 2)
+                    If ll < 0.01 OrElse Math.Abs((l.X2 - l.X1) / ll * dy - (l.Y2 - l.Y1) / ll * dx) > 0.001 Then Return Nothing
+                    Dim p = l.X1 * nx + l.Y1 * ny
+                    If Double.IsNaN(pos) Then pos = p
+                    If Math.Abs(p - pos) > 0.01 Then Return Nothing
+                    For Each t In {l.X1 * dx + l.Y1 * dy, l.X2 * dx + l.Y2 * dy}
+                        lo = Math.Min(lo, t) : hi = Math.Max(hi, t)
+                    Next
+                Next
+                ' Paine peab ulatuma üle detaili (ava võib joone vahelt katkestada).
+                If hi - lo < width - 1.0 Then Return Nothing
+                positions.Add((pos, byIndex(group.Key)))
+            Next
+            positions.Sort(Function(a, b) a.Position.CompareTo(b.Position))
+            Dim n = positions.Count
+            Dim sides(n) As Double
+            Dim angles(n - 1) As Double
+            For i = 0 To n
+                Dim start = If(i = 0, minN, positions(i - 1).Position)
+                Dim finish = If(i = n, maxN, positions(i).Position)
+                Dim side = finish - start
+                If i > 0 Then side += positions(i - 1).Bend.Deduction / 2
+                If i < n Then side += positions(i).Bend.Deduction / 2
+                If Not (side > 0) Then Return Nothing
+                sides(i) = side
+            Next
+            For i = 0 To n - 1
+                Dim b = positions(i).Bend
+                angles(i) = If(b.Up, b.Angle, -b.Angle)
+            Next
+            Dim box = width * (maxN - minN)
+            Dim note = If(Math.Abs(Math.Abs(pattern.Contours(0).SignedArea()) - box) > Math.Max(1.0, box * 0.002),
+                "Kontuur ei ole ristkülik: pingi profiil on detaili ümbrise järgi, kontrolli pingis tagatoe serva.", "")
+            Return (sides, angles, width, note)
+        End Function
+
         ''' <summary>Jagab lahtilaotuse painde joontel pindadeks. Nullpunkt nihutatakse lahtilaotuse vasakusse alumisse nurka (nagu DXF-is).</summary>
         Public Function Split(pattern As FlatPattern, bends As IEnumerable(Of BpxBend)) As BpxPart
             If pattern Is Nothing OrElse Not pattern.IsMerged OrElse pattern.Contours.Count <> 1 Then

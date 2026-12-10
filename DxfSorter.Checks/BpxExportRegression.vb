@@ -141,6 +141,16 @@ Friend Module BpxExportRegression
                smallPart.Element("Sections").Element("BendSection").Attribute("BendLength").Value <> "1780" Then
                 Throw New Exception("Xpert 150 profiil: oodati 20@90 50@-90 20@0 ja 90@0 90@2, saadi " & String.Join(" ", macros) & " / " & String.Join(" ", steps))
             End If
+            ' Xpert 150 profiil lahtilaotusest: Z-detail STEP-ist (3 paralleelset painet) ja ava läbiv paine (joon kahes tükis).
+            Dim zProfile = BpxExport.ProfileFromPattern(shop.Pattern, bends)
+            If Not zProfile.HasValue OrElse zProfile.Value.Sides.Length <> 4 OrElse Math.Abs(zProfile.Value.Length - 50) > 0.01 OrElse
+               Math.Abs(zProfile.Value.Sides.Sum() - bends.Sum(Function(b) b.Deduction) - Math.Max(shop.Pattern.Width, shop.Pattern.Height)) > 0.01 Then
+                Throw New Exception("Profiil lahtilaotusest: 4 külge, pikkus 50, välismõõdud − mahaarvamised = laotus.")
+            End If
+            Dim crossedProfile = BpxExport.ProfileFromPattern(crossing, {New BpxBend With {.BendIndex = 0, .Angle = 30, .Up = True, .Deduction = 0.5}})
+            If Not crossedProfile.HasValue OrElse crossedProfile.Value.Sides.Length <> 2 OrElse Math.Abs(crossedProfile.Value.Sides.Min() - 70.25) > 0.001 OrElse Math.Abs(crossedProfile.Value.Sides.Max() - 90.25) > 0.001 Then
+                Throw New Exception("Ava läbiv paine: profiil 70,25 / 90,25.")
+            End If
             Console.WriteLine("PASS: pingi programm (.bpx): Xpert 320 pinnad, ava läbiv paine, suund lehe asendis, telgi ei kirjutata, profiil; pingi tööriistanimed; Xpert 150 profiil; 1.4401 t1,5 mõõdetud rida; paksuste valik pere järgi.")
         Finally
             BendRules.Active = savedRules

@@ -45,20 +45,29 @@ Partial Friend Class BendCheckForm
             Return
         End If
         ' Xpert 150 programm on profiili lõik: vaja on profiili (mõõdud või profiiliks tuvastatud STEP).
+        ' Mõõtudest profiil, muidu lahtilaotusest (paralleelsed painded üle detaili, nt STEP-ist või joonisest).
         Dim sides As Double() = Nothing, signedAngles As Double() = Nothing
         Dim length As Double
+        Dim profileNote = ""
         If small Then
-            If current Is Nothing OrElse fromStep AndAlso Not stepIsProfile Then
-                MessageBox.Show(Me, "Xpert 150 programm tehakse profiilist (sama ristlõige kogu pikkuses): sisesta mõõdud või ava STEP, mis on profiil." & Environment.NewLine &
-                                "Selle detaili jaoks vali pingiks Xpert 320.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                Return
+            If current IsNot Nothing AndAlso (Not fromStep OrElse stepIsProfile) Then
+                Dim profile = BpxExport.ProfileFrom(current)
+                sides = profile.Sides : signedAngles = profile.Angles
+                length = If(fromStep, stepShop.Bends.Select(Function(b) b.Length).DefaultIfEmpty(0).Max(), CDbl(partWidthBox.Value))
+            Else
+                Dim fromPattern = BpxExport.ProfileFromPattern(pattern, bends)
+                If Not fromPattern.HasValue Then
+                    MessageBox.Show(Me, "Xpert 150 programm tehakse profiilist: selle detaili painded ei ole paralleelsed üle detaili." & Environment.NewLine &
+                                    "Selle detaili jaoks vali pingiks Xpert 320.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    Return
+                End If
+                sides = fromPattern.Value.Sides : signedAngles = fromPattern.Value.Angles : length = fromPattern.Value.Length
+                profileNote = fromPattern.Value.Note
             End If
-            Dim profile = BpxExport.ProfileFrom(current)
-            sides = profile.Sides : signedAngles = profile.Angles
-            length = If(fromStep, stepShop.Bends.Select(Function(b) b.Length).DefaultIfEmpty(0).Max(), CDbl(partWidthBox.Value))
         End If
         Try
             Dim settings = BpxExport.SettingsFor(machine, currentSetup, "")
+            If profileNote <> "" Then settings.Notes.Add(profileNote)
             ' Kontroll enne kausta valikut: vigane lahtilaotus ei jäta poolikut paari.
             If Not small Then BpxExport.Split(pattern, bends)
             Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust lõike-DXF-i ja pingi programmi jaoks", .UseDescriptionForTitle = True}

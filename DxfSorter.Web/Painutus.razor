@@ -394,6 +394,10 @@
                 <label class="check"><input type="checkbox" @bind="markings" /> Painde märgid DXF-i (graveering)</label>
                 <div class="buttons">
                     <button class="button primary" @onclick="DownloadPatternDxf" disabled="@(Pattern() == null)">Lõike-DXF laserile</button>
+                    @if (inputMode == "step")
+                    {
+                        <button class="button primary" @onclick="DownloadWithPress" disabled="@(stepShop?.Pattern == null || stepShop.CornersMissing || !PressWork.Supported(machine))" title="@PressTitle">DXF + Pink</button>
+                    }
                 </div>
             }
             else if (IsProfile)
@@ -401,6 +405,7 @@
                 <label class="check"><input type="checkbox" @bind="markings" /> Painde märgid DXF-i (graveering)</label>
                 <div class="buttons">
                     <button class="button primary" @onclick="DownloadProfileDxf" disabled="@(profile?.Current == null)">Lõike-DXF laserile@(stepShop?.Pattern != null ? " (STEP-i kontuur)" : "")</button>
+                    <button class="button primary" @onclick="DownloadWithPress" disabled="@(profile?.Current == null || !PressWork.Supported(machine))" title="@PressTitle">DXF + Pink</button>
                     <button class="button" @onclick="OpenVerify" disabled="@(profile?.Current == null)">Kinnita PL…</button>
                     @if (blankPart != null)
                     {
@@ -426,7 +431,7 @@
             {
             <div class="buttons">
                 <button class="button primary" @onclick="DownloadShopDxf" disabled="@(result?.Shop?.Pattern == null || result.ShopDxfBlocked)">Lõike-DXF laserile (PL + graveering)</button>
-                <button class="button primary" @onclick="DownloadShopAndPress" disabled="@(result?.Shop?.Pattern == null || result.ShopDxfBlocked || machine != PressBrakeMachine.Xpert320Name)" title="Lõike-DXF ja Xpert 320 programm (.bpx) samast lahtilaotusest. Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed.">DXF + Pink</button>
+                <button class="button primary" @onclick="DownloadWithPress" disabled="@(result?.Shop?.Pattern == null || result.ShopDxfBlocked || !PressWork.Supported(machine))" title="@PressTitle">DXF + Pink</button>
                 <button class="button" @onclick="DownloadCutDxf" disabled="@(part?.Blank == null)" title="Joonisel olev laotus nii nagu see on: painde arvestust ja graveeringut ei lisata.">Joonise kontuur (ilma painde arvestuseta)</button>
                 <button class="button" @onclick="DownloadStep" disabled="@(result?.StepFile == null)">Salvesta STEP</button>
             </div>
@@ -1963,14 +1968,35 @@
         catch (Exception ex) { messages.Add("Lahtilaotuse DXF-i ei saanud teha: " + ex.Message); }
     }
 
-    private async Task DownloadShopAndPress()
+    private string PressTitle => PressWork.Supported(machine)
+        ? "Lõike-DXF ja " + machine + " programm (.bpx) samast arvutusest. Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed."
+        : "Pingi programm tehakse Xpert 320 ja Xpert 150 jaoks: vali pink.";
+
+    // „DXF + Pink“ kõigis režiimides: joonis (töökoja laotus), STEP (lahtilaotus), Mõõdud/Joonista (profiil, STEP-profiilil STEP-i kontuur).
+    private async Task DownloadWithPress()
     {
         try
         {
-            var program = BendWork.PressProgram(part, result, Setup(), WorkRoot);
-            await Download(BendWork.ShopDxf(part, result, WorkRoot));
-            await Download(program);
-            messages.Add("Pingis: ava " + program.Name + ", lase pingil arvutada järjestus, tööriistad ja tagatoed ning vaata simulatsioon läbi. Esimene detail proovimaterjalist.");
+            PressWork.Output output;
+            if (IsProfile)
+            {
+                if (profile?.Current == null) return;
+                output = PressWork.Export(machine, profile.Setup, profileName, markings, stepShop?.Pattern, stepShop?.Bends, profile.Current, profile.Width);
+            }
+            else if (inputMode == "step")
+            {
+                if (stepShop?.Pattern == null) return;
+                output = PressWork.Export(machine, Setup(), profileName, markings, stepShop.Pattern, stepShop.Bends, null, 0);
+            }
+            else
+            {
+                if (result?.Shop?.Pattern == null) return;
+                output = PressWork.Export(machine, Setup(), part.Name, true, result.Shop.Pattern, result.Shop.Bends, null, 0);
+            }
+            foreach (var file in output.Files) await Download(file);
+            messages.Add("Salvestatud " + string.Join(" + ", output.Files.Select(f => f.Name)) + " · " + output.Summary +
+                ". Pingis lase arvutada järjestus, tööriistad ja tagatoed ning vaata simulatsioon läbi. Esimene detail proovimaterjalist.");
+            foreach (var note in output.Notes) messages.Add("⚠ " + note);
         }
         catch (Exception ex) { messages.Add("Pingi programmi ei saanud teha: " + ex.Message); }
     }

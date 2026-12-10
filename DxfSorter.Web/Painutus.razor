@@ -426,6 +426,7 @@
             {
             <div class="buttons">
                 <button class="button primary" @onclick="DownloadShopDxf" disabled="@(result?.Shop?.Pattern == null || result.ShopDxfBlocked)">Lõike-DXF laserile (PL + graveering)</button>
+                <button class="button primary" @onclick="DownloadShopAndPress" disabled="@(result?.Shop?.Pattern == null || result.ShopDxfBlocked || machine != PressBrakeMachine.Xpert320Name)" title="Lõike-DXF ja Xpert 320 programm (.bpx) samast lahtilaotusest. Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed.">DXF + Pink</button>
                 <button class="button" @onclick="DownloadCutDxf" disabled="@(part?.Blank == null)" title="Joonisel olev laotus nii nagu see on: painde arvestust ja graveeringut ei lisata.">Joonise kontuur (ilma painde arvestuseta)</button>
                 <button class="button" @onclick="DownloadStep" disabled="@(result?.StepFile == null)">Salvesta STEP</button>
             </div>
@@ -1959,6 +1960,18 @@
     {
         try { await Download(BendWork.ShopDxf(part, result, WorkRoot)); }
         catch (Exception ex) { messages.Add("Lahtilaotuse DXF-i ei saanud teha: " + ex.Message); }
+    }
+
+    private async Task DownloadShopAndPress()
+    {
+        try
+        {
+            var program = BendWork.PressProgram(part, result, Setup(), WorkRoot);
+            await Download(BendWork.ShopDxf(part, result, WorkRoot));
+            await Download(program);
+            messages.Add("Pingis: ava " + program.Name + ", lase pingil arvutada järjestus, tööriistad ja tagatoed ning vaata simulatsioon läbi. Esimene detail proovimaterjalist.");
+        }
+        catch (Exception ex) { messages.Add("Pingi programmi ei saanud teha: " + ex.Message); }
     }
 
     private async Task DownloadCutDxf()

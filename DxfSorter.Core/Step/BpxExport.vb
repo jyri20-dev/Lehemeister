@@ -1,0 +1,613 @@
+Imports System.Globalization
+Imports System.IO
+Imports System.Text
+Imports System.Xml
+Imports System.Xml.Linq
+
+Namespace StepImport
+
+    ''' <summary>Ühe painde andmed Bystronicu pingi programmi (.bpx) jaoks.</summary>
+    Public Class BpxBend
+        ''' <summary><see cref="FlatBendLine.BendIndex"/>: sama paine võib lahtilaotuses olla mitmes tükis (ava lõikab joone pooleks).</summary>
+        Public Property BendIndex As Integer
+        ''' <summary>Kõrvalekalle sirgest kraadides (90 = täisnurk); .bpx-i kirjutatakse sisenurk 180 − Angle.</summary>
+        Public Property Angle As Double
+        ''' <summary>True: äär tõuseb lahtilaotuse pealispinna poole (leht pingis pealispind üleval).</summary>
+        Public Property Up As Boolean
+        ''' <summary>Painde mahaarvamine (mm), sama, millega lahtilaotus arvutati.</summary>
+        Public Property Deduction As Double
+        ''' <summary>Hinnanguline jõud tonnides; NaN = pink arvutab.</summary>
+        Public Property Tons As Double = Double.NaN
+    End Class
+
+    Public Class BpxSettings
+        Public Property Name As String = ""
+        Public Property Thickness As Double
+        ''' <summary>Materjali nimi pingi andmebaasis (<see cref="BpxExport.MachineMaterial"/>).</summary>
+        Public Property Material As String = "By Steel"
+        Public Property UpperTool As String = ""
+        Public Property LowerTool As String = ""
+        Public Property Machine As String = BpxExport.Xpert320Machine
+        Public Property Author As String = "Lehemeister"
+    End Class
+
+    ''' <summary>Lahtilaotuse tükk kahe painde joone vahel (.bpx BendSurface): väliskontuur päripäeva, avad vastupäeva.</summary>
+    Public Class BpxSurface
+        Public Property Outer As FlatLoop
+        Public ReadOnly Property Holes As New List(Of FlatLoop)
+        Public Property Area As Double
+    End Class
+
+    Public Class BpxLine
+        Public Property Bend As BpxBend
+        Public Property X1 As Double
+        Public Property Y1 As Double
+        Public Property X2 As Double
+        Public Property Y2 As Double
+        ''' <summary>Pinnad <see cref="BpxPart.Surfaces"/> indeksina: vasak ja parem joone suunas vaadates.</summary>
+        Public Property Left As Integer
+        Public Property Right As Integer
+        ''' <summary>Materjali pikkus joonel (avade kohad välja arvatud).</summary>
+        Public Property Length As Double
+    End Class
+
+    Public Class BpxPart
+        Public ReadOnly Property Surfaces As New List(Of BpxSurface)
+        ''' <summary>Painde järjekorras (BendSeqOrder).</summary>
+        Public ReadOnly Property Lines As New List(Of BpxLine)
+    End Class
+
+    ''' <summary>Bystronicu painutuspingi programm „Bystronic Bending eXchange“ (BBX 1.0, .bpx) lahtilaotusest.
+    ''' Kuju on sama, mida ByVision ise salvestab („ReducedGeometry“): lahtilaotus on painde joontel (painderiba keskel)
+    ''' pindadeks jagatud, joonel on mahaarvamine (LengthReduction) ja protsessil sisenurk ning lehe asend (SheetHandling 0 = pealispind üleval,
+    ''' 3 = ümber pööratud: paine alla). Tööriistade paigutust, tagatoe servi ega telgede väärtusi ei kirjutata: need arvutab pink
+    ''' (Bending Advisor), nagu pingi enda poolikutes programmides. Koordinaadid on samad, mis lõike-DXF-is (nullpunkt vasakul all).</summary>
+    Public Module BpxExport
+        ''' <summary>Xpert 320 nimi pingi enda salvestatud programmides.</summary>
+        Public Const Xpert320Machine As String = "Suur Painutus"
+        Private Const AxisCount As Integer = 82
+        Private Const WarningCount As Integer = 32
+        Private Const PointTolerance As Double = 0.000001
+        ' Painde joone tüki otsad peavad olema kontuuril (mm).
+        Private Const LineEndTolerance As Double = 0.5
+
+        Public Function FileNameFor(baseName As String, pattern As FlatPattern) As String
+            Return Path.ChangeExtension(StepFlatExport.FileNameFor(baseName, pattern), ".bpx")
+        End Function
+
+        ''' <summary>Pingi andmebaasi materjal: pingi programmides on kasutusel By Steel, By Stainless, By Aluminium, S355MC ja Weldox 700.</summary>
+        Public Function MachineMaterial(name As String) As String
+            Dim n = If(name, "").Trim().ToUpperInvariant()
+            If n.Contains("S355MC") Then Return "S355MC"
+            If n.Contains("WELDOX") AndAlso n.Contains("700") Then Return "Weldox 700"
+            If n.StartsWith("1.43", StringComparison.Ordinal) OrElse n.StartsWith("1.44", StringComparison.Ordinal) OrElse n.StartsWith("1.45", StringComparison.Ordinal) OrElse
+               n.Contains("AISI") OrElse n.Contains("INOX") OrElse n.Contains("ROOSTEVABA") OrElse n.Contains("STAINLESS") Then Return "By Stainless"
+            If n.StartsWith("AW", StringComparison.Ordinal) OrElse n.StartsWith("AL", StringComparison.Ordinal) OrElse n.Contains("ALUMI") OrElse n.Contains("EN AW") Then Return "By Aluminium"
+            Return "By Steel"
+        End Function
+
+        ''' <summary>Käsitsi mõõtudest arvutatud profiili lahtilaotus: ristkülik 0…FlatLength × 0…width, painde jooned risti
+        ''' (sama, mis <see cref="Bending.FlatPatternExport"/> lõike-DXF-is).</summary>
+        Public Function ProfilePattern(result As Bending.FlatResult, width As Double) As (Pattern As FlatPattern, Bends As List(Of BpxBend))
+            If result Is Nothing OrElse Not (result.FlatLength > 0) Then Throw New ArgumentException("Pinnalaotus puudub.")
+            If Not (width > 0) Then Throw New ArgumentException("Detaili laius peab olema positiivne.")
+            Dim lines = If(result.BendLines, Array.Empty(Of Double)())
+            If result.Bends.Length <> lines.Length Then Throw New InvalidDataException("Painete andmed ei klapi painde joontega.")
+            Dim l = result.FlatLength
+            Dim pattern As New FlatPattern With {.Thickness = result.Thickness, .IsMerged = True, .MinX = 0, .MinY = 0, .MaxX = l, .MaxY = width}
+            Dim outer As New FlatLoop
+            For Each corner In {(0.0, 0.0), (l, 0.0), (l, width), (0.0, width)}
+                outer.Vertices.Add(New FlatVertex(corner.Item1, corner.Item2))
+            Next
+            pattern.Contours.Add(outer)
+            Dim bends As New List(Of BpxBend)
+            For i = 0 To lines.Length - 1
+                Dim angle = If(i < result.Angles.Length, result.Angles(i), result.Bends(i).BendAngle)
+                Dim up = i >= result.Ups.Length OrElse result.Ups(i)
+                pattern.BendLines.Add(New FlatBendLine With {.X1 = lines(i), .Y1 = 0, .X2 = lines(i), .Y2 = width, .Angle = angle, .Up = up, .BendIndex = i})
+                bends.Add(New BpxBend With {.BendIndex = i, .Angle = angle, .Up = up, .Deduction = result.Bends(i).Deduction,
+                    .Tons = If(Double.IsFinite(result.TonsPerMetre), result.TonsPerMetre * width / 1000, Double.NaN)})
+            Next
+            Return (pattern, bends)
+        End Function
+
+        ''' <summary>Jagab lahtilaotuse painde joontel pindadeks. Nullpunkt nihutatakse lahtilaotuse vasakusse alumisse nurka (nagu DXF-is).</summary>
+        Public Function Split(pattern As FlatPattern, bends As IEnumerable(Of BpxBend)) As BpxPart
+            If pattern Is Nothing OrElse Not pattern.IsMerged OrElse pattern.Contours.Count <> 1 Then
+                Throw New InvalidDataException("Pingi programmiks on vaja üht väliskontuuriga lahtilaotust.")
+            End If
+            Dim byIndex = bends.ToDictionary(Function(b) b.BendIndex)
+            If pattern.BendLines.Count = 0 Then Throw New InvalidDataException("Lahtilaotusel ei ole painde jooni.")
+            For Each line In pattern.BendLines
+                If line.IsRolled Then Throw New NotSupportedException("Valtsitud (suure raadiusega) paine: pingi programmi ei tehta, see painutatakse sammudega käsitsi.")
+                If Not byIndex.ContainsKey(line.BendIndex) Then Throw New InvalidDataException("Paindel " & (line.BendIndex + 1).ToString(CultureInfo.InvariantCulture) & " puuduvad pingi andmed.")
+            Next
+            For Each bend In byIndex.Values
+                If bend.Angle >= Bending.ClosedHem.MinAngle Then Throw New NotSupportedException("Tagasipööre (180°) ei ole veel pingi programmis toetatud: tee see pingil käsitsi.")
+                If Not (bend.Angle > 0 AndAlso bend.Angle < 180) Then Throw New InvalidDataException("Painde nurk peab olema 0…180°.")
+            Next
+
+            Dim ox = pattern.MinX, oy = pattern.MinY
+            Dim graph As New Graph
+            Dim outer = Shifted(pattern.Contours(0), ox, oy)
+            If outer.SignedArea() < 0 Then outer = Reversed(outer)
+            graph.AddLoop(outer)
+            For Each hole In pattern.Holes
+                Dim h = Shifted(hole, ox, oy)
+                If h.SignedArea() > 0 Then h = Reversed(h)
+                graph.AddLoop(h)
+            Next
+
+            ' Painde joone tükid: keskpunktist mõlemale poole lähima servani.
+            Dim pieces As New List(Of (Bend As BpxBend, A As (X As Double, Y As Double), B As (X As Double, Y As Double), Dx As Double, Dy As Double))
+            For Each line In pattern.BendLines
+                Dim ax = line.X1 - ox, ay = line.Y1 - oy, bx = line.X2 - ox, by = line.Y2 - oy
+                Dim length = Math.Sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+                If length < 0.01 Then Continue For
+                Dim dx = (bx - ax) / length, dy = (by - ay) / length
+                Dim chord = graph.Chord((ax + bx) / 2, (ay + by) / 2, dx, dy)
+                Dim number = (line.BendIndex + 1).ToString(CultureInfo.InvariantCulture)
+                If Not chord.HasValue Then Throw New InvalidDataException("Painde " & number & " joon ei ulatu kontuurini.")
+                Dim c = chord.Value
+                Dim near = Math.Min(Distance(c.A, (ax, ay)) + Distance(c.B, (bx, by)), Distance(c.A, (bx, by)) + Distance(c.B, (ax, ay)))
+                If near > 2 * LineEndTolerance Then Throw New InvalidDataException("Painde " & number & " joon ei lõpe kontuuril (vahe " & near.ToString("0.##", CultureInfo.InvariantCulture) & " mm).")
+                pieces.Add((byIndex(line.BendIndex), c.A, c.B, dx, dy))
+            Next
+            For i = 0 To pieces.Count - 1
+                graph.AddChord(pieces(i).A, pieces(i).B, i)
+            Next
+
+            Dim faces = graph.Faces()
+            Dim part As New BpxPart
+            Dim positive = faces.Where(Function(f) f.Area > 0).ToList()
+            Dim index As New Dictionary(Of Graph.Face, Integer)
+            For Each face In positive
+                index(face) = part.Surfaces.Count
+                part.Surfaces.Add(New BpxSurface With {.Outer = Reversed(face.Ring), .Area = face.Area})
+            Next
+            For Each ring In faces.Where(Function(f) f.Area < 0)
+                Dim p = ring.Ring.Vertices(0)
+                Dim owner = positive.Where(Function(f) Inside(f.Ring, p.X, p.Y)).OrderBy(Function(f) f.Area).FirstOrDefault()
+                If owner Is Nothing Then Throw New InvalidDataException("Ava ei jäänud ühegi pinna sisse.")
+                part.Surfaces(index(owner)).Holes.Add(Reversed(ring.Ring))
+                part.Surfaces(index(owner)).Area += ring.Area
+            Next
+
+            ' Kontroll: pinnad katavad täpselt lahtilaotuse materjali.
+            Dim material = outer.SignedArea() + pattern.Holes.Sum(Function(h) -Math.Abs(h.SignedArea()))
+            Dim covered = part.Surfaces.Sum(Function(s) s.Area)
+            If Math.Abs(covered - material) > Math.Max(0.5, material * 0.001) Then
+                Throw New InvalidDataException("Lahtilaotuse jagamine pindadeks ei klapi (" & covered.ToString("0.#", CultureInfo.InvariantCulture) & " / " & material.ToString("0.#", CultureInfo.InvariantCulture) & " mm²).")
+            End If
+
+            For Each group In pieces.Select(Function(p, i) (Piece:=p, Index:=i)).GroupBy(Function(x) x.Piece.Bend.BendIndex).OrderBy(Function(g) g.Key)
+                Dim first = group.First().Piece
+                Dim number = (group.Key + 1).ToString(CultureInfo.InvariantCulture)
+                Dim left = -1, right = -1
+                Dim minT = Double.MaxValue, maxT = Double.MinValue, total = 0.0
+                Dim origin = first.A
+                For Each item In group
+                    Dim sides = graph.ChordFaces(item.Index)
+                    Dim l = index(sides.Left), r = index(sides.Right)
+                    ' Tüki suund võib olla vastupidine: pinnad vastavalt vahetuses.
+                    If item.Piece.Dx * first.Dx + item.Piece.Dy * first.Dy < 0 Then
+                        Dim t = l : l = r : r = t
+                    End If
+                    If left < 0 Then
+                        left = l : right = r
+                    ElseIf left <> l OrElse right <> r Then
+                        Throw New InvalidDataException("Painde " & number & " joone tükid on eri pindade vahel; pingi programmi ei saa kirjutada.")
+                    End If
+                    If l = r Then Throw New InvalidDataException("Painde " & number & " joon ei jaga lahtilaotust kaheks (joon lõpeb materjali sees).")
+                    For Each p In {item.Piece.A, item.Piece.B}
+                        Dim t = (p.X - origin.X) * first.Dx + (p.Y - origin.Y) * first.Dy
+                        minT = Math.Min(minT, t) : maxT = Math.Max(maxT, t)
+                    Next
+                    total += Distance(item.Piece.A, item.Piece.B)
+                Next
+                part.Lines.Add(New BpxLine With {
+                    .Bend = first.Bend, .Left = left, .Right = right, .Length = total,
+                    .X1 = origin.X + first.Dx * minT, .Y1 = origin.Y + first.Dy * minT,
+                    .X2 = origin.X + first.Dx * maxT, .Y2 = origin.Y + first.Dy * maxT})
+            Next
+            Return part
+        End Function
+
+        ''' <summary>Kirjutab .bpx faili (olemasolevat üle ei kirjutata) ja loeb selle kontrolliks tagasi.</summary>
+        Public Function Write(fileName As String, pattern As FlatPattern, bends As IEnumerable(Of BpxBend), settings As BpxSettings) As BpxPart
+            If settings Is Nothing Then Throw New ArgumentNullException(NameOf(settings))
+            If Not (settings.Thickness > 0) Then Throw New ArgumentException("Paksus puudub.")
+            If String.IsNullOrWhiteSpace(settings.UpperTool) OrElse String.IsNullOrWhiteSpace(settings.LowerTool) Then Throw New ArgumentException("Tempel ja matriits peavad olema valitud.")
+            Dim part = Split(pattern, bends)
+            If File.Exists(fileName) Then Throw New IOException("Fail on juba olemas: " & fileName)
+            Dim folder = Path.GetDirectoryName(fileName)
+            If Not String.IsNullOrEmpty(folder) Then Directory.CreateDirectory(folder)
+            Dim xmlSettings As New XmlWriterSettings With {
+                .Encoding = Encoding.Latin1, .Indent = True, .IndentChars = vbTab, .NewLineChars = vbCrLf,
+                .NewLineOnAttributes = True, .NewLineHandling = NewLineHandling.Replace}
+            Using stream As New FileStream(fileName, FileMode.CreateNew, FileAccess.Write, FileShare.None),
+                  writer = XmlWriter.Create(stream, xmlSettings)
+                WriteDocument(writer, part, settings)
+            End Using
+            Try
+                Verify(fileName, part)
+            Catch
+                File.Delete(fileName)
+                Throw
+            End Try
+            Return part
+        End Function
+
+        Private Sub WriteDocument(w As XmlWriter, part As BpxPart, s As BpxSettings)
+            Dim id = 0
+            Dim nextId As Func(Of String) = Function() As String
+                             id += 1
+                             Return id.ToString(CultureInfo.InvariantCulture)
+                         End Function
+            Dim now = DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture)
+            w.WriteStartDocument()
+            w.WriteStartElement("BBX")
+            w.WriteAttributeString("VERSION", "1.0")
+            w.WriteComment(" Bystronic Bending eXchange XML File ")
+            w.WriteStartElement("BendPart")
+            Attrs(w, "Name", s.Name, "Description", "", "DateCreated", now, "LastUpdated", now, "CreatedBy", s.Author, "UpdatedBy", s.Author,
+                  "SheetThickness", Num(s.Thickness), "SheetThicknessC", "0", "BendMethod", "1", "Info", "", "Version", "8.0.0", "ReducedGeometry", "1")
+            Ref(w, "Material", "Material", s.Material)
+            Ref(w, "UpperTool", "UpperTool", s.UpperTool)
+            Ref(w, "LowerTool", "LowerTool", s.LowerTool)
+            Ref(w, "Machine", "Machine", s.Machine)
+
+            w.WriteStartElement("Sections")
+            w.WriteStartElement("BendSection")
+            w.WriteAttributeString("_ID", nextId())
+            w.WriteStartElement("Macros")
+            Dim macroIds As New List(Of String)
+            For Each line In part.Lines
+                w.WriteStartElement("BendMacro")
+                Dim macro = nextId()
+                macroIds.Add(macro)
+                Attrs(w, "_ID", macro, "BendType", "0")
+                w.WriteEndElement()
+            Next
+            w.WriteEndElement() : w.WriteEndElement() : w.WriteEndElement()
+
+            w.WriteStartElement("Surfaces")
+            Dim surfaceIds As New List(Of String)
+            For Each surface In part.Surfaces
+                w.WriteStartElement("BendSurface")
+                Dim sid = nextId()
+                surfaceIds.Add(sid)
+                w.WriteAttributeString("_ID", sid)
+                w.WriteStartElement("Outlines")
+                Curve(w, surface.Outer, nextId)
+                w.WriteEndElement()
+                w.WriteStartElement("Holes")
+                For Each hole In surface.Holes
+                    Curve(w, hole, nextId)
+                Next
+                w.WriteEndElement()
+                w.WriteStartElement("Extrusions")
+                w.WriteEndElement()
+                w.WriteEndElement()
+            Next
+            w.WriteEndElement()
+
+            w.WriteStartElement("Lines")
+            For i = 0 To part.Lines.Count - 1
+                Dim line = part.Lines(i)
+                w.WriteStartElement("BendLine")
+                Attrs(w, "_ID", nextId(), "StartX", Num(line.X1), "StartY", Num(line.Y1), "EndX", Num(line.X2), "EndY", Num(line.Y2), "LengthReduction", Num(line.Bend.Deduction))
+                IdRef(w, "LeftSurface", "BendSurface", surfaceIds(line.Left))
+                IdRef(w, "RightSurface", "BendSurface", surfaceIds(line.Right))
+                IdRef(w, "RelatedMacro", "BendMacro", macroIds(i))
+                w.WriteStartElement("CommonLines")
+                w.WriteEndElement()
+                w.WriteEndElement()
+            Next
+            w.WriteEndElement()
+
+            w.WriteStartElement("ToolSetups")
+            w.WriteEndElement()
+
+            Dim zeros = String.Join(",", Enumerable.Repeat("0", AxisCount))
+            w.WriteStartElement("Processes")
+            For i = 0 To part.Lines.Count - 1
+                Dim line = part.Lines(i)
+                w.WriteStartElement("BendProcess")
+                Attrs(w, "_ID", nextId(), "BendSeqOrder", i.ToString(CultureInfo.InvariantCulture), "BendMethod", "1", "BendType", "0", "BendOperation", "0",
+                      "BendLength", Num(line.Length), "BendAngle", Num(Math.Round(180 - line.Bend.Angle, 4)), "BendAngleC", "0", "BendAngleRC", "0", "BendAngleMC", "0", "NumCycles", "1",
+                      "AxisPosition", zeros, "AxisPositionC", zeros, "AxisParked", zeros, "HCPressure", "0", "HCPressureC", "0",
+                      "PressForce", Num(If(Double.IsFinite(line.Bend.Tons) AndAlso line.Bend.Tons > 0, line.Bend.Tons, 0)), "PressForceC", "0", "PressTime", "0.5",
+                      "AxisDelay", "0", "ReturnTraverse", "0,0,0,0", "BendingSpeedDown", "10", "BendingSpeedDownC", "0", "BendingSpeedUp", "10", "BendingSpeedUpC", "0",
+                      "SwitchOverPtOffset", "0", "ClampingPoint", Num(0.9 * s.Thickness), "ClampingPointC", "0", "DecompFactor", "0", "UpperDeadCentre", "50",
+                      "NumDieInserts", "0", "ToolStationOffset", "0", "SheetHandling", If(line.Bend.Up, "0", "3"),
+                      "BackStopEdge", "-1,-1,-1,-1", "BackStopPosition", "0,0,0,0", "BackStopSnapping", "0,0,0,0", "BSRefPointIndex", "0,0,0,0", "ElectricContactXB", "0,0,0,0",
+                      "BendSeqDependency", "0", "BendEdge", "1", "DeltaXPos", "1", "TurnUT", "0", "TurnLT", "0", "AcceptableCollision", "0", "ReturnTraverseType", "0",
+                      "PeripheryStartType", "1", "BAStopSynchronisation", "0", "LDCHalt", "0", "BoxBending", "0", "WarningState", "0",
+                      "WarningValue", String.Join(",", Enumerable.Repeat("0", WarningCount)), "NoClampingPointStop", "0", "NoBeamMove", "0",
+                      "IPC_Temperature", "1", "IPC_SheetThickness", "0", "IPC_FrameDeflection", "1", "IPC_SpringBack", "0", "IPC_ToolOverLoad", "1",
+                      "IPC_DynamicCrowning", "1", "IPC_DynCroFactor", "1", "IPC_SpringBackUnloading", "0.25", "IPC_SpringBackOvertake", "-1",
+                      "IPC_SheetThicknessOvertake", "-1", "IPC_SpringBackEveryN", "1", "IPC_SheetThicknessEveryN", "1", "IPC_AMS", "0", "IPC_AMS_SpringBack", "0",
+                      "IPC_AMS_SpringBackUnloading", "0", "IPC_AMSOvertake", "-1", "IPC_AMS_EveryN", "1", "IPC_AMS_SpringBackDBPresetY1", "0",
+                      "IPC_AMS_SpringBackDBPresetY2", "0", "IPC_AMS_SpringBackManualPresetY1", "0", "IPC_AMS_SpringBackManualPresetY2", "0")
+                Ref(w, "UpperTool", "UpperTool", s.UpperTool)
+                Ref(w, "LowerTool", "LowerTool", s.LowerTool)
+                IdRef(w, "CreatorMacro", "BendMacro", macroIds(i))
+                w.WriteEndElement()
+            Next
+            w.WriteEndElement()
+            w.WriteEndElement()
+            w.WriteEndElement()
+            w.WriteEndDocument()
+        End Sub
+
+        Private Sub Curve(w As XmlWriter, loopValue As FlatLoop, nextId As Func(Of String))
+            w.WriteStartElement("Curve")
+            Attrs(w, "_ID", nextId(), "ZHeight", "0")
+            w.WriteStartElement("Vertices")
+            For Each v In loopValue.Vertices
+                w.WriteStartElement("Vertex")
+                Attrs(w, "_ID", nextId(), "X", Num(v.X), "Y", Num(v.Y), "B", Num(v.Bulge))
+                w.WriteEndElement()
+            Next
+            w.WriteEndElement()
+            w.WriteEndElement()
+        End Sub
+
+        Private Sub Attrs(w As XmlWriter, ParamArray pairs As String())
+            For i = 0 To pairs.Length - 1 Step 2
+                w.WriteAttributeString(pairs(i), pairs(i + 1))
+            Next
+        End Sub
+
+        Private Sub Ref(w As XmlWriter, refName As String, type As String, objName As String)
+            w.WriteStartElement("BOSRef")
+            Attrs(w, "refname", refName, "type", type, "objname", objName)
+            w.WriteEndElement()
+        End Sub
+
+        Private Sub IdRef(w As XmlWriter, refName As String, type As String, id As String)
+            w.WriteStartElement("BOSRef")
+            Attrs(w, "refname", refName, "type", type, "_ID", id)
+            w.WriteEndElement()
+        End Sub
+
+        Private Function Num(value As Double) As String
+            If Math.Abs(value) < 0.000000000001 Then Return "0"
+            Return value.ToString("G15", CultureInfo.InvariantCulture)
+        End Function
+
+        ' Tagasilugemine: XML, pinnad, jooned ja protsessid.
+        Private Sub Verify(fileName As String, part As BpxPart)
+            Dim doc = XDocument.Load(fileName)
+            Dim root = doc.Root
+            If root Is Nothing OrElse root.Name.LocalName <> "BBX" Then Throw New IOException("Kirjutatud .bpx ei ole BBX-fail.")
+            Dim bendPart = root.Element("BendPart")
+            If bendPart Is Nothing OrElse bendPart.Element("Surfaces").Elements("BendSurface").Count() <> part.Surfaces.Count OrElse
+               bendPart.Element("Lines").Elements("BendLine").Count() <> part.Lines.Count OrElse
+               bendPart.Element("Processes").Elements("BendProcess").Count() <> part.Lines.Count Then
+                Throw New IOException("Kirjutatud .bpx-i kontroll ebaõnnestus: " & fileName)
+            End If
+        End Sub
+
+        Private Function Distance(a As (X As Double, Y As Double), b As (X As Double, Y As Double)) As Double
+            Return Math.Sqrt((a.X - b.X) ^ 2 + (a.Y - b.Y) ^ 2)
+        End Function
+
+        Private Function Shifted(source As FlatLoop, ox As Double, oy As Double) As FlatLoop
+            Dim result As New FlatLoop
+            For Each v In source.Vertices
+                result.Vertices.Add(New FlatVertex(v.X - ox, v.Y - oy, v.Bulge))
+            Next
+            Return result
+        End Function
+
+        ' Vastupidine suund: lõigu i→i+1 kaar on nüüd lõigul i+1→i, märk vastupidi.
+        Friend Function Reversed(source As FlatLoop) As FlatLoop
+            Dim n = source.Vertices.Count
+            Dim result As New FlatLoop
+            For k = 0 To n - 1
+                Dim v = source.Vertices(n - 1 - k)
+                Dim bulge = source.Vertices(((n - 2 - k) Mod n + n) Mod n).Bulge
+                result.Vertices.Add(New FlatVertex(v.X, v.Y, -bulge))
+            Next
+            Return result
+        End Function
+
+        Private Function Inside(loopValue As FlatLoop, x As Double, y As Double) As Boolean
+            Dim pts = loopValue.ToPoints(0.01)
+            Dim result = False
+            For i = 0 To pts.Count - 1
+                Dim a = pts(i), b = pts((i + 1) Mod pts.Count)
+                If (a.Y > y) <> (b.Y > y) AndAlso x < a.X + (y - a.Y) * (b.X - a.X) / (b.Y - a.Y) Then result = Not result
+            Next
+            Return result
+        End Function
+
+        ' Tasandiline graaf: kontuuride lõigud (sirged ja kaared) ning painde kõõlud; tahud leitakse poolservade kaudu (materjal vasakul).
+        Private NotInheritable Class Graph
+            Public Class Face
+                Public Property Ring As FlatLoop
+                Public Property Area As Double
+            End Class
+
+            Private Class Segment
+                Public A As (X As Double, Y As Double)
+                Public B As (X As Double, Y As Double)
+                Public Bulge As Double
+                Public ReadOnly Cuts As New List(Of (U As Double, P As (X As Double, Y As Double)))
+            End Class
+
+            Private Class HalfEdge
+                Public Tail As Integer
+                Public Head As Integer
+                Public Bulge As Double
+                Public Material As Boolean
+                Public Chord As Integer = -1
+                Public Forward As Boolean
+                Public Twin As Integer
+                Public Angle As Double
+                Public Face As Face
+            End Class
+
+            Private ReadOnly segments As New List(Of Segment)
+            Private ReadOnly chords As New List(Of (A As (X As Double, Y As Double), B As (X As Double, Y As Double), Index As Integer))
+            Private ReadOnly points As New List(Of (X As Double, Y As Double))
+            Private ReadOnly edges As New List(Of HalfEdge)
+            Private built As Boolean
+
+            Public Sub AddLoop(source As FlatLoop)
+                Dim n = source.Vertices.Count
+                For i = 0 To n - 1
+                    Dim a = source.Vertices(i), b = source.Vertices((i + 1) Mod n)
+                    If Math.Abs(a.X - b.X) < PointTolerance AndAlso Math.Abs(a.Y - b.Y) < PointTolerance Then Continue For
+                    segments.Add(New Segment With {.A = (a.X, a.Y), .B = (b.X, b.Y), .Bulge = a.Bulge})
+                Next
+            End Sub
+
+            ' Sirge m + s·d lõikumine kontuuriga: lähimad punktid mõlemal pool m-i. Lõikekohad jäetakse lõikude jagamiseks meelde.
+            Public Function Chord(mx As Double, my As Double, dx As Double, dy As Double) As (A As (X As Double, Y As Double), B As (X As Double, Y As Double))?
+                Dim bestMinus = Double.NegativeInfinity, bestPlus = Double.PositiveInfinity
+                Dim hitMinus As (Seg As Segment, U As Double, P As (X As Double, Y As Double)) = Nothing
+                Dim hitPlus As (Seg As Segment, U As Double, P As (X As Double, Y As Double)) = Nothing
+                For Each seg In segments
+                    For Each hit In Hits(seg, mx, my, dx, dy)
+                        If hit.S < -0.000001 AndAlso hit.S > bestMinus Then bestMinus = hit.S : hitMinus = (seg, hit.U, hit.P)
+                        If hit.S > 0.000001 AndAlso hit.S < bestPlus Then bestPlus = hit.S : hitPlus = (seg, hit.U, hit.P)
+                    Next
+                Next
+                If hitMinus.Seg Is Nothing OrElse hitPlus.Seg Is Nothing Then Return Nothing
+                hitMinus.Seg.Cuts.Add((hitMinus.U, hitMinus.P))
+                hitPlus.Seg.Cuts.Add((hitPlus.U, hitPlus.P))
+                Return (hitMinus.P, hitPlus.P)
+            End Function
+
+            Public Sub AddChord(a As (X As Double, Y As Double), b As (X As Double, Y As Double), index As Integer)
+                chords.Add((a, b, index))
+            End Sub
+
+            Public Function ChordFaces(index As Integer) As (Left As Face, Right As Face)
+                Build()
+                Dim forward = edges.First(Function(e) e.Chord = index AndAlso e.Forward)
+                Return (forward.Face, edges(forward.Twin).Face)
+            End Function
+
+            Public Function Faces() As List(Of Face)
+                Build()
+                Dim result As New List(Of Face)
+                Dim outgoing = Enumerable.Range(0, points.Count).Select(Function(i) New List(Of Integer)).ToList()
+                For i = 0 To edges.Count - 1
+                    outgoing(edges(i).Tail).Add(i)
+                Next
+                For Each list In outgoing
+                    list.Sort(Function(a, b) edges(a).Angle.CompareTo(edges(b).Angle))
+                Next
+                For start = 0 To edges.Count - 1
+                    If Not edges(start).Material OrElse edges(start).Face IsNot Nothing Then Continue For
+                    Dim face As New Face With {.Ring = New FlatLoop}
+                    Dim current = start, guard = 0
+                    Do
+                        Dim e = edges(current)
+                        If Not e.Material Then Throw New InvalidDataException("Lahtilaotuse pindadeks jagamine ebaõnnestus (servad ristuvad).")
+                        e.Face = face
+                        Dim p = points(e.Tail)
+                        face.Ring.Vertices.Add(New FlatVertex(p.X, p.Y, e.Bulge))
+                        Dim around = outgoing(e.Head)
+                        Dim k = around.IndexOf(e.Twin)
+                        current = around((k - 1 + around.Count) Mod around.Count)
+                        guard += 1
+                        If guard > edges.Count Then Throw New InvalidDataException("Lahtilaotuse pindadeks jagamine ei sulgunud.")
+                    Loop While current <> start
+                    face.Area = face.Ring.SignedArea()
+                    result.Add(face)
+                Next
+                Return result
+            End Function
+
+            Private Sub Build()
+                If built Then Return
+                built = True
+                For Each seg In segments
+                    Dim cuts = seg.Cuts.Where(Function(c) c.U > 0.0000001 AndAlso c.U < 1 - 0.0000001).OrderBy(Function(c) c.U).ToList()
+                    Dim previousU = 0.0, previous = seg.A
+                    Dim sweep = 4 * Math.Atan(seg.Bulge)
+                    For Each cut In cuts.Concat({(1.0, seg.B)})
+                        Dim bulge = If(seg.Bulge = 0, 0, Math.Tan(sweep * (cut.Item1 - previousU) / 4))
+                        AddEdge(previous, cut.Item2, bulge, True, -1)
+                        previousU = cut.Item1 : previous = cut.Item2
+                    Next
+                Next
+                For Each c In chords
+                    AddEdge(c.A, c.B, 0, True, c.Index)
+                Next
+            End Sub
+
+            Private Sub AddEdge(a As (X As Double, Y As Double), b As (X As Double, Y As Double), bulge As Double, material As Boolean, chordIndex As Integer)
+                Dim ia = PointIndex(a), ib = PointIndex(b)
+                If ia = ib Then Return
+                Dim first As New HalfEdge With {.Tail = ia, .Head = ib, .Bulge = bulge, .Material = material, .Chord = chordIndex, .Forward = True, .Twin = edges.Count + 1}
+                Dim second As New HalfEdge With {.Tail = ib, .Head = ia, .Bulge = -bulge, .Material = chordIndex >= 0, .Chord = chordIndex, .Forward = False, .Twin = edges.Count}
+                first.Angle = StartAngle(points(ia), points(ib), bulge)
+                second.Angle = StartAngle(points(ib), points(ia), -bulge)
+                edges.Add(first) : edges.Add(second)
+            End Sub
+
+            Private Function PointIndex(p As (X As Double, Y As Double)) As Integer
+                For i = 0 To points.Count - 1
+                    If Math.Abs(points(i).X - p.X) < PointTolerance AndAlso Math.Abs(points(i).Y - p.Y) < PointTolerance Then Return i
+                Next
+                points.Add(p)
+                Return points.Count - 1
+            End Function
+
+            ' Väljumissuund: kõõl pööratud poole kaare nurga võrra (positiivne kaar = vastupäeva).
+            Private Shared Function StartAngle(a As (X As Double, Y As Double), b As (X As Double, Y As Double), bulge As Double) As Double
+                Dim turn = -2 * Math.Atan(bulge)
+                Dim dx = b.X - a.X, dy = b.Y - a.Y
+                Return Math.Atan2(dx * Math.Sin(turn) + dy * Math.Cos(turn), dx * Math.Cos(turn) - dy * Math.Sin(turn))
+            End Function
+
+            Private Shared Iterator Function Hits(seg As Segment, mx As Double, my As Double, dx As Double, dy As Double) As IEnumerable(Of (S As Double, U As Double, P As (X As Double, Y As Double)))
+                Dim ex = seg.B.X - seg.A.X, ey = seg.B.Y - seg.A.Y
+                If Math.Abs(seg.Bulge) < 0.000000001 Then
+                    Dim denom = dx * ey - dy * ex
+                    If Math.Abs(denom) < 0.000000000001 Then Return
+                    Dim qx = seg.A.X - mx, qy = seg.A.Y - my
+                    Dim s = (qx * ey - qy * ex) / denom
+                    Dim u = (qx * dy - qy * dx) / denom
+                    If u < -0.0000001 OrElse u > 1 + 0.0000001 Then Return
+                    u = Math.Min(1, Math.Max(0, u))
+                    Dim p = If(u < 0.0000001, seg.A, If(u > 1 - 0.0000001, seg.B, (seg.A.X + ex * u, seg.A.Y + ey * u)))
+                    Yield (s, u, p)
+                    Return
+                End If
+                Dim c = Math.Sqrt(ex * ex + ey * ey)
+                Dim sweep = 4 * Math.Atan(seg.Bulge)
+                Dim sag = seg.Bulge * c / 2
+                Dim r = (c * c / 4 + sag * sag) / (2 * Math.Abs(sag))
+                Dim h = (r - Math.Abs(sag)) * Math.Sign(seg.Bulge)
+                Dim cx = (seg.A.X + seg.B.X) / 2 - ey / c * h, cy = (seg.A.Y + seg.B.Y) / 2 + ex / c * h
+                Dim startAngle = Math.Atan2(seg.A.Y - cy, seg.A.X - cx)
+                Dim fx = mx - cx, fy = my - cy
+                Dim bq = fx * dx + fy * dy
+                Dim disc = bq * bq - (fx * fx + fy * fy - r * r)
+                If disc < 0 Then Return
+                For Each s In {-bq - Math.Sqrt(disc), -bq + Math.Sqrt(disc)}
+                    Dim px = mx + s * dx, py = my + s * dy
+                    Dim a = Math.Atan2(py - cy, px - cx) - startAngle
+                    If sweep > 0 Then
+                        While a < -0.0000001 : a += 2 * Math.PI : End While
+                        While a >= 2 * Math.PI - 0.0000001 : a -= 2 * Math.PI : End While
+                    Else
+                        While a > 0.0000001 : a -= 2 * Math.PI : End While
+                        While a <= -2 * Math.PI + 0.0000001 : a += 2 * Math.PI : End While
+                    End If
+                    Dim u = a / sweep
+                    If u < -0.0000001 OrElse u > 1 + 0.0000001 Then Continue For
+                    Dim p = If(u < 0.0000001, seg.A, If(u > 1 - 0.0000001, seg.B, (px, py)))
+                    Yield (s, Math.Min(1, Math.Max(0, u)), p)
+                Next
+            End Function
+        End Class
+    End Module
+End Namespace

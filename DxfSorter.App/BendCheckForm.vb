@@ -348,7 +348,7 @@ Partial Friend Class BendCheckForm
         Dim resultActions As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
             .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
         Dim mainActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
-        mainActions.Controls.AddRange({checkButton, exportButton})
+        mainActions.Controls.AddRange({checkButton, exportButton, pressButton})
         Dim toolActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
         toolActions.Controls.AddRange(New Control() {chooseToolsButton, alternativeButton, openFolderButton})
         resultActions.Controls.Add(mainActions)
@@ -595,6 +595,8 @@ Partial Friend Class BendCheckForm
                                          RecalculateNow()
                                      End Sub
         AddHandler exportButton.Click, AddressOf ExportAny
+        AddHandler pressButton.Click, AddressOf ExportWithPress
+        AddHandler exportButton.EnabledChanged, Sub() pressButton.Enabled = exportButton.Enabled
         AddHandler verifyButton.Click, AddressOf AddVerified
         AddHandler Shown, Sub() LoadData()
     End Sub

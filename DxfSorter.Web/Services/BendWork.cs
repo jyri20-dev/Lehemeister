@@ -325,6 +325,23 @@ public static class BendWork
         return (Path.GetFileName(file), File.ReadAllBytes(file));
     }
 
+    /// <summary>Xpert 320 pingi programm (.bpx) sama lahtilaotusega mis <see cref="ShopDxf"/>; tööriistade paigutuse, järjestuse ja tagatoed arvutab pink.</summary>
+    public static (string Name, byte[] Data) PressProgram(LoadedPart part, BendResult result, BendSetup setup, string workFolder)
+    {
+        if (setup?.Machine != PressBrakeMachine.Xpert320Name)
+            throw new NotSupportedException("Pingi programmi oskab Lehemeister praegu teha ainult Xpert 320 jaoks (.bpx).");
+        var folder = Path.Combine(workFolder, "out-" + Guid.NewGuid().ToString("N"));
+        var pattern = result.Shop.Pattern;
+        var file = Path.Combine(folder, BpxExport.FileNameFor(SafeName(part.Name), pattern));
+        var bends = result.Shop.Bends.Select(b => new BpxBend { BendIndex = b.Index, Angle = b.Angle, Up = b.Up, Deduction = b.Deduction, Tons = b.RequiredTons });
+        BpxExport.Write(file, pattern, bends, new BpxSettings
+        {
+            Name = SafeName(part.Name), Thickness = setup.Thickness, Material = BpxExport.MachineMaterial(setup.Material.Name),
+            UpperTool = setup.Punch.Name, LowerTool = setup.Die.Name
+        });
+        return (Path.GetFileName(file), File.ReadAllBytes(file));
+    }
+
     public static (string Name, byte[] Data) StepModel(LoadedPart part, BendResult result) =>
         (SafeName(part.Name) + "_painutatud.step", File.ReadAllBytes(result.StepFile));
 

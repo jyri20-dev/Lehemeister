@@ -1,0 +1,123 @@
+Imports System.IO
+Imports System.Xml.Linq
+Imports DxfSorter.Bending
+Imports DxfSorter.StepImport
+Imports netDxf
+Imports netDxf.Entities
+
+''' <summary>Xpert 320 pingi programm (.bpx, BBX 1.0) sünteetilisest Z-detailist: lahtilaotus jagatakse painde joontel pindadeks,
+''' ava läbiv paine on üks joon (materjali pikkus ilma avata), suund on lehe asendis (SheetHandling 0 = üles, 3 = alla),
+''' nurk on sisenurk, telgi ega tööriistade paigutust ei kirjutata; ka mõõtudest profiil annab programmi.</summary>
+Friend Module BpxExportRegression
+    Public Sub Run()
+        Dim folder = Path.Combine(Path.GetTempPath(), "Bpx-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(folder)
+        Dim savedRules = BendRules.Active
+        Try
+            Const thickness As Double = 1.5
+            ' 160 × 50, ava 80…110 × 15…35 keskmises ääres, auk Ø6 servas.
+            Dim flat = Path.Combine(folder, "laotus.dxf")
+            Dim doc As New DxfDocument(Header.DxfVersion.AutoCad2010)
+            Dim corners = {New Vector2(0, 0), New Vector2(160, 0), New Vector2(160, 50), New Vector2(0, 50)}
+            Dim window = {New Vector2(80, 15), New Vector2(110, 15), New Vector2(110, 35), New Vector2(80, 35)}
+            For i = 0 To 3
+                doc.Entities.Add(New Line(corners(i), corners((i + 1) Mod 4)))
+                doc.Entities.Add(New Line(window(i), window((i + 1) Mod 4)))
+            Next
+            doc.Entities.Add(New Circle(New Vector2(145, 25), 3))
+            doc.Save(flat)
+            Dim blank = FlatBlank.Load(flat)
+            Dim marks As New List(Of DrawingBendMark) From {
+                New DrawingBendMark With {.X1 = 20, .Y1 = 0, .X2 = 20, .Y2 = 50, .Angle = 90, .Radius = 2, .Up = True},
+                New DrawingBendMark With {.X1 = 70, .Y1 = 0, .X2 = 70, .Y2 = 50, .Angle = 30, .Radius = 2, .Up = False},
+                New DrawingBendMark With {.X1 = 125, .Y1 = 0, .X2 = 125, .Y2 = 50, .Angle = 90, .Radius = 2, .Up = False}}
+            Dim stepFile = Path.Combine(folder, "z.step")
+            If BentSolidStep.Write(stepFile, "z", blank.Contour, blank.Holes, marks, thickness, Nothing, blank.Cutouts) <= 0 Then Throw New Exception("Z-detaili tahkis peab tekkima.")
+            Dim model = SheetMetalModel.Load(stepFile)
+            Dim data = BystronicData.LoadEmbedded()
+            BendRules.Active = BendRules.LoadEmbedded()
+            Dim setup As New BendSetup With {.Material = data.Materials.First(Function(m) m.Name = "DC01"), .Thickness = thickness, .Machine = PressBrakeMachine.Xpert320Name,
+                .Die = data.Dies.First(Function(d) d.Name = "V16-85"), .Punch = data.Punches.First(Function(p) p.Name = "P05SR-175")}
+            Dim shop = StepBending.ShopPattern(model, setup)
+            If shop.Bends.Count <> 3 Then Throw New Exception("STEP-is peab olema 3 painet, leiti " & shop.Bends.Count.ToString())
+            Dim bends = shop.Bends.Select(Function(b) New BpxBend With {.BendIndex = b.Index, .Angle = b.Angle, .Up = b.Up, .Deduction = b.Deduction, .Tons = b.RequiredTons}).ToList()
+
+            Dim dxf = StepFlatExport.Export(shop.Pattern, folder, "z", True)
+            Dim program = Path.ChangeExtension(dxf, ".bpx")
+            Dim part = BpxExport.Write(program, shop.Pattern, bends, New BpxSettings With {.Name = "z", .Thickness = thickness,
+                .Material = BpxExport.MachineMaterial("DC01"), .UpperTool = setup.Punch.Name, .LowerTool = setup.Die.Name})
+            If part.Surfaces.Count <> 4 OrElse part.Lines.Count <> 3 Then Throw New Exception("Z-detail: oodati 4 pinda ja 3 joont, saadi " & part.Surfaces.Count.ToString() & " / " & part.Lines.Count.ToString())
+            If part.Surfaces.Sum(Function(s) s.Holes.Count) <> 2 Then Throw New Exception("Ava ja auk peavad olema pindade avad.")
+            If File.Exists(program) = False OrElse Not File.Exists(dxf) Then Throw New Exception("DXF ja .bpx peavad olema samas kaustas.")
+
+            Dim root = XDocument.Load(program).Root
+            Dim bendPart = root.Element("BendPart")
+            If root.Name.LocalName <> "BBX" OrElse bendPart.Attribute("ReducedGeometry").Value <> "1" Then Throw New Exception(".bpx päis on vale.")
+            Dim refs = bendPart.Elements("BOSRef").ToDictionary(Function(e) e.Attribute("refname").Value, Function(e) e.Attribute("objname").Value)
+            If refs("Material") <> "By Steel" OrElse refs("Machine") <> BpxExport.Xpert320Machine OrElse refs("LowerTool") <> "V16-85" Then Throw New Exception(".bpx materjal, pink või matriits on vale.")
+            If bendPart.Element("ToolSetups").HasElements Then Throw New Exception("Tööriistade paigutust ei kirjutata: selle arvutab pink.")
+            Dim processes = bendPart.Element("Processes").Elements("BendProcess").ToList()
+            Dim handling = processes.Select(Function(p) p.Attribute("SheetHandling").Value & "@" & p.Attribute("BendAngle").Value).ToList()
+            ' Lahtilaotus on STEP-i põhitahu poolt vaadatuna ja suunad selle vaate järgi: 30° paine ja ühe 90° suund on samad, teise 90° oma vastupidine.
+            Dim shallow = handling.Where(Function(h) h.EndsWith("@150")).ToList()
+            Dim right = handling.Where(Function(h) h.EndsWith("@90")).ToList()
+            If shallow.Count <> 1 OrElse right.Count <> 2 OrElse right(0) = right(1) OrElse Not right.Contains(shallow(0).Replace("@150", "@90")) OrElse
+               handling.Any(Function(h) Not h.StartsWith("0@") AndAlso Not h.StartsWith("3@")) Then
+                Throw New Exception("Suund ja sisenurk: oodati sisenurgad 90/150/90 ja asendid 0 (üles) / 3 (alla) Z-detaili järgi, saadi " & String.Join(", ", handling))
+            End If
+            For Each b In shop.Bends
+                Dim process = processes(part.Lines.FindIndex(Function(l) l.Bend.BendIndex = b.Index))
+                If process.Attribute("SheetHandling").Value <> If(b.Up, "0", "3") Then Throw New Exception("SheetHandling peab tulema painde suunast (Up = 0, alla = 3).")
+            Next
+            If processes.Any(Function(p) p.Attribute("AxisPosition").Value.Split(","c).Length <> 82 OrElse p.Attribute("AxisPosition").Value.Split(","c).Any(Function(v) v <> "0")) Then
+                Throw New Exception("Telgede väärtusi ei kirjutata (82 nulli): need arvutab pink.")
+            End If
+            Dim lines = bendPart.Element("Lines").Elements("BendLine").ToList()
+            Dim ded = lines.Select(Function(l) Double.Parse(l.Attribute("LengthReduction").Value, Globalization.CultureInfo.InvariantCulture)).ToList()
+            For Each b In bends
+                If Not ded.Any(Function(d) Math.Abs(d - b.Deduction) < 0.000001) Then Throw New Exception("LengthReduction peab olema lahtilaotuse mahaarvamine.")
+            Next
+            Dim again = False
+            Try
+                BpxExport.Write(program, shop.Pattern, bends, New BpxSettings With {.Thickness = thickness, .UpperTool = "P", .LowerTool = "V"})
+            Catch ex As IOException
+                again = True
+            End Try
+            If Not again Then Throw New Exception("Olemasolevat .bpx-i ei tohi üle kirjutada.")
+
+            ' Ava läbiv paine (lahtilaotus käsitsi): joon kahes tükis, .bpx-is üks joon, materjali pikkus ilma avata.
+            Dim crossing As New FlatPattern With {.Thickness = 2, .IsMerged = True, .MinX = 0, .MinY = 0, .MaxX = 160, .MaxY = 50}
+            Dim outer As New FlatLoop
+            For Each c In {(0.0, 0.0), (160.0, 0.0), (160.0, 50.0), (0.0, 50.0)}
+                outer.Vertices.Add(New FlatVertex(c.Item1, c.Item2))
+            Next
+            Dim slot As New FlatLoop
+            For Each c In {(40.0, 15.0), (40.0, 35.0), (100.0, 35.0), (100.0, 15.0)}
+                slot.Vertices.Add(New FlatVertex(c.Item1, c.Item2))
+            Next
+            crossing.Contours.Add(outer) : crossing.Holes.Add(slot)
+            crossing.BendLines.Add(New FlatBendLine With {.X1 = 70, .Y1 = 0, .X2 = 70, .Y2 = 15, .Angle = 30, .Up = True, .BendIndex = 0})
+            crossing.BendLines.Add(New FlatBendLine With {.X1 = 70, .Y1 = 35, .X2 = 70, .Y2 = 50, .Angle = 30, .Up = True, .BendIndex = 0})
+            Dim crossed = BpxExport.Split(crossing, {New BpxBend With {.BendIndex = 0, .Angle = 30, .Up = True, .Deduction = 0.5}})
+            If crossed.Surfaces.Count <> 2 OrElse crossed.Lines.Count <> 1 Then Throw New Exception("Ava läbiv paine: 2 pinda ja 1 joon.")
+            Dim cut = crossed.Lines(0)
+            If Math.Abs(cut.Length - 30) > 0.001 OrElse Math.Abs(Math.Abs(cut.Y2 - cut.Y1) - 50) > 0.001 Then Throw New Exception("Ava läbiv paine: üks joon üle 50 mm laiuse, materjali 30 mm.")
+            If crossed.Surfaces.Any(Function(s) s.Holes.Count > 0 OrElse s.Outer.Vertices.Count <> 8) Then Throw New Exception("Ava läbi painde peab jääma pindade kontuuri (sälk), mitte avaks.")
+            If Math.Abs(crossed.Surfaces.Sum(Function(s) s.Area) - (160 * 50 - 60 * 20)) > 0.01 Then Throw New Exception("Pinnad peavad katma materjali.")
+
+            ' Mõõtudest profiil (U 50/100/50): ristkülik ja kaks joont.
+            Dim profile As New FlatResult With {.FlatLength = 194, .BendLines = {48.5, 145.5}, .Angles = {90.0, 90.0}, .Ups = {True, True}, .Thickness = 2,
+                .Bends = {New BendValue With {.Deduction = 3}, New BendValue With {.Deduction = 3}}}
+            Dim fromProfile = BpxExport.ProfilePattern(profile, 100)
+            Dim profilePart = BpxExport.Split(fromProfile.Pattern, fromProfile.Bends)
+            If profilePart.Surfaces.Count <> 3 OrElse profilePart.Lines.Any(Function(l) Math.Abs(l.Length - 100) > 0.001) Then Throw New Exception("Profiili programm: 3 pinda ja 100 mm jooned.")
+            If BpxExport.MachineMaterial("1.4301") <> "By Stainless" OrElse BpxExport.MachineMaterial("AW5754") <> "By Aluminium" OrElse BpxExport.MachineMaterial("S355MC") <> "S355MC" Then
+                Throw New Exception("Materjali nimi pingi andmebaasis on vale.")
+            End If
+            Console.WriteLine("PASS: Xpert 320 programm (.bpx): pinnad, ava läbiv paine, suund lehe asendis, telgi ei kirjutata, profiil.")
+        Finally
+            BendRules.Active = savedRules
+            Directory.Delete(folder, True)
+        End Try
+    End Sub
+End Module

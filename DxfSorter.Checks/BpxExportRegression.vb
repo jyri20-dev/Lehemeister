@@ -147,9 +147,9 @@ Friend Module BpxExportRegression
             Dim smallPart = XDocument.Load(smallFile).Root.Element("BendPart")
             Dim macros = smallPart.Descendants("BendMacro").Select(Function(m) m.Attribute("SideLength").Value & "@" & m.Attribute("DefAngle2").Value).ToList()
             Dim steps = smallPart.Descendants("BendProcess").Select(Function(p) p.Attribute("BendAngle").Value & "@" & p.Attribute("SheetHandling").Value).ToList()
-            If String.Join(" ", macros) <> "20@90 50@-90 20@0" OrElse String.Join(" ", steps) <> "90@0 90@2" OrElse smallPart.Attribute("Version").Value <> "7.7.0" OrElse
+            If String.Join(" ", macros) <> "20@90 50@-90 20@0" OrElse String.Join(" ", steps) <> "90@0 90@3" OrElse smallPart.Attribute("Version").Value <> "7.7.0" OrElse
                smallPart.Element("Sections").Element("BendSection").Attribute("BendLength").Value <> "1780" Then
-                Throw New Exception("Xpert 150 profiil: oodati 20@90 50@-90 20@0 ja 90@0 90@2, saadi " & String.Join(" ", macros) & " / " & String.Join(" ", steps))
+                Throw New Exception("Xpert 150 profiil: oodati 20@90 50@-90 20@0 ja 90@0 90@3, saadi " & String.Join(" ", macros) & " / " & String.Join(" ", steps))
             End If
             ' Pink arvutab tagapiiraja selle järgi: BendEdge = painde number, DeltaXPos = makro külg (kõigil 1/50 andis X out of limits, error 1046).
             Dim edges = smallPart.Descendants("BendProcess").Select(Function(p) p.Attribute("BendEdge").Value & "/" & p.Attribute("DeltaXPos").Value).ToList()

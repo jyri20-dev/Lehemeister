@@ -288,7 +288,7 @@ Namespace StepImport
                           "PressForce", "0", "PressForceC", "0", "PressTime", "0", "AxisDelay", "0", "ReturnTraverse", "0,0,0,0",
                           "BendingSpeedDown", "0", "BendingSpeedDownC", "0", "BendingSpeedUp", "0", "BendingSpeedUpC", "0", "SwitchOverPtOffset", "0",
                           "ClampingPoint", "0", "ClampingPointC", "0", "DecompFactor", "0", "UpperDeadCentre", "0", "NumDieInserts", "0", "ToolStationOffset", "0",
-                          "SheetHandling", If(angles(i) > 0, "0", "2"), "BackStopEdge", "-1,-1,-1,-1", "BackStopPosition", "0,0,0,0", "BackStopSnapping", "0,0,0,0",
+                          "SheetHandling", ProfileHandling(sides, angles, i), "BackStopEdge", "-1,-1,-1,-1", "BackStopPosition", "0,0,0,0", "BackStopSnapping", "0,0,0,0",
                           "BSRefPointIndex", "0,0,0,0", "ElectricContactXB", "0,0,0,0", "BendSeqDependency", "0", "BendEdge", (i + 1).ToString(CultureInfo.InvariantCulture), "DeltaXPos", Num(Math.Round(sides(i), 4)),
                           "TurnUT", "0", "TurnLT", "0", "AcceptableCollision", "0", "SheetThicknessC", "0", "ReturnTraverseType", "0", "PeripheryStartType", "1",
                           "BAStopSynchronisation", "45", "LDCHalt", "0", "BoxBending", "0", "WarningState", "0",
@@ -642,6 +642,18 @@ Namespace StepImport
             Attrs(w, "refname", refName, "type", type, "_ID", id)
             w.WriteEndElement()
         End Sub
+
+        ''' <summary>Xpert 150 lehe asend: 0 = üles, 2 = alla; 1/3 = sama, aga leht pööratud (teine ots tagapiiraja vastu).
+        ''' Pööratakse, kui painde ees olev osa on pikem kui taga olev — nii on 249 painet 268-st väikese pingi programmides.</summary>
+        Friend Function ProfileHandling(sides As IList(Of Double), angles As IList(Of Double), index As Integer) As String
+            Dim before = 0.0, after = 0.0
+            For k = 0 To sides.Count - 1
+                If k <= index Then before += sides(k) Else after += sides(k)
+            Next
+            Dim turned = before > after
+            If angles(index) > 0 Then Return If(turned, "1", "0")
+            Return If(turned, "3", "2")
+        End Function
 
         Private Function Num(value As Double) As String
             If Math.Abs(value) < 0.000000000001 Then Return "0"

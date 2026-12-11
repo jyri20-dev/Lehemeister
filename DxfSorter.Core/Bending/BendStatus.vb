@@ -43,11 +43,12 @@ Namespace Bending
             Return New BendCheckStatus With {.State = BendCheckState.Alternative, .Icon = "⚠",
                 .Title = If(fullyChecked, "Sobib teiste tööriistadega", "Võimalik teise tööriistapaariga"),
                 .Detail = "(" & die.Trim() & " / " & punch.Trim() & ")" &
-                    If(fullyChecked, ".", " · teadaolevad piirid sobivad, kontroll osaline.")}
+                    If(fullyChecked, ".", " · kontroll osaline. Küsi operaatorilt üle.")}
         End Function
 
         ' Pingi ja tööriistade keeld on tähtsam kui simulatsioon; teostamatu simulatsioon blokeerib; tegemata simulatsioon märgitakse otsuse juurde.
-        Public Function Decide(machineCanBend As Boolean, machineProblems As IEnumerable(Of String), simulation As SimulationState, simulationText As String, Optional machineCheckComplete As Boolean = True) As BendCheckStatus
+        Public Function Decide(machineCanBend As Boolean, machineProblems As IEnumerable(Of String), simulation As SimulationState, simulationText As String, Optional machineCheckComplete As Boolean = True,
+                               Optional advisory As String = Nothing) As BendCheckStatus
             Dim problems = If(machineProblems, Enumerable.Empty(Of String)()).Where(Function(p) Not String.IsNullOrWhiteSpace(p)).ToList()
             If Not machineCanBend Then
                 Dim detail = If(problems.Count = 0, "Pink või tööriist ei luba seda painet.", problems(0) & If(problems.Count > 1, " (+" & (problems.Count - 1).ToString() & " veel)", ""))
@@ -56,14 +57,12 @@ Namespace Bending
             If simulation = SimulationState.Infeasible Then
                 Return New BendCheckStatus With {.State = BendCheckState.Blocked, .Icon = "✖", .Title = "Painutus blokeeritud", .Detail = If(String.IsNullOrWhiteSpace(simulationText), "Kokkupõrgeteta painutusjärjekorda ei leitud.", simulationText)}
             End If
-            If Not machineCheckComplete Then
-                Dim detail = If(String.IsNullOrWhiteSpace(simulationText), "Vaata pingi kontrolli üksikasju.", simulationText)
-                Return New BendCheckStatus With {.State = BendCheckState.Incomplete, .Icon = "⚠", .Title = "Kontroll osaline", .Detail = detail,
-                    .SimulationMissing = simulation = SimulationState.NotRun}
-            End If
-            If simulation = SimulationState.NotRun Then
-                Return New BendCheckStatus With {.State = BendCheckState.Incomplete, .Icon = "⚠", .Title = "Kontroll osaline", .SimulationMissing = True,
-                    .Detail = If(String.IsNullOrWhiteSpace(simulationText), "Pink ja tööriistad sobivad. Kokkupõrget ei kontrollitud.", simulationText)}
+            If Not machineCheckComplete OrElse simulation = SimulationState.NotRun OrElse Not String.IsNullOrWhiteSpace(advisory) Then
+                Dim reasons = {advisory, simulationText}.Where(Function(reason) Not String.IsNullOrWhiteSpace(reason)).Distinct().ToList()
+                Dim detail = If(reasons.Count > 0, String.Join(" ", reasons),
+                    If(simulation = SimulationState.NotRun, "Kokkupõrget ei kontrollitud.", "Vaata pingi kontrolli üksikasju."))
+                Return New BendCheckStatus With {.State = BendCheckState.Incomplete, .Icon = "⚠", .Title = "Küsi operaatorilt üle",
+                    .Detail = detail, .SimulationMissing = simulation = SimulationState.NotRun}
             End If
             Return New BendCheckStatus With {.State = BendCheckState.Passed, .Icon = "✔", .Title = "Kontroll läbitud", .Detail = "Pink, tööriistad ja kokkupõrge on kontrollitud."}
         End Function

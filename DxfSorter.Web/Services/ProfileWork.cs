@@ -135,7 +135,10 @@ public static class ProfileWork
                 foreach (var step in outcome.Plan.Steps)
                     if (step.BendIndex >= 0 && step.BendIndex < outcome.Protocol.Count)
                         outcome.Protocol[step.BendIndex].Overbend = Fmt(step.SweepAngle - step.Angle) + "° · " + (step.UsesTableSpringBack ? "BySoft" : "hinnang");
-            outcome.Status = BendStatus.Decide(outcome.Verdict.CanBend, outcome.Verdict.Problems, outcome.SimState, outcome.SimNote, outcome.Verdict.IsComplete);
+            var advisory = DxfSorter.StepImport.FlatEdgeCheck.ForProfile(current, setup).FirstOrDefault()
+                ?? (outcome.Verdict.IsComplete ? null : outcome.Verdict.Notes.FirstOrDefault());
+            outcome.Status = BendStatus.Decide(outcome.Verdict.CanBend, outcome.Verdict.Problems, outcome.SimState, outcome.SimNote,
+                outcome.Verdict.IsComplete, advisory);
         }
         catch (FormatException ex)
         {

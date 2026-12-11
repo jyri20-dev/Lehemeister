@@ -91,6 +91,7 @@ Namespace Bending
     End Class
 
     Public Class SimulationResult
+        Friend Property PossibleWithAssumptions As Boolean?
         Public Property Feasible As Boolean
         ' Painete järjekord (FlatResult-i painde numbrid); teostamatu korral parim osaline järjekord.
         Public Property Order As Integer() = Array.Empty(Of Integer)()
@@ -151,7 +152,7 @@ Namespace Bending
         ' tala/lauaga (laius 100 mm on oletus). Sellist tulemust ei tohi näidata kindla keeluna, kuni mõõdud on pingilt mõõtmata.
         Public Function RestsOnAssumptions(plan As SimulationResult) As Boolean
             If plan Is Nothing OrElse plan.Feasible OrElse plan.Failures.Count = 0 Then Return False
-            Return plan.Failures.All(Function(f) f.Assumed)
+            Return If(plan.PossibleWithAssumptions, plan.Failures.All(Function(f) f.Assumed))
         End Function
 
         Private Function OnlyAssumed(check As SimStepCheck, tools As BendToolSet) As Boolean
@@ -574,6 +575,27 @@ Namespace Bending
                 End If
                 outcome.Failures.Add(failure)
             Next
+            ' Ainult kaugeima leitud alguse takistused ei ütle, kas mõni teine järjekord sõltub oletusest.
+            ' Kontrolli kogu ruumi uuesti, lubades ainult oletuslikud takistused. Kasuta varem arvutatud samme.
+            Dim reachable(full) As Boolean
+            reachable(0) = True
+            For mask = 0 To full - 1
+                If Not reachable(mask) Then Continue For
+                Dim candidates = If(fixedOrder Is Nothing, byPreference, New List(Of Integer) From {fixedOrder(PopCount(mask))})
+                For Each bend In candidates
+                    If IsDone(mask, bend) Then Continue For
+                    Dim nextMask = mask Or (1 << bend)
+                    If reachable(nextMask) Then Continue For
+                    For Each turned In {False, True}
+                        Dim stepCheck = evaluate(mask, bend, turned)
+                        If Not stepCheck.Ok AndAlso Not OnlyAssumed(stepCheck, tools) Then Continue For
+                        reachable(nextMask) = True
+                        Exit For
+                    Next
+                Next
+                If reachable(full) Then Exit For
+            Next
+            outcome.PossibleWithAssumptions = reachable(full)
             outcome.Message = If(outcome.Order.Length = 0, "Nende tööriistadega ei saa ühtegi painet teha.", "Kokkupõrgeteta järjekorda ei leitud. Kaugeim leitud algus: " & orderText & ".") &
                 " " & String.Join(" ", outcome.Failures.Select(Function(f) f.Text))
             Return outcome

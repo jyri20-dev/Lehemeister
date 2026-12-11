@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Globalization
 Imports System.IO
 Imports System.Windows.Forms
@@ -173,8 +173,11 @@ Partial Friend Class BendCheckForm
             Concat(checks.SelectMany(Function(check) check.Notes).Concat(edgeWarnings).Distinct().Select(Function(note) "⚠ " & note))
         warningLabel.Text = String.Join(Environment.NewLine, findings.Append(warningLabel.Text).Where(Function(line) line <> ""))
         RunTraySimulation(setup)
-        ShowSummary(setup, flatText, problems.Count = 0, problems, False,
-                    edgeWarnings.Concat(checks.SelectMany(Function(check) check.Notes)).FirstOrDefault())
+        If simState = SimulationState.Infeasible AndAlso simNote <> "" Then
+            warningLabel.Text = "✖ " & simNote & Environment.NewLine & warningLabel.Text
+        End If
+        Dim advisory = edgeWarnings.Concat(checks.Where(Function(check) Not check.IsComplete).SelectMany(Function(check) check.Notes)).FirstOrDefault()
+        ShowSummary(setup, flatText, problems.Count = 0, problems, checks.All(Function(check) check.IsComplete), advisory)
         If pairedSource IsNot Nothing Then
             Dim radii = trayResults.SelectMany(Function(section) section.BendRadii).Select(AddressOf Fmt).Distinct()
             summaryTools.Text &= Environment.NewLine & "PDF-i R " & Fmt(PairedTargetRadius()) & " mm · tööriistade R " & String.Join(" / ", radii) & " mm" &
@@ -200,7 +203,9 @@ Partial Friend Class BendCheckForm
     Private Sub RunTraySimulation(setup As BendSetup)
         simTools = TrayTools(setup)
         If simTools Is Nothing Then
-            ClearSimulation("Karbi simulatsiooniks puudub selle pingi või tööriistade kokkupõrkemudel.")
+            ClearSimulation(If(PressBrakeMachine.SupportsSimulation(setup.Machine),
+                "Karbi simulatsiooniks puudub valitud tööriista kontuur.",
+                setup.Machine & " kokkupõrkemudel puudub. Kontrolli karbi külgede liikumist ja tööriista paigutust."))
             Return
         End If
         simPlan = BendSimulation.FindTrayOrder(trayResults, simTools, nominalWalls:=Not HasTraySource)
@@ -253,8 +258,16 @@ Partial Friend Class BendCheckForm
             If Not section.Angles.Any(Function(angle) angle > 0) Then Continue For
             Dim firstDirection = section Is primary
             Dim other = If(firstDirection, cross, primary)
-            Dim length = TraySpan(other, pattern, firstDirection)
+            Dim length = Enumerable.Range(0, section.BendCount).Where(Function(bend) section.Angles(bend) > 0).
+                Max(Function(bend) TraySpan(other, pattern, firstDirection, bend))
             Dim verdict = BendCalculator.CheckMachine(section, setup, length)
+            Dim axisName = If(firstDirection, "PL1", "PL2") & " · "
+            For index = 0 To verdict.Problems.Count - 1
+                verdict.Problems(index) = axisName & verdict.Problems(index)
+            Next
+            For index = 0 To verdict.Notes.Count - 1
+                verdict.Notes(index) = axisName & verdict.Notes(index)
+            Next
             If checkSupport Then
                 For bend = 0 To section.BendCount - 1
                     If section.Angles(bend) <= 0 Then Continue For
@@ -272,11 +285,11 @@ Partial Friend Class BendCheckForm
         Return checks
     End Function
 
-    Private Shared Function TraySpan(other As FlatResult, pattern As FlatPattern, firstDirection As Boolean, Optional bend As Integer = -1) As Double
+    Private Shared Function TraySpan(other As FlatResult, pattern As FlatPattern, firstDirection As Boolean, bend As Integer) As Double
         If pattern Is Nothing Then Return other.OuterSegments(1)
-        Dim lines = If(firstDirection, pattern.BendLines.Take(2), pattern.BendLines.Skip(2))
-        If bend >= 0 Then lines = lines.Skip(bend).Take(1)
-        Return lines.Select(Function(line) line.Length).DefaultIfEmpty(other.OuterSegments(1)).Max()
+        Dim index = If(firstDirection, 0, 2) + bend
+        Return pattern.BendLines.Where(Function(line) line.BendIndex = index).
+            Select(Function(line) line.Length).DefaultIfEmpty(other.OuterSegments(1)).Max()
     End Function
 
     Private Sub ShowTrayFlat()
@@ -288,6 +301,7 @@ Partial Friend Class BendCheckForm
     End Sub
     Private Sub CheckTrayInMainWindow(problems As List(Of String))
         Dim testFile = Path.Combine(Path.GetTempPath(), "karp-" & Guid.NewGuid().ToString("N") & ".dxf")
+        Dim originalSetup = CurrentSetupFromInputs()
         Try
             Dim drawing As New netDxf.DxfDocument
             Dim outline = {(25, 0), (110, 0), (110, 20), (150, 20), (150, 53), (110, 53),
@@ -341,9 +355,26 @@ Partial Friend Class BendCheckForm
             If trayResults(0).Angles(0) <> 75 OrElse Not exportButton.Enabled OrElse trayDrawing Is Nothing OrElse trayPattern.Holes.Count <> 2 Then
                 problems.Add("Avadega DXF-karbi muudetud nurk ei jõudnud laotusse.")
             End If
+            machineBox.SelectedItem = PressBrakeMachine.Xpert150Name
+            materialBox.SelectedItem = bystronic.Material("S355MC")
+            thicknessBox.Text = "3"
+            dieBox.SelectedItem = dieBox.Items.OfType(Of DieChoice)().First(Function(choice) choice.Tool.OpeningWidth = 24)
+            OpenTray(confirmReplacement:=False)
+            If lastStatus.State <> BendCheckState.Incomplete OrElse Not summaryReason.Text.Contains("Xpert 150") Then
+                problems.Add("Karbi kontroll: Xpert 150 kokkupõrkemudeli puudumine peab olema kollase põhjusega nähtav.")
+            End If
+            trayGrid.Rows(1).Cells(2).Value = "3200"
+            RecalculateNow()
+            If lastStatus.State <> BendCheckState.Blocked OrElse Not summaryReason.Text.Contains("3100 mm") OrElse pressButton.Enabled Then
+                problems.Add("Karp kontrollib tegelikku paindepikkust ja blokeerib liiga pika painde pingi ekspordi.")
+            End If
         Finally
             dirty = False
             SetInputMode("manual")
+            machineBox.SelectedItem = originalSetup.Machine
+            materialBox.SelectedItem = bystronic.Material(originalSetup.Material.Name)
+            thicknessBox.Text = Fmt(originalSetup.Thickness)
+            SelectTools(originalSetup.Die, originalSetup.Punch)
             ShowView("3d")
             RecalculateNow()
             If File.Exists(testFile) Then File.Delete(testFile)

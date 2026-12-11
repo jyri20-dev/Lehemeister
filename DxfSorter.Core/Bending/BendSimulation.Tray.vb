@@ -53,7 +53,7 @@ Namespace Bending
                 Enumerable.Range(0, goal + 1).Where(Function(mask) candidates(mask) IsNot Nothing).
                     OrderByDescending(Function(mask) candidates(mask).Count).ThenByDescending(Function(mask) failures(mask).Any(Function(f) f.CrossWall >= 0)).First())
             Dim steps = candidates(best)
-            Dim plan As New SimulationResult With {.Feasible = best = goal, .Steps = steps,
+            Dim plan As New SimulationResult With {.Feasible = best = goal, .Steps = steps, .PossibleWithAssumptions = possible(goal) IsNot Nothing,
                 .Order = steps.Select(Function(stepInfo) stepInfo.BendIndex).ToArray()}
             If plan.Feasible Then Return plan
             Dim options = failures(best).OrderBy(Function(f) f.Assumed).ThenByDescending(Function(f) f.CrossWall >= 0).ToList()

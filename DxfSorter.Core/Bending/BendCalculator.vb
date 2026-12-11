@@ -404,6 +404,7 @@ Namespace Bending
                     Dim neededV = ForceFactor * setup.Material.TensileStrength * setup.Thickness * setup.Thickness * bendLengthMm / 1000 / maxTons
                     verdict.Problems.Add("Jõust jääb puudu: vaja ≈ " & verdict.RequiredTons.ToString("0", CultureInfo.CurrentCulture) & " t, pingil on " & Fmt(maxTons) & " t (puudu ≈ " & (verdict.RequiredTons - maxTons).ToString("0", CultureInfo.CurrentCulture) & " t). Selle pikkusega on vaja matriitsi V ≥ " & Math.Ceiling(neededV).ToString("0", CultureInfo.CurrentCulture) & " mm; praeguse matriitsiga saab painutada kuni " & (maxTons / result.TonsPerMetre * 1000).ToString("0", CultureInfo.CurrentCulture) & " mm pikkust.")
                 ElseIf verdict.RequiredTons > 0.8 * maxTons Then
+                    verdict.IsComplete = False
                     verdict.Notes.Add("Jõud on pingi piiri lähedal (" & (verdict.RequiredTons / maxTons * 100).ToString("0", CultureInfo.CurrentCulture) & " % " & Fmt(maxTons) & " tonnist).")
                 End If
                 Dim toolLimit = Math.Min(If(setup.Die.MaxLoad > 0, setup.Die.MaxLoad, Double.MaxValue), If(setup.Punch.MaxLoad > 0, setup.Punch.MaxLoad, Double.MaxValue))
@@ -413,6 +414,14 @@ Namespace Bending
                     Dim weakest = If(setup.Punch.MaxLoad > 0 AndAlso setup.Punch.MaxLoad <= toolLimit, "tempel " & setup.Punch.Name.Trim(), "matriits " & setup.Die.Name.Trim())
                     verdict.Problems.Add("Bystronicu andmed ei luba: vaja ≈ " & result.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t/m, " & weakest & " lubab " & toolLimit.ToString("0", CultureInfo.CurrentCulture) & " t/m. Vali laiem matriits või tugevam tööriist.")
                 End If
+            End If
+            If result.Angles.Any(Function(angle) angle > 0) Then
+                For Each missing In {If(setup.Die.MaxLoad > 0, Nothing, "matriits " & setup.Die.Name.Trim()),
+                                     If(setup.Punch.MaxLoad > 0, Nothing, "tempel " & setup.Punch.Name.Trim())}
+                    If missing Is Nothing Then Continue For
+                    verdict.IsComplete = False
+                    verdict.Notes.Add("Lubatud koormus teadmata · " & missing & ".")
+                Next
             End If
             ' Tööriista väikseim lubatud sisenurk Bystronicu andmetes.
             If result.Angles.Length > 0 Then
@@ -432,6 +441,7 @@ Namespace Bending
                     verdict.CanBend = False
                     verdict.Problems.Add(finding.Text)
                 Else
+                    If finding.Rule Is Nothing OrElse finding.Rule.Kind <> BendRuleKind.FlatCorrection Then verdict.IsComplete = False
                     verdict.Notes.Add(finding.Text)
                 End If
             Next

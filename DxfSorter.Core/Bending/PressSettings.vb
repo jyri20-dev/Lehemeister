@@ -127,6 +127,14 @@ Namespace Bending
             Dim settings = JsonSerializer.Deserialize(Of PressSettings)(bytes, JsonOptions)
             If settings Is Nothing Then Throw New InvalidDataException("Painutuspinkide seadistus on tühi.")
             settings.Validate()
+            For Each profile In settings.Machines
+                If profile.WorkingLengthMm.HasValue Then Continue For
+                If PressBrakeMachine.IsXpert150(profile.Name) Then
+                    profile.WorkingLengthMm = PressBrakeMachine.Xpert150WorkingLength
+                ElseIf String.Equals(profile.Name, PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase) Then
+                    profile.WorkingLengthMm = PressBrakeMachine.WorkingLength
+                End If
+            Next
             settings.AddMissingBuiltInRows()
             Return settings
         End Function

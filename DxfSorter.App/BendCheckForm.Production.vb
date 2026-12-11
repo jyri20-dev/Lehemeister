@@ -67,6 +67,9 @@ Partial Friend Class BendCheckForm
                     Dim pattern = TrayExportPattern(primary, cross)
                     If CheckTrayLimits(primary, cross, setup, pattern).Any(Function(check) Not check.CanBend) Then Return Nothing
                 End If
+                Dim trayToolSet = TrayTools(setup)
+                If trayToolSet Is Nothing Then Return Nothing
+                If Not BendSimulation.FindTrayOrder({primary, cross}, trayToolSet, nominalWalls:=Not HasTraySource).Feasible Then Return Nothing
                 Return False
             End If
 

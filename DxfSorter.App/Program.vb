@@ -6,6 +6,12 @@ Imports System.Drawing
 Module Program
     <STAThread>
     Public Sub Main(args As String())
+        If args.Length > 0 AndAlso args(0) = WorkspaceUpdate.ApplySwitch Then
+            WorkspaceUpdate.ApplyAndRestart(args)
+            Return
+        End If
+        Dim restarted = args.Length > 0 AndAlso args(0) = WorkspaceUpdate.RestartSwitch
+        If restarted Then WorkspaceUpdate.CleanAfterRestart(args)
         Dim cleanerSmoke = args.Length > 0 AndAlso args(0) = "--clean-smoke-test"
         Dim reportOnly = args.Length > 0 AndAlso args(0) = "--diagnostics-report"
         Dim bendSmoke = args.Length > 0 AndAlso args(0) = "--bend-smoke-test"
@@ -113,6 +119,7 @@ Module Program
                 Return
             End If
             Dim window As New MainForm() With {.SmokeMode = smoke}
+            If Not smoke AndAlso Not restarted Then AddHandler window.Shown, Async Sub(sender, e) Await window.CheckForUpdatesAsync(False)
             If smoke Then
                 If args.Length < 3 OrElse args.Length > 4 Then Throw New ArgumentException("--smoke-test sisend.dxf väljundkaust [detailide-arv]")
                 Dim expectedParts = If(args.Length = 4, Integer.Parse(args(3)), 90)
@@ -130,6 +137,7 @@ Module Program
                                          End Sub
             End If
             Application.Run(window)
+            window.PendingUpdate?.StartHelper()
         Catch ex As Exception
             If smoke Then
                 Diagnostics.Record("Käivitamise viga", ex)
@@ -299,9 +307,54 @@ Public Class MainForm
 
     Private Sub OpenHelp()
         Using dialog As New WorkspaceHelpForm()
-            dialog.ShowDialog(Me)
+            If dialog.ShowDialog(Me) <> DialogResult.Retry Then Return
         End Using
+        CheckUpdatesFromHelp()
     End Sub
+
+    Private Async Sub CheckUpdatesFromHelp()
+        Await CheckForUpdatesAsync(True)
+    End Sub
+
+    Private checkingUpdate As Boolean
+    Friend Property PendingUpdate As WorkspaceUpdate
+
+    Friend Async Function CheckForUpdatesAsync(manual As Boolean) As Task
+        If checkingUpdate Then
+            If manual Then MessageBox.Show(Me, "Uuenduste kontroll juba käib.", "Lehemeister · Uuendused")
+            Return
+        End If
+        checkingUpdate = True
+        Dim update As WorkspaceUpdate = Nothing
+        Try
+            update = Await Task.Run(AddressOf WorkspaceUpdate.Prepare)
+            If IsDisposed OrElse Disposing Then Return
+            If update Is Nothing Then
+                If manual Then MessageBox.Show(Me, "Sul on juba uusim versioon.", "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+            If busy OrElse (Not manual AndAlso (grid.Rows.Count > 0 OrElse OwnedForms.Any(Function(form) form.Visible) OrElse
+                (bendView IsNot Nothing AndAlso bendView.HasUnsavedDetail))) Then
+                If manual Then MessageBox.Show(Me, "Versioon " & update.Version & " on saadaval. Lõpeta töö ja kontrolli uuendusi uuesti.", "Lehemeister · Uuendused")
+                Return
+            End If
+            If manual AndAlso grid.Rows.Count > 0 AndAlso MessageBox.Show(Me, "Uuendamiseks tuleb programm taaskäivitada. Kas praegune töö on salvestatud?",
+                "Lehemeister · Uuendused", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+            Diagnostics.EventInfo("Uuendamine", "Paigaldan versiooni " & update.Version)
+            PendingUpdate = update
+            Close()
+            If Not IsDisposed Then PendingUpdate = Nothing
+        Catch ex As Exception
+            Diagnostics.Record("Uuenduste kontroll", ex)
+            If manual AndAlso Not IsDisposed Then
+                MessageBox.Show(Me, "Uuendust ei saanud kontrollida või ette valmistada." & Environment.NewLine & ex.Message,
+                                "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            End If
+        Finally
+            If update IsNot Nothing AndAlso PendingUpdate Is Nothing Then WorkspaceUpdate.TryDelete(update.Folder.FullName)
+            checkingUpdate = False
+        End Try
+    End Function
 
     Friend Sub SaveWorkspacePreviews(folder As String)
         Dim originalBounds = Bounds

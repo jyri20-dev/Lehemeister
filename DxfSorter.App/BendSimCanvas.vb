@@ -41,7 +41,7 @@ Friend Class BendSimCanvas
         End If
         ' Vaateaken: detail, matriits ja templi alumine osa; tala ja laud ulatuvad vajadusel pildist välja.
         Dim minX = Double.MaxValue, maxX = Double.MinValue, minY = Double.MaxValue, maxY = Double.MinValue
-        For Each p In shownFrame.Part.Concat(shownFrame.Die)
+        For Each p In shownFrame.Part.Concat(shownFrame.Die).Concat(If(shownFrame.CrossWall, Array.Empty(Of SimPoint)()))
             minX = Math.Min(minX, p.X) : maxX = Math.Max(maxX, p.X) : minY = Math.Min(minY, p.Y) : maxY = Math.Max(maxY, p.Y)
         Next
         Dim punchLow = shownFrame.Punch.Min(Function(p) p.Y), punchHigh = shownFrame.Punch.Max(Function(p) p.Y)
@@ -72,6 +72,11 @@ Friend Class BendSimCanvas
             Else
                 Dim stopAt = map(New SimPoint(shownFrame.GaugeDistance, 0))
                 g.FillRectangle(gaugeBrush, stopAt.X, stopAt.Y - CSng(Math.Max(10, 14 * zoom)), CSng(Math.Max(6, 8 * zoom)), CSng(Math.Max(12, 18 * zoom)))
+            End If
+            If shownFrame.CrossWall IsNot Nothing Then
+                Using wall As New SolidBrush(Color.FromArgb(95, partBrush.Color))
+                    FillShape(g, shownFrame.CrossWall, map, wall, partPen)
+                End Using
             End If
             FillShape(g, shownFrame.Part, map, partBrush, partPen)
             g.DrawString(If(shownFrame.Collision AndAlso shownFrame.CollisionText.Length > 0, shownFrame.CollisionText, caption), Font, textBrush,

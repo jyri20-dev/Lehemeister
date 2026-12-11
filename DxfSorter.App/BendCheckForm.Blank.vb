@@ -105,18 +105,13 @@ Partial Friend Class BendCheckForm
     ''' <summary>Salvestab jooniselt loetud lõikekontuuri DXF-ina (kaared kaartena, avad ringidena).</summary>
     Private Sub ExportBlank()
         Try
-            Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust lõike-DXF-i jaoks", .UseDescriptionForTitle = True}
-                If lastFolder IsNot Nothing Then dialog.SelectedPath = lastFolder
-                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-                lastFolder = dialog.SelectedPath
-            End Using
-            Using operation = Diagnostics.BeginOperation("Painde kontroll: lõike-DXF", "Kaust=" & lastFolder)
-                Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), "loige", nameBox.Text)
-                Dim written = loadedBlank.WriteCutDxf(lastFolder, baseName)
+            Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), "loige", nameBox.Text)
+            Dim written = AskDxfTarget(DxfSorter.Drawing.CleanName(baseName) & "_loige.dxf")
+            If written Is Nothing Then Return
+            Using operation = Diagnostics.BeginOperation("Pinnalaotus: lõike-DXF", "Fail=" & written)
+                SaveDxfTo(written, Function(folder) loadedBlank.WriteCutDxf(folder, baseName))
                 operation.Complete("Fail=" & written & Environment.NewLine & "Liik=lõikekontuur jooniselt" & Environment.NewLine & loadedBlank.Describe())
-                lastExport = written
-                exportInfo.Text = "Salvestatud: " & written
-                openFolderButton.Visible = True
+                ShowSavedDxf(written)
             End Using
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Lõike-DXF-i salvestamine", ex, lastFolder)

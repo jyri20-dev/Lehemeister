@@ -474,16 +474,13 @@ Partial Friend Class BendCheckForm
         Dim blank = If(lastFlatBlank, loadedBlank)
         If blank Is Nothing Then Return
         Try
-            Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust lõike-DXF-i jaoks", .UseDescriptionForTitle = True}
-                If lastFolder IsNot Nothing Then dialog.SelectedPath = lastFolder
-                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-                lastFolder = dialog.SelectedPath
-            End Using
-            Using operation = Diagnostics.BeginOperation("Pinnalaotus: lõike-DXF", "Kaust=" & lastFolder)
-                Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), "loige", nameBox.Text)
-                Dim written = blank.WriteCutDxf(lastFolder, baseName)
+            Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), "loige", nameBox.Text)
+            Dim written = AskDxfTarget(DxfSorter.Drawing.CleanName(baseName) & "_loige.dxf")
+            If written Is Nothing Then Return
+            Using operation = Diagnostics.BeginOperation("Pinnalaotus: lõike-DXF", "Fail=" & written)
+                SaveDxfTo(written, Function(folder) blank.WriteCutDxf(folder, baseName))
                 operation.Complete("Fail=" & written & Environment.NewLine & blank.Describe())
-                MessageBox.Show(Me, "Salvestatud: " & written, "Lõike-DXF", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                ShowSavedDxf(written)
             End Using
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Lõike-DXF-i salvestamine", ex, lastFolder)

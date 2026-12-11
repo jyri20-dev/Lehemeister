@@ -69,6 +69,7 @@ Module Program
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(args(2))
         End If
         Console.WriteLine("Culture: " & CultureInfo.CurrentCulture.Name)
+        SharedReleaseRegression.Run()
         Regression.Run()
         PositionRegression.Run()
         InputRegression.Run()

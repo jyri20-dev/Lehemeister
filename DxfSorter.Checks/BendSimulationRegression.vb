@@ -21,6 +21,7 @@ Friend Module BendSimulationRegression
         Placement()
         SimpleProfiles()
         DeepChannel()
+        TrayWalls()
         FlipAndHat()
         Rules()
         PunchContourData()
@@ -47,6 +48,25 @@ Friend Module BendSimulationRegression
     Private Function Tools(punchName As String, Optional dieName As String = "V16-30") As BendToolSet
         Return library.ToolSet(dieName, punchName)
     End Function
+
+    Private Sub TrayWalls()
+        Dim die = "V32-30", punch = "P12SR-110-R10"
+        Dim toolSet = Tools(punch, die)
+        Dim sections = Function(height As Double) New FlatResult() {
+            Make({height, 190, height}, {True, True}, punch, dieName:=die),
+            Make({height, 170, height}, {True, True}, punch, dieName:=die)}
+        Dim shallow = BendSimulation.FindTrayOrder(sections(36), toolSet, nominalWalls:=True)
+        Expect(shallow.Feasible AndAlso shallow.Order.Distinct().Count() = 4, "madalal karbil peab olema nelja paindega järjekord")
+        Dim deep = sections(147)
+        Dim blocked = BendSimulation.FindTrayOrder(deep, toolSet, nominalWalls:=True)
+        Expect(Not blocked.Feasible AndAlso Not BendSimulation.RestsOnAssumptions(blocked) AndAlso blocked.Failures(0).CrossWall >= 0,
+               "kõrge karbi ristuv külg peab kasutatud tööriistadega ülemise tala vastu minema")
+        Dim obstacle = blocked.Failures(0)
+        Dim frame = BendSimulation.TrayFrame(deep, toolSet, blocked.Order, obstacle.BendIndex, obstacle.Angle, obstacle.Turned, obstacle)
+        Expect(frame.Collision AndAlso frame.CrossWall IsNot Nothing AndAlso frame.CollisionElement = SimElement.Ram, "karbi kaader peab näitama ristuvat seina ja tala")
+        Dim imported = BendSimulation.FindTrayOrder(deep, toolSet, nominalWalls:=False)
+        Expect(Not imported.Feasible AndAlso BendSimulation.RestsOnAssumptions(imported), "imporditud külje ava või sälgu korral peab ristuva külje kontroll jääma osaliseks")
+    End Sub
 
     Private Function IsClosed(points As SimPoint()) As Boolean
         Return points.Length >= 4 AndAlso points(0).X = points(points.Length - 1).X AndAlso points(0).Y = points(points.Length - 1).Y

@@ -70,38 +70,36 @@ Partial Friend Class BendCheckForm
             If profileNote <> "" Then settings.Notes.Add(profileNote)
             ' Kontroll enne kausta valikut: vigane lahtilaotus ei jäta poolikut paari.
             If Not small Then BpxExport.Split(pattern, bends)
-            Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust lõike-DXF-i ja pingi programmi jaoks", .UseDescriptionForTitle = True}
-                If lastFolder IsNot Nothing Then dialog.SelectedPath = lastFolder
-                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-                lastFolder = dialog.SelectedPath
-            End Using
-            Using operation = Diagnostics.BeginOperation("Painde kontroll: DXF + Pink", "Kaust=" & lastFolder & ", pink=" & machine)
-                Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), If(stepName = "", "painutus", stepName), nameBox.Text)
-                settings.Name = baseName
-                Dim dxf = If(fromStep, StepFlatExport.Export(pattern, lastFolder, baseName, markingsBox.Checked),
-                    FlatPatternExport.Export(current, CDbl(partWidthBox.Value), lastFolder, baseName, currentSetup.Thickness, markingsBox.Checked))
-                Dim program = Path.ChangeExtension(dxf, ".bpx")
+            Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), If(stepName = "", "painutus", stepName), nameBox.Text)
+            Dim suggested = If(fromStep, StepFlatExport.FileNameFor(baseName, pattern),
+                               FlatPatternExport.FileNameFor(baseName, currentSetup.Thickness, current.FlatLength))
+            Dim dxf = AskDxfTarget(suggested, withPress:=True)
+            If dxf Is Nothing Then Return
+            Dim program = Path.ChangeExtension(dxf, ".bpx")
+            settings.Name = Path.GetFileNameWithoutExtension(dxf)
+            Using operation = Diagnostics.BeginOperation("Painde kontroll: DXF + Pink", "Fail=" & dxf & ", pink=" & machine)
                 Dim summary As String
+                Dim staging = CreateExportStaging(dxf)
                 Try
+                    Dim stagedDxf = If(fromStep, StepFlatExport.Export(pattern, staging.FullName, baseName, markingsBox.Checked),
+                        FlatPatternExport.Export(current, CDbl(partWidthBox.Value), staging.FullName, baseName, currentSetup.Thickness, markingsBox.Checked))
+                    Dim stagedProgram = Path.ChangeExtension(stagedDxf, ".bpx")
                     If small Then
-                        BpxExport.WriteProfile(program, sides, signedAngles, length, settings)
+                        BpxExport.WriteProfile(stagedProgram, sides, signedAngles, length, settings)
                         summary = "Profiil=" & String.Join(" | ", sides.Select(Function(x) Fmt(x))) & "; nurgad " & String.Join(" | ", signedAngles.Select(Function(a) Fmt(a))) & "; pikkus " & Fmt(length)
                     Else
-                        Dim part = BpxExport.Write(program, pattern, bends, settings)
+                        Dim part = BpxExport.Write(stagedProgram, pattern, bends, settings)
                         summary = "Pinnad=" & part.Surfaces.Count.ToString() & "; painded " &
                             String.Join(" | ", part.Lines.Select(Function(l) Fmt(180 - l.Bend.Angle) & "° " & If(l.Bend.Up, "üles", "alla") & " L" & Fmt(l.Bend.Deduction)))
                     End If
-                Catch
-                    File.Delete(dxf)
-                    Throw
+                    CommitExportPair(stagedDxf, stagedProgram, dxf)
+                Finally
+                    staging.Delete(True)
                 End Try
                 operation.Complete(String.Join(Environment.NewLine, New String() {
                     "DXF=" & dxf, "Programm=" & program, "Pink=" & settings.Machine, "Materjal=" & settings.Material & " (" & currentSetup.Material.Name & ")", "Paksus=" & Fmt(settings.Thickness),
                     "Tööriistad=" & settings.UpperTool & " / " & settings.LowerTool, summary, "Hoiatused=" & String.Join(" | ", settings.Notes)}))
-                lastExport = dxf
-                dirty = False
-                exportInfo.Text = "Salvestatud · " & Path.GetFileName(dxf) & " + " & Path.GetFileName(program)
-                openFolderButton.Visible = True
+                ShowSavedDxf(dxf, program)
                 Dim notes = If(settings.Notes.Count = 0, "", Environment.NewLine & Environment.NewLine & String.Join(Environment.NewLine, settings.Notes))
                 MessageBox.Show(Me, "Salvestatud:" & Environment.NewLine & Path.GetFileName(dxf) & Environment.NewLine & Path.GetFileName(program) & Environment.NewLine & Environment.NewLine &
                     machine & ": " & settings.Material & ", " & settings.UpperTool.Trim() & " / " & settings.LowerTool.Trim() & "." & Environment.NewLine &

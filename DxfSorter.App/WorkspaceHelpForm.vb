@@ -29,10 +29,11 @@ Friend NotInheritable Class WorkspaceHelpForm
                    FeedbackAddress & Environment.NewLine & "Nupp avab mustandi sinu meiliprogrammis.")
 
         Dim actions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right}
+        Dim updateButton As New Button With {.Text = "Kontrolli uuendusi", .AutoSize = True, .DialogResult = DialogResult.Retry}
         Dim feedbackButton As New Button With {.Text = "Saada soovitus…", .AutoSize = True, .Tag = "primary"}
         Dim closeButton As New Button With {.Text = "Sulge", .AutoSize = True, .DialogResult = DialogResult.Cancel}
         AddHandler feedbackButton.Click, Sub() OpenFeedbackDraft()
-        actions.Controls.AddRange({feedbackButton, closeButton})
+        actions.Controls.AddRange({updateButton, feedbackButton, closeButton})
         layout.Controls.Add(actions)
         Controls.Add(layout)
         AutoSize = True

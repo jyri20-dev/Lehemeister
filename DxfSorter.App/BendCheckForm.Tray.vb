@@ -135,7 +135,7 @@ Partial Friend Class BendCheckForm
         canvas3D.Display(BendGeometry.BuildTrayMesh(primary, cross))
         flatCanvas.Display(Nothing, 0)
         FillProtocol(New List(Of BendProtocolRow))
-        ClearSimulation("Karbi painutusjärjekorda ja nurkade kokkupõrget siin ei kontrollita.")
+        ClearSimulation("")
         machineLabel.Text = ""
         detailLabel.Text = "PL1 ja PL2 on karbi kahe ristlõike pinnalaotused."
         warningLabel.Text = String.Join(Environment.NewLine, primary.Warnings.Concat(cross.Warnings).Distinct().Select(Function(note) "⚠ " & note))
@@ -169,17 +169,73 @@ Partial Friend Class BendCheckForm
         Dim findings = problems.Select(Function(problem) "✖ " & problem).
             Concat(checks.SelectMany(Function(check) check.Notes).Distinct().Select(Function(note) "⚠ " & note))
         warningLabel.Text = String.Join(Environment.NewLine, findings.Append(warningLabel.Text).Where(Function(line) line <> ""))
+        RunTraySimulation(setup)
         ShowSummary(setup, flatText, problems.Count = 0, problems, False)
         If pairedSource IsNot Nothing Then
             Dim radii = trayResults.SelectMany(Function(section) section.BendRadii).Select(AddressOf Fmt).Distinct()
             summaryTools.Text &= Environment.NewLine & "PDF-i R " & Fmt(PairedTargetRadius()) & " mm · tööriistade R " & String.Join(" / ", radii) & " mm" &
                 If(pairedAutoTools.Length > 0 AndAlso pairedAutoTools = ToolsKey(), " · tööriistad valiti automaatselt", "")
         End If
-        simLabel.Visible = False
         ShowTrayFlat()
         HighlightCurrent()
         exportButton.Enabled = trayPattern IsNot Nothing
         UpdateDetailsToggle()
+    End Sub
+
+    Private Function TrayTools(setup As BendSetup) As BendToolSet
+        If Not PressBrakeMachine.SupportsSimulation(setup.Machine) Then Return Nothing
+        If toolContours Is Nothing Then toolContours = BendTools.LoadDefault(userFolder)
+        If toolContours.FindDie(setup.Die.Name) Is Nothing OrElse toolContours.FindPunch(setup.Punch.Name) Is Nothing Then Return Nothing
+        Try
+            Return toolContours.ToolSet(setup.Die, setup.Punch)
+        Catch ex As ArgumentException
+            Return Nothing
+        End Try
+    End Function
+
+    Private Sub RunTraySimulation(setup As BendSetup)
+        simTools = TrayTools(setup)
+        If simTools Is Nothing Then
+            ClearSimulation("Karbi simulatsiooniks puudub selle pingi või tööriistade kokkupõrkemudel.")
+            Return
+        End If
+        simPlan = BendSimulation.FindTrayOrder(trayResults, simTools, nominalWalls:=Not HasTraySource)
+        If simPlan.Feasible Then
+            simNote = If(simPlan.Steps.Count = 0, "Karbil ei ole paindeid.", "Ristlõike kontroll läbitud. Karbi nurgad ja tööriistasegmendid kontrolli pingis.")
+            simLabel.Text = String.Join(" → ", simPlan.Order.Select(AddressOf BendSimulation.TrayBendName))
+            simLabel.ForeColor = Color.SaddleBrown
+            simIndex = Math.Max(0, simPlan.Steps.Count - 1)
+        Else
+            simNote = simPlan.Message
+            simState = If(BendSimulation.RestsOnAssumptions(simPlan), SimulationState.NotRun, SimulationState.Infeasible)
+            simLabel.Text = simNote
+            simLabel.ForeColor = If(simState = SimulationState.Infeasible, Color.Firebrick, Color.SaddleBrown)
+            simIndex = simPlan.Steps.Count
+        End If
+        simFraction = 1
+        DrawTraySimulation()
+    End Sub
+
+    Private Sub DrawTraySimulation()
+        If simPlan Is Nothing OrElse simTools Is Nothing Then Return
+        If simIndex >= simPlan.Steps.Count AndAlso simPlan.Failures.Count > 0 Then
+            Dim failure = simPlan.Failures(0)
+            Dim angle = If(failure.Kind = SimFailureKind.Collision, failure.Angle, 0)
+            Dim view = BendSimulation.TrayFrame(trayResults, simTools, simPlan.Order, failure.BendIndex, angle, failure.Turned, failure)
+            simCanvas.Display(view, failure.Text)
+            If currentView = "sim" Then ShowBendSelection(failure.BendIndex)
+        ElseIf simPlan.Steps.Count > 0 Then
+            Dim index = Math.Clamp(simIndex, 0, simPlan.Steps.Count - 1)
+            Dim stepInfo = simPlan.Steps(index)
+            Dim view = BendSimulation.TrayFrame(trayResults, simTools, simPlan.Order.Take(index), stepInfo.BendIndex,
+                stepInfo.Angle * simFraction, stepInfo.Turned)
+            simCanvas.Display(view, "Samm " & (index + 1).ToString() & "/" & simPlan.Steps.Count.ToString() & " · " &
+                BendSimulation.TrayBendName(stepInfo.BendIndex) & " · " & Fmt(view.Angle) & "°" & Environment.NewLine &
+                simTools.Punch.Name & " / " & simTools.Die.Name)
+            If currentView = "sim" Then ShowBendSelection(stepInfo.BendIndex)
+        Else
+            simCanvas.Display(Nothing, simNote)
+        End If
     End Sub
 
     Private Function TrayExportPattern(primary As FlatResult, cross As FlatResult) As FlatPattern

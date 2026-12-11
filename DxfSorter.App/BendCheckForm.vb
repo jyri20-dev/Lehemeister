@@ -30,7 +30,8 @@ Partial Friend Class BendCheckForm
     Private ReadOnly flangeGrid As New DataGridView With {.Width = 400, .Height = 210, .AllowUserToAddRows = False, .AllowUserToDeleteRows = False, .AllowUserToResizeRows = False, .RowHeadersVisible = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, .EditMode = DataGridViewEditMode.EditOnEnter}
     Private ReadOnly addRowButton As New Button With {.Text = "+ Lisa", .AutoSize = True, .Tag = "compact", .AccessibleName = "Lisa järgmine äär"}
     Private ReadOnly removeRowButton As New Button With {.Text = "Eemalda", .AutoSize = True, .Tag = "compact", .AccessibleName = "Eemalda viimane äär"}
-    Private ReadOnly partWidthBox As New NumericUpDown With {.Minimum = 1, .Maximum = 20000, .DecimalPlaces = 1, .Value = 100D, .Width = 100}
+    Private Const DefaultBendLength As Decimal = 100D
+    Private ReadOnly partWidthBox As New NumericUpDown With {.Minimum = 1, .Maximum = 20000, .DecimalPlaces = 1, .Value = DefaultBendLength, .Width = 100}
     Private ReadOnly nameBox As New TextBox With {.Width = 200, .Text = "painutus"}
     Private ReadOnly resultLabel As New Label With {.AutoSize = True, .Text = "—", .Margin = New Padding(0, 10, 0, 0)}
     ' Kas pink (320 t, 4100 mm) jõuab: roheline või punane rida.
@@ -173,7 +174,7 @@ Partial Friend Class BendCheckForm
 
         Dim detailCard = Card("Detail")
         Dim inputRow As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .MaximumSize = New Size(406, 0), .Margin = Padding.Empty}
-        inputRow.Controls.Add(importButton) : inputRow.Controls.Add(sketchButton) : inputRow.Controls.Add(manualButton) : inputRow.Controls.Add(flatDrawingButton)
+        inputRow.Controls.Add(importButton) : inputRow.Controls.Add(sketchButton) : inputRow.Controls.Add(manualButton) : inputRow.Controls.Add(flatDrawingButton) : inputRow.Controls.Add(clearDetailButton)
         detailCard.Controls.Add(inputRow)
         detailCard.Controls.Add(importHint)
         detailCard.Controls.Add(stepLabel)
@@ -487,6 +488,7 @@ Partial Friend Class BendCheckForm
                                            SetInputMode("sketch")
                                            If wasTray Then Schedule()
                                        End Sub
+        AddHandler clearDetailButton.Click, Sub() ClearDetail()
         AddHandler openFolderButton.Click, Sub() OpenExportFolder()
         AddHandler importButton.Click, Sub() OpenDrawing()
         AddHandler flatDrawingButton.Click, Sub() OpenFlatDrawing()
@@ -509,7 +511,7 @@ Partial Friend Class BendCheckForm
                                                         If stepModel IsNot Nothing AndAlso Not stepIsProfile AndAlso protocolGrid.CurrentCell IsNot Nothing Then ShowBendSelection(protocolGrid.CurrentCell.RowIndex)
                                                     End Sub
         AddHandler FormClosing, Sub(sender, e)
-                                    If e.CloseReason = CloseReason.UserClosing AndAlso Not ConfirmDiscard("Kas sulgen akna?") Then e.Cancel = True
+                                    If e.CloseReason = CloseReason.UserClosing AndAlso Not ConfirmDiscard("Kas sulgen akna?", includeSketch:=True) Then e.Cancel = True
                                 End Sub
         AddHandler FormClosed, Sub() SaveWindowSettings()
         ApplyWindowSettings()
@@ -648,7 +650,7 @@ Partial Friend Class BendCheckForm
         checkButton.Enabled = Not isPdfLayout
         view3dButton.Enabled = Not isPdfLayout
         viewSideButton.Enabled = Not isPdfLayout
-        viewSimButton.Enabled = Not isTray AndAlso Not isPdfLayout
+        viewSimButton.Enabled = Not isPdfLayout
         viewProtocolButton.Enabled = Not isTray AndAlso Not isPdfLayout
         labelsBox.Enabled = Not isTray
         MarkActive(trayButton, isTray AndAlso Not HasTraySource)
@@ -1321,7 +1323,7 @@ Partial Friend Class BendCheckForm
 
     ' Tagasi Lehemeistri töölauale; salvestamata mõõdud küsitakse üle nagu akna sulgemisel.
     Private Sub GoBack()
-        If Not ConfirmDiscard("Kas lähen tagasi?") Then Return
+        If Not ConfirmDiscard("Kas lähen tagasi?", includeSketch:=True) Then Return
         ' Põhiakna sees seda vormi ei suleta (FormClosed ei tule): pink, kaust ja vaated salvestatakse siin.
         SaveWindowSettings()
         RaiseEvent BackRequested(Me, EventArgs.Empty)
@@ -1329,7 +1331,7 @@ Partial Friend Class BendCheckForm
 
     ' Põhiaken küsib enne programmi sulgemist, kas salvestamata mõõdud võib ära visata; nõusoleku korral salvestatakse seaded.
     Public Function ConfirmClose() As Boolean
-        If Not ConfirmDiscard("Kas sulgen programmi?") Then Return False
+        If Not ConfirmDiscard("Kas sulgen programmi?", includeSketch:=True) Then Return False
         If embedded Then SaveWindowSettings()
         Return True
     End Function
@@ -1500,9 +1502,10 @@ Partial Friend Class BendCheckForm
         If radiusNote.Visible AndAlso radiusNoteTools.Length > 0 AndAlso (Not available OrElse radiusNoteTools <> ToolsKey()) Then radiusNote.Visible = False
     End Sub
 
-    Private Function ConfirmDiscard(question As String) As Boolean
-        If Not dirty OrElse smokeRunning Then Return True
-        Return MessageBox.Show(Me, "Tabelis on käsitsi sisestatud mõõdud, mida ei ole DXF-ina salvestatud ega kinnitatud." & Environment.NewLine & question, "Painde kontroll", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes
+    Private Function ConfirmDiscard(question As String, Optional includeSketch As Boolean = False) As Boolean
+        If Not (dirty OrElse (includeSketch AndAlso HasUnsavedDetail)) OrElse smokeRunning Then Return True
+        Return MessageBox.Show(Me, "Praegusel detailil on salvestamata muudatusi." & Environment.NewLine & question,
+                               "Painde kontroll", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes
     End Function
 
     ' Akna asukoht, suurus, vaate valikud ja viimane töökaust jäetakse järgmiseks korraks meelde.
@@ -1592,7 +1595,7 @@ Partial Friend Class BendCheckForm
             Case ".dwg"
                 ' DWG-s võib olla lahtilaotus (lõikekontuur) või joonisleht külgvaatega.
                 Dim blankProblem As String = Nothing
-                If TryLoadBlank(fileName, blankProblem) Then Return
+                If TryLoadBlank(fileName, blankProblem, preferSideProfile:=True) Then Return
                 Diagnostics.EventInfo("Painde kontroll: DWG ei ole lahtilaotus, proovin külgvaadet", blankProblem, fileName)
                 LoadSideDrawing(fileName, blankProblem)
             Case ".dxf"
@@ -1603,7 +1606,7 @@ Partial Friend Class BendCheckForm
                     Diagnostics.EventInfo("Painde kontroll: DXF ei ole pinnalaotus, proovin lõikekontuuri", ex.Message, fileName)
                     ' Paindejoonteta laotus (CAD-i lehtmetalli eksport): loeme kontuuri ja avad.
                     Dim blankProblem As String = Nothing
-                    If TryLoadBlank(fileName, blankProblem) Then Return
+                    If TryLoadBlank(fileName, blankProblem, preferSideProfile:=True) Then Return
                     Diagnostics.EventInfo("Painde kontroll: DXF ei ole lahtilaotus, proovin külgvaadet", blankProblem, fileName)
                     LoadSideDrawing(fileName, ex.Message & Environment.NewLine & blankProblem)
                     Return
@@ -1921,6 +1924,7 @@ Partial Friend Class BendCheckForm
             CheckSideDxfImport(problems)
             If Not String.IsNullOrEmpty(pdfSamples) Then CheckPdfBendImport(pdfSamples, problems)
             CheckAlternativeSmoke(problems)
+            CheckSaveAndClear(problems)
         Catch ex As Exception
             problems.Add("Joonise import: " & ex.Message)
         End Try
@@ -2343,8 +2347,12 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub DrawSimulation()
-        If simPlan Is Nothing OrElse simTools Is Nothing OrElse current Is Nothing Then Return
         Try
+            If inputMode = "tray" Then
+                DrawTraySimulation()
+                Return
+            End If
+            If simPlan Is Nothing OrElse simTools Is Nothing OrElse current Is Nothing Then Return
             Dim total = simPlan.Steps.Count
             If simIndex >= total AndAlso simPlan.Failures.Count > 0 Then
                 ' Teostamatu: näita esimest paindet, mida teha ei saa, kokkupõrke nurga juures.
@@ -2539,31 +2547,26 @@ Partial Friend Class BendCheckForm
             useContour = choice.Value
         End If
         Try
-            Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust lahtilaotuse DXF-i jaoks", .UseDescriptionForTitle = True}
-                If lastFolder IsNot Nothing Then dialog.SelectedPath = lastFolder
-                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-                lastFolder = dialog.SelectedPath
-            End Using
-            Using operation = Diagnostics.BeginOperation("Painde kontroll: DXF", "Kaust=" & lastFolder)
-                Dim includeMarkings = markingsBox.Checked
-                Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), If(stepName = "", "painutus", stepName), nameBox.Text)
-                Dim written As String
+            Dim includeMarkings = markingsBox.Checked
+            Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), If(stepName = "", "painutus", stepName), nameBox.Text)
+            Dim suggested = If(useContour, StepFlatExport.FileNameFor(baseName, contour),
+                               FlatPatternExport.FileNameFor(baseName, currentSetup.Thickness, current.FlatLength))
+            Dim written = AskDxfTarget(suggested)
+            If written Is Nothing Then Return
+            Using operation = Diagnostics.BeginOperation("Painde kontroll: DXF", "Fail=" & written)
                 If useContour Then
-                    written = If(trayDrawing IsNot Nothing, trayDrawing.Export(lastFolder, baseName, includeMarkings),
-                        StepFlatExport.Export(contour, lastFolder, baseName, includeMarkings))
+                    SaveDxfTo(written, Function(folder) If(trayDrawing IsNot Nothing, trayDrawing.Export(folder, baseName, includeMarkings),
+                        StepFlatExport.Export(contour, folder, baseName, includeMarkings)))
                     operation.Complete("Fail=" & written & Environment.NewLine & "Liik=" & If(isTray, "Karbi kontuur", If(pdfLayout IsNot Nothing, "PDF-laotus", "STEP-i tegelik kontuur")) &
                         Environment.NewLine & "Painded=" & contour.BendLines.Count.ToString() & Environment.NewLine & "Mõõt=" & Fmt(contour.Width) & "x" & Fmt(contour.Height))
                 Else
-                    written = FlatPatternExport.Export(current, CDbl(partWidthBox.Value), lastFolder, baseName, currentSetup.Thickness, includeMarkings)
+                    SaveDxfTo(written, Function(folder) FlatPatternExport.Export(current, CDbl(partWidthBox.Value), folder, baseName, currentSetup.Thickness, includeMarkings))
                     operation.Complete(String.Join(Environment.NewLine, New String() {
                         "Fail=" & written, "Liik=ristkülik mõõtudest", "Materjal=" & currentSetup.Material.Name, "Paksus=" & Fmt(currentSetup.Thickness), "Matriits=" & currentSetup.Die.Name, "Tempel=" & currentSetup.Punch.Name,
                         "Välismõõdud=" & String.Join("+", current.OuterSegments.Select(AddressOf Fmt)), "Pinnalaotus=" & Fmt(current.FlatLength),
                         "Painded=" & String.Join(" | ", current.Bends.Select(Function(b) Fmt(b.BendAngle) & "° " & Fmt(b.Deduction) & " (" & BendCalculator.SourceText(b.Source) & ")"))}))
                 End If
-                lastExport = written
-                dirty = False
-                exportInfo.Text = "Salvestatud · " & Path.GetFileName(written)
-                openFolderButton.Visible = True
+                ShowSavedDxf(written)
             End Using
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Lahtilaotuse DXF-i salvestamine", ex, lastFolder)

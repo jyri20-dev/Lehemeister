@@ -465,6 +465,8 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 - **Help** avab kasutusabi, näitab programmi autorit Jüri Vahterit ja võimaldab meiliprogrammis koostada muudatusettepaneku. Sama akna avab klahv **F1**.
 - Painutuse tööriistariba ja alumine kokkuvõte jätavad rohkem ruumi 3D-vaatele ning laotusele. PL, kontrolli olek ja selle põhjus on eri ridadel. **Kontrolli** ja **Salvesta DXF** on kõrvuti.
 - **Kontroll osaline** tähendab, et mõni pingi piir või kokkupõrge vajab veel kontrollimist. See kehtib ka siis, kui simulatsioon leiab järjekorra templi kontuuriga, mille raadius erineb valitud templi andmetest. **Rakenda soovitatud paar** vahetab matriitsi ja templi ning arvutab tulemuse uuesti.
+- **Karp → Simulatsioon** näitab mõlema suuna painutusjärjekorda ja takistuse korral kaadrit templi, matriitsi ning talaga. Karbimallis võib juba painutatud ristuv külg teiste painete tegemise blokeerida, kui see jõuab ülemise tala teljele. Imporditud karbi nurgavabastused ja tööriistasegmendid vajavad pingi kontrolli.
+- **Salvesta DXF…** ja **DXF + Pink…** lasevad määrata faili nime ja asukoha. Pingi programm saab sama nime laiendiga `.bpx`. **Puhasta** vabastab vaate uue detaili jaoks ja jätab valitud materjali, pingi ning tööriistad alles.
 
 ## Versioon 1.12.12: Tööülesanded akna päises
 
@@ -551,3 +553,15 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 - Siseraadius on arvutuslik (matriitsi ja templi järgi), sama kõigil painetel.
 - **Oletuslik takistus ei ole enam punane keeld:** kui simulatsioon peatub ainult tagapiirde ulatuse (600 mm) või tala/laua laiuse (100 mm) taga, mis on pingilt mõõtmata oletused, on olek „Kontroll läbitud, simulatsioonita“ koos selgitusega. Päris kokkupõrge templi või matriitsiga ja liiga lühike äär jäävad keeluks. (Logidest: selliseid valekeelde oli 30.11 mitu.)
 - **Mõõdu muutmine ja lukustamine vaates:** klõps mõõdusildil avab väikese akna. Linnuke „Lukus“ tähendab, et selle mõõdu muutmine kirjutab uue väärtuse tabelisse ja kontuur arvutatakse ümber; lukus mõõt jääb vaates alati nähtavale märkega „(lukus)“. Lukustamata mõõt on ainult vaatamiseks.
+
+### Windowsi rakenduse uuendamine serverist
+
+Esimesel korral kopeeri uuendajat sisaldav Lehemeistri Windowsi pakett igasse arvutisse kohalikku kausta, kuhu kasutaja saab kirjutada. Edaspidi kontrollib programm käivitamisel serverit taustal. Käsitsi kontrollimiseks vali **Help → Kontrolli uuendusi**. Kui serveris on värskem versioon, laaditakse alla ainult puuduvad või muutunud pakifailid. Alles pärast allalaaditud failide räsikontrolli käivitub paigaldus ja programm avatakse uuesti. Võrguühenduse puudumisel saab kohalikku versiooni edasi kasutada. `Logi` kaust, kohalikud seaded ja pakivälised failid jäävad alles.
+
+Avaldamiseks suurenda `DxfSorter.App/DxfSorter.App.vbproj` versiooni ja käivita `Build-Exe.cmd`. Anna saadud Windowsi paketi kaust avaldamisskriptile.
+
+```powershell
+.\Publish-SharedUpdate.ps1 -BuildDirectory '.\artifacts\Windows-1.12.15'
+```
+
+Skript avaldab paketi vaikimisi `\\192.168.0.6\MONITOR Client Setup\Programmid\Lehemeister\`. Vanemad pakid on serveri `versioonid`-kaustas. Määra serveris kirjutusõigus ainult uuenduste avaldajatele ja teistele töötajatele lugemisõigus. Programm kasutab paketi allikana seda jagatud kausta.

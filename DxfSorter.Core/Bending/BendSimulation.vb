@@ -61,6 +61,7 @@ Namespace Bending
         Public Property UsesTableSpringBack As Boolean
         ' Eestikeelne põhjus operaatorile; "" kui korras.
         Public Property Text As String = ""
+        Public Property CrossWall As Integer = -1
     End Class
 
     Public Class SimStep
@@ -86,6 +87,7 @@ Namespace Bending
         Public Property Element As SimElement
         Public Property Angle As Double
         Public Property Text As String = ""
+        Public Property CrossWall As Integer = -1
     End Class
 
     Public Class SimulationResult
@@ -104,6 +106,7 @@ Namespace Bending
     ' Üks kaader joonistamiseks: suletud murdjooned masina teljestikus.
     Public Class SimulationFrame
         Public Property Part As SimPoint()
+        Public Property CrossWall As SimPoint()
         Public Property Punch As SimPoint()
         Public Property Die As SimPoint()
         Public Property Ram As SimPoint()
@@ -119,7 +122,7 @@ Namespace Bending
         Public Property CollisionText As String = ""
     End Class
 
-    Public Module BendSimulation
+    Partial Public Module BendSimulation
         Public Const OverbendDegrees As Double = 3
         ' Varu templi nurgast (°), kuni milleni ülepainutust simuleeritakse.
         Public Const ToolAngleMargin As Double = 3
@@ -304,7 +307,7 @@ Namespace Bending
             Return target
         End Function
 
-        Private Function DoneMask(result As FlatResult, doneBends As IEnumerable(Of Integer)) As Integer
+         Private Function DoneMask(result As FlatResult, doneBends As IEnumerable(Of Integer)) As Integer
             Dim mask = 0
             If doneBends Is Nothing Then Return mask
             For Each b In doneBends

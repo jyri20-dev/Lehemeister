@@ -1,0 +1,130 @@
+Imports System.Diagnostics
+Imports System.IO
+Imports System.Text.Json
+Imports System.Windows.Forms
+Imports DxfSorter
+
+Friend NotInheritable Class WorkspaceUpdate
+    Public Const ApplySwitch As String = "--apply-shared-update"
+    Public Const RestartSwitch As String = "--after-shared-update"
+    Private Const Share As String = "\\192.168.0.6\MONITOR Client Setup\Programmid\Lehemeister"
+    Private Const StagePrefix As String = "lehemeister-update-"
+    Private Const HelperName As String = "updater.exe"
+    Private Const PayloadName As String = "failid"
+
+    Public ReadOnly Version As String
+    Public ReadOnly Folder As DirectoryInfo
+
+    Private Sub New(version As String, folder As DirectoryInfo)
+        Me.Version = version
+        Me.Folder = folder
+    End Sub
+
+    Public Shared Function Prepare() As WorkspaceUpdate
+        Dim executable = Environment.ProcessPath
+        Dim installation = AppContext.BaseDirectory
+        If Not Path.GetFileName(executable).Equals(SharedRelease.ExecutableName, StringComparison.OrdinalIgnoreCase) OrElse
+            Not String.IsNullOrEmpty(GetType(WorkspaceUpdate).Assembly.Location) OrElse installation.StartsWith("\\", StringComparison.Ordinal) Then
+            Throw New InvalidOperationException("Uuendamiseks käivita Lehemeister oma arvutisse kopeeritud EXE-failist.")
+        End If
+        Dim release = SharedRelease.Read(Path.Combine(Share, SharedRelease.ManifestName))
+        If Not release.IsNewerThan(GetType(WorkspaceUpdate).Assembly.GetName().Version) Then Return Nothing
+        Dim folder = Directory.CreateTempSubdirectory(StagePrefix)
+        Try
+            Dim payload = Path.Combine(folder.FullName, PayloadName)
+            Dim changed = release.Stage(Path.Combine(Share, "versioonid", release.Version), installation, payload)
+            Dim stagedExe = Path.Combine(payload, SharedRelease.ExecutableName)
+            If Not File.Exists(stagedExe) Then Throw New InvalidDataException("Uuema versiooni EXE-fail puudub.")
+            Dim versionInfo = FileVersionInfo.GetVersionInfo(stagedExe)
+            Dim actual = New Version(versionInfo.FileMajorPart, versionInfo.FileMinorPart, versionInfo.FileBuildPart, versionInfo.FilePrivatePart)
+            Dim expected = VersionNumber(release.Version)
+            If actual <> expected Then Throw New InvalidDataException("EXE versioon " & actual.ToString() & " ei klapi avaldatud versiooniga " & expected.ToString() & ".")
+            File.WriteAllText(Path.Combine(folder.FullName, SharedRelease.ManifestName),
+                              JsonSerializer.Serialize(New SharedRelease With {.Version = release.Version, .Files = changed}))
+            File.Copy(executable, Path.Combine(folder.FullName, HelperName))
+            Return New WorkspaceUpdate(release.Version, folder)
+        Catch
+            TryDelete(folder.FullName)
+            Throw
+        End Try
+    End Function
+
+    Private Shared Function VersionNumber(text As String) As Version
+        Dim value = System.Version.Parse(text)
+        Return New Version(value.Major, value.Minor, Math.Max(0, value.Build), Math.Max(0, value.Revision))
+    End Function
+
+    Public Sub StartHelper()
+        Dim start As New ProcessStartInfo(Path.Combine(Folder.FullName, HelperName)) With {.UseShellExecute = False}
+        start.ArgumentList.Add(ApplySwitch)
+        start.ArgumentList.Add(Environment.ProcessId.ToString(Globalization.CultureInfo.InvariantCulture))
+        start.ArgumentList.Add(AppContext.BaseDirectory)
+        Using worker = Process.Start(start)
+            If worker Is Nothing Then Throw New IOException("Uuendajat ei saanud käivitada.")
+        End Using
+    End Sub
+
+    Public Shared Sub ApplyAndRestart(args As String())
+        Dim folder = AppContext.BaseDirectory
+        If args.Length <> 3 OrElse Not IsUpdateFolder(folder) OrElse
+            Not String.Equals(Path.GetFileName(Environment.ProcessPath), HelperName, StringComparison.OrdinalIgnoreCase) Then Return
+        Dim installation = args(2)
+        Dim executable = Path.Combine(installation, SharedRelease.ExecutableName)
+        Try
+            If Not WaitForExit(args(1), 30000) Then Throw New IOException("Sulge Lehemeistri teised aknad ja proovi uuesti.")
+            Dim release = SharedRelease.Read(Path.Combine(folder, SharedRelease.ManifestName))
+            ' Kaks korraga käivitatud uuendajat ei tohi sama installatsiooni muuta.
+            Dim lockPath = Path.Combine(installation, ".lehemeister-update.lock")
+            Using installationLock As New FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose)
+                Dim info = FileVersionInfo.GetVersionInfo(executable)
+                Dim installed = New Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart)
+                If release.IsNewerThan(installed) Then SharedRelease.Apply(installation, Path.Combine(folder, PayloadName), release.Files)
+            End Using
+        Catch ex As Exception
+            MessageBox.Show("Lehemeistri uuendamine ebaõnnestus." & Environment.NewLine & ex.Message,
+                            "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+        Try
+            Dim restart As New ProcessStartInfo(executable) With {.UseShellExecute = False, .WorkingDirectory = installation}
+            restart.ArgumentList.Add(RestartSwitch)
+            restart.ArgumentList.Add(Environment.ProcessId.ToString(Globalization.CultureInfo.InvariantCulture))
+            restart.ArgumentList.Add(folder)
+            Using worker = Process.Start(restart)
+            End Using
+        Catch ex As Exception
+            MessageBox.Show("Lehemeistrit ei saanud uuesti käivitada." & Environment.NewLine & ex.Message,
+                            "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+
+    Public Shared Sub CleanAfterRestart(args As String())
+        If args.Length <> 3 OrElse Not IsUpdateFolder(args(2)) Then Return
+        If WaitForExit(args(1), 5000) Then TryDelete(args(2))
+    End Sub
+
+    Private Shared Function WaitForExit(rawPid As String, milliseconds As Integer) As Boolean
+        Dim pid As Integer
+        If Not Integer.TryParse(rawPid, pid) OrElse pid <= 0 OrElse pid = Environment.ProcessId Then Return False
+        Try
+            Using previous = Process.GetProcessById(pid)
+                Return previous.WaitForExit(milliseconds)
+            End Using
+        Catch ex As ArgumentException
+            Return True
+        End Try
+    End Function
+
+    Private Shared Function IsUpdateFolder(folder As String) As Boolean
+        Dim fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder))
+        Return String.Equals(Path.GetDirectoryName(fullPath), Path.TrimEndingDirectorySeparator(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase) AndAlso
+            Path.GetFileName(fullPath).StartsWith(StagePrefix, StringComparison.Ordinal)
+    End Function
+
+    Public Shared Sub TryDelete(folder As String)
+        Try
+            Directory.Delete(folder, True)
+        Catch ex As IOException
+        Catch ex As UnauthorizedAccessException
+        End Try
+    End Sub
+End Class

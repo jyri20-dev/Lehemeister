@@ -20,6 +20,7 @@ Friend Module GeometrySourceRegression
             FilledShape()
             PngReader()
             VectorPdf()
+            MeasuredProductionPdf()
             ScannedPdf()
             BendPdf()
             PairedTrayPdf()
@@ -326,6 +327,33 @@ Friend Module GeometrySourceRegression
         drawing.SaveDxf(dxf)
         Dim d As New DxfSorter.Drawing(dxf)
         Expect(d.Mode = DxfSorter.DrawingMode.Unlabelled AndAlso d.Parts.Count = 1 AndAlso d.Parts(0).EntityCount = 2 AndAlso d.Parts(0).Thickness = "3", "PDF DXF eraldajas: plaat ringauguga, s3: " & d.Parts.Count)
+    End Sub
+
+    Private Sub MeasuredProductionPdf()
+        Dim content As String() = {
+            "0 0 0 RG 100 275 155.9055 85.0394 re S 100 407 155.9055 5.6693 re S",
+            "0 0 1 RG 100 261 m 255.9055 261 l S 269 275 m 269 360.0394 l S",
+            "BT /F1 8 Tf 170 266 Td (110) Tj ET",
+            "BT /F1 8 Tf 0 1 -1 0 275 313 Tm (60) Tj ET"}
+        Dim title As String() = {
+            "BT /F1 8 Tf 310 140 Td (Thickness) Tj ET",
+            "BT /F1 8 Tf 370 140 Td (Material) Tj ET",
+            "BT /F1 8 Tf 340 126 Td (Test.psm) Tj ET",
+            "BT /F1 8 Tf 310 112 Td (4 mm) Tj ET",
+            "BT /F1 8 Tf 370 112 Td (S235JR) Tj ET"}
+        Dim path = System.IO.Path.Combine(folder, "moodistatud-plaat.pdf")
+        File.WriteAllBytes(path, MakePdf(String.Join(vbLf, title.Concat(content)), Nothing))
+        Dim facts As New DrawingFacts
+        Dim result = ProductionPdf.Read(path, facts)
+        Expect(result IsNot Nothing AndAlso result.Marks.Count = 0, "Mõõdistatud PDF: põhivaade ja paksust kinnitav kõrvalvaade")
+        Expect(Math.Abs(result.Blank.BoxLength - 110) < 0.02 AndAlso Math.Abs(result.Blank.BoxWidth - 60) < 0.02, "PDF-i mõõdud tuleb võtta mõõtjoontelt")
+        Expect(facts.MaterialToken = "S235JR" AndAlso facts.Thickness = 4, "PDF-i nurgatempli materjal ja paksus")
+        Dim stepPath = System.IO.Path.Combine(folder, "moodistatud-plaat.step")
+        Dim faces = BentSolidStep.Write(stepPath, "plaat", result.Blank.Contour, result.Blank.Holes, result.Marks, result.Thickness)
+        Expect(faces = 6 AndAlso File.Exists(stepPath), "Paindeta plaadi STEP peab olema suletud tahkis")
+
+        File.WriteAllBytes(path, MakePdf(String.Join(vbLf, title.Concat(content.Skip(1).Prepend("0 0 0 RG 100 275 155.9055 85.0394 re S"))), Nothing))
+        Expect(ProductionPdf.Read(path, facts) Is Nothing, "Üksik ristkülik ilma paksust kinnitava vaateta ei ole tõend plaadi kohta")
     End Sub
 
     ' Skaneeritud PDF: 200×100 px hall pilt (must raam 2 px, sees valge) lehel 100×50 mm → plaat 100×50 mm.

@@ -158,7 +158,7 @@ Namespace Bending
             If Not (thickness > 0) Then Throw New ArgumentException("Paksus peab olema suurem kui 0.", NameOf(thickness))
             Dim builder As New BentSolidStep(thickness) With {.simplifyCorners = report IsNot Nothing AndAlso report.SimplifyCorners}
             builder.ReadContour(contour)
-            builder.ReadBends(marks)
+            builder.ReadBends(marks, allowFlat:=True)
             builder.SplitAndLoop(holes, cutouts)
             builder.BuildTree()
             builder.BuildFaces()
@@ -416,8 +416,9 @@ Namespace Bending
             Return found
         End Function
 
-        Private Sub ReadBends(marks As IEnumerable(Of DrawingBendMark))
-            For Each mark In marks
+        Private Sub ReadBends(marks As IEnumerable(Of DrawingBendMark), Optional allowFlat As Boolean = False)
+            Dim source = marks.ToList()
+            For Each mark In source
                 ' Kuni 180° (kinnipressitud tagasipööre, ClosedHem); üle selle ei ole lehtmetallis võimalik.
                 If Double.IsNaN(mark.Angle) OrElse mark.Angle <= 0 OrElse mark.Angle > 180.001 Then Continue For
                 Dim dx = mark.X2 - mark.X1, dy = mark.Y2 - mark.Y1
@@ -434,7 +435,10 @@ Namespace Bending
                 bd.Sg = If(mark.Up, 1.0, -1.0)
                 bends.Add(bd)
             Next
-            If bends.Count = 0 Then Throw New InvalidOperationException("Painutatud mudeli jaoks ei ole ühtegi painet nurgaga.")
+            If bends.Count = 0 Then
+                If allowFlat AndAlso source.Count = 0 Then Return
+                Throw New InvalidOperationException("Painutatud mudeli jaoks ei ole ühtegi painet nurgaga.")
+            End If
             CutCrossingCorners()
             For Each bd In bends
                 If Not BoundaryInterval(bd, -bd.W / 2, bd.Lo0, bd.Lo1) OrElse Not BoundaryInterval(bd, bd.W / 2, bd.Hi0, bd.Hi1) Then

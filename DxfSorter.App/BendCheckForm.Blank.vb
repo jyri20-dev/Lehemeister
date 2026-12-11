@@ -1,4 +1,4 @@
-Imports System.IO
+﻿Imports System.IO
 Imports System.Linq
 Imports System.Windows.Forms
 Imports DxfSorter.Bending
@@ -58,12 +58,13 @@ Partial Friend Class BendCheckForm
     End Function
 
     ''' <summary>Näitab jooniselt loetud laotust: mõõt, avad, joonise andmed; täidab materjali, paksuse ja tööriistad.</summary>
-    Private Sub LoadBlank(fileName As String, blank As FlatBlank)
-        Dim facts = DrawingFactsFor(fileName, blank.Document)
+    Private Sub LoadBlank(fileName As String, blank As FlatBlank, Optional readFacts As DrawingFacts = Nothing,
+                          Optional plate As Boolean = False)
+        Dim facts = If(readFacts, DrawingFactsFor(fileName, blank.Document))
         Dim notes As New List(Of String)
 
         ' Materjal enne paksust: paksuse valik sõltub materjali tabelist.
-        Dim materialNote = AutoSelectMaterial(fileName, If(facts.Thickness > 0, facts.Thickness, Thickness()))
+        Dim materialNote = AutoSelectMaterial(fileName, If(facts.Thickness > 0, facts.Thickness, Thickness()), If(readFacts?.MaterialToken, Nothing))
         If materialNote <> "" Then notes.Add(materialNote)
         If facts.Thickness > 0 AndAlso Math.Abs(facts.Thickness - Thickness()) > 0.001 Then
             Dim material = SelectedMaterial()
@@ -103,8 +104,9 @@ Partial Friend Class BendCheckForm
                 "NB! Joonisel on laotus " & Fmt(facts.FlatLength) & " mm, kontuurist mõõdetud " & Fmt(blank.Length) &
                 " mm (vahe " & Fmt(gap) & " mm). Kontrolli, kas DXF on sama detaili laotus."))
         End If
-        lines.Add("Paindejooni failis ei ole: sisesta ääremõõdud ja nurgad tabelisse, siis arvutab programm mahaarvamised. " &
-                  "Lõike-DXF-i saad salvestada kohe nupuga all.")
+        lines.Add(If(plate, "Tasapinnaline plaat · paindeid pole.",
+                     "Paindejooni failis ei ole: sisesta ääremõõdud ja nurgad tabelisse, siis arvutab programm mahaarvamised. " &
+                     "Lõike-DXF-i saad salvestada kohe nupuga all."))
         lines.AddRange(notes)
         stepLabel.Text = String.Join(Environment.NewLine, lines)
 

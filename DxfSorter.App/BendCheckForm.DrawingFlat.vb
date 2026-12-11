@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Globalization
 Imports System.IO
 Imports System.Linq
@@ -125,8 +125,26 @@ Partial Friend Class BendCheckForm
         End Try
         Dim facts = DrawingFacts.FromText(pdfText)
         Dim result As ProfileDrawingResult = Nothing
+        Dim production As ProfileDrawingResult = Nothing
         Try
-            For page = 1 To Math.Min(PdfImporter.PageCount(pdf), 3)
+            production = ProductionPdf.Read(pdf, facts)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("PDF-i mõõdistatud vaated", ex.Message, pdf)
+        End Try
+        If production IsNot Nothing AndAlso production.Marks.Count = 0 Then
+            lastFolder = Path.GetDirectoryName(pdf)
+            bentPreview = Nothing
+            drawingSimSteps = Nothing
+            LoadBlank(pdf, production.Blank, facts, plate:=True)
+            lastFlatBlank = production.Blank
+            lastFlatMarks = production.Marks
+            lastFlatThickness = facts.Thickness
+            ShowFlatDrawingResult(String.Join(Environment.NewLine, production.Notes.Append(facts.Describe())), plate:=True)
+            Return True
+        End If
+        Try
+            result = production
+            For page = 1 To If(result Is Nothing, Math.Min(PdfImporter.PageCount(pdf), 3), 0)
                 Dim document = PdfImporter.Import(pdf, New PdfImportOptions With {.Page = page, .ScaleFactor = 1, .IncludeTexts = True, .BendingGeometry = True}).ToDxf(False)
                 result = ProfileDrawing.Read(document, facts)
                 If result IsNot Nothing Then Exit For
@@ -144,7 +162,7 @@ Partial Friend Class BendCheckForm
         bentPreview = Nothing
         drawingSimSteps = Nothing
         Diagnostics.EventInfo("PDF-profiilijoonis", String.Join(Environment.NewLine, result.Notes), pdf)
-        FinishFlatDrawing(pdf, pdf, Nothing, result.Blank, result.Marks.ToList(), facts, result.Notes.ToList(), True, Nothing, Path.GetFileName(pdf))
+        FinishFlatDrawing(pdf, pdf, Nothing, result.Blank, result.Marks.ToList(), facts, result.Notes.ToList(), True, Nothing, Path.GetFileName(pdf), production IsNot Nothing)
         Return True
     End Function
 
@@ -201,7 +219,8 @@ Partial Friend Class BendCheckForm
         Dim pdfMarks = PdfBendMarks.Read(pdf)
         notes.AddRange(pdfMarks.Notes)
         If pdfMarks.Marks.Count = 0 Then
-            Diagnostics.Warn("Pinnalaotus", String.Join(" ", pdfMarks.Notes) & " Ava lahtilaotuse vaatega PDF.", pdf)
+            Diagnostics.Warn("Pinnalaotus", String.Join(" ", pdfMarks.Notes) &
+                             " PDF-i vaadetest ei saanud kontrollitud lõikekontuuri ja paindeid kokku panna. Ava STEP või sama detaili lahtilaotuse DXF koos PDF-iga.", pdf)
             If cad IsNot Nothing Then TryLoadBlankOnly(cad)
             Return
         End If
@@ -260,12 +279,13 @@ Partial Friend Class BendCheckForm
     ''' <summary>Pinnalaotuse ühine lõpp (PDF või joonisleht): materjal, paksus ja tööriistad vormi, painete kontroll, aruanne
     ''' ja painutatud detail Painutusse. mapped = paindejooned on laotuse koordinaatides (3D ja STEP on võimalikud).</summary>
     Private Sub FinishFlatDrawing(fileName As String, pdf As String, cad As String, blank As FlatBlank, marks As List(Of DrawingBendMark),
-                                  facts As DrawingFacts, notes As List(Of String), mapped As Boolean, pdfFlatText As String, notesSource As String)
+                                  facts As DrawingFacts, notes As List(Of String), mapped As Boolean, pdfFlatText As String, notesSource As String,
+                                  Optional preferDrawingFacts As Boolean = False)
         If facts Is Nothing Then facts = New DrawingFacts()
         ' Materjal, paksus ja tööriistad lähevad vormi sama teed mis lahtilaotuse avamisel.
         If blank IsNot Nothing Then
             ' PDF-profiilijoonisel CAD-faili ei ole: laotus on PDF-ist (nimi, materjal ja paksus samuti).
-            LoadBlank(If(cad, fileName), blank)
+            LoadBlank(If(cad, fileName), blank, If(preferDrawingFacts, facts, Nothing))
         Else
             loadedBlank = Nothing
             Dim materialNote = AutoSelectMaterial(pdf, If(facts.Thickness > 0, facts.Thickness, Thickness()))
@@ -292,7 +312,7 @@ Partial Friend Class BendCheckForm
         End If
         Dim result = DrawingBendCheck.Check(marks, setup, verified, If(mapped, blank, Nothing))
         lastFlatMarks = If(mapped, marks, Nothing)
-        lastFlatThickness = setup.Thickness
+        lastFlatThickness = If(preferDrawingFacts AndAlso facts.Thickness > 0, facts.Thickness, setup.Thickness)
         lastFlatBlank = If(mapped, blank, Nothing)
 
         Dim lines As New List(Of String)
@@ -319,12 +339,17 @@ Partial Friend Class BendCheckForm
         lines.AddRange(result.Problems.Select(Function(p) "✖ " & p))
         lines.AddRange(result.Notes.Concat(notes).Select(Function(n) "⚠ " & n))
         lines.Add("")
-        lines.Add("Märge DOWN/UP ja nurk on loetud failist " & notesSource & ", kontrolli need joonisega.")
+        lines.Add(If(preferDrawingFacts, "Painded tuletati faili " & notesSource & " lõikevaatest. Võrdle nurki ja suundi joonisega.",
+                     "Märge DOWN/UP ja nurk on loetud failist " & notesSource & ", kontrolli need joonisega."))
 
         Diagnostics.EventInfo("Pinnalaotus: painete kontroll", String.Join(Environment.NewLine, lines), fileName)
         ' Painutatud detail Painutuse põhiaknasse (STEP-režiim: PL töökoja mahaarvamistega, tööriistad, 3D ja lahtilaotus).
-        If lastFlatMarks IsNot Nothing Then OpenBentInBending()
-        ShowFlatDrawingResult(String.Join(Environment.NewLine, lines))
+        Dim opened = lastFlatMarks IsNot Nothing AndAlso OpenBentInBending()
+        If preferDrawingFacts AndAlso opened Then
+            stepLabel.Text = String.Join(Environment.NewLine, {stepLabel.Text, facts.Describe()}.Concat(notes))
+            Return
+        End If
+        ShowFlatDrawingResult(String.Join(Environment.NewLine, lines), allowSourceCut:=Not preferDrawingFacts)
     End Sub
 
     Private Sub TryLoadBlankOnly(cad As String)
@@ -350,17 +375,30 @@ Partial Friend Class BendCheckForm
         Return (xs.Min(), ys.Min(), xs.Max() - xs.Min(), ys.Max() - ys.Min())
     End Function
 
-    Private Sub ShowFlatDrawingResult(report As String)
-        Dim window As New Form With {.Text = "Pinnalaotus · painete kontroll", .Width = 980, .Height = 560, .StartPosition = FormStartPosition.CenterParent}
+    Private Sub ShowFlatDrawingResult(report As String, Optional plate As Boolean = False, Optional allowSourceCut As Boolean = True)
+        Dim window As New Form With {.Text = If(plate, "PDF-ist loetud plaat", "Pinnalaotus · painete kontroll"), .Width = 980, .Height = 560, .StartPosition = FormStartPosition.CenterParent}
         Dim box As New TextBox With {.Multiline = True, .ReadOnly = True, .ScrollBars = ScrollBars.Both, .WordWrap = False,
                                       .Dock = DockStyle.Fill, .Font = New Font("Consolas", 10), .Text = report}
         window.Controls.Add(box)
         If lastFlatBlank IsNot Nothing OrElse loadedBlank IsNot Nothing Then
             Dim buttons As New FlowLayoutPanel With {.Dock = DockStyle.Bottom, .Height = 44, .FlowDirection = FlowDirection.LeftToRight}
             Dim save As New Button With {.Text = "Salvesta lõike-DXF (laserile)", .AutoSize = True}
-            AddHandler save.Click, Sub() ExportFlatCut()
-            buttons.Controls.Add(save)
-            If lastFlatMarks IsNot Nothing Then
+            Dim reportedBlank = If(lastFlatBlank, loadedBlank)
+            AddHandler save.Click, Sub()
+                                       If Not plate OrElse reportedBlank Is loadedBlank Then ExportFlatCut()
+                                   End Sub
+            If allowSourceCut Then buttons.Controls.Add(save)
+            If plate Then
+                Dim stepExport As New Button With {.Text = "Salvesta STEP…", .AutoSize = True}
+                AddHandler stepExport.Click, Sub()
+                                                If reportedBlank Is loadedBlank AndAlso reportedBlank Is lastFlatBlank AndAlso lastFlatMarks IsNot Nothing AndAlso lastFlatMarks.Count = 0 Then SaveBentStep()
+                                            End Sub
+                AddHandler window.Activated, Sub()
+                                                 save.Enabled = reportedBlank Is loadedBlank
+                                                 stepExport.Enabled = save.Enabled AndAlso reportedBlank Is lastFlatBlank AndAlso lastFlatMarks IsNot Nothing AndAlso lastFlatMarks.Count = 0
+                                             End Sub
+                buttons.Controls.Add(stepExport)
+            ElseIf lastFlatMarks IsNot Nothing Then
                 Dim model As New Button With {.Text = "Salvesta 3D mudel (STEP, STL, DXF)", .AutoSize = True}
                 AddHandler model.Click, Sub() ExportBentModel()
                 buttons.Controls.Add(model)
@@ -795,7 +833,7 @@ Partial Friend Class BendCheckForm
         Dim rawName = If(String.IsNullOrWhiteSpace(nameBox.Text), "detail", nameBox.Text.Trim())
         Dim baseName = String.Join("_", rawName.Split(Path.GetInvalidFileNameChars()))
         Dim target As String = Nothing
-        Using dialog As New SaveFileDialog With {.Title = "Salvesta painutatud detail STEP-ina", .Filter = "STEP (*.step)|*.step|STEP (*.stp)|*.stp",
+        Using dialog As New SaveFileDialog With {.Title = "Salvesta detail STEP-ina", .Filter = "STEP (*.step)|*.step|STEP (*.stp)|*.stp",
                                                  .FileName = baseName & ".step", .OverwritePrompt = True}
             dialog.InitialDirectory = ExportDialogFolder()
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return

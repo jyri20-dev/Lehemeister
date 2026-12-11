@@ -19,6 +19,9 @@ Public Class PdfImportOptions
     Public Property Raster As New RasterOptions
     Public Property IncludeTexts As Boolean = True
     Public Property BendingGeometry As Boolean
+    ' Tootmisjoonise geomeetria kasutatakse eraldi üldisest PDF-i puhastamisest.
+    Friend Property OrthographicGeometry As Boolean
+    Friend Property QuarterTurns As Integer
 End Class
 
 Public Module PdfImporter
@@ -65,15 +68,40 @@ Public Module PdfImporter
     Friend Function FromPaths(page As Content.Page, options As PdfImportOptions) As VectorDrawing
         Dim drawing As New VectorDrawing
         Dim k = PointsToMm * options.ScaleFactor
+        Dim angle = options.QuarterTurns * Math.PI / 2
+        Dim c = Math.Cos(angle), s = Math.Sin(angle)
+        Dim rotate = Function(x As Double, y As Double) (X:=x * c - y * s, Y:=x * s + y * c)
         Dim thin = 0, dashed = 0
         For Each path In page.Paths
             If path.IsClipping Then Continue For
+            If options.OrthographicGeometry Then
+                If Not path.IsStroked OrElse path.StrokeColor Is Nothing OrElse TypeOf path.StrokeColor Is Graphics.Colors.PatternColor Then Continue For
+                Dim colour = path.StrokeColor.ToRGBValues()
+                If colour.r > 0.18 OrElse colour.g > 0.18 OrElse colour.b > 0.18 Then
+                    If colour.b > 0.35 AndAlso colour.b - colour.r > 0.2 Then
+                        For Each subpath In path
+                            Dim pts = Flatten(subpath, k, options.FlattenTolerance)
+                            If pts.Count <> 2 Then Continue For
+                            Dim a = rotate(pts(0).X, pts(0).Y), b = rotate(pts(1).X, pts(1).Y)
+                            drawing.DimensionLines.Add((a.X, a.Y, b.X, b.Y))
+                        Next
+                    End If
+                    Continue For
+                End If
+            End If
             Dim isDashed = path.LineDashPattern.HasValue AndAlso path.LineDashPattern.Value.Array IsNot Nothing AndAlso path.LineDashPattern.Value.Array.Count > 0 AndAlso path.LineDashPattern.Value.Array.Any(Function(v) v > 0)
             Dim layer = If(options.BendingGeometry AndAlso GreenPath(path), VectorDrawing.BendLayer, If(isDashed, VectorDrawing.HiddenLayer, VectorDrawing.CutLayer))
             If isDashed Then dashed += 1
             For Each subpath In path
                 Dim vertices = If(options.BendingGeometry, New List(Of (X As Double, Y As Double, Bulge As Double)), Nothing)
                 Dim points = Flatten(subpath, k, options.FlattenTolerance, vertices)
+                If options.QuarterTurns Mod 4 <> 0 Then
+                    points = points.Select(Function(p) rotate(p.X, p.Y)).ToList()
+                    If vertices IsNot Nothing Then vertices = vertices.Select(Function(p)
+                        Dim v = rotate(p.X, p.Y)
+                        Return (v.X, v.Y, p.Bulge)
+                    End Function).ToList()
+                End If
                 If points.Count < 2 Then Continue For
                 Dim closed = subpath.IsClosed() OrElse (points.Count >= 3 AndAlso Near(points(0), points(points.Count - 1), options.FlattenTolerance))
                 If closed AndAlso Near(points(0), points(points.Count - 1), options.FlattenTolerance) AndAlso points.Count > 1 Then points.RemoveAt(points.Count - 1)
@@ -109,7 +137,17 @@ Public Module PdfImporter
             For Each word In page.GetWords()
                 If String.IsNullOrWhiteSpace(word.Text) Then Continue For
                 Dim box = word.BoundingBox
-                drawing.Texts.Add((box.Left * k, box.Bottom * k, Math.Max(box.Height * k, 0.5), word.Text))
+                If options.OrthographicGeometry Then
+                    Dim letter = word.Letters.FirstOrDefault()
+                    If letter Is Nothing Then Continue For
+                    Dim direction = rotate(letter.EndBaseLine.X - letter.StartBaseLine.X, letter.EndBaseLine.Y - letter.StartBaseLine.Y)
+                    Dim point = rotate((box.Left + box.Right) * k / 2, (box.Bottom + box.Top) * k / 2)
+                    Dim horizontal = Math.Abs(direction.Y) <= 0.1 * Math.Abs(direction.X)
+                    drawing.DimensionTexts.Add((point.X, point.Y, word.Text))
+                    If horizontal Then drawing.Texts.Add((point.X, point.Y, 0.5, word.Text))
+                Else
+                    drawing.Texts.Add((box.Left * k, box.Bottom * k, Math.Max(box.Height * k, 0.5), word.Text))
+                End If
             Next
         End If
         If thin > 0 Then drawing.Notes.Add($"{thin} täidetud riba teisendati jooneks.")

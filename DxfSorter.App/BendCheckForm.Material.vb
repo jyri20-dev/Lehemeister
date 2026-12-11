@@ -7,17 +7,19 @@ Imports DxfSorter.Import
 Partial Friend Class BendCheckForm
 
     ''' <summary>Valib materjali joonise PDF-i järgi. Tagastab märkuse kasutajale ("" kui PDF-i või tähist ei leitud).</summary>
-    Private Function AutoSelectMaterial(fileName As String, thicknessMm As Double) As String
+    Private Function AutoSelectMaterial(fileName As String, thicknessMm As Double, Optional materialToken As String = Nothing) As String
         If bystronic Is Nothing Then Return ""
         Dim pdf = DrawingMaterial.CompanionPdf(fileName)
         If pdf Is Nothing Then Return ""
-        Dim pdfText As String
-        Try
-            pdfText = PdfImporter.PlainText(pdf)
-        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
-            Diagnostics.EventInfo("Painde kontroll: joonise materjali ei saanud lugeda", ex.Message, pdf)
-            Return ""
-        End Try
+        Dim pdfText = materialToken
+        If pdfText Is Nothing Then
+            Try
+                pdfText = PdfImporter.PlainText(pdf)
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                Diagnostics.EventInfo("Painde kontroll: joonise materjali ei saanud lugeda", ex.Message, pdf)
+                Return ""
+            End Try
+        End If
         Dim match = DrawingMaterial.Recognize(pdfText, bystronic, thicknessMm)
         If match Is Nothing Then Return ""
         Dim message As String

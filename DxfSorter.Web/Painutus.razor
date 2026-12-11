@@ -843,7 +843,7 @@
 
     private BendSetup Setup()
     {
-        var setup = new BendSetup { Material = material, Thickness = thickness, Die = die, Punch = punch, Machine = machine };
+        var setup = new BendSetup { Material = material, Thickness = thickness, Die = die, Punch = punch, Machine = machine, Inventory = ToolInventory.BuiltIn };
         BendPage.LastSetup = setup;
         return setup;
     }

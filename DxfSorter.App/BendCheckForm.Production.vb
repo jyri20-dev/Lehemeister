@@ -57,6 +57,7 @@ Partial Friend Class BendCheckForm
     ' Nothing = teadaolev takistus, False = teadaolevad piirid sobivad, True = ka simulatsioon läbitud.
     Private Function CheckAlternative(setup As BendSetup) As Boolean?
         Try
+            setup.Inventory = toolInventory
             If inputMode = "tray" Then
                 Dim primary = CalculateTraySection(0, setup), cross = CalculateTraySection(1, setup)
                 If pairedSource IsNot Nothing Then

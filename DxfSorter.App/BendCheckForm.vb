@@ -64,7 +64,7 @@ Partial Friend Class BendCheckForm
     Private ReadOnly summaryFlat As New Label With {.AutoSize = True, .Margin = New Padding(0, 0, 0, 0)}
     Private ReadOnly summaryVerdict As New Label With {.AutoSize = True, .MaximumSize = New Size(640, 0),
         .Padding = New Padding(8, 3, 8, 3), .Margin = New Padding(0, 0, 0, 3)}
-    Private ReadOnly summaryReason As New Label With {.AutoSize = True, .Margin = New Padding(0, 2, 0, 0), .Tag = "muted"}
+    Private ReadOnly summaryReason As New Label With {.AutoSize = True, .MaximumSize = New Size(640, 0), .Margin = New Padding(0, 2, 0, 0), .Tag = "muted"}
     Private ReadOnly summaryBends As New Label With {.AutoSize = True, .Margin = New Padding(4, 2, 0, 6)}
     ' Käsitsi sisestuse osad, mis peidetakse STEP-i üldise lahtilaotuse ajal.
     Private ReadOnly manualControls As New List(Of Control)
@@ -133,6 +133,7 @@ Partial Friend Class BendCheckForm
     Private ReadOnly recalcTimer As New System.Windows.Forms.Timer With {.Interval = 300}
 
     Private ReadOnly userFolder As String = BystronicData.DefaultFolder()
+    Private toolInventory As ToolInventory
     Private bystronic As BystronicData
     Private verified As VerifiedBends
     Private current As FlatResult
@@ -297,6 +298,10 @@ Partial Friend Class BendCheckForm
         viewButtons.Controls.Add(fitButton) : viewButtons.Controls.Add(sideBySideBox) : viewButtons.Controls.Add(labelsBox)
         viewButtons.Controls.Add(trayOriginal)
         simPanel.Controls.Add(simPrevButton) : simPanel.Controls.Add(simPlayButton) : simPanel.Controls.Add(simNextButton)
+        simScenePicker.Items.AddRange(New Object() {"3D tööala", "3D pink", "Ristlõige"})
+        simScenePicker.SelectedIndex = 0
+        simPanel.Controls.Add(simScenePicker)
+        AddHandler simScenePicker.SelectedIndexChanged, Sub() simCanvas.SetSceneMode(simScenePicker.SelectedIndex)
         viewButtons.Controls.Add(simPanel)
         Dim sketchDoneButton As New Button With {.Text = "Kanna tabelisse", .AutoSize = True, .Tag = "primary"}
         Dim sketchUndoButton As New Button With {.Text = "Samm tagasi", .AutoSize = True}
@@ -389,6 +394,10 @@ Partial Friend Class BendCheckForm
         Dim pressSettingsItem As New ToolStripMenuItem("Painutuspingid ja paindetabelid…")
         AddHandler pressSettingsItem.Click, Sub() OpenPressSettings()
         settingsMenu.DropDownItems.Add(pressSettingsItem)
+        Dim toolInventoryMenu As New ToolStripMenuItem("Tööriistade pikkused")
+        toolInventoryMenu.DropDownItems.Add("Ava pikkuste tabel…", Nothing, Sub() OpenToolInventory())
+        toolInventoryMenu.DropDownItems.Add("Laadi pikkused uuesti", Nothing, Sub() ReloadToolInventory())
+        settingsMenu.DropDownItems.Add(toolInventoryMenu)
         Dim workshopMeasurementsMenu As New ToolStripMenuItem("Operaatori pinnalaotused")
         workshopMeasurementsMenu.DropDownItems.Add("Ava CSV…", Nothing, Sub() ImportWorkshopMeasurements(fromClipboard:=False))
         workshopMeasurementsMenu.DropDownItems.Add("Kleebi CSV…", Nothing, Sub() ImportWorkshopMeasurements(fromClipboard:=True))
@@ -750,6 +759,7 @@ Partial Friend Class BendCheckForm
     Private Sub ShowStatus(status As BendCheckStatus)
         UpdateDetailsToggle()
         lastStatus = status
+        simCanvas.SetOutcome(status)
         If status.State <> BendCheckState.Alternative Then availableAlternative = Nothing
         summaryVerdict.Text = status.Icon & "  " & status.Title
         summaryVerdict.AccessibleDescription = status.Detail
@@ -862,6 +872,10 @@ Partial Friend Class BendCheckForm
             ' Painutajate reeglid (painutus_reeglid.csv: kasutaja kaust või reeglite_asukoht.txt) ja töökoja tööriistastatistika.
             BendRules.Active = BendRules.LoadDefault(userFolder)
             ShopToolStats.Active = ShopToolStats.LoadDefault(userFolder)
+            toolInventory = ToolInventory.LoadDefault(userFolder)
+            For Each issue In toolInventory.InvalidRows
+                Diagnostics.EventInfo("Tööriistade pikkused", issue)
+            Next
             Diagnostics.EventInfo("Painutajate reeglid", "Allikas=" & BendRules.Active.Origin & "; reegleid=" & BendRules.Active.Rules.Count.ToString() & "; statistika=" & ShopToolStats.Active.Origin & " (" & ShopToolStats.Active.Entries.Count.ToString() & " rida)")
             For Each ruleProblem In BendRules.Active.Problems.Concat(ShopToolStats.Active.Problems)
                 Diagnostics.Warn("Painutajate reeglid", ruleProblem, BendRules.Active.Origin)
@@ -1095,7 +1109,7 @@ Partial Friend Class BendCheckForm
     Private Function CurrentSetupFromInputs() As BendSetup
         Dim die = TryCast(dieBox.SelectedItem, DieChoice), punch = TryCast(punchBox.SelectedItem, PunchChoice)
         Return New BendSetup With {.Material = SelectedMaterial(), .Thickness = Thickness(), .Die = If(die Is Nothing, Nothing, die.Tool),
-            .Punch = If(punch Is Nothing, Nothing, punch.Tool), .Machine = SelectedMachine()}
+            .Punch = If(punch Is Nothing, Nothing, punch.Tool), .Machine = SelectedMachine(), .Inventory = toolInventory}
     End Function
 
     Friend Sub RecalculateNow()
@@ -1170,7 +1184,9 @@ Partial Friend Class BendCheckForm
             machineLabel.Text = verdict.Summary
             machineLabel.ForeColor = If(Not verdict.CanBend, Color.Firebrick, If(verdict.IsComplete, Color.ForestGreen, Color.SaddleBrown))
             canvas3D.SetEmptyMessage(Nothing)
-            warningLabel.Text = String.Join(Environment.NewLine, verdict.Problems.Select(Function(w) "✖ " & w).Concat(verdict.Notes.Concat(current.Warnings).Select(Function(w) "⚠ " & w)))
+            Dim edgeWarnings = If(stepModel Is Nothing, FlatEdgeCheck.ForProfile(current, setup), New List(Of String))
+            If edgeWarnings.Count > 0 Then verdict.IsComplete = False
+            warningLabel.Text = String.Join(Environment.NewLine, verdict.Problems.Select(Function(w) "✖ " & w).Concat(verdict.Notes.Concat(edgeWarnings).Concat(current.Warnings).Select(Function(w) "⚠ " & w)))
             ShowRowResults(current)
             canvas3D.Display(BendGeometry.BuildMesh(BendGeometry.BuildProfile(current), CDbl(partWidthBox.Value)))
             ShowRadius(current.RadiusAt(0), current.Thickness)
@@ -1188,10 +1204,12 @@ Partial Friend Class BendCheckForm
             End If
             FillProtocol(rows)
             ShowStepProfilePattern(setup)
+            If stepShop IsNot Nothing AndAlso currentView = "sim" Then DrawSimulation()
             Dim displayedLength = If(stepShop IsNot Nothing AndAlso Not Double.IsNaN(stepShop.FlatLength), stepShop.FlatLength, current.FlatLength)
             ShowSummary(setup, "PL = " & displayedLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm" & If(solvedText = "", "", "      " & solvedText),
                 If(stepShop Is Nothing, verdict.CanBend, stepShop.CanBend),
-                If(stepShop Is Nothing, verdict.Problems, stepShop.Problems), If(stepShop Is Nothing, verdict.IsComplete, stepShop.MachineCheckComplete))
+                If(stepShop Is Nothing, verdict.Problems, stepShop.Problems), If(stepShop Is Nothing, verdict.IsComplete, stepShop.MachineCheckComplete),
+                If(stepShop Is Nothing, edgeWarnings.Concat(verdict.Notes).FirstOrDefault(), OperatorNote(stepShop.Notes)))
             If projectionNotes.Count > 0 Then
                 ' Sirgelt mõõdetud äärte tegelik pikkus on näha kohe tööriistade real ja üksikasjades.
                 summaryTools.Text = String.Join("   ·   ", projectionNotes) & Environment.NewLine & summaryTools.Text
@@ -1235,11 +1253,13 @@ Partial Friend Class BendCheckForm
     End Sub
 
     ' Alumine riba: otsus (ikoon + tekst + värv), PL ja tööriistad. Kutsutakse pärast simulatsiooni, et otsus arvestaks ka kokkupõrget.
-    Private Sub ShowSummary(setup As BendSetup, flatText As String, canBend As Boolean, problems As IEnumerable(Of String), machineCheckComplete As Boolean)
+    Private Sub ShowSummary(setup As BendSetup, flatText As String, canBend As Boolean, problems As IEnumerable(Of String), machineCheckComplete As Boolean,
+                            Optional advisory As String = Nothing)
         summaryTools.Text = "Matriits " & setup.Die.ToString().Trim() & "   ·   Tempel " & setup.Punch.ToString().Trim() & "   ·   " & setup.Material.Name & " " & Fmt(setup.Thickness) & " mm"
         summaryFlat.Text = flatText
         summaryFlat.ForeColor = ForeColor
-        ShowStatus(BendStatus.Decide(canBend, problems, simState, simNote, machineCheckComplete))
+        Dim note = If(simState = SimulationState.Infeasible, simNote, If(advisory, simNote))
+        ShowStatus(BendStatus.Decide(canBend, problems, simState, note, machineCheckComplete))
         ' Kui simulatsiooni põhjus on juba otsuse real, siis seda teist korda ei näidata.
         simLabel.Visible = Not (canBend AndAlso simState = SimulationState.Infeasible)
     End Sub
@@ -1523,6 +1543,7 @@ Partial Friend Class BendCheckForm
         detailsBody.Visible = saved.DetailsOpen
         showHelpItem.Checked = saved.ShowHelpTexts
         If saved.LastFolder <> "" AndAlso Directory.Exists(saved.LastFolder) Then lastFolder = saved.LastFolder
+        lastExportFolder = saved.ExportFolder
         If machineBox.Items.Contains(saved.Machine) Then machineBox.SelectedItem = saved.Machine
     End Sub
 
@@ -1533,13 +1554,15 @@ Partial Friend Class BendCheckForm
             Dim inside = BendWindowSettings.Load(settingsFile)
             inside.SideBySide = sideBySideBox.Checked : inside.DetailsOpen = detailsBody.Visible
             inside.ShowHelpTexts = showHelpItem.Checked : inside.LastFolder = If(lastFolder, "")
+            inside.ExportFolder = lastExportFolder
             inside.Machine = SelectedMachine()
             inside.Save(settingsFile)
             Return
         End If
         Dim area = If(WindowState = FormWindowState.Normal, Bounds, RestoreBounds)
         Dim saved As New BendWindowSettings With {.Left = area.Left, .Top = area.Top, .Width = area.Width, .Height = area.Height, .Maximized = WindowState = FormWindowState.Maximized,
-            .SideBySide = sideBySideBox.Checked, .DetailsOpen = detailsBody.Visible, .ShowHelpTexts = showHelpItem.Checked, .LastFolder = If(lastFolder, ""), .Machine = SelectedMachine()}
+            .SideBySide = sideBySideBox.Checked, .DetailsOpen = detailsBody.Visible, .ShowHelpTexts = showHelpItem.Checked, .LastFolder = If(lastFolder, ""),
+            .ExportFolder = lastExportFolder, .Machine = SelectedMachine()}
         saved.Save(settingsFile)
     End Sub
 
@@ -2251,7 +2274,7 @@ Partial Friend Class BendCheckForm
         FillProtocol(generalRows)
         If selected >= 0 AndAlso selected < generalRows.Count Then protocolGrid.CurrentCell = protocolGrid.Rows(selected).Cells(0)
         HighlightCurrent()
-        ShowSummary(setup, flatText, stepShop.CanBend, stepShop.Problems, stepShop.MachineCheckComplete)
+        ShowSummary(setup, flatText, stepShop.CanBend, stepShop.Problems, stepShop.MachineCheckComplete, OperatorNote(stepShop.Notes))
         exportButton.Enabled = True
     End Sub
 
@@ -2358,7 +2381,7 @@ Partial Friend Class BendCheckForm
                 ' Teostamatu: näita esimest paindet, mida teha ei saa, kokkupõrke nurga juures.
                 Dim failure = simPlan.Failures(0)
                 Dim view = BendSimulation.FrameAtFailure(current, simTools, simPlan, failure)
-                simCanvas.Display(view, failure.Text)
+                ShowPressFrame(view, failure.Text, failure.BendIndex)
                 ' Takistatud paine märgitakse ka 3D-vaates ja lahtilaotusel.
                 If currentView = "sim" Then ShowBendSelection(failure.BendIndex)
                 Return
@@ -2373,10 +2396,10 @@ Partial Friend Class BendCheckForm
             Dim stepText = "Samm " & (index + 1).ToString() & "/" & total.ToString() & " · P" & (planned.BendIndex + 1).ToString() &
                 " · lõppnurk " & Fmt(planned.Angle) & "° · käik " & Fmt(planned.SweepAngle) & "° (" &
                 If(planned.UsesTableSpringBack, "BySofti tagasivetrumine", "hinnang") & ")" & Environment.NewLine &
-                simTools.Punch.Name & " / " & simTools.Die.Name & " · tagapiire " & Fmt(planned.GaugeDistance) & " mm" &
+                "Tagapiire " & Fmt(planned.GaugeDistance) & " mm" &
                 If(frame.GaugeAxis.HasValue, " · X " & Fmt(frame.GaugeAxis.GetValueOrDefault()) & " mm", "") &
                 If(planned.FlipNeeded, " · ↻ pööra detail ümber", "") & If(planned.TurnNeeded, " · ↔ vaheta otsad", "")
-            simCanvas.Display(frame, stepText)
+            ShowPressFrame(frame, stepText, planned.BendIndex)
             If currentView = "sim" Then ShowBendSelection(planned.BendIndex)
         Catch ex As Exception
             simCanvas.Display(Nothing, "Simulatsiooni kaadrit ei saanud joonistada: " & ex.Message)
@@ -2392,6 +2415,7 @@ Partial Friend Class BendCheckForm
         currentView = mode
         ' Pinnalaotuse joonisest painutatud detail: simulatsioon on 3D-vaates (BendCheckForm.DrawingFlat).
         Dim drawingSim = mode = "sim" AndAlso IsDrawingSimMode()
+        simScenePicker.Visible = Not drawingSim
         simCanvas.Visible = mode = "sim" AndAlso Not drawingSim
         sketchCanvas.Visible = mode = "sketch"
         canvas3D.Visible = mode = "3d" OrElse drawingSim

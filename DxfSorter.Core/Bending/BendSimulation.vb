@@ -120,6 +120,7 @@ Namespace Bending
         Public Property Collision As Boolean
         Public Property CollisionElement As SimElement
         Public Property CollisionText As String = ""
+        Public Property FailureKind As SimFailureKind
     End Class
 
     Partial Public Module BendSimulation
@@ -604,7 +605,10 @@ Namespace Bending
             If failure Is Nothing Then Throw New ArgumentNullException(NameOf(failure))
             If failure.BendIndex < 0 OrElse failure.BendIndex >= result.BendCount Then Throw New ArgumentOutOfRangeException(NameOf(failure))
             Dim angle = If(failure.Kind = SimFailureKind.Collision, failure.Angle, 0)
-            Return MakeFrame(result, tools, DoneMask(result, plan.Order), failure.BendIndex, angle, failure.Turned)
+            Dim frame = MakeFrame(result, tools, DoneMask(result, plan.Order), failure.BendIndex, angle, failure.Turned)
+            frame.FailureKind = failure.Kind
+            frame.CollisionText = failure.Text
+            Return frame
         End Function
 
         Private Function MakeFrame(result As FlatResult, tools As BendToolSet, mask As Integer, bend As Integer, angle As Double, turned As Boolean) As SimulationFrame

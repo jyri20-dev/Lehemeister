@@ -290,7 +290,7 @@ Partial Friend Class BendCheckForm
             Diagnostics.Warn("Pinnalaotus", "Vali materjal, paksus, matriits ja tempel, siis ava pinnalaotus uuesti.", fileName)
             Return
         End If
-        Dim result = DrawingBendCheck.Check(marks, setup, verified)
+        Dim result = DrawingBendCheck.Check(marks, setup, verified, If(mapped, blank, Nothing))
         lastFlatMarks = If(mapped, marks, Nothing)
         lastFlatThickness = setup.Thickness
         lastFlatBlank = If(mapped, blank, Nothing)
@@ -382,11 +382,10 @@ Partial Friend Class BendCheckForm
             If lastFlatBlank Is Nothing OrElse lastFlatMarks Is Nothing OrElse Not (lastFlatThickness > 0) Then Return
             Dim folder As String
             Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust 3D mudeli jaoks", .UseDescriptionForTitle = True}
-                If lastFolder IsNot Nothing Then dialog.SelectedPath = lastFolder
+                dialog.SelectedPath = ExportDialogFolder()
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 folder = dialog.SelectedPath
             End Using
-            lastFolder = folder
             Using operation = Diagnostics.BeginOperation("Pinnalaotus: 3D mudel", "Kaust=" & folder)
                 Dim mesh = BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, lastFlatBlank.Cutouts)
                 Dim rawName = If(String.IsNullOrWhiteSpace(nameBox.Text), "detail", nameBox.Text.Trim())
@@ -407,6 +406,7 @@ Partial Friend Class BendCheckForm
                 End Try
                 mesh.WriteStl(stlFile)
                 mesh.WriteDxf(dxfFile)
+                RememberExportFolder(folder)
                 operation.Complete("STEP=" & stepFile & Environment.NewLine & "STL=" & stlFile & Environment.NewLine & "DXF=" & dxfFile & Environment.NewLine & mesh.Describe() & Environment.NewLine & stepNote)
                 MessageBox.Show(Me, "Salvestatud kausta " & folder & ":" & Environment.NewLine &
                                 If(stepFile = "", "", Path.GetFileName(stepFile) & Environment.NewLine) &
@@ -561,7 +561,7 @@ Partial Friend Class BendCheckForm
             Try
                 Dim setup = CurrentSetupFromInputs()
                 If setup.Material IsNot Nothing AndAlso setup.Die IsNot Nothing AndAlso setup.Punch IsNot Nothing AndAlso setup.Thickness > 0 Then
-                    result = DrawingBendCheck.Check(lastFlatMarks, setup, verified)
+                    result = DrawingBendCheck.Check(lastFlatMarks, setup, verified, lastFlatBlank)
                 End If
             Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidDataException
                 Diagnostics.EventInfo("Pinnalaotus: painete tabeli kontroll", ex.Message, Nothing)
@@ -797,16 +797,16 @@ Partial Friend Class BendCheckForm
         Dim target As String = Nothing
         Using dialog As New SaveFileDialog With {.Title = "Salvesta painutatud detail STEP-ina", .Filter = "STEP (*.step)|*.step|STEP (*.stp)|*.stp",
                                                  .FileName = baseName & ".step", .OverwritePrompt = True}
-            If lastFolder IsNot Nothing Then dialog.InitialDirectory = lastFolder
+            dialog.InitialDirectory = ExportDialogFolder()
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             target = dialog.FileName
         End Using
-        lastFolder = Path.GetDirectoryName(target)
         Try
             Using operation = Diagnostics.BeginOperation("Pinnalaotus: salvesta STEP", "Fail=" & target)
                 Dim faceCount = BentSolidStep.Write(target, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, cutouts:=lastFlatBlank.Cutouts)
                 Dim angles = String.Join(", ", lastFlatMarks.Select(Function(m, i) "P" & (i + 1).ToString(CultureInfo.InvariantCulture) & " " & Fmt(m.Angle) & "° " & If(m.Up, "üles", "alla") & " R" & Fmt(m.Radius)))
                 operation.Complete("Tahke " & faceCount.ToString(CultureInfo.InvariantCulture) & Environment.NewLine & angles)
+                ShowSavedDxf(target)
                 MessageBox.Show(Me, "Salvestatud: " & target & Environment.NewLine & angles, "STEP", MessageBoxButtons.OK, MessageBoxIcon.Information)
             End Using
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException

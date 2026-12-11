@@ -166,11 +166,15 @@ Partial Friend Class BendCheckForm
         End If
         Dim checks = CheckTrayLimits(primary, cross, setup, If(trayPattern, pairedOriginal), checkSupport:=pairedSource IsNot Nothing)
         Dim problems = checks.SelectMany(Function(check) check.Problems).Distinct().ToList()
+        Dim edgeWarnings = If(trayPattern IsNot Nothing, FlatEdgeCheck.ForPattern(trayPattern, setup),
+            FlatEdgeCheck.ForProfile(primary, setup).Select(Function(note) "PL1 · " & note).
+                Concat(FlatEdgeCheck.ForProfile(cross, setup).Select(Function(note) "PL2 · " & note)).ToList())
         Dim findings = problems.Select(Function(problem) "✖ " & problem).
-            Concat(checks.SelectMany(Function(check) check.Notes).Distinct().Select(Function(note) "⚠ " & note))
+            Concat(checks.SelectMany(Function(check) check.Notes).Concat(edgeWarnings).Distinct().Select(Function(note) "⚠ " & note))
         warningLabel.Text = String.Join(Environment.NewLine, findings.Append(warningLabel.Text).Where(Function(line) line <> ""))
         RunTraySimulation(setup)
-        ShowSummary(setup, flatText, problems.Count = 0, problems, False)
+        ShowSummary(setup, flatText, problems.Count = 0, problems, False,
+                    edgeWarnings.Concat(checks.SelectMany(Function(check) check.Notes)).FirstOrDefault())
         If pairedSource IsNot Nothing Then
             Dim radii = trayResults.SelectMany(Function(section) section.BendRadii).Select(AddressOf Fmt).Distinct()
             summaryTools.Text &= Environment.NewLine & "PDF-i R " & Fmt(PairedTargetRadius()) & " mm · tööriistade R " & String.Join(" / ", radii) & " mm" &
@@ -222,16 +226,15 @@ Partial Friend Class BendCheckForm
             Dim failure = simPlan.Failures(0)
             Dim angle = If(failure.Kind = SimFailureKind.Collision, failure.Angle, 0)
             Dim view = BendSimulation.TrayFrame(trayResults, simTools, simPlan.Order, failure.BendIndex, angle, failure.Turned, failure)
-            simCanvas.Display(view, failure.Text)
+            ShowPressFrame(view, failure.Text, failure.BendIndex)
             If currentView = "sim" Then ShowBendSelection(failure.BendIndex)
         ElseIf simPlan.Steps.Count > 0 Then
             Dim index = Math.Clamp(simIndex, 0, simPlan.Steps.Count - 1)
             Dim stepInfo = simPlan.Steps(index)
             Dim view = BendSimulation.TrayFrame(trayResults, simTools, simPlan.Order.Take(index), stepInfo.BendIndex,
                 stepInfo.Angle * simFraction, stepInfo.Turned)
-            simCanvas.Display(view, "Samm " & (index + 1).ToString() & "/" & simPlan.Steps.Count.ToString() & " · " &
-                BendSimulation.TrayBendName(stepInfo.BendIndex) & " · " & Fmt(view.Angle) & "°" & Environment.NewLine &
-                simTools.Punch.Name & " / " & simTools.Die.Name)
+            ShowPressFrame(view, "Samm " & (index + 1).ToString() & "/" & simPlan.Steps.Count.ToString() & " · " &
+                BendSimulation.TrayBendName(stepInfo.BendIndex) & " · " & Fmt(view.Angle) & "°", stepInfo.BendIndex)
             If currentView = "sim" Then ShowBendSelection(stepInfo.BendIndex)
         Else
             simCanvas.Display(Nothing, simNote)
@@ -250,10 +253,7 @@ Partial Friend Class BendCheckForm
             If Not section.Angles.Any(Function(angle) angle > 0) Then Continue For
             Dim firstDirection = section Is primary
             Dim other = If(firstDirection, cross, primary)
-            Dim length = other.OuterSegments(1)
-            If pattern IsNot Nothing Then
-                length = If(firstDirection, pattern.BendLines.Take(2), pattern.BendLines.Skip(2)).Max(Function(line) line.Length)
-            End If
+            Dim length = TraySpan(other, pattern, firstDirection)
             Dim verdict = BendCalculator.CheckMachine(section, setup, length)
             If checkSupport Then
                 For bend = 0 To section.BendCount - 1
@@ -270,6 +270,13 @@ Partial Friend Class BendCheckForm
             checks.Add(verdict)
         Next
         Return checks
+    End Function
+
+    Private Shared Function TraySpan(other As FlatResult, pattern As FlatPattern, firstDirection As Boolean, Optional bend As Integer = -1) As Double
+        If pattern Is Nothing Then Return other.OuterSegments(1)
+        Dim lines = If(firstDirection, pattern.BendLines.Take(2), pattern.BendLines.Skip(2))
+        If bend >= 0 Then lines = lines.Skip(bend).Take(1)
+        Return lines.Select(Function(line) line.Length).DefaultIfEmpty(other.OuterSegments(1)).Max()
     End Function
 
     Private Sub ShowTrayFlat()

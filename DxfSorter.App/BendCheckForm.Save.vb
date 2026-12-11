@@ -95,6 +95,7 @@ Partial Friend Class BendCheckForm
         stepName = ""
         stepLabel.Text = ""
         totalBox.Clear()
+        partWidthBox.Value = DefaultBendLength
         sketchCanvas.Clear()
         nameBox.Text = "painutus"
         lastExport = Nothing

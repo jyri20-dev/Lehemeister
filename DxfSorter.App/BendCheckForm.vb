@@ -30,7 +30,8 @@ Partial Friend Class BendCheckForm
     Private ReadOnly flangeGrid As New DataGridView With {.Width = 400, .Height = 210, .AllowUserToAddRows = False, .AllowUserToDeleteRows = False, .AllowUserToResizeRows = False, .RowHeadersVisible = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, .EditMode = DataGridViewEditMode.EditOnEnter}
     Private ReadOnly addRowButton As New Button With {.Text = "+ Lisa", .AutoSize = True, .Tag = "compact", .AccessibleName = "Lisa järgmine äär"}
     Private ReadOnly removeRowButton As New Button With {.Text = "Eemalda", .AutoSize = True, .Tag = "compact", .AccessibleName = "Eemalda viimane äär"}
-    Private ReadOnly partWidthBox As New NumericUpDown With {.Minimum = 1, .Maximum = 20000, .DecimalPlaces = 1, .Value = 100D, .Width = 100}
+    Private Const DefaultBendLength As Decimal = 100D
+    Private ReadOnly partWidthBox As New NumericUpDown With {.Minimum = 1, .Maximum = 20000, .DecimalPlaces = 1, .Value = DefaultBendLength, .Width = 100}
     Private ReadOnly nameBox As New TextBox With {.Width = 200, .Text = "painutus"}
     Private ReadOnly resultLabel As New Label With {.AutoSize = True, .Text = "—", .Margin = New Padding(0, 10, 0, 0)}
     ' Kas pink (320 t, 4100 mm) jõuab: roheline või punane rida.
@@ -1594,7 +1595,7 @@ Partial Friend Class BendCheckForm
             Case ".dwg"
                 ' DWG-s võib olla lahtilaotus (lõikekontuur) või joonisleht külgvaatega.
                 Dim blankProblem As String = Nothing
-                If TryLoadBlank(fileName, blankProblem) Then Return
+                If TryLoadBlank(fileName, blankProblem, preferSideProfile:=True) Then Return
                 Diagnostics.EventInfo("Painde kontroll: DWG ei ole lahtilaotus, proovin külgvaadet", blankProblem, fileName)
                 LoadSideDrawing(fileName, blankProblem)
             Case ".dxf"
@@ -1605,7 +1606,7 @@ Partial Friend Class BendCheckForm
                     Diagnostics.EventInfo("Painde kontroll: DXF ei ole pinnalaotus, proovin lõikekontuuri", ex.Message, fileName)
                     ' Paindejoonteta laotus (CAD-i lehtmetalli eksport): loeme kontuuri ja avad.
                     Dim blankProblem As String = Nothing
-                    If TryLoadBlank(fileName, blankProblem) Then Return
+                    If TryLoadBlank(fileName, blankProblem, preferSideProfile:=True) Then Return
                     Diagnostics.EventInfo("Painde kontroll: DXF ei ole lahtilaotus, proovin külgvaadet", blankProblem, fileName)
                     LoadSideDrawing(fileName, ex.Message & Environment.NewLine & blankProblem)
                     Return

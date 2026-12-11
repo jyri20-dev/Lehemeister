@@ -12,7 +12,7 @@ Partial Friend Class BendCheckForm
     Private loadedBlank As FlatBlank
 
     ''' <summary>Proovib faili lugeda lahtilaotusena. False = ei ole laotus (põhjus problem'is), siis proovitakse külgvaadet.</summary>
-    Private Function TryLoadBlank(fileName As String, ByRef problem As String) As Boolean
+    Private Function TryLoadBlank(fileName As String, ByRef problem As String, Optional preferSideProfile As Boolean = False) As Boolean
         Dim blank As FlatBlank
         Try
             blank = FlatBlank.Load(fileName)
@@ -20,6 +20,20 @@ Partial Friend Class BendCheckForm
             problem = ex.Message
             Return False
         End Try
+        ' Külgvaade võib samuti olla suletud kontuur. Mõlemast otsast suletud ühtlase paksusega profiil
+        ' on tugevam tunnus kui pelgalt kontuuri sulgumine. Laotuse märge või avad kinnitavad laotuse.
+        If preferSideProfile AndAlso blank.Holes.Count = 0 AndAlso blank.InnerLoops = 0 AndAlso
+            blank.SplinesAsArcs = 0 AndAlso blank.SplinesAsLines = 0 Then
+            Dim profiles = BendProfileDetector.DetectDrawing(blank.Document, requireClosedEnds:=True)
+            If profiles.Count = 1 AndAlso profiles(0).Certain Then
+                Dim facts = DrawingFactsFor(fileName, blank.Document)
+                If Not facts.MentionsFlatPattern AndAlso Not Double.IsFinite(facts.FlatLength) AndAlso
+                    (Not Double.IsFinite(facts.Thickness) OrElse BendProfileDetector.MatchingThickness(profiles, facts).Count = 1) Then
+                    LoadSideProfiles(fileName, profiles)
+                    Return True
+                End If
+            End If
+        End If
         LoadBlank(fileName, blank)
         Return True
     End Function

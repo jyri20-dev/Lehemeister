@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)][string]$BuildDirectory,
     [string]$Share = '\\192.168.0.6\MONITOR Client Setup\Programmid\Lehemeister'
 )

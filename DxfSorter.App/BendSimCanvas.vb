@@ -124,14 +124,21 @@ Friend Class BendSimCanvas
         If outcome IsNot Nothing AndAlso (red OrElse yellow) AndAlso outcome.Detail.Length > 0 Then lines.Add(outcome.Detail)
         If caption.Length > 0 AndAlso Not lines.Contains(caption) Then lines.Add(caption)
         If upper IsNot Nothing AndAlso lower IsNot Nothing Then lines.Add(upper.Label() & "   ·   " & lower.Label())
-        Dim message = String.Join(Environment.NewLine, lines)
+        Dim rows = lines.SelectMany(Function(line) line.Replace(vbCr, "").Split(ChrW(10))).ToArray()
         Dim maxWidth = Math.Max(1, Width - 36)
-        Dim height = CInt(Math.Ceiling(g.MeasureString(message, Font, maxWidth).Height))
+        Dim rowHeights = rows.Select(Function(row) Math.Max(Font.Height + 2, CInt(Math.Ceiling(g.MeasureString(row, Font, maxWidth).Height)))).ToArray()
+        Dim height = rowHeights.Sum()
         Dim panelHeight = Math.Min(Math.Max(Font.Height + 19, Font.Height + height + 24), Math.Max(42, Height \ 2))
         Using brush As New SolidBrush(bg), textBrush As New SolidBrush(ink), bold As New Font(Font, FontStyle.Bold)
             g.FillRectangle(brush, 8, 6, Math.Max(1, Width - 16), panelHeight)
             g.DrawString(title, bold, textBrush, 18, 12)
-            g.DrawString(message, Font, textBrush, New RectangleF(18, 14 + Font.Height, maxWidth, Math.Max(1, panelHeight - Font.Height - 10)))
+            Dim y = 16 + Font.Height
+            For index = 0 To rows.Length - 1
+                Dim remaining = Math.Min(rowHeights(index), panelHeight + 3 - y)
+                If remaining <= 0 Then Exit For
+                g.DrawString(rows(index), Font, textBrush, New RectangleF(18, y, maxWidth, remaining))
+                y += rowHeights(index)
+            Next
         End Using
         Return panelHeight + 8
     End Function

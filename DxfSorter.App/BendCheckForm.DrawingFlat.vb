@@ -60,6 +60,7 @@ Partial Friend Class BendCheckForm
             End If
             If found IsNot Nothing Then Diagnostics.EventInfo("Pinnalaotus: PDF-is ei ole DOWN/UP paindemärkeid", String.Join(" ", found.Notes), pdf)
         End If
+        If extension = ".pdf" AndAlso CompanionCad(fileName) Is Nothing AndAlso TryProfileDrawing(fileName) Then Return True
         If extension = ".pdf" Then Return False
         ' Laotuse DXF (mitte joonisleht) ilma PDF-ita läheb vana teed; joonisleht loetakse siin.
         Dim flatProblem As String = Nothing
@@ -112,6 +113,41 @@ Partial Friend Class BendCheckForm
         Return sheet
     End Function
 
+    ''' <summary>Ainult PDF, mis on profiilijoonis (lõige + eestvaade, kasutaja soov 11.12.2026: PDF sama moodi kui STEP, info kohe
+    ''' olemas): lahtilaotus otsalõigetega, avad ja painded joonisest (ProfileDrawing), edasi Painutusse nagu STEP. Veebis sama
+    ''' BendWork.ReadProfileDrawing. False = ei ole profiilijoonis (avamine jätkub vanaviisi).</summary>
+    Private Function TryProfileDrawing(pdf As String) As Boolean
+        Dim pdfText = ""
+        Try
+            pdfText = PdfImporter.PlainText(pdf)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("PDF-profiilijoonis: teksti ei saanud lugeda", ex.Message, pdf)
+        End Try
+        Dim facts = DrawingFacts.FromText(pdfText)
+        Dim result As ProfileDrawingResult = Nothing
+        Try
+            For page = 1 To Math.Min(PdfImporter.PageCount(pdf), 3)
+                Dim document = PdfImporter.Import(pdf, New PdfImportOptions With {.Page = page, .ScaleFactor = 1, .IncludeTexts = True, .BendingGeometry = True}).ToDxf(False)
+                result = ProfileDrawing.Read(document, facts)
+                If result IsNot Nothing Then Exit For
+            Next
+        Catch ex As InvalidDataException
+            ' Lõige ja eestvaade leiti, aga laotust ei saanud teha: põhjus kasutajale, muud teed ei proovita.
+            Diagnostics.Warn("PDF-profiilijoonis", ex.Message, pdf)
+            Return True
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("PDF-profiilijoonis: ei saanud lugeda", ex.ToString(), pdf)
+            Return False
+        End Try
+        If result Is Nothing Then Return False
+        lastFolder = Path.GetDirectoryName(pdf)
+        bentPreview = Nothing
+        drawingSimSteps = Nothing
+        Diagnostics.EventInfo("PDF-profiilijoonis", String.Join(Environment.NewLine, result.Notes), pdf)
+        FinishFlatDrawing(pdf, pdf, Nothing, result.Blank, result.Marks.ToList(), facts, result.Notes.ToList(), True, Nothing, Path.GetFileName(pdf))
+        Return True
+    End Function
+
     Private Shared Function CompanionCad(pdf As String) As String
         For Each extension In {".dxf", ".dwg"}
             Dim candidate = Path.ChangeExtension(pdf, extension)
@@ -131,6 +167,8 @@ Partial Friend Class BendCheckForm
         Dim cad = If(pdf Is Nothing, Nothing, CompanionCad(pdf))
         If cad Is Nothing AndAlso Not isPdf Then cad = fileName
         Dim notes As New List(Of String)
+        ' Ainult PDF, mis on profiilijoonis (lõige + eestvaade): laotus ja painded joonisest.
+        If isPdf AndAlso cad Is Nothing AndAlso TryProfileDrawing(fileName) Then Return
 
         ' Laotuse DXF + PDF: märked PDF-ist, kontuur DXF-ist (täpseim). Muidu (ainult DWG/DXF või DWG on joonisleht):
         ' märked, paindejooned ja lahtilaotuse vaade joonislehelt endalt.
@@ -226,7 +264,8 @@ Partial Friend Class BendCheckForm
         If facts Is Nothing Then facts = New DrawingFacts()
         ' Materjal, paksus ja tööriistad lähevad vormi sama teed mis lahtilaotuse avamisel.
         If blank IsNot Nothing Then
-            LoadBlank(cad, blank)
+            ' PDF-profiilijoonisel CAD-faili ei ole: laotus on PDF-ist (nimi, materjal ja paksus samuti).
+            LoadBlank(If(cad, fileName), blank)
         Else
             loadedBlank = Nothing
             Dim materialNote = AutoSelectMaterial(pdf, If(facts.Thickness > 0, facts.Thickness, Thickness()))

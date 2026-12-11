@@ -220,7 +220,7 @@ Namespace Bending
         Public Const Xpert150DinRadiusOverV As Double = 0.2725
 
         ''' <summary>{siseraadius, k (ModelDeduction-i kujul, DIN k / 2)} või Nothing, kui pink kasutab oma tabelit.</summary>
-        Friend Function Xpert150Din(setup As BendSetup, base As BendValue) As Double()
+        Public Function Xpert150Din(setup As BendSetup, base As BendValue) As Double()
             If Not PressBrakeMachine.IsXpert150(setup.Machine) OrElse setup.Material Is Nothing OrElse setup.Die Is Nothing OrElse setup.Punch Is Nothing Then Return Nothing
             Dim name = If(setup.Material.Name, "").ToUpperInvariant()
             If name.StartsWith("AW") OrElse name.Contains("ALU") Then Return Nothing

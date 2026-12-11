@@ -38,6 +38,9 @@ Namespace Bending
         Public Property MaxX As Double
         Public Property MaxY As Double
         Public ReadOnly Property Warnings As New List(Of String)
+        ''' <summary>Profiili keskjoon joonise koordinaatides äärte järjekorras: vaba ots, iga painde keskjoone teravnurk (sirgete
+        ''' keskjoonte lõikepunkt), vaba ots. Mitmevaatelisel joonisel seob see lõike teiste vaadetega (ProfileDrawing).</summary>
+        Public ReadOnly Property Path As New List(Of (X As Double, Y As Double))
 
         Public Function Describe() As String
             Dim culture = CultureInfo.CurrentCulture
@@ -65,6 +68,8 @@ Namespace Bending
             Public Flat As Double() = New Double(1) {}
             ' Vaba otsa kontroll: mõlemad pinnad lõpevad sama kaugel ja otste vahe on lehe paksus (sirge otsalõige).
             Public SquareEnd As Boolean() = New Boolean(1) {}
+            ' Vaba otsa keskpunkt (mõlema pinna otste keskel).
+            Public EndMid As (X As Double, Y As Double)() = New (X As Double, Y As Double)(1) {}
             Public Used As Boolean
 
             Public Function PointAt(arc As DrawSegment, side As Integer) As (X As Double, Y As Double)
@@ -116,7 +121,7 @@ Namespace Bending
             Return total
         End Function
 
-        Public Function Detect(segments As IEnumerable(Of DrawSegment), Optional requireClosedEnds As Boolean = False) As List(Of DetectedProfile)
+        Public Function Detect(segments As IEnumerable(Of DrawSegment), Optional requireClosedEnds As Boolean = False, Optional keepUncertain As Boolean = False) As List(Of DetectedProfile)
             Dim profiles As New List(Of DetectedProfile)
             If segments Is Nothing Then Return profiles
             Dim all = segments.ToList()
@@ -152,6 +157,7 @@ Namespace Bending
                     Dim innerLength = Travel(lines, innerPoint.X, innerPoint.Y, dx, dy, ix, iy)
                     Dim outerLength = Travel(lines, outerPoint.X, outerPoint.Y, dx, dy, ox, oy)
                     bend.Flat(side) = Math.Max(innerLength, outerLength)
+                    bend.EndMid(side) = ((ix + ox) / 2, (iy + oy) / 2)
                     Dim gap = Math.Sqrt((ix - ox) ^ 2 + (iy - oy) ^ 2), sheet = bend.Outer.R - bend.Inner.R
                     ' PDF-is võib otsalõike joon olla joone paksuse võrra (töökoja PDF: 0,1 mm t8 juures) pindade otstest eemal:
                     ' otsalõike lubatud nihe on 5 % lehe paksusest (vähemalt punkti tolerants), mõõtkavast sõltumata.
@@ -183,6 +189,7 @@ Namespace Bending
                 Dim current = start, entry = freeSide, ok = True
                 Dim certain = start.SquareEnd(freeSide)
                 flats.Add(start.Flat(freeSide))
+                profile.Path.Add(start.EndMid(freeSide))
                 Do
                     If current.Used Then
                         ok = False : Exit Do
@@ -195,9 +202,14 @@ Namespace Bending
                     ups.Add(entry = 0)
                     radii.Add(current.Inner.R)
                     flats.Add(current.Flat(leave))
+                    ' Keskjoone teravnurk: kaare keskpunktist poolitaja suunas (r + t/2) / cos(pööre/2).
+                    Dim half = current.Sweep / 2, middle = current.Inner.A0 + half
+                    Dim reach = (current.Inner.R + (current.Outer.R - current.Inner.R) / 2) / Math.Cos(half)
+                    profile.Path.Add((current.Inner.CX + reach * Math.Cos(middle), current.Inner.CY + reach * Math.Sin(middle)))
                     Dim following = current.LinkBend(leave)
                     If following Is Nothing Then
                         certain = certain AndAlso current.SquareEnd(leave)
+                        profile.Path.Add(current.EndMid(leave))
                         Exit Do
                     End If
                     entry = current.LinkEnd(leave)
@@ -234,9 +246,10 @@ Namespace Bending
             ' Peegelvaade annab sama profiili teist korda: jäta erinevad alles (ka tagurpidi järjekord loetakse samaks).
             Dim distinct As New List(Of DetectedProfile)
             ' Kui leidub kindel külgvaade, jäetakse ebakindlad (nt pealtvaate ümardatud nurgad) kõrvale.
-            If profiles.Any(Function(p) p.Certain) Then profiles = profiles.Where(Function(p) p.Certain).ToList()
+            If Not keepUncertain AndAlso profiles.Any(Function(p) p.Certain) Then profiles = profiles.Where(Function(p) p.Certain).ToList()
             For Each profile In profiles.OrderByDescending(Function(p) p.Flanges.Count).ThenBy(Function(p) p.MinX).ThenByDescending(Function(p) p.MaxY)
-                If Not distinct.Any(Function(d) SameShape(d, profile)) Then distinct.Add(profile)
+                ' Mitmevaatelisel lehel (ProfileDrawing) on vaja iga koopia asukohta: lõige ja sama kujuga skeem on eri kohtades.
+                If keepUncertain OrElse Not distinct.Any(Function(d) SameShape(d, profile)) Then distinct.Add(profile)
             Next
             Return distinct
         End Function
@@ -326,12 +339,17 @@ Namespace Bending
             Return Not (name.Contains("HIDDEN") OrElse name.Contains("CENTER") OrElse name.Contains("PHANTOM") OrElse name.Contains("DASH") OrElse name.Contains("DOT"))
         End Function
 
+        ''' <summary>Joonise nähtavad sirged ja kaared (sama valik, mida profiili otsija kasutab).</summary>
+        Public Function Segments(document As netDxf.DxfDocument) As List(Of DrawSegment)
+            Return ReadSegments(document)
+        End Function
+
         Public Function DetectFile(fileName As String) As List(Of DetectedProfile)
             Return Detect(Load(fileName))
         End Function
 
-        Public Function DetectDrawing(document As netDxf.DxfDocument, Optional requireClosedEnds As Boolean = False) As List(Of DetectedProfile)
-            Return Detect(ReadSegments(document), requireClosedEnds)
+        Public Function DetectDrawing(document As netDxf.DxfDocument, Optional requireClosedEnds As Boolean = False, Optional keepUncertain As Boolean = False) As List(Of DetectedProfile)
+            Return Detect(ReadSegments(document), requireClosedEnds, keepUncertain)
         End Function
     End Module
 End Namespace

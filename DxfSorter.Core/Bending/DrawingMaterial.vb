@@ -18,6 +18,10 @@ Namespace Bending
         Private ReadOnly Pattern As New Regex("\b(S355\w*|S235\w*|S275\w*|DC0\d|DD1\d|DX5\dD\w*|1\.4\d{3}|AISI\s?3\d\d\w*|EN\s?AW[- ]?\d{4}\w*|AW[- ]?\d{4}\w*|AlMg\d\w*|Hardox\s?\d{3}|Weldox\s?\d{3}|Strenx\s?\d{3}\w*)\b",
                                               RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
 
+        ' Ainult sõna „alumiinium“ ilma sulamita (nt profiilijoonis 3MM ALUMINIUM, kasutaja otsus 11.12.2026: materjal loetakse PDF-ist):
+        ' Lehemeisteri alumiiniumi tabel on AW5754 (väikesel pingil ALU35). Kasutatakse ainult siis, kui täpsemat tähist ei ole.
+        Private ReadOnly GenericAluminium As New Regex("\b(ALUMINIUM|ALUMINUM|ALUMIINIUM|ALUMIINI)\b", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+
         ''' <summary>Tähisele vastav tabeli materjal või Nothing (tähis on tuntud, aga tabelit ei ole).</summary>
         ''' <summary>Joonise tekstis leiduvad materjali tähised, järjekorras nagu tekstis.</summary>
         Public Function Tokens(text As String) As List(Of String)
@@ -49,7 +53,16 @@ Namespace Bending
         Public Function Recognize(text As String, data As BystronicData, thickness As Double) As DrawingMaterialMatch
             If String.IsNullOrWhiteSpace(text) OrElse data Is Nothing Then Return Nothing
             Dim tokens = Pattern.Matches(text).Select(Function(m) m.Value.ToUpperInvariant().Replace(" ", "")).Distinct().ToList()
-            If tokens.Count = 0 Then Return Nothing
+            If tokens.Count = 0 Then
+                Dim generic = GenericAluminium.Match(text)
+                If Not generic.Success Then Return Nothing
+                Dim aluminium = data.Material("AW5754")
+                If aluminium Is Nothing Then Return New DrawingMaterialMatch With {.Token = generic.Value, .Note = "Joonisel on alumiinium, aga painutustabelis AW5754 puudub; materjal jäi samaks."}
+                If Double.IsFinite(thickness) AndAlso thickness > 0 AndAlso Not aluminium.Thicknesses().Any(Function(x) Math.Abs(x - thickness) < 0.01) Then
+                    Return New DrawingMaterialMatch With {.Token = generic.Value, .Note = "Joonisel on alumiinium, aga AW5754 tabelis ei ole paksust " & thickness.ToString("0.##", Globalization.CultureInfo.CurrentCulture) & " mm; materjal jäi samaks."}
+                End If
+                Return New DrawingMaterialMatch With {.Name = aluminium.Name, .Token = generic.Value.ToUpperInvariant() & " (sulam märkimata)"}
+            End If
             Dim names = tokens.Select(Function(t) (Token:=t, Name:=TableName(t))).ToList()
             Dim known = names.Where(Function(n) n.Name IsNot Nothing).Select(Function(n) n.Name).Distinct().ToList()
             Dim shown = String.Join(", ", tokens)

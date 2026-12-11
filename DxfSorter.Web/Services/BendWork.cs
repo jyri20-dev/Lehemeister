@@ -133,11 +133,57 @@ public static class BendWork
             return part;
         }
 
+        // 3) Ainult PDF, mis on profiilijoonis (lõige + eestvaade): lahtilaotus, avad ja painded joonisest, edasi nagu STEP
+        //    (kasutaja soov 11.12.2026: PDF sama moodi kui STEP, info kohe olemas).
+        if (pdf != null && cads.Count == 0)
+        {
+            var profile = ReadProfileDrawing(pdf, pdfText, part.Notes);
+            if (profile != null)
+            {
+                part.Blank = profile.Blank;
+                part.Marks = profile.Marks.ToList();
+                part.DrawingText = pdfText;
+                part.Facts = DrawingFacts.FromText(pdfText);
+                part.Source = Path.GetFileName(pdf) + " (profiilijoonis)";
+                part.Notes.AddRange(profile.Notes);
+                return part;
+            }
+        }
+
         if (pdf != null && cads.Count == 0)
             part.Notes.Add("Lisa sama detaili DXF või DWG: ainult PDF-ist täpset lõikekontuuri ei saa.");
         else
             part.Notes.Add("Paindemärkeid (DOWN/UP 89° R 12) koos lahtilaotuse vaatega ei leitud.");
         return part;
+    }
+
+    /// <summary>Profiilijoonis PDF-ist (Windowsis BendCheckForm.TryProfileDrawing): esimesed lehed paberi mõõtkavas tekstidega,
+    /// ProfileDrawing.Read. Nothing, kui ükski leht ei ole lõike ja eestvaatega profiilijoonis.</summary>
+    public static ProfileDrawingResult ReadProfileDrawing(string pdf, string pdfText, List<string> notes)
+    {
+        var facts = DrawingFacts.FromText(pdfText ?? "");
+        int pages;
+        try { pages = PdfImporter.PageCount(pdf); }
+        catch (Exception ex)
+        {
+            notes.Add("PDF-i ei saanud avada: " + ex.Message);
+            return null;
+        }
+        for (var page = 1; page <= Math.Min(pages, 3); page++)
+        {
+            try
+            {
+                var document = PdfImporter.Import(pdf, new PdfImportOptions { Page = page, ScaleFactor = 1, IncludeTexts = true, BendingGeometry = true }).ToDxf(false);
+                var result = ProfileDrawing.Read(document, facts);
+                if (result != null) return result;
+            }
+            catch (InvalidDataException ex)
+            {
+                notes.Add("PDF-profiilijoonis: " + ex.Message);
+                return null;
+            }
+        }
+        return null;
     }
 
     private static string Ext(string file) => Path.GetExtension(file).ToLowerInvariant();

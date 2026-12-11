@@ -342,6 +342,7 @@ Namespace StepImport
             Dim minN = outline.Min(Function(p) p.X * nx + p.Y * ny), maxN = outline.Max(Function(p) p.X * nx + p.Y * ny)
             Dim width = maxD - minD
             Dim positions As New List(Of (Position As Double, Bend As BpxBend))
+            Dim shortest = width
             For Each group In pattern.BendLines.GroupBy(Function(l) l.BendIndex)
                 If Not byIndex.ContainsKey(group.Key) OrElse group.Any(Function(l) l.IsRolled) Then Return Nothing
                 Dim lo = Double.MaxValue, hi = Double.MinValue, pos = Double.NaN
@@ -355,8 +356,10 @@ Namespace StepImport
                         lo = Math.Min(lo, t) : hi = Math.Max(hi, t)
                     Next
                 Next
-                ' Paine peab ulatuma üle detaili (ava võib joone vahelt katkestada).
-                If hi - lo < width - 1.0 Then Return Nothing
+                ' Paine ulatub üle detaili (ava võib joone vahelt katkestada). Otsalõigetega profiilil (nt 45° nurgaliide, PDF-i
+                ' profiilijoonis 11.12.2026) on mõni paine lühem: kuni pool detaili pikkusest on see veel profiil.
+                If hi - lo < 0.5 * width Then Return Nothing
+                shortest = Math.Min(shortest, hi - lo)
                 positions.Add((pos, byIndex(group.Key)))
             Next
             positions.Sort(Function(a, b) a.Position.CompareTo(b.Position))
@@ -379,6 +382,10 @@ Namespace StepImport
             Dim box = width * (maxN - minN)
             Dim note = If(Math.Abs(Math.Abs(pattern.Contours(0).SignedArea()) - box) > Math.Max(1.0, box * 0.002),
                 "Kontuur ei ole ristkülik: pingi profiil on detaili ümbrise järgi, kontrolli pingis tagatoe serva.", "")
+            If shortest < width - 1.0 Then
+                note = (note & " Painded on eri pikkusega (lühim " & shortest.ToString("0.#", CultureInfo.CurrentCulture) & " mm, otsalõiked): pingi programmis on painde pikkus " &
+                    width.ToString("0.#", CultureInfo.CurrentCulture) & " mm, tööriistade pikkus ja jõud kontrolli pingis.").Trim()
+            End If
             Return (sides, angles, width, note)
         End Function
 

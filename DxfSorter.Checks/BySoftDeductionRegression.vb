@@ -137,14 +137,16 @@ Friend Module BySoftDeductionRegression
 
     ' Sama andmestik pingiga Xpert 150. Iga painde kohta, mille võti (materjal, t, V, matriitsi ja templi raadius, nurk) on pingi
     ' tabelis (PressTable, Bending/Press/*.csv), peab allikas olema PressTable ja väärtus tabeli oma. Painded, mille võtit pingi
-    ' tabelis ei ole üheski nurgas, peavad jääma täpselt samaks kui Xpert 320-l (BySofti tabel → mudel → valem).
+    ' tabelis ei ole üheski nurgas, peavad jääma täpselt samaks kui Xpert 320-l (BySofti tabel → mudel → valem), välja arvatud siis,
+    ' kui pink arvutab ise DIN 6935 järgi (BendCalculator.Xpert150Din, 10.12.2026: BySofti tabelis teine templi raadius või tabel puudub;
+    ' leitud pingi programmide tagapiiraja X-ist) — siis peab väärtus olema DIN-i oma.
     ' Sama võtme muu nurk (pingi tabelis ainult 90°) võib erineda ainult siis, kui 90° alus tuleb pingi tabelist.
     Private Sub RunXpert150(on320 As List(Of Row))
         Dim data = BystronicData.LoadEmbedded()
         Dim copy = on320.Select(Function(r) New Row With {.Material = r.Material, .Family = r.Family, .Thickness = r.Thickness, .Die = r.Die, .Punch = r.Punch,
             .IncludedAngle = r.IncludedAngle, .BySoft = r.BySoft, .Count = r.Count}).ToList()
         Dim on150 = Evaluate(copy, PressBrakeMachine.Xpert150Name)
-        Dim press = 0, same = 0, sameKeyOther = 0, pressRows As New HashSet(Of String)
+        Dim press = 0, same = 0, sameKeyOther = 0, dinBends = 0, pressRows As New HashSet(Of String)
         For i = 0 To on150.Count - 1
             Dim a = on320(i), b = on150(i)
             If a.Source Is Nothing Then
@@ -163,7 +165,15 @@ Friend Module BySoftDeductionRegression
                 press += b.Count
                 pressRows.Add(hit.Material & " " & hit.ToString() & " " & hit.Angle.ToString(CultureInfo.InvariantCulture))
             ElseIf anyAngle Is Nothing Then
-                If b.Source <> a.Source OrElse Math.Abs(b.Program - a.Program) > 0.0005 Then
+                Dim setup As New BendSetup With {.Material = data.Material(b.Material), .Thickness = b.Thickness, .Die = die, .Punch = punch, .Machine = PressBrakeMachine.Xpert150Name}
+                Dim din = If(setup.Material Is Nothing, Nothing, BendCalculator.Xpert150Din(setup, BendCalculator.TableDeduction(setup, New List(Of String))))
+                If din IsNot Nothing Then
+                    Dim expected = BendCalculator.ModelDeduction(beta, din(0), din(1), b.Thickness)
+                    If Math.Abs(b.Program - expected) > 0.0005 Then
+                        Throw New Exception($"Xpert 150: {b.Material} t{b.Thickness} {b.Die} {b.Punch} {beta}° peab tulema pingi DIN-arvutusest {expected}, tuli {b.Source} {b.Program}.")
+                    End If
+                    dinBends += b.Count
+                ElseIf b.Source <> a.Source OrElse Math.Abs(b.Program - a.Program) > 0.0005 Then
                     Throw New Exception($"Xpert 150: {b.Material} t{b.Thickness} {b.Die} {b.Punch} {beta}° ei ole pingi tabelis, aga erineb Xpert 320-st: {b.Source} {b.Program} vs {a.Source} {a.Program}.")
                 End If
                 same += b.Count
@@ -174,7 +184,7 @@ Friend Module BySoftDeductionRegression
         Next
         If press = 0 Then Throw New Exception("Xpert 150: ükski BySofti paine ei kasutanud pingi tabelit (PressTable ei rakendu).")
         If press < MinXpert150PressBends Then Throw New Exception($"Xpert 150: pingi tabelist tuli {press} painet, oodati vähemalt {MinXpert150PressBends}.")
-        Console.WriteLine($"PASS: BySofti painded pingil Xpert 150: pingi tabelist {press} painet ({pressRows.Count} tabelirida), sama mis Xpert 320 {same} painet, sama võtme muu nurk {sameKeyOther} painet.")
+        Console.WriteLine($"PASS: BySofti painded pingil Xpert 150: pingi tabelist {press} painet ({pressRows.Count} tabelirida), pingi DIN-arvutusest {dinBends} painet, sama mis Xpert 320 {same} painet, sama võtme muu nurk {sameKeyOther} painet.")
     End Sub
 
     ' Mõõdetud 06.12.2026 (main b5b0615, xpert150_90.csv 77 rida): 176 BySofti painet (3 tabelirida) saab pingil Xpert 150 väärtuse pingi tabelist.

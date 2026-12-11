@@ -466,7 +466,7 @@ Tegemata ülesandest #5: kaldservaga sünteetiline STEP-näide; simulatsiooni ta
 - Painutuse tööriistariba ja alumine kokkuvõte jätavad rohkem ruumi 3D-vaatele ning laotusele. PL, kontrolli olek ja selle põhjus on eri ridadel. **Kontrolli** ja **Salvesta DXF** on kõrvuti.
 - **Kontroll osaline** tähendab, et mõni pingi piir või kokkupõrge vajab veel kontrollimist. See kehtib ka siis, kui simulatsioon leiab järjekorra templi kontuuriga, mille raadius erineb valitud templi andmetest. **Rakenda soovitatud paar** vahetab matriitsi ja templi ning arvutab tulemuse uuesti.
 - **Karp → Simulatsioon** näitab mõlema suuna painutusjärjekorda ja takistuse korral kaadrit templi, matriitsi ning talaga. Karbimallis võib juba painutatud ristuv külg teiste painete tegemise blokeerida, kui see jõuab ülemise tala teljele. Imporditud karbi nurgavabastused ja tööriistasegmendid vajavad pingi kontrolli.
-- **Salvesta DXF…** ja **DXF + Pink…** lasevad määrata faili nime ja asukoha. Pingi programm saab sama nime laiendiga `.bpx`. **Puhasta** vabastab vaate uue detaili jaoks ja jätab valitud materjali, pingi ning tööriistad alles.
+- **Salvesta DXF…** ja **DXF + Pink…** lasevad määrata faili nime ja asukoha. Pingi programm saab sama nime laiendiga `.bpx`. **Puhasta** vabastab vaate uue detaili jaoks ja jätab valitud materjali, pingi ning tööriistad alles. Järgmised salvestused pakuvad viimast edukalt kasutatud salvestuskausta ka pärast programmi taaskäivitamist. Joonise avamise kaust ei muuda salvestuskausta.
 
 ## Versioon 1.12.12: Tööülesanded akna päises
 
@@ -565,3 +565,11 @@ Avaldamiseks suurenda `DxfSorter.App/DxfSorter.App.vbproj` versiooni ja käivita
 ```
 
 Skript avaldab paketi vaikimisi `\\192.168.0.6\MONITOR Client Setup\Programmid\Lehemeister\`. Vanemad pakid on serveri `versioonid`-kaustas. Määra serveris kirjutusõigus ainult uuenduste avaldajatele ja teistele töötajatele lugemisõigus. Programm kasutab paketi allikana seda jagatud kausta.
+
+### 3D-simulatsioon ja tööriistade tegelik pikkus
+
+Vali **Painutus → Simulatsioon** ja vaheta **3D tööala**, **3D pink** või **Ristlõige**. Vaated kasutavad sama paindekaadrit. Kollane teade palub operaatoril üle kontrollida serva töövaru, ebaselge tööriistavaru või mudeli oletuse. Punane teade näitab tuvastatud kokkupõrget või konkreetset ületatud piiri, näiteks kui tööriista kogupikkus või pingi jõud ei ole painde jaoks piisav. 3D pingi väliskuju ja paigutus on illustratiivsed. Tööriistajaama otsi, karbi ruumilisi nurgavabastusi ja tööriista sisestamise liikumist tuleb kontrollida pingil.
+
+Xpert 320 pikkuste algandmed on töökoja 11.12.2026 skanni lehekülgedelt 1–5. Andmefail eristab tervete tükkide mõõte ja lõigatud komplekti kogupikkust. Näiteks V32-30 H55 kogupikkus on 1030 mm. Eri kõrgusega V32-30 H60 ning eri raadiusega V16 matriitse ei liidetud. Vastuolulistel ridadel kuvatakse kinnituse vajadus. Teiste pinkide ja kõrgendusega tööriistade andmed saab lisada menüüst **Seaded → Tööriistade pikkused → Ava pikkuste tabel**. Seejärel vali **Laadi pikkused uuesti**.
+
+CSV-s tähendab `515*2+1030` kahte 515 mm ja ühte 1030 mm tervet segmenti. `loigatud_kokku_mm` on lõigatud komplekti kogupikkus, kui üksiktükke pole mõõdetud. `piir=J` lubab teadaolevast kogupikkusest pikema painde blokeerida. `piir=E` annab kontrollihoiatuse. `serva_viide_90_mm` on valikuline töökoja viide 90° painde serva kohta. Teiste nurkade servavaru hinnatakse matriitsi ava, õlaraadiuse ja paindenurga järgi.

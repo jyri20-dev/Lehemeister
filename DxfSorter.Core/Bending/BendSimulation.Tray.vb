@@ -144,7 +144,10 @@ Namespace Bending
             Dim mask = DoneMask(sections(axis), done.Where(Function(b) b \ 2 = axis).Select(Function(b) b Mod 2))
             Dim placed = Place(sections(axis), tools, mask, local, angle, turned)
             Dim view = MakeFrame(sections(axis), tools, mask, local, angle, turned)
-            If failure IsNot Nothing Then view.CollisionText = failure.Text
+            If failure IsNot Nothing Then
+                view.CollisionText = failure.Text
+                view.FailureKind = failure.Kind
+            End If
             Dim wall = If(failure Is Nothing, Nothing, CType(failure.CrossWall, Integer?))
             If wall.GetValueOrDefault(-1) < 0 Then wall = done.Where(Function(b) b \ 2 <> axis).Select(Function(b) CType(b, Integer?)).FirstOrDefault()
             If wall.GetValueOrDefault(-1) >= 0 Then

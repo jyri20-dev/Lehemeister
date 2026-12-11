@@ -84,7 +84,8 @@ Namespace Bending
         End Function
 
         ''' <summary>Kontrollib iga painet valitud tööriistade ja pingiga. Märgeta paine jäetakse vahele ja märgitakse märkuses.</summary>
-        Public Shared Function Check(marks As IEnumerable(Of DrawingBendMark), setup As BendSetup, Optional verified As VerifiedBends = Nothing) As StepShopResult
+        Public Shared Function Check(marks As IEnumerable(Of DrawingBendMark), setup As BendSetup, Optional verified As VerifiedBends = Nothing,
+                                     Optional blank As FlatBlank = Nothing) As StepShopResult
             If marks Is Nothing Then Throw New ArgumentNullException(NameOf(marks))
             If setup Is Nothing Then Throw New ArgumentNullException(NameOf(setup))
             Dim outcome As New StepShopResult
@@ -123,6 +124,11 @@ Namespace Bending
             If radii.Count > 1 Then
                 outcome.Notes.Add("Joonisel on mitu raadiust (" & String.Join("; ", radii.Select(Function(r) "R" & Fmt(r))) &
                                   "): tööriistad on valitud ühe raadiuse järgi, kontrolli teised painded eraldi.")
+            End If
+            Dim edgeWarnings = FlatEdgeCheck.ForBlank(blank, marks, setup)
+            If edgeWarnings.Count > 0 Then
+                outcome.Notes.AddRange(edgeWarnings)
+                outcome.MachineCheckComplete = False
             End If
             Return outcome
         End Function

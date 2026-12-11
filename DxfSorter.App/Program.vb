@@ -76,6 +76,7 @@ Module Program
                         Dim problem = bendWindow.RunSmokeChecks(If(args.Length >= 3, args(2), Nothing), If(args.Length >= 4, args(3), Nothing),
                             If(args.Length = 5, args(4), Nothing))
                         If problem IsNot Nothing Then failures.Add((factor * 100).ToString("0") & " %: " & problem)
+                        If factor = 1.0F Then bendWindow.SavePressSceneChecks(args(1))
                         bendWindow.Close()
                     End Using
                     ' Päis: kolme tööülesande nupud peavad mahtuma ka suurema kirjaga.

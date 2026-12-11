@@ -210,6 +210,11 @@ Namespace StepImport
             SetFlatLength(outcome)
             ' Lõikefaili kontroll: avad, mis painutamisel venivad (hoiatus, mitte keeld — otsustab painutaja).
             outcome.HoleIssues.AddRange(FlatHoleCheck.Check(outcome.Pattern, t, If(setup.Die Is Nothing, 0, setup.Die.OpeningWidth)))
+            Dim edgeWarnings = FlatEdgeCheck.ForPattern(outcome.Pattern, setup)
+            If edgeWarnings.Count > 0 Then
+                outcome.Notes.AddRange(edgeWarnings)
+                outcome.MachineCheckComplete = False
+            End If
             outcome.Notes.AddRange(outcome.HoleIssues.Select(Function(issue) issue.Message))
             Return outcome
         End Function

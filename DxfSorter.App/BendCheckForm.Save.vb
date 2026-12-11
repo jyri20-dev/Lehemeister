@@ -3,6 +3,7 @@ Imports System.Windows.Forms
 
 Partial Friend Class BendCheckForm
     Private ReadOnly clearDetailButton As New Button With {.Text = "Puhasta", .AutoSize = True, .AccessibleName = "Puhasta praegune detail"}
+    Private lastExportFolder As String = ""
 
     Friend ReadOnly Property HasUnsavedDetail As Boolean
         Get
@@ -10,10 +11,21 @@ Partial Friend Class BendCheckForm
         End Get
     End Property
 
+    Private Function ExportDialogFolder() As String
+        If Directory.Exists(lastExportFolder) Then Return lastExportFolder
+        Return If(Directory.Exists(lastFolder), lastFolder, "")
+    End Function
+
+    Private Sub RememberExportFolder(folder As String)
+        If String.Equals(lastExportFolder, folder, StringComparison.OrdinalIgnoreCase) Then Return
+        lastExportFolder = folder
+        SaveWindowSettings()
+    End Sub
+
     Private Function AskDxfTarget(suggestedName As String, Optional withPress As Boolean = False) As String
         Using dialog As New SaveFileDialog With {.Title = "Salvesta nimega", .Filter = "DXF-joonis (*.dxf)|*.dxf",
                 .DefaultExt = "dxf", .AddExtension = True, .OverwritePrompt = Not withPress, .FileName = suggestedName}
-            If Not String.IsNullOrEmpty(lastFolder) Then dialog.InitialDirectory = lastFolder
+            dialog.InitialDirectory = ExportDialogFolder()
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return Nothing
             Dim target = dialog.FileName
             If Not Path.GetExtension(target).Equals(".dxf", StringComparison.OrdinalIgnoreCase) Then
@@ -24,7 +36,6 @@ Partial Friend Class BendCheckForm
                 If MessageBox.Show(Me, "Kas kirjutada olemasolevad sama nimega DXF- ja BPX-failid üle?", "Salvesta nimega",
                                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return Nothing
             End If
-            lastFolder = Path.GetDirectoryName(target)
             Return target
         End Using
     End Function
@@ -73,6 +84,7 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub ShowSavedDxf(target As String, Optional press As String = Nothing)
+        RememberExportFolder(Path.GetDirectoryName(target))
         lastExport = target
         dirty = False
         exportInfo.Text = "Salvestatud · " & Path.GetFileName(target) & If(press Is Nothing, "", " + " & Path.GetFileName(press))
@@ -109,6 +121,7 @@ Partial Friend Class BendCheckForm
 
     Private Sub CheckSaveAndClear(problems As List(Of String))
         Dim folder = Directory.CreateTempSubdirectory("lehemeister-save-")
+        Dim savedImport = lastFolder, savedExport = lastExportFolder
         Try
             SetInputMode("manual")
             SetRows(New Double() {48, 90, 70})
@@ -120,6 +133,7 @@ Partial Friend Class BendCheckForm
                 problems.Add("Salvesta nimega: valitud nimega faili ei saadud avada.")
             End If
             ShowSavedDxf(target)
+            lastFolder = Directory.CreateDirectory(Path.Combine(folder.FullName, "sisendid")).FullName
             clearDetailButton.PerformClick()
             If flangeGrid.Rows.Count > 0 OrElse exportButton.Enabled OrElse current IsNot Nothing OrElse lastExport IsNot Nothing OrElse sketchCanvas.PointCount > 0 Then
                 problems.Add("Puhasta: eelmise detaili andmed või eksport jäid aktiivseks.")
@@ -127,7 +141,17 @@ Partial Friend Class BendCheckForm
             SetRows(New Double() {55, 90, 90})
             RecalculateNow()
             If Not exportButton.Enabled OrElse current Is Nothing Then problems.Add("Pärast puhastamist ei saanud uut detaili arvutada.")
+            If Not String.Equals(ExportDialogFolder(), folder.FullName, StringComparison.OrdinalIgnoreCase) Then
+                problems.Add("Joonise avamise kaust vahetas salvestuskausta.")
+            End If
+            Dim changed = Directory.CreateDirectory(Path.Combine(folder.FullName, "uus siht")).FullName
+            ShowSavedDxf(Path.Combine(changed, "teine.dxf"))
+            If Not String.Equals(ExportDialogFolder(), changed, StringComparison.OrdinalIgnoreCase) Then
+                problems.Add("Uus salvestuskaust ei jäänud meelde.")
+            End If
         Finally
+            lastFolder = savedImport
+            lastExportFolder = savedExport
             folder.Delete(True)
         End Try
     End Sub

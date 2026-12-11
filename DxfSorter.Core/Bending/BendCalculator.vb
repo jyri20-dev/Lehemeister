@@ -39,6 +39,7 @@ Namespace Bending
         Public Property Angle As Double = 90
         ' Painutuspink (PressBrakeMachine.MachineNames); "" = valimata. Kinnitused, millel on pink, kehtivad ainult sellele pingile.
         Public Property Machine As String = ""
+        Public Property Inventory As ToolInventory
     End Class
 
     Public Class BendValue
@@ -434,6 +435,18 @@ Namespace Bending
                     verdict.Notes.Add(finding.Text)
                 End If
             Next
+            If setup.Inventory IsNot Nothing AndAlso result.Angles.Any(Function(angle) angle > 0) Then
+                For Each fit In {setup.Inventory.Assess(setup.Machine, "matriits", setup.Die.Name, span),
+                                 setup.Inventory.Assess(setup.Machine, "tempel", setup.Punch.Name, span)}
+                    If fit.Problem IsNot Nothing Then
+                        verdict.CanBend = False
+                        verdict.Problems.Add(fit.Problem)
+                    ElseIf fit.Note IsNot Nothing Then
+                        verdict.IsComplete = False
+                        verdict.Notes.Add(fit.Note)
+                    End If
+                Next
+            End If
             Dim heading = If(Not verdict.CanBend, "EI SAA PAINUTADA: ", If(verdict.IsComplete, "Pink jõuab: ", "Pingi kontroll osaline: "))
             Dim forceText = If(Double.IsNaN(verdict.RequiredTons), "jõud teadmata", "jõud ≈ " & verdict.RequiredTons.ToString("0.#", CultureInfo.CurrentCulture) & " t / " & Fmt(maxTons) & " t")
             Dim lengthText = "pikkus " & Fmt(span) & If(maxLength.HasValue, " / " & Fmt(maxLength.GetValueOrDefault()) & " mm", " mm (tööpikkus teadmata)")

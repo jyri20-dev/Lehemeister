@@ -287,7 +287,7 @@ public static class BendWork
             result.Problems.Add("Vali materjal, paksus, matriits ja tempel.");
             return result;
         }
-        result.Check = DrawingBendCheck.Check(part.Marks, setup, Workshop.Verified);
+        result.Check = DrawingBendCheck.Check(part.Marks, setup, Workshop.Verified, part.Blank);
 
         // Painutatud tahkis STEP-iks ja selle lahtilaotus töökoja mahaarvamistega (nagu Windowsi programmi Painutuses).
         Directory.CreateDirectory(workFolder);

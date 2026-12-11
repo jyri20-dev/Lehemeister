@@ -1,0 +1,35 @@
+# Xpert 320 clamping R. Allikas: töökoja tööriistade loendi skann 11.12.2026, lk 1–5.
+# Terved: pikkus*korduste arv. Lõigatud: kogupikkus, kui üksikuid juppe ei saa allikast kinnitada.
+# Piir J = loendis kinnitatud kogupikkus. E = eri allikakirjete või tööriista variandi tõttu vajab ülevaatust.
+pink;liik;tooriist;terved_mm;loigatud_kokku_mm;piir;viide;serva_viide_90_mm
+Xpert 320;matriits;V06-30;;4120;J;lk 3 V6 30 H55;4
+Xpert 320;matriits;V06S-30;;1030;J;64201.0006.3103 lk 3 ja 5;4
+Xpert 320;matriits;V10-30;550;0;E;lk 3 UKB 550 ning võimalikud lõigatud sektsioonid;8
+Xpert 320;matriits;V10S-30;;3090;J;64201.0010.3104 lk 3 ja 5 parandatud 3 tk;8
+Xpert 320;matriits;V16-30;515*8;0;E;lk 3 UKB R2, eraldi Bystronic R3.5 jäetud arvestusest välja;12
+Xpert 320;matriits;V16-85;;4120;J;64201.0016.3008 lk 3 ja 5;12
+Xpert 320;matriits;V20-30;1030;0;J;64201.0020.3007 lk 3 ja 5;14
+Xpert 320;matriits;V24-30;1030;0;J;64201.0024.3005 lk 3 ja 5;18
+Xpert 320;matriits;V24-85;;3090;J;64201.0024.3007 lk 3 ja 5;18
+Xpert 320;matriits;V32-30;1030;0;J;64201.0032.3006 lk 3 ja 5 H55, H60 on eraldi 2 × 515;22
+Xpert 320;matriits;V32-30 H60;515*2;0;J;lk 5 käsitsi eraldi H60;22
+Xpert 320;matriits;V32-85;;4120;J;64201.0032.3009 lk 5 4 tk ja lk 3 kogupikkus;22
+Xpert 320;matriits;V50-60;;4120;J;64201.0050.3003 lk 3 ja 5;32
+Xpert 320;matriits;V80-80;1030*4;0;J;64201.0080.3005 lk 3 ja 5;55
+Xpert 320;matriits;V100-80;1030*4;0;E;lk 3 V100-80, lk 5 käsitsi V100 30° on eraldi rida;70
+Xpert 320;matriits;V120-80;1030*4;0;J;64201.0120.3004 lk 3 ja 5;80
+Xpert 320;tempel;P02SR-155;1030*2;2200;E;65203.0002.3003 ja 65203.0002.1003 lk 2 ja 4, käsitsi kogupikkused erinevad;
+Xpert 320;tempel;P04SR-155;1030*2;1000;E;65203.0004.3005 ja 65203.0004.0005 lk 2 ja 4, kogused erinevad;
+Xpert 320;tempel;P04R-H250 - BY10040;515*2;0;J;65206.0004.5007 lk 2 ja 4;
+Xpert 320;tempel;P05R-155;1030*2;1100;E;65203.0005.3007 lk 2 ja 4, käsitsi kogupikkus erineb;
+Xpert 320;tempel;P05SR-155;1030*2;1100;E;65203.0005.3007 lk 2 ja 4, sama 155 mm pere ja erinevad pikkuse märkmed;
+Xpert 320;tempel;P05SR-175;515*7;500;J;lk 4 P05R 175 ja jagatud P05;
+Xpert 320;tempel;P05R-250 - BY10032;;515;J;65206.0005.5008 lk 4 lõigatud;
+Xpert 320;tempel;P07SR-155;1030*3;1100;J;65203.0007.3003 ja 65203.0007.1002 lk 2 ja 4;
+Xpert 320;tempel;P07R-250 - BY10258;1030*4;0;E;65206.0007.3006 lk 2 ja 4, pingi segmentide ja trükitud loendi kuju erineb;
+Xpert 320;tempel;P09SR-250;515*6;515;J;UKB 14.165 lk 4;
+Xpert 320;tempel;P10SR-130-R15;1030*4;0;J;P10 + R15 65203.0010.3003 ja 65200.0030.3007 lk 4;
+Xpert 320;tempel;P10SR-130-R20;1030*4;0;J;P10 + R20 65203.0010.3003 ja 65200.0040.3006 lk 4;
+Xpert 320;tempel;P10SR-130-R53;100;0;E;Seromar R53 lk 4, kinnita sobivus P10 hoidjaga;
+Xpert 320;tempel;P12R-110-R05;1030*4;0;J;P12 + R5 65203.0012.3002 ja 65200.0005.3002 lk 4;
+Xpert 320;tempel;P12SR-110-R10;1030*4;0;J;P12 + R10 65203.0012.3002 ja 65200.0010.3002 lk 4;

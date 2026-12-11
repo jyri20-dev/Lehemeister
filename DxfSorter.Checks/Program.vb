@@ -70,6 +70,7 @@ Module Program
         End If
         Console.WriteLine("Culture: " & CultureInfo.CurrentCulture.Name)
         SharedReleaseRegression.Run()
+        ToolInventoryRegression.Run()
         Regression.Run()
         PositionRegression.Run()
         InputRegression.Run()

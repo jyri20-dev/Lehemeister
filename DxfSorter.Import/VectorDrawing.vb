@@ -24,6 +24,8 @@ Public Class VectorDrawing
     Public Property Circles As New List(Of (X As Double, Y As Double, R As Double, Layer As String))
     Public Property Texts As New List(Of (X As Double, Y As Double, Height As Double, Value As String))
     Public Property Notes As New List(Of String)
+    Friend ReadOnly Property DimensionLines As New List(Of (X1 As Double, Y1 As Double, X2 As Double, Y2 As Double))
+    Friend ReadOnly Property DimensionTexts As New List(Of (X As Double, Y As Double, Value As String))
 
     Public ReadOnly Property ClosedCount As Integer
         Get

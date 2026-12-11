@@ -25,3 +25,25 @@ python DxfSorter.Checks/audit_drawing.py "väljund.dxf"
 ```
 
 Kontroll väljastab PDF-lehe objektide või DXF-i olemite loenduse JSON-ina. DXF-i auditi parandustest ja vigadest annab märku ka väljumiskood 1. DXF-i avamine ja audit jätavad lähtefaili puutumata.
+
+## Mõõdistatud vaadetega tootmis-PDF
+
+Kui „Ava joonis“ leiab vektor-PDF-ist lehtmetalli nurgatempli, eraldab Lehemeister
+tumedad detailijooned sinistest mõõtjoontest. Paberi mõõtkava tuletatakse
+mõõtjoonte pikkustest ja mõõduarvudest. Paksus ja materjal loetakse nurgatemplist.
+Kui failinimes on teine materjalitähis, kuvatakse see protokollis.
+
+Tasapinnalise ristkülikplaadi tuvastamiseks peavad kaks mõõtu ja paksust näitav
+külgvaade klappima. Ringavad taastatakse ka lühikestest vektorjoontest ja
+joonisel mõõdistatud läbimõõt võetakse kasutusele, kui see klapib geomeetriaga.
+Plaadist saab salvestada lõike-DXF-i ja tahke STEP-i.
+
+Lihtsa mitme paindega profiili puhul peavad lõike välismõõdud ja eestvaate
+pikkus vastama mõõdustusele. Nurgad ja siseraadiused tuletatakse lõikest.
+Detail avaneb Painutuses samal kujul kui STEP-ist avatud detail ning kasutab
+sama tööriistade, pinnalaotuse ja pingi ekspordi loogikat. Kontrolli enne
+eksporti painde suunda ja tööriistade valikut.
+
+Katkestatud vaade, vaates kattuvad sälgud või paindetsooni läbivad avad võivad
+vajada algset STEP-i või lahtilaotuse DXF-i koos PDF-iga. Senine märgitud
+paindejoontega PDF-i import töötab endiselt.

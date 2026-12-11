@@ -19,6 +19,7 @@ Namespace Bending
         Public ReadOnly Property Notes As New List(Of String)
 
         Public Function Describe() As String
+            If Profile Is Nothing Then Return If(Blank?.Describe(), "")
             Dim culture = CultureInfo.CurrentCulture
             Dim text = "PDF-profiilijoonis: profiil " & Profile.Describe() & ", siseraadius " &
                 String.Join(" / ", Profile.InnerRadii.Distinct().Select(Function(r) r.ToString("0.##", culture))) & " mm, pikkus " &
@@ -85,7 +86,7 @@ Namespace Bending
         ''' <summary>Loeb profiilijoonise. document on joonis paberi mõõtkavas (PDF-ist: PdfImporter mõõtkavaga 1, tekstidega),
         ''' facts joonise tekstist (paksus, mõõtkava). Nothing, kui joonisel ei ole lõiget koos eestvaatega (siis on see muu joonis).
         ''' Viskab InvalidDataException-i, kui profiil ja eestvaade on olemas, aga laotust ei saa teha (põhjus tekstis).</summary>
-        Public Function Read(document As DxfDocument, facts As DrawingFacts) As ProfileDrawingResult
+        Public Function Read(document As DxfDocument, facts As DrawingFacts, Optional requireRectangularProjection As Boolean = False) As ProfileDrawingResult
             If document Is Nothing Then Return Nothing
             If facts Is Nothing Then facts = New DrawingFacts()
             Dim scale = If(Double.IsFinite(facts.DrawingScale) AndAlso facts.DrawingScale > 0, facts.DrawingScale, 1.0)
@@ -108,7 +109,24 @@ Namespace Bending
                 End If
             Next
             If chosen Is Nothing Then Return Nothing
+            If requireRectangularProjection AndAlso Not RectangularProjection(view) Then Return Nothing
             Return Build(chosen, view, segments, document, facts, scale)
+        End Function
+
+        ' Vektor-PDF-i uuesti kokku pandud lõike puhul võetakse vastu ainult terviklik projektsioon.
+        ' Sälgud või muud hulknurkse lõike jooned võivad olla samas vaates ilma selge pinnaviiteta.
+        Private Function RectangularProjection(view As FrontView) As Boolean
+            If view.HasBreak Then Return False
+            For Each edge In view.Shapes
+                If edge.IsArc OrElse Not Flat(edge) Then Return False
+            Next
+            For Each edge In view.Lines
+                If edge.IsArc Then Return False
+                If Flat(edge) Then Continue For
+                If Math.Abs(edge.X1 - edge.X2) > Tol Then Return False
+                If Math.Min(Math.Abs(edge.X1 - view.X0), Math.Abs(edge.X1 - view.X1)) > Tol Then Return False
+            Next
+            Return True
         End Function
 
         ' ---------- eestvaade ----------

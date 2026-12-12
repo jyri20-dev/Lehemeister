@@ -491,7 +491,7 @@ Namespace Bending
                     Case BendRuleKind.MachineSplit
                         Dim inner = InnerWidth(result)
                         If bendLengthMm > rule.Value1 AndAlso inner > rule.Value2 Then
-                            found.Add(New Finding With {.Rule = rule, .Text = "Pingi reegel (" & MachineText(rule) & "): painde pikkus " & Fmt(bendLengthMm) & " > " & Fmt(rule.Value1) & " mm ja sisemõõt " & Fmt(inner) & " > " & Fmt(rule.Value2) & " mm — painet ei saa teha, detail tuleb poolitada."})
+                            found.Add(New Finding With {.Blocking = True, .Rule = rule, .Text = "Pingi reegel (" & MachineText(rule) & "): painde pikkus " & Fmt(bendLengthMm) & " > " & Fmt(rule.Value1) & " mm ja sisemõõt " & Fmt(inner) & " > " & Fmt(rule.Value2) & " mm — painet ei saa teha, detail tuleb poolitada."})
                         End If
                     Case BendRuleKind.MachineMax
                         If (checkGeneralLength OrElse Not IsGeneralLengthRule(rule)) AndAlso rule.Value1 > 0 AndAlso bendLengthMm > rule.Value1 Then

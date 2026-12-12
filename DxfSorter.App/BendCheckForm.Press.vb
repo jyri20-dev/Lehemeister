@@ -9,7 +9,15 @@ Imports DxfSorter.StepImport
 Partial Friend Class BendCheckForm
     Private ReadOnly pressButton As New Button With {.Text = "DXF + Pink…", .AutoSize = True, .Enabled = False}
 
+    Private Sub UpdatePressExport()
+        pressButton.Enabled = exportButton.Enabled AndAlso lastStatus IsNot Nothing AndAlso
+            (lastStatus.State = BendCheckState.Passed OrElse lastStatus.State = BendCheckState.Incomplete)
+    End Sub
+
     Private Sub ExportWithPress(sender As Object, e As EventArgs)
+        If Not flangeGrid.EndEdit() Then Return
+        RecalculateNow()
+        If Not pressButton.Enabled Then Return
         If currentSetup Is Nothing OrElse currentSetup.Die Is Nothing OrElse currentSetup.Punch Is Nothing OrElse currentSetup.Material Is Nothing Then
             MessageBox.Show(Me, "Vali enne materjal, matriits ja tempel.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return

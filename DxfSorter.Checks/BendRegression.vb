@@ -517,16 +517,28 @@ Friend Module BendRegression
         Dim overloaded150 = BendCalculator.CheckMachine(wideResult, wideSetup, 1500)
         Expect(Not overloaded150.CanBend AndAlso overloaded150.Problems.Any(Function(p) p.Contains("pingil on 150 t")), "Xpert 150 jõupiir: " & overloaded150.Summary)
         Expect(Not BendProtocol.Rows(wideResult, wideSetup, 1500)(0).Allowed, "Protokoll järgib Xpert 150 jõupiiri")
-        ' Tööpikkuseta profiil (nt vanem salvestatud painutus_pingid.json) jääb osaliseks kontrolliks.
         Dim savedSettings = PressSettings.Active
         Try
-            Dim noLength = PressSettings.CreateDefault()
-            noLength.Find(PressBrakeMachine.Xpert150Name).WorkingLengthMm = Nothing
-            PressSettings.Active = noLength
+            Dim oldSettings = PressSettings.CreateDefault()
+            Dim old150 = oldSettings.Find(PressBrakeMachine.Xpert150Name)
+            old150.WorkingLengthMm = Nothing
+            PressSettings.Active = oldSettings
+            Expect(PressBrakeMachine.LengthLimit(PressBrakeMachine.Xpert150Name).GetValueOrDefault() = 3100 AndAlso
+                Not BendCalculator.CheckMachine(wideResult, wideSetup, 1000, 3200).CanBend, "Vanem tühi Xpert 150 tööpikkus ei jäta 3100 mm piiri kontrollimata.")
+            old150.WorkingLengthMm = 3400
+            old150.ForceTons = 170
+            Expect(PressBrakeMachine.LengthLimit(PressBrakeMachine.Xpert150Name).GetValueOrDefault() = 3100 AndAlso
+                PressBrakeMachine.ForceLimit(PressBrakeMachine.Xpert150Name) = 150, "Seaded ei suurenda pingi füüsilist piiri.")
+            old150.WorkingLengthMm = 3000
+            old150.ForceTons = 140
+            Expect(PressBrakeMachine.LengthLimit(PressBrakeMachine.Xpert150Name).GetValueOrDefault() = 3000 AndAlso
+                PressBrakeMachine.ForceLimit(PressBrakeMachine.Xpert150Name) = 140, "Töökoja rangem piir jääb alles.")
+            oldSettings.Machines.Add(New PressProfile With {.Name = "Testpink", .ForceTons = 150})
+            wideSetup.Machine = "Testpink"
             Dim partialCheck = BendCalculator.CheckMachine(wideResult, wideSetup, 1000)
-            Expect(partialCheck.CanBend AndAlso Not partialCheck.IsComplete AndAlso partialCheck.Summary.Contains("tööpikkus teadmata"), "Tööpikkuseta pink: kontroll osaline: " & partialCheck.Summary)
-            Expect(BendProtocol.Cells(BendProtocol.Rows(wideResult, wideSetup, 1000)(0)).Last() = "osaline", "Protokoll eristab osalist kontrolli")
+            Expect(partialCheck.CanBend AndAlso Not partialCheck.IsComplete AndAlso partialCheck.Summary.Contains("tööpikkus teadmata"), "Võõra pingi tööpikkust ei oletata.")
         Finally
+            wideSetup.Machine = PressBrakeMachine.Xpert150Name
             PressSettings.Active = savedSettings
         End Try
         Expect(Not BendCalculator.CheckMachine(limitedResult, limitedSetup, 500).CanBend, "Tööriista nurgapiir on keeld")
@@ -632,6 +644,12 @@ Friend Module BendRegression
         Dim alternativeCheck = BendStatus.WithAlternative("V50", "P05", False)
         Expect(alternativeCheck.State = BendCheckState.Alternative AndAlso alternativeCheck.Detail.Contains("(V50 / P05)") AndAlso
             alternativeCheck.Detail.Contains("kontroll osaline"), "Olek: teised tööriistad, osaline kontroll")
+        Dim edge = BendStatus.Decide(True, Nothing, SimulationState.Feasible, "", advisory:="Paine 2 on serva lähedal.")
+        Expect(edge.State = BendCheckState.Incomplete AndAlso edge.Title = "Küsi operaatorilt üle" AndAlso edge.Detail.Contains("serva lähedal"), "Servahoiatus jääb nähtavaks ka läbitud simulatsiooniga.")
+        Dim mixed = BendStatus.Decide(True, Nothing, SimulationState.NotRun, "Xpert 150 kokkupõrkemudel puudub.", False, "Templi pikkus kinnitamata.")
+        Expect(mixed.Detail.Contains("Templi pikkus") AndAlso mixed.Detail.Contains("Xpert 150"), "Pingi ja tööriista piiranguid näidatakse koos.")
+        Dim withCollision = BendStatus.Decide(True, Nothing, SimulationState.Infeasible, "Kokkupõrge templiga.", advisory:="Paine serva lähedal.")
+        Expect(withCollision.State = BendCheckState.Blocked AndAlso withCollision.Detail.Contains("templiga"), "Hoiatus ei varja kontrollitud kokkupõrget.")
         Dim passed = BendStatus.Decide(True, New String() {}, SimulationState.Feasible, "")
         Expect(passed.State = BendCheckState.Passed AndAlso Not passed.SimulationMissing AndAlso passed.Icon = "✔" AndAlso passed.Title = "Kontroll läbitud", "Olek: läbitud")
         Expect(BendStatus.NoInput("Rida 2: äär peab olema arv.").ToString() = "○  Sisend puudub — Rida 2: äär peab olema arv." AndAlso BendStatus.Calculating().ToString() = "…  Arvutan", "Olek: sisend puudub / arvutan")
@@ -1167,7 +1185,7 @@ Friend Module BendRegression
             ' Kahtlane paar: märkus, painutada saab.
             Dim doubtful As New BendSetup With {.Material = dc01, .Thickness = 5, .Die = die32, .Punch = p05}
             Dim dv = BendCalculator.CheckMachine(BendCalculator.Calculate(Flanges(100, 90, 100), DimensionMode.Outer, doubtful), doubtful, 500)
-            Expect(dv.CanBend AndAlso dv.Notes.Any(Function(n) n.Contains("kahtlane")), "Kahtlane paar: " & String.Join(" | ", dv.Notes))
+            Expect(dv.CanBend AndAlso Not dv.IsComplete AndAlso dv.Notes.Any(Function(n) n.Contains("kahtlane")), "Kahtlane paar: " & String.Join(" | ", dv.Notes))
             ' PL-parandus: märkus, arvutus ei muutu.
             Dim p04 = data.Punches.First(Function(p) p.Name.StartsWith("P04R-H250")), v80 = data.Dies.First(Function(d) d.Name.Trim() = "V80-80")
             Dim corrected As New BendSetup With {.Material = s355, .Thickness = 10, .Die = v80, .Punch = p04}
@@ -1184,9 +1202,10 @@ Friend Module BendRegression
             ' Xpert 320: pikk U-profiil laia sisemõõduga → poolitada; Xpert 150 valitud → reegel ei kehti.
             Dim wide As New BendSetup With {.Material = dc01, .Thickness = 3, .Die = v16, .Punch = okSetup.Punch, .Machine = "Xpert 320"}
             Dim wideResult = BendCalculator.Calculate(Flanges(100, 90, 500, 90, 100), DimensionMode.Outer, wide)
-            Expect(BendCalculator.CheckMachine(wideResult, wide, 3800).Notes.Any(Function(n) n.Contains("poolitada")), "Xpert 320 poolitamine")
+            Dim split = BendCalculator.CheckMachine(wideResult, wide, 3800)
+            Expect(Not split.CanBend AndAlso split.Problems.Any(Function(n) n.Contains("poolitada")), "Xpert 320 poolitamise nõue blokeerib")
             wide.Machine = "Xpert 150"
-            Expect(Not BendCalculator.CheckMachine(wideResult, wide, 3800).Notes.Any(Function(n) n.Contains("poolitada")), "Xpert 150: pingi reegel ei kehti")
+            Expect(Not BendCalculator.CheckMachine(wideResult, wide, 3800).Problems.Any(Function(n) n.Contains("poolitada")), "Xpert 150: pingi reegel ei kehti")
             Dim deep As New BendSetup With {.Material = dc01, .Thickness = 3, .Die = v16, .Punch = okSetup.Punch}
             Expect(BendCalculator.CheckMachine(BendCalculator.Calculate(Flanges(1200, 90, 1200), DimensionMode.Outer, deep), deep, 500).Notes.Any(Function(n) n.Contains("piirajad")), "Sisesügavus üle piirajate")
             BendRules.Active = scoped

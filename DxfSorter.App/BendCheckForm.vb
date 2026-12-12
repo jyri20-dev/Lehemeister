@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Globalization
 Imports System.IO
 Imports System.Windows.Forms
@@ -607,7 +607,7 @@ Partial Friend Class BendCheckForm
                                      End Sub
         AddHandler exportButton.Click, AddressOf ExportAny
         AddHandler pressButton.Click, AddressOf ExportWithPress
-        AddHandler exportButton.EnabledChanged, Sub() pressButton.Enabled = exportButton.Enabled
+        AddHandler exportButton.EnabledChanged, Sub() UpdatePressExport()
         AddHandler verifyButton.Click, AddressOf AddVerified
         AddHandler Shown, Sub() LoadData()
     End Sub
@@ -780,6 +780,9 @@ Partial Friend Class BendCheckForm
                 summaryVerdict.ForeColor = Color.FromArgb(50, 76, 101)
                 summaryVerdict.BackColor = Color.FromArgb(232, 240, 248)
         End Select
+        summaryReason.ForeColor = If(status.State = BendCheckState.Blocked OrElse status.State = BendCheckState.Incomplete OrElse
+                                    status.State = BendCheckState.Alternative, summaryVerdict.ForeColor, ForeColor)
+        UpdatePressExport()
     End Sub
 
     Private Sub OpenDataFolder()
@@ -1209,7 +1212,8 @@ Partial Friend Class BendCheckForm
             ShowSummary(setup, "PL = " & displayedLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm" & If(solvedText = "", "", "      " & solvedText),
                 If(stepShop Is Nothing, verdict.CanBend, stepShop.CanBend),
                 If(stepShop Is Nothing, verdict.Problems, stepShop.Problems), If(stepShop Is Nothing, verdict.IsComplete, stepShop.MachineCheckComplete),
-                If(stepShop Is Nothing, edgeWarnings.Concat(verdict.Notes).FirstOrDefault(), OperatorNote(stepShop.Notes)))
+                If(stepShop Is Nothing, If(edgeWarnings.FirstOrDefault(), If(verdict.IsComplete, Nothing, verdict.Notes.FirstOrDefault())),
+                   If(OperatorNote(stepShop.Notes), If(stepShop.MachineCheckComplete, Nothing, stepShop.Notes.FirstOrDefault()))))
             If projectionNotes.Count > 0 Then
                 ' Sirgelt mõõdetud äärte tegelik pikkus on näha kohe tööriistade real ja üksikasjades.
                 summaryTools.Text = String.Join("   ·   ", projectionNotes) & Environment.NewLine & summaryTools.Text
@@ -1258,8 +1262,7 @@ Partial Friend Class BendCheckForm
         summaryTools.Text = "Matriits " & setup.Die.ToString().Trim() & "   ·   Tempel " & setup.Punch.ToString().Trim() & "   ·   " & setup.Material.Name & " " & Fmt(setup.Thickness) & " mm"
         summaryFlat.Text = flatText
         summaryFlat.ForeColor = ForeColor
-        Dim note = If(simState = SimulationState.Infeasible, simNote, If(advisory, simNote))
-        ShowStatus(BendStatus.Decide(canBend, problems, simState, note, machineCheckComplete))
+        ShowStatus(BendStatus.Decide(canBend, problems, simState, simNote, machineCheckComplete, advisory))
         ' Kui simulatsiooni põhjus on juba otsuse real, siis seda teist korda ei näidata.
         simLabel.Visible = Not (canBend AndAlso simState = SimulationState.Infeasible)
     End Sub
@@ -2274,7 +2277,8 @@ Partial Friend Class BendCheckForm
         FillProtocol(generalRows)
         If selected >= 0 AndAlso selected < generalRows.Count Then protocolGrid.CurrentCell = protocolGrid.Rows(selected).Cells(0)
         HighlightCurrent()
-        ShowSummary(setup, flatText, stepShop.CanBend, stepShop.Problems, stepShop.MachineCheckComplete, OperatorNote(stepShop.Notes))
+        ShowSummary(setup, flatText, stepShop.CanBend, stepShop.Problems, stepShop.MachineCheckComplete,
+                    If(OperatorNote(stepShop.Notes), If(stepShop.MachineCheckComplete, Nothing, stepShop.Notes.FirstOrDefault())))
         exportButton.Enabled = True
     End Sub
 

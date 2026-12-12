@@ -68,7 +68,7 @@ Namespace Bending
                 steps(i).TurnNeeded = i > 0 AndAlso steps(i).Turned <> steps(i - 1).Turned
                 steps(i).FlipNeeded = i > 0 AndAlso steps(i).Flipped <> steps(i - 1).Flipped
             Next
-            Dim plan As New SimulationResult With {.Feasible = best = goal, .Steps = steps,
+            Dim plan As New SimulationResult With {.Feasible = best = goal, .Steps = steps, .PossibleWithAssumptions = possible(goal) IsNot Nothing,
                 .Order = steps.Select(Function(stepInfo) stepInfo.BendIndex).ToArray()}
             If plan.Feasible Then Return plan
             Dim options = failures(best).OrderBy(Function(f) f.Assumed).ThenByDescending(Function(f) f.CrossWall >= 0).ToList()

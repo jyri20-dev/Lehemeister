@@ -38,11 +38,24 @@ Namespace Bending
 
         Public Shared Function ForceLimit(machine As String) As Double
             Dim profile = PressSettings.Active.Find(machine)
-            Return If(profile Is Nothing, Double.NaN, profile.ForceTons)
+            If profile Is Nothing Then Return Double.NaN
+            If IsXpert150(profile.Name) Then Return Math.Min(profile.ForceTons, Xpert150Tonnage)
+            If String.Equals(profile.Name, Xpert320Name, StringComparison.OrdinalIgnoreCase) Then Return Math.Min(profile.ForceTons, TonnageTons)
+            Return profile.ForceTons
         End Function
 
         Public Shared Function LengthLimit(machine As String) As Double?
-            Return PressSettings.Active.Find(machine)?.WorkingLengthMm
+            Dim profile = PressSettings.Active.Find(machine)
+            If profile Is Nothing Then Return Nothing
+            Dim rated As Double
+            If IsXpert150(profile.Name) Then
+                rated = Xpert150WorkingLength
+            ElseIf String.Equals(profile.Name, Xpert320Name, StringComparison.OrdinalIgnoreCase) Then
+                rated = WorkingLength
+            Else
+                Return profile.WorkingLengthMm
+            End If
+            Return Math.Min(rated, profile.WorkingLengthMm.GetValueOrDefault(rated))
         End Function
 
         Public Shared Function SupportsSimulation(machine As String) As Boolean

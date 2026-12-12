@@ -396,7 +396,7 @@
                     <button class="button primary" @onclick="DownloadPatternDxf" disabled="@(Pattern() == null)">Lõike-DXF laserile</button>
                     @if (inputMode == "step")
                     {
-                        <button class="button primary" @onclick="DownloadWithPress" disabled="@(stepShop?.Pattern == null || stepShop.CornersMissing || !PressWork.Supported(machine))" title="@PressTitle">DXF + Pink</button>
+                        <button class="button primary" @onclick="DownloadWithPress" disabled="@(stepShop?.Pattern == null || stepShop.CornersMissing || PressSafetyBlocked || !PressWork.Supported(machine))" title="@PressTitle">DXF + Pink</button>
                     }
                 </div>
             }
@@ -405,7 +405,7 @@
                 <label class="check"><input type="checkbox" @bind="markings" /> Painde märgid DXF-i (graveering)</label>
                 <div class="buttons">
                     <button class="button primary" @onclick="DownloadProfileDxf" disabled="@(profile?.Current == null)">Lõike-DXF laserile@(stepShop?.Pattern != null ? " (STEP-i kontuur)" : "")</button>
-                    <button class="button primary" @onclick="DownloadWithPress" disabled="@(profile?.Current == null || !PressWork.Supported(machine))" title="@PressTitle">DXF + Pink</button>
+                    <button class="button primary" @onclick="DownloadWithPress" disabled="@(profile?.Current == null || PressSafetyBlocked || !PressWork.Supported(machine))" title="@PressTitle">DXF + Pink</button>
                     <button class="button" @onclick="OpenVerify" disabled="@(profile?.Current == null)">Kinnita PL…</button>
                     @if (blankPart != null)
                     {
@@ -431,7 +431,7 @@
             {
             <div class="buttons">
                 <button class="button primary" @onclick="DownloadShopDxf" disabled="@(result?.Shop?.Pattern == null || result.ShopDxfBlocked)">Lõike-DXF laserile (PL + graveering)</button>
-                <button class="button primary" @onclick="DownloadWithPress" disabled="@(result?.Shop?.Pattern == null || result.ShopDxfBlocked || !PressWork.Supported(machine))" title="@PressTitle">DXF + Pink</button>
+                <button class="button primary" @onclick="DownloadWithPress" disabled="@(result?.Shop?.Pattern == null || result.ShopDxfBlocked || PressSafetyBlocked || !PressWork.Supported(machine))" title="@PressTitle">DXF + Pink</button>
                 <button class="button" @onclick="DownloadCutDxf" disabled="@(part?.Blank == null)" title="Joonisel olev laotus nii nagu see on: painde arvestust ja graveeringut ei lisata.">Joonise kontuur (ilma painde arvestuseta)</button>
                 <button class="button" @onclick="DownloadStep" disabled="@(result?.StepFile == null)">Salvesta STEP</button>
             </div>
@@ -1968,6 +1968,10 @@
         catch (Exception ex) { messages.Add("Lahtilaotuse DXF-i ei saanud teha: " + ex.Message); }
     }
 
+    private bool PressSafetyBlocked => IsProfile
+        ? profile?.Status?.State == BendCheckState.Blocked || stepShop?.CanBend == false
+        : inputMode == "step" ? stepShop?.CanBend == false : result?.Shop?.CanBend == false;
+
     private string PressTitle => PressWork.Supported(machine)
         ? "Lõike-DXF ja " + machine + " programm (.bpx) samast arvutusest. Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed."
         : "Pingi programm tehakse Xpert 320 ja Xpert 150 jaoks: vali pink.";
@@ -1977,6 +1981,11 @@
     {
         try
         {
+            if (PressSafetyBlocked)
+            {
+                messages.Add("Pingi programmi ei salvestatud. Vaata punase painutuskontrolli põhjust.");
+                return;
+            }
             PressWork.Output output;
             if (IsProfile)
             {

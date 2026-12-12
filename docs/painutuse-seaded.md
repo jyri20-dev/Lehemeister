@@ -65,3 +65,20 @@ Vali **Painutus → Impordi joonis** ja ava DXF. Rohelised jooned ning jooned ki
 Vali **Impordi joonis** aknas korraga üks DXF ja üks PDF. Nelja servapaindega karbil seob programm PDF-i rõhtsad ja püstised paindejooned DXF-i väliskontuuriga. Kummaski suunas vajab automaatne import kahte sama nurga ja raadiusega painet samas suunas. PDF-ist kasutatakse mõõtkava, lehe paksust, painutatud gabariite ning painde suunda, nurka ja siseraadiust. Materjalimargi puudumisel näitab aken, et valitud mark vajab kontrollimist.
 
 Programm eelistab soovitud raadiusele lähedast tööriistapaari ning kontrollib mõlemas suunas pingi jõudu, tööpikkust, tööriistade nurgapiire ja ääre toetust. Valitud paari saab Seadistusest muuta. Paindetabeli mõõdud on PDF-i nimiraadiusega. Laotuse arvutus kompenseerib tööriista raadiuse erinevuse, et painutatud gabariit ja ääre sirge osa säiliksid. Nelja külje kokkupõrkekontroll vajab eraldi kinnitamist. **Algne DXF** võrdleb algset kontuuri uue laotusega. DXF-i ekspordis jäävad ringavad, kaared ja splainid alles ning paindejooned salvestatakse eraldi **BEND**-kihile.
+
+## Painutuse ohutuskontroll
+
+Punane **Painutus blokeeritud** tähendab, et valitud seadistus ületab teadaoleva
+piiri või simulatsioon tuvastas kindla takistuse. Alumisel real näed põhjust
+ja üksikasjadest ülejäänud leide. Punase olekuga saab lõike-DXF-i salvestada,
+pingi programmi eksport on blokeeritud.
+
+Kollane **Küsi operaatorilt üle** näitab, milline piir jäi kinnitamata. Seda
+kuvatakse näiteks serva lähedal oleva painde, ebaselge tööriistavaru, oletusliku
+kokkupõrke või puuduva mudeli korral. Karbi puhul vajavad tööriistasegmendid
+ja nurgavabastused ka sobiva ristlõikejärjekorra korral ülevaatust.
+
+Xpert 150 piirid on pingi andmetel 150 t ja 3100 mm. Xpert 320 piirid on
+320 t ja 4100 mm. Seadetes või töökoja reegliga saab piire vähendada. Xpert 320
+tööriistavaru võrreldakse töökoja loendiga. Xpert 150 kinnitamata
+tööriistapikkused küsitakse üle paindepingil.

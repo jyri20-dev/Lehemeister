@@ -64,6 +64,23 @@ Friend Module BendSimulationRegression
         Dim obstacle = blocked.Failures(0)
         Dim frame = BendSimulation.TrayFrame(deep, toolSet, blocked.Order, obstacle.BendIndex, obstacle.Angle, obstacle.Turned, obstacle)
         Expect(frame.Collision AndAlso frame.CrossWall IsNot Nothing AndAlso frame.CollisionElement = SimElement.Ram, "karbi kaader peab näitama ristuvat seina ja tala")
+        ' Täpsustus: mis sein, millega, kus, kuidas karp on pingis ja kui kõrget templit oleks vaja.
+        Dim report = obstacle.Report
+        Expect(report.Contains("Mis põrkab:") AndAlso report.Contains(" sein") AndAlso report.Contains("Millega:") AndAlso report.Contains("Sisestus:") AndAlso
+               report.Contains("Lahendus:") AndAlso report.Contains("vaja üle") AndAlso Double.IsFinite(obstacle.ContactY), "karbi takistuse täpsustus: " & report)
+        Expect(frame.CrossWalls.Count = 2 AndAlso frame.CrossWalls.Where(Function(w) w.Colliding).Count() = 1 AndAlso frame.ContactPoint.HasValue AndAlso
+               frame.CrossWalls.Select(Function(w) w.Side).Distinct().Count() = 2, "karbi kaadris peavad olema mõlemad ristuvad seinad ja kokkupuutepunkt")
+        Dim approach = BendSimulation.TrayFrame(deep, toolSet, blocked.Order, obstacle.BendIndex, obstacle.Angle / 2, obstacle.Turned, obstacle)
+        Expect(Not approach.Collision AndAlso Not approach.ContactPoint.HasValue AndAlso approach.CrossWalls.All(Function(w) Not w.Colliding),
+               "enne takistuse nurka ei tohi kaader näidata kokkupõrget")
+        Dim scene = PressScene3D.Build(frame, 170, 3100, Nothing, Nothing, False, punch, die)
+        Expect(scene.Contact.HasValue AndAlso scene.Faces.Any(Function(f) f.Kind = SceneKind.CrossWall AndAlso f.Hazard) AndAlso
+               scene.Faces.Any(Function(f) f.Kind = SceneKind.Ram AndAlso f.Hazard) AndAlso scene.Labels.Any(Function(l) l.Hazard AndAlso l.Text.Contains("sein")),
+               "3D-stseen peab näitama takistavat seina, tala ja kokkupuutepunkti")
+        Dim overview = PressScene3D.Build(frame, 170, 3100, Nothing, Nothing, True, punch, die)
+        Expect(overview.Faces.Any(Function(f) f.Kind = SceneKind.Frame) AndAlso overview.Faces.Count > scene.Faces.Count, "pingi ülevaates on külgraamid")
+        Dim stepLines = BendSimulation.TrayStepLines(sections(36), BendSimulation.FindTrayOrder(sections(36), toolSet, nominalWalls:=True).Steps(0))
+        Expect(stepLines.Any(Function(line) line.StartsWith("Sisestus:")) AndAlso stepLines.Any(Function(line) line.Contains("tagapiire")), "karbi sammu kirjeldus")
         Dim imported = BendSimulation.FindTrayOrder(deep, toolSet, nominalWalls:=False)
         Expect(Not imported.Feasible AndAlso BendSimulation.RestsOnAssumptions(imported), "imporditud külje ava või sälgu korral peab ristuva külje kontroll jääma osaliseks")
     End Sub
@@ -282,6 +299,12 @@ Friend Module BendSimulationRegression
         Expect(Not deepPlan.Feasible AndAlso deepPlan.Order.Length = 1 AndAlso deepPlan.Failures.Count = 1, "100/30/100 sirge templiga peab olema võimatu: " & deepPlan.Message)
         Dim failure = deepPlan.Failures(0)
         Expect(failure.Kind = SimFailureKind.Collision AndAlso failure.Element = SimElement.Punch AndAlso failure.Angle > 0 AndAlso failure.Angle < 60 AndAlso failure.BendIndex <> deepPlan.Order(0), $"100/30/100 põhjus: {failure.Kind} {failure.Element} {failure.Angle}")
+        Expect(Double.IsFinite(failure.ContactX) AndAlso failure.Details.Any(Function(line) line.StartsWith("Mis põrkab: äär")) AndAlso
+               failure.Details.Any(Function(line) line.StartsWith("Sisestus:")) AndAlso failure.Details.Any(Function(line) line.StartsWith("Lahendus:")),
+               "profiili takistuse täpsustus: " & failure.Report)
+        Dim blockedView = BendSimulation.FrameAtFailure(deep, Tools(StraightTall), deepPlan, failure)
+        Expect(blockedView.Collision AndAlso blockedView.ContactPoint.HasValue AndAlso blockedView.Details.Count > 0 AndAlso
+               Not BendSimulation.FrameAtFailure(deep, Tools(StraightTall), deepPlan, failure, 0).Collision, "takistuse kaader ja selle animatsiooni algus")
         Expect(failure.Text.Contains("põrkab templiga") AndAlso deepPlan.Message.Contains("Kokkupõrgeteta järjekorda ei leitud") AndAlso deepPlan.Message.Contains(failure.Text), "100/30/100 tekst: " & deepPlan.Message)
         ' Etteantud järjekord: esimene põrkav samm (paine, nurk, element).
         Dim fixedPlan = BendSimulation.CheckOrder(deep, Tools(StraightTall), New Integer() {0, 1})

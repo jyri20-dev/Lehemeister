@@ -474,7 +474,7 @@ Partial Friend Class BendCheckForm
         AddHandler fitButton.Click, Sub()
                                         canvas3D.Fit()
                                         flatCanvas.Invalidate()
-                                        simCanvas.Invalidate()
+                                        simCanvas.ResetCamera()
                                     End Sub
         AddHandler sideBySideBox.CheckedChanged, Sub() UpdateViewArea()
         AddHandler labelsBox.CheckedChanged, Sub() canvas3D.ShowAllLabels(labelsBox.Checked)
@@ -2362,6 +2362,7 @@ Partial Friend Class BendCheckForm
                     simLabel.ForeColor = Color.Firebrick
                     simState = SimulationState.Infeasible
                     simNote = simPlan.Message
+                    AddSimulationFindings()
                 End If
                 simIndex = simPlan.Steps.Count
                 simFraction = 1
@@ -2371,6 +2372,15 @@ Partial Friend Class BendCheckForm
             ClearSimulation("Simulatsiooni ei saanud teha: " & ex.Message)
             Diagnostics.Record("Painde kontroll: simulatsioon", ex)
         End Try
+    End Sub
+
+    ' Simulatsiooni takistus üksikasjade alla: mis põrkab, millega, kus, kuidas detail on pingis, lahendus.
+    Private Sub AddSimulationFindings()
+        If simPlan Is Nothing OrElse simPlan.Failures.Count = 0 Then Return
+        Dim failure = simPlan.Failures(0)
+        Dim lines = {"✖ Simulatsioon: " & failure.Text}.Concat(failure.Details.Select(Function(line) "    • " & line))
+        warningLabel.Text = String.Join(Environment.NewLine, {warningLabel.Text}.Concat(lines).Where(Function(line) line <> ""))
+        UpdateDetailsToggle()
     End Sub
 
     Private Sub DrawSimulation()
@@ -2384,8 +2394,9 @@ Partial Friend Class BendCheckForm
             If simIndex >= total AndAlso simPlan.Failures.Count > 0 Then
                 ' Teostamatu: näita esimest paindet, mida teha ei saa, kokkupõrke nurga juures.
                 Dim failure = simPlan.Failures(0)
-                Dim view = BendSimulation.FrameAtFailure(current, simTools, simPlan, failure)
-                ShowPressFrame(view, failure.Text, failure.BendIndex)
+                ' Esitamisel liigub paine takistuseni (simFraction 0…1), muidu näidatakse takistuse nurka.
+                Dim view = BendSimulation.FrameAtFailure(current, simTools, simPlan, failure, Math.Min(simFraction, 1))
+                ShowPressFrame(view, failure.Report, failure.BendIndex)
                 ' Takistatud paine märgitakse ka 3D-vaates ja lahtilaotusel.
                 If currentView = "sim" Then ShowBendSelection(failure.BendIndex)
                 Return
@@ -2402,7 +2413,8 @@ Partial Friend Class BendCheckForm
                 If(planned.UsesTableSpringBack, "BySofti tagasivetrumine", "hinnang") & ")" & Environment.NewLine &
                 "Tagapiire " & Fmt(planned.GaugeDistance) & " mm" &
                 If(frame.GaugeAxis.HasValue, " · X " & Fmt(frame.GaugeAxis.GetValueOrDefault()) & " mm", "") &
-                If(planned.FlipNeeded, " · ↻ pööra detail ümber", "") & If(planned.TurnNeeded, " · ↔ vaheta otsad", "")
+                If(planned.FlipNeeded, " · ↻ pööra detail ümber", "") & If(planned.TurnNeeded, " · ↔ vaheta otsad", "") & Environment.NewLine &
+                String.Join(Environment.NewLine, BendSimulation.StepLines(current, planned).Select(Function(line) "• " & line))
             ShowPressFrame(frame, stepText, planned.BendIndex)
             If currentView = "sim" Then ShowBendSelection(planned.BendIndex)
         Catch ex As Exception
@@ -2493,7 +2505,7 @@ Partial Friend Class BendCheckForm
             PlayDrawingSim()
             Return
         End If
-        If simPlan Is Nothing OrElse simPlan.Steps.Count = 0 Then Return
+        If simPlan Is Nothing OrElse (simPlan.Steps.Count = 0 AndAlso simPlan.Failures.Count = 0) Then Return
         If simTimer.Enabled Then
             simTimer.Stop()
             simPlayButton.Text = "▶ Esita"
@@ -2511,18 +2523,18 @@ Partial Friend Class BendCheckForm
             AdvanceDrawingSim()
             Return
         End If
-        If simPlan Is Nothing OrElse simPlan.Steps.Count = 0 Then
+        If simPlan Is Nothing OrElse (simPlan.Steps.Count = 0 AndAlso simPlan.Failures.Count = 0) Then
             simTimer.Stop()
             Return
         End If
         simFraction += 0.04
         If simFraction >= 1.3 Then
-            ' Lühike paus lõppnurgas, siis järgmine samm.
-            If simIndex >= simPlan.Steps.Count - 1 Then
+            ' Lühike paus lõppnurgas, siis järgmine samm. Teostamatu plaani viimane samm on takistus: paine liigub kokkupõrkeni.
+            Dim lastIndex = simPlan.Steps.Count - If(simPlan.Feasible OrElse simPlan.Failures.Count = 0, 1, 0)
+            If simIndex >= lastIndex Then
                 simFraction = 1
                 simTimer.Stop()
                 simPlayButton.Text = "▶ Esita"
-                If Not simPlan.Feasible Then simIndex = simPlan.Steps.Count
             Else
                 simIndex += 1
                 simFraction = 0

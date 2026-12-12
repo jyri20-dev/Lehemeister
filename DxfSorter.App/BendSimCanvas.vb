@@ -18,15 +18,27 @@ Friend Class BendSimCanvas
     Private pressLength As Double
     Private bendSpan As Double
     Private sceneMode As Integer
+    Private punchTitle As String = ""
+    Private dieTitle As String = ""
+    ' 3D-vaate kaamera: lohistamine pöörab, parem/keskmine nupp nihutab, ratas suumib, topeltklõps taastab.
+    Private ReadOnly camera As New SceneCamera
+    Private sceneModel As PressSceneModel
+    Private dragButton As MouseButtons = MouseButtons.None
+    Private dragLast As Point
+    Private dragDistance As Integer
+    ' Päise üksikasjad: klõps päisel peidab / näitab need.
+    Private detailsCollapsed As Boolean
+    Private captionBottom As Integer
 
     Public Sub New()
-        SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw, True)
+        SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw Or ControlStyles.Selectable, True)
         BackColor = Color.White
     End Sub
 
     ' frame = Nothing → näidatakse ainult teksti (nt miks simulatsiooni ei ole).
     Public Sub Display(frame As SimulationFrame, message As String, Optional span As Double = 0, Optional machineWidth As Double = 0,
-                       Optional punch As ToolSpan = Nothing, Optional die As ToolSpan = Nothing)
+                       Optional punch As ToolSpan = Nothing, Optional die As ToolSpan = Nothing,
+                       Optional punchName As String = "", Optional dieName As String = "")
         shownFrame = frame
         caption = If(frame Is Nothing, "", If(message, ""))
         emptyText = If(frame Is Nothing, If(message, ""), "")
@@ -34,12 +46,71 @@ Friend Class BendSimCanvas
         pressLength = machineWidth
         upper = punch
         lower = die
+        punchTitle = If(punchName, "").Trim()
+        dieTitle = If(dieName, "").Trim()
+        sceneModel = Nothing
         Invalidate()
     End Sub
 
     Public Sub SetSceneMode(mode As Integer)
         sceneMode = mode
+        sceneModel = Nothing
+        camera.Reset(mode = 1)
         Invalidate()
+    End Sub
+
+    ' Algvaade (vaatenurk, suum ja nihe).
+    Public Sub ResetCamera()
+        camera.Reset(sceneMode = 1)
+        Invalidate()
+    End Sub
+
+    Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
+        MyBase.OnMouseDown(e)
+        Focus()
+        dragButton = e.Button
+        dragLast = e.Location
+        dragDistance = 0
+    End Sub
+
+    Protected Overrides Sub OnMouseMove(e As MouseEventArgs)
+        MyBase.OnMouseMove(e)
+        If dragButton = MouseButtons.None OrElse sceneMode = 2 Then Return
+        Dim dx = e.X - dragLast.X, dy = e.Y - dragLast.Y
+        dragLast = e.Location
+        dragDistance += Math.Abs(dx) + Math.Abs(dy)
+        If dragButton = MouseButtons.Left Then
+            camera.Yaw -= dx * 0.5
+            camera.Pitch = Math.Clamp(camera.Pitch + dy * 0.5, -89, 89)
+        Else
+            camera.PanX += dx
+            camera.PanY += dy
+        End If
+        camera.Moved = True
+        Invalidate()
+    End Sub
+
+    Protected Overrides Sub OnMouseUp(e As MouseEventArgs)
+        MyBase.OnMouseUp(e)
+        ' Klõps (ilma lohistamata) päisel: peida või näita üksikasjad.
+        If e.Button = MouseButtons.Left AndAlso dragDistance < 4 AndAlso e.Y <= captionBottom Then
+            detailsCollapsed = Not detailsCollapsed
+            Invalidate()
+        End If
+        dragButton = MouseButtons.None
+    End Sub
+
+    Protected Overrides Sub OnMouseWheel(e As MouseEventArgs)
+        MyBase.OnMouseWheel(e)
+        If sceneMode = 2 Then Return
+        camera.Zoom = Math.Clamp(camera.Zoom * If(e.Delta > 0, 1.15, 1 / 1.15), 0.2, 25)
+        camera.Moved = True
+        Invalidate()
+    End Sub
+
+    Protected Overrides Sub OnMouseDoubleClick(e As MouseEventArgs)
+        MyBase.OnMouseDoubleClick(e)
+        If e.Y > captionBottom Then ResetCamera()
     End Sub
 
     Public Sub SetOutcome(status As BendCheckStatus)
@@ -62,8 +133,17 @@ Friend Class BendSimCanvas
             Return
         End If
         If sceneMode <> 2 AndAlso bendSpan > 0 Then
-            Dim scene = Rectangle.FromLTRB(18, pad + 10, Width - 18, Height - 12)
-            PressScene.Draw(g, scene, shownFrame, bendSpan, pressLength, upper, lower, sceneMode = 1)
+            Dim hintHeight = Font.Height + 6
+            Dim scene = Rectangle.FromLTRB(18, pad + 10, Width - 18, Height - 12 - hintHeight)
+            If sceneModel Is Nothing Then
+                sceneModel = PressScene3D.Build(shownFrame, bendSpan, pressLength, upper, lower, sceneMode = 1, punchTitle, dieTitle)
+            End If
+            Dim clip = g.Clip
+            g.SetClip(New Rectangle(0, pad, Width, Math.Max(1, Height - pad)))
+            PressScene.Draw(g, scene, sceneModel, camera, sceneMode = 1, Font)
+            g.Clip = clip
+            TextRenderer.DrawText(g, "Lohista = pööra · parem nupp = nihuta · ratas = suum · topeltklõps = algvaade · klõps päisel = peida/näita üksikasjad",
+                Font, New Point(10, Height - hintHeight), Color.Gray)
             Return
         End If
         ' Vaateaken: detail, matriits ja templi alumine osa; tala ja laud ulatuvad vajadusel pildist välja.
@@ -108,27 +188,49 @@ Friend Class BendSimCanvas
                 End Using
             End If
             FillShape(g, shownFrame.Part, map, partBrush, partPen)
+            If shownFrame.Collision AndAlso shownFrame.ContactPoint.HasValue Then
+                Dim hit = map(shownFrame.ContactPoint.Value)
+                Using ring As New Pen(Color.FromArgb(230, 10, 10), 3.0F)
+                    g.DrawEllipse(ring, hit.X - 12, hit.Y - 12, 24, 24)
+                    g.DrawLine(ring, hit.X - 18, hit.Y, hit.X + 18, hit.Y)
+                    g.DrawLine(ring, hit.X, hit.Y - 18, hit.X, hit.Y + 18)
+                End Using
+            End If
         End Using
     End Sub
 
     Private Function DrawCaption(g As Graphics) As Integer
         Dim state = If(outcome?.State, BendCheckState.NoInput)
         Dim failedFrame = shownFrame IsNot Nothing AndAlso (shownFrame.Collision OrElse shownFrame.FailureKind <> SimFailureKind.None)
-        If Not failedFrame AndAlso String.IsNullOrEmpty(caption) AndAlso (outcome Is Nothing OrElse state = BendCheckState.NoInput) Then Return 5
+        If Not failedFrame AndAlso String.IsNullOrEmpty(caption) AndAlso (outcome Is Nothing OrElse state = BendCheckState.NoInput) Then
+            captionBottom = 0
+            Return 5
+        End If
         Dim red = state = BendCheckState.Blocked OrElse (failedFrame AndAlso state = BendCheckState.Passed)
         Dim yellow = Not red AndAlso (failedFrame OrElse state = BendCheckState.Incomplete OrElse state = BendCheckState.Alternative)
         Dim ink = If(red, Color.FromArgb(146, 41, 32), If(yellow, Color.FromArgb(117, 78, 20), Color.FromArgb(38, 63, 83)))
         Dim bg = If(red, Color.FromArgb(251, 231, 228), If(yellow, Color.FromArgb(255, 246, 219), Color.White))
         Dim title = If(red, "Takistus", If(yellow, "Kontrolli enne painutamist", "Painutuse simulatsioon"))
         Dim lines As New List(Of String)
-        If outcome IsNot Nothing AndAlso (red OrElse yellow) AndAlso outcome.Detail.Length > 0 Then lines.Add(outcome.Detail)
-        If caption.Length > 0 AndAlso Not lines.Contains(caption) Then lines.Add(caption)
+        Dim captionText = caption
+        If shownFrame IsNot Nothing AndAlso shownFrame.Details.Count > 0 AndAlso Not caption.Contains("• ") Then
+            captionText &= Environment.NewLine & String.Join(Environment.NewLine, shownFrame.Details.Select(Function(line) "• " & line))
+        End If
+        Dim headline = captionText.Replace(vbCr, "").Split(ChrW(10))(0)
+        If outcome IsNot Nothing AndAlso (red OrElse yellow) AndAlso outcome.Detail.Length > 0 AndAlso
+           Not outcome.Detail.Contains(headline) AndAlso Not headline.Contains(outcome.Detail) Then lines.Add(outcome.Detail)
+        If captionText.Length > 0 AndAlso Not lines.Contains(captionText) Then lines.Add(captionText)
         If upper IsNot Nothing AndAlso lower IsNot Nothing Then lines.Add(upper.Label() & "   ·   " & lower.Label())
         Dim rows = lines.SelectMany(Function(line) line.Replace(vbCr, "").Split(ChrW(10))).ToArray()
+        Dim hidden = rows.Count(Function(row) row.StartsWith("• ", StringComparison.Ordinal))
+        If detailsCollapsed AndAlso hidden > 0 Then
+            rows = rows.Where(Function(row) Not row.StartsWith("• ", StringComparison.Ordinal)).
+                Append("▸ " & hidden.ToString() & " üksikasja peidetud (klõpsa päisel)").ToArray()
+        End If
         Dim maxWidth = Math.Max(1, Width - 36)
         Dim rowHeights = rows.Select(Function(row) Math.Max(Font.Height + 2, CInt(Math.Ceiling(g.MeasureString(row, Font, maxWidth).Height)))).ToArray()
         Dim messageHeight = rowHeights.Sum()
-        Dim panelHeight = Math.Min(Math.Max(Font.Height + 19, Font.Height + messageHeight + 24), Math.Max(42, Me.Height \ 2))
+        Dim panelHeight = Math.Min(Math.Max(Font.Height + 19, Font.Height + messageHeight + 24), Math.Max(42, Me.Height * 11 \ 20))
         Using brush As New SolidBrush(bg), textBrush As New SolidBrush(ink), bold As New Font(Font, FontStyle.Bold)
             g.FillRectangle(brush, 8, 6, Math.Max(1, Width - 16), panelHeight)
             g.DrawString(title, bold, textBrush, 18, 12)
@@ -140,6 +242,7 @@ Friend Class BendSimCanvas
                 y += rowHeights(index)
             Next
         End Using
+        captionBottom = panelHeight + 8
         Return panelHeight + 8
     End Function
 

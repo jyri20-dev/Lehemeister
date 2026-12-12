@@ -2,130 +2,133 @@ Imports System.Drawing
 Imports System.Drawing.Drawing2D
 Imports DxfSorter.Bending
 
-' Ortograafiline vaade sama simulatsioonikaadri ristlõigetest. Ekstrusiooni Z on paindejoone telg.
+' Pööratav 3D-vaade simulatsioonikaadrist. Geomeetria (pink, tööriistad, detail, karbi seinad, kokkupuutepunkt) tuleb
+' DxfSorter.Core/Bending/PressScene3D-st; siin on kaamera, valgustus, värvid ja sildid. Joonistus: kaugemad tahud enne (maalija algoritm).
+Friend Class SceneCamera
+    Public Const WorkYaw As Double = 54
+    Public Const WorkPitch As Double = 17
+    Public Const OverviewYaw As Double = 58
+    Public Const OverviewPitch As Double = 13
+    Public Yaw As Double = WorkYaw
+    Public Pitch As Double = WorkPitch
+    Public Zoom As Double = 1
+    Public PanX As Double
+    Public PanY As Double
+    ' False = algvaade (vaatenurk järgib vaate tüüpi); True = kasutaja on pööranud.
+    Public Moved As Boolean
+
+    Public Sub Reset(overview As Boolean)
+        Yaw = If(overview, OverviewYaw, WorkYaw)
+        Pitch = If(overview, OverviewPitch, WorkPitch)
+        Zoom = 1 : PanX = 0 : PanY = 0
+        Moved = False
+    End Sub
+End Class
+
 Friend Module PressScene
-    Private Class Face
-        Public Points As Vec3()
-        Public Fill As Color
-        Public Depth As Double
-    End Class
+    Private Structure ViewPoint
+        Public X As Double
+        Public Y As Double
+        Public Z As Double
+    End Structure
 
-    Public Sub Draw(g As Graphics, area As Rectangle, frame As SimulationFrame, span As Double, machineLength As Double,
-                    punch As ToolSpan, die As ToolSpan, overview As Boolean)
-        Dim faces As New List(Of Face)
-        Dim bodySpan = If(overview, Math.Max(span, machineLength), span + Math.Clamp(span * 0.3, 70, 260))
-        Dim body = Color.FromArgb(If(overview, 224, 158), 172, 183, 197)
-        Dim part = If(frame.Collision, Color.FromArgb(226, 77, 52), Color.FromArgb(38, 113, 169))
-        Dim punchColor = If(punch?.Problem IsNot Nothing OrElse (frame.Collision AndAlso frame.CollisionElement = SimElement.Punch), Color.FromArgb(232, 110, 75), Color.FromArgb(207, 135, 85))
-        Dim dieColor = If(die?.Problem IsNot Nothing OrElse (frame.Collision AndAlso frame.CollisionElement = SimElement.Die), Color.FromArgb(232, 110, 75), Color.FromArgb(98, 116, 137))
-        Dim hazard = Color.FromArgb(228, 106, 82)
-        If overview Then
-            Dim nearX = frame.Ram.Max(Function(p) p.X), rearX = nearX + 260
-            Dim top = frame.Ram.Max(Function(p) p.Y), bottom = frame.Table.Min(Function(p) p.Y)
-            Dim openingTop = frame.Ram.Min(Function(p) p.Y), openingBottom = frame.Table.Max(Function(p) p.Y)
-            Dim upright As SimPoint() = {New SimPoint(nearX, top), New SimPoint(rearX, top), New SimPoint(rearX, bottom),
-                New SimPoint(nearX, bottom), New SimPoint(nearX, openingBottom), New SimPoint(nearX + 90, openingBottom),
-                New SimPoint(nearX + 90, openingTop), New SimPoint(nearX, openingTop)}
-            For Each endSign In {-1, 1}
-                Dim z = bodySpan * endSign * 0.47
-                AddSolid(faces, upright, z - 22, z + 22, Color.FromArgb(206, 156, 169, 186))
-            Next
-        End If
-        Dim table = frame.Table, ram = frame.Ram
-        If Not overview Then
-            Dim high = Math.Max(frame.Part.Max(Function(p) p.Y) + 35, frame.Punch.Max(Function(p) p.Y) + 55)
-            Dim low = Math.Min(frame.Part.Min(Function(p) p.Y) - 35, table.Max(Function(p) p.Y) - 60)
-            table = ClipAtY(table, low, keepAbove:=True)
-            ram = ClipAtY(ram, high, keepAbove:=False)
-        End If
-        AddSolid(faces, table, -bodySpan / 2, bodySpan / 2, If(frame.Collision AndAlso frame.CollisionElement = SimElement.Table, hazard, body))
-        AddSolid(faces, ram, -bodySpan / 2, bodySpan / 2, If(frame.Collision AndAlso frame.CollisionElement = SimElement.Ram, hazard, body))
-        Dim drawTool As Action(Of SimPoint(), ToolSpan, Color) =
-            Sub(shape, stock, brush)
-                Dim pieces = stock?.Pieces
-                ' Info puudumisel joonistatakse ligikaudne tööriist, mille pikkus on sama kui paine.
-                If pieces Is Nothing OrElse pieces.Length = 0 Then pieces = {If(stock?.Problem IsNot Nothing, stock.StockLength, span)}
-                Dim z = -pieces.Sum() / 2
-                Dim limit = If(overview, Double.PositiveInfinity, bodySpan / 2)
-                For Each length In pieces
-                    Dim line = Math.Min(0.35, length * 0.015)
-                    AddSolid(faces, shape, Math.Max(-limit, z + line), Math.Min(limit, z + length - line), brush)
-                    z += length
-                Next
-            End Sub
-        drawTool(frame.Die, die, dieColor)
-        drawTool(frame.DieAdapter, die, Color.FromArgb(150, 166, 184))
-        drawTool(frame.Punch, punch, punchColor)
-        AddSolid(faces, frame.Part, -span / 2, span / 2, part)
-        If frame.CrossWall IsNot Nothing Then
-            AddSolid(faces, frame.CrossWall, span / 2 + 0.3, span / 2 + 2, Color.FromArgb(170, part))
-        End If
-        If frame.BackGauge IsNot Nothing AndAlso frame.FailureKind <> SimFailureKind.GaugeOutOfRange Then
-            For Each endSign In {-1, 1}
-                Dim pos = span * endSign * 0.31
-                AddSolid(faces, frame.BackGauge, pos - 8, pos + 8, Color.FromArgb(211, 157, 67))
-            Next
-        End If
-        If faces.Count = 0 OrElse area.Width < 30 OrElse area.Height < 30 Then Return
-        Project(g, area, faces, overview)
-    End Sub
-
-    Private Function ClipAtY(shape As SimPoint(), limit As Double, keepAbove As Boolean) As SimPoint()
-        Dim clipped As New List(Of SimPoint)
-        For i = 0 To shape.Length - 1
-            Dim a = shape(i), b = shape((i + 1) Mod shape.Length)
-            Dim keepA = If(keepAbove, a.Y >= limit, a.Y <= limit), keepB = If(keepAbove, b.Y >= limit, b.Y <= limit)
-            If keepA Then clipped.Add(a)
-            If keepA <> keepB Then clipped.Add(New SimPoint(a.X + (b.X - a.X) * (limit - a.Y) / (b.Y - a.Y), limit))
-        Next
-        Return clipped.ToArray()
+    Private Function Rotate(p As Vec3, centre As Vec3, yaw As Double, pitch As Double) As ViewPoint
+        Dim cy = Math.Cos(yaw * Math.PI / 180), sy = Math.Sin(yaw * Math.PI / 180)
+        Dim cp = Math.Cos(pitch * Math.PI / 180), sp = Math.Sin(pitch * Math.PI / 180)
+        Dim x = p.X - centre.X, y = p.Y - centre.Y, z = p.Z - centre.Z
+        Dim depth = -x * sy + z * cy
+        Return New ViewPoint With {.X = x * cy + z * sy, .Y = y * cp - depth * sp, .Z = y * sp + depth * cp}
     End Function
 
-    Private Sub AddSolid(faces As List(Of Face), path As SimPoint(), z1 As Double, z2 As Double, tint As Color)
-        If path Is Nothing OrElse path.Length < 3 OrElse z2 <= z1 Then Return
-        Dim points = path.ToList()
-        If points(0).X = points.Last().X AndAlso points(0).Y = points.Last().Y Then points.RemoveAt(points.Count - 1)
-        If points.Count < 3 Then Return
-        Dim near = points.Select(Function(p) New Vec3(p.X, p.Y, z1)).ToArray()
-        Dim far = points.Select(Function(p) New Vec3(p.X, p.Y, z2)).ToArray()
-        faces.Add(New Face With {.Points = near, .Fill = Shade(tint, 1.03)})
-        faces.Add(New Face With {.Points = far, .Fill = Shade(tint, 1.03)})
-        For i = 0 To points.Count - 1
-            Dim j = (i + 1) Mod points.Count
-            Dim dx = points(j).X - points(i).X, dy = points(j).Y - points(i).Y
-            Dim length = Math.Sqrt(dx * dx + dy * dy)
-            If length < 0.001 Then Continue For
-            Dim strength = Math.Abs((dx * 0.9 + dy * 0.42) / length)
-            faces.Add(New Face With {.Points = {near(i), far(i), far(j), near(j)}, .Fill = Shade(tint, 0.77 + strength * 0.28)})
-        Next
-    End Sub
-
-    Private Function Shade(tint As Color, strength As Double) As Color
-        Return Color.FromArgb(tint.A, Math.Min(255, CInt(tint.R * strength)), Math.Min(255, CInt(tint.G * strength)), Math.Min(255, CInt(tint.B * strength)))
+    Private Function KindColor(kind As SceneKind) As Color
+        Select Case kind
+            Case SceneKind.Frame : Return Color.FromArgb(156, 169, 186)
+            Case SceneKind.Table, SceneKind.Ram : Return Color.FromArgb(172, 183, 197)
+            Case SceneKind.DieAdapter : Return Color.FromArgb(150, 166, 184)
+            Case SceneKind.Die : Return Color.FromArgb(98, 116, 137)
+            Case SceneKind.Punch : Return Color.FromArgb(207, 135, 85)
+            Case SceneKind.Part : Return Color.FromArgb(38, 113, 169)
+            Case SceneKind.CrossWall : Return Color.FromArgb(70, 140, 190)
+            Case SceneKind.BackGauge : Return Color.FromArgb(211, 157, 67)
+            Case Else : Return Color.FromArgb(230, 30, 30)
+        End Select
     End Function
 
-    Private Sub Project(g As Graphics, area As Rectangle, faces As List(Of Face), overview As Boolean)
-        Dim yaw = If(overview, 58, 54) * Math.PI / 180
-        Dim pitch = If(overview, 13, 17) * Math.PI / 180
-        Dim cy = Math.Cos(yaw), sy = Math.Sin(yaw), cp = Math.Cos(pitch), sp = Math.Sin(pitch)
-        For Each surface In faces
-            surface.Points = surface.Points.Select(Function(p)
-                Dim depth = -p.X * sy + p.Z * cy
-                Return New Vec3(p.X * cy + p.Z * sy, p.Y * cp - depth * sp, p.Y * sp + depth * cp)
-            End Function).ToArray()
-            surface.Depth = surface.Points.Average(Function(p) p.Z)
+    Public Sub Draw(g As Graphics, area As Rectangle, model As PressSceneModel, camera As SceneCamera, overview As Boolean, textFont As Font)
+        If model Is Nothing OrElse model.Faces.Count = 0 OrElse area.Width < 30 OrElse area.Height < 30 Then Return
+        Dim centre As Vec3
+        model.Bounds(centre)
+        ' Mõõtkava algvaate järgi: pööramine ei muuda suurust hüplikult.
+        Dim baseYaw = If(overview, SceneCamera.OverviewYaw, SceneCamera.WorkYaw), basePitch = If(overview, SceneCamera.OverviewPitch, SceneCamera.WorkPitch)
+        Dim minX = Double.MaxValue, maxX = Double.MinValue, minY = Double.MaxValue, maxY = Double.MinValue
+        For Each face In model.Faces
+            For Each p In face.Points
+                Dim v = Rotate(p, centre, baseYaw, basePitch)
+                minX = Math.Min(minX, v.X) : maxX = Math.Max(maxX, v.X) : minY = Math.Min(minY, v.Y) : maxY = Math.Max(maxY, v.Y)
+            Next
         Next
-        Dim all = faces.SelectMany(Function(surface) surface.Points).ToArray()
-        Dim minX = all.Min(Function(p) p.X), maxX = all.Max(Function(p) p.X)
-        Dim minY = all.Min(Function(p) p.Y), maxY = all.Max(Function(p) p.Y)
-        Dim scale = Math.Min(area.Width / Math.Max(1, maxX - minX), area.Height / Math.Max(1, maxY - minY))
-        Dim cx = area.Left + area.Width / 2 - (maxX + minX) * scale / 2
-        Dim uy = area.Top + area.Height / 2 + (minY + maxY) * scale / 2
-        For Each surface In faces.OrderBy(Function(f) f.Depth)
-            Dim pts = surface.Points.Select(Function(p) New PointF(CSng(cx + p.X * scale), CSng(uy - p.Y * scale))).ToArray()
-            Using brush As New SolidBrush(surface.Fill)
-                g.FillPolygon(brush, pts, FillMode.Winding)
+        Dim scale = Math.Min(area.Width / Math.Max(1, maxX - minX), area.Height / Math.Max(1, maxY - minY)) * camera.Zoom
+        Dim offsetX = (minX + maxX) / 2, offsetY = (minY + maxY) / 2
+        Dim screenX = Function(v As ViewPoint) CSng(area.Left + area.Width / 2 + (v.X - offsetX) * scale + camera.PanX)
+        Dim screenY = Function(v As ViewPoint) CSng(area.Top + area.Height / 2 - (v.Y - offsetY) * scale + camera.PanY)
+        ' Valgus kaamera poolt, veidi ülevalt: tahu heledus sõltub selle suunast vaataja suhtes.
+        Dim lightLength = Math.Sqrt(0.3 * 0.3 + 0.5 * 0.5 + 1)
+        Dim lx = 0.3 / lightLength, ly = 0.5 / lightLength, lz = 1 / lightLength
+        Dim drawn As New List(Of (Depth As Double, Points As PointF(), Fill As Color))
+        For Each face In model.Faces
+            Dim view = face.Points.Select(Function(p) Rotate(p, centre, camera.Yaw, camera.Pitch)).ToArray()
+            Dim ux = view(1).X - view(0).X, uy = view(1).Y - view(0).Y, uz = view(1).Z - view(0).Z
+            Dim vx = view(2).X - view(0).X, vy = view(2).Y - view(0).Y, vz = view(2).Z - view(0).Z
+            Dim nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
+            Dim normal = Math.Sqrt(nx * nx + ny * ny + nz * nz)
+            Dim light = If(normal < 0.000000001, 0.8, Math.Abs(nx * lx + ny * ly + nz * lz) / normal)
+            Dim tint = If(face.Hazard, Color.FromArgb(228, 70, 52), KindColor(face.Kind))
+            Dim alpha = If(face.Kind = SceneKind.Ram OrElse face.Kind = SceneKind.Table OrElse face.Kind = SceneKind.Frame, If(overview, 215, 140), 255)
+            Dim strength = 0.55 + 0.45 * light
+            Dim fill = Color.FromArgb(alpha, Math.Min(255, CInt(tint.R * strength)), Math.Min(255, CInt(tint.G * strength)), Math.Min(255, CInt(tint.B * strength)))
+            drawn.Add((view.Average(Function(v) v.Z), view.Select(Function(v) New PointF(screenX(v), screenY(v))).ToArray(), fill))
+        Next
+        Using edge As New Pen(Color.FromArgb(70, 50, 60, 75), 0.6F)
+            For Each item In drawn.OrderBy(Function(d) d.Depth)
+                Using brush As New SolidBrush(item.Fill)
+                    g.FillPolygon(brush, item.Points, FillMode.Winding)
+                End Using
+                g.DrawPolygon(edge, item.Points)
+            Next
+        End Using
+        ' Sildid: tavavaates kõik, pingi ülevaates ainult takistus. Kattuvad sildid nihutatakse allapoole.
+        Dim placed As New List(Of RectangleF)
+        Using back As New SolidBrush(Color.FromArgb(225, 255, 255, 255)), normalInk As New SolidBrush(Color.FromArgb(38, 52, 76)),
+              hazardInk As New SolidBrush(Color.FromArgb(160, 30, 20)), leader As New Pen(Color.FromArgb(150, 60, 70, 90), 1.0F)
+            For Each caption In model.Labels.Where(Function(item) Not overview OrElse item.Hazard).OrderByDescending(Function(item) item.Hazard)
+                Dim v = Rotate(caption.Position, centre, camera.Yaw, camera.Pitch)
+                Dim anchor As New PointF(screenX(v), screenY(v))
+                Dim size = g.MeasureString(caption.Text, textFont)
+                Dim box As New RectangleF(anchor.X + 8, anchor.Y - size.Height / 2, size.Width + 6, size.Height + 2)
+                Dim guard = 0
+                While placed.Any(Function(other) other.IntersectsWith(box)) AndAlso guard < 30
+                    box.Y += size.Height + 3
+                    guard += 1
+                End While
+                placed.Add(box)
+                g.DrawLine(leader, anchor, New PointF(box.X, box.Y + box.Height / 2))
+                g.FillEllipse(If(caption.Hazard, hazardInk, normalInk), anchor.X - 2.5F, anchor.Y - 2.5F, 5, 5)
+                g.FillRectangle(back, box)
+                g.DrawString(caption.Text, textFont, If(caption.Hazard, hazardInk, normalInk), box.X + 3, box.Y + 1)
+            Next
+        End Using
+        If model.Contact.HasValue Then
+            Dim v = Rotate(model.Contact.Value, centre, camera.Yaw, camera.Pitch)
+            Dim x = screenX(v), y = screenY(v)
+            Using ring As New Pen(Color.FromArgb(230, 10, 10), 3.0F), bold As New Font(textFont, FontStyle.Bold), ink As New SolidBrush(Color.FromArgb(200, 10, 10)),
+                  back As New SolidBrush(Color.FromArgb(230, 255, 255, 255))
+                g.DrawEllipse(ring, x - 14, y - 14, 28, 28)
+                g.DrawLine(ring, x - 21, y, x + 21, y)
+                g.DrawLine(ring, x, y - 21, x, y + 21)
+                Dim size = g.MeasureString(model.ContactText, bold)
+                g.FillRectangle(back, x + 18, y + 14, size.Width + 4, size.Height)
+                g.DrawString(model.ContactText, bold, ink, x + 20, y + 14)
             End Using
-        Next
+        End If
     End Sub
 End Module

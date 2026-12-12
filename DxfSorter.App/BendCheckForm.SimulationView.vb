@@ -34,7 +34,8 @@ Partial Friend Class BendCheckForm
             simUpper = toolInventory?.Assess(setup.Machine, "tempel", setup.Punch.Name, span)
             simLower = toolInventory?.Assess(setup.Machine, "matriits", setup.Die.Name, span)
         End If
-        simCanvas.Display(frame, message, span, BendRules.Active.EffectiveLengthLimit(setup.Machine).GetValueOrDefault(span), simUpper, simLower)
+        simCanvas.Display(frame, message, span, BendRules.Active.EffectiveLengthLimit(setup.Machine).GetValueOrDefault(span), simUpper, simLower,
+                          setup.Punch.Name, setup.Die.Name)
     End Sub
 
     Private Sub OpenToolInventory()

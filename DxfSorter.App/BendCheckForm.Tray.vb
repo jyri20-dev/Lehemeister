@@ -215,6 +215,7 @@ Partial Friend Class BendCheckForm
             simLabel.Text = simNote
             simLabel.ForeColor = If(simState = SimulationState.Infeasible, Color.Firebrick, Color.SaddleBrown)
             simIndex = simPlan.Steps.Count
+            AddSimulationFindings()
         End If
         simFraction = 1
         DrawTraySimulation()
@@ -224,9 +225,10 @@ Partial Friend Class BendCheckForm
         If simPlan Is Nothing OrElse simTools Is Nothing Then Return
         If simIndex >= simPlan.Steps.Count AndAlso simPlan.Failures.Count > 0 Then
             Dim failure = simPlan.Failures(0)
-            Dim angle = If(failure.Kind = SimFailureKind.Collision, failure.Angle, 0)
+            ' Esitamisel liigub paine takistuseni (simFraction 0…1), muidu näidatakse takistuse nurka.
+            Dim angle = If(failure.Kind = SimFailureKind.Collision, failure.Angle * Math.Min(simFraction, 1), 0)
             Dim view = BendSimulation.TrayFrame(trayResults, simTools, simPlan.Order, failure.BendIndex, angle, failure.Turned, failure)
-            ShowPressFrame(view, failure.Text, failure.BendIndex)
+            ShowPressFrame(view, failure.Report, failure.BendIndex)
             If currentView = "sim" Then ShowBendSelection(failure.BendIndex)
         ElseIf simPlan.Steps.Count > 0 Then
             Dim index = Math.Clamp(simIndex, 0, simPlan.Steps.Count - 1)
@@ -234,7 +236,8 @@ Partial Friend Class BendCheckForm
             Dim view = BendSimulation.TrayFrame(trayResults, simTools, simPlan.Order.Take(index), stepInfo.BendIndex,
                 stepInfo.Angle * simFraction, stepInfo.Turned)
             ShowPressFrame(view, "Samm " & (index + 1).ToString() & "/" & simPlan.Steps.Count.ToString() & " · " &
-                BendSimulation.TrayBendName(stepInfo.BendIndex) & " · " & Fmt(view.Angle) & "°", stepInfo.BendIndex)
+                BendSimulation.TrayBendName(stepInfo.BendIndex) & " · " & Fmt(view.Angle) & "°" & Environment.NewLine &
+                String.Join(Environment.NewLine, BendSimulation.TrayStepLines(trayResults, stepInfo).Select(Function(line) "• " & line)), stepInfo.BendIndex)
             If currentView = "sim" Then ShowBendSelection(stepInfo.BendIndex)
         Else
             simCanvas.Display(Nothing, simNote)

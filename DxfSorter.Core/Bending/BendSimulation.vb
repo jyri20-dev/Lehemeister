@@ -62,6 +62,11 @@ Namespace Bending
         ' Eestikeelne põhjus operaatorile; "" kui korras.
         Public Property Text As String = ""
         Public Property CrossWall As Integer = -1
+        ' Täpsustus operaatorile: mis põrkab, millega, kus, kuidas detail on pingis (üks rida = üks fakt).
+        Public Property Details As New List(Of String)
+        ' Esimene kokkupuutepunkt masina teljestikus (NaN = puudub).
+        Public Property ContactX As Double = Double.NaN
+        Public Property ContactY As Double = Double.NaN
     End Class
 
     Public Class SimStep
@@ -88,6 +93,28 @@ Namespace Bending
         Public Property Angle As Double
         Public Property Text As String = ""
         Public Property CrossWall As Integer = -1
+        Public Property Flipped As Boolean
+        Public Property GaugeDistance As Double
+        Public Property Details As New List(Of String)
+        Public Property ContactX As Double = Double.NaN
+        Public Property ContactY As Double = Double.NaN
+
+        ' Pealkiri + täpsustuse read; näidatakse simulatsiooni vaates.
+        Public ReadOnly Property Report As String
+            Get
+                Return String.Join(Environment.NewLine, {Text}.Concat(Details.Select(Function(line) "• " & line)))
+            End Get
+        End Property
+    End Class
+
+    ' Karbi ristuv sein simulatsiooni kaadris: kuju masina ristlõike tasandis, ots (−1 / +1 paindejoone otsas) ja kõrgus.
+    Public Class SimCrossWall
+        Public Property Shape As SimPoint()
+        Public Property Side As Integer
+        Public Property Height As Double
+        Public Property Thickness As Double
+        Public Property Name As String = ""
+        Public Property Colliding As Boolean
     End Class
 
     Public Class SimulationResult
@@ -121,6 +148,12 @@ Namespace Bending
         Public Property CollisionElement As SimElement
         Public Property CollisionText As String = ""
         Public Property FailureKind As SimFailureKind
+        ' Kokkupuutepunkt (masina teljestikus) ja karbi seinad mõlemas paindejoone otsas.
+        Public Property ContactPoint As SimPoint?
+        Public Property CrossWalls As New List(Of SimCrossWall)
+        Public Property Thickness As Double
+        ' Kokkupõrke kaadri täpsustus (SimFailure.Details).
+        Public Property Details As New List(Of String)
     End Class
 
     Partial Public Module BendSimulation
@@ -235,6 +268,13 @@ Namespace Bending
         ' Lõik (ax,ay)-(bx,by) tööriista lõikude vastu; offsetY liidetakse tööriista Y-le (tempel ja tala liiguvad).
         ' tipRadius > 0: lõikumisi ringis keskpunktiga (0, offsetY + tipRadius − 0,5) ei loeta (templi tipu kontakt).
         Private Function Hits(ax As Double, ay As Double, bx As Double, by As Double, tool As SegmentSet, offsetY As Double, tipRadius As Double) As Boolean
+            Dim px = 0.0, py = 0.0
+            Return HitsAt(ax, ay, bx, by, tool, offsetY, tipRadius, px, py)
+        End Function
+
+        ' Nagu Hits, lisaks lõikepunkt masina teljestikus.
+        Private Function HitsAt(ax As Double, ay As Double, bx As Double, by As Double, tool As SegmentSet, offsetY As Double, tipRadius As Double,
+                                ByRef hitX As Double, ByRef hitY As Double) As Boolean
             Dim y1 = ay - offsetY, y2 = by - offsetY
             Dim tol = ContactTolerance
             Dim minX = Math.Min(ax, bx), maxX = Math.Max(ax, bx), minY = Math.Min(y1, y2), maxY = Math.Max(y1, y2)
@@ -253,11 +293,12 @@ Namespace Bending
                 If toolLength < 0.000000001 Then Continue For
                 Dim d3 = (vx * (y1 - cy) - vy * (ax - cx)) / toolLength, d4 = (vx * (y2 - cy) - vy * (bx - cx)) / toolLength
                 If Not ((d3 > tol AndAlso d4 < -tol) OrElse (d3 < -tol AndAlso d4 > tol)) Then Continue For
+                Dim f = d1 / (d1 - d2)
                 If tipRadius > 0 Then
-                    Dim f = d1 / (d1 - d2)
                     Dim px = cx + vx * f, py = cy + vy * f - (tipRadius - 0.5)
                     If px * px + py * py <= tipRadius * tipRadius Then Continue For
                 End If
+                hitX = cx + vx * f : hitY = cy + vy * f + offsetY
                 Return True
             Next
             Return False
@@ -265,6 +306,13 @@ Namespace Bending
 
         ' Asendi kokkupõrge: esimene element järjekorras tempel, matriits, tala, laud; None, kui vaba.
         Private Function Collide(placed As Pose, tools As BendToolSet, bend As Integer, flangeCount As Integer) As SimElement
+            Dim x = 0.0, y = 0.0, flange = -1
+            Return CollideAt(placed, tools, bend, flangeCount, x, y, flange)
+        End Function
+
+        ' Nagu Collide, lisaks kokkupuutepunkt ja detaili osa, mis tööriista puudutas: äär ≥ 0, painde b kaar = −2 − b, −1 = teadmata.
+        Private Function CollideAt(placed As Pose, tools As BendToolSet, bend As Integer, flangeCount As Integer,
+                                   ByRef hitX As Double, ByRef hitY As Double, ByRef hitFlange As Integer) As SimElement
             Dim count = placed.AX.Length
             Dim tip = Math.Max(tools.PunchRadius, 0.5) + 0.5
             For pass = 0 To 4
@@ -279,14 +327,20 @@ Namespace Bending
                     Dim k = If(capIndex = 0, 0, count - 1)
                     Dim flange = If(capIndex = 0, 0, flangeCount - 1)
                     If Not moving AndAlso (flange = bend OrElse flange = bend + 1) Then Continue For
-                    If Hits(placed.AX(k), placed.AY(k), placed.BX(k), placed.BY(k), tool, offsetY, tipRadius) Then Return element
+                    If HitsAt(placed.AX(k), placed.AY(k), placed.BX(k), placed.BY(k), tool, offsetY, tipRadius, hitX, hitY) Then
+                        hitFlange = flange
+                        Return element
+                    End If
                 Next
                 For k = 0 To count - 2
                     If placed.SegmentBend(k) = bend Then Continue For
                     Dim flange = placed.SegmentFlange(k)
                     If Not moving AndAlso (flange = bend OrElse flange = bend + 1) Then Continue For
-                    If Hits(placed.AX(k), placed.AY(k), placed.AX(k + 1), placed.AY(k + 1), tool, offsetY, tipRadius) Then Return element
-                    If Hits(placed.BX(k), placed.BY(k), placed.BX(k + 1), placed.BY(k + 1), tool, offsetY, tipRadius) Then Return element
+                    If HitsAt(placed.AX(k), placed.AY(k), placed.AX(k + 1), placed.AY(k + 1), tool, offsetY, tipRadius, hitX, hitY) OrElse
+                       HitsAt(placed.BX(k), placed.BY(k), placed.BX(k + 1), placed.BY(k + 1), tool, offsetY, tipRadius, hitX, hitY) Then
+                        hitFlange = If(placed.SegmentBend(k) >= 0, -2 - placed.SegmentBend(k), flange)
+                        Return element
+                    End If
                 Next
             Next
             Return SimElement.None
@@ -332,8 +386,11 @@ Namespace Bending
             Return CheckStepMask(result, tools, DoneMask(result, doneBends) And Not (1 << bendIndex), bendIndex, turned)
         End Function
 
-        Private Function CheckStepMask(result As FlatResult, tools As BendToolSet, mask As Integer, bend As Integer, turned As Boolean) As SimStepCheck
+        Private Function CheckStepMask(result As FlatResult, tools As BendToolSet, mask As Integer, bend As Integer, turned As Boolean,
+                                       Optional names As Func(Of Integer, String) = Nothing, Optional bendName As Func(Of Integer, String) = Nothing) As SimStepCheck
             Dim n = result.BendCount
+            If names Is Nothing Then names = Function(k) "äär " & (k + 1).ToString(CultureInfo.InvariantCulture) & " (" & Fmt(result.OuterSegments(k)) & " mm)"
+            If bendName Is Nothing Then bendName = Function(b) "P" & (b + 1).ToString(CultureInfo.InvariantCulture)
             Dim label = "Paine " & (bend + 1).ToString(CultureInfo.InvariantCulture)
             Dim check As New SimStepCheck With {.BendIndex = bend, .Turned = turned, .Flipped = Not result.Ups(bend), .Angle = result.Angles(bend)}
 
@@ -352,6 +409,8 @@ Namespace Bending
             If shortest < required Then
                 check.Kind = SimFailureKind.FlangeTooShort
                 check.Text = label & ": äär on liiga lühike — matriitsile toetub " & Fmt(shortest) & " mm, V" & Fmt(tools.OpeningWidth) & " ja " & Fmt(result.Angles(bend)) & "° jaoks on vaja vähemalt " & Fmt(required) & " mm."
+                check.Details.Add("Lühem pool: " & If(left <= right, names(bend), names(bend + 1)) & " — matriitsi õlale ei jää toetust, äär kukub V-avasse.")
+                check.Details.Add("Lahendus: väiksem V (kitsam matriits) või pikem äär; " & tools.Die.Name.Trim() & " V" & Fmt(tools.OpeningWidth) & " vajab vähemalt " & Fmt(required) & " mm.")
                 Return check
             End If
 
@@ -365,6 +424,8 @@ Namespace Bending
                 check.Kind = SimFailureKind.GaugeOutOfRange
                 check.Text = label & ": tagapiire ei ulatu — kaugus paindejoonest " & Fmt(check.GaugeDistance) & " mm" &
                     If(nativeGauge, ", masinafailis puudub sobiv X-asend.", ", lubatud " & Fmt(PressBrakeMachine.GaugeMin) & "…" & Fmt(PressBrakeMachine.GaugeMax) & " mm.")
+                check.Details.AddRange(InsertionLines(n, bend, turned, Not result.Ups(bend), check.GaugeDistance, names))
+                check.Details.Add("Lahendus: proovi detaili teist otsa tagapiirde vastu või teist painutusjärjekorda.")
                 Return check
             End If
 
@@ -375,19 +436,88 @@ Namespace Bending
             For k = 0 To steps
                 Dim angle = target * k / steps
                 Dim placed = If(k = 0, flat, Place(result, tools, mask, bend, angle, turned))
-                Dim element = Collide(placed, tools, bend, n + 1)
+                Dim hitX = Double.NaN, hitY = Double.NaN, hitPiece = -1
+                Dim element = CollideAt(placed, tools, bend, n + 1, hitX, hitY, hitPiece)
                 If element <> SimElement.None Then
                     check.Kind = SimFailureKind.Collision : check.Element = element : check.Angle = angle
-                    check.Text = label & ": detail põrkab " & ElementText(element) & If(angle < 0.01, " juba enne painutust.", " " & Fmt(angle) & "° juures (vaja " & Fmt(result.Angles(bend)) & "°).")
+                    check.ContactX = hitX : check.ContactY = hitY
+                    Dim piece = If(hitPiece >= 0, names(hitPiece), If(hitPiece <= -2, bendName(-2 - hitPiece) & " kaar", "detail"))
+                    check.Text = label & ": " & piece & " põrkab " & ElementText(element) & If(angle < 0.01, " juba enne painutust.", " " & Fmt(angle) & "° juures (vaja " & Fmt(result.Angles(bend)) & "°).")
                     If element = SimElement.Punch AndAlso Not tools.PunchContourMatches Then
                         check.Text &= " Templi kontuur andmetes on r" & Fmt(tools.PunchContourRadius) & " tipuga, tempel ise r" & Fmt(tools.PunchRadius) &
                             ": kontuur on vale, templiga kokkupõrget ei saa kontrollida."
                     End If
+                    check.Details.Add("Mis põrkab: " & piece & ".")
+                    check.Details.Add("Millega: " & ElementLongName(element, tools) & ".")
+                    check.Details.Add("Millal: " & If(angle < 0.01, "kohe detaili sisestamisel (0°)", Fmt(angle) & "° juures") & ", sihtnurk " & Fmt(result.Angles(bend)) & "°" &
+                        If(target > result.Angles(bend) + 0.01, " (ülepainutusega " & Fmt(target) & "°)", "") & ".")
+                    If Double.IsFinite(hitX) Then
+                        check.Details.Add("Kus: " & Fmt(Math.Abs(hitX)) & " mm paindejoonest " & If(hitX >= 0, "tagapiirde", "operaatori") & " pool, " &
+                            Fmt(hitY) & " mm matriitsi pinnast" & If(element = SimElement.Ram OrElse element = SimElement.Punch, " (" & Fmt(hitY - placed.TipY) & " mm templi tipust)", "") & ".")
+                    End If
+                    check.Details.AddRange(InsertionLines(n, bend, turned, Not result.Ups(bend), check.GaugeDistance, names))
+                    Dim doneList = Enumerable.Range(0, n).Where(Function(j) IsDone(mask, j)).Select(bendName).ToList()
+                    check.Details.Add("Enne tehtud: " & If(doneList.Count = 0, "mitte midagi (esimene paine)", String.Join(", ", doneList)) & ".")
+                    check.Details.Add("Lahendus: " & Remedy(element, tools, hitY - placed.TipY))
                     Return check
                 End If
             Next
             check.Ok = True
             Return check
+        End Function
+
+        Public Function ElementLongName(element As SimElement, tools As BendToolSet) As String
+            Select Case element
+                Case SimElement.Punch
+                    Return "tempel " & tools.Punch.Name.Trim() & " (kõrgus " & Fmt(PunchHeight(tools)) & " mm)"
+                Case SimElement.Die
+                    Return "matriits " & tools.Die.Name.Trim() & " (V" & Fmt(tools.OpeningWidth) & ")"
+                Case SimElement.Ram
+                    Return "ülemine tala / templi kinnitus (tempel " & tools.Punch.Name.Trim() & " ulatub tipust " & Fmt(PunchHeight(tools)) & " mm kõrgusele)"
+                Case SimElement.Table
+                    Return "laud / alumine tala (matriitsi all)"
+                Case Else
+                    Return ElementText(element)
+            End Select
+        End Function
+
+        Private Function PunchHeight(tools As BendToolSet) As Double
+            Return Math.Max(tools.Punch.MaxY, If(Double.IsFinite(tools.Punch.Height), tools.Punch.Height, 0))
+        End Function
+
+        Private Function Remedy(element As SimElement, tools As BendToolSet, heightAboveTip As Double) As String
+            Select Case element
+                Case SimElement.Punch
+                    Return "kitsam või luigekaela tempel, teine painutusjärjekord või detaili teine ots tagapiirde vastu."
+                Case SimElement.Die
+                    Return "kitsam matriits (väiksem V) või kõrgem matriits, et äär mahuks matriitsi kõrvale."
+                Case SimElement.Ram
+                    Return "kõrgem tempel" & If(Double.IsFinite(heightAboveTip) AndAlso heightAboveTip > 0, " (kõrgus üle " & Fmt(Math.Ceiling(heightAboveTip + 1)) & " mm)", "") &
+                        " või teine painutusjärjekord."
+                Case SimElement.Table
+                    Return "kõrgem matriits või matriitsi adapter, et äär mahuks laua kohale."
+                Case Else
+                    Return "teine painutusjärjekord."
+            End Select
+        End Function
+
+        ' Plaani sammu kirjeldus operaatorile: kuidas detail on pingis.
+        Public Function StepLines(result As FlatResult, stepInfo As SimStep) As List(Of String)
+            Return InsertionLines(result.BendCount, stepInfo.BendIndex, stepInfo.Turned, stepInfo.Flipped, stepInfo.GaugeDistance,
+                Function(k) "äär " & (k + 1).ToString(CultureInfo.InvariantCulture) & " (" & Fmt(result.OuterSegments(k)) & " mm)")
+        End Function
+
+        ' Kuidas detail on pingis: kumb pool on tagapiirde vastu, kas detail on ümber pööratud, tagapiirde kaugus.
+        Friend Function InsertionLines(bendCount As Integer, bend As Integer, turned As Boolean, flipped As Boolean, gauge As Double,
+                                       names As Func(Of Integer, String)) As List(Of String)
+            Dim operatorSide = If(turned, Enumerable.Range(bend + 1, bendCount - bend), Enumerable.Range(0, bend + 1)).ToList()
+            Dim gaugeSide = If(turned, Enumerable.Range(0, bend + 1), Enumerable.Range(bend + 1, bendCount - bend)).ToList()
+            Dim describe = Function(items As List(Of Integer)) If(items.Count <= 3, String.Join(", ", items.Select(names)),
+                names(items(0)) & " … " & names(items(items.Count - 1)))
+            Return New List(Of String) From {
+                "Sisestus: tagapiirde vastu " & describe(gaugeSide) & "; operaatori poole " & describe(operatorSide) & ".",
+                "Asend: " & If(flipped, "detail ümber pööratud (paine alla, tempel painde sees)", "detail tavaasendis (paine üles)") &
+                    ", tagapiire " & Fmt(gauge) & " mm paindejoonest."}
         End Function
 
         ' Parim kokkupõrgeteta järjekord: vähim ümberpööramiste + otste vahetuste arv, siis välimised painded ja lühemad ääred enne.
@@ -568,8 +698,14 @@ Namespace Bending
                     failure.Element = shown.Element
                     failure.Angle = shown.Angle
                     failure.Turned = shown.Turned
+                    failure.Flipped = shown.Flipped
+                    failure.GaugeDistance = shown.GaugeDistance
+                    failure.ContactX = shown.ContactX : failure.ContactY = shown.ContactY
                     failure.Text = shown.Text
+                    failure.Details.AddRange(shown.Details)
                     If hidden.Kind <> shown.Kind OrElse hidden.Element <> shown.Element Then failure.Text &= " Teise otsaga ees: " & hidden.Text
+                    failure.Details.Add("Teise otsaga tagapiirde vastu: " & If(hidden.Text = shown.Text,
+                        "sama takistus.", hidden.Text))
                     failure.Assumed = OnlyAssumed(same, tools) OrElse OnlyAssumed(other, tools)
                 End If
                 outcome.Failures.Add(failure)
@@ -599,15 +735,18 @@ Namespace Bending
         End Function
 
         ' Takistuse kaader näitab sama otsa ja nurka (ka ülepainutusel), kus kontroll takistuse leidis.
-        Public Function FrameAtFailure(result As FlatResult, tools As BendToolSet, plan As SimulationResult, failure As SimFailure) As SimulationFrame
+        Public Function FrameAtFailure(result As FlatResult, tools As BendToolSet, plan As SimulationResult, failure As SimFailure,
+                                       Optional fraction As Double = 1) As SimulationFrame
             Validate(result, tools)
             If plan Is Nothing Then Throw New ArgumentNullException(NameOf(plan))
             If failure Is Nothing Then Throw New ArgumentNullException(NameOf(failure))
             If failure.BendIndex < 0 OrElse failure.BendIndex >= result.BendCount Then Throw New ArgumentOutOfRangeException(NameOf(failure))
-            Dim angle = If(failure.Kind = SimFailureKind.Collision, failure.Angle, 0)
+            Dim progress = If(Double.IsNaN(fraction), 1, Math.Clamp(fraction, 0, 1))
+            Dim angle = If(failure.Kind = SimFailureKind.Collision, failure.Angle * progress, 0)
             Dim frame = MakeFrame(result, tools, DoneMask(result, plan.Order), failure.BendIndex, angle, failure.Turned)
             frame.FailureKind = failure.Kind
             frame.CollisionText = failure.Text
+            frame.Details.AddRange(failure.Details)
             Return frame
         End Function
 
@@ -634,9 +773,12 @@ Namespace Bending
                     view.BackGauge = position.StopModel.Contour.Select(Function(p) New SimPoint(p.X + position.X, p.Y - position.ContactY)).ToArray()
                 End If
             End If
-            Dim element = Collide(placed, tools, bend, result.BendCount + 1)
+            view.Thickness = result.Thickness
+            Dim hitX = Double.NaN, hitY = Double.NaN, hitPiece = -1
+            Dim element = CollideAt(placed, tools, bend, result.BendCount + 1, hitX, hitY, hitPiece)
             If element <> SimElement.None Then
                 view.Collision = True : view.CollisionElement = element
+                If Double.IsFinite(hitX) Then view.ContactPoint = New SimPoint(hitX, hitY)
                 view.CollisionText = "Paine " & (bend + 1).ToString(CultureInfo.InvariantCulture) & ": detail põrkab " & ElementText(element) & " " & Fmt(angle) & "° juures."
             End If
             Return view

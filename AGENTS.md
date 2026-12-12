@@ -33,3 +33,4 @@
 
 - Avalda selle projekti muudatused ainult GitHubi hoidlasse `jyri20-dev/DXF_korrastaja`.
 - Enne avaldamist kontrolli, et haru üleslaadimise sihtkoht oleks see GitHubi hoidla. Kasuta ülevaatuseks pull request'i ning järgi Windowsi ehituse ja DXF-i kontrollide tulemusi.
+- Simulatsiooni täpsustus ja pööratav 3D (12.12.2026): `SimFailure.Details`/`Report` (mis põrkab, millega, millal, kus, sisestus ja asend, enne tehtud, lahendus; karbil ka vajalik templi kõrgus ja suurim mahtuv sein), kokkupuutepunkt `ContactX/ContactY`, kaadris `ContactPoint`, `CrossWalls` (mõlemad ristuvad seinad) ja `Details`. 3D-stseeni geomeetria on `Bending/PressScene3D.vb` (Core, testitav); aknas `PressScene.vb` (kaamera, valgus, sildid) ja `BendSimCanvas.vb` (lohistamine pöörab, parem nupp nihutab, ratas suumib, topeltklõps taastab, klõps päisel peidab üksikasjad). Esitamine liigub teostamatu plaani korral takistuseni. Kontroll `BendSimulationRegression.TrayWalls`.

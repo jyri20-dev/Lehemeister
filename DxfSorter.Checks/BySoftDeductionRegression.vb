@@ -35,9 +35,12 @@ Friend Module BySoftDeductionRegression
     ' (samm 1b) TableNearTool-iks, mitte enam TableExact-iks. 324 painet vahetas ainult allikat, ühegi painde mahaarvamine ei muutunud.
     ' Ümber mõõdetud 04.12.2026 (main 9a8c767): teravnurga painded (74, sisenurk < 90°) võrreldakse nüüd BySofti teravnurgani
     ' teisendatud väärtusega (vt Row.Reference). Varem oli neil näiv viga 4–6 mm. Ühegi painde programmi väärtus ei muutunud.
+    ' 12.12.2026: Xpert 320 operaatori read (xpert320.csv): 8 painet (1.4301 t2 V16 + P07R-250) said lähima tööriista 4,13 asemel
+    ' pingi rea 4,58 (BySoft 4,395 ja 4,585): viga 0,36 → 0,10 mm painde kohta; TableNearTool 583 → 575 painet.
     Private ReadOnly Baseline As New Dictionary(Of String, (Bends As Integer, Mae As Double)) From {
         {"TableExact", (2016, 0.242)},
-        {"TableNearTool", (583, 0.293)},
+        {"TableNearTool", (575, 0.293)},
+        {"PressTable", (8, 0.095)},
         {"TableInterpolated", (128, 0.044)},
         {"GeometricModel", (1975, 0.144)},
         {"Formula", (865, 0.262)}}

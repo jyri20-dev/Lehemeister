@@ -135,7 +135,7 @@ Friend Module BendRegression
             File.ReadAllBytes(source).SequenceEqual(File.ReadAllBytes(copied)), "Muutmata BySofti ZIP on baidi täpsusega sama")
         Dim machine = PressSettings.CreateDefault().Find(PressBrakeMachine.Xpert320Name)
         machine.CopyBySoftRows(data.Material("TEST"), 3)
-        Dim row = machine.Table.First(Function(r) r.Angle = 90 AndAlso r.PunchRadius = 1)
+        Dim row = machine.Table.First(Function(r) r.Material = "TEST" AndAlso r.Angle = 90 AndAlso r.PunchRadius = 1)
         row.Deduction = 5.1
         row.IsCustom = True
         Expect(BySoftPackage.Export(active, exported, machine.Table) = 1, "BySofti eksport rakendab käsitsi muudetud rea")
@@ -969,13 +969,26 @@ Friend Module BendRegression
                         "Xpert 320 mõõdetud " & f.ToString() & " " & f.Angle & "° [" & machine & "]: " & r.Bends(0).Source.ToString() & " " & r.Bends(0).Deduction)
                 Next
                 s.Machine = PressBrakeMachine.Xpert150Name
-                Expect(BendCalculator.Calculate(parts, DimensionMode.Outer, s).Bends(0).Source <> BendSource.PressTable, "Xpert 150 ei kasuta Xpert 320 rida: " & f.ToString())
+                ' Xpert 150-l võib tulla pingi DIN 6935 arvutus (allikas PressTable), aga mitte Xpert 320 rida.
+                Dim other = BendCalculator.Calculate(parts, DimensionMode.Outer, s).Bends(0)
+                Expect(other.Source <> BendSource.PressTable OrElse other.Detail.StartsWith(PressBrakeMachine.Xpert150Name & " pingi arvutus DIN 6935", StringComparison.Ordinal),
+                    "Xpert 150 ei kasuta Xpert 320 rida: " & f.ToString() & " " & other.Detail)
             Next
             ' t8 V80 + P12-R10 Xpert 320-l: BySofti tabel 15,1 nagu Z:-ketta P07/V80 detailidel (mitte 1.12.9 mõõdetud 19,94).
             Dim s90 = Setup(data, "S355MC", 8, 80, 10, 10) : s90.Machine = PressBrakeMachine.Xpert320Name
             Dim r90 = BendCalculator.Calculate(Flanges(50, 90, 100), DimensionMode.Outer, s90)
             Expect(r90.Bends(0).Source <> BendSource.PressTable AndAlso Math.Abs(r90.Bends(0).Deduction - 15.1) < 0.05,
                 "S355MC t8 V80 r10 Xpert 320 = 15,1: " & r90.Bends(0).Source.ToString() & " " & r90.Bends(0).Deduction)
+            ' 12.12.2026 operaatori pinnalaotused: R20 mähib V50-l templi ümber (16,29, mitte lähima tööriista 14,16);
+            ' BySofti tabeliga klappinud võtmed jäävad BySofti tabelisse (t6 V32 + P07 = 10,21, t5 = 9,06).
+            Dim sR20 = Setup(data, "S355MC", 6, 50, 5, 20) : sR20.Machine = PressBrakeMachine.Xpert320Name
+            Dim rR20 = BendCalculator.Calculate(Flanges(50, 90, 100), DimensionMode.Outer, sR20)
+            Expect(rR20.Bends(0).Source = BendSource.PressTable AndAlso Near(rR20.FlatLength, 150 - 16.29), "S355MC t6 V50 R20 Xpert 320 = 16,29: " & rR20.Bends(0).Deduction)
+            For Each k In {(6.0, 10.21), (5.0, 9.06)}
+                Dim sk = Setup(data, "S355MC", k.Item1, 32, 4, 3) : sk.Machine = PressBrakeMachine.Xpert320Name
+                Dim rk = BendCalculator.Calculate(Flanges(50, 90, 100), DimensionMode.Outer, sk)
+                Expect(rk.Bends(0).Source = BendSource.TableExact AndAlso Near(rk.Bends(0).Deduction, k.Item2, 0.005), "S355MC t" & k.Item1 & " V32 P07 BySofti tabel = " & k.Item2 & ": " & rk.Bends(0).Source.ToString() & " " & rk.Bends(0).Deduction)
+            Next
             ' Joonise avamisel: t8 r10 → painutajate reegli V80 + R10 (töökoja sagedasem V50 annaks täpse r10, aga painutaja võtab V80).
             Dim s355 = data.Material("S355MC")
             Dim firstChoice = BendAdvisor.RadiusChoices(data, s355, 8, 10, Nothing, Nothing, PressBrakeMachine.Xpert320Name, fromDrawing:=True).FirstOrDefault()

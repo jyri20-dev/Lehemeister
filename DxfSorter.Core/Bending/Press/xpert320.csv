@@ -4,5 +4,19 @@
 # 08.12.2026: 1.12.9 read S355 t8 V80 + P12-R10 90° (19,94) ja t8 V50 + P10-R15 38° (3,82) eemaldati: Z:-ketta andmed neid ei kinnita
 #             (t8 V80 = 15,1 BySofti tabel, operaatori PL-iga vahe 0–0,6 mm), pinnalaotus läks 2 painde pealt ~9,7 mm valeks.
 #             Salvestatud seadistusest kustutatakse need lugemisel (PressSettings.AddMissingBuiltInRows), käsitsi muudetud read jäävad.
+# 12.12.2026: read operaatori kinnitatud pinnalaotustest (180 lk skaneeritud joonised, töötavad detailid; detailide nimesid ega mõõte ei salvestata).
+#             Enamik joonistest (S355 t5/t6 V32 P07, DC01, 1.4301 t3/t4, t8 V80 P07 jt) klappis BySofti tabeliga täpselt ja jäi muutmata.
+#             Lisatud ainult võtmed, kus Lehemeister kasutas lähimat tööriista või valemit (1 detail piisab) või kus BySofti täpne rida
+#             erines ja mitu detaili (või pingi enda tabel) kinnitas operaatori väärtust. bysoft-veerg on täidetud ainult täpse BySofti rea korral.
 # Veerud: materjal;t;V;matriitsi_r;templi_r;mahaarvamine (DeltaX mm, välismõõtudest);liik;bysoft;nurk (paindenurk β, puudub = 90°)
 materjal;t;V;matriitsi_r;templi_r;mahaarvamine;liik;bysoft;nurk
+S355MC;6;50;5;20;16.29;mõõdetud;;90
+S355MC;10;80;10;3;17.51;mõõdetud;18.07;90
+S355MC;3;10;0.5;3;5.76;mõõdetud;;90
+S355MC;5;24;3;3;8.5;mõõdetud;;90
+S235JR;5;24;3;3;8.5;mõõdetud;;90
+1.4301;2;16;2;3;4.58;mõõdetud;;90
+1.4401;8;50;5;3;15.35;mõõdetud;14.77;90
+1.4401;3;16;2;3;5.73;mõõdetud;;90
+1.4401;5;32;4;10;11.15;mõõdetud;;90
+DX51D;0.6;10;0.5;1;1.73;mõõdetud;;90

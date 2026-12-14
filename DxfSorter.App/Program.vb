@@ -175,6 +175,8 @@ Public Class MainForm
     Private ReadOnly viewHost As New Panel With {.Dock = DockStyle.Fill}
     Private extractorView As Control
     Private bendView As BendCheckForm
+    ' Jooniste puhastaja samas aknas (14.12.2026; enne eraldi dialoog).
+    Private cleanerView As DrawingCleanerForm
     Private baseTitle As String = ""
     Private extractorTaskButton As Button
     Private ReadOnly tips As New ToolTip()
@@ -279,24 +281,11 @@ Public Class MainForm
                                  End Sub
         AddHandler save.Click, AddressOf SaveDrawing
         AddHandler bendButton.Click, Sub() ShowBendView()
-        AddHandler cleanerButton.Click, Sub()
-                                            If busy Then Return
-                                            AppTheme.Highlight(cleanerButton, True)
-                                            AppTheme.Highlight(dxfButton, False)
-                                            AppTheme.Highlight(bendButton, False)
-                                            Try
-                                                Using window As New DrawingCleanerForm()
-                                                    window.ShowDialog(Me)
-                                                End Using
-                                            Finally
-                                                AppTheme.Highlight(cleanerButton, False)
-                                                AppTheme.Highlight(dxfButton, extractorView.Visible)
-                                                AppTheme.Highlight(bendButton, bendView IsNot Nothing AndAlso bendView.Visible)
-                                            End Try
-                                        End Sub
+        AddHandler cleanerButton.Click, Sub() ShowCleanerView()
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason <> CloseReason.UserClosing Then Return
-                                    If busy OrElse (bendView IsNot Nothing AndAlso Not bendView.ConfirmClose()) Then e.Cancel = True
+                                    If busy OrElse (cleanerView IsNot Nothing AndAlso cleanerView.IsBusy) OrElse
+                                        (bendView IsNot Nothing AndAlso Not bendView.ConfirmClose()) Then e.Cancel = True
                                 End Sub
     End Sub
 
@@ -483,19 +472,47 @@ Public Class MainForm
         If baseTitle = "" Then baseTitle = Text
         Text = baseTitle & " — Painde kontroll"
         AppTheme.Highlight(bendButton, True)
+        AppTheme.Highlight(cleanerButton, False)
         If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, False)
         extractorView.Visible = False
+        If cleanerView IsNot Nothing Then cleanerView.Visible = False
         bendView.Visible = True
         bendView.BringToFront()
         bendView.Focus()
         Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=painde kontroll", "", "state_changed")
     End Sub
 
+    ' Jooniste puhastaja põhiakna sees nagu painde kontroll: esimesel korral luuakse vaade, edaspidi tuleb sama vaade
+    ' koos valitud failide ja valikutega tagasi.
+    Private Sub ShowCleanerView()
+        If busy Then Return
+        If cleanerView Is Nothing Then
+            Dim view As New DrawingCleanerForm()
+            view.UseEmbedded()
+            viewHost.Controls.Add(view)
+            cleanerView = view
+            view.Show()
+        End If
+        If baseTitle = "" Then baseTitle = Text
+        Text = baseTitle & " — Jooniste puhastaja"
+        AppTheme.Highlight(cleanerButton, True)
+        AppTheme.Highlight(bendButton, False)
+        If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, False)
+        extractorView.Visible = False
+        If bendView IsNot Nothing Then bendView.Visible = False
+        cleanerView.Visible = True
+        cleanerView.BringToFront()
+        cleanerView.Focus()
+        Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=jooniste puhastaja", "", "state_changed")
+    End Sub
+
     Private Sub ShowExtractorView()
         If baseTitle <> "" Then Text = baseTitle
         AppTheme.Highlight(bendButton, False)
+        AppTheme.Highlight(cleanerButton, False)
         If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, True)
         If bendView IsNot Nothing Then bendView.Visible = False
+        If cleanerView IsNot Nothing Then cleanerView.Visible = False
         extractorView.Visible = True
         extractorView.BringToFront()
         Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=eralda detailid", source.Text, "state_changed")

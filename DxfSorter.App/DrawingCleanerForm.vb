@@ -19,6 +19,7 @@ Public Class DrawingCleanerForm
     Private ReadOnly analyzeButton As New Button With {.Text = "Analüüsi valikuid", .AutoSize = True, .Enabled = False}
     Private ReadOnly exportButton As New Button With {.Text = "Salvesta puhtad DXF-id", .AutoSize = True, .Enabled = False, .Tag = "primary"}
     Private ReadOnly previewButton As New Button With {.Text = "Vaata kontuure", .AutoSize = True, .Enabled = False}
+    Private ReadOnly openFolderButton As New Button With {.Text = "Ava kaust", .AutoSize = True, .Enabled = False}
     Private ReadOnly textOption As New CheckBox With {.Text = "Eemalda tekstid", .Checked = True, .AutoSize = True}
     Private ReadOnly dimensionsOption As New CheckBox With {.Text = "Eemalda mõõdud ja viitejooned", .Checked = True, .AutoSize = True}
     Private ReadOnly hatchesOption As New CheckBox With {.Text = "Eemalda viirutused / täited", .AutoSize = True}
@@ -84,12 +85,20 @@ Public Class DrawingCleanerForm
         grid.Columns(0).FillWeight = 250
         layout.Controls.Add(grid, 0, 4)
         Dim actions As New FlowLayoutPanel With {.Anchor = AnchorStyles.Right, .AutoSize = True, .WrapContents = False}
-        actions.Controls.AddRange(New Control() {analyzeButton, previewButton, exportButton})
+        actions.Controls.AddRange(New Control() {analyzeButton, previewButton, openFolderButton, exportButton})
         layout.Controls.Add(actions, 0, 5)
         layout.Controls.Add(status, 0, 6)
         Controls.Add(layout)
         AppTheme.Apply(Me)
         AddHandler selectFiles.Click, AddressOf SelectInputFiles
+        AddHandler openFolderButton.Click, Sub()
+                                               If destination.Text = "" OrElse Not Directory.Exists(destination.Text) Then Return
+                                               Try
+                                                   Process.Start(New ProcessStartInfo(destination.Text) With {.UseShellExecute = True})
+                                               Catch ex As Exception When TypeOf ex Is ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
+                                                   ShowFailure("Kausta avamine", ex)
+                                               End Try
+                                           End Sub
         AddHandler selectFolder.Click, Sub()
                                           Using dialog As New FolderBrowserDialog With {.Description = "Vali puhastatud DXF-failide kaust", .UseDescriptionForTitle = True}
                                               If dialog.ShowDialog(Me) = DialogResult.OK Then destination.Text = dialog.SelectedPath
@@ -132,6 +141,31 @@ Public Class DrawingCleanerForm
                                         status.Text = "Oota, kuni puhastamine lõpeb."
                                     End If
                                 End Sub
+    End Sub
+
+    ' Põhiakna sees (14.12.2026): ilma oma raami ja olekuribata, nagu painde kontroll.
+    Public Sub UseEmbedded()
+        WindowState = FormWindowState.Normal
+        TopLevel = False
+        FormBorderStyle = FormBorderStyle.None
+        Dock = DockStyle.Fill
+        MinimumSize = Size.Empty
+        For Each strip In Controls.OfType(Of StatusStrip)().ToList()
+            strip.Visible = False
+        Next
+    End Sub
+
+    Public ReadOnly Property IsBusy As Boolean
+        Get
+            Return busy
+        End Get
+    End Property
+
+    ' Vaikimisi salvestuskaust: esimese algfaili kaust (DWG korral DWG-faili kaust).
+    Private Sub SuggestDestination()
+        If destination.Text <> "" OrElse files.Count = 0 Then Return
+        Dim folder = Path.GetDirectoryName(Path.GetFullPath(SourceOf(files(0))))
+        If Not String.IsNullOrEmpty(folder) AndAlso Directory.Exists(folder) Then destination.Text = folder
     End Sub
 
     Private Sub ShowFailure(context As String, ex As Exception)
@@ -182,6 +216,7 @@ Public Class DrawingCleanerForm
                 sources.Clear()
                 For Each filename In dialog.FileNames : sources(filename) = filename : Next
             End Using
+            SuggestDestination()
             layers.Items.Clear()
             Await AnalyzeFilesAsync(True)
         Catch ex As Exception
@@ -194,6 +229,7 @@ Public Class DrawingCleanerForm
             files.Clear() : files.Add(filename) : layers.Items.Clear()
             sources.Clear()
             sources(filename) = If(originalPath, filename)
+            SuggestDestination()
             Await AnalyzeFilesAsync(True)
         Catch ex As Exception
             ShowFailure("Joonise laadimine", ex)
@@ -279,10 +315,10 @@ Public Class DrawingCleanerForm
 
     Private Async Function ExportFilesAsync() As Task
         If busy OrElse plans.Count = 0 OrElse exported Then Return
+        SuggestDestination()
         If destination.Text = "" Then Throw New InvalidOperationException("Vali kõigepealt salvestuskaust.")
         Dim folder = Path.GetFullPath(destination.Text)
         Dim reportPath = Path.Combine(folder, "puhastuse-aruanne.json")
-        If File.Exists(reportPath) Then Throw New IOException("Puhastusaruande fail on juba olemas. Vali uus kaust.")
         Dim options = GetOptions()
         Dim jobs As New List(Of (Plan As DxfSorter.CleaningPlan, Filename As String))
         Dim names As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
@@ -294,9 +330,19 @@ Public Class DrawingCleanerForm
                 serial += 1
             End While
             Dim filename = Path.Combine(folder, name)
-            If File.Exists(filename) Then Throw New IOException("Fail on juba olemas: " & filename & ". Vali uus kaust.")
+            If String.Equals(Path.GetFullPath(filename), plan.SourcePath, StringComparison.OrdinalIgnoreCase) Then Throw New IOException("Algfaili ei kirjutata üle: " & filename)
             jobs.Add((plan, filename))
         Next
+        ' Varem puhastatud failid samas kaustas: küsi üle (enne tuli viga „Vali uus kaust“ ja sama kausta ei saanud uuesti kasutada).
+        Dim existing = jobs.Select(Function(job) job.Filename).Append(reportPath).Where(Function(name) File.Exists(name)).ToList()
+        If existing.Count > 0 Then
+            Dim shown = String.Join(Environment.NewLine, existing.Take(6).Select(Function(name) Path.GetFileName(name))) & If(existing.Count > 6, Environment.NewLine & "…", "")
+            If MessageBox.Show(Me, "Kaustas on juba " & existing.Count.ToString() & " varem puhastatud faili:" & Environment.NewLine & shown & Environment.NewLine & Environment.NewLine &
+                               "Kirjutan need üle? Algfailid jäävad alles.", "Jooniste puhastaja", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then
+                status.Text = "Salvestamata: vali teine kaust või luba olemasolevad failid üle kirjutada."
+                Return
+            End If
+        End If
         Dim report = JsonSerializer.Serialize(New With {
             .version = 1,
             .created = DateTimeOffset.Now,
@@ -316,6 +362,9 @@ Public Class DrawingCleanerForm
                 Await Task.Run(Sub()
                                    Dim written As New List(Of String)
                                    Try
+                                       For Each oldFile In existing
+                                           File.Delete(oldFile)
+                                       Next
                                        For Each job In jobs
                                            Using fileOperation = Diagnostics.BeginOperation("Ühe puhastatud faili salvestamine", "Väljund=" & job.Filename, job.Plan.SourcePath)
                                                Try
@@ -342,6 +391,7 @@ Public Class DrawingCleanerForm
                                End Sub)
                 ExportedFiles.Clear() : ExportedFiles.AddRange(jobs.Select(Function(job) job.Filename))
                 exported = True
+                openFolderButton.Enabled = True
                 status.Text = $"Salvestatud {jobs.Count} puhastatud DXF-faili kausta {folder}. Algfailid säilivad." & Environment.NewLine & "Kaasa salvestati puhastuse-aruanne.json; veaga faile ei eksporditud."
                 operation.Complete("Aruanne=" & reportPath & Environment.NewLine & status.Text)
             Finally

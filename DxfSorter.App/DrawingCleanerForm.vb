@@ -43,6 +43,7 @@ Public Class DrawingCleanerForm
         MinimumSize = New Size(1000, 750)
         StartPosition = FormStartPosition.CenterParent
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 7, .Padding = New Padding(20)}
+        layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 182))

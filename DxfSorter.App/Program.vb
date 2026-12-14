@@ -173,6 +173,13 @@ Public Class MainForm
     Private busy As Boolean
     ' Painde kontroll avaneb põhiakna sees, mitte eraldi aknas: vaated vahetuvad selles paneelis ja "← Tagasi" toob CAD-vaate tagasi.
     Private ReadOnly viewHost As New Panel With {.Dock = DockStyle.Fill}
+    ' Uuenduse riba päise all: nähtav alati, kui serveris on uuem versioon või uuendus käib (jaluse teated ei kirjuta seda üle).
+    Private ReadOnly updateBanner As New TableLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .ColumnCount = 3, .RowCount = 1, .Visible = False,
+        .Padding = New Padding(18, 6, 18, 6), .Tag = "update-banner"}
+    Private ReadOnly updateBannerText As New Label With {.AutoSize = True, .Anchor = AnchorStyles.Left, .Font = New Font("Segoe UI", 10.5F, FontStyle.Bold)}
+    Private ReadOnly updateBannerBar As New ProgressBar With {.Style = ProgressBarStyle.Marquee, .MarqueeAnimationSpeed = 30, .Size = New Size(180, 16),
+        .Anchor = AnchorStyles.Left, .Visible = False}
+    Private ReadOnly updateBannerButton As New Button With {.Text = "Uuenda kohe", .AutoSize = True, .Anchor = AnchorStyles.Right, .Tag = "primary", .Visible = False}
     Private extractorView As Control
     Private bendView As BendCheckForm
     ' Jooniste puhastaja samas aknas (14.12.2026; enne eraldi dialoog).
@@ -264,10 +271,23 @@ Public Class MainForm
         viewHost.Padding = New Padding(18, 12, 18, 10)
         viewHost.Controls.Add(content)
         ' Täitev ala lisatakse esimesena, siis eraldusjoon ja kõige viimasena päis: nii saab päis akna ülaserva.
+        updateBanner.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        updateBanner.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        updateBanner.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        updateBanner.Controls.Add(updateBannerText, 0, 0)
+        updateBanner.Controls.Add(updateBannerBar, 1, 0)
+        updateBanner.Controls.Add(updateBannerButton, 2, 0)
         Controls.Add(viewHost)
+        Controls.Add(updateBanner)
         Controls.Add(AppTheme.Separator())
         Controls.Add(headerBar)
         AppTheme.Apply(Me)
+        AddHandler updateBannerButton.Click, Async Sub(sender, e) Await CheckForUpdatesAsync(True, confirmed:=updateBannerButton.Text = "Uuenda kohe")
+        ' Aknasse naastes kontrollitakse uuesti, kui viimasest kontrollist on möödas üle 3 minuti (uus versioon võis vahepeal ilmuda).
+        AddHandler Activated, Async Sub(sender, e)
+                                  If updateTimer Is Nothing OrElse checkingUpdate OrElse (DateTime.Now - lastUpdateCheck).TotalMinutes < 3 Then Return
+                                  Await CheckForUpdatesAsync(False)
+                              End Sub
         AppTheme.Highlight(dxfButton, True)
         AddHandler dxfButton.Click, Sub()
                                         ShowExtractorView()
@@ -310,11 +330,30 @@ Public Class MainForm
 
     Private checkingUpdate As Boolean
     Friend Property PendingUpdate As WorkspaceUpdate
-    ' Automaatne kontroll iga 30 minuti järel. Kui kasutaja vastab Ei, ei pakuta sama versiooni enne järgmist käivitamist uuesti
-    ' (Help → Kontrolli uuendusi pakub alati).
-    Private Const UpdateCheckMinutes As Integer = 30
+    ' Automaatne kontroll iga 10 minuti järel (ebaõnnestumisel 2 minuti pärast uuesti) ja aknasse naastes. Kui kasutaja vastab Ei,
+    ' ei küsita sama versiooni kohta uuesti, aga uuenduse riba jääb nähtavale (nupp „Uuenda kohe“).
+    Private Const UpdateCheckMinutes As Integer = 10
+    Private Const UpdateRetryMinutes As Integer = 2
     Private updateTimer As System.Windows.Forms.Timer
     Private declinedVersion As String
+    Private lastUpdateCheck As DateTime = DateTime.MinValue
+
+    Private Sub ShowUpdateBanner(message As String, Optional buttonText As String = "", Optional working As Boolean = False, Optional alert As Boolean = False)
+        If IsDisposed OrElse Disposing Then Return
+        Dim back = If(alert, Color.FromArgb(253, 226, 226), Color.FromArgb(255, 243, 205))
+        updateBanner.BackColor = back
+        updateBannerText.BackColor = back
+        updateBannerText.ForeColor = If(alert, Color.FromArgb(120, 20, 20), Color.FromArgb(92, 62, 0))
+        updateBannerText.Text = message
+        updateBannerBar.Visible = working
+        updateBannerButton.Text = If(buttonText = "", "Uuenda kohe", buttonText)
+        updateBannerButton.Visible = buttonText <> ""
+        updateBanner.Visible = True
+    End Sub
+
+    Private Sub HideUpdateBanner()
+        If Not IsDisposed Then updateBanner.Visible = False
+    End Sub
 
     Friend Async Function StartUpdateChecksAsync(checkNow As Boolean) As Task
         If updateTimer Is Nothing Then
@@ -340,7 +379,8 @@ Public Class MainForm
     End Sub
 
     ' atStartup: programmi avamisel uuendatakse ilma küsimata (tööd veel pole); kui töö on juba pooleli, küsitakse nagu hiljem.
-    Friend Async Function CheckForUpdatesAsync(manual As Boolean, Optional atStartup As Boolean = False) As Task
+    ' confirmed: kasutaja vajutas uuenduse ribal „Uuenda kohe“ (ilma pooleli tööta ei küsita uuesti).
+    Friend Async Function CheckForUpdatesAsync(manual As Boolean, Optional atStartup As Boolean = False, Optional confirmed As Boolean = False) As Task
         If checkingUpdate Then
             If manual Then MessageBox.Show(Me, "Uuenduste kontroll juba käib.", "Lehemeister · Uuendused")
             Return
@@ -350,14 +390,25 @@ Public Class MainForm
         Dim progress As UpdateProgressForm = Nothing
         Try
             If atStartup OrElse manual Then ShowUpdateNotice("Kontrollin uuendusi…")
-            Dim found = Await Task.Run(AddressOf WorkspaceUpdate.Find)
+            Dim findTask = Task.Run(AddressOf WorkspaceUpdate.Find)
+            ' Server vastab aeglaselt: riba näitab, et kontroll käib (muidu jääks jalusesse ainult „Kontrollin uuendusi…“).
+            If (atStartup OrElse manual) AndAlso Await Task.WhenAny(findTask, Task.Delay(4000)) IsNot findTask AndAlso Not IsDisposed Then
+                ShowUpdateBanner("Kontrollin uuendusi… server vastab aeglaselt.", working:=True)
+            End If
+            Dim found = Await findTask
             If IsDisposed OrElse Disposing Then Return
+            lastUpdateCheck = DateTime.Now
+            If updateTimer IsNot Nothing Then updateTimer.Interval = UpdateCheckMinutes * 60 * 1000
             If found.Release Is Nothing Then
+                HideUpdateBanner()
                 If atStartup OrElse manual Then ShowUpdateNotice("Sul on uusim versioon (" & WorkspaceUpdate.InstalledVersion.ToString(3) & ").")
                 If manual Then MessageBox.Show(Me, "Sul on juba uusim versioon (" & WorkspaceUpdate.InstalledVersion.ToString(3) & ").", "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Return
             End If
             Dim offered = found.Release.Version
+            ' Riba on nähtav alati, ka siis, kui aken pole ees, dialoog on lahti või kasutaja vastas Ei.
+            ShowUpdateBanner("Uus versioon " & offered & " on saadaval (sinul on " & WorkspaceUpdate.InstalledVersion.ToString(3) & ").", "Uuenda kohe")
+            ShowUpdateNotice("Uus versioon " & offered & " on saadaval.")
             Dim unsaved = grid.Rows.Count > 0 OrElse (bendView IsNot Nothing AndAlso bendView.HasUnsavedDetail)
             Dim silent = atStartup AndAlso Not unsaved AndAlso Not busy AndAlso Not OwnedForms.Any(Function(form) form.Visible)
             If silent Then
@@ -372,7 +423,7 @@ Public Class MainForm
             Dim question = "Serveris on uuem Lehemeister " & offered & " (sinul on " & WorkspaceUpdate.InstalledVersion.ToString(3) & ")." &
                 Environment.NewLine & Environment.NewLine & "Kas uuendan kohe? Programm suletakse ja avaneb uuesti uue versiooniga." &
                 If(unsaved, Environment.NewLine & Environment.NewLine & "Pooleli olev töö läheb kaotsi, kui see ei ole salvestatud. Vali Ei, salvesta töö ja vali siis Help → Kontrolli uuendusi.", "")
-            If Not silent AndAlso MessageBox.Show(Me, question, "Lehemeister · Uuendus saadaval", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1) <> DialogResult.Yes Then
+            If Not silent AndAlso Not (confirmed AndAlso Not unsaved) AndAlso MessageBox.Show(Me, question, "Lehemeister · Uuendus saadaval", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1) <> DialogResult.Yes Then
                 declinedVersion = offered
                 Return
             End If
@@ -381,6 +432,7 @@ Public Class MainForm
             Cursor = Cursors.WaitCursor
             Text = previousTitle & " · uuendan versioonile " & offered & "…"
             ShowUpdateNotice("Uuendan versioonile " & offered & "…")
+            ShowUpdateBanner("Uuendan versioonile " & offered & "… laen failid serverist, programm avaneb uuesti.", working:=True)
             progress = New UpdateProgressForm("Uuendan Lehemeistrit: " & WorkspaceUpdate.InstalledVersion.ToString(3) & " → " & offered & Environment.NewLine &
                                               "Laen failid serverist. Programm suletakse ja avaneb uue versiooniga.")
             progress.Show(Me)
@@ -393,6 +445,7 @@ Public Class MainForm
                 End If
             End Try
             If update Is Nothing OrElse IsDisposed OrElse Disposing Then Return
+            ShowUpdateBanner("Uuendan versioonile " & update.Version & "… failid on laaditud, programm avaneb uuesti.", working:=True)
             progress.SetMessage("Uuendan Lehemeistrit: " & WorkspaceUpdate.InstalledVersion.ToString(3) & " → " & update.Version & Environment.NewLine &
                                 "Failid on laaditud. Programm suletakse ja avaneb uue versiooniga.")
             Diagnostics.EventInfo("Uuendamine", "Paigaldan versiooni " & update.Version)
@@ -402,6 +455,14 @@ Public Class MainForm
         Catch ex As Exception
             Diagnostics.Record("Uuenduste kontroll", ex)
             If (atStartup OrElse manual) AndAlso Not IsDisposed Then ShowUpdateNotice("Uuendusi ei saanud kontrollida: " & ex.Message)
+            ' Server ei vastanud või uuendus ei õnnestunud: riba ütleb seda ja uus katse tuleb 2 minuti pärast.
+            ' (Arenduskoopia, mis ei ole paigaldatud EXE, jätab riba rahule.)
+            If updateTimer IsNot Nothing Then updateTimer.Interval = UpdateRetryMinutes * 60 * 1000
+            If Not IsDisposed AndAlso Not (TypeOf ex Is InvalidOperationException AndAlso ex.Message.StartsWith("Uuendamiseks käivita", StringComparison.Ordinal)) Then
+                If atStartup OrElse manual Then
+                    ShowUpdateBanner("Uuendusi ei saanud kontrollida: " & ex.Message & " Proovin uuesti " & UpdateRetryMinutes.ToString(Globalization.CultureInfo.InvariantCulture) & " minuti pärast.", "Proovi uuesti", alert:=True)
+                End If
+            End If
             If manual AndAlso Not IsDisposed Then
                 MessageBox.Show(Me, "Uuendust ei saanud kontrollida või ette valmistada." & Environment.NewLine & ex.Message,
                                 "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Warning)

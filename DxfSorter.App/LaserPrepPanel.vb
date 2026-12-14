@@ -33,6 +33,8 @@ Public Class LaserPrepPanel
         Dock = DockStyle.Fill
         AllowDrop = True
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6, .Padding = New Padding(20)}
+        ' Üks veerg akna laiuses: pikk tekst ei tohi veergu laiemaks venitada (muidu nupud jäävad aknast välja).
+        layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
@@ -40,36 +42,64 @@ Public Class LaserPrepPanel
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 22))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.Controls.Add(AppTheme.Header("Laserile", "Mitu joonist korraga: detailid leitakse, mõõtkava kontrollitakse joonise mõõtudega ja iga detail salvestatakse 1:1 DXF-ina."), 0, 0)
-        Dim input As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 4, .RowCount = 2, .Padding = New Padding(12, 8, 12, 8), .Tag = "card"}
-        input.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        Dim input As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 3, .RowCount = 3, .Padding = New Padding(12, 8, 12, 8), .Tag = "card"}
         input.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         input.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         input.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
-        input.Controls.Add(addFilesButton, 0, 0)
-        input.Controls.Add(addFolderButton, 1, 0)
-        Dim note As New Label With {.Text = "OK = mõõtkava kinnitatud mõõtudega. Kahtlased lähevad kausta 'Kontrolli' – vaata eelvaadet ja kinnita.", .AutoSize = True, .Anchor = AnchorStyles.Left, .Tag = "muted"}
-        input.Controls.Add(note, 2, 0)
-        input.Controls.Add(clearButton, 3, 0)
+        Dim sources As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .Dock = DockStyle.Fill, .Margin = Padding.Empty}
+        sources.Controls.AddRange(New Control() {addFilesButton, addFolderButton, clearButton})
+        input.Controls.Add(sources, 0, 0)
+        input.SetColumnSpan(sources, 3)
         input.Controls.Add(New Label With {.Text = "Tulemuste kaust", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 1)
-        input.Controls.Add(destination, 1, 1)
-        input.SetColumnSpan(destination, 2)
+        destination.Dock = DockStyle.None
         destination.Anchor = AnchorStyles.Left Or AnchorStyles.Right
-        input.Controls.Add(chooseFolderButton, 3, 1)
+        input.Controls.Add(destination, 1, 1)
+        input.Controls.Add(chooseFolderButton, 2, 1)
+        ' Selgitus omal real, murdub akna laiuses.
+        Dim note As New Label With {.Text = "OK = mõõtkava kinnitatud mõõtudega. Kahtlased lähevad kausta 'Kontrolli' – vaata eelvaadet ja kinnita.", .AutoSize = True, .Tag = "muted", .Margin = New Padding(3, 6, 3, 0)}
+        input.Controls.Add(note, 0, 2)
+        input.SetColumnSpan(note, 3)
         layout.Controls.Add(input, 0, 1)
         layout.Controls.Add(summary, 0, 2)
+        ' Pikad tekstid murduvad akna laiuses (ei lükka midagi paremale välja).
+        AddHandler layout.SizeChanged, Sub()
+                                           Dim room = Math.Max(240, layout.ClientSize.Width - layout.Padding.Horizontal - 30)
+                                           note.MaximumSize = New Size(room, 0)
+                                           summary.MaximumSize = New Size(room, 0)
+                                       End Sub
         Dim split As New SplitContainer With {.Dock = DockStyle.Fill}
-        ' Jaotus alles siis, kui laius on teada (liiga suur SplitterDistance enne seda annab vea).
-        Dim placed = False
+        ' Tabel ~62 % laiusest; akna suuruse muutmisel jääb suhe samaks, kuni kasutaja ise jaotajat ei liiguta.
+        Dim userMoved = False, settingSplit = False
+        AddHandler split.SplitterMoved, Sub()
+                                            If Not settingSplit Then userMoved = True
+                                        End Sub
         AddHandler split.SizeChanged, Sub()
-                                          If placed OrElse split.Width < 400 Then Return
-                                          placed = True
-                                          split.SplitterDistance = CInt(split.Width * 0.6)
+                                          If userMoved OrElse split.Width < 400 Then Return
+                                          settingSplit = True
+                                          Try
+                                              split.SplitterDistance = CInt(split.Width * 0.62)
+                                          Finally
+                                              settingSplit = False
+                                          End Try
                                       End Sub
         For Each column In {"Fail", "Detail", "Olek", "Mõõtkava", "Kontroll", "Paksus", "Materjal", "Kogus", "Mõõdud (mm)", "Märkused"}
             grid.Columns.Add(column, column)
         Next
         grid.Columns(0).FillWeight = 150
+        grid.Columns(1).FillWeight = 130
+        grid.Columns(4).FillWeight = 130
         grid.Columns(9).FillWeight = 260
+        ' Päised ühel real ja täies pikkuses (veerg ei lähe päisest kitsamaks; vajadusel tuleb rõhtkerimisriba).
+        grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False
+        grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize
+        Dim fitHeaders = Sub()
+                             Dim headerFont = If(grid.ColumnHeadersDefaultCellStyle.Font, grid.Font)
+                             For Each column As DataGridViewColumn In grid.Columns
+                                 column.MinimumWidth = Math.Max(40, TextRenderer.MeasureText(column.HeaderText, headerFont).Width + 16)
+                             Next
+                         End Sub
+        AddHandler grid.HandleCreated, Sub() fitHeaders()
+        AddHandler grid.FontChanged, Sub() fitHeaders()
         split.Panel1.Controls.Add(grid)
         split.Panel2.Controls.Add(preview)
         layout.Controls.Add(split, 0, 3)

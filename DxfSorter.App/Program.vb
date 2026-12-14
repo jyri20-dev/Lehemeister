@@ -120,7 +120,8 @@ Module Program
                 Return
             End If
             Dim window As New MainForm() With {.SmokeMode = smoke}
-            If Not smoke AndAlso Not restarted Then AddHandler window.Shown, Async Sub(sender, e) Await window.CheckForUpdatesAsync(False)
+            ' Uuendused: kontroll käivitamisel (mitte kohe pärast uuendamist) ja edaspidi iga 30 minuti järel.
+            If Not smoke Then AddHandler window.Shown, Async Sub(sender, e) Await window.StartUpdateChecksAsync(Not restarted)
             If smoke Then
                 If args.Length < 3 OrElse args.Length > 4 Then Throw New ArgumentException("--smoke-test sisend.dxf väljundkaust [detailide-arv]")
                 Dim expectedParts = If(args.Length = 4, Integer.Parse(args(3)), 90)
@@ -319,6 +320,21 @@ Public Class MainForm
 
     Private checkingUpdate As Boolean
     Friend Property PendingUpdate As WorkspaceUpdate
+    ' Automaatne kontroll iga 30 minuti järel. Kui kasutaja vastab Ei, ei pakuta sama versiooni enne järgmist käivitamist uuesti
+    ' (Help → Kontrolli uuendusi pakub alati).
+    Private Const UpdateCheckMinutes As Integer = 30
+    Private updateTimer As System.Windows.Forms.Timer
+    Private declinedVersion As String
+
+    Friend Async Function StartUpdateChecksAsync(checkNow As Boolean) As Task
+        If updateTimer Is Nothing Then
+            updateTimer = New System.Windows.Forms.Timer With {.Interval = UpdateCheckMinutes * 60 * 1000}
+            AddHandler updateTimer.Tick, Async Sub(sender, e) Await CheckForUpdatesAsync(False)
+            AddHandler FormClosed, Sub(sender, e) updateTimer.Dispose()
+            updateTimer.Start()
+        End If
+        If checkNow Then Await CheckForUpdatesAsync(False)
+    End Function
 
     Friend Async Function CheckForUpdatesAsync(manual As Boolean) As Task
         If checkingUpdate Then
@@ -328,19 +344,36 @@ Public Class MainForm
         checkingUpdate = True
         Dim update As WorkspaceUpdate = Nothing
         Try
-            update = Await Task.Run(AddressOf WorkspaceUpdate.Prepare)
+            Dim found = Await Task.Run(AddressOf WorkspaceUpdate.Find)
             If IsDisposed OrElse Disposing Then Return
-            If update Is Nothing Then
-                If manual Then MessageBox.Show(Me, "Sul on juba uusim versioon.", "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            If found.Release Is Nothing Then
+                If manual Then MessageBox.Show(Me, "Sul on juba uusim versioon (" & WorkspaceUpdate.InstalledVersion.ToString(3) & ").", "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Return
             End If
-            If busy OrElse (Not manual AndAlso (grid.Rows.Count > 0 OrElse OwnedForms.Any(Function(form) form.Visible) OrElse
-                (bendView IsNot Nothing AndAlso bendView.HasUnsavedDetail))) Then
-                If manual Then MessageBox.Show(Me, "Versioon " & update.Version & " on saadaval. Lõpeta töö ja kontrolli uuendusi uuesti.", "Lehemeister · Uuendused")
+            Dim offered = found.Release.Version
+            If Not manual Then
+                ' Automaatne pakkumine ainult siis, kui programm on ees ja vaba (mitte dialoogi või laadimise ajal).
+                If offered = declinedVersion OrElse busy OrElse ActiveForm IsNot Me OrElse OwnedForms.Any(Function(form) form.Visible) Then Return
+            ElseIf busy Then
+                MessageBox.Show(Me, "Versioon " & offered & " on saadaval. Oota, kuni praegune töö lõpeb, ja kontrolli uuendusi uuesti.", "Lehemeister · Uuendused")
                 Return
             End If
-            If manual AndAlso grid.Rows.Count > 0 AndAlso MessageBox.Show(Me, "Uuendamiseks tuleb programm taaskäivitada. Kas praegune töö on salvestatud?",
-                "Lehemeister · Uuendused", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+            Dim unsaved = grid.Rows.Count > 0 OrElse (bendView IsNot Nothing AndAlso bendView.HasUnsavedDetail)
+            Dim question = "Serveris on uuem Lehemeister " & offered & " (sinul on " & WorkspaceUpdate.InstalledVersion.ToString(3) & ")." &
+                Environment.NewLine & Environment.NewLine & "Kas uuendan kohe? Programm suletakse ja avaneb uuesti uue versiooniga." &
+                If(unsaved, Environment.NewLine & Environment.NewLine & "Pooleli olev töö läheb kaotsi, kui see ei ole salvestatud. Vali Ei, salvesta töö ja vali siis Help → Kontrolli uuendusi.", "")
+            If MessageBox.Show(Me, question, "Lehemeister · Uuendus saadaval", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1) <> DialogResult.Yes Then
+                declinedVersion = offered
+                Return
+            End If
+            Dim previousCursor = Cursor
+            Cursor = Cursors.WaitCursor
+            Try
+                update = Await Task.Run(Function() WorkspaceUpdate.Prepare(found))
+            Finally
+                If Not IsDisposed Then Cursor = previousCursor
+            End Try
+            If update Is Nothing OrElse IsDisposed OrElse Disposing Then Return
             Diagnostics.EventInfo("Uuendamine", "Paigaldan versiooni " & update.Version)
             PendingUpdate = update
             Close()

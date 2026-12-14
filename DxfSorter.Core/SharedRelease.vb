@@ -38,6 +38,106 @@ Public NotInheritable Class SharedRelease
         Return normalized > installed
     End Function
 
+    Public Const VersionsFolder As String = "versioonid"
+    ' Käsitsi serverisse kopeeritud versioonis loetakse failid ise läbi; nii suurt kausta ei käida läbi.
+    Private Const MaxDiscoveredFiles As Integer = 5000
+
+    ''' <summary>
+    ''' Serveri uusim versioon ja kaust, kust failid kopeeritakse, või Nothing, kui installitud versioon on uusim.
+    ''' Avaldusskripti faililoend (uuendus.json + versioonid\X) ja käsitsi kopeeritud Lehemeister.exe (serveri kaust,
+    ''' selle alamkaust või versioonid\X) on mõlemad lubatud; võrdse versiooni korral eelistatakse faililoendit.
+    ''' versionOf loeb EXE-faili versiooni (Windowsis FileVersionInfo); faile räsitakse ainult siis, kui versioon on uuem.
+    ''' </summary>
+    Public Shared Function Discover(share As String, versionOf As Func(Of String, System.Version), installed As System.Version) As (Release As SharedRelease, Source As String)
+        If Not Directory.Exists(share) Then Throw New DirectoryNotFoundException("Uuenduste serverikaust ei ole kättesaadav: " & share)
+        Dim manifest = Path.Combine(share, ManifestName)
+        Dim listed As SharedRelease = Nothing
+        Dim bestNumber As System.Version = Nothing
+        Dim bestFolder As String = Nothing
+        If File.Exists(manifest) Then
+            listed = Read(manifest)
+            bestNumber = Normalize(System.Version.Parse(listed.Version))
+        End If
+        For Each folder In CandidateFolders(share)
+            Dim number As System.Version = Nothing
+            Try
+                number = versionOf(Path.Combine(folder, ExecutableName))
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                TypeOf ex Is InvalidDataException OrElse TypeOf ex Is FormatException OrElse TypeOf ex Is ArgumentException
+                Continue For
+            End Try
+            If number Is Nothing OrElse number.Major < 1 Then Continue For
+            number = Normalize(number)
+            If bestNumber IsNot Nothing AndAlso number <= bestNumber Then Continue For
+            bestNumber = number
+            bestFolder = folder
+        Next
+        If bestNumber Is Nothing Then
+            Throw New FileNotFoundException("Serveri kaustas ei ole uuendust: puudub nii " & ManifestName & " kui ka " & ExecutableName & ". Kaust: " & share)
+        End If
+        If bestNumber <= Normalize(installed) Then Return (Nothing, Nothing)
+        If bestFolder Is Nothing Then Return (listed, Path.Combine(share, VersionsFolder, listed.Version))
+        Dim isRoot = String.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(bestFolder)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(share)), StringComparison.OrdinalIgnoreCase)
+        Return (FromFolder(bestFolder, bestNumber, isRoot), bestFolder)
+    End Function
+
+    ' Kaustad, kus võib olla käsitsi kopeeritud Lehemeister.exe: serveri kaust, selle alamkaustad ja versioonid\*.
+    Private Shared Function CandidateFolders(share As String) As List(Of String)
+        Dim folders As New List(Of String) From {share}
+        For Each parent In {share, Path.Combine(share, VersionsFolder)}
+            If Not Directory.Exists(parent) Then Continue For
+            For Each child In Directory.EnumerateDirectories(parent)
+                Dim name = Path.GetFileName(child)
+                If name.StartsWith(".", StringComparison.Ordinal) OrElse name.Equals("Logi", StringComparison.OrdinalIgnoreCase) OrElse
+                    name.Equals(VersionsFolder, StringComparison.OrdinalIgnoreCase) Then Continue For
+                folders.Add(child)
+            Next
+        Next
+        Return folders.Where(Function(folder) File.Exists(Path.Combine(folder, ExecutableName))).ToList()
+    End Function
+
+    ' Faililoend kaustast, kuhu uus versioon on käsitsi kopeeritud (Logi, .pdb, ajutised failid ja teised versioonid jäävad välja).
+    Friend Shared Function FromFolder(folder As String, number As System.Version, isShareRoot As Boolean) As SharedRelease
+        Dim files As New List(Of SharedReleaseFile)
+        Dim pending As New Stack(Of String)
+        pending.Push(folder)
+        While pending.Count > 0
+            Dim current = pending.Pop()
+            Dim atTop = String.Equals(current, folder, StringComparison.Ordinal)
+            For Each child In Directory.EnumerateDirectories(current)
+                Dim name = Path.GetFileName(child)
+                If name.StartsWith(".", StringComparison.Ordinal) OrElse name.Equals("Logi", StringComparison.OrdinalIgnoreCase) Then Continue For
+                If (File.GetAttributes(child) And FileAttributes.ReparsePoint) <> 0 Then Continue For
+                If isShareRoot AndAlso atTop AndAlso name.Equals(VersionsFolder, StringComparison.OrdinalIgnoreCase) Then Continue For
+                ' Teine versioon samas kaustas (nt vana koopia alamkaustas) ei kuulu sellesse uuendusse.
+                If File.Exists(Path.Combine(child, ExecutableName)) Then Continue For
+                pending.Push(child)
+            Next
+            For Each entry In Directory.EnumerateFiles(current)
+                Dim name = Path.GetFileName(entry)
+                If name.StartsWith(".", StringComparison.Ordinal) OrElse name.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase) OrElse
+                    (atTop AndAlso name.Equals(ManifestName, StringComparison.OrdinalIgnoreCase)) Then Continue For
+                Dim relative = Path.GetRelativePath(folder, entry).Replace(Path.DirectorySeparatorChar, "/"c)
+                ValidatePath(relative)
+                Using stream As New FileStream(entry, FileMode.Open, FileAccess.Read, FileShare.Read Or FileShare.Delete)
+                    files.Add(New SharedReleaseFile With {.Path = relative, .Sha256 = Convert.ToHexString(SHA256.HashData(stream))})
+                End Using
+                If files.Count > MaxDiscoveredFiles Then Throw New InvalidDataException("Uuenduse kaustas on liiga palju faile: " & folder)
+            Next
+        End While
+        Return New SharedRelease With {.Version = VersionText(number), .Files = files}
+    End Function
+
+    ' Nagu avaldusskript: 1.12.17 (neljas osa ainult siis, kui see ei ole 0).
+    Public Shared Function VersionText(number As System.Version) As String
+        Dim value = Normalize(number)
+        Return If(value.Revision = 0, value.ToString(3), value.ToString())
+    End Function
+
+    Private Shared Function Normalize(value As System.Version) As System.Version
+        Return New System.Version(value.Major, value.Minor, Math.Max(0, value.Build), Math.Max(0, value.Revision))
+    End Function
+
     ''' <summary>Koopiad ja räsikontroll enne installatsiooni muutmist. Tagastab ainult asendamist vajavad failid.</summary>
     Public Function Stage(source As String, installation As String, staging As String) As List(Of SharedReleaseFile)
         Dim changed As New List(Of SharedReleaseFile)

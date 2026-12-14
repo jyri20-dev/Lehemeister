@@ -20,19 +20,41 @@ Friend NotInheritable Class WorkspaceUpdate
         Me.Folder = folder
     End Sub
 
-    Public Shared Function Prepare() As WorkspaceUpdate
+    ' Installitud versioon (EXE-faili versioon, nagu serveri EXE-l).
+    Public Shared ReadOnly Property InstalledVersion As Version
+        Get
+            Return GetType(WorkspaceUpdate).Assembly.GetName().Version
+        End Get
+    End Property
+
+    ' Kiire kontroll: serveri uusim versioon (avaldusskripti uuendus.json või serverisse käsitsi kopeeritud Lehemeister.exe).
+    ' Release = Nothing, kui sul on juba uusim versioon.
+    Public Shared Function Find() As (Release As SharedRelease, Source As String)
         Dim executable = Environment.ProcessPath
         Dim installation = AppContext.BaseDirectory
         If Not Path.GetFileName(executable).Equals(SharedRelease.ExecutableName, StringComparison.OrdinalIgnoreCase) OrElse
             Not String.IsNullOrEmpty(GetType(WorkspaceUpdate).Assembly.Location) OrElse installation.StartsWith("\\", StringComparison.Ordinal) Then
             Throw New InvalidOperationException("Uuendamiseks käivita Lehemeister oma arvutisse kopeeritud EXE-failist.")
         End If
-        Dim release = SharedRelease.Read(Path.Combine(Share, SharedRelease.ManifestName))
-        If Not release.IsNewerThan(GetType(WorkspaceUpdate).Assembly.GetName().Version) Then Return Nothing
+        Return SharedRelease.Discover(Share, AddressOf ExecutableVersion, InstalledVersion)
+    End Function
+
+    Private Shared Function ExecutableVersion(exePath As String) As Version
+        Dim info = FileVersionInfo.GetVersionInfo(exePath)
+        If info.FileMajorPart < 1 Then Return Nothing
+        Return New Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart)
+    End Function
+
+    ' Laadib leitud versiooni failid ajutisse kausta ja kontrollib need (installatsiooni veel ei muudeta).
+    Public Shared Function Prepare(found As (Release As SharedRelease, Source As String)) As WorkspaceUpdate
+        Dim executable = Environment.ProcessPath
+        Dim installation = AppContext.BaseDirectory
+        Dim release = found.Release
+        If release Is Nothing Then Return Nothing
         Dim folder = Directory.CreateTempSubdirectory(StagePrefix)
         Try
             Dim payload = Path.Combine(folder.FullName, PayloadName)
-            Dim changed = release.Stage(Path.Combine(Share, "versioonid", release.Version), installation, payload)
+            Dim changed = release.Stage(found.Source, installation, payload)
             Dim stagedExe = Path.Combine(payload, SharedRelease.ExecutableName)
             If Not File.Exists(stagedExe) Then Throw New InvalidDataException("Uuema versiooni EXE-fail puudub.")
             Dim versionInfo = FileVersionInfo.GetVersionInfo(stagedExe)

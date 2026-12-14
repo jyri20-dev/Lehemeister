@@ -168,6 +168,8 @@ Namespace Laser
         Public ReadOnly Property Skipped As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
         ' Telje-/kriipsjoontega sirged (lõikesse ei lähe): lahtilaotuse paindejoonte otsimiseks.
         Public ReadOnly Property AuxLines As New List(Of LaserCurve)
+        ' Viitejooned (LEADER): märke (DOWN 90° R6) ja selle noole ots, kui märge on detailist eemal.
+        Public ReadOnly Property Leaders As New List(Of List(Of (X As Double, Y As Double)))
         ' Kõrgusega (Z) erinevad objektid: 3D-vaade või mudel, mitte tasapinnaline joonis.
         Public Property NonPlanar As Integer
         Public Property Units As String = ""
@@ -222,8 +224,9 @@ Namespace Laser
             End Try
         End Function
 
-        ' Kihid, mis ei ole lõikejooned (Inventori/SolidWorksi ISO kihid, oma BEND-kiht): painde-/keskjooned, peidetud servad, sümbolid, mõõdud.
-        Private ReadOnly NonCutLayer As New System.Text.RegularExpressions.Regex("(?i)(bend|center|centre|hidden|symbol|dimension|annotation|hatch|painde|kesk|mõõt)", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+        ' Kihid, mis ei ole lõikejooned (Inventori/SolidWorksi ISO kihid, oma BEND-kiht): painde-/keskjooned, peidetud servad, sümbolid, mõõdud,
+        ' detailvaate ring (Detail Boundary) ja murdejoon (Break Line).
+        Private ReadOnly NonCutLayer As New System.Text.RegularExpressions.Regex("(?i)(bend|center|centre|hidden|symbol|dimension|annotation|hatch|painde|kesk|mõõt|detail\s*boundary|break\s*line|katkestus)", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
 
         Private Function IsCutLineType(entity As ACadSharp.Entities.Entity) As Boolean
             If entity.Layer IsNot Nothing AndAlso NonCutLayer.IsMatch(entity.Layer.Name) Then Return False
@@ -411,6 +414,13 @@ Namespace Laser
                     Return
             End Select
             If Hidden(entity) Then Return
+            If TypeOf entity Is Leader Then
+                Dim arrow = DirectCast(entity, Leader)
+                Dim tips = arrow.Vertices.Select(Function(v) t.ApplyTransform(v)).Select(Function(q) (X:=q.X, Y:=q.Y)).ToList()
+                If tips.Count >= 2 Then sheet.Leaders.Add(tips)
+                Skip(sheet, entity.ObjectName)
+                Return
+            End If
             If Not IsCutLineType(entity) Then
                 Skip(sheet, "abijoon (" & LineTypeName(entity) & ")")
                 ' Paindejoon on tavaliselt kriips-/punktiirjoon: sirged jäetakse alles (ainult otsimiseks).

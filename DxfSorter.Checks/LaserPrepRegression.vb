@@ -97,6 +97,7 @@ Friend Module LaserPrepRegression
             Expect(tabRead.Vertexes.Any(Function(v) Math.Abs(Math.Abs(v.Bulge) - 1) < 0.000001), "kaar kirjutatakse kaarena (bulge 1)")
 
             FlatPatternSheet(root)
+            PartsTableSheet(root)
 
             ' Partii: OK detail sihtkausta 1:1, kahtlane alamkausta, sama fail üks kord, aruanne.
             Dim input = Directory.CreateDirectory(Path.Combine(root, "sisend")).FullName
@@ -115,7 +116,7 @@ Friend Module LaserPrepRegression
             Expect(reread.Entities.Circles.Count() = 2 AndAlso reread.Entities.Circles.All(Function(c) Math.Abs(c.Radius - 10) < 0.001), "avad Ø20 mm (Ø10 joonisel 1:2)")
             Expect(Path.GetFileName(written) = "A_5mm_200x100.dxf", "failinimi nimi_paksus_LxK: " & Path.GetFileName(written))
             Expect(File.Exists(Path.Combine(output, LaserPrep.ReportName)), "aruanne kirjutatud")
-            Console.WriteLine("PASS: laseri ettevalmistus — mõõtkava 1:2 lahti võetud mõõtudest, 1:1 DXF (200 x 100, avad Ø20), raam/tiitel/külgvaade kõrvale, paksus ja materjal tekstist, klappimatu mõõt ja mõõtudeta joonis → Kontrolli, painutatud profiil, kaare suund, painutatud detaili joonis (ainult lahtilaotus, ka Painutuses), korduv fail üks kord, aruanne.")
+            Console.WriteLine("PASS: laseri ettevalmistus — mõõtkava 1:2 lahti võetud mõõtudest, 1:1 DXF (200 x 100, avad Ø20), raam/tiitel/külgvaade kõrvale, paksus ja materjal tekstist, klappimatu mõõt ja mõõtudeta joonis → Kontrolli, painutatud profiil, kaare suund, painutatud detaili joonis (ainult lahtilaotus, ka Painutuses), tükitabeli positsioonid (pos 1, pos 2, detailvaated kõrvale), korduv fail üks kord, aruanne.")
         Finally
             Directory.Delete(root, True)
         End Try
@@ -162,5 +163,62 @@ Friend Module LaserPrepRegression
         Dim sheet = DxfSorter.Bending.DrawingSheetBends.Read(sample)
         Expect(sheet.Blank IsNot Nothing AndAlso Math.Abs(sheet.Scale - 2) < 0.000001 AndAlso sheet.Marks.Count = 1, "Painutus: sama vaade mõõtkavas 1:2 ja üks paine – " & String.Join(" / ", sheet.Notes))
         Expect(sheet.Marks(0).Up AndAlso Math.Abs(sheet.Marks(0).Length - 200) < 0.01, "Painutus: paine UP, pikkus 200 mm")
+    End Sub
+
+    ' Mitme detailiga joonis tükitabeliga (Inventori PARTS LIST): pos 1 PL-8 200x100 (1:1), pos 2 PL-5 60x40 suurendatult 2:1 paindejoonega,
+    ' mille märge "DOWN 90° R6" on eemal ja viitejoonega; lisaks külgvaade, detailvaate ring (kiht Detail Boundary) üle pos 1 serva
+    ' ja detailvaade 2:1, mida tabelis pole. Laserile tuleb täpselt pos 1 ja pos 2 tabeli paksuse, materjali ja kogusega.
+    Private Sub PartsTableSheet(root As String)
+        Dim document As New DxfDocument()
+        Dim bendLayer As New netDxf.Tables.Layer("Bend Centerline (ISO)")
+        Dim detailLayer As New netDxf.Tables.Layer("Detail Boundary (ISO)")
+        document.Layers.Add(bendLayer)
+        document.Layers.Add(detailLayer)
+        ' Pos 1: 200 x 100, ava Ø20.
+        AddRectangle(document, 0, 0, 200, 100)
+        document.Entities.Add(New Circle(New Vector2(40, 50), 10))
+        document.Entities.Add(New Line(New Vector2(0, -10), New Vector2(200, -10)))
+        AddText(document, "200", 100, -7.5)
+        document.Entities.Add(New Line(New Vector2(-10, 0), New Vector2(-10, 100)))
+        AddText(document, "100", -12.5, 50, 90)
+        ' Detailvaate ring üle serva (ei ole lõikejoon) ja selle täht.
+        document.Entities.Add(New Circle(New Vector2(200, 50), 15) With {.Layer = detailLayer})
+        AddText(document, "A", 222, 70)
+        ' Külgvaade (paksus 8).
+        AddRectangle(document, 0, 150, 200, 8)
+        ' Pos 2: 60 x 40 joonisel 2:1 (120 x 80), paindejoon keskel, märge eemal viitejoonega.
+        AddRectangle(document, 300, 0, 120, 80)
+        document.Entities.Add(New Line(New Vector2(360, 0), New Vector2(360, 80)) With {.Layer = bendLayer, .Linetype = netDxf.Tables.Linetype.Dashed})
+        document.Entities.Add(New Line(New Vector2(300, -10), New Vector2(420, -10)))
+        AddText(document, "60", 360, -7.5)
+        document.Entities.Add(New Line(New Vector2(430, 0), New Vector2(430, 80)))
+        AddText(document, "40", 432.5, 40, 90)
+        AddText(document, "DOWN 90° R6", 280, 130)
+        document.Entities.Add(New Leader({New Vector2(280, 125), New Vector2(360, 40)}))
+        ' Detailvaade 2:1 (sõlm 20 x 10), mida tükitabelis pole.
+        AddRectangle(document, 500, 0, 40, 20)
+        document.Entities.Add(New Line(New Vector2(500, -10), New Vector2(540, -10)))
+        AddText(document, "20", 520, -7.5)
+        AddText(document, "A ( 1 : 1 )", 520, 30)
+        ' Tükitabel: pos | kogus | nimetus | materjal | mass.
+        For Each row In {({"1", "1", "PL-8 200x100", "S355J2", "1,3"}, -60.0), ({"2", "4", "PL-5 60x40", "S235JR", "0,1"}, -70.0)}
+            Dim x = 300.0
+            For Each cell In row.Item1
+                AddText(document, cell, x, row.Item2)
+                x += If(cell.StartsWith("PL", StringComparison.Ordinal), 70, 25)
+            Next
+        Next
+        Dim sample = Path.Combine(root, "tukitabel.dxf")
+        document.Save(sample)
+
+        Dim result = LaserPrep.Analyze(sample)
+        Expect(result.Parts.Count = 2, "tükitabel: 2 detaili, leiti " & result.Parts.Count & " (" & String.Join(", ", result.Parts.Select(Function(p) p.Name)) & ")")
+        Dim first = result.Parts(0), second = result.Parts(1)
+        Expect(first.Name = "tukitabel_pos1" AndAlso second.Name = "tukitabel_pos2", "nimed pos järgi: " & first.Name & ", " & second.Name)
+        Expect(Math.Abs(first.Width - 200) < 0.001 AndAlso Math.Abs(first.Height - 100) < 0.001 AndAlso first.Thickness.GetValueOrDefault() = 8 AndAlso first.Material = "S355J2" AndAlso first.Quantity.GetValueOrDefault() = 1, "pos 1: 200 x 100, PL-8 S355J2, 1 tk")
+        Expect(Math.Abs(second.Factor - 0.5) < 0.000001 AndAlso Math.Abs(second.Width - 60) < 0.001 AndAlso second.Thickness.GetValueOrDefault() = 5 AndAlso second.Material = "S235JR" AndAlso second.Quantity.GetValueOrDefault() = 4, "pos 2: suurendus 2:1 → 60 x 40, PL-5 S235JR, 4 tk")
+        Expect(second.IsFlatPattern AndAlso second.SourceBends.Count = 1 AndAlso Not second.SourceBends(0).Up AndAlso Math.Abs(second.SourceBends(0).Radius - 6) < 0.001, "pos 2: paine viitejoonega märkest (DOWN 90° R6)")
+        Expect(first.Status = LaserStatus.Ok AndAlso second.Status = LaserStatus.Ok, "mõlemad OK (detailvaate ring ei ristu): " & String.Join(" / ", first.Notes.Concat(second.Notes)))
+        Expect(result.Ignored.ContainsKey("vaade (tükitabelis pole)"), "detailvaade kõrvale")
     End Sub
 End Module

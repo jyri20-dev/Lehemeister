@@ -1,0 +1,183 @@
+@* NAS-i sisselogimine: esimene administraator, sisselogimine, kutse/parooli link (?kutse=…) ja unustatud parool. *@
+
+<div class="login-page">
+    <section class="card login-card">
+        <div class="login-logo">Lehemeister</div>
+        @if (mode == "invite")
+        {
+            <h2>@(inviteKind == "reset" ? "Uus parool" : "Tere tulemast!")</h2>
+            @if (inviteEmail == "")
+            {
+                <p class="muted">@(error == "" ? "Kontrollin linki…" : "")</p>
+                <div class="buttons"><button class="button" @onclick="BackToLogin">Sisselogimisse</button></div>
+            }
+            else
+            {
+                <p class="muted">@(inviteKind == "reset" ? "Pane kontole uus parool." : "Pane endale parool. Edaspidi logid sisse oma e-posti ja selle parooliga.")</p>
+                <form @onsubmit="Accept">
+                    <label class="field"><span>E-post</span><input type="email" value="@inviteEmail" readonly autocomplete="username" /></label>
+                    @if (inviteKind != "reset")
+                    {
+                        <label class="field"><span>Nimi</span><input @bind="name" @bind:event="oninput" autocomplete="name" /></label>
+                    }
+                    <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="new-password" /></label>
+                    <label class="field"><span>Parool uuesti</span><input type="password" @bind="repeat" @bind:event="oninput" autocomplete="new-password" /></label>
+                    <p class="muted">Vähemalt 8 märki.</p>
+                    <div class="buttons"><button class="button primary" type="submit" disabled="@busy">Salvesta parool ja sisene</button></div>
+                </form>
+            }
+        }
+        else if (Auth.SetupNeeded)
+        {
+            <h2>Esimene käivitus</h2>
+            @if (!Auth.SetupAllowed)
+            {
+                <p class="muted">Administraatori konto tuleb luua kohtvõrgust (samas võrgus NAS-iga).</p>
+            }
+            else
+            {
+                <p class="muted">Loo administraatori konto. Administraator kutsub teised kasutajad e-postiga lehel „Kasutajad“.</p>
+                <form @onsubmit="Setup">
+                    <label class="field"><span>E-post</span><input type="email" @bind="email" @bind:event="oninput" autocomplete="username" /></label>
+                    <label class="field"><span>Nimi</span><input @bind="name" @bind:event="oninput" autocomplete="name" /></label>
+                    <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="new-password" /></label>
+                    <label class="field"><span>Parool uuesti</span><input type="password" @bind="repeat" @bind:event="oninput" autocomplete="new-password" /></label>
+                    <p class="muted">Vähemalt 8 märki.</p>
+                    <div class="buttons"><button class="button primary" type="submit" disabled="@busy">Loo administraator</button></div>
+                </form>
+            }
+        }
+        else if (mode == "forgot")
+        {
+            <h2>Unustasid parooli?</h2>
+            @if (Auth.MailConfigured)
+            {
+                <p class="muted">Sisesta oma e-post. Kui see on Lehemeistri kasutaja, saadetakse sinna link uue parooli panemiseks.</p>
+                <form @onsubmit="Forgot">
+                    <label class="field"><span>E-post</span><input type="email" @bind="email" @bind:event="oninput" autocomplete="username" /></label>
+                    <div class="buttons">
+                        <button class="button primary" type="submit" disabled="@busy">Saada link</button>
+                        <button class="button" type="button" @onclick="BackToLogin">Tagasi</button>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <p class="muted">Palu administraatorilt uus parooli link (lehel „Kasutajad“ → „Parooli link“).</p>
+                <div class="buttons"><button class="button" @onclick="BackToLogin">Tagasi</button></div>
+            }
+        }
+        else
+        {
+            <h2>Logi sisse</h2>
+            <form @onsubmit="SignIn">
+                <label class="field"><span>E-post</span><input type="email" @bind="email" @bind:event="oninput" autocomplete="username" /></label>
+                <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="current-password" /></label>
+                <div class="buttons">
+                    <button class="button primary" type="submit" disabled="@busy">Logi sisse</button>
+                    <button class="button" type="button" @onclick='() => { mode = "forgot"; error = ""; info = ""; }'>Unustasid parooli?</button>
+                </div>
+            </form>
+        }
+        @if (error != "")
+        {
+            <p class="state bad">@error</p>
+        }
+        @if (info != "")
+        {
+            <p class="state good">@info</p>
+        }
+    </section>
+</div>
+
+@code {
+    /// <summary>Kutsutakse pärast edukat sisselogimist (App laeb andmebaasi ja eemaldab aadressist kutse tunnuse).</summary>
+    [Parameter] public EventCallback OnDone { get; set; }
+
+    private string mode = "login";
+    private string email = "", name = "", password = "", repeat = "";
+    private string inviteEmail = "", inviteKind = "invite";
+    private string error = "", info = "";
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrEmpty(Auth.InviteToken)) return;
+        mode = "invite";
+        try
+        {
+            var invite = await Auth.InviteInfoAsync(Auth.InviteToken);
+            inviteEmail = invite.Email;
+            inviteKind = invite.Kind;
+            name = invite.Name ?? "";
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private void BackToLogin()
+    {
+        Auth.InviteToken = null;
+        mode = "login";
+        error = "";
+        info = "";
+    }
+
+    private bool PasswordsOk()
+    {
+        if (password.Length < 8) { error = "Parool peab olema vähemalt 8 märki."; return false; }
+        if (password != repeat) { error = "Paroolid ei ole samad."; return false; }
+        return true;
+    }
+
+    private async Task Run(Func<Task> work)
+    {
+        if (busy) return;
+        busy = true;
+        error = "";
+        info = "";
+        try
+        {
+            await work();
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private Task SignIn() => Run(async () =>
+    {
+        await Auth.LoginAsync(email.Trim(), password);
+        password = "";
+        await OnDone.InvokeAsync();
+    });
+
+    private Task Setup() => Run(async () =>
+    {
+        if (!PasswordsOk()) return;
+        await Auth.SetupAsync(email.Trim(), name.Trim(), password);
+        password = repeat = "";
+        await OnDone.InvokeAsync();
+    });
+
+    private Task Accept() => Run(async () =>
+    {
+        if (!PasswordsOk()) return;
+        await Auth.AcceptAsync(Auth.InviteToken, name.Trim(), password);
+        password = repeat = "";
+        await OnDone.InvokeAsync();
+    });
+
+    private Task Forgot() => Run(async () =>
+    {
+        await Auth.ForgotAsync(email.Trim());
+        info = "Kui see aadress on Lehemeistri kasutaja, tuli sinna link (vaata ka rämpsposti).";
+    });
+}

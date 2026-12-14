@@ -1,0 +1,241 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace DxfSorter.Web.Services;
+
+/// <summary>
+/// NAS-i sisselogimine (api.php + auth.php): kasutaja e-post ja parool, esimese administraatori loomine, kutse/parooli link,
+/// administraatori kasutajate leht. Kui NAS-i andmebaasi ei ole (arendus, `dotnet run`), sisselogimist ei nõuta.
+/// Kõik päringud kannavad päist X-Lehemeister: 1 (Program.cs), küpsis on HttpOnly ja SameSite=Strict.
+/// </summary>
+public static class Auth
+{
+    private const string Api = "api.php";
+    private static HttpClient http;
+
+    public sealed class UserInfo
+    {
+        public string email { get; set; }
+        public string name { get; set; }
+        public string role { get; set; }
+        public bool active { get; set; }
+        public long created { get; set; }
+        public long last_login { get; set; }
+        public bool IsAdmin => role == "admin";
+        public string Shown => string.IsNullOrWhiteSpace(name) ? email : name;
+        public string LastLogin => last_login > 0 ? DateTimeOffset.FromUnixTimeSeconds(last_login).LocalDateTime.ToString("dd.MM.yyyy HH:mm") : "–";
+    }
+
+    public sealed class InviteItem
+    {
+        public string email { get; set; }
+        public string name { get; set; }
+        public string role { get; set; }
+        public string kind { get; set; }
+        public long created { get; set; }
+        public long expires { get; set; }
+        public string Expires => DateTimeOffset.FromUnixTimeSeconds(expires).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
+    }
+
+    public sealed class SmtpSettings
+    {
+        public string host { get; set; } = "";
+        public int port { get; set; } = 587;
+        public string security { get; set; } = "starttls";
+        public string user { get; set; } = "";
+        public string password { get; set; } = "";
+        public bool password_set { get; set; }
+        public string from_email { get; set; } = "";
+        public string from_name { get; set; } = "Lehemeister";
+    }
+
+    public sealed class Settings
+    {
+        public SmtpSettings smtp { get; set; } = new();
+        public bool allow_remote { get; set; }
+        public string public_url { get; set; } = "";
+        public string detected_url { get; set; } = "";
+    }
+
+    /// <summary>Kutse saatmise tulemus: link (näidatakse alati, et admin saaks ise saata) ja kas kiri läks.</summary>
+    public sealed class InviteResult
+    {
+        public string link { get; set; }
+        public string kind { get; set; }
+        public bool mailed { get; set; }
+        public string mail_error { get; set; }
+    }
+
+    /// <summary>NAS-is: sisselogimine on nõutud.</summary>
+    public static bool Required { get; private set; }
+    public static bool SetupNeeded { get; private set; }
+    public static bool SetupAllowed { get; private set; }
+    public static bool MailConfigured { get; private set; }
+    public static UserInfo User { get; private set; }
+    /// <summary>Kutse või parooli lingi tunnus aadressist (?kutse=…).</summary>
+    public static string InviteToken { get; set; }
+    public static string Problem { get; private set; } = "";
+    public static event Action Changed;
+
+    public static bool LoggedIn => !Required || User != null;
+    public static bool IsAdmin => User?.IsAdmin == true;
+
+    public static async Task InitAsync(HttpClient client)
+    {
+        http = client;
+        try
+        {
+            var ping = await http.GetFromJsonAsync<JsonElement>(Api + "?a=ping");
+            Required = ping.TryGetProperty("auth", out var auth) && auth.ValueKind == JsonValueKind.True;
+        }
+        catch (Exception ex) when (ex is HttpRequestException || ex is JsonException || ex is NotSupportedException || ex is TaskCanceledException)
+        {
+            // NAS-i ei ole (arendus) või vana pakett ilma kasutajateta: sisselogimist ei küsita.
+            Required = false;
+            return;
+        }
+        if (Required) await RefreshAsync();
+    }
+
+    public static async Task RefreshAsync()
+    {
+        var state = await GetAsync("auth_state");
+        SetupNeeded = Bool(state, "setup_needed");
+        SetupAllowed = Bool(state, "setup_allowed");
+        MailConfigured = Bool(state, "mail");
+        User = state.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object ? user.Deserialize<UserInfo>() : null;
+        Changed?.Invoke();
+    }
+
+    private static bool Bool(JsonElement element, string name) => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+
+    private static async Task<JsonElement> GetAsync(string query)
+    {
+        using var response = await http.GetAsync(Api + "?a=" + query);
+        return await ReadAsync(response);
+    }
+
+    private static async Task<JsonElement> PostAsync(string action, object body)
+    {
+        using var response = await http.PostAsJsonAsync(Api + "?a=" + action, body ?? new { });
+        return await ReadAsync(response);
+    }
+
+    /// <summary>Vastus JSON-ina; viga visatakse <see cref="AuthException"/>-ina serveri tekstiga (eesti keeles).</summary>
+    private static async Task<JsonElement> ReadAsync(HttpResponseMessage response)
+    {
+        JsonElement body;
+        try
+        {
+            body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+        catch (JsonException)
+        {
+            throw new AuthException("NAS vastas ootamatult (" + (int)response.StatusCode + ").");
+        }
+        if (body.ValueKind == JsonValueKind.Object && body.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True) return body;
+        var message = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("error", out var error) ? error.GetString() : "NAS-i viga (" + (int)response.StatusCode + ").";
+        if (response.StatusCode == HttpStatusCode.Unauthorized && User != null)
+        {
+            // Seanss aegus või konto lülitati välja: tagasi sisselogimisse.
+            User = null;
+            Changed?.Invoke();
+        }
+        throw new AuthException(message);
+    }
+
+    private static async Task AfterLoginAsync(JsonElement reply)
+    {
+        User = reply.GetProperty("user").Deserialize<UserInfo>();
+        SetupNeeded = false;
+        InviteToken = null;
+        await RefreshAsync();
+    }
+
+    public static async Task SetupAsync(string email, string name, string password) =>
+        await AfterLoginAsync(await PostAsync("setup", new { email, name, password }));
+
+    public static async Task LoginAsync(string email, string password) =>
+        await AfterLoginAsync(await PostAsync("login", new { email, password }));
+
+    public static async Task LogoutAsync()
+    {
+        try
+        {
+            await PostAsync("logout", null);
+        }
+        finally
+        {
+            User = null;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Kutse/parooli lingi andmed: e-post, nimi, "invite" või "reset".</summary>
+    public static async Task<(string Email, string Name, string Kind)> InviteInfoAsync(string token)
+    {
+        var reply = await GetAsync("invite_info&t=" + Uri.EscapeDataString(token ?? ""));
+        return (reply.GetProperty("email").GetString(), reply.GetProperty("name").GetString(), reply.GetProperty("kind").GetString());
+    }
+
+    public static async Task AcceptAsync(string token, string name, string password) =>
+        await AfterLoginAsync(await PostAsync("accept", new { token, name, password }));
+
+    public static async Task ForgotAsync(string email) => await PostAsync("forgot", new { email });
+
+    public static async Task ChangePasswordAsync(string oldPassword, string newPassword) =>
+        await PostAsync("change_password", new { old = oldPassword, @new = newPassword });
+
+    public static async Task<(List<UserInfo> Users, List<InviteItem> Invites)> UsersAsync()
+    {
+        var reply = await GetAsync("users");
+        return (reply.GetProperty("users").Deserialize<List<UserInfo>>() ?? new(), reply.GetProperty("invites").Deserialize<List<InviteItem>>() ?? new());
+    }
+
+    public static async Task<InviteResult> InviteAsync(string email, string name, string role, bool send) =>
+        (await PostAsync("invite", new { email, name, role, send })).Deserialize<InviteResult>();
+
+    public static async Task DeleteInviteAsync(string email) => await PostAsync("invite_delete", new { email });
+
+    public static async Task SetRoleAsync(string email, string role) => await PostAsync("user_update", new { email, role });
+
+    public static async Task SetActiveAsync(string email, bool active) => await PostAsync("user_update", new { email, active });
+
+    public static async Task DeleteUserAsync(string email) => await PostAsync("user_delete", new { email });
+
+    public static async Task<Settings> SettingsAsync()
+    {
+        var reply = await GetAsync("settings");
+        return new Settings
+        {
+            smtp = reply.GetProperty("smtp").Deserialize<SmtpSettings>() ?? new(),
+            allow_remote = reply.GetProperty("allow_remote").ValueKind == JsonValueKind.True,
+            public_url = reply.GetProperty("public_url").GetString() ?? "",
+            detected_url = reply.GetProperty("detected_url").GetString() ?? "",
+        };
+    }
+
+    /// <summary>Tühi parool = jääb endine.</summary>
+    public static async Task SaveSettingsAsync(Settings settings)
+    {
+        await PostAsync("settings_save", new
+        {
+            smtp = new
+            {
+                settings.smtp.host, settings.smtp.port, settings.smtp.security, settings.smtp.user, settings.smtp.password,
+                settings.smtp.from_email, settings.smtp.from_name,
+            },
+            settings.allow_remote,
+            settings.public_url,
+        });
+        await RefreshAsync();
+    }
+
+    public static async Task<string> TestMailAsync() => (await PostAsync("mail_test", null)).GetProperty("to").GetString();
+}
+
+public sealed class AuthException : Exception
+{
+    public AuthException(string message) : base(message) { }
+}

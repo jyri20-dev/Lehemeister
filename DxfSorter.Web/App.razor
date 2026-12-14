@@ -1,24 +1,100 @@
-<div class="app">
-    <header class="top">
-        <span class="logo">Lehemeister</span>
-        <nav class="tabs">
-            <button class="@TabClass("bend")" @onclick='() => tab = "bend"'>Painutus</button>
-            <button class="@TabClass("sort")" @onclick='() => tab = "sort"'>Eralda detailid</button>
-            <button class="@TabClass("clean")" @onclick='() => tab = "clean"'>Puhastaja</button>
-            <button class="@TabClass("data")" @onclick='() => tab = "data"'>Andmebaas@(UserData.Shared ? "" : " ⚠")</button>
-        </nav>
-        <span class="version">veebiversioon @WebApp.Version · arvutus käib selles brauseris, jooniseid kuhugi ei saadeta</span>
-    </header>
+@inject HttpClient Http
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@implements IDisposable
 
-    @* Lehed jäävad mällu ka teisel vahelehel olles (avatud joonis ja 3D-vaade ei kao). *@
-    <div class="page" style="@(tab == "bend" ? "" : "display:none")"><Painutus /></div>
-    <div class="page" style="@(tab == "sort" ? "" : "display:none")"><Eraldaja /></div>
-    <div class="page" style="@(tab == "clean" ? "" : "display:none")"><Puhastaja /></div>
-    <div class="page" style="@(tab == "data" ? "" : "display:none")"><Andmebaas /></div>
-</div>
+@if (!Auth.LoggedIn || !string.IsNullOrEmpty(Auth.InviteToken))
+{
+    <Login OnDone="EnterAsync" />
+}
+else if (!UserData.Loaded)
+{
+    <div class="loading">
+        <div class="logo">Lehemeister</div>
+        <div>Laen andmebaasi…</div>
+    </div>
+}
+else
+{
+    <div class="app">
+        <header class="top">
+            <span class="logo">Lehemeister</span>
+            <nav class="tabs">
+                <button class="@TabClass("bend")" @onclick='() => tab = "bend"'>Painutus</button>
+                <button class="@TabClass("sort")" @onclick='() => tab = "sort"'>Eralda detailid</button>
+                <button class="@TabClass("clean")" @onclick='() => tab = "clean"'>Puhastaja</button>
+                <button class="@TabClass("data")" @onclick='() => tab = "data"'>Andmebaas@(UserData.Shared ? "" : " ⚠")</button>
+                @if (Auth.Required)
+                {
+                    <button class="@TabClass("users")" @onclick='() => tab = "users"'>@(Auth.IsAdmin ? "Kasutajad" : "Konto")</button>
+                }
+            </nav>
+            <span class="version">veebiversioon @WebApp.Version · arvutus käib selles brauseris, jooniseid kuhugi ei saadeta</span>
+            @if (Auth.Required && Auth.User != null)
+            {
+                <span class="who" title="@Auth.User.email">@Auth.User.Shown <button class="link" @onclick="LogoutAsync">Logi välja</button></span>
+            }
+        </header>
+
+        @* Lehed jäävad mällu ka teisel vahelehel olles (avatud joonis ja 3D-vaade ei kao). *@
+        <div class="page" style="@(tab == "bend" ? "" : "display:none")"><Painutus /></div>
+        <div class="page" style="@(tab == "sort" ? "" : "display:none")"><Eraldaja /></div>
+        <div class="page" style="@(tab == "clean" ? "" : "display:none")"><Puhastaja /></div>
+        <div class="page" style="@(tab == "data" ? "" : "display:none")"><Andmebaas /></div>
+        @if (Auth.Required && tab == "users")
+        {
+            <div class="page"><Kasutajad /></div>
+        }
+    </div>
+}
 
 @code {
     private string tab = "bend";
 
     private string TabClass(string name) => tab == name ? "tab active" : "tab";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Auth.Changed += OnAuthChanged;
+        // Kutse või parooli link: ?kutse=<tunnus>
+        var query = new Uri(Nav.Uri).Query.TrimStart('?');
+        foreach (var pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = pair.Split('=', 2);
+            if (parts.Length == 2 && parts[0] == "kutse") Auth.InviteToken = Uri.UnescapeDataString(parts[1]);
+        }
+        if (Auth.LoggedIn && string.IsNullOrEmpty(Auth.InviteToken) && !UserData.Loaded) await UserData.InitAsync(Http);
+    }
+
+    /// <summary>Pärast sisselogimist: kutse tunnus aadressist ära (ei jää ajalukku) ja andmebaas laaditakse.</summary>
+    private async Task EnterAsync()
+    {
+        Auth.InviteToken = null;
+        try
+        {
+            await JS.InvokeVoidAsync("history.replaceState", null, "", Nav.BaseUri);
+        }
+        catch (JSException)
+        {
+        }
+        StateHasChanged();
+        if (!UserData.Loaded) await UserData.InitAsync(Http);
+        StateHasChanged();
+    }
+
+    private async Task LogoutAsync()
+    {
+        try
+        {
+            await Auth.LogoutAsync();
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+        }
+        tab = "bend";
+    }
+
+    private void OnAuthChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Auth.Changed -= OnAuthChanged;
 }

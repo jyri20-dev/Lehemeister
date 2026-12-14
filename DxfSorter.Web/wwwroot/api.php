@@ -3,8 +3,14 @@
 // Arvutus käib brauseris; see skript ainult hoiab samu andmefaile, mis Windowsi programmil on kaustas
 // %LOCALAPPDATA%\DxfSorter\Painutus (pingid ja tabelid, oma read, kinnitatud PL-id, reeglid, BySofti pakett).
 // Kõik arvutid näevad samu faile. Salvestamisel kontrollitakse, et keegi teine ei muutnud faili vahepeal (sha),
-// vana versioon läheb varukoopiaks. Ligipääs ainult kohtvõrgust.
+// vana versioon läheb varukoopiaks. Ligipääs ainult kohtvõrgust (admin võib lubada ka väljast) ja ainult sisseloginud kasutajale
+// (auth.php: kasutajad, kutsed, SMTP). POST-päringud kannavad päist X-Lehemeister: 1.
 //
+//   GET  api.php?a=ping                      -> {"ok":true,"auth":true,...}  (ilma sisselogimiseta)
+//   kasutajad: auth_state, setup, login, logout, invite_info, accept, forgot, change_password,
+//              admin: users, invite, invite_delete, user_update, user_delete, settings, settings_save, mail_test (vt auth.php)
+//
+// Andmed (sisselogituna):
 //   GET  api.php?a=ping                      -> {"ok":true,...}
 //   GET  api.php?a=list                      -> {"files":[{"path","size","mtime","sha"}]}
 //   GET  api.php?a=get&p=<tee>               -> faili baidid (päis X-Sha)
@@ -15,7 +21,8 @@
 
 declare(strict_types=1);
 
-const API_VERSION = 1;
+const API_VERSION = 2;
+define('LEHEMEISTER_API', true);
 const MAX_FILE = 300 * 1024 * 1024;
 const MAX_PART = 2 * 1024 * 1024;
 const KEEP_BACKUPS = 30;
@@ -101,16 +108,25 @@ function backup(string $root, string $relative): void
     while (count($old) > KEEP_BACKUPS) @unlink($folder . '/' . array_shift($old));
 }
 
-if (!is_local_client($_SERVER['REMOTE_ADDR'] ?? '')) fail(403, 'Andmebaas on kättesaadav ainult kohtvõrgust.');
+require __DIR__ . '/auth.php';
+
+if (!is_local_client($_SERVER['REMOTE_ADDR'] ?? '') && !(load_settings(auth_dir($data))['allow_remote'] ?? false)) fail(403, 'Andmebaas on kättesaadav ainult kohtvõrgust.');
 
 $root = rtrim($data, '/') . '/files';
 ensure_dir($root);
-$action = $_GET['a'] ?? 'ping';
+$action = (string)($_GET['a'] ?? 'ping');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+if ($action !== 'ping') {
+    handle_auth($action, $data);
+    // Andmed ainult sisseloginud kasutajale; muutmine ainult Lehemeistri lehelt.
+    $user = require_user(auth_dir($data));
+    if ($method === 'POST') require_post_header();
+}
 
 switch ($action) {
     case 'ping':
-        reply(200, ['ok' => true, 'store' => 'nas', 'version' => API_VERSION, 'time' => time()]);
+        reply(200, ['ok' => true, 'store' => 'nas', 'version' => API_VERSION, 'auth' => true, 'time' => time()]);
 
     case 'list':
         reply(200, ['ok' => true, 'files' => list_files($root)]);

@@ -80,3 +80,18 @@ textarea.paste { width: 100%; font-family: Consolas, monospace; font-size: 13px;
 .verify { border-top: 1px solid #d5dde5; margin-top: 8px; padding-top: 6px; }
 table.grid tr.bad-row td { color: #a12622; }
 div.protocol { overflow: auto; }
+
+/* Sisselogimine (NAS) ja konto/kasutajate leht */
+.login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: #0f2a44; }
+.login-card { width: 100%; max-width: 420px; padding: 24px 28px; box-shadow: 0 8px 30px rgba(0, 0, 0, .25); }
+.login-logo { font-weight: 700; font-size: 26px; color: #0f2a44; margin-bottom: 10px; }
+.field { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; }
+.field > span { font-size: 13px; color: #4a5866; }
+.field input, .field select { padding: 7px 8px; font: inherit; border: 1px solid #c6d0da; border-radius: 3px; }
+.field input[readonly] { background: #f3f6f9; }
+.login-card .buttons { margin-top: 12px; }
+.top .who { color: #d6e2ee; font-size: 13px; white-space: nowrap; }
+.top .who .link { background: transparent; border: 0; color: #7fd3e6; cursor: pointer; font: inherit; text-decoration: underline; padding: 0 0 0 8px; }
+.invite-link { margin-top: 10px; border-top: 1px solid #d5dde5; padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.invite-link input { padding: 6px 8px; font: inherit; font-size: 12px; border: 1px solid #c6d0da; }
+table.grid td .buttons .button { padding: 3px 8px; font-size: 12px; }

@@ -1,0 +1,625 @@
+<?php
+// Lehemeister NAS: kasutajad ja sisselogimine (api.php kaasab selle faili; otse avades ei tee midagi).
+//
+// Andmed paketi andmekaustas (väljaspool veebikausta, säilib uuendamisel): <data>/auth/
+//   users.json     kasutajad: e-post, nimi, roll (admin|user), parooli räsi (password_hash), aktiivne
+//   invites.json   kutsed ja parooli taastamise lingid (ainult tunnuse räsi, kehtib 7 päeva, ühekordne)
+//   settings.json  SMTP (kirjade saatmine), ligipääs väljastpoolt kohtvõrku, avalik aadress
+//   sessions/      seansid (küpsise tunnuse räsi -> e-post, aegub 14 päeva kasutamata)
+//   attempts/      valede paroolide loendur (lukk 15 minutiks pärast 8 viga)
+//
+// Esimene admin luuakse brauseris ("setup"), ainult kohtvõrgust ja ainult siis, kui ühtegi kasutajat veel ei ole.
+// Kõik POST-päringud peavad kandma päist X-Lehemeister: 1 (teiselt saidilt saadetud vorm seda ei saa) ja küpsis on SameSite=Strict.
+
+declare(strict_types=1);
+
+if (!defined('LEHEMEISTER_API')) {
+    http_response_code(404);
+    exit;
+}
+
+const SESSION_COOKIE = 'lehemeister_session';
+const SESSION_DAYS = 14;
+const INVITE_DAYS = 7;
+const MIN_PASSWORD = 8;
+const MAX_FAILURES = 8;
+const LOCK_MINUTES = 15;
+
+function auth_dir(string $data): string
+{
+    $dir = rtrim($data, '/') . '/auth';
+    ensure_dir($dir);
+    return $dir;
+}
+
+function read_json(string $file, array $default): array
+{
+    if (!is_file($file)) return $default;
+    $text = file_get_contents($file);
+    $value = $text === false ? null : json_decode($text, true);
+    return is_array($value) ? $value : $default;
+}
+
+function write_json(string $file, array $value): void
+{
+    $temp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (file_put_contents($temp, json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT), LOCK_EX) === false) fail(500, 'Andmeid ei saanud salvestada.');
+    @chmod($temp, 0660);
+    if (!rename($temp, $file)) { @unlink($temp); fail(500, 'Andmeid ei saanud salvestada.'); }
+}
+
+/** Kasutajate ja kutsete muutmine ühe lukuga (kaks admini korraga ei kirjuta teineteise üle). */
+function auth_lock(string $dir)
+{
+    $lock = fopen($dir . '/.lock', 'c');
+    if ($lock === false || !flock($lock, LOCK_EX)) fail(500, 'Kasutajate faili ei saanud lukustada.');
+    return $lock;
+}
+
+function json_body(): array
+{
+    $text = file_get_contents('php://input');
+    if ($text === false || $text === '') return [];
+    if (strlen($text) > 64 * 1024) fail(413, 'Päring on liiga suur.');
+    $value = json_decode($text, true);
+    if (!is_array($value)) fail(400, 'Vigane päring.');
+    return $value;
+}
+
+function clean_email($value): string
+{
+    $email = strtolower(trim((string)$value));
+    if ($email === '' || strlen($email) > 200 || filter_var($email, FILTER_VALIDATE_EMAIL) === false || preg_match('/[\r\n<>"]/', $email)) fail(400, 'Vigane e-posti aadress.');
+    return $email;
+}
+
+/** Märkide arv UTF-8-s (mbstring ei pruugi NAS-i PHP profiilis olla). */
+function char_count(string $text): int
+{
+    return (int)preg_match_all('/./su', $text);
+}
+
+function clean_name($value): string
+{
+    $name = trim(preg_replace('/[\x00-\x1F\x7F]/u', '', (string)$value) ?? '');
+    if (char_count($name) > 100 && preg_match('/^.{100}/su', $name, $m)) $name = $m[0];
+    return $name;
+}
+
+function check_password($value): string
+{
+    $password = (string)$value;
+    if (char_count($password) < MIN_PASSWORD) fail(400, 'Parool peab olema vähemalt ' . MIN_PASSWORD . ' märki.');
+    if (strlen($password) > 200) fail(400, 'Parool on liiga pikk.');
+    return $password;
+}
+
+function require_post_header(): void
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') fail(405, 'Kasuta POST-i.');
+    if (($_SERVER['HTTP_X_LEHEMEISTER'] ?? '') !== '1') fail(403, 'Päring ei tulnud Lehemeistri lehelt.');
+}
+
+function is_https(): bool
+{
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+}
+
+/** Lehe aadress (kutse lingi jaoks): seadetes antud avalik aadress või päringu järgi. */
+function base_url(array $settings): string
+{
+    $public = trim((string)($settings['public_url'] ?? ''));
+    if ($public !== '') return rtrim($public, '/') . '/';
+    $host = (string)($_SERVER['HTTP_HOST'] ?? 'localhost');
+    if (!preg_match('/^[A-Za-z0-9.\-:\[\]]+$/', $host)) $host = 'localhost';
+    $path = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/'))), '/') . '/';
+    return (is_https() ? 'https' : 'http') . '://' . $host . $path;
+}
+
+function cookie_path(): string
+{
+    return rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/'))), '/') . '/';
+}
+
+function set_session_cookie(string $value, int $expires): void
+{
+    setcookie(SESSION_COOKIE, $value, ['expires' => $expires, 'path' => cookie_path(), 'secure' => is_https(), 'httponly' => true, 'samesite' => 'Strict']);
+}
+
+function public_user(array $user): array
+{
+    return ['email' => $user['email'], 'name' => $user['name'] ?? '', 'role' => $user['role'] ?? 'user', 'active' => (bool)($user['active'] ?? true),
+        'created' => $user['created'] ?? 0, 'last_login' => $user['last_login'] ?? 0];
+}
+
+function load_users(string $dir): array
+{
+    return read_json($dir . '/users.json', ['users' => []])['users'] ?? [];
+}
+
+function save_users(string $dir, array $users): void
+{
+    write_json($dir . '/users.json', ['users' => array_values($users)]);
+}
+
+function find_user(array $users, string $email): ?int
+{
+    foreach ($users as $i => $user) if (($user['email'] ?? '') === $email) return $i;
+    return null;
+}
+
+function admin_count(array $users): int
+{
+    return count(array_filter($users, fn($u) => ($u['role'] ?? '') === 'admin' && ($u['active'] ?? true)));
+}
+
+function load_settings(string $dir): array
+{
+    return read_json($dir . '/settings.json', ['smtp' => [], 'allow_remote' => false, 'public_url' => '']);
+}
+
+function mail_configured(array $settings): bool
+{
+    $smtp = $settings['smtp'] ?? [];
+    return trim((string)($smtp['host'] ?? '')) !== '' && trim((string)($smtp['from_email'] ?? '')) !== '';
+}
+
+// ---------------------------------------------------------------- seansid
+
+function session_file(string $dir, string $token): string
+{
+    ensure_dir($dir . '/sessions');
+    return $dir . '/sessions/' . hash('sha256', $token) . '.json';
+}
+
+function start_session(string $dir, string $email): void
+{
+    // Aegunud seansid ja vanad paroolikatsed ära (sisselogimisel, failid on väikesed).
+    foreach (glob($dir . '/sessions/*.json') ?: [] as $file) if ((read_json($file, [])['expires'] ?? 0) < time()) @unlink($file);
+    foreach (glob($dir . '/attempts/*.json') ?: [] as $file) if (filemtime($file) < time() - 86400) @unlink($file);
+    $token = bin2hex(random_bytes(32));
+    $expires = time() + SESSION_DAYS * 86400;
+    write_json(session_file($dir, $token), ['email' => $email, 'created' => time(), 'last' => time(), 'expires' => $expires]);
+    set_session_cookie($token, $expires);
+}
+
+function end_sessions_of(string $dir, string $email, ?string $except = null): void
+{
+    foreach (glob($dir . '/sessions/*.json') ?: [] as $file) {
+        if ($except !== null && basename($file) === hash('sha256', $except) . '.json') continue;
+        $session = read_json($file, []);
+        if (($session['email'] ?? '') === $email) @unlink($file);
+    }
+}
+
+/** Sisseloginud kasutaja või null. Seanss pikeneb kasutamisel (kirjutatakse kord tunnis). */
+function current_user(string $dir): ?array
+{
+    $token = (string)($_COOKIE[SESSION_COOKIE] ?? '');
+    if (!preg_match('/^[a-f0-9]{64}$/', $token)) return null;
+    $file = session_file($dir, $token);
+    $session = read_json($file, []);
+    if (($session['expires'] ?? 0) < time()) { @unlink($file); return null; }
+    $users = load_users($dir);
+    $index = find_user($users, (string)($session['email'] ?? ''));
+    if ($index === null || !($users[$index]['active'] ?? true)) { @unlink($file); return null; }
+    if (time() - (int)($session['last'] ?? 0) > 3600) {
+        $session['last'] = time();
+        $session['expires'] = time() + SESSION_DAYS * 86400;
+        write_json($file, $session);
+        set_session_cookie($token, $session['expires']);
+    }
+    return $users[$index];
+}
+
+function require_user(string $dir): array
+{
+    $user = current_user($dir);
+    if ($user === null) fail(401, 'Logi sisse.');
+    return $user;
+}
+
+function require_admin(string $dir): array
+{
+    $user = require_user($dir);
+    if (($user['role'] ?? '') !== 'admin') fail(403, 'Ainult administraator.');
+    return $user;
+}
+
+// ---------------------------------------------------------------- valed paroolid
+
+function attempts_file(string $dir, string $key): string
+{
+    ensure_dir($dir . '/attempts');
+    return $dir . '/attempts/' . hash('sha256', $key) . '.json';
+}
+
+function locked_out(string $dir, array $keys): bool
+{
+    foreach ($keys as $key) {
+        $entry = read_json(attempts_file($dir, $key), []);
+        if (($entry['until'] ?? 0) > time()) return true;
+    }
+    return false;
+}
+
+function record_failure(string $dir, array $keys): void
+{
+    foreach ($keys as $key) {
+        $file = attempts_file($dir, $key);
+        $entry = read_json($file, ['count' => 0, 'first' => time(), 'until' => 0]);
+        if (time() - (int)($entry['first'] ?? 0) > LOCK_MINUTES * 60) $entry = ['count' => 0, 'first' => time(), 'until' => 0];
+        $entry['count'] = (int)$entry['count'] + 1;
+        if ($entry['count'] >= MAX_FAILURES) $entry['until'] = time() + LOCK_MINUTES * 60;
+        write_json($file, $entry);
+    }
+}
+
+function clear_failures(string $dir, array $keys): void
+{
+    foreach ($keys as $key) @unlink(attempts_file($dir, $key));
+}
+
+// ---------------------------------------------------------------- kutsed
+
+function load_invites(string $dir): array
+{
+    $invites = read_json($dir . '/invites.json', ['invites' => []])['invites'] ?? [];
+    return array_values(array_filter($invites, fn($i) => ($i['expires'] ?? 0) > time()));
+}
+
+function save_invites(string $dir, array $invites): void
+{
+    write_json($dir . '/invites.json', ['invites' => array_values($invites)]);
+}
+
+function find_invite(array $invites, string $token): ?int
+{
+    if (!preg_match('/^[a-f0-9]{48}$/', $token)) return null;
+    $hash = hash('sha256', $token);
+    foreach ($invites as $i => $invite) if (hash_equals((string)($invite['hash'] ?? ''), $hash)) return $i;
+    return null;
+}
+
+/** Uus kutse (või parooli taastamise link olemasolevale kasutajale). Sama e-posti vanad lingid kaovad. Tagastab lingi. */
+function create_invite(string $dir, array $settings, string $email, string $name, string $role, string $by): array
+{
+    $users = load_users($dir);
+    $existing = find_user($users, $email);
+    $kind = $existing === null ? 'invite' : 'reset';
+    if ($existing !== null) $role = $users[$existing]['role'] ?? 'user';
+    $token = bin2hex(random_bytes(24));
+    $invites = array_values(array_filter(load_invites($dir), fn($i) => ($i['email'] ?? '') !== $email));
+    $invites[] = ['hash' => hash('sha256', $token), 'email' => $email, 'name' => $name, 'role' => $role, 'kind' => $kind,
+        'created' => time(), 'expires' => time() + INVITE_DAYS * 86400, 'by' => $by];
+    save_invites($dir, $invites);
+    return ['link' => base_url($settings) . '?kutse=' . $token, 'kind' => $kind];
+}
+
+function invite_mail(array $settings, string $email, string $link, string $kind, string $by): array
+{
+    if (!mail_configured($settings)) return ['mailed' => false, 'mail_error' => 'Kirjade saatmine on seadistamata: saada link ise.'];
+    $subject = $kind === 'invite' ? 'Kutse: Lehemeister' : 'Lehemeister: uus parool';
+    $text = $kind === 'invite'
+        ? "Tere!\n\n" . $by . " lisas sind Lehemeistri kasutajaks.\nAva link ja pane endale parool (kehtib " . INVITE_DAYS . " päeva):\n\n" . $link . "\n\nKasutajanimi on sinu e-posti aadress: " . $email . "\n"
+        : "Tere!\n\nLehemeistri parooli muutmise link (kehtib " . INVITE_DAYS . " päeva):\n\n" . $link . "\n\nKui sa ei palunud parooli muuta, ära tee midagi: vana parool jääb kehtima.\n";
+    $error = smtp_send($settings['smtp'], $email, $subject, $text);
+    return ['mailed' => $error === null, 'mail_error' => $error];
+}
+
+// ---------------------------------------------------------------- SMTP (ilma lisapakettideta)
+
+function smtp_read($socket): array
+{
+    $lines = '';
+    while (($line = fgets($socket, 1024)) !== false) {
+        $lines .= $line;
+        if (strlen($line) < 4 || $line[3] === ' ') break;
+    }
+    return [(int)substr($lines, 0, 3), trim($lines)];
+}
+
+function smtp_command($socket, string $command, array $expected, string $shown = ''): void
+{
+    if ($command !== '') fwrite($socket, $command . "\r\n");
+    [$code, $text] = smtp_read($socket);
+    if (!in_array($code, $expected, true)) throw new RuntimeException(($shown !== '' ? $shown : strtok($command, ' ')) . ': ' . ($text === '' ? 'server ei vastanud' : $text));
+}
+
+function encode_header(string $value): string
+{
+    return preg_match('/[^\x20-\x7E]/', $value) ? '=?UTF-8?B?' . base64_encode($value) . '?=' : $value;
+}
+
+/** Saadab tekstikirja. Tagastab null (õnnestus) või veateate. security: starttls | ssl | none. */
+function smtp_send(array $smtp, string $to, string $subject, string $text): ?string
+{
+    $host = trim((string)($smtp['host'] ?? ''));
+    $port = (int)($smtp['port'] ?? 587);
+    $security = (string)($smtp['security'] ?? 'starttls');
+    $user = (string)($smtp['user'] ?? '');
+    $password = (string)($smtp['password'] ?? '');
+    $from = (string)($smtp['from_email'] ?? '');
+    $fromName = clean_name($smtp['from_name'] ?? 'Lehemeister');
+    if ($host === '' || $from === '' || filter_var($from, FILTER_VALIDATE_EMAIL) === false || filter_var($to, FILTER_VALIDATE_EMAIL) === false) return 'SMTP seaded on puudulikud.';
+    $context = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'SNI_enabled' => true, 'peer_name' => $host]]);
+    $address = ($security === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . $port;
+    $socket = @stream_socket_client($address, $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $context);
+    if ($socket === false) return 'Ei saanud ühendust ' . $host . ':' . $port . ' (' . $errstr . ').';
+    stream_set_timeout($socket, 20);
+    try {
+        smtp_command($socket, '', [220], 'Tervitus');
+        $hello = 'EHLO ' . (preg_replace('/[^A-Za-z0-9.\-]/', '', (string)($_SERVER['SERVER_NAME'] ?? 'lehemeister')) ?: 'lehemeister');
+        smtp_command($socket, $hello, [250]);
+        if ($security === 'starttls') {
+            smtp_command($socket, 'STARTTLS', [220]);
+            $method = STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') ? STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT : 0);
+            if (stream_socket_enable_crypto($socket, true, $method) !== true) throw new RuntimeException('TLS ühendust ei saanud luua.');
+            smtp_command($socket, $hello, [250]);
+        }
+        if ($user !== '') {
+            smtp_command($socket, 'AUTH LOGIN', [334]);
+            smtp_command($socket, base64_encode($user), [334], 'Kasutajanimi');
+            smtp_command($socket, base64_encode($password), [235], 'Parool');
+        }
+        smtp_command($socket, 'MAIL FROM:<' . $from . '>', [250]);
+        smtp_command($socket, 'RCPT TO:<' . $to . '>', [250, 251]);
+        smtp_command($socket, 'DATA', [354]);
+        $headers = [
+            'From: ' . encode_header($fromName) . ' <' . $from . '>',
+            'To: <' . $to . '>',
+            'Subject: ' . encode_header($subject),
+            'Date: ' . date('r'),
+            'Message-ID: <' . bin2hex(random_bytes(12)) . '@lehemeister>',
+            'MIME-Version: 1.0',
+            'Content-Type: text/plain; charset=UTF-8',
+            'Content-Transfer-Encoding: base64',
+        ];
+        $message = implode("\r\n", $headers) . "\r\n\r\n" . rtrim(chunk_split(base64_encode(str_replace("\n", "\r\n", $text)), 76, "\r\n")) . "\r\n.";
+        smtp_command($socket, $message, [250], 'Kirja saatmine');
+        fwrite($socket, "QUIT\r\n");
+        return null;
+    } catch (RuntimeException $e) {
+        return $e->getMessage();
+    } finally {
+        fclose($socket);
+    }
+}
+
+// ---------------------------------------------------------------- toimingud
+
+/** Kasutajate toimingud: kui toiming on kasutajate oma, saadetakse vastus ja skript lõpeb; muidu naaseb (andmete toimingud). */
+function handle_auth(string $action, string $data): void
+{
+    $dir = auth_dir($data);
+    $settings = load_settings($dir);
+    $local = is_local_client($_SERVER['REMOTE_ADDR'] ?? '');
+    switch ($action) {
+        case 'auth_state':
+            $user = current_user($dir);
+            reply(200, ['ok' => true, 'setup_needed' => count(load_users($dir)) === 0, 'setup_allowed' => $local, 'user' => $user === null ? null : public_user($user),
+                'mail' => mail_configured($settings)]);
+
+        case 'setup':
+            require_post_header();
+            if (!$local) fail(403, 'Esimese administraatori saab luua ainult kohtvõrgust.');
+            $body = json_body();
+            $email = clean_email($body['email'] ?? '');
+            $password = check_password($body['password'] ?? '');
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            if (count($users) > 0) fail(409, 'Administraator on juba olemas: logi sisse.');
+            $users[] = ['email' => $email, 'name' => clean_name($body['name'] ?? ''), 'role' => 'admin', 'active' => true,
+                'hash' => password_hash($password, PASSWORD_DEFAULT), 'created' => time(), 'last_login' => time()];
+            save_users($dir, $users);
+            start_session($dir, $email);
+            reply(200, ['ok' => true, 'user' => public_user(end($users))]);
+
+        case 'login':
+            require_post_header();
+            $body = json_body();
+            $email = clean_email($body['email'] ?? '');
+            $password = (string)($body['password'] ?? '');
+            $keys = ['e:' . $email, 'i:' . ($_SERVER['REMOTE_ADDR'] ?? '')];
+            if (locked_out($dir, $keys)) fail(429, 'Liiga palju valesid katseid. Proovi ' . LOCK_MINUTES . ' minuti pärast uuesti.');
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            $index = find_user($users, $email);
+            $hash = $index === null ? '' : (string)($users[$index]['hash'] ?? '');
+            // Sama aeg ka olematu kasutaja korral (räsi kontrollitakse alati).
+            $valid = password_verify($password, $hash !== '' ? $hash : '$2y$10$GxhgywFYaJcKS64aZS6T5.ZBpf10mjCk0jSr7D/08lXiHM0tOdF2u');
+            if ($index === null || !$valid || !($users[$index]['active'] ?? true)) {
+                record_failure($dir, $keys);
+                fail(401, 'Vale e-post või parool.');
+            }
+            clear_failures($dir, $keys);
+            if (password_needs_rehash($hash, PASSWORD_DEFAULT)) $users[$index]['hash'] = password_hash($password, PASSWORD_DEFAULT);
+            $users[$index]['last_login'] = time();
+            save_users($dir, $users);
+            start_session($dir, $email);
+            reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
+
+        case 'logout':
+            require_post_header();
+            $token = (string)($_COOKIE[SESSION_COOKIE] ?? '');
+            if (preg_match('/^[a-f0-9]{64}$/', $token)) @unlink(session_file($dir, $token));
+            set_session_cookie('', time() - 3600);
+            reply(200, ['ok' => true]);
+
+        case 'invite_info':
+            $invites = load_invites($dir);
+            $index = find_invite($invites, (string)($_GET['t'] ?? ''));
+            if ($index === null) fail(404, 'Link on aegunud või juba kasutatud. Küsi administraatorilt uus.');
+            reply(200, ['ok' => true, 'email' => $invites[$index]['email'], 'name' => $invites[$index]['name'] ?? '', 'kind' => $invites[$index]['kind'] ?? 'invite']);
+
+        case 'accept':
+            require_post_header();
+            $body = json_body();
+            $password = check_password($body['password'] ?? '');
+            $lock = auth_lock($dir);
+            $invites = load_invites($dir);
+            $index = find_invite($invites, (string)($body['token'] ?? ''));
+            if ($index === null) fail(404, 'Link on aegunud või juba kasutatud. Küsi administraatorilt uus.');
+            $invite = $invites[$index];
+            $users = load_users($dir);
+            $existing = find_user($users, $invite['email']);
+            $name = clean_name($body['name'] ?? ($invite['name'] ?? ''));
+            if ($existing === null) {
+                $users[] = ['email' => $invite['email'], 'name' => $name, 'role' => ($invite['role'] ?? 'user') === 'admin' ? 'admin' : 'user', 'active' => true,
+                    'hash' => password_hash($password, PASSWORD_DEFAULT), 'created' => time(), 'last_login' => time()];
+                $existing = count($users) - 1;
+            } else {
+                $users[$existing]['hash'] = password_hash($password, PASSWORD_DEFAULT);
+                $users[$existing]['last_login'] = time();
+                if ($name !== '') $users[$existing]['name'] = $name;
+                end_sessions_of($dir, $invite['email']);
+            }
+            if (!($users[$existing]['active'] ?? true)) fail(403, 'Konto on välja lülitatud. Pöördu administraatori poole.');
+            save_users($dir, $users);
+            array_splice($invites, $index, 1);
+            save_invites($dir, $invites);
+            clear_failures($dir, ['e:' . $invite['email']]);
+            start_session($dir, $invite['email']);
+            reply(200, ['ok' => true, 'user' => public_user($users[$existing])]);
+
+        case 'forgot':
+            // Vastus on alati sama (ei reeda, kas aadress on kasutaja). Kiri läheb ainult siis, kui SMTP on seadistatud.
+            require_post_header();
+            $body = json_body();
+            $email = clean_email($body['email'] ?? '');
+            $keys = ['f:' . $email, 'f:' . ($_SERVER['REMOTE_ADDR'] ?? '')];
+            if (!locked_out($dir, $keys) && mail_configured($settings)) {
+                record_failure($dir, $keys);
+                $lock = auth_lock($dir);
+                $users = load_users($dir);
+                $index = find_user($users, $email);
+                if ($index !== null && ($users[$index]['active'] ?? true)) {
+                    $invite = create_invite($dir, $settings, $email, '', $users[$index]['role'] ?? 'user', 'parooli taastamine');
+                    invite_mail($settings, $email, $invite['link'], 'reset', '');
+                }
+            }
+            reply(200, ['ok' => true, 'mail' => mail_configured($settings)]);
+
+        case 'change_password':
+            require_post_header();
+            $user = require_user($dir);
+            $body = json_body();
+            $new = check_password($body['new'] ?? '');
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            $index = find_user($users, $user['email']);
+            if (!password_verify((string)($body['old'] ?? ''), (string)($users[$index]['hash'] ?? ''))) fail(400, 'Praegune parool on vale.');
+            $users[$index]['hash'] = password_hash($new, PASSWORD_DEFAULT);
+            save_users($dir, $users);
+            end_sessions_of($dir, $user['email'], (string)($_COOKIE[SESSION_COOKIE] ?? ''));
+            reply(200, ['ok' => true]);
+
+        case 'users':
+            require_admin($dir);
+            $invites = array_map(fn($i) => ['email' => $i['email'], 'name' => $i['name'] ?? '', 'role' => $i['role'] ?? 'user', 'kind' => $i['kind'] ?? 'invite',
+                'created' => $i['created'] ?? 0, 'expires' => $i['expires'] ?? 0], load_invites($dir));
+            reply(200, ['ok' => true, 'users' => array_map('public_user', load_users($dir)), 'invites' => $invites]);
+
+        case 'invite':
+            require_post_header();
+            $admin = require_admin($dir);
+            $body = json_body();
+            $email = clean_email($body['email'] ?? '');
+            $role = ($body['role'] ?? 'user') === 'admin' ? 'admin' : 'user';
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            $index = find_user($users, $email);
+            if ($index !== null && !($users[$index]['active'] ?? true)) fail(409, 'Konto on välja lülitatud: lülita see enne sisse.');
+            $invite = create_invite($dir, $settings, $email, clean_name($body['name'] ?? ''), $role, $admin['email']);
+            flock($lock, LOCK_UN);
+            $by = trim(($admin['name'] ?? '') !== '' ? $admin['name'] : $admin['email']);
+            $mail = ($body['send'] ?? true) ? invite_mail($settings, $email, $invite['link'], $invite['kind'], $by) : ['mailed' => false, 'mail_error' => null];
+            reply(200, ['ok' => true, 'link' => $invite['link'], 'kind' => $invite['kind']] + $mail);
+
+        case 'invite_delete':
+            require_post_header();
+            require_admin($dir);
+            $body = json_body();
+            $email = clean_email($body['email'] ?? '');
+            $lock = auth_lock($dir);
+            save_invites($dir, array_values(array_filter(load_invites($dir), fn($i) => ($i['email'] ?? '') !== $email)));
+            reply(200, ['ok' => true]);
+
+        case 'user_update':
+            require_post_header();
+            $admin = require_admin($dir);
+            $body = json_body();
+            $email = clean_email($body['email'] ?? '');
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            $index = find_user($users, $email);
+            if ($index === null) fail(404, 'Kasutajat ei ole.');
+            if (array_key_exists('role', $body)) $users[$index]['role'] = $body['role'] === 'admin' ? 'admin' : 'user';
+            if (array_key_exists('active', $body)) $users[$index]['active'] = (bool)$body['active'];
+            if (array_key_exists('name', $body)) $users[$index]['name'] = clean_name($body['name']);
+            if (admin_count($users) === 0) fail(409, 'Vähemalt üks aktiivne administraator peab jääma.');
+            save_users($dir, $users);
+            if (!$users[$index]['active']) end_sessions_of($dir, $email);
+            reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
+
+        case 'user_delete':
+            require_post_header();
+            $admin = require_admin($dir);
+            $body = json_body();
+            $email = clean_email($body['email'] ?? '');
+            if ($email === $admin['email']) fail(409, 'Iseennast ei saa kustutada.');
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            $index = find_user($users, $email);
+            if ($index === null) reply(200, ['ok' => true]);
+            array_splice($users, $index, 1);
+            if (admin_count($users) === 0) fail(409, 'Vähemalt üks aktiivne administraator peab jääma.');
+            save_users($dir, $users);
+            end_sessions_of($dir, $email);
+            save_invites($dir, array_values(array_filter(load_invites($dir), fn($i) => ($i['email'] ?? '') !== $email)));
+            reply(200, ['ok' => true]);
+
+        case 'settings':
+            require_admin($dir);
+            $smtp = $settings['smtp'] ?? [];
+            reply(200, ['ok' => true, 'smtp' => ['host' => $smtp['host'] ?? '', 'port' => (int)($smtp['port'] ?? 587), 'security' => $smtp['security'] ?? 'starttls',
+                'user' => $smtp['user'] ?? '', 'password_set' => ($smtp['password'] ?? '') !== '', 'from_email' => $smtp['from_email'] ?? '', 'from_name' => $smtp['from_name'] ?? 'Lehemeister'],
+                'allow_remote' => (bool)($settings['allow_remote'] ?? false), 'public_url' => $settings['public_url'] ?? '', 'detected_url' => base_url(['public_url' => ''])]);
+
+        case 'settings_save':
+            require_post_header();
+            require_admin($dir);
+            $body = json_body();
+            $lock = auth_lock($dir);
+            $settings = load_settings($dir);
+            if (isset($body['smtp']) && is_array($body['smtp'])) {
+                $in = $body['smtp'];
+                $old = $settings['smtp'] ?? [];
+                $host = trim((string)($in['host'] ?? ''));
+                if ($host !== '' && !preg_match('/^[A-Za-z0-9.\-]+$/', $host)) fail(400, 'Vigane SMTP server.');
+                $from = trim((string)($in['from_email'] ?? ''));
+                if ($from !== '') $from = clean_email($from);
+                $security = in_array($in['security'] ?? '', ['starttls', 'ssl', 'none'], true) ? $in['security'] : 'starttls';
+                $settings['smtp'] = ['host' => $host, 'port' => max(1, min(65535, (int)($in['port'] ?? 587))), 'security' => $security,
+                    'user' => trim((string)($in['user'] ?? '')), 'password' => ($in['password'] ?? '') !== '' ? (string)$in['password'] : ($old['password'] ?? ''),
+                    'from_email' => $from, 'from_name' => clean_name($in['from_name'] ?? 'Lehemeister')];
+                if (($in['clear_password'] ?? false) === true) $settings['smtp']['password'] = '';
+            }
+            if (array_key_exists('allow_remote', $body)) $settings['allow_remote'] = (bool)$body['allow_remote'];
+            if (array_key_exists('public_url', $body)) {
+                $url = trim((string)$body['public_url']);
+                if ($url !== '' && (filter_var($url, FILTER_VALIDATE_URL) === false || !preg_match('#^https?://#i', $url))) fail(400, 'Avalik aadress peab algama http:// või https://.');
+                $settings['public_url'] = $url;
+            }
+            write_json($dir . '/settings.json', $settings);
+            reply(200, ['ok' => true]);
+
+        case 'mail_test':
+            require_post_header();
+            $admin = require_admin($dir);
+            if (!mail_configured($settings)) fail(400, 'Täida enne SMTP server ja saatja aadress ning salvesta.');
+            $error = smtp_send($settings['smtp'], $admin['email'], 'Lehemeister: proovikiri', "Kirjade saatmine töötab.\n\nLehemeister NAS: " . base_url($settings) . "\n");
+            if ($error !== null) fail(502, 'Kirja ei saanud saata: ' . $error);
+            reply(200, ['ok' => true, 'to' => $admin['email']]);
+    }
+}

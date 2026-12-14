@@ -7,8 +7,12 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 var http = new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) };
+// NAS (api.php) võtab muutvaid päringuid vastu ainult selle päisega: teiselt saidilt saadetud vorm seda lisada ei saa.
+http.DefaultRequestHeaders.Add("X-Lehemeister", "1");
 builder.Services.AddScoped(_ => http);
 var host = builder.Build();
-// Andmebaas (pingid, tabelid, kinnitused) laaditakse NAS-ist enne esimest arvutust, et tulemus oleks sama mis Windowsi programmis.
-await UserData.InitAsync(http);
+// NAS-is küsitakse kõigepealt sisselogimist (Auth). Andmebaas (pingid, tabelid, kinnitused) laaditakse pärast sisselogimist
+// enne esimest arvutust, et tulemus oleks sama mis Windowsi programmis (App.razor). Ilma NAS-ita (arendus) kohe.
+await Auth.InitAsync(http);
+if (Auth.LoggedIn) await UserData.InitAsync(http);
 await host.RunAsync();

@@ -1,0 +1,341 @@
+@* Konto (iga kasutaja: parooli muutmine, väljalogimine) ja administraatorile kasutajad: kutse e-postiga, parooli link,
+   roll, välja lülitamine, kustutamine, kirjade saatmise (SMTP) seaded ja ligipääs väljastpoolt kohtvõrku. *@
+@inject IJSRuntime JS
+
+<div class="work">
+    <aside class="left">
+        <section class="card">
+            <h2>Minu konto</h2>
+            <p>@Auth.User?.email<br /><span class="muted">@(Auth.IsAdmin ? "Administraator" : "Kasutaja")</span></p>
+            <form @onsubmit="ChangePassword">
+                <label class="field"><span>Praegune parool</span><input type="password" @bind="oldPassword" @bind:event="oninput" autocomplete="current-password" /></label>
+                <label class="field"><span>Uus parool</span><input type="password" @bind="newPassword" @bind:event="oninput" autocomplete="new-password" /></label>
+                <label class="field"><span>Uus parool uuesti</span><input type="password" @bind="newRepeat" @bind:event="oninput" autocomplete="new-password" /></label>
+                <div class="buttons">
+                    <button class="button primary" type="submit" disabled="@busy">Muuda parool</button>
+                    <button class="button" type="button" @onclick="Logout">Logi välja</button>
+                </div>
+            </form>
+            @if (accountMessage != "")
+            {
+                <p class="@(accountOk ? "state good" : "state bad")">@accountMessage</p>
+            }
+        </section>
+
+        @if (Auth.IsAdmin)
+        {
+            <section class="card">
+                <h2>Kutsu kasutaja</h2>
+                <form @onsubmit="Invite">
+                    <label class="field"><span>E-post</span><input type="email" @bind="inviteEmail" @bind:event="oninput" /></label>
+                    <label class="field"><span>Nimi</span><input @bind="inviteName" @bind:event="oninput" /></label>
+                    <label class="field">
+                        <span>Roll</span>
+                        <select @bind="inviteRole">
+                            <option value="user">Kasutaja</option>
+                            <option value="admin">Administraator</option>
+                        </select>
+                    </label>
+                    <div class="buttons"><button class="button primary" type="submit" disabled="@busy">@(Auth.MailConfigured ? "Saada kutse" : "Tee kutse link")</button></div>
+                </form>
+                @if (!Auth.MailConfigured)
+                {
+                    <p class="muted">Kirjade saatmine on seadistamata (all „Kirjade saatmine“): link tuleb kopeerida ja saata ise.</p>
+                }
+                @if (lastLink != "")
+                {
+                    <div class="invite-link">
+                        <p class="muted">@lastLinkNote</p>
+                        <input readonly value="@lastLink" />
+                        <button class="button" @onclick="CopyLink">Kopeeri link</button>
+                    </div>
+                }
+            </section>
+
+            <section class="card">
+                <h2>Kirjade saatmine (SMTP)</h2>
+                @if (settings == null)
+                {
+                    <p class="muted">Laen…</p>
+                }
+                else
+                {
+                    <label class="field"><span>Server</span><input @bind="settings.smtp.host" placeholder="nt smtp.gmail.com" /></label>
+                    <label class="field"><span>Port</span><input type="number" @bind="settings.smtp.port" /></label>
+                    <label class="field">
+                        <span>Turve</span>
+                        <select @bind="settings.smtp.security">
+                            <option value="starttls">STARTTLS (port 587)</option>
+                            <option value="ssl">SSL/TLS (port 465)</option>
+                            <option value="none">Ilma (ainult kohtvõrgu server)</option>
+                        </select>
+                    </label>
+                    <label class="field"><span>Kasutaja</span><input @bind="settings.smtp.user" autocomplete="off" /></label>
+                    <label class="field"><span>Parool</span><input type="password" @bind="settings.smtp.password" autocomplete="new-password" placeholder="@(settings.smtp.password_set ? "salvestatud – jäta tühjaks" : "")" /></label>
+                    <label class="field"><span>Saatja e-post</span><input type="email" @bind="settings.smtp.from_email" /></label>
+                    <label class="field"><span>Saatja nimi</span><input @bind="settings.smtp.from_name" /></label>
+                    <p class="muted">Gmail / Microsoft 365: kasuta rakenduse parooli (app password), mitte tavalist parooli.</p>
+                    <h2 style="margin-top:12px">Ligipääs</h2>
+                    <label class="check"><input type="checkbox" @bind="settings.allow_remote" /> Luba sisselogimine ka väljastpoolt kohtvõrku</label>
+                    <label class="field"><span>Avalik aadress</span><input @bind="settings.public_url" placeholder="@settings.detected_url" /></label>
+                    <p class="muted">Aadress, mis läheb kutse linki. Tühi = @settings.detected_url</p>
+                    <div class="buttons">
+                        <button class="button primary" @onclick="SaveSettings" disabled="@busy">Salvesta</button>
+                        <button class="button" @onclick="TestMail" disabled="@(busy || !Auth.MailConfigured)">Saada proovikiri mulle</button>
+                    </div>
+                }
+                @if (settingsMessage != "")
+                {
+                    <p class="@(settingsOk ? "state good" : "state bad")">@settingsMessage</p>
+                }
+            </section>
+        }
+    </aside>
+
+    @if (Auth.IsAdmin)
+    {
+        <main class="wide">
+            <section class="card">
+                <h2>Kasutajad</h2>
+                @if (message != "")
+                {
+                    <p class="@(messageOk ? "state good" : "state bad")">@message</p>
+                }
+                <div class="table-wrap">
+                    <table class="grid">
+                        <thead><tr><th>E-post</th><th>Nimi</th><th>Roll</th><th>Olek</th><th>Viimati sees</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var user in users)
+                            {
+                                var self = user.email == Auth.User?.email;
+                                <tr class="@(user.active ? "" : "off")">
+                                    <td>@user.email</td>
+                                    <td>@user.name</td>
+                                    <td>@(user.IsAdmin ? "Administraator" : "Kasutaja")</td>
+                                    <td>@(user.active ? "aktiivne" : "välja lülitatud")</td>
+                                    <td>@user.LastLogin</td>
+                                    <td>
+                                        <div class="buttons">
+                                            <button class="button" @onclick="() => ResetLink(user)" disabled="@(busy || !user.active)" title="Uus parooli link (kiri või kopeeritav link)">Parooli link</button>
+                                            @if (!self)
+                                            {
+                                                <button class="button" @onclick='() => Act(() => Auth.SetRoleAsync(user.email, user.IsAdmin ? "user" : "admin"), user.IsAdmin ? "Nüüd kasutaja." : "Nüüd administraator.")' disabled="@busy">@(user.IsAdmin ? "Tee kasutajaks" : "Tee adminiks")</button>
+                                                <button class="button" @onclick='() => Act(() => Auth.SetActiveAsync(user.email, !user.active), user.active ? "Konto lülitati välja (seansid lõpetati)." : "Konto lülitati sisse.")' disabled="@busy">@(user.active ? "Lülita välja" : "Lülita sisse")</button>
+                                                <button class="button" @onclick="() => Delete(user)" disabled="@busy">Kustuta</button>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            @if (invites.Count > 0)
+            {
+                <section class="card">
+                    <h2>Ootel kutsed ja parooli lingid</h2>
+                    <table class="grid">
+                        <thead><tr><th>E-post</th><th>Liik</th><th>Kehtib kuni</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var invite in invites)
+                            {
+                                <tr>
+                                    <td>@invite.email</td>
+                                    <td>@(invite.kind == "reset" ? "parooli link" : "kutse (" + (invite.role == "admin" ? "admin" : "kasutaja") + ")")</td>
+                                    <td>@invite.Expires</td>
+                                    <td><button class="button" @onclick='() => Act(() => Auth.DeleteInviteAsync(invite.email), invite.email + ": link tühistati.")' disabled="@busy">Tühista</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </section>
+            }
+        </main>
+    }
+</div>
+
+@code {
+    private List<Auth.UserInfo> users = new();
+    private List<Auth.InviteItem> invites = new();
+    private Auth.Settings settings;
+    private string oldPassword = "", newPassword = "", newRepeat = "";
+    private string inviteEmail = "", inviteName = "", inviteRole = "user";
+    private string lastLink = "", lastLinkEmail = "", lastLinkNote = "";
+    private string message = "", accountMessage = "", settingsMessage = "";
+    private bool messageOk, accountOk, settingsOk, busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Auth.IsAdmin) await ReloadAsync(true);
+    }
+
+    private async Task ReloadAsync(bool withSettings)
+    {
+        try
+        {
+            (users, invites) = await Auth.UsersAsync();
+            if (withSettings) settings = await Auth.SettingsAsync();
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            message = ex.Message;
+            messageOk = false;
+        }
+    }
+
+    private async Task CopyLink()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", lastLink);
+            lastLinkNote = lastLinkEmail + ": link kopeeritud. Saada see inimesele (kehtib 7 päeva, ühekordne).";
+        }
+        catch (JSException)
+        {
+            lastLinkNote = "Kopeerimine ei õnnestunud (brauser lubab seda ainult https-iga): vali link ja kopeeri käsitsi.";
+        }
+    }
+
+    private async Task Busy(Func<Task> work)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            await work();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private Task ChangePassword() => Busy(async () =>
+    {
+        accountOk = false;
+        if (newPassword.Length < 8) { accountMessage = "Uus parool peab olema vähemalt 8 märki."; return; }
+        if (newPassword != newRepeat) { accountMessage = "Uued paroolid ei ole samad."; return; }
+        try
+        {
+            await Auth.ChangePasswordAsync(oldPassword, newPassword);
+            oldPassword = newPassword = newRepeat = "";
+            accountOk = true;
+            accountMessage = "Parool muudetud. Teistes seadmetes tuleb uuesti sisse logida.";
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            accountMessage = ex.Message;
+        }
+    });
+
+    private async Task Logout()
+    {
+        try
+        {
+            await Auth.LogoutAsync();
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            accountMessage = ex.Message;
+        }
+    }
+
+    private void ShowInviteResult(string email, Auth.InviteResult result)
+    {
+        lastLink = result.link;
+        lastLinkEmail = email;
+        var what = result.kind == "reset" ? "Parooli link" : "Kutse";
+        lastLinkNote = result.mailed ? what + " saadeti aadressile " + email + ". Link on ka siin, kui kiri ei jõua kohale."
+            : email + ": " + what.ToLowerInvariant() + " on valmis. " + (string.IsNullOrEmpty(result.mail_error) ? "" : result.mail_error + " ") + "Kopeeri link ja saada see inimesele (kehtib 7 päeva).";
+    }
+
+    private Task Invite() => Busy(async () =>
+    {
+        try
+        {
+            var email = inviteEmail.Trim();
+            var result = await Auth.InviteAsync(email, inviteName.Trim(), inviteRole, true);
+            ShowInviteResult(email, result);
+            inviteEmail = inviteName = "";
+            inviteRole = "user";
+            message = "";
+            await ReloadAsync(false);
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            lastLink = "";
+            message = ex.Message;
+            messageOk = false;
+        }
+    });
+
+    private Task ResetLink(Auth.UserInfo user) => Busy(async () =>
+    {
+        try
+        {
+            ShowInviteResult(user.email, await Auth.InviteAsync(user.email, "", user.role, true));
+            message = user.email + ": parooli link tehtud (vasakul).";
+            messageOk = true;
+            await ReloadAsync(false);
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            message = ex.Message;
+            messageOk = false;
+        }
+    });
+
+    private Task Act(Func<Task> work, string done) => Busy(async () =>
+    {
+        try
+        {
+            await work();
+            message = done;
+            messageOk = true;
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            message = ex.Message;
+            messageOk = false;
+        }
+        await ReloadAsync(false);
+    });
+
+    private async Task Delete(Auth.UserInfo user)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Kustutan kasutaja " + user.email + "? Teda saab hiljem uuesti kutsuda.")) return;
+        await Act(() => Auth.DeleteUserAsync(user.email), user.email + " kustutati.");
+    }
+
+    private Task SaveSettings() => Busy(async () =>
+    {
+        try
+        {
+            await Auth.SaveSettingsAsync(settings);
+            settings = await Auth.SettingsAsync();
+            settingsOk = true;
+            settingsMessage = "Salvestatud." + (Auth.MailConfigured ? " Proovi „Saada proovikiri mulle“." : "");
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            settingsOk = false;
+            settingsMessage = ex.Message;
+        }
+    });
+
+    private Task TestMail() => Busy(async () =>
+    {
+        try
+        {
+            var to = await Auth.TestMailAsync();
+            settingsOk = true;
+            settingsMessage = "Proovikiri saadeti aadressile " + to + ".";
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            settingsOk = false;
+            settingsMessage = ex.Message;
+        }
+    });
+}

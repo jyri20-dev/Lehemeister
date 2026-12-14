@@ -1,0 +1,375 @@
+@using DxfSorter.Laser
+@using System.Text
+@inject IJSRuntime JS
+
+@* Laserile (kasutaja soov 14.12.2026, ka NAS-i veebiversioonis): 10–50 DWG/DXF korraga → iga detail eraldi 1:1 mm DXF-iks.
+   Sama arvutus mis Windowsi programmis (DxfSorter.Core LaserPrep). Failid on ainult brauseri mälus; tulemus laaditakse alla ZIP-ina. *@
+
+<div class="work">
+    <aside class="left">
+        <section class="card">
+            <h2>Joonised</h2>
+            <label class="button primary file-button">
+                Lisa joonised (DWG / DXF)…
+                <InputFile OnChange="OnFiles" multiple accept=".dxf,.dwg" />
+            </label>
+            <p class="muted">Ka 10–50 korraga. Iga detail salvestatakse eraldi 1:1 mm DXF-ina. OK = mõõtkava kinnitatud joonise mõõtudega; kahtlased lähevad kausta „Kontrolli“ – vaata eelvaadet ja kinnita.</p>
+            @if (inputs.Count > 0)
+            {
+                <p>@inputs.Count joonist.</p>
+                <div class="buttons">
+                    <button class="button primary" @onclick="RunAsync" disabled="@busy">Kontrolli ja tee laserifailid</button>
+                    <button class="button" @onclick="Clear" disabled="@busy">Tühjenda</button>
+                </div>
+            }
+            @if (busy)
+            {
+                <p class="busy">@busyText</p>
+                <progress max="@inputs.Count" value="@done" style="width:100%"></progress>
+            }
+        </section>
+
+        @if (results.Count > 0)
+        {
+            <section class="card">
+                <h2>Tulemus</h2>
+                <p><span class="status-ok">OK: @Count(LaserStatus.Ok)</span> · <span class="status-warn">Kontrolli: @Count(LaserStatus.Check)</span> · <span class="status-bad">Ei sobi: @Rejected()</span></p>
+                <div class="buttons">
+                    <button class="button primary" @onclick="DownloadAll" disabled="@busy">Laadi alla (ZIP)</button>
+                    <button class="button" @onclick="ConfirmSelected" disabled="@(busy || !CanConfirm())">Kinnita valitud</button>
+                </div>
+                <p class="muted">ZIP-is: OK detailid juurkaustas, kahtlased kaustas „@LaserPrep.CheckFolder“, aruanne @LaserPrep.ReportName.</p>
+            </section>
+        }
+        @foreach (var line in messages)
+        {
+            <p class="note">@line</p>
+        }
+    </aside>
+
+    <main class="wide">
+        @if (inputs.Count == 0)
+        {
+            <section class="card"><p class="muted">Lisa joonised vasakult.</p></section>
+        }
+        else
+        {
+            <section class="card table-wrap">
+                <table class="grid laser-grid">
+                    <thead>
+                        <tr><th></th><th>Fail</th><th>Detail</th><th>Olek</th><th>Mõõtkava</th><th>Kontroll</th><th>Paksus</th><th>Materjal</th><th>Kogus</th><th>Mõõdud (mm)</th><th>Märkused</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @if (results.Count == 0)
+                        {
+                            @foreach (var item in inputs)
+                            {
+                                <tr><td></td><td>@Path.GetFileName(item)</td><td colspan="10" class="muted">ootel</td></tr>
+                            }
+                        }
+                        @foreach (var entry in results)
+                        {
+                            var drawingEntry = entry;
+                            @if (entry.Parts.Count == 0)
+                            {
+                                <tr class="@(selectedDrawing == entry && selectedPart == null ? "selected" : "")" @onclick="() => Select(drawingEntry, null)">
+                                    <td></td>
+                                    <td>@Path.GetFileName(entry.SourcePath)</td>
+                                    <td></td>
+                                    <td class="@StatusClass(entry.DuplicateOf != "" ? LaserStatus.Ok : entry.Status)">@(entry.DuplicateOf != "" ? "sama fail" : StatusText(entry.Status))</td>
+                                    <td colspan="6"></td>
+                                    <td class="notes">@string.Join(" ", entry.Notes)</td>
+                                    <td></td>
+                                </tr>
+                            }
+                            @foreach (var part in entry.Parts)
+                            {
+                                var current = part;
+                                <tr class="@(selectedPart == part ? "selected" : "")" @onclick="() => Select(drawingEntry, current)">
+                                    <td>
+                                        @if (part.Status == LaserStatus.Check && File.Exists(part.OutputPath))
+                                        {
+                                            <input type="checkbox" checked="@chosen.Contains(part)" @onclick:stopPropagation="true" @onchange="e => Toggle(current, (bool)e.Value)" />
+                                        }
+                                    </td>
+                                    <td>@Path.GetFileName(entry.SourcePath)</td>
+                                    <td>@part.Name</td>
+                                    <td class="@StatusClass(part.Status)">@StatusText(part.Status)</td>
+                                    <td>@part.ScaleText</td>
+                                    <td>@part.ScaleSource</td>
+                                    <td>@(part.Thickness.HasValue ? Fmt(part.Thickness.Value) : "")</td>
+                                    <td>@part.Material</td>
+                                    <td>@(part.Quantity.HasValue ? part.Quantity.Value.ToString(CultureInfo.InvariantCulture) : "")</td>
+                                    <td>@Fmt(part.Width) x @Fmt(part.Height)</td>
+                                    <td class="notes">@string.Join(" ", part.Notes)</td>
+                                    <td>
+                                        @if (File.Exists(part.OutputPath))
+                                        {
+                                            <button class="button" @onclick:stopPropagation="true" @onclick="() => DownloadPart(current)">DXF</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </section>
+            @if (selectedDrawing?.Sheet != null)
+            {
+                <section class="card">
+                    <h2>Eelvaade: @Path.GetFileName(selectedDrawing.SourcePath)@(selectedPart == null ? "" : " · " + selectedPart.Name)</h2>
+                    @((MarkupString)PreviewSvg(selectedDrawing, selectedPart))
+                    <p class="muted">Hall = kogu joonis; täidetud = valitud detail (roheline OK, oranž kontrolli, punane ei sobi); raamiga = teised detailid.</p>
+                </section>
+            }
+        }
+    </main>
+</div>
+
+@code {
+    private readonly List<string> inputs = new();
+    private List<LaserDrawing> results = new();
+    private readonly HashSet<LaserPart> chosen = new();
+    private readonly List<string> messages = new();
+    private string inputFolder;
+    private string outputFolder;
+    private bool busy;
+    private string busyText = "";
+    private int done;
+    private LaserDrawing selectedDrawing;
+    private LaserPart selectedPart;
+
+    private static string Fmt(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string StatusText(LaserStatus value) => value == LaserStatus.Ok ? "OK" : value == LaserStatus.Check ? "Kontrolli" : "Ei sobi";
+
+    private static string StatusClass(LaserStatus value) => value == LaserStatus.Ok ? "status-ok" : value == LaserStatus.Check ? "status-warn" : "status-bad";
+
+    private int Count(LaserStatus value) => results.SelectMany(d => d.Parts).Count(p => p.Status == value);
+
+    private int Rejected() => Count(LaserStatus.Rejected) + results.Count(d => d.Parts.Count == 0 && d.DuplicateOf == "");
+
+    private bool CanConfirm() => chosen.Any(p => p.Status == LaserStatus.Check && File.Exists(p.OutputPath));
+
+    private void Toggle(LaserPart part, bool on)
+    {
+        if (on) chosen.Add(part); else chosen.Remove(part);
+    }
+
+    private void Select(LaserDrawing entry, LaserPart part)
+    {
+        selectedDrawing = entry;
+        selectedPart = part;
+    }
+
+    private void Clear()
+    {
+        inputs.Clear();
+        results = new();
+        chosen.Clear();
+        messages.Clear();
+        selectedDrawing = null;
+        selectedPart = null;
+        inputFolder = null;
+        outputFolder = null;
+    }
+
+    private async Task OnFiles(InputFileChangeEventArgs e)
+    {
+        if (busy) return;
+        messages.Clear();
+        results = new();
+        chosen.Clear();
+        selectedDrawing = null;
+        selectedPart = null;
+        busy = true;
+        busyText = "Loen jooniseid…";
+        StateHasChanged();
+        await Task.Delay(20);
+        try
+        {
+            inputFolder ??= WebApp.NewFolder("laser-in");
+            foreach (var file in e.GetMultipleFiles(200))
+            {
+                var name = Path.GetFileName(file.Name);
+                var ext = WebApp.Ext(name);
+                if (ext != ".dxf" && ext != ".dwg") continue;
+                var target = Path.Combine(inputFolder, name);
+                if (inputs.Contains(target, StringComparer.OrdinalIgnoreCase)) continue;
+                await using (var source = file.OpenReadStream(200L * 1024 * 1024))
+                await using (var output = File.Create(target))
+                {
+                    await source.CopyToAsync(output);
+                }
+                inputs.Add(target);
+            }
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Faili ei saanud avada: " + ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    /// <summary>Partii fail-haaval (LaserPrep.ProcessNext), et brauser näitaks edenemist; aruanne lõpus nagu Windowsi programmis.</summary>
+    private async Task RunAsync()
+    {
+        if (busy || inputs.Count == 0) return;
+        busy = true;
+        messages.Clear();
+        chosen.Clear();
+        selectedDrawing = null;
+        selectedPart = null;
+        results = new();
+        done = 0;
+        outputFolder = WebApp.NewFolder("laser-out");
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            foreach (var item in inputs)
+            {
+                busyText = "Kontrollin " + (done + 1).ToString(CultureInfo.InvariantCulture) + "/" + inputs.Count.ToString(CultureInfo.InvariantCulture) + ": " + Path.GetFileName(item);
+                StateHasChanged();
+                await Task.Delay(20);
+                results.Add(LaserPrep.ProcessNext(item, outputFolder, results, hashes));
+                done++;
+            }
+            LaserPrep.WriteReport(results, Path.Combine(outputFolder, LaserPrep.ReportName));
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Laserifailide tegemine ebaõnnestus: " + ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+        var first = results.FirstOrDefault(d => d.Parts.Count > 0);
+        if (first != null) Select(first, first.Parts[0]);
+    }
+
+    /// <summary>Kontrolli kaustast põhikausta (kasutaja vaatas eelvaate üle) ja aruanne uuesti.</summary>
+    private void ConfirmSelected()
+    {
+        try
+        {
+            foreach (var part in chosen.Where(p => p.Status == LaserStatus.Check && File.Exists(p.OutputPath)).ToList())
+            {
+                var moved = Path.Combine(outputFolder, Path.GetFileName(part.OutputPath));
+                if (File.Exists(moved)) throw new IOException("Põhikaustas on juba fail " + Path.GetFileName(moved) + ".");
+                File.Move(part.OutputPath, moved);
+                part.OutputPath = moved;
+                part.Status = LaserStatus.Ok;
+                part.Notes.Add("Kinnitas kasutaja.");
+            }
+            chosen.Clear();
+            LaserPrep.WriteReport(results, Path.Combine(outputFolder, LaserPrep.ReportName));
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Kinnitamine ebaõnnestus: " + ex.Message);
+        }
+    }
+
+    private async Task DownloadAll()
+    {
+        if (outputFolder == null || !Directory.Exists(outputFolder)) return;
+        try
+        {
+            var files = Directory.GetFiles(outputFolder, "*", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+            var data = WebApp.Zip(outputFolder, files);
+            await JS.InvokeVoidAsync("lm.download", "Laserile " + DateTime.Now.ToString("yyyy-MM-dd HHmm", CultureInfo.InvariantCulture) + ".zip", data);
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Allalaadimine ebaõnnestus: " + ex.Message);
+        }
+    }
+
+    private async Task DownloadPart(LaserPart part)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("lm.download", Path.GetFileName(part.OutputPath), File.ReadAllBytes(part.OutputPath));
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Allalaadimine ebaõnnestus: " + ex.Message);
+        }
+    }
+
+    // ---------- eelvaade (SVG) ----------
+
+    private static string PreviewSvg(LaserDrawing entry, LaserPart part)
+    {
+        var curves = entry.Sheet.Curves;
+        double minX, minY, maxX, maxY;
+        if (entry.Parts.Count > 0)
+        {
+            minX = entry.Parts.Min(p => p.SourceBounds.MinX); maxX = entry.Parts.Max(p => p.SourceBounds.MaxX);
+            minY = entry.Parts.Min(p => p.SourceBounds.MinY); maxY = entry.Parts.Max(p => p.SourceBounds.MaxY);
+        }
+        else
+        {
+            if (curves.Count == 0) return "";
+            minX = curves.Min(c => Math.Min(c.X1, c.X2)); maxX = curves.Max(c => Math.Max(c.X1, c.X2));
+            minY = curves.Min(c => Math.Min(c.Y1, c.Y2)); maxY = curves.Max(c => Math.Max(c.Y1, c.Y2));
+        }
+        double padX = (maxX - minX) * 0.15 + 1, padY = (maxY - minY) * 0.15 + 1;
+        minX -= padX; maxX += padX; minY -= padY; maxY += padY;
+        double w = maxX - minX, h = maxY - minY;
+        double stroke = Math.Max(w, h) / 900;
+        var text = new StringBuilder();
+        text.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" style=\"width:100%;max-height:60vh;background:#fff;border:1px solid #ddd\" viewBox=\"")
+            .Append(N(minX)).Append(' ').Append(N(-maxY)).Append(' ').Append(N(w)).Append(' ').Append(N(h)).Append("\">");
+        text.Append("<g transform=\"scale(1,-1)\">");
+        // Kogu joonis hallina (ainult vaate sees olevad jooned).
+        text.Append("<path fill=\"none\" stroke=\"#9aa3ad\" stroke-width=\"").Append(N(stroke)).Append("\" d=\"");
+        foreach (var curve in curves) AppendCurve(text, curve, true);
+        text.Append("\"/>");
+        // Teised detailid raamiga, valitud täidetuna.
+        foreach (var other in entry.Parts)
+        {
+            if (other == part) continue;
+            var b = other.SourceBounds;
+            text.Append("<rect fill=\"none\" stroke=\"#4a6a8a\" stroke-dasharray=\"").Append(N(stroke * 6)).Append("\" stroke-width=\"").Append(N(stroke))
+                .Append("\" x=\"").Append(N(b.MinX)).Append("\" y=\"").Append(N(b.MinY)).Append("\" width=\"").Append(N(b.MaxX - b.MinX)).Append("\" height=\"").Append(N(b.MaxY - b.MinY)).Append("\"/>");
+        }
+        if (part != null)
+        {
+            var color = part.Status == LaserStatus.Ok ? "#2e9d4b" : part.Status == LaserStatus.Check ? "#f0a020" : "#d9363e";
+            text.Append("<path fill-rule=\"evenodd\" fill=\"").Append(color).Append("\" fill-opacity=\"0.45\" stroke=\"").Append(color).Append("\" stroke-width=\"").Append(N(stroke * 1.5)).Append("\" d=\"");
+            AppendLoop(text, part.OutlineCurves);
+            foreach (var hole in part.HoleCurves) AppendLoop(text, hole);
+            text.Append("\"/>");
+        }
+        text.Append("</g></svg>");
+        return text.ToString();
+    }
+
+    private static void AppendLoop(StringBuilder text, IReadOnlyList<LaserCurve> loop)
+    {
+        var first = true;
+        foreach (var curve in loop)
+        {
+            AppendCurve(text, curve, first);
+            first = false;
+        }
+        text.Append("Z ");
+    }
+
+    private static void AppendCurve(StringBuilder text, LaserCurve curve, bool move)
+    {
+        var steps = curve.Kind == LaserCurveKind.Line ? 1 : 24;
+        for (var k = 0; k <= steps; k++)
+        {
+            var p = curve.PointAt((double)k / steps);
+            text.Append(k == 0 && move ? "M" : "L").Append(N(p.X)).Append(' ').Append(N(p.Y)).Append(' ');
+        }
+    }
+
+    private static string N(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+}

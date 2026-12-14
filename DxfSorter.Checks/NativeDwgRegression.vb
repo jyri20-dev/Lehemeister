@@ -61,10 +61,52 @@ Friend Module NativeDwgRegression
             Dim failure As String = Nothing
             If DxfSorter.NativeDwgConversion.TryConvert(invalid, rejected, failure) OrElse File.Exists(rejected) OrElse String.IsNullOrWhiteSpace(failure) Then Throw New Exception("Vigane DWG peab tagastama põhjuse ilma pooliku väljundita.")
             SplineInBlockDwg(folder)
-            Console.WriteLine("PASS: native ACadSharp DWG 2000/2013, geomeetria, ühikud, Unicode, ploki atribuut ja paigutus, algfail, ülekirjutamise kaitse ning tiitelploki SPLINE.")
+            DuplicateViewports(folder)
+            Console.WriteLine("PASS: native ACadSharp DWG 2000/2013, geomeetria, ühikud, Unicode, ploki atribuut ja paigutus, algfail, ülekirjutamise kaitse, tiitelploki SPLINE ning sama nimega VPORT-kirjed.")
         Finally
             Directory.Delete(folder, True)
         End Try
+    End Sub
+
+    ' Päris AutoCADi joonised (14.12.2026, 1.12.22): jagatud ekraani seadistused on mitu sama nimega VPORT-kirjet (L2, L2, ...). ACadSharp
+    ' kirjutab need DXF-i, kuid taaslugemine kukkus ("*Active" puudub) ja eraldaja lükkas DWG tagasi. DropDuplicateViewports jätab korduvad
+    ' kirjed välja (esimene ja *Active jäävad), kirjete arv parandatakse ja DXF loetakse tagasi koos geomeetriaga.
+    Private Sub DuplicateViewports(folder As String)
+        Dim source = Path.Combine(folder, "vports.dxf")
+        Dim document As New ACadSharp.CadDocument()
+        document.Entities.Add(New ACadSharp.Entities.Line With {.StartPoint = New CSMath.XYZ(0, 0, 0), .EndPoint = New CSMath.XYZ(25, 0, 0)})
+        ACadSharp.IO.DxfWriter.Write(source, document, False)
+        Dim lines = File.ReadAllText(source, Encoding.Latin1).Replace(vbCr, "").Split(ChrW(10)).ToList()
+        Dim start = -1
+        For i = 0 To lines.Count - 2 Step 2
+            If lines(i).Trim() = "0" AndAlso lines(i + 1).Trim() = "VPORT" AndAlso i >= 4 AndAlso lines(i - 1).Trim() <> "VPORT" Then start = i : Exit For
+        Next
+        If start < 0 Then Throw New Exception("Testi DXF-is ei ole VPORT-kirjet.")
+        Dim finish = start + 2
+        While lines(finish).Trim() <> "0" : finish += 2 : End While
+        Dim entry = lines.GetRange(start, finish - start)
+        Dim copies As New List(Of String)
+        For Each handle In {"FFF1", "FFF2", "FFF3"}
+            Dim copy = entry.ToList()
+            For k = 0 To copy.Count - 2 Step 2
+                If copy(k).Trim() = "5" Then copy(k + 1) = handle
+                If copy(k).Trim() = "2" Then copy(k + 1) = If(handle = "FFF3", "L4", "L2")
+            Next
+            copies.AddRange(copy)
+        Next
+        lines.InsertRange(start, copies)
+        File.WriteAllText(source, String.Join(vbLf, lines), Encoding.Latin1)
+        Dim failed = False
+        Try
+            ACadSharp.IO.DxfReader.Read(source)
+        Catch ex As KeyNotFoundException
+            failed = True
+        End Try
+        If Not failed Then Throw New Exception("Test peab looma DXF-i, mille ACadSharp 3.8.0 taaslugemine kukub.")
+        If DxfSorter.NativeDwgConversion.DropDuplicateViewports(source) <> 1 Then Throw New Exception("Üks korduv VPORT-kirje (L2) tuleb välja jätta.")
+        Dim reread = ACadSharp.IO.DxfReader.Read(source)
+        If reread.Entities.OfType(Of ACadSharp.Entities.Line)().Count() <> 1 OrElse Not reread.VPorts.Contains("*Active") OrElse Not reread.VPorts.Contains("L2") OrElse Not reread.VPorts.Contains("L4") Then Throw New Exception("Geomeetria, *Active ja esimesed vaateakna seadistused peavad säilima.")
+        If DxfSorter.NativeDwgConversion.DropDuplicateViewports(source) <> 0 Then Throw New Exception("Teisel korral pole midagi välja jätta.")
     End Sub
 
     ' Päris AutoCAD 2026 (AC1032) joonis 26.11.2026: tiitelploki logo on 31 SPLINE-i plokis "Stamp". ACadSharp luges ja kirjutas kõik

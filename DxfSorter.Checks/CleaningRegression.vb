@@ -75,6 +75,7 @@ Module CleaningRegression
             CheckHatchIslands(temp)
             CheckBom(temp)
             CheckTableAndOle(temp)
+            CheckLeaderText(temp)
             Console.WriteLine("PASS: puhastaja valikud, täpsed duplikaadid, kihid/värvid/XData, algfail, plokid, ühikud ja keeldumised.")
         Finally
             Directory.Delete(temp, True)
@@ -111,6 +112,28 @@ Module CleaningRegression
             Throw New Exception("Tabelit ei tohi ilma teksti valikuta vaikselt kaotada")
         Catch ex As InvalidDataException
         End Try
+    End Sub
+
+    ' Viitejoon (LEADER) ja selle tekst (MTEXT, mille küljes on viitejoon): netDxf ei eemalda seotud teksti enne viitejoont. Vaikimisi
+    ' eemaldatakse mõlemad; kui mõõdud/viitejooned säilitatakse, jääb ka seotud tekst alles ja sellest tuleb teade (1.12.22: SolidWorksi DXF-id).
+    Private Sub CheckLeaderText(folder As String)
+        Dim input = Path.Combine(folder, "leader.dxf")
+        Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)
+        document.DrawingVariables.InsUnits = netDxf.Units.DrawingUnits.Millimeters
+        document.Entities.Add(New Line(New Vector3(0, 0, 0), New Vector3(40, 0, 0)))
+        document.Entities.Add(New Leader("R5", New Vector2() {New Vector2(10, 0), New Vector2(20, 10), New Vector2(30, 10)}))
+        If Not document.Save(input) Then Throw New Exception("Viitejoone testjoonise loomine ebaõnnestus")
+        Dim reloaded = DxfDocument.Load(input)
+        If Not reloaded.Entities.MTexts.Any(Function(t) t.Reactors.Count > 0) Then Throw New Exception("Testjoonise viitejoone tekst peab olema viitejoonega seotud")
+        Dim plan = DrawingCleaner.Analyze(input, New CleaningOptions())
+        If plan.KeptCount <> 1 OrElse plan.Removed("Tekst") <> 1 OrElse plan.Removed("Mõõdud") <> 1 Then Throw New Exception("Vaikimisi peab viitejoon ja selle tekst eemalduma, joon jääma (jäi " & plan.KeptCount & ")")
+        Dim output = Path.Combine(folder, "leader-clean.dxf")
+        plan.Export(output)
+        If DxfDocument.Load(output).Entities.All.Count() <> 1 Then Throw New Exception("Puhastatud viitejoonega DXF peab sisaldama ainult joont")
+        plan = DrawingCleaner.Analyze(input, New CleaningOptions With {.RemoveText = False})
+        If plan.KeptCount <> 1 OrElse plan.Removed("Mõõdud") <> 2 Then Throw New Exception("Eemaldatud viitejoone tekst kaob koos viitejoonega ja loetakse viitejoone osaks")
+        plan = DrawingCleaner.Analyze(input, New CleaningOptions With {.RemoveDimensions = False})
+        If plan.KeptCount <> 3 OrElse plan.Removed("Tekst") <> 0 OrElse Not plan.Warnings.Any(Function(w) w.Contains("Viitejoonega seotud")) Then Throw New Exception("Säilitatud viitejoone tekst peab alles jääma ja sellest peab tulema teade")
     End Sub
 
     Private Sub CheckBom(folder As String)

@@ -77,6 +77,7 @@ using (var tgz = new MemoryStream())
 }
 
 // 2) INFO, skriptid ja conf (DSM 7: pakett jookseb oma kasutajana, Web Station serveerib staatilisi faile).
+// PHP profiili "backend": 8 = PHP 8.0, 9 = 8.1, 10 = 8.2, 11 = 8.3 (Web Station pakub DSM 7.2/7.3 peal 8.1 ja 8.2; pakett nõuab PHP8.2).
 // Ehitusnumber = minutid alates 2026-01-01 (kasvab iga ehitusega), et Paketikeskus pakuks uuendust sama versiooni peale.
 var buildNumber = (long)(DateTime.UtcNow - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMinutes;
 var buildVersion = version.Trim() + "-" + buildNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -86,7 +87,7 @@ var info = new StringBuilder()
     .AppendLine("version=\"" + buildVersion + "\"")
     .AppendLine("os_min_ver=\"7.2-64551\"")
     .AppendLine("displayname=\"Lehemeister\"")
-    .AppendLine("description=\"Lehemeister brauseris: Painutus (joonis, mõõdud, joonistamine, 3D, simulatsioon, STEP, lõike-DXF), detailide eraldaja ja jooniste puhastaja. Arvutus käib kasutaja brauseris; NAS hoiab ainult ühist andmebaasi (pingid, tabelid, kinnitatud PL-id). Jooniseid NAS-i ei salvestata.\"")
+    .AppendLine("description=\"Lehemeister brauseris: Painutus (joonis, mõõdud, joonistamine, 3D, simulatsioon, STEP, lõike-DXF), Laserile (mitu joonist korraga, mõõtkava kontroll), detailide eraldaja ja jooniste puhastaja. Sisselogimine e-postiga, administraator kutsub kasutajad. Arvutus käib kasutaja brauseris; NAS hoiab ainult ühist andmebaasi (pingid, tabelid, kinnitatud PL-id) ja kasutajaid. Jooniseid NAS-i ei salvestata.\"")
     .AppendLine("maintainer=\"Jüri Vahter\"")
     .AppendLine("arch=\"noarch\"")
     .AppendLine("install_dep_packages=\"WebStation:PHP8.2\"")
@@ -116,7 +117,7 @@ var resource =
     "      \"php\": {\n" +
     "        \"profile_name\": \"Lehemeister\",\n" +
     "        \"profile_desc\": \"Lehemeistri ühine andmebaas\",\n" +
-    "        \"backend\": 11,\n" +
+    "        \"backend\": 10,\n" +
     "        \"open_basedir\": \"/var/services/web_packages/" + PackageName + ":/var/packages/" + PackageName + "/var:/tmp:/var/services/tmp\",\n" +
     "        \"extensions\": [\"openssl\"],\n" +
     "        \"php_settings\": {\n" +

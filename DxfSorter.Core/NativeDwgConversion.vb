@@ -101,6 +101,8 @@ Public NotInheritable Class NativeDwgConversion
                 DxfWriter.Write(destination, document, False, Nothing, notify)
             End Using
             If notifications.Count > 0 Then Throw New InvalidDataException(String.Join(Environment.NewLine, notifications))
+            Dim droppedViewports = DropDuplicateViewports(output)
+            If droppedViewports > 0 AndAlso report IsNot Nothing Then report("Kontroll: DXF-ist jäeti välja " & droppedViewports.ToString(Globalization.CultureInfo.InvariantCulture) & " sama nimega ekraani vaateakna seadistust (VPORT); geomeetriat need ei kanna.")
             Dim reread = DxfReader.Read(output, notify)
             If notifications.Count > 0 OrElse DescribeStructure(reread) <> expected Then Throw New InvalidDataException("DWG→DXF objektide, kihtide või plokkide kontroll ebaõnnestus.")
             ' netDxf-i taaslugemine on lisateave, mitte otsustaja: netDxf ei loe kõike, mida ACadSharp kirjutab (nt ploki SPLINE tiitelploki
@@ -121,6 +123,54 @@ Public NotInheritable Class NativeDwgConversion
             If created Then File.Delete(output)
             Return False
         End Try
+    End Function
+
+    ''' <summary>
+    ''' Jätab DXF-i VPORT-tabelist välja korduva nimega kirjed (esimene jääb). AutoCAD salvestab jagatud ekraani vaateakende seadistused
+    ''' (nt L2, L4, L6) mitme sama nimega VPORT-kirjena; ACadSharp 3.8.0 kirjutab need DXF-i, kuid tagasi lugedes kukub see korduva
+    ''' nime eemaldamisel (puuduv *Active). VPORT on ainult ekraani seadistus, mitte geomeetria. Tagastab välja jäetud kirjete arvu.
+    ''' </summary>
+    Public Shared Function DropDuplicateViewports(path As String) As Integer
+        Dim lines = File.ReadAllText(path, Encoding.Latin1).Split(ChrW(10))
+        Dim tableStart = -1
+        For i = 0 To lines.Length - 4 Step 2
+            If lines(i).Trim() = "0" AndAlso lines(i + 1).Trim() = "TABLE" AndAlso lines(i + 2).Trim() = "2" AndAlso lines(i + 3).Trim() = "VPORT" Then tableStart = i : Exit For
+        Next
+        If tableStart < 0 Then Return 0
+        Dim entries As New List(Of (Start As Integer, Finish As Integer, Name As String))
+        Dim index = tableStart + 4, countLine = -1
+        While index < lines.Length - 1
+            Dim code = lines(index).Trim(), value = lines(index + 1).Trim()
+            If code = "0" AndAlso value = "ENDTAB" Then Exit While
+            If code = "70" AndAlso entries.Count = 0 AndAlso countLine < 0 Then countLine = index + 1
+            If code = "0" AndAlso value = "VPORT" Then
+                Dim finish = index + 2, name As String = Nothing
+                While finish < lines.Length - 1 AndAlso lines(finish).Trim() <> "0"
+                    If lines(finish).Trim() = "2" AndAlso name Is Nothing Then name = lines(finish + 1).Trim()
+                    finish += 2
+                End While
+                entries.Add((index, finish, If(name, "")))
+                index = finish
+                Continue While
+            End If
+            index += 2
+        End While
+        Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Dim dropped = entries.Where(Function(entry) Not seen.Add(entry.Name)).ToList()
+        If dropped.Count = 0 Then Return 0
+        Dim skip As New HashSet(Of Integer)
+        For Each entry In dropped
+            For line = entry.Start To entry.Finish - 1 : skip.Add(line) : Next
+        Next
+        If countLine >= 0 Then
+            Dim count As Integer
+            If Integer.TryParse(lines(countLine).Trim(), Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, count) Then
+                Dim ending = If(lines(countLine).EndsWith(vbCr, StringComparison.Ordinal), vbCr, "")
+                lines(countLine) = Math.Max(0, count - dropped.Count).ToString(Globalization.CultureInfo.InvariantCulture).PadLeft(lines(countLine).TrimEnd(ChrW(13)).Length) & ending
+            End If
+        End If
+        File.WriteAllText(path, String.Join(vbLf, lines.Where(Function(item, position) Not skip.Contains(position))), Encoding.Latin1)
+        Return dropped.Count
     End Function
 
     Friend Shared Function DescribeStructure(document As CadDocument) As String

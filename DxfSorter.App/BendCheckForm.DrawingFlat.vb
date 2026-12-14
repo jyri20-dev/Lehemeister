@@ -1,4 +1,4 @@
-﻿Imports System.Drawing
+Imports System.Drawing
 Imports System.Globalization
 Imports System.IO
 Imports System.Linq
@@ -206,7 +206,8 @@ Partial Friend Class BendCheckForm
                 Dim sheet = ReadSheet(candidate, pdf)
                 If sheet Is Nothing OrElse sheet.Blank Is Nothing OrElse sheet.Marks.Count = 0 Then Continue For
                 notes.AddRange(sheet.Notes)
-                FinishFlatDrawing(fileName, pdf, candidate, sheet.Blank, sheet.Marks, sheet.Facts, notes, True, Nothing, Path.GetFileName(candidate))
+                ' Vaadetest tuletatud laotus (joonisel lahtilaotust ei ole) läheb Painutusse nagu PDF-profiilijoonis: töökoja laotus STEP-i teed.
+                FinishFlatDrawing(fileName, pdf, candidate, sheet.Blank, sheet.Marks, sheet.Facts, notes, True, Nothing, Path.GetFileName(candidate), sheet.Derived)
                 Return
             Next
         End If

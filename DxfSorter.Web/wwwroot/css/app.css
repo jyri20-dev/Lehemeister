@@ -95,3 +95,11 @@ div.protocol { overflow: auto; }
 .invite-link { margin-top: 10px; border-top: 1px solid #d5dde5; padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .invite-link input { padding: 6px 8px; font: inherit; font-size: 12px; border: 1px solid #c6d0da; }
 table.grid td .buttons .button { padding: 3px 8px; font-size: 12px; }
+
+/* Laserile (veebis): olekud ja valitud rida. */
+.status-ok { color: #1d6b34; font-weight: 600; }
+.status-warn { color: #9a5b00; font-weight: 600; }
+.status-bad { color: #a12622; font-weight: 600; }
+table.grid td.status-warn { color: #9a5b00; }
+table.laser-grid tbody tr { cursor: pointer; }
+table.laser-grid tbody tr.selected td { background: #e6f2f7; }

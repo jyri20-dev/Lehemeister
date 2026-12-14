@@ -6,7 +6,8 @@ namespace DxfSorter.Web.Services;
 /// <summary>Veebiversiooni ühised seaded.</summary>
 public static class WebApp
 {
-    public const string Version = "1.12.14";
+    /// <summary>Veebiversiooni number projektist (DxfSorter.Web.csproj Version, sama mis Windowsi programmil).</summary>
+    public static readonly string Version = typeof(WebApp).Assembly.GetName().Version?.ToString(3) ?? "";
     /// <summary>Brauseri mälus olev kaust (WebAssembly failisüsteem): failid ei lahku brauserist.</summary>
     public const string WorkRoot = "/tmp/lehemeister";
 

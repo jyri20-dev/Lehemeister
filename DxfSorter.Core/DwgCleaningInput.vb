@@ -8,7 +8,7 @@ Imports CadEntity = ACadSharp.Entities.Entity
 
 Friend NotInheritable Class DwgCleaningInput
     Public Property Data As Byte()
-    Public Property Removed As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}}
+    Public Property Removed As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Muud", 0}}
     Public Property Layers As New List(Of String)
     Public Property Warnings As New List(Of String)
 
@@ -99,6 +99,7 @@ Friend NotInheritable Class DwgCleaningInput
         If rejected.Count > 0 Then Throw New InvalidDataException("DWG puhastuskoopiat ei saanud kadudeta koostada: " & String.Join(Environment.NewLine, rejected))
         result.Warnings.Add("DWG-st koostati mudeliruumi puhastuskoopia; paberiruumi paigutused ei kuulu väljundisse. Painutatud detailide 2D-vaated säilivad ega muutu lõikepinnalaotuseks; algne DWG säilib.")
         If removedNested > 0 Then result.Warnings.Add("Plokkide seest eemaldati valitud reeglite järgi " & removedNested.ToString() & " teksti-, mõõdu-, täite- või kihiobjekti/atribuuti; ülejäänud plokigeomeetria säilib.")
+        If result.Removed("Muud") > 0 Then result.Warnings.Add("Manustatud OLE-objekte (nt logo nurgatemplis) eemaldati " & result.Removed("Muud").ToString() & ": need ei ole lõikegeomeetria.")
         If recoveredStyle Then result.Warnings.Add("Taastati lugemine pärast nullkõrgusega DIMSTYLE-i viga. Mõõduobjektid eemaldati kasutaja puhastusvaliku järgi; joonise geomeetriat ei tasandatud ega lahtivolditud.")
         result.Warnings.AddRange(notes.Distinct())
         If original.Header.InsUnits = ACadSharp.Types.Units.UnitsType.Unitless OrElse original.Header.InsUnits = ACadSharp.Types.Units.UnitsType.Inches Then result.Warnings.Add("DWG ühikud on " & original.Header.InsUnits.ToString() & ". Mõõtkava säilitati; kontrolli enne lõikamist tegelikke mõõte.")
@@ -141,6 +142,8 @@ Friend NotInheritable Class DwgCleaningInput
         If options.RemoveDimensions AndAlso (TypeOf entity Is Dimension OrElse TypeOf entity Is Leader OrElse entity.ObjectName = "LARGE_RADIAL_DIMENSION" OrElse entity.ObjectName = "MULTILEADER" OrElse entity.ObjectName = "MLEADER" OrElse entity.ObjectName = "TOLERANCE" OrElse entity.ObjectName = "ARC_DIMENSION") Then Return "Mõõdud"
         If options.RemoveText AndAlso (TypeOf entity Is TextEntity OrElse TypeOf entity Is MText) Then Return "Tekst"
         If options.RemoveHatches AndAlso TypeOf entity Is Hatch Then Return "Täited"
+        ' Manustatud OLE-objekt (nt logo nurgatemplis) ei ole lõikegeomeetria; DXF-puhastaja eemaldab selle samuti alati.
+        If entity.ObjectName = "OLE2FRAME" Then Return "Muud"
         Return Nothing
     End Function
 

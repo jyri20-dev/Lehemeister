@@ -98,6 +98,7 @@ Public NotInheritable Class DrawingCleaner
         End If
         Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
         Dim removals As New List(Of EntityObject)
+        Dim removalReasons As New Dictionary(Of EntityObject, String)
         For Each entity In originals
             Dim reason As String = Nothing
             If options.ExcludedLayers.Contains(entity.Layer.Name) Then
@@ -118,16 +119,39 @@ Public NotInheritable Class DrawingCleaner
             End If
             If reason IsNot Nothing Then
                 removals.Add(entity)
+                removalReasons(entity) = reason
                 reasons(reason) += 1
             End If
         Next
-        For Each entity In removals
-            If Not document.Entities.Remove(entity) Then Throw New InvalidDataException("Valitud objekti ei saanud eemaldada.")
+        ' netDxf ei eemalda objekti, mille küljes on veel teine objekt (nt viitejoone LEADER tekst MTEXT): eemalda korduvalt, kuni midagi
+        ' ei muutu. Kui seotud omanik jääb alles (viitejooned säilitatakse), jääb ka tema tekst alles ja seda ei loeta eemaldatuks.
+        ' netDxf eemaldab viitejoonega koos ka selle teksti: see loetakse viitejoone osaks (sama põhjus), et objektide arv klapiks.
+        For Each leader In removals.OfType(Of Leader)().ToList()
+            If leader.Annotation IsNot Nothing AndAlso Not removalReasons.ContainsKey(leader.Annotation) Then
+                removals.Add(leader.Annotation)
+                removalReasons(leader.Annotation) = removalReasons(leader)
+                reasons(removalReasons(leader)) += 1
+            End If
+        Next
+        Dim pending = removals.ToList(), linkedKept = 0
+        Dim progress = True
+        While progress AndAlso pending.Count > 0
+            progress = False
+            For Each entity In pending.ToList()
+                If entity.Owner Is Nothing OrElse document.Entities.Remove(entity) Then pending.Remove(entity) : progress = True
+            Next
+        End While
+        For Each entity In pending
+            If entity.Reactors.Count = 0 Then Throw New InvalidDataException("Valitud objekti ei saanud eemaldada.")
+            removals.Remove(entity)
+            reasons(removalReasons(entity)) -= 1
+            linkedKept += 1
         Next
         Dim kept = document.Entities.All.Count()
         If kept <> originals.Count - removals.Count Then Throw New InvalidDataException("Puhastamisel muutus ootamatult teiste objektide arv.")
         Dim notes As New List(Of String)
         If dwg IsNot Nothing Then notes.AddRange(dwg.Warnings)
+        If linkedKept > 0 Then notes.Add("Viitejoonega seotud tekste jäeti alles " & linkedKept.ToString(CultureInfo.InvariantCulture) & ", sest viitejoon säilitatakse.")
         If extraTables > 0 Then notes.Add("Tabeleid (ACAD_TABLE) eemaldati " & extraTables.ToString(CultureInfo.InvariantCulture) & ": tabel on tekst, mitte lõikegeomeetria.")
         If extraOle > 0 Then notes.Add("Manustatud OLE-objekte (nt logo nurgatemplis) eemaldati " & extraOle.ToString(CultureInfo.InvariantCulture) & ": need ei ole lõikegeomeetria ja puhastaja ei saa neid säilitada.")
         If dwg Is Nothing AndAlso originals.Any(Function(e) TypeOf e Is Insert) Then notes.Add("Plokkide sisu säilitatakse; teksti ja mõõtude valikud puudutavad mudeliruumi iseseisvaid objekte.")

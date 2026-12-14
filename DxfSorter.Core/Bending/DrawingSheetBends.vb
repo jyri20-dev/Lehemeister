@@ -26,6 +26,9 @@ Namespace Bending
         Public Property Scale As Double = 1
         ''' <summary>Mida leiti ja mida mitte (logi ja kasutaja jaoks).</summary>
         Public ReadOnly Property Notes As New List(Of String)
+        ''' <summary>True: joonisel lahtilaotust ei olnud, laotus tuletati vaadetest (ViewsDrawing, K-teguriga). Painutus annab
+        ''' siis töökoja laotuse STEP-i teed; joonise laotust lõike-DXF-iks otse ei pakuta.</summary>
+        Public Property Derived As Boolean
 
         Private Sub New()
         End Sub
@@ -103,7 +106,7 @@ Namespace Bending
                              notes.Count.ToString(CultureInfo.InvariantCulture) & " paindemärget (" & String.Join("; ", notes.Select(Function(n) n.Text)) & ").")
             If notes.Count = 0 Then
                 result.Notes.Add("Joonise tekstides ei ole märkeid kujul DOWN/UP 89° R 12.")
-                Return If(FromMeasuredView(fileName, document, result), result)
+                Return If(FromMeasuredView(fileName, document, result), If(FromViews(fileName, document, result), result))
             End If
 
             ' Paindejooned: katkendjoonega sirged (CAD võib need anda kriipsudena, need liidetakse) või pidevjoonega sirged
@@ -231,6 +234,52 @@ Namespace Bending
                              result.Marks.Count.ToString(CultureInfo.InvariantCulture) & " painet, " & result.Blank.Describe() &
                              If(part.Thickness.HasValue, ", paksus " & Fmt(part.Thickness.Value) & " mm (" & part.ThicknessSource & ")", "") & ".")
             Return result
+        End Function
+
+        ''' <summary>Joonisel lahtilaotust ega paindemärkeid ei ole, aga on painutatud detaili vaated (eestvaade = profiil, pealt- ja
+        ''' külgvaade): lahtilaotus tuletatakse vaadetest (ViewsDrawing). Nothing, kui selliseid vaateid ei leitud.</summary>
+        Private Shared Function FromViews(fileName As String, document As DxfDocument, previous As DrawingSheetBends) As DrawingSheetBends
+            If document Is Nothing Then Return Nothing
+            Dim facts = If(previous.Facts, DrawingFacts.FromText(""))
+            ' Joonisel on lahtilaotuse vaade (märgeteta, nt LEVITYSKUVA / TAITE): vaadetest ei tuletata, see oleks teine laotus.
+            Dim flatWords As New Regex("(?i)(lahtilaotus|pinnalaotus|flat\s*pattern|levityskuva|avattu|abwicklung|utbredning|developed|\btaite\b)", RegexOptions.CultureInvariant)
+            If flatWords.IsMatch(DrawingFacts.TextFromDocument(document)) Then
+                previous.Notes.Add("Joonisel on lahtilaotuse vaade (tekst), aga paindemärkeid ei leitud: vaadetest ei tuletata.")
+                Return Nothing
+            End If
+            Dim built As ProfileDrawingResult
+            Try
+                built = ViewsDrawing.Read(document, facts, MentionsThroughAll(fileName, document))
+            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException
+                previous.Notes.Add("Vaadetest lahtilaotust ei saanud teha: " & ex.Message)
+                Return Nothing
+            End Try
+            If built Is Nothing OrElse built.Blank Is Nothing OrElse built.Marks.Count = 0 Then
+                previous.Notes.Add("Vaadetest: painutatud profiili koos pealt- või külgvaatega ei leitud.")
+                Return Nothing
+            End If
+            Dim result As New DrawingSheetBends With {.SourceFile = fileName, .Scale = If(Double.IsFinite(facts.DrawingScale) AndAlso facts.DrawingScale > 0, facts.DrawingScale, 1.0),
+                .Facts = facts, .Blank = built.Blank, .Derived = True}
+            result.Notes.AddRange(previous.Notes)
+            If Not (Double.IsFinite(result.Facts.Thickness) AndAlso result.Facts.Thickness > 0) Then result.Facts.Thickness = built.Thickness
+            result.Marks.AddRange(built.Marks)
+            result.Notes.AddRange(built.Notes)
+            Return result
+        End Function
+
+        ''' <summary>Ava märge „THRU ALL“ (läbi kõigi) joonise tekstis või mõõtudes: külgvaate ava läbib mõlemat äärikut.</summary>
+        Private Shared Function MentionsThroughAll(fileName As String, document As DxfDocument) As Boolean
+            Dim pattern As New Regex("(?i)\b(THRU|THROUGH)\s*ALL\b|\bl[äa]bi\s+k[õo]igi", RegexOptions.CultureInvariant)
+            If pattern.IsMatch(DrawingFacts.TextFromDocument(document)) Then Return True
+            If document.Entities.Dimensions.Any(Function(d) pattern.IsMatch(If(d.UserText, ""))) Then Return True
+            ' Mõõdu tekst võib olla ainult mõõdu plokis: DXF-i tekstist otse.
+            Try
+                If fileName IsNot Nothing AndAlso fileName.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) AndAlso New FileInfo(fileName).Length < 50000000 Then
+                    Return pattern.IsMatch(File.ReadAllText(fileName, System.Text.Encoding.Latin1))
+                End If
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            End Try
+            Return False
         End Function
 
         ''' <summary>Laseri kõver joonise koordinaatides → DrawSegment millimeetrites (kaar alati vastupäeva A0 → A1; päripäeva kaarel otspunktid vahetuses = Flipped).</summary>

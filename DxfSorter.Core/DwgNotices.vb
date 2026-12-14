@@ -13,6 +13,10 @@ Imports System.Text.RegularExpressions
 ' esituse andmed, dünaamilise ploki parameetrid/tegevused, hindamisgraaf, renderdus-, valgustus- ja geoandmed, väljade ja mõõtkavade loendid.
 ' Ükski neist ei kanna mudeliruumi geomeetriat; graafiline tundmatu objekt (UnknownEntity) jääb endiselt ohtlikuks.
 ' Reegel 7: ACadSharp.Objects.* on mittegraafiline (DimensionAssociation, VisualStyle, uuemad stiili- ja seoseobjektid); ACadSharp.Entities.* mitte.
+' 14.12.2026 (1.12.22): XRECORD-i sees olev viide puuduvale objektile (rakenduse lisaandmed, nt 360|109 või 340|0) ja topelt VPORT-kirje
+' (ekraani vaateakna seadistus) ei kanna geomeetriat; samuti DXF-i kirjutamisel vanema versiooni jaoks liiga pikk APPID nimi (nt
+' ACAD_DSTYLE_DIMANGULAR_EXTENSION R2000-s) ja sellest tulenev puuduv APPID lisaandmetes (XDATA). Need lükkasid 35 päris DWG-d eraldajas ja puhastajas tagasi; geomeetria
+' võrdlus (DescribeStructure) jääb otsustajaks. Kontroll: CadInputRegression (HarmlessNoticeRules).
 Public Module DwgNotices
     Private ReadOnly Harmless As Regex() = {
         New Regex("^Reactor with handle [0-9A-F]+ not found$", RegexOptions.CultureInvariant),
@@ -21,7 +25,11 @@ Public Module DwgNotices
         New Regex("^ACadSharp\.Tables\.TextStyle table reference .*ACadSharp\.Objects\.TableStyle\+CellStyle$", RegexOptions.CultureInvariant),
         New Regex("^Entity in SortEntitiesTable .* not found ", RegexOptions.CultureInvariant),
         New Regex("^ACadSharp\.(Objects\.XRecord|Entities\.Hatch) does not implement IDxfClassDefined$", RegexOptions.CultureInvariant),
-        New Regex("^Object not implemented : ACadSharp\.Objects\.[A-Za-z0-9_+.]+$", RegexOptions.CultureInvariant)}
+        New Regex("^Object not implemented : ACadSharp\.Objects\.[A-Za-z0-9_+.]+$", RegexOptions.CultureInvariant),
+        New Regex("^XRecord reference not found [0-9]+\|[0-9A-Fa-f]+$", RegexOptions.CultureInvariant),
+        New Regex("^Duplicated entry with name .+ found in VPORT$", RegexOptions.CultureInvariant),
+        New Regex("^ACadSharp\.Tables\.AppId with name [A-Za-z0-9_$-]+ is not valid for version AC[0-9]{4}\.$", RegexOptions.CultureInvariant),
+        New Regex("^AppId in extended data with handle [A-Za-z0-9_$-]+ not found$", RegexOptions.CultureInvariant)}
 
     Public Function IsHarmless(message As String) As Boolean
         Return message IsNot Nothing AndAlso Harmless.Any(Function(rule) rule.IsMatch(message))

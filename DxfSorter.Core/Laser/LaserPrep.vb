@@ -1170,43 +1170,48 @@ Namespace Laser
             Directory.CreateDirectory(destination)
             For i = 0 To list.Count - 1
                 cancel.ThrowIfCancellationRequested()
-                Dim source = list(i)
-                progress?.Report((i, list.Count, IO.Path.GetFileName(source)))
-                Dim hash As String
-                Try
-                    Using sha = SHA256.Create()
-                        hash = Convert.ToHexString(sha.ComputeHash(Drawing.ReadInputBytes(source)))
-                    End Using
-                Catch ex As IOException
-                    Dim failed As New LaserDrawing With {.SourcePath = source}
-                    failed.Raise(LaserStatus.Rejected, ex.Message)
-                    results.Add(failed)
-                    Continue For
-                End Try
-                If hashes.ContainsKey(hash) Then
-                    Dim original = results.FirstOrDefault(Function(r) String.Equals(r.SourcePath, hashes(hash), StringComparison.OrdinalIgnoreCase))
-                    Dim duplicate As New LaserDrawing With {.SourcePath = source, .DuplicateOf = hashes(hash), .Status = If(original Is Nothing, LaserStatus.Check, original.Status)}
-                    duplicate.Notes.Add("Sama fail mis " & IO.Path.GetFileName(hashes(hash)) & " – ei tehtud uuesti.")
-                    results.Add(duplicate)
-                    Continue For
-                End If
-                hashes(hash) = source
-                Dim drawingResult = Analyze(source)
-                For Each part In drawingResult.Parts
-                    If part.Status = LaserStatus.Rejected Then Continue For
-                    Dim folder = If(part.Status = LaserStatus.Ok, destination, IO.Path.Combine(destination, CheckFolder))
-                    Try
-                        part.OutputPath = Write(part, folder)
-                    Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is UnauthorizedAccessException
-                        part.Raise(LaserStatus.Rejected, "Faili ei saanud kirjutada: " & ex.Message)
-                        If part.Status > drawingResult.Status Then drawingResult.Status = part.Status
-                    End Try
-                Next
-                results.Add(drawingResult)
+                progress?.Report((i, list.Count, IO.Path.GetFileName(list(i))))
+                results.Add(ProcessNext(list(i), destination, results, hashes))
             Next
             progress?.Report((list.Count, list.Count, ""))
             WriteReport(results, IO.Path.Combine(destination, ReportName))
             Return results
+        End Function
+
+        ''' <summary>Partii üks samm (veebiversioon: brauser joonistab vahepeal edenemise): fail analüüsitakse ja detailid kirjutatakse
+        ''' sihtkausta (OK) või alamkausta "Kontrolli". Baidiliselt sama fail (hashes) märgitakse korduseks. Aruande kirjutab
+        ''' <see cref="WriteReport"/> pärast viimast faili.</summary>
+        Public Function ProcessNext(source As String, destination As String, results As List(Of LaserDrawing), hashes As Dictionary(Of String, String)) As LaserDrawing
+            Directory.CreateDirectory(destination)
+            Dim hash As String
+            Try
+                Using sha = SHA256.Create()
+                    hash = Convert.ToHexString(sha.ComputeHash(Drawing.ReadInputBytes(source)))
+                End Using
+            Catch ex As IOException
+                Dim failed As New LaserDrawing With {.SourcePath = source}
+                failed.Raise(LaserStatus.Rejected, ex.Message)
+                Return failed
+            End Try
+            If hashes.ContainsKey(hash) Then
+                Dim original = results.FirstOrDefault(Function(r) String.Equals(r.SourcePath, hashes(hash), StringComparison.OrdinalIgnoreCase))
+                Dim duplicate As New LaserDrawing With {.SourcePath = source, .DuplicateOf = hashes(hash), .Status = If(original Is Nothing, LaserStatus.Check, original.Status)}
+                duplicate.Notes.Add("Sama fail mis " & IO.Path.GetFileName(hashes(hash)) & " – ei tehtud uuesti.")
+                Return duplicate
+            End If
+            hashes(hash) = source
+            Dim drawingResult = Analyze(source)
+            For Each part In drawingResult.Parts
+                If part.Status = LaserStatus.Rejected Then Continue For
+                Dim folder = If(part.Status = LaserStatus.Ok, destination, IO.Path.Combine(destination, CheckFolder))
+                Try
+                    part.OutputPath = Write(part, folder)
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is UnauthorizedAccessException
+                    part.Raise(LaserStatus.Rejected, "Faili ei saanud kirjutada: " & ex.Message)
+                    If part.Status > drawingResult.Status Then drawingResult.Status = part.Status
+                End Try
+            Next
+            Return drawingResult
         End Function
 
         ''' <summary>Kirjutab detaili 1:1 mm DXF-iks (StepFlatExport: kirjutatu loetakse uuesti ja võrreldakse). Tagastab tee.</summary>

@@ -43,7 +43,7 @@ Module CadInputRegression
             Check("DWG: ebaõnnestunud teisendus ei anna väljajäetute loendit", AddressOf NoSkippedListOnFailure)
             Check("DWG: ACadSharp kirjutaja otse (kahjutud lugemisteated) = ASCII DXF; teisendus, eraldaja ja puhastaja", AddressOf HarmlessNoticesEndToEnd)
             Check("DWG: puuduv reaktor ei lükka teisendust, eraldajat ega puhastajat tagasi", AddressOf MissingReactorDwg)
-            Check("DwgNotices.IsHarmless: kõik seitse reeglit (ka AutoCAD 2018+ mittegraafilised objektid), positiivsed ja negatiivsed näited", AddressOf HarmlessNoticeRules)
+            Check("DwgNotices.IsHarmless: kõik üksteist reeglit (ka AutoCAD 2018+ mittegraafilised objektid, XRECORD-i viide, topelt VPORT, pikk APPID ja selle XDATA), positiivsed ja negatiivsed näited", AddressOf HarmlessNoticeRules)
             Check("netDxf-ile loetamatu SPLINE detailidest väljas ei takista salvestamist", AddressOf NarrowedCadSource)
             For Each c In LegacyPages()
                 Dim spec = c
@@ -286,7 +286,11 @@ Module CadInputRegression
             "Unlisted object with DXF name ACDBASSOCNETWORK has been read as an UnknownNonGraphicalObject",
             "Unlisted object with DXF name ACDB_BLOCKREPRESENTATION_DATA has been read as an UnknownNonGraphicalObject",
             "Unlisted object with DXF name BLOCKVISIBILITYPARAMETER has been read as an UnknownNonGraphicalObject",
-            "Unlisted object with DXF name ACAD_EVALUATION_GRAPH has been read as an UnknownNonGraphicalObject"}
+            "Unlisted object with DXF name ACAD_EVALUATION_GRAPH has been read as an UnknownNonGraphicalObject",
+            "XRecord reference not found 360|109", "XRecord reference not found 340|0", "XRecord reference not found 330|9651",
+            "Duplicated entry with name L2 found in VPORT", "Duplicated entry with name *Active found in VPORT",
+            "ACadSharp.Tables.AppId with name ACAD_DSTYLE_DIMANGULAR_EXTENSION is not valid for version AC1015.",
+            "AppId in extended data with handle ACAD_DSTYLE_DIMFLIPARROW_WHICH_SYMBOL not found"}
         For Each message In harmless
             If Not DxfSorter.DwgNotices.IsHarmless(message) Then Throw New Exception("Kahjutu DWG teade: " & message)
         Next
@@ -302,7 +306,11 @@ Module CadInputRegression
             "Object not implemented : ACadSharp.Entities.Region",
             "Unlisted object with DXF name ACDBASSOCNETWORK has been read as an UnknownEntity",
             "Unlisted object with DXF name BLOCK has been read as an UnknownNonGraphicalObject",
-            "Entity type not implemented ACadSharp.Entities.Region"}
+            "Entity type not implemented ACadSharp.Entities.Region",
+            "XRecord reference not found", "XRecord reference not found 360|", "XRecord reference not found 360|109 extra",
+            "Duplicated entry with name L2 found in LAYER", "Duplicated entry with name L2 found in BLOCK_RECORD",
+            "ACadSharp.Tables.Layer with name X is not valid for version AC1015.", "ACadSharp.Tables.AppId with name A B is not valid for version AC1015.",
+            "AppId in extended data with handle  not found", "Layer in extended data with handle X not found"}
         For Each message In harmful
             If DxfSorter.DwgNotices.IsHarmless(message) Then Throw New Exception("Ei ole kahjutu: " & message)
         Next

@@ -121,6 +121,7 @@ Module Program
             End If
             Dim window As New MainForm() With {.SmokeMode = smoke}
             ' Uuendused: kontroll käivitamisel (mitte kohe pärast uuendamist) ja edaspidi iga 30 minuti järel.
+            ' Avamisel uuendatakse kohe ise (kui töö pole pooleli), edaspidi küsitakse.
             If Not smoke Then AddHandler window.Shown, Async Sub(sender, e) Await window.StartUpdateChecksAsync(Not restarted)
             If smoke Then
                 If args.Length < 3 OrElse args.Length > 4 Then Throw New ArgumentException("--smoke-test sisend.dxf väljundkaust [detailide-arv]")
@@ -333,10 +334,11 @@ Public Class MainForm
             AddHandler FormClosed, Sub(sender, e) updateTimer.Dispose()
             updateTimer.Start()
         End If
-        If checkNow Then Await CheckForUpdatesAsync(False)
+        If checkNow Then Await CheckForUpdatesAsync(False, atStartup:=True)
     End Function
 
-    Friend Async Function CheckForUpdatesAsync(manual As Boolean) As Task
+    ' atStartup: programmi avamisel uuendatakse ilma küsimata (tööd veel pole); kui töö on juba pooleli, küsitakse nagu hiljem.
+    Friend Async Function CheckForUpdatesAsync(manual As Boolean, Optional atStartup As Boolean = False) As Task
         If checkingUpdate Then
             If manual Then MessageBox.Show(Me, "Uuenduste kontroll juba käib.", "Lehemeister · Uuendused")
             Return
@@ -351,27 +353,35 @@ Public Class MainForm
                 Return
             End If
             Dim offered = found.Release.Version
-            If Not manual Then
+            Dim unsaved = grid.Rows.Count > 0 OrElse (bendView IsNot Nothing AndAlso bendView.HasUnsavedDetail)
+            Dim silent = atStartup AndAlso Not unsaved AndAlso Not busy AndAlso Not OwnedForms.Any(Function(form) form.Visible)
+            If silent Then
+                ' Avamisel: uuenda kohe, ilma küsimata.
+            ElseIf Not manual Then
                 ' Automaatne pakkumine ainult siis, kui programm on ees ja vaba (mitte dialoogi või laadimise ajal).
                 If offered = declinedVersion OrElse busy OrElse ActiveForm IsNot Me OrElse OwnedForms.Any(Function(form) form.Visible) Then Return
             ElseIf busy Then
                 MessageBox.Show(Me, "Versioon " & offered & " on saadaval. Oota, kuni praegune töö lõpeb, ja kontrolli uuendusi uuesti.", "Lehemeister · Uuendused")
                 Return
             End If
-            Dim unsaved = grid.Rows.Count > 0 OrElse (bendView IsNot Nothing AndAlso bendView.HasUnsavedDetail)
             Dim question = "Serveris on uuem Lehemeister " & offered & " (sinul on " & WorkspaceUpdate.InstalledVersion.ToString(3) & ")." &
                 Environment.NewLine & Environment.NewLine & "Kas uuendan kohe? Programm suletakse ja avaneb uuesti uue versiooniga." &
                 If(unsaved, Environment.NewLine & Environment.NewLine & "Pooleli olev töö läheb kaotsi, kui see ei ole salvestatud. Vali Ei, salvesta töö ja vali siis Help → Kontrolli uuendusi.", "")
-            If MessageBox.Show(Me, question, "Lehemeister · Uuendus saadaval", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1) <> DialogResult.Yes Then
+            If Not silent AndAlso MessageBox.Show(Me, question, "Lehemeister · Uuendus saadaval", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1) <> DialogResult.Yes Then
                 declinedVersion = offered
                 Return
             End If
             Dim previousCursor = Cursor
+            Dim previousTitle = Text
             Cursor = Cursors.WaitCursor
+            Text = previousTitle & " · uuendan versioonile " & offered & "…"
             Try
                 update = Await Task.Run(Function() WorkspaceUpdate.Prepare(found))
             Finally
-                If Not IsDisposed Then Cursor = previousCursor
+                If Not IsDisposed Then
+                    Cursor = previousCursor
+                    Text = previousTitle
+                End If
             End Try
             If update Is Nothing OrElse IsDisposed OrElse Disposing Then Return
             Diagnostics.EventInfo("Uuendamine", "Paigaldan versiooni " & update.Version)

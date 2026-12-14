@@ -58,8 +58,11 @@ Namespace Bending
             Return Math.Min(rated, profile.WorkingLengthMm.GetValueOrDefault(rated))
         End Function
 
+        ' Xpert 150 (14.12.2026): samad Bystronicu tööriistakontuurid ja sama ristlõike mudel (tala ja laud ligikaudsed, tagapiire 5…600 mm,
+        ' Xpert 150 pingil 3…600). Karbi ristuvate seinte kontroll sõltub templi kõrgusest, mitte pingist.
         Public Shared Function SupportsSimulation(machine As String) As Boolean
-            Return UsesBySoft(machine) AndAlso (String.IsNullOrWhiteSpace(machine) OrElse String.Equals(machine.Trim(), Xpert320Name, StringComparison.OrdinalIgnoreCase))
+            Return UsesBySoft(machine) AndAlso (String.IsNullOrWhiteSpace(machine) OrElse String.Equals(machine.Trim(), Xpert320Name, StringComparison.OrdinalIgnoreCase) OrElse
+                IsXpert150(machine))
         End Function
 
         Public Shared Function UsesBySoft(machine As String) As Boolean

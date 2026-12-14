@@ -83,6 +83,14 @@ Friend Module BendSimulationRegression
         Expect(stepLines.Any(Function(line) line.StartsWith("Sisestus:")) AndAlso stepLines.Any(Function(line) line.Contains("tagapiire")), "karbi sammu kirjeldus")
         Dim imported = BendSimulation.FindTrayOrder(deep, toolSet, nominalWalls:=False)
         Expect(Not imported.Feasible AndAlso BendSimulation.RestsOnAssumptions(imported), "imporditud külje ava või sälgu korral peab ristuva külje kontroll jääma osaliseks")
+        ' Xpert 150 (14.12.2026): karp 150 mm seintega, V06-30 + P02R-175 (ulatub tipust 175 mm) — simulatsioon peab olema ja sein põrkab.
+        Expect(PressBrakeMachine.SupportsSimulation(PressBrakeMachine.Xpert150Name) AndAlso PressBrakeMachine.SupportsSimulation(PressBrakeMachine.Xpert320Name),
+               "Xpert 150 ja Xpert 320 simulatsioon")
+        Dim smallTools = Tools("P02R-175", "V06-30")
+        Dim smallBox = BendSimulation.FindTrayOrder(New FlatResult() {
+            Make({150, 200, 150}, {True, True}, "P02R-175", dieName:="V06-30"), Make({150, 150, 150}, {True, True}, "P02R-175", dieName:="V06-30")}, smallTools, nominalWalls:=True)
+        Expect(Not smallBox.Feasible AndAlso Not BendSimulation.RestsOnAssumptions(smallBox) AndAlso smallBox.Failures(0).CrossWall >= 0 AndAlso
+               smallBox.Failures(0).Report.Contains("P02R-175"), "karp 150 mm seintega ja P02R-175: sein põrkab templi kinnitusega")
     End Sub
 
     Private Function IsClosed(points As SimPoint()) As Boolean

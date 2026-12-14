@@ -181,7 +181,31 @@ Friend Module BpxExportRegression
             If Not crossedProfile.HasValue OrElse crossedProfile.Value.Sides.Length <> 2 OrElse Math.Abs(crossedProfile.Value.Sides.Min() - 70.25) > 0.001 OrElse Math.Abs(crossedProfile.Value.Sides.Max() - 90.25) > 0.001 Then
                 Throw New Exception("Ava läbiv paine: profiil 70,25 / 90,25.")
             End If
-            Console.WriteLine("PASS: pingi programm (.bpx): Xpert 320 pinnad, ava läbiv paine, suund lehe asendis, telgi ei kirjutata, profiil; pingi tööriistanimed; Xpert 150 profiil; 1.4401 t1,5 mõõdetud rida; paksuste valik pere järgi.")
+            ' Teravnurk (paine üle 90°): pink mõõdab külje puutujani (Xpert 150 tagatugi: 1.4301 t1 V10 130° 2(DeltaXPos − X) = 0,48,
+            ' teravnurgani oleks ~7,7). Programmi küljed ja LengthReduction on puutujani; lahtilaotus (küljed − mahaarvamised) ei muutu.
+            Dim acuteSetup As New BendSetup With {.Material = data.Materials.First(Function(m) m.Name = "1.4301"), .Thickness = 1, .Machine = PressBrakeMachine.Xpert150Name,
+                .Die = data.Dies.First(Function(d) d.Name = "V10-30"), .Punch = data.Punches.First(Function(p) p.Name = "P05R-155")}
+            Dim acuteRes = BendCalculator.Calculate(New List(Of BendFlange) From {New BendFlange With {.Length = 21, .BendAngle = 130}, New BendFlange With {.Length = 137, .BendAngle = 90}, New BendFlange With {.Length = 45}}, DimensionMode.Outer, acuteSetup)
+            Dim acuteProfile = BpxExport.ProfileFrom(acuteRes)
+            Dim shift = (acuteRes.RadiusAt(0) + 1) * (Math.Tan(65 * Math.PI / 180) - 1)
+            Dim pressV = acuteRes.Bends.Select(Function(b, i) BpxExport.PressDeduction(New BpxBend With {.Angle = acuteRes.Angles(i), .Deduction = b.Deduction, .InnerRadius = acuteRes.RadiusAt(i)}, 1)).ToList()
+            If Math.Abs(acuteProfile.Sides(0) - (21 - shift)) > 0.001 OrElse Math.Abs(acuteProfile.Sides(1) - (137 - shift)) > 0.001 OrElse Math.Abs(acuteProfile.Sides(2) - 45) > 0.001 OrElse
+               Math.Abs(pressV(0) - (acuteRes.Bends(0).Deduction - 2 * shift)) > 0.001 OrElse Math.Abs(pressV(1) - acuteRes.Bends(1).Deduction) > 0.0001 OrElse
+               Math.Abs(acuteProfile.Sides.Sum() - pressV.Sum() - acuteRes.FlatLength) > 0.001 OrElse Not (pressV(0) < 2) Then
+                Throw New Exception("Teravnurk pingi mõõdus: küljed " & String.Join(" | ", acuteProfile.Sides.Select(Function(x) x.ToString("0.###"))) & ", mahaarvamine " & pressV(0).ToString("0.###"))
+            End If
+            Dim acutePattern = BpxExport.ProfilePattern(acuteRes, 100)
+            Dim acuteFile = Path.Combine(folder, "acute320.bpx")
+            BpxExport.Write(acuteFile, acutePattern.Pattern, acutePattern.Bends, BpxExport.SettingsFor(PressBrakeMachine.Xpert320Name, acuteSetup, ""))
+            Dim reductions = XDocument.Load(acuteFile).Descendants("BendLine").Select(Function(l) Double.Parse(l.Attribute("LengthReduction").Value, Globalization.CultureInfo.InvariantCulture)).OrderBy(Function(x) x).ToList()
+            If reductions.Count <> 2 OrElse Math.Abs(reductions(0) - pressV(0)) > 0.001 OrElse Math.Abs(reductions(1) - pressV(1)) > 0.001 Then
+                Throw New Exception("Xpert 320 LengthReduction teravnurgal puutujani: " & String.Join(" | ", reductions))
+            End If
+            Dim fromAcute = BpxExport.ProfileFromPattern(acutePattern.Pattern, acutePattern.Bends)
+            If Not fromAcute.HasValue OrElse Math.Min(fromAcute.Value.Sides.Zip(acuteProfile.Sides, Function(a, b) Math.Abs(a - b)).Max(), fromAcute.Value.Sides.Reverse().Zip(acuteProfile.Sides, Function(a, b) Math.Abs(a - b)).Max()) > 0.01 Then
+                Throw New Exception("Teravnurk: profiil lahtilaotusest peab andma samad pingi küljed: " & If(fromAcute.HasValue, String.Join(" | ", fromAcute.Value.Sides.Select(Function(x) x.ToString("0.###"))), "puudub") & " vs " & String.Join(" | ", acuteProfile.Sides.Select(Function(x) x.ToString("0.###"))))
+            End If
+            Console.WriteLine("PASS: pingi programm (.bpx): Xpert 320 pinnad, ava läbiv paine, suund lehe asendis, telgi ei kirjutata, profiil; pingi tööriistanimed; Xpert 150 profiil; 1.4401 t1,5 mõõdetud rida; paksuste valik pere järgi; teravnurk puutujani.")
         Finally
             BendRules.Active = savedRules
             Directory.Delete(folder, True)

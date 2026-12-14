@@ -18,6 +18,8 @@ Namespace StepImport
         Public Property Deduction As Double
         ''' <summary>Hinnanguline jõud tonnides; NaN = pink arvutab.</summary>
         Public Property Tons As Double = Double.NaN
+        ''' <summary>Siseraadius (mm), teravnurga pingi mõõdu jaoks; NaN = hinnatakse mahaarvamisest.</summary>
+        Public Property InnerRadius As Double = Double.NaN
     End Class
 
     Public Class BpxSettings
@@ -211,7 +213,7 @@ Namespace StepImport
                 Dim angle = If(i < result.Angles.Length, result.Angles(i), result.Bends(i).BendAngle)
                 Dim up = i >= result.Ups.Length OrElse result.Ups(i)
                 pattern.BendLines.Add(New FlatBendLine With {.X1 = lines(i), .Y1 = 0, .X2 = lines(i), .Y2 = width, .Angle = angle, .Up = up, .BendIndex = i})
-                bends.Add(New BpxBend With {.BendIndex = i, .Angle = angle, .Up = up, .Deduction = result.Bends(i).Deduction,
+                bends.Add(New BpxBend With {.BendIndex = i, .Angle = angle, .Up = up, .Deduction = result.Bends(i).Deduction, .InnerRadius = result.RadiusAt(i),
                     .Tons = If(Double.IsFinite(result.TonsPerMetre), result.TonsPerMetre * width / 1000, Double.NaN)})
             Next
             Return (pattern, bends)
@@ -324,7 +326,9 @@ Namespace StepImport
                 Throw New InvalidDataException("Profiili mõõdud puuduvad.")
             End If
             Dim angles = Enumerable.Range(0, result.Angles.Length).Select(Function(i) If(i >= result.Ups.Length OrElse result.Ups(i), result.Angles(i), -result.Angles(i))).ToArray()
-            Return (result.OuterSegments.ToArray(), angles)
+            Dim radii = Enumerable.Range(0, result.Angles.Length).Select(Function(i) result.RadiusAt(i)).ToArray()
+            Dim deductions = Enumerable.Range(0, result.Angles.Length).Select(Function(i) If(i < result.Bends.Length, result.Bends(i).Deduction, Double.NaN)).ToArray()
+            Return (PressSides(result.OuterSegments, result.Angles, radii, deductions, result.Thickness), angles)
         End Function
         ''' <summary>Profiil lahtilaotusest (Xpert 150 jaoks, kui sisend ei ole mõõtudest): kõik painde jooned paralleelsed ja üle detaili.
         ''' Välismõõt = tasane osa joonte vahel + pool mõlema külgneva painde mahaarvamisest (sama, millega lahtilaotus arvutati).
@@ -386,7 +390,9 @@ Namespace StepImport
                 note = (note & " Painded on eri pikkusega (lühim " & shortest.ToString("0.#", CultureInfo.CurrentCulture) & " mm, otsalõiked): pingi programmis on painde pikkus " &
                     width.ToString("0.#", CultureInfo.CurrentCulture) & " mm, tööriistade pikkus ja jõud kontrolli pingis.").Trim()
             End If
-            Return (sides, angles, width, note)
+            Dim pressSides = BpxExport.PressSides(sides, angles, positions.Select(Function(p) p.Bend.InnerRadius).ToList(),
+                positions.Select(Function(p) p.Bend.Deduction).ToList(), pattern.Thickness)
+            Return (pressSides, angles, width, note)
         End Function
 
         ''' <summary>Jagab lahtilaotuse painde joontel pindadeks. Nullpunkt nihutatakse lahtilaotuse vasakusse alumisse nurka (nagu DXF-is).</summary>
@@ -574,7 +580,7 @@ Namespace StepImport
             For i = 0 To part.Lines.Count - 1
                 Dim line = part.Lines(i)
                 w.WriteStartElement("BendLine")
-                Attrs(w, "_ID", nextId(), "StartX", Num(line.X1), "StartY", Num(line.Y1), "EndX", Num(line.X2), "EndY", Num(line.Y2), "LengthReduction", Num(line.Bend.Deduction))
+                Attrs(w, "_ID", nextId(), "StartX", Num(line.X1), "StartY", Num(line.Y1), "EndX", Num(line.X2), "EndY", Num(line.Y2), "LengthReduction", Num(PressDeduction(line.Bend, s.Thickness)))
                 IdRef(w, "LeftSurface", "BendSurface", surfaceIds(line.Left))
                 IdRef(w, "RightSurface", "BendSurface", surfaceIds(line.Right))
                 IdRef(w, "RelatedMacro", "BendMacro", macroIds(i))
@@ -652,6 +658,43 @@ Namespace StepImport
 
         ''' <summary>Xpert 150 lehe asend: 0 = üles, 2 = alla; 1/3 = sama, aga leht pööratud (teine ots tagapiiraja vastu).
         ''' Pööratakse, kui painde ees olev osa on pikem kui taga olev — nii on 249 painet 268-st väikese pingi programmides.</summary>
+        ' Pink (BySoft, DIN 6935) mõõdab teravnurga (paine üle 90°, sisenurk alla 90°) külje painde välispinna puutujani, mitte
+        ' virtuaalse teravnurgani nagu Lehemeister. Pingi programmid: Xpert 150 tagatugi (1.4301 t1 V10 130°: 2(DeltaXPos − X) = 0,48,
+        ' teravnurgani oleks 7,7) ja Xpert 320 LengthReduction (110° 3,63, 94,5° 4,71 — puutujani 3,89/4,98, teravnurgani 9,1/5,9).
+        ' Külje nihe mõlemal pool painet = (ri + t)·(tan(β/2) − 1); mahaarvamine väheneb kaks korda nii palju. Lahtilaotus ei muutu.
+        ''' <summary>Teravnurga külje nihe pingi mõõdu jaoks (0, kui paine ei ole üle 90° või on tagasipööre). innerRadius NaN:
+        ''' hinnang mahaarvamisest (k 0,4).</summary>
+        Public Function AcuteSideShift(angle As Double, innerRadius As Double, deduction As Double, thickness As Double) As Double
+            Dim beta = Math.Abs(angle)
+            If Not (beta > 90.01) OrElse beta >= 179.5 OrElse Not (thickness > 0) Then Return 0
+            Dim phi = beta * Math.PI / 180
+            Dim tn = Math.Tan(phi / 2)
+            Dim r = innerRadius
+            If Not (r >= 0) Then r = If(Double.IsFinite(deduction), Math.Max(0, (deduction + phi * 0.4 * thickness - 2 * thickness * tn) / (2 * tn - phi)), 0)
+            Return (r + thickness) * (tn - 1)
+        End Function
+
+        ''' <summary>Mahaarvamine pingi mõõdusüsteemis (teravnurgal puutujani), .bpx LengthReduction.</summary>
+        Public Function PressDeduction(bend As BpxBend, thickness As Double) As Double
+            Return bend.Deduction - 2 * AcuteSideShift(bend.Angle, bend.InnerRadius, bend.Deduction, thickness)
+        End Function
+
+        ''' <summary>Profiili välismõõdud pingi mõõdusüsteemis: teravnurga kõrval puutujani (vt <see cref="AcuteSideShift"/>).</summary>
+        Public Function PressSides(sides As IList(Of Double), angles As IList(Of Double), radii As IList(Of Double), deductions As IList(Of Double), thickness As Double) As Double()
+            Dim result = sides.ToArray()
+            For i = 0 To Math.Min(angles.Count, sides.Count - 1) - 1
+                Dim r = If(radii IsNot Nothing AndAlso i < radii.Count, radii(i), Double.NaN)
+                Dim v = If(deductions IsNot Nothing AndAlso i < deductions.Count, deductions(i), Double.NaN)
+                Dim shift = AcuteSideShift(angles(i), r, v, thickness)
+                result(i) -= shift
+                result(i + 1) -= shift
+            Next
+            If result.Any(Function(x) Not (x > 0)) Then
+                Throw New ArgumentException("Teravnurga külg on pingi mõõdus (puutujani) liiga lühike: " & String.Join(" | ", result.Select(Function(x) x.ToString("0.##", CultureInfo.CurrentCulture))))
+            End If
+            Return result
+        End Function
+
         Friend Function ProfileHandling(sides As IList(Of Double), angles As IList(Of Double), index As Integer) As String
             Dim before = 0.0, after = 0.0
             For k = 0 To sides.Count - 1

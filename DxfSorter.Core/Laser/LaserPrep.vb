@@ -17,6 +17,18 @@ Namespace Laser
         Rejected = 2
     End Enum
 
+    ''' <summary>Lahtilaotuse paindejoon algjoonise ühikutes (kontuurini lõigatud) ja selle märge (UP 90° R9).</summary>
+    Public Class LaserBend
+        Public Property X1 As Double
+        Public Property Y1 As Double
+        Public Property X2 As Double
+        Public Property Y2 As Double
+        Public Property Up As Boolean
+        Public Property Angle As Double
+        Public Property Radius As Double
+        Public Property Text As String = ""
+    End Class
+
     ''' <summary>Üks lõigatav detail joonisel (1:1 mm pärast mõõtkava rakendamist).</summary>
     Public Class LaserPart
         Public Property Name As String = ""
@@ -46,6 +58,23 @@ Namespace Laser
         End Property
         Friend Property Outline As LaserLoop
         Friend Property Holes As New List(Of LaserLoop)
+        ' Lahtilaotus (joonisel paindemärked UP/DOWN … R … ja nende paindejooned): Painutus loeb sama vaate.
+        Public Property IsFlatPattern As Boolean
+        Public ReadOnly Property SourceBends As New List(Of LaserBend)
+
+        ''' <summary>Väliskontuuri kõverad algjoonise ühikutes (järjestatud ahel).</summary>
+        Public ReadOnly Property OutlineCurves As IReadOnlyList(Of LaserCurve)
+            Get
+                Return Outline.Curves
+            End Get
+        End Property
+
+        ''' <summary>Avad algjoonise ühikutes: iga ava kõverate ahel (ring = üks Circle-kõver).</summary>
+        Public ReadOnly Property HoleCurves As IReadOnlyList(Of IReadOnlyList(Of LaserCurve))
+            Get
+                Return Holes.Select(Function(h) CType(h.Curves, IReadOnlyList(Of LaserCurve))).ToList()
+            End Get
+        End Property
 
         ''' <summary>Väliskontuur ja avad punktidena algjoonise ühikutes (eelvaade).</summary>
         Public Function SourceContours() As List(Of List(Of (X As Double, Y As Double)))
@@ -130,6 +159,10 @@ Namespace Laser
         Private ReadOnly QuantityText As New Regex("(?i)(?<![\w.,])(\d{1,5})\s*(?:tk|kpl|pcs|pc|stk|st)\b\.?", RegexOptions.CultureInvariant)
         Private ReadOnly PositionText As New Regex("(?i)\bpos(?:itsioon|ition)?\.?\s*[:=]?\s*([A-Za-z0-9][\w-]*)", RegexOptions.CultureInvariant)
         Private ReadOnly TubeText As New Regex("(?i)(\b(toru|torud|tube|tubes|pipe|putki|r[öo]r|rohr|RHS|SHS|CHS|KVR|HEA|HEB|HEM|IPE|UNP|UPE|INP|profiil|profile)\b|\bRR\s?\d|Ø\s?\d+(?:[.,]\d+)?\s?[x×]\s?\d)", RegexOptions.CultureInvariant)
+        ' Sama märge mis Painutuse joonislehe lugejal (DrawingSheetBends): DOWN 90° R9, UP 89° R 12.
+        Private ReadOnly BendMark As New Regex("(?<dir>DOWN|UP)(?<a>\d+(?:[.,]\d+)?)[°º˚]R(?<r>\d+(?:[.,]\d+)?)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+        Private ReadOnly AnnotationLayer As New Regex("(?i)(symbol|dimension|hidden|annotation|hatch|mõõt|text|tekst)", RegexOptions.CultureInvariant)
+        Private ReadOnly BendLayer As New Regex("(?i)(bend|painde|taiv|bieg)", RegexOptions.CultureInvariant)
         Private ReadOnly BendNote As New Regex("(?im)^\s*(up|down|yl[öo]s|alas|upp|ner|üles|alla)\s*\d{1,3}(?:[.,]\d+)?\s*°?\s*(?:R\s*\d+(?:[.,]\d+)?)?\s*$", RegexOptions.CultureInvariant)
         Private ReadOnly HarmlessNotice As New Regex("(?i)(MULTILEADER|MLEADER|ARC_DIMENSION|LARGE_RADIAL_DIMENSION|ATTDEF|ATTRIB|XRecord|OLE2FRAME|DimensionAssociation|ACAD_TABLE|TABLESTYLE|TableEntity|DICTIONARY|PLOTSETTINGS|VISUALSTYLE|MATERIAL|SCALE|PROXY|DBCOLOR|SORTENTSTABLE|FIELD|GEODATA|IMAGEDEF|RASTERVARIABLES|WIPEOUT|MLINESTYLE|SPATIAL_FILTER|LAYER_INDEX|EVALUATION_GRAPH|ACDB|ACAD_)", RegexOptions.CultureInvariant)
         Private ReadOnly FlatText As New Regex("(?i)(lahtilaotus|pinnalaotus|flat\s*pattern|levitys|avattu|abwicklung|utbredning|developed)", RegexOptions.CultureInvariant)
@@ -309,6 +342,123 @@ Namespace Laser
             Return False
         End Function
 
+        ''' <summary>Tükitabeli rida (tekstid samal real), kus mõõdud A x B klapivad detaili ümbrisega (tabelis ümardatud: kuni 1,5 mm / 0,2 %).</summary>
+        Friend Function TableRow(texts As List(Of LaserText), width As Double, height As Double) As String
+            Dim near = Function(a As Double, b As Double) Math.Abs(a - b) <= Math.Max(1.5, b * 0.002)
+            For Each label In texts
+                For Each m As Match In PlateText.Matches(label.Text)
+                    Dim a = ParseNumber(m.Groups(1).Value), b = ParseNumber(m.Groups(2).Value)
+                    If a < 5 OrElse b < 5 Then Continue For
+                    If Not ((near(a, width) AndAlso near(b, height)) OrElse (near(a, height) AndAlso near(b, width))) Then Continue For
+                    Dim reach = Math.Max(label.Height * 0.6, 0.5)
+                    Dim cells = texts.Where(Function(t) Math.Abs(t.Y - label.Y) <= reach AndAlso Math.Abs(t.X - label.X) <= label.Height * 60).OrderBy(Function(t) t.X).Select(Function(t) t.Text.Trim()).Where(Function(t) t <> "")
+                    Return String.Join(" | ", cells)
+                Next
+            Next
+            Return Nothing
+        End Function
+
+        ''' <summary>Kriipsudena antud paindejoon üheks: samal sirgel (kuni 0,05 + tolerants) ja vahe kuni 15 ühikut.</summary>
+        Private Function MergeCollinear(lines As List(Of LaserCurve), tolerance As Double) As List(Of LaserCurve)
+            Dim left = lines.Where(Function(l) l.Length() > 0.000001).ToList()
+            Dim merged As New List(Of LaserCurve)
+            Dim slack = Math.Max(0.05, tolerance * 5)
+            While left.Count > 0
+                Dim seed = left(0)
+                left.RemoveAt(0)
+                Dim length = seed.Length()
+                Dim ux = (seed.X2 - seed.X1) / length, uy = (seed.Y2 - seed.Y1) / length
+                Dim t0 = 0.0, t1 = length
+                Dim grew = True
+                While grew
+                    grew = False
+                    For i = left.Count - 1 To 0 Step -1
+                        Dim other = left(i)
+                        Dim a = (other.X1 - seed.X1) * ux + (other.Y1 - seed.Y1) * uy, b = (other.X2 - seed.X1) * ux + (other.Y2 - seed.Y1) * uy
+                        Dim offA = Math.Abs((other.X1 - seed.X1) * -uy + (other.Y1 - seed.Y1) * ux), offB = Math.Abs((other.X2 - seed.X1) * -uy + (other.Y2 - seed.Y1) * ux)
+                        If offA > slack OrElse offB > slack Then Continue For
+                        Dim lo = Math.Min(a, b), hi = Math.Max(a, b)
+                        If lo > t1 + 15 OrElse hi < t0 - 15 Then Continue For
+                        t0 = Math.Min(t0, lo) : t1 = Math.Max(t1, hi)
+                        left.RemoveAt(i)
+                        grew = True
+                    Next
+                End While
+                merged.Add(New LaserCurve With {.Kind = LaserCurveKind.Line, .X1 = seed.X1 + ux * t0, .Y1 = seed.Y1 + uy * t0, .X2 = seed.X1 + ux * t1, .Y2 = seed.Y1 + uy * t1, .Layer = seed.Layer})
+            End While
+            Return merged
+        End Function
+
+        ''' <summary>Sirge lõigatud kontuuriga: esimene ja viimane lõikepunkt polügooni servadega (Nothing, kui alla kahe).</summary>
+        Private Function ClipToOutline(line As LaserCurve, item As LaserLoop) As (X1 As Double, Y1 As Double, X2 As Double, Y2 As Double)?
+            Dim length = line.Length()
+            If length <= 0 Then Return Nothing
+            Dim ux = (line.X2 - line.X1) / length, uy = (line.Y2 - line.Y1) / length
+            Dim hits As New List(Of Double)
+            Dim pts = item.Points
+            For i = 0 To pts.Count - 1
+                Dim a = pts(i), b = pts((i + 1) Mod pts.Count)
+                Dim ex = b.X - a.X, ey = b.Y - a.Y
+                Dim denominator = ux * ey - uy * ex
+                If Math.Abs(denominator) < 0.000000001 Then Continue For
+                Dim t = ((a.X - line.X1) * ey - (a.Y - line.Y1) * ex) / denominator
+                Dim s = ((a.X - line.X1) * uy - (a.Y - line.Y1) * ux) / denominator
+                If s >= -0.000001 AndAlso s <= 1.000001 Then hits.Add(t)
+            Next
+            If hits.Count < 2 Then Return Nothing
+            Dim lo = hits.Min(), hi = hits.Max()
+            Return (line.X1 + ux * lo, line.Y1 + uy * lo, line.X1 + ux * hi, line.Y1 + uy * hi)
+        End Function
+
+        ''' <summary>Kontuuri paindejooned: iga märke (detaili ümbrises) kõrval lähim paralleelne joon, mis läheb üle detaili.</summary>
+        Private Function BendsOf(item As LaserLoop, marks As List(Of (Text As LaserText, Match As Match)), lines As List(Of LaserCurve)) As List(Of LaserBend)
+            Dim result As New List(Of LaserBend)
+            Dim size = Math.Max(item.Width, item.Height)
+            Dim pad = size * 0.05
+            Dim used As New HashSet(Of LaserCurve)
+            For Each mark In marks
+                Dim label = mark.Text
+                If label.CenterX < item.MinX - pad OrElse label.CenterX > item.MaxX + pad OrElse label.CenterY < item.MinY - pad OrElse label.CenterY > item.MaxY + pad Then Continue For
+                Dim ux = Math.Cos(label.Angle), uy = Math.Sin(label.Angle)
+                Dim best As LaserCurve = Nothing, bestClip As (X1 As Double, Y1 As Double, X2 As Double, Y2 As Double)? = Nothing, bestDistance = Double.MaxValue
+                ' Paindejoonte kihil (Bend Centerline, BEND) olevad jooned enne teisi.
+                Dim onBendLayer = lines.Where(Function(l) BendLayer.IsMatch(If(l.Layer, ""))).ToList()
+                For Each pass In {onBendLayer, lines}
+                If best IsNot Nothing Then Exit For
+                For Each line In pass
+                    If used.Contains(line) Then Continue For
+                    Dim length = line.Length()
+                    If length < size * 0.1 Then Continue For
+                    If Math.Abs(((line.X2 - line.X1) * uy - (line.Y2 - line.Y1) * ux) / length) > 0.05 Then Continue For
+                    Dim distance = Math.Abs((label.CenterX - line.X1) * -(line.Y2 - line.Y1) / length + (label.CenterY - line.Y1) * (line.X2 - line.X1) / length)
+                    If distance > Math.Max(label.Height * 6, size * 0.08) OrElse distance >= bestDistance Then Continue For
+                    Dim clip = ClipToOutline(line, item)
+                    If Not clip.HasValue Then Continue For
+                    Dim c = clip.Value
+                    Dim clipped = Math.Sqrt((c.X2 - c.X1) ^ 2 + (c.Y2 - c.Y1) ^ 2)
+                    If clipped < size * 0.2 Then Continue For
+                    ' Märge on joone kõrval (mitte joone pikenduse taga).
+                    Dim along = (label.CenterX - c.X1) * (c.X2 - c.X1) / clipped + (label.CenterY - c.Y1) * (c.Y2 - c.Y1) / clipped
+                    If along < -clipped * 0.1 OrElse along > clipped * 1.1 Then Continue For
+                    best = line : bestClip = clip : bestDistance = distance
+                Next
+                Next
+                If best Is Nothing Then Continue For
+                used.Add(best)
+                Dim m = mark.Match
+                Dim v = bestClip.Value
+                result.Add(New LaserBend With {.X1 = v.X1, .Y1 = v.Y1, .X2 = v.X2, .Y2 = v.Y2, .Up = m.Groups("dir").Value.Equals("UP", StringComparison.OrdinalIgnoreCase),
+                    .Angle = ParseNumber(m.Groups("a").Value), .Radius = ParseNumber(m.Groups("r").Value), .Text = label.Text.Trim()})
+            Next
+            Return result
+        End Function
+
+        ''' <summary>Joonise lahtilaotus (Painutuse jaoks): esimene leitud lahtilaotus koos paindejoontega või Nothing.</summary>
+        Public Function FlatPatternOf(path As String) As LaserPart
+            Dim drawing = Analyze(path)
+            Return drawing.Parts.Where(Function(p) p.IsFlatPattern AndAlso p.SourceBends.Count > 0 AndAlso p.Status <> LaserStatus.Rejected).OrderByDescending(Function(p) p.SourceBends.Count).FirstOrDefault()
+        End Function
+
         Private Function InsidePlate(item As LaserLoop, plates As HashSet(Of LaserLoop)) As Boolean
             Dim p = item.Parent
             While p IsNot Nothing
@@ -475,10 +625,40 @@ Namespace Laser
                 End If
             Next
             Dim guessFactor = If(sheetFactor.Factor, 1.0)
+            ' Lahtilaotus: kontuur, mille juures on paindemärked (UP/DOWN 90° R9) ja nende kõrval paindejooned üle detaili.
+            ' Kui joonisel on lahtilaotus, on teised sildita kontuurid sama detaili vaated (külg-, pealt-, eestvaade) → kõrvale.
+            Dim flatBends As New Dictionary(Of LaserLoop, List(Of LaserBend))
+            Dim marks = sheet.Texts.Select(Function(t) (Text:=t, Match:=BendMark.Match(Regex.Replace(t.Text, "\s+", "")))).Where(Function(n) n.Match.Success).ToList()
+            If marks.Count > 0 Then
+                ' Paindejoone kandidaadid: abijooned (mitte sümbolite, mõõtude ega peidetud servade kihilt) ja kontuuri sisejooned.
+                Dim bendPool = MergeCollinear(sheet.AuxLines.Where(Function(l) Not AnnotationLayer.IsMatch(l.Layer)).ToList(), tolerance)
+                For Each item In candidates
+                    Dim found = BendsOf(item, marks.Select(Function(m) (m.Text, m.Match)).ToList(), bendPool.Concat(item.InnerLines.Where(Function(c) c.Kind = LaserCurveKind.Line)).ToList())
+                    If found.Count > 0 Then flatBends(item) = found
+                Next
+            End If
+            If flatBends.Count > 0 AndAlso Not nestLike Then
+                ' Ainult sama raami sees (mitu joonist ühel lehel: teise raami detailid jäävad alles).
+                Dim frameOf = Function(l As LaserLoop) As LaserLoop
+                                  Dim p = l.Parent
+                                  While p IsNot Nothing AndAlso Not p.IsContainer
+                                      p = p.Parent
+                                  End While
+                                  Return p
+                              End Function
+                Dim flatFrames = flatBends.Keys.Select(Function(l) frameOf(l)).ToList()
+                For Each item In candidates.ToList()
+                    If flatBends.ContainsKey(item) OrElse labelled(item) Then Continue For
+                    Dim frame = frameOf(item)
+                    If Not flatFrames.Any(Function(f) f Is frame) Then Continue For
+                    drawing.Ignore("vaade (joonisel on lahtilaotus)", item)
+                    candidates.Remove(item)
+                Next
+            End If
             ' Painutatud detaili profiil: õhuke, ilma avadeta, samakeskse kaarepaariga (sise- ja välisraadius) – ka mõõtmeteta.
             Dim bent = False
             For Each item In candidates.ToList()
-                If IsBendProfile(item, holesOf(item).Count, tolerance) Then
+                If Not flatBends.ContainsKey(item) AndAlso IsBendProfile(item, holesOf(item).Count, tolerance) Then
                     bent = True
                     drawing.Ignore("painutatud profiili vaade", item)
                     candidates.Remove(item)
@@ -518,7 +698,7 @@ Namespace Laser
                     drawing.Ignore("tabel/tekstiplokk", item)
                     Continue For
                 End If
-                If Not nestLike AndAlso Not relaxed AndAlso own.Count = 0 AndAlso Not labelled(item) Then
+                If Not nestLike AndAlso Not relaxed AndAlso own.Count = 0 AndAlso Not labelled(item) AndAlso Not flatBends.ContainsKey(item) Then
                     drawing.Ignore("mõõtmeteta kontuur", item)
                     If item.DirectTexts < 5 AndAlso Not (item.IsRectangle AndAlso Math.Max(item.Width, item.Height) / Math.Max(item.MeanWidth, 0.000001) >= 4) Then undimensioned.Add(item)
                     Continue For
@@ -671,6 +851,15 @@ Namespace Laser
                 If part.Thickness.HasValue AndAlso sideThickness.Count > 0 AndAlso part.ThicknessSource <> "külgvaade" AndAlso Not sideThickness.Any(Function(t) Math.Abs(t - part.Thickness.Value) < 0.05) Then
                     part.Raise(LaserStatus.Check, "Paksus tekstis " & Fmt(part.Thickness.Value) & " mm, külgvaates " & Fmt(sideThickness(0)) & " mm.")
                 End If
+                ' Tükitabel (PL-6 734x1234 | S235jrg2): rida, mille mõõdud klapivad detaili ümbrisega → paksus ja materjal.
+                Dim row = TableRow(sheet.Texts, part.Width, part.Height)
+                If row IsNot Nothing Then
+                    Dim rowThickness = ThicknessFrom(row)
+                    If Not part.Thickness.HasValue AndAlso rowThickness.HasValue Then part.Thickness = rowThickness : part.ThicknessSource = "tükitabel"
+                    Dim rowMaterial = MaterialText.Match(row)
+                    If part.Material = "" AndAlso rowMaterial.Success Then part.Material = rowMaterial.Value.ToUpperInvariant()
+                    part.Notes.Add("Tükitabel: " & row)
+                End If
                 If Not part.Thickness.HasValue Then part.Notes.Add("Paksust ei leitud.")
                 ' Mõõtkava kontroll.
                 Dim label = NearestLabel(labels, item)
@@ -695,7 +884,7 @@ Namespace Laser
                         part.ScaleSource = "mõõte pole"
                 End Select
                 ' Suurusetekst (PL-6 734x1234, 6000x2000x3) kinnitab või lükkab ümber.
-                Dim sizeCheck = SizeFromText(ownText, part.Width, part.Height)
+                Dim sizeCheck = If(row IsNot Nothing, 1, SizeFromText(ownText, part.Width, part.Height))
                 If sizeCheck = 1 Then
                     part.ScaleSource &= If(part.ScaleSource = "", "", ", ") & "mõõdud tekstis klapivad"
                     If entry.Source <> "mõõdud" Then part.AgreeingDimensions += 1
@@ -724,16 +913,22 @@ Namespace Laser
                 If Not item.IsRectangle AndAlso part.HoleCount = 0 AndAlso item.MeanWidth * entry.Factor <= 25 AndAlso Math.Max(item.Width, item.Height) / Math.Max(item.MeanWidth, 0.000001) >= 6 Then
                     part.Raise(LaserStatus.Check, "Õhuke profiil (" & Fmt(item.MeanWidth * entry.Factor) & " mm) – painutatud detaili vaade, mitte lahtilaotus?")
                 End If
-                If item.InnerEdges > 0 Then
+                Dim isFlat = flatBends.ContainsKey(item)
+                If isFlat Then
+                    part.IsFlatPattern = True
+                    part.SourceBends.AddRange(flatBends(item))
+                    part.Notes.Add("Lahtilaotus: " & part.SourceBends.Count.ToString(CultureInfo.InvariantCulture) & " painet (" & String.Join(", ", part.SourceBends.Select(Function(b) b.Text)) & "); paindejooni ei lõigata.")
+                End If
+                If item.InnerEdges > 0 AndAlso Not isFlat Then
                     If hasFlatLabel AndAlso item.InnerEdges <= 40 AndAlso item.InnerLines.All(Function(c) c.Kind = LaserCurveKind.Line) Then
                         part.Notes.Add("Lahtilaotus: kontuuri sees " & item.InnerEdges.ToString(CultureInfo.InvariantCulture) & " joont (painde jooned, ei lõigata).")
                     Else
                         part.Raise(LaserStatus.Check, "Kontuuri sees on " & item.InnerEdges.ToString(CultureInfo.InvariantCulture) & " joont (painde-/faasijooned?) – kas see on lahtilaotus?")
                     End If
                 End If
-                If bent AndAlso Not hasFlatLabel Then part.Raise(LaserStatus.Check, "Painutatud detail – vaade ei pruugi olla lahtilaotus.")
-                If aligned.Contains(item) Then part.Raise(LaserStatus.Check, "Joonisel mitu vaadet samast detailist (3D või painutatud?) – vali õige vaade.")
-                If Not nestLike AndAlso Math.Abs(entry.Factor - mainFactor) > 0.000001 Then part.Raise(LaserStatus.Check, "Vaade teises mõõtkavas (" & ScaleName(entry.Factor) & ", lehel " & ScaleName(mainFactor) & ") – detailvaade?")
+                If bent AndAlso Not hasFlatLabel AndAlso Not isFlat Then part.Raise(LaserStatus.Check, "Painutatud detail – vaade ei pruugi olla lahtilaotus.")
+                If aligned.Contains(item) AndAlso Not isFlat Then part.Raise(LaserStatus.Check, "Joonisel mitu vaadet samast detailist (3D või painutatud?) – vali õige vaade.")
+                If Not nestLike AndAlso Not isFlat AndAlso flatBends.Count = 0 AndAlso Math.Abs(entry.Factor - mainFactor) > 0.000001 Then part.Raise(LaserStatus.Check, "Vaade teises mõõtkavas (" & ScaleName(entry.Factor) & ", lehel " & ScaleName(mainFactor) & ") – detailvaade?")
                 If tube Then
                     part.Raise(LaserStatus.Rejected, "Toru (rõngas + külgvaade) – ei ole laseriplaat.")
                 ElseIf tubeHit.Success AndAlso unique.Count <= 3 Then
@@ -763,7 +958,7 @@ Namespace Laser
             End If
             ' Lehe tasemel kahtlus (mitu vaadet, painutus) kehtib kõigile selle lehe detailidele (v.a nest).
             If Not nestLike AndAlso aligned.Count > 0 Then
-                For Each part In result
+                For Each part In result.Where(Function(p) Not p.IsFlatPattern AndAlso flatBends.Count = 0)
                     part.Raise(LaserStatus.Check, "Joonisel mitu vaadet samast detailist (3D või painutatud?) – vali õige vaade.")
                 Next
             End If

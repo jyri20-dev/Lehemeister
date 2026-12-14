@@ -96,6 +96,8 @@ Friend Module LaserPrepRegression
             Dim tabRead = DxfDocument.Load(tabFile).Entities.Polylines2D.Single()
             Expect(tabRead.Vertexes.Any(Function(v) Math.Abs(Math.Abs(v.Bulge) - 1) < 0.000001), "kaar kirjutatakse kaarena (bulge 1)")
 
+            FlatPatternSheet(root)
+
             ' Partii: OK detail sihtkausta 1:1, kahtlane alamkausta, sama fail üks kord, aruanne.
             Dim input = Directory.CreateDirectory(Path.Combine(root, "sisend")).FullName
             File.Copy(Path.Combine(root, "plaat.dxf"), Path.Combine(input, "A.dxf"))
@@ -113,9 +115,52 @@ Friend Module LaserPrepRegression
             Expect(reread.Entities.Circles.Count() = 2 AndAlso reread.Entities.Circles.All(Function(c) Math.Abs(c.Radius - 10) < 0.001), "avad Ø20 mm (Ø10 joonisel 1:2)")
             Expect(Path.GetFileName(written) = "A_5mm_200x100.dxf", "failinimi nimi_paksus_LxK: " & Path.GetFileName(written))
             Expect(File.Exists(Path.Combine(output, LaserPrep.ReportName)), "aruanne kirjutatud")
-            Console.WriteLine("PASS: laseri ettevalmistus — mõõtkava 1:2 lahti võetud mõõtudest, 1:1 DXF (200 x 100, avad Ø20), raam/tiitel/külgvaade kõrvale, paksus ja materjal tekstist, klappimatu mõõt ja mõõtudeta joonis → Kontrolli, painutatud profiil, kaare suund, korduv fail üks kord, aruanne.")
+            Console.WriteLine("PASS: laseri ettevalmistus — mõõtkava 1:2 lahti võetud mõõtudest, 1:1 DXF (200 x 100, avad Ø20), raam/tiitel/külgvaade kõrvale, paksus ja materjal tekstist, klappimatu mõõt ja mõõtudeta joonis → Kontrolli, painutatud profiil, kaare suund, painutatud detaili joonis (ainult lahtilaotus, ka Painutuses), korduv fail üks kord, aruanne.")
         Finally
             Directory.Delete(root, True)
         End Try
+    End Sub
+    ' Painutatud detaili joonis: lahtilaotus 1:2 (100 x 50 joonisel = 200 x 100 mm) paindejoonega (kriipsjoon, kiht "Bend Centerline")
+    ' ja märkega "UP 90° R9", kõrval sama detaili külgvaade (L-profiil) ja pealtvaade 1:1, tükitabelis "PL-6 200x100 | S235JR".
+    ' Laserile tuleb ainult lahtilaotus (1:2, paksus 6), Painutus loeb sama vaate ja painde.
+    Private Sub FlatPatternSheet(root As String)
+        Dim document As New DxfDocument()
+        Dim bendLayer As New netDxf.Tables.Layer("Bend Centerline (ISO)")
+        document.Layers.Add(bendLayer)
+        AddRectangle(document, 50, 100, 100, 50)
+        document.Entities.Add(New Circle(New Vector2(60, 110), 2.5))
+        document.Entities.Add(New Line(New Vector2(50, 135), New Vector2(150, 135)) With {.Layer = bendLayer, .Linetype = netDxf.Tables.Linetype.Dashed})
+        AddText(document, "UP 90° R9", 100, 138)
+        document.Entities.Add(New Line(New Vector2(50, 90), New Vector2(150, 90)))
+        AddText(document, "200", 100, 92.5)
+        document.Entities.Add(New Line(New Vector2(40, 100), New Vector2(40, 150)))
+        AddText(document, "100", 37.5, 125, 90)
+        ' Pealtvaade 1:1 (painutatud detail ülevalt: 200 x 70) ja külgvaade (L 70 / 30, paksus 6) – mõõtudega, aga mitte lahtilaotus.
+        AddRectangle(document, 200, 100, 200, 70)
+        document.Entities.Add(New Line(New Vector2(200, 90), New Vector2(400, 90)))
+        AddText(document, "200", 300, 92.5)
+        document.Entities.Add(New Polyline2D({New Polyline2DVertex(450, 100), New Polyline2DVertex(520, 100), New Polyline2DVertex(520, 106), New Polyline2DVertex(456, 106),
+            New Polyline2DVertex(456, 130), New Polyline2DVertex(450, 130)}, True))
+        document.Entities.Add(New Line(New Vector2(450, 90), New Vector2(520, 90)))
+        AddText(document, "70", 485, 92.5)
+        AddText(document, "PL-6 200x100", 300, 20)
+        AddText(document, "S235JR", 360, 20)
+        Dim sample = Path.Combine(root, "painutatud-leht.dxf")
+        document.Save(sample)
+
+        Dim result = LaserPrep.Analyze(sample)
+        Expect(result.Parts.Count = 1, "painutatud detaili joonis: ainult lahtilaotus, leiti " & result.Parts.Count)
+        Dim flat = result.Parts(0)
+        Expect(flat.IsFlatPattern AndAlso flat.SourceBends.Count = 1 AndAlso flat.SourceBends(0).Up AndAlso Math.Abs(flat.SourceBends(0).Radius - 9) < 0.001, "lahtilaotus ja paine UP 90° R9")
+        Expect(Math.Abs(flat.Factor - 2) < 0.000001 AndAlso Math.Abs(flat.Width - 200) < 0.001 AndAlso Math.Abs(flat.Height - 100) < 0.001, "lahtilaotus 1:2 → 200 x 100 mm")
+        Expect(flat.Thickness.HasValue AndAlso Math.Abs(flat.Thickness.Value - 6) < 0.001 AndAlso flat.Material = "S235JR", "paksus 6 ja materjal tükitabelist")
+        Expect(flat.Status = LaserStatus.Ok, "lahtilaotus on OK: " & String.Join(" / ", flat.Notes))
+        Expect(result.Ignored.ContainsKey("vaade (joonisel on lahtilaotus)"), "teised vaated kõrvale")
+        Dim bend = flat.SourceBends(0)
+        Expect(Math.Abs((bend.Y1 - flat.SourceBounds.MinY) * flat.Factor - 70) < 0.001 AndAlso Math.Abs(Math.Abs(bend.X2 - bend.X1) * flat.Factor - 200) < 0.001, "paindejoon 70 mm alt, üle kogu laiuse")
+
+        Dim sheet = DxfSorter.Bending.DrawingSheetBends.Read(sample)
+        Expect(sheet.Blank IsNot Nothing AndAlso Math.Abs(sheet.Scale - 2) < 0.000001 AndAlso sheet.Marks.Count = 1, "Painutus: sama vaade mõõtkavas 1:2 ja üks paine – " & String.Join(" / ", sheet.Notes))
+        Expect(sheet.Marks(0).Up AndAlso Math.Abs(sheet.Marks(0).Length - 200) < 0.01, "Painutus: paine UP, pikkus 200 mm")
     End Sub
 End Module

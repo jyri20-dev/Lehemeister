@@ -84,7 +84,7 @@ Namespace Bending
                 document = LoadWithTexts(fileName)
             Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is NotSupportedException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException
                 result.Notes.Add("Joonist ei saanud tekstidega lugeda: " & ex.Message)
-                Return result
+                Return If(FromMeasuredView(fileName, Nothing, result), result)
             End Try
             If document Is Nothing Then
                 result.Notes.Add("Joonis on tühi.")
@@ -103,7 +103,7 @@ Namespace Bending
                              notes.Count.ToString(CultureInfo.InvariantCulture) & " paindemärget (" & String.Join("; ", notes.Select(Function(n) n.Text)) & ").")
             If notes.Count = 0 Then
                 result.Notes.Add("Joonise tekstides ei ole märkeid kujul DOWN/UP 89° R 12.")
-                Return result
+                Return If(FromMeasuredView(fileName, document, result), result)
             End If
 
             ' Paindejooned: katkendjoonega sirged (CAD võib need anda kriipsudena, need liidetakse) või pidevjoonega sirged
@@ -122,7 +122,7 @@ Namespace Bending
             If view Is Nothing Then view = FindView(pieces, New List(Of DrawSegment), notes.Select(Function(n) New Vector2(n.X, n.Y)).ToList())
             If view Is Nothing Then
                 result.Notes.Add("Paindemärkmeid ümbritsevat suletud kontuuri (lahtilaotuse vaadet) ei leitud.")
-                Return result
+                Return If(FromMeasuredView(fileName, document, result), result)
             End If
 
             ' 2. ring: paindejoon on vaate sees, ei ole vaate serv ja katab suurema osa vaatest (ava keskmärgi rist ei kata).
@@ -138,7 +138,7 @@ Namespace Bending
             End If
             If chosen.Count = 0 Then
                 result.Notes.Add("Märkmete kõrval ei leitud paindejooni (joont märkega paralleelselt üle lahtilaotuse).")
-                Return result
+                Return If(FromMeasuredView(fileName, document, result), result)
             End If
             If chosen.Count < notes.Count Then result.Notes.Add("Paindemärkeid " & notes.Count.ToString(CultureInfo.InvariantCulture) & ", paindejooni leiti " & chosen.Count.ToString(CultureInfo.InvariantCulture) & ".")
 
@@ -152,7 +152,13 @@ Namespace Bending
             ' Mõõtkava: joonise laotusmõõt (tükiloend) kontrollib; muidu joonise mõõtkava; muidu 1:1.
             Dim length As Double, width As Double, angle As Double
             FlatBlank.MinimalRectangle(outerPolygon, length, width, angle)
-            result.Scale = ChooseScale(result.Facts, length, result.Notes)
+            Dim scaleChecked As Boolean
+            result.Scale = ChooseScale(result.Facts, length, result.Notes, scaleChecked)
+            ' Mõõtkava ainult eeldatud (lehe silt või 1:1): joonise mõõdud otsustavad, kui need näitavad teist mõõtkava.
+            If Not scaleChecked Then
+                Dim measured = FromMeasuredView(fileName, document, result)
+                If measured IsNot Nothing AndAlso Math.Abs(measured.Scale - result.Scale) > 0.000001 Then Return measured
+            End If
 
             Dim s = result.Scale
             Dim holes As New List(Of FlatBlank.Hole)
@@ -177,6 +183,69 @@ Namespace Bending
             Next
             result.Notes.Add("Lahtilaotuse vaade joonisel " & Fmt(length) & " × " & Fmt(width) & " → mõõtkavaga 1:" & Fmt(s) & " " & result.Blank.Describe())
             Return result
+        End Function
+
+        ''' <summary>Lahtilaotus samamoodi nagu „Laserile“ (Laser.LaserPrep): vaade, mille juures on paindemärked, mõõtkava joonise mõõtudest
+        ''' (DIMENSION või mõõdujoon + arv), paindejooned märgete kõrvalt, paksus ja materjal tükitabelist. Nothing, kui ei leitud
+        ''' või mõõtkava ei ole mõõtudega kinnitatud. Teated lisatakse previous.Notes-i.</summary>
+        Private Shared Function FromMeasuredView(fileName As String, document As DxfDocument, previous As DrawingSheetBends) As DrawingSheetBends
+            Dim part As Laser.LaserPart
+            Try
+                part = Laser.LaserPrep.FlatPatternOf(fileName)
+            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is NotSupportedException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException
+                previous.Notes.Add("Mõõtude järgi lahtilaotust ei leitud: " & ex.Message)
+                Return Nothing
+            End Try
+            If part Is Nothing Then
+                previous.Notes.Add("Mõõtude järgi: lahtilaotuse vaadet (paindemärked + paindejooned) ei leitud.")
+                Return Nothing
+            End If
+            If part.AgreeingDimensions = 0 Then
+                previous.Notes.Add("Mõõtude järgi leitud lahtilaotuse mõõtkava ei ole joonise mõõtudega kinnitatud: ei kasuta.")
+                Return Nothing
+            End If
+            Dim s = part.Factor
+            Dim result As New DrawingSheetBends With {.SourceFile = fileName, .Scale = s, .Facts = If(previous.Facts, DrawingFacts.FromText(""))}
+            result.Notes.AddRange(previous.Notes)
+            If Double.IsNaN(result.Facts.Thickness) AndAlso part.Thickness.HasValue Then result.Facts.Thickness = part.Thickness.Value
+            If String.IsNullOrEmpty(result.Facts.MaterialToken) AndAlso part.Material <> "" Then result.Facts.MaterialToken = part.Material
+            Dim outer = Simplify(part.OutlineCurves.Select(Function(c) ToSegment(c, s)).ToList())
+            Dim holes As New List(Of FlatBlank.Hole)
+            Dim cutouts As New List(Of List(Of DrawSegment))
+            For Each hole In part.HoleCurves
+                If hole.Count = 1 AndAlso hole(0).Kind = Laser.LaserCurveKind.Circle Then
+                    holes.Add(New FlatBlank.Hole With {.X = hole(0).CX * s, .Y = hole(0).CY * s, .Diameter = 2 * hole(0).Radius * s})
+                Else
+                    cutouts.Add(Simplify(hole.Select(Function(c) ToSegment(c, s)).ToList()))
+                End If
+            Next
+            result.Blank = FlatBlank.FromChain(outer, holes, cutouts.Count, document, cutouts)
+            For Each bend In part.SourceBends
+                Dim mark As New DrawingBendMark With {.X1 = bend.X1 * s, .Y1 = bend.Y1 * s, .X2 = bend.X2 * s, .Y2 = bend.Y2 * s,
+                                                      .Angle = bend.Angle, .Up = bend.Up, .Radius = bend.Radius,
+                                                      .Length = Math.Sqrt((bend.X2 - bend.X1) ^ 2 + (bend.Y2 - bend.Y1) ^ 2) * s}
+                DrawingBendCheck.ClipToContour(mark, result.Blank.Contour, ownStretch:=True)
+                result.Marks.Add(mark)
+            Next
+            result.Notes.Add("Lahtilaotus joonise mõõtude järgi (nagu Laserile): mõõtkava " & part.ScaleText & " (" & part.ScaleSource & "), " &
+                             result.Marks.Count.ToString(CultureInfo.InvariantCulture) & " painet, " & result.Blank.Describe() &
+                             If(part.Thickness.HasValue, ", paksus " & Fmt(part.Thickness.Value) & " mm (" & part.ThicknessSource & ")", "") & ".")
+            Return result
+        End Function
+
+        ''' <summary>Laseri kõver joonise koordinaatides → DrawSegment millimeetrites (kaar alati vastupäeva A0 → A1; päripäeva kaarel otspunktid vahetuses = Flipped).</summary>
+        Private Shared Function ToSegment(curve As Laser.LaserCurve, s As Double) As DrawSegment
+            Select Case curve.Kind
+                Case Laser.LaserCurveKind.Line
+                    Return DrawSegment.Line(curve.X1 * s, curve.Y1 * s, curve.X2 * s, curve.Y2 * s)
+                Case Laser.LaserCurveKind.Circle
+                    Return DrawSegment.Arc(curve.CX * s, curve.CY * s, curve.Radius * s, 0, 2 * Math.PI)
+                Case Else
+                    Dim a0 = Math.Atan2(curve.Y1 - curve.CY, curve.X1 - curve.CX), a1 = Math.Atan2(curve.Y2 - curve.CY, curve.X2 - curve.CX)
+                    If curve.Ccw Then Return DrawSegment.Arc(curve.CX * s, curve.CY * s, curve.Radius * s, a0, a1)
+                    Return New DrawSegment With {.IsArc = True, .CX = curve.CX * s, .CY = curve.CY * s, .R = curve.Radius * s, .A0 = a1, .A1 = a0,
+                        .X1 = curve.X1 * s, .Y1 = curve.Y1 * s, .X2 = curve.X2 * s, .Y2 = curve.Y2 * s}
+            End Select
         End Function
 
         Private Class View
@@ -237,7 +306,8 @@ Namespace Bending
             Return (near(a.X1, a.Y1, b.X1, b.Y1) AndAlso near(a.X2, a.Y2, b.X2, b.Y2)) OrElse (near(a.X1, a.Y1, b.X2, b.Y2) AndAlso near(a.X2, a.Y2, b.X1, b.Y1))
         End Function
 
-        Private Shared Function ChooseScale(facts As DrawingFacts, sheetLength As Double, notes As List(Of String)) As Double
+        Private Shared Function ChooseScale(facts As DrawingFacts, sheetLength As Double, notes As List(Of String), ByRef checked As Boolean) As Double
+            checked = False
             Dim drawingScale = If(facts IsNot Nothing AndAlso Double.IsFinite(facts.DrawingScale) AndAlso facts.DrawingScale > 0, facts.DrawingScale, Double.NaN)
             Dim flatLength = If(facts IsNot Nothing AndAlso Double.IsFinite(facts.FlatLength) AndAlso facts.FlatLength > 0, facts.FlatLength, Double.NaN)
             If sheetLength > 0 AndAlso Not Double.IsNaN(flatLength) Then
@@ -249,6 +319,7 @@ Namespace Bending
                         If Not Double.IsNaN(drawingScale) AndAlso Math.Abs(candidate - drawingScale) > 0.0001 Then
                             notes.Add("Laotuse vaate mõõtkava 1:" & Fmt(candidate) & " (lehe mõõtkava 1:" & Fmt(drawingScale) & "), kontrollitud laotusmõõduga " & Fmt(flatLength) & " mm.")
                         End If
+                        checked = True
                         Return candidate
                     End If
                 Next

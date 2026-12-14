@@ -166,6 +166,8 @@ Namespace Laser
         Public ReadOnly Property Dimensions As New List(Of LaserDimension)
         ' Kõrvale jäetud objektid liigi kaupa (mõõdud, viited, viirutused, abijooned …).
         Public ReadOnly Property Skipped As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
+        ' Telje-/kriipsjoontega sirged (lõikesse ei lähe): lahtilaotuse paindejoonte otsimiseks.
+        Public ReadOnly Property AuxLines As New List(Of LaserCurve)
         ' Kõrgusega (Z) erinevad objektid: 3D-vaade või mudel, mitte tasapinnaline joonis.
         Public Property NonPlanar As Integer
         Public Property Units As String = ""
@@ -174,7 +176,7 @@ Namespace Laser
     Public Module LaserReader
         ' Telje-, peidetud ja kriipsjooned ei ole lõikejooned (sümmeetriateljed, varjatud servad, painde jooned).
         Private ReadOnly SkippedLineTypes As String() = {"CENTER", "HIDDEN", "PHANTOM", "DASH", "DOT", "DIVIDE", "BORDER", "ACAD_ISO02", "ACAD_ISO03", "ACAD_ISO04",
-            "ACAD_ISO05", "ACAD_ISO06", "ACAD_ISO07", "ACAD_ISO08", "ACAD_ISO09", "ACAD_ISO10", "ACAD_ISO11", "ACAD_ISO12", "ACAD_ISO13", "ACAD_ISO14", "ACAD_ISO15", "SW_", "MITTE", "KESK"}
+            "ACAD_ISO05", "ACAD_ISO06", "ACAD_ISO07", "ACAD_ISO08", "ACAD_ISO09", "ACAD_ISO10", "ACAD_ISO11", "ACAD_ISO12", "ACAD_ISO13", "ACAD_ISO14", "ACAD_ISO15", "SW_", "MITTE", "KESK", "CHAIN"}
         Private Const MaxDepth As Integer = 12
 
         Private Function Identity() As Transform
@@ -220,7 +222,11 @@ Namespace Laser
             End Try
         End Function
 
+        ' Kihid, mis ei ole lõikejooned (Inventori/SolidWorksi ISO kihid, oma BEND-kiht): painde-/keskjooned, peidetud servad, sümbolid, mõõdud.
+        Private ReadOnly NonCutLayer As New System.Text.RegularExpressions.Regex("(?i)(bend|center|centre|hidden|symbol|dimension|annotation|hatch|painde|kesk|mõõt)", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+
         Private Function IsCutLineType(entity As ACadSharp.Entities.Entity) As Boolean
+            If entity.Layer IsNot Nothing AndAlso NonCutLayer.IsMatch(entity.Layer.Name) Then Return False
             Dim name = LineTypeName(entity).ToUpperInvariant()
             If name = "" OrElse name = "CONTINUOUS" OrElse name = "BYLAYER" OrElse name = "BYBLOCK" Then Return True
             Return Not SkippedLineTypes.Any(Function(prefix) name.StartsWith(prefix, StringComparison.Ordinal) OrElse name.Contains(prefix))
@@ -347,6 +353,35 @@ Namespace Laser
             Next
         End Sub
 
+        ' Splaini punktid ühel ringjoonel (kõrvalekalle alla 0,01 ühiku): üks kaar. True, kui lisati.
+        Private Function AddSplineArc(sheet As LaserSheet, vertices As List(Of XYZ), t As Transform, layer As String) As Boolean
+            If vertices.Count < 5 Then Return False
+            Dim points = vertices.Select(Function(v) t.ApplyTransform(v)).ToList()
+            If points.Any(Function(p) Math.Abs(p.Z - points(0).Z) > 0.01) Then Return False
+            Dim a = points(0), m = points(points.Count \ 2), b = points(points.Count - 1)
+            If Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) < 0.000001 Then Return False
+            Dim arc = LaserCurve.ArcThrough(a.X, a.Y, m.X, m.Y, b.X, b.Y)
+            If arc Is Nothing OrElse arc.Radius > 100000 Then Return False
+            Dim limit = Math.Max(0.002, Math.Min(0.01, arc.Radius * 0.0005))
+            If points.Any(Function(p) Math.Abs(Math.Sqrt((p.X - arc.CX) ^ 2 + (p.Y - arc.CY) ^ 2) - arc.Radius) > limit) Then Return False
+            ' Punktid peavad olema kaare enda peal (mitte täiendkaarel).
+            Dim sweep = arc.Sweep()
+            Dim a1 = Math.Atan2(a.Y - arc.CY, a.X - arc.CX)
+            For Each p In points
+                Dim d = Math.Atan2(p.Y - arc.CY, p.X - arc.CX) - a1
+                If sweep > 0 Then
+                    While d < -0.000001 : d += 2 * Math.PI : End While
+                    If d > sweep + 0.001 Then Return False
+                Else
+                    While d > 0.000001 : d -= 2 * Math.PI : End While
+                    If d < sweep - 0.001 Then Return False
+                End If
+            Next
+            arc.Layer = layer
+            sheet.Curves.Add(arc)
+            Return True
+        End Function
+
         Private Sub AddPoints(sheet As LaserSheet, points As IEnumerable(Of XYZ), closed As Boolean, t As Transform, layer As String)
             Dim list = points.ToList()
             If list.Count < 2 Then Return
@@ -378,6 +413,21 @@ Namespace Laser
             If Hidden(entity) Then Return
             If Not IsCutLineType(entity) Then
                 Skip(sheet, "abijoon (" & LineTypeName(entity) & ")")
+                ' Paindejoon on tavaliselt kriips-/punktiirjoon: sirged jäetakse alles (ainult otsimiseks).
+                If TypeOf entity Is Line Then
+                    Dim line = DirectCast(entity, Line)
+                    Dim p = t.ApplyTransform(line.StartPoint), q = t.ApplyTransform(line.EndPoint)
+                    If Math.Abs(p.X - q.X) + Math.Abs(p.Y - q.Y) > 0.000001 Then sheet.AuxLines.Add(New LaserCurve With {.Kind = LaserCurveKind.Line, .X1 = p.X, .Y1 = p.Y, .X2 = q.X, .Y2 = q.Y, .Layer = layerName})
+                ElseIf TypeOf entity Is LwPolyline Then
+                    Dim poly = DirectCast(entity, LwPolyline)
+                    Dim vertices = poly.Vertices.ToList()
+                    For i = 0 To vertices.Count - 2
+                        If Math.Abs(vertices(i).Bulge) > 0.000000001 Then Continue For
+                        Dim p = t.ApplyTransform(OcsToWcs(New XYZ(vertices(i).Location.X, vertices(i).Location.Y, poly.Elevation), poly.Normal))
+                        Dim q = t.ApplyTransform(OcsToWcs(New XYZ(vertices(i + 1).Location.X, vertices(i + 1).Location.Y, poly.Elevation), poly.Normal))
+                        sheet.AuxLines.Add(New LaserCurve With {.Kind = LaserCurveKind.Line, .X1 = p.X, .Y1 = p.Y, .X2 = q.X, .Y2 = q.Y, .Layer = layerName})
+                    Next
+                End If
                 Return
             End If
             Select Case True
@@ -405,7 +455,8 @@ Namespace Laser
                     Dim spline = DirectCast(entity, Spline)
                     Dim vertices As List(Of XYZ) = Nothing
                     If spline.TryPolygonalVertexes(256, vertices) AndAlso vertices IsNot Nothing Then
-                        AddPoints(sheet, vertices, False, t, layerName)
+                        ' Kaarekujuline splain (CAD-i eksport) kaareks: puhtam lõikefail ja sama kontuur mis Painutuse lugejal.
+                        If Not AddSplineArc(sheet, vertices, t, layerName) Then AddPoints(sheet, vertices, False, t, layerName)
                     Else
                         Skip(sheet, "SPLINE (ei saanud lugeda)")
                     End If

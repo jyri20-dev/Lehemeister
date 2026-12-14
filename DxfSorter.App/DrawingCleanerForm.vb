@@ -104,7 +104,7 @@ Public Class DrawingCleanerForm
                                                If destination.Text = "" OrElse Not Directory.Exists(destination.Text) Then Return
                                                Try
                                                    Process.Start(New ProcessStartInfo(destination.Text) With {.UseShellExecute = True})
-                                               Catch ex As Exception When TypeOf ex Is ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
+                                               Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
                                                    ShowFailure("Kausta avamine", ex)
                                                End Try
                                            End Sub

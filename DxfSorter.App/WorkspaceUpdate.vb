@@ -100,7 +100,7 @@ Friend NotInheritable Class WorkspaceUpdate
             progress = New UpdateProgressForm("Paigaldan Lehemeistri uuendust…" & Environment.NewLine & "Programm avaneb kohe uuesti.")
             progress.Show()
             Application.DoEvents()
-        Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ComponentModel.Win32Exception
+        Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is System.ComponentModel.Win32Exception
             progress = Nothing
         End Try
         Try

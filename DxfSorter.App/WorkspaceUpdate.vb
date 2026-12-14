@@ -1,4 +1,5 @@
 Imports System.Diagnostics
+Imports System.Drawing
 Imports System.IO
 Imports System.Text.Json
 Imports System.Windows.Forms
@@ -92,9 +93,20 @@ Friend NotInheritable Class WorkspaceUpdate
             Not String.Equals(Path.GetFileName(Environment.ProcessPath), HelperName, StringComparison.OrdinalIgnoreCase) Then Return
         Dim installation = args(2)
         Dim executable = Path.Combine(installation, SharedRelease.ExecutableName)
+        ' Näha, et uuendus käib (vana programm on suletud, uus avaneb kohe).
+        Dim progress As UpdateProgressForm = Nothing
+        Try
+            Application.EnableVisualStyles()
+            progress = New UpdateProgressForm("Paigaldan Lehemeistri uuendust…" & Environment.NewLine & "Programm avaneb kohe uuesti.")
+            progress.Show()
+            Application.DoEvents()
+        Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ComponentModel.Win32Exception
+            progress = Nothing
+        End Try
         Try
             If Not WaitForExit(args(1), 30000) Then Throw New IOException("Sulge Lehemeistri teised aknad ja proovi uuesti.")
             Dim release = SharedRelease.Read(Path.Combine(folder, SharedRelease.ManifestName))
+            progress?.SetMessage("Paigaldan Lehemeister " & release.Version & "…" & Environment.NewLine & "Programm avaneb kohe uuesti.")
             ' Kaks korraga käivitatud uuendajat ei tohi sama installatsiooni muuta.
             Dim lockPath = Path.Combine(installation, ".lehemeister-update.lock")
             Using installationLock As New FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose)
@@ -103,9 +115,12 @@ Friend NotInheritable Class WorkspaceUpdate
                 If release.IsNewerThan(installed) Then SharedRelease.Apply(installation, Path.Combine(folder, PayloadName), release.Files)
             End Using
         Catch ex As Exception
+            progress?.Close()
+            progress = Nothing
             MessageBox.Show("Lehemeistri uuendamine ebaõnnestus." & Environment.NewLine & ex.Message,
                             "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
+        progress?.Close()
         Try
             Dim restart As New ProcessStartInfo(executable) With {.UseShellExecute = False, .WorkingDirectory = installation}
             restart.ArgumentList.Add(RestartSwitch)
@@ -148,5 +163,36 @@ Friend NotInheritable Class WorkspaceUpdate
         Catch ex As IOException
         Catch ex As UnauthorizedAccessException
         End Try
+    End Sub
+End Class
+
+''' <summary>Väike aken uuendamise ajaks (allalaadimine ja paigaldus), et oleks näha, et programm uueneb.</summary>
+Friend NotInheritable Class UpdateProgressForm
+    Inherits Form
+
+    Private ReadOnly messageLabel As New Label With {.AutoSize = False, .Dock = DockStyle.Top, .Height = 52, .TextAlign = ContentAlignment.MiddleLeft,
+        .Font = New Font("Segoe UI", 10)}
+    Private ReadOnly bar As New ProgressBar With {.Dock = DockStyle.Top, .Height = 16, .Style = ProgressBarStyle.Marquee, .MarqueeAnimationSpeed = 30}
+
+    Public Sub New(caption As String)
+        Text = "Lehemeister · Uuendamine"
+        FormBorderStyle = FormBorderStyle.FixedDialog
+        ControlBox = False
+        MaximizeBox = False
+        MinimizeBox = False
+        ShowInTaskbar = True
+        TopMost = True
+        StartPosition = FormStartPosition.CenterScreen
+        ClientSize = New Size(440, 100)
+        Padding = New Padding(18, 10, 18, 14)
+        ' Viimasena lisatud Top-kontroll paigutub kõige ülemiseks: kõigepealt riba, siis tekst.
+        Controls.Add(bar)
+        Controls.Add(messageLabel)
+        messageLabel.Text = caption
+    End Sub
+
+    Public Sub SetMessage(caption As String)
+        messageLabel.Text = caption
+        Refresh()
     End Sub
 End Class

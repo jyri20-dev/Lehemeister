@@ -77,6 +77,19 @@ Friend Module BendSimulationRegression
         Expect(scene.Contact.HasValue AndAlso scene.Faces.Any(Function(f) f.Kind = SceneKind.CrossWall AndAlso f.Hazard) AndAlso
                scene.Faces.Any(Function(f) f.Kind = SceneKind.Ram AndAlso f.Hazard) AndAlso scene.Labels.Any(Function(l) l.Hazard AndAlso l.Text.Contains("sein")),
                "3D-stseen peab näitama takistavat seina, tala ja kokkupuutepunkti")
+        ' Pilt sügavuspuhvriga (14.12.2026): õige suurus, kokkupuutepunkt pildil, takistus punane, detail sinine.
+        Dim image = PressSceneRaster.Render(scene, 320, 200, 54, 17, 1, 0, 0, False, 54, 17, 1, 12)
+        Dim reddish = image.Pixels.Count(Function(p) ((p >> 16) And 255) > 150 AndAlso ((p >> 8) And 255) < 110 AndAlso (p And 255) < 110)
+        Dim bluish = image.Pixels.Count(Function(p) (p And 255) > 120 AndAlso ((p >> 16) And 255) < 90)
+        Expect(image.Width = 320 AndAlso image.Pixels.Length = 320 * 200 AndAlso image.ContactX.HasValue AndAlso image.ContactX.Value > 0 AndAlso
+               image.ContactX.Value < 320 AndAlso image.ContactY.Value > 0 AndAlso image.ContactY.Value < 200 AndAlso reddish > 200 AndAlso bluish > 200,
+               $"3D-pilt: kokkupuude {image.ContactX} {image.ContactY}, punaseid {reddish}, siniseid {bluish}")
+        ' Nõgus tahk (L-kuju, 6 tippu) → 4 kolmnurka, pindala sama.
+        Dim ell = {New Vec3(0, 0, 0), New Vec3(4, 0, 0), New Vec3(4, 1, 0), New Vec3(1, 1, 0), New Vec3(1, 3, 0), New Vec3(0, 3, 0)}
+        Dim tris = PressSceneRaster.Triangulate(ell)
+        Dim triArea = Enumerable.Range(0, tris.Length \ 3).Sum(Function(t) Math.Abs((ell(tris(3 * t + 1)).X - ell(tris(3 * t)).X) * (ell(tris(3 * t + 2)).Y - ell(tris(3 * t)).Y) -
+            (ell(tris(3 * t + 1)).Y - ell(tris(3 * t)).Y) * (ell(tris(3 * t + 2)).X - ell(tris(3 * t)).X)) / 2)
+        Expect(tris.Length = 12 AndAlso Near(triArea, 6, 0.000001), "nõgusa tahu kolmnurgad: " & tris.Length.ToString() & " / " & triArea.ToString())
         Dim overview = PressScene3D.Build(frame, 170, 3100, Nothing, Nothing, True, punch, die)
         Expect(overview.Faces.Any(Function(f) f.Kind = SceneKind.Frame) AndAlso overview.Faces.Count > scene.Faces.Count, "pingi ülevaates on külgraamid")
         Dim stepLines = BendSimulation.TrayStepLines(sections(36), BendSimulation.FindTrayOrder(sections(36), toolSet, nominalWalls:=True).Steps(0))

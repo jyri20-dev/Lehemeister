@@ -30,9 +30,14 @@ Friend Class BendSimCanvas
     Private detailsCollapsed As Boolean
     Private captionBottom As Integer
 
+    ' Päise paneel pildi kohal (vaikimisi väljas: pilt peab olema puhas).
+    Public Property ShowCaption As Boolean
+    Private ReadOnly hints As New ToolTip With {.InitialDelay = 700, .AutoPopDelay = 8000}
+
     Public Sub New()
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw Or ControlStyles.Selectable, True)
         BackColor = Color.White
+        hints.SetToolTip(Me, "Lohista = pööra · parem nupp = nihuta · ratas = suum · topeltklõps = algvaade")
     End Sub
 
     ' frame = Nothing → näidatakse ainult teksti (nt miks simulatsiooni ei ole).
@@ -97,7 +102,10 @@ Friend Class BendSimCanvas
             detailsCollapsed = Not detailsCollapsed
             Invalidate()
         End If
+        Dim wasDragging = dragButton <> MouseButtons.None AndAlso dragDistance >= 4
         dragButton = MouseButtons.None
+        ' Lohistamise ajal joonistati kiirelt; nüüd silutud pilt.
+        If wasDragging Then Invalidate()
     End Sub
 
     Protected Overrides Sub OnMouseWheel(e As MouseEventArgs)
@@ -111,6 +119,11 @@ Friend Class BendSimCanvas
     Protected Overrides Sub OnMouseDoubleClick(e As MouseEventArgs)
         MyBase.OnMouseDoubleClick(e)
         If e.Y > captionBottom Then ResetCamera()
+    End Sub
+
+    Protected Overrides Sub Dispose(disposing As Boolean)
+        If disposing Then hints.Dispose()
+        MyBase.Dispose(disposing)
     End Sub
 
     Public Sub SetOutcome(status As BendCheckStatus)
@@ -133,17 +146,12 @@ Friend Class BendSimCanvas
             Return
         End If
         If sceneMode <> 2 AndAlso bendSpan > 0 Then
-            Dim hintHeight = Font.Height + 6
-            Dim scene = Rectangle.FromLTRB(18, pad + 10, Width - 18, Height - 12 - hintHeight)
+            ' Puhas pilt kogu vaate ulatuses: teksti pildil ei ole (juhis on kohtspikris, selgitused vaate all).
+            Dim scene = New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, Height - pad))
             If sceneModel Is Nothing Then
                 sceneModel = PressScene3D.Build(shownFrame, bendSpan, pressLength, upper, lower, sceneMode = 1, punchTitle, dieTitle)
             End If
-            Dim clip = g.Clip
-            g.SetClip(New Rectangle(0, pad, Width, Math.Max(1, Height - pad)))
-            PressScene.Draw(g, scene, sceneModel, camera, sceneMode = 1, Font)
-            g.Clip = clip
-            TextRenderer.DrawText(g, "Lohista = pööra · parem nupp = nihuta · ratas = suum · topeltklõps = algvaade · klõps päisel = peida/näita üksikasjad",
-                Font, New Point(10, Height - hintHeight), Color.Gray)
+            PressScene.Draw(g, scene, sceneModel, camera, sceneMode = 1, If(dragButton = MouseButtons.None, 2, 1))
             Return
         End If
         ' Vaateaken: detail, matriits ja templi alumine osa; tala ja laud ulatuvad vajadusel pildist välja.
@@ -200,6 +208,12 @@ Friend Class BendSimCanvas
     End Sub
 
     Private Function DrawCaption(g As Graphics) As Integer
+        ' 14.12.2026: simulatsiooni pildil teksti ei ole. Otsus (nt „Läheb vastu – ei saa painutada“) on vaate all,
+        ' üksikasjad arvutuse üksikasjades ja protokollis.
+        If Not ShowCaption Then
+            captionBottom = 0
+            Return 0
+        End If
         Dim state = If(outcome?.State, BendCheckState.NoInput)
         Dim failedFrame = shownFrame IsNot Nothing AndAlso (shownFrame.Collision OrElse shownFrame.FailureKind <> SimFailureKind.None)
         If Not failedFrame AndAlso String.IsNullOrEmpty(caption) AndAlso (outcome Is Nothing OrElse state = BendCheckState.NoInput) Then

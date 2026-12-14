@@ -1,4 +1,4 @@
-﻿Imports System.Drawing
+Imports System.Drawing
 Imports System.Globalization
 Imports System.IO
 Imports System.Windows.Forms
@@ -758,6 +758,8 @@ Partial Friend Class BendCheckForm
 
     Private Sub ShowStatus(status As BendCheckStatus)
         UpdateDetailsToggle()
+        Dim collision = CollisionVerdict(status)
+        If collision IsNot Nothing Then status = collision
         lastStatus = status
         simCanvas.SetOutcome(status)
         If status.State <> BendCheckState.Alternative Then availableAlternative = Nothing
@@ -780,10 +782,29 @@ Partial Friend Class BendCheckForm
                 summaryVerdict.ForeColor = Color.FromArgb(50, 76, 101)
                 summaryVerdict.BackColor = Color.FromArgb(232, 240, 248)
         End Select
+        If collision IsNot Nothing Then
+            ' Kokkupõrge: lihtne punane otsus, ka siis, kui pingi mõõt (tala laius) on eeldatud.
+            summaryVerdict.ForeColor = Color.FromArgb(153, 35, 44)
+            summaryVerdict.BackColor = Color.FromArgb(251, 229, 232)
+        End If
         summaryReason.ForeColor = If(status.State = BendCheckState.Blocked OrElse status.State = BendCheckState.Incomplete OrElse
                                     status.State = BendCheckState.Alternative, summaryVerdict.ForeColor, ForeColor)
         UpdatePressExport()
     End Sub
+
+    ' Simulatsioon leidis kokkupõrke: „Läheb vastu – ei saa painutada“ ja üks lühike rida põhjusega (14.12.2026).
+    ' Pingi või tööriista muu keeld (Blocked ilma simulatsioonita) ja teise tööriistapaari pakkumine jäävad nagu on.
+    Private Function CollisionVerdict(status As BendCheckStatus) As BendCheckStatus
+        If status Is Nothing OrElse simPlan Is Nothing OrElse simPlan.Feasible OrElse simPlan.Failures.Count = 0 Then Return Nothing
+        If status.State <> BendCheckState.Blocked AndAlso status.State <> BendCheckState.Incomplete Then Return Nothing
+        If status.State = BendCheckState.Blocked AndAlso simState <> SimulationState.Infeasible Then Return Nothing
+        Dim hit = simPlan.Failures.FirstOrDefault(Function(failure) failure.Kind = SimFailureKind.Collision)
+        If hit Is Nothing Then Return Nothing
+        Dim reason = hit.Text.Trim()
+        If hit.Assumed Then reason &= " Pingi mõõt on eeldatud – kontrolli pingis."
+        Return New BendCheckStatus With {.State = If(hit.Assumed, BendCheckState.Incomplete, BendCheckState.Blocked), .Icon = "✖",
+            .Title = "Läheb vastu – ei saa painutada", .Detail = reason}
+    End Function
 
     Private Sub OpenDataFolder()
         Try

@@ -334,8 +334,21 @@ Public Class MainForm
             AddHandler FormClosed, Sub(sender, e) updateTimer.Dispose()
             updateTimer.Start()
         End If
-        If checkNow Then Await CheckForUpdatesAsync(False, atStartup:=True)
+        If checkNow Then
+            Await CheckForUpdatesAsync(False, atStartup:=True)
+        Else
+            ShowUpdateNotice("Lehemeister uuendati versioonile " & WorkspaceUpdate.InstalledVersion.ToString(3) & ".")
+        End If
     End Function
+
+    ' Teade alumisel ribal (sama koht, kus probleemide teated).
+    Private Sub ShowUpdateNotice(message As String)
+        For Each strip In Controls.OfType(Of StatusStrip)()
+            For Each item In strip.Items.Find("DiagnosticNotice", False)
+                item.Text = message
+            Next
+        Next
+    End Sub
 
     ' atStartup: programmi avamisel uuendatakse ilma küsimata (tööd veel pole); kui töö on juba pooleli, küsitakse nagu hiljem.
     Friend Async Function CheckForUpdatesAsync(manual As Boolean, Optional atStartup As Boolean = False) As Task
@@ -345,10 +358,13 @@ Public Class MainForm
         End If
         checkingUpdate = True
         Dim update As WorkspaceUpdate = Nothing
+        Dim progress As UpdateProgressForm = Nothing
         Try
+            If atStartup OrElse manual Then ShowUpdateNotice("Kontrollin uuendusi…")
             Dim found = Await Task.Run(AddressOf WorkspaceUpdate.Find)
             If IsDisposed OrElse Disposing Then Return
             If found.Release Is Nothing Then
+                If atStartup OrElse manual Then ShowUpdateNotice("Sul on uusim versioon (" & WorkspaceUpdate.InstalledVersion.ToString(3) & ").")
                 If manual Then MessageBox.Show(Me, "Sul on juba uusim versioon (" & WorkspaceUpdate.InstalledVersion.ToString(3) & ").", "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Return
             End If
@@ -375,6 +391,10 @@ Public Class MainForm
             Dim previousTitle = Text
             Cursor = Cursors.WaitCursor
             Text = previousTitle & " · uuendan versioonile " & offered & "…"
+            ShowUpdateNotice("Uuendan versioonile " & offered & "…")
+            progress = New UpdateProgressForm("Uuendan Lehemeistrit: " & WorkspaceUpdate.InstalledVersion.ToString(3) & " → " & offered & Environment.NewLine &
+                                              "Laen failid serverist. Programm suletakse ja avaneb uue versiooniga.")
+            progress.Show(Me)
             Try
                 update = Await Task.Run(Function() WorkspaceUpdate.Prepare(found))
             Finally
@@ -384,17 +404,21 @@ Public Class MainForm
                 End If
             End Try
             If update Is Nothing OrElse IsDisposed OrElse Disposing Then Return
+            progress.SetMessage("Uuendan Lehemeistrit: " & WorkspaceUpdate.InstalledVersion.ToString(3) & " → " & update.Version & Environment.NewLine &
+                                "Failid on laaditud. Programm suletakse ja avaneb uue versiooniga.")
             Diagnostics.EventInfo("Uuendamine", "Paigaldan versiooni " & update.Version)
             PendingUpdate = update
             Close()
             If Not IsDisposed Then PendingUpdate = Nothing
         Catch ex As Exception
             Diagnostics.Record("Uuenduste kontroll", ex)
+            If (atStartup OrElse manual) AndAlso Not IsDisposed Then ShowUpdateNotice("Uuendusi ei saanud kontrollida: " & ex.Message)
             If manual AndAlso Not IsDisposed Then
                 MessageBox.Show(Me, "Uuendust ei saanud kontrollida või ette valmistada." & Environment.NewLine & ex.Message,
                                 "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             End If
         Finally
+            If progress IsNot Nothing AndAlso Not progress.IsDisposed AndAlso PendingUpdate Is Nothing Then progress.Close()
             If update IsNot Nothing AndAlso PendingUpdate Is Nothing Then WorkspaceUpdate.TryDelete(update.Folder.FullName)
             checkingUpdate = False
         End Try

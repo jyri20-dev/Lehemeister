@@ -108,6 +108,12 @@ Friend NotInheritable Class DwgCleaningInput
     ''' <summary>Algne DWG ACadSharp-i dokumendiks sama lugeja seadetega mis puhastajal (viidetega joonise lugemiseks, LeaderPlateDrawing).
     ''' Teated, mis võivad tähendada kadunud geomeetriat, lükkavad faili tagasi nagu Read.</summary>
     Friend Shared Function ReadDocument(snapshot As Byte()) As CadDocument
+        Return ReadDocument(snapshot, Nothing)
+    End Function
+
+    ''' <summary>Sama lugeja ja seaded. notices = Nothing: teated lükkavad faili tagasi (nagu üleval). notices antud (laseri ettevalmistus):
+    ''' fail loetakse, teated kogutakse sinna ja kutsuja otsustab (märkuste või „Kontrolli“ olekuga).</summary>
+    Friend Shared Function ReadDocument(snapshot As Byte(), notices As List(Of String)) As CadDocument
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
         Dim rejected As New List(Of String)
         Dim recoveredStyle As Boolean
@@ -122,6 +128,10 @@ Friend NotInheritable Class DwgCleaningInput
         Using stream As New MemoryStream(snapshot, False)
             document = DwgReader.Read(stream, New DwgReaderConfiguration With {.Failsafe = True, .KeepUnknownEntities = True, .KeepUnknownNonGraphicalObjects = True, .IgnoreProxyGraphics = False}, notify)
         End Using
+        If notices IsNot Nothing Then
+            notices.AddRange(rejected)
+            Return document
+        End If
         If rejected.Count > 0 Then Throw New InvalidDataException("DWG-d ei saanud kadudeta lugeda: " & String.Join(Environment.NewLine, rejected))
         Return document
     End Function

@@ -31,6 +31,10 @@ Module Program
             VerifiedDiscrepancyRegression.PrintLocal(If(args.Length > 1, args(1), Nothing), If(args.Length > 2, args(2), Nothing))
             Return
         End If
+        If args.Length = 1 AndAlso args(0) = "--laser-checks" Then
+            LaserPrepRegression.Run()
+            Return
+        End If
         If args.Length = 1 AndAlso args(0) = "--bysoft-checks" Then
             BySoftDeductionRegression.Run()
             Return
@@ -70,6 +74,7 @@ Module Program
         End If
         Console.WriteLine("Culture: " & CultureInfo.CurrentCulture.Name)
         SharedReleaseRegression.Run()
+        LaserPrepRegression.Run()
         ToolInventoryRegression.Run()
         Regression.Run()
         PositionRegression.Run()

@@ -1,0 +1,121 @@
+Imports System.IO
+Imports netDxf
+Imports netDxf.Entities
+Imports DxfSorter.Laser
+
+' Laserile ettevalmistus (sünteetilised joonised, kliendi andmeid pole): raam + tiitlitekstid, detail mõõtkavas 1:2 (100 x 50 joonisel = 200 x 100 mm),
+' kaks ava, külgvaade (paksus), lahti võetud mõõdud (joon + arv). Kontrollib mõõtkava leidmist, klappimatut mõõtu, mõõtudeta joonist,
+' painutatud profiili, 1:1 DXF-i kirjutamist ja korduvat faili.
+Friend Module LaserPrepRegression
+    Private Sub Expect(condition As Boolean, message As String)
+        If Not condition Then Throw New Exception("Laseri ettevalmistus: " & message)
+    End Sub
+
+    Private Sub AddText(document As DxfDocument, value As String, x As Double, y As Double, Optional rotation As Double = 0)
+        document.Entities.Add(New Text(value, New Vector2(x, y), 3.5) With {.Alignment = TextAlignment.MiddleCenter, .Rotation = rotation})
+    End Sub
+
+    Private Sub AddRectangle(document As DxfDocument, x As Double, y As Double, w As Double, h As Double)
+        document.Entities.Add(New Polyline2D({New Polyline2DVertex(x, y), New Polyline2DVertex(x + w, y), New Polyline2DVertex(x + w, y + h), New Polyline2DVertex(x, y + h)}, True))
+    End Sub
+
+    ' widthText: laiuse mõõdu arv (200 = õige 1:2 juures). withDims = False: mõõte pole. withProfile: lisatakse painutatud L-profiili vaade.
+    Private Function Sample(path As String, widthText As String, withDims As Boolean, withProfile As Boolean) As String
+        Dim document As New DxfDocument()
+        AddRectangle(document, 0, 0, 420, 297)
+        AddText(document, "MÕÕTKAVA 1:2", 330, 20)
+        AddText(document, "Materjal S355MC", 330, 30)
+        AddText(document, "Paksus 5", 330, 40)
+        AddText(document, "Joonestas X", 330, 50)
+        ' Detail 100 x 50 (joonisel), avad Ø10.
+        AddRectangle(document, 50, 100, 100, 50)
+        document.Entities.Add(New Circle(New Vector2(70, 125), 5))
+        document.Entities.Add(New Circle(New Vector2(130, 125), 5))
+        ' Külgvaade: 100 x 2,5 (5 mm paksus 1:2 juures).
+        AddRectangle(document, 50, 170, 100, 2.5)
+        If withDims Then
+            document.Entities.Add(New Line(New Vector2(50, 90), New Vector2(150, 90)))
+            AddText(document, widthText, 100, 92.5)
+            document.Entities.Add(New Line(New Vector2(40, 100), New Vector2(40, 150)))
+            AddText(document, "100", 37.5, 125, 90)
+            document.Entities.Add(New Line(New Vector2(70, 160), New Vector2(130, 160)))
+            AddText(document, "120", 100, 162.5)
+        End If
+        If withProfile Then
+            ' L-profiil, paksus 2,5, siseraadius 2 (samakeskne kaarepaar): painutatud detaili vaade.
+            Dim b = Math.Tan(Math.PI / 8)
+            Dim ox = 200.0, oy = 100.0
+            document.Entities.Add(New Polyline2D({New Polyline2DVertex(ox + 100, oy), New Polyline2DVertex(ox + 4.5, oy, -b), New Polyline2DVertex(ox, oy + 4.5),
+                New Polyline2DVertex(ox, oy + 40), New Polyline2DVertex(ox + 2.5, oy + 40), New Polyline2DVertex(ox + 2.5, oy + 4.5, b),
+                New Polyline2DVertex(ox + 4.5, oy + 2.5), New Polyline2DVertex(ox + 100, oy + 2.5)}, True))
+            document.Entities.Add(New Line(New Vector2(ox + 4.5, oy - 10), New Vector2(ox + 100, oy - 10)))
+            AddText(document, "191", ox + 52.25, oy - 7.5)
+        End If
+        document.Save(path)
+        Return path
+    End Function
+
+    Public Sub Run()
+        Dim root = Directory.CreateTempSubdirectory("lehemeister-laser-test-").FullName
+        Try
+            ' Õige mõõtkava: 1:2 mõõtudest, 200 x 100 mm, kaks ava, paksus tekstist, külgvaade kõrvale.
+            Dim good = LaserPrep.Analyze(Sample(Path.Combine(root, "plaat.dxf"), "200", True, False))
+            Expect(good.Parts.Count = 1, "üks detail (raam, tiitel ja külgvaade kõrvale), leiti " & good.Parts.Count)
+            Dim part = good.Parts(0)
+            Expect(Math.Abs(part.Factor - 2) < 0.000001 AndAlso part.ScaleText = "1:2", "mõõtkava 1:2 mõõtudest, leiti " & part.ScaleText)
+            Expect(Math.Abs(part.Width - 200) < 0.001 AndAlso Math.Abs(part.Height - 100) < 0.001, "1:1 mõõdud 200 x 100, leiti " & part.Width & " x " & part.Height)
+            Expect(part.HoleCount = 2 AndAlso part.AgreeingDimensions >= 2, "kaks ava ja vähemalt kaks klappivat mõõtu")
+            Expect(part.Status = LaserStatus.Ok, "kontrollitud detail on OK: " & String.Join(" / ", part.Notes))
+            Expect(part.Thickness.HasValue AndAlso Math.Abs(part.Thickness.Value - 5) < 0.001 AndAlso part.Material = "S355MC", "paksus 5 ja materjal tekstist")
+            Expect(good.Ignored.ContainsKey("külgvaade"), "külgvaade jäetakse kõrvale")
+
+            ' Klappimatu mõõt (250 joonisel 200 asemel): mõõtkava ikka 1:2, aga detail kontrolli.
+            Dim wrong = LaserPrep.Analyze(Sample(Path.Combine(root, "vale.dxf"), "250", True, False))
+            Expect(wrong.Parts.Count = 1 AndAlso wrong.Parts(0).Status = LaserStatus.Check AndAlso wrong.Parts(0).Notes.Any(Function(n) n.Contains("ei klapi")), "klappimatu mõõt → Kontrolli")
+
+            ' Mõõtudeta: mõõtkava eeldatud 1:1 ja kontrolli.
+            Dim bare = LaserPrep.Analyze(Sample(Path.Combine(root, "mõõtudeta.dxf"), "", False, False))
+            Expect(bare.Parts.Count >= 1 AndAlso bare.Parts.All(Function(p) p.Status <> LaserStatus.Ok), "mõõtudeta joonis ei ole kunagi OK")
+
+            ' Painutatud profiil joonisel: detail kontrolli.
+            Dim bent = LaserPrep.Analyze(Sample(Path.Combine(root, "painutatud.dxf"), "200", True, True))
+            Expect(bent.Ignored.ContainsKey("painutatud profiili vaade") AndAlso bent.Parts.All(Function(p) p.Status = LaserStatus.Check), "painutatud profiil → vaade kõrvale, detail Kontrolli")
+
+            ' Kaar (poolring väljapoole, 1:1): suund peab jääma õigeks – kõrgus 50 + 10.
+            Dim tab As New DxfDocument()
+            tab.Entities.Add(New Polyline2D({New Polyline2DVertex(0, 0), New Polyline2DVertex(100, 0), New Polyline2DVertex(100, 50), New Polyline2DVertex(60, 50, 1),
+                New Polyline2DVertex(40, 50), New Polyline2DVertex(0, 50)}, True))
+            tab.Entities.Add(New Line(New Vector2(0, -10), New Vector2(100, -10)))
+            AddText(tab, "100", 50, -7.5)
+            tab.Entities.Add(New Line(New Vector2(-10, 0), New Vector2(-10, 60)))
+            AddText(tab, "60", -12.5, 30, 90)
+            tab.Save(Path.Combine(root, "sakk.dxf"))
+            Dim tabResult = LaserPrep.Analyze(Path.Combine(root, "sakk.dxf"))
+            Expect(tabResult.Parts.Count = 1 AndAlso Math.Abs(tabResult.Parts(0).Height - 60) < 0.001 AndAlso tabResult.Parts(0).Status = LaserStatus.Ok, "kaare suund: sakk 100 x 60, OK")
+            Dim tabFile = LaserPrep.Write(tabResult.Parts(0), Path.Combine(root, "sakk"))
+            Dim tabRead = DxfDocument.Load(tabFile).Entities.Polylines2D.Single()
+            Expect(tabRead.Vertexes.Any(Function(v) Math.Abs(Math.Abs(v.Bulge) - 1) < 0.000001), "kaar kirjutatakse kaarena (bulge 1)")
+
+            ' Partii: OK detail sihtkausta 1:1, kahtlane alamkausta, sama fail üks kord, aruanne.
+            Dim input = Directory.CreateDirectory(Path.Combine(root, "sisend")).FullName
+            File.Copy(Path.Combine(root, "plaat.dxf"), Path.Combine(input, "A.dxf"))
+            File.Copy(Path.Combine(root, "plaat.dxf"), Path.Combine(input, "B.dxf"))
+            File.Copy(Path.Combine(root, "vale.dxf"), Path.Combine(input, "C.dxf"))
+            Dim output = Path.Combine(root, "valjund")
+            Dim results = LaserPrep.Process(Directory.GetFiles(input).OrderBy(Function(f) f), output)
+            Expect(results.Count = 3 AndAlso results(1).DuplicateOf <> "" AndAlso results(1).Parts.Count = 0, "baidiliselt sama fail töödeldakse üks kord")
+            Dim written = results(0).Parts(0).OutputPath
+            Expect(File.Exists(written) AndAlso Path.GetDirectoryName(written) = output, "OK detail sihtkausta juurde")
+            Expect(Path.GetDirectoryName(results(2).Parts(0).OutputPath) = Path.Combine(output, LaserPrep.CheckFolder), "kahtlane detail kausta Kontrolli")
+            Dim reread = DxfDocument.Load(written)
+            Dim points = reread.Entities.Polylines2D.SelectMany(Function(p) p.Vertexes.Select(Function(v) v.Position)).ToList()
+            Expect(Math.Abs(points.Max(Function(p) p.X) - points.Min(Function(p) p.X) - 200) < 0.001 AndAlso Math.Abs(points.Max(Function(p) p.Y) - points.Min(Function(p) p.Y) - 100) < 0.001, "kirjutatud DXF on 1:1 (200 x 100 mm)")
+            Expect(reread.Entities.Circles.Count() = 2 AndAlso reread.Entities.Circles.All(Function(c) Math.Abs(c.Radius - 10) < 0.001), "avad Ø20 mm (Ø10 joonisel 1:2)")
+            Expect(Path.GetFileName(written) = "A_5mm_200x100.dxf", "failinimi nimi_paksus_LxK: " & Path.GetFileName(written))
+            Expect(File.Exists(Path.Combine(output, LaserPrep.ReportName)), "aruanne kirjutatud")
+            Console.WriteLine("PASS: laseri ettevalmistus — mõõtkava 1:2 lahti võetud mõõtudest, 1:1 DXF (200 x 100, avad Ø20), raam/tiitel/külgvaade kõrvale, paksus ja materjal tekstist, klappimatu mõõt ja mõõtudeta joonis → Kontrolli, painutatud profiil, kaare suund, korduv fail üks kord, aruanne.")
+        Finally
+            Directory.Delete(root, True)
+        End Try
+    End Sub
+End Module

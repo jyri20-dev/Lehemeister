@@ -91,10 +91,11 @@ Public Class LeaderPlateDrawing
         Return value.ToString("0.##", CultureInfo.InvariantCulture)
     End Function
 
-    ''' <summary>Joonis ACadSharp-i dokumendiks: DWG puhastaja lugejaga, DXF ACadSharp-i DXF-lugejaga.</summary>
-    Private Shared Function LoadDocument(fileName As String) As CadDocument
+    ''' <summary>Joonis ACadSharp-i dokumendiks: DWG puhastaja lugejaga, DXF ACadSharp-i DXF-lugejaga.
+    ''' dwgNotices antud (laseri ettevalmistus, Laser.LaserReader): DWG teated kogutakse, fail loetakse ikka.</summary>
+    Friend Shared Function LoadDocument(fileName As String, Optional dwgNotices As List(Of String) = Nothing) As CadDocument
         Dim bytes = Drawing.ReadInputBytes(fileName)
-        If Path.GetExtension(fileName).Equals(".dwg", StringComparison.OrdinalIgnoreCase) Then Return DwgCleaningInput.ReadDocument(bytes)
+        If Path.GetExtension(fileName).Equals(".dwg", StringComparison.OrdinalIgnoreCase) Then Return DwgCleaningInput.ReadDocument(bytes, dwgNotices)
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
         If Encoding.ASCII.GetString(bytes.Take(22).ToArray()).StartsWith("AutoCAD Binary DXF", StringComparison.Ordinal) Then
             Using stream As New MemoryStream(bytes, False)

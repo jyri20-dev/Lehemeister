@@ -31,6 +31,8 @@ Public Class DrawingCleanerForm
     Private ReadOnly status As New TextBox With {.Multiline = True, .ReadOnly = True, .Dock = DockStyle.Fill, .ScrollBars = ScrollBars.Vertical}
     Private ReadOnly summary As New Label With {.Text = "Vali üks või mitu DXF-faili", .AutoSize = True, .Font = New Font("Segoe UI", 13, FontStyle.Bold)}
     Private busy As Boolean
+    ' Laserile (14.12.2026): mitu joonist korraga, mõõtkava kontroll, 1:1 DXF iga detaili kohta (esimene vaheleht).
+    Private ReadOnly laserPanel As New LaserPrepPanel()
     Private populating As Boolean
     Private exported As Boolean
 
@@ -88,7 +90,14 @@ Public Class DrawingCleanerForm
         actions.Controls.AddRange(New Control() {analyzeButton, previewButton, openFolderButton, exportButton})
         layout.Controls.Add(actions, 0, 5)
         layout.Controls.Add(status, 0, 6)
-        Controls.Add(layout)
+        Dim tabs As New TabControl With {.Dock = DockStyle.Fill}
+        Dim laserPage As New TabPage("Laserile (mitu joonist)")
+        laserPage.Controls.Add(laserPanel)
+        Dim cleanPage As New TabPage("Puhasta joonis")
+        cleanPage.Controls.Add(layout)
+        tabs.TabPages.Add(laserPage)
+        tabs.TabPages.Add(cleanPage)
+        Controls.Add(tabs)
         AppTheme.Apply(Me)
         AddHandler selectFiles.Click, AddressOf SelectInputFiles
         AddHandler openFolderButton.Click, Sub()
@@ -136,7 +145,7 @@ Public Class DrawingCleanerForm
                                            End Try
                                        End Sub
         AddHandler FormClosing, Sub(sender, e)
-                                    If busy Then
+                                    If busy OrElse laserPanel.IsBusy Then
                                         e.Cancel = True
                                         status.Text = "Oota, kuni puhastamine lõpeb."
                                     End If
@@ -157,7 +166,7 @@ Public Class DrawingCleanerForm
 
     Public ReadOnly Property IsBusy As Boolean
         Get
-            Return busy
+            Return busy OrElse laserPanel.IsBusy
         End Get
     End Property
 

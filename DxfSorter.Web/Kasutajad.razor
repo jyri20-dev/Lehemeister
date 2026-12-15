@@ -6,7 +6,13 @@
     <aside class="left">
         <section class="card">
             <h2>Minu konto</h2>
-            <p>@Auth.User?.email<br /><span class="muted">@(Auth.IsAdmin ? "Administraator" : "Kasutaja")</span></p>
+            <p>@Auth.User?.Shown<br /><span class="muted">@(Auth.IsAdmin ? "Administraator" : "Kasutaja")</span></p>
+            @if (Auth.User?.password != true)
+            {
+                <div class="buttons"><button class="button" type="button" @onclick="Logout">Logi välja</button></div>
+            }
+            else
+            {
             <form @onsubmit="ChangePassword">
                 <label class="field"><span>Praegune parool</span><input type="password" @bind="oldPassword" @bind:event="oninput" autocomplete="current-password" /></label>
                 <label class="field"><span>Uus parool</span><input type="password" @bind="newPassword" @bind:event="oninput" autocomplete="new-password" /></label>
@@ -16,6 +22,7 @@
                     <button class="button" type="button" @onclick="Logout">Logi välja</button>
                 </div>
             </form>
+            }
             @if (accountMessage != "")
             {
                 <p class="@(accountOk ? "state good" : "state bad")">@accountMessage</p>
@@ -25,22 +32,29 @@
         @if (Auth.IsAdmin)
         {
             <section class="card">
-                <h2>Kutsu kasutaja</h2>
+                <h2>Lisa kasutaja</h2>
                 <form @onsubmit="Invite">
-                    <label class="field"><span>E-post</span><input type="email" @bind="inviteEmail" @bind:event="oninput" /></label>
                     <label class="field"><span>Nimi</span><input @bind="inviteName" @bind:event="oninput" /></label>
                     <label class="field">
                         <span>Roll</span>
                         <select @bind="inviteRole">
-                            <option value="user">Kasutaja</option>
-                            <option value="admin">Administraator</option>
+                            <option value="user">Kasutaja (ilma paroolita)</option>
+                            <option value="admin">Administraator (parooliga)</option>
                         </select>
                     </label>
-                    <div class="buttons"><button class="button primary" type="submit" disabled="@busy">@(Auth.MailConfigured ? "Saada kutse" : "Tee kutse link")</button></div>
+                    @if (inviteRole == "admin")
+                    {
+                        <label class="field"><span>E-post</span><input type="email" @bind="inviteEmail" @bind:event="oninput" /></label>
+                    }
+                    <div class="buttons"><button class="button primary" type="submit" disabled="@busy">@(inviteRole != "admin" ? "Lisa kasutaja" : Auth.MailConfigured ? "Saada kutse" : "Tee kutse link")</button></div>
                 </form>
-                @if (!Auth.MailConfigured)
+                @if (inviteRole == "admin")
                 {
-                    <p class="muted">Kirjade saatmine on seadistamata (all „Kirjade saatmine“): link tuleb kopeerida ja saata ise.</p>
+                    <p class="muted">Administraator paneb kutse lingi kaudu endale parooli.@(Auth.MailConfigured ? "" : " Kirjade saatmine on seadistamata: link tuleb kopeerida ja saata ise.")</p>
+                }
+                else
+                {
+                    <p class="muted">Kasutaja logib kohtvõrgust sisse ainult oma nimega.</p>
                 }
                 @if (lastLink != "")
                 {
@@ -103,23 +117,29 @@
                 }
                 <div class="table-wrap">
                     <table class="grid">
-                        <thead><tr><th>E-post</th><th>Nimi</th><th>Roll</th><th>Olek</th><th>Viimati sees</th><th></th></tr></thead>
+                        <thead><tr><th>Nimi</th><th>E-post</th><th>Roll</th><th>Olek</th><th>Viimati sees</th><th></th></tr></thead>
                         <tbody>
                             @foreach (var user in users)
                             {
                                 var self = user.email == Auth.User?.email;
                                 <tr class="@(user.active ? "" : "off")">
-                                    <td>@user.email</td>
-                                    <td>@user.name</td>
-                                    <td>@(user.IsAdmin ? "Administraator" : "Kasutaja")</td>
+                                    <td>@user.Shown</td>
+                                    <td>@(user.HasEmail ? user.email : "–")</td>
+                                    <td>@(user.IsAdmin ? "Administraator" : user.password ? "Kasutaja (parooliga)" : "Kasutaja")</td>
                                     <td>@(user.active ? "aktiivne" : "välja lülitatud")</td>
                                     <td>@user.LastLogin</td>
                                     <td>
                                         <div class="buttons">
-                                            <button class="button" @onclick="() => ResetLink(user)" disabled="@(busy || !user.active)" title="Uus parooli link (kiri või kopeeritav link)">Parooli link</button>
-                                            @if (!self)
+                                            @if (user.HasEmail)
+                                            {
+                                                <button class="button" @onclick="() => ResetLink(user)" disabled="@(busy || !user.active)" title="Uus parooli link (kiri või kopeeritav link)">Parooli link</button>
+                                            }
+                                            @if (!self && (user.IsAdmin || user.password))
                                             {
                                                 <button class="button" @onclick='() => Act(() => Auth.SetRoleAsync(user.email, user.IsAdmin ? "user" : "admin"), user.IsAdmin ? "Nüüd kasutaja." : "Nüüd administraator.")' disabled="@busy">@(user.IsAdmin ? "Tee kasutajaks" : "Tee adminiks")</button>
+                                            }
+                                            @if (!self)
+                                            {
                                                 <button class="button" @onclick='() => Act(() => Auth.SetActiveAsync(user.email, !user.active), user.active ? "Konto lülitati välja (seansid lõpetati)." : "Konto lülitati sisse.")' disabled="@busy">@(user.active ? "Lülita välja" : "Lülita sisse")</button>
                                                 <button class="button" @onclick="() => Delete(user)" disabled="@busy">Kustuta</button>
                                             }
@@ -254,6 +274,18 @@
     {
         try
         {
+            if (inviteRole != "admin")
+            {
+                var name = inviteName.Trim();
+                if (name == "") { message = "Sisesta nimi."; messageOk = false; return; }
+                await Auth.AddUserAsync(name);
+                lastLink = "";
+                inviteName = "";
+                message = name + " lisati. Ta logib sisse oma nimega (parooli pole vaja).";
+                messageOk = true;
+                await ReloadAsync(false);
+                return;
+            }
             var email = inviteEmail.Trim();
             var result = await Auth.InviteAsync(email, inviteName.Trim(), inviteRole, true);
             ShowInviteResult(email, result);
@@ -304,7 +336,7 @@
 
     private async Task Delete(Auth.UserInfo user)
     {
-        if (!await JS.InvokeAsync<bool>("confirm", "Kustutan kasutaja " + user.email + "? Teda saab hiljem uuesti kutsuda.")) return;
+        if (!await JS.InvokeAsync<bool>("confirm", "Kustutan kasutaja " + user.Shown + "? Teda saab hiljem uuesti kutsuda.")) return;
         await Act(() => Auth.DeleteUserAsync(user.email), user.email + " kustutati.");
     }
 

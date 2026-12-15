@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using DxfSorter.Import;
 
 namespace DxfSorter.Web.Services;
 
@@ -130,6 +131,183 @@ public static class SortWork
     public static string Stem(SortJob job) => Path.GetFileNameWithoutExtension(job.Original);
 
     public static string Fmt(double value) => double.IsFinite(value) ? value.ToString("0.##", CultureInfo.CurrentCulture) : "";
+
+    /// <summary>Kas fail on PDF või pilt, mis loetakse enne eraldajat vektoriks (Windowsi ImportForm).</summary>
+    public static bool NeedsImport(string file) => WebApp.Ext(file) == ".pdf" || ImageImporter.IsRaster(file);
+
+    /// <summary>
+    /// PDF või pilt → vektorjoonis samade seadetega mis Windowsi "PDF → DXF" aknas (ImportForm.RunPreview).
+    /// Pildi laius mm (kontuuride kogulaius) skaleerib tulemuse; PDF-il mõõtkava tegur (1:2 → 2).
+    /// </summary>
+    public static VectorDrawing ImportVector(string file, ImportSettings settings)
+    {
+        var raster = new RasterOptions
+        {
+            Threshold = settings.AutoThreshold ? null : settings.Threshold,
+            DarkIsMaterial = !settings.LightIsMaterial,
+            FillOutlines = settings.Outline,
+            MorphologyRadius = settings.Smoothing,
+            SimplifyPixels = settings.Simplify,
+            MinHoleAreaMm = settings.MinHole,
+            MillimetresPerPixel = 1.0
+        };
+        VectorDrawing result;
+        if (WebApp.Ext(file) == ".pdf")
+        {
+            result = PdfImporter.Import(file, new PdfImportOptions
+            {
+                Page = settings.Page,
+                ScaleFactor = settings.PdfScale,
+                IncludeTexts = settings.PdfTexts,
+                BendingGeometry = false,
+                Raster = raster
+            });
+        }
+        else
+        {
+            result = ImageImporter.Import(ImageImporter.Load(file), raster);
+            if (result.Bounds().HasValue) result.ScaleToWidth(settings.WidthMm);
+        }
+        result.MoveToOrigin();
+        return result;
+    }
+
+    /// <summary>Pildi laius mm pildi DPI järgi (kui pildis on), muidu null.</summary>
+    public static double? ImageWidthFromDpi(string file)
+    {
+        var image = ImageImporter.Load(file);
+        var perPixel = ImageImporter.MillimetresPerPixelFromDpi(image);
+        return perPixel.HasValue ? Math.Clamp(Math.Round(image.Width * perPixel.Value, 2), 1, 100000) : null;
+    }
+
+    /// <summary>Imporditud vektorjoonis DXF-iks ja eraldajasse (sildita režiim, nagu Windowsis pärast "Ava eraldajas").</summary>
+    public static SortJob ReadImported(string original, VectorDrawing drawing, double boltClearance)
+    {
+        if (drawing.ClosedCount == 0) throw new InvalidDataException("Suletud kontuure ei leitud: muuda läve, režiimi või silumist.");
+        var target = Path.Combine(WebApp.NewFolder("import"), Path.GetFileNameWithoutExtension(original) + ".dxf");
+        drawing.SaveDxf(target);
+        var job = Read(target, boltClearance);
+        job.Notes.InsertRange(0, drawing.Notes);
+        return job;
+    }
+
+    /// <summary>
+    /// Joonise eelvaade SVG-na (maailmakoordinaadid, y üles): kogu joonis hallilt, valitud detail rõhutatult.
+    /// viewBox-i y on -Y, seega klõpsu punkt (x, y) on joonisel (x, -y).
+    /// </summary>
+    public static string PreviewSvg(Drawing drawing, Part selected, string id, bool zoomToSelected = false)
+    {
+        var extent = drawing.Extent;
+        if (zoomToSelected && selected != null)
+        {
+            var box = ShapeBounds(drawing.PartShapes(selected));
+            if (box.HasValue) extent = box.Value;
+        }
+        var w = Math.Max(extent.MaxX - extent.MinX, 1);
+        var h = Math.Max(extent.MaxY - extent.MinY, 1);
+        var pad = Math.Max(w, h) * (zoomToSelected ? 0.15 : 0.03);
+        string N(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"<svg id=\"{id}\" class=\"preview-svg-inner\" xmlns=\"http://www.w3.org/2000/svg\" preserveAspectRatio=\"xMidYMid meet\" viewBox=\"{N(extent.MinX - pad)} {N(-extent.MaxY - pad)} {N(w + 2 * pad)} {N(h + 2 * pad)}\">");
+        sb.Append("<g transform=\"scale(1,-1)\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">");
+        sb.Append("<g stroke=\"#9aa9b8\" stroke-width=\"1\">");
+        foreach (var shape in drawing.Shapes()) AppendShape(sb, shape, N);
+        sb.Append("</g>");
+        if (selected != null)
+        {
+            sb.Append("<g stroke=\"#006278\" stroke-width=\"2.5\">");
+            foreach (var shape in drawing.PartShapes(selected)) AppendShape(sb, shape, N);
+            sb.Append("</g>");
+        }
+        sb.Append("</g></svg>");
+        return sb.ToString();
+    }
+
+    private static (double MinX, double MinY, double MaxX, double MaxY)? ShapeBounds(IEnumerable<DrawingShape> shapes)
+    {
+        double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+        void Add(double x, double y)
+        {
+            if (!double.IsFinite(x) || !double.IsFinite(y)) return;
+            minX = Math.Min(minX, x); minY = Math.Min(minY, y); maxX = Math.Max(maxX, x); maxY = Math.Max(maxY, y);
+        }
+        foreach (var s in shapes)
+        {
+            switch (s.Kind)
+            {
+                case ShapeKind.Line: Add(s.X1, s.Y1); Add(s.X2, s.Y2); break;
+                case ShapeKind.Circle:
+                case ShapeKind.Arc: Add(s.CenterX - s.Radius, s.CenterY - s.Radius); Add(s.CenterX + s.Radius, s.CenterY + s.Radius); break;
+                case ShapeKind.Polyline: foreach (var v in s.Vertices) Add(v.X, v.Y); break;
+            }
+        }
+        return minX <= maxX ? (minX, minY, maxX, maxY) : null;
+    }
+
+    private static void AppendShape(System.Text.StringBuilder sb, DrawingShape shape, Func<double, string> n)
+    {
+        const string stroke = " vector-effect=\"non-scaling-stroke\"";
+        switch (shape.Kind)
+        {
+            case ShapeKind.Line:
+                sb.Append($"<line x1=\"{n(shape.X1)}\" y1=\"{n(shape.Y1)}\" x2=\"{n(shape.X2)}\" y2=\"{n(shape.Y2)}\"{stroke}/>");
+                break;
+            case ShapeKind.Circle:
+                sb.Append($"<circle cx=\"{n(shape.CenterX)}\" cy=\"{n(shape.CenterY)}\" r=\"{n(shape.Radius)}\"{stroke}/>");
+                break;
+            case ShapeKind.Arc:
+            {
+                var a0 = shape.StartAngle * Math.PI / 180;
+                var a1 = shape.EndAngle * Math.PI / 180;
+                var sweep = a1 - a0;
+                while (sweep <= 0) sweep += 2 * Math.PI;
+                var x1 = shape.CenterX + shape.Radius * Math.Cos(a0); var y1 = shape.CenterY + shape.Radius * Math.Sin(a0);
+                var x2 = shape.CenterX + shape.Radius * Math.Cos(a1); var y2 = shape.CenterY + shape.Radius * Math.Sin(a1);
+                sb.Append($"<path d=\"M{n(x1)} {n(y1)} A{n(shape.Radius)} {n(shape.Radius)} 0 {(sweep > Math.PI ? 1 : 0)} 1 {n(x2)} {n(y2)}\"{stroke}/>");
+                break;
+            }
+            case ShapeKind.Polyline:
+            {
+                var v = shape.Vertices;
+                if (v.Count < 2) break;
+                var d = new System.Text.StringBuilder($"M{n(v[0].X)} {n(v[0].Y)}");
+                var count = shape.Closed ? v.Count : v.Count - 1;
+                for (var i = 0; i < count; i++)
+                {
+                    var a = v[i];
+                    var b = v[(i + 1) % v.Count];
+                    if (Math.Abs(a.Bulge) < 1e-9)
+                    {
+                        d.Append($" L{n(b.X)} {n(b.Y)}");
+                        continue;
+                    }
+                    var angle = 4 * Math.Atan(Math.Abs(a.Bulge));
+                    var chord = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
+                    var r = chord / (2 * Math.Sin(angle / 2));
+                    d.Append($" A{n(r)} {n(r)} 0 {(angle > Math.PI ? 1 : 0)} {(a.Bulge > 0 ? 1 : 0)} {n(b.X)} {n(b.Y)}");
+                }
+                if (shape.Closed) d.Append(" Z");
+                sb.Append($"<path d=\"{d}\"{stroke}/>");
+                break;
+            }
+        }
+    }
+}
+
+/// <summary>PDF/pildi impordi seaded (Windowsi ImportForm vaikeväärtused).</summary>
+public sealed class ImportSettings
+{
+    public int Page { get; set; } = 1;
+    public double PdfScale { get; set; } = 1;
+    public bool PdfTexts { get; set; } = true;
+    public double WidthMm { get; set; } = 100;
+    public bool Outline { get; set; } = true;
+    public bool LightIsMaterial { get; set; }
+    public bool AutoThreshold { get; set; } = true;
+    public int Threshold { get; set; } = 128;
+    public int Smoothing { get; set; } = 1;
+    public double Simplify { get; set; } = 1;
+    public double MinHole { get; set; } = 1;
 }
 
 /// <summary>Joonise puhastaja (DrawingCleaner): sama kontroll ja väljund mis Windowsi programmis.</summary>

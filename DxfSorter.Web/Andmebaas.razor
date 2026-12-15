@@ -1,4 +1,4 @@
-@inject IJSRuntime JS
+﻿@inject IJSRuntime JS
 @implements IDisposable
 
 <div class="work">
@@ -7,7 +7,7 @@
             <h2>Andmebaas</h2>
             <p class="@(UserData.Shared ? "state good" : "state warn")">@(UserData.Shared ? "Ühine NAS-is" : "Ainult see brauser")</p>
             <p class="muted">@UserData.Status</p>
-            <p class="muted">Siin on samad failid, mis Windowsi programmil kaustas %LOCALAPPDATA%\DxfSorter\Painutus: pingid ja paindetabelid, oma read,
+            <p class="muted help">Siin on samad failid, mis Windowsi programmil kaustas %LOCALAPPDATA%\DxfSorter\Painutus: pingid ja paindetabelid, oma read,
                 kinnitatud PL-id, painutajate reeglid ja Xpert 320 BySofti pakett. Kõik arvutid kasutavad neid samu andmeid.</p>
             <div class="buttons">
                 <button class="button" @onclick="Reload" disabled="@busy">Laadi NAS-ist uuesti</button>

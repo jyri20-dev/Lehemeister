@@ -1,75 +1,124 @@
+@* Detailide eraldaja nagu Windowsi peaaknas (MainForm + MainFormChoice + ImportForm): DXF/DWG, PDF ja pilt (sildita režiim),
+   tabel Detail / Kogus / Paksus / Objekte / Kontroll, "Kinnita detailid", kontuuri valik joonisel ja "Salvesta detailid".
+   Lisaks ehitusjoonise viidetega plaadid (LeaderPlateDrawing). *@
 @inject IJSRuntime JS
 
 <div class="work">
     <aside class="left">
         <section class="card">
-            <h2>Joonis</h2>
+            <h2>Eralda detailid</h2>
+            <p class="muted help">Salvesta joonise detailid eraldi DXF-failidena paksuse järgi. Detailid leitakse infotekstidest (PART_NAME),
+                positsioonitabelist või sildita joonisel väliskontuuridest. PDF ja pilt loetakse joonisena ja avanevad sildita režiimis.</p>
             <label class="button primary file-button">
-                Ava DXF / DWG…
-                <InputFile OnChange="OnFile" accept=".dxf,.dwg" />
+                Ava joonis…
+                <InputFile OnChange="OnFile" accept=".dxf,.dwg,.pdf,.png,.jpg,.jpeg,.bmp,.gif,.tif,.tiff" />
             </label>
-            <p class="muted">Detailid leitakse infotekstidest (PART_NAME), positsioonitabelist või sildita joonisel väliskontuuridest.
-                Ehitusjoonisel (sõlmed, lõiked) loetakse viidetega plaadid "Terasleht A×B mm δ=t".</p>
-            <div class="row"><span>Poldi ava:</span><input class="num" type="number" step="0.5" min="0" @bind="clearance" /> <span>mm üle poldi</span></div>
+            @if (!string.IsNullOrEmpty(fileName))
+            {
+                <p class="file-name">@fileName</p>
+            }
             @if (busy)
             {
                 <p class="busy">@busyText</p>
             }
-            @if (job != null)
+            @if (job?.Plates != null && job.Drawing != null)
             {
-                <p class="muted">@Path.GetFileName(job.Original)</p>
-                @if (job.Plates != null && job.Drawing != null)
-                {
-                    <div class="mode-switch">
-                        <button class="@ModeClass(true)" @onclick="() => showPlates = true">Viidetega plaadid (@job.Plates.Plates.Count)</button>
-                        <button class="@ModeClass(false)" @onclick="() => showPlates = false">Tavaline eraldaja (@job.Drawing.Parts.Count)</button>
-                    </div>
-                }
+                <div class="mode-switch">
+                    <button class="@ModeClass(true)" @onclick="() => showPlates = true">Viidetega plaadid (@job.Plates.Plates.Count)</button>
+                    <button class="@ModeClass(false)" @onclick="() => showPlates = false">Detailid (@job.Drawing.Parts.Count)</button>
+                </div>
             }
         </section>
+
+        @if (importFile != null)
+        {
+            <section class="card">
+                <h2>@(IsPdf ? "PDF → DXF" : "Pilt → DXF")</h2>
+                @if (IsPdf)
+                {
+                    <div class="row"><span>Leht:</span><input class="num" type="number" min="1" @bind="import.Page" /></div>
+                    <div class="row"><span>Mõõtkava (1:2 → 2):</span><input class="num" type="number" step="0.001" min="0.001" @bind="import.PdfScale" /></div>
+                    <label class="check"><input type="checkbox" @bind="import.PdfTexts" /> Võta tekstid kaasa</label>
+                }
+                else
+                {
+                    <div class="row"><span>Laius (mm):</span><input class="num" type="number" step="0.01" min="1" @bind="import.WidthMm" /></div>
+                }
+                <div class="mode-switch">
+                    <label class="check"><input type="radio" name="importMode" checked="@import.Outline" @onchange="() => import.Outline = true" /> Jooned on kontuurid</label>
+                    <label class="check"><input type="radio" name="importMode" checked="@(!import.Outline)" @onchange="() => import.Outline = false" /> Täidetud kujund</label>
+                </div>
+                <details class="facts">
+                    <summary>Täpsemad seaded</summary>
+                    <label class="check"><input type="checkbox" @bind="import.LightIsMaterial" /> Hele on materjal (tume taust)</label>
+                    <label class="check"><input type="checkbox" @bind="import.AutoThreshold" /> Lävi automaatselt</label>
+                    @if (!import.AutoThreshold)
+                    {
+                        <div class="row"><span>Lävi (0–255):</span><input type="range" min="0" max="255" @bind="import.Threshold" /></div>
+                    }
+                    <div class="row"><span>Silumine (px):</span><input class="num" type="number" min="0" max="4" @bind="import.Smoothing" /></div>
+                    <div class="row"><span>Lihtsustus (px):</span><input class="num" type="number" min="0" max="10" step="0.5" @bind="import.Simplify" /></div>
+                    <div class="row"><span>Väikseim auk (mm²):</span><input class="num" type="number" min="0" step="0.5" @bind="import.MinHole" /></div>
+                </details>
+                <div class="buttons"><button class="button" @onclick="RunImport" disabled="@busy">Uuenda</button></div>
+                @if (!string.IsNullOrEmpty(importSummary))
+                {
+                    <p class="muted">@importSummary</p>
+                }
+            </section>
+        }
 
         @if (job != null && ShowingPlates)
         {
             <section class="card">
                 <h2>Salvesta plaadid</h2>
-                <div class="row"><span>Nime eesliide:</span><input @bind="prefix" /></div>
-                <label class="check"><input type="checkbox" @bind="quantityInName" /> Kogus failinimes (_4TK)</label>
+                <div class="row"><span>Poldi ava:</span><input class="num" type="number" step="0.5" min="0" @bind="clearance" @bind:after="RereadPlates" /> <span class="muted">mm üle poldi</span></div>
+                <div class="row"><span>Nime eesliide:</span><input @bind="prefix" placeholder="Soovi korral, näiteks EM2746_" /></div>
+                <label class="check"><input type="checkbox" @bind="quantityInName" /> Lisa failinimesse kogus (_2TK)</label>
                 <div class="buttons">
-                    <button class="button primary" @onclick="SavePlates" disabled="@busy">Lõike-DXF-id (ZIP, kaustad paksuse järgi)</button>
-                    <button class="button" @onclick="SaveCleaned" disabled="@busy">Puhastatud joonis</button>
+                    <button class="button primary" @onclick="SavePlates" disabled="@busy">Salvesta plaadid</button>
                 </div>
-                <p class="muted">Kogus = plaate sõlmes × sõlme viited raamides. See on hinnang: kontrolli tabelis ja paranda enne salvestamist.</p>
+                <p class="muted help">Kogus = plaate sõlmes × sõlme viited raamides. See on hinnang: kontrolli tabelis enne salvestamist.</p>
             </section>
         }
         else if (job?.Drawing != null)
         {
             <section class="card">
-                <h2>Salvesta detailid</h2>
-                <div class="row"><span>Nime eesliide:</span><input @bind="prefix" /></div>
-                <label class="check"><input type="checkbox" @bind="quantityInName" /> Kogus failinimes (_4TK)</label>
-                <label class="check"><input type="checkbox" @bind="includeLabels" /> Infotekstid DXF-i (PART_NAME jne)</label>
+                <h2>Salvesta</h2>
+                <div class="row"><span>Nime eesliide:</span><input @bind="prefix" placeholder="Soovi korral, näiteks EM2746_" /></div>
+                <label class="check"><input type="checkbox" @bind="quantityInName" /> Lisa failinimesse kogus (_2TK)</label>
+                <label class="check"><input type="checkbox" @bind="includeLabels" /> Lisa DXF-faili ka detaili infotekst</label>
                 <div class="buttons">
-                    <button class="button primary" @onclick="SaveParts" disabled="@(busy || ReadyCount == 0)">Salvesta @ReadyCount detaili (ZIP)</button>
-                    <button class="button" @onclick="SaveCleaned" disabled="@busy">Puhastatud joonis</button>
+                    @if (Unlabelled)
+                    {
+                        <button class="button" @onclick="ConfirmAll" disabled="@busy">Kinnita detailid</button>
+                    }
+                    <button class="button primary" @onclick="SaveParts" disabled="@(busy || ReadyCount == 0)">Salvesta detailid (@ReadyCount)</button>
                 </div>
-                @if (job.Drawing.Mode == DrawingMode.Unlabelled)
+                @if (Unlabelled)
                 {
-                    <p class="muted">Sildita joonis: sisesta reale nimi, kogus ja paksus ning vajuta "Kinnita". Salvestatakse ainult kinnitatud detailid.</p>
+                    <p class="muted help">Sildita joonis: kontrolli tabelis nimi, kogus ja paksus, siis "Kinnita detailid" ja "Salvesta detailid".</p>
                 }
             </section>
         }
 
-        @if (messages.Count > 0 || job != null)
+        @if (messages.Count > 0 || Warnings().Any())
         {
             <section class="card">
-                <h2>Teated</h2>
-                @if (job?.Error != null)
-                {
-                    <p class="note">Tavaline eraldaja: @job.Error</p>
-                }
-                @foreach (var line in Notes())
+                @foreach (var line in messages)
                 {
                     <p class="note">@line</p>
+                }
+                @{ var warnings = Warnings().ToList(); }
+                @if (warnings.Count > 0)
+                {
+                    <details class="facts">
+                        <summary>Hoiatused (@warnings.Count)</summary>
+                        @foreach (var line in warnings)
+                        {
+                            <p class="note">@line</p>
+                        }
+                    </details>
                 }
             </section>
         }
@@ -78,15 +127,15 @@
     <main class="wide">
         @if (job == null)
         {
-            <section class="card"><p class="muted">Ava joonis vasakult.</p></section>
+            <section class="card"><div class="empty">Ava DXF-, DWG- või PDF-joonis või pilt.</div></section>
         }
         else if (ShowingPlates)
         {
             <section class="card table-wrap">
-                <h2>Viidetega plaadid</h2>
+                <h2>Viidetega plaadid <span class="count">(@job.Plates.Plates.Count)</span></h2>
                 <table class="grid">
                     <thead>
-                        <tr><th></th><th>Kuju</th><th>Nimi</th><th>Mõõt mm</th><th>Paksus</th><th>Materjal</th><th>Kogus</th><th>Avad</th><th>Märkused</th></tr>
+                        <tr><th></th><th>Kuju</th><th>Detail</th><th>Mõõt (mm)</th><th>Paksus (mm)</th><th>Materjal</th><th>Kogus (TK)</th><th>Avad</th><th>Kontroll</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var plate in job.Plates.Plates)
@@ -100,7 +149,7 @@
                                 <td>@plate.Material</td>
                                 <td><input class="num" type="number" min="1" @bind="plate.Quantity" title="@plate.QuantityDetail" /></td>
                                 <td>@HoleText(plate)</td>
-                                <td class="notes">@plate.QuantityDetail<br />@string.Join(" ", plate.Notes)</td>
+                                <td class="notes" title="@plate.QuantityDetail">@string.Join(" ", plate.Notes)</td>
                             </tr>
                         }
                     </tbody>
@@ -109,45 +158,62 @@
         }
         else if (job.Drawing != null)
         {
-            <section class="card table-wrap">
-                <h2>Detailid · @SortWork.ModeName(job.Drawing)</h2>
-                <table class="grid">
-                    <thead>
-                        <tr><th>Nimi</th><th>Kogus</th><th>Paksus</th><th>Objekte</th><th>Olek</th><th></th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var row in rows)
-                        {
-                            <tr>
-                                @if (row.Part.IsUnlabelled)
-                                {
-                                    <td><input class="name" @bind="row.Name" /></td>
-                                    <td><input class="num" type="number" min="1" @bind="row.Quantity" /></td>
-                                    <td><input class="num" @bind="row.Thickness" placeholder="mm" /></td>
-                                }
-                                else
-                                {
-                                    <td>@row.Part.Name</td>
-                                    <td>@row.Part.Quantity</td>
-                                    <td>@row.Part.Thickness</td>
-                                }
-                                <td>@row.Part.EntityCount</td>
-                                <td class="@StatusClass(row.Part)">@row.Part.Status@(string.IsNullOrEmpty(row.Message) ? "" : " · " + row.Message)@(string.IsNullOrEmpty(row.Part.Note) ? "" : " · " + row.Part.Note)</td>
-                                <td>
-                                    @if (row.Part.IsUnlabelled)
+            <div class="split">
+                <section class="card list table-wrap">
+                    <h2>Detailid <span class="count">(@job.Drawing.Parts.Count · @SortWork.ModeName(job.Drawing))</span></h2>
+                    <table class="grid">
+                        <thead>
+                            <tr><th>Detail</th><th>Kogus (TK)</th><th>Paksus (mm)</th><th>Objekte</th><th>Kontroll</th><th>Kontuur</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in rows)
+                            {
+                                var current = row;
+                                <tr class="clickable @(ReferenceEquals(selected, current.Part) ? "selected" : "")" @onclick="() => Select(current.Part)">
+                                    @if (Unlabelled && current.Part.IsUnlabelled)
                                     {
-                                        <button class="button" @onclick="() => Confirm(row)">Kinnita</button>
+                                        <td><input class="name" @bind="current.Name" @bind:after="() => ConfirmOne(current)" /></td>
+                                        <td><input class="num" type="number" min="1" @bind="current.Quantity" @bind:after="() => ConfirmOne(current)" /></td>
+                                        <td><input class="num" @bind="current.Thickness" @bind:after="() => ConfirmOne(current)" placeholder="mm" /></td>
                                     }
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </section>
+                                    else
+                                    {
+                                        <td>@current.Part.Name</td>
+                                        <td>@current.Part.Quantity</td>
+                                        <td>@(current.Part.Thickness ?? "puudub")</td>
+                                    }
+                                    <td>@current.Part.EntityCount</td>
+                                    <td class="@StatusClass(current.Part)" title="@current.Part.Note">@StatusText(current)</td>
+                                    <td>
+                                        @if (CanChoose(current.Part))
+                                        {
+                                            <button class="button" @onclick="() => StartChoice(current.Part)" @onclick:stopPropagation="true">@(current.Part.NeedsContourChoice ? "Vali kontuur…" : "Muuda…")</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </section>
+                <section class="card preview">
+                    <h2>@(picking ? "Klõpsa joonisel detaili sisse" : selected == null ? "Joonis" : selected.Name)</h2>
+                    <div class="@(picking ? "preview-svg picking" : "preview-svg")" @onclick="OnPreviewClick">
+                        @((MarkupString)previewSvg)
+                    </div>
+                    @if (picking)
+                    {
+                        <div class="buttons" style="margin-top:8px"><button class="button" @onclick="() => picking = false">Loobu</button></div>
+                    }
+                    @if (!string.IsNullOrEmpty(choiceMessage))
+                    {
+                        <p class="note">@choiceMessage</p>
+                    }
+                </section>
+            </div>
         }
         else
         {
-            <section class="card"><p class="note">Detaile ei leitud.</p></section>
+            <section class="card"><div class="empty">Detaile ei leitud.</div></section>
         }
     </main>
 </div>
@@ -162,6 +228,7 @@
         public string Message;
     }
 
+    private const string PreviewId = "sort-preview";
     private SortJob job;
     private readonly List<Row> rows = new();
     private readonly List<string> messages = new();
@@ -170,20 +237,40 @@
     private bool showPlates = true;
     private double clearance = 2;
     private string prefix = "";
-    private bool quantityInName = true;
+    private bool quantityInName;
     private bool includeLabels;
+    private string fileName = "";
+    private string importFile;
+    private readonly ImportSettings import = new();
+    private string importSummary = "";
+    private Part selected;
+    private bool picking;
+    private string choiceMessage = "";
+    private string previewSvg = "";
 
+    private bool IsPdf => importFile != null && WebApp.Ext(importFile) == ".pdf";
+    private bool Unlabelled => job?.Drawing?.Mode == DrawingMode.Unlabelled;
     private bool ShowingPlates => job?.Plates != null && (showPlates || job.Drawing == null);
     private int ReadyCount => job?.Drawing?.Parts.Count(p => p.IsReady) ?? 0;
 
     private string ModeClass(bool plates) => (ShowingPlates == plates) ? "view-button active" : "view-button";
 
-    private static string StatusClass(Part part) => part.IsReady ? "status-ok" : part.IsUnlabelled ? "status-wait" : "status-bad";
+    private static string StatusClass(Part part) => part.IsReady ? "status-ok" : part.IsUnlabelled || part.NeedsContourChoice ? "status-wait" : "status-bad";
 
-    private IEnumerable<string> Notes()
+    private static string StatusText(Row row)
     {
-        foreach (var line in messages) yield return line;
+        var text = row.Part.Note == null ? row.Part.Status : row.Part.Status + " (" + row.Part.Note + ")";
+        return string.IsNullOrEmpty(row.Message) ? text : text + " · " + row.Message;
+    }
+
+    private bool CanChoose(Part part) =>
+        job?.Drawing != null && job.Drawing.SupportsContourChoice &&
+        (part.NeedsContourChoice || part.ContourChosenManually || part.Note != null || part.IsUnlabelled);
+
+    private IEnumerable<string> Warnings()
+    {
         if (job == null) yield break;
+        if (job.Error != null && job.Plates != null) yield return "Tavaline eraldaja: " + job.Error;
         if (ShowingPlates)
             foreach (var line in job.Plates.Notes) yield return line;
         else if (job.Drawing != null)
@@ -194,8 +281,12 @@
     private async Task OnFile(InputFileChangeEventArgs e)
     {
         messages.Clear();
+        job = null;
+        importFile = null;
+        importSummary = "";
+        fileName = e.File.Name;
         busy = true;
-        busyText = "Loen joonist ja otsin detaile…";
+        busyText = "Loen joonist…";
         StateHasChanged();
         await Task.Delay(20);
         try
@@ -207,12 +298,36 @@
             {
                 await source.CopyToAsync(output);
             }
-            job = SortWork.Read(target, clearance);
-            showPlates = job.Plates != null;
-            rows.Clear();
-            if (job.Drawing != null)
-                rows.AddRange(job.Drawing.Parts.Select(p => new Row { Part = p, Name = p.Name, Quantity = Math.Max(1, p.Quantity), Thickness = p.Thickness ?? "" }));
-            if (job.Plates == null && job.Drawing == null) messages.Add("Joonist ei saanud lugeda.");
+            if (SortWork.NeedsImport(target))
+            {
+                var ext = WebApp.Ext(target);
+                if (ext != ".pdf" && ext != ".png" && ext != ".pgm")
+                {
+                    // Brauser dekodeerib pildi ise (Core loeb ainult PNG-d).
+                    byte[] png;
+                    try
+                    {
+                        png = await JS.InvokeAsync<byte[]>("lm.toPng", await File.ReadAllBytesAsync(target));
+                    }
+                    catch (JSException)
+                    {
+                        throw new NotSupportedException("Brauser ei oska pildivormingut " + ext + " lugeda. Salvesta pilt PNG-na.");
+                    }
+                    var pngFile = Path.ChangeExtension(target, ".png");
+                    await File.WriteAllBytesAsync(pngFile, png);
+                    target = pngFile;
+                }
+                importFile = target;
+                import.Page = 1;
+                if (ext != ".pdf") import.WidthMm = SortWork.ImageWidthFromDpi(target) ?? 100;
+                busy = false;
+                await RunImport();
+                return;
+            }
+            busyText = "Otsin detaile…";
+            StateHasChanged();
+            await Task.Delay(20);
+            SetJob(SortWork.Read(target, clearance));
         }
         catch (Exception ex)
         {
@@ -225,21 +340,139 @@
         }
     }
 
-    private void Confirm(Row row)
+    private async Task RunImport()
     {
+        if (importFile == null) return;
+        busy = true;
+        busyText = "Loen " + (IsPdf ? "PDF-i" : "pilti") + "…";
+        messages.Clear();
+        StateHasChanged();
+        await Task.Delay(20);
+        try
+        {
+            var vector = SortWork.ImportVector(importFile, import);
+            var bounds = vector.Bounds();
+            importSummary = vector.Summary() + (bounds.HasValue ? " · " + SortWork.Fmt(bounds.Value.MaxX - bounds.Value.MinX) + " × " + SortWork.Fmt(bounds.Value.MaxY - bounds.Value.MinY) + " mm" : "");
+            SetJob(SortWork.ReadImported(fileName, vector, clearance));
+        }
+        catch (Exception ex)
+        {
+            job = null;
+            importSummary = "";
+            messages.Add(ex.Message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void SetJob(SortJob value)
+    {
+        job = value;
+        showPlates = job.Plates != null;
+        rows.Clear();
+        selected = null;
+        picking = false;
+        choiceMessage = "";
+        if (job.Drawing != null)
+            rows.AddRange(job.Drawing.Parts.Select(p => new Row { Part = p, Name = p.Name, Quantity = Math.Max(1, p.Quantity), Thickness = p.Thickness ?? "" }));
+        if (job.Plates == null && job.Drawing == null) messages.Add("Joonist ei saanud lugeda" + (job.Error != null ? ": " + job.Error : "."));
+        selected = job.Drawing?.ChoiceParts.FirstOrDefault();
+        UpdatePreview();
+        if (job.Drawing != null && job.Drawing.ChoiceParts.Count > 0)
+            messages.Add(job.Drawing.ChoiceParts.Count + " detaili tuvastus jäi segaseks – vali kontuur joonisel (Kontuur → Vali kontuur…).");
+    }
+
+    private void RereadPlates()
+    {
+        if (job == null) return;
+        try
+        {
+            job.Plates = LeaderPlateDrawing.TryRead(job.Original, clearance);
+        }
+        catch (Exception ex)
+        {
+            messages.Add("Viidetega plaate ei saanud lugeda: " + ex.Message);
+        }
+    }
+
+    // Valitud detail suurendatult (nagu Windowsis topeltklõps); kontuuri valikul kogu joonis, et saaks klõpsata õiges kohas.
+    private void UpdatePreview() =>
+        previewSvg = job?.Drawing == null ? "" : SortWork.PreviewSvg(job.Drawing, selected, PreviewId, zoomToSelected: !picking && selected != null && !selected.NeedsContourChoice);
+
+    private void Select(Part part)
+    {
+        if (picking) return;
+        selected = part;
+        choiceMessage = "";
+        UpdatePreview();
+    }
+
+    private void StartChoice(Part part)
+    {
+        selected = part;
+        picking = true;
+        choiceMessage = "";
+        UpdatePreview();
+    }
+
+    private async Task OnPreviewClick(MouseEventArgs e)
+    {
+        if (!picking || selected == null || job?.Drawing == null) return;
+        var point = await JS.InvokeAsync<double[]>("lm.svgPoint", PreviewId, e.ClientX, e.ClientY);
+        if (point == null || point.Length < 2) return;
+        var result = job.Drawing.ChooseContourAt(selected, point[0], -point[1]);
+        choiceMessage = result.Success ? "" : result.Message;
+        if (result.Success)
+        {
+            picking = false;
+            var row = rows.FirstOrDefault(r => ReferenceEquals(r.Part, selected));
+            if (row != null) row.Message = "";
+            // Järgmine segane detail, nagu Windowsi valikuaknas.
+            var next = job.Drawing.ChoiceParts.FirstOrDefault();
+            if (next != null)
+            {
+                selected = next;
+                picking = true;
+            }
+        }
+        UpdatePreview();
+    }
+
+    private void ConfirmOne(Row row)
+    {
+        if (!Unlabelled) return;
         var result = job.Drawing.ConfirmPart(row.Part, row.Name, row.Quantity, row.Thickness);
         row.Message = result.Success ? "" : result.Message;
         row.Name = row.Part.Name;
     }
 
+    // Kinnitab kõik sildita detailid, mille rida on täidetud (kogus > 0); paksuseta rida läheb kausta "Paksuseta" (MainFormChoice.ConfirmAll).
+    private void ConfirmAll()
+    {
+        if (!Unlabelled) return;
+        int confirmed = 0, failed = 0;
+        foreach (var row in rows.Where(r => r.Part.IsUnlabelled && !r.Part.IsReady))
+        {
+            var result = job.Drawing.ConfirmPart(row.Part, row.Name, row.Quantity, row.Thickness);
+            row.Message = result.Success ? "" : result.Message;
+            row.Name = row.Part.Name;
+            if (result.Success) confirmed++; else failed++;
+        }
+        messages.Clear();
+        if (failed > 0) messages.Add("Kinnitatud " + confirmed + " detaili, kinnitamata jäi " + failed + " (vt veerg Kontroll).");
+    }
+
     private async Task SaveParts()
     {
+        messages.Clear();
         try
         {
             var file = SortWork.ExportParts(job, prefix, includeLabels, quantityInName);
             await JS.InvokeVoidAsync("lm.download", file.Name, file.Data);
-            var failed = job.Drawing.Parts.Where(p => !p.IsReady).Count();
-            if (failed > 0) messages.Add(failed + " detaili jäi salvestamata (olek tabelis).");
+            var failed = job.Drawing.Parts.Count(p => !p.IsReady);
+            if (failed > 0) messages.Add(failed + " detaili jäi salvestamata (vt veerg Kontroll).");
         }
         catch (Exception ex)
         {
@@ -249,6 +482,7 @@
 
     private async Task SavePlates()
     {
+        messages.Clear();
         try
         {
             var file = SortWork.ExportPlates(job, prefix, quantityInName);
@@ -257,30 +491,6 @@
         catch (Exception ex)
         {
             messages.Add("Salvestamine ebaõnnestus: " + ex.Message);
-        }
-    }
-
-    private async Task SaveCleaned()
-    {
-        busy = true;
-        busyText = "Puhastan joonist…";
-        StateHasChanged();
-        await Task.Delay(20);
-        try
-        {
-            var clean = CleanWork.Analyze(job.Original, new CleaningOptions());
-            if (clean.Error != null) throw new InvalidOperationException(clean.Error);
-            var file = CleanWork.Export(clean);
-            await JS.InvokeVoidAsync("lm.download", file.Name, file.Data);
-            messages.Add("Puhastatud: " + clean.Plan.OriginalCount + " → " + clean.Plan.KeptCount + " objekti. " + string.Join(" ", clean.Plan.Warnings));
-        }
-        catch (Exception ex)
-        {
-            messages.Add("Puhastamine ebaõnnestus: " + ex.Message);
-        }
-        finally
-        {
-            busy = false;
         }
     }
 
@@ -298,7 +508,7 @@
         var pad = Math.Max(w, h) * 0.05;
         string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
         var sb = new System.Text.StringBuilder();
-        sb.Append($"<svg class=\"thumb\" viewBox=\"{N(-pad)} {N(-pad)} {N(w + 2 * pad)} {N(h + 2 * pad)}\"><g transform=\"translate(0,{N(h)}) scale(1,-1)\" fill=\"none\" stroke=\"#0f2a44\" stroke-width=\"{N(Math.Max(w, h) / 60)}\">");
+        sb.Append($"<svg class=\"thumb\" viewBox=\"{N(-pad)} {N(-pad)} {N(w + 2 * pad)} {N(h + 2 * pad)}\"><g transform=\"translate(0,{N(h)}) scale(1,-1)\" fill=\"none\" stroke=\"#12263b\" stroke-width=\"{N(Math.Max(w, h) / 60)}\">");
         foreach (var g in plate.Contour)
         {
             if (g.IsArc)

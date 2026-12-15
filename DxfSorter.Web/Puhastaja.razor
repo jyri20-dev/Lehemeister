@@ -8,7 +8,7 @@
                 Ava DXF / DWG…
                 <InputFile OnChange="OnFiles" multiple accept=".dxf,.dwg" />
             </label>
-            <p class="muted">Puhastatud joonis on uus fail: algfaili ei muudeta. Kontroll on sama mis Windowsi programmis: kui joonisel on objekt, mida ei saa kadudeta säilitada, faili ei puhastata.</p>
+            <p class="muted help">Puhastatud joonis on uus fail: algfaili ei muudeta. Kui joonisel on objekt, mida ei saa kadudeta säilitada, faili ei puhastata.</p>
             @if (busy)
             {
                 <p class="busy">@busyText</p>
@@ -54,15 +54,15 @@
     <main class="wide">
         @if (jobs.Count == 0)
         {
-            <section class="card"><p class="muted">Ava üks või mitu joonist vasakult.</p></section>
+            <section class="card"><div class="empty">Ava üks või mitu DXF/DWG joonist.</div></section>
         }
         else
         {
             <section class="card table-wrap">
-                <h2>Tulemus</h2>
+                <h2>Joonised <span class="count">(@jobs.Count)</span></h2>
                 <table class="grid">
                     <thead>
-                        <tr><th>Fail</th><th>Algselt</th><th>Eemaldati</th><th>Jääb</th><th>Tekst</th><th>Mõõdud</th><th>Täited</th><th>Duplikaadid</th><th>Kiht</th><th>Nullpikkus</th><th>Muud</th><th>Olek</th><th></th></tr>
+                        <tr><th>Fail</th><th>Objekte</th><th>Eemaldati</th><th>Olek</th><th></th></tr>
                     </thead>
                     <tbody>
                         @foreach (var job in jobs)
@@ -71,29 +71,17 @@
                                 <td>@Path.GetFileName(job.File)</td>
                                 @if (job.Plan != null)
                                 {
-                                    <td>@job.Plan.OriginalCount</td>
-                                    <td>@job.Plan.RemovedCount</td>
-                                    <td>@job.Plan.KeptCount</td>
-                                    <td>@Count(job, "Tekst")</td>
-                                    <td>@Count(job, "Mõõdud")</td>
-                                    <td>@Count(job, "Täited")</td>
-                                    <td>@Count(job, "Duplikaadid")</td>
-                                    <td>@Count(job, "Kiht")</td>
-                                    <td>@Count(job, "Nullpikkus")</td>
-                                    <td>@Count(job, "Muud")</td>
-                                    <td class="@(job.Plan.KeptCount > 0 ? "status-ok" : "status-bad")">@(job.Plan.KeptCount > 0 ? "Valmis" : "Muuda valikuid")</td>
+                                    <td>@job.Plan.OriginalCount → @job.Plan.KeptCount</td>
+                                    <td title="@RemovedDetail(job)">@job.Plan.RemovedCount@(job.Plan.RemovedCount > 0 ? " (" + RemovedDetail(job) + ")" : "")</td>
+                                    <td class="@(job.Plan.KeptCount > 0 ? "status-ok" : "status-bad")" title="@string.Join(" ", job.Plan.Warnings)">@(job.Plan.KeptCount > 0 ? "Valmis" : "Muuda valikuid")@(job.Plan.Warnings.Count > 0 ? " ⚠" : "")</td>
                                     <td><button class="button" @onclick="() => SaveOne(job)" disabled="@(job.Plan.KeptCount == 0)">Salvesta</button></td>
                                 }
                                 else
                                 {
-                                    <td colspan="11" class="status-bad">@job.Error</td>
+                                    <td colspan="3" class="status-bad">@job.Error</td>
                                     <td></td>
                                 }
                             </tr>
-                            @if (job.Plan != null && job.Plan.Warnings.Count > 0)
-                            {
-                                <tr><td></td><td colspan="12" class="notes">@string.Join(" ", job.Plan.Warnings)</td></tr>
-                            }
                         }
                     </tbody>
                 </table>
@@ -111,7 +99,8 @@
     private bool busy;
     private string busyText = "";
 
-    private static int Count(CleanJob job, string key) => job.Plan.Removed.TryGetValue(key, out var value) ? value : 0;
+    private static string RemovedDetail(CleanJob job) =>
+        string.Join(", ", job.Plan.Removed.Where(p => p.Value > 0).Select(p => p.Key.ToLowerInvariant() + " " + p.Value));
 
     private void ToggleLayer(string layer, bool remove)
     {

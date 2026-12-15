@@ -236,5 +236,20 @@ window.lm = (function () {
         return [point.x, point.y];
     }
 
-    return { init, setMesh, showModel, setSimulation, showSimulation, simAction, download, svgPoint };
+    // Pilt (JPG, BMP, GIF, WEBP) → PNG brauseri enda dekoodriga, sest Core loeb ainult PNG-d (Windowsis teeb seda System.Drawing).
+    async function toPng(bytes) {
+        const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        const bitmap = await createImageBitmap(new Blob([data]));
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        return new Uint8Array(await blob.arrayBuffer());
+    }
+
+    return { init, setMesh, showModel, setSimulation, showSimulation, simAction, download, svgPoint, toPng };
 })();

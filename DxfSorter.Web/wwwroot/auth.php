@@ -192,6 +192,15 @@ function load_settings(string $dir): array
     return read_json($dir . '/settings.json', ['smtp' => [], 'allow_remote' => false, 'public_url' => '']);
 }
 
+/** Tavakasutajate eest peidetud tööülesanded (admin valib Halduses; kasutaja soov 15.12.2026). Administraator näeb kõiki. */
+const FEATURES = ['sort', 'laser', 'clean', 'bend'];
+
+function hidden_features(array $settings): array
+{
+    $hidden = $settings['hidden'] ?? [];
+    return is_array($hidden) ? array_values(array_intersect(FEATURES, $hidden)) : [];
+}
+
 function mail_configured(array $settings): bool
 {
     $smtp = $settings['smtp'] ?? [];
@@ -434,7 +443,7 @@ function handle_auth(string $action, string $data): void
         case 'auth_state':
             $user = current_user($dir);
             reply(200, ['ok' => true, 'setup_needed' => count(load_users($dir)) === 0, 'setup_allowed' => $local, 'user' => $user === null ? null : public_user($user),
-                'mail' => mail_configured($settings)]);
+                'mail' => mail_configured($settings), 'hidden' => hidden_features($settings)]);
 
         case 'setup':
             require_post_header();
@@ -645,7 +654,8 @@ function handle_auth(string $action, string $data): void
             $smtp = $settings['smtp'] ?? [];
             reply(200, ['ok' => true, 'smtp' => ['host' => $smtp['host'] ?? '', 'port' => (int)($smtp['port'] ?? 587), 'security' => $smtp['security'] ?? 'starttls',
                 'user' => $smtp['user'] ?? '', 'password_set' => ($smtp['password'] ?? '') !== '', 'from_email' => $smtp['from_email'] ?? '', 'from_name' => $smtp['from_name'] ?? 'Lehemeister'],
-                'allow_remote' => (bool)($settings['allow_remote'] ?? false), 'public_url' => $settings['public_url'] ?? '', 'detected_url' => base_url(['public_url' => ''])]);
+                'allow_remote' => (bool)($settings['allow_remote'] ?? false), 'public_url' => $settings['public_url'] ?? '', 'detected_url' => base_url(['public_url' => '']),
+                'hidden' => hidden_features($settings)]);
 
         case 'settings_save':
             require_post_header();
@@ -667,6 +677,11 @@ function handle_auth(string $action, string $data): void
                 if (($in['clear_password'] ?? false) === true) $settings['smtp']['password'] = '';
             }
             if (array_key_exists('allow_remote', $body)) $settings['allow_remote'] = (bool)$body['allow_remote'];
+            if (array_key_exists('hidden', $body) && is_array($body['hidden'])) {
+                $hidden = array_values(array_intersect(FEATURES, array_map('strval', $body['hidden'])));
+                if (count($hidden) === count(FEATURES)) fail(400, 'Vähemalt üks tööülesanne peab kasutajatele jääma.');
+                $settings['hidden'] = $hidden;
+            }
             if (array_key_exists('public_url', $body)) {
                 $url = trim((string)$body['public_url']);
                 if ($url !== '' && (filter_var($url, FILTER_VALIDATE_URL) === false || !preg_match('#^https?://#i', $url))) fail(400, 'Avalik aadress peab algama http:// või https://.');

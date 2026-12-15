@@ -93,6 +93,13 @@
                     <label class="check"><input type="checkbox" @bind="settings.allow_remote" /> Luba sisselogimine ka väljastpoolt kohtvõrku</label>
                     <label class="field"><span>Avalik aadress</span><input @bind="settings.public_url" placeholder="@settings.detected_url" /></label>
                     <p class="muted">Aadress, mis läheb kutse linki. Tühi = @settings.detected_url</p>
+                    <h2 style="margin-top:12px">Kasutajatele nähtavad tööülesanded</h2>
+                    @foreach (var feature in Auth.Features)
+                    {
+                        var key = feature.Key;
+                        <label class="check"><input type="checkbox" checked="@(!settings.hidden.Contains(key))" @onchange="e => ToggleFeature(key, e.Value is true)" /> @feature.Name</label>
+                    }
+                    <p class="muted">Administraator näeb alati kõiki. Muudatus kehtib pärast „Salvesta“ (kasutajal pärast lehe uuesti laadimist).</p>
                     <div class="buttons">
                         <button class="button primary" @onclick="SaveSettings" disabled="@busy">Salvesta</button>
                         <button class="button" @onclick="TestMail" disabled="@(busy || !Auth.MailConfigured)">Saada proovikiri mulle</button>
@@ -338,6 +345,12 @@
     {
         if (!await JS.InvokeAsync<bool>("confirm", "Kustutan kasutaja " + user.Shown + "? Teda saab hiljem uuesti kutsuda.")) return;
         await Act(() => Auth.DeleteUserAsync(user.email), user.email + " kustutati.");
+    }
+
+    private void ToggleFeature(string key, bool visible)
+    {
+        settings.hidden.Remove(key);
+        if (!visible) settings.hidden.Add(key);
     }
 
     private Task SaveSettings() => Busy(async () =>

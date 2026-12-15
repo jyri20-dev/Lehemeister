@@ -19,13 +19,13 @@ window.lm = (function () {
             v.yaw += (e.clientX - drag.x) * 0.5;
             v.pitch = Math.max(-89, Math.min(89, v.pitch + (e.clientY - drag.y) * 0.5));
             drag = { x: e.clientX, y: e.clientY };
-            draw(v);
+            interact(v);
         });
         canvas.addEventListener('pointerup', () => { drag = null; });
         canvas.addEventListener('wheel', e => {
             e.preventDefault();
             v.zoom = Math.max(0.2, Math.min(20, v.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
-            draw(v);
+            interact(v);
         }, { passive: false });
         canvas.addEventListener('dblclick', () => { v.yaw = -35; v.pitch = 25; v.zoom = 1; draw(v); });
         new ResizeObserver(() => draw(v)).observe(canvas);
@@ -140,9 +140,47 @@ window.lm = (function () {
         return { mesh: v.model, bounds: v.bounds };
     }
 
+    // Pööramisel/suumimisel: üks joonistus ekraani kaadri kohta, kerge kvaliteet (ilma servajoonteta, 1× pikslid);
+    // 150 ms pärast viimast liigutust täiskvaliteediga (veebis oli 3D lohistades uimane, 15.12.2026).
+    function interact(v) {
+        v.fast = true;
+        if (v.idle) clearTimeout(v.idle);
+        v.idle = setTimeout(() => { v.fast = false; v.idle = null; draw(v); }, 150);
+        if (v.frame) return;
+        v.frame = requestAnimationFrame(() => { v.frame = null; paint(v); });
+    }
+
     function draw(v) {
+        if (v.frame) return;
+        v.frame = requestAnimationFrame(() => { v.frame = null; paint(v); });
+    }
+
+    // Kolmnurkade normaalid mudeli koordinaatides (arvutatakse mudeli kohta üks kord).
+    function normalsOf(mesh) {
+        if (mesh.n) return mesh.n;
+        const p = mesh.p, t = mesh.t, count = t.length / 3, out = new Float32Array(count * 3);
+        for (let k = 0; k < count; k++) {
+            const a = 3 * t[3 * k], c = 3 * t[3 * k + 1], d = 3 * t[3 * k + 2];
+            const ux = p[c] - p[a], uy = p[c + 1] - p[a + 1], uz = p[c + 2] - p[a + 2];
+            const vx = p[d] - p[a], vy = p[d + 1] - p[a + 1], vz = p[d + 2] - p[a + 2];
+            let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            const len = Math.hypot(nx, ny, nz);
+            if (len < 1e-12) { nx = ny = nz = 0; } else { nx /= len; ny /= len; nz /= len; }
+            out[3 * k] = nx; out[3 * k + 1] = ny; out[3 * k + 2] = nz;
+        }
+        mesh.n = out;
+        return out;
+    }
+
+    const shadeColors = [];
+    for (let i = 0; i <= 64; i++) {
+        const s = 0.35 + 0.65 * i / 64;
+        shadeColors.push('rgb(' + Math.round(150 * s) + ',' + Math.round(172 * s) + ',' + Math.round(198 * s) + ')');
+    }
+
+    function paint(v) {
         const canvas = v.canvas, ctx = v.ctx;
-        const ratio = window.devicePixelRatio || 1;
+        const ratio = v.fast ? 1 : (window.devicePixelRatio || 1);
         const w = canvas.clientWidth, h = canvas.clientHeight;
         if (w === 0 || h === 0) return;
         if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
@@ -178,28 +216,31 @@ window.lm = (function () {
             depth[k] = sz[t[3 * k]] + sz[t[3 * k + 1]] + sz[t[3 * k + 2]];
         }
         order.sort((a, c) => depth[a] - depth[c]);
-        const light = [0.3, 0.5, 0.81], lightLength = Math.hypot(0.3, 0.5, 0.81);
+        const lightLength = Math.hypot(0.3, 0.5, 0.81), lx = 0.3 / lightLength, ly = 0.5 / lightLength, lz = 0.81 / lightLength;
+        const normals = normalsOf(mesh), fast = v.fast;
+        ctx.lineWidth = 0.6;
+        ctx.lineJoin = 'round';
+        let last = -1;
         for (const k of order) {
-            const a = t[3 * k], c = t[3 * k + 1], d = t[3 * k + 2];
+            const nx = normals[3 * k], ny = normals[3 * k + 1], nz = normals[3 * k + 2];
+            if (nx === 0 && ny === 0 && nz === 0) continue;
             // Normaal vaate koordinaatides (kahepoolne: varjutus |n·valgus|).
-            const ux = sx[c] - sx[a], uy = -(sy[c] - sy[a]), uz = sz[c] - sz[a];
-            const vx = sx[d] - sx[a], vy = -(sy[d] - sy[a]), vz = sz[d] - sz[a];
-            let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-            const len = Math.hypot(nx, ny, nz);
-            if (len < 1e-9) continue;
-            nx /= len; ny /= len; nz /= len;
-            const shade = 0.35 + 0.65 * Math.abs(nx * light[0] + ny * light[1] + nz * light[2]) / lightLength;
-            const color = 'rgb(' + Math.round(150 * shade) + ',' + Math.round(172 * shade) + ',' + Math.round(198 * shade) + ')';
-            ctx.fillStyle = color;
-            ctx.strokeStyle = color;
-            ctx.lineWidth = 0.6;
+            const vxn = cyw * nx + syw * nz, z1 = -syw * nx + cyw * nz;
+            const vyn = cp * ny - sp * z1, vzn = sp * ny + cp * z1;
+            const shade = Math.round(64 * Math.abs(vxn * lx + vyn * ly + vzn * lz));
+            if (shade !== last) {
+                last = shade;
+                ctx.fillStyle = shadeColors[shade];
+                ctx.strokeStyle = shadeColors[shade];
+            }
+            const a = t[3 * k], c = t[3 * k + 1], d = t[3 * k + 2];
             ctx.beginPath();
             ctx.moveTo(sx[a], sy[a]);
             ctx.lineTo(sx[c], sy[c]);
             ctx.lineTo(sx[d], sy[d]);
             ctx.closePath();
             ctx.fill();
-            ctx.stroke();
+            if (!fast) ctx.stroke();
         }
         if (v.mode === 'sim' && v.steps && v.steps.length > 0) {
             const s = v.steps[Math.min(v.step, v.steps.length - 1)];

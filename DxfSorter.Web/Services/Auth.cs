@@ -59,7 +59,20 @@ public static class Auth
         public bool allow_remote { get; set; }
         public string public_url { get; set; } = "";
         public string detected_url { get; set; } = "";
+        /// <summary>Tavakasutajate eest peidetud tööülesanded: sort, laser, clean, bend.</summary>
+        public List<string> hidden { get; set; } = new();
     }
+
+    /// <summary>Tööülesanded, mida administraator saab tavakasutajate eest peita (võti, nimi).</summary>
+    public static readonly (string Key, string Name)[] Features =
+    {
+        ("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("bend", "Painutus"),
+    };
+
+    /// <summary>Peidetud tööülesanded (auth_state); administraator näeb kõiki.</summary>
+    public static List<string> Hidden { get; private set; } = new();
+
+    public static bool Visible(string feature) => !Required || IsAdmin || !Hidden.Contains(feature);
 
     /// <summary>Kutse saatmise tulemus: link (näidatakse alati, et admin saaks ise saata) ja kas kiri läks.</summary>
     public sealed class InviteResult
@@ -127,6 +140,8 @@ public static class Auth
         SetupNeeded = Bool(state, "setup_needed");
         SetupAllowed = Bool(state, "setup_allowed");
         MailConfigured = Bool(state, "mail");
+        Hidden = state.TryGetProperty("hidden", out var hidden) && hidden.ValueKind == JsonValueKind.Array
+            ? hidden.EnumerateArray().Select(h => h.GetString() ?? "").ToList() : new List<string>();
         User = state.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object ? user.Deserialize<UserInfo>() : null;
         Changed?.Invoke();
     }
@@ -239,6 +254,7 @@ public static class Auth
             allow_remote = reply.GetProperty("allow_remote").ValueKind == JsonValueKind.True,
             public_url = reply.GetProperty("public_url").GetString() ?? "",
             detected_url = reply.GetProperty("detected_url").GetString() ?? "",
+            hidden = reply.TryGetProperty("hidden", out var hidden) ? hidden.Deserialize<List<string>>() ?? new() : new(),
         };
     }
 
@@ -254,6 +270,7 @@ public static class Auth
             },
             settings.allow_remote,
             settings.public_url,
+            settings.hidden,
         });
         await RefreshAsync();
     }

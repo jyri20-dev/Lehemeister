@@ -1,4 +1,4 @@
-﻿using System.Formats.Tar;
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -16,7 +16,7 @@ using System.Text;
 const string PackageName = "lehemeister";
 const string Alias = "lehemeister";
 // DSM-i peamenüü (Synology arendusjuhend, Desktop Application / config): "Lehemeister" tuleb Web Stationi portaalist
-// (ikoon = teenuse "icon"), "Lehemeistri haldus" on ui/config url-rakendus. url peab olema täisaadress või 3rdparty/<pakett>/…:
+// (1.12.48: teenuse "icon", portaali display_name ja dsmappname võeti ära – 1.12.46/47 järel ei töötanud NAS-is veeb ega PHP), "Lehemeistri haldus" on ui/config url-rakendus. url peab olema täisaadress või 3rdparty/<pakett>/…:
 // haldus.html (ui kaustas) suunab sama hosti aadressile /lehemeister/?haldus (DSM-i port 5000/5001 → veeb port 80).
 const string AppId = "SYNO.SDS._ThirdParty.App.lehemeister_haldus";
 const string UiConfig =
@@ -136,20 +136,17 @@ var info = new StringBuilder()
     .AppendLine("adminurl=\"" + Alias + "/\"")
     .AppendLine("thirdparty=\"yes\"")
     .AppendLine(UiIcon(iconFolder) != null ? "dsmuidir=\"ui\"" : "")
-    .AppendLine(UiIcon(iconFolder) != null ? "dsmappname=\"" + AppId + "\"" : "")
     .AppendLine("checksum=\"" + checksum + "\"")
     .AppendLine("extractsize=\"" + ((extractBytes + 1023) / 1024) + "\"")
     .ToString().Replace("\r\n", "\n");
 
 const string Privilege = "{\n  \"defaults\": {\n    \"run-as\": \"package\"\n  },\n  \"username\": \"" + PackageName + "\",\n  \"join-groupname\": \"http\"\n}\n";
-var hasUiIcon = UiIcon(iconFolder) != null;
 var resource =
     "{\n" +
     "  \"webservice\": {\n" +
     "    \"services\": [{\n" +
     "      \"service\": \"" + PackageName + "\",\n" +
     "      \"display_name\": \"Lehemeister\",\n" +
-    (hasUiIcon ? "      \"icon\": \"ui/images/icon_{0}.png\",\n" : "") +
     "      \"support_alias\": true,\n" +
     "      \"support_server\": true,\n" +
     "      \"type\": \"nginx_php\",\n" +
@@ -177,7 +174,6 @@ var resource =
     "      \"service\": \"" + PackageName + "\",\n" +
     "      \"type\": \"alias\",\n" +
     "      \"name\": \"Lehemeister\",\n" +
-    "      \"display_name\": \"Lehemeister\",\n" +
     "      \"alias\": \"" + Alias + "\"\n" +
     "    }],\n" +
     "    \"pkg_dir_prepare\": [{\n" +

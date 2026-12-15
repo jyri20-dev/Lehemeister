@@ -595,6 +595,27 @@ function handle_auth(string $action, string $data): void
             if (locked_out($dir, $keys)) fail(429, 'Liiga palju valesid katseid. Proovi ' . LOCK_MINUTES . ' minuti pärast uuesti.');
             $lock = auth_lock($dir);
             $users = load_users($dir);
+            // E-post + nimi (kasutaja soov 15.12.2026, Windowsi sisselogimine): tavakasutaja kohtvõrgust, parooli ei küsita.
+            // Kasutaja leitakse e-posti järgi (konto võti või taotluse kontakt), nimi peab klappima. Administraator → „Admin“ parooliga.
+            $pairName = clean_name($body['name'] ?? '');
+            if ($pairName !== '' && $password === '' && strpos($login, '@') !== false) {
+                $index = null;
+                foreach ($users as $i => $candidate) {
+                    if (fold((string)($candidate['email'] ?? '')) === fold($login) || fold((string)($candidate['contact'] ?? '')) === fold($login)) { $index = $i; break; }
+                }
+                if ($index === null && find_request(load_requests($dir), $login) !== null) fail(403, 'Sinu konto ootab administraatori kinnitust. Proovi pärast kinnitamist uuesti.');
+                if ($index === null) { record_failure($dir, $keys); fail(401, 'Selle e-postiga kasutajat ei ole. Taotle kontot või küsi administraatorilt kutset.'); }
+                if (!($users[$index]['active'] ?? true)) fail(403, 'Konto on välja lülitatud. Pöördu administraatori poole.');
+                if (($users[$index]['role'] ?? 'user') === 'admin') fail(403, 'See on administraatori konto: vajuta üleval „Admin“ ja logi sisse parooliga.');
+                if (!$local) fail(403, 'Väljastpoolt kohtvõrku saab sisse ainult parooliga.');
+                $stored = (string)($users[$index]['name'] ?? '');
+                if ($stored !== '' && fold($stored) !== fold($pairName)) { record_failure($dir, $keys); fail(401, 'Nimi ei klapi selle e-postiga. Kirjuta nimi nii, nagu administraator selle kutses/kinnituses sisestas.'); }
+                if ($stored === '') $users[$index]['name'] = $pairName;
+                $users[$index]['last_login'] = time();
+                save_users($dir, $users);
+                start_session($dir, (string)$users[$index]['email']);
+                reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
+            }
             $index = find_login($users, $login);
             if ($index === null && find_request(load_requests($dir), $login) !== null) fail(403, 'Sinu konto ootab administraatori kinnitust. Proovi pärast kinnitamist uuesti.');
             if ($index === null || !($users[$index]['active'] ?? true)) {

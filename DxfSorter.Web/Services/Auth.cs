@@ -221,8 +221,8 @@ public static class Auth
     public static async Task SetupAsync(string email, string name, string password) =>
         await AfterLoginAsync(await PostAsync("setup", new { email, name, password }));
 
-    public static async Task LoginAsync(string email, string password) =>
-        await AfterLoginAsync(await PostAsync("login", new { email, password }));
+    public static async Task LoginAsync(string email, string password, string name = "") =>
+        await AfterLoginAsync(await PostAsync("login", new { email, password, name }));
 
     public static async Task LogoutAsync()
     {

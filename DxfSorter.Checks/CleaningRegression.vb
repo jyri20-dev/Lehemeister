@@ -134,7 +134,9 @@ Module CleaningRegression
             "0", "SEQEND", "8", "0",
             "0", "CIRCLE", "8", "0", "10", "25.0", "20", "25.0", "30", "0.0", "40", "5.0",
             "0", "ENDSEC", "0", "EOF", ""})
-        For Each prefix In {String.Join(vbCrLf, {"0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1009", "0", "ENDSEC", ""}), ""}
+        For Each prefix In {String.Join(vbCrLf, {"0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1009", "0", "ENDSEC",
+                                                     "0", "SECTION", "2", "TABLES", "0", "TABLE", "2", "LAYER", "70", "1",
+                                                     "0", "LAYER", "2", "BLACK", "70", "0", "62", "0", "6", "CONTINUOUS", "0", "ENDTAB", "0", "ENDSEC", ""}), ""}
             Dim input = Path.Combine(folder, If(prefix = "", "versioonita.dxf", "r12.dxf"))
             File.WriteAllText(input, prefix & body, System.Text.Encoding.ASCII)
             Dim plan = DrawingCleaner.Analyze(input, New CleaningOptions())
@@ -163,9 +165,11 @@ Module CleaningRegression
         Dim at = Enumerable.Range(0, lines.Count - 1).First(Function(i) lines(i).Trim() = "340" AndAlso lines(i + 1).Trim() = a.Handle)
         lines.InsertRange(at, {"340", "FFFFF", "340", a.Handle})
         File.WriteAllLines(input, lines)
-        If DxfStructureCheck.Load(input) IsNot Nothing Then Return ' netDxf versioon talub vigast gruppi: siis pole midagi kontrollida
+        Dim unreadable = DxfStructureCheck.Load(input) Is Nothing
         Dim plan = DrawingCleaner.Analyze(input, New CleaningOptions())
-        If plan.KeptCount <> 2 OrElse Not plan.Warnings.Any(Function(w) w.Contains("GROUP")) Then Throw New Exception("Vigase grupiga joonis peab puhastuma (2 sirget) ja märkus peab grupist rääkima.")
+        If plan.KeptCount <> 2 Then Throw New Exception("Vigase grupiga joonis peab puhastuma (2 sirget).")
+        If unreadable AndAlso Not plan.Warnings.Any(Function(w) w.Contains("GROUP")) Then Throw New Exception("Parandatud grupist peab olema märkus.")
+        If Not unreadable Then Console.WriteLine("Märkus: netDxf luges vigase grupiga faili ka ise (grupi parandust ei läinud vaja).")
     End Sub
 
     Private Sub CheckLeaderText(folder As String)

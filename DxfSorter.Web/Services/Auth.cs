@@ -69,10 +69,11 @@ public static class Auth
         ("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("bend", "Painutus"),
     };
 
-    /// <summary>Peidetud tööülesanded (auth_state); administraator näeb kõiki.</summary>
+    /// <summary>Peidetud tööülesanded (auth_state). Kehtib kõigile, ka administraatorile (kasutaja 15.12.2026: linnukese
+    /// eemaldamisel peab ülesanne päriselt kaduma); Haldus jääb adminile alati.</summary>
     public static List<string> Hidden { get; private set; } = new();
 
-    public static bool Visible(string feature) => !Required || IsAdmin || !Hidden.Contains(feature);
+    public static bool Visible(string feature) => !Required || !Hidden.Contains(feature);
 
     /// <summary>Kutse saatmise tulemus: link (näidatakse alati, et admin saaks ise saata) ja kas kiri läks.</summary>
     public sealed class InviteResult

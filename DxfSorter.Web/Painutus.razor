@@ -13,6 +13,10 @@
                 <button class="button" @onclick="ClearPart" title="Puhasta detail ja sisesta mõõdud">Puhasta</button>
                 <button class="@(inputMode == "tray" ? "button primary" : "button")" @onclick="StartTray">Karp</button>
             </div>
+            <label class="drop-zone">
+                Lohista joonis siia (PDF, DXF, DWG, STEP)
+                <InputFile OnChange="OnFiles" multiple accept=".pdf,.dxf,.dwg,.step,.stp" />
+            </label>
             <p class="muted help">@ModeHint()</p>
             @if (pdfPending != null)
             {
@@ -67,21 +71,31 @@
             @if (!IsProfile && part?.Blank != null)
             {
                 <div class="row"><span>Detaili nimi:</span><input @bind="part.Name" /></div>
-                <details class="facts">
-                    <summary>Joonise andmed</summary>
-                    <p>@part.Source</p>
-                    <p>@part.Blank.Describe()</p>
-                    @if (part.Facts != null && part.Facts.Any)
-                    {
-                        <p>@part.Facts.Describe()</p>
-                    }
-                </details>
-            }
-            @foreach (var message in messages)
-            {
-                <p class="note">⚠ @message</p>
             }
         </section>
+
+        @* Joonise andmed ja märkused eraldi kaardil, alguses kinni (kasutaja 15.12.2026). *@
+        @if ((!IsProfile && part?.Blank != null) || messages.Count > 0)
+        {
+            <section class="card">
+                <details class="facts">
+                    <summary><h2 style="display:inline">Joonise andmed</h2>@(messages.Count > 0 ? " · " + messages.Count + (messages.Count == 1 ? " märkus" : " märkust") : "")</summary>
+                    @if (!IsProfile && part?.Blank != null)
+                    {
+                        <p>@part.Source</p>
+                        <p>@part.Blank.Describe()</p>
+                        @if (part.Facts != null && part.Facts.Any)
+                        {
+                            <p>@part.Facts.Describe()</p>
+                        }
+                    }
+                    @foreach (var message in messages)
+                    {
+                        <p class="note">⚠ @message</p>
+                    }
+                </details>
+            </section>
+        }
 
         <section class="card">
             <h2>@(inputMode == "sketch" ? "Joonista profiil" : "Painded")</h2>
@@ -323,9 +337,21 @@
             </div>
             <div class="row">
                 <span>Soovitud sise-R:</span>
-                <input class="num" @bind="wantedRadius" @bind:event="oninput" placeholder="@RadiusGuess()" @onkeydown="RadiusKey" />
-                <button class="button primary" @onclick="PickToolsForRadius" disabled="@(inputMode == "tray")" title="Soovitab siseraadiusele lähima pingil läbiva matriitsi ja templi (nagu Windowsi programmis)">Soovita tööriistad</button>
+                <input class="num" @bind="wantedRadius" @bind:event="oninput" @bind:after="() => radiusFound = null" placeholder="@RadiusGuess()" @onkeydown="RadiusKey" />
+                <button class="button primary" @onclick="FindPairForRadius" disabled="@(inputMode == "tray")" title="Leiab siseraadiusele lähima pingil läbiva matriitsi ja templi (nagu Windowsi „Vali tööriistad raadiuse järgi“)">Leia lähim paar</button>
             </div>
+            @if (radiusFound != null)
+            {
+                <div class="verify">
+                    <p><b>@radiusFound.Die.Name.Trim() / @radiusFound.Punch.Name.Trim()</b></p>
+                    <p class="muted">Arvutuslik siseraadius @BendWork.Fmt(radiusFound.Radius) mm · sise-R erinevus @BendWork.Fmt(Math.Abs(radiusFound.Radius - radiusTarget)) mm</p>
+                    <p class="muted">@(radiusFound.InTable ? "Teadaolevad piirid sobivad. Osa kontrolle vajab kinnitamist." : "Paari Bystronicu tabelis ei ole: küsi operaatorilt üle (proovipaine).")</p>
+                    <div class="buttons">
+                        <button class="button primary" @onclick="UseFoundPair">Kasuta paari</button>
+                        <button class="button" @onclick="() => radiusFound = null">Loobu</button>
+                    </div>
+                </div>
+            }
             @if (IsProfile)
             {
                 <div class="row"><span>Painde pikkus (mm):</span><input class="num" type="number" min="1" @bind="partWidth" @bind:after="Recompute" /></div>
@@ -383,64 +409,6 @@
             }
         </section>
 
-        <section class="card">
-            <h2>Salvesta</h2>
-            @if (inputMode == "tray")
-            {
-                <label class="check"><input type="checkbox" @bind="markings" /> Painde märgid DXF-i (graveering)</label>
-                <div class="buttons">
-                    <button class="button primary" @onclick="DownloadTrayDxf" disabled="@(tray?.Pattern == null)">Karbi lõike-DXF</button>
-                </div>
-            }
-            else if (inputMode == "step" || inputMode == "layout")
-            {
-                <label class="check"><input type="checkbox" @bind="markings" /> Painde märgid DXF-i (graveering)</label>
-                <div class="buttons">
-                    <button class="button primary" @onclick="DownloadPatternDxf" disabled="@(Pattern() == null)">Lõike-DXF laserile</button>
-                    @if (inputMode == "step")
-                    {
-                        <button class="button primary" @onclick="DownloadWithPress" disabled="@(stepShop?.Pattern == null || stepShop.CornersMissing || PressSafetyBlocked || !PressWork.Supported(machine))" title="@PressTitle">DXF + Pink</button>
-                    }
-                </div>
-            }
-            else if (IsProfile)
-            {
-                <label class="check"><input type="checkbox" @bind="markings" /> Painde märgid DXF-i (graveering)</label>
-                <div class="buttons">
-                    <button class="button primary" @onclick="DownloadProfileDxf" disabled="@(profile?.Current == null)">Lõike-DXF laserile@(stepShop?.Pattern != null ? " (STEP-i kontuur)" : "")</button>
-                    <button class="button primary" @onclick="DownloadWithPress" disabled="@(profile?.Current == null || PressSafetyBlocked || !PressWork.Supported(machine))" title="@PressTitle">DXF + Pink</button>
-                    <button class="button" @onclick="OpenVerify" disabled="@(profile?.Current == null)">Kinnita PL…</button>
-                    @if (blankPart != null)
-                    {
-                        <button class="button" @onclick="DownloadBlankDxf" title="Joonisel olev lõikekontuur ja avad nii nagu need on (kaared kaartena, avad ringidena).">Joonise lõikekontuur (DXF)</button>
-                    }
-                </div>
-                @if (showVerify && profile?.Current != null)
-                {
-                    <div class="verify">
-                        <p class="muted">@profile.Setup.Material.Name @BendWork.Fmt(profile.Setup.Thickness) mm, @profile.Setup.Die.Name.Trim(), @profile.Setup.Punch.Name.Trim() · välismõõdud @string.Join(" + ", profile.Current.OuterSegments.Select(BendWork.Fmt)) mm</p>
-                        <div class="row"><span>PL, mis sobis (mm):</span><input class="num" type="number" step="0.01" @bind="verifyFlat" /></div>
-                        <div class="row"><span>Kes:</span><input @bind="verifyWho" /></div>
-                        <div class="row"><span>Märkus:</span><input @bind="verifyNote" /></div>
-                        <div class="buttons">
-                            <button class="button primary" @onclick="SaveVerify">Salvesta kinnitus</button>
-                            <button class="button" @onclick="() => showVerify = false">Loobu</button>
-                        </div>
-                        <p class="muted help">Kinnitus läheb ühisesse andmebaasi (kinnitatud.csv) ja kehtib kohe kõigis arvutites.</p>
-                    </div>
-                }
-            }
-            else
-            {
-            <div class="buttons">
-                <button class="button primary" @onclick="DownloadShopDxf" disabled="@(result?.Shop?.Pattern == null || result.ShopDxfBlocked)">Lõike-DXF laserile (PL + graveering)</button>
-                <button class="button primary" @onclick="DownloadWithPress" disabled="@(result?.Shop?.Pattern == null || result.ShopDxfBlocked || PressSafetyBlocked || !PressWork.Supported(machine))" title="@PressTitle">DXF + Pink</button>
-                <button class="button" @onclick="DownloadCutDxf" disabled="@(part?.Blank == null)" title="Joonisel olev laotus nii nagu see on: painde arvestust ja graveeringut ei lisata.">Joonise kontuur (ilma painde arvestuseta)</button>
-                <button class="button" @onclick="DownloadStep" disabled="@(result?.StepFile == null)">Salvesta STEP</button>
-            </div>
-            }
-            <p class="muted help">Failid laaditakse alla brauseri allalaadimiste kausta.</p>
-        </section>
     </aside>
 
     <main class="right">
@@ -454,23 +422,7 @@
             {
                 <button class="@ViewClass("side")" @onclick='() => ShowView("side")'>Külgvaade</button>
             }
-            <button class="@ViewClass("sim")" @onclick='() => ShowView("sim")'>Simulatsioon</button>
-            @if (view == "sim" && IsProfile)
-            {
-                <span class="sim-controls">
-                    <button class="button" @onclick='() => ProfileSim("prev")'>◀</button>
-                    <button class="button" @onclick='() => ProfileSim("play")'>@(simPlaying ? "■ Peata" : "▶ Esita")</button>
-                    <button class="button" @onclick='() => ProfileSim("next")'>▶|</button>
-                </span>
-            }
-            else if (view == "sim")
-            {
-                <span class="sim-controls">
-                    <button class="button" @onclick='() => Sim("prev")'>◀</button>
-                    <button class="button" @onclick='() => Sim("play")'>▶ Esita / ■ Peata</button>
-                    <button class="button" @onclick='() => Sim("next")'>▶|</button>
-                </span>
-            }
+            @* Simulatsiooni vaadet veebis ei näidata (kasutaja 15.12.2026); kokkupõrke kontroll on otsuses alles. *@
         </nav>
 
         <div class="view-area@(view == "3d" ? " both" : "")">
@@ -619,43 +571,60 @@
             }
         </div>
 
-        <footer class="summary">
-            @if (inputMode == "tray")
-            {
-                <div class="big">@(tray?.Primary == null ? "PL = —" : "PL1 = " + tray.Primary.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) + " mm   ·   PL2 = " + tray.Cross.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) + " mm")</div>
-                <div class="@(tray?.Primary == null ? "state warn" : tray.Problems.Count > 0 ? "state bad" : "state warn")">@(tray?.Primary == null ? (tray?.Problem ?? "Sisend puudub") : tray.Problems.Count > 0 ? "✖ Piirang ületatud" : "⚠ Pingi kontroll osaline: karbi järjekorda ja nurkade kokkupõrget ei kontrollita")</div>
-                @foreach (var line in TrayLines())
+        @* Tulemuse riba nagu Windowsis: otsus vasakul, Kontrolli / Salvesta DXF / DXF + Pink paremal; pikemad märkused
+           „Näita üksikasju“ all (kasutaja 15.12.2026). *@
+        <footer class="summary result-bar">
+            <div class="result-text">
+                <div class="big">@FooterTitle()</div>
+                <div class="@FooterClass()">@FooterState()</div>
+                @{ var footerLines = FooterLines().ToList(); }
+                @if (footerLines.Count > 0)
                 {
-                    <div class="muted">@line</div>
+                    <div class="muted">@footerLines[0]</div>
                 }
-            }
-            else if (inputMode == "step" || inputMode == "layout")
-            {
-                <div class="big">@PatternTitle()</div>
-                <div class="@(stepShop == null ? "state warn" : !stepShop.CanBend ? "state bad" : stepShop.MachineCheckComplete ? "state good" : "state warn")">@PatternState()</div>
-                @foreach (var line in StepSummary())
+                @if (footerLines.Count > 1)
                 {
-                    <div class="muted">@line</div>
+                    <details class="more">
+                        <summary>Näita üksikasju (@(footerLines.Count - 1))</summary>
+                        @foreach (var line in footerLines.Skip(1))
+                        {
+                            <div class="muted">@line</div>
+                        }
+                    </details>
                 }
-            }
-            else if (IsProfile)
-            {
-                <div class="big">@ProfileTitle()</div>
-                <div class="@ProfileStateClass()">@(profile?.Status?.ToString() ?? "Sisend puudub")</div>
-                @foreach (var line in ProfileSummary())
+            </div>
+            <div class="result-actions">
+                <div class="buttons">
+                    <button class="button" @onclick="CheckNow" disabled="@busy">Kontrolli</button>
+                    <button class="button primary" @onclick="SaveDxf" disabled="@(!CanSaveDxf)">Salvesta DXF…</button>
+                    <button class="button primary" @onclick="DownloadWithPress" disabled="@(!CanPress)" title="@PressTitle">DXF + Pink</button>
+                    @if (inputMode == "drawing" && result?.StepFile != null)
+                    {
+                        <button class="button" @onclick="DownloadStep">Salvesta STEP</button>
+                    }
+                    @if (IsProfile)
+                    {
+                        <button class="button" @onclick="OpenVerify" disabled="@(profile?.Current == null)">Kinnita PL…</button>
+                    }
+                </div>
+                @if (inputMode != "drawing")
                 {
-                    <div class="muted">@line</div>
+                    <label class="check"><input type="checkbox" @bind="markings" /> Painde märgid DXF-i (graveering)</label>
                 }
-            }
-            else
-            {
-                <div class="big">@SummaryTitle()</div>
-                <div class="@SummaryClass()">@SummaryState()</div>
-                @foreach (var line in SummaryLines())
+                @if (showVerify && IsProfile && profile?.Current != null)
                 {
-                    <div class="muted">@line</div>
+                    <div class="verify">
+                        <p class="muted">@profile.Setup.Material.Name @BendWork.Fmt(profile.Setup.Thickness) mm, @profile.Setup.Die.Name.Trim(), @profile.Setup.Punch.Name.Trim() · välismõõdud @string.Join(" + ", profile.Current.OuterSegments.Select(BendWork.Fmt)) mm</p>
+                        <div class="row"><span>PL, mis sobis (mm):</span><input class="num" type="number" step="0.01" @bind="verifyFlat" /></div>
+                        <div class="row"><span>Kes:</span><input @bind="verifyWho" /></div>
+                        <div class="row"><span>Märkus:</span><input @bind="verifyNote" /></div>
+                        <div class="buttons">
+                            <button class="button primary" @onclick="SaveVerify">Salvesta kinnitus</button>
+                            <button class="button" @onclick="() => showVerify = false">Loobu</button>
+                        </div>
+                    </div>
                 }
-            }
+            </div>
         </footer>
     </main>
 </div>
@@ -1455,8 +1424,9 @@
     {
         if (inputMode == "layout") return double.IsFinite(thickness) && thickness > 0 ? "○ PDF-laotus — kontuur on ekspordiks valmis." : "Sisesta lehe paksus.";
         if (stepShop == null) return stepProblem ?? "Sisend puudub";
-        if (!stepShop.CanBend) return "✖ Piirang ületatud";
-        return stepShop.MachineCheckComplete ? "✔ Pingi kontroll läbitud" : "⚠ Pingi kontroll osaline";
+        // Samad otsused mis Windowsis (BendStatus.Decide).
+        if (!stepShop.CanBend) return "✖ Painutus blokeeritud";
+        return stepShop.MachineCheckComplete ? "✔ Kontroll läbitud" : "⚠ Küsi operaatorilt üle";
     }
 
     private IEnumerable<string> StepSummary()
@@ -1801,13 +1771,20 @@
         return double.IsFinite(guess) ? BendWork.Fmt(guess) : "mm";
     }
 
+    private RadiusChoice radiusFound;
+    private double radiusTarget;
+
     private async Task RadiusKey(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter") await PickToolsForRadius();
+        if (e.Key != "Enter") return;
+        if (radiusFound != null) await UseFoundPair();
+        else FindPairForRadius();
     }
 
-    private async Task PickToolsForRadius()
+    /// <summary>Windowsi „Vali tööriistad raadiuse järgi“: leia lähim paar, näita, kasutaja valib „Kasuta paari“.</summary>
+    private void FindPairForRadius()
     {
+        radiusFound = null;
         if (string.IsNullOrWhiteSpace(wantedRadius) && RadiusGuess() != "mm") wantedRadius = RadiusGuess();
         if (!BendWork.TryNumber(wantedRadius, out var target) || !(target > 0))
         {
@@ -1820,7 +1797,18 @@
             toolNote = "Vali enne materjal ja paksus.";
             return;
         }
-        PickTools(target);
+        radiusTarget = target;
+        radiusFound = BendWork.ChooseTools(Data, setup, target);
+        toolNote = radiusFound == null ? "Valitud pingi ja detaili jaoks ei leitud kontrollitud piiridesse jäävat paari." : "";
+    }
+
+    private async Task UseFoundPair()
+    {
+        if (radiusFound == null) return;
+        die = radiusFound.Die;
+        punch = radiusFound.Punch;
+        toolNote = "Tööriistad: " + die.Name.Trim() + " + " + punch.Name.Trim() + " (soovitud R " + BendWork.Fmt(radiusTarget) + " mm).";
+        radiusFound = null;
         await Recompute();
     }
 
@@ -2062,6 +2050,71 @@
         return double.IsFinite(part.Marks[index].Angle) && position < result.Check.Bends.Count ? result.Check.Bends[position] : null;
     }
 
+    // ---- Tulemuse riba (kõik režiimid) ----
+    private string FooterTitle() => inputMode == "tray"
+        ? (tray?.Primary == null ? "PL = —" : "PL1 = " + tray.Primary.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) + " mm   ·   PL2 = " + tray.Cross.FlatLength.ToString("0.00", CultureInfo.CurrentCulture) + " mm")
+        : inputMode is "step" or "layout" ? PatternTitle() : IsProfile ? ProfileTitle() : SummaryTitle();
+
+    private string FooterState() => inputMode == "tray"
+        ? (tray?.Primary == null ? (tray?.Problem ?? "Sisend puudub") : tray.Problems.Count > 0 ? "✖ Painutus blokeeritud" : "⚠ Küsi operaatorilt üle: karbi järjekorda ja nurkade kokkupõrget ei kontrollita")
+        : inputMode is "step" or "layout" ? PatternState() : IsProfile ? (profile?.Status?.ToString() ?? "Sisend puudub") : SummaryState();
+
+    private string FooterClass()
+    {
+        if (IsProfile) return ProfileStateClass();
+        var state = FooterState();
+        return state.StartsWith("✖") ? "state bad" : state.StartsWith("✔") ? "state good" : "state warn";
+    }
+
+    private IEnumerable<string> FooterLines() => inputMode == "tray" ? TrayLines()
+        : inputMode is "step" or "layout" ? StepSummary() : IsProfile ? ProfileSummary() : SummaryLines();
+
+    private bool CanSaveDxf => inputMode switch
+    {
+        "tray" => tray?.Pattern != null,
+        "step" or "layout" => Pattern() != null,
+        _ when IsProfile => profile?.Current != null,
+        _ => part?.Blank != null,
+    };
+
+    private bool CanPress => PressWork.Supported(machine) && !PressSafetyBlocked && inputMode switch
+    {
+        "step" => stepShop?.Pattern != null && !stepShop.CornersMissing,
+        _ when IsProfile => profile?.Current != null,
+        "drawing" => result?.Shop?.Pattern != null && !result.ShopDxfBlocked,
+        _ => false,
+    };
+
+    /// <summary>Üks salvestusnupp nagu Windowsi ExportAny: töökoja lõike-DXF; kui seda ei saa, joonise kontuur.</summary>
+    private async Task SaveDxf()
+    {
+        if (inputMode == "tray") await DownloadTrayDxf();
+        else if (inputMode is "step" or "layout") await DownloadPatternDxf();
+        else if (IsProfile) await DownloadProfileDxf();
+        else if (result?.Shop?.Pattern != null && !result.ShopDxfBlocked) await DownloadShopDxf();
+        else if (part?.Blank != null)
+        {
+            messages.Add("Painde arvestusega lõike-DXF-i ei saanud teha: salvestati joonise kontuur ilma painde arvestuseta.");
+            await DownloadCutDxf();
+        }
+    }
+
+    /// <summary>Windowsi „Kontrolli“: arvutab uuesti; blokeeritud korral otsib teise tööriistapaari.</summary>
+    private async Task CheckNow()
+    {
+        await Recompute();
+        if (IsProfile && profile?.Status?.State == BendCheckState.Blocked)
+        {
+            await FindAlternative();
+            return;
+        }
+        if (FooterState().StartsWith("✖") && inputMode is "drawing" or "step")
+        {
+            FindPairForRadius();
+            if (radiusFound != null) toolNote = "Kontroll: proovi paari „Pink ja tööriistad“ all.";
+        }
+    }
+
     private string SummaryTitle()
     {
         var pattern = result?.Shop?.Pattern;
@@ -2079,8 +2132,9 @@
     {
         if (result?.Check == null) return part?.Blank == null ? "Sisend puudub" : "";
         var shop = result.Shop ?? result.Check;
-        if (!result.Check.CanBend || !shop.CanBend) return "✖ Piirang ületatud";
-        return result.Check.MachineCheckComplete ? "✔ Pingi kontroll läbitud" : "⚠ Kontroll osaline";
+        // Samad otsused mis Windowsis (BendStatus.Decide).
+        if (!result.Check.CanBend || !shop.CanBend) return "✖ Painutus blokeeritud";
+        return result.Check.MachineCheckComplete ? "✔ Kontroll läbitud" : "⚠ Küsi operaatorilt üle";
     }
 
     private string SummaryClass()

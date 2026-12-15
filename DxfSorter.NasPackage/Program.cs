@@ -17,7 +17,7 @@ const string PackageName = "lehemeister";
 const string Alias = "lehemeister";
 // DSM-i peamenüü (Synology arendusjuhend, Desktop Application / config): "Lehemeister" tuleb Web Stationi portaalist
 // (1.12.48: teenuse "icon", portaali display_name ja dsmappname võeti ära – 1.12.46/47 järel ei töötanud NAS-is veeb ega PHP), "Lehemeistri haldus" on ui/config url-rakendus. url peab olema täisaadress või 3rdparty/<pakett>/…:
-// haldus.html (ui kaustas) suunab sama hosti aadressile /lehemeister/?haldus (DSM-i port 5000/5001 → veeb port 80).
+// url on täistee /webman/3rdparty/… (juhendi "3rdparty/…" avas DSM-is https://…:5001/3rdparty/… → 404, 1.12.50); haldus.html (ui kaustas) suunab sama hosti aadressile /lehemeister/?haldus (DSM-i port 5000/5001 → veeb port 80).
 const string AppId = "SYNO.SDS._ThirdParty.App.lehemeister_haldus";
 const string UiConfig =
     "{\n" +
@@ -27,7 +27,7 @@ const string UiConfig =
     "      \"icon\": \"images/icon_{0}.png\",\n" +
     "      \"title\": \"Lehemeistri haldus\",\n" +
     "      \"desc\": \"Kasutajad, konto taotlused, vead ja ühine andmebaas (administraator)\",\n" +
-    "      \"url\": \"3rdparty/" + PackageName + "/haldus.html\",\n" +
+    "      \"url\": \"/webman/3rdparty/" + PackageName + "/haldus.html\",\n" +
     "      \"allUsers\": true\n" +
     "    }\n" +
     "  }\n" +

@@ -50,6 +50,8 @@ function fail(int $status, string $message): void
 
 function is_local_client(string $ip): bool
 {
+    // DSM-i pöördproksi (nt HTTPS väljast) annab REMOTE_ADDR = 127.0.0.1: siis on klient väline, kui päises on edastatud aadress.
+    if (($ip === '127.0.0.1' || $ip === '::1') && (($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '') !== '' || ($_SERVER['HTTP_X_REAL_IP'] ?? '') !== '')) return false;
     if ($ip === '127.0.0.1' || $ip === '::1') return true;
     if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
         // Privaatvõrgud: filter keelab privaat- ja reserveeritud aadressid, seega "ei läbi" = kohtvõrk.
@@ -63,9 +65,12 @@ function is_local_client(string $ip): bool
     return false;
 }
 
-function clean_path(?string $path): string
+function clean_path($path): string
 {
-    $path = str_replace('\\', '/', trim((string)$path));
+    if (!is_string($path)) fail(400, 'Vigane failitee.');
+    $path = str_replace('\\', '/', trim($path));
+    // "__" on varukoopia nimes kausta eraldaja: sellist failinime ei lubata (muidu läheksid varukoopiad segamini).
+    if (strpos($path, '__') !== false) fail(400, 'Vigane failitee (kaks alakriipsu järjest).');
     $segment = '[A-Za-z0-9ÕÄÖÜõäöüŠšŽž][A-Za-z0-9ÕÄÖÜõäöüŠšŽž ._()+,-]{0,100}';
     if ($path === '' || strlen($path) > 300 || preg_match('#^' . $segment . '(/' . $segment . '){0,4}$#u', $path) !== 1) fail(400, 'Vigane failitee.');
     foreach (explode('/', $path) as $part) {

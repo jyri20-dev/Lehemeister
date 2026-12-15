@@ -607,10 +607,7 @@
                         <button class="button" @onclick="OpenVerify" disabled="@(profile?.Current == null)">Kinnita PL…</button>
                     }
                 </div>
-                @if (inputMode != "drawing")
-                {
-                    <label class="check"><input type="checkbox" @bind="markings" /> Painde märgid DXF-i (graveering)</label>
-                }
+                <label class="check"><input type="checkbox" @bind="markings" /> Graveerimisjooned DXF-is</label>
                 @if (showVerify && IsProfile && profile?.Current != null)
                 {
                     <div class="verify">
@@ -661,7 +658,7 @@
     private ProfileResult profile;
     private string pasteText = "";
     private bool showPaste;
-    private bool markings = true;
+    private bool markings = false;
     private bool showVerify;
     private double verifyFlat;
     private string verifyWho = "";
@@ -746,6 +743,7 @@
             }
             foreach (var candidate in BendAdvisor.AlternativeSetups(Data, selected))
             {
+                candidate.Inventory = Workshop.Inventory;
                 var check = ProfileWork.Compute(rows, innerMode, totalText, partWidth, candidate, machine);
                 if (check.Current == null || check.Verdict == null || !check.Verdict.CanBend || check.SimState == SimulationState.Infeasible) continue;
                 alternative = candidate;
@@ -798,8 +796,7 @@
         UserData.Changed += OnDataChanged;
         material = Data.Material("S355MC") ?? Data.Materials.FirstOrDefault();
         thickness = Thicknesses().FirstOrDefault(t => Math.Abs(t - 2) < 0.001, Thicknesses().FirstOrDefault());
-        die = Data.Dies.FirstOrDefault();
-        punch = Data.Punches.FirstOrDefault();
+        DefaultTools();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -809,7 +806,8 @@
 
     private BendSetup Setup()
     {
-        var setup = new BendSetup { Material = material, Thickness = thickness, Die = die, Punch = punch, Machine = machine, Inventory = ToolInventory.BuiltIn };
+        // Tööriistade pikkused nagu Windowsis (ToolInventory.LoadDefault: kasutaja tooriistade_pikkused.csv + sisseehitatud).
+        var setup = new BendSetup { Material = material, Thickness = thickness, Die = die, Punch = punch, Machine = machine, Inventory = Workshop.Inventory };
         BendPage.LastSetup = setup;
         return setup;
     }
@@ -851,7 +849,7 @@
     {
         if (inputMode == "step" || inputMode == "layout") ClearImport();
         inputMode = "manual";
-        if (view == "sketch") view = "3d";
+        if (view is "sketch" or "flat" or "protocol" or "sim") view = "3d";
         await RecomputeProfile();
     }
 
@@ -859,12 +857,15 @@
     private async Task ClearPart()
     {
         ClearImport();
+        ClearDrawing();
         await StartManual();
     }
 
     private async Task StartSketch()
     {
         ClearImport();
+        ClearDrawing();
+        profile = null;
         inputMode = "sketch";
         sketchPoints.Clear();
         sketchHover = null;
@@ -1077,6 +1078,7 @@
     private async Task StartTray()
     {
         ClearImport();
+        ClearDrawing();
         (trayPrimary, trayCross) = TrayWork.Template();
         inputMode = "tray";
         importNote = "Karbi mall · välismõõdud. Karbi lõike-DXF-i jaoks ava nurgavabastustega DXF-laotus.";
@@ -1174,6 +1176,17 @@
         stepProblem = null;
         pdfLayout = null;
         pdfPending = null;
+        radiusFound = null;
+        if (view is "flat" or "protocol" or "sim") view = "3d";
+    }
+
+    /// <summary>Puhasta / Joonista / Karp: eelmise joonise tulemus ja märkused ei jää (muidu valiks pingi vahetus tööriistad vana joonise raadiusega).</summary>
+    private void ClearDrawing()
+    {
+        part = null;
+        result = null;
+        flatSvg = "";
+        messages.Clear();
     }
 
     /// <summary>Joonisel ei olnud painutusmärkeid: proovi pinnalaotuse DXF-i, külgvaadet või ainult PDF-i (BendCheckForm.ImportDrawing).</summary>
@@ -1844,6 +1857,7 @@
 
     private async Task OnMachine(ChangeEventArgs e)
     {
+        radiusFound = null;
         machine = e.Value?.ToString() ?? PressBrakeMachine.Xpert320Name;
         KeepSelections();
         RepickTools();
@@ -1854,10 +1868,43 @@
     private void RepickTools()
     {
         if (part?.Blank != null && BendWork.TryNumber(wantedRadius, out var target) && target > 0) PickTools(target);
+        else DefaultTools();
+    }
+
+    /// <summary>Windowsi ToolsChanged + PunchesChanged: tabelis olev matriits (V lähim 8 × t), eelmine jääb ainult siis, kui sobib;
+    /// tempel: tabelis olev, R900 tagapool, väiksem raadius ees; eelmine jääb sama nime ja tabeli olekuga.</summary>
+    private void DefaultTools()
+    {
+        var data = Data;
+        var t = thickness;
+        if (material == null) return;
+        bool DieInTable(DieTool d) => material.Tables.Any(x => BystronicData.Same(x.DieWidth, d.OpeningWidth) && BystronicData.Same(x.Thickness, t, 0.001));
+        var dies = data.Dies.Select(d => (Tool: d, InTable: DieInTable(d))).OrderByDescending(c => c.InTable).ThenBy(c => c.Tool.OpeningWidth).ThenBy(c => c.Tool.Name).ToList();
+        var keep = dies.FirstOrDefault(c => c.Tool.Name == die?.Name);
+        if (keep.Tool != null && t > 0 && !keep.InTable && (dies.Any(c => c.InTable) || keep.Tool.OpeningWidth < 5 * t || keep.Tool.OpeningWidth > 14 * t)) keep = default;
+        if (keep.Tool == null && t > 0)
+        {
+            var pool = dies.Any(c => c.InTable) ? dies.Where(c => c.InTable).ToList() : dies;
+            keep = pool.OrderBy(c => Math.Abs(c.Tool.OpeningWidth - 8 * t)).ThenBy(c => c.Tool.Name.Length).FirstOrDefault();
+        }
+        die = keep.Tool ?? dies.Select(c => c.Tool).FirstOrDefault();
+        DefaultPunch();
+    }
+
+    private void DefaultPunch()
+    {
+        if (material == null) return;
+        var t = thickness;
+        var punches = Data.Punches.Select(p => (Tool: p, InTable: die != null && material.Tables.Any(x => BystronicData.Same(x.DieWidth, die.OpeningWidth) && BystronicData.Same(x.Thickness, t, 0.001) && BystronicData.Same(x.PunchRadius, p.Radius))))
+            .OrderByDescending(c => c.InTable).ThenBy(c => c.Tool.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase) ? 1 : 0).ThenBy(c => c.Tool.Radius).ThenBy(c => c.Tool.Name).ToList();
+        var previous = punches.FirstOrDefault(c => c.Tool.Name == punch?.Name);
+        var keep = previous.Tool != null && (previous.InTable || !punches.Any(c => c.InTable)) ? previous : punches.FirstOrDefault();
+        punch = keep.Tool;
     }
 
     private async Task OnMaterial(ChangeEventArgs e)
     {
+        radiusFound = null;
         material = Data.Material(e.Value?.ToString() ?? "") ?? material;
         var available = Thicknesses();
         if (available.Count > 0 && !available.Any(t => Math.Abs(t - thickness) < 0.001))
@@ -1868,6 +1915,7 @@
 
     private async Task OnThickness(ChangeEventArgs e)
     {
+        radiusFound = null;
         if (BendWork.TryNumber(e.Value, out var number)) thickness = number;
         RepickTools();
         await Recompute();
@@ -1875,13 +1923,16 @@
 
     private async Task OnDie(ChangeEventArgs e)
     {
+        radiusFound = null;
         die = Data.Dies.FirstOrDefault(d => d.Name == e.Value?.ToString()) ?? die;
+        DefaultPunch();
         toolNote = "Matriits valitud käsitsi.";
         await Recompute();
     }
 
     private async Task OnPunch(ChangeEventArgs e)
     {
+        radiusFound = null;
         punch = Data.Punches.FirstOrDefault(p => p.Name == e.Value?.ToString()) ?? punch;
         toolNote = "Tempel valitud käsitsi.";
         await Recompute();
@@ -1981,13 +2032,13 @@
 
     private async Task DownloadShopDxf()
     {
-        try { await Download(BendWork.ShopDxf(part, result, WorkRoot)); }
+        try { await Download(BendWork.ShopDxf(part, result, WorkRoot, markings)); }
         catch (Exception ex) { messages.Add("Lahtilaotuse DXF-i ei saanud teha: " + ex.Message); }
     }
 
     private bool PressSafetyBlocked => IsProfile
         ? profile?.Status?.State == BendCheckState.Blocked || stepShop?.CanBend == false
-        : inputMode == "step" ? stepShop?.CanBend == false : result?.Shop?.CanBend == false;
+        : inputMode == "step" ? stepShop?.CanBend == false : result?.Check?.CanBend == false || result?.Shop?.CanBend == false;
 
     private string PressTitle => PressWork.Supported(machine)
         ? "Lõike-DXF ja " + machine + " programm (.bpx) samast arvutusest. Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed."
@@ -2017,7 +2068,7 @@
             else
             {
                 if (result?.Shop?.Pattern == null) return;
-                output = PressWork.Export(machine, Setup(), part.Name, true, result.Shop.Pattern, result.Shop.Bends, null, 0);
+                output = PressWork.Export(machine, Setup(), part.Name, markings, result.Shop.Pattern, result.Shop.Bends, null, 0);
             }
             foreach (var file in output.Files) await Download(file);
             messages.Add("Salvestatud " + string.Join(" + ", output.Files.Select(f => f.Name)) + " · " + output.Summary +
@@ -2072,15 +2123,16 @@
     private bool CanSaveDxf => inputMode switch
     {
         "tray" => tray?.Pattern != null,
-        "step" or "layout" => Pattern() != null,
-        _ when IsProfile => profile?.Current != null,
+        "step" or "layout" => Pattern() != null && stepShop?.CornersMissing != true,
+        _ when IsProfile => (profile?.Current != null || blankPart != null) && stepShop?.CornersMissing != true,
         _ => part?.Blank != null,
     };
 
     private bool CanPress => PressWork.Supported(machine) && !PressSafetyBlocked && inputMode switch
     {
         "step" => stepShop?.Pattern != null && !stepShop.CornersMissing,
-        _ when IsProfile => profile?.Current != null,
+        // Windows (Press.vb): paindejoonteta laotusest (blank) ilma STEP-tulemuseta pingi programmi ei tehta.
+        _ when IsProfile => profile?.Current != null && (blankPart == null || stepShop != null) && stepShop?.CornersMissing != true,
         "drawing" => result?.Shop?.Pattern != null && !result.ShopDxfBlocked,
         _ => false,
     };
@@ -2090,6 +2142,7 @@
     {
         if (inputMode == "tray") await DownloadTrayDxf();
         else if (inputMode is "step" or "layout") await DownloadPatternDxf();
+        else if (IsProfile && blankPart != null && stepShop == null) await DownloadBlankDxf();
         else if (IsProfile) await DownloadProfileDxf();
         else if (result?.Shop?.Pattern != null && !result.ShopDxfBlocked) await DownloadShopDxf();
         else if (part?.Blank != null)
@@ -2151,7 +2204,13 @@
             yield return "Matriits " + setup.Die.Name.Trim() + " · Tempel " + setup.Punch.Name.Trim() + " · " + setup.Material.Name + " " + BendWork.Fmt(setup.Thickness) + " mm · " + machine;
         if (result.Check != null && double.IsFinite(result.Check.MaxTons))
             yield return "Suurim paine ≈ " + BendWork.Fmt(Math.Round(result.Check.MaxTons, 1)) + " t";
-        foreach (var problem in result.Problems) yield return "✖ " + problem;
+        // Põhjused nagu Windowsi tulemuse ribal: keelud enne, märkused „Näita üksikasju“ all.
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var problems = result.Problems.Concat(result.Check?.Problems ?? Enumerable.Empty<string>()).Concat(result.Shop?.Problems ?? Enumerable.Empty<string>());
+        foreach (var problem in problems) if (seen.Add(problem)) yield return "✖ " + problem;
+        var notes = (result.Check?.Notes ?? Enumerable.Empty<string>()).Concat(result.Shop?.Notes ?? Enumerable.Empty<string>()).Concat(result.Notes);
+        foreach (var note in notes) if (seen.Add(note)) yield return "⚠ " + note;
+        if (result.ShopDxfBlocked) yield return "⚠ Nurgasälke ei saanud töökoja laotusse taastada: lõike-DXF tehakse joonise kontuurist ilma painde arvestuseta.";
     }
 
     private IEnumerable<string> Protocol()

@@ -478,15 +478,19 @@ function handle_auth(string $action, string $data): void
             }
             $hash = (string)($users[$index]['hash'] ?? '');
             $isAdmin = ($users[$index]['role'] ?? 'user') === 'admin';
-            if ($isAdmin || !$local || ($password !== '' && $hash !== '')) {
+            // Parooliga konto (admin, kutsega kasutaja) nõuab alati parooli; ainult räsita tavakasutaja logib kohtvõrgust nimega.
+            $accountKeys = ['e:' . fold((string)$users[$index]['email']), 'i:' . ($_SERVER['REMOTE_ADDR'] ?? '')];
+            if ($hash !== '' && locked_out($dir, $accountKeys)) fail(429, 'Liiga palju valesid katseid. Proovi ' . LOCK_MINUTES . ' minuti pärast uuesti.');
+            if ($isAdmin || !$local || $hash !== '') {
                 if ($hash === '') fail(403, $isAdmin ? 'Administraatoril peab olema parool: palu teiselt administraatorilt parooli link.' : 'Väljastpoolt kohtvõrku saab sisse ainult parooliga kasutaja.');
                 if (!password_verify($password, $hash)) {
-                    record_failure($dir, $keys);
-                    fail(401, $isAdmin && $password === '' ? 'Administraator: sisesta parool.' : 'Vale parool.');
+                    record_failure($dir, $accountKeys);
+                    fail(401, $password === '' ? ($isAdmin ? 'Administraator: sisesta parool.' : 'Sellel kontol on parool: sisesta parool.') : 'Vale parool.');
                 }
                 if (password_needs_rehash($hash, PASSWORD_DEFAULT)) $users[$index]['hash'] = password_hash($password, PASSWORD_DEFAULT);
             }
-            clear_failures($dir, $keys);
+            // Paroolita sisselogimine ei nulli IP loendurit (muidu saaks paroolikatseid vahepeal lähtestada).
+            if ($hash !== '') clear_failures($dir, $accountKeys);
             $users[$index]['last_login'] = time();
             save_users($dir, $users);
             start_session($dir, (string)$users[$index]['email']);

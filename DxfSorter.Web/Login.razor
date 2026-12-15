@@ -1,4 +1,4 @@
-@* NAS-i sisselogimine: esimene administraator, sisselogimine, kutse/parooli link (?kutse=…) ja unustatud parool. *@
+﻿@* NAS-i sisselogimine: esimene administraator, sisselogimine, kutse/parooli link (?kutse=…) ja unustatud parool. *@
 
 <div class="login-page">
     <section class="card login-card">
@@ -72,7 +72,7 @@
             <h2>Logi sisse</h2>
             <form @onsubmit="SignIn">
                 <label class="field"><span>Nimi</span><input @bind="email" @bind:event="oninput" autocomplete="username" placeholder="nimi (administraator: e-post)" /></label>
-                <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="current-password" placeholder="ainult administraatoril" /></label>
+                <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="current-password" placeholder="administraatoril (ja parooliga kontol)" /></label>
                 <div class="buttons">
                     <button class="button primary" type="submit" disabled="@busy">Logi sisse</button>
                     <button class="button" type="button" @onclick='() => { mode = "forgot"; error = ""; info = ""; }'>Unustasid parooli?</button>

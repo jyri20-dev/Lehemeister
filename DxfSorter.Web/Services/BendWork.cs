@@ -407,10 +407,10 @@ public static class BendWork
         return (Path.GetFileName(file), File.ReadAllBytes(file));
     }
 
-    public static (string Name, byte[] Data) ShopDxf(LoadedPart part, BendResult result, string workFolder)
+    public static (string Name, byte[] Data) ShopDxf(LoadedPart part, BendResult result, string workFolder, bool markings = false)
     {
         var folder = Path.Combine(workFolder, "out-" + Guid.NewGuid().ToString("N"));
-        var file = StepFlatExport.Export(result.Shop.Pattern, folder, SafeName(part.Name), true);
+        var file = StepFlatExport.Export(result.Shop.Pattern, folder, SafeName(part.Name), markings);
         return (Path.GetFileName(file), File.ReadAllBytes(file));
     }
 

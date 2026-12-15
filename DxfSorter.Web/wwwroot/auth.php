@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // Lehemeister NAS: kasutajad ja sisselogimine (api.php kaasab selle faili; otse avades ei tee midagi).
 //
 // Andmed paketi andmekaustas (väljaspool veebikausta, säilib uuendamisel): <data>/auth/

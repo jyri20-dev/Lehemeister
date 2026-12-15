@@ -36,6 +36,7 @@
 
 ## Üldine
 - Kliendijooniseid, nende nimesid ega mõõte repo'sse ei panda. Testid kasutavad sünteetilisi faile.
+- PHP-failid (`api.php`, `auth.php`) salvestatakse UTF-8-na ILMA BOM-ita: BOM enne `<?php` teeb `declare(strict_types=1)` veaks ja NAS vastab kõigele 500 (1.12.46, 15.12.2026). PowerShellis `New-Object Text.UTF8Encoding($false)`; `Build-Nas` keeldub BOM-iga PHP-failist.
 - `main` peab jääma roheliseks (GitHub Actions „Windows build and DXF checks“).
 - VB App-is: `Imports System.Windows.Forms` all on nimeruum `ComponentModel` → kirjuta `System.ComponentModel.Win32Exception` täisnimena (lühinimi ei kompileeru, 14.12.2026).
 - NAS/veeb (kasutaja 14.12.2026): veebis on vaheleht Laserile (`DxfSorter.Web/Laserile.razor`) – sama `LaserPrep` fail-haaval (`LaserPrep.ProcessNext`, et brauser näitaks edenemist), aruanne `WriteReport`, ZIP-allalaadimine, Kontrolli → kinnitamine, SVG-eelvaade. `WebApp.Version` tuleb projekti versioonist (ei ole käsitsi). NAS-i paketi PHP profiil: `"backend": 10` = PHP 8.2 (11 = PHP 8.3, mida Web Station ei paku → paigaldus ebaõnnestuks). Kontrollimine siin: veebiprojekti Razor-lehed ja teenused kompileeruvad Microsoft.AspNetCore.App raamistiku vastu ilma WebAssembly NuGetita (Program.cs välja jäetud); api.php/auth.php saab läbi mängida `php -S`-iga (LEHEMEISTER_DATA=ajutine kaust).

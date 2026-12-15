@@ -290,7 +290,9 @@ Module CadInputRegression
             "XRecord reference not found 360|109", "XRecord reference not found 340|0", "XRecord reference not found 330|9651",
             "Duplicated entry with name L2 found in VPORT", "Duplicated entry with name *Active found in VPORT",
             "ACadSharp.Tables.AppId with name ACAD_DSTYLE_DIMANGULAR_EXTENSION is not valid for version AC1015.",
-            "AppId in extended data with handle ACAD_DSTYLE_DIMFLIPARROW_WHICH_SYMBOL not found"}
+            "AppId in extended data with handle ACAD_DSTYLE_DIMFLIPARROW_WHICH_SYMBOL not found",
+            "Unlisted object with DXF name TABLECONTENT has been read as an UnknownNonGraphicalObject",
+            "Field 13540 not found for FieldList 13537", "Field 2A7 not found for FieldList 1F"}
         For Each message In harmless
             If Not DxfSorter.DwgNotices.IsHarmless(message) Then Throw New Exception("Kahjutu DWG teade: " & message)
         Next
@@ -310,7 +312,9 @@ Module CadInputRegression
             "XRecord reference not found", "XRecord reference not found 360|", "XRecord reference not found 360|109 extra",
             "Duplicated entry with name L2 found in LAYER", "Duplicated entry with name L2 found in BLOCK_RECORD",
             "ACadSharp.Tables.Layer with name X is not valid for version AC1015.", "ACadSharp.Tables.AppId with name A B is not valid for version AC1015.",
-            "AppId in extended data with handle  not found", "Layer in extended data with handle X not found"}
+            "AppId in extended data with handle  not found", "Layer in extended data with handle X not found",
+            "Unlisted object with DXF name TABLECONTENT has been read as an UnknownEntity",
+            "Field  not found for FieldList 13537", "Field 13540 not found for FieldList", "Entity 13540 not found for FieldList 13537"}
         For Each message In harmful
             If DxfSorter.DwgNotices.IsHarmless(message) Then Throw New Exception("Ei ole kahjutu: " & message)
         Next

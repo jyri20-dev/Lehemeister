@@ -348,4 +348,65 @@ public static class CleanWork
         if (files.Count == 0) throw new InvalidOperationException("Puhastatud jooniseid ei ole.");
         return ("puhastatud_joonised.zip", WebApp.Zip(folder, files));
     }
+
+    /// <summary>
+    /// Puhastatud joonise eelvaade SVG-na: sama mis Windowsi "Vaata kontuure" (DrawingPreviewForm.Gather) — sirged, kaared, ringid,
+    /// polüjooned, ellipsid, splainid ja plokid lahti; tekst, mõõdud ja täited ei ole lõikegeomeetria.
+    /// </summary>
+    public static string PreviewSvg(CleanJob job)
+    {
+        var document = job.Plan.CreatePreviewDocument();
+        document.Entities.ActiveLayout = "Model";
+        var paths = new List<netDxf.Vector3[]>();
+        var omitted = 0;
+        Gather(document.Entities.All, 0, paths, ref omitted);
+        if (paths.Count == 0) return "";
+        double minX = paths.SelectMany(p => p).Min(p => p.X), maxX = paths.SelectMany(p => p).Max(p => p.X);
+        double minY = paths.SelectMany(p => p).Min(p => p.Y), maxY = paths.SelectMany(p => p).Max(p => p.Y);
+        var w = Math.Max(maxX - minX, 1); var h = Math.Max(maxY - minY, 1); var pad = Math.Max(w, h) * 0.03;
+        string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" preserveAspectRatio=\"xMidYMid meet\" viewBox=\"{N(minX - pad)} {N(-maxY - pad)} {N(w + 2 * pad)} {N(h + 2 * pad)}\">");
+        sb.Append("<g transform=\"scale(1,-1)\" fill=\"none\" stroke=\"#12263b\" stroke-width=\"1\" stroke-linejoin=\"round\">");
+        foreach (var path in paths)
+            sb.Append("<polyline vector-effect=\"non-scaling-stroke\" points=\"").Append(string.Join(" ", path.Select(p => N(p.X) + "," + N(p.Y)))).Append("\"/>");
+        sb.Append("</g></svg>");
+        if (omitted > 0) sb.Append($"<div class=\"muted\">Eelvaates ei näidata {omitted} objekti.</div>");
+        return sb.ToString();
+    }
+
+    private static void Gather(IEnumerable<netDxf.Entities.EntityObject> entities, int depth, List<netDxf.Vector3[]> paths, ref int omitted)
+    {
+        foreach (var entity in entities)
+        {
+            if (paths.Count >= 20000 || depth > 12) { omitted++; continue; }
+            netDxf.Vector3[] points = null;
+            switch (entity)
+            {
+                case netDxf.Entities.Line line: points = new[] { line.StartPoint, line.EndPoint }; break;
+                case netDxf.Entities.Circle circle: points = PolyPoints(circle.ToPolyline2D(128)); break;
+                case netDxf.Entities.Arc arc: points = PolyPoints(arc.ToPolyline2D(96)); break;
+                case netDxf.Entities.Polyline2D poly: points = PolyPoints(poly); break;
+                case netDxf.Entities.Polyline3D poly3:
+                    points = poly3.PolygonalVertexes(96).ToArray();
+                    if (poly3.IsClosed && points.Length > 0) points = points.Append(points[0]).ToArray();
+                    break;
+                case netDxf.Entities.Ellipse ellipse: points = PolyPoints(ellipse.ToPolyline2D(128)); break;
+                case netDxf.Entities.Spline spline: points = spline.PolygonalVertexes(160).ToArray(); break;
+                case netDxf.Entities.Insert insert: Gather(insert.Explode(), depth + 1, paths, ref omitted); break;
+                default:
+                    if (!(entity is netDxf.Entities.Text || entity is netDxf.Entities.MText || entity is netDxf.Entities.Dimension || entity is netDxf.Entities.Leader || entity is netDxf.Entities.Hatch)) omitted++;
+                    break;
+            }
+            if (points == null || points.Length < 2) continue;
+            if (points.All(p => double.IsFinite(p.X) && double.IsFinite(p.Y))) paths.Add(points); else omitted++;
+        }
+    }
+
+    private static netDxf.Vector3[] PolyPoints(netDxf.Entities.Polyline2D poly)
+    {
+        var points = netDxf.MathHelper.Transform(poly.PolygonalVertexes(96), poly.Normal, poly.Elevation).ToArray();
+        if (poly.IsClosed && points.Length > 0) points = points.Append(points[0]).ToArray();
+        return points;
+    }
 }

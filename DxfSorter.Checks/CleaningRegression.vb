@@ -1,4 +1,4 @@
-Imports System.IO
+﻿Imports System.IO
 Imports netDxf
 Imports netDxf.Entities
 Imports netDxf.Tables
@@ -76,6 +76,7 @@ Module CleaningRegression
             CheckBom(temp)
             CheckTableAndOle(temp)
             CheckLeaderText(temp)
+            LegacyDxf(temp)
             Console.WriteLine("PASS: puhastaja valikud, täpsed duplikaadid, kihid/värvid/XData, algfail, plokid, ühikud ja keeldumised.")
         Finally
             Directory.Delete(temp, True)
@@ -116,6 +117,39 @@ Module CleaningRegression
 
     ' Viitejoon (LEADER) ja selle tekst (MTEXT, mille küljes on viitejoon): netDxf ei eemalda seotud teksti enne viitejoont. Vaikimisi
     ' eemaldatakse mõlemad; kui mõõdud/viitejooned säilitatakse, jääb ka seotud tekst alles ja sellest tuleb teade (1.12.22: SolidWorksi DXF-id).
+    ' 15.12.2026: R12 ja versioonita DXF (CAM-eksport) puhastatakse teksti tasemel: eemaldatakse ainult tekst, mõõt ja täpne duplikaat
+    ' (ka vastassuunaline sirge), POLYLINE koos tippudega jääb, kõik muu baidiliselt samaks; eelvaade avaneb.
+    Private Sub LegacyDxf(folder As String)
+        Dim body = String.Join(vbCrLf, {
+            "0", "SECTION", "2", "ENTITIES",
+            "0", "LINE", "8", "0", "10", "0.0", "20", "0.0", "30", "0.0", "11", "100.0", "21", "0.0", "31", "0.0",
+            "0", "LINE", "8", "0", "10", "100.0", "20", "0.0", "30", "0.0", "11", "0.0", "21", "0.0", "31", "0.0",
+            "0", "TEXT", "8", "0", "10", "5.0", "20", "5.0", "30", "0.0", "40", "2.5", "1", "PL5",
+            "0", "DIMENSION", "8", "0", "2", "*D1", "10", "0.0", "20", "0.0", "30", "0.0", "70", "1",
+            "0", "POLYLINE", "8", "0", "66", "1", "70", "1",
+            "0", "VERTEX", "8", "0", "10", "0.0", "20", "10.0", "30", "0.0",
+            "0", "VERTEX", "8", "0", "10", "50.0", "20", "10.0", "30", "0.0",
+            "0", "VERTEX", "8", "0", "10", "50.0", "20", "40.0", "30", "0.0",
+            "0", "SEQEND", "8", "0",
+            "0", "CIRCLE", "8", "0", "10", "25.0", "20", "25.0", "30", "0.0", "40", "5.0",
+            "0", "ENDSEC", "0", "EOF", ""})
+        For Each prefix In {String.Join(vbCrLf, {"0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1009", "0", "ENDSEC", ""}), ""}
+            Dim input = Path.Combine(folder, If(prefix = "", "versioonita.dxf", "r12.dxf"))
+            File.WriteAllText(input, prefix & body, System.Text.Encoding.ASCII)
+            Dim plan = DrawingCleaner.Analyze(input, New CleaningOptions())
+            If plan.OriginalCount <> 6 OrElse plan.KeptCount <> 3 OrElse plan.Removed("Tekst") <> 1 OrElse plan.Removed("Mõõdud") <> 1 OrElse plan.Removed("Duplikaadid") <> 1 Then
+                Throw New Exception($"Vana DXF ({Path.GetFileName(input)}): oodati 6 → 3 (tekst, mõõt, duplikaat), saadi {plan.OriginalCount} → {plan.KeptCount}.")
+            End If
+            Dim output = Path.Combine(folder, Path.GetFileNameWithoutExtension(input) & "_puhas.dxf")
+            plan.Export(output)
+            Dim written = File.ReadAllText(output)
+            If written.Contains("TEXT") OrElse written.Contains("DIMENSION") OrElse Not written.Contains("SEQEND") OrElse written.Split("VERTEX").Length <> 4 Then Throw New Exception("Vana DXF: väljundis peab POLYLINE koos tippudega alles olema ja tekst/mõõt kadunud.")
+            If prefix <> "" AndAlso Not written.Contains("AC1009") Then Throw New Exception("Vana DXF: versioon peab jääma samaks.")
+            Dim preview = plan.CreatePreviewDocument()
+            If preview Is Nothing OrElse preview.Entities.All.Count() <> 3 Then Throw New Exception("Vana DXF: eelvaates peab olema 3 objekti (sirge, polüjoon, ring).")
+        Next
+    End Sub
+
     Private Sub CheckLeaderText(folder As String)
         Dim input = Path.Combine(folder, "leader.dxf")
         Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)

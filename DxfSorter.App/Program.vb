@@ -50,7 +50,11 @@ Module Program
                 Dim toolWindow As New DrawingCleanerForm()
                 AddHandler toolWindow.Shown, Async Sub(sender, e)
                                                  Try
-                                                     Await toolWindow.RunSmokeTestAsync(args(1), args(2))
+                                                     If Directory.Exists(args(1)) Then
+                                                         Await toolWindow.RunBatchSmokeTestAsync(args(1), args(2))
+                                                     Else
+                                                         Await toolWindow.RunSmokeTestAsync(args(1), args(2))
+                                                     End If
                                                      File.WriteAllText(Path.Combine(args(2), "clean-ui-smoke-pass.txt"), "PASS: Windowsi aken, analüüs ja eksport.")
                                                      Environment.ExitCode = 0
                                                  Catch ex As Exception

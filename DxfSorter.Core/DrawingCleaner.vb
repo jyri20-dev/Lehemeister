@@ -29,7 +29,14 @@ Public Class CleaningPlan
         End Get
     End Property
 
-    Friend Sub New(source As String, data As Byte(), count As Integer, kept As Integer, reasons As Dictionary(Of String, Integer), layerNames As List(Of String), notes As List(Of String), sourceHash As String)
+    ' Vana DXF (R10–R14 / versioonita, LegacyDxfCleaner): netDxf seda ei loe, eelvaade BendDxf-i vana vormingu lugejaga.
+    Private ReadOnly legacyFormat As Boolean
+    ' DWG koopia sobituspunktidega splainidega (DrawingCleaner.FromDwgCopy): eelvaates need splainid välja.
+    Private ReadOnly fitSplines As Boolean
+
+    Friend Sub New(source As String, data As Byte(), count As Integer, kept As Integer, reasons As Dictionary(Of String, Integer), layerNames As List(Of String), notes As List(Of String), sourceHash As String, Optional legacy As Boolean = False, Optional fitSplinePreview As Boolean = False)
+        legacyFormat = legacy
+        fitSplines = fitSplinePreview
         SourcePath = source
         outputBytes = data
         OriginalCount = count
@@ -41,7 +48,8 @@ Public Class CleaningPlan
     End Sub
 
     Public Function CreatePreviewDocument() As DxfDocument
-        Using stream As New MemoryStream(outputBytes, False)
+        If legacyFormat Then Return Bending.BendDxf.LoadLegacyPreview(outputBytes)
+        Using stream As New MemoryStream(If(fitSplines, DrawingCleaner.WithoutFitOnlySplines(outputBytes), outputBytes), False)
             Return DxfDocument.Load(stream)
         End Using
     End Function
@@ -79,9 +87,12 @@ Public NotInheritable Class DrawingCleaner
             snapshot = dwg.Data
         End If
         If Encoding.ASCII.GetString(snapshot.Take(22).ToArray()).StartsWith("AutoCAD Binary DXF", StringComparison.Ordinal) Then Throw New InvalidDataException("Puhastaja vajab ASCII DXF-faili.")
+        ' R10–R14 ja versioonita DXF: netDxf ei loe, puhastatakse teksti tasemel (vorming jääb samaks).
+        If dwg Is Nothing AndAlso LegacyDxfCleaner.Applies(snapshot) Then Return LegacyDxfCleaner.Clean(filename, snapshot, options, sourceHash)
         Dim extraDimensions = 0, extraLayers = 0, extraTables = 0, extraOle = 0
         snapshot = RemoveSelectedMultileaders(snapshot, options, extraDimensions, extraLayers, extraTables, extraOle)
         Dim document = DxfStructureCheck.Load(Drawing.NetDxfInput(snapshot))
+        If document Is Nothing AndAlso dwg IsNot Nothing AndAlso FitOnlySplines(snapshot).Count > 0 Then Return FromDwgCopy(filename, snapshot, dwg, extraDimensions, extraLayers, extraTables, extraOle, sourceHash)
         If document Is Nothing Then Throw New InvalidDataException("DXF-faili CAD-struktuuri ei saanud lugeda.")
         ValidateLoadedEntities(snapshot, document)
         document.Entities.ActiveLayout = "Model"
@@ -170,6 +181,52 @@ Public NotInheritable Class DrawingCleaner
             If reopened.DrawingVariables.InsUnits <> document.DrawingVariables.InsUnits Then Throw New InvalidDataException("DXF-i ühikud muutusid puhastamisel.")
         End Using
         Return New CleaningPlan(filename, serialized, originals.Count + extraDimensions + extraLayers + extraTables + extraOle + If(dwg Is Nothing, 0, dwg.Removed.Values.Sum()), kept, reasons, layers, notes, sourceHash)
+    End Function
+
+    ' 15.12.2026 (1.12.30): DWG-s on splain sageli ainult sobituspunktidega (73 = 0 kontrollpunkti). ACadSharp kirjutab selle nii DXF-i
+    ' (AutoCAD loeb), kuid netDxf ei loe sellist faili üldse (4 päris DWG-d 76-st). DWG puhastuskoopia on ACadSharp-iga juba kadudeta
+    ' kontrollitud (DescribeStructure), nii et see salvestatakse otse; duplikaate siis ei otsita ja eelvaates neid splaine ei näidata.
+    Private Shared Function FromDwgCopy(filename As String, data As Byte(), dwg As DwgCleaningInput, extraDimensions As Integer, extraLayers As Integer, extraTables As Integer, extraOle As Integer, sourceHash As String) As CleaningPlan
+        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", extraLayers}, {"Tekst", extraTables}, {"Mõõdud", extraDimensions}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", extraOle}}
+        For Each item In dwg.Removed : reasons(item.Key) += item.Value : Next
+        Dim notes As New List(Of String)(dwg.Warnings)
+        Dim splines = FitOnlySplines(data).Count
+        notes.Add("Joonisel on " & splines.ToString(CultureInfo.InvariantCulture) & " sobituspunktidega splaini: puhastatud koopia salvestatakse DWG-lugeja kontrollitud kujul; kattuvaid duplikaate ei otsitud ja eelvaates neid splaine ei näidata.")
+        If dwg.KeptCount = 0 Then notes.Add("Kõik mudeliruumi objektid eemaldataks. Salvestamine on keelatud.")
+        Dim layers = dwg.Layers.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
+        Return New CleaningPlan(filename, data, dwg.KeptCount + reasons.Values.Sum(), dwg.KeptCount, reasons, layers, notes, sourceHash, fitSplinePreview:=True)
+    End Function
+
+    ''' <summary>ENTITIES- ja BLOCKS-sektsiooni SPLINE-kirjed, millel pole kontrollpunkte (73 = 0): reavahemikud (algus, lõpp).</summary>
+    Friend Shared Function FitOnlySplines(data As Byte()) As List(Of (Start As Integer, Finish As Integer))
+        Dim lines = Encoding.Latin1.GetString(data).Split(ChrW(10))
+        Dim result As New List(Of (Integer, Integer))
+        Dim section = "", start = -1, controls = -1
+        For index = 0 To lines.Length - 2 Step 2
+            Dim code = lines(index).Trim()
+            If code = "0" Then
+                If start >= 0 AndAlso controls = 0 Then result.Add((start, index))
+                start = -1 : controls = -1
+                Dim value = lines(index + 1).Trim()
+                If value = "SECTION" AndAlso index + 3 < lines.Length Then section = lines(index + 3).Trim()
+                If value = "SPLINE" AndAlso (section = "ENTITIES" OrElse section = "BLOCKS") Then start = index
+            ElseIf start >= 0 AndAlso code = "73" Then
+                Integer.TryParse(lines(index + 1).Trim(), controls)
+            End If
+        Next
+        Return result
+    End Function
+
+    ''' <summary>Eelvaate jaoks: sobituspunktidega splainid välja (netDxf ei loe neid).</summary>
+    Friend Shared Function WithoutFitOnlySplines(data As Byte()) As Byte()
+        Dim ranges = FitOnlySplines(data)
+        If ranges.Count = 0 Then Return data
+        Dim lines = Encoding.Latin1.GetString(data).Split(ChrW(10))
+        Dim keep = Enumerable.Repeat(True, lines.Length).ToArray()
+        For Each range In ranges
+            For index = range.Start To range.Finish - 1 : keep(index) = False : Next
+        Next
+        Return Encoding.Latin1.GetBytes(String.Join(ChrW(10), lines.Where(Function(line, index) keep(index))))
     End Function
 
     Private Shared Function PreserveHatchPathFlags(output As Byte(), source As Byte()) As Byte()

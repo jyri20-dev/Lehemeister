@@ -1,4 +1,4 @@
-Imports System.Diagnostics
+﻿Imports System.Diagnostics
 Imports System.Drawing
 Imports System.IO
 Imports System.Text
@@ -264,11 +264,14 @@ Public Class DrawingCleanerForm
         grid.Rows.Clear()
         SetBusy(True)
         status.Text = "Analüüsin jooniseid ja kontrollin puhastatud DXF-ide taasavamist…"
+        ' Edenemine (kasutaja 15.12.2026: kuni 20 joonist korraga, iga joonis võib võtta sekundi).
+        Dim progress As IProgress(Of String) = New Progress(Of String)(Sub(text) status.Text = text)
         Using operation = Diagnostics.BeginOperation("Jooniste puhastamise analüüs", JsonSerializer.Serialize(New With {.files = inputPaths, .options = options}))
             Try
                 Dim results = Await Task.Run(Function()
                                                  Dim items As New List(Of (Source As String, Plan As DxfSorter.CleaningPlan, ErrorText As String))
                                                  For Each filename In inputPaths
+                                                     progress.Report($"Puhastan {items.Count + 1}/{inputPaths.Length}: {Path.GetFileName(filename)}")
                                                      Diagnostics.ObserveFile(filename, "Puhastaja sisend")
                                                      Dim plan As DxfSorter.CleaningPlan = Nothing, errorText As String = Nothing
                                                      Using fileOperation = Diagnostics.BeginOperation("Ühe faili puhastuse analüüs", filename, filename)
@@ -408,6 +411,33 @@ Public Class DrawingCleanerForm
                 SetBusy(False)
             End Try
         End Using
+    End Function
+
+    ' Mitme joonise test (kasutaja 15.12.2026: kuni 20 joonist korraga): --clean-smoke-test <sisendkaust> <väljundkaust>. Kõik kausta
+    ' DXF/DWG-d avatakse korraga nagu failidialoogis mitut valides; iga analüüsitud joonis peab salvestuma ja algfailid jääma samaks.
+    Friend Async Function RunBatchSmokeTestAsync(inputFolder As String, folder As String) As Task
+        Directory.CreateDirectory(folder)
+        Dim inputs = Directory.GetFiles(inputFolder).Where(Function(name) {".dxf", ".dwg"}.Contains(Path.GetExtension(name).ToLowerInvariant())).OrderBy(Function(name) name).ToList()
+        If inputs.Count = 0 Then Throw New InvalidDataException("Sisendkaustas pole DXF/DWG faile.")
+        Dim before = inputs.ToDictionary(Function(name) name, Function(name) File.ReadAllBytes(name))
+        files.Clear() : files.AddRange(inputs)
+        sources.Clear()
+        For Each item In inputs : sources(item) = item : Next
+        destination.Text = folder
+        Dim watch = System.Diagnostics.Stopwatch.StartNew()
+        Await AnalyzeFilesAsync(True)
+        Dim analysed = watch.Elapsed
+        If grid.Rows.Count <> inputs.Count Then Throw New InvalidDataException("Tabelis peab olema iga avatud joonis.")
+        If failures.Count > 0 Then Throw New InvalidDataException("Puhastamata jäi: " & String.Join("; ", failures.Select(Function(entry) Path.GetFileName(entry.Key) & ": " & entry.Value)))
+        For Each plan In plans
+            Using preview As New DrawingPreviewForm(plan)
+            End Using
+        Next
+        Await ExportFilesAsync()
+        Dim written = Directory.GetFiles(folder, "*_puhas*.dxf").Length
+        If written <> plans.Where(Function(plan) plan.KeptCount > 0).Count() Then Throw New InvalidDataException($"Salvestati {written} faili, oodati {plans.Count}.")
+        If inputs.Any(Function(name) Not before(name).SequenceEqual(File.ReadAllBytes(name))) Then Throw New InvalidDataException("Algfail muutus.")
+        File.WriteAllText(Path.Combine(folder, "clean-batch-summary.txt"), $"{inputs.Count} joonist, salvestati {written}, analüüs {analysed.TotalSeconds:0.0} s, kokku {watch.Elapsed.TotalSeconds:0.0} s")
     End Function
 
     Friend Async Function RunSmokeTestAsync(filename As String, folder As String) As Task

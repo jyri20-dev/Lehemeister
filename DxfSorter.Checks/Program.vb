@@ -31,6 +31,10 @@ Module Program
             VerifiedDiscrepancyRegression.PrintLocal(If(args.Length > 1, args(1), Nothing), If(args.Length > 2, args(2), Nothing))
             Return
         End If
+        If args.Length = 3 AndAlso args(0) = "--clean-folder" Then
+            CleaningBatch.Run(args(1), args(2))
+            Return
+        End If
         If args.Length = 1 AndAlso args(0) = "--laser-checks" Then
             LaserPrepRegression.Run()
             Return

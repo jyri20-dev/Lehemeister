@@ -67,14 +67,14 @@
                     <tbody>
                         @foreach (var job in jobs)
                         {
-                            <tr>
+                            <tr class="@(job == selected ? "selected" : "")" style="cursor:pointer" @onclick="() => Select(job)">
                                 <td>@Path.GetFileName(job.File)</td>
                                 @if (job.Plan != null)
                                 {
                                     <td>@job.Plan.OriginalCount → @job.Plan.KeptCount</td>
                                     <td title="@RemovedDetail(job)">@job.Plan.RemovedCount@(job.Plan.RemovedCount > 0 ? " (" + RemovedDetail(job) + ")" : "")</td>
                                     <td class="@(job.Plan.KeptCount > 0 ? "status-ok" : "status-bad")" title="@string.Join(" ", job.Plan.Warnings)">@(job.Plan.KeptCount > 0 ? "Valmis" : "Muuda valikuid")@(job.Plan.Warnings.Count > 0 ? " ⚠" : "")</td>
-                                    <td><button class="button" @onclick="() => SaveOne(job)" disabled="@(job.Plan.KeptCount == 0)">Salvesta</button></td>
+                                    <td><button class="button" @onclick="() => SaveOne(job)" @onclick:stopPropagation="true" disabled="@(job.Plan.KeptCount == 0)">Salvesta</button></td>
                                 }
                                 else
                                 {
@@ -86,6 +86,24 @@
                     </tbody>
                 </table>
             </section>
+            @if (selected?.Plan != null)
+            {
+                <section class="card">
+                    <h2>@Path.GetFileName(selected.File) <span class="count">puhastatud</span></h2>
+                    @foreach (var warning in selected.Plan.Warnings)
+                    {
+                        <p class="note">@warning</p>
+                    }
+                    @if (previewError != null)
+                    {
+                        <p class="status-bad">@previewError</p>
+                    }
+                    else if (!string.IsNullOrEmpty(previewSvg))
+                    {
+                        <div class="preview-svg" style="position:relative;height:60vh">@((MarkupString)previewSvg)</div>
+                    }
+                </section>
+            }
         }
     </main>
 </div>
@@ -98,6 +116,28 @@
     private readonly List<string> messages = new();
     private bool busy;
     private string busyText = "";
+    private CleanJob selected;
+    private string previewSvg;
+    private string previewError;
+    // Kasutaja nõue 15.12.2026: vähemalt 20 joonist korraga; brauser loeb kuni 100.
+    private const int MaxFiles = 100;
+
+    private void Select(CleanJob job)
+    {
+        selected = job;
+        previewSvg = null;
+        previewError = null;
+        if (job.Plan == null) return;
+        try
+        {
+            previewSvg = CleanWork.PreviewSvg(job);
+            if (string.IsNullOrEmpty(previewSvg)) previewError = "Eelvaates pole lõikegeomeetriat.";
+        }
+        catch (Exception ex)
+        {
+            previewError = "Eelvaadet ei saanud teha: " + ex.Message;
+        }
+    }
 
     private static string RemovedDetail(CleanJob job) =>
         string.Join(", ", job.Plan.Removed.Where(p => p.Value > 0).Select(p => p.Key.ToLowerInvariant() + " " + p.Value));
@@ -115,16 +155,28 @@
         jobs.Clear();
         layers.Clear();
         options.ExcludedLayers.Clear();
-        busy = true;
-        busyText = "Loen jooniseid…";
-        StateHasChanged();
-        await Task.Delay(20);
-        try
+        selected = null;
+        if (e.FileCount > MaxFiles)
         {
-            var folder = WebApp.NewFolder("clean-in");
-            foreach (var file in e.GetMultipleFiles(50))
+            messages.Add($"Valitud {e.FileCount} faili, korraga saab kuni {MaxFiles}. Vali vähem jooniseid.");
+            return;
+        }
+        busy = true;
+        var folder = WebApp.NewFolder("clean-in");
+        var index = 0;
+        foreach (var file in e.GetMultipleFiles(MaxFiles))
+        {
+            index++;
+            busyText = $"Loen {index}/{e.FileCount}: {file.Name}";
+            StateHasChanged();
+            await Task.Delay(1);
+            try
             {
-                var target = Path.Combine(folder, Path.GetFileName(file.Name));
+                // Sama nimega failid eri kaustadest ei kirjuta üksteist üle.
+                var name = Path.GetFileName(file.Name);
+                var target = Path.Combine(folder, name);
+                for (var n = 2; File.Exists(target); n++)
+                    target = Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + "_" + n + Path.GetExtension(name));
                 await using (var source = file.OpenReadStream(200L * 1024 * 1024))
                 await using (var output = File.Create(target))
                 {
@@ -132,29 +184,30 @@
                 }
                 files.Add(target);
             }
+            catch (Exception ex)
+            {
+                messages.Add(file.Name + ": faili ei saanud avada: " + ex.Message);
+            }
         }
-        catch (Exception ex)
-        {
-            messages.Add("Faili ei saanud avada: " + ex.Message);
-        }
-        finally
-        {
-            busy = false;
-        }
+        busy = false;
         await Analyze();
     }
 
     private async Task Analyze()
     {
         busy = true;
+        var previous = selected?.File;
         jobs.Clear();
+        selected = null;
         foreach (var file in files)
         {
-            busyText = "Puhastan: " + Path.GetFileName(file);
+            busyText = $"Puhastan {jobs.Count + 1}/{files.Count}: {Path.GetFileName(file)}";
             StateHasChanged();
-            await Task.Delay(20);
+            await Task.Delay(1);
             jobs.Add(CleanWork.Analyze(file, options));
         }
+        var again = jobs.FirstOrDefault(j => j.File == previous && j.Plan != null) ?? jobs.FirstOrDefault(j => j.Plan != null);
+        if (again != null) Select(again);
         foreach (var layer in jobs.Where(j => j.Plan != null).SelectMany(j => j.Plan.Layers))
             if (!layers.Contains(layer, StringComparer.OrdinalIgnoreCase)) layers.Add(layer);
         layers.Sort(StringComparer.OrdinalIgnoreCase);

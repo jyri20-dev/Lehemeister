@@ -56,6 +56,12 @@ Namespace Bending
             Return version IsNot Nothing AndAlso LegacyNames.ContainsKey(version)
         End Function
 
+        ''' <summary>Jooniste puhastaja eelvaade vanale DXF-ile (R10–R14 või versioonita, mida netDxf ei loe): joonegeomeetria nagu külgvaates.</summary>
+        Friend Function LoadLegacyPreview(bytes As Byte()) As DxfDocument
+            Dim version = ReadVersion(bytes)
+            Return LoadLegacy(bytes, If(IsLegacy(version), version, "AC1009"), False)
+        End Function
+
         Private Function LoadLegacy(bytes As Byte(), version As String, strict As Boolean) As DxfDocument
             Dim label = "DXF " & LegacyNames(version)
             Dim skip = DxfStructureCheck.Utf8BomLength(bytes)

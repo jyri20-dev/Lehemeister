@@ -433,8 +433,45 @@ function encode_header(string $value): string
     return preg_match('/[^\x20-\x7E]/', $value) ? '=?UTF-8?B?' . base64_encode($value) . '?=' : $value;
 }
 
-/** Saadab tekstikirja. Tagastab null (õnnestus) või veateate. security: starttls | ssl | none. */
+/**
+ * Saadab tekstikirja. Tagastab null (õnnestus) või veateate. Ebaõnnestunud kiri läheb ka Haldus → Vead alla
+ * (kasutaja soov 15.12.2026: "logi on ka tühi"), parooli ennast kirjesse ei panda.
+ */
 function smtp_send(array $smtp, string $to, string $subject, string $text): ?string
+{
+    $error = smtp_try($smtp, $to, $subject, $text);
+    if ($error !== null) {
+        $user = (string)($smtp['user'] ?? '');
+        $password = (string)($smtp['password'] ?? '');
+        if (preg_match('/^Parool: 535/', $error)) {
+            $error = 'E-posti server ei võtnud vastu kasutajat „' . $user . '“ koos salvestatud parooliga (535). Sisesta Haldus → Kasutajad → SMTP väljale „Parool“ uuesti selle postkasti parool (salvestatud parool on '
+                . char_count($password) . ' märki pikk) ja vajuta „Salvesta“. Server vastas: ' . substr($error, strlen('Parool: '));
+        }
+        nas_error('Kirjade saatmine', 'Kiri: ' . $subject, $error,
+            'Server: ' . ($smtp['host'] ?? '') . ':' . ($smtp['port'] ?? '') . ' (' . ($smtp['security'] ?? '') . ")\nKasutaja: " . $user . "\nSaatja: " . ($smtp['from_email'] ?? '') . "\nSaaja: " . $to
+            . "\nParool salvestatud: " . ($password === '' ? 'ei' : 'jah, ' . char_count($password) . ' märki'));
+    }
+    return $error;
+}
+
+/** NAS-i enda viga Haldus → Vead alla (api.php kirjete kaust). */
+function nas_error(string $task, string $context, string $message, string $details): void
+{
+    $data = $GLOBALS['data'] ?? null;
+    if (!is_string($data) || !function_exists('error_folder')) return;
+    try {
+        $folder = error_folder($data);
+        prune_errors($folder);
+        $id = date('Ymd-His') . '-' . bin2hex(random_bytes(4));
+        $record = ['id' => $id, 'time' => time(), 'received' => time(), 'user' => 'NAS', 'login' => '', 'source' => 'nas', 'computer' => '',
+            'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? ''), 'version' => '', 'task' => $task, 'context' => $context, 'file' => '',
+            'message' => $message, 'details' => $details, 'log' => ''];
+        @file_put_contents($folder . '/' . $id . '.json', json_encode($record, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
+    } catch (Throwable $e) {
+    }
+}
+
+function smtp_try(array $smtp, string $to, string $subject, string $text): ?string
 {
     $host = trim((string)($smtp['host'] ?? ''));
     $port = (int)($smtp['port'] ?? 587);
@@ -852,7 +889,7 @@ function handle_auth(string $action, string $data): void
                 if ($from !== '') $from = clean_email($from);
                 $security = in_array($in['security'] ?? '', ['starttls', 'ssl', 'none'], true) ? $in['security'] : 'starttls';
                 $settings['smtp'] = ['host' => $host, 'port' => max(1, min(65535, (int)($in['port'] ?? 587))), 'security' => $security,
-                    'user' => trim((string)($in['user'] ?? '')), 'password' => ($in['password'] ?? '') !== '' ? (string)$in['password'] : ($old['password'] ?? ''),
+                    'user' => trim((string)($in['user'] ?? '')), 'password' => trim((string)($in['password'] ?? '')) !== '' ? trim((string)$in['password']) : ($old['password'] ?? ''),
                     'from_email' => $from, 'from_name' => clean_name($in['from_name'] ?? 'Lehemeister')];
                 if (($in['clear_password'] ?? false) === true) $settings['smtp']['password'] = '';
             }

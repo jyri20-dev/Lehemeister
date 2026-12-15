@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -332,7 +332,7 @@ public static class Auth
         public string details { get; set; }
         public string log { get; set; }
         public string When => DateTimeOffset.FromUnixTimeSeconds(time).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
-        public string Where => source == "veeb" ? "veeb" : "Windows " + computer;
+        public string Where => source == "veeb" ? "veeb" : source == "nas" ? "NAS" : "Windows " + computer;
     }
 
     /// <summary>Saadab vea NAS-i; ei viska kunagi (vigade logi ei tohi ise tööd segada).</summary>

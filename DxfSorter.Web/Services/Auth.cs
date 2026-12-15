@@ -95,7 +95,7 @@ public static class Auth
                 // 502 = Web Station ei leia profiili PHP-d (PHP-programm ise annaks vea 500). 15.12.2026: NAS-is oli PHP 8.4, profiil ootas 8.2.
                 Problem = "NAS-i andmebaasi teenus ei vasta (viga " + (int)response.StatusCode + "), seetõttu ei saa sisse logida ega kasutajaid luua. " +
                     ((int)response.StatusCode == 502
-                        ? "NAS-is ei käivitu PHP (paketi profiil võib näidata PHP 7.4, mida pole paigaldatud). Web Station → Script Language Settings → Create: PHP 8.2, open_basedir Customized: /var/services/web_packages/lehemeister:/var/packages/lehemeister/var:/tmp:/var/services/tmp → Save. Siis Web Service → Lehemeister → Edit → vali see profiil → Save."
+                        ? "NAS-is ei käivitu PHP: paketi profiil Lehemeister kasutab PHP 7.4 (näha Web Station → Script Language Settings). Paigalda Paketikeskusest PHP 7.4 (Lehemeister töötab sellega alates 1.12.35), siis Web Station → Web Service → Lehemeister välja ja uuesti sisse."
                         : "Vaata NAS-i Web Stationi logi (Log Center).");
                 Required = false;
                 return;

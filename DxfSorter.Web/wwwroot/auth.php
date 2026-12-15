@@ -2,7 +2,8 @@
 // Lehemeister NAS: kasutajad ja sisselogimine (api.php kaasab selle faili; otse avades ei tee midagi).
 //
 // Andmed paketi andmekaustas (väljaspool veebikausta, säilib uuendamisel): <data>/auth/
-//   users.json     kasutajad: e-post, nimi, roll (admin|user), parooli räsi (password_hash), aktiivne
+//   users.json     kasutajad: võti (adminil e-post, tavakasutajal nimi), nimi, roll (admin|user), parooli räsi (password_hash;
+//                  tavakasutajal tühi = logib kohtvõrgust sisse ainult nimega, kasutaja otsus 15.12.2026), aktiivne
 //   invites.json   kutsed ja parooli taastamise lingid (ainult tunnuse räsi, kehtib 7 päeva, ühekordne)
 //   settings.json  SMTP (kirjade saatmine), ligipääs väljastpoolt kohtvõrku, avalik aadress
 //   sessions/      seansid (küpsise tunnuse räsi -> e-post, aegub 14 päeva kasutamata)
@@ -73,6 +74,20 @@ function clean_email($value): string
     return $email;
 }
 
+/** Kasutaja võti: administraatoril e-post, tavakasutajal (ilma paroolita, kasutaja otsus 15.12.2026) nimi. */
+function clean_key($value): string
+{
+    $key = clean_name($value);
+    if ($key === '' || strlen($key) > 200 || preg_match('/[<>"]/', $key)) fail(400, 'Vigane kasutaja.');
+    return $key;
+}
+
+/** Võrdlus suur- ja väiketähti eristamata (ka õ ä ö ü š ž; mbstring ei pruugi olla). */
+function fold(string $text): string
+{
+    return strtr(strtolower(trim($text)), ['Õ' => 'õ', 'Ä' => 'ä', 'Ö' => 'ö', 'Ü' => 'ü', 'Š' => 'š', 'Ž' => 'ž']);
+}
+
 /** Märkide arv UTF-8-s (mbstring ei pruugi NAS-i PHP profiilis olla). */
 function char_count(string $text): int
 {
@@ -129,7 +144,7 @@ function set_session_cookie(string $value, int $expires): void
 function public_user(array $user): array
 {
     return ['email' => $user['email'], 'name' => $user['name'] ?? '', 'role' => $user['role'] ?? 'user', 'active' => (bool)($user['active'] ?? true),
-        'created' => $user['created'] ?? 0, 'last_login' => $user['last_login'] ?? 0];
+        'created' => $user['created'] ?? 0, 'last_login' => $user['last_login'] ?? 0, 'password' => (string)($user['hash'] ?? '') !== ''];
 }
 
 function load_users(string $dir): array
@@ -144,8 +159,27 @@ function save_users(string $dir, array $users): void
 
 function find_user(array $users, string $email): ?int
 {
-    foreach ($users as $i => $user) if (($user['email'] ?? '') === $email) return $i;
+    $key = fold($email);
+    foreach ($users as $i => $user) if (fold((string)($user['email'] ?? '')) === $key) return $i;
     return null;
+}
+
+/** Sisselogimisel: võti (e-post või nimi) või ühene nimi. */
+function find_login(array $users, string $login): ?int
+{
+    $index = find_user($users, $login);
+    if ($index !== null) return $index;
+    $key = fold($login);
+    $found = array_keys(array_filter($users, fn($u) => fold((string)($u['name'] ?? '')) === $key));
+    return count($found) === 1 ? $found[0] : null;
+}
+
+/** Nimi või e-post on juba kellegi võti või nimi. */
+function login_taken(array $users, string $login): bool
+{
+    $key = fold($login);
+    foreach ($users as $user) if (fold((string)($user['email'] ?? '')) === $key || fold((string)($user['name'] ?? '')) === $key) return true;
+    return false;
 }
 
 function admin_count(array $users): int
@@ -420,25 +454,33 @@ function handle_auth(string $action, string $data): void
         case 'login':
             require_post_header();
             $body = json_body();
-            $email = clean_email($body['email'] ?? '');
+            // Nimi või e-post. Tavakasutaja (roll user) logib kohtvõrgust sisse ainult nimega, parooli pole vaja (kasutaja otsus
+            // 15.12.2026); administraator alati parooliga. Väljastpoolt kohtvõrku ainult parooliga.
+            $login = clean_key($body['email'] ?? '');
             $password = (string)($body['password'] ?? '');
-            $keys = ['e:' . $email, 'i:' . ($_SERVER['REMOTE_ADDR'] ?? '')];
+            $keys = ['e:' . fold($login), 'i:' . ($_SERVER['REMOTE_ADDR'] ?? '')];
             if (locked_out($dir, $keys)) fail(429, 'Liiga palju valesid katseid. Proovi ' . LOCK_MINUTES . ' minuti pärast uuesti.');
             $lock = auth_lock($dir);
             $users = load_users($dir);
-            $index = find_user($users, $email);
-            $hash = $index === null ? '' : (string)($users[$index]['hash'] ?? '');
-            // Sama aeg ka olematu kasutaja korral (räsi kontrollitakse alati).
-            $valid = password_verify($password, $hash !== '' ? $hash : '$2y$10$GxhgywFYaJcKS64aZS6T5.ZBpf10mjCk0jSr7D/08lXiHM0tOdF2u');
-            if ($index === null || !$valid || !($users[$index]['active'] ?? true)) {
+            $index = find_login($users, $login);
+            if ($index === null || !($users[$index]['active'] ?? true)) {
                 record_failure($dir, $keys);
-                fail(401, 'Vale e-post või parool.');
+                fail(401, $index === null ? 'Sellist kasutajat ei ole. Küsi administraatorilt.' : 'Konto on välja lülitatud. Pöördu administraatori poole.');
+            }
+            $hash = (string)($users[$index]['hash'] ?? '');
+            $isAdmin = ($users[$index]['role'] ?? 'user') === 'admin';
+            if ($isAdmin || !$local || ($password !== '' && $hash !== '')) {
+                if ($hash === '') fail(403, $isAdmin ? 'Administraatoril peab olema parool: palu teiselt administraatorilt parooli link.' : 'Väljastpoolt kohtvõrku saab sisse ainult parooliga kasutaja.');
+                if (!password_verify($password, $hash)) {
+                    record_failure($dir, $keys);
+                    fail(401, $isAdmin && $password === '' ? 'Administraator: sisesta parool.' : 'Vale parool.');
+                }
+                if (password_needs_rehash($hash, PASSWORD_DEFAULT)) $users[$index]['hash'] = password_hash($password, PASSWORD_DEFAULT);
             }
             clear_failures($dir, $keys);
-            if (password_needs_rehash($hash, PASSWORD_DEFAULT)) $users[$index]['hash'] = password_hash($password, PASSWORD_DEFAULT);
             $users[$index]['last_login'] = time();
             save_users($dir, $users);
-            start_session($dir, $email);
+            start_session($dir, (string)$users[$index]['email']);
             reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 
         case 'logout':
@@ -538,11 +580,24 @@ function handle_auth(string $action, string $data): void
             $mail = ($body['send'] ?? true) ? invite_mail($settings, $email, $invite['link'], $invite['kind'], $by) : ['mailed' => false, 'mail_error' => null];
             reply(200, ['ok' => true, 'link' => $invite['link'], 'kind' => $invite['kind']] + $mail);
 
+        case 'user_add':
+            // Tavakasutaja ainult nimega (parooli ega e-posti pole vaja). Administraator lisatakse kutsega (e-post + parool).
+            require_post_header();
+            require_admin($dir);
+            $body = json_body();
+            $name = clean_key($body['name'] ?? '');
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            if (login_taken($users, $name)) fail(409, 'Selle nimega kasutaja on juba olemas.');
+            $users[] = ['email' => $name, 'name' => $name, 'role' => 'user', 'active' => true, 'hash' => '', 'created' => time(), 'last_login' => 0];
+            save_users($dir, $users);
+            reply(200, ['ok' => true, 'user' => public_user(end($users))]);
+
         case 'invite_delete':
             require_post_header();
             require_admin($dir);
             $body = json_body();
-            $email = clean_email($body['email'] ?? '');
+            $email = clean_key($body['email'] ?? '');
             $lock = auth_lock($dir);
             save_invites($dir, array_values(array_filter(load_invites($dir), fn($i) => ($i['email'] ?? '') !== $email)));
             reply(200, ['ok' => true]);
@@ -551,11 +606,14 @@ function handle_auth(string $action, string $data): void
             require_post_header();
             $admin = require_admin($dir);
             $body = json_body();
-            $email = clean_email($body['email'] ?? '');
+            $email = clean_key($body['email'] ?? '');
             $lock = auth_lock($dir);
             $users = load_users($dir);
             $index = find_user($users, $email);
             if ($index === null) fail(404, 'Kasutajat ei ole.');
+            $email = (string)$users[$index]['email'];
+            if (array_key_exists('role', $body) && $body['role'] === 'admin' && (string)($users[$index]['hash'] ?? '') === '')
+                fail(409, 'Administraatoril peab olema parool: lisa administraator e-postiga (kutse), siis paneb ta ise parooli.');
             if (array_key_exists('role', $body)) $users[$index]['role'] = $body['role'] === 'admin' ? 'admin' : 'user';
             if (array_key_exists('active', $body)) $users[$index]['active'] = (bool)$body['active'];
             if (array_key_exists('name', $body)) $users[$index]['name'] = clean_name($body['name']);
@@ -568,12 +626,13 @@ function handle_auth(string $action, string $data): void
             require_post_header();
             $admin = require_admin($dir);
             $body = json_body();
-            $email = clean_email($body['email'] ?? '');
-            if ($email === $admin['email']) fail(409, 'Iseennast ei saa kustutada.');
+            $email = clean_key($body['email'] ?? '');
+            if (fold($email) === fold((string)$admin['email'])) fail(409, 'Iseennast ei saa kustutada.');
             $lock = auth_lock($dir);
             $users = load_users($dir);
             $index = find_user($users, $email);
             if ($index === null) reply(200, ['ok' => true]);
+            $email = (string)$users[$index]['email'];
             array_splice($users, $index, 1);
             if (admin_count($users) === 0) fail(409, 'Vähemalt üks aktiivne administraator peab jääma.');
             save_users($dir, $users);

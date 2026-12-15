@@ -36,7 +36,7 @@
             }
             else
             {
-                <p class="muted">Loo administraatori konto. Administraator kutsub teised kasutajad e-postiga lehel „Kasutajad“.</p>
+                <p class="muted">Loo administraatori konto. Administraator lisab teised kasutajad lehel „Kasutajad“ (tavakasutajal ainult nimi, parooli pole vaja).</p>
                 <form @onsubmit="Setup">
                     <label class="field"><span>E-post</span><input type="email" @bind="email" @bind:event="oninput" autocomplete="username" /></label>
                     <label class="field"><span>Nimi</span><input @bind="name" @bind:event="oninput" autocomplete="name" /></label>
@@ -71,8 +71,8 @@
         {
             <h2>Logi sisse</h2>
             <form @onsubmit="SignIn">
-                <label class="field"><span>E-post</span><input type="email" @bind="email" @bind:event="oninput" autocomplete="username" /></label>
-                <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="current-password" /></label>
+                <label class="field"><span>Nimi</span><input @bind="email" @bind:event="oninput" autocomplete="username" placeholder="nimi (administraator: e-post)" /></label>
+                <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="current-password" placeholder="ainult administraatoril" /></label>
                 <div class="buttons">
                     <button class="button primary" type="submit" disabled="@busy">Logi sisse</button>
                     <button class="button" type="button" @onclick='() => { mode = "forgot"; error = ""; info = ""; }'>Unustasid parooli?</button>

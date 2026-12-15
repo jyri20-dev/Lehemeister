@@ -22,7 +22,10 @@ public static class Auth
         public bool active { get; set; }
         public long created { get; set; }
         public long last_login { get; set; }
+        /// <summary>Kontol on parool (administraator alati; tavakasutaja logib kohtvõrgust sisse ainult nimega).</summary>
+        public bool password { get; set; }
         public bool IsAdmin => role == "admin";
+        public bool HasEmail => email?.Contains('@') == true;
         public string Shown => string.IsNullOrWhiteSpace(name) ? email : name;
         public string LastLogin => last_login > 0 ? DateTimeOffset.FromUnixTimeSeconds(last_login).LocalDateTime.ToString("dd.MM.yyyy HH:mm") : "–";
     }
@@ -215,6 +218,9 @@ public static class Auth
 
     public static async Task<InviteResult> InviteAsync(string email, string name, string role, bool send) =>
         (await PostAsync("invite", new { email, name, role, send })).Deserialize<InviteResult>();
+
+    /// <summary>Tavakasutaja ainult nimega (parooli pole vaja).</summary>
+    public static async Task AddUserAsync(string name) => await PostAsync("user_add", new { name });
 
     public static async Task DeleteInviteAsync(string email) => await PostAsync("invite_delete", new { email });
 

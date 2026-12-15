@@ -10,7 +10,7 @@
                     <InputFile OnChange="OnFiles" multiple accept=".pdf,.dxf,.dwg,.step,.stp" />
                 </label>
                 <button class="@(inputMode == "sketch" ? "button primary" : "button")" @onclick="StartSketch">Joonista</button>
-                <button class="@(inputMode == "manual" ? "button primary" : "button")" @onclick="StartManual">Mõõdud</button>
+                <button class="button" @onclick="ClearPart" title="Puhasta detail ja sisesta mõõdud">Puhasta</button>
                 <button class="@(inputMode == "tray" ? "button primary" : "button")" @onclick="StartTray">Karp</button>
             </div>
             <p class="muted help">@ModeHint()</p>
@@ -454,9 +454,7 @@
             {
                 <button class="@ViewClass("side")" @onclick='() => ShowView("side")'>Külgvaade</button>
             }
-            <button class="@ViewClass("flat")" @onclick='() => ShowView("flat")'>Lahtilaotus</button>
             <button class="@ViewClass("sim")" @onclick='() => ShowView("sim")'>Simulatsioon</button>
-            <button class="@ViewClass("protocol")" @onclick='() => ShowView("protocol")'>Protokoll</button>
             @if (view == "sim" && IsProfile)
             {
                 <span class="sim-controls">
@@ -473,13 +471,9 @@
                     <button class="button" @onclick='() => Sim("next")'>▶|</button>
                 </span>
             }
-            @if (view == "3d" || (view == "sim" && !IsProfile))
-            {
-                <button class="button" @onclick='() => Sim("fit")'>Mahuta</button>
-            }
         </nav>
 
-        <div class="view-area">
+        <div class="view-area@(view == "3d" ? " both" : "")">
             <div class="canvas-host" style="@(view == "3d" || (view == "sim" && inputMode == "drawing") ? "" : "display:none")">
                 <canvas id="view3d"></canvas>
                 <div class="hint">Lohista = pööra · ratas = suum · topeltklõps = algvaade</div>
@@ -519,7 +513,7 @@
                     }
                 </div>
             }
-            @if (view == "flat" && inputMode == "tray")
+            @if (ShowFlat && inputMode == "tray")
             {
                 <div class="flat-host">
                     @if (TrayPattern() == null)
@@ -536,7 +530,7 @@
             {
                 <pre class="protocol">@(string.Join(Environment.NewLine, TrayLines()))</pre>
             }
-            @if (view == "flat" && (inputMode == "step" || inputMode == "layout"))
+            @if (ShowFlat && (inputMode == "step" || inputMode == "layout"))
             {
                 <div class="flat-host">
                     @if (Pattern() == null)
@@ -549,13 +543,13 @@
                     }
                 </div>
             }
-            @if (view == "flat" && IsProfile && stepShop?.Pattern != null && profile?.Current != null)
+            @if (ShowFlat && IsProfile && stepShop?.Pattern != null && profile?.Current != null)
             {
                 <div class="flat-host">
                     @((MarkupString)BendWork.FlatSvg(null, new BendResult { Shop = stepShop }))
                 </div>
             }
-            @if (view == "flat" && IsProfile && stepShop?.Pattern == null)
+            @if (ShowFlat && IsProfile && stepShop?.Pattern == null)
             {
                 <div class="flat-host">
                     @if (profile?.Current == null)
@@ -602,7 +596,7 @@
                     }
                 </div>
             }
-            @if (view == "flat" && inputMode == "drawing")
+            @if (ShowFlat && inputMode == "drawing")
             {
                 <div class="flat-host">
                     @if (string.IsNullOrEmpty(flatSvg))
@@ -890,6 +884,13 @@
         inputMode = "manual";
         if (view == "sketch") view = "3d";
         await RecomputeProfile();
+    }
+
+    // Nagu EXE-s (kasutaja 15.12.2026): nuppu "Mõõdud" ei ole; Puhasta eemaldab avatud joonise ja viib mõõtude sisestusele.
+    private async Task ClearPart()
+    {
+        ClearImport();
+        await StartManual();
     }
 
     private async Task StartSketch()
@@ -1919,6 +1920,9 @@
     }
 
     // ---- Vaated ja simulatsioon ----
+
+    // Kasutaja 15.12.2026 (nagu EXE-s): 3D ja lahtilaotus on alati kõrvuti; nuppe Lahtilaotus, Protokoll ja Mahuta ei ole.
+    private bool ShowFlat => view == "flat" || view == "3d";
 
     private async Task ShowView(string name)
     {

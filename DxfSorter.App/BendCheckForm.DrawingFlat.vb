@@ -361,12 +361,47 @@ Partial Friend Class BendCheckForm
 
         Diagnostics.EventInfo("Pinnalaotus: painete kontroll", String.Join(Environment.NewLine, lines), fileName)
         ' Painutatud detail Painutuse põhiaknasse (STEP-režiim: PL töökoja mahaarvamistega, tööriistad, 3D ja lahtilaotus).
+        ' Kasutaja 15.12.2026: aruande akent ei näidata, detail avaneb kohe Painutuses (otsus ja põhjus on vaate all).
+        ' Ainult siis, kui avada ei saa, tuleb lühike probleemi aken koos logiga, mille saab Jürile saata.
         Dim opened = lastFlatMarks IsNot Nothing AndAlso OpenBentInBending()
-        If preferDrawingFacts AndAlso opened Then
+        If opened Then
             stepLabel.Text = String.Join(Environment.NewLine, {stepLabel.Text, facts.Describe()}.Concat(notes))
             Return
         End If
-        ShowFlatDrawingResult(String.Join(Environment.NewLine, lines), allowSourceCut:=Not preferDrawingFacts)
+        Dim reason = If(lastFlatMarks Is Nothing,
+                        "Paindejooni ei õnnestunud lahtilaotuse kontuuriga siduda, seepärast ei saa detaili Painutuses avada.",
+                        "Painutatud detaili ei õnnestunud lahtilaotusest teha (3D/STEP).")
+        Diagnostics.Warn("Pinnalaotus", reason, fileName)
+        ShowFlatProblem(reason, String.Join(Environment.NewLine, lines))
+    End Sub
+
+    ''' <summary>Probleem: lühike põhjus, logi (aruanne) ja nupp "Saada Jürile" (ZIP-raport + kiri).</summary>
+    Private Sub ShowFlatProblem(reason As String, report As String)
+        Dim window As New Form With {.Text = "Detaili ei saanud Painutuses avada", .Width = 900, .Height = 460, .StartPosition = FormStartPosition.CenterParent, .ShowIcon = False}
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3, .Padding = New Padding(12)}
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        layout.Controls.Add(New Label With {.Text = "✖ " & reason, .AutoSize = True, .MaximumSize = New Size(850, 0), .ForeColor = Color.FromArgb(180, 30, 30),
+                                            .Font = New Font("Segoe UI", 11, FontStyle.Bold), .Margin = New Padding(0, 0, 0, 8)}, 0, 0)
+        Dim box As New TextBox With {.Multiline = True, .ReadOnly = True, .ScrollBars = ScrollBars.Both, .WordWrap = False,
+                                      .Dock = DockStyle.Fill, .Font = New Font("Consolas", 9.5F), .Text = reason & Environment.NewLine & Environment.NewLine & report}
+        layout.Controls.Add(box, 0, 1)
+        Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.RightToLeft, .Dock = DockStyle.Fill, .Margin = New Padding(0, 8, 0, 0)}
+        Dim close As New Button With {.Text = "Sulge", .AutoSize = True}
+        Dim send As New Button With {.Text = "Saada Jürile", .AutoSize = True, .Tag = "primary"}
+        AddHandler close.Click, Sub() window.Close()
+        AddHandler send.Click, Async Sub()
+                                   send.Enabled = False
+                                   Await Diagnostics.SendToDeveloperAsync(window, "Painutus: " & reason, box.Text)
+                                   send.Enabled = True
+                               End Sub
+        buttons.Controls.Add(close) : buttons.Controls.Add(send)
+        layout.Controls.Add(buttons, 0, 2)
+        window.Controls.Add(layout)
+        AppTheme.Apply(window)
+        box.Select(0, 0)
+        window.Show(Me)
     End Sub
 
     Private Sub TryLoadBlankOnly(cad As String)

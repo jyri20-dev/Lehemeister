@@ -125,6 +125,10 @@ input.num { width: 80px; }
 .canvas-host canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .canvas-host .hint { position: absolute; left: 10px; bottom: 8px; color: #8693a0; font-size: 12px; pointer-events: none; }
 .flat-host { position: absolute; inset: 0; padding: 16px; }
+/* 3D ja lahtilaotus kõrvuti (nagu EXE-s); kitsal ekraanil üksteise all. */
+.view-area.both .canvas-host { right: 45%; }
+.view-area.both .flat-host { left: 55%; border-left: 1px solid #e1e9f1; }
+@media (max-width: 900px) { .view-area.both .canvas-host { right: 0; bottom: 50%; } .view-area.both .flat-host { left: 0; top: 50%; border-left: 0; border-top: 1px solid #e1e9f1; } }
 .flat-svg { width: 100%; height: 100%; }
 .protocol { position: absolute; inset: 0; margin: 0; padding: 14px; overflow: auto; font-family: Consolas, monospace; font-size: 13px; white-space: pre-wrap; }
 div.protocol { overflow: auto; }

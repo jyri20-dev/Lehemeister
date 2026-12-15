@@ -83,6 +83,40 @@ Friend Module Diagnostics
             ShowError(owner, "Arendusraporti salvestamine", ex)
         End Try
     End Function
+    ''' <summary>Probleem arendajale: 7 päeva raport (ZIP koos probleemi tekstiga) kausta Dokumendid\Lehemeister vead,
+    ''' kiri meiliprogrammis (teema + lühike tekst) ja kaust avatakse, et ZIP-i saaks kirjale lisada.</summary>
+    Public Async Function SendToDeveloperAsync(owner As IWin32Window, subject As String, problem As String) As Task
+        Try
+            Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Lehemeister vead")
+            Directory.CreateDirectory(folder)
+            Dim stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)
+            Dim destination = Path.Combine(folder, "Lehemeister-viga-" & stamp & ".zip")
+            Dim problemFile = Path.Combine(folder, "Lehemeister-viga-" & stamp & ".txt")
+            File.WriteAllText(problemFile, subject & Environment.NewLine & Environment.NewLine & problem)
+            EventInfo("Saada Jürile", subject & Environment.NewLine & problem)
+            Dim until = DateTimeOffset.UtcNow
+            Dim folders = ReportFolders()
+            Await Task.Run(Function() DxfSorter.DiagnosticReport.Export(folders, destination, until.AddDays(-7), until))
+            Dim shortText = If(problem.Length > 1200, problem.Substring(0, 1200) & "…", problem)
+            Dim body = shortText & Environment.NewLine & Environment.NewLine & "Lisa kirjale fail: " & destination
+            Dim address = "mailto:" & WorkspaceHelpForm.FeedbackAddress & "?subject=" & Uri.EscapeDataString(AppTheme.ProductName & " – " & subject) &
+                          "&body=" & Uri.EscapeDataString(body)
+            Try
+                Process.Start(New ProcessStartInfo("explorer.exe", "/select,""" & destination & """") With {.UseShellExecute = True})
+            Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
+            End Try
+            Try
+                Process.Start(New ProcessStartInfo(address) With {.UseShellExecute = True})
+            Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
+                Clipboard.SetText(body)
+                MessageBox.Show(owner, "Meiliprogrammi ei õnnestunud avada. Tekst on lõikelaual; saada see ja fail " & destination & " aadressile " & WorkspaceHelpForm.FeedbackAddress & ".",
+                                "Saada Jürile", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            End Try
+        Catch ex As Exception
+            ShowError(owner, "Saada Jürile", ex)
+        End Try
+    End Function
+
     Public Sub Initialize()
         EventInfo("Käivitamine", "EXE=" & Environment.ProcessPath & Environment.NewLine & "Programmi kaust=" & AppContext.BaseDirectory & Environment.NewLine & "Töökaust=" & Environment.CurrentDirectory & Environment.NewLine & "OS=" & RuntimeInformation.OSDescription & "; arhitektuur=" & RuntimeInformation.OSArchitecture.ToString() & Environment.NewLine & ".NET=" & RuntimeInformation.FrameworkDescription & "; protsess=" & RuntimeInformation.ProcessArchitecture.ToString() & Environment.NewLine & "Keel=" & CultureInfo.CurrentCulture.Name & "; UI=" & CultureInfo.CurrentUICulture.Name & Environment.NewLine & "Logi=" & LogPath)
         EventInfo("Laaditud teegid", String.Join(Environment.NewLine, AppDomain.CurrentDomain.GetAssemblies().Select(Function(assembly) assembly.GetName().FullName).OrderBy(Function(name) name)))

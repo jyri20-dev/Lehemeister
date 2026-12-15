@@ -6,7 +6,7 @@ Imports DxfSorter.StepImport
 
 Partial Friend Class BendCheckForm
     Private ReadOnly checkButton As New Button With {.Text = "Kontrolli", .AutoSize = True}
-    Private ReadOnly markingsBox As New CheckBox With {.Text = "Graveerimisjooned DXF-is", .Checked = True, .AutoSize = True}
+    Private ReadOnly markingsBox As New CheckBox With {.Text = "Graveerimisjooned DXF-is", .Checked = False, .AutoSize = True}
     Private ReadOnly alternativeButton As New Button With {.Text = "Rakenda soovitatud paar", .AutoSize = True, .Visible = False}
     Private availableAlternative As BendSetup
     Private lastStatus As BendCheckStatus

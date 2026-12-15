@@ -33,6 +33,17 @@ Public Class DrawingCleanerForm
     Private busy As Boolean
     ' Laserile (14.12.2026): mitu joonist korraga, mõõtkava kontroll, 1:1 DXF iga detaili kohta (esimene vaheleht).
     Private ReadOnly laserPanel As New LaserPrepPanel()
+    Private ReadOnly tabs As New TabControl With {.Dock = DockStyle.Fill}
+    Private ReadOnly laserPage As New TabPage("Laserile (mitu joonist)")
+    Private ReadOnly cleanPage As New TabPage("Puhasta joonis")
+
+    ''' <summary>NAS-i administraatori valik (NasAccount): Laserile ja/või Puhasta joonis vaheleht.</summary>
+    Friend Sub ShowTabs(laser As Boolean, clean As Boolean)
+        If Not laser AndAlso Not clean Then laser = True
+        tabs.TabPages.Clear()
+        If laser Then tabs.TabPages.Add(laserPage)
+        If clean Then tabs.TabPages.Add(cleanPage)
+    End Sub
     Private populating As Boolean
     Private exported As Boolean
 
@@ -91,15 +102,14 @@ Public Class DrawingCleanerForm
         actions.Controls.AddRange(New Control() {analyzeButton, previewButton, openFolderButton, exportButton})
         layout.Controls.Add(actions, 0, 5)
         layout.Controls.Add(status, 0, 6)
-        Dim tabs As New TabControl With {.Dock = DockStyle.Fill}
-        Dim laserPage As New TabPage("Laserile (mitu joonist)")
         laserPage.Controls.Add(laserPanel)
-        Dim cleanPage As New TabPage("Puhasta joonis")
         cleanPage.Controls.Add(layout)
         tabs.TabPages.Add(laserPage)
         tabs.TabPages.Add(cleanPage)
         Controls.Add(tabs)
         AppTheme.Apply(Me)
+        ' Laserile vahelehel on oma lohistamine (LaserPrepPanel); mujal avab lohistatud DXF/DWG puhastamiseks.
+        FileDrop.Enable(Me, {".dxf", ".dwg"}, AddressOf OpenInputFiles, folders:=True)
         AddHandler selectFiles.Click, AddressOf SelectInputFiles
         AddHandler openFolderButton.Click, Sub()
                                                If destination.Text = "" OrElse Not Directory.Exists(destination.Text) Then Return
@@ -216,16 +226,26 @@ Public Class DrawingCleanerForm
         previewButton.Enabled = Not busy AndAlso TryCast(grid.CurrentRow?.Tag, DxfSorter.CleaningPlan) IsNot Nothing
     End Sub
 
-    Private Async Sub SelectInputFiles(sender As Object, e As EventArgs)
+    Private Sub SelectInputFiles(sender As Object, e As EventArgs)
+        Using dialog As New OpenFileDialog With {.Filter = MainForm.CadFilter, .Multiselect = True, .CheckFileExists = True}
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+            OpenInputFiles(dialog.FileNames)
+        End Using
+    End Sub
+
+    ' Valitud või aknasse lohistatud joonised (lohistamine nagu veebis, kasutaja 15.12.2026; kaustast DXF/DWG).
+    Private Async Sub OpenInputFiles(names As String())
+        If busy Then Return
         Try
-            Using dialog As New OpenFileDialog With {.Filter = MainForm.CadFilter, .Multiselect = True, .CheckFileExists = True}
-                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-                ' DWG loetakse puhastajas otse (DwgCleaningInput); DXF samuti otse.
-                files.Clear()
-                files.AddRange(dialog.FileNames)
-                sources.Clear()
-                For Each filename In dialog.FileNames : sources(filename) = filename : Next
-            End Using
+            Dim chosen = names.SelectMany(Function(item) If(Directory.Exists(item),
+                Directory.EnumerateFiles(item).Where(Function(file) file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) OrElse file.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase)),
+                {item})).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            If chosen.Count = 0 Then Return
+            ' DWG loetakse puhastajas otse (DwgCleaningInput); DXF samuti otse.
+            files.Clear()
+            files.AddRange(chosen)
+            sources.Clear()
+            For Each filename In chosen : sources(filename) = filename : Next
             SuggestDestination()
             layers.Items.Clear()
             Await AnalyzeFilesAsync(True)

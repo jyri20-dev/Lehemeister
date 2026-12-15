@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>DxfSorter.Web</RootNamespace>
     <AssemblyName>Lehemeister.Web</AssemblyName>
-    <Version>1.12.43</Version>
+    <Version>1.12.44</Version>
     <!-- netDxf, ACadSharp ja PdfPig kasutavad peegeldust: kärpimine võiks vajalikud osad välja visata. -->
     <PublishTrimmed>false</PublishTrimmed>
     <!-- NAS-i veebiserver ei serveeri .br/.gz eelpakitud faile: neid pole vaja. -->

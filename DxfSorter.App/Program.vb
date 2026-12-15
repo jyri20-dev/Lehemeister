@@ -1,4 +1,4 @@
-Imports System.IO
+﻿Imports System.IO
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
 Imports System.Drawing
@@ -138,7 +138,11 @@ Module Program
             Dim window As New MainForm() With {.SmokeMode = smoke}
             ' Uuendused: kontroll käivitamisel (mitte kohe pärast uuendamist) ja edaspidi iga 30 minuti järel.
             ' Avamisel uuendatakse kohe ise (kui töö pole pooleli), edaspidi küsitakse.
-            If Not smoke Then AddHandler window.Shown, Async Sub(sender, e) Await window.StartUpdateChecksAsync(Not restarted)
+            ' NAS-i kasutaja enne uuendusi (kasutaja 15.12.2026): sisselogimine ja lubatud tööülesanded.
+            If Not smoke Then AddHandler window.Shown, Async Sub(sender, e)
+                                                          If Not Await window.StartAccountAsync() Then Return
+                                                          Await window.StartUpdateChecksAsync(Not restarted)
+                                                      End Sub
             If smoke Then
                 If args.Length < 3 OrElse args.Length > 4 Then Throw New ArgumentException("--smoke-test sisend.dxf väljundkaust [detailide-arv]")
                 Dim expectedParts = If(args.Length = 4, Integer.Parse(args(3)), 90)
@@ -272,7 +276,12 @@ Public Class MainForm
         Dim helpButton As New Button With {.Text = "Help", .AutoSize = True, .Tag = "workspace-tab",
             .Anchor = AnchorStyles.Right, .AccessibleName = "Help · kasutusabi ja tagasiside"}
         AddHandler helpButton.Click, Sub() OpenHelp()
-        headerBar.Controls.Add(helpButton, 2, 0)
+        ' NAS-i kasutaja (nimi, vahetamine, administraatoril kasutajate nähtavus) Help-nupu kõrval.
+        Dim rightButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
+            .Margin = Padding.Empty, .Anchor = AnchorStyles.Right}
+        rightButtons.Controls.Add(accountButton)
+        rightButtons.Controls.Add(helpButton)
+        headerBar.Controls.Add(rightButtons, 2, 0)
         tips.SetToolTip(helpButton, "Kasutusabi, autor ja tagasiside (F1)")
         tips.SetToolTip(dxfButton, "Ava: DXF, DWG, PDF või pilt." & Environment.NewLine & "Saad: iga detaili eraldi DXF-ina paksuse kaustades.")
         tips.SetToolTip(cleanerButton, "Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
@@ -284,6 +293,7 @@ Public Class MainForm
         content.Controls.Add(AppTheme.Header("Eralda detailid", "Salvesta joonise detailid eraldi DXF-failidena paksuse järgi."), 0, 0)
         content.Controls.Add(layout, 0, 1)
         extractorView = content
+        FileDrop.Enable(content, ExtractorExtensions, AddressOf OpenDroppedDrawing)
         viewHost.Padding = New Padding(18, 12, 18, 10)
         viewHost.Controls.Add(content)
         ' Täitev ala lisatakse esimesena, siis eraldusjoon ja kõige viimasena päis: nii saab päis akna ülaserva.
@@ -566,6 +576,7 @@ Public Class MainForm
         If cleanerView Is Nothing Then
             Dim view As New DrawingCleanerForm()
             view.UseEmbedded()
+            view.ShowTabs(NasAccount.Visible("laser"), NasAccount.Visible("clean"))
             viewHost.Controls.Add(view)
             cleanerView = view
             view.Show()
@@ -604,14 +615,30 @@ Public Class MainForm
         UpdateSave()
         UseWaitCursor = value
     End Sub
+    ' Eraldajasse lohistatud joonis (kasutaja 15.12.2026, nagu veebis): sama tee mis "Ava joonis…".
+    Private droppedFile As String
+    Friend Shared ReadOnly ExtractorExtensions As String() = {".dxf", ".dwg", ".pdf", ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff"}
+
+    Private Sub OpenDroppedDrawing(names As String())
+        If busy OrElse names.Length = 0 Then Return
+        If names.Length > 1 Then MessageBox.Show(Me, "Eraldaja avab ühe joonise korraga: avan " & Path.GetFileName(names(0)) & ".", "Lohistamine", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        droppedFile = names(0)
+        LoadDrawing(Me, EventArgs.Empty)
+    End Sub
+
     Private Async Sub LoadDrawing(sender As Object, e As EventArgs)
         If busy Then Return
         Dim filename As String = Nothing
         Try
-            Using dialog As New OpenFileDialog With {.Filter = OpenFilter, .CheckFileExists = True}
-                If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-                filename = dialog.FileName
-            End Using
+            If droppedFile IsNot Nothing Then
+                filename = droppedFile
+                droppedFile = Nothing
+            Else
+                Using dialog As New OpenFileDialog With {.Filter = OpenFilter, .CheckFileExists = True}
+                    If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+                    filename = dialog.FileName
+                End Using
+            End If
             Diagnostics.ObserveFile(filename, "CAD-fail valitud")
             ' 1.6.0: pilt või PDF → DXF importaknas (eelvaade, lävi, mõõtkava), seejärel eraldajasse sildita režiimis.
             If Path.GetExtension(filename).Equals(".pdf", StringComparison.OrdinalIgnoreCase) OrElse DxfSorter.Import.ImageImporter.IsRaster(filename) Then

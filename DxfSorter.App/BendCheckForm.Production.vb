@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.IO
 Imports System.Windows.Forms
 Imports DxfSorter.Bending
@@ -10,8 +10,48 @@ Partial Friend Class BendCheckForm
     Private ReadOnly alternativeButton As New Button With {.Text = "Rakenda soovitatud paar", .AutoSize = True, .Visible = False}
     Private availableAlternative As BendSetup
     Private lastStatus As BendCheckStatus
+    ' Painutus blokeeritud: sobiv paar otsitakse ise (kasutaja 15.12.2026: "kirjutada miks painutada ei saa ja soovitada millega saaks"),
+    ' veidi pärast arvutust, et trükkimine ei jääks ootama. Smoke-testis välja (testid kutsuvad CheckProduction-it ise).
+    Private WithEvents autoCheckTimer As New Timer With {.Interval = 700}
+    Private checkingAlternatives As Boolean
+    Private autoChecked As Boolean
+    Friend Property AutoSuggestTools As Boolean = True
+
+    Private Sub ScheduleAutoCheck(status As BendCheckStatus)
+        If Not AutoSuggestTools OrElse checkingAlternatives OrElse autoChecked OrElse status.State <> BendCheckState.Blocked Then Return
+        autoCheckTimer.Stop()
+        autoCheckTimer.Start()
+    End Sub
+
+    Private Sub ResetAutoCheck()
+        If checkingAlternatives Then Return
+        autoChecked = False
+        autoCheckTimer.Stop()
+    End Sub
+
+    Private Sub AutoCheckTick(sender As Object, e As EventArgs) Handles autoCheckTimer.Tick
+        autoCheckTimer.Stop()
+        If IsDisposed OrElse Not Visible Then Return
+        ' Kasutaja kirjutab lahtrisse: proovi hiljem uuesti.
+        If flangeGrid.IsCurrentCellInEditMode OrElse trayGrid.IsCurrentCellInEditMode Then
+            autoCheckTimer.Start()
+            Return
+        End If
+        autoChecked = True
+        CheckProduction()
+    End Sub
 
     Private Sub CheckProduction()
+        Dim wasChecking = checkingAlternatives
+        checkingAlternatives = True
+        Try
+            CheckProductionCore()
+        Finally
+            checkingAlternatives = wasChecking
+        End Try
+    End Sub
+
+    Private Sub CheckProductionCore()
         If inputMode = "tray" Then
             If Not trayGrid.EndEdit() Then Return
         ElseIf Not flangeGrid.EndEdit() Then
@@ -35,9 +75,13 @@ Partial Friend Class BendCheckForm
                 If Not suitability.HasValue Then Continue For
                 availableAlternative = candidate
                 Dim alternative = BendStatus.WithAlternative(candidate.Die.Name, candidate.Punch.Name, suitability.Value)
+                ' Põhjus jääb näha: praeguste tööriistadega ei saa, ja millega saab.
+                If blocked.Detail <> "" Then alternative.Detail = "Praeguste tööriistadega ei saa: " & blocked.Detail & Environment.NewLine & "Sobib " & alternative.Detail.TrimStart("("c).Replace(")", "") & " – vajuta Rakenda soovitatud paar."
                 ShowStatus(alternative)
                 Return
             Next
+            blocked = New BendCheckStatus With {.State = blocked.State, .Icon = blocked.Icon, .Title = blocked.Title, .SimulationMissing = blocked.SimulationMissing,
+                .Detail = blocked.Detail & If(blocked.Detail = "", "", Environment.NewLine) & "Ükski selle pingi tööriistapaar ei sobi: muuda materjali, paksust, pinki või detaili."}
             ShowStatus(blocked)
         Catch ex As Exception
             If blocked IsNot Nothing Then ShowStatus(blocked)

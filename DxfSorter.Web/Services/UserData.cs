@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -138,21 +138,29 @@ public static class UserData
             return notes;
         }
         var present = LocalFiles().ToList();
+        var conflict = false;
         foreach (var relative in present)
         {
             var file = Local(relative);
             var sha = Sha(file);
             if (known.TryGetValue(relative, out var previous) && previous == sha) continue;
-            var error = await UploadAsync(relative, File.ReadAllBytes(file), known.TryGetValue(relative, out var baseSha) ? baseSha : "new");
-            if (error != null) notes.Add(error);
+            var (error, isConflict) = await UploadAsync(relative, File.ReadAllBytes(file), known.TryGetValue(relative, out var baseSha) ? baseSha : "new");
+            if (error == null) continue;
+            if (isConflict) { notes.Add(error); conflict = true; }
+            // NAS ei võtnud faili vastu (nt nimi): teade eraldi, teised failid ja kohalik koopia jäävad alles.
+            else notes.Add("NAS ei salvestanud faili " + relative + ": " + error);
         }
         foreach (var relative in known.Keys.Where(k => !present.Contains(k)).ToList())
         {
             using var response = await http.PostAsync(Api + "?a=delete&p=" + Uri.EscapeDataString(relative) + "&base=" + known[relative], new ByteArrayContent(Array.Empty<byte>()));
             if (response.IsSuccessStatusCode) known.Remove(relative);
-            else notes.Add(relative + ": " + await ErrorText(response));
+            else
+            {
+                notes.Add(relative + ": " + await ErrorText(response));
+                conflict |= response.StatusCode == System.Net.HttpStatusCode.Conflict;
+            }
         }
-        if (notes.Count > 0)
+        if (conflict)
         {
             notes.Add("Mõnda faili muudeti vahepeal teises arvutis. Laadisin NAS-i seisu uuesti: tee oma muudatus uuesti.");
             await DownloadAllAsync();
@@ -163,7 +171,7 @@ public static class UserData
         return notes;
     }
 
-    private static async Task<string> UploadAsync(string relative, byte[] bytes, string baseSha)
+    private static async Task<(string Error, bool Conflict)> UploadAsync(string relative, byte[] bytes, string baseSha)
     {
         var id = Guid.NewGuid().ToString("N");
         var parts = Math.Max(1, (bytes.Length + PartSize - 1) / PartSize);
@@ -174,14 +182,14 @@ public static class UserData
             using var content = new ByteArrayContent(bytes, offset, Math.Max(0, length));
             var url = Api + "?a=put&p=" + Uri.EscapeDataString(relative) + "&base=" + baseSha + "&id=" + id + "&part=" + part + "&last=" + (part == parts - 1 ? "1" : "0");
             using var response = await http.PostAsync(url, content);
-            if (!response.IsSuccessStatusCode) return relative + ": " + await ErrorText(response);
+            if (!response.IsSuccessStatusCode) return (relative + ": " + await ErrorText(response), response.StatusCode == System.Net.HttpStatusCode.Conflict);
             if (part == parts - 1)
             {
                 var reply = await response.Content.ReadFromJsonAsync<PutReply>();
                 if (reply?.sha != null) known[relative] = reply.sha;
             }
         }
-        return null;
+        return (null, false);
     }
 
     private static async Task<string> ErrorText(HttpResponseMessage response)
@@ -212,7 +220,8 @@ public static class UserData
         var notes = new List<string>();
         using (var zip = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read))
         {
-            var entries = zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
+            // Kasutajakontod (_kasutajad.json) taastab Andmebaasi leht eraldi (Auth.ImportAccountsAsync), mitte failina.
+            var entries = zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name) && !string.Equals(e.FullName, AccountsFile, StringComparison.OrdinalIgnoreCase)).ToList();
             // ZIP-is võib olla ülemine kaust "Painutus/" (kausta enda pakkimine): see jäetakse ära.
             var prefix = "";
             var tops = entries.Select(e => e.FullName.Replace('\\', '/').Split('/')[0]).Distinct().ToList();
@@ -251,6 +260,9 @@ public static class UserData
         notes.AddRange(await SaveAsync());
         return notes;
     }
+
+    /// <summary>Täisvarukoopia ZIP-is NAS-i kasutajakontode fail (ainult admin).</summary>
+    public const string AccountsFile = "_kasutajad.json";
 
     public static byte[] ExportZip()
     {

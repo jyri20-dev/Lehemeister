@@ -71,8 +71,10 @@ function clean_path($path): string
     $path = str_replace('\\', '/', trim($path));
     // "__" on varukoopia nimes kausta eraldaja: sellist failinime ei lubata (muidu läheksid varukoopiad segamini).
     if (strpos($path, '__') !== false) fail(400, 'Vigane failitee (kaks alakriipsu järjest).');
-    $segment = '[A-Za-z0-9ÕÄÖÜõäöüŠšŽž][A-Za-z0-9ÕÄÖÜõäöüŠšŽž ._()+,-]{0,100}';
-    if ($path === '' || strlen($path) > 300 || preg_match('#^' . $segment . '(/' . $segment . '){0,4}$#u', $path) !== 1) fail(400, 'Vigane failitee.');
+    // Windowsi andmekausta nimed (ka Bystronicu failid: °, &, #, [ ], ', ä…): lubatud kõik peale Windowsi keelatud märkide ja juhtmärkide;
+    // segment ei alga punktiga (peidetud failid, .backups), kuni 8 taset; kuni 220 baiti, sest varukoopia nimi (tee + aeg) peab mahtuma failinime 255 baidi piiri.
+    $segment = '[^/\\\\:*?"<>|\x00-\x1F.][^/\\\\:*?"<>|\x00-\x1F]{0,150}';
+    if ($path === '' || strlen($path) > 220 || preg_match('#^' . $segment . '(/' . $segment . '){0,7}$#u', $path) !== 1) fail(400, 'Vigane failitee: ' . $path);
     foreach (explode('/', $path) as $part) {
         if ($part === '.' || $part === '..' || str_ends_with($part, '.') || str_ends_with($part, ' ')) fail(400, 'Vigane failitee.');
     }

@@ -196,3 +196,12 @@ table.laser-grid tbody tr.selected td { background: var(--accent-soft); }
 .log { max-height: 360px; overflow: auto; background: #f6f7f9; border: 1px solid #dde1e6; padding: 8px; font-size: 12px; white-space: pre; }
 table.grid tr.selected td { background: #e8f0fb; }
 
+
+/* Sisselogimine: Lehemeister / Lehemeistri haldus */
+.login-switch { display: flex; gap: 0; margin: 4px 0 14px; border: 1px solid #c9d1db; border-radius: 6px; overflow: hidden; }
+.login-switch button { flex: 1; padding: 8px 10px; border: 0; background: #f3f5f8; cursor: pointer; font: inherit; }
+.login-switch button.on { background: #1f5fa8; color: #fff; font-weight: 600; }
+
+
+.pending-card { border-left: 4px solid #d98b00; }
+

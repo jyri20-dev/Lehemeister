@@ -140,7 +140,44 @@ Friend Module NasAccount
         If UserName = "" Then UserName = UserKey
         IsAdmin = user?("role")?.GetValue(Of String)() = "admin"
         Hidden = New HashSet(Of String)(Strings(state("hidden")), StringComparer.Ordinal)
+        Dim pendingNode = state("pending")
+        Pending = If(pendingNode IsNot Nothing AndAlso pendingNode.GetValueKind() = JsonValueKind.Number, pendingNode.GetValue(Of Integer)(), 0)
     End Sub
+
+    ''' <summary>Administraatorile: kinnitust ootavaid konto taotlusi (auth_state).</summary>
+    Public Property Pending As Integer
+
+    ' ---- Konto taotlused (kasutaja soov 15.12.2026) ----
+
+    Public Class AccountRequest
+        Public Property Id As String
+        Public Property Name As String
+        Public Property Email As String
+        Public Property Created As DateTime
+        Public Property Source As String
+    End Class
+
+    ''' <summary>Taotlus: nimi + e-post. True = sama taotlus juba ootas.</summary>
+    Public Async Function RegisterAsync(name As String, email As String) As Task(Of Boolean)
+        Dim reply = Await SendAsync("register", New With {.name = name, .email = email, .source = "windows", .computer = Environment.MachineName}, post:=True)
+        Return IsTrue(reply("already"))
+    End Function
+
+    Public Async Function RequestsAsync() As Task(Of List(Of AccountRequest))
+        Dim reply = Await SendAsync("requests")
+        Dim rows As New List(Of AccountRequest)
+        For Each item In If(TryCast(reply("requests"), JsonArray), New JsonArray())
+            Dim seconds = If(item("created") Is Nothing, 0L, item("created").GetValue(Of Long)())
+            rows.Add(New AccountRequest With {.Id = item("id")?.GetValue(Of String)(), .Name = item("name")?.GetValue(Of String)(), .Email = item("email")?.GetValue(Of String)(),
+                .Created = DateTimeOffset.FromUnixTimeSeconds(seconds).LocalDateTime, .Source = item("source")?.GetValue(Of String)()})
+        Next
+        Return rows
+    End Function
+
+    Public Async Function DecideRequestAsync(id As String, approve As Boolean) As Task
+        Await SendAsync(If(approve, "request_approve", "request_reject"), New With {.id = id}, post:=True)
+        Await RefreshAsync()
+    End Function
 
     Private Function IsTrue(node As JsonNode) As Boolean
         Return node IsNot Nothing AndAlso node.GetValueKind() = JsonValueKind.True
@@ -276,6 +313,7 @@ Friend Class NasLoginForm
     Private ReadOnly message As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .ForeColor = Color.FromArgb(153, 35, 44)}
     Private ReadOnly okButton As New Button With {.Text = "Logi sisse", .AutoSize = True, .Tag = "primary"}
     Private ReadOnly closeButton As New Button With {.Text = "Sulge programm", .AutoSize = True}
+    Private ReadOnly registerButton As New Button With {.Text = "Pole kontot? Taotle…", .AutoSize = True}
 
     Public Sub New(login As String)
         AppTheme.Initialize(Me)
@@ -294,7 +332,7 @@ Friend Class NasLoginForm
         layout.Controls.Add(passwordBox, 1, 2)
         layout.Controls.Add(message, 0, 3) : layout.SetColumnSpan(message, 2)
         Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.RightToLeft, .Dock = DockStyle.Fill, .Margin = New Padding(0, 10, 0, 0)}
-        buttons.Controls.Add(okButton) : buttons.Controls.Add(closeButton)
+        buttons.Controls.Add(okButton) : buttons.Controls.Add(closeButton) : buttons.Controls.Add(registerButton)
         layout.Controls.Add(buttons, 0, 4) : layout.SetColumnSpan(buttons, 2)
         Controls.Add(layout)
         AcceptButton = okButton
@@ -303,6 +341,15 @@ Friend Class NasLoginForm
         AppTheme.Apply(Me)
         AddHandler okButton.Click, Async Sub() Await TryLoginAsync()
         AddHandler closeButton.Click, Sub() DialogResult = DialogResult.Cancel
+        AddHandler registerButton.Click, Sub()
+                                             Using dialog As New NasRegisterForm()
+                                                 If dialog.ShowDialog(Me) = DialogResult.OK Then
+                                                     loginBox.Text = dialog.RequestedName
+                                                     message.ForeColor = Color.FromArgb(30, 110, 50)
+                                                     message.Text = dialog.Result
+                                                 End If
+                                             End Using
+                                         End Sub
         AddHandler Shown, Sub() If loginBox.Text = "" Then loginBox.Focus() Else passwordBox.Focus()
     End Sub
 
@@ -312,6 +359,7 @@ Friend Class NasLoginForm
             Return
         End If
         okButton.Enabled = False
+        message.ForeColor = Color.FromArgb(153, 35, 44)
         message.Text = ""
         Try
             Await NasAccount.LoginAsync(loginBox.Text.Trim(), passwordBox.Text)

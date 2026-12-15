@@ -116,6 +116,33 @@
     @if (Auth.IsAdmin)
     {
         <main class="wide">
+            @if (requests.Count > 0)
+            {
+                @* Konto taotlused (kasutaja soov 15.12.2026): töötaja sisestas nime ja e-posti, admin kinnitab. *@
+                <section class="card pending-card">
+                    <h2>Ootavad kinnitust (@requests.Count)</h2>
+                    <div class="table-wrap">
+                        <table class="grid">
+                            <thead><tr><th>Nimi</th><th>E-post</th><th>Millal</th><th>Kust</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var request in requests)
+                                {
+                                    <tr>
+                                        <td>@request.name</td>
+                                        <td>@request.email</td>
+                                        <td>@request.When</td>
+                                        <td>@(request.source == "windows" ? "Windows " + request.computer : "veeb")</td>
+                                        <td>
+                                            <button class="button primary" @onclick='() => Act(() => Auth.ApproveAsync(request.id), request.name + ": konto kinnitati. Ta logib sisse nimega " + request.name + ".")' disabled="@busy">Kinnita</button>
+                                            <button class="button" @onclick='() => Act(() => Auth.RejectAsync(request.id), request.name + ": taotlus lükati tagasi.")' disabled="@busy">Keeldu</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
             <section class="card">
                 <h2>Kasutajad</h2>
                 @if (message != "")
@@ -202,6 +229,7 @@
     private string lastLink = "", lastLinkEmail = "", lastLinkNote = "";
     private string message = "", accountMessage = "", settingsMessage = "";
     private bool messageOk, accountOk, settingsOk, busy;
+    private List<Auth.AccountRequest> requests = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -213,6 +241,7 @@
         try
         {
             (users, invites) = await Auth.UsersAsync();
+            requests = await Auth.RequestsAsync();
             if (withSettings) settings = await Auth.SettingsAsync();
         }
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)

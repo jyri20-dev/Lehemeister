@@ -91,6 +91,12 @@ public static class Auth
     public static bool SetupNeeded { get; private set; }
     public static bool SetupAllowed { get; private set; }
     public static bool MailConfigured { get; private set; }
+    /// <summary>Konto taotlemine (nimi + e-post) on lubatud (kohtvõrk).</summary>
+    public static bool RegisterAllowed { get; private set; }
+    /// <summary>Administraatorile: kinnitust ootavaid konto taotlusi.</summary>
+    public static int Pending { get; private set; }
+    /// <summary>Avati link "Lehemeistri haldus" (?haldus): pärast sisselogimist Haldus.</summary>
+    public static bool OpenAdmin { get; set; }
     public static UserInfo User { get; private set; }
     /// <summary>Kutse või parooli lingi tunnus aadressist (?kutse=…).</summary>
     public static string InviteToken { get; set; }
@@ -143,6 +149,8 @@ public static class Auth
         SetupNeeded = Bool(state, "setup_needed");
         SetupAllowed = Bool(state, "setup_allowed");
         MailConfigured = Bool(state, "mail");
+        RegisterAllowed = Bool(state, "register_allowed");
+        Pending = state.TryGetProperty("pending", out var pending) && pending.ValueKind == JsonValueKind.Number ? pending.GetInt32() : 0;
         Hidden = state.TryGetProperty("hidden", out var hidden) && hidden.ValueKind == JsonValueKind.Array
             ? hidden.EnumerateArray().Select(h => h.GetString() ?? "").ToList() : new List<string>();
         User = state.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object ? user.Deserialize<UserInfo>() : null;
@@ -266,6 +274,41 @@ public static class Auth
 
     /// <summary>Kasutaja kaupa peidetud tööülesanded (kehtib ka Windowsi programmis).</summary>
     public static async Task SetUserHiddenAsync(string email, IEnumerable<string> hidden) => await PostAsync("user_features", new { email, hidden = hidden.ToList() });
+
+    // ---- Konto taotlused (kasutaja soov 15.12.2026): kasutaja sisestab nime ja e-posti, admin kinnitab ----
+
+    public sealed class AccountRequest
+    {
+        public string id { get; set; }
+        public string name { get; set; }
+        public string email { get; set; }
+        public long created { get; set; }
+        public string source { get; set; }
+        public string computer { get; set; }
+        public string When => DateTimeOffset.FromUnixTimeSeconds(created).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
+    }
+
+    /// <summary>Taotlus saadetud; true = sama nime/e-postiga taotlus juba ootas.</summary>
+    public static async Task<bool> RegisterAsync(string name, string email)
+    {
+        var reply = await PostAsync("register", new { name, email, source = "veeb" });
+        return Bool(reply, "already");
+    }
+
+    public static async Task<List<AccountRequest>> RequestsAsync() =>
+        (await GetAsync("requests")).GetProperty("requests").Deserialize<List<AccountRequest>>() ?? new();
+
+    public static async Task ApproveAsync(string id)
+    {
+        await PostAsync("request_approve", new { id });
+        await RefreshAsync();
+    }
+
+    public static async Task RejectAsync(string id)
+    {
+        await PostAsync("request_reject", new { id });
+        await RefreshAsync();
+    }
 
     // ---- Vigade logi (kasutaja soov 15.12.2026): veeb ja Windowsi programm saadavad vea kirjelduse NAS-i, admin näeb kasutaja kaupa ----
 

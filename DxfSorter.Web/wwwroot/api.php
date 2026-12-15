@@ -21,6 +21,11 @@
 
 declare(strict_types=1);
 
+// Töötab ka PHP 7.4-ga (Synology Web Stationi paketi profiil võib olla PHP 7.4): PHP 8 stringifunktsioonid asendatakse.
+if (!function_exists('str_contains')) { function str_contains(string $h, string $n): bool { return $n === '' || strpos($h, $n) !== false; } }
+if (!function_exists('str_starts_with')) { function str_starts_with(string $h, string $n): bool { return strncmp($h, $n, strlen($n)) === 0; } }
+if (!function_exists('str_ends_with')) { function str_ends_with(string $h, string $n): bool { return $n === '' || substr($h, -strlen($n)) === $n; } }
+
 const API_VERSION = 2;
 define('LEHEMEISTER_API', true);
 const MAX_FILE = 300 * 1024 * 1024;
@@ -29,7 +34,7 @@ const KEEP_BACKUPS = 30;
 
 $data = getenv('LEHEMEISTER_DATA') ?: '/var/packages/lehemeister/var/data';
 
-function reply(int $status, array $body): never
+function reply(int $status, array $body): void
 {
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
@@ -38,7 +43,7 @@ function reply(int $status, array $body): never
     exit;
 }
 
-function fail(int $status, string $message): never
+function fail(int $status, string $message): void
 {
     reply($status, ['ok' => false, 'error' => $message]);
 }

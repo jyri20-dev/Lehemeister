@@ -145,7 +145,7 @@ function public_user(array $user): array
 {
     return ['email' => $user['email'], 'name' => $user['name'] ?? '', 'role' => $user['role'] ?? 'user', 'active' => (bool)($user['active'] ?? true),
         'created' => $user['created'] ?? 0, 'last_login' => $user['last_login'] ?? 0, 'password' => (string)($user['hash'] ?? '') !== '',
-        'hidden' => own_hidden($user)];
+        'hidden' => own_hidden($user), 'contact' => (string)($user['contact'] ?? '')];
 }
 
 function load_users(string $dir): array
@@ -186,6 +186,49 @@ function login_taken(array $users, string $login): bool
 function admin_count(array $users): int
 {
     return count(array_filter($users, fn($u) => ($u['role'] ?? '') === 'admin' && ($u['active'] ?? true)));
+}
+
+// ---------------------------------------------------------------- konto taotlused (kasutaja soov 15.12.2026)
+// Tavakasutaja sisestab ise nime ja e-posti (veebis või Windowsi programmis), administraator saab teate ja kinnitab:
+// siis tekib paroolita kasutaja (võti = nimi, e-post kontaktiks), kes logib kohtvõrgust sisse nimega.
+
+function load_requests(string $dir): array
+{
+    return read_json($dir . '/requests.json', ['requests' => []])['requests'] ?? [];
+}
+
+function save_requests(string $dir, array $requests): void
+{
+    write_json($dir . '/requests.json', ['requests' => array_values($requests)]);
+}
+
+function find_request(array $requests, string $login): ?int
+{
+    $key = fold($login);
+    foreach ($requests as $i => $request) {
+        if (fold((string)($request['name'] ?? '')) === $key || fold((string)($request['email'] ?? '')) === $key) return $i;
+    }
+    return null;
+}
+
+function public_request(array $request): array
+{
+    return ['id' => (string)$request['id'], 'name' => (string)($request['name'] ?? ''), 'email' => (string)($request['email'] ?? ''),
+        'created' => (int)($request['created'] ?? 0), 'source' => (string)($request['source'] ?? ''), 'computer' => (string)($request['computer'] ?? '')];
+}
+
+/** Teade kõigile aktiivsetele e-postiga administraatoritele (kui SMTP on seadistatud). Tagastab, kas vähemalt üks kiri läks. */
+function notify_admins(array $settings, array $users, string $subject, string $text): bool
+{
+    if (!mail_configured($settings)) return false;
+    $sent = false;
+    foreach ($users as $user) {
+        if (($user['role'] ?? '') !== 'admin' || !($user['active'] ?? true)) continue;
+        $email = (string)($user['email'] ?? '');
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) continue;
+        if (smtp_send($settings['smtp'], $email, $subject, $text) === null) $sent = true;
+    }
+    return $sent;
 }
 
 function load_settings(string $dir): array
@@ -459,7 +502,72 @@ function handle_auth(string $action, string $data): void
         case 'auth_state':
             $user = current_user($dir);
             reply(200, ['ok' => true, 'setup_needed' => count(load_users($dir)) === 0, 'setup_allowed' => $local, 'user' => $user === null ? null : public_user($user),
-                'mail' => mail_configured($settings), 'hidden' => effective_hidden($user, $settings), 'hidden_all' => hidden_features($settings)]);
+                'mail' => mail_configured($settings), 'hidden' => effective_hidden($user, $settings), 'hidden_all' => hidden_features($settings),
+                'register_allowed' => $local,
+                'pending' => $user !== null && ($user['role'] ?? '') === 'admin' ? count(load_requests($dir)) : 0]);
+
+        case 'register':
+            // Konto taotlus: nimi + e-post, ainult kohtvõrgust. Administraator kinnitab (request_approve).
+            require_post_header();
+            if (!$local) fail(403, 'Kontot saab taotleda ainult ettevõtte võrgust.');
+            $body = json_body();
+            $name = clean_key($body['name'] ?? '');
+            $email = clean_email($body['email'] ?? '');
+            if (char_count($name) < 2) fail(400, 'Sisesta oma nimi.');
+            $keys = ['r:' . ($_SERVER['REMOTE_ADDR'] ?? '')];
+            if (locked_out($dir, $keys)) fail(429, 'Liiga palju taotlusi. Proovi ' . LOCK_MINUTES . ' minuti pärast uuesti.');
+            record_failure($dir, $keys);
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            if (count($users) === 0) fail(409, 'Administraatorit pole veel loodud.');
+            if (login_taken($users, $name)) fail(409, 'Selle nimega kasutaja on juba olemas: logi sisse või vali teine nimi (nt koos perekonnanimega).');
+            foreach ($users as $user) if (fold((string)($user['contact'] ?? '')) === fold($email)) fail(409, 'Selle e-postiga konto on juba olemas: logi sisse.');
+            $requests = load_requests($dir);
+            if (find_request($requests, $name) !== null || find_request($requests, $email) !== null) reply(200, ['ok' => true, 'already' => true, 'mailed' => false]);
+            $requests[] = ['id' => bin2hex(random_bytes(8)), 'name' => $name, 'email' => $email, 'created' => time(), 'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+                'source' => ($body['source'] ?? '') === 'windows' ? 'windows' : 'veeb', 'computer' => clean_name($body['computer'] ?? '')];
+            save_requests($dir, $requests);
+            flock($lock, LOCK_UN);
+            $mailed = notify_admins($settings, $users, 'Lehemeister: ' . $name . ' ootab konto kinnitust',
+                "Tere!\n\n" . $name . " (" . $email . ") taotles Lehemeistri kontot.\n\nKinnita või keeldu: " . base_url($settings) . "?haldus\n(Haldus -> Kasutajad -> Ootavad kinnitust, või Windowsi programmis kasutaja nupp.)\n");
+            reply(200, ['ok' => true, 'already' => false, 'mailed' => $mailed]);
+
+        case 'requests':
+            require_admin($dir);
+            reply(200, ['ok' => true, 'requests' => array_map('public_request', load_requests($dir))]);
+
+        case 'request_approve':
+        case 'request_reject':
+            require_post_header();
+            require_admin($dir);
+            $body = json_body();
+            $id = (string)($body['id'] ?? '');
+            $lock = auth_lock($dir);
+            $requests = load_requests($dir);
+            $index = null;
+            foreach ($requests as $i => $request) if ((string)($request['id'] ?? '') === $id) $index = $i;
+            if ($index === null) fail(404, 'Taotlust ei ole (juba kinnitatud või tagasi lükatud).');
+            $request = $requests[$index];
+            array_splice($requests, $index, 1);
+            if ($action === 'request_reject') {
+                save_requests($dir, $requests);
+                reply(200, ['ok' => true]);
+            }
+            $users = load_users($dir);
+            if (login_taken($users, (string)$request['name'])) fail(409, 'Selle nimega kasutaja on vahepeal lisatud.');
+            $hidden = is_array($body['hidden'] ?? null) ? array_values(array_intersect(FEATURES, array_map('strval', $body['hidden']))) : [];
+            $users[] = ['email' => (string)$request['name'], 'name' => (string)$request['name'], 'contact' => (string)$request['email'], 'role' => 'user', 'active' => true,
+                'hash' => '', 'hidden' => $hidden, 'created' => time(), 'last_login' => 0];
+            save_users($dir, $users);
+            save_requests($dir, $requests);
+            flock($lock, LOCK_UN);
+            $mailed = false;
+            if (mail_configured($settings)) {
+                $mailed = smtp_send($settings['smtp'], (string)$request['email'], 'Lehemeister: konto on kinnitatud',
+                    "Tere, " . $request['name'] . "!\n\nSinu Lehemeistri konto on kinnitatud. Logi sisse oma nimega (" . $request['name'] . "):\n\n" . base_url($settings) .
+                    "\n\nWindowsi programmis sama nimega.\n") === null;
+            }
+            reply(200, ['ok' => true, 'user' => public_user(end($users)), 'mailed' => $mailed]);
 
         case 'setup':
             require_post_header();
@@ -488,9 +596,10 @@ function handle_auth(string $action, string $data): void
             $lock = auth_lock($dir);
             $users = load_users($dir);
             $index = find_login($users, $login);
+            if ($index === null && find_request(load_requests($dir), $login) !== null) fail(403, 'Sinu konto ootab administraatori kinnitust. Proovi pärast kinnitamist uuesti.');
             if ($index === null || !($users[$index]['active'] ?? true)) {
                 record_failure($dir, $keys);
-                fail(401, $index === null ? 'Sellist kasutajat ei ole. Küsi administraatorilt.' : 'Konto on välja lülitatud. Pöördu administraatori poole.');
+                fail(401, $index === null ? 'Sellist kasutajat ei ole. Taotle kontot (nimi ja e-post) või küsi administraatorilt.' : 'Konto on välja lülitatud. Pöördu administraatori poole.');
             }
             $hash = (string)($users[$index]['hash'] ?? '');
             $isAdmin = ($users[$index]['role'] ?? 'user') === 'admin';

@@ -18,8 +18,23 @@ Partial Public Class MainForm
         End If
         ApplyAccess()
         Dim pending = NasErrorLog.FlushAsync()
+        AskPendingRequests()
         Return True
     End Function
+
+    ''' <summary>Administraatori teavitus: konto taotlused ootavad kinnitust (käivitamisel ja kasutaja vahetamisel).</summary>
+    Private Sub AskPendingRequests()
+        If Not NasAccount.IsAdmin OrElse Not NasAccount.Online OrElse NasAccount.Pending <= 0 Then Return
+        Dim text = NasAccount.Pending.ToString() & If(NasAccount.Pending = 1, " kasutaja ootab", " kasutajat ootavad") & " Lehemeistri konto kinnitust. Avan taotlused?"
+        If MessageBox.Show(Me, text, "Konto taotlused", MessageBoxButtons.YesNo, MessageBoxIcon.Information) = DialogResult.Yes Then ShowRequests()
+    End Sub
+
+    Private Sub ShowRequests()
+        Using window As New NasRequestsForm()
+            window.ShowDialog(Me)
+        End Using
+        ApplyAccess()
+    End Sub
 
     Private Sub ApplyAccess()
         Dim sort = NasAccount.Visible("sort"), laser = NasAccount.Visible("laser"), clean = NasAccount.Visible("clean"), bend = NasAccount.Visible("bend")
@@ -30,7 +45,8 @@ Partial Public Class MainForm
         bendButton.Visible = bend
         cleanerView?.ShowTabs(laser, clean)
         accountButton.Visible = NasAccount.Required
-        accountButton.Text = "👤 " & If(NasAccount.UserName = "", "Logi sisse", NasAccount.UserName) & If(NasAccount.Online, "", " (NAS ei vasta)")
+        accountButton.Text = "👤 " & If(NasAccount.UserName = "", "Logi sisse", NasAccount.UserName) & If(NasAccount.Online, "", " (NAS ei vasta)") &
+            If(NasAccount.IsAdmin AndAlso NasAccount.Pending > 0, " · " & NasAccount.Pending.ToString() & " ootab", "")
         tips.SetToolTip(accountButton, If(NasAccount.StatusText <> "", NasAccount.StatusText, "NAS-i kasutaja" & If(NasAccount.IsAdmin, " (administraator)", "")))
         ' Praegune vaade peidetud: esimene lubatud.
         Dim showingExtractor = extractorView IsNot Nothing AndAlso extractorView.Visible
@@ -56,6 +72,7 @@ Partial Public Class MainForm
         If Not NasAccount.Online Then accountMenu.Items.Add("NAS ei vasta – kasutan viimaseid õigusi").Enabled = False
         accountMenu.Items.Add(New ToolStripSeparator())
         If NasAccount.IsAdmin AndAlso NasAccount.Online Then
+            AddHandler accountMenu.Items.Add("Ootavad kinnitust" & If(NasAccount.Pending > 0, " (" & NasAccount.Pending.ToString() & ")", "") & "…").Click, Sub() ShowRequests()
             AddHandler accountMenu.Items.Add("Kasutajad ja nähtavad tööülesanded…").Click,
                 Sub()
                     Using window As New NasUsersForm()
@@ -92,5 +109,6 @@ Partial Public Class MainForm
         End If
         ApplyAccess()
         Dim pending = NasErrorLog.FlushAsync()
+        AskPendingRequests()
     End Function
 End Class

@@ -15,6 +15,23 @@ using System.Text;
 
 const string PackageName = "lehemeister";
 const string Alias = "lehemeister";
+const string UiConfig =
+    "{\n" +
+    "  \".url\": {\n" +
+    "    \"SYNO.SDS._ThirdParty.App.lehemeister\": {\n" +
+    "      \"type\": \"url\", \"icon\": \"images/icon_{0}.png\", \"title\": \"Lehemeister\",\n" +
+    "      \"desc\": \"Lehemeister: Painutus, Laserile, detailide eraldaja ja jooniste puhastaja\",\n" +
+    "      \"protocol\": \"http\", \"port\": \"80\", \"url\": \"/" + Alias + "/\",\n" +
+    "      \"allUsers\": true, \"grantPrivilege\": \"local\", \"advanceGrantPrivilege\": true\n" +
+    "    },\n" +
+    "    \"SYNO.SDS._ThirdParty.App.lehemeister_haldus\": {\n" +
+    "      \"type\": \"url\", \"icon\": \"images/icon_{0}.png\", \"title\": \"Lehemeistri haldus\",\n" +
+    "      \"desc\": \"Kasutajad, konto taotlused, vead ja ühine andmebaas (administraator)\",\n" +
+    "      \"protocol\": \"http\", \"port\": \"80\", \"url\": \"/" + Alias + "/?haldus\",\n" +
+    "      \"allUsers\": false, \"grantPrivilege\": \"local\", \"advanceGrantPrivilege\": true\n" +
+    "    }\n" +
+    "  }\n" +
+    "}\n";
 
 var options = ParseArgs(args);
 if (!options.TryGetValue("web", out var webFolder) || !options.TryGetValue("out", out var outFile) || !options.TryGetValue("version", out var version))
@@ -74,6 +91,16 @@ using (var tgz = new MemoryStream())
             AddFile(tar, name, data, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
             extractBytes += data.Length;
         }
+        // DSM-i peamenüüsse kaks otseteed (kasutaja soov 15.12.2026): "Lehemeister" (töötajad) ja "Lehemeistri haldus"
+        // (administraator: sisselogimine e-posti ja parooliga, siis Haldus). INFO dsmuidir="ui".
+        if (UiIcon(iconFolder) is { } iconBytes)
+        {
+            AddDirectory(tar, "ui");
+            AddDirectory(tar, "ui/images");
+            foreach (var size in new[] { 16, 24, 32, 48, 64, 72, 256 })
+                AddFile(tar, "ui/images/icon_" + size + ".png", iconBytes, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            AddFile(tar, "ui/config", Encoding.UTF8.GetBytes(UiConfig), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        }
     }
     packageTgz = tgz.ToArray();
 }
@@ -99,6 +126,7 @@ var info = new StringBuilder()
     .AppendLine("adminport=\"80\"")
     .AppendLine("adminurl=\"" + Alias + "/\"")
     .AppendLine("thirdparty=\"yes\"")
+    .AppendLine(UiIcon(iconFolder) != null ? "dsmuidir=\"ui\"" : "")
     .AppendLine("checksum=\"" + checksum + "\"")
     .AppendLine("extractsize=\"" + ((extractBytes + 1023) / 1024) + "\"")
     .ToString().Replace("\r\n", "\n");
@@ -182,6 +210,13 @@ using (var spk = new TarWriter(output, TarEntryFormat.Gnu, leaveOpen: false))
 Console.WriteLine("NAS-i pakett: " + outFile);
 Console.WriteLine("Versioon " + buildVersion + ", veebifaile " + (extractBytes / 1024 / 1024) + " MB, package.tgz " + (packageTgz.Length / 1024 / 1024) + " MB.");
 return 0;
+
+static byte[]? UiIcon(string? folder)
+{
+    if (folder == null) return null;
+    var path = Path.Combine(folder, "PACKAGE_ICON_256.PNG");
+    return File.Exists(path) ? File.ReadAllBytes(path) : null;
+}
 
 static Dictionary<string, string> ParseArgs(string[] items)
 {

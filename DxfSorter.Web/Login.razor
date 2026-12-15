@@ -67,17 +67,51 @@
                 <div class="buttons"><button class="button" @onclick="BackToLogin">Tagasi</button></div>
             }
         }
-        else
+        else if (mode == "register")
         {
-            <h2>Logi sisse</h2>
-            <form @onsubmit="SignIn">
-                <label class="field"><span>Nimi</span><input @bind="email" @bind:event="oninput" autocomplete="username" placeholder="nimi (administraator: e-post)" /></label>
-                <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="current-password" placeholder="administraatoril (ja parooliga kontol)" /></label>
+            <h2>Taotle kontot</h2>
+            <p class="muted">Sisesta oma nimi ja e-post. Administraator saab teate ja kinnitab konto; seejärel logid sisse oma nimega (veebis ja Windowsi programmis).</p>
+            <form @onsubmit="Register">
+                <label class="field"><span>Nimi</span><input @bind="name" @bind:event="oninput" autocomplete="name" placeholder="ees- ja perekonnanimi" /></label>
+                <label class="field"><span>E-post</span><input type="email" @bind="email" @bind:event="oninput" autocomplete="email" /></label>
                 <div class="buttons">
-                    <button class="button primary" type="submit" disabled="@busy">Logi sisse</button>
-                    <button class="button" type="button" @onclick='() => { mode = "forgot"; error = ""; info = ""; }'>Unustasid parooli?</button>
+                    <button class="button primary" type="submit" disabled="@busy">Saada taotlus</button>
+                    <button class="button" type="button" @onclick="BackToLogin">Tagasi</button>
                 </div>
             </form>
+        }
+        else
+        {
+            @* Kaks sissepääsu (kasutaja soov 15.12.2026): Lehemeister (töötajad, nimega) ja Lehemeistri haldus (administraator, e-post + parool). *@
+            <div class="login-switch">
+                <button class="@(Auth.OpenAdmin ? "" : "on")" type="button" @onclick='() => { Auth.OpenAdmin = false; error = info = ""; }'>Lehemeister</button>
+                <button class="@(Auth.OpenAdmin ? "on" : "")" type="button" @onclick='() => { Auth.OpenAdmin = true; error = info = ""; }'>Lehemeistri haldus</button>
+            </div>
+            @if (Auth.OpenAdmin)
+            {
+                <form @onsubmit="SignIn">
+                    <label class="field"><span>E-post</span><input @bind="email" @bind:event="oninput" autocomplete="username" /></label>
+                    <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="current-password" /></label>
+                    <div class="buttons">
+                        <button class="button primary" type="submit" disabled="@busy">Logi sisse</button>
+                        <button class="button" type="button" @onclick='() => { mode = "forgot"; error = ""; info = ""; }'>Unustasid parooli?</button>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <form @onsubmit="SignIn">
+                    <label class="field"><span>Nimi</span><input @bind="email" @bind:event="oninput" autocomplete="username" /></label>
+                    <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="current-password" placeholder="ainult parooliga kontol" /></label>
+                    <div class="buttons">
+                        <button class="button primary" type="submit" disabled="@busy">Logi sisse</button>
+                        @if (Auth.RegisterAllowed)
+                        {
+                            <button class="button" type="button" @onclick='() => { mode = "register"; error = ""; info = ""; }'>Pole kontot? Taotle</button>
+                        }
+                    </div>
+                </form>
+            }
         }
         @if (error != "")
         {
@@ -173,6 +207,19 @@
         await Auth.AcceptAsync(Auth.InviteToken, name.Trim(), password);
         password = repeat = "";
         await OnDone.InvokeAsync();
+    });
+
+    private Task Register() => Run(async () =>
+    {
+        if (name.Trim().Length < 2) { error = "Sisesta oma nimi."; return; }
+        if (!email.Contains('@')) { error = "Sisesta e-posti aadress."; return; }
+        var already = await Auth.RegisterAsync(name.Trim(), email.Trim());
+        var shown = name.Trim();
+        mode = "login";
+        email = shown;
+        info = already
+            ? "Sinu taotlus juba ootab administraatori kinnitust."
+            : "Taotlus saadetud. Kui administraator on konto kinnitanud, logi sisse nimega " + shown + ".";
     });
 
     private Task Forgot() => Run(async () =>

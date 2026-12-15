@@ -45,7 +45,8 @@ else
             <button class="top-icon @(showHelp ? "on" : "")" title="Näita abitekste" @onclick="() => showHelp = !showHelp">?</button>
             @if (ShowAdmin)
             {
-                <button class="@TabClass("admin")" @onclick='() => tab = "admin"'>Haldus</button>
+                <button class="@TabClass("admin")" @onclick='() => { tab = "admin"; if (Auth.Pending > 0) adminTab = "users"; }'
+                        title="@(Auth.Pending > 0 ? Auth.Pending + " kasutajat ootab konto kinnitust" : "")">Haldus@(Auth.Pending > 0 ? " (" + Auth.Pending + ")" : "")</button>
             }
             @if (Auth.Required && Auth.User != null)
             {
@@ -58,6 +59,13 @@ else
         @if (!string.IsNullOrEmpty(Auth.Problem))
         {
             <div class="banner bad">@Auth.Problem</div>
+        }
+        @if (Auth.IsAdmin && Auth.Pending > 0 && !(tab == "admin" && AdminTab == "users"))
+        {
+            <div class="banner warn">
+                @Auth.Pending @(Auth.Pending == 1 ? "kasutaja ootab" : "kasutajat ootavad") konto kinnitust.
+                <button class="button" @onclick='() => { tab = "admin"; adminTab = "users"; }'>Ava</button>
+            </div>
         }
 
         @* Lehed jäävad mällu ka teisel vahelehel olles (avatud joonis ja 3D-vaade ei kao). *@
@@ -164,7 +172,10 @@ else
         {
             var parts = pair.Split('=', 2);
             if (parts.Length == 2 && parts[0] == "kutse") Auth.InviteToken = Uri.UnescapeDataString(parts[1]);
+            // Lehemeistri haldus (NAS-i teine link ja administraatori teate link): ?haldus → pärast sisselogimist Haldus → Kasutajad.
+            if (parts[0] == "haldus") Auth.OpenAdmin = true;
         }
+        if (Auth.OpenAdmin && Auth.LoggedIn && ShowAdmin) { tab = "admin"; adminTab = "users"; }
         if (Auth.LoggedIn && string.IsNullOrEmpty(Auth.InviteToken) && !UserData.Loaded) await UserData.InitAsync(Http);
     }
 
@@ -172,6 +183,7 @@ else
     private async Task EnterAsync()
     {
         Auth.InviteToken = null;
+        if (Auth.OpenAdmin && ShowAdmin) { tab = "admin"; adminTab = "users"; }
         try
         {
             await JS.InvokeVoidAsync("history.replaceState", null, "", Nav.BaseUri);

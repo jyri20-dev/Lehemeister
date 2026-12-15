@@ -323,8 +323,8 @@
             </div>
             <div class="row">
                 <span>Soovitud sise-R:</span>
-                <input class="num" @bind="wantedRadius" />
-                <button class="button" @onclick="PickToolsForRadius" disabled="@(!IsProfile && part?.Blank == null)">Vali tööriistad</button>
+                <input class="num" @bind="wantedRadius" @bind:event="oninput" placeholder="@RadiusGuess()" @onkeydown="RadiusKey" />
+                <button class="button primary" @onclick="PickToolsForRadius" disabled="@(inputMode == "tray")" title="Soovitab siseraadiusele lähima pingil läbiva matriitsi ja templi (nagu Windowsi programmis)">Soovita tööriistad</button>
             </div>
             @if (IsProfile)
             {
@@ -1787,15 +1787,37 @@
         }
         die = choice.Die;
         punch = choice.Punch;
-        toolNote = "Tööriistad siseraadiuse " + BendWork.Fmt(target) + " mm järgi: " + die.Name.Trim() + " + " + punch.Name.Trim() +
-                   ", siseraadius " + BendWork.Fmt(choice.Radius) + " mm." + (choice.InTable ? "" : " Paari Bystronicu tabelis ei ole: kontrolli proovipaindega.");
+        toolNote = "Soovitud R " + BendWork.Fmt(target) + " mm → " + die.Name.Trim() + " + " + punch.Name.Trim() +
+                   ", arvutuslik siseraadius " + BendWork.Fmt(choice.Radius) + " mm (erinevus " + BendWork.Fmt(Math.Abs(choice.Radius - target)) + " mm)." +
+                   (choice.InTable ? "" : " Paari Bystronicu tabelis ei ole: kontrolli proovipaindega.");
+    }
+
+    /// <summary>Praeguste tööriistade siseraadius 90° paindel (Windowsi „Vali tööriistad raadiuse järgi“ algväärtus).</summary>
+    private string RadiusGuess()
+    {
+        var setup = Setup();
+        if (setup.Material == null || setup.Die == null || setup.Punch == null || !(setup.Thickness > 0)) return "mm";
+        var guess = BendAdvisor.RadiusOf(setup.Material, setup.Thickness, setup.Die, setup.Punch, setup.Machine, 90);
+        return double.IsFinite(guess) ? BendWork.Fmt(guess) : "mm";
+    }
+
+    private async Task RadiusKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await PickToolsForRadius();
     }
 
     private async Task PickToolsForRadius()
     {
+        if (string.IsNullOrWhiteSpace(wantedRadius) && RadiusGuess() != "mm") wantedRadius = RadiusGuess();
         if (!BendWork.TryNumber(wantedRadius, out var target) || !(target > 0))
         {
             toolNote = "Sisesta nullist suurem raadius millimeetrites.";
+            return;
+        }
+        var setup = Setup();
+        if (setup.Material == null || !(setup.Thickness > 0))
+        {
+            toolNote = "Vali enne materjal ja paksus.";
             return;
         }
         PickTools(target);

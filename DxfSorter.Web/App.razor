@@ -23,9 +23,19 @@ else
             @* Kolm tööülesannet nagu Windowsi programmi päises. Laserile ja Andmebaas ei ole päises (kasutaja 15.12.2026):
                Laserile on puhastaja esimene vaheleht (nagu Windowsis), andmebaas ja kasutajad administraatori "Haldus" all. *@
             <nav class="tabs">
-                <button class="@TabClass("sort")" @onclick='() => tab = "sort"'>Eralda detailid</button>
-                <button class="@TabClass("clean")" @onclick='() => tab = "clean"'>Jooniste puhastaja</button>
-                <button class="@TabClass("bend")" @onclick='() => tab = "bend"'>Painutus</button>
+                @* Administraator saab tööülesandeid tavakasutajate eest peita (Haldus → Kasutajad → Nähtavad tööülesanded). *@
+                @if (Auth.Visible("sort"))
+                {
+                    <button class="@TabClass("sort")" @onclick='() => tab = "sort"'>Eralda detailid</button>
+                }
+                @if (Auth.Visible("laser") || Auth.Visible("clean"))
+                {
+                    <button class="@TabClass("clean")" @onclick='() => tab = "clean"'>Jooniste puhastaja</button>
+                }
+                @if (Auth.Visible("bend"))
+                {
+                    <button class="@TabClass("bend")" @onclick='() => tab = "bend"'>Painutus</button>
+                }
             </nav>
             <span class="spacer"></span>
             <button class="top-icon @(showHelp ? "on" : "")" title="Näita abitekste" @onclick="() => showHelp = !showHelp">?</button>
@@ -47,17 +57,38 @@ else
         }
 
         @* Lehed jäävad mällu ka teisel vahelehel olles (avatud joonis ja 3D-vaade ei kao). *@
-        <div class="page" style="@(tab == "sort" ? "" : "display:none")"><Eraldaja /></div>
+        @if (Auth.Visible("sort"))
+        {
+            <div class="page" style="@(Tab == "sort" ? "" : "display:none")"><Eraldaja /></div>
+        }
         @* Jooniste puhastaja nagu Windowsi programmis: esimene vaheleht Laserile, teine puhastus. *@
-        <div class="page" style="@(tab == "clean" ? "" : "display:none")">
-            <div class="subtabs">
-                <button class="@CleanClass("laser")" @onclick='() => cleanTab = "laser"'>Laserile</button>
-                <button class="@CleanClass("clean")" @onclick='() => cleanTab = "clean"'>Puhasta joonis</button>
+        @if (Auth.Visible("laser") || Auth.Visible("clean"))
+        {
+            <div class="page" style="@(Tab == "clean" ? "" : "display:none")">
+                <div class="subtabs">
+                    @if (Auth.Visible("laser"))
+                    {
+                        <button class="@CleanClass("laser")" @onclick='() => cleanTab = "laser"'>Laserile</button>
+                    }
+                    @if (Auth.Visible("clean"))
+                    {
+                        <button class="@CleanClass("clean")" @onclick='() => cleanTab = "clean"'>Puhasta joonis</button>
+                    }
+                </div>
+                @if (Auth.Visible("laser"))
+                {
+                    <div class="page" style="@(CleanTab == "laser" ? "" : "display:none")"><Laserile /></div>
+                }
+                @if (Auth.Visible("clean"))
+                {
+                    <div class="page" style="@(CleanTab == "clean" ? "" : "display:none")"><Puhastaja /></div>
+                }
             </div>
-            <div class="page" style="@(cleanTab == "laser" ? "" : "display:none")"><Laserile /></div>
-            <div class="page" style="@(cleanTab == "clean" ? "" : "display:none")"><Puhastaja /></div>
-        </div>
-        <div class="page" style="@(tab == "bend" ? "" : "display:none")"><Painutus /></div>
+        }
+        @if (Auth.Visible("bend"))
+        {
+            <div class="page" style="@(Tab == "bend" ? "" : "display:none")"><Painutus /></div>
+        }
         @if (tab == "account" && Auth.Required)
         {
             <div class="page"><Kasutajad /></div>
@@ -90,10 +121,24 @@ else
     private string adminTab = "users";
     private string cleanTab = "laser";
 
-    private string CleanClass(string name) => cleanTab == name ? "view-button active" : "view-button";
+    private string CleanClass(string name) => CleanTab == name ? "view-button active" : "view-button";
     private bool showHelp;
 
-    private string TabClass(string name) => tab == name ? "tab active" : "tab";
+    /// <summary>Valitud tööülesanne; peidetud valiku korral esimene nähtav.</summary>
+    private string Tab
+    {
+        get
+        {
+            if (tab == "sort" && !Auth.Visible("sort")) return Auth.Visible("laser") || Auth.Visible("clean") ? "clean" : "bend";
+            if (tab == "clean" && !Auth.Visible("laser") && !Auth.Visible("clean")) return Auth.Visible("bend") ? "bend" : "sort";
+            if (tab == "bend" && !Auth.Visible("bend")) return Auth.Visible("sort") ? "sort" : "clean";
+            return tab;
+        }
+    }
+
+    private string CleanTab => cleanTab == "laser" && !Auth.Visible("laser") ? "clean" : cleanTab == "clean" && !Auth.Visible("clean") ? "laser" : cleanTab;
+
+    private string TabClass(string name) => Tab == name ? "tab active" : "tab";
     private string SubClass(string name) => AdminTab == name ? "view-button active" : "view-button";
     private string AdminTab => adminTab == "users" && !Auth.Required ? "data" : adminTab;
 

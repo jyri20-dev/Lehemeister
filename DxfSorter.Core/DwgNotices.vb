@@ -17,6 +17,8 @@ Imports System.Text.RegularExpressions
 ' (ekraani vaateakna seadistus) ei kanna geomeetriat; samuti DXF-i kirjutamisel vanema versiooni jaoks liiga pikk APPID nimi (nt
 ' ACAD_DSTYLE_DIMANGULAR_EXTENSION R2000-s) ja sellest tulenev puuduv APPID lisaandmetes (XDATA). Need lükkasid 35 päris DWG-d eraldajas ja puhastajas tagasi; geomeetria
 ' võrdlus (DescribeStructure) jääb otsustajaks. Kontroll: CadInputRegression (HarmlessNoticeRules).
+' 15.12.2026 (1.12.30): tabeli sisu objekt TABLECONTENT (tabel ise on ACAD_TABLE, mis puhastajas eemaldatakse) ja väljaloendi viide
+' puuduvale väljale (FieldList, tiitliploki automaatväljad) ei kanna geomeetriat; need lükkasid puhastajas 3 päris DWG-d tagasi.
 Public Module DwgNotices
     Private ReadOnly Harmless As Regex() = {
         New Regex("^Reactor with handle [0-9A-F]+ not found$", RegexOptions.CultureInvariant),
@@ -29,7 +31,9 @@ Public Module DwgNotices
         New Regex("^XRecord reference not found [0-9]+\|[0-9A-Fa-f]+$", RegexOptions.CultureInvariant),
         New Regex("^Duplicated entry with name .+ found in VPORT$", RegexOptions.CultureInvariant),
         New Regex("^ACadSharp\.Tables\.AppId with name [A-Za-z0-9_$-]+ is not valid for version AC[0-9]{4}\.$", RegexOptions.CultureInvariant),
-        New Regex("^AppId in extended data with handle [A-Za-z0-9_$-]+ not found$", RegexOptions.CultureInvariant)}
+        New Regex("^AppId in extended data with handle [A-Za-z0-9_$-]+ not found$", RegexOptions.CultureInvariant),
+        New Regex("^Unlisted object with DXF name TABLECONTENT has been read as an UnknownNonGraphicalObject$", RegexOptions.CultureInvariant),
+        New Regex("^Field [0-9A-Fa-f]+ not found for FieldList [0-9A-Fa-f]+$", RegexOptions.CultureInvariant)}
 
     Public Function IsHarmless(message As String) As Boolean
         Return message IsNot Nothing AndAlso Harmless.Any(Function(rule) rule.IsMatch(message))

@@ -1,4 +1,4 @@
-using System.Formats.Tar;
+﻿using System.Formats.Tar;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,23 +15,28 @@ using System.Text;
 
 const string PackageName = "lehemeister";
 const string Alias = "lehemeister";
+// DSM-i peamenüü (Synology arendusjuhend, Desktop Application / config): "Lehemeister" tuleb Web Stationi portaalist
+// (ikoon = teenuse "icon"), "Lehemeistri haldus" on ui/config url-rakendus. url peab olema täisaadress või 3rdparty/<pakett>/…:
+// haldus.html (ui kaustas) suunab sama hosti aadressile /lehemeister/?haldus (DSM-i port 5000/5001 → veeb port 80).
+const string AppId = "SYNO.SDS._ThirdParty.App.lehemeister_haldus";
 const string UiConfig =
     "{\n" +
     "  \".url\": {\n" +
-    "    \"SYNO.SDS._ThirdParty.App.lehemeister\": {\n" +
-    "      \"type\": \"url\", \"icon\": \"images/icon_{0}.png\", \"title\": \"Lehemeister\",\n" +
-    "      \"desc\": \"Lehemeister: Painutus, Laserile, detailide eraldaja ja jooniste puhastaja\",\n" +
-    "      \"protocol\": \"http\", \"port\": \"80\", \"url\": \"/" + Alias + "/\",\n" +
-    "      \"allUsers\": true, \"grantPrivilege\": \"local\", \"advanceGrantPrivilege\": true\n" +
-    "    },\n" +
-    "    \"SYNO.SDS._ThirdParty.App.lehemeister_haldus\": {\n" +
-    "      \"type\": \"url\", \"icon\": \"images/icon_{0}.png\", \"title\": \"Lehemeistri haldus\",\n" +
+    "    \"" + AppId + "\": {\n" +
+    "      \"type\": \"url\",\n" +
+    "      \"icon\": \"images/icon_{0}.png\",\n" +
+    "      \"title\": \"Lehemeistri haldus\",\n" +
     "      \"desc\": \"Kasutajad, konto taotlused, vead ja ühine andmebaas (administraator)\",\n" +
-    "      \"protocol\": \"http\", \"port\": \"80\", \"url\": \"/" + Alias + "/?haldus\",\n" +
-    "      \"allUsers\": false, \"grantPrivilege\": \"local\", \"advanceGrantPrivilege\": true\n" +
+    "      \"url\": \"3rdparty/" + PackageName + "/haldus.html\",\n" +
+    "      \"allUsers\": true\n" +
     "    }\n" +
     "  }\n" +
     "}\n";
+const string HaldusHtml =
+    "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>Lehemeistri haldus</title></head><body>\n" +
+    "<p>Avan Lehemeistri haldust… <a id=\"l\" href=\"/" + Alias + "/?haldus\">Ava</a></p>\n" +
+    "<script>var u='http://'+location.hostname+'/" + Alias + "/?haldus';document.getElementById('l').href=u;location.replace(u);</script>\n" +
+    "</body></html>\n";
 
 var options = ParseArgs(args);
 if (!options.TryGetValue("web", out var webFolder) || !options.TryGetValue("out", out var outFile) || !options.TryGetValue("version", out var version))
@@ -100,6 +105,7 @@ using (var tgz = new MemoryStream())
             foreach (var size in new[] { 16, 24, 32, 48, 64, 72, 256 })
                 AddFile(tar, "ui/images/icon_" + size + ".png", iconBytes, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
             AddFile(tar, "ui/config", Encoding.UTF8.GetBytes(UiConfig), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            AddFile(tar, "ui/haldus.html", Encoding.UTF8.GetBytes(HaldusHtml), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         }
     }
     packageTgz = tgz.ToArray();
@@ -127,17 +133,20 @@ var info = new StringBuilder()
     .AppendLine("adminurl=\"" + Alias + "/\"")
     .AppendLine("thirdparty=\"yes\"")
     .AppendLine(UiIcon(iconFolder) != null ? "dsmuidir=\"ui\"" : "")
+    .AppendLine(UiIcon(iconFolder) != null ? "dsmappname=\"" + AppId + "\"" : "")
     .AppendLine("checksum=\"" + checksum + "\"")
     .AppendLine("extractsize=\"" + ((extractBytes + 1023) / 1024) + "\"")
     .ToString().Replace("\r\n", "\n");
 
 const string Privilege = "{\n  \"defaults\": {\n    \"run-as\": \"package\"\n  },\n  \"username\": \"" + PackageName + "\",\n  \"join-groupname\": \"http\"\n}\n";
+var hasUiIcon = UiIcon(iconFolder) != null;
 var resource =
     "{\n" +
     "  \"webservice\": {\n" +
     "    \"services\": [{\n" +
     "      \"service\": \"" + PackageName + "\",\n" +
     "      \"display_name\": \"Lehemeister\",\n" +
+    (hasUiIcon ? "      \"icon\": \"ui/images/icon_{0}.png\",\n" : "") +
     "      \"support_alias\": true,\n" +
     "      \"support_server\": true,\n" +
     "      \"type\": \"nginx_php\",\n" +
@@ -165,6 +174,7 @@ var resource =
     "      \"service\": \"" + PackageName + "\",\n" +
     "      \"type\": \"alias\",\n" +
     "      \"name\": \"Lehemeister\",\n" +
+    "      \"display_name\": \"Lehemeister\",\n" +
     "      \"alias\": \"" + Alias + "\"\n" +
     "    }],\n" +
     "    \"pkg_dir_prepare\": [{\n" +

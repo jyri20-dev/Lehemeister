@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Net.Http
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
@@ -23,7 +23,7 @@ Friend Class NasRegisterForm
         StartPosition = FormStartPosition.CenterParent
         AutoSize = True : AutoSizeMode = AutoSizeMode.GrowAndShrink
         Dim layout As New TableLayoutPanel With {.AutoSize = True, .ColumnCount = 2, .Padding = New Padding(18), .Dock = DockStyle.Fill}
-        Dim intro As New Label With {.Text = "Sisesta oma nimi ja e-post. Administraator saab teate ja kinnitab konto; seejärel logid sisse oma nimega (Windowsi programmis ja veebis).",
+        Dim intro As New Label With {.Text = "Sisesta oma nimi ja e-post. Administraator saab teate ja kinnitab konto; seejärel logid sisse oma e-posti ja nimega (Windowsi programmis ja veebis).",
             .AutoSize = True, .MaximumSize = New Size(420, 0), .Margin = New Padding(0, 0, 0, 10)}
         layout.Controls.Add(intro, 0, 0) : layout.SetColumnSpan(intro, 2)
         layout.Controls.Add(New Label With {.Text = "Nimi", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 1)
@@ -54,7 +54,7 @@ Friend Class NasRegisterForm
             Dim already = Await NasAccount.RegisterAsync(person, email)
             RequestedName = person
             Result = If(already, "Sinu taotlus juba ootab administraatori kinnitust.",
-                        "Taotlus saadetud. Kui administraator on konto kinnitanud, logi sisse nimega " & person & ".")
+                        "Taotlus saadetud. Kui administraator on konto kinnitanud, logi sisse e-posti ja nimega " & person & ".")
             DialogResult = DialogResult.OK
         Catch ex As NasAccount.NasException
             message.Text = ex.Message
@@ -119,7 +119,7 @@ Friend Class NasRequestsForm
         approveButton.Enabled = False : rejectButton.Enabled = False
         Try
             Await NasAccount.DecideRequestAsync(request.Id, approve)
-            message.Text = If(approve, request.Name & ": konto kinnitati. Ta logib sisse nimega " & request.Name & ".", request.Name & ": taotlus lükati tagasi.")
+            message.Text = If(approve, request.Name & ": konto kinnitati. Ta logib sisse e-posti " & request.Email & " ja nimega " & request.Name & ".", request.Name & ": taotlus lükati tagasi.")
         Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
             message.Text = ex.Message
         End Try

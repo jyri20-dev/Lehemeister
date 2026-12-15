@@ -55,7 +55,7 @@
 
         <section class="card">
             <h2>Lisa üksik fail</h2>
-            <p class="muted">Xpert 320 BySofti pakett (ZIP), painutus_reeglid.csv, tookoja_tooriistad.csv või kinnitatud.csv.</p>
+            <p class="muted">Xpert 320 BySofti pakett (ZIP), painutus_reeglid.csv, tookoja_tooriistad.csv, tooriistade_pikkused.csv, painutus_pingid.json või kinnitatud.csv.</p>
             <label class="button file-button">
                 Vali fail…
                 <InputFile OnChange="AddSingle" accept=".zip,.csv,.json,.txt" />
@@ -442,14 +442,15 @@
                 messages.Add("Xpert 320 BySofti pakett on paigaldatud.");
             }
             else if (string.Equals(name, VerifiedBends.FileName, StringComparison.OrdinalIgnoreCase) || string.Equals(name, BendRules.FileName, StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(name, ShopToolStats.FileName, StringComparison.OrdinalIgnoreCase) || string.Equals(name, PressSettings.FileName, StringComparison.OrdinalIgnoreCase))
+                     string.Equals(name, ShopToolStats.FileName, StringComparison.OrdinalIgnoreCase) || string.Equals(name, PressSettings.FileName, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(name, ToolInventory.FileName, StringComparison.OrdinalIgnoreCase))
             {
                 await File.WriteAllBytesAsync(Path.Combine(UserData.Folder, name), bytes);
                 messages.Add(name + " on lisatud.");
             }
             else
             {
-                messages.Add("Tundmatu fail " + name + ": vali " + VerifiedBends.FileName + ", " + BendRules.FileName + ", " + ShopToolStats.FileName + ", " + PressSettings.FileName + " või BySofti ZIP.");
+                messages.Add("Tundmatu fail " + name + ": vali " + VerifiedBends.FileName + ", " + BendRules.FileName + ", " + ShopToolStats.FileName + ", " + PressSettings.FileName + ", " + ToolInventory.FileName + " või BySofti ZIP.");
                 return;
             }
             messages.AddRange(await UserData.SaveAsync());

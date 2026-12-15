@@ -225,6 +225,20 @@ public static class UserData
                 if (relative.Split('/').Any(s => s == ".." || s.StartsWith('.')) || relative.StartsWith("varukoopiad/", StringComparison.OrdinalIgnoreCase)) continue;
                 var target = Local(relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                // Kinnitused liidetakse (veebis lisatud „Kinnita PL“ read ei kao), mitte ei kirjutata üle.
+                if (string.Equals(relative, VerifiedBends.FileName, StringComparison.OrdinalIgnoreCase) && File.Exists(target))
+                {
+                    using var reader = new StreamReader(entry.Open());
+                    var existing = File.ReadAllLines(target).ToList();
+                    var seen = new HashSet<string>(existing, StringComparer.Ordinal);
+                    var added = 0;
+                    foreach (var line in reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim() != ""))
+                        if (seen.Add(line)) { existing.Add(line); added++; }
+                    File.WriteAllLines(target, existing);
+                    notes.Add(VerifiedBends.FileName + ": liideti " + added + " uut rida (olemasolevad jäid alles).");
+                    count++;
+                    continue;
+                }
                 using (var source = entry.Open())
                 using (var output = File.Create(target))
                 {
@@ -272,6 +286,8 @@ public static class Workshop
     public static BystronicData Xpert320Data { get; private set; }
     public static BendTools Xpert320Contours { get; private set; }
     public static VerifiedBends Verified { get; private set; }
+    /// <summary>Tööriistade pikkused: kasutaja tooriistade_pikkused.csv + sisseehitatud (nagu Windowsi LoadData).</summary>
+    public static ToolInventory Inventory { get; private set; } = ToolInventory.BuiltIn;
     public static List<string> Problems { get; } = new();
 
     public static string Folder => UserData.Folder;
@@ -327,6 +343,15 @@ public static class Workshop
         {
             Problems.Add("Painutajate reeglid: " + ex.Message);
         }
+        try { Inventory = ToolInventory.LoadDefault(Folder); }
+        catch (Exception ex)
+        {
+            Inventory = ToolInventory.BuiltIn;
+            Problems.Add("Tööriistade pikkused (" + ToolInventory.FileName + "): " + ex.Message);
+        }
+        // Windows loeb reeglid viitefaili (reeglite_asukoht.txt) kaudu võrgukaustast; brauser ei pääse sinna.
+        if (File.Exists(Path.Combine(Folder, "reeglite_asukoht.txt")) && !File.Exists(Path.Combine(Folder, BendRules.FileName)))
+            Problems.Add("Windowsi reeglid on võrgukaustas (reeglite_asukoht.txt), veebis kehtivad sisseehitatud reeglid: lisa " + BendRules.FileName + " andmebaasi (Haldus → Andmebaas), et tulemus oleks sama.");
     }
 
     /// <summary>Pingi andmed nagu Windowsi ApplyMachineData: Xpert 320 kasutab BySofti paketti, kui see on andmebaasis.</summary>

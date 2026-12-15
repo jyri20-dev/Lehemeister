@@ -192,3 +192,7 @@ table.laser-grid tbody tr.selected td { background: var(--accent-soft); }
 /* Painutus blokeeritud: põhjus otsuse all ja leitud paar (kasutaja 15.12.2026). */
 .result-bar .reason { color: #b42318; font-weight: 600; margin-top: 4px; }
 .result-bar .suggest { margin-top: 6px; padding: 6px 10px; border-radius: 6px; background: #ecfdf3; color: #05603a; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* Haldus → Vead */
+.log { max-height: 360px; overflow: auto; background: #f6f7f9; border: 1px solid #dde1e6; padding: 8px; font-size: 12px; white-space: pre; }
+table.grid tr.selected td { background: #e8f0fb; }
+

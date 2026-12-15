@@ -17,6 +17,7 @@ Partial Public Class MainForm
             Return False
         End If
         ApplyAccess()
+        Dim pending = NasErrorLog.FlushAsync()
         Return True
     End Function
 
@@ -62,6 +63,12 @@ Partial Public Class MainForm
                     End Using
                     ApplyAccess()
                 End Sub
+            AddHandler accountMenu.Items.Add("Kasutajate vead…").Click,
+                Sub()
+                    Using window As New NasErrorsForm()
+                        window.ShowDialog(Me)
+                    End Using
+                End Sub
         End If
         AddHandler accountMenu.Items.Add("Vaheta kasutajat…").Click, Async Sub() Await SwitchUserAsync()
         AddHandler accountMenu.Items.Add("Uuenda õigusi NAS-ist").Click,
@@ -84,5 +91,6 @@ Partial Public Class MainForm
             Return
         End If
         ApplyAccess()
+        Dim pending = NasErrorLog.FlushAsync()
     End Function
 End Class

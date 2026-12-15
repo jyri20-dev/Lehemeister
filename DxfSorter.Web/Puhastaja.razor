@@ -1,4 +1,4 @@
-@inject IJSRuntime JS
+﻿@inject IJSRuntime JS
 
 <div class="work">
     <aside class="left">
@@ -191,6 +191,7 @@
             catch (Exception ex)
             {
                 messages.Add(file.Name + ": faili ei saanud avada: " + ex.Message);
+                ErrorLog.Report("Puhasta joonis", "Faili ei saanud avada", file.Name, ex);
             }
         }
         busy = false;

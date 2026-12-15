@@ -1344,6 +1344,7 @@
         {
             ClearImport();
             messages.Add("Seda STEP-faili ei saa lehtmetallina lahti laotada: " + ex.Message);
+            ErrorLog.Report("Painutus", "STEP-faili ei saanud lahti laotada", Path.GetFileName(file), ex);
         }
     }
 
@@ -1763,6 +1764,8 @@
             messages.AddRange(loaded.Notes.Distinct());
             if (loaded.Blank == null || loaded.Marks.Count == 0)
             {
+                ErrorLog.Report("Painutus", "Joonist ei saanud Painutuses avada", string.Join(", ", saved.Select(Path.GetFileName)),
+                    loaded.Notes.FirstOrDefault() ?? "Lahtilaotust või paindejooni ei leitud.", string.Join("\n", loaded.Notes.Distinct()));
                 part = null;
                 result = null;
                 flatSvg = "";
@@ -1776,6 +1779,7 @@
         catch (Exception ex)
         {
             messages.Add("Joonist ei saanud avada: " + ex.Message);
+            ErrorLog.Report("Painutus", "Joonist ei saanud avada", string.Join(", ", e.GetMultipleFiles(10).Select(f => f.Name)), ex);
         }
         finally
         {
@@ -2058,6 +2062,7 @@
         catch (Exception ex)
         {
             messages.Add("Arvutus ebaõnnestus: " + ex.Message);
+            ErrorLog.Report("Painutus", "Arvutus ebaõnnestus", profileName, ex);
         }
         finally
         {

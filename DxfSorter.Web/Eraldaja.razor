@@ -1,4 +1,4 @@
-@* Detailide eraldaja nagu Windowsi peaaknas (MainForm + MainFormChoice + ImportForm): DXF/DWG, PDF ja pilt (sildita režiim),
+﻿@* Detailide eraldaja nagu Windowsi peaaknas (MainForm + MainFormChoice + ImportForm): DXF/DWG, PDF ja pilt (sildita režiim),
    tabel Detail / Kogus / Paksus / Objekte / Kontroll, "Kinnita detailid", kontuuri valik joonisel ja "Salvesta detailid".
    Lisaks ehitusjoonise viidetega plaadid (LeaderPlateDrawing). *@
 @inject IJSRuntime JS
@@ -337,6 +337,7 @@
         {
             job = null;
             messages.Add("Joonist ei saanud avada: " + ex.Message);
+            ErrorLog.Report("Eralda detailid", "Joonist ei saanud avada", fileName, ex);
         }
         finally
         {
@@ -364,6 +365,7 @@
             job = null;
             importSummary = "";
             messages.Add(ex.Message);
+            ErrorLog.Report("Eralda detailid", "Joonist ei saanud importida", fileName, ex);
         }
         finally
         {
@@ -398,6 +400,7 @@
         catch (Exception ex)
         {
             messages.Add("Viidetega plaate ei saanud lugeda: " + ex.Message);
+            ErrorLog.Report("Eralda detailid", "Viidetega plaate ei saanud lugeda", fileName, ex);
         }
     }
 

@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Globalization
 Imports System.IO
 Imports System.Linq
@@ -372,6 +372,8 @@ Partial Friend Class BendCheckForm
                         "Paindejooni ei õnnestunud lahtilaotuse kontuuriga siduda, seepärast ei saa detaili Painutuses avada.",
                         "Painutatud detaili ei õnnestunud lahtilaotusest teha (3D/STEP).")
         Diagnostics.Warn("Pinnalaotus", reason, fileName)
+        ' Ka NAS-i vigade logisse (admin näeb, kellel milline joonis ei avanenud).
+        NasErrorLog.Report("Painutus: detaili ei saanud avada", New System.IO.InvalidDataException(reason & Environment.NewLine & String.Join(Environment.NewLine, lines)), fileName, Diagnostics.LogPath)
         ShowFlatProblem(reason, String.Join(Environment.NewLine, lines))
     End Sub
 

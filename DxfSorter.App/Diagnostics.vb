@@ -1,4 +1,4 @@
-Imports System.Windows.Forms
+﻿Imports System.Windows.Forms
 Imports System.IO
 Imports System.Diagnostics
 Imports System.Globalization
@@ -23,6 +23,7 @@ Friend Module Diagnostics
     Public Function Record(context As String, failure As Exception, Optional filePath As String = Nothing) As String
         Dim path = session.Write(context, failure.ToString(), True, filePath, failure, "error")
         Notify(context, failure.Message, filePath, True)
+        NasErrorLog.Report(context, failure, filePath, LogPath)
         Return path
     End Function
     Public Sub Problem(context As String, message As String, filePath As String)

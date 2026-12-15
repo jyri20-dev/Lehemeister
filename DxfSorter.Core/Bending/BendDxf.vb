@@ -229,6 +229,8 @@ Namespace Bending
             Dim name = Value(record, 2), aci = Number(record, 62, label, "LAYER", 7), flags = CInt(Number(record, 70, label, "LAYER", 0))
             If name = "" Then Throw New InvalidDataException(label & ": kihitabelis on nimeta kiht.")
             If layers.ContainsKey(name) Then Throw New InvalidDataException(label & ": kiht '" & name & "' on kihitabelis kaks korda.")
+            ' Mõni CAM-programm kirjutab kihi värviks 0 (ByBlock); AutoCAD loeb selle valgeks/mustaks (7). 15.12.2026: 3 päris R12 joonist.
+            If aci = 0 Then aci = 7
             If Math.Abs(aci) < 1 OrElse Math.Abs(aci) > 255 Then
                 Throw New InvalidDataException(label & ": kihi '" & name & "' värv " & aci.ToString(CultureInfo.InvariantCulture) & " on vigane (lubatud 1–255).")
             End If

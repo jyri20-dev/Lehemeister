@@ -77,6 +77,7 @@ Module CleaningRegression
             CheckTableAndOle(temp)
             CheckLeaderText(temp)
             LegacyDxf(temp)
+            BrokenGroup(temp)
             Console.WriteLine("PASS: puhastaja valikud, täpsed duplikaadid, kihid/värvid/XData, algfail, plokid, ühikud ja keeldumised.")
         Finally
             Directory.Delete(temp, True)
@@ -148,6 +149,23 @@ Module CleaningRegression
             Dim preview = plan.CreatePreviewDocument()
             If preview Is Nothing OrElse preview.Entities.All.Count() <> 3 Then Throw New Exception("Vana DXF: eelvaates peab olema 3 objekti (sirge, polüjoon, ring).")
         Next
+    End Sub
+
+    ' 15.12.2026: GROUP viitab kustutatud ja korduvale objektile -> netDxf ei loe; puhastaja eemaldab ainult need viited.
+    Private Sub BrokenGroup(folder As String)
+        Dim input = Path.Combine(folder, "group.dxf")
+        Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2004)
+        Dim a As New Line(New Vector3(0, 0, 0), New Vector3(10, 0, 0)), b As New Line(New Vector3(0, 5, 0), New Vector3(10, 5, 0))
+        document.Entities.Add(a) : document.Entities.Add(b)
+        document.Groups.Add(New netDxf.Objects.Group("G1", New EntityObject() {a, b}))
+        If Not document.Save(input) Then Throw New Exception("Grupiga testjoonise loomine ebaõnnestus")
+        Dim lines = File.ReadAllLines(input).ToList()
+        Dim at = Enumerable.Range(0, lines.Count - 1).First(Function(i) lines(i).Trim() = "340" AndAlso lines(i + 1).Trim() = a.Handle)
+        lines.InsertRange(at, {"340", "FFFFF", "340", a.Handle})
+        File.WriteAllLines(input, lines)
+        If DxfStructureCheck.Load(input) IsNot Nothing Then Return ' netDxf versioon talub vigast gruppi: siis pole midagi kontrollida
+        Dim plan = DrawingCleaner.Analyze(input, New CleaningOptions())
+        If plan.KeptCount <> 2 OrElse Not plan.Warnings.Any(Function(w) w.Contains("GROUP")) Then Throw New Exception("Vigase grupiga joonis peab puhastuma (2 sirget) ja märkus peab grupist rääkima.")
     End Sub
 
     Private Sub CheckLeaderText(folder As String)

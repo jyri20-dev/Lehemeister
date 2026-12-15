@@ -1,4 +1,4 @@
-Imports System.Globalization
+﻿Imports System.Globalization
 Imports System.IO
 Imports System.Text
 Imports System.Text.RegularExpressions
@@ -92,9 +92,17 @@ Public NotInheritable Class DrawingCleaner
         Dim extraDimensions = 0, extraLayers = 0, extraTables = 0, extraOle = 0
         snapshot = RemoveSelectedMultileaders(snapshot, options, extraDimensions, extraLayers, extraTables, extraOle)
         Dim document = DxfStructureCheck.Load(Drawing.NetDxfInput(snapshot))
+        Dim repairedGroups = 0
+        If document Is Nothing AndAlso dwg Is Nothing Then
+            Dim repaired = RepairGroups(snapshot, repairedGroups)
+            If repairedGroups > 0 Then
+                document = DxfStructureCheck.Load(Drawing.NetDxfInput(repaired))
+                If document IsNot Nothing Then snapshot = repaired Else repairedGroups = 0
+            End If
+        End If
         If document Is Nothing AndAlso dwg IsNot Nothing AndAlso FitOnlySplines(snapshot).Count > 0 Then Return FromDwgCopy(filename, snapshot, dwg, extraDimensions, extraLayers, extraTables, extraOle, sourceHash)
         If document Is Nothing Then Throw New InvalidDataException("DXF-faili CAD-struktuuri ei saanud lugeda.")
-        ValidateLoadedEntities(snapshot, document)
+        Dim droppedAttributes = ValidateLoadedEntities(snapshot, document, options.RemoveText)
         document.Entities.ActiveLayout = "Model"
         Dim originals = document.Entities.All.ToList()
         Dim layers = originals.Select(Function(e) e.Layer.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
@@ -163,6 +171,8 @@ Public NotInheritable Class DrawingCleaner
         Dim notes As New List(Of String)
         If dwg IsNot Nothing Then notes.AddRange(dwg.Warnings)
         If linkedKept > 0 Then notes.Add("Viitejoonega seotud tekste jäeti alles " & linkedKept.ToString(CultureInfo.InvariantCulture) & ", sest viitejoon säilitatakse.")
+        If repairedGroups > 0 Then notes.Add("Objektigruppidest (GROUP) eemaldati " & repairedGroups.ToString(CultureInfo.InvariantCulture) & " viidet kustutatud või korduvatele objektidele; geomeetriat see ei muuda.")
+        If droppedAttributes > 0 Then notes.Add("Plokkide seest jäi välja " & droppedAttributes.ToString(CultureInfo.InvariantCulture) & " korduva sildiga atribuudi määrangut (ATTDEF): CAD-lugeja hoiab ploki atribuute sildi järgi. See on tekst, mitte lõikegeomeetria.")
         If extraTables > 0 Then notes.Add("Tabeleid (ACAD_TABLE) eemaldati " & extraTables.ToString(CultureInfo.InvariantCulture) & ": tabel on tekst, mitte lõikegeomeetria.")
         If extraOle > 0 Then notes.Add("Manustatud OLE-objekte (nt logo nurgatemplis) eemaldati " & extraOle.ToString(CultureInfo.InvariantCulture) & ": need ei ole lõikegeomeetria ja puhastaja ei saa neid säilitada.")
         If dwg Is Nothing AndAlso originals.Any(Function(e) TypeOf e Is Insert) Then notes.Add("Plokkide sisu säilitatakse; teksti ja mõõtude valikud puudutavad mudeliruumi iseseisvaid objekte.")
@@ -195,6 +205,37 @@ Public NotInheritable Class DrawingCleaner
         If dwg.KeptCount = 0 Then notes.Add("Kõik mudeliruumi objektid eemaldataks. Salvestamine on keelatud.")
         Dim layers = dwg.Layers.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
         Return New CleaningPlan(filename, data, dwg.KeptCount + reasons.Values.Sum(), dwg.KeptCount, reasons, layers, notes, sourceHash, fitSplinePreview:=True)
+    End Function
+
+    ' 15.12.2026 (päris joonis): GROUP viitab kustutatud ja korduvatele objektidele (340) ja netDxf ei loe faili üldse. Grupp ei ole
+    ' geomeetria: jäetakse alles ainult viited olemasolevatele objektidele, igaüks üks kord. removed = eemaldatud viidete arv.
+    Friend Shared Function RepairGroups(data As Byte(), ByRef removed As Integer) As Byte()
+        removed = 0
+        Dim text = Encoding.Latin1.GetString(data)
+        Dim lines = text.Split(ChrW(10))
+        Dim count = lines.Length - (lines.Length Mod 2)
+        Dim known As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For index = 0 To count - 2 Step 2
+            If lines(index).Trim() = "5" Then known.Add(lines(index + 1).Trim())
+        Next
+        Dim keep = Enumerable.Repeat(True, lines.Length).ToArray()
+        Dim inGroup = False
+        Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For index = 0 To count - 2 Step 2
+            Dim code = lines(index).Trim()
+            If code = "0" Then
+                inGroup = lines(index + 1).Trim() = "GROUP"
+                seen.Clear()
+            ElseIf inGroup AndAlso code = "340" Then
+                Dim target = lines(index + 1).Trim()
+                If Not known.Contains(target) OrElse Not seen.Add(target) Then
+                    keep(index) = False : keep(index + 1) = False
+                    removed += 1
+                End If
+            End If
+        Next
+        If removed = 0 Then Return data
+        Return Encoding.Latin1.GetBytes(String.Join(ChrW(10), lines.Where(Function(line, index) keep(index))))
     End Function
 
     ''' <summary>ENTITIES- ja BLOCKS-sektsiooni SPLINE-kirjed, millel pole kontrollpunkte (73 = 0): reavahemikud (algus, lõpp).</summary>
@@ -403,12 +444,13 @@ Public NotInheritable Class DrawingCleaner
         Return String.Join("|", {entity.Layer.Name.ToUpperInvariant(), entity.Color.ToString(), entity.Linetype.Name.ToUpperInvariant(), CInt(entity.Lineweight).ToString(CultureInfo.InvariantCulture), entity.Transparency.Value.ToString(CultureInfo.InvariantCulture), Number(entity.LinetypeScale), entity.IsVisible.ToString(), Vector(entity.Normal), geometry})
     End Function
 
-    Private Shared Sub ValidateLoadedEntities(snapshot As Byte(), document As DxfDocument)
+    ' Tagastab, mitu ploki ATTDEF-i jäi CAD-lugejal sildi korduse tõttu välja (lubatud ainult teksti eemaldamisel, 15.12.2026 päris joonis).
+    Private Shared Function ValidateLoadedEntities(snapshot As Byte(), document As DxfDocument, removeText As Boolean) As Integer
         ' Refuse unsupported entities that the CAD library silently skips.
         ' Inventory structural records separately from top-level objects.
         Dim lines = DxfStructureCheck.AsciiLines(snapshot)
         Dim count = DxfStructureCheck.UsableLineCount(lines, DxfStructureCheck.TrimmedCount(lines))
-        Dim inEntities = False, inBlocks = False, topCount = 0
+        Dim inEntities = False, inBlocks = False, topCount = 0, dropped = 0
         For index = 0 To count - 2 Step 2
             Dim code As Integer
             If Not Integer.TryParse(lines(index).Trim(), code) Then Throw New InvalidDataException("Vigane DXF-kood.")
@@ -432,9 +474,14 @@ Public NotInheritable Class DrawingCleaner
             ' outside AssociatedBlock.Entities and the object-handle lookup.
             If value = "VIEWPORT" AndAlso handle IsNot Nothing AndAlso document.Layouts.Any(Function(layout) layout.Viewport IsNot Nothing AndAlso layout.Viewport.Handle = handle) Then Continue For
             If inEntities Then topCount += 1
+            If handle IsNot Nothing AndAlso inBlocks AndAlso removeText AndAlso value = "ATTDEF" AndAlso document.GetObjectByHandle(handle) Is Nothing Then
+                dropped += 1
+                Continue For
+            End If
             If handle IsNot Nothing AndAlso document.GetObjectByHandle(handle) Is Nothing Then Throw New InvalidDataException("Puhastaja ei toeta objekti " & value & " (" & handle & "). Algfaili ei muudeta.")
         Next
         Dim imported = document.Layouts.Sum(Function(layout) layout.AssociatedBlock.Entities.Count + layout.AssociatedBlock.AttributeDefinitions.Count)
         If topCount <> imported Then Throw New InvalidDataException("CAD-lugeja ei säilitanud kõiki DXF-objekte. Seda faili ei puhastata automaatselt.")
-    End Sub
+        Return dropped
+    End Function
 End Class

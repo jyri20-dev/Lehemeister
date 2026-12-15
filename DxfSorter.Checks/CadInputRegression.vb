@@ -292,7 +292,8 @@ Module CadInputRegression
             "ACadSharp.Tables.AppId with name ACAD_DSTYLE_DIMANGULAR_EXTENSION is not valid for version AC1015.",
             "AppId in extended data with handle ACAD_DSTYLE_DIMFLIPARROW_WHICH_SYMBOL not found",
             "Unlisted object with DXF name TABLECONTENT has been read as an UnknownNonGraphicalObject",
-            "Field 13540 not found for FieldList 13537", "Field 2A7 not found for FieldList 1F"}
+            "Field 13540 not found for FieldList 13537", "Field 2A7 not found for FieldList 1F",
+            "Entry not found AMGLAYCFG|131 for dictionary AMG|132", "Entry not found DWGSETTINGS|134 for dictionary AcMgSettings|135"}
         For Each message In harmless
             If Not DxfSorter.DwgNotices.IsHarmless(message) Then Throw New Exception("Kahjutu DWG teade: " & message)
         Next
@@ -314,7 +315,8 @@ Module CadInputRegression
             "ACadSharp.Tables.Layer with name X is not valid for version AC1015.", "ACadSharp.Tables.AppId with name A B is not valid for version AC1015.",
             "AppId in extended data with handle  not found", "Layer in extended data with handle X not found",
             "Unlisted object with DXF name TABLECONTENT has been read as an UnknownEntity",
-            "Field  not found for FieldList 13537", "Field 13540 not found for FieldList", "Entity 13540 not found for FieldList 13537"}
+            "Entry not found AMG|131 for dictionary", "Entry not found |131 for dictionary AMG|132", "Entry not found AMG|131 for dictionary AMG|132 extra",
+            "Field  not found for FieldList 13537","Field 13540 not found for FieldList", "Entity 13540 not found for FieldList 13537"}
         For Each message In harmful
             If DxfSorter.DwgNotices.IsHarmless(message) Then Throw New Exception("Ei ole kahjutu: " & message)
         Next

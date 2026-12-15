@@ -78,7 +78,9 @@ using (var tgz = new MemoryStream())
 }
 
 // 2) INFO, skriptid ja conf (DSM 7: pakett jookseb oma kasutajana, Web Station serveerib staatilisi faile).
-// PHP profiili "backend": 8 = PHP 8.0, 9 = 8.1, 10 = 8.2, 11 = 8.3 (Web Station pakub DSM 7.2/7.3 peal 8.1 ja 8.2; pakett nõuab PHP8.2).
+// PHP profiili "backend" Synology arendusjuhendi järgi: 3 = PHP 5.6, 4 = 7.0, 5 = 7.1, 6 = 7.2, 7 = 7.3, edasi 8 = 7.4, 9 = 8.0,
+// 10 = 8.1, 11 = 8.2. Ettevõtte NAS-is (15.12.2026) andis 10 = PHP 8.1, mida polnud paigaldatud: DSM näitas profiilis "PHP 7.4"
+// ja api.php vastas 502. SynoCommunity tabel (10 = 8.2) on vale. Pakett nõuab PHP8.2 → backend 11.
 // Ehitusnumber = minutid alates 2026-01-01 (kasvab iga ehitusega), et Paketikeskus pakuks uuendust sama versiooni peale.
 var buildNumber = (long)(DateTime.UtcNow - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMinutes;
 var buildVersion = version.Trim() + "-" + buildNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -118,7 +120,7 @@ var resource =
     "      \"php\": {\n" +
     "        \"profile_name\": \"Lehemeister\",\n" +
     "        \"profile_desc\": \"Lehemeistri ühine andmebaas\",\n" +
-    "        \"backend\": 10,\n" +
+    "        \"backend\": 11,\n" +
     "        \"open_basedir\": \"/var/services/web_packages/" + PackageName + ":/var/packages/" + PackageName + "/var:/tmp:/var/services/tmp\",\n" +
     "        \"php_settings\": {\n" +
     "          \"post_max_size\": \"16M\",\n" +

@@ -174,8 +174,40 @@ Partial Friend Class BendCheckForm
         Dim leftPanel As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
 
         Dim detailCard = Card("Detail")
-        Dim inputRow As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .MaximumSize = New Size(406, 0), .Margin = Padding.Empty}
-        inputRow.Controls.Add(importButton) : inputRow.Controls.Add(sketchButton) : inputRow.Controls.Add(manualButton) : inputRow.Controls.Add(flatDrawingButton) : inputRow.Controls.Add(clearDetailButton)
+        ' Kolm sisendi nuppu ühel real ühe laiusega (kasutaja 15.12.2026: "Tee pinnalaotus" ära – PDF-pinnalaotus avaneb nupust
+        ' "Ava joonis"; "Mõõdud" ära – Puhasta ja mallid viivad mõõtude sisestusele). Kui kõrvuti ei mahu, kaks veergu.
+        Dim inputRow As New TableLayoutPanel With {.ColumnCount = 3, .RowCount = 1, .Margin = New Padding(0, 2, 0, 6)}
+        Dim inputButtons = New Button() {importButton, sketchButton, clearDetailButton}
+        For Each inputButton In inputButtons
+            inputButton.AutoSize = False
+            inputButton.Dock = DockStyle.Fill
+            inputButton.Margin = New Padding(0, 0, 6, 6)
+            inputRow.Controls.Add(inputButton)
+        Next
+        Dim arrangeInputs = Sub()
+                                Dim widths = inputButtons.Select(Function(b) Math.Max(TextRenderer.MeasureText(b.Text, b.Font).Width + 28 * DeviceDpi \ 96, b.GetPreferredSize(Size.Empty).Width + 4)).ToArray()
+                                Dim widest = widths.Max()
+                                Dim tallest = Math.Max(inputButtons.Max(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Height) + 18 * DeviceDpi \ 96, 38 * DeviceDpi \ 96)
+                                Dim room = 406 * DeviceDpi \ 96
+                                ' Kõrvuti, kui nuppude loomulikud laiused mahuvad; veerud teksti pikkuse järgi (rida täidab kaardi).
+                                Dim columns = If(widths.Sum() + 6 * widths.Length <= room, widths.Length, 2)
+                                inputRow.SuspendLayout()
+                                inputRow.ColumnStyles.Clear() : inputRow.RowStyles.Clear()
+                                inputRow.ColumnCount = columns : inputRow.RowCount = (inputButtons.Length + columns - 1) \ columns
+                                For c = 0 To columns - 1
+                                    inputRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, If(columns = widths.Length, CSng(widths(c)), 1.0F)))
+                                Next
+                                For r = 1 To inputRow.RowCount
+                                    inputRow.RowStyles.Add(New RowStyle(SizeType.Absolute, tallest + 6))
+                                Next
+                                For i = 0 To inputButtons.Length - 1
+                                    inputRow.SetCellPosition(inputButtons(i), New TableLayoutPanelCellPosition(i Mod columns, i \ columns))
+                                Next
+                                inputRow.Size = New Size(If(columns = widths.Length, room, Math.Max(room, columns * (widest + 6))), inputRow.RowCount * (tallest + 6))
+                                inputRow.ResumeLayout()
+                            End Sub
+        AddHandler inputRow.HandleCreated, Sub() arrangeInputs()
+        AddHandler inputRow.FontChanged, Sub() arrangeInputs()
         detailCard.Controls.Add(inputRow)
         detailCard.Controls.Add(importHint)
         detailCard.Controls.Add(stepLabel)
@@ -272,7 +304,7 @@ Partial Friend Class BendCheckForm
         detailsBody.Controls.Add(verifyButton)
         detailsBody.Controls.Add(sourceLabel)
         detailsCard.Controls.Add(detailsBody)
-        leftPanel.Controls.Add(detailsCard)
+        ' Kasutaja 15.12.2026: üksikasjade plokki ei näidata – otsus ja põhjus on vaate all (kollane/punane). Sisu jääb logisse ja suitsutesti.
         AddHandler detailsToggle.Click, Sub()
                                             detailsBody.Visible = Not detailsBody.Visible
                                             UpdateDetailsToggle()
@@ -290,12 +322,13 @@ Partial Friend Class BendCheckForm
         For Each viewAction In {viewSideButton, viewFlatButton, viewSimButton, viewProtocolButton, fitButton}
             viewAction.Tag = "compact"
         Next
-        viewPicker.Items.AddRange(New Object() {"3D-detail", "Külgvaade", "Lahtilaotus", "Simulatsioon", "Protokoll"})
+        ' Kasutaja 15.12.2026: Lahtilaotus, Protokoll, Mahuta ja Kõrvuti nupud ära – 3D ja lahtilaotus on alati kõrvuti
+        ' (kitsas aknas valikust), topeltklõps taastab vaate.
+        viewPicker.Items.AddRange(New Object() {"3D-detail", "Külgvaade", "Lahtilaotus", "Simulatsioon"})
         viewButtons.Controls.Add(viewPicker)
         viewButtons.Controls.Add(view3dButton) : viewButtons.Controls.Add(viewSideButton)
-        viewButtons.Controls.Add(viewFlatButton) : viewButtons.Controls.Add(viewSimButton)
-        viewButtons.Controls.Add(viewProtocolButton)
-        viewButtons.Controls.Add(fitButton) : viewButtons.Controls.Add(sideBySideBox) : viewButtons.Controls.Add(labelsBox)
+        viewButtons.Controls.Add(viewSimButton)
+        viewButtons.Controls.Add(labelsBox)
         viewButtons.Controls.Add(trayOriginal)
         simPanel.Controls.Add(simPrevButton) : simPanel.Controls.Add(simPlayButton) : simPanel.Controls.Add(simNextButton)
         simScenePicker.Items.AddRange(New Object() {"3D tööala", "3D pink", "Ristlõige"})
@@ -421,6 +454,9 @@ Partial Friend Class BendCheckForm
         compactActions.DropDownItems.Add(compactMarking)
         AddHandler compactMarking.CheckedChanged, Sub() markingsBox.Checked = compactMarking.Checked
         AddHandler markingsBox.CheckedChanged, Sub() compactMarking.Checked = markingsBox.Checked
+        Dim verifyItem = compactActions.DropDownItems.Add("Lisa kinnitatud tulemus…", Nothing, Sub() If verifyButton.Enabled Then verifyButton.PerformClick())
+        AddHandler compactActions.DropDownOpening, Sub() verifyItem.Enabled = verifyButton.Enabled
+        compactActions.DropDownItems.Add("Paindeprotokoll", Nothing, Sub() If viewProtocolButton.Enabled Then ShowView("protocol"))
         compactActions.DropDownItems.Add("Mahuta detail vaatesse", Nothing, Sub() canvas3D.Fit())
         compactActions.DropDownItems.Add("Mõõdud detailil", Nothing, Sub() labelsBox.Checked = Not labelsBox.Checked)
         compactActions.DropDownItems.Add("Ava salvestuskaust", Nothing, Sub() OpenExportFolder())
@@ -652,6 +688,8 @@ Partial Friend Class BendCheckForm
         If isPdfLayout Then radiusNote.Visible = False
         trayInputs.Visible = isTray
         trayOriginal.Visible = isTray AndAlso HasTraySource
+        ' Tekst ei tohi jääda poolikuks (kasutaja 15.12.2026: "Algne DXF" lõigati ära).
+        trayOriginal.MinimumSize = New Size(TextRenderer.MeasureText(trayOriginal.Text, trayOriginal.Font).Width + 30 * DeviceDpi \ 96, 0)
         viewFlatButton.Enabled = Not isTray OrElse HasTraySource
         sideBySideBox.Enabled = viewFlatButton.Enabled
         suggestButton.Enabled = Not isTray AndAlso Not isPdfLayout
@@ -670,7 +708,8 @@ Partial Friend Class BendCheckForm
             item.Visible = mode = "manual" OrElse mode = "flat-dxf" OrElse mode = "blank"
         Next
         UpdateHelpTexts()
-        stepLabel.Visible = mode = "step" OrElse mode = "drawing" OrElse mode = "flat-dxf" OrElse mode = "blank" OrElse isTray OrElse isPdfLayout
+        ' Sisendi kirjeldust ei näidata (kasutaja 15.12.2026: müra); tekst jääb logisse ja kontrollidesse.
+        stepLabel.Visible = False
         If mode = "sketch" Then
             ShowView("sketch")
         ElseIf currentView = "sketch" Then
@@ -1563,7 +1602,7 @@ Partial Friend Class BendCheckForm
             End If
         End If
         If saved.Maximized Then WindowState = FormWindowState.Maximized
-        sideBySideBox.Checked = saved.SideBySide
+        sideBySideBox.Checked = True
         detailsBody.Visible = saved.DetailsOpen
         showHelpItem.Checked = saved.ShowHelpTexts
         If saved.LastFolder <> "" AndAlso Directory.Exists(saved.LastFolder) Then lastFolder = saved.LastFolder
@@ -2022,7 +2061,7 @@ Partial Friend Class BendCheckForm
             problems.Add("Tab ei liigu joonise avamiselt joonistamisele.")
             Return
         End If
-        If Not ProcessDialogKey(Keys.Tab) OrElse Not manualButton.Focused Then problems.Add("Tab ei liigu joonistamiselt mõõtudele.")
+        If Not ProcessDialogKey(Keys.Tab) OrElse Not clearDetailButton.Focused Then problems.Add("Tab ei liigu joonistamiselt puhastamisele.")
         If Not ProcessDialogKey(Keys.Shift Or Keys.Tab) OrElse Not sketchButton.Focused Then problems.Add("Shift+Tab ei liigu tagasi joonistamisele.")
     End Sub
 

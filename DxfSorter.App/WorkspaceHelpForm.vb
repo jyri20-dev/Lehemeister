@@ -6,7 +6,7 @@ Imports System.Windows.Forms
 Friend NotInheritable Class WorkspaceHelpForm
     Inherits Form
 
-    Private Const FeedbackAddress As String = "jyri.vahter@hotmail.com"
+    Friend Const FeedbackAddress As String = "jyri.vahter@hotmail.com"
 
     Public Sub New()
         AppTheme.Initialize(Me)

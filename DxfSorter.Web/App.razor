@@ -24,7 +24,10 @@ else
                 <button class="@TabClass("sort")" @onclick='() => tab = "sort"'>Eralda detailid</button>
                 <button class="@TabClass("clean")" @onclick='() => tab = "clean"'>Puhastaja</button>
                 <button class="@TabClass("laser")" @onclick='() => tab = "laser"'>Laserile</button>
-                <button class="@TabClass("data")" @onclick='() => tab = "data"'>Andmebaas@(UserData.Shared ? "" : " ⚠")</button>
+                @if (ShowDataTab)
+                {
+                    <button class="@TabClass("data")" @onclick='() => tab = "data"'>Andmebaas@(UserData.Shared ? "" : " ⚠")</button>
+                }
                 @if (Auth.Required)
                 {
                     <button class="@TabClass("users")" @onclick='() => tab = "users"'>@(Auth.IsAdmin ? "Kasutajad" : "Konto")</button>
@@ -42,7 +45,10 @@ else
         <div class="page" style="@(tab == "sort" ? "" : "display:none")"><Eraldaja /></div>
         <div class="page" style="@(tab == "clean" ? "" : "display:none")"><Puhastaja /></div>
         <div class="page" style="@(tab == "laser" ? "" : "display:none")"><Laserile /></div>
-        <div class="page" style="@(tab == "data" ? "" : "display:none")"><Andmebaas /></div>
+        @if (ShowDataTab)
+        {
+            <div class="page" style="@(tab == "data" ? "" : "display:none")"><Andmebaas /></div>
+        }
         @if (Auth.Required && tab == "users")
         {
             <div class="page"><Kasutajad /></div>
@@ -54,6 +60,10 @@ else
     private string tab = "bend";
 
     private string TabClass(string name) => tab == name ? "tab active" : "tab";
+
+    // Andmebaas (ühised failid, varukoopiad, import/eksport) on sisselogimise korral ainult administraatorile.
+    // Ilma sisselogimiseta (üks kasutaja) on see alati nähtav.
+    private bool ShowDataTab => !Auth.Required || Auth.IsAdmin;
 
     protected override async Task OnInitializedAsync()
     {

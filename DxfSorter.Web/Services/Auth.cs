@@ -149,6 +149,22 @@ public static class Auth
 
     private static bool Bool(JsonElement element, string name) => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
+    /// <summary>Kasutajad, kutsed ja seaded varukoopiaks (ainult admin; SMTP parool jääb välja). Null, kui NAS-i pole.</summary>
+    public static async Task<string> ExportAccountsAsync()
+    {
+        if (!Required || !IsAdmin) return null;
+        var reply = await GetAsync("auth_export");
+        return JsonSerializer.Serialize(new { users = reply.GetProperty("users"), invites = reply.GetProperty("invites"), settings = reply.GetProperty("settings") });
+    }
+
+    /// <summary>Varukoopia kasutajad tagasi NAS-i (pärast paketi uuesti paigaldamist). Tagastab kasutajate arvu.</summary>
+    public static async Task<int> ImportAccountsAsync(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var reply = await PostAsync("auth_import", document.RootElement.Clone());
+        return reply.TryGetProperty("count", out var count) ? count.GetInt32() : 0;
+    }
+
     private static async Task<JsonElement> GetAsync(string query)
     {
         using var response = await http.GetAsync(Api + "?a=" + query);

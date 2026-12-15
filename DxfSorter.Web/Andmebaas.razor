@@ -13,6 +13,12 @@
                 <button class="button" @onclick="Reload" disabled="@busy">Laadi NAS-ist uuesti</button>
                 <button class="button" @onclick="ExportZip" disabled="@busy">Laadi alla varukoopia (ZIP)</button>
             </div>
+            @if (Auth.Required && Auth.IsAdmin)
+            {
+                <p class="note">Enne Lehemeistri paketi eemaldamist NAS-ist laadi alla varukoopia: DSM kustutab eemaldamisel andmebaasi ja kasutajad.
+                    Varukoopias on ka kasutajakontod; uues paigalduses impordi see ZIP siit (Impordi Windowsi andmekaust) ja kontod tulevad tagasi.
+                    Uuendamiseks paigalda uus .spk vana peale – siis andmed jäävad.</p>
+            }
             @if (busy)
             {
                 <p class="busy">@busyText</p>
@@ -401,7 +407,24 @@
 
     private async Task ExportZip()
     {
-        await JS.InvokeVoidAsync("lm.download", "Lehemeister_andmed_" + DateTime.Now.ToString("yyyyMMdd_HHmm") + ".zip", UserData.ExportZip());
+        var bytes = UserData.ExportZip();
+        // Administraatoril ka NAS-i kasutajakontod: paketi eemaldamisel kustutab DSM need, sellest ZIP-ist saab need tagasi panna.
+        try
+        {
+            var accounts = await Auth.ExportAccountsAsync();
+            if (accounts != null)
+            {
+                using var memory = new MemoryStream();
+                memory.Write(bytes, 0, bytes.Length);
+                using (var zip = new System.IO.Compression.ZipArchive(memory, System.IO.Compression.ZipArchiveMode.Update, leaveOpen: true))
+                using (var writer = new StreamWriter(zip.CreateEntry(UserData.AccountsFile).Open()))
+                    writer.Write(accounts);
+                bytes = memory.ToArray();
+                messages.Add("Varukoopias on ka NAS-i kasutajakontod (" + UserData.AccountsFile + "; SMTP parool jääb välja).");
+            }
+        }
+        catch (AuthException ex) { messages.Add("Kasutajakontosid ei saanud varukoopiasse lisada: " + ex.Message); }
+        await JS.InvokeVoidAsync("lm.download", "Lehemeister_andmed_" + DateTime.Now.ToString("yyyyMMdd_HHmm") + ".zip", bytes);
     }
 
     private static async Task<byte[]> ReadUpload(IBrowserFile file)
@@ -418,7 +441,22 @@
         busyText = "Impordin ja salvestan NAS-i…";
         messages.Clear();
         StateHasChanged();
-        try { messages.AddRange(await UserData.ImportZipAsync(await ReadUpload(e.File))); }
+        try
+        {
+            var bytes = await ReadUpload(e.File);
+            messages.AddRange(await UserData.ImportZipAsync(bytes));
+            string accounts = null;
+            using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(bytes), System.IO.Compression.ZipArchiveMode.Read))
+            {
+                var entry = zip.GetEntry(UserData.AccountsFile);
+                if (entry != null) using (var reader = new StreamReader(entry.Open())) accounts = reader.ReadToEnd();
+            }
+            if (accounts != null && Auth.Required && Auth.IsAdmin)
+            {
+                try { messages.Add("NAS-i kasutajakontod taastati varukoopiast: " + await Auth.ImportAccountsAsync(accounts) + " kasutajat."); }
+                catch (AuthException ex) { messages.Add("Kasutajakontosid ei taastatud: " + ex.Message); }
+            }
+        }
         catch (Exception ex) { messages.Add("Import ebaõnnestus: " + ex.Message); }
         finally { busy = false; }
     }

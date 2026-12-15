@@ -365,6 +365,9 @@
                         <button class="button" @onclick="FindAlternative">Leia teine tööriistapaar</button>
                     }
                 </div>
+            }
+            @if (IsProfile || inputMode == "step" || alternative != null)
+            {
                 @if (alternative != null)
                 {
                     <p class="note">Sobib paar @alternative.Die.Name.Trim() + @alternative.Punch.Name.Trim()@(alternativeComplete ? " (ka simulatsioon läbitud)" : " (teadaolevad piirid sobivad)").</p>
@@ -634,6 +637,10 @@
     private LoadedPart part;
     private BendResult result;
     private string machine = PressBrakeMachine.Xpert320Name;
+    // STEP-profiili simulatsiooni erandid nagu Windowsis (stepRolledProfile, stepConstantSection).
+    private bool stepRolled;
+    private bool stepConstant;
+    private bool StepVarying => stepModel != null && !stepConstant;
     private BendMaterial material;
     private double thickness = double.NaN;
     private DieTool die;
@@ -744,7 +751,7 @@
             foreach (var candidate in BendAdvisor.AlternativeSetups(Data, selected))
             {
                 candidate.Inventory = Workshop.Inventory;
-                var check = ProfileWork.Compute(rows, innerMode, totalText, partWidth, candidate, machine);
+                var check = ProfileWork.Compute(rows, innerMode, totalText, partWidth, candidate, machine, stepRolled, StepVarying);
                 if (check.Current == null || check.Verdict == null || !check.Verdict.CanBend || check.SimState == SimulationState.Infeasible) continue;
                 alternative = candidate;
                 alternativeComplete = check.SimState == SimulationState.Feasible;
@@ -801,7 +808,21 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) await JS.InvokeVoidAsync("lm.init", "view3d");
+        if (!firstRender) return;
+        await JS.InvokeVoidAsync("lm.init", "view3d");
+        // Viimati valitud pink nagu Windowsis (painde-aken.txt): veebis brauseri mälus.
+        try
+        {
+            var saved = await JS.InvokeAsync<string>("localStorage.getItem", "lehemeister.pink");
+            if (!string.IsNullOrEmpty(saved) && saved != machine && MachineNames().Contains(saved, StringComparer.OrdinalIgnoreCase))
+            {
+                await OnMachine(new ChangeEventArgs { Value = saved });
+                StateHasChanged();
+            }
+        }
+        catch (JSException)
+        {
+        }
     }
 
     private BendSetup Setup()
@@ -924,7 +945,7 @@
     private async Task RecomputeProfile()
     {
         if (!IsProfile) return;
-        profile = ProfileWork.Compute(rows, innerMode, totalText, partWidth, Setup(), machine);
+        profile = ProfileWork.Compute(rows, innerMode, totalText, partWidth, Setup(), machine, stepRolled, StepVarying);
         stepShop = null;
         if (stepModel != null && profile.Current != null)
         {
@@ -1172,11 +1193,14 @@
         imported = null;
         importNote = "";
         stepModel = null;
+        stepRolled = false;
+        stepConstant = false;
         stepShop = null;
         stepProblem = null;
         pdfLayout = null;
         pdfPending = null;
         radiusFound = null;
+        alternative = null;
         if (view is "flat" or "protocol" or "sim") view = "3d";
     }
 
@@ -1323,6 +1347,8 @@
         if (result.StepModel != null)
         {
             stepModel = result.StepModel;
+            stepRolled = result.StepRolled;
+            stepConstant = result.StepConstantSection;
             if (!result.StepIsProfile)
             {
                 inputMode = "step";
@@ -1798,6 +1824,7 @@
     private void FindPairForRadius()
     {
         radiusFound = null;
+        alternative = null;
         if (string.IsNullOrWhiteSpace(wantedRadius) && RadiusGuess() != "mm") wantedRadius = RadiusGuess();
         if (!BendWork.TryNumber(wantedRadius, out var target) || !(target > 0))
         {
@@ -1822,6 +1849,7 @@
         punch = radiusFound.Punch;
         toolNote = "Tööriistad: " + die.Name.Trim() + " + " + punch.Name.Trim() + " (soovitud R " + BendWork.Fmt(radiusTarget) + " mm).";
         radiusFound = null;
+        alternative = null;
         await Recompute();
     }
 
@@ -1858,7 +1886,9 @@
     private async Task OnMachine(ChangeEventArgs e)
     {
         radiusFound = null;
+        alternative = null;
         machine = e.Value?.ToString() ?? PressBrakeMachine.Xpert320Name;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", "lehemeister.pink", machine); } catch (JSException) { }
         KeepSelections();
         RepickTools();
         await Recompute();
@@ -1905,6 +1935,7 @@
     private async Task OnMaterial(ChangeEventArgs e)
     {
         radiusFound = null;
+        alternative = null;
         material = Data.Material(e.Value?.ToString() ?? "") ?? material;
         var available = Thicknesses();
         if (available.Count > 0 && !available.Any(t => Math.Abs(t - thickness) < 0.001))
@@ -1916,6 +1947,7 @@
     private async Task OnThickness(ChangeEventArgs e)
     {
         radiusFound = null;
+        alternative = null;
         if (BendWork.TryNumber(e.Value, out var number)) thickness = number;
         RepickTools();
         await Recompute();
@@ -1924,6 +1956,7 @@
     private async Task OnDie(ChangeEventArgs e)
     {
         radiusFound = null;
+        alternative = null;
         die = Data.Dies.FirstOrDefault(d => d.Name == e.Value?.ToString()) ?? die;
         DefaultPunch();
         toolNote = "Matriits valitud käsitsi.";
@@ -1933,6 +1966,7 @@
     private async Task OnPunch(ChangeEventArgs e)
     {
         radiusFound = null;
+        alternative = null;
         punch = Data.Punches.FirstOrDefault(p => p.Name == e.Value?.ToString()) ?? punch;
         toolNote = "Tempel valitud käsitsi.";
         await Recompute();
@@ -2161,10 +2195,60 @@
             await FindAlternative();
             return;
         }
-        if (FooterState().StartsWith("✖") && inputMode is "drawing" or "step")
+        if (FooterState().StartsWith("✖") && inputMode is "drawing" or "step") await FindModelAlternative();
+    }
+
+    /// <summary>Joonis/STEP blokeeritud: teised paarid (BendAdvisor.AlternativeSetups) tegelike painete vastu nagu Windowsi CheckAlternative:
+    /// iga paine ProbeBend + CheckMachine, siis töökoja lahtilaotus (ShopPattern.CanBend) ja joonisel ka märgete kontroll.</summary>
+    private async Task FindModelAlternative()
+    {
+        alternative = null;
+        var model = inputMode == "step" ? stepModel : result?.Model;
+        var bends = inputMode == "step" ? stepShop?.Bends : result?.Shop?.Bends;
+        if (model == null || bends == null) return;
+        var selected = Setup();
+        var maxLength = BendRules.Active?.EffectiveLengthLimit(selected.Machine);
+        if (maxLength.HasValue && bends.Count > 0 && bends.Max(b => b.WorkingSpan) > maxLength.Value)
         {
-            FindPairForRadius();
-            if (radiusFound != null) toolNote = "Kontroll: proovi paari „Pink ja tööriistad“ all.";
+            messages.Add("Painde pikkus ületab pingi piiri: teine tööriistapaar seda ei muuda.");
+            return;
+        }
+        busy = true;
+        busyText = "Kontrollin teisi tööriistu…";
+        StateHasChanged();
+        await Task.Delay(20);
+        try
+        {
+            var rolled = ImportWork.Rolled(rolledSteps);
+            foreach (var candidate in BendAdvisor.AlternativeSetups(Data, selected))
+            {
+                candidate.Inventory = Workshop.Inventory;
+                try
+                {
+                    var fits = true;
+                    foreach (var bend in bends)
+                    {
+                        if ((bend.IsRolled && bend.Steps <= 1) || bend.IsHem) continue;
+                        var measured = StepBending.ProbeBend(candidate, bend.Angle / bend.Steps, Workshop.Verified);
+                        if (!BendCalculator.CheckMachine(measured, candidate, bend.Length, bend.WorkingSpan).CanBend) { fits = false; break; }
+                    }
+                    if (!fits) continue;
+                    var shop = StepBending.ShopPattern(model, candidate, Workshop.Verified, inputMode == "step" ? rolled : null);
+                    if (!shop.CanBend) continue;
+                    if (inputMode == "drawing" && part != null && !DrawingBendCheck.Check(part.Marks, candidate, Workshop.Verified, part.Blank).CanBend) continue;
+                    alternative = candidate;
+                    alternativeComplete = false;
+                    return;
+                }
+                catch (Exception ex) when (ex is ArgumentException || ex is FormatException || ex is InvalidDataException || ex is InvalidOperationException)
+                {
+                }
+            }
+            messages.Add("Teist sobivat tööriistapaari ei leitud.");
+        }
+        finally
+        {
+            busy = false;
         }
     }
 

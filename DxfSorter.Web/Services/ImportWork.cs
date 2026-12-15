@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using DxfSorter.Bending;
 using DxfSorter.Import;
 using DxfSorter.StepImport;
@@ -19,6 +19,10 @@ public sealed class ImportedProfile
     /// <summary>STEP-i mudel (profiil või üldine lahtilaotus); null muudel juhtudel.</summary>
     public SheetMetalModel StepModel;
     public bool StepIsProfile;
+    /// <summary>STEP-profiilil on valtsitud osa sammudena (Windows stepRolledProfile): simulatsiooni ei tehta.</summary>
+    public bool StepRolled;
+    /// <summary>STEP-profiili ristlõige on kogu pikkuses sama (avadeta); muidu kontrollib simulatsioon ühte ristlõiget.</summary>
+    public bool StepConstantSection;
     /// <summary>PDF-ist saadud laotus ilma painde andmeteta (ainult kontuur ja märgistus ekspordiks).</summary>
     public FlatPattern Layout;
     /// <summary>Karbi/kandiku laotus (paindejooned kahes suunas).</summary>
@@ -54,6 +58,8 @@ public static class ImportWork
         string reason = null;
         var profile = Unfolder.TryProfile(model, ref reason, Rolled(rolledSteps));
         outcome.StepIsProfile = profile != null;
+        outcome.StepRolled = profile != null && profile.RolledBends > 0;
+        outcome.StepConstantSection = profile != null && profile.IsConstantSection;
         if (profile != null)
         {
             outcome.Rows = ProfileWork.RowsFrom(profile.Flanges.Select(f => new BendFlange { Length = Math.Round(f.Length, 2), BendAngle = Math.Round(f.BendAngle, 2), Up = f.Up }).ToList());

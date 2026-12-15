@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using DxfSorter.Bending;
 
@@ -84,7 +84,7 @@ public static class ProfileWork
         return RowsFrom(flanges);
     }
 
-    public static ProfileResult Compute(IList<FlangeRow> rows, bool inner, string totalText, double width, BendSetup setup, string machine)
+    public static ProfileResult Compute(IList<FlangeRow> rows, bool inner, string totalText, double width, BendSetup setup, string machine, bool rolled = false, bool varyingSection = false)
     {
         var outcome = new ProfileResult { Setup = setup, Width = width, Mode = inner ? DimensionMode.Inner : DimensionMode.Outer };
         try
@@ -129,7 +129,7 @@ public static class ProfileWork
             outcome.TableFlat = current.OuterSegments.Sum() - current.TableValues.Sum(b => b.Deduction);
             outcome.UsesVerified = current.Bends.Any(b => b.Source == BendSource.VerifiedPart || b.Source == BendSource.VerifiedRecords || b.Source == BendSource.VerifiedCorrected || b.Source == BendSource.WorkshopProfile);
             outcome.Verdict = BendCalculator.CheckMachine(current, setup, width);
-            Simulate(outcome, machine);
+            Simulate(outcome, machine, rolled, varyingSection);
             outcome.Protocol = BendProtocol.Rows(current, setup, width);
             if (outcome.Plan != null)
                 foreach (var step in outcome.Plan.Steps)
@@ -190,7 +190,7 @@ public static class ProfileWork
     }
 
     /// <summary>Kokkupõrke simulatsioon ja painete järjekord (BendCheckForm.Simulate).</summary>
-    private static void Simulate(ProfileResult outcome, string machine)
+    private static void Simulate(ProfileResult outcome, string machine, bool rolled, bool varyingSection)
     {
         var current = outcome.Current;
         var setup = outcome.Setup;
@@ -199,6 +199,11 @@ public static class ProfileWork
         {
             outcome.SimState = SimulationState.NotRun;
             outcome.SimNote = setup.Machine + " kokkupõrkemudel puudub.";
+            return;
+        }
+        if (rolled)
+        {
+            outcome.SimNote = "Simulatsiooni ei tehta, kui suure raadiusega osa on jagatud sammudeks.";
             return;
         }
         if (current.BendCount > BendSimulation.MaxBends)
@@ -218,7 +223,7 @@ public static class ProfileWork
         var plan = outcome.Plan;
         var tools = outcome.Tools;
         var nativePackage = Workshop.Xpert320Data != null && ReferenceEquals(Workshop.DataFor(machine), Workshop.Xpert320Data);
-        var needsMachineCheck = !tools.PunchContourMatches || nativePackage;
+        var needsMachineCheck = !tools.PunchContourMatches || nativePackage || varyingSection;
         if (plan.Feasible)
         {
             var moves = new List<string>();
@@ -227,7 +232,8 @@ public static class ProfileWork
             outcome.SimOrder = "Painutusjärjekord: " + string.Join(" → ", plan.Order.Select(b => "P" + (b + 1))) + (moves.Count > 0 ? " (" + string.Join(", ", moves) + ")" : "");
             outcome.SimState = needsMachineCheck ? SimulationState.NotRun : SimulationState.Feasible;
             outcome.SimNote = !tools.PunchContourMatches ? "Templi " + setup.Punch.Name.Trim() + " kontuur ja raadius ei klapi. Kokkupõrge vajab pingi kontrolli."
-                : nativePackage ? "BySofti ristlõike mudel: Y/R/Z telgede asendid ja tööjärjekord vajavad pingi kontrolli." : "";
+                : nativePackage ? "BySofti ristlõike mudel: Y/R/Z telgede asendid ja tööjärjekord vajavad pingi kontrolli."
+                : varyingSection ? "Detaili ristlõige muutub painde ulatuses. Kokkupõrget kontrolliti ühel ristlõikel." : "";
         }
         else if (BendSimulation.RestsOnAssumptions(plan))
         {

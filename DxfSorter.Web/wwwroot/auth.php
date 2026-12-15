@@ -694,6 +694,43 @@ function handle_auth(string $action, string $data): void
             write_json($dir . '/settings.json', $settings);
             reply(200, ['ok' => true]);
 
+        // Täisvarukoopia (kasutaja 15.12.2026): DSM kustutab paketi eemaldamisel andmed, sh kasutajad. Admin laeb kontod koos andmebaasi
+        // ZIP-iga alla ja saab need uues paigalduses tagasi panna. SMTP parooli ei väljastata (sisestatakse uuesti).
+        case 'auth_export':
+            require_admin($dir);
+            $out = load_settings($dir);
+            if (isset($out['smtp']) && is_array($out['smtp'])) $out['smtp']['password'] = '';
+            reply(200, ['ok' => true, 'users' => load_users($dir), 'invites' => load_invites($dir), 'settings' => $out]);
+
+        case 'auth_import':
+            require_post_header();
+            require_admin($dir);
+            if (!$local) fail(403, 'Kasutajaid saab taastada ainult kohtvõrgust.');
+            $body = json_body();
+            $in = $body['users'] ?? null;
+            if (!is_array($in) || count($in) === 0) fail(400, 'Varukoopias ei ole kasutajaid.');
+            $clean = [];
+            foreach ($in as $user) {
+                if (!is_array($user) || clean_key((string)($user['email'] ?? '')) === '') fail(400, 'Vigane kasutaja varukoopias.');
+                $clean[] = ['email' => clean_key((string)$user['email']), 'name' => clean_name((string)($user['name'] ?? '')),
+                    'role' => ($user['role'] ?? 'user') === 'admin' ? 'admin' : 'user', 'active' => (bool)($user['active'] ?? true),
+                    'hash' => (string)($user['hash'] ?? ''), 'created' => (int)($user['created'] ?? time()), 'last_login' => (int)($user['last_login'] ?? 0)];
+            }
+            $admins = array_filter($clean, fn($u) => $u['role'] === 'admin' && $u['active'] && $u['hash'] !== '');
+            if (count($admins) === 0) fail(400, 'Varukoopias ei ole parooliga administraatorit.');
+            $lock = auth_lock($dir);
+            save_users($dir, $clean);
+            if (isset($body['invites']) && is_array($body['invites'])) save_invites($dir, array_values(array_filter($body['invites'], 'is_array')));
+            if (isset($body['settings']) && is_array($body['settings'])) {
+                $settings = load_settings($dir);
+                $new = $body['settings'];
+                if (isset($new['smtp']) && is_array($new['smtp'])) {
+                    $new['smtp']['password'] = $settings['smtp']['password'] ?? '';
+                }
+                write_json($dir . '/settings.json', array_merge($settings, $new));
+            }
+            reply(200, ['ok' => true, 'count' => count($clean)]);
+
         case 'mail_test':
             require_post_header();
             $admin = require_admin($dir);

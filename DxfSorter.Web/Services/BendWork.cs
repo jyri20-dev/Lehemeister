@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using DxfSorter.Bending;
 using DxfSorter.Import;
@@ -25,6 +25,8 @@ public sealed class BendResult
 {
     public StepShopResult Check;
     public StepShopResult Shop;
+    /// <summary>Joonisest tehtud painutatud mudel (nurgaaruandega): „Kontrolli“ arvutab sellest teiste paaride lahtilaotuse.</summary>
+    public SheetMetalModel Model;
     public BentMesh Mesh;
     public string StepFile;
     public int StepFaces;
@@ -345,6 +347,7 @@ public static class BendWork
             result.Notes.AddRange(report.Notes);
             var model = SheetMetalModel.Load(stepFile);
             model.Corners = report;
+            result.Model = model;
             result.Shop = StepBending.ShopPattern(model, setup, Workshop.Verified, null);
             result.ShopDxfBlocked = result.Shop.CornersMissing;
         }

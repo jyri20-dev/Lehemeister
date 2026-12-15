@@ -86,6 +86,9 @@ using (var tgz = new MemoryStream())
             var data = File.ReadAllBytes(file);
             // Gzip/Brotli koopiaid NAS-i veebiserver ei kasuta.
             if (file.EndsWith(".br", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)) continue;
+            // BOM enne <?php: declare(strict_types=1) ei ole enam esimene lause → PHP fatal, NAS vastab kõigele 500 (1.12.46, 15.12.2026).
+            if (file.EndsWith(".php", StringComparison.OrdinalIgnoreCase) && data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF)
+                throw new InvalidDataException(name + " algab BOM-iga (UTF-8 märgis): salvesta ilma BOM-ita, muidu PHP annab vea 500.");
             if (string.Equals(name, "web/index.html", StringComparison.Ordinal))
             {
                 var html = Encoding.UTF8.GetString(data);

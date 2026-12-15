@@ -1,4 +1,4 @@
-@inject IJSRuntime JS
+﻿@inject IJSRuntime JS
 
 <div class="work">
     <aside class="left">
@@ -13,11 +13,11 @@
                 <button class="@(inputMode == "manual" ? "button primary" : "button")" @onclick="StartManual">Mõõdud</button>
                 <button class="@(inputMode == "tray" ? "button primary" : "button")" @onclick="StartTray">Karp</button>
             </div>
-            <p class="muted">@ModeHint()</p>
+            <p class="muted help">@ModeHint()</p>
             @if (pdfPending != null)
             {
                 <div class="verify">
-                    <p class="muted">PDF-is ei olnud DXF-i paari ega DOWN/UP märkeid. Loe PDF-i geomeetria: külgvaade, paindejoontega laotus või ainult kontuur.</p>
+                    <p class="muted">PDF-is ei olnud paindemärkeid. Vali, kuidas PDF-i lugeda.</p>
                     <div class="row"><span>Leht:</span><input class="num" type="number" min="1" @bind="pdfPage" /></div>
                     <div class="row"><span>Mõõtkava (mm/ühik):</span><input class="num" @bind="pdfScale" /></div>
                     <div class="row">
@@ -67,12 +67,15 @@
             @if (!IsProfile && part?.Blank != null)
             {
                 <div class="row"><span>Detaili nimi:</span><input @bind="part.Name" /></div>
-                <p class="muted">@part.Source</p>
-                <p class="muted">@part.Blank.Describe()</p>
-                @if (part.Facts != null && part.Facts.Any)
-                {
-                    <p class="muted">@part.Facts.Describe()</p>
-                }
+                <details class="facts">
+                    <summary>Joonise andmed</summary>
+                    <p>@part.Source</p>
+                    <p>@part.Blank.Describe()</p>
+                    @if (part.Facts != null && part.Facts.Any)
+                    {
+                        <p>@part.Facts.Describe()</p>
+                    }
+                </details>
             }
             @foreach (var message in messages)
             {
@@ -84,7 +87,7 @@
             <h2>@(inputMode == "sketch" ? "Joonista profiil" : "Painded")</h2>
             @if (inputMode == "tray")
             {
-                <p class="muted">Välismõõdud (mm) · painded (°): + üles, − alla, 0 sirge.</p>
+                <p class="muted help">Välismõõdud (mm) · painded (°): + üles, − alla, 0 sirge.</p>
                 <table class="grid">
                     <thead><tr><th>Suund</th><th>Äär A</th><th>Põhi</th><th>Äär B</th><th>Paine A</th><th>Paine B</th></tr></thead>
                     <tbody>
@@ -141,7 +144,7 @@
             }
             else if (inputMode == "sketch")
             {
-                <p class="muted">Klõpsa vaates profiili murdepunktid (külgvaade). Nurk haakub 15° ja pikkus 5 mm sammuga (lülita haaramine välja, kui vaja).
+                <p class="muted help">Klõpsa vaates profiili murdepunktid (külgvaade). Nurk haakub 15° ja pikkus 5 mm sammuga (lülita haaramine välja, kui vaja).
                     Mõõtu ja nurka saab muuta allpool. Lõpuks vali „Kanna tabelisse“.</p>
                 <label class="check"><input type="checkbox" @bind="sketchSnap" /> Haara 15° / 5 mm</label>
                 @if (sketchPoints.Count > 1)
@@ -232,15 +235,15 @@
                 {
                     <div class="row"><span>Kogupikkus (mm):</span><input class="num" @bind="totalText" @bind:after="RecomputeProfile" /></div>
                 }
-                <p class="muted">Üks rida = äär (mm) ja sellele järgnev paine. Nurk on sirgest: 90 = täisnurk. Ääre asemel x = tundmatu äär, mis arvutatakse kogupikkusest.</p>
+                <p class="muted help">Üks rida = äär (mm) ja sellele järgnev paine. Nurk on sirgest: 90 = täisnurk. Ääre asemel x = tundmatu äär, mis arvutatakse kogupikkusest.</p>
             }
             else if (part?.Blank == null)
             {
-                <p class="muted">Ava joonis: painded tulevad joonise märgetest.</p>
+                <p class="muted">Ava joonis.</p>
             }
             else
             {
-                <p class="muted">Nurk on sirgest nagu joonise märkes (DOWN 89° = 89, lõikes näha 91°). Muuda nurka, suunda või siseraadiust: 3D, lahtilaotus ja kontroll arvutatakse uuesti.</p>
+                <p class="muted help">Nurk on sirgest nagu joonise märkes (DOWN 89° = 89, lõikes näha 91°). Muuda nurka, suunda või siseraadiust: 3D, lahtilaotus ja kontroll arvutatakse uuesti.</p>
                 <table class="grid">
                     <thead>
                         <tr><th>Nr</th><th>Nurk</th><th>Suund</th><th>Sise-R</th><th>Pikkus</th><th>Maha</th><th>t</th></tr>
@@ -423,7 +426,7 @@
                             <button class="button primary" @onclick="SaveVerify">Salvesta kinnitus</button>
                             <button class="button" @onclick="() => showVerify = false">Loobu</button>
                         </div>
-                        <p class="muted">Kinnitus läheb ühisesse andmebaasi (kinnitatud.csv) ja kehtib kohe kõigis arvutites.</p>
+                        <p class="muted help">Kinnitus läheb ühisesse andmebaasi (kinnitatud.csv) ja kehtib kohe kõigis arvutites.</p>
                     </div>
                 }
             }
@@ -436,7 +439,7 @@
                 <button class="button" @onclick="DownloadStep" disabled="@(result?.StepFile == null)">Salvesta STEP</button>
             </div>
             }
-            <p class="muted">Failid laaditakse alla brauseri allalaadimiste kausta.</p>
+            <p class="muted help">Failid laaditakse alla brauseri allalaadimiste kausta.</p>
         </section>
     </aside>
 

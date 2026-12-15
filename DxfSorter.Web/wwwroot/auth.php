@@ -342,6 +342,8 @@ function smtp_send(array $smtp, string $to, string $subject, string $text): ?str
     $from = (string)($smtp['from_email'] ?? '');
     $fromName = clean_name($smtp['from_name'] ?? 'Lehemeister');
     if ($host === '' || $from === '' || filter_var($from, FILTER_VALIDATE_EMAIL) === false || filter_var($to, FILTER_VALIDATE_EMAIL) === false) return 'SMTP seaded on puudulikud.';
+    // Web Stationi PHP profiilis ei pruugi openssl olla (pakett ei nõua seda enam, et profiil kindlasti käivituks): siis link kopeeritakse käsitsi.
+    if ($security !== 'none' && !extension_loaded('openssl')) return 'PHP openssl laiendus puudub (Web Station → PHP profiil → laiendused): krüpteeritud kirja ei saa saata. Kopeeri link ja saada see ise.';
     $context = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'SNI_enabled' => true, 'peer_name' => $host]]);
     $address = ($security === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . $port;
     $socket = @stream_socket_client($address, $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $context);

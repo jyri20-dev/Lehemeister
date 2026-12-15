@@ -84,10 +84,27 @@ public static class Auth
     public static async Task InitAsync(HttpClient client)
     {
         http = client;
+        Problem = "";
         try
         {
-            var ping = await http.GetFromJsonAsync<JsonElement>(Api + "?a=ping");
-            Required = ping.TryGetProperty("auth", out var auth) && auth.ValueKind == JsonValueKind.True;
+            using var response = await http.GetAsync(Api + "?a=ping");
+            var text = await response.Content.ReadAsStringAsync();
+            if ((int)response.StatusCode >= 500)
+            {
+                // NAS-is on leht olemas, aga PHP (Web Stationi profiil) ei vasta: sisselogimine, kasutajad ja ühised andmed ei tööta.
+                Problem = "NAS-i andmebaasi teenus ei vasta (viga " + (int)response.StatusCode + "). Kasutajad, sisselogimine ja ühised andmed ei tööta. " +
+                    "Kontrolli Synology Web Stationis paketi Lehemeister PHP-profiili (PHP 8.2) ja käivita Web Station uuesti.";
+                Required = false;
+                return;
+            }
+            if (!response.IsSuccessStatusCode || text.TrimStart().StartsWith("<?php", StringComparison.Ordinal))
+            {
+                // NAS-i ei ole (arendus: api.php serveeritakse tekstina või puudub): sisselogimist ei küsita.
+                Required = false;
+                return;
+            }
+            var ping = JsonSerializer.Deserialize<JsonElement>(text);
+            Required = ping.ValueKind == JsonValueKind.Object && ping.TryGetProperty("auth", out var auth) && auth.ValueKind == JsonValueKind.True;
         }
         catch (Exception ex) when (ex is HttpRequestException || ex is JsonException || ex is NotSupportedException || ex is TaskCanceledException)
         {

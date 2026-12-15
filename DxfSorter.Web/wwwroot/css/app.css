@@ -1,105 +1,176 @@
+/* Lehemeister veebis: samad värvid mis Windowsi programmis (AppTheme.vb). */
+:root {
+  --bg: #eaf0f6;
+  --surface: #ffffff;
+  --input: #f3f7fb;
+  --border: #cfdce9;
+  --text: #132639;
+  --muted: #465b6f;
+  --accent: #006278;
+  --accent-hover: #004e62;
+  --accent-soft: #d8eef1;
+  --navy: #12263b;
+  --navy-hover: #2b4259;
+  --header-text: #e5eff8;
+  --good: #1d6b34; --good-bg: #dff3e4;
+  --warn: #8a5a00; --warn-bg: #fff1cc;
+  --bad: #a12622; --bad-bg: #fde2e1;
+  --radius: 6px;
+  --shadow: 0 1px 2px rgba(19, 38, 57, .06), 0 1px 6px rgba(19, 38, 57, .05);
+}
+
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; color: #1d2733; background: #e9eef4; }
-.loading { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; gap: 12px; color: #4a5866; }
-.loading .logo, .top .logo { font-weight: 700; font-size: 22px; color: #0f2a44; }
-#blazor-error-ui { display: none; position: fixed; bottom: 0; left: 0; right: 0; padding: 10px 16px; background: #ffe7c2; z-index: 10; }
+html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, Arial, sans-serif; font-size: 14px; color: var(--text); background: var(--bg); }
+button, input, select, textarea { font: inherit; color: inherit; }
+.loading { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; gap: 12px; color: var(--muted); }
+.loading .logo { font-weight: 700; font-size: 24px; color: var(--navy); }
+#blazor-error-ui { display: none; position: fixed; bottom: 0; left: 0; right: 0; padding: 10px 16px; background: var(--warn-bg); z-index: 10; }
+
+/* Päis: logo, kolm tööülesannet, paremal abi, haldus ja kasutaja */
 .app { display: flex; flex-direction: column; height: 100vh; }
-.top { display: flex; align-items: center; gap: 18px; padding: 10px 18px; background: #0f2a44; }
-.top .logo { color: #fff; }
-.top .tab { color: #fff; padding: 8px 18px; background: #0e7490; }
-.top .version { color: #b9c7d6; font-size: 12px; margin-left: auto; }
-.work { flex: 1; display: flex; gap: 12px; padding: 12px; min-height: 0; }
-.left { width: 470px; min-width: 380px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
-.right { flex: 1; display: flex; flex-direction: column; min-width: 0; gap: 10px; }
-.card { background: #fff; padding: 12px 16px; border-radius: 4px; }
-.card h2 { font-size: 17px; margin: 0 0 8px 0; }
-.row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
-.row > span:first-child { width: 130px; }
-.row select, .row input { flex: 1; min-width: 0; padding: 4px 6px; font: inherit; }
-.muted { color: #5b6876; font-size: 13px; margin: 6px 0; }
-.note { color: #8a5a00; font-size: 13px; margin: 4px 0; }
-.busy { color: #0e7490; font-weight: 600; }
-.button { padding: 7px 14px; border: 1px solid #c6d0da; background: #fff; font: inherit; cursor: pointer; }
-.button:hover { background: #f0f5fa; }
-.button.primary { background: #0e7490; border-color: #0e7490; color: #fff; }
-.button:disabled { opacity: .5; cursor: default; }
-.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.top { display: flex; align-items: center; gap: 6px; padding: 0 16px; height: 52px; background: var(--navy); flex-shrink: 0; }
+.top .logo { font-weight: 700; font-size: 20px; color: #fff; margin-right: 18px; letter-spacing: .2px; }
+.top .tabs { display: flex; gap: 4px; height: 100%; align-items: center; }
+.top .tab { color: var(--header-text); padding: 7px 16px; background: transparent; border: 1px solid transparent; border-radius: var(--radius); cursor: pointer; }
+.top .tab:hover { background: var(--navy-hover); }
+.top .tab.active { color: #fff; background: var(--accent); border-color: #84d5e6; }
+.top .spacer { flex: 1; }
+.top .top-icon { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #50687f; background: transparent; color: var(--header-text); cursor: pointer; font-weight: 700; }
+.top .top-icon:hover, .top .top-icon.on { background: var(--accent); border-color: #84d5e6; color: #fff; }
+.top .who { background: transparent; border: 0; color: var(--header-text); cursor: pointer; padding: 6px 8px; border-radius: var(--radius); white-space: nowrap; }
+.top .who:hover { background: var(--navy-hover); }
+.top .top-link { background: transparent; border: 0; color: #7fd3e6; cursor: pointer; padding: 6px 4px; }
+.top .top-link:hover { text-decoration: underline; }
+.top .version { color: #8ea3b8; font-size: 12px; margin-left: 8px; }
+.banner { padding: 8px 18px; font-weight: 600; flex-shrink: 0; }
+.banner.bad { background: var(--bad-bg); color: var(--bad); border-bottom: 1px solid #f3b9b6; }
+.banner.warn { background: var(--warn-bg); color: var(--warn); }
+
+/* Leht: vasak veerg (sisend) ja parem ala (vaade/tabel) */
+.page { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.page > .work { flex: 1; }
+.work { flex: 1; display: flex; gap: 14px; padding: 14px; min-height: 0; }
+.left { width: 420px; min-width: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
+.right { flex: 1; display: flex; flex-direction: column; min-width: 0; gap: 12px; }
+.wide { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.subtabs { display: flex; gap: 6px; padding: 12px 14px 0 14px; }
+
+.card { background: var(--surface); padding: 14px 18px; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid #e1e9f1; }
+.card h2 { font-size: 16px; font-weight: 600; margin: 0 0 10px 0; color: var(--navy); }
+.card h3 { font-size: 14px; margin: 12px 0 6px 0; }
+.row { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
+.row > span:first-child { width: 120px; color: var(--muted); flex-shrink: 0; }
+.row select, .row input { flex: 1; min-width: 0; }
+input, select, textarea { padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--input); }
+input:focus, select:focus, textarea:focus { outline: 2px solid #84d5e6; outline-offset: 0; background: #fff; }
+input[type=checkbox], input[type=radio] { padding: 0; width: 16px; height: 16px; accent-color: var(--accent); }
+
+/* Abitekstid: peidus, kuni päises on "?" sees (Windowsi programmis "Näita abitekste") */
+.help { display: none; }
+.show-help .help { display: block; }
+.muted { color: var(--muted); font-size: 13px; margin: 6px 0; }
+.note { color: var(--warn); font-size: 13px; margin: 4px 0; }
+.busy { color: var(--accent); font-weight: 600; }
+details.facts { margin: 8px 0 2px 0; font-size: 13px; color: var(--muted); }
+details.facts summary { cursor: pointer; color: var(--accent); }
+details.facts p { margin: 4px 0; }
+
+/* Nupud */
+.button { padding: 7px 14px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); cursor: pointer; line-height: 1.2; }
+.button:hover { background: #f0f6fa; border-color: #b6c8da; }
+.button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.button.primary:hover { background: var(--accent-hover); }
+.button:disabled { opacity: .45; cursor: default; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .file-button { position: relative; overflow: hidden; display: inline-block; }
 .file-button input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+/* Tabelid */
 table.grid { width: 100%; border-collapse: collapse; }
-table.grid th, table.grid td { border: 1px solid #d5dde5; padding: 3px 5px; text-align: left; }
-table.grid th { background: #f3f6f9; }
+table.grid th, table.grid td { border-bottom: 1px solid #e3eaf1; padding: 5px 7px; text-align: left; vertical-align: middle; }
+table.grid th { background: #f3f7fb; color: var(--muted); font-weight: 600; font-size: 13px; white-space: nowrap; border-bottom: 1px solid var(--border); }
+table.grid tbody tr:nth-child(even) td { background: #f8fafd; }
+table.grid tbody tr:hover td { background: #eef6f9; }
 table.grid input.num { width: 64px; }
-table.grid select { width: 72px; }
-input.num { width: 80px; padding: 4px 6px; font: inherit; }
-.views { display: flex; align-items: center; gap: 6px; background: #fff; padding: 8px; border-radius: 4px; flex-wrap: wrap; }
-.view-button { padding: 8px 18px; border: 1px solid #c6d0da; background: #fff; font: inherit; cursor: pointer; }
-.view-button.active { background: #0e7490; color: #fff; border-color: #0e7490; }
+table.grid select { width: 76px; }
+table.grid input.name { width: 100%; min-width: 140px; }
+table.grid tr.off td { color: #9aa5b1; }
+table.grid tr.selected td { background: var(--accent-soft) !important; }
+table.grid tr.clickable { cursor: pointer; }
+table.grid td.notes { font-size: 12px; color: var(--muted); max-width: 420px; }
+table.grid td .buttons .button { padding: 3px 8px; font-size: 12px; }
+table.grid tr.bad-row td { color: var(--bad); }
+input.num { width: 80px; }
+.table-wrap { overflow: auto; }
+
+/* Olekud */
+.split .list table.grid td.status-ok, .split .list table.grid td.status-wait, .split .list table.grid td.status-bad { min-width: 150px; }
+.status-ok, table.grid td.status-ok { color: var(--good); font-weight: 600; }
+.status-warn, .status-wait, table.grid td.status-warn, table.grid td.status-wait { color: var(--warn); font-weight: 600; }
+.status-bad, table.grid td.status-bad { color: var(--bad); font-weight: 600; }
+.state { display: inline-block; padding: 3px 10px; margin: 4px 0; font-weight: 600; border-radius: 4px; }
+.state.good { background: var(--good-bg); color: var(--good); }
+.state.warn { background: var(--warn-bg); color: var(--warn); }
+.state.bad { background: var(--bad-bg); color: var(--bad); }
+
+/* Vaated (3D, lahtilaotus, simulatsioon …) */
+.views { display: flex; align-items: center; gap: 6px; background: var(--surface); padding: 8px; border-radius: var(--radius); flex-wrap: wrap; box-shadow: var(--shadow); border: 1px solid #e1e9f1; }
+.view-button { padding: 7px 16px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); cursor: pointer; }
+.view-button:hover { background: #f0f6fa; }
+.view-button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 .sim-controls { display: inline-flex; gap: 6px; margin-left: 12px; }
-.view-area { flex: 1; background: #fff; border-radius: 4px; position: relative; min-height: 320px; overflow: hidden; }
+.view-area { flex: 1; background: var(--surface); border-radius: var(--radius); position: relative; min-height: 320px; overflow: hidden; box-shadow: var(--shadow); border: 1px solid #e1e9f1; }
 .canvas-host { position: absolute; inset: 0; }
 .canvas-host canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .canvas-host .hint { position: absolute; left: 10px; bottom: 8px; color: #8693a0; font-size: 12px; pointer-events: none; }
 .flat-host { position: absolute; inset: 0; padding: 16px; }
 .flat-svg { width: 100%; height: 100%; }
 .protocol { position: absolute; inset: 0; margin: 0; padding: 14px; overflow: auto; font-family: Consolas, monospace; font-size: 13px; white-space: pre-wrap; }
-.summary { background: #fff; padding: 10px 16px; border-radius: 4px; }
-.summary .big { font-size: 26px; font-weight: 700; }
-.state { display: inline-block; padding: 2px 8px; margin: 4px 0; font-weight: 600; }
-.state.good { background: #dff3e4; color: #1d6b34; }
-.state.warn { background: #fff1cc; color: #8a5a00; }
-.state.bad { background: #fde2e1; color: #a12622; }
-@media (max-width: 900px) {
-  .work { flex-direction: column; overflow-y: auto; }
+div.protocol { overflow: auto; }
+.summary { background: var(--surface); padding: 12px 18px; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid #e1e9f1; }
+.summary .big { font-size: 26px; font-weight: 700; color: var(--navy); }
+.empty { display: flex; align-items: center; justify-content: center; height: 100%; min-height: 160px; color: #8693a0; text-align: center; padding: 20px; }
+
+/* Eraldaja ja puhastaja */
+.thumb { width: 90px; height: 60px; display: block; }
+.mode-switch { display: flex; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
+.check { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
+.layer-list { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px; }
+.file-name { font-weight: 600; word-break: break-all; margin: 8px 0 2px 0; }
+.split { flex: 1; display: flex; gap: 12px; min-height: 0; }
+.split > .card { display: flex; flex-direction: column; min-height: 0; }
+.split .list { flex: 3; min-width: 0; }
+.split .preview { flex: 2; min-width: 260px; }
+.preview-svg { flex: 1; width: 100%; min-height: 240px; background: #fbfdff; border: 1px solid #e3eaf1; border-radius: 4px; position: relative; }
+.preview-svg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.preview-svg.picking { cursor: crosshair; outline: 2px solid var(--accent); }
+.count { color: var(--muted); font-weight: 400; }
+
+/* Painutus */
+.sketch-svg { width: 100%; height: 100%; background: #fff; cursor: crosshair; user-select: none; }
+.sim-caption { position: absolute; left: 16px; top: 10px; font-weight: 600; color: var(--navy); }
+textarea.paste { width: 100%; font-family: Consolas, monospace; font-size: 13px; margin-top: 6px; }
+.verify { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; }
+
+/* Sisselogimine (NAS) ja kasutajad */
+.login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--navy); }
+.login-card { width: 100%; max-width: 420px; padding: 26px 30px; box-shadow: 0 10px 34px rgba(0, 0, 0, .3); }
+.login-logo { font-weight: 700; font-size: 26px; color: var(--navy); margin-bottom: 10px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin: 9px 0; }
+.field > span { font-size: 13px; color: var(--muted); }
+.field input[readonly] { background: #eef2f6; }
+.login-card .buttons { margin-top: 14px; }
+.invite-link { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.invite-link input { font-size: 12px; }
+
+/* Laserile */
+table.laser-grid tbody tr { cursor: pointer; }
+table.laser-grid tbody tr.selected td { background: var(--accent-soft); }
+
+@media (max-width: 1000px) {
+  .top { height: auto; flex-wrap: wrap; padding: 8px 12px; }
+  .work, .split { flex-direction: column; overflow-y: auto; }
   .left { width: auto; min-width: 0; overflow: visible; }
   .view-area { min-height: 420px; }
 }
-
-/* Vahelehed ja eraldaja/puhastaja lehed */
-.top .tabs { display: flex; gap: 2px; }
-.top .tab { color: #d6e2ee; padding: 8px 18px; background: transparent; border: 0; font: inherit; cursor: pointer; }
-.top .tab:hover { background: #1c3d5e; }
-.top .tab.active { color: #fff; background: #0e7490; }
-.page { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.page > .work { flex: 1; }
-.wide { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.table-wrap { overflow: auto; }
-table.grid td.status-ok { color: #1d6b34; }
-table.grid td.status-bad { color: #a12622; }
-table.grid td.status-wait { color: #8a5a00; }
-table.grid input.name { width: 100%; min-width: 160px; }
-table.grid tr.off td { color: #9aa5b1; }
-table.grid td.notes { font-size: 12px; color: #5b6876; max-width: 420px; }
-.thumb { width: 90px; height: 60px; display: block; }
-.mode-switch { display: flex; gap: 6px; margin: 6px 0; }
-.check { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
-.layer-list { max-height: 220px; overflow: auto; border: 1px solid #d5dde5; padding: 4px 8px; }
-.sketch-svg { width: 100%; height: 100%; background: #fff; cursor: crosshair; user-select: none; }
-.sim-caption { position: absolute; left: 16px; top: 10px; font-weight: 600; color: #0f2a44; }
-textarea.paste { width: 100%; font-family: Consolas, monospace; font-size: 13px; margin-top: 6px; }
-.verify { border-top: 1px solid #d5dde5; margin-top: 8px; padding-top: 6px; }
-table.grid tr.bad-row td { color: #a12622; }
-div.protocol { overflow: auto; }
-
-/* Sisselogimine (NAS) ja konto/kasutajate leht */
-.login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: #0f2a44; }
-.login-card { width: 100%; max-width: 420px; padding: 24px 28px; box-shadow: 0 8px 30px rgba(0, 0, 0, .25); }
-.login-logo { font-weight: 700; font-size: 26px; color: #0f2a44; margin-bottom: 10px; }
-.field { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; }
-.field > span { font-size: 13px; color: #4a5866; }
-.field input, .field select { padding: 7px 8px; font: inherit; border: 1px solid #c6d0da; border-radius: 3px; }
-.field input[readonly] { background: #f3f6f9; }
-.login-card .buttons { margin-top: 12px; }
-.top .who { color: #d6e2ee; font-size: 13px; white-space: nowrap; }
-.top .who .link { background: transparent; border: 0; color: #7fd3e6; cursor: pointer; font: inherit; text-decoration: underline; padding: 0 0 0 8px; }
-.invite-link { margin-top: 10px; border-top: 1px solid #d5dde5; padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
-.invite-link input { padding: 6px 8px; font: inherit; font-size: 12px; border: 1px solid #c6d0da; }
-table.grid td .buttons .button { padding: 3px 8px; font-size: 12px; }
-
-/* Laserile (veebis): olekud ja valitud rida. */
-.status-ok { color: #1d6b34; font-weight: 600; }
-.status-warn { color: #9a5b00; font-weight: 600; }
-.status-bad { color: #a12622; font-weight: 600; }
-table.grid td.status-warn { color: #9a5b00; }
-table.laser-grid tbody tr { cursor: pointer; }
-table.laser-grid tbody tr.selected td { background: #e6f2f7; }

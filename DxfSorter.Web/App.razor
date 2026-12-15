@@ -16,54 +16,90 @@ else if (!UserData.Loaded)
 }
 else
 {
-    <div class="app">
+    @* Abitekstid (class="help") on vaikimisi peidus nagu Windowsi programmis; "?" päises näitab neid. *@
+    <div class="app @(showHelp ? "show-help" : "")">
         <header class="top">
             <span class="logo">Lehemeister</span>
+            @* Kolm tööülesannet nagu Windowsi programmi päises. Laserile ja Andmebaas ei ole päises (kasutaja 15.12.2026):
+               Laserile on puhastaja esimene vaheleht (nagu Windowsis), andmebaas ja kasutajad administraatori "Haldus" all. *@
             <nav class="tabs">
-                <button class="@TabClass("bend")" @onclick='() => tab = "bend"'>Painutus</button>
                 <button class="@TabClass("sort")" @onclick='() => tab = "sort"'>Eralda detailid</button>
-                <button class="@TabClass("clean")" @onclick='() => tab = "clean"'>Puhastaja</button>
-                <button class="@TabClass("laser")" @onclick='() => tab = "laser"'>Laserile</button>
-                @if (ShowDataTab)
-                {
-                    <button class="@TabClass("data")" @onclick='() => tab = "data"'>Andmebaas@(UserData.Shared ? "" : " ⚠")</button>
-                }
-                @if (Auth.Required)
-                {
-                    <button class="@TabClass("users")" @onclick='() => tab = "users"'>@(Auth.IsAdmin ? "Kasutajad" : "Konto")</button>
-                }
+                <button class="@TabClass("clean")" @onclick='() => tab = "clean"'>Jooniste puhastaja</button>
+                <button class="@TabClass("bend")" @onclick='() => tab = "bend"'>Painutus</button>
             </nav>
-            <span class="version">veebiversioon @WebApp.Version · arvutus käib selles brauseris, jooniseid kuhugi ei saadeta</span>
+            <span class="spacer"></span>
+            <button class="top-icon @(showHelp ? "on" : "")" title="Näita abitekste" @onclick="() => showHelp = !showHelp">?</button>
+            @if (ShowAdmin)
+            {
+                <button class="@TabClass("admin")" @onclick='() => tab = "admin"'>Haldus</button>
+            }
             @if (Auth.Required && Auth.User != null)
             {
-                <span class="who" title="@Auth.User.email">@Auth.User.Shown <button class="link" @onclick="LogoutAsync">Logi välja</button></span>
+                <button class="who" title="@Auth.User.email · minu konto" @onclick='() => tab = Auth.IsAdmin ? "admin" : "account"'>@Auth.User.Shown</button>
+                <button class="top-link" @onclick="LogoutAsync">Logi välja</button>
             }
+            <span class="version" title="Arvutus käib selles brauseris, jooniseid kuhugi ei saadeta.">v@(WebApp.Version)</span>
         </header>
 
-        @* Lehed jäävad mällu ka teisel vahelehel olles (avatud joonis ja 3D-vaade ei kao). *@
-        <div class="page" style="@(tab == "bend" ? "" : "display:none")"><Painutus /></div>
-        <div class="page" style="@(tab == "sort" ? "" : "display:none")"><Eraldaja /></div>
-        <div class="page" style="@(tab == "clean" ? "" : "display:none")"><Puhastaja /></div>
-        <div class="page" style="@(tab == "laser" ? "" : "display:none")"><Laserile /></div>
-        @if (ShowDataTab)
+        @if (!string.IsNullOrEmpty(Auth.Problem))
         {
-            <div class="page" style="@(tab == "data" ? "" : "display:none")"><Andmebaas /></div>
+            <div class="banner bad">@Auth.Problem</div>
         }
-        @if (Auth.Required && tab == "users")
+
+        @* Lehed jäävad mällu ka teisel vahelehel olles (avatud joonis ja 3D-vaade ei kao). *@
+        <div class="page" style="@(tab == "sort" ? "" : "display:none")"><Eraldaja /></div>
+        @* Jooniste puhastaja nagu Windowsi programmis: esimene vaheleht Laserile, teine puhastus. *@
+        <div class="page" style="@(tab == "clean" ? "" : "display:none")">
+            <div class="subtabs">
+                <button class="@CleanClass("laser")" @onclick='() => cleanTab = "laser"'>Laserile</button>
+                <button class="@CleanClass("clean")" @onclick='() => cleanTab = "clean"'>Puhasta joonis</button>
+            </div>
+            <div class="page" style="@(cleanTab == "laser" ? "" : "display:none")"><Laserile /></div>
+            <div class="page" style="@(cleanTab == "clean" ? "" : "display:none")"><Puhastaja /></div>
+        </div>
+        <div class="page" style="@(tab == "bend" ? "" : "display:none")"><Painutus /></div>
+        @if (tab == "account" && Auth.Required)
         {
             <div class="page"><Kasutajad /></div>
+        }
+        @if (tab == "admin" && ShowAdmin)
+        {
+            <div class="page">
+                <div class="subtabs">
+                    @if (Auth.Required)
+                    {
+                        <button class="@SubClass("users")" @onclick='() => adminTab = "users"'>Kasutajad</button>
+                    }
+                    <button class="@SubClass("data")" @onclick='() => adminTab = "data"'>Andmebaas@(UserData.Shared ? "" : " (ainult see brauser)")</button>
+                </div>
+                @if (AdminTab == "users")
+                {
+                    <Kasutajad />
+                }
+                else
+                {
+                    <Andmebaas />
+                }
+            </div>
         }
     </div>
 }
 
 @code {
-    private string tab = "bend";
+    private string tab = "sort";
+    private string adminTab = "users";
+    private string cleanTab = "laser";
+
+    private string CleanClass(string name) => cleanTab == name ? "view-button active" : "view-button";
+    private bool showHelp;
 
     private string TabClass(string name) => tab == name ? "tab active" : "tab";
+    private string SubClass(string name) => AdminTab == name ? "view-button active" : "view-button";
+    private string AdminTab => adminTab == "users" && !Auth.Required ? "data" : adminTab;
 
-    // Andmebaas (ühised failid, varukoopiad, import/eksport) on sisselogimise korral ainult administraatorile.
-    // Ilma sisselogimiseta (üks kasutaja) on see alati nähtav.
-    private bool ShowDataTab => !Auth.Required || Auth.IsAdmin;
+    // Haldus (kasutajad, ühine andmebaas, Laserile) on NAS-is ainult administraatorile. Ilma NAS-ita (arendus, üks kasutaja)
+    // on see nähtav; kui NAS-i andmebaas ei vasta, ei ole (andmeid ei saa seal muuta ja leht oleks kõigile avatud).
+    private bool ShowAdmin => Auth.Required ? Auth.IsAdmin : string.IsNullOrEmpty(Auth.Problem);
 
     protected override async Task OnInitializedAsync()
     {
@@ -103,7 +139,7 @@ else
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
         {
         }
-        tab = "bend";
+        tab = "sort";
     }
 
     private void OnAuthChanged() => InvokeAsync(StateHasChanged);

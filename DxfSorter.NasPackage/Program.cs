@@ -8,7 +8,8 @@ using System.Text;
 // Arvutus käib brauseris. NAS hoiab ainult ühist andmebaasi (api.php, PHP 8.2): samad failid mis Windowsi programmi kaustas
 // %LOCALAPPDATA%\DxfSorter\Painutus, paketi andmekaustas /var/packages/lehemeister/var/data (säilib uuendamisel).
 // PHP on Synology oma pakett ja töötab kõigil mudelitel (Intel/AMD ja ARM), seega pakett on "noarch".
-// Sisselogimine (api.php + auth.php): kasutajad ja seansid samas andmekaustas (data/auth); openssl kirjade saatmiseks (SMTP TLS).
+// Sisselogimine (api.php + auth.php): kasutajad ja seansid samas andmekaustas (data/auth). PHP laiendusi profiil ei nõua (15.12.2026:
+// "extensions": ["openssl"] korral jäi NAS-is PHP vastamata, 502); kui openssl puudub, näitab auth.php kutse linki kirja asemel.
 // Kasutus: Lehemeister.NasPackage --web <wwwroot> --out <fail.spk> --version 1.12.14 [--icons <kaust>]
 
 const string PackageName = "lehemeister";
@@ -119,7 +120,6 @@ var resource =
     "        \"profile_desc\": \"Lehemeistri ühine andmebaas\",\n" +
     "        \"backend\": 10,\n" +
     "        \"open_basedir\": \"/var/services/web_packages/" + PackageName + ":/var/packages/" + PackageName + "/var:/tmp:/var/services/tmp\",\n" +
-    "        \"extensions\": [\"openssl\"],\n" +
     "        \"php_settings\": {\n" +
     "          \"post_max_size\": \"16M\",\n" +
     "          \"upload_max_filesize\": \"16M\",\n" +

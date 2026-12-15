@@ -48,7 +48,8 @@ Namespace Bending
                             .ContactX = check.ContactX, .ContactY = check.ContactY,
                             .Text = TrayBendName(bend) & " · " & check.Text}
                         failure.Details.AddRange(check.Details.Where(Function(line) Not line.StartsWith("Enne tehtud:", StringComparison.Ordinal)))
-                        Dim before = Enumerable.Range(0, 4).Where(Function(b) IsDone(done, b)).Select(AddressOf TrayBendName).ToList()
+                        Dim doneMask = done
+                        Dim before = Enumerable.Range(0, 4).Where(Function(b) IsDone(doneMask, b)).Select(AddressOf TrayBendName).ToList()
                         Dim solution = failure.Details.FindIndex(Function(line) line.StartsWith("Lahendus:", StringComparison.Ordinal))
                         failure.Details.Insert(If(solution < 0, failure.Details.Count, solution),
                             "Enne tehtud: " & If(before.Count = 0, "mitte midagi (esimene paine)", String.Join(", ", before)) & ".")

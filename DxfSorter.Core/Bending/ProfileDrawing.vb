@@ -419,8 +419,9 @@ Namespace Bending
                 fits(sideIndex) = New (A As Double, B As Double, Ok As Boolean)(regionCount - 1) {}
                 For r = 0 To regionCount - 1 Step 2
                     Dim region = r
+                    Dim side = sideIndex
                     Dim values = samples.Where(Function(q) q.Region = region AndAlso q.Visible).
-                        Select(Function(q) (q.S, If(sideIndex = 0, q.Left, q.Right))).Where(Function(v) Double.IsFinite(v.Item2)).ToList()
+                        Select(Function(q) (q.S, If(side = 0, q.Left, q.Right))).Where(Function(v) Double.IsFinite(v.Item2)).ToList()
                     If values.Count = 0 Then Continue For
                     Dim fit = LineFit(values)
                     ' Üksikud kõrvalekalded (nt joonte ristumine täpselt proovikõrgusel) välja ja uuesti.

@@ -67,21 +67,23 @@ Public Class LaserPrepPanel
                                            note.MaximumSize = New Size(room, 0)
                                            summary.MaximumSize = New Size(room, 0)
                                        End Sub
-        Dim split As New SplitContainer With {.Dock = DockStyle.Fill}
-        ' Tabel ~62 % laiusest; akna suuruse muutmisel jääb suhe samaks, kuni kasutaja ise jaotajat ei liiguta.
-        Dim userMoved = False, settingSplit = False
+        Dim split As New SplitContainer With {.Dock = DockStyle.Fill, .SplitterWidth = 6}
+        ' Tabel ~68 % laiusest (kõik veerud nähtaval); suhe jääb samaks akna suuruse muutmisel ja vaate avamisel,
+        ' kuni kasutaja ise jaotajat hiirega ei lohista (SplitterMoved tuleb ka paigutusest, see ei ole kasutaja liigutus).
+        Dim userMoved = False, dragging = False
+        AddHandler split.MouseDown, Sub() dragging = True
+        AddHandler split.MouseUp, Sub() dragging = False
         AddHandler split.SplitterMoved, Sub()
-                                            If Not settingSplit Then userMoved = True
+                                            If dragging Then userMoved = True
                                         End Sub
-        AddHandler split.SizeChanged, Sub()
-                                          If userMoved OrElse split.Width < 400 Then Return
-                                          settingSplit = True
-                                          Try
-                                              split.SplitterDistance = CInt(split.Width * 0.62)
-                                          Finally
-                                              settingSplit = False
-                                          End Try
-                                      End Sub
+        Dim fitSplit = Sub()
+                           If userMoved OrElse split.Width < 400 Then Return
+                           Dim wanted = CInt(split.Width * 0.68)
+                           If Math.Abs(split.SplitterDistance - wanted) > 2 Then split.SplitterDistance = wanted
+                       End Sub
+        AddHandler split.SizeChanged, Sub() fitSplit()
+        AddHandler split.VisibleChanged, Sub() fitSplit()
+        AddHandler split.HandleCreated, Sub() fitSplit()
         For Each column In {"Fail", "Detail", "Olek", "Mõõtkava", "Kontroll", "Paksus", "Materjal", "Kogus", "Mõõdud (mm)", "Märkused"}
             grid.Columns.Add(column, column)
         Next

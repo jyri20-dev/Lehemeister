@@ -21,7 +21,8 @@ Friend Module UnlabelledRegression
             BulgeContour()
             NoClosedContour()
             LabelledUnchanged()
-            Console.WriteLine("PASS: sildita režiim — failinimi (pos/s/tk), üks detail aukudega, raam tekstiga ja leheraam välja, mitu detaili, nool ja lahtised jooned välja, kaarega polüjoon, suletud kontuurita joonis, kinnitus ja eksport, siltidega joonis muutmata.")
+            PlateLabels()
+            Console.WriteLine("PASS: sildita režiim — failinimi (pos/s/tk), üks detail aukudega, raam tekstiga ja leheraam välja, mitu detaili, nool ja lahtised jooned välja, kaarega polüjoon, suletud kontuurita joonis, kinnitus ja eksport, siltidega joonis muutmata, plaadi sildid (koostu vaated välja, painde jooned tippudes).")
         Finally
             Directory.Delete(folder, True)
         End Try
@@ -184,6 +185,23 @@ Friend Module UnlabelledRegression
     Private Function Pairs(ParamArray values As String()) As String
         Return String.Join(vbLf, values) & vbLf
     End Function
+    ' Koostejoonis + detailid (kasutaja 15.12.2026): koostu vaade ilma sildita jääb välja; detail = kontuur sildi "Pl. 5mm … / Antall: 2 stk"
+    ' kohal. Painde jooned (kiht Hidden (ISO)) lõpevad kontuuri tippudes, kontuur peab ikka sulguma; kogus 2 × 3 (failinimi "3tk").
+    Private Sub PlateLabels()
+        Dim input = Path.Combine(folder, "kronstein - 3tk.dxf")
+        Dim outline = LineXY(0, 10, 20, 10) & LineXY(20, 10, 30, 0) & LineXY(30, 0, 60, 0) & LineXY(60, 0, 60, 120) & LineXY(60, 120, 30, 120) & LineXY(30, 120, 20, 110) & LineXY(20, 110, 0, 110) & LineXY(0, 110, 0, 10)
+        Dim bends = Pairs("0", "LINE", "8", "Hidden (ISO)", "10", "20", "20", "10", "11", "20", "21", "110") & Pairs("0", "LINE", "8", "Hidden (ISO)", "10", "30", "20", "0", "11", "30", "21", "120")
+        Dim label = Pairs("0", "MTEXT", "8", "DIM", "10", "0", "20", "-8", "40", "3", "71", "1", "1", "Pl. 5mm AISI 316L\PAntall: 2 stk")
+        Dim view = RectXY(0, 300, 200, 360) & CircleXY(30, 330, 5)
+        File.WriteAllText(input, Doc(outline, bends, CircleXY(45, 60, 4), label, view))
+        Dim d As New DxfSorter.Drawing(input)
+        If d.Mode <> DxfSorter.DrawingMode.Unlabelled OrElse d.Parts.Count <> 1 Then Throw New Exception("Plaadi sildiga joonis: oodati 1 detail, leiti " & d.Parts.Count & " (" & String.Join("; ", d.Warnings) & ")")
+        Dim p = d.Parts(0)
+        If p.Thickness <> "5" OrElse p.Quantity <> 6 OrElse p.EntityCount <> 11 Then Throw New Exception($"Plaadi silt: paksus {p.Thickness}, kogus {p.Quantity}, objekte {p.EntityCount} (oodati 5, 6, 11)")
+        If p.IsReady Then Throw New Exception("Plaadi sildiga detail ootab kinnitust (kogus on korrutis).")
+        If Not p.Note.Contains("AISI 316L") Then Throw New Exception("Märkuses peab olema sildi tekst: " & p.Note)
+    End Sub
+
     Private Function LineXY(x0 As Double, y0 As Double, x1 As Double, y1 As Double) As String
         Return Pairs("0", "LINE", "8", "0", "10", N(x0), "20", N(y0), "11", N(x1), "21", N(y1))
     End Function

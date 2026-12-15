@@ -79,6 +79,18 @@ Module Program
                         If factor = 1.0F Then bendWindow.SavePressSceneChecks(args(1))
                         bendWindow.Close()
                     End Using
+                    ' PDF Painutusse: nupud peavad jääma nähtavaks ka madalama aknaga (kasutaja 14.12.2026: nupud kadusid alt).
+                    If args.Length = 5 Then
+                        Using importWindow As New ImportForm(Path.Combine(args(4), "laotus.pdf"), forBending:=True)
+                            If factor > 1 Then importWindow.Font = New Font(importWindow.Font.FontFamily, importWindow.Font.Size * factor)
+                            importWindow.Show()
+                            importWindow.Size = New Size(1100, 640)
+                            Application.DoEvents()
+                            Dim problem = importWindow.ButtonsVisibleProblem()
+                            If problem IsNot Nothing Then failures.Add((factor * 100).ToString("0") & " %: PDF Painutusse — " & problem)
+                            importWindow.Close()
+                        End Using
+                    End If
                     ' Päis: kolme tööülesande nupud peavad mahtuma ka suurema kirjaga.
                     Using mainWindow As New MainForm()
                         If factor > 1 Then mainWindow.Font = New Font(mainWindow.Font.FontFamily, mainWindow.Font.Size * factor)

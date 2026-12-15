@@ -16,7 +16,7 @@ Friend Class ImportForm
     Private image As GrayImage
     Private drawing As VectorDrawing
     Private ReadOnly canvas As New PreviewCanvas With {.Dock = DockStyle.Fill, .BackColor = Color.White}
-    Private ReadOnly summary As New Label With {.AutoSize = True, .MaximumSize = New Size(360, 0), .Margin = New Padding(0, 8, 0, 0)}
+    Private ReadOnly summary As New Label With {.AutoSize = True, .MaximumSize = New Size(360, 0), .Margin = New Padding(0, 6, 12, 0), .Anchor = AnchorStyles.Left}
     Private ReadOnly modeOutline As New RadioButton With {.Text = "Joonis: jooned on kontuurid", .AutoSize = True, .Checked = True}
     Private ReadOnly modeFilled As New RadioButton With {.Text = "Täidetud kujund: tume ala on materjal", .AutoSize = True}
     Private ReadOnly invert As New CheckBox With {.Text = "Hele on materjal (tume taust)", .AutoSize = True}
@@ -48,6 +48,19 @@ Friend Class ImportForm
         End Get
     End Property
 
+    ' Nutitest (--bend-smoke-test): kõik kolm nuppu peavad olema aknas nähtavad, ka olekuriba kohal ja suurema kirjaga.
+    Friend Function ButtonsVisibleProblem() As String
+        Dim strip = Controls.OfType(Of StatusStrip)().FirstOrDefault(Function(item) item.Visible)
+        Dim limit = ClientSize.Height - If(strip Is Nothing, 0, strip.Height)
+        For Each button In New Button() {previewButton, okButton, cancelImport}
+            Dim bounds = RectangleToClient(button.RectangleToScreen(button.ClientRectangle))
+            If Not button.Visible OrElse bounds.Top < 0 OrElse bounds.Bottom > limit OrElse bounds.Right > ClientSize.Width Then
+                Return "nupp '" & button.Text & "' ei ole aknas nähtav"
+            End If
+        Next
+        Return Nothing
+    End Function
+
     Public Sub New(file As String, Optional forBending As Boolean = False)
         sourcePath = file
         isPdf = Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
@@ -59,11 +72,14 @@ Friend Class ImportForm
         StartPosition = FormStartPosition.CenterParent
         Me.CancelButton = cancelImport
 
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 2, .Padding = New Padding(18)}
+        ' Nupud ja kokkuvõte on alumisel ribal väljaspool keritavat seadete veergu: väiksel ekraanil või suurema skaleerimisega
+        ' (PDF Painutusse lisab vaate ja pikkuse read) jäid need seadete alla peitu (kasutaja 14.12.2026, 1.12.23).
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 3, .Padding = New Padding(18)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 400))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 75))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Dim instruction = If(Me.forBending, "Vali PDF-i leht, määra mõõtkava ja märgi eelvaates lohistades vajalik vaade.",
             "Kontrolli eelvaates, et kontuurid on õiged, sea mõõtkava ja ava detailide eraldajas. Kontuur jookseb piki joone välisserva.")
         layout.Controls.Add(AppTheme.Header(If(Me.forBending, "PDF Painutusse", If(isPdf, "PDF → DXF", "Pilt → DXF")), instruction), 0, 0)
@@ -105,12 +121,20 @@ Friend Class ImportForm
         settings.Controls.Add(Row("Silumine (pikslit, sulgeb katkendid):", smoothing))
         settings.Controls.Add(Row("Lihtsustus (pikslit):", simplify))
         settings.Controls.Add(Row("Väikseim auk (mm²):", minHole))
-        Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .Margin = New Padding(0, 12, 0, 0)}
-        buttons.Controls.Add(previewButton) : buttons.Controls.Add(okButton) : buttons.Controls.Add(cancelImport)
-        settings.Controls.Add(buttons)
-        settings.Controls.Add(summary)
         layout.Controls.Add(settings, 0, 1)
         layout.Controls.Add(canvas, 1, 1)
+        Dim actionBar As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            .ColumnCount = 2, .RowCount = 1, .Margin = New Padding(0, 10, 0, 0)}
+        actionBar.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        actionBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
+            .Anchor = AnchorStyles.Right Or AnchorStyles.Top, .Margin = Padding.Empty}
+        buttons.Controls.Add(previewButton) : buttons.Controls.Add(okButton) : buttons.Controls.Add(cancelImport)
+        actionBar.Controls.Add(summary, 0, 0)
+        actionBar.Controls.Add(buttons, 1, 0)
+        AddHandler actionBar.Resize, Sub() summary.MaximumSize = New Size(Math.Max(200, actionBar.ClientSize.Width - buttons.PreferredSize.Width - 24), 0)
+        layout.Controls.Add(actionBar, 0, 2)
+        layout.SetColumnSpan(actionBar, 2)
         Controls.Add(layout)
         AppTheme.Apply(Me)
         canvas.BackColor = Color.White

@@ -1,4 +1,4 @@
-Imports System.Globalization
+﻿Imports System.Globalization
 Imports System.IO
 
 ' Sildita joonis (Drawing.Mode = Unlabelled): joonisel ei ole PART_NAME- ega positsioonimärkeid (üksik kliendijoonis, pildist või
@@ -45,7 +45,12 @@ Public Partial Class Drawing
             End If
         Next
         ReportSkipped()
-        Dim groups = GroupByEndpoints(geometry)
+        ' Plaadi siltidega joonisel ei sulge peidetud/painde/telje jooned kontuuri: nende otsad on sageli kontuuri tippudes (kolm joont ühes
+        ' punktis = haru) ja detail jäi leidmata. Need jooned lisatakse detailile hiljem tagasi (nagu varem, oma kihil).
+        Dim labelTexts = FindPlateLabels()
+        Dim auxiliary = If(labelTexts.Count > 0, geometry.Where(Function(e) e.Kind = "LINE" AndAlso AuxiliaryLinePattern.IsMatch(e.Layer & "|" & e.Value(6, ""))).ToList(), New List(Of Entity))
+        Dim outlineGeometry = If(auxiliary.Count > 0, geometry.Except(auxiliary).ToList(), geometry)
+        Dim groups = GroupByEndpoints(outlineGeometry)
         Dim boxes = GroupBoxes(groups)
         Dim cornerGrid As New PointGrid(boxes.Select(Function(b) New Point(b.MinX, b.MinY)).ToList())
         Dim linker As New LabelLinker(groups, boxes, cornerGrid, New List(Of Point), New List(Of List(Of Integer)))
@@ -86,6 +91,14 @@ Public Partial Class Drawing
             Return
         End If
         Dim meta = FileName
+        ' Plaadi sildid detailide all (kasutaja 15.12.2026, koostejoonis + detailid: "Pl. 5mm AISI 316L / Antall: 2 stk"): kui need on, on
+        ' detail ainult sildiga kontuur, vaated ja koost jäävad välja.
+        Dim plateLabels = MatchPlateLabels(labelTexts, outers, boxes)
+        If plateLabels.Count > 0 Then
+            Dim views = outers.Count - plateLabels.Count
+            outers = outers.Where(Function(i) plateLabels.ContainsKey(i)).ToList()
+            If views > 0 Then Warnings.Add(views.ToString(CultureInfo.InvariantCulture) & " kontuuri ilma plaadi sildita (koostu vaated) jäeti välja: detailid on plaadi sildiga kontuurid (" & outers.Count.ToString(CultureInfo.InvariantCulture) & ").")
+        End If
         Dim baseName = CleanName(meta.Name)
         Dim width = outers.Count.ToString(CultureInfo.InvariantCulture).Length
         Dim named As New HashSet(Of UnsupportedObject)
@@ -96,6 +109,15 @@ Public Partial Class Drawing
             p.Quantity = If(meta.Quantity.HasValue, meta.Quantity.Value, 1)
             p.Thickness = meta.Thickness
             p.Note = "silt puudub: nimi" & If(meta.Thickness IsNot Nothing, ", paksus", "") & If(meta.Quantity.HasValue, ", kogus", "") & " failinimest"
+            Dim label As PlateLabel = Nothing
+            If plateLabels.TryGetValue(c, label) Then
+                p.Thickness = label.Thickness
+                p.LabelX = label.Position.X : p.LabelY = label.Position.Y
+                ' Sildi kogus on ühe koostu kohta; failinime kogus (nt "Pos1 - 4tk") on koostude arv. Operaator kinnitab korrutise.
+                Dim perAssembly = If(label.Quantity.HasValue, label.Quantity.Value, 1)
+                p.Quantity = perAssembly * If(meta.Quantity.HasValue, meta.Quantity.Value, 1)
+                p.Note = "silt: " & label.Text & If(meta.Quantity.HasValue, " | kogus " & perAssembly.ToString(CultureInfo.InvariantCulture) & " × " & meta.Quantity.Value.ToString(CultureInfo.InvariantCulture) & " (failinimest) = " & p.Quantity.ToString(CultureInfo.InvariantCulture), "")
+            End If
             If baseName.Length + If(outers.Count = 1, 0, width + 1) > MaxPartNameLength Then p.Note &= " (failinimi lühendati " & MaxPartNameLength.ToString(CultureInfo.InvariantCulture) & " märgini, muuda vajadusel)"
             Dim memberGroups = linker.Members(c, MaxInsideUnlabelled)
             If memberGroups Is Nothing Then
@@ -105,6 +127,10 @@ Public Partial Class Drawing
             End If
             p.Bounds = boxes(c)
             For Each g In memberGroups.OrderBy(Function(m) m) : p.Geometry.AddRange(groups(g)) : Next
+            If auxiliary.Count > 0 Then
+                Dim b = p.Bounds, tolerance = 0.05 * UnitScale
+                p.Geometry.AddRange(auxiliary.Where(Function(e) e.Ends().All(Function(v) v.X >= b.MinX - tolerance AndAlso v.X <= b.MaxX + tolerance AndAlso v.Y >= b.MinY - tolerance AndAlso v.Y <= b.MaxY + tolerance)))
+            End If
             Dim inside = unsupported.Where(Function(u) u.Touches(p.Bounds)).ToList()
             If inside.Count > 0 Then
                 named.UnionWith(inside)
@@ -124,6 +150,78 @@ Public Partial Class Drawing
         If assigned < geometry.Count Then Warnings.Add($"{geometry.Count - assigned} geomeetriaobjekti jäi detailidega sidumata (lahtised jooned, mõõdud, raam).")
         Warnings.Add("Sildita joonis: leiti " & outers.Count.ToString(CultureInfo.InvariantCulture) & " väliskontuuri. Kontrolli eelvaates, sisesta paksus ja kogus ning kinnita detailid enne salvestamist.")
     End Sub
+
+    Private NotInheritable Class PlateLabel
+        Public Position As Point
+        Public Height As Double
+        Public Thickness As String
+        Public Quantity As Integer?
+        Public Text As String
+    End Class
+
+    ' "Pl. 5mm AISI 316L", "PL 3 mm S355", "PL-6 ...", "Plaat 4mm", "Plate 8 mm": paksus esimesel real.
+    Private Shared ReadOnly PlateLinePattern As New Text.RegularExpressions.Regex("^\s*(?:PL|PLT|PLATE|PLAAT|LEHT|SHEET|BLECH)\s*\.?\s*-?\s*(\d+(?:[.,]\d+)?)\s*(?:mm)?(?![\dx×*])", Text.RegularExpressions.RegexOptions.IgnoreCase Or Text.RegularExpressions.RegexOptions.CultureInvariant)
+    ' "Antall: 2 stk", "Arv: 4 tk", "Kogus 2", "Qty: 3 pcs", "Anzahl 2 Stk", "2 tk".
+    Private Shared ReadOnly LabelQuantityPattern As New Text.RegularExpressions.Regex("(?:\b(?:ANTALL|ANTAL|ARV|ARVULT|KOGUS|QTY|QUANTITY|ANZAHL|MÄÄRÄ|KPL)\b\s*[:=.]?\s*(\d+))|(?:\b(\d+)\s*(?:STK|TK|PCS|KPL|ST)\b)", Text.RegularExpressions.RegexOptions.IgnoreCase Or Text.RegularExpressions.RegexOptions.CultureInvariant)
+
+    ' Peidetud, katkend-, telje- ja painde jooned (kiht või joonetüüp): "Hidden (ISO)", HIDDEN, DASHED, CENTER, Bend, painde, skjult (no).
+    Private Shared ReadOnly AuxiliaryLinePattern As New Text.RegularExpressions.Regex("HIDDEN|HIDN|DASH|CENTER|CENTRE|PHANTOM|BEND|PAINDE|PEIDETUD|SKJULT|BIEGE", Text.RegularExpressions.RegexOptions.IgnoreCase Or Text.RegularExpressions.RegexOptions.CultureInvariant)
+
+    ' Plaadi sildid joonisel (mudeliruumi TEXT/MTEXT, esimene rida "Pl. 5mm …", kogus järgmistel ridadel).
+    Private Function FindPlateLabels() As List(Of PlateLabel)
+        Dim labels As New List(Of PlateLabel)
+        For Each e In entities.Where(Function(x) {"TEXT", "MTEXT"}.Contains(x.Kind) AndAlso Not x.InPaperSpace)
+            Dim text = EntityText(e)
+            Dim lines = text.Split({vbLf, vbCr}, StringSplitOptions.RemoveEmptyEntries).Select(Function(l) l.Trim()).Where(Function(l) l <> "").ToList()
+            If lines.Count = 0 Then Continue For
+            Dim m = PlateLinePattern.Match(lines(0))
+            If Not m.Success Then Continue For
+            Dim thickness As Decimal
+            If Not Decimal.TryParse(m.Groups(1).Value.Replace(","c, "."c), NumberStyles.Number, CultureInfo.InvariantCulture, thickness) OrElse thickness <= 0 OrElse thickness > 200 Then Continue For
+            Dim position = LabelPoint(e)
+            If Not Double.IsFinite(position.X) Then Continue For
+            Dim height As Double
+            If Not Double.TryParse(e.Value(40, "0"), NumberStyles.Float, CultureInfo.InvariantCulture, height) OrElse height <= 0 Then height = 2.5 * UnitScale
+            Dim label As New PlateLabel With {.Position = position, .Height = height, .Thickness = thickness.ToString("0.############################", CultureInfo.InvariantCulture), .Text = String.Join(" / ", lines)}
+            For Each line In lines.Skip(1).Concat({lines(0).Substring(m.Index + m.Length)})
+                Dim q = LabelQuantityPattern.Match(line)
+                If Not q.Success Then Continue For
+                Dim value = Integer.Parse(If(q.Groups(1).Success, q.Groups(1).Value, q.Groups(2).Value), CultureInfo.InvariantCulture)
+                If value > 0 AndAlso value < 100000 Then label.Quantity = value : Exit For
+            Next
+            ' Ainult kogusega silt; mõõtudega rida ("PL-6 734x1234", tükitabel) ei ole detaili all olev silt.
+            If Not label.Quantity.HasValue OrElse System.Text.RegularExpressions.Regex.IsMatch(lines(0), "\d\s*[x×*]\s*\d") Then Continue For
+            labels.Add(label)
+        Next
+        Return labels
+    End Function
+
+    ' Seob plaadi sildid kontuuridega: kontuur on sildi kohal (sildi ülaserv kontuuri all kuni 12 tekstikõrgust), silt jääb kontuuri
+    ' laiusesse; lähim paar enne. Iga silt ja kontuur ainult üks kord. Tulemus: kontuur -> silt (tühi, kui silte pole).
+    Private Function MatchPlateLabels(labels As List(Of PlateLabel), outers As List(Of Integer), boxes As List(Of Box)) As Dictionary(Of Integer, PlateLabel)
+        Dim result As New Dictionary(Of Integer, PlateLabel)
+        If labels.Count = 0 Then Return result
+        Dim pairs As New List(Of (Outer As Integer, Label As PlateLabel, Gap As Double))
+        For Each label In labels
+            For Each i In outers
+                Dim b = boxes(i)
+                Dim gap = b.MinY - label.Position.Y
+                If gap < -label.Height OrElse gap > 12 * label.Height Then Continue For
+                Dim width = b.MaxX - b.MinX
+                If label.Position.X < b.MinX - Math.Max(width, 10 * label.Height) OrElse label.Position.X > b.MaxX Then Continue For
+                pairs.Add((i, label, gap))
+            Next
+        Next
+        Dim usedLabels As New HashSet(Of PlateLabel)
+        For Each pair In pairs.OrderBy(Function(p) p.Gap)
+            If result.ContainsKey(pair.Outer) OrElse usedLabels.Contains(pair.Label) Then Continue For
+            result(pair.Outer) = pair.Label
+            usedLabels.Add(pair.Label)
+        Next
+        Dim lonely = labels.Count - usedLabels.Count
+        If lonely > 0 Then Warnings.Add(lonely.ToString(CultureInfo.InvariantCulture) & " plaadi silti jäi kontuurita (kontuur peab olema sildi kohal): " & String.Join("; ", labels.Where(Function(l) Not usedLabels.Contains(l)).Select(Function(l) l.Text)) & ".")
+        Return result
+    End Function
 
     ' Ristkülikukujuline kontuur: ainult sirged (LINE või bulge'ita LWPOLYLINE) ja lõikude kogupikkus võrdub kasti ümbermõõduga (2 %).
     Private Shared Function IsRectangleOutline(group As List(Of Entity), box As Box) As Boolean

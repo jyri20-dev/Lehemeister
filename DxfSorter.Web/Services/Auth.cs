@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -24,6 +24,8 @@ public static class Auth
         public long last_login { get; set; }
         /// <summary>Kontol on parool (administraator alati; tavakasutaja logib kohtvõrgust sisse ainult nimega).</summary>
         public bool password { get; set; }
+        /// <summary>Ainult sellele kasutajale peidetud tööülesanded (lisaks kõigile peidetutele).</summary>
+        public List<string> hidden { get; set; } = new();
         public bool IsAdmin => role == "admin";
         public bool HasEmail => email?.Contains('@') == true;
         public string Shown => string.IsNullOrWhiteSpace(name) ? email : name;
@@ -261,6 +263,9 @@ public static class Auth
     public static async Task SetActiveAsync(string email, bool active) => await PostAsync("user_update", new { email, active });
 
     public static async Task DeleteUserAsync(string email) => await PostAsync("user_delete", new { email });
+
+    /// <summary>Kasutaja kaupa peidetud tööülesanded (kehtib ka Windowsi programmis).</summary>
+    public static async Task SetUserHiddenAsync(string email, IEnumerable<string> hidden) => await PostAsync("user_features", new { email, hidden = hidden.ToList() });
 
     public static async Task<Settings> SettingsAsync()
     {

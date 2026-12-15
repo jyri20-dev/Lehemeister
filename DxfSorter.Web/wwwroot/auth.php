@@ -144,7 +144,8 @@ function set_session_cookie(string $value, int $expires): void
 function public_user(array $user): array
 {
     return ['email' => $user['email'], 'name' => $user['name'] ?? '', 'role' => $user['role'] ?? 'user', 'active' => (bool)($user['active'] ?? true),
-        'created' => $user['created'] ?? 0, 'last_login' => $user['last_login'] ?? 0, 'password' => (string)($user['hash'] ?? '') !== ''];
+        'created' => $user['created'] ?? 0, 'last_login' => $user['last_login'] ?? 0, 'password' => (string)($user['hash'] ?? '') !== '',
+        'hidden' => own_hidden($user)];
 }
 
 function load_users(string $dir): array
@@ -199,6 +200,21 @@ function hidden_features(array $settings): array
 {
     $hidden = $settings['hidden'] ?? [];
     return is_array($hidden) ? array_values(array_intersect(FEATURES, $hidden)) : [];
+}
+
+/** Kasutaja enda peidetud tööülesanded (admin valib kasutaja kaupa; kasutaja soov 15.12.2026, ka Windowsi programm). */
+function own_hidden(array $user): array
+{
+    $hidden = $user['hidden'] ?? [];
+    return is_array($hidden) ? array_values(array_intersect(FEATURES, array_map('strval', $hidden))) : [];
+}
+
+/** Kasutajale peidetud = kõigile peidetud + tema enda omad. */
+function effective_hidden(?array $user, array $settings): array
+{
+    $hidden = hidden_features($settings);
+    if ($user !== null) $hidden = array_values(array_unique(array_merge($hidden, own_hidden($user))));
+    return array_values(array_intersect(FEATURES, $hidden));
 }
 
 function mail_configured(array $settings): bool
@@ -443,7 +459,7 @@ function handle_auth(string $action, string $data): void
         case 'auth_state':
             $user = current_user($dir);
             reply(200, ['ok' => true, 'setup_needed' => count(load_users($dir)) === 0, 'setup_allowed' => $local, 'user' => $user === null ? null : public_user($user),
-                'mail' => mail_configured($settings), 'hidden' => hidden_features($settings)]);
+                'mail' => mail_configured($settings), 'hidden' => effective_hidden($user, $settings), 'hidden_all' => hidden_features($settings)]);
 
         case 'setup':
             require_post_header();
@@ -606,6 +622,22 @@ function handle_auth(string $action, string $data): void
             save_users($dir, $users);
             reply(200, ['ok' => true, 'user' => public_user(end($users))]);
 
+        case 'user_features':
+            require_post_header();
+            require_admin($dir);
+            $body = json_body();
+            $email = clean_key($body['email'] ?? '');
+            $hidden = is_array($body['hidden'] ?? null) ? array_values(array_intersect(FEATURES, array_map('strval', $body['hidden']))) : [];
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            $index = find_user($users, $email);
+            if ($index === null) fail(404, 'Sellist kasutajat ei ole.');
+            $all = array_unique(array_merge(hidden_features($settings), $hidden));
+            if (count(array_intersect(FEATURES, $all)) === count(FEATURES)) fail(400, 'Vähemalt üks tööülesanne peab kasutajale jääma.');
+            $users[$index]['hidden'] = $hidden;
+            save_users($dir, $users);
+            reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
+
         case 'invite_delete':
             require_post_header();
             require_admin($dir);
@@ -714,7 +746,8 @@ function handle_auth(string $action, string $data): void
                 if (!is_array($user) || clean_key((string)($user['email'] ?? '')) === '') fail(400, 'Vigane kasutaja varukoopias.');
                 $clean[] = ['email' => clean_key((string)$user['email']), 'name' => clean_name((string)($user['name'] ?? '')),
                     'role' => ($user['role'] ?? 'user') === 'admin' ? 'admin' : 'user', 'active' => (bool)($user['active'] ?? true),
-                    'hash' => (string)($user['hash'] ?? ''), 'created' => (int)($user['created'] ?? time()), 'last_login' => (int)($user['last_login'] ?? 0)];
+                    'hash' => (string)($user['hash'] ?? ''), 'created' => (int)($user['created'] ?? time()), 'last_login' => (int)($user['last_login'] ?? 0),
+                    'hidden' => own_hidden($user)];
             }
             $admins = array_filter($clean, fn($u) => $u['role'] === 'admin' && $u['active'] && $u['hash'] !== '');
             if (count($admins) === 0) fail(400, 'Varukoopias ei ole parooliga administraatorit.');

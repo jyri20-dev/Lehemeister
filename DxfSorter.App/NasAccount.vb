@@ -1,0 +1,443 @@
+﻿Imports System.Drawing
+Imports System.IO
+Imports System.Net
+Imports System.Net.Http
+Imports System.Text
+Imports System.Text.Json
+Imports System.Text.Json.Nodes
+Imports System.Threading.Tasks
+Imports System.Windows.Forms
+
+''' <summary>
+''' Windowsi programm NAS-i kasutajatega (kasutaja soov 15.12.2026): sisselogimine sama kontoga mis veebis (tavakasutaja kohtvõrgust nimega,
+''' administraator parooliga) ja NAS-i administraatori valitud nähtavad tööülesanded (sort = Eralda detailid, laser = Laserile,
+''' clean = Puhasta joonis, bend = Painutus). Seanss jäetakse kasutaja kausta meelde. Kui NAS ei vasta, kehtivad viimati teada
+''' olnud õigused (esimesel korral kõik).
+''' </summary>
+Friend Module NasAccount
+    Public Const DefaultAddress As String = "http://192.168.1.31/lehemeister/"
+    Private Const CookieName As String = "lehemeister_session"
+    Public ReadOnly Features As (Key As String, Name As String)() = {("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("bend", "Painutus")}
+
+    Private ReadOnly cookies As New CookieContainer()
+    Private client As HttpClient
+
+    ''' <summary>NAS nõuab sisselogimist (pakett on paigaldatud ja vastab).</summary>
+    Public Property Required As Boolean
+    Public Property Online As Boolean
+    Public Property UserName As String = ""
+    Public Property UserKey As String = ""
+    Public Property IsAdmin As Boolean
+    Public Property Hidden As New HashSet(Of String)(StringComparer.Ordinal)
+    Public Property StatusText As String = ""
+
+    Public Function Visible(feature As String) As Boolean
+        Return Not Hidden.Contains(feature)
+    End Function
+
+    Private ReadOnly Property Folder As String
+        Get
+            Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter")
+        End Get
+    End Property
+
+    Private ReadOnly Property StateFile As String
+        Get
+            Return Path.Combine(Folder, "nas-konto.json")
+        End Get
+    End Property
+
+    ''' <summary>NAS-i aadress: %LOCALAPPDATA%\DxfSorter\nas-aadress.txt (esimene rida), muidu ettevõtte NAS.</summary>
+    Public ReadOnly Property Address As String
+        Get
+            Try
+                Dim file = Path.Combine(Folder, "nas-aadress.txt")
+                If IO.File.Exists(file) Then
+                    Dim text = IO.File.ReadAllLines(file).FirstOrDefault()?.Trim()
+                    If Not String.IsNullOrEmpty(text) Then Return If(text.EndsWith("/"), text, text & "/")
+                End If
+            Catch ex As IOException
+            End Try
+            Return DefaultAddress
+        End Get
+    End Property
+
+    Private Function Http() As HttpClient
+        If client Is Nothing Then
+            Dim handler As New HttpClientHandler With {.CookieContainer = cookies, .UseCookies = True}
+            client = New HttpClient(handler) With {.BaseAddress = New Uri(Address), .Timeout = TimeSpan.FromSeconds(6)}
+            client.DefaultRequestHeaders.Add("X-Lehemeister", "1")
+        End If
+        Return client
+    End Function
+
+    ' ---- Salvestatud olek ----
+
+    Private Class SavedState
+        Public Property Login As String = ""
+        Public Property Token As String = ""
+        Public Property Name As String = ""
+        Public Property Admin As Boolean
+        Public Property Hidden As List(Of String) = New List(Of String)()
+        Public Property Required As Boolean
+    End Class
+
+    Private Function LoadState() As SavedState
+        Try
+            If File.Exists(StateFile) Then Return If(JsonSerializer.Deserialize(Of SavedState)(File.ReadAllText(StateFile)), New SavedState())
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is JsonException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+        Return New SavedState()
+    End Function
+
+    Private Sub SaveState(login As String)
+        Try
+            Directory.CreateDirectory(Folder)
+            Dim token = cookies.GetCookies(New Uri(Address))(CookieName)?.Value
+            Dim state As New SavedState With {.Login = login, .Token = If(token, ""), .Name = UserName, .Admin = IsAdmin,
+                .Hidden = Hidden.ToList(), .Required = Required}
+            File.WriteAllText(StateFile, JsonSerializer.Serialize(state))
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+    End Sub
+
+    ' ---- NAS-i päringud ----
+
+    Public Class NasException
+        Inherits Exception
+        Public ReadOnly Property Status As Integer
+        Public Sub New(message As String, status As Integer)
+            MyBase.New(message)
+            Me.Status = status
+        End Sub
+    End Class
+
+    Private Async Function SendAsync(action As String, Optional body As Object = Nothing, Optional post As Boolean = False) As Task(Of JsonNode)
+        Dim response As HttpResponseMessage
+        If post Then
+            Dim content = New StringContent(JsonSerializer.Serialize(If(body, New Object())), Encoding.UTF8, "application/json")
+            response = Await Http().PostAsync("api.php?a=" & action, content)
+        Else
+            response = Await Http().GetAsync("api.php?a=" & action)
+        End If
+        Using response
+            Dim text = Await response.Content.ReadAsStringAsync()
+            Dim reply As JsonNode = Nothing
+            Try
+                reply = JsonNode.Parse(text)
+            Catch ex As JsonException
+            End Try
+            If reply IsNot Nothing AndAlso IsTrue(reply("ok")) Then Return reply
+            Dim message = reply?("error")?.GetValue(Of String)()
+            Throw New NasException(If(message, "NAS vastas " & CInt(response.StatusCode).ToString() & "."), CInt(response.StatusCode))
+        End Using
+    End Function
+
+    Private Sub ApplyUser(state As JsonNode)
+        Dim user = state("user")
+        UserName = If(user?("name")?.GetValue(Of String)(), "")
+        UserKey = If(user?("email")?.GetValue(Of String)(), "")
+        If UserName = "" Then UserName = UserKey
+        IsAdmin = user?("role")?.GetValue(Of String)() = "admin"
+        Hidden = New HashSet(Of String)(Strings(state("hidden")), StringComparer.Ordinal)
+    End Sub
+
+    Private Function IsTrue(node As JsonNode) As Boolean
+        Return node IsNot Nothing AndAlso node.GetValueKind() = JsonValueKind.True
+    End Function
+
+    Private Function Strings(node As JsonNode) As IEnumerable(Of String)
+        Dim array = TryCast(node, JsonArray)
+        If array Is Nothing Then Return Enumerable.Empty(Of String)()
+        Return array.Select(Function(item) item?.GetValue(Of String)()).Where(Function(item) item IsNot Nothing).ToList()
+    End Function
+
+    ''' <summary>
+    ''' Käivitamisel: NAS-i olek, salvestatud seanss või nimi, vajadusel sisselogimise aken. False = kasutaja sulges akna
+    ''' (NAS nõuab sisselogimist), programm suletakse.
+    ''' </summary>
+    Public Async Function StartAsync(owner As IWin32Window) As Task(Of Boolean)
+        Dim saved = LoadState()
+        Try
+            Dim ping = Await SendAsync("ping")
+            Online = True
+            Required = IsTrue(ping("auth"))
+            If Not Required Then
+                Hidden.Clear()
+                StatusText = ""
+                Return True
+            End If
+            If saved.Token <> "" Then cookies.Add(New Uri(Address), New Cookie(CookieName, saved.Token, New Uri(Address).AbsolutePath))
+            Dim state = Await SendAsync("auth_state")
+            If state("user") IsNot Nothing Then
+                ApplyUser(state)
+                SaveState(saved.Login)
+                StatusText = ""
+                Return True
+            End If
+            ' Tavakasutaja: viimati kasutatud nimega ilma aknata (parooliga konto vajab akent).
+            If saved.Login <> "" AndAlso Not saved.Admin Then
+                Try
+                    Await LoginAsync(saved.Login, "")
+                    Return True
+                Catch ex As NasException
+                End Try
+            End If
+            Return ShowLogin(owner, saved.Login)
+        Catch ex As Exception When TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is NasException
+            ' NAS ei vasta: viimati teada olnud kasutaja ja õigused.
+            Online = False
+            Required = saved.Required
+            UserName = saved.Name
+            IsAdmin = False
+            Hidden = New HashSet(Of String)(saved.Hidden, StringComparer.Ordinal)
+            StatusText = If(saved.Required, "NAS ei vasta: kasutan viimaseid õigusi (" & If(saved.Name = "", "kasutaja teadmata", saved.Name) & ").", "")
+            Diagnostics.EventInfo("NAS-i kasutaja", "NAS ei vastanud: " & ex.Message)
+            Return True
+        End Try
+    End Function
+
+    Public Async Function LoginAsync(login As String, password As String) As Task
+        Dim reply = Await SendAsync("login", New With {.email = login, .password = password}, post:=True)
+        Dim state = Await SendAsync("auth_state")
+        ApplyUser(state)
+        SaveState(login)
+        StatusText = ""
+        Diagnostics.EventInfo("NAS-i kasutaja", "Sisse logitud: " & UserName & If(IsAdmin, " (administraator)", ""))
+    End Function
+
+    Public Async Function LogoutAsync() As Task
+        Try
+            Await SendAsync("logout", post:=True)
+        Catch ex As Exception When TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is NasException
+        End Try
+        For Each cookie As Cookie In cookies.GetCookies(New Uri(Address))
+            cookie.Expired = True
+        Next
+        UserName = "" : UserKey = "" : IsAdmin = False
+        SaveState("")
+    End Function
+
+    Public Function ShowLogin(owner As IWin32Window, Optional login As String = "") As Boolean
+        Using dialog As New NasLoginForm(login)
+            Return dialog.ShowDialog(owner) = DialogResult.OK
+        End Using
+    End Function
+
+    ' ---- Administraator ----
+
+    Public Class UserRow
+        Public Property Key As String
+        Public Property Name As String
+        Public Property Admin As Boolean
+        Public Property Active As Boolean
+        Public Property Hidden As HashSet(Of String)
+    End Class
+
+    Public Async Function UsersAsync() As Task(Of List(Of UserRow))
+        Dim reply = Await SendAsync("users")
+        Dim rows As New List(Of UserRow)
+        For Each user In If(TryCast(reply("users"), JsonArray), New JsonArray())
+            Dim key = user("email")?.GetValue(Of String)()
+            If key Is Nothing Then Continue For
+            Dim name = user("name")?.GetValue(Of String)()
+            rows.Add(New UserRow With {.Key = key, .Name = If(String.IsNullOrWhiteSpace(name), key, name), .Admin = user("role")?.GetValue(Of String)() = "admin",
+                .Active = user("active") Is Nothing OrElse IsTrue(user("active")), .Hidden = New HashSet(Of String)(Strings(user("hidden")), StringComparer.Ordinal)})
+        Next
+        Return rows
+    End Function
+
+    Public Async Function HiddenForAllAsync() As Task(Of HashSet(Of String))
+        Dim reply = Await SendAsync("settings")
+        Return New HashSet(Of String)(Strings(reply("hidden")), StringComparer.Ordinal)
+    End Function
+
+    Public Async Function SaveHiddenForAllAsync(hidden As IEnumerable(Of String)) As Task
+        Await SendAsync("settings_save", New With {.hidden = hidden.ToList()}, post:=True)
+    End Function
+
+    Public Async Function SaveUserHiddenAsync(key As String, hidden As IEnumerable(Of String)) As Task
+        Await SendAsync("user_features", New With {.email = key, .hidden = hidden.ToList()}, post:=True)
+    End Function
+
+    ''' <summary>Oma õigused uuesti (pärast administraatori muudatust).</summary>
+    Public Async Function RefreshAsync() As Task
+        Dim state = Await SendAsync("auth_state")
+        If state("user") IsNot Nothing Then ApplyUser(state)
+        SaveState(LoadState().Login)
+    End Function
+End Module
+
+''' <summary>Sisselogimine NAS-i kontoga: nimi (tavakasutaja kohtvõrgust ilma paroolita) või administraatori e-post ja parool.</summary>
+Friend Class NasLoginForm
+    Inherits Form
+    Private ReadOnly loginBox As New TextBox With {.Width = 280}
+    Private ReadOnly passwordBox As New TextBox With {.Width = 280, .UseSystemPasswordChar = True, .PlaceholderText = "administraatoril (ja parooliga kontol)"}
+    Private ReadOnly message As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .ForeColor = Color.FromArgb(153, 35, 44)}
+    Private ReadOnly okButton As New Button With {.Text = "Logi sisse", .AutoSize = True, .Tag = "primary"}
+    Private ReadOnly closeButton As New Button With {.Text = "Sulge programm", .AutoSize = True}
+
+    Public Sub New(login As String)
+        AppTheme.Initialize(Me)
+        Text = "Lehemeister – logi sisse"
+        FormBorderStyle = FormBorderStyle.FixedDialog
+        MaximizeBox = False : MinimizeBox = False
+        StartPosition = FormStartPosition.CenterParent
+        AutoSize = True : AutoSizeMode = AutoSizeMode.GrowAndShrink
+        Dim layout As New TableLayoutPanel With {.AutoSize = True, .ColumnCount = 2, .Padding = New Padding(18), .Dock = DockStyle.Fill}
+        Dim title As New Label With {.Text = "Logi sisse oma Lehemeistri kontoga (sama mis NAS-i veebis).", .AutoSize = True, .MaximumSize = New Size(420, 0),
+            .Margin = New Padding(0, 0, 0, 10)}
+        layout.Controls.Add(title, 0, 0) : layout.SetColumnSpan(title, 2)
+        layout.Controls.Add(New Label With {.Text = "Nimi", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 1)
+        layout.Controls.Add(loginBox, 1, 1)
+        layout.Controls.Add(New Label With {.Text = "Parool", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 2)
+        layout.Controls.Add(passwordBox, 1, 2)
+        layout.Controls.Add(message, 0, 3) : layout.SetColumnSpan(message, 2)
+        Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.RightToLeft, .Dock = DockStyle.Fill, .Margin = New Padding(0, 10, 0, 0)}
+        buttons.Controls.Add(okButton) : buttons.Controls.Add(closeButton)
+        layout.Controls.Add(buttons, 0, 4) : layout.SetColumnSpan(buttons, 2)
+        Controls.Add(layout)
+        AcceptButton = okButton
+        CancelButton = closeButton
+        loginBox.Text = login
+        AppTheme.Apply(Me)
+        AddHandler okButton.Click, Async Sub() Await TryLoginAsync()
+        AddHandler closeButton.Click, Sub() DialogResult = DialogResult.Cancel
+        AddHandler Shown, Sub() If loginBox.Text = "" Then loginBox.Focus() Else passwordBox.Focus()
+    End Sub
+
+    Private Async Function TryLoginAsync() As Task
+        If loginBox.Text.Trim() = "" Then
+            message.Text = "Sisesta nimi."
+            Return
+        End If
+        okButton.Enabled = False
+        message.Text = ""
+        Try
+            Await NasAccount.LoginAsync(loginBox.Text.Trim(), passwordBox.Text)
+            DialogResult = DialogResult.OK
+        Catch ex As NasAccount.NasException
+            message.Text = ex.Message
+        Catch ex As Exception When TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
+            message.Text = "NAS ei vasta (" & NasAccount.Address & "). Kontrolli võrku."
+        Finally
+            okButton.Enabled = True
+        End Try
+    End Function
+End Class
+
+''' <summary>Administraatori aken: mis tööülesandeid iga kasutaja näeb (veebis ja Windowsi programmis).</summary>
+Friend Class NasUsersForm
+    Inherits Form
+    Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .AllowUserToAddRows = False, .AllowUserToDeleteRows = False, .RowHeadersVisible = False,
+        .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, .SelectionMode = DataGridViewSelectionMode.CellSelect}
+    Private ReadOnly allBoxes As New Dictionary(Of String, CheckBox)
+    Private ReadOnly message As New Label With {.AutoSize = True, .MaximumSize = New Size(900, 0)}
+    Private ReadOnly saveButton As New Button With {.Text = "Salvesta", .AutoSize = True, .Tag = "primary"}
+    Private ReadOnly closeButton As New Button With {.Text = "Sulge", .AutoSize = True}
+    Private users As New List(Of NasAccount.UserRow)
+
+    Public Sub New()
+        AppTheme.Initialize(Me)
+        Text = "Kasutajad ja nähtavad tööülesanded"
+        Size = New Size(900, 560) : MinimumSize = New Size(700, 400)
+        StartPosition = FormStartPosition.CenterParent
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 5, .Padding = New Padding(18)}
+        layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        layout.Controls.Add(New Label With {.Text = "Linnuke = kasutaja näeb seda tööülesannet (Windowsi programmis ja NAS-i veebis). Muudatus kehtib kasutaja järgmisel avamisel.",
+            .AutoSize = True, .MaximumSize = New Size(860, 0), .Margin = New Padding(0, 0, 0, 8)}, 0, 0)
+        Dim all As New FlowLayoutPanel With {.AutoSize = True, .Dock = DockStyle.Fill, .Margin = New Padding(0, 0, 0, 8)}
+        all.Controls.Add(New Label With {.Text = "Kõigile nähtav:", .AutoSize = True, .Margin = New Padding(0, 6, 8, 0)})
+        For Each feature In NasAccount.Features
+            Dim box As New CheckBox With {.Text = feature.Name, .AutoSize = True, .Checked = True}
+            allBoxes(feature.Key) = box
+            all.Controls.Add(box)
+            AddHandler box.CheckedChanged, Sub() UpdateColumns()
+        Next
+        layout.Controls.Add(all, 0, 1)
+        grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Nimi", .HeaderText = "Kasutaja", .ReadOnly = True, .FillWeight = 160})
+        grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "Roll", .HeaderText = "Roll", .ReadOnly = True, .FillWeight = 90})
+        For Each feature In NasAccount.Features
+            grid.Columns.Add(New DataGridViewCheckBoxColumn With {.Name = feature.Key, .HeaderText = feature.Name, .FillWeight = 80})
+        Next
+        layout.Controls.Add(grid, 0, 2)
+        layout.Controls.Add(message, 0, 3)
+        Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.RightToLeft, .Dock = DockStyle.Fill}
+        buttons.Controls.Add(closeButton) : buttons.Controls.Add(saveButton)
+        layout.Controls.Add(buttons, 0, 4)
+        Controls.Add(layout)
+        CancelButton = closeButton
+        AppTheme.Apply(Me)
+        AddHandler closeButton.Click, Sub() Close()
+        AddHandler saveButton.Click, Async Sub() Await SaveAsync()
+        AddHandler Shown, Async Sub() Await LoadAsync()
+    End Sub
+
+    Private Sub UpdateColumns()
+        ' Kõigile peidetud tööülesannet ei saa kasutaja kaupa näidata.
+        For Each feature In NasAccount.Features
+            grid.Columns(feature.Key).ReadOnly = Not allBoxes(feature.Key).Checked
+            grid.Columns(feature.Key).DefaultCellStyle.BackColor = If(allBoxes(feature.Key).Checked, grid.DefaultCellStyle.BackColor, Color.Gainsboro)
+        Next
+    End Sub
+
+    Private Async Function LoadAsync() As Task
+        saveButton.Enabled = False
+        message.Text = "Laadin NAS-ist…"
+        Try
+            users = Await NasAccount.UsersAsync()
+            Dim hiddenForAll = Await NasAccount.HiddenForAllAsync()
+            For Each feature In NasAccount.Features
+                allBoxes(feature.Key).Checked = Not hiddenForAll.Contains(feature.Key)
+            Next
+            grid.Rows.Clear()
+            For Each user In users
+                Dim values As New List(Of Object) From {user.Name, If(user.Admin, "Administraator", "Kasutaja") & If(user.Active, "", " (väljas)")}
+                For Each feature In NasAccount.Features
+                    values.Add(Not user.Hidden.Contains(feature.Key))
+                Next
+                grid.Rows.Add(values.ToArray())
+            Next
+            UpdateColumns()
+            message.Text = users.Count.ToString() & " kasutajat. Uusi kasutajaid lisatakse NAS-i veebis (Haldus → Kasutajad)."
+            saveButton.Enabled = True
+        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
+            message.Text = "Kasutajaid ei saanud laadida: " & ex.Message
+        End Try
+    End Function
+
+    Private Async Function SaveAsync() As Task
+        grid.EndEdit()
+        If NasAccount.Features.All(Function(f) Not allBoxes(f.Key).Checked) Then
+            message.Text = "Vähemalt üks tööülesanne peab kasutajatele jääma."
+            Return
+        End If
+        saveButton.Enabled = False
+        Dim problems As New List(Of String)
+        Try
+            Await NasAccount.SaveHiddenForAllAsync(NasAccount.Features.Where(Function(f) Not allBoxes(f.Key).Checked).Select(Function(f) f.Key))
+            For i = 0 To users.Count - 1
+                Dim row = grid.Rows(i)
+                Dim hidden = NasAccount.Features.Where(Function(f) allBoxes(f.Key).Checked AndAlso Not CBool(row.Cells(f.Key).Value)).Select(Function(f) f.Key).ToList()
+                If hidden.Count = users(i).Hidden.Count AndAlso hidden.All(Function(h) users(i).Hidden.Contains(h)) Then Continue For
+                Try
+                    Await NasAccount.SaveUserHiddenAsync(users(i).Key, hidden)
+                Catch ex As NasAccount.NasException
+                    problems.Add(users(i).Name & ": " & ex.Message)
+                End Try
+            Next
+            Await NasAccount.RefreshAsync()
+            Await LoadAsync()
+            message.Text = If(problems.Count = 0, "Salvestatud. Kasutajad näevad muudatust järgmisel avamisel.", String.Join(Environment.NewLine, problems))
+        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
+            message.Text = "Salvestamine ebaõnnestus: " & ex.Message
+        Finally
+            saveButton.Enabled = True
+        End Try
+    End Function
+End Class

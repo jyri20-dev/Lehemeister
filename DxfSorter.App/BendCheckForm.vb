@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Globalization
 Imports System.IO
 Imports System.Windows.Forms
@@ -468,6 +468,7 @@ Partial Friend Class BendCheckForm
         Controls.Add(helpStrip)
         MainMenuStrip = helpStrip
         AppTheme.Apply(Me)
+        FileDrop.Enable(Me, DrawingExtensions, AddressOf OpenDrawingFiles)
         machineLabel.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
         simLabel.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
         summaryVerdict.Font = New Font("Segoe UI", 10, FontStyle.Bold)
@@ -807,6 +808,7 @@ Partial Friend Class BendCheckForm
         summaryReason.Text = status.Detail
         summaryReason.Visible = status.Detail.Length > 0
         alternativeButton.Visible = status.State = BendCheckState.Alternative AndAlso availableAlternative IsNot Nothing
+        ScheduleAutoCheck(status)
         Select Case status.State
             Case BendCheckState.Passed
                 summaryVerdict.ForeColor = Color.FromArgb(23, 91, 65)
@@ -1178,6 +1180,7 @@ Partial Friend Class BendCheckForm
     Friend Sub RecalculateNow()
         If Disposing OrElse IsDisposed Then Return
         recalcTimer.Stop()
+        ResetAutoCheck()
         current = Nothing
         stepShop = Nothing
         trayPattern = Nothing
@@ -1647,27 +1650,35 @@ Partial Friend Class BendCheckForm
         Using dialog As New OpenFileDialog With {.Title = "Ava joonis või vali koos DXF ja PDF", .Multiselect = True,
             .Filter = "Joonised (*.step;*.stp;*.dxf;*.dwg;*.pdf)|*.step;*.stp;*.dxf;*.dwg;*.pdf|STEP-mudel (*.step;*.stp)|*.step;*.stp|DXF/DWG-joonis (*.dxf;*.dwg)|*.dxf;*.dwg|PDF-joonis (*.pdf)|*.pdf"}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-            If Not ConfirmDiscard("Kas asendan praeguse detaili valitud joonisega?") Then Return
-            Try
-                If Not Path.GetExtension(dialog.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase) Then Cursor = Cursors.WaitCursor
-                If dialog.FileNames.Length = 1 Then
-                    ImportDrawing(dialog.FileName)
-                Else
-                    Dim dxf = dialog.FileNames.FirstOrDefault(Function(file) Path.GetExtension(file).Equals(".dxf", StringComparison.OrdinalIgnoreCase))
-                    Dim pdf = dialog.FileNames.FirstOrDefault(Function(file) Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-                    If dialog.FileNames.Length <> 2 OrElse dxf Is Nothing OrElse pdf Is Nothing Then Throw New InvalidDataException("Vali üks joonis või koos üks DXF-laotus ja üks PDF-paindejoonis.")
-                    OpenPairedTray(dxf, pdf)
-                End If
-            Catch ex As InvalidDataException
-                ' Kasutajale selgitus, logisse sama tekst koos failiga, et tagasilükatud joonist saaks hiljem uurida.
-                Diagnostics.EventInfo("Painde kontroll: joonist ei avatud", ex.Message, dialog.FileName, "rejected_input")
-                MessageBox.Show(Me, ex.Message, "Ava joonis", MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Catch ex As Exception
-                Diagnostics.ShowError(Me, "Joonise avamine", ex, dialog.FileName)
-            Finally
-                Cursor = Cursors.Default
-            End Try
+            OpenDrawingFiles(dialog.FileNames)
         End Using
+    End Sub
+
+    Friend Shared ReadOnly DrawingExtensions As String() = {".step", ".stp", ".dxf", ".dwg", ".pdf"}
+
+    ' Valitud või aknasse lohistatud joonis(ed): üks joonis või koos DXF-laotus ja PDF (lohistamine nagu veebis, kasutaja 15.12.2026).
+    Private Sub OpenDrawingFiles(names As String())
+        If names Is Nothing OrElse names.Length = 0 Then Return
+        If Not ConfirmDiscard("Kas asendan praeguse detaili valitud joonisega?") Then Return
+        Try
+            If Not Path.GetExtension(names(0)).Equals(".pdf", StringComparison.OrdinalIgnoreCase) Then Cursor = Cursors.WaitCursor
+            If names.Length = 1 Then
+                ImportDrawing(names(0))
+            Else
+                Dim dxf = names.FirstOrDefault(Function(file) Path.GetExtension(file).Equals(".dxf", StringComparison.OrdinalIgnoreCase))
+                Dim pdf = names.FirstOrDefault(Function(file) Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                If names.Length <> 2 OrElse dxf Is Nothing OrElse pdf Is Nothing Then Throw New InvalidDataException("Vali üks joonis või koos üks DXF-laotus ja üks PDF-paindejoonis.")
+                OpenPairedTray(dxf, pdf)
+            End If
+        Catch ex As InvalidDataException
+            ' Kasutajale selgitus, logisse sama tekst koos failiga, et tagasilükatud joonist saaks hiljem uurida.
+            Diagnostics.EventInfo("Painde kontroll: joonist ei avatud", ex.Message, names(0), "rejected_input")
+            MessageBox.Show(Me, ex.Message, "Ava joonis", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Catch ex As Exception
+            Diagnostics.ShowError(Me, "Joonise avamine", ex, names(0))
+        Finally
+            Cursor = Cursors.Default
+        End Try
     End Sub
 
     Private Sub ImportDrawing(fileName As String)
@@ -1926,6 +1937,7 @@ Partial Friend Class BendCheckForm
 
     Friend Function RunSmokeChecks(stepFile As String, Optional plateFile As String = Nothing, Optional pdfSamples As String = Nothing) As String
         smokeRunning = True
+        AutoSuggestTools = False
         Dim problems As New List(Of String)
         If bystronic Is Nothing Then LoadData()
         CloseStep()

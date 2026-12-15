@@ -31,7 +31,6 @@ Public Class LaserPrepPanel
 
     Public Sub New()
         Dock = DockStyle.Fill
-        AllowDrop = True
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6, .Padding = New Padding(20)}
         ' Üks veerg akna laiuses: pikk tekst ei tohi veergu laiemaks venitada (muidu nupud jäävad aknast välja).
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
@@ -132,14 +131,8 @@ Public Class LaserPrepPanel
                                                      If dialog.ShowDialog(Me) = DialogResult.OK Then destination.Text = dialog.SelectedPath
                                                  End Using
                                              End Sub
-        AddHandler DragEnter, Sub(sender, e)
-                                  If e.Data IsNot Nothing AndAlso e.Data.GetDataPresent(DataFormats.FileDrop) Then e.Effect = DragDropEffects.Copy
-                                  End Sub
-        AddHandler DragDrop, Sub(sender, e)
-                                 Dim dropped = TryCast(e.Data?.GetData(DataFormats.FileDrop), String())
-                                 If dropped Is Nothing Then Return
-                                 AddInputs(dropped.SelectMany(Function(item) If(Directory.Exists(item), DrawingsIn(item), {item})))
-                             End Sub
+        ' Lohistamine kogu vahelehele (ka tabelile), failid ja kaustad.
+        FileDrop.Enable(Me, {".dxf", ".dwg"}, Sub(dropped) AddInputs(dropped.SelectMany(Function(item) If(Directory.Exists(item), DrawingsIn(item), {item}))), folders:=True)
         AddHandler grid.SelectionChanged, Sub() ShowSelection()
         AddHandler runButton.Click, Async Sub()
                                         Try

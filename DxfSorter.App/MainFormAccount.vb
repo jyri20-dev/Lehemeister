@@ -1,0 +1,88 @@
+﻿Imports System.Threading.Tasks
+Imports System.Windows.Forms
+
+' NAS-i kasutaja põhiaknas (kasutaja soov 15.12.2026): programm on seotud NAS-i kasutajaga ja näitab ainult tööülesandeid,
+' mida NAS-i administraator sellele kasutajale lubab. Administraator muudab seda ka siit (Kasutajad ja nähtavus…).
+Partial Public Class MainForm
+    Private ReadOnly accountButton As New Button With {.Text = "Kasutaja", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
+        .AccessibleName = "NAS-i kasutaja"}
+    Private accountMenu As ContextMenuStrip
+
+    ''' <summary>Käivitamisel enne uuenduste kontrolli. False = NAS nõuab sisselogimist ja kasutaja sulges akna.</summary>
+    Friend Async Function StartAccountAsync() As Task(Of Boolean)
+        AddHandler accountButton.Click, Sub() ShowAccountMenu()
+        Dim ok = Await NasAccount.StartAsync(Me)
+        If Not ok Then
+            Close()
+            Return False
+        End If
+        ApplyAccess()
+        Return True
+    End Function
+
+    Private Sub ApplyAccess()
+        Dim sort = NasAccount.Visible("sort"), laser = NasAccount.Visible("laser"), clean = NasAccount.Visible("clean"), bend = NasAccount.Visible("bend")
+        If Not (sort OrElse laser OrElse clean OrElse bend) Then sort = True
+        If extractorTaskButton IsNot Nothing Then extractorTaskButton.Visible = sort
+        cleanerButton.Visible = laser OrElse clean
+        cleanerButton.Text = If(laser AndAlso Not clean, "Laserile", "Jooniste puhastaja")
+        bendButton.Visible = bend
+        cleanerView?.ShowTabs(laser, clean)
+        accountButton.Visible = NasAccount.Required
+        accountButton.Text = "👤 " & If(NasAccount.UserName = "", "Logi sisse", NasAccount.UserName) & If(NasAccount.Online, "", " (NAS ei vasta)")
+        tips.SetToolTip(accountButton, If(NasAccount.StatusText <> "", NasAccount.StatusText, "NAS-i kasutaja" & If(NasAccount.IsAdmin, " (administraator)", "")))
+        ' Praegune vaade peidetud: esimene lubatud.
+        Dim showingExtractor = extractorView IsNot Nothing AndAlso extractorView.Visible
+        Dim showingCleaner = cleanerView IsNot Nothing AndAlso cleanerView.Visible
+        Dim showingBend = bendView IsNot Nothing AndAlso bendView.Visible
+        If (showingExtractor AndAlso Not sort) OrElse (showingCleaner AndAlso Not (laser OrElse clean)) OrElse (showingBend AndAlso Not bend) Then
+            If sort Then
+                ShowExtractorView()
+            ElseIf bend Then
+                ShowBendView()
+            Else
+                ShowCleanerView()
+            End If
+        End If
+        If cleanerView IsNot Nothing Then cleanerView.ShowTabs(laser, clean)
+    End Sub
+
+    Private Sub ShowAccountMenu()
+        accountMenu?.Dispose()
+        accountMenu = New ContextMenuStrip()
+        Dim who = accountMenu.Items.Add(If(NasAccount.UserName = "", "Pole sisse logitud", NasAccount.UserName & If(NasAccount.IsAdmin, " · administraator", "")))
+        who.Enabled = False
+        If Not NasAccount.Online Then accountMenu.Items.Add("NAS ei vasta – kasutan viimaseid õigusi").Enabled = False
+        accountMenu.Items.Add(New ToolStripSeparator())
+        If NasAccount.IsAdmin AndAlso NasAccount.Online Then
+            AddHandler accountMenu.Items.Add("Kasutajad ja nähtavad tööülesanded…").Click,
+                Sub()
+                    Using window As New NasUsersForm()
+                        window.ShowDialog(Me)
+                    End Using
+                    ApplyAccess()
+                End Sub
+        End If
+        AddHandler accountMenu.Items.Add("Vaheta kasutajat…").Click, Async Sub() Await SwitchUserAsync()
+        AddHandler accountMenu.Items.Add("Uuenda õigusi NAS-ist").Click,
+            Async Sub()
+                Try
+                    Await NasAccount.RefreshAsync()
+                Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is Net.Http.HttpRequestException OrElse TypeOf ex Is TaskCanceledException
+                    MessageBox.Show(Me, "NAS ei vastanud: " & ex.Message, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                End Try
+                ApplyAccess()
+            End Sub
+        accountMenu.Show(accountButton, New System.Drawing.Point(0, accountButton.Height))
+    End Sub
+
+    Private Async Function SwitchUserAsync() As Task
+        If busy Then Return
+        Await NasAccount.LogoutAsync()
+        If Not NasAccount.ShowLogin(Me) Then
+            Close()
+            Return
+        End If
+        ApplyAccess()
+    End Function
+End Class

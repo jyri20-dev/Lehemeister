@@ -362,7 +362,7 @@
                     <button class="button" @onclick="Suggest">Soovita tööriistad…</button>
                     @if (IsProfile && profile?.Status?.State == BendCheckState.Blocked)
                     {
-                        <button class="button" @onclick="FindAlternative">Leia teine tööriistapaar</button>
+                        <button class="button" @onclick="() => FindAlternative()">Leia teine tööriistapaar</button>
                     }
                 </div>
             }
@@ -580,7 +580,24 @@
             <div class="result-text">
                 <div class="big">@FooterTitle()</div>
                 <div class="@FooterClass()">@FooterState()</div>
-                @{ var footerLines = FooterLines().ToList(); }
+                @* Kasutaja 15.12.2026: miks painutada ei saa – põhjused kohe otsuse all, ja millega saaks (leitakse ise). *@
+                @{ var allLines = FooterLines().ToList(); var footerLines = allLines.Where(l => !l.StartsWith("✖")).ToList(); }
+                @foreach (var reason in allLines.Where(l => l.StartsWith("✖")).Distinct().Where(l => !FooterState().Contains(l.TrimStart('✖', ' '))))
+                {
+                    <div class="reason">@reason</div>
+                }
+                @if (alternative != null)
+                {
+                    <div class="suggest">
+                        ✔ Saab painutada paariga <b>@alternative.Die.Name.Trim() + @alternative.Punch.Name.Trim()</b>
+                        @(alternativeComplete ? " (ka simulatsioon läbitud)" : " (pingi piirid sobivad)")
+                        <button class="button primary" @onclick="ApplyAlternative" disabled="@busy">Kasuta seda paari</button>
+                    </div>
+                }
+                else if (alternativeNote != "")
+                {
+                    <div class="muted">@alternativeNote</div>
+                }
                 @if (footerLines.Count > 0)
                 {
                     <div class="muted">@footerLines[0]</div>
@@ -731,7 +748,7 @@
     }
 
     /// <summary>Pink blokeerib: proovi teisi paare (BendAdvisor.AlternativeSetups), esimene sobiv pakutakse (BendCheckForm.CheckProduction).</summary>
-    private async Task FindAlternative()
+    private async Task FindAlternative(bool quiet = false)
     {
         alternative = null;
         suggestions = null;
@@ -745,7 +762,8 @@
             var maxLength = BendRules.Active?.EffectiveLengthLimit(selected.Machine);
             if (maxLength.HasValue && partWidth > maxLength.Value)
             {
-                messages.Add("Painde pikkus ületab pingi piiri: teine tööriistapaar seda ei muuda.");
+                alternativeNote = "Painde pikkus ületab pingi piiri: teine tööriistapaar seda ei muuda.";
+                if (!quiet) messages.Add(alternativeNote);
                 return;
             }
             foreach (var candidate in BendAdvisor.AlternativeSetups(Data, selected))
@@ -757,7 +775,8 @@
                 alternativeComplete = check.SimState == SimulationState.Feasible;
                 return;
             }
-            messages.Add("Teist sobivat tööriistapaari ei leitud.");
+            alternativeNote = "Ükski selle pingi tööriistapaar ei sobi: muuda materjali, paksust, pinki või detaili.";
+            if (!quiet) messages.Add("Teist sobivat tööriistapaari ei leitud.");
         }
         finally
         {
@@ -943,6 +962,15 @@
     }
 
     private async Task RecomputeProfile()
+    {
+        alternative = null;
+        alternativeSearched = false;
+        alternativeNote = "";
+        await RecomputeProfileCore();
+        await AutoSuggest();
+    }
+
+    private async Task RecomputeProfileCore()
     {
         if (!IsProfile) return;
         profile = ProfileWork.Compute(rows, innerMode, totalText, partWidth, Setup(), machine, stepRolled, StepVarying);
@@ -1353,7 +1381,9 @@
             {
                 inputMode = "step";
                 view = "flat";
+                alternativeSearched = false;
                 ComputeStepGeneral();
+                await AutoSuggest();
                 await JS.InvokeVoidAsync("lm.setMesh", "view3d", null);
                 return;
             }
@@ -1974,9 +2004,31 @@
 
     private async Task Recompute()
     {
+        await RecomputeCore();
+        await AutoSuggest();
+    }
+
+    private bool alternativeSearched;
+    private string alternativeNote = "";
+
+    /// <summary>Painutus blokeeritud: otsi ise paar, millega saab (nagu „Kontrolli“), et kasutaja ei peaks seda eraldi küsima.</summary>
+    private async Task AutoSuggest()
+    {
+        if (busy || alternativeSearched || alternative != null || !FooterState().StartsWith("✖")) return;
+        alternativeSearched = true;
+        if (IsProfile && profile?.Status?.State == BendCheckState.Blocked) await FindAlternative(quiet: true);
+        else if (inputMode is "drawing" or "step") await FindModelAlternative(quiet: true);
+        StateHasChanged();
+    }
+
+    private async Task RecomputeCore()
+    {
+        alternative = null;
+        alternativeSearched = false;
+        alternativeNote = "";
         if (IsProfile)
         {
-            await RecomputeProfile();
+            await RecomputeProfileCore();
             return;
         }
         if (inputMode == "step")
@@ -2200,7 +2252,7 @@
 
     /// <summary>Joonis/STEP blokeeritud: teised paarid (BendAdvisor.AlternativeSetups) tegelike painete vastu nagu Windowsi CheckAlternative:
     /// iga paine ProbeBend + CheckMachine, siis töökoja lahtilaotus (ShopPattern.CanBend) ja joonisel ka märgete kontroll.</summary>
-    private async Task FindModelAlternative()
+    private async Task FindModelAlternative(bool quiet = false)
     {
         alternative = null;
         var model = inputMode == "step" ? stepModel : result?.Model;
@@ -2210,7 +2262,8 @@
         var maxLength = BendRules.Active?.EffectiveLengthLimit(selected.Machine);
         if (maxLength.HasValue && bends.Count > 0 && bends.Max(b => b.WorkingSpan) > maxLength.Value)
         {
-            messages.Add("Painde pikkus ületab pingi piiri: teine tööriistapaar seda ei muuda.");
+            alternativeNote = "Painde pikkus ületab pingi piiri: teine tööriistapaar seda ei muuda.";
+            if (!quiet) messages.Add(alternativeNote);
             return;
         }
         busy = true;
@@ -2244,7 +2297,8 @@
                 {
                 }
             }
-            messages.Add("Teist sobivat tööriistapaari ei leitud.");
+            alternativeNote = "Ükski selle pingi tööriistapaar ei sobi: muuda materjali, paksust, pinki või detaili.";
+            if (!quiet) messages.Add("Teist sobivat tööriistapaari ei leitud.");
         }
         finally
         {

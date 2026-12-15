@@ -1,4 +1,4 @@
-@* Konto (iga kasutaja: parooli muutmine, väljalogimine) ja administraatorile kasutajad: kutse e-postiga, parooli link,
+﻿@* Konto (iga kasutaja: parooli muutmine, väljalogimine) ja administraatorile kasutajad: kutse e-postiga, parooli link,
    roll, välja lülitamine, kustutamine, kirjade saatmise (SMTP) seaded ja ligipääs väljastpoolt kohtvõrku. *@
 @inject IJSRuntime JS
 
@@ -124,7 +124,7 @@
                 }
                 <div class="table-wrap">
                     <table class="grid">
-                        <thead><tr><th>Nimi</th><th>E-post</th><th>Roll</th><th>Olek</th><th>Viimati sees</th><th></th></tr></thead>
+                        <thead><tr><th>Nimi</th><th>E-post</th><th>Roll</th><th>Olek</th><th>Viimati sees</th><th>Näeb (veeb ja Windows)</th><th></th></tr></thead>
                         <tbody>
                             @foreach (var user in users)
                             {
@@ -135,6 +135,17 @@
                                     <td>@(user.IsAdmin ? "Administraator" : user.password ? "Kasutaja (parooliga)" : "Kasutaja")</td>
                                     <td>@(user.active ? "aktiivne" : "välja lülitatud")</td>
                                     <td>@user.LastLogin</td>
+                                    <td>
+                                        @foreach (var feature in Auth.Features)
+                                        {
+                                            var key = feature.Key;
+                                            var forAll = settings?.hidden?.Contains(key) == true;
+                                            <label class="check" title="@(forAll ? "Peidetud kõigile (Seaded → Nähtavad tööülesanded)" : "")">
+                                                <input type="checkbox" checked="@(!forAll && !user.hidden.Contains(key))" disabled="@(busy || forAll)"
+                                                       @onchange="e => ToggleUserFeature(user, key, e.Value is true)" /> @feature.Name
+                                            </label>
+                                        }
+                                    </td>
                                     <td>
                                         <div class="buttons">
                                             @if (user.HasEmail)
@@ -345,6 +356,14 @@
     {
         if (!await JS.InvokeAsync<bool>("confirm", "Kustutan kasutaja " + user.Shown + "? Teda saab hiljem uuesti kutsuda.")) return;
         await Act(() => Auth.DeleteUserAsync(user.email), user.email + " kustutati.");
+    }
+
+    private Task ToggleUserFeature(Auth.UserInfo user, string key, bool visible)
+    {
+        var hidden = user.hidden.Where(h => h != key).ToList();
+        if (!visible) hidden.Add(key);
+        var name = Auth.Features.First(f => f.Key == key).Name;
+        return Act(() => Auth.SetUserHiddenAsync(user.email, hidden), user.Shown + ": " + name + (visible ? " nähtav." : " peidetud.") + " Kehtib pärast lehe uuesti laadimist / Windowsi programmi taaskäivitust.");
     }
 
     private void ToggleFeature(string key, bool visible)

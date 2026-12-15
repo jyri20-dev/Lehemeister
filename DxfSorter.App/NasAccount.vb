@@ -75,6 +75,8 @@ Friend Module NasAccount
 
     Private Class SavedState
         Public Property Login As String = ""
+        ''' <summary>E-post + nimi sisselogimisel sisestatud nimi (1.12.46).</summary>
+        Public Property Person As String = ""
         Public Property Token As String = ""
         Public Property Name As String = ""
         Public Property Admin As Boolean
@@ -90,11 +92,11 @@ Friend Module NasAccount
         Return New SavedState()
     End Function
 
-    Private Sub SaveState(login As String)
+    Private Sub SaveState(login As String, Optional person As String = Nothing)
         Try
             Directory.CreateDirectory(Folder)
             Dim token = cookies.GetCookies(New Uri(Address))(CookieName)?.Value
-            Dim state As New SavedState With {.Login = login, .Token = If(token, ""), .Name = UserName, .Admin = IsAdmin,
+            Dim state As New SavedState With {.Login = login, .Person = If(person, If(login = "", "", LoadState().Person)), .Token = If(token, ""), .Name = UserName, .Admin = IsAdmin,
                 .Hidden = Hidden.ToList(), .Required = Required}
             File.WriteAllText(StateFile, JsonSerializer.Serialize(state))
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
@@ -215,12 +217,12 @@ Friend Module NasAccount
             ' Tavakasutaja: viimati kasutatud nimega ilma aknata (parooliga konto vajab akent).
             If saved.Login <> "" AndAlso Not saved.Admin Then
                 Try
-                    Await LoginAsync(saved.Login, "")
+                    Await LoginAsync(saved.Login, "", saved.Person)
                     Return True
                 Catch ex As NasException
                 End Try
             End If
-            Return ShowLogin(owner, saved.Login)
+            Return ShowLogin(owner, saved.Login, saved.Person)
         Catch ex As Exception When TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is NasException
             ' NAS ei vasta: viimati teada olnud kasutaja ja õigused.
             Online = False
@@ -234,11 +236,12 @@ Friend Module NasAccount
         End Try
     End Function
 
-    Public Async Function LoginAsync(login As String, password As String) As Task
-        Dim reply = Await SendAsync("login", New With {.email = login, .password = password}, post:=True)
+    ''' <summary>person = nimi e-posti kõrval (tavakasutaja: e-post + nimi, parooli pole); administraator: e-post + parool.</summary>
+    Public Async Function LoginAsync(login As String, password As String, Optional person As String = "") As Task
+        Dim reply = Await SendAsync("login", New With {.email = login, .password = password, .name = If(password = "", person, "")}, post:=True)
         Dim state = Await SendAsync("auth_state")
         ApplyUser(state)
-        SaveState(login)
+        SaveState(login, If(password = "", person, ""))
         StatusText = ""
         Diagnostics.EventInfo("NAS-i kasutaja", "Sisse logitud: " & UserName & If(IsAdmin, " (administraator)", ""))
     End Function
@@ -255,8 +258,8 @@ Friend Module NasAccount
         SaveState("")
     End Function
 
-    Public Function ShowLogin(owner As IWin32Window, Optional login As String = "") As Boolean
-        Using dialog As New NasLoginForm(login)
+    Public Function ShowLogin(owner As IWin32Window, Optional login As String = "", Optional person As String = "") As Boolean
+        Using dialog As New NasLoginForm(login, person)
             Return dialog.ShowDialog(owner) = DialogResult.OK
         End Using
     End Function
@@ -305,64 +308,111 @@ Friend Module NasAccount
     End Function
 End Module
 
-''' <summary>Sisselogimine NAS-i kontoga: nimi (tavakasutaja kohtvõrgust ilma paroolita) või administraatori e-post ja parool.</summary>
+''' <summary>
+''' Sisselogimine (kasutaja soov 15.12.2026): esmalt e-post, selle all nimi; nupud Sulge programm ja Logi sisse.
+''' Üleval paremal väike „Admin“: administraatori sisselogimine e-posti ja parooliga (kontrollitakse, et konto on administraator).
+''' </summary>
 Friend Class NasLoginForm
     Inherits Form
-    Private ReadOnly loginBox As New TextBox With {.Width = 280}
-    Private ReadOnly passwordBox As New TextBox With {.Width = 280, .UseSystemPasswordChar = True, .PlaceholderText = "administraatoril (ja parooliga kontol)"}
-    Private ReadOnly message As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .ForeColor = Color.FromArgb(153, 35, 44)}
+    Private ReadOnly title As New Label With {.AutoSize = True, .MaximumSize = New Size(400, 0), .Font = New Font(SystemFonts.MessageBoxFont.FontFamily, 11.0F, FontStyle.Bold)}
+    Private ReadOnly hint As New Label With {.AutoSize = True, .MaximumSize = New Size(440, 0), .Margin = New Padding(0, 4, 0, 10)}
+    Private ReadOnly adminLink As New LinkLabel With {.Text = "Admin", .AutoSize = True, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
+    Private ReadOnly emailBox As New TextBox With {.Width = 300}
+    Private ReadOnly secondLabel As New Label With {.AutoSize = True, .Anchor = AnchorStyles.Left}
+    Private ReadOnly nameBox As New TextBox With {.Width = 300}
+    Private ReadOnly passwordBox As New TextBox With {.Width = 300, .UseSystemPasswordChar = True, .Visible = False}
+    Private ReadOnly message As New Label With {.AutoSize = True, .MaximumSize = New Size(440, 0), .ForeColor = Color.FromArgb(153, 35, 44)}
+    Private ReadOnly registerLink As New LinkLabel With {.Text = "Pole kontot? Taotle", .AutoSize = True, .Margin = New Padding(0, 6, 0, 0)}
     Private ReadOnly okButton As New Button With {.Text = "Logi sisse", .AutoSize = True, .Tag = "primary"}
     Private ReadOnly closeButton As New Button With {.Text = "Sulge programm", .AutoSize = True}
-    Private ReadOnly registerButton As New Button With {.Text = "Pole kontot? Taotle…", .AutoSize = True}
+    Private adminMode As Boolean
 
-    Public Sub New(login As String)
+    Public Sub New(login As String, person As String)
         AppTheme.Initialize(Me)
         Text = "Lehemeister – logi sisse"
         FormBorderStyle = FormBorderStyle.FixedDialog
         MaximizeBox = False : MinimizeBox = False
         StartPosition = FormStartPosition.CenterParent
         AutoSize = True : AutoSizeMode = AutoSizeMode.GrowAndShrink
-        Dim layout As New TableLayoutPanel With {.AutoSize = True, .ColumnCount = 2, .Padding = New Padding(18), .Dock = DockStyle.Fill}
-        Dim title As New Label With {.Text = "Logi sisse oma Lehemeistri kontoga (sama mis NAS-i veebis).", .AutoSize = True, .MaximumSize = New Size(420, 0),
-            .Margin = New Padding(0, 0, 0, 10)}
-        layout.Controls.Add(title, 0, 0) : layout.SetColumnSpan(title, 2)
-        layout.Controls.Add(New Label With {.Text = "Nimi", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 1)
-        layout.Controls.Add(loginBox, 1, 1)
-        layout.Controls.Add(New Label With {.Text = "Parool", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 2)
-        layout.Controls.Add(passwordBox, 1, 2)
-        layout.Controls.Add(message, 0, 3) : layout.SetColumnSpan(message, 2)
+        Dim layout As New TableLayoutPanel With {.AutoSize = True, .ColumnCount = 2, .Padding = New Padding(18, 12, 18, 18), .Dock = DockStyle.Fill}
+        Dim top As New TableLayoutPanel With {.AutoSize = True, .ColumnCount = 2, .Dock = DockStyle.Fill, .Margin = New Padding(0)}
+        top.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        top.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        top.Controls.Add(title, 0, 0) : top.Controls.Add(adminLink, 1, 0)
+        layout.Controls.Add(top, 0, 0) : layout.SetColumnSpan(top, 2)
+        layout.Controls.Add(hint, 0, 1) : layout.SetColumnSpan(hint, 2)
+        layout.Controls.Add(New Label With {.Text = "E-post", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 2)
+        layout.Controls.Add(emailBox, 1, 2)
+        layout.Controls.Add(secondLabel, 0, 3)
+        Dim second As New Panel With {.AutoSize = True, .Margin = New Padding(3)}
+        second.Controls.Add(nameBox) : second.Controls.Add(passwordBox)
+        layout.Controls.Add(second, 1, 3)
+        layout.Controls.Add(registerLink, 1, 4)
+        layout.Controls.Add(message, 0, 5) : layout.SetColumnSpan(message, 2)
         Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.RightToLeft, .Dock = DockStyle.Fill, .Margin = New Padding(0, 10, 0, 0)}
-        buttons.Controls.Add(okButton) : buttons.Controls.Add(closeButton) : buttons.Controls.Add(registerButton)
-        layout.Controls.Add(buttons, 0, 4) : layout.SetColumnSpan(buttons, 2)
+        buttons.Controls.Add(okButton) : buttons.Controls.Add(closeButton)
+        layout.Controls.Add(buttons, 0, 6) : layout.SetColumnSpan(buttons, 2)
         Controls.Add(layout)
         AcceptButton = okButton
         CancelButton = closeButton
-        loginBox.Text = login
+        If login.Contains("@"c) Then emailBox.Text = login
+        nameBox.Text = If(person <> "", person, If(login.Contains("@"c), "", login))
         AppTheme.Apply(Me)
+        SetMode(False)
         AddHandler okButton.Click, Async Sub() Await TryLoginAsync()
         AddHandler closeButton.Click, Sub() DialogResult = DialogResult.Cancel
-        AddHandler registerButton.Click, Sub()
-                                             Using dialog As New NasRegisterForm()
-                                                 If dialog.ShowDialog(Me) = DialogResult.OK Then
-                                                     loginBox.Text = dialog.RequestedName
-                                                     message.ForeColor = Color.FromArgb(30, 110, 50)
-                                                     message.Text = dialog.Result
-                                                 End If
-                                             End Using
-                                         End Sub
-        AddHandler Shown, Sub() If loginBox.Text = "" Then loginBox.Focus() Else passwordBox.Focus()
+        AddHandler adminLink.LinkClicked, Sub() SetMode(Not adminMode)
+        AddHandler registerLink.LinkClicked, Sub()
+                                                  Using dialog As New NasRegisterForm()
+                                                      If dialog.ShowDialog(Me) = DialogResult.OK Then
+                                                          nameBox.Text = dialog.RequestedName
+                                                          message.ForeColor = Color.FromArgb(30, 110, 50)
+                                                          message.Text = dialog.Result
+                                                      End If
+                                                  End Using
+                                              End Sub
+        AddHandler Shown, Sub() If emailBox.Text = "" Then emailBox.Focus() Else If adminMode Then passwordBox.Focus() Else nameBox.Focus()
+    End Sub
+
+    Private Sub SetMode(admin As Boolean)
+        adminMode = admin
+        title.Text = If(admin, "Administraator", "Logi sisse")
+        hint.Text = If(admin, "Administraatori sisselogimine: e-post ja parool.",
+                       "Sisesta oma e-post ja selle alla oma nimi (nagu kutses või konto kinnituses).")
+        adminLink.Text = If(admin, "← Tavakasutaja", "Admin")
+        secondLabel.Text = If(admin, "Parool", "Nimi")
+        nameBox.Visible = Not admin
+        passwordBox.Visible = admin
+        registerLink.Visible = Not admin
+        message.Text = ""
+        If admin Then passwordBox.Focus() Else nameBox.Focus()
     End Sub
 
     Private Async Function TryLoginAsync() As Task
-        If loginBox.Text.Trim() = "" Then
-            message.Text = "Sisesta nimi."
-            Return
-        End If
-        okButton.Enabled = False
+        Dim email = emailBox.Text.Trim()
         message.ForeColor = Color.FromArgb(153, 35, 44)
+        ' Vana paroolita konto ilma e-postita (ainult nimi): e-posti lahter tühi, nimi täidetud.
+        Dim nameOnly = Not adminMode AndAlso email = "" AndAlso nameBox.Text.Trim() <> ""
+        If Not nameOnly AndAlso Not email.Contains("@"c) Then message.Text = "Sisesta e-posti aadress." : emailBox.Focus() : Return
+        If adminMode AndAlso passwordBox.Text = "" Then message.Text = "Sisesta parool." : passwordBox.Focus() : Return
+        If Not adminMode AndAlso nameBox.Text.Trim() = "" Then message.Text = "Sisesta oma nimi." : nameBox.Focus() : Return
+        okButton.Enabled = False
         message.Text = ""
         Try
-            Await NasAccount.LoginAsync(loginBox.Text.Trim(), passwordBox.Text)
+            If adminMode Then
+                Await NasAccount.LoginAsync(email, passwordBox.Text)
+                If Not NasAccount.IsAdmin Then
+                    Await NasAccount.LogoutAsync()
+                    message.Text = "See konto ei ole administraator. Tavakasutaja logib sisse e-posti ja nimega (vajuta ← Tavakasutaja)."
+                    Return
+                End If
+            Else
+                If nameOnly Then
+                    Await NasAccount.LoginAsync(nameBox.Text.Trim(), "")
+                Else
+                    Await NasAccount.LoginAsync(email, "", nameBox.Text.Trim())
+                End If
+            End If
             DialogResult = DialogResult.OK
         Catch ex As NasAccount.NasException
             message.Text = ex.Message
@@ -373,7 +423,6 @@ Friend Class NasLoginForm
         End Try
     End Function
 End Class
-
 ''' <summary>Administraatori aken: mis tööülesandeid iga kasutaja näeb (veebis ja Windowsi programmis).</summary>
 Friend Class NasUsersForm
     Inherits Form

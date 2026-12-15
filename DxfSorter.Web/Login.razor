@@ -100,9 +100,10 @@
             }
             else
             {
-                <form @onsubmit="SignIn">
-                    <label class="field"><span>Nimi</span><input @bind="email" @bind:event="oninput" autocomplete="username" /></label>
-                    <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="current-password" placeholder="ainult parooliga kontol" /></label>
+                @* Tavakasutaja (kasutaja soov 15.12.2026): esmalt e-post, selle all nimi (kutse/kinnituse järgi), parooli pole. *@
+                <form @onsubmit="SignInByName">
+                    <label class="field"><span>E-post</span><input @bind="email" @bind:event="oninput" autocomplete="username" /></label>
+                    <label class="field"><span>Nimi</span><input @bind="name" @bind:event="oninput" autocomplete="name" /></label>
                     <div class="buttons">
                         <button class="button primary" type="submit" disabled="@busy">Logi sisse</button>
                         @if (Auth.RegisterAllowed)
@@ -190,6 +191,18 @@
     {
         await Auth.LoginAsync(email.Trim(), password);
         password = "";
+        await OnDone.InvokeAsync();
+    });
+
+    private Task SignInByName() => Run(async () =>
+    {
+        var mail = email.Trim();
+        var person = name.Trim();
+        if (person == "") { error = "Sisesta oma nimi."; return; }
+        // Vana konto ilma e-postita: e-post tühi, ainult nimi.
+        if (mail == "") await Auth.LoginAsync(person, "");
+        else if (!mail.Contains('@')) { error = "Sisesta e-posti aadress."; return; }
+        else await Auth.LoginAsync(mail, "", person);
         await OnDone.InvokeAsync();
     });
 

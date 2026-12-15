@@ -155,6 +155,16 @@ div.protocol { overflow: auto; }
 .sketch-svg { width: 100%; height: 100%; background: #fff; cursor: crosshair; user-select: none; }
 .sim-caption { position: absolute; left: 16px; top: 10px; font-weight: 600; color: var(--navy); }
 textarea.paste { width: 100%; font-family: Consolas, monospace; font-size: 13px; margin-top: 6px; }
+.summary.result-bar { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.result-bar .result-text { flex: 1 1 420px; min-width: 0; }
+.result-bar .result-actions { flex: 0 1 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.result-bar details.more summary { cursor: pointer; color: var(--accent, #006070); margin-top: 4px; }
+/* Lohistamise ala: kogu ala on failivalija (klõps avab, faili võib peale lohistada). */
+.drop-zone { position: relative; display: block; margin-top: 10px; padding: 14px 10px; border: 2px dashed #b7c7d6; border-radius: var(--radius);
+    text-align: center; color: #5b6876; font-size: 13px; background: #f6f9fc; cursor: pointer; }
+.drop-zone:hover, .drop-zone:focus-within { border-color: #006070; color: #006070; background: #eef6f7; }
+.drop-zone input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+details.facts summary { cursor: pointer; }
 .verify { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; }
 
 /* Sisselogimine (NAS) ja kasutajad */

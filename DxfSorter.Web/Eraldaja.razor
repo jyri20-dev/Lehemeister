@@ -13,6 +13,10 @@
                 Ava joonis…
                 <InputFile OnChange="OnFile" accept=".dxf,.dwg,.pdf,.png,.jpg,.jpeg,.bmp,.gif,.tif,.tiff" />
             </label>
+            <label class="drop-zone">
+                Lohista joonis siia (DXF, DWG, PDF või pilt)
+                <InputFile OnChange="OnFile" accept=".dxf,.dwg,.pdf,.png,.jpg,.jpeg,.bmp,.gif,.tif,.tiff" />
+            </label>
             @if (!string.IsNullOrEmpty(fileName))
             {
                 <p class="file-name">@fileName</p>

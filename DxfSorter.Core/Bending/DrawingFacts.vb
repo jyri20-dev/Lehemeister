@@ -12,7 +12,11 @@ Namespace Bending
         ' Lehtmetalli tükiloend: "PL, 5 x 500 x 120" → paksus 5, lahtilaotus 500 × 120.
         Private Shared ReadOnly PlateRow As New Regex("\bPL[\s,]*(?<t>\d+(?:[.,]\d+)?)\s*[x×X]\s*(?<a>\d+(?:[.,]\d+)?)\s*[x×X]\s*(?<b>\d+(?:[.,]\d+)?)",
                                                      RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
-        Private Shared ReadOnly ThicknessNote As New Regex("\bt\s*=\s*(?<t>\d+(?:[.,]\d+)?)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+        ' Tükiloendi rida "PL8 767x464.7" (paksus eraldi, siis laotuse mõõt; ORFER-i joonised, 15.12.2026).
+        Private Shared ReadOnly PlateSizeRow As New Regex("\bPL\s*(?<t>\d+(?:[.,]\d+)?)\s+(?<a>\d+(?:[.,]\d+)?)\s*[x×X]\s*(?<b>\d+(?:[.,]\d+)?)",
+                                                     RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+        ' Paksuse märge t=8 või (Soome/Rootsi materjaliridadel) s= 8.
+        Private Shared ReadOnly ThicknessNote As New Regex("\b[ts]\s*=\s*(?<t>\d+(?:[.,]\d+)?)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
         Private Shared ReadOnly RadiusNote As New Regex("\bR\s?(?<r>\d+(?:[.,]\d+)?)\b", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
         Private Shared ReadOnly AngleNote As New Regex("(?<a>\d{1,3}(?:[.,]\d+)?)\s*°", RegexOptions.CultureInvariant)
         Private Shared ReadOnly ThruHole As New Regex("(?<d>\d+(?:[.,]\d+)?)\s*(?:THRU|THROUGH)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
@@ -124,6 +128,7 @@ Namespace Bending
             Dim facts As New DrawingFacts
             If String.IsNullOrWhiteSpace(text) Then Return facts
             Dim plate = PlateRow.Match(text)
+            If Not plate.Success Then plate = PlateSizeRow.Match(text)
             If plate.Success Then
                 Dim t = Number(plate.Groups("t").Value), a = Number(plate.Groups("a").Value), b = Number(plate.Groups("b").Value)
                 If t > 0 AndAlso t <= 50 Then facts.Thickness = t

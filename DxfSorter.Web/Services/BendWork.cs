@@ -150,6 +150,21 @@ public static class BendWork
             }
         }
 
+        // 4) Ainult PDF lahtilaotuse joonisega (DOWN/UP märked + PL-rida): lõikekontuur PDF-i lahtilaotuse vaatest.
+        if (pdf != null && cads.Count == 0)
+        {
+            var view = ReadPdfView(pdf, pdfText, part.Notes);
+            if (view.Blank != null)
+            {
+                part.Blank = view.Blank;
+                part.Marks = view.Marks;
+                part.DrawingText = pdfText;
+                part.Facts = DrawingFacts.FromText(pdfText);
+                part.Source = Path.GetFileName(pdf) + " (lahtilaotuse vaade)";
+                return part;
+            }
+        }
+
         if (pdf != null && cads.Count == 0)
             part.Notes.Add("Lisa sama detaili DXF või DWG: ainult PDF-ist täpset lõikekontuuri ei saa.");
         else
@@ -195,6 +210,34 @@ public static class BendWork
     }
 
     /// <summary>PDF-i lahtilaotuse vaate kast seotakse DXF-i kontuuri kastiga (sama suurus mõlemas suunas), paindejooned lõigatakse kontuuriga.</summary>
+    /// <summary>Ainult PDF: lahtilaotuse vaate kontuur (PdfBendMarks.ViewDocument) ja märked selle koordinaatides
+    /// (Windowsis BendCheckForm.RunFlatDrawing sama haru).</summary>
+    private static (FlatBlank Blank, List<DrawingBendMark> Marks) ReadPdfView(string pdf, string pdfText, List<string> notes)
+    {
+        PdfBendMarks pdfMarks;
+        try { pdfMarks = PdfBendMarks.Read(pdf); }
+        catch (Exception ex) { notes.Add("PDF-i paindemärkeid ei saanud lugeda: " + ex.Message); return (null, null); }
+        if (!pdfMarks.HasBox || !pdfMarks.Marks.Any(m => !double.IsNaN(m.Angle))) return (null, null);
+        var facts = DrawingFacts.FromText(pdfText ?? "");
+        FlatBlank blank;
+        try
+        {
+            var doc = pdfMarks.ViewDocument(pdfMarks.ViewScale(facts.DrawingScale, facts.FlatLength, facts.FlatWidth));
+            if (doc == null) return (null, null);
+            blank = FlatBlank.FromDocument(doc);
+        }
+        catch (InvalidDataException ex)
+        {
+            notes.Add("PDF-i lahtilaotuse vaatest ei saanud lõikekontuuri: " + ex.Message);
+            return (null, null);
+        }
+        var marks = MapPdfMarks(pdfMarks, blank, notes);
+        if (marks == null || marks.Count == 0) return (null, null);
+        notes.AddRange(pdfMarks.Notes);
+        notes.Add("Lõikekontuur on PDF-i lahtilaotuse vaatest: kontrolli mõõdud joonisega.");
+        return (blank, marks);
+    }
+
     private static List<DrawingBendMark> MapPdfMarks(PdfBendMarks pdfMarks, FlatBlank blank, List<string> notes)
     {
         if (!pdfMarks.HasBox)

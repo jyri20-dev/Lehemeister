@@ -37,13 +37,15 @@ Friend Module BySoftDeductionRegression
     ' teisendatud väärtusega (vt Row.Reference). Varem oli neil näiv viga 4–6 mm. Ühegi painde programmi väärtus ei muutunud.
     ' 12.12.2026: Xpert 320 operaatori read (xpert320.csv): 8 painet (1.4301 t2 V16 + P07R-250) said lähima tööriista 4,13 asemel
     ' pingi rea 4,58 (BySoft 4,395 ja 4,585): viga 0,36 → 0,10 mm painde kohta; TableNearTool 583 → 575 painet.
+    ' 15.12.2026: operaatori rida S235JR t10 V80 + P07R-175 = 18,07 (xpert320.csv): 4 painet said valemi 18,59 asemel pingi rea,
+    ' mis on sama mis BySofti arhiivis (18,07): Formula 865 → 861 painet, PressTable 8 → 12 painet (viga 0,095 → 0,063 mm).
     Private ReadOnly Baseline As New Dictionary(Of String, (Bends As Integer, Mae As Double)) From {
         {"TableExact", (2016, 0.242)},
         {"TableNearTool", (575, 0.293)},
-        {"PressTable", (8, 0.095)},
+        {"PressTable", (12, 0.064)},
         {"TableInterpolated", (128, 0.044)},
         {"GeometricModel", (1975, 0.144)},
-        {"Formula", (865, 0.262)}}
+        {"Formula", (861, 0.260)}}
 
     Private Const ResourceName As String = "DxfSorter.Checks.bysoft_mahaarvamised.csv"
 

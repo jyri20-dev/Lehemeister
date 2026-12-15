@@ -137,6 +137,18 @@ Namespace StepImport
                                          expected.ToString(CultureInfo.InvariantCulture) & "): seda lahtilaotust ei lõigata, kasuta joonise laotust.")
                 End If
             End If
+            If model.Corners IsNot Nothing AndAlso model.Corners.SkippedCutouts.Count > 0 Then
+                ' Painde tsooni ulatuvad avad/kevendussälgud jäid tahkisest välja: lahtilaotusse joonise järgi tagasi.
+                Dim back = BentSolidStep.RestoreCutouts(outcome.Pattern, model.Corners.DrawingContour, model.Corners)
+                Dim wanted = model.Corners.SkippedCutouts.Count
+                If back = wanted Then
+                    outcome.Notes.Add("Painde tsooni ulatuvad avad/väljalõiked on lahtilaotuses joonise järgi tagasi pandud (" & back.ToString(CultureInfo.InvariantCulture) & ").")
+                Else
+                    outcome.CornersMissing = True
+                    outcome.Problems.Add("Painde tsooni ulatuvaid avasid/väljalõikeid ei saanud lahtilaotusse taastada (" & back.ToString(CultureInfo.InvariantCulture) & " / " &
+                                         wanted.ToString(CultureInfo.InvariantCulture) & "): seda lahtilaotust ei lõigata, kasuta joonise laotust.")
+                End If
+            End If
             outcome.Notes.AddRange(outcome.Pattern.Warnings)
             Dim bendsByIndex = model.Bends.ToDictionary(Function(b) b.Index)
             For Each group In outcome.Pattern.BendLines.GroupBy(Function(b) b.BendIndex).OrderBy(Function(g) g.Key)

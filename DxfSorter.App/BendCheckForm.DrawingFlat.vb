@@ -232,6 +232,22 @@ Partial Friend Class BendCheckForm
         Dim blank As FlatBlank = flatCad
         If cad IsNot Nothing Then
             If blank Is Nothing Then notes.Add("DXF/DWG-i ei saanud lahtilaotusena lugeda (" & flatProblem & "): kasutan PDF-i mõõte.")
+        ElseIf pdfMarks.HasBox Then
+            ' Ainult PDF (nt ORFER-i laotusjoonis): lõikekontuur PDF-i lahtilaotuse vaatest, mõõtkava PL-rea mõõtudest.
+            Try
+                Dim viewScale = pdfMarks.ViewScale(facts.DrawingScale, facts.FlatLength, facts.FlatWidth)
+                Dim viewDoc = pdfMarks.ViewDocument(viewScale)
+                If viewDoc IsNot Nothing Then
+                    blank = FlatBlank.FromDocument(viewDoc)
+                    notes.Add("Samas kaustas ei ole sama nimega DXF/DWG-i: lõikekontuur on PDF-i lahtilaotuse vaatest (" & Fmt((pdfMarks.BoxMaxX - pdfMarks.BoxMinX) * viewScale) &
+                              " × " & Fmt((pdfMarks.BoxMaxY - pdfMarks.BoxMinY) * viewScale) & " mm). Kontrolli mõõdud joonisega.")
+                End If
+            Catch ex As InvalidDataException
+                notes.Add("PDF-i lahtilaotuse vaatest ei saanud lõikekontuuri (" & ex.Message & "): paindejoone pikkus on PDF-i joone pikkus.")
+            End Try
+            If blank Is Nothing AndAlso Not notes.Any(Function(n) n.StartsWith("PDF-i lahtilaotuse vaatest", StringComparison.Ordinal)) Then
+                notes.Add("PDF-i lahtilaotuse vaates ei olnud kinnist kontuuri: paindejoone pikkus on PDF-i joone pikkus.")
+            End If
         Else
             notes.Add("Samas kaustas ei ole sama nimega DXF/DWG-i: paindejoone pikkus on PDF-i joone pikkus.")
         End If

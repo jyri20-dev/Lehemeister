@@ -99,6 +99,7 @@ Module Program
         BendSimulationRegression.Run()
         StepRegression.Run()
         DrawingSheetTrayRegression.Run()
+        PdfFlatViewRegression.Run()
         BpxExportRegression.Run()
         ProfileDrawingRegression.Run()
         ViewsDrawingRegression.Run()

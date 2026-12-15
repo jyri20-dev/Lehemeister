@@ -143,6 +143,8 @@ Namespace Bending
         Private ReadOnly sampleCache As New Dictionary(Of Integer, List(Of P2))
         Private ReadOnly cornerCuts As New List(Of P2())
         Private simplifyCorners As Boolean
+        ' Painde tsooni ulatuvad avad ja väljalõiked (kevendussälgud), mis jäeti tahkisest välja (ainult SimplifyCorners korral).
+        Private ReadOnly skippedCutouts As New List(Of BentSkippedCutout)
 
         Private Sub New(thickness As Double)
             t = thickness
@@ -167,6 +169,11 @@ Namespace Bending
             If report IsNot Nothing Then
                 report.DrawingContour.Clear()
                 report.DrawingContour.AddRange(contour)
+            End If
+            If report IsNot Nothing AndAlso builder.skippedCutouts.Count > 0 Then
+                report.SkippedCutouts.AddRange(builder.skippedCutouts)
+                report.Notes.Add("Painde tsooni ulatuvad avad/väljalõiked (" & builder.skippedCutouts.Count.ToString(CultureInfo.InvariantCulture) &
+                                 ", nt kevendussälgud) jäeti 3D mudelist välja; töökoja lahtilaotusse pannakse need joonise järgi tagasi.")
             End If
             If report IsNot Nothing AndAlso builder.cornerCuts.Count > 0 Then
                 Dim size = builder.cornerCuts.Select(Function(q) Math.Max(Dist(q(0), q(1)), Dist(q(1), q(2)))).Max()
@@ -599,11 +606,10 @@ Namespace Bending
 
         ' ---------- lahtilaotuse nurgad tagasi ----------
 
-        ''' <summary>Töökoja lahtilaotus tehti mudelist, kust ristuvate painete nurk oli välja lõigatud (<see cref="BentSolidReport"/>):
-        ''' iga sellise nurga kohal asendatakse lahtilaotuse kontuuri lõik sälgu külgede pikenduste lõikepunktiga (joonise V-sälgu tipp).
-        ''' Lahtilaotus seotakse joonise kontuuriga (pööre/peegeldus, keskpunktid kohakuti). Tagastab taastatud nurkade arvu.</summary>
-        Public Shared Function RestoreCorners(pattern As FlatPattern, drawingContour As IEnumerable(Of DrawSegment), report As BentSolidReport) As Integer
-            If pattern Is Nothing OrElse report Is Nothing OrElse report.CornerCuts.Count = 0 OrElse pattern.Contours.Count = 0 Then Return 0
+        ' Joonise lahtilaotus → töökoja lahtilaotus: parim kaheksast pöördest/peegeldusest ümber kontuuride keskpunkti (mahaarvamiste
+        ' võrra on töökoja laotus veidi väiksem). Nothing, kui keskmine vahe on üle 3 mm (ei ole sama kontuur).
+        Private Shared Function DrawingToShop(pattern As FlatPattern, drawingContour As IEnumerable(Of DrawSegment)) As Func(Of P2, P2)
+            If pattern Is Nothing OrElse pattern.Contours.Count = 0 Then Return Nothing
             Dim outer = pattern.Contours.OrderByDescending(Function(c) Math.Abs(c.SignedArea())).First()
             Dim shop = outer.ToPoints(0.05).Select(Function(v) New P2(v.X, v.Y)).ToList()
             Dim drawing As New List(Of P2)
@@ -620,7 +626,7 @@ Namespace Bending
                     drawing.Add(New P2(segment.X2, segment.Y2))
                 End If
             Next
-            If drawing.Count < 3 OrElse shop.Count < 3 Then Return 0
+            If drawing.Count < 3 OrElse shop.Count < 3 Then Return Nothing
             Dim centre = Function(points As List(Of P2)) New P2((points.Min(Function(q) q.X) + points.Max(Function(q) q.X)) / 2, (points.Min(Function(q) q.Y) + points.Max(Function(q) q.Y)) / 2)
             Dim dc = centre(drawing), sc = centre(shop)
             ' Parim kaheksast pöördest/peegeldusest: joonise tipud lähimate lahtilaotuse punktideni.
@@ -642,7 +648,115 @@ Namespace Bending
                 Next
             Next
             ' Lahtilaotus on mahaarvamiste võrra veidi väiksem; üle 3 mm keskmine vahe = ei ole sama kontuur.
-            If bestMap Is Nothing OrElse bestScore > 3 Then Return 0
+            If bestMap Is Nothing OrElse bestScore > 3 Then Return Nothing
+            Return bestMap
+        End Function
+
+        ''' <summary>Paneb tahkisest välja jäetud avad/väljalõiked (<see cref="BentSolidReport.SkippedCutouts"/>) töökoja lahtilaotusse
+        ''' tagasi: kuju joonise järgi, kaugus painde joonest sama mis joonisel (painde joon on töökoja laotuses mahaarvamiste võrra nihkes).
+        ''' Tagastab taastatud arvu; vähem kui SkippedCutouts.Count = seda lahtilaotust ei tohi lõigata.</summary>
+        Public Shared Function RestoreCutouts(pattern As FlatPattern, drawingContour As IEnumerable(Of DrawSegment), report As BentSolidReport) As Integer
+            If pattern Is Nothing OrElse report Is Nothing OrElse report.SkippedCutouts.Count = 0 Then Return 0
+            Dim map = DrawingToShop(pattern, drawingContour)
+            If map Is Nothing Then Return 0
+            Dim restored = 0
+            For Each cut In report.SkippedCutouts
+                Dim p0 = map(New P2(cut.BendX, cut.BendY)), p1 = map(New P2(cut.BendX + cut.BendUx * 10, cut.BendY + cut.BendUy * 10))
+                Dim dl = Dist(p0, p1)
+                If dl < 0.001 Then Continue For
+                Dim ux = (p1.X - p0.X) / dl, uy = (p1.Y - p0.Y) / dl
+                ' Sama painde joon töökoja laotuses: rööpne ja lähim.
+                Dim line = pattern.BendLines.Where(Function(b) b.Length > 0.001 AndAlso Math.Abs(((b.X2 - b.X1) / b.Length) * uy - ((b.Y2 - b.Y1) / b.Length) * ux) < 0.02).
+                    OrderBy(Function(b) Math.Abs(-(b.X1 - p0.X) * uy + (b.Y1 - p0.Y) * ux)).FirstOrDefault()
+                If line Is Nothing Then Continue For
+                Dim shift = -(line.X1 - p0.X) * uy + (line.Y1 - p0.Y) * ux
+                If Math.Abs(shift) > 10 Then Continue For
+                Dim moved = Function(q As P2) As P2
+                                Dim m = map(q)
+                                Return New P2(m.X - uy * shift, m.Y + ux * shift)
+                            End Function
+                Dim loopShape As New FlatLoop()
+                For Each piece In ChainPieces(cut.Segments)
+                    Dim a = moved(piece.StartPoint())
+                    If piece.IsArc Then
+                        Dim mid = moved(piece.PointAt(0.5)), e = moved(piece.EndPoint())
+                        ' Kõverus kaare keskpunkti poole järgi (peegeldus muudab suuna): positiivne = vastupäeva.
+                        Dim side = (e.X - a.X) * (mid.Y - a.Y) - (e.Y - a.Y) * (mid.X - a.X)
+                        loopShape.Vertices.Add(New FlatVertex(a.X, a.Y, If(side < 0, 1, -1) * Math.Tan(Math.Abs(piece.T1 - piece.T0) / 4)))
+                    Else
+                        loopShape.Vertices.Add(New FlatVertex(a.X, a.Y))
+                    End If
+                Next
+                If loopShape.Vertices.Count < 2 Then Continue For
+                SplitBendLines(pattern, loopShape)
+                pattern.Holes.Add(loopShape)
+                restored += 1
+            Next
+            Return restored
+        End Function
+
+        ' Ava, mida painde joon läbib (kevendusava painde keskel): painde joon jagatakse ava kohalt tükkideks, et pingi programm
+        ' ja laser näeksid joont ainult materjalil (BpxExport.Split nõuab, et joone otsad oleksid servadel).
+        Private Shared Sub SplitBendLines(pattern As FlatPattern, hole As FlatLoop)
+            Dim pts = hole.ToPoints(0.05)
+            If pts.Count < 3 Then Return
+            Dim insideHole = Function(x As Double, y As Double) As Boolean
+                                 Dim inside = False
+                                 For k = 0 To pts.Count - 1
+                                     Dim p = pts(k), q = pts((k + 1) Mod pts.Count)
+                                     If (p.Y > y) <> (q.Y > y) AndAlso x < p.X + (y - p.Y) * (q.X - p.X) / (q.Y - p.Y) Then inside = Not inside
+                                 Next
+                                 Return inside
+                             End Function
+            For Each line In pattern.BendLines.ToList()
+                Dim length = line.Length
+                If length < 0.01 Then Continue For
+                Dim dx = (line.X2 - line.X1) / length, dy = (line.Y2 - line.Y1) / length
+                Dim cuts As New List(Of Double) From {0, length}
+                For k = 0 To pts.Count - 1
+                    Dim p = pts(k), q = pts((k + 1) Mod pts.Count)
+                    Dim ex = q.X - p.X, ey = q.Y - p.Y
+                    Dim den = dx * ey - dy * ex
+                    If Math.Abs(den) < 0.000000001 Then Continue For
+                    Dim wx = p.X - line.X1, wy = p.Y - line.Y1
+                    Dim t = (wx * ey - wy * ex) / den, u = (wx * dy - wy * dx) / den
+                    If u >= 0 AndAlso u <= 1 AndAlso t > 0 AndAlso t < length Then cuts.Add(t)
+                Next
+                If cuts.Count = 2 Then Continue For
+                cuts.Sort()
+                Dim keep As New List(Of (T0 As Double, T1 As Double))
+                For k = 0 To cuts.Count - 2
+                    Dim t0 = cuts(k), t1 = cuts(k + 1)
+                    If t1 - t0 < 0.01 Then Continue For
+                    Dim tm = (t0 + t1) / 2
+                    If insideHole(line.X1 + dx * tm, line.Y1 + dy * tm) Then Continue For
+                    If keep.Count > 0 AndAlso Math.Abs(keep(keep.Count - 1).T1 - t0) < 0.01 Then
+                        keep(keep.Count - 1) = (keep(keep.Count - 1).T0, t1)
+                    Else
+                        keep.Add((t0, t1))
+                    End If
+                Next
+                If keep.Count = 1 AndAlso keep(0).T0 < 0.01 AndAlso keep(0).T1 > length - 0.01 Then Continue For
+                Dim at = pattern.BendLines.IndexOf(line)
+                pattern.BendLines.RemoveAt(at)
+                For Each piece In keep.Where(Function(r) r.T1 - r.T0 >= 0.5)
+                    pattern.BendLines.Insert(at, New FlatBendLine With {
+                        .X1 = line.X1 + dx * piece.T0, .Y1 = line.Y1 + dy * piece.T0, .X2 = line.X1 + dx * piece.T1, .Y2 = line.Y1 + dy * piece.T1,
+                        .Angle = line.Angle, .Up = line.Up, .Radius = line.Radius, .Allowance = line.Allowance, .BendIndex = line.BendIndex,
+                        .StepNumber = line.StepNumber, .SourceStepNumber = line.SourceStepNumber, .IsRolled = line.IsRolled})
+                    at += 1
+                Next
+            Next
+        End Sub
+
+        ''' <summary>Töökoja lahtilaotus tehti mudelist, kust ristuvate painete nurk oli välja lõigatud (<see cref="BentSolidReport"/>):
+        ''' iga sellise nurga kohal asendatakse lahtilaotuse kontuuri lõik sälgu külgede pikenduste lõikepunktiga (joonise V-sälgu tipp).
+        ''' Lahtilaotus seotakse joonise kontuuriga (pööre/peegeldus, keskpunktid kohakuti). Tagastab taastatud nurkade arvu.</summary>
+        Public Shared Function RestoreCorners(pattern As FlatPattern, drawingContour As IEnumerable(Of DrawSegment), report As BentSolidReport) As Integer
+            If pattern Is Nothing OrElse report Is Nothing OrElse report.CornerCuts.Count = 0 OrElse pattern.Contours.Count = 0 Then Return 0
+            Dim outer = pattern.Contours.OrderByDescending(Function(c) Math.Abs(c.SignedArea())).First()
+            Dim bestMap = DrawingToShop(pattern, drawingContour)
+            If bestMap Is Nothing Then Return 0
             Dim restored = 0
             For Each cut In report.CornerCuts
                 Dim c = bestMap(New P2(cut.X, cut.Y))
@@ -754,16 +868,24 @@ Namespace Bending
                     Dim s = (c.X - b.Cx) * b.Nx + (c.Y - b.Cy) * b.Ny
                     Dim a = (c.X - b.Cx) * b.Ux + (c.Y - b.Cy) * b.Uy
                     If Math.Abs(s) < b.W / 2 + r AndAlso a >= Math.Min(b.Lo0, b.Hi0) - r AndAlso a <= Math.Max(b.Lo1, b.Hi1) + r Then
-                        Throw New InvalidDataException("Ava ⌀" & (2 * r).ToString("0.##", CultureInfo.CurrentCulture) & " on painde tsoonis või selle serval: 3D mudelit ei tehtud.")
+                        If Not simplifyCorners Then
+                            Throw New InvalidDataException("Ava ⌀" & (2 * r).ToString("0.##", CultureInfo.CurrentCulture) & " on painde tsoonis või selle serval: 3D mudelit ei tehtud.")
+                        End If
+                        skippedCutouts.Add(New BentSkippedCutout With {.BendX = b.Cx, .BendY = b.Cy, .BendUx = b.Ux, .BendUy = b.Uy, .Segments = New List(Of DrawSegment) From {
+                            New DrawSegment With {.IsArc = True, .CX = c.X, .CY = c.Y, .R = r, .A0 = 0, .A1 = Math.PI, .X1 = c.X + r, .Y1 = c.Y, .X2 = c.X - r, .Y2 = c.Y},
+                            New DrawSegment With {.IsArc = True, .CX = c.X, .CY = c.Y, .R = r, .A0 = Math.PI, .A1 = 2 * Math.PI, .X1 = c.X - r, .Y1 = c.Y, .X2 = c.X + r, .Y2 = c.Y}}})
+                        GoTo NextHole
                     End If
                 Next
                 ' Ava silmus päripäeva (tasane osa jääb vasakule): kaks poolkaart.
                 items.Add(New Item With {.Label = -1, .Part = Piece.Arc(c, r, Math.PI, 0), .Kind = 1})
                 items.Add(New Item With {.Label = -1, .Part = Piece.Arc(c, r, 2 * Math.PI, Math.PI), .Kind = 1})
+NextHole:
             Next
             ' Muukujulised väljalõiked (aknad, pilud): samuti päripäeva silmus tasases osas; painde tsoonis ei ole lubatud.
             For Each cutout In If(cutouts, Enumerable.Empty(Of List(Of DrawSegment))())
                 Dim pieces = ChainPieces(cutout)
+                Dim zoneBend As Bend = Nothing
                 For Each p In pieces
                     For k = 0 To 8
                         Dim pt = p.PointAt(k / 8)
@@ -771,11 +893,17 @@ Namespace Bending
                             Dim s = (pt.X - b.Cx) * b.Nx + (pt.Y - b.Cy) * b.Ny
                             Dim a = (pt.X - b.Cx) * b.Ux + (pt.Y - b.Cy) * b.Uy
                             If Math.Abs(s) < b.W / 2 AndAlso a > Math.Min(b.Lo0, b.Hi0) AndAlso a < Math.Max(b.Lo1, b.Hi1) Then
-                                Throw New InvalidDataException("Väljalõige on painde tsoonis: 3D mudelit ei tehtud.")
+                                If Not simplifyCorners Then Throw New InvalidDataException("Väljalõige on painde tsoonis: 3D mudelit ei tehtud.")
+                                zoneBend = b
                             End If
                         Next
                     Next
                 Next
+                If zoneBend IsNot Nothing Then
+                    ' Kevendussälk vms painde tsoonis: tahkisest välja, töökoja lahtilaotusse joonise järgi tagasi (RestoreCutouts).
+                    skippedCutouts.Add(New BentSkippedCutout With {.BendX = zoneBend.Cx, .BendY = zoneBend.Cy, .BendUx = zoneBend.Ux, .BendUy = zoneBend.Uy, .Segments = cutout.ToList()})
+                    Continue For
+                End If
                 If AreaOf(pieces) > 0 Then pieces = pieces.AsEnumerable().Reverse().Select(Function(p) p.Reversed()).ToList()
                 For Each p In pieces
                     items.Add(New Item With {.Label = -1, .Part = p, .Kind = 1})
@@ -1377,6 +1505,18 @@ Namespace Bending
         Public ReadOnly Property CornerCuts As New List(Of BentCornerCut)
         ''' <summary>Joonise lahtilaotuse kontuur, millest mudel tehti (nurkade taastamiseks).</summary>
         Public ReadOnly Property DrawingContour As New List(Of DrawSegment)
+        ''' <summary>Painde tsooni ulatuvad avad/väljalõiked, mis tahkisest välja jäid; töökoja lahtilaotusse paneb need tagasi
+        ''' <see cref="BentSolidStep.RestoreCutouts"/>.</summary>
+        Public ReadOnly Property SkippedCutouts As New List(Of BentSkippedCutout)
+    End Class
+
+    ''' <summary>Tahkisest välja jäetud ava või väljalõige joonise koordinaatides ja painde joon (punkt + suund), mille tsoonis see on.</summary>
+    Public NotInheritable Class BentSkippedCutout
+        Public Property Segments As List(Of DrawSegment)
+        Public Property BendX As Double
+        Public Property BendY As Double
+        Public Property BendUx As Double
+        Public Property BendUy As Double
     End Class
 
     ''' <summary>Välja lõigatud nurk: keskpunkt ja kaugeim tipp keskpunktist (mm).</summary>

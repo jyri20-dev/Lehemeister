@@ -9,6 +9,10 @@
 #             Lisatud ainult võtmed, kus Lehemeister kasutas lähimat tööriista või valemit (1 detail piisab) või kus BySofti täpne rida
 #             erines ja mitu detaili (või pingi enda tabel) kinnitas operaatori väärtust. bysoft-veerg on täidetud ainult täpse BySofti rea korral.
 # Veerud: materjal;t;V;matriitsi_r;templi_r;mahaarvamine (DeltaX mm, välismõõtudest);liik;bysoft;nurk (paindenurk β, puudub = 90°)
+# 15.12.2026: teine partii operaatori lehti (158 lk). Kinnitasid tabelit: 1.4301 t3 V16 P05 5,30 (4 detaili), DC01 t3 4,85 (16 detaili),
+#             1.4401 t5 V32 P05 9,28, DC01 t1 V10 2,21, 1.4301 t8 V50 P07 14,77 (op 14,7–15,0), t2 V10 P05 3,93. Lisatud kaks võtit, kus
+#             Lehemeister kasutas valemit: 1.4301 t1,5 V6 + P05 (4 detaili, 5 painet) ja S235JR t10 V80 + P07 (1 detail; BySofti arhiiv 18,07 × 4).
+#             1.4301 t10 V80 + P07 jäeti lisamata: operaatori 18,07 (1 detail) vs BySofti arhiivi programmid 20,26 (2 painet).
 materjal;t;V;matriitsi_r;templi_r;mahaarvamine;liik;bysoft;nurk
 S355MC;6;50;5;20;16.29;mõõdetud;;90
 S355MC;10;80;10;3;17.51;mõõdetud;18.07;90
@@ -20,3 +24,5 @@ S235JR;5;24;3;3;8.5;mõõdetud;;90
 1.4401;3;16;2;3;5.73;mõõdetud;;90
 1.4401;5;32;4;10;11.15;mõõdetud;;90
 DX51D;0.6;10;0.5;1;1.73;mõõdetud;;90
+1.4301;1.5;6;0.5;1;2.955;mõõdetud;;90
+S235JR;10;80;10;3;18.07;mõõdetud;;90

@@ -26,6 +26,8 @@ public static class Auth
         public bool password { get; set; }
         /// <summary>Ainult sellele kasutajale peidetud tööülesanded (lisaks kõigile peidetutele).</summary>
         public List<string> hidden { get; set; } = new();
+        /// <summary>Taotlusest kinnitatud kasutaja e-post (konto võti on siis nimi).</summary>
+        public string contact { get; set; } = "";
         public bool IsAdmin => role == "admin";
         public bool HasEmail => email?.Contains('@') == true;
         public string Shown => string.IsNullOrWhiteSpace(name) ? email : name;
@@ -262,7 +264,8 @@ public static class Auth
         (await PostAsync("invite", new { email, name, role, send })).Deserialize<InviteResult>();
 
     /// <summary>Tavakasutaja ainult nimega (parooli pole vaja).</summary>
-    public static async Task AddUserAsync(string name) => await PostAsync("user_add", new { name });
+    public static async Task AddUserAsync(string name, string email = "", string role = "user", string password = "") =>
+        await PostAsync("user_add", new { name, email, role, password });
 
     public static async Task DeleteInviteAsync(string email) => await PostAsync("invite_delete", new { email });
 

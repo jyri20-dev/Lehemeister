@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 // Lehemeister NAS: kasutajad ja sisselogimine (api.php kaasab selle faili; otse avades ei tee midagi).
 //
 // Andmed paketi andmekaustas (väljaspool veebikausta, säilib uuendamisel): <data>/auth/
@@ -740,15 +740,29 @@ function handle_auth(string $action, string $data): void
             reply(200, ['ok' => true, 'link' => $invite['link'], 'kind' => $invite['kind']] + $mail);
 
         case 'user_add':
-            // Tavakasutaja ainult nimega (parooli ega e-posti pole vaja). Administraator lisatakse kutsega (e-post + parool).
+            // Rühmad (kasutaja soov 15.12.2026): Kasutajad = nimi + e-post (logib sisse e-posti ja nimega, parooli pole);
+            // Administraatorid = nimi + e-post + parool (admin paneb parooli ise, kutset pole vaja). E-postita = vana viis (ainult nimi).
             require_post_header();
             require_admin($dir);
             $body = json_body();
             $name = clean_key($body['name'] ?? '');
+            $role = ($body['role'] ?? 'user') === 'admin' ? 'admin' : 'user';
+            $rawEmail = trim((string)($body['email'] ?? ''));
+            if ($role === 'admin' && $rawEmail === '') fail(400, 'Administraatoril on vaja e-posti ja parooli.');
+            $email = $rawEmail === '' ? '' : clean_email($rawEmail);
+            $hash = '';
+            if ($role === 'admin') $hash = password_hash(check_password($body['password'] ?? ''), PASSWORD_DEFAULT);
             $lock = auth_lock($dir);
             $users = load_users($dir);
-            if (login_taken($users, $name)) fail(409, 'Selle nimega kasutaja on juba olemas.');
-            $users[] = ['email' => $name, 'name' => $name, 'role' => 'user', 'active' => true, 'hash' => '', 'created' => time(), 'last_login' => 0];
+            if ($email !== '') {
+                foreach ($users as $other) {
+                    if (fold((string)($other['email'] ?? '')) === $email || fold((string)($other['contact'] ?? '')) === $email) fail(409, 'Selle e-postiga kasutaja on juba olemas.');
+                }
+                $users[] = ['email' => $email, 'name' => $name, 'role' => $role, 'active' => true, 'hash' => $hash, 'created' => time(), 'last_login' => 0];
+            } else {
+                if (login_taken($users, $name)) fail(409, 'Selle nimega kasutaja on juba olemas.');
+                $users[] = ['email' => $name, 'name' => $name, 'role' => 'user', 'active' => true, 'hash' => '', 'created' => time(), 'last_login' => 0];
+            }
             save_users($dir, $users);
             reply(200, ['ok' => true, 'user' => public_user(end($users))]);
 

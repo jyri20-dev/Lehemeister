@@ -33,28 +33,31 @@
         {
             <section class="card">
                 <h2>Lisa kasutaja</h2>
+                @* Rühmad (kasutaja soov 15.12.2026): Kasutajad = nimi + e-post; Administraatorid = nimi + e-post + parool. *@
                 <form @onsubmit="Invite">
-                    <label class="field"><span>Nimi</span><input @bind="inviteName" @bind:event="oninput" /></label>
                     <label class="field">
-                        <span>Roll</span>
+                        <span>Rühm</span>
                         <select @bind="inviteRole">
-                            <option value="user">Kasutaja (ilma paroolita)</option>
-                            <option value="admin">Administraator (parooliga)</option>
+                            <option value="user">Kasutajad</option>
+                            <option value="admin">Administraatorid</option>
                         </select>
                     </label>
+                    <label class="field"><span>Nimi</span><input @bind="inviteName" @bind:event="oninput" autocomplete="off" /></label>
+                    <label class="field"><span>E-post</span><input type="email" @bind="inviteEmail" @bind:event="oninput" autocomplete="off" /></label>
                     @if (inviteRole == "admin")
                     {
-                        <label class="field"><span>E-post</span><input type="email" @bind="inviteEmail" @bind:event="oninput" /></label>
+                        <label class="field"><span>Parool</span><input type="password" @bind="invitePassword" @bind:event="oninput" autocomplete="new-password" /></label>
+                        <label class="field"><span>Parool uuesti</span><input type="password" @bind="inviteRepeat" @bind:event="oninput" autocomplete="new-password" /></label>
                     }
-                    <div class="buttons"><button class="button primary" type="submit" disabled="@busy">@(inviteRole != "admin" ? "Lisa kasutaja" : Auth.MailConfigured ? "Saada kutse" : "Tee kutse link")</button></div>
+                    <div class="buttons"><button class="button primary" type="submit" disabled="@busy">@(inviteRole == "admin" ? "Lisa administraator" : "Lisa kasutaja")</button></div>
                 </form>
                 @if (inviteRole == "admin")
                 {
-                    <p class="muted">Administraator paneb kutse lingi kaudu endale parooli.@(Auth.MailConfigured ? "" : " Kirjade saatmine on seadistamata: link tuleb kopeerida ja saata ise.")</p>
+                    <p class="muted">Administraator logib sisse e-posti ja parooliga („Admin“ / „Lehemeistri haldus“). Parool vähemalt 8 märki.</p>
                 }
                 else
                 {
-                    <p class="muted">Kasutaja logib kohtvõrgust sisse ainult oma nimega.</p>
+                    <p class="muted">Kasutaja logib kohtvõrgust sisse oma e-posti ja nimega (parooli pole).</p>
                 }
                 @if (lastLink != "")
                 {
@@ -133,7 +136,7 @@
                                         <td>@request.When</td>
                                         <td>@(request.source == "windows" ? "Windows " + request.computer : "veeb")</td>
                                         <td>
-                                            <button class="button primary" @onclick='() => Act(() => Auth.ApproveAsync(request.id), request.name + ": konto kinnitati. Ta logib sisse nimega " + request.name + ".")' disabled="@busy">Kinnita</button>
+                                            <button class="button primary" @onclick='() => Act(() => Auth.ApproveAsync(request.id), request.name + ": konto kinnitati. Ta logib sisse e-posti " + request.email + " ja nimega " + request.name + ".")' disabled="@busy">Kinnita</button>
                                             <button class="button" @onclick='() => Act(() => Auth.RejectAsync(request.id), request.name + ": taotlus lükati tagasi.")' disabled="@busy">Keeldu</button>
                                         </td>
                                     </tr>
@@ -143,23 +146,26 @@
                     </div>
                 </section>
             }
+            @if (message != "")
+            {
+                <p class="@(messageOk ? "state good" : "state bad")">@message</p>
+            }
+            @foreach (var group in new[] { (Admin: true, Title: "Administraatorid"), (Admin: false, Title: "Kasutajad") })
+            {
+                var members = users.Where(u => u.IsAdmin == group.Admin).ToList();
             <section class="card">
-                <h2>Kasutajad</h2>
-                @if (message != "")
-                {
-                    <p class="@(messageOk ? "state good" : "state bad")">@message</p>
-                }
+                <h2>@group.Title (@members.Count)</h2>
                 <div class="table-wrap">
                     <table class="grid">
-                        <thead><tr><th>Nimi</th><th>E-post</th><th>Roll</th><th>Olek</th><th>Viimati sees</th><th>Näeb (veeb ja Windows)</th><th></th></tr></thead>
+                        <thead><tr><th>Nimi</th><th>E-post</th><th>Sisselogimine</th><th>Olek</th><th>Viimati sees</th><th>Näeb (veeb ja Windows)</th><th></th></tr></thead>
                         <tbody>
-                            @foreach (var user in users)
+                            @foreach (var user in members)
                             {
                                 var self = user.email == Auth.User?.email;
                                 <tr class="@(user.active ? "" : "off")">
                                     <td>@user.Shown</td>
-                                    <td>@(user.HasEmail ? user.email : "–")</td>
-                                    <td>@(user.IsAdmin ? "Administraator" : user.password ? "Kasutaja (parooliga)" : "Kasutaja")</td>
+                                    <td>@(user.HasEmail ? user.email : !string.IsNullOrEmpty(user.contact) ? user.contact : "–")</td>
+                                    <td>@(user.IsAdmin ? "e-post + parool" : user.HasEmail || !string.IsNullOrEmpty(user.contact) ? "e-post + nimi" : "ainult nimi")</td>
                                     <td>@(user.active ? "aktiivne" : "välja lülitatud")</td>
                                     <td>@user.LastLogin</td>
                                     <td>
@@ -196,6 +202,7 @@
                     </table>
                 </div>
             </section>
+            }
             @if (invites.Count > 0)
             {
                 <section class="card">
@@ -225,7 +232,7 @@
     private List<Auth.InviteItem> invites = new();
     private Auth.Settings settings;
     private string oldPassword = "", newPassword = "", newRepeat = "";
-    private string inviteEmail = "", inviteName = "", inviteRole = "user";
+    private string inviteEmail = "", inviteName = "", inviteRole = "user", invitePassword = "", inviteRepeat = "";
     private string lastLink = "", lastLinkEmail = "", lastLinkNote = "";
     private string message = "", accountMessage = "", settingsMessage = "";
     private bool messageOk, accountOk, settingsOk, busy;
@@ -321,24 +328,21 @@
     {
         try
         {
-            if (inviteRole != "admin")
-            {
-                var name = inviteName.Trim();
-                if (name == "") { message = "Sisesta nimi."; messageOk = false; return; }
-                await Auth.AddUserAsync(name);
-                lastLink = "";
-                inviteName = "";
-                message = name + " lisati. Ta logib sisse oma nimega (parooli pole vaja).";
-                messageOk = true;
-                await ReloadAsync(false);
-                return;
-            }
+            var name = inviteName.Trim();
             var email = inviteEmail.Trim();
-            var result = await Auth.InviteAsync(email, inviteName.Trim(), inviteRole, true);
-            ShowInviteResult(email, result);
-            inviteEmail = inviteName = "";
+            messageOk = false;
+            if (name == "") { message = "Sisesta nimi."; return; }
+            if (!email.Contains('@')) { message = "Sisesta e-post."; return; }
+            var admin = inviteRole == "admin";
+            if (admin && invitePassword.Length < 8) { message = "Parool peab olema vähemalt 8 märki."; return; }
+            if (admin && invitePassword != inviteRepeat) { message = "Paroolid ei ole samad."; return; }
+            await Auth.AddUserAsync(name, email, inviteRole, admin ? invitePassword : "");
+            lastLink = "";
+            inviteName = inviteEmail = invitePassword = inviteRepeat = "";
             inviteRole = "user";
-            message = "";
+            message = admin ? name + " lisati administraatoriks. Ta logib sisse e-posti ja parooliga."
+                            : name + " lisati. Ta logib sisse e-posti " + email + " ja nimega " + name + ".";
+            messageOk = true;
             await ReloadAsync(false);
         }
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)

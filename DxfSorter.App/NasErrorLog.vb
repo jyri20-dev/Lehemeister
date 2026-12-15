@@ -1,4 +1,4 @@
-﻿Imports System.Drawing
+Imports System.Drawing
 Imports System.IO
 Imports System.Net.Http
 Imports System.Text
@@ -246,7 +246,7 @@ Friend Class NasErrorsForm
             userBox.SelectedIndex = If(selected Is Nothing, 0, Math.Max(0, userBox.Items.IndexOf(selected)))
             grid.Rows.Clear()
             For Each row In rows
-                grid.Rows.Add(row.Time.ToString("dd.MM HH:mm"), row.User, If(row.Source = "veeb", "veeb", "Windows " & row.Computer), row.Task,
+                grid.Rows.Add(row.Time.ToString("dd.MM HH:mm"), row.User, If(row.Source = "veeb", "veeb", If(row.Source = "nas", "NAS", "Windows " & row.Computer)), row.Task,
                               Path.GetFileName(row.File), row.Message.Replace(Environment.NewLine, " "))
             Next
             message.Text = rows.Count.ToString() & " viga" & If(rows.Count >= 1000, " (näidatakse 1000 uusimat)", "")

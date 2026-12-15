@@ -363,8 +363,9 @@ Partial Friend Class BendCheckForm
             thicknessBox.Text = "3"
             dieBox.SelectedItem = dieBox.Items.OfType(Of DieChoice)().First(Function(choice) choice.Tool.OpeningWidth = 24)
             OpenTray(confirmReplacement:=False)
-            If lastStatus.State <> BendCheckState.Incomplete OrElse Not summaryReason.Text.Contains("Xpert 150") Then
-                problems.Add("Karbi kontroll: Xpert 150 kokkupõrkemudeli puudumine peab olema kollase põhjusega nähtav.")
+            ' 14.12.2026: Xpert 150 on simulatsioonis (PressBrakeMachine.SupportsSimulation), karp peab saama kokkupõrke kontrolli.
+            If simPlan Is Nothing OrElse summaryReason.Text.Contains("kokkupõrkemudel puudub") Then
+                problems.Add("Karbi kontroll: Xpert 150 karbil peab kokkupõrke simulatsioon jooksma (" & summaryReason.Text & ").")
             End If
             trayGrid.Rows(1).Cells(2).Value = "3200"
             RecalculateNow()

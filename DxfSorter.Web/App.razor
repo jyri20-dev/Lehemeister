@@ -1,4 +1,4 @@
-@inject HttpClient Http
+﻿@inject HttpClient Http
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @implements IDisposable
@@ -104,12 +104,17 @@ else
                     @if (Auth.Required)
                     {
                         <button class="@SubClass("users")" @onclick='() => adminTab = "users"'>Kasutajad</button>
+                        <button class="@SubClass("errors")" @onclick='() => adminTab = "errors"'>Vead</button>
                     }
                     <button class="@SubClass("data")" @onclick='() => adminTab = "data"'>Andmebaas@(UserData.Shared ? "" : " (ainult see brauser)")</button>
                 </div>
                 @if (AdminTab == "users")
                 {
                     <Kasutajad />
+                }
+                else if (AdminTab == "errors")
+                {
+                    <Vead />
                 }
                 else
                 {
@@ -144,7 +149,7 @@ else
 
     private string TabClass(string name) => Tab == name ? "tab active" : "tab";
     private string SubClass(string name) => AdminTab == name ? "view-button active" : "view-button";
-    private string AdminTab => adminTab == "users" && !Auth.Required ? "data" : adminTab;
+    private string AdminTab => (adminTab == "users" || adminTab == "errors") && !Auth.Required ? "data" : adminTab;
 
     // Haldus (kasutajad, ühine andmebaas, Laserile) on NAS-is ainult administraatorile. Ilma NAS-ita (arendus, üks kasutaja)
     // on see nähtav; kui NAS-i andmebaas ei vasta, ei ole (andmeid ei saa seal muuta ja leht oleks kõigile avatud).

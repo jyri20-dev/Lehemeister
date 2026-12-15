@@ -18,6 +18,9 @@
 //   POST api.php?a=delete&p=<tee>&base=<sha>
 //   GET  api.php?a=backups                   -> {"backups":[{"name","path","size","mtime"}]}
 //   POST api.php?a=restore&b=<varukoopia>
+//   POST api.php?a=error_report               (JSON: source, computer, version, task, context, file, message, details, log, time)
+//   admin: GET errors[&user=&q=&days=], GET error_get&id=, POST errors_delete (JSON: id või all)
+//   Vigade logi (kasutaja soov 15.12.2026): Windowsi programm ja veeb saadavad vea kirjelduse (mitte joonist), admin näeb kasutaja kaupa.
 
 declare(strict_types=1);
 
@@ -118,6 +121,46 @@ function backup(string $root, string $relative): void
     $old = array_values(array_filter(scandir($folder) ?: [], fn($f) => str_starts_with($f, $prefix)));
     sort($old);
     while (count($old) > KEEP_BACKUPS) @unlink($folder . '/' . array_shift($old));
+}
+
+const KEEP_ERROR_DAYS = 90;
+const KEEP_ERRORS = 5000;
+
+function error_folder(string $data): string
+{
+    $folder = rtrim($data, '/') . '/errors';
+    ensure_dir($folder);
+    return $folder;
+}
+
+function error_names(string $folder): array
+{
+    $names = array_values(array_filter(scandir($folder) ?: [], fn($f) => preg_match('/^\d{8}-\d{6}-[a-f0-9]{8}\.json$/', $f) === 1));
+    sort($names);
+    return $names;
+}
+
+/** Üle 90 päeva vanad ja üle 5000 kirje (vanimad) kustutatakse. */
+function prune_errors(string $folder): void
+{
+    $names = error_names($folder);
+    $limit = date('Ymd-His', time() - KEEP_ERROR_DAYS * 86400);
+    while (count($names) > 0 && (strcmp($names[0], $limit) < 0 || count($names) > KEEP_ERRORS)) @unlink($folder . '/' . array_shift($names));
+}
+
+function error_text(array $in, string $key, int $max): string
+{
+    $value = $in[$key] ?? '';
+    if (!is_string($value)) return '';
+    $value = str_replace("\0", '', $value);
+    return strlen($value) > $max ? substr($value, 0, $max) . '…' : $value;
+}
+
+function read_error(string $file): ?array
+{
+    $text = @file_get_contents($file);
+    $value = $text === false ? null : json_decode($text, true);
+    return is_array($value) ? $value : null;
 }
 
 require __DIR__ . '/auth.php';
@@ -225,6 +268,74 @@ switch ($action) {
         backup($root, $relative);
         if (!copy($source, $target)) fail(500, 'Varukoopiat ei saanud taastada.');
         reply(200, ['ok' => true, 'path' => $relative, 'sha' => sha_of($target)]);
+
+    case 'error_report':
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        $raw = file_get_contents('php://input');
+        if ($raw === false || strlen($raw) > 400 * 1024) fail(413, 'Kirje on liiga suur.');
+        $in = json_decode($raw, true);
+        if (!is_array($in)) fail(400, 'Vigane kirje.');
+        $folder = error_folder($data);
+        prune_errors($folder);
+        $time = (int)($in['time'] ?? 0);
+        if ($time <= 0 || $time > time() + 600) $time = time();
+        $id = date('Ymd-His', $time) . '-' . bin2hex(random_bytes(4));
+        $source = ($in['source'] ?? '') === 'veeb' ? 'veeb' : 'windows';
+        $name = (string)($user['name'] ?? '');
+        $record = ['id' => $id, 'time' => $time, 'received' => time(), 'user' => $name !== '' ? $name : (string)$user['email'], 'login' => (string)$user['email'],
+            'source' => $source, 'computer' => error_text($in, 'computer', 100), 'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+            'version' => error_text($in, 'version', 60), 'task' => error_text($in, 'task', 60), 'context' => error_text($in, 'context', 300),
+            'file' => error_text($in, 'file', 400), 'message' => error_text($in, 'message', 2000), 'details' => error_text($in, 'details', 64 * 1024),
+            'log' => error_text($in, 'log', 128 * 1024)];
+        $json = json_encode($record, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        if ($json === false || file_put_contents($folder . '/' . $id . '.json', $json, LOCK_EX) === false) fail(500, 'Kirjet ei saanud salvestada.');
+        reply(200, ['ok' => true, 'id' => $id]);
+
+    case 'errors':
+        require_admin(auth_dir($data));
+        $folder = error_folder($data);
+        $days = max(1, min(KEEP_ERROR_DAYS, (int)($_GET['days'] ?? 30)));
+        $limit = date('Ymd-His', time() - $days * 86400);
+        $who = strtolower(trim((string)($_GET['user'] ?? '')));
+        $query = strtolower(trim((string)($_GET['q'] ?? '')));
+        $items = [];
+        $users = [];
+        foreach (array_reverse(error_names($folder)) as $name) {
+            if (strcmp($name, $limit) < 0) break;
+            $record = read_error($folder . '/' . $name);
+            if ($record === null) continue;
+            $users[(string)($record['user'] ?? '')] = true;
+            if ($who !== '' && strtolower((string)($record['user'] ?? '')) !== $who && strtolower((string)($record['login'] ?? '')) !== $who) continue;
+            if ($query !== '' && strpos(strtolower(($record['file'] ?? '') . ' ' . ($record['message'] ?? '') . ' ' . ($record['context'] ?? '') . ' ' . ($record['task'] ?? '')), $query) === false) continue;
+            unset($record['log']);
+            $record['details'] = error_text($record, 'details', 400);
+            if (count($items) < 1000) $items[] = $record;
+        }
+        $names = array_map('strval', array_keys($users));
+        sort($names);
+        reply(200, ['ok' => true, 'errors' => $items, 'users' => $names, 'days' => $days]);
+
+    case 'error_get':
+        require_admin(auth_dir($data));
+        $id = (string)($_GET['id'] ?? '');
+        if (preg_match('/^\d{8}-\d{6}-[a-f0-9]{8}$/', $id) !== 1) fail(400, 'Vigane tunnus.');
+        $record = read_error(error_folder($data) . '/' . $id . '.json');
+        if ($record === null) fail(404, 'Kirjet ei ole.');
+        reply(200, ['ok' => true, 'error' => $record]);
+
+    case 'errors_delete':
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        require_admin(auth_dir($data));
+        $in = json_decode((string)file_get_contents('php://input'), true);
+        $folder = error_folder($data);
+        if (is_array($in) && ($in['all'] ?? false) === true) {
+            foreach (error_names($folder) as $name) @unlink($folder . '/' . $name);
+        } else {
+            $id = is_array($in) ? (string)($in['id'] ?? '') : '';
+            if (preg_match('/^\d{8}-\d{6}-[a-f0-9]{8}$/', $id) !== 1) fail(400, 'Vigane tunnus.');
+            @unlink($folder . '/' . $id . '.json');
+        }
+        reply(200, ['ok' => true]);
 
     default:
         fail(400, 'Tundmatu toiming.');

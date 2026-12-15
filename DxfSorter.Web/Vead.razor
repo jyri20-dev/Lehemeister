@@ -1,0 +1,148 @@
+@* Haldus → Vead (kasutaja soov 15.12.2026): kasutajate vead NAS-is – Windowsi programm ja veeb saadavad kirje, kui joonise
+   avamine või töötlemine ebaõnnestub (kasutaja, arvuti, tööülesanne, fail, viga, logi). Joonist ennast ei saadeta. *@
+@inject IJSRuntime JS
+
+<div class="work">
+    <main class="wide">
+        <section class="card">
+            <h2>Kasutajate vead</h2>
+            <div class="buttons">
+                <select @bind="user" @bind:after="LoadAsync">
+                    <option value="">Kõik kasutajad</option>
+                    @foreach (var name in users)
+                    {
+                        <option value="@name">@name</option>
+                    }
+                </select>
+                <select @bind="days" @bind:after="LoadAsync">
+                    <option value="1">1 päev</option>
+                    <option value="7">7 päeva</option>
+                    <option value="30">30 päeva</option>
+                    <option value="90">90 päeva</option>
+                </select>
+                <input placeholder="Otsi faili või vea järgi" @bind="query" @bind:event="oninput" @onkeydown="SearchKey" />
+                <button class="button primary" type="button" @onclick="LoadAsync" disabled="@busy">Uuenda</button>
+            </div>
+            <p class="muted">@status</p>
+            <div class="table-wrap">
+                <table class="grid">
+                    <thead><tr><th>Aeg</th><th>Kasutaja</th><th>Kust</th><th>Tööülesanne</th><th>Fail</th><th>Viga</th></tr></thead>
+                    <tbody>
+                        @foreach (var item in items)
+                        {
+                            <tr class="@(selected?.id == item.id ? "selected" : "")" style="cursor:pointer" @onclick="() => SelectAsync(item)">
+                                <td>@item.When</td>
+                                <td>@item.user</td>
+                                <td>@item.Where</td>
+                                <td>@item.task</td>
+                                <td>@System.IO.Path.GetFileName(item.file ?? "")</td>
+                                <td>@item.message</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        @if (selected != null)
+        {
+            <section class="card">
+                <h2>@selected.When · @selected.user</h2>
+                <p>
+                    <b>Kust:</b> @selected.Where @(string.IsNullOrEmpty(selected.ip) ? "" : "· " + selected.ip) · versioon @selected.version<br />
+                    <b>Tööülesanne:</b> @selected.task · @selected.context<br />
+                    <b>Fail:</b> @selected.file<br />
+                    <b>Viga:</b> @selected.message
+                </p>
+                <div class="buttons">
+                    <button class="button" type="button" @onclick="CopyAsync">Kopeeri</button>
+                    <button class="button" type="button" @onclick="DeleteAsync">Kustuta see kirje</button>
+                </div>
+                @if (!string.IsNullOrEmpty(selected.details))
+                {
+                    <h3>Üksikasjad</h3>
+                    <pre class="log">@selected.details</pre>
+                }
+                @if (!string.IsNullOrEmpty(selected.log))
+                {
+                    <h3>Logi (lõpp)</h3>
+                    <pre class="log">@selected.log</pre>
+                }
+            </section>
+        }
+    </main>
+</div>
+
+@code {
+    private List<Auth.ErrorItem> items = new();
+    private List<string> users = new();
+    private Auth.ErrorItem selected;
+    private string user = "";
+    private int days = 30;
+    private string query = "";
+    private string status = "";
+    private bool busy;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task SearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (busy) return;
+        busy = true;
+        status = "Laadin…";
+        try
+        {
+            var result = await Auth.ErrorsAsync(days, user, query);
+            items = result.Items;
+            users = result.Users;
+            if (selected != null && items.All(i => i.id != selected.id)) selected = null;
+            status = items.Count == 0 ? "Selles ajavahemikus vigu ei ole." : items.Count + " viga" + (items.Count >= 1000 ? " (näidatakse 1000 uusimat)" : "") + ". Klõpsa real, et näha üksikasju ja logi.";
+        }
+        catch (Exception ex)
+        {
+            status = "Vigu ei saanud laadida: " + ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task SelectAsync(Auth.ErrorItem item)
+    {
+        try
+        {
+            selected = await Auth.ErrorAsync(item.id);
+        }
+        catch (Exception ex)
+        {
+            status = "Kirjet ei saanud laadida: " + ex.Message;
+        }
+    }
+
+    private async Task CopyAsync()
+    {
+        if (selected == null) return;
+        var text = $"{selected.When} · {selected.user} · {selected.Where} · {selected.version}\n{selected.task} · {selected.context}\nFail: {selected.file}\nViga: {selected.message}\n\n{selected.details}\n\n{selected.log}";
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", text); } catch (JSException) { }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (selected == null) return;
+        try
+        {
+            await Auth.DeleteErrorAsync(selected.id);
+            selected = null;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            status = "Kustutamine ebaõnnestus: " + ex.Message;
+        }
+    }
+}

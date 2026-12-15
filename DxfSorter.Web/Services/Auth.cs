@@ -267,6 +267,54 @@ public static class Auth
     /// <summary>Kasutaja kaupa peidetud tööülesanded (kehtib ka Windowsi programmis).</summary>
     public static async Task SetUserHiddenAsync(string email, IEnumerable<string> hidden) => await PostAsync("user_features", new { email, hidden = hidden.ToList() });
 
+    // ---- Vigade logi (kasutaja soov 15.12.2026): veeb ja Windowsi programm saadavad vea kirjelduse NAS-i, admin näeb kasutaja kaupa ----
+
+    public sealed class ErrorItem
+    {
+        public string id { get; set; }
+        public long time { get; set; }
+        public string user { get; set; }
+        public string login { get; set; }
+        public string source { get; set; }
+        public string computer { get; set; }
+        public string ip { get; set; }
+        public string version { get; set; }
+        public string task { get; set; }
+        public string context { get; set; }
+        public string file { get; set; }
+        public string message { get; set; }
+        public string details { get; set; }
+        public string log { get; set; }
+        public string When => DateTimeOffset.FromUnixTimeSeconds(time).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
+        public string Where => source == "veeb" ? "veeb" : "Windows " + computer;
+    }
+
+    /// <summary>Saadab vea NAS-i; ei viska kunagi (vigade logi ei tohi ise tööd segada).</summary>
+    public static async Task ReportErrorAsync(object record)
+    {
+        try
+        {
+            if (http == null || !Required || User == null) return;
+            using var response = await http.PostAsJsonAsync(Api + "?a=error_report", record);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    public static async Task<(List<ErrorItem> Items, List<string> Users)> ErrorsAsync(int days, string user, string query)
+    {
+        var reply = await GetAsync("errors&days=" + days + "&user=" + Uri.EscapeDataString(user ?? "") + "&q=" + Uri.EscapeDataString(query ?? ""));
+        var items = reply.GetProperty("errors").Deserialize<List<ErrorItem>>() ?? new();
+        var users = reply.GetProperty("users").Deserialize<List<string>>() ?? new();
+        return (items, users);
+    }
+
+    public static async Task<ErrorItem> ErrorAsync(string id) =>
+        (await GetAsync("error_get&id=" + Uri.EscapeDataString(id))).GetProperty("error").Deserialize<ErrorItem>();
+
+    public static async Task DeleteErrorAsync(string id) => await PostAsync("errors_delete", id == null ? new { all = true } : (object)new { id });
+
     public static async Task<Settings> SettingsAsync()
     {
         var reply = await GetAsync("settings");

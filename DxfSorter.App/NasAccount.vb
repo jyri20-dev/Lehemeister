@@ -112,7 +112,7 @@ Friend Module NasAccount
         End Sub
     End Class
 
-    Private Async Function SendAsync(action As String, Optional body As Object = Nothing, Optional post As Boolean = False) As Task(Of JsonNode)
+    Friend Async Function SendAsync(action As String, Optional body As Object = Nothing, Optional post As Boolean = False) As Task(Of JsonNode)
         Dim response As HttpResponseMessage
         If post Then
             Dim content = New StringContent(JsonSerializer.Serialize(If(body, New Object())), Encoding.UTF8, "application/json")

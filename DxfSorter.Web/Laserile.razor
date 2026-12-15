@@ -1,4 +1,4 @@
-@using DxfSorter.Laser
+﻿@using DxfSorter.Laser
 @using System.Text
 @inject IJSRuntime JS
 
@@ -246,6 +246,7 @@
         catch (Exception ex)
         {
             messages.Add("Laserifailide tegemine ebaõnnestus: " + ex.Message);
+            ErrorLog.Report("Laserile", "Laserifailide tegemine ebaõnnestus", done < inputs.Count ? Path.GetFileName(inputs[done]) : "", ex);
         }
         finally
         {

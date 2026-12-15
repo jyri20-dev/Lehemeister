@@ -558,6 +558,7 @@ Public Class MainForm
         End If
         If baseTitle = "" Then baseTitle = Text
         Text = baseTitle & " — Painde kontroll"
+        NasErrorLog.CurrentTask = "Painutus"
         AppTheme.Highlight(bendButton, True)
         AppTheme.Highlight(cleanerButton, False)
         If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, False)
@@ -583,6 +584,7 @@ Public Class MainForm
         End If
         If baseTitle = "" Then baseTitle = Text
         Text = baseTitle & " — Jooniste puhastaja"
+        NasErrorLog.CurrentTask = "Jooniste puhastaja / Laserile"
         AppTheme.Highlight(cleanerButton, True)
         AppTheme.Highlight(bendButton, False)
         If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, False)
@@ -596,6 +598,7 @@ Public Class MainForm
 
     Private Sub ShowExtractorView()
         If baseTitle <> "" Then Text = baseTitle
+        NasErrorLog.CurrentTask = "Eralda detailid"
         AppTheme.Highlight(bendButton, False)
         AppTheme.Highlight(cleanerButton, False)
         If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, True)

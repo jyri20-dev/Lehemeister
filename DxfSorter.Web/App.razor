@@ -1,4 +1,4 @@
-﻿@inject HttpClient Http
+@inject HttpClient Http
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @implements IDisposable
@@ -40,8 +40,9 @@ else
             <span class="spacer"></span>
             @* Windowsi programm ettevõtte serverist: paigaldusfail kopeerib uusima versiooni C:\Lehemeister kausta ja paneb ikooni töölauale
                (kasutaja 15.12.2026). Fail ise ei sisalda programmi, see loeb serverikausta; töötab ainult ettevõtte võrgus. *@
-            <a class="top-link" href="Paigalda-Lehemeister.cmd" download="Paigalda-Lehemeister.cmd"
-               title="Laadi alla paigaldusfail ja käivita see: Lehemeister kopeeritakse serverist kausta C:\Lehemeister, ikoon tuleb töölauale ja programm uuendab end edaspidi ise. Vajab ettevõtte võrku.">Windowsi programm</a>
+            @* Selgelt nähtav nupp (kasutaja 15.12.2026: "siia … LAE MIND ALLA"). *@
+            <a class="download-button" href="Paigalda-Lehemeister.cmd" download="Paigalda-Lehemeister.cmd"
+               title="Laadi alla Windowsi programmi paigaldusfail ja käivita see: Lehemeister kopeeritakse serverist kausta C:\Lehemeister, ikoon tuleb töölauale ja programm uuendab end edaspidi ise. Vajab ettevõtte võrku.">⬇ Lae mind alla <small>Windowsi programm</small></a>
             <button class="top-icon @(showHelp ? "on" : "")" title="Näita abitekste" @onclick="() => showHelp = !showHelp">?</button>
             @if (ShowAdmin)
             {

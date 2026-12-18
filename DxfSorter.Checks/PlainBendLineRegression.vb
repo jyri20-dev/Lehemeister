@@ -34,6 +34,26 @@ Friend Module PlainBendLineRegression
             If BentSolidStep.Write(stepFile, "nuga", read.Blank.Contour, read.Blank.Holes, read.Marks, 4, Nothing, read.Blank.Cutouts) <= 0 Then
                 Throw New Exception("Painutatud tahkis peab tekkima.")
             End If
+            ' Lõikefail, kus sama detail on neli korda kõrvuti (18.12.2026), ei ole joonisleht: loetakse üks detail.
+            Dim nest As New DxfDocument()
+            For copy = 0 To 3
+                Dim ox = copy * 130.0
+                Dim pts = {New Vector2(ox, 0), New Vector2(ox + 90, 0), New Vector2(ox + 100, 10), New Vector2(ox + 100, 50), New Vector2(ox + 90, 60),
+                           New Vector2(ox + 10, 60), New Vector2(ox, 50), New Vector2(ox, 10)}
+                For i = 0 To pts.Length - 1
+                    nest.Entities.Add(New Line(pts(i), pts((i + 1) Mod pts.Length)))
+                Next
+            Next
+            Dim nestFile = Path.Combine(folder, "neli.dxf")
+            nest.Save(nestFile)
+            Dim one = FlatBlank.Load(nestFile)
+            If Math.Abs(one.BoxLength - 100) > 0.01 OrElse Math.Abs(one.BoxWidth - 60) > 0.01 OrElse one.Cutouts.Count <> 0 Then
+                Throw New Exception("Nelja ühesuguse detailiga lõikefail: üks detail 100 × 60, saadi " & one.Describe())
+            End If
+            If Math.Abs(DrawingFacts.FromText("Dimensions, standard Plate 1-467x467 Material S355").Thickness - 1) > 0.001 Then
+                Throw New Exception("Paksus Inventori lahtrist Plate 1-467x467 peab olema 1.")
+            End If
+            Console.WriteLine("PASS: nelja ühesuguse detailiga lõikefail loetakse lahtilaotuseks; paksus lahtrist Plate 1-467x467.")
             Console.WriteLine("PASS: märgeteta paindejoon joonislehel: lahtilaotuse vaade sildi järgi (0,08 vahega kontuur), nurk 40° külgvaatest, paksus tükireast; joonisleht ei lähe lahtilaotuse failiks.")
         Finally
             Try

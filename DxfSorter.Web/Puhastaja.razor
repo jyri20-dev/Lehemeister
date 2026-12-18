@@ -26,6 +26,7 @@
             <label class="check"><input type="checkbox" @bind="options.RemoveHatches" /> Täited (viirutus)</label>
             <label class="check"><input type="checkbox" @bind="options.RemoveDuplicates" /> Kattuvad duplikaadid</label>
             <label class="check"><input type="checkbox" @bind="options.RemoveZeroLengthLines" /> Nullpikkusega jooned</label>
+            <label class="check"><input type="checkbox" @bind="options.Purge" /> Kasutamata kihid, plokid ja stiilid</label>
             @if (layers.Count > 0)
             {
                 <p class="muted">Eemalda kihid:</p>
@@ -36,9 +37,36 @@
                     }
                 </div>
             }
+            @if (linetypes.Count > 0)
+            {
+                <p class="muted">Eemalda joonetüübid:</p>
+                <div class="layer-list">
+                    @foreach (var linetype in linetypes)
+                    {
+                        <label class="check"><input type="checkbox" checked="@options.ExcludedLinetypes.Contains(linetype)" @onchange="e => ToggleLinetype(linetype, (bool)e.Value)" /> @linetype</label>
+                    }
+                </div>
+            }
             <div class="buttons" style="margin-top:8px">
                 <button class="button" @onclick="Analyze" disabled="@(busy || files.Count == 0)">Arvuta uuesti</button>
             </div>
+        </section>
+
+        <section class="card">
+            <h2>Otsi teksti joonistest</h2>
+            <div class="buttons">
+                <input style="flex:1;min-width:120px" placeholder="nt detaili number" @bind="allQuery" @onkeydown="e => SearchKey(e)" />
+                <button class="button" @onclick="SearchAll" disabled="@(busy || jobs.Count == 0)">Otsi</button>
+            </div>
+            <p class="muted help">Otsib algsetest joonistest (tekstid, mõõdud, plokkide atribuudid), mitte puhastatud koopiast.</p>
+            @if (allMessage != null)
+            {
+                <p class="muted">@allMessage</p>
+            }
+            @foreach (var found in allHits)
+            {
+                <p class="note" style="cursor:pointer" @onclick="() => OpenHit(found.Job)"><strong>@Path.GetFileName(found.Job.File)</strong>: @found.Texts</p>
+            }
         </section>
 
         <section class="card">
@@ -66,7 +94,7 @@
                 <h2>Joonised <span class="count">(@jobs.Count)</span></h2>
                 <table class="grid">
                     <thead>
-                        <tr><th>Fail</th><th>Objekte</th><th>Eemaldati</th><th>Olek</th><th></th></tr>
+                        <tr><th>Fail</th><th>Objekte</th><th>Eemaldati</th><th>Lõikepikkus</th><th>Olek</th><th></th></tr>
                     </thead>
                     <tbody>
                         @foreach (var job in jobs)
@@ -77,12 +105,13 @@
                                 {
                                     <td>@job.Plan.OriginalCount → @job.Plan.KeptCount</td>
                                     <td title="@RemovedDetail(job)">@job.Plan.RemovedCount@(job.Plan.RemovedCount > 0 ? " (" + RemovedDetail(job) + ")" : "")</td>
+                                    <td title="@(job.Total == null ? "" : "sisselõikeid " + job.Total.Chains + (job.Total.OpenChains > 0 ? ", lahtisi " + job.Total.OpenChains : ""))">@(job.Total == null ? "" : DrawingScene.Number(job.Total.CutLength, 1) + (job.Total.Approximate ? " ~" : ""))</td>
                                     <td class="@(job.Plan.KeptCount > 0 ? "status-ok" : "status-bad")" title="@string.Join(" ", job.Plan.Warnings)">@(job.Plan.KeptCount > 0 ? "Valmis" : "Muuda valikuid")@(job.Plan.Warnings.Count > 0 ? " ⚠" : "")</td>
                                     <td><button class="button" @onclick="() => SaveOne(job)" @onclick:stopPropagation="true" disabled="@(job.Plan.KeptCount == 0)">Salvesta</button></td>
                                 }
                                 else
                                 {
-                                    <td colspan="3" class="status-bad">@job.Error</td>
+                                    <td colspan="4" class="status-bad">@job.Error</td>
                                     <td></td>
                                 }
                             </tr>
@@ -93,10 +122,34 @@
             @if (selected?.Plan != null)
             {
                 <section class="card">
-                    <h2>@Path.GetFileName(selected.File) <span class="count">puhastatud</span></h2>
+                    <h2>@Path.GetFileName(selected.File) <span class="count">@(showSource ? "algne joonis" : "puhastatud")</span></h2>
                     @foreach (var warning in selected.Plan.Warnings)
                     {
                         <p class="note">@warning</p>
+                    }
+                    <div class="buttons">
+                        <button class="button @(showSource ? "" : "primary")" @onclick="() => SetView(false)">Puhastatud</button>
+                        <button class="button @(showSource ? "primary" : "")" @onclick="() => SetView(true)">Algne joonis</button>
+                        <span class="muted">Mõõda:</span>
+                        <button class="button @(tool == 0 ? "primary" : "")" @onclick="() => SetTool(0)">Kaugus</button>
+                        <button class="button @(tool == 1 ? "primary" : "")" @onclick="() => SetTool(1)">Pindala</button>
+                        <button class="button @(tool == 2 ? "primary" : "")" @onclick="() => SetTool(2)">Joon</button>
+                        <input style="flex:1;min-width:140px" placeholder="Otsi teksti joonisel" @bind="searchText" @bind:event="oninput" @bind:after="Redraw" />
+                    </div>
+                    @if (scene != null)
+                    {
+                        <p class="muted">@summaryText</p>
+                        <p><strong>@measureText</strong></p>
+                        @if (!string.IsNullOrWhiteSpace(searchText))
+                        {
+                            <p class="muted">@(hits.Count == 0 ? (scene.Texts.Count == 0 && !showSource ? "Puhastatud joonisel tekste ei ole — vali Algne joonis." : "Teksti ei leitud.") : "Leitud " + hits.Count + ": " + string.Join(" | ", hits.Take(8).Select(h => h.Value)) + (hits.Count > 8 ? " | …" : ""))</p>
+                        }
+                        <div class="layer-list" style="max-height:96px;display:flex;flex-wrap:wrap;gap:2px 16px">
+                            @foreach (var layer in sceneLayers)
+                            {
+                                <label class="check" title="@string.Join(", ", layer.Linetypes)"><input type="checkbox" checked="@(!hiddenLayers.Contains(layer.Name))" @onchange="e => ShowLayer(layer.Name, (bool)e.Value)" /> @layer.Name <span class="count">(@(layer.Objects > 0 || layer.Texts == 0 ? layer.Objects.ToString() : layer.Texts + " teksti"))</span></label>
+                            }
+                        </div>
                     }
                     @if (previewError != null)
                     {
@@ -104,7 +157,7 @@
                     }
                     else if (!string.IsNullOrEmpty(previewSvg))
                     {
-                        <div class="preview-svg" style="position:relative;height:60vh">@((MarkupString)previewSvg)</div>
+                        <div class="preview-svg" style="position:relative;height:60vh;cursor:crosshair" title="Ratas suumib, parem nupp nihutab, topeltklõps mahutab joonise." @onclick="OnViewClick">@((MarkupString)previewSvg)</div>
                     }
                 </section>
             }
@@ -126,21 +179,187 @@
     // Kasutaja nõue 15.12.2026: vähemalt 20 joonist korraga; brauser loeb kuni 100.
     private const int MaxFiles = 100;
 
+    // Vaataja (1.13.11, sama mis Windowsi "Vaata ja mõõda"): puhastatud või algne joonis, kihtide näitamine, mõõtmine, tekstiotsing.
+    private const string ViewId = "clean-view";
+    private readonly List<string> linetypes = new();
+    private readonly HashSet<string> hiddenLayers = new(StringComparer.OrdinalIgnoreCase);
+    private DrawingScene scene;
+    private List<SceneLayer> sceneLayers = new();
+    private bool showSource;
+    private int tool;
+    private SceneSnap pointA, pointB;
+    private SceneContour contour;
+    private ScenePick pick;
+    private string searchText = "";
+    private List<SceneText> hits = new();
+    private string summaryText = "";
+    private string measureText = ToolHints[0];
+    private double snapRadius = 1;
+    private string allQuery = "";
+    private string allMessage;
+    private readonly List<(CleanJob Job, string Texts)> allHits = new();
+    private static readonly string[] ToolHints =
+    {
+        "Klõpsa kaks punkti. Punkt haarab otsa, keskpunkti või keskkoha külge.",
+        "Klõpsa suletud kontuuri sees.",
+        "Klõpsa joonel, kaarel või ringil."
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!string.IsNullOrEmpty(previewSvg) && selected != null)
+            await JS.InvokeVoidAsync("lm.svgView", ViewId, selected.File + (showSource ? "|algne" : "|puhas"));
+    }
+
     private void Select(CleanJob job)
     {
         selected = job;
+        showSource = false;
+        hiddenLayers.Clear();
+        ClearMeasure();
+        LoadScene();
+    }
+
+    private void ClearMeasure()
+    {
+        pointA = null; pointB = null; contour = null; pick = null;
+        measureText = ToolHints[tool];
+    }
+
+    private void LoadScene()
+    {
         previewSvg = null;
         previewError = null;
-        if (job.Plan == null) return;
+        scene = null;
+        if (selected?.Plan == null) return;
         try
         {
-            previewSvg = CleanWork.PreviewSvg(job);
-            if (string.IsNullOrEmpty(previewSvg)) previewError = "Eelvaates pole lõikegeomeetriat.";
+            scene = showSource ? CleanWork.SourceScene(selected) : selected.Plan.Scene();
+            sceneLayers = scene.Layers();
+            Redraw();
+            if (showSource && selected.SourceNote != null) measureText = selected.SourceNote;
         }
         catch (Exception ex)
         {
-            previewError = "Eelvaadet ei saanud teha: " + ex.Message;
+            previewError = (showSource ? "Algset joonist ei saanud vaatamiseks lugeda: " : "Eelvaadet ei saanud teha: ") + ex.Message;
         }
+    }
+
+    private void Redraw()
+    {
+        if (scene == null) return;
+        hits = scene.FindText(searchText, hiddenLayers);
+        summaryText = scene.DescribeSummary(scene.Summary(hiddenLayers));
+        previewSvg = CleanWork.SceneSvg(scene, hiddenLayers, ViewId, hits, pointA, pointB, contour, pick, out snapRadius);
+        previewError = string.IsNullOrEmpty(previewSvg) ? "Eelvaates pole lõikegeomeetriat." : null;
+    }
+
+    private void SetView(bool source)
+    {
+        if (showSource == source) return;
+        showSource = source;
+        ClearMeasure();
+        LoadScene();
+    }
+
+    private void SetTool(int value)
+    {
+        tool = value;
+        ClearMeasure();
+        Redraw();
+    }
+
+    private void ShowLayer(string layer, bool visible)
+    {
+        if (visible) hiddenLayers.Remove(layer);
+        else hiddenLayers.Add(layer);
+        contour = null; pick = null;
+        Redraw();
+    }
+
+    private async Task OnViewClick(MouseEventArgs e)
+    {
+        if (scene == null) return;
+        var point = await JS.InvokeAsync<double[]>("lm.svgPoint", ViewId, e.ClientX, e.ClientY);
+        if (point == null || point.Length < 2) return;
+        double x = point[0], y = -point[1];
+        // Haaramise raadius nähtava ala järgi (suumitud vaates täpsem).
+        if (point.Length >= 4 && point[2] > 0) snapRadius = Math.Max(point[2], point[3]) * 0.012;
+        if (tool == 0)
+        {
+            var snap = scene.Snap(x, y, snapRadius, hiddenLayers);
+            if (pointA == null || pointB != null)
+            {
+                pointA = snap; pointB = null;
+                measureText = $"Esimene punkt ({snap.Kind}): X {DrawingScene.Number(snap.X)}  Y {DrawingScene.Number(snap.Y)}. Klõpsa teine punkt.";
+            }
+            else
+            {
+                pointB = snap;
+                measureText = scene.DescribeDistance(pointA.X, pointA.Y, pointB.X, pointB.Y);
+            }
+        }
+        else if (tool == 1)
+        {
+            contour = scene.ContourAt(x, y, hiddenLayers);
+            measureText = scene.DescribeContour(contour);
+        }
+        else
+        {
+            pick = scene.Pick(x, y, snapRadius, hiddenLayers);
+            measureText = scene.DescribePick(pick);
+        }
+        Redraw();
+    }
+
+    private void ToggleLinetype(string linetype, bool remove)
+    {
+        if (remove) options.ExcludedLinetypes.Add(linetype);
+        else options.ExcludedLinetypes.Remove(linetype);
+    }
+
+    private async Task SearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SearchAll();
+    }
+
+    // Tekstiotsing kõigist avatud joonistest (algsed joonised): nagu Windowsi puhastaja "Otsi".
+    private async Task SearchAll()
+    {
+        allHits.Clear();
+        allMessage = null;
+        var query = (allQuery ?? "").Trim();
+        if (query == "" || busy) return;
+        busy = true;
+        var readable = jobs.Where(j => j.Plan != null).ToList();
+        var unread = 0;
+        for (var i = 0; i < readable.Count; i++)
+        {
+            busyText = $"Otsin {i + 1}/{readable.Count}: {Path.GetFileName(readable[i].File)}";
+            StateHasChanged();
+            await Task.Delay(1);
+            try
+            {
+                var found = CleanWork.SourceScene(readable[i]).FindText(query).Select(h => h.Value).Distinct().ToList();
+                if (found.Count > 0) allHits.Add((readable[i], string.Join(" | ", found.Take(6)) + (found.Count > 6 ? " | …" : "")));
+            }
+            catch (Exception)
+            {
+                unread++;
+            }
+        }
+        allMessage = $"Tekst \"{query}\" leiti {allHits.Count} joonisest {readable.Count}-st." + (unread > 0 ? $" {unread} joonist ei saanud lugeda." : "");
+        busy = false;
+    }
+
+    private void OpenHit(CleanJob job)
+    {
+        selected = job;
+        showSource = true;
+        hiddenLayers.Clear();
+        searchText = allQuery ?? "";
+        ClearMeasure();
+        LoadScene();
     }
 
     private static string RemovedDetail(CleanJob job) =>
@@ -158,7 +377,11 @@
         files.Clear();
         jobs.Clear();
         layers.Clear();
+        linetypes.Clear();
         options.ExcludedLayers.Clear();
+        options.ExcludedLinetypes.Clear();
+        allHits.Clear();
+        allMessage = null;
         selected = null;
         if (e.FileCount > MaxFiles)
         {
@@ -216,6 +439,11 @@
         foreach (var layer in jobs.Where(j => j.Plan != null).SelectMany(j => j.Plan.Layers))
             if (!layers.Contains(layer, StringComparer.OrdinalIgnoreCase)) layers.Add(layer);
         layers.Sort(StringComparer.OrdinalIgnoreCase);
+        foreach (var linetype in jobs.Where(j => j.Plan != null).SelectMany(j => j.Plan.Linetypes))
+            if (!linetypes.Contains(linetype, StringComparer.OrdinalIgnoreCase)) linetypes.Add(linetype);
+        linetypes.Sort(StringComparer.OrdinalIgnoreCase);
+        allHits.Clear();
+        allMessage = null;
         busy = false;
     }
 

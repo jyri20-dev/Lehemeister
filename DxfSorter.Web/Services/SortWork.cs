@@ -316,6 +316,11 @@ public sealed class CleanJob
     public string File = "";
     public CleaningPlan Plan;
     public string Error;
+    // Lõikepikkus ja sisselõiked tabelisse (1.13.11); null, kui eelvaadet ei saa lugeda.
+    public SceneSummary Total;
+    // Algne joonis vaatamiseks (tekstiotsing, mõõtmine): loetakse esimesel vajadusel.
+    public DrawingScene Source;
+    public string SourceNote;
 }
 
 public static class CleanWork
@@ -325,7 +330,114 @@ public static class CleanWork
         var job = new CleanJob { File = file };
         try { job.Plan = DrawingCleaner.Analyze(file, options); }
         catch (Exception ex) { job.Error = ex.Message; }
+        if (job.Plan != null && job.Plan.KeptCount > 0)
+        {
+            try { job.Total = job.Plan.Scene().Summary(contours: false); }
+            catch (Exception) { job.Total = null; }
+        }
         return job;
+    }
+
+    /// <summary>Algne joonis ilma midagi eemaldamata (sama mis Windowsi vaataja "Algne joonis").</summary>
+    public static DrawingScene SourceScene(CleanJob job)
+    {
+        if (job.Source == null)
+        {
+            string note = null;
+            job.Source = DrawingCleaner.AnalyzeForViewing(job.File, ref note).Scene();
+            job.SourceNote = note;
+        }
+        return job.Source;
+    }
+
+    /// <summary>
+    /// Vaataja SVG (1.13.11): nähtavate kihtide jooned, tekstid, otsingu vasted ja mõõtmise märgid. viewBox-i y on -Y, seega klõpsu
+    /// punkt (x, y) on joonisel (x, -y). SnapRadius = haaramise raadius joonise ühikutes.
+    /// </summary>
+    public static string SceneSvg(DrawingScene scene, ICollection<string> hidden, string id, IList<SceneText> hits, SceneSnap a, SceneSnap b, SceneContour contour, ScenePick pick, out double snapRadius)
+    {
+        snapRadius = 1;
+        var curves = scene.Entities.SelectMany(e => e.Curves).ToList();
+        double minX, minY, maxX, maxY;
+        if (curves.Count > 0)
+        {
+            var boxes = curves.Select(c => c.Bounds()).ToList();
+            minX = boxes.Min(v => v.MinX); maxX = boxes.Max(v => v.MaxX); minY = boxes.Min(v => v.MinY); maxY = boxes.Max(v => v.MaxY);
+        }
+        else if (scene.Texts.Count > 0)
+        {
+            minX = scene.Texts.Min(t => t.X); maxX = scene.Texts.Max(t => t.X); minY = scene.Texts.Min(t => t.Y); maxY = scene.Texts.Max(t => t.Y);
+        }
+        else return "";
+        var w = Math.Max(maxX - minX, 1); var h = Math.Max(maxY - minY, 1); var pad = Math.Max(w, h) * 0.03;
+        var unit = Math.Max(w, h);
+        snapRadius = unit * 0.012;
+        string N(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+        const string thin = " vector-effect=\"non-scaling-stroke\"";
+        void Append(System.Text.StringBuilder d, Laser.LaserCurve c)
+        {
+            switch (c.Kind)
+            {
+                case Laser.LaserCurveKind.Line:
+                    d.Append($"M{N(c.X1)} {N(c.Y1)}L{N(c.X2)} {N(c.Y2)}");
+                    break;
+                case Laser.LaserCurveKind.Circle:
+                    d.Append($"M{N(c.CX + c.Radius)} {N(c.CY)}A{N(c.Radius)} {N(c.Radius)} 0 1 1 {N(c.CX - c.Radius)} {N(c.CY)}A{N(c.Radius)} {N(c.Radius)} 0 1 1 {N(c.CX + c.Radius)} {N(c.CY)}");
+                    break;
+                default:
+                    d.Append($"M{N(c.X1)} {N(c.Y1)}A{N(c.Radius)} {N(c.Radius)} 0 {(Math.Abs(c.Sweep()) > Math.PI ? 1 : 0)} {(c.Ccw ? 1 : 0)} {N(c.X2)} {N(c.Y2)}");
+                    break;
+            }
+        }
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"<svg id=\"{id}\" xmlns=\"http://www.w3.org/2000/svg\" preserveAspectRatio=\"xMidYMid meet\" viewBox=\"{N(minX - pad)} {N(-maxY - pad)} {N(w + 2 * pad)} {N(h + 2 * pad)}\">");
+        sb.Append("<g transform=\"scale(1,-1)\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">");
+        if (contour != null && contour.Outline.Points.Count >= 3)
+        {
+            var d = new System.Text.StringBuilder();
+            foreach (var loop in new[] { contour.Outline }.Concat(contour.Outline.Children))
+                d.Append('M').Append(string.Join("L", loop.Points.Select(p => N(p.X) + " " + N(p.Y)))).Append('Z');
+            sb.Append($"<path d=\"{d}\" fill=\"#ffaa00\" fill-opacity=\"0.25\" fill-rule=\"evenodd\" stroke=\"none\"/>");
+        }
+        var all = new System.Text.StringBuilder();
+        foreach (var curve in scene.Visible(hidden).SelectMany(e => e.Curves)) Append(all, curve);
+        sb.Append($"<path d=\"{all}\" stroke=\"#12263b\" stroke-width=\"1\"{thin}/>");
+        if (contour != null)
+        {
+            var d = new System.Text.StringBuilder();
+            foreach (var curve in contour.Outline.Curves) Append(d, curve);
+            sb.Append($"<path d=\"{d}\" stroke=\"#e07800\" stroke-width=\"2.5\"{thin}/>");
+        }
+        if (pick != null)
+        {
+            var d = new System.Text.StringBuilder();
+            foreach (var curve in pick.Entity.Curves) Append(d, curve);
+            sb.Append($"<path d=\"{d}\" stroke=\"#e07800\" stroke-width=\"3.5\"{thin}/>");
+        }
+        if (a != null)
+        {
+            if (b != null) sb.Append($"<line x1=\"{N(a.X)}\" y1=\"{N(a.Y)}\" x2=\"{N(b.X)}\" y2=\"{N(b.Y)}\" stroke=\"#d61f45\" stroke-width=\"2\"{thin}/>");
+            foreach (var point in new[] { a, b })
+                if (point != null) sb.Append($"<circle cx=\"{N(point.X)}\" cy=\"{N(point.Y)}\" r=\"{N(unit * 0.006)}\" stroke=\"#d61f45\" stroke-width=\"2\"{thin}/>");
+        }
+        sb.Append("</g>");
+        // Tekstid peegeldamata rühmas (y = -Y); kuni 3000, et suur joonis brauserit ei koormaks.
+        sb.Append("<g fill=\"#7b8794\" font-family=\"Segoe UI, Arial, sans-serif\">");
+        var marked = hits == null ? new HashSet<SceneText>() : new HashSet<SceneText>(hits);
+        foreach (var text in scene.VisibleTexts(hidden).Take(3000))
+        {
+            var size = text.Height > 0 ? text.Height : unit * 0.01;
+            var rotate = Math.Abs(text.Angle) > 0.01 ? $" transform=\"rotate({N(-text.Angle)} {N(text.X)} {N(-text.Y)})\"" : "";
+            if (marked.Contains(text))
+            {
+                sb.Append($"<circle cx=\"{N(text.X)}\" cy=\"{N(-text.Y)}\" r=\"{N(unit * 0.008)}\" fill=\"#ffd200\" fill-opacity=\"0.5\" stroke=\"#e07800\" stroke-width=\"2\"{thin}/>");
+                sb.Append($"<text x=\"{N(text.X)}\" y=\"{N(-text.Y)}\" font-size=\"{N(size)}\" fill=\"#000\"{rotate}>{System.Net.WebUtility.HtmlEncode(text.Value)}</text>");
+            }
+            else sb.Append($"<text x=\"{N(text.X)}\" y=\"{N(-text.Y)}\" font-size=\"{N(size)}\"{rotate}>{System.Net.WebUtility.HtmlEncode(text.Value)}</text>");
+        }
+        sb.Append("</g></svg>");
+        if (scene.Omitted > 0) sb.Append($"<div class=\"muted\">Eelvaates ei näidata {scene.Omitted} objekti.</div>");
+        return sb.ToString();
     }
 
     public static (string Name, byte[] Data) Export(CleanJob job)

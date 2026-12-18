@@ -33,12 +33,15 @@ Friend Module LegacyDxfCleaner
         Dim lines = text.Split(ChrW(10))
         Dim records = ReadEntities(lines)
         If records Is Nothing Then Throw New InvalidDataException("Vanas DXF-is ei leitud ENTITIES-sektsiooni.")
-        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", 0}}
+        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Joonetüüp", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", 0}}
+        Dim layerTypes = LayerLinetypes(lines)
+        Dim linetypes = records.Select(Function(r) LinetypeOf(r, layerTypes)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(n) n, StringComparer.OrdinalIgnoreCase).ToList()
         Dim layers = records.Select(Function(r) LayerOf(r)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(n) n, StringComparer.OrdinalIgnoreCase).ToList()
         Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
         Dim drop As New HashSet(Of Record)
         For Each record In records
             Dim reason = ReasonFor(record, options, seen)
+            If reason Is Nothing AndAlso options.ExcludedLinetypes.Count > 0 AndAlso Not HasValue(record, 67, "1") AndAlso options.ExcludedLinetypes.Contains(LinetypeOf(record, layerTypes)) Then reason = "Joonetüüp"
             If reason IsNot Nothing Then
                 drop.Add(record)
                 reasons(reason) += 1
@@ -64,7 +67,45 @@ Friend Module LegacyDxfCleaner
             "Vana DXF (" & If(version = "", "versioonita", Bending.BendDxf.DescribeVersion(version)) & ") puhastati teksti tasemel: versioon ja vorming jäävad samaks, eemaldati ainult valitud objektid."}
         If records.Any(Function(r) r.Kind = "INSERT") Then notes.Add("Plokkide sisu säilitatakse; teksti ja mõõtude valikud puudutavad mudeliruumi iseseisvaid objekte.")
         If kept = 0 Then notes.Add("Kõik mudeliruumi objektid eemaldataks. Salvestamine on keelatud.")
-        Return New CleaningPlan(filename, result, records.Count, kept, reasons, layers, notes, sourceHash, legacy:=True)
+        If options.Purge Then notes.Add("Kasutamata kihte ja plokke vanast DXF-ist ei eemaldatud: tabelid ja plokid jäävad baidiliselt samaks.")
+        Return New CleaningPlan(filename, result, records.Count, kept, reasons, layers, notes, sourceHash, legacy:=True, linetypeNames:=linetypes)
+    End Function
+
+    ' TABLES-sektsiooni LAYER-kirjed: kihi nimi → joonetüüp (objekt ilma koodita 6 on ByLayer).
+    Private Function LayerLinetypes(lines As String()) As Dictionary(Of String, String)
+        Dim result As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        Dim count = lines.Length - (lines.Length Mod 2)
+        Dim inTable = False, name As String = Nothing
+        For i = 0 To count - 2 Step 2
+            Dim code = lines(i).Trim(), value = lines(i + 1).Trim()
+            If code = "0" Then
+                name = Nothing
+                If value = "TABLE" Then
+                    inTable = i + 3 < count AndAlso lines(i + 2).Trim() = "2" AndAlso lines(i + 3).Trim().Equals("LAYER", StringComparison.OrdinalIgnoreCase)
+                ElseIf value = "ENDTAB" Then
+                    inTable = False
+                ElseIf value = "ENDSEC" AndAlso result.Count > 0 Then
+                    Exit For
+                End If
+            ElseIf inTable AndAlso code = "2" Then
+                name = value
+            ElseIf inTable AndAlso code = "6" AndAlso name IsNot Nothing AndAlso Not name.Equals("LAYER", StringComparison.OrdinalIgnoreCase) Then
+                result(name) = value
+            End If
+        Next
+        Return result
+    End Function
+
+    Private Function LinetypeOf(record As Record, layerTypes As Dictionary(Of String, String)) As String
+        Dim own As String = Nothing
+        For Each pair In record.Pairs
+            If pair.Code = 6 Then own = pair.Value : Exit For
+        Next
+        If own Is Nothing OrElse own.Equals("BYLAYER", StringComparison.OrdinalIgnoreCase) Then
+            Dim fromLayer As String = Nothing
+            Return If(layerTypes.TryGetValue(LayerOf(record), fromLayer), fromLayer, "CONTINUOUS")
+        End If
+        Return own
     End Function
 
     ' ENTITIES-sektsiooni kirjed (POLYLINE koos VERTEX-ite ja SEQEND-iga, INSERT koos ATTRIB-ide ja SEQEND-iga); Nothing, kui sektsiooni pole.

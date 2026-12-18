@@ -66,6 +66,7 @@ Module Program
         If args.Length > 0 AndAlso args(0) = "--clean-checks" Then
             CleaningRegression.Run()
             DwgCleaningRegression.Run()
+            DrawingSceneRegression.Run()
             If args.Length <> 3 Then Throw New ArgumentException("--clean-checks sisend.dxf väljund.dxf")
             Dim plan = DxfSorter.DrawingCleaner.Analyze(args(1), New DxfSorter.CleaningOptions())
             plan.Export(args(2))
@@ -79,6 +80,7 @@ Module Program
         Console.WriteLine("Culture: " & CultureInfo.CurrentCulture.Name)
         SharedReleaseRegression.Run()
         LaserPrepRegression.Run()
+        DrawingSceneRegression.Run()
         ToolInventoryRegression.Run()
         Regression.Run()
         PositionRegression.Run()

@@ -8,8 +8,9 @@ Imports CadEntity = ACadSharp.Entities.Entity
 
 Friend NotInheritable Class DwgCleaningInput
     Public Property Data As Byte()
-    Public Property Removed As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Muud", 0}}
+    Public Property Removed As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Joonetüüp", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Muud", 0}}
     Public Property Layers As New List(Of String)
+    Public Property Linetypes As New List(Of String)
     Public Property Warnings As New List(Of String)
     ' Mudeliruumi objektide arv puhastatud koopias (DrawingCleaner kasutab, kui netDxf koopiat ei loe: sobituspunktidega splain).
     Public Property KeptCount As Integer
@@ -47,6 +48,8 @@ Friend NotInheritable Class DwgCleaningInput
         validate = Sub(entities)
                        For Each entity In entities
                            If Not result.Layers.Contains(entity.Layer.Name, StringComparer.OrdinalIgnoreCase) Then result.Layers.Add(entity.Layer.Name)
+                           Dim linetypeName = EffectiveLinetype(entity)
+                           If Not result.Linetypes.Contains(linetypeName, StringComparer.OrdinalIgnoreCase) Then result.Linetypes.Add(linetypeName)
                            If RemovalReason(entity, options) IsNot Nothing Then Continue For
                            If Not supported.Contains(entity.ObjectName) Then
                                If {"MULTILEADER", "MLEADER", "TOLERANCE", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION"}.Contains(entity.ObjectName) Then Throw New NotSupportedException("DWG mudelis on viide või mõõt " & entity.ObjectName & ", mida puhastaja ei saa säilitada. Märgi valik 'Eemalda mõõdud ja viitejooned'.")
@@ -160,8 +163,16 @@ Friend NotInheritable Class DwgCleaningInput
         Return document
     End Function
 
+    ' Objekti tegelik joonetüüp: ByLayer korral kihi joonetüüp (nagu DrawingCleaner.EffectiveLinetype).
+    Private Shared Function EffectiveLinetype(entity As CadEntity) As String
+        Dim own = If(entity.LineType?.Name, "ByLayer")
+        If own.Equals("ByLayer", StringComparison.OrdinalIgnoreCase) Then Return If(entity.Layer?.LineType?.Name, "Continuous")
+        Return own
+    End Function
+
     Private Shared Function RemovalReason(entity As CadEntity, options As CleaningOptions) As String
         If options.ExcludedLayers.Contains(entity.Layer.Name) Then Return "Kiht"
+        If options.ExcludedLinetypes.Count > 0 AndAlso options.ExcludedLinetypes.Contains(EffectiveLinetype(entity)) Then Return "Joonetüüp"
         If options.RemoveDimensions AndAlso (TypeOf entity Is Dimension OrElse TypeOf entity Is Leader OrElse entity.ObjectName = "LARGE_RADIAL_DIMENSION" OrElse entity.ObjectName = "MULTILEADER" OrElse entity.ObjectName = "MLEADER" OrElse entity.ObjectName = "TOLERANCE" OrElse entity.ObjectName = "ARC_DIMENSION") Then Return "Mõõdud"
         If options.RemoveText AndAlso (TypeOf entity Is TextEntity OrElse TypeOf entity Is MText) Then Return "Tekst"
         ' Tabel (ACAD_TABLE, nt tükitabel) on tekst nagu DXF-puhastajas (DrawingCleaner.RemoveSelectedMultileaders); 15.12.2026 lükkas DWG tagasi.

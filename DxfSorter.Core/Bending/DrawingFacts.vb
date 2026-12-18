@@ -15,6 +15,8 @@ Namespace Bending
         ' Tükiloendi rida "PL8 767x464.7" (paksus eraldi, siis laotuse mõõt; ORFER-i joonised, 15.12.2026).
         Private Shared ReadOnly PlateSizeRow As New Regex("\bPL\s*(?<t>\d+(?:[.,]\d+)?)\s+(?<a>\d+(?:[.,]\d+)?)\s*[x×X]\s*(?<b>\d+(?:[.,]\d+)?)",
                                                      RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+        ' Inventori nurgatempli lahter "Plate 1-467x467" (paksus, siis tooriku mõõt – see ei pruugi olla laotuse mõõt, kasutaja 18.12.2026).
+        Private Shared ReadOnly StockRow As New Regex("\bPlate\s+(?<t>\d+(?:[.,]\d+)?)\s*-\s*\d+(?:[.,]\d+)?\s*[x×X]\s*\d+", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
         ' Paksuse märge t=8 või (Soome/Rootsi materjaliridadel) s= 8.
         Private Shared ReadOnly ThicknessNote As New Regex("\b[ts]\s*=\s*(?<t>\d+(?:[.,]\d+)?)", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
         Private Shared ReadOnly RadiusNote As New Regex("\bR\s?(?<r>\d+(?:[.,]\d+)?)\b", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
@@ -137,6 +139,11 @@ Namespace Bending
                     facts.FlatLength = Math.Max(a, b)
                     facts.FlatWidth = Math.Min(a, b)
                 End If
+            End If
+            Dim stock = StockRow.Match(text)
+            If stock.Success AndAlso Not Double.IsFinite(facts.Thickness) Then
+                Dim t = Number(stock.Groups("t").Value)
+                If t > 0 AndAlso t <= 50 Then facts.Thickness = t
             End If
             Dim note = ThicknessNote.Match(text)
             If note.Success Then

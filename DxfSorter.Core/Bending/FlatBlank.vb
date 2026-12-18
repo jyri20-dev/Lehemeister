@@ -1,4 +1,4 @@
-Imports System.Globalization
+﻿Imports System.Globalization
 Imports System.IO
 Imports netDxf
 Imports netDxf.Entities
@@ -161,8 +161,18 @@ Namespace Bending
             ' Lahtilaotuse ekspordis on kõik jooned kontuuril või selle sees.
             Dim loMinX = points2.Min(Function(p) p.X), loMaxX = points2.Max(Function(p) p.X), loMinY = points2.Min(Function(p) p.Y), loMaxY = points2.Max(Function(p) p.Y)
             Dim margin = 0.01 * Math.Max(loMaxX - loMinX, loMaxY - loMinY) + 0.05
+            ' Lõikefail, kus sama detail on mitu korda kõrvuti (kasutaja 18.12.2026: 4 ühesugust detaili), ei ole joonisleht:
+            ' sama pindalaga (±1 %) kontuuride ümbrises olevaid jooni ei loeta.
+            Dim outerArea = LoopArea(outer)
+            Dim twins = closedLoops.Where(Function(c) c IsNot outer AndAlso Math.Abs(LoopArea(c) - outerArea) <= 0.01 * outerArea).
+                Select(Function(c)
+                           Dim o = Outline(c)
+                           Return (MinX:=o.Min(Function(p) p.X) - margin, MaxX:=o.Max(Function(p) p.X) + margin, MinY:=o.Min(Function(p) p.Y) - margin, MaxY:=o.Max(Function(p) p.Y) + margin)
+                       End Function).ToList()
             Dim outside = segments.Where(Function(s) (s.X1 + s.X2) / 2 < loMinX - margin OrElse (s.X1 + s.X2) / 2 > loMaxX + margin OrElse
-                                                     (s.Y1 + s.Y2) / 2 < loMinY - margin OrElse (s.Y1 + s.Y2) / 2 > loMaxY + margin).Count()
+                                                     (s.Y1 + s.Y2) / 2 < loMinY - margin OrElse (s.Y1 + s.Y2) / 2 > loMaxY + margin).
+                Where(Function(s) Not twins.Any(Function(b) (s.X1 + s.X2) / 2 >= b.MinX AndAlso (s.X1 + s.X2) / 2 <= b.MaxX AndAlso
+                                                            (s.Y1 + s.Y2) / 2 >= b.MinY AndAlso (s.Y1 + s.Y2) / 2 <= b.MaxY)).Count()
             If outside >= 20 AndAlso outside > 0.3 * segments.Count Then
                 Throw New InvalidDataException("See on joonisleht, mitte lahtilaotuse fail: suurima suletud kontuuri (" &
                     length.ToString("0.##", CultureInfo.CurrentCulture) & " × " & width.ToString("0.##", CultureInfo.CurrentCulture) & " mm) kõrval on veel " &
@@ -170,7 +180,7 @@ Namespace Bending
             End If
             Dim cutouts = InnerCutouts(outer, closedLoops)
             Dim area = LoopArea(outer) - holes.Sum(Function(h) Math.PI * h.Diameter * h.Diameter / 4) - cutouts.Sum(Function(c) LoopArea(c))
-            Dim blank = New FlatBlank(outer, holes.OrderBy(Function(h) h.X).ThenBy(Function(h) h.Y).ToList(), length, width, angle, area, asArcs, asLines, inner,
+            Dim blank = New FlatBlank(outer, holes.OrderBy(Function(h) h.X).ThenBy(Function(h) h.Y).ToList(), length, width, angle, area, asArcs, asLines, If(twins.Count > 0, cutouts.Count, inner),
                                  boxLength, boxWidth) With {.Document = document}
             blank.Cutouts.AddRange(cutouts)
             Return blank

@@ -1,4 +1,4 @@
-Imports System.Globalization
+﻿Imports System.Globalization
 Imports System.IO
 Imports System.Text
 Imports DxfSorter.StepImport
@@ -469,7 +469,9 @@ Namespace Bending
                     Dim dx = b.Cx - a.Cx, dy = b.Cy - a.Cy
                     Dim ta = (dx * b.Uy - dy * b.Ux) / cross
                     Dim tb = (dx * a.Uy - dy * a.Ux) / cross
-                    If Math.Abs(ta) > a.Half + b.W / 2 + 1 OrElse Math.Abs(tb) > b.Half + a.W / 2 + 1 Then Continue For
+                    ' Paindejoon võib lõppeda nurga kevenduse serval, kuni tsooni laiuse jagu enne ristumiskohta (18.12.2026: kapi detailid,
+                    ' joon lõppes 4,4 mm enne): lubatud 1,5 × teise painde tsooni laius. Kontuur peab nelinurka läbima (CutQuad), muidu ei lõigata.
+                    If Math.Abs(ta) > a.Half + 1.5 * b.W + 1 OrElse Math.Abs(tb) > b.Half + 1.5 * a.W + 1 Then Continue For
                     Dim x = New P2(a.Cx + a.Ux * ta, a.Cy + a.Uy * ta)
                     Dim ha = a.W / 2 + 0.01, hb = b.W / 2 + 0.01
                     Dim det = a.Nx * b.Ny - a.Ny * b.Nx
@@ -521,14 +523,23 @@ Namespace Bending
         ''' (materjal jääb vasakule). False, kui kontuur nelinurka ei läbi või kaar läbib seda (siis jääb kontuur samaks).</summary>
         Private Function CutQuad(quad As P2()) As Boolean
             Dim parts As New List(Of (Part As Piece, Inside As Boolean))
+            ' Kaar, mis ulatub nelinurka (nurga kevenduskaar kahe ristuva painde vahel, kasutaja 18.12.2026: kapi detailid), asendatakse
+            ' lühikeste sirgetega (kõrvalekalle alla 0,005 mm), et selle saaks nelinurga servaga lõigata nagu sirge serva.
+            Dim source As New List(Of Piece)
             For Each p In ring
-                If p.IsArc Then
-                    For k = 0 To 16
-                        If StrictlyInside(p.PointAt(k / 16), quad) Then Return False
-                    Next
-                    parts.Add((p, False))
+                If Not p.IsArc OrElse Not Enumerable.Range(0, 33).Any(Function(k) StrictlyInside(p.PointAt(k / 32), quad)) Then
+                    source.Add(p)
                     Continue For
                 End If
+                Dim sweep = Math.Abs(p.T1 - p.T0)
+                Dim stepAngle = 2 * Math.Acos(Math.Max(0, 1 - 0.005 / Math.Max(p.R, 0.01)))
+                Dim count = Math.Max(2, CInt(Math.Ceiling(sweep / Math.Max(stepAngle, 0.001))))
+                For k = 0 To count - 1
+                    Dim a = p.PointAt(k / count), b = p.PointAt((k + 1) / count)
+                    If Dist(a, b) > 0.000000001 Then source.Add(Piece.Line(a, b))
+                Next
+            Next
+            For Each p In source
                 Dim f0 As Double, f1 As Double
                 If Not ClipLine(p, quad, f0, f1) OrElse Not StrictlyInside(p.PointAt((f0 + f1) / 2), quad) Then
                     parts.Add((p, False))
@@ -538,6 +549,30 @@ Namespace Bending
                 parts.Add((p.Slice(f0, f1), True))
                 If f1 < 1 - 0.000000001 Then parts.Add((p.Slice(f1, 1), False))
             Next
+            ' Kevenduskaar võib nelinurgast juuksekarva võrra (alla 0,05 mm) välja ulatuda ja kohe tagasi tulla: selline jupp kahe
+            ' nelinurgas oleva osa vahel loetakse samuti nelinurga sisse, muidu tekiks sinna iseennast lõikav serv.
+            Dim nearInside = Function(pt As P2) As Boolean
+                                 For k = 0 To 3
+                                     Dim a = quad(k), b = quad((k + 1) Mod 4)
+                                     If ((b.X - a.X) * (pt.Y - a.Y) - (b.Y - a.Y) * (pt.X - a.X)) / Dist(a, b) < -0.05 Then Return False
+                                 Next
+                                 Return True
+                             End Function
+            If parts.Any(Function(x) x.Inside) Then
+                Dim grown = True
+                Do While grown
+                    grown = False
+                    For idx = 0 To parts.Count - 1
+                        If parts(idx).Inside Then Continue For
+                        Dim piece = parts(idx).Part
+                        If Not (nearInside(piece.StartPoint()) AndAlso nearInside(piece.EndPoint()) AndAlso nearInside(piece.PointAt(0.5))) Then Continue For
+                        If parts((idx + parts.Count - 1) Mod parts.Count).Inside OrElse parts((idx + 1) Mod parts.Count).Inside Then
+                            parts(idx) = (piece, True)
+                            grown = True
+                        End If
+                    Next
+                Loop
+            End If
             Dim first = parts.FindIndex(Function(x) Not x.Inside)
             If first < 0 OrElse Not parts.Any(Function(x) x.Inside) Then Return False
             parts = parts.Skip(first).Concat(parts.Take(first)).ToList()
@@ -949,9 +984,31 @@ NextHole:
                         Dim tail = key(items(chain(chain.Count - 1)).Part.EndPoint())
                         If tail.Equals(key(items(chain(0)).Part.StartPoint())) Then Exit Do
                         Dim candidates As List(Of Integer) = Nothing
-                        If Not starts.TryGetValue(tail, candidates) Then Throw New InvalidDataException("Kontuuri silmus jäi lahti (painde tsoonis " & label.ToString(CultureInfo.InvariantCulture) & ").")
+                        If Not starts.TryGetValue(tail, candidates) Then
+                            Dim openEnd = items(chain(chain.Count - 1)).Part.EndPoint()
+                            If Environment.GetEnvironmentVariable("LM_DEBUG") = "1" Then
+                                For Each it In items
+                                    If Dist(it.Part.StartPoint(), openEnd) < 12 OrElse Dist(it.Part.EndPoint(), openEnd) < 12 Then
+                                        Console.WriteLine("   item L" & it.Label & " K" & it.Kind & If(it.Part.IsArc, " ARC R" & it.Part.R.ToString("0.###", CultureInfo.InvariantCulture), " LINE") & " " & it.Part.StartPoint().X.ToString("0.####", CultureInfo.InvariantCulture) & "," & it.Part.StartPoint().Y.ToString("0.####", CultureInfo.InvariantCulture) & " -> " & it.Part.EndPoint().X.ToString("0.####", CultureInfo.InvariantCulture) & "," & it.Part.EndPoint().Y.ToString("0.####", CultureInfo.InvariantCulture))
+                                    End If
+                                Next
+                            End If
+                            Throw New InvalidDataException("Kontuuri silmus jäi lahti (painde tsoonis " & label.ToString(CultureInfo.InvariantCulture) & ", koht " &
+                                openEnd.X.ToString("0.##", CultureInfo.InvariantCulture) & "; " & openEnd.Y.ToString("0.##", CultureInfo.InvariantCulture) & ").")
+                        End If
                         Dim nextItem = candidates.FirstOrDefault(Function(j) Not used(j), -1)
-                        If nextItem < 0 Then Throw New InvalidDataException("Kontuuri silmus jäi lahti.")
+                        If nextItem < 0 Then
+                            Dim stuck = items(chain(chain.Count - 1)).Part.EndPoint()
+                            If Environment.GetEnvironmentVariable("LM_DEBUG") = "1" Then
+                                Console.WriteLine("   stuck label " & label & " chain=" & chain.Count)
+                                For Each it In items
+                                    If Dist(it.Part.StartPoint(), stuck) < 8 OrElse Dist(it.Part.EndPoint(), stuck) < 8 Then
+                                        Console.WriteLine("   item L" & it.Label & " K" & it.Kind & If(it.Part.IsArc, " ARC", " LINE") & " " & it.Part.StartPoint().X.ToString("0.####", CultureInfo.InvariantCulture) & "," & it.Part.StartPoint().Y.ToString("0.####", CultureInfo.InvariantCulture) & " -> " & it.Part.EndPoint().X.ToString("0.####", CultureInfo.InvariantCulture) & "," & it.Part.EndPoint().Y.ToString("0.####", CultureInfo.InvariantCulture))
+                                    End If
+                                Next
+                            End If
+                            Throw New InvalidDataException("Kontuuri silmus jäi lahti (koht " & stuck.X.ToString("0.##", CultureInfo.InvariantCulture) & "; " & stuck.Y.ToString("0.##", CultureInfo.InvariantCulture) & ").")
+                        End If
                         chain.Add(nextItem)
                         used(nextItem) = True
                     Loop

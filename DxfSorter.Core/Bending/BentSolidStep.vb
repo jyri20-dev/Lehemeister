@@ -887,10 +887,10 @@ Namespace Bending
             If bestMap Is Nothing Then Return 0
             Dim restored = 0
             For Each cut In report.CornerCuts
-                ' V-sälk (eemaldatud osa on kaks sirget: sisenemine, tipp, väljumine) taastatakse külgede pikenduste lõikepunktina; muu kuju
-                ' (kevenduskaar, ring nurgas) joonise järgi, sest seal annaks külgede pikendus vale, täisnurkse nurga.
+                ' V-sälk (eemaldatud osa on kaks sirget: sisenemine, tipp, väljumine) taastatakse külgede pikenduste lõikepunktina. Muu kuju
+                ' (kevenduskaar, ring või ristkülikukujuline sälk nurgas) ainult joonise järgi: külgede pikendus täidaks seal sälgu materjaliga.
                 Dim done = If(cut.Outline.Count > 3,
-                              RestoreOutline(outer, cut, bestMap) OrElse RestoreVTip(outer, cut, bestMap),
+                              RestoreOutline(outer, cut, bestMap),
                               RestoreVTip(outer, cut, bestMap) OrElse RestoreOutline(outer, cut, bestMap))
                 If done Then restored += 1
             Next
@@ -906,13 +906,47 @@ Namespace Bending
         End Function
 
         Private Shared Function RestoreOutline(outer As FlatLoop, cut As BentCornerCut, map As Func(Of P2, P2)) As Boolean
+            Dim saved = outer.Vertices.ToList()
+            If PlaceOutline(outer, cut, map) Then Return True
+            outer.Vertices.Clear()
+            outer.Vertices.AddRange(saved)
+            Return False
+        End Function
+
+        ' Punktile lähim koht laotuse kontuuril: tipp, või kui punkt on sirge lõigu keskel (lõige jätkub samal sirgel ja tippu seal
+        ' ei ole), lisatakse lõigule tipp. Tagastab tipu indeksi.
+        Private Shared Function AnchorOn(vertices As List(Of FlatVertex), pt As P2) As Integer
+            Dim n = vertices.Count
+            Dim bestVertex = Enumerable.Range(0, n).OrderBy(Function(k) Dist(New P2(vertices(k).X, vertices(k).Y), pt)).First()
+            Dim vertexDistance = Dist(New P2(vertices(bestVertex).X, vertices(bestVertex).Y), pt)
+            Dim bestSegment = -1, bestF = 0.0, segmentDistance = Double.MaxValue
+            For k = 0 To n - 1
+                If Math.Abs(vertices(k).Bulge) > 0.000000001 Then Continue For
+                Dim a = vertices(k), b = vertices((k + 1) Mod n)
+                Dim dx = b.X - a.X, dy = b.Y - a.Y
+                Dim len2 = dx * dx + dy * dy
+                If len2 < 0.0001 Then Continue For
+                Dim f = ((pt.X - a.X) * dx + (pt.Y - a.Y) * dy) / len2
+                If f <= 0.001 OrElse f >= 0.999 Then Continue For
+                Dim d = Dist(pt, New P2(a.X + dx * f, a.Y + dy * f))
+                If d < segmentDistance Then segmentDistance = d : bestSegment = k : bestF = f
+            Next
+            If bestSegment < 0 OrElse vertexDistance <= segmentDistance + 0.3 Then Return bestVertex
+            Dim p = vertices(bestSegment), q = vertices((bestSegment + 1) Mod n)
+            vertices.Insert(bestSegment + 1, New FlatVertex(p.X + (q.X - p.X) * bestF, p.Y + (q.Y - p.Y) * bestF))
+            Return bestSegment + 1
+        End Function
+
+        Private Shared Function PlaceOutline(outer As FlatLoop, cut As BentCornerCut, map As Func(Of P2, P2)) As Boolean
             If cut.Outline.Count < 2 Then Return OutlineFail(1)
             Dim shape = cut.Outline.Select(Function(o) map(New P2(o.X, o.Y))).ToList()
             Dim vertices = outer.Vertices
+            If vertices.Count < 4 Then Return OutlineFail(2)
+            Dim ie = AnchorOn(vertices, shape(0))
+            Dim before = vertices.Count
+            Dim il = AnchorOn(vertices, shape(shape.Count - 1))
+            If vertices.Count > before AndAlso il <= ie Then ie += 1
             Dim n = vertices.Count
-            If n < 4 Then Return OutlineFail(2)
-            Dim nearestTo = Function(pt As P2) Enumerable.Range(0, n).OrderBy(Function(k) Dist(New P2(vertices(k).X, vertices(k).Y), pt)).First()
-            Dim ie = nearestTo(shape(0)), il = nearestTo(shape(shape.Count - 1))
             If ie = il Then Return OutlineFail(3)
             Dim se = New P2(vertices(ie).X, vertices(ie).Y), sl = New P2(vertices(il).X, vertices(il).Y)
             If Dist(se, shape(0)) > 3 OrElse Dist(sl, shape(shape.Count - 1)) > 3 Then Return OutlineFail(4)
@@ -924,23 +958,28 @@ Namespace Bending
                 shape.Reverse()
                 Dim swap = se : se = sl : sl = swap
             End If
-            If count > 6 Then Return OutlineFail(5)
+            If count > 10 Then Return OutlineFail(5)
             For k = 0 To count - 1
                 If Math.Abs(vertices((startIndex + k) Mod n).Bulge) > 0.000000001 Then Return OutlineFail(6)
             Next
-            ' Kuju nihutatakse nii, et algus on laotuse tipus; lõpu jääkviga (mahaarvamiste erinevus joonise ja töökoja vahel, kuni
-            ' 1,5 mm) jaotatakse piki kuju ühtlaselt, nii et lõpp jõuab oma tippu ja kuju moondub kõige rohkem selle vea võrra.
+            ' Kuju algus pannakse laotuse tippu. Lõpu jääkviga (mahaarvamiste erinevus joonise ja töökoja vahel, kuni 3 mm) jaotatakse
+            ' telgede kaupa: x-viga selle järgi, kui palju kuju x-suunas liigub, y-viga y-suuna järgi. Nii jäävad püst- ja rõhtlõigud
+            ' sirgeks ja venib ainult see osa, mis painde tsooni ületab (tsooni laius on töökojas teine kui joonisel).
             Dim e0 = shape(0), l0 = shape(shape.Count - 1)
             Dim restX = sl.X - (l0.X + se.X - e0.X), restY = sl.Y - (l0.Y + se.Y - e0.Y)
             If Environment.GetEnvironmentVariable("LM_DEBUG") = "1" Then Console.WriteLine("   outline rest " & Math.Sqrt(restX * restX + restY * restY).ToString("0.###", CultureInfo.InvariantCulture))
-            If Math.Sqrt(restX * restX + restY * restY) > 1.5 Then Return OutlineFail(8)
-            Dim along As New List(Of Double) From {0}
+            If Math.Sqrt(restX * restX + restY * restY) > 3 Then Return OutlineFail(8)
+            Dim along As New List(Of Double) From {0}, alongX As New List(Of Double) From {0}, alongY As New List(Of Double) From {0}
             For k = 1 To shape.Count - 1
                 along.Add(along(k - 1) + Dist(shape(k - 1), shape(k)))
+                alongX.Add(alongX(k - 1) + Math.Abs(shape(k).X - shape(k - 1).X))
+                alongY.Add(alongY(k - 1) + Math.Abs(shape(k).Y - shape(k - 1).Y))
             Next
-            Dim whole = along(along.Count - 1)
-            If whole < 0.01 Then Return OutlineFail(7)
-            Dim placed = Enumerable.Range(0, shape.Count).Select(Function(k) New FlatVertex(shape(k).X + se.X - e0.X + restX * along(k) / whole, shape(k).Y + se.Y - e0.Y + restY * along(k) / whole)).ToList()
+            Dim last = shape.Count - 1
+            If along(last) < 0.01 Then Return OutlineFail(7)
+            Dim shareX = Function(k As Integer) If(alongX(last) > 0.01, alongX(k) / alongX(last), along(k) / along(last))
+            Dim shareY = Function(k As Integer) If(alongY(last) > 0.01, alongY(k) / alongY(last), along(k) / along(last))
+            Dim placed = Enumerable.Range(0, shape.Count).Select(Function(k) New FlatVertex(shape(k).X + se.X - e0.X + restX * shareX(k), shape(k).Y + se.Y - e0.Y + restY * shareY(k))).ToList()
             Dim skip As New HashSet(Of Integer)(Enumerable.Range(0, count + 1).Select(Function(k) (startIndex + k) Mod n))
             Dim replaced As New List(Of FlatVertex)
             For k = 0 To n - 1
@@ -950,15 +989,11 @@ Namespace Bending
                     replaced.Add(vertices(k))
                 End If
             Next
+            ' Pindala võib muutuda ainult nurga suuruse piires (välja lõigatud ruut on kuni 2 × Reach lai).
             Dim oldArea = Math.Abs(outer.SignedArea())
-            Dim saved = vertices.ToList()
             vertices.Clear()
             vertices.AddRange(replaced)
-            If Math.Abs(outer.SignedArea()) <= oldArea Then
-                vertices.Clear()
-                vertices.AddRange(saved)
-                Return False
-            End If
+            If Math.Abs(Math.Abs(outer.SignedArea()) - oldArea) > 4 * (cut.Reach + 3) * (cut.Reach + 3) Then Return OutlineFail(9)
             Return True
         End Function
 

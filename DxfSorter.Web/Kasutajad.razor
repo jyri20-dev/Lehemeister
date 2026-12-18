@@ -96,6 +96,11 @@
                     <label class="check"><input type="checkbox" @bind="settings.allow_remote" /> Luba sisselogimine ka väljastpoolt kohtvõrku</label>
                     <label class="field"><span>Avalik aadress</span><input @bind="settings.public_url" placeholder="@settings.detected_url" /></label>
                     <p class="muted">Aadress, mis läheb kutse linki. Tühi = @settings.detected_url</p>
+                    <h2 style="margin-top:12px">Administraatori taastamine</h2>
+                    <label class="field"><span>Taasteaadressid</span><input @bind="settings.recovery" placeholder="e-post, teine e-post" /></label>
+                    <p class="muted">Kui administraator unustab parooli („Unustasid parooli?“), läheb link ka neile aadressidele (kuni 5, komaga eraldatud).
+                        Kui kirjad ei tööta: DSM → peamenüü „Lehemeistri haldus“ → „Taasta ligipääs NAS-i kaudu“ (ainult NAS-i administraator) või
+                        DSM → Juhtpaneel → Ülesannete ajasti → kasutaja root skript <code>/var/packages/lehemeister/target/ui/taasta.cgi</code> → „Kuva tulemus“ annab lingi.</p>
                     <h2 style="margin-top:12px">Nähtavad tööülesanded</h2>
                     @foreach (var feature in Auth.Features)
                     {

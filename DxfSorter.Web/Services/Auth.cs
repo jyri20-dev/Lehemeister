@@ -62,6 +62,8 @@ public static class Auth
         public SmtpSettings smtp { get; set; } = new();
         public bool allow_remote { get; set; }
         public string public_url { get; set; } = "";
+        /// <summary>Administraatori parooli taastamise lisaaadressid, komaga.</summary>
+        public string recovery { get; set; } = "";
         public string detected_url { get; set; } = "";
         /// <summary>Tavakasutajate eest peidetud tööülesanded: sort, laser, clean, bend.</summary>
         public List<string> hidden { get; set; } = new();
@@ -99,6 +101,17 @@ public static class Auth
     public static int Pending { get; private set; }
     /// <summary>Avati link "Lehemeistri haldus" (?haldus): pärast sisselogimist Haldus.</summary>
     public static bool OpenAdmin { get; set; }
+
+    /// <summary>DSM-i aadress (?dsm=…, haldus.html annab), tühi = sama host pordil 5000.</summary>
+    public static string DsmOrigin { get; set; } = "";
+
+    /// <summary>DSM-i administraatori taastamise leht (paketi ui/taasta.cgi): uus administraatori parool ilma e-postita.</summary>
+    public static string DsmRecoverUrl(string currentUri)
+    {
+        var origin = DsmOrigin;
+        if (string.IsNullOrEmpty(origin)) origin = "http://" + new Uri(currentUri).Host + ":5000";
+        return origin + "/webman/3rdparty/lehemeister/taasta.cgi";
+    }
     public static UserInfo User { get; private set; }
     /// <summary>Kutse või parooli lingi tunnus aadressist (?kutse=…).</summary>
     public static string InviteToken { get; set; }
@@ -246,8 +259,8 @@ public static class Auth
         return (reply.GetProperty("email").GetString(), reply.GetProperty("name").GetString(), reply.GetProperty("kind").GetString());
     }
 
-    public static async Task AcceptAsync(string token, string name, string password) =>
-        await AfterLoginAsync(await PostAsync("accept", new { token, name, password }));
+    public static async Task AcceptAsync(string token, string name, string password, string email = "") =>
+        await AfterLoginAsync(await PostAsync("accept", new { token, name, password, email }));
 
     public static async Task ForgotAsync(string email) => await PostAsync("forgot", new { email });
 
@@ -371,6 +384,8 @@ public static class Auth
             public_url = reply.GetProperty("public_url").GetString() ?? "",
             detected_url = reply.GetProperty("detected_url").GetString() ?? "",
             hidden = reply.TryGetProperty("hidden", out var hidden) ? hidden.Deserialize<List<string>>() ?? new() : new(),
+            recovery = reply.TryGetProperty("recovery", out var recovery) && recovery.ValueKind == JsonValueKind.Array
+                ? string.Join(", ", recovery.EnumerateArray().Select(r => r.GetString())) : "",
         };
     }
 
@@ -387,6 +402,7 @@ public static class Auth
             settings.allow_remote,
             settings.public_url,
             settings.hidden,
+            settings.recovery,
         });
         await RefreshAsync();
     }

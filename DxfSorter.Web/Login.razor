@@ -1,12 +1,26 @@
 ﻿@* NAS-i sisselogimine: esimene administraator, sisselogimine, kutse/parooli link (?kutse=…) ja unustatud parool. *@
+@inject NavigationManager Nav
 
 <div class="login-page">
     <section class="card login-card">
         <div class="login-logo">Lehemeister</div>
         @if (mode == "invite")
         {
-            <h2>@(inviteKind == "reset" ? "Uus parool" : "Tere tulemast!")</h2>
-            @if (inviteEmail == "")
+            <h2>@(inviteKind == "reset" ? "Uus parool" : inviteKind == "dsm" ? "Taasta administraatori ligipääs" : "Tere tulemast!")</h2>
+            @if (inviteKind == "dsm")
+            {
+                @* NAS-i (DSM) administraator taastab ligipääsu (kasutaja soov 16.12.2026): parool unustatud või kirjad ei tööta. *@
+                <p class="muted">Link tuli NAS-i (DSM) administraatorilt ja kehtib 30 minutit. Sisesta administraatori e-post (olemasolev konto saab uue parooli, uus aadress saab uue administraatori konto). Seejärel saad Halduses ka kirjade saatmise uuesti seadistada.</p>
+                <form @onsubmit="Accept">
+                    <label class="field"><span>E-post</span><input type="email" @bind="email" @bind:event="oninput" autocomplete="username" /></label>
+                    <label class="field"><span>Nimi</span><input @bind="name" @bind:event="oninput" autocomplete="name" placeholder="uuel kontol" /></label>
+                    <label class="field"><span>Uus parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="new-password" /></label>
+                    <label class="field"><span>Parool uuesti</span><input type="password" @bind="repeat" @bind:event="oninput" autocomplete="new-password" /></label>
+                    <p class="muted">Vähemalt 8 märki.</p>
+                    <div class="buttons"><button class="button primary" type="submit" disabled="@busy">Salvesta ja ava haldus</button></div>
+                </form>
+            }
+            else if (inviteEmail == "")
             {
                 <p class="muted">@(error == "" ? "Kontrollin linki…" : "")</p>
                 <div class="buttons"><button class="button" @onclick="BackToLogin">Sisselogimisse</button></div>
@@ -97,6 +111,9 @@
                         <button class="button" type="button" @onclick='() => { mode = "forgot"; error = ""; info = ""; }'>Unustasid parooli?</button>
                     </div>
                 </form>
+                <p class="muted small-note">Parool ununes ja kiri ei tule? NAS-i (DSM) administraator saab alati sisse:
+                    <a href="@Auth.DsmRecoverUrl(Nav.Uri)" target="_blank" rel="noopener">Taasta ligipääs NAS-i kaudu</a>
+                    (avaneb DSM-is; kui DSM küsib sisselogimist, logi DSM-i sisse ja ava link uuesti).</p>
             }
             else
             {
@@ -216,8 +233,10 @@
 
     private Task Accept() => Run(async () =>
     {
+        if (inviteKind == "dsm" && !email.Contains('@')) { error = "Sisesta administraatori e-post."; return; }
         if (!PasswordsOk()) return;
-        await Auth.AcceptAsync(Auth.InviteToken, name.Trim(), password);
+        await Auth.AcceptAsync(Auth.InviteToken, name.Trim(), password, inviteKind == "dsm" ? email.Trim() : "");
+        if (inviteKind == "dsm") Auth.OpenAdmin = true;
         password = repeat = "";
         await OnDone.InvokeAsync();
     });

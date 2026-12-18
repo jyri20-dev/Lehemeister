@@ -375,6 +375,30 @@ function save_invites(string $dir, array $invites): void
     write_json($dir . '/invites.json', ['invites' => array_values($invites)]);
 }
 
+/** DSM-i administraatori taastelink (kasutaja soov 16.12.2026): ui/taasta.cgi (DSM-i sisselogimine + administrators grupp, või
+ *  Ülesannete ajasti / SSH) kirjutab auth/dsm-taaste.json = {hash, expires, by}. Ühekordne, 30 min. Annab administraatori konto. */
+function dsm_token(string $dir, string $token): ?array
+{
+    if (!preg_match('/^[a-f0-9]{48}$/', $token)) return null;
+    $file = $dir . '/dsm-taaste.json';
+    if (!is_file($file)) return null;
+    $value = json_decode((string)@file_get_contents($file), true);
+    if (!is_array($value) || (int)($value['expires'] ?? 0) < time()) return null;
+    if (!hash_equals(strtolower(trim((string)($value['hash'] ?? ''))), hash('sha256', $token))) return null;
+    return $value;
+}
+
+/** Taasteaadressid (Haldus → Seaded): administraatori parooli link läheb ka neile. */
+function recovery_emails(array $settings): array
+{
+    $list = [];
+    foreach ((array)($settings['recovery'] ?? []) as $item) {
+        $mail = strtolower(trim((string)$item));
+        if ($mail !== '' && filter_var($mail, FILTER_VALIDATE_EMAIL) !== false && !in_array($mail, $list, true)) $list[] = $mail;
+    }
+    return array_slice($list, 0, 5);
+}
+
 function find_invite(array $invites, string $token): ?int
 {
     if (!preg_match('/^[a-f0-9]{48}$/', $token)) return null;
@@ -689,6 +713,7 @@ function handle_auth(string $action, string $data): void
         case 'invite_info':
             $invites = load_invites($dir);
             $index = find_invite($invites, (string)($_GET['t'] ?? ''));
+            if ($index === null && dsm_token($dir, (string)($_GET['t'] ?? '')) !== null) reply(200, ['ok' => true, 'email' => '', 'name' => '', 'kind' => 'dsm']);
             if ($index === null) fail(404, 'Link on aegunud või juba kasutatud. Küsi administraatorilt uus.');
             reply(200, ['ok' => true, 'email' => $invites[$index]['email'], 'name' => $invites[$index]['name'] ?? '', 'kind' => $invites[$index]['kind'] ?? 'invite']);
 
@@ -699,6 +724,32 @@ function handle_auth(string $action, string $data): void
             $lock = auth_lock($dir);
             $invites = load_invites($dir);
             $index = find_invite($invites, (string)($body['token'] ?? ''));
+            if ($index === null && ($dsm = dsm_token($dir, (string)($body['token'] ?? ''))) !== null) {
+                // DSM-i administraator taastab ligipääsu: olemasolev konto saab administraatoriks ja uue parooli, muidu luuakse uus admin.
+                $email = clean_email($body['email'] ?? '');
+                $users = load_users($dir);
+                $existing = find_user($users, $email);
+                $name = clean_name($body['name'] ?? '');
+                if ($existing === null) {
+                    $users[] = ['email' => $email, 'name' => $name, 'role' => 'admin', 'active' => true,
+                        'hash' => password_hash($password, PASSWORD_DEFAULT), 'created' => time(), 'last_login' => time()];
+                    $existing = count($users) - 1;
+                } else {
+                    $users[$existing]['hash'] = password_hash($password, PASSWORD_DEFAULT);
+                    $users[$existing]['role'] = 'admin';
+                    $users[$existing]['active'] = true;
+                    $users[$existing]['last_login'] = time();
+                    if ($name !== '') $users[$existing]['name'] = $name;
+                    end_sessions_of($dir, $users[$existing]['email']);
+                }
+                save_users($dir, $users);
+                @unlink($dir . '/dsm-taaste.json');
+                clear_failures($dir, ['e:' . $users[$existing]['email']]);
+                nas_error('Haldus', 'DSM-i taastamine', 'DSM-i kasutaja ' . (string)($dsm['by'] ?? '?') . ' taastas administraatori ' . $users[$existing]['email'],
+                    'Ei ole viga: teade, et administraatori ligipääs taastati NAS-i (DSM) kaudu.');
+                start_session($dir, $users[$existing]['email']);
+                reply(200, ['ok' => true, 'user' => public_user($users[$existing])]);
+            }
             if ($index === null) fail(404, 'Link on aegunud või juba kasutatud. Küsi administraatorilt uus.');
             $invite = $invites[$index];
             $users = load_users($dir);
@@ -736,6 +787,13 @@ function handle_auth(string $action, string $data): void
                 if ($index !== null && ($users[$index]['active'] ?? true)) {
                     $invite = create_invite($dir, $settings, $email, '', $users[$index]['role'] ?? 'user', 'parooli taastamine');
                     invite_mail($settings, $email, $invite['link'], 'reset', '');
+                    // Administraatori link ka taasteaadressidele (kasutaja soov 16.12.2026), kui konto oma kiri ei jõua kohale.
+                    if (($users[$index]['role'] ?? 'user') === 'admin')
+                        foreach (recovery_emails($settings) as $extra)
+                            if ($extra !== strtolower($email))
+                                smtp_send($settings['smtp'], $extra, 'Lehemeister: administraatori parooli taastamine',
+                                    "Tere!\n\nAdministraatori " . $email . " parooli muutmise link (kehtib " . INVITE_DAYS . " päeva):\n\n" . $invite['link']
+                                    . "\n\nSaadetud taasteaadressile (Haldus -> Kasutajad -> Seaded). Kui keegi ei palunud parooli muuta, ära tee midagi.\n");
                 }
             }
             reply(200, ['ok' => true, 'mail' => mail_configured($settings)]);
@@ -872,7 +930,7 @@ function handle_auth(string $action, string $data): void
             reply(200, ['ok' => true, 'smtp' => ['host' => $smtp['host'] ?? '', 'port' => (int)($smtp['port'] ?? 587), 'security' => $smtp['security'] ?? 'starttls',
                 'user' => $smtp['user'] ?? '', 'password_set' => ($smtp['password'] ?? '') !== '', 'from_email' => $smtp['from_email'] ?? '', 'from_name' => $smtp['from_name'] ?? 'Lehemeister'],
                 'allow_remote' => (bool)($settings['allow_remote'] ?? false), 'public_url' => $settings['public_url'] ?? '', 'detected_url' => base_url(['public_url' => '']),
-                'hidden' => hidden_features($settings)]);
+                'hidden' => hidden_features($settings), 'recovery' => recovery_emails($settings)]);
 
         case 'settings_save':
             require_post_header();
@@ -894,6 +952,12 @@ function handle_auth(string $action, string $data): void
                 if (($in['clear_password'] ?? false) === true) $settings['smtp']['password'] = '';
             }
             if (array_key_exists('allow_remote', $body)) $settings['allow_remote'] = (bool)$body['allow_remote'];
+            if (array_key_exists('recovery', $body)) {
+                $list = is_array($body['recovery']) ? $body['recovery'] : preg_split('/[\s,;]+/', (string)$body['recovery']);
+                foreach ($list as $item)
+                    if (trim((string)$item) !== '' && filter_var(trim((string)$item), FILTER_VALIDATE_EMAIL) === false) fail(400, 'Vigane taasteaadress: ' . trim((string)$item));
+                $settings['recovery'] = recovery_emails(['recovery' => $list]);
+            }
             if (array_key_exists('hidden', $body) && is_array($body['hidden'])) {
                 $hidden = array_values(array_intersect(FEATURES, array_map('strval', $body['hidden'])));
                 if (count($hidden) === count(FEATURES)) fail(400, 'Vähemalt üks tööülesanne peab kasutajatele jääma.');

@@ -1,4 +1,4 @@
-Imports System.IO
+﻿Imports System.IO
 Imports DxfSorter.Bending
 Imports DxfSorter.StepImport
 Imports netDxf
@@ -112,9 +112,66 @@ Friend Module DrawingSheetTrayRegression
                 Throw New Exception("Taastatud lahtilaotusel sama arv kontuuri lõike kui joonisel: " & outer.Vertices.Count.ToString() & " / " & sheet.Blank.Contour.Count.ToString())
             End If
             Console.WriteLine("PASS: ristuvate painetega kandik: ilma aruandeta keeld, aruandega tahkis ja lahtilaotuse V-sälgud joonise järgi.")
+            ReliefCorners(folder, setup)
         Finally
             Directory.Delete(folder, True)
         End Try
+    End Sub
+
+    ''' <summary>Karp 300 × 200, ääred 30, paksus 2: nurgas ei ole V-sälk, vaid ümar kevendusava (R2 painete ristumiskohas, väiksem kui painete tsoonide ühine ruut). Nurk
+    ''' lõigatakse mudelist välja ja töökoja lahtilaotusse peab tagasi tulema joonise kaar, mitte külgede pikenduste täisnurk.</summary>
+    Private Sub ReliefCorners(folder As String, setup As BendSetup)
+        Const W As Double = 300, H As Double = 200, F As Double = 30, R As Double = 2, Gap As Double = 1.2
+        Dim reach = Math.Sqrt(R * R - Gap * Gap)
+        Dim doc As New DxfDocument(Header.DxfVersion.AutoCad2010)
+        Dim add = Sub(x1 As Double, y1 As Double, x2 As Double, y2 As Double) doc.Entities.Add(New Line(New Vector2(x1, y1), New Vector2(x2, y2)))
+        add(F + Gap, 0, W - F - Gap, 0) : add(F + Gap, 0, F + Gap, F - reach) : add(W - F - Gap, 0, W - F - Gap, F - reach)
+        add(F + Gap, H, W - F - Gap, H) : add(F + Gap, H, F + Gap, H - F + reach) : add(W - F - Gap, H, W - F - Gap, H - F + reach)
+        add(0, F + Gap, 0, H - F - Gap) : add(0, F + Gap, F - reach, F + Gap) : add(0, H - F - Gap, F - reach, H - F - Gap)
+        add(W, F + Gap, W, H - F - Gap) : add(W, F + Gap, W - F + reach, F + Gap) : add(W, H - F - Gap, W - F + reach, H - F - Gap)
+        Dim turn = Math.Atan2(Gap, reach) * 180 / Math.PI
+        doc.Entities.Add(New Arc(New Vector2(F, F), R, 270 + turn, 180 - turn))
+        doc.Entities.Add(New Arc(New Vector2(W - F, F), R, turn, 270 - turn))
+        doc.Entities.Add(New Arc(New Vector2(F, H - F), R, 180 + turn, 90 - turn))
+        doc.Entities.Add(New Arc(New Vector2(W - F, H - F), R, 90 + turn, 360 - turn))
+        Dim source = Path.Combine(folder, "karp.dxf")
+        doc.Save(source)
+        Dim blank = FlatBlank.Load(source)
+        Dim line = Function(x1 As Double, y1 As Double, x2 As Double, y2 As Double) New DrawingBendMark With {
+            .X1 = x1, .Y1 = y1, .X2 = x2, .Y2 = y2, .Angle = 90, .Up = True, .Radius = 2, .Length = Math.Sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)}
+        Dim marks = {line(F, F + R, F, H - F - R), line(W - F, F + R, W - F, H - F - R), line(F + R, F, W - F - R, F), line(F + R, H - F, W - F - R, H - F)}.ToList()
+        Dim report As New BentSolidReport With {.SimplifyCorners = True}
+        Dim stepFile = Path.Combine(folder, "karp.step")
+        BentSolidStep.Write(stepFile, "karp", blank.Contour, blank.Holes, marks, 2, report, blank.Cutouts)
+        If report.CornerCuts.Count <> 4 Then Throw New Exception("Kevendusavaga karbil 4 välja lõigatud nurka, saadi " & report.CornerCuts.Count.ToString() & ".")
+        If report.CornerCuts.Any(Function(c) c.Outline.Count <= 3) Then Throw New Exception("Iga nurga kohta peab meeles olema eemaldatud kaar (üle 3 punkti): " & String.Join(" / ", report.CornerCuts.Select(Function(c) c.Outline.Count.ToString() & " r" & c.Reach.ToString("0.00"))))
+        Dim thin As New BendSetup With {.Material = setup.Material, .Thickness = 2, .Machine = setup.Machine}
+        Dim data = BystronicData.LoadEmbedded()
+        Dim choice = BendAdvisor.RadiusChoices(data, thin.Material, 2, 2, data.Dies.First(), data.Punches.First(), thin.Machine, False, 90, True).First()
+        thin.Die = choice.Die : thin.Punch = choice.Punch
+        Dim model = SheetMetalModel.Load(stepFile)
+        model.Corners = report
+        Dim shop = StepBending.ShopPattern(model, thin)
+        If shop.Pattern Is Nothing OrElse shop.CornersMissing Then Throw New Exception("Kevendusavaga nurgad peavad taastuma: " & String.Join(" | ", shop.Problems))
+        Dim outer = shop.Pattern.Contours.OrderByDescending(Function(c) Math.Abs(c.SignedArea())).First()
+        Dim points = outer.ToPoints(0.01)
+        Dim minX = points.Min(Function(p) p.X), minY = points.Min(Function(p) p.Y), maxX = points.Max(Function(p) p.X), maxY = points.Max(Function(p) p.Y)
+        ' Iga nurga juures peab olema kaar: mitu punkti samal kaugusel (R2 ± 0,25) ühest keskpunktist, mis on äärte sisenurga lähedal.
+        Dim flangeX = points.Where(Function(p) Math.Abs(p.Y - minY) < 0.01).Min(Function(p) p.X) - minX
+        Dim flangeY = points.Where(Function(p) Math.Abs(p.X - minX) < 0.01).Min(Function(p) p.Y) - minY
+        For Each corner In {(minX + flangeX, minY + flangeY), (maxX - flangeX, minY + flangeY), (minX + flangeX, maxY - flangeY), (maxX - flangeX, maxY - flangeY)}
+            Dim cx = corner.Item1, cy = corner.Item2
+            Dim close = points.Where(Function(p) Math.Sqrt((p.X - cx) ^ 2 + (p.Y - cy) ^ 2) < R + 3).ToList()
+            Dim best = 0
+            For dx = -3.0 To 3.0 Step 0.25
+                For dy = -3.0 To 3.0 Step 0.25
+                    Dim ox = dx, oy = dy
+                    best = Math.Max(best, close.Where(Function(p) Math.Abs(Math.Sqrt((p.X - cx - ox) ^ 2 + (p.Y - cy - oy) ^ 2) - R) < 0.25).Count())
+                Next
+            Next
+            If best < 6 Then Throw New Exception("Töökoja lahtilaotuse nurgas peab olema kevenduskaar R2 (kaarel " & best.ToString() & " punkti, nurga juures " & close.Count.ToString() & ").")
+        Next
+        Console.WriteLine("PASS: ümara kevendusavaga karbi nurgad: töökoja lahtilaotuses on joonise kaar, mitte täisnurk.")
     End Sub
 
     ''' <summary>Laotus 400 × 250 (1:1): ääred 25, ristpainded x = 100 ja 300, V-sälgu tipp 0,7 mm üle paindejoone (nagu SolidWorksi kandikul).</summary>

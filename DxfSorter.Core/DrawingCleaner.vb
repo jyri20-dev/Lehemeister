@@ -89,8 +89,9 @@ Public NotInheritable Class DrawingCleaner
         If Encoding.ASCII.GetString(snapshot.Take(22).ToArray()).StartsWith("AutoCAD Binary DXF", StringComparison.Ordinal) Then Throw New InvalidDataException("Puhastaja vajab ASCII DXF-faili.")
         ' R10–R14 ja versioonita DXF: netDxf ei loe, puhastatakse teksti tasemel (vorming jääb samaks).
         If dwg Is Nothing AndAlso LegacyDxfCleaner.Applies(snapshot) Then Return LegacyDxfCleaner.Clean(filename, snapshot, options, sourceHash)
-        Dim extraDimensions = 0, extraLayers = 0, extraTables = 0, extraOle = 0
-        snapshot = RemoveSelectedMultileaders(snapshot, options, extraDimensions, extraLayers, extraTables, extraOle)
+        Dim extraDimensions = 0, extraLayers = 0, extraTables = 0, extraOle = 0, extraProxies = 0
+        snapshot = RemoveSelectedMultileaders(snapshot, options, extraDimensions, extraLayers, extraTables, extraOle, extraProxies)
+        extraOle += extraProxies
         Dim document = DxfStructureCheck.Load(Drawing.NetDxfInput(snapshot))
         Dim repairedGroups = 0
         If document Is Nothing AndAlso dwg Is Nothing Then
@@ -172,6 +173,7 @@ Public NotInheritable Class DrawingCleaner
         If dwg IsNot Nothing Then notes.AddRange(dwg.Warnings)
         If linkedKept > 0 Then notes.Add("Viitejoonega seotud tekste jäeti alles " & linkedKept.ToString(CultureInfo.InvariantCulture) & ", sest viitejoon säilitatakse.")
         If repairedGroups > 0 Then notes.Add("Objektigruppidest (GROUP) eemaldati " & repairedGroups.ToString(CultureInfo.InvariantCulture) & " viidet kustutatud või korduvatele objektidele; geomeetriat see ei muuda.")
+        If extraProxies > 0 Then notes.Add("Eemaldati " & extraProxies.ToString(CultureInfo.InvariantCulture) & " CAD-rakenduse objekti (ACAD_PROXY_ENTITY, nt AutoCAD Mechanicu sümbol). Kontrolli, et see ei olnud lõikegeomeetria.")
         If droppedAttributes > 0 Then notes.Add("Plokkide seest jäi välja " & droppedAttributes.ToString(CultureInfo.InvariantCulture) & " korduva sildiga atribuudi määrangut (ATTDEF): CAD-lugeja hoiab ploki atribuute sildi järgi. See on tekst, mitte lõikegeomeetria.")
         If extraTables > 0 Then notes.Add("Tabeleid (ACAD_TABLE) eemaldati " & extraTables.ToString(CultureInfo.InvariantCulture) & ": tabel on tekst, mitte lõikegeomeetria.")
         If extraOle > 0 Then notes.Add("Manustatud OLE-objekte (nt logo nurgatemplis) eemaldati " & extraOle.ToString(CultureInfo.InvariantCulture) & ": need ei ole lõikegeomeetria ja puhastaja ei saa neid säilitada.")
@@ -352,7 +354,7 @@ Public NotInheritable Class DrawingCleaner
         Return Encoding.Latin1.GetBytes(String.Join(vbLf, lines))
     End Function
 
-    Private Shared Function RemoveSelectedMultileaders(data As Byte(), options As CleaningOptions, ByRef dimensions As Integer, ByRef layerCount As Integer, ByRef tables As Integer, ByRef oleFrames As Integer) As Byte()
+    Private Shared Function RemoveSelectedMultileaders(data As Byte(), options As CleaningOptions, ByRef dimensions As Integer, ByRef layerCount As Integer, ByRef tables As Integer, ByRef oleFrames As Integer, Optional ByRef proxies As Integer = 0) As Byte()
         ' MULTILEADER is not read by netDxf. Remove it explicitly only when
         ' requested, rather than letting an unsupported object disappear.
         ' ACAD_TABLE (tekst) eemaldatakse teksti valikuga; OLE2FRAME (manustatud pilt/logo) alati, aruandes loendatuna.
@@ -383,6 +385,17 @@ Public NotInheritable Class DrawingCleaner
                 index = finish
                 Continue While
             End If
+            ' 18.12.2026: rakenduse objekt DXF-is (ACAD_PROXY_ENTITY, nt AutoCAD Mechanicu sümbol) – netDxf ei loe; eemaldatakse mõõtude
+            ' valikuga nagu DWG-s (DwgCleaningInput), aruandes Muud + hoiatus. Ilma valikuta jääb keeld (ValidateLoadedEntities).
+            If (inEntities OrElse inBlocks) AndAlso code = 0 AndAlso value = "ACAD_PROXY_ENTITY" AndAlso options.RemoveDimensions Then
+                Dim proxyEnd = index + 2
+                While proxyEnd < count AndAlso lines(proxyEnd).Trim() <> "0"
+                    proxyEnd += 2
+                End While
+                proxies += 1
+                index = proxyEnd
+                Continue While
+            End If
             If inEntities AndAlso code = 0 AndAlso {"MULTILEADER", "MLEADER"}.Contains(value) Then
                 Dim finish = index + 2, layer = "0", paper = False
                 While finish < count AndAlso lines(finish).Trim() <> "0"
@@ -404,7 +417,7 @@ Public NotInheritable Class DrawingCleaner
             retained.Add(lines(index)) : retained.Add(lines(index + 1))
             index += 2
         End While
-        If dimensions + layerCount + tables + oleFrames = 0 Then Return data
+        If dimensions + layerCount + tables + oleFrames + proxies = 0 Then Return data
         Return readerEncoding.GetBytes(String.Join(vbLf, retained) & vbLf)
     End Function
 
@@ -450,7 +463,7 @@ Public NotInheritable Class DrawingCleaner
         ' Inventory structural records separately from top-level objects.
         Dim lines = DxfStructureCheck.AsciiLines(snapshot)
         Dim count = DxfStructureCheck.UsableLineCount(lines, DxfStructureCheck.TrimmedCount(lines))
-        Dim inEntities = False, inBlocks = False, topCount = 0, dropped = 0
+        Dim inEntities = False, inBlocks = False, topCount = 0, dropped = 0, layoutBlock = False
         For index = 0 To count - 2 Step 2
             Dim code As Integer
             If Not Integer.TryParse(lines(index).Trim(), code) Then Throw New InvalidDataException("Vigane DXF-kood.")
@@ -464,7 +477,21 @@ Public NotInheritable Class DrawingCleaner
                 inEntities = False : inBlocks = False : Continue For
             End If
             If Not inEntities AndAlso Not inBlocks Then Continue For
-            If {"BLOCK", "ENDBLK", "VERTEX", "SEQEND", "ATTRIB"}.Contains(value) Then Continue For
+            If value = "BLOCK" Then
+                ' Mitme paberilehega joonisel (18.12.2026, nestingu väljund 13 lehega) on mitteaktiivsete lehtede objektid BLOCKS-sektsioonis
+                ' plokkides *Paper_SpaceN; CAD-lugeja loeb need lehtede alla, seega loetakse need ka siin lehe objektideks.
+                layoutBlock = False
+                For nextIndex = index + 2 To count - 2 Step 2
+                    If lines(nextIndex).Trim() = "0" Then Exit For
+                    If lines(nextIndex).Trim() = "2" Then
+                        Dim blockName = lines(nextIndex + 1).Trim()
+                        layoutBlock = blockName.StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase) OrElse blockName.StartsWith("*Model_Space", StringComparison.OrdinalIgnoreCase)
+                        Exit For
+                    End If
+                Next
+            End If
+            If value = "ENDBLK" Then layoutBlock = False : Continue For
+            If {"BLOCK", "VERTEX", "SEQEND", "ATTRIB"}.Contains(value) Then Continue For
             Dim handle As String = Nothing
             For nextIndex = index + 2 To count - 2 Step 2
                 If lines(nextIndex).Trim() = "0" Then Exit For
@@ -473,7 +500,7 @@ Public NotInheritable Class DrawingCleaner
             ' A layout's primary paper viewport is stored in Layout.Viewport,
             ' outside AssociatedBlock.Entities and the object-handle lookup.
             If value = "VIEWPORT" AndAlso handle IsNot Nothing AndAlso document.Layouts.Any(Function(layout) layout.Viewport IsNot Nothing AndAlso layout.Viewport.Handle = handle) Then Continue For
-            If inEntities Then topCount += 1
+            If inEntities OrElse (inBlocks AndAlso layoutBlock) Then topCount += 1
             If handle IsNot Nothing AndAlso inBlocks AndAlso removeText AndAlso value = "ATTDEF" AndAlso document.GetObjectByHandle(handle) Is Nothing Then
                 dropped += 1
                 Continue For

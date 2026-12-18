@@ -68,7 +68,8 @@ Module CleaningRegression
             Dim unsupported = Path.Combine(temp, "unsupported.dxf")
             File.WriteAllText(unsupported, text)
             Try
-                DrawingCleaner.Analyze(unsupported, New CleaningOptions())
+                ' 18.12.2026: mõõtude valikuga eemaldatakse rakenduse objekt hoiatusega (ProxyAndLayouts); ilma selleta jääb keeld.
+                DrawingCleaner.Analyze(unsupported, New CleaningOptions With {.RemoveDimensions = False})
                 Throw New Exception("Toetamata objekti ei tohi puhastamisel vaikselt kaotada")
             Catch ex As InvalidDataException
             End Try
@@ -78,6 +79,7 @@ Module CleaningRegression
             CheckLeaderText(temp)
             LegacyDxf(temp)
             BrokenGroup(temp)
+        ProxyAndLayouts(temp)
             Console.WriteLine("PASS: puhastaja valikud, täpsed duplikaadid, kihid/värvid/XData, algfail, plokid, ühikud ja keeldumised.")
         Finally
             Directory.Delete(temp, True)
@@ -154,6 +156,40 @@ Module CleaningRegression
     End Sub
 
     ' 15.12.2026: GROUP viitab kustutatud ja korduvale objektile -> netDxf ei loe; puhastaja eemaldab ainult need viited.
+    ' 18.12.2026 (päris joonised, repos ei ole): DXF-is olev rakenduse objekt (ACAD_PROXY_ENTITY, AutoCAD Mechanicu sümbol) eemaldatakse
+    ' mõõtude valikuga; mitme paberilehega joonisel on mitteaktiivse lehe objektid plokis *Paper_SpaceN ja loetakse lehe objektideks.
+    Private Sub ProxyAndLayouts(folder As String)
+        Dim input = Path.Combine(folder, "proxy.dxf")
+        Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2004)
+        document.Entities.Add(New Line(New Vector3(0, 0, 0), New Vector3(10, 0, 0)))
+        If Not document.Save(input) Then Throw New Exception("Proxy testjoonise loomine ebaõnnestus")
+        Dim lines = File.ReadAllLines(input).ToList()
+        Dim section = Enumerable.Range(0, lines.Count - 1).First(Function(i) lines(i).Trim() = "2" AndAlso lines(i + 1).Trim() = "ENTITIES")
+        Dim finish = Enumerable.Range(section, lines.Count - 1 - section).First(Function(i) (i - section) Mod 2 = 0 AndAlso lines(i).Trim() = "0" AndAlso lines(i + 1).Trim() = "ENDSEC")
+        lines.InsertRange(finish, {"0", "ACAD_PROXY_ENTITY", "5", "FFF0", "100", "AcDbEntity", "8", "0", "100", "AcDbProxyEntity", "90", "498", "91", "500", "70", "0"})
+        File.WriteAllLines(input, lines)
+        Dim plan = DrawingCleaner.Analyze(input, New CleaningOptions())
+        If plan.KeptCount <> 1 OrElse plan.Removed("Muud") <> 1 OrElse Not plan.Warnings.Any(Function(w) w.Contains("ACAD_PROXY_ENTITY")) Then
+            Throw New Exception("DXF-i rakenduse objekt peab mõõtude valikuga eemalduma (Muud 1, hoiatus); jäi " & plan.KeptCount)
+        End If
+        Try
+            DrawingCleaner.Analyze(input, New CleaningOptions With {.RemoveDimensions = False})
+            Throw New Exception("Rakenduse objekti ei tohi vaikselt kaotada, kui mõõte ei eemaldata.")
+        Catch ex As InvalidDataException
+        End Try
+
+        Dim sheets = Path.Combine(folder, "lehed.dxf")
+        Dim multi As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2004)
+        multi.Entities.Add(New Line(New Vector3(0, 0, 0), New Vector3(10, 0, 0)))
+        multi.Layouts.Add(New netDxf.Objects.Layout("LEHT_002"))
+        multi.Entities.ActiveLayout = "LEHT_002"
+        multi.Entities.Add(New Line(New Vector3(0, 0, 0), New Vector3(20, 0, 0)))
+        multi.Entities.Add(New Circle(New Vector3(5, 5, 0), 2))
+        multi.Entities.ActiveLayout = "Model"
+        If Not multi.Save(sheets) Then Throw New Exception("Mitme lehega testjoonise loomine ebaõnnestus")
+        Dim sheetPlan = DrawingCleaner.Analyze(sheets, New CleaningOptions())
+        If sheetPlan.KeptCount <> 1 Then Throw New Exception("Mitme paberilehega joonis peab puhastuma (mudelis 1 sirge); jäi " & sheetPlan.KeptCount)
+    End Sub
     Private Sub BrokenGroup(folder As String)
         Dim input = Path.Combine(folder, "group.dxf")
         Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2004)

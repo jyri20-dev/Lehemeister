@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Drawing.Drawing2D
 Imports System.Globalization
 Imports System.Windows.Forms
@@ -136,6 +136,13 @@ Friend Class Bend3DCanvas
         Invalidate()
     End Sub
 
+    ' Näidatavate nelinurkade arv (akna suitsutest).
+    Friend ReadOnly Property QuadCount As Integer
+        Get
+            Return If(meshQuads Is Nothing, 0, meshQuads.Count)
+        End Get
+    End Property
+
     ' Esile tõstetav paine (−1 = mitte ükski).
     Public Sub Highlight(bendIndex As Integer)
         If pickedBend = bendIndex Then Return
@@ -175,11 +182,22 @@ Friend Class Bend3DCanvas
                 Next
                 Dim picked = pickedBend >= 0 AndAlso quad.BendIndex = pickedBend
                 Dim red = If(picked, 255, 150), green = If(picked, 150, 172), blue = If(picked, 40, 198)
-                Using fill As New SolidBrush(Color.FromArgb(CInt(red * quad.Shade), CInt(green * quad.Shade), CInt(blue * quad.Shade)))
+                Dim shade = Color.FromArgb(CInt(red * quad.Shade), CInt(green * quad.Shade), CInt(blue * quad.Shade))
+                Using fill As New SolidBrush(shade)
                     g.FillPolygon(fill, corners)
                 End Using
                 ' Kaare lõikude vahele joont ei tõmmata (sile paine); äärte servad joonistatakse.
-                If quad.BendIndex < 0 Then g.DrawPolygon(edgePen, corners)
+                If quad.BendIndex < 0 AndAlso quad.EdgeMask = 15 Then
+                    g.DrawPolygon(edgePen, corners)
+                ElseIf quad.BendIndex < 0 Then
+                    ' STEP-i pinna riba: ribade vahe kaetakse pinna värviga, joon tuleb ainult pinna tegelikule servale.
+                    Using seamPen As New Pen(shade, 1.0F)
+                        g.DrawPolygon(seamPen, corners)
+                    End Using
+                    For i = 0 To 3
+                        If (quad.EdgeMask And (1 << i)) <> 0 Then g.DrawLine(edgePen, corners(i), corners((i + 1) Mod 4))
+                    Next
+                End If
             Next
         End Using
         PaintLabels(g, BendGeometry.Project(meshQuads, viewYaw, viewPitch), fit, midX, midY)

@@ -52,3 +52,26 @@ Tehnilised märkused:
 8. **Regressioonikontroll.** `CleaningRegression`-isse sünteetiline SolidWorksi-laadne leht: kõik kihil 0, raam + tiitel, eest-/pealt-/külgvaade, lahti võetud mõõdud SOLID-nooltega, `SLDTEXTSTYLE`. Oodatav tulemus: ainult detaili kontuur ja avad. Kliendijooniseid repo'sse ei panda.
 
 Punktid 2, 5 ja 6 on väikesed ja ohutud. 1 ja 3 lahendavad kaebuse sisuliselt. 4 on vajalik, kui punkti 1 ei tehta.
+
+## 7. ABVieweri funktsioonid ja Lehemeister (18.12.2026, kasutaja: "ABVieweri funktsioonid kõiki soovin")
+
+Allikas: ABViewer 16 abiinfo sisukord ja tooteleht (programmi ennast ei ole alla laaditud).
+
+| ABVieweri funktsioon | Lehemeistris | Märkus |
+|---|---|---|
+| STEP-i 3D-vaade (pööra, suumi) | olemas alates 1.13.10 (`StepMesh`) | ka koost, toru ja mitte-leht; ainult vaatamiseks |
+| DWG/DXF/PDF avamine ja eelvaade | olemas (eraldaja, puhastaja, Laserile, Painutus) | |
+| PDF → DXF | olemas (`DxfSorter.Import`) | |
+| Hulgitöötlus (mitu faili korraga) | olemas (puhastaja, Laserile) | |
+| Kasutamata kirjete eemaldus (Purge) | osaliselt (puhastaja) | 1. etapp |
+| Kihid: näita/peida, eemalda kihi või joonetüübi järgi | puudub | 1. etapp |
+| Mõõtmine 2D: kaugus, pindala, kontuuri pikkus | puudub | 1. etapp (lõikepikkus on laseri hinnastamiseks kasulik) |
+| Tekstiotsing joonisel | puudub | 1. etapp |
+| Failide võrdlus (DWG/DXF) | puudub | 2. etapp |
+| Mõõtmine 3D: kaugus, serv, pindala | puudub | 2. etapp (STEP-i pindadest) |
+| 3D lõige (section) | puudub | 2. etapp |
+| Salvestus PDF-iks / pildiks, printimine, hulgiprint | puudub | 2. etapp |
+| G-kood DXF-ist | puudub | vajab otsust: laser ja pingid saavad programmi oma tarkvarast (BySoft, .bpx) |
+| 2D redaktor (joonista, nihuta, trimmi, plokid, mõõdud, viirutus) | puudub | vajab otsust: väga suur töö, AutoCAD-i asendaja |
+| IGES, DWF, HPGL, koostude eraldamine | puudub | vajab otsust: 1.6.0 ja 1.9.0 otsused keelavad (IGES-t ega koostude eraldamist ei lisata) |
+| LISP, XML API, georeferents, punased märkused | puudub | ei ole lehtmetalli töökoja vajadus |

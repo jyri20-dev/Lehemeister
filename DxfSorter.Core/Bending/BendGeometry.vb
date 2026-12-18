@@ -1,4 +1,4 @@
-Namespace Bending
+﻿Namespace Bending
 
     Public Structure Vec3
         Public X As Double
@@ -24,6 +24,8 @@ Namespace Bending
         ' Painde number, kuhu nelinurk kuulub, või −1.
         Public BendIndex As Integer = -1
         Public FlangeIndex As Integer = -1
+        ' Millised küljed joonistatakse servajoonena (bitt i = nurgast i järgmisse); 15 = kõik. STEP-i pinna ribadel ainult pinna tegelik serv.
+        Public EdgeMask As Integer = 15
     End Class
 
     ' Ekraanile projitseeritud nelinurk (ortograafiline): X paremale, Y üles, Depth = kaugus vaatajast (väiksem = kaugemal), Shade 0…1.
@@ -34,6 +36,7 @@ Namespace Bending
         Public Shade As Double
         Public BendIndex As Integer
         Public FlangeIndex As Integer
+        Public EdgeMask As Integer = 15
     End Class
 
     ' Painde kontrolli 3D-vaate geomeetria (1.8.0): ristlõige pinnalaotuse tulemusest, võrk (ekstrusioon detaili laiuse võrra) ja projektsioon.
@@ -212,7 +215,7 @@ Namespace Bending
             For Each q In quads
                 Dim normal = rotate(q.Normal.X, q.Normal.Y, q.Normal.Z)
                 If normal.Z <= 0.000001 Then Continue For
-                Dim view As New ViewQuad With {.X = New Double(3) {}, .Y = New Double(3) {}, .BendIndex = q.BendIndex, .FlangeIndex = q.FlangeIndex}
+                Dim view As New ViewQuad With {.X = New Double(3) {}, .Y = New Double(3) {}, .BendIndex = q.BendIndex, .FlangeIndex = q.FlangeIndex, .EdgeMask = q.EdgeMask}
                 Dim depth = 0.0
                 For i = 0 To 3
                     Dim p = rotate(q.Corners(i).X - centre.X, q.Corners(i).Y - centre.Y, q.Corners(i).Z - centre.Z)

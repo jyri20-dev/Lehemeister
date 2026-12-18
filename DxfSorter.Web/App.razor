@@ -175,6 +175,9 @@ else
             if (parts.Length == 2 && parts[0] == "kutse") Auth.InviteToken = Uri.UnescapeDataString(parts[1]);
             // Lehemeistri haldus (NAS-i teine link ja administraatori teate link): ?haldus → pärast sisselogimist Haldus → Kasutajad.
             if (parts[0] == "haldus") Auth.OpenAdmin = true;
+            // DSM-i aadress (haldus.html annab, nt https://nas:5001): sealt taastelink taasta.cgi (DSM-i administraator).
+            if (parts.Length == 2 && parts[0] == "dsm" && Uri.TryCreate(Uri.UnescapeDataString(parts[1]), UriKind.Absolute, out var dsm)
+                && (dsm.Scheme == "http" || dsm.Scheme == "https")) Auth.DsmOrigin = dsm.GetLeftPart(UriPartial.Authority);
         }
         if (Auth.OpenAdmin && Auth.LoggedIn && ShowAdmin) { tab = "admin"; adminTab = "users"; }
         if (Auth.LoggedIn && string.IsNullOrEmpty(Auth.InviteToken) && !UserData.Loaded) await UserData.InitAsync(Http);

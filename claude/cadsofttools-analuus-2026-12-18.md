@@ -67,10 +67,10 @@ Allikas: ABViewer 16 abiinfo sisukord ja tooteleht (programmi ennast ei ole alla
 | Kihid: näita/peida, eemalda kihi või joonetüübi järgi | olemas (1.13.11) | tehtud |
 | Mõõtmine 2D: kaugus, pindala, kontuuri pikkus | olemas (1.13.11, vaataja + lõikepikkuse veerg) | tehtud |
 | Tekstiotsing joonisel | olemas (1.13.11, joonisel ja üle avatud jooniste) | tehtud |
-| Failide võrdlus (DWG/DXF) | puudub | 2. etapp |
-| Mõõtmine 3D: kaugus, serv, pindala | puudub | 2. etapp (STEP-i pindadest) |
-| 3D lõige (section) | puudub | 2. etapp |
-| Salvestus PDF-iks / pildiks, printimine, hulgiprint | puudub | 2. etapp |
+| Failide võrdlus (DWG/DXF) | olemas (1.13.12) | tehtud |
+| Mõõtmine 3D: kaugus, serv, pindala | osaliselt (1.13.12: kahe punkti kaugus ja ΔX/ΔY/ΔZ, ristlõike pindala; serva pikkust ja pinna pindala eraldi ei mõõdeta) | tehtud |
+| 3D lõige (section) | olemas (1.13.12, tasapind X/Y/Z) | tehtud |
+| Salvestus PDF-iks / pildiks, printimine, hulgiprint | olemas (1.13.12; veebis PDF, pilt ja otseprint ainult Windowsis) | tehtud |
 | G-kood DXF-ist | puudub | vajab otsust: laser ja pingid saavad programmi oma tarkvarast (BySoft, .bpx) |
 | 2D redaktor (joonista, nihuta, trimmi, plokid, mõõdud, viirutus) | puudub | vajab otsust: väga suur töö, AutoCAD-i asendaja |
 | IGES, DWF, HPGL, koostude eraldamine | puudub | vajab otsust: 1.6.0 ja 1.9.0 otsused keelavad (IGES-t ega koostude eraldamist ei lisata) |

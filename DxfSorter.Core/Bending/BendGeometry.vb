@@ -204,6 +204,11 @@
         Public Function Project(quads As IList(Of MeshQuad), yawDegrees As Double, pitchDegrees As Double) As List(Of ViewQuad)
             Dim centre As Vec3
             Bounds(quads, centre)
+            Return ProjectAround(quads, centre, yawDegrees, pitchDegrees)
+        End Function
+
+        ' Sama kindla keskpunktiga (lõike korral jääb vaade paigale, kuigi näidatakse ainult osa detailist).
+        Public Function ProjectAround(quads As IList(Of MeshQuad), centre As Vec3, yawDegrees As Double, pitchDegrees As Double) As List(Of ViewQuad)
             Dim yaw = yawDegrees * Math.PI / 180, pitch = pitchDegrees * Math.PI / 180
             Dim cy = Math.Cos(yaw), sy = Math.Sin(yaw), cp = Math.Cos(pitch), sp = Math.Sin(pitch)
             Dim rotate = Function(x As Double, y As Double, z As Double) As Vec3

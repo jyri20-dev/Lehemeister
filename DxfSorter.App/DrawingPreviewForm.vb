@@ -27,6 +27,79 @@ Friend Class DrawingPreviewForm
     Private sourceNote As String
     Private filling As Boolean
     Private hits As New List(Of DxfSorter.SceneText)
+    ' 1.13.12 (2. etapp): võrdlus teise joonisega, PDF, pilt ja printimine.
+    Private ReadOnly compareButton As New Button With {.Text = "Võrdle…", .AutoSize = True}
+    Private ReadOnly pdfButton As New Button With {.Text = "PDF…", .AutoSize = True}
+    Private ReadOnly imageButton As New Button With {.Text = "Pilt…", .AutoSize = True}
+    Private ReadOnly printButton As New Button With {.Text = "Prindi…", .AutoSize = True}
+    Private ReadOnly tipOutputs As New ToolTip()
+    Private compareScene As DxfSorter.DrawingScene
+    Private compareName As String
+    Private difference As DxfSorter.SceneDifference
+
+    Private Sub Guarded(what As String, action As Action)
+        Try
+            action()
+        Catch ex As Exception When TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is System.IO.InvalidDataException OrElse TypeOf ex Is NotSupportedException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                                   TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is System.Runtime.InteropServices.ExternalException
+            resultBox.Text = what & " ebaõnnestus: " & ex.Message
+        End Try
+    End Sub
+
+    Private Function CurrentSheet() As DxfSorter.PdfSheet
+        Dim title = System.IO.Path.GetFileName(plan.SourcePath) & If(viewSource.Checked, "", " (puhastatud)")
+        If difference IsNot Nothing Then title &= " ↔ " & compareName
+        Return New DxfSorter.PdfSheet With {.Title = title, .Scene = CurrentScene(), .Hidden = hidden, .Difference = difference}
+    End Function
+
+    Private Sub ChooseCompare()
+        If compareScene IsNot Nothing Then
+            CompareWith(Nothing)
+            Return
+        End If
+        Using dialog As New OpenFileDialog With {.Filter = "Joonised (*.dxf;*.dwg)|*.dxf;*.dwg", .Title = "Vali joonis, millega võrrelda", .InitialDirectory = System.IO.Path.GetDirectoryName(plan.SourcePath)}
+            If dialog.ShowDialog(Me) = DialogResult.OK Then CompareWith(dialog.FileName)
+        End Using
+    End Sub
+
+    ''' <summary>Võrdleb näidatavat joonist teise failiga (Nothing = lõpeta võrdlus).</summary>
+    Friend Sub CompareWith(path As String)
+        If path Is Nothing Then
+            compareScene = Nothing : compareName = Nothing
+            compareButton.Text = "Võrdle…"
+            UpdateDifference()
+            resultBox.Text = "Võrdlus lõpetatud."
+            Return
+        End If
+        UseWaitCursor = True
+        Try
+            Dim note As String = Nothing
+            compareScene = DxfSorter.DrawingCleaner.AnalyzeForViewing(path, note).Scene()
+            compareName = System.IO.Path.GetFileName(path)
+            compareButton.Text = "Lõpeta võrdlus"
+            UpdateDifference()
+            If note IsNot Nothing Then resultBox.Text &= Environment.NewLine & note
+        Finally
+            UseWaitCursor = False
+        End Try
+    End Sub
+
+    Private Sub UpdateDifference()
+        Dim scene = CurrentScene()
+        difference = If(compareScene Is Nothing OrElse scene Is Nothing, Nothing, DxfSorter.DrawingCompare.Compare(scene, compareScene, hidden))
+        canvas.SetDifference(difference)
+        If difference IsNot Nothing Then resultBox.Text = "Võrdlus failiga " & compareName & Environment.NewLine & difference.Describe(scene.Units).Replace(" · ", Environment.NewLine)
+    End Sub
+
+    Private Sub SaveImage()
+        Using dialog As New SaveFileDialog With {.Filter = "PNG pilt (*.png)|*.png", .FileName = System.IO.Path.GetFileNameWithoutExtension(plan.SourcePath) & ".png", .InitialDirectory = System.IO.Path.GetDirectoryName(plan.SourcePath), .Title = "Salvesta pilt"}
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+            Using bitmap = canvas.RenderBitmap(2)
+                bitmap.Save(dialog.FileName, System.Drawing.Imaging.ImageFormat.Png)
+            End Using
+            resultBox.Text = "Pilt salvestatud: " & dialog.FileName
+        End Using
+    End Sub
 
     Private Const DistanceHint As String = "Klõpsa kaks punkti. Punkt haarab otsa, keskpunkti või keskkoha külge."
     Private Const AreaHint As String = "Klõpsa suletud kontuuri sees."
@@ -54,7 +127,23 @@ Friend Class DrawingPreviewForm
         Dim views As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Margin = New Padding(0)}
         views.Controls.AddRange(New Control() {viewCleaned, viewSource})
         side.Controls.Add(Title("Vaade"), 0, 0)
-        side.Controls.Add(views, 0, 1)
+        Dim viewBlock As New TableLayoutPanel With {.AutoSize = True, .ColumnCount = 1, .Dock = DockStyle.Fill, .Margin = New Padding(0)}
+        viewBlock.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        Dim outputs As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .Dock = DockStyle.Fill, .Margin = New Padding(0, 4, 0, 0)}
+        outputs.Controls.AddRange(New Control() {compareButton, pdfButton, imageButton, printButton})
+        viewBlock.Controls.Add(views, 0, 0)
+        viewBlock.Controls.Add(outputs, 0, 1)
+        side.Controls.Add(viewBlock, 0, 1)
+        tipOutputs.SetToolTip(compareButton, "Vali teine DXF või DWG: ühised jooned hallid, ainult selles joonises punased, ainult teises rohelised.")
+        tipOutputs.SetToolTip(pdfButton, "Salvesta nähtav joonis PDF-iks (A4 või A3, mõõtkavas).")
+        tipOutputs.SetToolTip(imageButton, "Salvesta praegune vaade pildina (PNG).")
+        AddHandler compareButton.Click, Sub() Guarded("Võrdlus", AddressOf ChooseCompare)
+        AddHandler pdfButton.Click, Sub() Guarded("PDF-i salvestamine", Sub()
+                                                                            Dim saved = ScenePrinter.SavePdf(Me, {CurrentSheet()}, System.IO.Path.GetFileNameWithoutExtension(plan.SourcePath) & ".pdf", System.IO.Path.GetDirectoryName(plan.SourcePath))
+                                                                            If saved IsNot Nothing Then resultBox.Text = "PDF salvestatud: " & saved
+                                                                        End Sub)
+        AddHandler printButton.Click, Sub() Guarded("Printimine", Sub() ScenePrinter.Print(Me, {CurrentSheet()}, System.IO.Path.GetFileName(plan.SourcePath)))
+        AddHandler imageButton.Click, Sub() Guarded("Pildi salvestamine", AddressOf SaveImage)
         Dim tools As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Margin = New Padding(0)}
         tools.Controls.AddRange(New Control() {toolDistance, toolArea, toolObject})
         Dim measure As New TableLayoutPanel With {.AutoSize = True, .ColumnCount = 1, .Dock = DockStyle.Fill, .Margin = New Padding(0)}
@@ -163,6 +252,7 @@ Friend Class DrawingPreviewForm
         If scene.Omitted > 0 Then text &= Environment.NewLine & scene.Omitted.ToString() & " objekti ei näidata"
         summaryBox.Text = text
         RunSearch()
+        UpdateDifference()
     End Sub
 
     Private Sub RunSearch()
@@ -215,6 +305,33 @@ Friend Class DrawingPreviewForm
         searchBox.Text = "seda teksti joonisel ei ole 12345"
         If hits.Count <> 0 Then Throw New System.IO.InvalidDataException("Olematu tekst ei tohi otsingus vasteid anda.")
         searchBox.Text = ""
+        ' 1.13.12: võrdlus iseendaga (algne vaade ↔ sama fail) ei tohi erinevusi anda; PDF, pilt ja prindileht peavad tekkima.
+        CompareWith(plan.SourcePath)
+        If difference Is Nothing OrElse Not difference.Same OrElse difference.Common.Count = 0 OrElse Not resultBox.Text.Contains("samad", StringComparison.Ordinal) Then Throw New System.IO.InvalidDataException("Joonise võrdlus iseendaga peab ütlema, et joonised on samad: " & resultBox.Text)
+        Dim sheet = CurrentSheet()
+        Dim pdf = DxfSorter.ScenePdf.Write({sheet})
+        If pdf.Length < 200 OrElse pdf(0) <> AscW("%"c) OrElse pdf(1) <> AscW("P"c) Then Throw New System.IO.InvalidDataException("Vaataja PDF ei tekkinud.")
+        CompareWith(Nothing)
+        If difference IsNot Nothing OrElse compareButton.Text <> "Võrdle…" Then Throw New System.IO.InvalidDataException("Võrdluse lõpetamine peab tavalise vaate taastama.")
+        Dim inked = Function(bitmap As Bitmap) As Integer
+                        Dim count = 0
+                        For y = 0 To bitmap.Height - 1 Step 3
+                            For x = 0 To bitmap.Width - 1 Step 3
+                                Dim pixel = bitmap.GetPixel(x, y)
+                                If pixel.R < 200 OrElse pixel.G < 200 OrElse pixel.B < 200 Then count += 1
+                            Next
+                        Next
+                        Return count
+                    End Function
+        Using picture = canvas.RenderBitmap(2)
+            If picture.Width < canvas.ClientSize.Width * 2 OrElse inked(picture) = 0 Then Throw New System.IO.InvalidDataException("Vaate pilt peab sisaldama joonist.")
+        End Using
+        Using page As New Bitmap(842, 595), g = Graphics.FromImage(page)
+            g.Clear(Color.White)
+            g.PageUnit = GraphicsUnit.Millimeter
+            Dim label = ScenePrinter.DrawSheet(g, CurrentSheet(), New RectangleF(10, 10, 842 * 25.4F / page.HorizontalResolution - 20, 595 * 25.4F / page.VerticalResolution - 20))
+            If String.IsNullOrEmpty(label) OrElse inked(page) = 0 Then Throw New System.IO.InvalidDataException("Prindileht peab sisaldama joonist ja mõõtkava.")
+        End Using
         viewCleaned.Checked = True
         toolDistance.Checked = True
         canvas.Fit()
@@ -301,6 +418,25 @@ Friend Class SceneCanvas
         If Not fitted Then Fit()
         Invalidate()
     End Sub
+
+    Private differenceValue As DxfSorter.SceneDifference
+
+    ''' <summary>Võrdluse tulemus: ühised jooned hallid, ainult selles joonises punased, ainult teises rohelised (Nothing = tavaline vaade).</summary>
+    Public Sub SetDifference(value As DxfSorter.SceneDifference)
+        differenceValue = value
+        Invalidate()
+    End Sub
+
+    ''' <summary>Praegune vaade pildina (factor = pikslite kordaja).</summary>
+    Public Function RenderBitmap(factor As Integer) As Bitmap
+        Dim bitmap As New Bitmap(Math.Max(1, ClientSize.Width * factor), Math.Max(1, ClientSize.Height * factor))
+        Using g = Graphics.FromImage(bitmap)
+            g.Clear(Color.White)
+            g.ScaleTransform(factor, factor)
+            PaintScene(g)
+        End Using
+        Return bitmap
+    End Function
 
     Public Sub Highlight(texts As List(Of DxfSorter.SceneText))
         marked = If(texts, New List(Of DxfSorter.SceneText))
@@ -474,7 +610,10 @@ Friend Class SceneCanvas
 
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
         MyBase.OnPaint(e)
-        Dim g = e.Graphics
+        PaintScene(e.Graphics)
+    End Sub
+
+    Private Sub PaintScene(g As Graphics)
         If sceneValue Is Nothing OrElse (pieces.Count = 0 AndAlso sceneValue.Texts.Count = 0) Then
             g.DrawString("Valitud failis pole kuvatavaid kontuure.", Font, Brushes.DimGray, New PointF(20, 20))
             Return
@@ -490,12 +629,20 @@ Friend Class SceneCanvas
                 g.FillPath(brush, path)
             End Using
         End If
-        Using pen As New Pen(Color.FromArgb(0, 103, 192), 1.3F)
-            For Each piece In shown
-                If piece.MaxX < topLeft.X OrElse piece.MinX > bottomRight.X OrElse piece.MaxY < bottomRight.Y OrElse piece.MinY > topLeft.Y Then Continue For
-                DrawCurve(g, pen, piece.Curve)
-            Next
-        End Using
+        If differenceValue IsNot Nothing Then
+            Using same As New Pen(Color.FromArgb(165, 170, 178), 1.0F), removed As New Pen(Color.FromArgb(215, 25, 25), 2.2F), added As New Pen(Color.FromArgb(0, 150, 60), 2.2F)
+                For Each curve In differenceValue.Common : DrawCurve(g, same, curve) : Next
+                For Each curve In differenceValue.OnlyFirst : DrawCurve(g, removed, curve) : Next
+                For Each curve In differenceValue.OnlySecond : DrawCurve(g, added, curve) : Next
+            End Using
+        Else
+            Using pen As New Pen(Color.FromArgb(0, 103, 192), 1.3F)
+                For Each piece In shown
+                    If piece.MaxX < topLeft.X OrElse piece.MinX > bottomRight.X OrElse piece.MaxY < bottomRight.Y OrElse piece.MinY > topLeft.Y Then Continue For
+                    DrawCurve(g, pen, piece.Curve)
+                Next
+            End Using
+        End If
         ' Tekstid (algne joonis): loetavas suuruses, muidu väike märk.
         Dim drawn = 0
         For Each note In sceneValue.Texts

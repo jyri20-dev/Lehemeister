@@ -599,7 +599,9 @@ Namespace Bending
                 Dim b = bends(i)
                 Dim vx = pt.X - b.Cx, vy = pt.Y - b.Cy
                 Dim s = vx * b.Nx + vy * b.Ny, a = vx * b.Ux + vy * b.Uy
-                If Math.Abs(s) < b.W / 2 - 0.000000001 AndAlso a >= Math.Min(b.Lo0, b.Hi0) - 0.000001 AndAlso a <= Math.Max(b.Lo1, b.Hi1) + 0.000001 Then Return i
+                ' Tsooni otsas on kontuuri serv, mis ei pruugi olla paindejoonega täpselt risti (PDF-i ümardatud koordinaadid,
+                ' 0,01 mm kalle): selle serva keskpunkt võib olla otspunktidest veidi väljas, seepärast 0,005 mm lõtk.
+                If Math.Abs(s) < b.W / 2 - 0.000000001 AndAlso a >= Math.Min(b.Lo0, b.Hi0) - 0.005 AndAlso a <= Math.Max(b.Lo1, b.Hi1) + 0.005 Then Return i
             Next
             Return -1
         End Function

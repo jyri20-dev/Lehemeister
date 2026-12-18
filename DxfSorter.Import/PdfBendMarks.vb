@@ -66,61 +66,250 @@ Public Class PdfBendMarks
         Return Double.NaN
     End Function
 
-    Public Shared Function Read(path As String, Optional pageNumber As Integer = 1) As PdfBendMarks
-        Dim result As New PdfBendMarks
+    ''' <summary>Leht, millelt märked loeti (1-põhine).</summary>
+    Public Property PageNumber As Integer = 1
+    ''' <summary>Lahtilaotuse üldmõõdud vaate kõrval (viitemõõdud sulgudes, nt (2423.3) ja (876.6)), kui need klapivad vaate
+    ''' kastiga: mm piki kasti x- ja y-telge. NaN, kui ei leitud.</summary>
+    Public Property OverallX As Double = Double.NaN
+    Public Property OverallY As Double = Double.NaN
+
+    ''' <summary>pageNumber = 0: proovitakse esimesi lehti ja võetakse see, kus on lahtilaotuse vaade ja kõige rohkem märkega
+    ''' paindejooni (kahe lehega joonis: 1. lehel painutamise vaated, 2. lehel lahtilaotus ehk PL). Märketa korral 1. leht.</summary>
+    Public Shared Function Read(path As String, Optional pageNumber As Integer = 0) As PdfBendMarks
         Using document = PdfDocument.Open(path)
-            If pageNumber < 1 OrElse pageNumber > document.NumberOfPages Then Return result
-            Dim page = document.GetPage(pageNumber)
-            result.pageShort = Math.Min(page.Width, page.Height) : result.pageLong = Math.Max(page.Width, page.Height)
-            Dim bendLines As New List(Of Seg)
-            Dim solid As New List(Of Cluster)
-            For Each p In page.Paths
-                If p.IsClipping OrElse Not p.IsStroked Then Continue For
-                Dim dashed = p.LineDashPattern.HasValue AndAlso p.LineDashPattern.Value.Array IsNot Nothing AndAlso
-                    p.LineDashPattern.Value.Array.Count > 0 AndAlso p.LineDashPattern.Value.Array.Any(Function(v) v > 0)
-                Dim grey = False, dark = False
-                If p.StrokeColor IsNot Nothing AndAlso Not TypeOf p.StrokeColor Is Graphics.Colors.PatternColor Then
-                    Dim rgb = p.StrokeColor.ToRGBValues()
-                    grey = Math.Abs(rgb.r - rgb.g) < 0.05 AndAlso Math.Abs(rgb.g - rgb.b) < 0.05 AndAlso rgb.r > 0.3 AndAlso rgb.r < 0.7
-                    dark = rgb.r < 0.2 AndAlso rgb.g < 0.2 AndAlso rgb.b < 0.2
-                End If
-                For Each subpath In p
-                    Dim pts = PdfImporter.Flatten(subpath, 1.0, 0.05)
-                    If pts.Count < 2 Then Continue For
-                    If dashed AndAlso grey AndAlso pts.Count = 2 Then
-                        Dim s As New Seg With {.X1 = pts(0).X, .Y1 = pts(0).Y, .X2 = pts(1).X, .Y2 = pts(1).Y}
-                        Dim isNew = Not bendLines.Any(Function(o) Math.Abs(o.X1 - s.X1) < 0.5 AndAlso Math.Abs(o.Y1 - s.Y1) < 0.5 AndAlso
-                                                          Math.Abs(o.X2 - s.X2) < 0.5 AndAlso Math.Abs(o.Y2 - s.Y2) < 0.5)
-                        If isNew AndAlso Math.Sqrt((s.X2 - s.X1) ^ 2 + (s.Y2 - s.Y1) ^ 2) > 5 Then bendLines.Add(s)
-                    ElseIf Not dashed AndAlso dark Then
-                        solid.Add(New Cluster With {.MinX = pts.Min(Function(q) q.X), .MaxX = pts.Max(Function(q) q.X),
-                                                    .MinY = pts.Min(Function(q) q.Y), .MaxY = pts.Max(Function(q) q.Y),
-                                                    .Width = CDbl(p.LineWidth)})
-                        Dim vertices As New List(Of (X As Double, Y As Double, Bulge As Double))
-                        Dim exact = PdfImporter.Flatten(subpath, 1.0, 0.02, vertices)
-                        If exact.Count >= 2 Then
-                            Dim ends = Function(a As (X As Double, Y As Double), b As (X As Double, Y As Double)) Math.Abs(a.X - b.X) < 0.02 AndAlso Math.Abs(a.Y - b.Y) < 0.02
-                            Dim closed = subpath.IsClosed() OrElse (exact.Count >= 3 AndAlso ends(exact(0), exact.Last()))
-                            If closed AndAlso exact.Count > 1 AndAlso ends(exact(0), exact.Last()) Then exact.RemoveAt(exact.Count - 1)
-                            If closed AndAlso vertices.Count > 1 AndAlso ends((vertices(0).X, vertices(0).Y), (vertices.Last().X, vertices.Last().Y)) Then vertices.RemoveAt(vertices.Count - 1)
-                            result.outlines.Add(New Outline With {.Vertices = vertices, .Points = exact, .Closed = closed, .Width = CDbl(p.LineWidth),
-                                .MinX = exact.Min(Function(q) q.X), .MaxX = exact.Max(Function(q) q.X), .MinY = exact.Min(Function(q) q.Y), .MaxY = exact.Max(Function(q) q.Y)})
-                        End If
-                    End If
-                Next
-            Next
-            For Each s In MergeCollinear(bendLines)
-                result.Marks.Add(New PdfBendMark With {.X1 = s.X1, .Y1 = s.Y1, .X2 = s.X2, .Y2 = s.Y2})
-            Next
-            If result.Marks.Count = 0 Then
-                result.Notes.Add("PDF-ist ei leitud halle katkendlikke paindejooni.")
-                Return result
+            If pageNumber > 0 Then
+                If pageNumber > document.NumberOfPages Then Return New PdfBendMarks With {.PageNumber = pageNumber}
+                Return ReadPage(document, pageNumber)
             End If
-            result.AssignNotes(page)
-            result.FindBox(solid)
+            Dim first As PdfBendMarks = Nothing
+            Dim best As PdfBendMarks = Nothing
+            Dim bestScore = 0
+            For number = 1 To Math.Min(document.NumberOfPages, 4)
+                Dim candidate = ReadPage(document, number)
+                If first Is Nothing Then first = candidate
+                Dim noted = candidate.Marks.Where(Function(m) Not Double.IsNaN(m.Angle)).Count()
+                Dim score = If(noted = 0, 0, noted + If(candidate.HasBox, 1000, 0))
+                If score > bestScore Then best = candidate : bestScore = score
+            Next
+            Return If(best, If(first, New PdfBendMarks))
         End Using
+    End Function
+
+    Private Shared Function ReadPage(document As PdfDocument, pageNumber As Integer) As PdfBendMarks
+        Dim result As New PdfBendMarks With {.PageNumber = pageNumber}
+        Dim page = document.GetPage(pageNumber)
+        result.pageShort = Math.Min(page.Width, page.Height) : result.pageLong = Math.Max(page.Width, page.Height)
+        ' CAD-i kihtidega PDF (Onshape/ODA: SHEETMETAL_BEND_LINES_UP/DOWN, tekst kõveratena): paindejooned ja suund kihist,
+        ' märge kõveratekstist (PdfOutlineText), lõikekontuur kihilt Visible.
+        Dim layered = PdfLayers.Read(document, page)
+        If layered IsNot Nothing AndAlso layered.Any(Function(p) IsBendLayer(p.Layer)) Then
+            result.ReadLayered(page, layered)
+            Return result
+        End If
+        Dim bendLines As New List(Of Seg)
+        Dim solid As New List(Of Cluster)
+        For Each p In page.Paths
+            If p.IsClipping OrElse Not p.IsStroked Then Continue For
+            Dim dashed = p.LineDashPattern.HasValue AndAlso p.LineDashPattern.Value.Array IsNot Nothing AndAlso
+                p.LineDashPattern.Value.Array.Count > 0 AndAlso p.LineDashPattern.Value.Array.Any(Function(v) v > 0)
+            Dim grey = False, dark = False
+            If p.StrokeColor IsNot Nothing AndAlso Not TypeOf p.StrokeColor Is Graphics.Colors.PatternColor Then
+                Dim rgb = p.StrokeColor.ToRGBValues()
+                grey = Math.Abs(rgb.r - rgb.g) < 0.05 AndAlso Math.Abs(rgb.g - rgb.b) < 0.05 AndAlso rgb.r > 0.3 AndAlso rgb.r < 0.7
+                dark = rgb.r < 0.2 AndAlso rgb.g < 0.2 AndAlso rgb.b < 0.2
+            End If
+            For Each subpath In p
+                Dim pts = PdfImporter.Flatten(subpath, 1.0, 0.05)
+                If pts.Count < 2 Then Continue For
+                If dashed AndAlso grey AndAlso pts.Count = 2 Then
+                    Dim s As New Seg With {.X1 = pts(0).X, .Y1 = pts(0).Y, .X2 = pts(1).X, .Y2 = pts(1).Y}
+                    Dim isNew = Not bendLines.Any(Function(o) Math.Abs(o.X1 - s.X1) < 0.5 AndAlso Math.Abs(o.Y1 - s.Y1) < 0.5 AndAlso
+                                                      Math.Abs(o.X2 - s.X2) < 0.5 AndAlso Math.Abs(o.Y2 - s.Y2) < 0.5)
+                    If isNew AndAlso Math.Sqrt((s.X2 - s.X1) ^ 2 + (s.Y2 - s.Y1) ^ 2) > 5 Then bendLines.Add(s)
+                ElseIf Not dashed AndAlso dark Then
+                    result.AddOutline(subpath, CDbl(p.LineWidth), solid)
+                End If
+            Next
+        Next
+        For Each s In MergeCollinear(bendLines)
+            result.Marks.Add(New PdfBendMark With {.X1 = s.X1, .Y1 = s.Y1, .X2 = s.X2, .Y2 = s.Y2})
+        Next
+        If result.Marks.Count = 0 Then
+            result.Notes.Add("PDF-ist ei leitud halle katkendlikke paindejooni.")
+            Return result
+        End If
+        result.AssignNotes(page)
+        result.FindBox(solid)
         Return result
     End Function
+
+    Private Shared Function IsBendLayer(layer As String) As Boolean
+        Return layer IsNot Nothing AndAlso layer.IndexOf("BEND_LINES", StringComparison.OrdinalIgnoreCase) >= 0
+    End Function
+
+    Private Shared Function IsUpLayer(layer As String) As Boolean
+        Return layer.EndsWith("_UP", StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    ' Kihtidega PDF: paindejoon on paindekihi kriipsudest (iga kriips eraldi tee) liidetud sirge, suund kihi nimest (…_UP / …_DOWN),
+    ' nurk ja raadius samal kihil oleva kõveratekstist märke järgi ("DOWN 90.0° R2"). Vaate kontuur on kihil Visible.
+    Private fromLayers As Boolean
+
+    ''' <summary>True: iga paindejoon on terve paine omaette (kihtidega PDF): kontuuriga lõigatakse ainult joone enda lõik
+    ''' (DrawingBendCheck.ClipToContour ownStretch), sest samal sirgel võivad olla teiste äärte painded.</summary>
+    Public ReadOnly Property CompleteLines As Boolean
+        Get
+            Return fromLayers
+        End Get
+    End Property
+    ' Kriipsjoone vahe kihtidega PDF-is (Onshape: kriips 5,4 mm, vahe 1,25 mm paberil = 3,54 pt); eraldi painded samal sirgel on kaugemal.
+    Private Const LayerDashGap As Double = 4.2
+
+    Private Sub ReadLayered(page As Content.Page, layered As List(Of PdfLayeredPath))
+        fromLayers = True
+        Dim hasVisible = layered.Any(Function(p) String.Equals(p.Layer, "Visible", StringComparison.OrdinalIgnoreCase))
+        Dim texts = PdfOutlineText.Read(layered)
+        Dim solid As New List(Of Cluster)
+        For Each group In layered.Where(Function(p) IsBendLayer(p.Layer)).GroupBy(Function(p) IsUpLayer(p.Layer))
+            Dim segments As New List(Of Seg)
+            For Each item In group
+                If item.Path.IsClipping OrElse Not item.Path.IsStroked OrElse item.Path.IsFilled Then Continue For
+                For Each subpath In item.Path
+                    Dim pts = PdfImporter.Flatten(subpath, 1.0, 0.05)
+                    For i = 0 To pts.Count - 2
+                        If Math.Abs(pts(i + 1).X - pts(i).X) + Math.Abs(pts(i + 1).Y - pts(i).Y) > 0.05 Then
+                            segments.Add(New Seg With {.X1 = pts(i).X, .Y1 = pts(i).Y, .X2 = pts(i + 1).X, .Y2 = pts(i + 1).Y})
+                        End If
+                    Next
+                Next
+            Next
+            For Each s In MergeCollinear(ChainDashes(segments), 0.05).Where(Function(q) Math.Sqrt((q.X2 - q.X1) ^ 2 + (q.Y2 - q.Y1) ^ 2) > 5)
+                Marks.Add(New PdfBendMark With {.X1 = s.X1, .Y1 = s.Y1, .X2 = s.X2, .Y2 = s.Y2, .Up = group.Key})
+            Next
+        Next
+        If Marks.Count = 0 Then
+            Notes.Add("PDF-i paindekihtidel ei leitud paindejooni.")
+            Return
+        End If
+        Dim layerOf As New Dictionary(Of PdfBendMark, Boolean)
+        For Each mark In Marks
+            ' Märge: sama kihi (suuna) tekstirida, mis on joonega rööpne ja selle kõrval (kuni 40 pt) joone ulatuses.
+            Dim len = mark.Length
+            Dim ux = (mark.X2 - mark.X1) / len, uy = (mark.Y2 - mark.Y1) / len
+            Dim bestDistance = Double.MaxValue
+            Dim found As Match = Nothing
+            For Each line In texts.Where(Function(t) IsBendLayer(t.Layer) AndAlso IsUpLayer(t.Layer) = mark.Up)
+                If Math.Abs(line.DirX * uy - line.DirY * ux) > 0.09 Then Continue For
+                Dim px = line.CenterX - mark.X1, py = line.CenterY - mark.Y1
+                Dim along = px * ux + py * uy, across = Math.Abs(-px * uy + py * ux)
+                If along < -150 OrElse along > len + 150 OrElse across > 40 OrElse across >= bestDistance Then Continue For
+                Dim m = NotePattern.Match(line.Text.Replace(" ", ""))
+                If Not m.Success Then Continue For
+                bestDistance = across
+                found = m
+            Next
+            If found Is Nothing Then Continue For
+            mark.Angle = Num(found.Groups("a").Value)
+            mark.Radius = Num(found.Groups("r").Value)
+            If found.Groups("dir").Value.Equals("UP", StringComparison.OrdinalIgnoreCase) <> mark.Up Then
+                Notes.Add("Paindejoone kiht (" & If(mark.Up, "UP", "DOWN") & ") ja märge (" & found.Groups("dir").Value & ") on eri suunaga: kasutan märget.")
+                mark.Up = Not mark.Up
+            End If
+        Next
+        ' Vaate kontuur: kihi Visible mustad pidevjooned (teiste kihtide jooned – mõõdud, raam, keskjooned – ei ole lõikejooned).
+        For Each item In layered
+            If hasVisible AndAlso Not String.Equals(item.Layer, "Visible", StringComparison.OrdinalIgnoreCase) Then Continue For
+            If IsBendLayer(item.Layer) Then Continue For
+            Dim p = item.Path
+            If p.IsClipping OrElse Not p.IsStroked OrElse p.IsFilled Then Continue For
+            ' Kihi joonepaksus ei ole oluline: kihil on ainult nähtavad jooned (vaate kast leitakse paksude joonte teed).
+            Dim width = Math.Max(1.0, CDbl(p.LineWidth))
+            For Each subpath In p
+                AddOutline(subpath, width, solid)
+            Next
+        Next
+        FindBox(solid)
+        If HasBox Then FindOverall(texts)
+    End Sub
+
+    ' Kriipsud joonistatakse joone kaupa järjest: järjestikused samal sirgel olevad kriipsud, mille vahe on kuni LayerDashGap, on üks
+    ' paindejoon. Kahe painde jooned võivad nurgas olla lähemal kui kriipsude vahe (1,5 pt), aga need on eri jadas.
+    Private Shared Function ChainDashes(segments As List(Of Seg)) As List(Of Seg)
+        Dim chains As New List(Of Seg)
+        Dim current As Seg = Nothing
+        ' Ühe joone kriipsude vahe on kogu joonel sama; teistsugune vahe (nurgas 1,5 pt) tähendab uut joont.
+        Dim chainGap = Double.NaN
+        For Each s In segments
+            If current IsNot Nothing Then
+                Dim len = Math.Sqrt((current.X2 - current.X1) ^ 2 + (current.Y2 - current.Y1) ^ 2)
+                Dim ls = Math.Sqrt((s.X2 - s.X1) ^ 2 + (s.Y2 - s.Y1) ^ 2)
+                If len > 0.001 AndAlso ls > 0.001 Then
+                    Dim ux = (current.X2 - current.X1) / len, uy = (current.Y2 - current.Y1) / len
+                    Dim parallel = Math.Abs(((s.X2 - s.X1) / ls) * uy - ((s.Y2 - s.Y1) / ls) * ux) <= 0.02
+                    Dim off1 = Math.Abs(-(s.X1 - current.X1) * uy + (s.Y1 - current.Y1) * ux), off2 = Math.Abs(-(s.X2 - current.X1) * uy + (s.Y2 - current.Y1) * ux)
+                    Dim a = (s.X1 - current.X1) * ux + (s.Y1 - current.Y1) * uy, b = (s.X2 - current.X1) * ux + (s.Y2 - current.Y1) * uy
+                    Dim gap = Math.Max(Math.Min(a, b) - len, -Math.Max(a, b))
+                    Dim sameRhythm = Double.IsNaN(chainGap) OrElse gap < 0.05 OrElse Math.Abs(gap - chainGap) <= 0.25 * chainGap + 0.15
+                    If parallel AndAlso off1 <= 0.3 AndAlso off2 <= 0.3 AndAlso gap <= LayerDashGap AndAlso sameRhythm Then
+                        If Double.IsNaN(chainGap) AndAlso gap >= 0.05 Then chainGap = gap
+                        Dim lo = Math.Min(0, Math.Min(a, b)), hi = Math.Max(len, Math.Max(a, b))
+                        Dim x0 = current.X1, y0 = current.Y1
+                        current.X1 = x0 + ux * lo : current.Y1 = y0 + uy * lo : current.X2 = x0 + ux * hi : current.Y2 = y0 + uy * hi
+                        Continue For
+                    End If
+                End If
+                chains.Add(current)
+            End If
+            current = New Seg With {.X1 = s.X1, .Y1 = s.Y1, .X2 = s.X2, .Y2 = s.Y2}
+            chainGap = Double.NaN
+        Next
+        If current IsNot Nothing Then chains.Add(current)
+        Return chains
+    End Function
+
+    Private Sub AddOutline(subpath As PdfSubpath, width As Double, solid As List(Of Cluster))
+        Dim pts = PdfImporter.Flatten(subpath, 1.0, 0.05)
+        If pts.Count < 2 Then Return
+        solid.Add(New Cluster With {.MinX = pts.Min(Function(q) q.X), .MaxX = pts.Max(Function(q) q.X),
+                                    .MinY = pts.Min(Function(q) q.Y), .MaxY = pts.Max(Function(q) q.Y), .Width = width})
+        Dim vertices As New List(Of (X As Double, Y As Double, Bulge As Double))
+        Dim exact = PdfImporter.Flatten(subpath, 1.0, 0.02, vertices)
+        If exact.Count < 2 Then Return
+        Dim ends = Function(a As (X As Double, Y As Double), b As (X As Double, Y As Double)) Math.Abs(a.X - b.X) < 0.02 AndAlso Math.Abs(a.Y - b.Y) < 0.02
+        Dim closed = subpath.IsClosed() OrElse (exact.Count >= 3 AndAlso ends(exact(0), exact.Last()))
+        If closed AndAlso exact.Count > 1 AndAlso ends(exact(0), exact.Last()) Then exact.RemoveAt(exact.Count - 1)
+        If closed AndAlso vertices.Count > 1 AndAlso ends((vertices(0).X, vertices(0).Y), (vertices.Last().X, vertices.Last().Y)) Then vertices.RemoveAt(vertices.Count - 1)
+        outlines.Add(New Outline With {.Vertices = vertices, .Points = exact, .Closed = closed, .Width = width,
+            .MinX = exact.Min(Function(q) q.X), .MaxX = exact.Max(Function(q) q.X), .MinY = exact.Min(Function(q) q.Y), .MaxY = exact.Max(Function(q) q.Y)})
+    End Sub
+
+    ' Lahtilaotuse üldmõõdud: sulgudes arvud (viitemõõdud) vaate kõrval, üks piki x-i ja teine piki y-it; sobivad, kui mõlemast tuleb
+    ' sama mõõtkava (1 % piires).
+    Private Sub FindOverall(texts As List(Of OutlineTextLine))
+        Dim w = BoxMaxX - BoxMinX, h = BoxMaxY - BoxMinY
+        If w < 1 OrElse h < 1 Then Return
+        Dim numbers As New List(Of (Value As Double, AlongX As Boolean, Distance As Double))
+        For Each line In texts
+            Dim m = Regex.Match(line.Text.Trim(), "^\((?<v>\d+(?:[.,]\d+)?)\)$")
+            If Not m.Success Then Continue For
+            Dim value = Num(m.Groups("v").Value)
+            If Not (value > 0) Then Continue For
+            Dim dx = Math.Max(0, Math.Max(BoxMinX - line.CenterX, line.CenterX - BoxMaxX))
+            Dim dy = Math.Max(0, Math.Max(BoxMinY - line.CenterY, line.CenterY - BoxMaxY))
+            numbers.Add((value, Math.Abs(line.DirX) >= Math.Abs(line.DirY), Math.Sqrt(dx * dx + dy * dy)))
+        Next
+        Dim best = Double.MaxValue
+        For Each a In numbers.Where(Function(n) n.AlongX)
+            For Each b In numbers.Where(Function(n) Not n.AlongX)
+                Dim sx = a.Value / w, sy = b.Value / h
+                If Math.Abs(sx - sy) / ((sx + sy) / 2) >= 0.01 Then Continue For
+                If a.Distance + b.Distance < best Then
+                    best = a.Distance + b.Distance
+                    OverallX = a.Value : OverallY = b.Value
+                End If
+            Next
+        Next
+    End Sub
 
     ' Märge (DOWN/UP nurk R raadius) on tekst, mis on pööratud paindejoonega samale suunale ja asub joone kõrval.
     ' Loetakse üksikute tähtede kaupa (pööratud teksti sõnadeks jagamine on PDF-ides ebakindel): tähed, mille alusjoon
@@ -202,7 +391,8 @@ Public Class PdfBendMarks
             Next
             If Not boxFromThick AndAlso Not TryBox(solid) Then Notes.Add("PDF-ist ei leitud lahtilaotuse vaadet, mis sisaldaks kõiki paindejooni.")
         End If
-        If HasBox Then MergeSplitLines()
+        ' Kihtidega PDF-is on paindejoon terve (kriipsud on juba liidetud); samal sirgel eraldi jooned on eri painded (nt kolm äärt üle sälkude).
+        If HasBox AndAlso Not fromLayers Then MergeSplitLines()
         ' Märkmete arv ainult lahtilaotuse vaate joontest (teiste vaadete jooned on eemaldatud).
         Notes.RemoveAll(Function(n) n.Contains(" paindejoont, aga "))
         Dim noted = Marks.Where(Function(m) Not Double.IsNaN(m.Angle)).Count()
@@ -325,7 +515,7 @@ Public Class PdfBendMarks
 
     ' Sama paindejoon on PDF-is sageli mitu korda (katkendjoone osad, kaks kihti või vastassuunas): rööpsed, samal sirgel
     ' ja kattuvad (või kuni 3 pt vahega) lõigud liidetakse üheks.
-    Private Shared Function MergeCollinear(lines As List(Of Seg)) As List(Of Seg)
+    Private Shared Function MergeCollinear(lines As List(Of Seg), Optional gap As Double = 3) As List(Of Seg)
         Dim result = lines.Select(Function(l) New Seg With {.X1 = l.X1, .Y1 = l.Y1, .X2 = l.X2, .Y2 = l.Y2}).ToList()
         Dim merged = True
         While merged
@@ -341,7 +531,7 @@ Public Class PdfBendMarks
                     Dim off1 = Math.Abs(-(b.X1 - a.X1) * uy + (b.Y1 - a.Y1) * ux), off2 = Math.Abs(-(b.X2 - a.X1) * uy + (b.Y2 - a.Y1) * ux)
                     If off1 > 0.8 OrElse off2 > 0.8 Then Continue For
                     Dim b1 = (b.X1 - a.X1) * ux + (b.Y1 - a.Y1) * uy, b2 = (b.X2 - a.X1) * ux + (b.Y2 - a.Y1) * uy
-                    If Math.Min(b1, b2) > la + 3 OrElse Math.Max(b1, b2) < -3 Then Continue For
+                    If Math.Min(b1, b2) > la + gap OrElse Math.Max(b1, b2) < -gap Then Continue For
                     Dim lo = Math.Min(0, Math.Min(b1, b2)), hi = Math.Max(la, Math.Max(b1, b2))
                     Dim x0 = a.X1, y0 = a.Y1
                     a.X1 = x0 + ux * lo : a.Y1 = y0 + uy * lo : a.X2 = x0 + ux * hi : a.Y2 = y0 + uy * hi
@@ -365,6 +555,22 @@ Public Class PdfBendMarks
             Dim plate = (a + b) / 2
             If Math.Abs(a - b) / plate < 0.01 AndAlso (Double.IsNaN(fromText) OrElse Math.Abs(plate - fromText) / fromText < 0.05) Then Return plate
         End If
+        ' Vaate kõrval olevad üldmõõdud (sulgudes): täpsem kui nurgatempli mõõtkava, mis võib kuuluda teisele vaatele.
+        ' CAD trükib vaate täpselt tavalises mõõtkavas: kui üks üldmõõt annab tavalise mõõtkava (0,3 % piires), võetakse see täpselt
+        ' (teine mõõt võib olla mõõdetud teise servani, nt (409.1) ilma painde väljaulatuva osata).
+        If Double.IsFinite(OverallX) AndAlso Double.IsFinite(OverallY) AndAlso w > 1 AndAlso h > 1 Then
+            Dim sx = OverallX / w, sy = OverallY / h
+            Dim standard = {0.1, 0.2, 0.25, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 16, 20, 25, 30, 40, 50}.ToList()
+            If Double.IsFinite(drawingScale) AndAlso drawingScale > 0 Then standard.Add(drawingScale)
+            Dim bestScale = Double.NaN, bestError = 0.003
+            For Each n In standard
+                Dim k = n * 25.4 / 72
+                Dim e = Math.Min(Math.Abs(sx - k), Math.Abs(sy - k)) / k
+                If e < bestError Then bestError = e : bestScale = k
+            Next
+            If Double.IsFinite(bestScale) Then Return bestScale
+            Return (sx + sy) / 2
+        End If
         Return fromText
     End Function
 
@@ -378,21 +584,65 @@ Public Class PdfBendMarks
         Dim document As New DxfDocument()
         document.DrawingVariables.InsUnits = netDxf.Units.DrawingUnits.Millimeters
         Dim seen As New HashSet(Of String)
+        Dim snap = If(fromLayers, EndpointSnap(inside), Nothing)
         For Each o In inside
             ' Sama joon kaks korda (nt täide + kontuur) → üks kord.
             Dim key = String.Join(";", o.Points.Select(Function(q) Math.Round(q.X, 1).ToString(CultureInfo.InvariantCulture) & "," & Math.Round(q.Y, 1).ToString(CultureInfo.InvariantCulture)).OrderBy(Function(t) t, StringComparer.Ordinal))
             If Not seen.Add(key) Then Continue For
             If o.Closed AndAlso o.Points.Count >= 8 Then
-                Dim circle = RasterVectorizer.FitCircle(o.Points, 0.01)
+                ' Kihtidega PDF-i koordinaadid on ümardatud (0,12 pt): väike ava ei ole täpne ring.
+                Dim circle = RasterVectorizer.FitCircle(o.Points, 0.01, If(fromLayers, 0.15, 0))
                 If circle.HasValue Then
                     document.Entities.Add(New Circle(New Vector2((circle.Value.X - BoxMinX) * scaleMm, (circle.Value.Y - BoxMinY) * scaleMm), circle.Value.R * scaleMm))
                     Continue For
                 End If
             End If
             Dim vertices = If(o.Vertices.Count >= 2, o.Vertices, o.Points.Select(Function(q) (X:=q.X, Y:=q.Y, Bulge:=0.0)).ToList())
+            If snap IsNot Nothing AndAlso Not o.Closed Then
+                vertices = vertices.ToList()
+                For Each index In {0, vertices.Count - 1}
+                    Dim target As (X As Double, Y As Double) = Nothing
+                    If snap.TryGetValue((vertices(index).X, vertices(index).Y), target) Then vertices(index) = (target.X, target.Y, vertices(index).Bulge)
+                Next
+            End If
             document.Entities.Add(New Polyline2D(vertices.Select(Function(v) New Polyline2DVertex((v.X - BoxMinX) * scaleMm, (v.Y - BoxMinY) * scaleMm, v.Bulge)), o.Closed))
         Next
         Return document
+    End Function
+
+    ' Kihtidega PDF-i (ODA) koordinaadid on ümardatud 0,12 pt võrku ja kaare otsad ei lange naaberjoone otsaga täpselt kokku
+    ' (kuni ~0,15 pt): lahtised otsad, mis on kuni 0,25 pt kaugusel, viiakse ühisesse punkti, et kontuur sulguks.
+    Private Shared Function EndpointSnap(items As List(Of Outline)) As Dictionary(Of (X As Double, Y As Double), (X As Double, Y As Double))
+        Const tol As Double = 0.25
+        Dim ends As New List(Of (X As Double, Y As Double))
+        For Each o In items.Where(Function(q) Not q.Closed)
+            Dim v = If(o.Vertices.Count >= 2, o.Vertices.Select(Function(q) (q.X, q.Y)).ToList(), o.Points)
+            ends.Add(v(0)) : ends.Add(v(v.Count - 1))
+        Next
+        Dim parent = Enumerable.Range(0, ends.Count).ToArray()
+        Dim find As Func(Of Integer, Integer) = Function(i)
+                                                     While parent(i) <> i
+                                                         parent(i) = parent(parent(i))
+                                                         i = parent(i)
+                                                     End While
+                                                     Return i
+                                                 End Function
+        Dim order = Enumerable.Range(0, ends.Count).OrderBy(Function(i) ends(i).X).ToList()
+        For a = 0 To order.Count - 1
+            For b = a + 1 To order.Count - 1
+                Dim p = ends(order(a)), q = ends(order(b))
+                If q.X - p.X > tol Then Exit For
+                If Math.Abs(q.Y - p.Y) <= tol AndAlso (q.X - p.X) ^ 2 + (q.Y - p.Y) ^ 2 <= tol * tol Then parent(find(order(a))) = find(order(b))
+            Next
+        Next
+        Dim result As New Dictionary(Of (X As Double, Y As Double), (X As Double, Y As Double))
+        For Each group In Enumerable.Range(0, ends.Count).GroupBy(Function(i) find(i))
+            Dim cx = group.Average(Function(i) ends(i).X), cy = group.Average(Function(i) ends(i).Y)
+            For Each i In group
+                result(ends(i)) = (cx, cy)
+            Next
+        Next
+        Return result
     End Function
 
     Private Function TryBox(solid As List(Of Cluster)) As Boolean

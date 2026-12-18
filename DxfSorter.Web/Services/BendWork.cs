@@ -272,7 +272,7 @@ public static class BendWork
                 X2 = b.MinX + (m.X2 - pdfMarks.BoxMinX) * s,
                 Y2 = b.MinY + (m.Y2 - pdfMarks.BoxMinY) * s,
             };
-            DrawingBendCheck.ClipToContour(mark, blank.Contour);
+            DrawingBendCheck.ClipToContour(mark, blank.Contour, pdfMarks.CompleteLines);
             marks.Add(mark);
         }
         return marks;

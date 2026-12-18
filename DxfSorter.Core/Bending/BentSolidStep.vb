@@ -852,7 +852,22 @@ Namespace Bending
                 For Each f In fractions.Concat({1.0})
                     Dim part = p.Slice(prev, f)
                     If Not part.IsArc Then part = Piece.Line(snap(part.A), snap(part.B))
-                    items.Add(New Item With {.Label = ZoneOf(part.PointAt(0.5)), .Part = part, .Kind = 0})
+                    Dim zone = ZoneOf(part.PointAt(0.5))
+                    If zone < 0 Then
+                        ' Kumer serv painde tsoonis (kaarekujuline detail, kasutaja 18.12.2026): kaare tipp ulatub tsooni servajoonte otstest
+                        ' veidi välja. Jupp, mille mõlemad otsad on sama painde tsooni lõikepunktid ja keskkoht tsooni ribas, kuulub paindesse.
+                        Dim sliceStart = part.StartPoint(), sliceEnd = part.EndPoint(), middle = part.PointAt(0.5)
+                        For Each e In ends
+                            Dim corners = {e.A0, e.A1, e.B0, e.B1}
+                            Dim bd = bends(e.Bend)
+                            If corners.Any(Function(c) Dist(c, sliceStart) < 0.000001) AndAlso corners.Any(Function(c) Dist(c, sliceEnd) < 0.000001) AndAlso
+                                Math.Abs((middle.X - bd.Cx) * bd.Nx + (middle.Y - bd.Cy) * bd.Ny) < bd.W / 2 - 0.000000001 Then
+                                zone = e.Bend
+                                Exit For
+                            End If
+                        Next
+                    End If
+                    items.Add(New Item With {.Label = zone, .Part = part, .Kind = 0})
                     prev = f
                 Next
             Next

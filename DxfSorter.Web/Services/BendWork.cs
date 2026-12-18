@@ -236,6 +236,7 @@ public static class BendWork
         var marks = MapPdfMarks(pdfMarks, blank, notes);
         if (marks == null || marks.Count == 0) return (null, null);
         notes.AddRange(pdfMarks.Notes);
+        notes.AddRange(pdfMarks.ViewNotes);
         notes.Add("Lõikekontuur on PDF-i lahtilaotuse vaatest: kontrolli mõõdud joonisega.");
         return (blank, marks);
     }

@@ -239,6 +239,7 @@ Partial Friend Class BendCheckForm
                 Dim viewDoc = pdfMarks.ViewDocument(viewScale)
                 If viewDoc IsNot Nothing Then
                     blank = FlatBlank.FromDocument(viewDoc)
+                    notes.AddRange(pdfMarks.ViewNotes)
                     notes.Add("Samas kaustas ei ole sama nimega DXF/DWG-i: lõikekontuur on PDF-i lahtilaotuse vaatest (" & Fmt((pdfMarks.BoxMaxX - pdfMarks.BoxMinX) * viewScale) &
                               " × " & Fmt((pdfMarks.BoxMaxY - pdfMarks.BoxMinY) * viewScale) & " mm). Kontrolli mõõdud joonisega.")
                 End If

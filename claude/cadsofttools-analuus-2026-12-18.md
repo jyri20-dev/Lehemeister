@@ -63,10 +63,10 @@ Allikas: ABViewer 16 abiinfo sisukord ja tooteleht (programmi ennast ei ole alla
 | DWG/DXF/PDF avamine ja eelvaade | olemas (eraldaja, puhastaja, Laserile, Painutus) | |
 | PDF → DXF | olemas (`DxfSorter.Import`) | |
 | Hulgitöötlus (mitu faili korraga) | olemas (puhastaja, Laserile) | |
-| Kasutamata kirjete eemaldus (Purge) | osaliselt (puhastaja) | 1. etapp |
-| Kihid: näita/peida, eemalda kihi või joonetüübi järgi | puudub | 1. etapp |
-| Mõõtmine 2D: kaugus, pindala, kontuuri pikkus | puudub | 1. etapp (lõikepikkus on laseri hinnastamiseks kasulik) |
-| Tekstiotsing joonisel | puudub | 1. etapp |
+| Kasutamata kirjete eemaldus (Purge) | olemas (1.13.11, puhastaja valik) | tehtud |
+| Kihid: näita/peida, eemalda kihi või joonetüübi järgi | olemas (1.13.11) | tehtud |
+| Mõõtmine 2D: kaugus, pindala, kontuuri pikkus | olemas (1.13.11, vaataja + lõikepikkuse veerg) | tehtud |
+| Tekstiotsing joonisel | olemas (1.13.11, joonisel ja üle avatud jooniste) | tehtud |
 | Failide võrdlus (DWG/DXF) | puudub | 2. etapp |
 | Mõõtmine 3D: kaugus, serv, pindala | puudub | 2. etapp (STEP-i pindadest) |
 | 3D lõige (section) | puudub | 2. etapp |

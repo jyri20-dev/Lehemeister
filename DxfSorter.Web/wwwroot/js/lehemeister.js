@@ -274,7 +274,45 @@ window.lm = (function () {
         const matrix = svg.getScreenCTM();
         if (!matrix) return null;
         const point = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
-        return [point.x, point.y];
+        const box = svg.viewBox && svg.viewBox.baseVal;
+        return [point.x, point.y, box ? box.width : 0, box ? box.height : 0];
+    }
+
+    // Vaataja suum (1.13.11): ratas suumib hiire kohalt, parem või keskmine nupp nihutab, topeltklõps taastab. Blazor asendab SVG iga
+    // ümberjoonistusega, seepärast hoitakse vaadet siin (id + key) ja pannakse pärast joonistamist tagasi.
+    const svgViews = {};
+    function svgView(id, key) {
+        const svg = document.getElementById(id);
+        if (!svg) return;
+        const base = svg.getAttribute('viewBox');
+        let state = svgViews[id];
+        if (!state || state.key !== key || state.base !== base) state = svgViews[id] = { key, base, box: null };
+        if (state.box) svg.setAttribute('viewBox', state.box.join(' '));
+        if (svg.dataset.lmZoom) return;
+        svg.dataset.lmZoom = '1';
+        const current = () => { const b = svg.viewBox.baseVal; return [b.x, b.y, b.width, b.height]; };
+        const at = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+        const apply = box => { svgViews[id].box = box; svg.setAttribute('viewBox', box.join(' ')); };
+        svg.addEventListener('wheel', e => {
+            e.preventDefault();
+            const p = at(e), b = current(), f = e.deltaY < 0 ? 0.8 : 1.25;
+            apply([p.x - (p.x - b[0]) * f, p.y - (p.y - b[1]) * f, b[2] * f, b[3] * f]);
+        }, { passive: false });
+        let drag = null;
+        svg.addEventListener('pointerdown', e => {
+            if (e.button !== 1 && e.button !== 2) return;
+            e.preventDefault();
+            drag = { p: at(e), b: current() };
+            svg.setPointerCapture(e.pointerId);
+        });
+        svg.addEventListener('pointermove', e => {
+            if (!drag) return;
+            const p = at(e), b = current();
+            apply([b[0] - (p.x - drag.p.x), b[1] - (p.y - drag.p.y), b[2], b[3]]);
+        });
+        svg.addEventListener('pointerup', e => { if (drag) { drag = null; svg.releasePointerCapture(e.pointerId); } });
+        svg.addEventListener('contextmenu', e => e.preventDefault());
+        svg.addEventListener('dblclick', () => { svgViews[id].box = null; svg.setAttribute('viewBox', svgViews[id].base); });
     }
 
     // Pilt (JPG, BMP, GIF, WEBP) → PNG brauseri enda dekoodriga, sest Core loeb ainult PNG-d (Windowsis teeb seda System.Drawing).
@@ -292,5 +330,5 @@ window.lm = (function () {
         return new Uint8Array(await blob.arrayBuffer());
     }
 
-    return { init, setMesh, showModel, setSimulation, showSimulation, simAction, download, svgPoint, toPng };
+    return { init, setMesh, showModel, setSimulation, showSimulation, simAction, download, svgPoint, svgView, toPng };
 })();

@@ -12,6 +12,10 @@ Public Class CleaningOptions
     Public Property RemoveDuplicates As Boolean = True
     Public Property RemoveZeroLengthLines As Boolean
     Public Property ExcludedLayers As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+    ' 1.13.11: eemaldamine joonetüübi järgi (objekti enda joonetüüp; ByLayer = kihi joonetüüp), nt CENTER, HIDDEN.
+    Public Property ExcludedLinetypes As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+    ' 1.13.11: kasutamata kihid, plokid, joonetüübid ja stiilid välja (CAD-i PURGE). Geomeetriat ei muuda.
+    Public Property Purge As Boolean
 End Class
 
 Public Class CleaningPlan
@@ -21,6 +25,9 @@ Public Class CleaningPlan
     Public ReadOnly Property KeptCount As Integer
     Public ReadOnly Property Removed As IReadOnlyDictionary(Of String, Integer)
     Public ReadOnly Property Layers As IReadOnlyList(Of String)
+    Public ReadOnly Property Linetypes As IReadOnlyList(Of String)
+    ' Eemaldatud kasutamata kirjete arv (CleaningOptions.Purge).
+    Public ReadOnly Property Purged As Integer
     Public ReadOnly Property Warnings As IReadOnlyList(Of String)
     Public ReadOnly Property SourceSha256 As String
     Public ReadOnly Property RemovedCount As Integer
@@ -34,7 +41,9 @@ Public Class CleaningPlan
     ' DWG koopia sobituspunktidega splainidega (DrawingCleaner.FromDwgCopy): eelvaates need splainid välja.
     Private ReadOnly fitSplines As Boolean
 
-    Friend Sub New(source As String, data As Byte(), count As Integer, kept As Integer, reasons As Dictionary(Of String, Integer), layerNames As List(Of String), notes As List(Of String), sourceHash As String, Optional legacy As Boolean = False, Optional fitSplinePreview As Boolean = False)
+    Friend Sub New(source As String, data As Byte(), count As Integer, kept As Integer, reasons As Dictionary(Of String, Integer), layerNames As List(Of String), notes As List(Of String), sourceHash As String, Optional legacy As Boolean = False, Optional fitSplinePreview As Boolean = False, Optional linetypeNames As List(Of String) = Nothing, Optional purgedCount As Integer = 0)
+        Linetypes = If(linetypeNames, New List(Of String)).AsReadOnly()
+        Purged = purgedCount
         legacyFormat = legacy
         fitSplines = fitSplinePreview
         SourcePath = source
@@ -52,6 +61,14 @@ Public Class CleaningPlan
         Using stream As New MemoryStream(If(fitSplines, DrawingCleaner.WithoutFitOnlySplines(outputBytes), outputBytes), False)
             Return DxfDocument.Load(stream)
         End Using
+    End Function
+
+    Private sceneCache As DrawingScene
+
+    ''' <summary>Puhastatud joonis vaataja andmetena (mõõtmine, kihid, tekstiotsing); loetakse üks kord.</summary>
+    Public Function Scene() As DrawingScene
+        If sceneCache Is Nothing Then sceneCache = DrawingScene.FromDocument(CreatePreviewDocument())
+        Return sceneCache
     End Function
 
     Public Sub Export(filename As String)
@@ -107,7 +124,8 @@ Public NotInheritable Class DrawingCleaner
         document.Entities.ActiveLayout = "Model"
         Dim originals = document.Entities.All.ToList()
         Dim layers = originals.Select(Function(e) e.Layer.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
-        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", 0}}
+        Dim linetypes = originals.Select(Function(e) EffectiveLinetype(e)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
+        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Joonetüüp", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", 0}}
         reasons("Mõõdud") = extraDimensions
         reasons("Kiht") = extraLayers
         reasons("Tekst") = extraTables
@@ -115,6 +133,7 @@ Public NotInheritable Class DrawingCleaner
         If dwg IsNot Nothing Then
             For Each item In dwg.Removed : reasons(item.Key) += item.Value : Next
             layers = layers.Concat(dwg.Layers).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name).ToList()
+            linetypes = linetypes.Concat(dwg.Linetypes).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
         End If
         Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
         Dim removals As New List(Of EntityObject)
@@ -123,6 +142,8 @@ Public NotInheritable Class DrawingCleaner
             Dim reason As String = Nothing
             If options.ExcludedLayers.Contains(entity.Layer.Name) Then
                 reason = "Kiht"
+            ElseIf options.ExcludedLinetypes.Count > 0 AndAlso options.ExcludedLinetypes.Contains(EffectiveLinetype(entity)) Then
+                reason = "Joonetüüp"
             ElseIf options.RemoveText AndAlso (TypeOf entity Is Text OrElse TypeOf entity Is MText) Then
                 reason = "Tekst"
             ElseIf options.RemoveDimensions AndAlso (TypeOf entity Is Dimension OrElse TypeOf entity Is Leader) Then
@@ -180,6 +201,14 @@ Public NotInheritable Class DrawingCleaner
         If dwg Is Nothing AndAlso originals.Any(Function(e) TypeOf e Is Insert) Then notes.Add("Plokkide sisu säilitatakse; teksti ja mõõtude valikud puudutavad mudeliruumi iseseisvaid objekte.")
         If document.Layouts.Any(Function(layout) layout.Name <> "Model" AndAlso layout.AssociatedBlock.Entities.Count > 0) Then notes.Add("Paberiruumi paigutused säilitatakse; puhastatakse mudeliruumi.")
         If kept = 0 Then notes.Add("Kõik mudeliruumi objektid eemaldataks. Salvestamine on keelatud.")
+        Dim purged = 0
+        Dim layerLook As Dictionary(Of String, String) = Nothing
+        If options.Purge AndAlso kept > 0 Then
+            Dim detail As String = Nothing
+            purged = PurgeUnused(document, detail)
+            layerLook = UsedLayerLook(document)
+            If purged > 0 Then notes.Add("Eemaldati " & purged.ToString(CultureInfo.InvariantCulture) & " kasutamata kirjet (" & detail & "). Geomeetriat see ei muuda.")
+        End If
         Dim serialized As Byte()
         Using output As New MemoryStream()
             If Not document.Save(output, False) Then Throw New IOException("Puhastatud DXF-i koostamine ebaõnnestus.")
@@ -191,22 +220,95 @@ Public NotInheritable Class DrawingCleaner
             reopened.Entities.ActiveLayout = "Model"
             If reopened.Entities.All.Count() <> kept Then Throw New InvalidDataException("Puhastatud DXF-i objektide arv ei klapi.")
             If reopened.DrawingVariables.InsUnits <> document.DrawingVariables.InsUnits Then Throw New InvalidDataException("DXF-i ühikud muutusid puhastamisel.")
+            If layerLook IsNot Nothing Then
+                Dim after = UsedLayerLook(reopened)
+                If after.Count <> layerLook.Count OrElse layerLook.Any(Function(entry) Not after.ContainsKey(entry.Key) OrElse after(entry.Key) <> entry.Value) Then Throw New InvalidDataException("Kasutamata kirjete eemaldamisel muutus kasutusel oleva kihi värv või joonetüüp. Võta valik maha.")
+            End If
         End Using
-        Return New CleaningPlan(filename, serialized, originals.Count + extraDimensions + extraLayers + extraTables + extraOle + If(dwg Is Nothing, 0, dwg.Removed.Values.Sum()), kept, reasons, layers, notes, sourceHash)
+        Return New CleaningPlan(filename, serialized, originals.Count + extraDimensions + extraLayers + extraTables + extraOle + If(dwg Is Nothing, 0, dwg.Removed.Values.Sum()), kept, reasons, layers, notes, sourceHash, linetypeNames:=linetypes, purgedCount:=purged)
+    End Function
+
+    ''' <summary>Objekti tegelik joonetüüp: ByLayer korral kihi joonetüüp.</summary>
+    Friend Shared Function EffectiveLinetype(entity As EntityObject) As String
+        If entity.Linetype Is Nothing Then Return "Continuous"
+        If entity.Linetype.IsByLayer AndAlso entity.Layer IsNot Nothing AndAlso entity.Layer.Linetype IsNot Nothing Then Return entity.Layer.Linetype.Name
+        Return entity.Linetype.Name
+    End Function
+
+    ' Kõigi paigutuste ja plokkide objektide kihid: nimi → värv ja joonetüüp (kontroll, et purge ei muuda kasutusel kihti).
+    Private Shared Function UsedLayerLook(document As DxfDocument) As Dictionary(Of String, String)
+        Dim result As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        For Each block In document.Blocks
+            For Each entity In block.Entities
+                result(entity.Layer.Name) = entity.Layer.Color.ToString() & "|" & entity.Layer.Linetype.Name.ToUpperInvariant()
+            Next
+        Next
+        Return result
+    End Function
+
+    ' CAD-i PURGE: netDxf eemaldab kirje ainult siis, kui see ei ole reserveeritud ega kasutusel. Korratakse, sest ploki eemaldamine
+    ' vabastab selle kihid ja stiilid.
+    Private Shared Function PurgeUnused(document As DxfDocument, ByRef detail As String) As Integer
+        Dim counts As New Dictionary(Of String, Integer) From {{"plokke", 0}, {"kihte", 0}, {"joonetüüpe", 0}, {"tekstistiile", 0}, {"mõõdustiile", 0}, {"muid", 0}}
+        Dim changed = True, rounds = 0
+        While changed AndAlso rounds < 20
+            changed = False
+            rounds += 1
+            For Each item In document.Blocks.Items.ToList()
+                If document.Blocks.Remove(item) Then counts("plokke") += 1 : changed = True
+            Next
+            For Each item In document.DimensionStyles.Items.ToList()
+                If document.DimensionStyles.Remove(item) Then counts("mõõdustiile") += 1 : changed = True
+            Next
+            For Each item In document.MlineStyles.Items.ToList()
+                If document.MlineStyles.Remove(item) Then counts("muid") += 1 : changed = True
+            Next
+            For Each item In document.Layers.Items.ToList()
+                If document.Layers.Remove(item) Then counts("kihte") += 1 : changed = True
+            Next
+            For Each item In document.TextStyles.Items.ToList()
+                If document.TextStyles.Remove(item) Then counts("tekstistiile") += 1 : changed = True
+            Next
+            For Each item In document.Linetypes.Items.ToList()
+                If document.Linetypes.Remove(item) Then counts("joonetüüpe") += 1 : changed = True
+            Next
+        End While
+        detail = String.Join(", ", counts.Where(Function(entry) entry.Value > 0).Select(Function(entry) entry.Key & " " & entry.Value.ToString(CultureInfo.InvariantCulture)))
+        Return counts.Values.Sum()
+    End Function
+
+    ''' <summary>Joonis vaatamiseks ilma midagi eemaldamata (tekstiotsing, mõõtmine algsel joonisel). Kui joonisel on objekt, mida
+    ''' puhastaja ei saa säilitada (tabel, MULTILEADER, rakenduse objekt), proovitakse ilma mõõtude ja siis ilma tekstideta;
+    ''' removedNote ütleb, mis jäi vaatest välja.</summary>
+    Public Shared Function AnalyzeForViewing(filename As String, ByRef removedNote As String) As CleaningPlan
+        removedNote = Nothing
+        Dim first As Exception = Nothing
+        For attempt = 0 To 2
+            Dim options As New CleaningOptions With {.RemoveText = attempt = 2, .RemoveDimensions = attempt >= 1, .RemoveHatches = False, .RemoveDuplicates = False}
+            Try
+                Dim plan = Analyze(filename, options)
+                If attempt = 1 Then removedNote = "Algses vaates ei ole mõõte ja viitejooni: joonisel on objekt, mida ei saa koos nendega lugeda."
+                If attempt = 2 Then removedNote = "Algses vaates ei ole tekste ega mõõte: joonisel on tabel või objekt, mida ei saa koos nendega lugeda."
+                Return plan
+            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is NotSupportedException
+                If first Is Nothing Then first = ex
+            End Try
+        Next
+        Throw New InvalidDataException(first.Message, first)
     End Function
 
     ' 15.12.2026 (1.12.30): DWG-s on splain sageli ainult sobituspunktidega (73 = 0 kontrollpunkti). ACadSharp kirjutab selle nii DXF-i
     ' (AutoCAD loeb), kuid netDxf ei loe sellist faili üldse (4 päris DWG-d 76-st). DWG puhastuskoopia on ACadSharp-iga juba kadudeta
     ' kontrollitud (DescribeStructure), nii et see salvestatakse otse; duplikaate siis ei otsita ja eelvaates neid splaine ei näidata.
     Private Shared Function FromDwgCopy(filename As String, data As Byte(), dwg As DwgCleaningInput, extraDimensions As Integer, extraLayers As Integer, extraTables As Integer, extraOle As Integer, sourceHash As String) As CleaningPlan
-        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", extraLayers}, {"Tekst", extraTables}, {"Mõõdud", extraDimensions}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", extraOle}}
+        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", extraLayers}, {"Joonetüüp", 0}, {"Tekst", extraTables}, {"Mõõdud", extraDimensions}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", extraOle}}
         For Each item In dwg.Removed : reasons(item.Key) += item.Value : Next
         Dim notes As New List(Of String)(dwg.Warnings)
         Dim splines = FitOnlySplines(data).Count
         notes.Add("Joonisel on " & splines.ToString(CultureInfo.InvariantCulture) & " sobituspunktidega splaini: puhastatud koopia salvestatakse DWG-lugeja kontrollitud kujul; kattuvaid duplikaate ei otsitud ja eelvaates neid splaine ei näidata.")
         If dwg.KeptCount = 0 Then notes.Add("Kõik mudeliruumi objektid eemaldataks. Salvestamine on keelatud.")
         Dim layers = dwg.Layers.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
-        Return New CleaningPlan(filename, data, dwg.KeptCount + reasons.Values.Sum(), dwg.KeptCount, reasons, layers, notes, sourceHash, fitSplinePreview:=True)
+        Return New CleaningPlan(filename, data, dwg.KeptCount + reasons.Values.Sum(), dwg.KeptCount, reasons, layers, notes, sourceHash, fitSplinePreview:=True, linetypeNames:=dwg.Linetypes.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList())
     End Function
 
     ' 15.12.2026 (päris joonis): GROUP viitab kustutatud ja korduvatele objektidele (340) ja netDxf ei loe faili üldse. Grupp ei ole

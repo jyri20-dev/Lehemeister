@@ -18,7 +18,13 @@ Public Class DrawingCleanerForm
     Private ReadOnly selectFolder As New Button With {.Text = "Vali kaust…", .AutoSize = True}
     Private ReadOnly analyzeButton As New Button With {.Text = "Analüüsi valikuid", .AutoSize = True, .Enabled = False}
     Private ReadOnly exportButton As New Button With {.Text = "Salvesta puhtad DXF-id", .AutoSize = True, .Enabled = False, .Tag = "primary"}
-    Private ReadOnly previewButton As New Button With {.Text = "Vaata kontuure", .AutoSize = True, .Enabled = False}
+    Private ReadOnly previewButton As New Button With {.Text = "Vaata ja mõõda…", .AutoSize = True, .Enabled = False}
+    ' 1.13.11 (ABVieweri 1. etapp): joonetüübi järgi eemaldus, kasutamata kirjed, tekstiotsing kõigist avatud joonistest.
+    Private ReadOnly purgeOption As New CheckBox With {.Text = "Eemalda kasutamata kihid, plokid ja stiilid", .AutoSize = True}
+    Private ReadOnly linetypes As New CheckedListBox With {.Dock = DockStyle.Fill, .CheckOnClick = True}
+    Private ReadOnly searchBox As New TextBox With {.Width = 200, .PlaceholderText = "Otsi teksti joonistest", .Anchor = AnchorStyles.Left}
+    Private ReadOnly searchButton As New Button With {.Text = "Otsi", .AutoSize = True, .Enabled = False}
+    Private ReadOnly sourceScenes As New Dictionary(Of String, DxfSorter.DrawingScene)(StringComparer.OrdinalIgnoreCase)
     Private ReadOnly openFolderButton As New Button With {.Text = "Ava kaust", .AutoSize = True, .Enabled = False}
     Private ReadOnly textOption As New CheckBox With {.Text = "Eemalda tekstid", .Checked = True, .AutoSize = True}
     Private ReadOnly dimensionsOption As New CheckBox With {.Text = "Eemalda mõõdud ja viitejooned", .Checked = True, .AutoSize = True}
@@ -57,7 +63,7 @@ Public Class DrawingCleanerForm
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 182))
+        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 206))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
@@ -78,12 +84,13 @@ Public Class DrawingCleanerForm
         input.Controls.Add(destination, 1, 1)
         input.Controls.Add(selectFolder, 2, 1)
         layout.Controls.Add(input, 0, 1)
-        Dim settings As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .Padding = New Padding(12, 8, 12, 8), .Tag = "card"}
-        settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 55))
-        settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 45))
+        Dim settings As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .Padding = New Padding(12, 8, 12, 8), .Tag = "card"}
+        settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 40))
+        settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 32))
+        settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 28))
         Dim options As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
         options.Controls.Add(New Label With {.Text = "Eemaldatavad objektid", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold)})
-        options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption})
+        options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, purgeOption})
         settings.Controls.Add(options, 0, 0)
         Dim layerPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 2}
         layerPanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 28))
@@ -91,15 +98,21 @@ Public Class DrawingCleanerForm
         layerPanel.Controls.Add(New Label With {.Text = "Eemaldatavad kihid", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold)}, 0, 0)
         layerPanel.Controls.Add(layers, 0, 1)
         settings.Controls.Add(layerPanel, 1, 0)
+        Dim linetypePanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 2}
+        linetypePanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 28))
+        linetypePanel.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        linetypePanel.Controls.Add(New Label With {.Text = "Eemaldatavad joonetüübid", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold)}, 0, 0)
+        linetypePanel.Controls.Add(linetypes, 0, 1)
+        settings.Controls.Add(linetypePanel, 2, 0)
         layout.Controls.Add(settings, 0, 2)
         layout.Controls.Add(summary, 0, 3)
-        For Each column In {"Fail", "Alguses", "Eemaldatakse", "Alles", "Tekstid", "Mõõdud", "Täited", "Duplikaadid", "Kihid", "Nullpikkus", "Kontroll"}
+        For Each column In {"Fail", "Alguses", "Eemaldatakse", "Alles", "Tekstid", "Mõõdud", "Täited", "Duplikaadid", "Kihid", "Joonetüübid", "Nullpikkus", "Lõikepikkus", "Sisselõikeid", "Kontroll"}
             grid.Columns.Add(column, column)
         Next
         grid.Columns(0).FillWeight = 250
         layout.Controls.Add(grid, 0, 4)
         Dim actions As New FlowLayoutPanel With {.Anchor = AnchorStyles.Right, .AutoSize = True, .WrapContents = False}
-        actions.Controls.AddRange(New Control() {analyzeButton, previewButton, openFolderButton, exportButton})
+        actions.Controls.AddRange(New Control() {searchBox, searchButton, analyzeButton, previewButton, openFolderButton, exportButton})
         layout.Controls.Add(actions, 0, 5)
         layout.Controls.Add(status, 0, 6)
         laserPage.Controls.Add(laserPanel)
@@ -124,10 +137,24 @@ Public Class DrawingCleanerForm
                                               If dialog.ShowDialog(Me) = DialogResult.OK Then destination.Text = dialog.SelectedPath
                                           End Using
                                       End Sub
-        For Each optionControl In {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption}
+        For Each optionControl In {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, purgeOption}
             AddHandler optionControl.CheckedChanged, Sub() InvalidatePlans()
         Next
         AddHandler layers.ItemCheck, Sub() InvalidatePlans()
+        AddHandler linetypes.ItemCheck, Sub() InvalidatePlans()
+        AddHandler searchButton.Click, Async Sub()
+                                           Try
+                                               Await SearchTextAsync()
+                                           Catch ex As Exception
+                                               ShowFailure("Tekstiotsing ebaõnnestus", ex)
+                                           End Try
+                                       End Sub
+        AddHandler searchBox.KeyDown, Sub(sender, e)
+                                          If e.KeyCode = Keys.Enter Then
+                                              e.SuppressKeyPress = True
+                                              searchButton.PerformClick()
+                                          End If
+                                      End Sub
         AddHandler grid.SelectionChanged, Sub() UpdatePreviewButton()
         AddHandler previewButton.Click, Sub()
                                             Try
@@ -213,9 +240,10 @@ Public Class DrawingCleanerForm
     Private Sub SetBusy(value As Boolean)
         busy = value
         Diagnostics.EventInfo("Programmi olek", "DrawingCleanerForm; busy=" & value.ToString() & "; faile=" & files.Count.ToString(), eventKind:="state_changed")
-        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, layers}
+        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, purgeOption, layers, linetypes, searchBox}
             control.Enabled = Not value
         Next
+        searchButton.Enabled = Not value AndAlso files.Count > 0
         analyzeButton.Enabled = Not value AndAlso files.Count > 0
         exportButton.Enabled = Not value AndAlso Not exported AndAlso plans.Any(Function(plan) plan.KeptCount > 0)
         UpdatePreviewButton()
@@ -245,9 +273,11 @@ Public Class DrawingCleanerForm
             files.Clear()
             files.AddRange(chosen)
             sources.Clear()
+            sourceScenes.Clear()
             For Each filename In chosen : sources(filename) = filename : Next
             SuggestDestination()
             layers.Items.Clear()
+            linetypes.Items.Clear()
             Await AnalyzeFilesAsync(True)
         Catch ex As Exception
             ShowFailure("DXF-ide laadimine ebaõnnestus", ex)
@@ -256,8 +286,9 @@ Public Class DrawingCleanerForm
 
     Friend Async Function LoadInputAsync(filename As String, Optional originalPath As String = Nothing) As Task
         Try
-            files.Clear() : files.Add(filename) : layers.Items.Clear()
+            files.Clear() : files.Add(filename) : layers.Items.Clear() : linetypes.Items.Clear()
             sources.Clear()
+            sourceScenes.Clear()
             sources(filename) = If(originalPath, filename)
             SuggestDestination()
             Await AnalyzeFilesAsync(True)
@@ -270,8 +301,9 @@ Public Class DrawingCleanerForm
         Return New DxfSorter.CleaningOptions With {
             .RemoveText = textOption.Checked, .RemoveDimensions = dimensionsOption.Checked,
             .RemoveHatches = hatchesOption.Checked, .RemoveDuplicates = duplicatesOption.Checked,
-            .RemoveZeroLengthLines = zeroOption.Checked,
-            .ExcludedLayers = New HashSet(Of String)(layers.CheckedItems.Cast(Of String)(), StringComparer.OrdinalIgnoreCase)
+            .RemoveZeroLengthLines = zeroOption.Checked, .Purge = purgeOption.Checked,
+            .ExcludedLayers = New HashSet(Of String)(layers.CheckedItems.Cast(Of String)(), StringComparer.OrdinalIgnoreCase),
+            .ExcludedLinetypes = New HashSet(Of String)(linetypes.CheckedItems.Cast(Of String)(), StringComparer.OrdinalIgnoreCase)
         }
     End Function
 
@@ -289,24 +321,33 @@ Public Class DrawingCleanerForm
         Using operation = Diagnostics.BeginOperation("Jooniste puhastamise analüüs", JsonSerializer.Serialize(New With {.files = inputPaths, .options = options}))
             Try
                 Dim results = Await Task.Run(Function()
-                                                 Dim items As New List(Of (Source As String, Plan As DxfSorter.CleaningPlan, ErrorText As String))
+                                                 Dim items As New List(Of (Source As String, Plan As DxfSorter.CleaningPlan, ErrorText As String, Total As DxfSorter.SceneSummary))
                                                  For Each filename In inputPaths
                                                      progress.Report($"Puhastan {items.Count + 1}/{inputPaths.Length}: {Path.GetFileName(filename)}")
                                                      Diagnostics.ObserveFile(filename, "Puhastaja sisend")
                                                      Dim plan As DxfSorter.CleaningPlan = Nothing, errorText As String = Nothing
+                                                     Dim total As DxfSorter.SceneSummary = Nothing
                                                      Using fileOperation = Diagnostics.BeginOperation("Ühe faili puhastuse analüüs", filename, filename)
                                                          Try
                                                              plan = DxfSorter.DrawingCleaner.Analyze(filename, options)
                                                              For Each warning In plan.Warnings : Diagnostics.Warn("Puhastaja hoiatus", warning, filename) : Next
                                                              If plan.KeptCount = 0 Then Diagnostics.Warn("Puhastaja tühi tulemus", "Valitud reeglite järel ei jää lõikegeomeetriat. Faili ei salvestata.", filename)
                                                              fileOperation.Complete("Alles=" & plan.KeptCount.ToString() & "; SHA256=" & plan.SourceSha256)
+                                                             ' Lõikepikkus ja sisselõiked tabelisse (1.13.11); kui eelvaadet ei saa lugeda, jääb lahter tühjaks.
+                                                             If plan.KeptCount > 0 Then
+                                                                 Try
+                                                                     total = plan.Scene().Summary(contours:=False)
+                                                                 Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException
+                                                                     Diagnostics.Warn("Puhastaja lõikepikkus", ex.Message, filename)
+                                                                 End Try
+                                                             End If
                                                          Catch ex As Exception
                                                              Diagnostics.Record("Puhastaja faili analüüs: " & filename, ex, filename)
                                                              plan = Nothing
                                                              errorText = ex.Message
                                                          End Try
                                                      End Using
-                                                     items.Add((filename, plan, errorText))
+                                                     items.Add((filename, plan, errorText, total))
                                                  Next
                                                  Return items
                                              End Function)
@@ -318,6 +359,10 @@ Public Class DrawingCleanerForm
                         For Each layer In loaded.SelectMany(Function(plan) plan.Layers).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name)
                             layers.Items.Add(layer)
                         Next
+                        linetypes.Items.Clear()
+                        For Each linetype In loaded.SelectMany(Function(plan) plan.Linetypes).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name)
+                            linetypes.Items.Add(linetype)
+                        Next
                     Finally
                         populating = False
                     End Try
@@ -328,11 +373,14 @@ Public Class DrawingCleanerForm
                     If plan Is Nothing Then
                         failures.Add(item.Source, item.ErrorText)
                         Diagnostics.EventInfo("Puhastaja probleem", item.Source & Environment.NewLine & item.ErrorText)
-                        Dim index = grid.Rows.Add(Path.GetFileName(item.Source), Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, item.ErrorText)
+                        Dim index = grid.Rows.Add(Path.GetFileName(item.Source), Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, item.ErrorText)
                         grid.Rows(index).DefaultCellStyle.ForeColor = Color.Firebrick
                     Else
                         Diagnostics.EventInfo("Puhastaja analüüs", plan.SourcePath & "; alguses=" & plan.OriginalCount.ToString() & "; alles=" & plan.KeptCount.ToString() & Environment.NewLine & String.Join(Environment.NewLine, plan.Warnings))
-                        Dim index = grid.Rows.Add(Path.GetFileName(plan.SourcePath), plan.OriginalCount, plan.RemovedCount, plan.KeptCount, plan.Removed("Tekst"), plan.Removed("Mõõdud"), plan.Removed("Täited"), plan.Removed("Duplikaadid"), plan.Removed("Kiht"), plan.Removed("Nullpikkus"), If(plan.KeptCount > 0, "Valmis", "Muuda valikuid"))
+                        Dim index = grid.Rows.Add(Path.GetFileName(plan.SourcePath), plan.OriginalCount, plan.RemovedCount, plan.KeptCount, plan.Removed("Tekst"), plan.Removed("Mõõdud"), plan.Removed("Täited"), plan.Removed("Duplikaadid"), plan.Removed("Kiht"), plan.Removed("Joonetüüp"), plan.Removed("Nullpikkus"),
+                            If(item.Total Is Nothing, Nothing, DxfSorter.DrawingScene.Number(item.Total.CutLength, 1) & If(item.Total.Approximate, " ~", "")),
+                            If(item.Total Is Nothing, Nothing, item.Total.Chains.ToString() & If(item.Total.OpenChains > 0, " (lahtisi " & item.Total.OpenChains.ToString() & ")", "")),
+                            If(plan.KeptCount > 0, "Valmis", "Muuda valikuid"))
                         grid.Rows(index).Tag = plan
                     End If
                 Next
@@ -345,6 +393,62 @@ Public Class DrawingCleanerForm
             End Try
         End Using
     End Function
+
+    ' Tekstiotsing kõigist avatud joonistest (algsed joonised, mitte puhastatud): leidudega read märgitakse ja loetletakse all.
+    Private Async Function SearchTextAsync() As Task
+        Dim query = searchBox.Text.Trim()
+        If busy OrElse files.Count = 0 Then Return
+        For Each row As DataGridViewRow In grid.Rows
+            row.DefaultCellStyle.BackColor = Color.Empty
+        Next
+        If query = "" Then
+            status.Text = "Kirjuta otsitav tekst (nt detaili number või materjal) ja vajuta Otsi."
+            Return
+        End If
+        Dim inputPaths = files.Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+        SetBusy(True)
+        Dim progress As IProgress(Of String) = New Progress(Of String)(Sub(text) status.Text = text)
+        Try
+            Dim found = Await Task.Run(Function()
+                                           Dim result As New List(Of (Source As String, Hits As List(Of String), Problem As String))
+                                           For Each filename In inputPaths
+                                               progress.Report($"Otsin {result.Count + 1}/{inputPaths.Length}: {Path.GetFileName(filename)}")
+                                               Try
+                                                   Dim scene As DxfSorter.DrawingScene = Nothing
+                                                   SyncLock sourceScenes
+                                                       sourceScenes.TryGetValue(filename, scene)
+                                                   End SyncLock
+                                                   If scene Is Nothing Then
+                                                       Dim note As String = Nothing
+                                                       scene = DxfSorter.DrawingCleaner.AnalyzeForViewing(filename, note).Scene()
+                                                       SyncLock sourceScenes
+                                                           sourceScenes(filename) = scene
+                                                       End SyncLock
+                                                   End If
+                                                   result.Add((filename, scene.FindText(query).Select(Function(hit) hit.Value).Distinct().ToList(), Nothing))
+                                               Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is NotSupportedException OrElse TypeOf ex Is UnauthorizedAccessException
+                                                   result.Add((filename, New List(Of String), ex.Message))
+                                               End Try
+                                           Next
+                                           Return result
+                                       End Function)
+            Dim lines As New List(Of String)
+            For Each item In found.Where(Function(entry) entry.Hits.Count > 0)
+                lines.Add(Path.GetFileName(item.Source) & ": " & String.Join(" | ", item.Hits.Take(6)) & If(item.Hits.Count > 6, " | …", ""))
+                For Each row As DataGridViewRow In grid.Rows
+                    Dim plan = TryCast(row.Tag, DxfSorter.CleaningPlan)
+                    If plan IsNot Nothing AndAlso String.Equals(plan.SourcePath, Path.GetFullPath(item.Source), StringComparison.OrdinalIgnoreCase) Then row.DefaultCellStyle.BackColor = Color.FromArgb(255, 244, 196)
+                Next
+            Next
+            Dim unread = found.Where(Function(entry) entry.Problem IsNot Nothing).Count()
+            status.Text = $"Tekst ""{query}"" leiti {lines.Count} joonisest {found.Count}-st." & If(unread > 0, $" {unread} joonist ei saanud lugeda.", "") & Environment.NewLine & String.Join(Environment.NewLine, lines)
+            LastSearchHits = lines.Count
+        Finally
+            SetBusy(False)
+        End Try
+    End Function
+
+    Friend LastSearchHits As Integer
 
     Private Async Function ExportFilesAsync() As Task
         If busy OrElse plans.Count = 0 OrElse exported Then Return
@@ -478,6 +582,7 @@ Public Class DrawingCleanerForm
         Using preview As New DrawingPreviewForm(plans(0))
             preview.Show(Me)
             Application.DoEvents()
+            preview.RunSelfCheck()
             Using bitmap As New Bitmap(preview.Width, preview.Height)
                 preview.DrawToBitmap(bitmap, New Rectangle(Point.Empty, bitmap.Size))
                 bitmap.Save(Path.Combine(folder, "puhastaja-eelvaade.png"))
@@ -496,5 +601,24 @@ Public Class DrawingCleanerForm
         If exportButton.Enabled OrElse plans.Count <> 0 Then Throw New InvalidOperationException("Valikute muutmine peab vana eelkontrolli tühistama.")
         Await AnalyzeFilesAsync(False)
         If plans(0).Removed("Tekst") <> 0 Then Throw New InvalidOperationException("Tekstide eemaldamise valik peab toimima.")
+        ' 1.13.11: lõikepikkus tabelis, joonetüüpide loend, kasutamata kirjete valik ja tekstiotsing üle avatud jooniste.
+        If String.IsNullOrEmpty(TryCast(grid.Rows(0).Cells("Lõikepikkus").Value, String)) OrElse String.IsNullOrEmpty(TryCast(grid.Rows(0).Cells("Sisselõikeid").Value, String)) Then Throw New InvalidDataException("Tabelis peab olema lõikepikkus ja sisselõigete arv.")
+        If linetypes.Items.Count = 0 Then Throw New InvalidDataException("Joonetüüpide loend peab täituma.")
+        Dim keptBefore = plans(0).KeptCount
+        purgeOption.Checked = True
+        If plans.Count <> 0 Then Throw New InvalidOperationException("Kasutamata kirjete valik peab eelkontrolli tühistama.")
+        Await AnalyzeFilesAsync(False)
+        If plans.Count <> 1 OrElse plans(0).KeptCount <> keptBefore Then Throw New InvalidDataException("Kasutamata kirjete eemaldus ei tohi muuta objektide arvu.")
+        purgeOption.Checked = False
+        Await AnalyzeFilesAsync(False)
+        Dim anyText = DxfSorter.DrawingCleaner.AnalyzeForViewing(filename, Nothing).Scene().Texts.FirstOrDefault()
+        If anyText IsNot Nothing Then
+            searchBox.Text = anyText.Value
+            Await SearchTextAsync()
+            If LastSearchHits <> 1 OrElse grid.Rows(0).DefaultCellStyle.BackColor = Color.Empty Then Throw New InvalidDataException("Tekstiotsing peab leidma joonisel oleva teksti ja märkima rea.")
+            searchBox.Text = "seda teksti joonistel ei ole 12345"
+            Await SearchTextAsync()
+            If LastSearchHits <> 0 OrElse grid.Rows(0).DefaultCellStyle.BackColor <> Color.Empty Then Throw New InvalidDataException("Olematu tekst ei tohi vasteid anda.")
+        End If
     End Function
 End Class

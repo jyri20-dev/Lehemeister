@@ -997,6 +997,11 @@ Friend Module BendRegression
             Dim r90 = BendCalculator.Calculate(Flanges(50, 90, 100), DimensionMode.Outer, s90)
             Expect(r90.Bends(0).Source <> BendSource.PressTable AndAlso Math.Abs(r90.Bends(0).Deduction - 15.1) < 0.05,
                 "S355MC t8 V80 r10 Xpert 320 = 15,1: " & r90.Bends(0).Source.ToString() & " " & r90.Bends(0).Deduction)
+            ' 18.12.2026 (3. partii): S355MC t10 V80 + P07 mõõdetud rida 17,51 eemaldati (lehed olid 88,5° painded); kehtib BySofti 18,07.
+            Dim s10 = Setup(data, "S355MC", 10, 80, 10, 3) : s10.Machine = PressBrakeMachine.Xpert320Name
+            Dim r10 = BendCalculator.Calculate(Flanges(50, 90, 100), DimensionMode.Outer, s10)
+            Expect(r10.Bends(0).Source <> BendSource.PressTable AndAlso Math.Abs(r10.Bends(0).Deduction - 18.07) < 0.005,
+                "S355MC t10 V80 P07 Xpert 320 = 18,07 (BySoft): " & r10.Bends(0).Source.ToString() & " " & r10.Bends(0).Deduction)
             ' 12.12.2026 operaatori pinnalaotused: R20 mähib V50-l templi ümber (16,29, mitte lähima tööriista 14,16);
             ' BySofti tabeliga klappinud võtmed jäävad BySofti tabelisse (t6 V32 + P07 = 10,21, t5 = 9,06).
             Dim sR20 = Setup(data, "S355MC", 6, 50, 5, 20) : sR20.Machine = PressBrakeMachine.Xpert320Name

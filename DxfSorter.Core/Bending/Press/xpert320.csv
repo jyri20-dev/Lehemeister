@@ -13,9 +13,12 @@
 #             1.4401 t5 V32 P05 9,28, DC01 t1 V10 2,21, 1.4301 t8 V50 P07 14,77 (op 14,7–15,0), t2 V10 P05 3,93. Lisatud kaks võtit, kus
 #             Lehemeister kasutas valemit: 1.4301 t1,5 V6 + P05 (4 detaili, 5 painet) ja S235JR t10 V80 + P07 (1 detail; BySofti arhiiv 18,07 × 4).
 #             1.4301 t10 V80 + P07 jäeti lisamata: operaatori 18,07 (1 detail) vs BySofti arhiivi programmid 20,26 (2 painet).
+# 18.12.2026: kolmas partii (kuus skaneeritud faili, ~587 lk; analüüs claude/operaatori-pinnalaotused-2026-12-18.md). Enamik võtmeid klappis.
+#             Eemaldatud S355MC t10 V80 + P07 = 17,51: neli uut S355MC detaili ja S235JR detail annavad 18,07 = BySofti tabel; kaks 1. partii
+#             lehte, kust 17,51 tuli, olid 88,5° painded. 1.4301 t2 V16 + P04 (r1,5) operaatori 4,58 (5 detaili) jäi lisamata: BySofti arhiiv 4,255 (12 painet).
+#             Lisamata (ootavad operaatori kinnitust): S355 t3 V16 P05 4,85, S355 t8 V50 P07 14,77, AW5754 t2 V10 3,10, t3 V24 P07 6,32, t4 V32 P07 7,53.
 materjal;t;V;matriitsi_r;templi_r;mahaarvamine;liik;bysoft;nurk
 S355MC;6;50;5;20;16.29;mõõdetud;;90
-S355MC;10;80;10;3;17.51;mõõdetud;18.07;90
 S355MC;3;10;0.5;3;5.76;mõõdetud;;90
 S355MC;5;24;3;3;8.5;mõõdetud;;90
 S235JR;5;24;3;3;8.5;mõõdetud;;90

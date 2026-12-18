@@ -181,7 +181,9 @@ if ($action !== 'ping') {
 
 switch ($action) {
     case 'ping':
-        reply(200, ['ok' => true, 'store' => 'nas', 'version' => API_VERSION, 'auth' => true, 'time' => time()]);
+        // update_folder: Windowsi programmi uuenduste kaust (Haldus → Seaded, kasutaja soov 16.12.2026: uuendused NAS-ist).
+        reply(200, ['ok' => true, 'store' => 'nas', 'version' => API_VERSION, 'auth' => true, 'time' => time(),
+            'update_folder' => (string)(load_settings(auth_dir($data))['update_folder'] ?? ''), 'license_days' => LICENSE_DAYS]);
 
     case 'list':
         reply(200, ['ok' => true, 'files' => list_files($root)]);
@@ -286,7 +288,7 @@ switch ($action) {
             'source' => $source, 'computer' => error_text($in, 'computer', 100), 'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? ''),
             'version' => error_text($in, 'version', 60), 'task' => error_text($in, 'task', 60), 'context' => error_text($in, 'context', 300),
             'file' => error_text($in, 'file', 400), 'message' => error_text($in, 'message', 2000), 'details' => error_text($in, 'details', 64 * 1024),
-            'log' => error_text($in, 'log', 128 * 1024)];
+            'log' => error_text($in, 'log', 128 * 1024), 'kind' => in_array($in['kind'] ?? '', ['logi', 'info'], true) ? $in['kind'] : 'viga'];
         $json = json_encode($record, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
         if ($json === false || file_put_contents($folder . '/' . $id . '.json', $json, LOCK_EX) === false) fail(500, 'Kirjet ei saanud salvestada.');
         reply(200, ['ok' => true, 'id' => $id]);
@@ -335,6 +337,47 @@ switch ($action) {
             if (preg_match('/^\d{8}-\d{6}-[a-f0-9]{8}$/', $id) !== 1) fail(400, 'Vigane tunnus.');
             @unlink($folder . '/' . $id . '.json');
         }
+        reply(200, ['ok' => true]);
+
+    // Arvutid (kasutaja soov 16.12.2026: halduses ülevaade): Windowsi programm teatab käivitamisel ja iga tunni järel
+    // arvuti, kasutaja, versiooni ja andmebaasi sünkroonimise oleku. Üks fail arvuti + kasutaja kohta.
+    case 'client_hello':
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        $in = json_decode((string)file_get_contents('php://input'), true);
+        if (!is_array($in)) fail(400, 'Vigane kirje.');
+        $folder = rtrim($data, '/') . '/clients';
+        ensure_dir($folder);
+        $computer = error_text($in, 'computer', 100);
+        $file = $folder . '/' . hash('sha1', strtolower($computer) . '|' . strtolower((string)$user['email'])) . '.json';
+        $old = read_json($file, []);
+        $name = (string)($user['name'] ?? '');
+        $record = ['computer' => $computer, 'user' => $name !== '' ? $name : (string)$user['email'], 'login' => (string)$user['email'],
+            'version' => error_text($in, 'version', 60), 'windows' => error_text($in, 'windows', 120), 'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+            'sync' => error_text($in, 'sync', 300), 'first' => (int)($old['first'] ?? time()), 'last' => time(),
+            'starts' => (int)($old['starts'] ?? 0) + (($in['start'] ?? false) === true ? 1 : 0)];
+        write_json($file, $record);
+        reply(200, ['ok' => true]);
+
+    case 'clients':
+        require_admin(auth_dir($data));
+        $folder = rtrim($data, '/') . '/clients';
+        $items = [];
+        foreach (is_dir($folder) ? (glob($folder . '/*.json') ?: []) : [] as $file) {
+            $record = read_json($file, []);
+            if (!isset($record['computer'])) continue;
+            $record['id'] = basename($file, '.json');
+            $items[] = $record;
+        }
+        usort($items, function ($a, $b) { return (int)($b['last'] ?? 0) <=> (int)($a['last'] ?? 0); });
+        reply(200, ['ok' => true, 'clients' => $items, 'license_days' => LICENSE_DAYS]);
+
+    case 'client_delete':
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        require_admin(auth_dir($data));
+        $in = json_decode((string)file_get_contents('php://input'), true);
+        $id = is_array($in) ? (string)($in['id'] ?? '') : '';
+        if (preg_match('/^[a-f0-9]{40}$/', $id) !== 1) fail(400, 'Vigane tunnus.');
+        @unlink(rtrim($data, '/') . '/clients/' . $id . '.json');
         reply(200, ['ok' => true]);
 
     default:

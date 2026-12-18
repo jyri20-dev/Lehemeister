@@ -55,6 +55,65 @@ Friend Module NasErrorLog
         End Try
     End Sub
 
+    ''' <summary>
+    ''' Logi NAS-i (kasutaja soov 16.12.2026: Windowsi programmid saadavad logi serverisse, admin näeb Haldus → Vead):
+    ''' kasutaja nupp „Saada logi administraatorile“ (task "Logi") ja automaatselt kord päevas eelmise päeva hoiatused (task "Päevalogi").
+    ''' Sama järjekord mis vigadel, liik "logi". Joonist ei saadeta, ainult logi tekst.
+    ''' </summary>
+    Public Sub SendLog(task As String, note As String, logPath As String, Optional maxBytes As Integer = 120 * 1024)
+        Try
+            If Not NasAccount.Required Then Return
+            Directory.CreateDirectory(QueueFolder)
+            Dim record As New JsonObject From {
+                {"source", "windows"},
+                {"kind", "logi"},
+                {"time", DateTimeOffset.UtcNow.ToUnixTimeSeconds()},
+                {"computer", Environment.MachineName},
+                {"version", GetType(MainForm).Assembly.GetName().Version.ToString(3)},
+                {"task", task},
+                {"context", CurrentTask},
+                {"file", ""},
+                {"message", note},
+                {"details", "Andmebaas: " & NasDataSync.LastStatus},
+                {"log", LogTail(logPath, maxBytes)}}
+            Dim name = Path.Combine(QueueFolder, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") & "-" & Guid.NewGuid().ToString("N").Substring(0, 6) & ".json")
+            File.WriteAllText(name, record.ToJsonString(), New UTF8Encoding(False))
+            Dim ignored = FlushAsync()
+        Catch ex As Exception
+            Diagnostics.EventInfo("Logi NAS-i", "Logi ei saanud järjekorda panna: " & ex.Message)
+        End Try
+    End Sub
+
+    ''' <summary>Kord päevas: logikausta eelmiste käivituste hoiatused/vead (ridu „Hoiatus“, „Viga“, „VIGA“, „Error“) NAS-i.</summary>
+    Public Sub SendDailyLog()
+        Try
+            If Not NasAccount.Required OrElse Not NasAccount.Online Then Return
+            Dim marker = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "nas-paevalogi.txt")
+            If File.Exists(marker) AndAlso (DateTime.UtcNow - File.GetLastWriteTimeUtc(marker)).TotalHours < 24 Then Return
+            Dim current = Diagnostics.LogPath
+            Dim folder = Path.GetDirectoryName(current)
+            If String.IsNullOrEmpty(folder) OrElse Not Directory.Exists(folder) Then Return
+            Dim since = If(File.Exists(marker), File.GetLastWriteTimeUtc(marker), DateTime.UtcNow.AddDays(-1))
+            Dim lines As New List(Of String)
+            For Each file In Directory.GetFiles(folder, "*.log").Where(Function(f) Not String.Equals(f, current, StringComparison.OrdinalIgnoreCase) AndAlso IO.File.GetLastWriteTimeUtc(f) > since).OrderBy(Function(f) IO.File.GetLastWriteTimeUtc(f))
+                For Each line In IO.File.ReadLines(file)
+                    If line.IndexOf("hoiatus", StringComparison.OrdinalIgnoreCase) >= 0 OrElse line.IndexOf("viga", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                       line.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 OrElse line.IndexOf("exception", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                        lines.Add(Path.GetFileName(file) & ": " & line)
+                    End If
+                Next
+            Next
+            File.WriteAllText(marker, DateTime.Now.ToString("s"))
+            If lines.Count = 0 Then Return
+            Dim temp = Path.Combine(Path.GetTempPath(), "lehemeister-paevalogi.txt")
+            File.WriteAllLines(temp, lines.Skip(Math.Max(0, lines.Count - 2000)))
+            SendLog("Päevalogi", lines.Count.ToString() & " hoiatust/viga eelmistest käivitustest", temp, 96 * 1024)
+            File.Delete(temp)
+        Catch ex As Exception
+            Diagnostics.EventInfo("Logi NAS-i", "Päevalogi ei saanud koostada: " & ex.Message)
+        End Try
+    End Sub
+
     Private Function LogTail(logPath As String, maxBytes As Integer) As String
         Try
             If String.IsNullOrEmpty(logPath) OrElse Not File.Exists(logPath) Then Return ""

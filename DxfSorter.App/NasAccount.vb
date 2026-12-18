@@ -71,6 +71,22 @@ Friend Module NasAccount
         Return client
     End Function
 
+    ''' <summary>NAS-i HTTP klient (seansi küpsisega) failide alla- ja üleslaadimiseks (NasDataSync).</summary>
+    Friend Function FileClient() As HttpClient
+        Return Http()
+    End Function
+
+    ''' <summary>Arvuti teade NAS-i (Haldus → Arvutid): käivitamisel ja iga tunni järel. Ei viska erindit.</summary>
+    Public Async Function HelloAsync(start As Boolean) As Task
+        If Not Required OrElse Not Online OrElse UserKey = "" Then Return
+        Try
+            Await SendAsync("client_hello", New With {.computer = Environment.MachineName, .version = GetType(NasAccount).Assembly.GetName().Version.ToString(3),
+                .windows = Environment.OSVersion.VersionString, .start = start, .sync = NasDataSync.LastStatus}, post:=True).ConfigureAwait(False)
+        Catch ex As Exception When TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is NasException
+            Diagnostics.EventInfo("NAS-i kasutaja", "Arvuti teadet ei saanud saata: " & ex.Message)
+        End Try
+    End Function
+
     ' ---- Salvestatud olek ----
 
     Private Class SavedState
@@ -82,7 +98,25 @@ Friend Module NasAccount
         Public Property Admin As Boolean
         Public Property Hidden As List(Of String) = New List(Of String)()
         Public Property Required As Boolean
+        ''' <summary>Viimane kord, kui NAS kasutaja kinnitas (UTC). Litsents: üle LicenseDays päeva → sisselogimine (1.13.0).</summary>
+        Public Property Verified As DateTime
+        ''' <summary>NAS-i teatatud uuenduste kaust (Haldus → Seaded).</summary>
+        Public Property UpdateFolder As String = ""
     End Class
+
+    ''' <summary>Litsents (kasutaja soov 16.12.2026): NAS peab kasutaja kinnitama vähemalt iga 30 päeva järel.</summary>
+    Public Property LicenseDays As Integer = 30
+
+    ''' <summary>Windowsi programmi uuenduste kaust NAS-i järgi (tühi = vaikimisi server).</summary>
+    Public ReadOnly Property UpdateFolder As String
+        Get
+            Return If(updateFolderValue, LoadState().UpdateFolder)
+        End Get
+    End Property
+    Private updateFolderValue As String
+
+    ''' <summary>Päevi litsentsi kontrollini (ainult kui NAS nõuab sisselogimist).</summary>
+    Public Property LicenseDaysLeft As Integer = 30
 
     Private Function LoadState() As SavedState
         Try
@@ -92,12 +126,14 @@ Friend Module NasAccount
         Return New SavedState()
     End Function
 
-    Private Sub SaveState(login As String, Optional person As String = Nothing)
+    Private Sub SaveState(login As String, Optional person As String = Nothing, Optional verified As Boolean = False)
         Try
             Directory.CreateDirectory(Folder)
             Dim token = cookies.GetCookies(New Uri(Address))(CookieName)?.Value
-            Dim state As New SavedState With {.Login = login, .Person = If(person, If(login = "", "", LoadState().Person)), .Token = If(token, ""), .Name = UserName, .Admin = IsAdmin,
-                .Hidden = Hidden.ToList(), .Required = Required}
+            Dim previous = LoadState()
+            Dim state As New SavedState With {.Login = login, .Person = If(person, If(login = "", "", previous.Person)), .Token = If(token, ""), .Name = UserName, .Admin = IsAdmin,
+                .Hidden = Hidden.ToList(), .Required = Required, .Verified = If(verified, DateTime.UtcNow, previous.Verified),
+                .UpdateFolder = If(updateFolderValue, previous.UpdateFolder)}
             File.WriteAllText(StateFile, JsonSerializer.Serialize(state))
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
         End Try
@@ -201,6 +237,9 @@ Friend Module NasAccount
             Dim ping = Await SendAsync("ping")
             Online = True
             Required = IsTrue(ping("auth"))
+            updateFolderValue = If(ping("update_folder")?.GetValue(Of String)(), "")
+            Dim days = ping("license_days")
+            If days IsNot Nothing AndAlso days.GetValueKind() = JsonValueKind.Number Then LicenseDays = Math.Max(1, days.GetValue(Of Integer)())
             If Not Required Then
                 Hidden.Clear()
                 StatusText = ""
@@ -210,12 +249,14 @@ Friend Module NasAccount
             Dim state = Await SendAsync("auth_state")
             If state("user") IsNot Nothing Then
                 ApplyUser(state)
-                SaveState(saved.Login)
+                SaveState(saved.Login, verified:=True)
+                LicenseDaysLeft = LicenseDays
                 StatusText = ""
                 Return True
             End If
-            ' Tavakasutaja: viimati kasutatud nimega ilma aknata (parooliga konto vajab akent).
-            If saved.Login <> "" AndAlso Not saved.Admin Then
+            ' Tavakasutaja: viimati kasutatud nimega ilma aknata (parooliga konto vajab akent). Litsents aegunud (üle 30 päeva
+            ' kinnituseta) → sisselogimise aken: nimi ja e-post tuleb uuesti kinnitada (kasutaja soov 16.12.2026).
+            If saved.Login <> "" AndAlso Not saved.Admin AndAlso Not LicenseExpired(saved) Then
                 Try
                     Await LoginAsync(saved.Login, "", saved.Person)
                     Return True
@@ -224,16 +265,40 @@ Friend Module NasAccount
             End If
             Return ShowLogin(owner, saved.Login, saved.Person)
         Catch ex As Exception When TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is NasException
-            ' NAS ei vasta: viimati teada olnud kasutaja ja õigused.
+            ' NAS ei vasta: viimati teada olnud kasutaja ja õigused, kuni litsents (30 päeva viimasest kinnitusest) kehtib.
             Online = False
             Required = saved.Required
+            If saved.Required AndAlso LicenseExpired(saved) Then
+                Diagnostics.EventInfo("NAS-i kasutaja", "Litsents aegunud, NAS ei vasta: " & ex.Message)
+                MessageBox.Show(owner, "Lehemeistri litsents vajab kontrolli: programm ei ole " & LicenseDays.ToString() & " päeva jooksul ettevõtte NAS-iga ühendust saanud." &
+                                Environment.NewLine & Environment.NewLine & "Ühenda arvuti ettevõtte võrku ja käivita programm uuesti, siis logi sisse oma e-posti ja nimega." &
+                                Environment.NewLine & "(NAS: " & Address & ")", "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return False
+            End If
+            If saved.Required Then LicenseDaysLeft = Math.Max(0, LicenseDays - CInt(Math.Floor((DateTime.UtcNow - EffectiveVerified(saved)).TotalDays)))
             UserName = saved.Name
             IsAdmin = False
             Hidden = New HashSet(Of String)(saved.Hidden, StringComparer.Ordinal)
-            StatusText = If(saved.Required, "NAS ei vasta: kasutan viimaseid õigusi (" & If(saved.Name = "", "kasutaja teadmata", saved.Name) & ").", "")
+            StatusText = If(saved.Required, "NAS ei vasta: kasutan viimaseid õigusi (" & If(saved.Name = "", "kasutaja teadmata", saved.Name) & "), litsents kehtib veel " & LicenseDaysLeft.ToString() & " päeva.", "")
             Diagnostics.EventInfo("NAS-i kasutaja", "NAS ei vastanud: " & ex.Message)
             Return True
         End Try
+    End Function
+
+    ''' <summary>Viimane kinnitus; vana salvestatud olek (enne 1.13.0, kinnitust pole) loeb alates esimesest käivitusest uue versiooniga.</summary>
+    Private Function EffectiveVerified(saved As SavedState) As DateTime
+        If saved.Verified = DateTime.MinValue Then
+            saved.Verified = DateTime.UtcNow
+            Try
+                File.WriteAllText(StateFile, JsonSerializer.Serialize(saved))
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            End Try
+        End If
+        Return saved.Verified
+    End Function
+
+    Private Function LicenseExpired(saved As SavedState) As Boolean
+        Return (DateTime.UtcNow - EffectiveVerified(saved)).TotalDays > LicenseDays
     End Function
 
     ''' <summary>person = nimi e-posti kõrval (tavakasutaja: e-post + nimi, parooli pole); administraator: e-post + parool.</summary>
@@ -241,7 +306,8 @@ Friend Module NasAccount
         Dim reply = Await SendAsync("login", New With {.email = login, .password = password, .name = If(password = "", person, "")}, post:=True)
         Dim state = Await SendAsync("auth_state")
         ApplyUser(state)
-        SaveState(login, If(password = "", person, ""))
+        SaveState(login, If(password = "", person, ""), verified:=True)
+        LicenseDaysLeft = LicenseDays
         StatusText = ""
         Diagnostics.EventInfo("NAS-i kasutaja", "Sisse logitud: " & UserName & If(IsAdmin, " (administraator)", ""))
     End Function
@@ -304,7 +370,7 @@ Friend Module NasAccount
     Public Async Function RefreshAsync() As Task
         Dim state = Await SendAsync("auth_state")
         If state("user") IsNot Nothing Then ApplyUser(state)
-        SaveState(LoadState().Login)
+        SaveState(LoadState().Login, verified:=state("user") IsNot Nothing)
     End Function
 End Module
 

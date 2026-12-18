@@ -5,7 +5,7 @@
 <div class="work">
     <main class="wide">
         <section class="card">
-            <h2>Kasutajate vead</h2>
+            <h2>Kasutajate vead ja logid</h2>
             <div class="buttons">
                 <select @bind="user" @bind:after="LoadAsync">
                     <option value="">Kõik kasutajad</option>
@@ -26,12 +26,13 @@
             <p class="muted">@status</p>
             <div class="table-wrap">
                 <table class="grid">
-                    <thead><tr><th>Aeg</th><th>Kasutaja</th><th>Kust</th><th>Tööülesanne</th><th>Fail</th><th>Viga</th></tr></thead>
+                    <thead><tr><th>Aeg</th><th>Liik</th><th>Kasutaja</th><th>Kust</th><th>Tööülesanne</th><th>Fail</th><th>Viga / teade</th></tr></thead>
                     <tbody>
                         @foreach (var item in items)
                         {
                             <tr class="@(selected?.id == item.id ? "selected" : "")" style="cursor:pointer" @onclick="() => SelectAsync(item)">
                                 <td>@item.When</td>
+                                <td>@item.Kind</td>
                                 <td>@item.user</td>
                                 <td>@item.Where</td>
                                 <td>@item.task</td>

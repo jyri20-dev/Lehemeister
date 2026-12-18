@@ -19,7 +19,41 @@ Partial Public Class MainForm
         ApplyAccess()
         Dim pending = NasErrorLog.FlushAsync()
         AskPendingRequests()
+        Await StartNasServicesAsync()
         Return True
+    End Function
+
+    Private nasTimer As Timer
+
+    ''' <summary>
+    ''' NAS-i teenused (kasutaja soov 16.12.2026): Painutuse andmebaas NAS-iga (enne Painutuse avamist), arvuti teade halduse
+    ''' ülevaatesse, päevalogi; iga tunni järel uuesti (litsentsi kinnitus, andmebaasi muudatused teistest arvutitest).
+    ''' </summary>
+    Private Async Function StartNasServicesAsync() As Task
+        If Not NasAccount.Required Then Return
+        Try
+            Await NasDataSync.SyncAsync()
+        Catch ex As Exception
+            Diagnostics.EventInfo("Andmebaas NAS-iga", ex.Message)
+        End Try
+        NasDataSync.WatchLocalChanges()
+        Await NasAccount.HelloAsync(start:=True)
+        NasErrorLog.SendDailyLog()
+        If nasTimer Is Nothing Then
+            nasTimer = New Timer With {.Interval = 60 * 60 * 1000}
+            AddHandler nasTimer.Tick,
+                Async Sub()
+                    Try
+                        Await NasAccount.RefreshAsync()
+                    Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is Net.Http.HttpRequestException OrElse TypeOf ex Is TaskCanceledException
+                    End Try
+                    Await NasDataSync.SyncAsync()
+                    Await NasAccount.HelloAsync(start:=False)
+                    Dim flushed = NasErrorLog.FlushAsync()
+                    ApplyAccess()
+                End Sub
+            nasTimer.Start()
+        End If
     End Function
 
     ''' <summary>Administraatori teavitus: konto taotlused ootavad kinnitust (käivitamisel ja kasutaja vahetamisel).</summary>
@@ -87,6 +121,22 @@ Partial Public Class MainForm
                     End Using
                 End Sub
         End If
+        If NasAccount.Required Then
+            AddHandler accountMenu.Items.Add("Saada logi administraatorile…").Click,
+                Sub()
+                    Dim note = Microsoft.VisualBasic.Interaction.InputBox("Kirjelda lühidalt, mis juhtus (fail, toiming). Logi läheb NAS-i administraatorile (joonist ei saadeta).", "Saada logi", "")
+                    NasErrorLog.SendLog("Logi", If(note.Trim() = "", "Kasutaja saatis logi", note.Trim()), Diagnostics.LogPath)
+                    MessageBox.Show(Me, If(NasAccount.Online, "Logi saadeti administraatorile (Haldus → Vead).", "NAS ei vasta: logi saadetakse, kui ühendus taastub."),
+                                    "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                End Sub
+            Dim syncItem = accountMenu.Items.Add("Andmebaas NAS-iga: " & If(NasDataSync.LastStatus = "", "sünkroonimata", NasDataSync.LastStatus))
+            AddHandler syncItem.Click, Async Sub()
+                                           Await NasDataSync.SyncAsync()
+                                           MessageBox.Show(Me, "Andmebaas NAS-iga: " & NasDataSync.LastStatus, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                                       End Sub
+            If NasAccount.Online Then accountMenu.Items.Add("Litsents kinnitatud (kontroll iga " & NasAccount.LicenseDays.ToString() & " päeva järel)").Enabled = False Else accountMenu.Items.Add("Litsents kehtib veel " & NasAccount.LicenseDaysLeft.ToString() & " päeva").Enabled = False
+            accountMenu.Items.Add(New ToolStripSeparator())
+        End If
         AddHandler accountMenu.Items.Add("Vaheta kasutajat…").Click, Async Sub() Await SwitchUserAsync()
         AddHandler accountMenu.Items.Add("Uuenda õigusi NAS-ist").Click,
             Async Sub()
@@ -110,5 +160,6 @@ Partial Public Class MainForm
         ApplyAccess()
         Dim pending = NasErrorLog.FlushAsync()
         AskPendingRequests()
+        Await StartNasServicesAsync()
     End Function
 End Class

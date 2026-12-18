@@ -1,0 +1,83 @@
+@* Haldus → Arvutid (kasutaja soov 16.12.2026: halduses ülevaade): Windowsi programmi arvutid NAS-i järgi – kes, mis versioon,
+   millal viimati nähtud (litsents: üle 30 päeva = programm küsib uuesti sisselogimist), andmebaasi sünkroonimise olek. *@
+
+<div class="work">
+    <main class="wide">
+        <section class="card">
+            <h2>Windowsi programmi arvutid</h2>
+            <div class="buttons">
+                <button class="button primary" type="button" @onclick="LoadAsync" disabled="@busy">Uuenda</button>
+                <span class="muted">@status</span>
+            </div>
+            <div class="table-wrap">
+                <table class="grid">
+                    <thead><tr><th>Arvuti</th><th>Kasutaja</th><th>Versioon</th><th>Viimati</th><th>Litsents</th><th>Käivitusi</th><th>Andmebaas</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var item in items)
+                        {
+                            <tr>
+                                <td title="@item.windows · @item.ip">@item.computer</td>
+                                <td title="@item.login">@item.user</td>
+                                <td class="@(item.version == newest ? "" : "warn-text")">@item.version</td>
+                                <td>@item.Last</td>
+                                <td class="@(item.DaysAgo > licenseDays ? "bad-text" : "")">@(item.DaysAgo > licenseDays ? "aegunud" : "kehtib " + Math.Max(0, (int)Math.Floor(licenseDays - item.DaysAgo)) + " p")</td>
+                                <td>@item.starts</td>
+                                <td>@item.sync</td>
+                                <td><button class="button" type="button" @onclick="() => DeleteAsync(item)" disabled="@busy">Eemalda</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="muted">Programm teatab käivitamisel ja iga tunni järel. Vanem versioon on kollane (uusim siin: @newest). Litsents: kui NAS pole kasutajat
+                @licenseDays päeva näinud, küsib programm uuesti e-posti ja nime. Vead ja saadetud logid on vahelehel „Vead“.</p>
+        </section>
+    </main>
+</div>
+
+@code {
+    private List<Auth.ClientItem> items = new();
+    private int licenseDays = 30;
+    private string newest = "";
+    private string status = "";
+    private bool busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        busy = true;
+        try
+        {
+            (items, licenseDays) = await Auth.ClientsAsync();
+            newest = items.Select(i => Version.TryParse(i.version, out var v) ? v : null).Where(v => v != null).DefaultIfEmpty(null).Max()?.ToString() ?? "";
+            status = items.Count + " arvutit · " + DateTime.Now.ToString("HH:mm");
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            status = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(Auth.ClientItem item)
+    {
+        busy = true;
+        try
+        {
+            await Auth.DeleteClientAsync(item.id);
+            items.Remove(item);
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            status = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

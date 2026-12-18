@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -64,6 +64,8 @@ public static class Auth
         public string public_url { get; set; } = "";
         /// <summary>Administraatori parooli taastamise lisaaadressid, komaga.</summary>
         public string recovery { get; set; } = "";
+        /// <summary>Windowsi programmi uuenduste võrgukaust (\\NAS\kaust).</summary>
+        public string update_folder { get; set; } = "";
         public string detected_url { get; set; } = "";
         /// <summary>Tavakasutajate eest peidetud tööülesanded: sort, laser, clean, bend.</summary>
         public List<string> hidden { get; set; } = new();
@@ -346,7 +348,37 @@ public static class Auth
         public string log { get; set; }
         public string When => DateTimeOffset.FromUnixTimeSeconds(time).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
         public string Where => source == "veeb" ? "veeb" : source == "nas" ? "NAS" : "Windows " + computer;
+        /// <summary>viga / logi (kasutaja saatis või päevalogi) / info.</summary>
+        public string kind { get; set; }
+        public string Kind => kind == "logi" ? "logi" : kind == "info" ? "info" : "viga";
     }
+
+    /// <summary>Haldus → Arvutid: Windowsi programmi arvutid (client_hello).</summary>
+    public sealed class ClientItem
+    {
+        public string id { get; set; }
+        public string computer { get; set; }
+        public string user { get; set; }
+        public string login { get; set; }
+        public string version { get; set; }
+        public string windows { get; set; }
+        public string ip { get; set; }
+        public string sync { get; set; }
+        public long first { get; set; }
+        public long last { get; set; }
+        public int starts { get; set; }
+        public string Last => DateTimeOffset.FromUnixTimeSeconds(last).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
+        public double DaysAgo => (DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(last)).TotalDays;
+    }
+
+    public static async Task<(List<ClientItem> Clients, int LicenseDays)> ClientsAsync()
+    {
+        var reply = await GetAsync("clients");
+        var days = reply.TryGetProperty("license_days", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetInt32() : 30;
+        return (reply.GetProperty("clients").Deserialize<List<ClientItem>>() ?? new(), days);
+    }
+
+    public static async Task DeleteClientAsync(string id) => await PostAsync("client_delete", new { id });
 
     /// <summary>Saadab vea NAS-i; ei viska kunagi (vigade logi ei tohi ise tööd segada).</summary>
     public static async Task ReportErrorAsync(object record)
@@ -386,6 +418,7 @@ public static class Auth
             hidden = reply.TryGetProperty("hidden", out var hidden) ? hidden.Deserialize<List<string>>() ?? new() : new(),
             recovery = reply.TryGetProperty("recovery", out var recovery) && recovery.ValueKind == JsonValueKind.Array
                 ? string.Join(", ", recovery.EnumerateArray().Select(r => r.GetString())) : "",
+            update_folder = reply.TryGetProperty("update_folder", out var folder) ? folder.GetString() ?? "" : "",
         };
     }
 
@@ -403,6 +436,7 @@ public static class Auth
             settings.public_url,
             settings.hidden,
             settings.recovery,
+            settings.update_folder,
         });
         await RefreshAsync();
     }

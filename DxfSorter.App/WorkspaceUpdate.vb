@@ -1,4 +1,4 @@
-Imports System.Diagnostics
+﻿Imports System.Diagnostics
 Imports System.Drawing
 Imports System.IO
 Imports System.Text.Json
@@ -37,7 +37,30 @@ Friend NotInheritable Class WorkspaceUpdate
             Not String.IsNullOrEmpty(GetType(WorkspaceUpdate).Assembly.Location) OrElse installation.StartsWith("\\", StringComparison.Ordinal) Then
             Throw New InvalidOperationException("Uuendamiseks käivita Lehemeister oma arvutisse kopeeritud EXE-failist.")
         End If
-        Return SharedRelease.Discover(Share, AddressOf ExecutableVersion, InstalledVersion)
+        ' Uuenduste kaust NAS-i järgi (Haldus → Seaded, kasutaja soov 16.12.2026), siis vana server; kõrgeim versioon võidab.
+        Dim best As (Release As SharedRelease, Source As String) = (Nothing, Nothing)
+        Dim lastError As Exception = Nothing
+        Dim reached = False
+        For Each root In Roots()
+            Try
+                Dim found = SharedRelease.Discover(root, AddressOf ExecutableVersion, InstalledVersion)
+                reached = True
+                If found.Release IsNot Nothing AndAlso (best.Release Is Nothing OrElse found.Release.IsNewerThan(VersionNumber(best.Release.Version))) Then best = found
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is InvalidDataException
+                lastError = ex
+            End Try
+        Next
+        If Not reached AndAlso lastError IsNot Nothing Then Throw lastError
+        Return best
+    End Function
+
+    ''' <summary>Uuenduste kaustad: NAS-i teatatud kaust (kui on) ja vana server.</summary>
+    Public Shared Function Roots() As List(Of String)
+        Dim list As New List(Of String)
+        Dim nas = NasAccount.UpdateFolder
+        If Not String.IsNullOrWhiteSpace(nas) Then list.Add(nas.Trim())
+        If Not list.Contains(Share, StringComparer.OrdinalIgnoreCase) Then list.Add(Share)
+        Return list
     End Function
 
     Private Shared Function ExecutableVersion(exePath As String) As Version

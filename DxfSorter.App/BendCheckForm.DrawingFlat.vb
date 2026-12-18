@@ -282,7 +282,7 @@ Partial Friend Class BendCheckForm
             If mapped Then
                 mark.X1 = ox + (m.X1 - minPx) * scaleMm : mark.Y1 = oy + (m.Y1 - minPy) * scaleMm
                 mark.X2 = ox + (m.X2 - minPx) * scaleMm : mark.Y2 = oy + (m.Y2 - minPy) * scaleMm
-                DrawingBendCheck.ClipToContour(mark, blank.Contour)
+                DrawingBendCheck.ClipToContour(mark, blank.Contour, pdfMarks.CompleteLines)
             Else
                 mark.X1 = m.X1 * scaleMm : mark.Y1 = m.Y1 * scaleMm : mark.X2 = m.X2 * scaleMm : mark.Y2 = m.Y2 * scaleMm
             End If

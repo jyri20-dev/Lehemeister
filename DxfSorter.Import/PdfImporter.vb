@@ -39,7 +39,10 @@ Public Module PdfImporter
             Dim parts As New List(Of String)
             For number = 1 To Math.Min(maxPages, document.NumberOfPages)
                 Dim page = document.GetPage(number)
-                parts.AddRange(page.GetWords().Select(Function(word) word.Text))
+                Dim words = page.GetWords().Select(Function(word) word.Text).ToList()
+                parts.AddRange(words)
+                ' Tekst kõveratena (CAD-i eksport ilma fondita): loetakse tähtede kujust.
+                If words.Count = 0 Then parts.Add(PdfOutlineText.PageText(document, page))
                 For Each annotation In page.GetAnnotations()
                     If Not String.IsNullOrWhiteSpace(annotation.Content) Then parts.Add(annotation.Content)
                 Next

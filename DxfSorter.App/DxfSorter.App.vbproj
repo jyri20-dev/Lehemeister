@@ -11,7 +11,7 @@
     <Product>Lehemeister</Product>
     <Authors>JÃ¼ri Vahter</Authors>
     <OptionStrict>On</OptionStrict>
-    <Version>1.13.9</Version>
+    <Version>1.13.10</Version>
     <ApplicationIcon>Assets/lehemeister.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>

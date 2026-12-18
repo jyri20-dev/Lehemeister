@@ -1343,8 +1343,30 @@
         catch (Exception ex) when (ex is SheetMetalException || ex is InvalidDataException || ex is FormatException || ex is NotSupportedException)
         {
             ClearImport();
-            messages.Add("Seda STEP-faili ei saa lehtmetallina lahti laotada: " + ex.Message);
+            // Koost, toru või muu keha: lahti laotada ei saa, aga mudel on 3D-vaates näha (nagu Windowsis).
+            part = null;
+            result_Reset();
+            inputMode = "drawing";
+            view = "3d";
+            var solid = SolidMesh(() => StepMesh.Load(file));
+            messages.Add("Seda STEP-faili ei saa lehtmetallina lahti laotada: " + ex.Message + (solid == null ? "" : " 3D-vaates on mudel."));
+            await JS.InvokeVoidAsync("lm.setMesh", "view3d", solid);
+            if (solid != null) await JS.InvokeVoidAsync("lm.showModel", "view3d");
             ErrorLog.Report("Painutus", "STEP-faili ei saanud lahti laotada", Path.GetFileName(file), ex);
+        }
+    }
+
+    /// <summary>STEP-i enda pinnad 3D-vaatele (StepMesh); null, kui võrku ei saanud teha.</summary>
+    private static MeshData SolidMesh(Func<StepSolidView> build)
+    {
+        try
+        {
+            var solid = build();
+            return solid.Quads.Count == 0 ? null : MeshData.From(solid.ToMesh());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
         }
     }
 
@@ -1381,11 +1403,13 @@
             if (!result.StepIsProfile)
             {
                 inputMode = "step";
-                view = "flat";
+                view = "3d";
                 alternativeSearched = false;
                 ComputeStepGeneral();
                 await AutoSuggest();
-                await JS.InvokeVoidAsync("lm.setMesh", "view3d", null);
+                var solid = SolidMesh(() => StepMesh.Build(new[] { stepModel.Solid }));
+                await JS.InvokeVoidAsync("lm.setMesh", "view3d", solid);
+                if (solid != null) await JS.InvokeVoidAsync("lm.showModel", "view3d");
                 return;
             }
         }
@@ -1508,7 +1532,7 @@
         if (!double.IsNaN(stepShop.MaxTons)) yield return "Suurim paine ≈ " + stepShop.MaxTons.ToString("0.#", CultureInfo.CurrentCulture) + " t";
         foreach (var problem in stepShop.Problems) yield return "✖ " + problem;
         foreach (var note in stepShop.Notes) yield return "⚠ " + note;
-        if (inputMode == "step") yield return "STEP-i üldise lahtilaotuse korral 3D-vaadet ja kokkupõrke simulatsiooni ei ole (simulatsioon töötab profiildetailil).";
+        if (inputMode == "step") yield return "3D-vaates on STEP-i mudel. Kokkupõrke simulatsiooni üldise lahtilaotuse korral ei ole (simulatsioon töötab profiildetailil).";
     }
 
     private IEnumerable<string> StepProtocol()

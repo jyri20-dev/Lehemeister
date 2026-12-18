@@ -1,4 +1,4 @@
-Imports System.Globalization
+﻿Imports System.Globalization
 Imports System.IO
 Imports System.Text
 Imports DxfSorter.Bending
@@ -19,6 +19,8 @@ Friend Module StepRegression
             SlantedEdge()
             InchUnits()
             Failures()
+            SolidView()
+            Console.WriteLine("PASS: STEP-i 3D-vaade — pindade võrk (tasapind, silinder, ava) on suletud ja õige ruumalaga: Z-profiil avaga, nelikanttoru, kolmnurkne prisma ja kahe kehaga koost; tasasel plaadil 6 nelinurka täisservadega.")
             Console.WriteLine("PASS: STEP-i import — lugeja (kommentaarid, liitkirjed, '' ja \X2\ stringid, pesastatud loendid, $, *, mitmerealised kirjed, vigane kirje ei katkesta), L-profiil (t 3, r 2, 90°: ääred 45 + 65, lahtilaotus 105,03 × 80, painde joon 42,51), Z-profiil avaga (90° üles + 60° alla, ava ja painde jooned paigas), profiil = BendCalculator = üldine lahtilaotus, toll → mm, DXF BEND-kihiga; tõrked: kaks keha, mitte-leht, koonuspaine, suletud toru.")
         Finally
             Directory.Delete(folder, True)
@@ -385,6 +387,14 @@ Friend Module StepRegression
 
     Public Sub WritePlateSample(fileName As String)
         File.WriteAllText(fileName, SlantedPlate())
+        ' Samasse kausta kaks faili, mida lahti laotada ei saa: aken peab näitama mudelit 3D-s (koost ja kinnine toru).
+        Dim two As New StepWriter
+        two.Extrude(New List(Of List(Of Seg)) From {SheetSection({40, 60}, {90}, 2, 3)}, 80)
+        two.Extrude(New List(Of List(Of Seg)) From {SheetSection({20, 20}, {90}, 2, 3)}, 30)
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(fileName)), Path.GetFileNameWithoutExtension(fileName) & "-koost.step"), two.Text())
+        Dim tube As New StepWriter
+        tube.Extrude(New List(Of List(Of Seg)) From {RoundedSquare(40, 4, True), RoundedSquare(36, 2, False)}, 50)
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(fileName)), Path.GetFileNameWithoutExtension(fileName) & "-toru.step"), tube.Text())
     End Sub
 
     Private Sub SlantedEdge()
@@ -529,6 +539,58 @@ Friend Module StepRegression
             Return
         End Try
         Expect(False, label & ": oodati tõrget " & reason.ToString())
+    End Sub
+
+    ' Võrgu ruumala (divergentsiteoreem): õige ainult siis, kui kõik pinnad on kaetud ja normaalid väljapoole.
+    Private Function MeshVolume(view As StepSolidView) As Double
+        Dim mesh = view.ToMesh()
+        Dim total = 0.0
+        For Each tri In mesh.Triangles
+            Dim a = mesh.Vertices(tri(0)), b = mesh.Vertices(tri(1)), c = mesh.Vertices(tri(2))
+            total += a(0) * (b(1) * c(2) - b(2) * c(1)) - a(1) * (b(0) * c(2) - b(2) * c(0)) + a(2) * (b(0) * c(1) - b(1) * c(0))
+        Next
+        Return total / 6
+    End Function
+
+    Private Sub ExpectVolume(view As StepSolidView, expected As Double, label As String)
+        Dim volume = MeshVolume(view)
+        Expect(view.SkippedFaces = 0 AndAlso view.ApproximateFaces = 0, $"3D {label}: vahele jäi {view.SkippedFaces}, lihtsustatud {view.ApproximateFaces} pinda")
+        Expect(Math.Abs(volume - expected) <= expected * 0.005, $"3D {label}: ruumala {volume:0.0}, oodati {expected:0.0}")
+        ' Vaate teljestik on pööre (Y üles): nelinurkade arv ja servad jäävad samaks.
+        Dim shown = view.ViewQuads()
+        Expect(shown.Count = view.Quads.Count AndAlso shown.Count > 0, $"3D {label}: vaate nelinurgad")
+    End Sub
+
+    Private Sub SolidView()
+        ' Z-profiil avaga: tasapinnad, painde silindrid (osaline kaar) ja ava silinder (täisring).
+        Dim t = 3.0, r = 2.0, width = 80.0
+        Dim zView = StepMesh.FromStep(StepFile.Parse(SheetStep({40, 60, 30}, {90, -60}, r, t, width, holeFlange:=1, holeAlong:=30, holeRadius:=5)))
+        Dim middle = (r + t / 2) * (90 + 60) * Math.PI / 180
+        ExpectVolume(zView, t * (40 + 60 + 30 + middle) * width - Math.PI * 25 * t, "Z-profiil avaga")
+        Expect(zView.Solids = 1 AndAlso Near(zView.SizeZ, width, 0.01), $"3D Z-profiil: gabariit Z {zView.SizeZ}")
+        ' Suletud nelikanttoru: lahti laotada ei saa, aga pilt peab tulema.
+        Dim tube As New StepWriter
+        tube.Extrude(New List(Of List(Of Seg)) From {RoundedSquare(40, 4, True), RoundedSquare(36, 2, False)}, 50)
+        Dim rounded = Function(side As Double, radius As Double) side * side - (4 - Math.PI) * radius * radius
+        ExpectVolume(StepMesh.FromStep(StepFile.Parse(tube.Text())), (rounded(40, 4) - rounded(36, 2)) * 50, "toru")
+        ' Mitte-leht (prisma) ja kahe kehaga koost.
+        Dim prism As New StepWriter
+        Dim a As New V3(0, 0, 0), b As New V3(20, 0, 0), c As New V3(10, 17.3205, 0)
+        prism.Extrude(New List(Of List(Of Seg)) From {New List(Of Seg) From {New Seg With {.P = a, .Q = b}, New Seg With {.P = b, .Q = c}, New Seg With {.P = c, .Q = a}}}, 100)
+        ExpectVolume(StepMesh.FromStep(StepFile.Parse(prism.Text())), 0.5 * 20 * 17.3205 * 100, "prisma")
+        Dim two As New StepWriter
+        two.Extrude(New List(Of List(Of Seg)) From {SheetSection({40, 60}, {90}, 2, 3)}, 80)
+        two.Extrude(New List(Of List(Of Seg)) From {SheetSection({20, 20}, {90}, 2, 3)}, 30)
+        Dim twoView = StepMesh.FromStep(StepFile.Parse(two.Text()))
+        Dim bend = (2 + 1.5) * Math.PI / 2
+        ExpectVolume(twoView, 3 * (100 + bend) * 80 + 3 * (40 + bend) * 30, "koost")
+        Expect(twoView.Solids = 2, "3D koost: kehade arv " & twoView.Solids)
+        ' Tasane plaat: iga pind on üks nelinurk ja kõik neli külge on päris servad.
+        Dim plate As New StepWriter
+        plate.Extrude(New List(Of List(Of Seg)) From {SheetSection({120}, Array.Empty(Of Double)(), 0, 4)}, 70)
+        Dim plateView = StepMesh.FromStep(StepFile.Parse(plate.Text()))
+        Expect(plateView.Quads.Count = 6 AndAlso plateView.Quads.All(Function(q) q.EdgeMask = 15), $"3D plaat: {plateView.Quads.Count} nelinurka")
+        ExpectVolume(plateView, 120 * 4 * 70, "plaat")
     End Sub
 
     Private Sub Failures()

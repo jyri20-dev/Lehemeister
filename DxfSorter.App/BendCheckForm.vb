@@ -670,6 +670,7 @@ Partial Friend Class BendCheckForm
             exportButton.Enabled = False
         End If
         If inputMode = "blank" AndAlso mode <> "blank" Then loadedBlank = Nothing
+        If mode <> "step" AndAlso mode <> "solid" Then stepSolidMesh = Nothing
         inputMode = mode
         Dim isTray = mode = "tray"
         Dim isPdfLayout = mode = "pdf-layout"
@@ -681,7 +682,7 @@ Partial Friend Class BendCheckForm
             flatCanvas.DisplayPattern(Nothing)
             exportButton.Enabled = False
         End If
-        ShowManualInput(Not isTray AndAlso Not isPdfLayout AndAlso (mode <> "step" OrElse stepIsProfile))
+        ShowManualInput(Not isTray AndAlso Not isPdfLayout AndAlso mode <> "solid" AndAlso (mode <> "step" OrElse stepIsProfile))
         If isTray OrElse isPdfLayout Then totalRow.Visible = False
         For Each optionRow In bendSetupRows
             optionRow.Visible = Not isPdfLayout
@@ -1191,6 +1192,10 @@ Partial Friend Class BendCheckForm
                 ShowPdfLayout()
                 Return
             End If
+            If inputMode = "solid" Then
+                ShowProblem(stepSolidNote)
+                Return
+            End If
             Dim setup = CurrentSetupFromInputs()
             If inputMode = "tray" Then
                 RecalculateTray(setup)
@@ -1291,6 +1296,9 @@ Partial Friend Class BendCheckForm
             verifyButton.Enabled = True
         Catch ex As FormatException
             ShowProblem(ex.Message)
+        Catch ex As SheetMetalException
+            ' Kinnine toru või karp: lahtilaotust ei ole, see ei ole programmi viga (3D-vaates on mudel).
+            ShowProblem(ex.Message)
         Catch ex As Exception
             ShowProblem(ex.Message)
             Diagnostics.Record("Painde kontroll: arvutus", ex)
@@ -1304,7 +1312,7 @@ Partial Friend Class BendCheckForm
         detailLabel.Text = message
         warningLabel.Text = ""
         ShowRowResults(Nothing)
-        canvas3D.Display(Nothing)
+        canvas3D.Display(If(inputMode = "solid" OrElse inputMode = "step", stepSolidMesh, Nothing))
         canvas3D.SetLabels(Nothing, Nothing)
         flatCanvas.DisplayPattern(Nothing)
         flatCanvas.Display(Nothing, 0)
@@ -1976,7 +1984,30 @@ Partial Friend Class BendCheckForm
         If Not String.IsNullOrEmpty(plateFile) Then
             ImportDrawing(plateFile)
             If stepModel Is Nothing OrElse stepIsProfile OrElse stepShop Is Nothing OrElse Not exportButton.Enabled OrElse Not summaryFlat.Text.StartsWith("Lahtilaotus") Then problems.Add("Üldine STEP-lahtilaotus: tulemus puudub (" & summaryFlat.Text & " / " & summaryVerdict.Text & ").")
+            If stepSolidMesh Is Nothing OrElse stepSolidMesh.Count = 0 OrElse canvas3D.QuadCount <> stepSolidMesh.Count Then problems.Add("Üldine STEP-lahtilaotus: 3D-vaates ei ole mudelit.")
             CloseStep()
+            If stepSolidMesh IsNot Nothing Then problems.Add("STEP-i sulgemise järel jäi mudeli 3D alles.")
+            ' Koost ja kinnine toru: lahtilaotust ei ole, mudel peab 3D-vaates olema ja teade olekuribal (ilma teateaknata).
+            Dim stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(plateFile)), Path.GetFileNameWithoutExtension(plateFile))
+            If File.Exists(stem & "-koost.step") Then
+                ImportDrawing(stem & "-koost.step")
+                If inputMode <> "solid" OrElse stepSolidMesh Is Nothing OrElse canvas3D.QuadCount = 0 OrElse exportButton.Enabled OrElse Not stepSolidNote.Contains("2 keha") Then
+                    problems.Add("STEP-koost: mudelit ei näidatud 3D-s (" & inputMode & " / " & summaryVerdict.Text & ").")
+                End If
+                RecalculateNow()
+                If canvas3D.QuadCount = 0 Then problems.Add("STEP-koost: 3D kadus ümberarvutusel.")
+            End If
+            If File.Exists(stem & "-toru.step") Then
+                ImportDrawing(stem & "-toru.step")
+                If inputMode <> "step" OrElse stepSolidMesh Is Nothing OrElse canvas3D.QuadCount = 0 OrElse exportButton.Enabled Then
+                    problems.Add("STEP-toru: mudelit ei näidatud 3D-s (" & inputMode & " / " & summaryVerdict.Text & ").")
+                End If
+            End If
+            CloseStep()
+            SetInputMode("manual")
+            SetRows(New Double() {50, 90, 100, 90, 50})
+            RecalculateNow()
+            If canvas3D.QuadCount = 0 OrElse stepSolidMesh IsNot Nothing Then problems.Add("STEP-i järel ei taastunud käsitsi sisestuse 3D.")
         End If
         If Not String.IsNullOrEmpty(stepFile) Then
             ImportDrawing(stepFile)
@@ -2167,6 +2198,7 @@ Partial Friend Class BendCheckForm
             model.Corners = cornerReport
             stepModel = model
             replaced = True
+            stepSolidMesh = SolidPreview(model)
             stepName = System.IO.Path.GetFileNameWithoutExtension(fileName)
             stepShop = Nothing
             nameBox.Text = stepName
@@ -2190,6 +2222,8 @@ Partial Friend Class BendCheckForm
             AutoSelectToolsForRadius(model.Bends.Where(Function(b) Not b.IsRolled AndAlso Not ClosedHem.IsHem(b.Angle)).Select(Function(b) b.InnerRadius), fileName)
         Catch ex As SheetMetalException
             If replaced Then CloseStep()
+            ' Koost, toru või muu keha: lahti laotada ei saa, aga mudel on 3D-vaates näha koos põhjusega.
+            If ShowStepSolidOnly(fileName, ex.Message) Then Return
             MessageBox.Show(Me, "Seda STEP-faili ei saa lehtmetallina lahti laotada:" & Environment.NewLine & ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             If replaced Then Schedule()
         Catch ex As Exception
@@ -2200,6 +2234,43 @@ Partial Friend Class BendCheckForm
             Cursor = Cursors.Default
         End Try
     End Sub
+
+    ' STEP-i enda pinnad 3D-vaatele (üldine lahtilaotus, toru, koost): kasutaja 18.12.2026, STEP-il peab pilt alati olema.
+    Private stepSolidMesh As List(Of MeshQuad)
+    Private stepSolidNote As String = ""
+
+    Private Shared Function SolidPreview(model As SheetMetalModel) As List(Of MeshQuad)
+        Try
+            If model?.Solid Is Nothing Then Return Nothing
+            Dim view = StepMesh.Build({model.Solid})
+            Return If(view.Quads.Count = 0, Nothing, view.ViewQuads())
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Painde kontroll: STEP-i 3D-vaadet ei saanud teha", ex.Message, "")
+            Return Nothing
+        End Try
+    End Function
+
+    Private Function ShowStepSolidOnly(fileName As String, reason As String) As Boolean
+        Dim view As StepSolidView
+        Try
+            view = StepMesh.Load(fileName)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Return False
+        End Try
+        If view.Quads.Count = 0 Then Return False
+        CloseStep()
+        SetRows(Array.Empty(Of Double)())
+        nameBox.Text = System.IO.Path.GetFileNameWithoutExtension(fileName)
+        stepSolidMesh = view.ViewQuads()
+        stepSolidNote = "Seda STEP-faili ei saa lehtmetallina lahti laotada: " & reason & " 3D-vaates on mudel (" & view.Describe() & ")."
+        stepLabel.Text = stepSolidNote
+        Diagnostics.EventInfo("Painde kontroll: STEP ainult 3D-vaates", reason & Environment.NewLine & view.Describe(), fileName)
+        SetInputMode("solid")
+        ShowView("3d", view3dButton)
+        dirty = False
+        RecalculateNow()
+        Return True
+    End Function
 
     ' Valtsitud osa sammude arv (kõigile suure raadiusega osadele sama).
     Private Function RolledSteps() As Func(Of Double, Double, Integer)
@@ -2328,7 +2399,7 @@ Partial Friend Class BendCheckForm
             canvas3D.Display(bentPreview)
         Else
             canvas3D.SetEmptyMessage("STEP-i üldise lahtilaotuse korral 3D-vaadet ei ole. Tulemus on all: tööriistad, PL ja painded.")
-            canvas3D.Display(Nothing)
+            canvas3D.Display(stepSolidMesh)
         End If
         canvas3D.SetLabels(Nothing, Nothing)
         flatCanvas.DisplayPattern(pattern, rowForLine:=Function(bendLine) stepShop.Bends.FindIndex(Function(bend) bend.Index = bendLine.BendIndex))

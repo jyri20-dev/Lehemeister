@@ -1,4 +1,4 @@
-Imports System.Globalization
+﻿Imports System.Globalization
 Imports System.Text.RegularExpressions
 Imports UglyToad.PdfPig
 Imports UglyToad.PdfPig.Core
@@ -226,6 +226,17 @@ Public Class PdfBendMarks
             Dim width = Math.Max(1.0, CDbl(p.LineWidth))
             For Each subpath In p
                 AddOutline(subpath, width, solid)
+            Next
+        Next
+        ' Painde puutejooned (kiht TANGENT_LINES): painde tsooni servad lahtilaotuses ja ääriku sirge osa algus teistes vaadetes.
+        For Each item In layered
+            If item.Layer Is Nothing OrElse item.Layer.IndexOf("TANGENT", StringComparison.OrdinalIgnoreCase) < 0 Then Continue For
+            If item.Path.IsClipping OrElse Not item.Path.IsStroked OrElse item.Path.IsFilled Then Continue For
+            For Each subpath In item.Path
+                Dim pts = PdfImporter.Flatten(subpath, 1.0, 0.05)
+                For i = 0 To pts.Count - 2
+                    tangentSegs.Add(New Seg With {.X1 = pts(i).X, .Y1 = pts(i).Y, .X2 = pts(i + 1).X, .Y2 = pts(i + 1).Y})
+                Next
             Next
         Next
         FindBox(solid)
@@ -607,8 +618,311 @@ Public Class PdfBendMarks
             End If
             document.Entities.Add(New Polyline2D(vertices.Select(Function(v) New Polyline2DVertex((v.X - BoxMinX) * scaleMm, (v.Y - BoxMinY) * scaleMm, v.Bulge)), o.Closed))
         Next
+        ViewNotes.Clear()
+        If fromLayers Then AddHolesFromViews(document, scaleMm)
         Return document
     End Function
+
+    ' ---- Ääriku avad painutatud detaili vaadetest -------------------------------------------------------------------------
+    ' CAD-i lahtilaotuse vaade on vahel ainult viiteks ja mõni ääriku ava on seal joonistamata, kuigi painutatud detaili vaates on
+    ' see näha. Äärik (ühe 90° painde taga olev sirge osa kuni vaba servani) otsitakse vaatest, kus see on otse peale vaadatuna:
+    ' vaba serv ja painde puutejoon (kiht TANGENT_LINES) on vaates sama kaugel kui lahtilaotuses. Ava kaugus vabast servast on
+    ' mõlemas sama. Piki äärikut: vaate serv on ristuva 90° painde taga oleva ääriku välispind (r + t puutejoonest; r + t tuleb vaate
+    ' pikkusest), ristuva painde puudumisel laotuse serv. Lisatakse ainult siis, kui kõik laotuses juba olevad selle ääriku avad
+    ' langevad sama teisendusega kokku ja peegelpilt annab sama tulemuse (või ei sobi).
+    Private ReadOnly tangentSegs As New List(Of Seg)
+
+    ''' <summary>ViewDocument-i märkused (nt teistest vaadetest lisatud avad): näita kasutajale koos Notes-iga.</summary>
+    Public ReadOnly Property ViewNotes As New List(Of String)
+
+    Private Class AxLine
+        Public Horizontal As Boolean
+        Public Pos As Double
+        Public Lo As Double
+        Public Hi As Double
+    End Class
+
+    Private Class SheetView
+        Public MinX As Double, MinY As Double, MaxX As Double, MaxY As Double
+        Public Lines As List(Of AxLine)
+        Public Tangents As List(Of AxLine)
+        Public Circles As List(Of (X As Double, Y As Double, R As Double))
+    End Class
+
+    Private Shared Function OutlineSegs(o As Outline) As List(Of Seg)
+        Dim result As New List(Of Seg)
+        Dim v = If(o.Vertices.Count >= 2, o.Vertices, o.Points.Select(Function(q) (X:=q.X, Y:=q.Y, Bulge:=0.0)).ToList())
+        Dim n = v.Count
+        For i = 0 To If(o.Closed, n - 1, n - 2)
+            Dim p = v(i), q = v((i + 1) Mod n)
+            If Math.Abs(p.Bulge) > 0.000001 Then Continue For
+            result.Add(New Seg With {.X1 = p.X, .Y1 = p.Y, .X2 = q.X, .Y2 = q.Y})
+        Next
+        Return result
+    End Function
+
+    ' Rõht- ja püstlõigud sirgeteks: samal sirgel (0,15 pt) olevad kattuvad või kuni 0,3 pt vahega lõigud on üks joon.
+    Private Shared Function AxisLines(segments As IEnumerable(Of Seg)) As List(Of AxLine)
+        Dim raw As New List(Of AxLine)
+        For Each s In segments
+            Dim dx = Math.Abs(s.X2 - s.X1), dy = Math.Abs(s.Y2 - s.Y1)
+            If dy <= 0.1 AndAlso dx > 0.3 Then
+                raw.Add(New AxLine With {.Horizontal = True, .Pos = (s.Y1 + s.Y2) / 2, .Lo = Math.Min(s.X1, s.X2), .Hi = Math.Max(s.X1, s.X2)})
+            ElseIf dx <= 0.1 AndAlso dy > 0.3 Then
+                raw.Add(New AxLine With {.Horizontal = False, .Pos = (s.X1 + s.X2) / 2, .Lo = Math.Min(s.Y1, s.Y2), .Hi = Math.Max(s.Y1, s.Y2)})
+            End If
+        Next
+        Dim result As New List(Of AxLine)
+        For Each direction In {True, False}
+            Dim sorted = raw.Where(Function(l) l.Horizontal = direction).OrderBy(Function(l) l.Pos).ToList()
+            Dim start = 0
+            While start < sorted.Count
+                Dim finish = start
+                While finish + 1 < sorted.Count AndAlso sorted(finish + 1).Pos - sorted(start).Pos <= 0.15
+                    finish += 1
+                End While
+                Dim band = sorted.GetRange(start, finish - start + 1).OrderBy(Function(l) l.Lo).ToList()
+                Dim pos = band.Average(Function(l) l.Pos)
+                Dim current As AxLine = Nothing
+                For Each piece In band
+                    If current IsNot Nothing AndAlso piece.Lo <= current.Hi + 0.3 Then
+                        current.Hi = Math.Max(current.Hi, piece.Hi)
+                    Else
+                        current = New AxLine With {.Horizontal = direction, .Pos = pos, .Lo = piece.Lo, .Hi = piece.Hi}
+                        result.Add(current)
+                    End If
+                Next
+                start = finish + 1
+            End While
+        Next
+        Return result
+    End Function
+
+    Private Shared Function Overlap(l As AxLine, lo As Double, hi As Double) As Double
+        Return Math.Max(0, Math.Min(l.Hi, hi) - Math.Max(l.Lo, lo))
+    End Function
+
+    Private Shared Function CirclesOf(items As IEnumerable(Of Outline)) As List(Of (X As Double, Y As Double, R As Double))
+        Dim result As New List(Of (X As Double, Y As Double, R As Double))
+        For Each o In items
+            If Not o.Closed OrElse o.Points.Count < 8 Then Continue For
+            Dim fitted = RasterVectorizer.FitCircle(o.Points, 0.01, 0.15)
+            If Not fitted.HasValue Then Continue For
+            Dim c = fitted.Value
+            If result.Any(Function(e) Math.Abs(e.X - c.X) < 0.2 AndAlso Math.Abs(e.Y - c.Y) < 0.2 AndAlso Math.Abs(e.R - c.R) < 0.2) Then Continue For
+            result.Add((c.X, c.Y, c.R))
+        Next
+        Return result
+    End Function
+
+    ' Painde tsooni poollaius: joonega rööpsed lähimad sirged kummalgi pool (puutejooned), mis on joonest sama kaugel. NaN, kui ei leitud.
+    Private Shared Function TangentHalf(lines As List(Of AxLine), horizontal As Boolean, pos As Double, lo As Double, hi As Double) As Double
+        Dim up = Double.NaN, down = Double.NaN
+        For Each l In lines
+            If l.Horizontal <> horizontal OrElse Overlap(l, lo, hi) < 0.5 * (hi - lo) Then Continue For
+            Dim d = l.Pos - pos
+            If Math.Abs(d) <= 0.3 OrElse Math.Abs(d) > 20 Then Continue For
+            If d > 0 Then
+                If Double.IsNaN(up) OrElse d < up Then up = d
+            Else
+                If Double.IsNaN(down) OrElse -d < down Then down = -d
+            End If
+        Next
+        If Double.IsNaN(up) OrElse Double.IsNaN(down) OrElse Math.Abs(up - down) > 0.3 Then Return Double.NaN
+        Return (up + down) / 2
+    End Function
+
+    Private Shared Function MarkIsHorizontal(m As PdfBendMark) As Boolean
+        Return Math.Abs(m.Y2 - m.Y1) <= 0.3
+    End Function
+
+    Private Shared Function MarkIsAxis(m As PdfBendMark) As Boolean
+        Return Math.Abs(m.Y2 - m.Y1) <= 0.3 OrElse Math.Abs(m.X2 - m.X1) <= 0.3
+    End Function
+
+    Private Function OtherViews() As List(Of SheetView)
+        Dim result As New List(Of SheetView)
+        Dim inBox As New HashSet(Of Outline)(boxMembers)
+        Dim items = outlines.Where(Function(o)
+                                       If inBox.Contains(o) Then Return False
+                                       If o.MinX >= BoxMinX - 1.5 AndAlso o.MaxX <= BoxMaxX + 1.5 AndAlso o.MinY >= BoxMinY - 1.5 AndAlso o.MaxY <= BoxMaxY + 1.5 Then Return False
+                                       Dim a = Math.Min(o.MaxX - o.MinX, o.MaxY - o.MinY), b = Math.Max(o.MaxX - o.MinX, o.MaxY - o.MinY)
+                                       Return Not (pageShort > 0 AndAlso a >= 0.8 * pageShort AndAlso b >= 0.8 * pageLong)
+                                   End Function).ToList()
+        If items.Count = 0 OrElse items.Count > 5000 Then Return result
+        Dim parent = Enumerable.Range(0, items.Count).ToArray()
+        Dim find As Func(Of Integer, Integer) = Function(i)
+                                                     While parent(i) <> i
+                                                         parent(i) = parent(parent(i))
+                                                         i = parent(i)
+                                                     End While
+                                                     Return i
+                                                 End Function
+        ' Vaate jooned puutuvad või kattuvad kastidega (ava on vaate sees); vaadete vahel on tühi ruum.
+        Dim changed = True
+        Dim boxes = items.Select(Function(o) New Cluster With {.MinX = o.MinX, .MinY = o.MinY, .MaxX = o.MaxX, .MaxY = o.MaxY}).ToList()
+        While changed
+            changed = False
+            For i = 0 To items.Count - 2
+                For j = i + 1 To items.Count - 1
+                    Dim ri = find(i), rj = find(j)
+                    If ri = rj Then Continue For
+                    Dim a = boxes(ri), b = boxes(rj)
+                    If a.MinX - 1 > b.MaxX OrElse b.MinX - 1 > a.MaxX OrElse a.MinY - 1 > b.MaxY OrElse b.MinY - 1 > a.MaxY Then Continue For
+                    parent(ri) = rj
+                    b.MinX = Math.Min(a.MinX, b.MinX) : b.MinY = Math.Min(a.MinY, b.MinY) : b.MaxX = Math.Max(a.MaxX, b.MaxX) : b.MaxY = Math.Max(a.MaxY, b.MaxY)
+                    changed = True
+                Next
+            Next
+        End While
+        Dim tangents = AxisLines(tangentSegs)
+        For Each group In Enumerable.Range(0, items.Count).GroupBy(Function(i) find(i))
+            Dim members = group.Select(Function(i) items(i)).ToList()
+            Dim view As New SheetView With {.MinX = members.Min(Function(o) o.MinX), .MinY = members.Min(Function(o) o.MinY),
+                                            .MaxX = members.Max(Function(o) o.MaxX), .MaxY = members.Max(Function(o) o.MaxY)}
+            view.Circles = CirclesOf(members)
+            If view.Circles.Count = 0 Then Continue For
+            view.Lines = AxisLines(members.SelectMany(Function(o) OutlineSegs(o)))
+            view.Tangents = tangents.Where(Function(l)
+                                               Dim x1 = If(l.Horizontal, l.Lo, l.Pos), x2 = If(l.Horizontal, l.Hi, l.Pos)
+                                               Dim y1 = If(l.Horizontal, l.Pos, l.Lo), y2 = If(l.Horizontal, l.Pos, l.Hi)
+                                               Return x1 >= view.MinX - 1 AndAlso x2 <= view.MaxX + 1 AndAlso y1 >= view.MinY - 1 AndAlso y2 <= view.MaxY + 1
+                                           End Function).ToList()
+            result.Add(view)
+        Next
+        Return result
+    End Function
+
+    Private Sub AddHolesFromViews(document As DxfDocument, scaleMm As Double)
+        If boxMembers Is Nothing OrElse tangentSegs.Count = 0 OrElse Marks.Count = 0 Then Return
+        Dim views = OtherViews()
+        If views.Count = 0 Then Return
+        Dim flatLines = AxisLines(boxMembers.SelectMany(Function(o) OutlineSegs(o)))
+        Dim flatAll = flatLines.Concat(AxisLines(tangentSegs).Where(Function(l)
+                                                                        Dim x = If(l.Horizontal, (l.Lo + l.Hi) / 2, l.Pos), y = If(l.Horizontal, l.Pos, (l.Lo + l.Hi) / 2)
+                                                                        Return x >= BoxMinX - 1 AndAlso x <= BoxMaxX + 1 AndAlso y >= BoxMinY - 1 AndAlso y <= BoxMaxY + 1
+                                                                    End Function)).ToList()
+        Dim flatCircles = CirclesOf(boxMembers)
+        Dim added As New List(Of (X As Double, Y As Double, R As Double))
+        Dim unclear = 0
+        For Each m In Marks
+            If Double.IsNaN(m.Angle) OrElse Math.Abs(m.Angle - 90) > 0.5 OrElse Not MarkIsAxis(m) Then Continue For
+            Dim h = MarkIsHorizontal(m)
+            Dim mPos = If(h, (m.Y1 + m.Y2) / 2, (m.X1 + m.X2) / 2)
+            Dim a = If(h, Math.Min(m.X1, m.X2), Math.Min(m.Y1, m.Y2)), b = If(h, Math.Max(m.X1, m.X2), Math.Max(m.Y1, m.Y2))
+            Dim half = TangentHalf(flatAll, h, mPos, a, b)
+            If Double.IsNaN(half) Then Continue For
+            For Each side In {1.0, -1.0}
+                Dim direction = side
+                Dim tFlat = mPos + direction * half
+                Dim free = flatLines.Where(Function(l) l.Horizontal = h AndAlso direction * (l.Pos - tFlat) > 1 AndAlso Overlap(l, a, b) >= 0.6 * (b - a)).
+                    OrderByDescending(Function(l) direction * (l.Pos - tFlat)).FirstOrDefault()
+                If free Is Nothing Then Continue For
+                Dim depth = Math.Abs(free.Pos - tFlat)
+                Dim fLo = Math.Min(a, free.Lo), fHi = Math.Max(b, free.Hi)
+                Dim cLo = Math.Min(tFlat, free.Pos), cHi = Math.Max(tFlat, free.Pos)
+                Dim inFace = Function(x As Double, y As Double, margin As Double) As Boolean
+                                 Dim along = If(h, x, y), across = If(h, y, x)
+                                 Return along > fLo + margin AndAlso along < fHi - margin AndAlso across > cLo + margin AndAlso across < cHi - margin
+                             End Function
+                ' Äärikus ei tohi olla teist painet (siis ei ole see üks tasane osa).
+                If Marks.Any(Function(o) o IsNot m AndAlso (inFace(o.X1, o.Y1, 0.5) OrElse inFace(o.X2, o.Y2, 0.5) OrElse inFace((o.X1 + o.X2) / 2, (o.Y1 + o.Y2) / 2, 0.5))) Then Continue For
+                ' Ristuvad painded ääriku otste taga.
+                Dim crossing = Marks.Where(Function(o) o IsNot m AndAlso MarkIsAxis(o) AndAlso MarkIsHorizontal(o) <> h).ToList()
+                Dim posOf = Function(o As PdfBendMark) If(h, (o.X1 + o.X2) / 2, (o.Y1 + o.Y2) / 2)
+                Dim before = crossing.Where(Function(o) posOf(o) <= fLo + 1).OrderByDescending(posOf).FirstOrDefault()
+                Dim after = crossing.Where(Function(o) posOf(o) >= fHi - 1).OrderBy(posOf).FirstOrDefault()
+                Dim anchorLo = If(h, BoxMinX, BoxMinY), anchorHi = If(h, BoxMaxX, BoxMaxY)
+                Dim radius = Double.NaN
+                Dim usable = True
+                For Each cross In {before, after}
+                    If cross Is Nothing Then Continue For
+                    If Double.IsNaN(cross.Angle) OrElse Math.Abs(cross.Angle - 90) > 0.5 OrElse Double.IsNaN(cross.Radius) Then usable = False : Exit For
+                    If Not Double.IsNaN(radius) AndAlso Math.Abs(radius - cross.Radius) > 0.01 Then usable = False : Exit For
+                    radius = cross.Radius
+                    Dim lo = If(h, Math.Min(cross.Y1, cross.Y2), Math.Min(cross.X1, cross.X2)), hi = If(h, Math.Max(cross.Y1, cross.Y2), Math.Max(cross.X1, cross.X2))
+                    Dim crossHalf = TangentHalf(flatAll, Not h, posOf(cross), lo, hi)
+                    If Double.IsNaN(crossHalf) Then usable = False : Exit For
+                    If cross Is before Then anchorLo = posOf(cross) + crossHalf Else anchorHi = posOf(cross) - crossHalf
+                Next
+                If Not usable Then Continue For
+                Dim folded = If(before Is Nothing, 0, 1) + If(after Is Nothing, 0, 1)
+                Dim span = anchorHi - anchorLo
+                Dim faceCircles = flatCircles.Where(Function(c) inFace(c.X, c.Y, 0)).ToList()
+
+                For Each view In views
+                    For Each swapped In {False, True}
+                        Dim vh = h Xor swapped
+                        Dim vMin = If(vh, view.MinX, view.MinY), vLen = If(vh, view.MaxX - view.MinX, view.MaxY - view.MinY)
+                        Dim offset = 0.0
+                        If folded = 0 Then
+                            If Math.Abs(vLen - span) > 0.6 Then Continue For
+                        Else
+                            offset = (vLen - span) / folded
+                            Dim offsetMm = offset * scaleMm
+                            ' r + t: paksus 0,3…30 mm.
+                            If offsetMm < radius + 0.3 OrElse offsetMm > radius + 30 Then Continue For
+                        End If
+                        Dim offsetLo = If(before Is Nothing, 0, offset)
+                        Dim longEnough = 0.6 * (fHi - fLo)
+                        For Each edge In view.Lines.Where(Function(l) l.Horizontal = vh AndAlso l.Hi - l.Lo >= longEnough)
+                            For Each tangent In view.Tangents.Where(Function(l) l.Horizontal = vh AndAlso l.Hi - l.Lo >= longEnough)
+                                If Math.Abs(Math.Abs(edge.Pos - tangent.Pos) - depth) > 0.3 Then Continue For
+                                Dim bandLo = Math.Min(edge.Pos, tangent.Pos), bandHi = Math.Max(edge.Pos, tangent.Pos)
+                                Dim seen = view.Circles.Where(Function(c)
+                                                                  Dim across = If(vh, c.Y, c.X)
+                                                                  Return across > bandLo + c.R AndAlso across < bandHi - c.R AndAlso c.R * scaleMm >= 0.5 AndAlso c.R * scaleMm <= 50
+                                                              End Function).ToList()
+                                If seen.Count = 0 Then Continue For
+                                Dim options As New List(Of List(Of (X As Double, Y As Double, R As Double)))
+                                For Each mirrored In {False, True}
+                                    Dim mapped As New List(Of (X As Double, Y As Double, R As Double))
+                                    Dim fits = True
+                                    For Each c In seen
+                                        Dim u = If(vh, c.X, c.Y) - vMin
+                                        If mirrored Then u = vLen - u
+                                        Dim along = anchorLo - offsetLo + u
+                                        Dim across = free.Pos - direction * Math.Abs(If(vh, c.Y, c.X) - edge.Pos)
+                                        Dim x = If(h, along, across), y = If(h, across, along)
+                                        If Not inFace(x, y, c.R) Then fits = False : Exit For
+                                        mapped.Add((x, y, c.R))
+                                    Next
+                                    If Not fits Then Continue For
+                                    ' Laotuses juba olevad selle ääriku avad peavad sama teisendusega kokku langema.
+                                    If Not faceCircles.All(Function(f) mapped.Any(Function(p) Math.Sqrt((p.X - f.X) ^ 2 + (p.Y - f.Y) ^ 2) <= 0.6)) Then Continue For
+                                    options.Add(mapped.Where(Function(p) Not faceCircles.Any(Function(f) Math.Sqrt((p.X - f.X) ^ 2 + (p.Y - f.Y) ^ 2) <= 0.6)).ToList())
+                                Next
+                                If options.Count = 0 Then Continue For
+                                Dim chosen = options(0)
+                                If options.Count = 2 Then
+                                    Dim other = options(1)
+                                    Dim same = chosen.Count = other.Count AndAlso chosen.All(Function(p) other.Any(Function(q) Math.Sqrt((p.X - q.X) ^ 2 + (p.Y - q.Y) ^ 2) <= 0.3))
+                                    If Not same Then
+                                        unclear += Math.Max(chosen.Count, other.Count)
+                                        Continue For
+                                    End If
+                                End If
+                                For Each p In chosen
+                                    If added.Any(Function(e) Math.Sqrt((p.X - e.X) ^ 2 + (p.Y - e.Y) ^ 2) <= 0.6) Then Continue For
+                                    added.Add(p)
+                                Next
+                            Next
+                        Next
+                    Next
+                Next
+            Next
+        Next
+        For Each p In added
+            document.Entities.Add(New Circle(New Vector2((p.X - BoxMinX) * scaleMm, (p.Y - BoxMinY) * scaleMm), p.R * scaleMm))
+        Next
+        If added.Count > 0 Then
+            Dim sizes = String.Join(", ", added.Select(Function(p) "⌀" & (Math.Round(4 * p.R * scaleMm) / 2).ToString("0.#", CultureInfo.InvariantCulture)).Distinct())
+            ViewNotes.Add("Lahtilaotuse vaates puudus " & added.Count.ToString(CultureInfo.InvariantCulture) & " ääriku ava (" & sizes &
+                          "), mis on painutatud detaili vaates näha: lisasin need vaate järgi. Kontrolli avade asukohta joonisega.")
+        ElseIf unclear > 0 Then
+            ViewNotes.Add("Painutatud detaili vaates on ääriku avasid, mida lahtilaotuse vaates ei ole, aga nende asukoht ei ole üheselt määratud (vaade võib olla peegelpildis): avad jäid lisamata, kontrolli joonisega.")
+        End If
+    End Sub
 
     ' Kihtidega PDF-i (ODA) koordinaadid on ümardatud 0,12 pt võrku ja kaare otsad ei lange naaberjoone otsaga täpselt kokku
     ' (kuni ~0,15 pt): lahtised otsad, mis on kuni 0,25 pt kaugusel, viiakse ühisesse punkti, et kontuur sulguks.

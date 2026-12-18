@@ -1,4 +1,4 @@
-Imports System.Globalization
+﻿Imports System.Globalization
 Imports System.IO
 Imports System.Text
 Imports DxfSorter.Bending
@@ -75,6 +75,7 @@ Friend Module PdfLayeredFlatRegression
             If model.Bends.Count <> 2 OrElse Not model.Bends.Any(Function(b) b.Segments.Count = 2) Then Throw New Exception("Mudelis 2 painet (üks kahe lõiguga), saadi " & model.Bends.Count.ToString())
             If shop.Bends.Count <> 2 Then Throw New Exception("Töökoja laotuses 2 painet, saadi " & shop.Bends.Count.ToString() & ": " & String.Join(" | ", shop.Problems))
             Console.WriteLine("PASS: kihtidega PDF-i laotusest 3D ja töökoja laotus (sälgu kõrval kaks joont ühel teljel, üks UP).")
+            FlangeHoles(folder)
         Finally
             Directory.Delete(folder, True)
         End Try
@@ -204,10 +205,92 @@ Friend Module PdfLayeredFlatRegression
         Return sb.ToString()
     End Function
 
+    ' Ääriku avad, mida lahtilaotuse vaates ei ole (laotus on ainult viiteks), aga mis on painutatud detaili vaates näha: detail
+    ' kolme 90° R2 paindega (pikk äärik all, otsaäärikud vasakul ja paremal), paksus 2, painde tsoon 3,6 mm. Ääriku otsevaade on
+    ' 244,4 mm pikk (236,4 + 2 × (r + t)), vaba serv all, puutejoon 38,2 mm kõrgusel kihil TANGENT_LINES.
+    Private Const Zone As Double = 1.8
+    Private Const EndLeft As Double = 30
+    Private Const EndRight As Double = 270
+    Private Const ViewLength As Double = 244.4
+
+    Private Sub FlangeHoles(folder As String)
+        Dim scale = 5 * 25.4 / 72
+        Dim pdf = Path.Combine(folder, "aarik.pdf")
+        File.WriteAllBytes(pdf, MakePdf(SectionPage(), FlangePage({14.0, 230.4})))
+        Dim marks = PdfBendMarks.Read(pdf)
+        If marks.Marks.Count <> 3 OrElse Not marks.Marks.All(Function(m) Math.Abs(m.Angle - 90) < 0.01) Then Throw New Exception("Ääriku näidis: kolm 90° painet, leiti " & marks.Marks.Count.ToString() & ": " & String.Join(" | ", marks.Notes))
+        Dim view = marks.ViewDocument(scale)
+        If view Is Nothing Then Throw New Exception("Ääriku näidis: lahtilaotuse vaade puudub.")
+        Dim holes = view.Entities.Circles.ToList()
+        If holes.Count <> 4 Then Throw New Exception("Ääriku näidis: 2 ava laotuses + 2 ääriku ava otsevaatest, saadi " & holes.Count.ToString() & ": " & String.Join(" | ", marks.ViewNotes))
+        For Each x In {EndLeft + Zone - 4 + 14.0, EndLeft + Zone - 4 + 230.4}
+            Dim expected = x
+            If Not holes.Any(Function(c) Math.Abs(c.Center.X - expected) < 0.15 AndAlso Math.Abs(c.Center.Y - 15) < 0.15 AndAlso Math.Abs(c.Radius - 4) < 0.1) Then
+                Throw New Exception("Ääriku ava peab olema kohal (" & F(expected) & "; 15), saadi " & String.Join(" ", holes.Select(Function(c) "(" & F(c.Center.X) & ";" & F(c.Center.Y) & ")")))
+            End If
+        Next
+        If Not marks.ViewNotes.Any(Function(n) n.Contains("lisasin")) Then Throw New Exception("Lisatud avadest peab olema märkus.")
+        Dim blank = FlatBlank.FromDocument(view)
+        If blank.Holes.Count <> 4 Then Throw New Exception("Lõikekontuuris 4 ava, saadi " & blank.Holes.Count.ToString())
+
+        ' Üks ava otsast 14 mm: peegelpildis vaade annaks teise koha – ei lisata, märkus.
+        Dim lonePdf = Path.Combine(folder, "aarik-yks.pdf")
+        File.WriteAllBytes(lonePdf, MakePdf(SectionPage(), FlangePage({14.0})))
+        Dim singleMarks = PdfBendMarks.Read(lonePdf)
+        Dim singleView = singleMarks.ViewDocument(scale)
+        If singleView Is Nothing OrElse singleView.Entities.Circles.Count() <> 2 Then Throw New Exception("Mitmeti paigutatavat ava ei tohi lisada.")
+        If Not singleMarks.ViewNotes.Any(Function(n) n.Contains("üheselt")) Then Throw New Exception("Lisamata avast peab olema märkus.")
+        Console.WriteLine("PASS: kihtidega PDF: lahtilaotuse vaatest puuduvad ääriku avad tulevad otsevaatest (kaugus vabast servast, r + t otsaäärikute taga); mitmeti paigutatav ava jääb lisamata.")
+    End Sub
+
+    Private Function CirclePath(px As Double, py As Double, r As Double) As String
+        Dim c = 0.5523 * r
+        Dim p = Function(x As Double, y As Double) F(x) & " " & F(y)
+        Return $"{p(px + r, py)} m {p(px + r, py + c)} {p(px + c, py + r)} {p(px, py + r)} c {p(px - c, py + r)} {p(px - r, py + c)} {p(px - r, py)} c " &
+               $"{p(px - r, py - c)} {p(px - c, py - r)} {p(px, py - r)} c {p(px + c, py - r)} {p(px + r, py - c)} {p(px + r, py)} c h S" & vbLf
+    End Function
+
+    Private Function FlangePage(viewHoles As Double()) As String
+        Dim sb As New StringBuilder
+        Dim visible As New StringBuilder
+        Dim left = EndLeft + Zone, right = EndRight - Zone, top = DownY + Zone
+        visible.AppendLine("0 0 0 RG 0.75 w")
+        visible.Append(Line(left, 0, right, 0)).Append(Line(right, 0, right, top)).Append(Line(right, top, PlateW, top)).Append(Line(PlateW, top, PlateW, PlateH))
+        visible.Append(Line(PlateW, PlateH, 0, PlateH)).Append(Line(0, PlateH, 0, top)).Append(Line(0, top, left, top)).Append(Line(left, top, left, 0))
+        For Each cx In {75.0, 225.0}
+            visible.Append(CirclePath(Px(cx), Py(70), 4 * MmToPt))
+        Next
+        ' Ääriku otsevaade lehe ülaosas: välispind üleval (42,2), plaadi sisepind 40,2, vaba serv all otsaäärikute vahel.
+        Dim vx = Function(mm As Double) 100 + mm * MmToPt
+        Dim vy = Function(mm As Double) 620 + mm * MmToPt
+        Dim seg = Function(x1 As Double, y1 As Double, x2 As Double, y2 As Double) $"{F(vx(x1))} {F(vy(y1))} m {F(vx(x2))} {F(vy(y2))} l S" & vbLf
+        visible.Append(seg(0, 42.2, ViewLength, 42.2)).Append(seg(0, 40.2, ViewLength, 40.2)).Append(seg(0, 42.2, 0, 40.2)).Append(seg(ViewLength, 42.2, ViewLength, 40.2))
+        visible.Append(seg(4, 0, ViewLength - 4, 0)).Append(seg(4, 0, 4, 40.2)).Append(seg(ViewLength - 4, 0, ViewLength - 4, 40.2))
+        For Each u In viewHoles
+            visible.Append(CirclePath(vx(u), vy(15), 4 * MmToPt))
+        Next
+        Layer(sb, "OC1", visible.ToString())
+        Dim tangent As New StringBuilder
+        tangent.AppendLine("0 0 1 RG 0.4 w")
+        tangent.Append(Line(left, DownY - Zone, right, DownY - Zone)).Append(Line(left, top, right, top))
+        For Each x In {EndLeft - Zone, EndLeft + Zone, EndRight - Zone, EndRight + Zone}
+            tangent.Append(Line(x, top, x, PlateH))
+        Next
+        tangent.Append(seg(4, 38.2, ViewLength - 4, 38.2))
+        Layer(sb, "OC6", tangent.ToString())
+        Dim h = 7.0
+        Dim vertical = Function(x As Double) $"{F(Px(x))} {F(Py(top))} m {F(Px(x))} {F(Py(PlateH))} l S" & vbLf
+        Layer(sb, "OC3", "0 0 0 RG 0.75 w" & vbLf & Dashed(left, right, DownY) & vertical(EndLeft) & vertical(EndRight) & "0 0 0 rg" & vbLf &
+              Text("DOWN 90.0° R2", Px(110), Py(DownY) + 3, h, 1, 0) & Text("DOWN 90.0° R2", Px(EndLeft) - 3, Py(60), h, 0, 1) & Text("DOWN 90.0° R2", Px(EndRight) - 3, Py(60), h, 0, 1))
+        Layer(sb, "OC4", "0 0 0 rg" & vbLf & Text("(300)", Px(130), Py(-15), h, 1, 0) & Text("(140)", Px(PlateW + 15), Py(50), h, 0, 1))
+        Layer(sb, "OC5", "0 0 0 rg" & vbLf & Text("SCALE 1:5", 900, 60, 6, 1, 0))
+        Return sb.ToString()
+    End Function
+
     ' Kahe lehega PDF (A3 rõhtpaigutus), valikulise sisu kihid lehtede ühises Resources-is (/Pages sõlmes, päritakse).
     Private Function MakePdf(page1 As String, page2 As String) As Byte()
         Dim latin = Encoding.Latin1
-        Dim layers = {"Visible", "SHEETMETAL_BEND_LINES_UP", "SHEETMETAL_BEND_LINES_DOWN", "ANNOTATION_TEXT", "TITLE_BLOCK"}
+        Dim layers = {"Visible", "SHEETMETAL_BEND_LINES_UP", "SHEETMETAL_BEND_LINES_DOWN", "ANNOTATION_TEXT", "TITLE_BLOCK", "TANGENT_LINES"}
         Dim properties = String.Join(" ", Enumerable.Range(0, layers.Length).Select(Function(i) "/OC" & (i + 1).ToString(CultureInfo.InvariantCulture) & " " & (7 + i).ToString(CultureInfo.InvariantCulture) & " 0 R"))
         Dim ocgs = String.Join(" ", Enumerable.Range(0, layers.Length).Select(Function(i) (7 + i).ToString(CultureInfo.InvariantCulture) & " 0 R"))
         Dim stream = Function(content As String) As Byte()

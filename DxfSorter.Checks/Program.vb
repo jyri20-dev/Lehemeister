@@ -104,6 +104,7 @@ Module Program
         StepRegression.Run()
         DrawingSheetTrayRegression.Run()
         PdfFlatViewRegression.Run()
+        PdfLayeredFlatRegression.Run()
         BpxExportRegression.Run()
         ProfileDrawingRegression.Run()
         ViewsDrawingRegression.Run()

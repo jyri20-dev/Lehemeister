@@ -430,7 +430,28 @@
 
         <div class="view-area@(view == "3d" ? " both" : "")">
             <div class="canvas-host" style="@(view == "3d" || (view == "sim" && inputMode == "drawing") ? "" : "display:none")">
-                <canvas id="view3d"></canvas>
+                <canvas id="view3d" @onclick="Click3D"></canvas>
+                @if (shownMesh != null && view != "sim")
+                {
+                    <div class="tools3d">
+                        <button class="button @(measure3d ? "primary" : "")" @onclick="ToggleMeasure3D" title="Klõpsa detailil kaks punkti: kaugus ja ΔX, ΔY, ΔZ.">Mõõda</button>
+                        <select value="@sectionAxis" @onchange="SetSectionAxis" title="Lõika detail tasapinnaga: ristlõige, selle mõõt ja pindala.">
+                            <option value="-1">Lõige puudub</option>
+                            <option value="0">Lõige X</option>
+                            <option value="1">Lõige Y</option>
+                            <option value="2">Lõige Z</option>
+                        </select>
+                        @if (sectionAxis >= 0)
+                        {
+                            <input type="range" min="0" max="200" value="@sectionPosition" @onchange="SetSectionPosition" />
+                            <label class="check"><input type="checkbox" checked="@sectionFlip" @onchange="SetSectionFlip" /> Teine pool</label>
+                        }
+                    </div>
+                    @if (measure3dText != null || sectionText != null)
+                    {
+                        <div class="info3d">@measure3dText@(measure3dText != null && sectionText != null ? " · " : "")@sectionText</div>
+                    }
+                }
                 <div class="hint">Lohista = pööra · ratas = suum · topeltklõps = algvaade</div>
             </div>
             @if (view == "sketch")
@@ -674,6 +695,102 @@
     // ---- Mõõdud ja Joonista (nagu Windowsi Painde kontroll) ----
     private string inputMode = "drawing";
     private bool IsProfile => inputMode == "manual" || inputMode == "sketch";
+
+    // 1.13.12 (ABVieweri 2. etapp): 3D mõõtmine ja lõige. Arvutus on Core-is (MeshMeasure), sama mis Windowsis.
+    private MeshData shownMesh;
+    private bool measure3d;
+    private string measure3dText;
+    private string sectionText;
+    private int sectionAxis = -1;
+    private int sectionPosition = 100;
+    private bool sectionFlip;
+    private Vec3? measureA, measureB;
+
+    private async Task SetMesh3D(MeshData mesh)
+    {
+        shownMesh = mesh != null && mesh.P.Length > 0 && mesh.T.Length > 0 ? mesh : null;
+        measureA = null; measureB = null;
+        measure3dText = measure3d ? "Mõõtmine: klõpsa detailil esimene punkt." : null;
+        sectionText = null;
+        await JS.InvokeVoidAsync("lm.setMesh", "view3d", mesh);
+        if (sectionAxis >= 0) await ApplySection();
+    }
+
+    private async Task ApplySection()
+    {
+        if (shownMesh == null || sectionAxis < 0)
+        {
+            sectionText = null;
+            await JS.InvokeVoidAsync("lm.setSection", "view3d", null, null);
+            return;
+        }
+        var range = MeshMeasure.Range(shownMesh.P, sectionAxis);
+        var position = range.Min + (range.Max - range.Min) * sectionPosition / 200.0;
+        MeshSection section = null;
+        var cut = MeshMeasure.CutTriangles(shownMesh.P, shownMesh.T, sectionAxis, position, sectionFlip, ref section);
+        var lines = new float[section.Segments.Count * 6];
+        for (var i = 0; i < section.Segments.Count; i++)
+        {
+            var s = section.Segments[i];
+            lines[6 * i] = (float)s.A.X; lines[6 * i + 1] = (float)s.A.Y; lines[6 * i + 2] = (float)s.A.Z;
+            lines[6 * i + 3] = (float)s.B.X; lines[6 * i + 4] = (float)s.B.Y; lines[6 * i + 5] = (float)s.B.Z;
+        }
+        sectionText = section.Describe();
+        await JS.InvokeVoidAsync("lm.setSection", "view3d", new MeshData { P = cut.Points, T = cut.Triangles }, lines);
+    }
+
+    private async Task SetSectionAxis(ChangeEventArgs e)
+    {
+        sectionAxis = int.TryParse(e.Value as string, out var axis) ? axis : -1;
+        await ClearMarks3D();
+        await ApplySection();
+    }
+
+    private async Task SetSectionPosition(ChangeEventArgs e)
+    {
+        sectionPosition = int.TryParse(e.Value as string, out var value) ? Math.Clamp(value, 0, 200) : 100;
+        await ApplySection();
+    }
+
+    private async Task SetSectionFlip(ChangeEventArgs e)
+    {
+        sectionFlip = e.Value is bool on && on;
+        await ApplySection();
+    }
+
+    private async Task ClearMarks3D()
+    {
+        measureA = null; measureB = null;
+        measure3dText = measure3d ? "Mõõtmine: klõpsa detailil esimene punkt." : null;
+        await JS.InvokeVoidAsync("lm.setMarks", "view3d", null);
+    }
+
+    private async Task ToggleMeasure3D()
+    {
+        measure3d = !measure3d;
+        await ClearMarks3D();
+    }
+
+    private async Task Click3D(MouseEventArgs e)
+    {
+        if (!measure3d || shownMesh == null || view == "sim") return;
+        var hit = await JS.InvokeAsync<double[]>("lm.pick3d", "view3d", e.ClientX, e.ClientY);
+        if (hit == null || hit.Length < 4) return;
+        var point = new Vec3(hit[0], hit[1], hit[2]);
+        if (measureA == null || measureB != null)
+        {
+            measureA = point; measureB = null;
+            measure3dText = $"Esimene punkt{(hit[3] > 0 ? " (tipp)" : "")}: X {point.X:0.00}  Y {point.Y:0.00}  Z {point.Z:0.00}. Klõpsa teine punkt.";
+            await JS.InvokeVoidAsync("lm.setMarks", "view3d", new[] { point.X, point.Y, point.Z });
+        }
+        else
+        {
+            measureB = point;
+            var first = measureA.Value;
+            measure3dText = MeshMeasure.DescribeDistance(first, point);
+            await JS.InvokeVoidAsync("lm.setMarks", "view3d", new[] { first.X, first.Y, first.Z, point.X, point.Y, point.Z });
+        }
+    }
     private List<FlangeRow> rows = ProfileWork.RowsFrom(ProfileWork.Presets[0].Values);
     private bool innerMode;
     private string totalText = "";
@@ -983,7 +1100,7 @@
         simPlaying = false;
         simFraction = 1;
         simStep = profile.Plan == null ? 0 : profile.Plan.Feasible ? Math.Max(0, profile.Plan.Steps.Count - 1) : profile.Plan.Steps.Count;
-        await JS.InvokeVoidAsync("lm.setMesh", "view3d", profile.Current == null ? null : ProfileWork.Mesh(profile.Current, partWidth));
+        await SetMesh3D(profile.Current == null ? null : ProfileWork.Mesh(profile.Current, partWidth));
     }
 
     private async Task ProfileSim(string action)
@@ -1138,7 +1255,7 @@
     private async Task RecomputeTray()
     {
         tray = TrayWork.Compute(trayPrimary, trayCross, traySource, Setup(), pairedTray);
-        await JS.InvokeVoidAsync("lm.setMesh", "view3d", tray.Primary == null ? null : TrayWork.Mesh(tray));
+        await SetMesh3D(tray.Primary == null ? null : TrayWork.Mesh(tray));
     }
 
     private DxfSorter.StepImport.FlatPattern TrayPattern() => trayOriginal && pairedTray != null ? pairedTray.Original : trayOriginal && traySource != null ? traySource.OriginalPattern : tray?.Pattern;
@@ -1350,7 +1467,7 @@
             view = "3d";
             var solid = SolidMesh(() => StepMesh.Load(file));
             messages.Add("Seda STEP-faili ei saa lehtmetallina lahti laotada: " + ex.Message + (solid == null ? "" : " 3D-vaates on mudel."));
-            await JS.InvokeVoidAsync("lm.setMesh", "view3d", solid);
+            await SetMesh3D(solid);
             if (solid != null) await JS.InvokeVoidAsync("lm.showModel", "view3d");
             ErrorLog.Report("Painutus", "STEP-faili ei saanud lahti laotada", Path.GetFileName(file), ex);
         }
@@ -1408,7 +1525,7 @@
                 ComputeStepGeneral();
                 await AutoSuggest();
                 var solid = SolidMesh(() => StepMesh.Build(new[] { stepModel.Solid }));
-                await JS.InvokeVoidAsync("lm.setMesh", "view3d", solid);
+                await SetMesh3D(solid);
                 if (solid != null) await JS.InvokeVoidAsync("lm.showModel", "view3d");
                 return;
             }
@@ -1418,7 +1535,7 @@
             pdfLayout = result.Layout;
             inputMode = "layout";
             view = "flat";
-            await JS.InvokeVoidAsync("lm.setMesh", "view3d", null);
+            await SetMesh3D(null);
             return;
         }
         if (result.Blank != null)
@@ -1793,7 +1910,7 @@
                 part = null;
                 result = null;
                 flatSvg = "";
-                await JS.InvokeVoidAsync("lm.setMesh", "view3d", null);
+                await SetMesh3D(null);
                 return;
             }
             part = loaded;
@@ -2080,7 +2197,7 @@
             result = BendWork.Compute(part, Setup(), Path.Combine(WorkRoot, "model"));
             flatSvg = BendWork.FlatSvg(part, result);
             simDirty = true;
-            await JS.InvokeVoidAsync("lm.setMesh", "view3d", MeshData.From(result.Mesh));
+            await SetMesh3D(MeshData.From(result.Mesh));
             if (view == "sim") await LoadSimulation();
         }
         catch (Exception ex)

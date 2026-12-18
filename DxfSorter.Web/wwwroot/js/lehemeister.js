@@ -13,9 +13,10 @@ window.lm = (function () {
         };
         views[id] = v;
         let drag = null;
-        canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+        canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; v.moved = 0; canvas.setPointerCapture(e.pointerId); });
         canvas.addEventListener('pointermove', e => {
             if (!drag) return;
+            v.moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
             v.yaw += (e.clientX - drag.x) * 0.5;
             v.pitch = Math.max(-89, Math.min(89, v.pitch + (e.clientY - drag.y) * 0.5));
             drag = { x: e.clientX, y: e.clientY };
@@ -62,9 +63,79 @@ window.lm = (function () {
         };
     }
 
+    // Lõige (1.13.12): arvutus on C#-is (MeshMeasure.CutTriangles); siin näidatakse lõigatud võrku algse mudeli raamis ja punast lõikejoont.
+    function setSection(id, mesh, segments) {
+        const v = views[id];
+        if (!v) return;
+        const cut = toView(mesh);
+        if (!cut) { v.section = null; draw(v); return; }
+        const s = segments || [], lines = new Float64Array(s.length);
+        for (let i = 0; i + 2 < s.length; i += 3) { lines[i] = s[i]; lines[i + 1] = s[i + 2]; lines[i + 2] = -s[i + 1]; }
+        v.section = { mesh: cut, lines };
+        draw(v);
+    }
+
+    // Mõõtmise märgid mudeli koordinaatides (x, y, z järjest; üks või kaks punkti).
+    function setMarks(id, points) {
+        const v = views[id];
+        if (!v) return;
+        const s = points || [], marks = new Float64Array(s.length);
+        for (let i = 0; i + 2 < s.length; i += 3) { marks[i] = s[i]; marks[i + 1] = s[i + 2]; marks[i + 2] = -s[i + 1]; }
+        v.marks = marks;
+        draw(v);
+    }
+
+    function projector(v, b) {
+        const w = v.canvas.clientWidth, h = v.canvas.clientHeight;
+        const yaw = v.yaw * Math.PI / 180, pitch = v.pitch * Math.PI / 180;
+        const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+        const fit = Math.min(w, h) / (2 * b.r) * 0.9 * v.zoom;
+        return (x, y, z) => {
+            x -= b.cx; y -= b.cy; z -= b.cz;
+            const x1 = cyw * x + syw * z, z1 = -syw * x + cyw * z;
+            return [w / 2 + x1 * fit, h / 2 - (cp * y - sp * z1) * fit, sp * y + cp * z1];
+        };
+    }
+
+    // Klõpsatud punkt detaili pinnal mudeli koordinaatides: [x, y, z, haaras tipu külge]; null, kui lohistati või detaili ei tabatud.
+    function pick3d(id, clientX, clientY) {
+        const v = views[id];
+        if (!v || v.moved > 6) return null;
+        const current = currentMesh(v), mesh = current.mesh, b = current.bounds;
+        if (!mesh || !b) return null;
+        const rect = v.canvas.getBoundingClientRect(), px = clientX - rect.left, py = clientY - rect.top;
+        const project = projector(v, b), p = mesh.p, t = mesh.t;
+        let best = null, bestDepth = -Infinity;
+        for (let k = 0; k + 2 < t.length; k += 3) {
+            const ia = 3 * t[k], ib = 3 * t[k + 1], ic = 3 * t[k + 2];
+            const a = project(p[ia], p[ia + 1], p[ia + 2]), c = project(p[ib], p[ib + 1], p[ib + 2]), d = project(p[ic], p[ic + 1], p[ic + 2]);
+            const det = (c[1] - d[1]) * (a[0] - d[0]) + (d[0] - c[0]) * (a[1] - d[1]);
+            if (Math.abs(det) < 1e-9) continue;
+            const u = ((c[1] - d[1]) * (px - d[0]) + (d[0] - c[0]) * (py - d[1])) / det;
+            const w2 = ((d[1] - a[1]) * (px - d[0]) + (a[0] - d[0]) * (py - d[1])) / det;
+            const r = 1 - u - w2;
+            if (u < 0 || w2 < 0 || r < 0) continue;
+            const depth = u * a[2] + w2 * c[2] + r * d[2];
+            if (depth > bestDepth) { bestDepth = depth; best = { ia, ib, ic, u, w2, r, a, c, d }; }
+        }
+        if (!best) return null;
+        let x = best.u * p[best.ia] + best.w2 * p[best.ib] + best.r * p[best.ic];
+        let y = best.u * p[best.ia + 1] + best.w2 * p[best.ib + 1] + best.r * p[best.ic + 1];
+        let z = best.u * p[best.ia + 2] + best.w2 * p[best.ib + 2] + best.r * p[best.ic + 2];
+        let snapped = 0, nearest = 9;
+        for (const [index, s] of [[best.ia, best.a], [best.ib, best.c], [best.ic, best.d]]) {
+            const gap = Math.hypot(s[0] - px, s[1] - py);
+            if (gap <= nearest) { nearest = gap; snapped = 1; x = p[index]; y = p[index + 1]; z = p[index + 2]; }
+        }
+        // Vaate (x, y, z) = mudeli (x, z, −y).
+        return [x, -z, y, snapped];
+    }
+
     function setMesh(id, mesh) {
         const v = views[id];
         if (!v) return;
+        v.section = null;
+        v.marks = null;
         v.model = toView(mesh);
         v.bounds = boundsOf([v.model]);
         if (v.mode === 'model') draw(v);
@@ -137,7 +208,7 @@ window.lm = (function () {
             const k = Math.round(f * (s.frames.length - 1));
             return { mesh: s.frames[k], bounds: v.simBounds };
         }
-        return { mesh: v.model, bounds: v.bounds };
+        return { mesh: v.section ? v.section.mesh : v.model, bounds: v.bounds };
     }
 
     // Pööramisel/suumimisel: üks joonistus ekraani kaadri kohta, kerge kvaliteet (ilma servajoonteta, 1× pikslid);
@@ -242,6 +313,33 @@ window.lm = (function () {
             ctx.fill();
             if (!fast) ctx.stroke();
         }
+        if (v.mode !== 'sim') {
+            const project = projector(v, b);
+            ctx.strokeStyle = '#d61f45';
+            ctx.lineWidth = 2;
+            if (v.section) {
+                const s = v.section.lines;
+                ctx.beginPath();
+                for (let i = 0; i + 5 < s.length; i += 6) {
+                    const a = project(s[i], s[i + 1], s[i + 2]), c = project(s[i + 3], s[i + 4], s[i + 5]);
+                    ctx.moveTo(a[0], a[1]);
+                    ctx.lineTo(c[0], c[1]);
+                }
+                ctx.stroke();
+            }
+            if (v.marks && v.marks.length >= 3) {
+                const m = v.marks, a = project(m[0], m[1], m[2]);
+                ctx.strokeRect(a[0] - 4, a[1] - 4, 8, 8);
+                if (m.length >= 6) {
+                    const c = project(m[3], m[4], m[5]);
+                    ctx.strokeRect(c[0] - 4, c[1] - 4, 8, 8);
+                    ctx.beginPath();
+                    ctx.moveTo(a[0], a[1]);
+                    ctx.lineTo(c[0], c[1]);
+                    ctx.stroke();
+                }
+            }
+        }
         if (v.mode === 'sim' && v.steps && v.steps.length > 0) {
             const s = v.steps[Math.min(v.step, v.steps.length - 1)];
             const f = Math.min(1, Math.max(0, v.fraction));
@@ -330,5 +428,5 @@ window.lm = (function () {
         return new Uint8Array(await blob.arrayBuffer());
     }
 
-    return { init, setMesh, showModel, setSimulation, showSimulation, simAction, download, svgPoint, svgView, toPng };
+    return { init, setMesh, setSection, setMarks, pick3d, showModel, setSimulation, showSimulation, simAction, download, svgPoint, svgView, toPng };
 })();

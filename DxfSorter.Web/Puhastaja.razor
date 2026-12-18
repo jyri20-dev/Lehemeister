@@ -75,7 +75,10 @@
                 <button class="button primary" @onclick="SaveAll" disabled="@(busy || !jobs.Any(j => j.Plan?.KeptCount > 0))">
                     @(jobs.Count(j => j.Plan?.KeptCount > 0) > 1 ? "Kõik puhastatud joonised (ZIP)" : "Puhastatud joonis")
                 </button>
+                <button class="button" @onclick="SaveAllPdf" disabled="@(busy || !jobs.Any(j => j.Plan?.KeptCount > 0))" title="Iga puhastatud joonis omal lehel, mõõtkavas. Printimiseks ava PDF ja prindi.">PDF kõigist</button>
+                <select @bind="paper" title="PDF-i lehe suurus"><option>A4</option><option>A3</option></select>
             </div>
+            <p class="muted help">PDF: iga joonis omal lehel suurimas tavalises mõõtkavas, mis lehele mahub; jaluses nimi, mõõt ja mõõtkava. Printimiseks ava PDF ja prindi tegelikus suuruses (100%).</p>
             @foreach (var line in messages)
             {
                 <p class="note">@line</p>
@@ -90,7 +93,7 @@
         }
         else
         {
-            <section class="card table-wrap">
+            <section class="card table-wrap" style="flex-shrink:0;max-height:45vh">
                 <h2>Joonised <span class="count">(@jobs.Count)</span></h2>
                 <table class="grid">
                     <thead>
@@ -121,7 +124,7 @@
             </section>
             @if (selected?.Plan != null)
             {
-                <section class="card">
+                <section class="card" style="flex-shrink:0">
                     <h2>@Path.GetFileName(selected.File) <span class="count">@(showSource ? "algne joonis" : "puhastatud")</span></h2>
                     @foreach (var warning in selected.Plan.Warnings)
                     {
@@ -136,6 +139,25 @@
                         <button class="button @(tool == 2 ? "primary" : "")" @onclick="() => SetTool(2)">Joon</button>
                         <input style="flex:1;min-width:140px" placeholder="Otsi teksti joonisel" @bind="searchText" @bind:event="oninput" @bind:after="Redraw" />
                     </div>
+                    <div class="buttons">
+                        <span class="muted">Võrdle joonisega:</span>
+                        <select value="@(compareJob?.File ?? "")" @onchange="SetCompare">
+                            <option value="">— ei võrdle —</option>
+                            @foreach (var other in jobs.Where(j => j.Plan != null && j != selected))
+                            {
+                                <option value="@other.File">@Path.GetFileName(other.File)</option>
+                            }
+                        </select>
+                        <button class="button" @onclick="SavePdf" disabled="@(scene == null)" title="Nähtav joonis (või võrdlus) PDF-ina, mõõtkavas.">PDF</button>
+                    </div>
+                    @if (difference != null)
+                    {
+                        <p class="@(difference.Same ? "status-ok" : "status-bad")">@difference.Describe(scene.Units)</p>
+                    }
+                    else if (compareError != null)
+                    {
+                        <p class="status-bad">@compareError</p>
+                    }
                     @if (scene != null)
                     {
                         <p class="muted">@summaryText</p>
@@ -194,6 +216,11 @@
     private List<SceneText> hits = new();
     private string summaryText = "";
     private string measureText = ToolHints[0];
+    // 1.13.12 (2. etapp): võrdlus teise avatud joonisega ja PDF.
+    private CleanJob compareJob;
+    private SceneDifference difference;
+    private string compareError;
+    private string paper = "A4";
     private double snapRadius = 1;
     private string allQuery = "";
     private string allMessage;
@@ -215,9 +242,51 @@
     {
         selected = job;
         showSource = false;
+        compareJob = null;
         hiddenLayers.Clear();
         ClearMeasure();
         LoadScene();
+    }
+
+    private void SetCompare(ChangeEventArgs e)
+    {
+        var name = e.Value as string;
+        compareJob = string.IsNullOrEmpty(name) ? null : jobs.FirstOrDefault(j => j.File == name && j.Plan != null);
+        ClearMeasure();
+        Redraw();
+    }
+
+    private PdfSheet CurrentSheet() => new()
+    {
+        Title = Path.GetFileName(selected.File) + (showSource ? "" : " (puhastatud)") + (difference != null ? " / " + Path.GetFileName(compareJob.File) : ""),
+        Scene = scene, Hidden = hiddenLayers, Difference = difference
+    };
+
+    private async Task SavePdf()
+    {
+        if (scene == null || selected == null) return;
+        try
+        {
+            await JS.InvokeVoidAsync("lm.download", Path.GetFileNameWithoutExtension(selected.File) + (difference != null ? "_vordlus" : "") + ".pdf", ScenePdf.Write(new[] { CurrentSheet() }, paper));
+        }
+        catch (Exception ex)
+        {
+            messages.Add("PDF-i salvestamine ebaõnnestus: " + ex.Message);
+        }
+    }
+
+    private async Task SaveAllPdf()
+    {
+        try
+        {
+            var sheets = jobs.Where(j => j.Plan?.KeptCount > 0).Select(j => new PdfSheet { Title = Path.GetFileName(j.File) + " (puhastatud)", Scene = j.Plan.Scene() }).ToList();
+            if (sheets.Count == 0) return;
+            await JS.InvokeVoidAsync("lm.download", sheets.Count == 1 ? Path.GetFileNameWithoutExtension(jobs.First(j => j.Plan?.KeptCount > 0).File) + ".pdf" : "joonised.pdf", ScenePdf.Write(sheets, paper));
+        }
+        catch (Exception ex)
+        {
+            messages.Add("PDF-i salvestamine ebaõnnestus: " + ex.Message);
+        }
     }
 
     private void ClearMeasure()
@@ -250,7 +319,20 @@
         if (scene == null) return;
         hits = scene.FindText(searchText, hiddenLayers);
         summaryText = scene.DescribeSummary(scene.Summary(hiddenLayers));
-        previewSvg = CleanWork.SceneSvg(scene, hiddenLayers, ViewId, hits, pointA, pointB, contour, pick, out snapRadius);
+        difference = null;
+        compareError = null;
+        if (compareJob != null)
+        {
+            try
+            {
+                difference = DrawingCompare.Compare(scene, showSource ? CleanWork.SourceScene(compareJob) : compareJob.Plan.Scene(), hiddenLayers);
+            }
+            catch (Exception ex)
+            {
+                compareError = "Võrdlust ei saanud teha: " + ex.Message;
+            }
+        }
+        previewSvg = CleanWork.SceneSvg(scene, hiddenLayers, ViewId, hits, pointA, pointB, contour, pick, out snapRadius, difference);
         previewError = string.IsNullOrEmpty(previewSvg) ? "Eelvaates pole lõikegeomeetriat." : null;
     }
 

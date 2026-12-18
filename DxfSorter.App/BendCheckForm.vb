@@ -1985,6 +1985,9 @@ Partial Friend Class BendCheckForm
             ImportDrawing(plateFile)
             If stepModel Is Nothing OrElse stepIsProfile OrElse stepShop Is Nothing OrElse Not exportButton.Enabled OrElse Not summaryFlat.Text.StartsWith("Lahtilaotus") Then problems.Add("Üldine STEP-lahtilaotus: tulemus puudub (" & summaryFlat.Text & " / " & summaryVerdict.Text & ").")
             If stepSolidMesh Is Nothing OrElse stepSolidMesh.Count = 0 OrElse canvas3D.QuadCount <> stepSolidMesh.Count Then problems.Add("Üldine STEP-lahtilaotus: 3D-vaates ei ole mudelit.")
+            ' 1.13.12: 3D lõige ja mõõtmine mudelil.
+            Dim viewProblem = canvas3D.SelfCheck()
+            If viewProblem IsNot Nothing Then problems.Add(viewProblem)
             CloseStep()
             If stepSolidMesh IsNot Nothing Then problems.Add("STEP-i sulgemise järel jäi mudeli 3D alles.")
             ' Koost ja kinnine toru: lahtilaotust ei ole, mudel peab 3D-vaates olema ja teade olekuribal (ilma teateaknata).

@@ -354,10 +354,12 @@ public static class CleanWork
     /// Vaataja SVG (1.13.11): nähtavate kihtide jooned, tekstid, otsingu vasted ja mõõtmise märgid. viewBox-i y on -Y, seega klõpsu
     /// punkt (x, y) on joonisel (x, -y). SnapRadius = haaramise raadius joonise ühikutes.
     /// </summary>
-    public static string SceneSvg(DrawingScene scene, ICollection<string> hidden, string id, IList<SceneText> hits, SceneSnap a, SceneSnap b, SceneContour contour, ScenePick pick, out double snapRadius)
+    public static string SceneSvg(DrawingScene scene, ICollection<string> hidden, string id, IList<SceneText> hits, SceneSnap a, SceneSnap b, SceneContour contour, ScenePick pick, out double snapRadius, SceneDifference difference = null)
     {
         snapRadius = 1;
         var curves = scene.Entities.SelectMany(e => e.Curves).ToList();
+        // Võrdluse korral peab mahtuma ka teise joonise osa, mida selles joonises ei ole.
+        if (difference != null) curves.AddRange(difference.OnlySecond);
         double minX, minY, maxX, maxY;
         if (curves.Count > 0)
         {
@@ -400,8 +402,22 @@ public static class CleanWork
             sb.Append($"<path d=\"{d}\" fill=\"#ffaa00\" fill-opacity=\"0.25\" fill-rule=\"evenodd\" stroke=\"none\"/>");
         }
         var all = new System.Text.StringBuilder();
-        foreach (var curve in scene.Visible(hidden).SelectMany(e => e.Curves)) Append(all, curve);
-        sb.Append($"<path d=\"{all}\" stroke=\"#12263b\" stroke-width=\"1\"{thin}/>");
+        if (difference == null)
+        {
+            foreach (var curve in scene.Visible(hidden).SelectMany(e => e.Curves)) Append(all, curve);
+            sb.Append($"<path d=\"{all}\" stroke=\"#12263b\" stroke-width=\"1\"{thin}/>");
+        }
+        else
+        {
+            // Võrdlus: ühised jooned hallid, ainult selles joonises punased, ainult teises rohelised.
+            var first = new System.Text.StringBuilder(); var second = new System.Text.StringBuilder();
+            foreach (var curve in difference.Common) Append(all, curve);
+            foreach (var curve in difference.OnlyFirst) Append(first, curve);
+            foreach (var curve in difference.OnlySecond) Append(second, curve);
+            sb.Append($"<path d=\"{all}\" stroke=\"#a5aab2\" stroke-width=\"1\"{thin}/>");
+            sb.Append($"<path d=\"{first}\" stroke=\"#d71919\" stroke-width=\"2.5\"{thin}/>");
+            sb.Append($"<path d=\"{second}\" stroke=\"#00963c\" stroke-width=\"2.5\"{thin}/>");
+        }
         if (contour != null)
         {
             var d = new System.Text.StringBuilder();

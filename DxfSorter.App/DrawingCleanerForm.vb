@@ -19,6 +19,9 @@ Public Class DrawingCleanerForm
     Private ReadOnly analyzeButton As New Button With {.Text = "Analüüsi valikuid", .AutoSize = True, .Enabled = False}
     Private ReadOnly exportButton As New Button With {.Text = "Salvesta puhtad DXF-id", .AutoSize = True, .Enabled = False, .Tag = "primary"}
     Private ReadOnly previewButton As New Button With {.Text = "Vaata ja mõõda…", .AutoSize = True, .Enabled = False}
+    ' 1.13.12: kõik analüüsitud joonised üheks PDF-iks või printerisse (iga joonis omal lehel).
+    Private ReadOnly outputButton As New Button With {.Text = "PDF / print ▾", .AutoSize = True, .Enabled = False}
+    Private ReadOnly outputMenu As New ContextMenuStrip()
     ' 1.13.11 (ABVieweri 1. etapp): joonetüübi järgi eemaldus, kasutamata kirjed, tekstiotsing kõigist avatud joonistest.
     Private ReadOnly purgeOption As New CheckBox With {.Text = "Eemalda kasutamata kihid, plokid ja stiilid", .AutoSize = True}
     Private ReadOnly linetypes As New CheckedListBox With {.Dock = DockStyle.Fill, .CheckOnClick = True}
@@ -112,7 +115,23 @@ Public Class DrawingCleanerForm
         grid.Columns(0).FillWeight = 250
         layout.Controls.Add(grid, 0, 4)
         Dim actions As New FlowLayoutPanel With {.Anchor = AnchorStyles.Right, .AutoSize = True, .WrapContents = False}
-        actions.Controls.AddRange(New Control() {searchBox, searchButton, analyzeButton, previewButton, openFolderButton, exportButton})
+        actions.Controls.AddRange(New Control() {searchBox, searchButton, analyzeButton, previewButton, outputButton, openFolderButton, exportButton})
+        outputMenu.Items.Add("Salvesta kõik puhastatud joonised PDF-iks…", Nothing, Sub()
+                                                                                      Try
+                                                                                          Dim saved = ScenePrinter.SavePdf(Me, OutputSheets(), "joonised.pdf", destination.Text)
+                                                                                          If saved IsNot Nothing Then status.Text = $"PDF salvestatud ({plans.Where(Function(item) item.KeptCount > 0).Count()} lehte): {saved}"
+                                                                                      Catch ex As Exception
+                                                                                          ShowFailure("PDF-i salvestamine ebaõnnestus", ex)
+                                                                                      End Try
+                                                                                  End Sub)
+        outputMenu.Items.Add("Prindi kõik puhastatud joonised…", Nothing, Sub()
+                                                                            Try
+                                                                                If ScenePrinter.Print(Me, OutputSheets(), "Lehemeister – joonised") Then status.Text = "Joonised saadeti printerisse."
+                                                                            Catch ex As Exception
+                                                                                ShowFailure("Printimine ebaõnnestus", ex)
+                                                                            End Try
+                                                                        End Sub)
+        AddHandler outputButton.Click, Sub() outputMenu.Show(outputButton, New Point(0, outputButton.Height))
         layout.Controls.Add(actions, 0, 5)
         layout.Controls.Add(status, 0, 6)
         laserPage.Controls.Add(laserPanel)
@@ -250,7 +269,13 @@ Public Class DrawingCleanerForm
         UseWaitCursor = value
     End Sub
 
+    ' Kõik analüüsitud joonised (puhastatud kujul), iga joonis omal lehel.
+    Friend Function OutputSheets() As List(Of DxfSorter.PdfSheet)
+        Return plans.Where(Function(item) item.KeptCount > 0).Select(Function(item) New DxfSorter.PdfSheet With {.Title = Path.GetFileName(item.SourcePath) & " (puhastatud)", .Scene = item.Scene()}).ToList()
+    End Function
+
     Private Sub UpdatePreviewButton()
+        outputButton.Enabled = Not busy AndAlso plans.Any(Function(item) item.KeptCount > 0)
         previewButton.Enabled = Not busy AndAlso TryCast(grid.CurrentRow?.Tag, DxfSorter.CleaningPlan) IsNot Nothing
     End Sub
 
@@ -604,6 +629,11 @@ Public Class DrawingCleanerForm
         ' 1.13.11: lõikepikkus tabelis, joonetüüpide loend, kasutamata kirjete valik ja tekstiotsing üle avatud jooniste.
         If String.IsNullOrEmpty(TryCast(grid.Rows(0).Cells("Lõikepikkus").Value, String)) OrElse String.IsNullOrEmpty(TryCast(grid.Rows(0).Cells("Sisselõikeid").Value, String)) Then Throw New InvalidDataException("Tabelis peab olema lõikepikkus ja sisselõigete arv.")
         If linetypes.Items.Count = 0 Then Throw New InvalidDataException("Joonetüüpide loend peab täituma.")
+        ' 1.13.12: kõik joonised üheks PDF-iks (lehti = joonisi).
+        If Not outputButton.Enabled OrElse OutputSheets().Count <> plans.Count Then Throw New InvalidDataException("PDF / print peab olema lubatud ja sisaldama iga analüüsitud joonist.")
+        Dim allPdf = Path.Combine(folder, "koik-joonised.pdf")
+        File.WriteAllBytes(allPdf, DxfSorter.ScenePdf.Write(OutputSheets(), "A3"))
+        If DxfSorter.Import.PdfImporter.PageCount(allPdf) <> plans.Count Then Throw New InvalidDataException("Partii-PDF-is peab olema iga joonise kohta üks leht.")
         Dim keptBefore = plans(0).KeptCount
         purgeOption.Checked = True
         If plans.Count <> 0 Then Throw New InvalidOperationException("Kasutamata kirjete valik peab eelkontrolli tühistama.")

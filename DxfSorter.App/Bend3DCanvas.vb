@@ -126,15 +126,141 @@ Friend Class Bend3DCanvas
         Invalidate()
     End Sub
 
+    ' 3D mõõtmine ja lõige (1.13.12): tööriistad vaate vasakus ülanurgas tekstiridade all. Arvutus on Core-is (MeshMeasure).
+    Private ReadOnly toolPanel As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False, .Visible = False, .BackColor = Color.White, .Margin = New Padding(0)}
+    Private ReadOnly measureBox As New CheckBox With {.Text = "Mõõda", .Appearance = Appearance.Button, .AutoSize = True, .Margin = New Padding(2)}
+    Private ReadOnly sectionBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 118, .Margin = New Padding(2, 4, 2, 2)}
+    Private ReadOnly sectionBar As New TrackBar With {.Minimum = 0, .Maximum = 200, .Value = 100, .TickStyle = TickStyle.None, .AutoSize = False, .Width = 130, .Height = 26, .Visible = False, .Margin = New Padding(2)}
+    Private ReadOnly flipBox As New CheckBox With {.Text = "Teine pool", .AutoSize = True, .Visible = False, .Margin = New Padding(2, 6, 2, 2)}
+    Private shownQuads As List(Of MeshQuad)
+    Private viewCentre As Vec3
+    Private viewRadius As Double
+    Private sectionCut As MeshSection
+    Private measureA As MeshHit
+    Private measureB As MeshHit
+    Private measureText As String
+
     Public Sub New()
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw Or ControlStyles.Selectable, True)
         BackColor = Color.White
+        sectionBox.Items.AddRange(New Object() {"Lõige puudub", "Lõige X", "Lõige Y", "Lõige Z"})
+        sectionBox.SelectedIndex = 0
+        toolPanel.Controls.AddRange(New Control() {measureBox, sectionBox, sectionBar, flipBox})
+        Controls.Add(toolPanel)
+        Dim tip As New ToolTip()
+        tip.SetToolTip(measureBox, "Klõpsa detailil kaks punkti: kaugus ja ΔX, ΔY, ΔZ. Punkt haarab pinna serva tipu külge.")
+        tip.SetToolTip(sectionBox, "Lõika detail tasapinnaga: näha on ristlõige, selle mõõt ja pindala.")
+        AddHandler measureBox.CheckedChanged, Sub()
+                                                  measureA = Nothing : measureB = Nothing
+                                                  measureText = If(measureBox.Checked, "Mõõtmine: klõpsa detailil esimene punkt.", Nothing)
+                                                  Invalidate()
+                                              End Sub
+        AddHandler sectionBox.SelectedIndexChanged, Sub() RebuildShown()
+        AddHandler sectionBar.ValueChanged, Sub() RebuildShown()
+        AddHandler flipBox.CheckedChanged, Sub() RebuildShown()
+        AddHandler toolPanel.SizeChanged, Sub() PlaceTools()
+    End Sub
+
+    Private Sub PlaceTools()
+        ' Vasakul tekstiridade (valitud paine, lisatekst) all: kitsas aknas ulatub vaate parem serv nähtavast alast välja.
+        toolPanel.Location = New Point(8, 2 * Font.Height + 26)
+    End Sub
+
+    Protected Overrides Sub OnResize(e As EventArgs)
+        MyBase.OnResize(e)
+        PlaceTools()
     End Sub
 
     Public Sub Display(quads As List(Of MeshQuad))
         meshQuads = quads
+        measureA = Nothing : measureB = Nothing
+        If measureBox.Checked Then measureText = "Mõõtmine: klõpsa detailil esimene punkt."
+        RebuildShown()
+    End Sub
+
+    ' Näidatav võrk: terve detail või lõike korral üks pool (mõlemalt poolt nähtav, et õõnsuse sisemus paistaks).
+    Private Sub RebuildShown()
+        Dim hasMesh = meshQuads IsNot Nothing AndAlso meshQuads.Count > 0
+        toolPanel.Visible = hasMesh
+        sectionBar.Visible = sectionBox.SelectedIndex > 0
+        flipBox.Visible = sectionBox.SelectedIndex > 0
+        sectionCut = Nothing
+        If Not hasMesh Then
+            shownQuads = Nothing
+            Invalidate()
+            Return
+        End If
+        viewRadius = BendGeometry.Bounds(meshQuads, viewCentre)
+        If sectionBox.SelectedIndex <= 0 Then
+            shownQuads = meshQuads
+        Else
+            Dim axis = sectionBox.SelectedIndex - 1
+            Dim range = MeshMeasure.Range(meshQuads, axis)
+            Dim position = range.Min + (range.Max - range.Min) * sectionBar.Value / 200.0
+            Dim kept = MeshMeasure.Cut(meshQuads, axis, position, flipBox.Checked, sectionCut)
+            Dim both As New List(Of MeshQuad)(kept.Count * 2)
+            both.AddRange(kept)
+            For Each quad In kept
+                both.Add(New MeshQuad With {.Corners = {quad.Corners(3), quad.Corners(2), quad.Corners(1), quad.Corners(0)}, .Normal = New Vec3(-quad.Normal.X, -quad.Normal.Y, -quad.Normal.Z),
+                                            .BendIndex = quad.BendIndex, .FlangeIndex = quad.FlangeIndex, .EdgeMask = 0})
+            Next
+            shownQuads = both
+        End If
         Invalidate()
     End Sub
+
+    Private Function ViewFit() As Double
+        Return Math.Min(ClientSize.Width, ClientSize.Height) / (2 * Math.Max(viewRadius, 1)) * 0.9 * viewZoom
+    End Function
+
+    Private Function ToScreen(point As Vec3, fit As Double) As PointF
+        Dim p = MeshMeasure.ToView(point, viewCentre, viewYaw, viewPitch)
+        Return New PointF(CSng(ClientSize.Width / 2.0 + p.X * fit), CSng(ClientSize.Height / 2.0 - p.Y * fit))
+    End Function
+
+    ' Akna suitsutest: lõige keskelt annab lõikejoone ja väiksema võrgu; klõps vaate keskel annab punkti; lõpuks algolek.
+    Friend Function SelfCheck() As String
+        If meshQuads Is Nothing OrElse meshQuads.Count = 0 Then Return "3D-vaates ei ole mudelit lõike proovimiseks."
+        Dim problem As String = Nothing
+        sectionBox.SelectedIndex = 1
+        sectionBar.Value = 100
+        If sectionCut Is Nothing OrElse sectionCut.Segments.Count = 0 OrElse shownQuads Is Nothing OrElse shownQuads.Count = 0 OrElse Not sectionBar.Visible Then problem = "3D lõige X keskelt ei andnud lõikejoont."
+        flipBox.Checked = True
+        If problem Is Nothing AndAlso (sectionCut Is Nothing OrElse sectionCut.Segments.Count = 0) Then problem = "3D lõike teine pool ei andnud lõikejoont."
+        flipBox.Checked = False
+        sectionBox.SelectedIndex = 0
+        If problem Is Nothing AndAlso (sectionCut IsNot Nothing OrElse shownQuads IsNot meshQuads) Then problem = "3D lõike väljalülitamine ei taastanud tervet mudelit."
+        measureBox.Checked = True
+        Dim found = 0
+        For Each offset In {(0.0, 0.0), (0.2, 0.1), (-0.2, -0.1), (0.1, -0.2), (-0.1, 0.2)}
+            If MeasureClick(offset.Item1 * viewRadius, offset.Item2 * viewRadius) Then found += 1
+            If found = 2 Then Exit For
+        Next
+        If problem Is Nothing AndAlso (found < 2 OrElse measureText Is Nothing OrElse Not measureText.StartsWith("Kaugus", StringComparison.Ordinal)) Then problem = "3D mõõtmine ei andnud kahe punkti kaugust: " & measureText
+        measureBox.Checked = False
+        Return problem
+    End Function
+
+    ' Mõõtmise klõps vaate ühikutes (keskpunkti suhtes); True, kui tabati detaili.
+    Private Function MeasureClick(viewX As Double, viewY As Double) As Boolean
+        Dim fit = ViewFit()
+        If shownQuads Is Nothing OrElse fit <= 0 Then Return False
+        Dim hit = MeshMeasure.Pick(shownQuads, viewCentre, viewYaw, viewPitch, viewX, viewY, 9 / fit)
+        If hit Is Nothing Then
+            measureText = "Mõõtmine: klõps ei tabanud detaili."
+            Invalidate()
+            Return False
+        End If
+        If measureA Is Nothing OrElse measureB IsNot Nothing Then
+            measureA = hit : measureB = Nothing
+            measureText = $"Esimene punkt{If(hit.Snapped, " (tipp)", "")}: X {hit.Point.X:0.00}  Y {hit.Point.Y:0.00}  Z {hit.Point.Z:0.00}. Klõpsa teine punkt."
+        Else
+            measureB = hit
+            measureText = MeshMeasure.DescribeDistance(measureA.Point, measureB.Point)
+        End If
+        Invalidate()
+        Return True
+    End Function
 
     ' Näidatavate nelinurkade arv (akna suitsutest).
     Friend ReadOnly Property QuadCount As Integer
@@ -169,12 +295,11 @@ Friend Class Bend3DCanvas
             TextRenderer.DrawText(g, emptyMessage, Font, ClientRectangle, Color.Gray, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             Return
         End If
-        Dim centre As Vec3
-        Dim radius = BendGeometry.Bounds(meshQuads, centre)
-        Dim fit = Math.Min(ClientSize.Width, ClientSize.Height) / (2 * Math.Max(radius, 1)) * 0.9 * viewZoom
+        If shownQuads Is Nothing Then RebuildShown()
+        Dim fit = ViewFit()
         Dim midX = ClientSize.Width / 2.0, midY = ClientSize.Height / 2.0
+        Dim projected = BendGeometry.ProjectAround(shownQuads, viewCentre, viewYaw, viewPitch)
         Using edgePen As New Pen(Color.FromArgb(70, 80, 95), 1.0F)
-            Dim projected = BendGeometry.Project(meshQuads, viewYaw, viewPitch)
             For Each quad In projected
                 Dim corners(3) As PointF
                 For i = 0 To 3
@@ -200,7 +325,33 @@ Friend Class Bend3DCanvas
                 End If
             Next
         End Using
-        PaintLabels(g, BendGeometry.Project(meshQuads, viewYaw, viewPitch), fit, midX, midY)
+        If sectionCut IsNot Nothing Then
+            Using cutPen As New Pen(Color.Crimson, 2.0F)
+                For Each segment In sectionCut.Segments
+                    g.DrawLine(cutPen, ToScreen(segment.A, fit), ToScreen(segment.B, fit))
+                Next
+            End Using
+        End If
+        If measureA IsNot Nothing Then
+            Using markPen As New Pen(Color.Crimson, 2.0F)
+                Dim first = ToScreen(measureA.Point, fit)
+                g.DrawRectangle(markPen, first.X - 4, first.Y - 4, 8, 8)
+                If measureB IsNot Nothing Then
+                    Dim second = ToScreen(measureB.Point, fit)
+                    g.DrawRectangle(markPen, second.X - 4, second.Y - 4, 8, 8)
+                    g.DrawLine(markPen, first, second)
+                End If
+            End Using
+        End If
+        PaintLabels(g, projected, fit, midX, midY)
+        Dim infoTop = ClientSize.Height - Font.Height - 8
+        For Each info In {measureText, If(sectionCut Is Nothing, Nothing, sectionCut.Describe())}
+            If String.IsNullOrEmpty(info) Then Continue For
+            infoTop -= Font.Height + 4
+            Dim box = TextRenderer.MeasureText(g, info, Font)
+            g.FillRectangle(Brushes.White, 6, infoTop - 1, box.Width + 4, box.Height + 2)
+            TextRenderer.DrawText(g, info, Font, New Point(8, infoTop), Color.Crimson)
+        Next
         If meshQuads.Any(Function(quad) pickedBend >= 0 AndAlso quad.BendIndex = pickedBend) Then
             TextRenderer.DrawText(g, "Valitud paine P" & (pickedBend + 1).ToString(), Font, New Point(12, 8), Color.SaddleBrown)
         End If
@@ -239,6 +390,11 @@ Friend Class Bend3DCanvas
         Dim wasClick = dragActive AndAlso e.Button = MouseButtons.Left AndAlso Math.Abs(e.X - pressOrigin.X) <= 3 AndAlso Math.Abs(e.Y - pressOrigin.Y) <= 3
         dragActive = False
         Capture = False
+        If wasClick AndAlso measureBox.Checked AndAlso shownQuads IsNot Nothing Then
+            Dim scale = ViewFit()
+            If scale > 0 Then MeasureClick((e.X - ClientSize.Width / 2.0) / scale, (ClientSize.Height / 2.0 - e.Y) / scale)
+            Return
+        End If
         If wasClick Then
             ' Klõps sildil: mõõdu muutmine / lukustamine (enne detaili enda tabamist, sest silt on detaili peal).
             For boxNumber = labelBoxes.Count - 1 To 0 Step -1
@@ -250,12 +406,10 @@ Friend Class Bend3DCanvas
         End If
         If wasClick AndAlso meshQuads IsNot Nothing AndAlso meshQuads.Count > 0 Then
             ' Sama teisendus mis OnPaint-is.
-            Dim centre As Vec3
-            Dim radius = BendGeometry.Bounds(meshQuads, centre)
-            Dim fit = Math.Min(ClientSize.Width, ClientSize.Height) / (2 * Math.Max(radius, 1)) * 0.9 * viewZoom
-            If fit > 0 Then
+            Dim fit = ViewFit()
+            If fit > 0 AndAlso shownQuads IsNot Nothing Then
                 Dim onBend As Boolean
-                Dim picked = BendGeometry.PickElement(BendGeometry.Project(meshQuads, viewYaw, viewPitch), (e.X - ClientSize.Width / 2.0) / fit, (ClientSize.Height / 2.0 - e.Y) / fit, onBend)
+                Dim picked = BendGeometry.PickElement(BendGeometry.ProjectAround(shownQuads, viewCentre, viewYaw, viewPitch),(e.X - ClientSize.Width / 2.0) / fit, (ClientSize.Height / 2.0 - e.Y) / fit, onBend)
                 If picked >= 0 Then
                     ' Klõps lülitab selle elemendi mõõdusildi ja valib sama rea tabelis.
                     Dim shown = If(onBend, shownBends, shownFlanges)

@@ -142,6 +142,10 @@ Namespace Bending
         Private ReadOnly faceDefs As New List(Of FaceDef)
         Private ReadOnly sampleCache As New Dictionary(Of Integer, List(Of P2))
         Private ReadOnly cornerCuts As New List(Of P2())
+        ' Iga välja lõigatud nurga kohta joonise kontuuri osa, mis nelinurgast eemaldati (sisenemisest väljumiseni); Nothing, kui
+        ' kontuur läbis nelinurka mitu korda.
+        Private ReadOnly cornerOutlines As New List(Of List(Of P2))
+        Private lastRemoved As List(Of P2)
         Private simplifyCorners As Boolean
         ' Painde tsooni ulatuvad avad ja väljalõiked (kevendussälgud), mis jäeti tahkisest välja (ainult SimplifyCorners korral).
         Private ReadOnly skippedCutouts As New List(Of BentSkippedCutout)
@@ -183,9 +187,12 @@ Namespace Bending
                 Dim size = builder.cornerCuts.Select(Function(q) Math.Max(Dist(q(0), q(1)), Dist(q(1), q(2)))).Max()
                 report.Notes.Add("Ristuvate painete nurgad (" & builder.cornerCuts.Count.ToString(CultureInfo.InvariantCulture) & "): 3D mudelis on nurgasälgu all kuni " &
                                  size.ToString("0.#", CultureInfo.CurrentCulture) & " mm ruut välja lõigatud (kahe painde tsoon ei saa kattuda).")
-                For Each q In builder.cornerCuts
+                For index = 0 To builder.cornerCuts.Count - 1
+                    Dim q = builder.cornerCuts(index)
                     Dim cx = q.Average(Function(c) c.X), cy = q.Average(Function(c) c.Y)
-                    report.CornerCuts.Add(New BentCornerCut With {.X = cx, .Y = cy, .Reach = q.Max(Function(c) Dist(c, New P2(cx, cy)))})
+                    Dim corner As New BentCornerCut With {.X = cx, .Y = cy, .Reach = q.Max(Function(c) Dist(c, New P2(cx, cy)))}
+                    If builder.cornerOutlines(index) IsNot Nothing Then corner.Outline.AddRange(builder.cornerOutlines(index).Select(Function(pt) (pt.X, pt.Y)))
+                    report.CornerCuts.Add(corner)
                 Next
             End If
             Return builder.faceDefs.Count
@@ -490,6 +497,7 @@ Namespace Bending
                                                        "lahtilaotust siin ei tehta. Lõika joonise laotuse järgi; paindetabel ja tööriistade kontroll kehtivad.")
                     End If
                     cornerCuts.Add(quad)
+                    cornerOutlines.Add(lastRemoved)
                 Next
             Next
         End Sub
@@ -581,6 +589,7 @@ Namespace Bending
             If first < 0 OrElse Not parts.Any(Function(x) x.Inside) Then Return False
             parts = parts.Skip(first).Concat(parts.Take(first)).ToList()
             Dim result As New List(Of Piece)
+            Dim removedRuns As New List(Of List(Of P2))
             Dim i = 0
             Do While i < parts.Count
                 If Not parts(i).Inside Then
@@ -589,9 +598,18 @@ Namespace Bending
                     Continue Do
                 End If
                 Dim entry = parts(i).Part.StartPoint()
+                Dim removed As New List(Of P2) From {entry}
                 Do While i < parts.Count AndAlso parts(i).Inside
+                    Dim gone = parts(i).Part
+                    If gone.IsArc Then
+                        For k = 1 To 7
+                            removed.Add(gone.PointAt(k / 8))
+                        Next
+                    End If
+                    removed.Add(gone.EndPoint())
                     i += 1
                 Loop
+                removedRuns.Add(removed)
                 Dim leave = parts(i - 1).Part.EndPoint()
                 Dim path = QuadPathClockwise(quad, entry, leave)
                 For k = 0 To path.Count - 2
@@ -600,6 +618,7 @@ Namespace Bending
             Loop
             ring.Clear()
             ring.AddRange(result)
+            lastRemoved = If(removedRuns.Count = 1, removedRuns(0), Nothing)
             Return True
         End Function
 
@@ -868,12 +887,78 @@ Namespace Bending
             If bestMap Is Nothing Then Return 0
             Dim restored = 0
             For Each cut In report.CornerCuts
+                If RestoreVTip(outer, cut, bestMap) OrElse RestoreOutline(outer, cut, bestMap) Then restored += 1
+            Next
+            Return restored
+        End Function
+
+        ' Kevenduskaarega nurk: joonise kontuuri osa (cut.Outline) pannakse töökoja laotuse nurka tagasi. Otspunktid seotakse laotuse
+        ' kontuuri lähimate tippudega (mahaarvamiste võrra kuni 3 mm nihkes) ja kuju sobitatakse nende vahele pöörde ja mõõtkavaga
+        ' (kuni 5° ja 10 %); pindala peab kasvama.
+        Private Shared Function RestoreOutline(outer As FlatLoop, cut As BentCornerCut, map As Func(Of P2, P2)) As Boolean
+            If cut.Outline.Count < 2 Then Return False
+            Dim shape = cut.Outline.Select(Function(o) map(New P2(o.X, o.Y))).ToList()
+            Dim vertices = outer.Vertices
+            Dim n = vertices.Count
+            If n < 4 Then Return False
+            Dim nearestTo = Function(pt As P2) Enumerable.Range(0, n).OrderBy(Function(k) Dist(New P2(vertices(k).X, vertices(k).Y), pt)).First()
+            Dim ie = nearestTo(shape(0)), il = nearestTo(shape(shape.Count - 1))
+            If ie = il Then Return False
+            Dim se = New P2(vertices(ie).X, vertices(ie).Y), sl = New P2(vertices(il).X, vertices(il).Y)
+            If Dist(se, shape(0)) > 3 OrElse Dist(sl, shape(shape.Count - 1)) > 3 Then Return False
+            ' Laotuse kontuuris lühem tee ie → il (päri- või vastassuunas) on välja lõigatud nelinurga serv.
+            Dim forward = (il - ie + n) Mod n, backward = (ie - il + n) Mod n
+            Dim startIndex = ie, count = forward
+            If backward < forward Then
+                startIndex = il : count = backward
+                shape.Reverse()
+                Dim swap = se : se = sl : sl = swap
+            End If
+            If count > 6 Then Return False
+            For k = 0 To count - 1
+                If Math.Abs(vertices((startIndex + k) Mod n).Bulge) > 0.000000001 Then Return False
+            Next
+            Dim e0 = shape(0), l0 = shape(shape.Count - 1)
+            Dim dx = l0.X - e0.X, dy = l0.Y - e0.Y, tx = sl.X - se.X, ty = sl.Y - se.Y
+            Dim len2 = dx * dx + dy * dy
+            If len2 < 0.0001 Then Return False
+            Dim ar = (tx * dx + ty * dy) / len2, ai = (ty * dx - tx * dy) / len2
+            Dim scale = Math.Sqrt(ar * ar + ai * ai)
+            If scale < 0.9 OrElse scale > 1.1 OrElse Math.Abs(Math.Atan2(ai, ar)) > 5 * Math.PI / 180 Then Return False
+            Dim placed = shape.Select(Function(q) New FlatVertex(se.X + ar * (q.X - e0.X) - ai * (q.Y - e0.Y), se.Y + ai * (q.X - e0.X) + ar * (q.Y - e0.Y))).ToList()
+            Dim skip As New HashSet(Of Integer)(Enumerable.Range(0, count + 1).Select(Function(k) (startIndex + k) Mod n))
+            Dim replaced As New List(Of FlatVertex)
+            For k = 0 To n - 1
+                If k = startIndex Then
+                    replaced.AddRange(placed)
+                ElseIf Not skip.Contains(k) Then
+                    replaced.Add(vertices(k))
+                End If
+            Next
+            Dim oldArea = Math.Abs(outer.SignedArea())
+            Dim saved = vertices.ToList()
+            vertices.Clear()
+            vertices.AddRange(replaced)
+            If Math.Abs(outer.SignedArea()) <= oldArea Then
+                vertices.Clear()
+                vertices.AddRange(saved)
+                Return False
+            End If
+            Return True
+        End Function
+
+        Private Shared Function RestoreVTip(outer As FlatLoop, cut As BentCornerCut, bestMap As Func(Of P2, P2)) As Boolean
+
+
                 Dim c = bestMap(New P2(cut.X, cut.Y))
                 Dim reach = cut.Reach + 2
                 Dim vertices = outer.Vertices
                 Dim n = vertices.Count
                 Dim near = Enumerable.Range(0, n).Select(Function(k) Dist(New P2(vertices(k).X, vertices(k).Y), c) <= reach).ToArray()
-                If near.All(Function(x) x) OrElse Not near.Any(Function(x) x) Then Continue For
+                If near.All(Function(x) x) OrElse Not near.Any(Function(x) x) Then
+
+                    Return False
+                End If
                 ' Järjestikuste lähedaste tippude jada (ümber lõpu); kui neid on mitu, siis keskmele lähim.
                 Dim runs As New List(Of List(Of Integer))
                 Dim startIndex = Array.FindIndex(near, Function(x) Not x)
@@ -888,18 +973,30 @@ Namespace Bending
                     End If
                 Next
                 Dim run = runs.OrderBy(Function(r) r.Min(Function(k) Dist(New P2(vertices(k).X, vertices(k).Y), c))).First()
-                If run.Count < 2 Then Continue For
+                If run.Count < 2 Then
+
+                    Return False
+                End If
                 Dim before = (run(0) - 1 + n) Mod n, last = run(run.Count - 1), after = (last + 1) Mod n
                 ' Sälgu küljed: sirge enne jada (before → run(0)) ja pärast jada (last → after).
-                If Math.Abs(vertices(before).Bulge) > 0.000000001 OrElse Math.Abs(vertices(last).Bulge) > 0.000000001 Then Continue For
+                If Math.Abs(vertices(before).Bulge) > 0.000000001 OrElse Math.Abs(vertices(last).Bulge) > 0.000000001 Then
+
+                    Return False
+                End If
                 Dim a0 = New P2(vertices(before).X, vertices(before).Y), a1 = New P2(vertices(run(0)).X, vertices(run(0)).Y)
                 Dim b0 = New P2(vertices(last).X, vertices(last).Y), b1 = New P2(vertices(after).X, vertices(after).Y)
                 Dim ux = a1.X - a0.X, uy = a1.Y - a0.Y, vx = b1.X - b0.X, vy = b1.Y - b0.Y
                 Dim den = ux * vy - uy * vx
-                If Math.Abs(den) < 0.000001 * Math.Sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy)) Then Continue For
+                If Math.Abs(den) < 0.000001 * Math.Sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy)) Then
+
+                    Return False
+                End If
                 Dim ta = ((b0.X - a0.X) * vy - (b0.Y - a0.Y) * vx) / den
                 Dim tip = New P2(a0.X + ux * ta, a0.Y + uy * ta)
-                If ta <= 0 OrElse Dist(tip, c) > reach Then Continue For
+                If ta <= 0 OrElse Dist(tip, c) > reach Then
+
+                    Return False
+                End If
                 ' Uus kontuur: jada asemel üks tipp; pindala peab kasvama (sälgu all olev ruut täitub).
                 Dim oldArea = Math.Abs(outer.SignedArea())
                 Dim replaced As New List(Of FlatVertex)
@@ -916,11 +1013,11 @@ Namespace Bending
                 If Math.Abs(outer.SignedArea()) <= oldArea Then
                     vertices.Clear()
                     vertices.AddRange(saved)
-                    Continue For
+                    Return False
                 End If
-                restored += 1
-            Next
-            Return restored
+                Return True
+
+
         End Function
 
         ' ---------- tükeldamine ja silmused ----------
@@ -1674,5 +1771,8 @@ NextHole:
         Public Property X As Double
         Public Property Y As Double
         Public Property Reach As Double
+        ''' <summary>Joonise kontuuri osa, mis nurgast välja lõigati (punktid sisenemisest väljumiseni, kaared sirglõikudena); tühi, kui teada ei ole.
+        ''' Kui sälk ei ole V-kujuline (kevenduskaar), pannakse see kuju töökoja lahtilaotusse tagasi.</summary>
+        Public ReadOnly Property Outline As New List(Of (X As Double, Y As Double))
     End Class
 End Namespace

@@ -1,0 +1,73 @@
+﻿Imports System.IO
+Imports DxfSorter.Bending
+Imports netDxf
+Imports netDxf.Entities
+
+''' <summary>Joonisleht, kus lahtilaotuse vaate paindejoonel UP/DOWN märget ei ole (kasutaja 18.12.2026): vaate juures silt
+''' "unfolded position", paindejoon servast servani (T-ühendus), kontuuris 0,08 vahe, nurk painutatud detaili külgvaatest
+''' (lehe kaks serva paksuse kaugusel murduvad 40°), paksus tükireast "PL.4x60x200". Sünteetiline; kliendi joonist repos ei ole.
+''' Sama fail ei tohi minna lahtilaotuse failiks (FlatBlank): suurim suletud kontuur on külgvaade ja ülejäänud jooned on väljas.</summary>
+Friend Module PlainBendLineRegression
+    Public Sub Run()
+        Dim folder = Path.Combine(Path.GetTempPath(), "PlainBend-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(folder)
+        Try
+            Dim sample = Path.Combine(folder, "nuga.dxf")
+            Sheet().Save(sample)
+            Try
+                FlatBlank.Load(sample)
+                Throw New Exception("Joonisleht ei tohi minna lahtilaotuse failiks.")
+            Catch ex As InvalidDataException When ex.Message.Contains("joonisleht")
+            End Try
+            Dim read = DrawingSheetBends.Read(sample)
+            If read.Blank Is Nothing OrElse read.Marks.Count <> 1 Then Throw New Exception("Märgeteta paindejoont ei leitud: " & String.Join(" / ", read.Notes))
+            Dim mark = read.Marks(0)
+            If Math.Abs(mark.Angle - 40) > 0.11 OrElse Not Double.IsNaN(mark.Radius) OrElse Math.Abs(mark.Length - 60) > 0.05 Then
+                Throw New Exception("Paine 40°, raadiuseta, pikkus 60; saadi " & mark.Angle & "° R" & mark.Radius & " L" & mark.Length)
+            End If
+            If Math.Abs(mark.X1 - 420) > 0.05 OrElse Math.Abs(mark.X2 - 420) > 0.05 Then Throw New Exception("Paindejoon x = 420, saadi " & mark.X1)
+            If Math.Abs(read.Blank.BoxLength - 200) > 0.1 OrElse Math.Abs(read.Blank.BoxWidth - 60) > 0.1 OrElse read.Blank.Holes.Count <> 1 Then
+                Throw New Exception("Laotus 200 × 60 ühe avaga, saadi " & read.Blank.Describe())
+            End If
+            If Math.Abs(read.Facts.Thickness - 4) > 0.001 Then Throw New Exception("Paksus 4 tükireast PL.4x60x200, saadi " & read.Facts.Thickness)
+            Dim stepFile = Path.Combine(folder, "nuga.step")
+            If BentSolidStep.Write(stepFile, "nuga", read.Blank.Contour, read.Blank.Holes, read.Marks, 4, Nothing, read.Blank.Cutouts) <= 0 Then
+                Throw New Exception("Painutatud tahkis peab tekkima.")
+            End If
+            Console.WriteLine("PASS: märgeteta paindejoon joonislehel: lahtilaotuse vaade sildi järgi (0,08 vahega kontuur), nurk 40° külgvaatest, paksus tükireast; joonisleht ei lähe lahtilaotuse failiks.")
+        Finally
+            Try
+                Directory.Delete(folder, True)
+            Catch ex As IOException
+            End Try
+        End Try
+    End Sub
+
+    Private Function Sheet() As DxfDocument
+        Dim document As New DxfDocument()
+        Dim line = Sub(x1 As Double, y1 As Double, x2 As Double, y2 As Double) document.Entities.Add(New Line(New Vector2(x1, y1), New Vector2(x2, y2)))
+        ' Lahtilaotuse vaade 200 × 60, vasakus alumises nurgas 0,08 vahe, paindejoon x = 420, ava Ø10.
+        line(300.08, 100, 500, 100) : line(500, 100, 500, 160) : line(500, 160, 300, 160) : line(300, 160, 300, 100)
+        line(420, 100, 420, 160)
+        document.Entities.Add(New Circle(New Vector2(340, 130), 5))
+        document.Entities.Add(New Text("Detail in unfolded position", New Vector2(350, 80), 3.5))
+        ' Külgvaade: t 4, sirge osa 120, siis 40° üles 80; mõlemad servad murduvad samas kohas (teravnurk).
+        Dim c = Math.Cos(40 * Math.PI / 180), s = Math.Sin(40 * Math.PI / 180)
+        Dim u = 4 * (1 - c) / s
+        Dim kx = 120 - 4 * s + u * c
+        Dim ex = 120 + 80 * c, ey = 300 + 80 * s
+        line(0, 300, 120, 300) : line(120, 300, ex, ey)
+        line(0, 304, kx, 304) : line(kx, 304, ex - 4 * s, ey + 4 * c)
+        line(0, 300, 0, 304) : line(ex, ey, ex - 4 * s, ey + 4 * c)
+        ' Nurgatempel: ruudustik ja tükirida.
+        For i = 0 To 9
+            line(600, i * 6, 800, i * 6)
+        Next
+        For i = 0 To 11
+            line(600 + i * 18, 0, 600 + i * 18, 54)
+        Next
+        document.Entities.Add(New Text("PL.4x60x200", New Vector2(610, 2), 2.5))
+        document.Entities.Add(New Text("S355J2", New Vector2(700, 2), 2.5))
+        Return document
+    End Function
+End Module

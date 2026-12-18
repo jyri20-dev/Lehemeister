@@ -1,4 +1,4 @@
-Imports System.Globalization
+﻿Imports System.Globalization
 Imports System.IO
 Imports System.Text.RegularExpressions
 Imports netDxf
@@ -106,7 +106,8 @@ Namespace Bending
                              notes.Count.ToString(CultureInfo.InvariantCulture) & " paindemärget (" & String.Join("; ", notes.Select(Function(n) n.Text)) & ").")
             If notes.Count = 0 Then
                 result.Notes.Add("Joonise tekstides ei ole märkeid kujul DOWN/UP 89° R 12.")
-                Return If(FromMeasuredView(fileName, document, result), If(FromViews(fileName, document, result), result))
+                Return If(FromMeasuredView(fileName, document, result), If(FromViews(fileName, document, result),
+                          If(FromPlainBendLines(fileName, document, result), result)))
             End If
 
             ' Paindejooned: katkendjoonega sirged (CAD võib need anda kriipsudena, need liidetakse) või pidevjoonega sirged
@@ -265,6 +266,326 @@ Namespace Bending
             result.Marks.AddRange(built.Marks)
             result.Notes.AddRange(built.Notes)
             Return result
+        End Function
+
+        ' ---- Märgeteta paindejoon + teravnurgaga külgvaade (kasutaja 18.12.2026, AutoCAD Mechanicu joonis "Knife in unfolded position") ----
+
+        Private Shared ReadOnly FlatHint As New Regex("(unfold|flat\s*pattern|lahtilaotus|pinnalaotus|abwicklung|abgewickelt|utbrett|utfold|levitys|developed|avattu)",
+                                                      RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+
+        Private Class Strip
+            Public A As DrawSegment
+            Public B As DrawSegment
+            Public Gap As Double
+        End Class
+
+        Private Class Kink
+            Public Angle As Double
+            Public X As Double
+            Public Y As Double
+            Public X2 As Double
+            Public Y2 As Double
+            Public P As Strip
+            Public FarP As Vector2
+            Public FarQ As Vector2
+            Public Turn As Integer
+        End Class
+
+        ''' <summary>Lahtilaotuse vaade, mille paindejoonel UP/DOWN märget ei ole (vaate juures silt "unfolded", "lahtilaotus" …), ja
+        ''' painutatud detaili külgvaade, kus paine on joonistatud teravnurgana: lehe kaks paralleelset serva paksuse kaugusel murduvad
+        ''' samas kohas. Nurk tuleb külgvaatest, suund on suhteline (esimene üles), raadiust joonisel ei ole (tööriistade järgi).
+        ''' Lõikab välja jooned, mis algavad kontuuri teravast nurgast (faas, lõikeserv). Nothing, kui midagi ei leitud (põhjus Notes-is).</summary>
+        Private Shared Function FromPlainBendLines(fileName As String, document As DxfDocument, previous As DrawingSheetBends) As DrawingSheetBends
+            Dim facts = If(previous.Facts, DrawingFacts.FromText(""))
+            ' Sama lugeja mis Laserile: plokid lahti, telje- ja kriipsjooned eraldi, tekstid ja mõõdud asukohaga.
+            Dim sheet As Laser.LaserSheet
+            Try
+                sheet = Laser.LaserReader.Read(fileName).FirstOrDefault()
+            Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is NotSupportedException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException
+                previous.Notes.Add("Märgeteta paindejoon: joonist ei saanud lugeda (" & ex.Message & ").")
+                Return Nothing
+            End Try
+            If sheet Is Nothing Then Return Nothing
+            Dim hints = sheet.Texts.Where(Function(t) FlatHint.IsMatch(If(t.Text, ""))).ToList()
+            If hints.Count = 0 Then
+                previous.Notes.Add("Märgeteta paindejoon: joonisel ei ole lahtilaotuse silti (unfolded, flat pattern, lahtilaotus …).")
+                Return Nothing
+            End If
+
+            ' Vaade: sildile lähim suletud kontuur, mille sees on vähemalt üks servast servani ulatuv sirge. Silti ennast see ei ümbritse
+            ' (raam ja nurgatempel ümbritsevad). Joonis ei ole lõikefail: kontuuris võib olla väike vahe, seepärast ka 0,2 täpsusega.
+            Dim straight = sheet.Curves.Concat(sheet.AuxLines).Where(Function(c) c.Kind = Laser.LaserCurveKind.Line AndAlso c.Length() > 1).ToList()
+            Dim view As Laser.LaserLoop = Nothing
+            Dim loops As List(Of Laser.LaserLoop) = Nothing
+            Dim bendLines As New List(Of Laser.LaserCurve)
+            Dim joinTolerance = 0.05
+            Dim bestDistance = Double.MaxValue
+            For Each tolerance In {0.05, 0.2}
+                Dim reach = Math.Max(0.3, 3 * tolerance)
+                Dim built = Laser.LaserLoops.Build(sheet.Curves, tolerance)
+                For Each item In built
+                    Dim candidate = item
+                    If candidate.IsCircle OrElse candidate.Curves.Count < 3 Then Continue For
+                    Dim size = Math.Max(candidate.Width, candidate.Height)
+                    If size < 5 OrElse hints.Any(Function(h) candidate.ContainsPoint(h.X, h.Y)) Then Continue For
+                    Dim distance = hints.Min(Function(h) Math.Sqrt(Math.Max(0, Math.Max(candidate.MinX - h.X, h.X - candidate.MaxX)) ^ 2 +
+                                                                   Math.Max(0, Math.Max(candidate.MinY - h.Y, h.Y - candidate.MaxY)) ^ 2))
+                    If distance > size OrElse distance >= bestDistance Then Continue For
+                    Dim spanning = straight.Where(Function(line) SpansLoop(line, candidate, reach)).ToList()
+                    If spanning.Count = 0 Then Continue For
+                    view = candidate
+                    loops = built
+                    bendLines = spanning
+                    bestDistance = distance
+                    joinTolerance = tolerance
+                Next
+            Next
+            If view Is Nothing Then
+                previous.Notes.Add("Märgeteta paindejoon: lahtilaotuse sildi juures ei leitud suletud kontuuri, mille sees oleks servast servani joon.")
+                Return Nothing
+            End If
+            Dim polygon = view.Points.Select(Function(p) New Vector2(p.X, p.Y)).ToList()
+            ' Joon kontuuri teravast nurgast (lõikeserva faas, tipp) ei ole paindejoon.
+            Dim corners = bendLines.Where(Function(line) EndsAtCorner(line, polygon, Math.Max(0.3, 3 * joinTolerance))).ToList()
+            If corners.Count > 0 Then
+                bendLines = bendLines.Except(corners).ToList()
+                previous.Notes.Add("Lahtilaotuse vaates " & corners.Count.ToString(CultureInfo.InvariantCulture) & " joon(t) algab kontuuri nurgast (faas/serv): ei ole paindejoon.")
+            End If
+            If bendLines.Count = 0 Then
+                previous.Notes.Add("Märgeteta paindejoon: lahtilaotuse vaates ei ole servast servani paindejoont.")
+                Return Nothing
+            End If
+
+            ' Mõõtkava: joonise mõõdud (DIMENSION) otsustavad; lehe silt (1:2) võib käia ainult raami kohta.
+            Dim length As Double, width As Double, rectAngle As Double
+            FlatBlank.MinimalRectangle(polygon, length, width, rectAngle)
+            Dim notesList As New List(Of String)
+            Dim s = DimensionScale(sheet.Dimensions)
+            If Double.IsNaN(s) Then
+                Dim checkedScale As Boolean
+                s = ChooseScale(facts, length, notesList, checkedScale)
+            ElseIf Double.IsFinite(facts.DrawingScale) AndAlso facts.DrawingScale > 0 AndAlso Math.Abs(facts.DrawingScale - s) > 0.0001 Then
+                notesList.Add("Lehe mõõtkava on 1:" & Fmt(facts.DrawingScale) & ", aga joonise mõõdud näitavad 1:" & Fmt(s) & ": kasutan mõõte.")
+            End If
+
+            ' Nurk külgvaatest: lehe servad paksuse kaugusel (paksus joonise tekstist, nt PL.8x129x307).
+            If Not (Double.IsFinite(facts.Thickness) AndAlso facts.Thickness > 0) Then
+                previous.Notes.Add("Märgeteta paindejoon: joonisel ei ole paksust (PL 8x… või t=8), külgvaadet ei saa otsida.")
+                Return Nothing
+            End If
+            Dim gap = facts.Thickness / s
+            Dim outsideLines = MergeCollinear(sheet.Curves.Where(Function(c) c.Kind = Laser.LaserCurveKind.Line AndAlso
+                                                                 Not view.ContainsPoint((c.X1 + c.X2) / 2, (c.Y1 + c.Y2) / 2)).
+                                              Select(Function(c) DrawSegment.Line(c.X1, c.Y1, c.X2, c.Y2)).ToList(), joinTolerance)
+            Dim profiles = EdgeProfiles(outsideLines, 0.85 * gap, 1.15 * gap, Math.Max(joinTolerance, 0.02 * gap))
+            Dim profile = profiles.FirstOrDefault(Function(p) p.Count = bendLines.Count)
+            If profile Is Nothing Then
+                previous.Notes.Add("Märgeteta paindejoon: lahtilaotuses " & bendLines.Count.ToString(CultureInfo.InvariantCulture) & " paindejoont, külgvaates (lehe servad " &
+                                   Fmt(facts.Thickness) & " mm vahega) leiti murdekohti: " &
+                                   If(profiles.Count = 0, "0", String.Join(" / ", profiles.Select(Function(p) p.Count.ToString(CultureInfo.InvariantCulture)))) & ".")
+                Return Nothing
+            End If
+
+            Dim result As New DrawingSheetBends With {.SourceFile = fileName, .Scale = s, .Facts = facts}
+            result.Notes.AddRange(previous.Notes)
+            result.Notes.AddRange(notesList)
+            If joinTolerance > 0.05 Then result.Notes.Add("Lahtilaotuse vaate kontuuris oli kuni " & Fmt(joinTolerance) & " ühiku vahe: suletud lähima otspunktiga.")
+            Laser.LaserLoops.Nest(loops)
+            Dim holes As New List(Of FlatBlank.Hole)
+            Dim cutouts As New List(Of List(Of DrawSegment))
+            For Each child In view.Children
+                If child.IsCircle Then
+                    holes.Add(New FlatBlank.Hole With {.X = child.Curves(0).CX * s, .Y = child.Curves(0).CY * s, .Diameter = 2 * child.Curves(0).Radius * s})
+                Else
+                    cutouts.Add(Simplify(child.Curves.Select(Function(c) ToSegment(c, s)).ToList()))
+                End If
+            Next
+            result.Blank = FlatBlank.FromChain(Simplify(view.Curves.Select(Function(c) ToSegment(c, s)).ToList()), holes, cutouts.Count, document, cutouts)
+
+            ' Paindejooned laotuse pikkuse suunas järjekorda, külgvaate murdekohad profiili järjekorras.
+            Dim ax = Math.Cos(rectAngle), ay = Math.Sin(rectAngle)
+            Dim ordered = bendLines.OrderBy(Function(line) ((line.X1 + line.X2) / 2) * ax + ((line.Y1 + line.Y2) / 2) * ay).ToList()
+            Dim firstTurn = profile(0).Turn
+            For i = 0 To ordered.Count - 1
+                Dim bendLine = ordered(i)
+                ' Siseraadius: külgvaate murdekoha juures olev väikseim kaar (kui paine on joonistatud ümaralt).
+                Dim kinkNow = profile(i)
+                Dim arcRadii = sheet.Curves.Where(Function(c) c.Kind = Laser.LaserCurveKind.Arc AndAlso c.Radius <= 5 * gap AndAlso
+                    (Math.Sqrt((c.PointAt(0.5).X - kinkNow.X) ^ 2 + (c.PointAt(0.5).Y - kinkNow.Y) ^ 2) <= 2 * gap OrElse
+                     Math.Sqrt((c.PointAt(0.5).X - kinkNow.X2) ^ 2 + (c.PointAt(0.5).Y - kinkNow.Y2) ^ 2) <= 2 * gap)).Select(Function(c) c.Radius).ToList()
+                Dim mark As New DrawingBendMark With {.X1 = bendLine.X1 * s, .Y1 = bendLine.Y1 * s, .X2 = bendLine.X2 * s, .Y2 = bendLine.Y2 * s,
+                                                      .Angle = Math.Round(profile(i).Angle, 1), .Up = profile(i).Turn = firstTurn,
+                                                      .Radius = If(arcRadii.Count > 0, Math.Round(arcRadii.Min() * s, 2), Double.NaN),
+                                                      .Length = Math.Sqrt((bendLine.X2 - bendLine.X1) ^ 2 + (bendLine.Y2 - bendLine.Y1) ^ 2) * s}
+                DrawingBendCheck.ClipToContour(mark, result.Blank.Contour, ownStretch:=True)
+                result.Marks.Add(mark)
+            Next
+            result.Notes.Add("Märgeteta paindejoon(ed) lahtilaotuse vaates (" & Fmt(length * s) & " × " & Fmt(width * s) & " mm), nurk külgvaatest: " &
+                             String.Join(", ", result.Marks.Select(Function(m) Fmt(m.Angle) & "°")) & ". Suund joonisel puudub: kontrolli 3D-st (esimene paine üles). " &
+                             If(result.Marks.Any(Function(m) Double.IsNaN(m.Radius)), "Siseraadiust joonisel ei ole: tuleb tööriistadest.", "Siseraadius külgvaate kaarest.") &
+                             If(ordered.Count > 1 AndAlso profile.Select(Function(k) Math.Round(k.Angle)).Distinct().Count() > 1, " Painete järjekord on eeldatud – kontrolli nurgad.", ""))
+            Return result
+        End Function
+
+        ''' <summary>Sirge on vaate sees ja ulatub servast servani (mõlemad otsad kontuuril), aga ei ole ise kontuuri serv.</summary>
+        Private Shared Function SpansLoop(line As Laser.LaserCurve, target As Laser.LaserLoop, reach As Double) As Boolean
+            Dim mx = (line.X1 + line.X2) / 2, my = (line.Y1 + line.Y2) / 2
+            If Not target.ContainsPoint(mx, my) Then Return False
+            If target.Curves.Min(Function(c) Laser.LaserLoop.CurveDistance(c, line.X1, line.Y1)) > reach Then Return False
+            If target.Curves.Min(Function(c) Laser.LaserLoop.CurveDistance(c, line.X2, line.Y2)) > reach Then Return False
+            Return target.Curves.Min(Function(c) Laser.LaserLoop.CurveDistance(c, mx, my)) > reach
+        End Function
+
+        ''' <summary>Joone ots on kontuuri tipus, kus kontuur pöörab üle 25° (nurk, mitte sile kaar või sirge jätk).</summary>
+        Private Shared Function EndsAtCorner(line As Laser.LaserCurve, polygon As List(Of Vector2), tolerance As Double) As Boolean
+            Dim points = polygon.ToList()
+            If points.Count > 3 AndAlso Math.Abs(points(0).X - points(points.Count - 1).X) < 0.000001 AndAlso Math.Abs(points(0).Y - points(points.Count - 1).Y) < 0.000001 Then points.RemoveAt(points.Count - 1)
+            Dim n = points.Count
+            For i = 0 To n - 1
+                Dim p = points(i)
+                Dim nearest = Math.Min(Math.Sqrt((p.X - line.X1) ^ 2 + (p.Y - line.Y1) ^ 2), Math.Sqrt((p.X - line.X2) ^ 2 + (p.Y - line.Y2) ^ 2))
+                If nearest > tolerance Then Continue For
+                Dim before = points((i - 1 + n) Mod n), after = points((i + 1) Mod n)
+                Dim ax = p.X - before.X, ay = p.Y - before.Y, bx = after.X - p.X, by = after.Y - p.Y
+                Dim la = Math.Sqrt(ax * ax + ay * ay), lb = Math.Sqrt(bx * bx + by * by)
+                If la < 0.000001 OrElse lb < 0.000001 Then Continue For
+                If (ax * bx + ay * by) / (la * lb) < Math.Cos(25 * Math.PI / 180) Then Return True
+            Next
+            Return False
+        End Function
+
+        ''' <summary>Joonise mõõtkava mõõtudest (mm joonise ühiku kohta): väärtus, millega klapib vähemalt kaks mõõtu. NaN, kui ei leitud.</summary>
+        Private Shared Function DimensionScale(dimensions As IEnumerable(Of Laser.LaserDimension)) As Double
+            Dim ratios = dimensions.Where(Function(d) d.Ratio.HasValue AndAlso d.Ratio.Value > 0).Select(Function(d) d.Ratio.Value).ToList()
+            Dim best = Double.NaN, bestCount = 0
+            For Each r In ratios
+                Dim count = ratios.Where(Function(o) Math.Abs(o - r) <= 0.01 * r).Count()
+                If count > bestCount Then best = r : bestCount = count
+            Next
+            If bestCount < 2 Then Return Double.NaN
+            For Each standard In {1.0, 2.0, 2.5, 3.0, 4.0, 5.0, 10.0, 20.0, 0.5, 0.2, 0.1}
+                If Math.Abs(best - standard) <= 0.01 * standard Then Return standard
+            Next
+            Return best
+        End Function
+
+        ''' <summary>Teravnurgaga külgvaated: sirged paarideks (paralleelsed, vahe gapLo…gapHi, kattuvad), paarid ahelaks, kus mõlemad servad
+        ''' murduvad samas kohas. Iga ahel = murdekohad profiili järjekorras.</summary>
+        Private Shared Function EdgeProfiles(lines As List(Of DrawSegment), gapLo As Double, gapHi As Double, tolerance As Double) As List(Of List(Of Kink))
+            Dim found As New List(Of Strip)
+            For i = 0 To lines.Count - 1
+                Dim a = lines(i)
+                Dim la = Math.Sqrt((a.X2 - a.X1) ^ 2 + (a.Y2 - a.Y1) ^ 2)
+                If la < gapLo Then Continue For
+                Dim ux = (a.X2 - a.X1) / la, uy = (a.Y2 - a.Y1) / la
+                For j = i + 1 To lines.Count - 1
+                    Dim b = lines(j)
+                    Dim lb = Math.Sqrt((b.X2 - b.X1) ^ 2 + (b.Y2 - b.Y1) ^ 2)
+                    If lb < gapLo Then Continue For
+                    Dim vx = (b.X2 - b.X1) / lb, vy = (b.Y2 - b.Y1) / lb
+                    If Math.Abs(ux * vy - uy * vx) > 0.01 Then Continue For
+                    Dim p = Project(a, ux, uy, b.X1, b.Y1), q = Project(a, ux, uy, b.X2, b.Y2)
+                    If Math.Abs(p.Across - q.Across) > 0.02 * gapHi + tolerance Then Continue For
+                    Dim between = Math.Abs(p.Across + q.Across) / 2
+                    If between < gapLo OrElse between > gapHi Then Continue For
+                    Dim lo = Math.Max(0, Math.Min(p.Along, q.Along)), hi = Math.Min(la, Math.Max(p.Along, q.Along))
+                    If hi - lo < 0.5 * Math.Min(la, lb) Then Continue For
+                    found.Add(New Strip With {.A = a, .B = b, .Gap = between})
+                Next
+            Next
+            Dim links As New Dictionary(Of Strip, List(Of (Other As Strip, Bend As Kink)))
+            For Each item In found
+                links(item) = New List(Of (Other As Strip, Bend As Kink))
+            Next
+            For i = 0 To found.Count - 1
+                For j = i + 1 To found.Count - 1
+                    Dim bend = Joint(found(i), found(j), 3 * gapHi)
+                    If bend Is Nothing Then Continue For
+                    links(found(i)).Add((found(j), bend))
+                    links(found(j)).Add((found(i), bend))
+                Next
+            Next
+            Dim result As New List(Of List(Of Kink))
+            Dim seen As New HashSet(Of Strip)
+            For Each start In found
+                If seen.Contains(start) OrElse links(start).Count <> 1 Then Continue For
+                Dim chain As New List(Of Kink)
+                Dim currentStrip = start
+                Dim cameFrom As Strip = Nothing
+                seen.Add(currentStrip)
+                Dim ok = True
+                Do
+                    Dim here = currentStrip, back = cameFrom
+                    Dim onward = links(here).Where(Function(l) l.Other IsNot back).ToList()
+                    If onward.Count = 0 Then Exit Do
+                    If onward.Count > 1 Then
+                        ok = False
+                        Exit Do
+                    End If
+                    Dim bend = onward(0).Bend
+                    ' Pöörde märk käigu suunas: sama märk = sama suund (U), vastupidine = Z.
+                    Dim v As New Vector2(bend.X, bend.Y)
+                    Dim inX As Double, inY As Double, outX As Double, outY As Double
+                    If bend.P Is here Then
+                        inX = v.X - bend.FarP.X : inY = v.Y - bend.FarP.Y : outX = bend.FarQ.X - v.X : outY = bend.FarQ.Y - v.Y
+                    Else
+                        inX = v.X - bend.FarQ.X : inY = v.Y - bend.FarQ.Y : outX = bend.FarP.X - v.X : outY = bend.FarP.Y - v.Y
+                    End If
+                    bend.Turn = Math.Sign(inX * outY - inY * outX)
+                    chain.Add(bend)
+                    cameFrom = here
+                    currentStrip = onward(0).Other
+                    If seen.Contains(currentStrip) Then
+                        ok = False
+                        Exit Do
+                    End If
+                    seen.Add(currentStrip)
+                Loop
+                If ok AndAlso chain.Count > 0 Then result.Add(chain)
+            Next
+            Return result
+        End Function
+
+        ''' <summary>Kaks lehe lõiku murduvad samas kohas: mõlema serva jooned kohtuvad otspunktis. Kink = kõrvalekalle sirgest (0…180°).</summary>
+        Private Shared Function Joint(p As Strip, q As Strip, reach As Double) As Kink
+            If Math.Abs(p.Gap - q.Gap) > 0.1 * Math.Max(p.Gap, q.Gap) Then Return Nothing
+            Dim lp = Math.Sqrt((p.A.X2 - p.A.X1) ^ 2 + (p.A.Y2 - p.A.Y1) ^ 2), lq = Math.Sqrt((q.A.X2 - q.A.X1) ^ 2 + (q.A.Y2 - q.A.Y1) ^ 2)
+            Dim cross = ((p.A.X2 - p.A.X1) * (q.A.Y2 - q.A.Y1) - (p.A.Y2 - p.A.Y1) * (q.A.X2 - q.A.X1)) / (lp * lq)
+            If Math.Abs(cross) < 0.017 Then Return Nothing
+            Dim pairs = {(p.A, q.A, p.B, q.B), (p.A, q.B, p.B, q.A)}
+            For Each pair In pairs
+                Dim v1 = Corner(pair.Item1, pair.Item2, reach), v2 = Corner(pair.Item3, pair.Item4, reach)
+                If Not v1.HasValue OrElse Not v2.HasValue Then Continue For
+                Dim farP = FarEnd(pair.Item1, v1.Value), farQ = FarEnd(pair.Item2, v1.Value)
+                Dim d1x = farP.X - v1.Value.X, d1y = farP.Y - v1.Value.Y, d2x = farQ.X - v1.Value.X, d2y = farQ.Y - v1.Value.Y
+                Dim cosine = (d1x * d2x + d1y * d2y) / (Math.Sqrt(d1x * d1x + d1y * d1y) * Math.Sqrt(d2x * d2x + d2y * d2y))
+                Dim interior = Math.Acos(Math.Max(-1, Math.Min(1, cosine))) * 180 / Math.PI
+                Return New Kink With {.Angle = 180 - interior, .X = v1.Value.X, .Y = v1.Value.Y, .X2 = v2.Value.X, .Y2 = v2.Value.Y, .P = p, .FarP = farP, .FarQ = farQ}
+            Next
+            Return Nothing
+        End Function
+
+        ' Kahe servajoone murdepunkt: pikenduste lõikepunkt, kui kummagi joone lähem ots on sellest kuni reach kaugusel
+        ' (teravnurk = otsad koos; ümardatud nurk = vahel väike kaar).
+        Private Shared Function Corner(a As DrawSegment, b As DrawSegment, reach As Double) As Vector2?
+            Dim adx = a.X2 - a.X1, ady = a.Y2 - a.Y1, bdx = b.X2 - b.X1, bdy = b.Y2 - b.Y1
+            Dim det = adx * bdy - ady * bdx
+            If Math.Abs(det) < 0.000000001 Then Return Nothing
+            Dim u = ((b.X1 - a.X1) * bdy - (b.Y1 - a.Y1) * bdx) / det
+            Dim x = a.X1 + u * adx, y = a.Y1 + u * ady
+            Dim nearA = Math.Min(Math.Sqrt((a.X1 - x) ^ 2 + (a.Y1 - y) ^ 2), Math.Sqrt((a.X2 - x) ^ 2 + (a.Y2 - y) ^ 2))
+            Dim nearB = Math.Min(Math.Sqrt((b.X1 - x) ^ 2 + (b.Y1 - y) ^ 2), Math.Sqrt((b.X2 - x) ^ 2 + (b.Y2 - y) ^ 2))
+            If nearA > reach OrElse nearB > reach Then Return Nothing
+            ' Lõikepunkt peab olema joonte otste juures, mitte joone keskel (ristuvad jooned ei ole murdekoht).
+            Dim la = Math.Sqrt(adx * adx + ady * ady), lb = Math.Sqrt(bdx * bdx + bdy * bdy)
+            Dim alongA = u * la, alongB = ((x - b.X1) * bdx + (y - b.Y1) * bdy) / lb
+            If (alongA > reach AndAlso alongA < la - reach) OrElse (alongB > reach AndAlso alongB < lb - reach) Then Return Nothing
+            Return New Vector2(x, y)
+        End Function
+
+        Private Shared Function FarEnd(line As DrawSegment, vertex As Vector2) As Vector2
+            Dim d1 = (line.X1 - vertex.X) ^ 2 + (line.Y1 - vertex.Y) ^ 2, d2 = (line.X2 - vertex.X) ^ 2 + (line.Y2 - vertex.Y) ^ 2
+            Return If(d1 > d2, New Vector2(line.X1, line.Y1), New Vector2(line.X2, line.Y2))
         End Function
 
         ''' <summary>Ava märge „THRU ALL“ (läbi kõigi) joonise tekstis või mõõtudes: külgvaate ava läbib mõlemat äärikut.</summary>

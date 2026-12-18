@@ -156,6 +156,18 @@ Namespace Bending
                 Throw New InvalidDataException("See on joonisleht (" & sheet & "): väliskontuur on paberi raam, mitte detaili kontuur. " &
                     "Lahtilaotuse lugemiseks ava laotuse DXF (CAD-i lehtmetalli laotuse eksport) või vali joonisel külgvaade.")
             End If
+            ' Joonisleht, mille raam on plokis (raami siin ei nähta): suurim suletud kontuur on siis nurgatempli lahter või üks vaade ja
+            ' suurem osa joontest jääb sellest välja (kasutaja 18.12.2026: nurgatempli lahter 365,72 × 23,99 loeti lahtilaotuseks).
+            ' Lahtilaotuse ekspordis on kõik jooned kontuuril või selle sees.
+            Dim loMinX = points2.Min(Function(p) p.X), loMaxX = points2.Max(Function(p) p.X), loMinY = points2.Min(Function(p) p.Y), loMaxY = points2.Max(Function(p) p.Y)
+            Dim margin = 0.01 * Math.Max(loMaxX - loMinX, loMaxY - loMinY) + 0.05
+            Dim outside = segments.Where(Function(s) (s.X1 + s.X2) / 2 < loMinX - margin OrElse (s.X1 + s.X2) / 2 > loMaxX + margin OrElse
+                                                     (s.Y1 + s.Y2) / 2 < loMinY - margin OrElse (s.Y1 + s.Y2) / 2 > loMaxY + margin).Count()
+            If outside >= 20 AndAlso outside > 0.3 * segments.Count Then
+                Throw New InvalidDataException("See on joonisleht, mitte lahtilaotuse fail: suurima suletud kontuuri (" &
+                    length.ToString("0.##", CultureInfo.CurrentCulture) & " × " & width.ToString("0.##", CultureInfo.CurrentCulture) & " mm) kõrval on veel " &
+                    outside.ToString(CultureInfo.CurrentCulture) & " joont (teised vaated, nurgatempel).")
+            End If
             Dim cutouts = InnerCutouts(outer, closedLoops)
             Dim area = LoopArea(outer) - holes.Sum(Function(h) Math.PI * h.Diameter * h.Diameter / 4) - cutouts.Sum(Function(c) LoopArea(c))
             Dim blank = New FlatBlank(outer, holes.OrderBy(Function(h) h.X).ThenBy(Function(h) h.Y).ToList(), length, width, angle, area, asArcs, asLines, inner,

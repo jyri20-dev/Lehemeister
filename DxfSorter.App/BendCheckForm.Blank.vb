@@ -77,6 +77,9 @@ Partial Friend Class BendCheckForm
         End If
 
         CloseStep()
+        ' Eelmise detaili ääred ei kehti uuele joonisele (kasutaja 18.12.2026: lahtilaotuse kõrval oli eelmise U-profiili 3D).
+        ' Tühi tabel = 3D tühi ja teade "sisesta ääred", kuni kasutaja sisestab või painded tulevad jooniselt.
+        SetRows(Array.Empty(Of Double)())
         loadedBlank = blank
         nameBox.Text = Path.GetFileNameWithoutExtension(fileName)
         ' Paindejoon jookseb üle kitsama külje: pikkus on laotuse pikkus, laius paindepikkus.

@@ -1,4 +1,4 @@
-Imports System.Globalization
+﻿Imports System.Globalization
 Imports System.Text
 Imports System.Text.RegularExpressions
 Imports netDxf
@@ -10,7 +10,7 @@ Namespace Bending
     ''' mitte arvutus: programm näitab need kasutajale ja täidab nendega lahtrid, kontrollimine jääb kasutajale.</summary>
     Public Class DrawingFacts
         ' Lehtmetalli tükiloend: "PL, 5 x 500 x 120" → paksus 5, lahtilaotus 500 × 120.
-        Private Shared ReadOnly PlateRow As New Regex("\bPL[\s,]*(?<t>\d+(?:[.,]\d+)?)\s*[x×X]\s*(?<a>\d+(?:[.,]\d+)?)\s*[x×X]\s*(?<b>\d+(?:[.,]\d+)?)",
+        Private Shared ReadOnly PlateRow As New Regex("\bPL[\s,.]*(?<t>\d+(?:[.,]\d+)?)\s*[x×X]\s*(?<a>\d+(?:[.,]\d+)?)\s*[x×X]\s*(?<b>\d+(?:[.,]\d+)?)",
                                                      RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
         ' Tükiloendi rida "PL8 767x464.7" (paksus eraldi, siis laotuse mõõt; ORFER-i joonised, 15.12.2026).
         Private Shared ReadOnly PlateSizeRow As New Regex("\bPL\s*(?<t>\d+(?:[.,]\d+)?)\s+(?<a>\d+(?:[.,]\d+)?)\s*[x×X]\s*(?<b>\d+(?:[.,]\d+)?)",

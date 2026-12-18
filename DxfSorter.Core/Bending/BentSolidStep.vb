@@ -169,6 +169,10 @@ Namespace Bending
             If report IsNot Nothing Then
                 report.DrawingContour.Clear()
                 report.DrawingContour.AddRange(contour)
+                report.DrawingBends.Clear()
+                report.DrawingBends.AddRange(builder.bends.Select(Function(b) (b.Cx, b.Cy, b.Ux, b.Uy, b.Sg > 0)))
+                report.DrawingHoles.Clear()
+                If holes IsNot Nothing Then report.DrawingHoles.AddRange(holes.Select(Function(h) (h.X, h.Y)))
             End If
             If report IsNot Nothing AndAlso builder.skippedCutouts.Count > 0 Then
                 report.SkippedCutouts.AddRange(builder.skippedCutouts)
@@ -645,7 +649,8 @@ Namespace Bending
 
         ' Joonise lahtilaotus → töökoja lahtilaotus: parim kaheksast pöördest/peegeldusest ümber kontuuride keskpunkti (mahaarvamiste
         ' võrra on töökoja laotus veidi väiksem). Nothing, kui keskmine vahe on üle 3 mm (ei ole sama kontuur).
-        Private Shared Function DrawingToShop(pattern As FlatPattern, drawingContour As IEnumerable(Of DrawSegment)) As Func(Of P2, P2)
+        Private Shared Function DrawingToShop(pattern As FlatPattern, drawingContour As IEnumerable(Of DrawSegment), Optional tied As List(Of Func(Of P2, P2)) = Nothing,
+                                              Optional report As BentSolidReport = Nothing) As Func(Of P2, P2)
             If pattern Is Nothing OrElse pattern.Contours.Count = 0 Then Return Nothing
             Dim outer = pattern.Contours.OrderByDescending(Function(c) Math.Abs(c.SignedArea())).First()
             Dim shop = outer.ToPoints(0.05).Select(Function(v) New P2(v.X, v.Y)).ToList()
@@ -669,6 +674,7 @@ Namespace Bending
             ' Parim kaheksast pöördest/peegeldusest: joonise tipud lähimate lahtilaotuse punktideni.
             Dim bestMap As Func(Of P2, P2) = Nothing
             Dim bestScore = Double.MaxValue
+            Dim scored As New List(Of (Score As Double, Map As Func(Of P2, P2), Mirror As Boolean))
             For Each mirror In {False, True}
                 For turn = 0 To 3
                     Dim m = mirror, tn = turn
@@ -680,13 +686,71 @@ Namespace Bending
                                   Next
                                   Return New P2(sc.X + x, sc.Y + y)
                               End Function
-                    Dim score = drawing.Average(Function(q) shop.Min(Function(o) Dist(map(q), o)))
+                    Dim score = drawing.Average(Function(q) ToOutline(map(q), shop))
+                    If Environment.GetEnvironmentVariable("LM_DEBUG") = "1" Then Console.WriteLine("   map mirror=" & m & " turn=" & tn & " score=" & score.ToString("0.###", CultureInfo.InvariantCulture))
+                    scored.Add((score, map, m))
                     If score < bestScore Then bestScore = score : bestMap = map
                 Next
             Next
             ' Lahtilaotus on mahaarvamiste võrra veidi väiksem; üle 3 mm keskmine vahe = ei ole sama kontuur.
             If bestMap Is Nothing OrElse bestScore > 3 Then Return Nothing
+            ' Sümmeetriline kontuur: mitu pööret/peegeldust sobivad sama hästi. Kutsuja kontrollib, et tulemus neist ei sõltuks.
+            Dim equalScored = scored.Where(Function(x) x.Score <= bestScore + 0.05).ToList()
+            If equalScored.Count > 1 AndAlso report IsNot Nothing AndAlso report.DrawingBends.Count > 0 AndAlso pattern.BendLines.Count > 0 Then
+                ' Painded näitavad õige poole: joonise paine → lähim rööpne paindejoon laotuses (mahaarvamiste võrra nihkes). Peegeldatud
+                ' laotus on sama detail teiselt poolt vaadatuna, seega peab seal üles/alla olema vastupidi.
+                Dim misfit = Function(candidate As (Score As Double, Map As Func(Of P2, P2), Mirror As Boolean)) As Double
+                                 Dim total = 0.0
+                                 For Each bd In report.DrawingBends
+                                     Dim q0 = candidate.Map(New P2(bd.X, bd.Y)), q1 = candidate.Map(New P2(bd.X + bd.Ux * 10, bd.Y + bd.Uy * 10))
+                                     Dim wx = (q1.X - q0.X) / 10, wy = (q1.Y - q0.Y) / 10
+                                     Dim wantUp = bd.Up Xor candidate.Mirror
+                                     Dim nearest = Double.MaxValue
+                                     For Each line In pattern.BendLines
+                                         If line.Length < 0.001 OrElse line.Up <> wantUp Then Continue For
+                                         If Math.Abs(((line.X2 - line.X1) / line.Length) * wy - ((line.Y2 - line.Y1) / line.Length) * wx) > 0.02 Then Continue For
+                                         nearest = Math.Min(nearest, Math.Abs(-(line.X1 - q0.X) * wy + (line.Y1 - q0.Y) * wx))
+                                     Next
+                                     total += Math.Min(nearest, 1000)
+                                 Next
+                                 Return total / report.DrawingBends.Count
+                             End Function
+                Dim fits = equalScored.Select(Function(x) (Fit:=misfit(x), Item:=x)).ToList()
+                Dim leastFit = fits.Min(Function(x) x.Fit)
+                If Environment.GetEnvironmentVariable("LM_DEBUG") = "1" Then Console.WriteLine("   bends: " & String.Join(" ", fits.Select(Function(x) x.Fit.ToString("0.###", CultureInfo.InvariantCulture))))
+                equalScored = fits.Where(Function(x) x.Fit <= leastFit + 1).Select(Function(x) x.Item).ToList()
+                bestMap = equalScored(0).Map
+            End If
+            Dim equal = equalScored.Select(Function(x) x.Map).ToList()
+            If equal.Count > 1 AndAlso report IsNot Nothing AndAlso report.DrawingHoles.Count > 0 AndAlso pattern.Holes.Count > 0 Then
+                ' Avad näitavad õige poole: joonise ava keskpunkt → lähim lahtilaotuse ava (mahaarvamiste võrra nihkes, kuid muster on sama).
+                ' Mõõduks on halvima ava kaugus: ühe asümmeetrilise ava korral on keskmine peaaegu sama, suurim aga selgelt erinev.
+                Dim centres = pattern.Holes.Where(Function(h) h.Vertices.Count > 0).
+                    Select(Function(h) New P2((h.Vertices.Min(Function(v) v.X) + h.Vertices.Max(Function(v) v.X)) / 2, (h.Vertices.Min(Function(v) v.Y) + h.Vertices.Max(Function(v) v.Y)) / 2)).ToList()
+                If centres.Count > 0 Then
+                    Dim byHoles = equal.Select(Function(candidate) (Score:=report.DrawingHoles.Max(Function(h) centres.Min(Function(c) Dist(candidate(New P2(h.X, h.Y)), c))), Map:=candidate)).ToList()
+                    Dim least = byHoles.Min(Function(x) x.Score)
+                    If Environment.GetEnvironmentVariable("LM_DEBUG") = "1" Then Console.WriteLine("   holes " & report.DrawingHoles.Count & "/" & centres.Count & ": " & String.Join(" ", byHoles.Select(Function(x) x.Score.ToString("0.###", CultureInfo.InvariantCulture))))
+                    equal = byHoles.Where(Function(x) x.Score <= least + 0.1).Select(Function(x) x.Map).ToList()
+                    bestMap = equal(0)
+                End If
+            End If
+            If tied IsNot Nothing Then tied.AddRange(equal)
             Return bestMap
+        End Function
+
+        ' Punkti kaugus suletud murdjoonest (serva lõigust, mitte ainult tipust: pikal sirgel serval on tipud ainult otstes).
+        Private Shared Function ToOutline(pt As P2, outline As List(Of P2)) As Double
+            Dim best = Double.MaxValue
+            For k = 0 To outline.Count - 1
+                Dim a = outline(k), b = outline((k + 1) Mod outline.Count)
+                Dim dx = b.X - a.X, dy = b.Y - a.Y
+                Dim len2 = dx * dx + dy * dy
+                Dim f = If(len2 < 0.000000000001, 0, Math.Min(1, Math.Max(0, ((pt.X - a.X) * dx + (pt.Y - a.Y) * dy) / len2)))
+                Dim d = Dist(pt, New P2(a.X + dx * f, a.Y + dy * f))
+                If d < best Then best = d
+            Next
+            Return best
         End Function
 
         ''' <summary>Paneb tahkisest välja jäetud avad/väljalõiked (<see cref="BentSolidReport.SkippedCutouts"/>) töökoja lahtilaotusse
@@ -694,10 +758,18 @@ Namespace Bending
         ''' Tagastab taastatud arvu; vähem kui SkippedCutouts.Count = seda lahtilaotust ei tohi lõigata.</summary>
         Public Shared Function RestoreCutouts(pattern As FlatPattern, drawingContour As IEnumerable(Of DrawSegment), report As BentSolidReport) As Integer
             If pattern Is Nothing OrElse report Is Nothing OrElse report.SkippedCutouts.Count = 0 Then Return 0
-            Dim map = DrawingToShop(pattern, drawingContour)
+            Dim tied As New List(Of Func(Of P2, P2))
+            Dim map = DrawingToShop(pattern, drawingContour, tied, report)
             If map Is Nothing Then Return 0
             Dim restored = 0
             For Each cut In report.SkippedCutouts
+                ' Sümmeetrilise kontuuriga detail: kui ava satuks teise sama hea pöörde/peegelduse korral mujale, ei ole asukoht kindel
+                ' (ava jääb taastamata ja seda lahtilaotust ei lõigata).
+                ' Täiesti sümmeetriline detail (teine pööre viib ava teise samasuguse ava kohale) on korras.
+                Dim centreOf = Function(c As BentSkippedCutout) New P2((c.Segments.Min(Function(s) Math.Min(s.X1, s.X2)) + c.Segments.Max(Function(s) Math.Max(s.X1, s.X2))) / 2,
+                                                                     (c.Segments.Min(Function(s) Math.Min(s.Y1, s.Y2)) + c.Segments.Max(Function(s) Math.Max(s.Y1, s.Y2))) / 2)
+                Dim spot = centreOf(cut)
+                If tied.Any(Function(other) Not report.SkippedCutouts.Any(Function(twin) Dist(other(spot), map(centreOf(twin))) <= 0.5)) Then Continue For
                 Dim p0 = map(New P2(cut.BendX, cut.BendY)), p1 = map(New P2(cut.BendX + cut.BendUx * 10, cut.BendY + cut.BendUy * 10))
                 Dim dl = Dist(p0, p1)
                 If dl < 0.001 Then Continue For
@@ -792,7 +864,7 @@ Namespace Bending
         Public Shared Function RestoreCorners(pattern As FlatPattern, drawingContour As IEnumerable(Of DrawSegment), report As BentSolidReport) As Integer
             If pattern Is Nothing OrElse report Is Nothing OrElse report.CornerCuts.Count = 0 OrElse pattern.Contours.Count = 0 Then Return 0
             Dim outer = pattern.Contours.OrderByDescending(Function(c) Math.Abs(c.SignedArea())).First()
-            Dim bestMap = DrawingToShop(pattern, drawingContour)
+            Dim bestMap = DrawingToShop(pattern, drawingContour, Nothing, report)
             If bestMap Is Nothing Then Return 0
             Dim restored = 0
             For Each cut In report.CornerCuts
@@ -1579,6 +1651,10 @@ NextHole:
         Public ReadOnly Property CornerCuts As New List(Of BentCornerCut)
         ''' <summary>Joonise lahtilaotuse kontuur, millest mudel tehti (nurkade taastamiseks).</summary>
         Public ReadOnly Property DrawingContour As New List(Of DrawSegment)
+        ''' <summary>Joonise lahtilaotuse ümaravade keskpunktid: sümmeetrilise kontuuri korral näitavad, kumba pidi lahtilaotus on.</summary>
+        Public ReadOnly Property DrawingHoles As New List(Of (X As Double, Y As Double))
+        ''' <summary>Joonise painded (punkt joonel, suund, üles/alla): sümmeetrilise kontuuri korral näitavad, kumba pidi lahtilaotus on.</summary>
+        Public ReadOnly Property DrawingBends As New List(Of (X As Double, Y As Double, Ux As Double, Uy As Double, Up As Boolean))
         ''' <summary>Painde tsooni ulatuvad avad/väljalõiked, mis tahkisest välja jäid; töökoja lahtilaotusse paneb need tagasi
         ''' <see cref="BentSolidStep.RestoreCutouts"/>.</summary>
         Public ReadOnly Property SkippedCutouts As New List(Of BentSkippedCutout)

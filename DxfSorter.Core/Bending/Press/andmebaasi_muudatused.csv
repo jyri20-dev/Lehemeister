@@ -1,0 +1,26 @@
+# Painutuse andmebaasi (pingi tabelite Bending/Press/*.csv) muudatuste ajalugu: millal, mis võti, mis väärtus oli programmis enne ja mis on nüüd.
+# Näidatakse Windowsi programmi Abi aknas ja veebis abitekstide ("?") all. Uus rida lisatakse SIIA iga kord, kui xpert320.csv või
+# xpert150_90.csv muutub (kontroll DatabaseHistoryRegression: iga mõõdetud rea viimane kirje peab olema "lisatud" sama väärtusega).
+# Uuemad eespool. enne = mahaarvamine, mida programm andis enne muudatust; nyyd = pärast. Tühi = ei ole teada.
+# muudatus: lisatud (rida pandi pingi tabelisse) või eemaldatud (rida võeti välja, kehtib jälle BySofti tabel või valem).
+kuupaev;versioon;pink;materjal;t;V;matriitsi_r;templi_r;nurk;enne;nyyd;muudatus;alus
+2026-12-19;1.13.16;Xpert 320;S355MC;5;50;5;1.5;90;9.85;9.6;lisatud;5 operaatori Corten / S355 lehte 9,5–9,6; kasutaja kinnitas pingi (P-2 = Xpert 320); enne BySofti tabel
+2026-12-18;1.13.14;Xpert 320;S355MC;10;80;10;10;90;18.99;18.63;lisatud;4 operaatori lehte 18,62 ja BySofti programmid 18,628 (7 painet)
+2026-12-18;1.13.14;Xpert 320;DD11;10;80;10;10;90;20.11;18.63;lisatud;BySofti programmid 18,628 (7 painet), operaatori lehed 18,62
+2026-12-18;1.13.2;Xpert 320;S355MC;10;80;10;3;90;17.51;18.07;eemaldatud;rida tuli kahelt 88,5° painde lehelt; 4 uut detaili annavad 18,07 = BySofti tabel
+2026-12-15;1.12.25;Xpert 320;1.4301;1.5;6;0.5;1;90;2.64;2.955;lisatud;4 operaatori detaili (5 painet); enne valem
+2026-12-15;1.12.25;Xpert 320;S235JR;10;80;10;3;90;18.59;18.07;lisatud;operaatori leht ja BySofti programmid (4 painet); enne valem
+2026-12-12;;Xpert 320;S355MC;6;50;5;20;90;14.16;16.29;lisatud;5 operaatori lehte; enne lähim tööriist
+2026-12-12;;Xpert 320;S355MC;10;80;10;3;90;18.07;17.51;lisatud;2 operaatori detaili (hiljem eemaldatud)
+2026-12-12;;Xpert 320;S355MC;3;10;0.5;3;90;5.36;5.76;lisatud;2 operaatori detaili; enne valem
+2026-12-12;;Xpert 320;S355MC;5;24;3;3;90;8.4;8.5;lisatud;4 operaatori detaili; enne lähim tööriist
+2026-12-12;;Xpert 320;S235JR;5;24;3;3;90;6.85;8.5;lisatud;1 operaatori detail; enne lähim tööriist
+2026-12-12;;Xpert 320;1.4301;2;16;2;3;90;4.13;4.58;lisatud;2 operaatori detaili, BySofti programmid 4,585; enne lähim tööriist
+2026-12-12;;Xpert 320;1.4401;8;50;5;3;90;14.77;15.35;lisatud;1 operaatori detail, pingi enda tabel 15,39; enne BySofti tabel
+2026-12-12;;Xpert 320;1.4401;3;16;2;3;90;5.35;5.73;lisatud;1 operaatori detail; enne lähim tööriist
+2026-12-12;;Xpert 320;1.4401;5;32;4;10;90;10.82;11.15;lisatud;1 operaatori detail; enne lähim tööriist
+2026-12-12;;Xpert 320;DX51D;0.6;10;0.5;1;90;1.54;1.73;lisatud;1 operaatori detail; enne valem
+2026-12-10;;Xpert 150;1.4401;1.5;10;0.5;1;90;3.11;2.81;lisatud;töökojas mõõdetud U-profiil (kaks 90° painet); enne pingi arvutus
+2026-12-10;;Xpert 150;1.4301;1.5;10;0.5;1;90;3.11;2.81;lisatud;sama mõõtmine mis 1.4401, kuni eraldi ei mõõdeta
+2026-12-08;;Xpert 320;S355MC;8;80;10;10;90;19.94;15.1;eemaldatud;Z:-ketta detailid ei kinnitanud (vahe 0–0,6 mm BySofti tabelist 15,1)
+2026-12-08;;Xpert 320;S355MC;8;50;5;15;38;3.82;;eemaldatud;Z:-ketta detailid ei kinnitanud

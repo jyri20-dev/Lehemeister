@@ -75,6 +75,7 @@ Module CleaningRegression
             End Try
             CheckHatchIslands(temp)
             CheckBom(temp)
+            CheckWipeout(temp)
             CheckTableAndOle(temp)
             CheckLeaderText(temp)
             LegacyDxf(temp)
@@ -226,6 +227,39 @@ Module CleaningRegression
         If plan.KeptCount <> 1 OrElse plan.Removed("Mõõdud") <> 2 Then Throw New Exception("Eemaldatud viitejoone tekst kaob koos viitejoonega ja loetakse viitejoone osaks")
         plan = DrawingCleaner.Analyze(input, New CleaningOptions With {.RemoveDimensions = False})
         If plan.KeptCount <> 3 OrElse plan.Removed("Tekst") <> 0 OrElse Not plan.Warnings.Any(Function(w) w.Contains("Viitejoonega seotud")) Then Throw New Exception("Säilitatud viitejoone tekst peab alles jääma ja sellest peab tulema teade")
+    End Sub
+
+    ' Kattemask (WIPEOUT) ei ole lõikegeomeetria: DXF-ist ja DWG-st eemaldatakse see alati (aruandes Muud) koos märkusega;
+    ' maski all olnud joon jääb alles. Enne jäi mask DXF-i sisse ja DWG lükati tagasi.
+    Private Sub CheckWipeout(folder As String)
+        Dim input = Path.Combine(folder, "mask.dxf")
+        Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)
+        document.Entities.Add(New Line(New Vector3(0, 0, 0), New Vector3(40, 0, 0)))
+        document.Entities.Add(New Line(New Vector3(5, 5, 0), New Vector3(15, 5, 0)))
+        document.Entities.Add(New Wipeout(0, 0, 20, 10))
+        If Not document.Save(input) Then Throw New Exception("Maskiga testjoonise loomine ebaõnnestus")
+        Dim plan = DrawingCleaner.Analyze(input, New CleaningOptions With {.RemoveText = False, .RemoveDimensions = False, .RemoveDuplicates = False})
+        If plan.OriginalCount <> 3 OrElse plan.KeptCount <> 2 OrElse plan.Removed("Muud") <> 1 OrElse Not plan.Warnings.Any(Function(note) note.Contains("WIPEOUT")) Then
+            Throw New Exception("Kattemask peab DXF-ist alati välja jääma (Muud 1, märkus): " & plan.KeptCount & " / " & String.Join(" | ", plan.Warnings))
+        End If
+        Dim output = Path.Combine(folder, "mask-clean.dxf")
+        plan.Export(output)
+        Dim reopened = DxfDocument.Load(output)
+        If reopened Is Nothing OrElse reopened.Entities.Wipeouts.Any() OrElse reopened.Entities.Lines.Count() <> 2 Then Throw New Exception("Puhastatud DXF-is ei tohi maski olla ja mõlemad jooned peavad alles olema")
+
+        Dim dwgFile = Path.Combine(folder, "mask.dwg")
+        Dim cad As New ACadSharp.CadDocument
+        cad.Entities.Add(New ACadSharp.Entities.Line With {.StartPoint = New CSMath.XYZ(0, 0, 0), .EndPoint = New CSMath.XYZ(40, 0, 0)})
+        Dim mask As New ACadSharp.Entities.Wipeout() With {.InsertPoint = New CSMath.XYZ(0, 0, 0)}
+        For Each corner In {New CSMath.XY(0, 0), New CSMath.XY(20, 0), New CSMath.XY(20, 10), New CSMath.XY(0, 0)}
+            mask.ClipBoundaryVertices.Add(corner)
+        Next
+        cad.Entities.Add(mask)
+        ACadSharp.IO.DwgWriter.Write(dwgFile, cad)
+        Dim dwgPlan = DrawingCleaner.Analyze(dwgFile, New CleaningOptions With {.RemoveText = False, .RemoveDimensions = False, .RemoveDuplicates = False})
+        If dwgPlan.KeptCount <> 1 OrElse dwgPlan.Removed("Muud") <> 1 OrElse Not dwgPlan.Warnings.Any(Function(note) note.Contains("WIPEOUT")) Then
+            Throw New Exception("Kattemask peab DWG-st alati välja jääma (Muud 1, märkus): " & dwgPlan.KeptCount & " / " & String.Join(" | ", dwgPlan.Warnings))
+        End If
     End Sub
 
     Private Sub CheckBom(folder As String)

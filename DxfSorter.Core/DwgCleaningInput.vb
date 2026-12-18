@@ -114,7 +114,9 @@ Friend NotInheritable Class DwgCleaningInput
         result.Warnings.Add("DWG-st koostati mudeliruumi puhastuskoopia; paberiruumi paigutused ei kuulu väljundisse. Painutatud detailide 2D-vaated säilivad ega muutu lõikepinnalaotuseks; algne DWG säilib.")
         If removedNested > 0 Then result.Warnings.Add("Plokkide seest eemaldati valitud reeglite järgi " & removedNested.ToString() & " teksti-, mõõdu-, täite- või kihiobjekti/atribuuti; ülejäänud plokigeomeetria säilib.")
         Dim proxies = original.Entities.Where(Function(e) e.ObjectName = "ACAD_PROXY_ENTITY" AndAlso RemovalReason(e, options) = "Muud").ToList()
-        Dim oleCount = result.Removed("Muud") - proxies.Count
+        Dim masks = original.Entities.Where(Function(e) e.ObjectName = "WIPEOUT" AndAlso RemovalReason(e, options) = "Muud").Count()
+        Dim oleCount = result.Removed("Muud") - proxies.Count - masks
+        If masks > 0 Then result.Warnings.Add("Kattemaske (WIPEOUT) eemaldati " & masks.ToString() & ": mask ei ole lõikegeomeetria. Selle all olnud jooned on failis alles – kontrolli eelvaates.")
         If oleCount > 0 Then result.Warnings.Add("Manustatud OLE-objekte (nt logo nurgatemplis) eemaldati " & oleCount.ToString() & ": need ei ole lõikegeomeetria.")
         If proxies.Count > 0 Then result.Warnings.Add("Eemaldati " & proxies.Count.ToString() & " CAD-rakenduse objekti (ACAD_PROXY_ENTITY, nt AutoCAD Mechanicu sümbol; kiht " &
             String.Join(", ", proxies.Select(Function(e) e.Layer.Name).Distinct()) & "): neid ei saa lugeda. Kontrolli eelvaates, et lõikegeomeetria on alles.")
@@ -180,6 +182,8 @@ Friend NotInheritable Class DwgCleaningInput
         If options.RemoveHatches AndAlso TypeOf entity Is Hatch Then Return "Täited"
         ' Manustatud OLE-objekt (nt logo nurgatemplis) ei ole lõikegeomeetria; DXF-puhastaja eemaldab selle samuti alati.
         If entity.ObjectName = "OLE2FRAME" Then Return "Muud"
+        ' Kattemask (WIPEOUT) peidab CAD-is enda all olevaid jooni, lõikegeomeetria see ei ole: eemaldatakse alati (DXF-puhastaja teeb sama).
+        If entity.ObjectName = "WIPEOUT" Then Return "Muud"
         ' 15.12.2026 (1.12.30): rakenduse objekt (ACAD_PROXY_ENTITY, nt AutoCAD Mechanicu pinnakaredus-, keevitus- või viitesümbol kihil AM_5)
         ' ei ole loetav ega säilitatav. Mõõtude/viidete eemaldamisel eemaldatakse see koos märgetega ja aruandes on hoiatus kihi nimega;
         ' ilma selle valikuta lükkab puhastaja joonise endiselt tagasi (võib olla geomeetria).

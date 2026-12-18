@@ -24,16 +24,20 @@ Friend NotInheritable Class WorkspaceHelpForm
         AddSection(layout, "Eralda detailid", "Ava joonis, kontrolli detailide andmeid ja salvesta need eraldi DXF-failidena.")
         AddSection(layout, "Jooniste puhastaja", "Vali eemaldatavad objektid ja kihid. Vaata tulemust ning salvesta puhastatud koopia.")
         AddSection(layout, "Painutus", "Ava joonis või sisesta mõõdud. Vali pink ja tööriistad, kontrolli painet ning salvesta pinnalaotus.")
+        ' Kasutaja soov 15.12.2026: Abi all on näha, millal painutuse andmebaasi muudeti; nupp näitab, mis oli enne ja mis on nüüd.
+        AddSection(layout, "Painutuse andmebaas", DxfSorter.Bending.DatabaseHistory.Summary())
         layout.Controls.Add(AppTheme.Separator())
         AddSection(layout, "Tagasiside ja muudatusettepanekud",
                    FeedbackAddress & Environment.NewLine & "Nupp avab mustandi sinu meiliprogrammis.")
 
         Dim actions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right}
         Dim updateButton As New Button With {.Text = "Kontrolli uuendusi", .AutoSize = True, .DialogResult = DialogResult.Retry}
+        Dim historyButton As New Button With {.Text = "Andmebaasi muudatused…", .AutoSize = True}
         Dim feedbackButton As New Button With {.Text = "Saada soovitus…", .AutoSize = True, .Tag = "primary"}
         Dim closeButton As New Button With {.Text = "Sulge", .AutoSize = True, .DialogResult = DialogResult.Cancel}
         AddHandler feedbackButton.Click, Sub() OpenFeedbackDraft()
-        actions.Controls.AddRange({updateButton, feedbackButton, closeButton})
+        AddHandler historyButton.Click, Sub() ShowDatabaseHistory()
+        actions.Controls.AddRange({updateButton, historyButton, feedbackButton, closeButton})
         layout.Controls.Add(actions)
         Controls.Add(layout)
         AutoSize = True
@@ -47,6 +51,12 @@ Friend NotInheritable Class WorkspaceHelpForm
             .Margin = New Padding(3, 5, 3, 1)})
         layout.Controls.Add(New Label With {.Text = description, .AutoSize = True, .MaximumSize = New Size(510, 0),
             .Margin = New Padding(3, 0, 3, 9), .Tag = "muted"})
+    End Sub
+
+    Private Sub ShowDatabaseHistory()
+        Using dialog As New DatabaseHistoryForm()
+            dialog.ShowDialog(Me)
+        End Using
     End Sub
 
     Private Sub OpenFeedbackDraft()

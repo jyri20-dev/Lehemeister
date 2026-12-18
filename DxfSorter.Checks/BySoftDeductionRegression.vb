@@ -39,10 +39,12 @@ Friend Module BySoftDeductionRegression
     ' pingi rea 4,58 (BySoft 4,395 ja 4,585): viga 0,36 → 0,10 mm painde kohta; TableNearTool 583 → 575 painet.
     ' 15.12.2026: operaatori rida S235JR t10 V80 + P07R-175 = 18,07 (xpert320.csv): 4 painet said valemi 18,59 asemel pingi rea,
     ' mis on sama mis BySofti arhiivis (18,07): Formula 865 → 861 painet, PressTable 8 → 12 painet (viga 0,095 → 0,063 mm).
+    ' 18.12.2026: operaatori read S355MC ja DD11 t10 V80 + P12SR-110-R10 = 18,63 (xpert320.csv): 7 DD11 painet said lähima tööriista
+    ' 20,11 asemel pingi rea (BySoft 18,628): TableNearTool 575 → 568 painet (viga 0,293 → 0,277), PressTable 12 → 19 painet (0,064 → 0,041).
     Private ReadOnly Baseline As New Dictionary(Of String, (Bends As Integer, Mae As Double)) From {
         {"TableExact", (2016, 0.242)},
-        {"TableNearTool", (575, 0.293)},
-        {"PressTable", (12, 0.064)},
+        {"TableNearTool", (568, 0.277)},
+        {"PressTable", (19, 0.041)},
         {"TableInterpolated", (128, 0.044)},
         {"GeometricModel", (1975, 0.144)},
         {"Formula", (861, 0.260)}}

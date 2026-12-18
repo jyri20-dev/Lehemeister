@@ -1,0 +1,35 @@
+@using DxfSorter.Bending
+@* Painutuse andmebaasi muudatuste ajalugu (kasutaja soov 15.12.2026): millal pingi tabeleid muudeti, mis väärtus oli enne ja mis on nüüd.
+   Sama sisu mis Windowsi programmi Abi aknas (DatabaseHistory, fail Bending/Press/andmebaasi_muudatused.csv). *@
+<details class="facts db-history" open="@Open">
+    <summary>Painutuse andmebaas: @DatabaseHistory.Summary()</summary>
+    <table class="grid">
+        <thead>
+            <tr><th>Kuupäev</th><th>Versioon</th><th>Pink</th><th>Materjal, paksus, tööriistad</th><th>Enne</th><th>Nüüd</th><th>Vahe</th><th>Muudatus</th><th>Alus</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var item in changes)
+            {
+                <tr>
+                    <td>@item.DateText</td>
+                    <td>@(item.Version == "" ? "–" : item.Version)</td>
+                    <td>@item.Machine</td>
+                    <td>@item.KeyText</td>
+                    <td>@item.BeforeText</td>
+                    <td><b>@item.AfterText</b></td>
+                    <td>@item.DifferenceText</td>
+                    <td>@item.Kind</td>
+                    <td>@item.Basis</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="muted">Enne ja nüüd on mahaarvamine ühe painde kohta millimeetrites. Eemaldatud rea järel kehtib jälle BySofti tabel või valem.</p>
+</details>
+
+@code {
+    /// <summary>True: tabel on kohe lahti (Andmebaasi lehel); abitekstide all on see alguses kinni.</summary>
+    [Parameter] public bool Open { get; set; }
+
+    private readonly List<DatabaseHistory.Change> changes = DatabaseHistory.Load();
+}

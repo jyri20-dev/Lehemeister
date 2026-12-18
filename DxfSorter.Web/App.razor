@@ -78,6 +78,12 @@ else
             </div>
         }
 
+        @* Abi all ("?"): millal painutuse andmebaasi muudeti, mis oli enne ja mis on nüüd (kasutaja soov 15.12.2026). *@
+        @if (showHelp)
+        {
+            <div class="help-panel"><AndmebaasiMuudatused /></div>
+        }
+
         @if (Tab == "home")
         {
             <div class="page"><Avaleht OnWeb="OpenWeb" /></div>

@@ -29,6 +29,9 @@ Namespace Bending
             Return value.ToString("0.##", CultureInfo.CurrentCulture)
         End Function
 
+        ''' <summary>Kui lähedal (joonise ühikutes) peab joonisel paindejoone ots kontuurile olema, et see loetaks seal lõppevaks.</summary>
+        Public Const DrawnEndTolerance As Double = 0.5
+
         ''' <summary>Pikendab paindejoone üle kontuuri ja lõikab selle kontuuriga (väliskontuuri kõige kaugemad lõikepunktid).
         ''' ownStretch = True: ainult joone enda lõik kontuurist kontuurini (lähimad lõikepunktid joone otstele), nii jäävad
         ''' sälkudega tükeldatud paindejoone tükid eraldi. False, kui joon ei lõiku kontuuriga vähemalt kahes punktis (siis jääb PDF-i pikkus).</summary>
@@ -73,6 +76,13 @@ Namespace Bending
                 If before.Count = 0 OrElse after.Count = 0 Then Return False
                 t0 = before.OrderBy(Function(t) Math.Abs(t)).First()
                 t1 = after.OrderBy(Function(t) Math.Abs(t - len)).First()
+            Else
+                ' Joonisel täpselt kontuuril lõppev paindejoon (pilu või sälgu serv, mille taga olev osa jääb painutamata) lõpeb seal:
+                ' kõige kaugemasse lõikepunkti pikendatakse ainult seda otsa, mis on joonisel kontuurist lühem või pikem.
+                Dim nearStart = hits.Where(Function(t) Math.Abs(t) <= DrawnEndTolerance).ToList()
+                Dim nearEnd = hits.Where(Function(t) Math.Abs(t - len) <= DrawnEndTolerance).ToList()
+                If nearStart.Count > 0 Then t0 = nearStart.OrderBy(Function(t) Math.Abs(t)).First()
+                If nearEnd.Count > 0 Then t1 = nearEnd.OrderBy(Function(t) Math.Abs(t - len)).First()
             End If
             If t1 - t0 < 0.001 Then Return False
             Dim ox = mark.X1, oy = mark.Y1

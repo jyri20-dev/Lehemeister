@@ -136,6 +136,7 @@ Public NotInheritable Class DrawingCleaner
             linetypes = linetypes.Concat(dwg.Linetypes).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
         End If
         Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
+        Dim wipeouts = 0
         Dim removals As New List(Of EntityObject)
         Dim removalReasons As New Dictionary(Of EntityObject, String)
         For Each entity In originals
@@ -150,6 +151,10 @@ Public NotInheritable Class DrawingCleaner
                 reason = "Mõõdud"
             ElseIf options.RemoveHatches AndAlso TypeOf entity Is Hatch Then
                 reason = "Täited"
+            ElseIf TypeOf entity Is Wipeout Then
+                ' Kattemask (WIPEOUT) peidab CAD-is enda all olevaid jooni, lõikegeomeetria see ei ole: eemaldatakse alati nagu OLE-objekt.
+                reason = "Muud"
+                wipeouts += 1
             ElseIf options.RemoveZeroLengthLines AndAlso TypeOf entity Is Line AndAlso entity.XData.Count = 0 AndAlso entity.Reactors.Count = 0 Then
                 Dim line = DirectCast(entity, Line)
                 If line.StartPoint.Equals(line.EndPoint) AndAlso line.Thickness = 0 Then reason = "Nullpikkus"
@@ -198,6 +203,7 @@ Public NotInheritable Class DrawingCleaner
         If droppedAttributes > 0 Then notes.Add("Plokkide seest jäi välja " & droppedAttributes.ToString(CultureInfo.InvariantCulture) & " korduva sildiga atribuudi määrangut (ATTDEF): CAD-lugeja hoiab ploki atribuute sildi järgi. See on tekst, mitte lõikegeomeetria.")
         If extraTables > 0 Then notes.Add("Tabeleid (ACAD_TABLE) eemaldati " & extraTables.ToString(CultureInfo.InvariantCulture) & ": tabel on tekst, mitte lõikegeomeetria.")
         If extraOle > 0 Then notes.Add("Manustatud OLE-objekte (nt logo nurgatemplis) eemaldati " & extraOle.ToString(CultureInfo.InvariantCulture) & ": need ei ole lõikegeomeetria ja puhastaja ei saa neid säilitada.")
+        If wipeouts > 0 Then notes.Add("Kattemaske (WIPEOUT) eemaldati " & wipeouts.ToString(CultureInfo.InvariantCulture) & ": mask ei ole lõikegeomeetria. Selle all olnud jooned on failis alles – kontrolli eelvaates.")
         If dwg Is Nothing AndAlso originals.Any(Function(e) TypeOf e Is Insert) Then notes.Add("Plokkide sisu säilitatakse; teksti ja mõõtude valikud puudutavad mudeliruumi iseseisvaid objekte.")
         If document.Layouts.Any(Function(layout) layout.Name <> "Model" AndAlso layout.AssociatedBlock.Entities.Count > 0) Then notes.Add("Paberiruumi paigutused säilitatakse; puhastatakse mudeliruumi.")
         If kept = 0 Then notes.Add("Kõik mudeliruumi objektid eemaldataks. Salvestamine on keelatud.")

@@ -17,6 +17,11 @@
 #             Eemaldatud S355MC t10 V80 + P07 = 17,51: neli uut S355MC detaili ja S235JR detail annavad 18,07 = BySofti tabel; kaks 1. partii
 #             lehte, kust 17,51 tuli, olid 88,5° painded. 1.4301 t2 V16 + P04 (r1,5) operaatori 4,58 (5 detaili) jäi lisamata: BySofti arhiiv 4,255 (12 painet).
 #             Lisamata (ootavad operaatori kinnitust): S355 t3 V16 P05 4,85, S355 t8 V50 P07 14,77, AW5754 t2 V10 3,10, t3 V24 P07 6,32, t4 V32 P07 7,53.
+# 18.12.2026 (1.13.14): 2. partii lehed üle vaadatud lehekülje kaupa (118 + 40 lk). Lisatud t10 V80 + P12SR-R10 (r10) = 18,63 materjalidele
+#             S355MC ja DD11: neli operaatori lehte annavad 18,62 ja BySofti arhiivi programmid 18,628 (DD11, 7 painet); enne lähim tööriist
+#             18,99 (S355MC) ja 20,11 (DD11). Sama tööriistaga leht, kus joonisel on siseraadius R20, annab 22,98 – seda ei kasutatud.
+# 19.12.2026 (1.13.16): S355MC t5 V50 + P04 (r1,5) = 9,6: viis operaatori Corten / S355 lehte annavad 9,5–9,6 (BySofti tabel 9,85). Kasutaja 19.12.2026:
+#             Corteni 90° painutatakse suuremalt osalt Xpert 320-l (lehtede märge P-2); väikesed kuni 6 mm detailid ka Xpert 150-l (seal rida ei ole).
 materjal;t;V;matriitsi_r;templi_r;mahaarvamine;liik;bysoft;nurk
 S355MC;6;50;5;20;16.29;mõõdetud;;90
 S355MC;3;10;0.5;3;5.76;mõõdetud;;90
@@ -29,3 +34,6 @@ S235JR;5;24;3;3;8.5;mõõdetud;;90
 DX51D;0.6;10;0.5;1;1.73;mõõdetud;;90
 1.4301;1.5;6;0.5;1;2.955;mõõdetud;;90
 S235JR;10;80;10;3;18.07;mõõdetud;;90
+S355MC;10;80;10;10;18.63;mõõdetud;;90
+DD11;10;80;10;10;18.63;mõõdetud;;90
+S355MC;5;50;5;1.5;9.6;mõõdetud;9.85;90

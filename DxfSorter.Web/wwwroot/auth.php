@@ -22,6 +22,8 @@ if (!defined('LEHEMEISTER_API')) {
 const SESSION_COOKIE = 'lehemeister_session';
 const SESSION_DAYS = 14;
 const INVITE_DAYS = 7;
+// Windowsi programmi litsents (kasutaja soov 16.12.2026): kui NAS ei ole kasutajat nii kaua kinnitanud, programm sulgub ja küsib sisselogimist.
+const LICENSE_DAYS = 30;
 const MIN_PASSWORD = 8;
 const MAX_FAILURES = 8;
 const LOCK_MINUTES = 15;
@@ -930,7 +932,7 @@ function handle_auth(string $action, string $data): void
             reply(200, ['ok' => true, 'smtp' => ['host' => $smtp['host'] ?? '', 'port' => (int)($smtp['port'] ?? 587), 'security' => $smtp['security'] ?? 'starttls',
                 'user' => $smtp['user'] ?? '', 'password_set' => ($smtp['password'] ?? '') !== '', 'from_email' => $smtp['from_email'] ?? '', 'from_name' => $smtp['from_name'] ?? 'Lehemeister'],
                 'allow_remote' => (bool)($settings['allow_remote'] ?? false), 'public_url' => $settings['public_url'] ?? '', 'detected_url' => base_url(['public_url' => '']),
-                'hidden' => hidden_features($settings), 'recovery' => recovery_emails($settings)]);
+                'hidden' => hidden_features($settings), 'recovery' => recovery_emails($settings), 'update_folder' => (string)($settings['update_folder'] ?? '')]);
 
         case 'settings_save':
             require_post_header();
@@ -952,6 +954,13 @@ function handle_auth(string $action, string $data): void
                 if (($in['clear_password'] ?? false) === true) $settings['smtp']['password'] = '';
             }
             if (array_key_exists('allow_remote', $body)) $settings['allow_remote'] = (bool)$body['allow_remote'];
+            if (array_key_exists('update_folder', $body)) {
+                // Windowsi programmi uuenduste kaust (võrgukaust, nt \\NAS\Lehemeister\Programm); tühi = vana server.
+                $folder = trim((string)$body['update_folder']);
+                if ($folder !== '' && (strlen($folder) > 260 || preg_match('/^\\\\\\\\[^\\\\\/:*?"<>|\x00-\x1f]+\\\\[^\x00-\x1f*?"<>|]+$/', $folder) !== 1))
+                    fail(400, 'Uuenduste kaust peab olema võrgukaust kujul \\\\NAS\\kaust\\alamkaust.');
+                $settings['update_folder'] = rtrim($folder, '\\');
+            }
             if (array_key_exists('recovery', $body)) {
                 $list = is_array($body['recovery']) ? $body['recovery'] : preg_split('/[\s,;]+/', (string)$body['recovery']);
                 foreach ($list as $item)

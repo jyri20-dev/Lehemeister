@@ -1,0 +1,25 @@
+@* Avaleht (kasutaja soov 16.12.2026): Lehemeistri lehele minnes on suurelt „Lae alla“ – Windowsi programm on põhiline, sest
+   veebiversioon on brauseris aeglane. Veebiversioon jääb väikese lingina (OnWeb), haldus administraatorile. *@
+
+<section class="home-hero">
+    <div class="home-logo">Lehemeister</div>
+    <p class="home-lead">Painutus, Laserile, detailide eraldaja ja jooniste puhastaja – Windowsi programm.</p>
+    <a class="home-download" href="Paigalda-Lehemeister.cmd" download="Paigalda-Lehemeister.cmd">⬇ Lae alla Lehemeister</a>
+    <p class="home-version">Windowsi programm · uuendab end ise ettevõtte NAS-ist</p>
+    <ol class="home-steps">
+        <li>Vajuta <b>Lae alla</b> ja käivita fail <code>Paigalda-Lehemeister.cmd</code> (Windows võib küsida „Käivita ikkagi“).</li>
+        <li>Programm kopeeritakse kausta <code>C:\Lehemeister</code> ja töölauale tuleb ikoon.</li>
+        <li>Esimesel käivitusel logi sisse oma <b>e-posti ja nimega</b> (sama, mis administraator sulle lisas). Kontot pole? Programmis „Pole kontot? Taotle“.</li>
+    </ol>
+    <p class="muted small-note">Vajab ettevõtte võrku. Programm kontrollib kasutajat NAS-is; kui see pole 30 päeva õnnestunud, küsib uuesti sisselogimist.
+        Andmebaas (pingid, tabelid, kinnitatud PL-id) on NAS-is ühine kõigile.</p>
+    @if (OnWeb.HasDelegate)
+    {
+        <p class="home-web"><button class="link-button" type="button" @onclick="() => OnWeb.InvokeAsync()">Ava veebiversioon (aeglasem, brauseris)</button></p>
+    }
+</section>
+
+@code {
+    /// <summary>Veebiversiooni avamine (sisseloginud kasutajal); tühi = linki ei näidata.</summary>
+    [Parameter] public EventCallback OnWeb { get; set; }
+}

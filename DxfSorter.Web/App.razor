@@ -1,11 +1,19 @@
-@inject HttpClient Http
+﻿@inject HttpClient Http
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @implements IDisposable
 
-@if (!Auth.LoggedIn || !string.IsNullOrEmpty(Auth.InviteToken))
+@if (!string.IsNullOrEmpty(Auth.InviteToken))
 {
     <Login OnDone="EnterAsync" />
+}
+else if (!Auth.LoggedIn)
+{
+    @* Avaleht (kasutaja soov 16.12.2026): suur „Lae alla“ kõigile, sisselogimine kõrval (veebiversioon ja haldus). *@
+    <div class="home-page">
+        <Avaleht />
+        <Login OnDone="EnterAsync" />
+    </div>
 }
 else if (!UserData.Loaded)
 {
@@ -23,6 +31,7 @@ else
             @* Kolm tööülesannet nagu Windowsi programmi päises. Laserile ja Andmebaas ei ole päises (kasutaja 15.12.2026):
                Laserile on puhastaja esimene vaheleht (nagu Windowsis), andmebaas ja kasutajad administraatori "Haldus" all. *@
             <nav class="tabs">
+                <button class="@TabClass("home")" @onclick='() => tab = "home"'>Avaleht</button>
                 @* Administraator saab tööülesandeid tavakasutajate eest peita (Haldus → Kasutajad → Nähtavad tööülesanded). *@
                 @if (Auth.Visible("sort"))
                 {
@@ -69,6 +78,10 @@ else
             </div>
         }
 
+        @if (Tab == "home")
+        {
+            <div class="page"><Avaleht OnWeb="OpenWeb" /></div>
+        }
         @* Lehed jäävad mällu ka teisel vahelehel olles (avatud joonis ja 3D-vaade ei kao). *@
         @if (Auth.Visible("sort"))
         {
@@ -112,12 +125,17 @@ else
                 <div class="subtabs">
                     @if (Auth.Required)
                     {
+                        <button class="@SubClass("clients")" @onclick='() => adminTab = "clients"'>Arvutid</button>
                         <button class="@SubClass("users")" @onclick='() => adminTab = "users"'>Kasutajad</button>
-                        <button class="@SubClass("errors")" @onclick='() => adminTab = "errors"'>Vead</button>
+                        <button class="@SubClass("errors")" @onclick='() => adminTab = "errors"'>Vead ja logid</button>
                     }
                     <button class="@SubClass("data")" @onclick='() => adminTab = "data"'>Andmebaas@(UserData.Shared ? "" : " (ainult see brauser)")</button>
                 </div>
-                @if (AdminTab == "users")
+                @if (AdminTab == "clients")
+                {
+                    <Arvutid />
+                }
+                else if (AdminTab == "users")
                 {
                     <Kasutajad />
                 }
@@ -135,8 +153,8 @@ else
 }
 
 @code {
-    private string tab = "sort";
-    private string adminTab = "users";
+    private string tab = "home";
+    private string adminTab = "clients";
     private string cleanTab = "laser";
 
     private string CleanClass(string name) => CleanTab == name ? "view-button active" : "view-button";
@@ -147,6 +165,7 @@ else
     {
         get
         {
+            if (tab == "home" || tab == "admin" || tab == "account") return tab;
             if (tab == "sort" && !Auth.Visible("sort")) return Auth.Visible("laser") || Auth.Visible("clean") ? "clean" : "bend";
             if (tab == "clean" && !Auth.Visible("laser") && !Auth.Visible("clean")) return Auth.Visible("bend") ? "bend" : "sort";
             if (tab == "bend" && !Auth.Visible("bend")) return Auth.Visible("sort") ? "sort" : "clean";
@@ -157,8 +176,11 @@ else
     private string CleanTab => cleanTab == "laser" && !Auth.Visible("laser") ? "clean" : cleanTab == "clean" && !Auth.Visible("clean") ? "laser" : cleanTab;
 
     private string TabClass(string name) => Tab == name ? "tab active" : "tab";
+
+    /// <summary>Avalehelt veebiversiooni: esimene nähtav tööülesanne.</summary>
+    private void OpenWeb() => tab = Auth.Visible("sort") ? "sort" : Auth.Visible("laser") || Auth.Visible("clean") ? "clean" : "bend";
     private string SubClass(string name) => AdminTab == name ? "view-button active" : "view-button";
-    private string AdminTab => (adminTab == "users" || adminTab == "errors") && !Auth.Required ? "data" : adminTab;
+    private string AdminTab => (adminTab == "users" || adminTab == "errors" || adminTab == "clients") && !Auth.Required ? "data" : adminTab;
 
     // Haldus (kasutajad, ühine andmebaas, Laserile) on NAS-is ainult administraatorile. Ilma NAS-ita (arendus, üks kasutaja)
     // on see nähtav; kui NAS-i andmebaas ei vasta, ei ole (andmeid ei saa seal muuta ja leht oleks kõigile avatud).

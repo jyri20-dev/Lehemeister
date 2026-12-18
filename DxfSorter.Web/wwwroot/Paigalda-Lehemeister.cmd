@@ -8,8 +8,14 @@ pause
 exit /b
 #POWERSHELL#
 $ErrorActionPreference = 'Stop'
-$share = '\\192.168.0.6\MONITOR Client Setup\Programmid\Lehemeister'
+$oldShare = '\\192.168.0.6\MONITOR Client Setup\Programmid\Lehemeister'
 Write-Host 'Lehemeister: paigaldus serverist' -ForegroundColor Cyan
+# Uuenduste kaust NAS-ist (Haldus -> Seaded), muidu vana server.
+$shares = @()
+try { $ping = Invoke-RestMethod -Uri 'http://192.168.1.31/lehemeister/api.php?a=ping' -TimeoutSec 5; if ($ping.update_folder) { $shares += [string]$ping.update_folder } } catch { }
+$shares += $oldShare
+$share = $shares | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -First 1
+if (-not $share) { $share = $shares[0] }
 Write-Host "Server: $share"
 try {
     if (-not (Test-Path -LiteralPath $share -PathType Container)) {

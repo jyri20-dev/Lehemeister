@@ -189,6 +189,8 @@ Public Class MainForm
     Private ReadOnly open As New Button With {.Text = "Ava joonis…", .AutoSize = True}
     Private ReadOnly cleanerButton As New Button With {.Text = "Jooniste puhastaja", .AutoSize = True, .Tag = "workspace-tab"}
     Private ReadOnly bendButton As New Button With {.Text = "Painutus", .AutoSize = True, .Tag = "workspace-tab"}
+    ' Kalkulaator (programm Calculaator) päises eraldi nupuna, kasutaja 19.12.2026; avab paigaldatud programmi (CalculatorLauncher).
+    Private ReadOnly calculatorButton As New Button With {.Text = "Kalkulaator", .AutoSize = True, .Tag = "workspace-tab", .AccessibleName = "Ava kalkulaator"}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     ' Painde kontroll avaneb põhiakna sees, mitte eraldi aknas: vaated vahetuvad selles paneelis ja "← Tagasi" toob CAD-vaate tagasi.
@@ -272,7 +274,7 @@ Public Class MainForm
         headerBar.Controls.Add(AppTheme.WorkspaceBrand(), 0, 0)
         Dim tasks As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .Margin = Padding.Empty, .Anchor = AnchorStyles.Left}
         Dim dxfButton As New Button With {.Text = "Eralda detailid", .AutoSize = True, .Tag = "workspace-tab"}
-        tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(bendButton)
+        tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(bendButton) : tasks.Controls.Add(calculatorButton)
         headerBar.Controls.Add(tasks, 1, 0)
         Dim helpButton As New Button With {.Text = "Help", .AutoSize = True, .Tag = "workspace-tab",
             .Anchor = AnchorStyles.Right, .AccessibleName = "Help · kasutusabi ja tagasiside"}
@@ -328,6 +330,18 @@ Public Class MainForm
                                  End Sub
         AddHandler save.Click, AddressOf SaveDrawing
         AddHandler bendButton.Click, Sub() ShowBendView()
+        ' Kalkulaator: avab paigaldatud programmi või toob selle NAS-ist (laadimise ajal on nupp hall ja näitab, mida teeb).
+        AddHandler calculatorButton.Click, Async Sub(sender, e)
+                                               If Not calculatorButton.Enabled Then Return
+                                               calculatorButton.Enabled = False
+                                               Try
+                                                   Await CalculatorLauncher.OpenAsync(Me, Sub(text) calculatorButton.Text = text)
+                                               Finally
+                                                   calculatorButton.Text = "Kalkulaator"
+                                                   calculatorButton.Enabled = True
+                                               End Try
+                                           End Sub
+        tips.SetToolTip(calculatorButton, "Avab kalkulaatori (Calculaator): pesitus, lõikeaeg ja pakkumine." & Environment.NewLine & "Avaneb eraldi aknas; kui arvutis seda ei ole, tuuakse NAS-ist.")
         AddHandler cleanerButton.Click, Sub() ShowCleanerView()
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason <> CloseReason.UserClosing Then Return

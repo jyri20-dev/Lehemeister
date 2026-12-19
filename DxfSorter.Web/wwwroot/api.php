@@ -26,6 +26,9 @@
 //   GET  api.php?a=ping                      -> ... "release": {"version","size","sha","time"} või null
 //   GET  api.php?a=release_get               -> Lehemeister.exe (ilma sisselogimiseta nagu ping: paigaldaja ja programmi uuendus)
 //   admin: POST release_put&id=&part=&last=  (osadena nagu put), POST release_delete
+// Kalkulaator NAS-is (kasutaja soov 19.12.2026: Lehemeistri päise Kalkulaator-nupp toob programmi Calculaator NAS-ist kaasa):
+//   ping -> "calculator": {"version","size","sha","time"} või null;  GET calc_get -> Calculaator.zip (ilma sisselogimiseta)
+//   admin: POST calc_put&id=&part=&last=&v=<versioon failinimest>, POST calc_delete
 
 declare(strict_types=1);
 
@@ -41,6 +44,7 @@ const MAX_PART = 2 * 1024 * 1024;
 const KEEP_BACKUPS = 30;
 const MAX_RELEASE = 600 * 1024 * 1024;
 const RELEASE_EXE = 'Lehemeister.exe';
+const CALC_ZIP = 'Calculaator.zip';
 
 $data = getenv('LEHEMEISTER_DATA') ?: '/var/packages/lehemeister/var/data';
 
@@ -139,17 +143,39 @@ function release_dir(string $data): string
     return $dir;
 }
 
-/** Üles laaditud programmi kirje (version, size, sha, time, by) või null, kui programmi NAS-is ei ole. */
-function release_info(string $data): ?array
+/** Paki failinimi ja kirjefail: 'calc' = kalkulaatori ZIP, muu = Lehemeister.exe. */
+function release_names(string $kind): array
 {
+    return $kind === 'calc' ? [CALC_ZIP, 'calculator.json'] : [RELEASE_EXE, 'release.json'];
+}
+
+/** Üles laaditud programmi kirje (version, size, sha, time, by) või null, kui programmi NAS-is ei ole. */
+function release_info(string $data, string $kind = 'app'): ?array
+{
+    [$name, $record] = release_names($kind);
     $dir = rtrim($data, '/') . '/release';
-    $file = $dir . '/' . RELEASE_EXE;
-    if (!is_file($file) || !is_file($dir . '/release.json')) return null;
-    $text = @file_get_contents($dir . '/release.json');
+    $file = $dir . '/' . $name;
+    if (!is_file($file) || !is_file($dir . '/' . $record)) return null;
+    $text = @file_get_contents($dir . '/' . $record);
     $info = $text === false ? null : json_decode($text, true);
     if (!is_array($info) || !is_string($info['version'] ?? null) || !is_string($info['sha'] ?? null)) return null;
     if ((int)($info['size'] ?? -1) !== filesize($file)) return null;
     return $info;
+}
+
+/** Kas fail on ZIP, mille sisukorras on Calculaator.exe (kalkulaatori valmis kaust kokku pakituna). */
+function is_calculator_zip(string $file): bool
+{
+    $handle = @fopen($file, 'rb');
+    if ($handle === false) return false;
+    $start = (string)fread($handle, 4);
+    $size = filesize($file);
+    $span = (int)min($size, 4 * 1024 * 1024);
+    fseek($handle, $size - $span);
+    $tail = (string)fread($handle, $span);
+    fclose($handle);
+    // Sisukord (central directory) on ZIP-i lõpus; failinimed on seal lahtise tekstina.
+    return $start === "PK\x03\x04" && strpos($tail, "PK\x01\x02") !== false && stripos($tail, 'Calculaator.exe') !== false;
 }
 
 /**
@@ -258,7 +284,7 @@ $action = (string)($_GET['a'] ?? 'ping');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 // release_get on nagu ping ilma sisselogimiseta: paigaldaja (Paigalda-Lehemeister.cmd) ja programmi uuendus laadivad EXE enne sisselogimist.
-if ($action !== 'ping' && $action !== 'release_get') {
+if ($action !== 'ping' && $action !== 'release_get' && $action !== 'calc_get') {
     handle_auth($action, $data);
     // Andmed ainult sisseloginud kasutajale; muutmine ainult Lehemeistri lehelt.
     $user = require_user(auth_dir($data));
@@ -273,17 +299,24 @@ switch ($action) {
             'release' => (function () use ($data) {
                 $info = release_info($data);
                 return $info === null ? null : ['version' => $info['version'], 'size' => (int)$info['size'], 'sha' => $info['sha'], 'time' => (int)($info['time'] ?? 0)];
+            })(),
+            'calculator' => (function () use ($data) {
+                $info = release_info($data, 'calc');
+                return $info === null ? null : ['version' => $info['version'], 'size' => (int)$info['size'], 'sha' => $info['sha'], 'time' => (int)($info['time'] ?? 0)];
             })()]);
 
     // Windowsi programm NAS-ist (kasutaja soov 19.12.2026). Kohtvõrgu piirang kehtib nagu kogu api-l.
     case 'release_get':
-        $info = release_info($data);
-        if ($info === null) fail(404, 'Windowsi programmi ei ole NAS-i üles laaditud (Haldus → Kasutajad → Seaded).');
-        $file = release_dir($data) . '/' . RELEASE_EXE;
+    case 'calc_get':
+        $kind = $action === 'calc_get' ? 'calc' : 'app';
+        [$packName] = release_names($kind);
+        $info = release_info($data, $kind);
+        if ($info === null) fail(404, ($kind === 'calc' ? 'Kalkulaatorit' : 'Windowsi programmi') . ' ei ole NAS-i üles laaditud (Haldus → Kasutajad → Seaded).');
+        $file = release_dir($data) . '/' . $packName;
         while (ob_get_level() > 0) ob_end_clean();
         @set_time_limit(0);
         header('Content-Type: application/octet-stream');
-        header('Content-Disposition: attachment; filename="' . RELEASE_EXE . '"');
+        header('Content-Disposition: attachment; filename="' . $packName . '"');
         header('Cache-Control: no-store');
         header('X-Sha: ' . $info['sha']);
         header('X-Version: ' . $info['version']);
@@ -292,6 +325,9 @@ switch ($action) {
         exit;
 
     case 'release_put':
+    case 'calc_put':
+        $kind = $action === 'calc_put' ? 'calc' : 'app';
+        [$packName, $recordName] = release_names($kind);
         require_post_header();
         $admin = require_admin(auth_dir($data));
         $id = preg_replace('/[^A-Za-z0-9]/', '', (string)($_GET['id'] ?? ''));
@@ -302,8 +338,8 @@ switch ($action) {
         if ($body === false || strlen($body) > MAX_PART) fail(413, 'Osa on liiga suur.');
         $uploads = $data . '/uploads';
         ensure_dir($uploads);
-        $temp = $uploads . '/release-' . $id . '.part';
-        $counter = $uploads . '/release-' . $id . '.n';
+        $temp = $uploads . '/release-' . $kind . $id . '.part';
+        $counter = $uploads . '/release-' . $kind . $id . '.n';
         $expected = is_file($counter) ? (int)file_get_contents($counter) : 0;
         if ($part === 0) {
             // Pooleli jäänud vanad üleslaadimised (üle ööpäeva) ei jää ketast täitma.
@@ -318,26 +354,35 @@ switch ($action) {
         file_put_contents($counter, (string)($part + 1));
         if (!$last) reply(200, ['ok' => true, 'part' => $part]);
         @unlink($counter);
-        $version = exe_version($temp);
-        if ($version === '') { @unlink($temp); fail(400, 'See ei ole Lehemeister.exe (Windowsi programmi versiooni ei leitud). Vali Build-Exe loodud kaustast Lehemeister.exe.'); }
+        if ($kind === 'calc') {
+            // Versioon tuleb failinimest (nt Calculaator-2.7.29.zip); ZIP-i seest NAS seda ei loe. Ilma numbrita on versiooniks üleslaadimise kuupäev.
+            if (!is_calculator_zip($temp)) { @unlink($temp); fail(400, 'See ei ole kalkulaatori pakk: vaja on ZIP-faili, mille sees on Calculaator.exe (kaust valmis\\Calculaator kokku pakituna).'); }
+            $version = preg_match('/^\d+(\.\d+){1,3}$/', (string)($_GET['v'] ?? '')) ? (string)$_GET['v'] : date('Y.m.d');
+        } else {
+            $version = exe_version($temp);
+            if ($version === '') { @unlink($temp); fail(400, 'See ei ole Lehemeister.exe (Windowsi programmi versiooni ei leitud). Vali Build-Exe loodud kaustast Lehemeister.exe.'); }
+        }
         $lock = fopen($data . '/.lock', 'c');
         flock($lock, LOCK_EX);
         $dir = release_dir($data);
-        $target = $dir . '/' . RELEASE_EXE;
-        $previous = release_info($data);
-        if (is_file($target)) @rename($target, $dir . '/eelmine-' . RELEASE_EXE);
+        $target = $dir . '/' . $packName;
+        $previous = release_info($data, $kind);
+        // Lehemeister.exe eelmine fail jääb varuks; kalkulaatori pakk on suur ja asendatakse.
+        if (is_file($target)) { if ($kind === 'calc') @unlink($target); else @rename($target, $dir . '/eelmine-' . $packName); }
         if (!rename($temp, $target)) fail(500, 'Programmi ei saanud salvestada.');
         @chmod($target, 0660);
         $info = ['version' => $version, 'size' => filesize($target), 'sha' => strtoupper(hash_file('sha256', $target)), 'time' => time(),
             'by' => (string)(($admin['name'] ?? '') !== '' ? $admin['name'] : $admin['email']), 'previous' => $previous === null ? '' : (string)$previous['version']];
-        write_json($dir . '/release.json', $info);
+        write_json($dir . '/' . $recordName, $info);
         reply(200, ['ok' => true, 'release' => $info]);
 
     case 'release_delete':
+    case 'calc_delete':
+        [$packName, $recordName] = release_names($action === 'calc_delete' ? 'calc' : 'app');
         require_post_header();
         require_admin(auth_dir($data));
         $dir = release_dir($data);
-        foreach ([RELEASE_EXE, 'eelmine-' . RELEASE_EXE, 'release.json'] as $name) @unlink($dir . '/' . $name);
+        foreach ([$packName, 'eelmine-' . $packName, $recordName] as $name) @unlink($dir . '/' . $name);
         reply(200, ['ok' => true]);
 
     case 'list':

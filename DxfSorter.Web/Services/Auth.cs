@@ -418,13 +418,14 @@ public static class Auth
     }
 
     /// <summary>Loeb pingist (sisselogimist ei ole vaja); NAS-i vea korral null.</summary>
-    public static async Task<ReleaseInfo> ReleaseAsync()
+    /// <param name="calculator">true = kalkulaatori pakk (Calculaator.zip), false = Lehemeister.exe.</param>
+    public static async Task<ReleaseInfo> ReleaseAsync(bool calculator = false)
     {
         if (http == null) return null;
         try
         {
             var reply = await GetAsync("ping");
-            return reply.TryGetProperty("release", out var release) && release.ValueKind == JsonValueKind.Object ? release.Deserialize<ReleaseInfo>() : null;
+            return reply.TryGetProperty(calculator ? "calculator" : "release", out var release) && release.ValueKind == JsonValueKind.Object ? release.Deserialize<ReleaseInfo>() : null;
         }
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException || ex is JsonException || ex is NotSupportedException || ex is TaskCanceledException)
         {
@@ -432,7 +433,7 @@ public static class Auth
         }
     }
 
-    public static async Task DeleteReleaseAsync() => await PostAsync("release_delete", null);
+    public static async Task DeleteReleaseAsync(bool calculator = false) => await PostAsync(calculator ? "calc_delete" : "release_delete", null);
 
     public static async Task<Settings> SettingsAsync()
     {

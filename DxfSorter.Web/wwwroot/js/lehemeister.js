@@ -431,7 +431,8 @@ window.lm = (function () {
     // Windowsi programmi (Lehemeister.exe) üleslaadimine NAS-i osadena (kasutaja soov 19.12.2026: koht NAS-is, kuhu exe panna).
     // Fail loetakse kettalt File.slice-iga, sest ~170 MB ei mahu Blazori mällu. Väli asub .drop-zone sees: klõps valib, lohistamine töötab ka.
     // ref: DotNetObjectReference meetoditega Progress(protsent) ja Done(ok, tekst).
-    function releaseUpload(inputId, ref) {
+    // calculator = true: kalkulaatori pakk (Calculaator.zip, kaust valmis\\Calculaator kokku pakituna); versioon võetakse failinimest.
+    function releaseUpload(inputId, ref, calculator) {
         const input = document.getElementById(inputId);
         if (!input || input.dataset.bound) return;
         input.dataset.bound = '1';
@@ -441,13 +442,16 @@ window.lm = (function () {
             if (!file || busy) return;
             busy = true;
             try {
-                if (!/\.exe$/i.test(file.name)) throw new Error('Vali Lehemeister.exe (Build-Exe loodud kaust artifacts\\Windows-X).');
+                if (calculator && !/\.zip$/i.test(file.name)) throw new Error('Vali kalkulaatori ZIP-fail (kaust valmis\\Calculaator kokku pakituna).');
+                if (!calculator && !/\.exe$/i.test(file.name)) throw new Error('Vali Lehemeister.exe (Build-Exe loodud kaust artifacts\\Windows-X).');
+                const named = calculator ? /(\d+(?:\.\d+){1,3})/.exec(file.name) : null;
+                const action = (calculator ? 'calc_put' : 'release_put') + (named ? '&v=' + named[1] : '');
                 const size = 1536 * 1024, parts = Math.max(1, Math.ceil(file.size / size));
                 const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
                 let reply = null;
                 await ref.invokeMethodAsync('Progress', 0);
                 for (let part = 0; part < parts; part++) {
-                    const response = await fetch('api.php?a=release_put&id=' + id + '&part=' + part + '&last=' + (part === parts - 1 ? '1' : '0'), {
+                    const response = await fetch('api.php?a=' + action + '&id=' + id + '&part=' + part + '&last=' + (part === parts - 1 ? '1' : '0'), {
                         method: 'POST', credentials: 'same-origin', headers: { 'X-Lehemeister': '1', 'Content-Type': 'application/octet-stream' },
                         body: file.slice(part * size, Math.min(file.size, (part + 1) * size))
                     });

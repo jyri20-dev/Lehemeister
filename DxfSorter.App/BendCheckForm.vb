@@ -11,14 +11,15 @@ Imports DxfSorter.StepImport
 Partial Friend Class BendCheckForm
     Inherits Form
 
-    Private ReadOnly materialBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 220}
-    Private ReadOnly thicknessBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDown, .Width = 100}
+    Private ReadOnly materialBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 240}
+    Private ReadOnly thicknessBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDown, .Width = 240}
     Private ReadOnly dieBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 240}
     Private ReadOnly punchBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 240}
     ' Painutuspink: pingi kinnitused (kinnitatud.csv veerg pink) kehtivad ainult sellele pingile.
-    Private ReadOnly machineBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 140}
+    ' Väljad ühe laiusega (240), et vasak paneel oleks joondatud (kasutaja 19.12.2026: "vaata seda disaini ilusamaks").
+    Private ReadOnly machineBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 240}
     ' Siseraadius: näitab arvutatud raadiust; muutmisel (Enter või lahtrist lahkumine) valitakse selle järgi matriits ja tempel.
-    Private ReadOnly radiusField As New TextBox With {.Width = 110, .AccessibleName = "Esimese painde siseraadius millimeetrites"}
+    Private ReadOnly radiusField As New TextBox With {.Width = 240, .AccessibleName = "Esimese painde siseraadius millimeetrites"}
     Private ReadOnly outerRadiusValue As New Label With {.AutoSize = True, .Text = "—", .Margin = New Padding(3, 6, 3, 0),
         .AccessibleName = "Esimese painde välisraadius millimeetrites"}
     Private ReadOnly radiusNote As New Label With {.AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted", .Visible = False}
@@ -31,8 +32,8 @@ Partial Friend Class BendCheckForm
     Private ReadOnly addRowButton As New Button With {.Text = "+ Lisa", .AutoSize = True, .Tag = "compact", .AccessibleName = "Lisa järgmine äär"}
     Private ReadOnly removeRowButton As New Button With {.Text = "Eemalda", .AutoSize = True, .Tag = "compact", .AccessibleName = "Eemalda viimane äär"}
     Private Const DefaultBendLength As Decimal = 100D
-    Private ReadOnly partWidthBox As New NumericUpDown With {.Minimum = 1, .Maximum = 20000, .DecimalPlaces = 1, .Value = DefaultBendLength, .Width = 100}
-    Private ReadOnly nameBox As New TextBox With {.Width = 200, .Text = "painutus"}
+    Private ReadOnly partWidthBox As New NumericUpDown With {.Minimum = 1, .Maximum = 20000, .DecimalPlaces = 1, .Value = DefaultBendLength, .Width = 240}
+    Private ReadOnly nameBox As New TextBox With {.Width = 240, .Text = "painutus"}
     Private ReadOnly resultLabel As New Label With {.AutoSize = True, .Text = "—", .Margin = New Padding(0, 10, 0, 0)}
     ' Kas pink (320 t, 4100 mm) jõuab: roheline või punane rida.
     Private ReadOnly machineLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(640, 0), .Margin = New Padding(4, 2, 0, 0)}

@@ -187,7 +187,9 @@ Partial Friend Class BendCheckForm
             inputRow.Controls.Add(inputButton)
         Next
         Dim arrangeInputs = Sub()
-                                Dim widths = inputButtons.Select(Function(b) Math.Max(TextRenderer.MeasureText(b.Text, b.Font).Width + 28 * DeviceDpi \ 96, b.GetPreferredSize(Size.Empty).Width + 4)).ToArray()
+                                ' Laius ainult teksti järgi (1.13.18): GetPreferredSize andis veergu venitatud nupu praeguse laiuse (1.13.16 pildil 350 px),
+                                ' mistõttu kolm nuppu "ei mahtunud", rida läks kahte veergu ja kaardist laiemaks – Joonista jäi poolikuks ja paneel sai rõhtkerimisriba.
+                                Dim widths = inputButtons.Select(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Width + 40 * DeviceDpi \ 96).ToArray()
                                 Dim widest = widths.Max()
                                 Dim tallest = Math.Max(inputButtons.Max(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Height) + 18 * DeviceDpi \ 96, 38 * DeviceDpi \ 96)
                                 Dim room = 406 * DeviceDpi \ 96
@@ -205,13 +207,14 @@ Partial Friend Class BendCheckForm
                                 For i = 0 To inputButtons.Length - 1
                                     inputRow.SetCellPosition(inputButtons(i), New TableLayoutPanelCellPosition(i Mod columns, i \ columns))
                                 Next
-                                inputRow.Size = New Size(If(columns = widths.Length, room, Math.Max(room, columns * (widest + 6))), inputRow.RowCount * (tallest + 6))
+                                ' Rida ei ole kunagi kaardist laiem, ka kahes veerus.
+                                inputRow.Size = New Size(room, inputRow.RowCount * (tallest + 6))
                                 inputRow.ResumeLayout()
                             End Sub
         AddHandler inputRow.HandleCreated, Sub() arrangeInputs()
         AddHandler inputRow.FontChanged, Sub() arrangeInputs()
         detailCard.Controls.Add(inputRow)
-        dropArea = New DropZone("Lohista joonis siia (STEP, DXF, DWG, PDF) või klõpsa", Sub() OpenDrawing())
+        dropArea = New DropZone("Lohista joonis siia (STEP, DXF, DWG, PDF) või klõpsa", Sub() OpenDrawing()) With {.MinimumSize = New Size(400, 0)}
         detailCard.Controls.Add(dropArea)
         detailCard.Controls.Add(importHint)
         detailCard.Controls.Add(stepLabel)

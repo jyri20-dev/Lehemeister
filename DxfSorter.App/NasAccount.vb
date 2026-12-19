@@ -546,6 +546,7 @@ Friend Class NasUsersForm
         For Each feature In NasAccount.Features
             grid.Columns(feature.Key).ReadOnly = Not allBoxes(feature.Key).Checked
             grid.Columns(feature.Key).DefaultCellStyle.BackColor = If(allBoxes(feature.Key).Checked, grid.DefaultCellStyle.BackColor, Color.Gainsboro)
+            grid.Columns(feature.Key).DefaultCellStyle.ForeColor = If(allBoxes(feature.Key).Checked, grid.DefaultCellStyle.ForeColor, AppTheme.Ink)
         Next
     End Sub
 

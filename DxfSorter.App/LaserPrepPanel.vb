@@ -288,6 +288,7 @@ Public Class LaserPrepPanel
 
     Private Shared Sub Colorize(row As DataGridViewRow, value As LaserStatus)
         row.Cells(2).Style.BackColor = If(value = LaserStatus.Ok, Color.FromArgb(214, 240, 218), If(value = LaserStatus.Check, Color.FromArgb(255, 236, 200), Color.FromArgb(250, 214, 214)))
+        row.Cells(2).Style.ForeColor = AppTheme.Ink
     End Sub
 
     Private Sub ShowSelection()

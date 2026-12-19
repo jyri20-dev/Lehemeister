@@ -1,4 +1,5 @@
 Imports System.Drawing
+Imports System.Runtime.InteropServices
 Imports System.Windows.Forms
 
 Friend Module AppTheme
@@ -6,17 +7,221 @@ Friend Module AppTheme
     Friend Const AuthorName As String = "Jüri Vahter"
     Private ReadOnly DrawingIcon As Icon = LoadIcon()
     Private ReadOnly BrandMark As Bitmap = DrawingIcon?.ToBitmap()
-    Private ReadOnly Background As Color = Color.FromArgb(234, 240, 246)
-    Private ReadOnly Surface As Color = Color.White
-    Private ReadOnly Input As Color = Color.FromArgb(243, 247, 251)
-    Private ReadOnly Border As Color = Color.FromArgb(207, 220, 233)
-    Private ReadOnly TextColor As Color = Color.FromArgb(19, 38, 57)
-    Private ReadOnly Muted As Color = Color.FromArgb(70, 91, 111)
-    Private ReadOnly Accent As Color = Color.FromArgb(0, 98, 120)
-    Private ReadOnly AccentHover As Color = Color.FromArgb(0, 78, 98)
-    Private ReadOnly Navy As Color = Color.FromArgb(18, 38, 59)
-    Private ReadOnly NavyHover As Color = Color.FromArgb(43, 66, 89)
+    ' Tume vaade (kasutaja 19.12.2026: "tee ka tume vaade lehemeistrile juurde"). Valik on failis teema.txt ("tume" / "hele") ja
+    ' loetakse käivitamisel; vahetus olekuriba nupust nõuab taaskäivitust, sest värvid määratakse akende loomisel.
+    ' Joonise- ja 3D-vaated jäävad ka tumedas vaates valgeks: joonis on tehtud valgele taustale.
+    Private ReadOnly ThemeFile As String = IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "teema.txt")
+    Friend ReadOnly Dark As Boolean = ReadDark()
+    ''' <summary>Tume tekst heledale pinnale (valged joonisevaated, värvilised tabelilahtrid) mõlemas vaates.</summary>
+    Friend ReadOnly Ink As Color = Color.FromArgb(19, 38, 57)
+    Private ReadOnly Background As Color = If(Dark, Color.FromArgb(21, 27, 35), Color.FromArgb(234, 240, 246))
+    Private ReadOnly Surface As Color = If(Dark, Color.FromArgb(31, 39, 50), Color.White)
+    Private ReadOnly Input As Color = If(Dark, Color.FromArgb(43, 53, 67), Color.FromArgb(243, 247, 251))
+    Private ReadOnly Border As Color = If(Dark, Color.FromArgb(64, 78, 96), Color.FromArgb(207, 220, 233))
+    Private ReadOnly TextColor As Color = If(Dark, Color.FromArgb(228, 236, 244), Ink)
+    Private ReadOnly Muted As Color = If(Dark, Color.FromArgb(156, 172, 190), Color.FromArgb(70, 91, 111))
+    Private ReadOnly Accent As Color = If(Dark, Color.FromArgb(0, 122, 148), Color.FromArgb(0, 98, 120))
+    Private ReadOnly AccentHover As Color = If(Dark, Color.FromArgb(0, 142, 170), Color.FromArgb(0, 78, 98))
+    Private ReadOnly Navy As Color = If(Dark, Color.FromArgb(12, 18, 26), Color.FromArgb(18, 38, 59))
+    Private ReadOnly NavyHover As Color = If(Dark, Color.FromArgb(38, 52, 70), Color.FromArgb(43, 66, 89))
     Private ReadOnly HeaderText As Color = Color.FromArgb(229, 239, 248)
+    Private ReadOnly Selection As Color = If(Dark, Color.FromArgb(0, 84, 104), Color.FromArgb(216, 238, 241))
+    Private ReadOnly AlternateRow As Color = If(Dark, Color.FromArgb(36, 45, 57), Color.FromArgb(248, 250, 253))
+
+    <DllImport("dwmapi.dll")>
+    Private Function DwmSetWindowAttribute(window As IntPtr, attribute As Integer, ByRef value As Integer, size As Integer) As Integer
+    End Function
+
+    Private Function ReadDark() As Boolean
+        Try
+            Return IO.File.Exists(ThemeFile) AndAlso IO.File.ReadAllText(ThemeFile).Trim().Equals("tume", StringComparison.OrdinalIgnoreCase)
+        Catch ex As IO.IOException
+            Return False
+        Catch ex As UnauthorizedAccessException
+            Return False
+        End Try
+    End Function
+
+    Private Function IsLight(color As Color) As Boolean
+        Return color.A > 0 AndAlso (color.R * 299 + color.G * 587 + color.B * 114) \ 1000 > 160
+    End Function
+
+    ' Menüüde ja olekuriba värvid tumedas vaates (vaikimisi joonistab Windows need heledana).
+    Private NotInheritable Class DarkColors
+        Inherits ProfessionalColorTable
+
+        Public Overrides ReadOnly Property ToolStripDropDownBackground As Color
+            Get
+                Return Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ImageMarginGradientBegin As Color
+            Get
+                Return Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ImageMarginGradientMiddle As Color
+            Get
+                Return Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ImageMarginGradientEnd As Color
+            Get
+                Return Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property MenuBorder As Color
+            Get
+                Return Border
+            End Get
+        End Property
+        Public Overrides ReadOnly Property MenuItemBorder As Color
+            Get
+                Return Accent
+            End Get
+        End Property
+        Public Overrides ReadOnly Property MenuItemSelected As Color
+            Get
+                Return Input
+            End Get
+        End Property
+        Public Overrides ReadOnly Property MenuItemSelectedGradientBegin As Color
+            Get
+                Return Input
+            End Get
+        End Property
+        Public Overrides ReadOnly Property MenuItemSelectedGradientEnd As Color
+            Get
+                Return Input
+            End Get
+        End Property
+        Public Overrides ReadOnly Property MenuItemPressedGradientBegin As Color
+            Get
+                Return Input
+            End Get
+        End Property
+        Public Overrides ReadOnly Property MenuItemPressedGradientEnd As Color
+            Get
+                Return Input
+            End Get
+        End Property
+        Public Overrides ReadOnly Property MenuStripGradientBegin As Color
+            Get
+                Return Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property MenuStripGradientEnd As Color
+            Get
+                Return Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ToolStripGradientBegin As Color
+            Get
+                Return Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ToolStripGradientMiddle As Color
+            Get
+                Return Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ToolStripGradientEnd As Color
+            Get
+                Return Surface
+            End Get
+        End Property
+        Public Overrides ReadOnly Property StatusStripGradientBegin As Color
+            Get
+                Return Background
+            End Get
+        End Property
+        Public Overrides ReadOnly Property StatusStripGradientEnd As Color
+            Get
+                Return Background
+            End Get
+        End Property
+        Public Overrides ReadOnly Property SeparatorDark As Color
+            Get
+                Return Border
+            End Get
+        End Property
+        Public Overrides ReadOnly Property SeparatorLight As Color
+            Get
+                Return Border
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ButtonSelectedGradientBegin As Color
+            Get
+                Return Input
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ButtonSelectedGradientEnd As Color
+            Get
+                Return Input
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ButtonSelectedBorder As Color
+            Get
+                Return Accent
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ButtonPressedGradientBegin As Color
+            Get
+                Return Input
+            End Get
+        End Property
+        Public Overrides ReadOnly Property ButtonPressedGradientEnd As Color
+            Get
+                Return Input
+            End Get
+        End Property
+    End Class
+
+    Private NotInheritable Class DarkRenderer
+        Inherits ToolStripProfessionalRenderer
+
+        Public Sub New()
+            MyBase.New(New DarkColors())
+        End Sub
+
+        Protected Overrides Sub OnRenderItemText(e As ToolStripItemTextRenderEventArgs)
+            e.TextColor = If(e.Item.Enabled, TextColor, Muted)
+            MyBase.OnRenderItemText(e)
+        End Sub
+
+        Protected Overrides Sub OnRenderArrow(e As ToolStripArrowRenderEventArgs)
+            e.ArrowColor = TextColor
+            MyBase.OnRenderArrow(e)
+        End Sub
+    End Class
+
+    ' Tume tiitliriba (Windows 10 2004+ ja 11); vanemas Windowsis jääb riba heledaks.
+    Private Sub DarkTitleBar(form As Form)
+        Try
+            Dim enabled = 1
+            DwmSetWindowAttribute(form.Handle, 20, enabled, 4)
+        Catch ex As DllNotFoundException
+        Catch ex As EntryPointNotFoundException
+        End Try
+    End Sub
+
+    Private Sub ToggleTheme(form As Form)
+        Try
+            IO.Directory.CreateDirectory(IO.Path.GetDirectoryName(ThemeFile))
+            IO.File.WriteAllText(ThemeFile, If(Dark, "hele", "tume"))
+        Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            MessageBox.Show(form, "Vaate valikut ei saanud salvestada: " & ex.Message, ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End Try
+        If MessageBox.Show(form, If(Dark, "Hele", "Tume") & " vaade hakkab kehtima pärast programmi taaskäivitamist." & Environment.NewLine & Environment.NewLine &
+                           "Taaskäivitan kohe? Salvestamata töö (avatud joonis, sisestatud mõõdud) läheb kaotsi.", ProductName,
+                           MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+        Try
+            Application.Restart()
+        Catch ex As Exception When TypeOf ex Is NotSupportedException OrElse TypeOf ex Is InvalidOperationException
+            MessageBox.Show(form, "Sulge programm ja ava see uuesti, siis on uus vaade peal.", ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information)
+        End Try
+    End Sub
 
     Private Function LoadIcon() As Icon
         Using stream = GetType(MainForm).Assembly.GetManifestResourceStream("Lehemeister.ico")
@@ -59,6 +264,11 @@ Friend Module AppTheme
     Public Sub Apply(form As Form, Optional showStatus As Boolean = True)
         form.BackColor = Background
         form.ForeColor = TextColor
+        If Dark Then
+            If Not TypeOf ToolStripManager.Renderer Is DarkRenderer Then ToolStripManager.Renderer = New DarkRenderer()
+            If form.IsHandleCreated Then DarkTitleBar(form)
+            AddHandler form.HandleCreated, Sub() DarkTitleBar(form)
+        End If
         If DrawingIcon IsNot Nothing Then form.Icon = DirectCast(DrawingIcon.Clone(), Icon)
         For Each control As Control In form.Controls
             Style(control)
@@ -77,12 +287,15 @@ Friend Module AppTheme
     End Sub
 
     Private Sub AddStatusStrip(form As Form)
-        Dim status As New StatusStrip With {.Dock = DockStyle.Bottom, .SizingGrip = False, .BackColor = Background, .Font = New Font("Segoe UI", 9), .ShowItemToolTips = True}
+        Dim status As New StatusStrip With {.Dock = DockStyle.Bottom, .SizingGrip = False, .BackColor = Background, .ForeColor = TextColor, .Font = New Font("Segoe UI", 9), .ShowItemToolTips = True}
+        If Dark Then status.Renderer = New DarkRenderer()
         Dim author As New ToolStripStatusLabel("Autor: " & AuthorName) With {.ForeColor = Muted, .Margin = New Padding(16, 0, 12, 0)}
         Dim notice As New ToolStripStatusLabel("Probleemide teated ilmuvad siia") With {.Name = "DiagnosticNotice", .Spring = True, .TextAlign = ContentAlignment.MiddleLeft, .ForeColor = Muted}
         Dim report As New ToolStripButton("Arendusraport (7 päeva)")
         Dim logs As New ToolStripButton("Logid")
-        status.Items.AddRange(New ToolStripItem() {author, notice, report, logs})
+        Dim theme As New ToolStripButton(If(Dark, "Hele vaade", "Tume vaade")) With {.ToolTipText = "Vaheta hele ja tume vaade (kehtib pärast taaskäivitamist)"}
+        AddHandler theme.Click, Sub() ToggleTheme(form)
+        status.Items.AddRange(New ToolStripItem() {author, notice, theme, report, logs})
         form.Controls.Add(status)
         Dim trace As New ActivityTrace(form, notice)
         AddHandler logs.Click, Sub() Diagnostics.OpenFolder(form)
@@ -130,6 +343,11 @@ Friend Module AppTheme
         Dim role = CStr(control.Tag)
         control.BackColor = If(role = "workspace-header", Navy, If(role = "card", Surface, If(control.Parent IsNot Nothing, control.Parent.BackColor, Background)))
         control.ForeColor = If(control.BackColor = Navy, HeaderText, If(role = "muted", Muted, TextColor))
+        If Dark Then
+            ' Joonisevaated (…Canvas) jäävad valgeks; heledal pinnal olev tekst on tume.
+            If control.GetType().Name.EndsWith("Canvas", StringComparison.Ordinal) Then control.BackColor = Color.White
+            If IsLight(control.BackColor) Then control.ForeColor = If(role = "muted", Color.FromArgb(70, 91, 111), Ink)
+        End If
         If TypeOf control Is Button Then
             Dim button = DirectCast(control, Button)
             button.FlatStyle = FlatStyle.Flat
@@ -155,7 +373,28 @@ Friend Module AppTheme
             box.ForeColor = TextColor
         ElseIf TypeOf control Is MenuStrip Then
             control.BackColor = Surface
+            control.ForeColor = TextColor
             control.Padding = New Padding(8, 3, 8, 3)
+        ElseIf Dark AndAlso TypeOf control Is ToolStrip Then
+            control.BackColor = Surface
+            control.ForeColor = TextColor
+        ElseIf Dark AndAlso TypeOf control Is ComboBox Then
+            Dim combo = DirectCast(control, ComboBox)
+            combo.FlatStyle = FlatStyle.Flat
+            combo.BackColor = Input
+            combo.ForeColor = TextColor
+        ElseIf Dark AndAlso TypeOf control Is NumericUpDown Then
+            control.BackColor = Input
+            control.ForeColor = TextColor
+        ElseIf Dark AndAlso (TypeOf control Is ListView OrElse TypeOf control Is ListBox OrElse TypeOf control Is RichTextBox) Then
+            control.BackColor = Surface
+            control.ForeColor = TextColor
+        ElseIf Dark AndAlso TypeOf control Is TabPage Then
+            DirectCast(control, TabPage).UseVisualStyleBackColor = False
+            control.BackColor = Background
+            control.ForeColor = TextColor
+        ElseIf Dark AndAlso TypeOf control Is LinkLabel Then
+            DirectCast(control, LinkLabel).LinkColor = Color.FromArgb(120, 200, 220)
         ElseIf TypeOf control Is DataGridView Then
             Dim grid = DirectCast(control, DataGridView)
             grid.BackgroundColor = Surface
@@ -168,9 +407,9 @@ Friend Module AppTheme
             grid.ColumnHeadersHeight = 42
             grid.DefaultCellStyle.BackColor = Surface
             grid.DefaultCellStyle.ForeColor = TextColor
-            grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(216, 238, 241)
+            grid.DefaultCellStyle.SelectionBackColor = Selection
             grid.DefaultCellStyle.SelectionForeColor = TextColor
-            grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 253)
+            grid.AlternatingRowsDefaultCellStyle.BackColor = AlternateRow
             grid.RowTemplate.Height = 32
             grid.RowHeadersVisible = False
             grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect

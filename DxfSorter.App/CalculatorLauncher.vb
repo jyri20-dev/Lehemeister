@@ -58,21 +58,24 @@ Friend Module CalculatorLauncher
         Return found
     End Function
 
+    ''' <summary>Toob eraldi aknas töötava kalkulaatori ette (kui selle aken on olemas).</summary>
+    Public Sub Activate(process As Process)
+        Try
+            Microsoft.VisualBasic.Interaction.AppActivate(process.Id)
+        Catch ex As ArgumentException
+        Catch ex As InvalidOperationException
+        End Try
+    End Sub
+
     ''' <summary>
-    ''' Avab kalkulaatori; kui see juba töötab, toob selle akna ette. <paramref name="status"/> saab nupu teksti pika töö ajal
+    ''' Käivitab kalkulaatori ja tagastab selle protsessi; kui kalkulaator juba töötab, tagastab töötava. Nothing: ei käivitatud
+    ''' (kasutaja loobus või viga, millest on juba teatatud). <paramref name="status"/> saab nupu teksti pika töö ajal
     ''' ("Kalkulaator: laen…"); kutsutakse ainult kasutajaliidese lõimest.
     ''' </summary>
-    Public Async Function OpenAsync(owner As Form, status As Action(Of String)) As Task
+    Public Async Function StartAsync(owner As Form, status As Action(Of String)) As Task(Of Process)
         Try
             Dim running = Process.GetProcessesByName(ProcessName)
-            If running.Length > 0 Then
-                Try
-                    Microsoft.VisualBasic.Interaction.AppActivate(running(0).Id)
-                    Return
-                Catch ex As ArgumentException
-                    ' Akent ei leitud (nt programm alles käivitub): käivita tavapäraselt.
-                End Try
-            End If
+            If running.Length > 0 Then Return running(0)
 
             ' 1) Käsitsi paigaldatud kalkulaator: avatakse nagu on.
             Dim target = Candidates(AppContext.BaseDirectory).FirstOrDefault(Function(candidate) File.Exists(candidate))
@@ -104,12 +107,13 @@ Friend Module CalculatorLauncher
 
             ' 3) Kumbagi ei ole: küsi asukohta.
             If target Is Nothing Then target = Ask(owner)
-            If target Is Nothing Then Return
-            Process.Start(New ProcessStartInfo(target) With {.UseShellExecute = True, .WorkingDirectory = Path.GetDirectoryName(target)})
+            If target Is Nothing Then Return Nothing
+            Return Process.Start(New ProcessStartInfo(target) With {.UseShellExecute = False, .WorkingDirectory = Path.GetDirectoryName(target)})
         Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is IOException OrElse
             TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is HttpRequestException OrElse
             TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is InvalidDataException
             MessageBox.Show(owner, "Kalkulaatorit ei saanud avada: " & ex.Message, "Kalkulaator", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return Nothing
         End Try
     End Function
 

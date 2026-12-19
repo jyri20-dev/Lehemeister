@@ -203,6 +203,8 @@ Public Class MainForm
         .Anchor = AnchorStyles.Left, .Visible = False}
     Private ReadOnly updateBannerButton As New Button With {.Text = "Uuenda kohe", .AutoSize = True, .Anchor = AnchorStyles.Right, .Tag = "primary", .Visible = False}
     Private extractorView As Control
+    ' Kalkulaator akna sees nagu teised vaated (kasutaja 19.12.2026); luuakse esimesel avamisel.
+    Private calculatorView As CalculatorHost
     Private bendView As BendCheckForm
     ' Jooniste puhastaja samas aknas (14.12.2026; enne eraldi dialoog).
     Private cleanerView As DrawingCleanerForm
@@ -335,13 +337,15 @@ Public Class MainForm
                                                If Not calculatorButton.Enabled Then Return
                                                calculatorButton.Enabled = False
                                                Try
-                                                   Await CalculatorLauncher.OpenAsync(Me, Sub(text) calculatorButton.Text = text)
+                                                   Await ShowCalculatorViewAsync()
                                                Finally
                                                    calculatorButton.Text = "Kalkulaator"
                                                    calculatorButton.Enabled = True
                                                End Try
                                            End Sub
-        tips.SetToolTip(calculatorButton, "Avab kalkulaatori (Calculaator): pesitus, lõikeaeg ja pakkumine." & Environment.NewLine & "Avaneb eraldi aknas; kui arvutis seda ei ole, tuuakse NAS-ist.")
+        ' Lehemeistri sulgemisel saab kalkulaator oma akna tagasi ja jääb lahti (pooleli töö ei kao).
+        AddHandler FormClosed, Sub() calculatorView?.Release()
+        tips.SetToolTip(calculatorButton, "Avab kalkulaatori (Calculaator): pesitus, lõikeaeg ja pakkumine." & Environment.NewLine & "Avaneb siin aknas; kui arvutis seda ei ole, tuuakse NAS-ist." & Environment.NewLine & "Shift + klõps: eraldi aknas.")
         AddHandler cleanerButton.Click, Sub() ShowCleanerView()
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason <> CloseReason.UserClosing Then Return
@@ -574,6 +578,7 @@ Public Class MainForm
         If baseTitle = "" Then baseTitle = Text
         Text = baseTitle & " — Painde kontroll"
         NasErrorLog.CurrentTask = "Painutus"
+        HideCalculatorView()
         AppTheme.Highlight(bendButton, True)
         AppTheme.Highlight(cleanerButton, False)
         If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, False)
@@ -600,6 +605,7 @@ Public Class MainForm
         If baseTitle = "" Then baseTitle = Text
         Text = baseTitle & " — Jooniste puhastaja"
         NasErrorLog.CurrentTask = "Jooniste puhastaja / Laserile"
+        HideCalculatorView()
         AppTheme.Highlight(cleanerButton, True)
         AppTheme.Highlight(bendButton, False)
         If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, False)
@@ -611,7 +617,54 @@ Public Class MainForm
         Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=jooniste puhastaja", "", "state_changed")
     End Sub
 
+    ' Kalkulaator (eraldi programm Calculaator) põhiakna sees nagu teised vaated: programm käivitatakse (või tuuakse NAS-ist) ja
+    ' selle peaaken tõstetakse vaate paneeli (CalculatorHost). Shift + klõps või ebaõnnestunud tõstmine: kalkulaator jääb eraldi aknasse.
+    Private Async Function ShowCalculatorViewAsync() As Task
+        If busy Then Return
+        Dim separate = (Control.ModifierKeys And Keys.Shift) = Keys.Shift
+        Dim started = Await CalculatorLauncher.StartAsync(Me, Sub(text) calculatorButton.Text = text)
+        If started Is Nothing Then Return
+        If separate Then
+            calculatorView?.Release()
+            CalculatorLauncher.Activate(started)
+            Return
+        End If
+        If calculatorView Is Nothing Then
+            calculatorView = New CalculatorHost()
+            AddHandler calculatorView.Closed, Sub()
+                                                  If calculatorView.Visible Then ShowExtractorView()
+                                              End Sub
+            viewHost.Controls.Add(calculatorView)
+        End If
+        calculatorButton.Text = "Kalkulaator: avan…"
+        If Not Await calculatorView.AttachAsync(started) Then
+            ' Akent ei saanud siia tõsta: kalkulaator töötab eraldi aknas.
+            CalculatorLauncher.Activate(started)
+            Return
+        End If
+        If baseTitle = "" Then baseTitle = Text
+        Text = baseTitle & " — Kalkulaator"
+        NasErrorLog.CurrentTask = "Kalkulaator"
+        AppTheme.Highlight(calculatorButton, True)
+        AppTheme.Highlight(bendButton, False)
+        AppTheme.Highlight(cleanerButton, False)
+        If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, False)
+        extractorView.Visible = False
+        If bendView IsNot Nothing Then bendView.Visible = False
+        If cleanerView IsNot Nothing Then cleanerView.Visible = False
+        calculatorView.Visible = True
+        calculatorView.BringToFront()
+        Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=kalkulaator", "", "state_changed")
+    End Function
+
+    ' Teise vaatesse minnes: kalkulaatori vaade peitu ja nupp tavaliseks.
+    Private Sub HideCalculatorView()
+        AppTheme.Highlight(calculatorButton, False)
+        If calculatorView IsNot Nothing Then calculatorView.Visible = False
+    End Sub
+
     Private Sub ShowExtractorView()
+        HideCalculatorView()
         If baseTitle <> "" Then Text = baseTitle
         NasErrorLog.CurrentTask = "Eralda detailid"
         AppTheme.Highlight(bendButton, False)

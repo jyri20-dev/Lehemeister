@@ -1373,6 +1373,7 @@ Partial Friend Class BendCheckForm
                 End If
                 cell.ErrorText = If(problem, "")
                 cell.Style.BackColor = If(problem Is Nothing, Color.Empty, Color.MistyRose)
+                cell.Style.ForeColor = If(problem Is Nothing, Color.Empty, AppTheme.Ink)
                 If problem IsNot Nothing AndAlso first Is Nothing Then first = "Rida " & (i + 1).ToString() & ", veerg '" & flangeGrid.Columns(columnName).HeaderText & "': " & problem
             Next
         Next

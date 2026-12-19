@@ -82,6 +82,7 @@ Module Program
         SharedReleaseRegression.Run()
         LaserPrepRegression.Run()
         LaserTableRegression.Run()
+        LaserReadyRegression.Run()
         DrawingSceneRegression.Run()
         ViewerStage2Regression.Run()
         ToolInventoryRegression.Run()

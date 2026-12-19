@@ -218,7 +218,10 @@ Public Class LaserPrepPanel
         If MessageBox.Show(Me, "Kinnitan " & chosen.Count.ToString(Globalization.CultureInfo.InvariantCulture) & " detaili ja tõstan need kaustast 'Kontrolli' põhikausta?" & Environment.NewLine &
                            "Vaata enne eelvaadet ja märkusi.", "Kinnita", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
         For Each part In chosen
-            Dim moved = Path.Combine(destination.Text, Path.GetFileName(part.OutputPath))
+            ' Materjali alamkaust ("a" roostevaba, "al" alumiinium) jääb kinnitamisel alles.
+            Dim movedFolder = MaterialFolders.Combine(destination.Text, part.Material)
+            Directory.CreateDirectory(movedFolder)
+            Dim moved = Path.Combine(movedFolder, Path.GetFileName(part.OutputPath))
             If File.Exists(moved) Then
                 Throw New IOException("Põhikaustas on juba fail " & Path.GetFileName(moved) & ".")
             End If

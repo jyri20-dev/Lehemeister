@@ -27,6 +27,8 @@
             <label class="check"><input type="checkbox" @bind="options.RemoveDuplicates" /> Kattuvad duplikaadid</label>
             <label class="check"><input type="checkbox" @bind="options.RemoveZeroLengthLines" /> Nullpikkusega jooned</label>
             <label class="check"><input type="checkbox" @bind="options.Purge" /> Kasutamata kihid, plokid ja stiilid</label>
+            <h2>Väljund</h2>
+            <label class="check" title="Nagu käsitsi puhastatud tootmisfailides: ainult sirged, kaared ja ringid; samal sirgel ja kohakuti lõigud liidetud."><input type="checkbox" @bind="laserReady" /> Laserivalmis (kiht WHITE, nullpunkt nurgas, painded kollase katkendjoonena)</label>
             @if (layers.Count > 0)
             {
                 <p class="muted">Eemalda kihid:</p>
@@ -189,6 +191,7 @@
 
 @code {
     private readonly CleaningOptions options = new();
+    private bool laserReady;
     private readonly List<string> files = new();
     private readonly List<CleanJob> jobs = new();
     private readonly List<string> layers = new();
@@ -533,7 +536,7 @@
     {
         try
         {
-            var file = CleanWork.Export(job);
+            var file = CleanWork.Export(job, laserReady, messages);
             await JS.InvokeVoidAsync("lm.download", file.Name, file.Data);
         }
         catch (Exception ex)
@@ -552,7 +555,7 @@
         }
         try
         {
-            var file = CleanWork.ExportAll(ready);
+            var file = CleanWork.ExportAll(ready, laserReady, messages);
             await JS.InvokeVoidAsync("lm.download", file.Name, file.Data);
         }
         catch (Exception ex)

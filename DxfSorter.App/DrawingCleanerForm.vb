@@ -35,6 +35,8 @@ Public Class DrawingCleanerForm
     Private ReadOnly duplicatesOption As New CheckBox With {.Text = "Eemalda täpsed duplikaadid", .Checked = True, .AutoSize = True}
     Friend ReadOnly ExportedFiles As New List(Of String)
     Private ReadOnly zeroOption As New CheckBox With {.Text = "Eemalda nullpikkusega sirged", .AutoSize = True}
+    ' 1.13.25: väljund nagu käsitsi puhastatud tootmisfailides (DxfSorter.LaserReady). Ei muuda analüüsi, ainult salvestatavat faili.
+    Private ReadOnly laserReadyOption As New CheckBox With {.Text = "Laserivalmis väljund (kiht WHITE, nullpunkt nurgas, painded kollase katkendjoonena)", .AutoSize = True}
     Private ReadOnly layers As New CheckedListBox With {.Dock = DockStyle.Fill, .CheckOnClick = True}
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, .RowHeadersVisible = False}
     Private ReadOnly status As New TextBox With {.Multiline = True, .ReadOnly = True, .Dock = DockStyle.Fill, .ScrollBars = ScrollBars.Vertical}
@@ -100,6 +102,8 @@ Public Class DrawingCleanerForm
         Dim options As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
         options.Controls.Add(New Label With {.Text = "Eemaldatavad objektid", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold)})
         options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, purgeOption})
+        options.Controls.Add(New Label With {.Text = "Väljund", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold), .Margin = New Padding(3, 10, 3, 0)})
+        options.Controls.Add(laserReadyOption)
         settings.Controls.Add(options, 0, 0)
         Dim layerPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 2}
         layerPanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 28))
@@ -265,7 +269,7 @@ Public Class DrawingCleanerForm
     Private Sub SetBusy(value As Boolean)
         busy = value
         Diagnostics.EventInfo("Programmi olek", "DrawingCleanerForm; busy=" & value.ToString() & "; faile=" & files.Count.ToString(), eventKind:="state_changed")
-        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, purgeOption, layers, linetypes, searchBox}
+        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, purgeOption, laserReadyOption, layers, linetypes, searchBox}
             control.Enabled = Not value
         Next
         searchButton.Enabled = Not value AndAlso files.Count > 0
@@ -491,7 +495,7 @@ Public Class DrawingCleanerForm
         Dim jobs As New List(Of (Plan As DxfSorter.CleaningPlan, Filename As String))
         Dim names As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         For Each plan In plans.Where(Function(item) item.KeptCount > 0)
-            Dim basename = Path.GetFileNameWithoutExtension(plan.SourcePath) & "_puhas"
+            Dim basename = Path.GetFileNameWithoutExtension(plan.SourcePath) & If(laserReadyOption.Checked, "_laser", "_puhas")
             Dim name = basename & ".dxf", serial = 2
             While Not names.Add(name)
                 name = basename & "_" & serial.ToString() & ".dxf"
@@ -524,6 +528,8 @@ Public Class DrawingCleanerForm
             .failed_files = failures.Select(Function(entry) New With {.source = entry.Key, .error_message = entry.Value}).ToArray(),
             .skipped_empty_files = plans.Where(Function(plan) plan.KeptCount = 0).Select(Function(plan) plan.SourcePath).ToArray()
         }, New JsonSerializerOptions With {.WriteIndented = True})
+        Dim laserOutput = laserReadyOption.Checked
+        Dim laserNotes As New List(Of String)
         SetBusy(True)
         Using operation = Diagnostics.BeginOperation("Puhastatud jooniste salvestamine", report)
             Try
@@ -536,7 +542,11 @@ Public Class DrawingCleanerForm
                                        For Each job In jobs
                                            Using fileOperation = Diagnostics.BeginOperation("Ühe puhastatud faili salvestamine", "Väljund=" & job.Filename, job.Plan.SourcePath)
                                                Try
-                                                   job.Plan.Export(job.Filename)
+                                                   If laserOutput Then
+                                                       laserNotes.Add(Path.GetFileName(job.Filename) & ": " & DxfSorter.LaserReady.Export(job.Plan, job.Filename).Text())
+                                                   Else
+                                                       job.Plan.Export(job.Filename)
+                                                   End If
                                                    written.Add(job.Filename)
                                                    fileOperation.Complete("DXF=" & job.Filename)
                                                Catch ex As Exception
@@ -561,6 +571,12 @@ Public Class DrawingCleanerForm
                 exported = True
                 openFolderButton.Enabled = True
                 status.Text = $"Salvestatud {jobs.Count} puhastatud DXF-faili kausta {folder}. Algfailid säilivad." & Environment.NewLine & "Kaasa salvestati puhastuse-aruanne.json; veaga faile ei eksporditud."
+                ' Laserivalmis väljundi kokkuvõte iga faili kohta; lahtise kontuuriga failid kõige ees.
+                If laserNotes.Count > 0 Then
+                    Dim ordered = laserNotes.OrderByDescending(Function(line) line.Contains("KONTROLLI")).ToList()
+                    status.Text &= Environment.NewLine & "Laserivalmis: " & String.Join(Environment.NewLine, ordered.Take(15)) &
+                        If(ordered.Count > 15, Environment.NewLine & "… ja veel " & (ordered.Count - 15).ToString() & " faili", "")
+                End If
                 operation.Complete("Aruanne=" & reportPath & Environment.NewLine & status.Text)
             Finally
                 SetBusy(False)

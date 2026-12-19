@@ -456,21 +456,22 @@ public static class CleanWork
         return sb.ToString();
     }
 
-    public static (string Name, byte[] Data) Export(CleanJob job)
+    /// <summary>laserReady: väljund nagu käsitsi puhastatud tootmisfailides (LaserReady: kiht WHITE, nullpunkt nurgas, painded kihil YELLOW).</summary>
+    public static (string Name, byte[] Data) Export(CleanJob job, bool laserReady = false, List<string> notes = null)
     {
-        var target = Path.Combine(WebApp.NewFolder("clean"), Path.GetFileNameWithoutExtension(job.File) + "_puhastatud.dxf");
-        job.Plan.Export(target);
+        var target = Path.Combine(WebApp.NewFolder("clean"), Path.GetFileNameWithoutExtension(job.File) + (laserReady ? "_laser.dxf" : "_puhastatud.dxf"));
+        if (laserReady) notes?.Add(Path.GetFileName(target) + ": " + LaserReady.Export(job.Plan, target).Text()); else job.Plan.Export(target);
         return (Path.GetFileName(target), File.ReadAllBytes(target));
     }
 
-    public static (string Name, byte[] Data) ExportAll(IEnumerable<CleanJob> jobs)
+    public static (string Name, byte[] Data) ExportAll(IEnumerable<CleanJob> jobs, bool laserReady = false, List<string> notes = null)
     {
         var folder = WebApp.NewFolder("clean");
         var files = new List<string>();
         foreach (var job in jobs.Where(j => j.Plan != null && j.Plan.KeptCount > 0))
         {
-            var target = Path.Combine(folder, Path.GetFileNameWithoutExtension(job.File) + "_puhastatud.dxf");
-            job.Plan.Export(target);
+            var target = Path.Combine(folder, Path.GetFileNameWithoutExtension(job.File) + (laserReady ? "_laser.dxf" : "_puhastatud.dxf"));
+            if (laserReady) notes?.Add(Path.GetFileName(target) + ": " + LaserReady.Export(job.Plan, target).Text()); else job.Plan.Export(target);
             files.Add(target);
         }
         if (files.Count == 0) throw new InvalidOperationException("Puhastatud jooniseid ei ole.");

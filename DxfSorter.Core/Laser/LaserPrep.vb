@@ -1166,6 +1166,7 @@ Namespace Laser
         End Function
 
         ''' <summary>Partii: iga fail analüüsitakse, OK detailid kirjutatakse sihtkausta, kahtlased alamkausta "Kontrolli", aruanne CSV-na.
+        ''' Roostevaba detailid lähevad mõlemas alamkausta "a" ja alumiinium alamkausta "al".
         ''' Baidiliselt sama fail töödeldakse üks kord. Olemasolevaid faile üle ei kirjutata (nimele lisatakse järjenumber).</summary>
         Public Function Process(paths As IEnumerable(Of String), destination As String, Optional progress As IProgress(Of (Done As Integer, Total As Integer, File As String)) = Nothing,
                                 Optional cancel As CancellationToken = Nothing) As List(Of LaserDrawing)
@@ -1208,7 +1209,8 @@ Namespace Laser
             Dim drawingResult = Analyze(source)
             For Each part In drawingResult.Parts
                 If part.Status = LaserStatus.Rejected Then Continue For
-                Dim folder = If(part.Status = LaserStatus.Ok, destination, IO.Path.Combine(destination, CheckFolder))
+                ' Roostevaba alamkausta "a", alumiinium alamkausta "al" (MaterialFolders); must teras põhikausta.
+                Dim folder = MaterialFolders.Combine(If(part.Status = LaserStatus.Ok, destination, IO.Path.Combine(destination, CheckFolder)), part.Material)
                 Try
                     part.OutputPath = Write(part, folder)
                 Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is UnauthorizedAccessException

@@ -42,7 +42,7 @@
                     <button class="button primary" @onclick="DownloadAll" disabled="@busy">Laadi alla (ZIP)</button>
                     <button class="button" @onclick="ConfirmSelected" disabled="@(busy || !CanConfirm())">Kinnita valitud</button>
                 </div>
-                <p class="muted">ZIP-is: OK detailid juurkaustas, kahtlased kaustas „@LaserPrep.CheckFolder“, aruanne @LaserPrep.ReportName.</p>
+                <p class="muted">ZIP-is: OK detailid juurkaustas, kahtlased kaustas „@LaserPrep.CheckFolder“, aruanne @LaserPrep.ReportName. Roostevaba alamkaustas „a“, alumiinium alamkaustas „al“.</p>
             </section>
         }
         @foreach (var line in messages)
@@ -263,7 +263,9 @@
         {
             foreach (var part in chosen.Where(p => p.Status == LaserStatus.Check && File.Exists(p.OutputPath)).ToList())
             {
-                var moved = Path.Combine(outputFolder, Path.GetFileName(part.OutputPath));
+                var movedFolder = MaterialFolders.Combine(outputFolder, part.Material);
+                Directory.CreateDirectory(movedFolder);
+                var moved = Path.Combine(movedFolder, Path.GetFileName(part.OutputPath));
                 if (File.Exists(moved)) throw new IOException("Põhikaustas on juba fail " + Path.GetFileName(moved) + ".");
                 File.Move(part.OutputPath, moved);
                 part.OutputPath = moved;

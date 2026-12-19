@@ -47,6 +47,11 @@ Friend NotInheritable Class ActivityTrace
         If TypeOf control Is CheckBox Then Return "Checked=" & DirectCast(control, CheckBox).Checked.ToString()
         If TypeOf control Is NumericUpDown Then Return "Value=" & DirectCast(control, NumericUpDown).Value.ToString(Globalization.CultureInfo.InvariantCulture)
         If TypeOf control Is ComboBox Then Return "Selected=" & Convert.ToString(DirectCast(control, ComboBox).SelectedItem)
+        ' Parooli lahtri sisu ei kirjutata logisse (1.13.28: parool oli logis lihttekstina).
+        If TypeOf control Is TextBox Then
+            Dim box = DirectCast(control, TextBox)
+            If box.UseSystemPasswordChar OrElse box.PasswordChar <> ChrW(0) Then Return If(box.TextLength = 0, "", "[peidetud]")
+        End If
         Return control.Text
     End Function
 

@@ -16,6 +16,8 @@ Public Class PdfBendMark
     Public Property Angle As Double = Double.NaN
     Public Property Up As Boolean
     Public Property Radius As Double = Double.NaN
+    ''' <summary>Hall pidevjoon (SolidWorksi UP-paindejoon, 1.13.29): kehtib ainult koos oma DOWN/UP märkega.</summary>
+    Friend Property SolidLine As Boolean
     Public ReadOnly Property Length As Double
         Get
             Return Math.Sqrt((X2 - X1) ^ 2 + (Y2 - Y1) ^ 2)
@@ -57,6 +59,9 @@ Public Class PdfBendMarks
     Private ReadOnly outlines As New List(Of Outline)
     ' Lehe mõõdud (pt), lühem ja pikem külg: lehe raami äratundmiseks.
     Private pageShort, pageLong As Double
+    ' Lehe arvulised tekstid (mõõdunumbrid), lahtilaotuse vaate mõõtkava kontrolliks (1.13.30).
+    Private ReadOnly pageNumbers As New List(Of Double)
+    Private Shared ReadOnly NumberWord As New Regex("^\(?(?<n>\d+(?:[.,]\d+)?)\)?$", RegexOptions.CultureInvariant)
     Private boxFromThick As Boolean
     Private boxMembers As List(Of Outline)
 
@@ -99,6 +104,15 @@ Public Class PdfBendMarks
         Dim result As New PdfBendMarks With {.PageNumber = pageNumber}
         Dim page = document.GetPage(pageNumber)
         result.pageShort = Math.Min(page.Width, page.Height) : result.pageLong = Math.Max(page.Width, page.Height)
+        Try
+            ' Pööratud mõõdud ("674.3" püsti) jagab vaikimisi sõnalõikaja üksikuteks numbriteks; lähima naabri lõikaja arvestab suunda.
+            For Each word In page.GetWords(UglyToad.PdfPig.DocumentLayoutAnalysis.WordExtractor.NearestNeighbourWordExtractor.Instance)
+                Dim m = NumberWord.Match(word.Text)
+                If m.Success Then result.pageNumbers.Add(Num(m.Groups("n").Value))
+            Next
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            ' Sõnadeks jagamine ei õnnestunud: mõõtkava tuleb siis teistest allikatest.
+        End Try
         ' CAD-i kihtidega PDF (Onshape/ODA: SHEETMETAL_BEND_LINES_UP/DOWN, tekst kõveratena): paindejooned ja suund kihist,
         ' märge kõveratekstist (PdfOutlineText), lõikekontuur kihilt Visible.
         Dim layered = PdfLayers.Read(document, page)
@@ -107,6 +121,10 @@ Public Class PdfBendMarks
             Return result
         End If
         Dim bendLines As New List(Of Seg)
+        ' SolidWorks joonistab UP-paindejoone halli pidevjoonena ja DOWN-joone halli katkendjoonena (kasutaja 19.12.2026, Z-ketta
+        ' Baltic Weldersi PDF-id: 4 paindest leiti 2). Hall pidevjoon võib olla ka mõõtjoon, seega jääb see alles ainult siis,
+        ' kui DOWN/UP märge on joone enda kõrval (AssignNotes).
+        Dim solidGrey As New List(Of Seg)
         Dim solid As New List(Of Cluster)
         For Each p In page.Paths
             If p.IsClipping OrElse Not p.IsStroked Then Continue For
@@ -126,6 +144,11 @@ Public Class PdfBendMarks
                     Dim isNew = Not bendLines.Any(Function(o) Math.Abs(o.X1 - s.X1) < 0.5 AndAlso Math.Abs(o.Y1 - s.Y1) < 0.5 AndAlso
                                                       Math.Abs(o.X2 - s.X2) < 0.5 AndAlso Math.Abs(o.Y2 - s.Y2) < 0.5)
                     If isNew AndAlso Math.Sqrt((s.X2 - s.X1) ^ 2 + (s.Y2 - s.Y1) ^ 2) > 5 Then bendLines.Add(s)
+                ElseIf Not dashed AndAlso grey AndAlso pts.Count = 2 Then
+                    Dim s As New Seg With {.X1 = pts(0).X, .Y1 = pts(0).Y, .X2 = pts(1).X, .Y2 = pts(1).Y}
+                    Dim isNew = Not solidGrey.Any(Function(o) Math.Abs(o.X1 - s.X1) < 0.5 AndAlso Math.Abs(o.Y1 - s.Y1) < 0.5 AndAlso
+                                                      Math.Abs(o.X2 - s.X2) < 0.5 AndAlso Math.Abs(o.Y2 - s.Y2) < 0.5)
+                    If isNew AndAlso Math.Sqrt((s.X2 - s.X1) ^ 2 + (s.Y2 - s.Y1) ^ 2) > 5 Then solidGrey.Add(s)
                 ElseIf Not dashed AndAlso dark Then
                     result.AddOutline(subpath, CDbl(p.LineWidth), solid)
                 End If
@@ -134,11 +157,23 @@ Public Class PdfBendMarks
         For Each s In MergeCollinear(bendLines)
             result.Marks.Add(New PdfBendMark With {.X1 = s.X1, .Y1 = s.Y1, .X2 = s.X2, .Y2 = s.Y2})
         Next
+        Dim dashedMarks = result.Marks.ToList()
+        For Each s In solidGrey
+            ' Katkendjoonega samal kohal olev pidevjoon on sama paindejoon.
+            Dim mark As New PdfBendMark With {.X1 = s.X1, .Y1 = s.Y1, .X2 = s.X2, .Y2 = s.Y2, .SolidLine = True}
+            If dashedMarks.Any(Function(o) DistanceToSegment((s.X1 + s.X2) / 2, (s.Y1 + s.Y2) / 2, o) < 0.5) Then Continue For
+            result.Marks.Add(mark)
+        Next
         If result.Marks.Count = 0 Then
-            result.Notes.Add("PDF-ist ei leitud halle katkendlikke paindejooni.")
+            result.Notes.Add("PDF-ist ei leitud halle paindejooni.")
             Return result
         End If
         result.AssignNotes(page)
+        result.Marks.RemoveAll(Function(m) m.SolidLine AndAlso Double.IsNaN(m.Angle))
+        If result.Marks.Count = 0 Then
+            result.Notes.Add("PDF-ist ei leitud halle paindejooni.")
+            Return result
+        End If
         result.FindBox(solid)
         Return result
     End Function
@@ -332,7 +367,7 @@ Public Class PdfBendMarks
             Dim len = mark.Length
             If len < 0.001 Then Continue For
             Dim ux = (mark.X2 - mark.X1) / len, uy = (mark.Y2 - mark.Y1) / len
-            Dim picked As New List(Of (Order As Double, Text As String, Across As Double))
+            Dim picked As New List(Of (Order As Double, Text As String, Across As Double, Along As Double))
             For Each letter In letters
                 If String.IsNullOrWhiteSpace(letter.Value) Then Continue For
                 Dim bx = letter.EndBaseLine.X - letter.StartBaseLine.X
@@ -344,16 +379,16 @@ Public Class PdfBendMarks
                 Dim px = letter.StartBaseLine.X - mark.X1, py = letter.StartBaseLine.Y - mark.Y1
                 Dim along = px * ux + py * uy, across = -px * uy + py * ux
                 If along < -150 OrElse along > len + 150 OrElse Math.Abs(across) > 40 Then Continue For
-                picked.Add((letter.StartBaseLine.X * dx + letter.StartBaseLine.Y * dy, letter.Value, across))
+                picked.Add((letter.StartBaseLine.X * dx + letter.StartBaseLine.Y * dy, letter.Value, across, along))
             Next
             ' Märge on üks tekstirida: tähed rühmitatakse alusjoone kauguse järgi paindejoonest (lähedal olev mõõdunumber, nt 80,
             ' ei tohi märkele "R 8" külge jääda → "R880"). Proovitakse ridu paindejoonele lähimast alates.
-            Dim rows As New List(Of List(Of (Order As Double, Text As String, Across As Double)))
+            Dim rows As New List(Of List(Of (Order As Double, Text As String, Across As Double, Along As Double)))
             For Each item In picked.OrderBy(Function(q) q.Across)
                 If rows.Count > 0 AndAlso Math.Abs(item.Across - rows.Last().Last().Across) <= 2.5 Then
                     rows.Last().Add(item)
                 Else
-                    rows.Add(New List(Of (Order As Double, Text As String, Across As Double)) From {item})
+                    rows.Add(New List(Of (Order As Double, Text As String, Across As Double, Along As Double)) From {item})
                 End If
             Next
             Dim m As Match = Nothing
@@ -361,6 +396,11 @@ Public Class PdfBendMarks
                 ' Tähed järjestatakse lugemissuunas ja liidetakse ilma tühikuteta: regulaaravaldisele lihtne kuju.
                 Dim compact = String.Concat(row.OrderBy(Function(q) q.Order).Select(Function(q) q.Text))
                 Dim candidate = NotePattern.Match(compact)
+                ' Pidevjoon: märke keskkoht peab olema joone ulatuses (mõõdu abijoon samal sirgel jääb välja).
+                If candidate.Success AndAlso mark.SolidLine Then
+                    Dim middle = (row.Min(Function(q) q.Along) + row.Max(Function(q) q.Along)) / 2
+                    If middle < -5 OrElse middle > len + 5 Then Continue For
+                End If
                 If candidate.Success Then
                     m = candidate
                     Exit For
@@ -372,7 +412,8 @@ Public Class PdfBendMarks
             mark.Radius = Num(m.Groups("r").Value)
             found += 1
         Next
-        If found <> Marks.Count Then Notes.Add("PDF-is on " & Marks.Count.ToString(CultureInfo.InvariantCulture) & " paindejoont, aga " & found.ToString(CultureInfo.InvariantCulture) & " nurgamärget (DOWN/UP).")
+        Dim lineCount = Marks.Where(Function(m) Not m.SolidLine OrElse Not Double.IsNaN(m.Angle)).Count()
+        If found <> lineCount Then Notes.Add("PDF-is on " & lineCount.ToString(CultureInfo.InvariantCulture) & " paindejoont, aga " & found.ToString(CultureInfo.InvariantCulture) & " nurgamärget (DOWN/UP).")
     End Sub
 
     Private Shared Function DistanceToSegment(px As Double, py As Double, m As PdfBendMark) As Double
@@ -581,6 +622,22 @@ Public Class PdfBendMarks
             Next
             If Double.IsFinite(bestScale) Then Return bestScale
             Return (sx + sy) / 2
+        End If
+        ' Mõõdunumbrid lehel (kasutaja 19.12.2026, SolidWorksi lehed: nurgatemplis 1:20, aga detailvaate silt "SCALE 1:10" tuli
+        ' esimesena → laotus poole väiksem): tavaline mõõtkava, mille korral vaate mõlemad küljed on lehel mõõduna olemas (0,2 %).
+        If w > 1 AndAlso h > 1 AndAlso pageNumbers.Count > 0 Then
+            Dim standard = {0.1, 0.2, 0.25, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 16, 20, 25, 30, 40, 50}.ToList()
+            If Double.IsFinite(drawingScale) AndAlso drawingScale > 0 AndAlso Not standard.Contains(drawingScale) Then standard.Add(drawingScale)
+            Dim found As New List(Of Double)
+            For Each n In standard
+                Dim k = n * 25.4 / 72
+                Dim width = w * k, height = h * k
+                Dim hasW = pageNumbers.Any(Function(v) v > 1 AndAlso Math.Abs(v - width) / width < 0.002)
+                Dim hasH = pageNumbers.Any(Function(v) v > 1 AndAlso Math.Abs(v - height) / height < 0.002)
+                If hasW AndAlso hasH Then found.Add(k)
+            Next
+            ' Ainult üheselt: kui mitu mõõtkava sobib, jääb nurgatempli mõõtkava.
+            If found.Count = 1 Then Return found(0)
         End If
         Return fromText
     End Function

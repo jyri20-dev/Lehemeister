@@ -24,6 +24,9 @@ Public NotInheritable Class LaserReady
 
     Private Shared ReadOnly BendLayerName As New Regex("(?i)(centerline|bend|painde|paine|taiv|bieg)", RegexOptions.CultureInvariant)
     Private Shared ReadOnly BendLinetype As New Regex("(?i)^(center|centre)", RegexOptions.CultureInvariant)
+    ' Joonise raam ja kirjanurk plokina (kasutaja 19.12.2026: SOLIDWORKS/GOST lehe DXF "Borders ISO Border", "Title Blocks ISO" läksid
+    ' lõikekontuuri, väljund 840 × 594 mm). Ainult mudeliruumi otsene plokk; nimi peab sisaldama ühte neist sõnadest.
+    Private Shared ReadOnly FrameBlockName As New Regex("(?i)(border|title|frame|format|raam|kirjanurk|tiitel|rahmen|schriftfeld|stamp)", RegexOptions.CultureInvariant)
     Private Shared ReadOnly HiddenLinetype As New Regex("(?i)(hidden|hidn|dash|phantom|peidetud)", RegexOptions.CultureInvariant)
 
     Public Class Summary
@@ -37,6 +40,10 @@ Public NotInheritable Class LaserReady
         Public Property HiddenRemoved As Integer
         ''' <summary>Kujud, mida ei saanud sirgeks / kaareks / ringiks teisendada (splain, ellips) ja mis jäid lõikekihile nagu on.</summary>
         Public Property Unconverted As Integer
+        ''' <summary>Splainid ja ellipsid, mis asendati kaarte ja sirgetega (hälve kuni CurveTolerance, 1.13.30).</summary>
+        Public Property CurvesConverted As Integer
+        ''' <summary>Eemaldatud raami- ja kirjanurga plokid (1.13.30).</summary>
+        Public Property FramesRemoved As Integer
         ''' <summary>Lõikekontuuri lahtised otsad: sirge või kaare ots, mille juures (0,01 mm) ei alga ühtegi teist lõiku. 0 = kõik kontuurid
         ''' on suletud; -1 = ei kontrollitud (liiga palju objekte).</summary>
         Public Property OpenEnds As Integer
@@ -50,8 +57,10 @@ Public NotInheritable Class LaserReady
             If BendCount > 0 Then parts.Add(BendCount.ToString(CultureInfo.InvariantCulture) & " paindejoont kihil " & BendLayer & " (katkendjoon)")
             If Merged > 0 Then parts.Add("liidetud " & Merged.ToString(CultureInfo.InvariantCulture) & " samal sirgel lõiku")
             If Overlapping > 0 Then parts.Add("ühendatud " & Overlapping.ToString(CultureInfo.InvariantCulture) & " kohakuti lõiku")
+            If FramesRemoved > 0 Then parts.Add("eemaldatud " & FramesRemoved.ToString(CultureInfo.InvariantCulture) & " raami/kirjanurga plokki")
             If HiddenRemoved > 0 Then parts.Add("eemaldatud " & HiddenRemoved.ToString(CultureInfo.InvariantCulture) & " peidetud joont")
             If OpenEnds > 0 Then parts.Add("KONTROLLI: " & OpenEnds.ToString(CultureInfo.InvariantCulture) & " lahtist otsa, kontuur ei ole suletud")
+            If CurvesConverted > 0 Then parts.Add(CurvesConverted.ToString(CultureInfo.InvariantCulture) & " splaini/ellipsit asendati kaarte ja sirgetega (hälve kuni " & CurveTolerance.ToString("0.###", CultureInfo.InvariantCulture) & " mm)")
             If Unconverted > 0 Then parts.Add(Unconverted.ToString(CultureInfo.InvariantCulture) & " splaini/ellipsit jäi teisendamata")
             Return String.Join("; ", parts)
         End Function
@@ -142,17 +151,146 @@ Public NotInheritable Class LaserReady
                 piece.Linetype = entity.Linetype
                 Collect(piece, cut, bends, summary, depth + 1)
             Next
+        ElseIf TypeOf entity Is Insert AndAlso depth = 0 AndAlso FrameBlockName.IsMatch(If(DirectCast(entity, Insert).Block?.Name, "")) Then
+            summary.FramesRemoved += 1
         ElseIf TypeOf entity Is Insert AndAlso depth < 8 Then
             For Each piece In DirectCast(entity, Insert).Explode()
                 Collect(piece, cut, bends, summary, depth + 1)
             Next
+        ElseIf (TypeOf entity Is Spline OrElse TypeOf entity Is Ellipse) AndAlso Math.Abs(entity.Normal.Z - 1) < 0.000001 Then
+            ' Splain ja ellips → kaared ja sirged (kasutaja 19.12.2026: laser loeb ainult LINE/ARC/CIRCLE; splain jäi varem
+            ' teisendamata ja kontuur lahtiseks). Otspunktid on täpselt splaini otsad, nii et naabritega kontuur jääb suletuks.
+            Dim pieces = CurveToArcs(CurvePoints(entity))
+            If pieces.Count = 0 Then
+                target.Add(DirectCast(entity.Clone(), EntityObject))
+                If Not bend Then summary.Unconverted += 1
+            Else
+                target.AddRange(pieces)
+                If Not bend Then summary.CurvesConverted += 1
+            End If
         ElseIf TypeOf entity Is Spline OrElse TypeOf entity Is Ellipse OrElse TypeOf entity Is Circle OrElse TypeOf entity Is Arc Then
-            ' Splain, ellips ja peegeldatud (normaal −Z) kaar/ring: jääb muutmata kujul.
+            ' Peegeldatud (normaal −Z) kaar/ring ja 3D-s kaldu splain/ellips: jääb muutmata kujul.
             target.Add(DirectCast(entity.Clone(), EntityObject))
             If Not bend Then summary.Unconverted += 1
         End If
         ' Muud tüübid (punkt, tekst, täide …) ei ole lõikegeomeetria ja jäävad välja.
     End Sub
+
+    ''' <summary>Splaini/ellipsi asendamise lubatud hälve (mm): iga proovipunkt on kaarest või sirgest kuni nii kaugel.</summary>
+    Public Const CurveTolerance As Double = 0.01
+
+    ' Kõvera proovipunktid joonise koordinaatides; samm umbes 0,25 mm (64…4000 lõiku).
+    Private Shared Function CurvePoints(entity As EntityObject) As List(Of Vector2)
+        Dim points As New List(Of Vector2)
+        If TypeOf entity Is Spline Then
+            Dim spline = DirectCast(entity, Spline)
+            Dim rough = spline.PolygonalVertexes(64)
+            Dim length = 0.0
+            For i = 1 To rough.Count - 1
+                length += (rough(i) - rough(i - 1)).Modulus()
+            Next
+            Dim count = CInt(Math.Max(64, Math.Min(4000, Math.Ceiling(length / 0.25))))
+            For Each point In spline.PolygonalVertexes(count)
+                points.Add(New Vector2(point.X, point.Y))
+            Next
+        Else
+            Dim ellipse = DirectCast(entity, Ellipse)
+            Dim perimeter = Math.PI * (ellipse.MajorAxis + ellipse.MinorAxis) / 2
+            Dim count = CInt(Math.Max(64, Math.Min(4000, Math.Ceiling(perimeter / 0.25))))
+            For Each point In ellipse.PolygonalVertexes(count)
+                points.Add(New Vector2(point.X + ellipse.Center.X, point.Y + ellipse.Center.Y))
+            Next
+        End If
+        ' Kinnine kõver (täisellips, suletud splain): punktide loend ei pruugi algusesse tagasi tulla; muidu jääks kontuuri pilu.
+        Dim closed = (TypeOf entity Is Ellipse AndAlso DirectCast(entity, Ellipse).IsFullEllipse) OrElse (TypeOf entity Is Spline AndAlso DirectCast(entity, Spline).IsClosed)
+        If closed AndAlso points.Count > 2 AndAlso (points(0) - points(points.Count - 1)).Modulus() > 0.000001 Then points.Add(points(0))
+        ' Kõrvuti olevad samad punktid välja (otspunktid jäävad).
+        Dim result As New List(Of Vector2)
+        For Each point In points
+            If result.Count = 0 OrElse (point - result(result.Count - 1)).Modulus() > 0.000001 Then result.Add(point)
+        Next
+        Return result
+    End Function
+
+    ' Proovipunktid → järjestikused sirged ja kaared. Ahne: igast alguspunktist võetakse pikim lõik, mis sobib sirgeks või kolme
+    ' punkti (algus, keskmine, lõpp) kaudu läbivaks kaareks nii, et kõik vahepunktid on kuni CurveTolerance kaugusel.
+    ' Kaar läbib alguse ja lõpu täpselt, nii et järjestikused tükid ja naabrid jäävad ühendatuks. Tühi = ei saanud.
+    Friend Shared Function CurveToArcs(points As List(Of Vector2)) As List(Of EntityObject)
+        Dim result As New List(Of EntityObject)
+        If points.Count < 2 Then Return result
+        Dim start = 0
+        While start < points.Count - 1
+            Dim best = start + 1
+            Dim bestPiece As EntityObject = New Line(points(start), points(start + 1))
+            Dim probe = start + 2
+            Dim stepSize = 1
+            ' Pikendatakse, kuni sobib; siis kahendotsing viimase sobiva ja esimese mittesobiva vahel.
+            Dim lastGood = start + 1, firstBad = -1
+            While probe <= points.Count - 1
+                Dim piece = FitPiece(points, start, probe)
+                If piece Is Nothing Then firstBad = probe : Exit While
+                lastGood = probe : bestPiece = piece
+                stepSize *= 2
+                probe = Math.Min(points.Count - 1, lastGood + stepSize)
+                If probe = lastGood Then Exit While
+            End While
+            If firstBad > 0 Then
+                Dim lo = lastGood, hi = firstBad
+                While hi - lo > 1
+                    Dim mid = (lo + hi) \ 2
+                    Dim piece = FitPiece(points, start, mid)
+                    If piece Is Nothing Then hi = mid Else lo = mid : bestPiece = piece
+                End While
+                lastGood = lo
+            End If
+            best = lastGood
+            result.Add(bestPiece)
+            start = best
+        End While
+        Return result
+    End Function
+
+    Private Shared Function FitPiece(points As List(Of Vector2), first As Integer, last As Integer) As EntityObject
+        Dim a = points(first), b = points(last)
+        Dim chord = b - a
+        Dim length = chord.Modulus()
+        If length < 0.000001 Then Return Nothing
+        ' Sirge: kõik vahepunktid kõõlust kuni tolerantsi kaugusel.
+        Dim straight = True
+        For i = first + 1 To last - 1
+            Dim p = points(i) - a
+            If Math.Abs(chord.X * p.Y - chord.Y * p.X) / length > CurveTolerance Then straight = False : Exit For
+        Next
+        If straight Then Return New Line(a, b)
+        If last - first < 2 Then Return Nothing
+        ' Kaar läbi alguse, keskmise ja lõpu.
+        Dim m = points((first + last) \ 2)
+        Dim d = 2 * (a.X * (m.Y - b.Y) + m.X * (b.Y - a.Y) + b.X * (a.Y - m.Y))
+        If Math.Abs(d) < 0.000000001 Then Return Nothing
+        Dim aa = a.X * a.X + a.Y * a.Y, mm = m.X * m.X + m.Y * m.Y, bb = b.X * b.X + b.Y * b.Y
+        Dim cx = (aa * (m.Y - b.Y) + mm * (b.Y - a.Y) + bb * (a.Y - m.Y)) / d
+        Dim cy = (aa * (b.X - m.X) + mm * (a.X - b.X) + bb * (m.X - a.X)) / d
+        Dim center As New Vector2(cx, cy)
+        Dim radius = (a - center).Modulus()
+        If radius > 100000 Then Return Nothing
+        Dim ccw = (m.X - a.X) * (b.Y - a.Y) - (m.Y - a.Y) * (b.X - a.X) < 0
+        Dim startAngle = Math.Atan2(a.Y - cy, a.X - cx), endAngle = Math.Atan2(b.Y - cy, b.X - cx)
+        Dim sweep = If(ccw, endAngle - startAngle, startAngle - endAngle)
+        While sweep <= 0 : sweep += 2 * Math.PI : End While
+        If sweep > 2 * Math.PI - 0.0001 Then Return Nothing
+        ' Vahepunktid peavad olema ringil ja kaare ulatuses (samas järjekorras).
+        For i = first + 1 To last - 1
+            Dim p = points(i)
+            If Math.Abs((p - center).Modulus() - radius) > CurveTolerance Then Return Nothing
+            Dim angle = Math.Atan2(p.Y - cy, p.X - cx)
+            Dim offset = If(ccw, angle - startAngle, startAngle - angle)
+            While offset < 0 : offset += 2 * Math.PI : End While
+            If offset > sweep + 0.000001 Then Return Nothing
+        Next
+        ' Kõõlu keskpunkt kahe järjestikuse proovipunkti vahel võib ringist kõrvale jääda ainult siis, kui samm on suur; samm on 0,25 mm.
+        Dim fromDeg = If(ccw, startAngle, endAngle) * 180 / Math.PI, toDeg = If(ccw, endAngle, startAngle) * 180 / Math.PI
+        Return New Arc(center, radius, fromDeg, toDeg)
+    End Function
 
     Private Shared Function Key(point As Vector3) As (Long, Long)
         Return (CLng(Math.Round(point.X * 10000)), CLng(Math.Round(point.Y * 10000)))

@@ -31,6 +31,11 @@ Module Program
             VerifiedDiscrepancyRegression.PrintLocal(If(args.Length > 1, args(1), Nothing), If(args.Length > 2, args(2), Nothing))
             Return
         End If
+        If (args.Length = 3 OrElse args.Length = 4) AndAlso args(0) = "--batch" Then
+            ' Testirežiim ilma aknata (1.13.30): PDF/DXF/DWG kaust → JSON-read (FileBatch). Valikuline 4. argument = max failide arv.
+            FileBatch.Run(args(1), args(2), If(args.Length = 4, Integer.Parse(args(3), CultureInfo.InvariantCulture), Integer.MaxValue))
+            Return
+        End If
         If args.Length = 3 AndAlso args(0) = "--clean-folder" Then
             CleaningBatch.Run(args(1), args(2))
             Return
@@ -83,6 +88,7 @@ Module Program
         LaserPrepRegression.Run()
         LaserTableRegression.Run()
         LaserReadyRegression.Run()
+        LaserCurveRegression.Run()
         DrawingSceneRegression.Run()
         ViewerStage2Regression.Run()
         ToolInventoryRegression.Run()

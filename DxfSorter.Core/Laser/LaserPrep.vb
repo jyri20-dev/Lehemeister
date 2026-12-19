@@ -1034,6 +1034,11 @@ Namespace Laser
                 ElseIf Math.Max(part.Width, part.Height) > 12000 OrElse Math.Max(part.Width, part.Height) < 3 Then
                     part.Raise(LaserStatus.Check, "Ebatavaline suurus " & Fmt(part.Width) & " x " & Fmt(part.Height) & " mm – kontrolli mõõtkava.")
                 End If
+                ' Laua mõõdud (LaserTable): fiibrile mittemahtuv detail saab märkuse; kummalegi lauale mittemahtuv läheb kontrolli.
+                If part.Status <> LaserStatus.Rejected Then
+                    Dim tableNote = LaserTable.Note(part.Width, part.Height)
+                    If tableNote <> "" Then part.Raise(If(LaserTable.FitsGas(part.Width, part.Height), part.Status, LaserStatus.Check), tableNote)
+                End If
                 If crossed.Contains(item) Then part.Raise(LaserStatus.Check, "Kontuuriga ristub teine kontuur (konstruktsioonijooned, ava serval?).")
                 Dim touching = part.Holes.Where(Function(h) h.Points.Any(Function(p) item.DistanceTo(p.X, p.Y) <= attachTolerance OrElse Not item.ContainsPoint(p.X, p.Y))).Count()
                 If touching > 0 Then part.Raise(LaserStatus.Check, touching.ToString(CultureInfo.InvariantCulture) & " sisekontuuri puutub välisserva või ulatub välja (mitte tavaline ava?).")

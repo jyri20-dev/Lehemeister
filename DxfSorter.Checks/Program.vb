@@ -81,6 +81,7 @@ Module Program
         Console.WriteLine("Culture: " & CultureInfo.CurrentCulture.Name)
         SharedReleaseRegression.Run()
         LaserPrepRegression.Run()
+        LaserTableRegression.Run()
         DrawingSceneRegression.Run()
         ViewerStage2Regression.Run()
         ToolInventoryRegression.Run()

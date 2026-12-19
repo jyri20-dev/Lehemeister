@@ -101,6 +101,7 @@
                     <p class="muted">NAS-i võrgukaust, kust Windowsi programm uuendusi otsib ja paigaldusfail („Lae alla“) programmi kopeerib. Avalda sinna:
                         <code>Publish-SharedUpdate.ps1 -BuildDirectory artifacts\Windows-X -Share &lt;see kaust&gt;</code>. Tühi = vana server (\\192.168.0.6). Kasutajatel peab olema kaustale lugemisõigus.
                         Litsents: programm küsib sisselogimist, kui NAS pole kasutajat 30 päeva kinnitanud.</p>
+                    <ProgrammNas />
                     <h2 style="margin-top:12px">Administraatori taastamine</h2>
                     <label class="field"><span>Taasteaadressid</span><input @bind="settings.recovery" placeholder="e-post, teine e-post" /></label>
                     <p class="muted">Kui administraator unustab parooli („Unustasid parooli?“), läheb link ka neile aadressidele (kuni 5, komaga eraldatud).

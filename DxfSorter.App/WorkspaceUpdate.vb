@@ -50,6 +50,11 @@ Friend NotInheritable Class WorkspaceUpdate
                 lastError = ex
             End Try
         Next
+        ' NAS-i üles laaditud EXE (Haldus → Seaded, kasutaja soov 19.12.2026): HTTP-ga, võrgukausta ei ole vaja. Võrdse versiooni korral jääb võrgukaust.
+        Dim nasAnswered = False
+        Dim fromNas = NasRelease.Find(InstalledVersion, nasAnswered)
+        If nasAnswered Then reached = True
+        If fromNas.Release IsNot Nothing AndAlso (best.Release Is Nothing OrElse fromNas.Release.IsNewerThan(VersionNumber(best.Release.Version))) Then best = fromNas
         If Not reached AndAlso lastError IsNot Nothing Then Throw lastError
         Return best
     End Function
@@ -78,6 +83,7 @@ Friend NotInheritable Class WorkspaceUpdate
         Dim folder = Directory.CreateTempSubdirectory(StagePrefix)
         Try
             Dim payload = Path.Combine(folder.FullName, PayloadName)
+            If NasRelease.IsNasSource(found.Source) Then NasRelease.Download(release, found.Source)
             Dim changed = release.Stage(found.Source, installation, payload)
             Dim stagedExe = Path.Combine(payload, SharedRelease.ExecutableName)
             If Not File.Exists(stagedExe) Then Throw New InvalidDataException("Uuema versiooni EXE-fail puudub.")

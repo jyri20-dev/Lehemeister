@@ -238,8 +238,9 @@ Public Class MainForm
         Dim gridTitle As New Label With {.Text = "Detailid", .AutoSize = True, .Font = New Font("Segoe UI", 13, FontStyle.Bold), .Margin = New Padding(0, 6, 0, 6)}
         layout.Controls.Add(gridTitle, 0, 6) : layout.SetColumnSpan(gridTitle, 3)
         Dim listHost As New Panel With {.Dock = DockStyle.Fill, .Margin = Padding.Empty}
-        Dim emptyList As New Label With {.Text = "Ava joonis, et näha eraldatud detaile.", .Dock = DockStyle.Fill,
-            .TextAlign = ContentAlignment.MiddleCenter, .Tag = "muted"}
+        ' Tühi loend on ühtlasi nähtav lohistamise ala nagu veebis (kasutaja 19.12.2026); klõps avab failivaliku.
+        Dim emptyList As New DropZone("Lohista joonis siia (DXF, DWG, PDF või pilt) või klõpsa avamiseks", Sub() LoadDrawing(Me, EventArgs.Empty)) With {
+            .Dock = DockStyle.Fill, .Margin = Padding.Empty}
         listHost.Controls.Add(grid) : listHost.Controls.Add(emptyList)
         layout.Controls.Add(listHost, 0, 7) : layout.SetColumnSpan(listHost, 3)
         Dim refreshList As Action = Sub()
@@ -293,7 +294,7 @@ Public Class MainForm
         content.Controls.Add(AppTheme.Header("Eralda detailid", "Salvesta joonise detailid eraldi DXF-failidena paksuse järgi."), 0, 0)
         content.Controls.Add(layout, 0, 1)
         extractorView = content
-        FileDrop.Enable(content, ExtractorExtensions, AddressOf OpenDroppedDrawing)
+        FileDrop.Enable(content, ExtractorExtensions, AddressOf OpenDroppedDrawing, feedback:=AddressOf emptyList.Dragging)
         viewHost.Padding = New Padding(18, 12, 18, 10)
         viewHost.Controls.Add(content)
         ' Täitev ala lisatakse esimesena, siis eraldusjoon ja kõige viimasena päis: nii saab päis akna ülaserva.

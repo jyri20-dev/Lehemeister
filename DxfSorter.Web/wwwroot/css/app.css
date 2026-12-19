@@ -238,3 +238,9 @@ table.grid tr.selected td { background: #e8f0fb; }
 details.db-history { color: inherit; margin: 0; }
 details.db-history summary { font-weight: 600; }
 details.db-history table.grid { margin-top: 8px; font-size: 13px; color: var(--text, inherit); }
+
+/* Windowsi programm NAS-is (19.12.2026): üleslaadimise riba ja avalehe otselink. */
+.release-progress { display: block; width: 100%; height: 10px; margin-top: 6px; }
+.drop-zone input[type=file]:disabled { cursor: progress; }
+.home-direct { margin: -8px 0 16px; font-size: 13px; }
+.home-direct a { color: #b9e3ea; }

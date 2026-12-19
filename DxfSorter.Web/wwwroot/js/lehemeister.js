@@ -428,5 +428,42 @@ window.lm = (function () {
         return new Uint8Array(await blob.arrayBuffer());
     }
 
-    return { init, setMesh, setSection, setMarks, pick3d, showModel, setSimulation, showSimulation, simAction, download, svgPoint, svgView, toPng };
+    // Windowsi programmi (Lehemeister.exe) üleslaadimine NAS-i osadena (kasutaja soov 19.12.2026: koht NAS-is, kuhu exe panna).
+    // Fail loetakse kettalt File.slice-iga, sest ~170 MB ei mahu Blazori mällu. Väli asub .drop-zone sees: klõps valib, lohistamine töötab ka.
+    // ref: DotNetObjectReference meetoditega Progress(protsent) ja Done(ok, tekst).
+    function releaseUpload(inputId, ref) {
+        const input = document.getElementById(inputId);
+        if (!input || input.dataset.bound) return;
+        input.dataset.bound = '1';
+        let busy = false;
+        input.addEventListener('change', async () => {
+            const file = input.files && input.files[0];
+            if (!file || busy) return;
+            busy = true;
+            try {
+                if (!/\.exe$/i.test(file.name)) throw new Error('Vali Lehemeister.exe (Build-Exe loodud kaust artifacts\\Windows-X).');
+                const size = 1536 * 1024, parts = Math.max(1, Math.ceil(file.size / size));
+                const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+                let reply = null;
+                await ref.invokeMethodAsync('Progress', 0);
+                for (let part = 0; part < parts; part++) {
+                    const response = await fetch('api.php?a=release_put&id=' + id + '&part=' + part + '&last=' + (part === parts - 1 ? '1' : '0'), {
+                        method: 'POST', credentials: 'same-origin', headers: { 'X-Lehemeister': '1', 'Content-Type': 'application/octet-stream' },
+                        body: file.slice(part * size, Math.min(file.size, (part + 1) * size))
+                    });
+                    try { reply = await response.json(); } catch (e) { reply = null; }
+                    if (!response.ok || !reply || reply.ok !== true) throw new Error(reply && reply.error ? reply.error : 'NAS vastas ' + response.status + '.');
+                    await ref.invokeMethodAsync('Progress', Math.min(99, Math.round((part + 1) * 100 / parts)));
+                }
+                await ref.invokeMethodAsync('Done', true, reply && reply.release ? String(reply.release.version) : '');
+            } catch (e) {
+                await ref.invokeMethodAsync('Done', false, e && e.message ? e.message : 'Üleslaadimine katkes.');
+            } finally {
+                busy = false;
+                input.value = '';
+            }
+        });
+    }
+
+    return { init, setMesh, setSection, setMarks, pick3d, showModel, setSimulation, showSimulation, simAction, download, svgPoint, svgView, toPng, releaseUpload };
 })();

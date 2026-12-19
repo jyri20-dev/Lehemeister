@@ -21,6 +21,11 @@
 //   POST api.php?a=error_report               (JSON: source, computer, version, task, context, file, message, details, log, time)
 //   admin: GET errors[&user=&q=&days=], GET error_get&id=, POST errors_delete (JSON: id või all)
 //   Vigade logi (kasutaja soov 15.12.2026): Windowsi programm ja veeb saadavad vea kirjelduse (mitte joonist), admin näeb kasutaja kaupa.
+//
+// Windowsi programm NAS-is (kasutaja soov 19.12.2026: koht, kuhu administraator paneb Lehemeister.exe ja kust see alla laaditakse):
+//   GET  api.php?a=ping                      -> ... "release": {"version","size","sha","time"} või null
+//   GET  api.php?a=release_get               -> Lehemeister.exe (ilma sisselogimiseta nagu ping: paigaldaja ja programmi uuendus)
+//   admin: POST release_put&id=&part=&last=  (osadena nagu put), POST release_delete
 
 declare(strict_types=1);
 
@@ -34,6 +39,8 @@ define('LEHEMEISTER_API', true);
 const MAX_FILE = 300 * 1024 * 1024;
 const MAX_PART = 2 * 1024 * 1024;
 const KEEP_BACKUPS = 30;
+const MAX_RELEASE = 600 * 1024 * 1024;
+const RELEASE_EXE = 'Lehemeister.exe';
 
 $data = getenv('LEHEMEISTER_DATA') ?: '/var/packages/lehemeister/var/data';
 
@@ -123,6 +130,84 @@ function backup(string $root, string $relative): void
     while (count($old) > KEEP_BACKUPS) @unlink($folder . '/' . array_shift($old));
 }
 
+// ---------------------------------------------------------------- Windowsi programm NAS-is
+
+function release_dir(string $data): string
+{
+    $dir = rtrim($data, '/') . '/release';
+    ensure_dir($dir);
+    return $dir;
+}
+
+/** Üles laaditud programmi kirje (version, size, sha, time, by) või null, kui programmi NAS-is ei ole. */
+function release_info(string $data): ?array
+{
+    $dir = rtrim($data, '/') . '/release';
+    $file = $dir . '/' . RELEASE_EXE;
+    if (!is_file($file) || !is_file($dir . '/release.json')) return null;
+    $text = @file_get_contents($dir . '/release.json');
+    $info = $text === false ? null : json_decode($text, true);
+    if (!is_array($info) || !is_string($info['version'] ?? null) || !is_string($info['sha'] ?? null)) return null;
+    if ((int)($info['size'] ?? -1) !== filesize($file)) return null;
+    return $info;
+}
+
+/**
+ * Windowsi EXE-faili versioon kujul 1.13.17 (sama, mida näitab Explorer ja loeb programmi uuendus: PE-faili versiooniressurss RT_VERSION);
+ * tühi, kui fail ei ole Windowsi programm või versiooni ei leitud. Ressurss loetakse PE ressursitabeli kaudu, mitte baidijada otsides:
+ * ühefailises programmis on enne ka .NET-i enda versiooniplokke (19.12.2026: esimene leid oli 8.0.x, õige 1.13.16 alles hiljem).
+ */
+function exe_version(string $file): string
+{
+    $handle = @fopen($file, 'rb');
+    if ($handle === false) return '';
+    $read = function (int $offset, int $length) use ($handle): string {
+        if ($offset < 0 || $length <= 0 || $length > 1048576 || fseek($handle, $offset) !== 0) return '';
+        $data = fread($handle, $length);
+        return $data === false ? '' : $data;
+    };
+    $version = '';
+    $head = $read(0, 64);
+    $pe = strlen($head) === 64 && substr($head, 0, 2) === 'MZ' ? unpack('V', substr($head, 60, 4))[1] : -1;
+    $coff = $pe > 0 ? $read($pe, 24) : '';
+    if (strlen($coff) === 24 && substr($coff, 0, 4) === "PE\0\0") {
+        $sections = unpack('v', substr($coff, 6, 2))[1];
+        $optional = unpack('v', substr($coff, 20, 2))[1];
+        $table = $read($pe + 24 + $optional, min($sections, 96) * 40);
+        for ($i = 0; $i + 40 <= strlen($table) && $version === ''; $i += 40) {
+            if (rtrim(substr($table, $i, 8), "\0") !== '.rsrc') continue;
+            $s = unpack('Vvsize/Vva/Vrsize/Vrptr', substr($table, $i + 8, 16));
+            // Kataloog: tüüp 16 (RT_VERSION) -> esimene nimi -> esimene keel -> andmekirje (RVA, suurus).
+            $entry = function (int $directory, ?int $id) use ($read, $s): int {
+                $header = $read($s['rptr'] + $directory, 16);
+                if (strlen($header) !== 16) return -1;
+                $count = unpack('vnamed/vids', substr($header, 12, 4));
+                $rows = $read($s['rptr'] + $directory + 16, min($count['named'] + $count['ids'], 512) * 8);
+                for ($k = 0; $k + 8 <= strlen($rows); $k += 8) {
+                    $row = unpack('Vid/Voffset', substr($rows, $k, 8));
+                    if ($id === null || $row['id'] === $id) return $row['offset'];
+                }
+                return -1;
+            };
+            $type = $entry(0, 16);
+            $name = $type >= 0 && ($type & 0x80000000) ? $entry($type & 0x7FFFFFFF, null) : -1;
+            $language = $name >= 0 && ($name & 0x80000000) ? $entry($name & 0x7FFFFFFF, null) : -1;
+            if ($language < 0 || ($language & 0x80000000)) break;
+            $data = $read($s['rptr'] + $language, 8);
+            if (strlen($data) !== 8) break;
+            $where = unpack('Vrva/Vsize', $data);
+            $block = $read($s['rptr'] + $where['rva'] - $s['va'], min($where['size'], 65536));
+            $at = strpos($block, "\xBD\x04\xEF\xFE");
+            if ($at === false || $at + 16 > strlen($block)) break;
+            $parts = unpack('Vstruct/Vms/Vls', substr($block, $at + 4, 12));
+            $major = $parts['ms'] >> 16; $minor = $parts['ms'] & 0xFFFF; $build = $parts['ls'] >> 16; $revision = $parts['ls'] & 0xFFFF;
+            if ($major >= 1) $version = $major . '.' . $minor . '.' . $build . ($revision !== 0 ? '.' . $revision : '');
+        }
+    }
+    fclose($handle);
+    return $version;
+}
+
 const KEEP_ERROR_DAYS = 90;
 const KEEP_ERRORS = 5000;
 
@@ -172,7 +257,8 @@ ensure_dir($root);
 $action = (string)($_GET['a'] ?? 'ping');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-if ($action !== 'ping') {
+// release_get on nagu ping ilma sisselogimiseta: paigaldaja (Paigalda-Lehemeister.cmd) ja programmi uuendus laadivad EXE enne sisselogimist.
+if ($action !== 'ping' && $action !== 'release_get') {
     handle_auth($action, $data);
     // Andmed ainult sisseloginud kasutajale; muutmine ainult Lehemeistri lehelt.
     $user = require_user(auth_dir($data));
@@ -183,7 +269,76 @@ switch ($action) {
     case 'ping':
         // update_folder: Windowsi programmi uuenduste kaust (Haldus → Seaded, kasutaja soov 16.12.2026: uuendused NAS-ist).
         reply(200, ['ok' => true, 'store' => 'nas', 'version' => API_VERSION, 'auth' => true, 'time' => time(),
-            'update_folder' => (string)(load_settings(auth_dir($data))['update_folder'] ?? ''), 'license_days' => LICENSE_DAYS]);
+            'update_folder' => (string)(load_settings(auth_dir($data))['update_folder'] ?? ''), 'license_days' => LICENSE_DAYS,
+            'release' => (function () use ($data) {
+                $info = release_info($data);
+                return $info === null ? null : ['version' => $info['version'], 'size' => (int)$info['size'], 'sha' => $info['sha'], 'time' => (int)($info['time'] ?? 0)];
+            })()]);
+
+    // Windowsi programm NAS-ist (kasutaja soov 19.12.2026). Kohtvõrgu piirang kehtib nagu kogu api-l.
+    case 'release_get':
+        $info = release_info($data);
+        if ($info === null) fail(404, 'Windowsi programmi ei ole NAS-i üles laaditud (Haldus → Kasutajad → Seaded).');
+        $file = release_dir($data) . '/' . RELEASE_EXE;
+        while (ob_get_level() > 0) ob_end_clean();
+        @set_time_limit(0);
+        header('Content-Type: application/octet-stream');
+        header('Content-Disposition: attachment; filename="' . RELEASE_EXE . '"');
+        header('Cache-Control: no-store');
+        header('X-Sha: ' . $info['sha']);
+        header('X-Version: ' . $info['version']);
+        header('Content-Length: ' . filesize($file));
+        readfile($file);
+        exit;
+
+    case 'release_put':
+        require_post_header();
+        $admin = require_admin(auth_dir($data));
+        $id = preg_replace('/[^A-Za-z0-9]/', '', (string)($_GET['id'] ?? ''));
+        $part = (int)($_GET['part'] ?? 0);
+        $last = ($_GET['last'] ?? '1') === '1';
+        if ($id === '' || strlen($id) > 40) fail(400, 'Üleslaadimise tunnus puudub.');
+        $body = file_get_contents('php://input');
+        if ($body === false || strlen($body) > MAX_PART) fail(413, 'Osa on liiga suur.');
+        $uploads = $data . '/uploads';
+        ensure_dir($uploads);
+        $temp = $uploads . '/release-' . $id . '.part';
+        $counter = $uploads . '/release-' . $id . '.n';
+        $expected = is_file($counter) ? (int)file_get_contents($counter) : 0;
+        if ($part === 0) {
+            // Pooleli jäänud vanad üleslaadimised (üle ööpäeva) ei jää ketast täitma.
+            foreach (glob($uploads . '/release-*') ?: [] as $stale) if (filemtime($stale) < time() - 86400) @unlink($stale);
+            @unlink($temp);
+            $expected = 0;
+        }
+        if ($part !== $expected) fail(409, 'Üleslaadimise osad on vales järjekorras.');
+        if (file_put_contents($temp, $body, FILE_APPEND | LOCK_EX) === false) fail(500, 'Osa ei saanud salvestada.');
+        clearstatcache(true, $temp);
+        if (filesize($temp) > MAX_RELEASE) { @unlink($temp); @unlink($counter); fail(413, 'Fail on liiga suur.'); }
+        file_put_contents($counter, (string)($part + 1));
+        if (!$last) reply(200, ['ok' => true, 'part' => $part]);
+        @unlink($counter);
+        $version = exe_version($temp);
+        if ($version === '') { @unlink($temp); fail(400, 'See ei ole Lehemeister.exe (Windowsi programmi versiooni ei leitud). Vali Build-Exe loodud kaustast Lehemeister.exe.'); }
+        $lock = fopen($data . '/.lock', 'c');
+        flock($lock, LOCK_EX);
+        $dir = release_dir($data);
+        $target = $dir . '/' . RELEASE_EXE;
+        $previous = release_info($data);
+        if (is_file($target)) @rename($target, $dir . '/eelmine-' . RELEASE_EXE);
+        if (!rename($temp, $target)) fail(500, 'Programmi ei saanud salvestada.');
+        @chmod($target, 0660);
+        $info = ['version' => $version, 'size' => filesize($target), 'sha' => strtoupper(hash_file('sha256', $target)), 'time' => time(),
+            'by' => (string)(($admin['name'] ?? '') !== '' ? $admin['name'] : $admin['email']), 'previous' => $previous === null ? '' : (string)$previous['version']];
+        write_json($dir . '/release.json', $info);
+        reply(200, ['ok' => true, 'release' => $info]);
+
+    case 'release_delete':
+        require_post_header();
+        require_admin(auth_dir($data));
+        $dir = release_dir($data);
+        foreach ([RELEASE_EXE, 'eelmine-' . RELEASE_EXE, 'release.json'] as $name) @unlink($dir . '/' . $name);
+        reply(200, ['ok' => true]);
 
     case 'list':
         reply(200, ['ok' => true, 'files' => list_files($root)]);

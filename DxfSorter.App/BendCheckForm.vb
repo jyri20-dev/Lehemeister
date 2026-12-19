@@ -76,6 +76,8 @@ Partial Friend Class BendCheckForm
     Private ReadOnly importHint As New Label With {.Text = "Ava STEP-, DXF-, DWG- või PDF-joonis. Vali korraga DXF ja PDF, et siduda karbi kontuur ja paindejoonis.", .AutoSize = True, .MaximumSize = New Size(402, 0), .Tag = "muted"}
     Private ReadOnly manualButton As New Button With {.Text = "Mõõdud", .AutoSize = True}
     Private ReadOnly sketchButton As New Button With {.Text = "Joonista", .AutoSize = True}
+    ' Nähtav lohistamise ala nagu veebis (kasutaja 19.12.2026); luuakse konstruktoris, sest klõps avab failivaliku.
+    Private ReadOnly dropArea As DropZone
     Private ReadOnly sketchHint As New Label With {.Text = "Mõõdu ja nurga muutmiseks tee lõigul topeltklõps. Esc katkestab poolelioleva lõigu. Lõpetamiseks vali 'Kanna tabelisse'.", .AutoSize = True, .MaximumSize = New Size(410, 0), .Tag = "muted", .Visible = False}
     Private ReadOnly view3dButton As New Button With {.Text = "3D-detail", .AutoSize = True, .Tag = "compact"}
     Private ReadOnly viewSideButton As New Button With {.Text = "Külgvaade", .AutoSize = True}
@@ -209,6 +211,8 @@ Partial Friend Class BendCheckForm
         AddHandler inputRow.HandleCreated, Sub() arrangeInputs()
         AddHandler inputRow.FontChanged, Sub() arrangeInputs()
         detailCard.Controls.Add(inputRow)
+        dropArea = New DropZone("Lohista joonis siia (STEP, DXF, DWG, PDF) või klõpsa", Sub() OpenDrawing())
+        detailCard.Controls.Add(dropArea)
         detailCard.Controls.Add(importHint)
         detailCard.Controls.Add(stepLabel)
         stepsRow = Row("Valtsimise sammud:", stepsBox)
@@ -468,7 +472,7 @@ Partial Friend Class BendCheckForm
         Controls.Add(helpStrip)
         MainMenuStrip = helpStrip
         AppTheme.Apply(Me)
-        FileDrop.Enable(Me, DrawingExtensions, AddressOf OpenDrawingFiles)
+        FileDrop.Enable(Me, DrawingExtensions, AddressOf OpenDrawingFiles, feedback:=AddressOf dropArea.Dragging)
         machineLabel.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
         simLabel.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
         summaryVerdict.Font = New Font("Segoe UI", 10, FontStyle.Bold)

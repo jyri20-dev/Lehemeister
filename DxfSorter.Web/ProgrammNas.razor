@@ -1,0 +1,106 @@
+@* Windowsi programm NAS-is (kasutaja soov 19.12.2026: "koht kus ma nas serveris selle exeti panen et sealt saab alla edaspidi laadida").
+   Administraator laadib siia Build-Exe loodud Lehemeister.exe; NAS loeb failist versiooni ja hoiab seda andmekaustas (release/).
+   Paigaldusfail („Lae alla“) ja Windowsi programmi uuendus võtavad selle HTTP-ga (api.php?a=release_get), võrgukausta ei ole vaja.
+   Üleslaadimine käib osadena brauseri skriptist (lm.releaseUpload), sest fail on ~170 MB. *@
+@implements IDisposable
+@inject IJSRuntime JS
+
+<h2 style="margin-top:12px">Windowsi programm NAS-is</h2>
+@if (!loaded)
+{
+    <p class="muted">Laen…</p>
+}
+else if (release != null)
+{
+    <p><span class="state good">NAS-is on Lehemeister @release.version</span> <span class="muted">@release.SizeText · üles laaditud @release.TimeText</span></p>
+}
+else
+{
+    <p><span class="state warn">NAS-is ei ole programmi</span> <span class="muted">Paigaldus ja uuendused käivad seni uuenduste kaustast.</span></p>
+}
+<label class="drop-zone">
+    <input type="file" id="release-file" accept=".exe" disabled="@uploading" />
+    @if (uploading)
+    {
+        <span>Laen üles… @percent %</span>
+    }
+    else
+    {
+        <span>Lohista siia uus <b>Lehemeister.exe</b> või klõpsa valimiseks</span>
+    }
+</label>
+@if (uploading)
+{
+    <progress class="release-progress" max="100" value="@percent"></progress>
+}
+@if (message != "")
+{
+    <p class="@(ok ? "state good" : "state bad")">@message</p>
+}
+<p class="muted">Fail: <code>artifacts\Windows-X\Lehemeister.exe</code> (teeb <code>Build-Exe.cmd</code>). NAS loeb versiooni failist endast; kasutajate programmid
+    pakuvad uuendust, kui see versioon on nende omast uuem, ja avalehe „Lae alla“ paigaldab selle. Eelmine fail jääb NAS-i varuks alles.</p>
+@if (release != null && !uploading)
+{
+    <div class="buttons">
+        <a class="button" href="api.php?a=release_get" download="Lehemeister.exe">Lae alla Lehemeister.exe</a>
+        <button class="button" type="button" @onclick="Remove">Eemalda NAS-ist</button>
+    </div>
+}
+
+@code {
+    private Auth.ReleaseInfo release;
+    private DotNetObjectReference<ProgrammNas> self;
+    private bool loaded, uploading, ok;
+    private int percent;
+    private string message = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        release = await Auth.ReleaseAsync();
+        loaded = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("lm.releaseUpload", "release-file", self);
+    }
+
+    [JSInvokable]
+    public void Progress(int value)
+    {
+        uploading = true;
+        percent = value;
+        message = "";
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task Done(bool success, string text)
+    {
+        uploading = false;
+        ok = success;
+        if (success) release = await Auth.ReleaseAsync();
+        message = success ? "Lehemeister " + text + " on NAS-is. Kasutajate programmid pakuvad uuendust järgmisel kontrollil (käivitamisel või mõne minuti jooksul)." : text;
+        StateHasChanged();
+    }
+
+    private async Task Remove()
+    {
+        try
+        {
+            await Auth.DeleteReleaseAsync();
+            release = await Auth.ReleaseAsync();
+            ok = true;
+            message = "Programm eemaldati NAS-ist.";
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            ok = false;
+            message = ex.Message;
+        }
+    }
+
+    public void Dispose() => self?.Dispose();
+}

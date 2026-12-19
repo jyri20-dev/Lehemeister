@@ -406,6 +406,34 @@ public static class Auth
 
     public static async Task DeleteErrorAsync(string id) => await PostAsync("errors_delete", id == null ? new { all = true } : (object)new { id });
 
+    /// <summary>NAS-i üles laaditud Windowsi programm (kasutaja soov 19.12.2026); null, kui programmi NAS-is ei ole.</summary>
+    public sealed class ReleaseInfo
+    {
+        public string version { get; set; } = "";
+        public long size { get; set; }
+        public string sha { get; set; } = "";
+        public long time { get; set; }
+        public string SizeText => (size / 1048576.0).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+        public string TimeText => time <= 0 ? "" : DateTimeOffset.FromUnixTimeSeconds(time).ToLocalTime().ToString("dd.MM.yyyy HH:mm");
+    }
+
+    /// <summary>Loeb pingist (sisselogimist ei ole vaja); NAS-i vea korral null.</summary>
+    public static async Task<ReleaseInfo> ReleaseAsync()
+    {
+        if (http == null) return null;
+        try
+        {
+            var reply = await GetAsync("ping");
+            return reply.TryGetProperty("release", out var release) && release.ValueKind == JsonValueKind.Object ? release.Deserialize<ReleaseInfo>() : null;
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException || ex is JsonException || ex is NotSupportedException || ex is TaskCanceledException)
+        {
+            return null;
+        }
+    }
+
+    public static async Task DeleteReleaseAsync() => await PostAsync("release_delete", null);
+
     public static async Task<Settings> SettingsAsync()
     {
         var reply = await GetAsync("settings");

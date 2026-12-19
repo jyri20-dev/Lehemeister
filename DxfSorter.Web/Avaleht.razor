@@ -5,7 +5,11 @@
     <div class="home-logo">Lehemeister</div>
     <p class="home-lead">Painutus, Laserile, detailide eraldaja ja jooniste puhastaja – Windowsi programm.</p>
     <a class="home-download" href="Paigalda-Lehemeister.cmd" download="Paigalda-Lehemeister.cmd">⬇ Lae alla Lehemeister</a>
-    <p class="home-version">Windowsi programm · uuendab end ise ettevõtte NAS-ist</p>
+    <p class="home-version">Windowsi programm@(release == null ? "" : " " + release.version) · uuendab end ise ettevõtte NAS-ist</p>
+    @if (release != null)
+    {
+        <p class="home-direct"><a href="api.php?a=release_get" download="Lehemeister.exe">Ainult programmifail: Lehemeister.exe (@release.version, @release.SizeText)</a></p>
+    }
     <ol class="home-steps">
         <li>Vajuta <b>Lae alla</b> ja käivita fail <code>Paigalda-Lehemeister.cmd</code> (Windows võib küsida „Käivita ikkagi“).</li>
         <li>Programm kopeeritakse kausta <code>C:\Lehemeister</code> ja töölauale tuleb ikoon.</li>
@@ -20,6 +24,11 @@
 </section>
 
 @code {
+    // NAS-i üles laaditud programm (Haldus → Kasutajad → Seaded), kasutaja soov 19.12.2026: versioon ja otselink avalehel.
+    private Auth.ReleaseInfo release;
+
+    protected override async Task OnInitializedAsync() => release = await Auth.ReleaseAsync();
+
     /// <summary>Veebiversiooni avamine (sisseloginud kasutajal); tühi = linki ei näidata.</summary>
     [Parameter] public EventCallback OnWeb { get; set; }
 }

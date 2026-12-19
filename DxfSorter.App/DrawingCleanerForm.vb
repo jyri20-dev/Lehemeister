@@ -86,6 +86,12 @@ Public Class DrawingCleanerForm
         destination.Anchor = AnchorStyles.Left Or AnchorStyles.Right
         input.Controls.Add(destination, 1, 1)
         input.Controls.Add(selectFolder, 2, 1)
+        ' Nähtav lohistamise ala nagu veebis (kasutaja 19.12.2026): klõps avab failivaliku, faili võib lasta lahti kogu vahelehel.
+        Dim dropArea As New DropZone("Lohista DXF- või DWG-joonised (või kaust) siia või klõpsa valimiseks", Sub() SelectInputFiles(Me, EventArgs.Empty)) With {
+            .Dock = DockStyle.Fill, .Margin = New Padding(3, 8, 3, 2)}
+        input.RowCount = 3
+        input.Controls.Add(dropArea, 0, 2)
+        input.SetColumnSpan(dropArea, 3)
         layout.Controls.Add(input, 0, 1)
         Dim settings As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .Padding = New Padding(12, 8, 12, 8), .Tag = "card"}
         settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 40))
@@ -141,7 +147,7 @@ Public Class DrawingCleanerForm
         Controls.Add(tabs)
         AppTheme.Apply(Me)
         ' Laserile vahelehel on oma lohistamine (LaserPrepPanel); mujal avab lohistatud DXF/DWG puhastamiseks.
-        FileDrop.Enable(Me, {".dxf", ".dwg"}, AddressOf OpenInputFiles, folders:=True)
+        FileDrop.Enable(Me, {".dxf", ".dwg"}, AddressOf OpenInputFiles, folders:=True, feedback:=AddressOf dropArea.Dragging)
         AddHandler selectFiles.Click, AddressOf SelectInputFiles
         AddHandler openFolderButton.Click, Sub()
                                                If destination.Text = "" OrElse Not Directory.Exists(destination.Text) Then Return

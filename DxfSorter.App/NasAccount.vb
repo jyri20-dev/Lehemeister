@@ -312,6 +312,27 @@ Friend Module NasAccount
         Diagnostics.EventInfo("NAS-i kasutaja", "Sisse logitud: " & UserName & If(IsAdmin, " (administraator)", ""))
     End Function
 
+    ''' <summary>
+    ''' Sisselogimine ilma NAS-ita (kasutaja soov 19.12.2026, 1.13.27: NAS remondis, litsentsi kontroll ei tohi tööd peatada).
+    ''' Ainult tavakasutaja (e-post + nimi) ja ainult siis, kui litsents (LicenseDays viimasest NAS-i kinnitusest) kehtib.
+    ''' Kinnituse aega ei uuendata: NAS kinnitab kasutaja järgmisel ühendusel. Õigused = viimati teada olnud.
+    ''' </summary>
+    Public Function OfflineLogin(login As String, person As String) As Boolean
+        Dim saved = LoadState()
+        If LicenseExpired(saved) Then Return False
+        Online = False
+        Required = True
+        UserName = If(person <> "", person, login)
+        UserKey = ""
+        IsAdmin = False
+        Hidden = New HashSet(Of String)(saved.Hidden, StringComparer.Ordinal)
+        LicenseDaysLeft = Math.Max(0, LicenseDays - CInt(Math.Floor((DateTime.UtcNow - EffectiveVerified(saved)).TotalDays)))
+        SaveState(login, person)
+        StatusText = "NAS ei vasta: sisse logitud ilma NAS-ita (" & UserName & "), litsents kehtib veel " & LicenseDaysLeft.ToString() & " päeva."
+        Diagnostics.EventInfo("NAS-i kasutaja", "Sisse logitud ilma NAS-ita: " & UserName)
+        Return True
+    End Function
+
     Public Async Function LogoutAsync() As Task
         Try
             Await SendAsync("logout", post:=True)
@@ -483,7 +504,14 @@ Friend Class NasLoginForm
         Catch ex As NasAccount.NasException
             message.Text = ex.Message
         Catch ex As Exception When TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-            message.Text = "NAS ei vasta (" & NasAccount.Address & "). Kontrolli võrku."
+            ' NAS ei vasta (1.13.27): tavakasutaja jätkab ilma NAS-ita, kui litsents kehtib.
+            If Not adminMode AndAlso NasAccount.OfflineLogin(If(nameOnly, nameBox.Text.Trim(), email), If(nameOnly, "", nameBox.Text.Trim())) Then
+                DialogResult = DialogResult.OK
+                Return
+            End If
+            message.Text = "NAS ei vasta (" & NasAccount.Address & "). Kontrolli võrku." &
+                If(adminMode, " Administraator saab sisse logida ainult NAS-iga; tavakasutajana (e-post ja nimi) saab jätkata ilma NAS-ita.",
+                   " Litsents on aegunud: ühenda arvuti ettevõtte võrku.")
         Finally
             okButton.Enabled = True
         End Try

@@ -28,7 +28,7 @@ Namespace Laser
         End Function
 
         ''' <summary>Hoiatuse tekst detaili kohta, mis fiibri lauale ei mahu; tühi, kui mahub.</summary>
-        Public Function Note(width As Double, height As Double) As String
+        Public Function TableSizeNote(width As Double, height As Double) As String
             If FitsFiber(width, height) Then Return ""
             Dim size = Math.Round(width, 1).ToString("0.#", CultureInfo.InvariantCulture) & " x " & Math.Round(height, 1).ToString("0.#", CultureInfo.InvariantCulture)
             If FitsGas(width, height) Then Return "Ei mahu fiibri lauale 1500 x 3000 (detail " & size & " mm): ainult gaasilaser (laud 2500 x 6000)."

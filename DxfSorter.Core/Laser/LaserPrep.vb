@@ -1036,7 +1036,7 @@ Namespace Laser
                 End If
                 ' Laua mõõdud (LaserTable): fiibrile mittemahtuv detail saab märkuse; kummalegi lauale mittemahtuv läheb kontrolli.
                 If part.Status <> LaserStatus.Rejected Then
-                    Dim tableNote = LaserTable.Note(part.Width, part.Height)
+                    Dim tableNote = LaserTable.TableSizeNote(part.Width, part.Height)
                     If tableNote <> "" Then part.Raise(If(LaserTable.FitsGas(part.Width, part.Height), part.Status, LaserStatus.Check), tableNote)
                 End If
                 If crossed.Contains(item) Then part.Raise(LaserStatus.Check, "Kontuuriga ristub teine kontuur (konstruktsioonijooned, ava serval?).")

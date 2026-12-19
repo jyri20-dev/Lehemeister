@@ -24,9 +24,9 @@ Friend Module LaserTableRegression
         Expect(LaserTable.FitsFiber(3000, 1500) AndAlso LaserTable.FitsFiber(1500, 3000), "täpselt laua suurune detail mahub fiibrile kumba pidi")
         Expect(Not LaserTable.FitsFiber(3000.5, 1500) AndAlso Not LaserTable.FitsFiber(1600, 1600), "suurem detail ei mahu fiibrile")
         Expect(LaserTable.FitsGas(6000, 2500) AndAlso LaserTable.FitsGas(2500, 6000) AndAlso Not LaserTable.FitsGas(6001, 2500) AndAlso Not LaserTable.FitsGas(2600, 2600), "gaasi laud 2500 x 6000")
-        Expect(LaserTable.Note(1000, 500) = "", "mahtuv detail ei saa märkust")
-        Expect(LaserTable.Note(2000, 4000).Contains("ainult gaasilaser"), "fiibrile mittemahtuv detail: ainult gaasilaser")
-        Expect(LaserTable.Note(3000, 7000).Contains("ühelegi lauale"), "kummalegi lauale mittemahtuv detail")
+        Expect(LaserTable.TableSizeNote(1000, 500) = "", "mahtuv detail ei saa märkust")
+        Expect(LaserTable.TableSizeNote(2000, 4000).Contains("ainult gaasilaser"), "fiibrile mittemahtuv detail: ainult gaasilaser")
+        Expect(LaserTable.TableSizeNote(3000, 7000).Contains("ühelegi lauale"), "kummalegi lauale mittemahtuv detail")
 
         Dim root = Directory.CreateTempSubdirectory("lehemeister-laud-test-").FullName
         Try

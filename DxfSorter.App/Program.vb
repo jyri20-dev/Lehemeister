@@ -349,8 +349,13 @@ Public Class MainForm
         AddHandler cleanerButton.Click, Sub() ShowCleanerView()
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason <> CloseReason.UserClosing Then Return
-                                    If busy OrElse (cleanerView IsNot Nothing AndAlso cleanerView.IsBusy) OrElse
-                                        (bendView IsNot Nothing AndAlso Not bendView.ConfirmClose()) Then e.Cancel = True
+                                    ' 1.13.32: töö ajal sulgemine tühistati varem vaikides; nüüd öeldakse, miks aken ei sulgu.
+                                    If busy OrElse (cleanerView IsNot Nothing AndAlso cleanerView.IsBusy) Then
+                                        e.Cancel = True
+                                        MessageBox.Show(Me, "Töö käib. Oota, kuni see lõpeb, ja sulge programm siis.", AppTheme.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information)
+                                        Return
+                                    End If
+                                    If bendView IsNot Nothing AndAlso Not bendView.ConfirmClose() Then e.Cancel = True
                                 End Sub
     End Sub
 
@@ -576,7 +581,7 @@ Public Class MainForm
             Size = New Size(Math.Max(Width, Math.Min(1340, room.Width)), Math.Max(Height, Math.Min(880, room.Height)))
         End If
         If baseTitle = "" Then baseTitle = Text
-        Text = baseTitle & " — Painde kontroll"
+        Text = baseTitle & " — Painutus"
         NasErrorLog.CurrentTask = "Painutus"
         HideCalculatorView()
         AppTheme.Highlight(bendButton, True)
@@ -625,7 +630,11 @@ Public Class MainForm
         Dim started = Await CalculatorLauncher.StartAsync(Me, Sub(text) calculatorButton.Text = text)
         If started Is Nothing Then Return
         If separate Then
+            ' 1.13.32: kui kalkulaator oli siin vaates, jäi pärast eraldi aknasse laskmist tühi vaade ette; nüüd tuleb tagasi vaade,
+            ' kust kalkulaatorisse tuldi.
+            Dim wasShown = calculatorShown
             calculatorView?.Release()
+            If wasShown Then ShowViewBeforeCalculator()
             CalculatorLauncher.Activate(started)
             Return
         End If
@@ -642,6 +651,10 @@ Public Class MainForm
             CalculatorLauncher.Activate(started)
             Return
         End If
+        If Not calculatorShown Then
+            viewBeforeCalculator = If(bendView IsNot Nothing AndAlso bendView.Visible, DirectCast(bendView, Control),
+                If(cleanerView IsNot Nothing AndAlso cleanerView.Visible, DirectCast(cleanerView, Control), extractorView))
+        End If
         If baseTitle = "" Then baseTitle = Text
         Text = baseTitle & " — Kalkulaator"
         NasErrorLog.CurrentTask = "Kalkulaator"
@@ -654,11 +667,28 @@ Public Class MainForm
         If cleanerView IsNot Nothing Then cleanerView.Visible = False
         calculatorView.Visible = True
         calculatorView.BringToFront()
+        calculatorShown = True
         Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=kalkulaator", "", "state_changed")
     End Function
 
+    ' 1.13.32: vaade, mis oli ees enne kalkulaatorit (Shift + klõps laseb kalkulaatori eraldi aknasse ja toob selle vaate tagasi).
+    Private viewBeforeCalculator As Control
+    ' Kas kalkulaatori vaade on praegu ees (paneeli Visible ei sobi: uus paneel on nähtav juba enne, kui see ette tuuakse).
+    Private calculatorShown As Boolean
+
+    Private Sub ShowViewBeforeCalculator()
+        If viewBeforeCalculator IsNot Nothing AndAlso viewBeforeCalculator Is bendView Then
+            ShowBendView()
+        ElseIf viewBeforeCalculator IsNot Nothing AndAlso viewBeforeCalculator Is cleanerView Then
+            ShowCleanerView()
+        Else
+            ShowExtractorView()
+        End If
+    End Sub
+
     ' Teise vaatesse minnes: kalkulaatori vaade peitu ja nupp tavaliseks.
     Private Sub HideCalculatorView()
+        calculatorShown = False
         AppTheme.Highlight(calculatorButton, False)
         If calculatorView IsNot Nothing Then calculatorView.Visible = False
     End Sub
@@ -802,10 +832,17 @@ Public Class MainForm
                 Dim loaded = Await Task.Run(Function() DxfSorter.Drawing.FromSource(filename, originalFile))
                 ' Explicit rows avoid reflection-based binding and deferred getters
                 ' being evaluated during DataGridView painting outside the load catch.
+                ' 1.13.32: varem oli iga mittevalmis detail eraldi veakirje (logi, olekuriba ja NAS): suure joonisega sadu kirjeid ja aken
+                ' hangus. Nüüd üks koondkirje arvuga; iga detaili olek on allpool kirjes 'Detailide analüüs' ja tabeli veerus Kontroll.
+                Dim unready As New List(Of String)
                 For Each part In loaded.Parts
                     AddPartRow(part)
-                    If part.Status <> "Valmis" Then Diagnostics.Problem("Detaili eraldamine", part.Name & ": " & part.Status, filename)
+                    If part.Status <> "Valmis" Then unready.Add(part.Name & ": " & part.Status)
                 Next
+                If unready.Count > 0 Then
+                    Diagnostics.Problem("Detaili eraldamine", unready.Count.ToString() & " detaili " & loaded.Parts.Count.ToString() & "-st ei ole valmis (vt veerg Kontroll): " &
+                        String.Join("; ", unready.Take(10)) & If(unready.Count > 10, "; …", ""), filename)
+                End If
                 For Each warning In loaded.Warnings : Diagnostics.Warn("Detailide analüüsi hoiatus", warning, filename) : Next
                 current = loaded
                 Diagnostics.EventInfo("Detailide analüüs", "Faile/detailide ridu=" & loaded.Parts.Count.ToString() & Environment.NewLine & String.Join(Environment.NewLine, loaded.Warnings) & Environment.NewLine & String.Join(Environment.NewLine, loaded.Parts.Select(Function(p) p.Name & "; kogus=" & p.Quantity.ToString() & "; paksus=" & p.Thickness & "; objekte=" & p.EntityCount.ToString() & "; kontroll=" & p.Status)))
@@ -826,22 +863,29 @@ Public Class MainForm
         If busy OrElse current Is Nothing Then Return
         Try
             If destination.Text = "" Then
-                MessageBox.Show(Me, "Vali kõigepealt salvestuskaust.") : Return
+                MessageBox.Show(Me, "Vali kõigepealt salvestuskaust.", "Salvesta detailid", MessageBoxButtons.OK, MessageBoxIcon.Information) : Return
             End If
             Dim drawing = current
             Dim skipped = drawing.Parts.Where(Function(p) Not p.IsReady).Count()
             If skipped > 0 AndAlso MessageBox.Show(Me, $"{skipped} detaili jääb vea tõttu salvestamata. Kas salvestada ülejäänud?", "Kontrolli detaile", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
             Dim folder = destination.Text, namePrefix = prefix.Text, include = labels.Checked, includeQuantity = quantityInName.Checked
+            Dim savedCount As Integer
             SetBusy(True)
             Using operation = Diagnostics.BeginOperation("DXF-detailide salvestamine", System.Text.Json.JsonSerializer.Serialize(New With {.source = source.Text, .folder = folder, .prefix = namePrefix, .include_labels = include, .include_quantity = includeQuantity, .detail_count = drawing.Parts.Count, .skipped_parts = skipped}))
                 Try
                     Dim created = Await Task.Run(Function() drawing.Export(folder, namePrefix, include, includeQuantity))
                     operation.Complete("Faile=" & created.Count.ToString() & Environment.NewLine & String.Join(Environment.NewLine, created))
+                    savedCount = created.Count
                 Finally
                     SetBusy(False)
                 End Try
             End Using
             ReportFailedSaves(drawing)
+            ' 1.13.32: kinnitus olekuribale (varem ei olnud pärast salvestamist ühtegi märki, et töö sai tehtud).
+            Dim unsaved = drawing.Parts.Where(Function(p) p.Status.StartsWith("Salvestamine ebaõnnestus", StringComparison.Ordinal)).Count()
+            AppTheme.StatusMessage(Me, "Salvestatud " & savedCount.ToString() & " faili kausta " & folder & "." &
+                If(unsaved > 0, " Salvestamata jäi " & unsaved.ToString() & " detaili (vt veerg Kontroll).", "") &
+                If(skipped > 0, " Vea tõttu jäi vahele " & skipped.ToString() & " detaili.", ""))
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Salvestamine ebaõnnestus", ex, source.Text)
         End Try

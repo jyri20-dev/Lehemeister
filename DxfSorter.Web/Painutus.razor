@@ -1,17 +1,28 @@
 ﻿@inject IJSRuntime JS
 
+@* NAS-i andmebaasi ei saanud laadida (UserData.Shared = false): arvutus käib programmi sisseehitatud tabelitega, mitte töökoja
+   omadega. Varem oli see näha ainult lehel Haldus → Andmebaas; painutaja peab seda nägema siin (20.12.2026). *@
+@if (!UserData.Shared)
+{
+    <div class="banner bad">Töökoja tabeleid ei saanud NAS-ist laadida: arvutus kasutab programmi sisseehitatud tabeleid.</div>
+}
+else if (Workshop.Problems.Count > 0)
+{
+    <div class="banner warn">@("Töökoja andmebaasi lugemisel oli " + Workshop.Problems.Count + (Workshop.Problems.Count == 1 ? " probleem: " : " probleemi, esimene: ") + Workshop.Problems[0] + " Vaata Haldus → Andmebaas.")</div>
+}
 <div class="work">
     <aside class="left">
         <section class="card">
             <h2>Detail</h2>
+            @* Sisestusviisi valik on olek, mitte tegevus: valitud viis nagu vaate nupp (view-button active), mitte põhinupp. *@
             <div class="buttons">
-                <label class="@(inputMode == "drawing" ? "button primary file-button" : "button file-button")">
+                <label class="@(inputMode == "drawing" ? "view-button active file-button" : "view-button file-button")">
                     Ava joonis…
                     <InputFile OnChange="OnFiles" multiple accept=".pdf,.dxf,.dwg,.step,.stp" />
                 </label>
-                <button class="@(inputMode == "sketch" ? "button primary" : "button")" @onclick="StartSketch">Joonista</button>
+                <button class="@(inputMode == "sketch" ? "view-button active" : "view-button")" @onclick="StartSketch">Joonista</button>
                 <button class="button" @onclick="ClearPart" title="Puhasta detail ja sisesta mõõdud">Puhasta</button>
-                <button class="@(inputMode == "tray" ? "button primary" : "button")" @onclick="StartTray">Karp</button>
+                <button class="@(inputMode == "tray" ? "view-button active" : "view-button")" @onclick="StartTray">Karp</button>
             </div>
             <label class="drop-zone">
                 Lohista joonis siia (PDF, DXF, DWG, STEP)
@@ -619,6 +630,11 @@
                 {
                     <div class="muted">@alternativeNote</div>
                 }
+                @* Viimane teade kohe tulemuse juures (kõik teated jäävad ajaloona plokki „Joonise andmed“). *@
+                @if (messages.Count > 0 && messages[messages.Count - 1] != alternativeNote)
+                {
+                    <div class="@(LastMessageClass(messages[messages.Count - 1]))">@(messages[messages.Count - 1] + (messages.Count > 1 ? " (kokku " + messages.Count + " teadet: vaata „Joonise andmed“)" : ""))</div>
+                }
                 @if (footerLines.Count > 0)
                 {
                     <div class="muted">@footerLines[0]</div>
@@ -638,7 +654,7 @@
                 <div class="buttons">
                     <button class="button" @onclick="CheckNow" disabled="@busy">Kontrolli</button>
                     <button class="button primary" @onclick="SaveDxf" disabled="@(!CanSaveDxf)">Salvesta DXF…</button>
-                    <button class="button primary" @onclick="DownloadWithPress" disabled="@(!CanPress)" title="@PressTitle">DXF + Pink</button>
+                    <button class="button" @onclick="DownloadWithPress" disabled="@(!CanPress)" title="@PressTitle">DXF + Pink</button>
                     @if (inputMode == "drawing" && result?.StepFile != null)
                     {
                         <button class="button" @onclick="DownloadStep">Salvesta STEP</button>
@@ -690,6 +706,15 @@
     private bool busy;
     private string busyText = "";
     private readonly List<string> messages = new();
+
+    /// <summary>Tulemuse riba viimase teate välimus: õnnestumine roheline, märkus kollane, kõik muu (vead, puuduvad andmed) punane.</summary>
+    private static string LastMessageClass(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return "last-message";
+        if (text.StartsWith("Salvestatud ", StringComparison.Ordinal) || text.StartsWith("Kinnitus salvestati", StringComparison.Ordinal)) return "last-message ok";
+        if (text.StartsWith("⚠", StringComparison.Ordinal) || text.StartsWith("Materjal joonise järgi", StringComparison.Ordinal)) return "last-message note";
+        return "reason last-message";
+    }
     private bool simDirty = true;
 
     // ---- Mõõdud ja Joonista (nagu Windowsi Painde kontroll) ----
@@ -1869,6 +1894,12 @@
     private async Task OnFiles(InputFileChangeEventArgs e)
     {
         messages.Clear();
+        // GetMultipleFiles(10) viskab üle 10 faili korral ingliskeelse erindi: kontroll enne (nagu Puhastaja.razor).
+        if (e.FileCount > 10)
+        {
+            messages.Add($"Valitud {e.FileCount} faili, korraga saab avada kuni 10 (ühe detaili joonised). Vali vähem faile.");
+            return;
+        }
         inputMode = "drawing";
         if (view == "sketch" || view == "side") view = "3d";
         busy = true;

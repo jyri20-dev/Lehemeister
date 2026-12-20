@@ -898,6 +898,8 @@ Partial Friend Class BendCheckForm
     Private Sub LoadPressSettings()
         Try
             PressSettings.Active = PressSettings.Load(userFolder)
+            ' 1.13.32: salvestatud pingitabeli sisseehitatud read sünkroniseeritakse lugemisel programmi omadega; erinevused logisse.
+            If PressSettings.Active.BuiltInSyncCount > 0 Then Diagnostics.EventInfo("Painutuse seaded", PressSettings.Active.BuiltInSyncNote, Path.Combine(userFolder, PressSettings.FileName))
         Catch ex As Exception
             PressSettings.Active = PressSettings.CreateDefault()
             Diagnostics.Warn("Painutuse seaded", ex.Message, userFolder)
@@ -964,6 +966,11 @@ Partial Friend Class BendCheckForm
             Diagnostics.EventInfo("Painutajate reeglid", "Allikas=" & BendRules.Active.Origin & "; reegleid=" & BendRules.Active.Rules.Count.ToString() & "; statistika=" & ShopToolStats.Active.Origin & " (" & ShopToolStats.Active.Entries.Count.ToString() & " rida)")
             For Each ruleProblem In BendRules.Active.Problems.Concat(ShopToolStats.Active.Problems)
                 Diagnostics.Warn("Painutajate reeglid", ruleProblem, BendRules.Active.Origin)
+            Next
+            ' 1.13.32: operaatorite lehtede tabeli allikas ja vigased read logisse nagu teistel tabelitel.
+            Diagnostics.EventInfo("Operaatori tööriistavalik", "Allikas=" & OperatorToolStats.Active.Origin & "; ridu=" & OperatorToolStats.Active.Entries.Count.ToString())
+            For Each sheetProblem In OperatorToolStats.Active.Problems
+                Diagnostics.Warn("Operaatori tööriistavalik", sheetProblem, OperatorToolStats.Active.Origin)
             Next
             UpdateDataSources()
         Catch ex As Exception
@@ -2550,6 +2557,11 @@ Partial Friend Class BendCheckForm
         UpdateDetailsToggle()
     End Sub
 
+    ' 1.13.32 (jõudlus esitamisel): sammu selgitusread arvutatakse üks kord sammu kohta, mitte iga kaadri juures.
+    Private simStepLinesFor As SimStep
+    Private simStepLinesResult As FlatResult
+    Private simStepLinesText As String = ""
+
     Private Sub DrawSimulation()
         Try
             If inputMode = "tray" Then
@@ -2578,19 +2590,25 @@ Partial Friend Class BendCheckForm
             Dim frame = BendSimulation.Frame(current, simTools, simPlan, index, BendSequence.SequenceBendProgress(simFraction))
             Dim lift = BendSequence.SequencePunchLift(simFraction, BendSequence.PunchOpenHeight(frame))
             If lift > 0 Then frame = BendSequence.RaisedFrame(frame, lift)
+            If simStepLinesFor IsNot planned OrElse simStepLinesResult IsNot current Then
+                simStepLinesText = String.Join(Environment.NewLine, BendSimulation.StepLines(current, planned).Select(Function(line) "• " & line))
+                simStepLinesFor = planned
+                simStepLinesResult = current
+            End If
             Dim stepText = "Samm " & (index + 1).ToString() & "/" & total.ToString() & " · P" & (planned.BendIndex + 1).ToString() &
                 " · lõppnurk " & Fmt(planned.Angle) & "° · käik " & Fmt(planned.SweepAngle) & "° (" &
                 If(planned.UsesTableSpringBack, "BySofti tagasivetrumine", "hinnang") & ")" & Environment.NewLine &
                 "Tagapiire " & Fmt(planned.GaugeDistance) & " mm" &
                 If(frame.GaugeAxis.HasValue, " · X " & Fmt(frame.GaugeAxis.GetValueOrDefault()) & " mm", "") &
                 If(planned.FlipNeeded, " · ↻ pööra detail ümber", "") & If(planned.TurnNeeded, " · ↔ vaheta otsad", "") & Environment.NewLine &
-                String.Join(Environment.NewLine, BendSimulation.StepLines(current, planned).Select(Function(line) "• " & line))
+                simStepLinesText
             ShowPressFrame(frame, stepText, planned.BendIndex)
             If currentView = "sim" Then ShowBendSelection(planned.BendIndex)
         Catch ex As Exception
             simCanvas.Display(Nothing, "Simulatsiooni kaadrit ei saanud joonistada: " & ex.Message)
         Finally
-            RefreshOrderStrip()
+            ' 1.13.32: esitamise ajal uuendatakse riba ainult sammu või plaani muutumisel (BendCheckForm.SimulationView).
+            RefreshOrderStripForFrame()
         End Try
     End Sub
 
@@ -2702,6 +2720,8 @@ Partial Friend Class BendCheckForm
             Return
         End If
         Dim tray = inputMode = "tray"
+        Dim drawnIndex = simIndex
+        Dim drawnPhase = SimStillPhase(tray)
         simFraction += 0.04
         ' Profiil: paus lõppnurgas ja templi tõus (BendSequence ajatelg); karp: lühike paus nagu enne.
         If simFraction >= If(tray, 1.3, 1 + BendSequence.SequenceHold + BendSequence.SequenceLeadOut) Then
@@ -2718,9 +2738,20 @@ Partial Friend Class BendCheckForm
         End If
         Dim shown = simFraction
         If tray Then simFraction = Math.Min(simFraction, 1)
-        DrawSimulation()
+        ' 1.13.32 (jõudlus): seisvat kaadrit (paus lõppnurgas) ei joonistata uuesti. Eelmine kaader on juba ekraanil; kui samm on sama
+        ' ja pilti määrav ajatelje punkt ei muutunud, jääb see alles. Taimeri peatumisel joonistatakse alati.
+        If Not simTimer.Enabled OrElse drawnIndex <> simIndex OrElse drawnPhase <> SimStillPhase(tray) Then DrawSimulation()
         simFraction = shown
     End Sub
+
+    ' Ajatelje punkt, millest kaadri pilt sõltub: karbil ja takistuse kaadril kuni 1 (edasi sama pilt), profiilil on pausi ajal
+    ' (1 … 1 + SequenceHold) paine lõppnurgas ja tempel all, seega sama pilt.
+    Private Function SimStillPhase(tray As Boolean) As Double
+        If simPlan Is Nothing Then Return simFraction
+        Dim obstruction = simIndex >= simPlan.Steps.Count AndAlso simPlan.Failures.Count > 0
+        If tray OrElse obstruction Then Return Math.Min(simFraction, 1)
+        Return If(simFraction >= 1 AndAlso simFraction <= 1 + BendSequence.SequenceHold, 1.0, simFraction)
+    End Function
 
     ' Üks ekspordinupp. Kui on nii STEP-i tegelik kontuur kui ka mõõtudest tuletatud ristkülik, küsitakse eelvaatega, kumb salvestada.
     Private Sub ExportAny(sender As Object, e As EventArgs)

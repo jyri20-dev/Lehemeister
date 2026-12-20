@@ -15,6 +15,9 @@ Imports System.Windows.Forms
 ''' </summary>
 Friend Module NasErrorLog
     Private Const MaxQueued As Integer = 200
+    ''' <summary>Kirjed, mida NAS vastu ei võtnud (1.13.32): järjekorra alamkaust, hoitakse viimased MaxRejected.</summary>
+    Private Const RejectedFolder As String = "tagasi-lykatud"
+    Private Const MaxRejected As Integer = 20
     Private flushing As Integer
 
     ''' <summary>Põhiakna aktiivne tööülesanne (Eralda detailid, Jooniste puhastaja, Painutus).</summary>
@@ -153,6 +156,10 @@ Friend Module NasErrorLog
                     IO.File.Delete(file)
                 Catch ex As NasAccount.NasException When ex.Status = 413
                     IO.File.Delete(file) ' NAS ei võta seda kirjet kunagi vastu (liiga suur)
+                Catch ex As NasAccount.NasException When RejectedRecord(ex)
+                    ' 1.13.32: NAS lükkas just selle kirje tagasi (nt 400 "Vigane kirje"). Enne jäi see järjekorra ette ja ükski
+                    ' järgmine kirje ei jõudnud enam NAS-i: nüüd tõstetakse kõrvale ja jätkatakse järgmistega.
+                    SetAside(file, ex.Message)
                 End Try
                 ' Vana NAS-i pakett (vigade logi veel pole) vastab 400 "Tundmatu toiming": siis jäävad kirjed järjekorda (Catch allpool).
             Next
@@ -163,6 +170,35 @@ Friend Module NasErrorLog
             Interlocked.Exchange(flushing, 0)
         End Try
     End Function
+
+    ''' <summary>
+    ''' Kas NAS lükkas tagasi just selle kirje (1.13.32): 400 või 422, välja arvatud vana paketi 400 "Tundmatu toiming" (siis ei
+    ''' võeta vastu ühtegi kirjet ja järjekord jääb ootele). 401/403/429 ja muud vastused ei ole kirje viga: saatmine jääb ootele.
+    ''' </summary>
+    Private Function RejectedRecord(failure As NasAccount.NasException) As Boolean
+        If failure.Status <> 400 AndAlso failure.Status <> 422 Then Return False
+        Return Not failure.Message.StartsWith("Tundmatu toiming", StringComparison.Ordinal)
+    End Function
+
+    ''' <summary>Tagasi lükatud kirje järjekorrast alamkausta (viimased MaxRejected jäävad uurimiseks alles). Ei viska erindit.</summary>
+    Private Sub SetAside(queued As String, reason As String)
+        Try
+            Dim folder = Path.Combine(QueueFolder, RejectedFolder)
+            Directory.CreateDirectory(folder)
+            IO.File.Move(queued, Path.Combine(folder, Path.GetFileName(queued)), True)
+            Dim kept = Directory.GetFiles(folder, "*.json").OrderBy(Function(f) f, StringComparer.Ordinal).ToList()
+            For i = 0 To kept.Count - MaxRejected - 1
+                IO.File.Delete(kept(i))
+            Next
+            Diagnostics.EventInfo("Vigade logi NAS-i", "NAS ei võtnud kirjet vastu (" & reason & "): tõstsin kõrvale kausta " & folder & " ja jätkan järgmistega.")
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            ' Kõrvale tõsta ei saanud: kirje kustutatakse, et see järjekorda ei blokeeriks.
+            Try
+                IO.File.Delete(queued)
+            Catch inner As Exception When TypeOf inner Is IOException OrElse TypeOf inner Is UnauthorizedAccessException
+            End Try
+        End Try
+    End Sub
 
     ' ---- Administraator ----
 

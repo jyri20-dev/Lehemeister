@@ -122,15 +122,29 @@ function is_https(): bool
     return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
 }
 
-/** Lehe aadress (kutse lingi jaoks): seadetes antud avalik aadress või päringu järgi. */
+/**
+ * Lehe aadress (kutse ja parooli lingi jaoks): seadetes antud avalik aadress. Kui see on tühi, siis päringu Host-päise järgi, aga ainult
+ * kohtvõrgust tulnud päringu korral ja ainult korrektse hostinimega (1.13.32: Host-päise saab väline päring ise valida ja nii saaks
+ * parooli lingi suunata võõrasse serverisse). Tühi vastus = aadressi ei tea, linki ei saadeta.
+ */
 function base_url(array $settings): string
 {
     $public = trim((string)($settings['public_url'] ?? ''));
     if ($public !== '') return rtrim($public, '/') . '/';
-    $host = (string)($_SERVER['HTTP_HOST'] ?? 'localhost');
-    if (!preg_match('/^[A-Za-z0-9.\-:\[\]]+$/', $host)) $host = 'localhost';
+    $host = (string)($_SERVER['HTTP_HOST'] ?? '');
+    if (!is_local_client((string)($_SERVER['REMOTE_ADDR'] ?? ''))) return '';
+    if (preg_match('/^(?:[A-Za-z0-9](?:[A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:.]{2,45}\])(?::\d{1,5})?$/', $host) !== 1) return '';
     $path = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/'))), '/') . '/';
     return (is_https() ? 'https' : 'http') . '://' . $host . $path;
+}
+
+const NO_BASE_URL = 'Linki ei saa koostada: NAS-i avalik aadress on seadistamata ja päring ei tulnud kohtvõrgust. Administraator: sisesta Haldus → Kasutajad → Seaded → „Avalik aadress“ või tee seda toimingut ettevõtte võrgust.';
+
+/** Aadress kirja teksti jaoks (kui aadressi ei tea, siis selgitus lingi asemel). */
+function base_url_text(array $settings): string
+{
+    $url = base_url($settings);
+    return $url !== '' ? $url : '(NAS-i aadress on seadistamata: Haldus → Kasutajad → Seaded → Avalik aadress)';
 }
 
 function cookie_path(): string
@@ -150,14 +164,30 @@ function public_user(array $user): array
         'hidden' => own_hidden($user), 'contact' => (string)($user['contact'] ?? '')];
 }
 
+/**
+ * Kasutajad. 1.13.32: kui users.json ON olemas, aga ei ole loetav JSON (katkine ketas, pooleli jäänud kirjutamine), siis vastatakse veaga.
+ * Enne loeti see tühjaks: siis oli „esimese administraatori loomine“ (setup) kõigile kohtvõrgus lubatud ja fail kirjutati üle.
+ */
 function load_users(string $dir): array
 {
-    return read_json($dir . '/users.json', ['users' => []])['users'] ?? [];
+    $file = $dir . '/users.json';
+    clearstatcache(true, $file);
+    if (!file_exists($file)) return [];
+    $text = is_file($file) ? @file_get_contents($file) : false;
+    $value = $text === false ? null : json_decode($text, true);
+    if (!is_array($value) || !is_array($value['users'] ?? null)) {
+        fail(500, 'NAS-i kasutajate fail (users.json) on vigane või loetamatu. Sisselogimine ja muudatused on peatatud, et faili üle ei kirjutataks. '
+            . 'NAS-i administraator: taasta fail koopiast users.json.bak (Lehemeistri paketi andmekaust, alamkaust auth).');
+    }
+    return $value['users'];
 }
 
 function save_users(string $dir, array $users): void
 {
-    write_json($dir . '/users.json', ['users' => array_values($users)]);
+    // 1.13.32: eelmine sisu jääb faili users.json.bak (üks põlvkond).
+    $file = $dir . '/users.json';
+    if (is_file($file) && @copy($file, $file . '.bak')) @chmod($file . '.bak', 0660);
+    write_json($file, ['users' => array_values($users)]);
 }
 
 function find_user(array $users, string $email): ?int
@@ -412,6 +442,8 @@ function find_invite(array $invites, string $token): ?int
 /** Uus kutse (või parooli taastamise link olemasolevale kasutajale). Sama e-posti vanad lingid kaovad. Tagastab lingi. */
 function create_invite(string $dir, array $settings, string $email, string $name, string $role, string $by): array
 {
+    $base = base_url($settings);
+    if ($base === '') fail(409, NO_BASE_URL);
     $users = load_users($dir);
     $existing = find_user($users, $email);
     $kind = $existing === null ? 'invite' : 'reset';
@@ -421,7 +453,7 @@ function create_invite(string $dir, array $settings, string $email, string $name
     $invites[] = ['hash' => hash('sha256', $token), 'email' => $email, 'name' => $name, 'role' => $role, 'kind' => $kind,
         'created' => time(), 'expires' => time() + INVITE_DAYS * 86400, 'by' => $by];
     save_invites($dir, $invites);
-    return ['link' => base_url($settings) . '?kutse=' . $token, 'kind' => $kind];
+    return ['link' => $base . '?kutse=' . $token, 'kind' => $kind];
 }
 
 function invite_mail(array $settings, string $email, string $link, string $kind, string $by): array
@@ -592,7 +624,7 @@ function handle_auth(string $action, string $data): void
             save_requests($dir, $requests);
             flock($lock, LOCK_UN);
             $mailed = notify_admins($settings, $users, 'Lehemeister: ' . $name . ' ootab konto kinnitust',
-                "Tere!\n\n" . $name . " (" . $email . ") taotles Lehemeistri kontot.\n\nKinnita või keeldu: " . base_url($settings) . "?haldus\n(Haldus -> Kasutajad -> Ootavad kinnitust, või Windowsi programmis kasutaja nupp.)\n");
+                "Tere!\n\n" . $name . " (" . $email . ") taotles Lehemeistri kontot.\n\nKinnita või keeldu: " . (base_url($settings) !== '' ? base_url($settings) . '?haldus' : base_url_text($settings)) . "\n(Haldus -> Kasutajad -> Ootavad kinnitust, või Windowsi programmis kasutaja nupp.)\n");
             reply(200, ['ok' => true, 'already' => false, 'mailed' => $mailed]);
 
         case 'requests':
@@ -627,7 +659,7 @@ function handle_auth(string $action, string $data): void
             $mailed = false;
             if (mail_configured($settings)) {
                 $mailed = smtp_send($settings['smtp'], (string)$request['email'], 'Lehemeister: konto on kinnitatud',
-                    "Tere, " . $request['name'] . "!\n\nSinu Lehemeistri konto on kinnitatud. Logi sisse oma nimega (" . $request['name'] . "):\n\n" . base_url($settings) .
+                    "Tere, " . $request['name'] . "!\n\nSinu Lehemeistri konto on kinnitatud. Logi sisse oma nimega (" . $request['name'] . "):\n\n" . base_url_text($settings) .
                     "\n\nWindowsi programmis sama nimega.\n") === null;
             }
             reply(200, ['ok' => true, 'user' => public_user(end($users)), 'mailed' => $mailed]);
@@ -670,6 +702,9 @@ function handle_auth(string $action, string $data): void
                 if ($index === null) { record_failure($dir, $keys); fail(401, 'Selle e-postiga kasutajat ei ole. Taotle kontot või küsi administraatorilt kutset.'); }
                 if (!($users[$index]['active'] ?? true)) fail(403, 'Konto on välja lülitatud. Pöördu administraatori poole.');
                 if (($users[$index]['role'] ?? 'user') === 'admin') fail(403, 'See on administraatori konto: vajuta üleval „Admin“ ja logi sisse parooliga.');
+                // 1.13.32: parooliga konto (kutsega kasutaja) ei saa sisse ainult e-posti ja nimega. Sama teade mis allpool parooli nõudmisel;
+                // katset ei loeta valeks parooliks (Windowsi programm proovib käivitamisel salvestatud e-posti ja nimega ise).
+                if ((string)($users[$index]['hash'] ?? '') !== '') fail(401, 'Sellel kontol on parool: sisesta parool.');
                 if (!$local) fail(403, 'Väljastpoolt kohtvõrku saab sisse ainult parooliga.');
                 $stored = (string)($users[$index]['name'] ?? '');
                 if ($stored !== '' && fold($stored) !== fold($pairName)) { record_failure($dir, $keys); fail(401, 'Nimi ei klapi selle e-postiga. Kirjuta nimi nii, nagu administraator selle kutses/kinnituses sisestas.'); }
@@ -781,6 +816,8 @@ function handle_auth(string $action, string $data): void
             $body = json_body();
             $email = clean_email($body['email'] ?? '');
             $keys = ['f:' . $email, 'f:' . ($_SERVER['REMOTE_ADDR'] ?? '')];
+            // 1.13.32: lingi aadress peab olema teada enne, kui kasutajat otsitakse (vastus ei sõltu sellest, kas aadress on kasutaja).
+            if (mail_configured($settings) && base_url($settings) === '') fail(409, NO_BASE_URL);
             if (!locked_out($dir, $keys) && mail_configured($settings)) {
                 record_failure($dir, $keys);
                 $lock = auth_lock($dir);
@@ -986,7 +1023,8 @@ function handle_auth(string $action, string $data): void
             require_admin($dir);
             $out = load_settings($dir);
             if (isset($out['smtp']) && is_array($out['smtp'])) $out['smtp']['password'] = '';
-            reply(200, ['ok' => true, 'users' => load_users($dir), 'invites' => load_invites($dir), 'settings' => $out]);
+            // 1.13.32: ka kinnitust ootavad konto taotlused (requests.json).
+            reply(200, ['ok' => true, 'users' => load_users($dir), 'invites' => load_invites($dir), 'settings' => $out, 'requests' => load_requests($dir)]);
 
         case 'auth_import':
             require_post_header();
@@ -1001,13 +1039,30 @@ function handle_auth(string $action, string $data): void
                 $clean[] = ['email' => clean_key((string)$user['email']), 'name' => clean_name((string)($user['name'] ?? '')),
                     'role' => ($user['role'] ?? 'user') === 'admin' ? 'admin' : 'user', 'active' => (bool)($user['active'] ?? true),
                     'hash' => (string)($user['hash'] ?? ''), 'created' => (int)($user['created'] ?? time()), 'last_login' => (int)($user['last_login'] ?? 0),
-                    'hidden' => own_hidden($user)];
+                    'hidden' => own_hidden($user),
+                    // 1.13.32: kontakt-e-post (e-posti ja nimega sisselogimine leiab kasutaja selle järgi). Vanas varukoopias võib puududa.
+                    'contact' => filter_var(strtolower(trim((string)($user['contact'] ?? ''))), FILTER_VALIDATE_EMAIL) !== false ? strtolower(trim((string)$user['contact'])) : ''];
             }
             $admins = array_filter($clean, fn($u) => $u['role'] === 'admin' && $u['active'] && $u['hash'] !== '');
             if (count($admins) === 0) fail(400, 'Varukoopias ei ole parooliga administraatorit.');
             $lock = auth_lock($dir);
             save_users($dir, $clean);
             if (isset($body['invites']) && is_array($body['invites'])) save_invites($dir, array_values(array_filter($body['invites'], 'is_array')));
+            // 1.13.32: konto taotlused (vanas varukoopias välja ei ole: siis jäävad NAS-i taotlused puutumata).
+            if (isset($body['requests']) && is_array($body['requests'])) {
+                $requests = [];
+                foreach ($body['requests'] as $request) {
+                    if (!is_array($request)) continue;
+                    $requestName = clean_name((string)($request['name'] ?? ''));
+                    $requestEmail = strtolower(trim((string)($request['email'] ?? '')));
+                    if ($requestName === '' || preg_match('/[<>"]/', $requestName) || filter_var($requestEmail, FILTER_VALIDATE_EMAIL) === false || login_taken($clean, $requestName)) continue;
+                    $requestId = (string)($request['id'] ?? '');
+                    $requests[] = ['id' => preg_match('/^[a-f0-9]{16}$/', $requestId) === 1 ? $requestId : bin2hex(random_bytes(8)), 'name' => $requestName, 'email' => $requestEmail,
+                        'created' => (int)($request['created'] ?? time()), 'ip' => filter_var((string)($request['ip'] ?? ''), FILTER_VALIDATE_IP) !== false ? (string)$request['ip'] : '',
+                        'source' => ($request['source'] ?? '') === 'windows' ? 'windows' : 'veeb', 'computer' => clean_name((string)($request['computer'] ?? ''))];
+                }
+                save_requests($dir, $requests);
+            }
             if (isset($body['settings']) && is_array($body['settings'])) {
                 $settings = load_settings($dir);
                 $new = $body['settings'];
@@ -1022,7 +1077,7 @@ function handle_auth(string $action, string $data): void
             require_post_header();
             $admin = require_admin($dir);
             if (!mail_configured($settings)) fail(400, 'Täida enne SMTP server ja saatja aadress ning salvesta.');
-            $error = smtp_send($settings['smtp'], $admin['email'], 'Lehemeister: proovikiri', "Kirjade saatmine töötab.\n\nLehemeister NAS: " . base_url($settings) . "\n");
+            $error = smtp_send($settings['smtp'], $admin['email'], 'Lehemeister: proovikiri', "Kirjade saatmine töötab.\n\nLehemeister NAS: " . base_url_text($settings) . "\n");
             if ($error !== null) fail(502, 'Kirja ei saanud saata: ' . $error);
             reply(200, ['ok' => true, 'to' => $admin['email']]);
     }

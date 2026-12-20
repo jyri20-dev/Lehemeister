@@ -133,8 +133,9 @@ Namespace StepImport
             Return If(m.Success, Double.Parse(m.Groups(1).Value, CultureInfo.InvariantCulture), Double.NaN)
         End Function
 
-        ''' <summary>Pingi seadistus .bpx-i jaoks: materjal, tööriistad ja pink pingi nimedega; tundmatud nimed lähevad hoiatustesse.</summary>
-        Public Function SettingsFor(pressMachine As String, setup As Bending.BendSetup, name As String) As BpxSettings
+        ''' <summary>Pingi seadistus .bpx-i jaoks: materjal, tööriistad ja pink pingi nimedega; tundmatud nimed lähevad hoiatustesse.
+        ''' tools (1.13.32): tööriistade kontuurid; kui tempel asendatakse nime pere järgi, võrreldakse nende järgi raadiust ja kõrgust.</summary>
+        Public Function SettingsFor(pressMachine As String, setup As Bending.BendSetup, name As String, Optional tools As Bending.BendTools = Nothing) As BpxSettings
             Dim machine = ProgramMachine(pressMachine)
             If machine Is Nothing Then Throw New NotSupportedException("Pingi programmi tehakse Xpert 320 ja Xpert 150 jaoks.")
             If setup Is Nothing OrElse setup.Material Is Nothing OrElse setup.Die Is Nothing OrElse setup.Punch Is Nothing Then Throw New ArgumentException("Vali materjal, matriits ja tempel.")
@@ -157,13 +158,87 @@ Namespace StepImport
             If punchName Is Nothing Then
                 result.Notes.Add("Templit " & result.UpperTool.Trim() & " ei ole " & label & " programmides nähtud: kui pink seda ei tunne, küsib ta ülemist tööriista.")
             ElseIf Not String.Equals(punchName.Trim(), result.UpperTool.Trim(), StringComparison.OrdinalIgnoreCase) Then
-                result.Notes.Add("Tempel " & setup.Punch.Name.Trim() & " → " & punchName.Trim() & " (" & label & " nimi, sama raadius).")
+                ' 1.13.32: asendus on leitud nime pere järgi; märkus ütleb tööriistaandmete järgi, mis erineb (enne väideti alati "sama raadius").
+                result.Notes.Add("Tempel " & setup.Punch.Name.Trim() & " → " & punchName.Trim() & " (" & label & " nimi" & PunchSwapDetail(setup.Punch, punchName, pressMachine, tools))
                 result.UpperTool = punchName
             Else
                 result.UpperTool = punchName
             End If
             If Not Seen(If(small, Xpert150Materials, Xpert320Materials), result.Material) Then result.Notes.Add("Materjali " & result.Material & " ei ole " & label & " programmides nähtud: pink võib küsida materjali.")
+            Dim generic = GenericMaterialNote(setup.Material.Name, result.Material, label)
+            If generic <> "" Then result.Notes.Add(generic)
             Return result
+        End Function
+
+        ''' <summary>Hoiatus (1.13.32), kui kõrgtugev või muu eriline materjal (Hardox, Weldox, Domex, Alform, Strenx, DX51 jt) läheb
+        ''' pingi programmi üldnimega ("By Steel"): pink arvutab siis jõu ja tagasivetrumise üldmaterjali järgi. Tühi, kui hoiatust ei ole.</summary>
+        Public Function GenericMaterialNote(materialName As String, programMaterial As String, pressLabel As String) As String
+            Dim program = If(programMaterial, "").Trim()
+            If Not program.StartsWith("By ", StringComparison.OrdinalIgnoreCase) Then Return ""
+            Dim n = If(materialName, "").Trim()
+            Dim family = Bending.ShopToolStats.Family(n)
+            If family <> "kõrgtugev" AndAlso family <> "tsingitud" Then Return ""
+            Return "Materjal " & n & " läheb " & pressLabel & " programmi üldnimega " & program & ": pink arvutab jõu ja tagasivetrumise üldmaterjali järgi. " &
+                "Vali pingis õige materjal või kontrolli nurka ja jõudu proovipainutusega."
+        End Function
+
+        ' Templi asenduse märkuse lõpp: mis tööriistaandmete järgi klapib või erineb (raadius BySofti tööriistaandmetest ja kontuurist,
+        ' kõrgus kontuurist). Kui asendustemplit andmetes ei ole, öeldakse, et võrrelda ei saanud.
+        Private Function PunchSwapDetail(punch As Bending.PunchTool, machineName As String, pressMachine As String, tools As Bending.BendTools) As String
+            Dim original = tools?.FindPunch(punch.Name)
+            Dim swapped = tools?.Punches.FirstOrDefault(Function(c) String.Equals(MachineTool(c.Name, pressMachine, False).Trim(), machineName.Trim(), StringComparison.OrdinalIgnoreCase))
+            Dim mm = Function(value As Double) value.ToString("0.##", CultureInfo.InvariantCulture).Replace("."c, ","c)
+            Dim oldRadius = If(punch.Radius > 0, punch.Radius, If(original Is Nothing, Double.NaN, original.Radius))
+            Dim newRadius = If(swapped Is Nothing, Double.NaN, swapped.Radius)
+            Dim oldHeight = If(original Is Nothing, Double.NaN, original.Height)
+            Dim newHeight = If(swapped Is Nothing, Double.NaN, swapped.Height)
+            Dim same As New List(Of String), differs As New List(Of String), unknown As New List(Of String)
+            If Not Double.IsFinite(oldRadius) OrElse Not Double.IsFinite(newRadius) Then
+                unknown.Add("raadiust")
+            ElseIf Math.Abs(oldRadius - newRadius) > 0.01 Then
+                differs.Add("raadius r" & mm(oldRadius) & " → r" & mm(newRadius))
+            Else
+                same.Add("sama raadius r" & mm(newRadius))
+            End If
+            If Not Double.IsFinite(oldHeight) OrElse Not Double.IsFinite(newHeight) Then
+                unknown.Add("kõrgust")
+            ElseIf Math.Abs(oldHeight - newHeight) > 0.5 Then
+                differs.Add("kõrgus " & mm(oldHeight) & " → " & mm(newHeight) & " mm")
+            Else
+                same.Add("sama kõrgus " & mm(newHeight) & " mm")
+            End If
+            Dim detail = If(same.Count > 0, ", " & String.Join(", ", same), "") & ")."
+            If differs.Count > 0 Then detail &= " ERINEB: " & String.Join(", ", differs) & ". Kontrolli pingis tööriista ja mahaarvamist."
+            If unknown.Count > 0 Then detail &= " Tööriistaandmetest ei saanud võrrelda " & String.Join(" ega ", unknown) & ": kontrolli pingis."
+            Return detail
+        End Function
+
+        ' Painde kohta lubatud vahe pingi tabeli ja lõike mahaarvamise vahel (mm), enne kui Xpert 150 programmi juurde tuleb märkus.
+        Public Const ProfileDeductionTolerance As Double = 0.05
+
+        ''' <summary>Xpert 150 programmis on ainult välismõõdud: pink arvutab laotuse oma tabelist, lõike-DXF on aga tehtud Lehemeistri
+        ''' mahaarvamisega (nt operaatori kinnitus). Kui painde kasutatud mahaarvamine (FlatResult.Bends) erineb sama seadistuse
+        ''' tabeliväärtusest (FlatResult.TableValues: pingi tabel, BySofti tabel või valem ilma kinnitusteta) üle 0,05 mm, tuleb märkus
+        ''' millimeetritega (1.13.32). Midagi ei parandata: programm ja DXF jäävad samaks, operaator saab teada, kuhu vahe jääb.</summary>
+        Public Function ProfileDeductionNotes(result As Bending.FlatResult) As List(Of String)
+            Dim notes As New List(Of String)
+            If result Is Nothing OrElse result.Bends Is Nothing OrElse result.TableValues Is Nothing Then Return notes
+            Dim mm = Function(value As Double) value.ToString("0.##", CultureInfo.InvariantCulture).Replace("."c, ","c)
+            Dim parts As New List(Of String)
+            Dim total = 0.0
+            For i = 0 To Math.Min(result.Bends.Length, result.TableValues.Length) - 1
+                Dim used = result.Bends(i), table = result.TableValues(i)
+                If used Is Nothing OrElse table Is Nothing OrElse Not Double.IsFinite(used.Deduction) OrElse Not Double.IsFinite(table.Deduction) Then Continue For
+                Dim gap = table.Deduction - used.Deduction
+                total += gap
+                If Math.Abs(gap) <= ProfileDeductionTolerance Then Continue For
+                parts.Add("P" & (i + 1).ToString(CultureInfo.InvariantCulture) & ": pink arvutab " & mm(table.Deduction) & " mm (" & Bending.BendCalculator.SourceText(table.Source) &
+                    "), lõige on tehtud " & mm(used.Deduction) & " mm-ga (" & Bending.BendCalculator.SourceText(used.Source) & ")")
+            Next
+            If parts.Count = 0 Then Return notes
+            notes.Add("Xpert 150 programmis on ainult välismõõdud ja pink arvutab laotuse oma tabelist, DXF on lõigatud Lehemeistri mahaarvamisega. " &
+                String.Join("; ", parts) & ". Vahe kokku " & mm(Math.Abs(total)) & " mm jääb viimasesse äärde: mõõda esimene detail üle.")
+            Return notes
         End Function
 
         Private Function Seen(names As String(), value As String) As Boolean
@@ -190,7 +265,9 @@ Namespace StepImport
             If n.Contains("WELDOX") AndAlso n.Contains("700") Then Return "Weldox 700"
             If n.StartsWith("1.43", StringComparison.Ordinal) OrElse n.StartsWith("1.44", StringComparison.Ordinal) OrElse n.StartsWith("1.45", StringComparison.Ordinal) OrElse
                n.Contains("AISI") OrElse n.Contains("INOX") OrElse n.Contains("ROOSTEVABA") OrElse n.Contains("STAINLESS") Then Return "By Stainless"
-            If n.StartsWith("AW", StringComparison.Ordinal) OrElse n.StartsWith("AL", StringComparison.Ordinal) OrElse n.Contains("ALUMI") OrElse n.Contains("EN AW") Then Return "By Aluminium"
+            ' 1.13.32: Alform (kõrgtugev teras) algab samuti tähtedega AL ja läks enne pingi programmi alumiiniumina.
+            If n.StartsWith("AW", StringComparison.Ordinal) OrElse (n.StartsWith("AL", StringComparison.Ordinal) AndAlso Not n.StartsWith("ALFORM", StringComparison.Ordinal)) OrElse
+               n.Contains("ALUMI") OrElse n.Contains("EN AW") Then Return "By Aluminium"
             Return "By Steel"
         End Function
 
@@ -220,7 +297,8 @@ Namespace StepImport
         End Function
 
         ''' <summary>Xpert 150 programm (ByVision 7.7): profiili lõik — külgede välismõõdud ja märgiga nurgad (+ üles, − alla),
-        ''' painde pikkus. Pinnalaotust pink ei vaja, selle arvutab ta oma tabelist (sama Xpert 150 tabel, millega Painutus lõike-DXF-i tegi).
+        ''' painde pikkus. Pinnalaotust pink ei vaja, selle arvutab ta oma tabelist (sama Xpert 150 tabel, millega Painutus lõike-DXF-i tegi;
+        ''' kui lõige tehti muu mahaarvamisega, nt kinnitusega, annab vahe <see cref="ProfileDeductionNotes"/>).
         ''' Tööriistajaama, tagatugesid ja telgi ei kirjutata (nagu pingi enda tühi programm): pink arvutab.</summary>
         Public Function WriteProfile(fileName As String, sides As IList(Of Double), angles As IList(Of Double), length As Double, settings As BpxSettings) As Integer
             If settings Is Nothing Then Throw New ArgumentNullException(NameOf(settings))

@@ -832,7 +832,8 @@ Partial Friend Class BendCheckForm
                             " · P" & (markIndex + 1).ToString(CultureInfo.InvariantCulture) & " " & If(mark.Up, "üles", "alla") &
                             " · " & Fmt(Math.Round(mark.Angle * fraction, 1)) & "° / " & Fmt(mark.Angle) & "° · R" & Fmt(mark.Radius) &
                             Environment.NewLine & "Painutamise järjekord 3D-s; kokkupõrkeid tööriistade ja pingiga ei kontrollita.")
-        RefreshOrderStrip()
+        ' 1.13.32: esitamise ajal uuendatakse riba ainult sammu muutumisel (BendCheckForm.SimulationView).
+        RefreshOrderStripForFrame()
     End Sub
 
     Private Sub StepDrawingSim(delta As Integer)
@@ -868,6 +869,8 @@ Partial Friend Class BendCheckForm
             simPlayButton.Text = "▶ Esita"
             Return
         End If
+        Dim drawnIndex = drawingSimIndex
+        Dim drawnFraction = drawingSimFraction
         drawingSimFraction += 0.03
         If drawingSimFraction >= 1.4 Then
             ' Lühike paus lõppnurgas, siis järgmine paine.
@@ -880,6 +883,8 @@ Partial Friend Class BendCheckForm
                 drawingSimFraction = 0
             End If
         End If
+        ' 1.13.32 (jõudlus): paus lõppnurgas on seisev kaader (osa ≥ 1 näidatakse 1-na), seda ei joonistata uuesti.
+        If simTimer.Enabled AndAlso drawnIndex = drawingSimIndex AndAlso drawnFraction >= 1 AndAlso drawingSimFraction >= 1 Then Return
         DrawDrawingSim()
     End Sub
 

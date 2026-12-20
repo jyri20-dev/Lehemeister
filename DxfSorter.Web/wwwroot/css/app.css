@@ -17,17 +17,74 @@
   --bad: #a12622; --bad-bg: #fde2e1;
   --radius: 6px;
   --shadow: 0 1px 2px rgba(19, 38, 57, .06), 0 1px 6px rgba(19, 38, 57, .05);
+  /* Tuletatud värvid (20.12.2026): reeglites ei ole enam otse kirjutatud halle; tume vaade vahetab ainult need muutujad. */
+  --heading: #12263b;
+  --link: #006278;
+  --line: #e1e9f1;
+  --border-strong: #b6c8da;
+  --hover: #f0f6fa;
+  --row-alt: #f8fafd;
+  --row-hover: #eef6f9;
+  --input-focus: #ffffff;
+  --readonly: #eef2f6;
+  --off: #9aa5b1;
+  --focus: #84d5e6;
+  --bad-line: #f3b9b6;
+  --canvas: #ffffff;
+  color-scheme: light;
 }
+
+/* Tume vaade (päise nupp „Tume / Hele“; valik brauseri mälus, vaikimisi seadme eelistus – index.html paneb data-theme enne
+   Blazori laadimist). Värvid nagu Windowsi programmi tumedas teemas (AppTheme.vb). */
+:root[data-theme=dark] {
+  --bg: #151b23;
+  --surface: #1f2732;
+  --input: #2b3543;
+  --border: #404e60;
+  --text: #e4ecf4;
+  --muted: #9cacbe;
+  --accent: #007a94;
+  --accent-hover: #006a82;
+  --accent-soft: #005468;
+  --navy: #0c121a;
+  --navy-hover: #1c2836;
+  --good: #7fd69a; --good-bg: #173a24;
+  --warn: #f0c261; --warn-bg: #45350d;
+  --bad: #ff9a94; --bad-bg: #4a1f1d;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 1px 6px rgba(0, 0, 0, .25);
+  --heading: #e4ecf4;
+  --link: #6fd0e2;
+  --line: #323d4c;
+  --border-strong: #5a6a7e;
+  --hover: #2b3543;
+  --row-alt: #232c38;
+  --row-hover: #2a3644;
+  --input-focus: #333f4f;
+  --readonly: #252e3a;
+  --off: #6f7f91;
+  --bad-line: #7a3330;
+  color-scheme: dark;
+}
+/* Joonise- ja 3D-vaated jäävad tumedas vaates heledaks nagu Windowsi programmis (joonte värvid eeldavad valget tausta):
+   nende sees kehtivad heledad muutujad, nii et ka tekst, nupud ja tabelid vaate peal jäävad loetavaks. */
+:root[data-theme=dark] .view-area, :root[data-theme=dark] .preview-svg {
+  --surface: #ffffff; --input: #f3f7fb; --border: #cfdce9; --text: #132639; --muted: #465b6f;
+  --accent-soft: #d8eef1; --heading: #12263b; --link: #006278; --line: #e1e9f1; --border-strong: #b6c8da;
+  --hover: #f0f6fa; --row-alt: #f8fafd; --row-hover: #eef6f9; --input-focus: #ffffff; --off: #9aa5b1;
+  --good: #1d6b34; --good-bg: #dff3e4; --warn: #8a5a00; --warn-bg: #fff1cc; --bad: #a12622; --bad-bg: #fde2e1;
+  color: var(--text); color-scheme: light;
+}
+:root[data-theme=dark] .thumb { background: var(--canvas); border-radius: 3px; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, Arial, sans-serif; font-size: 14px; color: var(--text); background: var(--bg); }
 button, input, select, textarea { font: inherit; color: inherit; }
 .loading { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; gap: 12px; color: var(--muted); }
-.loading .logo { font-weight: 700; font-size: 24px; color: var(--navy); }
+.loading .logo { font-weight: 700; font-size: 24px; color: var(--heading); }
 #blazor-error-ui { display: none; position: fixed; bottom: 0; left: 0; right: 0; padding: 10px 16px; background: var(--warn-bg); z-index: 10; }
 
 /* Päis: logo, kolm tööülesannet, paremal abi, haldus ja kasutaja */
-.app { display: flex; flex-direction: column; height: 100vh; }
+.app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 .top { display: flex; align-items: center; gap: 6px; padding: 0 16px; height: 52px; background: var(--navy); flex-shrink: 0; }
 .top .logo { font-weight: 700; font-size: 20px; color: #fff; margin-right: 18px; letter-spacing: .2px; }
 .top .tabs { display: flex; gap: 4px; height: 100%; align-items: center; }
@@ -43,7 +100,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .top .top-link:hover { text-decoration: underline; }
 .top .version { color: #8ea3b8; font-size: 12px; margin-left: 8px; }
 .banner { padding: 8px 18px; font-weight: 600; flex-shrink: 0; }
-.banner.bad { background: var(--bad-bg); color: var(--bad); border-bottom: 1px solid #f3b9b6; }
+.banner.bad { background: var(--bad-bg); color: var(--bad); border-bottom: 1px solid var(--bad-line); }
 .banner.warn { background: var(--warn-bg); color: var(--warn); }
 
 /* Leht: vasak veerg (sisend) ja parem ala (vaade/tabel) */
@@ -53,16 +110,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .left { width: 420px; min-width: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
 .right { flex: 1; display: flex; flex-direction: column; min-width: 0; gap: 12px; }
 .wide { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.subtabs { display: flex; gap: 6px; padding: 12px 14px 0 14px; }
+.subtabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px 0 14px; }
 
-.card { background: var(--surface); padding: 14px 18px; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid #e1e9f1; }
-.card h2 { font-size: 16px; font-weight: 600; margin: 0 0 10px 0; color: var(--navy); }
+.card { background: var(--surface); padding: 14px 18px; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--line); }
+.card h2 { font-size: 16px; font-weight: 600; margin: 0 0 10px 0; color: var(--heading); }
 .card h3 { font-size: 14px; margin: 12px 0 6px 0; }
 .row { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
 .row > span:first-child { width: 120px; color: var(--muted); flex-shrink: 0; }
 .row select, .row input { flex: 1; min-width: 0; }
 input, select, textarea { padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--input); }
-input:focus, select:focus, textarea:focus { outline: 2px solid #84d5e6; outline-offset: 0; background: #fff; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); outline-offset: 0; background: var(--input-focus); }
 input[type=checkbox], input[type=radio] { padding: 0; width: 16px; height: 16px; accent-color: var(--accent); }
 
 /* Abitekstid: peidus, kuni päises on "?" sees (Windowsi programmis "Näita abitekste") */
@@ -70,14 +127,14 @@ input[type=checkbox], input[type=radio] { padding: 0; width: 16px; height: 16px;
 .show-help .help { display: block; }
 .muted { color: var(--muted); font-size: 13px; margin: 6px 0; }
 .note { color: var(--warn); font-size: 13px; margin: 4px 0; }
-.busy { color: var(--accent); font-weight: 600; }
+.busy { color: var(--link); font-weight: 600; }
 details.facts { margin: 8px 0 2px 0; font-size: 13px; color: var(--muted); }
-details.facts summary { cursor: pointer; color: var(--accent); }
+details.facts summary { cursor: pointer; color: var(--link); }
 details.facts p { margin: 4px 0; }
 
 /* Nupud */
 .button { padding: 7px 14px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); cursor: pointer; line-height: 1.2; }
-.button:hover { background: #f0f6fa; border-color: #b6c8da; }
+.button:hover { background: var(--hover); border-color: var(--border-strong); }
 .button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .button.primary:hover { background: var(--accent-hover); }
 .button:disabled { opacity: .45; cursor: default; }
@@ -88,18 +145,20 @@ details.facts p { margin: 4px 0; }
 
 /* Tabelid */
 table.grid { width: 100%; border-collapse: collapse; }
-table.grid th, table.grid td { border-bottom: 1px solid #e3eaf1; padding: 5px 7px; text-align: left; vertical-align: middle; }
-table.grid th { background: #f3f7fb; color: var(--muted); font-weight: 600; font-size: 13px; white-space: nowrap; border-bottom: 1px solid var(--border); }
-table.grid tbody tr:nth-child(even) td { background: #f8fafd; }
-table.grid tbody tr:hover td { background: #eef6f9; }
+table.grid th, table.grid td { border-bottom: 1px solid var(--line); padding: 5px 7px; text-align: left; vertical-align: middle; }
+table.grid th { background: var(--input); color: var(--muted); font-weight: 600; font-size: 13px; white-space: nowrap; border-bottom: 1px solid var(--border); }
+table.grid tbody tr:nth-child(even) td { background: var(--row-alt); }
+table.grid tbody tr:hover td { background: var(--row-hover); }
 table.grid input.num { width: 64px; }
 table.grid select { width: 76px; }
 table.grid input.name { width: 100%; min-width: 140px; }
-table.grid tr.off td { color: #9aa5b1; }
+table.grid tr.off td { color: var(--off); }
 table.grid tr.selected td { background: var(--accent-soft) !important; }
 table.grid tr.clickable { cursor: pointer; }
 table.grid td.notes { font-size: 12px; color: var(--muted); max-width: 420px; }
 table.grid td .buttons .button { padding: 3px 8px; font-size: 12px; }
+/* Märkeruudud tabeli lahtris ühel real (Haldus → Kasutajad, veerg „Näeb“). */
+table.grid td .check { display: inline-flex; margin: 0 10px 0 0; white-space: nowrap; }
 table.grid tr.bad-row td { color: var(--bad); }
 input.num { width: 80px; }
 .table-wrap { overflow: auto; }
@@ -115,29 +174,31 @@ input.num { width: 80px; }
 .state.bad { background: var(--bad-bg); color: var(--bad); }
 
 /* Vaated (3D, lahtilaotus, simulatsioon …) */
-.views { display: flex; align-items: center; gap: 6px; background: var(--surface); padding: 8px; border-radius: var(--radius); flex-wrap: wrap; box-shadow: var(--shadow); border: 1px solid #e1e9f1; }
-.view-button { padding: 7px 16px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); cursor: pointer; }
-.view-button:hover { background: #f0f6fa; }
+.views { display: flex; align-items: center; gap: 6px; background: var(--surface); padding: 8px; border-radius: var(--radius); flex-wrap: wrap; box-shadow: var(--shadow); border: 1px solid var(--line); }
+.view-button { padding: 7px 16px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); cursor: pointer; line-height: 1.2; }
+.view-button:hover { background: var(--hover); }
 .view-button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 .sim-controls { display: inline-flex; gap: 6px; margin-left: 12px; }
-.view-area { flex: 1; background: var(--surface); border-radius: var(--radius); position: relative; min-height: 320px; overflow: hidden; box-shadow: var(--shadow); border: 1px solid #e1e9f1; }
+.view-area { flex: 1; background: var(--surface); border-radius: var(--radius); position: relative; min-height: 320px; overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); }
 .canvas-host { position: absolute; inset: 0; }
 .canvas-host canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
-.canvas-host .hint { position: absolute; left: 10px; bottom: 8px; color: #8693a0; font-size: 12px; pointer-events: none; }
+.canvas-host .hint { position: absolute; left: 10px; bottom: 8px; color: var(--muted); font-size: 12px; pointer-events: none; }
 .canvas-host .tools3d { position: absolute; right: 8px; top: 8px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; align-items: center; background: rgba(255,255,255,.9); padding: 4px 6px; border-radius: 6px; }
 .canvas-host .tools3d input[type=range] { width: 130px; }
 .canvas-host .info3d { position: absolute; left: 10px; bottom: 28px; right: 10px; color: #d61f45; font-size: 13px; font-weight: 600; background: rgba(255,255,255,.85); padding: 2px 4px; pointer-events: none; }
 .flat-host { position: absolute; inset: 0; padding: 16px; }
 /* 3D ja lahtilaotus kõrvuti (nagu EXE-s); kitsal ekraanil üksteise all. */
 .view-area.both .canvas-host { right: 45%; }
-.view-area.both .flat-host { left: 55%; border-left: 1px solid #e1e9f1; }
-@media (max-width: 900px) { .view-area.both .canvas-host { right: 0; bottom: 50%; } .view-area.both .flat-host { left: 0; top: 50%; border-left: 0; border-top: 1px solid #e1e9f1; } }
+.view-area.both .flat-host { left: 55%; border-left: 1px solid var(--line); }
+@media (max-width: 900px) { .view-area.both .canvas-host { right: 0; bottom: 50%; } .view-area.both .flat-host { left: 0; top: 50%; border-left: 0; border-top: 1px solid var(--line); } }
 .flat-svg { width: 100%; height: 100%; }
 .protocol { position: absolute; inset: 0; margin: 0; padding: 14px; overflow: auto; font-family: Consolas, monospace; font-size: 13px; white-space: pre-wrap; }
 div.protocol { overflow: auto; }
-.summary { background: var(--surface); padding: 12px 18px; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid #e1e9f1; }
-.summary .big { font-size: 26px; font-weight: 700; color: var(--navy); }
-.empty { display: flex; align-items: center; justify-content: center; height: 100%; min-height: 160px; color: #8693a0; text-align: center; padding: 20px; }
+.summary { background: var(--surface); padding: 12px 18px; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--line); }
+.summary .big { font-size: 26px; font-weight: 700; color: var(--heading); }
+.empty { display: flex; align-items: center; justify-content: center; height: 100%; min-height: 160px; color: var(--muted); text-align: center; padding: 20px; }
+/* Tühi tabel halduse lehtedel: lühike tekst tabeli all, mitte terve ala kõrgune. */
+.empty.small { height: auto; min-height: 0; padding: 18px 12px; }
 
 /* Eraldaja ja puhastaja */
 .thumb { width: 90px; height: 60px; display: block; }
@@ -149,23 +210,23 @@ div.protocol { overflow: auto; }
 .split > .card { display: flex; flex-direction: column; min-height: 0; }
 .split .list { flex: 3; min-width: 0; }
 .split .preview { flex: 2; min-width: 260px; }
-.preview-svg { flex: 1; width: 100%; min-height: 240px; background: #fbfdff; border: 1px solid #e3eaf1; border-radius: 4px; position: relative; }
+.preview-svg { flex: 1; width: 100%; min-height: 240px; background: #fbfdff; border: 1px solid var(--line); border-radius: 4px; position: relative; }
 .preview-svg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .preview-svg.picking { cursor: crosshair; outline: 2px solid var(--accent); }
 .count { color: var(--muted); font-weight: 400; }
 
 /* Painutus */
-.sketch-svg { width: 100%; height: 100%; background: #fff; cursor: crosshair; user-select: none; }
-.sim-caption { position: absolute; left: 16px; top: 10px; font-weight: 600; color: var(--navy); }
+.sketch-svg { width: 100%; height: 100%; background: var(--canvas); cursor: crosshair; user-select: none; }
+.sim-caption { position: absolute; left: 16px; top: 10px; font-weight: 600; color: var(--heading); }
 textarea.paste { width: 100%; font-family: Consolas, monospace; font-size: 13px; margin-top: 6px; }
 .summary.result-bar { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .result-bar .result-text { flex: 1 1 420px; min-width: 0; }
 .result-bar .result-actions { flex: 0 1 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.result-bar details.more summary { cursor: pointer; color: var(--accent, #006070); margin-top: 4px; }
+.result-bar details.more summary { cursor: pointer; color: var(--link); margin-top: 4px; }
 /* Lohistamise ala: kogu ala on failivalija (klõps avab, faili võib peale lohistada). */
-.drop-zone { position: relative; display: block; margin-top: 10px; padding: 14px 10px; border: 2px dashed #b7c7d6; border-radius: var(--radius);
-    text-align: center; color: #5b6876; font-size: 13px; background: #f6f9fc; cursor: pointer; }
-.drop-zone:hover, .drop-zone:focus-within { border-color: #006070; color: #006070; background: #eef6f7; }
+.drop-zone { position: relative; display: block; margin-top: 10px; padding: 14px 10px; border: 2px dashed var(--border-strong); border-radius: var(--radius);
+    text-align: center; color: var(--muted); font-size: 13px; background: var(--input); cursor: pointer; }
+.drop-zone:hover, .drop-zone:focus-within { border-color: var(--link); color: var(--link); background: var(--row-hover); }
 .drop-zone input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 details.facts summary { cursor: pointer; }
 .verify { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; }
@@ -173,10 +234,10 @@ details.facts summary { cursor: pointer; }
 /* Sisselogimine (NAS) ja kasutajad */
 .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--navy); }
 .login-card { width: 100%; max-width: 420px; padding: 26px 30px; box-shadow: 0 10px 34px rgba(0, 0, 0, .3); }
-.login-logo { font-weight: 700; font-size: 26px; color: var(--navy); margin-bottom: 10px; }
+.login-logo { font-weight: 700; font-size: 26px; color: var(--heading); margin-bottom: 10px; }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 9px 0; }
 .field > span { font-size: 13px; color: var(--muted); }
-.field input[readonly] { background: #eef2f6; }
+.field input[readonly] { background: var(--readonly); }
 .login-card .buttons { margin-top: 14px; }
 .invite-link { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .invite-link input { font-size: 12px; }
@@ -193,17 +254,20 @@ table.laser-grid tbody tr.selected td { background: var(--accent-soft); }
 }
 
 /* Painutus blokeeritud: põhjus otsuse all ja leitud paar (kasutaja 15.12.2026). */
-.result-bar .reason { color: #b42318; font-weight: 600; margin-top: 4px; }
-.result-bar .suggest { margin-top: 6px; padding: 6px 10px; border-radius: 6px; background: #ecfdf3; color: #05603a; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.result-bar .reason { color: var(--bad); font-weight: 600; margin-top: 4px; }
+/* Viimane teade tulemuse riba juures (kõik teated on ajaloona plokis „Joonise andmed“). */
+.result-bar .last-message { margin-top: 4px; font-size: 13px; }
+.result-bar .last-message.note { color: var(--warn); }
+.result-bar .last-message.ok { color: var(--good); font-weight: 600; }
+.result-bar .suggest { margin-top: 6px; padding: 6px 10px; border-radius: 6px; background: var(--good-bg); color: var(--good); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* Haldus → Vead */
-.log { max-height: 360px; overflow: auto; background: #f6f7f9; border: 1px solid #dde1e6; padding: 8px; font-size: 12px; white-space: pre; }
-table.grid tr.selected td { background: #e8f0fb; }
+.log { max-height: 360px; overflow: auto; background: var(--input); border: 1px solid var(--border); padding: 8px; font-size: 12px; white-space: pre; }
 
 
 /* Sisselogimine: Lehemeister / Lehemeistri haldus */
-.login-switch { display: flex; gap: 0; margin: 4px 0 14px; border: 1px solid #c9d1db; border-radius: 6px; overflow: hidden; }
-.login-switch button { flex: 1; padding: 8px 10px; border: 0; background: #f3f5f8; cursor: pointer; font: inherit; }
-.login-switch button.on { background: #1f5fa8; color: #fff; font-weight: 600; }
+.login-switch { display: flex; gap: 0; margin: 4px 0 14px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.login-switch button { flex: 1; padding: 8px 10px; border: 0; background: var(--input); cursor: pointer; font: inherit; }
+.login-switch button.on { background: var(--accent); color: #fff; font-weight: 600; }
 
 
 .pending-card { border-left: 4px solid #d98b00; }
@@ -228,8 +292,11 @@ table.grid tr.selected td { background: #e8f0fb; }
 .home-steps code, .home-hero code { background: rgba(127, 127, 127, .18); padding: 1px 4px; border-radius: 3px; }
 .home-page .muted { color: #b9c8d6; }
 .small-note { font-size: 13px; }
-.link-button { background: none; border: none; color: var(--accent); text-decoration: underline; cursor: pointer; padding: 0; font: inherit; }
+.link-button { background: none; border: none; color: var(--link); text-decoration: underline; cursor: pointer; padding: 0; font: inherit; }
 .home-page .link-button { color: #9fd6e3; }
+/* Sisselogimise kaart avalehel on hele/tume pind, mitte tumesinine taust: seal tavalised värvid. */
+.home-page .login-card .muted { color: var(--muted); }
+.home-page .login-card .link-button { color: var(--link); }
 .warn-text { color: var(--warn); font-weight: 600; }
 .bad-text { color: var(--bad); font-weight: 600; }
 
@@ -244,3 +311,19 @@ details.db-history table.grid { margin-top: 8px; font-size: 13px; color: var(--t
 .drop-zone input[type=file]:disabled { cursor: progress; }
 .home-direct { margin: -8px 0 16px; font-size: 13px; }
 .home-direct a { color: #b9e3ea; }
+/* Sisseloginud vaates on avaleht valgel kaardil: seal aktsentvärv (hele sinakas oli valgel nähtamatu). */
+.page .home-direct a { color: var(--link); }
+
+/* Päise nupp „Tume / Hele“ */
+.top .theme-toggle { background: transparent; border: 1px solid #50687f; color: var(--header-text); cursor: pointer; padding: 5px 10px; border-radius: var(--radius); white-space: nowrap; }
+.top .theme-toggle:hover { background: var(--navy-hover); }
+
+/* Haldus → Seaded: iga teema oma kaart, kaardid kõrvuti nii palju kui mahub. */
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; align-items: start; }
+.settings-grid > .card h2:not(:first-child) { margin-top: 14px; }
+.settings-save { position: sticky; bottom: 0; }
+
+/* Puuteekraan (tahvel töökojas): nupud sõrmega tabatavad. */
+@media (pointer: coarse) {
+  .button, .view-button, .top .tab { min-height: 40px; }
+}

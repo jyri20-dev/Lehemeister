@@ -133,6 +133,61 @@ Friend Module BpxExportRegression
             Dim wide = BpxExport.SettingsFor(PressBrakeMachine.Xpert320Name, New BendSetup With {.Material = data.Materials.First(Function(m) m.Name = "S355MC"), .Thickness = 6,
                 .Die = data.Dies.First(Function(d) d.Name = "V50-60  "), .Punch = data.Punches.First(Function(p) p.Name = "P07R-175")}, "x")
             If wide.LowerTool <> "V50-60  " Then Throw New Exception("Xpert 320 V50-60 nimi koos lõputühikutega.")
+            ' 1.13.32: kõrgtugev või muu eriline materjal Xpert 320 programmis üldnimega → hoiatus; tavaline teras, roostevaba ja oma nimega S355MC mitte.
+            Dim pairFor = Function(materialName As String, punchName As String, machineName As String, contours As BendTools) BpxExport.SettingsFor(machineName,
+                New BendSetup With {.Material = If(data.Material(materialName), New BendMaterial With {.Name = materialName}), .Thickness = 3,
+                    .Die = data.Dies.First(Function(d) d.Name = "V24-85"), .Punch = data.Punches.First(Function(p) p.Name = punchName)}, "x", contours)
+            ' Domex 460, Alform 700ME ja Strenx 700: tabeliteta materjalid (nimi piisab). Alform on teras, mitte alumiinium (algab tähtedega AL).
+            If BpxExport.MachineMaterial("Alform 700ME") <> "By Steel" OrElse BpxExport.MachineMaterial("AlMg3") <> "By Aluminium" OrElse BpxExport.MachineMaterial("ALU35") <> "By Aluminium" Then
+                Throw New Exception("Alform peab minema pingi programmi terasena, alumiinium alumiiniumina.")
+            End If
+            For Each special In {"Hardox 500", "Hardox 400-450", "Weldox 900", "Domex 460", "Alform 700ME", "Strenx 700", "DX51D"}
+                Dim hard = pairFor(special, "P07R-175", PressBrakeMachine.Xpert320Name, Nothing)
+                If hard.Material <> "By Steel" OrElse hard.Notes.Where(Function(n) n.Contains("üldnimega By Steel") AndAlso n.Contains(special) AndAlso n.Contains("tagasivetrumise")).Count() <> 1 Then
+                    Throw New Exception("Xpert 320: " & special & " üldnimega peab andma ühe hoiatuse, saadi " & hard.Material & ": " & String.Join(" | ", hard.Notes))
+                End If
+            Next
+            For Each plain In {"DC01", "S235JR", "1.4301", "AW5754", "S355MC", "Weldox 700"}
+                Dim usual = pairFor(plain, "P07R-175", PressBrakeMachine.Xpert320Name, Nothing)
+                If usual.Notes.Any(Function(n) n.Contains("üldnimega")) Then Throw New Exception("Xpert 320: " & plain & " ei tohi anda üldnime hoiatust: " & String.Join(" | ", usual.Notes))
+            Next
+            If pairFor("Hardox 500", "P07R-175", PressBrakeMachine.Xpert150Name, Nothing).Notes.Any(Function(n) n.Contains("üldnimega")) OrElse
+               BpxExport.GenericMaterialNote("Strenx 700", "By Steel", "Xpert 320") = "" OrElse BpxExport.GenericMaterialNote("Strenx 700", "Weldox 700", "Xpert 320") <> "" Then
+                Throw New Exception("Üldnime hoiatus: ainult üldnimega (By …) programmis.")
+            End If
+            ' 1.13.32: templi asendus nime pere järgi – märkus võrdleb tööriistaandmete raadiust ja kõrgust ega väida enam alati "sama raadius".
+            Dim contourData = BendTools.LoadEmbedded()
+            Dim swapNote = Function(punchName As String, machineName As String, contours As BendTools) pairFor("DC01", punchName, machineName, contours).Notes.FirstOrDefault(Function(n) n.StartsWith("Tempel "))
+            Dim sameTool = swapNote("P05SR-155", PressBrakeMachine.Xpert320Name, contourData)
+            If sameTool Is Nothing OrElse Not sameTool.Contains("P05R-155") OrElse Not sameTool.Contains("sama raadius r1") OrElse Not sameTool.Contains("sama kõrgus 155 mm") OrElse sameTool.Contains("ERINEB") Then
+                Throw New Exception("Templi asendus sama raadiuse ja kõrgusega: " & sameTool)
+            End If
+            Dim taller = swapNote("P07SR-155", PressBrakeMachine.Xpert320Name, contourData)
+            If taller Is Nothing OrElse Not taller.Contains("P07R-175") OrElse Not taller.Contains("sama raadius r3") OrElse Not taller.Contains("ERINEB: kõrgus 155 → 175 mm") Then
+                Throw New Exception("Templi asendus eri kõrgusega: " & taller)
+            End If
+            Dim otherRadius = swapNote("P07SR-146 AQR6", PressBrakeMachine.Xpert320Name, contourData)
+            If otherRadius Is Nothing OrElse Not otherRadius.Contains("ERINEB: raadius r6 → r3, kõrgus 146 → 175 mm") OrElse otherRadius.Contains("sama raadius") Then
+                Throw New Exception("Templi asendus eri raadiusega ei tohi väita sama raadiust: " & otherRadius)
+            End If
+            Dim unknownSwap = swapNote("P07SR-155", PressBrakeMachine.Xpert320Name, Nothing)
+            If unknownSwap Is Nothing OrElse Not unknownSwap.Contains("ei saanud võrrelda") OrElse unknownSwap.Contains("sama raadius") OrElse unknownSwap.Contains("ERINEB") Then
+                Throw New Exception("Templi asendus ilma tööriistaandmeteta: " & unknownSwap)
+            End If
+            If swapNote("P07R-175", PressBrakeMachine.Xpert320Name, contourData) IsNot Nothing Then Throw New Exception("Pingi nimekirjas olev tempel ei tohi anda asenduse märkust.")
+            ' 1.13.32: Xpert 150 programmis on ainult välismõõdud. Kui lõike mahaarvamine erineb tabeliväärtusest üle 0,05 mm, tuleb märkus millimeetritega.
+            Dim gapResult As New FlatResult With {.Thickness = 2,
+                .Bends = {New BendValue With {.Deduction = 3.1, .Source = BendSource.VerifiedRecords}, New BendValue With {.Deduction = 3.33, .Source = BendSource.PressTable}, New BendValue With {.Deduction = 3.0, .Source = BendSource.VerifiedRecords}},
+                .TableValues = {New BendValue With {.Deduction = 3.35, .Source = BendSource.PressTable}, New BendValue With {.Deduction = 3.35, .Source = BendSource.PressTable}, New BendValue With {.Deduction = 3.35, .Source = BendSource.PressTable}}}
+            Dim gapNotes = BpxExport.ProfileDeductionNotes(gapResult)
+            If gapNotes.Count <> 1 OrElse Not gapNotes(0).Contains("P1: pink arvutab 3,35 mm") OrElse Not gapNotes(0).Contains("lõige on tehtud 3,1 mm-ga") OrElse gapNotes(0).Contains("P2:") OrElse
+               Not gapNotes(0).Contains("P3: pink arvutab 3,35 mm") OrElse Not gapNotes(0).Contains("Vahe kokku 0,62 mm jääb viimasesse äärde") Then
+                Throw New Exception("Xpert 150 mahaarvamise vahe märkus: " & String.Join(" | ", gapNotes))
+            End If
+            gapResult.Bends = {New BendValue With {.Deduction = 3.31}, New BendValue With {.Deduction = 3.39}, New BendValue With {.Deduction = 3.35}}
+            If BpxExport.ProfileDeductionNotes(gapResult).Count <> 0 OrElse BpxExport.ProfileDeductionNotes(Nothing).Count <> 0 OrElse BpxExport.ProfileDeductionNotes(New FlatResult()).Count <> 0 Then
+                Throw New Exception("Kuni 0,05 mm vahe ja puuduvad väärtused ei anna märkust.")
+            End If
 
             ' Mõõdetud Xpert 150 rida: 1.4401 t1,5 V10-30 + P02R-175 90° = 2,81 (U 20/50/20 → 84,38).
             Dim u = BendCalculator.Calculate(New List(Of BendFlange) From {New BendFlange With {.Length = 20, .BendAngle = 90, .Up = True},
@@ -205,7 +260,7 @@ Friend Module BpxExportRegression
             If Not fromAcute.HasValue OrElse Math.Min(fromAcute.Value.Sides.Zip(acuteProfile.Sides, Function(a, b) Math.Abs(a - b)).Max(), fromAcute.Value.Sides.Reverse().Zip(acuteProfile.Sides, Function(a, b) Math.Abs(a - b)).Max()) > 0.01 Then
                 Throw New Exception("Teravnurk: profiil lahtilaotusest peab andma samad pingi küljed: " & If(fromAcute.HasValue, String.Join(" | ", fromAcute.Value.Sides.Select(Function(x) x.ToString("0.###"))), "puudub") & " vs " & String.Join(" | ", acuteProfile.Sides.Select(Function(x) x.ToString("0.###"))))
             End If
-            Console.WriteLine("PASS: pingi programm (.bpx): Xpert 320 pinnad, ava läbiv paine, suund lehe asendis, telgi ei kirjutata, profiil; pingi tööriistanimed; Xpert 150 profiil; 1.4401 t1,5 mõõdetud rida; paksuste valik pere järgi; teravnurk puutujani.")
+            Console.WriteLine("PASS: pingi programm (.bpx): Xpert 320 pinnad, ava läbiv paine, suund lehe asendis, telgi ei kirjutata, profiil; pingi tööriistanimed; Xpert 150 profiil; 1.4401 t1,5 mõõdetud rida; paksuste valik pere järgi; teravnurk puutujani; üldnimega erimaterjali hoiatus, templi asenduse raadius ja kõrgus, Xpert 150 mahaarvamise vahe.")
         Finally
             BendRules.Active = savedRules
             Directory.Delete(folder, True)

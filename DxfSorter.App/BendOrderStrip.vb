@@ -12,7 +12,9 @@ Friend NotInheritable Class BendOrderStrip
     Inherits Control
 
     Private Const RowHeight As Integer = 28
-    Private Const TitleText As String = "Painde järjekord:"
+    ''' <summary>Riba vaikepealkiri: järjekord, mille kokkupõrked on simulatsioonis kontrollitud.</summary>
+    Public Const DefaultHeading As String = "Painde järjekord:"
+    Private headingText As String = DefaultHeading
 
     Private shownItems As New List(Of BendSequenceItem)
     Private signature As String = ""
@@ -45,15 +47,33 @@ Friend NotInheritable Class BendOrderStrip
         End Get
     End Property
 
-    ''' <summary>Uus järjekord ja käesolev samm (−1 = ükski). Sama järjekorra korral joonistatakse ainult esiletõst ümber.</summary>
+    ''' <summary>Riba pealkiri (1.13.32). Pinnalaotuse joonise 3D-järjekorral "Joonise järjekord (kontrollimata):", sest seal
+    ''' kokkupõrkeid ei kontrollita. Tühi väärtus = vaikepealkiri. Pealkirja muutumisel arvutatakse paigutus uuesti.</summary>
+    Public Property Heading As String
+        Get
+            Return headingText
+        End Get
+        Set(value As String)
+            Dim wanted = If(String.IsNullOrWhiteSpace(value), DefaultHeading, value.Trim())
+            If String.Equals(wanted, headingText, StringComparison.Ordinal) Then Return
+            headingText = wanted
+            AccessibleName = wanted.TrimEnd(":"c)
+            Arrange()
+        End Set
+    End Property
+
+    ''' <summary>Uus järjekord ja käesolev samm (−1 = ükski). Sama sisu korral joonistatakse ainult esiletõst ümber.
+    ''' 1.13.32: sisu võrreldakse koos kohtspikri tekstidega (BendSequence.SequenceSignature), sest tagapiire ja takistuse põhjus
+    ''' ei ole järjekorra real ja kohtspikker jäi muidu vana info peale.</summary>
     Public Sub SetSequence(items As List(Of BendSequenceItem), current As Integer)
         Dim incoming = If(items, New List(Of BendSequenceItem))
-        Dim summaryLine = BendSequence.SequenceLine(incoming)
-        If summaryLine <> signature Then
+        Dim incomingSignature = BendSequence.SequenceSignature(incoming)
+        If Not String.Equals(incomingSignature, signature, StringComparison.Ordinal) Then
             shownItems = incoming
-            signature = summaryLine
-            AccessibleDescription = summaryLine
+            signature = incomingSignature
+            AccessibleDescription = BendSequence.SequenceLine(incoming)
             hotStep = -1
+            hints.SetToolTip(Me, "")
             Arrange()
         End If
         If current <> currentStep Then
@@ -99,7 +119,7 @@ Friend NotInheritable Class BendOrderStrip
         arrowBounds.Clear()
         Dim x = 2, row = 0
         Dim limit = Math.Max(120, Width - 2)
-        titleBounds = New Rectangle(x, 2, Measure(TitleText) + 8, RowHeight)
+        titleBounds = New Rectangle(x, 2, Measure(headingText) + 8, RowHeight)
         x = titleBounds.Right
         For index = 0 To shownItems.Count - 1
             Dim item = shownItems(index)
@@ -154,7 +174,7 @@ Friend NotInheritable Class BendOrderStrip
         Dim outline = Blend(ForeColor, BackColor, 0.28)
         Dim fill = Blend(ForeColor, BackColor, 0.06)
         Dim flags = TextFormatFlags.VerticalCenter Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPadding
-        TextRenderer.DrawText(g, TitleText, Font, titleBounds, soft, flags Or TextFormatFlags.Left)
+        TextRenderer.DrawText(g, headingText, Font, titleBounds, soft, flags Or TextFormatFlags.Left)
         For index = 0 To shownItems.Count - 1
             Dim item = shownItems(index)
             If arrowBounds(index).Width > 0 Then

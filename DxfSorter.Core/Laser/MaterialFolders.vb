@@ -14,8 +14,10 @@ Namespace Laser
         Public Const Stainless As String = "a"
         Public Const Aluminium As String = "al"
 
-        Private Shared ReadOnly StainlessText As New Regex("(?i)(AISI\s?[2-4]\d{2}|1\.4\d{3}|ROOSTEVABA|STAINLESS|INOX|\bRST\b)", RegexOptions.CultureInvariant)
-        Private Shared ReadOnly AluminiumText As New Regex("(?i)(EN\s?AW|\bAW[- ]?\d{4}|ALMG|ALSI|ALU|\b(1050|5005|5052|5083|5754|6060|6061|6082)\b)", RegexOptions.CultureInvariant)
+        ' 1.13.32: RST = roostevaba teras, aga "RSt 37-2" / "RSt 34" (kahekohaline 3x) on must konstruktsiooniteras → põhikausta.
+        Private Shared ReadOnly StainlessText As New Regex("(?i)(AISI\s?[2-4]\d{2}|1\.4\d{3}|ROOSTEVABA|STAINLESS|INOX|\bRST\b(?!\s*-?\s*3\d(?!\d)))", RegexOptions.CultureInvariant)
+        ' 1.13.32: ALU ainult sõna alguses ja mitte Aluzink (alumiinium-tsinkkattega teras: Aluzink, Aluzinc, AluZn, Alu-Zink).
+        Private Shared ReadOnly AluminiumText As New Regex("(?i)(EN\s?AW|\bAW[- ]?\d{4}|ALMG|ALSI|(?<![A-Za-zÕÄÖÜõäöü])ALU(?!\s*-?\s*(ZIN|SIN|ZN))|\b(1050|5005|5052|5083|5754|6060|6061|6082)\b)", RegexOptions.CultureInvariant)
 
         ''' <summary>Alamkausta nimi materjali tähise järgi; tühi, kui materjal ei ole roostevaba ega alumiinium.</summary>
         Public Shared Function ForMaterial(material As String) As String

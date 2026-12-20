@@ -83,8 +83,10 @@ Public Class PdfBendMarks
     Public Shared Function Read(path As String, Optional pageNumber As Integer = 0) As PdfBendMarks
         Using document = PdfDocument.Open(path)
             If pageNumber > 0 Then
-                If pageNumber > document.NumberOfPages Then Return New PdfBendMarks With {.PageNumber = pageNumber}
-                Return ReadPage(document, pageNumber)
+                If pageNumber > document.NumberOfPages Then Return New PdfBendMarks With {.PageNumber = pageNumber, .PageCount = document.NumberOfPages}
+                Dim asked = ReadPage(document, pageNumber)
+                asked.PageCount = document.NumberOfPages
+                Return asked
             End If
             Dim first As PdfBendMarks = Nothing
             Dim best As PdfBendMarks = Nothing
@@ -96,8 +98,25 @@ Public Class PdfBendMarks
                 Dim score = If(noted = 0, 0, noted + If(candidate.HasBox, 1000, 0))
                 If score > bestScore Then best = candidate : bestScore = score
             Next
-            Return If(best, If(first, New PdfBendMarks))
+            Dim chosen = If(best, If(first, New PdfBendMarks))
+            ' 1.13.32: mitme lehega PDF-is öeldakse, milliselt lehelt märked loeti (leht valitakse automaatselt ja ainult esimese nelja seast).
+            chosen.PageCount = document.NumberOfPages
+            If chosen.PageCount > 1 Then chosen.Notes.Add(PageChoiceNote(chosen.PageCount, chosen.PageNumber, best IsNot Nothing))
+            Return chosen
         End Using
+    End Function
+
+    ''' <summary>Lehtede arv PDF-is, millest märked loeti (1.13.32); 0, kui tulemus ei tulnud failist.</summary>
+    Public Property PageCount As Integer
+
+    ''' <summary>Märkus valitud lehe kohta mitme lehega PDF-is. hasMarks = False: märkega paindejooni ei leitud ühelgi vaadatud lehel.</summary>
+    Public Shared Function PageChoiceNote(pageCount As Integer, pageNumber As Integer, hasMarks As Boolean) As String
+        Dim examined = Math.Min(pageCount, 4)
+        Dim text = "PDF-is on " & pageCount.ToString(CultureInfo.InvariantCulture) & " lehte: " &
+            If(hasMarks, "paindemärked loeti lehelt " & pageNumber.ToString(CultureInfo.InvariantCulture),
+               "märkega paindejooni ei leitud, näidatakse lehte " & pageNumber.ToString(CultureInfo.InvariantCulture)) & "."
+        If pageCount > examined Then text &= " Vaadati ainult esimest " & examined.ToString(CultureInfo.InvariantCulture) & " lehte."
+        Return text & " Kontrolli, et see on õige detaili leht."
     End Function
 
     Private Shared Function ReadPage(document As PdfDocument, pageNumber As Integer) As PdfBendMarks
@@ -595,10 +614,21 @@ Public Class PdfBendMarks
         Return result
     End Function
 
+    ' Üldmõõtude keskmisest võetud mõõtkava: külgede tegurite lubatud suhteline vahe, enne kui mõõtkava loetakse ebakindlaks.
+    Public Const ScaleMismatchLimit As Double = 0.01
+    Private scaleNote As String = ""
+
+    ''' <summary>True (1.13.32): viimane <see cref="ViewScale"/> võttis mõõtkava kahe üldmõõdu keskmisest, kuigi need erinesid üle 1 %.
+    ''' Tulemus on puudulik: mõõdud tuleb joonisega üle kontrollida. Sama ütleb märkus loendis <see cref="ViewNotes"/>.</summary>
+    Public Property ScaleUncertain As Boolean
+
     ''' <summary>Lahtilaotuse vaate mõõtkava (mm PDF-i punkti kohta). Tükiloendi laotuse mõõt (PL8 767x464.7) on täpsem kui
     ''' nurgatempli mõõtkava: seda kasutatakse, kui mõlemad küljed annavad sama teguri ja see on mõõtkavaga 5% piires (või
     ''' mõõtkava pole). NaN, kui kumbagi ei ole.</summary>
     Public Function ViewScale(drawingScale As Double, flatLength As Double, flatWidth As Double) As Double
+        ScaleUncertain = False
+        If scaleNote <> "" Then ViewNotes.Remove(scaleNote)
+        scaleNote = ""
         Dim fromText = If(Double.IsFinite(drawingScale) AndAlso drawingScale > 0, drawingScale * 25.4 / 72, Double.NaN)
         If Not HasBox Then Return fromText
         Dim w = BoxMaxX - BoxMinX, h = BoxMaxY - BoxMinY
@@ -621,7 +651,18 @@ Public Class PdfBendMarks
                 If e < bestError Then bestError = e : bestScale = k
             Next
             If Double.IsFinite(bestScale) Then Return bestScale
-            Return (sx + sy) / 2
+            ' 1.13.32: kumbki üldmõõt ei anna tavalist mõõtkava ja jääb keskmine. Kui küljed annavad üle 1 % erineva teguri, ei klapi
+            ' vähemalt üks üldmõõt vaate kastiga: mõõtkava on ebakindel, tulemus märgitakse puudulikuks (ScaleUncertain + märkus).
+            Dim mean = (sx + sy) / 2
+            If mean > 0 AndAlso Math.Abs(sx - sy) / mean > ScaleMismatchLimit Then
+                ScaleUncertain = True
+                scaleNote = "Lahtilaotuse vaate mõõtkava on ebakindel: üldmõõt " & OverallX.ToString("0.##", CultureInfo.InvariantCulture).Replace("."c, ","c) & " annab " &
+                    sx.ToString("0.0000", CultureInfo.InvariantCulture).Replace("."c, ","c) & " ja üldmõõt " & OverallY.ToString("0.##", CultureInfo.InvariantCulture).Replace("."c, ","c) & " annab " &
+                    sy.ToString("0.0000", CultureInfo.InvariantCulture).Replace("."c, ","c) & " mm punkti kohta (vahe " &
+                    (Math.Abs(sx - sy) / mean * 100).ToString("0.#", CultureInfo.InvariantCulture).Replace("."c, ","c) & " %). Kasutatud on keskmist: kontuuri mõõdud võivad olla valed, kontrolli need joonisega."
+                If Not ViewNotes.Contains(scaleNote) Then ViewNotes.Add(scaleNote)
+            End If
+            Return mean
         End If
         ' Mõõdunumbrid lehel (kasutaja 19.12.2026, SolidWorksi lehed: nurgatemplis 1:20, aga detailvaate silt "SCALE 1:10" tuli
         ' esimesena → laotus poole väiksem): tavaline mõõtkava, mille korral vaate mõlemad küljed on lehel mõõduna olemas (0,2 %).
@@ -676,6 +717,8 @@ Public Class PdfBendMarks
             document.Entities.Add(New Polyline2D(vertices.Select(Function(v) New Polyline2DVertex((v.X - BoxMinX) * scaleMm, (v.Y - BoxMinY) * scaleMm, v.Bulge)), o.Closed))
         Next
         ViewNotes.Clear()
+        ' 1.13.32: mõõtkava ebakindluse märkus (ViewScale) jääb alles ka pärast vaate kontuuri tegemist.
+        If scaleNote <> "" Then ViewNotes.Add(scaleNote)
         If fromLayers Then AddHolesFromViews(document, scaleMm)
         Return document
     End Function

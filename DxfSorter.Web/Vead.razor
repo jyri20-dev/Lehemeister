@@ -43,6 +43,10 @@
                     </tbody>
                 </table>
             </div>
+            @if (items.Count == 0 && !busy)
+            {
+                <div class="empty small">Kirjeid ei ole. Proovi pikemat ajavahemikku või tühjenda otsing.</div>
+            }
         </section>
         @if (selected != null)
         {
@@ -57,6 +61,10 @@
                 <div class="buttons">
                     <button class="button" type="button" @onclick="CopyAsync">Kopeeri</button>
                     <button class="button" type="button" @onclick="DeleteAsync">Kustuta see kirje</button>
+                    @if (copyNote != "")
+                    {
+                        <span class="@(copyOk ? "status-ok" : "status-bad")">@copyNote</span>
+                    }
                 </div>
                 @if (!string.IsNullOrEmpty(selected.details))
                 {
@@ -81,6 +89,8 @@
     private int days = 30;
     private string query = "";
     private string status = "";
+    private string copyNote = "";
+    private bool copyOk;
     private bool busy;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
@@ -115,6 +125,7 @@
 
     private async Task SelectAsync(Auth.ErrorItem item)
     {
+        copyNote = "";
         try
         {
             selected = await Auth.ErrorAsync(item.id);
@@ -129,12 +140,30 @@
     {
         if (selected == null) return;
         var text = $"{selected.When} · {selected.user} · {selected.Where} · {selected.version}\n{selected.task} · {selected.context}\nFail: {selected.file}\nViga: {selected.message}\n\n{selected.details}\n\n{selected.log}";
-        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", text); } catch (JSException) { }
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            copyOk = true;
+            copyNote = "Kopeeritud.";
+        }
+        catch (JSException)
+        {
+            copyOk = false;
+            copyNote = "Kopeerimine ei õnnestunud (brauser lubab seda ainult https-iga): vali tekst ja kopeeri käsitsi.";
+        }
     }
 
     private async Task DeleteAsync()
     {
         if (selected == null) return;
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("confirm", "Kustutan selle kirje (" + selected.When + " · " + selected.user + ")? Seda ei saa taastada.")) return;
+        }
+        catch (JSException)
+        {
+            return;
+        }
         try
         {
             await Auth.DeleteErrorAsync(selected.id);

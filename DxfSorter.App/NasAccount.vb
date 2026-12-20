@@ -413,6 +413,11 @@ Friend Class NasLoginForm
     Private ReadOnly okButton As New Button With {.Text = "Logi sisse", .AutoSize = True, .Tag = "primary"}
     Private ReadOnly closeButton As New Button With {.Text = "Sulge programm", .AutoSize = True}
     Private adminMode As Boolean
+    ''' <summary>
+    ''' Parooliga tavakasutaja (kutsega konto, 1.13.32): NAS nõuab parooli ka e-posti ja nimega sisselogimisel. Aken läheb parooli
+    ''' vaatesse ilma administraatori kontrollita. Paroolita tavakasutaja logib endiselt sisse ainult e-posti ja nimega.
+    ''' </summary>
+    Private passwordAccount As Boolean
 
     Public Sub New(login As String, person As String)
         AppTheme.Initialize(Me)
@@ -463,6 +468,7 @@ Friend Class NasLoginForm
 
     Private Sub SetMode(admin As Boolean)
         adminMode = admin
+        passwordAccount = False
         title.Text = If(admin, "Administraator", "Logi sisse")
         hint.Text = If(admin, "Administraatori sisselogimine: e-post ja parool.",
                        "Sisesta oma e-post ja selle alla oma nimi (nagu kutses või konto kinnituses).")
@@ -488,7 +494,7 @@ Friend Class NasLoginForm
         Try
             If adminMode Then
                 Await NasAccount.LoginAsync(email, passwordBox.Text)
-                If Not NasAccount.IsAdmin Then
+                If Not NasAccount.IsAdmin AndAlso Not passwordAccount Then
                     Await NasAccount.LogoutAsync()
                     message.Text = "See konto ei ole administraator. Tavakasutaja logib sisse e-posti ja nimega (vajuta ← Tavakasutaja)."
                     Return
@@ -502,6 +508,13 @@ Friend Class NasLoginForm
             End If
             DialogResult = DialogResult.OK
         Catch ex As NasAccount.NasException
+            ' 1.13.32: kontol on parool (auth.php vastab 401 "Sellel kontol on parool: sisesta parool.") → parooli lahter nähtavale.
+            If Not adminMode AndAlso ex.Status = 401 AndAlso ex.Message.StartsWith("Sellel kontol on parool", StringComparison.Ordinal) Then
+                SetMode(True)
+                passwordAccount = True
+                title.Text = "Logi sisse parooliga"
+                hint.Text = "Sellel kontol on parool: sisesta oma e-post ja parool."
+            End If
             message.Text = ex.Message
         Catch ex As Exception When TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
             ' NAS ei vasta (1.13.27): tavakasutaja jätkab ilma NAS-ita, kui litsents kehtib.

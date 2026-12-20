@@ -63,7 +63,7 @@ Public Class ValikuAken
         Controls.Add(layout)
         confirmButton.Tag = "primary"
         ' Korrastaja ühine kujundus (AppTheme); joonistuspind jääb valgeks ja vihje siniseks nagu kontuuride parandajas.
-        AppTheme.Apply(Me) : view.BackColor = Color.White : hintLine.ForeColor = Color.FromArgb(0, 70, 160)
+        AppTheme.Apply(Me) : view.BackColor = Color.White : hintLine.ForeColor = AppTheme.InfoText
         AcceptButton = confirmButton : CancelButton = closeButton
         view.SetShapes(sheet.Shapes())
         AddHandler Shown, Sub()

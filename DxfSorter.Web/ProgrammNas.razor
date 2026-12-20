@@ -114,6 +114,18 @@ else
 
     private async Task Remove()
     {
+        // Kinnitus nagu kasutaja kustutamisel (Kasutajad.razor): üks vale klõps ei tohi programmi NAS-ist eemaldada.
+        try
+        {
+            var question = Calculator
+                ? "Eemaldan kalkulaatori NAS-ist? Lehemeistri Kalkulaator-nupp ei saa seda siis enam NAS-ist laadida."
+                : "Eemaldan Windowsi programmi NAS-ist? Paigaldus ja uuendused käivad siis uuenduste kaustast, kuni laadid uue faili üles.";
+            if (!await JS.InvokeAsync<bool>("confirm", question)) return;
+        }
+        catch (JSException)
+        {
+            return;
+        }
         try
         {
             await Auth.DeleteReleaseAsync(Calculator);

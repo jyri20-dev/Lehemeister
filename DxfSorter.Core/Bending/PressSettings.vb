@@ -72,31 +72,80 @@ Namespace Bending
                     .Table = PressTable.Xpert150.Select(AddressOf PressTable.CopyOf).ToList()}}}
         End Function
 
-        ' Enne 1.12.9 salvestatud seadistuses on Xpert 150 tabelis ainult 90° read. Sisse ehitatud muude nurkade read, mille võtit ja
-        ' nurka salvestatud tabelis ei ole, lisatakse lugemisel juurde; olemasolevaid (ka käsitsi muudetud) ridu ei muudeta.
-        ' Xpert 320 mõõdetud read (xpert320.csv) lisatakse samamoodi kõigi nurkade kohta.
-        ' Sisse ehitatud mõõdetud read, mis on xpert320.csv-st eemaldatud (1.12.9 V80+R10 ja 38° read, mida Z:-ketta andmed ei kinnitanud),
-        ' kustutatakse salvestatud seadistusest; käsitsi muudetud read jäävad.
+        ' Salvestatud seadistuse (painutus_pingid.json) sisseehitatud read sünkroniseeritakse lugemisel programmi omadega (1.13.32).
+        ' Enne lisati Xpert 150-le ainult puuduvad mitte-90° read, nii et hiljem programmis lisatud või parandatud 90° rida ei jõudnud
+        ' kasutajani, kellel oli seadete fail juba olemas. Nüüd mõlemal pingil (Xpert 150 ja Xpert 320) ja kõigil nurkadel:
+        '   - sisseehitatud rida, mille võtit salvestatud tabelis ei ole, lisatakse;
+        '   - programmi rida (liik erineb / puudub / mõõdetud, IsCustom = False), mille väärtus erineb sisseehitatust, saab sisseehitatud väärtuse;
+        '   - programmi rida, mida sisseehitatud tabelis enam ei ole (nt 1.12.9 V80+R10 ja 38° read), kustutatakse.
+        ' Kasutaja read jäävad puutumata: käsitsi lisatud või muudetud (IsCustom), BySofti lähteread ja liigita read.
+        ' Muudatus on mälus; fail muutub alles seadete salvestamisel. Erinevuste arv ja kirjeldus: BuiltInSyncCount / BuiltInSyncNote.
+        Private ReadOnly syncLines As New List(Of String)
+        Private syncTotal As Integer
+
+        ''' <summary>Mitu sisseehitatud rida lugemisel lisati, uuendati või eemaldati (0 = salvestatud tabel oli programmi omaga sama).</summary>
+        <System.Text.Json.Serialization.JsonIgnore>
+        Public ReadOnly Property BuiltInSyncCount As Integer
+            Get
+                Return syncTotal
+            End Get
+        End Property
+
+        ''' <summary>Sünkroniseerimise kirjeldus logi jaoks; tühi, kui erinevusi ei olnud.</summary>
+        <System.Text.Json.Serialization.JsonIgnore>
+        Public ReadOnly Property BuiltInSyncNote As String
+            Get
+                If syncTotal = 0 Then Return ""
+                Return "Pingitabeli sisseehitatud read sünkroniseeriti programmi omadega (" & syncTotal.ToString(CultureInfo.InvariantCulture) & " erinevust). " &
+                    String.Join(" ", syncLines) & " Käsitsi lisatud ja muudetud read jäid puutumata. Fail muutub alles seadete salvestamisel."
+            End Get
+        End Property
+
         Friend Sub AddMissingBuiltInRows()
-            AddMissing(PressBrakeMachine.Xpert150Name, PressTable.Xpert150.Where(Function(r) Math.Abs(r.Angle - 90) >= 0.001))
-            RemoveWithdrawn(PressBrakeMachine.Xpert320Name, PressTable.Xpert320)
-            AddMissing(PressBrakeMachine.Xpert320Name, PressTable.Xpert320)
+            syncLines.Clear()
+            syncTotal = 0
+            SyncBuiltInRows(PressBrakeMachine.Xpert150Name, PressTable.Xpert150)
+            SyncBuiltInRows(PressBrakeMachine.Xpert320Name, PressTable.Xpert320)
         End Sub
 
-        Private Sub RemoveWithdrawn(machine As String, builtIn As IReadOnlyList(Of PressTable.Row))
+        ' Programmi enda rida: ei ole käsitsi lisatud ega muudetud ja liik on üks sisseehitatud tabelite liikidest.
+        Private Shared Function IsProgramRow(entry As PressTable.Row) As Boolean
+            If entry Is Nothing OrElse entry.IsCustom Then Return False
+            Dim kind = If(entry.Kind, "").Trim()
+            Return String.Equals(kind, "erineb", StringComparison.OrdinalIgnoreCase) OrElse String.Equals(kind, "puudub", StringComparison.OrdinalIgnoreCase) OrElse
+                String.Equals(kind, PressTable.MeasuredKind, StringComparison.OrdinalIgnoreCase)
+        End Function
+
+        Private Shared Function SyncRowText(entry As PressTable.Row) As String
+            Dim num = Function(value As Double) value.ToString("0.###", CultureInfo.InvariantCulture).Replace("."c, ","c)
+            Return entry.Material & " t" & num(entry.Thickness) & " V" & num(entry.DieWidth) & " rd" & num(entry.DieRadius) & " rp" & num(entry.PunchRadius) & " " & num(entry.Angle) & "°"
+        End Function
+
+        Private Sub SyncBuiltInRows(machine As String, builtIn As IReadOnlyList(Of PressTable.Row))
             Dim profile = Find(machine)
-            If profile Is Nothing OrElse profile.Table Is Nothing Then Return
-            profile.Table.RemoveAll(Function(r) Not r.IsCustom AndAlso String.Equals(r.Kind, PressTable.MeasuredKind, StringComparison.OrdinalIgnoreCase) AndAlso
+            If profile Is Nothing OrElse profile.Table Is Nothing OrElse builtIn Is Nothing OrElse builtIn.Count = 0 Then Return
+            Dim num = Function(value As Double) value.ToString("0.###", CultureInfo.InvariantCulture).Replace("."c, ","c)
+            Dim sample = ""
+            Dim removed = profile.Table.RemoveAll(Function(r) IsProgramRow(r) AndAlso
                 Not builtIn.Any(Function(b) PressTable.SameKey(r, b.Material, b.Thickness, b.DieWidth, b.DieRadius, b.PunchRadius, b.Angle)))
-        End Sub
-
-        Private Sub AddMissing(machine As String, rows As IEnumerable(Of PressTable.Row))
-            Dim profile = Find(machine)
-            If profile Is Nothing OrElse profile.Table Is Nothing Then Return
-            For Each entry In rows
-                If profile.Table.Any(Function(r) PressTable.SameKey(r, entry.Material, entry.Thickness, entry.DieWidth, entry.DieRadius, entry.PunchRadius, entry.Angle)) Then Continue For
-                profile.Table.Add(PressTable.CopyOf(entry))
+            Dim added = 0, updated = 0
+            For Each entry In builtIn
+                Dim saved = profile.Table.FirstOrDefault(Function(r) r IsNot Nothing AndAlso PressTable.SameKey(r, entry.Material, entry.Thickness, entry.DieWidth, entry.DieRadius, entry.PunchRadius, entry.Angle))
+                If saved Is Nothing Then
+                    profile.Table.Add(PressTable.CopyOf(entry))
+                    added += 1
+                    If sample = "" Then sample = "nt lisatud " & SyncRowText(entry) & " = " & num(entry.Deduction)
+                ElseIf IsProgramRow(saved) AndAlso Math.Abs(saved.Deduction - entry.Deduction) > 0.0005 Then
+                    If updated = 0 Then sample = "nt " & SyncRowText(entry) & ": " & num(saved.Deduction) & " → " & num(entry.Deduction)
+                    saved.Deduction = entry.Deduction
+                    saved.Kind = entry.Kind
+                    updated += 1
+                End If
             Next
+            If added + updated + removed = 0 Then Return
+            syncTotal += added + updated + removed
+            syncLines.Add(machine & ": lisatud " & added.ToString(CultureInfo.InvariantCulture) & ", uuendatud " & updated.ToString(CultureInfo.InvariantCulture) &
+                ", eemaldatud " & removed.ToString(CultureInfo.InvariantCulture) & If(sample = "", "", " (" & sample & ")") & ".")
         End Sub
 
         Public Function Find(machine As String) As PressProfile

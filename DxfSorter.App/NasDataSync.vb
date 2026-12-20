@@ -15,9 +15,16 @@ Imports DxfSorter.Bending
 ''' Reeglid: NAS-is muutunud ja kohapeal mitte → alla; kohapeal muutunud ja NAS-is mitte → üles; mõlemas muutunud → NAS-i oma jääb,
 ''' kohalik koopia kausta .nas-varukoopiad (kinnitatud.csv read liidetakse). NAS-ist kustutatud (varem sünkroonitud) → kohapealt ära.
 ''' Punktiga algavad nimed, varukoopiad ja ajutised failid ei lähe NAS-i.
+''' 1.13.32 (andmekao kaitse): NAS-ist puuduva faili kohalik kustutamine otsustatakse enne ühtegi kustutamist (NasSyncRules):
+''' tühi NAS-i loend või üle 25 % puuduvaid faile → ei kustutata midagi ja LastStatus-es on hoiatus; lubatud kustutamisest jääb
+''' alati koopia kausta .nas-varukoopiad. NAS-i failihoidla tunnus (list → store) on failis .nas-hoidla.txt: teine tunnus kui
+''' eelmisel korral (uus või teine NAS) → sünk nagu esimesel korral, ainult üles- ja allalaadimine, mitte ühtegi kustutamist.
 ''' </summary>
 Friend Module NasDataSync
     Private Const StateName As String = ".nas-sync.json"
+    Private Const StoreName As String = ".nas-hoidla.txt"
+    ''' <summary>Faili allalaadimise ajapiir (kliendi 6 s kehtib ainult vastuse päiseni, vt DownloadAsync).</summary>
+    Private Const DownloadMinutes As Integer = 10
     Private Const LocalBackups As String = ".nas-varukoopiad"
     Private Const PartSize As Integer = 1024 * 1024
     Private running As Integer
@@ -109,16 +116,52 @@ Friend Module NasDataSync
         End Try
     End Sub
 
+    ''' <summary>Viimati nähtud NAS-i failihoidla tunnus (1.13.32); tühi = pole veel nähtud või vana NAS-i pakett.</summary>
+    Private Function LoadStore() As String
+        Try
+            Dim file = Path.Combine(Folder, StoreName)
+            If IO.File.Exists(file) Then Return IO.File.ReadAllText(file).Trim()
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+        Return ""
+    End Function
+
+    Private Sub SaveStore(store As String)
+        Try
+            IO.File.WriteAllText(Path.Combine(Folder, StoreName), store)
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+    End Sub
+
+    ''' <summary>NAS-i list-vastuse väli store; vana pakett seda ei saada (siis tühi).</summary>
+    Private Function StoreOf(reply As JsonNode) As String
+        Dim node As JsonNode = reply("store")
+        If node Is Nothing OrElse node.GetValueKind() <> JsonValueKind.String Then Return ""
+        Return node.GetValue(Of String)().Trim()
+    End Function
+
     ''' <summary>Üks sünkroonimise käik. Ei viska erindit; tulemus LastStatus-es ja logis.</summary>
     Public Async Function SyncAsync() As Task
         If Not Enabled() Then Return
         If Interlocked.Exchange(running, 1) = 1 Then Return
         Dim down = 0, up = 0, removed = 0
         Dim problems As New List(Of String)
+        ' 1.13.32: hoiatused lähevad LastStatus-esse (põhiakna kohtspikker, Haldus → Arvutid) ja logisse hoiatusena.
+        Dim warnings As New List(Of String)
         Try
             Directory.CreateDirectory(Folder)
             Dim known = LoadKnown()
             Dim reply = Await NasAccount.SendAsync("list").ConfigureAwait(False)
+            ' 1.13.32: teine failihoidla kui eelmisel korral (uus, tühi või teine NAS) → varasem olek ei kehti: nagu esimene sünk,
+            ' ainult üles- ja allalaadimine (tühja olekuga ei tee kumbki haru allpool ühtegi kustutamist).
+            Dim savedStore = LoadStore()
+            Dim remoteStore = StoreOf(reply)
+            If NasSyncRules.StoreChanged(savedStore, remoteStore) Then
+                known = New Dictionary(Of String, String)(StringComparer.Ordinal)
+                Dim storeNote = "NAS-i failihoidla on teine kui eelmisel korral (uus või teine NAS): faile ei kustutatud, ainult laaditi üles ja alla."
+                warnings.Add(storeNote)
+                Diagnostics.Warn("Andmebaas NAS-iga", storeNote & " Enne: " & savedStore & ", nüüd: " & remoteStore & ", NAS: " & NasAccount.Address)
+            End If
             Dim remote As New Dictionary(Of String, String)(StringComparer.Ordinal)
             For Each item In If(TryCast(reply("files"), JsonArray), New JsonArray())
                 Dim relativePath = item?("path")?.GetValue(Of String)()
@@ -171,6 +214,9 @@ Friend Module NasDataSync
                             Await DownloadAsync(relativePath, local).ConfigureAwait(False)
                             known(relativePath) = remoteSha
                             problems.Add(relativePath & ": NAS-i ja selle arvuti fail erinesid, kehtib NAS-i oma (koopia: " & keep & ")")
+                            ' 1.13.32: kohalik fail asendati NAS-i omaga: hoiatus logisse ja koopia asukoht LastStatus-esse.
+                            Diagnostics.Warn("Andmebaas NAS-iga", relativePath & ": selle arvuti fail asendati NAS-i omaga, senine fail on koopiana " & keep, local)
+                            warnings.Add(relativePath & " asendati NAS-i omaga, koopia: " & keep)
                         End If
                         down += 1
                     End If
@@ -178,20 +224,48 @@ Friend Module NasDataSync
                     problems.Add(relativePath & ": " & ex.Message)
                 End Try
             Next
-            ' Ainult selles arvutis olevad failid
+            ' Ainult selles arvutis olevad failid. 1.13.32: enne koostatakse nimekirjad, siis otsustatakse, kas kustutada tohib.
+            Dim knownBefore = known.Count
+            Dim toDelete As New List(Of String)
+            Dim toUpload As New List(Of String)
             For Each local In Directory.GetFiles(Folder, "*", SearchOption.AllDirectories)
                 Dim relativePath = Relative(local)
                 If Not Syncable(relativePath) OrElse remote.ContainsKey(relativePath) Then Continue For
                 Try
-                    If known.ContainsKey(relativePath) AndAlso known(relativePath) = Sha(local) Then
-                        ' Teises arvutis kustutatud ja siin muutmata → kustuta ka siit.
+                    ' Varem sünkroonitud ja siin muutmata, aga NAS-is enam ei ole → kustutamise kandidaat; muu → üles.
+                    If known.ContainsKey(relativePath) AndAlso known(relativePath) = Sha(local) Then toDelete.Add(local) Else toUpload.Add(local)
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                    problems.Add(relativePath & ": " & ex.Message)
+                End Try
+            Next
+            If NasSyncRules.BlockLocalDeletes(knownBefore, remote.Count, toDelete.Count) Then
+                ' Tühi või vale NAS (uus paigaldus, andmed taastamata) ei tohi arvuti andmebaasi tühjendada: midagi ei kustutata,
+                ' olek (known) jääb alles ja järgmine sünk kontrollib uuesti.
+                Dim blocked = "NAS-is puudub " & toDelete.Count.ToString() & " faili: kohalikke faile ei kustutatud. Kontrolli, kas NAS on õige ja andmed seal olemas."
+                warnings.Add(blocked)
+                Diagnostics.Warn("Andmebaas NAS-iga", blocked & " NAS: " & NasAccount.Address & ", NAS-i loendis " & remote.Count.ToString() & " faili, varem sünkroonitud " &
+                                 knownBefore.ToString() & ". Kui failid kustutati NAS-ist meelega, kustuta need ka siit kaustast: " & Folder & Environment.NewLine &
+                                 String.Join(Environment.NewLine, toDelete.Select(Function(item) Relative(item))))
+            Else
+                For Each local In toDelete
+                    Dim relativePath = Relative(local)
+                    Try
+                        ' Teises arvutis kustutatud ja siin muutmata → kustuta ka siit, koopia jääb kausta .nas-varukoopiad.
+                        Dim keep = KeepLocalCopy(local, relativePath)
                         IO.File.Delete(local)
                         known.Remove(relativePath)
                         removed += 1
-                    Else
-                        known(relativePath) = Await UploadAsync(relativePath, local, "new").ConfigureAwait(False)
-                        up += 1
-                    End If
+                        Diagnostics.EventInfo("Andmebaas NAS-iga", relativePath & ": NAS-ist kustutatud, kustutasin ka siit (koopia: " & keep & ")")
+                    Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                        problems.Add(relativePath & ": " & ex.Message)
+                    End Try
+                Next
+            End If
+            For Each local In toUpload
+                Dim relativePath = Relative(local)
+                Try
+                    known(relativePath) = Await UploadAsync(relativePath, local, "new").ConfigureAwait(False)
+                    up += 1
                 Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is UnauthorizedAccessException
                     problems.Add(relativePath & ": " & ex.Message)
                 End Try
@@ -200,9 +274,11 @@ Friend Module NasDataSync
                 known.Remove(stale)
             Next
             SaveKnown(known)
+            If remoteStore <> "" AndAlso remoteStore <> savedStore Then SaveStore(remoteStore)
             LastStatus = DateTime.Now.ToString("dd.MM HH:mm") & ": " & known.Count.ToString() & " faili" &
                 If(down + up + removed > 0, " (alla " & down.ToString() & ", üles " & up.ToString() & ", kustutatud " & removed.ToString() & ")", ", muutusi pole") &
-                If(problems.Count > 0, ", probleeme " & problems.Count.ToString(), "")
+                If(problems.Count > 0, ", probleeme " & problems.Count.ToString(), "") &
+                If(warnings.Count > 0, ". HOIATUS: " & String.Join(" ", warnings), "")
             If down + up + removed > 0 OrElse problems.Count > 0 Then
                 Diagnostics.EventInfo("Andmebaas NAS-iga", LastStatus & If(problems.Count > 0, Environment.NewLine & String.Join(Environment.NewLine, problems), ""))
             End If
@@ -241,13 +317,31 @@ Friend Module NasDataSync
     End Function
 
     Private Async Function DownloadAsync(relativePath As String, local As String) As Task
-        Using response = Await NasAccount.FileClient().GetAsync("api.php?a=get&p=" & Uri.EscapeDataString(relativePath)).ConfigureAwait(False)
-            If Not response.IsSuccessStatusCode Then Throw New NasAccount.NasException("Allalaadimine ebaõnnestus (" & CInt(response.StatusCode).ToString() & ")", CInt(response.StatusCode))
-            Dim bytes = Await response.Content.ReadAsByteArrayAsync().ConfigureAwait(False)
-            Directory.CreateDirectory(Path.GetDirectoryName(local))
-            Dim temp = local & ".nas-tmp"
-            IO.File.WriteAllBytes(temp, bytes)
-            IO.File.Move(temp, local, True)
+        ' 1.13.32: ResponseHeadersRead nagu NasRelease.Download: kliendi 6 s ajapiir kehtib ainult vastuse päiseni, suure faili
+        ' (nt BySofti pakett) sisu lugemisel on eraldi piir DownloadMinutes.
+        Dim temp = local & ".nas-tmp"
+        Using limit As New CancellationTokenSource(TimeSpan.FromMinutes(DownloadMinutes))
+            Try
+                Using response = Await NasAccount.FileClient().GetAsync("api.php?a=get&p=" & Uri.EscapeDataString(relativePath), HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(False)
+                    If Not response.IsSuccessStatusCode Then Throw New NasAccount.NasException("Allalaadimine ebaõnnestus (" & CInt(response.StatusCode).ToString() & ")", CInt(response.StatusCode))
+                    Directory.CreateDirectory(Path.GetDirectoryName(local))
+                    Using input = Await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(False)
+                        Using output As New FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16)
+                            Await input.CopyToAsync(output, limit.Token).ConfigureAwait(False)
+                        End Using
+                    End Using
+                End Using
+                IO.File.Move(temp, local, True)
+            Catch ex As OperationCanceledException When limit.IsCancellationRequested
+                ' Meie enda ajapiir (mitte kliendi 6 s, mis jõuab nagu enne SyncAsync-i üldisesse Catch-i).
+                Throw New IOException("Allalaadimine NAS-ist ei jõudnud " & DownloadMinutes.ToString() & " minutiga lõpule.", ex)
+            Finally
+                Try
+                    If IO.File.Exists(temp) Then IO.File.Delete(temp)
+                Catch ex As IOException
+                Catch ex As UnauthorizedAccessException
+                End Try
+            End Try
         End Using
     End Function
 
@@ -291,5 +385,30 @@ Friend Module NasDataSync
                 If Not response.IsSuccessStatusCode Then Throw New NasAccount.NasException("Kustutamine NAS-ist ebaõnnestus (" & CInt(response.StatusCode).ToString() & ")", CInt(response.StatusCode))
             End Using
         End Using
+    End Function
+End Module
+
+''' <summary>
+''' Sünkroonimise otsused puhta loogikana (1.13.32), et neid saaks eraldi kontrollida: ei loe ega kirjuta midagi.
+''' </summary>
+Friend Module NasSyncRules
+    ''' <summary>Alla selle arvu puuduvaid faile osakaalu ei vaadata (üksik teises arvutis kustutatud fail on tavaline).</summary>
+    Public Const MinBlockedDeletes As Integer = 3
+
+    ''' <summary>
+    ''' Kas NAS-ist puuduvate (varem sünkroonitud, siin muutmata) failide kohalik kustutamine tuleb ära jätta.
+    ''' knownCount = varem sünkroonitud faile, remoteCount = NAS-i loendis faile, deleteCount = kustutamise kandidaate.
+    ''' True, kui NAS-i loend on tühi (uus või vale NAS) või kandidaate on vähemalt 3 ja üle 25 % varem sünkroonitutest.
+    ''' </summary>
+    Public Function BlockLocalDeletes(knownCount As Integer, remoteCount As Integer, deleteCount As Integer) As Boolean
+        If deleteCount <= 0 Then Return False
+        If remoteCount <= 0 Then Return True
+        Return deleteCount >= MinBlockedDeletes AndAlso CLng(deleteCount) * 4L > CLng(knownCount)
+    End Function
+
+    ''' <summary>Kas NAS-i failihoidla on teine kui varem nähtud. Tühi tunnus (vana NAS-i pakett või esimene kord) ei loe muutuseks.</summary>
+    Public Function StoreChanged(savedStore As String, remoteStore As String) As Boolean
+        Return Not String.IsNullOrEmpty(savedStore) AndAlso Not String.IsNullOrEmpty(remoteStore) AndAlso
+            Not String.Equals(savedStore, remoteStore, StringComparison.Ordinal)
     End Function
 End Module

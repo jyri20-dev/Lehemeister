@@ -37,8 +37,20 @@ Partial Friend Class BendCheckForm
         Return span
     End Function
 
+    ' 1.13.32 (jõudlus esitamisel): seadistust ei loeta sisestusväljadelt iga kaadri juures uuesti. Esitamise ajal (taimer töötab) on see
+    ' sama plaani piires sama, sest sisendi muutus teeb uue plaani ja peatab esitamise. Muul ajal loetakse alati, nagu enne.
+    Private simFrameSetup As BendSetup
+    Private simFrameSetupPlan As SimulationResult
+
     Private Sub ShowPressFrame(frame As SimulationFrame, message As String, bend As Integer)
-        Dim setup = CurrentSetupFromInputs()
+        Dim setup As BendSetup
+        If simTimer.Enabled AndAlso simPlan IsNot Nothing AndAlso simFrameSetup IsNot Nothing AndAlso simFrameSetupPlan Is simPlan Then
+            setup = simFrameSetup
+        Else
+            setup = CurrentSetupFromInputs()
+            simFrameSetup = setup
+            simFrameSetupPlan = simPlan
+        End If
         Dim span = SimSpanFor(bend)
         Dim key = (setup.Machine, setup.Punch.Name, setup.Die.Name, span)
         If Not key.Equals(simStockKey) Then
@@ -84,9 +96,13 @@ Partial Friend Class BendCheckForm
     Private Sub RefreshOrderStrip()
         Dim items As List(Of BendSequenceItem) = Nothing
         Dim shownStep = -1
+        Dim heading = BendOrderStrip.DefaultHeading
+        orderStripKey = OrderStripState()
         Try
             If currentView = "sim" Then
                 If IsDrawingSimMode() Then
+                    ' 1.13.32: joonise 3D-järjekorras kokkupõrkeid ei kontrollita, pealkiri ütleb seda.
+                    heading = "Joonise järjekord (kontrollimata):"
                     If drawingSimSteps IsNot Nothing AndAlso drawingSimOrder IsNot Nothing Then
                         items = BendSequence.ItemsForOrder(drawingSimOrder, lastFlatMarks.Select(Function(mark) mark.Up).ToList(),
                                                            lastFlatMarks.Select(Function(mark) mark.Angle).ToList())
@@ -94,28 +110,41 @@ Partial Friend Class BendCheckForm
                     End If
                 ElseIf simPlan IsNot Nothing AndAlso simTools IsNot Nothing Then
                     If inputMode = "tray" Then
-                        items = New List(Of BendSequenceItem)
-                        For Each planned In simPlan.Steps
-                            items.Add(New BendSequenceItem With {.StepNumber = items.Count + 1, .BendIndex = planned.BendIndex, .Title = BendSimulation.TrayBendName(planned.BendIndex),
-                                .Up = True, .Angle = planned.Angle, .FlipBefore = planned.FlipNeeded, .TurnBefore = planned.TurnNeeded, .GaugeDistance = planned.GaugeDistance})
-                        Next
-                        If Not simPlan.Feasible AndAlso simPlan.Failures.Count > 0 Then
-                            Dim failure = simPlan.Failures(0)
-                            items.Add(New BendSequenceItem With {.StepNumber = items.Count + 1, .BendIndex = failure.BendIndex, .Title = BendSimulation.TrayBendName(failure.BendIndex),
-                                .Up = True, .Angle = failure.Angle, .Blocked = True, .Reason = If(failure.Text, "")})
-                        End If
+                        ' 1.13.32: karbi kirjed tulevad tuumast (takistatud paine koos tagapiirdega, kui see on teada).
+                        items = BendSequence.ItemsForTrayPlan(simPlan)
                     ElseIf current IsNot Nothing Then
                         items = BendSequence.ItemsForPlan(current, simPlan)
                     End If
-                    If items IsNot Nothing Then shownStep = Math.Min(Math.Max(simIndex, 0), items.Count - 1)
+                    ' 1.13.32: kui pilt näitab takistust, on esil takistatud paine (viimane kirje), ka karbil.
+                    If items IsNot Nothing Then shownStep = BendSequence.SequenceHighlight(items, simPlan, simIndex)
                 End If
             End If
         Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IndexOutOfRangeException OrElse TypeOf ex Is NullReferenceException
             items = Nothing
         End Try
+        simOrderStrip.Heading = heading
         simOrderStrip.SetSequence(items, shownStep)
         Dim wanted = items IsNot Nothing AndAlso items.Count > 0
         If simOrderStrip.Visible <> wanted Then simOrderStrip.Visible = wanted
+    End Sub
+
+    ' Riba olek, millest selle sisu ja esiletõst sõltuvad esitamise ajal: plaan (või joonise järjekord), samm, vaade ja sisendi liik.
+    Private orderStripKey As (Source As Object, StepIndex As Integer, View As String, Mode As String)
+
+    Private Function OrderStripState() As (Source As Object, StepIndex As Integer, View As String, Mode As String)
+        If IsDrawingSimMode() Then Return (DirectCast(drawingSimOrder, Object), drawingSimIndex, currentView, inputMode)
+        Return (DirectCast(simPlan, Object), simIndex, currentView, inputMode)
+    End Function
+
+    ' 1.13.32 (jõudlus esitamisel): riba kirjeid ei arvutata iga kaadri juures uuesti. Esitamise ajal (taimer töötab) uuendatakse riba
+    ' ainult siis, kui plaan, samm, vaade või sisendi liik on muutunud; muul ajal alati, nagu enne.
+    Private Sub RefreshOrderStripForFrame()
+        If simTimer.Enabled Then
+            Dim state = OrderStripState()
+            If state.Source IsNot Nothing AndAlso state.Source Is orderStripKey.Source AndAlso state.StepIndex = orderStripKey.StepIndex AndAlso
+                String.Equals(state.View, orderStripKey.View, StringComparison.Ordinal) AndAlso String.Equals(state.Mode, orderStripKey.Mode, StringComparison.Ordinal) Then Return
+        End If
+        RefreshOrderStrip()
     End Sub
 
     ' Klõps ribal: näita seda sammu lõppnurgas (takistatud painde korral takistuse kohta).

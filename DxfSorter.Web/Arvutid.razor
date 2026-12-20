@@ -1,5 +1,6 @@
 @* Haldus → Arvutid (kasutaja soov 16.12.2026: halduses ülevaade): Windowsi programmi arvutid NAS-i järgi – kes, mis versioon,
    millal viimati nähtud (litsents: üle 30 päeva = programm küsib uuesti sisselogimist), andmebaasi sünkroonimise olek. *@
+@inject IJSRuntime JS
 
 <div class="work">
     <main class="wide">
@@ -29,6 +30,10 @@
                     </tbody>
                 </table>
             </div>
+            @if (items.Count == 0 && loadedOk && !busy)
+            {
+                <div class="empty small">Ühtegi arvutit ei ole veel teatanud.</div>
+            }
             <p class="muted">Programm teatab käivitamisel ja iga tunni järel. Vanem versioon on kollane (uusim siin: @newest). Litsents: kui NAS pole kasutajat
                 @licenseDays päeva näinud, küsib programm uuesti e-posti ja nime. Vead ja saadetud logid on vahelehel „Vead“.</p>
         </section>
@@ -41,6 +46,7 @@
     private string newest = "";
     private string status = "";
     private bool busy;
+    private bool loadedOk;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -52,6 +58,7 @@
             (items, licenseDays) = await Auth.ClientsAsync();
             newest = items.Select(i => Version.TryParse(i.version, out var v) ? v : null).Where(v => v != null).DefaultIfEmpty(null).Max()?.ToString() ?? "";
             status = items.Count + " arvutit · " + DateTime.Now.ToString("HH:mm");
+            loadedOk = true;
         }
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
         {
@@ -65,6 +72,14 @@
 
     private async Task DeleteAsync(Auth.ClientItem item)
     {
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("confirm", "Eemaldan arvuti " + item.computer + " (" + item.user + ") nimekirjast? Kui programm seal veel töötab, teatab see end järgmisel käivitamisel uuesti.")) return;
+        }
+        catch (JSException)
+        {
+            return;
+        }
         busy = true;
         try
         {

@@ -114,7 +114,7 @@
                                         <td><input class="num" @bind="row.Angle" /></td>
                                         <td><input class="num" @bind="row.Deduction" /></td>
                                         <td>@row.Source</td>
-                                        <td><button class="button" @onclick="() => rows.Remove(row)">✕</button></td>
+                                        <td><button class="button" title="Eemalda rida" @onclick="() => RemoveRow(row)">✕</button></td>
                                     </tr>
                                 }
                             </tbody>
@@ -178,6 +178,10 @@
                     }
                 </tbody>
             </table>
+            @if (UserData.Files().Count == 0)
+            {
+                <div class="empty small">Andmebaasis ei ole veel ühtegi faili: kasutusel on programmi sisseehitatud tabelid.</div>
+            }
             <p class="muted">Painutajate reeglid: @(BendRules.Active?.Origin ?? "–") (@(BendRules.Active?.Rules.Count ?? 0) reeglit) · tööriistastatistika: @(ShopToolStats.Active?.Origin ?? "–") (@(ShopToolStats.Active?.Entries.Count ?? 0) rida) ·
                 Xpert 320 BySofti pakett: @(Workshop.Xpert320Data != null ? "kasutusel" : "puudub (kasutatakse Bystronicu tabeleid)")</p>
         </section>
@@ -205,6 +209,10 @@
                             </tbody>
                         </table>
                     </div>
+                    @if (backups.Count == 0)
+                    {
+                        <div class="empty small">Varukoopiaid ei ole veel.</div>
+                    }
                 }
             </section>
         }
@@ -364,6 +372,24 @@
             DieWidth = setup?.Die != null ? Num(setup.Die.OpeningWidth) : "", DieRadius = setup?.Die != null ? Num(setup.Die.OpeningRadius) : "",
             PunchRadius = setup?.Punch != null ? Num(setup.Punch.Radius) : "", Angle = "90"
         });
+    }
+
+    /// <summary>Paindetabeli rea eemaldamine küsib kinnitust (tühja rea eemaldab kohe). Muudatus jõustub alles pärast salvestamist.</summary>
+    private async Task RemoveRow(RowEdit row)
+    {
+        var empty = string.IsNullOrWhiteSpace(row.Material) && string.IsNullOrWhiteSpace(row.Thickness) && string.IsNullOrWhiteSpace(row.Deduction);
+        if (!empty)
+        {
+            try
+            {
+                if (!await JS.InvokeAsync<bool>("confirm", "Eemaldan paindetabeli rea " + row.Material + " " + row.Thickness + " mm, V" + row.DieWidth + "? Muudatus jõustub pärast salvestamist.")) return;
+            }
+            catch (JSException)
+            {
+                return;
+            }
+        }
+        rows.Remove(row);
     }
 
     private async Task RestoreRows()

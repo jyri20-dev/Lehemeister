@@ -50,7 +50,7 @@
             }
             else
             {
-                <p class="muted">Loo administraatori konto. Administraator lisab teised kasutajad lehel „Kasutajad“ (tavakasutajal ainult nimi, parooli pole vaja).</p>
+                <p class="muted">Loo administraatori konto. Administraator lisab teised kasutajad lehel „Kasutajad“ (tavakasutaja logib sisse e-posti ja nimega, parooli pole vaja).</p>
                 <form @onsubmit="Setup">
                     <label class="field"><span>E-post</span><input type="email" @bind="email" @bind:event="oninput" autocomplete="username" /></label>
                     <label class="field"><span>Nimi</span><input @bind="name" @bind:event="oninput" autocomplete="name" /></label>
@@ -84,7 +84,7 @@
         else if (mode == "register")
         {
             <h2>Taotle kontot</h2>
-            <p class="muted">Sisesta oma nimi ja e-post. Administraator saab teate ja kinnitab konto; seejärel logid sisse oma nimega (veebis ja Windowsi programmis).</p>
+            <p class="muted">Sisesta oma nimi ja e-post. Administraator saab teate ja kinnitab konto; seejärel logid sisse oma e-posti ja nimega (veebis ja Windowsi programmis).</p>
             <form @onsubmit="Register">
                 <label class="field"><span>Nimi</span><input @bind="name" @bind:event="oninput" autocomplete="name" placeholder="ees- ja perekonnanimi" /></label>
                 <label class="field"><span>E-post</span><input type="email" @bind="email" @bind:event="oninput" autocomplete="email" /></label>
@@ -246,12 +246,15 @@
         if (name.Trim().Length < 2) { error = "Sisesta oma nimi."; return; }
         if (!email.Contains('@')) { error = "Sisesta e-posti aadress."; return; }
         var already = await Auth.RegisterAsync(name.Trim(), email.Trim());
+        // Sisselogimise vorm jääb täidetuks samade andmetega (varem pandi nimi e-posti lahtrisse ja järgmine sisselogimine andis vea).
         var shown = name.Trim();
+        var mail = email.Trim();
         mode = "login";
-        email = shown;
+        name = shown;
+        email = mail;
         info = already
             ? "Sinu taotlus juba ootab administraatori kinnitust."
-            : "Taotlus saadetud. Kui administraator on konto kinnitanud, logi sisse nimega " + shown + ".";
+            : "Taotlus saadetud. Kui administraator on konto kinnitanud, logi sisse e-postiga " + mail + " ja nimega " + shown + ".";
     });
 
     private Task Forgot() => Run(async () =>

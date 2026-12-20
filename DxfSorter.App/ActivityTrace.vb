@@ -7,6 +7,8 @@ Friend NotInheritable Class ActivityTrace
     Private ReadOnly notice As ToolStripStatusLabel
     Private ReadOnly attached As New HashSet(Of Control)
     Private latestError As Boolean
+    ' 1.13.32: kas olekuribal olev probleemiteade on värske (punane/kollane) või juba halliks märgitud.
+    Private fresh As Boolean
 
     Public Sub New(form As Form, label As ToolStripStatusLabel)
         window = form : notice = label
@@ -15,7 +17,10 @@ Friend NotInheritable Class ActivityTrace
         AddHandler form.Shown, Sub()
                                    Write("Aken avatud", "Suurus=" & form.ClientSize.ToString() & "; DPI=" & form.DeviceDpi.ToString())
                                    Snapshot(form)
-                                   ShowIssue(Diagnostics.LastIssue())
+                                   Dim last = Diagnostics.LastIssue()
+                                   ShowIssue(last)
+                                   ' 1.13.32: hiljem avatud aken näitab vana (üle minuti tagasi tekkinud) probleemi kohe varasemana, mitte värske veana.
+                                   If last IsNot Nothing AndAlso (DateTime.Now - last.Time).TotalMinutes >= 1 Then Fade()
                                End Sub
         AddHandler form.Activated, Sub() Write("Aken aktiivne", form.Text)
         AddHandler form.Deactivate, Sub() Write("Aken taustal", form.Text)
@@ -70,6 +75,12 @@ Friend NotInheritable Class ActivityTrace
         If TypeOf control Is ToolStrip OrElse Not attached.Add(control) Then Return
         AddHandler control.ControlAdded, Sub(sender, e) Attach(e.Control)
         If TypeOf control Is Button Then
+            ' 1.13.32: uus toiming (hiire- või klahvivajutus nupul) märgib vana probleemiteate varasemaks. MouseDown/KeyDown tulevad
+            ' enne Click-i, seega sama vajutusega tekkiv uus viga jääb värskeks.
+            AddHandler control.MouseDown, Sub() Fade()
+            AddHandler control.KeyDown, Sub(sender, e)
+                                            If e.KeyCode = Keys.Space OrElse e.KeyCode = Keys.Enter Then Fade()
+                                        End Sub
             AddHandler control.Click, Sub() Changed("Nupuvajutus", control)
         ElseIf TypeOf control Is CheckBox Then
             AddHandler DirectCast(control, CheckBox).CheckedChanged, Sub() Changed("Valik muutus", control)
@@ -118,14 +129,31 @@ Friend NotInheritable Class ActivityTrace
     Private Sub ShowIssue(issue As DiagnosticIssue)
         If issue Is Nothing OrElse window.IsDisposed OrElse (latestError AndAlso Not issue.IsError) Then Return
         latestError = issue.IsError
+        fresh = True
+        Render(issue, If(issue.IsError, "Viimane viga: ", "Hoiatus: "), If(issue.IsError, AppTheme.ErrorText, AppTheme.WarningText))
+    End Sub
+
+    Private Sub Render(issue As DiagnosticIssue, lead As String, tone As Color)
         Dim filename = If(String.IsNullOrWhiteSpace(issue.FilePath), issue.Context, IO.Path.GetFileName(issue.FilePath))
-        Dim message = If(issue.IsError, "Viimane viga: ", "Hoiatus: ") & filename & " — " & issue.Message.Replace(ChrW(13), " ").Replace(ChrW(10), " ")
+        Dim message = lead & filename & " — " & issue.Message.Replace(ChrW(13), " ").Replace(ChrW(10), " ")
         notice.Text = If(message.Length > 150, message.Substring(0, 147) & "…", message)
         notice.ToolTipText = message & Environment.NewLine & "Klõpsa logikausta avamiseks."
-        notice.ForeColor = If(issue.IsError, Color.Firebrick, Color.FromArgb(145, 80, 0))
+        notice.ForeColor = tone
         notice.IsLink = True
         notice.LinkColor = notice.ForeColor : notice.ActiveLinkColor = notice.ForeColor
         notice.AccessibleName = message
         notice.Tag = issue
+    End Sub
+
+    ' 1.13.32: "Viimane viga" ei jää igaveseks punaseks. Kasutaja järgmine nupuvajutus (uus toiming) märgib teate halliks koos
+    ' kellaajaga ("Varasem viga (10:42): …"); teade ja link logikausta jäävad alles ning järgmine viga või hoiatus kirjutab selle üle.
+    Private Sub Fade()
+        latestError = False
+        If Not fresh Then Return
+        fresh = False
+        If window.IsDisposed Then Return
+        Dim issue = TryCast(notice.Tag, DiagnosticIssue)
+        If issue Is Nothing Then Return
+        Render(issue, If(issue.IsError, "Varasem viga (", "Varasem hoiatus (") & issue.Time.ToString("HH:mm", Globalization.CultureInfo.InvariantCulture) & "): ", AppTheme.MutedText)
     End Sub
 End Class

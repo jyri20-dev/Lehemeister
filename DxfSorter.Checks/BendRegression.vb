@@ -36,11 +36,64 @@ Friend Module BendRegression
             Xpert150SourceOrder()
             Xpert150Angles()
             Xpert320Measured()
+            PdfScaleAndPage()
             Console.WriteLine("PASS: painde kontroll — Bystronicu eksport sisse ehitatud, tabel = operaatorite mahaarvamised (DC01 3/V16 4,85; S355MC 6/V32 r3 10,21; 5/V32 r3 9,06; 1.4401 5/V32 r1 9,28), välis-/sisemõõdud, lähim tööriist, interpoleerimine, ekstrapolatsioonita valem, kinnitused eelistatud, CSV, DXF BEND-kihiga; nurgad tabeli ridadest ja ridade vahelt, S355MC puutuja-read, templi raadius, jõud, tööriista nurgapiir, 3D ristlõige, võrk ja projektsioon.")
         Finally
             Directory.Delete(folder, True)
         End Try
     End Sub
+
+    ' 1.13.32 (DxfSorter.Import/PdfBendMarks): lahtilaotuse vaate mõõtkava kahe üldmõõdu keskmisest on ebakindel, kui küljed annavad
+    ' üle 1 % erineva teguri (märkus + ScaleUncertain, väärtus ei muutu); mitme lehega PDF-is öeldakse valitud leht.
+    Private Sub PdfScaleAndPage()
+        Dim view As New DxfSorter.Import.PdfBendMarks With {.HasBox = True, .BoxMinX = 100, .BoxMinY = 100, .BoxMaxX = 400, .BoxMaxY = 300, .OverallX = 120, .OverallY = 82}
+        Dim uneven = view.ViewScale(Double.NaN, 0, 0)
+        Expect(Near(uneven, (120 / 300.0 + 82 / 200.0) / 2, 0.000001) AndAlso view.ScaleUncertain AndAlso view.ViewNotes.Count = 1 AndAlso
+               view.ViewNotes(0).Contains("mõõtkava on ebakindel") AndAlso view.ViewNotes(0).Contains("2,5 %"), "PDF mõõtkava: 2,5 % vahe peab andma märkuse: " & String.Join("|", view.ViewNotes))
+        view.ViewScale(Double.NaN, 0, 0)
+        Expect(view.ViewNotes.Count = 1, "PDF mõõtkava: märkus ei tohi korduda")
+        view.OverallY = 80.6
+        Expect(Near(view.ViewScale(Double.NaN, 0, 0), (0.4 + 0.403) / 2, 0.000001) AndAlso Not view.ScaleUncertain AndAlso view.ViewNotes.Count = 0, "PDF mõõtkava: 0,75 % vahe ei anna märkust")
+        ' Tavaline mõõtkava (1:1 = 25,4/72) ühe üldmõõdu järgi võetakse täpselt nagu enne, ka siis, kui teine mõõt on teise servani.
+        view.OverallX = 300 * 25.4 / 72
+        view.OverallY = 90
+        Expect(Near(view.ViewScale(Double.NaN, 0, 0), 25.4 / 72, 0.000001) AndAlso Not view.ScaleUncertain AndAlso view.ViewNotes.Count = 0, "PDF mõõtkava: tavaline mõõtkava jääb täpseks")
+        Expect(DxfSorter.Import.PdfBendMarks.PageChoiceNote(2, 2, True).Contains("2 lehte") AndAlso DxfSorter.Import.PdfBendMarks.PageChoiceNote(2, 2, True).Contains("loeti lehelt 2") AndAlso
+               Not DxfSorter.Import.PdfBendMarks.PageChoiceNote(4, 1, True).Contains("ainult esimest") AndAlso DxfSorter.Import.PdfBendMarks.PageChoiceNote(7, 3, True).Contains("ainult esimest 4 lehte") AndAlso
+               DxfSorter.Import.PdfBendMarks.PageChoiceNote(3, 1, False).Contains("ei leitud"), "PDF lehe märkuse tekst")
+        ' Tühjade lehtedega PDF: kaks lehte → märkus ja lehtede arv; üks leht → märkust ei ole; etteantud lehe korral märkust ei lisata.
+        Dim twoPages = Path.Combine(folder, "kaks-lehte.pdf"), onePage = Path.Combine(folder, "yks-leht.pdf")
+        File.WriteAllBytes(twoPages, EmptyPdf(2))
+        File.WriteAllBytes(onePage, EmptyPdf(1))
+        Dim picked = DxfSorter.Import.PdfBendMarks.Read(twoPages)
+        Expect(picked.PageCount = 2 AndAlso picked.PageNumber = 1 AndAlso picked.Notes.Where(Function(n) n.Contains("PDF-is on 2 lehte")).Count() = 1, "Kahe lehega PDF: " & String.Join("|", picked.Notes))
+        Dim askedPage = DxfSorter.Import.PdfBendMarks.Read(twoPages, 2)
+        Expect(askedPage.PageCount = 2 AndAlso askedPage.PageNumber = 2 AndAlso Not askedPage.Notes.Any(Function(n) n.Contains("lehte:")), "Etteantud leht: " & String.Join("|", askedPage.Notes))
+        Dim lone = DxfSorter.Import.PdfBendMarks.Read(onePage)
+        Expect(lone.PageCount = 1 AndAlso Not lone.Notes.Any(Function(n) n.Contains("lehte:")), "Ühe lehega PDF: " & String.Join("|", lone.Notes))
+    End Sub
+
+    ' Väikseim PDF tühjade A4 lehtedega (ristviidete tabel õigete nihetega).
+    Private Function EmptyPdf(pages As Integer) As Byte()
+        Dim body As New StringBuilder("%PDF-1.4" & vbLf)
+        Dim offsets As New List(Of Integer)
+        Dim add = Sub(content As String)
+                      offsets.Add(body.Length)
+                      body.Append((offsets.Count).ToString(CultureInfo.InvariantCulture) & " 0 obj" & vbLf & content & vbLf & "endobj" & vbLf)
+                  End Sub
+        add("<< /Type /Catalog /Pages 2 0 R >>")
+        add("<< /Type /Pages /Kids [" & String.Join(" ", Enumerable.Range(3, pages).Select(Function(n) n.ToString(CultureInfo.InvariantCulture) & " 0 R")) & "] /Count " & pages.ToString(CultureInfo.InvariantCulture) & " >>")
+        For page = 1 To pages
+            add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>")
+        Next
+        Dim xref = body.Length
+        body.Append("xref" & vbLf & "0 " & (offsets.Count + 1).ToString(CultureInfo.InvariantCulture) & vbLf & "0000000000 65535 f " & vbLf)
+        For Each offset In offsets
+            body.Append(offset.ToString("0000000000", CultureInfo.InvariantCulture) & " 00000 n " & vbLf)
+        Next
+        body.Append("trailer" & vbLf & "<< /Size " & (offsets.Count + 1).ToString(CultureInfo.InvariantCulture) & " /Root 1 0 R >>" & vbLf & "startxref" & vbLf & xref.ToString(CultureInfo.InvariantCulture) & vbLf & "%%EOF" & vbLf)
+        Return Encoding.ASCII.GetBytes(body.ToString())
+    End Function
 
     Private Sub Expect(condition As Boolean, message As String)
         If Not condition Then Throw New Exception(message)
@@ -107,6 +160,44 @@ Friend Module BendRegression
             Dim damaged = recovery.Save(localFolder)
             Expect(File.ReadAllText(damaged) = "{" AndAlso Near(PressSettings.Load(localFolder).Find(shop.Name).Table.Single().Deduction, 2.85),
                 "Varukoopia taastub ka vigase andmefaili korral")
+            ' 1.13.32: salvestatud seadistuse sisseehitatud read sünkroniseeritakse lugemisel programmi omadega (kõik nurgad, ka 90°).
+            Dim syncFolder = Path.Combine(folder, "press-sync")
+            Dim untouched = PressSettings.CreateDefault()
+            untouched.Save(syncFolder)
+            Dim sameAsBuiltIn = PressSettings.Load(syncFolder)
+            Expect(sameAsBuiltIn.BuiltInSyncCount = 0 AndAlso sameAsBuiltIn.BuiltInSyncNote = "", "Muutmata seadistus ei vaja sünkroonimist: " & sameAsBuiltIn.BuiltInSyncNote)
+            Dim outdated = PressSettings.Load(syncFolder)
+            Dim small = outdated.Find(PressBrakeMachine.Xpert150Name)
+            Dim rightAngles = small.Table.Where(Function(r) Near(r.Angle, 90)).Take(3).ToList()
+            Dim stale90 = rightAngles(0), edited = rightAngles(1), missing = rightAngles(2)
+            Dim builtInValue = stale90.Deduction, missingValue = missing.Deduction, rowCount = small.Table.Count
+            stale90.Deduction += 1
+            edited.Deduction += 2
+            edited.IsCustom = True
+            Dim editedValue = edited.Deduction
+            small.Table.Remove(missing)
+            small.Table.Add(New PressTable.Row With {.Material = "DC01", .Thickness = 77, .DieWidth = 10, .DieRadius = 1, .PunchRadius = 1, .Angle = 90, .Deduction = 1.11, .Kind = "puudub"})
+            small.Table.Add(New PressTable.Row With {.Material = "DC01", .Thickness = 78, .DieWidth = 10, .DieRadius = 1, .PunchRadius = 1, .Angle = 90, .Deduction = 2.22, .IsCustom = True})
+            small.Table.Add(New PressTable.Row With {.Material = "DC01", .Thickness = 79, .DieWidth = 10, .DieRadius = 1, .PunchRadius = 1, .Angle = 90, .Deduction = 3.33, .Kind = "BySofti lähterida"})
+            Dim big = outdated.Find(PressBrakeMachine.Xpert320Name)
+            Dim bigStale = big.Table.First()
+            Dim bigValue = bigStale.Deduction
+            bigStale.Deduction -= 0.5
+            outdated.Save(syncFolder)
+            Dim synced = PressSettings.Load(syncFolder)
+            Dim syncedSmall = synced.Find(PressBrakeMachine.Xpert150Name)
+            Dim rowLike = Function(table As List(Of PressTable.Row), source As PressTable.Row) table.Single(Function(r) r.Material = source.Material AndAlso Near(r.Thickness, source.Thickness) AndAlso
+                Near(r.DieWidth, source.DieWidth) AndAlso Near(r.DieRadius, source.DieRadius) AndAlso Near(r.PunchRadius, source.PunchRadius) AndAlso Near(r.Angle, source.Angle))
+            Expect(synced.BuiltInSyncCount = 4 AndAlso synced.BuiltInSyncNote.Contains("Xpert 150") AndAlso synced.BuiltInSyncNote.Contains("lisatud 1, uuendatud 1, eemaldatud 1") AndAlso
+                   synced.BuiltInSyncNote.Contains("Xpert 320") AndAlso synced.BuiltInSyncNote.Contains("lisatud 0, uuendatud 1, eemaldatud 0"), "Sünkroonimise arv ja kirjeldus: " & synced.BuiltInSyncCount.ToString() & " " & synced.BuiltInSyncNote)
+            Expect(Near(rowLike(syncedSmall.Table, stale90).Deduction, builtInValue) AndAlso Near(rowLike(syncedSmall.Table, missing).Deduction, missingValue) AndAlso
+                   Near(rowLike(synced.Find(PressBrakeMachine.Xpert320Name).Table, bigStale).Deduction, bigValue), "Programmi 90° read saavad sisseehitatud väärtuse ja puuduv rida tuleb tagasi")
+            Expect(Near(rowLike(syncedSmall.Table, edited).Deduction, editedValue) AndAlso rowLike(syncedSmall.Table, edited).IsCustom AndAlso
+                   Not syncedSmall.Table.Any(Function(r) Near(r.Thickness, 77)) AndAlso syncedSmall.Table.Any(Function(r) Near(r.Thickness, 78) AndAlso Near(r.Deduction, 2.22)) AndAlso
+                   syncedSmall.Table.Any(Function(r) Near(r.Thickness, 79) AndAlso Near(r.Deduction, 3.33)) AndAlso syncedSmall.Table.Count = rowCount + 2,
+                   "Käsitsi muudetud, käsitsi lisatud ja BySofti lähterida jäävad; programmist eemaldatud rida kaob")
+            ' Fail ise ei muutu enne salvestamist: teine lugemine leiab samad erinevused.
+            Expect(PressSettings.Load(syncFolder).BuiltInSyncCount = 4, "Sünkroonimine on mälus kuni salvestamiseni")
         Finally
             PressSettings.Active = original
         End Try
@@ -285,6 +376,20 @@ Friend Module BendRegression
         ' Interpoleerimine: t2,5 → 4,3.
         Dim mid = BendCalculator.Calculate(New Double() {50, 50}, DimensionMode.Outer, Setup(data, "TEST", 2.5, 16, 2, 1))
         Expect(mid.Value.Source = BendSource.TableInterpolated AndAlso Near(mid.Value.Deduction, 4.3) AndAlso mid.Warnings.Any(Function(w) w.Contains("interpoleeritud")), "Interpoleerimine: " & mid.Value.Deduction)
+        ' 1.13.32: lähedased paksused (2↔3) ja sama matriitsiraadius ei anna lisahoiatust; lai vahe (üle 2×) ja eri matriitsiraadius annavad,
+        ' väärtus jääb samaks sirgjooneliseks interpolatsiooniks.
+        Expect(Not mid.Warnings.Any(Function(w) w.Contains("paksusevahe") OrElse w.Contains("eri matriitsiraadius")), "Interpoleerimine: lisahoiatust ei tohi olla: " & String.Join("|", mid.Warnings))
+        Dim sparse As New BendMaterial With {.Name = "PROOV-HÕRE", .TensileStrength = 400}
+        For Each row In {(1.0, 2.0, 2.0), (3.0, 4.0, 5.0)}
+            Dim tableSet As New BendTableSet With {.Thickness = row.Item1, .DieWidth = 16, .DieRadius = row.Item2, .PunchRadius = 1}
+            tableSet.Entries.Add(New BendTableEntry With {.Angle = 90, .DeltaX = row.Item3, .MValue = 1})
+            tableSet.Entries.Add(New BendTableEntry With {.Angle = 120, .DeltaX = 1.5, .MValue = 1})
+            sparse.Tables.Add(tableSet)
+        Next
+        Dim wideGap = BendCalculator.Calculate(New Double() {50, 50}, DimensionMode.Outer, New BendSetup With {.Material = sparse, .Thickness = 2,
+            .Die = New DieTool With {.Name = "V16", .OpeningWidth = 16, .OpeningRadius = 2}, .Punch = New PunchTool With {.Name = "P r1", .Radius = 1}})
+        Expect(wideGap.Value.Source = BendSource.TableInterpolated AndAlso Near(wideGap.Value.Deduction, 3.5) AndAlso wideGap.Warnings.Any(Function(w) w.Contains("paksusevahe on lai")) AndAlso
+               wideGap.Warnings.Any(Function(w) w.Contains("eri matriitsiraadius")), "Interpoleerimine laia vahega: " & wideGap.Value.Deduction.ToString() & " " & String.Join("|", wideGap.Warnings))
         ' Väljaspool tabelit: t4 → valem + hoiatus, ei ekstrapoleerita.
         Dim outside = BendCalculator.Calculate(New Double() {80, 80}, DimensionMode.Outer, Setup(data, "TEST", 4, 16, 2, 1))
         Expect(outside.Value.Source = BendSource.Formula AndAlso Near(outside.Value.Deduction, BendCalculator.FormulaDeduction("TEST", 4, 16, 1)) AndAlso outside.Warnings.Any(Function(w) w.Contains("ei ekstrapoleerita")), "Valem: " & outside.Value.Deduction)
@@ -1135,6 +1240,14 @@ Friend Module BendRegression
         Expect(OperatorToolStats.CodeMatches("V10", "V10-30") AndAlso OperatorToolStats.CodeMatches("V10", "V10S-30") AndAlso OperatorToolStats.CodeMatches("V10", "V10 Suur") AndAlso
                Not OperatorToolStats.CodeMatches("V10", "V100-80") AndAlso OperatorToolStats.CodeMatches("P05", "P05SR-175") AndAlso OperatorToolStats.CodeMatches("P05", "P05R-250 - BY10032") AndAlso
                Not OperatorToolStats.CodeMatches("P05", "P07R-175") AndAlso Not OperatorToolStats.CodeMatches("", "V10-30"), "Operaatori valikud: lühinime võrdlus")
+        ' 1.13.32: lühinimi raadiusega sobib ainult selle raadiusega templile; ilma raadiuseta sobib kogu perele nagu enne.
+        Expect(OperatorToolStats.CodeMatches("P12-R10", "P12SR-110-R10") AndAlso Not OperatorToolStats.CodeMatches("P12-R10", "P12R-110-R05") AndAlso
+               OperatorToolStats.CodeMatches("P10-R20", "P10SR-130-R20") AndAlso Not OperatorToolStats.CodeMatches("P10-R20", "P10SR-130-R15") AndAlso
+               Not OperatorToolStats.CodeMatches("P10-R20", "P10SR-130-R53") AndAlso Not OperatorToolStats.CodeMatches("P10-R2", "P10SR-130-R20") AndAlso
+               OperatorToolStats.CodeMatches("p12-r05", "P12R-110-R05") AndAlso Not OperatorToolStats.CodeMatches("P12-R10", "P07R-175") AndAlso
+               OperatorToolStats.CodeMatches("P10", "P10SR-130-R15") AndAlso OperatorToolStats.CodeMatches("P10", "P10SR-130-R53") AndAlso
+               OperatorToolStats.CodeMatches("P12", "P12R-110-R05") AndAlso OperatorToolStats.CodeMatches("P12", "P12SR-110-R10") AndAlso
+               OperatorToolStats.CodeMatches("V16-85", "V16-85 H105") AndAlso Not OperatorToolStats.CodeMatches("V16-85", "V16-30"), "Operaatori valikud: lühinimi raadiusega")
         Dim bad = OperatorToolStats.Parse("S355;x;V10;P05;3" & vbLf & "S355;2;;P05;3" & vbLf & "S355;2;V10;P05;0" & vbLf & "S355;2;V10;P05;4")
         Expect(bad.Entries.Count = 1 AndAlso bad.Problems.Count = 3, "Operaatori valikud: vigased read")
         Dim s355 = data.Material("S355MC"), inox = data.Material("1.4301"), alu = data.Material("AW5754"), dc01 = data.Material("DC01")
@@ -1145,6 +1258,18 @@ Friend Module BendRegression
         Expect(sheets.PartCount(s355, 12) = 1 AndAlso sheets.DieShare(s355, 12, die("V80-80")) = 0 AndAlso sheets.DieShare(s355, 7, die("V50-60")) = 0, "Operaatori valikud: alla 3 detaili ei loe")
         ' Nime read (S355) on eraldi pere ridadest (teras): DC01 t3 kasutab pere ridu.
         Expect(sheets.PartCount(dc01, 3) = 20 AndAlso sheets.PartCount(s355, 3) = 7, "Operaatori valikud: nimi enne peret")
+        ' 1.13.32: sisseehitatud read, kus leht ütles raadiuse (V50 + R20, V32 + R10, t10 V80 + P12SR-R10): paari osakaal ainult selle templiga.
+        Dim punchNamed = Function(name As String) data.Punches.First(Function(p) p.Name.Trim() = name)
+        Expect(sheets.PairShare(s355, 6, die("V50-60"), punchNamed("P10SR-130-R20")) > 0 AndAlso sheets.PairShare(s355, 6, die("V50-60"), punchNamed("P10SR-130-R15")) = 0 AndAlso
+               sheets.PairShare(s355, 6, die("V50-60"), punchNamed("P10SR-130-R53")) = 0 AndAlso
+               sheets.PairShare(s355, 10, die("V80-80"), punchNamed("P12SR-110-R10")) > 0 AndAlso sheets.PairShare(s355, 10, die("V80-80"), punchNamed("P12R-110-R05")) = 0 AndAlso
+               sheets.PairShare(s355, 5, die("V32-85"), punchNamed("P12SR-110-R10")) > 0 AndAlso sheets.PairShare(s355, 5, die("V32-85"), punchNamed("P12R-110-R05")) = 0 AndAlso
+               sheets.PairShare(inox, 5, die("V32-85"), punchNamed("P12SR-110-R10")) > 0 AndAlso sheets.PairShare(inox, 5, die("V32-85"), punchNamed("P12R-110-R05")) = 0,
+               "Operaatori valikud: raadiusega read sobivad ainult selle templiga")
+        ' Ebamäärased read (raadius lehel teadmata) sobivad endiselt kogu perele.
+        Expect(sheets.PairShare(inox, 8, die("V50-60"), punchNamed("P12R-110-R05")) > 0 AndAlso
+               Near(sheets.PairShare(inox, 8, die("V50-60"), punchNamed("P12R-110-R05")), sheets.PairShare(inox, 8, die("V50-60"), punchNamed("P12SR-110-R10"))),
+               "Operaatori valikud: raadiuseta P12 sobib mõlemale")
         Dim first = Function(material As BendMaterial, thickness As Double) BendAdvisor.Suggest(data, material, thickness, Flanges(120, 90, 120), DimensionMode.Outer, 500, 4, PressBrakeMachine.Xpert320Name).FirstOrDefault()
         For Each expected In {(s355, 2.0, "V10"), (s355, 3.0, "V16"), (s355, 5.0, "V32"), (s355, 6.0, "V32"), (s355, 8.0, "V80"), (s355, 10.0, "V80"),
                               (inox, 1.5, "V06"), (inox, 3.0, "V16"), (inox, 6.0, "V32"), (inox, 8.0, "V50"), (alu, 4.0, "V32"), (dc01, 2.0, "V10")}

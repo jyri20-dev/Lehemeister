@@ -211,6 +211,15 @@ Namespace Laser
             Return sheets
         End Function
 
+        ''' <summary>Skipped-võti: väljalülitatud / külmutatud kihi ja nähtamatud objektid (1.13.32; varem jäid lugemata ilma arvuta).</summary>
+        Friend Const HiddenKind As String = "peidetud kiht/objekt"
+
+        ' Defpoints-kiht (mõõtude abipunktid) ei ole peidetud geomeetria ja seda ei loeta.
+        Private Sub SkipHidden(sheet As LaserSheet, entity As ACadSharp.Entities.Entity)
+            If entity.Layer IsNot Nothing AndAlso entity.Layer.Name.Equals("Defpoints", StringComparison.OrdinalIgnoreCase) AndAlso Not entity.IsInvisible Then Return
+            Skip(sheet, HiddenKind)
+        End Sub
+
         Private Sub Skip(sheet As LaserSheet, kind As String)
             sheet.Skipped(kind) = If(sheet.Skipped.ContainsKey(kind), sheet.Skipped(kind), 0) + 1
         End Sub
@@ -400,7 +409,10 @@ Namespace Laser
             Select Case True
                 Case TypeOf entity Is Insert
                     Dim insert = DirectCast(entity, Insert)
-                    If Hidden(entity) OrElse depth >= MaxDepth OrElse insert.Block Is Nothing Then Return
+                    If Hidden(entity) Then SkipHidden(sheet, entity) : Return
+                    ' 1.13.32: liiga sügav plokk loetakse kokku (varem jäi vaikselt välja).
+                    If depth >= MaxDepth Then Skip(sheet, "liiga sügav plokk") : Return
+                    If insert.Block Is Nothing Then Return
                     Dim inner = New Transform(t.Matrix * insert.GetTransform().Matrix)
                     For Each child In insert.Block.Entities
                         Collect(sheet, child, inner, depth + 1)
@@ -413,7 +425,7 @@ Namespace Laser
                     AddText(sheet, entity, t)
                     Return
             End Select
-            If Hidden(entity) Then Return
+            If Hidden(entity) Then SkipHidden(sheet, entity) : Return
             If TypeOf entity Is Leader Then
                 Dim arrow = DirectCast(entity, Leader)
                 Dim tips = arrow.Vertices.Select(Function(v) t.ApplyTransform(v)).Select(Function(q) (X:=q.X, Y:=q.Y)).ToList()

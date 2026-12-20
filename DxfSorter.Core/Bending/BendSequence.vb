@@ -97,6 +97,43 @@ Namespace Bending
             Return items
         End Function
 
+        ' Riba kirjed karbi plaanist (1.13.32): sammud karbi painde nimedega ("PL1 paine A"), teostamatu plaani korral lõpus takistatud
+        ' paine koos tagapiirde mõõduga, kui simulatsioon selle andis.
+        Public Function ItemsForTrayPlan(plan As SimulationResult) As List(Of BendSequenceItem)
+            Dim items As New List(Of BendSequenceItem)
+            If plan Is Nothing Then Return items
+            For Each planned In plan.Steps
+                items.Add(New BendSequenceItem With {.StepNumber = items.Count + 1, .BendIndex = planned.BendIndex, .Title = BendSimulation.TrayBendName(planned.BendIndex),
+                    .Up = True, .Angle = planned.Angle, .FlipBefore = planned.FlipNeeded, .TurnBefore = planned.TurnNeeded, .GaugeDistance = planned.GaugeDistance})
+            Next
+            If Not plan.Feasible AndAlso plan.Failures.Count > 0 Then
+                Dim failure = plan.Failures(0)
+                items.Add(New BendSequenceItem With {.StepNumber = items.Count + 1, .BendIndex = failure.BendIndex, .Title = BendSimulation.TrayBendName(failure.BendIndex),
+                    .Up = True, .Angle = failure.Angle, .GaugeDistance = If(failure.GaugeDistance > 0, failure.GaugeDistance, 0), .Blocked = True, .Reason = If(failure.Text, "")})
+            End If
+            Return items
+        End Function
+
+        ' Ribal esile tõstetav kirje (1.13.32); shownStep = simulatsiooni samm. Kui pilt näitab takistust (samm on plaani tehtavate sammude
+        ' järel ja plaanil on takistus), on esil takistatud paine ehk riba viimane kirje; kui takistusel ribal kirjet ei ole, ei tõsteta
+        ' midagi esile (−1), et esil ei oleks vale samm. Muidu on esil näidatav samm, mitte kunagi takistatud paine.
+        Public Function SequenceHighlight(items As IList(Of BendSequenceItem), plan As SimulationResult, shownStep As Integer) As Integer
+            If items Is Nothing OrElse items.Count = 0 Then Return -1
+            Dim last = items.Count - 1
+            If plan Is Nothing Then Return Math.Min(Math.Max(shownStep, 0), last)
+            If shownStep >= plan.Steps.Count AndAlso plan.Failures.Count > 0 Then Return If(items(last).Blocked, last, -1)
+            Dim lastDone = Math.Min(items.Count, plan.Steps.Count) - 1
+            If lastDone < 0 Then Return -1
+            Return Math.Min(Math.Max(shownStep, 0), lastDone)
+        End Function
+
+        ' Riba sisu allkiri (1.13.32): järjekorra rida ja iga kirje kohtspikri tekst. Kui allkiri ei muutu, ei ole ribal midagi uuendada;
+        ' ainult järjekorra reast ei piisa, sest tagapiire ja takistuse põhjus on kohtspikris, mitte real.
+        Public Function SequenceSignature(items As IEnumerable(Of BendSequenceItem)) As String
+            If items Is Nothing Then Return ""
+            Return SequenceLine(items) & vbLf & String.Join(vbLf, items.Select(Function(item) item.Summary))
+        End Function
+
         ' Üherealine tekst (kopeerimiseks ja protokolli): "1. P2 ↑90° → 2. P1 ↑90° → 3. ↻ P3 ↓45°".
         Public Function SequenceLine(items As IEnumerable(Of BendSequenceItem)) As String
             If items Is Nothing Then Return ""

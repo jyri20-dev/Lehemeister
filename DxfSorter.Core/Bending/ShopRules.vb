@@ -213,11 +213,22 @@ Namespace Bending
 
         ' Lehele kirjutatud lühinimi vs tööriista täisnimi: nimi algab lühinimega ja järgmine märk ei ole number
         ' (V10 = V10-30, V10S-30 ja "V10 Suur", aga mitte V100-80; P05 = P05R-155 ja P05SR-175).
+        ' 1.13.32: templi lühinimi võib sisaldada raadiuse osa nagu tööriista nimes ("P12-R10" = P12SR-110-R10, "P10-R20" = P10SR-130-R20).
+        ' Siis peab klappima ka nime raadiuse osa: "P10-R20" ei sobi templile P10SR-130-R15. Ilma raadiuseta lühinimi ("P10", "P12")
+        ' sobib nagu enne kõigile selle pere templitele, sest lehelt ei ole raadius teada.
         Public Shared Function CodeMatches(code As String, toolName As String) As Boolean
             Dim key = ShopToolStats.ToolKey(code)
             Dim name = ShopToolStats.ToolKey(toolName)
+            Dim radiusPart = ""
+            Dim cut = key.LastIndexOf("-R", StringComparison.Ordinal)
+            If cut > 0 AndAlso cut + 2 < key.Length AndAlso key.Skip(cut + 2).All(AddressOf Char.IsDigit) Then
+                radiusPart = key.Substring(cut + 1)
+                key = key.Substring(0, cut)
+            End If
             If key = "" OrElse Not name.StartsWith(key, StringComparison.Ordinal) Then Return False
-            Return name.Length = key.Length OrElse Not Char.IsDigit(name(key.Length))
+            If Not (name.Length = key.Length OrElse Not Char.IsDigit(name(key.Length))) Then Return False
+            If radiusPart = "" Then Return True
+            Return name.Split(New Char() {"-"c, " "c}, StringSplitOptions.RemoveEmptyEntries).Skip(1).Any(Function(part) String.Equals(part, radiusPart, StringComparison.Ordinal))
         End Function
 
         Private Function Rows(material As BendMaterial, thickness As Double) As List(Of Entry)

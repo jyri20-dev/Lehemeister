@@ -28,6 +28,9 @@ Public Class LaserPrepPanel
     Private ReadOnly summary As New Label With {.Text = "Lisa joonised (DWG/DXF, ka 10–50 korraga) või lohista need siia.", .AutoSize = True, .Font = New Font("Segoe UI", 12, FontStyle.Bold)}
     Private ReadOnly runProgress As New ProgressBar With {.Dock = DockStyle.Fill, .Visible = False}
     Private busy As Boolean
+    ' 1.13.32: viimase jooksu sihtkaust. 'Kinnita valitud' tõstab failid sinna, mitte kausta, mis on praegu tekstiväljal
+    ' (kasutaja võis kausta pärast jooksu muuta).
+    Private runTarget As String = ""
 
     Public Sub New()
         Dock = DockStyle.Fill
@@ -203,6 +206,7 @@ Public Class LaserPrepPanel
                     summary.Text = If(p.File = "", "Valmis.", "Kontrollin " & (p.Done + 1).ToString(Globalization.CultureInfo.InvariantCulture) & "/" & p.Total.ToString(Globalization.CultureInfo.InvariantCulture) & ": " & p.File)
                 End Sub)
             results = Await Task.Run(Function() LaserPrep.Process(work, target, reporter, CancellationToken.None))
+            runTarget = target
         Finally
             busy = False
             runProgress.Visible = False
@@ -217,20 +221,33 @@ Public Class LaserPrepPanel
         If chosen.Count = 0 Then Return
         If MessageBox.Show(Me, "Kinnitan " & chosen.Count.ToString(Globalization.CultureInfo.InvariantCulture) & " detaili ja tõstan need kaustast 'Kontrolli' põhikausta?" & Environment.NewLine &
                            "Vaata enne eelvaadet ja märkusi.", "Kinnita", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
-        For Each part In chosen
-            ' Materjali alamkaust ("a" roostevaba, "al" alumiinium) jääb kinnitamisel alles.
-            Dim movedFolder = MaterialFolders.Combine(destination.Text, part.Material)
-            Directory.CreateDirectory(movedFolder)
-            Dim moved = Path.Combine(movedFolder, Path.GetFileName(part.OutputPath))
-            If File.Exists(moved) Then
-                Throw New IOException("Põhikaustas on juba fail " & Path.GetFileName(moved) & ".")
-            End If
-            File.Move(part.OutputPath, moved)
-            part.OutputPath = moved
-            part.Status = LaserStatus.Ok
-            part.Notes.Add("Kinnitas kasutaja.")
-        Next
-        LaserPrep.WriteReport(results, Path.Combine(destination.Text, LaserPrep.ReportName))
+        Dim target = If(runTarget <> "", runTarget, destination.Text)
+        Dim completed = False
+        Try
+            For Each part In chosen
+                ' Materjali alamkaust ("a" roostevaba, "al" alumiinium) jääb kinnitamisel alles.
+                Dim movedFolder = MaterialFolders.Combine(target, part.Material)
+                Directory.CreateDirectory(movedFolder)
+                Dim moved = Path.Combine(movedFolder, Path.GetFileName(part.OutputPath))
+                If File.Exists(moved) Then
+                    Throw New IOException("Põhikaustas on juba fail " & Path.GetFileName(moved) & ".")
+                End If
+                File.Move(part.OutputPath, moved)
+                part.OutputPath = moved
+                part.Status = LaserStatus.Ok
+                part.Notes.Add("Kinnitas kasutaja.")
+            Next
+            completed = True
+        Finally
+            ' 1.13.32: aruanne ja tabel uuendatakse ka siis, kui mõne faili tõstmine ebaõnnestus (juba tõstetud detailid on aruandes õiges
+            ' kohas). Kui tõstmine ise ebaõnnestus, ei tohi aruande kirjutamise viga algset viga varjata: see läheb hoiatusena logisse.
+            Try
+                LaserPrep.WriteReport(results, Path.Combine(target, LaserPrep.ReportName))
+            Catch ex As Exception When Not completed AndAlso (TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException)
+                Diagnostics.Warn("Laserile: aruanne", "Aruannet ei saanud pärast tõrget uuesti kirjutada: " & ex.Message, Path.Combine(target, LaserPrep.ReportName))
+            End Try
+            If Not completed Then RefreshGrid()
+        End Try
         RefreshGrid()
     End Sub
 

@@ -99,17 +99,40 @@ public static class UserData
     private static async Task DownloadAllAsync()
     {
         var list = await http.GetFromJsonAsync<ListReply>(Api + "?a=list") ?? throw new InvalidOperationException("NAS-i failide loend puudub.");
+        // 1.13.32: enne laaditi otse andmekausta, mis oli selleks juba tühjaks tehtud: ühenduse katkemisel jäi poolik andmebaas.
+        // Nüüd laaditakse kõik failid ajutisse kausta ja senine kaust asendatakse alles siis, kui kõik õnnestus.
+        var fresh = Folder + ".uus";
+        if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+        Directory.CreateDirectory(fresh);
+        var loaded = new List<RemoteFile>();
+        try
+        {
+            foreach (var file in list.files ?? new List<RemoteFile>())
+            {
+                var bytes = await http.GetByteArrayAsync(Api + "?a=get&p=" + Uri.EscapeDataString(file.path));
+                var temp = Path.Combine(fresh, file.path.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(temp)!);
+                await File.WriteAllBytesAsync(temp, bytes);
+                loaded.Add(file);
+            }
+        }
+        catch
+        {
+            // Katkes: ajutine kaust ära, senine andmekaust ja teadaolevad sha-d jäävad puutumata.
+            if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+            throw;
+        }
         if (Directory.Exists(Folder)) Directory.Delete(Folder, true);
         Directory.CreateDirectory(Folder);
         known.Clear();
-        foreach (var file in list.files ?? new List<RemoteFile>())
+        foreach (var file in loaded)
         {
-            var bytes = await http.GetByteArrayAsync(Api + "?a=get&p=" + Uri.EscapeDataString(file.path));
             var target = Local(file.path);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            await File.WriteAllBytesAsync(target, bytes);
+            File.Move(Path.Combine(fresh, file.path.Replace('/', Path.DirectorySeparatorChar)), target, true);
             known[file.path] = file.sha;
         }
+        Directory.Delete(fresh, true);
     }
 
     private static string Local(string relative) => Path.Combine(Folder, relative.Replace('/', Path.DirectorySeparatorChar));

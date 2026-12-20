@@ -12,7 +12,7 @@
 //
 // Andmed (sisselogituna):
 //   GET  api.php?a=ping                      -> {"ok":true,...}
-//   GET  api.php?a=list                      -> {"files":[{"path","size","mtime","sha"}]}
+//   GET  api.php?a=list                      -> {"files":[{"path","size","mtime","sha"}],"store":"<failihoidla tunnus>"}
 //   GET  api.php?a=get&p=<tee>               -> faili baidid (päis X-Sha)
 //   POST api.php?a=put&p=<tee>&base=<sha|new|any>&id=<üleslaadimine>&part=<n>&last=<0|1>   (keha = osa baidid, kuni 1 MB)
 //   POST api.php?a=delete&p=<tee>&base=<sha>
@@ -53,6 +53,9 @@ function reply(int $status, array $body): void
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
+    // 1.13.32: vastust ei tõlgendata muu tüübina ega näidata võõra lehe raamis.
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
     echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
@@ -97,7 +100,11 @@ function clean_path($path): string
 
 function ensure_dir(string $dir): void
 {
-    if (!is_dir($dir) && !mkdir($dir, 0770, true) && !is_dir($dir)) fail(500, 'Kausta ei saanud luua: ' . $dir);
+    // 1.13.32: serveri failitee läheb ainult serveri logisse, mitte vastusesse.
+    if (!is_dir($dir) && !@mkdir($dir, 0770, true) && !is_dir($dir)) {
+        error_log('Lehemeister: kausta ei saanud luua: ' . $dir);
+        fail(500, 'NAS-i andmekausta ei saanud luua (vaata serveri logi).');
+    }
 }
 
 function sha_of(string $file): string
@@ -118,6 +125,35 @@ function list_files(string $root): array
     }
     usort($files, fn($a, $b) => strcmp($a['path'], $b['path']));
     return $files;
+}
+
+/**
+ * Failihoidla tunnus (1.13.32): juhuslik, luuakse üks kord faili files/.store-id. Windowsi programm jätab selle meelde; kui tunnus on
+ * teine (uus või tühi NAS, teine andmekaust), ei kustuta sünk arvutist ühtegi faili. Punktiga algav nimi ei ole loendis ega failiteena lubatud.
+ * Tühi, kui faili ei saa kirjutada (siis käitub klient nagu vana serveriga).
+ */
+function store_id(string $data, string $root): string
+{
+    $file = $root . '/.store-id';
+    $read = function () use ($file): string {
+        $text = is_file($file) ? @file_get_contents($file) : false;
+        $id = $text === false ? '' : trim($text);
+        return preg_match('/^[a-f0-9]{32}$/', $id) === 1 ? $id : '';
+    };
+    $id = $read();
+    if ($id !== '') return $id;
+    $lock = @fopen($data . '/.lock', 'c');
+    if ($lock === false || !flock($lock, LOCK_EX)) return '';
+    $id = $read();
+    if ($id === '') {
+        $id = bin2hex(random_bytes(16));
+        $temp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($temp, $id, LOCK_EX) === false || !@rename($temp, $file)) { @unlink($temp); $id = ''; }
+        else @chmod($file, 0660);
+    }
+    flock($lock, LOCK_UN);
+    fclose($lock);
+    return $id;
 }
 
 function backup(string $root, string $relative): void
@@ -386,7 +422,8 @@ switch ($action) {
         reply(200, ['ok' => true]);
 
     case 'list':
-        reply(200, ['ok' => true, 'files' => list_files($root)]);
+        // store: failihoidla tunnus (1.13.32), vt store_id.
+        reply(200, ['ok' => true, 'files' => list_files($root), 'store' => store_id($data, $root)]);
 
     case 'get':
         $relative = clean_path($_GET['p'] ?? null);
@@ -414,9 +451,15 @@ switch ($action) {
         $temp = $uploads . '/' . $id . '.part';
         $counter = $uploads . '/' . $id . '.n';
         $expected = is_file($counter) ? (int)file_get_contents($counter) : 0;
-        if ($part === 0) { @unlink($temp); $expected = 0; }
+        if ($part === 0) {
+            // 1.13.32: pooleli jäänud vanad üleslaadimised (üle ööpäeva) ei jää ketast täitma.
+            foreach (array_merge(glob($uploads . '/*.part') ?: [], glob($uploads . '/*.n') ?: []) as $stale) if ((int)@filemtime($stale) < time() - 86400) @unlink($stale);
+            @unlink($temp);
+            $expected = 0;
+        }
         if ($part !== $expected) fail(409, 'Üleslaadimise osad on vales järjekorras.');
         if (file_put_contents($temp, $body, FILE_APPEND | LOCK_EX) === false) fail(500, 'Osa ei saanud salvestada.');
+        clearstatcache(true, $temp);
         if (filesize($temp) > MAX_FILE) { @unlink($temp); @unlink($counter); fail(413, 'Fail on liiga suur.'); }
         file_put_contents($counter, (string)($part + 1));
         if (!$last) reply(200, ['ok' => true, 'part' => $part]);
@@ -459,6 +502,9 @@ switch ($action) {
 
     case 'restore':
         if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        // 1.13.32: varukoopia taastamine kirjutab ühise faili üle, ainult administraator (veebis Haldus → Andmebaas).
+        // 'delete' jääb tavakasutajale: Windowsi sünk (NasDataSync) kustutab NAS-ist faili, mille kasutaja oma arvutis kustutas.
+        require_admin(auth_dir($data));
         $name = basename((string)($_GET['b'] ?? ''));
         $source = $root . '/.backups/' . $name;
         if ($name === '' || !str_contains($name, '@') || !is_file($source)) fail(404, 'Varukoopiat ei ole.');

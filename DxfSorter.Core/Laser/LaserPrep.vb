@@ -227,6 +227,7 @@ Namespace Laser
                 drawing.IgnoredAreas.Clear()
             Next
             If notes.Count > serious.Count Then drawing.Notes.Add("DWG: " & (notes.Count - serious.Count).ToString(CultureInfo.InvariantCulture) & " lugemisteadet märkuste/tabelite kohta (ei mõjuta lõikejooni).")
+            If drawing.Parts.Count > 0 AndAlso drawing.Sheet IsNot Nothing Then NoteSkippedAndUnits(drawing, drawing.Sheet)
             For Each part In drawing.Parts
                 If serious.Count > 0 Then part.Raise(LaserStatus.Check, "DWG lugemisel teade (geomeetria võib puududa): " & String.Join("; ", serious.Take(2)))
             Next
@@ -257,6 +258,35 @@ Namespace Laser
                 Next
             End If
             Return drawing
+        End Function
+
+        ' 1.13.32: lugeja kõrvale jäetud objektid (LaserSheet.Skipped) ja joonise ühik ei jää enam vaikseks. Märkuse liigid (mõõt,
+        ' abijoon, viide, viirutus, punkt, nooleots, peidetud kiht) on teadmiseks joonise märkustes; muu liik (MLINE, 3DSOLID, REGION,
+        ' loetamatu splain, liiga sügav plokk …) võib olla lõikegeomeetria → iga detail Kontrolli. Ühik, mis ei ole mm ega määramata → Kontrolli.
+        Private ReadOnly AnnotationKind As New Regex("(?i)^(mõõt|abijoon|peidetud|LEADER|MULTILEADER|MLEADER|HATCH|SOLID|TRACE|TOLERANCE|POINT|VIEWPORT|ATTDEF|ATTRIB|IMAGE|WIPEOUT|OLE2?FRAME|ACAD_TABLE|TABLE|\w*UNDERLAY|TEXT|MTEXT|\w*DIMENSION|SEQEND|VERTEX)\b", RegexOptions.CultureInvariant)
+
+        Private Sub NoteSkippedAndUnits(drawing As LaserDrawing, sheet As LaserSheet)
+            Dim list = Function(items As IEnumerable(Of KeyValuePair(Of String, Integer))) String.Join(", ", items.OrderBy(Function(kv) kv.Key, StringComparer.Ordinal).Select(Function(kv) kv.Key & " " & kv.Value.ToString(CultureInfo.InvariantCulture)))
+            Dim harmless = sheet.Skipped.Where(Function(kv) AnnotationKind.IsMatch(kv.Key)).ToList()
+            Dim unknown = sheet.Skipped.Where(Function(kv) Not AnnotationKind.IsMatch(kv.Key)).ToList()
+            If harmless.Count > 0 Then drawing.Notes.Add("Lõikesse ei läinud: " & list(harmless) & ".")
+            Dim unit = UnitText(sheet.Units)
+            For Each part In drawing.Parts
+                If unknown.Count > 0 Then part.Raise(LaserStatus.Check, "KONTROLLI: lugeja jättis välja " & unknown.Sum(Function(kv) kv.Value).ToString(CultureInfo.InvariantCulture) & " objekti (" & list(unknown) & ") – võib olla lõikegeomeetria.")
+                If unit <> "" Then part.Raise(LaserStatus.Check, "KONTROLLI: joonise ühik on " & unit & ", mitte mm – ühikut ei teisendata, kontrolli mõõtkava.")
+            Next
+        End Sub
+
+        ' Joonise ühik (INSUNITS) eesti keeles; tühi, kui mm või määramata.
+        Friend Function UnitText(units As String) As String
+            Select Case If(units, "").Trim().ToUpperInvariant()
+                Case "", "UNITLESS", "MILLIMETERS" : Return ""
+                Case "INCHES" : Return "toll"
+                Case "FEET" : Return "jalg"
+                Case "CENTIMETERS" : Return "cm"
+                Case "METERS" : Return "m"
+                Case Else : Return units.Trim()
+            End Select
         End Function
 
         Private Function Fmt(value As Double) As String
@@ -572,6 +602,55 @@ Namespace Laser
             Return total > 0 AndAlso slanted / total > 0.3
         End Function
 
+        ' 1.13.32: kontuuri raskuskese (polügooni pindalakese; ring = keskpunkt).
+        Private Function Centroid(loopItem As LaserLoop) As (X As Double, Y As Double)
+            If loopItem.IsCircle Then Return (loopItem.Curves(0).CX, loopItem.Curves(0).CY)
+            Dim pts = loopItem.Points
+            Dim area = 0.0, sx = 0.0, sy = 0.0
+            For i = 0 To pts.Count - 1
+                Dim a = pts(i), b = pts((i + 1) Mod pts.Count)
+                Dim cross = a.X * b.Y - b.X * a.Y
+                area += cross : sx += (a.X + b.X) * cross : sy += (a.Y + b.Y) * cross
+            Next
+            If Math.Abs(area) < 0.000000000001 Then Return ((loopItem.MinX + loopItem.MaxX) / 2, (loopItem.MinY + loopItem.MaxY) / 2)
+            Return (sx / (3 * area), sy / (3 * area))
+        End Function
+
+        ' 1.13.32: avade paigutus millimeetrites pööramisest ja peegeldusest sõltumatult: avade keskpunktide kaugused väliskontuuri
+        ' raskuskeskmest ja (kuni 30 ava korral) avade omavahelised kaugused, kumbki sorteeritult.
+        Private Function HoleLayout(loopItem As LaserLoop, factor As Double) As (Radial As List(Of Double), Pairs As List(Of Double))
+            Dim centre = Centroid(loopItem)
+            Dim holes = loopItem.Children.Where(Function(c) Not c.IsContainer).Select(Function(h) Centroid(h)).ToList()
+            Dim radial = holes.Select(Function(p) Math.Sqrt((p.X - centre.X) ^ 2 + (p.Y - centre.Y) ^ 2) * factor).OrderBy(Function(v) v).ToList()
+            Dim pairs As New List(Of Double)
+            If holes.Count <= 30 Then
+                For i = 0 To holes.Count - 1
+                    For j = i + 1 To holes.Count - 1
+                        pairs.Add(Math.Sqrt((holes(i).X - holes(j).X) ^ 2 + (holes(i).Y - holes(j).Y) ^ 2) * factor)
+                    Next
+                Next
+                pairs.Sort()
+            End If
+            Return (radial, pairs)
+        End Function
+
+        ''' <summary>Kas kaks kontuuri on sama detail (korduv vaade / nesti koopia): pindala, ümbermõõt, avade arv ja ümbermõõt
+        ''' (Signature) ning 1.13.32 ka avade asukohad (lubatud 0,25 mm või 0,1 % detaili suurusest). Varem loeti kaks eri detaili,
+        ''' millel avad on eri kohas, korduvaks vaateks ja teine jäi lõikamata.</summary>
+        Private Function SameShape(a As LaserLoop, factorA As Double, b As LaserLoop, factorB As Double) As Boolean
+            If Signature(a, factorA) <> Signature(b, factorB) Then Return False
+            Dim first = HoleLayout(a, factorA), second = HoleLayout(b, factorB)
+            If first.Radial.Count <> second.Radial.Count OrElse first.Pairs.Count <> second.Pairs.Count Then Return False
+            Dim slack = Math.Max(0.25, Math.Max(a.Width, a.Height) * factorA * 0.001)
+            For i = 0 To first.Radial.Count - 1
+                If Math.Abs(first.Radial(i) - second.Radial(i)) > slack Then Return False
+            Next
+            For i = 0 To first.Pairs.Count - 1
+                If Math.Abs(first.Pairs(i) - second.Pairs(i)) > 2 * slack Then Return False
+            Next
+            Return True
+        End Function
+
         Private Function Signature(loopItem As LaserLoop, factor As Double) As String
             Dim holes = loopItem.Children.Where(Function(c) Not c.IsContainer).ToList()
             Return Math.Round(loopItem.Area * factor * factor / 10).ToString(CultureInfo.InvariantCulture) & "|" &
@@ -589,7 +668,9 @@ Namespace Laser
             Dim minY = boxes.Min(Function(b) b.MinY), maxY = boxes.Max(Function(b) b.MaxY)
             Dim diagonal = Math.Sqrt((maxX - minX) ^ 2 + (maxY - minY) ^ 2)
             Dim tolerance = Math.Max(0.001, Math.Min(0.05, diagonal * 0.00001))
-            Dim loops = LaserLoops.Build(sheet.Curves, tolerance).Where(Function(l) l.Area > (tolerance * 20) ^ 2).ToList()
+            ' 1.13.32: loose = kõverad, mis ühtegi kontuuri ei läinud (rippuvad ahelad); detaili sees olevad annavad hoiatuse.
+            Dim loose As New List(Of LaserCurve)
+            Dim loops = LaserLoops.Build(sheet.Curves, tolerance, loose).Where(Function(l) l.Area > (tolerance * 20) ^ 2).ToList()
             ' Ebareaalselt suur kontuur (üle 30 m, kaugele jäänud prügi): ei ole detail ega raam.
             For Each item In loops.Where(Function(l) Math.Max(l.Width, l.Height) > 30000).ToList()
                 drawing.Ignore("ebareaalne suurus", item)
@@ -888,7 +969,7 @@ Namespace Laser
                         Dim sideBySide = a.MaxX <= b.MinX + attachTolerance OrElse b.MaxX <= a.MinX + attachTolerance
                         If (stacked AndAlso (near(a.MinX, b.MinX) OrElse near(a.MaxX, b.MaxX))) OrElse (sideBySide AndAlso (near(a.MinY, b.MinY) OrElse near(a.MaxY, b.MaxY))) Then
                             Dim sameSize = Math.Abs(a.Width - b.Width) <= a.Width * 0.01 AndAlso Math.Abs(a.Height - b.Height) <= a.Height * 0.01
-                            If Not sameSize AndAlso Signature(a, views(i).Factor) <> Signature(b, views(j).Factor) Then
+                            If Not sameSize AndAlso Not SameShape(a, views(i).Factor, b, views(j).Factor) Then
                                 aligned.Add(a)
                                 aligned.Add(b)
                             End If
@@ -920,8 +1001,8 @@ Namespace Laser
             ' Topelt vaated (sama kontuur mitu korda): üks detail, koopiate arv.
             Dim unique As New List(Of (Entry As (Item As LaserLoop, Factor As Double, Source As String, Agree As List(Of LaserDimension), Disagree As List(Of LaserDimension)), Copies As Integer))
             For Each entry In views
-                Dim sig = Signature(entry.Item, entry.Factor)
-                Dim index = unique.FindIndex(Function(u) Signature(u.Entry.Item, u.Entry.Factor) = sig)
+                Dim current = entry
+                Dim index = unique.FindIndex(Function(u) SameShape(u.Entry.Item, u.Entry.Factor, current.Item, current.Factor))
                 If index >= 0 Then
                     unique(index) = (unique(index).Entry, unique(index).Copies + 1)
                     If Not nestLike Then drawing.Ignore("korduv vaade", entry.Item)
@@ -929,6 +1010,10 @@ Namespace Laser
                     unique.Add((entry, 1))
                 End If
             Next
+            ' 1.13.32: lahtised jooned ilma mõõdujoonteta (lahti võetud mõõt, mis mõõdab mõnda kontuuri, ei ole lõikejoon).
+            Dim dimensionLines = textDims.Where(Function(d) d.Points.Count = 2 AndAlso attached.Values.Any(Function(list) list.Contains(d))).ToList()
+            Dim sameSpot = Function(x1 As Double, y1 As Double, x2 As Double, y2 As Double) Math.Abs(x1 - x2) <= tolerance AndAlso Math.Abs(y1 - y2) <= tolerance
+            Dim looseCut = loose.Where(Function(c) Not (c.Kind = LaserCurveKind.Line AndAlso dimensionLines.Any(Function(d) sameSpot(c.X1, c.Y1, d.Points(0).X, d.Points(0).Y) AndAlso sameSpot(c.X2, c.Y2, d.Points(1).X, d.Points(1).Y)))).ToList()
             Dim tubeHit = TubeText.Match(allTexts)
             Dim sheetThickness = ThicknessFrom(allTexts)
             Dim sheetMaterial = MaterialText.Match(allTexts)
@@ -1043,6 +1128,9 @@ Namespace Laser
                 Dim touching = part.Holes.Where(Function(h) h.Points.Any(Function(p) item.DistanceTo(p.X, p.Y) <= attachTolerance OrElse Not item.ContainsPoint(p.X, p.Y))).Count()
                 If touching > 0 Then part.Raise(LaserStatus.Check, touching.ToString(CultureInfo.InvariantCulture) & " sisekontuuri puutub välisserva või ulatub välja (mitte tavaline ava?).")
                 If SelfIntersects(item) Then part.Raise(LaserStatus.Check, "Välisserv lõikub iseendaga (konstruktsioonijooned?).")
+                ' 1.13.32: kontuuri sees olevad lahtised jooned (nt ava, mille kontuuris on vahe) – faili need ei lähe, detail Kontrolli.
+                Dim looseInside = looseCut.Where(Function(c) IsLooseInside(c, item, part.Holes, attachTolerance)).Count()
+                If looseInside > 0 Then part.Raise(LaserStatus.Check, "KONTROLLI: " & looseInside.ToString(CultureInfo.InvariantCulture) & " lahtist joont kontuuri sees (võimalik lahtine ava).")
                 ' Õhuke mitte-ristkülikukujuline kontuur ilma avadeta: tõenäoliselt painutatud detaili profiilivaade.
                 If Not item.IsRectangle AndAlso part.HoleCount = 0 AndAlso item.MeanWidth * entry.Factor <= 25 AndAlso Math.Max(item.Width, item.Height) / Math.Max(item.MeanWidth, 0.000001) >= 6 Then
                     part.Raise(LaserStatus.Check, "Õhuke profiil (" & Fmt(item.MeanWidth * entry.Factor) & " mm) – painutatud detaili vaade, mitte lahtilaotus?")
@@ -1116,6 +1204,15 @@ Namespace Laser
                 Next
             End If
             Return result
+        End Function
+
+        ' 1.13.32: lahtine kõver on detaili sees, kui selle keskkoht on väliskontuuri sees (mitte serval) ja kõver ei ole tervenisti
+        ' mõne ava sees (ava sisu on jääde).
+        Private Function IsLooseInside(curve As LaserCurve, outline As LaserLoop, holes As List(Of LaserLoop), tolerance As Double) As Boolean
+            Dim middle = curve.PointAt(0.5)
+            If Not outline.ContainsPoint(middle.X, middle.Y) Then Return False
+            If outline.Curves.Any(Function(c) LaserLoop.CurveDistance(c, middle.X, middle.Y) <= tolerance) Then Return False
+            Return Not holes.Any(Function(h) h.ContainsPoint(middle.X, middle.Y) AndAlso h.ContainsPoint(curve.X1, curve.Y1) AndAlso h.ContainsPoint(curve.X2, curve.Y2))
         End Function
 
         ' Süvisava: ava sees samakeskne väiksem ring → lõigatakse väiksem.

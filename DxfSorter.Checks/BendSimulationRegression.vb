@@ -385,6 +385,39 @@ Friend Module BendSimulationRegression
         Expect(Not blockedPlan.Feasible AndAlso blockedItems.Count = blockedPlan.Steps.Count + 1 AndAlso blockedItems.Last().Blocked AndAlso
                blockedItems.Last().BendIndex = blockedPlan.Failures(0).BendIndex AndAlso blockedItems.Last().Summary.Contains("EI SAA TEHA") AndAlso
                BendSequence.SequenceLine(blockedItems).EndsWith("✖"), "riba: takistatud paine")
+        ' 1.13.32: kui pilt näitab takistust (samm = tehtavate sammude arv), on esil takistatud paine; sammu näitamisel see samm.
+        ' Kui takistusel ribal kirjet ei ole, ei tõsteta midagi esile.
+        Expect(BendSequence.SequenceHighlight(blockedItems, blockedPlan, blockedPlan.Steps.Count) = blockedItems.Count - 1 AndAlso
+               BendSequence.SequenceHighlight(blockedItems, blockedPlan, blockedPlan.Steps.Count + 3) = blockedItems.Count - 1 AndAlso
+               (blockedPlan.Steps.Count = 0 OrElse BendSequence.SequenceHighlight(blockedItems, blockedPlan, 0) = 0) AndAlso
+               BendSequence.SequenceHighlight(blockedItems.Take(blockedPlan.Steps.Count).ToList(), blockedPlan, blockedPlan.Steps.Count) = -1 AndAlso
+               BendSequence.SequenceHighlight(items, plan, 2) = 2 AndAlso BendSequence.SequenceHighlight(items, plan, 99) = 3 AndAlso BendSequence.SequenceHighlight(items, plan, -1) = 0 AndAlso
+               BendSequence.SequenceHighlight(New List(Of BendSequenceItem), plan, 0) = -1 AndAlso BendSequence.SequenceHighlight(Nothing, plan, 0) = -1, "riba: esiletõst sammul ja takistusel")
+        ' 1.13.32: riba sisu allkiri sisaldab kohtspikri tekste: tagapiirde või põhjuse muutus on muutus ka siis, kui järjekorra rida on sama.
+        Dim regauged = BendSequence.ItemsForPlan(hat, plan)
+        regauged(0).GaugeDistance += 5
+        Dim reworded = BendSequence.ItemsForPlan(narrow, blockedPlan)
+        reworded.Last().Reason = "teine põhjus"
+        Expect(BendSequence.SequenceLine(regauged) = line AndAlso BendSequence.SequenceSignature(regauged) <> BendSequence.SequenceSignature(items) AndAlso
+               BendSequence.SequenceLine(reworded) = BendSequence.SequenceLine(blockedItems) AndAlso BendSequence.SequenceSignature(reworded) <> BendSequence.SequenceSignature(blockedItems) AndAlso
+               BendSequence.SequenceSignature(BendSequence.ItemsForPlan(hat, plan)) = BendSequence.SequenceSignature(items) AndAlso BendSequence.SequenceSignature(Nothing) = "",
+               "riba: allkiri muutub tagapiirde ja põhjusega")
+        ' 1.13.32: karbi riba tuumast. Teostatav: neli sammu karbi nimedega; teostamatu: lõpus takistatud paine, tagapiire kaasas, kui see on teada.
+        Dim trayTools = Tools("P12SR-110-R10", "V32-30")
+        Dim traySections = Function(height As Double) New FlatResult() {
+            Make({height, 190, height}, {True, True}, "P12SR-110-R10", dieName:="V32-30"),
+            Make({height, 170, height}, {True, True}, "P12SR-110-R10", dieName:="V32-30")}
+        Dim trayPlan = BendSimulation.FindTrayOrder(traySections(36), trayTools, nominalWalls:=True)
+        Dim trayItems = BendSequence.ItemsForTrayPlan(trayPlan)
+        Expect(trayItems.Count = 4 AndAlso trayItems.All(Function(item) Not item.Blocked AndAlso item.Caption.StartsWith("PL") AndAlso item.Summary.Contains("tagapiire")) AndAlso
+               trayItems.Select(Function(item) item.BendIndex).SequenceEqual(trayPlan.Order) AndAlso BendSequence.SequenceHighlight(trayItems, trayPlan, 3) = 3, "riba: karbi sammud")
+        Dim trayBlocked = BendSimulation.FindTrayOrder(traySections(147), trayTools, nominalWalls:=True)
+        Dim trayBlockedItems = BendSequence.ItemsForTrayPlan(trayBlocked)
+        Dim trayObstacle = trayBlocked.Failures(0)
+        Expect(trayBlockedItems.Count = trayBlocked.Steps.Count + 1 AndAlso trayBlockedItems.Last().Blocked AndAlso trayBlockedItems.Last().BendIndex = trayObstacle.BendIndex AndAlso
+               trayBlockedItems.Last().Summary.Contains("EI SAA TEHA") AndAlso trayBlockedItems.Last().Summary.Contains("tagapiire") = (trayObstacle.GaugeDistance > 0) AndAlso
+               BendSequence.SequenceHighlight(trayBlockedItems, trayBlocked, trayBlocked.Steps.Count) = trayBlockedItems.Count - 1 AndAlso
+               BendSequence.ItemsForTrayPlan(Nothing).Count = 0, "riba: karbi takistatud paine on esil, tagapiire " & trayObstacle.GaugeDistance.ToString("0.#"))
         Dim fixedOrder = BendSequence.ItemsForOrder(New Integer() {2, 0, 1}, New Boolean() {True, False, True}, New Double() {90, 45, 30})
         Expect(fixedOrder.Count = 3 AndAlso fixedOrder(0).Caption = "P3 ↑30°" AndAlso fixedOrder(1).Caption = "P1 ↑90°" AndAlso fixedOrder(2).Caption = "P2 ↓45°" AndAlso
                BendSequence.ItemsForOrder(Nothing, Nothing, Nothing).Count = 0, "riba: etteantud järjekord")

@@ -89,6 +89,7 @@ Module Program
         LaserTableRegression.Run()
         LaserReadyRegression.Run()
         LaserCurveRegression.Run()
+        LaserSafetyRegression.Run()
         DrawingSceneRegression.Run()
         ViewerStage2Regression.Run()
         ToolInventoryRegression.Run()

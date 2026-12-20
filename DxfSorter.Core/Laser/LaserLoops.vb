@@ -149,7 +149,9 @@ Namespace Laser
     End Class
 
     ''' <summary>Kõverad → suletud kontuurid. Otspunktid liidetakse tolerantsiga, rippuvad jooned (keskjooned, viited) eemaldatakse,
-    ''' iga ühendatud komponendi välisserv leitakse tahkude läbimisega (sisejooned ei lõika kontuuri pooleks).</summary>
+    ''' iga ühendatud komponendi välisserv leitakse tahkude läbimisega (sisejooned ei lõika kontuuri pooleks).
+    ''' 1.13.32: Build annab soovi korral tagasi ka kõverad, mis ühtegi kontuuri ei läinud (rippuvad ahelad, sillad), et kutsuja
+    ''' saaks hoiatada – nt ava, mille kontuuris on tolerantsist suurem vahe, kadus varem vaikselt.</summary>
     Public Module LaserLoops
 
         Private Class Node
@@ -165,7 +167,7 @@ Namespace Laser
             Public Alive As Boolean = True
         End Class
 
-        Public Function Build(curves As IList(Of LaserCurve), tolerance As Double) As List(Of LaserLoop)
+        Public Function Build(curves As IList(Of LaserCurve), tolerance As Double, Optional unused As List(Of LaserCurve) = Nothing) As List(Of LaserLoop)
             Dim result As New List(Of LaserLoop)
             Dim nodes As New List(Of Node)
             Dim grid As New Dictionary(Of (Long, Long), List(Of Integer))
@@ -255,6 +257,18 @@ Namespace Laser
                 End While
                 TraceOuter(component, nodes, edges, result, tolerance)
             Next
+            If unused IsNot Nothing Then
+                ' 1.13.32: mis üle jäi – serv, mis ei ole ühegi kontuuri välisserval ega sisejoonte hulgas.
+                Dim taken As New HashSet(Of LaserCurve)
+                For Each item In result
+                    For Each curve In item.Curves.Concat(item.InnerLines)
+                        taken.Add(If(curve.Source, curve))
+                    Next
+                Next
+                For Each item In edges
+                    If Not taken.Contains(If(item.Curve.Source, item.Curve)) Then unused.Add(item.Curve)
+                Next
+            End If
             Return result
         End Function
 

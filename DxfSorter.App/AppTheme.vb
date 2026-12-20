@@ -27,6 +27,16 @@ Friend Module AppTheme
     Private ReadOnly HeaderText As Color = Color.FromArgb(229, 239, 248)
     Private ReadOnly Selection As Color = If(Dark, Color.FromArgb(0, 84, 104), Color.FromArgb(216, 238, 241))
     Private ReadOnly AlternateRow As Color = If(Dark, Color.FromArgb(36, 45, 57), Color.FromArgb(248, 250, 253))
+    ' 1.13.32: tähendusega värvid teema taustal olevale tekstile (viga, hoiatus, korras, vihje, hall) ja otsingu tabamuse rida.
+    ' Mõlemas vaates loetavad (kontrast teema taustadega vähemalt 4,5:1). Kasuta neid kõva Color.Firebrick / Color.FromArgb(...) asemel;
+    ' pöördu alati kujul AppTheme.ErrorText (moodul on kogu nimeruumis nähtav).
+    Friend ReadOnly ErrorText As Color = If(Dark, Color.FromArgb(255, 138, 128), Color.FromArgb(178, 34, 34))
+    Friend ReadOnly WarningText As Color = If(Dark, Color.FromArgb(255, 196, 100), Color.FromArgb(140, 76, 0))
+    Friend ReadOnly SuccessText As Color = If(Dark, Color.FromArgb(110, 220, 150), Color.FromArgb(0, 104, 56))
+    Friend ReadOnly InfoText As Color = If(Dark, Color.FromArgb(130, 185, 255), Color.FromArgb(0, 70, 160))
+    Friend ReadOnly MutedText As Color = Muted
+    Friend ReadOnly HighlightBack As Color = If(Dark, Color.FromArgb(96, 74, 0), Color.FromArgb(255, 244, 196))
+    Friend ReadOnly HighlightText As Color = If(Dark, Color.FromArgb(255, 244, 214), Ink)
 
     <DllImport("dwmapi.dll")>
     Private Function DwmSetWindowAttribute(window As IntPtr, attribute As Integer, ByRef value As Integer, size As Integer) As Integer
@@ -308,6 +318,24 @@ Friend Module AppTheme
                                          If Not form.IsDisposed Then report.Enabled = True
                                      End Try
                                  End Sub
+    End Sub
+
+    ''' <summary>1.13.32: lühike kinnitus akna olekuribale (sama väli, kuhu tulevad probleemide teated), nt salvestamise järel.
+    ''' Kirjutab eelmise teate üle; järgmine viga või hoiatus kirjutab omakorda selle üle.</summary>
+    Public Sub StatusMessage(form As Form, message As String)
+        If form Is Nothing OrElse form.IsDisposed OrElse String.IsNullOrEmpty(message) Then Return
+        For Each strip In form.Controls.OfType(Of StatusStrip)()
+            For Each item In strip.Items.Find("DiagnosticNotice", False)
+                Dim label = TryCast(item, ToolStripStatusLabel)
+                If label Is Nothing Then Continue For
+                label.Text = If(message.Length > 150, message.Substring(0, 147) & "…", message)
+                label.ToolTipText = message
+                label.ForeColor = SuccessText
+                label.IsLink = False
+                label.AccessibleName = message
+                label.Tag = Nothing
+            Next
+        Next
     End Sub
 
     ' Päise aktiivse vaate nupp: sama kujundus mis "primary" nupul, aga vahetatav pärast teema rakendamist.

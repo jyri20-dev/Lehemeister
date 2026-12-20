@@ -32,7 +32,7 @@ else
                Laserile on puhastaja esimene vaheleht (nagu Windowsis), andmebaas ja kasutajad administraatori "Haldus" all. *@
             <nav class="tabs">
                 <button class="@TabClass("home")" @onclick='() => tab = "home"'>Avaleht</button>
-                @* Administraator saab tööülesandeid tavakasutajate eest peita (Haldus → Kasutajad → Nähtavad tööülesanded). *@
+                @* Administraator saab tööülesandeid tavakasutajate eest peita (Haldus → Seaded → Nähtavad tööülesanded). *@
                 @if (Auth.Visible("sort"))
                 {
                     <button class="@TabClass("sort")" @onclick='() => tab = "sort"'>Eralda detailid</button>
@@ -52,6 +52,8 @@ else
             @* Selgelt nähtav nupp (kasutaja 15.12.2026: "siia … LAE MIND ALLA"). *@
             <a class="download-button" href="Paigalda-Lehemeister.cmd" download="Paigalda-Lehemeister.cmd"
                title="Laadi alla Windowsi programmi paigaldusfail ja käivita see: Lehemeister kopeeritakse serverist kausta C:\Lehemeister, ikoon tuleb töölauale ja programm uuendab end edaspidi ise. Vajab ettevõtte võrku.">⬇ Lae mind alla <small>Windowsi programm</small></a>
+            @* Hele / tume vaade: valik jääb brauseri mällu (index.html lmTheme), vaikimisi seadme eelistus. *@
+            <button class="theme-toggle" type="button" title="Vaheta heledat ja tumedat vaadet" @onclick="ToggleTheme">@(theme == "dark" ? "Hele" : "Tume")</button>
             <button class="top-icon @(showHelp ? "on" : "")" title="Näita abitekste" @onclick="() => showHelp = !showHelp">?</button>
             @if (ShowAdmin)
             {
@@ -60,7 +62,7 @@ else
             }
             @if (Auth.Required && Auth.User != null)
             {
-                <button class="who" title="@Auth.User.email · minu konto" @onclick='() => tab = Auth.IsAdmin ? "admin" : "account"'>@Auth.User.Shown</button>
+                <button class="who" title="@Auth.User.email · minu konto" @onclick="OpenAccount">@Auth.User.Shown</button>
                 <button class="top-link" @onclick="LogoutAsync">Logi välja</button>
             }
             <span class="version" title="Arvutus käib selles brauseris, jooniseid kuhugi ei saadeta.">v@(WebApp.Version)</span>
@@ -134,6 +136,7 @@ else
                         <button class="@SubClass("clients")" @onclick='() => adminTab = "clients"'>Arvutid</button>
                         <button class="@SubClass("users")" @onclick='() => adminTab = "users"'>Kasutajad</button>
                         <button class="@SubClass("errors")" @onclick='() => adminTab = "errors"'>Vead ja logid</button>
+                        <button class="@SubClass("settings")" @onclick='() => adminTab = "settings"'>Seaded</button>
                     }
                     <button class="@SubClass("data")" @onclick='() => adminTab = "data"'>Andmebaas@(UserData.Shared ? "" : " (ainult see brauser)")</button>
                 </div>
@@ -148,6 +151,11 @@ else
                 else if (AdminTab == "errors")
                 {
                     <Vead />
+                }
+                else if (AdminTab == "settings")
+                {
+                    @* Seaded (SMTP, ligipääs, Windowsi programm, taastamine, nähtavad tööülesanded): sama komponent, teine vaade. *@
+                    <Kasutajad View="settings" />
                 }
                 else
                 {
@@ -165,6 +173,45 @@ else
 
     private string CleanClass(string name) => CleanTab == name ? "view-button active" : "view-button";
     private bool showHelp;
+    private string theme = "light";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            theme = await JS.InvokeAsync<string>("lmTheme.get");
+            StateHasChanged();
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private async Task ToggleTheme()
+    {
+        try
+        {
+            theme = await JS.InvokeAsync<string>("lmTheme.toggle");
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    /// <summary>Klõps oma nimel: administraatoril Haldus → Kasutajad (seal on „Minu konto“), kasutajal konto leht.</summary>
+    private void OpenAccount()
+    {
+        if (Auth.IsAdmin)
+        {
+            tab = "admin";
+            adminTab = "users";
+        }
+        else
+        {
+            tab = "account";
+        }
+    }
 
     /// <summary>Valitud tööülesanne; peidetud valiku korral esimene nähtav.</summary>
     private string Tab
@@ -186,7 +233,7 @@ else
     /// <summary>Avalehelt veebiversiooni: esimene nähtav tööülesanne.</summary>
     private void OpenWeb() => tab = Auth.Visible("sort") ? "sort" : Auth.Visible("laser") || Auth.Visible("clean") ? "clean" : "bend";
     private string SubClass(string name) => AdminTab == name ? "view-button active" : "view-button";
-    private string AdminTab => (adminTab == "users" || adminTab == "errors" || adminTab == "clients") && !Auth.Required ? "data" : adminTab;
+    private string AdminTab => (adminTab == "users" || adminTab == "errors" || adminTab == "clients" || adminTab == "settings") && !Auth.Required ? "data" : adminTab;
 
     // Haldus (kasutajad, ühine andmebaas, Laserile) on NAS-is ainult administraatorile. Ilma NAS-ita (arendus, üks kasutaja)
     // on see nähtav; kui NAS-i andmebaas ei vasta, ei ole (andmeid ei saa seal muuta ja leht oleks kõigile avatud).
@@ -237,7 +284,7 @@ else
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
         {
         }
-        tab = "sort";
+        tab = "home";
     }
 
     private void OnAuthChanged() => InvokeAsync(StateHasChanged);

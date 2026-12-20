@@ -3,26 +3,49 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Lehemeister · Painutus</title>
+    <title>Lehemeister</title>
     <!-- NAS-i paketis kirjutab Build-Nas.cmd siia aadressi /lehemeister/. -->
     <base href="/" />
     <link rel="icon" type="image/png" href="icon-192.png" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <!-- 3D-vaade ja stiil värskelt (brauser ei kasuta pärast NAS-i uuendust vana lehemeister.js-i: 3D jäi tühjaks). -->
-    <script>document.write('<link rel="stylesheet" href="css/app.css?v=' + Date.now() + '" />');</script>
-    <noscript><link rel="stylesheet" href="css/app.css" /></noscript>
+    <meta name="theme-color" content="#12263b" />
+    <!-- Hele / tume vaade enne stiili ja Blazori laadimist (muidu vilgub hele leht): valik brauseri mälus, vaikimisi seadme eelistus.
+         Päise nupp „Tume / Hele“ (App.razor) kutsub lmTheme.toggle. -->
+    <script>
+        window.lmTheme = (function () {
+            var key = 'lehemeister.teema';
+            function saved() { try { return localStorage.getItem(key); } catch (e) { return null; } }
+            function apply(theme) { document.documentElement.setAttribute('data-theme', theme); return theme; }
+            var theme = saved();
+            if (theme !== 'dark' && theme !== 'light') {
+                theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+            apply(theme);
+            return {
+                get: function () { return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'; },
+                toggle: function () {
+                    var next = this.get() === 'dark' ? 'light' : 'dark';
+                    try { localStorage.setItem(key, next); } catch (e) { }
+                    return apply(next);
+                }
+            };
+        })();
+    </script>
+    <!-- Stiil ja 3D-vaade versioonimärgiga: brauser võtab pärast NAS-i uuendust uued failid (vana lehemeister.js-iga jäi 3D tühjaks),
+         aga sama versiooni piires kasutab vahemälu. Märk peab olema sama mis DxfSorter.Web.csproj <Version>: muuda koos versiooniga. -->
+    <link rel="stylesheet" href="css/app.css?v=1.13.32" />
 </head>
 <body>
     <div id="app">
         <div class="loading">
             <div class="logo">Lehemeister</div>
-            <div>Laen Painutust… (esimene avamine võtab mõne sekundi)</div>
+            <div>Laen Lehemeistrit… (esimene avamine võtab mõne sekundi)</div>
         </div>
     </div>
     <div id="blazor-error-ui">
         Viga. Lae leht uuesti. <a href="" class="reload">Lae uuesti</a>
     </div>
-    <script>document.write('<script src="js/lehemeister.js?v=' + Date.now() + '"><\/script>');</script>
+    <script src="js/lehemeister.js?v=1.13.32"></script>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>
 </html>

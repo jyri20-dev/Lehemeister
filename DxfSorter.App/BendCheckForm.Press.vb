@@ -74,8 +74,13 @@ Partial Friend Class BendCheckForm
             End If
         End If
         Try
-            Dim settings = BpxExport.SettingsFor(machine, currentSetup, "")
+            ' 1.13.32: tööriistade kontuurid kaasa, et templi asenduse märkus võrdleks raadiust ja kõrgust.
+            If toolContours Is Nothing Then toolContours = BendTools.LoadDefault(userFolder)
+            Dim settings = BpxExport.SettingsFor(machine, currentSetup, "", toolContours)
             If profileNote <> "" Then settings.Notes.Add(profileNote)
+            ' 1.13.32: Xpert 150 arvutab laotuse oma tabelist; kui lõige on tehtud muu mahaarvamisega, öeldakse vahe millimeetrites.
+            ' Ainult mõõtudest või profiiliks tuvastatud STEP-ist tehtud profiilil, kus tabeliväärtus on arvutuses olemas.
+            If small AndAlso current IsNot Nothing AndAlso (Not fromStep OrElse stepIsProfile) Then settings.Notes.AddRange(BpxExport.ProfileDeductionNotes(current))
             ' Kontroll enne kausta valikut: vigane lahtilaotus ei jäta poolikut paari.
             If Not small Then BpxExport.Split(pattern, bends)
             Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), If(stepName = "", "painutus", stepName), nameBox.Text)

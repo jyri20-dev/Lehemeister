@@ -144,6 +144,8 @@ Friend NotInheritable Class DiagnosticIssue
     Public ReadOnly FilePath As String
     Public ReadOnly IsError As Boolean
     Public ReadOnly Number As Integer
+    ''' <summary>1.13.32: millal probleem tekkis (olekuriba näitab kellaaega, kui teade on juba varasem).</summary>
+    Public ReadOnly Time As DateTime = DateTime.Now
     Public Sub New(context As String, message As String, filePath As String, isError As Boolean, number As Integer)
         Me.Context = context : Me.Message = message : Me.FilePath = filePath : Me.IsError = isError : Me.Number = number
     End Sub

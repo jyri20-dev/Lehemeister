@@ -182,6 +182,12 @@
     {
         if (busy) return;
         messages.Clear();
+        // GetMultipleFiles(200) viskab üle 200 faili korral ingliskeelse erindi: kontroll enne (nagu Puhastaja.razor).
+        if (e.FileCount > 200)
+        {
+            messages.Add($"Valitud {e.FileCount} faili, korraga saab kuni 200. Vali vähem jooniseid.");
+            return;
+        }
         results = new();
         chosen.Clear();
         selectedDrawing = null;

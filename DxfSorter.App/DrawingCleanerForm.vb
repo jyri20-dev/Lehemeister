@@ -409,7 +409,7 @@ Public Class DrawingCleanerForm
                         failures.Add(item.Source, item.ErrorText)
                         Diagnostics.EventInfo("Puhastaja probleem", item.Source & Environment.NewLine & item.ErrorText)
                         Dim index = grid.Rows.Add(Path.GetFileName(item.Source), Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, Nothing, item.ErrorText)
-                        grid.Rows(index).DefaultCellStyle.ForeColor = Color.Firebrick
+                        grid.Rows(index).DefaultCellStyle.ForeColor = AppTheme.ErrorText
                     Else
                         Diagnostics.EventInfo("Puhastaja analüüs", plan.SourcePath & "; alguses=" & plan.OriginalCount.ToString() & "; alles=" & plan.KeptCount.ToString() & Environment.NewLine & String.Join(Environment.NewLine, plan.Warnings))
                         Dim index = grid.Rows.Add(Path.GetFileName(plan.SourcePath), plan.OriginalCount, plan.RemovedCount, plan.KeptCount, plan.Removed("Tekst"), plan.Removed("Mõõdud"), plan.Removed("Täited"), plan.Removed("Duplikaadid"), plan.Removed("Kiht"), plan.Removed("Joonetüüp"), plan.Removed("Nullpikkus"),
@@ -420,7 +420,7 @@ Public Class DrawingCleanerForm
                     End If
                 Next
                 summary.Text = $"{plans.Count} faili analüüsitud · {failures.Count} veaga · {plans.Sum(Function(plan) plan.RemovedCount)} objekti eemaldatakse"
-                summary.ForeColor = If(failures.Count > 0, Color.Firebrick, ForeColor)
+                summary.ForeColor = If(failures.Count > 0, AppTheme.ErrorText, ForeColor)
                 status.Text = "Eelkontroll valmis. Salvestatakse ainult tabelis 'Valmis' failid. Väljundnimedele lisatakse '_puhas'." & Environment.NewLine & String.Join(Environment.NewLine, plans.SelectMany(Function(plan) plan.Warnings).Distinct())
                 operation.Complete(JsonSerializer.Serialize(New With {.successful_files = plans.Count, .failed_files = failures.Count, .results = plans.Select(Function(p) New With {.source = p.SourcePath, .source_sha256 = p.SourceSha256, .kept = p.KeptCount, .removed = p.Removed, .warnings = p.Warnings}).ToArray()}))
             Finally
@@ -434,6 +434,8 @@ Public Class DrawingCleanerForm
         Dim query = searchBox.Text.Trim()
         If busy OrElse files.Count = 0 Then Return
         For Each row As DataGridViewRow In grid.Rows
+            ' 1.13.32: tabamuse real on oma taust ja tekst (AppTheme); veaga rea punane tekst (Tag puudub) jääb alles.
+            If row.DefaultCellStyle.BackColor <> Color.Empty AndAlso row.Tag IsNot Nothing Then row.DefaultCellStyle.ForeColor = Color.Empty
             row.DefaultCellStyle.BackColor = Color.Empty
         Next
         If query = "" Then
@@ -472,7 +474,11 @@ Public Class DrawingCleanerForm
                 lines.Add(Path.GetFileName(item.Source) & ": " & String.Join(" | ", item.Hits.Take(6)) & If(item.Hits.Count > 6, " | …", ""))
                 For Each row As DataGridViewRow In grid.Rows
                     Dim plan = TryCast(row.Tag, DxfSorter.CleaningPlan)
-                    If plan IsNot Nothing AndAlso String.Equals(plan.SourcePath, Path.GetFullPath(item.Source), StringComparison.OrdinalIgnoreCase) Then row.DefaultCellStyle.BackColor = Color.FromArgb(255, 244, 196)
+                    If plan IsNot Nothing AndAlso String.Equals(plan.SourcePath, Path.GetFullPath(item.Source), StringComparison.OrdinalIgnoreCase) Then
+                        ' 1.13.32: tumedas vaates oli helekollane taust heleda tekstiga loetamatu.
+                        row.DefaultCellStyle.BackColor = AppTheme.HighlightBack
+                        row.DefaultCellStyle.ForeColor = AppTheme.HighlightText
+                    End If
                 Next
             Next
             Dim unread = found.Where(Function(entry) entry.Problem IsNot Nothing).Count()
@@ -534,20 +540,22 @@ Public Class DrawingCleanerForm
         Using operation = Diagnostics.BeginOperation("Puhastatud jooniste salvestamine", report)
             Try
                 Await Task.Run(Sub()
-                                   Dim written As New List(Of String)
+                                   ' 1.13.32: uued failid kirjutatakse enne ajutise nimega (sama kaust, lõpp .tmp) ja tõstetakse õige nime alla alles
+                                   ' siis, kui kõik on kirjutatud. Varem kustutati vanad väljundfailid kõigepealt: ühe faili tõrkel kadusid nii vanad
+                                   ' kui ka uued. Nüüd jäävad tõrke korral varasemad failid alles (üle kirjutatakse alles tõstmisel).
+                                   Dim temporary As New List(Of String)
                                    Try
-                                       For Each oldFile In existing
-                                           File.Delete(oldFile)
-                                       Next
                                        For Each job In jobs
                                            Using fileOperation = Diagnostics.BeginOperation("Ühe puhastatud faili salvestamine", "Väljund=" & job.Filename, job.Plan.SourcePath)
                                                Try
+                                                   Dim draft = job.Filename & ".tmp"
+                                                   If File.Exists(draft) Then File.Delete(draft)
+                                                   temporary.Add(draft)
                                                    If laserOutput Then
-                                                       laserNotes.Add(Path.GetFileName(job.Filename) & ": " & DxfSorter.LaserReady.Export(job.Plan, job.Filename).Text())
+                                                       laserNotes.Add(Path.GetFileName(job.Filename) & ": " & DxfSorter.LaserReady.Export(job.Plan, draft).Text())
                                                    Else
-                                                       job.Plan.Export(job.Filename)
+                                                       job.Plan.Export(draft)
                                                    End If
-                                                   written.Add(job.Filename)
                                                    fileOperation.Complete("DXF=" & job.Filename)
                                                Catch ex As Exception
                                                    ex.Data("DxfSorter.SourceFile") = job.Plan.SourcePath
@@ -555,14 +563,24 @@ Public Class DrawingCleanerForm
                                                End Try
                                            End Using
                                        Next
-                                       Using output As New FileStream(reportPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)
-                                           written.Add(reportPath)
+                                       Dim reportDraft = reportPath & ".tmp"
+                                       If File.Exists(reportDraft) Then File.Delete(reportDraft)
+                                       temporary.Add(reportDraft)
+                                       Using output As New FileStream(reportDraft, FileMode.CreateNew, FileAccess.Write, FileShare.None)
                                            Dim data = Encoding.UTF8.GetBytes(report)
                                            output.Write(data, 0, data.Length)
                                        End Using
+                                       ' Kõik on kirjutatud: tõsta õige nime alla (varasem samanimeline fail kirjutatakse üle; kasutaja lubas seda eespool).
+                                       For Each draft In temporary
+                                           File.Move(draft, draft.Substring(0, draft.Length - 4), True)
+                                       Next
                                    Catch
-                                       For Each filename In written
-                                           File.Delete(filename)
+                                       For Each draft In temporary
+                                           Try
+                                               If File.Exists(draft) Then File.Delete(draft)
+                                           Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                                               ' Ajutist faili ei saanud kustutada; algne viga on olulisem ja läheb edasi.
+                                           End Try
                                        Next
                                        Throw
                                    End Try

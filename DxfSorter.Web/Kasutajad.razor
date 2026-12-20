@@ -1,7 +1,107 @@
 ﻿@* Konto (iga kasutaja: parooli muutmine, väljalogimine) ja administraatorile kasutajad: kutse e-postiga, parooli link,
-   roll, välja lülitamine, kustutamine, kirjade saatmise (SMTP) seaded ja ligipääs väljastpoolt kohtvõrku. *@
+   roll, välja lülitamine, kustutamine. View="settings" (Haldus → Seaded): kirjade saatmise (SMTP) seaded, ligipääs väljastpoolt
+   kohtvõrku, Windowsi programm ja kalkulaator NAS-is, administraatori taastamine, nähtavad tööülesanded. *@
 @inject IJSRuntime JS
 
+@if (View == "settings")
+{
+    @* Haldus → Seaded (20.12.2026): varem olid kõik seaded Kasutajate lehe vasakus veerus ühes kaardis „Kirjade saatmine (SMTP)“.
+       Iga teema on nüüd oma kaardil; salvestus on sama (üks „Salvesta“ kõigile seadetele: Auth.SaveSettingsAsync). *@
+    <div class="work">
+        <main class="wide">
+            @if (!Auth.IsAdmin)
+            {
+                <section class="card"><p class="muted">Seadeid saab muuta ainult administraator.</p></section>
+            }
+            else if (settings == null)
+            {
+                <section class="card">
+                    <h2>Seaded</h2>
+                    <p class="@(message != "" ? "state bad" : "muted")">@(message != "" ? message : "Laen…")</p>
+                </section>
+            }
+            else
+            {
+                <div class="settings-grid">
+                    <section class="card">
+                        <h2>Kirjade saatmine (SMTP)</h2>
+                        <label class="field"><span>Server</span><input @bind="settings.smtp.host" placeholder="nt smtp.gmail.com" /></label>
+                        <label class="field"><span>Port</span><input type="number" @bind="settings.smtp.port" /></label>
+                        <label class="field">
+                            <span>Turve</span>
+                            <select @bind="settings.smtp.security">
+                                <option value="starttls">STARTTLS (port 587)</option>
+                                <option value="ssl">SSL/TLS (port 465)</option>
+                                <option value="none">Ilma (ainult kohtvõrgu server)</option>
+                            </select>
+                        </label>
+                        <label class="field"><span>Kasutaja</span><input @bind="settings.smtp.user" autocomplete="off" /></label>
+                        <label class="field"><span>Parool</span><input type="password" @bind="settings.smtp.password" autocomplete="new-password" placeholder="@(settings.smtp.password_set ? "salvestatud – jäta tühjaks" : "")" /></label>
+                        <label class="field"><span>Saatja e-post</span><input type="email" @bind="settings.smtp.from_email" /></label>
+                        <label class="field"><span>Saatja nimi</span><input @bind="settings.smtp.from_name" /></label>
+                        <p class="muted">Gmail / Microsoft 365: kasuta rakenduse parooli (app password), mitte tavalist parooli.</p>
+                    </section>
+
+                    <section class="card">
+                        <h2>Ligipääs</h2>
+                        <label class="check"><input type="checkbox" @bind="settings.allow_remote" /> Luba sisselogimine ka väljastpoolt kohtvõrku</label>
+                        <label class="field"><span>Avalik aadress</span><input @bind="settings.public_url" placeholder="@settings.detected_url" /></label>
+                        <p class="muted">Aadress, mis läheb kutse linki. Tühi = @settings.detected_url</p>
+                    </section>
+
+                    <section class="card">
+                        <h2>Nähtavad tööülesanded</h2>
+                        @foreach (var feature in Auth.Features)
+                        {
+                            var key = feature.Key;
+                            <label class="check"><input type="checkbox" checked="@(!settings.hidden.Contains(key))" @onchange="e => ToggleFeature(key, e.Value is true)" /> @feature.Name</label>
+                        }
+                        <p class="muted">Kehtib kõigile, ka administraatorile (Haldus jääb alles). Muudatus kehtib pärast „Salvesta“; teistel pärast lehe uuesti laadimist.</p>
+                    </section>
+
+                    <section class="card">
+                        <h2>Administraatori taastamine</h2>
+                        <label class="field"><span>Taasteaadressid</span><input @bind="settings.recovery" placeholder="e-post, teine e-post" /></label>
+                        <p class="muted">Kui administraator unustab parooli („Unustasid parooli?“), läheb link ka neile aadressidele (kuni 5, komaga eraldatud).
+                            Kui kirjad ei tööta: DSM → peamenüü „Lehemeistri haldus“ → „Taasta ligipääs NAS-i kaudu“ (ainult NAS-i administraator) või
+                            DSM → Juhtpaneel → Ülesannete ajasti → kasutaja root skript <code>/var/packages/lehemeister/target/ui/taasta.cgi</code> → „Kuva tulemus“ annab lingi.</p>
+                    </section>
+
+                    <section class="card">
+                        <h2>Windowsi programm</h2>
+                        <label class="field"><span>Uuenduste kaust</span><input @bind="settings.update_folder" placeholder="\\192.168.1.31\Lehemeister\Programm" /></label>
+                        <p class="muted">NAS-i võrgukaust, kust Windowsi programm uuendusi otsib ja paigaldusfail („Lae alla“) programmi kopeerib. Avalda sinna:
+                            <code>Publish-SharedUpdate.ps1 -BuildDirectory artifacts\Windows-X -Share &lt;see kaust&gt;</code>. Tühi = vana server (\\192.168.0.6). Kasutajatel peab olema kaustale lugemisõigus.
+                            Litsents: programm küsib sisselogimist, kui NAS pole kasutajat 30 päeva kinnitanud.</p>
+                    </section>
+
+                    @* Üleslaadimine salvestub kohe (ei oota nuppu „Salvesta“). *@
+                    <section class="card">
+                        <ProgrammNas />
+                    </section>
+
+                    <section class="card">
+                        <ProgrammNas Calculator="true" />
+                    </section>
+                </div>
+
+                <section class="card settings-save">
+                    <div class="buttons">
+                        <button class="button primary" @onclick="SaveSettings" disabled="@busy">Salvesta seaded</button>
+                        <button class="button" @onclick="TestMail" disabled="@(busy || !Auth.MailConfigured)">Saada proovikiri mulle</button>
+                        <span class="muted">„Salvesta seaded“ salvestab kõik selle lehe väljad korraga.</span>
+                    </div>
+                    @if (settingsMessage != "")
+                    {
+                        <p class="@(settingsOk ? "state good" : "state bad")">@settingsMessage</p>
+                    }
+                </section>
+            }
+        </main>
+    </div>
+}
+else
+{
 <div class="work">
     <aside class="left">
         <section class="card">
@@ -51,6 +151,11 @@
                     }
                     <div class="buttons"><button class="button primary" type="submit" disabled="@busy">@(inviteRole == "admin" ? "Lisa administraator" : "Lisa kasutaja")</button></div>
                 </form>
+                @* Vormi teade vormi all (varem ilmus paremas veerus tabelite kohal ja jäi märkamata). *@
+                @if (inviteMessage != "")
+                {
+                    <p class="@(inviteOk ? "state good" : "state bad")">@inviteMessage</p>
+                }
                 @if (inviteRole == "admin")
                 {
                     <p class="muted">Administraator logib sisse e-posti ja parooliga („Admin“ / „Lehemeistri haldus“). Parool vähemalt 8 märki.</p>
@@ -66,63 +171,6 @@
                         <input readonly value="@lastLink" />
                         <button class="button" @onclick="CopyLink">Kopeeri link</button>
                     </div>
-                }
-            </section>
-
-            <section class="card">
-                <h2>Kirjade saatmine (SMTP)</h2>
-                @if (settings == null)
-                {
-                    <p class="muted">Laen…</p>
-                }
-                else
-                {
-                    <label class="field"><span>Server</span><input @bind="settings.smtp.host" placeholder="nt smtp.gmail.com" /></label>
-                    <label class="field"><span>Port</span><input type="number" @bind="settings.smtp.port" /></label>
-                    <label class="field">
-                        <span>Turve</span>
-                        <select @bind="settings.smtp.security">
-                            <option value="starttls">STARTTLS (port 587)</option>
-                            <option value="ssl">SSL/TLS (port 465)</option>
-                            <option value="none">Ilma (ainult kohtvõrgu server)</option>
-                        </select>
-                    </label>
-                    <label class="field"><span>Kasutaja</span><input @bind="settings.smtp.user" autocomplete="off" /></label>
-                    <label class="field"><span>Parool</span><input type="password" @bind="settings.smtp.password" autocomplete="new-password" placeholder="@(settings.smtp.password_set ? "salvestatud – jäta tühjaks" : "")" /></label>
-                    <label class="field"><span>Saatja e-post</span><input type="email" @bind="settings.smtp.from_email" /></label>
-                    <label class="field"><span>Saatja nimi</span><input @bind="settings.smtp.from_name" /></label>
-                    <p class="muted">Gmail / Microsoft 365: kasuta rakenduse parooli (app password), mitte tavalist parooli.</p>
-                    <h2 style="margin-top:12px">Ligipääs</h2>
-                    <label class="check"><input type="checkbox" @bind="settings.allow_remote" /> Luba sisselogimine ka väljastpoolt kohtvõrku</label>
-                    <label class="field"><span>Avalik aadress</span><input @bind="settings.public_url" placeholder="@settings.detected_url" /></label>
-                    <p class="muted">Aadress, mis läheb kutse linki. Tühi = @settings.detected_url</p>
-                    <h2 style="margin-top:12px">Windowsi programm</h2>
-                    <label class="field"><span>Uuenduste kaust</span><input @bind="settings.update_folder" placeholder="\\192.168.1.31\Lehemeister\Programm" /></label>
-                    <p class="muted">NAS-i võrgukaust, kust Windowsi programm uuendusi otsib ja paigaldusfail („Lae alla“) programmi kopeerib. Avalda sinna:
-                        <code>Publish-SharedUpdate.ps1 -BuildDirectory artifacts\Windows-X -Share &lt;see kaust&gt;</code>. Tühi = vana server (\\192.168.0.6). Kasutajatel peab olema kaustale lugemisõigus.
-                        Litsents: programm küsib sisselogimist, kui NAS pole kasutajat 30 päeva kinnitanud.</p>
-                    <ProgrammNas />
-                    <ProgrammNas Calculator="true" />
-                    <h2 style="margin-top:12px">Administraatori taastamine</h2>
-                    <label class="field"><span>Taasteaadressid</span><input @bind="settings.recovery" placeholder="e-post, teine e-post" /></label>
-                    <p class="muted">Kui administraator unustab parooli („Unustasid parooli?“), läheb link ka neile aadressidele (kuni 5, komaga eraldatud).
-                        Kui kirjad ei tööta: DSM → peamenüü „Lehemeistri haldus“ → „Taasta ligipääs NAS-i kaudu“ (ainult NAS-i administraator) või
-                        DSM → Juhtpaneel → Ülesannete ajasti → kasutaja root skript <code>/var/packages/lehemeister/target/ui/taasta.cgi</code> → „Kuva tulemus“ annab lingi.</p>
-                    <h2 style="margin-top:12px">Nähtavad tööülesanded</h2>
-                    @foreach (var feature in Auth.Features)
-                    {
-                        var key = feature.Key;
-                        <label class="check"><input type="checkbox" checked="@(!settings.hidden.Contains(key))" @onchange="e => ToggleFeature(key, e.Value is true)" /> @feature.Name</label>
-                    }
-                    <p class="muted">Kehtib kõigile, ka administraatorile (Haldus jääb alles). Muudatus kehtib pärast „Salvesta“; teistel pärast lehe uuesti laadimist.</p>
-                    <div class="buttons">
-                        <button class="button primary" @onclick="SaveSettings" disabled="@busy">Salvesta</button>
-                        <button class="button" @onclick="TestMail" disabled="@(busy || !Auth.MailConfigured)">Saada proovikiri mulle</button>
-                    </div>
-                }
-                @if (settingsMessage != "")
-                {
-                    <p class="@(settingsOk ? "state good" : "state bad")">@settingsMessage</p>
                 }
             </section>
         }
@@ -238,16 +286,20 @@
         </main>
     }
 </div>
+}
 
 @code {
+    /// <summary>"users" = konto ja kasutajad (vaikimisi); "settings" = Haldus → Seaded (ainult administraator).</summary>
+    [Parameter] public string View { get; set; } = "users";
+
     private List<Auth.UserInfo> users = new();
     private List<Auth.InviteItem> invites = new();
     private Auth.Settings settings;
     private string oldPassword = "", newPassword = "", newRepeat = "";
     private string inviteEmail = "", inviteName = "", inviteRole = "user", invitePassword = "", inviteRepeat = "";
     private string lastLink = "", lastLinkEmail = "", lastLinkNote = "";
-    private string message = "", accountMessage = "", settingsMessage = "";
-    private bool messageOk, accountOk, settingsOk, busy;
+    private string message = "", accountMessage = "", settingsMessage = "", inviteMessage = "";
+    private bool messageOk, accountOk, settingsOk, inviteOk, busy;
     private List<Auth.AccountRequest> requests = new();
 
     protected override async Task OnInitializedAsync()
@@ -342,26 +394,26 @@
         {
             var name = inviteName.Trim();
             var email = inviteEmail.Trim();
-            messageOk = false;
-            if (name == "") { message = "Sisesta nimi."; return; }
-            if (!email.Contains('@')) { message = "Sisesta e-post."; return; }
+            inviteOk = false;
+            if (name == "") { inviteMessage = "Sisesta nimi."; return; }
+            if (!email.Contains('@')) { inviteMessage = "Sisesta e-post."; return; }
             var admin = inviteRole == "admin";
-            if (admin && invitePassword.Length < 8) { message = "Parool peab olema vähemalt 8 märki."; return; }
-            if (admin && invitePassword != inviteRepeat) { message = "Paroolid ei ole samad."; return; }
+            if (admin && invitePassword.Length < 8) { inviteMessage = "Parool peab olema vähemalt 8 märki."; return; }
+            if (admin && invitePassword != inviteRepeat) { inviteMessage = "Paroolid ei ole samad."; return; }
             await Auth.AddUserAsync(name, email, inviteRole, admin ? invitePassword : "");
             lastLink = "";
             inviteName = inviteEmail = invitePassword = inviteRepeat = "";
             inviteRole = "user";
-            message = admin ? name + " lisati administraatoriks. Ta logib sisse e-posti ja parooliga."
-                            : name + " lisati. Ta logib sisse e-posti " + email + " ja nimega " + name + ".";
-            messageOk = true;
+            inviteMessage = admin ? name + " lisati administraatoriks. Ta logib sisse e-posti ja parooliga."
+                                  : name + " lisati. Ta logib sisse e-posti " + email + " ja nimega " + name + ".";
+            inviteOk = true;
             await ReloadAsync(false);
         }
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
         {
             lastLink = "";
-            message = ex.Message;
-            messageOk = false;
+            inviteMessage = ex.Message;
+            inviteOk = false;
         }
     });
 

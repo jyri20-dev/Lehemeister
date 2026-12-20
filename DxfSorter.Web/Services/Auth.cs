@@ -181,7 +181,15 @@ public static class Auth
     {
         if (!Required || !IsAdmin) return null;
         var reply = await GetAsync("auth_export");
-        return JsonSerializer.Serialize(new { users = reply.GetProperty("users"), invites = reply.GetProperty("invites"), settings = reply.GetProperty("settings") });
+        // 1.13.32: ka ootel taotlused (vanem NAS-i pakett neid ei saada).
+        var data = new System.Collections.Generic.Dictionary<string, JsonElement>
+        {
+            ["users"] = reply.GetProperty("users"),
+            ["invites"] = reply.GetProperty("invites"),
+            ["settings"] = reply.GetProperty("settings")
+        };
+        if (reply.TryGetProperty("requests", out var requests)) data["requests"] = requests;
+        return JsonSerializer.Serialize(data);
     }
 
     /// <summary>Varukoopia kasutajad tagasi NAS-i (pärast paketi uuesti paigaldamist). Tagastab kasutajate arvu.</summary>

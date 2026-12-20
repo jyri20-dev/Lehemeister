@@ -323,6 +323,10 @@ Namespace Bending
                 Dim value = below.DeltaXAt(angle).Value + f * (above.DeltaXAt(angle).Value - below.DeltaXAt(angle).Value)
                 warnings.Add("Paksusele " & Fmt(t) & " mm ei ole tabelit; interpoleeritud " & Fmt(below.Thickness) & "↔" & Fmt(above.Thickness) & " mm (V" & Fmt(v) & "). Kontrolli proovipainutusega.")
                 If Not BystronicData.Same(below.PunchRadius, rp) Then warnings.Add("Templi raadius tabelis r" & Fmt(below.PunchRadius) & " (valitud r" & Fmt(rp) & ").")
+                ' 1.13.32: ainult hoiatused, väärtus ei muutu. Lai paksusevahe ja eri matriitsiraadiusega read teevad sirgjoonelise
+                ' interpoleerimise ebakindlaks.
+                If above.Thickness > 2 * below.Thickness Then warnings.Add("Interpoleerimise paksusevahe on lai: " & Fmt(below.Thickness) & " ja " & Fmt(above.Thickness) & " mm (ülemine üle kahe korra alumisest). Mahaarvamine ei muutu paksusega sirgjooneliselt: väärtus on ebakindel.")
+                If Not BystronicData.Same(below.DieRadius, above.DieRadius) Then warnings.Add("Interpoleeritud tabeliridadel on eri matriitsiraadius: " & Fmt(below.Thickness) & " mm real r" & Fmt(below.DieRadius) & ", " & Fmt(above.Thickness) & " mm real r" & Fmt(above.DieRadius) & ". Read ei ole sama tööriista kohta: väärtus on ebakindel.")
                 Return New BendValue With {.Deduction = value, .Source = BendSource.TableInterpolated, .Detail = material.Name & " " & below.ToString() & " ↔ " & above.ToString()}
             End If
             Return Nothing

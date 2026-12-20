@@ -28,6 +28,10 @@ Public NotInheritable Class LaserReady
     ' lõikekontuuri, väljund 840 × 594 mm). Ainult mudeliruumi otsene plokk; nimi peab sisaldama ühte neist sõnadest.
     Private Shared ReadOnly FrameBlockName As New Regex("(?i)(border|title|frame|format|raam|kirjanurk|tiitel|rahmen|schriftfeld|stamp)", RegexOptions.CultureInvariant)
     Private Shared ReadOnly HiddenLinetype As New Regex("(?i)(hidden|hidn|dash|phantom|peidetud)", RegexOptions.CultureInvariant)
+    ''' <summary>Üle selle sirgete arvu kattuvaid sirgeid ei liideta (aeg kasvab ruutu); kokkuvõte ütleb seda (1.13.32).</summary>
+    Public Const OverlapLimit As Integer = 6000
+    ''' <summary>Üle selle otspunktide arvu lahtisi otsi ei loeta; kokkuvõte ütleb seda (1.13.32).</summary>
+    Public Const OpenEndLimit As Integer = 8000
 
     Public Class Summary
         Public Property CutCount As Integer
@@ -49,6 +53,19 @@ Public NotInheritable Class LaserReady
         Public Property OpenEnds As Integer
         Public Property Width As Double
         Public Property Height As Double
+        ' 1.13.32: mis jäi välja või kontrollimata (ohutus: programm näitab, ei jäta vaikselt välja).
+        ''' <summary>Välja jäetud objektid liigi kaupa, mida ei saa lõikejooneks teha (3D-polüjoon, MLINE, SOLID, liiga sügav plokk …).</summary>
+        Public ReadOnly Property LeftOut As New SortedDictionary(Of String, Integer)(StringComparer.Ordinal)
+        ''' <summary>Väljalülitatud või külmutatud kihil olnud ja nähtamatud objektid: lõikekihile neid ei viida.</summary>
+        Public Property HiddenLayerSkipped As Integer
+        ''' <summary>Eemaldatud topeltkaared ja -ringid (sama keskpunkt, raadius ja ulatus 0,001 mm täpsusega).</summary>
+        Public Property DuplicatesRemoved As Integer
+        ''' <summary>Kattuvate sirgete liitmine jäi tegemata, sest sirgeid on üle OverlapLimit.</summary>
+        Public Property OverlapNotMerged As Boolean
+        ''' <summary>Lähtejoonise ühik, kui see ei ole mm ega määramata (nt toll); tühi = korras. Ühikut ei teisendata.</summary>
+        Public Property SourceUnits As String = ""
+        ''' <summary>Mitu puhastatud joonise objekti eelvaate dokumenti ei jõudnud (sobituspunktidega splain, vana DXF-i plokk/splain/ellips).</summary>
+        Public Property PreviewMissing As Integer
 
         Public Function Text() As String
             Dim parts As New List(Of String) From {
@@ -59,7 +76,15 @@ Public NotInheritable Class LaserReady
             If Overlapping > 0 Then parts.Add("ühendatud " & Overlapping.ToString(CultureInfo.InvariantCulture) & " kohakuti lõiku")
             If FramesRemoved > 0 Then parts.Add("eemaldatud " & FramesRemoved.ToString(CultureInfo.InvariantCulture) & " raami/kirjanurga plokki")
             If HiddenRemoved > 0 Then parts.Add("eemaldatud " & HiddenRemoved.ToString(CultureInfo.InvariantCulture) & " peidetud joont")
+            If DuplicatesRemoved > 0 Then parts.Add("eemaldatud " & DuplicatesRemoved.ToString(CultureInfo.InvariantCulture) & " topeltkaart/-ringi")
+            If HiddenLayerSkipped > 0 Then parts.Add("peidetud kihtidelt " & HiddenLayerSkipped.ToString(CultureInfo.InvariantCulture) & " objekti välja jäetud")
             If OpenEnds > 0 Then parts.Add("KONTROLLI: " & OpenEnds.ToString(CultureInfo.InvariantCulture) & " lahtist otsa, kontuur ei ole suletud")
+            If OpenEnds < 0 Then parts.Add("KONTROLLI: lahtisi otsi ei kontrollitud: liiga palju jooni")
+            If OverlapNotMerged Then parts.Add("KONTROLLI: kattuvaid sirgeid ei liidetud: üle " & OverlapLimit.ToString(CultureInfo.InvariantCulture) & " joone")
+            If LeftOut.Count > 0 Then parts.Add("KONTROLLI: jäeti välja " & LeftOut.Values.Sum().ToString(CultureInfo.InvariantCulture) & " objekti: " &
+                String.Join(", ", LeftOut.Select(Function(item) item.Key & " " & item.Value.ToString(CultureInfo.InvariantCulture))))
+            If PreviewMissing > 0 Then parts.Add("KONTROLLI: " & PreviewMissing.ToString(CultureInfo.InvariantCulture) & " puhastatud joonise objekti ei jõudnud laserivalmis faili (eelvaade ei loe neid: sobituspunktidega splain, vana DXF-i plokk/splain/ellips)")
+            If SourceUnits <> "" Then parts.Add("KONTROLLI: lähtejoonise ühik on " & SourceUnits & ", mitte mm; ühikut ei teisendatud")
             If CurvesConverted > 0 Then parts.Add(CurvesConverted.ToString(CultureInfo.InvariantCulture) & " splaini/ellipsit asendati kaarte ja sirgetega (hälve kuni " & CurveTolerance.ToString("0.###", CultureInfo.InvariantCulture) & " mm)")
             If Unconverted > 0 Then parts.Add(Unconverted.ToString(CultureInfo.InvariantCulture) & " splaini/ellipsit jäi teisendamata")
             Return String.Join("; ", parts)
@@ -78,14 +103,19 @@ Public NotInheritable Class LaserReady
         summary = New Summary()
         source.Entities.ActiveLayout = "Model"
         Dim cut As New List(Of EntityObject), bends As New List(Of EntityObject)
+        ' 1.13.32: ühikut ei teisendata vaikselt; kui lähtejoonis ei ole mm (ega määramata), ütleb kokkuvõte KONTROLLI.
+        summary.SourceUnits = UnitName(source.DrawingVariables.InsUnits)
         For Each entity In source.Entities.All.ToList()
-            Collect(entity, cut, bends, summary, 0)
+            Collect(entity, cut, bends, summary, 0, Nothing)
         Next
         If cut.Count = 0 Then Throw New InvalidDataException("Laserivalmis väljund: lõikekontuuri ei leitud (kõik objektid on painde- või peidetud jooned).")
 
         ' Samal sirgel järjestikused lõigud üheks (ainult lõikekihil; paindejooni ei liideta).
         Dim lines = cut.OfType(Of Line)().ToList()
         Dim others = cut.Where(Function(e) Not TypeOf e Is Line).ToList()
+        ' 1.13.32: sama kaar või ring kaks korda → üks (laser lõikaks sama koha kaks korda ja topeltkaar peidaks lahtise otsa).
+        summary.DuplicatesRemoved = RemoveDuplicateCurves(others)
+        summary.OverlapNotMerged = lines.Count > OverlapLimit
         summary.Overlapping = MergeOverlapping(lines)
         summary.Merged = MergeCollinear(lines, others)
         cut = lines.Cast(Of EntityObject)().Concat(others).ToList()
@@ -126,10 +156,54 @@ Public NotInheritable Class LaserReady
         result.Entities.Add(entity)
     End Sub
 
+    ' 1.13.32: lähtejoonise ühik eesti keeles; tühi, kui mm või määramata.
+    Private Shared Function UnitName(units As Units.DrawingUnits) As String
+        Select Case units
+            Case netDxf.Units.DrawingUnits.Millimeters, netDxf.Units.DrawingUnits.Unitless : Return ""
+            Case netDxf.Units.DrawingUnits.Inches : Return "toll"
+            Case netDxf.Units.DrawingUnits.Feet : Return "jalg"
+            Case netDxf.Units.DrawingUnits.Centimeters : Return "cm"
+            Case netDxf.Units.DrawingUnits.Meters : Return "m"
+            Case Else : Return units.ToString()
+        End Select
+    End Function
+
+    ' 1.13.32: märkused ja täited ei ole lõikegeomeetria (puhastaja eemaldab need valikute järgi); neid välja jäetuks ei loeta.
+    Private Shared Function IsAnnotation(entity As EntityObject) As Boolean
+        Return TypeOf entity Is Text OrElse TypeOf entity Is MText OrElse TypeOf entity Is Dimension OrElse TypeOf entity Is Leader OrElse
+               TypeOf entity Is Hatch OrElse TypeOf entity Is netDxf.Entities.Point OrElse TypeOf entity Is Tolerance OrElse TypeOf entity Is Image OrElse
+               TypeOf entity Is Wipeout OrElse TypeOf entity Is Viewport OrElse TypeOf entity Is Underlay
+    End Function
+
+    Private Shared Sub CountLeftOut(summary As Summary, kind As String)
+        Dim count = 0
+        summary.LeftOut.TryGetValue(kind, count)
+        summary.LeftOut(kind) = count + 1
+    End Sub
+
+    Private Shared Function LeftOutName(entity As EntityObject) As String
+        If TypeOf entity Is Polyline3D Then Return "3D-polüjoon"
+        If TypeOf entity Is Insert Then Return "liiga sügav plokk"
+        If TypeOf entity Is Polyline2D Then Return "liiga sügav polüjoon"
+        Return entity.Type.ToString().ToUpperInvariant()
+    End Function
+
     ' Jagab objekti lõike- või paindejooneks; polüjooned ja plokid lõhutakse sirgeteks ja kaarteks.
-    Private Shared Sub Collect(entity As EntityObject, cut As List(Of EntityObject), bends As List(Of EntityObject), summary As Summary, depth As Integer)
+    ' blockLayer (1.13.32): ploki sees kihil 0 olev objekt on nähtav ploki enda kihi järgi.
+    Private Shared Sub Collect(entity As EntityObject, cut As List(Of EntityObject), bends As List(Of EntityObject), summary As Summary, depth As Integer, blockLayer As Layer)
+        ' 1.13.32: väljalülitatud / külmutatud kihi ja nähtamatuid objekte lõikekihile ei viida; arv läheb kokkuvõttesse.
+        Dim shown = entity.Layer
+        If blockLayer IsNot Nothing AndAlso shown IsNot Nothing AndAlso shown.Name = "0" Then shown = blockLayer
+        If Not entity.IsVisible OrElse (shown IsNot Nothing AndAlso (Not shown.IsVisible OrElse shown.IsFrozen)) OrElse
+           (TypeOf entity Is Insert AndAlso entity.Layer IsNot Nothing AndAlso entity.Layer.IsFrozen) Then
+            If Not IsAnnotation(entity) Then summary.HiddenLayerSkipped += 1
+            Return
+        End If
         Dim linetype = EffectiveLinetype(entity)
-        Dim bend = BendLayerName.IsMatch(If(entity.Layer?.Name, "")) OrElse BendLinetype.IsMatch(linetype)
+        Dim layerName = If(entity.Layer?.Name, "")
+        Dim bend = BendLayerName.IsMatch(layerName) OrElse BendLinetype.IsMatch(linetype)
+        ' 1.13.32: programmi enda väljund (kiht YELLOW, katkendjoon) on paindejoon, mitte peidetud joon: laserivalmis faili võib uuesti läbi lasta.
+        If Not bend AndAlso layerName.Equals(BendLayer, StringComparison.OrdinalIgnoreCase) AndAlso HiddenLinetype.IsMatch(linetype) Then bend = True
         If Not bend AndAlso HiddenLinetype.IsMatch(linetype) Then
             summary.HiddenRemoved += 1
             Return
@@ -149,13 +223,13 @@ Public NotInheritable Class LaserReady
             For Each piece In DirectCast(entity, Polyline2D).Explode()
                 piece.Layer = entity.Layer
                 piece.Linetype = entity.Linetype
-                Collect(piece, cut, bends, summary, depth + 1)
+                Collect(piece, cut, bends, summary, depth + 1, blockLayer)
             Next
         ElseIf TypeOf entity Is Insert AndAlso depth = 0 AndAlso FrameBlockName.IsMatch(If(DirectCast(entity, Insert).Block?.Name, "")) Then
             summary.FramesRemoved += 1
         ElseIf TypeOf entity Is Insert AndAlso depth < 8 Then
             For Each piece In DirectCast(entity, Insert).Explode()
-                Collect(piece, cut, bends, summary, depth + 1)
+                Collect(piece, cut, bends, summary, depth + 1, If(shown, entity.Layer))
             Next
         ElseIf (TypeOf entity Is Spline OrElse TypeOf entity Is Ellipse) AndAlso Math.Abs(entity.Normal.Z - 1) < 0.000001 Then
             ' Splain ja ellips → kaared ja sirged (kasutaja 19.12.2026: laser loeb ainult LINE/ARC/CIRCLE; splain jäi varem
@@ -172,8 +246,11 @@ Public NotInheritable Class LaserReady
             ' Peegeldatud (normaal −Z) kaar/ring ja 3D-s kaldu splain/ellips: jääb muutmata kujul.
             target.Add(DirectCast(entity.Clone(), EntityObject))
             If Not bend Then summary.Unconverted += 1
+        ElseIf Not IsAnnotation(entity) Then
+            ' 1.13.32: tundmatu geomeetria (3D-polüjoon, MLINE, SOLID, liiga sügav plokk …) loetakse kokku; varem jäi vaikselt välja.
+            CountLeftOut(summary, LeftOutName(entity))
         End If
-        ' Muud tüübid (punkt, tekst, täide …) ei ole lõikegeomeetria ja jäävad välja.
+        ' Märkused (punkt, tekst, mõõt, täide …) ei ole lõikegeomeetria ja jäävad välja.
     End Sub
 
     ''' <summary>Splaini/ellipsi asendamise lubatud hälve (mm): iga proovipunkt on kaarest või sirgest kuni nii kaugel.</summary>
@@ -273,7 +350,9 @@ Public NotInheritable Class LaserReady
         Dim center As New Vector2(cx, cy)
         Dim radius = (a - center).Modulus()
         If radius > 100000 Then Return Nothing
-        Dim ccw = (m.X - a.X) * (b.Y - a.Y) - (m.Y - a.Y) * (b.X - a.X) < 0
+        ' 1.13.32: vastupäeva, kui algus → keskmine → lõpp pöörab vasakule (risttoode > 0, nagu LaserCurve.ArcThrough). Varem oli märk
+        ' vastupidi: ükski kaar ei sobinud ja splain/ellips andis ainult lühikesi sirgeid.
+        Dim ccw = (m.X - a.X) * (b.Y - a.Y) - (m.Y - a.Y) * (b.X - a.X) > 0
         Dim startAngle = Math.Atan2(a.Y - cy, a.X - cx), endAngle = Math.Atan2(b.Y - cy, b.X - cx)
         Dim sweep = If(ccw, endAngle - startAngle, startAngle - endAngle)
         While sweep <= 0 : sweep += 2 * Math.PI : End While
@@ -299,7 +378,7 @@ Public NotInheritable Class LaserReady
     ' Kohakuti lõigud (samal sirgel ja osaliselt või täielikult üksteise peal) üheks lõiguks: tulemus on nende ühend.
     ' Ainult otsapidi puutuvad lõigud jäävad MergeCollinear-ile, mis kontrollib, et ühenduskohast ei hargne midagi.
     Private Shared Function MergeOverlapping(lines As List(Of Line)) As Integer
-        If lines.Count > 6000 Then Return 0
+        If lines.Count > OverlapLimit Then Return 0
         Dim merged = 0
         Dim i = 0
         While i < lines.Count
@@ -376,6 +455,35 @@ Public NotInheritable Class LaserReady
         Return merged
     End Function
 
+    ' 1.13.32: topeltkaared ja -ringid välja (keskpunkt, raadius ja otspunktid 0,001 täpsusega). Tagastab eemaldatute arvu.
+    Private Shared Function RemoveDuplicateCurves(others As List(Of EntityObject)) As Integer
+        Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
+        Dim removed = 0
+        Dim grid = Function(value As Double) Math.Round(value * 1000).ToString(CultureInfo.InvariantCulture)
+        For index = 0 To others.Count - 1
+            Dim item = others(index)
+            If item Is Nothing OrElse item.Normal.Z <= 0 Then Continue For
+            Dim key As String
+            If TypeOf item Is Arc Then
+                Dim arc = DirectCast(item, Arc)
+                Dim first = ArcPoint(arc, arc.StartAngle), last = ArcPoint(arc, arc.EndAngle)
+                ' Otspunktid (mitte nurgad): 360° ja 0° on sama koht. Kaar on alati vastupäeva, nii et järjekord eristab täiendkaare.
+                key = "A" & grid(arc.Center.X) & "," & grid(arc.Center.Y) & "," & grid(arc.Radius) & "," & grid(first.X) & "," & grid(first.Y) & "," & grid(last.X) & "," & grid(last.Y)
+            ElseIf TypeOf item Is Circle Then
+                Dim circle = DirectCast(item, Circle)
+                key = "C" & grid(circle.Center.X) & "," & grid(circle.Center.Y) & "," & grid(circle.Radius)
+            Else
+                Continue For
+            End If
+            If Not seen.Add(key) Then
+                others(index) = Nothing
+                removed += 1
+            End If
+        Next
+        others.RemoveAll(Function(item) item Is Nothing)
+        Return removed
+    End Function
+
     ' Lahtine ots = sirge või kaare otspunkt, millele ühegi teise lõigu otspunkt ei ole lähemal kui 0,01 mm.
     Private Shared Function CountOpenEnds(cut As List(Of EntityObject)) As Integer
         Dim ends As New List(Of (X As Double, Y As Double, Owner As Integer))
@@ -391,7 +499,7 @@ Public NotInheritable Class LaserReady
                 ends.Add((last.X, last.Y, i))
             End If
         Next
-        If ends.Count > 8000 Then Return -1
+        If ends.Count > OpenEndLimit Then Return -1
         Dim open = 0
         For i = 0 To ends.Count - 1
             Dim joined = False
@@ -455,7 +563,13 @@ Public NotInheritable Class LaserReady
         If String.Equals(filename, plan.SourcePath, StringComparison.OrdinalIgnoreCase) Then Throw New IOException("Algfaili ei tohi üle kirjutada. Vali uus väljundfail.")
         If File.Exists(filename) Then Throw New IOException("Väljundfail on juba olemas: " & filename)
         Dim summary As Summary = Nothing
-        Dim document = Convert(plan.CreatePreviewDocument(), summary)
+        Dim preview = plan.CreatePreviewDocument()
+        preview.Entities.ActiveLayout = "Model"
+        Dim previewCount = preview.Entities.All.Count()
+        Dim document = Convert(preview, summary)
+        ' 1.13.32: eelvaate dokumendis ei ole sobituspunktidega splaine ega vana DXF-i plokke, splaine ja ellipseid (CleaningPlan).
+        ' Need ei jõua ka laserivalmis faili: kokkuvõte ütleb, mitu puhastatud joonise objekti puudu jäi.
+        summary.PreviewMissing = Math.Max(0, plan.KeptCount - previewCount)
         Directory.CreateDirectory(Path.GetDirectoryName(filename))
         Using buffer As New MemoryStream()
             If Not document.Save(buffer) Then Throw New IOException("Laserivalmis DXF-i ei saanud kirjutada.")

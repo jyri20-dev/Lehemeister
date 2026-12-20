@@ -23,6 +23,8 @@ Friend Class BendSimCanvas
     ' 3D-vaate kaamera: lohistamine pöörab, parem/keskmine nupp nihutab, ratas suumib, topeltklõps taastab.
     Private ReadOnly camera As New SceneCamera
     Private sceneModel As PressSceneModel
+    ' Kõigi sammude ühine ümbris (PressScene3D.SceneEnvelope): pildi mõõtkava ja kese ei muutu esitamise ajal. Nothing = kaadri enda järgi.
+    Private fitModel As PressSceneModel
     Private dragButton As MouseButtons = MouseButtons.None
     Private dragLast As Point
     Private dragDistance As Integer
@@ -32,7 +34,8 @@ Friend Class BendSimCanvas
 
     ' Päise paneel pildi kohal (vaikimisi väljas: pilt peab olema puhas).
     Public Property ShowCaption As Boolean
-    Private ReadOnly hints As New ToolTip With {.InitialDelay = 700, .AutoPopDelay = 8000}
+    ' Kohtspikker ilmub hiljem ja kaob kiiremini, et see pilti ei kataks (1.13.31).
+    Private ReadOnly hints As New ToolTip With {.InitialDelay = 1500, .AutoPopDelay = 3500}
 
     Public Sub New()
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw Or ControlStyles.Selectable, True)
@@ -57,9 +60,15 @@ Friend Class BendSimCanvas
         Invalidate()
     End Sub
 
+    ' Ühine ümbris järgmiste kaadrite mahutamiseks; kutsutakse enne Display-d.
+    Public Sub SetFit(model As PressSceneModel)
+        fitModel = model
+    End Sub
+
     Public Sub SetSceneMode(mode As Integer)
         sceneMode = mode
         sceneModel = Nothing
+        fitModel = Nothing
         camera.Reset(mode = 1)
         Invalidate()
     End Sub
@@ -151,7 +160,7 @@ Friend Class BendSimCanvas
             If sceneModel Is Nothing Then
                 sceneModel = PressScene3D.Build(shownFrame, bendSpan, pressLength, upper, lower, sceneMode = 1, punchTitle, dieTitle)
             End If
-            PressScene.Draw(g, scene, sceneModel, camera, sceneMode = 1, If(dragButton = MouseButtons.None, 2, 1))
+            PressScene.Draw(g, scene, sceneModel, camera, sceneMode = 1, If(dragButton = MouseButtons.None, 2, 1), fitModel)
             Return
         End If
         ' Vaateaken: detail, matriits ja templi alumine osa; tala ja laud ulatuvad vajadusel pildist välja.

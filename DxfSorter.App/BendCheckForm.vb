@@ -342,8 +342,17 @@ Partial Friend Class BendCheckForm
         simScenePicker.Items.AddRange(New Object() {"3D tööala", "3D pink", "Ristlõige"})
         simScenePicker.SelectedIndex = 0
         simPanel.Controls.Add(simScenePicker)
-        AddHandler simScenePicker.SelectedIndexChanged, Sub() simCanvas.SetSceneMode(simScenePicker.SelectedIndex)
+        AddHandler simScenePicker.SelectedIndexChanged, Sub()
+                                                            simCanvas.SetSceneMode(simScenePicker.SelectedIndex)
+                                                            ' Uus vaate tüüp: ühine ümbris arvutatakse uuesti.
+                                                            If currentView = "sim" AndAlso Not IsDrawingSimMode() Then DrawSimulation()
+                                                        End Sub
         viewButtons.Controls.Add(simPanel)
+        ' Painde järjekord omaette real vaatenuppude all (1.13.31): riba murrab rea ainult siis, kui see on nähtav.
+        viewButtons.Controls.Add(simOrderStrip)
+        AddHandler simOrderStrip.StepChosen, AddressOf JumpToSimStep
+        AddHandler simOrderStrip.VisibleChanged, Sub() viewButtons.SetFlowBreak(simPanel, simOrderStrip.Visible)
+        AddHandler viewButtons.SizeChanged, Sub() simOrderStrip.FitWidth(viewButtons.ClientSize.Width - viewButtons.Padding.Horizontal)
         Dim sketchDoneButton As New Button With {.Text = "Kanna tabelisse", .AutoSize = True, .Tag = "primary"}
         Dim sketchUndoButton As New Button With {.Text = "Samm tagasi", .AutoSize = True}
         Dim sketchClearButton As New Button With {.Text = "Tühjenda", .AutoSize = True}
@@ -946,6 +955,8 @@ Partial Friend Class BendCheckForm
             ' Painutajate reeglid (painutus_reeglid.csv: kasutaja kaust või reeglite_asukoht.txt) ja töökoja tööriistastatistika.
             BendRules.Active = BendRules.LoadDefault(userFolder)
             ShopToolStats.Active = ShopToolStats.LoadDefault(userFolder)
+            ' Operaatorite lehtede tööriistavalik (operaatori_tooriistad.csv; kasutaja kaustas olev fail asendab).
+            OperatorToolStats.Active = OperatorToolStats.LoadDefault(userFolder)
             toolInventory = ToolInventory.LoadDefault(userFolder)
             For Each issue In toolInventory.InvalidRows
                 Diagnostics.EventInfo("Tööriistade pikkused", issue)
@@ -2449,6 +2460,7 @@ Partial Friend Class BendCheckForm
         simLabel.Text = message
         simLabel.ForeColor = Color.Gray
         simCanvas.Display(Nothing, message)
+        RefreshOrderStrip()
     End Sub
 
     Private Sub Simulate(setup As BendSetup)
@@ -2550,7 +2562,7 @@ Partial Friend Class BendCheckForm
                 ' Teostamatu: näita esimest paindet, mida teha ei saa, kokkupõrke nurga juures.
                 Dim failure = simPlan.Failures(0)
                 ' Esitamisel liigub paine takistuseni (simFraction 0…1), muidu näidatakse takistuse nurka.
-                Dim view = BendSimulation.FrameAtFailure(current, simTools, simPlan, failure, Math.Min(simFraction, 1))
+                Dim view = BendSimulation.FrameAtFailure(current, simTools, simPlan, failure, Math.Clamp(simFraction, 0, 1))
                 ShowPressFrame(view, failure.Report, failure.BendIndex)
                 ' Takistatud paine märgitakse ka 3D-vaates ja lahtilaotusel.
                 If currentView = "sim" Then ShowBendSelection(failure.BendIndex)
@@ -2562,7 +2574,10 @@ Partial Friend Class BendCheckForm
             End If
             Dim index = Math.Min(Math.Max(simIndex, 0), total - 1)
             Dim planned = simPlan.Steps(index)
-            Dim frame = BendSimulation.Frame(current, simTools, simPlan, index, simFraction)
+            ' Esitamise ajatelg (BendSequence): enne painet tempel laskub, paine algab ja lõpeb sujuvalt, pärast pausi tempel tõuseb.
+            Dim frame = BendSimulation.Frame(current, simTools, simPlan, index, BendSequence.SequenceBendProgress(simFraction))
+            Dim lift = BendSequence.SequencePunchLift(simFraction, BendSequence.PunchOpenHeight(frame))
+            If lift > 0 Then frame = BendSequence.RaisedFrame(frame, lift)
             Dim stepText = "Samm " & (index + 1).ToString() & "/" & total.ToString() & " · P" & (planned.BendIndex + 1).ToString() &
                 " · lõppnurk " & Fmt(planned.Angle) & "° · käik " & Fmt(planned.SweepAngle) & "° (" &
                 If(planned.UsesTableSpringBack, "BySofti tagasivetrumine", "hinnang") & ")" & Environment.NewLine &
@@ -2574,6 +2589,8 @@ Partial Friend Class BendCheckForm
             If currentView = "sim" Then ShowBendSelection(planned.BendIndex)
         Catch ex As Exception
             simCanvas.Display(Nothing, "Simulatsiooni kaadrit ei saanud joonistada: " & ex.Message)
+        Finally
+            RefreshOrderStrip()
         End Try
     End Sub
 
@@ -2612,6 +2629,7 @@ Partial Friend Class BendCheckForm
         selectedBendLabel.Visible = mode <> "sketch" AndAlso selectedBendLabel.Text.Length > 0
         If mode = "3d" OrElse mode = "flat" Then HighlightCurrent()
         If mode = "sketch" Then sketchCanvas.Focus()
+        RefreshOrderStrip()
     End Sub
 
     ' Visand → äärte tabel: kuju ja nurgad joonisest, mõõdud kirjutab kasutaja tabelis üle.
@@ -2667,7 +2685,8 @@ Partial Friend Class BendCheckForm
             Return
         End If
         simIndex = 0
-        simFraction = 0
+        ' Profiilil algab samm templi laskumisega (negatiivne ajatelg); karbi kaadrid algavad nurgast 0 nagu enne.
+        simFraction = If(inputMode = "tray", 0, -BendSequence.SequenceLeadIn)
         simPlayButton.Text = "■ Peata"
         simTimer.Start()
         DrawSimulation()
@@ -2682,9 +2701,11 @@ Partial Friend Class BendCheckForm
             simTimer.Stop()
             Return
         End If
+        Dim tray = inputMode = "tray"
         simFraction += 0.04
-        If simFraction >= 1.3 Then
-            ' Lühike paus lõppnurgas, siis järgmine samm. Teostamatu plaani viimane samm on takistus: paine liigub kokkupõrkeni.
+        ' Profiil: paus lõppnurgas ja templi tõus (BendSequence ajatelg); karp: lühike paus nagu enne.
+        If simFraction >= If(tray, 1.3, 1 + BendSequence.SequenceHold + BendSequence.SequenceLeadOut) Then
+            ' Siis järgmine samm. Teostamatu plaani viimane samm on takistus: paine liigub kokkupõrkeni.
             Dim lastIndex = simPlan.Steps.Count - If(simPlan.Feasible OrElse simPlan.Failures.Count = 0, 1, 0)
             If simIndex >= lastIndex Then
                 simFraction = 1
@@ -2692,11 +2713,11 @@ Partial Friend Class BendCheckForm
                 simPlayButton.Text = "▶ Esita"
             Else
                 simIndex += 1
-                simFraction = 0
+                simFraction = If(tray, 0, -BendSequence.SequenceLeadIn)
             End If
         End If
         Dim shown = simFraction
-        simFraction = Math.Min(simFraction, 1)
+        If tray Then simFraction = Math.Min(simFraction, 1)
         DrawSimulation()
         simFraction = shown
     End Sub

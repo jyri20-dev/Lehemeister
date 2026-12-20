@@ -56,13 +56,15 @@ Namespace Bending
         ''' supersample 1…3: silumine (lohistamise ajal 1, muidu 2).</summary>
         Public Function Render(model As PressSceneModel, width As Integer, height As Integer, yaw As Double, pitch As Double, zoom As Double,
                                panX As Double, panY As Double, overview As Boolean, fitYaw As Double, fitPitch As Double,
-                               Optional supersample As Integer = 2, Optional margin As Integer = 24) As SceneImage
+                               Optional supersample As Integer = 2, Optional margin As Integer = 24, Optional fitModel As PressSceneModel = Nothing) As SceneImage
             If model Is Nothing OrElse model.Faces.Count = 0 OrElse width < 8 OrElse height < 8 Then Return Nothing
             Dim ss = Math.Clamp(supersample, 1, 3)
+            ' fitModel (nt PressScene3D.SceneEnvelope kõigist sammudest): mõõtkava ja pööramise kese selle järgi, et pilt esitamisel paigal püsiks.
+            Dim fit = If(fitModel IsNot Nothing AndAlso fitModel.Faces.Count > 0, fitModel, model)
             Dim centre As Vec3
-            model.Bounds(centre)
+            fit.Bounds(centre)
             Dim minX = Double.MaxValue, maxX = Double.MinValue, minY = Double.MaxValue, maxY = Double.MinValue
-            For Each face In model.Faces
+            For Each face In fit.Faces
                 For Each p In face.Points
                     Dim v = Rotate(p, centre, fitYaw, fitPitch)
                     minX = Math.Min(minX, v.X) : maxX = Math.Max(maxX, v.X) : minY = Math.Min(minY, v.Y) : maxY = Math.Max(maxY, v.Y)

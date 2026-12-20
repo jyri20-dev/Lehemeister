@@ -133,6 +133,132 @@ Namespace Bending
         End Function
     End Class
 
+    ' Operaatorite tööriistavalik skaneeritud töötavatelt joonistelt (käsitsi kirjutatud tööriistad; Rules/operaatori_tooriistad.csv, 1.13.31).
+    ' Rida = (materjali nime osa või pere, paksus, matriitsi ja templi lühinimi nagu lehel, eri detailide arv). BendAdvisor järjestab
+    ' soovitused kõigepealt selle järgi, kui materjalil ja paksusel on kokku vähemalt MinParts detaili; muidu jääb BySofti arhiivi
+    ' statistika (ShopToolStats). Ainult koondarvud, detailide nimesid ega mõõte ei ole.
+    Public Class OperatorToolStats
+        Public Const FileName As String = "operaatori_tooriistad.csv"
+        ' Alla selle detailide arvu (materjal + paksus kokku) operaatori lehti ei arvestata: üks-kaks lehte võib olla erand.
+        Public Const MinParts As Integer = 3
+
+        Public Class Entry
+            Public Property Material As String = ""
+            Public Property Thickness As Double
+            Public Property DieCode As String = ""
+            Public Property PunchCode As String = ""
+            Public Property Parts As Integer
+        End Class
+
+        Public ReadOnly Property Entries As New List(Of Entry)
+        Public ReadOnly Property Problems As New List(Of String)
+        Public Property Origin As String = ""
+
+        Private Shared _active As OperatorToolStats
+        Public Shared Property Active As OperatorToolStats
+            Get
+                If _active Is Nothing Then _active = LoadEmbedded()
+                Return _active
+            End Get
+            Set(value As OperatorToolStats)
+                _active = value
+            End Set
+        End Property
+
+        Public Shared Function LoadEmbedded() As OperatorToolStats
+            Dim stats = Parse(BendRules.EmbeddedText(FileName))
+            stats.Origin = "programmi sisse ehitatud"
+            Return stats
+        End Function
+
+        ' Kasutaja kaustas olev fail, kui see on olemas ja sisaldab ridu; muidu programmi sisse ehitatud.
+        Public Shared Function LoadDefault(userFolder As String) As OperatorToolStats
+            Dim custom = If(String.IsNullOrEmpty(userFolder), "", System.IO.Path.Combine(userFolder, FileName))
+            If custom <> "" AndAlso File.Exists(custom) Then
+                Try
+                    Dim stats = Parse(File.ReadAllText(custom, Encoding.UTF8))
+                    stats.Origin = custom
+                    If stats.Entries.Count > 0 Then Return stats
+                    Dim fallback = LoadEmbedded()
+                    fallback.Problems.Add(custom & ": ühtegi rida ei saanud lugeda, kasutan programmi sisse ehitatud operaatori valikuid")
+                    fallback.Problems.AddRange(stats.Problems)
+                    Return fallback
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                    Dim fallback = LoadEmbedded()
+                    fallback.Problems.Add(custom & ": " & ex.Message & " — kasutan programmi sisse ehitatud operaatori valikuid")
+                    Return fallback
+                End Try
+            End If
+            Return LoadEmbedded()
+        End Function
+
+        Public Shared Function Parse(text As String) As OperatorToolStats
+            Dim stats As New OperatorToolStats
+            Dim lines = If(text, "").Split({vbCrLf, vbLf}, StringSplitOptions.None)
+            For i = 0 To lines.Length - 1
+                Dim line = lines(i).Trim()
+                If line = "" OrElse line.StartsWith("#") OrElse line.StartsWith("materjal", StringComparison.OrdinalIgnoreCase) Then Continue For
+                Dim f = VerifiedBends.SplitCsv(line)
+                Dim t As Double
+                Dim parts As Integer
+                If f.Count < 5 OrElse f(0).Trim() = "" OrElse Not BendRules.TryNum(f(1), t) OrElse t <= 0 OrElse f(2).Trim() = "" OrElse f(3).Trim() = "" OrElse
+                    Not Integer.TryParse(f(4).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, parts) OrElse parts <= 0 Then
+                    stats.Problems.Add("rida " & (i + 1).ToString(CultureInfo.InvariantCulture) & ": vaja materjal;paksus;matriits;tempel;detaile")
+                    Continue For
+                End If
+                stats.Entries.Add(New Entry With {.Material = f(0).Trim(), .Thickness = t, .DieCode = f(2).Trim(), .PunchCode = f(3).Trim(), .Parts = parts})
+            Next
+            Return stats
+        End Function
+
+        ' Lehele kirjutatud lühinimi vs tööriista täisnimi: nimi algab lühinimega ja järgmine märk ei ole number
+        ' (V10 = V10-30, V10S-30 ja "V10 Suur", aga mitte V100-80; P05 = P05R-155 ja P05SR-175).
+        Public Shared Function CodeMatches(code As String, toolName As String) As Boolean
+            Dim key = ShopToolStats.ToolKey(code)
+            Dim name = ShopToolStats.ToolKey(toolName)
+            If key = "" OrElse Not name.StartsWith(key, StringComparison.Ordinal) Then Return False
+            Return name.Length = key.Length OrElse Not Char.IsDigit(name(key.Length))
+        End Function
+
+        Private Function Rows(material As BendMaterial, thickness As Double) As List(Of Entry)
+            If material Is Nothing OrElse Not (thickness > 0) Then Return New List(Of Entry)
+            Dim name = If(material.Name, "")
+            Dim family = ShopToolStats.Family(name)
+            ' Materjali nime järgi antud read (nt S355) on täpsemad kui pere read: pere ridu kasutatakse ainult siis, kui nime ridu ei ole.
+            Dim sameThickness = Entries.Where(Function(e) Math.Abs(e.Thickness - thickness) < 0.001).ToList()
+            Dim byName = sameThickness.Where(Function(e) Not IsFamily(e.Material) AndAlso name.IndexOf(e.Material, StringComparison.OrdinalIgnoreCase) >= 0).ToList()
+            If byName.Count > 0 Then Return byName
+            Return sameThickness.Where(Function(e) String.Equals(e.Material, family, StringComparison.OrdinalIgnoreCase)).ToList()
+        End Function
+
+        Private Shared Function IsFamily(value As String) As Boolean
+            Return {"teras", "kõrgtugev", "roostevaba", "alumiinium", "tsingitud"}.Contains(If(value, "").ToLowerInvariant())
+        End Function
+
+        ' Eri detailide arv operaatori lehtedel sellel materjalil ja paksusel.
+        Public Function PartCount(material As BendMaterial, thickness As Double) As Integer
+            Return Rows(material, thickness).Sum(Function(e) e.Parts)
+        End Function
+
+        ' Matriitsi osakaal (%) operaatori lehtedel; 0, kui lehti on alla MinParts.
+        Public Function DieShare(material As BendMaterial, thickness As Double, die As DieTool) As Double
+            If die Is Nothing Then Return 0
+            Dim found = Rows(material, thickness)
+            Dim total = found.Sum(Function(e) e.Parts)
+            If total < MinParts Then Return 0
+            Return 100.0 * found.Where(Function(e) CodeMatches(e.DieCode, die.Name)).Sum(Function(e) e.Parts) / total
+        End Function
+
+        ' Paari osakaal (%) operaatori lehtedel; 0, kui lehti on alla MinParts.
+        Public Function PairShare(material As BendMaterial, thickness As Double, die As DieTool, punch As PunchTool) As Double
+            If die Is Nothing OrElse punch Is Nothing Then Return 0
+            Dim found = Rows(material, thickness)
+            Dim total = found.Sum(Function(e) e.Parts)
+            If total < MinParts Then Return 0
+            Return 100.0 * found.Where(Function(e) CodeMatches(e.DieCode, die.Name) AndAlso CodeMatches(e.PunchCode, punch.Name)).Sum(Function(e) e.Parts) / total
+        End Function
+    End Class
+
     Public Enum BendRuleKind
         OpeningRange
         MinFlange

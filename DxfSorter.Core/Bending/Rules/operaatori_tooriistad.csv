@@ -1,0 +1,70 @@
+# Operaatorite tööriistavalik paksuse järgi: skaneeritud töötavad joonised, kuhu painutaja on käsitsi kirjutanud PL-i ja tööriistad
+# (kuus faili, ~587 lk, detsember 2026; analüüsid projekti dokumentides operaatori-pinnalaotused-2026-12-12 / -15 / -18).
+# Ainult koondarvud: detailide ega klientide nimesid ja mõõte ei ole. detaile = eri detailide arv, millel see paar oli lehele kirjutatud
+# (hinnang lehtedelt; "10+" on kirjas 10-na). Kui lehel oli materjalide rühm (nt DC01/DX51D/S355MC), on sama arv iga rühma liikme real.
+# materjal: materjali nime osa (nt S355) või pere (teras, roostevaba, alumiinium, tsingitud). Rida kehtib, kui nimi sisaldab seda osa või pere klapib.
+# matriits ja tempel: nagu lehele kirjutatud (V16 = kõik V16 matriitsid, P05 = P05R ja P05SR, P12 = P12 raadiustemplid).
+# Programm eelistab neid valikuid BySofti arhiivi statistikale (tookoja_tooriistad.csv), kui materjalil ja paksusel on kokku vähemalt 3 detaili.
+# Kasutaja kaustas (%LOCALAPPDATA%\DxfSorter\Painutus) sama nimega fail asendab selle.
+materjal;paksus;matriits;tempel;detaile
+S355;1;V10;P05;5
+S355;2;V10;P05;12
+S355;3;V16;P05;3
+S355;3;V10;P07;4
+S355;4;V24;P05;3
+S355;5;V32;P07;5
+S355;5;V32;P04;3
+S355;5;V24;P07;2
+S355;5;V50;P04;1
+S355;5;V32;P12;1
+S355;6;V32;P07;10
+S355;6;V50;P10;5
+S355;8;V80;P07;6
+S355;8;V50;P07;2
+S355;10;V80;P07;5
+S355;10;V80;P12;5
+S355;10;V50;P07;2
+S355;12;V80;P12;1
+S355;20;V120;P07;1
+teras;1;V10;P05;5
+teras;2;V10;P05;12
+teras;3;V16;P05;20
+teras;5;V24;P07;1
+teras;5;V32;P05;1
+teras;10;V80;P07;1
+tsingitud;0.6;V10;P05;2
+tsingitud;0.7;V10;P05;4
+tsingitud;1;V10;P05;5
+tsingitud;2;V10;P05;12
+tsingitud;2;V16;P05;1
+tsingitud;3;V16;P05;4
+roostevaba;1;V06;P05;2
+roostevaba;1.5;V06;P05;9
+roostevaba;1.5;V10;P05;3
+roostevaba;2;V10;P05;6
+roostevaba;2;V16;P04;5
+roostevaba;2;V16;P07;2
+roostevaba;2;V16;P05;1
+roostevaba;3;V16;P05;14
+roostevaba;3;V16;P07;1
+roostevaba;4;V24;P05;9
+roostevaba;4;V32;P07;1
+roostevaba;5;V32;P05;8
+roostevaba;5;V32;P07;2
+roostevaba;5;V32;P12;2
+roostevaba;6;V32;P07;30
+roostevaba;6;V50;P12;1
+roostevaba;8;V50;P07;4
+roostevaba;8;V50;P12;2
+roostevaba;10;V80;P07;2
+roostevaba;10;V50;P07;1
+alumiinium;1.5;V10;P05;2
+alumiinium;2;V16;P05;5
+alumiinium;2;V10;P05;4
+alumiinium;3;V16;P05;4
+alumiinium;3;V24;P07;3
+alumiinium;4;V32;P07;5
+alumiinium;4;V24;P07;2
+alumiinium;4;V32;P05;1
+alumiinium;6;V32;P07;2
+alumiinium;8;V50;P10;1

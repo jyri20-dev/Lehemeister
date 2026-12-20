@@ -23,6 +23,7 @@ Friend Module BendSimulationRegression
         DeepChannel()
         TrayWalls()
         FlipAndHat()
+        SequenceStrip()
         Rules()
         PunchContourData()
         DeterminismAndSpeed()
@@ -359,6 +360,91 @@ Friend Module BendSimulationRegression
         Dim gaugeSideBent = If(second.BendIndex = 1, second.Turned, Not second.Turned)
         Expect(gaugeSideBent, "50/30/50: painutatud äär peab olema kaela tasku pool")
         Expect(Not BendSimulation.CheckStep(narrowGoose, Tools(Gooseneck), New Integer() {goosePlan.Order(0)}, second.BendIndex, Not second.Turned).Ok, "50/30/50: teistpidi peab kaelaga põrkama")
+    End Sub
+
+    ' Painde järjekorra riba ja esitamise ajatelg (BendSequence, 1.13.31).
+    Private Sub SequenceStrip()
+        Dim hat = Make(New Double() {25, 40, 80, 40, 25}, New Boolean() {True, False, False, True}, Straight)
+        Dim toolSet = Tools(Straight)
+        Dim plan = BendSimulation.FindOrder(hat, toolSet)
+        Dim items = BendSequence.ItemsForPlan(hat, plan)
+        Expect(items.Count = 4 AndAlso items.Select(Function(item) item.BendIndex).SequenceEqual(plan.Order) AndAlso
+               items.Select(Function(item) item.StepNumber).SequenceEqual(New Integer() {1, 2, 3, 4}), "riba: neli sammu plaani järjekorras")
+        For i = 0 To 3
+            Expect(items(i).Up = hat.Ups(items(i).BendIndex) AndAlso items(i).FlipBefore = plan.Steps(i).FlipNeeded AndAlso items(i).TurnBefore = plan.Steps(i).TurnNeeded AndAlso
+                   Not items(i).Blocked AndAlso items(i).Caption = "P" & (items(i).BendIndex + 1).ToString() & " " & If(items(i).Up, "↑", "↓") & "90°", "riba: samm " & (i + 1).ToString() & " = " & items(i).Caption)
+        Next
+        Expect(items.Where(Function(item) item.FlipBefore).Count() = plan.Flips AndAlso items.Where(Function(item) item.FlipBefore).All(Function(item) item.Handling.Contains("pööra ümber")) AndAlso
+               items(0).Handling = "" AndAlso items(0).Summary.StartsWith("Samm 1: paine P") AndAlso items(0).Summary.Contains("tagapiire"), "riba: ümberpööramine ja kohtspikker")
+        Dim line = BendSequence.SequenceLine(items)
+        Expect(line.StartsWith("1. P") AndAlso line.Split({" → "}, StringSplitOptions.None).Length = 4 AndAlso line.Contains("↻"), "riba: tekstirida " & line)
+        ' Teostamatu plaan: takistatud paine on riba lõpus punasena.
+        Dim narrow = Make(New Double() {50, 30, 50}, New Boolean() {True, True}, Straight)
+        Dim blockedPlan = BendSimulation.FindOrder(narrow, toolSet)
+        Dim blockedItems = BendSequence.ItemsForPlan(narrow, blockedPlan)
+        Expect(Not blockedPlan.Feasible AndAlso blockedItems.Count = blockedPlan.Steps.Count + 1 AndAlso blockedItems.Last().Blocked AndAlso
+               blockedItems.Last().BendIndex = blockedPlan.Failures(0).BendIndex AndAlso blockedItems.Last().Summary.Contains("EI SAA TEHA") AndAlso
+               BendSequence.SequenceLine(blockedItems).EndsWith("✖"), "riba: takistatud paine")
+        Dim fixedOrder = BendSequence.ItemsForOrder(New Integer() {2, 0, 1}, New Boolean() {True, False, True}, New Double() {90, 45, 30})
+        Expect(fixedOrder.Count = 3 AndAlso fixedOrder(0).Caption = "P3 ↑30°" AndAlso fixedOrder(1).Caption = "P1 ↑90°" AndAlso fixedOrder(2).Caption = "P2 ↓45°" AndAlso
+               BendSequence.ItemsForOrder(Nothing, Nothing, Nothing).Count = 0, "riba: etteantud järjekord")
+        ' Ajatelg: tempel laskub enne painet, paine on sujuv ja monotoonne, pärast pausi tempel tõuseb.
+        Expect(Near(BendSequence.SequencePunchLift(-BendSequence.SequenceLeadIn, 60), 60) AndAlso Near(BendSequence.SequencePunchLift(0, 60), 0) AndAlso
+               Near(BendSequence.SequencePunchLift(0.5, 60), 0) AndAlso Near(BendSequence.SequencePunchLift(1 + BendSequence.SequenceHold, 60), 0) AndAlso
+               Near(BendSequence.SequencePunchLift(1 + BendSequence.SequenceHold + BendSequence.SequenceLeadOut, 60), 60) AndAlso
+               BendSequence.SequencePunchLift(-0.1, 60) > 0 AndAlso BendSequence.SequencePunchLift(-0.1, 60) < 60, "ajatelg: templi tõste")
+        Dim last = -1.0
+        For k = 0 To 20
+            Dim value = BendSequence.SequenceBendProgress(k / 20)
+            Expect(value >= last AndAlso value >= 0 AndAlso value <= 1, "ajatelg: painde osa monotoonne")
+            last = value
+        Next
+        Expect(Near(BendSequence.SequenceBendProgress(-1), 0) AndAlso Near(BendSequence.SequenceBendProgress(0.5), 0.5) AndAlso Near(BendSequence.SequenceBendProgress(2), 1), "ajatelg: painde osa otsad")
+        ' Tõstetud kaader: tempel ja tala kõrgemal, detail ja matriits samad, kokkupõrke märki ei ole.
+        Dim frame = BendSimulation.Frame(hat, toolSet, plan, 0, 0)
+        Dim open = BendSequence.PunchOpenHeight(frame)
+        Dim raised = BendSequence.RaisedFrame(frame, open)
+        Expect(open >= 25 AndAlso open <= 90 AndAlso Near(raised.Punch.Min(Function(p) p.Y), frame.Punch.Min(Function(p) p.Y) + open) AndAlso
+               Near(raised.Ram.Min(Function(p) p.Y), frame.Ram.Min(Function(p) p.Y) + open) AndAlso raised.Part Is frame.Part AndAlso raised.Die Is frame.Die AndAlso
+               Not raised.Collision AndAlso BendSequence.RaisedFrame(frame, 0) Is frame, "tõstetud kaader")
+        ' Ühine ümbris: pildi mõõtkava ja kese ei muutu esitamise ajal (sama punkt jääb samale kohale, kui detail paindub).
+        Dim models As New List(Of PressSceneModel)
+        For stepIndex = 0 To plan.Steps.Count - 1
+            models.Add(PressScene3D.Build(BendSequence.RaisedFrame(BendSimulation.Frame(hat, toolSet, plan, stepIndex, 0), open), 300, 300, Nothing, Nothing, False))
+            models.Add(PressScene3D.Build(BendSimulation.Frame(hat, toolSet, plan, stepIndex, 1), 300, 300, Nothing, Nothing, False))
+        Next
+        Dim envelope = PressScene3D.SceneEnvelope(models)
+        Dim centre As Vec3
+        Dim radius = envelope.Bounds(centre)
+        Expect(envelope.Faces.Count = 1 AndAlso envelope.Faces(0).Points.Length >= 8 AndAlso models.All(Function(m)
+                                                                                                          Dim c As Vec3
+                                                                                                          Return m.Bounds(c) <= radius + 0.001
+                                                                                                      End Function), "ümbris katab kõik sammud")
+        Expect(PressScene3D.SceneEnvelope(Nothing).Faces.Count = 0 AndAlso PressScene3D.SceneEnvelope(New PressSceneModel() {}).Faces.Count = 0, "tühi ümbris")
+        ' Matriitsi värvi pikslite kese (matriits ei liigu): ilma ümbriseta nihkub kaadrite vahel, ümbrisega püsib paigal.
+        Dim dieColor = PressSceneRaster.KindColor(SceneKind.Die) And &HFFFFFF
+        Dim drift = Function(useEnvelope As Boolean) As Double
+                        Dim centres As New List(Of (X As Double, Y As Double))
+                        For Each model In {models(0), models(1), models(models.Count - 1)}
+                            Dim image = PressSceneRaster.Render(model, 320, 240, 54, 17, 1, 0, 0, False, 54, 17, 1, 24, If(useEnvelope, envelope, Nothing))
+                            Dim sumX = 0.0, sumY = 0.0, count = 0
+                            For y = 0 To image.Height - 1
+                                For x = 0 To image.Width - 1
+                                    Dim pixel = image.Pixels(y * image.Width + x) And &HFFFFFF
+                                    ' Matriitsi tahud on varjutatud: sama toon, heledus 50…100 %.
+                                    Dim r = (pixel >> 16) And 255, g = (pixel >> 8) And 255, b = pixel And 255
+                                    If b > g AndAlso g > r AndAlso Math.Abs(r * 144 - b * 104) < 144 * 6 AndAlso Math.Abs(g * 144 - b * 122) < 144 * 6 AndAlso b >= 60 AndAlso b <= 150 Then
+                                        sumX += x : sumY += y : count += 1
+                                    End If
+                                Next
+                            Next
+                            Expect(count > 20, "pildil peab olema matriits (" & count.ToString() & " pikslit)")
+                            centres.Add((sumX / count, sumY / count))
+                        Next
+                        Return centres.Max(Function(c) Math.Abs(c.X - centres(0).X) + Math.Abs(c.Y - centres(0).Y))
+                    End Function
+        Dim steady = drift(True), loose = drift(False)
+        Expect(steady < 3 AndAlso loose > steady + 3, "ümbrisega pilt püsib paigal (nihe " & steady.ToString("0.0") & " px, ilma " & loose.ToString("0.0") & " px)")
     End Sub
 
     Private Sub FlipAndHat()

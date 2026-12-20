@@ -30,6 +30,7 @@ Friend Module BendRegression
             Picking()
             Unknown()
             ShopRules()
+            OperatorTools()
             MeasuredSymmetricU()
             Xpert150PressTable()
             Xpert150SourceOrder()
@@ -1123,6 +1124,43 @@ Friend Module BendRegression
                 "Sama detaili kohalik kinnitus on U-profiili mõõdetud reeglist eespool")
         Finally
             BendRules.Active = saved
+        End Try
+    End Sub
+
+    ' Operaatorite lehtede tööriistavalik (operaatori_tooriistad.csv, 1.13.31): soovitus peab andma sama matriitsi mis lehtedel.
+    Private Sub OperatorTools()
+        Dim data = BystronicData.LoadEmbedded()
+        Dim sheets = OperatorToolStats.LoadEmbedded()
+        Expect(sheets.Entries.Count >= 50 AndAlso sheets.Problems.Count = 0, "Operaatori valikud: ridu " & sheets.Entries.Count.ToString() & ", vigu " & sheets.Problems.Count.ToString())
+        Expect(OperatorToolStats.CodeMatches("V10", "V10-30") AndAlso OperatorToolStats.CodeMatches("V10", "V10S-30") AndAlso OperatorToolStats.CodeMatches("V10", "V10 Suur") AndAlso
+               Not OperatorToolStats.CodeMatches("V10", "V100-80") AndAlso OperatorToolStats.CodeMatches("P05", "P05SR-175") AndAlso OperatorToolStats.CodeMatches("P05", "P05R-250 - BY10032") AndAlso
+               Not OperatorToolStats.CodeMatches("P05", "P07R-175") AndAlso Not OperatorToolStats.CodeMatches("", "V10-30"), "Operaatori valikud: lühinime võrdlus")
+        Dim bad = OperatorToolStats.Parse("S355;x;V10;P05;3" & vbLf & "S355;2;;P05;3" & vbLf & "S355;2;V10;P05;0" & vbLf & "S355;2;V10;P05;4")
+        Expect(bad.Entries.Count = 1 AndAlso bad.Problems.Count = 3, "Operaatori valikud: vigased read")
+        Dim s355 = data.Material("S355MC"), inox = data.Material("1.4301"), alu = data.Material("AW5754"), dc01 = data.Material("DC01")
+        Dim die = Function(name As String) data.Dies.First(Function(d) d.Name.Trim() = name)
+        ' S355 on statistikas pere "kõrgtugev" (BySofti arhiivis ainult t8): operaatori lehed annavad t5/t6 → V32, mitte reegli V50.
+        Expect(sheets.DieShare(s355, 6, die("V32-85")) > 60 AndAlso sheets.DieShare(s355, 6, die("V50-60")) > 0 AndAlso sheets.DieShare(s355, 6, die("V16-85")) = 0, "Operaatori valikud: S355 t6 V32")
+        ' Alla kolme detaili ei arvestata (S355 t12 = 1 detail); puuduv paksus = 0.
+        Expect(sheets.PartCount(s355, 12) = 1 AndAlso sheets.DieShare(s355, 12, die("V80-80")) = 0 AndAlso sheets.DieShare(s355, 7, die("V50-60")) = 0, "Operaatori valikud: alla 3 detaili ei loe")
+        ' Nime read (S355) on eraldi pere ridadest (teras): DC01 t3 kasutab pere ridu.
+        Expect(sheets.PartCount(dc01, 3) = 20 AndAlso sheets.PartCount(s355, 3) = 7, "Operaatori valikud: nimi enne peret")
+        Dim first = Function(material As BendMaterial, thickness As Double) BendAdvisor.Suggest(data, material, thickness, Flanges(120, 90, 120), DimensionMode.Outer, 500, 4, PressBrakeMachine.Xpert320Name).FirstOrDefault()
+        For Each expected In {(s355, 2.0, "V10"), (s355, 3.0, "V16"), (s355, 5.0, "V32"), (s355, 6.0, "V32"), (s355, 8.0, "V80"), (s355, 10.0, "V80"),
+                              (inox, 1.5, "V06"), (inox, 3.0, "V16"), (inox, 6.0, "V32"), (inox, 8.0, "V50"), (alu, 4.0, "V32"), (dc01, 2.0, "V10")}
+            Dim pick = first(expected.Item1, expected.Item2)
+            Expect(pick IsNot Nothing AndAlso OperatorToolStats.CodeMatches(expected.Item3, pick.Die.Name) AndAlso pick.OperatorDieShare > 0 AndAlso pick.Note.Contains("operaatori lehtedel"),
+                   "Operaatori valikud: " & expected.Item1.Name & " t" & expected.Item2.ToString(CultureInfo.InvariantCulture) & " peab olema " & expected.Item3 & ", on " & If(pick Is Nothing, "-", pick.Die.Name.Trim() & " / " & pick.Note))
+        Next
+        ' Kasutaja fail asendab sisseehitatud read.
+        Dim user = Path.Combine(Path.GetTempPath(), "lm-operaator-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(user)
+        Try
+            File.WriteAllText(Path.Combine(user, OperatorToolStats.FileName), "materjal;paksus;matriits;tempel;detaile" & vbLf & "S355;6;V50;P07;9" & vbLf, New UTF8Encoding(False))
+            Dim custom = OperatorToolStats.LoadDefault(user)
+            Expect(custom.Entries.Count = 1 AndAlso Near(custom.DieShare(s355, 6, die("V50-60")), 100), "Operaatori valikud: kasutaja fail")
+        Finally
+            Directory.Delete(user, True)
         End Try
     End Sub
 

@@ -54,6 +54,26 @@ Namespace Bending
     End Class
 
     Public Module PressScene3D
+        ' Mitme stseeni ühine ümbris (kõigi stseenide erinevad punktid ühe tahuna): PressSceneRaster.Render kasutab seda mõõtkava ja
+        ' keskpunkti jaoks, et pilt esitamise ajal ei hüppaks ega muudaks suurust, kui detaili ääred tõusevad (1.13.31).
+        ' Punktid, mitte kast: pööratud kasti nurgad jätaksid pildi asjatult väikeseks.
+        Public Function SceneEnvelope(models As IEnumerable(Of PressSceneModel)) As PressSceneModel
+            Dim envelope As New PressSceneModel
+            If models Is Nothing Then Return envelope
+            Dim seen As New HashSet(Of (Double, Double, Double))
+            Dim points As New List(Of Vec3)
+            For Each model In models
+                If model Is Nothing Then Continue For
+                For Each face In model.Faces
+                    For Each p In face.Points
+                        If seen.Add((Math.Round(p.X, 2), Math.Round(p.Y, 2), Math.Round(p.Z, 2))) Then points.Add(p)
+                    Next
+                Next
+            Next
+            If points.Count > 0 Then envelope.Faces.Add(New SceneFace With {.Kind = SceneKind.Frame, .Points = points.ToArray()})
+            Return envelope
+        End Function
+
         ' overview = kogu pink (külgraamid, kogu tala pikkus); muidu tööala detaili ümber.
         Public Function Build(frame As SimulationFrame, span As Double, machineLength As Double, punch As ToolSpan, die As ToolSpan,
                               overview As Boolean, Optional punchName As String = "", Optional dieName As String = "") As PressSceneModel

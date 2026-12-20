@@ -832,6 +832,7 @@ Partial Friend Class BendCheckForm
                             " · P" & (markIndex + 1).ToString(CultureInfo.InvariantCulture) & " " & If(mark.Up, "üles", "alla") &
                             " · " & Fmt(Math.Round(mark.Angle * fraction, 1)) & "° / " & Fmt(mark.Angle) & "° · R" & Fmt(mark.Radius) &
                             Environment.NewLine & "Painutamise järjekord 3D-s; kokkupõrkeid tööriistade ja pingiga ei kontrollita.")
+        RefreshOrderStrip()
     End Sub
 
     Private Sub StepDrawingSim(delta As Integer)

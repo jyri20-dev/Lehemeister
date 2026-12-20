@@ -151,6 +151,9 @@ Namespace Bending
         ' Töökoja statistika (ShopToolStats): matriitsi ja paari osakaal (%) selle materjalipere ja paksuse painetest; 0 = andmed puuduvad.
         Public Property ShopDieShare As Double
         Public Property ShopPairShare As Double
+        ' Operaatorite lehed (OperatorToolStats): matriitsi ja paari osakaal (%) selle materjali ja paksuse detailidest; 0 = lehti alla 3.
+        Public Property OperatorDieShare As Double
+        Public Property OperatorPairShare As Double
     End Class
 
     ' Soovitud siseraadiusele lähim matriitsi ja templi paar.
@@ -165,6 +168,8 @@ Namespace Bending
         Public Property Exact As Boolean
         Public Property ShopDieShare As Double
         Public Property ShopPairShare As Double
+        Public Property OperatorDieShare As Double
+        Public Property OperatorPairShare As Double
         ' True: valitud pingi tabelis on selle paari pingis mõõdetud või käsitsi sisestatud rida (materjal, t, nurk).
         Public Property Measured As Boolean
         ' True: matriits on painutajate reegli optimaalne V ja raadius on joonise omast kuni t/2 (joonise avamisel).
@@ -195,14 +200,23 @@ Namespace Bending
             Return "töökojas " & dieShare.ToString("0", CultureInfo.CurrentCulture) & " %" & If(pairShare > 0 AndAlso pairShare < dieShare - 0.5, " (paar " & pairShare.ToString("0", CultureInfo.CurrentCulture) & " %)", "") & "; "
         End Function
 
+        ' Soovituse märkuse osa: "operaatori lehtedel 67 % (paar 33 %); ".
+        Public Function OperatorSheetNote(dieShare As Double, pairShare As Double) As String
+            If Not (dieShare > 0) Then Return ""
+            Return "operaatori lehtedel " & dieShare.ToString("0", CultureInfo.CurrentCulture) & " %" & If(pairShare > 0 AndAlso pairShare < dieShare - 0.5, " (paar " & pairShare.ToString("0", CultureInfo.CurrentCulture) & " %)", "") & "; "
+        End Function
+
         Public Function AlternativeSetups(data As BystronicData, selected As BendSetup) As IEnumerable(Of BendSetup)
             Dim shop = ShopToolStats.Active
+            Dim sheets = OperatorToolStats.Active
             Dim target = PreferredOpening(selected.Material, selected.Thickness, selected.Machine)
             Return From die In data.Dies
                    From punch In data.Punches
                    Where Not (die Is selected.Die AndAlso punch Is selected.Punch) AndAlso
                        Not punch.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase)
-                   Order By shop.DieShare(selected.Material, selected.Thickness, die) Descending,
+                   Order By sheets.DieShare(selected.Material, selected.Thickness, die) Descending,
+                       sheets.PairShare(selected.Material, selected.Thickness, die, punch) Descending,
+                       shop.DieShare(selected.Material, selected.Thickness, die) Descending,
                        shop.PairShare(selected.Material, selected.Thickness, die, punch) Descending, Math.Abs(die.OpeningWidth - target)
                    Select New BendSetup With {.Material = selected.Material, .Thickness = selected.Thickness, .Machine = selected.Machine, .Die = die, .Punch = punch}
         End Function
@@ -211,12 +225,14 @@ Namespace Bending
             Dim found As New List(Of ToolSuggestion)
             If data Is Nothing OrElse material Is Nothing OrElse Not (thickness > 0) OrElse flanges Is Nothing OrElse flanges.Count < 2 OrElse maxCount <= 0 Then Return found
             Dim shop = ShopToolStats.Active
+            Dim sheets = OperatorToolStats.Active
             Dim limits = BendRules.Active.OpeningRange(material, thickness, machine)
             For Each die In data.Dies
                 ' Ka väljaspool üldist V-vahemikku arvestatakse tegelikke töökoja valikuid ja tabelit.
                 Dim dieInTable = material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, thickness, 0.001))
                 Dim dieShare = shop.DieShare(material, thickness, die)
-                If Not ConsiderOpening(die.OpeningWidth, thickness, dieInTable, dieShare, limits) Then Continue For
+                Dim sheetDieShare = sheets.DieShare(material, thickness, die)
+                If Not ConsiderOpening(die.OpeningWidth, thickness, dieInTable, Math.Max(dieShare, sheetDieShare), limits) Then Continue For
                 For Each punch In data.Punches
                     If punch.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase) Then Continue For
                     Dim setup As New BendSetup With {.Material = material, .Thickness = thickness, .Die = die, .Punch = punch, .Machine = machine}
@@ -232,14 +248,17 @@ Namespace Bending
                     Dim limit = Math.Min(If(die.MaxLoad > 0, die.MaxLoad, Double.MaxValue), If(punch.MaxLoad > 0, punch.MaxLoad, Double.MaxValue))
                     Dim pairInTable = dieInTable AndAlso material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, thickness, 0.001) AndAlso BystronicData.Same(x.PunchRadius, punch.Radius))
                     Dim pairShare = shop.PairShare(material, thickness, die, punch)
-                    found.Add(New ToolSuggestion With {.Die = die, .Punch = punch, .InTable = pairInTable, .TonsPerMetre = result.TonsPerMetre, .RequiredTons = verdict.RequiredTons, .FlatLength = result.FlatLength,
+                    Dim sheetPairShare = sheets.PairShare(material, thickness, die, punch)
+                    found.Add(New ToolSuggestion With {.OperatorDieShare = sheetDieShare, .OperatorPairShare = sheetPairShare,.Die = die, .Punch = punch, .InTable = pairInTable, .TonsPerMetre = result.TonsPerMetre, .RequiredTons = verdict.RequiredTons, .FlatLength = result.FlatLength,
                         .LimitTonsPerMetre = If(limit < Double.MaxValue, limit, Double.NaN), .ShopDieShare = dieShare, .ShopPairShare = pairShare,
-                        .Note = If(verdict.IsComplete, "", "pingi kontroll osaline; ") & ShopNote(dieShare, pairShare) & String.Join(", ", result.Bends.Select(Function(b) BendCalculator.SourceText(b.Source)).Distinct())})
+                        .Note = If(verdict.IsComplete, "", "pingi kontroll osaline; ") & ShopNote(dieShare, pairShare) & OperatorSheetNote(sheetDieShare, sheetPairShare) & String.Join(", ", result.Bends.Select(Function(b) BendCalculator.SourceText(b.Source)).Distinct())})
                 Next
             Next
             ' Sama matriitsi kohta jäetakse kuni kaks templit, et nimekiri ei oleks ühe V kordus.
             Dim targetV = PreferredOpening(material, thickness, machine)
-            Dim ranked = found.OrderByDescending(Function(s) s.ShopDieShare).ThenByDescending(Function(s) s.ShopPairShare).ThenByDescending(Function(s) s.InTable).ThenBy(Function(s) Math.Abs(s.Die.OpeningWidth - targetV)).
+            ' 1.13.31: operaatorite lehtede valik (käsitsi kirjutatud tööriistad) enne BySofti arhiivi osakaalu.
+            Dim ranked = found.OrderByDescending(Function(s) s.OperatorDieShare).ThenByDescending(Function(s) s.OperatorPairShare).
+                ThenByDescending(Function(s) s.ShopDieShare).ThenByDescending(Function(s) s.ShopPairShare).ThenByDescending(Function(s) s.InTable).ThenBy(Function(s) Math.Abs(s.Die.OpeningWidth - targetV)).
                 ThenBy(Function(s) If(Double.IsNaN(s.LimitTonsPerMetre), 0, s.TonsPerMetre / s.LimitTonsPerMetre)).ThenBy(Function(s) s.Die.Name, StringComparer.Ordinal).ThenBy(Function(s) s.Punch.Name, StringComparer.Ordinal).ToList()
             Dim picked As New List(Of ToolSuggestion)
             For Each suggestion In ranked
@@ -288,11 +307,13 @@ Namespace Bending
             Dim rules = BendRules.Active
             Dim found As New List(Of RadiusChoice)
             Dim shop = ShopToolStats.Active
+            Dim sheets = OperatorToolStats.Active
             Dim limits = rules.OpeningRange(material, thickness, machine)
             For Each die In data.Dies
                 Dim dieInTable = material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, thickness, 0.001))
                 Dim dieShare = shop.DieShare(material, thickness, die)
-                If Not ConsiderOpening(die.OpeningWidth, thickness, dieInTable, dieShare, limits) Then Continue For
+                Dim sheetDieShare = sheets.DieShare(material, thickness, die)
+                If Not ConsiderOpening(die.OpeningWidth, thickness, dieInTable, Math.Max(dieShare, sheetDieShare), limits) Then Continue For
                 For Each punch In data.Punches
                     If punch.Name.StartsWith("R900", StringComparison.OrdinalIgnoreCase) Then Continue For
                     Dim candidate As New BendSetup With {.Material = material, .Thickness = thickness, .Die = die, .Punch = punch, .Machine = machine}
@@ -301,6 +322,7 @@ Namespace Bending
                     If Double.IsNaN(radius) Then Continue For
                     found.Add(New RadiusChoice With {.Die = die, .Punch = punch, .Radius = radius, .Exact = Math.Abs(radius - target) < 0.05,
                         .ShopDieShare = dieShare, .ShopPairShare = shop.PairShare(material, thickness, die, punch),
+                        .OperatorDieShare = sheetDieShare, .OperatorPairShare = sheets.PairShare(material, thickness, die, punch),
                         .InTable = dieInTable AndAlso material.Tables.Any(Function(x) BystronicData.Same(x.DieWidth, die.OpeningWidth) AndAlso BystronicData.Same(x.Thickness, thickness, 0.001) AndAlso BystronicData.Same(x.PunchRadius, punch.Radius)),
                         .DieChanged = currentDie Is Nothing OrElse die.Name <> currentDie.Name, .PunchChanged = currentPunch Is Nothing OrElse punch.Name <> currentPunch.Name})
                 Next
@@ -323,11 +345,13 @@ Namespace Bending
                 Return found.OrderBy(Function(c) If(c.Die.OpeningWidth < 2 * (c.Punch.Radius + thickness) - 0.001, 1, 0)).
                     ThenBy(Function(c) If(c.Measured AndAlso Math.Abs(c.Radius - target) <= thickness / 2 + 0.001, 0, 1)).
                     ThenBy(Function(c) If(c.RuleOpening, 0, 1)).ThenBy(Function(c) Math.Round(Math.Abs(c.Radius - target) / 0.05)).
-                    ThenByDescending(Function(c) c.ShopDieShare).ThenBy(Function(c) Math.Round(Math.Abs(c.Punch.Radius - target) / 0.05)).ThenByDescending(Function(c) c.ShopPairShare).
+                    ThenByDescending(Function(c) c.OperatorDieShare).ThenByDescending(Function(c) c.ShopDieShare).ThenBy(Function(c) Math.Round(Math.Abs(c.Punch.Radius - target) / 0.05)).
+                    ThenByDescending(Function(c) c.OperatorPairShare).ThenByDescending(Function(c) c.ShopPairShare).
                     ThenByDescending(Function(c) c.InTable).ThenBy(Function(c) Math.Abs(c.Die.OpeningWidth - targetV)).ThenBy(Function(c) c.Punch.Radius).
                     ThenBy(Function(c) c.Die.Name, StringComparer.Ordinal).ThenBy(Function(c) c.Punch.Name, StringComparer.Ordinal)
             End If
             Return found.OrderBy(Function(c) If(c.Die.OpeningWidth < 2 * (c.Punch.Radius + thickness) - 0.001, 1, 0)).ThenBy(Function(c) If(rankByExactDistance, Math.Abs(c.Radius - target), Math.Round(Math.Abs(c.Radius - target) / 0.05))).ThenBy(Function(c) If(c.DieChanged, 1, 0)).
+                ThenByDescending(Function(c) c.OperatorDieShare).ThenByDescending(Function(c) c.OperatorPairShare).
                 ThenByDescending(Function(c) c.ShopDieShare).ThenByDescending(Function(c) c.ShopPairShare).ThenByDescending(Function(c) c.InTable).
                 ThenBy(Function(c) Math.Abs(c.Die.OpeningWidth - targetV)).ThenBy(Function(c) If(c.PunchChanged, 1, 0)).ThenBy(Function(c) c.Punch.Radius).
                 ThenBy(Function(c) c.Die.Name, StringComparer.Ordinal).ThenBy(Function(c) c.Punch.Name, StringComparer.Ordinal)

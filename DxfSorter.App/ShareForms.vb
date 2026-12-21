@@ -230,7 +230,16 @@ Friend NotInheritable Class ShareInboxForm
         pictureHost.Controls.Add(noPreviewLabel)
         detailRow.Controls.Add(pictureHost, 0, 0)
         Dim info As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
-        info.Controls.AddRange(New Control() {verdictLabel, reasonLabel, toolsLabel, bendLabel, openInPane})
+        SetUpStateButtons()
+        info.Controls.AddRange(New Control() {stateRow, verdictLabel, reasonLabel, toolsLabel, bendLabel, openInPane})
+        stateRow.Visible = Not suggestions
+        ' Infoveeru tekstid murduvad veeru laiuses (enne lõigati ära).
+        AddHandler info.Resize, Sub()
+                                    Dim width = Math.Max(120, info.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8)
+                                    For Each label In {verdictLabel, reasonLabel, toolsLabel, bendLabel}
+                                        label.MaximumSize = New Size(width, 0)
+                                    Next
+                                End Sub
         detailRow.Controls.Add(info, 1, 0)
         readingPane.Controls.Add(detailRow, 0, 2)
         readingPane.Controls.Add(thread, 0, 3)
@@ -376,8 +385,18 @@ Friend NotInheritable Class ShareInboxForm
             TextRenderer.DrawText(g, title, If(unread, bold, list.Font), New Rectangle(left, e.Bounds.Top + 6 + lineHeight, right - left, lineHeight),
                                   If(unread, unreadBar, paneText), TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
         End Using
+        ' Olek (ootel / pooleli / lahendatud) värvilise sildina kolmanda rea paremas servas, vasakul värviline riba.
+        Dim chip = StateName(message.State)
+        Dim chipSize = TextRenderer.MeasureText(g, chip, list.Font)
+        Dim chipBox As New Rectangle(right - chipSize.Width - 10, e.Bounds.Top + 4 + 2 * lineHeight, chipSize.Width + 10, lineHeight + 2)
+        Using chipBrush As New SolidBrush(StateColor(message.State))
+            g.FillRectangle(chipBrush, chipBox)
+            If Not unread AndAlso Not suggestionsOnly Then g.FillRectangle(chipBrush, e.Bounds.Left, e.Bounds.Top + 4, 4, e.Bounds.Height - 8)
+        End Using
+        TextRenderer.DrawText(g, chip, list.Font, chipBox, If(message.State = "waiting", Color.Black, Color.White),
+                              TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
         Dim preview = message.Question.Replace(vbCr, " ").Replace(vbLf, " ").Trim()
-        TextRenderer.DrawText(g, preview, list.Font, New Rectangle(left, e.Bounds.Top + 6 + 2 * lineHeight, right - left, lineHeight),
+        TextRenderer.DrawText(g, preview, list.Font, New Rectangle(left, e.Bounds.Top + 6 + 2 * lineHeight, Math.Max(10, chipBox.Left - 8 - left), lineHeight),
                               AppTheme.MutedText, TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
         Using pen As New Pen(lineColor)
             g.DrawLine(pen, e.Bounds.Left + 10, e.Bounds.Bottom - 1, e.Bounds.Right - 10, e.Bounds.Bottom - 1)
@@ -397,6 +416,7 @@ Friend NotInheritable Class ShareInboxForm
         archiveButton.Enabled = True
         deleteButton.Enabled = True
         doneButton.Enabled = Not message.Done
+        ShowState(message.State)
         emptyLabel.Visible = False
         readingPane.Visible = True
         titleLabel.Text = If(message.Title = "", "(pealkirjata)", message.Title)
@@ -499,6 +519,66 @@ Friend NotInheritable Class ShareInboxForm
         End Using
     End Sub
 
+    ' ---- 1.13.64 (kasutaja: "nupp nähtud/lahendatud; roheline kui lahendatud, punane pooleli, kollane ootel – värvisüsteem") ----
+    Private ReadOnly stateRow As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .Margin = New Padding(0, 4, 0, 4)}
+    Private ReadOnly stateButtons As New Dictionary(Of String, Button)
+
+    Private Shared Function StateColor(state As String) As Color
+        Select Case state
+            Case "solved" : Return Color.FromArgb(40, 160, 70)
+            Case "active" : Return Color.FromArgb(215, 50, 60)
+            Case Else : Return Color.FromArgb(240, 175, 20)
+        End Select
+    End Function
+
+    Private Shared Function StateName(state As String) As String
+        Select Case state
+            Case "solved" : Return "Lahendatud"
+            Case "active" : Return "Pooleli"
+            Case Else : Return "Ootel"
+        End Select
+    End Function
+
+    Private Sub SetUpStateButtons()
+        stateRow.Controls.Add(New Label With {.Text = "Olek:", .AutoSize = True, .Margin = New Padding(0, 9, 6, 0), .Tag = "muted"})
+        For Each state In {"waiting", "active", "solved"}
+            Dim value = state
+            Dim button As New Button With {.Text = StateName(state), .AutoSize = True, .FlatStyle = FlatStyle.Flat, .Margin = New Padding(0, 2, 6, 2), .Tag = "state"}
+            button.FlatAppearance.BorderColor = StateColor(state)
+            button.FlatAppearance.BorderSize = 2
+            AddHandler button.Click, Async Sub() Await SetStateAsync(value)
+            stateButtons(state) = button
+            stateRow.Controls.Add(button)
+        Next
+    End Sub
+
+    ''' <summary>Valitud oleku nupp täidetud värviga, teised valge taustaga ja värvilise äärega.</summary>
+    Private Sub ShowState(state As String)
+        For Each pair In stateButtons
+            Dim active = pair.Key = state
+            pair.Value.BackColor = If(active, StateColor(pair.Key), paneBack)
+            pair.Value.ForeColor = If(active, If(pair.Key = "waiting", Color.Black, Color.White), paneText)
+            pair.Value.Font = New Font(Font, If(active, FontStyle.Bold, FontStyle.Regular))
+        Next
+    End Sub
+
+    Private Async Function SetStateAsync(state As String) As Task
+        Dim message = CurrentMessage()
+        If message Is Nothing Then Return
+        Try
+            Await NasShare.ShareSetStateAsync(message.Id, state)
+            For Each item In allMessages.Where(Function(m) m Is message OrElse (m.Thread <> "" AndAlso m.Thread = message.Thread))
+                item.State = state
+                item.StateBy = NasAccount.UserName
+            Next
+            ShowState(state)
+            list.Invalidate()
+            statusLabel.Text = "Olek: " & StateName(state)
+        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
+            statusLabel.Text = "Olekut ei saanud muuta: " & ex.Message
+        End Try
+    End Function
+
     Private Sub ShowFolderCounts()
         Dim unread = allMessages.Where(Function(m) Not m.Mine AndAlso Not m.IsRead AndAlso Not m.Archived).Count()
         inboxButton.Text = "Saabunud" & If(unread > 0, " (" & unread.ToString() & ")", "")
@@ -517,7 +597,8 @@ Friend NotInheritable Class ShareInboxForm
             AppendText(item.Sender & "  →  " & item.Receiver, headerFont, If(item Is selected, unreadBar, paneText))
             AppendText("     " & item.Sent.ToString("dd.MM.yyyy HH:mm") & Environment.NewLine, small, AppTheme.MutedText)
             AppendText(If(item.Question = "", "(tekstita)", item.Question.Replace(vbCrLf, vbLf).Replace(vbLf, Environment.NewLine)) & Environment.NewLine, thread.Font, paneText)
-            If item.Files.Count > 0 Then AppendText("📎 " & String.Join(", ", item.Files.Select(Function(f) f.FileName)) & Environment.NewLine, small, AppTheme.MutedText)
+            Dim drawings = item.Files.Where(Function(f) Not f.IsPreview).ToList()
+            If drawings.Count > 0 Then AppendText("📎 " & String.Join(", ", drawings.Select(Function(f) f.FileName)) & Environment.NewLine, small, AppTheme.MutedText)
             If item.Done Then AppendText("✓ Programmeerija: tehtud" & If(item.DoneNote = "", "", " – " & item.DoneNote) & Environment.NewLine, small, AppTheme.SuccessText)
             AppendText(New String("─"c, 60) & Environment.NewLine, small, lineColor)
         Next

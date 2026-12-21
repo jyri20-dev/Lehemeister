@@ -195,7 +195,7 @@ Partial Friend Class BendCheckForm
                                 Dim dpiScale = DeviceDpi / 96.0
                                 Dim widths = inputButtons.Select(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Width + CInt(36 * dpiScale)).ToArray()
                                 Dim tallest = Math.Max(inputButtons.Max(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Height) + CInt(18 * dpiScale), CInt(38 * dpiScale))
-                                Dim room = CInt(406 * dpiScale) + leftDelta
+                                Dim room = If(leftContent > 0, leftContent, CInt(406 * dpiScale))
                                 Dim dropWidth = room - widths.Sum() - 6 * (widths.Length + 1)
                                 Dim oneRow = dropWidth >= CInt(150 * dpiScale)
                                 Dim textWidth = If(oneRow, dropWidth, room - 6) - dropArea.Padding.Horizontal
@@ -871,8 +871,12 @@ Partial Friend Class BendCheckForm
             summaryVerdict.ForeColor = Color.FromArgb(153, 35, 44)
             summaryVerdict.BackColor = Color.FromArgb(251, 229, 232)
         End If
-        summaryReason.ForeColor = If(status.State = BendCheckState.Blocked OrElse status.State = BendCheckState.Incomplete OrElse
-                                    status.State = BendCheckState.Alternative, summaryVerdict.ForeColor, ForeColor)
+        ' 1.13.64 (kasutaja 21.12.2026: "tumedal režiimil see hoiatuse tekst võiks punane olla, et hakkaks silma, sama heledal"): põhjus
+        ' (keeld, "Küsi operaatorilt üle", teine tööriistapaar) punasega, mis on mõlemas vaates loetav (AppTheme.ErrorText), rasvaselt.
+        Dim warningReason = status.State = BendCheckState.Blocked OrElse status.State = BendCheckState.Incomplete OrElse
+                            status.State = BendCheckState.Alternative OrElse collision IsNot Nothing
+        summaryReason.ForeColor = If(warningReason, AppTheme.ErrorText, ForeColor)
+        summaryReason.Font = New Font(summaryReason.Font, If(warningReason, FontStyle.Bold, FontStyle.Regular))
         UpdatePressExport()
     End Sub
 
@@ -1742,6 +1746,8 @@ Partial Friend Class BendCheckForm
             End If
             ' Edasta painutus: need failid lähevad sõnumiga kaasa. Uus joonis ei ole enam saadud sõnumi detail.
             openedFiles = names.ToArray()
+            ' 1.13.64: uue joonise juures eelmise joonise märgid ei kehti.
+            If Not openingShare Then flatCanvas.ClearDrawingMarks()
             If Not openingShare Then
                 shareContext = Nothing
                 UpdateShareButton()

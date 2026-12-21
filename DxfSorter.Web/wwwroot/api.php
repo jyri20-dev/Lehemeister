@@ -21,7 +21,7 @@
 //   POST api.php?a=error_report               (JSON: source, computer, version, task, context, file, message, details, log, time)
 //   admin: GET errors[&user=&q=&days=], GET error_get&id=, POST errors_delete (JSON: id või all)
 //   Jagatud painutused (21.12.2026): GET people, POST share_upload&id=&n=&name=&part=&last=, POST share_send (JSON),
-//   GET share_list, share_unread, share_get&id=, share_download&id=&n=, POST share_delete (JSON: id), POST share_archive (JSON: id, archived); admin: GET suggestions, POST suggestion_done
+//   GET share_list, share_unread, share_get&id=, share_download&id=&n=, POST share_delete (JSON: id), POST share_archive (JSON: id, archived), POST share_state (JSON: id, state = waiting/active/solved); admin: GET suggestions, POST suggestion_done
 //   Vigade logi (kasutaja soov 15.12.2026): Windowsi programm ja veeb saadavad vea kirjelduse (mitte joonist), admin näeb kasutaja kaupa.
 //
 // Windowsi programm NAS-is (kasutaja soov 19.12.2026: koht, kuhu administraator paneb Lehemeister.exe ja kust see alla laaditakse):
@@ -920,6 +920,29 @@ switch ($action) {
         }
         write_json($dir . '/message.json', $message);
         reply(200, ['ok' => true, 'removed' => false]);
+
+    case 'share_state':
+        // 1.13.64 (kasutaja 21.12.2026: "nupp nähtud/lahendatud; roheline lahendatud, punane pooleli, kollane ootel"): kogu vestluse olek.
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        $in = json_decode((string)file_get_contents('php://input'), true);
+        $id = share_id(is_array($in) ? ($in['id'] ?? '') : '');
+        $state = (string)($in['state'] ?? '');
+        if (!in_array($state, ['waiting', 'active', 'solved'], true)) fail(400, 'Tundmatu olek.');
+        $folder = share_folder($data);
+        $message = read_share($folder . '/' . $id);
+        if ($message === null) fail(404, 'Sõnumit ei ole.');
+        if (!share_visible($message, $user)) fail(403, 'See sõnum ei ole sulle.');
+        $thread = (string)($message['thread'] ?? $id);
+        $changed = 0;
+        foreach (share_messages($folder) as $item) {
+            if ((string)($item['thread'] ?? $item['id']) !== $thread || !share_visible($item, $user)) continue;
+            $item['state'] = $state;
+            $item['state_by'] = (string)($user['name'] ?? $user['email']);
+            $item['state_time'] = time();
+            write_json($folder . '/' . share_id($item['id']) . '/message.json', $item);
+            $changed++;
+        }
+        reply(200, ['ok' => true, 'state' => $state, 'changed' => $changed]);
 
     case 'share_archive':
         // 1.13.59 (kasutaja 21.12.2026: "saan arhiveerida, siis kaob eest, aga jääb kuskile mällu"): kasutaja kaupa, teisel jääb nagu oli.

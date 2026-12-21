@@ -106,6 +106,7 @@ Partial Friend Class BendCheckForm
     ' Tühi detail ilma küsimuseta (Puhasta ja jagatud painutus ilma joonisega).
     Private Sub ResetDetail()
         openedFiles = Array.Empty(Of String)()
+        flatCanvas.ClearDrawingMarks()
         shareContext = Nothing
         UpdateShareButton()
         CloseStep()

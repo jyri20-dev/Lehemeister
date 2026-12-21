@@ -1313,3 +1313,13 @@ iga minuti järel;every minute;каждую минуту;
 iga 5 minuti järel;every 5 minutes;каждые 5 минут;
 iga 15 minuti järel;every 15 minutes;каждые 15 минут;
 Kontrolli postkasti kohe (sagedus: nime menüü → Postkasti kontroll);Check the inbox now (frequency: name menu → Inbox check);Проверить входящие сейчас (частота: меню имени → Проверка входящих);
+# 1.13.64: märkimine laotusel, Shift sirge mõõt, vestluse olek.
+Märgi;Mark;Отметить;
+Märgi koht laotusel (ring ja märkus);Mark a spot on the flat pattern (circle and note);Отметить место на развёртке (круг и примечание);
+Märkimine: lohista ümber koha (ring) ja kirjuta märkus; paremklõps märgil kustutab.;Marking: drag around the spot (circle) and write a note; right-click a mark to delete it.;Отметка: обведите место (круг) и напишите примечание; правый щелчок по отметке удаляет её.;
+Märkus selle koha kohta (nt "3 ava venivad välja"; võib jätta tühjaks):;Note about this spot (e.g. "3 holes stretch"; may be left empty):;Примечание к этому месту (напр. «3 отверстия вытягиваются»; можно оставить пустым):;
+Klõpsa teine punkt (Shift = sirge joon, paremklõps kustutab mõõdud).;Click the second point (Shift = straight line, right-click clears the measurements).;Щёлкните вторую точку (Shift — прямая линия, правый щелчок удаляет размеры).;
+Ootel;Waiting;Ожидает;
+Pooleli;In progress;В работе;
+Lahendatud;Solved;Решено;
+Olekut ei saanud muuta:;Could not change the status:;Не удалось изменить статус:;algus

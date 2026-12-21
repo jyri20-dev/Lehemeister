@@ -37,6 +37,14 @@ Partial Friend Class BendCheckForm
         Dim job = CaptureShareJob()
         ' 1.13.61: vastuses eeltäidetud "Mis muutus" (saadud seadistus → praegune) ja detaili pilt.
         Dim changes = If(shareContext Is Nothing, Nothing, NasShare.DescribeJobChanges(shareContext.Job, job))
+        ' 1.13.64: laotusele märgitud kohad (ring + märkus) tekstina; pildil on need punaselt.
+        If flatCanvas.DrawingMarks.Count > 0 Then
+            If changes Is Nothing Then changes = New List(Of String)
+            For i = 0 To flatCanvas.DrawingMarks.Count - 1
+                Dim mark = flatCanvas.DrawingMarks(i)
+                changes.Add("Märge " & (i + 1).ToString() & " laotusel" & If(mark.Note = "", " (vt pilt)", ": " & mark.Note))
+            Next
+        End If
         Using dialog As New ShareSendForm(nameBox.Text.Trim(), job, files, shareContext, reuse, CaptureSharePreview(), changes)
             If dialog.ShowDialog(Me) = DialogResult.OK Then
                 stepLabel.Text &= Environment.NewLine & "Saadetud NAS-i kaudu: " & dialog.SentTo
@@ -85,6 +93,11 @@ Partial Friend Class BendCheckForm
             {"files", New JsonArray(openedFiles.Select(Function(f) CType(JsonValue.Create(Path.GetFileName(f)), JsonNode)).ToArray())},
             {"summary", If(lastStatus?.ToString(), "")},
             {"verdict", summaryVerdict.Text}, {"reason", summaryReason.Text}, {"tools", summaryTools.Text}, {"flat", summaryFlat.Text}}
+        Dim marks As New JsonArray()
+        For Each mark In flatCanvas.DrawingMarks
+            marks.Add(New JsonObject From {{"x1", mark.X1}, {"y1", mark.Y1}, {"x2", mark.X2}, {"y2", mark.Y2}, {"note", mark.Note}})
+        Next
+        job("marks") = marks
         Dim t = Thickness()
         If Double.IsFinite(t) AndAlso t > 0 Then job("thickness") = t
         Dim rows As New JsonArray()
@@ -118,6 +131,13 @@ Partial Friend Class BendCheckForm
         shareContext = message
         UpdateShareButton()
         RecalculateNow()
+        ' 1.13.64: saatja märgid laotusel (ring + märkus).
+        Dim marks = TryCast(message.Job?("marks"), JsonArray)
+        If marks IsNot Nothing Then
+            flatCanvas.SetDrawingMarks(marks.OfType(Of JsonNode)().Select(Function(m) New BendFlatCanvas.FlatMark With {
+                .X1 = JobNumber(m, "x1"), .Y1 = JobNumber(m, "y1"), .X2 = JobNumber(m, "x2"), .Y2 = JobNumber(m, "y2"), .Note = JobText(m, "note")}).
+                Where(Function(m) Double.IsFinite(m.X1) AndAlso Double.IsFinite(m.Y2)).ToList())
+        End If
         Dim lines As New List(Of String) From {
             If(message.Mine, "Sinu saadetud", "Saatis " & message.Sender) & " · " & message.Sent.ToString("dd.MM.yyyy HH:mm", CultureInfo.CurrentCulture) & " · " & message.Title}
         If message.Question <> "" Then lines.Add(message.Question)

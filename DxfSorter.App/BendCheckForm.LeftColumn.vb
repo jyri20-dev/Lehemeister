@@ -14,6 +14,8 @@ Partial Friend Class BendCheckForm
     Private leftColumn As Control
     ' Veeru laiuse muutus vaikimisi laiusest (pikslites); lohistamisala rida (arrangeInputRow) arvestab seda.
     Private leftDelta As Integer
+    ' Kaardi sisu laius (pikslites) lohistamisala rea jaoks; 0 = algne (406).
+    Private leftContent As Integer
     Private arrangeInputRow As Action
     Private leftDefault As Integer
     Private leftCaptured As Boolean
@@ -44,7 +46,7 @@ Partial Friend Class BendCheckForm
     Private Sub InitLeftColumn()
         If IsDisposed OrElse leftColumn Is Nothing Then Return
         Try
-            mainSplit.Panel1MinSize = LogicalToDeviceUnits(300)
+            mainSplit.Panel1MinSize = LogicalToDeviceUnits(330)
             mainSplit.Panel2MinSize = LogicalToDeviceUnits(420)
             ' Vaikimisi laius = endine vasaku veeru laius (462); sisu algsed mõõdud võetakse selle juures.
             leftDefault = Math.Min(LogicalToDeviceUnits(462), Math.Max(mainSplit.Panel1MinSize, mainSplit.Width - mainSplit.Panel2MinSize - mainSplit.SplitterWidth))
@@ -63,7 +65,10 @@ Partial Friend Class BendCheckForm
         End Try
     End Sub
 
-    ' Algsed mõõdud vaikimisi laiusel: kaardid, laiad sisendid ja tabelid, mitmerealiste tekstide ja paneelide piirlaius.
+    ' Rida = Row(): silt (fikseeritud laius) + sisend. Kitsas veerus läheb sisend sildi alla ja on kogu laiuses (1.13.63).
+    Private ReadOnly leftRows As New List(Of (Row As FlowLayoutPanel, Caption As Label, Input As Control, CaptionWidth As Integer))
+
+    ' Algsed mõõdud vaikimisi laiusel: kaardid, read, laiad sisendid ja tabelid, mitmerealiste tekstide ja paneelide piirlaius.
     Private Sub CaptureLeftColumn()
         If leftCaptured Then Return
         leftCaptured = True
@@ -71,6 +76,13 @@ Partial Friend Class BendCheckForm
             If Not Equals(column.Tag, "card") Then Continue For
             leftCardWidths(column) = column.MinimumSize.Width
             For Each child In Descendants(column)
+                Dim row = TryCast(child, FlowLayoutPanel)
+                If row IsNot Nothing AndAlso row.Controls.Count = 2 AndAlso TypeOf row.Controls(0) Is Label AndAlso
+                    row.Controls(0).MinimumSize.Width > 0 AndAlso row.Controls(0).MaximumSize.Width = row.Controls(0).MinimumSize.Width Then
+                    leftRows.Add((row, DirectCast(row.Controls(0), Label), row.Controls(1), row.Controls(0).MinimumSize.Width))
+                    Continue For
+                End If
+                If leftRows.Any(Function(r) r.Input Is child) Then Continue For
                 If (TypeOf child Is ComboBox OrElse TypeOf child Is NumericUpDown OrElse (TypeOf child Is TextBox AndAlso Not DirectCast(child, TextBox).Multiline) OrElse
                     TypeOf child Is DataGridView) AndAlso child.Width >= LogicalToDeviceUnits(200) AndAlso Not TypeOf child.Parent Is TableLayoutPanel Then
                     leftWidths(child) = child.Width
@@ -78,6 +90,11 @@ Partial Friend Class BendCheckForm
                     leftMaxWidths(child) = child.MaximumSize.Width
                 End If
             Next
+        Next
+        ' Painete tabeli veerud ei lähe kitsas veerus loetamatuks ("N.", "Suu…"): väikseim laius päise järgi.
+        For Each gridColumn As DataGridViewColumn In flangeGrid.Columns
+            Dim header = TextRenderer.MeasureText(gridColumn.HeaderText, flangeGrid.ColumnHeadersDefaultCellStyle.Font).Width + LogicalToDeviceUnits(14)
+            gridColumn.MinimumWidth = Math.Max(gridColumn.MinimumWidth, Math.Min(header, LogicalToDeviceUnits(80)))
         Next
     End Sub
 
@@ -90,28 +107,63 @@ Partial Friend Class BendCheckForm
         Next
     End Function
 
-    ''' <summary>Veeru sisu laiuse järgi: kõik kogutud mõõdud muutuvad sama palju kui veerg (kitsamaks kuni 60 % algsest).</summary>
+    ''' <summary>
+    ''' Veeru sisu laiuse järgi (1.13.63, kasutaja: "ujub laiali, võiks ilusamalt paigutuda"): kaardid täpselt veeru laiused (kerimisriba
+    ''' ruum jäetakse alati), sisendid, tabelid ja tekstid sama laiad kui kaardi sisu; kui sildi kõrvale jääks sisendile alla 170 px,
+    ''' läheb sisend sildi alla kogu laiuses.
+    ''' </summary>
     Private Sub FitLeftColumn()
         If Not leftCaptured OrElse leftDefault <= 0 Then Return
-        Dim delta = mainSplit.SplitterDistance - leftDefault
-        If delta = leftDelta Then Return
-        leftDelta = delta
+        Dim cardOuter = mainSplit.Panel1.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - LogicalToDeviceUnits(4)
+        If cardOuter <= 0 Then Return
+        leftDelta = mainSplit.SplitterDistance - leftDefault
         leftColumn.SuspendLayout()
         Try
+            Dim content = cardOuter
             For Each pair In leftCardWidths
-                pair.Key.MinimumSize = New Size(Math.Max(CInt(pair.Value * 0.6), pair.Value + delta), 0)
+                Dim column = pair.Key
+                column.MinimumSize = New Size(cardOuter, 0)
+                column.MaximumSize = New Size(cardOuter, 0)
+                content = cardOuter - column.Padding.Horizontal - LogicalToDeviceUnits(2)
+            Next
+            leftContent = content
+            Dim inputMin = LogicalToDeviceUnits(170)
+            For Each item In leftRows
+                Dim captionRoom = item.CaptionWidth + item.Caption.Margin.Horizontal
+                Dim besideWidth = content - captionRoom - item.Input.Margin.Horizontal - item.Row.Padding.Horizontal
+                Dim stacked = besideWidth < inputMin
+                item.Row.WrapContents = stacked
+                ' Piirlaius, et AutoSize-rida murduks (muidu kasvaks rida laiemaks).
+                item.Row.MaximumSize = If(stacked, New Size(content, 0), Size.Empty)
+                If stacked Then
+                    ' Silt üle kogu rea: sisend murdub järgmisele reale.
+                    item.Caption.MinimumSize = New Size(content - item.Caption.Margin.Horizontal, 0)
+                    item.Caption.MaximumSize = New Size(content - item.Caption.Margin.Horizontal, 0)
+                    If IsWideInput(item.Input) Then item.Input.Width = content - item.Input.Margin.Horizontal
+                Else
+                    item.Caption.MinimumSize = New Size(item.CaptionWidth, 0)
+                    item.Caption.MaximumSize = New Size(item.CaptionWidth, 0)
+                    If IsWideInput(item.Input) Then item.Input.Width = besideWidth
+                End If
             Next
             For Each pair In leftWidths
-                pair.Key.Width = Math.Max(CInt(pair.Value * 0.6), pair.Value + delta)
+                pair.Key.Width = Math.Min(content - pair.Key.Margin.Horizontal, Math.Max(CInt(pair.Value * 0.6), pair.Value + leftDelta))
             Next
+            flangeGrid.Width = content - flangeGrid.Margin.Horizontal
             For Each pair In leftMaxWidths
-                pair.Key.MaximumSize = New Size(Math.Max(CInt(pair.Value * 0.6), pair.Value + delta), pair.Key.MaximumSize.Height)
+                pair.Key.MaximumSize = New Size(content - pair.Key.Margin.Horizontal, pair.Key.MaximumSize.Height)
             Next
             arrangeInputRow?.Invoke()
         Finally
             leftColumn.ResumeLayout(True)
         End Try
     End Sub
+
+    ''' <summary>Laiaks venitatav sisend (valikukast, tekstiväli, numbriväli); kitsad (nt siseraadius koos välisraadiusega) jäävad.</summary>
+    Private Function IsWideInput(control As Control) As Boolean
+        Return (TypeOf control Is ComboBox OrElse TypeOf control Is NumericUpDown OrElse (TypeOf control Is TextBox AndAlso Not DirectCast(control, TextBox).Multiline)) AndAlso
+            control IsNot radiusField
+    End Function
 
     Private Function LoadLeftWidth() As Integer
         Try

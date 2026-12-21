@@ -468,6 +468,7 @@ Friend Class BendFlatCanvas
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw, True)
         BackColor = Color.White
         Controls.Add(measureBox)
+        SetUpMarking()
         AddHandler measureBox.CheckedChanged,
             Sub()
                 hasPending = False
@@ -481,7 +482,132 @@ Friend Class BendFlatCanvas
     Protected Overrides Sub OnLayout(levent As LayoutEventArgs)
         MyBase.OnLayout(levent)
         measureBox.Location = New Point(Math.Max(0, ClientSize.Width - measureBox.Width - 8), 3)
+        markBox.Location = New Point(Math.Max(0, measureBox.Left - markBox.Width - 6), 3)
     End Sub
+    ' ---- 1.13.64 (kasutaja 21.12.2026: "vastates võiks üleval olla tööriist märgi: saaksin teavitada, et need 3 ava venivad välja") ----
+    ' Nupp "Märgi" (Mõõda kõrval): hiirega lohistades punane ring/ovaal ümber koha, siis küsitakse märkust (võib jätta tühjaks).
+    ' Klõps ilma lohistamata = väike ring. Paremklõps märgil kustutab selle. Märgid jäävad laotusele (ka siis, kui nupp on väljas),
+    ' lähevad jagamisel pildiga ja seadistusega kaasa ning saaja näeb neid Painutuses. Uus joonis ja Puhasta kustutavad märgid.
+    Friend Class FlatMark
+        Public Property X1 As Double
+        Public Property Y1 As Double
+        Public Property X2 As Double
+        Public Property Y2 As Double
+        Public Property Note As String = ""
+    End Class
+
+    Private ReadOnly markBox As New CheckBox With {.Text = "Märgi", .Appearance = Appearance.Button, .AutoSize = True,
+        .AccessibleName = "Märgi koht laotusel (ring ja märkus)"}
+    Private ReadOnly markList As New List(Of FlatMark)
+    Private markDragging As Boolean
+    Private markX0, markY0, markX1, markY1 As Double
+
+    Friend ReadOnly Property DrawingMarks As IReadOnlyList(Of FlatMark)
+        Get
+            Return markList
+        End Get
+    End Property
+
+    Friend Sub SetDrawingMarks(items As IEnumerable(Of FlatMark))
+        markList.Clear()
+        If items IsNot Nothing Then markList.AddRange(items)
+        Invalidate()
+    End Sub
+
+    Friend Sub ClearDrawingMarks()
+        If markList.Count = 0 AndAlso Not markBox.Checked Then Return
+        markList.Clear()
+        markBox.Checked = False
+        Invalidate()
+    End Sub
+
+    Private Sub SetUpMarking()
+        Controls.Add(markBox)
+        AddHandler markBox.CheckedChanged,
+            Sub()
+                If markBox.Checked AndAlso measureBox.Checked Then measureBox.Checked = False
+                markDragging = False
+                Cursor = If(markBox.Checked, Cursors.Cross, If(measureBox.Checked, Cursors.Cross, Cursors.Default))
+                Invalidate()
+            End Sub
+        AddHandler measureBox.CheckedChanged, Sub() If measureBox.Checked AndAlso markBox.Checked Then markBox.Checked = False
+    End Sub
+
+    Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
+        MyBase.OnMouseDown(e)
+        If Not markBox.Checked OrElse e.Button <> MouseButtons.Left Then Return
+        Dim p = Unproject(e.Location)
+        If Double.IsNaN(p.X) Then Return
+        markDragging = True
+        markX0 = p.X : markY0 = p.Y : markX1 = p.X : markY1 = p.Y
+        Capture = True
+    End Sub
+
+    Protected Overrides Sub OnMouseUp(e As MouseEventArgs)
+        MyBase.OnMouseUp(e)
+        If Not markBox.Checked Then Return
+        If e.Button = MouseButtons.Right Then
+            ' Paremklõps märgil kustutab selle.
+            Dim p = Unproject(e.Location)
+            Dim hit = markList.LastOrDefault(Function(m) p.X >= Math.Min(m.X1, m.X2) AndAlso p.X <= Math.Max(m.X1, m.X2) AndAlso
+                                                           p.Y >= Math.Min(m.Y1, m.Y2) AndAlso p.Y <= Math.Max(m.Y1, m.Y2))
+            If hit IsNot Nothing Then
+                markList.Remove(hit)
+                Invalidate()
+            End If
+            Return
+        End If
+        If Not markDragging OrElse e.Button <> MouseButtons.Left Then Return
+        markDragging = False
+        Capture = False
+        Dim scale = FlatView().Scale
+        If scale <= 0 Then Return
+        ' Klõps ilma lohistamata: väike ring (12 px raadiusega) klõpsu ümber.
+        If Math.Abs(markX1 - markX0) * scale < 6 AndAlso Math.Abs(markY1 - markY0) * scale < 6 Then
+            Dim r = 12 * DeviceDpi / 96.0 / scale
+            markX0 -= r : markY0 -= r : markX1 = markX0 + 2 * r : markY1 = markY0 + 2 * r
+        End If
+        Invalidate()
+        Dim note = UiMessage.AskText("Märkus selle koha kohta (nt ""3 ava venivad välja""; võib jätta tühjaks):", "Märgi", "")
+        markList.Add(New FlatMark With {.X1 = Math.Min(markX0, markX1), .Y1 = Math.Min(markY0, markY1),
+                                            .X2 = Math.Max(markX0, markX1), .Y2 = Math.Max(markY0, markY1), .Note = If(note, "").Trim()})
+        Invalidate()
+    End Sub
+
+    ''' <summary>Shift all hoides mõõdujoon sirgelt: rõhtsalt või püstiselt (kumb suund on suurem).</summary>
+    Private Function Straighten(x As Double, y As Double) As (X As Double, Y As Double)
+        If Not hasPending OrElse (ModifierKeys And Keys.Shift) <> Keys.Shift Then Return (x, y)
+        If Math.Abs(x - pendingX) >= Math.Abs(y - pendingY) Then Return (x, pendingY)
+        Return (pendingX, y)
+    End Function
+
+    Private Sub PaintMarks(g As Graphics, project As Func(Of Double, Double, PointF))
+        If markList.Count = 0 AndAlso Not markDragging AndAlso Not markBox.Checked Then Return
+        Using pen As New Pen(measureColor, 2.5F), back As New SolidBrush(Color.FromArgb(235, 255, 244, 244))
+            For i = 0 To markList.Count - 1
+                Dim m = drawingMarks(i)
+                Dim a = project(m.X1, m.Y2), b = project(m.X2, m.Y1)
+                Dim box = RectangleF.FromLTRB(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y))
+                g.DrawEllipse(pen, box)
+                Dim label = (i + 1).ToString() & If(m.Note = "", "", " · " & m.Note)
+                Dim size = TextRenderer.MeasureText(g, label, Font)
+                Dim at As New Rectangle(CInt(Math.Min(box.Right + 4, ClientSize.Width - size.Width - 2)), CInt(Math.Max(Font.Height + 8, box.Top - size.Height)), size.Width, size.Height)
+                g.FillRectangle(back, at)
+                TextRenderer.DrawText(g, label, Font, at, measureColor)
+            Next
+            If markDragging Then
+                Using dashed As New Pen(measureColor, 1.5F) With {.DashStyle = DashStyle.Dash}
+                    Dim a = project(markX0, markY0), b = project(markX1, markY1)
+                    g.DrawEllipse(dashed, RectangleF.FromLTRB(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y)))
+                End Using
+            End If
+            If markBox.Checked Then
+                TextRenderer.DrawText(g, DxfSorter.UiText.Translate("Märkimine: lohista ümber koha (ring) ja kirjuta märkus; paremklõps märgil kustutab."), Font,
+                                      New Rectangle(16, Font.Height + 10, Math.Max(1, ClientSize.Width - 32), Font.Height + 4), measureColor, TextFormatFlags.EndEllipsis)
+            End If
+        End Using
+    End Sub
+
 
     Public Sub Display(result As FlatResult, partWidthMm As Double)
         shownResult = result
@@ -760,6 +886,7 @@ Friend Class BendFlatCanvas
 
     Protected Overrides Sub OnMouseClick(e As MouseEventArgs)
         MyBase.OnMouseClick(e)
+        If markBox.Checked Then Return
         If measureBox.Checked Then
             If e.Button = MouseButtons.Right Then
                 measures.Clear()
@@ -773,7 +900,8 @@ Friend Class BendFlatCanvas
             If Not hasPending Then
                 pendingX = point.X : pendingY = point.Y : hasPending = True
             Else
-                measures.Add((pendingX, pendingY, point.X, point.Y))
+                Dim straight = Straighten(point.X, point.Y)
+                measures.Add((pendingX, pendingY, straight.X, straight.Y))
                 hasPending = False
             End If
             Invalidate()
@@ -786,10 +914,19 @@ Friend Class BendFlatCanvas
 
     Protected Overrides Sub OnMouseMove(e As MouseEventArgs)
         MyBase.OnMouseMove(e)
+        If markDragging Then
+            Dim p = Unproject(e.Location)
+            If Not Double.IsNaN(p.X) Then
+                markX1 = p.X : markY1 = p.Y
+                Invalidate()
+            End If
+            Return
+        End If
         If Not measureBox.Checked Then Return
         Dim point = SnapPoint(e.Location)
         hasHover = Not Double.IsNaN(point.X)
-        hoverX = point.X : hoverY = point.Y : hoverSnapped = point.Snapped
+        Dim straight = Straighten(point.X, point.Y)
+        hoverX = straight.X : hoverY = straight.Y : hoverSnapped = point.Snapped
         Invalidate()
     End Sub
 
@@ -809,7 +946,7 @@ Friend Class BendFlatCanvas
         If project Is Nothing Then Return
         Dim caption = If(HasPattern, patternCaption & " · " & shownPattern.Width.ToString("0.##") & " × " & shownPattern.Height.ToString("0.##"),
                          "Lahtilaotus · " & If(shownResult?.FlatLength, 0).ToString("0.##") & " × " & stripWidthMm.ToString("0.##")) & " mm"
-        TextRenderer.DrawText(g, caption, Font, New Rectangle(16, 5, Math.Max(1, ClientSize.Width - 32 - measureBox.Width - 8), Font.Height + 8),
+        TextRenderer.DrawText(g, caption, Font, New Rectangle(16, 5, Math.Max(1, markBox.Left - 24), Font.Height + 8),
                               Color.FromArgb(32, 54, 80), TextFormatFlags.EndEllipsis Or TextFormatFlags.VerticalCenter)
         Using outline As New Pen(Color.FromArgb(46, 63, 83), 1.5F),
               upPen As New Pen(Color.Firebrick, 1.7F), downPen As New Pen(Color.RoyalBlue, 1.7F) With {.DashStyle = DashStyle.Dash},
@@ -854,6 +991,7 @@ Friend Class BendFlatCanvas
         End Using
         PaintChain(g, project)
         PaintMeasures(g, project)
+        PaintMarks(g, project)
     End Sub
 
     ' Mõõtahel: abijooned laotuse servast, mõõtjoon kaldkriipsudega, mõõt keskel; kitsas vahe läheb teisele reale.
@@ -930,7 +1068,7 @@ Friend Class BendFlatCanvas
                 Dim h = project(hoverX, hoverY)
                 g.DrawEllipse(If(hoverSnapped, pen, thin), h.X - 5, h.Y - 5, 10, 10)
             End If
-            Dim hint = If(hasPending, "Klõpsa teine punkt (paremklõps kustutab mõõdud).",
+            Dim hint = If(hasPending, "Klõpsa teine punkt (Shift = sirge joon, paremklõps kustutab mõõdud).",
                           If(measures.Count = 0, "Mõõtmine: klõpsa esimene punkt (tipp, serv, paindejoon või selle keskkoht).", "Klõpsa uus punkt või paremklõps kustutab mõõdud."))
             TextRenderer.DrawText(g, DxfSorter.UiText.Translate(hint), Font, New Rectangle(16, Font.Height + 10, Math.Max(1, ClientSize.Width - 32), Font.Height + 4), measureColor, TextFormatFlags.EndEllipsis)
         End Using

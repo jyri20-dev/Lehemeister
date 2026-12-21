@@ -399,7 +399,7 @@ Public Class MainForm
                                     End Sub
         AddHandler open.Click, AddressOf LoadDrawing
         AddHandler browse.Click, Sub()
-                                     Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust, kuhu luua paksuse järgi alamkaustad", .UseDescriptionForTitle = True}
+                                     Using dialog As New FolderBrowserDialog With {.Description = UiMessage.Title("Vali kaust, kuhu luua paksuse järgi alamkaustad"), .UseDescriptionForTitle = True}
                                          If dialog.ShowDialog() = DialogResult.OK Then destination.Text = dialog.SelectedPath
                                      End Using
                                  End Sub
@@ -808,7 +808,7 @@ Public Class MainForm
                 filename = droppedFile
                 droppedFile = Nothing
             Else
-                Using dialog As New OpenFileDialog With {.Filter = OpenFilter, .CheckFileExists = True}
+                Using dialog As New OpenFileDialog With {.Filter = UiMessage.Filter(OpenFilter), .CheckFileExists = True}
                     If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                     filename = dialog.FileName
                 End Using

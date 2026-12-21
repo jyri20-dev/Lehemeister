@@ -23,7 +23,7 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Function AskDxfTarget(suggestedName As String, Optional withPress As Boolean = False) As String
-        Using dialog As New SaveFileDialog With {.Title = "Salvesta nimega", .Filter = "DXF-joonis (*.dxf)|*.dxf",
+        Using dialog As New SaveFileDialog With {.Title = UiMessage.Title("Salvesta nimega"), .Filter = UiMessage.Filter("DXF-joonis (*.dxf)|*.dxf"),
                 .DefaultExt = "dxf", .AddExtension = True, .OverwritePrompt = Not withPress AndAlso Not OutputNaming.KeepOriginalName, .FileName = suggestedName}
             dialog.InitialDirectory = ExportDialogFolder()
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return Nothing

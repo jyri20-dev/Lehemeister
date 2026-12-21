@@ -6,6 +6,8 @@ Imports System.Text
 ' (Localization/tolked.csv: eesti;inglise;vene;liik). Puuduv tõlge jääb eesti keelde. Eesti keeles ei muudeta midagi.
 ' 1.13.48: mitmerealine tekst tõlgitakse rida-realt (teateaknad, kohtspikrid). Liik "osa" asendab tekstiosa keset lauset
 ' (nt arvu järel " detaili tuvastus jäi segaseks"), liik "algus" kasutab pikimat sobivat algust. Semikoolon teksti sees: \;
+' 1.13.49: "osa" sobib ainult sõna piiril (võti kärbitakse, ümbritsevad tühikud jäävad tekstist), pikemad osad enne lühemaid;
+' täpsed vasted sõnastikust (kiire ka pikkade logide ja aruannete korral).
 Public NotInheritable Class UiText
     Private Sub New()
     End Sub
@@ -16,6 +18,9 @@ Public NotInheritable Class UiText
 
     Private Shared current As String = "et"
     Private Shared ReadOnly table As New Lazy(Of List(Of (Et As String, En As String, Ru As String, Prefix As Boolean, Part As Boolean)))(AddressOf Load)
+    Private Shared ReadOnly exact As New Lazy(Of Dictionary(Of String, (Et As String, En As String, Ru As String, Prefix As Boolean, Part As Boolean)))(AddressOf IndexExact)
+    Private Shared ReadOnly parts As New Lazy(Of List(Of (Et As String, En As String, Ru As String, Prefix As Boolean, Part As Boolean)))(
+        Function() table.Value.Where(Function(row) row.Part).OrderByDescending(Function(row) row.Et.Length).ToList())
 
     ''' <summary>Valitud keel: "et", "en" või "ru". Tundmatu kood = eesti.</summary>
     Public Shared Property Language As String
@@ -50,9 +55,8 @@ Public NotInheritable Class UiText
         If core = "" Then Return text
         Dim lead = text.Substring(0, text.Length - text.TrimStart().Length)
         Dim tail = text.Substring(text.TrimEnd().Length)
-        For Each row In table.Value
-            If Not row.Prefix AndAlso Not row.Part AndAlso String.Equals(row.Et, core, StringComparison.Ordinal) Then Return lead & Pick(row) & tail
-        Next
+        Dim found As (Et As String, En As String, Ru As String, Prefix As Boolean, Part As Boolean) = Nothing
+        If exact.Value.TryGetValue(core, found) Then Return lead & Pick(found) & tail
         Dim result = core
         Dim best = -1
         Dim bestRow As (Et As String, En As String, Ru As String, Prefix As Boolean, Part As Boolean) = Nothing
@@ -68,10 +72,42 @@ Public NotInheritable Class UiText
             bestRow = row
         Next
         If best > 0 Then result = Pick(bestRow) & core.Substring(best)
-        For Each row In table.Value
-            If row.Part AndAlso result.Contains(row.Et) Then result = result.Replace(row.Et, Pick(row))
+        For Each row In parts.Value
+            If result.Contains(row.Et) Then result = ReplacePart(result, row.Et, Pick(row))
         Next
         Return If(result = core, text, lead & result & tail)
+    End Function
+
+    ''' <summary>Asendab tekstiosa ainult sõna piiril ("kogus" jah, "koguse" ei).</summary>
+    Private Shared Function ReplacePart(text As String, key As String, value As String) As String
+        Dim builder As New StringBuilder()
+        Dim start = 0
+        Dim index = text.IndexOf(key, StringComparison.Ordinal)
+        While index >= 0
+            Dim before = If(index > 0, text(index - 1), " "c)
+            Dim afterIndex = index + key.Length
+            Dim after = If(afterIndex < text.Length, text(afterIndex), " "c)
+            Dim cutBefore = Char.IsLetterOrDigit(key(0)) AndAlso Char.IsLetter(before)
+            Dim cutAfter = Char.IsLetterOrDigit(key(key.Length - 1)) AndAlso Char.IsLetter(after)
+            If cutBefore OrElse cutAfter Then
+                index = text.IndexOf(key, index + 1, StringComparison.Ordinal)
+                Continue While
+            End If
+            builder.Append(text, start, index - start).Append(value)
+            start = afterIndex
+            index = text.IndexOf(key, start, StringComparison.Ordinal)
+        End While
+        If start = 0 Then Return text
+        builder.Append(text, start, text.Length - start)
+        Return builder.ToString()
+    End Function
+
+    Private Shared Function IndexExact() As Dictionary(Of String, (Et As String, En As String, Ru As String, Prefix As Boolean, Part As Boolean))
+        Dim result As New Dictionary(Of String, (Et As String, En As String, Ru As String, Prefix As Boolean, Part As Boolean))(StringComparer.Ordinal)
+        For Each row In table.Value
+            If Not row.Prefix AndAlso Not row.Part AndAlso Not result.ContainsKey(row.Et) Then result(row.Et) = row
+        Next
+        Return result
     End Function
 
     ''' <summary>Valitud keele sõnastik veebilehe jaoks (eesti → tõlge); "algus"-read eraldi.</summary>
@@ -110,8 +146,8 @@ Public NotInheritable Class UiText
                         If f.Count >= 3 AndAlso f(0).Trim() <> "" Then
                             Dim kind = If(f.Count > 3, f(3).Trim(), "")
                             If kind = "osa" Then
-                                ' Tekstiosa tühikud on osa vastest (" detaili." ei sobi sõna sisse).
-                                result.Add((f(0), f(1), f(2), False, True))
+                                ' Tekstiosa sobib sõna piiril; tekstis olevad tühikud jäävad alles.
+                                result.Add((f(0).Trim(), f(1).Trim(), f(2).Trim(), False, True))
                             Else
                                 result.Add((f(0).Trim(), f(1).Trim(), f(2).Trim(), kind = "algus", False))
                             End If

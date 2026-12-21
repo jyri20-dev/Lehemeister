@@ -22,8 +22,8 @@ Partial Friend Class BendCheckForm
 
     Private Sub OpenFlatDrawing()
         Dim fileName As String
-        Using dialog As New OpenFileDialog With {.Title = "Vali pinnalaotuse PDF või DXF/DWG (sama nimega paarilise leiab programm ise)",
-                                                 .Filter = "Joonis (PDF, DXF, DWG)|*.pdf;*.dxf;*.dwg|PDF|*.pdf|DXF/DWG|*.dxf;*.dwg"}
+        Using dialog As New OpenFileDialog With {.Title = UiMessage.Title("Vali pinnalaotuse PDF või DXF/DWG (sama nimega paarilise leiab programm ise)"),
+                                                 .Filter = UiMessage.Filter("Joonis (PDF, DXF, DWG)|*.pdf;*.dxf;*.dwg|PDF|*.pdf|DXF/DWG|*.dxf;*.dwg")}
             If lastFolder IsNot Nothing Then dialog.InitialDirectory = lastFolder
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             fileName = dialog.FileName
@@ -474,7 +474,7 @@ Partial Friend Class BendCheckForm
         Try
             If lastFlatBlank Is Nothing OrElse lastFlatMarks Is Nothing OrElse Not (lastFlatThickness > 0) Then Return
             Dim folder As String
-            Using dialog As New FolderBrowserDialog With {.Description = "Vali kaust 3D mudeli jaoks", .UseDescriptionForTitle = True}
+            Using dialog As New FolderBrowserDialog With {.Description = UiMessage.Title("Vali kaust 3D mudeli jaoks"), .UseDescriptionForTitle = True}
                 dialog.SelectedPath = ExportDialogFolder()
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 folder = dialog.SelectedPath
@@ -894,7 +894,7 @@ Partial Friend Class BendCheckForm
         Dim rawName = If(String.IsNullOrWhiteSpace(nameBox.Text), "detail", nameBox.Text.Trim())
         Dim baseName = String.Join("_", rawName.Split(Path.GetInvalidFileNameChars()))
         Dim target As String = Nothing
-        Using dialog As New SaveFileDialog With {.Title = "Salvesta detail STEP-ina", .Filter = "STEP (*.step)|*.step|STEP (*.stp)|*.stp",
+        Using dialog As New SaveFileDialog With {.Title = UiMessage.Title("Salvesta detail STEP-ina"), .Filter = UiMessage.Filter("STEP (*.step)|*.step|STEP (*.stp)|*.stp"),
                                                  .FileName = baseName & ".step", .OverwritePrompt = True}
             dialog.InitialDirectory = ExportDialogFolder()
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return

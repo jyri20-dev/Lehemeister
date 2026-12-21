@@ -454,7 +454,7 @@ Lisati;Added;Добавлено;algus
 Kinnitan;Confirm;Подтвердить;algus
  detaili ja tõstan need kaustast 'Kontrolli' põhikausta?; parts and move them from the 'Kontrolli' folder to the main folder?; деталей и переместить их из папки 'Kontrolli' в основную папку?;osa
 Plaadi;Plate;Пластина;algus
- kogus peab olema täisarv vähemalt 1.;: the quantity must be a whole number of at least 1.;: количество должно быть целым числом не меньше 1.;osa
+ kogus peab olema täisarv vähemalt 1.;quantity must be a whole number of at least 1.;количество должно быть целым числом не меньше 1.;osa
 Salvestatud;Saved;Сохранено;algus
  plaati kausta ; plates to folder ; пластин в папку ;osa
 Joonisel on;The drawing has;На чертеже;algus
@@ -481,3 +481,696 @@ Vali enne STEP-i lehe paksus;First choose the STEP sheet thickness;Сначал�
  Klõps näitab seda sammu.; Click shows this step.; Щелчок показывает этот шаг.;osa
 NAS-i kasutaja;NAS user;Пользователь NAS;algus
  (administraator); (administrator); (администратор);osa
+# 1.13.49: abitekstid, aknatekstid, olekud, paremklõpsu menüüd, failidialoogid. "osa" sobib sõna piiril.
+3D-vaade ilmub, kui valikud ja mõõdud on korras.;The 3D view appears when the choices and dimensions are valid.;3D-вид появится, когда выбор и размеры будут в порядке.;
+Lõige puudub;No section;Без сечения;
+Lõige X;Section X;Сечение X;
+Lõige Y;Section Y;Сечение Y;
+Lõige Z;Section Z;Сечение Z;
+Mõõtmine: klõpsa detailil esimene punkt.;Measuring: click the first point on the part.;Измерение: щёлкните первую точку на детали.;
+Mõõtmine:;Measuring:;Измерение:;algus
+Klõpsa teine punkt.;Click the second point.;Щёлкните вторую точку.;osa
+Lohista = pööra · ratas = suum · topeltklõps = algvaade;Drag = rotate · wheel = zoom · double-click = home view;Перетаскивание = вращение · колесо = масштаб · двойной щелчок = исходный вид;
+Lohista = pööra · ratas = suum · topeltklõps = algvaade · klõps detailil = mõõt · klõps mõõdul = muuda / lukusta;Drag = rotate · wheel = zoom · double-click = home view · click part = dimension · click dimension = edit / lock;Перетаскивание = вращение · колесо = масштаб · двойной щелчок = исходный вид · щелчок по детали = размер · щелчок по размеру = изменить / закрепить;
+klõps detailil = mõõt · klõps mõõdul = muuda / lukusta;click part = dimension · click dimension = edit / lock;щелчок по детали = размер · щелчок по размеру = изменить / закрепить;osa
+Joonisel on eri siseraadiusi (;The drawing has different inner radii (;На чертеже разные внутренние радиусы (;algus
+mm)\; tööriistad valiti kõige sagedama järgi.;mm)\; tools were chosen by the most common one.;мм)\; инструмент выбран по самому частому.;osa
+mm ei leitud selle materjali, paksuse ja pingiga sobivat tööriistapaari\; tööriistad jäid samaks.;mm no tool pair was found for this material, thickness and press\; the tools were not changed.;мм не найдена пара инструментов для этого материала, толщины и пресса\; инструмент не изменён.;osa
+Tööriistad valiti joonise siseraadiuse;Tools were chosen by the drawing's inner radius;Инструмент выбран по внутреннему радиусу чертежа;algus
+mm järgi:;mm:;мм:;osa
+Paar on;The pair has been;Пара;algus
+pingis mõõdetud: pinnalaotus on teada.;measured on the press: the flat pattern is known.;измерена на прессе: развёртка известна.;osa
+Matriits painutajate reegli järgi (paksusele;Die by the press operators' rule (for thickness;Матрица по правилу гибщиков (для толщины;algus
+Täpselt seda raadiust meie tööriistadega ei saa: see on lähim.;Exactly this radius is not possible with our tools: this is the closest.;Точно такой радиус нашим инструментом не получить: это ближайший.;
+Paari Bystronicu tabelis ei ole: kontrolli proovipaindega.;The pair is not in the Bystronic table: check with a test bend.;Пары нет в таблице Bystronic: проверьте пробным гибом.;
+DXF-is siseraadiust ei ole ja selle materjali ning paksusega sobivat paari ei leitud\; tööriistad jäid samaks.;The DXF has no inner radius and no pair was found for this material and thickness\; the tools were not changed.;В DXF нет внутреннего радиуса, и пара для этого материала и толщины не найдена\; инструмент не изменён.;
+DXF-is siseraadiust ei ole: valiti;The DXF has no inner radius: chosen;В DXF нет внутреннего радиуса: выбрана;algus
+töökoja tavaline paar;the workshop's usual pair;обычная пара цеха;osa
+. Kui joonisel on muu raadius, sisesta see raadiuse lahtrisse.;. If the drawing has another radius, enter it in the radius cell.;. Если на чертеже другой радиус, введите его в ячейку радиуса.;osa
+Paksus joonise järgi:;Thickness from the drawing:;Толщина по чертежу:;algus
+Joonisel on paksus;The drawing has thickness;На чертеже толщина;algus
+mm, aga valitud materjali tabelis seda ei ole: paksus jäi muutmata.;mm, but it is not in the selected material's table: thickness unchanged.;мм, но её нет в таблице выбранного материала: толщина не изменена.;osa
+mm ei mahu sisestusvälja: jäi muutmata.;mm does not fit the input field: unchanged.;мм не помещается в поле ввода: не изменено.;osa
+Joonisel on mitu raadiust (;The drawing has several radii (;На чертеже несколько радиусов (;algus
+): tööriistad on valitud väikseima järgi, teised painded vaata eraldi üle.;): tools are chosen by the smallest\; check the other bends separately.;): инструмент выбран по наименьшему, остальные гибы проверьте отдельно.;osa
+Lõikekontuur jooniselt ·;Cutting contour from the drawing ·;Контур резки с чертежа ·;algus
+Joonise laotusmõõt ja mõõdetud kontuur langevad kokku (vahe;The drawing's flat dimension and the measured contour match (difference;Размер развёртки на чертеже и измеренный контур совпадают (разница;algus
+NB! Joonisel on laotus;Note! The drawing's flat pattern is;Внимание! На чертеже развёртка;algus
+mm, kontuurist mõõdetud;mm, measured from the contour;мм, по контуру измерено;osa
+mm). Kontrolli, kas DXF on sama detaili laotus.;mm). Check that the DXF is the flat pattern of the same part.;мм). Проверьте, что DXF — развёртка той же детали.;osa
+Paindejooni failis ei ole: sisesta ääremõõdud ja nurgad tabelisse, siis arvutab programm mahaarvamised.;The file has no bend lines: enter flange dimensions and angles in the table, then the program calculates the deductions.;В файле нет линий гиба: введите размеры полок и углы в таблицу, тогда программа рассчитает вычеты.;algus
+Lõike-DXF-i saad salvestada kohe nupuga all.;You can save the cutting DXF right away with the button below.;DXF для резки можно сохранить сразу кнопкой внизу.;
+Vali BySofti andmebaasi peakaust;Choose the BySoft database main folder;Выберите главную папку базы данных BySoft;
+Vali, kuhu luua Xpert 320 ekspordikaust;Choose where to create the Xpert 320 export folder;Выберите, где создать папку экспорта Xpert 320;
+seadistust. Üle;setups. Over;настроек. Сверх;algus
+vahele jäi;skipped;пропущено;osa
+rida (materjal puudub või vigane rida);rows (material missing or invalid row);строк (нет материала или ошибочная строка);osa
+Vahe = mõõdetud − tabel (mm painde kohta). Tabel = sama seadistus ilma kinnitusteta.;Difference = measured − table (mm per bend). Table = same setup without confirmations.;Разница = измерено − таблица (мм на гиб). Таблица = та же настройка без подтверждений.;osa
+Pink;Press;Пресс;
+Üle piiri;Over the limit;Сверх предела;
+Mõõdetud;Measured;Измерено;
+Vali pinnalaotuse PDF või DXF/DWG (sama nimega paarilise leiab programm ise);Choose the flat pattern PDF or DXF/DWG (the program finds the file with the same name itself);Выберите PDF или DXF/DWG развёртки (парный файл с тем же именем программа найдёт сама);
+üles;up;вверх;
+Selle DXF/DWG-i kõrval ei ole sama nimega PDF-i ja joonisel endal ei leitud paindemärkeid (DOWN/UP 89° R 12) koos lahtilaotuse vaatega. Pane PDF samasse kausta sama nimega.;There is no PDF with the same name next to this DXF/DWG, and no bend notes (DOWN/UP 89° R 12) with a flat pattern view were found in the drawing itself. Put the PDF in the same folder with the same name.;Рядом с этим DXF/DWG нет PDF с тем же именем, а на самом чертеже не найдены пометки гибов (DOWN/UP 89° R 12) с видом развёртки. Положите PDF в ту же папку с тем же именем.;
+DXF/DWG-i ei saanud lahtilaotusena lugeda (;The DXF/DWG could not be read as a flat pattern (;DXF/DWG не удалось прочитать как развёртку (;algus
+): kasutan PDF-i mõõte.;): using the PDF dimensions.;): использую размеры из PDF.;osa
+Samas kaustas ei ole sama nimega DXF/DWG-i: lõikekontuur on PDF-i lahtilaotuse vaatest (;There is no DXF/DWG with the same name in the folder: the cutting contour is from the PDF flat pattern view (;В той же папке нет DXF/DWG с тем же именем: контур резки взят из вида развёртки PDF (;algus
+mm). Kontrolli mõõdud joonisega.;mm). Check the dimensions against the drawing.;мм). Сверьте размеры с чертежом.;osa
+PDF-i lahtilaotuse vaatest ei saanud lõikekontuuri (;No cutting contour could be taken from the PDF flat pattern view (;Из вида развёртки PDF не удалось получить контур резки (;algus
+): paindejoone pikkus on PDF-i joone pikkus.;): the bend line length is the length of the PDF line.;): длина линии гиба равна длине линии в PDF.;osa
+PDF-i lahtilaotuse vaates ei olnud kinnist kontuuri: paindejoone pikkus on PDF-i joone pikkus.;The PDF flat pattern view had no closed contour: the bend line length is the length of the PDF line.;В виде развёртки PDF не было замкнутого контура: длина линии гиба равна длине линии в PDF.;
+Samas kaustas ei ole sama nimega DXF/DWG-i: paindejoone pikkus on PDF-i joone pikkus.;There is no DXF/DWG with the same name in the folder: the bend line length is the length of the PDF line.;В той же папке нет DXF/DWG с тем же именем: длина линии гиба равна длине линии в PDF.;
+PDF-i lahtilaotuse vaate kuju ei klapi DXF-i kontuuriga (;The shape of the PDF flat pattern view does not match the DXF contour (;Форма вида развёртки PDF не совпадает с контуром DXF (;algus
+mm): paindejooni DXF-i ei seotud.;mm): bend lines were not linked to the DXF.;мм): линии гиба не привязаны к DXF.;osa
+DXF/DWG-i kontuur ei vasta PDF-i lahtilaotuse vaatele (võib olla joonisleht): kasutan ainult PDF-i. Lõike-DXF-i ja 3D mudelit ei tehta.;The DXF/DWG contour does not match the PDF flat pattern view (it may be a drawing sheet): using only the PDF. No cutting DXF or 3D model is made.;Контур DXF/DWG не соответствует виду развёртки PDF (возможно, это лист чертежа): использую только PDF. DXF для резки и 3D-модель не создаются.;
+mm, aga valitud materjali tabelis seda ei ole.;mm, but it is not in the selected material's table.;мм, но её нет в таблице выбранного материала.;osa
+mm, kontrolli arvutus on paksusega;mm, the check calculation uses thickness;мм, проверочный расчёт выполнен с толщиной;osa
+Vali materjal, paksus, matriits ja tempel, siis ava pinnalaotus uuesti.;Choose material, thickness, die and punch, then open the flat pattern again.;Выберите материал, толщину, матрицу и пуансон, затем снова откройте развёртку.;
+(DXF/DWG-i ei ole);(no DXF/DWG);(нет DXF/DWG);
+pink valimata;no press chosen;пресс не выбран;
+PIIRANG ÜLETATUD;LIMIT EXCEEDED;ПРЕДЕЛ ПРЕВЫШЕН;
+Pingi kontroll läbitud;Press check passed;Проверка пресса пройдена;
+suurim paine ≈;largest bend ≈;наибольший гиб ≈;osa
+Paine;Bend;Гиб;algus
+Märge DOWN/UP ja nurk on loetud failist;The DOWN/UP note and angle were read from the file;Пометка DOWN/UP и угол прочитаны из файла;algus
+, kontrolli need joonisega.;, check them against the drawing.;, сверьте их с чертежом.;osa
+lõikevaatest. Võrdle nurki ja suundi joonisega.;from the section view. Compare the angles and directions with the drawing.;из вида сечения. Сравните углы и направления с чертежом.;osa
+DXF/DWG-i ei saanud lahtilaotusena lugeda:;The DXF/DWG could not be read as a flat pattern:;DXF/DWG не удалось прочитать как развёртку:;algus
+Vali kaust 3D mudeli jaoks;Choose a folder for the 3D model;Выберите папку для 3D-модели;
+detail;part;деталь;
+Fail on juba olemas:;The file already exists:;Файл уже существует:;algus
+STEP-i ei tehtud:;The STEP was not made:;STEP не создан:;algus
+Jõud;Force;Усилие;
+Joonise painded. Nurk on sirgest nagu PDF-i märkes (DOWN 89° = 89, lõikes näha 91°). Muuda nurka, suunda või siseraadiust: 3D, lahtilaotus (PL) ja kontroll arvutatakse uuesti.;Bends of the drawing. The angle is from straight as in the PDF note (DOWN 89° = 89, 91° seen in section). Change the angle, direction or inner radius: 3D, flat pattern (PL) and the check are recalculated.;Гибы чертежа. Угол от прямой, как в пометке PDF (DOWN 89° = 89, в сечении видно 91°). Измените угол, направление или внутренний радиус: 3D, развёртка (PL) и проверка пересчитаются.;
+Simulatsiooni ei saanud teha:;The simulation could not be made:;Не удалось выполнить симуляцию:;algus
+Painutamise järjekord 3D-s\; kokkupõrkeid tööriistade ja pingiga ei kontrollita.;Bending sequence in 3D\; collisions with tools and press are not checked.;Последовательность гибки в 3D\; столкновения с инструментом и прессом не проверяются.;
+Materjal joonise järgi:;Material from the drawing:;Материал по чертежу:;algus
+Materjal valiti joonise järgi:;Material chosen from the drawing:;Материал выбран по чертежу:;algus
+Vali operaatori kinnitatud pinnalaotuste CSV;Choose the CSV of operator-confirmed flat patterns;Выберите CSV подтверждённых оператором развёрток;
+rida kuulub teise seadistuse juurde. Nende lisamiseks vali vastav seadistus ja korda importi.;rows belong to another setup. To add them, choose that setup and repeat the import.;строк относятся к другой настройке. Чтобы их добавить, выберите эту настройку и повторите импорт.;osa
+Kinnita, et jooniste mõõtmised tehti selle pingi ja nende tööriistadega.;Confirm that the drawing measurements were made with this press and these tools.;Подтвердите, что измерения выполнены на этом прессе и этим инструментом.;
+PDF-is roostevaba teras. Kontrolli Seadistusest täpset marki.;Stainless steel in the PDF. Check the exact grade in Setup.;В PDF нержавеющая сталь. Уточните марку в настройке.;
+PDF-ist ei tuvastatud täpset materjalimarki. Kontrolli Seadistuse materjali.;No exact material grade was recognised in the PDF. Check the material in Setup.;Точная марка материала в PDF не распознана. Проверьте материал в настройке.;
+Teadaolevatesse pingi- ja tööriistapiiridesse sobivat paari ei leitud.;No pair was found within the known press and tool limits.;Пара в известных пределах пресса и инструмента не найдена.;
+Paindemärke ei saanud lugeda:;The bend notes could not be read:;Не удалось прочитать пометки гибов:;algus
+PDF-is on painutatud detaili külgvaade (mõõtkava 1:;The PDF has a side view of the bent part (scale 1:;В PDF есть вид сбоку согнутой детали (масштаб 1:;algus
+Ava PDF;Open PDF;Открыть PDF;
+Joonisel ei leitud lahtilaotust paindemärgetega (DOWN/UP nurk R) ega painutatud detaili külgvaadet.;No flat pattern with bend notes (DOWN/UP angle R) and no side view of a bent part were found in the drawing.;На чертеже не найдены ни развёртка с пометками гибов (DOWN/UP угол R), ни вид сбоку согнутой детали.;
+PDF-ist ei saanud detaili automaatselt lugeda:;The part could not be read from the PDF automatically:;Не удалось автоматически прочитать деталь из PDF:;algus
+Käsitsi valikuga avamiseks hoia faili avamisel all Shift-klahvi.;To open with manual selection, hold Shift while opening the file.;Чтобы открыть с ручным выбором, удерживайте Shift при открытии файла.;
+märgistusjoont;marking lines;линий разметки;osa
+Kontuur on ekspordiks valmis.;The contour is ready for export.;Контур готов к экспорту.;
+Sisesta lehe paksus võttes aluseks joonise.;Enter the sheet thickness according to the drawing.;Введите толщину листа по чертежу.;
+PDF-i külgvaade ei andnud Painutuses eksporditavat laotust.;The PDF side view did not give a flat pattern that can be exported from Bending.;Вид сбоку из PDF не дал развёртки для экспорта в модуле гибки.;
+välis-R;outer R;наружный R;
+Kontrollin teisi tööriistu;Checking other tools;Проверяю другой инструмент;
+Praeguste tööriistadega ei saa:;Not possible with the current tools:;С текущим инструментом невозможно:;algus
+Ükski selle pingi tööriistapaar ei sobi: muuda materjali, paksust, pinki või detaili.;None of this press's tool pairs fits: change the material, thickness, press or part.;Ни одна пара инструмента этого пресса не подходит: измените материал, толщину, пресс или деталь.;
+Raadius kehtib ühe tööriistapainde kohta. STEP-i mudeli raadius jääb samaks.;The radius applies to a single tool bend. The STEP model radius stays the same.;Радиус относится к одному гибу инструментом. Радиус модели STEP не меняется.;
+Valitud pingi ja detaili jaoks ei leitud kontrollitud piiridesse jäävat paari.;No pair within the checked limits was found for the selected press and part.;Для выбранного пресса и детали не найдено пары в проверенных пределах.;
+Pingi ja tööriista piirid ning simulatsioon on läbitud.;Press and tool limits and the simulation are passed.;Пределы пресса и инструмента и симуляция пройдены.;
+Tööriistapaari otsimine;Searching for a tool pair;Поиск пары инструмента;
+Puhasta praegune detail;Clear the current part;Очистить текущую деталь;
+Kas puhastan praeguse detaili?;Clear the current part?;Очистить текущую деталь?;
+Tööriistasamm;Tool step;Шаг инструмента;
+Tööriistaga;With tool;Инструментом;
+↑ üles;↑ up;↑ вверх;
+Küsi operaatorilt üle;Check with the operator;Уточните у оператора;
+üksikpikkused;individual lengths;отдельные длины;
+Joonise järjekord (kontrollimata):;Drawing order (unchecked):;Порядок по чертежу (не проверен):;algus
+Äär A;Flange A;Полка A;
+Esimese ääre välismõõt (mm);Outer dimension of the first flange (mm);Наружный размер первой полки (мм);
+Põhi;Base;Основание;
+Põhja välismõõt (mm);Outer dimension of the base (mm);Наружный размер основания (мм);
+Äär B;Flange B;Полка B;
+Teise ääre välismõõt (mm);Outer dimension of the second flange (mm);Наружный размер второй полки (мм);
+Paine A;Bend A;Гиб A;
+Esimene paine (°);First bend (°);Первый гиб (°);
+Paine B;Bend B;Гиб B;
+Teine paine (°);Second bend (°);Второй гиб (°);
+Kas asendan praeguse detaili karbiga?;Replace the current part with the box?;Заменить текущую деталь коробом?;
+Karbi mall · välismõõdud;Box template · outer dimensions;Шаблон короба · наружные размеры;algus
+mm · algnurk 90° üles. Muuda nurki lahtrites Paine A ja Paine B.;mm · initial angle 90° up. Change the angles in the Bend A and Bend B cells.;мм · начальный угол 90° вверх. Измените углы в ячейках «Гиб A» и «Гиб B».;osa
+DXF-is puudus ühik, kasutatud on millimeetreid.;The DXF had no unit\; millimetres are used.;В DXF не было единиц, использованы миллиметры.;
+Välismõõdud (mm);Outer dimensions (mm);Наружные размеры (мм);
+Välismõõdud PDF-i raadiusega (mm);Outer dimensions with PDF radius (mm);Наружные размеры с радиусом PDF (мм);
+Painded (°): + üles, − alla, 0 sirge;Bends (°): + up, − down, 0 straight;Гибы (°): + вверх, − вниз, 0 прямо;osa
+vajab arvulist väärtust.;needs a numeric value.;требует числового значения.;osa
+Karbi DXF-i salvestamiseks ava nurgavabastustega algne DXF-laotus.;To save the box DXF, open the original DXF flat pattern with corner reliefs.;Чтобы сохранить DXF короба, откройте исходную DXF-развёртку с угловыми вырезами.;
+⚠ Selle DXF-i nurgavabastused on nelja paindega karbile. Sirge külje korral eksporti ei pakuta.;⚠ This DXF's corner reliefs are for a box with four bends. Export is not offered with a straight side.;⚠ Угловые вырезы этого DXF рассчитаны на короб с четырьмя гибами. При прямой стороне экспорт не предлагается.;
+mm · tööriistade R;mm · tool R;мм · R инструмента;osa
+tööriistad valiti automaatselt;tools chosen automatically;инструмент выбран автоматически;osa
+Karbi simulatsiooniks puudub valitud tööriista kontuur.;The selected tool's contour is missing for the box simulation.;Для симуляции короба нет контура выбранного инструмента.;
+kokkupõrkemudel puudub. Kontrolli karbi külgede liikumist ja tööriista paigutust.;collision model missing. Check the movement of the box sides and the tool layout.;модель столкновений отсутствует. Проверьте движение сторон короба и расстановку инструмента.;osa
+Karbil ei ole paindeid.;The box has no bends.;У короба нет гибов.;
+Ristlõike kontroll läbitud. Karbi nurgad ja tööriistasegmendid kontrolli pingis.;Cross-section check passed. Check the box corners and tool segments on the press.;Проверка сечения пройдена. Углы короба и сегменты инструмента проверьте на прессе.;
+mm, matriitsi jaoks vaja vähemalt;mm, the die needs at least;мм, для матрицы нужно не менее;osa
+kokkupõrkemudel puudub;collision model missing;модель столкновений отсутствует;
+Esimese painde välisraadius millimeetrites;Outer radius of the first bend in millimetres;Наружный радиус первого гиба в миллиметрах;
+Lisa järgmine äär;Add the next flange;Добавить следующую полку;
+Eemalda viimane äär;Remove the last flange;Удалить последнюю полку;
+Tagasi Lehemeistri töölauale;Back to the Lehemeister desktop;Назад на рабочий стол Lehemeister;
+Ava STEP-, DXF-, DWG- või PDF-joonis. Vali korraga DXF ja PDF, et siduda karbi kontuur ja paindejoonis.;Open a STEP, DXF, DWG or PDF drawing. Choose a DXF and a PDF together to link the box contour and the bend drawing.;Откройте чертёж STEP, DXF, DWG или PDF. Выберите вместе DXF и PDF, чтобы связать контур короба и чертёж гибов.;
+3D ja lahtilaotus kõrvuti;3D and flat pattern side by side;3D и развёртка рядом;
+Kübar;Hat;Шляпа;
+Kas asendan need malliga?;Replace them with the template?;Заменить их шаблоном?;
+Pink ja tööriistad;Press and tools;Пресс и инструмент;
+Äär mm;Flange mm;Полка мм;
+Üks rida = äär (mm) ja sellele järgnev paine. Nurk on sirgest: 90 = täisnurk.;One row = a flange (mm) and the bend after it. The angle is from straight: 90 = right angle.;Одна строка = полка (мм) и следующий за ней гиб. Угол от прямой: 90 = прямой угол.;
+Kaldäär: kui mõõt on joonisel antud sirgelt, märgi linnuke 'Sirgelt'. Kui ühte äärt ei tea, kirjuta selle pikkuseks x ja sisesta detaili kogupikkus piki seda äärt.;Slanted flange: if the dimension is given straight on the drawing, tick 'Straight'. If one flange is unknown, write x as its length and enter the part's total length along that flange.;Наклонная полка: если размер на чертеже дан по прямой, отметьте «По прямой». Если одна полка неизвестна, впишите x и введите общую длину детали вдоль этой полки.;
+Arvutuse üksikasjad;Calculation details;Подробности расчёта;
+3D tööala;3D workspace;3D рабочая зона;
+3D pink;3D press;3D пресс;
+Ristlõige;Cross-section;Сечение;
+Ava andmekaust (Bystronicu tabelid, kinnitatud.csv, painutus_reeglid.csv);Open the data folder (Bystronic tables, kinnitatud.csv, painutus_reeglid.csv);Открыть папку данных (таблицы Bystronic, kinnitatud.csv, painutus_reeglid.csv);
+Kas asendan karbi mõõtude sisestusega?;Replace the box with dimension input?;Заменить короб вводом размеров?;
+Kas asendan karbi visandiga?;Replace the box with the sketch?;Заменить короб эскизом?;
+Kas sulgen akna?;Close the window?;Закрыть окно?;
+Peida üksikasjad ▴;Hide details ▴;Скрыть подробности ▴;
+Pingi mõõt on eeldatud – kontrolli pingis.;The press dimension is assumed – check on the press.;Размер пресса предположен – проверьте на прессе.;
+Läheb vastu – ei saa painutada;Collides – cannot be bent;Упирается – гнуть нельзя;
+rida jäeti vahele (;rows were skipped (;строк пропущено (;osa
+Operaatori tööriistavalik;Operator's tool choice;Выбор инструмента оператором;
+Pingipõhised tabelid:;Press-specific tables:;Таблицы по прессам:;algus
+Tööriistastatistika:;Tool statistics:;Статистика инструмента:;algus
+sisesta ääre pikkus.;enter the flange length.;введите длину полки.;osa
+STEP-i lehe paksus on;The STEP sheet thickness is;Толщина листа STEP —;algus
+mm. Vali sama paksus.;mm. Choose the same thickness.;мм. Выберите ту же толщину.;osa
+on x: sisesta kogupikkus (detaili välisgabariit piki seda äärt).;is x: enter the total length (part's overall dimension along this flange).;равна x: введите общую длину (габарит детали вдоль этой полки).;osa
+painet\; iga painde väärtus ja allikas on tabelis);bends\; each bend's value and source are in the table);гибов\; значение и источник каждого гиба в таблице);osa
+jõud ≈;force ≈;усилие ≈;osa
+Tabeli järgi oleks pinnalaotus;According to the table, the flat pattern would be;По таблице развёртка была бы;osa
+Välismõõdud:;Outer dimensions:;Наружные размеры:;algus
+mm piki seda äärt.;mm along this flange.;мм вдоль этой полки.;osa
+Ainult üks äär võib olla x. Sisesta siia pikkus.;Only one flange can be x. Enter the length here.;Только одна полка может быть x. Введите здесь длину.;
+Kas lähen tagasi?;Go back?;Вернуться?;
+Kas sulgen programmi?;Close the program?;Закрыть программу?;
+Kas asendan need kleebitud ridadega?;Replace them with the pasted rows?;Заменить их вставленными строками?;
+Paindenurk kraadides sirgest (90 = täisnurk).;Bend angle in degrees from straight (90 = right angle).;Угол гиба в градусах от прямой (90 = прямой угол).;
+Äär on märgitud 'Sirgelt': siin on sirgelt mõõdetud väärtus (mm).;The flange is marked 'Straight': this is the value measured straight (mm).;Полка отмечена «По прямой»: здесь значение, измеренное по прямой (мм).;
+Ääre pikkus millimeetrites.;Flange length in millimetres.;Длина полки в миллиметрах.;
+Siseraadius (mm). Uue raadiuse sisestamisel otsib programm sellele nurgale sobiva tööriistapaari. Valitud paar rakendub kogu detailile.;Inner radius (mm). When a new radius is entered, the program looks for a suitable tool pair for this angle. The chosen pair applies to the whole part.;Внутренний радиус (мм). При вводе нового радиуса программа ищет подходящую пару инструмента для этого угла. Выбранная пара применяется ко всей детали.;
+ei ole nullist suurem arv.;is not a number greater than zero.;не является числом больше нуля.;osa
+Selle materjali, paksuse ja pingiga ei leitud sobivat tööriistapaari.;No suitable tool pair was found for this material, thickness and press.;Для этого материала, толщины и пресса подходящая пара инструмента не найдена.;
+Praegused tööriistad;Current tools;Текущий инструмент;
+Täpselt;Exactly;Точно;algus
+mm meie tööriistadega ei saa: see on lähim.;mm is not possible with our tools: this is the closest.;мм нашим инструментом не получить: это ближайший.;osa
+Paari Bystronicu tabelis ei ole: mahaarvamine on arvutatud, kontrolli proovipaindega.;The pair is not in the Bystronic table: the deduction is calculated, check with a test bend.;Пары нет в таблице Bystronic: вычет рассчитан, проверьте пробным гибом.;
+Ava joonis või vali koos DXF ja PDF;Open a drawing or choose a DXF and a PDF together;Откройте чертёж или выберите вместе DXF и PDF;
+Kas asendan praeguse detaili valitud joonisega?;Replace the current part with the selected drawing?;Заменить текущую деталь выбранным чертежом?;
+Vali üks joonis või koos üks DXF-laotus ja üks PDF-paindejoonis.;Choose one drawing, or one DXF flat pattern and one PDF bend drawing together.;Выберите один чертёж или вместе одну DXF-развёртку и один PDF-чертёж гибов.;
+Vali STEP-, STP-, DXF-, DWG- või PDF-fail.;Choose a STEP, STP, DXF, DWG or PDF file.;Выберите файл STEP, STP, DXF, DWG или PDF.;
+mm ei mahu sisestusvälja vahemikku.;mm does not fit the input field range.;мм не помещается в диапазон поля ввода.;osa
+ühik puudus (mm);unit missing (mm);единица отсутствовала (мм);osa
+Välismõõdud on hinnatud valitud materjali, paksuse ja tööriistade järgi. Algväärtus on 90° üles. Muuda tabelis nurka, suunda või mõõtu.;Outer dimensions are estimated from the selected material, thickness and tools. The initial value is 90° up. Change the angle, direction or dimension in the table.;Наружные размеры оценены по выбранному материалу, толщине и инструменту. Начальное значение 90° вверх. Измените угол, направление или размер в таблице.;
+Valitud tööriistadega ei saanud DXF-laotusest positiivseid ääremõõte.;The selected tools did not give positive flange dimensions from the DXF flat pattern.;С выбранным инструментом из DXF-развёртки не получились положительные размеры полок.;
+Joonist ei saanud avada pinnalaotuse ega külgvaatena.;The drawing could not be opened as a flat pattern or a side view.;Чертёж не удалось открыть ни как развёртку, ни как вид сбоку.;algus
+Külgvaade:;Side view:;Вид сбоку:;algus
+Jooniselt leitud külgvaade ei klapi joonisega: leitud lehe paksus;The side view found in the drawing does not match the drawing: sheet thickness found;Найденный на чертеже вид сбоку не совпадает с чертежом: найденная толщина листа;algus
+mm, joonisel on kirjas;mm, the drawing states;мм, на чертеже указано;osa
+Küllap on see joonisleht (nurgatempel ja lõiked), mitte detaili külgvaade. Ava lahtilaotuse DXF või joonista külgvaade eraldi failina.;This is probably a drawing sheet (title block and sections), not a side view of the part. Open the flat pattern DXF or draw the side view as a separate file.;Вероятно, это лист чертежа (штамп и сечения), а не вид сбоку детали. Откройте DXF развёртки или начертите вид сбоку отдельным файлом.;
+PDF-külgvaade;PDF side view;Вид сбоку из PDF;
+mm. Vali materjal ja tööriistad.;mm. Choose material and tools.;мм. Выберите материал и инструмент.;osa
+Sisesta painde pikkus ja vali tööriistad.;Enter the bend length and choose tools.;Введите длину гиба и выберите инструмент.;
+Jõud t/m;Force t/m;Усилие т/м;
+Pingi jõud (t);Press force (t);Усилие пресса (т);
+Märkus;Note;Примечание;
+hinnang suurima paindeulatuse ja paindenurga järgi.;estimate by the largest bend span and bend angle.;оценка по наибольшей длине и углу гиба.;osa
+mm. Ääred on tabelisse pandud automaatselt.;mm. Flanges were put in the table automatically.;мм. Полки внесены в таблицу автоматически.;osa
+Detailil on avad või väljalõiked: tegelik kontuur on lahtilaotuse pildil ja STEP-i DXF-is.;The part has holes or cut-outs: the actual contour is in the flat pattern picture and the STEP DXF.;У детали есть отверстия или вырезы: фактический контур на изображении развёртки и в DXF из STEP.;
+— üldine lahtilaotus (;— general flat pattern (;— общая развёртка (;osa
+mm. Äärte tabelit ja simulatsiooni selle detaili jaoks ei kasutata\; tulemus on pildi all.;mm. The flange table and simulation are not used for this part\; the result is below the picture.;мм. Таблица полок и симуляция для этой детали не используются\; результат под изображением.;osa
+Pingi ja tööriistade kontroll;Press and tool check;Проверка пресса и инструмента;
+⚠ STEP-i tegelikku kontuuri ei saanud lahti laotada. Näidatakse äärte põhjal arvutatud pinnalaotust.;⚠ The actual STEP contour could not be unfolded. The flat pattern calculated from the flanges is shown.;⚠ Фактический контур STEP не удалось развернуть. Показана развёртка, рассчитанная по полкам.;algus
+Vali materjal, paksus, matriits ja tempel.;Choose material, thickness, die and punch.;Выберите материал, толщину, матрицу и пуансон.;
+Piirang ületatud;Limit exceeded;Предел превышен;
+kinnipressitud tagasipööre;closed hem;закрытая подгибка;osa
+STEP-i üldise lahtilaotuse korral 3D-vaadet ei ole. Tulemus on all: tööriistad, PL ja painded.;There is no 3D view for a general STEP flat pattern. The result is below: tools, PL and bends.;Для общей развёртки STEP 3D-вида нет. Результат внизу: инструмент, PL и гибы.;
+Simulatsioon: painutamise järjekord 3D-s (kokkupõrkeid tööriistadega ei kontrollita).;Simulation: bending sequence in 3D (collisions with tools are not checked).;Симуляция: последовательность гибки в 3D (столкновения с инструментом не проверяются).;
+Simulatsioon töötab profiildetailil (kõik painded paralleelsed).;The simulation works on a profile part (all bends parallel).;Симуляция работает для профильной детали (все гибы параллельны).;
+kokkupõrkemudel puudub.;collision model missing.;модель столкновений отсутствует.;osa
+Simulatsiooni ei tehta, kui suure raadiusega osa on jagatud sammudeks.;No simulation when a large-radius section is split into steps.;Симуляция не выполняется, если участок большого радиуса разбит на шаги.;
+Simulatsioon: selle tööriista kontuuri ei ole andmetes.;Simulation: this tool's contour is not in the data.;Симуляция: контура этого инструмента нет в данных.;
+⚠ Tööriistade ühenduspunktid puuduvad. Simulatsioon kasutab ligikaudset tala ja lauda.;⚠ Tool connection points are missing. The simulation uses an approximate beam and table.;⚠ Точки крепления инструмента отсутствуют. Симуляция использует приблизительные балку и стол.;
+ümberpööramist;flips;переворотов;osa
+kontuur ja raadius ei klapi. Kokkupõrge vajab pingi kontrolli.;contour and radius do not match. Collisions need checking on the press.;контур и радиус не совпадают. Столкновения нужно проверить на прессе.;osa
+BySofti ristlõike mudel: Y/R/Z telgede asendid ja tööjärjekord vajavad pingi kontrolli.;BySoft cross-section model: Y/R/Z axis positions and the sequence need checking on the press.;Модель сечения BySoft: положения осей Y/R/Z и порядок работы нужно проверить на прессе.;
+Detaili ristlõige muutub painde ulatuses. Kokkupõrget kontrolliti ühel ristlõikel.;The part's cross-section changes along the bend. Collisions were checked on one cross-section.;Сечение детали меняется по длине гиба. Столкновения проверены на одном сечении.;
+Simulatsioon: templiga kokkupõrget ei saa kontrollida — templi;Simulation: punch collisions cannot be checked — punch;Симуляция: столкновение с пуансоном проверить нельзя — пуансон;algus
+kontuur tööriistaandmetes ei vasta selle raadiusele. Kontrolli pingis.;contour in the tool data does not match its radius. Check on the press.;контур в данных инструмента не соответствует его радиусу. Проверьте на прессе.;osa
+kontuur tööriistaandmetes ei vasta templi raadiusele: templiga kokkupõrget ei saa kontrollida. Kontrolli pingis.;contour in the tool data does not match the punch radius: punch collisions cannot be checked. Check on the press.;контур в данных инструмента не соответствует радиусу пуансона: столкновение с пуансоном проверить нельзя. Проверьте на прессе.;osa
+Masinafaili ristlõike järgi on võimalik takistus. Võrdle asendit BySoftis.;The machine file cross-section shows a possible obstruction. Compare the position in BySoft.;По сечению из файла станка возможна помеха. Сравните положение в BySoft.;
+Simulatsioon peatus oletusliku tala, laua või tagapiirde mõõdu juures.;The simulation stopped at an assumed beam, table or backgauge dimension.;Симуляция остановилась на предполагаемом размере балки, стола или заднего упора.;
+lõppnurk;final angle;конечный угол;osa
+° · käik;° · stroke;° · ход;osa
+↻ pööra detail ümber;↻ flip the part;↻ переверните деталь;osa
+Simulatsiooni kaadrit ei saanud joonistada:;The simulation frame could not be drawn:;Не удалось нарисовать кадр симуляции:;algus
+Kas asendan need visandiga?;Replace them with the sketch?;Заменить их эскизом?;
+Painde järjekord:;Bend sequence:;Последовательность гибов:;algus
+Painde järjekord;Bend sequence;Последовательность гибов;
+Kontrolli enne painutamist;Check before bending;Проверьте перед гибкой;
+üksikasja peidetud (klõpsa päisel);details hidden (click the header);подробностей скрыто (щёлкните заголовок);osa
+Suund rõhtjoonest (°);Direction from horizontal (°);Направление от горизонтали (°);
+Paine eelmisest äärest (°);Bend from the previous flange (°);Гиб от предыдущей полки (°);
+NAS ei andnud kalkulaatori pakki (vastus;The NAS did not provide the calculator package (response;NAS не выдал пакет калькулятора (ответ;algus
+NAS-ist laaditud kalkulaatori paki kontrollsumma ei klapi.;The checksum of the calculator package loaded from the NAS does not match.;Контрольная сумма пакета калькулятора с NAS не совпадает.;
+Pakis ei ole faili Calculaator.exe.;The package has no Calculaator.exe file.;В пакете нет файла Calculaator.exe.;
+Pakis on lubamatu tee:;The package contains a forbidden path:;В пакете недопустимый путь:;algus
+Kuupäev;Date;Дата;
+Materjal, paksus, tööriistad;Material, thickness, tools;Материал, толщина, инструмент;
+Nüüd;Now;Сейчас;
+Enne ja nüüd on mahaarvamine ühe painde kohta millimeetrites.;Before and now are the deduction per bend in millimetres.;«До» и «сейчас» — вычет на один гиб в миллиметрах.;osa
+7 päeva arendusraport;7-day development report;Отчёт для разработчика за 7 дней;
+Laserivalmis väljund (kiht WHITE, nullpunkt nurgas, painded kollase katkendjoonena);Laser-ready output (layer WHITE, origin at the corner, bends as yellow dashed lines);Готовый для лазера вывод (слой WHITE, ноль в углу, гибы жёлтой штриховой линией);
+Vali puhastusreeglid, kontrolli eemaldatavaid objekte ja salvesta uus koopia.;Choose cleaning rules, check the objects to be removed and save a new copy.;Выберите правила очистки, проверьте удаляемые объекты и сохраните новую копию.;
+Täited;Hatches;Штриховки;
+Joonetüübid;Line types;Типы линий;
+Lõikepikkus;Cutting length;Длина реза;
+Sisselõikeid;Pierces;Врезок;
+PDF-i salvestamine ebaõnnestus;Saving the PDF failed;Не удалось сохранить PDF;
+Printimine ebaõnnestus;Printing failed;Не удалось напечатать;
+Vali puhastatud DXF-failide kaust;Choose the folder for cleaned DXF files;Выберите папку для очищенных файлов DXF;
+Tekstiotsing ebaõnnestus;Text search failed;Поиск текста не удался;
+Eelvaate avamine ebaõnnestus;Opening the preview failed;Не удалось открыть предпросмотр;
+Analüüs ebaõnnestus;Analysis failed;Анализ не удался;
+Puhastatud DXF-ide salvestamine ebaõnnestus;Saving the cleaned DXFs failed;Не удалось сохранить очищенные DXF;
+DXF-ide laadimine ebaõnnestus;Loading the DXFs failed;Не удалось загрузить DXF;
+Analüüsin jooniseid ja kontrollin puhastatud DXF-ide taasavamist…;Analysing drawings and checking that the cleaned DXFs reopen…;Анализирую чертежи и проверяю повторное открытие очищенных DXF…;
+Valitud reeglite järel ei jää lõikegeomeetriat. Faili ei salvestata.;No cutting geometry remains after the selected rules. The file is not saved.;После выбранных правил не остаётся геометрии резки. Файл не сохраняется.;
+Joonetüüp;Line type;Тип линии;
+faili analüüsitud ·;files analysed ·;файлов проанализировано ·;osa
+veaga ·;with errors ·;с ошибками ·;osa
+objekti eemaldatakse;objects will be removed;объектов будет удалено;osa
+Väljund saab algse nime (päises 'Originaalnimi')\; kui salvestuskaust on algfaili kaust, lisatakse '_puhas'.;The output gets the original name ('Original name' in the header)\; if the save folder is the original file's folder, '_puhas' is added.;Вывод получает исходное имя («Исходное имя» в заголовке)\; если папка сохранения совпадает с папкой исходного файла, добавляется '_puhas'.;
+Väljundnimedele lisatakse '_puhas'.;'_puhas' is added to the output names.;К именам вывода добавляется '_puhas'.;
+Kirjuta otsitav tekst (nt detaili number või materjal) ja vajuta Otsi.;Type the text to find (e.g. part number or material) and press Search.;Введите искомый текст (напр. номер детали или материал) и нажмите «Найти».;
+joonist ei saanud lugeda.;drawings could not be read.;чертежей не удалось прочитать.;osa
+Algfaili ei kirjutata üle:;The original file is not overwritten:;Исходный файл не перезаписывается:;algus
+Salvestamata: vali teine kaust või luba olemasolevad failid üle kirjutada.;Not saved: choose another folder or allow overwriting the existing files.;Не сохранено: выберите другую папку или разрешите перезапись существующих файлов.;
+puhastatud DXF-faili kausta;cleaned DXF files to folder;очищенных DXF-файлов в папку;osa
+Algfailid säilivad.;The original files are kept.;Исходные файлы сохраняются.;osa
+Kaasa salvestati puhastuse-aruanne.json\; veaga faile ei eksporditud.;puhastuse-aruanne.json was saved as well\; files with errors were not exported.;Также сохранён puhastuse-aruanne.json\; файлы с ошибками не экспортированы.;
+KONTROLLI;CHECK;ПРОВЕРИТЬ;
+… ja veel;… and;… и ещё;osa
+Puhastamata jäi:;Not cleaned:;Не очищено:;algus
+Klõpsa kaks punkti. Punkt haarab otsa, keskpunkti või keskkoha külge.;Click two points. A point snaps to an end, centre or midpoint.;Щёлкните две точки. Точка привязывается к концу, центру или середине.;
+Klõpsa suletud kontuuri sees.;Click inside a closed contour.;Щёлкните внутри замкнутого контура.;
+Klõpsa joonel, kaarel või ringil.;Click a line, arc or circle.;Щёлкните линию, дугу или окружность.;
+Võrdlus;Comparison;Сравнение;
+Mõõtmine;Measuring;Измерение;
+Kokkuvõte (nähtavad kihid);Summary (visible layers);Сводка (видимые слои);
+Kihid (linnuke = nähtav);Layers (tick = visible);Слои (отметка = видимый);
+objekti ei näidata;objects not shown;объектов не показано;osa
+Puhastatud joonisel tekste ei ole — vali Algne joonis.;The cleaned drawing has no texts — choose Original drawing.;В очищенном чертеже нет текстов — выберите «Исходный чертёж».;
+Ei leitud.;Not found.;Не найдено.;
+Nähtavaid jooni ei ole;No visible lines;Нет видимых линий;
+Esimene punkt (;First point (;Первая точка (;algus
+Vali PDF-i leht, määra mõõtkava ja märgi eelvaates lohistades vajalik vaade.;Choose the PDF page, set the scale and mark the needed view by dragging in the preview.;Выберите страницу PDF, задайте масштаб и выделите нужный вид перетаскиванием в предпросмотре.;
+Kontrolli eelvaates, et kontuurid on õiged, sea mõõtkava ja ava detailide eraldajas. Kontuur jookseb piki joone välisserva.;Check in the preview that the contours are correct, set the scale and open in the part splitter. The contour runs along the outer edge of the line.;Проверьте в предпросмотре, что контуры верны, задайте масштаб и откройте в разделителе деталей. Контур проходит по внешнему краю линии.;
+Painutatud külgvaade;Bent side view;Вид сбоку согнутой детали;
+Faili lugemine ebaõnnestus;Reading the file failed;Не удалось прочитать файл;
+Suletud kontuure ei leitud: muuda läve, režiimi või silumist.;No closed contours found: change the threshold, mode or smoothing.;Замкнутые контуры не найдены: измените порог, режим или сглаживание.;
+Külgvaade tuvastatud. Sisesta detaili pikkus piki paindejoont millimeetrites.;Side view recognised. Enter the part length along the bend line in millimetres.;Вид сбоку распознан. Введите длину детали вдоль линии гиба в миллиметрах.;
+DXF-i kirjutamine ebaõnnestus;Writing the DXF failed;Не удалось записать DXF;
+Lisa joonised (DWG/DXF, ka 10–50 korraga) või lohista need siia.;Add drawings (DWG/DXF, also 10–50 at once) or drag them here.;Добавьте чертежи (DWG/DXF, хоть 10–50 сразу) или перетащите их сюда.;
+Mitu joonist korraga: detailid leitakse, mõõtkava kontrollitakse joonise mõõtudega ja iga detail salvestatakse 1:1 DXF-ina.;Several drawings at once: parts are found, the scale is checked against the drawing dimensions and each part is saved as a 1:1 DXF.;Несколько чертежей сразу: детали находятся, масштаб проверяется по размерам чертежа, и каждая деталь сохраняется в DXF 1:1.;
+OK = mõõtkava kinnitatud mõõtudega. Kahtlased lähevad kausta 'Kontrolli' – vaata eelvaadet ja kinnita.;OK = scale confirmed by dimensions. Doubtful ones go to the 'Kontrolli' folder – check the preview and confirm.;OK = масштаб подтверждён размерами. Сомнительные идут в папку 'Kontrolli' – проверьте предпросмотр и подтвердите.;
+Mõõtkava;Scale;Масштаб;
+Mõõdud (mm);Dimensions (mm);Размеры (мм);
+Märkused;Notes;Примечания;
+Vali joonistega kaust;Choose the folder with drawings;Выберите папку с чертежами;
+Vali laserifailide kaust;Choose the folder for laser files;Выберите папку для файлов лазера;
+Laserifailide tegemine ebaõnnestus;Making the laser files failed;Не удалось создать файлы для лазера;
+Kinnitamine ebaõnnestus;Confirming failed;Не удалось подтвердить;
+Põhikaustas on juba fail;The main folder already contains the file;В основной папке уже есть файл;algus
+Ei sobi;Not suitable;Не подходит;
+OK (mõõtkava kinnitatud):;OK (scale confirmed):;OK (масштаб подтверждён):;algus
+Kontrolli:;Check:;Проверить:;algus
+Ei sobi:;Not suitable:;Не подходит:;algus
+Eelvaade: vali rida;Preview: choose a row;Предпросмотр: выберите строку;
+Plaadid viidete järgi (Terasleht A×B mm δ=t). Kogus = plaate sõlmes × sõlme viited raamides: kontrolli enne salvestamist.;Plates by references (Terasleht A×B mm δ=t). Quantity = plates in node × node references in frames: check before saving.;Пластины по ссылкам (Terasleht A×B mm δ=t). Количество = пластин в узле × ссылок на узел в рамах: проверьте перед сохранением.;
+Plaatide salvestamine ebaõnnestus;Saving the plates failed;Не удалось сохранить пластины;
+(NAS ei vasta);(NAS does not respond);(NAS не отвечает);osa
+Kirjelda lühidalt, mis juhtus (fail, toiming). Logi läheb NAS-i administraatorile (joonist ei saadeta).;Describe briefly what happened (file, action). The log goes to the NAS administrator (the drawing is not sent).;Кратко опишите, что произошло (файл, действие). Журнал уйдёт администратору NAS (чертёж не отправляется).;
+Saada logi;Send log;Отправить журнал;
+sünkroonimata;not synchronised;не синхронизировано;osa
+Vali kontuur…;Choose contour…;Выбрать контур…;
+NAS ei vasta: kasutan viimaseid õigusi (;NAS does not respond: using the last permissions (;NAS не отвечает: использую последние права (;algus
+NAS ei vasta: sisse logitud ilma NAS-ita (;NAS does not respond: logged in without NAS (;NAS не отвечает: вход без NAS (;algus
+Administraatori sisselogimine: e-post ja parool.;Administrator login: e-mail and password.;Вход администратора: эл. почта и пароль.;
+Sisesta oma e-post ja selle alla oma nimi (nagu kutses või konto kinnituses).;Enter your e-mail and below it your name (as in the invitation or account confirmation).;Введите свою эл. почту и под ней своё имя (как в приглашении или подтверждении учётной записи).;
+See konto ei ole administraator. Tavakasutaja logib sisse e-posti ja nimega (vajuta ← Tavakasutaja).;This account is not an administrator. A regular user logs in with e-mail and name (press ← Regular user).;Эта учётная запись не администратор. Обычный пользователь входит с эл. почтой и именем (нажмите ← Обычный пользователь).;
+Sellel kontol on parool;This account has a password;У этой учётной записи есть пароль;algus
+NAS ei vasta (;NAS does not respond (;NAS не отвечает (;algus
+). Kontrolli võrku.;). Check the network.;). Проверьте сеть.;osa
+Administraator saab sisse logida ainult NAS-iga\; tavakasutajana (e-post ja nimi) saab jätkata ilma NAS-ita.;An administrator can log in only with the NAS\; as a regular user (e-mail and name) you can continue without the NAS.;Администратор может войти только через NAS\; обычным пользователем (эл. почта и имя) можно продолжить без NAS.;
+Litsents on aegunud: ühenda arvuti ettevõtte võrku.;The licence has expired: connect the computer to the company network.;Лицензия истекла: подключите компьютер к сети предприятия.;
+Kasutajad ja nähtavad tööülesanded;Users and visible tasks;Пользователи и видимые задачи;
+Linnuke = kasutaja näeb seda tööülesannet (Windowsi programmis ja NAS-i veebis). Muudatus kehtib kasutaja järgmisel avamisel.;Tick = the user sees this task (in the Windows program and the NAS web). The change applies the next time the user opens it.;Отметка = пользователь видит эту задачу (в программе Windows и веб-версии NAS). Изменение действует при следующем открытии.;
+(väljas);(off);(выкл.);
+Salvestatud. Kasutajad näevad muudatust järgmisel avamisel.;Saved. Users see the change the next time they open the program.;Сохранено. Пользователи увидят изменение при следующем открытии.;
+NAS-i ja selle arvuti fail erinesid, kehtib NAS-i oma (koopia:;the NAS file and this computer's file differed\; the NAS one applies (copy:;файлы на NAS и на этом компьютере различались, действует файл NAS (копия:;osa
+NAS-iga ei saanud sünkroonida (;could not synchronise with the NAS (;не удалось синхронизировать с NAS (;osa
+Allalaadimine ebaõnnestus (;Download failed (;Не удалось скачать (;algus
+Üleslaadimine ebaõnnestus (;Upload failed (;Не удалось загрузить (;algus
+Kustutamine NAS-ist ebaõnnestus (;Deleting from the NAS failed (;Не удалось удалить с NAS (;algus
+Logi ei saanud lugeda:;The log could not be read:;Не удалось прочитать журнал:;algus
+Tööülesanne:;Task:;Задача:;algus
+Üksikasjad:;Details:;Подробности:;algus
+Logi (lõpp):;Log (end):;Журнал (конец):;algus
+Otsi faili või vea järgi;Search by file or error;Поиск по файлу или ошибке;
+1 päev;1 day;1 день;
+7 päeva;7 days;7 дней;
+30 päeva;30 days;30 дней;
+90 päeva;90 days;90 дней;
+Tööülesanne;Task;Задача;
+(näidatakse 1000 uusimat);(the 1000 newest are shown);(показаны 1000 последних);osa
+NAS ei andnud programmi faili (vastus;The NAS did not provide the program file (response;NAS не выдал файл программы (ответ;algus
+NAS-ist laaditud programmi kontrollsumma ei klapi. Proovi uuesti\; kui kordub, laadi Lehemeister.exe halduses uuesti üles.;The checksum of the program loaded from the NAS does not match. Try again\; if it repeats, upload Lehemeister.exe again in Administration.;Контрольная сумма программы с NAS не совпадает. Повторите\; если повторяется, заново загрузите Lehemeister.exe в разделе управления.;
+NAS ei vastanud programmi allalaadimisel.;The NAS did not respond while downloading the program.;NAS не ответил при скачивании программы.;
+Sisesta oma nimi ja e-post. Administraator saab teate ja kinnitab konto\; seejärel logid sisse oma e-posti ja nimega (Windowsi programmis ja veebis).;Enter your name and e-mail. The administrator is notified and confirms the account\; then you log in with your e-mail and name (in the Windows program and on the web).;Введите своё имя и эл. почту. Администратор получит уведомление и подтвердит учётную запись\; затем вы входите с эл. почтой и именем (в программе Windows и в веб-версии).;
+ees- ja perekonnanimi;first and last name;имя и фамилия;
+Taotlus saadetud. Kui administraator on konto kinnitanud, logi sisse e-posti ja nimega;Request sent. When the administrator has confirmed the account, log in with e-mail and name;Запрос отправлен. Когда администратор подтвердит учётную запись, войдите с эл. почтой и именем;algus
+taotlus lükati tagasi.;the request was rejected.;запрос отклонён.;osa
+Valitud PDF-i alast ei leitud paaris paindekaarte. Piiritle külgvaade koos sise- ja väliskaartega.;No paired bend arcs were found in the selected PDF area. Frame the side view together with the inner and outer arcs.;В выбранной области PDF не найдены парные дуги гиба. Выделите вид сбоку вместе с внутренней и наружной дугами.;
+Vaate liik jäi ebaselgeks. Piiritle vajalik detail või vali vaate liik käsitsi.;The view type remained unclear. Frame the needed part or choose the view type manually.;Тип вида остался неясным. Выделите нужную деталь или выберите тип вида вручную.;
+Jõupiir (t);Force limit (t);Предел усилия (т);
+Tööpikkus (mm);Working length (mm);Рабочая длина (мм);
+V-ava (mm);V-opening (mm);Раскрытие V (мм);
+Paine (°);Bend (°);Гиб (°);
+käsitsi;manual;вручную;
+Uus pink;New press;Новый пресс;
+Kas asendan pingi;Replace the press;Заменить пресс;algus
+käsitsi lisatud, käsitsi muudetud või BySoftist kopeeritud rida.;manually added, manually changed or rows copied from BySoft.;строк, добавленных или изменённых вручную либо скопированных из BySoft.;osa
+Aknas tehtud salvestamata muudatused lähevad samuti kaotsi. Muudatus jõustub pärast salvestamist.;Unsaved changes made in the window are also lost. The change takes effect after saving.;Несохранённые изменения в окне тоже будут потеряны. Изменение вступит в силу после сохранения.;
+Jõupiir;Force limit;Предел усилия;
+Tööpikkus;Working length;Рабочая длина;
+Vali painutuse varukoopia;Choose a bending backup;Выберите резервную копию гибки;
+Käivitamise viga;Startup error;Ошибка запуска;
+Programmi käivitamine ebaõnnestus;Starting the program failed;Не удалось запустить программу;algus
+Ava kalkulaator;Open calculator;Открыть калькулятор;
+Help · kasutusabi ja tagasiside;Help · user help and feedback;Справка и обратная связь;
+Keel vahetub pärast programmi taaskäivitust. Taaskäivitan kohe?;The language changes after the program restarts. Restart now?;Язык сменится после перезапуска программы. Перезапустить сейчас?;algus
+Jäta salvestatud failile algse joonise nimi;Keep the original drawing name for the saved file;Сохранять файл с именем исходного чертежа;
+Salvesta joonise detailid eraldi DXF-failidena paksuse järgi.;Save the drawing's parts as separate DXF files by thickness.;Сохранить детали чертежа отдельными DXF-файлами по толщине.;
+Vali kaust, kuhu luua paksuse järgi alamkaustad;Choose the folder in which to create subfolders by thickness;Выберите папку для подпапок по толщине;
+Sul on uusim versioon (;You have the latest version (;У вас последняя версия (;algus
+on saadaval (sinul on;is available (you have;доступна (у вас;osa
+on saadaval.;is available.;доступна.;osa
+Serveris on uuem Lehemeister;A newer Lehemeister is on the server;На сервере есть более новый Lehemeister;algus
+(sinul on;(you have;(у вас;osa
+Kas uuendan kohe? Programm suletakse ja avaneb uuesti uue versiooniga.;Update now? The program closes and opens again with the new version.;Обновить сейчас? Программа закроется и откроется с новой версией.;
+Pooleli olev töö läheb kaotsi, kui see ei ole salvestatud. Vali Ei, salvesta töö ja vali siis Help → Kontrolli uuendusi.;Unfinished work is lost if it is not saved. Choose No, save your work and then choose Help → Check for updates.;Незавершённая работа будет потеряна, если не сохранена. Выберите «Нет», сохраните работу и затем выберите «Справка» → «Проверить обновления».;
+Laen failid serverist. Programm suletakse ja avaneb uue versiooniga.;Loading files from the server. The program closes and opens with the new version.;Загружаю файлы с сервера. Программа закроется и откроется с новой версией.;
+failid on laaditud, programm avaneb uuesti.;files are loaded, the program opens again.;файлы загружены, программа откроется снова.;osa
+Failid on laaditud. Programm suletakse ja avaneb uue versiooniga.;Files are loaded. The program closes and opens with the new version.;Файлы загружены. Программа закроется и откроется с новой версией.;
+Uuendusi ei saanud kontrollida:;Updates could not be checked:;Не удалось проверить обновления:;algus
+Uuendamiseks käivita;To update, start;Для обновления запустите;algus
+minuti pärast.;minutes.;минут.;osa
+Joonise töötlemine juba käib.;The drawing is already being processed.;Обработка чертежа уже идёт.;
+-st ei ole valmis (vt veerg Kontroll):;are not ready (see the Check column):;не готовы (см. столбец «Проверка»):;osa
+Salvestamata jäi;Not saved;Не сохранено;algus
+Vea tõttu jäi vahele;Skipped because of an error;Пропущено из-за ошибки;algus
+Sulge joonis;Close drawing;Закрыть чертёж;
+Vali detaili kontuur;Choose the part contour;Выберите контур детали;
+(jäetakse vahele);(skipped);(пропускается);osa
+Klõpsa detaili sisse (kontuuri materjalile), seejärel Kinnita. Ratas = suum, lohistamine = nihutamine.;Click inside the part (on the contour material), then Confirm. Wheel = zoom, drag = pan.;Щёлкните внутри детали (на материале контура), затем «Подтвердить». Колесо = масштаб, перетаскивание = сдвиг.;
+Selles punktis ei ole suletud kontuuri. Klõpsa detaili sisse.;There is no closed contour at this point. Click inside the part.;В этой точке нет замкнутого контура. Щёлкните внутри детали.;
+Valitud kontuur:;Selected contour:;Выбранный контур:;algus
+objekti (koos aukudega). Vajuta Kinnita või klõpsa mujale.;objects (with holes). Press Confirm or click elsewhere.;объектов (с отверстиями). Нажмите «Подтвердить» или щёлкните в другом месте.;osa
+Programmi autor on;The program's author is;Автор программы —;algus
+Ava joonis, kontrolli detailide andmeid ja salvesta need eraldi DXF-failidena.;Open a drawing, check the part data and save the parts as separate DXF files.;Откройте чертёж, проверьте данные деталей и сохраните их отдельными DXF-файлами.;
+Vali eemaldatavad objektid ja kihid. Vaata tulemust ning salvesta puhastatud koopia.;Choose the objects and layers to remove. Check the result and save a cleaned copy.;Выберите удаляемые объекты и слои. Проверьте результат и сохраните очищенную копию.;
+Ava joonis või sisesta mõõdud. Vali pink ja tööriistad, kontrolli painet ning salvesta pinnalaotus.;Open a drawing or enter dimensions. Choose the press and tools, check the bend and save the flat pattern.;Откройте чертёж или введите размеры. Выберите пресс и инструмент, проверьте гиб и сохраните развёртку.;
+Tagasiside ja muudatusettepanekud;Feedback and change suggestions;Обратная связь и предложения;
+Nupp avab mustandi sinu meiliprogrammis.;The button opens a draft in your e-mail program.;Кнопка откроет черновик в вашей почтовой программе.;
+Painutuse andmebaas;Bending database;База данных гибки;
+Uuendamiseks käivita Lehemeister oma arvutisse kopeeritud EXE-failist.;To update, start Lehemeister from the EXE file copied to your computer.;Для обновления запустите Lehemeister из EXE-файла, скопированного на ваш компьютер.;
+ei klapi avaldatud versiooniga;does not match the published version;не совпадает с опубликованной версией;osa
+Uuendajat ei saanud käivitada.;The updater could not be started.;Не удалось запустить программу обновления.;
+Sulge Lehemeistri teised aknad ja proovi uuesti.;Close the other Lehemeister windows and try again.;Закройте другие окна Lehemeister и повторите.;
+Kirjuta otsitav tekst;Type the text to find;Введите искомый текст;algus
+(lukus);(locked);(закреплено);osa
+STEP-i lahtilaotus;STEP flat pattern;Развёртка STEP;
+Lahtilaotus ·;Flat pattern ·;Развёртка ·;algus
+Joonise siseraadiusele;For the drawing's inner radius;Для внутреннего радиуса чертежа;algus
+Joonise raadiusest erineb;Differs from the drawing radius by;Отличается от радиуса чертежа на;algus
+mm optimaalne V;mm optimal V;мм оптимальное V;osa
+siseraadius erineb joonise omast;the inner radius differs from the drawing;внутренний радиус отличается от чертежа;osa
+soovitatud paar;recommended pair;рекомендуемая пара;osa
+(siseraadius;(inner radius;(внутренний радиус;osa
+Paindepikkus;Bend length;Длина гиба;algus
+Tasapinnaline plaat · paindeid pole.;Flat plate · no bends.;Плоская пластина · гибов нет.;
+Xpert 320 andmebaas;Xpert 320 database;База данных Xpert 320;
+Xpert 320 andmebaasi import;Xpert 320 database import;Импорт базы данных Xpert 320;
+Xpert 320 andmebaasi eksport;Xpert 320 database export;Экспорт базы данных Xpert 320;
+Impordi Xpert 320 BySofti andmebaas;Import the Xpert 320 BySoft database;Импортировать базу данных Xpert 320 BySoft;
+Ekspordi Xpert 320 BySofti andmebaas;Export the Xpert 320 BySoft database;Экспортировать базу данных Xpert 320 BySoft;
+BySofti ZIP (*.zip);BySoft ZIP (*.zip);ZIP BySoft (*.zip);
+mm painde kohta erineb;mm per bend differs;мм на гиб отличается;osa
+Matriits r;Die r;Матрица r;
+Tempel r;Punch r;Пуансон r;
+Tempel;Punch;Пуансон;
+Kinnitusi;Confirmations;Подтверждений;
+Tabel;Table;Таблица;
+Vahe;Difference;Разница;
+Vahemik;Range;Диапазон;
+Tabeli allikas;Table source;Источник таблицы;
+Kinnituste lahknevused;Confirmation discrepancies;Расхождения подтверждений;
+Pinnalaotuse lugemine;Reading the flat pattern;Чтение развёртки;
+PDF-profiilijoonis;PDF profile drawing;PDF-чертёж профиля;
+Pinnalaotus;Flat pattern;Развёртка;
+PDF-i lahtilaotuse vaatest;from the PDF flat pattern view;из вида развёртки PDF;osa
+Lahtilaotus PDF-ist:;Flat pattern from PDF:;Развёртка из PDF:;algus
+NB! Joonise paksus;Note! Drawing thickness;Внимание! Толщина по чертежу;algus
+Fail:;File:;Файл:;algus
+Lahtilaotus:;Flat pattern:;Развёртка:;algus
+Valitud:;Selected:;Выбрано:;algus
+Pingi kontroll osaline;Press check partial;Проверка пресса частичная;
+mm · mahaarv.;mm · deduct.;мм · вычет;osa
+Painded tuletati faili;Bends were derived from the file;Гибы выведены из файла;algus
+PDF-ist loetud plaat;Plate read from PDF;Пластина, прочитанная из PDF;
+Pinnalaotus · painete kontroll;Flat pattern · bend check;Развёртка · проверка гибов;
+STEP: tahkis,;STEP: solid,;STEP: тело,;algus
+3D mudel;3D model;3D-модель;
+Tahke;Solids;Тела;
+SiseR;Inner R;Внутр. R;
+Mahaarv;Deduction;Вычет;
+Maha;Deduct;Вычет;
+Nurk peab olema 0,5…179 kraadi.;The angle must be 0.5…179 degrees.;Угол должен быть 0,5…179 градусов.;
+Siseraadius peab olema suurem kui 0 mm.;The inner radius must be greater than 0 mm.;Внутренний радиус должен быть больше 0 мм.;
+Samm;Step;Шаг;
+Salvesta detail STEP-ina;Save the part as STEP;Сохранить деталь как STEP;
+(oli;(was;(было;osa
+Allikas:;Source:;Источник:;algus
+mm (programmis;mm (in the program;мм (в программе;osa
+PDF-i materjal;PDF material;Материал из PDF;
+mm · 4 painet;mm · 4 bends;мм · 4 гиба;osa
+PDF-i painutatud gabariit;PDF bent overall size;Габарит согнутой детали из PDF;
+Sisesta painde pikkus (mm):;Enter the bend length (mm):;Введите длину гиба (мм):;
+PDF-laotus ·;PDF flat pattern ·;PDF-развёртка ·;algus
+PDF-i laotus;PDF flat pattern;Развёртка PDF;
+Laotus;Flat pattern;Развёртка;
+Sisesta lehe paksus.;Enter the sheet thickness.;Введите толщину листа.;
+PDF-laotus;PDF flat pattern;PDF-развёртка;
+Sobib;Suitable;Подходит;
+– vajuta Rakenda soovitatud paar.;– press Apply recommended pair.;– нажмите «Применить рекомендуемую пару».;osa
+Soovitud siseraadius millimeetrites;Desired inner radius in millimetres;Желаемый внутренний радиус в миллиметрах;
+Arvutuslik;Calculated;Расчётный;
+sise-R erinevus;inner R difference;разница внутр. R;osa
+Teadaolevad piirid sobivad. Osa kontrolle vajab kinnitamist.;The known limits fit. Some checks need confirmation.;Известные пределы подходят. Часть проверок требует подтверждения.;
+Soovitud sise-R;Desired inner R;Желаемый внутр. R;
+mm · arvutuslik;mm · calculated;мм · расчётный;osa
+sammu à;steps of;шагов по;osa
+toetus ≥;support ≥;опора ≥;osa
+↓ alla;↓ down;↓ вниз;
+Simulatsiooni vaade;Simulation view;Вид симуляции;
+pikkus valitud pingil;length on the selected press;длина на выбранном прессе;osa
+Pinnalaotuse suund;Flat pattern direction;Направление развёртки;
+Karbi DXF-laotus:;Box DXF flat pattern:;DXF-развёртка короба:;algus
+Arvutatud karbi laotus;Calculated box flat pattern;Рассчитанная развёртка короба;
+Esimese painde siseraadius millimeetrites;Inner radius of the first bend in millimetres;Внутренний радиус первого гиба в миллиметрах;
+Vaade;View;Вид;
+✓ tabelis;✓ in table;✓ в таблице;
+Painded;Bends;Гибы;
+Sirgelt;Straight;По прямой;
+Painde kinnitused;Bend confirmations;Подтверждения гибов;
+Painutajate reeglid;Press operators' rules;Правила гибщиков;
+Kinnitused:;Confirmations:;Подтверждения:;algus
+Reeglid:;Rules:;Правила:;algus
+t meetri kohta;t per metre;т на метр;osa
+Painde jooned:;Bend lines:;Линии гиба:;algus
+(kogupikkusest;(of total length;(от общей длины;osa
+arvutatud kogupikkusest;calculated from total length;рассчитано от общей длины;osa
+Siseraadius ';Inner radius ';Внутренний радиус ';algus
+Pandud;Set;Задано;
+DXF-laotus;DXF flat pattern;DXF-развёртка;
+paindejoont.;bend lines.;линий гиба.;osa
+DXF-laotus:;DXF flat pattern:;DXF-развёртка:;algus
+Painde pikkus;Bend length;Длина гиба;
+(ebakindel);(uncertain);(неуверенно);osa
+Lubatud t/m;Allowed t/m;Допустимо т/м;
+tabelis olevad paarid eespool.;pairs in the table first.;пары из таблицы первыми.;osa
+Sisend puudub;No input;Нет ввода;
+Painutus blokeeritud;Bending blocked;Гибка заблокирована;
+Joonise import:;Drawing import:;Импорт чертежа:;algus
+Painutuse seaded:;Bending settings:;Настройки гибки:;algus
+painet, paksus;bends, thickness;гибов, толщина;osa
+), paksus;), thickness;), толщина;osa
+Painde kontroll: STEP-i lahtilaotus;Bend check: STEP flat pattern;Проверка гибки: развёртка STEP;
+mm   (laius;mm   (width;мм   (ширина;osa
+Simulatsioon: kuni;Simulation: up to;Симуляция: до;algus
+BySofti masina teljed:;BySoft machine axes:;Оси станка BySoft:;algus
+otsa vahetust;end swaps;смен концов;osa
+✖ Simulatsioon:;✖ Simulation:;✖ Симуляция:;algus
+BySofti tagasivetrumine;BySoft springback;Пружинение BySoft;
+Tagapiire;Backgauge;Задний упор;
+↔ vaheta otsad;↔ swap ends;↔ поменяйте концы;osa
+Karbi kontuur;Box contour;Контур короба;
+STEP-i tegelik kontuur;Actual STEP contour;Фактический контур STEP;
+Takistus;Obstruction;Помеха;
+Painutuse simulatsioon;Bending simulation;Симуляция гибки;
+Kalkulaator: kontrollin…;Calculator: checking…;Калькулятор: проверяю…;
+Kalkulaator: laen;Calculator: loading;Калькулятор: загружаю;algus
+). Avan olemasoleva versiooni.;). Opening the existing version.;). Открываю имеющуюся версию.;osa
+Vali Calculaator.exe;Choose Calculaator.exe;Выберите Calculaator.exe;
+Programmid (*.exe);Programs (*.exe);Программы (*.exe);
+· Painutuse andmebaasi muudatused;· Bending database changes;· Изменения базы данных гибки;osa
+Enne;Before;До;
+Muudatus;Change;Изменение;
+Alus;Basis;Основание;
+Logi;Log;Журнал;
+Lehemeister vead;Lehemeister errors;Ошибки Lehemeister;
+Lisa kirjale fail:;Attach the file to the e-mail:;Приложите к письму файл:;algus
+Salvesta viimase 7 päeva arendusraport;Save the development report of the last 7 days;Сохранить отчёт для разработчика за последние 7 дней;
+ZIP-aruanne (*.zip);ZIP report (*.zip);ZIP-отчёт (*.zip);
+Otsi teksti joonistest;Search text in drawings;Искать текст в чертежах;
+Puhastatakse joonise mudeliruumi. Tulemus salvestatakse uude DXF-faili.;The drawing's model space is cleaned. The result is saved to a new DXF file.;Очищается пространство модели чертежа. Результат сохраняется в новый DXF-файл.;
+Fail;File;Файл;
+Alguses;Initially;Вначале;
+Eemaldatakse;Removed;Удаляется;
+Alles;Kept;Остаётся;
+Tekstid;Texts;Тексты;
+Duplikaadid;Duplicates;Дубликаты;
+Kihid;Layers;Слои;
+Nullpikkus;Zero length;Нулевая длина;
+PDF salvestatud (;PDF saved (;PDF сохранён (;algus
+lehte):;pages):;стр.):;osa
+(puhastatud);(cleaned);(очищено);osa
+Puhastan;Cleaning;Очищаю;algus
+Tekst;Text;Текст;
+Kiht;Layer;Слой;
+(lahtisi;(open;(открытых;osa
+Valmis;Ready;Готово;
+Muuda valikuid;Change choices;Изменить выбор;
+Eelkontroll valmis. Salvestatakse ainult tabelis 'Valmis' failid.;Pre-check done. Only files marked 'Ready' in the table are saved.;Предварительная проверка готова. Сохраняются только файлы «Готово» в таблице.;
+Otsin;Searching;Ищу;algus
+Tekst ";Text ";Текст ";algus
+Laserivalmis:;Laser-ready:;Готово для лазера:;algus
+DXF, DWG ja IGES (*.dxf\;*.dwg\;*.igs\;*.iges);DXF, DWG and IGES (*.dxf\;*.dwg\;*.igs\;*.iges);DXF, DWG и IGES (*.dxf\;*.dwg\;*.igs\;*.iges);
+Otsi teksti joonisel;Search text in the drawing;Искать текст на чертеже;
+Joonise vaataja —;Drawing viewer —;Просмотр чертежа —;algus
+Valitud failis pole kuvatavaid kontuure.;The selected file has no contours to show.;В выбранном файле нет контуров для показа.;
+Vali joonis, millega võrrelda;Choose the drawing to compare with;Выберите чертёж для сравнения;
+Joonised (*.dxf\;*.dwg);Drawings (*.dxf\;*.dwg);Чертежи (*.dxf\;*.dwg);
+PNG pilt (*.png);PNG image (*.png);Изображение PNG (*.png);
+Painde pikkus millimeetrites;Bend length in millimetres;Длина гиба в миллиметрах;
+PDF-i import —;PDF import —;Импорт PDF —;algus
+Pildi import —;Image import —;Импорт изображения —;algus
+PDF Painutusse;PDF to Bending;PDF в гибку;
+Pilt → DXF;Image → DXF;Изображение → DXF;
+Tuvasta automaatselt;Detect automatically;Определить автоматически;
+Olemasolev laotus;Existing flat pattern;Имеющаяся развёртка;
+Skaneeritud PDF (ainult pilt) kasutab alltoodud pildi seadeid:;A scanned PDF (image only) uses the image settings below:;Сканированный PDF (только изображение) использует настройки изображения ниже:;
+Eelvaade puudub;No preview;Нет предпросмотра;
+Olek;Status;Статус;
+Kogus;Quantity;Количество;
+Valmis.;Ready.;Готово.;
+Kontrollin;Checking;Проверяю;
+Kinnitas kasutaja.;Confirmed by the user.;Подтверждено пользователем.;
+joonist valmis kontrolliks.;drawings ready for checking.;чертежей готовы к проверке.;osa
+sama fail;same file;тот же файл;osa
+joonist\; aruanne;drawings\; report;чертежей\; отчёт;osa
+Vali joonised;Choose drawings;Выберите чертежи;
+Joonised (*.dwg\;*.dxf);Drawings (*.dwg\;*.dxf);Чертежи (*.dwg\;*.dxf);
+Viidetega plaadid —;Plates with references —;Пластины со ссылками —;algus
+? (pealtvaadet pole);? (no top view);? (нет вида сверху);
+kasutaja ootab;user is waiting for;пользователь ожидает;osa
+kasutajat ootavad;users are waiting for;пользователей ожидают;osa
+Lehemeistri konto kinnitust. Avan taotlused?;Lehemeister account confirmation. Open the requests?;подтверждения учётной записи Lehemeister. Открыть запросы?;osa
+Pole sisse logitud;Not logged in;Вход не выполнен;
+· administraator;· administrator;· администратор;osa
+Litsents kinnitatud (kontroll iga;Licence confirmed (check every;Лицензия подтверждена (проверка каждые;algus
+Litsents kehtib veel;Licence still valid for;Лицензия действует ещё;algus
+Muuda…;Change…;Изменить…;
+Ootavad kinnitust;Awaiting confirmation;Ожидают подтверждения;algus
+kasutaja teadmata;user unknown;пользователь неизвестен;osa
+litsents kehtib veel;licence still valid for;лицензия действует ещё;osa
+Lehemeister – logi sisse;Lehemeister – log in;Lehemeister – вход;
+Administraator;Administrator;Администратор;
+← Tavakasutaja;← Regular user;← Обычный пользователь;
+Parool;Password;Пароль;
+kasutajat. Uusi kasutajaid lisatakse NAS-i veebis (Haldus → Kasutajad).;users. New users are added in the NAS web (Administration → Users).;пользователей. Новые пользователи добавляются в веб-версии NAS (Управление → Пользователи).;osa
+muutusi pole;no changes;изменений нет;osa
+Andmebaas:;Database:;База данных:;algus
+Kasutaja:;User:;Пользователь:;algus
+Kust:;Where:;Откуда:;algus
+Toiming:;Action:;Действие:;algus
+Kasutajate vead (NAS);User errors (NAS);Ошибки пользователей (NAS);
+Kust;Where;Откуда;
+Viga;Error;Ошибка;
+Lehemeister – taotle kontot;Lehemeister – request an account;Lehemeister – запросить учётную запись;
+Sinu taotlus juba ootab administraatori kinnitust.;Your request is already awaiting the administrator's confirmation.;Ваш запрос уже ожидает подтверждения администратора.;
+Epost;E-mail;Эл. почта;
+Millal;When;Когда;
+konto kinnitati. Ta logib sisse e-posti;the account was confirmed. They log in with e-mail;учётная запись подтверждена. Вход по эл. почте;osa
+ja nimega;and name;и имени;osa
+Painutuspink;Press brake;Листогибочный пресс;
+Tootja;Manufacturer;Производитель;
+Pingi nimi;Press name;Название пресса;
+Matriitsi R (mm);Die R (mm);R матрицы (мм);
+Templi R (mm);Punch R (mm);R пуансона (мм);
+Mahaarvamine (mm);Deduction (mm);Вычет (мм);
+Puuduva rea korral kasutatakse BySofti andmeid.;If a row is missing, BySoft data is used.;При отсутствии строки используются данные BySoft.;
+Puuduva rea korral kuvatakse arvutuslik hinnang.;If a row is missing, a calculated estimate is shown.;При отсутствии строки показывается расчётная оценка.;
+paindetabeli algsete ridadega?;with the bend table's original rows?;исходными строками таблицы гибов?;osa
+mm · lisatud ridu;mm · added rows;мм · добавлено строк;osa
+Painutuse varukoopia (painutus_pingid-*.json);Bending backup (painutus_pingid-*.json);Резервная копия гибки (painutus_pingid-*.json);
+Vaheta heledale vaatele;Switch to light view;Переключить на светлую тему;
+Vaheta tumedale vaatele;Switch to dark view;Переключить на тёмную тему;
+Lehemeister uuendati versioonile;Lehemeister was updated to version;Lehemeister обновлён до версии;algus
+Kontrollin uuendusi…;Checking for updates…;Проверяю обновления…;
+Kontrollin uuendusi… server vastab aeglaselt.;Checking for updates… the server responds slowly.;Проверяю обновления… сервер отвечает медленно.;
+Uus versioon;New version;Новая версия;algus
+uuendan versioonile;updating to version;обновляю до версии;osa
+Uuendan versioonile;Updating to version;Обновляю до версии;algus
+laen failid serverist, programm avaneb uuesti.;loading files from the server, the program opens again.;загружаю файлы с сервера, программа откроется снова.;osa
+Uuendan Lehemeistrit:;Updating Lehemeister:;Обновляю Lehemeister:;algus
+Uuenduste kontroll;Update check;Проверка обновлений;
+Proovin uuesti;Retrying;Повторяю;algus
+Proovi uuesti;Try again;Повторить;
+— Painutus;— Bending;— Гибка;osa
+— Jooniste puhastaja;— Drawing cleaner;— Очистка чертежей;osa
+Jooniste puhastaja / Laserile;Drawing cleaner / For laser;Очистка чертежей / Для лазера;
+— Kalkulaator;— Calculator;— Калькулятор;osa
+faili kausta;files to folder;файлов в папку;osa
+detaili (vt veerg Kontroll).;parts (see the Check column).;деталей (см. столбец «Проверка»).;osa
+Joonised ja pildid (*.dxf\;*.dwg\;*.pdf\;*.png\;*.jpg\;*.jpeg\;*.bmp\;*.gif\;*.tif\;*.tiff);Drawings and images (*.dxf\;*.dwg\;*.pdf\;*.png\;*.jpg\;*.jpeg\;*.bmp\;*.gif\;*.tif\;*.tiff);Чертежи и изображения (*.dxf\;*.dwg\;*.pdf\;*.png\;*.jpg\;*.jpeg\;*.bmp\;*.gif\;*.tif\;*.tiff);
+DXF ja DWG (*.dxf\;*.dwg);DXF and DWG (*.dxf\;*.dwg);DXF и DWG (*.dxf\;*.dwg);
+Pildid (*.png\;*.jpg\;*.jpeg\;*.bmp\;*.gif\;*.tif\;*.tiff);Images (*.png\;*.jpg\;*.jpeg\;*.bmp\;*.gif\;*.tif\;*.tiff);Изображения (*.png\;*.jpg\;*.jpeg\;*.bmp\;*.gif\;*.tif\;*.tiff);
+Joonis (PDF, DXF, DWG);Drawing (PDF, DXF, DWG);Чертёж (PDF, DXF, DWG);
+Operaatori mõõtmised (*.csv);Operator measurements (*.csv);Измерения оператора (*.csv);
+DXF-joonis (*.dxf);DXF drawing (*.dxf);Чертёж DXF (*.dxf);
+Joonised (*.step\;*.stp\;*.dxf\;*.dwg\;*.pdf);Drawings (*.step\;*.stp\;*.dxf\;*.dwg\;*.pdf);Чертежи (*.step\;*.stp\;*.dxf\;*.dwg\;*.pdf);
+STEP-mudel (*.step\;*.stp);STEP model (*.step\;*.stp);Модель STEP (*.step\;*.stp);
+DXF/DWG-joonis (*.dxf\;*.dwg);DXF/DWG drawing (*.dxf\;*.dwg);Чертёж DXF/DWG (*.dxf\;*.dwg);
+PDF-joonis (*.pdf);PDF drawing (*.pdf);Чертёж PDF (*.pdf);
+Salvesta PDF;Save PDF;Сохранить PDF;
+paksus puudub;thickness missing;толщина отсутствует;osa
+Detail;Part;Деталь;algus
+Paigaldan Lehemeistri uuendust…;Installing the Lehemeister update…;Устанавливаю обновление Lehemeister…;
+Programm avaneb kohe uuesti.;The program opens again in a moment.;Программа сейчас откроется снова.;
+Paigaldan Lehemeister;Installing Lehemeister;Устанавливаю Lehemeister;algus
+Lehemeister · Uuendamine;Lehemeister · Updating;Lehemeister · Обновление;
+Lehemeister · Abi;Lehemeister · Help;Lehemeister · Справка;
+, kogus;, quantity;, количество;osa

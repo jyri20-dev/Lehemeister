@@ -50,12 +50,12 @@ Partial Friend Class BendCheckForm
     Private Sub ImportXpert320Package(Optional fromFolder As Boolean = False)
         Dim source As String
         If fromFolder Then
-            Using dialog As New FolderBrowserDialog With {.Description = "Vali BySofti andmebaasi peakaust", .UseDescriptionForTitle = True}
+            Using dialog As New FolderBrowserDialog With {.Description = UiMessage.Title("Vali BySofti andmebaasi peakaust"), .UseDescriptionForTitle = True}
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 source = dialog.SelectedPath
             End Using
         Else
-            Using dialog As New OpenFileDialog With {.Title = "Impordi Xpert 320 BySofti andmebaas", .Filter = "BySofti ZIP (*.zip)|*.zip"}
+            Using dialog As New OpenFileDialog With {.Title = UiMessage.Title("Impordi Xpert 320 BySofti andmebaas"), .Filter = UiMessage.Filter("BySofti ZIP (*.zip)|*.zip")}
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 source = dialog.FileName
             End Using
@@ -83,7 +83,7 @@ Partial Friend Class BendCheckForm
         End If
         Dim destination As String
         If toFolder Then
-            Using dialog As New FolderBrowserDialog With {.Description = "Vali, kuhu luua Xpert 320 ekspordikaust", .UseDescriptionForTitle = True}
+            Using dialog As New FolderBrowserDialog With {.Description = UiMessage.Title("Vali, kuhu luua Xpert 320 ekspordikaust"), .UseDescriptionForTitle = True}
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 destination = Path.Combine(dialog.SelectedPath, "Xpert320-eksport")
                 Dim number = 2
@@ -93,7 +93,7 @@ Partial Friend Class BendCheckForm
                 End While
             End Using
         Else
-            Using dialog As New SaveFileDialog With {.Title = "Ekspordi Xpert 320 BySofti andmebaas", .Filter = "BySofti ZIP (*.zip)|*.zip",
+            Using dialog As New SaveFileDialog With {.Title = UiMessage.Title("Ekspordi Xpert 320 BySofti andmebaas"), .Filter = UiMessage.Filter("BySofti ZIP (*.zip)|*.zip"),
                 .FileName = "Xpert320-eksport.zip", .AddExtension = True}
                 If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
                 destination = dialog.FileName

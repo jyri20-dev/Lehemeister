@@ -178,7 +178,7 @@ Friend Module CalculatorLauncher
                            "Kui see on paigaldatud, näita, kus Calculaator.exe asub. Asukoht jäetakse meelde." & Environment.NewLine &
                            "Administraator saab kalkulaatori NAS-i panna: veebis Haldus → Kasutajad → Seaded.", "Kalkulaator",
                            MessageBoxButtons.OKCancel, MessageBoxIcon.Information) <> DialogResult.OK Then Return Nothing
-        Using dialog As New OpenFileDialog With {.Title = "Vali Calculaator.exe", .Filter = "Calculaator.exe|Calculaator.exe|Programmid (*.exe)|*.exe", .CheckFileExists = True}
+        Using dialog As New OpenFileDialog With {.Title = UiMessage.Title("Vali Calculaator.exe"), .Filter = UiMessage.Filter("Calculaator.exe|Calculaator.exe|Programmid (*.exe)|*.exe"), .CheckFileExists = True}
             If dialog.ShowDialog(owner) <> DialogResult.OK Then Return Nothing
             Try
                 Directory.CreateDirectory(Path.GetDirectoryName(RememberedFile))

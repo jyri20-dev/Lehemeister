@@ -167,7 +167,7 @@ Public Class DrawingCleanerForm
                                                End Try
                                            End Sub
         AddHandler selectFolder.Click, Sub()
-                                          Using dialog As New FolderBrowserDialog With {.Description = "Vali puhastatud DXF-failide kaust", .UseDescriptionForTitle = True}
+                                          Using dialog As New FolderBrowserDialog With {.Description = UiMessage.Title("Vali puhastatud DXF-failide kaust"), .UseDescriptionForTitle = True}
                                               If dialog.ShowDialog(Me) = DialogResult.OK Then destination.Text = dialog.SelectedPath
                                           End Using
                                       End Sub
@@ -307,7 +307,7 @@ Public Class DrawingCleanerForm
 
     Private Sub SelectInputFiles(sender As Object, e As EventArgs)
         ' 1.13.46: ka IGES (DxfSorter.IgesDrawing teisendab DXF-iks).
-        Using dialog As New OpenFileDialog With {.Filter = "DXF, DWG ja IGES (*.dxf;*.dwg;*.igs;*.iges)|*.dxf;*.dwg;*.igs;*.iges|" & MainForm.CadFilter & "|IGES (*.igs;*.iges)|*.igs;*.iges", .Multiselect = True, .CheckFileExists = True}
+        Using dialog As New OpenFileDialog With {.Filter = UiMessage.Filter("DXF, DWG ja IGES (*.dxf;*.dwg;*.igs;*.iges)|*.dxf;*.dwg;*.igs;*.iges|" & MainForm.CadFilter & "|IGES (*.igs;*.iges)|*.igs;*.iges"), .Multiselect = True, .CheckFileExists = True}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             OpenInputFiles(dialog.FileNames)
         End Using

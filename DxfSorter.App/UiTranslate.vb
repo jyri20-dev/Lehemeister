@@ -6,6 +6,8 @@ Imports System.Windows.Forms
 ' sisestusväljad, valikuloendid ja joonised mitte. Hiljem lisatud juhtelemendid (ControlAdded) ja muutunud tekstid (TextChanged)
 ' tõlgitakse samuti. Eesti keeles ei tehta midagi.
 ' 1.13.48: kohtspikrid (SetTipText, tabeli veergude ToolTipText) ja teateaknad (UiMessage.Show) tõlgitakse samuti.
+' 1.13.49: kirjutuskaitstud tekstiväljad (olekud, kokkuvõtted, aruanded) rida-realt ja akna väljadel hoitud paremklõpsu menüüd
+' (ContextMenuStrip, leitakse akna avamisel).
 Friend Module UiTranslate
     Private ReadOnly seen As New ConditionalWeakTable(Of Object, Object)()
     Private ReadOnly marker As New Object()
@@ -24,9 +26,32 @@ Friend Module UiTranslate
     End Function
 
     Private Function Translatable(control As Control) As Boolean
+        Dim box = TryCast(control, TextBoxBase)
+        If box IsNot Nothing Then Return box.ReadOnly
         Return TypeOf control Is Form OrElse TypeOf control Is Label OrElse TypeOf control Is ButtonBase OrElse
             TypeOf control Is GroupBox OrElse TypeOf control Is TabPage
     End Function
+
+    ''' <summary>Hiljem loodud menüü valitud keelde (nt konto menüü luuakse iga klõpsuga uuesti).</summary>
+    Friend Sub Menu(strip As ToolStrip)
+        If DxfSorter.UiText.Language = "et" OrElse strip Is Nothing Then Return
+        HookItems(strip)
+    End Sub
+
+    ''' <summary>Akna või oma juhtelemendi väljadel hoitud menüüd (paremklõps, rippmenüü), mis ei ole juhtelemendi küljes.</summary>
+    Private Sub HookMenuFields(owner As Control)
+        If owner Is Nothing OrElse owner.GetType().Assembly IsNot GetType(UiTranslate).Assembly Then Return
+        Dim flags = System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.Public Or System.Reflection.BindingFlags.NonPublic Or System.Reflection.BindingFlags.DeclaredOnly
+        Dim type = owner.GetType()
+        While type IsNot Nothing AndAlso type.Assembly Is GetType(UiTranslate).Assembly
+            For Each field In type.GetFields(flags)
+                If Not GetType(ToolStrip).IsAssignableFrom(field.FieldType) Then Continue For
+                Dim strip = TryCast(field.GetValue(owner), ToolStrip)
+                If strip IsNot Nothing Then HookItems(strip)
+            Next
+            type = type.BaseType
+        End While
+    End Sub
 
     Private Sub Hook(control As Control)
         If control Is Nothing OrElse Not FirstTime(control) Then Return
@@ -35,6 +60,11 @@ Friend Module UiTranslate
             AddHandler control.TextChanged, Sub(sender, e) Apply(DirectCast(sender, Control))
         End If
         AddHandler control.ControlAdded, Sub(sender, e) Hook(e.Control)
+        HookMenuFields(control)
+        If TypeOf control Is Form OrElse TypeOf control Is UserControl Then
+            ' Menüü võidakse luua alles pärast AppTheme.Apply: vaata väljad uuesti, kui aken ekraanile tuleb.
+            AddHandler control.VisibleChanged, Sub(sender, e) HookMenuFields(DirectCast(sender, Control))
+        End If
         If control.ContextMenuStrip IsNot Nothing Then HookItems(control.ContextMenuStrip)
         Dim strip = TryCast(control, ToolStrip)
         If strip IsNot Nothing Then HookItems(strip)

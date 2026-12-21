@@ -57,7 +57,7 @@ Friend Class DrawingPreviewForm
             CompareWith(Nothing)
             Return
         End If
-        Using dialog As New OpenFileDialog With {.Filter = "Joonised (*.dxf;*.dwg)|*.dxf;*.dwg", .Title = "Vali joonis, millega võrrelda", .InitialDirectory = System.IO.Path.GetDirectoryName(plan.SourcePath)}
+        Using dialog As New OpenFileDialog With {.Filter = UiMessage.Filter("Joonised (*.dxf;*.dwg)|*.dxf;*.dwg"), .Title = UiMessage.Title("Vali joonis, millega võrrelda"), .InitialDirectory = System.IO.Path.GetDirectoryName(plan.SourcePath)}
             If dialog.ShowDialog(Me) = DialogResult.OK Then CompareWith(dialog.FileName)
         End Using
     End Sub
@@ -92,7 +92,7 @@ Friend Class DrawingPreviewForm
     End Sub
 
     Private Sub SaveImage()
-        Using dialog As New SaveFileDialog With {.Filter = "PNG pilt (*.png)|*.png", .FileName = System.IO.Path.GetFileNameWithoutExtension(plan.SourcePath) & ".png", .InitialDirectory = System.IO.Path.GetDirectoryName(plan.SourcePath), .Title = "Salvesta pilt"}
+        Using dialog As New SaveFileDialog With {.Filter = UiMessage.Filter("PNG pilt (*.png)|*.png"), .FileName = System.IO.Path.GetFileNameWithoutExtension(plan.SourcePath) & ".png", .InitialDirectory = System.IO.Path.GetDirectoryName(plan.SourcePath), .Title = UiMessage.Title("Salvesta pilt")}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             Using bitmap = canvas.RenderBitmap(2)
                 bitmap.Save(dialog.FileName, System.Drawing.Imaging.ImageFormat.Png)

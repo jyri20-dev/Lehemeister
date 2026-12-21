@@ -28,7 +28,7 @@ Partial Friend Class BendCheckForm
             Dim drawing = PdfBendDrawing.Analyze(PdfImporter.Import(fileName, options), PdfBendView.Automatic)
             Dim length = 0.0
             If drawing.SideProfiles IsNot Nothing Then
-                Dim answer = Microsoft.VisualBasic.Interaction.InputBox("PDF-is on painutatud detaili külgvaade (mõõtkava 1:" & Fmt(scale) & ")." & Environment.NewLine &
+                Dim answer = UiMessage.Input("PDF-is on painutatud detaili külgvaade (mõõtkava 1:" & Fmt(scale) & ")." & Environment.NewLine &
                                                                        "Sisesta painde pikkus (mm):", "Ava PDF", "")
                 If String.IsNullOrWhiteSpace(answer) Then Return
                 If Not Bending.BendInput.TryNumber(answer, length) Then Throw New InvalidDataException("Painde pikkus peab olema arv (mm).")

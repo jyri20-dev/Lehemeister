@@ -127,7 +127,7 @@ Partial Public Class MainForm
         If NasAccount.Required Then
             AddHandler accountMenu.Items.Add("Saada logi administraatorile…").Click,
                 Sub()
-                    Dim note = Microsoft.VisualBasic.Interaction.InputBox("Kirjelda lühidalt, mis juhtus (fail, toiming). Logi läheb NAS-i administraatorile (joonist ei saadeta).", "Saada logi", "")
+                    Dim note = UiMessage.Input("Kirjelda lühidalt, mis juhtus (fail, toiming). Logi läheb NAS-i administraatorile (joonist ei saadeta).", "Saada logi", "")
                     NasErrorLog.SendLog("Logi", If(note.Trim() = "", "Kasutaja saatis logi", note.Trim()), Diagnostics.LogPath)
                     UiMessage.Show(Me, If(NasAccount.Online, "Logi saadeti administraatorile (Haldus → Vead).", "NAS ei vasta: logi saadetakse, kui ühendus taastub."),
                                     "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
@@ -150,6 +150,7 @@ Partial Public Class MainForm
                 End Try
                 ApplyAccess()
             End Sub
+        UiTranslate.Menu(accountMenu)
         accountMenu.Show(accountButton, New System.Drawing.Point(0, accountButton.Height))
     End Sub
 

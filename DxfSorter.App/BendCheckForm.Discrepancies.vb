@@ -36,7 +36,7 @@ Partial Friend Class BendCheckForm
                 Dim closeButton As New Button With {.Text = "Sulge", .AutoSize = True, .DialogResult = DialogResult.Cancel}
                 Dim saveButton As New Button With {.Text = "Salvesta CSV…", .AutoSize = True, .Enabled = report.Discrepant.Count > 0}
                 AddHandler saveButton.Click, Sub()
-                                                 Using picker As New SaveFileDialog With {.Filter = "CSV (*.csv)|*.csv", .FileName = "kinnituste_lahknevused.csv", .InitialDirectory = userFolder}
+                                                 Using picker As New SaveFileDialog With {.Filter = UiMessage.Filter("CSV (*.csv)|*.csv"), .FileName = "kinnituste_lahknevused.csv", .InitialDirectory = userFolder}
                                                      If picker.ShowDialog(dialog) = DialogResult.OK Then report.WriteCsv(picker.FileName)
                                                  End Using
                                              End Sub

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Ühine joonisepuhastaja teek (E4, 2.7.30): joonise lugemine, DWG teisendus, mõõtkava ja kontuuride valik. Põhikoht on Calculaator;
+       DXF korrastaja võtab selle failid muutmata kujul. Ilma WPF-ita; Calculaatori kasutajaliides ja logi ühendatakse konksude kaudu (vt DrawingPrepLog,
+       DrawingPreparationService.PreviewRenderer / PythonFallback, DwgTexts, ToolIdentity). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- LangVersion 12: Jüri ehitab korrastajat Visual Studio 2022 ja .NET 8 SDK-ga; teegis ei tohi olla C# 13/14 konstruktsioone. -->
+    <LangVersion>12</LangVersion>
+    <RootNamespace>FinestSteelCalculator</RootNamespace>
+    <AssemblyName>DrawingPrep.Core</AssemblyName>
+    <!-- DwgConversionChild.RunChild on avalik; [ModuleInitializer] on hostis (Calculaator.App, korrastaja Worker). -->
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ACadSharp" Version="3.8.0" />
+    <PackageReference Include="netDxf" Version="2023.11.10" />
+  </ItemGroup>
+</Project>

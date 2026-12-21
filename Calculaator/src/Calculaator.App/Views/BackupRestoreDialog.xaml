@@ -1,0 +1,27 @@
+<Window TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+        x:Class="FinestSteelCalculator.App.Wpf.Views.BackupRestoreDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Taasta varukoopiast" Width="640" Height="480" MinWidth="480" MinHeight="320"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
+        Background="{DynamicResource Theme.Background.F4F7FB}">
+    <!-- 2.7.16 ConfigData varukoopiad (ConfigBackups): loend ja valitud varukoopia taastamine kõik-või-mitte-midagi.
+         Konstruktor ei loe faile; loendi annab kutsuja. -->
+    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
+            BorderThickness="1" CornerRadius="8" Margin="14">
+        <DockPanel Margin="18">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <TextBlock Text="Taasta varukoopiast" Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <TextBlock Text="Taastamine asendab ConfigData failid varukoopia seisuga (kõik või mitte midagi). Enne tehakse praegusest seisust uus varukoopia (pre-restore), nii et taastamist saab tagasi võtta."
+                           Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11.5" TextWrapping="Wrap"/>
+                <TextBlock x:Name="TxtFolder" Foreground="{DynamicResource Theme.Foreground.475569}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                <Button x:Name="BtnCancel" Content="Katkesta" Style="{StaticResource ToolButtonStyle}" Width="100" Click="BtnCancel_Click" IsCancel="True"/>
+                <Button x:Name="BtnRestore" Content="Taasta valitud" Style="{StaticResource PrimaryButtonStyle}" MinWidth="130" Margin="10,0,0,0" Click="BtnRestore_Click" IsEnabled="False"/>
+            </StackPanel>
+            <ListBox x:Name="BackupList" SelectionChanged="BackupList_SelectionChanged" MouseDoubleClick="BackupList_MouseDoubleClick"
+                     BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" Background="{DynamicResource Theme.Background.FFFFFF}"/>
+        </DockPanel>
+    </Border>
+</Window>

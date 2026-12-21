@@ -1,0 +1,1125 @@
+<UserControl x:Class="FinestSteelCalculator.App.Wpf.Views.Settings.CutTimeHumanFactorTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:common="clr-namespace:FinestSteelCalculator.App.Wpf.Common"
+             TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+             Background="{DynamicResource Theme.Background.F4F7FB}">
+    <!-- 2.7.16 Seaded → „Lõikeaeg ja inimfaktor” (spetsifikatsioon ptk 4.1–4.2, D6): plokid 1–11 lahtikäivate Expander-itena.
+         settings.json väljad salvestuvad SettingsPage automaatsalvestusega (SettingsFieldChanged → 1,5 s), masina väljad nupuga
+         „Salvesta masin”, human_factor.json nupuga „Salvesta inimfaktor”, kalibreering ja PAR-tabel oma nuppudega. -->
+    <UserControl.Resources>
+        <common:NumberInputConverter x:Key="NumberInput"/>
+
+        <Style x:Key="TLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.374151}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+        </Style>
+        <Style x:Key="THint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.64748B}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2,0,8"/>
+        </Style>
+        <Style x:Key="TWarn" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.B45309}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2,0,6"/>
+        </Style>
+        <Style x:Key="TStatus" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.475569}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,6,0,0"/>
+        </Style>
+        <Style x:Key="TInput" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.111827}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6,3"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Width" Value="110"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="TPath" TargetType="TextBox" BasedOn="{StaticResource TInput}">
+            <Setter Property="Width" Value="Auto"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+        <Style x:Key="TCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Width" Value="150"/>
+            <Setter Property="FontSize" Value="12.5"/>
+        </Style>
+        <Style x:Key="TSection" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1570C8}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0,12,0,6"/>
+        </Style>
+        <Style x:Key="TRow" TargetType="DockPanel">
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="LastChildFill" Value="True"/>
+        </Style>
+        <Style x:Key="TField" TargetType="StackPanel">
+            <Setter Property="Width" Value="196"/>
+            <Setter Property="Margin" Value="0,0,12,8"/>
+        </Style>
+        <Style x:Key="TFieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.64748B}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Margin" Value="0,0,0,2"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <!-- Linnukeste ja raadionuppude tekstis on JSON-võtmeid alakriipsuga (ltt_enabled): ContentPresenter loeks alakriipsu
+             kiirklahvi märgiks („lttenabled”), seega tekst näidatakse TextBlockina (murdub ka reale). Sisu jääb sõneks (tõlge, testid). -->
+        <DataTemplate x:Key="TPlainText">
+            <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+        </DataTemplate>
+        <Style x:Key="TBtn" TargetType="Button" BasedOn="{StaticResource ToolButtonStyle}">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Margin" Value="0,0,6,6"/>
+        </Style>
+        <Style x:Key="TPrimary" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Margin" Value="0,0,6,6"/>
+        </Style>
+        <Style x:Key="TSmallBtn" TargetType="Button" BasedOn="{StaticResource ToolButtonStyle}">
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+        </Style>
+        <Style x:Key="TGrid" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="MaxHeight" Value="230"/>
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="MinRowHeight" Value="28"/>
+            <Setter Property="ColumnHeaderHeight" Value="32"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.E5E9F0}"/>
+        </Style>
+        <!-- Jüri 03.11: põhinevad teema kaudsetel stiilidel (märkeruut/raadionupp tumedas teemas loetav). -->
+        <Style x:Key="TCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.374151}"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="ContentTemplate" Value="{StaticResource TPlainText}"/>
+        </Style>
+        <Style x:Key="TRadio" TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.374151}"/>
+            <Setter Property="ContentTemplate" Value="{StaticResource TPlainText}"/>
+        </Style>
+        <Style x:Key="TCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.E5E9F0}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="16,12"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="TBanner" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFF7ED}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.FED7AA}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="TInfo" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Theme.Background.F0F9FF}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.BAE6FD}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+
+        <!-- Lahtikäiv plokk: päis nupuna (nool + pealkiri), sisu ainult avatuna -->
+        <Style x:Key="TExpander" TargetType="Expander">
+            <Setter Property="Margin" Value="0,0,0,10"/>
+            <Setter Property="IsExpanded" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E5E9F0}"
+                                BorderThickness="1" CornerRadius="6">
+                            <DockPanel LastChildFill="True">
+                                <ToggleButton x:Name="HeaderToggle" DockPanel.Dock="Top" Cursor="Hand"
+                                              IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                              Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                              TextElement.FontSize="13" TextElement.FontWeight="SemiBold"
+                                              TextElement.Foreground="{DynamicResource Theme.Foreground.111827}">
+                                    <ToggleButton.Template>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border x:Name="Bd" Background="{DynamicResource Theme.Background.F8FAFC}" CornerRadius="6" Padding="14,10">
+                                                <DockPanel LastChildFill="True">
+                                                    <TextBlock x:Name="Arrow" DockPanel.Dock="Left" Text="▸" FontSize="13" Margin="0,0,10,0"
+                                                               VerticalAlignment="Center" Foreground="{DynamicResource Theme.Foreground.1570C8}"/>
+                                                    <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                                                </DockPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Arrow" Property="Text" Value="▾"/>
+                                                </Trigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Theme.Background.EDF3FA}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </ToggleButton.Template>
+                                </ToggleButton>
+                                <ContentPresenter x:Name="ExpandSite" Visibility="Collapsed" Margin="16,10,16,14"/>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="1040" HorizontalAlignment="Stretch" Margin="16,14,16,30">
+
+            <Border Style="{StaticResource TInfo}">
+                <StackPanel>
+                    <TextBlock Text="Kuidas töö aeg kujuneb?" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/>
+                    <TextBlock Text="Lõikeaeg: masina lõikamine ja läbistused. Andmeallikas määrab kiirused ja läbistusajad." TextWrapping="Wrap" Margin="0,0,0,4"/>
+                    <TextBlock Text="Masina lisaaeg: masina seadistamine, lehevahetus ja muud masina tööga seotud lisad." TextWrapping="Wrap" Margin="0,0,0,4"/>
+                    <TextBlock Text="Inimfaktor: töötaja tegevused, näiteks laadimine, mahalaadimine ja detailide sorteerimine. Inimminutid arvestavad ka inimeste arvu." TextWrapping="Wrap"/>
+                    <TextBlock Text="Vali esmalt masin. Ava allpool ainult see plokk, mida soovid muuta; näidisarvutus selgitab ajajaotust." TextWrapping="Wrap" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border x:Name="MachineCard" Style="{StaticResource TCard}">
+                <StackPanel>
+                    <TextBlock Text="MASIN, MILLE AEGU MUUDAD" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
+                    <DockPanel Style="{StaticResource TRow}">
+                        <ComboBox x:Name="CbMachine" DockPanel.Dock="Left" Style="{StaticResource TCombo}" Width="260" DisplayMemberPath="Label"
+                                  SelectionChanged="CbMachine_SelectionChanged" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="TxtMachineInfo" Text="Masin valimata." Style="{StaticResource TLabel}"/>
+                    </DockPanel>
+                    <TextBlock Text="Allikate järjekord, masina lisaaeg ja masina erandid käivad valitud masina kohta. Tegevuste baasajad ja kaaluklassid on ühised." Style="{StaticResource THint}" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+            <!-- ── 1. Lõikeaja allikas ja profiil ─────────────────────────────────────────── -->
+            <Expander x:Name="ExpSource" Style="{StaticResource TExpander}" IsExpanded="True" Header="Lõikeaja allikas ja profiil">
+                <StackPanel>
+                    <TextBlock Text="ÜLDINE ALLIKAS" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Millest detaili lõikeaeg arvutatakse. Valik salvestub automaatselt koos teiste seadetega ja kalkulatsiooni read arvutatakse kohe ümber." Style="{StaticResource THint}"/>
+                    <RadioButton x:Name="RbCutTimeAuto" GroupName="CutTimeSource" Style="{StaticResource TRadio}" Content="Automaatne (masina järjekord)"
+                                 ToolTip="Iga masin kasutab oma järjekorda (allpool). Masinal, millel järjekorda pole: TruTops LTT → BySofti kalibreering → tehnoloogiareeglid (2.7.15)."
+                                 Checked="OnSettingsChanged"/>
+                    <RadioButton x:Name="RbCutTimeLtt" GroupName="CutTimeSource" Style="{StaticResource TRadio}" Content="Imporditud masina lõikeparameetrid"
+                                 ToolTip="Ainult TruTops LTT tabel (Lõikeparameetrite leht). Kui masin pole LTT grupiga seotud või rida puudub, tuleb aeg tehnoloogiareeglitest ja on märgitud kalibreerimata; BySofti kalibreeringut ei kasutata."
+                                 Checked="OnSettingsChanged"/>
+                    <RadioButton x:Name="RbCutTimeCalibration" GroupName="CutTimeSource" Style="{StaticResource TRadio}" Content="Varasemate lõiketööde järgi kalibreeritud aeg"
+                                 ToolTip="TruTops LTT tabel jäetakse vahele: aeg tuleb BySofti lõikefailidest genereeritud kalibreeringust (cut_time_calibration.json), selle puudumisel tehnoloogiareeglitest."
+                                 Checked="OnSettingsChanged"/>
+
+                    <TextBlock Text="MASINA JÄRJEKORD" Style="{StaticResource TSection}"/>
+                    <TextBlock x:Name="TxtOrderMachine" Text="Vali ülal masin." Style="{StaticResource THint}"/>
+                    <DockPanel LastChildFill="True" Margin="0,0,0,6">
+                        <StackPanel DockPanel.Dock="Left" Margin="0,0,10,0">
+                            <ListBox x:Name="LstSourceOrder" Width="300" Height="112" FontSize="12.5" DisplayMemberPath="Label"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     Background="{DynamicResource Theme.Background.FFFFFF}" Foreground="{DynamicResource Theme.Foreground.111827}"
+                                     BorderBrush="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
+                        </StackPanel>
+                        <StackPanel DockPanel.Dock="Left" Margin="0,0,10,0">
+                            <Button x:Name="BtnOrderUp" Style="{StaticResource TSmallBtn}" Content="▲ Üles" Click="BtnOrderUp_Click" Margin="0,0,0,4"/>
+                            <Button x:Name="BtnOrderDown" Style="{StaticResource TSmallBtn}" Content="▼ Alla" Click="BtnOrderDown_Click" Margin="0,0,0,4"/>
+                            <Button x:Name="BtnOrderRemove" Style="{StaticResource TSmallBtn}" Content="Eemalda" Click="BtnOrderRemove_Click" Margin="0,0,0,4"/>
+                        </StackPanel>
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                <ComboBox x:Name="CbOrderAdd" Style="{StaticResource TCombo}" Width="260" DisplayMemberPath="Label" Margin="0,0,6,0"/>
+                                <Button x:Name="BtnOrderAdd" Style="{StaticResource TSmallBtn}" Content="Lisa" Click="BtnOrderAdd_Click" Height="30"/>
+                            </StackPanel>
+                            <TextBlock Text="Ülemine allikas on eelistatud. Kui sealt sobivat masina, materjali ja paksuse rida ei leita, proovitakse järgmist. Tehnoloogiareeglid on viimane varuallikas." Style="{StaticResource THint}"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <TextBlock Text="LÕIKEAJA PROFIIL" Style="{StaticResource TSection}"/>
+                    <RadioButton x:Name="RbProfile2716" GroupName="CutTimeProfile" Style="{StaticResource TRadio}" Content="2.7.16 (masina programmeerimissüsteemi aeg)"
+                                 ToolTip="Tarnitud väärtused ConfigDefaults-ist: BySoft (Star 12, Fiiber), TruTops Boost (Disc, Laser 1), TruTops V09 (Gaas). Salvestub kohe machines.json-i ja settings.json-i."
+                                 Checked="RbProfile_Checked"/>
+                    <RadioButton x:Name="RbProfile2715" GroupName="CutTimeProfile" Style="{StaticResource TRadio}" Content="2.7.15 (TruTops Calculate ühilduv)"
+                                 ToolTip="calculate + rules_area + rpt ja 2.7.15 järjekord (fiiber ltt → rules, teised ltt → calibration → rules): ajad täpselt nagu 2.7.15-s. Boost-parameetrid ja variandi reeglid jäävad alles."
+                                 Checked="RbProfile_Checked"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnRestoreShippedProfile" Style="{StaticResource TBtn}" Content="Taasta tarnitud" Click="BtnRestoreShippedProfile_Click"
+                                ToolTip="Kirjutab masina LTT mudeli, klassireegli, tabeli allika, boost-parameetrid, variandi reeglid ja järjekorra tarnitud vaikefailist (ConfigDefaults) üle."/>
+                        <TextBlock x:Name="TxtProfileState" Text="" Style="{StaticResource TStatus}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <TextBlock Text="MADAL TÄPSUS" Style="{StaticResource TSection}"/>
+                    <DockPanel Style="{StaticResource TRow}">
+                        <TextBox x:Name="TxtLowAccuracy" DockPanel.Dock="Right" Style="{StaticResource TInput}" TextChanged="OnSettingsChanged"/>
+                        <TextBlock Text="Madala täpsuse lävi %" Style="{StaticResource TLabel}"
+                                   ToolTip="Kalibreeringu või PAR-kihi kontrollvalimi mediaanviga üle selle → aeg on märgitud „madal täpsus”. 25 = 2.7.15."/>
+                    </DockPanel>
+                </StackPanel>
+            </Expander>
+
+
+            <Expander x:Name="ExpTimeAdjustments" Style="{StaticResource TExpander}" Header="Lõikeaja lisandid materjali ja paksuse järgi">
+                <StackPanel>
+                    <TextBlock Text="Kehtib kõigile masinatele ja lõikeaja allikatele. Paksused tulevad materjalide tabelist."
+                               Style="{StaticResource THint}"/>
+                    <DockPanel Style="{StaticResource TRow}">
+                        <TextBlock Text="Materjalirühm" Style="{StaticResource TLabel}"/>
+                        <ComboBox x:Name="CbTimeAdjustmentGroup" MinWidth="180" MaxWidth="360" HorizontalAlignment="Left"
+                                  DisplayMemberPath="Value" SelectedValuePath="Key"
+                                  SelectionChanged="OnTimeAdjustmentGroupChanged"/>
+                    </DockPanel>
+                    <DataGrid x:Name="GridTimeAdjustments" Style="{StaticResource TGrid}" MaxHeight="320"
+                              CanUserAddRows="False" CanUserDeleteRows="False" EnableRowVirtualization="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Materjalirühm" Binding="{Binding MaterialLabel}" IsReadOnly="True" Width="*" MinWidth="150"/>
+                            <DataGridTextColumn Header="Paksus, mm" Binding="{Binding ThicknessMm, StringFormat={}{0:0.######}}" IsReadOnly="True" Width="110" MinWidth="105"/>
+                            <DataGridTextColumn Header="Ajalisand %" Binding="{Binding PercentText, UpdateSourceTrigger=PropertyChanged}" Width="120" MinWidth="115"/>
+                            <DataGridTextColumn Header="Lisa min/detail" Binding="{Binding MinutesText, UpdateSourceTrigger=PropertyChanged}" Width="145" MinWidth="140"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="Lõppaeg = baaslõikeaeg × (1 + ajalisand / 100) + kogus × lisa min/detail. Mõlemad 0 = lisaaega ei lisata."
+                               Style="{StaticResource THint}" Margin="0,6,0,0"/>
+                    <TextBlock x:Name="TxtTimeAdjustmentStatus" Style="{StaticResource TStatus}"/>
+                </StackPanel>
+            </Expander>
+
+            <!-- ── 2. Masina valik ────────────────────────────────────────────────────────── -->
+
+
+            <!-- ── 3. TRUMPF LTT (masin) ───────────────────────────────────────────────────── -->
+            <Expander x:Name="ExpTrumpf" Style="{StaticResource TExpander}" IsExpanded="False" Header="Masina lõikemudeli täpsemad parameetrid">
+                <StackPanel>
+                    <TextBlock Text="LTT SEOS" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="LTT grupp" Style="{StaticResource TFieldLabel}"/>
+                            <ComboBox x:Name="CbTabLttGroup" Style="{StaticResource TCombo}" Width="Auto" IsEditable="True" SelectionChanged="CbTabLttGroup_Changed"
+                                      ToolTip="TruTopsi LTT masinagrupp (TC30, TC41, TC44, TC16); tühi = LTT aega ei arvutata."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="LTT võimsus W" Style="{StaticResource TFieldLabel}"/>
+                            <ComboBox x:Name="CbTabLttPower" Style="{StaticResource TCombo}" Width="Auto" IsEditable="True" SelectionChanged="CbTabLttPower_Changed"
+                                      ToolTip="LTT tabeli võimsus vattides (0–100 000), nt 8000 või 24000."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Vaikegaas" Style="{StaticResource TFieldLabel}"/>
+                            <ComboBox x:Name="CbTabLttGas" Style="{StaticResource TCombo}" Width="Auto">
+                                <ComboBoxItem Content="automaatne" Tag=""/>
+                                <ComboBoxItem Content="O2" Tag="O2"/>
+                                <ComboBoxItem Content="N2" Tag="N2"/>
+                                <ComboBoxItem Content="AIR" Tag="AIR"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Objektiiv toll" Style="{StaticResource TFieldLabel}"/>
+                            <ComboBox x:Name="CbTabLttLens" Style="{StaticResource TCombo}" Width="Auto" IsEditable="True"
+                                      ToolTip="Eelistatud objektiiv tollides (1–20) duplikaatridade valikul; tühi = grupi sagedasim."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" VerticalAlignment="Bottom">
+                            <CheckBox x:Name="ChkTabLttEnabled" Style="{StaticResource TCheck}" Content="LTT lubatud" Margin="0,18,0,6"/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtTabLttStatus" Text="" Style="{StaticResource THint}"/>
+
+                    <TextBlock Text="LTT MUDEL" Style="{StaticResource TSection}"/>
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="LTT mudel" Style="{StaticResource TFieldLabel}"/>
+                            <ComboBox x:Name="CbTabLttModel" Style="{StaticResource TCombo}" Width="Auto" SelectionChanged="CbTabLttModel_Changed"
+                                      ToolTip="calculate = 2.7.15 TruTops Calculate'i sobitus (bitt-täpselt); boost = TruTops Boosti LST aja järgi sobitatud mudel (parameetrid allpool).">
+                                <ComboBoxItem Content="calculate (2.7.15)" Tag="calculate"/>
+                                <ComboBoxItem Content="boost (TruTops Boost)" Tag="boost"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Klassireegel" Style="{StaticResource TFieldLabel}"/>
+                            <ComboBox x:Name="CbTabLttClassMode" Style="{StaticResource TCombo}" Width="Auto"
+                                      ToolTip="rules_area = kontuuriklass reeglistiku pindala järgi (2.7.15); size = auk on KK, kui suurim külg ≤ k·t (boost).">
+                                <ComboBoxItem Content="rules_area (pindala)" Tag="rules_area"/>
+                                <ComboBoxItem Content="size (ava suurus × t)" Tag="size"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="LTT tabeli allikas" Style="{StaticResource TFieldLabel}"/>
+                            <ComboBox x:Name="CbTabLttTableSource" Style="{StaticResource TCombo}" Width="Auto" SelectionChanged="CbTabLttTableSource_Changed"
+                                      ToolTip="rpt = cutting_parameters.json (imporditud loikeparameetrid.rpt); lst = kohalik ltt_lst.json masina LST-failidest (puudumisel rpt + „LTT kontrollimata”).">
+                                <ComboBoxItem Content="rpt (loikeparameetrid.rpt)" Tag="rpt"/>
+                                <ComboBoxItem Content="lst" Tag="lst"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtLstTableInfo" Text="" Style="{StaticResource THint}"/>
+
+                    <TextBlock Text="CALCULATE-MUDEL JA TRUTOPS CALCULATE" Style="{StaticResource TSection}"/>
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Nurga kiirendus m/s²" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtTabLttCornerAccel" Style="{StaticResource TInput}" Width="Auto" ToolTip="calculate-mudel: täispeatuse mudel v/a nurga kohta, 0,1–100 (sobitatud 1,8)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Kontuuri lisaaeg s" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtTabLttContourOverhead" Style="{StaticResource TInput}" Width="Auto" ToolTip="calculate-mudel: lisaaeg iga kontuuri kohta, 0–5 s."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Nurgamudel" Style="{StaticResource TFieldLabel}"/>
+                            <ComboBox x:Name="CbTabLttCornerModel" Style="{StaticResource TCombo}" Width="Auto"
+                                      ToolTip="stop = täispeatus nurga kiirendusega; cycle = v/a_rida (LTT rea kiirendus) + NC-tsükkel nurga kohta.">
+                                <ComboBoxItem Content="stop (täispeatus)" Tag="stop"/>
+                                <ComboBoxItem Content="cycle (NC-tsükkel)" Tag="cycle"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="NC-tsükkel nurga kohta s" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtTabLttCornerCycle" Style="{StaticResource TInput}" Width="Auto" ToolTip="Mudelis „cycle”: NC-tsükli püsikulu nurga kohta, 0–2 s (disc/fiiber 0,138, gaas 0,147, laser1/star12 0,09)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Aktiivsusfaktor %" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtTabActivityFactor" Style="{StaticResource TInput}" Width="Auto" ToolTip="TruTops Calculate'i Tätigkeitsfaktor 0…100 %: mõjutab operaatori kulu, ei muuda lõikeaega (STAR12/FIBER1 50, teised 100)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="LTT aja korrektsioon %" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtTabLttTimeCorrection" Style="{StaticResource TInput}" Width="Auto" ToolTip="LTT aeg × pct/100; 100 = TruTopsi aeg. Väljaspool 10…300 % hoiatus (Monitori ajad erinevad TruTopsist)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Gaasi tunnihind €/h" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtTabGasHourlyRate" Style="{StaticResource TInput}" Width="Auto" ToolTip="Lõikegaasi kulu tunnis, ≥ 0 €/h."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Kulumaterjalide tunnihind €/h" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtTabConsumablesHourlyRate" Style="{StaticResource TInput}" Width="Auto" ToolTip="Düüsid, kaitseklaasid jm kulumaterjalid tunnis, ≥ 0 €/h."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" VerticalAlignment="Bottom">
+                            <CheckBox x:Name="ChkTabLttLeadIn" Style="{StaticResource TCheck}" Content="Pealesõit" Margin="0,18,0,2" ToolTip="calculate-mudel: reeglistiku pealesõit (m_anfahrWeg) lõikepikkusesse; vaikimisi väljas."/>
+                            <CheckBox x:Name="ChkTabLttOptionPcs" Style="{StaticResource TCheck}" Content="PierceLine PCS" Margin="0,0,0,6" ToolTip="Torkesensor masinal: reeglistiku variantidest eelistatakse sama optionPCS-iga varianti."/>
+                        </StackPanel>
+                    </WrapPanel>
+
+                    <!-- Jüri 28.10: aja kordaja (machines.json time_multiplier) protsendina või kordajana – väljad seotud (Common/TimeMultiplierLink),
+                         salvestub ainult kordaja (nupp „Salvesta masin”). Kalkulaator: õige aeg / Calculaatori aeg. -->
+                    <TextBlock Text="AJA KORDAJA (kõik lõikeajad)" Style="{StaticResource TSection}" ToolTip="Aja kordaja: parandus selle masina kõigile lõikeaegadele. Masinaaeg × kordaja; kordaja = 1 + % / 100. +38 % = 1,38 (aeg 38 % pikem), −10 % = 0,90 (10 % lühem), 0 % = 1,00 (parandust pole). Kordaja = õige aeg / Calculaatori aeg. Lubatud −80 … +400 % (kordaja 0,2…5,0)."/>
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="150">
+                            <TextBlock Text="Aja muutus %" Style="{StaticResource TFieldLabel}" ToolTip="Aja kordaja: parandus selle masina kõigile lõikeaegadele. Masinaaeg × kordaja; kordaja = 1 + % / 100. +38 % = 1,38 (aeg 38 % pikem), −10 % = 0,90 (10 % lühem), 0 % = 1,00 (parandust pole). Kordaja = õige aeg / Calculaatori aeg. Lubatud −80 … +400 % (kordaja 0,2…5,0)."/>
+                            <TextBox x:Name="TxtTabTimePercent" Style="{StaticResource TInput}" Width="Auto"
+                                     ToolTip="Mitu protsenti on aeg pikem (+) või lühem (−): nt +38, −10 või 0. „+” ja „%” võib kirjutada, koma või punkt. Kordaja täitub ise (1 + % / 100). Lubatud −80 … +400 %."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="150">
+                            <TextBlock Text="Kordaja" Style="{StaticResource TFieldLabel}" ToolTip="Aja kordaja: parandus selle masina kõigile lõikeaegadele. Masinaaeg × kordaja; kordaja = 1 + % / 100. +38 % = 1,38 (aeg 38 % pikem), −10 % = 0,90 (10 % lühem), 0 % = 1,00 (parandust pole). Kordaja = õige aeg / Calculaatori aeg. Lubatud −80 … +400 % (kordaja 0,2…5,0)."/>
+                            <TextBox x:Name="TxtTabTimeMultiplier" Style="{StaticResource TInput}" Width="Auto"
+                                     ToolTip="Lõikeaja kordaja selle masina kõigile aegadele (nt 1,38 = 38 % pikem), et aeg vastaks TruTopsile/tegelikkusele. Kordaja = õige aeg / Calculaatori aeg; 1,00 = muutmata, lubatud 0,2…5,0."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="150">
+                            <TextBlock Text="Õige aeg (min)" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtTabTimeCorrectMin" Style="{StaticResource TInput}" Width="Auto"
+                                     ToolTip="TruTopsi või tegelikult mõõdetud aeg minutites (parem mitme detaili koguaeg)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="150">
+                            <TextBlock Text="Calculaatori aeg (min)" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtTabTimeCalcMin" Style="{StaticResource TInput}" Width="Auto"
+                                     ToolTip="Calculaatori aeg samadele detailidele minutites, kui kordaja on 1,00 (parandus pole veel sees)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="Auto" VerticalAlignment="Bottom">
+                            <Button x:Name="BtnTabCalcTimeMultiplier" Style="{StaticResource TBtn}" Content="Arvuta kordaja" Margin="0,0,0,0" Click="BtnTabCalcTimeMultiplier_Click"
+                                    ToolTip="Kordaja = õige aeg / Calculaatori aeg (ümardatud 2 kohani); täidab protsendi ja kordaja välja."/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtTabTimeCalcStatus" Text="" Style="{StaticResource THint}"/>
+                    <Border Style="{StaticResource TInfo}">
+                        <StackPanel x:Name="TabTimeMultiplierHelp">
+                            <TextBlock Text="Mis see on: parandus selle masina kõigile lõikeaegadele (LTT tabel, BySofti kalibreering, arvutuslik aeg), et Calculaatori aeg vastaks TruTopsile või tegelikule ajale." Style="{StaticResource THint}" Margin="0,0,0,3"/>
+                            <TextBlock Text="Kuidas mõjub: masinaaeg × kordaja. +38 % (kordaja 1,38) teeb aja 38 % pikemaks, −10 % (0,90) 10 % lühemaks. Mõjub Monitori ekspordi aegadele (veerud C ja D), nestingu koguajale, detaili ajale ja hinnale (kui hinnad on sees). LTT aja korrektsioon (ainult LTT ajad) rakendub enne seda." Style="{StaticResource THint}" Margin="0,0,0,3"/>
+                            <TextBlock Text="Kuidas arvutada: õige aeg / Calculaatori aeg. Nt TruTops 0,40 min, Calculaator 0,29 min → 0,40 / 0,29 = 1,38 → +38 %. Võta mitme detaili koguaeg, mitte üks ümardatud aeg." Style="{StaticResource THint}" Margin="0,0,0,3"/>
+                            <TextBlock Text="0 % / kordaja 1,00 = parandust pole." Style="{StaticResource THint}" FontWeight="SemiBold" Margin="0"/>
+                        </StackPanel>
+                    </Border>
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="230">
+                            <TextBlock Text="KK tegur × t, calculate varureegel" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtLttKk" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnSettingsChanged"
+                                     ToolTip="settings.json: reeglistiku puudumisel on auk Kleinkontur, kui suurim külg ≤ k × paksus (0–50, vaikimisi 5)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="230">
+                            <TextBlock Text="MK tegur × t, calculate varureegel" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtLttMk" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnSettingsChanged"
+                                     ToolTip="settings.json: reeglistiku puudumisel on auk Mittelkontur, kui suurim külg ≤ k × paksus (0–100, ≥ KK tegur, vaikimisi 15)."/>
+                        </StackPanel>
+                    </WrapPanel>
+
+                    <TextBlock Text="VARIANDI REEGLID" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="LTT duplikaatide (sama materjal, gaas, paksus) eelistus: muster on tõstutundetu regulaaravaldis rea nimel, gaas tühi = iga gaas, paksus min…max mm, skoor −100…100 (suurim Σ skoor võidab). Tühi loend = 2.7.15 järjekord." Style="{StaticResource THint}"/>
+                    <DataGrid x:Name="GridVariantRules" Style="{StaticResource TGrid}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Muster (regex)" Binding="{Binding Match}" Width="*" MinWidth="150"/>
+                            <DataGridTextColumn Header="Gaas" Binding="{Binding Gas}" Width="70" MinWidth="70"/>
+                            <common:NumberColumn Header="Paksus min mm" Binding="{Binding MinMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="120" MinWidth="120"/>
+                            <common:NumberColumn Header="Paksus max mm" Binding="{Binding MaxMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="120" MinWidth="120"/>
+                            <common:NumberColumn Header="Skoor" Binding="{Binding Score, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}}" Width="80" MinWidth="80"/>
+                            <DataGridTextColumn Header="Märkus" Binding="{Binding Note}" Width="200" MinWidth="90"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnVariantAdd" Style="{StaticResource TSmallBtn}" Content="+ Lisa reegel" Click="BtnVariantAdd_Click"/>
+                        <Button x:Name="BtnVariantRemove" Style="{StaticResource TSmallBtn}" Content="− Eemalda valitud" Click="BtnVariantRemove_Click"/>
+                    </StackPanel>
+
+                    <TextBlock Text="BOOST-MUDELI PARAMEETRID" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="Tarnitud sobitusparameetrid on efektiivsed (w1-trumpf sobitus TruTops Boosti aegadele), mitte masina füüsikalised kiirendused: disc a 33,3 m/s² c 0,61 s, laser1 16,6 / 0,40, gaas 2,8 / 0,63." Style="{StaticResource THint}"/>
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Nurga kiirendus m/s²" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBoostCornerAccel" Style="{StaticResource TInput}" Width="Auto" ToolTip="v/a nurga kohta, 0,1–100 m/s²."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Alguse kiirendus m/s²" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBoostStartAccel" Style="{StaticResource TInput}" Width="Auto" ToolTip="Kontuuri alguse kiirendus 0–100; 0 = nurga kiirendus."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Nurga lisaaeg s" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBoostCornerS" Style="{StaticResource TInput}" Width="Auto" ToolTip="Püsikulu nurga kohta, 0–2 s."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Kontuuri lisaaeg s" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBoostContourS" Style="{StaticResource TInput}" Width="Auto" ToolTip="Torge-sisse/välja ja pea liikumine kontuuri kohta, 0–5 s."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Ettenihke kordaja" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBoostFeedFactor" Style="{StaticResource TInput}" Width="Auto" ToolTip="Lõikeaja kordaja × L/v, 0,5–2 (1 = neutraalne)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Torke kordaja" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBoostPierceFactor" Style="{StaticResource TInput}" Width="Auto" ToolTip="LTT torkeaja kordaja 0–5 (1 = neutraalne)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Pealesõidu kordaja" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBoostLeadInFactor" Style="{StaticResource TInput}" Width="Auto" ToolTip="× pealesõidu pikkus / v_GK, 0–10; 0 = pealesõit välja."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Detaili sisene kiirkäik m/min" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBoostRapidMMin" Style="{StaticResource TInput}" Width="Auto" ToolTip="Kontuuride vahelise kiirkäigu efektiivne kiirus 0–400 m/min; 0 = välja."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="KK piir × t" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBoostKkSizeFactor" Style="{StaticResource TInput}" Width="Auto" ToolTip="Auk on Kleinkontur, kui kasti suurim külg ≤ k × paksus, 0–10 (vaikimisi 1,0)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="MK piir × t" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBoostMkSizeFactor" Style="{StaticResource TInput}" Width="Auto" ToolTip="Mittelkontur kuni k × paksus, 0–20; 0 = MK-d ei kasutata."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="Nurgajahutuse kordaja" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBoostCornerCoolFactor" Style="{StaticResource TInput}" Width="Auto" ToolTip="× nurgad × LST rea fs_corner_cool_s, 0–5; 0 = välja."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="312">
+                            <TextBlock Text="Rea kiirendusega materjalid" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBoostRowAccelMaterials" Style="{StaticResource TInput}" Width="Auto" ToolTip="LTT materjalid komaga eraldatult (1.0038, 1.4301, AlMg3, Cu, CuZn, Ti), millel LTT rea kiirendus piirab nurga ja alguse kiirendust; tühi = ei piira."/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Text="KK tabel." Style="{StaticResource THint}"/>
+                    <DataGrid x:Name="GridKkSizeTable" Style="{StaticResource TGrid}" MaxHeight="160">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="LTT materjal" Binding="{Binding Material}" Width="130" MinWidth="110"/>
+                            <common:NumberColumn Header="Paksus min mm" Binding="{Binding MinMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="120" MinWidth="120"/>
+                            <common:NumberColumn Header="Paksus max mm" Binding="{Binding MaxMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="120" MinWidth="120"/>
+                            <common:NumberColumn Header="k × t" Binding="{Binding K, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="80" MinWidth="70"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <Button x:Name="BtnKkAdd" Style="{StaticResource TSmallBtn}" Content="+ Lisa rida" Click="BtnKkAdd_Click"/>
+                        <Button x:Name="BtnKkRemove" Style="{StaticResource TSmallBtn}" Content="− Eemalda valitud" Click="BtnKkRemove_Click"/>
+                    </StackPanel>
+                    <TextBlock Text="Torke varuväärtus." Style="{StaticResource THint}"/>
+                    <DataGrid x:Name="GridPierceFallback" Style="{StaticResource TGrid}" MaxHeight="160">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Gaas" Binding="{Binding Gas}" Width="80" MinWidth="70"/>
+                            <common:NumberColumn Header="Paksus min mm" Binding="{Binding MinMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="120" MinWidth="120"/>
+                            <common:NumberColumn Header="Paksus max mm" Binding="{Binding MaxMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="120" MinWidth="120"/>
+                            <common:NumberColumn Header="Torge s" Binding="{Binding S, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="90" MinWidth="80"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <Button x:Name="BtnPierceAdd" Style="{StaticResource TSmallBtn}" Content="+ Lisa rida" Click="BtnPierceAdd_Click"/>
+                        <Button x:Name="BtnPierceRemove" Style="{StaticResource TSmallBtn}" Content="− Eemalda valitud" Click="BtnPierceRemove_Click"/>
+                    </StackPanel>
+
+                    <TextBlock Text="LST-FAILID" Style="{StaticResource TSection}"/>
+                    <DockPanel Style="{StaticResource TRow}">
+                        <Button x:Name="BtnBrowseLstFolder" DockPanel.Dock="Right" Style="{StaticResource TSmallBtn}" Content="…" Height="30" Click="BtnBrowseLstFolder_Click" Margin="6,0,0,0"/>
+                        <TextBlock DockPanel.Dock="Left" Text="LST kaust (masina programmid, ainult lugemiseks)" Style="{StaticResource TLabel}" Width="300"/>
+                        <TextBox x:Name="TxtLstFolder" Style="{StaticResource TPath}" TextChanged="OnSettingsChanged"
+                                 ToolTip="Masina LST-failide kaust (nt \\192.168.0.5\Data\Laser1). Faile ainult loetakse. Salvestub automaatselt; olematu kaust on hoiatus."/>
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnImportLst" Style="{StaticResource TBtn}" Content="⬆ Impordi LTT LST-failidest…" Click="BtnImportLst_Click"
+                                ToolTip="Loeb masina LST-failid taustal (ainult lugemine), näitab kokkuvõtet (tabelid, programmid, kuupäevad) ja salvestab kinnitusel ConfigData\ltt_lst.json (asendatakse ainult sama grupi ja võimsuse read). Serverirežiimis keelatud."/>
+                        <Button x:Name="BtnCancelLstImport" Style="{StaticResource TBtn}" Content="Katkesta" Click="BtnCancelLstImport_Click" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TxtLstImportStatus" Text="" Style="{StaticResource TStatus}" Margin="0,0,0,6"/>
+
+                    <Border Background="{DynamicResource Theme.Background.F8FAFC}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,6,0,0">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BtnSaveMachine" Style="{StaticResource TPrimary}" Content="Salvesta masin" Click="BtnSaveMachine_Click"
+                                        ToolTip="Kontrollib plokkide 3 masina väljad ja kirjutab need machines.json-i (kõik masinad laetakse failist, muudetud masin asendatakse id järgi; vana fail jääb varukoopiaks)."/>
+                                <TextBlock x:Name="TxtMachineSaveStatus" Text="" Style="{StaticResource TStatus}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Text="settings.json väljad (KK/MK tegur, LST kaust) salvestuvad automaatselt; masina väljad ainult selle nupuga." Style="{StaticResource THint}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Expander>
+
+            <!-- ── 4. BySoft (masin) ──────────────────────────────────────────────────────── -->
+            <Expander x:Name="ExpBySoft" Style="{StaticResource TExpander}" Header="BySoft: PAR-kaustad, PAR-tabel, PAR-mudel ja kalibreering (masina kaupa)">
+                <StackPanel>
+                    <TextBlock Text="KAUSTAD" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
+                    <DockPanel Style="{StaticResource TRow}">
+                        <Button x:Name="BtnBrowseParFolder" DockPanel.Dock="Right" Style="{StaticResource TSmallBtn}" Content="…" Height="30" Click="BtnBrowseParFolder_Click" Margin="6,0,0,0"/>
+                        <TextBlock DockPanel.Dock="Left" Text="PAR-kaust" Style="{StaticResource TLabel}" Width="300"/>
+                        <TextBox x:Name="TxtParFolder" Style="{StaticResource TPath}" TextChanged="OnSettingsChanged"
+                                 ToolTip="BySofti .PAR failide kaust (nt …\BySoft7\Parameter\ByLaser_12000_Fiber\…). Ainult lugemiseks."/>
+                    </DockPanel>
+                    <DockPanel Style="{StaticResource TRow}">
+                        <Button x:Name="BtnBrowseRuleFolder" DockPanel.Dock="Right" Style="{StaticResource TSmallBtn}" Content="…" Height="30" Click="BtnBrowseRuleFolder_Click" Margin="6,0,0,0"/>
+                        <TextBlock DockPanel.Dock="Left" Text="Reeglistike kaust" Style="{StaticResource TLabel}" Width="300"/>
+                        <TextBox x:Name="TxtRuleFolder" Style="{StaticResource TPath}" TextChanged="OnSettingsChanged"
+                                 ToolTip="BySofti lõikereeglistikud ByFiber_N2.box, ByFiber_O2.box (…\BySoft7\System\CuttingRuleSets). Ainult lugemiseks."/>
+                    </DockPanel>
+                    <DockPanel Style="{StaticResource TRow}">
+                        <TextBlock DockPanel.Dock="Left" Text="PAR-vahemälu fail" Style="{StaticResource TLabel}" Width="300"/>
+                        <TextBox x:Name="TxtParCachePath" Style="{StaticResource TPath}" TextChanged="OnSettingsChanged"
+                                 ToolTip="Tühi = ConfigData\bysoft_par.json. Suhteline tee on ConfigData suhtes."/>
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnReadPar" Style="{StaticResource TBtn}" Content="Loe PAR-id" Click="BtnReadPar_Click"
+                                ToolTip="Loeb masina PAR-failid ja reeglistikud taustal (ainult lugemine), näitab kokkuvõtet ja asendab kinnitusel PAR-vahemälus selle masina read."/>
+                        <Button x:Name="BtnCancelPar" Style="{StaticResource TBtn}" Content="Katkesta" Click="BtnCancelPar_Click" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TxtParStatus" Text="" Style="{StaticResource TStatus}" Margin="0,0,0,6"/>
+
+                    <TextBlock Text="PAR-TABEL" Style="{StaticResource TSection}"/>
+                    <TextBlock x:Name="TxtParTableInfo" Text="" Style="{StaticResource THint}"/>
+                    <DataGrid x:Name="GridParRows" Style="{StaticResource TGrid}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Perekond" Binding="{Binding Family}" IsReadOnly="True" Width="110" MinWidth="90"/>
+                            <DataGridTextColumn Header="Gaas" Binding="{Binding Gas}" IsReadOnly="True" Width="60" MinWidth="60"/>
+                            <DataGridTextColumn Header="Paksus mm" Binding="{Binding ThicknessMm, StringFormat={}{0:0.###}}" IsReadOnly="True" Width="95" MinWidth="95"/>
+                            <DataGridTextColumn Header="Komplekt S" Binding="{Binding Set}" IsReadOnly="True" Width="95" MinWidth="95"/>
+                            <common:NumberColumn Header="Kiirus mm/min" Binding="{Binding SpeedMmMin, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="120" MinWidth="120"/>
+                            <common:NumberColumn Header="Torge s" Binding="{Binding PierceS, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="90" MinWidth="80"/>
+                            <DataGridTextColumn Header="Fail" Binding="{Binding File}" IsReadOnly="True" Width="*" MinWidth="70"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnSaveParTable" Style="{StaticResource TPrimary}" Content="Salvesta PAR-tabel" Click="BtnSaveParTable_Click"
+                                ToolTip="Kirjutab PAR-vahemälu (kiirus > 0, torge ≥ 0) atomaarselt varukoopiaga ja laeb kalibreeringu uuesti."/>
+                        <TextBlock x:Name="TxtParSaveStatus" Text="" Style="{StaticResource TStatus}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <TextBlock Text="PAR-MUDEL" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="t = Σ [ L/(k_v·v_S) + tp_S + c_pierce + nurgad·v_S/a_corner + v_S/a_start + c_contour ] + c_part. Tühjad väljad = masinal PAR-mudelit pole (PAR-allikas ei kehti)." Style="{StaticResource THint}"/>
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="k_v (PAR kiiruse kordaja, 0,3–3)" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtParKv" Style="{StaticResource TInput}" Width="Auto"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="a_corner m/s² (0,1–100)" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtParACorner" Style="{StaticResource TInput}" Width="Auto"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="a_start m/s² (0,1–100)" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtParAStart" Style="{StaticResource TInput}" Width="Auto"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="c_pierce s/kontuur (0–10)" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtParCPierce" Style="{StaticResource TInput}" Width="Auto"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="c_contour s/kontuur (0–10)" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtParCContour" Style="{StaticResource TInput}" Width="Auto"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}">
+                            <TextBlock Text="c_part s/detail (0–60)" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtParCPart" Style="{StaticResource TInput}" Width="Auto"/>
+                        </StackPanel>
+                    </WrapPanel>
+
+                    <TextBlock Text="KALIBREERINGU KIHID" Style="{StaticResource TSection}"/>
+                    <TextBlock Text="Kiht = perekond × gaas × paksus. Muudetavad: kiirus mm/min (> 0), torge s ja detaili aeg s (≥ 0), „Väljas” (disabled = kiht jäetakse vahele, järjekord läheb järgmise allika juurde)." Style="{StaticResource THint}"/>
+                    <DataGrid x:Name="GridCalibration" Style="{StaticResource TGrid}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Perekond" Binding="{Binding Family}" IsReadOnly="True" Width="110" MinWidth="90"/>
+                            <DataGridTextColumn Header="Gaas" Binding="{Binding Gas}" IsReadOnly="True" Width="60" MinWidth="60"/>
+                            <DataGridTextColumn Header="Paksus mm" Binding="{Binding ThicknessMm, StringFormat={}{0:0.###}}" IsReadOnly="True" Width="95" MinWidth="95"/>
+                            <common:NumberColumn Header="Kiirus mm/min" Binding="{Binding CutSpeedMmMin, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=positive}" Width="120" MinWidth="120"/>
+                            <common:NumberColumn Header="Torge s" Binding="{Binding PierceTimeSec, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="90" MinWidth="80"/>
+                            <common:NumberColumn Header="Detaili aeg s" Binding="{Binding PartTimeSec, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="110" MinWidth="110"/>
+                            <DataGridTextColumn Header="n" Binding="{Binding N}" IsReadOnly="True" Width="60" MinWidth="50"/>
+                            <DataGridTextColumn Header="MdAPE %" Binding="{Binding HoldoutMdapePct, StringFormat={}{0:0.#}}" IsReadOnly="True" Width="90" MinWidth="90"/>
+                            <DataGridCheckBoxColumn Header="Väljas" Binding="{Binding Disabled, UpdateSourceTrigger=PropertyChanged}" Width="80" MinWidth="70"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <WrapPanel>
+                        <Button x:Name="BtnSaveCalibration" Style="{StaticResource TPrimary}" Content="Salvesta kalibreering" Click="BtnSaveCalibration_Click"
+                                ToolTip="Kirjutab kihid ja PAR-mudeli cut_time_calibration.json-i (tundmatud võtmed jäävad, atomaarne, varukoopia) ja laeb tabeli uuesti."/>
+                        <Button x:Name="BtnRestoreShippedCalibration" Style="{StaticResource TBtn}" Content="Taasta tarnitud" Click="BtnRestoreShippedCalibration_Click"
+                                ToolTip="Loeb tarnitud ConfigDefaults\cut_time_calibration.json-i ja taastab valitud masina kirjed või terve faili (küsitakse)."/>
+                        <Button x:Name="BtnImportCalibration" Style="{StaticResource TBtn}" Content="Impordi kalibreering…" Click="BtnImportCalibration_Click"
+                                ToolTip="Asendab valitud masina kirjed JSON-failist (sama machine_id, kihid unikaalsed)."/>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtCalibrationStatus" Text="" Style="{StaticResource TStatus}"/>
+                    <DockPanel Style="{StaticResource TRow}" Margin="0,8,0,4">
+                        <TextBlock DockPanel.Dock="Left" Text="Lehe aeg sobitusel s" Style="{StaticResource TLabel}" Width="300"/>
+                        <TextBlock x:Name="TxtSheetTimeS" Text="–" Style="{StaticResource TLabel}" FontWeight="SemiBold"/>
+                    </DockPanel>
+                    <TextBlock x:Name="TxtSheetTimeWarning" Text="" Style="{StaticResource TWarn}"/>
+                    <TextBlock Text="PAR-kihi täpsus" Style="{StaticResource TFieldLabel}" Margin="0,6,0,2"/>
+                    <DataGrid x:Name="GridParAccuracy" Style="{StaticResource TGrid}" IsReadOnly="True" MaxHeight="150">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Perekond" Binding="{Binding Family}" Width="110" MinWidth="90"/>
+                            <DataGridTextColumn Header="Gaas" Binding="{Binding Gas}" Width="60" MinWidth="60"/>
+                            <DataGridTextColumn Header="Paksus mm" Binding="{Binding ThicknessMm, StringFormat={}{0:0.###}}" Width="95" MinWidth="95"/>
+                            <DataGridTextColumn Header="MdAPE %" Binding="{Binding HoldoutMdapePct, StringFormat={}{0:0.#}}" Width="90" MinWidth="90"/>
+                            <DataGridTextColumn Header="n" Binding="{Binding N}" Width="60" MinWidth="50"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Expander>
+
+            <!-- ── human_factor.json salvestus ja tegevused ─────────────────────────────────── -->
+            <Border x:Name="HumanFactorActions" Style="{StaticResource TCard}">
+                <StackPanel>
+                    <TextBlock Text="INIMFAKTOR JA TÖÖ KOGUAEG: plokid 5–8 ja 10" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
+                    <WrapPanel>
+                        <Button x:Name="BtnSaveHumanFactor" Style="{StaticResource TPrimary}" Content="Salvesta inimfaktor" Click="BtnSaveHumanFactor_Click"
+                                ToolTip="Kontrollib plokkide 5–8 ja 10 väljad ja kirjutab human_factor.json-i (atomaarne, varukoopia). Masina erand salvestab ainult üldisest erinevad väljad."/>
+                        <Button x:Name="BtnConfirmHumanFactor" Style="{StaticResource TBtn}" Content="Kinnita inimfaktori ajad" Click="BtnConfirmHumanFactor_Click"
+                                ToolTip="Täidab updated_by (Windowsi kasutaja) ja updated (tänane kuupäev) ja salvestab. Kinnitamata aegu Monitori xlsx-i ei lisata."/>
+                        <Button x:Name="BtnExportHumanFactor" Style="{StaticResource TBtn}" Content="Ekspordi inimfaktor…" Click="BtnExportHumanFactor_Click"
+                                ToolTip="Kirjutab salvestatud human_factor.json-i valitud faili (kontroll enne kirjutust)."/>
+                        <Button x:Name="BtnImportHumanFactor" Style="{StaticResource TBtn}" Content="Impordi inimfaktor…" Click="BtnImportHumanFactor_Click"
+                                ToolTip="Kontrollib faili (skeem, vahemikud) ja asendab human_factor.json-i varukoopiaga; vigast faili ei impordita."/>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtHfUpdated" Text="" Style="{StaticResource THint}" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="TxtHumanFactorStatus" Text="" Style="{StaticResource TStatus}" Margin="0,0,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ── 5. Masinapoolne aeg ─────────────────────────────────────────────────────── -->
+            <Expander x:Name="ExpMachineSide" Style="{StaticResource TExpander}" IsExpanded="True" Header="Masina lisaaeg – seadistamine ja lehevahetus">
+                <StackPanel>
+                    <TextBlock Text="Lehe tsükkel ja detailidevaheline aeg on MASINAAEG (mitte inimfaktor): masinaaeg = Σ puhas lõikeaeg + lehti × lehe tsükkel + Σ q × detailidevaheline aeg + detailitüüpe × seadistus." Style="{StaticResource THint}"/>
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="230">
+                            <TextBlock Text="Lehe tsükkel s lehe kohta" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtSheetCycleS" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnHumanFactorChanged"
+                                     ToolTip="Automaatlaadimine ja paletivahetus: Disc 28 s, Laser 1 38 s, Fiiber 52 s, Star 12 0 s, Gaas 0 s (TruTops Calculate'i mall 30 s, K8)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="230">
+                            <TextBlock Text="Detailidevaheline aeg s tüki kohta" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtBetweenPartsS" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnHumanFactorChanged"
+                                     ToolTip="[L] korpuse tükiekvivalent: disc 0,36, laser1 0,44, gaas 0,38 s; Bystronicu kalibreering sisaldab seda (0)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="200">
+                            <TextBlock Text="Paletivahetaja" Style="{StaticResource TFieldLabel}"/>
+                            <ComboBox x:Name="CbPalletChanger" Style="{StaticResource TCombo}" Width="Auto" SelectionChanged="OnHumanFactorChanged"
+                                      ToolTip="jah = masin vahetab paleti, inimtegevused ei blokeeri masinat; ei/teadmata = käsitsi laadimine blokeerib ja lehe tsükkel on 0.">
+                                <ComboBoxItem Content="jah" Tag="true"/>
+                                <ComboBoxItem Content="ei" Tag="false"/>
+                                <ComboBoxItem Content="teadmata" Tag="null"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtSheetCycleHint" Text="" Style="{StaticResource TWarn}"/>
+                    <TextBlock x:Name="TxtPalletWarning" Text="" Style="{StaticResource TWarn}"/>
+                    <CheckBox x:Name="ChkAutoLoader" Style="{StaticResource TCheck}" Content="Automaatne laadur – inimese lehe peale panemist ei arvestata" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"
+                              ToolTip="Nt LiftMaster: masin laeb ise, sheet_load = 0 (rida jääb nähtavaks märkega). Vaikimisi väljas (K11)."/>
+                    <CheckBox x:Name="ChkSheetCycleWithManualLoad" Style="{StaticResource TCheck}" Content="Lehe tsükkel ka käsitsi laadimisel" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"
+                              ToolTip="Paletivahetajata masinal arvestatakse lehe tsükkel ikkagi masinaajas."/>
+                </StackPanel>
+            </Expander>
+
+            <!-- ── 6. Inimfaktor – tegevused ──────────────────────────────────────────────── -->
+            <Expander x:Name="ExpActivities" Style="{StaticResource TExpander}" Header="Inimfaktor – tegevused, tingimused ja masina režiim">
+                <StackPanel>
+                    <Border x:Name="LegacyBanner" Style="{StaticResource TBanner}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="TxtLegacyTitle" Text="Masin arvutab 2.7.15 valemiga + Σ q × detaili s / 60." FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource Theme.Foreground.92400E}"/>
+                            <TextBlock Text="Legacy-väärtused on 2.7.15 machines.json handling_* ajad; muutmisel kirjutatakse mõlemasse faili. „Vaheta kaalupõhisele” kaardistab need uude mudelisse nii, et esimene tulemus jääb samaks." Style="{StaticResource THint}"/>
+                            <WrapPanel>
+                                <StackPanel Style="{StaticResource TField}" Width="130">
+                                    <TextBlock Text="Lehe pealepanek min" Style="{StaticResource TFieldLabel}"/>
+                                    <TextBox x:Name="TxtLegacySheetLoad" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnHumanFactorChanged"/>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource TField}" Width="150">
+                                    <TextBlock Text="Mahavõtt + restvõre min" Style="{StaticResource TFieldLabel}"/>
+                                    <TextBox x:Name="TxtLegacySheetUnload" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnHumanFactorChanged"/>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource TField}" Width="130">
+                                    <TextBlock Text="Laua puhastus min" Style="{StaticResource TFieldLabel}"/>
+                                    <TextBox x:Name="TxtLegacyTableClean" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnHumanFactorChanged"/>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource TField}" Width="140">
+                                    <TextBlock Text="Paleti/laua vahetus min" Style="{StaticResource TFieldLabel}"/>
+                                    <TextBox x:Name="TxtLegacyPalletChange" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnHumanFactorChanged"/>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource TField}" Width="150">
+                                    <TextBlock Text="Detaili käsitsemine s/tk" Style="{StaticResource TFieldLabel}"/>
+                                    <TextBox x:Name="TxtLegacyPerPart" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnHumanFactorChanged"/>
+                                </StackPanel>
+                            </WrapPanel>
+                            <Button x:Name="BtnConvertLegacy" Style="{StaticResource TBtn}" Content="Vaheta kaalupõhisele" HorizontalAlignment="Left" Click="BtnConvertLegacy_Click"
+                                    ToolTip="Kaardistus ptk 2.6: pealepanek → lehe klasside τ, mahavõtt → restvõre lisaaeg, puhastus → paksusklassid, paletivahetus → lehe tsükkel (masinaaeg), detaili s → lisaaeg detaili kohta. Pärast vahetust machines.json handling_* = 0."/>
+                        </StackPanel>
+                    </Border>
+                    <DockPanel Style="{StaticResource TRow}">
+                        <TextBlock DockPanel.Dock="Left" Text="Masina režiim (machines.&lt;id&gt;.mode)" Style="{StaticResource TLabel}" Width="300"/>
+                        <TextBlock x:Name="TxtHfMode" Text="–" Style="{StaticResource TLabel}" FontWeight="SemiBold"/>
+                    </DockPanel>
+                    <CheckBox x:Name="ChkHfMachineOverride" Style="{StaticResource TCheck}" Content="Muudan valitud masina erandit (salvestatakse ainult üldisest erinevad väljad; linnukeseta muudan üldist seadistust)"
+                              Checked="ChkHfMachineOverride_Changed" Unchecked="ChkHfMachineOverride_Changed"
+                              ToolTip="Masina plokk kirjutab üldise seadistuse sügavalt üle: objektid võtme kaupa, massiivid (klassid, tingimused, astmed) tervikuna."/>
+                    <TextBlock x:Name="TxtHfOverridePaths" Text="" Style="{StaticResource THint}"/>
+
+                    <TextBlock Text="TEGEVUSED (activities)" Style="{StaticResource TSection}"/>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <CheckBox Grid.Row="0" x:Name="ChkActSheetSearch" Style="{StaticResource TCheck}" Content="1. Lehe otsimine laost ja ettevalmistus – min lehetüübi kohta" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <TextBox Grid.Row="0" Grid.Column="1" x:Name="TxtActSheetSearchMin" Style="{StaticResource TInput}" Width="90" Margin="0,0,0,4" TextChanged="OnHumanFactorChanged" ToolTip="0–120 min lehetüübi (materjal + paksus + formaat) kohta; vaikimisi 5,0."/>
+                        <CheckBox Grid.Row="1" x:Name="ChkActSheetPrepare" Style="{StaticResource TCheck}" Content="2. Lehe ettevalmistus masina juures – min lehe kohta" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <TextBox Grid.Row="1" Grid.Column="1" x:Name="TxtActSheetPrepareMin" Style="{StaticResource TInput}" Width="90" Margin="0,0,0,4" TextChanged="OnHumanFactorChanged" ToolTip="0–60 min lehe kohta; vaikimisi 0,5."/>
+                        <CheckBox Grid.Row="2" x:Name="ChkActSheetLoad" Style="{StaticResource TCheck}" Content="3. Lehe peale panemine – lehe klass" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <CheckBox Grid.Row="3" x:Name="ChkActSheetUnload" Style="{StaticResource TCheck}" Content="4. Lehe mahavõtmine – lehe klass, mahavõtu viis" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <ComboBox Grid.Row="3" Grid.Column="1" x:Name="CbActUnloadMode" Style="{StaticResource TCombo}" Width="170" Margin="0,0,0,4" SelectionChanged="OnHumanFactorChanged"
+                                  ToolTip="pick_on_pallet = detailid korjatakse paletilt (lehe mahavõtt 0 min, vihje); whole_sheet = terve leht võetakse maha (lehe klassi aeg).">
+                            <ComboBoxItem Content="pick_on_pallet (paletilt)" Tag="pick_on_pallet"/>
+                            <ComboBoxItem Content="whole_sheet (terve leht)" Tag="whole_sheet"/>
+                        </ComboBox>
+                        <CheckBox Grid.Row="4" x:Name="ChkActSkeletonRemove" Style="{StaticResource TCheck}" Content="5. Restvõre eemaldamine – lehe klass restvõre kaalu järgi" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <CheckBox Grid.Row="5" x:Name="ChkActTableClean" Style="{StaticResource TCheck}" Content="6. Laua / lehe koristamine – paksuse järgi, min lehe kohta" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <CheckBox Grid.Row="6" x:Name="ChkActPartHandling" Style="{StaticResource TCheck}" Content="7. Detailide käsitsemine – detaili klass + lisaaeg s detaili kohta" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <TextBox Grid.Row="6" Grid.Column="1" x:Name="TxtActExtraSPerPart" Style="{StaticResource TInput}" Width="90" Margin="0,0,0,4" TextChanged="OnHumanFactorChanged" ToolTip="0–600 s detaili kohta lisaks klassi ajale; vaikimisi 0."/>
+                        <CheckBox Grid.Row="7" x:Name="ChkActMicrojointBreak" Style="{StaticResource TCheck}" Content="8. Mikrosildade murdmine – s mikrosilla kohta" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <TextBox Grid.Row="7" Grid.Column="1" x:Name="TxtActMicrojointS" Style="{StaticResource TInput}" Width="90" Margin="0,0,0,4" TextChanged="OnHumanFactorChanged" ToolTip="0–60 s mikrosilla kohta (ainult MicrotabsEnabled); vaikimisi 1,0."/>
+                        <CheckBox Grid.Row="8" x:Name="ChkActLiftSetup" Style="{StaticResource TCheck}" Content="9. Tõsteabivahendi seadistus – min töö kohta, kui mõni detail on klassis lift" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <TextBox Grid.Row="8" Grid.Column="1" x:Name="TxtActLiftSetupMin" Style="{StaticResource TInput}" Width="90" Margin="0,0,0,4" TextChanged="OnHumanFactorChanged" ToolTip="0–120 min töö kohta; vaikimisi 3,0."/>
+                        <CheckBox Grid.Row="9" x:Name="ChkActPartSort" Style="{StaticResource TCheck}" Content="10. Detailitüüpide sorteerimine – s detailitüübi kohta lehel" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <TextBox Grid.Row="9" Grid.Column="1" x:Name="TxtActPartSortS" Style="{StaticResource TInput}" Width="90" Margin="0,0,0,4" TextChanged="OnHumanFactorChanged" ToolTip="0–600 s detailitüübi kohta lehel; vaikimisi 0."/>
+                    </Grid>
+                    <TextBlock Text="Laua puhastus paksuse järgi: esimene rida, mille „kuni mm” ≥ paksus; viimasel real tühi = piiramatu." Style="{StaticResource THint}"/>
+                    <DataGrid x:Name="GridTableCleanSteps" Style="{StaticResource TGrid}" MaxHeight="150">
+                        <DataGrid.Columns>
+                            <common:NumberColumn Header="Kuni mm" Binding="{Binding MaxMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=positive, TargetNullValue=''}" Width="100" MinWidth="90"/>
+                            <common:NumberColumn Header="min lehe kohta" Binding="{Binding MinPerSheet, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="130" MinWidth="120"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <WrapPanel Margin="0,0,0,6">
+                        <Button x:Name="BtnStepAdd" Style="{StaticResource TSmallBtn}" Content="+ Lisa aste" Click="BtnStepAdd_Click"/>
+                        <Button x:Name="BtnStepRemove" Style="{StaticResource TSmallBtn}" Content="− Eemalda valitud" Click="BtnStepRemove_Click"/>
+                        <StackPanel Orientation="Horizontal" Margin="16,0,0,0">
+                            <TextBlock Text="Süvapuhastus min" Style="{StaticResource TLabel}"/>
+                            <TextBox x:Name="TxtActDeepCleanMin" Style="{StaticResource TInput}" Width="80" Height="26" TextChanged="OnHumanFactorChanged"/>
+                            <TextBlock Text="iga N lehe järel" Style="{StaticResource TLabel}" Margin="10,0,10,0"/>
+                            <TextBox x:Name="TxtActDeepCleanEvery" Style="{StaticResource TInput}" Width="80" Height="26" TextChanged="OnHumanFactorChanged"/>
+                        </StackPanel>
+                    </WrapPanel>
+
+                    <TextBlock Text="TINGIMUSED (conditions): sobiva tingimuse korral korrutatakse tegevuse aeg teguriga ja lisatakse s ühiku kohta" Style="{StaticResource TSection}"/>
+                    <DataGrid x:Name="GridConditions" Style="{StaticResource TGrid}" MaxHeight="180">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Materjalirühm" Binding="{Binding When.MaterialFamily}" Width="130" MinWidth="120"/>
+                            <common:NumberColumn Header="Paksus min mm" Binding="{Binding When.MinThicknessMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative, TargetNullValue=''}" Width="120" MinWidth="120"/>
+                            <common:NumberColumn Header="Paksus max mm" Binding="{Binding When.MaxThicknessMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative, TargetNullValue=''}" Width="120" MinWidth="120"/>
+                            <common:NumberColumn Header="Kaal min kg" Binding="{Binding When.MinPartKg, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative, TargetNullValue=''}" Width="105" MinWidth="100"/>
+                            <common:NumberColumn Header="Kaal max kg" Binding="{Binding When.MaxPartKg, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative, TargetNullValue=''}" Width="105" MinWidth="100"/>
+                            <DataGridComboBoxColumn x:Name="ColConditionActivity" Header="Tegevus" SelectedValueBinding="{Binding Activity}" Width="150" MinWidth="90"/>
+                            <common:NumberColumn Header="Tegur" Binding="{Binding Factor, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="80" MinWidth="70"/>
+                            <common:NumberColumn Header="Lisa s" Binding="{Binding AddS, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative}" Width="80" MinWidth="70"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnConditionAdd" Style="{StaticResource TSmallBtn}" Content="+ Lisa tingimus" Click="BtnConditionAdd_Click"/>
+                        <Button x:Name="BtnConditionRemove" Style="{StaticResource TSmallBtn}" Content="− Eemalda valitud" Click="BtnConditionRemove_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Expander>
+
+            <!-- ── 7. Kaaluklassid ────────────────────────────────────────────────────────── -->
+            <Expander x:Name="ExpClasses" Style="{StaticResource TExpander}" Header="Kaaluklassid">
+                <StackPanel>
+                    <TextBlock Text="Klass on esimene, mille max kg ≥ kaal (viimasel klassil tühi = piiramatu); kui suurim mõõt ületab „suurim mõõt mm”, võetakse järgmine klass. Inimesi annab inimminutid τ·p." Style="{StaticResource THint}"/>
+                    <TextBlock Text="LEHE KLASSID (peale panemine, mahavõtt, restvõre) – τ min lehe kohta" Style="{StaticResource TSection}"/>
+                    <DataGrid x:Name="GridSheetClasses" Style="{StaticResource TGrid}" MaxHeight="180">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Id" Binding="{Binding Id}" Width="60" MinWidth="50"/>
+                            <DataGridTextColumn Header="Nimetus" Binding="{Binding Label}" Width="170" MinWidth="90"/>
+                            <common:NumberColumn Header="Max kg" Binding="{Binding MaxKg, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=positive, TargetNullValue=''}" Width="90" MinWidth="80"/>
+                            <common:NumberColumn Header="Suurim mõõt mm" Binding="{Binding SizeMaxMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative, TargetNullValue=''}" Width="130" MinWidth="125"/>
+                            <common:NumberColumn Header="Inimesi" Binding="{Binding Persons, Converter={StaticResource NumberInput}, ConverterParameter=positive}" Width="80" MinWidth="80"/>
+                            <common:NumberColumn Header="τ min" Binding="{Binding Min, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative, TargetNullValue=''}" Width="80" MinWidth="70"/>
+                            <DataGridCheckBoxColumn Header="Tõsteabivahend" Binding="{Binding Lift, UpdateSourceTrigger=PropertyChanged}" Width="130" MinWidth="125"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <Button x:Name="BtnSheetClassAdd" Style="{StaticResource TSmallBtn}" Content="+ Lisa klass" Click="BtnSheetClassAdd_Click"/>
+                        <Button x:Name="BtnSheetClassRemove" Style="{StaticResource TSmallBtn}" Content="− Eemalda valitud" Click="BtnSheetClassRemove_Click"/>
+                    </StackPanel>
+                    <TextBlock Text="DETAILI KLASSID (detailide käsitsemine) – τ s tüki kohta" Style="{StaticResource TSection}"/>
+                    <DataGrid x:Name="GridPartClasses" Style="{StaticResource TGrid}" MaxHeight="200">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Id" Binding="{Binding Id}" Width="60" MinWidth="50"/>
+                            <DataGridTextColumn Header="Nimetus" Binding="{Binding Label}" Width="170" MinWidth="90"/>
+                            <common:NumberColumn Header="Max kg" Binding="{Binding MaxKg, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=positive, TargetNullValue=''}" Width="90" MinWidth="80"/>
+                            <common:NumberColumn Header="Suurim mõõt mm" Binding="{Binding SizeMaxMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative, TargetNullValue=''}" Width="130" MinWidth="125"/>
+                            <common:NumberColumn Header="Inimesi" Binding="{Binding Persons, Converter={StaticResource NumberInput}, ConverterParameter=positive}" Width="80" MinWidth="80"/>
+                            <common:NumberColumn Header="τ s/tk" Binding="{Binding S, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=nonnegative, TargetNullValue=''}" Width="80" MinWidth="70"/>
+                            <DataGridCheckBoxColumn Header="Tõsteabivahend" Binding="{Binding Lift, UpdateSourceTrigger=PropertyChanged}" Width="130" MinWidth="125"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnPartClassAdd" Style="{StaticResource TSmallBtn}" Content="+ Lisa klass" Click="BtnPartClassAdd_Click"/>
+                        <Button x:Name="BtnPartClassRemove" Style="{StaticResource TSmallBtn}" Content="− Eemalda valitud" Click="BtnPartClassRemove_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Expander>
+
+            <!-- ── 8. Lehtede hinnang ─────────────────────────────────────────────────────── -->
+            <Expander x:Name="ExpEstimate" Style="{StaticResource TExpander}" Header="Lehtede hinnang enne nestingut">
+                <StackPanel>
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="200">
+                            <TextBlock Text="Lehtede arv" Style="{StaticResource TFieldLabel}"/>
+                            <ComboBox x:Name="CbSheetCountMode" Style="{StaticResource TCombo}" Width="Auto" SelectionChanged="OnHumanFactorChanged"
+                                      ToolTip="ceil = täisarv lehti (ülespoole); fractional = murdarv (lehe tegevused × N_lehed).">
+                                <ComboBoxItem Content="ceil (täisarv)" Tag="ceil"/>
+                                <ComboBoxItem Content="fractional (murdarv)" Tag="fractional"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="200">
+                            <TextBlock Text="Üldine vaikeleht W×H" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtDefaultSheet" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnHumanFactorChanged" ToolTip="Nt 3000x1500; kasutatakse, kui masinal vaikelehti pole."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="220" VerticalAlignment="Bottom">
+                            <CheckBox x:Name="ChkBboxCheck" Style="{StaticResource TCheck}" Content="Mahtuvuse kontroll" Margin="0,18,0,6" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"
+                                      ToolTip="N_bbox = Σ q/k, k = mitu detaili lehele mahub; detail, mis ei mahu → hoiatus ja lõppkontroll H16."/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Text="Kasutus paksuse järgi: η % lehe pindalast, esimene rida mille „kuni mm” ≥ paksus." Style="{StaticResource THint}"/>
+                    <DataGrid x:Name="GridUtilization" Style="{StaticResource TGrid}" MaxHeight="150">
+                        <DataGrid.Columns>
+                            <common:NumberColumn Header="Kuni mm" Binding="{Binding MaxMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=positive, TargetNullValue=''}" Width="100" MinWidth="90"/>
+                            <common:NumberColumn Header="Kasutus %" Binding="{Binding Pct, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=positive}" Width="110" MinWidth="100"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <Button x:Name="BtnUtilAdd" Style="{StaticResource TSmallBtn}" Content="+ Lisa aste" Click="BtnUtilAdd_Click"/>
+                        <Button x:Name="BtnUtilRemove" Style="{StaticResource TSmallBtn}" Content="− Eemalda valitud" Click="BtnUtilRemove_Click"/>
+                    </StackPanel>
+                    <TextBlock Text="MASINA VAIKELEHED: esimene rida mille „kuni mm” ≥ paksus" Style="{StaticResource TSection}"/>
+                    <DataGrid x:Name="GridDefaultSheets" Style="{StaticResource TGrid}" MaxHeight="150">
+                        <DataGrid.Columns>
+                            <common:NumberColumn Header="Kuni mm" Binding="{Binding MaxMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=positive, TargetNullValue=''}" Width="100" MinWidth="90"/>
+                            <common:NumberColumn Header="Laius mm" Binding="{Binding W, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=positive}" Width="100" MinWidth="90"/>
+                            <common:NumberColumn Header="Kõrgus mm" Binding="{Binding H, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=positive}" Width="100" MinWidth="95"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnDefaultSheetAdd" Style="{StaticResource TSmallBtn}" Content="+ Lisa leht" Click="BtnDefaultSheetAdd_Click"/>
+                        <Button x:Name="BtnDefaultSheetRemove" Style="{StaticResource TSmallBtn}" Content="− Eemalda valitud" Click="BtnDefaultSheetRemove_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Expander>
+
+            <!-- ── 9. Näidisarvutus ───────────────────────────────────────────────────────── -->
+            <Expander x:Name="ExpSample" Style="{StaticResource TExpander}" IsExpanded="False" Header="Näidisarvutus">
+                <StackPanel>
+                    <TextBlock Text="Elav arvutus valitud masina ja plokkide 5–8 (salvestamata) väärtustega: kaal/tk, klassid, iga tegevuse minutid, masinaaeg ja koguaeg. Leht on antud eraldi (masina vaikelehte ei kasutata)." Style="{StaticResource THint}"/>
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="230">
+                            <TextBlock Text="Materjal (tihedus g/cm³)" Style="{StaticResource TFieldLabel}"/>
+                            <ComboBox x:Name="CbSampleMaterial" Style="{StaticResource TCombo}" Width="Auto" DisplayMemberPath="Label" SelectionChanged="OnSampleChanged"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="100">
+                            <TextBlock Text="Paksus mm" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtSampleThickness" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnSampleChanged"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="100">
+                            <TextBlock Text="Laius mm" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtSampleW" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnSampleChanged"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="100">
+                            <TextBlock Text="Kõrgus mm" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtSampleH" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnSampleChanged"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="90">
+                            <TextBlock Text="Kogus tk" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtSampleQty" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnSampleChanged"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="120">
+                            <TextBlock Text="Leht W×H mm" Style="{StaticResource TFieldLabel}"/>
+                            <TextBox x:Name="TxtSampleSheet" Style="{StaticResource TInput}" Width="Auto" TextChanged="OnSampleChanged"/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <WrapPanel Margin="0,0,0,6">
+                        <Button x:Name="BtnExample1" Style="{StaticResource TBtn}" Content="Jüri näide 1" Click="BtnExample1_Click" ToolTip="10 × 100×100×2 mm AlMg3, leht 3000×1500 → inimfaktor 9,3 min."/>
+                        <Button x:Name="BtnExample2" Style="{StaticResource TBtn}" Content="Jüri näide 2" Click="BtnExample2_Click" ToolTip="10 × 1000×1000×10 mm must teras, leht 3000×1500 → inimfaktor 53,0 min (4 lehte)."/>
+                        <Button x:Name="BtnSampleRecalc" Style="{StaticResource TBtn}" Content="Arvuta uuesti" Click="BtnSampleRecalc_Click"/>
+                    </WrapPanel>
+                    <Border Style="{StaticResource TInfo}">
+                        <StackPanel>
+                            <WrapPanel>
+                                <StackPanel Margin="0,0,24,4">
+                                    <TextBlock Text="Inimfaktor Σ τ" Style="{StaticResource TFieldLabel}"/>
+                                    <TextBlock x:Name="TxtSampleHumanMin" Text="–" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource Theme.Foreground.0C4A6E}"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,24,4">
+                                    <TextBlock Text="Masinaaeg" Style="{StaticResource TFieldLabel}"/>
+                                    <TextBlock x:Name="TxtSampleMachineMin" Text="–" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource Theme.Foreground.0C4A6E}"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,24,4">
+                                    <TextBlock Text="Töö koguaeg" Style="{StaticResource TFieldLabel}"/>
+                                    <TextBlock x:Name="TxtSampleTotalMin" Text="–" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource Theme.Foreground.0C4A6E}"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,24,4">
+                                    <TextBlock Text="Inimminutid Σ τ·p" Style="{StaticResource TFieldLabel}"/>
+                                    <TextBlock x:Name="TxtSamplePersonMin" Text="–" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource Theme.Foreground.0C4A6E}"/>
+                                </StackPanel>
+                            </WrapPanel>
+                            <TextBlock x:Name="TxtSampleWeight" Text="" Style="{StaticResource THint}" Margin="0,4,0,0" Foreground="{DynamicResource Theme.Foreground.0C4A6E}"/>
+                            <TextBlock x:Name="TxtSampleClasses" Text="" Style="{StaticResource THint}" Margin="0,0,0,0" Foreground="{DynamicResource Theme.Foreground.0C4A6E}"/>
+                            <TextBlock x:Name="TxtSampleNote" Text="" Style="{StaticResource TWarn}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <DataGrid x:Name="GridSampleLines" Style="{StaticResource TGrid}" IsReadOnly="True" MaxHeight="300">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Rida" Binding="{Binding Label}" Width="*" MinWidth="150"/>
+                            <DataGridTextColumn Header="Ühikud" Binding="{Binding Units}" Width="120" MinWidth="80"/>
+                            <DataGridTextColumn Header="Klass" Binding="{Binding ClassId}" Width="70" MinWidth="60"/>
+                            <DataGridTextColumn Header="Minutid" Binding="{Binding Minutes}" Width="80" MinWidth="80"/>
+                            <DataGridTextColumn Header="Inimmin" Binding="{Binding PersonMinutes}" Width="80" MinWidth="80"/>
+                            <DataGridTextColumn Header="Märkus" Binding="{Binding Note}" Width="260" MinWidth="90"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Expander>
+
+            <!-- ── 10. Väljundid, hind ja lõppkontroll ───────────────────────────────────── -->
+            <Expander x:Name="ExpOutputs" Style="{StaticResource TExpander}" Header="Väljundid, hind ja lõppkontroll">
+                <StackPanel>
+                    <TextBlock Text="VÄLJUNDID" Style="{StaticResource TSection}" Margin="0,0,0,6"/>
+                    <CheckBox x:Name="ChkHumanFactorMonitor" Style="{StaticResource TCheck}" Content="Inimfaktor lisatakse Monitori xlsx aegadesse" Checked="OnSettingsChanged" Unchecked="OnSettingsChanged"
+                              ToolTip="Vaikimisi väljas: Table p. 1 ajad (veerud C/D) = TruTopsi ajad. Sisselülitatuna lisatakse iga detaili tüki ajale tema osa lehe käsitsemisajast (lehe minutid / lehel olevad tükid) + detaili käsitsemine; C = D × kogus. Eksport hoiatab, et ajad ei võrdu TruTopsiga."/>
+                    <CheckBox x:Name="ChkHumanFactorPdf" Style="{StaticResource TCheck}" Content="Inimfaktor näidatakse PDF-is eraldi reana" Checked="OnSettingsChanged" Unchecked="OnSettingsChanged"
+                              ToolTip="Nestingu PDF-i kokkuvõttes rida „Inimfaktor (käsitsemine): N min” ja töö koguaeg „Lõikeaeg + inimfaktor”. Kliendi-PDF (lõikeaeg peidetud) peidab selle koos lõikeajaga."/>
+                    <CheckBox x:Name="ChkTotalTimeInPrice" Style="{StaticResource TCheck}" Content="Töö koguaeg hinda" Checked="OnSettingsChanged" Unchecked="OnSettingsChanged"
+                              ToolTip="Vaikimisi väljas = 2.7.15 hind. Sees: operaatori kulu arvutatakse masinaaja + inimfaktori järgi (ptk 3)."/>
+
+                    <TextBlock Text="HIND" Style="{StaticResource TSection}"/>
+                    <DockPanel Style="{StaticResource TRow}">
+                        <TextBox x:Name="TxtOperatorFactorPct" DockPanel.Dock="Right" Style="{StaticResource TInput}" TextChanged="OnHumanFactorChanged"/>
+                        <TextBlock Text="Inimminutite tegur %" Style="{StaticResource TLabel}" ToolTip="Inimminutid × tegur/100 operaatori kulus; 100 = muutmata."/>
+                    </DockPanel>
+                    <CheckBox x:Name="ChkBlockingToMachineRate" Style="{StaticResource TCheck}" Content="Blokeeriv aeg masina tunnihinnaga" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"
+                              ToolTip="Paletivahetajata masinal blokeerivad inimtegevused masinat: see aeg hinnatakse masina tunnihinnaga."/>
+                    <CheckBox x:Name="ChkCountPersons" Style="{StaticResource TCheck}" Content="Inimeste arv inimminutites" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"
+                              ToolTip="Sees: inimminutid = τ × inimesi (kahe inimese klass loeb kaks korda); väljas: inimminutid = τ."/>
+
+                    <TextBlock Text="LÕPPKONTROLL" Style="{StaticResource TSection}"/>
+                    <DockPanel Style="{StaticResource TRow}">
+                        <ComboBox x:Name="CbFinalCheckMode" DockPanel.Dock="Right" Style="{StaticResource TCombo}" Width="200" SelectionChanged="OnHumanFactorChanged"
+                                  ToolTip="on_change = aken avaneb sisendi muutusel; always = alati; warnings_only = ainult hoiatuste korral. Väljalülitust ei ole.">
+                            <ComboBoxItem Content="on_change (muutusel)" Tag="on_change"/>
+                            <ComboBoxItem Content="always (alati)" Tag="always"/>
+                            <ComboBoxItem Content="warnings_only (ainult hoiatustega)" Tag="warnings_only"/>
+                        </ComboBox>
+                        <TextBlock Text="Lõppkontrolli režiim (mode)" Style="{StaticResource TLabel}"/>
+                    </DockPanel>
+                    <TextBlock Text="Kohustuslikud valikud (require): materjal ja paksus on alati kohustuslikud, neid ei saa eemaldada." Style="{StaticResource TFieldLabel}" Margin="0,4,0,2"/>
+                    <WrapPanel>
+                        <CheckBox x:Name="ChkReqMaterial" Style="{StaticResource TCheck}" Content="materjal" IsChecked="True" IsEnabled="False" Margin="0,0,14,6"/>
+                        <CheckBox x:Name="ChkReqThickness" Style="{StaticResource TCheck}" Content="paksus" IsChecked="True" IsEnabled="False" Margin="0,0,14,6"/>
+                        <CheckBox x:Name="ChkReqMachine" Style="{StaticResource TCheck}" Content="masin" Margin="0,0,14,6" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <CheckBox x:Name="ChkReqGas" Style="{StaticResource TCheck}" Content="gaas" Margin="0,0,14,6" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <CheckBox x:Name="ChkReqQuantity" Style="{StaticResource TCheck}" Content="kogus" Margin="0,0,14,6" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                    </WrapPanel>
+                    <TextBlock Text="Näita ka:" Style="{StaticResource TFieldLabel}" Margin="0,4,0,2"/>
+                    <WrapPanel>
+                        <CheckBox x:Name="ChkShowMachine" Style="{StaticResource TCheck}" Content="masin" Margin="0,0,14,6" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <CheckBox x:Name="ChkShowGas" Style="{StaticResource TCheck}" Content="gaas" Margin="0,0,14,6" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <CheckBox x:Name="ChkShowCutSource" Style="{StaticResource TCheck}" Content="lõikeaja allikas" Margin="0,0,14,6" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <CheckBox x:Name="ChkShowSheetFormat" Style="{StaticResource TCheck}" Content="lehe formaat" Margin="0,0,14,6" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <CheckBox x:Name="ChkShowQuantity" Style="{StaticResource TCheck}" Content="kogus" Margin="0,0,14,6" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                        <CheckBox x:Name="ChkShowHeavyParts" Style="{StaticResource TCheck}" Content="rasked detailid" Margin="0,0,14,6" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"/>
+                    </WrapPanel>
+                    <WrapPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="230">
+                            <TextBlock Text="Raske detaili klass" Style="{StaticResource TFieldLabel}"/>
+                            <ComboBox x:Name="CbHeavyPartClass" Style="{StaticResource TCombo}" Width="Auto" SelectionChanged="OnHumanFactorChanged" ToolTip="Detail selles või raskemas klassis annab lõppkontrollis raske detaili hoiatuse (vaikimisi P3)."/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource TField}" Width="260" VerticalAlignment="Bottom">
+                            <CheckBox x:Name="ChkShowLegacyTime" Style="{StaticResource TCheck}" Content="2.7.15 aeg võrdluseks" Margin="0,18,0,6" Checked="OnHumanFactorChanged" Unchecked="OnHumanFactorChanged"
+                                      ToolTip="Üleminekuaeg: lõppkontrolli aken näitab ka 2.7.15 profiili aega."/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Text="Failinime mustrid." Style="{StaticResource THint}"/>
+                    <DataGrid x:Name="GridFilenamePatterns" Style="{StaticResource TGrid}" MaxHeight="150">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Regex" Binding="{Binding Regex}" Width="*" MinWidth="150"/>
+                            <DataGridComboBoxColumn x:Name="ColPatternKind" Header="Liik" SelectedValueBinding="{Binding Kind}" Width="130" MinWidth="60"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnPatternAdd" Style="{StaticResource TSmallBtn}" Content="+ Lisa muster" Click="BtnPatternAdd_Click"/>
+                        <Button x:Name="BtnPatternRemove" Style="{StaticResource TSmallBtn}" Content="− Eemalda valitud" Click="BtnPatternRemove_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Expander>
+
+            <!-- ── 11. Seadete pakett ─────────────────────────────────────────────────────── -->
+            <Expander x:Name="ExpPackage" Style="{StaticResource TExpander}" Header="Seadete pakett ja varukoopiad">
+                <StackPanel>
+                    <TextBlock Text="Samad toimingud mis vahekaardil „Server ja failid” (kogu ConfigData kaust zip-failina eelvaate, kontrolli ja automaatse varukoopiaga; paroole ega serveri võtit paketis ei ole)." Style="{StaticResource THint}"/>
+                    <WrapPanel>
+                        <Button x:Name="BtnTabExportSettingsPackage" Style="{StaticResource TBtn}" Content="📦 Ekspordi seadete pakett…" Click="BtnTabExportSettingsPackage_Click"/>
+                        <Button x:Name="BtnTabImportSettingsPackage" Style="{StaticResource TBtn}" Content="📦 Impordi seadete pakett…" Click="BtnTabImportSettingsPackage_Click"/>
+                        <Button x:Name="BtnTabImportOldInstallation" Style="{StaticResource TBtn}" Content="Impordi vanast paigaldusest…" Click="BtnTabImportOldInstallation_Click"/>
+                        <Button x:Name="BtnTabRestoreBackup" Style="{StaticResource TBtn}" Content="Taasta varukoopiast…" Click="BtnTabRestoreBackup_Click"/>
+                        <Button x:Name="BtnTabRerunConfigUpgrade" Style="{StaticResource TBtn}" Content="Käivita konfiguratsiooni uuendus uuesti" Click="BtnTabRerunConfigUpgrade_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="TxtTabPackageStatus" Text="" Style="{StaticResource TStatus}"/>
+                </StackPanel>
+            </Expander>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

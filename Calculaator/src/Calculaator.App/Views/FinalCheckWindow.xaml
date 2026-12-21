@@ -1,0 +1,151 @@
+<Window TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+        x:Class="FinestSteelCalculator.App.Wpf.Views.FinalCheckWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Lõppkontroll" Width="1120" Height="800" MinWidth="760" MinHeight="480"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip" ShowInTaskbar="False"
+        Background="{DynamicResource Theme.Background.F4F7FB}">
+    <!-- 2.7.16 lõppkontroll (D7, spetsifikatsiooni ptk 5.2): päis, tabel 1 materjaligrupid (paksus suure kirjaga), tabel 2 koguaja
+         jaotus Jüri järjekorras, tabel 3 kontrollid (viga / hoiatus / info), vaigistuse linnuke, „Kinnita” (Enter) ja „Tagasi” (Esc).
+         Konstruktor ei loe faile ega näita teateid; sisu annab SetContent (FinalCheckGate).
+         MinWidth: tabeli 1 veergude MinWidth summa (922 px) + raam, ääred ja kerimisriba (≈ 110 px) – horisontaalset kerimist ei ole,
+         seega peab tabel mahtuma akna vähimasse laiusesse (Ui.Smoke kontrollib). -->
+    <Window.Resources>
+        <Style x:Key="Head" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1570C8}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0,14,0,8"/>
+        </Style>
+        <Style x:Key="Cell" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,3,12,3"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="CellHead" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.64748B}"/>
+        </Style>
+        <Style x:Key="Muted" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.64748B}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </Window.Resources>
+    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
+            BorderThickness="1" CornerRadius="8" Margin="14">
+        <DockPanel Margin="18">
+            <StackPanel DockPanel.Dock="Top">
+                <TextBlock x:Name="TxtTitle" Text="✔ Kontrolli kalkulatsiooni enne jätkamist" Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <TextBlock x:Name="TxtHeader" Style="{StaticResource Muted}" FontSize="12" Foreground="{DynamicResource Theme.Foreground.475569}"
+                           Text="Klient: – · Masin: – · Gaas: – · Profiil: –"/>
+                <TextBlock x:Name="TxtSubHeader" Style="{StaticResource Muted}" Margin="0,3,0,0"
+                           Text="1. Kontrolli materjali, paksust ja kogust. 2. Vaata hoiatused läbi. 3. Märgi kontrollitud hoiatused ja vajuta Kinnita. Punane viga tuleb enne parandada."/>
+            </StackPanel>
+
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                <Border x:Name="OverridePanel" Visibility="Collapsed" Background="{DynamicResource Theme.Background.FEF2F2}" BorderBrush="{DynamicResource Theme.BorderBrush.FECACA}"
+                        BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="Blokeeriva impordivea ülekirjutamine: kirjuta põhjus (läheb logisse). Detaili kuju, lõikepikkus või ühik ei ole usaldusväärne."
+                                   Foreground="{DynamicResource Theme.Foreground.B91C1C}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBox x:Name="TxtOverrideReason" MinHeight="32" ToolTip="Põhjendus, miks blokeeritud impordiridadega jätkatakse (nt joonis kontrollitud käsitsi)."/>
+                            <Button x:Name="BtnOverrideConfirm" Grid.Column="1" Content="Kinnita põhjendusega" Style="{StaticResource DangerButtonStyle}" MinWidth="170" Margin="10,0,0,0" Click="BtnOverrideConfirm_Click"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <CheckBox x:Name="ChkAllWarnings" Content="Olen kõik hoiatused läbi vaadanud" Margin="0,0,0,8"
+                                  Click="ChkAllWarnings_Click"/>
+                        <CheckBox x:Name="ChkSuppress" Content="Ära näita selle projekti puhul, kuni materjal, paksus või masin muutub"
+                                  ToolTip="Vaigistab akna sama masina, materjali ja paksuse korral. Vead avavad akna alati; režiimis „alati” pole sellel mõju."/>
+                        <TextBlock x:Name="TxtStatus" Margin="0,4,0,0" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource Theme.Foreground.DC2626}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnOverride" Content="Kirjuta üle põhjendusega…" Style="{StaticResource DangerButtonStyle}" MinWidth="190" Visibility="Collapsed"
+                                Click="BtnOverride_Click" ToolTip="Ainult blokeeriva impordivea (H9) korral: küsib põhjuse ja logib selle."/>
+                        <Button x:Name="BtnBack" Content="Tagasi" Style="{StaticResource ToolButtonStyle}" MinWidth="110" Margin="10,0,0,0" IsCancel="True" Click="BtnBack_Click"
+                                ToolTip="Esc – tagasi kalkulatsiooni parandama."/>
+                        <Button x:Name="BtnConfirm" Content="Kinnita" Style="{StaticResource PrimaryButtonStyle}" MinWidth="130" Margin="10,0,0,0" IsDefault="True" Click="BtnConfirm_Click"
+                                ToolTip="Enter – kinnita ja jätka. Lubatud, kui vigu pole ja kõik hoiatused on linnukesega kontrollitud."/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+
+            <!-- Sisuala kahes reas (lõppülevaatus 5.5): ülemine osa (tabelid 1–2) kerib omaette; alumine osa (3. kontrollid) saab leidude
+                 korral vähemalt IssuesMinHeight (120) px ja kuni poole sisualast (ContentGrid_SizeChanged), nii et H9 ülekirjutuse paneeli
+                 avamisel 1366×768 aknas kontrollide loend ei kao; paneeli avamine kerib H9 rea nähtavale. -->
+            <Grid x:Name="ContentGrid" SizeChanged="ContentGrid_SizeChanged">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <ScrollViewer x:Name="UpperScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,0,6,0">
+                        <TextBlock Text="1. MATERJAL JA PAKSUS" Style="{StaticResource Head}" Margin="0,8,0,8"/>
+                        <TextBlock x:Name="TxtNoRows" Style="{StaticResource Muted}" Text="Kalkulatsioonis ei ole ridu." Visibility="Collapsed"/>
+                        <DataGrid x:Name="GridMaterials" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" CanUserReorderColumns="False"
+                                  HeadersVisibility="Column" MinRowHeight="40" MaxHeight="260" HorizontalScrollBarVisibility="Auto">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Materjal" Binding="{Binding Material}" MinWidth="130" Width="*"/>
+                                <DataGridTemplateColumn Header="Paksus" MinWidth="96" Width="Auto">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Thickness}" FontSize="20" FontWeight="Bold" Foreground="{Binding ThicknessBrush}"
+                                                       VerticalAlignment="Center" Margin="6,0" ToolTip="{Binding ThicknessHint}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Ridade paksus" Binding="{Binding RowThickness}" MinWidth="110" Width="Auto"/>
+                                <DataGridTextColumn Header="Ridu" Binding="{Binding Rows}" MinWidth="60" Width="Auto"/>
+                                <DataGridTextColumn Header="Detaile" Binding="{Binding Pieces}" MinWidth="76" Width="Auto"/>
+                                <DataGridTextColumn Header="kg" Binding="{Binding Weight}" MinWidth="64" Width="Auto"/>
+                                <DataGridTextColumn Header="Lehti" Binding="{Binding Sheets}" MinWidth="66" Width="Auto"/>
+                                <DataGridTextColumn Visibility="Collapsed" Header="LTT tabel / PAR / kiht, v_GK" Binding="{Binding Source}" MinWidth="200" Width="2*">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="4,2"/></Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Visibility="Collapsed" Header="Allikate jaotus" Binding="{Binding Counts}" MinWidth="120" Width="Auto"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <TextBlock Text="2. KOGUAJA JAOTUS" Style="{StaticResource Head}"/>
+                        <TextBlock x:Name="TxtNoJob" Style="{StaticResource Muted}" Text="Koguaega ei saa arvutada: masin valimata või arvutatavaid ridu pole." Visibility="Collapsed"/>
+                        <Grid x:Name="TimeTable">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" MinWidth="240"/>
+                                <ColumnDefinition Width="Auto" MinWidth="90"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                        </Grid>
+                        <TextBlock x:Name="TxtSheetsNote" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
+                        <TextBlock x:Name="TxtLegacyTime" Style="{StaticResource Muted}" Margin="0,4,0,0" FontWeight="SemiBold" Foreground="{DynamicResource Theme.Foreground.475569}"/>
+                        <TextBlock x:Name="TxtCutTimeChange" Style="{StaticResource Muted}" Margin="0,4,0,0" Foreground="{DynamicResource Theme.Foreground.B45309}" Visibility="Collapsed"/>
+
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="1" Margin="0,0,6,0">
+                    <TextBlock Text="3. ENNE JÄTKAMIST KONTROLLI" Style="{StaticResource Head}"/>
+                    <Expander Header="Tehniline info ja arvutuse allikad" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock x:Name="TxtTechnicalHeader" Style="{StaticResource Muted}"/>
+                            <ItemsControl x:Name="InfoIssues"><ItemsControl.ItemTemplate><DataTemplate>
+                                <TextBlock Text="{Binding}" Style="{StaticResource Muted}" Margin="0,4"/>
+                            </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                        </StackPanel>
+                    </Expander>
+                    <TextBlock x:Name="TxtNoIssues" Style="{StaticResource Muted}" Text="Kõik kontrollid on korras." Foreground="{DynamicResource Theme.Foreground.16A34A}" Visibility="Collapsed"/>
+                    <ScrollViewer x:Name="IssuesScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="IssuesPanel" Margin="0,0,6,0"/>
+                    </ScrollViewer>
+                </StackPanel>
+            </Grid>
+        </DockPanel>
+    </Border>
+</Window>

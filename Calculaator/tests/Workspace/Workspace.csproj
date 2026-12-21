@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <RootNamespace>WorkspaceTests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Jüri 08.11 (kiri v2): detailide nimekirja vaated ja valik, kustutamine partiist ja suum kursori kohale – ilma WPF-ita -->
+    <Compile Include="../../src/Calculaator.App/Services/PartsListLogic.cs" Link="Linked/PartsListLogic.cs" />
+    <Compile Include="../../src/Calculaator.App/Services/CanvasZoom.cs" Link="Linked/CanvasZoom.cs" />
+    <Compile Include="../../src/Calculaator.App/Models/ProjectFile.cs" Link="Linked/ProjectFile.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 2.7.31 tööala rework (Lehe kiri 26.10): nestingu reeglid (suund, pikem külg, trimoff), töökavad ja Alt+G marsruut – ilma WPF-ita -->
+    <ProjectReference Include="../../src/Calculaator.Core/Calculaator.Core.csproj" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Services/NestingService.cs" Link="Linked/NestingService.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Services/PackingSolverNestingService.cs" Link="Linked/PackingSolverNestingService.cs" />
+    <!-- 27.10 korrastaja materjalikaustad: kausta lugeja (Must S355 / Corten / Roostevaba) ilma WPF-ita -->
+    <Compile Include="../../src/Calculaator.App/Services/Sorter/SorterOutputFolder.cs" Link="Linked/SorterOutputFolder.cs" />
+    <!-- 27.10 koguste tabel (Excel/CSV nimed ja kogused → detailid) ilma WPF-ita; ClosedXML sama versioon mis App-is -->
+    <Compile Include="../../src/Calculaator.App/Services/QuantityTable.cs" Link="Linked/QuantityTable.cs" />
+    <!-- 27.10 ekspordi kaust: Monitori failinimi, unikaalne tee ja local.json ilma WPF-ita -->
+    <Compile Include="../../src/Calculaator.App/Services/ExportFileNames.cs" Link="Linked/ExportFileNames.cs" />
+    <Compile Include="../../src/Calculaator.App/Services/LocalSettings.cs" Link="Linked/LocalSettings.cs" />
+    <!-- Jüri 02.11 nestingu töövoog: peatamise põhjus, peatamisnupp, ootekaart, märk, kiirklahvid ja ajalimiidi tekst ilma WPF-ita -->
+    <Compile Include="../../src/Calculaator.App/Services/NestRunStatus.cs" Link="Linked/NestRunStatus.cs" />
+    <Compile Include="../../src/Calculaator.App/Services/NestRunReport.cs" Link="Linked/NestRunReport.cs" />
+    <!-- Kiri v2 (Jüri 08.11): Kalkulatsiooni Exceli leht „Nesting” praagi protsendiga (ClosedXML, ilma WPF-ita) -->
+    <Compile Include="../../src/Calculaator.App/Services/NestingScrapSheet.cs" Link="Linked/NestingScrapSheet.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.102.3" />
+  </ItemGroup>
+</Project>

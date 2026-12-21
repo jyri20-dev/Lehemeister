@@ -1,0 +1,433 @@
+{
+ "p1_plate_holes": {
+  "cls": "flat",
+  "thickness": 10,
+  "area_outer": 19914.15926535898,
+  "area_net": 19554.44690652295,
+  "holes": 2,
+  "perimeter": 582.8318530717959,
+  "cut": 677.0796326794897,
+  "bbox": [
+   200,
+   100
+  ]
+ },
+ "p2_slot_rect_tri": {
+  "cls": "flat",
+  "thickness": 6,
+  "area_outer": 13500,
+  "area_net": 12300.902664470768,
+  "holes": 3,
+  "perimeter": 480,
+  "cut": 729.7546245977173,
+  "bbox": [
+   150,
+   90
+  ]
+ },
+ "p3_countersink": {
+  "cls": "flat",
+  "thickness": 8,
+  "area_outer": 3600,
+  "area_net": 3536.382748764807,
+  "holes": 1,
+  "flags": [
+   "countersink"
+  ],
+  "perimeter": 240,
+  "cut": 268.27433388230816,
+  "bbox": [
+   60,
+   60
+  ]
+ },
+ "p4_pocket": {
+  "cls": "flat",
+  "thickness": 10,
+  "area_outer": 4000,
+  "area_net": 3921.460183660255,
+  "holes": 1,
+  "flags": [
+   "pocket"
+  ],
+  "perimeter": 260,
+  "cut": 291.41592653589794,
+  "bbox": [
+   80,
+   50
+  ]
+ },
+ "p5_engraving": {
+  "cls": "flat",
+  "thickness": 5,
+  "area_outer": 6000,
+  "area_net": 6000,
+  "holes": 0,
+  "flags": [
+   "engraving"
+  ],
+  "perimeter": 320,
+  "cut": 320,
+  "bbox": [
+   100,
+   60
+  ]
+ },
+ "p6_chamfer": {
+  "cls": "flat",
+  "thickness": 8,
+  "area_outer": 8400,
+  "area_net": 8400,
+  "holes": 0,
+  "flags": [
+   "bevel_chamfer"
+  ],
+  "perimeter": 380,
+  "cut": 380,
+  "bbox": [
+   120,
+   70
+  ]
+ },
+ "p7_ellipse": {
+  "cls": "flat",
+  "thickness": 4,
+  "area_outer": 9600,
+  "area_net": 8846.01776313845,
+  "holes": 1,
+  "perimeter": 400,
+  "cut": 502.10799545115503,
+  "bbox": [
+   120,
+   80
+  ]
+ },
+ "p8_counterbore": {
+  "cls": "flat",
+  "thickness": 10,
+  "area_outer": 3600,
+  "area_net": 3536.382748764807,
+  "holes": 1,
+  "flags": [
+   "counterbore"
+  ],
+  "perimeter": 240,
+  "cut": 268.27433388230816,
+  "bbox": [
+   60,
+   60
+  ]
+ },
+ "p9_washer": {
+  "cls": "flat",
+  "thickness": 5,
+  "area_outer": 2827.4333882308138,
+  "area_net": 2513.2741228718346,
+  "holes": 1,
+  "perimeter": 188.49555921538757,
+  "cut": 251.32741228718345,
+  "bbox": [
+   60,
+   60
+  ]
+ },
+ "p10_rotated": {
+  "cls": "flat",
+  "thickness": 10,
+  "area_outer": 19914.15926535898,
+  "area_net": 19554.44690652295,
+  "holes": 2,
+  "perimeter": 582.8318530717959,
+  "cut": 677.0796326794897,
+  "bbox": [
+   200,
+   100
+  ]
+ },
+ "f1_face_2d": {
+  "cls": "flat",
+  "subtype": "surface_face",
+  "area_outer": 3200,
+  "area_net": 3121.460183660255,
+  "holes": 1,
+  "perimeter": 240,
+  "cut": 271.41592653589794,
+  "bbox": [
+   80,
+   40
+  ]
+ },
+ "b1_bent_L": {
+  "cls": "bent",
+  "thickness": 3.0,
+  "bends": 1,
+  "r_in": 4.0,
+  "blank_area_lo": 5000.0,
+  "blank_area_hi": 5703.567439362027
+ },
+ "n1_block": {
+  "cls": "not_sheet",
+  "extents": [
+   50.0,
+   50.0,
+   40.0
+  ]
+ },
+ "n2_square_bar": {
+  "cls": "not_sheet",
+  "extents": [
+   500.0,
+   8.0,
+   8.0
+  ]
+ },
+ "n3_thick": {
+  "cls": "not_sheet",
+  "extents": [
+   200.0,
+   100.0,
+   60.0
+  ]
+ },
+ "n4_round_tube": {
+  "cls": "not_sheet",
+  "subtype": "elongated(profile_or_tube_or_bar)",
+  "extents": [
+   300.0,
+   40.0,
+   40.0
+  ]
+ },
+ "n5_rhs": {
+  "cls": "not_sheet",
+  "subtype": "tube_closed_section",
+  "extents": [
+   300.0,
+   60.0,
+   40.0
+  ]
+ },
+ "a1_nested_assembly": {
+  "cls": "assembly",
+  "occurrences": 9,
+  "instances": {
+   "PlateA": 3,
+   "PlateB": 6
+  },
+  "thickness": {
+   "PlateA": 5,
+   "PlateB": 8
+  }
+ },
+ "a2_mirror_pair": {
+  "cls": "assembly",
+  "occurrences": 6,
+  "instances": {
+   "BracketL": 2,
+   "BracketR": 1,
+   "CopyL": 3
+  },
+  "thickness": {
+   "BracketL": 5,
+   "BracketR": 5,
+   "CopyL": 5
+  },
+  "area_net": 4500,
+  "same_shape": [
+   [
+    "BracketL",
+    "CopyL"
+   ]
+  ],
+  "mirror_pair": [
+   "BracketL",
+   "BracketR"
+  ]
+ },
+ "p11_L_plate": {
+  "cls": "flat",
+  "thickness": 5,
+  "area_outer": 4500,
+  "area_net": 4500,
+  "holes": 0,
+  "perimeter": 360,
+  "cut": 360,
+  "bbox": [
+   100,
+   80
+  ],
+  "corners_3d": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    100.0,
+    0.0,
+    0.0
+   ],
+   [
+    100.0,
+    30.0,
+    0.0
+   ],
+   [
+    30.0,
+    30.0,
+    0.0
+   ],
+   [
+    30.0,
+    80.0,
+    0.0
+   ],
+   [
+    0.0,
+    80.0,
+    0.0
+   ]
+  ],
+  "normal_3d": [
+   0.0,
+   0.0,
+   1.0
+  ]
+ },
+ "p12_L_flipped": {
+  "cls": "flat",
+  "thickness": 5,
+  "area_outer": 4500,
+  "area_net": 4500,
+  "holes": 0,
+  "perimeter": 360,
+  "cut": 360,
+  "bbox": [
+   100,
+   80
+  ],
+  "corners_3d": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    100.0,
+    0.0,
+    0.0
+   ],
+   [
+    100.0,
+    -30.0,
+    3.67394039744206e-15
+   ],
+   [
+    30.0,
+    -30.0,
+    3.67394039744206e-15
+   ],
+   [
+    30.0,
+    -80.0,
+    9.797174393178826e-15
+   ],
+   [
+    0.0,
+    -80.0,
+    9.797174393178826e-15
+   ]
+  ],
+  "normal_3d": [
+   0.0,
+   -1.2246467991473532e-16,
+   -1.0
+  ]
+ },
+ "p13_L_oblique_far": {
+  "cls": "flat",
+  "thickness": 5,
+  "area_outer": 4500,
+  "area_net": 4500,
+  "holes": 0,
+  "perimeter": 360,
+  "cut": 360,
+  "bbox": [
+   100,
+   80
+  ],
+  "corners_3d": [
+   [
+    99994.51177444428,
+    -49993.05083868762,
+    19998.539064243334
+   ],
+   [
+    100081.08747511411,
+    -49951.59288246061,
+    19970.505407346503
+   ],
+   [
+    100072.67737804506,
+    -49925.62017225966,
+    19982.942794214607
+   ],
+   [
+    100012.07438757618,
+    -49954.64074161857,
+    20002.56635404239
+   ],
+   [
+    99998.05755912776,
+    -49911.352891283655,
+    20023.295332155893
+   ],
+   [
+    99972.08484892682,
+    -49923.79027815176,
+    20031.70542922494
+   ]
+  ],
+  "normal_3d": [
+   0.41457956227009835,
+   -0.28033656896829356,
+   0.8657570066981952
+  ]
+ },
+ "a3_mirror_pair_groove": {
+  "cls": "assembly",
+  "occurrences": 2,
+  "instances": {
+   "PlateL": 1,
+   "PlateR": 1
+  },
+  "thickness": {
+   "PlateL": 5,
+   "PlateR": 5
+  },
+  "area_net": 4500,
+  "mirror_pair": [
+   "PlateL",
+   "PlateR"
+  ]
+ },
+ "a4_generated_names": {
+  "cls": "assembly",
+  "occurrences": 3,
+  "instances": {
+   "#1": 1,
+   "#2": 1,
+   "Bracket-A": 1
+  },
+  "thickness": {
+   "#1": 6,
+   "#2": 4,
+   "Bracket-A": 5
+  },
+  "names": [
+   "a4_generated_names \u2013 #1",
+   "a4_generated_names \u2013 #2",
+   "a4_generated_names \u2013 Bracket-A"
+  ]
+ }
+}

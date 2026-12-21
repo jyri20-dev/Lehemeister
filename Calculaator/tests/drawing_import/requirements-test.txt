@@ -1,0 +1,5 @@
+# Python tests of the drawing import: worker requirements plus the PDF fixture writers (BSD licences).
+-r ../../tools/drawing_import/requirements.txt
+pypdf==7.2.0
+pytest==9.2.0
+reportlab==5.1.0

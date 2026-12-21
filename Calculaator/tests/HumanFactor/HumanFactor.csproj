@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Inimfaktor (human_factor.json), JobTime ja HumanFactorRepository elavad Core'is ja Infrastructure'is – testitavad ilma WPF-ita. -->
+    <ProjectReference Include="../../src/Calculaator.Infrastructure/Calculaator.Infrastructure.csproj" />
+    <!-- Tarnitav machines.json (laua mõõdud vaikelehe hoiatuse jaoks, masinate id-d); proprietaarseid faile ei kopeerita. -->
+    <None Include="../../src/Calculaator.App/ConfigData/machines.json" Link="ConfigData/machines.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

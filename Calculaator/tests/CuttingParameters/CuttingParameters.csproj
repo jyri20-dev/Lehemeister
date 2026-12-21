@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- TruTops LTT: parser, failide edasi-tagasi, JSON hoidla, rea valik, aja valem, eelisjärjekord PricingService'is -->
+    <ProjectReference Include="../../src/Calculaator.Infrastructure/Calculaator.Infrastructure.csproj" />
+    <!-- Projektifail (.fsp) salvestab kontuurid; mudel sõltub ainult Core'ist, WPF-i pole vaja -->
+    <Compile Include="../../src/Calculaator.App/Models/ProjectFile.cs" Link="ProjectFile.cs" />
+    <!-- Päris konfiguratsioon eelisjärjekorra testiks (LTT-ga sidumata masin annab sama aja kui enne) -->
+    <None Include="../../src/Calculaator.App/ConfigData/*.json" Link="ConfigData/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

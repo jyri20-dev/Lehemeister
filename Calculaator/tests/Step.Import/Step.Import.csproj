@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>StepImportTests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- STEP-import (tulemas 2.7.27): teenus, protokoll, kaardistus ja tekstid võltstöötajaga (StubWorker.cs; Pythonit ei vaja); ilma aknata -->
+    <ProjectReference Include="../../src/Calculaator.App/Calculaator.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Päris töötaja vastused sünteetilistele STEP-idele (tests\step_import\make_golden.py): võltstöötaja annab need teenusele -->
+    <Content Include="Golden\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

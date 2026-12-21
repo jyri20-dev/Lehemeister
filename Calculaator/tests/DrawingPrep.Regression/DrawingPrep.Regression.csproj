@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Joonisepuhastaja teegi (DrawingPrep.Core) jagatav testikomplekt: Calculaatori DXF-impordi kontrollid (355), puhastaja teenustaseme kontrollid
+       (lipp cleaner-checks) ja sünteetiliste joonised korrastaja kontrollide jaoks (lipp write-prep-fixtures). Ilma WPF-ita.
+       Sama fail töötab Calculaatori repos (tests/DrawingPrep.Regression, teek src/DrawingPrep.Core) ja korrastaja repos (DrawingPrep/DrawingPrep.Regression, teek DrawingPrep/DrawingPrep.Core). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DrawingPrep.Core/DrawingPrep.Core.csproj" Condition="Exists('../../src/DrawingPrep.Core/DrawingPrep.Core.csproj')" />
+    <ProjectReference Include="../DrawingPrep.Core/DrawingPrep.Core.csproj" Condition="Exists('../DrawingPrep.Core/DrawingPrep.Core.csproj')" />
+  </ItemGroup>
+</Project>

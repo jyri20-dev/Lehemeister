@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+umask 077
+storage="${SYNOPKG_PKGVAR:-/var/packages/CalculaatorLicense/var}"
+mkdir -p "$storage/data" "$storage/secrets"
+chmod 700 "$storage" "$storage/data" "$storage/secrets"
+if [ -n "${wizard_smtp_password:-}" ]; then
+    printf '%s' "$wizard_smtp_password" > "$storage/secrets/smtp_password.txt"
+    chmod 600 "$storage/secrets/smtp_password.txt"
+fi
+# Halduse HTTPS-domeen (valikuline, Calculaatori arvutitele). Tühi väli (ka uuendusel) jätab senise alles.
+helper="$(dirname "$0")/ui_config"
+if [ -f "$helper" ]; then
+    . "$helper"
+    if [ -n "${wizard_admin_url:-}" ]; then
+        calc_save_admin_url "$wizard_admin_url" || true
+    fi
+    # 1.4.1: DSM-i silla saladus (sisselogimine DSM-i kontoga) ja api.cgi käivitusõigus.
+    calc_ensure_bridge_secret || true
+    calc_fix_cgi_mode
+fi
+exit 0

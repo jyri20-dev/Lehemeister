@@ -1,0 +1,41 @@
+#!/bin/sh
+# Calculaator litsents: halduse HTTPS-domeeni (valikuline) kontroll ja salvestus. Kasutavad preinst ja postinst (". ui_config").
+# 1.4.0: DSM-i peamenüü ikoon avab halduse DSM-i sees (ui/config tüüp "app", ka QuickConnectiga) – aadress ei mõjuta ikooni,
+# vaid on Calculaatori arvutite ühendusaadress (näidatakse halduse seadetes). Fail var/admin_url.txt säilib uuendusel.
+calc_storage="${SYNOPKG_PKGVAR:-/var/packages/CalculaatorLicense/var}"
+
+# Lubatud ainult https://host[:port][/] (reverse proxy domeeni juur). Väljund: https://host[:port]/ või tühi + kood 1.
+calc_normalize_url() {
+    calc_value=$(printf '%s' "$1" | tr -d ' \t\r\n')
+    [ -n "$calc_value" ] || return 1
+    printf '%s\n' "$calc_value" | grep -Eq '^[Hh][Tt][Tt][Pp][Ss]://[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(:[0-9]{1,5})?/?$' || return 1
+    calc_value=${calc_value%/}
+    printf 'https://%s/\n' "$(printf '%s' "${calc_value#*://}" | tr 'A-Z' 'a-z')"
+}
+
+calc_save_admin_url() {
+    calc_new=$(calc_normalize_url "$1") || return 1
+    mkdir -p "$calc_storage" || return 1
+    printf '%s\n' "$calc_new" > "$calc_storage/admin_url.txt.tmp" && mv -f "$calc_storage/admin_url.txt.tmp" "$calc_storage/admin_url.txt"
+}
+
+# 1.4.1: DSM-i silla saladus (64 hex) – api.cgi tõendab sellega teenusele, et DSM-i administraator on kontrollitud.
+# Ainult paketi kasutajale loetav (600); api.cgi töötab paketi kasutajana. Olemasolevat ei vahetata (uuendus säilitab).
+calc_ensure_bridge_secret() {
+    calc_secret_file="$calc_storage/secrets/dsm_bridge.txt"
+    mkdir -p "$calc_storage/secrets" || return 1
+    if [ -s "$calc_secret_file" ] && head -n 1 "$calc_secret_file" | grep -Eq '^[0-9a-fA-F]{64}$'; then
+        chmod 600 "$calc_secret_file" 2>/dev/null
+        return 0
+    fi
+    calc_secret=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+    printf '%s\n' "$calc_secret" | grep -Eq '^[0-9a-f]{64}$' || return 1
+    ( umask 077; printf '%s\n' "$calc_secret" > "$calc_secret_file.tmp" ) && mv -f "$calc_secret_file.tmp" "$calc_secret_file" && chmod 600 "$calc_secret_file"
+}
+
+# DSM peab saama api.cgi käivitada (paketi ui-kaust on target/ui).
+calc_fix_cgi_mode() {
+    calc_cgi="${SYNOPKG_PKGDEST:-/var/packages/CalculaatorLicense/target}/ui/api.cgi"
+    [ -f "$calc_cgi" ] && chmod 755 "$calc_cgi" 2>/dev/null
+    return 0
+}

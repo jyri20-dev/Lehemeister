@@ -1,0 +1,3 @@
+#!/bin/sh
+# Private vault and SMTP secret stay in DSM persistent package storage.
+exit 0

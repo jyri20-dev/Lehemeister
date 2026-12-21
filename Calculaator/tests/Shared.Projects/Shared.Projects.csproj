@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <RootNamespace>SharedProjectsTests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Ühised tööd ja pakkumised serveris: klient võltsitud HttpMessageHandleriga (võrku ega serverit pole vaja) -->
+    <ProjectReference Include="../../src/Calculaator.Core/Calculaator.Core.csproj" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/SharedServerClient.cs" Link="Linked/SharedServerClient.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/SharedProjectsClient.cs" Link="Linked/SharedProjectsClient.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/SharedProjectsClient.Quotes.cs" Link="Linked/SharedProjectsClient.Quotes.cs" />
+    <!-- Jüri 28.10: kasutusandmed ja ettepanekud (klient, järjekord, saatmata ettepanekud, privaatsusreeglid) -->
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/SharedProjectsClient.Feedback.cs" Link="Linked/SharedProjectsClient.Feedback.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Feedback/UsagePrivacy.cs" Link="Linked/UsagePrivacy.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Feedback/UsageQueue.cs" Link="Linked/UsageQueue.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Feedback/SuggestionOutbox.cs" Link="Linked/SuggestionOutbox.cs" />
+    <!-- Jüri 10.11: jäägiladu (kohalik fail, serveri klient, võrguta järjekord) -->
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/SharedProjectsClient.Remnants.cs" Link="Linked/SharedProjectsClient.Remnants.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/RemnantStock.cs" Link="Linked/RemnantStock.cs" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+</Project>

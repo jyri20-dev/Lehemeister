@@ -1,0 +1,1250 @@
+{
+  "schema_version": 1,
+  "description": "Lõikeaja kalibreerimine BySofti arvutatud lõikeaja järgi. aeg_s = perimeeter_mm / cut_speed_mm_min × 60 + läbistused × pierce_time_s + part_time_s (detaili kohta). Paksuste vahel interpoleeritakse lineaarselt; automaatne gaas = selle masina viimase 12 kuu (n_recent) enim kasutatud gaas. Kalibreeritud paksuste servast kuni 1 mm väljas kasutatakse lähimat kihti, kaugemal, teistel masinatel ja kaardistamata materjalidel tehnoloogiareegleid (mõlemal juhul kalibreerimata).",
+  "provenance": {
+    "source": "BySoft 7 NC-programmid (.ncp), ProcessInfo Cuttingtime (s, üks leht; G29 H lehekordus ei korruta seda); masin STAR12 = ByStar Fiber 6225, 12 kW, lõikepea L605",
+    "source_folder": "Andmed\\Paigutused (pingid)\\STAR12",
+    "programs_in_folder": 22907,
+    "programs_with_cuttingtime": 10746,
+    "programs_used": 10492,
+    "date_from": "2022-11-09",
+    "date_to": "2026-09-18",
+    "recent_from": "2025-09-18",
+    "generated": "2026-09-19",
+    "generator": "tools/cut_time_calibration/extract_ncp.py + fit_cut_time.py",
+    "fit": "mittenegatiivne L1 suhtelise vea järgi (IRLS), kiht = perekond × gaas × paksus, vähemalt 30 programmi",
+    "holdout": "treening <= 2024, kontroll 2025–; kui kihis pole piisavalt, ajaline 60/40",
+    "holdout_pooled": {
+      "n": 4423,
+      "after_mdape": 7.939,
+      "after_within15": 72.1,
+      "before_mdape": 343.567,
+      "before_within15": 3.007,
+      "before_ratio": 4.436,
+      "after_ratio": 0.992
+    },
+    "not_included": "lehe vahetus ja töö seadistus (BySofti Cuttingtime neid ei sisalda), märkimine"
+  },
+  "bysoft_material_map": {
+    "DD11": "must_teras",
+    "DC01": "must_teras",
+    "RuukkiLaser250C": "must_teras",
+    "S235JR": "must_teras",
+    "1.4301": "roostevaba",
+    "AW5754": "alumiinium",
+    "AW5083": "alumiinium",
+    "AW6082": "alumiinium",
+    "DX51D": "tsingitud",
+    "DC01+ZE": "tsingitud",
+    "CuZn37": "messing",
+    "CuZn39": "messing",
+    "OF-Cu": "vask"
+  },
+  "material_rules": [
+    {
+      "family": null,
+      "mark_regex": "kumm|\\bpom\\b|plastik|polüst|titaan|tsink|nikkel|pronks|ramax",
+      "note": "mitte-teras või ebaselge (kumm, plastik, titaan, tsink, nikkel, pronks, Ramax): kalibreerimata"
+    },
+    {
+      "family": "alumiinium",
+      "mark_regex": "\\bAW[\\s-]?\\d{4}|alumiinium",
+      "note": "AWxxxx või 'alumiinium' märgis, sõltumata grupist (nt AW5754 musta terase grupis)"
+    },
+    {
+      "family": "roostevaba",
+      "mark_regex": "\\b(EN\\s?)?1[.,]4\\d{3}|AISI\\s?-?[34]\\d\\d|\\b253\\s?MA\\b",
+      "note": "EN 1.4xxx / AISI 3xx–4xx / 253MA (EN 1.4835), sõltumata grupist"
+    },
+    {
+      "family": "tsingitud",
+      "mark_regex": "\\+Z|\\+AZ|\\+ZE|\\+ZM|DX5\\dD|S\\d{3}GD|\\bZM\\d",
+      "note": "tsingitud leht (DX51D, +Z, +ZE, +AZ, ZM): BySoftis eraldi parameetrid, andmeid vähe"
+    },
+    {
+      "family": "messing",
+      "mark_regex": "messing|CuZn|CW[56]\\d\\d[LN]|\\bMS\\s?\\d\\d",
+      "note": "messing: andmeid vähe"
+    },
+    {
+      "family": "vask",
+      "mark_regex": "vask|CW0\\d\\dA|CuOf|OF-Cu",
+      "note": "vask: andmeid vähe"
+    },
+    {
+      "family": "must_teras",
+      "groups": [
+        "must_teras"
+      ],
+      "note": "ülejäänud musta terase grupp (S235/S355, DC01, DD11, Domex, Strenx, Hardox jt) = BySofti DC01/DD11/RuukkiLaser250C"
+    },
+    {
+      "family": null,
+      "groups": [
+        "roostevaba"
+      ],
+      "note": "roostevaba grupis, kuid mark ei ole roostevaba (nt 13CrMo4-5, 42CrMo, AISI 5140, vedruteras): kalibreerimata"
+    },
+    {
+      "family": "alumiinium",
+      "groups": [
+        "alumiinium"
+      ],
+      "note": "alumiiniumi grupp"
+    }
+  ],
+  "entries": [
+    {
+      "machine_id": "star12",
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness_mm": 2.0,
+      "cut_speed_mm_min": 25082,
+      "pierce_time_s": 0.485,
+      "part_time_s": 0.251,
+      "n": 77,
+      "n_recent": 23,
+      "date_from": "2023-07-07",
+      "date_to": "2026-09-14",
+      "fit_mdape_pct": 13.2,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 33,
+      "holdout_n_test": 44,
+      "holdout_mdape_pct": 68.4,
+      "holdout_within15_pct": 7.0,
+      "before_holdout_mdape_pct": 248.1,
+      "bysoft_codes": [
+        "AW5754"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness_mm": 3.0,
+      "cut_speed_mm_min": 31397,
+      "pierce_time_s": 0.559,
+      "part_time_s": 0.452,
+      "n": 155,
+      "n_recent": 46,
+      "date_from": "2022-12-06",
+      "date_to": "2026-08-24",
+      "fit_mdape_pct": 12.6,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 75,
+      "holdout_n_test": 80,
+      "holdout_mdape_pct": 16.1,
+      "holdout_within15_pct": 41.0,
+      "before_holdout_mdape_pct": 104.8,
+      "bysoft_codes": [
+        "AW5754"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness_mm": 4.0,
+      "cut_speed_mm_min": 25425,
+      "pierce_time_s": 0.647,
+      "part_time_s": 0.0,
+      "n": 175,
+      "n_recent": 38,
+      "date_from": "2022-11-22",
+      "date_to": "2026-09-18",
+      "fit_mdape_pct": 13.8,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 102,
+      "holdout_n_test": 73,
+      "holdout_mdape_pct": 15.7,
+      "holdout_within15_pct": 49.0,
+      "before_holdout_mdape_pct": 139.4,
+      "bysoft_codes": [
+        "AW5754"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness_mm": 5.0,
+      "cut_speed_mm_min": 24010,
+      "pierce_time_s": 0.549,
+      "part_time_s": 0.96,
+      "n": 157,
+      "n_recent": 14,
+      "date_from": "2022-11-22",
+      "date_to": "2026-08-28",
+      "fit_mdape_pct": 9.6,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 99,
+      "holdout_n_test": 58,
+      "holdout_mdape_pct": 11.5,
+      "holdout_within15_pct": 52.0,
+      "before_holdout_mdape_pct": 203.1,
+      "bysoft_codes": [
+        "AW5754"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness_mm": 6.0,
+      "cut_speed_mm_min": 13924,
+      "pierce_time_s": 0.633,
+      "part_time_s": 0.513,
+      "n": 195,
+      "n_recent": 123,
+      "date_from": "2022-11-22",
+      "date_to": "2026-07-22",
+      "fit_mdape_pct": 1.8,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 56,
+      "holdout_n_test": 139,
+      "holdout_mdape_pct": 3.7,
+      "holdout_within15_pct": 98.0,
+      "before_holdout_mdape_pct": 346.0,
+      "bysoft_codes": [
+        "AW5754"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness_mm": 8.0,
+      "cut_speed_mm_min": 6507,
+      "pierce_time_s": 0.677,
+      "part_time_s": 0.273,
+      "n": 107,
+      "n_recent": 58,
+      "date_from": "2022-11-29",
+      "date_to": "2026-09-03",
+      "fit_mdape_pct": 5.1,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 35,
+      "holdout_n_test": 72,
+      "holdout_mdape_pct": 10.8,
+      "holdout_within15_pct": 79.0,
+      "before_holdout_mdape_pct": 123.6,
+      "bysoft_codes": [
+        "AW5754"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness_mm": 10.0,
+      "cut_speed_mm_min": 4572,
+      "pierce_time_s": 0.984,
+      "part_time_s": 0.0,
+      "n": 137,
+      "n_recent": 39,
+      "date_from": "2022-11-25",
+      "date_to": "2026-09-09",
+      "fit_mdape_pct": 5.2,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 74,
+      "holdout_n_test": 63,
+      "holdout_mdape_pct": 8.3,
+      "holdout_within15_pct": 81.0,
+      "before_holdout_mdape_pct": 61.5,
+      "bysoft_codes": [
+        "AW5754"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness_mm": 12.0,
+      "cut_speed_mm_min": 2878,
+      "pierce_time_s": 1.205,
+      "part_time_s": 1.644,
+      "n": 89,
+      "n_recent": 40,
+      "date_from": "2022-11-24",
+      "date_to": "2026-09-17",
+      "fit_mdape_pct": 4.9,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 37,
+      "holdout_n_test": 52,
+      "holdout_mdape_pct": 11.8,
+      "holdout_within15_pct": 77.0,
+      "before_holdout_mdape_pct": 440.7,
+      "bysoft_codes": [
+        "AW5754"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness_mm": 15.0,
+      "cut_speed_mm_min": 1947,
+      "pierce_time_s": 2.457,
+      "part_time_s": 0.0,
+      "n": 71,
+      "n_recent": 14,
+      "date_from": "2022-11-29",
+      "date_to": "2026-09-18",
+      "fit_mdape_pct": 8.0,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 39,
+      "holdout_n_test": 32,
+      "holdout_mdape_pct": 8.4,
+      "holdout_within15_pct": 78.0,
+      "before_holdout_mdape_pct": 293.6,
+      "bysoft_codes": [
+        "AW5754"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness_mm": 20.0,
+      "cut_speed_mm_min": 1317,
+      "pierce_time_s": 3.966,
+      "part_time_s": 2.109,
+      "n": 63,
+      "n_recent": 16,
+      "date_from": "2022-11-22",
+      "date_to": "2026-09-04",
+      "fit_mdape_pct": 8.6,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 33,
+      "holdout_n_test": 30,
+      "holdout_mdape_pct": 15.6,
+      "holdout_within15_pct": 33.0,
+      "before_holdout_mdape_pct": 165.8,
+      "bysoft_codes": [
+        "AW5754"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness_mm": 1.5,
+      "cut_speed_mm_min": 30851,
+      "pierce_time_s": 0.64,
+      "part_time_s": 0.0,
+      "n": 41,
+      "n_recent": 15,
+      "date_from": "2023-04-26",
+      "date_to": "2026-08-12",
+      "fit_mdape_pct": 9.4,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 24,
+      "holdout_n_test": 17,
+      "holdout_mdape_pct": 15.2,
+      "holdout_within15_pct": 47.0,
+      "before_holdout_mdape_pct": 302.9,
+      "bysoft_codes": [
+        "DC01"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness_mm": 2.0,
+      "cut_speed_mm_min": 35762,
+      "pierce_time_s": 0.586,
+      "part_time_s": 1.109,
+      "n": 34,
+      "n_recent": 3,
+      "date_from": "2023-01-17",
+      "date_to": "2026-03-24",
+      "fit_mdape_pct": 14.3,
+      "holdout": "ajaline 60/40 kihi sees",
+      "holdout_n_train": 20,
+      "holdout_n_test": 14,
+      "holdout_mdape_pct": 18.6,
+      "holdout_within15_pct": 36.0,
+      "before_holdout_mdape_pct": 149.0,
+      "bysoft_codes": [
+        "DC01"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness_mm": 3.0,
+      "cut_speed_mm_min": 21768,
+      "pierce_time_s": 0.579,
+      "part_time_s": 0.272,
+      "n": 589,
+      "n_recent": 162,
+      "date_from": "2022-11-09",
+      "date_to": "2026-09-11",
+      "fit_mdape_pct": 11.8,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 288,
+      "holdout_n_test": 301,
+      "holdout_mdape_pct": 16.4,
+      "holdout_within15_pct": 48.0,
+      "before_holdout_mdape_pct": 122.3,
+      "bysoft_codes": [
+        "DC01"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness_mm": 4.0,
+      "cut_speed_mm_min": 20520,
+      "pierce_time_s": 0.607,
+      "part_time_s": 0.347,
+      "n": 520,
+      "n_recent": 177,
+      "date_from": "2022-11-15",
+      "date_to": "2026-09-16",
+      "fit_mdape_pct": 7.6,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 224,
+      "holdout_n_test": 296,
+      "holdout_mdape_pct": 8.2,
+      "holdout_within15_pct": 75.0,
+      "before_holdout_mdape_pct": 735.4,
+      "bysoft_codes": [
+        "DD11"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness_mm": 5.0,
+      "cut_speed_mm_min": 15954,
+      "pierce_time_s": 0.477,
+      "part_time_s": 0.365,
+      "n": 521,
+      "n_recent": 142,
+      "date_from": "2022-11-09",
+      "date_to": "2026-09-16",
+      "fit_mdape_pct": 8.1,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 200,
+      "holdout_n_test": 321,
+      "holdout_mdape_pct": 8.3,
+      "holdout_within15_pct": 71.0,
+      "before_holdout_mdape_pct": 739.6,
+      "bysoft_codes": [
+        "DC01",
+        "DD11"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness_mm": 6.0,
+      "cut_speed_mm_min": 13324,
+      "pierce_time_s": 0.61,
+      "part_time_s": 0.09,
+      "n": 595,
+      "n_recent": 195,
+      "date_from": "2022-11-22",
+      "date_to": "2026-09-17",
+      "fit_mdape_pct": 6.8,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 249,
+      "holdout_n_test": 346,
+      "holdout_mdape_pct": 9.2,
+      "holdout_within15_pct": 78.0,
+      "before_holdout_mdape_pct": 627.0,
+      "bysoft_codes": [
+        "DD11"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness_mm": 8.0,
+      "cut_speed_mm_min": 8809,
+      "pierce_time_s": 0.744,
+      "part_time_s": 0.0,
+      "n": 207,
+      "n_recent": 163,
+      "date_from": "2023-01-27",
+      "date_to": "2026-09-15",
+      "fit_mdape_pct": 4.0,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 28,
+      "holdout_n_test": 179,
+      "holdout_mdape_pct": 7.1,
+      "holdout_within15_pct": 84.0,
+      "before_holdout_mdape_pct": 404.2,
+      "bysoft_codes": [
+        "DD11"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness_mm": 10.0,
+      "cut_speed_mm_min": 5781,
+      "pierce_time_s": 0.861,
+      "part_time_s": 0.154,
+      "n": 165,
+      "n_recent": 149,
+      "date_from": "2023-07-12",
+      "date_to": "2026-09-18",
+      "fit_mdape_pct": 5.1,
+      "holdout": "ajaline 60/40 kihi sees",
+      "holdout_n_train": 99,
+      "holdout_n_test": 66,
+      "holdout_mdape_pct": 5.3,
+      "holdout_within15_pct": 79.0,
+      "before_holdout_mdape_pct": 266.5,
+      "bysoft_codes": [
+        "DC01",
+        "DD11"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness_mm": 12.0,
+      "cut_speed_mm_min": 4179,
+      "pierce_time_s": 0.864,
+      "part_time_s": 0.0,
+      "n": 84,
+      "n_recent": 74,
+      "date_from": "2023-01-25",
+      "date_to": "2026-09-15",
+      "fit_mdape_pct": 4.2,
+      "holdout": "ajaline 60/40 kihi sees",
+      "holdout_n_train": 50,
+      "holdout_n_test": 34,
+      "holdout_mdape_pct": 4.2,
+      "holdout_within15_pct": 82.0,
+      "before_holdout_mdape_pct": 178.2,
+      "bysoft_codes": [
+        "DD11"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness_mm": 15.0,
+      "cut_speed_mm_min": 2176,
+      "pierce_time_s": 2.097,
+      "part_time_s": 0.0,
+      "n": 67,
+      "n_recent": 63,
+      "date_from": "2025-06-19",
+      "date_to": "2026-09-16",
+      "fit_mdape_pct": 7.1,
+      "holdout": "ajaline 60/40 kihi sees",
+      "holdout_n_train": 40,
+      "holdout_n_test": 27,
+      "holdout_mdape_pct": 13.1,
+      "holdout_within15_pct": 70.0,
+      "before_holdout_mdape_pct": 824.6,
+      "bysoft_codes": [
+        "RuukkiLaser250C"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "O2",
+      "thickness_mm": 5.0,
+      "cut_speed_mm_min": 3198,
+      "pierce_time_s": 0.634,
+      "part_time_s": 0.104,
+      "n": 53,
+      "n_recent": 51,
+      "date_from": "2025-01-30",
+      "date_to": "2026-08-21",
+      "fit_mdape_pct": 0.6,
+      "holdout": "ajaline 60/40 kihi sees",
+      "holdout_n_train": 31,
+      "holdout_n_test": 22,
+      "holdout_mdape_pct": 0.7,
+      "holdout_within15_pct": 100.0,
+      "before_holdout_mdape_pct": 132.7,
+      "bysoft_codes": [
+        "DD11"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "O2",
+      "thickness_mm": 8.0,
+      "cut_speed_mm_min": 2455,
+      "pierce_time_s": 1.902,
+      "part_time_s": 0.043,
+      "n": 984,
+      "n_recent": 154,
+      "date_from": "2022-11-25",
+      "date_to": "2026-09-18",
+      "fit_mdape_pct": 1.8,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 576,
+      "holdout_n_test": 408,
+      "holdout_mdape_pct": 1.9,
+      "holdout_within15_pct": 90.0,
+      "before_holdout_mdape_pct": 53.5,
+      "bysoft_codes": [
+        "DD11"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "O2",
+      "thickness_mm": 10.0,
+      "cut_speed_mm_min": 2026,
+      "pierce_time_s": 2.277,
+      "part_time_s": 0.0,
+      "n": 780,
+      "n_recent": 59,
+      "date_from": "2022-11-16",
+      "date_to": "2026-09-10",
+      "fit_mdape_pct": 3.6,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 529,
+      "holdout_n_test": 251,
+      "holdout_mdape_pct": 3.9,
+      "holdout_within15_pct": 90.0,
+      "before_holdout_mdape_pct": 25.9,
+      "bysoft_codes": [
+        "DD11"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "O2",
+      "thickness_mm": 12.0,
+      "cut_speed_mm_min": 1779,
+      "pierce_time_s": 2.446,
+      "part_time_s": 0.0,
+      "n": 683,
+      "n_recent": 38,
+      "date_from": "2022-11-11",
+      "date_to": "2026-09-11",
+      "fit_mdape_pct": 1.7,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 523,
+      "holdout_n_test": 160,
+      "holdout_mdape_pct": 2.2,
+      "holdout_within15_pct": 90.0,
+      "before_holdout_mdape_pct": 18.5,
+      "bysoft_codes": [
+        "DD11",
+        "RuukkiLaser250C"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "O2",
+      "thickness_mm": 15.0,
+      "cut_speed_mm_min": 1298,
+      "pierce_time_s": 4.123,
+      "part_time_s": 0.048,
+      "n": 810,
+      "n_recent": 40,
+      "date_from": "2022-11-16",
+      "date_to": "2026-09-18",
+      "fit_mdape_pct": 2.6,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 681,
+      "holdout_n_test": 129,
+      "holdout_mdape_pct": 3.7,
+      "holdout_within15_pct": 84.0,
+      "before_holdout_mdape_pct": 431.6,
+      "bysoft_codes": [
+        "RuukkiLaser250C"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "O2",
+      "thickness_mm": 20.0,
+      "cut_speed_mm_min": 981,
+      "pierce_time_s": 6.184,
+      "part_time_s": 0.0,
+      "n": 506,
+      "n_recent": 43,
+      "date_from": "2022-11-11",
+      "date_to": "2026-09-17",
+      "fit_mdape_pct": 4.3,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 416,
+      "holdout_n_test": 90,
+      "holdout_mdape_pct": 12.2,
+      "holdout_within15_pct": 53.0,
+      "before_holdout_mdape_pct": 462.9,
+      "bysoft_codes": [
+        "RuukkiLaser250C"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "must_teras",
+      "gas": "O2",
+      "thickness_mm": 25.0,
+      "cut_speed_mm_min": 817,
+      "pierce_time_s": 13.797,
+      "part_time_s": 0.0,
+      "n": 161,
+      "n_recent": 16,
+      "date_from": "2022-11-18",
+      "date_to": "2026-09-09",
+      "fit_mdape_pct": 10.2,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 128,
+      "holdout_n_test": 33,
+      "holdout_mdape_pct": 11.2,
+      "holdout_within15_pct": 67.0,
+      "before_holdout_mdape_pct": 409.9,
+      "bysoft_codes": [
+        "RuukkiLaser250C"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 1.0,
+      "cut_speed_mm_min": 26439,
+      "pierce_time_s": 0.648,
+      "part_time_s": 0.0,
+      "n": 69,
+      "n_recent": 28,
+      "date_from": "2023-03-01",
+      "date_to": "2026-09-09",
+      "fit_mdape_pct": 7.3,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 30,
+      "holdout_n_test": 39,
+      "holdout_mdape_pct": 8.1,
+      "holdout_within15_pct": 85.0,
+      "before_holdout_mdape_pct": 87.3,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 1.5,
+      "cut_speed_mm_min": 21211,
+      "pierce_time_s": 0.533,
+      "part_time_s": 0.312,
+      "n": 47,
+      "n_recent": 19,
+      "date_from": "2023-07-12",
+      "date_to": "2026-06-03",
+      "fit_mdape_pct": 11.1,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 22,
+      "holdout_n_test": 25,
+      "holdout_mdape_pct": 25.9,
+      "holdout_within15_pct": 44.0,
+      "before_holdout_mdape_pct": 92.5,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 2.0,
+      "cut_speed_mm_min": 34049,
+      "pierce_time_s": 0.127,
+      "part_time_s": 2.05,
+      "n": 140,
+      "n_recent": 59,
+      "date_from": "2022-11-22",
+      "date_to": "2026-09-03",
+      "fit_mdape_pct": 15.3,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 67,
+      "holdout_n_test": 73,
+      "holdout_mdape_pct": 41.0,
+      "holdout_within15_pct": 27.0,
+      "before_holdout_mdape_pct": 445.1,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 3.0,
+      "cut_speed_mm_min": 20199,
+      "pierce_time_s": 0.471,
+      "part_time_s": 0.294,
+      "n": 408,
+      "n_recent": 220,
+      "date_from": "2022-11-24",
+      "date_to": "2026-09-18",
+      "fit_mdape_pct": 13.5,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 130,
+      "holdout_n_test": 278,
+      "holdout_mdape_pct": 18.0,
+      "holdout_within15_pct": 39.0,
+      "before_holdout_mdape_pct": 258.9,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 4.0,
+      "cut_speed_mm_min": 22608,
+      "pierce_time_s": 0.58,
+      "part_time_s": 0.283,
+      "n": 172,
+      "n_recent": 50,
+      "date_from": "2022-11-29",
+      "date_to": "2026-08-14",
+      "fit_mdape_pct": 6.5,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 105,
+      "holdout_n_test": 67,
+      "holdout_mdape_pct": 8.6,
+      "holdout_within15_pct": 69.0,
+      "before_holdout_mdape_pct": 698.0,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 5.0,
+      "cut_speed_mm_min": 16679,
+      "pierce_time_s": 0.484,
+      "part_time_s": 0.298,
+      "n": 370,
+      "n_recent": 158,
+      "date_from": "2023-01-16",
+      "date_to": "2026-09-16",
+      "fit_mdape_pct": 6.4,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 144,
+      "holdout_n_test": 226,
+      "holdout_mdape_pct": 7.3,
+      "holdout_within15_pct": 78.0,
+      "before_holdout_mdape_pct": 599.2,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 6.0,
+      "cut_speed_mm_min": 15051,
+      "pierce_time_s": 0.624,
+      "part_time_s": 0.221,
+      "n": 209,
+      "n_recent": 57,
+      "date_from": "2022-12-12",
+      "date_to": "2026-07-31",
+      "fit_mdape_pct": 7.6,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 92,
+      "holdout_n_test": 117,
+      "holdout_mdape_pct": 7.8,
+      "holdout_within15_pct": 77.0,
+      "before_holdout_mdape_pct": 542.1,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 8.0,
+      "cut_speed_mm_min": 8358,
+      "pierce_time_s": 0.694,
+      "part_time_s": 0.0,
+      "n": 246,
+      "n_recent": 98,
+      "date_from": "2022-11-18",
+      "date_to": "2026-09-04",
+      "fit_mdape_pct": 4.8,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 112,
+      "holdout_n_test": 134,
+      "holdout_mdape_pct": 6.1,
+      "holdout_within15_pct": 84.0,
+      "before_holdout_mdape_pct": 292.2,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 10.0,
+      "cut_speed_mm_min": 6252,
+      "pierce_time_s": 0.77,
+      "part_time_s": 0.0,
+      "n": 234,
+      "n_recent": 82,
+      "date_from": "2022-12-02",
+      "date_to": "2026-09-17",
+      "fit_mdape_pct": 7.6,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 126,
+      "holdout_n_test": 108,
+      "holdout_mdape_pct": 7.9,
+      "holdout_within15_pct": 87.0,
+      "before_holdout_mdape_pct": 1799.9,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 12.0,
+      "cut_speed_mm_min": 4899,
+      "pierce_time_s": 1.102,
+      "part_time_s": 0.268,
+      "n": 95,
+      "n_recent": 29,
+      "date_from": "2022-11-25",
+      "date_to": "2026-08-28",
+      "fit_mdape_pct": 6.7,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 55,
+      "holdout_n_test": 40,
+      "holdout_mdape_pct": 8.6,
+      "holdout_within15_pct": 85.0,
+      "before_holdout_mdape_pct": 1883.9,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 15.0,
+      "cut_speed_mm_min": 3126,
+      "pierce_time_s": 1.597,
+      "part_time_s": 0.0,
+      "n": 152,
+      "n_recent": 46,
+      "date_from": "2022-11-11",
+      "date_to": "2026-08-25",
+      "fit_mdape_pct": 6.6,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 92,
+      "holdout_n_test": 60,
+      "holdout_mdape_pct": 6.9,
+      "holdout_within15_pct": 82.0,
+      "before_holdout_mdape_pct": 1309.8,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 20.0,
+      "cut_speed_mm_min": 1900,
+      "pierce_time_s": 2.809,
+      "part_time_s": 0.284,
+      "n": 101,
+      "n_recent": 16,
+      "date_from": "2022-12-09",
+      "date_to": "2026-09-15",
+      "fit_mdape_pct": 10.0,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 68,
+      "holdout_n_test": 33,
+      "holdout_mdape_pct": 7.5,
+      "holdout_within15_pct": 82.0,
+      "before_holdout_mdape_pct": 709.1,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 25.0,
+      "cut_speed_mm_min": 1076,
+      "pierce_time_s": 6.621,
+      "part_time_s": 0.0,
+      "n": 83,
+      "n_recent": 11,
+      "date_from": "2022-11-22",
+      "date_to": "2026-08-11",
+      "fit_mdape_pct": 8.0,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 65,
+      "holdout_n_test": 18,
+      "holdout_mdape_pct": 6.8,
+      "holdout_within15_pct": 67.0,
+      "before_holdout_mdape_pct": 382.3,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    },
+    {
+      "machine_id": "star12",
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness_mm": 30.0,
+      "cut_speed_mm_min": 755,
+      "pierce_time_s": 3.201,
+      "part_time_s": 0.941,
+      "n": 140,
+      "n_recent": 1,
+      "date_from": "2022-11-23",
+      "date_to": "2025-12-22",
+      "fit_mdape_pct": 9.4,
+      "holdout": "treening <= 2024, kontroll 2025+",
+      "holdout_n_train": 109,
+      "holdout_n_test": 31,
+      "holdout_mdape_pct": 11.9,
+      "holdout_within15_pct": 61.0,
+      "before_holdout_mdape_pct": 255.9,
+      "bysoft_codes": [
+        "1.4301"
+      ]
+    }
+  ],
+  "uncalibrated_strata": [
+    {
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness": 1.0,
+      "n": 3
+    },
+    {
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness": 1.5,
+      "n": 4
+    },
+    {
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness": 2.5,
+      "n": 13
+    },
+    {
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness": 25.0,
+      "n": 19
+    },
+    {
+      "family": "alumiinium",
+      "gas": "N2",
+      "thickness": 30.0,
+      "n": 2
+    },
+    {
+      "family": "messing",
+      "gas": "N2",
+      "thickness": 1.0,
+      "n": 5
+    },
+    {
+      "family": "messing",
+      "gas": "N2",
+      "thickness": 3.0,
+      "n": 1
+    },
+    {
+      "family": "messing",
+      "gas": "N2",
+      "thickness": 4.0,
+      "n": 4
+    },
+    {
+      "family": "messing",
+      "gas": "N2",
+      "thickness": 5.0,
+      "n": 5
+    },
+    {
+      "family": "messing",
+      "gas": "N2",
+      "thickness": 6.0,
+      "n": 2
+    },
+    {
+      "family": "messing",
+      "gas": "N2",
+      "thickness": 10.0,
+      "n": 3
+    },
+    {
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness": 0.8,
+      "n": 1
+    },
+    {
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness": 1.0,
+      "n": 16
+    },
+    {
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness": 2.5,
+      "n": 4
+    },
+    {
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness": 20.0,
+      "n": 1
+    },
+    {
+      "family": "must_teras",
+      "gas": "N2",
+      "thickness": 30.0,
+      "n": 1
+    },
+    {
+      "family": "must_teras",
+      "gas": "O2",
+      "thickness": 3.0,
+      "n": 7
+    },
+    {
+      "family": "must_teras",
+      "gas": "O2",
+      "thickness": 4.0,
+      "n": 12
+    },
+    {
+      "family": "must_teras",
+      "gas": "O2",
+      "thickness": 6.0,
+      "n": 19
+    },
+    {
+      "family": "must_teras",
+      "gas": "O2",
+      "thickness": 30.0,
+      "n": 2
+    },
+    {
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness": 0.8,
+      "n": 13
+    },
+    {
+      "family": "roostevaba",
+      "gas": "N2",
+      "thickness": 2.5,
+      "n": 7
+    },
+    {
+      "family": "tsingitud",
+      "gas": "N2",
+      "thickness": 0.8,
+      "n": 6
+    },
+    {
+      "family": "tsingitud",
+      "gas": "N2",
+      "thickness": 1.0,
+      "n": 3
+    },
+    {
+      "family": "tsingitud",
+      "gas": "N2",
+      "thickness": 1.5,
+      "n": 4
+    },
+    {
+      "family": "tsingitud",
+      "gas": "N2",
+      "thickness": 2.0,
+      "n": 4
+    },
+    {
+      "family": "tsingitud",
+      "gas": "N2",
+      "thickness": 3.0,
+      "n": 8
+    },
+    {
+      "family": "tsingitud",
+      "gas": "N2",
+      "thickness": 4.0,
+      "n": 3
+    },
+    {
+      "family": "vask",
+      "gas": "O2",
+      "thickness": 1.5,
+      "n": 1
+    },
+    {
+      "family": "vask",
+      "gas": "O2",
+      "thickness": 4.0,
+      "n": 4
+    },
+    {
+      "family": "vask",
+      "gas": "O2",
+      "thickness": 5.0,
+      "n": 4
+    },
+    {
+      "family": "vask",
+      "gas": "O2",
+      "thickness": 6.0,
+      "n": 12
+    },
+    {
+      "family": "vask",
+      "gas": "O2",
+      "thickness": 8.0,
+      "n": 1
+    },
+    {
+      "family": "vask",
+      "gas": "O2",
+      "thickness": 10.0,
+      "n": 5
+    }
+  ]
+}

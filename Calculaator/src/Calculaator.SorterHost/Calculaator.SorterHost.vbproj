@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 2.7.30 (S1): Jüri DXF korrastaja reeglimootor (DxfSorter.Core), kompileeritud pin'itud koopiast third-party\dxfsorter.
+       Lähtefaile ei muudeta (vt third-party\dxfsorter\SORTER_SOURCE.md ja tools\sorter\Test-SorterSource.ps1).
+       Calculaator kasutab seda ainult lapsprotsessis (Calculaator.exe, lüliti sorter-host). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>DxfSorter.Core</AssemblyName>
+    <RootNamespace>DxfSorter</RootNamespace>
+    <OptionStrict>On</OptionStrict>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\third-party\dxfsorter\DxfSorter.Core\*.vb" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Calculaator loeb detaili piirkasti (Friend Part.Bounds) ilma Core'i lähtefaile muutmata. -->
+    <InternalsVisibleTo Include="Calculaator" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="netDxf" Version="2023.11.10" />
+    <PackageReference Include="ACadSharp" Version="3.8.0" />
+  </ItemGroup>
+</Project>

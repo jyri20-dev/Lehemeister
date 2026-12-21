@@ -1,0 +1,35 @@
+<Window TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+      x:Class="FinestSteelCalculator.App.Wpf.Views.SvgNestWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="SVGnest – kohalik offline nesting"
+        Height="900" Width="1400"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource Theme.Background.F4F7FB}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="0,0,0,1" Padding="14,10">
+            <DockPanel LastChildFill="False">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                    <Button x:Name="BtnLoadCurrent" Content="Lae praegused detailid" Click="BtnLoadCurrent_Click" Padding="12,6" Margin="0,0,8,0"/>
+                    <Button x:Name="BtnRunNest" Content="Käivita SVGnest" Click="BtnRunNest_Click" Padding="12,6" Margin="0,0,8,0"/>
+                    <Button x:Name="BtnRefresh" Content="Värskenda" Click="BtnRefresh_Click" Padding="12,6" Margin="0,0,8,0"/>
+                    <Button x:Name="BtnOpenFolder" Content="Ava SVGnest kaust" Click="BtnOpenFolder_Click" Padding="12,6"/>
+                </StackPanel>
+                <TextBlock x:Name="TxtInfo" DockPanel.Dock="Right" Foreground="{DynamicResource Theme.Foreground.475569}" VerticalAlignment="Center" Text="Valmis"/>
+            </DockPanel>
+        </Border>
+
+        <wv2:WebView2 x:Name="SvgNestBrowser" Grid.Row="1"/>
+
+        <Border Grid.Row="2" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="0,1,0,0" Padding="12,8">
+            <TextBlock Text="SVGnest töötab lokaalselt sinu arvutis. Rakendus saadab detailid WebView2 aknasse ja sa saad seal testida paremat irregular nestingut." Foreground="{DynamicResource Theme.Foreground.64748B}" TextWrapping="Wrap"/>
+        </Border>
+    </Grid>
+</Window>

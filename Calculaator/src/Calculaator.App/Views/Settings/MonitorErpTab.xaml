@@ -1,0 +1,201 @@
+<UserControl x:Class="FinestSteelCalculator.App.Wpf.Views.Settings.MonitorErpTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+             Background="{DynamicResource Theme.Background.F4F7FB}">
+    <!-- Seaded → „Monitor ERP”: otseühendus Monitori API-ga (pakkumise saatmine Ekspordi menüüst). Seaded on arvuti ja Windowsi
+         kasutaja kohta failis %LOCALAPPDATA%\FinestSteelCalculator\monitor.json (parool DPAPI-ga), mitte settings.json-is;
+         salvestus ainult nupuga „Salvesta” (lehe automaatsalvestus seda vahekaarti ei puuduta). -->
+    <UserControl.Resources>
+        <Style x:Key="MLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.374151}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+        </Style>
+        <Style x:Key="MHint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.64748B}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2,0,8"/>
+        </Style>
+        <Style x:Key="MSection" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1570C8}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="MInput" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.111827}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6,3"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="MPassword" TargetType="PasswordBox">
+            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.111827}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6,3"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="MCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="MCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.E5E9F0}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="16,12"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="MInfo" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Theme.Background.F0F9FF}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.BAE6FD}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Margin" Value="0,4,0,6"/>
+        </Style>
+        <Style x:Key="MInfoText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.0C4A6E}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="MBtn" TargetType="Button" BasedOn="{StaticResource ToolButtonStyle}">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="900" MinWidth="640" HorizontalAlignment="Center" Margin="16,14,16,30">
+
+            <Border Style="{StaticResource MInfo}" Margin="0,0,0,10">
+                <TextBlock Style="{StaticResource MInfoText}"
+                           Text="Ekspordi menüü „Saada Monitori (pakkumine)…” loob Monitori pakkumise otse API kaudu – XLSX faili ei pea käsitsi importima. Monitori API kirjutamiseks on vaja Monitor ERP API (Full Access) litsentsi ja igale integratsiooni kasutajale API kasutajalitsentsi (küsi Monitori müügist, sales@monitor.se). Soovitatav on eraldi API kasutaja, kellel on õigused kliente ja artikleid vaadata, artikleid luua ning pakkumisi luua ja muuta."/>
+            </Border>
+
+            <!-- ── Ühendus ────────────────────────────────────────────────────────────── -->
+            <Border Style="{StaticResource MCard}">
+                <StackPanel>
+                    <TextBlock Text="ÜHENDUS" Style="{StaticResource MSection}"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="190"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" MinHeight="36"/>
+                            <RowDefinition Height="Auto" MinHeight="36"/>
+                            <RowDefinition Height="Auto" MinHeight="36"/>
+                            <RowDefinition Height="Auto" MinHeight="36"/>
+                            <RowDefinition Height="Auto" MinHeight="36"/>
+                            <RowDefinition Height="Auto" MinHeight="36"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Server" Style="{StaticResource MLabel}"/>
+                        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
+                            <TextBox x:Name="TxtMonitorHost" Style="{StaticResource MInput}" Width="260" ToolTip="Monitori serveri nimi või IP-aadress, ilma https:// ja pordita."/>
+                            <TextBlock Text="Port" Style="{StaticResource MLabel}"/>
+                            <TextBox x:Name="TxtMonitorPort" Style="{StaticResource MInput}" Width="70" ToolTip="Monitori API port (vaikimisi 8001)."/>
+                        </StackPanel>
+                        <TextBlock Grid.Row="1" Text="Keel" Style="{StaticResource MLabel}"/>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
+                            <TextBox x:Name="TxtMonitorLanguage" Style="{StaticResource MInput}" Width="50" MaxLength="2"/>
+                            <TextBlock Text="kahetäheline kood (en, sv, fi …) – Monitori vastuste ja veateadete keel" Style="{StaticResource MLabel}" Foreground="{DynamicResource Theme.Foreground.64748B}"/>
+                        </StackPanel>
+                        <TextBlock Grid.Row="2" Text="Ettevõtte number" Style="{StaticResource MLabel}"/>
+                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                            <TextBox x:Name="TxtMonitorCompany" Style="{StaticResource MInput}" Width="100"/>
+                            <TextBlock Text="nt 004.1 (andmebaasi number . ettevõtte id)" Style="{StaticResource MLabel}" Foreground="{DynamicResource Theme.Foreground.64748B}"/>
+                        </StackPanel>
+                        <TextBlock Grid.Row="3" Text="Kasutaja" Style="{StaticResource MLabel}"/>
+                        <TextBox Grid.Row="3" Grid.Column="1" x:Name="TxtMonitorUser" Style="{StaticResource MInput}" Width="260" HorizontalAlignment="Left"/>
+                        <TextBlock Grid.Row="4" Text="Parool" Style="{StaticResource MLabel}"/>
+                        <PasswordBox Grid.Row="4" Grid.Column="1" x:Name="PwdMonitorPassword" Style="{StaticResource MPassword}" Width="260" HorizontalAlignment="Left"
+                                     ToolTip="Hoitakse ainult selles arvutis selle Windowsi kasutaja jaoks krüpteerituna (DPAPI)."/>
+                        <TextBlock Grid.Row="5" Text="Sertifikaat" Style="{StaticResource MLabel}"/>
+                        <TextBox Grid.Row="5" Grid.Column="1" x:Name="TxtMonitorFingerprint" Style="{StaticResource MInput}" IsReadOnly="True" FontFamily="Consolas" FontSize="11"
+                                 ToolTip="Usaldatud serveri sertifikaadi SHA-256 sõrmejälg. Täidab nupp „Usalda sertifikaati”."/>
+                        <CheckBox Grid.Row="6" Grid.Column="1" x:Name="ChkMonitorForceRelogin" Margin="0,6,0,2"
+                                  Content="Logi sama kasutaja teised Monitori seansid välja (ForceRelogin)"
+                                  ToolTip="Monitoris saab kasutajal olla ainult üks aktiivne seanss. Sees: sisselogimine sulgeb selle kasutaja seansi mujal (nt kellegi avatud Monitori). Väljas: kui kasutaja on mujal sisse logitud, võib sisselogimine ebaõnnestuda."/>
+                    </Grid>
+                    <TextBlock Text="Monitori server kasutab isetehtud sertifikaati: vajuta „Usalda sertifikaati”, võrdle sõrmejälge Monitori serveri omaga ja kinnita. Hiljem ühendatakse ainult sama sertifikaadiga serveriga." Style="{StaticResource MHint}" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ── Pakkumise read ─────────────────────────────────────────────────────── -->
+            <Border Style="{StaticResource MCard}">
+                <StackPanel>
+                    <TextBlock Text="PAKKUMISE READ" Style="{StaticResource MSection}"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="190"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" MinHeight="36"/>
+                            <RowDefinition Height="Auto" MinHeight="36"/>
+                            <RowDefinition Height="Auto" MinHeight="36"/>
+                            <RowDefinition Height="Auto" MinHeight="36"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Tundmatu artikli korral" Style="{StaticResource MLabel}"/>
+                        <ComboBox Grid.Row="0" Grid.Column="1" x:Name="CbMonitorUnknownPart" Style="{StaticResource MCombo}" Width="360">
+                            <ComboBoxItem Content="Lisa vabateksti reana (artiklit ei looda)" Tag="AdditionalRow"/>
+                            <ComboBoxItem Content="Loo uus artikkel" Tag="CreatePart"/>
+                            <ComboBoxItem Content="Katkesta saatmine" Tag="Abort"/>
+                        </ComboBox>
+                        <TextBlock Grid.Row="1" Text="Uue artikli tüüp" Style="{StaticResource MLabel}"/>
+                        <ComboBox Grid.Row="1" Grid.Column="1" x:Name="CbMonitorPartType" Style="{StaticResource MCombo}" Width="360">
+                            <ComboBoxItem Content="Valmistatav (Manufactured)" Tag="1"/>
+                            <ComboBoxItem Content="Ostetav (Purchased)" Tag="0"/>
+                            <ComboBoxItem Content="Allhange (Subcontract)" Tag="6"/>
+                            <ComboBoxItem Content="Teenus (Service)" Tag="5"/>
+                        </ComboBox>
+                        <TextBlock Grid.Row="2" Text="Ühik (id)" Style="{StaticResource MLabel}"/>
+                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                            <TextBox x:Name="TxtMonitorUnitId" Style="{StaticResource MInput}" Width="100"
+                                     ToolTip="Monitori ühiku id (Common/Units), nt tükk. Vajalik uue artikli loomiseks; lisareal rea ühik."/>
+                            <Button x:Name="BtnMonitorUnits" Style="{StaticResource MBtn}" Content="Näita ühikuid" Click="BtnMonitorUnits_Click"
+                                    ToolTip="Loeb Monitorist ühikute nimekirja (id, kood, kirjeldus)."/>
+                        </StackPanel>
+                        <TextBlock Grid.Row="3" Text="Pakkumise tüüp (id)" Style="{StaticResource MLabel}"/>
+                        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
+                            <TextBox x:Name="TxtMonitorQuoteType" Style="{StaticResource MInput}" Width="100"/>
+                            <TextBlock Text="tühi = Monitor kasutab viimati kasutatud tüüpi" Style="{StaticResource MLabel}" Foreground="{DynamicResource Theme.Foreground.64748B}"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="Pakkumise rida = Monitori XLSX-i detailirida: kood on detaili nimi (kuni 20 märki), kirjeldus on materjal, kogus ja tüki kaal nagu failis; hind on kalkulatsiooni tüki hind (puudumisel arvutab Monitor). Monitoris olemas olev artikkel leitakse koodi järgi." Style="{StaticResource MHint}" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <DockPanel LastChildFill="True" Margin="0,2,0,0">
+                <Button x:Name="BtnMonitorTest" DockPanel.Dock="Left" Style="{StaticResource MBtn}" Content="Testi ühendust" Click="BtnMonitorTest_Click"
+                        ToolTip="Logib Monitori sisse ja loeb ettevõtte andmed (GetMonitorConfiguration). Midagi ei muudeta."/>
+                <Button x:Name="BtnMonitorTrust" DockPanel.Dock="Left" Style="{StaticResource MBtn}" Content="Usalda sertifikaati" Click="BtnMonitorTrust_Click"
+                        ToolTip="Loeb serveri sertifikaadi ja näitab sõrmejälge, omanikku ja kehtivust enne usaldamist."/>
+                <Button x:Name="BtnMonitorSave" DockPanel.Dock="Left" Style="{StaticResource MBtn}" Content="Salvesta" Click="BtnMonitorSave_Click"/>
+                <TextBlock x:Name="TxtMonitorStatus" Text="" TextWrapping="Wrap" FontSize="11.5" VerticalAlignment="Center"
+                           Foreground="{DynamicResource Theme.Foreground.475569}"/>
+            </DockPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

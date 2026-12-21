@@ -1,0 +1,20 @@
+<UserControl TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+      x:Class="FinestSteelCalculator.App.Wpf.Views.SettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="clr-namespace:FinestSteelCalculator.App.Wpf.ViewModels">
+    <UserControl.DataContext><vm:SettingsViewModel /></UserControl.DataContext>
+    <Grid Background="{DynamicResource Theme.Background.EEF2F7}">
+        <StackPanel Margin="18">
+            <TextBlock Text="Seaded" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,16"/>
+            <Border Background="{DynamicResource Theme.Background.FFFFFF}" CornerRadius="6" Padding="16">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TextBlock Text="Masin" VerticalAlignment="Center"/><TextBox Grid.Column="1" Text="{Binding SelectedMachine}" Margin="0,0,0,8"/>
+                    <TextBlock Grid.Row="1" Text="Lehe laius" VerticalAlignment="Center"/><TextBox Grid.Row="1" Grid.Column="1" Text="{Binding SheetWidth}" Margin="0,0,0,8"/>
+                    <TextBlock Grid.Row="2" Text="Lehe kõrgus" VerticalAlignment="Center"/><TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SheetHeight}" Margin="0,0,0,8"/>
+                    <TextBlock Grid.Row="3" Text="Detaili vahe" VerticalAlignment="Center"/><TextBox Grid.Row="3" Grid.Column="1" Text="{Binding PartGap}" Margin="0,0,0,8"/>
+                    <TextBlock Grid.Row="4" Text="Serva varu" VerticalAlignment="Center"/><TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Margin}" />
+                </Grid>
+            </Border>
+        </StackPanel>
+    </Grid>
+</UserControl>

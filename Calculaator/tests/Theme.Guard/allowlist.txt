@@ -1,0 +1,27 @@
+# Teema valvuri (tests/Theme.Guard) teadlikud erandid – Jüri 03.11.
+# Vorm: fail (repo juurest) | koodi lõik, mida rida sisaldab | põhjus. Kasutamata erand on viga (eemalda see koos koodiga).
+
+# Eksport ja failid: paber on valge, teemat ei rakendata.
+src/Calculaator.App/Services/NestingPdfExportService.cs | private static readonly Brush White = Brushes.White; | PDF-i leht on valge paber (eksport, mitte ekraan)
+src/Calculaator.App/Services/DrawingPreview.cs | context.DrawRectangle(System.Windows.Media.Brushes.White | puhastaja PNG-eelvaade: mustad jooned valgel (fail, mitte ekraan)
+src/Calculaator.App/Services/DrawingPreview.cs | new System.Windows.Media.Pen(System.Windows.Media.Brushes.Black, 1.5) | puhastaja PNG-eelvaade: mustad jooned valgel (fail, mitte ekraan)
+
+# Nestingu lõuend on tume mõlemas teemas (Theme.Background.0D1117): heledad sildid ja jooned on sellel loetavad.
+src/Calculaator.App/Views/NestPage.xaml | <Border x:Name="BusyDim" Background="#CC0D1117" | arvutuse ajal tumendus üle alati tumeda lõuendi (kaart ise on teemast)
+src/Calculaator.App/Views/NestPage.xaml.cs | dg.Children.Add(new GeometryDrawing(fillBrush, new Pen(Brushes.White, 1), geo)); | detaili pisipilt omal tumedal taustal (#0F172A), sama mõlemas teemas
+src/Calculaator.App/Views/NestPage.xaml.cs | Foreground = new SolidColorBrush(Color.FromArgb(230, 255, 255, 255)), | detaili nimi alati tumedal lõuendil
+src/Calculaator.App/Views/NestPage.xaml.cs | Foreground = new SolidColorBrush(Color.FromArgb(160, 255, 255, 255)), | detaili kogus alati tumedal lõuendil
+src/Calculaator.App/Views/NestPage.xaml.cs | Foreground = new SolidColorBrush(Color.FromArgb(120, 200, 220, 255)), | detaili mõõt alati tumedal lõuendil
+src/Calculaator.App/Views/NestPage.xaml.cs | Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)), | lehe mõõdu ja jäägi sildid alati tumedal lõuendil (#94A3B8, #A3B1C2)
+src/Calculaator.App/Views/NestPage_additions.cs | Stroke = Brushes.White, StrokeThickness = 1, IsHitTestVisible = false | valiku esiletõst alati tumedal lõuendil
+
+# Paberi eelvaated (originaal on valge paber): taust ja jooned ei sõltu teemast, nii et need on loetavad ka tumedas aknas.
+src/Calculaator.App/Views/DrawingSourceCanvas.cs | dc.DrawRectangle(Brushes.White, null, new Rect(RenderSize)); | DXF-i värvid on valgel paberil (heledatel joontel tume alusjoon)
+src/Calculaator.App/Views/DrawingSourceCanvas.cs | new Typeface("Segoe UI"), 12, Brushes.Black, | sildi tekst must valgel sildil paberil
+src/Calculaator.App/Views/DrawingSourceCanvas.cs | dc.DrawRoundedRectangle(Brushes.White, null | sildi valge alus paberil
+src/Calculaator.App/Views/DocumentDetailCanvas.cs | new FrameworkPropertyMetadata(Brushes.White, | vaikepind enne teema viidet (konstruktor seab SetResourceReference Theme.Background.FFFFFF)
+src/Calculaator.App/Views/DocumentPreparationWindow.Review.cs | var dot=new Ellipse{Width=9,Height=9,Fill=Brushes.White,Stroke=Brushes.DarkOrange | tõendi otspunkt paberi eelvaate peal (valge täide, oranž serv)
+src/Calculaator.App/Views/ShapeCanvas.cs | new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender)); | vaikepind; dialoogid seavad Background teemast ja joonte värv valitakse pinna järgi (ThemeInk.IsDark)
+
+# Varuväärtus ainult siis, kui teema võtit pole (võtmed on olemas, valvur kontrollib).
+src/Calculaator.App/Views/FinalCheckWindow.xaml.cs | => Application.Current?.TryFindResource(key) as Brush ?? Brushes.Black; | varuvärv puuduva võtme korral (lõppkontrolli aken on modaalne, teema ei vahetu avatud ajal)

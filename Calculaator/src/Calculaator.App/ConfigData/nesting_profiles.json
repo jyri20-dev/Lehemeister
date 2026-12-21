@@ -1,0 +1,35 @@
+[
+  {
+    "id": "fast",
+    "name": "Fast",
+    "description": "Kiire nesting: vähem katseid, sobib kiireks pakkumiseks.",
+    "settings": {
+      "smart_nesting": true,
+      "smart_time_budget_s": 1.0,
+      "prefer_fewer_sheets": true,
+      "try_all_rotations": false
+    }
+  },
+  {
+    "id": "balanced",
+    "name": "Balanced",
+    "description": "Tasakaalus: hea kasutus ja mõistlik kiirus.",
+    "settings": {
+      "smart_nesting": true,
+      "smart_time_budget_s": 2.5,
+      "prefer_fewer_sheets": true,
+      "try_all_rotations": true
+    }
+  },
+  {
+    "id": "max_yield",
+    "name": "Max Yield",
+    "description": "Maksimaalne kasutus: rohkem strateegiaid ja tugevam täitmine.",
+    "settings": {
+      "smart_nesting": true,
+      "smart_time_budget_s": 8.0,
+      "prefer_fewer_sheets": true,
+      "try_all_rotations": true
+    }
+  }
+]

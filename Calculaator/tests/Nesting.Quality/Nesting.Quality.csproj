@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The service and the nesting page as the app builds them; the page is created off-screen on an STA thread. -->
+    <ProjectReference Include="../../src/Calculaator.App/Calculaator.csproj" />
+  </ItemGroup>
+</Project>

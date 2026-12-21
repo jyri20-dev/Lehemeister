@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 2.7.30 (E4): joonise lugemise ja puhastamise ühine teek (Part, Point2D, ContourInfo, DXF/DWG import, mõõtkava, kontuuride valik). -->
+    <ProjectReference Include="..\DrawingPrep.Core\DrawingPrep.Core.csproj" />
+  </ItemGroup>
+</Project>

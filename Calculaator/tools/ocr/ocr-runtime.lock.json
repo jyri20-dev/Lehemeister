@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "version": "5.5.3",
+  "platform": "win-x64",
+  "nativeEntryPoints": {
+    "tesseract.exe": "c66f0f12ed76f6aa455dac97684bbc86756d6a732380bee09122454cfda3f420",
+    "libtesseract-5.dll": "54d54528b453ce3a5ba79487687f8df43e7b194b9ea97beba74200453fe1fb46"
+  },
+  "distributionBundle": {
+    "file": "ocr-5.5.3-sources-notices.zip",
+    "bytes": 243114082,
+    "sha256": "f705834562bd11f01447f7a6c7218f4e99417c7fc953f866da5109aba3fcd598",
+    "sourceIndexSha256": "8db5a7948127cea6a06f9f40620b6ce208b8f9ce253c607d86a4b759db4d6f08",
+    "sourceInputs": 39,
+    "notices": 144,
+    "nativeDlls": 32
+  },
+  "artifacts": [
+    { "id": "tesseract", "file": "tesseract-ocr-w64-setup-5.5.3.20260724.exe", "url": "https://github.com/tesseract-ocr/tesseract/releases/download/5.5.3/tesseract-ocr-w64-setup-5.5.3.20260724.exe", "bytes": 26573224, "sha256": "bee9e3434bd94fd65387d9be28cd467a41f61b1275383b55b0f59a1331270ae4" },
+    { "id": "eng", "file": "eng.traineddata", "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata", "bytes": 4113088, "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2" },
+    { "id": "est", "file": "est.traineddata", "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/est.traineddata", "bytes": 4458101, "sha256": "515d4a773682b286369511e83fe412bcff16a92a886f99c761c1d760a7e30456" },
+    { "id": "7zip", "file": "7z2604-x64.msi", "url": "https://github.com/ip7z/7zip/releases/download/26.04/7z2604-x64.msi", "bytes": 2009088, "sha256": "0b01334a418654293513449f61d6bfc99e5196ca371e3c3dc961eda57cd535c6" }
+  ]
+}

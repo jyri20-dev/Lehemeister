@@ -1,0 +1,58 @@
+[
+  {
+    "code": "KEERE",
+    "name": "Keermestamine",
+    "unit": "ava",
+    "setup_min": 15.0,
+    "run_min": 0.25,
+    "default_qty": 1
+  },
+  {
+    "code": "LIHV",
+    "name": "Lihv",
+    "unit": "tk",
+    "setup_min": 15.0,
+    "run_min": 0.35,
+    "default_qty": 1
+  },
+  {
+    "code": "PAINDE1",
+    "name": "Painutus 1",
+    "unit": "painet",
+    "setup_min": 15.0,
+    "run_min": 0.35,
+    "default_qty": 1
+  },
+  {
+    "code": "PAINDE2",
+    "name": "Painutus 2",
+    "unit": "painet",
+    "setup_min": 15.0,
+    "run_min": 0.35,
+    "default_qty": 1
+  },
+  {
+    "code": "LISATOO",
+    "name": "Lisatöö",
+    "unit": "tk",
+    "setup_min": 15.0,
+    "run_min": 0.5,
+    "default_qty": 1
+  },
+  {
+    "code": "ALLHANGE",
+    "name": "Allhange",
+    "unit": "tk",
+    "setup_min": 0.0,
+    "run_min": 0.0,
+    "default_qty": 1
+  },
+  {
+    "code": "KOMPL",
+    "name": "Komplekteerimine",
+    "unit": "tk",
+    "setup_min": 9.0,
+    "run_min": 0.0,
+    "default_qty": 1
+  }
+]

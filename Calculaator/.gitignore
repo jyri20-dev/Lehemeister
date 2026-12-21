@@ -1,0 +1,33 @@
+.vs/
+bin/
+obj/
+release/
+# Pinned OCR download/build caches and app-local payloads are generated, never source assets.
+# (Covered by release/ above; documented here to prevent accidental binary vendoring.)
+*.user
+*.suo
+__pycache__/
+.venv/
+import-runtime/
+*.db
+*.sqlite
+
+# TruTops LTT tabel (TRUMPF/FinEst andmed, imporditakse rakendusest)
+src/Calculaator.App/ConfigData/cutting_parameters.json
+# TruTopsi reeglistikud (TcRegelwerk, TRUMPFi andmed; genereerib tools/trutops_rules_export.py)
+src/Calculaator.App/ConfigData/trutops_rules.json
+# Masina LTT tabel LST-failidest (proprietaarne; genereerib tools/LttFromLst, 2.7.16)
+src/Calculaator.App/ConfigData/ltt_lst.json
+# BySofti PAR-mudeli vahemälu (proprietaarne; genereerib tools/BySoftParCache, 2.7.16)
+src/Calculaator.App/ConfigData/bysoft_par.json
+# Katkenud atomaarse kirjutuse ajutised failid (<fail>.tmp, nt ltt_lst.json.tmp, bysoft_par.json.tmp; võivad olla proprietaarsed)
+src/Calculaator.App/ConfigData/*.tmp
+
+# NAS-i Docker-paigaldus: saladused ja andmed ei kuulu reposse
+deploy/server/.env
+deploy/server/secrets/
+deploy/server/data/
+deploy/server/projektid/
+
+# DSM-i paketid ja ehitustulemused (Jüri 09.11: binaarseid paketiversioone gitti ei lisata)
+artifacts/

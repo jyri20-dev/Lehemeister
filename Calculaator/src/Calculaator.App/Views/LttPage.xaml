@@ -1,0 +1,204 @@
+<Page TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+      x:Class="FinestSteelCalculator.App.Wpf.Views.LttPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:common="clr-namespace:FinestSteelCalculator.App.Wpf.Common"
+      Background="{DynamicResource Theme.Background.F4F7FB}"
+      Title="Lõikeparameetrid">
+    <Page.Resources>
+        <Style x:Key="LBtn" TargetType="Button">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.374151}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.D1D9E6}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Theme.Background.F5F8FC}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.B0C4DE}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.9CA3AF}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="FilterLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.6B7280}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="10,0,4,0"/>
+        </Style>
+        <Style x:Key="FilterCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="MinWidth" Value="90"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </Page.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Margin="18,12,18,0" Padding="14" Background="{DynamicResource Theme.Background.EBF4FF}" CornerRadius="6">
+            <StackPanel>
+                <TextBlock Text="Kust praegune lõikeaeg tuleb?" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,6"/>
+                <TextBlock x:Name="TxtActualSources" TextWrapping="Wrap"/>
+                <TextBlock Text="Allikate järjekorda muudad vasakul: Lõikeaeg ja inimfaktor. Allolev imporditabel on üks võimalik andmeallikas; selle puudumine ei tähenda, et kalkulatsioonil andmed puuduvad."
+                           TextWrapping="Wrap" Margin="0,8,0,0"/>
+            </StackPanel>
+        </Border>
+        <!-- Tööriistariba ja päritolu -->
+        <Border Grid.Row="1" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="0,0,0,1" Padding="18,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <!-- Murduv tööriistariba: kitsal aknal lähevad nupud teisele reale, mitte parempoolse märgise alla -->
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="🔧" FontSize="20" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <StackPanel Margin="0,0,18,0" MaxWidth="520">
+                        <TextBlock Text="Lõikeparameetrid" Foreground="{DynamicResource Theme.Foreground.111827}" FontSize="17" FontWeight="Bold"/>
+                        <TextBlock x:Name="TxtProvenance" Text="Tabel pole imporditud" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11.5" TextWrapping="Wrap"/>
+                        <!-- 2.7.16: kohalik LST-tabel (ltt_lst.json) rpt-tabeli kõrval: ridade arv ja kuupäevad -->
+                        <TextBlock x:Name="TxtLstInfo" Text="" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                        <TextBlock x:Name="TxtLstImportStatus" Text="" Foreground="{DynamicResource Theme.Foreground.B45309}" FontSize="11.5" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <Border Width="1" Height="28" Background="{DynamicResource Theme.Background.E2E8F0}" Margin="0,0,12,0"/>
+                    <Button x:Name="BtnImportRpt"  Style="{StaticResource LBtn}" Content="⬆  Impordi .rpt…"  Click="BtnImportRpt_Click"
+                            ToolTip="TruTopsi tehnoloogiatabeli eksport (SQL Server results to text, fikseeritud laiusega veerud)."/>
+                    <Button x:Name="BtnImportXlsx" Style="{StaticResource LBtn}" Content="⬆  Impordi xlsx…"  Click="BtnImportXlsx_Click"
+                            ToolTip="Selle programmi xlsx-eksport (leht LTT), nt pärast Excelis parandamist."/>
+                    <Button x:Name="BtnImportCsv"  Style="{StaticResource LBtn}" Content="⬆  Impordi csv…"   Click="BtnImportCsv_Click"
+                          ToolTip="Selle programmi csv-eksport (eraldaja ;, komakoht koma)."/>
+                    <Button x:Name="BtnRefreshServer" Style="{StaticResource LBtn}" Content="Värskenda serverist" Click="BtnRefreshServer_Click"
+                            ToolTip="Laeb ühise serveri viimase lõikeparameetrite tabeli."/>
+                    <Button x:Name="BtnImportLst" Style="{StaticResource LBtn}" Content="⬆  Impordi LTT LST-failidest…" Click="BtnImportLst_Click"
+                            ToolTip="Loeb masinate LST-failid (Seaded → Lõikeaeg ja inimfaktor → LST kaust) ainult lugemiseks ja teeb kohaliku tabeli ConfigData\ltt_lst.json (Laser 1 LTT). Enne salvestamist näidatakse kokkuvõtet. Serverirežiimis keelatud."/>
+                    <Button x:Name="BtnCancelLstImport" Style="{StaticResource LBtn}" Content="Katkesta" Click="BtnCancelLstImport_Click" Visibility="Collapsed"
+                            ToolTip="Katkestab LST-failide lugemise; midagi ei salvestata."/>
+                    <Border Width="1" Height="28" Background="{DynamicResource Theme.Background.E2E8F0}" Margin="6,0,12,0"/>
+                    <Button x:Name="BtnExportXlsx" Style="{StaticResource LBtn}" Content="⬇  Ekspordi xlsx…" Click="BtnExportXlsx_Click"/>
+                    <Button x:Name="BtnExportCsv"  Style="{StaticResource LBtn}" Content="⬇  Ekspordi csv…"  Click="BtnExportCsv_Click"/>
+                    <Button x:Name="BtnExportRpt"  Style="{StaticResource LBtn}" Content="⬇  Ekspordi .rpt…" Click="BtnExportRpt_Click"/>
+                </WrapPanel>
+                <Border Grid.Column="1" Background="{DynamicResource Theme.Background.EBF4FF}" BorderBrush="{DynamicResource Theme.BorderBrush.BFDBFE}" BorderThickness="1" CornerRadius="5" Padding="12,6" VerticalAlignment="Center">
+                    <TextBlock Foreground="{DynamicResource Theme.Foreground.1D4ED8}" FontSize="11.5">
+                        <Run Text="ConfigData/"/>
+                        <Run Text="cutting_parameters.json" FontFamily="Courier New" FontWeight="SemiBold"/>
+                    </TextBlock>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Filtrid -->
+        <Border Grid.Row="2" Background="{DynamicResource Theme.Background.FAFCFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E8EDF4}" BorderThickness="0,0,0,1" Padding="18,8">
+            <WrapPanel VerticalAlignment="Center">
+                <TextBlock Text="Grupp" Style="{StaticResource FilterLabel}" Margin="0,0,4,0"/>
+                <ComboBox x:Name="CbGroup" Style="{StaticResource FilterCombo}" SelectionChanged="Filter_Changed"/>
+                <TextBlock Text="Võimsus W" Style="{StaticResource FilterLabel}"/>
+                <ComboBox x:Name="CbPower" Style="{StaticResource FilterCombo}" SelectionChanged="Filter_Changed"/>
+                <TextBlock Text="Materjal" Style="{StaticResource FilterLabel}"/>
+                <ComboBox x:Name="CbMaterial" Style="{StaticResource FilterCombo}" SelectionChanged="Filter_Changed"/>
+                <TextBlock Text="Gaas" Style="{StaticResource FilterLabel}"/>
+                <ComboBox x:Name="CbGas" Style="{StaticResource FilterCombo}" MinWidth="70" SelectionChanged="Filter_Changed"/>
+                <TextBlock Text="Paksus mm" Style="{StaticResource FilterLabel}"/>
+                <TextBox x:Name="TxtThickness" Width="70" Height="30" FontSize="12" VerticalContentAlignment="Center" Padding="6,0"
+                         TextChanged="Filter_Changed" ToolTip="Täpne paksus (nt 2 või 0,5); tühi = kõik."/>
+                <CheckBox x:Name="ChkSheetOnly" Content="ainult leht" IsChecked="True" Margin="14,0,0,0" VerticalAlignment="Center" FontSize="12"
+                          Checked="Filter_Changed" Unchecked="Filter_Changed" ToolTip="Peida torutabelid (m_isTubeLtt = 1)."/>
+                <CheckBox x:Name="ChkMetricOnly" Content="ainult meetriline" IsChecked="True" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12"
+                          Checked="Filter_Changed" Unchecked="Filter_Changed" ToolTip="Peida tollitabelid (materialStandard 1, nimevariant IA/AC/NC/OC, tollipaksused)."/>
+                <TextBlock x:Name="TxtFilterCount" Text="" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11.5" VerticalAlignment="Center" Margin="16,0,0,0"/>
+            </WrapPanel>
+        </Border>
+
+        <!-- Tabel + detail -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="330"/>
+            </Grid.ColumnDefinitions>
+
+            <DataGrid x:Name="RowsGrid"
+                      AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                      SelectionMode="Single" SelectionUnit="FullRow"
+                      SelectionChanged="RowsGrid_SelectionChanged"
+                      HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                      Background="{DynamicResource Theme.Background.FFFFFF}" Foreground="{DynamicResource Theme.Foreground.111827}" BorderThickness="0"
+                      RowBackground="{DynamicResource Theme.Background.FFFFFF}" AlternatingRowBackground="{DynamicResource Theme.Background.F9FBFE}"
+                      HorizontalGridLinesBrush="{DynamicResource Theme.HorizontalGridLinesBrush.EEF2F7}"
+                      ColumnHeaderHeight="34" MinRowHeight="26" FontSize="12"
+                      EnableRowVirtualization="True" EnableColumnVirtualization="False"
+                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                      ScrollViewer.CanContentScroll="True">
+                <DataGrid.Resources>
+                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="Padding"      Value="8,4"/></Style>
+                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="Padding"         Value="8,3"/>
+                    </Style>
+                </DataGrid.Resources>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="id" common:GridHeader.Tip="Rea id TruTopsi tabelis"        Binding="{Binding Id}"         Width="60" MinWidth="60"/>
+                    <DataGridTextColumn Header="Grupp" common:GridHeader.Tip="Masinagrupp (nt TC30, TC41, TC44)"     Binding="{Binding Group}"      Width="60" MinWidth="60"/>
+                    <DataGridTextColumn Header="W" common:GridHeader.Tip="Laseri võimsus, W"         Binding="{Binding PowerW}"     Width="60" MinWidth="60"/>
+                    <DataGridTextColumn Header="Materjal" common:GridHeader.Tip="Materjal"  Binding="{Binding Material}"   Width="70" MinWidth="70"/>
+                    <DataGridTextColumn Header="Paksus" common:GridHeader.Tip="Paksus, mm"    Binding="{Binding Thickness}"  Width="60" MinWidth="60"/>
+                    <DataGridTextColumn Header="Gaas" common:GridHeader.Tip="Lõikegaas"      Binding="{Binding Gas}"        Width="50" MinWidth="50"/>
+                    <DataGridTextColumn Header="Objektiiv" common:GridHeader.Tip="Objektiiv, tolli" Binding="{Binding Lens}"       Width="65" MinWidth="65"/>
+                    <DataGridTextColumn Header="Düüs" common:GridHeader.Tip="Düüs"      Binding="{Binding Nozzle}"     Width="80" MinWidth="80"/>
+                    <DataGridTextColumn Header="vGK" common:GridHeader.Tip="Lõikekiirus suurel kontuuril, mm/min"       Binding="{Binding FeedGK}"     Width="55" MinWidth="55"/>
+                    <DataGridTextColumn Header="vMK" common:GridHeader.Tip="Lõikekiirus keskmisel kontuuril, mm/min"       Binding="{Binding FeedMK}"     Width="55" MinWidth="55"/>
+                    <DataGridTextColumn Header="vKK" common:GridHeader.Tip="Lõikekiirus väikesel kontuuril, mm/min"       Binding="{Binding FeedKK}"     Width="55" MinWidth="55"/>
+                    <DataGridTextColumn Header="Kerf" common:GridHeader.Tip="Lõikelaius (kerf) suurel kontuuril, mm"      Binding="{Binding Kerf}"       Width="50" MinWidth="50"/>
+                    <DataGridTextColumn Header="Torge PCS" common:GridHeader.Tip="Torkeaeg PCS-torkega, ms" Binding="{Binding PiercePcs}"  Width="70" MinWidth="70"/>
+                    <DataGridTextColumn Header="PCS red" common:GridHeader.Tip="Torkeaeg vähendatud PCS-torkega, ms"   Binding="{Binding PiercePcsRed}" Width="65" MinWidth="65"/>
+                    <DataGridTextColumn Header="Torge" common:GridHeader.Tip="Torkeaeg tavatorkega, ms"     Binding="{Binding PierceNorm}" Width="60" MinWidth="60"/>
+                    <DataGridTextColumn Header="Kiirendus" common:GridHeader.Tip="Kiirendus (tava/vähendatud), m/s²" Binding="{Binding Accel}"      Width="70" MinWidth="70"/>
+                    <DataGridTextColumn Header="Var" common:GridHeader.Tip="LTT variant"       Binding="{Binding Variant}"    Width="40" MinWidth="40"/>
+                    <DataGridTextColumn Header="Std" common:GridHeader.Tip="Materjalistandard (0 = meetriline, 1 = tolli)"       Binding="{Binding Standard}"   Width="40" MinWidth="40"/>
+                    <DataGridTextColumn Header="Toru" common:GridHeader.Tip="Torutabel"      Binding="{Binding Tube}"       Width="45" MinWidth="45"/>
+                    <DataGridTextColumn Header="Nimi" common:GridHeader.Tip="Tabeli nimi TruTopsis"      Binding="{Binding Name}"       Width="*" MinWidth="160"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- Detail: kõik veerud -->
+            <Border Grid.Column="1" Background="{DynamicResource Theme.Background.FAFCFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E8EDF4}" BorderThickness="1,0,0,0">
+                <DockPanel Margin="14,12">
+                    <TextBlock DockPanel.Dock="Top" Text="REA KÕIK VEERUD" Foreground="{DynamicResource Theme.Foreground.94A3B8}" FontSize="9.5" FontWeight="Bold" Margin="0,0,0,8"/>
+                    <TextBlock DockPanel.Dock="Top" x:Name="TxtDetailTitle" Text="Vali rida tabelist" Foreground="{DynamicResource Theme.Foreground.9CA3AF}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                    <ListView x:Name="DetailList" BorderThickness="0" Background="Transparent" FontSize="11.5"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="Veerg" Width="170" DisplayMemberBinding="{Binding Name}"/>
+                                <GridViewColumn Header="Väärtus" Width="130" DisplayMemberBinding="{Binding Value}"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

@@ -1,0 +1,87 @@
+<Window TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+      x:Class="FinestSteelCalculator.App.Wpf.Views.AuditLogWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Kalkulatsiooni audit logi"
+        Width="860" Height="620"
+        Background="{DynamicResource Theme.Background.F4F7FB}"
+        WindowStartupLocation="CenterOwner">
+
+    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" Margin="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Border Grid.Row="0" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="0,0,0,1" Padding="20,14">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="🧮  Kalkulatsiooni audit logi" Foreground="{DynamicResource Theme.Foreground.111827}" FontSize="16" FontWeight="Bold"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <TextBlock x:Name="TxtPartName" Text="—" Foreground="{DynamicResource Theme.Foreground.1570C8}" FontSize="13" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="TxtMeta"     Text="" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11.5"
+                                       FontFamily="Courier New" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Border Grid.Column="1" Background="{DynamicResource Theme.Background.FFF7ED}" BorderBrush="{DynamicResource Theme.BorderBrush.FED7AA}" BorderThickness="1"
+                            CornerRadius="4" Padding="10,5" VerticalAlignment="Center">
+                        <TextBlock Text="ℹ  TruTops Calculate stiilis kalkulatsiooni logi" Foreground="{DynamicResource Theme.Foreground.C2410C}" FontSize="11"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Steps table -->
+            <DataGrid Grid.Row="1" x:Name="StepsGrid"
+                      AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                      HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                      Background="{DynamicResource Theme.Background.FFFFFF}" Foreground="{DynamicResource Theme.Foreground.111827}" BorderThickness="0"
+                      RowBackground="{DynamicResource Theme.Background.FFFFFF}" AlternatingRowBackground="{DynamicResource Theme.Background.F9FBFE}"
+                      HorizontalGridLinesBrush="{DynamicResource Theme.HorizontalGridLinesBrush.EEF2F7}"
+                      ColumnHeaderHeight="38" MinRowHeight="30" FontSize="12.5">
+                <DataGrid.Resources>
+                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="Padding"      Value="14,6"/></Style>
+                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="Padding"         Value="14,5"/>
+                    </Style>
+                </DataGrid.Resources>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Nr"       Binding="{Binding Nr}"     Width="46"/>
+                    <DataGridTextColumn Header="Samm"     Binding="{Binding Label}"  Width="220"/>
+                    <DataGridTextColumn Header="Reegel"   Binding="{Binding Rule}"   Width="*"/>
+                    <DataGridTextColumn Header="Tulemus"  Binding="{Binding Result}"  Width="160"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- Footer -->
+            <Border Grid.Row="2" Background="{DynamicResource Theme.Background.F8FAFC}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="0,1,0,0" Padding="20,12">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="TxtSummary" Text="" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12.5" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Content="  Sulge  " Height="36" Padding="20,0"
+                            Background="{DynamicResource Theme.Background.1570C8}" Foreground="{DynamicResource Theme.Foreground.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.1264B3}" BorderThickness="1"
+                            FontSize="13" FontWeight="SemiBold" Cursor="Hand" Click="BtnClose_Click">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"
+                                        Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource Theme.Background.0D5BA3}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

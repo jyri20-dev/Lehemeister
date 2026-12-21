@@ -1,0 +1,11 @@
+# Docker-ehituse kontekst (deploy/server/Dockerfile): ainult serveri lähtekood, mitte kogu repo.
+*
+!src/DrawingPrep.Core
+!src/Calculaator.Core
+!src/Calculaator.Infrastructure
+!src/Calculaator.App/Services/NestingDxfExportService.cs
+!src/Calculaator.Server
+!engines/packingsolver
+**/bin
+**/obj
+**/*.user

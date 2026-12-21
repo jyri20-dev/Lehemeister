@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- QuoteRepository ja QuoteTimeBreakdown elavad App-projektis (nagu tests\Input.Regression); SqliteBootstrap Infrastructure'is.
+         Microsoft.Data.Sqlite tuleb viitega kaasa. Andmebaasid tehakse ajutisse kausta, ConfigData-sse ei kirjutata. -->
+    <ProjectReference Include="../../src/Calculaator.App/Calculaator.csproj" />
+  </ItemGroup>
+</Project>

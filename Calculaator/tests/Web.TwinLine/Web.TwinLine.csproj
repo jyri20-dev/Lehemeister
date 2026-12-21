@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Veebitöö reeglid (WebCalculation.Validate / Calculate): vahe vähemalt paksuse väikseim, TwinLine ainult masinal, mis seda lubab. Ilma serverita ja ilma võrguta. -->
+    <ProjectReference Include="../../src/Calculaator.Server/Calculaator.Server.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <None Include="../../src/Calculaator.App/ConfigData/*.json" Link="ConfigData/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

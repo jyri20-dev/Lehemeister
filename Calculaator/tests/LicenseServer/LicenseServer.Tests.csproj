@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+<ItemGroup>
+<Compile Include="../../tools/LicenseServer/OwnerAuthentication.cs" Link="OwnerAuthentication.cs"/>
+<Compile Include="../../tools/LicenseServer/LicenseRegistry.cs" Link="LicenseRegistry.cs"/>
+<Compile Include="../../tools/LicenseServer/DeviceRegistry.cs" Link="DeviceRegistry.cs"/>
+<Compile Include="../../tools/LicenseServer/DsmBridge.cs" Link="DsmBridge.cs"/>
+<Compile Include="../../tools/LicenseServer/Crypto/KeyVault.cs" Link="KeyVault.cs"/>
+<Compile Include="../../src/Calculaator.Infrastructure/Licensing/LicenseProtocol.cs" Link="LicenseProtocol.cs"/>
+</ItemGroup>
+</Project>

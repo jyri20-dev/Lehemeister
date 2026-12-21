@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Every page, window and user control of the app is built off-screen with the real application resources. -->
+    <ProjectReference Include="../../src/Calculaator.App/Calculaator.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- STEP-import: võltstöötaja (see exe ise, lipp step-stub-worker) ja päris töötaja kuldvastused tests\Step.Import-ist -->
+    <Compile Include="..\Step.Import\StubWorker.cs" Link="StubWorker.cs" />
+    <!-- 2.7.30 (E4): sünteetiliste DWG-de koostamine on jagatud joonisepuhastaja testikomplektiga (tests\DrawingPrep.Regression), mitte kopeeritud -->
+    <Compile Include="..\DrawingPrep.Regression\Cleaner\DwgScaleFixtures.cs" Link="DwgScaleFixtures.cs" />
+    <Content Include="..\Step.Import\Golden\*.json" Link="Golden\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- DWG-puhastaja tekstide kuldne eestikeelne snapshot (2.7.28, tehtud enne tekstide kakskeelseks tegemist): eestikeelne tekst peab jääma baidi täpselt samaks -->
+    <Content Include="Golden\*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 2.7.28: Pythoni töötaja (worker.py) keeletest, mida jaotis WorkerLanguageSmoke käivitab programmi kõrval oleva töötajaga -->
+    <Content Include="..\drawing_import\test_worker_language.py" Link="Golden\test_worker_language.py" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

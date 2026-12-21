@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <DefineConstants Condition="'$(RequireLicense)' == 'true'">$(DefineConstants);CALCULAATOR_LICENSE_REQUIRED</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Licensing\issuer-public-key.pem" LogicalName="Calculaator.LicenseIssuer.PublicKey.pem" />
+    <ProjectReference Include="..\Calculaator.Core\Calculaator.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+    <PackageReference Include="ClosedXML" Version="0.102.3" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
+    <PackageReference Include="netDxf" Version="2023.11.10" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Services\SimpleNestingService.cs" />
+    <Compile Remove="Services\StubDxfImportService.cs" />
+  </ItemGroup>
+</Project>

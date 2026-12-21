@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Calculaator.Core/Calculaator.Core.csproj" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Services/PricingService.cs" Link="PricingService.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Services/CutTimeModel.cs" Link="CutTimeModel.cs" />
+    <!-- PricingService'i esimene allikas on TruTops LTT (LttCutTimeModel, ainult Core) -->
+    <Compile Include="../../src/Calculaator.Infrastructure/Services/LttCutTimeModel.cs" Link="LttCutTimeModel.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/SettingsRepository.cs" Link="SettingsRepository.cs" />
+    <!-- SettingsRepository kasutab serveriklienti; ilma selleta ehitus ebaõnnestub (CS0246) -->
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/SharedServerClient.cs" Link="SharedServerClient.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/SharedConfiguration.cs" Link="SharedConfiguration.cs" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+    <!-- SaveMachinesAsync kirjutab atomaarselt varukoopiaga (ConfigFileExchange), mis kontrollib ConfigValidatoriga -->
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/ConfigFileExchange.cs" Link="ConfigFileExchange.cs" />
+    <Compile Include="../../src/Calculaator.Infrastructure/Persistence/ConfigValidator.cs" Link="ConfigValidator.cs" />
+    <!-- 2.7.16: BySofti PAR-importija (ainult Core + BCL: XML, gzip; ConfigFileExchange) – importija testid (g).
+         NB: lingiga on ka BySoftParImporter.cs kompileerimise piirangu all (laine 2 „Loe PAR-id” ei tohi sinna lisada muud Infrastructure'i sõltuvust). -->
+    <Compile Include="../../src/Calculaator.Infrastructure/Services/BySoftParImporter.cs" Link="BySoftParImporter.cs" />
+    <!-- Projektifail (.fsp) salvestab gaasi valiku; mudel sõltub ainult Core'ist, WPF-i pole vaja -->
+    <Compile Include="../../src/Calculaator.App/Models/ProjectFile.cs" Link="ProjectFile.cs" />
+    <!-- Päris konfiguratsioon: kuldtestid kontrollivad tarnitavat kalibreerimistabelit ja reegleid -->
+    <None Include="../../src/Calculaator.App/ConfigData/*.json" Link="ConfigData/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 2.7.15 kuldvektorid (c5c875e kood, Golden2715.cs): järjekorra muudatus ei tohi 2.7.15 tulemusi muuta -->
+    <None Include="golden_2715.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

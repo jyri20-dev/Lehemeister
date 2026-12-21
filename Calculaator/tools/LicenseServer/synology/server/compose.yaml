@@ -1,0 +1,24 @@
+services:
+  license-server:
+    build: .
+    image: calculaator-license-spk:1.4.3
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5088:8080"
+    volumes:
+      - /var/packages/CalculaatorLicense/var:/config
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      LICENSE_DATA: /config/data
+      SMTP_PASSWORD_FILE: /config/secrets/smtp_password.txt
+      DSM_BRIDGE_FILE: /config/secrets/dsm_bridge.txt
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m

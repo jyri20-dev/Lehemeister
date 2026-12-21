@@ -1,0 +1,10 @@
+{
+  "use_new_theme": true,
+  "use_dashboard_workbench": true,
+  "use_new_nesting_overlay": true,
+  "use_true_shape_canvas_hit_test": true,
+  "use_true_shape_overlap_checks": true,
+  "allow_hole_filling": true,
+  "use_safe_cancel": true,
+  "default_rotation_step_deg": 90
+}

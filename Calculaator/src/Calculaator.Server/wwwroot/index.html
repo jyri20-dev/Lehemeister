@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="et"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calculaator</title><link rel="stylesheet" href="app.css"><script src="app.js" defer></script></head>
+<body>
+<section id="loginScreen" class="login-screen"><form id="loginForm" class="login-card"><div class="brand">Calculaator <span>WEB</span></div><h1>Logi sisse</h1><p>Kasuta peaarvutis määratud kasutajanime ja parooli.</p><label>Kasutajanimi<input id="loginUser" autocomplete="username" required maxlength="100"></label><label>Parool<input id="loginPassword" type="password" autocomplete="current-password" required maxlength="500"></label><button class="primary" type="submit">Logi sisse</button><p id="loginError" class="error" role="alert"></p></form></section>
+
+<div id="appScreen" hidden>
+<!-- Päis (kiri p 2.1.1, 2.1.2): menüü päises, klient ja eksport paremal üleval. -->
+<header class="topbar">
+  <div class="brand">Calculaator <span>WEB</span></div>
+  <nav class="topnav"><button id="navCalc" class="nav active">Calculaator</button><button id="navProjects" class="nav">Ühised tööd</button><button id="navQuotes" class="nav">Pakkumised</button><button id="navRemnants" class="nav">Jäägiladu</button><button id="navSuggestions" class="nav">Ettepanekud</button><button id="showSettings" class="nav">Seaded</button><button id="navAdmin" class="nav admin-nav" hidden>Admin</button><span id="version" class="badge"></span></nav>
+  <div class="top-actions">
+    <div class="client-export">
+      <input id="client" list="clientNames" maxlength="300" placeholder="Klient (Monitori eksport nõuab)" aria-label="Klient"><datalist id="clientNames"></datalist>
+      <div class="menu-wrap"><button id="exportMenuBtn" class="primary">Ekspordi ▾</button>
+        <div id="exportMenu" class="menu" hidden>
+          <button id="exportXlsx">Monitori XLSX (nesting)</button>
+          <button id="exportDxf">DXF paigutus</button>
+          <button id="printReport">PDF / prindi</button>
+          <hr><button id="saveProject">Salvesta projekt (fail)</button><button id="openProject">Ava projekt…</button><button id="newProject">Uus projekt</button>
+        </div></div>
+    </div>
+    <span id="signedUser" class="muted"></span><button id="logout">Logi välja</button>
+  </div>
+</header>
+
+<main id="productionView" class="workspace">
+  <!-- Vasak külg (kiri p 2.1.4): lohistusala, kogused, detailide nimekiri, partii -->
+  <aside class="sidebar">
+    <div id="dropZone" class="drop-zone"><div class="drop-icon">⤓</div><b>Lohista failid siia</b><small>DXF · klõps = failivalik</small></div>
+    <div class="qty-row"><label class="inline"><span class="qty-label">Kogus</span><input id="wsQuantity" type="number" min="1" max="10000" step="1" placeholder="valitud" title="Kogus valitud detailidele (Ctrl/Shift + klõps valib mitu). Enter rakendab; valikuta kõigile."></label><label class="inline"><span class="sets-label">Komplektid</span><input id="wsSets" type="number" min="1" max="1000" step="1" value="1" title="Komplektide arv korrutab kõigi detailide algkogused."></label></div>
+    <div class="side-head"><span>DETAILID</span><span id="partsSummary" class="muted"></span></div>
+    <ul id="partList" class="part-list" tabindex="0" aria-label="Detailide nimekiri"></ul>
+    <p id="emptyParts" class="muted side-note">Lohista DXF-failid üles või lisa ristkülik.</p>
+    <div class="side-actions"><button id="addPart">+ Ristkülik</button><button id="deleteParts" class="danger">Eemalda valitud</button></div>
+    <section class="batch-card">
+      <div class="side-head"><span>PARTII</span><span id="batchSummary" class="muted"></span></div>
+      <label>Materjal<input id="materialSearch" placeholder="Otsi: 8 EN1.4301, S355, Hardox…" autocomplete="off"><select id="material" size="5" aria-label="Materjal ja paksus"></select></label>
+      <label>Masin<select id="machine"><option value="">Vali masin</option></select></label>
+    </section>
+  </aside>
+
+  <!-- Keskel nesting (kiri p 2.1.5), paremal vahekaardid (p 2.1.8), all lehed (p 2.1.6) -->
+  <section class="center">
+    <div class="canvas-wrap">
+      <svg id="sheetSvg" xmlns="http://www.w3.org/2000/svg" tabindex="0" aria-label="Paigutuse eelvaade"></svg>
+      <div id="zoomBadge" class="zoom-badge" title="Ctrl + hiireratas: suum · lohista: liiguta">100%</div>
+      <div id="nestState" class="nest-state" hidden></div>
+      <div id="utilBadge" class="util-badge" hidden></div>
+      <div id="selInfo" class="sel-info" hidden></div>
+    </div>
+    <aside class="right-tabs">
+      <div class="tabs"><button class="tab active" data-tab="rules">Reeglid</button><button class="tab" data-tab="part">Detail</button><button class="tab" data-tab="usage">Tulemus</button></div>
+      <div id="tab-rules" class="tab-page">
+        <div class="field-grid">
+          <label>Vahe mm<input id="gap" type="number" min="0" max="100" step="0.1" value="5"></label>
+          <label>Aar mm<input id="margin" type="number" min="0" max="100" step="0.1" value="10"></label>
+          <label class="check span2"><input id="twinLine" type="checkbox">TwinLine (ühislõige)</label>
+          <label>Pööramissamm<select id="rotation"><option value="90">90°</option><option value="180">180°</option><option value="360">Ei pöörata</option></select></label>
+          <label>Jääk jääb<select id="layingDirection" title="Kuhu jääb kasutatav jääk. Automaatne: lehe kuju järgi. Paremale: veerud alt üles (Y), jääk paremal. Üles: read vasakult paremale (X), jääk üleval."><option value="Auto">Automaatne</option><option value="Y">Paremale (Y)</option><option value="X">Üles (X)</option></select></label>
+          <label class="check span2"><input id="longSide" type="checkbox">Pikem külg piki lehte</label>
+          <label class="span2">Jäägi äralõige<select id="trim"><option value="OneCommonCut">Üks sirge lõige</option><option value="TwoCommonCuts">Kaks lõiget</option><option value="Graded">Astmeline</option><option value="NoRemainder">Ei eraldata</option></select></label>
+          <label>Arvutusaeg<select id="timeLimit"><option value="30">Kuni 30 s</option><option value="60" selected>Kuni 60 s</option><option value="120">Kuni 2 min</option><option value="300">Kuni 5 min</option></select></label>
+          <label class="check"><input id="useHoles" type="checkbox">Paiguta ka aukudesse</label>
+          <label class="check span2"><input id="showLabels" type="checkbox">Näita detailide nimesid nestingus</label>
+        </div>
+        <p class="muted">Nesting arvutatakse iga muudatuse järel ise uuesti (1,5 s pärast). Eksport on lubatud, kui tulemus on ajakohane ja kõik detailid paigutatud.</p>
+        <div class="actions"><button id="stopJob" hidden>Peata ja jäta parim</button><button id="cancelJob" hidden>Katkesta</button><button id="nestNow">Arvuta kohe</button></div>
+      </div>
+      <div id="tab-part" class="tab-page" hidden><p id="partInfoEmpty" class="muted">Vali detail vasakult nimekirjast või nestingust.</p><div id="partInfo"></div></div>
+      <div id="tab-usage" class="tab-page" hidden>
+        <div class="side-head"><span>AKTIIVNE LEHT</span></div><div id="usageSheet" class="info-grid"></div>
+        <div class="side-head"><span>KOGU TÖÖ</span></div><div id="usageTotals" class="info-grid"></div>
+        <div id="warnings" class="warnings"></div><p id="computeTime" class="muted"></p>
+      </div>
+    </aside>
+    <section class="bottom">
+      <div class="sheets-card">
+        <div class="side-head"><span>LEHED</span><span class="tools"><button id="sheetNew" title="Uus leht">＋</button><button id="sheetDelete" title="Kustuta valitud leht">✕</button><span class="grow"></span><button id="fit">Sobita</button></span></div>
+        <table id="sheetSizeTable" class="sheet-table"><thead><tr><th>Materjal</th><th>Pikkus</th><th>Laius</th><th>Lehti</th></tr></thead><tbody id="sheetSizeRows"></tbody></table>
+      </div>
+      <div class="previews-card">
+        <div class="preview-nav"><button id="prevSheet" aria-label="Eelmine leht">◀</button><span id="sheetLabel">0 / 0</span><button id="nextSheet" aria-label="Järgmine leht">▶</button></div>
+        <div id="sheetTabs" class="sheet-tabs"></div>
+      </div>
+    </section>
+  </section>
+</main>
+<p id="status" class="status" role="status" aria-live="polite">Vali partii materjal ja masin, lisa detailid.</p>
+
+<main id="projectsView" class="settings" hidden><div class="page-heading"><div><h1>Ühised tööd</h1><p>Kõigi töötajate serverisse salvestatud nestingud. Ava töö arvutiversioonis; siin saad faili alla laadida.</p></div><button id="refreshProjects">Värskenda</button></div><section class="card wide"><div class="toolbar"><input id="projectsFilter" type="search" maxlength="200" placeholder="Filtreeri: nimi, klient, autor…" aria-label="Filtreeri töid"><span id="projectsMessage" class="muted" role="status"></span></div><div class="table-scroll"><table><thead><tr><th>Nimi</th><th>Klient</th><th>Autor</th><th>Muudetud (kes, millal)</th><th>Lukus (kes, kuni)</th><th>Tegevused</th></tr></thead><tbody id="projectsRows"></tbody></table></div></section></main>
+
+<main id="quotesView" class="settings" hidden><div class="page-heading"><div><h1>Pakkumised</h1><p>Kõigi kasutajate pakkumised serveri andmebaasis.</p></div><button id="refreshQuotes">Värskenda</button></div><section class="card wide"><div class="toolbar"><input id="quotesSearch" type="search" maxlength="200" placeholder="Otsi: number, klient, märkused…" aria-label="Otsi pakkumisi"><select id="quotesStatus" aria-label="Staatus"><option value="">Kõik staatused</option><option value="draft">Mustand</option><option value="sent">Saadetud</option><option value="accepted">Aktsepteeritud</option><option value="rejected">Tagasi lükatud</option></select><span id="quotesMessage" class="muted" role="status"></span></div><div class="table-scroll"><table><thead><tr><th>Number</th><th>Klient</th><th class="num">Summa €</th><th>Staatus</th><th>Autor</th><th>Muudetud</th><th>Töö</th></tr></thead><tbody id="quotesRows"></tbody></table></div></section></main>
+
+<main id="remnantsView" class="settings" hidden><div class="page-heading"><div><h1>Jäägiladu</h1><p>Nestingu lehtedelt lattu pandud jäägid (töölaual „Salvesta jääk lattu”). Laos olevat jääki saab töölaual lisada Lehe formaatidesse („+ Jääk laost…”); ekspordil märgitakse see kasutatuks.</p></div><button id="refreshRemnants">Värskenda</button></div><section class="card wide"><div class="toolbar"><input id="remnantsSearch" type="search" maxlength="200" placeholder="Otsi: number, materjal, asukoht, töö…" aria-label="Otsi jääke"><select id="remnantsMaterial" aria-label="Materjal"><option value="">Kõik materjalid</option></select><select id="remnantsThickness" aria-label="Paksus"><option value="">Kõik paksused</option></select><select id="remnantsStatus" aria-label="Staatus"><option value="">Kõik staatused</option><option value="laos" selected>Laos</option><option value="reserveeritud">Reserveeritud</option><option value="kasutatud">Kasutatud</option><option value="maha kantud">Maha kantud</option></select><span id="remnantsMessage" class="muted" role="status"></span></div><div class="table-scroll"><table><thead><tr><th>Number</th><th>Materjal</th><th class="num">Mõõt mm</th><th class="num">m²</th><th class="num">Kaal kg</th><th>Asukoht</th><th>Staatus</th><th>Päritolu</th><th>Tegevused</th></tr></thead><tbody id="remnantsRows"></tbody></table></div></section></main>
+
+<main id="suggestionsView" class="settings" hidden><div class="page-heading"><div><h1>Ettepanekud</h1><p>Soovid ja vead programmi parandamiseks. Kõik näevad kõiki ettepanekuid – hääleta nende poolt, mis on sulle tähtsad.</p></div><div class="actions"><button id="newSuggestion" class="primary">Uus ettepanek</button><button id="refreshSuggestions">Värskenda</button></div></div>
+<section class="card wide"><div class="toolbar"><input id="suggestionsSearch" type="search" maxlength="200" placeholder="Otsi: pealkiri, tekst, autor…" aria-label="Otsi ettepanekuid"><select id="suggestionsStatus" aria-label="Staatus"><option value="">Kõik staatused</option><option value="new">Uus</option><option value="planned">Plaanis</option><option value="in_progress">Töös</option><option value="done">Tehtud</option><option value="rejected">Ei tee</option></select><select id="suggestionsCategory" aria-label="Kategooria"><option value="">Kõik kategooriad</option><option value="bug">Viga</option><option value="feature">Uus võimalus</option><option value="ui">Kasutajaliides</option><option value="other">Muu</option></select><label class="check"><input id="suggestionsMine" type="checkbox">Ainult minu</label><span id="suggestionsMessage" class="muted" role="status"></span></div><div class="table-scroll"><table><thead><tr><th class="num">#</th><th>Pealkiri</th><th>Kategooria</th><th>Staatus</th><th class="num">Hääled</th><th>Autor</th><th>Kuupäev</th><th>Admini vastus</th></tr></thead><tbody id="suggestionsRows"></tbody></table></div></section>
+<section id="suggestionDetail" class="card wide" hidden><div class="section-head"><h2 id="suggestionDetailTitle"></h2><div class="row-actions"><button id="suggestionVote"></button><button id="suggestionEdit">Muuda</button><button id="suggestionDelete" class="danger">Kustuta</button><button id="suggestionClose">Sulge</button></div></div><p id="suggestionDetailMeta" class="muted"></p><div id="suggestionDetailText" class="long-text"></div><div id="suggestionReplyBox" class="reply-box" hidden><b>Admini vastus</b><div id="suggestionDetailReply" class="long-text"></div><small id="suggestionDetailReplied"></small></div>
+<form id="suggestionAdminForm" class="admin-reply" hidden><div class="field-row"><label>Staatus<select id="suggestionAdminStatus"><option value="new">Uus</option><option value="planned">Plaanis</option><option value="in_progress">Töös</option><option value="done">Tehtud</option><option value="rejected">Ei tee</option></select></label></div><label>Vastus autorile ja teistele<textarea id="suggestionAdminReply" maxlength="4000" rows="3"></textarea></label><div class="actions"><button class="primary" type="submit">Salvesta staatus ja vastus</button><span class="admin-tag">ainult administraatorile</span></div></form><p id="suggestionDetailMessage" role="status"></p></section></main>
+
+<main id="settingsView" class="settings" hidden><div class="page-heading"><div><h1>Seaded</h1><p>Ühiste andmete muutmiseks kasuta administraatori kontot.</p></div><button id="backProduction">← Tagasi tootmisse</button></div><section class="card"><h2>Andmeallikas</h2><p>Brauser kasutab sama peaarvuti andmebaasi ja arvutusmootorit nagu arvutiversioon. Masinaid, materjale, töökavasid ja tehnoloogiat saad muuta arvutiversiooni seadetes.</p><button id="refreshCatalog">Värskenda baasandmed</button></section><section class="card"><h2>Kasutusandmed</h2><p>Arvutiversioon saadab serverisse, milliseid lehti ja nuppe kasutatakse, kui kaua arvutused võtavad ja millised vead tekivad – see aitab programmi parandada. Failinimesid, kliente ega jooniste sisu ei saadeta. Saatmise saad välja lülitada või muuta anonüümseks arvutiversioonis: Seaded → Kasutusandmed. Kokkuvõtet näeb administraator menüüs Admin.</p></section><section class="card"><h2>Litsents</h2><p id="licenseState">30-päevane prooviperiood või kehtiv litsents.</p><p>Kasutajaid ja serveri litsentsi haldab administraator (menüü Admin) või arvutiversiooni seaded.</p></section></main>
+
+<main id="adminView" class="settings" hidden><div class="page-heading"><div><h1>Admin <span class="admin-tag">ainult administraatorile</span></h1><p>Serveri kasutajad, kasutusandmed ja litsents. Muudatused kehtivad kõigile töökohtadele.</p></div></div><section id="usersCard" class="card" hidden><div class="section-head"><h2>Kasutajad</h2><button id="addUser">Lisa kasutaja</button></div><div class="table-scroll"><table><thead><tr><th>Kasutaja</th><th>Roll</th><th>Olek</th><th>Tegevused</th></tr></thead><tbody id="usersRows"></tbody></table></div><p id="usersMessage" role="status"></p></section><section id="usageCard" class="card wide" hidden><div class="section-head"><div><h2>Kasutusandmed</h2><p class="muted">Kuidas programmi kasutatakse: lehed, nupud, ajad ja vead kõigist arvutitest (arvutiversioon saadab, kui kasutaja pole seda välja lülitanud). Andmed kustuvad 365 päeva pärast.</p></div></div>
+<form id="usageForm" class="toolbar usage-filter"><label>Alates<input id="usageFrom" type="date" required></label><label>Kuni<input id="usageTo" type="date" required></label><label>Kasutaja<input id="usageUser" maxlength="80" placeholder="kõik" autocomplete="off"></label><label>Versioon<input id="usageVersion" maxlength="32" placeholder="kõik" autocomplete="off"></label><button class="primary" type="submit">Näita</button><button id="usageDelete" type="button" class="danger">Kustuta vanemad kui…</button><span id="usageMessage" class="muted" role="status"></span></form>
+<div id="usageTiles" class="tiles"></div><div class="usage-chart"><div class="usage-chart-head"><b>Sündmused päevas</b><span id="usageChartRange" class="muted"></span></div><svg id="usageChart" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" role="img" aria-label="Sündmused päevas"></svg></div>
+<div class="usage-grid">
+<div><h3>Lehed</h3><div class="table-scroll"><table><thead><tr><th>Leht</th><th class="num">Kasutuskord</th><th class="num">Kasutajaid</th><th class="num">Aeg kokku h</th></tr></thead><tbody id="usagePages"></tbody></table></div></div>
+<div><h3>Enim kasutatud nupud</h3><div class="table-scroll"><table><thead><tr><th>Nupp</th><th>Leht</th><th class="num">Kordi</th><th class="num">Kasutajaid</th></tr></thead><tbody id="usageActions"></tbody></table></div></div>
+<div><h3>Ajamõõdud</h3><div class="table-scroll"><table><thead><tr><th>Mõõt</th><th class="num">Kordi</th><th class="num">Keskm. s</th><th class="num">p90 s</th><th class="num">Max s</th></tr></thead><tbody id="usageTimings"></tbody></table></div></div>
+<div><h3>Vead</h3><div class="table-scroll"><table><thead><tr><th>Viga</th><th class="num">Kordi</th><th class="num">Kasutajaid</th><th>Viimati</th></tr></thead><tbody id="usageErrors"></tbody></table></div></div>
+<div><h3>Versioonid</h3><div class="table-scroll"><table><thead><tr><th>Versioon</th><th class="num">Arvuteid</th><th class="num">Kasutajaid</th><th>Viimati</th></tr></thead><tbody id="usageVersions"></tbody></table></div></div>
+<div><h3>Kasutajad</h3><div class="table-scroll"><table><thead><tr><th>Kasutaja</th><th class="num">Sündmusi</th><th class="num">Käivitusi</th><th>Viimati</th><th>Versioon</th></tr></thead><tbody id="usageUsers"></tbody></table></div></div>
+<div class="span-all"><h3>Harva või mitte kasutatud nupud</h3><p class="muted">Nupud, mida on varem vajutatud, aga valitud perioodil mitte kordagi (kõige kauem kasutamata ees).</p><div id="usageUnused" class="chips"></div></div>
+</div></section><section class="card"><h2>Serveri litsents</h2><p id="adminLicenseState" class="muted"></p><form id="serverLicenseForm" hidden><label>Impordi litsentsifail<input id="serverLicenseFile" type="file" accept=".callicense,application/json"></label><label>Litsentsi meiliaadress<input id="serverLicenseEmail" type="email" required maxlength="254"></label><label>Litsentsivõti<textarea id="serverLicenseToken" required maxlength="16000" rows="4"></textarea></label><button type="submit">Salvesta serveri litsents</button><p id="serverLicenseMessage"></p></form></section></main>
+</div>
+
+<input id="dxfFiles" type="file" accept=".dxf" multiple hidden><input id="projectFile" type="file" accept=".json,.calculaator" hidden>
+<dialog id="sheetDialog"><form method="dialog"><h2>Uus leht</h2><label>Leheformaat<select id="sheetFormat"></select></label><div class="two"><label>Pikkus mm<input id="sheetLength" type="number" min="100" max="12000" step="1" value="3000"></label><label>Laius mm<input id="sheetWidth" type="number" min="100" max="12000" step="1" value="1500"></label></div><p id="sheetDialogNote" class="muted"></p><div class="actions"><button value="cancel">Tagasi</button><button id="confirmSheet" value="ok" class="primary">Lisa</button></div></form></dialog>
+<dialog id="printDialog"><form method="dialog"><h2>PDF-i sisu</h2><p>Vali, mida kliendile näidata.</p><label class="check"><input id="printPrices" type="checkbox">Hinnad</label><label class="check"><input id="printTimes" type="checkbox">Lõikeaeg ja inimfaktor</label><label class="check"><input id="printRemnant" type="checkbox">Kasulik jääk</label><div class="actions"><button value="cancel">Tagasi</button><button id="confirmPrint" value="print" class="primary">Ava printimine</button></div></form></dialog>
+<dialog id="userDialog"><form id="userForm"><h2 id="userDialogTitle">Kasutaja</h2><label>Kasutajanimi<input id="editUsername" required maxlength="80" autocomplete="off"></label><label>Roll<select id="editRole"><option value="user">Kasutaja</option><option value="admin">Administraator</option></select></label><label>Parool<input id="editPassword" type="password" minlength="10" autocomplete="new-password"><small>Muutmisel jäta tühjaks, et säilitada parool.</small></label><label class="check"><input id="editEnabled" type="checkbox" checked>Aktiivne</label><p id="userError" class="error"></p><div class="actions"><button id="cancelUser" type="button">Tagasi</button><button class="primary" type="submit">Salvesta</button></div></form></dialog>
+<dialog id="suggestionDialog"><form id="suggestionForm"><h2 id="suggestionDialogTitle">Uus ettepanek</h2><label>Pealkiri<input id="suggestionTitle" required minlength="3" maxlength="120" autocomplete="off" placeholder="Lühidalt: mida soovid või mis ei tööta"></label><label>Kategooria<select id="suggestionCategory"><option value="feature">Uus võimalus</option><option value="bug">Viga</option><option value="ui">Kasutajaliides</option><option value="other">Muu</option></select></label><label>Kirjeldus<textarea id="suggestionText" maxlength="4000" rows="8" placeholder="Kus see tekkis, mida ootasid, kuidas see aitaks…"></textarea><small>Ära lisa kliendi andmeid ega paroole – ettepanekuid näevad kõik kasutajad.</small></label><p id="suggestionError" class="error"></p><div class="actions"><button id="cancelSuggestion" type="button">Tagasi</button><button class="primary" type="submit">Salvesta</button></div></form></dialog>
+<section id="printView"></section>
+</body></html>

@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup><ItemGroup><ProjectReference Include="../../src/Calculaator.Infrastructure/Calculaator.Infrastructure.csproj"/>
+<Compile Include="../../../Calculaator.LicenseGenerator/KeyVault.cs" Link="GeneratorKeyVault.cs" Condition="Exists('../../../Calculaator.LicenseGenerator/KeyVault.cs')"/>
+</ItemGroup><PropertyGroup Condition="Exists('../../../Calculaator.LicenseGenerator/KeyVault.cs')"><DefineConstants>$(DefineConstants);GENERATOR_COMPATIBILITY</DefineConstants></PropertyGroup></Project>

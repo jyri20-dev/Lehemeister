@@ -1,0 +1,136 @@
+<UserControl x:Class="FinestSteelCalculator.App.Wpf.Views.Settings.UsageDataTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+             Background="{DynamicResource Theme.Background.F4F7FB}">
+    <!-- Jüri 28.10: Seaded → „Kasutusandmed”. Nõusolek on arvuti ja Windowsi kasutaja kohta failis %LOCALAPPDATA%\FinestSteelCalculator\local.json
+         (usage_data_enabled, usage_data_anonymous, usage_client_id), mitte settings.json-is; märkeruut salvestab kohe (lehe automaatsalvestus
+         seda vahekaarti ei puuduta). Kogumine ja saatmine: Services/UsageTelemetry.cs; ettepanekud: Views/SuggestionsWindow.cs. -->
+    <UserControl.Resources>
+        <Style x:Key="UHint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.64748B}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2,0,8"/>
+        </Style>
+        <Style x:Key="USection" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1570C8}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="UItem" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.374151}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,1,0,1"/>
+        </Style>
+        <Style x:Key="UCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.E5E9F0}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="16,12"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style x:Key="UInfo" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Theme.Background.F0F9FF}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderBrush.BAE6FD}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Margin" Value="0,4,0,6"/>
+        </Style>
+        <Style x:Key="UInfoText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.0C4A6E}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="UBtn" TargetType="Button" BasedOn="{StaticResource ToolButtonStyle}">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="900" MinWidth="640" HorizontalAlignment="Center" Margin="16,14,16,30">
+
+            <Border Style="{StaticResource UInfo}" Margin="0,0,0,10">
+                <TextBlock Style="{StaticResource UInfoText}"
+                           Text="Kasutusandmed näitavad, milliseid lehti ja nuppe programmis kasutatakse, kui kaua toimingud kestavad ja millised vead tekivad. Andmed lähevad ainult ettevõtte enda serverisse (peaarvuti / NAS) ja neid näeb administraator brauserivaates. Nii saab programmi parandada seal, kus seda päriselt vaja on."/>
+            </Border>
+
+            <!-- ── Nõusolek ───────────────────────────────────────────────────────────── -->
+            <Border Style="{StaticResource UCard}">
+                <StackPanel>
+                    <TextBlock Text="NÕUSOLEK" Style="{StaticResource USection}"/>
+                    <CheckBox x:Name="ChkUsageEnabled" Margin="0,4,0,4" Content="Kogu kasutusandmeid ja saada serverisse"
+                              Checked="ChkUsage_Changed" Unchecked="ChkUsage_Changed"
+                              ToolTip="Valik kehtib ainult selles arvutis selle Windowsi kasutaja jaoks. Väljalülitamine kustutab ka saatmata andmed."/>
+                    <CheckBox x:Name="ChkUsageAnonymous" Margin="22,2,0,4" Content="Saada anonüümselt (ilma kasutajanimeta)"
+                              Checked="ChkUsage_Changed" Unchecked="ChkUsage_Changed"
+                              ToolTip="Server salvestab kasutajaks „anonüümne” ega salvesta selle arvuti tunnust."/>
+                    <TextBlock x:Name="TxtUsageServerWarning" Style="{StaticResource UHint}" Visibility="Collapsed"
+                               Text="Serveriühendus pole seadistatud (Seaded → Server ja failid) – kasutusandmeid ei koguta ega saadeta."/>
+                </StackPanel>
+            </Border>
+
+            <!-- ── Mida kogutakse / mida ei koguta ─────────────────────────────────────── -->
+            <Border Style="{StaticResource UCard}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="24"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="MIDA KOGUTAKSE" Style="{StaticResource USection}"/>
+                        <TextBlock Style="{StaticResource UItem}" Text="• avatud lehed ja nende aeg"/>
+                        <TextBlock Style="{StaticResource UItem}" Text="• vajutatud nupud ja menüüd"/>
+                        <TextBlock Style="{StaticResource UItem}" Text="• toimingute kestus, nt nesting ja import"/>
+                        <TextBlock Style="{StaticResource UItem}" Text="• vigade liik ja koht (ilma veateate ja failinimedeta)"/>
+                        <TextBlock Style="{StaticResource UItem}" Text="• programmi versioon"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="MIDA EI KOGUTA" Style="{StaticResource USection}"/>
+                        <TextBlock Style="{StaticResource UItem}" Text="• jooniseid"/>
+                        <TextBlock Style="{StaticResource UItem}" Text="• failinimesid"/>
+                        <TextBlock Style="{StaticResource UItem}" Text="• kliente"/>
+                        <TextBlock Style="{StaticResource UItem}" Text="• hindu"/>
+                        <TextBlock Style="{StaticResource UItem}" Text="• sisestatud teksti"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ── Ootel andmed ───────────────────────────────────────────────────────── -->
+            <Border Style="{StaticResource UCard}">
+                <StackPanel>
+                    <TextBlock Text="SAATMINE" Style="{StaticResource USection}"/>
+                    <TextBlock Style="{StaticResource UHint}"
+                               Text="Andmed saadetakse serverisse iga minuti järel ja programmi sulgemisel. Kui server pole kättesaadav, jäävad need selle arvuti faili (kuni 5000 sündmust) ja saadetakse hiljem."/>
+                    <TextBlock x:Name="TxtUsageStatus" Text="" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,10"
+                               Foreground="{DynamicResource Theme.Foreground.475569}"/>
+                    <WrapPanel>
+                        <Button x:Name="BtnUsageSendNow" Style="{StaticResource UBtn}" Content="Saada kohe" Click="BtnUsageSendNow_Click"
+                                ToolTip="Saadab ootel kasutusandmed ja saatmata ettepanekud kohe serverisse."/>
+                        <Button x:Name="BtnUsageClear" Style="{StaticResource UBtn}" Content="Kustuta ootel andmed" Click="BtnUsageClear_Click"
+                                ToolTip="Kustutab selles arvutis ootel olevad (veel saatmata) kasutusandmed."/>
+                        <Button x:Name="BtnUsageView" Style="{StaticResource UBtn}" Content="Vaata ootel andmeid" Click="BtnUsageView_Click"
+                                ToolTip="Näitab täpselt, mis serverisse saadetakse (JSON)."/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ── Ettepanekud ────────────────────────────────────────────────────────── -->
+            <Border Style="{StaticResource UCard}">
+                <DockPanel LastChildFill="True">
+                    <Button x:Name="BtnUsageSuggestions" DockPanel.Dock="Right" Style="{StaticResource UBtn}" Margin="10,0,0,0"
+                            Content="Ettepanekud ja soovid…" Click="BtnUsageSuggestions_Click"/>
+                    <TextBlock Style="{StaticResource UHint}" VerticalAlignment="Center" Margin="0"
+                               Text="Kui soovid programmis muudatust või leidsid vea, kirjuta see ettepanekuna – kõik kasutajad näevad ettepanekuid ja saavad nende poolt hääletada (ka menüüst Abi)."/>
+                </DockPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

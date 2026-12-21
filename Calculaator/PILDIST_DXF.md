@@ -1,0 +1,38 @@
+# Pildist või PDF-ist DXF
+
+Arendusharu juhend, 20.10.2026. Kasuta joonisepuhastaja nuppu **Pildist / PDF-ist detailid…**. Sobivad PDF, PNG, JPG/JPEG, BMP, TIF/TIFF ja WebP. Ühe lehe eri detailid saavad eraldi vaate, mõõdu, metaandmed ja DXF-i. DWG/DXF-i jaoks kasuta senist CAD-puhastajat.
+
+## Detaili ettevalmistamine
+
+1. Ava allikas ja vali õige leht. Vaata algpilti koos kontuuri ülekattega. Lisa iga lõigatava detaili jaoks eraldi tööala ning vali materjali sees algpunkt. Tööala peab sisaldama täielikku lõikevaadet; painutatud detaili külgvaade ei pruugi olla lahtine lõikekuju.
+2. Käivita analüüs. Eri lävede tulemused on alternatiivid: vali üks terviklik ettepanek. Lävede kontuure ei liideta automaatselt kokku. Vajadusel muuda läve, tööala või algpunkti ja analüüsi uuesti.
+3. Kontrolli välispiiri ja iga ava. Määra lahendamata ringile välispiiri, ava või väljajäetud objekti roll. Eemalda tekst, mõõdujooned, tsentrimärgid ja painutusjooned lõikest. Nõrk või katkenud piir vajab operaatori parandust; programm ei mõtle puuduvat serva välja. Punktide lisamine, nihutamine ja kustutamine ning kontuuri sulgemine toimuvad samal algpildi ülekattel. Suum ei muuda tegelikku mõõtu.
+4. Kontrolli mõõdutõendi esiletõstetud teksti ja otspunkte. Ühtiva sobiva mõõdu automaatse ettepaneku saab kinnitada ilma arvu uuesti sisestamata. Vale tõendi kõrvalejätmine nõuab põhjendust. Kui tõend ei sobi, vali algjoonisel kaks nähtavat otspunkti ning sisesta nende tegelik kaugus millimeetrites. Rasteril peab alus olema vähemalt 100 algpikslit. Ainult vektorjoontega PDF-i, milles pole manustatud rasterpilti, saab samuti kahe nähtava punkti ja käsimõõduga kalibreerida; jälitatud kontuur jääb sellegipoolest lähenduseks. PDF-i tundmatu lõikeala puhul kontrolli käsimõõdu nähtavate ankrute kuuluvust valitud detailile; sellega ei kinnitata automaatset nähtavust.
+5. Vaata üle nimi, paksus, valikuline kogus ja materjal. Loendis **Väljade ettepanekud ja allikad** on iga välja väärtus, algtekst ja kontrolli- või ebaselguse teade. Vali iga rida, et näha selle allikat algpildil esiletõstetuna ning kontrollida kuuluvust valitud detailile. Alles seejärel kasuta teksti ettepanekut; lahendamata väärtus jääb täitmata. OCR-i tekst on ettepanek. Ebaselge tekst sisesta käsitsi ning rakenda väljad. Puuduv kogus jääb määramata: programm ei loe seda tuvastatud koguseks 1. Nime pikkusel pole 12 märgi piiri ja täpitähed säilivad. Mõõdu kõrval olev number, painderaadius ja lehe üldmärge ei ole iseenesest paksuse või koguse tõend.
+6. Kinnita detail pärast kontuuri, mõõdu ja väljade kontrollimist. Tee sama teiste detailidega. Ühe detaili muudatus tühistab selle mõjutatud kinnitused; teiste detailide kinnitused säilivad. Tagasivõtmine või ennistamine nõuab samuti uut kinnitamist.
+
+Kui analüüs või kohalik OCR puudub või ebaõnnestub, saab kontuurid joonistada ja väljad täita käsitsi. Teadaolev perspektiiv, erinev X/Y venitus, katkestatud vaade või puuduv geomeetria peatab lõpliku ekspordi. Üks käsitsi mõõt seda piirangut ei kõrvalda. Rasterist saadud kontuur on lähendus: kontrolli joone paksusest tulenevat servanihet, väikseid leevendusi ja avade päris piire. Edukas OCR ega mõõtkava ei kinnita lõikekuju täpsust.
+
+## Salvestamine ja kalkulatsioon
+
+Vali **Salvestuskaust** ning vaata enne eksporti kõigi detailide sihtnimesid: aken näitab püsivalt vastendust nimi → suhteline failitee ja iga detaili vigu (näiteks nimekokkupõrget) juba enne kirjutamist ning pärast salvestamist iga faili tulemust. **Salvesta DXF-id** salvestab ainult kinnitatud detailid; **Lisa kalkulatsiooni** lisab kontrollitud detailid eraldi tegevusena. Kaustavaliku tühistamine ei salvesta faile.
+
+Paksus määrab alamkausta ja nimi failinime, näiteks `3mm/Kinnitusõlg.dxf`. Linnuke **Lisa kogus failinimesse (_NTK)** (vaikimisi väljas, nagu DXF korrastajas) lisab määratud koguse: `3mm/Kinnitusõlg_2TK.dxf`; määramata kogus ei ole kunagi `_1TK`. Nimele kehtib korrastaja reegel: detaili nimi ja failinime põhiosa kuni 12 märki (laiend ja `_2TK` ei loe), „/” ja „\” → „-”, muud keelatud märgid → „_”. Liiga pikka nime programm ei lühenda: nimi on punane ja detaili ei saa kinnitada enne, kui nime ise parandad. Reserveeritud/tühja nime, liiga pika tee või nimekokkupõrke korral tuleb nimi parandada enne kirjutamist. Vaata alati näidatud lõplikku vastendust.
+
+Paksuseta detaili võib kinnitada: väli ja detail nimekirjas on punased ning DXF salvestub kausta `Paksuseta`. **Lisa kalkulatsiooni** nõuab paksust – määra paksus, kinnita mõõtkava ja detail uuesti.
+
+Logod, templid ja muud pildid: tööalast väljas olev pilt ei kuulu detaili juurde ega sega mõõtkava. Tööalas olevad pildid on loendis **Pildid tööalas**; kui pilt (nt logo) segab käsimõõtu („Pildi seos on ebaselge”), vali see ja **Jäta pilt välja / võta tagasi**. Ala jäetakse välja väiksema tööalaga või kontuuri rolliga **Jäta välja**. Pildifailis on pilt ise joonis, seda välja jätta ei saa.
+
+Iga eksport loob uue `Puhastatud_…` seansikausta. Algallikat ja eelmisi ekspordifaile ei kirjutata üle. DXF on millimeetrites ja kontrollitud fail avatakse sõltumatult uuesti; seansi `report.json` säilitab detailipõhise tulemuse ja kinnituste tõendid. Ebaõnnestunud või katkestatud osade korral näidatakse osalist tulemust, mitte teadet, et kõik on valmis. Vajadusel paranda ebaõnnestunud osa ja ekspordi uus seanss.
+
+Hinnangulise PDF-i senine kalkulatsioonitee säilib ja selle DXF-eksport on endiselt keelatud. CAD-puhastaja CUT/ENGRAVE rollid ning laiuse ja mõõtkava tähendus säilivad; pildidokumendi tõendid ei muuda native CAD-i mõõtkava.
+
+## Kohalik töötlus ja paigaldus
+
+Allikas jääb kohalikuks ja muutmata. OCR ei saada pilti välisteenusele ega kasuta PATH-ist juhuslikku Tesseracti. Levipaketi OCR on lukustatud Tesseract 5.5.3 x64 koos `eng` ja `est` mudelite, DLL-ide, täielike allikate ning litsentsimärkustega kaustas `ImportTools/Ocr/tesseract-5.5.3/win-x64`. Kogu seda DLL-paketti ei nimetata ühe Apache-2.0 litsentsiga paketiks; komponentide õigused ja lähtekoodi/rebuild-juhised on tarnitud märkustes.
+
+Pildi/PDF-i analüüs vajab olemasolevat valikulist Pythoni impordimootorit. Vajadusel käivita programmi kaustast `Setup-Import.cmd`; paigaldus vajab toetatud Python 3.11–3.13 ja tavaliselt võrku sõltuvuste paigaldamiseks. Käitus otsib paigaldatud kasutaja impordimootorit, seejärel programmi `import-runtime/Scripts/python.exe`; analüüs ei otsi PATH-ist interpreterit. OCR töötab pärast paigaldust kohaliku lukustatud paketiga. Paketi ehitaja vajab PowerShell 7, lõppkasutaja OCR-i käivitamine seda ei vaja.
+
+OCR-iga täispakett sisaldab CPython 3.13.16 impordimootorit, lukustatud sõltuvusi ja Tesseracti. PDF-i loeb PDFium (pypdfium2, BSD/Apache) koos pdfminer.six'iga (MIT), SVG-d svgelements (MIT); AGPL-litsentsiga PyMuPDF-i ei kasutata (03.12.2026). Ükski moodul ei vaja süsteemi `msvcp140.dll`-i (`vcruntime140*.dll` tuleb Pythoniga kaasa, numpy kannab oma koopiat; kontroll `tools/ocr/Test-VcRuntime.ps1`). **Microsoft Visual C++ Redistributable paketti eraldi paigaldada ei ole vaja**, administraatoriõigusi ega seadistust ei nõuta; Windowsi süsteemi käitusteeki ei kasutata ega muudeta. Esimesel „Pildist / PDF-ist detailid…” avamisel kontrollib programm, et PDF-i lugemine ja OCR päriselt käivituvad; kui midagi puudub, ütleb selge eesti/inglise teade, mida teha (tavaliselt: paigalda täispakett uuesti). Ilma OCR-ita saab detaile joonistada, kuid nimesid ja mõõte ei loeta automaatselt.
+
+Sisendi piir on 256 MiB, dekodeeritud allikal 67 108 864 pikslit ning ühel töötlus-/OCR-alal 16 777 216 pikslit ja külg kuni 16 384 pikslit. Piiri või ajalimiidi täitumisel vali väiksem ala; geomeetriat ei vähendata salaja. Väike eelvaade ei ole mõõtkava alus.

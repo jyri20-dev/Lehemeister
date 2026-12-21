@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 2.7.16 konfiguratsiooni uuendus (ConfigUpgrade), JSON-taseme lõikeaja profiil (CutTimeProfiles), varukoopiad –
+         kõik Infrastructure'is, ilma WPF-ita. -->
+    <ProjectReference Include="../../src/Calculaator.Infrastructure/Calculaator.Infrastructure.csproj" />
+    <!-- 2.7.15 fikstuur = c5c875e repo failid (git show c5c875e:src/Calculaator.App/ConfigData/<fail>), mitte tarnitav ConfigData,
+         mis 2.7.16-s muutub. Proprietaarseid tabeleid siin pole. -->
+    <None Include="Fixtures/c5c875e/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Integraatori eeltöö (ProfileEquivalenceTests): JSON- ja tüübitud profiili võrdlus ka päris tarnitud 2.7.16 failidega
+         (repo failid, mitte proprietaarsed). -->
+    <None Include="../../src/Calculaator.App/ConfigData/machines.json;../../src/Calculaator.App/ConfigData/settings.json"
+          Link="Shipped/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

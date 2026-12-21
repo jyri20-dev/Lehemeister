@@ -1,0 +1,60 @@
+# Calculaator ühine server NAS-ile: Synology DS920+, QNAP, TrueNAS SCALE, Unraid või tavaline Linux.
+# Enne käivitamist: kopeeri .env.example failiks .env ja täida see (juhend PAIGALDUS_NAS.md).
+# Port 5090 (sama NAS-i litsentsiteenus kasutab 5088 – ära vaheta neid).
+name: calculaator-server
+services:
+  server:
+    build:
+      context: ../..
+      dockerfile: deploy/server/Dockerfile
+    image: calculaator-server:local
+    container_name: calculaator-server
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      FS_SERVER_DATA: /data
+      FS_PROJECTS_DIR: /projects
+      XDG_DATA_HOME: /data/xdg
+      # Soovitatav: võtmed Dockeri saladustena (failid secrets/, vt PAIGALDUS_NAS.md). Eemalda #-märgid siit ja faili lõpust
+      # ning jäta .env-is FS_SERVER_KEY ja FS_SERVER_ADMIN_KEY tühjaks (fail on eelistatud, kui mõlemad on olemas).
+      #FS_SERVER_KEY_FILE: /run/secrets/fs_server_key
+      #FS_SERVER_ADMIN_KEY_FILE: /run/secrets/fs_server_admin_key
+    #secrets:
+    #  - fs_server_key
+    #  - fs_server_admin_key
+    ports:
+      # Variant A: kõik kohtvõrgu arvutid (HTTPS serveri oma sertifikaadiga).
+      # Variant B (pöördproksi): .env failis FS_PUBLISH=127.0.0.1:5090, siis ainult NAS ise pääseb ligi.
+      - "${FS_PUBLISH:-5090}:5090"
+    volumes:
+      # Privaatne: andmebaas (kasutajad, pakkumised, tööde andmed), sertifikaat, võtmed. Ära jaga töötajatele.
+      - ${FS_DATA_HOST:-./data}:/data
+      # Jagatud: ühiste tööde .fsp-failid, nt /volume1/Calculaator/Projektid (File Station/Explorer).
+      - ${FS_PROJECTS_HOST:-./projektid}:/projects
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5091/health || curl -fsS http://127.0.0.1:5090/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    # Vaikimisi root konteineris: Synology/QNAP jagatud kaustade ACL-id ei luba muidu sageli kirjutada ja vanad paigaldused
+    # jäävad tööle. Turvalisem on eraldi NAS-i kasutaja: .env-is FS_UID/FS_GID ja kaustade omanik (PAIGALDUS_NAS.md, „Õigused”).
+    user: "${FS_UID:-0}:${FS_GID:-0}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+    read_only: true
+    tmpfs:
+      - /tmp
+    # 64 MB töö salvestus = ~85 MB base64-JSON + lahtipakkimine mälus; 1 GB jääb kahe samaaegse salvestuse korral kitsaks.
+    mem_limit: 2g
+#secrets:
+#  fs_server_key:
+#    file: ./secrets/fs_server_key
+#  fs_server_admin_key:
+#    file: ./secrets/fs_server_admin_key

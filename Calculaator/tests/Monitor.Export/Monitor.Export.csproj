@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- MonitorSheetWriter elab Infrastructure'is (ClosedXML tuleb sealt kaasa), nii et Monitori leht on testitav ilma WPF-ita. -->
+    <ProjectReference Include="../../src/Calculaator.Infrastructure/Calculaator.Infrastructure.csproj" />
+    <!-- Tarnitav konfiguratsioon: masinate Monitori koodid peavad olema olemas ja tühikuteta; ühegi materjali paksust
+         ei tohi veerus E ümardada (1,25 ja 0,75 mm). -->
+    <None Include="../../src/Calculaator.App/ConfigData/machines.json" Link="ConfigData/machines.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Calculaator.App/ConfigData/materials.json" Link="ConfigData/materials.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Monitori xlsx kuldfailid (GoldenTests.cs); uuendus ainult MONITOR_GOLDEN_UPDATE=1 korral lähtekausta. -->
+    <None Update="Golden\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

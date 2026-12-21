@@ -1,0 +1,596 @@
+{
+  "job": "from_nest_partial",
+  "result": {
+    "is_partial": true,
+    "part_count": 3,
+    "row_count": 12,
+    "sheet_row_count": 3
+  },
+  "worksheets": [
+    {
+      "cells": [
+        {
+          "address": "A1",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "Part group : STAR12 / 2,0 AW5754 H22"
+        },
+        {
+          "address": "B1",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "24,30"
+        },
+        {
+          "address": "C1",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "1,00"
+        },
+        {
+          "address": "A2",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "Part group : STAR12 / 2,0 AW5754 H22"
+        },
+        {
+          "address": "B2",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "24,30"
+        },
+        {
+          "address": "C2",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "1,00"
+        },
+        {
+          "address": "A3",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "Part group : STAR12 / 2,0 AW5754 H22"
+        },
+        {
+          "address": "B3",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "24,30"
+        },
+        {
+          "address": "C3",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "1,00"
+        },
+        {
+          "address": "A4",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-A"
+        },
+        {
+          "address": "B4",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "10 / Operation: JOONEST"
+        },
+        {
+          "address": "C4",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,00"
+        },
+        {
+          "address": "D4",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,00"
+        },
+        {
+          "address": "E4",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "2,0 AW5754 H22"
+        },
+        {
+          "address": "F4",
+          "bold": false,
+          "data_type": "Number",
+          "number_format": "0.00",
+          "value": "0.23"
+        },
+        {
+          "address": "G4",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "5"
+        },
+        {
+          "address": "I4",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-A"
+        },
+        {
+          "address": "A5",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-A"
+        },
+        {
+          "address": "B5",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "20 / Operation: STAR12"
+        },
+        {
+          "address": "C5",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,75"
+        },
+        {
+          "address": "D5",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,15"
+        },
+        {
+          "address": "E5",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "2,0 AW5754 H22"
+        },
+        {
+          "address": "F5",
+          "bold": false,
+          "data_type": "Number",
+          "number_format": "0.00",
+          "value": "0.23"
+        },
+        {
+          "address": "G5",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "5"
+        },
+        {
+          "address": "I5",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-A"
+        },
+        {
+          "address": "A6",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-A"
+        },
+        {
+          "address": "B6",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "30 / Operation: KOMPL"
+        },
+        {
+          "address": "C6",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,00"
+        },
+        {
+          "address": "D6",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,00"
+        },
+        {
+          "address": "E6",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "2,0 AW5754 H22"
+        },
+        {
+          "address": "F6",
+          "bold": false,
+          "data_type": "Number",
+          "number_format": "0.00",
+          "value": "0.23"
+        },
+        {
+          "address": "G6",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "5"
+        },
+        {
+          "address": "I6",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-A"
+        },
+        {
+          "address": "A7",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-B"
+        },
+        {
+          "address": "B7",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "10 / Operation: JOONEST"
+        },
+        {
+          "address": "C7",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,00"
+        },
+        {
+          "address": "D7",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,00"
+        },
+        {
+          "address": "E7",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "2,0 AW5754 H22"
+        },
+        {
+          "address": "F7",
+          "bold": false,
+          "data_type": "Number",
+          "number_format": "0.00",
+          "value": "0.94"
+        },
+        {
+          "address": "G7",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "3"
+        },
+        {
+          "address": "I7",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-B"
+        },
+        {
+          "address": "A8",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-B"
+        },
+        {
+          "address": "B8",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "20 / Operation: STAR12"
+        },
+        {
+          "address": "C8",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "1,50"
+        },
+        {
+          "address": "D8",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,50"
+        },
+        {
+          "address": "E8",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "2,0 AW5754 H22"
+        },
+        {
+          "address": "F8",
+          "bold": false,
+          "data_type": "Number",
+          "number_format": "0.00",
+          "value": "0.94"
+        },
+        {
+          "address": "G8",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "3"
+        },
+        {
+          "address": "I8",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-B"
+        },
+        {
+          "address": "A9",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-B"
+        },
+        {
+          "address": "B9",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "30 / Operation: KOMPL"
+        },
+        {
+          "address": "C9",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,00"
+        },
+        {
+          "address": "D9",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,00"
+        },
+        {
+          "address": "E9",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "2,0 AW5754 H22"
+        },
+        {
+          "address": "F9",
+          "bold": false,
+          "data_type": "Number",
+          "number_format": "0.00",
+          "value": "0.94"
+        },
+        {
+          "address": "G9",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "3"
+        },
+        {
+          "address": "I9",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-B"
+        },
+        {
+          "address": "A10",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-C"
+        },
+        {
+          "address": "B10",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "10 / Operation: JOONEST"
+        },
+        {
+          "address": "C10",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,00"
+        },
+        {
+          "address": "D10",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,00"
+        },
+        {
+          "address": "E10",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "2,0 AW5754 H22"
+        },
+        {
+          "address": "F10",
+          "bold": false,
+          "data_type": "Number",
+          "number_format": "0.00",
+          "value": "4.95"
+        },
+        {
+          "address": "G10",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "1"
+        },
+        {
+          "address": "I10",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-C"
+        },
+        {
+          "address": "A11",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-C"
+        },
+        {
+          "address": "B11",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "20 / Operation: STAR12"
+        },
+        {
+          "address": "C11",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "1,25"
+        },
+        {
+          "address": "D11",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "1,25"
+        },
+        {
+          "address": "E11",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "2,0 AW5754 H22"
+        },
+        {
+          "address": "F11",
+          "bold": false,
+          "data_type": "Number",
+          "number_format": "0.00",
+          "value": "4.95"
+        },
+        {
+          "address": "G11",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "1"
+        },
+        {
+          "address": "I11",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-C"
+        },
+        {
+          "address": "A12",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-C"
+        },
+        {
+          "address": "B12",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "30 / Operation: KOMPL"
+        },
+        {
+          "address": "C12",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,00"
+        },
+        {
+          "address": "D12",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "0,00"
+        },
+        {
+          "address": "E12",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "2,0 AW5754 H22"
+        },
+        {
+          "address": "F12",
+          "bold": false,
+          "data_type": "Number",
+          "number_format": "0.00",
+          "value": "4.95"
+        },
+        {
+          "address": "G12",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "1"
+        },
+        {
+          "address": "I12",
+          "bold": false,
+          "data_type": "Text",
+          "number_format": "@",
+          "value": "KULD-C"
+        }
+      ],
+      "column_widths": {
+        "A": 20,
+        "B": 26,
+        "C": 8.43,
+        "D": 8.43,
+        "E": 20,
+        "F": 8.43,
+        "G": 8.43,
+        "H": 8.43,
+        "I": 20
+      },
+      "merged_ranges": [],
+      "name": "Table p. 1",
+      "show_grid_lines": false
+    }
+  ]
+}

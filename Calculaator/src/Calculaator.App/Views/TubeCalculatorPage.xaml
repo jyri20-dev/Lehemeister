@@ -1,0 +1,259 @@
+<Page TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+      x:Class="FinestSteelCalculator.App.Wpf.Views.TubeCalculatorPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:common="clr-namespace:FinestSteelCalculator.App.Wpf.Common"
+      Background="{DynamicResource Theme.Background.F4F6FA}"
+      Title="Toru kalkulaator">
+
+    <Page.Resources>
+        <!-- Tabeli arvud: "2,5" ja "2.5" sõltumata Windowsi keelest (muidu "2,5" → 25) -->
+        <common:NumberInputConverter x:Key="NumberInput"/>
+
+        <Style x:Key="LblStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.64748B}"/>
+            <Setter Property="FontSize"   Value="11"/>
+            <Setter Property="Margin"     Value="0,0,0,3"/>
+        </Style>
+        <Style x:Key="CardStyle" TargetType="Border">
+            <Setter Property="Background"      Value="{DynamicResource Theme.Background.FFFFFF}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource Theme.BorderBrush.E2E8F0}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius"    Value="8"/>
+            <Setter Property="Padding"         Value="16"/>
+        </Style>
+    </Page.Resources>
+
+    <Grid Margin="20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="360"/>
+            <ColumnDefinition Width="16"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ═══ Vasakpaneel: toru definitsioon ═══ -->
+        <StackPanel Grid.Column="0">
+
+            <!-- Pealkiri -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Toru kalkulaator"
+                               Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="18"
+                               FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <TextBlock Text="Ümmargune · Kanttoru · Ristkülik"
+                               Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Toruprofiil -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="PROFIIL" Style="{StaticResource LblStyle}"
+                               FontWeight="SemiBold" Margin="0,0,0,10"/>
+
+                    <TextBlock Text="Toru tüüp" Style="{StaticResource LblStyle}"/>
+                    <ComboBox x:Name="CbProfile" Height="33" Margin="0,0,0,12"
+                              SelectionChanged="CbProfile_SelectionChanged">
+                        <ComboBoxItem Content="Ümmargune toru"  Tag="Round"       IsSelected="True"/>
+                        <ComboBoxItem Content="Kanttoru"         Tag="Square"/>
+                        <ComboBoxItem Content="Ristkülikukujuline" Tag="Rectangular"/>
+                    </ComboBox>
+
+                    <!-- Ümmargune toru parameetrid -->
+                    <StackPanel x:Name="PanelRound">
+                        <TextBlock Text="Välisläbimõõt (mm)" Style="{StaticResource LblStyle}"/>
+                        <TextBox x:Name="TxtDiameter" Height="33" Text="60"
+                                 Margin="0,0,0,10" TextChanged="ParamChanged"/>
+                    </StackPanel>
+
+                    <!-- Kand/ristkülik parameetrid -->
+                    <StackPanel x:Name="PanelRect" Visibility="Collapsed">
+                        <TextBlock Text="Laius (mm)" Style="{StaticResource LblStyle}"/>
+                        <TextBox x:Name="TxtTubeWidth" Height="33" Text="60"
+                                 Margin="0,0,0,8" TextChanged="ParamChanged"/>
+                        <TextBlock Text="Kõrgus (mm)" Style="{StaticResource LblStyle}"/>
+                        <TextBox x:Name="TxtTubeHeight" Height="33" Text="40"
+                                 Margin="0,0,0,10" TextChanged="ParamChanged"/>
+                    </StackPanel>
+
+                    <TextBlock Text="Seina paksus (mm)" Style="{StaticResource LblStyle}"/>
+                    <TextBox x:Name="TxtWall" Height="33" Text="3"
+                             Margin="0,0,0,10" TextChanged="ParamChanged"/>
+
+                    <TextBlock Text="Torupikkus (mm)" Style="{StaticResource LblStyle}"/>
+                    <TextBox x:Name="TxtTubeLength" Height="33" Text="6000"
+                             Margin="0,0,0,10" TextChanged="ParamChanged"/>
+
+                    <TextBlock Text="Materjali tihedus (kg/dm³)" Style="{StaticResource LblStyle}"/>
+                    <TextBox x:Name="TxtDensity" Height="33" Text="7.85"
+                             TextChanged="ParamChanged"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Arvutatud parameetrid -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="ARVUTATUD" Style="{StaticResource LblStyle}"
+                               FontWeight="SemiBold" Margin="0,0,0,10"/>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="28"/>
+                            <RowDefinition Height="28"/>
+                            <RowDefinition Height="28"/>
+                            <RowDefinition Height="28"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0"
+                                   Text="Unwrap laius" Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="12"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1"
+                                   x:Name="TxtUnwrapWidth"
+                                   Text="—" Foreground="{DynamicResource Theme.Foreground.0078D4}" FontWeight="SemiBold"
+                                   FontSize="13" VerticalAlignment="Center"/>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0"
+                                   Text="Mass (kg/m)" Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="12"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1"
+                                   x:Name="TxtWeightPerMeter"
+                                   Text="—" Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="12"
+                                   VerticalAlignment="Center"/>
+
+                        <TextBlock Grid.Row="2" Grid.Column="0"
+                                   Text="Ristlõikepindala (cm²)" Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="12"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1"
+                                   x:Name="TxtCrossSection"
+                                   Text="—" Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="12"
+                                   VerticalAlignment="Center"/>
+
+                        <TextBlock Grid.Row="3" Grid.Column="0"
+                                   Text="Kogu toru mass (kg)" Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="12"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1"
+                                   x:Name="TxtTotalWeight"
+                                   Text="—" Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="12"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+        </StackPanel>
+
+        <!-- ═══ Parempaneel: cut list ═══ -->
+        <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="12"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="12"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Cut list toolbar -->
+            <Border Grid.Row="0" Style="{StaticResource CardStyle}" Padding="10,8">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="Lõikude nimekiri (Cut List)"
+                               Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="15" FontWeight="SemiBold"
+                               VerticalAlignment="Center"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="BtnAddCut"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Content="＋  Lisa lõige" Width="120"
+                                Click="BtnAddCut_Click"/>
+                        <Button x:Name="BtnRemoveCut"
+                                Style="{StaticResource DangerButtonStyle}"
+                                Content="✕  Eemalda" Width="100"
+                                Click="BtnRemoveCut_Click" Margin="6,0,0,0"/>
+                        <Button x:Name="BtnOptimize"
+                                Style="{StaticResource SuccessButtonStyle}"
+                                Content="⚡  Optimeeri" Width="120"
+                                Click="BtnOptimize_Click" Margin="6,0,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Cut list tabel -->
+            <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="0">
+                <DataGrid x:Name="CutGrid"
+                          AutoGenerateColumns="False"
+                          CanUserAddRows="False">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Nimetus"
+                                            Binding="{Binding Name}"
+                                            Width="*" MinWidth="120"/>
+                        <!-- Sisestatav arv: lahtris kuni 3 komakohta, muutmisel täpne väärtus (F1 ümardas muutmisel) -->
+                        <common:NumberColumn Header="Pikkus mm"
+                                            Binding="{Binding LengthMm, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}, ConverterParameter=positive}"
+                                            Width="100"/>
+                        <DataGridTextColumn Header="Kogus"
+                                            Binding="{Binding Quantity, Converter={StaticResource NumberInput}, ConverterParameter=positive}"
+                                            Width="70"/>
+                        <common:NumberColumn Header="Nurk °"
+                                            Binding="{Binding AngleDeg, StringFormat={}{0:0.###}, Converter={StaticResource NumberInput}}"
+                                            Width="70"/>
+                        <DataGridTextColumn Header="Ühikuhind €"
+                                            Binding="{Binding UnitPrice, StringFormat={}{0:F2}}"
+                                            Width="90" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="Summa €"
+                                            Binding="{Binding TotalPrice, StringFormat={}{0:F2}}"
+                                            Width="90" IsReadOnly="True"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+
+            <!-- Optimeerimine tulemused -->
+            <Border Grid.Row="4" Style="{StaticResource CardStyle}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                        <TextBlock Text="TORUDE ARV" Style="{StaticResource LblStyle}"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="TxtResultTubeCount"
+                                   Text="—" Foreground="{DynamicResource Theme.Foreground.1E293B}"
+                                   FontSize="28" FontWeight="Bold"
+                                   HorizontalAlignment="Center"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                        <TextBlock Text="KASUTEGUR" Style="{StaticResource LblStyle}"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="TxtResultUtil"
+                                   Text="—" Foreground="{DynamicResource Theme.Foreground.16A34A}"
+                                   FontSize="28" FontWeight="Bold"
+                                   HorizontalAlignment="Center"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Center">
+                        <TextBlock Text="JÄÄK (mm)" Style="{StaticResource LblStyle}"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="TxtResultScrap"
+                                   Text="—" Foreground="{DynamicResource Theme.Foreground.D97706}"
+                                   FontSize="28" FontWeight="Bold"
+                                   HorizontalAlignment="Center"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="3" HorizontalAlignment="Center">
+                        <TextBlock Text="LÕIGETE ARV" Style="{StaticResource LblStyle}"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="TxtResultCutCount"
+                                   Text="—" Foreground="{DynamicResource Theme.Foreground.0078D4}"
+                                   FontSize="28" FontWeight="Bold"
+                                   HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

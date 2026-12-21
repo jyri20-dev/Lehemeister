@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+# DSM 7 näitab paigaldusaknas SYNOPKG_TEMP_LOGFILE sisu; stderr jääb logisse.
+fail() {
+    printf '%s\n' "$1" >&2
+    if [ -n "${SYNOPKG_TEMP_LOGFILE:-}" ]; then printf '%s\n' "$1" >> "$SYNOPKG_TEMP_LOGFILE"; fi
+    exit 1
+}
+if [ -f /var/packages/ContainerManager/INFO ]; then
+    build=$(sed -n 's/^version=".*-\([0-9]*\)".*/\1/p' /var/packages/ContainerManager/INFO)
+    case "$build" in
+        ''|*[!0-9]*) fail "Container Manageri versiooni ei õnnestunud tuvastada." ;;
+    esac
+    if [ "$build" -lt 1432 ]; then
+        fail "Uuenda Container Manager vähemalt versioonini 1432."
+    fi
+fi
+if [ "${SYNOPKG_PKG_STATUS:-INSTALL}" != "UPGRADE" ] && [ ! -s "/var/packages/CalculaatorLicense/var/secrets/smtp_password.txt" ] && [ -z "${wizard_smtp_password:-}" ]; then
+    fail "Sisesta paigaldusaknas SMTP-konto parool."
+fi
+# 1.3.0: halduse HTTPS-aadress (valikuline) – ainult https://domeen[:port], muu lükatakse tagasi.
+helper="$(dirname "$0")/ui_config"
+if [ -n "${wizard_admin_url:-}" ] && [ -f "$helper" ]; then
+    . "$helper"
+    calc_normalize_url "$wizard_admin_url" >/dev/null || fail "Halduse aadress peab olema kujul https://litsents.firma.ee (ainult domeen, ilma teeta)."
+fi
+exit 0

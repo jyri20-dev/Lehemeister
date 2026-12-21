@@ -1,0 +1,58 @@
+<Page x:Class="FinestSteelCalculator.App.Wpf.Views.DashboardPage"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}" Background="{DynamicResource Theme.Named.BgBrush}">
+ <Page.Resources>
+  <Style x:Key="SummaryCard" TargetType="Border" BasedOn="{StaticResource CardStyle}">
+   <Setter Property="Padding" Value="18"/><Setter Property="Margin" Value="0,0,12,12"/>
+   <Setter Property="CornerRadius" Value="10"/>
+  </Style>
+ </Page.Resources>
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+ <StackPanel Margin="24,24">
+  <Border Style="{StaticResource SummaryCard}" BorderBrush="{DynamicResource Theme.Named.AccentBrush}" BorderThickness="0,3,0,0">
+   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <StackPanel Margin="0,0,16,0">
+     <TextBlock Text="TÖÖÜLEVAADE" Foreground="{DynamicResource Theme.Named.AccentBrush}" FontSize="11" FontWeight="SemiBold"/>
+     <TextBlock x:Name="BrandTitle" Text="Calculaator" FontSize="28" FontWeight="SemiBold" Margin="0,8,0,6"/>
+     <TextBlock Text="Detailidest valmis pakkumiseni" FontSize="15" Foreground="{DynamicResource Theme.Named.Text2Brush}"/>
+     <TextBlock Text="Impordi joonised, arvuta tootmiskulu ja planeeri materjali kasutus." TextWrapping="Wrap" Foreground="{DynamicResource Theme.Named.MutedBrush}" Margin="0,8,0,0"/>
+    </StackPanel>
+    <TextBlock x:Name="TxtVersionBadge" Grid.Column="1" VerticalAlignment="Top" Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
+   </Grid>
+  </Border>
+  <UniformGrid Columns="4">
+<Border Style="{StaticResource SummaryCard}"><StackPanel>
+ <TextBlock Text="Detailiridu" Foreground="{DynamicResource Theme.Named.MutedBrush}" TextWrapping="Wrap"/>
+ <TextBlock x:Name="TxtLiveRows" Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,0" Foreground="{DynamicResource Theme.Named.AccentBrush}"/>
+ </StackPanel></Border><Border Style="{StaticResource SummaryCard}"><StackPanel>
+ <TextBlock Text="Paigutatud lehti" Foreground="{DynamicResource Theme.Named.MutedBrush}" TextWrapping="Wrap"/>
+ <TextBlock x:Name="TxtLiveSheets" Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,0" Foreground="{DynamicResource Theme.Named.SuccessBrush}"/>
+ </StackPanel></Border><Border Style="{StaticResource SummaryCard}"><StackPanel>
+ <TextBlock Text="Materjale" Foreground="{DynamicResource Theme.Named.MutedBrush}" TextWrapping="Wrap"/>
+ <TextBlock x:Name="TxtLiveMats" Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,0" Foreground="{DynamicResource Theme.Named.AccentBrush}"/>
+ </StackPanel></Border><Border Style="{StaticResource SummaryCard}"><StackPanel>
+ <TextBlock Text="Masinaid" Foreground="{DynamicResource Theme.Named.MutedBrush}" TextWrapping="Wrap"/>
+ <TextBlock x:Name="TxtLiveMach" Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,8,0,0" Foreground="{DynamicResource Theme.Named.AccentBrush}"/>
+ </StackPanel></Border></UniformGrid>
+ <TextBlock Text="Jätka tööd" FontSize="20" FontWeight="SemiBold" Margin="0,12,0,14"/>
+ <UniformGrid Columns="3"><Border Style="{StaticResource SummaryCard}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+ <TextBlock Text="Kalkulatsioon" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+ <TextBlock Grid.Row="1" Text="Lisa detailid ja arvuta materjali ning tootmise maksumus." TextWrapping="Wrap" Margin="0,12,0,20" Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
+ <Button Grid.Row="2" Content="Ava kalkulatsioon" Tag="calc" Click="OpenSection_Click" Style="{StaticResource PrimaryButtonStyle}" Padding="10,9"/>
+ </Grid></Border><Border Style="{StaticResource SummaryCard}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+ <TextBlock Text="Materjali paigutus" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+ <TextBlock Grid.Row="1" Text="Paiguta detailid lehtedele ja vaata materjali kasutust." TextWrapping="Wrap" Margin="0,12,0,20" Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
+ <Button Grid.Row="2" Content="Ava nesting" Tag="nest" Click="OpenSection_Click" Style="{StaticResource PrimaryButtonStyle}" Padding="10,9"/>
+ </Grid></Border><Border Style="{StaticResource SummaryCard}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+ <TextBlock Text="Pakkumised" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+ <TextBlock Grid.Row="1" Text="Leia salvestatud pakkumised ja jätka varasemat tööd." TextWrapping="Wrap" Margin="0,12,0,20" Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
+ <Button Grid.Row="2" Content="Ava pakkumised" Tag="quotes" Click="OpenSection_Click" Style="{StaticResource PrimaryButtonStyle}" Padding="10,9"/>
+ </Grid></Border></UniformGrid>
+ <Border Style="{StaticResource SummaryCard}" Margin="0,12,12,0"><StackPanel>
+ <TextBlock Text="Soovitatav tööjärjekord" FontSize="16" FontWeight="SemiBold"/>
+ <TextBlock Text="1. Impordi DXF → 2. Vali materjal ja masin → 3. Arvuta hind → 4. Paiguta detailid → 5. Ekspordi pakkumine" TextWrapping="Wrap" Margin="0,12,0,16" Foreground="{DynamicResource Theme.Named.Text2Brush}"/>
+ <Separator Background="{DynamicResource Theme.Named.BorderBrush}"/>
+ <TextBlock Text="Kiirklahvid: Ctrl+S → salvesta projekt   →   Ctrl+O → ava projekt   →   Ctrl+N → uus projekt" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{DynamicResource Theme.Named.MutedBrush}"/>
+ </StackPanel></Border>
+ </StackPanel></ScrollViewer></Page>

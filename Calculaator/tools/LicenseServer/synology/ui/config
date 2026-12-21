@@ -1,0 +1,24 @@
+{
+  "litsents.js": {
+    "SYNO.SDS.CalculaatorLicense.Application": {
+      "type": "app",
+      "title": "Calculaator litsents",
+      "appWindow": "SYNO.SDS.CalculaatorLicense.MainWindow",
+      "desc": "Litsentsihaldus: ühendatud arvutid, väljastatud võtmed ja taotlused. Töötab ka QuickConnecti kaudu.",
+      "icon": "images/litsents_{0}.png",
+      "allowMultiInstance": false,
+      "allowStandalone": true,
+      "allUsers": false,
+      "grantPrivilege": "all",
+      "advanceGrantPrivilege": true,
+      "depend": ["SYNO.SDS.CalculaatorLicense.MainWindow"]
+    },
+    "SYNO.SDS.CalculaatorLicense.MainWindow": {
+      "type": "lib",
+      "title": "Calculaator litsents",
+      "icon": "images/litsents_{0}.png",
+      "depend": ["SYNO.SDS.CalculaatorLicense.Utils"]
+    },
+    "SYNO.SDS.CalculaatorLicense.Utils": []
+  }
+}

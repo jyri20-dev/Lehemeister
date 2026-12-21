@@ -1,0 +1,22 @@
+services:
+  license-server:
+    build: .
+    image: calculaator-license-server:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5088:8080"
+    volumes:
+      - ./data:/data
+      - ./secrets/smtp_password.txt:/run/secrets/smtp_password:ro
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      LICENSE_DATA: /data
+      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m

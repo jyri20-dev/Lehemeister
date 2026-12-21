@@ -1,0 +1,17 @@
+# Calculaator litsentsiteenus – ehitus NAS-is lähtekoodist (Container Manager).
+# Esimene ehitus laadib Microsofti .NET 8 SDK ja käituspildi ning NuGeti paketid (MailKit) – vajab internetti.
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+WORKDIR /src
+COPY tools/LicenseServer/LicenseServer.csproj tools/LicenseServer/
+RUN dotnet restore tools/LicenseServer/LicenseServer.csproj
+COPY tools/ tools/
+COPY src/ src/
+RUN dotnet publish tools/LicenseServer/LicenseServer.csproj -c Release -o /out --no-restore -p:UseAppHost=false -p:DebugType=none
+
+FROM mcr.microsoft.com/dotnet/aspnet:8.0
+WORKDIR /app
+COPY --from=build /out/ .
+ENV ASPNETCORE_HTTP_PORTS=8080 LICENSE_DATA=/data SMTP_PASSWORD_FILE=/run/secrets/smtp_password
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "LicenseServer.dll"]

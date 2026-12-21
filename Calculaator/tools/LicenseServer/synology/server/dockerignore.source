@@ -1,0 +1,8 @@
+# Ehituskonteksti läheb ainult lähtekood (saladusi ega andmeid paketis pole).
+*
+!tools/
+!tools/**
+!src/
+!src/**
+**/bin/
+**/obj/

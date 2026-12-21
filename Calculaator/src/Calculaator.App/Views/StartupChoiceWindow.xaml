@@ -1,0 +1,7 @@
+<Window x:Class="FinestSteelCalculator.App.Wpf.Views.StartupChoiceWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Calculaator — avamisviis" Width="610" SizeToContent="Height" MinWidth="500" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" Background="{DynamicResource Theme.Named.BgBrush}" Foreground="{DynamicResource Theme.Named.TextBrush}">
+<StackPanel Margin="30"><TextBlock Text="Kuidas soovid Calculaatorit avada?" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="Arvutiprogramm töötab selles arvutis. Brauserivaade kasutab peaarvuti serverit." TextWrapping="Wrap" Margin="0,12,0,22"/>
+<Button Content="Ava arvutiprogramm" Click="Desktop_Click" Padding="16,12" FontSize="15" HorizontalContentAlignment="Left" Margin="0,0,0,16"/>
+<TextBlock Text="Peaarvuti brauseriaadress"/><TextBox x:Name="ServerUrl" Padding="10" Margin="0,6,0,8" ToolTip="Näiteks https://TOOTMINE-PC:5089/"/>
+<Button Content="Ava brauseris" Click="Browser_Click" Padding="16,12" FontSize="15" HorizontalContentAlignment="Left"/>
+<TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{DynamicResource Theme.Named.DangerBrush}"/>
+</StackPanel></Window>

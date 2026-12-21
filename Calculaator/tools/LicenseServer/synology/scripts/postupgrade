@@ -1,0 +1,9 @@
+#!/bin/sh
+# 1.4.1: postinst teeb sama; kordus on ohutu (olemasolevat saladust ei vahetata).
+helper="$(dirname "$0")/ui_config"
+if [ -f "$helper" ]; then
+    . "$helper"
+    calc_ensure_bridge_secret || true
+    calc_fix_cgi_mode
+fi
+exit 0

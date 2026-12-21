@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Calculaator</AssemblyName>
+    <Product>Calculaator</Product>
+    <ApplicationIcon>Assets\Calculaator.ico</ApplicationIcon>
+    <Version>2.7.32</Version>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\Calculaator.ico" />
+    <ProjectReference Include="..\Calculaator.Core\Calculaator.Core.csproj" />
+    <ProjectReference Include="..\Calculaator.Infrastructure\Calculaator.Infrastructure.csproj" />
+    <ProjectReference Include="..\Calculaator.SorterHost\Calculaator.SorterHost.vbproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.102.3" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
+    <PackageReference Include="netDxf" Version="2023.11.10" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="ConfigData\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 2.7.16 ConfigDefaults: tarnitud vaikefailide puutumata koopia (konfiguratsiooni uuendus, "Taasta tarnitud").
+         Rakendus seda kausta kunagi ei kirjuta. Proprietaarsed tabelid, kliendid ja human_factor.json (luuakse
+         esimesel käivitusel) ei lähe siia ka siis, kui need on arendaja ConfigData kaustas kohalikult olemas. -->
+    <None Include="ConfigData\*.json" Exclude="ConfigData\cutting_parameters.json;ConfigData\trutops_rules.json;ConfigData\ltt_lst.json;ConfigData\bysoft_par.json;ConfigData\clients.json;ConfigData\human_factor.json" Link="ConfigDefaults\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="NestingService\NestingService.cs" />
+    <!-- SvgNestWindow kasutab WebView2 mida pole installitud — eemaldame -->
+    <Compile Remove="Views\SvgNestWindow.xaml.cs" />
+    <Page Remove="Views\SvgNestWindow.xaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\third-party\ACadSharp-LICENSE.txt" Link="Licenses\ACadSharp-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\tools\drawing_import\worker.py" Link="ImportTools\worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\tools\drawing_import\requirements.txt" Link="ImportTools\requirements.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- STEP-import lehtmaterjalile (tulemas 2.7.27): valikuline Pythoni komponent (Setup-Import.cmd step), ImportTools\step\ -->
+    <Content Include="..\..\tools\step_import\worker.py" Link="ImportTools\step\worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\tools\step_import\sheet_step.py" Link="ImportTools\step\sheet_step.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\tools\step_import\requirements.txt" Link="ImportTools\step\requirements.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\tools\step_import\README.md" Link="ImportTools\step\README.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\engines\packingsolver\packingsolver_irregular.exe" Link="Engines\packingsolver_irregular.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\engines\packingsolver\LICENSE" Link="Engines\PackingSolver-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\Setup-Import.cmd" Link="Setup-Import.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\server\*.ps1" Link="ServerTools\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="MUUDATUSTE_LOGI.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <PropertyGroup>
+    <OcrRuntimeRoot>$(MSBuildProjectDirectory)\..\..\release\ocr-runtime\tesseract-5.5.3\win-x64</OcrRuntimeRoot>
+    <OcrPowerShellExecutable Condition="'$(OcrPowerShellExecutable)' == ''">pwsh.exe</OcrPowerShellExecutable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="..\..\tools\drawing_import\document_*.py" Link="ImportTools\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(OcrRuntimeRoot)\**\*" Link="ImportTools\Ocr\tesseract-5.5.3\win-x64\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="ValidatePinnedOfflineOcrForDesktopPublish" BeforeTargets="ComputeFilesToPublish" Condition="'$(Configuration)' == 'Release'">
+    <Error Condition="'$(RequireOfflineOcr)' == 'true' And !Exists('$(OcrRuntimeRoot)\runtime-manifest.json')" Text="Provision the pinned offline OCR runtime before a Release publish with -p:RequireOfflineOcr=true (tools/ocr/Build-OcrRuntime.ps1)." />
+    <Error Condition="'$(RequireOfflineOcr)' != 'true' And Exists('$(OcrRuntimeRoot)') And !Exists('$(OcrRuntimeRoot)\runtime-manifest.json')" Text="The OCR runtime folder $(OcrRuntimeRoot) exists but has no runtime-manifest.json (incomplete Build-OcrRuntime.ps1 run). Rerun tools/ocr/Build-OcrRuntime.ps1 or delete the folder before a Release publish; otherwise it would be copied unvalidated." />
+    <Message Importance="high" Condition="'$(RequireOfflineOcr)' != 'true' And !Exists('$(OcrRuntimeRoot)')" Text="OCR is NOT included in this publish: the pinned offline OCR runtime is not provisioned (release\ocr-runtime). The program works without OCR (text is entered by hand). To include OCR run tools/ocr/Build-OcrRuntime.ps1 and publish with -p:RequireOfflineOcr=true." />
+    <Exec Condition="Exists('$(OcrRuntimeRoot)\runtime-manifest.json')" Command="&quot;$(OcrPowerShellExecutable)&quot; -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\tools\ocr\Test-OcrRuntime.ps1&quot; -RuntimeRoot &quot;$(OcrRuntimeRoot)&quot;" />
+  </Target>
+</Project>

@@ -1,0 +1,176 @@
+<Page TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+      x:Class="FinestSteelCalculator.App.Wpf.Views.QuoteHistoryPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="{DynamicResource Theme.Background.F4F7FB}">
+
+    <Grid Margin="0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Toolbar -->
+        <Border Grid.Row="0" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
+                BorderThickness="0,0,0,1" Padding="14,8">
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="BtnNewQuote" Style="{StaticResource PrimaryButtonStyle}"
+                        Content="+ Uus pakkumine" Click="BtnNewQuote_Click"/>
+                <Button x:Name="BtnRefresh"  Style="{StaticResource ToolButtonStyle}"
+                        Content="Uuenda" Click="BtnRefresh_Click"/>
+                <Button x:Name="BtnDelete"   Style="{StaticResource ToolButtonStyle}"
+                        Content="Kustuta" Click="BtnDelete_Click"/>
+
+                <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}"
+                           Background="{DynamicResource Theme.Background.30363D}" Width="1" Height="20" Margin="8,0"/>
+
+                <TextBlock Text="Filter:" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="13"
+                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox x:Name="CbStatus" Width="140" Height="30"
+                          SelectionChanged="CbStatus_SelectionChanged">
+                    <ComboBoxItem Content="Kõik" Tag=""/>
+                    <ComboBoxItem Content="Mustand"        Tag="draft"    IsSelected="True"/>
+                    <ComboBoxItem Content="Saadetud"       Tag="sent"/>
+                    <ComboBoxItem Content="Aktsepteeritud" Tag="accepted"/>
+                    <ComboBoxItem Content="Tagasi lükatud" Tag="rejected"/>
+                </ComboBox>
+                <!-- Serverirežiim: kõigi kasutajate pakkumised serverist, ainult enda omad või selle arvuti kohalik andmebaas -->
+                <ComboBox x:Name="CbOwner" Width="170" Height="30" Margin="8,0,0,0" Visibility="Collapsed"
+                          SelectionChanged="CbOwner_SelectionChanged">
+                    <ComboBoxItem Content="Kõik kasutajad" Tag="all" IsSelected="True"/>
+                    <ComboBoxItem Content="Ainult minu"    Tag="mine"/>
+                    <ComboBoxItem Content="Selle arvuti andmebaas" Tag="local"/>
+                </ComboBox>
+
+                <TextBlock x:Name="TxtCount" Text="" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12"
+                           VerticalAlignment="Center" Margin="14,0,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Quotes list -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <!-- 2.7.16: 300 (oli 320), et tabeli veerud kuni „Koguaeg” mahuksid 1366 px laiusel ilma kerimiseta -->
+                <ColumnDefinition Width="300"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Tabel -->
+            <DataGrid x:Name="QuotesGrid"
+                      Grid.Column="0"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      SelectionChanged="QuotesGrid_SelectionChanged"
+                      EnableRowVirtualization="True"
+                      EnableColumnVirtualization="False"
+                      VirtualizingPanel.IsVirtualizing="True"
+                      VirtualizingPanel.VirtualizationMode="Recycling"
+                      VirtualizingPanel.ScrollUnit="Pixel">
+                <DataGrid.Columns>
+                    <!-- 2.7.16: laiused kitsamad (MinWidth ≥ päise tekst + 20 px polsterdus), et veerud kuni „Koguaeg” (814 px) mahuksid
+                         1366 px laiusel (tabel 846 px) ilma horisontaalse kerimiseta; „Klient” venib vaba ruumi võrra. -->
+                    <DataGridTextColumn Header="Nr"           Binding="{Binding QuoteNumber}"  Width="110" MinWidth="110"/>
+                    <DataGridTextColumn Header="Klient"       Binding="{Binding ClientName}"   Width="*" MinWidth="100"/>
+                    <DataGridTextColumn Header="Staatus"      Binding="{Binding StatusLabel}"  Width="90" MinWidth="90"/>
+                    <DataGridTextColumn Header="Detaile"      Binding="{Binding RowsCountText}" Width="58" MinWidth="58"/>
+                    <DataGridTextColumn Header="Koguhind"     Binding="{Binding TotalEurStr}"  Width="80" MinWidth="80"/>
+                    <DataGridTextColumn Header="Kaal"         Binding="{Binding TotalKgStr}"   Width="72" MinWidth="72"/>
+                    <DataGridTextColumn Header="Lõikeaeg"     Binding="{Binding TotalMinStr}"  Width="72" MinWidth="72"/>
+                    <!-- 2.7.16: töö koguaeg (masinaaeg, inimfaktor, koguaeg) ja lõikeaja profiil salvestamise hetkel; vana rida „—” -->
+                    <DataGridTextColumn Header="Masinaaeg"    Binding="{Binding MachineMinStr}" Width="82" MinWidth="82"/>
+                    <DataGridTextColumn Header="Inimfaktor"   Binding="{Binding HumanMinStr}"   Width="78" MinWidth="78"/>
+                    <DataGridTextColumn Header="Koguaeg"      Binding="{Binding JobMinStr}"     Width="72" MinWidth="72"/>
+                    <DataGridTextColumn Header="Mudel"        Binding="{Binding CutTimeModel}"  Width="56" MinWidth="56"/>
+                    <DataGridTextColumn Header="Kuupäev"      Binding="{Binding DateStr}"      Width="112" MinWidth="112"/>
+                    <!-- Serverirežiim: autor (saatmata kohalik muudatus „· saatmata”) -->
+                    <DataGridTextColumn x:Name="ColAuthor" Header="Autor" Binding="{Binding AuthorText}" Width="100" MinWidth="80" Visibility="Collapsed"/>
+                </DataGrid.Columns>
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Status}" Value="accepted">
+                                <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.16A34A}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Status}" Value="rejected">
+                                <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.9CA3AF}"/>
+                            </DataTrigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Theme.TableSelectedTextBrush}"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.RowStyle>
+            </DataGrid>
+
+            <!-- Detail paneel -->
+            <Border Grid.Column="1" Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
+                    BorderThickness="1,0,0,0" Padding="16">
+                <StackPanel>
+                    <TextBlock Text="Pakkumise detail" Foreground="{DynamicResource Theme.Foreground.6B7280}"
+                               FontSize="11" FontWeight="SemiBold" Margin="0,0,0,12"/>
+
+                    <TextBlock x:Name="TxtDetailNr" Text="—"
+                               Foreground="{DynamicResource Theme.Foreground.1570C8}" FontSize="15" FontWeight="Bold" Margin="0,0,0,4"/>
+                    <TextBlock x:Name="TxtDetailClient" Text="" Foreground="{DynamicResource Theme.Foreground.111827}" FontSize="13"/>
+                    <TextBlock x:Name="TxtDetailDate"   Text="" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,2,0,12"/>
+
+                    <Separator/>
+
+                    <Grid Margin="0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="24"/>
+                            <RowDefinition Height="24"/>
+                            <RowDefinition Height="24"/>
+                            <RowDefinition Height="24"/>
+                            <RowDefinition Height="24"/>
+                            <RowDefinition Height="24"/>
+                            <RowDefinition Height="24"/>
+                            <RowDefinition Height="24"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Koguhind"  Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="TxtDEur" Foreground="{DynamicResource Theme.Foreground.16A34A}" FontSize="14" FontWeight="Bold" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Kaal"      Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" x:Name="TxtDKg"  Foreground="{DynamicResource Theme.Foreground.111827}" FontSize="12" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Lõikeaeg"  Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="TxtDMin" Foreground="{DynamicResource Theme.Foreground.111827}" FontSize="12" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Detaile"   Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" x:Name="TxtDQty" Foreground="{DynamicResource Theme.Foreground.111827}" FontSize="12" HorizontalAlignment="Right"/>
+                        <!-- 2.7.16: töö koguaeg (JobTime) salvestamise hetkel; jaotus (masina read, tegevused) on Koguaja vihjes -->
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Masinaaeg"  Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" x:Name="TxtDMachineMin" Foreground="{DynamicResource Theme.Foreground.111827}" FontSize="12" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="Inimfaktor" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12"/>
+                        <TextBlock Grid.Row="5" Grid.Column="1" x:Name="TxtDHumanMin" Foreground="{DynamicResource Theme.Foreground.111827}" FontSize="12" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Row="6" Grid.Column="0" x:Name="LblDJobMin" Text="Koguaeg" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12"/>
+                        <TextBlock Grid.Row="6" Grid.Column="1" x:Name="TxtDJobMin" Foreground="{DynamicResource Theme.Foreground.0078D4}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Row="7" Grid.Column="0" Text="Lõikeaja mudel" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="12"/>
+                        <TextBlock Grid.Row="7" Grid.Column="1" x:Name="TxtDModel" Foreground="{DynamicResource Theme.Foreground.111827}" FontSize="12" HorizontalAlignment="Right"/>
+                    </Grid>
+
+                    <Separator/>
+
+                    <TextBlock Text="Staatus:" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,10,0,4"/>
+                    <ComboBox x:Name="CbDetailStatus" Height="30" Margin="0,0,0,10"
+                              SelectionChanged="CbDetailStatus_SelectionChanged">
+                        <ComboBoxItem Content="Mustand"        Tag="draft"/>
+                        <ComboBoxItem Content="Saadetud"       Tag="sent"/>
+                        <ComboBoxItem Content="Aktsepteeritud" Tag="accepted"/>
+                        <ComboBoxItem Content="Tagasi lükatud" Tag="rejected"/>
+                    </ComboBox>
+
+                    <TextBlock Text="Märkused:" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" Margin="0,0,0,4"/>
+                    <TextBox x:Name="TxtNotes" Height="70" AcceptsReturn="True"
+                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                             TextChanged="TxtNotes_TextChanged" Margin="0,0,0,10"/>
+
+                    <Button x:Name="BtnLoadToCalc" Style="{StaticResource PrimaryButtonStyle}"
+                            Content="↗  Ava kalkulatsioonis" HorizontalAlignment="Stretch"
+                            Click="BtnLoadToCalc_Click"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

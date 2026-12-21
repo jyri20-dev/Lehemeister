@@ -1,0 +1,12 @@
+[
+  {
+    "step_title": "Calculaatori litsentsiteenuse seadistus",
+    "items": [
+      {"type":"description","desc":"Autor: Jüri Vahter. Teenus saadab kontrollkoode ainult aadressidele jyri.vahter@hotmail.com ja info@katevolu.ee. Sisesta saatjakonto licens@portfoolio.eu SMTP-parool. Parool salvestatakse ainult NAS-i. Hoidla saad importida Windowsi generaatorist pärast HTTPS seadistamist."},
+      {"type":"password","desc":"SMTP-parool","subitems":[{"key":"wizard_smtp_password","desc":"licens@portfoolio.eu","validator":{"allowBlank":false}}]},
+      {"type":"description","desc":"Haldus avaneb DSM-i peamenüü ikoonilt „Calculaator litsents” DSM-i sees – ka QuickConnecti kaudu, reverse proxy't halduseks vaja ei ole. Olemasolevat privaatvõtit ei asendata. Esimene käivitus ehitab teenuse lähtekoodist ja laadib internetist .NET-i pildid ning NuGeti paketid (mõni minut)."},
+      {"type":"textfield","desc":"Halduse HTTPS-domeen (valikuline)","subitems":[{"key":"wizard_admin_url","desc":"Halduse HTTPS-aadress","emptyText":"https://litsents.firma.ee","validator":{"allowBlank":true,"regex":{"expr":"/^(https:\\/\\/[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?\\/?)?$/","errorText":"Sisesta kujul https://litsents.firma.ee (ainult domeen, ilma teeta)."}}}]},
+      {"type":"description","desc":"Valikuline: kui Calculaatori arvutid peavad NAS-iga ühenduma väljastpoolt kohtvõrku (taotlused ja „Mis on ühendatud” teated), seadista HTTPS reverse proxy (domeen :443 → http://127.0.0.1:5088) ja sisesta see domeen siia. Kohtvõrgus või VPN-is pole seda vaja."}
+    ]
+  }
+]

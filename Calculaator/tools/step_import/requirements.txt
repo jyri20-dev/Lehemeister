@@ -1,0 +1,11 @@
+# STEP-tugi lehtmaterjalile (valikuline komponent, tulemas 2.7.27). "Setup-Import.cmd step" paigaldab selle samasse impordimootori
+# virtuaalkeskkonda (%LOCALAPPDATA%\Calculaator\import-runtime), kus on joonise-importija sõltuvused (ImportTools\requirements.txt).
+# Proovitud: Windows x64, Python 3.12.4 (cp312); ratas toetab Python 3.11-3.14, Calculaatori impordimootor 3.11-3.13.
+# Täpne OCP versioon on fikseeritud: OCCT 8 on uus (OCP nimed muutusid 7.x -> 8.x), uuenda ainult pärast
+# tests\step_import ja tests\Step.Import läbimist ning STEP-i / DXF-i ristkontrolli.
+# Maht: OCP ratas 45,5 MiB allalaadimist, paigaldatult ~167 MiB (+ cadquery-ocp-proxy, mõni KiB).
+# Offline: pip download -r ImportTools\requirements.txt -r ImportTools\step\requirements.txt -d <ratastekaust>
+#          Setup-Import.cmd step <ratastekaust>
+cadquery-ocp-novtk==8.0.1.0.0
+cadquery-ocp-proxy==8.0.1.0.0
+numpy==2.3.5

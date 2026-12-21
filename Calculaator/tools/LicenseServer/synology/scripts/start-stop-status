@@ -1,0 +1,13 @@
+#!/bin/sh
+# Container Manager's docker-project worker owns start/stop.
+case "$1" in
+    start|stop) exit 0 ;;
+    status)
+        if command -v curl >/dev/null 2>&1; then
+            curl -fsS --max-time 3 http://127.0.0.1:5088/health >/dev/null 2>&1 && exit 0
+        elif command -v wget >/dev/null 2>&1; then
+            wget -q -T 3 -O /dev/null http://127.0.0.1:5088/health && exit 0
+        fi
+        exit 3 ;;
+    *) exit 0 ;;
+esac

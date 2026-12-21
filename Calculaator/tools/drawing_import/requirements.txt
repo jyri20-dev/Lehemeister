@@ -1,0 +1,11 @@
+# Tested worker environment; Windows Python 3.11-3.13 recommended.
+# Permissive licences only (no AGPL/GPL/LGPL): PDF via PDFium (pypdfium2, BSD-3/Apache-2.0)
+# and pdfminer.six (MIT); SVG via svgelements (MIT); DXF preview via matplotlib (PSF-based).
+ezdxf==1.4.4
+matplotlib==3.11.2
+pdfminer.six==20260107
+Pillow==12.3.0
+pypdfium2==5.15.2
+numpy==2.3.5
+scipy==1.17.0
+svgelements==1.9.6

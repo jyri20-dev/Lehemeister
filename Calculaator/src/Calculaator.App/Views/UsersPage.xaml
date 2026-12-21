@@ -1,0 +1,16 @@
+<Page x:Class="FinestSteelCalculator.App.Wpf.Views.UsersPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}" Background="{DynamicResource Theme.Named.BgBrush}">
+<ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24" MaxWidth="1000" HorizontalAlignment="Left">
+<TextBlock Text="Kasutajad" FontSize="24" FontWeight="SemiBold"/>
+<TextBlock Text="Ühine kasutajate nimekiri asub peaarvutis. Administraator haldab kasutajaid ja seadeid; kasutaja saab teha arvutusi ning nestingut." TextWrapping="Wrap" Margin="0,8,0,16"/>
+<Button Content="Laadi kasutajad uuesti" Click="Refresh_Click" HorizontalAlignment="Left" Padding="12,6"/>
+<DataGrid x:Name="UsersGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="SelectionChanged" Height="240" Margin="0,12">
+<DataGrid.Columns><DataGridTextColumn Header="Kasutajanimi" Binding="{Binding Username}" Width="*"/><DataGridTextColumn Header="Õigused" Binding="{Binding RoleLabel}" Width="160"/><DataGridCheckBoxColumn Header="Aktiivne" Binding="{Binding Enabled}" Width="100"/></DataGrid.Columns></DataGrid>
+<Button Content="Uus kasutaja" Click="New_Click" HorizontalAlignment="Left" Padding="12,6"/>
+<TextBlock Text="Kasutajanimi" Margin="0,12,0,4"/><TextBox x:Name="Username" MinWidth="420" Padding="8"/>
+<TextBlock Text="Õigused" Margin="0,12,0,4"/><ComboBox x:Name="Role" SelectedIndex="0"><ComboBoxItem Content="Kasutaja" Tag="user"/><ComboBoxItem Content="Administraator" Tag="admin"/></ComboBox>
+<TextBlock Text="Uus parool (vähemalt 10 märki; muutmisel jäta tühjaks, et säilitada senine parool)" TextWrapping="Wrap" Margin="0,12,0,4"/><PasswordBox x:Name="Password" Padding="8"/>
+<CheckBox x:Name="EnabledUser" Content="Kasutaja on aktiivne" IsChecked="True" Margin="0,12"/>
+<Button Content="Salvesta kasutaja" Click="Save_Click" HorizontalAlignment="Left" Padding="12,6"/>
+<TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,16"/>
+</StackPanel></ScrollViewer></Page>

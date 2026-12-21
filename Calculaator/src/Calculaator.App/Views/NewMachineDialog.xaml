@@ -1,0 +1,49 @@
+<Window TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+        x:Class="FinestSteelCalculator.App.Wpf.Views.NewMachineDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Lisa masin"
+        Width="460" Height="360"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{DynamicResource Theme.Background.F4F7FB}">
+
+    <Window.Resources>
+        <Style x:Key="LblStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.64748B}"/>
+            <Setter Property="FontSize"   Value="11"/>
+            <Setter Property="Margin"     Value="0,0,0,3"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
+            BorderThickness="1" CornerRadius="8"
+            Margin="14">
+        <StackPanel Margin="20">
+            <TextBlock Text="Lisa masin"
+                       Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="16"
+                       FontWeight="SemiBold" Margin="0,0,0,16"/>
+
+            <TextBlock Text="Masina nimi" Style="{StaticResource LblStyle}"/>
+            <TextBox x:Name="TxtName" Height="33" Margin="0,0,0,4" TextChanged="TxtName_TextChanged"
+                     ToolTip="Nimi peab olema kordumatu; Monitori operatsioonikood tuletatakse nimest (nt Gaas → GAAS) ja seda saab Masinad lehel muuta."/>
+            <TextBlock x:Name="TxtIdPreview" Text="" Foreground="{DynamicResource Theme.Foreground.9CA3AF}" FontSize="10.5" Margin="0,0,0,12"/>
+
+            <TextBlock Text="Kopeeri seaded masinalt (mall)" Style="{StaticResource LblStyle}"/>
+            <ComboBox x:Name="CbTemplate" Height="33" Margin="0,0,0,12" DisplayMemberPath="Name"
+                      ToolTip="Tunnimäär, ajad, laud, LTT seos ja muud võtmed kopeeritakse sellelt masinalt."/>
+
+            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Theme.Foreground.6B7280}" FontSize="11" LineHeight="16" Margin="0,0,0,16"
+                       Text="Tunnimäär, ajad, laud ja LTT seos kopeeritakse mallilt ning masin saab märkuse „kontrollida”. TruTopsi masin ja laser jäävad tühjaks – täida need Masinad lehel või impordi Masinagruppid.xlsx. Masin jõuab kohe kalkulatsiooni valikusse."/>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="BtnCancel" Content="Tühista"
+                        Style="{StaticResource ToolButtonStyle}"
+                        Width="90" Click="BtnCancel_Click"/>
+                <Button x:Name="BtnOk" Content="✓  Lisa masin"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Width="130" Click="BtnOk_Click" Margin="10,0,0,0"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

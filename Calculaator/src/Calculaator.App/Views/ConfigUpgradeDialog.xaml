@@ -1,0 +1,124 @@
+<Window TextElement.Foreground="{DynamicResource Theme.Named.TextBrush}"
+        x:Class="FinestSteelCalculator.App.Wpf.Views.ConfigUpgradeDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Konfiguratsiooni uuendus" Width="980" Height="760" MinWidth="760" MinHeight="520"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
+        Background="{DynamicResource Theme.Background.F4F7FB}">
+    <!-- 2.7.16 konfiguratsiooni uuenduse dialoog (spetsifikatsioon ptk 4.4): muudatuste loend faili ja masina kaupa, mõjutabel
+         (ptk 6.2), masina kaupa lõikeaja profiil 2.7.16 / 2.7.15, üldise lõikeaja allika pakkumine. Konstruktor ei loe faile. -->
+    <Window.Resources>
+        <Style x:Key="Head" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.1570C8}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0,14,0,8"/>
+        </Style>
+        <Style x:Key="Cell" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,3,10,3"/>
+        </Style>
+        <Style x:Key="CellHead" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme.Foreground.64748B}"/>
+        </Style>
+    </Window.Resources>
+    <Border Background="{DynamicResource Theme.Background.FFFFFF}" BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}"
+            BorderThickness="1" CornerRadius="8" Margin="14">
+        <DockPanel Margin="18">
+            <StackPanel DockPanel.Dock="Top">
+                <TextBlock Text="Konfiguratsiooni uuendus" Foreground="{DynamicResource Theme.Foreground.1E293B}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <TextBlock Text="Seaded uuendati selle versiooni jaoks: lisati ainult puuduvad võtmed ja kirjed, sinu väärtused (tunnihinnad, kiirendused, käsitsemisajad, kalibreering) jäid alles. Vali iga masina lõikeaja profiil (profiilid tulid versioonis 2.7.16)."
+                           Foreground="{DynamicResource Theme.Foreground.475569}" FontSize="12" TextWrapping="Wrap"/>
+                <TextBlock x:Name="TxtBackup" Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            </StackPanel>
+
+            <Grid DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Button x:Name="BtnRestoreOld" Content="Taasta vana" Style="{StaticResource DangerButtonStyle}" MinWidth="110" Click="BtnRestoreOld_Click"
+                        ToolTip="Taastab seaded uuenduse-eelsest varukoopiast. Uuendust ei tehta käivitusel uuesti; Seadetes saab selle uuesti käivitada."/>
+                <TextBlock x:Name="TxtStatus" Grid.Column="1" VerticalAlignment="Center" Margin="12,0" FontSize="11.5" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Theme.Foreground.DC2626}"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Button x:Name="BtnSkip" Content="Jäta praegu vahele" Style="{StaticResource ToolButtonStyle}" MinWidth="140" Click="BtnSkip_Click" IsCancel="True"
+                            ToolTip="Midagi ei muudeta; küsitakse järgmisel käivitusel uuesti."/>
+                    <Button x:Name="BtnApply" Content="Rakenda" Style="{StaticResource PrimaryButtonStyle}" MinWidth="120" Margin="10,0,0,0" Click="BtnApply_Click"/>
+                </StackPanel>
+            </Grid>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="0,0,6,0">
+                    <TextBlock Text="LÕIKEAJA PROFIIL MASINA KAUPA" Style="{StaticResource Head}"/>
+                    <TextBlock Text="2.7.16 = masina enda programmeerimissüsteemi aeg (BySoft, TruTops Boost, TruTops V09). 2.7.15 = TruTops Calculate ühilduv: ajad täpselt nagu 2.7.15-s. Valikut saab hiljem muuta Seadetes."
+                               Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <Grid x:Name="ProfileGrid">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" MinWidth="160"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                    </Grid>
+
+                    <Border x:Name="CutTimeSourcePanel" Visibility="Collapsed" Background="{DynamicResource Theme.Background.FFF7ED}" BorderBrush="{DynamicResource Theme.BorderBrush.FED7AA}"
+                            BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Üldine lõikeaja allikas kirjutab masinate järjekorra üle – 2.7.16 mudelid ei rakendu" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Theme.Foreground.92400E}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TxtCutTimeSource" Foreground="{DynamicResource Theme.Foreground.92400E}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                            <CheckBox x:Name="ChkSetCutTimeSourceAuto" IsChecked="True" Content="Sea üldiseks allikaks Automaatne (masina järjekord)"
+                                      ToolTip="Muudetakse ainult „Rakenda” vajutusel."/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Mõõdetud suhted (integraatori laine 1 kontroll I8, lõppülevaatus 30.09.2026): programmi puhas lõikeaeg uus / 2.7.15,
+                         mediaan; Star 12 ja Fiiber Jüri BySofti valim, Disc ja Laser 1 Jüri TRUMPFi valim, Gaas ainult LST-korpus 2002–13.
+                         Sama tabel on MUUDATUSTE_LOGI 2.7.16 p 2. -->
+                    <TextBlock Text="MÕJU MONITORI AEGADELE (MÕÕDETUD)" Style="{StaticResource Head}"/>
+                    <Grid x:Name="ImpactTable">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" MinWidth="110" MaxWidth="200"/>
+                            <ColumnDefinition Width="Auto" MinWidth="130"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Masin" Style="{StaticResource CellHead}"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="Uus / 2.7.15 aeg" Style="{StaticResource CellHead}"/>
+                        <TextBlock Grid.Row="0" Grid.Column="2" Text="Märkus" Style="{StaticResource CellHead}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Star 12" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="0,56 (−44 %)" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="must teras O2 +24 %; paksuse järgi ≤ 3 mm 0,58; 3–6 mm 0,42; 6–10 mm 0,55; 10–16 mm 0,70; üle 16 mm 1,31 (Jüri valim n 168; korpus 2025–26 0,50)" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Fiiber" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="0,94 (−6 %)" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="detaili aeg ilma 52 s lehe konstandita (Jüri valim n 125; korpus 2025–26 0,87); masinaaeg koos lehega ≈ 1,18 (ei lähe Monitori)" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Disc" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="0,79 (−21 %)" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="3" Grid.Column="2" Text="paksuse järgi ≤ 3 mm 0,80; 3–6 mm 0,76; 6–10 mm 0,63 (Jüri valim n 250)" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Laser 1, koos ltt_lst.json-iga" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="1,04 (+4 %)" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="4" Grid.Column="2" Text="eeldab kohalikku LST-tabelit (ltt_lst.json); paksuse järgi ≤ 3 mm 0,81; 3–6 mm 0,72; 6–10 mm 1,00; 10–16 mm 1,42; üle 16 mm 1,08 (Jüri valim n 331)" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="Laser 1, ilma ltt_lst.json-ita" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="0,82 (−18 %)" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="5" Grid.Column="2" Text="madal kindlus: rpt TC44 kohatäide, kõik read „LTT kontrollimata” (viga TruTopsi suhtes 25,7 %)" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="Gaas" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="6" Grid.Column="1" Text="1,01 (+1 %)" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="6" Grid.Column="2" Text="madal kindlus (ajalooline valim 2002–2013, rpt TC16 5 kW)" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="7" Grid.Column="0" Text="Profiil 2.7.15" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="7" Grid.Column="1" Text="1,00" Style="{StaticResource Cell}"/>
+                        <TextBlock Grid.Row="7" Grid.Column="2" Text="ajad täpselt nagu 2.7.15-s" Style="{StaticResource Cell}"/>
+                    </Grid>
+                    <TextBlock Text="Monitor arvutab hinna aegadest, seega muutub Monitori hind samas suhtes. Arvud on mõõdetud Jüri valimil ja LST/BySofti korpusel (30.09.2026); täpsemalt LOE_MIND ja MUUDATUSTE_LOGI."
+                               Foreground="{DynamicResource Theme.Foreground.64748B}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+
+                    <TextBlock Text="MUUDATUSED FAILI JA MASINA KAUPA" Style="{StaticResource Head}"/>
+                    <TextBlock x:Name="TxtWarnings" Foreground="{DynamicResource Theme.Foreground.B45309}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="Collapsed"/>
+                    <Border BorderBrush="{DynamicResource Theme.BorderBrush.E2E8F0}" BorderThickness="1" CornerRadius="5" MinHeight="120" MaxHeight="320">
+                        <TreeView x:Name="ChangeTree" BorderThickness="0" Background="{DynamicResource Theme.Background.FFFFFF}"/>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

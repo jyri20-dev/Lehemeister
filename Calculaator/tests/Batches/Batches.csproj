@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <RootNamespace>BatchesTests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 2.7.31 partiid (mitu paksust ja masinat ühes töös): Core reeglid ja nestingu XML-i koondeksport – ilma WPF-ita -->
+    <ProjectReference Include="../../src/Calculaator.Core/Calculaator.Core.csproj" />
+    <Compile Include="../../src/Calculaator.App/Services/NestingXmlExportService.cs" Link="Linked/NestingXmlExportService.cs" />
+    <Compile Include="../../src/Calculaator.App/Models/ProjectFile.cs" Link="Linked/ProjectFile.cs" />
+  </ItemGroup>
+</Project>

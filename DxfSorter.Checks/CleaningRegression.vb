@@ -78,6 +78,7 @@ Module CleaningRegression
             CheckWipeout(temp)
             CheckSheetDecor(temp)
             CheckLayerRules(temp)
+            CheckIges(temp)
             CheckTableAndOle(temp)
             CheckLeaderText(temp)
             LegacyDxf(temp)
@@ -314,13 +315,46 @@ Module CleaningRegression
     ' Paberiformaadi mõõdus ristkülik ilma kirjanurgata jääb alles (võib olla detail), samuti teljejoone tüüpi joon, mis ei läbi ava keset.
     ' 1.13.45: CAD-i vormistuskihid nime järgi (LayerRules). Inventor: Dimension (ISO) ja Hidden (ISO) välja, Visible (ISO) ja painde
     ' keskjoon alles; valik välja lülitatud = kõik alles. Kihinimede näited kaustast E:\Puhastamatta joonised.
+    ' 1.13.46: IGES (tollides) → DXF mm: ristkülik 4 sirgest, ring, peidetud sirge välja, 3D-pind (128) märkuses.
+    Private Sub CheckIges(folder As String)
+        Dim lines As New List(Of String) From {"Lehemeister IGES".PadRight(72) & "S      1",
+            "1H,,1H;,4Htest,8Htest.igs,4Htest,4Htest,32,38,6,308,15,4Htest,1.0,".PadRight(72) & "G      1",
+            "1,2HIN,1,0.1,15H20261221.120000,0.001,1000.0,4Hjyri,4HFINE,11,0;".PadRight(72) & "G      2"}
+        Dim items = {(110, "110,0.0,0.0,0.0,4.0,0.0,0.0;", "00000000"), (110, "110,4.0,0.0,0.0,4.0,2.0,0.0;", "00000000"),
+                     (110, "110,4.0,2.0,0.0,0.0,2.0,0.0;", "00000000"), (110, "110,0.0,2.0,0.0,0.0,0.0,0.0;", "00000000"),
+                     (100, "100,0.0,1.0,1.0,1.25,1.0,1.25,1.0;", "00000000"), (110, "110,0.5,0.5,0.0,1.5,0.5,0.0;", "01000000"),
+                     (128, "128,1,1,1,1,0,0,1,0,0,0.0,0.0,1.0,1.0,0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0,1.0,1.0,0.0,0.0,1.0,0.0,1.0;", "00000000")}
+        Dim directory As New List(Of String), parameters As New List(Of String)
+        For i = 0 To items.Length - 1
+            Dim chunks = Enumerable.Range(0, (items(i).Item2.Length + 63) \ 64).Select(Function(k) items(i).Item2.Substring(k * 64, Math.Min(64, items(i).Item2.Length - k * 64))).ToList()
+            Dim de = 2 * i + 1
+            directory.Add(String.Format("{0,8}{1,8}{2,8}{3,8}{4,8}{5,8}{6,8}{7,8}{8,8}D{9,7}", items(i).Item1, parameters.Count + 1, 0, 1, 0, 0, 0, 0, items(i).Item3, de))
+            directory.Add(String.Format("{0,8}{1,8}{2,8}{3,8}{4,8}{5,8}{6,8}{7,8}{8,8}D{9,7}", items(i).Item1, 0, 0, chunks.Count, 0, "", "", "", 0, de + 1))
+            For Each chunk In chunks
+                parameters.Add(chunk.PadRight(64) & de.ToString().PadLeft(8) & "P" & (parameters.Count + 1).ToString().PadLeft(7))
+            Next
+        Next
+        lines.AddRange(directory) : lines.AddRange(parameters)
+        Dim input = Path.Combine(folder, "plaat.igs")
+        File.WriteAllLines(input, lines)
+        Dim plan = DrawingCleaner.Analyze(input, New CleaningOptions())
+        If plan.KeptCount <> 5 OrElse Not plan.Warnings(0).StartsWith("IGES teisendati DXF-iks (tollid", StringComparison.Ordinal) OrElse Not plan.Warnings(0).Contains("128 × 1") OrElse
+            Not plan.Warnings(0).Contains("1 peidetud") Then Throw New Exception("IGES: alles " & plan.KeptCount & ", märkus: " & plan.Warnings(0))
+        Dim summary = ""
+        Dim document = IgesDrawing.ToDocument(File.ReadAllBytes(input), summary)
+        Dim circle = document.Entities.Circles.Single()
+        If Math.Abs(circle.Radius - 6.35) > 0.0001 OrElse Math.Abs(circle.Center.X - 25.4) > 0.0001 OrElse
+            Math.Abs(document.Entities.Lines.Max(Function(l) Math.Max(l.StartPoint.X, l.EndPoint.X)) - 101.6) > 0.0001 Then Throw New Exception("IGES: tollid ei läinud millimeetriteks.")
+    End Sub
+
     Private Sub CheckLayerRules(folder As String)
+        If LayerRules.RoleOf("Visible (ISO)") <> "lõige" OrElse LayerRules.RoleOf("Bend Centerline (ISO)") <> "paine" OrElse LayerRules.RoleOf("1 Kontur") <> "lõige" Then Throw New Exception("Kihireegel: lõike- või paindekihi roll on vale.")
         For Each item In {("Hidden (ISO)", "varjatud"), ("60 Måttsättning", "mõõdud"), ("AM_7", "keskjoon"), ("TITLEBLOCK", "vormistus"), ("EMT-PARTSLIST", "vormistus"),
                           ("MITOITUS", "mõõdud"), ("HATCH", "viirutus"), ("3 Centrum", "keskjoon"), ("Border (ISO)", "vormistus"), ("TXT", "tekst")}
             If LayerRules.RoleOf(item.Item1) <> item.Item2 Then Throw New Exception("Kihireegel: " & item.Item1 & " → " & If(LayerRules.RoleOf(item.Item1), "(puudub)") & ", oodati " & item.Item2)
         Next
         For Each kept In {"0", "Visible (ISO)", "Visible Narrow (ISO)", "Bend Centerline (ISO)", "CUSTOM", "CONTOUR", "LAYER_1", "1 Kontur", "AM_0", "WHITE", "Sketch Geometry (ISO)"}
-            If LayerRules.RoleOf(kept) IsNot Nothing Then Throw New Exception("Kihireegel eemaldaks lõikekihi " & kept & " (" & LayerRules.RoleOf(kept) & ").")
+            If LayerRules.Removes(kept) Then Throw New Exception("Kihireegel eemaldaks lõikekihi " & kept & " (" & LayerRules.RoleOf(kept) & ").")
         Next
         Dim input = Path.Combine(folder, "kihid.dxf")
         Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)

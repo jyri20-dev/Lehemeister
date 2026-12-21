@@ -156,7 +156,7 @@ Public Class DrawingCleanerForm
         Controls.Add(tabs)
         AppTheme.Apply(Me)
         ' Laserile vahelehel on oma lohistamine (LaserPrepPanel); mujal avab lohistatud DXF/DWG puhastamiseks.
-        FileDrop.Enable(Me, {".dxf", ".dwg"}, AddressOf OpenInputFiles, folders:=True, feedback:=AddressOf dropArea.Dragging)
+        FileDrop.Enable(Me, {".dxf", ".dwg", ".igs", ".iges"}, AddressOf OpenInputFiles, folders:=True, feedback:=AddressOf dropArea.Dragging)
         AddHandler selectFiles.Click, AddressOf SelectInputFiles
         AddHandler openFolderButton.Click, Sub()
                                                If destination.Text = "" OrElse Not Directory.Exists(destination.Text) Then Return
@@ -306,7 +306,8 @@ Public Class DrawingCleanerForm
     End Sub
 
     Private Sub SelectInputFiles(sender As Object, e As EventArgs)
-        Using dialog As New OpenFileDialog With {.Filter = MainForm.CadFilter, .Multiselect = True, .CheckFileExists = True}
+        ' 1.13.46: ka IGES (DxfSorter.IgesDrawing teisendab DXF-iks).
+        Using dialog As New OpenFileDialog With {.Filter = "DXF, DWG ja IGES (*.dxf;*.dwg;*.igs;*.iges)|*.dxf;*.dwg;*.igs;*.iges|" & MainForm.CadFilter & "|IGES (*.igs;*.iges)|*.igs;*.iges", .Multiselect = True, .CheckFileExists = True}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             OpenInputFiles(dialog.FileNames)
         End Using
@@ -317,7 +318,7 @@ Public Class DrawingCleanerForm
         If busy Then Return
         Try
             Dim chosen = names.SelectMany(Function(item) If(Directory.Exists(item),
-                Directory.EnumerateFiles(item).Where(Function(file) file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) OrElse file.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase)),
+                Directory.EnumerateFiles(item).Where(Function(file) file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) OrElse file.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) OrElse DxfSorter.IgesDrawing.IsIges(file)),
                 {item})).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
             If chosen.Count = 0 Then Return
             ' DWG loetakse puhastajas otse (DwgCleaningInput); DXF samuti otse.

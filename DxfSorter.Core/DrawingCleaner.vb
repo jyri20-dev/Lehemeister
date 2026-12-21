@@ -47,6 +47,10 @@ Public Class CleaningPlan
         End Get
     End Property
 
+    Friend Sub AddFirstWarning(note As String)
+        warningList.Insert(0, note)
+    End Sub
+
     Friend Function WithRuleLayers(layers As List(Of String), note As String) As CleaningPlan
         ruleLayerList = layers.AsReadOnly()
         warningList.Insert(0, note)
@@ -120,26 +124,35 @@ Public NotInheritable Class DrawingCleaner
     ''' välja jäetuna. Kui reeglid jätaksid joonisest midagi alles ei jääks, jääb esimene tulemus ja märkus.</summary>
     Public Shared Function Analyze(filename As String, options As CleaningOptions) As CleaningPlan
         If options Is Nothing Then Throw New ArgumentNullException(NameOf(options))
-        Dim plan = AnalyzeOnce(filename, options)
+        Dim plan = AnalyzeWithSource(filename, options)
         If Not options.RemoveRuleLayers Then Return plan
-        Dim matched = plan.Layers.Where(Function(layer) Not options.ExcludedLayers.Contains(layer) AndAlso LayerRules.RoleOf(layer) IsNot Nothing).ToList()
+        Dim matched = plan.Layers.Where(Function(layer) Not options.ExcludedLayers.Contains(layer) AndAlso LayerRules.Removes(layer)).ToList()
         If matched.Count = 0 Then Return plan
         Dim narrowed As New CleaningOptions With {.RemoveText = options.RemoveText, .RemoveDimensions = options.RemoveDimensions, .RemoveHatches = options.RemoveHatches,
             .RemoveDuplicates = options.RemoveDuplicates, .RemoveZeroLengthLines = options.RemoveZeroLengthLines, .Purge = options.Purge, .RemoveSheetDecor = options.RemoveSheetDecor,
             .ExcludedLayers = New HashSet(Of String)(options.ExcludedLayers.Concat(matched), StringComparer.OrdinalIgnoreCase),
             .ExcludedLinetypes = New HashSet(Of String)(options.ExcludedLinetypes, StringComparer.OrdinalIgnoreCase)}
         Dim described = String.Join(", ", matched.Select(Function(layer) layer & " (" & LayerRules.RoleOf(layer) & ")"))
-        Dim result = AnalyzeOnce(filename, narrowed)
+        Dim result = AnalyzeWithSource(filename, narrowed)
         If result.KeptCount = 0 Then
             Return plan.WithRuleLayers(New List(Of String), "Kihireeglid jätaksid joonisest alles 0 objekti, seega neid ei rakendatud (kihid " & described & ").")
         End If
         Return result.WithRuleLayers(matched, "Kihireeglite järgi eemaldati CAD-i vormistuskihid: " & described & ". Kihi saab kihiloendis tagasi võtta.")
     End Function
 
-    Private Shared Function AnalyzeOnce(filename As String, options As CleaningOptions) As CleaningPlan
+    ' 1.13.46: IGES (IgesDrawing) teisendatakse enne puhastust DXF-iks; teisenduse kokkuvõte on esimene hoiatus.
+    Private Shared Function AnalyzeWithSource(filename As String, options As CleaningOptions) As CleaningPlan
+        Dim igesNote As String = Nothing
+        Dim plan = AnalyzeOnce(filename, options, igesNote)
+        If igesNote IsNot Nothing Then plan.AddFirstWarning(igesNote)
+        Return plan
+    End Function
+
+    Private Shared Function AnalyzeOnce(filename As String, options As CleaningOptions, ByRef igesNote As String) As CleaningPlan
         filename = Path.GetFullPath(filename)
         Dim snapshot = Drawing.ReadInputBytes(filename)
         Dim sourceHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(snapshot))
+        If IgesDrawing.IsIges(filename) Then snapshot = IgesDrawing.ToDxfBytes(snapshot, igesNote)
         Dim dwg As DwgCleaningInput = Nothing
         If Path.GetExtension(filename).Equals(".dwg", StringComparison.OrdinalIgnoreCase) Then
             dwg = DwgCleaningInput.Read(snapshot, options)

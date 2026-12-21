@@ -10,7 +10,7 @@ Imports DxfSorter.Import
 ' Midagi ei salvestata sisendkausta; laserivalmis väljund läheb ajutisse kausta ja kustutatakse.
 ' Kasutus: --batch <kaust> <raport.jsonl> [max failide arv]. Raporti lõpus on kokkuvõtte rida ("kokkuvote").
 Module FileBatch
-    Private ReadOnly Extensions As String() = {".pdf", ".dxf", ".dwg"}
+    Private ReadOnly Extensions As String() = {".pdf", ".dxf", ".dwg", ".igs", ".iges"}
 
     Sub Run(folder As String, report As String, Optional limit As Integer = Integer.MaxValue)
         Dim inputs = Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories).
@@ -21,6 +21,9 @@ Module FileBatch
         Dim dir = Path.GetDirectoryName(Path.GetFullPath(report))
         If Not String.IsNullOrEmpty(dir) Then Directory.CreateDirectory(dir)
         Dim verdicts As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
+        ' 1.13.46: programmide kaupa (PDF-i Creator, CAD-i kihinimede vihje) ja kihid, millele kihireeglit ei ole (uute reeglite kandidaadid).
+        Dim programs As New Dictionary(Of String, Dictionary(Of String, Integer))(StringComparer.OrdinalIgnoreCase)
+        Dim unknownLayers As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
         Dim total = Stopwatch.StartNew()
         Try
             Using writer As New StreamWriter(report, False, New Text.UTF8Encoding(False))
@@ -41,13 +44,23 @@ Module FileBatch
                     row("ms") = watch.ElapsedMilliseconds
                     Dim verdict = CStr(row("tulemus"))
                     verdicts(verdict) = If(verdicts.ContainsKey(verdict), verdicts(verdict), 0) + 1
+                    Dim program = If(row.ContainsKey("programm") AndAlso CStr(row("programm")) <> "", CStr(row("programm")), "(tundmatu)")
+                    If Not programs.ContainsKey(program) Then programs(program) = New Dictionary(Of String, Integer)(StringComparer.Ordinal)
+                    programs(program)(verdict) = If(programs(program).ContainsKey(verdict), programs(program)(verdict), 0) + 1
+                    If row.ContainsKey("kihid_ilma_reeglita") Then
+                        For Each layer In CType(row("kihid_ilma_reeglita"), List(Of String))
+                            unknownLayers(layer) = If(unknownLayers.ContainsKey(layer), unknownLayers(layer), 0) + 1
+                        Next
+                    End If
                     writer.WriteLine(JsonSerializer.Serialize(row))
                     writer.Flush()
                     Console.WriteLine($"{verdict,-22} {watch.ElapsedMilliseconds,6} ms  {row("fail")}")
                 Next
                 Dim summary As New Dictionary(Of String, Object) From {
                     {"kokkuvote", True}, {"faile", inputs.Count}, {"sekundit", Math.Round(total.Elapsed.TotalSeconds, 1)},
-                    {"tulemused", verdicts}, {"versioon", GetType(FileBatch).Assembly.GetName().Version?.ToString()}}
+                    {"tulemused", verdicts}, {"programmid", programs},
+                    {"kihid_ilma_reeglita", unknownLayers.OrderByDescending(Function(k) k.Value).Take(80).ToDictionary(Function(k) k.Key, Function(k) k.Value)},
+                    {"versioon", GetType(FileBatch).Assembly.GetName().Version?.ToString()}}
                 writer.WriteLine(JsonSerializer.Serialize(summary))
             End Using
         Finally
@@ -58,12 +71,19 @@ Module FileBatch
         End Try
         Console.WriteLine("Kokku " & inputs.Count.ToString(CultureInfo.InvariantCulture) & " faili: " &
                           String.Join(", ", verdicts.OrderByDescending(Function(v) v.Value).Select(Function(v) v.Key & " " & v.Value.ToString(CultureInfo.InvariantCulture))))
+        For Each program In programs.OrderByDescending(Function(p) p.Value.Values.Sum())
+            Console.WriteLine("  " & program.Key & ": " & String.Join(", ", program.Value.OrderByDescending(Function(v) v.Value).Select(Function(v) v.Key & " " & v.Value.ToString(CultureInfo.InvariantCulture))))
+        Next
+        If unknownLayers.Count > 0 Then
+            Console.WriteLine("Kihid ilma reeglita (sagedamad): " & String.Join(", ", unknownLayers.OrderByDescending(Function(k) k.Value).Take(25).Select(Function(k) k.Key & " " & k.Value.ToString(CultureInfo.InvariantCulture))))
+        End If
     End Sub
 
     ' PDF: sama järjekord mis Painutuse "Ava joonis" (BendCheckForm.TryAutoFlatDrawing → TryProfileDrawing → import käsitsi).
     Private Sub ReadPdf(file As String, row As Dictionary(Of String, Object))
         row("liik") = "pdf"
         row("lehti") = PdfImporter.PageCount(file)
+        row("programm") = PdfImporter.CreatorOf(file)
         Dim text = ""
         Try
             text = PdfImporter.PlainText(file)
@@ -143,9 +163,14 @@ Module FileBatch
     ' DXF/DWG: Jooniste puhastaja vaikevalikutega + laserivalmis väljund; lisaks, kas see on lahtilaotus või paindemärkidega joonisleht.
     Private Sub ReadCad(file As String, row As Dictionary(Of String, Object), temp As String)
         row("liik") = Path.GetExtension(file).TrimStart("."c).ToLowerInvariant()
-        Dim plan = DxfSorter.DrawingCleaner.Analyze(file, New DxfSorter.CleaningOptions())
+        ' 1.13.46: nagu puhastaja aknad (kihireeglid sees).
+        Dim plan = DxfSorter.DrawingCleaner.Analyze(file, New DxfSorter.CleaningOptions With {.RemoveRuleLayers = True})
         row("objekte") = plan.OriginalCount
         row("alles") = plan.KeptCount
+        row("programm") = DxfSorter.LayerRules.ProgramHint(plan.Layers.Concat(plan.RuleLayers))
+        If plan.RuleLayers.Count > 0 Then row("reegli_kihid") = plan.RuleLayers.ToList()
+        Dim unknown = plan.Layers.Where(Function(l) l <> "0" AndAlso Not plan.RuleLayers.Contains(l) AndAlso DxfSorter.LayerRules.RoleOf(l) Is Nothing).ToList()
+        If unknown.Count > 0 Then row("kihid_ilma_reeglita") = unknown
         If plan.KeptCount = 0 Then
             row("tulemus") = "puhastus: kõik eemaldataks"
             Return
@@ -159,6 +184,10 @@ Module FileBatch
         row("moot_mm") = Math.Round(info.Width, 1).ToString(CultureInfo.InvariantCulture) & " x " & Math.Round(info.Height, 1).ToString(CultureInfo.InvariantCulture)
         row("laser_kokkuvote") = info.Text()
         Dim verdict = If(info.OpenEnds > 0, "laser: lahtised otsad", If(info.Unconverted > 0, "laser: teisendamata", "laser OK"))
+        If DxfSorter.IgesDrawing.IsIges(file) Then
+            row("tulemus") = verdict
+            Return
+        End If
         Try
             Dim sheet = DrawingSheetBends.Read(file)
             If sheet IsNot Nothing AndAlso sheet.Marks.Count > 0 Then

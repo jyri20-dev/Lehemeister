@@ -27,6 +27,16 @@ End Class
 Public Module PdfImporter
     Public Const PointsToMm As Double = 25.4 / 72
 
+    ''' <summary>1.13.46: programm, millega PDF tehti (PDF-i Creator, puudumisel Producer), nt "Autodesk Inventor Professional 2024". "" kui pole.</summary>
+    Public Function CreatorOf(path As String) As String
+        Using document = PdfDocument.Open(path)
+            Dim info = document.Information
+            Dim creator = If(info?.Creator, "").Trim()
+            If creator = "" Then creator = If(info?.Producer, "").Trim()
+            Return creator
+        End Using
+    End Function
+
     Public Function PageCount(path As String) As Integer
         Using document = PdfDocument.Open(path)
             Return document.NumberOfPages

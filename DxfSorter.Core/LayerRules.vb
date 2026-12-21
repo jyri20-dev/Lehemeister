@@ -15,11 +15,29 @@ Public NotInheritable Class LayerRules
     ''' <summary>Kihi roll reeglifaili järgi ("mõõdud", "vormistus" …); Nothing, kui kiht on lõikegeomeetria või tundmatu.</summary>
     Public Shared Function RoleOf(layer As String) As String
         Dim name = If(layer, "").Trim()
-        If name = "" OrElse name = "0" OrElse name.IndexOf("bend", StringComparison.OrdinalIgnoreCase) >= 0 Then Return Nothing
+        If name = "" OrElse name = "0" Then Return Nothing
+        If name.IndexOf("bend", StringComparison.OrdinalIgnoreCase) >= 0 Then Return "paine"
         For Each rule In Rules.Value
             If rule.Pattern.IsMatch(name) Then Return rule.Role
         Next
         Return Nothing
+    End Function
+
+    ''' <summary>1.13.46: True, kui puhastaja eemaldab kihi reeglite järgi (roll ei ole "lõige" ega "paine").</summary>
+    Public Shared Function Removes(layer As String) As Boolean
+        Dim role = RoleOf(layer)
+        Return role IsNot Nothing AndAlso role <> "lõige" AndAlso role <> "paine"
+    End Function
+
+    ''' <summary>1.13.46: CAD-programm kihinimede järgi (partiikontrolli aruandele): Inventor (… (ISO)/(ANSI)/(DIN)), AutoCAD Mechanical (AM_0…),
+    ''' SolidWorks (FORMAT koos DIMENSIONS-iga). "" kui ei tunne ära. Ainult vihje, puhastus ei sõltu sellest.</summary>
+    Public Shared Function ProgramHint(layers As IEnumerable(Of String)) As String
+        Dim names = layers.Select(Function(l) If(l, "").Trim()).ToList()
+        If names.Any(Function(n) Regex.IsMatch(n, "\((ISO|ANSI|DIN|JIS|GB|BSI)\)$", RegexOptions.IgnoreCase)) Then Return "Inventor"
+        If names.Any(Function(n) Regex.IsMatch(n, "^AM_\d+$", RegexOptions.IgnoreCase)) Then Return "AutoCAD Mechanical"
+        If names.Any(Function(n) n.Equals("FORMAT", StringComparison.OrdinalIgnoreCase)) AndAlso
+            names.Any(Function(n) n.Equals("DIMENSIONS", StringComparison.OrdinalIgnoreCase)) Then Return "SolidWorks"
+        Return ""
     End Function
 
     Private Shared Function Load() As List(Of (Pattern As Regex, Role As String, Program As String))

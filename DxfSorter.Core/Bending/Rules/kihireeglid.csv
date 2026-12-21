@@ -1,7 +1,8 @@
 # Puhastaja kihireeglid (1.13.45, kasutaja 21.12.2026: "puhastaja suudaks kõiksuguseid jooniseid puhastada").
 # Kihid, mis eri CAD-programmides on alati vormistus, mitte lõikegeomeetria. Muster on regulaaravaldis kogu kihinimele
 # (suur- ja väiketäht ei loe). Nime ees võib olla number ("60 Måttsättning"), lõpus standard sulgudes ("Hidden (ISO)").
-# Kiht "0" ei sobi kunagi. Painde keskjoon (Bend Centerline) jääb alles. Uus variant = uus rida.
+# Kiht "0" ei sobi kunagi. Painde keskjoon (nimes bend) on roll paine ja jääb alles. Uus variant = uus rida.
+# Roll lõige või paine = teadaolev lõikegeomeetria kiht: jääb alles ja partiikontroll ei loetle seda tundmatute kihtide all (1.13.46).
 # Leitud kaustast E:\Puhastamatta joonised (40 joonist, 21.12.2026): Inventor (… (ISO)), SolidWorksi DWG (DIMENSIONS, HATCH, FORMAT),
 # AutoCAD Mechanical (AM_7 kesktelg), Soome (MITOITUS), Rootsi (Måttsättning, Centrum), muud (TITLEBLOCK, ANNOTATIONS, DASHDOT, DASHED).
 muster;roll;programm
@@ -14,3 +15,4 @@ hidden|hidden narrow|dashed|piilo|piiloviiva|dold|verdeckt;varjatud;üldine
 center|centre|centerline|centerlines|center ?mark|centrum|keskjoon|mittellinie|keskilinja|keskiviiva|dashdot;keskjoon;üldine
 break ?line|detail ?boundary|section ?line|cutting ?plane|viewport|vport;vaate märge;Inventor
 am_7;keskjoon;AutoCAD Mechanical
+visible|visible narrow|sketch geometry|contour|kontur|kontuur|am_0|cut|loige|lõige|white;lõige;üldine

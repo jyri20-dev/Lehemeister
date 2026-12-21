@@ -116,7 +116,7 @@ Friend Module NasShare
         Return If(TryCast(reply("suggestions"), JsonArray), New JsonArray()).Select(Function(item) ReadMessage(item)).ToList()
     End Function
 
-    ''' <summary>Lugemata saabunud sõnumite arv ja viimase pealkiri (märgutuli). Ei viska erindit: kui NAS ei vasta, Count = -1 (märgutuli jääb nagu oli).</summary>
+    ''' <summary>Lugemata saabunud sõnumite arv ja viimase pealkiri (märgutuli). Ei viska erindit: kui NAS ei vasta, Count = -1 ja Latest = põhjus.</summary>
     Friend Async Function ShareUnreadAsync() As Task(Of (Count As Integer, Latest As String))
         Try
             Dim reply = Await NasAccount.SendAsync("share_unread")
@@ -124,7 +124,7 @@ Friend Module NasShare
             Dim text = If(latest Is Nothing, "", JsonText(latest, "title") & " · " & JsonText(latest, "from"))
             Return (JsonNumber(reply, "unread"), text)
         Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-            Return (-1, "")
+            Return (-1, ex.Message)
         End Try
     End Function
 
@@ -153,6 +153,11 @@ Friend Module NasShare
             result.Add(target)
         Next
         Return result
+    End Function
+
+    ''' <summary>1.13.57: sõnum kaob minu postkastist (teisel jääb); kui mõlemad kustutasid, kustutab NAS selle koos joonistega.</summary>
+    Friend Async Function ShareDeleteAsync(id As String) As Task
+        Await NasAccount.SendAsync("share_delete", New JsonObject From {{"id", id}}, post:=True)
     End Function
 
     Friend Async Function ShareMarkDoneAsync(id As String, note As String) As Task

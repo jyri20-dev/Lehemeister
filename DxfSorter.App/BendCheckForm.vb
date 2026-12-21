@@ -270,8 +270,13 @@ Partial Friend Class BendCheckForm
         bendSetupRows.Add(Row("Materjal:", materialBox))
         setupCard.Controls.AddRange(bendSetupRows.ToArray())
         setupCard.Controls.Add(Row("Paksus (mm):", thicknessBox))
-        Dim toolRows = {Row("Matriits:", dieBox), Row("Tempel:", punchBox),
-            Row("Sise-R · P1 (mm)", radiusField), Row("Välis-R · P1 (mm)", outerRadiusValue)}
+        ' 1.13.57 (kasutaja 21.12.2026: vasaku veeru alumised nupud ei jäänud näha): sise- ja välisraadius ühel real, veerg on ühe rea võrra madalam.
+        radiusField.Width = 90
+        Dim radiusPair As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Margin = Padding.Empty}
+        radiusPair.Controls.Add(radiusField)
+        radiusPair.Controls.Add(New Label With {.Text = "välis-R", .AutoSize = True, .Tag = "muted", .Margin = New Padding(10, 6, 0, 0)})
+        radiusPair.Controls.Add(outerRadiusValue)
+        Dim toolRows = {Row("Matriits:", dieBox), Row("Tempel:", punchBox), Row("Sise-R · P1 (mm)", radiusPair)}
         bendSetupRows.AddRange(toolRows)
         setupCard.Controls.AddRange(toolRows)
         setupCard.Controls.Add(radiusNote)

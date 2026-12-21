@@ -1250,3 +1250,21 @@ Klõpsa teine punkt (paremklõps kustutab mõõdud).;Click the second point (rig
 Mõõtmine: klõpsa esimene punkt (tipp, serv, paindejoon või selle keskkoht).;Measuring: click the first point (corner, edge, bend line or its midpoint).;Измерение: щёлкните первую точку (вершина, край, линия гиба или её середина).;
 Klõpsa uus punkt või paremklõps kustutab mõõdud.;Click a new point, or right-click to clear the measurements.;Щёлкните новую точку или правым щелчком удалите размеры.;
 Mõõda lahtilaotusel;Measure on the flat pattern;Измерить на развёртке;
+# 1.13.57: postkasti nupp, teade, kustutamine.
+✉ Postkast;✉ Inbox;✉ Входящие;
+Jagatud painutuste postkast;Inbox of shared bends;Входящие общих гибок;
+Jagatud painutused (Painutus → Edasta…);Shared bends (Bending → Forward…);Общие гибки (Гибка → Переслать…);
+Postkast: NAS ei vastanud –;Inbox: NAS did not respond –;Входящие: NAS не ответил –;algus
+Kui NAS-i pakett on vanem kui 1.13.54, paigalda uus pakett (Build-Nas).;If the NAS package is older than 1.13.54, install the new package (Build-Nas).;Если пакет NAS старше 1.13.54, установите новый пакет (Build-Nas).;
+✉ Uus jagatud painutus;✉ New shared bend;✉ Новая общая гибка;
+Ava postkast;Open inbox;Открыть входящие;
+Hiljem;Later;Позже;
+Saadetud:;Sent:;Отправлено:;algus
+Saaja näeb seda päises nupul;The recipient sees it in the header on the button;Получатель увидит это в заголовке на кнопке;algus
+Kustutan sõnumi;Delete the message;Удалить сообщение;algus
+Teise inimese postkastis jääb see alles.;It stays in the other person's inbox.;У другого человека оно останется.;
+Ei saanud kustutada:;Could not delete:;Не удалось удалить:;algus
+Valitud sõnumi painutus:;Bend of the selected message:;Гибка выбранного сообщения:;algus
+⟳ Uuenda;⟳ Refresh;⟳ Обновить;
+Kontrolli postkasti kohe;Check the inbox now;Проверить входящие сейчас;
+Kontrolli postkasti kohe (muidu iga 5 sekundi järel);Check the inbox now (otherwise every 5 seconds);Проверить входящие сейчас (иначе каждые 5 секунд);

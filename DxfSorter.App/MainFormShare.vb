@@ -3,54 +3,112 @@ Imports System.Net.Http
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
 
-' 1.13.54 (kasutaja 21.12.2026): jagatud painutuste teavitus põhiaknas. Nime nupul "· ✉ n" ja selle ees vilkuv tuli, kui on
-' lugemata painutusi; NAS-ilt küsitakse iga minuti järel. Tulel või menüüs "Postkast…" klõps avab postkasti.
+' 1.13.54 (kasutaja 21.12.2026): jagatud painutuste teavitus põhiaknas.
+' 1.13.57 (kasutaja 21.12.2026: "saatsin sõnumi, mis ei ilmu kuskile; kuskil peaks märku andma"): päises alati nähtav nupp
+' "✉ Postkast" (uute sõnumite korral "✉ n uut", oranž ja vilgub), uue sõnumi saabudes hüpikaken paremas allnurgas ja heli.
+' NAS-ilt küsitakse iga 15 s järel ja kohe, kui aken saab fookuse (kasutaja: "tuleb kohale, aga väga aeglaselt"); kui NAS ei vasta või ei tunne postkasti (vana api.php), on nupul "✉ !" ja põhjus vihjes ja logis.
 Partial Public Class MainForm
-    Private ReadOnly shareLight As New Label With {.Text = "●", .AutoSize = True, .Visible = False, .Cursor = Cursors.Hand,
-        .Font = New Font("Segoe UI", 14.0F, FontStyle.Bold), .ForeColor = Color.FromArgb(230, 150, 0), .Margin = New Padding(0, 6, 4, 0),
-        .AccessibleName = "Uued jagatud painutused"}
+    Private ReadOnly mailButton As New Button With {.Text = "✉ Postkast", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
+        .AccessibleName = "Jagatud painutuste postkast"}
+    Private ReadOnly mailRefreshButton As New Button With {.Text = "⟳ Uuenda", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
+        .Margin = New Padding(0, 0, 10, 0), .AccessibleName = "Kontrolli postkasti kohe"}
     Private shareUnread As Integer
     Private shareLatest As String = ""
+    Private shareProblem As String = ""
     Private sharePoll As Timer
     Private shareBlink As Timer
     Private shareBlinkOn As Boolean
+    Private sharePopup As Form
+    Private shareChecked As Long
+    Private shareChecking As Boolean
 
     Private Sub StartSharePolling()
+        mailButton.Visible = NasAccount.Required
+        mailRefreshButton.Visible = NasAccount.Required
         If sharePoll IsNot Nothing Then
             Dim check = CheckSharesAsync()
             Return
         End If
-        AddHandler shareLight.Click, Async Sub() Await ShowShareInboxAsync(False)
-        sharePoll = New Timer With {.Interval = 60 * 1000}
+        AddHandler mailButton.Click, Async Sub() Await ShowShareInboxAsync(False)
+        AddHandler mailRefreshButton.Click, Async Sub()
+                                                mailRefreshButton.Enabled = False
+                                                Try
+                                                    Await CheckSharesAsync()
+                                                Finally
+                                                    mailRefreshButton.Enabled = True
+                                                End Try
+                                            End Sub
+        tips.SetTipText(mailRefreshButton, "Kontrolli postkasti kohe (muidu iga 5 sekundi järel)")
+        ' Suurem ümbriku märk (kasutaja: "postkasti märk võiks suurem olla").
+        mailButton.Font = New Font(mailButton.Font.FontFamily, mailButton.Font.Size * 1.35F, FontStyle.Bold)
+        AddHandler Activated, Async Sub()
+                                  If sharePoll IsNot Nothing AndAlso Environment.TickCount64 - shareChecked > 2000 Then Await CheckSharesAsync()
+                              End Sub
+        ' 1.13.58 (kasutaja: "võiks kohe hakata vilkuma, kui uus kiri tuleb"): iga 5 s järel (lühike päring, ainult lugemata arv).
+        sharePoll = New Timer With {.Interval = 5 * 1000}
         AddHandler sharePoll.Tick, Async Sub() Await CheckSharesAsync()
         shareBlink = New Timer With {.Interval = 600}
         AddHandler shareBlink.Tick,
             Sub()
                 shareBlinkOn = Not shareBlinkOn
-                shareLight.ForeColor = If(shareBlinkOn, Color.FromArgb(230, 150, 0), Color.FromArgb(255, 214, 120))
+                mailButton.BackColor = If(shareBlinkOn, Color.FromArgb(240, 150, 20), Color.FromArgb(255, 205, 110))
             End Sub
         sharePoll.Start()
         Dim first = CheckSharesAsync()
     End Sub
 
     Private Async Function CheckSharesAsync() As Task
-        If Not NasAccount.Required OrElse IsDisposed Then Return
-        Dim state = Await NasShare.ShareUnreadAsync()
-        Dim count = state.Count
-        If count < 0 OrElse IsDisposed Then Return
-        Dim arrived = count > shareUnread
-        Dim changed = count <> shareUnread OrElse state.Latest <> shareLatest
-        shareUnread = count
+        If Not NasAccount.Required OrElse IsDisposed OrElse shareChecking Then Return
+        shareChecking = True
+        shareChecked = Environment.TickCount64
+        Dim state As (Count As Integer, Latest As String)
+        Try
+            state = Await NasShare.ShareUnreadAsync()
+        Finally
+            shareChecking = False
+        End Try
+        If IsDisposed Then Return
+        If state.Count < 0 Then
+            ' Viga logisse üks kord (mitte iga 30 s järel).
+            If shareProblem <> state.Latest Then Diagnostics.EventInfo("Postkast", "NAS-i postkasti ei saanud lugeda: " & state.Latest)
+            shareProblem = state.Latest
+            ShowShareState()
+            Return
+        End If
+        If shareProblem <> "" Then Diagnostics.EventInfo("Postkast", "NAS-i postkast vastab jälle.")
+        shareProblem = ""
+        Dim arrived = state.Count > shareUnread
+        shareUnread = state.Count
         shareLatest = state.Latest
-        If changed Then ShowShareState()
-        If arrived Then Diagnostics.EventInfo("Jagatud painutus saabus", count.ToString() & " lugemata")
+        ShowShareState()
+        If arrived Then
+            Diagnostics.EventInfo("Jagatud painutus saabus", shareUnread.ToString() & " lugemata · " & shareLatest)
+            ShowSharePopup()
+        End If
     End Function
 
     Private Sub ShowShareState()
-        shareLight.Visible = shareUnread > 0
-        tips.SetTipText(shareLight, shareUnread.ToString() & If(shareUnread = 1, " uus jagatud painutus", " uut jagatud painutust") &
-            If(shareLatest = "", "", Environment.NewLine & shareLatest) & Environment.NewLine & "Klõpsa, et avada postkast")
-        If shareUnread > 0 Then shareBlink?.Start() Else shareBlink?.Stop()
+        mailButton.Visible = NasAccount.Required
+        mailRefreshButton.Visible = NasAccount.Required
+        If shareProblem <> "" Then
+            mailButton.Text = "✉ !"
+            tips.SetTipText(mailButton, "Postkast: NAS ei vastanud – " & shareProblem & Environment.NewLine & "Kui NAS-i pakett on vanem kui 1.13.54, paigalda uus pakett (Build-Nas).")
+        ElseIf shareUnread > 0 Then
+            mailButton.Text = "✉ " & shareUnread.ToString() & " uut"
+            tips.SetTipText(mailButton, shareUnread.ToString() & If(shareUnread = 1, " uus jagatud painutus", " uut jagatud painutust") &
+                If(shareLatest = "", "", Environment.NewLine & shareLatest) & Environment.NewLine & "Klõpsa, et avada postkast")
+        Else
+            mailButton.Text = "✉ Postkast"
+            tips.SetTipText(mailButton, "Jagatud painutused (Painutus → Edasta…)")
+        End If
+        If shareUnread > 0 AndAlso shareProblem = "" Then
+            mailButton.ForeColor = Color.Black
+            shareBlink?.Start()
+        Else
+            shareBlink?.Stop()
+            mailButton.UseVisualStyleBackColor = True
+            AppTheme.Highlight(mailButton, False)
+        End If
         ApplyAccess()
     End Sub
 
@@ -58,8 +116,53 @@ Partial Public Class MainForm
         Return If(shareUnread > 0, " · ✉ " & shareUnread.ToString(), "")
     End Function
 
+    ''' <summary>Hüpikaken paremas allnurgas (ei võta fookust); kaob 20 s pärast või klõpsuga.</summary>
+    Private Sub ShowSharePopup()
+        Try
+            Media.SystemSounds.Asterisk.Play()
+            sharePopup?.Close()
+            Dim popup As New Form With {.FormBorderStyle = FormBorderStyle.FixedToolWindow, .ShowInTaskbar = False, .TopMost = True,
+                .StartPosition = FormStartPosition.Manual, .Text = "Lehemeister", .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                .MinimizeBox = False, .MaximizeBox = False}
+            AppTheme.Initialize(popup)
+            Dim layout As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .AutoSize = True, .WrapContents = False, .Padding = New Padding(14, 10, 14, 10)}
+            layout.Controls.Add(New Label With {.Text = "✉ Uus jagatud painutus", .AutoSize = True, .Font = New Font(popup.Font, FontStyle.Bold)})
+            layout.Controls.Add(New Label With {.Text = If(shareLatest = "", shareUnread.ToString() & " lugemata", shareLatest), .AutoSize = True, .MaximumSize = New Size(360, 0), .Margin = New Padding(3, 6, 3, 8)})
+            Dim openButton As New Button With {.Text = "Ava postkast", .AutoSize = True, .Tag = "primary"}
+            Dim laterButton As New Button With {.Text = "Hiljem", .AutoSize = True}
+            Dim actions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
+            actions.Controls.Add(openButton) : actions.Controls.Add(laterButton)
+            layout.Controls.Add(actions)
+            popup.Controls.Add(layout)
+            AppTheme.Apply(popup, showStatus:=False)
+            AddHandler laterButton.Click, Sub() popup.Close()
+            AddHandler openButton.Click, Async Sub()
+                                             popup.Close()
+                                             Activate()
+                                             Await ShowShareInboxAsync(False)
+                                         End Sub
+            Dim closer As New Timer With {.Interval = 20000}
+            AddHandler closer.Tick, Sub()
+                                        closer.Stop()
+                                        If Not popup.IsDisposed Then popup.Close()
+                                    End Sub
+            AddHandler popup.FormClosed, Sub()
+                                             closer.Dispose()
+                                             If sharePopup Is popup Then sharePopup = Nothing
+                                         End Sub
+            sharePopup = popup
+            popup.Show(Me)
+            Dim area = Screen.FromControl(Me).WorkingArea
+            popup.Location = New Point(area.Right - popup.Width - 16, area.Bottom - popup.Height - 16)
+            closer.Start()
+        Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ObjectDisposedException
+            Diagnostics.EventInfo("Postkast", "Teadet ei saanud näidata: " & ex.Message)
+        End Try
+    End Sub
+
     ''' <summary>Postkast (suggestions = False) või administraatori parandusettepanekud.</summary>
     Private Async Function ShowShareInboxAsync(suggestions As Boolean) As Task
+        sharePopup?.Close()
         Dim chosen As NasShare.ShareMessage
         Using window As New ShareInboxForm(suggestions)
             window.ShowDialog(Me)

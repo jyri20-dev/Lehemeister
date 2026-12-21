@@ -132,6 +132,9 @@ Friend NotInheritable Class ShareInboxForm
     Private ReadOnly replyButton As New Button With {.Text = "Vasta…", .AutoSize = True, .Enabled = False}
     Private ReadOnly doneButton As New Button With {.Text = "Märgi tehtuks…", .AutoSize = True, .Enabled = False}
     Private ReadOnly refreshButton As New Button With {.Text = "Uuenda", .AutoSize = True}
+    Private ReadOnly deleteButton As New Button With {.Text = "Kustuta", .AutoSize = True, .Tag = "danger", .Enabled = False}
+    ' Valitud sõnumid koos Painutuse seadistusega (share_get), et näidata, milline painutus kaasas on.
+    Private ReadOnly fullMessages As New Dictionary(Of String, NasShare.ShareMessage)
     Private ReadOnly suggestionsOnly As Boolean
     ''' <summary>Pärast sulgemist: sõnum, mille kasutaja valis "Ava Painutuses" (MainForm avab selle); muidu Nothing.</summary>
     Public Property OpenRequest As NasShare.ShareMessage
@@ -146,7 +149,7 @@ Friend NotInheritable Class ShareInboxForm
         StartPosition = FormStartPosition.CenterParent
         Dim bar As New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .Padding = New Padding(12, 10, 12, 6), .WrapContents = True}
         bar.Controls.AddRange(New Control() {openButton, replyButton, refreshButton})
-        If suggestions Then bar.Controls.Add(doneButton)
+        If suggestions Then bar.Controls.Add(doneButton) Else bar.Controls.Add(deleteButton)
         bar.Controls.Add(statusLabel)
         grid.Columns.Add("Aeg", "Aeg") : grid.Columns("Aeg").FillWeight = 55
         grid.Columns.Add("Kellelt", "Kellelt") : grid.Columns("Kellelt").FillWeight = 55
@@ -169,6 +172,7 @@ Friend NotInheritable Class ShareInboxForm
         AddHandler openButton.Click, Sub() OpenSelected()
         AddHandler replyButton.Click, Async Sub() Await ReplySelectedAsync()
         AddHandler doneButton.Click, Async Sub() Await MarkDoneAsync()
+        AddHandler deleteButton.Click, Async Sub() Await DeleteSelectedAsync()
         AppTheme.Apply(Me, showStatus:=False)
     End Sub
 
@@ -214,6 +218,7 @@ Friend NotInheritable Class ShareInboxForm
         openButton.Enabled = message IsNot Nothing
         replyButton.Enabled = message IsNot Nothing
         doneButton.Enabled = message IsNot Nothing AndAlso Not message.Done
+        deleteButton.Enabled = message IsNot Nothing
         If message Is Nothing Then
             conversation.Clear()
             Return
@@ -231,18 +236,69 @@ Friend NotInheritable Class ShareInboxForm
             lines.Add("")
         Next
         conversation.Text = String.Join(Environment.NewLine, lines)
-        ' Avamisel märgitakse loetuks (share_get).
-        If Not message.Mine AndAlso Not message.IsRead AndAlso Not suggestionsOnly Then
+        ' Valitud sõnumi painutus (share_get; saajal märgib ühtlasi loetuks).
+        Dim full As NasShare.ShareMessage = Nothing
+        If Not fullMessages.TryGetValue(message.Id, full) Then
             Try
-                Await NasShare.ShareGetAsync(message.Id)
-                message.IsRead = True
-                If grid.CurrentRow IsNot Nothing Then
-                    grid.CurrentRow.DefaultCellStyle.Font = grid.Font
-                    grid.CurrentRow.Cells("Olek").Value = StateText(message)
+                full = Await NasShare.ShareGetAsync(message.Id)
+                fullMessages(message.Id) = full
+                If Not message.Mine AndAlso Not message.IsRead AndAlso Not suggestionsOnly Then
+                    message.IsRead = True
+                    Dim row = messages.IndexOf(message)
+                    If row >= 0 AndAlso row < grid.Rows.Count Then
+                        grid.Rows(row).DefaultCellStyle.Font = grid.Font
+                        grid.Rows(row).Cells("Olek").Value = StateText(message)
+                    End If
                 End If
             Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
             End Try
         End If
+        If full IsNot Nothing AndAlso CurrentMessage() Is message Then
+            Dim summary = JobSummary(full)
+            If summary <> "" Then conversation.Text &= "Valitud sõnumi painutus: " & summary
+        End If
+    End Function
+
+    ''' <summary>Lühike kirjeldus sõnumiga kaasas olevast painutusest (pink, materjal, paksus, äärte mõõdud ja nurgad).</summary>
+    Private Shared Function JobSummary(message As NasShare.ShareMessage) As String
+        Dim parts As New List(Of String)
+        Dim job = message.Job
+        If job IsNot Nothing Then
+            For Each key In {"machine", "material"}
+                Dim value = job(key)
+                If value IsNot Nothing AndAlso value.GetValueKind() = System.Text.Json.JsonValueKind.String AndAlso value.GetValue(Of String)() <> "" Then parts.Add(value.GetValue(Of String)())
+            Next
+            Dim thickness = job("thickness")
+            If thickness IsNot Nothing AndAlso thickness.GetValueKind() = System.Text.Json.JsonValueKind.Number Then parts.Add(thickness.GetValue(Of Double)().ToString("0.##") & " mm")
+            Dim rows = TryCast(job("rows"), JsonArray)
+            If rows IsNot Nothing AndAlso rows.Count > 0 Then
+                Dim flanges As New List(Of String)
+                For i = 0 To rows.Count - 1
+                    Dim length = rows(i)?("length")
+                    Dim angle = rows(i)?("angle")
+                    Dim item = If(length Is Nothing, "?", length.ToString())
+                    If i < rows.Count - 1 AndAlso angle IsNot Nothing Then item &= " · " & angle.ToString() & "°"
+                    flanges.Add(item)
+                Next
+                parts.Add("äärid " & String.Join(" / ", flanges))
+            End If
+        End If
+        If message.Files.Count > 0 Then parts.Add("joonis " & String.Join(", ", message.Files.Select(Function(f) f.FileName)))
+        Return String.Join(" · ", parts)
+    End Function
+
+    Private Async Function DeleteSelectedAsync() As Task
+        Dim message = CurrentMessage()
+        If message Is Nothing Then Return
+        If UiMessage.Show(Me, "Kustutan sõnumi '" & message.Title & "' oma postkastist?" & Environment.NewLine &
+                          "Teise inimese postkastis jääb see alles.", "Kustuta", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+        Try
+            Await NasShare.ShareDeleteAsync(message.Id)
+            fullMessages.Remove(message.Id)
+            Await LoadMessagesAsync()
+        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
+            statusLabel.Text = "Ei saanud kustutada: " & ex.Message
+        End Try
     End Function
 
     ' Aken suletakse enne avamist: Painutuse küsimused (salvestamata detail) ei jää postkasti alla.

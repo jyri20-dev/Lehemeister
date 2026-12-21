@@ -336,7 +336,7 @@ Public Class MainForm
         ' NAS-i kasutaja (nimi, vahetamine, keel, administraatoril kasutajate nähtavus) Help-nupu kõrval.
         Dim rightButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
             .Margin = Padding.Empty, .Anchor = AnchorStyles.Right}
-        rightButtons.Controls.Add(shareLight)
+        rightButtons.Controls.Add(mailButton)
         rightButtons.Controls.Add(accountButton)
         rightButtons.Controls.Add(helpButton)
         headerBar.Controls.Add(rightButtons, 1, 0)
@@ -350,6 +350,8 @@ Public Class MainForm
                                                  SaveNaming()
                                              End Sub
         tips.SetTipText(namingBox, "Linnuke: salvestatud fail saab algse joonise nime. Ilma: nimele lisatakse paksus ja mõõdud (Painutus, Laserile) või _puhas / _laser (puhastaja).")
+        ' 1.13.58 (kasutaja 21.12.2026: postkasti märgi all ka "Uuenda"): kontrollib postkasti kohe.
+        options.Controls.Add(mailRefreshButton)
         options.Controls.Add(namingBox)
         ' 1.13.40 (kasutaja 21.12.2026): hele / tume vaade (sama mis olekuriba nupp; kehtib pärast taaskäivitust).
         Dim themeButton As New Button With {.Text = If(AppTheme.Dark, "☀ Hele", "☾ Tume"), .AutoSize = True, .Tag = "workspace-tab", .Margin = Padding.Empty,

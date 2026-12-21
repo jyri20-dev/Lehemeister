@@ -21,7 +21,7 @@
 //   POST api.php?a=error_report               (JSON: source, computer, version, task, context, file, message, details, log, time)
 //   admin: GET errors[&user=&q=&days=], GET error_get&id=, POST errors_delete (JSON: id või all)
 //   Jagatud painutused (21.12.2026): GET people, POST share_upload&id=&n=&name=&part=&last=, POST share_send (JSON),
-//   GET share_list, share_unread, share_get&id=, share_download&id=&n=; admin: GET suggestions, POST suggestion_done
+//   GET share_list, share_unread, share_get&id=, share_download&id=&n=, POST share_delete (JSON: id); admin: GET suggestions, POST suggestion_done
 //   Vigade logi (kasutaja soov 15.12.2026): Windowsi programm ja veeb saadavad vea kirjelduse (mitte joonist), admin näeb kasutaja kaupa.
 //
 // Windowsi programm NAS-is (kasutaja soov 19.12.2026: koht, kuhu administraator paneb Lehemeister.exe ja kust see alla laaditakse):
@@ -379,6 +379,13 @@ function share_visible(array $message, array $user): bool
 {
     $me = (string)($user['email'] ?? '');
     return same_email((string)($message['from']['email'] ?? ''), $me) || same_email((string)($message['to']['email'] ?? ''), $me);
+}
+
+/** 1.13.57: kasutaja kustutas sõnumi oma postkastist (teise osapoole postkastis jääb alles). */
+function share_hidden(array $message, array $user): bool
+{
+    foreach ($message['hidden'] ?? [] as $email) if (same_email((string)$email, (string)($user['email'] ?? ''))) return true;
+    return false;
 }
 
 function public_share(array $message, array $user): array
@@ -841,7 +848,7 @@ switch ($action) {
         $items = [];
         $unread = 0;
         foreach (share_messages(share_folder($data)) as $message) {
-            if (!share_visible($message, $user)) continue;
+            if (!share_visible($message, $user) || share_hidden($message, $user)) continue;
             $mine = same_email((string)($message['from']['email'] ?? ''), (string)$user['email']);
             if (!$mine && !($message['read'] ?? false)) $unread++;
             if (count($items) < 300) $items[] = public_share($message, $user);
@@ -853,7 +860,7 @@ switch ($action) {
         $unread = 0;
         $latest = null;
         foreach (share_messages(share_folder($data)) as $message) {
-            if (!same_email((string)($message['to']['email'] ?? ''), (string)$user['email']) || ($message['read'] ?? false)) continue;
+            if (!same_email((string)($message['to']['email'] ?? ''), (string)$user['email']) || ($message['read'] ?? false) || share_hidden($message, $user)) continue;
             $unread++;
             if ($latest === null) $latest = ['id' => $message['id'], 'title' => $message['title'] ?? '', 'from' => $message['from']['name'] ?? ''];
         }
@@ -873,6 +880,31 @@ switch ($action) {
         }
         $message['mine'] = same_email((string)($message['from']['email'] ?? ''), (string)$user['email']);
         reply(200, ['ok' => true, 'message' => $message]);
+
+    case 'share_delete':
+        // 1.13.57 (kasutaja 21.12.2026: "siin võiks saada kustutada"): sõnum kaob kasutaja postkastist. Kui mõlemad on kustutanud ja
+        // see ei ole pooleli parandusettepanek, kustutatakse sõnum koos joonistega NAS-ist.
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        $in = json_decode((string)file_get_contents('php://input'), true);
+        $id = share_id(is_array($in) ? ($in['id'] ?? '') : '');
+        $dir = share_folder($data) . '/' . $id;
+        $message = read_share($dir);
+        if ($message === null) fail(404, 'Sõnumit ei ole.');
+        if (!share_visible($message, $user)) fail(403, 'See sõnum ei ole sulle.');
+        if (!share_hidden($message, $user)) $message['hidden'][] = (string)$user['email'];
+        $everyone = true;
+        foreach ([(string)($message['from']['email'] ?? ''), (string)($message['to']['email'] ?? '')] as $party) {
+            if (!share_hidden($message, ['email' => $party])) $everyone = false;
+        }
+        if ($everyone && (!($message['suggestion'] ?? false) || ($message['done'] ?? false))) {
+            foreach (glob($dir . '/files/*') ?: [] as $file) @unlink($file);
+            @rmdir($dir . '/files');
+            foreach (glob($dir . '/*') ?: [] as $file) @unlink($file);
+            @rmdir($dir);
+            reply(200, ['ok' => true, 'removed' => true]);
+        }
+        write_json($dir . '/message.json', $message);
+        reply(200, ['ok' => true, 'removed' => false]);
 
     case 'share_download':
         $id = share_id($_GET['id'] ?? '');

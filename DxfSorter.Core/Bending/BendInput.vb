@@ -103,7 +103,7 @@ Namespace Bending
             Dim maxTons = PressBrakeMachine.ForceLimit(setup.Machine)
             Dim rules = BendRules.Active
             Dim maxLength = rules.EffectiveLengthLimit(setup.Machine)
-            Dim workshopBlocked = rules.Check(setup, result, bendLengthMm, checkGeneralLength:=False).Any(Function(f) f.Blocking)
+            Dim workshopBlocked = rules.Check(setup, result, bendLengthMm, checkGeneralLength:=False).Any(Function(f) f.Blocking) OrElse BendCalculator.DieRefusals(setup).Count > 0
             For i = 0 To result.BendCount - 1
                 Dim row As New BendProtocolRow With {.Number = i + 1, .Angle = result.Angles(i), .Up = result.Ups(i), .Deduction = result.Bends(i).Deduction,
                     .Source = BendCalculator.SourceText(result.Bends(i).Source), .Detail = If(result.Bends(i).Detail, ""), .TonsPerMetre = result.TonsPerMetre}

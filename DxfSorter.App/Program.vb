@@ -310,56 +310,53 @@ Public Class MainForm
         SetUpUnlabelledEditing()
         ' Kolm tööülesannet on akna päises (GitHubi ülesanne #5): nupud kõrvuti, aktiivne vaade on sinine ja selle
         ' selgitus on vaate enda päises. Nuppude kohta käiv "Ava: … Saad: …" on kohtspikris.
+        ' 1.13.51 (kasutaja 21.12.2026): päises vasakul logo, paremal kasutaja (nime menüüs ka keel) ja Help, nende all Originaalnimi
+        ' ning hele / tume vaade. Tööülesannete nupud on päise all omal real.
         Dim headerBar As New TableLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            .ColumnCount = 3, .RowCount = 1, .Padding = New Padding(22, 9, 18, 9), .Tag = "workspace-header"}
-        headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+            .ColumnCount = 2, .RowCount = 2, .Padding = New Padding(22, 9, 18, 6), .Tag = "workspace-header"}
         headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
-        headerBar.Controls.Add(AppTheme.WorkspaceBrand(), 0, 0)
-        Dim tasks As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .Margin = Padding.Empty, .Anchor = AnchorStyles.Left}
+        headerBar.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        headerBar.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        Dim brand = AppTheme.WorkspaceBrand()
+        headerBar.Controls.Add(brand, 0, 0)
+        headerBar.SetRowSpan(brand, 2)
+        ' Nupuriba ise on päise all täislaiuses (FlowLayoutPanel arvestab sisemist vahet; kitsas aknas murrab teise ritta).
+        Dim tasks As New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True,
+            .Padding = New Padding(22, 10, 18, 10), .Margin = Padding.Empty}
         Dim dxfButton As New Button With {.Text = "Eralda detailid", .AutoSize = True, .Tag = "workspace-tab"}
         tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(bendButton) : tasks.Controls.Add(calculatorButton)
-        headerBar.Controls.Add(tasks, 1, 0)
+        For Each taskButton As Control In tasks.Controls
+            taskButton.Margin = New Padding(0, 0, 10, 0)
+            taskButton.MinimumSize = New Size(150, 0)
+        Next
         Dim helpButton As New Button With {.Text = "Help", .AutoSize = True, .Tag = "workspace-tab",
             .Anchor = AnchorStyles.Right, .AccessibleName = "Help · kasutusabi ja tagasiside"}
         AddHandler helpButton.Click, Sub() OpenHelp()
-        ' NAS-i kasutaja (nimi, vahetamine, administraatoril kasutajate nähtavus) Help-nupu kõrval.
+        ' NAS-i kasutaja (nimi, vahetamine, keel, administraatoril kasutajate nähtavus) Help-nupu kõrval.
         Dim rightButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
             .Margin = Padding.Empty, .Anchor = AnchorStyles.Right}
-        ' 1.13.40 (kasutaja 21.12.2026): hele / tume vaade nime kõrval (sama mis olekuriba nupp; kehtib pärast taaskäivitust).
-        Dim themeButton As New Button With {.Text = If(AppTheme.Dark, "☀ Hele", "☾ Tume"), .AutoSize = True, .Tag = "workspace-tab",
-            .AccessibleName = If(AppTheme.Dark, "Vaheta heledale vaatele", "Vaheta tumedale vaatele")}
-        AddHandler themeButton.Click, Sub() AppTheme.ToggleTheme(Me)
-        tips.SetTipText(themeButton, "Vali hele või tume vaade (kehtib pärast taaskäivitamist)")
-        rightButtons.Controls.Add(themeButton)
-        ' 1.13.47 (kasutaja 21.12.2026): keele valik (eesti, inglise, vene). Kehtib pärast taaskäivitust nagu hele/tume vaade.
-        Dim languageBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 110, .Margin = New Padding(6, 6, 6, 0),
-            .AccessibleName = "Keel / Language / Язык"}
-        languageBox.Items.AddRange(DxfSorter.UiText.Names)
-        languageBox.SelectedIndex = Math.Max(0, Array.IndexOf(DxfSorter.UiText.Codes, DxfSorter.UiText.Language))
-        AddHandler languageBox.SelectedIndexChanged, Sub()
-                                                         Dim code = DxfSorter.UiText.Codes(Math.Max(0, languageBox.SelectedIndex))
-                                                         If code = DxfSorter.UiText.Language Then Return
-                                                         SaveLanguage(code)
-                                                         If UiMessage.Show(Me, "Keel vahetub pärast programmi taaskäivitust. Taaskäivitan kohe?" & Environment.NewLine &
-                                                                            "The language changes after a restart. Restart now?" & Environment.NewLine &
-                                                                            "Язык сменится после перезапуска. Перезапустить сейчас?", "Keel / Language / Язык",
-                                                                            MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then Application.Restart()
-                                                     End Sub
-        tips.SetTipText(languageBox, "Keel / Language / Язык")
-        rightButtons.Controls.Add(languageBox)
+        rightButtons.Controls.Add(accountButton)
+        rightButtons.Controls.Add(helpButton)
+        headerBar.Controls.Add(rightButtons, 1, 0)
+        Dim options As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
+            .Margin = New Padding(0, 4, 0, 0), .Anchor = AnchorStyles.Right}
         ' 1.13.42 (kasutaja 21.12.2026): linnuke "Originaalnimi" kehtib kõigile salvestustele (Painutus, puhastaja, Laserile).
         Dim namingBox As New CheckBox With {.Text = "Originaalnimi", .AutoSize = True, .Checked = OutputNaming.KeepOriginalName,
-            .ForeColor = Color.FromArgb(229, 239, 248), .Margin = New Padding(6, 8, 6, 0), .AccessibleName = "Jäta salvestatud failile algse joonise nimi"}
+            .ForeColor = Color.FromArgb(229, 239, 248), .Margin = New Padding(6, 8, 10, 0), .AccessibleName = "Jäta salvestatud failile algse joonise nimi"}
         AddHandler namingBox.CheckedChanged, Sub()
                                                  OutputNaming.KeepOriginalName = namingBox.Checked
                                                  SaveNaming()
                                              End Sub
         tips.SetTipText(namingBox, "Linnuke: salvestatud fail saab algse joonise nime. Ilma: nimele lisatakse paksus ja mõõdud (Painutus, Laserile) või _puhas / _laser (puhastaja).")
-        rightButtons.Controls.Add(namingBox)
-        rightButtons.Controls.Add(accountButton)
-        rightButtons.Controls.Add(helpButton)
-        headerBar.Controls.Add(rightButtons, 2, 0)
+        options.Controls.Add(namingBox)
+        ' 1.13.40 (kasutaja 21.12.2026): hele / tume vaade (sama mis olekuriba nupp; kehtib pärast taaskäivitust).
+        Dim themeButton As New Button With {.Text = If(AppTheme.Dark, "☀ Hele", "☾ Tume"), .AutoSize = True, .Tag = "workspace-tab", .Margin = Padding.Empty,
+            .AccessibleName = If(AppTheme.Dark, "Vaheta heledale vaatele", "Vaheta tumedale vaatele")}
+        AddHandler themeButton.Click, Sub() AppTheme.ToggleTheme(Me)
+        tips.SetTipText(themeButton, "Vali hele või tume vaade (kehtib pärast taaskäivitamist)")
+        options.Controls.Add(themeButton)
+        headerBar.Controls.Add(options, 1, 1)
         tips.SetTipText(helpButton, "Kasutusabi, autor ja tagasiside (F1)")
         tips.SetTipText(dxfButton, "Ava: DXF, DWG, PDF või pilt." & Environment.NewLine & "Saad: iga detaili eraldi DXF-ina paksuse kaustades.")
         tips.SetTipText(cleanerButton, "Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
@@ -383,6 +380,8 @@ Public Class MainForm
         updateBanner.Controls.Add(updateBannerButton, 2, 0)
         Controls.Add(viewHost)
         Controls.Add(updateBanner)
+        Controls.Add(AppTheme.Separator())
+        Controls.Add(tasks)
         Controls.Add(AppTheme.Separator())
         Controls.Add(headerBar)
         AppTheme.Apply(Me)

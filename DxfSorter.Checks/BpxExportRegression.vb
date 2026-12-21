@@ -123,6 +123,28 @@ Friend Module BpxExportRegression
                 .Die = data.Dies.First(Function(d) d.Name = "V10-30"), .Punch = data.Punches.First(Function(p) p.Name = "P02R-175")}
             Dim small = BpxExport.SettingsFor(PressBrakeMachine.Xpert150Name, smallSetup, "u")
             If small.LowerTool <> "V10-30°" OrElse small.Material <> "1.4401" OrElse small.Machine <> BpxExport.Xpert150Machine Then Throw New Exception("Xpert 150 nimed: V10-30°, 1.4401, pink.")
+            ' 1.13.51: pöördmatriits unibend_2 (Xpert 150 tööriistaandmed) on Painutuses valitav ja läheb programmi pingi nimega, ilma kraadimärgita.
+            Dim rotary = data.Dies.FirstOrDefault(Function(d) d.Name = "unibend_2")
+            If rotary Is Nothing OrElse Math.Abs(rotary.OpeningWidth - 13.5) > 0.001 OrElse Math.Abs(rotary.MaxLoad - 130) > 0.001 OrElse Math.Abs(rotary.MinBendAngle - 60) > 0.001 Then Throw New Exception("unibend_2: V13,5, 130 t/m, nurk ≥ 60°.")
+            If BendTools.LoadEmbedded().FindDie("unibend_2") Is Nothing Then Throw New Exception("unibend_2 kontuur peab olema simulatsiooni jaoks olemas.")
+            Dim rotaryProgram = BpxExport.SettingsFor(PressBrakeMachine.Xpert150Name, New BendSetup With {.Material = data.Materials.First(Function(m) m.Name = "DC01"), .Thickness = 3,
+                .Machine = PressBrakeMachine.Xpert150Name, .Die = rotary, .Punch = data.Punches.First(Function(p) p.Name = "P07R-175")}, "u")
+            If rotaryProgram.LowerTool <> "unibend_2" OrElse rotaryProgram.Notes.Any(Function(n) n.Contains("Matriits")) Then Throw New Exception("Xpert 150 programm: matriits unibend_2 ilma kraadimärgi ja asenduseta, sai " & rotaryProgram.LowerTool)
+            ' 1.13.52: kui ei saa painutada, on keeld koos põhjusega (paksus, pink, tööriista pikkus 940 mm, jõud, nurk).
+            Dim rotaryCheck = Function(machine As String, thick As Double, length As Double, angle As Double)
+                                  Dim s As New BendSetup With {.Material = data.Materials.First(Function(m) m.Name = "DC01"), .Thickness = thick, .Machine = machine,
+                                      .Die = rotary, .Punch = data.Punches.First(Function(p) p.Name = "P07R-175"), .Inventory = ToolInventory.BuiltIn}
+                                  Dim rotaryPart = BendCalculator.Calculate(New List(Of BendFlange) From {New BendFlange With {.Length = 60, .BendAngle = angle}, New BendFlange With {.Length = 80}}, DimensionMode.Outer, s)
+                                  Return BendCalculator.CheckMachine(rotaryPart, s, length)
+                              End Function
+            Dim fits = rotaryCheck(PressBrakeMachine.Xpert150Name, 3, 500, 90)
+            If Not fits.CanBend Then Throw New Exception("unibend_2 t3 500 mm Xpert 150-l peab saama: " & String.Join(" / ", fits.Problems))
+            Dim reasons As New Dictionary(Of String, BendCalculator.MachineVerdict) From {
+                {"paksus", rotaryCheck(PressBrakeMachine.Xpert150Name, 4, 500, 90)}, {"pink", rotaryCheck(PressBrakeMachine.Xpert320Name, 3, 500, 90)},
+                {"puudu", rotaryCheck(PressBrakeMachine.Xpert150Name, 3, 1200, 90)}, {"kuni", rotaryCheck(PressBrakeMachine.Xpert150Name, 3, 500, 135)}}
+            For Each pair In reasons
+                If pair.Value.CanBend OrElse Not pair.Value.Problems.Any(Function(p) p.Contains(pair.Key)) Then Throw New Exception("unibend_2 keeld '" & pair.Key & "' puudub: " & String.Join(" / ", pair.Value.Problems))
+            Next
             ' Pingi nimekirjas puuduv Painutuse nimi: sama V-avaga matriits (nurgaga nimi ainult sama nurgaga), tempel ilma S-ita.
             Dim mapped = BpxExport.SettingsFor(PressBrakeMachine.Xpert150Name, New BendSetup With {.Material = data.Materials.First(Function(m) m.Name = "S355MC"), .Thickness = 1.5,
                 .Die = data.Dies.First(Function(d) d.Name = "V10 Suur"), .Punch = data.Punches.First(Function(p) p.Name = "P05SR-175")}, "x")

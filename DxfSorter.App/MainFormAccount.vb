@@ -81,10 +81,16 @@ Partial Public Class MainForm
         Dim calc = NasAccount.Visible("calc")
         calculatorButton.Visible = calc
         cleanerView?.ShowTabs(laser, clean)
-        accountButton.Visible = NasAccount.Required
-        accountButton.Text = "👤 " & If(NasAccount.UserName = "", "Logi sisse", NasAccount.UserName) & If(NasAccount.Online, "", " (NAS ei vasta)") &
-            If(NasAccount.IsAdmin AndAlso NasAccount.Pending > 0, " · " & NasAccount.Pending.ToString() & " ootab", "")
-        tips.SetTipText(accountButton, If(NasAccount.StatusText <> "", NasAccount.StatusText, "NAS-i kasutaja" & If(NasAccount.IsAdmin, " (administraator)", "")))
+        ' 1.13.51: nupp on alati nähtav, sest selle menüüs on keel; ilma NAS-ita on nimi "Seaded".
+        accountButton.Visible = True
+        If NasAccount.Required Then
+            accountButton.Text = "👤 " & If(NasAccount.UserName = "", "Logi sisse", NasAccount.UserName) & If(NasAccount.Online, "", " (NAS ei vasta)") &
+                If(NasAccount.IsAdmin AndAlso NasAccount.Pending > 0, " · " & NasAccount.Pending.ToString() & " ootab", "")
+            tips.SetTipText(accountButton, If(NasAccount.StatusText <> "", NasAccount.StatusText, "NAS-i kasutaja" & If(NasAccount.IsAdmin, " (administraator)", "")) & Environment.NewLine & "Keel / Language / Язык")
+        Else
+            accountButton.Text = "⚙ Seaded"
+            tips.SetTipText(accountButton, "Keel / Language / Язык")
+        End If
         ' Praegune vaade peidetud: esimene lubatud.
         Dim showingExtractor = extractorView IsNot Nothing AndAlso extractorView.Visible
         Dim showingCleaner = cleanerView IsNot Nothing AndAlso cleanerView.Visible
@@ -104,54 +110,78 @@ Partial Public Class MainForm
     Private Sub ShowAccountMenu()
         accountMenu?.Dispose()
         accountMenu = New ContextMenuStrip()
-        Dim who = accountMenu.Items.Add(If(NasAccount.UserName = "", "Pole sisse logitud", NasAccount.UserName & If(NasAccount.IsAdmin, " · administraator", "")))
-        who.Enabled = False
-        If Not NasAccount.Online Then accountMenu.Items.Add("NAS ei vasta – kasutan viimaseid õigusi").Enabled = False
-        accountMenu.Items.Add(New ToolStripSeparator())
-        If NasAccount.IsAdmin AndAlso NasAccount.Online Then
-            AddHandler accountMenu.Items.Add("Ootavad kinnitust" & If(NasAccount.Pending > 0, " (" & NasAccount.Pending.ToString() & ")", "") & "…").Click, Sub() ShowRequests()
-            AddHandler accountMenu.Items.Add("Kasutajad ja nähtavad tööülesanded…").Click,
-                Sub()
-                    Using window As New NasUsersForm()
-                        window.ShowDialog(Me)
-                    End Using
+        ' 1.13.51: ilma NAS-ita on nupp "Seaded" ja menüüs ainult keel.
+        If NasAccount.Required Then
+            Dim who = accountMenu.Items.Add(If(NasAccount.UserName = "", "Pole sisse logitud", NasAccount.UserName & If(NasAccount.IsAdmin, " · administraator", "")))
+            who.Enabled = False
+            If Not NasAccount.Online Then accountMenu.Items.Add("NAS ei vasta – kasutan viimaseid õigusi").Enabled = False
+            accountMenu.Items.Add(New ToolStripSeparator())
+            If NasAccount.IsAdmin AndAlso NasAccount.Online Then
+                AddHandler accountMenu.Items.Add("Ootavad kinnitust" & If(NasAccount.Pending > 0, " (" & NasAccount.Pending.ToString() & ")", "") & "…").Click, Sub() ShowRequests()
+                AddHandler accountMenu.Items.Add("Kasutajad ja nähtavad tööülesanded…").Click,
+                    Sub()
+                        Using window As New NasUsersForm()
+                            window.ShowDialog(Me)
+                        End Using
+                        ApplyAccess()
+                    End Sub
+                AddHandler accountMenu.Items.Add("Kasutajate vead…").Click,
+                    Sub()
+                        Using window As New NasErrorsForm()
+                            window.ShowDialog(Me)
+                        End Using
+                    End Sub
+            End If
+            If NasAccount.Required Then
+                AddHandler accountMenu.Items.Add("Saada logi administraatorile…").Click,
+                    Sub()
+                        Dim note = UiMessage.AskText("Kirjelda lühidalt, mis juhtus (fail, toiming). Logi läheb NAS-i administraatorile (joonist ei saadeta).", "Saada logi", "")
+                        NasErrorLog.SendLog("Logi", If(note.Trim() = "", "Kasutaja saatis logi", note.Trim()), Diagnostics.LogPath)
+                        UiMessage.Show(Me, If(NasAccount.Online, "Logi saadeti administraatorile (Haldus → Vead).", "NAS ei vasta: logi saadetakse, kui ühendus taastub."),
+                                        "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    End Sub
+                Dim syncItem = accountMenu.Items.Add("Andmebaas NAS-iga: " & If(NasDataSync.LastStatus = "", "sünkroonimata", NasDataSync.LastStatus))
+                AddHandler syncItem.Click, Async Sub()
+                                               Await NasDataSync.SyncAsync()
+                                               UiMessage.Show(Me, "Andmebaas NAS-iga: " & NasDataSync.LastStatus, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                                           End Sub
+                If NasAccount.Online Then accountMenu.Items.Add("Litsents kinnitatud (kontroll iga " & NasAccount.LicenseDays.ToString() & " päeva järel)").Enabled = False Else accountMenu.Items.Add("Litsents kehtib veel " & NasAccount.LicenseDaysLeft.ToString() & " päeva").Enabled = False
+                accountMenu.Items.Add(New ToolStripSeparator())
+            End If
+            AddHandler accountMenu.Items.Add("Vaheta kasutajat…").Click, Async Sub() Await SwitchUserAsync()
+            AddHandler accountMenu.Items.Add("Uuenda õigusi NAS-ist").Click,
+                Async Sub()
+                    Try
+                        Await NasAccount.RefreshAsync()
+                    Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is Net.Http.HttpRequestException OrElse TypeOf ex Is TaskCanceledException
+                        UiMessage.Show(Me, "NAS ei vastanud: " & ex.Message, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    End Try
                     ApplyAccess()
                 End Sub
-            AddHandler accountMenu.Items.Add("Kasutajate vead…").Click,
-                Sub()
-                    Using window As New NasErrorsForm()
-                        window.ShowDialog(Me)
-                    End Using
-                End Sub
-        End If
-        If NasAccount.Required Then
-            AddHandler accountMenu.Items.Add("Saada logi administraatorile…").Click,
-                Sub()
-                    Dim note = UiMessage.AskText("Kirjelda lühidalt, mis juhtus (fail, toiming). Logi läheb NAS-i administraatorile (joonist ei saadeta).", "Saada logi", "")
-                    NasErrorLog.SendLog("Logi", If(note.Trim() = "", "Kasutaja saatis logi", note.Trim()), Diagnostics.LogPath)
-                    UiMessage.Show(Me, If(NasAccount.Online, "Logi saadeti administraatorile (Haldus → Vead).", "NAS ei vasta: logi saadetakse, kui ühendus taastub."),
-                                    "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                End Sub
-            Dim syncItem = accountMenu.Items.Add("Andmebaas NAS-iga: " & If(NasDataSync.LastStatus = "", "sünkroonimata", NasDataSync.LastStatus))
-            AddHandler syncItem.Click, Async Sub()
-                                           Await NasDataSync.SyncAsync()
-                                           UiMessage.Show(Me, "Andmebaas NAS-iga: " & NasDataSync.LastStatus, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                                       End Sub
-            If NasAccount.Online Then accountMenu.Items.Add("Litsents kinnitatud (kontroll iga " & NasAccount.LicenseDays.ToString() & " päeva järel)").Enabled = False Else accountMenu.Items.Add("Litsents kehtib veel " & NasAccount.LicenseDaysLeft.ToString() & " päeva").Enabled = False
             accountMenu.Items.Add(New ToolStripSeparator())
         End If
-        AddHandler accountMenu.Items.Add("Vaheta kasutajat…").Click, Async Sub() Await SwitchUserAsync()
-        AddHandler accountMenu.Items.Add("Uuenda õigusi NAS-ist").Click,
-            Async Sub()
-                Try
-                    Await NasAccount.RefreshAsync()
-                Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is Net.Http.HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-                    UiMessage.Show(Me, "NAS ei vastanud: " & ex.Message, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                End Try
-                ApplyAccess()
-            End Sub
+        ' 1.13.51 (kasutaja 21.12.2026): keele valik on nime all seadetes (enne päises). Keele nimed on igaühe omas keeles.
+        Dim languageItem As New ToolStripMenuItem("Keel / Language / Язык")
+        For i = 0 To DxfSorter.UiText.Codes.Length - 1
+            Dim code = DxfSorter.UiText.Codes(i)
+            Dim choice As New ToolStripMenuItem(DxfSorter.UiText.Names(i)) With {.Checked = code = DxfSorter.UiText.Language}
+            AddHandler choice.Click, Sub() ChangeLanguage(code)
+            languageItem.DropDownItems.Add(choice)
+        Next
+        accountMenu.Items.Add(languageItem)
         UiTranslate.TranslateMenu(accountMenu)
         accountMenu.Show(accountButton, New System.Drawing.Point(0, accountButton.Height))
+    End Sub
+
+    ''' <summary>Keele vahetus (salvestatakse keel.txt-sse, kehtib pärast taaskäivitust).</summary>
+    Private Sub ChangeLanguage(code As String)
+        If code = DxfSorter.UiText.Language Then Return
+        SaveLanguage(code)
+        ' Teade on kolmes keeles korraga, seepärast otse MessageBox (UiMessage tõlgiks eestikeelse rea ja keel kordaks).
+        If MessageBox.Show(Me, "Keel vahetub pärast programmi taaskäivitust. Taaskäivitan kohe?" & Environment.NewLine &
+                           "The language changes after a restart. Restart now?" & Environment.NewLine &
+                           "Язык сменится после перезапуска. Перезапустить сейчас?", "Keel / Language / Язык",
+                           MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then Application.Restart()
     End Sub
 
     Private Async Function SwitchUserAsync() As Task

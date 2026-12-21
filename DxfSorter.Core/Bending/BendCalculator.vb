@@ -381,6 +381,24 @@ Namespace Bending
             Public ReadOnly Property Notes As New List(Of String)
         End Class
 
+        ''' <summary>1.13.52: matriitsi keeld, mis ei sõltu paindest: lehe paksus väljaspool Bystronicu andmete vahemikku või
+        ''' matriits on teise pingi tööriist (nt Xpert 150 pöördmatriits unibend_2). Tühi = keeldu ei ole.</summary>
+        Public Function DieRefusals(setup As BendSetup) As List(Of String)
+            Dim list As New List(Of String)
+            If setup Is Nothing OrElse setup.Die Is Nothing Then Return list
+            Dim die = setup.Die
+            Dim name = die.Name.Trim()
+            If (die.MaxSheetThickness > 0 AndAlso setup.Thickness > die.MaxSheetThickness + 0.001) OrElse (die.MinSheetThickness > 0 AndAlso setup.Thickness < die.MinSheetThickness - 0.001) Then
+                Dim range = If(die.MinSheetThickness > 0, Fmt(die.MinSheetThickness) & "…" & Fmt(die.MaxSheetThickness), "kuni " & Fmt(die.MaxSheetThickness))
+                If Not (die.MaxSheetThickness > 0) Then range = "alates " & Fmt(die.MinSheetThickness)
+                list.Add("Bystronicu andmed ei luba: matriits " & name & " on lehele " & range & " mm, valitud paksus " & Fmt(setup.Thickness) & " mm. Vali teine matriits.")
+            End If
+            If die.PressOnly <> "" AndAlso Not String.IsNullOrWhiteSpace(setup.Machine) AndAlso Not String.Equals(die.PressOnly, setup.Machine.Trim(), StringComparison.OrdinalIgnoreCase) Then
+                list.Add("Matriits " & name & " on ainult pingil " & die.PressOnly & ", valitud pink on " & setup.Machine.Trim() & ". Vali pink " & die.PressOnly & " või teine matriits.")
+            End If
+            Return list
+        End Function
+
         ' Kontrollib valitud pingi jõudu ja avaldatud tööpikkust ning tööriistade piiranguid.
         Public Function CheckMachine(result As FlatResult, setup As BendSetup, bendLengthMm As Double, Optional workingSpanMm As Double = Double.NaN) As MachineVerdict
             Dim verdict As New MachineVerdict
@@ -439,6 +457,10 @@ Namespace Bending
                     verdict.Problems.Add("Bystronicu andmed ei luba: tempel " & setup.Punch.Name.Trim() & " lubab painet kuni " & Fmt(180 - setup.Punch.MinBendAngle) & "°, profiilis on " & Fmt(result.Angles.Max()) & "°.")
                 End If
             End If
+            For Each refusal In DieRefusals(setup)
+                verdict.CanBend = False
+                verdict.Problems.Add(refusal)
+            Next
             ' Painutajate reeglid (painutus_reeglid.csv, BendRules.Active): keelatud paar on keeld, ülejäänu märkus.
             For Each finding In BendRules.Active.Check(setup, result, span, checkGeneralLength:=False)
                 If finding.Blocking Then

@@ -43,3 +43,4 @@ Robot Painutus;tempel;OW200/K R1/86 H120;25*2+30+35+40+45+50+100+200+300+500*2+1
 Robot Painutus;tempel;OW203/S R4/60 H220;25*2+30+35+40+45+50+100+200*3+300*3+100+100;0;E;TecZone Robot1 tools (.btools 21.12.2026) sh sarvikud L100 ja R100;
 Robot Painutus;tempel;OW261/S R6/60 H220;25*2+30+35+40+45+50+100+200*3+300*3+100+100;0;E;TecZone Robot1 tools (.btools 21.12.2026) sh sarvikud L100 ja R100;
 Robot Painutus;tempel;OW302/S R3/28 H310;25*2+30+35+40+45+50+100+200*3+300*3+100+100;0;E;TecZone Robot1 tools (.btools 21.12.2026) sh sarvikud L100 ja R100;
+Xpert 150;matriits;unibend_2;20+30+35+40+100+200+515;0;J;Xpert 150 pingi tööriistaandmed (LowerTool unibend_2, 29.10.2024): üks tükk igast segmendist, kokku 940 mm;7

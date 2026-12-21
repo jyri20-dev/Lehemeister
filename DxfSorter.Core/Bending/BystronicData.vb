@@ -63,6 +63,11 @@ Namespace Bending
         Public Property MaxLoad As Double = Double.NaN
         ' Väikseim lubatud sisenurk (°) Bystronicu andmetes; NaN, kui puudub.
         Public Property MinBendAngle As Double = Double.NaN
+        ' 1.13.52: lubatud lehe paksus (mm) Bystronicu andmetes (MinSheetThickness / MaxSheetThickness); NaN, kui puudub.
+        Public Property MinSheetThickness As Double = Double.NaN
+        Public Property MaxSheetThickness As Double = Double.NaN
+        ' 1.13.52: pink, millel matriits on (Lehemeistri atribuut LehemeisterPress, nt Xpert 150 pöördmatriits); tühi = kõigil pinkidel.
+        Public Property PressOnly As String = ""
 
         Public Overrides Function ToString() As String
             Return String.Format(CultureInfo.CurrentCulture, "{0}  (V{1}, r{2})", Name, OpeningWidth, OpeningRadius)
@@ -240,7 +245,8 @@ Namespace Bending
                         If material.Tables.Count > 0 OrElse (includeCurveMaterial AndAlso material.TensileStrength > 0) Then Materials.Add(material)
                     Case "LowerTool"
                         Dim width = Number(root, "OpeningWidth")
-                        If width > 0 Then Dies.Add(New DieTool With {.Name = root.Attribute("Name")?.Value, .OpeningWidth = width, .OpeningRadius = If(Double.IsFinite(Number(root, "OpeningRadius")), Number(root, "OpeningRadius"), 0), .OpeningAngle = Number(root, "OpeningAngle"), .MaxLoad = Number(root, "MaxLoad"), .MinBendAngle = Number(root, "MinBendAngle")})
+                        If width > 0 Then Dies.Add(New DieTool With {.Name = root.Attribute("Name")?.Value, .OpeningWidth = width, .OpeningRadius = If(Double.IsFinite(Number(root, "OpeningRadius")), Number(root, "OpeningRadius"), 0), .OpeningAngle = Number(root, "OpeningAngle"), .MaxLoad = Number(root, "MaxLoad"), .MinBendAngle = Number(root, "MinBendAngle"),
+                            .MinSheetThickness = Number(root, "MinSheetThickness"), .MaxSheetThickness = Number(root, "MaxSheetThickness"), .PressOnly = If(root.Attribute("LehemeisterPress")?.Value, "").Trim()})
                     Case "UpperTool"
                         Dim radius = Number(root, "Radius")
                         If radius > 0 Then Punches.Add(New PunchTool With {.Name = root.Attribute("Name")?.Value, .Radius = radius, .MaxLoad = Number(root, "MaxLoad"), .MinBendAngle = Number(root, "MinBendAngle")})

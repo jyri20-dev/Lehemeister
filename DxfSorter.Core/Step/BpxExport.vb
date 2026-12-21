@@ -83,7 +83,8 @@ Namespace StepImport
         Private ReadOnly Xpert320Dies As String() = {"V10-30", "V10S-30", "V16-30", "V16-85", "V24-85", "V32-30", "V32-85", "V50-60  ", "V50-60_s12", "V80-80", "V120-80"}
         Private ReadOnly Xpert320Punches As String() = {"P02SR-155", "P04SR-155", "P05R-155", "P05SR-175", "P07R-175", "P09SR-250", "P10SR-130-R15", "P12R-110-R05", "P12SR-110-R10", "P05R-250 - BY10032", "P07R-250 - BY10258"}
         ' Xpert 150: 66 pingi programmi (Pingid\Xpert150(Väike Pink), 10.12.2026). Templi nimes pole „S“-i (P05R-175 = Painutuse P05SR-175).
-        Private ReadOnly Xpert150Dies As String() = {"V06-30°", "V06S-30°", "V10-30°", "V10S-30°", "V16-30°", "V16-85°", "V24-85°", "V32-85°", "V50-60°", "V100-80°"}
+        ' 1.13.51 (kasutaja 21.12.2026): pöördmatriits unibend_2 pingi tööriistaandmetest (LowerTool, 29.10.2024); nimes ei ole kraadimärki.
+        Private ReadOnly Xpert150Dies As String() = {"V06-30°", "V06S-30°", "V10-30°", "V10S-30°", "V16-30°", "V16-85°", "V24-85°", "V32-85°", "V50-60°", "V100-80°", "unibend_2"}
         Private ReadOnly Xpert150Punches As String() = {"P02R-155", "P02R-175", "P04R-250", "P05R-175", "P05R-250", "P07R-155", "P07R-175", "P07RFA-250", "P10R-130-R15", "P10R-130-R20", "P12R-110-R05", "P12R-110-R10"}
         Private ReadOnly Xpert150Materials As String() = {"DC01", "DX51", "S235JR", "S355MC", "1.4301", "1.4401", "ALU35", "ALU50"}
         Private ReadOnly Xpert320Materials As String() = {"By Steel", "By Stainless", "By Aluminium", "S355MC", "Weldox 700"}
@@ -102,7 +103,8 @@ Namespace StepImport
             If ProgramMachine(pressMachine) <> Xpert150Machine Then Return n
             n = n.Trim()
             If lower Then
-                If Not n.EndsWith("°", StringComparison.Ordinal) Then n &= "°"
+                ' Kraadimärk ainult V-matriitsidele (V16-85°); muu nimega matriits (unibend_2) jääb pingi nimega.
+                If Text.RegularExpressions.Regex.IsMatch(n, "^V\d") AndAlso Not n.EndsWith("°", StringComparison.Ordinal) Then n &= "°"
             Else
                 n = Text.RegularExpressions.Regex.Replace(n, "\s+-\s+BY\d+$", "")
                 n = Text.RegularExpressions.Regex.Replace(n, "^(P\d+)S(R)", "$1$2")

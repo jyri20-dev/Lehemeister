@@ -1,0 +1,146 @@
+Imports System.Globalization
+Imports System.IO
+Imports System.Text.Json
+Imports System.Text.Json.Nodes
+Imports System.Windows.Forms
+Imports DxfSorter.Bending
+
+' 1.13.54 (kasutaja 21.12.2026: "edasta painutus"): Painutuse detail koos küsimusega teisele kasutajale (NasShare, ShareSendForm).
+' Kaasa lähevad avatud joonis(ed) ja seadistus: pink, materjal, paksus, tööriistad, välis-/sisemõõdud, äärte tabel, painde pikkus, nimi.
+' Saaja avab sõnumi postkastist: joonis avatakse nagu tavaliselt, siis rakendatakse saatja seadistus (parima pingi automaatvalik ei
+' muuda seda). Saadud detailil on nupp "Vasta …": vastus läheb saatjale; muutmata joonist uuesti üles ei laadita.
+Partial Friend Class BendCheckForm
+    Private ReadOnly shareButton As New Button With {.Text = "Edasta…", .AutoSize = True, .AccessibleName = "Edasta painutus teisele kasutajale"}
+    ' Viimati avatud joonis(ed) (OpenDrawingFiles); puhastamisel tühi.
+    Private openedFiles As String() = Array.Empty(Of String)()
+    ' Saadud sõnum, mille detail on avatud (vastuse saaja ja lõim).
+    Private shareContext As NasShare.ShareMessage
+    Private openingShare As Boolean
+
+    Private Sub SetUpSharing()
+        shareButton.Visible = NasAccount.Required
+        AddHandler shareButton.Click, Sub() ShareCurrent()
+        UpdateShareButton()
+    End Sub
+
+    Private Sub UpdateShareButton()
+        shareButton.Text = If(shareContext Is Nothing, "Edasta…", "Vasta " & If(shareContext.Mine, shareContext.Receiver, shareContext.Sender) & "…")
+    End Sub
+
+    Private Sub ShareCurrent()
+        If Not NasAccount.Required Then Return
+        Dim files = openedFiles.Where(Function(f) File.Exists(f)).ToList()
+        ' Saadud joonis, mida ei vahetatud: NAS kopeerib selle eelmisest sõnumist.
+        Dim reuse = shareContext IsNot Nothing AndAlso files.Count > 0 AndAlso
+            files.All(Function(f) Path.GetDirectoryName(f).EndsWith(Path.DirectorySeparatorChar & shareContext.Id, StringComparison.OrdinalIgnoreCase))
+        Using dialog As New ShareSendForm(nameBox.Text.Trim(), CaptureShareJob(), files, shareContext, reuse)
+            If dialog.ShowDialog(Me) = DialogResult.OK Then
+                stepLabel.Text &= Environment.NewLine & "Saadetud NAS-i kaudu: " & dialog.SentTo
+            End If
+        End Using
+    End Sub
+
+    ''' <summary>Painutuse seadistus JSON-ina (sõnumi "job").</summary>
+    Private Function CaptureShareJob() As JsonObject
+        Dim job As New JsonObject From {
+            {"version", 1}, {"mode", inputMode}, {"name", nameBox.Text}, {"machine", SelectedMachine()},
+            {"material", If(SelectedMaterial()?.Name, "")}, {"die", SelectedDieName()}, {"punch", SelectedPunchName()},
+            {"inner", innerOption.Checked}, {"width", CDbl(partWidthBox.Value)}, {"total", totalBox.Text},
+            {"files", New JsonArray(openedFiles.Select(Function(f) CType(JsonValue.Create(Path.GetFileName(f)), JsonNode)).ToArray())},
+            {"summary", If(lastStatus?.ToString(), "")}}
+        Dim t = Thickness()
+        If Double.IsFinite(t) AndAlso t > 0 Then job("thickness") = t
+        Dim rows As New JsonArray()
+        For Each gridRow As DataGridViewRow In flangeGrid.Rows
+            If gridRow.IsNewRow Then Continue For
+            rows.Add(New JsonObject From {
+                {"length", CellText(gridRow, "Pikkus")}, {"angle", CellText(gridRow, "Nurk")}, {"direction", CellText(gridRow, "Suund")},
+                {"straight", TypeOf gridRow.Cells("Sirgelt").Value Is Boolean AndAlso CBool(gridRow.Cells("Sirgelt").Value)}})
+        Next
+        job("rows") = rows
+        Return job
+    End Function
+
+    ''' <summary>Postkastist: saadud painutus Painutusse. files = allalaaditud joonised (võib olla tühi).</summary>
+    Friend Sub OpenShareMessage(message As NasShare.ShareMessage, files As List(Of String))
+        If message Is Nothing Then Return
+        openingShare = True
+        Try
+            If files IsNot Nothing AndAlso files.Count > 0 Then
+                OpenDrawingFiles(files.ToArray())
+                ' Kasutaja loobus asendamisest või joonist ei saanud avada: seadistust ei rakendata.
+                If Not openedFiles.SequenceEqual(files, StringComparer.OrdinalIgnoreCase) Then Return
+            Else
+                If Not ConfirmDiscard("Kas asendan praeguse detaili saadetud painutusega?", includeSketch:=True) Then Return
+                ResetDetail()
+            End If
+            ApplyShareJob(message.Job, files Is Nothing OrElse files.Count = 0)
+        Finally
+            openingShare = False
+        End Try
+        shareContext = message
+        UpdateShareButton()
+        RecalculateNow()
+        Dim lines As New List(Of String) From {
+            If(message.Mine, "Sinu saadetud", "Saatis " & message.Sender) & " · " & message.Sent.ToString("dd.MM.yyyy HH:mm", CultureInfo.CurrentCulture) & " · " & message.Title}
+        If message.Question <> "" Then lines.Add(message.Question)
+        stepLabel.Text = If(stepLabel.Text = "", "", stepLabel.Text & Environment.NewLine) & String.Join(Environment.NewLine, lines)
+        Diagnostics.EventInfo("Painutus avatud postkastist", message.Sender & " · " & message.Title)
+    End Sub
+
+    Private Sub ApplyShareJob(job As JsonObject, withoutDrawing As Boolean)
+        If job Is Nothing Then Return
+        Dim machine = JobText(job, "machine")
+        If machine <> "" AndAlso machineBox.Items.Contains(machine) Then machineBox.SelectedItem = machine
+        Dim materialName = JobText(job, "material")
+        Dim material = materialBox.Items.OfType(Of BendMaterial)().FirstOrDefault(Function(m) String.Equals(m.Name, materialName, StringComparison.OrdinalIgnoreCase))
+        If material IsNot Nothing Then materialBox.SelectedItem = material
+        Dim t = JobNumber(job, "thickness")
+        If Double.IsFinite(t) AndAlso t > 0 AndAlso inputMode <> "step" Then thicknessBox.Text = Fmt(t)
+        SelectToolsByName(JobText(job, "die"), JobText(job, "punch"))
+        If JobFlag(job, "inner") Then innerOption.Checked = True Else outerOption.Checked = True
+        Dim mode = JobText(job, "mode")
+        Dim rows = TryCast(job("rows"), JsonArray)
+        Dim editable = mode = "manual" OrElse mode = "sketch" OrElse mode = "flat-dxf" OrElse mode = "drawing"
+        If rows IsNot Nothing AndAlso rows.Count > 0 AndAlso editable AndAlso (withoutDrawing OrElse mode = inputMode) Then ApplyShareRows(rows)
+        Dim width = JobNumber(job, "width")
+        If Double.IsFinite(width) AndAlso width >= CDbl(partWidthBox.Minimum) AndAlso width <= CDbl(partWidthBox.Maximum) Then partWidthBox.Value = CDec(width)
+        If withoutDrawing Then totalBox.Text = JobText(job, "total")
+        Dim partName = JobText(job, "name")
+        If partName <> "" Then nameBox.Text = partName
+    End Sub
+
+    Private Sub ApplyShareRows(rows As JsonArray)
+        filling = True
+        Try
+            flangeGrid.EndEdit()
+            flangeGrid.Rows.Clear()
+            For Each item In rows
+                Dim direction = JobText(item, "direction")
+                Dim index = flangeGrid.Rows.Add("", JobText(item, "length"), JobText(item, "angle"), If(direction = "Alla", "Alla", "Üles"), "", "")
+                flangeGrid.Rows(index).Cells("Sirgelt").Value = JobFlag(item, "straight")
+            Next
+            StyleRows()
+        Finally
+            filling = False
+        End Try
+        Schedule()
+    End Sub
+
+    Private Shared Function JobText(node As JsonNode, key As String) As String
+        Dim value = node?(key)
+        If value Is Nothing OrElse value.GetValueKind() <> JsonValueKind.String Then Return ""
+        Return value.GetValue(Of String)()
+    End Function
+
+    Private Shared Function JobNumber(node As JsonNode, key As String) As Double
+        Dim value = node?(key)
+        If value Is Nothing OrElse value.GetValueKind() <> JsonValueKind.Number Then Return Double.NaN
+        Return value.GetValue(Of Double)()
+    End Function
+
+    Private Shared Function JobFlag(node As JsonNode, key As String) As Boolean
+        Dim value = node?(key)
+        Return value IsNot Nothing AndAlso value.GetValueKind() = JsonValueKind.True
+    End Function
+End Class

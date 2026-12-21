@@ -20,6 +20,8 @@
 //   POST api.php?a=restore&b=<varukoopia>
 //   POST api.php?a=error_report               (JSON: source, computer, version, task, context, file, message, details, log, time)
 //   admin: GET errors[&user=&q=&days=], GET error_get&id=, POST errors_delete (JSON: id või all)
+//   Jagatud painutused (21.12.2026): GET people, POST share_upload&id=&n=&name=&part=&last=, POST share_send (JSON),
+//   GET share_list, share_unread, share_get&id=, share_download&id=&n=; admin: GET suggestions, POST suggestion_done
 //   Vigade logi (kasutaja soov 15.12.2026): Windowsi programm ja veeb saadavad vea kirjelduse (mitte joonist), admin näeb kasutaja kaupa.
 //
 // Windowsi programm NAS-is (kasutaja soov 19.12.2026: koht, kuhu administraator paneb Lehemeister.exe ja kust see alla laaditakse):
@@ -330,6 +332,85 @@ function read_error(string $file): ?array
     $text = @file_get_contents($file);
     $value = $text === false ? null : json_decode($text, true);
     return is_array($value) ? $value : null;
+}
+
+// ---- Jagatud painutused (kasutaja soov 21.12.2026: "edasta painutus" teisele kasutajale küsimusega, tema vaatab, muudab,
+// kommenteerib ja saadab tagasi; või parandusettepanek programmeerijale). NAS on vahejaam: üks kaust sõnumi kohta
+// (shares/<id>/message.json + files/<n>-<nimi>), saaja ja saatja näevad, administraator näeb ettepanekuid (Haldus → Ettepanekud).
+const KEEP_SHARE_DAYS = 365;
+const MAX_SHARE_FILE = 100 * 1024 * 1024;
+const MAX_SHARE_FILES = 4;
+
+function share_folder(string $data): string
+{
+    $folder = rtrim($data, '/') . '/shares';
+    ensure_dir($folder);
+    return $folder;
+}
+
+function share_id($value): string
+{
+    $id = (string)$value;
+    if (preg_match('/^\d{8}-\d{6}-[a-f0-9]{8}$/', $id) !== 1) fail(400, 'Vigane sõnumi tunnus.');
+    return $id;
+}
+
+function share_file_name($value): string
+{
+    $name = basename(str_replace('\\', '/', (string)$value));
+    $name = preg_replace('/[^\p{L}\p{N} ._\-()+]/u', '_', $name) ?? '';
+    $name = trim($name, " .");
+    if ($name === '' || strlen($name) > 180) fail(400, 'Vigane failinimi.');
+    return $name;
+}
+
+function share_owner_file(string $dir): string { return $dir . '/owner.txt'; }
+
+function read_share(string $dir): ?array
+{
+    $text = @file_get_contents($dir . '/message.json');
+    $value = $text === false ? null : json_decode($text, true);
+    return is_array($value) ? $value : null;
+}
+
+function same_email(string $a, string $b): bool { return fold($a) !== '' && fold($a) === fold($b); }
+
+function share_visible(array $message, array $user): bool
+{
+    $me = (string)($user['email'] ?? '');
+    return same_email((string)($message['from']['email'] ?? ''), $me) || same_email((string)($message['to']['email'] ?? ''), $me);
+}
+
+function public_share(array $message, array $user): array
+{
+    unset($message['job']);
+    $message['mine'] = same_email((string)($message['from']['email'] ?? ''), (string)($user['email'] ?? ''));
+    return $message;
+}
+
+/** Üle aasta vanad sõnumid kustutatakse koos failidega. */
+function prune_shares(string $folder): void
+{
+    $limit = date('Ymd-His', time() - KEEP_SHARE_DAYS * 86400);
+    foreach (scandir($folder) ?: [] as $name) {
+        if (preg_match('/^\d{8}-\d{6}-[a-f0-9]{8}$/', $name) !== 1 || strcmp($name, $limit) >= 0) continue;
+        $dir = $folder . '/' . $name;
+        foreach (glob($dir . '/files/*') ?: [] as $file) @unlink($file);
+        @rmdir($dir . '/files');
+        foreach (glob($dir . '/*') ?: [] as $file) @unlink($file);
+        @rmdir($dir);
+    }
+}
+
+function share_messages(string $folder): array
+{
+    $items = [];
+    foreach (array_reverse(scandir($folder) ?: []) as $name) {
+        if (preg_match('/^\d{8}-\d{6}-[a-f0-9]{8}$/', $name) !== 1) continue;
+        $message = read_share($folder . '/' . $name);
+        if ($message !== null) $items[] = $message;
+    }
+    return $items;
 }
 
 require __DIR__ . '/auth.php';
@@ -655,6 +736,185 @@ switch ($action) {
             if (preg_match('/^\d{8}-\d{6}-[a-f0-9]{8}$/', $id) !== 1) fail(400, 'Vigane tunnus.');
             @unlink($folder . '/' . $id . '.json');
         }
+        reply(200, ['ok' => true]);
+
+    // ---- Jagatud painutused ----
+    case 'people':
+        // Saajate valik: aktiivsed kasutajad (nimi ja e-post), mitte paroolid ega õigused.
+        $list = [];
+        foreach (load_users(auth_dir($data)) as $person) {
+            if (!($person['active'] ?? true) || (string)($person['email'] ?? '') === '') continue;
+            $list[] = ['email' => (string)$person['email'], 'name' => (string)($person['name'] ?? ''), 'admin' => ($person['role'] ?? 'user') === 'admin'];
+        }
+        usort($list, fn($a, $b) => strcasecmp($a['name'] !== '' ? $a['name'] : $a['email'], $b['name'] !== '' ? $b['name'] : $b['email']));
+        reply(200, ['ok' => true, 'people' => $list, 'me' => (string)$user['email']]);
+
+    case 'share_upload':
+        // Joonis sõnumi juurde osadena (nagu put): id = sõnumi tunnus, mille saatja lõi; n = faili number 0…3.
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        $id = share_id($_GET['id'] ?? '');
+        $n = (int)($_GET['n'] ?? 0);
+        if ($n < 0 || $n >= MAX_SHARE_FILES) fail(400, 'Liiga palju faile.');
+        $name = share_file_name($_GET['name'] ?? '');
+        $part = (int)($_GET['part'] ?? 0);
+        $last = ($_GET['last'] ?? '1') === '1';
+        $body = file_get_contents('php://input');
+        if ($body === false || strlen($body) > MAX_PART) fail(413, 'Osa on liiga suur.');
+        $folder = share_folder($data);
+        $dir = $folder . '/' . $id;
+        if (is_file($dir . '/message.json')) fail(409, 'Sõnum on juba saadetud.');
+        ensure_dir($dir . '/files');
+        $owner = share_owner_file($dir);
+        if (!is_file($owner)) file_put_contents($owner, (string)$user['email'], LOCK_EX);
+        if (!same_email((string)file_get_contents($owner), (string)$user['email'])) fail(403, 'See sõnum ei ole sinu oma.');
+        $target = $dir . '/files/' . $n . '-' . $name;
+        $counter = $target . '.n';
+        $expected = is_file($counter) ? (int)file_get_contents($counter) : 0;
+        if ($part === 0) { @unlink($target); $expected = 0; }
+        if ($part !== $expected) fail(409, 'Üleslaadimise osad on vales järjekorras.');
+        if (file_put_contents($target, $body, FILE_APPEND | LOCK_EX) === false) fail(500, 'Osa ei saanud salvestada.');
+        clearstatcache(true, $target);
+        if (filesize($target) > MAX_SHARE_FILE) { @unlink($target); @unlink($counter); fail(413, 'Fail on liiga suur (üle 100 MB).'); }
+        if ($last) @unlink($counter); else file_put_contents($counter, (string)($part + 1));
+        reply(200, ['ok' => true, 'part' => $part]);
+
+    case 'share_send':
+        // Sõnum: saaja, pealkiri, küsimus, Painutuse seadistus (job) ja eelnevalt üles laaditud failid. suggestion = ka programmeerijale.
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        $raw = file_get_contents('php://input');
+        if ($raw === false || strlen($raw) > 2 * 1024 * 1024) fail(413, 'Sõnum on liiga suur.');
+        $in = json_decode($raw, true);
+        if (!is_array($in)) fail(400, 'Vigane sõnum.');
+        $id = share_id($in['id'] ?? '');
+        $folder = share_folder($data);
+        prune_shares($folder);
+        $dir = $folder . '/' . $id;
+        if (is_file($dir . '/message.json')) fail(409, 'Sõnum on juba saadetud.');
+        $owner = share_owner_file($dir);
+        if (is_file($owner) && !same_email((string)file_get_contents($owner), (string)$user['email'])) fail(403, 'See sõnum ei ole sinu oma.');
+        $users = load_users(auth_dir($data));
+        $index = find_user($users, clean_email($in['to'] ?? ''));
+        if ($index === null || !($users[$index]['active'] ?? true)) fail(400, 'Saajat ei ole NAS-i kasutajate hulgas.');
+        $to = $users[$index];
+        $files = [];
+        foreach (glob($dir . '/files/*') ?: [] as $file) {
+            if (str_ends_with($file, '.n')) continue;
+            $base = basename($file);
+            $files[] = ['n' => (int)strtok($base, '-'), 'name' => substr($base, strpos($base, '-') + 1), 'size' => filesize($file)];
+        }
+        usort($files, fn($a, $b) => $a['n'] <=> $b['n']);
+        $replyTo = (string)($in['reply_to'] ?? '');
+        $thread = $id;
+        if ($replyTo !== '') {
+            $previous = read_share($folder . '/' . share_id($replyTo));
+            if ($previous === null || !share_visible($previous, $user)) fail(404, 'Vastatavat sõnumit ei ole.');
+            $thread = (string)($previous['thread'] ?? $replyTo);
+        }
+        // Vastus muutmata joonisega: failid kopeeritakse NAS-is eelmisest sõnumist (uuesti üles ei laadita).
+        $reuse = (string)($in['reuse_files'] ?? '');
+        if (count($files) === 0 && $reuse !== '') {
+            $source = $folder . '/' . share_id($reuse);
+            $original = read_share($source);
+            if ($original === null || !share_visible($original, $user)) fail(404, 'Joonisega sõnumit ei ole.');
+            ensure_dir($dir . '/files');
+            foreach ($original['files'] ?? [] as $item) {
+                $name = share_file_name($item['name'] ?? '');
+                $n = (int)($item['n'] ?? 0);
+                if (!@copy($source . '/files/' . $n . '-' . $name, $dir . '/files/' . $n . '-' . $name)) fail(500, 'Joonist ei saanud kopeerida.');
+                $files[] = ['n' => $n, 'name' => $name, 'size' => filesize($dir . '/files/' . $n . '-' . $name)];
+            }
+        }
+        $job = $in['job'] ?? null;
+        $message = ['id' => $id, 'thread' => $thread, 'reply_to' => $replyTo, 'time' => time(),
+            'from' => ['email' => (string)$user['email'], 'name' => (string)($user['name'] ?? '')],
+            'to' => ['email' => (string)$to['email'], 'name' => (string)($to['name'] ?? '')],
+            'title' => error_text($in, 'title', 200), 'question' => error_text($in, 'question', 8000),
+            'suggestion' => ($in['suggestion'] ?? false) === true, 'version' => error_text($in, 'version', 40),
+            'computer' => error_text($in, 'computer', 100), 'files' => $files, 'read' => false,
+            'job' => is_array($job) ? $job : null];
+        ensure_dir($dir);
+        write_json($dir . '/message.json', $message);
+        reply(200, ['ok' => true, 'id' => $id, 'thread' => $thread]);
+
+    case 'share_list':
+        // Minu saabunud ja saadetud sõnumid (uuemad eespool, kuni 300), ilma Painutuse seadistuseta.
+        $items = [];
+        $unread = 0;
+        foreach (share_messages(share_folder($data)) as $message) {
+            if (!share_visible($message, $user)) continue;
+            $mine = same_email((string)($message['from']['email'] ?? ''), (string)$user['email']);
+            if (!$mine && !($message['read'] ?? false)) $unread++;
+            if (count($items) < 300) $items[] = public_share($message, $user);
+        }
+        reply(200, ['ok' => true, 'messages' => $items, 'unread' => $unread]);
+
+    case 'share_unread':
+        // Märgutuli (iga minuti järel): lugemata saabunud sõnumite arv ja viimase pealkiri.
+        $unread = 0;
+        $latest = null;
+        foreach (share_messages(share_folder($data)) as $message) {
+            if (!same_email((string)($message['to']['email'] ?? ''), (string)$user['email']) || ($message['read'] ?? false)) continue;
+            $unread++;
+            if ($latest === null) $latest = ['id' => $message['id'], 'title' => $message['title'] ?? '', 'from' => $message['from']['name'] ?? ''];
+        }
+        reply(200, ['ok' => true, 'unread' => $unread, 'latest' => $latest]);
+
+    case 'share_get':
+        $id = share_id($_GET['id'] ?? '');
+        $dir = share_folder($data) . '/' . $id;
+        $message = read_share($dir);
+        if ($message === null) fail(404, 'Sõnumit ei ole.');
+        $admin = ($user['role'] ?? 'user') === 'admin';
+        if (!share_visible($message, $user) && !($admin && ($message['suggestion'] ?? false))) fail(403, 'See sõnum ei ole sulle.');
+        if (same_email((string)($message['to']['email'] ?? ''), (string)$user['email']) && !($message['read'] ?? false)) {
+            $message['read'] = true;
+            $message['read_time'] = time();
+            write_json($dir . '/message.json', $message);
+        }
+        $message['mine'] = same_email((string)($message['from']['email'] ?? ''), (string)$user['email']);
+        reply(200, ['ok' => true, 'message' => $message]);
+
+    case 'share_download':
+        $id = share_id($_GET['id'] ?? '');
+        $dir = share_folder($data) . '/' . $id;
+        $message = read_share($dir);
+        if ($message === null) fail(404, 'Sõnumit ei ole.');
+        $admin = ($user['role'] ?? 'user') === 'admin';
+        if (!share_visible($message, $user) && !($admin && ($message['suggestion'] ?? false))) fail(403, 'See sõnum ei ole sulle.');
+        $n = (int)($_GET['n'] ?? -1);
+        $entry = null;
+        foreach ($message['files'] ?? [] as $item) if ((int)($item['n'] ?? -1) === $n) $entry = $item;
+        if ($entry === null) fail(404, 'Faili ei ole.');
+        $file = $dir . '/files/' . $n . '-' . share_file_name($entry['name'] ?? '');
+        if (!is_file($file)) fail(404, 'Faili ei ole.');
+        header('Content-Type: application/octet-stream');
+        header('Cache-Control: no-store');
+        header('Content-Length: ' . filesize($file));
+        readfile($file);
+        exit;
+
+    case 'suggestions':
+        // Haldus → Ettepanekud: sõnumid, mille saatja märkis parandusettepanekuks programmeerijale.
+        require_admin(auth_dir($data));
+        $items = [];
+        foreach (share_messages(share_folder($data)) as $message) {
+            if (!($message['suggestion'] ?? false)) continue;
+            if (count($items) < 500) $items[] = public_share($message, $user);
+        }
+        reply(200, ['ok' => true, 'suggestions' => $items]);
+
+    case 'suggestion_done':
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        require_admin(auth_dir($data));
+        $in = json_decode((string)file_get_contents('php://input'), true);
+        $id = share_id(is_array($in) ? ($in['id'] ?? '') : '');
+        $dir = share_folder($data) . '/' . $id;
+        $message = read_share($dir);
+        if ($message === null) fail(404, 'Sõnumit ei ole.');
+        $message['done'] = ($in['done'] ?? true) === true;
+        $message['done_note'] = error_text($in, 'note', 2000);
+        $message['done_time'] = time();
+        write_json($dir . '/message.json', $message);
         reply(200, ['ok' => true]);
 
     // Arvutid (kasutaja soov 16.12.2026: halduses ülevaade): Windowsi programm teatab käivitamisel ja iga tunni järel

@@ -1184,3 +1184,69 @@ Kummalgi pingil ei leitud sobivat paari: pink ja tööriistad jäid samaks, põh
 pink ja simulatsioon läbitud;press and simulation passed;пресс и симуляция пройдены;osa
 piirid sobivad, osa kontrolle vajab kinnitamist;limits fit, some checks need confirmation;пределы подходят, часть проверок требует подтверждения;osa
 ei saa –;not possible –;нельзя –;osa
+# 1.13.54: edasta painutus, postkast, parandusettepanekud.
+Edasta…;Forward…;Переслать…;
+Edasta painutus;Forward bend;Переслать гибку;
+Edasta painutus teisele kasutajale;Forward the bend to another user;Переслать гибку другому пользователю;
+Vasta;Reply;Ответить;
+Vasta:;Reply:;Ответ:;algus
+Vasta…;Reply…;Ответить…;
+Kellele;To;Кому;
+Kellelt;From;От кого;
+Pealkiri;Title;Заголовок;
+Küsimus;Question;Вопрос;
+Kommentaar;Comment;Комментарий;
+Saada;Send;Отправить;
+Aeg;Time;Время;
+Parandusettepanek programmeerijale (näeb ka Haldus → Ettepanekud);Improvement suggestion to the programmer (also shown in Administration → Suggestions);Предложение по улучшению программисту (видно и в Администрирование → Предложения);
+Saaja näeb detaili, saab seda muuta ja vastata.;The recipient sees the part, can change it and reply.;Получатель видит деталь, может изменить её и ответить.;
+saab sinu vastuse ja muudatused.;will get your reply and changes.;получит ваш ответ и изменения.;osa
+Joonist kaasas ei ole: saaja saab Painutuse mõõdud ja seaded.;No drawing attached: the recipient gets the Bending dimensions and settings.;Чертёж не приложен: получатель получит размеры и настройки гибки.;
+Kaasas:;Attached:;Приложено:;algus
+(sama joonis, uuesti ei laadita);(same drawing, not uploaded again);(тот же чертёж, повторно не загружается);osa
+Laadin kasutajaid…;Loading users…;Загрузка пользователей…;
+NAS-is ei ole teisi kasutajaid.;There are no other users on the NAS.;На NAS нет других пользователей.;
+Vali saaja.;Choose a recipient.;Выберите получателя.;
+Kirjuta küsimus.;Write a question.;Напишите вопрос.;
+Kirjuta kommentaar.;Write a comment.;Напишите комментарий.;
+Saadan joonist ja sõnumit…;Sending drawing and message…;Отправка чертежа и сообщения…;
+Saadan…;Sending…;Отправка…;
+Saatmine ebaõnnestus:;Sending failed:;Отправка не удалась:;algus
+Saadetud NAS-i kaudu:;Sent via NAS:;Отправлено через NAS:;algus
+Jagatud painutused;Shared bends;Общие гибки;
+Parandusettepanekud;Improvement suggestions;Предложения по улучшению;
+Parandusettepanekud…;Improvement suggestions…;Предложения по улучшению…;
+Märgi tehtuks…;Mark as done…;Отметить выполненным…;
+Märgi tehtuks;Mark as done;Отметить выполненным;
+Märkus (nt mis versioonis parandatud):;Note (e.g. in which version it was fixed):;Примечание (напр., в какой версии исправлено):;
+Ettepanekuid ei ole.;No suggestions.;Предложений нет.;
+Jagatud painutusi ei ole.;No shared bends.;Общих гибок нет.;
+Saadetud;Sent;Отправлено;algus
+Loetud;Read;Прочитано;algus
+parandusettepanek;improvement suggestion;предложение по улучшению;osa
+Joonis:;Drawing:;Чертёж:;algus
+Programmeerija: tehtud;Programmer: done;Программист: выполнено;algus
+Laadin joonist…;Loading drawing…;Загрузка чертежа…;
+Ei saanud avada:;Could not open:;Не удалось открыть:;algus
+Kas asendan praeguse detaili saadetud painutusega?;Replace the current part with the received bend?;Заменить текущую деталь полученной гибкой?;
+Saatis;Sent by;Отправил;algus
+Sinu saadetud;Sent by you;Отправлено вами;algus
+Painutus ei ole sellele kasutajale lubatud.;Bending is not allowed for this user.;Гибка не разрешена этому пользователю.;
+Jagatud painutus;Shared bend;Общая гибка;
+Postkast;Inbox;Входящие;algus
+Uued jagatud painutused;New shared bends;Новые общие гибки;
+uus jagatud painutus;new shared bend;новая общая гибка;osa
+uut jagatud painutust;new shared bends;новых общих гибок;osa
+Klõpsa, et avada postkast;Click to open the inbox;Нажмите, чтобы открыть входящие;
+Ettepanekuid:;Suggestions:;Предложений:;algus
+Sõnumeid:;Messages:;Сообщений:;algus
+uusi:;new:;новых:;osa
+Saadetud ja loetud;Sent and read;Отправлено и прочитано;algus
+parandusettepanek tehtud;improvement suggestion done;предложение по улучшению выполнено;osa
+Uus;New;Новое;algus
+Vasta;Reply to;Ответить;algus
+# 1.13.55: mõõtmine lahtilaotusel.
+Klõpsa teine punkt (paremklõps kustutab mõõdud).;Click the second point (right-click clears the measurements).;Щёлкните вторую точку (правый щелчок удаляет размеры).;
+Mõõtmine: klõpsa esimene punkt (tipp, serv, paindejoon või selle keskkoht).;Measuring: click the first point (corner, edge, bend line or its midpoint).;Измерение: щёлкните первую точку (вершина, край, линия гиба или её середина).;
+Klõpsa uus punkt või paremklõps kustutab mõõdud.;Click a new point, or right-click to clear the measurements.;Щёлкните новую точку или правым щелчком удалите размеры.;
+Mõõda lahtilaotusel;Measure on the flat pattern;Измерить на развёртке;

@@ -1,0 +1,126 @@
+@* Haldus → Ettepanekud (kasutaja soov 21.12.2026): Painutuse "Edasta…" sõnumid, mille saatja märkis parandusettepanekuks
+   programmeerijale. Siin näeb sõnumi teksti, saatjat ja versiooni ning märgib ettepaneku tehtuks (märkusega). *@
+
+<div class="work">
+    <main class="wide">
+        <section class="card">
+            <h2>Parandusettepanekud</h2>
+            <div class="buttons">
+                <label><input type="checkbox" @bind="showDone" /> Näita ka tehtuid</label>
+                <button class="button primary" type="button" @onclick="LoadAsync" disabled="@busy">Uuenda</button>
+            </div>
+            <p class="muted">@status</p>
+            <div class="table-wrap">
+                <table class="grid">
+                    <thead><tr><th>Aeg</th><th>Kellelt</th><th>Kellele</th><th>Pealkiri</th><th>Versioon</th><th>Olek</th></tr></thead>
+                    <tbody>
+                        @foreach (var item in Shown)
+                        {
+                            <tr class="@(selected?.id == item.id ? "selected" : "")" style="cursor:pointer" @onclick="() => Select(item)">
+                                <td>@item.When</td>
+                                <td>@item.from?.name</td>
+                                <td>@item.to?.name</td>
+                                <td>@item.title</td>
+                                <td>@item.version</td>
+                                <td>@(item.done ? "Tehtud" : "Ootab")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (!Shown.Any() && !busy)
+            {
+                <div class="empty small">Ettepanekuid ei ole.</div>
+            }
+        </section>
+        @if (selected != null)
+        {
+            <section class="card">
+                <h2>@selected.title</h2>
+                <p>
+                    <b>Kellelt:</b> @selected.from?.name (@selected.from?.email) · @selected.When<br />
+                    <b>Kellele:</b> @selected.to?.name<br />
+                    <b>Versioon:</b> @selected.version @(string.IsNullOrEmpty(selected.computer) ? "" : "· " + selected.computer)<br />
+                    @if (selected.files?.Count > 0)
+                    {
+                        <b>Joonis:</b> @string.Join(", ", selected.files.Select(f => f.name))<br />
+                    }
+                </p>
+                <pre class="log">@selected.question</pre>
+                @if (selected.done)
+                {
+                    <p class="status-ok">Tehtud @(string.IsNullOrEmpty(selected.done_note) ? "" : "– " + selected.done_note)</p>
+                }
+                <div class="buttons">
+                    <input placeholder="Märkus (nt mis versioonis parandatud)" @bind="note" style="min-width:320px" />
+                    <button class="button primary" type="button" @onclick="() => MarkAsync(true)" disabled="@busy">Märgi tehtuks</button>
+                    @if (selected.done)
+                    {
+                        <button class="button" type="button" @onclick="() => MarkAsync(false)" disabled="@busy">Ava uuesti</button>
+                    }
+                </div>
+                <p class="muted">Joonise avab Windowsi programm: nimenupu menüü → Parandusettepanekud… → Ava Painutuses.</p>
+            </section>
+        }
+    </main>
+</div>
+
+@code {
+    private List<Auth.ShareItem> items = new();
+    private Auth.ShareItem selected;
+    private bool showDone;
+    private bool busy;
+    private string status = "";
+    private string note = "";
+
+    private IEnumerable<Auth.ShareItem> Shown => items.Where(i => showDone || !i.done);
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (busy) return;
+        busy = true;
+        status = "Laadin…";
+        try
+        {
+            items = await Auth.SuggestionsAsync();
+            if (selected != null) selected = items.FirstOrDefault(i => i.id == selected.id);
+            var open = items.Count(i => !i.done);
+            status = items.Count == 0 ? "Ettepanekuid ei ole." : open + " ootab, " + (items.Count - open) + " tehtud. Klõpsa real, et näha teksti.";
+        }
+        catch (Exception ex)
+        {
+            status = "Ettepanekuid ei saanud laadida: " + ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Select(Auth.ShareItem item)
+    {
+        selected = item;
+        note = item.done_note ?? "";
+    }
+
+    private async Task MarkAsync(bool done)
+    {
+        if (selected == null) return;
+        busy = true;
+        try
+        {
+            await Auth.SuggestionDoneAsync(selected.id, done, note);
+        }
+        catch (Exception ex)
+        {
+            status = "Ei saanud salvestada: " + ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+        await LoadAsync();
+    }
+}

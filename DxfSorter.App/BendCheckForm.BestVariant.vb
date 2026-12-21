@@ -21,7 +21,8 @@ Partial Friend Class BendCheckForm
     Private flatStrips As Double()
 
     Private Sub ChooseBestPress(fileName As String)
-        If Not AutoSuggestTools OrElse choosingPress OrElse bystronic Is Nothing OrElse IsDisposed Then Return
+        ' Jagatud painutuse avamisel jääb saatja valitud pink ja tööriistad (ApplyShareJob).
+        If Not AutoSuggestTools OrElse choosingPress OrElse openingShare OrElse bystronic Is Nothing OrElse IsDisposed Then Return
         Dim original = SelectedMachine()
         Dim materialName = SelectedMaterial()?.Name
         Dim presses = {PressBrakeMachine.Xpert320Name, PressBrakeMachine.Xpert150Name}.Where(Function(m) machineBox.Items.Contains(m)).

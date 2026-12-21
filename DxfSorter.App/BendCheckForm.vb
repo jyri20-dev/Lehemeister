@@ -421,7 +421,8 @@ Partial Friend Class BendCheckForm
         Dim mainActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
         mainActions.Controls.AddRange({checkButton, exportButton, pressButton})
         Dim toolActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
-        toolActions.Controls.AddRange(New Control() {alternativeButton, openFolderButton})
+        toolActions.Controls.AddRange(New Control() {alternativeButton, openFolderButton, shareButton})
+        SetUpSharing()
         resultActions.Controls.Add(mainActions)
         resultActions.Controls.Add(toolActions)
         markingsBox.Anchor = AnchorStyles.Right
@@ -1728,6 +1729,12 @@ Partial Friend Class BendCheckForm
                 Dim pdf = names.FirstOrDefault(Function(file) Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
                 If names.Length <> 2 OrElse dxf Is Nothing OrElse pdf Is Nothing Then Throw New InvalidDataException("Vali üks joonis või koos üks DXF-laotus ja üks PDF-paindejoonis.")
                 OpenPairedTray(dxf, pdf)
+            End If
+            ' Edasta painutus: need failid lähevad sõnumiga kaasa. Uus joonis ei ole enam saadud sõnumi detail.
+            openedFiles = names.ToArray()
+            If Not openingShare Then
+                shareContext = Nothing
+                UpdateShareButton()
             End If
         Catch ex As InvalidDataException
             ' Kasutajale selgitus, logisse sama tekst koos failiga, et tagasilükatud joonist saaks hiljem uurida.

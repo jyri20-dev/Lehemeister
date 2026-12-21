@@ -76,6 +76,18 @@ Friend Module NasAccount
         Return Http()
     End Function
 
+    Private bigClient As HttpClient
+
+    ''' <summary>1.13.54: sama seansiga klient suurte failide allalaadimiseks (jagatud joonis kuni 100 MB); 10 min ooteaeg 6 s asemel.</summary>
+    Friend Function LargeFileClient() As HttpClient
+        If bigClient Is Nothing OrElse bigClient.BaseAddress Is Nothing OrElse bigClient.BaseAddress.ToString() <> Http().BaseAddress.ToString() Then
+            Dim handler As New HttpClientHandler With {.CookieContainer = cookies, .UseCookies = True}
+            bigClient = New HttpClient(handler) With {.BaseAddress = Http().BaseAddress, .Timeout = TimeSpan.FromMinutes(10)}
+            bigClient.DefaultRequestHeaders.Add("X-Lehemeister", "1")
+        End If
+        Return bigClient
+    End Function
+
     ''' <summary>Arvuti teade NAS-i (Haldus → Arvutid): käivitamisel ja iga tunni järel. Ei viska erindit.</summary>
     Public Async Function HelloAsync(start As Boolean) As Task
         If Not Required OrElse Not Online OrElse UserKey = "" Then Return

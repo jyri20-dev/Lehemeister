@@ -39,6 +39,8 @@ Partial Public Class MainForm
         NasDataSync.WatchLocalChanges()
         Await NasAccount.HelloAsync(start:=True)
         NasErrorLog.SendDailyLog()
+        ' 1.13.54: jagatud painutuste märgutuli (iga minuti järel).
+        StartSharePolling()
         If nasTimer Is Nothing Then
             nasTimer = New Timer With {.Interval = 60 * 60 * 1000}
             AddHandler nasTimer.Tick,
@@ -85,7 +87,7 @@ Partial Public Class MainForm
         accountButton.Visible = True
         If NasAccount.Required Then
             accountButton.Text = "👤 " & If(NasAccount.UserName = "", "Logi sisse", NasAccount.UserName) & If(NasAccount.Online, "", " (NAS ei vasta)") &
-                If(NasAccount.IsAdmin AndAlso NasAccount.Pending > 0, " · " & NasAccount.Pending.ToString() & " ootab", "")
+                If(NasAccount.IsAdmin AndAlso NasAccount.Pending > 0, " · " & NasAccount.Pending.ToString() & " ootab", "") & ShareBadge()
             tips.SetTipText(accountButton, If(NasAccount.StatusText <> "", NasAccount.StatusText, "NAS-i kasutaja" & If(NasAccount.IsAdmin, " (administraator)", "")) & Environment.NewLine & "Keel / Language / Язык")
         Else
             accountButton.Text = "⚙ Seaded"
@@ -115,6 +117,12 @@ Partial Public Class MainForm
             Dim who = accountMenu.Items.Add(If(NasAccount.UserName = "", "Pole sisse logitud", NasAccount.UserName & If(NasAccount.IsAdmin, " · administraator", "")))
             who.Enabled = False
             If Not NasAccount.Online Then accountMenu.Items.Add("NAS ei vasta – kasutan viimaseid õigusi").Enabled = False
+            accountMenu.Items.Add(New ToolStripSeparator())
+            ' 1.13.54: jagatud painutused (Painutuse "Edasta…") ja administraatoril parandusettepanekud.
+            AddHandler accountMenu.Items.Add("Postkast" & If(shareUnread > 0, " · uusi: " & shareUnread.ToString(), "") & "…").Click, Async Sub() Await ShowShareInboxAsync(False)
+            If NasAccount.IsAdmin AndAlso NasAccount.Online Then
+                AddHandler accountMenu.Items.Add("Parandusettepanekud…").Click, Async Sub() Await ShowShareInboxAsync(True)
+            End If
             accountMenu.Items.Add(New ToolStripSeparator())
             If NasAccount.IsAdmin AndAlso NasAccount.Online Then
                 AddHandler accountMenu.Items.Add("Ootavad kinnitust" & If(NasAccount.Pending > 0, " (" & NasAccount.Pending.ToString() & ")", "") & "…").Click, Sub() ShowRequests()

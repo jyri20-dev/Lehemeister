@@ -416,6 +416,42 @@ public static class Auth
 
     public static async Task DeleteErrorAsync(string id) => await PostAsync("errors_delete", id == null ? new { all = true } : (object)new { id });
 
+    /// <summary>Haldus → Ettepanekud (1.13.54): Painutuse "Edasta…" sõnumid, mis on märgitud parandusettepanekuks.</summary>
+    public static async Task<List<ShareItem>> SuggestionsAsync() =>
+        (await GetAsync("suggestions")).GetProperty("suggestions").Deserialize<List<ShareItem>>() ?? new();
+
+    public static async Task SuggestionDoneAsync(string id, bool done, string note) =>
+        await PostAsync("suggestion_done", new { id, done, note = note ?? "" });
+
+    public sealed class ShareItem
+    {
+        public string id { get; set; }
+        public long time { get; set; }
+        public SharePerson from { get; set; }
+        public SharePerson to { get; set; }
+        public string title { get; set; }
+        public string question { get; set; }
+        public string version { get; set; }
+        public string computer { get; set; }
+        public bool done { get; set; }
+        public string done_note { get; set; }
+        public List<ShareFile> files { get; set; }
+        public string When => DateTimeOffset.FromUnixTimeSeconds(time).ToLocalTime().ToString("dd.MM.yyyy HH:mm");
+    }
+
+    public sealed class SharePerson
+    {
+        public string email { get; set; }
+        public string name { get; set; }
+    }
+
+    public sealed class ShareFile
+    {
+        public int n { get; set; }
+        public string name { get; set; }
+        public long size { get; set; }
+    }
+
     /// <summary>NAS-i üles laaditud Windowsi programm (kasutaja soov 19.12.2026); null, kui programmi NAS-is ei ole.</summary>
     public sealed class ReleaseInfo
     {

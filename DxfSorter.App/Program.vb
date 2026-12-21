@@ -336,6 +336,7 @@ Public Class MainForm
         ' NAS-i kasutaja (nimi, vahetamine, keel, administraatoril kasutajate nähtavus) Help-nupu kõrval.
         Dim rightButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
             .Margin = Padding.Empty, .Anchor = AnchorStyles.Right}
+        rightButtons.Controls.Add(shareLight)
         rightButtons.Controls.Add(accountButton)
         rightButtons.Controls.Add(helpButton)
         headerBar.Controls.Add(rightButtons, 1, 0)

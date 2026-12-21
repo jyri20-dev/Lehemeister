@@ -446,16 +446,47 @@ Friend Class BendFlatCanvas
     Private rowForLine As Func(Of FlatBendLine, Integer)
     Private ReadOnly markedHoles As New HashSet(Of Integer)
 
+    ' 1.13.55 (kasutaja 21.12.2026: "saaks käsitsi mõõta nagu punased jooned ja kannab juurde mõõdud; serv → painde joon → keskel →
+    ' teine painde joon"). Mõõtahel: kõik paindejooned paralleelsed → mõõdud servast esimese jooneni, joonte vahel ja viimasest servani
+    ' (laotuse all, ristpainetel paremal). "Mõõda": kaks klõpsu = mõõtjoon punasega (kaugus, ΔX, ΔY); punkt haarab tipu, joone keskkoha,
+    ' paindejoone või serva külge. Paremklõps kustutab mõõdud. Geomeetria muutumisel kustuvad mõõdud ise.
+    Private ReadOnly measureBox As New CheckBox With {.Text = "Mõõda", .Appearance = Appearance.Button, .AutoSize = True,
+        .AccessibleName = "Mõõda lahtilaotusel"}
+    Private ReadOnly measures As New List(Of (X1 As Double, Y1 As Double, X2 As Double, Y2 As Double))
+    Private hasPending As Boolean
+    Private pendingX, pendingY As Double
+    Private hasHover As Boolean
+    Private hoverX, hoverY As Double
+    Private hoverSnapped As Boolean
+    Private geometryKey As String = ""
+    Private ReadOnly dimensionColor As Color = Color.FromArgb(70, 84, 104)
+    Private ReadOnly measureColor As Color = Color.FromArgb(214, 40, 40)
+
     Public Event RowPicked(rowIndex As Integer)
 
     Public Sub New()
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw, True)
         BackColor = Color.White
+        Controls.Add(measureBox)
+        AddHandler measureBox.CheckedChanged,
+            Sub()
+                hasPending = False
+                hasHover = False
+                If Not measureBox.Checked Then measures.Clear()
+                Cursor = If(measureBox.Checked, Cursors.Cross, Cursors.Default)
+                Invalidate()
+            End Sub
+    End Sub
+
+    Protected Overrides Sub OnLayout(levent As LayoutEventArgs)
+        MyBase.OnLayout(levent)
+        measureBox.Location = New Point(Math.Max(0, ClientSize.Width - measureBox.Width - 8), 3)
     End Sub
 
     Public Sub Display(result As FlatResult, partWidthMm As Double)
         shownResult = result
         stripWidthMm = partWidthMm
+        ResetMeasuresIfChanged()
         Invalidate()
     End Sub
 
@@ -466,7 +497,27 @@ Friend Class BendFlatCanvas
         directionUnknown = unknownDirection
         Me.rowForLine = rowForLine
         markedHoles.Clear()
+        ResetMeasuresIfChanged()
         Invalidate()
+    End Sub
+
+    ' Ümberarvutus kutsub Display-d iga muudatuse järel: mõõdud kustuvad ainult siis, kui laotuse kuju muutus.
+    Private Sub ResetMeasuresIfChanged()
+        Dim key As String
+        If HasPattern Then
+            key = "p" & shownPattern.MinX.ToString("0.###", CultureInfo.InvariantCulture) & "/" & shownPattern.MinY.ToString("0.###", CultureInfo.InvariantCulture) & "/" &
+                shownPattern.Width.ToString("0.###", CultureInfo.InvariantCulture) & "/" & shownPattern.Height.ToString("0.###", CultureInfo.InvariantCulture) & "/" &
+                shownPattern.BendLines.Count.ToString(CultureInfo.InvariantCulture)
+        ElseIf shownResult IsNot Nothing Then
+            key = "r" & shownResult.FlatLength.ToString("0.###", CultureInfo.InvariantCulture) & "/" & stripWidthMm.ToString("0.###", CultureInfo.InvariantCulture) & "/" &
+                String.Join(";", Enumerable.Range(0, shownResult.BendCount).Select(Function(i) shownResult.BendLines(i).ToString("0.###", CultureInfo.InvariantCulture)))
+        Else
+            key = ""
+        End If
+        If key = geometryKey Then Return
+        geometryKey = key
+        measures.Clear()
+        hasPending = False
     End Sub
 
     ''' <summary>Avad (indeks FlatPattern.Holes-is), mis on paindele liiga lähedal: joonistatakse punaselt.</summary>
@@ -505,18 +556,89 @@ Friend Class BendFlatCanvas
         End Get
     End Property
 
-    ' Sama projektsioon joonistamiseks ja klõpsu tabamiseks.
-    Private Function ProjectFlat() As Func(Of Double, Double, PointF)
-        Dim width = If(HasPattern, shownPattern.Width, If(shownResult?.FlatLength, 0))
-        Dim height = If(HasPattern, shownPattern.Height, Math.Max(1, stripWidthMm))
+    Private ReadOnly Property ShapeMinX As Double
+        Get
+            Return If(HasPattern, shownPattern.MinX, 0)
+        End Get
+    End Property
+
+    Private ReadOnly Property ShapeMinY As Double
+        Get
+            Return If(HasPattern, shownPattern.MinY, 0)
+        End Get
+    End Property
+
+    Private ReadOnly Property ShapeWidth As Double
+        Get
+            Return If(HasPattern, shownPattern.Width, If(shownResult?.FlatLength, 0))
+        End Get
+    End Property
+
+    Private ReadOnly Property ShapeHeight As Double
+        Get
+            Return If(HasPattern, shownPattern.Height, Math.Max(1, stripWidthMm))
+        End Get
+    End Property
+
+    ''' <summary>Mõõtahel: Horizontal = paindejooned püstised, positsioonid X-teljel (servast servani); muidu Y-teljel. Nothing = paralleelseid jooni ei ole.</summary>
+    Private Function DimensionChain() As (Horizontal As Boolean, Positions As List(Of Double))?
+        If ShapeWidth <= 0 OrElse ShapeHeight <= 0 Then Return Nothing
+        Dim lines = VisibleBends().Select(Function(item) item.Bend).Where(Function(line) line.Length > 0.01).ToList()
+        If lines.Count = 0 Then Return Nothing
+        Dim vertical = lines.All(Function(line) Math.Abs(line.X2 - line.X1) <= 0.01 * line.Length + 0.01)
+        Dim horizontal = lines.All(Function(line) Math.Abs(line.Y2 - line.Y1) <= 0.01 * line.Length + 0.01)
+        If Not vertical AndAlso Not horizontal Then Return Nothing
+        Dim low = If(vertical, ShapeMinX, ShapeMinY)
+        Dim high = low + If(vertical, ShapeWidth, ShapeHeight)
+        Dim positions As New List(Of Double) From {low}
+        For Each value In lines.Select(Function(line) If(vertical, (line.X1 + line.X2) / 2, (line.Y1 + line.Y2) / 2)).OrderBy(Function(v) v)
+            If value <= low + 0.05 OrElse value >= high - 0.05 OrElse value - positions(positions.Count - 1) < 0.05 Then Continue For
+            positions.Add(value)
+        Next
+        positions.Add(high)
+        Return (vertical, positions)
+    End Function
+
+    Private Shared Function MmText(value As Double) As String
+        Return value.ToString("0.##", CultureInfo.CurrentCulture)
+    End Function
+
+    ' Vaate mõõtkava ja nihe: sama joonistamiseks, klõpsu tabamiseks ja klõpsu tagasiarvutuseks.
+    Private Function FlatView() As (Scale As Double, Left As Double, Bottom As Double)
+        Dim width = ShapeWidth, height = ShapeHeight
         Dim top = Font.Height + 13
-        Dim areaWidth = ClientSize.Width - 40, areaHeight = ClientSize.Height - top - 12
-        If areaWidth <= 10 OrElse areaHeight <= 10 OrElse width <= 0 OrElse height <= 0 Then Return Nothing
+        Dim chain = DimensionChain()
+        Dim bottomReserve = 0, rightReserve = 0
+        If chain.HasValue Then
+            If chain.Value.Horizontal Then
+                bottomReserve = 2 * (Font.Height + 2) + 14
+            Else
+                Dim widest = 0
+                For i = 1 To chain.Value.Positions.Count - 1
+                    widest = Math.Max(widest, TextRenderer.MeasureText(MmText(chain.Value.Positions(i) - chain.Value.Positions(i - 1)), Font).Width)
+                Next
+                rightReserve = widest + 26
+            End If
+        End If
+        Dim areaWidth = ClientSize.Width - 40 - rightReserve, areaHeight = ClientSize.Height - top - 12 - bottomReserve
+        If areaWidth <= 10 OrElse areaHeight <= 10 OrElse width <= 0 OrElse height <= 0 Then Return (0.0, 0.0, 0.0)
         Dim scale = Math.Min(areaWidth / width, areaHeight / height)
-        Dim originX = If(HasPattern, shownPattern.MinX, 0), originY = If(HasPattern, shownPattern.MinY, 0)
-        Dim left = (ClientSize.Width - width * scale) / 2
+        Dim left = (ClientSize.Width - rightReserve - width * scale) / 2
         Dim bottom = top + (areaHeight + height * scale) / 2
-        Return Function(x, y) New PointF(CSng(left + (x - originX) * scale), CSng(bottom - (y - originY) * scale))
+        Return (scale, left, bottom)
+    End Function
+
+    Private Function ProjectFlat() As Func(Of Double, Double, PointF)
+        Dim view = FlatView()
+        If view.Scale <= 0 Then Return Nothing
+        Dim originX = ShapeMinX, originY = ShapeMinY
+        Return Function(x, y) New PointF(CSng(view.Left + (x - originX) * view.Scale), CSng(view.Bottom - (y - originY) * view.Scale))
+    End Function
+
+    Private Function Unproject(point As Point) As (X As Double, Y As Double)
+        Dim view = FlatView()
+        If view.Scale <= 0 Then Return (Double.NaN, Double.NaN)
+        Return (ShapeMinX + (point.X - view.Left) / view.Scale, ShapeMinY + (view.Bottom - point.Y) / view.Scale)
     End Function
 
     Private Iterator Function VisibleBends() As IEnumerable(Of (Bend As FlatBendLine, Row As Integer))
@@ -531,6 +653,55 @@ Friend Class BendFlatCanvas
                 Yield (New FlatBendLine With {.X1 = x, .X2 = x, .Y2 = Math.Max(1, stripWidthMm), .Up = shownResult.Ups(i)}, i)
             Next
         End If
+    End Function
+
+    ' Mõõtmise haardepunktid: servade ja paindejoonte lõigud (mudeli mm).
+    Private Iterator Function SnapSegments() As IEnumerable(Of (X1 As Double, Y1 As Double, X2 As Double, Y2 As Double))
+        If HasPattern Then
+            For Each contour In shownPattern.Contours.Concat(shownPattern.Holes)
+                Dim points = contour.ToPoints(0.05)
+                For i = 0 To points.Count - 1
+                    Dim a = points(i), b = points((i + 1) Mod points.Count)
+                    Yield (a.X, a.Y, b.X, b.Y)
+                Next
+            Next
+            For Each line In shownPattern.BendLines
+                Yield (line.X1, line.Y1, line.X2, line.Y2)
+            Next
+        ElseIf shownResult IsNot Nothing Then
+            Dim w = shownResult.FlatLength, h = Math.Max(1, stripWidthMm)
+            Yield (0.0, 0.0, w, 0.0) : Yield (w, 0.0, w, h) : Yield (w, h, 0.0, h) : Yield (0.0, h, 0.0, 0.0)
+            For i = 0 To shownResult.BendCount - 1
+                Yield (shownResult.BendLines(i), 0.0, shownResult.BendLines(i), h)
+            Next
+        End If
+    End Function
+
+    ''' <summary>Klõpsu punkt mudelis: tipp või lõigu keskkoht (eelistatud), siis lähim punkt servas või paindejoonel, muidu klõpsu koht.</summary>
+    Private Function SnapPoint(location As Point) As (X As Double, Y As Double, Snapped As Boolean)
+        Dim raw = Unproject(location)
+        If Double.IsNaN(raw.X) Then Return (Double.NaN, Double.NaN, False)
+        Dim scale = FlatView().Scale
+        Dim reach = 10 * DeviceDpi / 96.0 / scale
+        Dim bestPoint = (X:=raw.X, Y:=raw.Y), bestPointGap = reach * reach
+        Dim bestEdge = (X:=raw.X, Y:=raw.Y), bestEdgeGap = reach * reach
+        Dim foundPoint = False, foundEdge = False
+        For Each segment In SnapSegments()
+            For Each candidate In {(X:=segment.X1, Y:=segment.Y1), (X:=segment.X2, Y:=segment.Y2), (X:=(segment.X1 + segment.X2) / 2, Y:=(segment.Y1 + segment.Y2) / 2)}
+                Dim gap = (candidate.X - raw.X) ^ 2 + (candidate.Y - raw.Y) ^ 2
+                If gap < bestPointGap Then bestPoint = candidate : bestPointGap = gap : foundPoint = True
+            Next
+            Dim dx = segment.X2 - segment.X1, dy = segment.Y2 - segment.Y1
+            Dim length = dx * dx + dy * dy
+            If length <= 0 Then Continue For
+            Dim t = Math.Clamp(((raw.X - segment.X1) * dx + (raw.Y - segment.Y1) * dy) / length, 0, 1)
+            Dim foot = (X:=segment.X1 + t * dx, Y:=segment.Y1 + t * dy)
+            Dim edgeGap = (foot.X - raw.X) ^ 2 + (foot.Y - raw.Y) ^ 2
+            If edgeGap < bestEdgeGap Then bestEdge = foot : bestEdgeGap = edgeGap : foundEdge = True
+        Next
+        If foundPoint Then Return (bestPoint.X, bestPoint.Y, True)
+        If foundEdge Then Return (bestEdge.X, bestEdge.Y, True)
+        Return (raw.X, raw.Y, False)
     End Function
 
     Friend Function PickBend(point As Point) As Integer
@@ -561,11 +732,73 @@ Friend Class BendFlatCanvas
         OnMouseClick(New MouseEventArgs(MouseButtons.Left, 1, clickPoint.X, clickPoint.Y, 0))
     End Sub
 
+    ''' <summary>Smoke-test: mõõtmine kahe paindejoone vahel annab joonte kauguse; tagastab probleemi või Nothing.</summary>
+    Friend Function CheckMeasureClick() As String
+        Dim chain = DimensionChain()
+        If Not chain.HasValue OrElse chain.Value.Positions.Count < 3 Then Return Nothing
+        Dim project = ProjectFlat()
+        If project Is Nothing Then Return "Laotuse mõõtmise test: vaade on liiga väike."
+        Dim positions = chain.Value.Positions
+        Dim middle = If(chain.Value.Horizontal, ShapeMinY + ShapeHeight / 2, ShapeMinX + ShapeWidth / 2)
+        Dim first = If(chain.Value.Horizontal, project(positions(0), middle), project(middle, positions(0)))
+        Dim second = If(chain.Value.Horizontal, project(positions(1), middle), project(middle, positions(1)))
+        measureBox.Checked = True
+        OnMouseClick(New MouseEventArgs(MouseButtons.Left, 1, CInt(Math.Round(first.X)), CInt(Math.Round(first.Y)), 0))
+        OnMouseClick(New MouseEventArgs(MouseButtons.Left, 1, CInt(Math.Round(second.X)), CInt(Math.Round(second.Y)), 0))
+        Dim problem As String = Nothing
+        If measures.Count <> 1 Then
+            problem = "Laotuse mõõtmine: kahe klõpsuga ei tekkinud mõõtu."
+        Else
+            Dim m = measures(0)
+            Dim length = Math.Sqrt((m.X2 - m.X1) ^ 2 + (m.Y2 - m.Y1) ^ 2)
+            Dim expected = positions(1) - positions(0)
+            If Math.Abs(length - expected) > Math.Max(0.5, expected * 0.01) Then problem = "Laotuse mõõtmine: serv → P1 " & MmText(length) & " mm, mõõtahelas " & MmText(expected) & " mm."
+        End If
+        measureBox.Checked = False
+        Return problem
+    End Function
+
     Protected Overrides Sub OnMouseClick(e As MouseEventArgs)
         MyBase.OnMouseClick(e)
+        If measureBox.Checked Then
+            If e.Button = MouseButtons.Right Then
+                measures.Clear()
+                hasPending = False
+                Invalidate()
+                Return
+            End If
+            If e.Button <> MouseButtons.Left Then Return
+            Dim point = SnapPoint(e.Location)
+            If Double.IsNaN(point.X) Then Return
+            If Not hasPending Then
+                pendingX = point.X : pendingY = point.Y : hasPending = True
+            Else
+                measures.Add((pendingX, pendingY, point.X, point.Y))
+                hasPending = False
+            End If
+            Invalidate()
+            Return
+        End If
         If e.Button <> MouseButtons.Left Then Return
         Dim index = PickBend(e.Location)
         If index >= 0 Then RaiseEvent RowPicked(index)
+    End Sub
+
+    Protected Overrides Sub OnMouseMove(e As MouseEventArgs)
+        MyBase.OnMouseMove(e)
+        If Not measureBox.Checked Then Return
+        Dim point = SnapPoint(e.Location)
+        hasHover = Not Double.IsNaN(point.X)
+        hoverX = point.X : hoverY = point.Y : hoverSnapped = point.Snapped
+        Invalidate()
+    End Sub
+
+    Protected Overrides Sub OnMouseLeave(e As EventArgs)
+        MyBase.OnMouseLeave(e)
+        If hasHover Then
+            hasHover = False
+            Invalidate()
+        End If
     End Sub
 
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
@@ -576,7 +809,7 @@ Friend Class BendFlatCanvas
         If project Is Nothing Then Return
         Dim caption = If(HasPattern, patternCaption & " · " & shownPattern.Width.ToString("0.##") & " × " & shownPattern.Height.ToString("0.##"),
                          "Lahtilaotus · " & If(shownResult?.FlatLength, 0).ToString("0.##") & " × " & stripWidthMm.ToString("0.##")) & " mm"
-        TextRenderer.DrawText(g, caption, Font, New Rectangle(16, 5, Math.Max(1, ClientSize.Width - 32), Font.Height + 8),
+        TextRenderer.DrawText(g, caption, Font, New Rectangle(16, 5, Math.Max(1, ClientSize.Width - 32 - measureBox.Width - 8), Font.Height + 8),
                               Color.FromArgb(32, 54, 80), TextFormatFlags.EndEllipsis Or TextFormatFlags.VerticalCenter)
         Using outline As New Pen(Color.FromArgb(46, 63, 83), 1.5F),
               upPen As New Pen(Color.Firebrick, 1.7F), downPen As New Pen(Color.RoyalBlue, 1.7F) With {.DashStyle = DashStyle.Dash},
@@ -618,6 +851,88 @@ Friend Class BendFlatCanvas
                 TextRenderer.DrawText(g, label, Font, bounds, If(active, Color.SaddleBrown, Color.FromArgb(32, 54, 80)),
                                       If(active, Color.Linen, BackColor), TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             Next
+        End Using
+        PaintChain(g, project)
+        PaintMeasures(g, project)
+    End Sub
+
+    ' Mõõtahel: abijooned laotuse servast, mõõtjoon kaldkriipsudega, mõõt keskel; kitsas vahe läheb teisele reale.
+    Private Sub PaintChain(g As Graphics, project As Func(Of Double, Double, PointF))
+        Dim chain = DimensionChain()
+        If Not chain.HasValue Then Return
+        Dim positions = chain.Value.Positions
+        Dim row = Font.Height + 2
+        Using pen As New Pen(dimensionColor, 1.0F), helper As New Pen(Color.FromArgb(150, dimensionColor), 1.0F) With {.DashStyle = DashStyle.Dot}
+            If chain.Value.Horizontal Then
+                Dim edge = project(ShapeMinX, ShapeMinY).Y
+                Dim lineY = edge + 12
+                Dim ticks = positions.Select(Function(x) project(x, ShapeMinY).X).ToList()
+                For Each x In ticks
+                    g.DrawLine(helper, x, edge + 2, x, lineY + 5)
+                    g.DrawLine(pen, x - 4, lineY + 4, x + 4, lineY - 4)
+                Next
+                g.DrawLine(pen, ticks(0), lineY, ticks(ticks.Count - 1), lineY)
+                Dim lastRight = {Integer.MinValue, Integer.MinValue}
+                For i = 1 To positions.Count - 1
+                    Dim text = MmText(positions(i) - positions(i - 1))
+                    Dim size = TextRenderer.MeasureText(g, text, Font)
+                    Dim centre = (ticks(i - 1) + ticks(i)) / 2
+                    Dim left = CInt(centre - size.Width / 2)
+                    Dim level = If(left > lastRight(0) + 4 AndAlso size.Width + 6 <= ticks(i) - ticks(i - 1), 0, If(left > lastRight(1) + 4, 1, 0))
+                    Dim bounds As New Rectangle(left, CInt(lineY + 3 + level * row), size.Width, size.Height)
+                    TextRenderer.DrawText(g, text, Font, bounds, dimensionColor, BackColor, TextFormatFlags.HorizontalCenter)
+                    lastRight(level) = bounds.Right
+                Next
+            Else
+                Dim edge = project(ShapeMinX + ShapeWidth, ShapeMinY).X
+                Dim lineX = edge + 12
+                Dim ticks = positions.Select(Function(y) project(ShapeMinX + ShapeWidth, y).Y).ToList()
+                For Each y In ticks
+                    g.DrawLine(helper, edge + 2, y, lineX + 5, y)
+                    g.DrawLine(pen, lineX - 4, y + 4, lineX + 4, y - 4)
+                Next
+                g.DrawLine(pen, lineX, ticks(0), lineX, ticks(ticks.Count - 1))
+                For i = 1 To positions.Count - 1
+                    Dim text = MmText(positions(i) - positions(i - 1))
+                    Dim size = TextRenderer.MeasureText(g, text, Font)
+                    Dim centre = (ticks(i - 1) + ticks(i)) / 2
+                    TextRenderer.DrawText(g, text, Font, New Rectangle(CInt(lineX + 6), CInt(centre - size.Height / 2), size.Width, size.Height), dimensionColor, BackColor)
+                Next
+            End If
+        End Using
+    End Sub
+
+    Private Sub PaintMeasures(g As Graphics, project As Func(Of Double, Double, PointF))
+        If Not measureBox.Checked Then Return
+        Using pen As New Pen(measureColor, 2.0F), thin As New Pen(Color.FromArgb(160, measureColor), 1.0F) With {.DashStyle = DashStyle.Dash},
+              mark As New SolidBrush(measureColor)
+            For Each m In measures
+                Dim a = project(m.X1, m.Y1), b = project(m.X2, m.Y2)
+                g.DrawLine(pen, a, b)
+                g.FillEllipse(mark, a.X - 3, a.Y - 3, 6, 6)
+                g.FillEllipse(mark, b.X - 3, b.Y - 3, 6, 6)
+                Dim dx = m.X2 - m.X1, dy = m.Y2 - m.Y1
+                Dim text = MmText(Math.Sqrt(dx * dx + dy * dy)) & " mm"
+                If Math.Abs(dx) > 0.01 AndAlso Math.Abs(dy) > 0.01 Then text &= "  (ΔX " & MmText(Math.Abs(dx)) & ", ΔY " & MmText(Math.Abs(dy)) & ")"
+                Dim size = TextRenderer.MeasureText(g, text, Font)
+                Dim centre = New PointF((a.X + b.X) / 2, (a.Y + b.Y) / 2)
+                Dim bounds As New Rectangle(CInt(centre.X - size.Width / 2), CInt(centre.Y - size.Height - 4), size.Width, size.Height)
+                bounds.X = Math.Clamp(bounds.X, 2, Math.Max(2, ClientSize.Width - size.Width - 2))
+                bounds.Y = Math.Clamp(bounds.Y, Font.Height + 8, Math.Max(Font.Height + 8, ClientSize.Height - size.Height - 2))
+                TextRenderer.DrawText(g, text, Font, bounds, measureColor, Color.FromArgb(255, 244, 244))
+            Next
+            If hasPending Then
+                Dim a = project(pendingX, pendingY)
+                g.FillEllipse(mark, a.X - 3, a.Y - 3, 6, 6)
+                If hasHover Then g.DrawLine(thin, a, project(hoverX, hoverY))
+            End If
+            If hasHover Then
+                Dim h = project(hoverX, hoverY)
+                g.DrawEllipse(If(hoverSnapped, pen, thin), h.X - 5, h.Y - 5, 10, 10)
+            End If
+            Dim hint = If(hasPending, "Klõpsa teine punkt (paremklõps kustutab mõõdud).",
+                          If(measures.Count = 0, "Mõõtmine: klõpsa esimene punkt (tipp, serv, paindejoon või selle keskkoht).", "Klõpsa uus punkt või paremklõps kustutab mõõdud."))
+            TextRenderer.DrawText(g, DxfSorter.UiText.Translate(hint), Font, New Rectangle(16, Font.Height + 10, Math.Max(1, ClientSize.Width - 32), Font.Height + 4), measureColor, TextFormatFlags.EndEllipsis)
         End Using
     End Sub
 End Class

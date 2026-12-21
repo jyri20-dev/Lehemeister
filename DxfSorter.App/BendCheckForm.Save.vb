@@ -100,6 +100,14 @@ Partial Friend Class BendCheckForm
 
     Private Sub ClearDetail()
         If Not ConfirmDiscard("Kas puhastan praeguse detaili?", includeSketch:=True) Then Return
+        ResetDetail()
+    End Sub
+
+    ' Tühi detail ilma küsimuseta (Puhasta ja jagatud painutus ilma joonisega).
+    Private Sub ResetDetail()
+        openedFiles = Array.Empty(Of String)()
+        shareContext = Nothing
+        UpdateShareButton()
         CloseStep()
         SetInputMode("manual")
         ClearPairedTray()

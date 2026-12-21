@@ -1705,8 +1705,8 @@ Partial Friend Class BendCheckForm
     ' ---- Ühine import STEP-mudelile, DXF-laotusele ja DXF/DWG-külgvaatele ----
 
     Private Sub OpenDrawing()
-        Using dialog As New OpenFileDialog With {.Title = UiMessage.Title("Ava joonis või vali koos DXF ja PDF"), .Multiselect = True,
-            .Filter = UiMessage.Filter("Joonised (*.step;*.stp;*.dxf;*.dwg;*.pdf)|*.step;*.stp;*.dxf;*.dwg;*.pdf|STEP-mudel (*.step;*.stp)|*.step;*.stp|DXF/DWG-joonis (*.dxf;*.dwg)|*.dxf;*.dwg|PDF-joonis (*.pdf)|*.pdf")}
+        Using dialog As New OpenFileDialog With {.Title = UiMessage.DialogTitle("Ava joonis või vali koos DXF ja PDF"), .Multiselect = True,
+            .Filter = UiMessage.DialogFilter("Joonised (*.step;*.stp;*.dxf;*.dwg;*.pdf)|*.step;*.stp;*.dxf;*.dwg;*.pdf|STEP-mudel (*.step;*.stp)|*.step;*.stp|DXF/DWG-joonis (*.dxf;*.dwg)|*.dxf;*.dwg|PDF-joonis (*.pdf)|*.pdf")}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             OpenDrawingFiles(dialog.FileNames)
         End Using

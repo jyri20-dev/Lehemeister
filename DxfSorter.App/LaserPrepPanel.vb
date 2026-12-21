@@ -113,12 +113,12 @@ Public Class LaserPrepPanel
         layout.Controls.Add(actions, 0, 5)
         Controls.Add(layout)
         AddHandler addFilesButton.Click, Sub()
-                                             Using dialog As New OpenFileDialog With {.Multiselect = True, .Filter = UiMessage.Filter("Joonised (*.dwg;*.dxf)|*.dwg;*.dxf"), .Title = UiMessage.Title("Vali joonised laserile")}
+                                             Using dialog As New OpenFileDialog With {.Multiselect = True, .Filter = UiMessage.DialogFilter("Joonised (*.dwg;*.dxf)|*.dwg;*.dxf"), .Title = UiMessage.DialogTitle("Vali joonised laserile")}
                                                  If dialog.ShowDialog(Me) = DialogResult.OK Then AddInputs(dialog.FileNames)
                                              End Using
                                          End Sub
         AddHandler addFolderButton.Click, Sub()
-                                              Using dialog As New FolderBrowserDialog With {.Description = UiMessage.Title("Vali joonistega kaust"), .UseDescriptionForTitle = True}
+                                              Using dialog As New FolderBrowserDialog With {.Description = UiMessage.DialogTitle("Vali joonistega kaust"), .UseDescriptionForTitle = True}
                                                   If dialog.ShowDialog(Me) = DialogResult.OK Then AddInputs(DrawingsIn(dialog.SelectedPath))
                                               End Using
                                           End Sub
@@ -130,7 +130,7 @@ Public Class LaserPrepPanel
                                           RefreshGrid()
                                       End Sub
         AddHandler chooseFolderButton.Click, Sub()
-                                                 Using dialog As New FolderBrowserDialog With {.Description = UiMessage.Title("Vali laserifailide kaust"), .UseDescriptionForTitle = True}
+                                                 Using dialog As New FolderBrowserDialog With {.Description = UiMessage.DialogTitle("Vali laserifailide kaust"), .UseDescriptionForTitle = True}
                                                      If dialog.ShowDialog(Me) = DialogResult.OK Then destination.Text = dialog.SelectedPath
                                                  End Using
                                              End Sub

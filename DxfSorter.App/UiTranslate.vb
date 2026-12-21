@@ -33,7 +33,7 @@ Friend Module UiTranslate
     End Function
 
     ''' <summary>Hiljem loodud menüü valitud keelde (nt konto menüü luuakse iga klõpsuga uuesti).</summary>
-    Friend Sub Menu(strip As ToolStrip)
+    Friend Sub TranslateMenu(strip As ToolStrip)
         If DxfSorter.UiText.Language = "et" OrElse strip Is Nothing Then Return
         HookItems(strip)
     End Sub

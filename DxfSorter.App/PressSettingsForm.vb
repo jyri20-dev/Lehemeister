@@ -283,8 +283,8 @@ Friend Class PressSettingsForm
     End Sub
 
     Private Sub OpenBackup()
-        Using dialog As New OpenFileDialog With {.Title = UiMessage.Title("Vali painutuse varukoopia"), .InitialDirectory = Path.Combine(folder, PressSettings.BackupFolderName),
-            .Filter = UiMessage.Filter("Painutuse varukoopia (painutus_pingid-*.json)|painutus_pingid-*.json")}
+        Using dialog As New OpenFileDialog With {.Title = UiMessage.DialogTitle("Vali painutuse varukoopia"), .InitialDirectory = Path.Combine(folder, PressSettings.BackupFolderName),
+            .Filter = UiMessage.DialogFilter("Painutuse varukoopia (painutus_pingid-*.json)|painutus_pingid-*.json")}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             If UiMessage.Show(Me, "Kas asendan aknas olevad andmed valitud varukoopiaga? Kettal olev seis muutub pärast salvestamist.",
                                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return

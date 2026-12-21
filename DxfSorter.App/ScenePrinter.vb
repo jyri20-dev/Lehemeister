@@ -103,7 +103,7 @@ Friend NotInheritable Class ScenePrinter
     ''' <summary>Küsib failinime ja salvestab joonised üheks PDF-iks. Tagastab faili tee või Nothing.</summary>
     Public Shared Function SavePdf(owner As IWin32Window, sheets As IList(Of DxfSorter.PdfSheet), suggestedName As String, folder As String) As String
         If sheets Is Nothing OrElse sheets.Count = 0 Then Return Nothing
-        Using dialog As New SaveFileDialog With {.Filter = UiMessage.Filter("PDF A4 (*.pdf)|*.pdf|PDF A3 (*.pdf)|*.pdf"), .FileName = suggestedName, .OverwritePrompt = True, .Title = UiMessage.Title("Salvesta PDF")}
+        Using dialog As New SaveFileDialog With {.Filter = UiMessage.DialogFilter("PDF A4 (*.pdf)|*.pdf|PDF A3 (*.pdf)|*.pdf"), .FileName = suggestedName, .OverwritePrompt = True, .Title = UiMessage.DialogTitle("Salvesta PDF")}
             If Not String.IsNullOrEmpty(folder) AndAlso Directory.Exists(folder) Then dialog.InitialDirectory = folder
             If dialog.ShowDialog(owner) <> DialogResult.OK Then Return Nothing
             File.WriteAllBytes(dialog.FileName, DxfSorter.ScenePdf.Write(sheets, If(dialog.FilterIndex = 2, "A3", "A4")))

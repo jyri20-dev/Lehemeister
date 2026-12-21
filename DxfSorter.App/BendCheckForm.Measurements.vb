@@ -16,8 +16,8 @@ Partial Friend Class BendCheckForm
             If fromClipboard Then
                 source = WorkshopMeasurements.FromText(Clipboard.GetText(), setup, Date.Today)
             Else
-                Using picker As New OpenFileDialog With {.Title = UiMessage.Title("Vali operaatori kinnitatud pinnalaotuste CSV"),
-                    .Filter = UiMessage.Filter("Operaatori mõõtmised (*.csv)|*.csv"), .CheckFileExists = True}
+                Using picker As New OpenFileDialog With {.Title = UiMessage.DialogTitle("Vali operaatori kinnitatud pinnalaotuste CSV"),
+                    .Filter = UiMessage.DialogFilter("Operaatori mõõtmised (*.csv)|*.csv"), .CheckFileExists = True}
                     If picker.ShowDialog(Me) <> DialogResult.OK Then Return
                     source = New WorkshopMeasurements(picker.FileName, setup, Date.Today)
                 End Using

@@ -66,7 +66,7 @@ Friend Module Diagnostics
     End Function
     Public Async Function ExportReportAsync(owner As IWin32Window) As Task
         Try
-            Using dialog As New SaveFileDialog With {.Title = UiMessage.Title("Salvesta viimase 7 päeva arendusraport"), .Filter = UiMessage.Filter("ZIP-aruanne (*.zip)|*.zip"), .FileName = "CAD-arendusraport-" & DateTime.Now.ToString("yyyyMMdd-HHmmss") & ".zip", .OverwritePrompt = True}
+            Using dialog As New SaveFileDialog With {.Title = UiMessage.DialogTitle("Salvesta viimase 7 päeva arendusraport"), .Filter = UiMessage.DialogFilter("ZIP-aruanne (*.zip)|*.zip"), .FileName = "CAD-arendusraport-" & DateTime.Now.ToString("yyyyMMdd-HHmmss") & ".zip", .OverwritePrompt = True}
                 If dialog.ShowDialog(owner) <> DialogResult.OK Then
                     EventInfo("Arendusraport", "Salvestamine katkestati.") : Return
                 End If

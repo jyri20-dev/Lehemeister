@@ -215,6 +215,38 @@ function login_taken(array $users, string $login): bool
     return false;
 }
 
+/**
+ * 1.13.65: kasutaja nime või e-posti muutmisel jagatud painutuste sõnumites (shares/<id>/message.json) saatja/saaja
+ * aadress ja nimi ning 'peidetud'/'arhiveeritud' loendid uuele aadressile, et postkast jääks samaks.
+ */
+function move_user_shares(string $folder, string $oldEmail, string $newEmail, string $newName): void
+{
+    $old = fold($oldEmail);
+    if ($old === '' || !is_dir($folder)) return;
+    // Üleslaadimise omanik (owner.txt: kes võib sõnumi faile lisada).
+    foreach (glob($folder . '/*/owner.txt') ?: [] as $file) {
+        if (fold((string)@file_get_contents($file)) === $old) @file_put_contents($file, $newEmail, LOCK_EX);
+    }
+    foreach (glob($folder . '/*/message.json') ?: [] as $file) {
+        $message = read_json($file, []);
+        if ($message === []) continue;
+        $changed = false;
+        foreach (['from', 'to'] as $side) {
+            if (fold((string)($message[$side]['email'] ?? '')) !== $old) continue;
+            $message[$side]['email'] = $newEmail;
+            if ($newName !== '') $message[$side]['name'] = $newName;
+            $changed = true;
+        }
+        foreach (['hidden', 'archived_by'] as $list) {
+            if (!is_array($message[$list] ?? null)) continue;
+            foreach ($message[$list] as $n => $value) {
+                if (fold((string)$value) === $old) { $message[$list][$n] = $newEmail; $changed = true; }
+            }
+        }
+        if ($changed) write_json($file, $message);
+    }
+}
+
 function admin_count(array $users): int
 {
     return count(array_filter($users, fn($u) => ($u['role'] ?? '') === 'admin' && ($u['active'] ?? true)));
@@ -939,10 +971,49 @@ function handle_auth(string $action, string $data): void
                 fail(409, 'Administraatoril peab olema parool: lisa administraator e-postiga (kutse), siis paneb ta ise parooli.');
             if (array_key_exists('role', $body)) $users[$index]['role'] = $body['role'] === 'admin' ? 'admin' : 'user';
             if (array_key_exists('active', $body)) $users[$index]['active'] = (bool)$body['active'];
-            if (array_key_exists('name', $body)) $users[$index]['name'] = clean_name($body['name']);
+            // 1.13.65 (kasutaja 21.12.2026: "siin võiks saada muuta nime ja kõike muud"): nimi ja e-post. Nimi on paroolita kasutajal
+            // ka sisselogimise osa (e-post + nimi), seepärast peab see teistest erinema. E-post on konto võti (või taotlusest tulnud
+            // kasutajal kontakt): võtme muutmisel lõpetatakse vanad seansid ja jagatud painutused tõstetakse uuele aadressile.
+            $oldName = (string)($users[$index]['name'] ?? '');
+            if (array_key_exists('name', $body)) {
+                $newName = clean_name($body['name']);
+                if ($newName === '') fail(400, 'Nimi ei tohi olla tühi.');
+                if (preg_match('/[<>"]/', $newName)) fail(400, 'Nimes ei tohi olla märke < > ".');
+                foreach ($users as $i => $other) {
+                    if ($i === $index) continue;
+                    if (fold((string)($other['name'] ?? '')) === fold($newName) || fold((string)($other['email'] ?? '')) === fold($newName))
+                        fail(409, 'Sellise nimega kasutaja on juba olemas: nimi peab olema erinev (sellega logitakse sisse).');
+                }
+                $users[$index]['name'] = $newName;
+            }
+            $newKey = null;
+            if (array_key_exists('new_email', $body)) {
+                $raw = trim((string)$body['new_email']);
+                $keyIsEmail = strpos($email, '@') !== false;
+                if ($raw === '') {
+                    if ($keyIsEmail) fail(400, 'E-posti ei saa eemaldada: see on konto võti. Kustuta konto või sisesta uus aadress.');
+                    $users[$index]['contact'] = '';
+                } else {
+                    $new = clean_email($raw);
+                    foreach ($users as $i => $other) {
+                        if ($i === $index) continue;
+                        if (fold((string)($other['email'] ?? '')) === $new || fold((string)($other['contact'] ?? '')) === $new) fail(409, 'Selle e-postiga kasutaja on juba olemas.');
+                    }
+                    if (!$keyIsEmail) $users[$index]['contact'] = $new;
+                    elseif ($new !== fold($email)) { $users[$index]['email'] = $new; $newKey = $new; }
+                }
+            }
             if (admin_count($users) === 0) fail(409, 'Vähemalt üks aktiivne administraator peab jääma.');
             save_users($dir, $users);
-            if (!$users[$index]['active']) end_sessions_of($dir, $email);
+            if ($newKey !== null) {
+                end_sessions_of($dir, $email);
+                save_invites($dir, array_values(array_filter(load_invites($dir), fn($i) => fold((string)($i['email'] ?? '')) !== fold($email))));
+                // Enda e-posti muutmisel jääb administraator sisse (uus seanss uue aadressiga).
+                if (fold($email) === fold((string)$admin['email'])) start_session($dir, $newKey);
+            }
+            if ($newKey !== null || (string)($users[$index]['name'] ?? '') !== $oldName)
+                move_user_shares(dirname($dir) . '/shares', $email, (string)$users[$index]['email'], (string)($users[$index]['name'] ?? ''));
+            if (!$users[$index]['active']) end_sessions_of($dir, (string)$users[$index]['email']);
             reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 
         case 'user_delete':

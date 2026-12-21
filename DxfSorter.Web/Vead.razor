@@ -22,6 +22,8 @@
                 </select>
                 <input placeholder="Otsi faili või vea järgi" @bind="query" @bind:event="oninput" @onkeydown="SearchKey" />
                 <button class="button primary" type="button" @onclick="LoadAsync" disabled="@busy">Uuenda</button>
+                <button class="button" type="button" @onclick="ExportAsync" disabled="@(busy || items.Count == 0)"
+                        title="Laeb alla kõik tabelis olevad kirjed koos üksikasjade ja logiga (JSON). Selle faili saad anda Claude'ile analüüsiks.">Ekspordi (JSON)</button>
             </div>
             <p class="muted">@status</p>
             <div class="table-wrap">
@@ -34,7 +36,7 @@
                                 <td>@item.When</td>
                                 <td>@item.Kind</td>
                                 <td>@item.user</td>
-                                <td>@item.Where</td>
+                                <td>@item.Where@(IsOld(item.version) ? " · v" + item.version : "")</td>
                                 <td>@item.task</td>
                                 <td>@System.IO.Path.GetFileName(item.file ?? "")</td>
                                 <td>@item.message</td>
@@ -53,7 +55,12 @@
             <section class="card">
                 <h2>@selected.When · @selected.user</h2>
                 <p>
-                    <b>Kust:</b> @selected.Where @(string.IsNullOrEmpty(selected.ip) ? "" : "· " + selected.ip) · versioon @selected.version<br />
+                    <b>Kust:</b> @selected.Where @(string.IsNullOrEmpty(selected.ip) ? "" : "· " + selected.ip) · versioon @selected.version
+                    @if (IsOld(selected.version))
+                    {
+                        <span class="status-bad"> – vanem kui praegune @WebApp.Version: viga võib olla juba parandatud, kontrolli uue versiooniga</span>
+                    }
+                    <br />
                     <b>Tööülesanne:</b> @selected.task · @selected.context<br />
                     <b>Fail:</b> @selected.file<br />
                     <b>Viga:</b> @selected.message
@@ -116,6 +123,36 @@
         catch (Exception ex)
         {
             status = "Vigu ei saanud laadida: " + ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    /// <summary>1.13.65: kirje tuli vanemast programmist kui praegune veeb (Windowsi ja veebi versioon tõstetakse koos).</summary>
+    private static bool IsOld(string version)
+    {
+        if (!Version.TryParse((version ?? "").Trim(), out var sent) || !Version.TryParse(WebApp.Version, out var now)) return false;
+        return new Version(sent.Major, sent.Minor, Math.Max(0, sent.Build)) < new Version(now.Major, now.Minor, Math.Max(0, now.Build));
+    }
+
+    private async Task ExportAsync()
+    {
+        if (busy) return;
+        busy = true;
+        status = "Ekspordin…";
+        try
+        {
+            var text = await Auth.ExportErrorsAsync(days, user, query);
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            var name = "Lehemeister_vead_" + DateTime.Now.ToString("yyyyMMdd_HHmm") + (string.IsNullOrEmpty(user) ? "" : "_" + user) + ".json";
+            await JS.InvokeVoidAsync("lm.download", name, bytes);
+            status = "Eksporditud " + name + " (" + items.Count + " kirjet" + (items.Count > 300 ? ", faili läheb 300 uusimat" : "") + ", " + (bytes.Length / 1024) + " kB).";
+        }
+        catch (Exception ex)
+        {
+            status = "Eksport ebaõnnestus: " + ex.Message;
         }
         finally
         {

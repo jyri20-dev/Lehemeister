@@ -19,7 +19,7 @@
 //   GET  api.php?a=backups                   -> {"backups":[{"name","path","size","mtime"}]}
 //   POST api.php?a=restore&b=<varukoopia>
 //   POST api.php?a=error_report               (JSON: source, computer, version, task, context, file, message, details, log, time)
-//   admin: GET errors[&user=&q=&days=], GET error_get&id=, POST errors_delete (JSON: id või all)
+//   admin: GET errors[&user=&q=&days=&full=1], GET error_get&id=, POST errors_delete (JSON: id või all)
 //   Jagatud painutused (21.12.2026): GET people, POST share_upload&id=&n=&name=&part=&last=, POST share_send (JSON),
 //   GET share_list, share_unread, share_get&id=, share_download&id=&n=, POST share_delete (JSON: id), POST share_archive (JSON: id, archived), POST share_state (JSON: id, state = waiting/active/solved); admin: GET suggestions, POST suggestion_done
 //   Vigade logi (kasutaja soov 15.12.2026): Windowsi programm ja veeb saadavad vea kirjelduse (mitte joonist), admin näeb kasutaja kaupa.
@@ -715,6 +715,9 @@ switch ($action) {
         $limit = date('Ymd-His', time() - $days * 86400);
         $who = strtolower(trim((string)($_GET['user'] ?? '')));
         $query = strtolower(trim((string)($_GET['q'] ?? '')));
+        // full=1 (1.13.65): eksport koos üksikasjade ja logiga, et vigu saaks tervikuna analüüsiks edasi anda.
+        $full = ($_GET['full'] ?? '') === '1';
+        $max = $full ? 300 : 1000;
         $items = [];
         $users = [];
         foreach (array_reverse(error_names($folder)) as $name) {
@@ -724,9 +727,11 @@ switch ($action) {
             $users[(string)($record['user'] ?? '')] = true;
             if ($who !== '' && strtolower((string)($record['user'] ?? '')) !== $who && strtolower((string)($record['login'] ?? '')) !== $who) continue;
             if ($query !== '' && strpos(strtolower(($record['file'] ?? '') . ' ' . ($record['message'] ?? '') . ' ' . ($record['context'] ?? '') . ' ' . ($record['task'] ?? '')), $query) === false) continue;
-            unset($record['log']);
-            $record['details'] = error_text($record, 'details', 400);
-            if (count($items) < 1000) $items[] = $record;
+            if (!$full) {
+                unset($record['log']);
+                $record['details'] = error_text($record, 'details', 400);
+            }
+            if (count($items) < $max) $items[] = $record;
         }
         $names = array_map('strval', array_keys($users));
         sort($names);

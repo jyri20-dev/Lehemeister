@@ -298,6 +298,10 @@ public static class Auth
 
     public static async Task SetActiveAsync(string email, bool active) => await PostAsync("user_update", new { email, active });
 
+    /// <summary>1.13.65: nime ja e-posti muutmine (e-post on konto võti või taotlusest tulnud kasutajal kontakt).</summary>
+    public static async Task UpdateUserAsync(string email, string name, string newEmail) =>
+        await PostAsync("user_update", new { email, name, new_email = newEmail });
+
     public static async Task DeleteUserAsync(string email) => await PostAsync("user_delete", new { email });
 
     /// <summary>Kasutaja kaupa peidetud tööülesanded (kehtib ka Windowsi programmis).</summary>
@@ -409,6 +413,25 @@ public static class Auth
         var items = reply.GetProperty("errors").Deserialize<List<ErrorItem>>() ?? new();
         var users = reply.GetProperty("users").Deserialize<List<string>>() ?? new();
         return (items, users);
+    }
+
+    /// <summary>Vigade eksport (1.13.65): sama filter mis tabelis, kirjed koos üksikasjade ja logiga (kuni 300), loetav JSON.</summary>
+    public static async Task<string> ExportErrorsAsync(int days, string user, string query)
+    {
+        var reply = await GetAsync("errors&full=1&days=" + days + "&user=" + Uri.EscapeDataString(user ?? "") + "&q=" + Uri.EscapeDataString(query ?? ""));
+        var export = new
+        {
+            exported = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
+            days,
+            user = user ?? "",
+            query = query ?? "",
+            errors = reply.GetProperty("errors")
+        };
+        return JsonSerializer.Serialize(export, new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
     }
 
     public static async Task<ErrorItem> ErrorAsync(string id) =>

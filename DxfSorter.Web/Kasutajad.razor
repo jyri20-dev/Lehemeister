@@ -222,9 +222,18 @@ else
                             @foreach (var user in members)
                             {
                                 var self = user.email == Auth.User?.email;
+                                var editing = editUser == user.email;
                                 <tr class="@(user.active ? "" : "off")">
-                                    <td>@user.Shown</td>
-                                    <td>@(user.HasEmail ? user.email : !string.IsNullOrEmpty(user.contact) ? user.contact : "–")</td>
+                                    @if (editing)
+                                    {
+                                        <td><input class="name" @bind="editName" @bind:event="oninput" placeholder="Nimi" /></td>
+                                        <td><input class="name" type="email" @bind="editEmail" @bind:event="oninput" placeholder="e-post" /></td>
+                                    }
+                                    else
+                                    {
+                                        <td>@user.Shown</td>
+                                        <td>@(user.HasEmail ? user.email : !string.IsNullOrEmpty(user.contact) ? user.contact : "–")</td>
+                                    }
                                     <td>@(user.IsAdmin ? "e-post + parool" : user.HasEmail || !string.IsNullOrEmpty(user.contact) ? "e-post + nimi" : "ainult nimi")</td>
                                     <td>@(user.active ? "aktiivne" : "välja lülitatud")</td>
                                     <td>@user.LastLogin</td>
@@ -241,6 +250,15 @@ else
                                     </td>
                                     <td>
                                         <div class="buttons">
+                                            @if (editing)
+                                            {
+                                                <button class="button primary" @onclick="() => SaveEdit(user)" disabled="@busy">Salvesta</button>
+                                                <button class="button" @onclick="CancelEdit" disabled="@busy">Loobu</button>
+                                            }
+                                            else
+                                            {
+                                                <button class="button" @onclick="() => StartEdit(user)" disabled="@busy" title="Muuda nime ja e-posti">Muuda</button>
+                                            }
                                             @if (user.HasEmail)
                                             {
                                                 <button class="button" @onclick="() => ResetLink(user)" disabled="@(busy || !user.active)" title="Uus parooli link (kiri või kopeeritav link)">Parooli link</button>
@@ -261,6 +279,11 @@ else
                         </tbody>
                     </table>
                 </div>
+                @if (members.Any(u => u.email == editUser))
+                {
+                    <p class="muted">Paroolita kasutaja logib sisse e-posti ja nimega: pärast muutmist kasutab ta uut nime ja e-posti (Windowsi programm küsib need järgmisel käivitusel uuesti).
+                        E-posti muutmisel lõpetatakse tema seansid ja jagatud painutused (postkast) liiguvad uuele aadressile.</p>
+                }
             </section>
             }
             @if (invites.Count > 0)
@@ -301,6 +324,8 @@ else
     private string message = "", accountMessage = "", settingsMessage = "", inviteMessage = "";
     private bool messageOk, accountOk, settingsOk, inviteOk, busy;
     private List<Auth.AccountRequest> requests = new();
+    // 1.13.65: kasutaja rea muutmine (nimi, e-post).
+    private string editUser = "", editName = "", editEmail = "";
 
     protected override async Task OnInitializedAsync()
     {
@@ -440,6 +465,43 @@ else
             await work();
             message = done;
             messageOk = true;
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            message = ex.Message;
+            messageOk = false;
+        }
+        await ReloadAsync(false);
+    });
+
+    private void StartEdit(Auth.UserInfo user)
+    {
+        editUser = user.email;
+        editName = user.Shown;
+        editEmail = user.HasEmail ? user.email : user.contact ?? "";
+        message = "";
+    }
+
+    private void CancelEdit() => editUser = "";
+
+    private Task SaveEdit(Auth.UserInfo user) => Busy(async () =>
+    {
+        var name = editName.Trim();
+        var email = editEmail.Trim();
+        if (name == "") { message = "Nimi ei tohi olla tühi."; messageOk = false; return; }
+        if (user.HasEmail && !email.Contains('@')) { message = "Sisesta e-post (see on konto võti)."; messageOk = false; return; }
+        if (email != "" && !email.Contains('@')) { message = "Vigane e-posti aadress."; messageOk = false; return; }
+        try
+        {
+            await Auth.UpdateUserAsync(user.email, name, email);
+            var changes = new List<string>();
+            if (name != user.Shown) changes.Add("nimi " + user.Shown + " → " + name);
+            var oldEmail = user.HasEmail ? user.email : user.contact ?? "";
+            if (!string.Equals(email, oldEmail, StringComparison.OrdinalIgnoreCase)) changes.Add("e-post " + (oldEmail == "" ? "–" : oldEmail) + " → " + (email == "" ? "–" : email));
+            message = name + ": " + (changes.Count == 0 ? "muudatusi ei olnud." : string.Join(", ", changes) + " salvestatud.");
+            messageOk = true;
+            editUser = "";
+            if (user.email == Auth.User?.email) await Auth.RefreshAsync();
         }
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
         {

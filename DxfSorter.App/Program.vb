@@ -920,8 +920,16 @@ Public Class MainForm
                     If part.Status <> "Valmis" Then unready.Add(part.Name & ": " & part.Status)
                 Next
                 If unready.Count > 0 Then
-                    Diagnostics.Problem("Detaili eraldamine", unready.Count.ToString() & " detaili " & loaded.Parts.Count.ToString() & "-st ei ole valmis (vt veerg Kontroll): " &
-                        String.Join("; ", unready.Take(10)) & If(unready.Count > 10, "; …", ""), filename)
+                    ' 1.13.65: "Kinnita paksus ja kogus" on tavaline ootel olek (kasutaja kinnitab tabelis), mitte viga – see ei lähe
+                    ' NAS-i vigade nimekirja (seal oli neid sama palju kui päris vigu). Muu mittevalmis olek on endiselt viga.
+                    Dim onlyConfirm = loaded.Parts.Where(Function(p) p.Status <> "Valmis").All(Function(p) p.Status = DxfSorter.Part.ConfirmStatus)
+                    Dim summary = unready.Count.ToString() & " detaili " & loaded.Parts.Count.ToString() & "-st ei ole valmis (vt veerg Kontroll): " &
+                        String.Join("; ", unready.Take(10)) & If(unready.Count > 10, "; …", "")
+                    If onlyConfirm Then
+                        Diagnostics.Warn("Detaili eraldamine", summary, filename)
+                    Else
+                        Diagnostics.Problem("Detaili eraldamine", summary, filename)
+                    End If
                 End If
                 For Each warning In loaded.Warnings : Diagnostics.Warn("Detailide analüüsi hoiatus", warning, filename) : Next
                 current = loaded

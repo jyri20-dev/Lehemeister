@@ -18,6 +18,9 @@ Public Class CleaningOptions
     Public Property Purge As Boolean
     ' 1.13.33: joonise vormistus kuju järgi (SolidWorksi märkuste plokid, lehe raam kirjanurgaga, avade teljejooned, külgvaade), vt SheetDecor.
     Public Property RemoveSheetDecor As Boolean = True
+    ' 1.13.45: CAD-i vormistuskihid kihireeglite järgi (LayerRules, Bending/Rules/kihireeglid.csv). Vaikimisi väljas: puhastaja
+    ' aknad lülitavad selle esimesel analüüsil sisse ja märgivad leitud kihid kihiloendis (siis kehtib kasutaja valik).
+    Public Property RemoveRuleLayers As Boolean
 End Class
 
 Public Class CleaningPlan
@@ -30,7 +33,25 @@ Public Class CleaningPlan
     Public ReadOnly Property Linetypes As IReadOnlyList(Of String)
     ' Eemaldatud kasutamata kirjete arv (CleaningOptions.Purge).
     Public ReadOnly Property Purged As Integer
+    Private warningList As New List(Of String)
+    Private ruleLayerList As IReadOnlyList(Of String) = Array.Empty(Of String)()
     Public ReadOnly Property Warnings As IReadOnlyList(Of String)
+        Get
+            Return warningList.AsReadOnly()
+        End Get
+    End Property
+    ''' <summary>1.13.45: kihid, mis eemaldati kihireeglite järgi (CleaningOptions.RemoveRuleLayers). Kihiloendis märgitakse need.</summary>
+    Public ReadOnly Property RuleLayers As IReadOnlyList(Of String)
+        Get
+            Return ruleLayerList
+        End Get
+    End Property
+
+    Friend Function WithRuleLayers(layers As List(Of String), note As String) As CleaningPlan
+        ruleLayerList = layers.AsReadOnly()
+        warningList.Insert(0, note)
+        Return Me
+    End Function
     Public ReadOnly Property SourceSha256 As String
     Public ReadOnly Property RemovedCount As Integer
         Get
@@ -54,7 +75,7 @@ Public Class CleaningPlan
         KeptCount = kept
         Removed = New System.Collections.ObjectModel.ReadOnlyDictionary(Of String, Integer)(reasons)
         Layers = layerNames.AsReadOnly()
-        Warnings = notes.AsReadOnly()
+        warningList = notes
         SourceSha256 = sourceHash
     End Sub
 
@@ -95,8 +116,27 @@ Public NotInheritable Class DrawingCleaner
     Private Sub New()
     End Sub
 
+    ''' <summary>1.13.45: kihireeglitega (options.RemoveRuleLayers) analüüsitakse kaks korda: esmalt kihid, siis reeglite kihid
+    ''' välja jäetuna. Kui reeglid jätaksid joonisest midagi alles ei jääks, jääb esimene tulemus ja märkus.</summary>
     Public Shared Function Analyze(filename As String, options As CleaningOptions) As CleaningPlan
         If options Is Nothing Then Throw New ArgumentNullException(NameOf(options))
+        Dim plan = AnalyzeOnce(filename, options)
+        If Not options.RemoveRuleLayers Then Return plan
+        Dim matched = plan.Layers.Where(Function(layer) Not options.ExcludedLayers.Contains(layer) AndAlso LayerRules.RoleOf(layer) IsNot Nothing).ToList()
+        If matched.Count = 0 Then Return plan
+        Dim narrowed As New CleaningOptions With {.RemoveText = options.RemoveText, .RemoveDimensions = options.RemoveDimensions, .RemoveHatches = options.RemoveHatches,
+            .RemoveDuplicates = options.RemoveDuplicates, .RemoveZeroLengthLines = options.RemoveZeroLengthLines, .Purge = options.Purge, .RemoveSheetDecor = options.RemoveSheetDecor,
+            .ExcludedLayers = New HashSet(Of String)(options.ExcludedLayers.Concat(matched), StringComparer.OrdinalIgnoreCase),
+            .ExcludedLinetypes = New HashSet(Of String)(options.ExcludedLinetypes, StringComparer.OrdinalIgnoreCase)}
+        Dim described = String.Join(", ", matched.Select(Function(layer) layer & " (" & LayerRules.RoleOf(layer) & ")"))
+        Dim result = AnalyzeOnce(filename, narrowed)
+        If result.KeptCount = 0 Then
+            Return plan.WithRuleLayers(New List(Of String), "Kihireeglid jätaksid joonisest alles 0 objekti, seega neid ei rakendatud (kihid " & described & ").")
+        End If
+        Return result.WithRuleLayers(matched, "Kihireeglite järgi eemaldati CAD-i vormistuskihid: " & described & ". Kihi saab kihiloendis tagasi võtta.")
+    End Function
+
+    Private Shared Function AnalyzeOnce(filename As String, options As CleaningOptions) As CleaningPlan
         filename = Path.GetFullPath(filename)
         Dim snapshot = Drawing.ReadInputBytes(filename)
         Dim sourceHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(snapshot))

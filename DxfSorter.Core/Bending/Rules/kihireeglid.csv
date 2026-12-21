@@ -1,0 +1,16 @@
+# Puhastaja kihireeglid (1.13.45, kasutaja 21.12.2026: "puhastaja suudaks kõiksuguseid jooniseid puhastada").
+# Kihid, mis eri CAD-programmides on alati vormistus, mitte lõikegeomeetria. Muster on regulaaravaldis kogu kihinimele
+# (suur- ja väiketäht ei loe). Nime ees võib olla number ("60 Måttsättning"), lõpus standard sulgudes ("Hidden (ISO)").
+# Kiht "0" ei sobi kunagi. Painde keskjoon (Bend Centerline) jääb alles. Uus variant = uus rida.
+# Leitud kaustast E:\Puhastamatta joonised (40 joonist, 21.12.2026): Inventor (… (ISO)), SolidWorksi DWG (DIMENSIONS, HATCH, FORMAT),
+# AutoCAD Mechanical (AM_7 kesktelg), Soome (MITOITUS), Rootsi (Måttsättning, Centrum), muud (TITLEBLOCK, ANNOTATIONS, DASHDOT, DASHED).
+muster;roll;programm
+border|title|title ?block|titleblk|format|sheet ?format|frame|kehys|ram|raam|rahmen|schriftfeld;vormistus;üldine
+.*parts ?list.*|bom|stückliste|osaluettelo;vormistus;üldine
+dim|dims|dimension|dimensions|mitoitus|måttsättning|måttsättningar|mõõt|mõõdud|bemaßung|bemassung|cotation|cotas|defpoints;mõõdud;üldine
+text|texts|txt|annotation|annotations|symbol|symbols|note|notes|teksti|tekst;tekst;üldine
+hatch|hatches|hatching|viivoitus|schraffur|snitt;viirutus;üldine
+hidden|hidden narrow|dashed|piilo|piiloviiva|dold|verdeckt;varjatud;üldine
+center|centre|centerline|centerlines|center ?mark|centrum|keskjoon|mittellinie|keskilinja|keskiviiva|dashdot;keskjoon;üldine
+break ?line|detail ?boundary|section ?line|cutting ?plane|viewport|vport;vaate märge;Inventor
+am_7;keskjoon;AutoCAD Mechanical

@@ -77,6 +77,7 @@ Module CleaningRegression
             CheckBom(temp)
             CheckWipeout(temp)
             CheckSheetDecor(temp)
+            CheckLayerRules(temp)
             CheckTableAndOle(temp)
             CheckLeaderText(temp)
             LegacyDxf(temp)
@@ -311,6 +312,35 @@ Module CleaningRegression
 
     ' 1.13.33: SolidWorksi joonis, kus kõik on ühel kihil. Vormistus leitakse kuju järgi (SheetDecor) ja on aruandes; valiku saab välja lülitada.
     ' Paberiformaadi mõõdus ristkülik ilma kirjanurgata jääb alles (võib olla detail), samuti teljejoone tüüpi joon, mis ei läbi ava keset.
+    ' 1.13.45: CAD-i vormistuskihid nime järgi (LayerRules). Inventor: Dimension (ISO) ja Hidden (ISO) välja, Visible (ISO) ja painde
+    ' keskjoon alles; valik välja lülitatud = kõik alles. Kihinimede näited kaustast E:\Puhastamatta joonised.
+    Private Sub CheckLayerRules(folder As String)
+        For Each item In {("Hidden (ISO)", "varjatud"), ("60 Måttsättning", "mõõdud"), ("AM_7", "keskjoon"), ("TITLEBLOCK", "vormistus"), ("EMT-PARTSLIST", "vormistus"),
+                          ("MITOITUS", "mõõdud"), ("HATCH", "viirutus"), ("3 Centrum", "keskjoon"), ("Border (ISO)", "vormistus"), ("TXT", "tekst")}
+            If LayerRules.RoleOf(item.Item1) <> item.Item2 Then Throw New Exception("Kihireegel: " & item.Item1 & " → " & If(LayerRules.RoleOf(item.Item1), "(puudub)") & ", oodati " & item.Item2)
+        Next
+        For Each kept In {"0", "Visible (ISO)", "Visible Narrow (ISO)", "Bend Centerline (ISO)", "CUSTOM", "CONTOUR", "LAYER_1", "1 Kontur", "AM_0", "WHITE", "Sketch Geometry (ISO)"}
+            If LayerRules.RoleOf(kept) IsNot Nothing Then Throw New Exception("Kihireegel eemaldaks lõikekihi " & kept & " (" & LayerRules.RoleOf(kept) & ").")
+        Next
+        Dim input = Path.Combine(folder, "kihid.dxf")
+        Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)
+        Dim visible As New Layer("Visible (ISO)"), dims As New Layer("Dimension (ISO)"), hidden As New Layer("Hidden (ISO)"), bend As New Layer("Bend Centerline (ISO)")
+        document.Entities.Add(New Line(New Vector3(0, 0, 0), New Vector3(100, 0, 0)) With {.Layer = visible})
+        document.Entities.Add(New Line(New Vector3(100, 0, 0), New Vector3(100, 50, 0)) With {.Layer = visible})
+        document.Entities.Add(New Line(New Vector3(100, 50, 0), New Vector3(0, 50, 0)) With {.Layer = visible})
+        document.Entities.Add(New Line(New Vector3(0, 50, 0), New Vector3(0, 0, 0)) With {.Layer = visible})
+        document.Entities.Add(New Line(New Vector3(30, 0, 0), New Vector3(30, 50, 0)) With {.Layer = bend})
+        document.Entities.Add(New Line(New Vector3(0, -10, 0), New Vector3(100, -10, 0)) With {.Layer = dims})
+        document.Entities.Add(New Line(New Vector3(0, 60, 0), New Vector3(100, 60, 0)) With {.Layer = hidden})
+        document.Save(input)
+        Dim ruled = DrawingCleaner.Analyze(input, New CleaningOptions With {.RemoveRuleLayers = True})
+        If ruled.KeptCount <> 5 OrElse ruled.RuleLayers.Count <> 2 OrElse Not ruled.Warnings.Any(Function(w) w.StartsWith("Kihireeglite järgi", StringComparison.Ordinal)) Then
+            Throw New Exception("Kihireeglid: alles " & ruled.KeptCount & ", reegli kihte " & ruled.RuleLayers.Count & " (oodati 5 ja 2 koos märkusega).")
+        End If
+        Dim plain = DrawingCleaner.Analyze(input, New CleaningOptions())
+        If plain.KeptCount <> 7 OrElse plain.RuleLayers.Count <> 0 Then Throw New Exception("Kihireeglid väljas: alles " & plain.KeptCount & ", oodati 7.")
+    End Sub
+
     Private Sub CheckSheetDecor(folder As String)
         Dim input = Path.Combine(folder, "leht.dxf")
         Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)

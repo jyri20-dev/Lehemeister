@@ -36,6 +36,9 @@ Public Class DrawingCleanerForm
     Friend ReadOnly ExportedFiles As New List(Of String)
     Private ReadOnly zeroOption As New CheckBox With {.Text = "Eemalda nullpikkusega sirged", .AutoSize = True}
     ' 1.13.33: SolidWorksi joonis ilma kihtideta (kasutaja 21.12.2026), vt DxfSorter.Core/SheetDecor.vb.
+    ' 1.13.45: CAD-i vormistuskihid kihireeglite järgi (DxfSorter.LayerRules): leitud kihid märgitakse kihiloendis, kasutaja saab neid maha võtta.
+    Private ReadOnly ruleOption As New CheckBox With {.Text = "Eemalda CAD-i vormistuskihid (mõõdu-, kesk-, varjatud-, viirutus- ja raamikihid nime järgi)", .Checked = True, .AutoSize = True}
+    Private ReadOnly ruleLayerNames As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
     Private ReadOnly sheetOption As New CheckBox With {.Text = "Eemalda joonise vormistus (raam, kirjanurk, SW sümbolid, teljed, külgvaade)", .Checked = True, .AutoSize = True}
     ' 1.13.25: väljund nagu käsitsi puhastatud tootmisfailides (DxfSorter.LaserReady). Ei muuda analüüsi, ainult salvestatavat faili.
     Private ReadOnly laserReadyOption As New CheckBox With {.Text = "Laserivalmis väljund (kiht WHITE, nullpunkt nurgas, painded kollase katkendjoonena)", .AutoSize = True}
@@ -103,7 +106,7 @@ Public Class DrawingCleanerForm
         settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 28))
         Dim options As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
         options.Controls.Add(New Label With {.Text = "Eemaldatavad objektid", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold)})
-        options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, sheetOption, purgeOption})
+        options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, sheetOption, ruleOption, purgeOption})
         options.Controls.Add(New Label With {.Text = "Väljund", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold), .Margin = New Padding(3, 10, 3, 0)})
         options.Controls.Add(laserReadyOption)
         settings.Controls.Add(options, 0, 0)
@@ -172,6 +175,17 @@ Public Class DrawingCleanerForm
             AddHandler optionControl.CheckedChanged, Sub() InvalidatePlans()
         Next
         AddHandler layers.ItemCheck, Sub() InvalidatePlans()
+        AddHandler ruleOption.CheckedChanged, Sub()
+                                                  populating = True
+                                                  Try
+                                                      For i = 0 To layers.Items.Count - 1
+                                                          If ruleLayerNames.Contains(CStr(layers.Items(i))) Then layers.SetItemChecked(i, ruleOption.Checked)
+                                                      Next
+                                                  Finally
+                                                      populating = False
+                                                  End Try
+                                                  InvalidatePlans()
+                                              End Sub
         AddHandler linetypes.ItemCheck, Sub() InvalidatePlans()
         AddHandler searchButton.Click, Async Sub()
                                            Try
@@ -271,7 +285,7 @@ Public Class DrawingCleanerForm
     Private Sub SetBusy(value As Boolean)
         busy = value
         Diagnostics.EventInfo("Programmi olek", "DrawingCleanerForm; busy=" & value.ToString() & "; faile=" & files.Count.ToString(), eventKind:="state_changed")
-        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, sheetOption, purgeOption, laserReadyOption, layers, linetypes, searchBox}
+        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, sheetOption, ruleOption, purgeOption, laserReadyOption, layers, linetypes, searchBox}
             control.Enabled = Not value
         Next
         searchButton.Enabled = Not value AndAlso files.Count > 0
@@ -347,6 +361,8 @@ Public Class DrawingCleanerForm
     Private Async Function AnalyzeFilesAsync(updateLayers As Boolean) As Task
         If busy Then Return
         Dim inputPaths = files.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), options = GetOptions()
+        ' Kihireeglid ainult uute failide esimesel analüüsil; edasi kehtib kihiloend (reeglite kihid on seal märgitud).
+        options.RemoveRuleLayers = updateLayers AndAlso ruleOption.Checked
         plans.Clear()
         failures.Clear()
         exported = False
@@ -393,8 +409,10 @@ Public Class DrawingCleanerForm
                     populating = True
                     Try
                         layers.Items.Clear()
+                        ruleLayerNames.Clear()
+                        For Each layer In loaded.SelectMany(Function(plan) plan.RuleLayers) : ruleLayerNames.Add(layer) : Next
                         For Each layer In loaded.SelectMany(Function(plan) plan.Layers).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name)
-                            layers.Items.Add(layer)
+                            layers.Items.Add(layer, ruleLayerNames.Contains(layer))
                         Next
                         linetypes.Items.Clear()
                         For Each linetype In loaded.SelectMany(Function(plan) plan.Linetypes).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name)

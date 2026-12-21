@@ -27,6 +27,7 @@
             <label class="check"><input type="checkbox" @bind="options.RemoveDuplicates" /> Kattuvad duplikaadid</label>
             <label class="check"><input type="checkbox" @bind="options.RemoveZeroLengthLines" /> Nullpikkusega jooned</label>
             <label class="check" title="SolidWorksi joonis ilma kihtideta: lehe raam kirjanurgaga, SW_ märkuste plokid, avade teljejooned ja külgvaade. Iga eemaldus on hoiatustes."><input type="checkbox" @bind="options.RemoveSheetDecor" /> Joonise vormistus (raam, kirjanurk, sümbolid, teljed, külgvaade)</label>
+            <label class="check" title="Kihid, mis CAD-programmides on alati vormistus (nt Dimension (ISO), Hidden (ISO), DIMENSIONS, FORMAT, TITLEBLOCK, MITOITUS). Leitud kihid on all kihiloendis märgitud."><input type="checkbox" checked="@ruleLayers" @onchange="e => ToggleRules((bool)e.Value)" /> CAD-i vormistuskihid (mõõdu-, kesk-, varjatud-, viirutus- ja raamikihid)</label>
             <label class="check"><input type="checkbox" @bind="options.Purge" /> Kasutamata kihid, plokid ja stiilid</label>
             <h2>Väljund</h2>
             <label class="check" title="Nagu käsitsi puhastatud tootmisfailides: ainult sirged, kaared ja ringid; samal sirgel ja kohakuti lõigud liidetud."><input type="checkbox" @bind="laserReady" /> Laserivalmis (kiht WHITE, nullpunkt nurgas, painded kollase katkendjoonena)</label>
@@ -504,7 +505,23 @@
             }
         }
         busy = false;
+        // 1.13.45: kihireeglid ainult uute failide esimesel analüüsil; edasi kehtib kihiloend (reeglite kihid on seal märgitud).
+        options.RemoveRuleLayers = ruleLayers;
         await Analyze();
+    }
+
+    private bool ruleLayers = true;
+    private readonly HashSet<string> ruleLayerNames = new(StringComparer.OrdinalIgnoreCase);
+
+    private async Task ToggleRules(bool on)
+    {
+        ruleLayers = on;
+        foreach (var layer in ruleLayerNames)
+        {
+            if (on) options.ExcludedLayers.Add(layer);
+            else options.ExcludedLayers.Remove(layer);
+        }
+        if (files.Count > 0 && !busy) await Analyze();
     }
 
     private async Task Analyze()
@@ -522,6 +539,16 @@
         }
         var again = jobs.FirstOrDefault(j => j.File == previous && j.Plan != null) ?? jobs.FirstOrDefault(j => j.Plan != null);
         if (again != null) Select(again);
+        if (options.RemoveRuleLayers)
+        {
+            ruleLayerNames.Clear();
+            foreach (var layer in jobs.Where(j => j.Plan != null).SelectMany(j => j.Plan.RuleLayers))
+            {
+                ruleLayerNames.Add(layer);
+                options.ExcludedLayers.Add(layer);
+            }
+            options.RemoveRuleLayers = false;
+        }
         foreach (var layer in jobs.Where(j => j.Plan != null).SelectMany(j => j.Plan.Layers))
             if (!layers.Contains(layer, StringComparer.OrdinalIgnoreCase)) layers.Add(layer);
         layers.Sort(StringComparer.OrdinalIgnoreCase);

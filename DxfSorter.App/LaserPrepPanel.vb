@@ -189,7 +189,7 @@ Public Class LaserPrepPanel
     Private Async Function RunAsync() As Task
         If busy OrElse inputs.Count = 0 OrElse destination.Text = "" Then Return
         If Directory.Exists(destination.Text) AndAlso Directory.EnumerateFileSystemEntries(destination.Text).Any() Then
-            If MessageBox.Show(Me, "Kaustas on juba faile. Uued failid saavad vajadusel järjenumbri, olemasolevaid üle ei kirjutata." & Environment.NewLine & "Jätkan?", "Laserile",
+            If UiMessage.Show(Me, "Kaustas on juba faile. Uued failid saavad vajadusel järjenumbri, olemasolevaid üle ei kirjutata." & Environment.NewLine & "Jätkan?", "Laserile",
                                MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
         End If
         busy = True
@@ -219,7 +219,7 @@ Public Class LaserPrepPanel
     Private Sub ConfirmSelected()
         Dim chosen = grid.SelectedRows.Cast(Of DataGridViewRow)().Select(Function(r) TryCast(r.Tag, LaserPart)).Where(Function(p) p IsNot Nothing AndAlso p.Status = LaserStatus.Check AndAlso p.OutputPath <> "" AndAlso File.Exists(p.OutputPath)).ToList()
         If chosen.Count = 0 Then Return
-        If MessageBox.Show(Me, "Kinnitan " & chosen.Count.ToString(Globalization.CultureInfo.InvariantCulture) & " detaili ja tõstan need kaustast 'Kontrolli' põhikausta?" & Environment.NewLine &
+        If UiMessage.Show(Me, "Kinnitan " & chosen.Count.ToString(Globalization.CultureInfo.InvariantCulture) & " detaili ja tõstan need kaustast 'Kontrolli' põhikausta?" & Environment.NewLine &
                            "Vaata enne eelvaadet ja märkusi.", "Kinnita", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
         Dim target = If(runTarget <> "", runTarget, destination.Text)
         Dim completed = False

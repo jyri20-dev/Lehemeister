@@ -64,7 +64,7 @@ Friend NotInheritable Class WorkspaceHelpForm
         Try
             Process.Start(New ProcessStartInfo(address) With {.UseShellExecute = True})
         Catch ex As Exception When TypeOf ex Is Win32Exception OrElse TypeOf ex Is InvalidOperationException
-            MessageBox.Show(Me, "Meiliprogrammi ei õnnestunud avada. Saada oma ettepanek aadressile " & FeedbackAddress & ".",
+            UiMessage.Show(Me, "Meiliprogrammi ei õnnestunud avada. Saada oma ettepanek aadressile " & FeedbackAddress & ".",
                             Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
         End Try
     End Sub

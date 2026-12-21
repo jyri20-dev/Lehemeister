@@ -220,16 +220,16 @@ Friend Module AppTheme
             IO.Directory.CreateDirectory(IO.Path.GetDirectoryName(ThemeFile))
             IO.File.WriteAllText(ThemeFile, If(Dark, "hele", "tume"))
         Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
-            MessageBox.Show(form, "Vaate valikut ei saanud salvestada: " & ex.Message, ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            UiMessage.Show(form, "Vaate valikut ei saanud salvestada: " & ex.Message, ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return
         End Try
-        If MessageBox.Show(form, If(Dark, "Hele", "Tume") & " vaade hakkab kehtima pärast programmi taaskäivitamist." & Environment.NewLine & Environment.NewLine &
+        If UiMessage.Show(form, If(Dark, "Hele", "Tume") & " vaade hakkab kehtima pärast programmi taaskäivitamist." & Environment.NewLine & Environment.NewLine &
                            "Taaskäivitan kohe? Salvestamata töö (avatud joonis, sisestatud mõõdud) läheb kaotsi.", ProductName,
                            MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
         Try
             Application.Restart()
         Catch ex As Exception When TypeOf ex Is NotSupportedException OrElse TypeOf ex Is InvalidOperationException
-            MessageBox.Show(form, "Sulge programm ja ava see uuesti, siis on uus vaade peal.", ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(form, "Sulge programm ja ava see uuesti, siis on uus vaade peal.", ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information)
         End Try
     End Sub
 

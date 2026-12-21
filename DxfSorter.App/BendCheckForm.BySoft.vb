@@ -68,7 +68,7 @@ Partial Friend Class BendCheckForm
             machineBox.SelectedItem = PressBrakeMachine.Xpert320Name
             ApplyMachineData()
             RecalculateNow()
-            MessageBox.Show(Me, "Xpert 320 andmebaas on kasutusel.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, "Xpert 320 andmebaas on kasutusel.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Xpert 320 andmebaasi import", ex, source)
         Finally
@@ -78,7 +78,7 @@ Partial Friend Class BendCheckForm
 
     Private Sub ExportXpert320Package(Optional toFolder As Boolean = False)
         If Not File.Exists(Xpert320PackagePath) Then
-            MessageBox.Show(Me, "Impordi esmalt Seadete menüüst Xpert 320 BySofti kaust või ZIP.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, "Impordi esmalt Seadete menüüst Xpert 320 BySofti kaust või ZIP.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         Dim destination As String
@@ -104,7 +104,7 @@ Partial Friend Class BendCheckForm
             Dim profile = PressSettings.Active.Find(PressBrakeMachine.Xpert320Name)
             Dim updated = If(toFolder, BySoftPackage.ExportFolder(Xpert320PackagePath, destination, profile.Table),
                 BySoftPackage.Export(Xpert320PackagePath, destination, profile.Table))
-            MessageBox.Show(Me, "BySofti andmebaas salvestatud." & Environment.NewLine & destination & Environment.NewLine &
+            UiMessage.Show(Me, "BySofti andmebaas salvestatud." & Environment.NewLine & destination & Environment.NewLine &
                 "Uuendatud paindetabeli ridu " & updated.ToString() & ".", Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Xpert 320 andmebaasi eksport", ex, destination)

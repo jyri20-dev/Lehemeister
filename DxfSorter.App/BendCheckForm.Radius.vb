@@ -87,7 +87,7 @@ Partial Friend Class BendCheckForm
 
     Private Sub ChooseProductionTools()
         If inputMode = "sketch" Then
-            MessageBox.Show(Me, "Kanna visand enne tööriistade valimist paindetabelisse.", "Vali tööriistad", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, "Kanna visand enne tööriistade valimist paindetabelisse.", "Vali tööriistad", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         If inputMode = "tray" Then
@@ -97,7 +97,7 @@ Partial Friend Class BendCheckForm
         End If
         RecalculateNow()
         If bystronic Is Nothing OrElse lastStatus Is Nothing OrElse lastStatus.State = BendCheckState.NoInput Then
-            MessageBox.Show(Me, "Enne tööriistade valimist paranda põhiaknas märgitud sisend.", "Vali tööriistad", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, "Enne tööriistade valimist paranda põhiaknas märgitud sisend.", "Vali tööriistad", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
 

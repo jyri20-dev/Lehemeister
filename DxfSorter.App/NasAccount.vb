@@ -270,7 +270,7 @@ Friend Module NasAccount
             Required = saved.Required
             If saved.Required AndAlso LicenseExpired(saved) Then
                 Diagnostics.EventInfo("NAS-i kasutaja", "Litsents aegunud, NAS ei vasta: " & ex.Message)
-                MessageBox.Show(owner, "Lehemeistri litsents vajab kontrolli: programm ei ole " & LicenseDays.ToString() & " päeva jooksul ettevõtte NAS-iga ühendust saanud." &
+                UiMessage.Show(owner, "Lehemeistri litsents vajab kontrolli: programm ei ole " & LicenseDays.ToString() & " päeva jooksul ettevõtte NAS-iga ühendust saanud." &
                                 Environment.NewLine & Environment.NewLine & "Ühenda arvuti ettevõtte võrku ja käivita programm uuesti, siis logi sisse oma e-posti ja nimega." &
                                 Environment.NewLine & "(NAS: " & Address & ")", "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 Return False

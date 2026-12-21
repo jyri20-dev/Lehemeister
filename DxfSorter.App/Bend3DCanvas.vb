@@ -148,8 +148,8 @@ Friend Class Bend3DCanvas
         toolPanel.Controls.AddRange(New Control() {measureBox, sectionBox, sectionBar, flipBox})
         Controls.Add(toolPanel)
         Dim tip As New ToolTip()
-        tip.SetToolTip(measureBox, "Klõpsa detailil kaks punkti: kaugus ja ΔX, ΔY, ΔZ. Punkt haarab pinna serva tipu külge.")
-        tip.SetToolTip(sectionBox, "Lõika detail tasapinnaga: näha on ristlõige, selle mõõt ja pindala.")
+        tip.SetTipText(measureBox, "Klõpsa detailil kaks punkti: kaugus ja ΔX, ΔY, ΔZ. Punkt haarab pinna serva tipu külge.")
+        tip.SetTipText(sectionBox, "Lõika detail tasapinnaga: näha on ristlõige, selle mõõt ja pindala.")
         AddHandler measureBox.CheckedChanged, Sub()
                                                   measureA = Nothing : measureB = Nothing
                                                   measureText = If(measureBox.Checked, "Mõõtmine: klõpsa detailil esimene punkt.", Nothing)

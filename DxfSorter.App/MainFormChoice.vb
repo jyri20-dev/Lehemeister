@@ -55,7 +55,7 @@ Partial Public Class MainForm
         If SmokeMode OrElse current Is Nothing OrElse Not current.SupportsContourChoice Then Return
         Dim unclear = current.ChoiceParts
         If unclear.Count = 0 Then Return
-        If MessageBox.Show(Me, $"{unclear.Count} detaili tuvastus jäi segaseks – vali joonisel." & Environment.NewLine & "Kas avada joonis kontuuride valimiseks?", "Segased detailid", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then OpenChoice(unclear(0))
+        If UiMessage.Show(Me, $"{unclear.Count} detaili tuvastus jäi segaseks – vali joonisel." & Environment.NewLine & "Kas avada joonis kontuuride valimiseks?", "Segased detailid", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then OpenChoice(unclear(0))
     End Sub
 
     ' Avab joonise kontuuri valiku akna: segased detailid ja valitud detail (topeltklõps või "Vali kontuur…" real).
@@ -93,7 +93,7 @@ Partial Public Class MainForm
         confirmButton.Enabled = unlabelled AndAlso Not busy
         If unlabelled AndAlso Not SmokeMode Then
             Dim waiting = drawing.Parts.Where(Function(p) p.Status = DxfSorter.Part.ConfirmStatus).Count()
-            MessageBox.Show(Me, $"Joonisel ei ole PART_NAME- ega positsioonimärkeid. Leiti {drawing.Parts.Count} suletud kontuuri (sildita režiim)." & Environment.NewLine & Environment.NewLine &
+            UiMessage.Show(Me, $"Joonisel ei ole PART_NAME- ega positsioonimärkeid. Leiti {drawing.Parts.Count} suletud kontuuri (sildita režiim)." & Environment.NewLine & Environment.NewLine &
                             "Kontrolli tabelis nimi, kogus ja paksus (paksus failinimest, kui seal oli nt 's4'), topeltklõps real näitab kontuuri. Seejärel vajuta 'Kinnita detailid' ja 'Salvesta detailid'." &
                             If(waiting > 0, "", Environment.NewLine & "Ühtegi kinnitamist ootavat detaili ei ole; vaata veergu Kontroll."), "Sildita joonis", MessageBoxButtons.OK, MessageBoxIcon.Information)
         End If
@@ -113,7 +113,7 @@ Partial Public Class MainForm
         Dim result = current.ConfirmPart(part, name, quantity, thickness)
         If Not result.Success Then
             Diagnostics.Warn("Detaili kinnitus", part.Name & ": " & result.Message, source.Text)
-            MessageBox.Show(Me, result.Message, "Detaili kinnitus", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            UiMessage.Show(Me, result.Message, "Detaili kinnitus", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         Else
             Diagnostics.EventInfo("Detaili kinnitus", result.Message, source.Text)
         End If
@@ -137,7 +137,7 @@ Partial Public Class MainForm
         Next
         UpdateSave()
         Diagnostics.EventInfo("Detailide kinnitus", "Kinnitatud=" & confirmed.ToString() & "; probleeme=" & problems.Count.ToString() & Environment.NewLine & String.Join(Environment.NewLine, problems), source.Text)
-        If problems.Count > 0 Then MessageBox.Show(Me, $"Kinnitatud {confirmed} detaili. Kinnitamata jäi {problems.Count}:" & Environment.NewLine & String.Join(Environment.NewLine, problems.Take(10)), "Kinnita detailid", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        If problems.Count > 0 Then UiMessage.Show(Me, $"Kinnitatud {confirmed} detaili. Kinnitamata jäi {problems.Count}:" & Environment.NewLine & String.Join(Environment.NewLine, problems.Take(10)), "Kinnita detailid", MessageBoxButtons.OK, MessageBoxIcon.Warning)
     End Sub
 
     ' Detail, mille faili operatsioonisüsteem ei lasknud kirjutada, saab veaoleku (teised on salvestatud): näita seda tabelis ja teates.
@@ -145,6 +145,6 @@ Partial Public Class MainForm
         Dim failed = drawing.Parts.Where(Function(p) p.Status.StartsWith("Salvestamine ebaõnnestus", StringComparison.Ordinal)).ToList()
         If failed.Count = 0 Then Return
         For Each p In failed : RefreshRow(p) : Next
-        MessageBox.Show(Me, $"Salvestamine ebaõnnestus {failed.Count} detailil, teised salvestati (vt veerg Kontroll).", "Salvestamine", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        UiMessage.Show(Me, $"Salvestamine ebaõnnestus {failed.Count} detailil, teised salvestati (vt veerg Kontroll).", "Salvestamine", MessageBoxButtons.OK, MessageBoxIcon.Warning)
     End Sub
 End Class

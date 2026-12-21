@@ -88,7 +88,7 @@ Friend Module CalculatorLauncher
                 Dim installed = InstalledSha()
                 If offered.Sha IsNot Nothing AndAlso Not offered.Sha.Equals(installed, StringComparison.OrdinalIgnoreCase) Then
                     Dim megabytes = (offered.Size / 1048576.0).ToString("0", Globalization.CultureInfo.InvariantCulture)
-                    If File.Exists(managed) OrElse MessageBox.Show(owner, "Kalkulaatorit ei ole selles arvutis. Laen selle NAS-ist (versioon " & offered.Version & ", " & megabytes & " MB)?",
+                    If File.Exists(managed) OrElse UiMessage.Show(owner, "Kalkulaatorit ei ole selles arvutis. Laen selle NAS-ist (versioon " & offered.Version & ", " & megabytes & " MB)?",
                                                                    "Kalkulaator", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) = DialogResult.OK Then
                         status("Kalkulaator: laen " & megabytes & " MB…")
                         Dim sha = offered.Sha
@@ -97,7 +97,7 @@ Friend Module CalculatorLauncher
                         Catch ex As Exception When File.Exists(managed) AndAlso (TypeOf ex Is IOException OrElse TypeOf ex Is HttpRequestException OrElse
                             TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is InvalidDataException OrElse TypeOf ex Is UnauthorizedAccessException)
                             ' Uuendus ei õnnestunud, aga vana paigaldus on olemas: ava see ja ütle, miks uuendust ei tulnud.
-                            MessageBox.Show(owner, "Kalkulaatori uuendust ei saanud NAS-ist laadida (" & ex.Message & "). Avan olemasoleva versiooni.", "Kalkulaator",
+                            UiMessage.Show(owner, "Kalkulaatori uuendust ei saanud NAS-ist laadida (" & ex.Message & "). Avan olemasoleva versiooni.", "Kalkulaator",
                                             MessageBoxButtons.OK, MessageBoxIcon.Warning)
                         End Try
                     End If
@@ -112,7 +112,7 @@ Friend Module CalculatorLauncher
         Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is IOException OrElse
             TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is HttpRequestException OrElse
             TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is InvalidDataException
-            MessageBox.Show(owner, "Kalkulaatorit ei saanud avada: " & ex.Message, "Kalkulaator", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            UiMessage.Show(owner, "Kalkulaatorit ei saanud avada: " & ex.Message, "Kalkulaator", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return Nothing
         End Try
     End Function
@@ -174,7 +174,7 @@ Friend Module CalculatorLauncher
     End Sub
 
     Private Function Ask(owner As Form) As String
-        If MessageBox.Show(owner, "Kalkulaatorit (Calculaator.exe) ei leitud sellest arvutist ega NAS-ist." & Environment.NewLine & Environment.NewLine &
+        If UiMessage.Show(owner, "Kalkulaatorit (Calculaator.exe) ei leitud sellest arvutist ega NAS-ist." & Environment.NewLine & Environment.NewLine &
                            "Kui see on paigaldatud, näita, kus Calculaator.exe asub. Asukoht jäetakse meelde." & Environment.NewLine &
                            "Administraator saab kalkulaatori NAS-i panna: veebis Haldus → Kasutajad → Seaded.", "Kalkulaator",
                            MessageBoxButtons.OKCancel, MessageBoxIcon.Information) <> DialogResult.OK Then Return Nothing

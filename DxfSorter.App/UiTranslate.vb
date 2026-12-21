@@ -4,7 +4,8 @@ Imports System.Windows.Forms
 ' 1.13.47: akende tekstid valitud keelde (DxfSorter.UiText, tõlkefail Core/Localization/tolked.csv). Kutsutakse AppTheme.Apply lõpus.
 ' Tõlgitakse nähtavad sildid, nupud, linnukesed, raadionupud, rühmad, vahelehed, tööriista- ja olekuribad ning tabeli päised;
 ' sisestusväljad, valikuloendid ja joonised mitte. Hiljem lisatud juhtelemendid (ControlAdded) ja muutunud tekstid (TextChanged)
-' tõlgitakse samuti. Eesti keeles ei tehta midagi. Kohtspikrid ja teateaknad tulevad järgmises etapis.
+' tõlgitakse samuti. Eesti keeles ei tehta midagi.
+' 1.13.48: kohtspikrid (SetTipText, tabeli veergude ToolTipText) ja teateaknad (UiMessage.Show) tõlgitakse samuti.
 Friend Module UiTranslate
     Private ReadOnly seen As New ConditionalWeakTable(Of Object, Object)()
     Private ReadOnly marker As New Object()
@@ -40,9 +41,15 @@ Friend Module UiTranslate
         Dim grid = TryCast(control, DataGridView)
         If grid IsNot Nothing Then
             For Each column As DataGridViewColumn In grid.Columns
-                column.HeaderText = DxfSorter.UiText.Translate(column.HeaderText)
+                ApplyColumn(column)
             Next
-            AddHandler grid.ColumnAdded, Sub(sender, e) e.Column.HeaderText = DxfSorter.UiText.Translate(e.Column.HeaderText)
+            AddHandler grid.ColumnAdded, Sub(sender, e) ApplyColumn(e.Column)
+            ' Veergude kohtspikrid võidakse panna pärast veeru lisamist: tõlgi uuesti, kui tabel ekraanile tuleb.
+            AddHandler grid.HandleCreated, Sub(sender, e)
+                                               For Each column As DataGridViewColumn In DirectCast(sender, DataGridView).Columns
+                                                   ApplyColumn(column)
+                                               Next
+                                           End Sub
         End If
         For Each child As Control In control.Controls
             Hook(child)
@@ -75,6 +82,22 @@ Friend Module UiTranslate
         Finally
             updating = False
         End Try
+    End Sub
+
+    Private Sub ApplyColumn(column As DataGridViewColumn)
+        If column Is Nothing Then Return
+        Dim header = DxfSorter.UiText.Translate(column.HeaderText)
+        If header <> column.HeaderText Then column.HeaderText = header
+        If Not String.IsNullOrEmpty(column.ToolTipText) Then
+            Dim tip = DxfSorter.UiText.Translate(column.ToolTipText)
+            If tip <> column.ToolTipText Then column.ToolTipText = tip
+        End If
+    End Sub
+
+    ''' <summary>Kohtspikker valitud keeles (ToolTip.SetToolTip asemel).</summary>
+    <Extension>
+    Friend Sub SetTipText(tip As ToolTip, control As Control, caption As String)
+        tip.SetToolTip(control, DxfSorter.UiText.Translate(caption))
     End Sub
 
     Private Sub ApplyItem(item As ToolStripItem)

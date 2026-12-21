@@ -9,7 +9,7 @@ Partial Friend Class BendCheckForm
             Dim setup = CurrentSetupFromInputs()
             Dim problem = BendCalculator.Validate({50.0, 50.0}, setup)
             If problem IsNot Nothing OrElse String.IsNullOrWhiteSpace(setup.Machine) Then
-                MessageBox.Show(Me, If(problem, "Vali pink, millel mõõtmised tehti."), "Operaatori PL-id", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                UiMessage.Show(Me, If(problem, "Vali pink, millel mõõtmised tehti."), "Operaatori PL-id", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Return
             End If
             Dim source As WorkshopMeasurements
@@ -26,7 +26,7 @@ Partial Friend Class BendCheckForm
                 source.OtherSetups.ToString() & " rida kuulub teise seadistuse juurde. Nende lisamiseks vali vastav seadistus ja korda importi.")
             If source.Problems.Count > 0 Then notes = String.Join(Environment.NewLine, source.Problems.Prepend(notes))
             If source.Records.Count = 0 Then
-                MessageBox.Show(Me, "Valitud seadistusele ei leitud sobivaid ridu." & Environment.NewLine & notes,
+                UiMessage.Show(Me, "Valitud seadistusele ei leitud sobivaid ridu." & Environment.NewLine & notes,
                                 "Operaatori PL-id", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Return
             End If
@@ -36,7 +36,7 @@ Partial Friend Class BendCheckForm
             verified = VerifiedBends.Load(target)
             UpdateDataSources()
             RecalculateNow()
-            MessageBox.Show(Me, If(imported = 0, "Need mõõtmised on juba andmefailis.",
+            UiMessage.Show(Me, If(imported = 0, "Need mõõtmised on juba andmefailis.",
                 "Lisati " & imported.ToString() & " kinnitatud pinnalaotust."), "Operaatori PL-id", MessageBoxButtons.OK, MessageBoxIcon.Information)
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is InvalidDataException OrElse
             TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is System.Runtime.InteropServices.ExternalException

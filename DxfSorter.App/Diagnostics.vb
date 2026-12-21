@@ -77,7 +77,7 @@ Friend Module Diagnostics
                     Dim report = Await Task.Run(Function() DxfSorter.DiagnosticReport.Export(folders, destination, until.AddDays(-7), until))
                     operation.Complete(JsonSerializer.Serialize(report))
                     If TypeOf owner Is Form AndAlso DirectCast(owner, Form).IsDisposed Then Return
-                    MessageBox.Show(owner, $"Raport salvestatud: {report.Path}" & Environment.NewLine & $"{report.IncludedLogCount} logifaili · {report.ErrorCount} viga · {report.WarningCount} hoiatust." & Environment.NewLine & If(report.CollectionIssueCount > 0, "Mõne logi kogumisel tekkis probleem; vaata raporti LoeMind.txt faili.", "ZIP sisaldab kokkuvõtet ja tööloge. Saad selle arenduseks edasi anda."), "Arendusraport", MessageBoxButtons.OK, If(report.CollectionIssueCount > 0, MessageBoxIcon.Warning, MessageBoxIcon.Information))
+                    UiMessage.Show(owner, $"Raport salvestatud: {report.Path}" & Environment.NewLine & $"{report.IncludedLogCount} logifaili · {report.ErrorCount} viga · {report.WarningCount} hoiatust." & Environment.NewLine & If(report.CollectionIssueCount > 0, "Mõne logi kogumisel tekkis probleem; vaata raporti LoeMind.txt faili.", "ZIP sisaldab kokkuvõtet ja tööloge. Saad selle arenduseks edasi anda."), "Arendusraport", MessageBoxButtons.OK, If(report.CollectionIssueCount > 0, MessageBoxIcon.Warning, MessageBoxIcon.Information))
                 End Using
             End Using
         Catch ex As Exception
@@ -110,7 +110,7 @@ Friend Module Diagnostics
                 Process.Start(New ProcessStartInfo(address) With {.UseShellExecute = True})
             Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
                 Clipboard.SetText(body)
-                MessageBox.Show(owner, "Meiliprogrammi ei õnnestunud avada. Tekst on lõikelaual; saada see ja fail " & destination & " aadressile " & WorkspaceHelpForm.FeedbackAddress & ".",
+                UiMessage.Show(owner, "Meiliprogrammi ei õnnestunud avada. Tekst on lõikelaual; saada see ja fail " & destination & " aadressile " & WorkspaceHelpForm.FeedbackAddress & ".",
                                 "Saada Jürile", MessageBoxButtons.OK, MessageBoxIcon.Information)
             End Try
         Catch ex As Exception
@@ -132,7 +132,7 @@ Friend Module Diagnostics
     End Sub
     Public Sub ShowError(owner As IWin32Window, context As String, failure As Exception, Optional filePath As String = Nothing)
         Dim log = Record(context, failure, filePath)
-        MessageBox.Show(owner, context & ": " & failure.Message & Environment.NewLine & Environment.NewLine & "Logi: " & log,
+        UiMessage.Show(owner, context & ": " & failure.Message & Environment.NewLine & Environment.NewLine & "Logi: " & log,
                         "Lehemeister — viga", MessageBoxButtons.OK, MessageBoxIcon.Error)
     End Sub
 End Module

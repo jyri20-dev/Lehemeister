@@ -330,7 +330,7 @@ Public Class MainForm
         Dim themeButton As New Button With {.Text = If(AppTheme.Dark, "☀ Hele", "☾ Tume"), .AutoSize = True, .Tag = "workspace-tab",
             .AccessibleName = If(AppTheme.Dark, "Vaheta heledale vaatele", "Vaheta tumedale vaatele")}
         AddHandler themeButton.Click, Sub() AppTheme.ToggleTheme(Me)
-        tips.SetToolTip(themeButton, "Vali hele või tume vaade (kehtib pärast taaskäivitamist)")
+        tips.SetTipText(themeButton, "Vali hele või tume vaade (kehtib pärast taaskäivitamist)")
         rightButtons.Controls.Add(themeButton)
         ' 1.13.47 (kasutaja 21.12.2026): keele valik (eesti, inglise, vene). Kehtib pärast taaskäivitust nagu hele/tume vaade.
         Dim languageBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 110, .Margin = New Padding(6, 6, 6, 0),
@@ -341,12 +341,12 @@ Public Class MainForm
                                                          Dim code = DxfSorter.UiText.Codes(Math.Max(0, languageBox.SelectedIndex))
                                                          If code = DxfSorter.UiText.Language Then Return
                                                          SaveLanguage(code)
-                                                         If MessageBox.Show(Me, "Keel vahetub pärast programmi taaskäivitust. Taaskäivitan kohe?" & Environment.NewLine &
+                                                         If UiMessage.Show(Me, "Keel vahetub pärast programmi taaskäivitust. Taaskäivitan kohe?" & Environment.NewLine &
                                                                             "The language changes after a restart. Restart now?" & Environment.NewLine &
                                                                             "Язык сменится после перезапуска. Перезапустить сейчас?", "Keel / Language / Язык",
                                                                             MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then Application.Restart()
                                                      End Sub
-        tips.SetToolTip(languageBox, "Keel / Language / Язык")
+        tips.SetTipText(languageBox, "Keel / Language / Язык")
         rightButtons.Controls.Add(languageBox)
         ' 1.13.42 (kasutaja 21.12.2026): linnuke "Originaalnimi" kehtib kõigile salvestustele (Painutus, puhastaja, Laserile).
         Dim namingBox As New CheckBox With {.Text = "Originaalnimi", .AutoSize = True, .Checked = OutputNaming.KeepOriginalName,
@@ -355,15 +355,15 @@ Public Class MainForm
                                                  OutputNaming.KeepOriginalName = namingBox.Checked
                                                  SaveNaming()
                                              End Sub
-        tips.SetToolTip(namingBox, "Linnuke: salvestatud fail saab algse joonise nime. Ilma: nimele lisatakse paksus ja mõõdud (Painutus, Laserile) või _puhas / _laser (puhastaja).")
+        tips.SetTipText(namingBox, "Linnuke: salvestatud fail saab algse joonise nime. Ilma: nimele lisatakse paksus ja mõõdud (Painutus, Laserile) või _puhas / _laser (puhastaja).")
         rightButtons.Controls.Add(namingBox)
         rightButtons.Controls.Add(accountButton)
         rightButtons.Controls.Add(helpButton)
         headerBar.Controls.Add(rightButtons, 2, 0)
-        tips.SetToolTip(helpButton, "Kasutusabi, autor ja tagasiside (F1)")
-        tips.SetToolTip(dxfButton, "Ava: DXF, DWG, PDF või pilt." & Environment.NewLine & "Saad: iga detaili eraldi DXF-ina paksuse kaustades.")
-        tips.SetToolTip(cleanerButton, "Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
-        tips.SetToolTip(bendButton, "Ava: STEP või külgvaatega joonis, või sisesta mõõdud." & Environment.NewLine & "Saad: pinnalaotuse, pingi kontrolli ja DXF-i.")
+        tips.SetTipText(helpButton, "Kasutusabi, autor ja tagasiside (F1)")
+        tips.SetTipText(dxfButton, "Ava: DXF, DWG, PDF või pilt." & Environment.NewLine & "Saad: iga detaili eraldi DXF-ina paksuse kaustades.")
+        tips.SetTipText(cleanerButton, "Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
+        tips.SetTipText(bendButton, "Ava: STEP või külgvaatega joonis, või sisesta mõõdud." & Environment.NewLine & "Saad: pinnalaotuse, pingi kontrolli ja DXF-i.")
         extractorTaskButton = dxfButton
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2}
         content.RowStyles.Add(New RowStyle(SizeType.AutoSize))
@@ -418,14 +418,14 @@ Public Class MainForm
                                            End Sub
         ' Lehemeistri sulgemisel saab kalkulaator oma akna tagasi ja jääb lahti (pooleli töö ei kao).
         AddHandler FormClosed, Sub() calculatorView?.Release()
-        tips.SetToolTip(calculatorButton, "Avab kalkulaatori (Calculaator): pesitus, lõikeaeg ja pakkumine." & Environment.NewLine & "Avaneb siin aknas; kui arvutis seda ei ole, tuuakse NAS-ist." & Environment.NewLine & "Shift + klõps: eraldi aknas.")
+        tips.SetTipText(calculatorButton, "Avab kalkulaatori (Calculaator): pesitus, lõikeaeg ja pakkumine." & Environment.NewLine & "Avaneb siin aknas; kui arvutis seda ei ole, tuuakse NAS-ist." & Environment.NewLine & "Shift + klõps: eraldi aknas.")
         AddHandler cleanerButton.Click, Sub() ShowCleanerView()
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason <> CloseReason.UserClosing Then Return
                                     ' 1.13.32: töö ajal sulgemine tühistati varem vaikides; nüüd öeldakse, miks aken ei sulgu.
                                     If busy OrElse (cleanerView IsNot Nothing AndAlso cleanerView.IsBusy) Then
                                         e.Cancel = True
-                                        MessageBox.Show(Me, "Töö käib. Oota, kuni see lõpeb, ja sulge programm siis.", AppTheme.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information)
+                                        UiMessage.Show(Me, "Töö käib. Oota, kuni see lõpeb, ja sulge programm siis.", AppTheme.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information)
                                         Return
                                     End If
                                     If bendView IsNot Nothing AndAlso Not bendView.ConfirmClose() Then e.Cancel = True
@@ -505,7 +505,7 @@ Public Class MainForm
     ' confirmed: kasutaja vajutas uuenduse ribal „Uuenda kohe“ (ilma pooleli tööta ei küsita uuesti).
     Friend Async Function CheckForUpdatesAsync(manual As Boolean, Optional atStartup As Boolean = False, Optional confirmed As Boolean = False) As Task
         If checkingUpdate Then
-            If manual Then MessageBox.Show(Me, "Uuenduste kontroll juba käib.", "Lehemeister · Uuendused")
+            If manual Then UiMessage.Show(Me, "Uuenduste kontroll juba käib.", "Lehemeister · Uuendused")
             Return
         End If
         checkingUpdate = True
@@ -525,7 +525,7 @@ Public Class MainForm
             If found.Release Is Nothing Then
                 HideUpdateBanner()
                 If atStartup OrElse manual Then ShowUpdateNotice("Sul on uusim versioon (" & WorkspaceUpdate.InstalledVersion.ToString(3) & ").")
-                If manual Then MessageBox.Show(Me, "Sul on juba uusim versioon (" & WorkspaceUpdate.InstalledVersion.ToString(3) & ").", "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                If manual Then UiMessage.Show(Me, "Sul on juba uusim versioon (" & WorkspaceUpdate.InstalledVersion.ToString(3) & ").", "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Return
             End If
             Dim offered = found.Release.Version
@@ -540,13 +540,13 @@ Public Class MainForm
                 ' Automaatne pakkumine ainult siis, kui programm on ees ja vaba (mitte dialoogi või laadimise ajal).
                 If offered = declinedVersion OrElse busy OrElse ActiveForm IsNot Me OrElse OwnedForms.Any(Function(form) form.Visible) Then Return
             ElseIf busy Then
-                MessageBox.Show(Me, "Versioon " & offered & " on saadaval. Oota, kuni praegune töö lõpeb, ja kontrolli uuendusi uuesti.", "Lehemeister · Uuendused")
+                UiMessage.Show(Me, "Versioon " & offered & " on saadaval. Oota, kuni praegune töö lõpeb, ja kontrolli uuendusi uuesti.", "Lehemeister · Uuendused")
                 Return
             End If
             Dim question = "Serveris on uuem Lehemeister " & offered & " (sinul on " & WorkspaceUpdate.InstalledVersion.ToString(3) & ")." &
                 Environment.NewLine & Environment.NewLine & "Kas uuendan kohe? Programm suletakse ja avaneb uuesti uue versiooniga." &
                 If(unsaved, Environment.NewLine & Environment.NewLine & "Pooleli olev töö läheb kaotsi, kui see ei ole salvestatud. Vali Ei, salvesta töö ja vali siis Help → Kontrolli uuendusi.", "")
-            If Not silent AndAlso Not (confirmed AndAlso Not unsaved) AndAlso MessageBox.Show(Me, question, "Lehemeister · Uuendus saadaval", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1) <> DialogResult.Yes Then
+            If Not silent AndAlso Not (confirmed AndAlso Not unsaved) AndAlso UiMessage.Show(Me, question, "Lehemeister · Uuendus saadaval", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1) <> DialogResult.Yes Then
                 declinedVersion = offered
                 Return
             End If
@@ -587,7 +587,7 @@ Public Class MainForm
                 End If
             End If
             If manual AndAlso Not IsDisposed Then
-                MessageBox.Show(Me, "Uuendust ei saanud kontrollida või ette valmistada." & Environment.NewLine & ex.Message,
+                UiMessage.Show(Me, "Uuendust ei saanud kontrollida või ette valmistada." & Environment.NewLine & ex.Message,
                                 "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             End If
         Finally
@@ -795,7 +795,7 @@ Public Class MainForm
 
     Private Sub OpenDroppedDrawing(names As String())
         If busy OrElse names.Length = 0 Then Return
-        If names.Length > 1 Then MessageBox.Show(Me, "Eraldaja avab ühe joonise korraga: avan " & Path.GetFileName(names(0)) & ".", "Lohistamine", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        If names.Length > 1 Then UiMessage.Show(Me, "Eraldaja avab ühe joonise korraga: avan " & Path.GetFileName(names(0)) & ".", "Lohistamine", MessageBoxButtons.OK, MessageBoxIcon.Information)
         droppedFile = names(0)
         LoadDrawing(Me, EventArgs.Empty)
     End Sub
@@ -835,7 +835,7 @@ Public Class MainForm
             End Try
             If leaderPlates IsNot Nothing Then
                 Diagnostics.EventInfo("Viidetega plaadid", String.Join(Environment.NewLine, leaderPlates.Notes), chosen)
-                Dim answer = MessageBox.Show(Me, "Joonisel on " & leaderPlates.Plates.Count.ToString() & " viidetega plaati (Terasleht A×B mm δ=t)." & vbCrLf & vbCrLf &
+                Dim answer = UiMessage.Show(Me, "Joonisel on " & leaderPlates.Plates.Count.ToString() & " viidetega plaati (Terasleht A×B mm δ=t)." & vbCrLf & vbCrLf &
                     "Jah = eralda plaadid viidete järgi (avad poltidest, kogus sõlmede kordustest)." & vbCrLf & "Ei = tavaline eraldaja (sildita kontuurid).",
                     "Viidetega joonis", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question)
                 If answer = DialogResult.Cancel Then Return
@@ -861,12 +861,12 @@ Public Class MainForm
                 End Try
                 If Not dwgConverted Then
                     ' Varem avanes puhastaja vaikselt ja põhjus jäi ainult logisse: kasutaja ei saanud teada, miks detaile ei eraldatud.
-                    MessageBox.Show(Me, "Sisseehitatud DWG-lugeja ei saanud joonist detailide eraldamiseks teisendada:" & vbCrLf & reason & vbCrLf & vbCrLf & "Salvesta joonis CAD-programmis DXF-ina (AutoCAD 2000 või uuem) ja ava uuesti. Täpsem info: Ava logid.", "DWG: detaile ei eraldata", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    UiMessage.Show(Me, "Sisseehitatud DWG-lugeja ei saanud joonist detailide eraldamiseks teisendada:" & vbCrLf & reason & vbCrLf & vbCrLf & "Salvesta joonis CAD-programmis DXF-ina (AutoCAD 2000 või uuem) ja ava uuesti. Täpsem info: Ava logid.", "DWG: detaile ei eraldata", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                     Return
                 End If
                 ' Objekt, mida DXF-i ei saa kirjutada, võib olla detaili kontuur või ava; olekuriba hoiatus kirjutatakse detailide laadimisel üle, seepärast küsi.
                 If skipped IsNot Nothing Then Diagnostics.Warn("DWG teisendus", DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry), original)
-                If skippedGeometry IsNot Nothing AndAlso MessageBox.Show(Me, DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry) & vbCrLf & vbCrLf & "Kas jätkata?", "DWG teisendus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
+                If skippedGeometry IsNot Nothing AndAlso UiMessage.Show(Me, DxfSorter.NativeDwgConversion.DescribeSkipped(skipped, skippedGeometry) & vbCrLf & vbCrLf & "Kas jätkata?", "DWG teisendus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
                 ' 1.6.0: ka siltideta DWG läheb eraldajasse (sildita režiim).
                 Await LoadFileAsync(converted, original)
                 Return
@@ -936,11 +936,11 @@ Public Class MainForm
         If busy OrElse current Is Nothing Then Return
         Try
             If destination.Text = "" Then
-                MessageBox.Show(Me, "Vali kõigepealt salvestuskaust.", "Salvesta detailid", MessageBoxButtons.OK, MessageBoxIcon.Information) : Return
+                UiMessage.Show(Me, "Vali kõigepealt salvestuskaust.", "Salvesta detailid", MessageBoxButtons.OK, MessageBoxIcon.Information) : Return
             End If
             Dim drawing = current
             Dim skipped = drawing.Parts.Where(Function(p) Not p.IsReady).Count()
-            If skipped > 0 AndAlso MessageBox.Show(Me, $"{skipped} detaili jääb vea tõttu salvestamata. Kas salvestada ülejäänud?", "Kontrolli detaile", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
+            If skipped > 0 AndAlso UiMessage.Show(Me, $"{skipped} detaili jääb vea tõttu salvestamata. Kas salvestada ülejäänud?", "Kontrolli detaile", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
             Dim folder = destination.Text, namePrefix = prefix.Text, include = labels.Checked, includeQuantity = quantityInName.Checked
             Dim savedCount As Integer
             SetBusy(True)

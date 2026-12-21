@@ -198,7 +198,7 @@ Friend Class PressSettingsForm
         Dim question = "Kas asendan pingi " & MachineCaption(profile) & " paindetabeli algsete ridadega?" & Environment.NewLine &
             "Eemaldatakse " & custom.ToString(CultureInfo.CurrentCulture) & " käsitsi lisatud, käsitsi muudetud või BySoftist kopeeritud rida." & Environment.NewLine &
             "Aknas tehtud salvestamata muudatused lähevad samuti kaotsi. Muudatus jõustub pärast salvestamist."
-        If MessageBox.Show(Me, question, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+        If UiMessage.Show(Me, question, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
         profile.RestoreBuiltInRows()
         FillTable(profile)
     End Sub
@@ -245,7 +245,7 @@ Friend Class PressSettingsForm
             profile.Table = entries
             Return True
         Catch ex As FormatException
-            MessageBox.Show(Me, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return False
         End Try
     End Function
@@ -286,7 +286,7 @@ Friend Class PressSettingsForm
         Using dialog As New OpenFileDialog With {.Title = "Vali painutuse varukoopia", .InitialDirectory = Path.Combine(folder, PressSettings.BackupFolderName),
             .Filter = "Painutuse varukoopia (painutus_pingid-*.json)|painutus_pingid-*.json"}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-            If MessageBox.Show(Me, "Kas asendan aknas olevad andmed valitud varukoopiaga? Kettal olev seis muutub pärast salvestamist.",
+            If UiMessage.Show(Me, "Kas asendan aknas olevad andmed valitud varukoopiaga? Kettal olev seis muutub pärast salvestamist.",
                                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
             Try
                 Settings.LoadBackup(dialog.FileName)

@@ -134,9 +134,9 @@ Friend Class DrawingPreviewForm
         viewBlock.Controls.Add(views, 0, 0)
         viewBlock.Controls.Add(outputs, 0, 1)
         side.Controls.Add(viewBlock, 0, 1)
-        tipOutputs.SetToolTip(compareButton, "Vali teine DXF või DWG: ühised jooned hallid, ainult selles joonises punased, ainult teises rohelised.")
-        tipOutputs.SetToolTip(pdfButton, "Salvesta nähtav joonis PDF-iks (A4 või A3, mõõtkavas).")
-        tipOutputs.SetToolTip(imageButton, "Salvesta praegune vaade pildina (PNG).")
+        tipOutputs.SetTipText(compareButton, "Vali teine DXF või DWG: ühised jooned hallid, ainult selles joonises punased, ainult teises rohelised.")
+        tipOutputs.SetTipText(pdfButton, "Salvesta nähtav joonis PDF-iks (A4 või A3, mõõtkavas).")
+        tipOutputs.SetTipText(imageButton, "Salvesta praegune vaade pildina (PNG).")
         AddHandler compareButton.Click, Sub() Guarded("Võrdlus", AddressOf ChooseCompare)
         AddHandler pdfButton.Click, Sub() Guarded("PDF-i salvestamine", Sub()
                                                                             Dim saved = ScenePrinter.SavePdf(Me, {CurrentSheet()}, System.IO.Path.GetFileNameWithoutExtension(plan.SourcePath) & ".pdf", System.IO.Path.GetDirectoryName(plan.SourcePath))
@@ -166,7 +166,7 @@ Friend Class DrawingPreviewForm
         AppTheme.Apply(Me)
         canvas.BackColor = Color.White
         Dim tip As New ToolTip()
-        tip.SetToolTip(canvas, "Ratas suumib, parem või keskmine nupp nihutab, topeltklõps mahutab joonise.")
+        tip.SetTipText(canvas, "Ratas suumib, parem või keskmine nupp nihutab, topeltklõps mahutab joonise.")
         resultBox.Text = DistanceHint
         AddHandler canvas.Measured, Sub(sender, text) resultBox.Text = text
         AddHandler viewCleaned.CheckedChanged, Sub() If viewCleaned.Checked Then ShowScene(False)

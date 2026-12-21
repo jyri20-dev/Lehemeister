@@ -93,7 +93,7 @@ Friend Class LeaderPlatesForm
     Private Sub SavePlates()
         grid.EndEdit()
         If folderBox.Text.Trim() = "" Then
-            MessageBox.Show(Me, "Vali kõigepealt salvestuskaust.", "Viidetega plaadid", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, "Vali kõigepealt salvestuskaust.", "Viidetega plaadid", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         For Each row As DataGridViewRow In grid.Rows
@@ -102,7 +102,7 @@ Friend Class LeaderPlatesForm
             plate.Name = Convert.ToString(row.Cells("Name").Value, CultureInfo.InvariantCulture).Trim()
             Dim quantity As Integer
             If Not Integer.TryParse(Convert.ToString(row.Cells("Quantity").Value, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, quantity) OrElse quantity < 1 Then
-                MessageBox.Show(Me, "Plaadi " & plate.Name & " kogus peab olema täisarv vähemalt 1.", "Viidetega plaadid", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                UiMessage.Show(Me, "Plaadi " & plate.Name & " kogus peab olema täisarv vähemalt 1.", "Viidetega plaadid", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 Return
             End If
             plate.Quantity = quantity
@@ -111,7 +111,7 @@ Friend Class LeaderPlatesForm
         Try
             Dim written = plates.Export(folder, namePrefix, includeQuantity)
             Diagnostics.EventInfo("Viidetega plaatide salvestamine", "Kaust=" & folder & Environment.NewLine & String.Join(Environment.NewLine, written), plates.SourceFile)
-            MessageBox.Show(Me, "Salvestatud " & written.Count.ToString(CultureInfo.InvariantCulture) & " plaati kausta " & folder & ".", "Viidetega plaadid", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, "Salvestatud " & written.Count.ToString(CultureInfo.InvariantCulture) & " plaati kausta " & folder & ".", "Viidetega plaadid", MessageBoxButtons.OK, MessageBoxIcon.Information)
             DialogResult = DialogResult.OK
             Close()
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is UnauthorizedAccessException

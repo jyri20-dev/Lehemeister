@@ -179,7 +179,7 @@ Partial Friend Class BendCheckForm
         toolInventory = ToolInventory.LoadDefault(userFolder)
         simStockKey = Nothing
         If toolInventory.InvalidRows.Count > 0 Then
-            MessageBox.Show(Me, String.Join(Environment.NewLine, toolInventory.InvalidRows.Take(8)), "Tööriistade pikkuste tabel", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            UiMessage.Show(Me, String.Join(Environment.NewLine, toolInventory.InvalidRows.Take(8)), "Tööriistade pikkuste tabel", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End If
         RecalculateNow()
     End Sub

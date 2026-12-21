@@ -60,7 +60,7 @@ Partial Public Class MainForm
     Private Sub AskPendingRequests()
         If Not NasAccount.IsAdmin OrElse Not NasAccount.Online OrElse NasAccount.Pending <= 0 Then Return
         Dim text = NasAccount.Pending.ToString() & If(NasAccount.Pending = 1, " kasutaja ootab", " kasutajat ootavad") & " Lehemeistri konto kinnitust. Avan taotlused?"
-        If MessageBox.Show(Me, text, "Konto taotlused", MessageBoxButtons.YesNo, MessageBoxIcon.Information) = DialogResult.Yes Then ShowRequests()
+        If UiMessage.Show(Me, text, "Konto taotlused", MessageBoxButtons.YesNo, MessageBoxIcon.Information) = DialogResult.Yes Then ShowRequests()
     End Sub
 
     Private Sub ShowRequests()
@@ -84,7 +84,7 @@ Partial Public Class MainForm
         accountButton.Visible = NasAccount.Required
         accountButton.Text = "👤 " & If(NasAccount.UserName = "", "Logi sisse", NasAccount.UserName) & If(NasAccount.Online, "", " (NAS ei vasta)") &
             If(NasAccount.IsAdmin AndAlso NasAccount.Pending > 0, " · " & NasAccount.Pending.ToString() & " ootab", "")
-        tips.SetToolTip(accountButton, If(NasAccount.StatusText <> "", NasAccount.StatusText, "NAS-i kasutaja" & If(NasAccount.IsAdmin, " (administraator)", "")))
+        tips.SetTipText(accountButton, If(NasAccount.StatusText <> "", NasAccount.StatusText, "NAS-i kasutaja" & If(NasAccount.IsAdmin, " (administraator)", "")))
         ' Praegune vaade peidetud: esimene lubatud.
         Dim showingExtractor = extractorView IsNot Nothing AndAlso extractorView.Visible
         Dim showingCleaner = cleanerView IsNot Nothing AndAlso cleanerView.Visible
@@ -129,13 +129,13 @@ Partial Public Class MainForm
                 Sub()
                     Dim note = Microsoft.VisualBasic.Interaction.InputBox("Kirjelda lühidalt, mis juhtus (fail, toiming). Logi läheb NAS-i administraatorile (joonist ei saadeta).", "Saada logi", "")
                     NasErrorLog.SendLog("Logi", If(note.Trim() = "", "Kasutaja saatis logi", note.Trim()), Diagnostics.LogPath)
-                    MessageBox.Show(Me, If(NasAccount.Online, "Logi saadeti administraatorile (Haldus → Vead).", "NAS ei vasta: logi saadetakse, kui ühendus taastub."),
+                    UiMessage.Show(Me, If(NasAccount.Online, "Logi saadeti administraatorile (Haldus → Vead).", "NAS ei vasta: logi saadetakse, kui ühendus taastub."),
                                     "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 End Sub
             Dim syncItem = accountMenu.Items.Add("Andmebaas NAS-iga: " & If(NasDataSync.LastStatus = "", "sünkroonimata", NasDataSync.LastStatus))
             AddHandler syncItem.Click, Async Sub()
                                            Await NasDataSync.SyncAsync()
-                                           MessageBox.Show(Me, "Andmebaas NAS-iga: " & NasDataSync.LastStatus, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                                           UiMessage.Show(Me, "Andmebaas NAS-iga: " & NasDataSync.LastStatus, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
                                        End Sub
             If NasAccount.Online Then accountMenu.Items.Add("Litsents kinnitatud (kontroll iga " & NasAccount.LicenseDays.ToString() & " päeva järel)").Enabled = False Else accountMenu.Items.Add("Litsents kehtib veel " & NasAccount.LicenseDaysLeft.ToString() & " päeva").Enabled = False
             accountMenu.Items.Add(New ToolStripSeparator())
@@ -146,7 +146,7 @@ Partial Public Class MainForm
                 Try
                     Await NasAccount.RefreshAsync()
                 Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is Net.Http.HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-                    MessageBox.Show(Me, "NAS ei vastanud: " & ex.Message, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    UiMessage.Show(Me, "NAS ei vastanud: " & ex.Message, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 End Try
                 ApplyAccess()
             End Sub

@@ -40,7 +40,7 @@ Friend Class BendSimCanvas
     Public Sub New()
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw Or ControlStyles.Selectable, True)
         BackColor = Color.White
-        hints.SetToolTip(Me, "Lohista = pööra · parem nupp = nihuta · ratas = suum · topeltklõps = algvaade")
+        hints.SetTipText(Me, "Lohista = pööra · parem nupp = nihuta · ratas = suum · topeltklõps = algvaade")
     End Sub
 
     ' frame = Nothing → näidatakse ainult teksti (nt miks simulatsiooni ei ole).

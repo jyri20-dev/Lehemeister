@@ -202,7 +202,7 @@ Friend Class BendSketchCanvas
                                         ' Value commits the text currently in the numeric field.
                                         Dim enteredAngle = angleBox.Value
                                         If index > 0 AndAlso enteredAngle <> 0 AndAlso Math.Abs(enteredAngle) < 1 Then
-                                            MessageBox.Show(dialog, "Sisesta paindenurk 1…179° või 0° sirge jätku jaoks.", "Ääre mõõdud", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                                            UiMessage.Show(dialog, "Sisesta paindenurk 1…179° või 0° sirge jätku jaoks.", "Ääre mõõdud", MessageBoxButtons.OK, MessageBoxIcon.Information)
                                             angleBox.Focus()
                                             Return
                                         End If

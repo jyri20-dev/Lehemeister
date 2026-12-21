@@ -19,22 +19,22 @@ Partial Friend Class BendCheckForm
         RecalculateNow()
         If Not pressButton.Enabled Then Return
         If currentSetup Is Nothing OrElse currentSetup.Die Is Nothing OrElse currentSetup.Punch Is Nothing OrElse currentSetup.Material Is Nothing Then
-            MessageBox.Show(Me, "Vali enne materjal, matriits ja tempel.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, "Vali enne materjal, matriits ja tempel.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         Dim machine = SelectedMachine()
         If PressBrakeMachine.IsRobot(machine) Then
-            MessageBox.Show(Me, "Robotpainutuse programmi (haaramised, ümberhaaramine, alused) teeb TecZone Bend. Salvesta lahtilaotuse DXF ja ava see TecZone'is.",
+            UiMessage.Show(Me, "Robotpainutuse programmi (haaramised, ümberhaaramine, alused) teeb TecZone Bend. Salvesta lahtilaotuse DXF ja ava see TecZone'is.",
                             "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         If BpxExport.ProgramMachine(machine) Is Nothing Then
-            MessageBox.Show(Me, "Pingi programmi teeb Lehemeister Xpert 320 ja Xpert 150 jaoks. Vali pink.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, "Pingi programmi teeb Lehemeister Xpert 320 ja Xpert 150 jaoks. Vali pink.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         Dim small = machine = PressBrakeMachine.Xpert150Name
         If inputMode = "tray" OrElse pdfLayout IsNot Nothing OrElse loadedBlank IsNot Nothing AndAlso stepShop Is Nothing Then
-            MessageBox.Show(Me, "Selle sisendi (karp, PDF-laotus, jooniselt loetud kontuur) pingi programmi veel ei tehta. Kasuta STEP-i, DWG/DXF joonist painde märgetega või mõõte.",
+            UiMessage.Show(Me, "Selle sisendi (karp, PDF-laotus, jooniselt loetud kontuur) pingi programmi veel ei tehta. Kasuta STEP-i, DWG/DXF joonist painde märgetega või mõõte.",
                             "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
@@ -45,7 +45,7 @@ Partial Friend Class BendCheckForm
         Dim fromStep = stepShop IsNot Nothing AndAlso stepShop.Pattern IsNot Nothing AndAlso stepShop.Pattern.Contours.Count > 0
         If fromStep Then
             If stepShop.CornersMissing Then
-                MessageBox.Show(Me, "Kandiku nurgasälke ei saanud lahtilaotuses taastada: seda lahtilaotust ei salvestata.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                UiMessage.Show(Me, "Kandiku nurgasälke ei saanud lahtilaotuses taastada: seda lahtilaotust ei salvestata.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 Return
             End If
             pattern = stepShop.Pattern
@@ -70,7 +70,7 @@ Partial Friend Class BendCheckForm
             Else
                 Dim fromPattern = BpxExport.ProfileFromPattern(pattern, bends)
                 If Not fromPattern.HasValue Then
-                    MessageBox.Show(Me, "Xpert 150 programm tehakse profiilist: selle detaili painded ei ole paralleelsed üle detaili." & Environment.NewLine &
+                    UiMessage.Show(Me, "Xpert 150 programm tehakse profiilist: selle detaili painded ei ole paralleelsed üle detaili." & Environment.NewLine &
                                     "Selle detaili jaoks vali pingiks Xpert 320.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
                     Return
                 End If
@@ -119,7 +119,7 @@ Partial Friend Class BendCheckForm
                     "Tööriistad=" & settings.UpperTool & " / " & settings.LowerTool, summary, "Hoiatused=" & String.Join(" | ", settings.Notes)}))
                 ShowSavedDxf(dxf, program)
                 Dim notes = If(settings.Notes.Count = 0, "", Environment.NewLine & Environment.NewLine & String.Join(Environment.NewLine, settings.Notes))
-                MessageBox.Show(Me, "Salvestatud:" & Environment.NewLine & Path.GetFileName(dxf) & Environment.NewLine & Path.GetFileName(program) & Environment.NewLine & Environment.NewLine &
+                UiMessage.Show(Me, "Salvestatud:" & Environment.NewLine & Path.GetFileName(dxf) & Environment.NewLine & Path.GetFileName(program) & Environment.NewLine & Environment.NewLine &
                     machine & ": " & settings.Material & ", " & settings.UpperTool.Trim() & " / " & settings.LowerTool.Trim() & "." & Environment.NewLine &
                     "Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed, vaata simulatsioon läbi. Esimene detail proovimaterjalist ja mõõda üle." & notes,
                     "DXF + Pink", MessageBoxButtons.OK, If(settings.Notes.Count = 0, MessageBoxIcon.Information, MessageBoxIcon.Warning))

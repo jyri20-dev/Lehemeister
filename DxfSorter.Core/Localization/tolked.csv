@@ -317,3 +317,167 @@ Haldus;Administration;Управление;
 Laen andmebaasi…;Loading database…;Загрузка базы данных…;
 Ava;Open;Открыть;
 Vaheta heledat ja tumedat vaadet;Switch between light and dark view;Переключить светлую и тёмную тему;
+# 1.13.48: kohtspikrid ja teateaknad. Liik "algus" = teksti algus, "osa" = tekstiosa keset lauset. Semikoolon teksti sees: \;
+Klõpsa logikausta avamiseks.;Click to open the log folder.;Нажмите, чтобы открыть папку журналов.;
+Vaate valikut ei saanud salvestada:;The view choice could not be saved:;Не удалось сохранить выбор темы:;algus
+vaade hakkab kehtima pärast programmi taaskäivitamist.;view takes effect after the program restarts.;тема начнёт действовать после перезапуска программы.;
+Taaskäivitan kohe? Salvestamata töö (avatud joonis, sisestatud mõõdud) läheb kaotsi.;Restart now? Unsaved work (open drawing, entered dimensions) will be lost.;Перезапустить сейчас? Несохранённая работа (открытый чертёж, введённые размеры) будет потеряна.;
+Sulge programm ja ava see uuesti, siis on uus vaade peal.;Close the program and open it again to get the new view.;Закройте и снова откройте программу, чтобы включить новую тему.;
+Vaheta hele ja tume vaade (kehtib pärast taaskäivitamist);Switch light and dark view (takes effect after restart);Переключить светлую и тёмную тему (действует после перезапуска);
+Vali hele või tume vaade (kehtib pärast taaskäivitamist);Choose light or dark view (takes effect after restart);Выберите светлую или тёмную тему (действует после перезапуска);
+Klõpsa detailil kaks punkti: kaugus ja ΔX, ΔY, ΔZ. Punkt haarab pinna serva tipu külge.;Click two points on the part: distance and ΔX, ΔY, ΔZ. The point snaps to the edge vertex.;Щёлкните две точки на детали: расстояние и ΔX, ΔY, ΔZ. Точка привязывается к вершине кромки.;
+Lõika detail tasapinnaga: näha on ristlõige, selle mõõt ja pindala.;Cut the part with a plane: shows the cross-section, its size and area.;Рассечь деталь плоскостью: видно сечение, его размер и площадь.;
+Xpert 320 andmebaas on kasutusel.;The Xpert 320 database is in use.;Используется база данных Xpert 320.;
+Impordi esmalt Seadete menüüst Xpert 320 BySofti kaust või ZIP.;First import the Xpert 320 BySoft folder or ZIP from the Settings menu.;Сначала импортируйте папку или ZIP Xpert 320 BySoft из меню настроек.;
+BySofti andmebaas salvestatud.;BySoft database saved.;База данных BySoft сохранена.;
+Salvestatud kausta;Saved to folder;Сохранено в папку;algus
+Salvestatud:;Saved:;Сохранено:;algus
+Vali pink, millel mõõtmised tehti.;Choose the press on which the measurements were made.;Выберите пресс, на котором выполнялись измерения.;
+Operaatori PL-id;Operator flat patterns;Развёртки оператора;
+Valitud seadistusele ei leitud sobivaid ridu.;No suitable rows were found for the selected setup.;Для выбранной настройки подходящих строк не найдено.;
+Need mõõtmised on juba andmefailis.;These measurements are already in the data file.;Эти измерения уже есть в файле данных.;
+Vali enne materjal, matriits ja tempel.;First choose material, die and punch.;Сначала выберите материал, матрицу и пуансон.;
+DXF + Pink;DXF + Press;DXF + пресс;
+Robotpainutuse programmi (haaramised, ümberhaaramine, alused) teeb TecZone Bend. Salvesta lahtilaotuse DXF ja ava see TecZone'is.;The robot bending program (gripping, regripping, pallets) is made in TecZone Bend. Save the flat pattern DXF and open it in TecZone.;Программу роботизированной гибки (захваты, перехват, поддоны) создаёт TecZone Bend. Сохраните DXF развёртки и откройте его в TecZone.;
+Pingi programmi teeb Lehemeister Xpert 320 ja Xpert 150 jaoks. Vali pink.;Lehemeister makes press programs for Xpert 320 and Xpert 150. Choose a press.;Lehemeister создаёт программы для Xpert 320 и Xpert 150. Выберите пресс.;
+Selle sisendi (karp, PDF-laotus, jooniselt loetud kontuur) pingi programmi veel ei tehta. Kasuta STEP-i, DWG/DXF joonist painde märgetega või mõõte.;No press program is made yet for this input (box, PDF layout, contour read from a drawing). Use STEP, a DWG/DXF drawing with bend notes, or dimensions.;Для этого ввода (короб, PDF-развёртка, контур с чертежа) программа пресса пока не создаётся. Используйте STEP, чертёж DWG/DXF с пометками гибов или размеры.;
+Kandiku nurgasälke ei saanud lahtilaotuses taastada: seda lahtilaotust ei salvestata.;The tray corner notches could not be restored in the flat pattern: this flat pattern is not saved.;Угловые вырезы лотка не удалось восстановить в развёртке: эта развёртка не сохраняется.;
+Xpert 150 programm tehakse profiilist: selle detaili painded ei ole paralleelsed üle detaili.;The Xpert 150 program is made from a profile: the bends of this part are not parallel across the part.;Программа Xpert 150 строится по профилю: гибы этой детали не параллельны по всей детали.;
+Selle detaili jaoks vali pingiks Xpert 320.;Choose Xpert 320 as the press for this part.;Для этой детали выберите пресс Xpert 320.;
+Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed, vaata simulatsioon läbi. Esimene detail proovimaterjalist ja mõõda üle.;Let the press calculate the sequence, tool layout and backgauges, and check the simulation. Make the first part from test material and measure it.;Пусть пресс рассчитает последовательность, расстановку инструмента и задние упоры, проверьте симуляцию. Первую деталь сделайте из пробного материала и перемерьте.;
+Kanna visand enne tööriistade valimist paindetabelisse.;Enter the sketch in the bend table before choosing tools.;Перед выбором инструмента внесите эскиз в таблицу гибов.;
+Vali tööriistad;Choose tools;Выбрать инструмент;
+Enne tööriistade valimist paranda põhiaknas märgitud sisend.;Before choosing tools, fix the input marked in the main window.;Перед выбором инструмента исправьте ввод, отмеченный в главном окне.;
+Kasuta faililaiendit .dxf.;Use the file extension .dxf.;Используйте расширение файла .dxf.;
+Salvesta nimega;Save as;Сохранить как;
+Kaustas on juba fail;The folder already contains the file;В папке уже есть файл;algus
+Valitud on päises 'Originaalnimi', seega kirjutataks see üle. Kas kirjutada üle?;'Original name' is selected in the header, so it would be overwritten. Overwrite?;В заголовке выбрано «Исходное имя», поэтому файл будет перезаписан. Перезаписать?;
+Kas kirjutada olemasolevad sama nimega DXF- ja BPX-failid üle?;Overwrite the existing DXF and BPX files with the same name?;Перезаписать существующие файлы DXF и BPX с тем же именем?;
+Tööriistade pikkuste tabel;Tool lengths table;Таблица длин инструментов;
+Karbi painded;Box bends;Гибы короба;
+Mahaarvamine (mm) selle rea painde kohta;Deduction (mm) for this row's bend;Вычет (мм) для гиба этой строки;
+Märgi, kui kaldääre mõõt on joonisel antud sirgelt\; tegelik pikkus ilmub sulgudes.;Tick if the slanted flange dimension is given straight on the drawing\; the true length appears in brackets.;Отметьте, если размер наклонной полки на чертеже дан по прямой\; фактическая длина появится в скобках.;
+Paindenurk kraadides sirgest (90 = täisnurk);Bend angle in degrees from straight (90 = right angle);Угол гиба в градусах от прямой (90 = прямой угол);
+Seadete fail on vigane. Avasin algseaded. Varasema seisu taastamiseks kasuta varukoopia avamise nuppu.;The settings file is invalid. Default settings were opened. To restore the earlier state, use the open backup button.;Файл настроек повреждён. Открыты исходные настройки. Чтобы вернуть прежнее состояние, откройте резервную копию.;
+Painutuse seaded;Bending settings;Настройки гибки;
+Painde kontroll;Bend check;Проверка гибки;
+Praegusel detailil on salvestamata muudatusi.;The current part has unsaved changes.;У текущей детали есть несохранённые изменения.;
+Ava joonis;Open drawing;Открыть чертёж;
+Üldisel STEP-lahtilaotusel puuduvad arvutatud painded.;The general STEP flat pattern has no calculated bends.;В общей развёртке STEP нет рассчитанных гибов.;
+Paranda enne tabeli mõõdud:;First fix the table dimensions:;Сначала исправьте размеры в таблице:;algus
+Selle detaili jaoks ei leitud paari, mis mahuks valitud pingi ja tööriistade teadaolevatesse piiridesse.;No pair was found for this part that fits the known limits of the selected press and tools.;Для этой детали не найдено пары, укладывающейся в известные пределы выбранного пресса и инструмента.;
+Seda STEP-faili ei saa lehtmetallina lahti laotada:;This STEP file cannot be unfolded as sheet metal:;Этот файл STEP нельзя развернуть как листовой металл:;algus
+Joonista vähemalt kaks äärt ning vali 'Kanna tabelisse'.;Draw at least two flanges and choose 'Enter in table'.;Нарисуйте не менее двух полок и выберите «Внести в таблицу».;
+Kandiku nurgasälke ei saanud lahtilaotuses joonise järgi taastada: seda lahtilaotust ei salvestata. Lõika joonise laotuse järgi.;The tray corner notches could not be restored per the drawing: this flat pattern is not saved. Cut according to the drawing's layout.;Угловые вырезы лотка не удалось восстановить по чертежу: эта развёртка не сохраняется. Режьте по развёртке чертежа.;
+Lahtilaotuse DXF;Flat pattern DXF;DXF развёртки;
+Lohista = pööra · parem nupp = nihuta · ratas = suum · topeltklõps = algvaade;Drag = rotate · right button = pan · wheel = zoom · double-click = home view;Перетаскивание = вращение · правая кнопка = сдвиг · колесо = масштаб · двойной щелчок = исходный вид;
+Sisesta paindenurk 1…179° või 0° sirge jätku jaoks.;Enter a bend angle of 1…179°, or 0° for a straight continuation.;Введите угол гиба 1…179° или 0° для прямого продолжения.;
+Ääre mõõdud;Flange dimensions;Размеры полок;
+Kalkulaatorit ei saanud avada:;The calculator could not be opened:;Не удалось открыть калькулятор:;algus
+Kalkulaatorit (Calculaator.exe) ei leitud sellest arvutist ega NAS-ist.;The calculator (Calculaator.exe) was not found on this computer or on the NAS.;Калькулятор (Calculaator.exe) не найден ни на этом компьютере, ни на NAS.;
+Kui see on paigaldatud, näita, kus Calculaator.exe asub. Asukoht jäetakse meelde.;If it is installed, show where Calculaator.exe is. The location is remembered.;Если он установлен, укажите, где находится Calculaator.exe. Расположение запоминается.;
+Administraator saab kalkulaatori NAS-i panna: veebis Haldus → Kasutajad → Seaded.;The administrator can put the calculator on the NAS: on the web, Administration → Users → Settings.;Администратор может разместить калькулятор на NAS: в веб-версии Управление → Пользователи → Настройки.;
+Mõne logi kogumisel tekkis probleem\; vaata raporti LoeMind.txt faili.;There was a problem collecting some logs\; see the report's LoeMind.txt file.;При сборе некоторых журналов возникла проблема\; см. файл LoeMind.txt в отчёте.;
+ZIP sisaldab kokkuvõtet ja tööloge. Saad selle arenduseks edasi anda.;The ZIP contains a summary and work logs. You can pass it on for development.;ZIP содержит сводку и рабочие журналы. Его можно передать разработчику.;
+Raport salvestatud:;Report saved:;Отчёт сохранён:;algus
+Arendusraport;Development report;Отчёт для разработчика;
+Logi:;Log:;Журнал:;algus
+Lehemeister — viga;Lehemeister — error;Lehemeister — ошибка;
+Kirjutan need üle? Algfailid jäävad alles.;Overwrite them? The original files are kept.;Перезаписать их? Исходные файлы сохранятся.;
+Vali teine DXF või DWG: ühised jooned hallid, ainult selles joonises punased, ainult teises rohelised.;Choose another DXF or DWG: common lines grey, only in this drawing red, only in the other green.;Выберите другой DXF или DWG: общие линии серые, только в этом чертеже — красные, только в другом — зелёные.;
+Salvesta nähtav joonis PDF-iks (A4 või A3, mõõtkavas).;Save the visible drawing as PDF (A4 or A3, to scale).;Сохранить видимый чертёж в PDF (A4 или A3, в масштабе).;
+Salvesta praegune vaade pildina (PNG).;Save the current view as an image (PNG).;Сохранить текущий вид как изображение (PNG).;
+Ratas suumib, parem või keskmine nupp nihutab, topeltklõps mahutab joonise.;The wheel zooms, the right or middle button pans, double-click fits the drawing.;Колесо — масштаб, правая или средняя кнопка — сдвиг, двойной щелчок — вписать чертёж.;
+Kaustas on juba faile. Uued failid saavad vajadusel järjenumbri, olemasolevaid üle ei kirjutata.;The folder already contains files. New files get a sequence number if needed\; existing ones are not overwritten.;В папке уже есть файлы. Новые файлы при необходимости получат порядковый номер, существующие не перезаписываются.;
+Jätkan?;Continue?;Продолжить?;
+Vaata enne eelvaadet ja märkusi.;Check the preview and notes first.;Сначала проверьте предпросмотр и примечания.;
+Vali kõigepealt salvestuskaust.;First choose a save folder.;Сначала выберите папку сохранения.;
+Konto taotlused;Account requests;Запросы учётных записей;
+Logi saadeti administraatorile (Haldus → Vead).;The log was sent to the administrator (Administration → Errors).;Журнал отправлен администратору (Управление → Ошибки).;
+NAS ei vasta: logi saadetakse, kui ühendus taastub.;NAS does not respond: the log is sent when the connection returns.;NAS не отвечает: журнал будет отправлен, когда связь восстановится.;
+Andmebaas NAS-iga:;Database with NAS:;База данных с NAS:;algus
+NAS ei vastanud:;NAS did not respond:;NAS не ответил:;algus
+Kas avada joonis kontuuride valimiseks?;Open the drawing to choose contours?;Открыть чертёж для выбора контуров?;
+Segased detailid;Unclear parts;Неясные детали;
+Kontrolli tabelis nimi, kogus ja paksus (paksus failinimest, kui seal oli nt 's4'), topeltklõps real näitab kontuuri. Seejärel vajuta 'Kinnita detailid' ja 'Salvesta detailid'.;Check the name, quantity and thickness in the table (thickness from the file name if it had e.g. 's4')\; double-clicking a row shows the contour. Then press 'Confirm parts' and 'Save parts'.;Проверьте в таблице имя, количество и толщину (толщина из имени файла, если там было, напр., 's4')\; двойной щелчок по строке показывает контур. Затем нажмите «Подтвердить детали» и «Сохранить детали».;
+Ühtegi kinnitamist ootavat detaili ei ole\; vaata veergu Kontroll.;No parts are waiting for confirmation\; see the Check column.;Нет деталей, ожидающих подтверждения\; см. столбец «Проверка».;
+Sildita joonis;Drawing without labels;Чертёж без меток;
+Detaili kinnitus;Part confirmation;Подтверждение детали;
+Salvestamine;Saving;Сохранение;
+Ühenda arvuti ettevõtte võrku ja käivita programm uuesti, siis logi sisse oma e-posti ja nimega.;Connect the computer to the company network and start the program again, then log in with your e-mail and name.;Подключите компьютер к сети предприятия и снова запустите программу, затем войдите с эл. почтой и именем.;
+Kas asendan aknas olevad andmed valitud varukoopiaga? Kettal olev seis muutub pärast salvestamist.;Replace the data in the window with the selected backup? The state on disk changes after saving.;Заменить данные в окне выбранной резервной копией? Состояние на диске изменится после сохранения.;
+Linnuke: salvestatud fail saab algse joonise nime. Ilma: nimele lisatakse paksus ja mõõdud (Painutus, Laserile) või _puhas / _laser (puhastaja).;Ticked: the saved file gets the original drawing's name. Unticked: thickness and dimensions (Bending, For laser) or _puhas / _laser (cleaner) are added to the name.;Отмечено: сохранённый файл получает имя исходного чертежа. Не отмечено: к имени добавляются толщина и размеры (гибка, лазер) или _puhas / _laser (очистка).;
+Kasutusabi, autor ja tagasiside (F1);Help, author and feedback (F1);Справка, автор и обратная связь (F1);
+Ava: DXF, DWG, PDF või pilt.;Open: DXF, DWG, PDF or image.;Открыть: DXF, DWG, PDF или изображение.;
+Saad: iga detaili eraldi DXF-ina paksuse kaustades.;You get: each part as a separate DXF in thickness folders.;Результат: каждая деталь отдельным DXF в папках по толщине.;
+Ava: DXF või DWG.;Open: DXF or DWG.;Открыть: DXF или DWG.;
+Saad: puhta kontuuri ilma mõõtude ja tekstideta.;You get: a clean contour without dimensions and texts.;Результат: чистый контур без размеров и текстов.;
+Ava: STEP või külgvaatega joonis, või sisesta mõõdud.;Open: STEP or a drawing with a side view, or enter dimensions.;Открыть: STEP или чертёж с видом сбоку, либо введите размеры.;
+Saad: pinnalaotuse, pingi kontrolli ja DXF-i.;You get: the flat pattern, press check and DXF.;Результат: развёртка, проверка пресса и DXF.;
+Avab kalkulaatori (Calculaator): pesitus, lõikeaeg ja pakkumine.;Opens the calculator (Calculaator): nesting, cutting time and quote.;Открывает калькулятор (Calculaator): раскрой, время резки и предложение.;
+Avaneb siin aknas\; kui arvutis seda ei ole, tuuakse NAS-ist.;Opens in this window\; if it is not on the computer, it is fetched from the NAS.;Открывается в этом окне\; если его нет на компьютере, загружается с NAS.;
+Shift + klõps: eraldi aknas.;Shift + click: in a separate window.;Shift + щелчок: в отдельном окне.;
+Töö käib. Oota, kuni see lõpeb, ja sulge programm siis.;Work is in progress. Wait until it finishes, then close the program.;Идёт работа. Дождитесь её окончания, затем закройте программу.;
+Uuenduste kontroll juba käib.;The update check is already running.;Проверка обновлений уже выполняется.;
+Lehemeister · Uuendused;Lehemeister · Updates;Lehemeister · Обновления;
+Sul on juba uusim versioon (;You already have the latest version (;У вас уже последняя версия (;algus
+Lehemeister · Uuendus saadaval;Lehemeister · Update available;Lehemeister · Доступно обновление;
+Uuendust ei saanud kontrollida või ette valmistada.;The update could not be checked or prepared.;Не удалось проверить или подготовить обновление.;
+Eraldaja avab ühe joonise korraga: avan;The splitter opens one drawing at a time: opening;Разделитель открывает по одному чертежу: открываю;algus
+Lohistamine;Drag and drop;Перетаскивание;
+Jah = eralda plaadid viidete järgi (avad poltidest, kogus sõlmede kordustest).;Yes = split plates by references (holes from bolts, quantity from node repeats).;Да = разделить пластины по ссылкам (отверстия по болтам, количество по повторам узлов).;
+Ei = tavaline eraldaja (sildita kontuurid).;No = normal splitter (unlabelled contours).;Нет = обычный разделитель (контуры без меток).;
+Viidetega joonis;Drawing with references;Чертёж со ссылками;
+Sisseehitatud DWG-lugeja ei saanud joonist detailide eraldamiseks teisendada:;The built-in DWG reader could not convert the drawing for splitting parts:;Встроенный модуль чтения DWG не смог преобразовать чертёж для разделения деталей:;algus
+Salvesta joonis CAD-programmis DXF-ina (AutoCAD 2000 või uuem) ja ava uuesti. Täpsem info: Ava logid.;Save the drawing as DXF in the CAD program (AutoCAD 2000 or newer) and open it again. More info: Open logs.;Сохраните чертёж в САПР как DXF (AutoCAD 2000 или новее) и откройте снова. Подробнее: Открыть журналы.;
+DWG: detaile ei eraldata;DWG: parts are not split;DWG: детали не разделяются;
+Kas jätkata?;Continue?;Продолжить?;
+DWG teisendus;DWG conversion;Преобразование DWG;
+Kontrolli detaile;Check parts;Проверить детали;
+Meiliprogrammi ei õnnestunud avada. Saada oma ettepanek aadressile;The e-mail program could not be opened. Send your suggestion to;Не удалось открыть почтовую программу. Отправьте предложение по адресу;algus
+Meiliprogrammi ei õnnestunud avada. Tekst on lõikelaual\; saada see ja fail;The e-mail program could not be opened. The text is on the clipboard\; send it and the file;Не удалось открыть почтовую программу. Текст в буфере обмена\; отправьте его и файл;algus
+Lehemeistri uuendamine ebaõnnestus.;Updating Lehemeister failed.;Не удалось обновить Lehemeister.;
+Lehemeistrit ei saanud uuesti käivitada.;Lehemeister could not be restarted.;Не удалось перезапустить Lehemeister.;
+Kalkulaatorit ei ole selles arvutis. Laen selle NAS-ist (versioon;The calculator is not on this computer. Loading it from the NAS (version;Калькулятора нет на этом компьютере. Загружаю его с NAS (версия;algus
+Kalkulaatori uuendust ei saanud NAS-ist laadida (;The calculator update could not be loaded from the NAS (;Не удалось загрузить обновление калькулятора с NAS (;algus
+Lehemeistri litsents vajab kontrolli: programm ei ole;The Lehemeister licence needs checking: the program has not reached the company NAS in;Лицензия Lehemeister требует проверки: программа не связывалась с NAS предприятия в течение;algus
+Seadete fail on vigane.;The settings file is invalid.;Файл настроек повреждён.;algus
+Painde siseraadius (mm);Inner bend radius (mm);Внутренний радиус гиба (мм);
+Paindejoone pikkus (mm), lõigatud kontuuriga;Bend line length (mm), trimmed to the contour;Длина линии гиба (мм), обрезанная по контуру;
+Mahaarvamine (mm) valitud tööriistadega;Deduction (mm) with the selected tools;Вычет (мм) с выбранным инструментом;
+Vajalik jõud (t);Required force (t);Требуемое усилие (т);
+Choice;Choice;Выбор;
+Kõik vajalik;All needed;Всё необходимое;
+Uuendatud paindetabeli ridu;Bend table rows updated:;Обновлено строк таблицы гибов:;algus
+Lisati;Added;Добавлено;algus
+ kinnitatud pinnalaotust.; confirmed flat patterns.; подтверждённых развёрток.;osa
+Kinnitan;Confirm;Подтвердить;algus
+ detaili ja tõstan need kaustast 'Kontrolli' põhikausta?; parts and move them from the 'Kontrolli' folder to the main folder?; деталей и переместить их из папки 'Kontrolli' в основную папку?;osa
+Plaadi;Plate;Пластина;algus
+ kogus peab olema täisarv vähemalt 1.;: the quantity must be a whole number of at least 1.;: количество должно быть целым числом не меньше 1.;osa
+Salvestatud;Saved;Сохранено;algus
+ plaati kausta ; plates to folder ; пластин в папку ;osa
+Joonisel on;The drawing has;На чертеже;algus
+ viidetega plaati (Terasleht A×B mm δ=t).; plates with references (Terasleht A×B mm δ=t).; пластин со ссылками (Terasleht A×B mm δ=t).;osa
+Versioon;Version;Версия;algus
+ on saadaval. Oota, kuni praegune töö lõpeb, ja kontrolli uuendusi uuesti.; is available. Wait until the current work finishes and check for updates again.; доступна. Дождитесь окончания текущей работы и снова проверьте обновления.;osa
+Kaustas on juba;The folder already contains;В папке уже есть;algus
+ varem puhastatud faili:; previously cleaned files:; ранее очищенных файлов:;osa
+ (võib olla algne joonis).; (may be the original drawing).; (возможно, исходный чертёж).;osa
+ päeva jooksul ettevõtte NAS-iga ühendust saanud.; days.; дней.;osa
+ detaili tuvastus jäi segaseks – vali joonisel.; parts were not clearly recognised – choose on the drawing.; деталей распознаны неоднозначно – выберите на чертеже.;osa
+Joonisel ei ole PART_NAME- ega positsioonimärkeid. Leiti;The drawing has no PART_NAME or position marks. Found;На чертеже нет меток PART_NAME или позиций. Найдено;algus
+ suletud kontuuri (sildita režiim).; closed contours (unlabelled mode).; замкнутых контуров (режим без меток).;osa
+Kinnitatud;Confirmed;Подтверждено;algus
+ detaili. Kinnitamata jäi ; parts. Not confirmed: ; деталей. Не подтверждено: ;osa
+Salvestamine ebaõnnestus;Saving failed for;Не удалось сохранить;algus
+ detailil, teised salvestati (vt veerg Kontroll).; parts, the others were saved (see the Check column).; деталей, остальные сохранены (см. столбец «Проверка»).;osa
+ detaili jääb vea tõttu salvestamata. Kas salvestada ülejäänud?; parts will not be saved because of errors. Save the rest?; деталей не будут сохранены из-за ошибок. Сохранить остальные?;osa
+ logifaili · ; log files · ; файлов журнала · ;osa
+ viga · ; errors · ; ошибок · ;osa
+ hoiatust.; warnings.; предупреждений.;osa
+ aadressile ; to ; по адресу ;osa
+Vali enne STEP-i lehe paksus;First choose the STEP sheet thickness;Сначала выберите толщину листа STEP;algus
+ Klõps näitab seda sammu.; Click shows this step.; Щелчок показывает этот шаг.;osa
+NAS-i kasutaja;NAS user;Пользователь NAS;algus
+ (administraator); (administrator); (администратор);osa

@@ -44,7 +44,7 @@ Partial Friend Class BendCheckForm
         Dim setup = CurrentSetupFromInputs()
         Dim problem = BendCalculator.Validate(New Double() {50, 100, 50}, setup)
         If problem IsNot Nothing Then
-            MessageBox.Show(Me, problem, "Karbi painded", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, problem, "Karbi painded", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         Dim primary = If(profile Is Nothing, New Double() {30, 200, 30}, OuterLengthsFromFlat(profile.StripWidths, setup))

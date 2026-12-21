@@ -539,7 +539,7 @@ Public Class DrawingCleanerForm
         Dim existing = jobs.Select(Function(job) job.Filename).Append(reportPath).Where(Function(name) File.Exists(name)).ToList()
         If existing.Count > 0 Then
             Dim shown = String.Join(Environment.NewLine, existing.Take(6).Select(Function(name) Path.GetFileName(name))) & If(existing.Count > 6, Environment.NewLine & "…", "")
-            If MessageBox.Show(Me, "Kaustas on juba " & existing.Count.ToString() & " varem puhastatud faili:" & Environment.NewLine & shown & Environment.NewLine & Environment.NewLine &
+            If UiMessage.Show(Me, "Kaustas on juba " & existing.Count.ToString() & " varem puhastatud faili:" & Environment.NewLine & shown & Environment.NewLine & Environment.NewLine &
                                "Kirjutan need üle? Algfailid jäävad alles.", "Jooniste puhastaja", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then
                 status.Text = "Salvestamata: vali teine kaust või luba olemasolevad failid üle kirjutada."
                 Return

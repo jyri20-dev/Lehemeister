@@ -942,7 +942,7 @@ Partial Friend Class BendCheckForm
             Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is System.Text.Json.JsonException
                 Diagnostics.Warn("Painutuse seaded", ex.Message, userFolder)
                 settings = PressSettings.PrepareRecovery(userFolder)
-                MessageBox.Show(Me, "Seadete fail on vigane. Avasin algseaded. Varasema seisu taastamiseks kasuta varukoopia avamise nuppu.",
+                UiMessage.Show(Me, "Seadete fail on vigane. Avasin algseaded. Varasema seisu taastamiseks kasuta varukoopia avamise nuppu.",
                                 "Painutuse seaded", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             End Try
             Using editor As New PressSettingsForm(userFolder, settings, CurrentSetupFromInputs(), defaultBendData, xpert320Data)
@@ -1507,7 +1507,7 @@ Partial Friend Class BendCheckForm
             SetRows(values.ToArray())
             dirty = True
         Catch ex As FormatException
-            MessageBox.Show(Me, ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            UiMessage.Show(Me, ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End Try
         Return True
     End Function
@@ -1574,7 +1574,7 @@ Partial Friend Class BendCheckForm
             If Not lockBox.Checked OrElse after = before Then Return
             Dim problem = If(onBend, BendInput.CheckAngle(after), If(BendSolver.IsUnknown(after), Nothing, BendInput.CheckLength(after)))
             If problem IsNot Nothing Then
-                MessageBox.Show(Me, problem, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                UiMessage.Show(Me, problem, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 Return
             End If
             flangeGrid.EndEdit()
@@ -1648,7 +1648,7 @@ Partial Friend Class BendCheckForm
 
     Private Function ConfirmDiscard(question As String, Optional includeSketch As Boolean = False) As Boolean
         If Not (dirty OrElse (includeSketch AndAlso HasUnsavedDetail)) OrElse smokeRunning Then Return True
-        Return MessageBox.Show(Me, "Praegusel detailil on salvestamata muudatusi." & Environment.NewLine & question,
+        Return UiMessage.Show(Me, "Praegusel detailil on salvestamata muudatusi." & Environment.NewLine & question,
                                "Painde kontroll", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes
     End Function
 
@@ -1731,7 +1731,7 @@ Partial Friend Class BendCheckForm
         Catch ex As InvalidDataException
             ' Kasutajale selgitus, logisse sama tekst koos failiga, et tagasilükatud joonist saaks hiljem uurida.
             Diagnostics.EventInfo("Painde kontroll: joonist ei avatud", ex.Message, names(0), "rejected_input")
-            MessageBox.Show(Me, ex.Message, "Ava joonis", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, ex.Message, "Ava joonis", MessageBoxButtons.OK, MessageBoxIcon.Information)
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Joonise avamine", ex, names(0))
         Finally
@@ -1927,14 +1927,14 @@ Partial Friend Class BendCheckForm
         Dim flanges As List(Of BendFlange) = Nothing
         Dim bendLength = CDbl(partWidthBox.Value)
         If stepModel IsNot Nothing AndAlso Not StepBending.MatchesThickness(stepModel, sheet) Then
-            MessageBox.Show(Me, "Vali enne STEP-i lehe paksus " & Fmt(stepModel.Thickness) & " mm.", "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, "Vali enne STEP-i lehe paksus " & Fmt(stepModel.Thickness) & " mm.", "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         Dim generalStep = stepModel IsNot Nothing AndAlso Not stepIsProfile
         Try
             If generalStep Then
                 If stepShop Is Nothing OrElse stepShop.Bends.Count = 0 Then
-                    MessageBox.Show(Me, "Üldisel STEP-lahtilaotusel puuduvad arvutatud painded.", "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    UiMessage.Show(Me, "Üldisel STEP-lahtilaotusel puuduvad arvutatud painded.", "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
                     Return
                 End If
                 ' Üldine STEP: soovitus kõige teravama painde ja pikima paindejoone järgi.
@@ -1946,12 +1946,12 @@ Partial Friend Class BendCheckForm
                 flanges = ReadFlanges()
             End If
         Catch ex As FormatException
-            MessageBox.Show(Me, "Paranda enne tabeli mõõdud: " & ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, "Paranda enne tabeli mõõdud: " & ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End Try
         Dim suggestions = BendAdvisor.Suggest(bystronic, material, sheet, flanges, If(innerOption.Checked, DimensionMode.Inner, DimensionMode.Outer), bendLength, machine:=SelectedMachine(), verified:=If(generalStep, Nothing, verified))
         If suggestions.Count = 0 Then
-            MessageBox.Show(Me, "Selle detaili jaoks ei leitud paari, mis mahuks valitud pingi ja tööriistade teadaolevatesse piiridesse.", "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, "Selle detaili jaoks ei leitud paari, mis mahuks valitud pingi ja tööriistade teadaolevatesse piiridesse.", "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         Using dialog As New Form With {.Text = "Sobivad tööriistapaarid", .FormBorderStyle = System.Windows.Forms.FormBorderStyle.Sizable, .StartPosition = FormStartPosition.CenterParent, .MinimizeBox = False, .ClientSize = New Size(980, 420)}
@@ -2273,7 +2273,7 @@ Partial Friend Class BendCheckForm
             If replaced Then CloseStep()
             ' Koost, toru või muu keha: lahti laotada ei saa, aga mudel on 3D-vaates näha koos põhjusega.
             If ShowStepSolidOnly(fileName, ex.Message) Then Return
-            MessageBox.Show(Me, "Seda STEP-faili ei saa lehtmetallina lahti laotada:" & Environment.NewLine & ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            UiMessage.Show(Me, "Seda STEP-faili ei saa lehtmetallina lahti laotada:" & Environment.NewLine & ex.Message, "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             If replaced Then Schedule()
         Catch ex As Exception
             If replaced Then CloseStep()
@@ -2673,7 +2673,7 @@ Partial Friend Class BendCheckForm
     Private Sub FinishSketch()
         Dim flanges = sketchCanvas.Flanges()
         If flanges.Count < 2 Then
-            MessageBox.Show(Me, "Joonista vähemalt kaks äärt ning vali 'Kanna tabelisse'.", "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiMessage.Show(Me, "Joonista vähemalt kaks äärt ning vali 'Kanna tabelisse'.", "Painde kontroll", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         If Not ConfirmDiscard("Kas asendan need visandiga?") Then Return
@@ -2786,7 +2786,7 @@ Partial Friend Class BendCheckForm
             RecalculateNow()
         End If
         If Not isTray AndAlso pdfLayout Is Nothing AndAlso stepShop IsNot Nothing AndAlso stepShop.CornersMissing Then
-            MessageBox.Show(Me, "Kandiku nurgasälke ei saanud lahtilaotuses joonise järgi taastada: seda lahtilaotust ei salvestata. Lõika joonise laotuse järgi.",
+            UiMessage.Show(Me, "Kandiku nurgasälke ei saanud lahtilaotuses joonise järgi taastada: seda lahtilaotust ei salvestata. Lõika joonise laotuse järgi.",
                             "Lahtilaotuse DXF", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return
         End If

@@ -73,7 +73,7 @@ Friend NotInheritable Class BendOrderStrip
             signature = incomingSignature
             AccessibleDescription = BendSequence.SequenceLine(incoming)
             hotStep = -1
-            hints.SetToolTip(Me, "")
+            hints.SetTipText(Me, "")
             Arrange()
         End If
         If current <> currentStep Then
@@ -209,7 +209,7 @@ Friend NotInheritable Class BendOrderStrip
         If over = hotStep Then Return
         hotStep = over
         Cursor = If(over >= 0, Cursors.Hand, Cursors.Default)
-        hints.SetToolTip(Me, If(over >= 0 AndAlso over < shownItems.Count, shownItems(over).Summary & " Klõps näitab seda sammu.", ""))
+        hints.SetTipText(Me, If(over >= 0 AndAlso over < shownItems.Count, shownItems(over).Summary & " Klõps näitab seda sammu.", ""))
         Invalidate()
     End Sub
 

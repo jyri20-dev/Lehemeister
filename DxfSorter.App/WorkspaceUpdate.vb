@@ -146,7 +146,7 @@ Friend NotInheritable Class WorkspaceUpdate
         Catch ex As Exception
             progress?.Close()
             progress = Nothing
-            MessageBox.Show("Lehemeistri uuendamine ebaõnnestus." & Environment.NewLine & ex.Message,
+            UiMessage.Show("Lehemeistri uuendamine ebaõnnestus." & Environment.NewLine & ex.Message,
                             "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
         progress?.Close()
@@ -158,7 +158,7 @@ Friend NotInheritable Class WorkspaceUpdate
             Using worker = Process.Start(restart)
             End Using
         Catch ex As Exception
-            MessageBox.Show("Lehemeistrit ei saanud uuesti käivitada." & Environment.NewLine & ex.Message,
+            UiMessage.Show("Lehemeistrit ei saanud uuesti käivitada." & Environment.NewLine & ex.Message,
                             "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
     End Sub

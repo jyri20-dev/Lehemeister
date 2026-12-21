@@ -284,6 +284,8 @@ Friend Module AppTheme
             Style(control)
         Next
         If showStatus Then AddStatusStrip(form)
+        ' 1.13.47: tekstid valitud keelde (eesti keeles ei muuda midagi).
+        UiTranslate.Attach(form)
         form.ResumeLayout(True)
         AddHandler form.Shown, Sub()
                                    Dim area = Screen.FromControl(form).WorkingArea

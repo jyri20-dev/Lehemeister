@@ -7,4 +7,6 @@
   <EmbeddedResource Include="Bending/Rules/*.csv" LogicalName="BendRules.%(Filename)%(Extension)" />
   <!-- Painde kontroll: Xpert 150 pingi enda 90° tabel (BOS), loetakse PressTable-iga; ainult BySoftist erinevad ja puuduvad read. -->
   <EmbeddedResource Include="Bending/Press/*.csv" LogicalName="PressTable.%(Filename)%(Extension)" />
+  <!-- 1.13.47: kasutajaliidese tõlked (UiText): eesti;inglise;vene. -->
+  <EmbeddedResource Include="Localization/*.csv" LogicalName="UiText.%(Filename)%(Extension)" />
 </ItemGroup></Project>

@@ -30,7 +30,61 @@
                 }
             };
         })();
-        // 1.13.46: päise linnuke "Originaalnimi" (App.razor): salvestatud fail saab algse joonise nime.
+        // 1.13.47: päise linnuke "Originaalnimi" (App.razor): salvestatud fail saab algse joonise nime.
+        // 1.13.47: kasutajaliidese keel (App.razor): eesti tekstid vahetatakse sõnastiku järgi (UiText, Core/Localization/tolked.csv).
+        // Tõlgitakse tekstisõlmed ning title- ja placeholder-tunnused, ka hiljem lisatud (MutationObserver). Valik brauseri mälus.
+        window.lmLang = (function () {
+            var key = 'lehemeister.keel', exact = {}, prefixes = [], observer = null;
+            function get() { try { var v = localStorage.getItem(key); return (v === 'en' || v === 'ru') ? v : 'et'; } catch (e) { return 'et'; } }
+            function tr(s) {
+                if (!s) return s;
+                var core = s.trim();
+                if (!core) return s;
+                var lead = s.slice(0, s.length - s.replace(/^\s+/, '').length), tail = s.slice(s.replace(/\s+$/, '').length);
+                if (Object.prototype.hasOwnProperty.call(exact, core)) return lead + exact[core] + tail;
+                for (var i = 0; i < prefixes.length; i++) {
+                    var p = prefixes[i][0];
+                    if (core.indexOf(p) !== 0) continue;
+                    var next = core.charAt(p.length), last = p.charAt(p.length - 1);
+                    if (next && /[A-Za-zÀ-ž]/.test(next) && /[A-Za-zÀ-ž]/.test(last)) continue;
+                    return lead + prefixes[i][1] + core.slice(p.length) + tail;
+                }
+                return s;
+            }
+            function attrs(el) {
+                ['title', 'placeholder'].forEach(function (a) {
+                    var v = el.getAttribute && el.getAttribute(a);
+                    if (v) { var t = tr(v); if (t !== v) el.setAttribute(a, t); }
+                });
+            }
+            function walk(node) {
+                if (node.nodeType === 3) { var t = tr(node.nodeValue); if (t !== node.nodeValue) node.nodeValue = t; return; }
+                if (node.nodeType !== 1) return;
+                var tag = node.tagName;
+                if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'CANVAS' || tag === 'svg') return;
+                attrs(node);
+                for (var c = node.firstChild; c; c = c.nextSibling) walk(c);
+            }
+            return {
+                get: get,
+                set: function (lang) { try { localStorage.setItem(key, lang); } catch (e) { } location.reload(); },
+                apply: function (ex, pre) {
+                    exact = ex || {};
+                    prefixes = Object.keys(pre || {}).sort(function (a, b) { return b.length - a.length; }).map(function (k) { return [k, pre[k]]; });
+                    document.documentElement.setAttribute('lang', get());
+                    walk(document.body);
+                    if (observer) return;
+                    observer = new MutationObserver(function (list) {
+                        list.forEach(function (m) {
+                            if (m.type === 'characterData') walk(m.target);
+                            else if (m.type === 'attributes') attrs(m.target);
+                            else m.addedNodes.forEach(walk);
+                        });
+                    });
+                    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder'] });
+                }
+            };
+        })();
         window.lmNaming = {
             get: function () { try { return localStorage.getItem('lehemeister.nimi') === 'originaal'; } catch (e) { return false; } },
             set: function (keep) { try { localStorage.setItem('lehemeister.nimi', keep ? 'originaal' : 'lisandiga'); } catch (e) { } }
@@ -38,7 +92,7 @@
     </script>
     <!-- Stiil ja 3D-vaade versioonimärgiga: brauser võtab pärast NAS-i uuendust uued failid (vana lehemeister.js-iga jäi 3D tühjaks),
          aga sama versiooni piires kasutab vahemälu. Märk peab olema sama mis DxfSorter.Web.csproj <Version>: muuda koos versiooniga. -->
-    <link rel="stylesheet" href="css/app.css?v=1.13.46" />
+    <link rel="stylesheet" href="css/app.css?v=1.13.47" />
 </head>
 <body>
     <div id="app">
@@ -50,7 +104,7 @@
     <div id="blazor-error-ui">
         Viga. Lae leht uuesti. <a href="" class="reload">Lae uuesti</a>
     </div>
-    <script src="js/lehemeister.js?v=1.13.46"></script>
+    <script src="js/lehemeister.js?v=1.13.47"></script>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>
 </html>

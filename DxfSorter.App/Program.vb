@@ -14,6 +14,26 @@ Module Program
         End Try
     End Function
 
+    ' 1.13.47: kasutajaliidese keel (fail keel.txt: et / en / ru). Testid kasutavad alati eesti keelt.
+    Private ReadOnly LanguageFile As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "keel.txt")
+
+    Private Function ReadLanguage() As String
+        Try
+            Return If(File.Exists(LanguageFile), File.ReadAllText(LanguageFile).Trim(), "et")
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Return "et"
+        End Try
+    End Function
+
+    Friend Sub SaveLanguage(code As String)
+        Try
+            Directory.CreateDirectory(Path.GetDirectoryName(LanguageFile))
+            File.WriteAllText(LanguageFile, code)
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Diagnostics.Record("Keele salvestamine", ex)
+        End Try
+    End Sub
+
     Friend Sub SaveNaming()
         Try
             Directory.CreateDirectory(Path.GetDirectoryName(NamingFile))
@@ -39,6 +59,7 @@ Module Program
         DxfSorter.Import.ImageImporter.PixelReader = AddressOf BitmapReader.Read
         ' 1.13.42: päise linnuke "Originaalnimi" (fail nimed.txt). Testid kasutavad alati vaikimisi nimesid.
         OutputNaming.KeepOriginalName = Not smoke AndAlso ReadNaming()
+        DxfSorter.UiText.Language = If(smoke, "et", ReadLanguage())
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
         AddHandler Application.ThreadException, Sub(sender, e)
                                                    If smoke Then
@@ -311,6 +332,22 @@ Public Class MainForm
         AddHandler themeButton.Click, Sub() AppTheme.ToggleTheme(Me)
         tips.SetToolTip(themeButton, "Vali hele või tume vaade (kehtib pärast taaskäivitamist)")
         rightButtons.Controls.Add(themeButton)
+        ' 1.13.47 (kasutaja 21.12.2026): keele valik (eesti, inglise, vene). Kehtib pärast taaskäivitust nagu hele/tume vaade.
+        Dim languageBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 110, .Margin = New Padding(6, 6, 6, 0),
+            .AccessibleName = "Keel / Language / Язык"}
+        languageBox.Items.AddRange(DxfSorter.UiText.Names)
+        languageBox.SelectedIndex = Math.Max(0, Array.IndexOf(DxfSorter.UiText.Codes, DxfSorter.UiText.Language))
+        AddHandler languageBox.SelectedIndexChanged, Sub()
+                                                         Dim code = DxfSorter.UiText.Codes(Math.Max(0, languageBox.SelectedIndex))
+                                                         If code = DxfSorter.UiText.Language Then Return
+                                                         SaveLanguage(code)
+                                                         If MessageBox.Show(Me, "Keel vahetub pärast programmi taaskäivitust. Taaskäivitan kohe?" & Environment.NewLine &
+                                                                            "The language changes after a restart. Restart now?" & Environment.NewLine &
+                                                                            "Язык сменится после перезапуска. Перезапустить сейчас?", "Keel / Language / Язык",
+                                                                            MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then Application.Restart()
+                                                     End Sub
+        tips.SetToolTip(languageBox, "Keel / Language / Язык")
+        rightButtons.Controls.Add(languageBox)
         ' 1.13.42 (kasutaja 21.12.2026): linnuke "Originaalnimi" kehtib kõigile salvestustele (Painutus, puhastaja, Laserile).
         Dim namingBox As New CheckBox With {.Text = "Originaalnimi", .AutoSize = True, .Checked = OutputNaming.KeepOriginalName,
             .ForeColor = Color.FromArgb(229, 239, 248), .Margin = New Padding(6, 8, 6, 0), .AccessibleName = "Jäta salvestatud failile algse joonise nimi"}

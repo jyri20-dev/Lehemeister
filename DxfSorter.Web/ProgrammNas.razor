@@ -66,7 +66,7 @@ else
     </div>
 }
 @* 1.13.33 (kasutaja 21.12.2026): administraator valib NAS-i kausta, kuhu üles laaditud programmifailid lähevad. *@
-@if (!Calculator && folder != null)
+@if (!Calculator && !Compact && folder != null)
 {
     <h3 style="margin-top:14px">Kaust NAS-is</h3>
     <p class="muted">Üles laaditud Lehemeister.exe ja kalkulaatori pakk hoitakse selles kaustas ja uuendused võetakse sealt. Tühi lahter = paketi oma andmekaust (nagu seni).
@@ -87,6 +87,8 @@ else
 
 @code {
     [Parameter] public bool Calculator { get; set; }
+    /// <summary>Haldus → Arvutid: ainult olek ja üleslaadimine, ilma kausta valikuta (see on Seadete all).</summary>
+    [Parameter] public bool Compact { get; set; }
 
     private string InputId => Calculator ? "calculator-file" : "release-file";
     private string Product => Calculator ? "kalkulaator" : "Lehemeister";
@@ -122,7 +124,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        if (!Calculator)
+        if (!Calculator && !Compact)
         {
             try
             {

@@ -98,6 +98,7 @@ Friend Module LaserPrepRegression
 
             FlatPatternSheet(root)
             PartsTableSheet(root)
+            SolidWorksSheet(root)
 
             ' Partii: OK detail sihtkausta 1:1, kahtlane alamkausta, sama fail üks kord, aruanne.
             Dim input = Directory.CreateDirectory(Path.Combine(root, "sisend")).FullName
@@ -121,6 +122,39 @@ Friend Module LaserPrepRegression
             Directory.Delete(root, True)
         End Try
     End Sub
+    ' 1.13.35: SolidWorksi joonis ühel kihil. Plaat 120 x 60 kolme avaga, avadel Ø-mõõdud ja teljeristi plokk (SW_CENTERMARKSYMBOL),
+    ' mille kriipsud ulatuvad plaadi servani; kõrval külgvaade 12 x 60, ümber raam tekstidega. Detail on plaat koos avadega – mitte avad
+    ' eraldi detailidena ja mitte "raam" (varem: mõõdetud avad tegid plaadist raami ja teljeristid lõhkusid kontuuri).
+    Private Sub SolidWorksSheet(root As String)
+        Dim document As New DxfDocument()
+        Dim box = Sub(x As Double, y As Double, w As Double, h As Double)
+                      document.Entities.Add(New Line(New Vector2(x, y), New Vector2(x + w, y)))
+                      document.Entities.Add(New Line(New Vector2(x + w, y), New Vector2(x + w, y + h)))
+                      document.Entities.Add(New Line(New Vector2(x + w, y + h), New Vector2(x, y + h)))
+                      document.Entities.Add(New Line(New Vector2(x, y + h), New Vector2(x, y)))
+                  End Sub
+        box(0, 0, 210, 148.5)
+        AddText(document, "Drawing", 150, 10) : AddText(document, "ISO 2768-mK", 180, 10) : AddText(document, "A5", 200, 5)
+        box(25, 60, 120, 60)
+        box(179, 60, 12, 60)
+        Dim mark As New netDxf.Blocks.Block("SW_CENTERMARKSYMBOL_0", New EntityObject() {
+            New Line(New Vector2(-7, 0), New Vector2(7, 0)), New Line(New Vector2(0, -7), New Vector2(0, 7))})
+        For Each hole In {(X:=32.0, Y:=70.0, R:=4.5), (X:=32.0, Y:=110.0, R:=4.5), (X:=85.0, Y:=90.0, R:=17.5)}
+            Dim circle As New Circle(New Vector2(hole.X, hole.Y), hole.R)
+            document.Entities.Add(circle)
+            document.Entities.Add(New DiametricDimension(circle, 45))
+            document.Entities.Add(New Insert(mark, New Vector2(hole.X, hole.Y)))
+        Next
+        Dim file = Path.Combine(root, "solidworks.dxf")
+        document.Save(file)
+        Dim drawing = LaserPrep.Analyze(file)
+        Expect(drawing.Parts.Count = 1, "SolidWorksi joonis: üks detail, saadi " & drawing.Parts.Count.ToString() & " (" & String.Join(", ", drawing.Parts.Select(Function(p) p.Width.ToString("0") & "x" & p.Height.ToString("0"))) & ")")
+        Dim part = drawing.Parts(0)
+        Expect(Math.Abs(part.Width - 120) < 0.01 AndAlso Math.Abs(part.Height - 60) < 0.01 AndAlso part.HoleCount = 3, "SolidWorksi joonis: plaat 120 x 60 kolme avaga, saadi " & part.Width.ToString("0.##") & " x " & part.Height.ToString("0.##") & ", avasid " & part.HoleCount.ToString())
+        Expect(drawing.Notes.Any(Function(n) n.Contains("sümbol")), "SolidWorksi sümboliplokid on märkustes kokku loetud")
+        Expect(drawing.Ignored.ContainsKey("külgvaade"), "SolidWorksi joonis: külgvaade kõrvale")
+    End Sub
+
     ' Painutatud detaili joonis: lahtilaotus 1:2 (100 x 50 joonisel = 200 x 100 mm) paindejoonega (kriipsjoon, kiht "Bend Centerline")
     ' ja märkega "UP 90° R9", kõrval sama detaili külgvaade (L-profiil) ja pealtvaade 1:1, tükitabelis "PL-6 200x100 | S235JR".
     ' Laserile tuleb ainult lahtilaotus (1:2, paksus 6), Painutus loeb sama vaate ja painde.

@@ -263,7 +263,7 @@ Namespace Laser
         ' 1.13.32: lugeja kõrvale jäetud objektid (LaserSheet.Skipped) ja joonise ühik ei jää enam vaikseks. Märkuse liigid (mõõt,
         ' abijoon, viide, viirutus, punkt, nooleots, peidetud kiht) on teadmiseks joonise märkustes; muu liik (MLINE, 3DSOLID, REGION,
         ' loetamatu splain, liiga sügav plokk …) võib olla lõikegeomeetria → iga detail Kontrolli. Ühik, mis ei ole mm ega määramata → Kontrolli.
-        Private ReadOnly AnnotationKind As New Regex("(?i)^(mõõt|abijoon|peidetud|LEADER|MULTILEADER|MLEADER|HATCH|SOLID|TRACE|TOLERANCE|POINT|VIEWPORT|ATTDEF|ATTRIB|IMAGE|WIPEOUT|OLE2?FRAME|ACAD_TABLE|TABLE|\w*UNDERLAY|TEXT|MTEXT|\w*DIMENSION|SEQEND|VERTEX)\b", RegexOptions.CultureInvariant)
+        Private ReadOnly AnnotationKind As New Regex("(?i)^(mõõt|abijoon|sümbol|peidetud|LEADER|MULTILEADER|MLEADER|HATCH|SOLID|TRACE|TOLERANCE|POINT|VIEWPORT|ATTDEF|ATTRIB|IMAGE|WIPEOUT|OLE2?FRAME|ACAD_TABLE|TABLE|\w*UNDERLAY|TEXT|MTEXT|\w*DIMENSION|SEQEND|VERTEX)\b", RegexOptions.CultureInvariant)
 
         Private Sub NoteSkippedAndUnits(drawing As LaserDrawing, sheet As LaserSheet)
             Dim list = Function(items As IEnumerable(Of KeyValuePair(Of String, Integer))) String.Join(", ", items.OrderBy(Function(kv) kv.Key, StringComparer.Ordinal).Select(Function(kv) kv.Key & " " & kv.Value.ToString(CultureInfo.InvariantCulture)))
@@ -736,7 +736,8 @@ Namespace Laser
                     item.IsContainer = True
                 ElseIf rectangular AndAlso nonCircle >= 2 AndAlso (withInner >= 1 OrElse item.DirectTexts >= 1) Then
                     item.IsContainer = True
-                ElseIf rectangular AndAlso item.Children.Where(Function(c) dimsOf(c).Count > 0).Count() >= 2 Then
+                ElseIf rectangular AndAlso item.Children.Where(Function(c) dimsOf(c).Count > 0 AndAlso Not c.IsCircle).Count() >= 2 Then
+                    ' 1.13.35: mõõdetud ringid ristküliku sees on plaadi avad (Ø-mõõdud), mitte raami sees olevad detailid.
                     item.IsContainer = True
                 End If
             Next

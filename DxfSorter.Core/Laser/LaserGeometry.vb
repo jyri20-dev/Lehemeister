@@ -213,6 +213,7 @@ Namespace Laser
 
         ''' <summary>Skipped-võti: väljalülitatud / külmutatud kihi ja nähtamatud objektid (1.13.32; varem jäid lugemata ilma arvuta).</summary>
         Friend Const HiddenKind As String = "peidetud kiht/objekt"
+        Friend Const SymbolKind As String = "sümbol (SolidWorksi plokk)"
 
         ' Defpoints-kiht (mõõtude abipunktid) ei ole peidetud geomeetria ja seda ei loeta.
         Private Sub SkipHidden(sheet As LaserSheet, entity As ACadSharp.Entities.Entity)
@@ -414,6 +415,16 @@ Namespace Laser
                     If depth >= MaxDepth Then Skip(sheet, "liiga sügav plokk") : Return
                     If insert.Block Is Nothing Then Return
                     Dim inner = New Transform(t.Matrix * insert.GetTransform().Matrix)
+                    ' 1.13.35 (kasutaja 21.12.2026): SolidWorksi märkuste plokk (SW_CENTERMARKSYMBOL, SW_SFSYMBOL, SW_NOTE …) ei ole
+                    ' lõikegeomeetria. Teljeristi kriipsud ulatusid detaili servani ja lõhkusid väliskontuuri, nii et detailiks jäid ainult avad.
+                    ' Tekstid loetakse (paksus, materjal), jooned ja kaared jäävad kõrvale ja on kokku loetud.
+                    If insert.Block.Name IsNot Nothing AndAlso insert.Block.Name.StartsWith("SW_", StringComparison.OrdinalIgnoreCase) Then
+                        Skip(sheet, SymbolKind)
+                        For Each child In insert.Block.Entities
+                            If TypeOf child Is TextEntity OrElse TypeOf child Is MText OrElse TypeOf child Is Insert Then Collect(sheet, child, inner, depth + 1)
+                        Next
+                        Return
+                    End If
                     For Each child In insert.Block.Entities
                         Collect(sheet, child, inner, depth + 1)
                     Next

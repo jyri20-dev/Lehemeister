@@ -21,7 +21,7 @@
 //   POST api.php?a=error_report               (JSON: source, computer, version, task, context, file, message, details, log, time)
 //   admin: GET errors[&user=&q=&days=], GET error_get&id=, POST errors_delete (JSON: id või all)
 //   Jagatud painutused (21.12.2026): GET people, POST share_upload&id=&n=&name=&part=&last=, POST share_send (JSON),
-//   GET share_list, share_unread, share_get&id=, share_download&id=&n=, POST share_delete (JSON: id); admin: GET suggestions, POST suggestion_done
+//   GET share_list, share_unread, share_get&id=, share_download&id=&n=, POST share_delete (JSON: id), POST share_archive (JSON: id, archived); admin: GET suggestions, POST suggestion_done
 //   Vigade logi (kasutaja soov 15.12.2026): Windowsi programm ja veeb saadavad vea kirjelduse (mitte joonist), admin näeb kasutaja kaupa.
 //
 // Windowsi programm NAS-is (kasutaja soov 19.12.2026: koht, kuhu administraator paneb Lehemeister.exe ja kust see alla laaditakse):
@@ -388,9 +388,18 @@ function share_hidden(array $message, array $user): bool
     return false;
 }
 
+/** 1.13.59: kasutaja arhiveeris sõnumi (kaob saabunute ja saadetute alt ega loe uute hulka, jääb NAS-i). */
+function share_archived(array $message, array $user): bool
+{
+    foreach ($message['archived_by'] ?? [] as $email) if (same_email((string)$email, (string)($user['email'] ?? ''))) return true;
+    return false;
+}
+
 function public_share(array $message, array $user): array
 {
     unset($message['job']);
+    $message['archived'] = share_archived($message, $user);
+    unset($message['archived_by'], $message['hidden']);
     $message['mine'] = same_email((string)($message['from']['email'] ?? ''), (string)($user['email'] ?? ''));
     return $message;
 }
@@ -850,7 +859,7 @@ switch ($action) {
         foreach (share_messages(share_folder($data)) as $message) {
             if (!share_visible($message, $user) || share_hidden($message, $user)) continue;
             $mine = same_email((string)($message['from']['email'] ?? ''), (string)$user['email']);
-            if (!$mine && !($message['read'] ?? false)) $unread++;
+            if (!$mine && !($message['read'] ?? false) && !share_archived($message, $user)) $unread++;
             if (count($items) < 300) $items[] = public_share($message, $user);
         }
         reply(200, ['ok' => true, 'messages' => $items, 'unread' => $unread]);
@@ -860,7 +869,7 @@ switch ($action) {
         $unread = 0;
         $latest = null;
         foreach (share_messages(share_folder($data)) as $message) {
-            if (!same_email((string)($message['to']['email'] ?? ''), (string)$user['email']) || ($message['read'] ?? false) || share_hidden($message, $user)) continue;
+            if (!same_email((string)($message['to']['email'] ?? ''), (string)$user['email']) || ($message['read'] ?? false) || share_hidden($message, $user) || share_archived($message, $user)) continue;
             $unread++;
             if ($latest === null) $latest = ['id' => $message['id'], 'title' => $message['title'] ?? '', 'from' => $message['from']['name'] ?? ''];
         }
@@ -905,6 +914,22 @@ switch ($action) {
         }
         write_json($dir . '/message.json', $message);
         reply(200, ['ok' => true, 'removed' => false]);
+
+    case 'share_archive':
+        // 1.13.59 (kasutaja 21.12.2026: "saan arhiveerida, siis kaob eest, aga jääb kuskile mällu"): kasutaja kaupa, teisel jääb nagu oli.
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        $in = json_decode((string)file_get_contents('php://input'), true);
+        $id = share_id(is_array($in) ? ($in['id'] ?? '') : '');
+        $dir = share_folder($data) . '/' . $id;
+        $message = read_share($dir);
+        if ($message === null) fail(404, 'Sõnumit ei ole.');
+        if (!share_visible($message, $user)) fail(403, 'See sõnum ei ole sulle.');
+        $keep = [];
+        foreach ($message['archived_by'] ?? [] as $email) if (!same_email((string)$email, (string)$user['email'])) $keep[] = $email;
+        if (($in['archived'] ?? true) === true) $keep[] = (string)$user['email'];
+        $message['archived_by'] = $keep;
+        write_json($dir . '/message.json', $message);
+        reply(200, ['ok' => true, 'archived' => ($in['archived'] ?? true) === true]);
 
     case 'share_download':
         $id = share_id($_GET['id'] ?? '');

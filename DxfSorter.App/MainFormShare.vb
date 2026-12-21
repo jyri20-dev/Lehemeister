@@ -19,6 +19,12 @@ Partial Public Class MainForm
     Private shareBlink As Timer
     Private shareBlinkOn As Boolean
     Private sharePopup As Form
+    ' 1.13.59 (kasutaja 21.12.2026: "kui ma kinni panen, oleks ikka kuskil tööl ja teavitus tuleks paremasse nurka"): NAS-iga töötades
+    ' jääb Lehemeister sulgemisel teavitusalasse (kella kõrval) tööle ja annab uutest painutustest teada. Päriselt sulgeb ikooni menüü
+    ' "Sulge Lehemeister". Uuendus, keele vahetus ja kasutaja vahetus sulgevad nagu enne.
+    Private trayIcon As NotifyIcon
+    Private exitRequested As Boolean
+    Private trayHintShown As Boolean
     Private shareChecked As Long
     Private shareChecking As Boolean
 
@@ -54,7 +60,60 @@ Partial Public Class MainForm
                 mailButton.BackColor = If(shareBlinkOn, Color.FromArgb(240, 150, 20), Color.FromArgb(255, 205, 110))
             End Sub
         sharePoll.Start()
+        CreateTrayIcon()
         Dim first = CheckSharesAsync()
+    End Sub
+
+    Private Sub CreateTrayIcon()
+        If trayIcon IsNot Nothing Then Return
+        Dim menu As New ContextMenuStrip()
+        AddHandler menu.Items.Add("Ava Lehemeister").Click, Sub() RestoreFromTray()
+        AddHandler menu.Items.Add("Postkast…").Click, Async Sub()
+                                                         RestoreFromTray()
+                                                         Await ShowShareInboxAsync(False)
+                                                     End Sub
+        menu.Items.Add(New ToolStripSeparator())
+        AddHandler menu.Items.Add("Sulge Lehemeister").Click, Sub() ExitFromTray()
+        UiTranslate.TranslateMenu(menu)
+        trayIcon = New NotifyIcon With {.Icon = If(Icon, SystemIcons.Application), .Text = "Lehemeister", .ContextMenuStrip = menu, .Visible = True}
+        AddHandler trayIcon.DoubleClick, Sub() RestoreFromTray()
+        AddHandler trayIcon.BalloonTipClicked, Async Sub()
+                                                   RestoreFromTray()
+                                                   Await ShowShareInboxAsync(False)
+                                               End Sub
+        AddHandler FormClosed, Sub()
+                                   trayIcon.Visible = False
+                                   trayIcon.Dispose()
+                               End Sub
+    End Sub
+
+    ''' <summary>Põhiakna sulgemisel (kasutaja): peida aken ja jää teavitusalasse tööle. True = sulgemine tühistati.</summary>
+    Private Function KeepRunningInTray() As Boolean
+        If trayIcon Is Nothing OrElse exitRequested OrElse PendingUpdate IsNot Nothing OrElse Not NasAccount.Required Then Return False
+        Hide()
+        sharePopup?.Close()
+        If Not trayHintShown Then
+            trayHintShown = True
+            trayIcon.ShowBalloonTip(6000, DxfSorter.UiText.Translate("Lehemeister töötab taustal"),
+                DxfSorter.UiText.Translate("Annan teada, kui keegi saadab painutuse. Avamiseks topeltklõps ikoonil, sulgemiseks paremklõps → Sulge Lehemeister."), ToolTipIcon.Info)
+        End If
+        Diagnostics.EventInfo("Postkast", "Aken peidetud, Lehemeister jääb teavitusalasse tööle.")
+        Return True
+    End Function
+
+    Private Sub RestoreFromTray()
+        If IsDisposed Then Return
+        Show()
+        If WindowState = FormWindowState.Minimized Then WindowState = FormWindowState.Normal
+        Activate()
+    End Sub
+
+    Private Sub ExitFromTray()
+        exitRequested = True
+        If Not Visible Then Show()
+        Close()
+        ' Sulgemine võis katkeda (pooleli töö, salvestamata detail): järgmine sulgemine peidab jälle.
+        If Not IsDisposed Then exitRequested = False
     End Sub
 
     Private Async Function CheckSharesAsync() As Task
@@ -90,6 +149,7 @@ Partial Public Class MainForm
     Private Sub ShowShareState()
         mailButton.Visible = NasAccount.Required
         mailRefreshButton.Visible = NasAccount.Required
+        If trayIcon IsNot Nothing Then trayIcon.Text = If(shareUnread > 0, "Lehemeister – " & shareUnread.ToString() & " uut jagatud painutust", "Lehemeister")
         If shareProblem <> "" Then
             mailButton.Text = "✉ !"
             tips.SetTipText(mailButton, "Postkast: NAS ei vastanud – " & shareProblem & Environment.NewLine & "Kui NAS-i pakett on vanem kui 1.13.54, paigalda uus pakett (Build-Nas).")
@@ -138,7 +198,7 @@ Partial Public Class MainForm
             AddHandler laterButton.Click, Sub() popup.Close()
             AddHandler openButton.Click, Async Sub()
                                              popup.Close()
-                                             Activate()
+                                             RestoreFromTray()
                                              Await ShowShareInboxAsync(False)
                                          End Sub
             Dim closer As New Timer With {.Interval = 20000}
@@ -151,8 +211,9 @@ Partial Public Class MainForm
                                              If sharePopup Is popup Then sharePopup = Nothing
                                          End Sub
             sharePopup = popup
-            popup.Show(Me)
-            Dim area = Screen.FromControl(Me).WorkingArea
+            ' Peidetud põhiaken (teavitusalas): teade ilma omanikuta, muidu jääks see samuti peitu.
+            If Visible Then popup.Show(Me) Else popup.Show()
+            Dim area = If(Visible, Screen.FromControl(Me), Screen.PrimaryScreen).WorkingArea
             popup.Location = New Point(area.Right - popup.Width - 16, area.Bottom - popup.Height - 16)
             closer.Start()
         Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ObjectDisposedException

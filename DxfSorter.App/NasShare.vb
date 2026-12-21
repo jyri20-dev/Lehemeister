@@ -44,6 +44,8 @@ Friend Module NasShare
         Public Property IsRead As Boolean
         Public Property Mine As Boolean
         Public Property Done As Boolean
+        ''' <summary>1.13.59: kasutaja arhiveeris (kaob saabunute ja saadetute alt, jääb NAS-i).</summary>
+        Public Property Archived As Boolean
         Public Property DoneNote As String = ""
         Public Property Files As New List(Of ShareFile)
         Public Property Job As JsonObject
@@ -160,6 +162,10 @@ Friend Module NasShare
         Await NasAccount.SendAsync("share_delete", New JsonObject From {{"id", id}}, post:=True)
     End Function
 
+    Friend Async Function ShareArchiveAsync(id As String, archived As Boolean) As Task
+        Await NasAccount.SendAsync("share_archive", New JsonObject From {{"id", id}, {"archived", archived}}, post:=True)
+    End Function
+
     Friend Async Function ShareMarkDoneAsync(id As String, note As String) As Task
         Await NasAccount.SendAsync("suggestion_done", New JsonObject From {{"id", id}, {"done", True}, {"note", If(note, "")}}, post:=True)
     End Function
@@ -171,7 +177,7 @@ Friend Module NasShare
             .FromEmail = JsonText(item?("from"), "email"), .FromName = JsonText(item?("from"), "name"),
             .ToEmail = JsonText(item?("to"), "email"), .ToName = JsonText(item?("to"), "name"),
             .Title = JsonText(item, "title"), .Question = JsonText(item, "question"), .Suggestion = JsonFlag(item, "suggestion"),
-            .IsRead = JsonFlag(item, "read"), .Mine = JsonFlag(item, "mine"), .Done = JsonFlag(item, "done"), .DoneNote = JsonText(item, "done_note"),
+            .IsRead = JsonFlag(item, "read"), .Mine = JsonFlag(item, "mine"), .Archived = JsonFlag(item, "archived"), .Done = JsonFlag(item, "done"), .DoneNote = JsonText(item, "done_note"),
             .Job = TryCast(item?("job"), JsonObject)}
         For Each entry In If(TryCast(item?("files"), JsonArray), New JsonArray())
             message.Files.Add(New ShareFile With {.Index = JsonNumber(entry, "n"), .FileName = JsonText(entry, "name"), .Size = JsonNumber(entry, "size")})

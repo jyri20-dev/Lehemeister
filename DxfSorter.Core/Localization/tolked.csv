@@ -1268,3 +1268,28 @@ Valitud sõnumi painutus:;Bend of the selected message:;Гибка выбран�
 ⟳ Uuenda;⟳ Refresh;⟳ Обновить;
 Kontrolli postkasti kohe;Check the inbox now;Проверить входящие сейчас;
 Kontrolli postkasti kohe (muidu iga 5 sekundi järel);Check the inbox now (otherwise every 5 seconds);Проверить входящие сейчас (иначе каждые 5 секунд);
+# 1.13.59: postkast Outlooki moodi, arhiiv, teavitusala.
+Postkast · jagatud painutused;Inbox · shared bends;Входящие · общие гибки;
+Saabunud;Inbox;Входящие;algus
+Arhiiv;Archive;Архив;algus
+Arhiveeri;Archive;В архив;
+Taasta;Restore;Восстановить;
+Vali vasakult sõnum.;Select a message on the left.;Выберите сообщение слева.;
+Arhiiv on tühi.;The archive is empty.;Архив пуст.;
+Saadetud sõnumeid ei ole.;No sent messages.;Отправленных сообщений нет.;
+Postkast on tühi.;The inbox is empty.;Входящие пусты.;
+Kellele:;To:;Кому:;algus
+(pealkirjata);(no title);(без заголовка);
+(tekstita);(no text);(без текста);
+Arhiveeritud:;Archived:;В архиве:;algus
+Taastatud:;Restored:;Восстановлено:;algus
+(vaata Arhiiv);(see Archive);(см. Архив);osa
+Ei saanud arhiveerida:;Could not archive:;Не удалось архивировать:;algus
+Teise inimese postkastis jääb see alles. Kui tahad sõnumit hiljem näha, vali Arhiveeri.;It stays in the other person's inbox. If you want to see the message later, choose Archive.;У другого человека оно останется. Чтобы видеть сообщение позже, выберите «В архив».;
+✓ Programmeerija: tehtud;✓ Programmer: done;✓ Программист: выполнено;algus
+Ava Lehemeister;Open Lehemeister;Открыть Lehemeister;
+Postkast…;Inbox…;Входящие…;
+Sulge Lehemeister;Close Lehemeister;Закрыть Lehemeister;
+Lehemeister töötab taustal;Lehemeister is running in the background;Lehemeister работает в фоне;
+Annan teada, kui keegi saadab painutuse. Avamiseks topeltklõps ikoonil, sulgemiseks paremklõps → Sulge Lehemeister.;I will let you know when someone sends a bend. Double-click the icon to open, right-click → Close Lehemeister to exit.;Сообщу, когда кто-то пришлёт гибку. Двойной щелчок по значку — открыть, правый щелчок → Закрыть Lehemeister — выйти.;
+PDF-i lahtilaotuse vaade leiti joonislehelt tükiloendi mõõdu järgi;The flat view was found on the drawing sheet by the parts list size;Вид развёртки найден на листе по размеру из спецификации;algus

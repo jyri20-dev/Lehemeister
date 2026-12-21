@@ -238,7 +238,20 @@ Partial Friend Class BendCheckForm
                 Dim viewScale = pdfMarks.ViewScale(facts.DrawingScale, facts.FlatLength, facts.FlatWidth)
                 Dim viewDoc = pdfMarks.ViewDocument(viewScale)
                 If viewDoc IsNot Nothing Then
-                    blank = FlatBlank.FromDocument(viewDoc)
+                    Try
+                        blank = FlatBlank.FromDocument(viewDoc)
+                    Catch sheetProblem As InvalidDataException When facts.FlatLength > 0 AndAlso facts.FlatWidth > 0
+                        ' 1.13.59: vaate kastiks tuli lehe raam (vaates on ka teised vaated ja nurgatempel). Kui suurim kontuur on
+                        ' tükiloendi laotuse mõõdus, võetakse ainult see vaade ja PDF-i kast nihutatakse selle peale.
+                        Dim offsetX = 0.0, offsetY = 0.0
+                        Dim cropped = FlatBlank.FlatViewInSheet(viewDoc, facts.FlatLength, facts.FlatWidth, offsetX, offsetY)
+                        If cropped Is Nothing Then Throw
+                        blank = FlatBlank.FromDocument(cropped)
+                        Dim cb = ContourBounds(blank)
+                        pdfMarks.BoxMinX += offsetX / viewScale : pdfMarks.BoxMinY += offsetY / viewScale
+                        pdfMarks.BoxMaxX = pdfMarks.BoxMinX + cb.W / viewScale : pdfMarks.BoxMaxY = pdfMarks.BoxMinY + cb.H / viewScale
+                        notes.Add("PDF-i lahtilaotuse vaade leiti joonislehelt tükiloendi mõõdu järgi (" & Fmt(facts.FlatLength) & " × " & Fmt(facts.FlatWidth) & " mm).")
+                    End Try
                     notes.AddRange(pdfMarks.ViewNotes)
                     notes.Add("Samas kaustas ei ole sama nimega DXF/DWG-i: lõikekontuur on PDF-i lahtilaotuse vaatest (" & Fmt((pdfMarks.BoxMaxX - pdfMarks.BoxMinX) * viewScale) &
                               " × " & Fmt((pdfMarks.BoxMaxY - pdfMarks.BoxMinY) * viewScale) & " mm). Kontrolli mõõdud joonisega.")

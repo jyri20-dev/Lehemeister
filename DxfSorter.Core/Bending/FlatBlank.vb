@@ -87,52 +87,12 @@ Namespace Bending
 
         Public Shared Function FromDocument(document As DxfDocument) As FlatBlank
             If document Is Nothing Then Throw New InvalidDataException("Joonis on tühi.")
-            Dim segments As New List(Of DrawSegment)
             Dim holes As New List(Of Hole)
             Dim asArcs = 0, asLines = 0
             For Each circle In document.Entities.Circles
                 If circle.Radius > 0 Then holes.Add(New Hole With {.Diameter = 2 * circle.Radius, .X = circle.Center.X, .Y = circle.Center.Y})
             Next
-            For Each line In document.Entities.Lines
-                segments.Add(DrawSegment.Line(line.StartPoint.X, line.StartPoint.Y, line.EndPoint.X, line.EndPoint.Y))
-            Next
-            For Each arc In document.Entities.Arcs
-                segments.Add(ArcSegment(arc))
-            Next
-            For Each polyline In document.Entities.Polylines2D
-                For Each piece In polyline.Explode()
-                    Dim line = TryCast(piece, Line)
-                    If line IsNot Nothing Then
-                        segments.Add(DrawSegment.Line(line.StartPoint.X, line.StartPoint.Y, line.EndPoint.X, line.EndPoint.Y))
-                        Continue For
-                    End If
-                    Dim arc = TryCast(piece, Arc)
-                    If arc IsNot Nothing Then segments.Add(ArcSegment(arc))
-                Next
-            Next
-            ' Splain (SolidWorksi laotuses on nurgakaared splainidena) asendatakse kaarega, kui punktid on ühel ringil;
-            ' muidu murdjoonega. Hälve jääb alla 0,05 mm, mis on lõikamisel märkamatu.
-            For Each spline In document.Entities.Splines
-                Dim points = SamplePoints(spline)
-                If points.Count < 2 Then Continue For
-                Dim arc = TryFitArc(points)
-                If arc IsNot Nothing Then
-                    segments.Add(arc)
-                    asArcs += 1
-                Else
-                    For i = 0 To points.Count - 2
-                        segments.Add(DrawSegment.Line(points(i).X, points(i).Y, points(i + 1).X, points(i + 1).Y))
-                    Next
-                    asLines += 1
-                End If
-            Next
-            For Each ellipse In document.Entities.Ellipses
-                Dim points = Sample(ellipse)
-                For i = 0 To points.Count - 2
-                    segments.Add(DrawSegment.Line(points(i).X, points(i).Y, points(i + 1).X, points(i + 1).Y))
-                Next
-            Next
-            segments.RemoveAll(Function(s) Not s.IsArc AndAlso Math.Abs(s.X2 - s.X1) < 0.0001 AndAlso Math.Abs(s.Y2 - s.Y1) < 0.0001)
+            Dim segments = CollectSegments(document, asArcs, asLines)
             If segments.Count = 0 Then Throw New InvalidDataException("Joonisel ei ole kontuuri jooni: lahtilaotust ei saa lugeda.")
             Dim loops = Chains(segments)
             Dim closedLoops = loops.Where(Function(chain) IsClosed(chain)).ToList()
@@ -250,6 +210,97 @@ Namespace Bending
                 Next
             Next
             Return Nothing
+        End Function
+
+        ''' <summary>Joonise sirged, kaared, murdjooned, splainid ja ellipsid kontuuri lõikudeks (ringid on avad, neid siin ei ole).</summary>
+        Private Shared Function CollectSegments(document As DxfDocument, ByRef asArcs As Integer, ByRef asLines As Integer) As List(Of DrawSegment)
+            Dim segments As New List(Of DrawSegment)
+            For Each line In document.Entities.Lines
+                segments.Add(DrawSegment.Line(line.StartPoint.X, line.StartPoint.Y, line.EndPoint.X, line.EndPoint.Y))
+            Next
+            For Each arc In document.Entities.Arcs
+                segments.Add(ArcSegment(arc))
+            Next
+            For Each polyline In document.Entities.Polylines2D
+                For Each piece In polyline.Explode()
+                    Dim line = TryCast(piece, Line)
+                    If line IsNot Nothing Then
+                        segments.Add(DrawSegment.Line(line.StartPoint.X, line.StartPoint.Y, line.EndPoint.X, line.EndPoint.Y))
+                        Continue For
+                    End If
+                    Dim arc = TryCast(piece, Arc)
+                    If arc IsNot Nothing Then segments.Add(ArcSegment(arc))
+                Next
+            Next
+            ' Splain (SolidWorksi laotuses on nurgakaared splainidena) asendatakse kaarega, kui punktid on ühel ringil;
+            ' muidu murdjoonega. Hälve jääb alla 0,05 mm, mis on lõikamisel märkamatu.
+            For Each spline In document.Entities.Splines
+                Dim points = SamplePoints(spline)
+                If points.Count < 2 Then Continue For
+                Dim arc = TryFitArc(points)
+                If arc IsNot Nothing Then
+                    segments.Add(arc)
+                    asArcs += 1
+                Else
+                    For i = 0 To points.Count - 2
+                        segments.Add(DrawSegment.Line(points(i).X, points(i).Y, points(i + 1).X, points(i + 1).Y))
+                    Next
+                    asLines += 1
+                End If
+            Next
+            For Each ellipse In document.Entities.Ellipses
+                Dim points = Sample(ellipse)
+                For i = 0 To points.Count - 2
+                    segments.Add(DrawSegment.Line(points(i).X, points(i).Y, points(i + 1).X, points(i + 1).Y))
+                Next
+            Next
+            segments.RemoveAll(Function(s) Not s.IsArc AndAlso Math.Abs(s.X2 - s.X1) < 0.0001 AndAlso Math.Abs(s.Y2 - s.Y1) < 0.0001)
+            Return segments
+        End Function
+
+        ''' <summary>
+        ''' 1.13.59 (kasutaja 21.12.2026: ORFERi PDF-i joonisleht, mis "enne avas, nüüd enam ei ava"): PDF-i lahtilaotuse vaate kastiks
+        ''' tuli lehe raam, vaates olid ka külgvaade, 3D-vaade ja nurgatempel ning FromDocument lükkas selle joonislehena tagasi.
+        ''' Kui suurim suletud kontuur on täpselt tükiloendi laotuse mõõdus (PL8 767x464.7, ±1 %), võetakse ainult see vaade:
+        ''' jooned ja ringid, mis on kontuuri ümbrises, nihutatuna nii, et ümbrise vasak alumine nurk on 0,0. offsetX/offsetY =
+        ''' ümbrise nurk algses joonises. Nothing, kui sellist kontuuri ei ole.
+        ''' </summary>
+        Public Shared Function FlatViewInSheet(document As DxfDocument, expectedLength As Double, expectedWidth As Double,
+                                               ByRef offsetX As Double, ByRef offsetY As Double) As DxfDocument
+            If document Is Nothing OrElse Not (expectedLength > 0) OrElse Not (expectedWidth > 0) Then Return Nothing
+            Dim arcs = 0, lines = 0
+            Dim segments = CollectSegments(document, arcs, lines)
+            Dim closedLoops = Chains(segments).Where(Function(chain) IsClosed(chain)).ToList()
+            If closedLoops.Count = 0 Then Return Nothing
+            Dim outer = closedLoops.OrderByDescending(AddressOf LoopArea).First()
+            Dim points = Outline(outer)
+            Dim length As Double, width As Double, angle As Double
+            MinimalRectangle(points, length, width, angle)
+            Dim wantLong = Math.Max(expectedLength, expectedWidth), wantShort = Math.Min(expectedLength, expectedWidth)
+            If Math.Abs(length - wantLong) > 0.01 * wantLong OrElse Math.Abs(width - wantShort) > 0.01 * wantShort Then Return Nothing
+            Dim minX = points.Min(Function(p) p.X), maxX = points.Max(Function(p) p.X), minY = points.Min(Function(p) p.Y), maxY = points.Max(Function(p) p.Y)
+            Dim margin = 0.01 * Math.Max(maxX - minX, maxY - minY) + 0.05
+            Dim inside = Function(x As Double, y As Double) x >= minX - margin AndAlso x <= maxX + margin AndAlso y >= minY - margin AndAlso y <= maxY + margin
+            Dim result As New DxfDocument()
+            result.DrawingVariables.InsUnits = document.DrawingVariables.InsUnits
+            For Each circle In document.Entities.Circles
+                If inside(circle.Center.X, circle.Center.Y) Then result.Entities.Add(New Circle(New Vector2(circle.Center.X - minX, circle.Center.Y - minY), circle.Radius))
+            Next
+            For Each line In document.Entities.Lines
+                If inside(line.StartPoint.X, line.StartPoint.Y) AndAlso inside(line.EndPoint.X, line.EndPoint.Y) Then
+                    result.Entities.Add(New Line(New Vector2(line.StartPoint.X - minX, line.StartPoint.Y - minY), New Vector2(line.EndPoint.X - minX, line.EndPoint.Y - minY)))
+                End If
+            Next
+            For Each arc In document.Entities.Arcs
+                If inside(arc.Center.X, arc.Center.Y) Then result.Entities.Add(New Arc(New Vector2(arc.Center.X - minX, arc.Center.Y - minY), arc.Radius, arc.StartAngle, arc.EndAngle))
+            Next
+            For Each polyline In document.Entities.Polylines2D
+                If Not polyline.Vertexes.All(Function(v) inside(v.Position.X, v.Position.Y)) Then Continue For
+                result.Entities.Add(New Polyline2D(polyline.Vertexes.Select(Function(v) New Polyline2DVertex(v.Position.X - minX, v.Position.Y - minY, v.Bulge)), polyline.IsClosed))
+            Next
+            offsetX = minX
+            offsetY = minY
+            Return result
         End Function
 
         Private Shared Function ArcSegment(arc As Arc) As DrawSegment

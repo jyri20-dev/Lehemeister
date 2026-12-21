@@ -196,6 +196,8 @@ Partial Public Class MainForm
         If busy Then Return
         Await NasAccount.LogoutAsync()
         If Not NasAccount.ShowLogin(Me) Then
+            ' 1.13.59: sisselogimisest loobumine sulgeb programmi (mitte ei peida teavitusalasse).
+            exitRequested = True
             Close()
             Return
         End If

@@ -424,6 +424,11 @@ Public Class MainForm
         AddHandler cleanerButton.Click, Sub() ShowCleanerView()
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason <> CloseReason.UserClosing Then Return
+                                    ' 1.13.59: NAS-iga jääb Lehemeister teavitusalasse tööle (postkast), detail ja pooleli töö jäävad alles.
+                                    If KeepRunningInTray() Then
+                                        e.Cancel = True
+                                        Return
+                                    End If
                                     ' 1.13.32: töö ajal sulgemine tühistati varem vaikides; nüüd öeldakse, miks aken ei sulgu.
                                     If busy OrElse (cleanerView IsNot Nothing AndAlso cleanerView.IsBusy) Then
                                         e.Cancel = True

@@ -488,11 +488,14 @@ Public Class PdfBendMarks
     Private Sub AssignNotes(page As Content.Page)
         Dim letters = page.Letters
         Dim found = 0
+        ' 1.13.59 (kasutaja 21.12.2026, ORFERi leht: kolm märget "DOWN 90° R8", aga neli kriipsjoont): üks märge kuulub ühele
+        ' paindejoonele. Kui sama märge sobib mitmele joonele (nt avade rea telgjoon märke kõrval), jääb see lähimale joonele.
+        Dim owners As New Dictionary(Of String, (Mark As PdfBendMark, Across As Double))
         For Each mark In Marks
             Dim len = mark.Length
             If len < 0.001 Then Continue For
             Dim ux = (mark.X2 - mark.X1) / len, uy = (mark.Y2 - mark.Y1) / len
-            Dim picked As New List(Of (Order As Double, Text As String, Across As Double, Along As Double))
+            Dim picked As New List(Of (Order As Double, Text As String, Across As Double, Along As Double, Key As String))
             For Each letter In letters
                 If String.IsNullOrWhiteSpace(letter.Value) Then Continue For
                 Dim bx = letter.EndBaseLine.X - letter.StartBaseLine.X
@@ -504,19 +507,21 @@ Public Class PdfBendMarks
                 Dim px = letter.StartBaseLine.X - mark.X1, py = letter.StartBaseLine.Y - mark.Y1
                 Dim along = px * ux + py * uy, across = -px * uy + py * ux
                 If along < -150 OrElse along > len + 150 OrElse Math.Abs(across) > 40 Then Continue For
-                picked.Add((letter.StartBaseLine.X * dx + letter.StartBaseLine.Y * dy, letter.Value, across, along))
+                picked.Add((letter.StartBaseLine.X * dx + letter.StartBaseLine.Y * dy, letter.Value, across, along,
+                            Math.Round(letter.StartBaseLine.X, 1).ToString(CultureInfo.InvariantCulture) & "," & Math.Round(letter.StartBaseLine.Y, 1).ToString(CultureInfo.InvariantCulture)))
             Next
             ' Märge on üks tekstirida: tähed rühmitatakse alusjoone kauguse järgi paindejoonest (lähedal olev mõõdunumber, nt 80,
             ' ei tohi märkele "R 8" külge jääda → "R880"). Proovitakse ridu paindejoonele lähimast alates.
-            Dim rows As New List(Of List(Of (Order As Double, Text As String, Across As Double, Along As Double)))
+            Dim rows As New List(Of List(Of (Order As Double, Text As String, Across As Double, Along As Double, Key As String)))
             For Each item In picked.OrderBy(Function(q) q.Across)
                 If rows.Count > 0 AndAlso Math.Abs(item.Across - rows.Last().Last().Across) <= 2.5 Then
                     rows.Last().Add(item)
                 Else
-                    rows.Add(New List(Of (Order As Double, Text As String, Across As Double, Along As Double)) From {item})
+                    rows.Add(New List(Of (Order As Double, Text As String, Across As Double, Along As Double, Key As String)) From {item})
                 End If
             Next
             Dim m As Match = Nothing
+            Dim labelKey = "", labelAcross = 0.0
             For Each row In rows.OrderBy(Function(r) Math.Abs(r.Average(Function(q) q.Across)))
                 ' Tähed järjestatakse lugemissuunas ja liidetakse ilma tühikuteta: regulaaravaldisele lihtne kuju.
                 Dim compact = String.Concat(row.OrderBy(Function(q) q.Order).Select(Function(q) q.Text))
@@ -528,10 +533,19 @@ Public Class PdfBendMarks
                 End If
                 If candidate.Success Then
                     m = candidate
+                    labelKey = row.OrderBy(Function(q) q.Order).First().Key
+                    labelAcross = Math.Abs(row.Average(Function(q) q.Across))
                     Exit For
                 End If
             Next
             If m Is Nothing Then Continue For
+            Dim owner As (Mark As PdfBendMark, Across As Double) = Nothing
+            If owners.TryGetValue(labelKey, owner) Then
+                If owner.Across <= labelAcross Then Continue For
+                owner.Mark.Angle = Double.NaN : owner.Mark.Radius = Double.NaN
+                found -= 1
+            End If
+            owners(labelKey) = (mark, labelAcross)
             mark.Angle = Num(m.Groups("a").Value)
             mark.Up = m.Groups("dir").Value.Equals("UP", StringComparison.OrdinalIgnoreCase)
             mark.Radius = Num(m.Groups("r").Value)

@@ -7,7 +7,44 @@ Imports DxfSorter.StepImport
 Partial Friend Class BendCheckForm
     Private pdfLayout As FlatPattern
 
+    ' 1.13.44 (kasutaja 21.12.2026: "seda keerulist tabelit ei soovi üldse"): PDF loetakse automaatselt (vaate liik, mõõtkava
+    ' nurgatemplist). Kui ei õnnestu, tuleb lühike teade, mida täpselt ei leitud. Käsitsi valiku aken (ImportForm) avaneb ainult
+    ' siis, kui faili avamisel hoitakse all Shift-klahvi.
     Private Sub OpenPdf(fileName As String)
+        If (Control.ModifierKeys And Keys.Shift) = Keys.Shift Then
+            OpenPdfManually(fileName)
+            Return
+        End If
+        Dim reasons As New List(Of String)
+        Try
+            reasons.AddRange(PdfBendMarks.Read(fileName).Notes)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            reasons.Add("Paindemärke ei saanud lugeda: " & ex.Message)
+        End Try
+        Dim facts = DrawingFactsFor(fileName, Nothing)
+        Dim scale = If(Double.IsFinite(facts.DrawingScale) AndAlso facts.DrawingScale > 0, facts.DrawingScale, 1.0)
+        Try
+            Dim options As New PdfImportOptions With {.BendingGeometry = True, .IncludeTexts = False, .ScaleFactor = scale}
+            Dim drawing = PdfBendDrawing.Analyze(PdfImporter.Import(fileName, options), PdfBendView.Automatic)
+            Dim length = 0.0
+            If drawing.SideProfiles IsNot Nothing Then
+                Dim answer = Microsoft.VisualBasic.Interaction.InputBox("PDF-is on painutatud detaili külgvaade (mõõtkava 1:" & Fmt(scale) & ")." & Environment.NewLine &
+                                                                       "Sisesta painde pikkus (mm):", "Ava PDF", "")
+                If String.IsNullOrWhiteSpace(answer) Then Return
+                If Not Bending.BendInput.TryNumber(answer, length) Then Throw New InvalidDataException("Painde pikkus peab olema arv (mm).")
+            End If
+            LoadPdfGeometry(fileName, drawing, length)
+            Return
+        Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is NotSupportedException
+            reasons.Add(ex.Message)
+        End Try
+        Dim shown = reasons.Where(Function(r) Not String.IsNullOrWhiteSpace(r)).Distinct().ToList()
+        If shown.Count = 0 Then shown.Add("Joonisel ei leitud lahtilaotust paindemärgetega (DOWN/UP nurk R) ega painutatud detaili külgvaadet.")
+        Throw New InvalidDataException("PDF-ist ei saanud detaili automaatselt lugeda:" & Environment.NewLine & "• " & String.Join(Environment.NewLine & "• ", shown) &
+                                       Environment.NewLine & Environment.NewLine & "Käsitsi valikuga avamiseks hoia faili avamisel all Shift-klahvi.")
+    End Sub
+
+    Private Sub OpenPdfManually(fileName As String)
         Using dialog As New ImportForm(fileName, forBending:=True)
             If dialog.ShowDialog(Me) <> DialogResult.OK OrElse dialog.ResultBendDrawing Is Nothing Then Return
             LoadPdfGeometry(fileName, dialog.ResultBendDrawing, dialog.ResultBendLength)

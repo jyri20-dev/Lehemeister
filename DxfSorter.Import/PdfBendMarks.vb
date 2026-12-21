@@ -18,6 +18,8 @@ Public Class PdfBendMark
     Public Property Radius As Double = Double.NaN
     ''' <summary>Hall pidevjoon (SolidWorksi UP-paindejoon, 1.13.29): kehtib ainult koos oma DOWN/UP märkega.</summary>
     Friend Property SolidLine As Boolean
+    ''' <summary>1.13.44: must kriips-punktjoon üksikutest lõikudest (Autodesk Inventori lahtilaotus): kehtib ainult koos DOWN/UP märkega.</summary>
+    Friend Property BlackDashes As Boolean
     Public ReadOnly Property Length As Double
         Get
             Return Math.Sqrt((X2 - X1) ^ 2 + (Y2 - Y1) ^ 2)
@@ -145,6 +147,10 @@ Public Class PdfBendMarks
         ' kui DOWN/UP märge on joone enda kõrval (AssignNotes).
         Dim solidGrey As New List(Of Seg)
         Dim solid As New List(Of Cluster)
+        ' 1.13.44 (kasutaja 21.12.2026, Andritzi Inventori PDF-id): paindejoon on must kriips-punktjoon, mille iga kriips on eraldi
+        ' lühike pidevjoon (kriipsumustrit ega halli värvi ei ole). Lühikesed mustad sirglõigud pannakse kõrvale; kui halle
+        ' paindejooni ei leita, otsitakse neist samal sirgel vahedega järjestikuseid kriipse (DashChains). Ülejäänud on tavalised jooned.
+        Dim darkShort As New List(Of (S As Seg, Width As Double, Path As PdfSubpath))
         For Each p In page.Paths
             If p.IsClipping OrElse Not p.IsStroked Then Continue For
             Dim dashed = p.LineDashPattern.HasValue AndAlso p.LineDashPattern.Value.Array IsNot Nothing AndAlso
@@ -168,10 +174,24 @@ Public Class PdfBendMarks
                     Dim isNew = Not solidGrey.Any(Function(o) Math.Abs(o.X1 - s.X1) < 0.5 AndAlso Math.Abs(o.Y1 - s.Y1) < 0.5 AndAlso
                                                       Math.Abs(o.X2 - s.X2) < 0.5 AndAlso Math.Abs(o.Y2 - s.Y2) < 0.5)
                     If isNew AndAlso Math.Sqrt((s.X2 - s.X1) ^ 2 + (s.Y2 - s.Y1) ^ 2) > 5 Then solidGrey.Add(s)
+                ElseIf Not dashed AndAlso dark AndAlso pts.Count = 2 AndAlso Math.Sqrt((pts(1).X - pts(0).X) ^ 2 + (pts(1).Y - pts(0).Y) ^ 2) < BlackDashMax Then
+                    darkShort.Add((New Seg With {.X1 = pts(0).X, .Y1 = pts(0).Y, .X2 = pts(1).X, .Y2 = pts(1).Y}, CDbl(p.LineWidth), subpath))
                 ElseIf Not dashed AndAlso dark Then
                     result.AddOutline(subpath, CDbl(p.LineWidth), solid)
                 End If
             Next
+        Next
+        Dim chained As New HashSet(Of Integer)
+        If bendLines.Count = 0 AndAlso solidGrey.Count = 0 Then
+            For Each chain In DashChains(darkShort.Select(Function(d) (d.S, d.Width)).ToList())
+                For Each index In chain.Members : chained.Add(index) : Next
+                Dim mark As New PdfBendMark With {.X1 = chain.Line.X1, .Y1 = chain.Line.Y1, .X2 = chain.Line.X2, .Y2 = chain.Line.Y2, .BlackDashes = True}
+                result.Marks.Add(mark)
+                result.chainWidths(mark) = darkShort(chain.Members(0)).Width
+            Next
+        End If
+        For i = 0 To darkShort.Count - 1
+            If Not chained.Contains(i) Then result.AddOutline(darkShort(i).Path, darkShort(i).Width, solid)
         Next
         For Each s In MergeCollinear(bendLines)
             result.Marks.Add(New PdfBendMark With {.X1 = s.X1, .Y1 = s.Y1, .X2 = s.X2, .Y2 = s.Y2})
@@ -188,12 +208,98 @@ Public Class PdfBendMarks
             Return result
         End If
         result.AssignNotes(page)
-        result.Marks.RemoveAll(Function(m) m.SolidLine AndAlso Double.IsNaN(m.Angle))
+        result.AssumeUnmarkedFlatPattern(page)
+        result.Marks.RemoveAll(Function(m) (m.SolidLine OrElse m.BlackDashes) AndAlso Double.IsNaN(m.Angle))
         If result.Marks.Count = 0 Then
             result.Notes.Add("PDF-ist ei leitud halle paindejooni.")
             Return result
         End If
         result.FindBox(solid)
+        Return result
+    End Function
+
+    ' 1.13.44: Inventori lahtilaotus ilma DOWN/UP märketa (kasutaja 21.12.2026, 1 painde L-detail: nurk ja raadius on ainult külgvaates).
+    ' Ainult siis, kui lehel ei ole ühtki märget, leht on "Flat pattern" ja raadiuse tekst (R3) on lehel üks: õhemad mustad
+    ' kriips-punktjooned (paksemad samasugused on varjatud servad teistes vaadetes) on 90° painded selle raadiusega. Suund on
+    ' teadmata (alla). Seda öeldakse märkuses: kasutaja kontrollib joonisega.
+    Private Sub AssumeUnmarkedFlatPattern(page As Content.Page)
+        Dim chains = Marks.Where(Function(m) m.BlackDashes).ToList()
+        If chains.Count = 0 OrElse Marks.Any(Function(m) Not Double.IsNaN(m.Angle)) Then Return
+        Dim text = String.Concat(page.Letters.Select(Function(l) l.Value))
+        If text.IndexOf("Flat pattern", StringComparison.OrdinalIgnoreCase) < 0 AndAlso text.IndexOf("Flatpattern", StringComparison.OrdinalIgnoreCase) < 0 Then Return
+        Dim radii As New HashSet(Of Double)
+        Try
+            For Each word In page.GetWords(UglyToad.PdfPig.DocumentLayoutAnalysis.WordExtractor.NearestNeighbourWordExtractor.Instance)
+                Dim m = RadiusWord.Match(word.Text)
+                If m.Success Then radii.Add(Num(m.Groups("r").Value))
+            Next
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Return
+        End Try
+        If radii.Count <> 1 Then
+            Notes.Add("Paindejoone juures ei ole DOWN/UP märget ja joonisel ei ole üht kindlat raadiust (" & If(radii.Count = 0, "R puudub", String.Join(", ", radii.Select(Function(r) "R" & r.ToString(CultureInfo.InvariantCulture)))) & ").")
+            Return
+        End If
+        Dim thinnest = chainWidths.Where(Function(entry) chains.Contains(entry.Key)).Select(Function(entry) entry.Value).DefaultIfEmpty(0).Min()
+        Dim radius = radii.First()
+        Dim count = 0
+        For Each mark In chains
+            Dim width As Double
+            If chainWidths.TryGetValue(mark, width) AndAlso width > thinnest + 0.01 Then Continue For
+            mark.Angle = 90 : mark.Up = False : mark.Radius = radius
+            count += 1
+        Next
+        Notes.Add("Paindejoone juures ei ole DOWN/UP märget: " & count.ToString(CultureInfo.InvariantCulture) & " paindejoont loeti 90° painutuseks alla, raadius R" &
+                  radius.ToString(CultureInfo.InvariantCulture) & " joonise tekstist. Kontrolli nurka ja suunda joonisega.")
+    End Sub
+
+    Private Shared ReadOnly RadiusWord As New Regex("^R\s?(?<r>\d+(?:[.,]\d+)?)$", RegexOptions.CultureInvariant)
+    Private ReadOnly chainWidths As New Dictionary(Of PdfBendMark, Double)
+
+    ' Must kriips-punktjoon: kriips kuni 15 pt, kriipsude vahe 0,5…4 pt (Inventor: kriips 12 ja 3 pt, punkt 0,4 pt, vahe ~1,6 pt),
+    ' vähemalt 6 kriipsu ja 40 pt. Vahedeta järjestikused lõigud (0 pt) on pidevjoone tükid (raam), mitte kriipsud.
+    Private Const BlackDashMax As Double = 15
+    Private Const BlackDashGapMin As Double = 0.5
+    Private Const BlackDashGapMax As Double = 4
+
+    Private Shared Function DashChains(items As List(Of (S As Seg, Width As Double))) As List(Of (Line As Seg, Members As List(Of Integer)))
+        Dim result As New List(Of (Line As Seg, Members As List(Of Integer)))
+        Dim info As New List(Of (Index As Integer, Angle As Double, Offset As Double, T1 As Double, T2 As Double, Width As Double, Ux As Double, Uy As Double))
+        For i = 0 To items.Count - 1
+            Dim s = items(i).S
+            Dim len = Math.Sqrt((s.X2 - s.X1) ^ 2 + (s.Y2 - s.Y1) ^ 2)
+            If len < 0.2 Then Continue For
+            Dim ux = (s.X2 - s.X1) / len, uy = (s.Y2 - s.Y1) / len
+            If ux < -0.000001 OrElse (Math.Abs(ux) <= 0.000001 AndAlso uy < 0) Then ux = -ux : uy = -uy
+            Dim t1 = s.X1 * ux + s.Y1 * uy, t2 = s.X2 * ux + s.Y2 * uy
+            info.Add((i, Math.Atan2(uy, ux), -uy * s.X1 + ux * s.Y1, Math.Min(t1, t2), Math.Max(t1, t2), items(i).Width, ux, uy))
+        Next
+        Dim used As New HashSet(Of Integer)
+        For Each seed In info
+            If used.Contains(seed.Index) Then Continue For
+            Dim line = info.Where(Function(o) Not used.Contains(o.Index) AndAlso Math.Abs(o.Angle - seed.Angle) < 0.01 AndAlso
+                                      Math.Abs(o.Offset - seed.Offset) < 0.3 AndAlso Math.Abs(o.Width - seed.Width) < 0.01).OrderBy(Function(o) o.T1).ToList()
+            Dim run As New List(Of (Index As Integer, Angle As Double, Offset As Double, T1 As Double, T2 As Double, Width As Double, Ux As Double, Uy As Double))
+            Dim flush = Sub()
+                            If run.Count >= 6 AndAlso run.Last().T2 - run(0).T1 >= 40 Then
+                                Dim ux = run(0).Ux, uy = run(0).Uy, c = run.Average(Function(o) o.Offset)
+                                Dim a = run(0).T1, b = run.Max(Function(o) o.T2)
+                                result.Add((New Seg With {.X1 = a * ux - c * uy, .Y1 = a * uy + c * ux, .X2 = b * ux - c * uy, .Y2 = b * uy + c * ux},
+                                            run.Select(Function(o) o.Index).ToList()))
+                                For Each o In run : used.Add(o.Index) : Next
+                            End If
+                            run.Clear()
+                        End Sub
+            For Each item In line
+                If run.Count > 0 Then
+                    Dim gap = item.T1 - run.Max(Function(o) o.T2)
+                    If gap < BlackDashGapMin OrElse gap > BlackDashGapMax Then flush()
+                End If
+                run.Add(item)
+            Next
+            flush()
+            used.Add(seed.Index)
+        Next
         Return result
     End Function
 
@@ -445,6 +551,10 @@ Public Class PdfBendMarks
     ' Lahtilaotuse vaade: mustade pidevjoonte kogum (ühendatud, kui kastid puutuvad), mille sisse kõik paindejoonte otsad jäävad.
     Private Sub FindBox(solid As List(Of Cluster))
         ' Väliskontuur on paks (1,1 pt), mõõdu- ja raamijooned õhukesed: paksudest tuleb täpne vaade, õhukestega ühenduks terve leht.
+        ' 1.13.44: lehe raam (üks kinnine tee, mis katab lehte mõlemas suunas) ei ole vaade: muidu liitub kogu leht üheks kastiks
+        ' (Inventori A3 leht: raam 1,44 pt, vaate kontuur 1,08 pt).
+        solid = solid.Where(Function(c) Not (pageShort > 0 AndAlso Math.Min(c.MaxX - c.MinX, c.MaxY - c.MinY) >= 0.8 * pageShort AndAlso
+                                             Math.Max(c.MaxX - c.MinX, c.MaxY - c.MinY) >= 0.8 * pageLong)).ToList()
         If TryBox(solid.Where(Function(c) c.Width >= 1.0).ToList()) Then
             boxMembers = outlines.Where(Function(o) o.Width >= 1.0 AndAlso o.MinX >= BoxMinX - 1.5 AndAlso o.MaxX <= BoxMaxX + 1.5 AndAlso
                                                    o.MinY >= BoxMinY - 1.5 AndAlso o.MaxY <= BoxMaxY + 1.5).ToList()
@@ -693,7 +803,8 @@ Public Class PdfBendMarks
         Dim document As New DxfDocument()
         document.DrawingVariables.InsUnits = netDxf.Units.DrawingUnits.Millimeters
         Dim seen As New HashSet(Of String)
-        Dim snap = If(fromLayers, EndpointSnap(inside), Nothing)
+        ' 1.13.44: Inventori PDF-is (must kriips-punkt paindejoon) ei lange kergenduslõike kaare ja sirge otsad kokku (kuni ~0,2 pt).
+        Dim snap = If(fromLayers OrElse Marks.Any(Function(m) m.BlackDashes), EndpointSnap(inside), Nothing)
         For Each o In inside
             ' Sama joon kaks korda (nt täide + kontuur) → üks kord.
             Dim key = String.Join(";", o.Points.Select(Function(q) Math.Round(q.X, 1).ToString(CultureInfo.InvariantCulture) & "," & Math.Round(q.Y, 1).ToString(CultureInfo.InvariantCulture)).OrderBy(Function(t) t, StringComparer.Ordinal))

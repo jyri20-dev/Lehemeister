@@ -25,7 +25,7 @@ else
     <p><span class="state warn">NAS-is ei ole programmi</span> <span class="muted">Paigaldus ja uuendused käivad seni uuenduste kaustast.</span></p>
 }
 <label class="drop-zone">
-    <input type="file" id="@InputId" accept="@(Compact ? ".exe,.zip" : Calculator ? ".zip" : ".exe")" multiple="@Compact" disabled="@uploading" />
+    <input type="file" id="@InputId" accept="@(Both ? ".exe,.zip" : ".zip")" multiple="@Both" disabled="@uploading" />
     @if (uploading)
     {
         <span>Laen üles… @percent %</span>
@@ -36,7 +36,7 @@ else
     }
     else
     {
-        <span>Lohista siia uus <b>Lehemeister.exe</b>@(Compact ? " ja kalkulaatori ZIP (korraga)" : "") või klõpsa valimiseks</span>
+        <span>Lohista siia uus <b>Lehemeister.exe</b> (ja soovi korral samal ajal kalkulaatori <b>Calculaator-*.zip</b>) või klõpsa valimiseks</span>
     }
 </label>
 @if (uploading)
@@ -55,7 +55,7 @@ else
 }
 else
 {
-    <p class="muted">Fail: <code>artifacts\Windows-X\Lehemeister.exe</code> (teeb <code>Build-Exe.cmd</code>). NAS loeb versiooni failist endast; kasutajate programmid
+    <p class="muted">Failid: <code>artifacts\Windows-X\Lehemeister.exe</code> ja <code>artifacts\Calculaator-X.zip</code> (teeb <code>Build-Exe.cmd</code>, vali mõlemad korraga). NAS loeb versiooni failist endast; kasutajate programmid
         pakuvad uuendust, kui see versioon on nende omast uuem, ja avalehe „Lae alla“ paigaldab selle. Eelmine fail jääb NAS-i varuks alles.</p>
 }
 @if (release != null && !uploading)
@@ -70,9 +70,9 @@ else
 {
     <h3 style="margin-top:14px">Kaust NAS-is</h3>
     <p class="muted">Üles laaditud Lehemeister.exe ja kalkulaatori pakk hoitakse selles kaustas ja uuendused võetakse sealt. Tühi lahter = paketi oma andmekaust (nagu seni).
-        Kaust peab olema jagatud kaustas <code>Lehemeister</code>; olemasolevad failid tõstetakse salvestamisel uude kausta.</p>
+        Kaust võib olla mis tahes jagatud kausta sees (nt <code>/volume2/Arendus/Programmid/Lehemeister</code>); DSM-is peab sellel jagatud kaustal olema süsteemi sisekasutajal <code>lehemeister</code> lugemis- ja kirjutusõigus. Olemasolevad failid tõstetakse salvestamisel uude kausta.</p>
     <div class="buttons">
-        <input style="flex:1;min-width:260px" @bind="folderText" placeholder="/volume1/Lehemeister/Programm" disabled="@savingFolder" />
+        <input style="flex:1;min-width:260px" @bind="folderText" placeholder="/volume2/Arendus/Programmid/Lehemeister" disabled="@savingFolder" />
         <button class="button" type="button" @onclick="SaveFolder" disabled="@savingFolder">@(savingFolder ? "Salvestan…" : "Salvesta kaust")</button>
     </div>
     @if (!folder.usable)
@@ -91,6 +91,8 @@ else
     [Parameter] public bool Compact { get; set; }
 
     private string InputId => Compact ? "release-both" : Calculator ? "calculator-file" : "release-file";
+    // 1.13.39: Windowsi programmi kaart võtab korraga Lehemeister.exe ja kalkulaatori ZIP-i (Build-Exe teeb mõlemad).
+    private bool Both => !Calculator;
     private string Product => Calculator ? "kalkulaator" : "Lehemeister";
 
     private Auth.ReleaseInfo release;
@@ -145,7 +147,7 @@ else
     {
         if (!firstRender) return;
         self = DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("lm.releaseUpload", InputId, self, Compact ? null : (object)Calculator);
+        await JS.InvokeVoidAsync("lm.releaseUpload", InputId, self, Both ? null : (object)true);
     }
 
     [JSInvokable]
@@ -164,7 +166,7 @@ else
         ok = success;
         if (success) release = await Auth.ReleaseAsync(Calculator);
         message = !success ? text
-            : Compact ? "NAS-is nüüd: " + text + ". Kasutajate programmid pakuvad uuendust järgmisel kontrollil; kalkulaator uueneb Kalkulaator-nupu järgmisel avamisel."
+            : Both ? "NAS-is nüüd: " + text + ". Kasutajate programmid pakuvad uuendust järgmisel kontrollil; kalkulaator uueneb Kalkulaator-nupu järgmisel avamisel."
             : Calculator ? "Kalkulaator " + text + " on NAS-is. Lehemeistri Kalkulaator-nupp laadib selle järgmisel avamisel."
             : "Lehemeister " + text + " on NAS-is. Kasutajate programmid pakuvad uuendust järgmisel kontrollil (käivitamisel või mõne minuti jooksul).";
         StateHasChanged();

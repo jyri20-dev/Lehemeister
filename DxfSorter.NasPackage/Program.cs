@@ -206,7 +206,7 @@ var resource =
     "        \"profile_name\": \"Lehemeister\",\n" +
     "        \"profile_desc\": \"Lehemeistri ühine andmebaas\",\n" +
     "        \"backend\": 11,\n" +
-    "        \"open_basedir\": \"/var/services/web_packages/" + PackageName + ":/var/packages/" + PackageName + "/var:/tmp:/var/services/tmp:/volume1/Lehemeister:/volume2/Lehemeister\",\n" +
+    "        \"open_basedir\": \"/var/services/web_packages/" + PackageName + ":/var/packages/" + PackageName + "/var:/tmp:/var/services/tmp:/volume1:/volume2:/volume3:/volume4\",\n" +
     "        \"extensions\": [\"openssl\"],\n" +
     "        \"php_settings\": {\n" +
     "          \"post_max_size\": \"16M\",\n" +

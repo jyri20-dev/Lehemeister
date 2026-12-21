@@ -443,7 +443,7 @@ switch ($action) {
         foreach ([$packName, 'eelmine-' . $packName, $recordName] as $name) @unlink($dir . '/' . $name);
         reply(200, ['ok' => true]);
 
-    // 1.13.33: programmifailide kaust NAS-i jagatud kaustas Lehemeister (paketi PHP näeb ainult seda: conf/resource open_basedir).
+    // 1.13.33: programmifailide kaust NAS-is; 1.13.38: suvalises jagatud kaustas (paketi PHP open_basedir lubab /volume1–4, õigused annab DSM).
     case 'release_folder':
         require_admin(auth_dir($data));
         reply(200, release_folder_state($data));
@@ -454,13 +454,15 @@ switch ($action) {
         $body = json_decode((string)file_get_contents('php://input'), true);
         $folder = rtrim(str_replace('\\', '/', trim((string)(is_array($body) ? ($body['folder'] ?? '') : ''))), '/');
         if ($folder !== '') {
-            if (strlen($folder) > 200 || !preg_match('#^/volume\d+/Lehemeister(/[^/\x00-\x1f:*?"<>|]+)*$#', $folder) || preg_match('#/\.\.?(/|$)#', $folder)) {
-                fail(400, 'Kaust peab olema NAS-i jagatud kaustas Lehemeister, nt /volume1/Lehemeister/Programm.');
+            // 1.13.38 (kasutaja 21.12.2026): suvaline jagatud kaust (nt /volume2/Arendus/Programmid/Lehemeister), mitte ainult "Lehemeister".
+            // Kirjutada saab ainult sinna, kuhu DSM annab paketi kasutajale "lehemeister" õiguse (proovikirjutus allpool).
+            if (strlen($folder) > 200 || !preg_match('#^/volume\d+/[^/\x00-\x1f:*?"<>|@\#]+(/[^/\x00-\x1f:*?"<>|]+)+$#', $folder) || preg_match('#/\.\.?(/|$)#', $folder)) {
+                fail(400, 'Kaust peab olema NAS-i jagatud kausta sees (vähemalt üks alamkaust), nt /volume2/Arendus/Programmid/Lehemeister.');
             }
             if (!@is_dir($folder)) @mkdir($folder, 0775, true);
             $probe = $folder . '/.lehemeister-proov';
             if (!@is_dir($folder) || @file_put_contents($probe, 'x') === false) {
-                fail(400, 'NAS ei luba Lehemeistril sellesse kausta kirjutada. Kontrolli, et jagatud kaust Lehemeister on olemas ja et DSM-is (Juhtpaneel → Jagatud kaust → Lehemeister → Muuda → Õigused → Süsteemi sisekasutaja) on kasutajal "lehemeister" lugemis- ja kirjutusõigus. Kaust jäi muutmata.');
+                fail(400, 'NAS ei luba Lehemeistril sellesse kausta kirjutada. DSM-is: Juhtpaneel → Jagatud kaust → vali jagatud kaust (tee teine osa, nt Arendus) → Muuda → Õigused → rippmenüüst „Süsteemi sisekasutaja“ → kasutajale "lehemeister" lugemis- ja kirjutusõigus. Kui NAS-i pakett on vanem kui 1.13.38, paigalda enne uus pakett. Kaust jäi muutmata.');
             }
             @unlink($probe);
         }

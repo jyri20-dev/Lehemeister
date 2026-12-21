@@ -176,10 +176,12 @@ Partial Friend Class BendCheckForm
         Dim leftPanel As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
 
         Dim detailCard = Card("Detail")
-        ' Kolm sisendi nuppu ühel real ühe laiusega (kasutaja 15.12.2026: "Tee pinnalaotus" ära – PDF-pinnalaotus avaneb nupust
-        ' "Ava joonis"; "Mõõdud" ära – Puhasta ja mallid viivad mõõtude sisestusele). Kui kõrvuti ei mahu, kaks veergu.
+        ' 1.13.40 (kasutaja 21.12.2026): nupp "Ava joonis…" ära – lohistamisala avab klõpsuga sama akna. Lohistamisala, Joonista ja Puhasta
+        ' on ühel real (vasak paneel madalam, mahub väiksemale ekraanile). Kui lohistamisalale jääb alla 150 px, läheb see eraldi reale.
         Dim inputRow As New TableLayoutPanel With {.ColumnCount = 3, .RowCount = 1, .Margin = New Padding(0, 2, 0, 6)}
-        Dim inputButtons = New Button() {importButton, sketchButton, clearDetailButton}
+        dropArea = New DropZone("Lohista joonis siia või klõpsa (STEP, DXF, DWG, PDF)", Sub() OpenDrawing()) With {.AutoSize = False, .Dock = DockStyle.Fill, .Margin = New Padding(0, 0, 6, 6)}
+        Dim inputButtons = New Button() {sketchButton, clearDetailButton}
+        inputRow.Controls.Add(dropArea)
         For Each inputButton In inputButtons
             inputButton.AutoSize = False
             inputButton.Dock = DockStyle.Fill
@@ -187,35 +189,47 @@ Partial Friend Class BendCheckForm
             inputRow.Controls.Add(inputButton)
         Next
         Dim arrangeInputs = Sub()
-                                ' Laius ainult teksti järgi (1.13.18): GetPreferredSize andis veergu venitatud nupu praeguse laiuse (1.13.16 pildil 350 px),
-                                ' mistõttu kolm nuppu "ei mahtunud", rida läks kahte veergu ja kaardist laiemaks – Joonista jäi poolikuks ja paneel sai rõhtkerimisriba.
-                                Dim widths = inputButtons.Select(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Width + 40 * DeviceDpi \ 96).ToArray()
-                                Dim widest = widths.Max()
-                                Dim tallest = Math.Max(inputButtons.Max(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Height) + 18 * DeviceDpi \ 96, 38 * DeviceDpi \ 96)
-                                Dim room = 406 * DeviceDpi \ 96
-                                ' Kõrvuti, kui nuppude loomulikud laiused mahuvad; veerud teksti pikkuse järgi (rida täidab kaardi).
-                                Dim columns = If(widths.Sum() + 6 * widths.Length <= room, widths.Length, 2)
+                                Dim dpiScale = DeviceDpi / 96.0
+                                Dim widths = inputButtons.Select(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Width + CInt(36 * dpiScale)).ToArray()
+                                Dim tallest = Math.Max(inputButtons.Max(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Height) + CInt(18 * dpiScale), CInt(38 * dpiScale))
+                                Dim room = CInt(406 * dpiScale)
+                                Dim dropWidth = room - widths.Sum() - 6 * (widths.Length + 1)
+                                Dim oneRow = dropWidth >= CInt(150 * dpiScale)
+                                Dim textWidth = If(oneRow, dropWidth, room - 6) - dropArea.Padding.Horizontal
+                                Dim dropHeight = Math.Max(tallest, TextRenderer.MeasureText(dropArea.Text, dropArea.Font, New Size(Math.Max(40, textWidth), 0), TextFormatFlags.WordBreak).Height + dropArea.Padding.Vertical + 4)
                                 inputRow.SuspendLayout()
                                 inputRow.ColumnStyles.Clear() : inputRow.RowStyles.Clear()
-                                inputRow.ColumnCount = columns : inputRow.RowCount = (inputButtons.Length + columns - 1) \ columns
-                                For c = 0 To columns - 1
-                                    inputRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, If(columns = widths.Length, CSng(widths(c)), 1.0F)))
+                                inputRow.ColumnCount = 3
+                                inputRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+                                For Each w In widths
+                                    inputRow.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, w + 6))
                                 Next
-                                For r = 1 To inputRow.RowCount
+                                If oneRow Then
+                                    inputRow.RowCount = 1
+                                    inputRow.RowStyles.Add(New RowStyle(SizeType.Absolute, dropHeight + 6))
+                                    inputRow.SetColumnSpan(dropArea, 1)
+                                    inputRow.SetCellPosition(dropArea, New TableLayoutPanelCellPosition(0, 0))
+                                    For i = 0 To inputButtons.Length - 1
+                                        inputRow.SetCellPosition(inputButtons(i), New TableLayoutPanelCellPosition(i + 1, 0))
+                                    Next
+                                    inputRow.Size = New Size(room, dropHeight + 6)
+                                Else
+                                    ' Kitsas (suur kirjasuurus): lohistamisala üleval üle kogu rea, nupud all paremal.
+                                    inputRow.RowCount = 2
+                                    inputRow.RowStyles.Add(New RowStyle(SizeType.Absolute, dropHeight + 6))
                                     inputRow.RowStyles.Add(New RowStyle(SizeType.Absolute, tallest + 6))
-                                Next
-                                For i = 0 To inputButtons.Length - 1
-                                    inputRow.SetCellPosition(inputButtons(i), New TableLayoutPanelCellPosition(i Mod columns, i \ columns))
-                                Next
-                                ' Rida ei ole kunagi kaardist laiem, ka kahes veerus.
-                                inputRow.Size = New Size(room, inputRow.RowCount * (tallest + 6))
+                                    inputRow.SetCellPosition(dropArea, New TableLayoutPanelCellPosition(0, 0))
+                                    inputRow.SetColumnSpan(dropArea, 3)
+                                    For i = 0 To inputButtons.Length - 1
+                                        inputRow.SetCellPosition(inputButtons(i), New TableLayoutPanelCellPosition(i + 1, 1))
+                                    Next
+                                    inputRow.Size = New Size(room, dropHeight + tallest + 12)
+                                End If
                                 inputRow.ResumeLayout()
                             End Sub
         AddHandler inputRow.HandleCreated, Sub() arrangeInputs()
         AddHandler inputRow.FontChanged, Sub() arrangeInputs()
         detailCard.Controls.Add(inputRow)
-        dropArea = New DropZone("Lohista joonis siia (STEP, DXF, DWG, PDF) või klõpsa", Sub() OpenDrawing()) With {.MinimumSize = New Size(400, 0)}
-        detailCard.Controls.Add(dropArea)
         detailCard.Controls.Add(importHint)
         detailCard.Controls.Add(stepLabel)
         stepsRow = Row("Valtsimise sammud:", stepsBox)
@@ -718,6 +732,7 @@ Partial Friend Class BendCheckForm
         viewProtocolButton.Enabled = Not isTray AndAlso Not isPdfLayout
         labelsBox.Enabled = Not isTray
         MarkActive(trayButton, isTray AndAlso Not HasTraySource)
+        ' 1.13.40: "Ava joonis…" nuppu enam ei näidata (lohistamisala avab); olek jääb nupule, mida mujal kasutatakse.
         MarkActive(importButton, isPdfLayout OrElse mode = "step" OrElse mode = "drawing" OrElse mode = "flat-dxf" OrElse mode = "blank" OrElse (isTray AndAlso HasTraySource))
         MarkActive(manualButton, mode = "manual")
         MarkActive(sketchButton, mode = "sketch")
@@ -2127,11 +2142,7 @@ Partial Friend Class BendCheckForm
     End Function
 
     Private Sub CheckKeyboardNavigation(problems As List(Of String))
-        importButton.Select()
-        If Not ProcessDialogKey(Keys.Tab) OrElse Not sketchButton.Focused Then
-            problems.Add("Tab ei liigu joonise avamiselt joonistamisele.")
-            Return
-        End If
+        sketchButton.Select()
         If Not ProcessDialogKey(Keys.Tab) OrElse Not clearDetailButton.Focused Then problems.Add("Tab ei liigu joonistamiselt puhastamisele.")
         If Not ProcessDialogKey(Keys.Shift Or Keys.Tab) OrElse Not sketchButton.Focused Then problems.Add("Shift+Tab ei liigu tagasi joonistamisele.")
     End Sub
@@ -2143,8 +2154,8 @@ Partial Friend Class BendCheckForm
             If importHint.Visible OrElse manualHints.Any(Function(hint) hint.Visible) Then problems.Add("Vasaku paneeli abitekstid jäid nähtavaks.")
             showHelpItem.Checked = True
             If Not importHint.Visible OrElse manualHints.Any(Function(hint) Not hint.Visible) Then problems.Add("Vasaku paneeli abitekstid ei avanenud.")
-            Dim importWidth = importButton.Width + sketchButton.Width + importButton.Margin.Horizontal + sketchButton.Margin.Horizontal
-            If importWidth <= importButton.Parent.ClientSize.Width AndAlso importButton.Top <> sketchButton.Top Then problems.Add("Import ja Joonista ei ole kõrvuti, kuigi ruumi jagub.")
+            If sketchButton.Top <> clearDetailButton.Top Then problems.Add("Joonista ja Puhasta ei ole kõrvuti.")
+            If dropArea.Right > dropArea.Parent.ClientSize.Width OrElse clearDetailButton.Right > clearDetailButton.Parent.ClientSize.Width Then problems.Add("Lohistamisala ja nupud ei mahu kaardile.")
             If Not addRowButton.Bounds.IntersectsWith(New Rectangle(0, removeRowButton.Top, removeRowButton.Left, removeRowButton.Height)) Then problems.Add("Lisa ja Eemalda ei ole kõrvuti.")
             If trayButton.Right > trayButton.Parent.ClientSize.Width Then problems.Add("Karbi mall ei mahu paneeli.")
         Finally
@@ -2751,25 +2762,13 @@ Partial Friend Class BendCheckForm
         Return If(simFraction >= 1 AndAlso simFraction <= 1 + BendSequence.SequenceHold, 1.0, simFraction)
     End Function
 
-    ' Üks ekspordinupp. Kui on nii STEP-i tegelik kontuur kui ka mõõtudest tuletatud ristkülik, küsitakse eelvaatega, kumb salvestada.
+    ' Üks ekspordinupp. 1.13.39 (kasutaja 21.12.2026: "see peab alati olema tegelik kontuur"): kui on STEP-i/joonise/karbi tegelik kontuur,
+    ' salvestatakse see ilma küsimata; mõõtudest tuletatud ristkülik ainult siis, kui tegelikku kontuuri ei ole.
     Private Sub ExportAny(sender As Object, e As EventArgs)
         If loadedBlank IsNot Nothing Then
-            ' Jooniselt loetud laotus: kas salvestada joonise enda lõikekontuur või mõõtudest arvutatud ristkülik.
-            Dim hasRectangle = current IsNot Nothing AndAlso currentSetup IsNot Nothing
-            If Not hasRectangle Then
-                ExportBlank()
-                Return
-            End If
-            Dim answer = MessageBox.Show(Me,
-                "Salvestan joonise enda lõikekontuuri (avad ja kaared)?" & Environment.NewLine & Environment.NewLine &
-                "Jah = joonise lõikekontuur." & Environment.NewLine &
-                "Ei = mõõtudest arvutatud ristkülik.",
-                "Millise DXF-i salvestan?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question)
-            If answer = DialogResult.Cancel Then Return
-            If answer = DialogResult.Yes Then
-                ExportBlank()
-                Return
-            End If
+            ' Jooniselt loetud laotus: alati joonise enda lõikekontuur (avad ja kaared).
+            ExportBlank()
+            Return
         End If
         Dim isTray = inputMode = "tray"
         If isTray Then
@@ -2786,11 +2785,6 @@ Partial Friend Class BendCheckForm
         Dim hasProfile = current IsNot Nothing AndAlso currentSetup IsNot Nothing
         If Not hasContour AndAlso Not hasProfile Then Return
         Dim useContour = hasContour
-        If hasContour AndAlso hasProfile Then
-            Dim choice = AskExportChoice()
-            If Not choice.HasValue Then Return
-            useContour = choice.Value
-        End If
         Try
             Dim includeMarkings = markingsBox.Checked
             Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), If(stepName = "", "painutus", stepName), nameBox.Text)
@@ -2817,48 +2811,6 @@ Partial Friend Class BendCheckForm
             Diagnostics.ShowError(Me, "Lahtilaotuse DXF-i salvestamine", ex, lastFolder)
         End Try
     End Sub
-
-    ' Ekspordi valik eelvaatega. True = STEP-i tegelik kontuur, False = ristkülik mõõtudest, Nothing = loobuti.
-    Private Function AskExportChoice() As Boolean?
-        Using dialog As New Form With {.Text = "Millise DXF-i salvestan?", .FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog, .StartPosition = FormStartPosition.CenterParent, .MinimizeBox = False, .MaximizeBox = False, .ClientSize = New Size(860, 430)}
-            AppTheme.Initialize(dialog)
-            Dim contourOption As New RadioButton With {.Text = "Tegelik kontuur STEP-ist (avad ja väljalõiked)", .AutoSize = True, .Checked = True}
-            Dim rectangleOption As New RadioButton With {.Text = "Ristkülik mõõtudest (PL × painde pikkus)", .AutoSize = True}
-            Dim contourPreview As New BendFlatCanvas With {.Dock = DockStyle.Fill}
-            Dim rectanglePreview As New BendFlatCanvas With {.Dock = DockStyle.Fill}
-            contourPreview.DisplayPattern(stepShop.Pattern)
-            rectanglePreview.Display(current, CDbl(partWidthBox.Value))
-            contourPreview.ShowMarkings(markingsBox.Checked)
-            rectanglePreview.ShowMarkings(markingsBox.Checked)
-            Dim saveChoice As New Button With {.Text = "Salvesta valitud", .AutoSize = True, .DialogResult = DialogResult.OK, .Tag = "primary"}
-            Dim cancelChoice As New Button With {.Text = "Loobu", .AutoSize = True, .DialogResult = DialogResult.Cancel}
-            Dim grid As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 3, .Padding = New Padding(14)}
-            grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
-            grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
-            grid.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-            grid.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-            grid.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-            grid.Controls.Add(contourOption, 0, 0)
-            grid.Controls.Add(rectangleOption, 1, 0)
-            grid.Controls.Add(contourPreview, 0, 1)
-            grid.Controls.Add(rectanglePreview, 1, 1)
-            Dim choiceButtons As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.RightToLeft, .Dock = DockStyle.Fill}
-            choiceButtons.Controls.Add(cancelChoice) : choiceButtons.Controls.Add(saveChoice)
-            grid.Controls.Add(choiceButtons, 0, 2)
-            grid.SetColumnSpan(choiceButtons, 2)
-            dialog.Controls.Add(grid)
-            dialog.AcceptButton = saveChoice
-            dialog.CancelButton = cancelChoice
-            AppTheme.Apply(dialog)
-            ' Kaks valikunuppu on eri lahtrites: hoia neid käsitsi vastastikku välistavana.
-            AddHandler contourOption.CheckedChanged, Sub() If contourOption.Checked Then rectangleOption.Checked = False
-            AddHandler rectangleOption.CheckedChanged, Sub() If rectangleOption.Checked Then contourOption.Checked = False
-            AddHandler contourPreview.Click, Sub() contourOption.Checked = True
-            AddHandler rectanglePreview.Click, Sub() rectangleOption.Checked = True
-            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return Nothing
-            Return contourOption.Checked
-        End Using
-    End Function
 
     ' Väike aken: tegelik pinnalaotus (eeltäidetud), kes ja märkus → kinnitatud.csv.
     Private Sub AddVerified(sender As Object, e As EventArgs)

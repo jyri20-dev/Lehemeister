@@ -284,6 +284,12 @@ Public Class MainForm
         ' NAS-i kasutaja (nimi, vahetamine, administraatoril kasutajate nähtavus) Help-nupu kõrval.
         Dim rightButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
             .Margin = Padding.Empty, .Anchor = AnchorStyles.Right}
+        ' 1.13.40 (kasutaja 21.12.2026): hele / tume vaade nime kõrval (sama mis olekuriba nupp; kehtib pärast taaskäivitust).
+        Dim themeButton As New Button With {.Text = If(AppTheme.Dark, "☀ Hele", "☾ Tume"), .AutoSize = True, .Tag = "workspace-tab",
+            .AccessibleName = If(AppTheme.Dark, "Vaheta heledale vaatele", "Vaheta tumedale vaatele")}
+        AddHandler themeButton.Click, Sub() AppTheme.ToggleTheme(Me)
+        tips.SetToolTip(themeButton, "Vali hele või tume vaade (kehtib pärast taaskäivitamist)")
+        rightButtons.Controls.Add(themeButton)
         rightButtons.Controls.Add(accountButton)
         rightButtons.Controls.Add(helpButton)
         headerBar.Controls.Add(rightButtons, 2, 0)

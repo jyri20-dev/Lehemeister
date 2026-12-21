@@ -215,7 +215,7 @@ Friend Module AppTheme
         End Try
     End Sub
 
-    Private Sub ToggleTheme(form As Form)
+    Friend Sub ToggleTheme(form As Form)
         Try
             IO.Directory.CreateDirectory(IO.Path.GetDirectoryName(ThemeFile))
             IO.File.WriteAllText(ThemeFile, If(Dark, "hele", "tume"))

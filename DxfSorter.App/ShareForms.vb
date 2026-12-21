@@ -158,7 +158,7 @@ Friend NotInheritable Class ShareInboxForm
     Private ReadOnly lineColor As Color = If(AppTheme.Dark, Color.FromArgb(64, 78, 96), Color.FromArgb(225, 231, 238))
     Private ReadOnly bendBack As Color = If(AppTheme.Dark, Color.FromArgb(43, 53, 67), Color.FromArgb(240, 246, 252))
     Private allMessages As New List(Of NasShare.ShareMessage)
-    Private shown As New List(Of NasShare.ShareMessage)
+    Private listed As New List(Of NasShare.ShareMessage)
     Private folderShown As Folder = Folder.Inbox
     Private loading As Boolean
     Private showToken As Integer
@@ -230,8 +230,8 @@ Friend NotInheritable Class ShareInboxForm
 
     Private Function CurrentMessage() As NasShare.ShareMessage
         Dim index = list.SelectedIndex
-        If index < 0 OrElse index >= shown.Count Then Return Nothing
-        Return shown(index)
+        If index < 0 OrElse index >= listed.Count Then Return Nothing
+        Return listed(index)
     End Function
 
     Private Async Function LoadMessagesAsync() As Task
@@ -258,9 +258,9 @@ Friend NotInheritable Class ShareInboxForm
     Private Sub ShowFolder(target As Folder, Optional keepId As String = Nothing)
         folderShown = target
         If suggestionsOnly Then
-            shown = allMessages.OrderBy(Function(m) m.Done).ThenByDescending(Function(m) m.Sent).ToList()
+            listed = allMessages.OrderBy(Function(m) m.Done).ThenByDescending(Function(m) m.Sent).ToList()
         Else
-            shown = allMessages.Where(Function(m) If(target = Folder.Archive, m.Archived, Not m.Archived AndAlso m.Mine = (target = Folder.Sent))).
+            listed = allMessages.Where(Function(m) If(target = Folder.Archive, m.Archived, Not m.Archived AndAlso m.Mine = (target = Folder.Sent))).
                 OrderByDescending(Function(m) m.Sent).ToList()
         End If
         Dim unread = allMessages.Where(Function(m) Not m.Mine AndAlso Not m.IsRead AndAlso Not m.Archived).Count()
@@ -273,19 +273,19 @@ Friend NotInheritable Class ShareInboxForm
         archiveButton.Text = If(target = Folder.Archive, "Taasta", "Arhiveeri")
         list.BeginUpdate()
         list.Items.Clear()
-        For Each message In shown
+        For Each message In listed
             list.Items.Add(message.Id)
         Next
         list.EndUpdate()
-        Dim keep = If(keepId Is Nothing, -1, shown.FindIndex(Function(m) m.Id = keepId))
+        Dim keep = If(keepId Is Nothing, -1, listed.FindIndex(Function(m) m.Id = keepId))
         If keep >= 0 Then
             list.SelectedIndex = keep
-        ElseIf shown.Count > 0 Then
+        ElseIf listed.Count > 0 Then
             list.SelectedIndex = 0
         Else
             ShowNothing()
         End If
-        If shown.Count = 0 Then
+        If listed.Count = 0 Then
             emptyLabel.Text = If(suggestionsOnly, "Ettepanekuid ei ole.",
                 If(target = Folder.Archive, "Arhiiv on tühi.", If(target = Folder.Sent, "Saadetud sõnumeid ei ole.", "Postkast on tühi.")))
         End If
@@ -302,8 +302,8 @@ Friend NotInheritable Class ShareInboxForm
 
     ' Nimekirja rida: saatja (või saaja) ja aeg, pealkiri, teksti algus; lugemata sinise ribaga ja rasvaselt.
     Private Sub DrawMessage(sender As Object, e As DrawItemEventArgs)
-        If e.Index < 0 OrElse e.Index >= shown.Count Then Return
-        Dim message = shown(e.Index)
+        If e.Index < 0 OrElse e.Index >= listed.Count Then Return
+        Dim message = listed(e.Index)
         Dim g = e.Graphics
         Dim selected = (e.State And DrawItemState.Selected) = DrawItemState.Selected
         Dim back = If(selected, listSelected, paneBack)
@@ -475,7 +475,7 @@ Friend NotInheritable Class ShareInboxForm
             Await NasShare.ShareArchiveAsync(message.Id, Not message.Archived)
             message.Archived = Not message.Archived
             ShowFolder(folderShown)
-            If shown.Count > 0 Then list.SelectedIndex = Math.Min(index, shown.Count - 1)
+            If listed.Count > 0 Then list.SelectedIndex = Math.Min(index, listed.Count - 1)
             statusLabel.Text = If(message.Archived, "Arhiveeritud: " & message.Title & " (vaata Arhiiv)", "Taastatud: " & message.Title)
         Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
             statusLabel.Text = "Ei saanud arhiveerida: " & ex.Message

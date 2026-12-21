@@ -20,6 +20,8 @@ Namespace Bending
         Public Const Xpert150AnglesResource As String = "PressTable.xpert150_nurgad.csv"
         ' Xpert 320 pingis mõõdetud read (operaatori PL), ainult võtmed, kus BySoft eksib (fail Bending/Press/xpert320.csv).
         Public Const Xpert320Resource As String = "PressTable.xpert320.csv"
+        ' Robotpainutuse tabel TecZone Bendi programmidest (fail Bending/Press/robot_painutus.csv).
+        Public Const RobotResource As String = "PressTable.robot_painutus.csv"
         ' Pingis mõõdetud rea liik (veerg liik).
         Public Const MeasuredKind As String = "mõõdetud"
 
@@ -64,9 +66,19 @@ Namespace Bending
             End Get
         End Property
 
+        Private Shared robotRows As List(Of Row)
+
+        Public Shared ReadOnly Property Robot As IReadOnlyList(Of Row)
+            Get
+                If robotRows Is Nothing Then robotRows = Parse(EmbeddedText(RobotResource))
+                Return robotRows
+            End Get
+        End Property
+
         ' Pingi sisse ehitatud read (vaikeprofiil ja vana seadistuse täiendamine).
         Public Shared Function BuiltIn(machine As String) As IReadOnlyList(Of Row)
             If PressBrakeMachine.IsXpert150(machine) Then Return Xpert150
+            If PressBrakeMachine.IsRobot(machine) Then Return Robot
             If String.Equals(If(machine, "").Trim(), PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase) Then Return Xpert320
             Return Array.Empty(Of Row)()
         End Function

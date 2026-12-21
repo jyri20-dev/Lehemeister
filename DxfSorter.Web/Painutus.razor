@@ -2305,6 +2305,7 @@ else if (Workshop.Problems.Count > 0)
 
     private string PressTitle => PressWork.Supported(machine)
         ? "Lõike-DXF ja " + machine + " programm (.bpx) samast arvutusest. Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed."
+        : PressBrakeMachine.IsRobot(machine) ? "Robotpainutuse programmi teeb TecZone Bend: laadi alla lahtilaotuse DXF ja ava see TecZone'is."
         : "Pingi programm tehakse Xpert 320 ja Xpert 150 jaoks: vali pink.";
 
     // „DXF + Pink“ kõigis režiimides: joonis (töökoja laotus), STEP (lahtilaotus), Mõõdud/Joonista (profiil, STEP-profiilil STEP-i kontuur).

@@ -23,6 +23,11 @@ Partial Friend Class BendCheckForm
             Return
         End If
         Dim machine = SelectedMachine()
+        If PressBrakeMachine.IsRobot(machine) Then
+            MessageBox.Show(Me, "Robotpainutuse programmi (haaramised, ümberhaaramine, alused) teeb TecZone Bend. Salvesta lahtilaotuse DXF ja ava see TecZone'is.",
+                            "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
         If BpxExport.ProgramMachine(machine) Is Nothing Then
             MessageBox.Show(Me, "Pingi programmi teeb Lehemeister Xpert 320 ja Xpert 150 jaoks. Vali pink.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return

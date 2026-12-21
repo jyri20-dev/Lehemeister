@@ -33,3 +33,13 @@ Xpert 320;tempel;P10SR-130-R20;1030*4;0;J;P10 + R20 65203.0010.3003 ja 65200.004
 Xpert 320;tempel;P10SR-130-R53;100;0;E;Seromar R53 lk 4, kinnita sobivus P10 hoidjaga;
 Xpert 320;tempel;P12R-110-R05;1030*4;0;J;P12 + R5 65203.0012.3002 ja 65200.0005.3002 lk 4;
 Xpert 320;tempel;P12SR-110-R10;1030*4;0;J;P12 + R10 65203.0012.3002 ja 65200.0010.3002 lk 4;
+Robot Painutus;matriits;EV W10/84 R1;25*2+30+35+40+45+50+100*3+200+300+500*2;0;E;TecZone Robot1 tools (.btools 21.12.2026);
+Robot Painutus;matriits;EV W30/80 R5;25*2+30+35+40+45+50+100*3+200+300+500*2;0;E;TecZone Robot1 tools (.btools 21.12.2026);
+Robot Painutus;matriits;EV W40/80 R5;25*2+30+35+40+45+50+100*3+200+300+500*2;0;E;TecZone Robot1 tools (.btools 21.12.2026);
+Robot Painutus;matriits;EV W50/80 R5;25*2+30+35+40+45+50+100*3+200+300+500*2;0;E;TecZone Robot1 tools (.btools 21.12.2026);
+Robot Painutus;matriits;EV W6/84 R0.6;25*2+30+35+40+45+50+100*3+200+300+500*2;0;E;TecZone Robot1 tools (.btools 21.12.2026);
+Robot Painutus;matriits;EV003 W10/30 R3;25*2+30+35+40+45+50+100*3+200+300+500*2;0;E;TecZone Robot1 tools (.btools 21.12.2026);
+Robot Painutus;tempel;OW200/K R1/86 H120;25*2+30+35+40+45+50+100+200+300+500*2+100+100;0;E;TecZone Robot1 tools (.btools 21.12.2026) sh sarvikud L100 ja R100;
+Robot Painutus;tempel;OW203/S R4/60 H220;25*2+30+35+40+45+50+100+200*3+300*3+100+100;0;E;TecZone Robot1 tools (.btools 21.12.2026) sh sarvikud L100 ja R100;
+Robot Painutus;tempel;OW261/S R6/60 H220;25*2+30+35+40+45+50+100+200*3+300*3+100+100;0;E;TecZone Robot1 tools (.btools 21.12.2026) sh sarvikud L100 ja R100;
+Robot Painutus;tempel;OW302/S R3/28 H310;25*2+30+35+40+45+50+100+200*3+300*3+100+100;0;E;TecZone Robot1 tools (.btools 21.12.2026) sh sarvikud L100 ja R100;

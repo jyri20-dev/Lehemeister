@@ -13,13 +13,14 @@ Friend Module DatabaseHistoryRegression
         Next
         For Each item In all
             If item.Kind <> DatabaseHistory.Added AndAlso item.Kind <> DatabaseHistory.Removed Then Throw New Exception("Tundmatu muudatuse liik: " & item.Kind & " (" & item.KeyText & ")")
-            If item.Machine <> PressBrakeMachine.Xpert320Name AndAlso item.Machine <> PressBrakeMachine.Xpert150Name Then Throw New Exception("Tundmatu pink ajaloos: " & item.Machine)
+            If item.Machine <> PressBrakeMachine.Xpert320Name AndAlso item.Machine <> PressBrakeMachine.Xpert150Name AndAlso item.Machine <> PressBrakeMachine.RobotName Then Throw New Exception("Tundmatu pink ajaloos: " & item.Machine)
             If item.Kind = DatabaseHistory.Added AndAlso Double.IsNaN(item.After) Then Throw New Exception("Lisatud real peab olema uus väärtus: " & item.KeyText)
             If item.Basis = "" Then Throw New Exception("Muudatusel peab olema alus: " & item.KeyText)
         Next
 
         Dim tables = {(Machine:=PressBrakeMachine.Xpert320Name, Rows:=PressTable.Xpert320.ToList()),
-                      (Machine:=PressBrakeMachine.Xpert150Name, Rows:=PressTable.Xpert150.Where(Function(r) r.Kind = PressTable.MeasuredKind).ToList())}
+                      (Machine:=PressBrakeMachine.Xpert150Name, Rows:=PressTable.Xpert150.Where(Function(r) r.Kind = PressTable.MeasuredKind).ToList()),
+                      (Machine:=PressBrakeMachine.RobotName, Rows:=PressTable.Robot.ToList())}
         Dim same = Function(c As DatabaseHistory.Change, r As PressTable.Row) As Boolean
                        Return String.Equals(c.Material, r.Material, StringComparison.OrdinalIgnoreCase) AndAlso Math.Abs(c.Thickness - r.Thickness) < 0.0005 AndAlso
                            Math.Abs(c.DieWidth - r.DieWidth) < 0.0005 AndAlso Math.Abs(c.DieRadius - r.DieRadius) < 0.0005 AndAlso

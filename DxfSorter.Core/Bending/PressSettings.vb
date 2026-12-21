@@ -69,7 +69,15 @@ Namespace Bending
                     .Table = PressTable.Xpert320.Select(AddressOf PressTable.CopyOf).ToList()},
                 New PressProfile With {.Manufacturer = "Bystronic", .Name = PressBrakeMachine.Xpert150Name,
                     .ForceTons = PressBrakeMachine.Xpert150Tonnage, .WorkingLengthMm = PressBrakeMachine.Xpert150WorkingLength,
-                    .Table = PressTable.Xpert150.Select(AddressOf PressTable.CopyOf).ToList()}}}
+                    .Table = PressTable.Xpert150.Select(AddressOf PressTable.CopyOf).ToList()},
+                RobotProfile()}}
+        End Function
+
+        ' 1.13.43: robotpainutus (TRUMPF). Tootja ei ole Bystronic: BySofti tabelit ei kasutata, puuduva rea korral valem.
+        Private Shared Function RobotProfile() As PressProfile
+            Return New PressProfile With {.Manufacturer = "TRUMPF", .Name = PressBrakeMachine.RobotName,
+                .ForceTons = PressBrakeMachine.RobotTonnage, .WorkingLengthMm = PressBrakeMachine.RobotWorkingLength,
+                .Table = PressTable.Robot.Select(AddressOf PressTable.CopyOf).ToList()}
         End Function
 
         ' Salvestatud seadistuse (painutus_pingid.json) sisseehitatud read sünkroniseeritakse lugemisel programmi omadega (1.13.32).
@@ -106,6 +114,7 @@ Namespace Bending
             syncTotal = 0
             SyncBuiltInRows(PressBrakeMachine.Xpert150Name, PressTable.Xpert150)
             SyncBuiltInRows(PressBrakeMachine.Xpert320Name, PressTable.Xpert320)
+            SyncBuiltInRows(PressBrakeMachine.RobotName, PressTable.Robot)
         End Sub
 
         ' Programmi enda rida: ei ole käsitsi lisatud ega muudetud ja liik on üks sisseehitatud tabelite liikidest.
@@ -175,11 +184,17 @@ Namespace Bending
         Private Shared Function Read(bytes As Byte()) As PressSettings
             Dim settings = JsonSerializer.Deserialize(Of PressSettings)(bytes, JsonOptions)
             If settings Is Nothing Then Throw New InvalidDataException("Painutuspinkide seadistus on tühi.")
+            ' 1.13.43: varem salvestatud seadetes robotipinki ei ole: lisatakse enne kontrolli (fail muutub alles seadete salvestamisel).
+            If settings.Machines IsNot Nothing AndAlso Not settings.Machines.Any(Function(profile) profile IsNot Nothing AndAlso PressBrakeMachine.IsRobot(profile.Name)) Then
+                settings.Machines.Add(RobotProfile())
+            End If
             settings.Validate()
             For Each profile In settings.Machines
                 If profile.WorkingLengthMm.HasValue Then Continue For
                 If PressBrakeMachine.IsXpert150(profile.Name) Then
                     profile.WorkingLengthMm = PressBrakeMachine.Xpert150WorkingLength
+                ElseIf PressBrakeMachine.IsRobot(profile.Name) Then
+                    profile.WorkingLengthMm = PressBrakeMachine.RobotWorkingLength
                 ElseIf String.Equals(profile.Name, PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase) Then
                     profile.WorkingLengthMm = PressBrakeMachine.WorkingLength
                 End If
@@ -255,7 +270,7 @@ Namespace Bending
                 Next
             Next
             If PressBrakeMachine.MachineNames.Any(Function(name) Not names.Contains(name)) Then
-                Throw New InvalidDataException("Seadistus peab sisaldama olemasolevaid Xpert 320 ja Xpert 150 profiile.")
+                Throw New InvalidDataException("Seadistus peab sisaldama olemasolevaid Xpert 320, Xpert 150 ja Robot Painutus profiile.")
             End If
         End Sub
 

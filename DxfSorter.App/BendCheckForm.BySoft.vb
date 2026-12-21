@@ -24,8 +24,9 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub ApplyMachineData()
+        ' 1.13.43: robotpingil (Robot Painutus) samad materjalid, aga TRUMPFi tööriistad (RobotPress).
         Dim chosen = If(String.Equals(SelectedMachine(), PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase),
-            If(xpert320Data, defaultBendData), defaultBendData)
+            If(xpert320Data, defaultBendData), If(PressBrakeMachine.IsRobot(SelectedMachine()), RobotPress.Data(defaultBendData), defaultBendData))
         If chosen Is Nothing OrElse chosen Is bystronic Then Return
         Dim previousMaterial = SelectedMaterial()?.Name
         Dim previousThickness = Thickness()

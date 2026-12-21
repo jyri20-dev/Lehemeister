@@ -391,7 +391,8 @@ public static class Workshop
 
     /// <summary>Pingi andmed nagu Windowsi ApplyMachineData: Xpert 320 kasutab BySofti paketti, kui see on andmebaasis.</summary>
     public static BystronicData DataFor(string machine) =>
-        string.Equals(machine, PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase) && Xpert320Data != null ? Xpert320Data : DefaultData;
+        string.Equals(machine, PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase) && Xpert320Data != null ? Xpert320Data
+        : PressBrakeMachine.IsRobot(machine) ? RobotPress.Data(DefaultData) : DefaultData;
 
     public static BendTools ContoursFor(string machine) =>
         string.Equals(machine, PressBrakeMachine.Xpert320Name, StringComparison.OrdinalIgnoreCase) && Xpert320Data != null ? Xpert320Contours : null;

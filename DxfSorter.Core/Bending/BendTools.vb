@@ -24,7 +24,11 @@ Namespace Bending
         ' operaatorite kinnitused pingi kaupa (VerifiedRecord.Machine). Piirid allpool on Xpert 320 omad.
         Public Const Xpert320Name As String = "Xpert 320"
         Public Const Xpert150Name As String = "Xpert 150"
-        Public Shared ReadOnly MachineNames As String() = {Xpert320Name, Xpert150Name}
+        ' 1.13.43: robotpainutus TRUMPF TruBend 5130 + BendMaster BM60 (RobotPress). Nimi nagu TecZone Bendis.
+        Public Const RobotName As String = "Robot Painutus"
+        Public Const RobotTonnage As Double = 130
+        Public Const RobotWorkingLength As Double = 3230
+        Public Shared ReadOnly MachineNames As String() = {Xpert320Name, Xpert150Name, RobotName}
         Public Const TonnageTons As Double = 320
         Public Const WorkingLength As Double = 4100
         ' Xpert 150 × 3100: pingi arvuti Misc/Tables/MachineDataSet.xml (Tonnage 150, MachineWidth 3100).
@@ -36,10 +40,15 @@ Namespace Bending
             Return String.Equals(If(machine, "").Trim(), Xpert150Name, StringComparison.OrdinalIgnoreCase)
         End Function
 
+        Public Shared Function IsRobot(machine As String) As Boolean
+            Return String.Equals(If(machine, "").Trim(), RobotName, StringComparison.OrdinalIgnoreCase)
+        End Function
+
         Public Shared Function ForceLimit(machine As String) As Double
             Dim profile = PressSettings.Active.Find(machine)
             If profile Is Nothing Then Return Double.NaN
             If IsXpert150(profile.Name) Then Return Math.Min(profile.ForceTons, Xpert150Tonnage)
+            If IsRobot(profile.Name) Then Return Math.Min(profile.ForceTons, RobotTonnage)
             If String.Equals(profile.Name, Xpert320Name, StringComparison.OrdinalIgnoreCase) Then Return Math.Min(profile.ForceTons, TonnageTons)
             Return profile.ForceTons
         End Function
@@ -50,6 +59,8 @@ Namespace Bending
             Dim rated As Double
             If IsXpert150(profile.Name) Then
                 rated = Xpert150WorkingLength
+            ElseIf IsRobot(profile.Name) Then
+                rated = RobotWorkingLength
             ElseIf String.Equals(profile.Name, Xpert320Name, StringComparison.OrdinalIgnoreCase) Then
                 rated = WorkingLength
             Else

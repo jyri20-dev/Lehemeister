@@ -4,6 +4,25 @@ Imports System.Windows.Forms
 Imports System.Drawing
 
 Module Program
+    Private ReadOnly NamingFile As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "nimed.txt")
+
+    Private Function ReadNaming() As Boolean
+        Try
+            Return File.Exists(NamingFile) AndAlso File.ReadAllText(NamingFile).Trim() = "originaal"
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Return False
+        End Try
+    End Function
+
+    Friend Sub SaveNaming()
+        Try
+            Directory.CreateDirectory(Path.GetDirectoryName(NamingFile))
+            File.WriteAllText(NamingFile, If(OutputNaming.KeepOriginalName, "originaal", "lisandiga"))
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Diagnostics.Record("Nimevaliku salvestamine", ex)
+        End Try
+    End Sub
+
     <STAThread>
     Public Sub Main(args As String())
         If args.Length > 0 AndAlso args(0) = WorkspaceUpdate.ApplySwitch Then
@@ -18,6 +37,8 @@ Module Program
         Dim smoke = reportOnly OrElse cleanerSmoke OrElse bendSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
         ' 1.6.0: JPG/BMP/GIF/TIFF loetakse System.Drawing-iga (PNG ja PGM loeb DxfSorter.Import ise).
         DxfSorter.Import.ImageImporter.PixelReader = AddressOf BitmapReader.Read
+        ' 1.13.42: päise linnuke "Originaalnimi" (fail nimed.txt). Testid kasutavad alati vaikimisi nimesid.
+        OutputNaming.KeepOriginalName = Not smoke AndAlso ReadNaming()
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
         AddHandler Application.ThreadException, Sub(sender, e)
                                                    If smoke Then
@@ -290,6 +311,15 @@ Public Class MainForm
         AddHandler themeButton.Click, Sub() AppTheme.ToggleTheme(Me)
         tips.SetToolTip(themeButton, "Vali hele või tume vaade (kehtib pärast taaskäivitamist)")
         rightButtons.Controls.Add(themeButton)
+        ' 1.13.42 (kasutaja 21.12.2026): linnuke "Originaalnimi" kehtib kõigile salvestustele (Painutus, puhastaja, Laserile).
+        Dim namingBox As New CheckBox With {.Text = "Originaalnimi", .AutoSize = True, .Checked = OutputNaming.KeepOriginalName,
+            .ForeColor = Color.FromArgb(229, 239, 248), .Margin = New Padding(6, 8, 6, 0), .AccessibleName = "Jäta salvestatud failile algse joonise nimi"}
+        AddHandler namingBox.CheckedChanged, Sub()
+                                                 OutputNaming.KeepOriginalName = namingBox.Checked
+                                                 SaveNaming()
+                                             End Sub
+        tips.SetToolTip(namingBox, "Linnuke: salvestatud fail saab algse joonise nime. Ilma: nimele lisatakse paksus ja mõõdud (Painutus, Laserile) või _puhas / _laser (puhastaja).")
+        rightButtons.Controls.Add(namingBox)
         rightButtons.Controls.Add(accountButton)
         rightButtons.Controls.Add(helpButton)
         headerBar.Controls.Add(rightButtons, 2, 0)

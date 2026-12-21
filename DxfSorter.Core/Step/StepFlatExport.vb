@@ -13,6 +13,7 @@ Namespace StepImport
 
         Public Function FileNameFor(baseName As String, pattern As FlatPattern) As String
             Dim clean = Drawing.CleanName(If(String.IsNullOrWhiteSpace(baseName), "lahtilaotus", baseName.Trim()))
+            If OutputNaming.KeepOriginalName Then Return clean & ".dxf"
             Return clean & "_" & pattern.Thickness.ToString("0.##", CultureInfo.InvariantCulture) & "mm_" & pattern.Width.ToString("0.##", CultureInfo.InvariantCulture) & "x" & pattern.Height.ToString("0.##", CultureInfo.InvariantCulture) & ".dxf"
         End Function
 

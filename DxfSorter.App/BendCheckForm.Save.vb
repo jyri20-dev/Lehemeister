@@ -24,13 +24,20 @@ Partial Friend Class BendCheckForm
 
     Private Function AskDxfTarget(suggestedName As String, Optional withPress As Boolean = False) As String
         Using dialog As New SaveFileDialog With {.Title = "Salvesta nimega", .Filter = "DXF-joonis (*.dxf)|*.dxf",
-                .DefaultExt = "dxf", .AddExtension = True, .OverwritePrompt = Not withPress, .FileName = suggestedName}
+                .DefaultExt = "dxf", .AddExtension = True, .OverwritePrompt = Not withPress AndAlso Not OutputNaming.KeepOriginalName, .FileName = suggestedName}
             dialog.InitialDirectory = ExportDialogFolder()
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return Nothing
             Dim target = dialog.FileName
             If Not Path.GetExtension(target).Equals(".dxf", StringComparison.OrdinalIgnoreCase) Then
                 MessageBox.Show(Me, "Kasuta faililaiendit .dxf.", "Salvesta nimega", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Return Nothing
+            End If
+            ' 1.13.42: originaalnime korral võib sama nimega fail olla algne joonis: küsitakse alati, vaikimisi "Ei".
+            If OutputNaming.KeepOriginalName AndAlso (File.Exists(target) OrElse (withPress AndAlso File.Exists(Path.ChangeExtension(target, ".bpx")))) Then
+                If MessageBox.Show(Me, "Kaustas on juba fail " & Path.GetFileName(target) & " (võib olla algne joonis)." & Environment.NewLine &
+                                   "Valitud on päises 'Originaalnimi', seega kirjutataks see üle. Kas kirjutada üle?", "Salvesta nimega",
+                                   MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return Nothing
+                Return target
             End If
             If withPress AndAlso (File.Exists(target) OrElse File.Exists(Path.ChangeExtension(target, ".bpx"))) Then
                 If MessageBox.Show(Me, "Kas kirjutada olemasolevad sama nimega DXF- ja BPX-failid üle?", "Salvesta nimega",

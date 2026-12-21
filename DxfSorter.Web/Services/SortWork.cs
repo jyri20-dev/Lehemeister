@@ -459,7 +459,7 @@ public static class CleanWork
     /// <summary>laserReady: väljund nagu käsitsi puhastatud tootmisfailides (LaserReady: kiht WHITE, nullpunkt nurgas, painded kihil YELLOW).</summary>
     public static (string Name, byte[] Data) Export(CleanJob job, bool laserReady = false, List<string> notes = null)
     {
-        var target = Path.Combine(WebApp.NewFolder("clean"), Path.GetFileNameWithoutExtension(job.File) + (laserReady ? "_laser.dxf" : "_puhastatud.dxf"));
+        var target = Path.Combine(WebApp.NewFolder("clean"), Path.GetFileNameWithoutExtension(job.File) + (OutputNaming.KeepOriginalName ? ".dxf" : laserReady ? "_laser.dxf" : "_puhastatud.dxf"));
         if (laserReady) notes?.Add(Path.GetFileName(target) + ": " + LaserReady.Export(job.Plan, target).Text()); else job.Plan.Export(target);
         return (Path.GetFileName(target), File.ReadAllBytes(target));
     }
@@ -470,7 +470,10 @@ public static class CleanWork
         var files = new List<string>();
         foreach (var job in jobs.Where(j => j.Plan != null && j.Plan.KeptCount > 0))
         {
-            var target = Path.Combine(folder, Path.GetFileNameWithoutExtension(job.File) + (laserReady ? "_laser.dxf" : "_puhastatud.dxf"));
+            var target = Path.Combine(folder, Path.GetFileNameWithoutExtension(job.File) + (OutputNaming.KeepOriginalName ? ".dxf" : laserReady ? "_laser.dxf" : "_puhastatud.dxf"));
+            // Originaalnimega võivad a.dxf ja a.dwg anda sama nime: teine saab _2.
+            for (var n = 2; files.Contains(target, StringComparer.OrdinalIgnoreCase); n++)
+                target = Path.Combine(folder, Path.GetFileNameWithoutExtension(job.File) + "_" + n.ToString(CultureInfo.InvariantCulture) + ".dxf");
             if (laserReady) notes?.Add(Path.GetFileName(target) + ": " + LaserReady.Export(job.Plan, target).Text()); else job.Plan.Export(target);
             files.Add(target);
         }

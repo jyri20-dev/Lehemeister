@@ -1329,7 +1329,7 @@ Namespace Laser
                 n += 1
             End While
             Dim written = StepFlatExport.Export(pattern, folder, baseName, False)
-            If part.Thickness.HasValue Then Return written
+            If part.Thickness.HasValue OrElse OutputNaming.KeepOriginalName Then Return written
             ' Paksus teadmata: nimes ilma "_0mm".
             Dim target = IO.Path.Combine(folder, Drawing.CleanName(baseName) & "_" & Fmt(pattern.Width) & "x" & Fmt(pattern.Height) & ".dxf")
             If File.Exists(target) Then Return written

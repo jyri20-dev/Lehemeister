@@ -1298,11 +1298,21 @@ Partial Friend Class BendCheckForm
             If edgeWarnings.Count > 0 Then verdict.IsComplete = False
             warningLabel.Text = String.Join(Environment.NewLine, verdict.Problems.Select(Function(w) "✖ " & w).Concat(verdict.Notes.Concat(edgeWarnings).Concat(current.Warnings).Select(Function(w) "⚠ " & w)))
             ShowRowResults(current)
-            canvas3D.Display(BendGeometry.BuildMesh(BendGeometry.BuildProfile(current), CDbl(partWidthBox.Value)))
-            ShowRadius(current.RadiusAt(0), current.Thickness)
-            ' 3D-mõõdusildid näitavad painde nurka ja raadiusi. Valiku ribal on lisaks mahaarvamine ja selle allikas.
-            canvas3D.SetLabels(current.OuterSegments.Select(Function(length) Fmt(length) & " mm").ToArray(),
-                Enumerable.Range(0, current.BendCount).Select(Function(index) BendMeasureText(current.Angles(index), current.RadiusAt(index), current.Thickness)).ToArray())
+            ' 1.13.41 (kasutaja 21.12.2026: kaarjas nuga – pärast tööriistade valikut näitas 3D sirget riba): kui profiil tuli STEP-ist
+            ' või joonisest ja lõige ei ole kogu pikkuses sama (kaar, avad, väljalõiked), näidatakse tegelikku painutatud kuju
+            ' (joonisest painutatud võrk või STEP-i tahkis). Arvutus, PL ja tööriistad käivad endiselt profiili järgi.
+            Dim realShape = If(stepModel IsNot Nothing AndAlso Not stepConstantSection, If(bentPreview, stepSolidMesh), Nothing)
+            If realShape IsNot Nothing Then
+                canvas3D.Display(realShape)
+                ShowRadius(current.RadiusAt(0), current.Thickness)
+                canvas3D.SetLabels(Nothing, Nothing)
+            Else
+                canvas3D.Display(BendGeometry.BuildMesh(BendGeometry.BuildProfile(current), CDbl(partWidthBox.Value)))
+                ShowRadius(current.RadiusAt(0), current.Thickness)
+                ' 3D-mõõdusildid näitavad painde nurka ja raadiusi. Valiku ribal on lisaks mahaarvamine ja selle allikas.
+                canvas3D.SetLabels(current.OuterSegments.Select(Function(length) Fmt(length) & " mm").ToArray(),
+                    Enumerable.Range(0, current.BendCount).Select(Function(index) BendMeasureText(current.Angles(index), current.RadiusAt(index), current.Thickness)).ToArray())
+            End If
             flatCanvas.Display(current, CDbl(partWidthBox.Value))
             If currentView <> "sim" Then HighlightCurrent()
             Simulate(setup)

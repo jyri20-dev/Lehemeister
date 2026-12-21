@@ -30,10 +30,15 @@
                 }
             };
         })();
+        // 1.13.42: päise linnuke "Originaalnimi" (App.razor): salvestatud fail saab algse joonise nime.
+        window.lmNaming = {
+            get: function () { try { return localStorage.getItem('lehemeister.nimi') === 'originaal'; } catch (e) { return false; } },
+            set: function (keep) { try { localStorage.setItem('lehemeister.nimi', keep ? 'originaal' : 'lisandiga'); } catch (e) { } }
+        };
     </script>
     <!-- Stiil ja 3D-vaade versioonimärgiga: brauser võtab pärast NAS-i uuendust uued failid (vana lehemeister.js-iga jäi 3D tühjaks),
          aga sama versiooni piires kasutab vahemälu. Märk peab olema sama mis DxfSorter.Web.csproj <Version>: muuda koos versiooniga. -->
-    <link rel="stylesheet" href="css/app.css?v=1.13.40" />
+    <link rel="stylesheet" href="css/app.css?v=1.13.42" />
 </head>
 <body>
     <div id="app">
@@ -45,7 +50,7 @@
     <div id="blazor-error-ui">
         Viga. Lae leht uuesti. <a href="" class="reload">Lae uuesti</a>
     </div>
-    <script src="js/lehemeister.js?v=1.13.40"></script>
+    <script src="js/lehemeister.js?v=1.13.42"></script>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@ Namespace Bending
 
         Public Function FileNameFor(baseName As String, thickness As Double, flatLength As Double) As String
             Dim clean = Drawing.CleanName(If(String.IsNullOrWhiteSpace(baseName), "painutus", baseName.Trim()))
+            If OutputNaming.KeepOriginalName Then Return clean & ".dxf"
             Return clean & "_" & thickness.ToString("0.##", CultureInfo.InvariantCulture) & "mm_L" & flatLength.ToString("0.##", CultureInfo.InvariantCulture) & ".dxf"
         End Function
 

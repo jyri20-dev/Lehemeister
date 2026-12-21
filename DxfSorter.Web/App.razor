@@ -54,6 +54,8 @@ else
                title="Laadi alla Windowsi programmi paigaldusfail ja käivita see: Lehemeister kopeeritakse serverist kausta C:\Lehemeister, ikoon tuleb töölauale ja programm uuendab end edaspidi ise. Vajab ettevõtte võrku.">⬇ Lae mind alla <small>Windowsi programm</small></a>
             @* Hele / tume vaade: valik jääb brauseri mällu (index.html lmTheme), vaikimisi seadme eelistus. *@
             <button class="theme-toggle" type="button" title="Vaheta heledat ja tumedat vaadet" @onclick="ToggleTheme">@(theme == "dark" ? "Hele" : "Tume")</button>
+            @* 1.13.42: kõigi salvestuste nimi (Painutus, puhastaja, Laserile): linnukesega algse joonise nimi, ilma lisanditeta. *@
+            <label class="theme-toggle" title="Linnuke: salvestatud fail saab algse joonise nime. Ilma: nimele lisatakse paksus ja mõõdud (Painutus, Laserile) või _puhastatud / _laser (puhastaja)."><input type="checkbox" checked="@keepName" @onchange="ToggleNaming" /> Originaalnimi</label>
             <button class="top-icon @(showHelp ? "on" : "")" title="Näita abitekste" @onclick="() => showHelp = !showHelp">?</button>
             @if (ShowAdmin)
             {
@@ -181,7 +183,24 @@ else
         try
         {
             theme = await JS.InvokeAsync<string>("lmTheme.get");
+            keepName = await JS.InvokeAsync<bool>("lmNaming.get");
+            OutputNaming.KeepOriginalName = keepName;
             StateHasChanged();
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private bool keepName;
+
+    private async Task ToggleNaming(ChangeEventArgs e)
+    {
+        keepName = e.Value is bool on && on;
+        OutputNaming.KeepOriginalName = keepName;
+        try
+        {
+            await JS.InvokeVoidAsync("lmNaming.set", keepName);
         }
         catch (JSException)
         {

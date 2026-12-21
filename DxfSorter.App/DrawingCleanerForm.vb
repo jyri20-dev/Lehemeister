@@ -423,7 +423,7 @@ Public Class DrawingCleanerForm
                 Next
                 summary.Text = $"{plans.Count} faili analüüsitud · {failures.Count} veaga · {plans.Sum(Function(plan) plan.RemovedCount)} objekti eemaldatakse"
                 summary.ForeColor = If(failures.Count > 0, AppTheme.ErrorText, ForeColor)
-                status.Text = "Eelkontroll valmis. Salvestatakse ainult tabelis 'Valmis' failid. Väljundnimedele lisatakse '_puhas'." & Environment.NewLine & String.Join(Environment.NewLine, plans.SelectMany(Function(plan) plan.Warnings).Distinct())
+                status.Text = "Eelkontroll valmis. Salvestatakse ainult tabelis 'Valmis' failid. " & If(OutputNaming.KeepOriginalName, "Väljund saab algse nime (päises 'Originaalnimi'); kui salvestuskaust on algfaili kaust, lisatakse '_puhas'.", "Väljundnimedele lisatakse '_puhas'.") & Environment.NewLine & String.Join(Environment.NewLine, plans.SelectMany(Function(plan) plan.Warnings).Distinct())
                 operation.Complete(JsonSerializer.Serialize(New With {.successful_files = plans.Count, .failed_files = failures.Count, .results = plans.Select(Function(p) New With {.source = p.SourcePath, .source_sha256 = p.SourceSha256, .kept = p.KeptCount, .removed = p.Removed, .warnings = p.Warnings}).ToArray()}))
             Finally
                 SetBusy(False)
@@ -503,7 +503,10 @@ Public Class DrawingCleanerForm
         Dim jobs As New List(Of (Plan As DxfSorter.CleaningPlan, Filename As String))
         Dim names As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         For Each plan In plans.Where(Function(item) item.KeptCount > 0)
-            Dim basename = Path.GetFileNameWithoutExtension(plan.SourcePath) & If(laserReadyOption.Checked, "_laser", "_puhas")
+            Dim suffix = If(laserReadyOption.Checked, "_laser", "_puhas")
+            ' 1.13.42: päise valik "Originaalnimi" jätab lisandi ära, aga algfaili (sama kaust, DXF) üle ei kirjutata: siis jääb lisand.
+            Dim basename = Path.GetFileNameWithoutExtension(plan.SourcePath)
+            If Not OutputNaming.KeepOriginalName OrElse String.Equals(Path.GetFullPath(Path.Combine(folder, basename & ".dxf")), Path.GetFullPath(plan.SourcePath), StringComparison.OrdinalIgnoreCase) Then basename &= suffix
             Dim name = basename & ".dxf", serial = 2
             While Not names.Add(name)
                 name = basename & "_" & serial.ToString() & ".dxf"

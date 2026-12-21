@@ -1293,3 +1293,23 @@ Sulge Lehemeister;Close Lehemeister;Закрыть Lehemeister;
 Lehemeister töötab taustal;Lehemeister is running in the background;Lehemeister работает в фоне;
 Annan teada, kui keegi saadab painutuse. Avamiseks topeltklõps ikoonil, sulgemiseks paremklõps → Sulge Lehemeister.;I will let you know when someone sends a bend. Double-click the icon to open, right-click → Close Lehemeister to exit.;Сообщу, когда кто-то пришлёт гибку. Двойной щелчок по значку — открыть, правый щелчок → Закрыть Lehemeister — выйти.;
 PDF-i lahtilaotuse vaade leiti joonislehelt tükiloendi mõõdu järgi;The flat view was found on the drawing sheet by the parts list size;Вид развёртки найден на листе по размеру из спецификации;algus
+# 1.13.61: postkasti pilt, probleem, Ava programmis, Mis muutus.
+Ava programmis;Open in program;Открыть в программе;
+Mis muutus;What changed;Что изменилось;
+Muudatused:;Changes:;Изменения:;algus
+Pilti ei ole kaasas.;No picture attached.;Изображение не приложено.;
+Pilti ei ole kaasas (saadetud enne 1.13.61).;No picture attached (sent before 1.13.61).;Изображение не приложено (отправлено до 1.13.61).;
+Pilti ei saanud laadida.;Could not load the picture.;Не удалось загрузить изображение.;
+Pilti ei saanud laadida:;Could not load the picture:;Не удалось загрузить изображение:;algus
+Pilti ei saanud avada.;Could not open the picture.;Не удалось открыть изображение.;
+Probleem / põhjus:;Problem / reason:;Проблема / причина:;algus
+Tööriistad:;Tools:;Инструменты:;algus
+Lisaks detaili pilt (Painutuse vaade), probleem ja tööriistad.;Also a picture of the part (Bending view), the problem and the tools.;Также изображение детали (вид гибки), проблема и инструменты.;
+Ava see painutus Lehemeistri Painutuses, et muuta ja vastata;Open this bend in Lehemeister Bending to change it and reply;Открыть эту гибку в Lehemeister, чтобы изменить и ответить;
+Postkasti kontroll;Inbox check;Проверка входящих;
+iga 5 sekundi järel;every 5 seconds;каждые 5 секунд;
+iga 30 sekundi järel;every 30 seconds;каждые 30 секунд;
+iga minuti järel;every minute;каждую минуту;
+iga 5 minuti järel;every 5 minutes;каждые 5 минут;
+iga 15 minuti järel;every 15 minutes;каждые 15 минут;
+Kontrolli postkasti kohe (sagedus: nime menüü → Postkasti kontroll);Check the inbox now (frequency: name menu → Inbox check);Проверить входящие сейчас (частота: меню имени → Проверка входящих);

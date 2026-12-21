@@ -1,0 +1,145 @@
+Imports System.Drawing
+Imports System.Globalization
+Imports System.IO
+Imports System.Windows.Forms
+
+' 1.13.62 (kasutaja 21.12.2026: "seda akent võiks saada suuremaks ja väiksemaks teha, lohistada vasakule-paremale; kui lohistan
+' paremale, peavad tekstid ja asjad ilusti peale mahtuma"). Vasak veerg (Detail, Painded, Pink ja tööriistad) ja vaated on
+' SplitContaineris. Laiust muudab veergude vahelt lohistamine (topeltklõps = algne laius); laius jääb meelde (painde-vasak.txt).
+' Sisu venib kaasa: kaartide laius, painete tabel, valikukastid ja väljad, mitmerealised tekstid ja lohistamisala rida muutuvad
+' sama palju kui veerg (algsed mõõdud võetakse vaikimisi laiusel ja laiust lisatakse või lahutatakse). Kitsamaks kui ~300 px ei saa.
+Partial Friend Class BendCheckForm
+    Private ReadOnly mainSplit As New SplitContainer With {.Dock = DockStyle.Fill, .FixedPanel = FixedPanel.Panel1, .SplitterWidth = 9,
+        .Orientation = Orientation.Vertical, .Margin = Padding.Empty, .TabStop = False}
+    Private leftColumn As Control
+    ' Veeru laiuse muutus vaikimisi laiusest (pikslites); lohistamisala rida (arrangeInputRow) arvestab seda.
+    Private leftDelta As Integer
+    Private arrangeInputRow As Action
+    Private leftDefault As Integer
+    Private leftCaptured As Boolean
+    Private ReadOnly leftWidths As New Dictionary(Of Control, Integer)
+    Private ReadOnly leftMaxWidths As New Dictionary(Of Control, Integer)
+    Private ReadOnly leftCardWidths As New Dictionary(Of Control, Integer)
+
+    Private ReadOnly Property LeftWidthFile As String
+        Get
+            Return Path.Combine(Path.GetDirectoryName(settingsFile), "painde-vasak.txt")
+        End Get
+    End Property
+
+    Private Sub SetUpLeftColumn()
+        AddHandler mainSplit.Paint, AddressOf PaintSplitGrip
+        AddHandler mainSplit.HandleCreated, Sub() BeginInvoke(Sub() InitLeftColumn())
+        AddHandler mainSplit.SplitterMoved, Sub()
+                                                 FitLeftColumn()
+                                                 SaveLeftWidth()
+                                                 ' Vaadete ala laius muutus: kõrvuti või üks vaade korraga.
+                                                 UpdateViewArea()
+                                             End Sub
+        AddHandler mainSplit.DoubleClick, Sub()
+                                               If leftDefault > 0 Then mainSplit.SplitterDistance = leftDefault
+                                           End Sub
+    End Sub
+
+    Private Sub InitLeftColumn()
+        If IsDisposed OrElse leftColumn Is Nothing Then Return
+        Try
+            mainSplit.Panel1MinSize = LogicalToDeviceUnits(300)
+            mainSplit.Panel2MinSize = LogicalToDeviceUnits(420)
+            ' Vaikimisi laius = endine vasaku veeru laius (462); sisu algsed mõõdud võetakse selle juures.
+            leftDefault = Math.Min(LogicalToDeviceUnits(462), Math.Max(mainSplit.Panel1MinSize, mainSplit.Width - mainSplit.Panel2MinSize - mainSplit.SplitterWidth))
+            mainSplit.SplitterDistance = leftDefault
+            leftColumn.PerformLayout()
+            CaptureLeftColumn()
+            Dim saved = LoadLeftWidth()
+            If saved > 0 Then
+                Dim wanted = LogicalToDeviceUnits(saved)
+                Dim limit = mainSplit.Width - mainSplit.Panel2MinSize - mainSplit.SplitterWidth
+                If limit > mainSplit.Panel1MinSize Then mainSplit.SplitterDistance = Math.Max(mainSplit.Panel1MinSize, Math.Min(wanted, limit))
+            End If
+            FitLeftColumn()
+        Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException
+            Diagnostics.EventInfo("Painutus", "Vasaku veeru laiust ei saanud seada: " & ex.Message)
+        End Try
+    End Sub
+
+    ' Algsed mõõdud vaikimisi laiusel: kaardid, laiad sisendid ja tabelid, mitmerealiste tekstide ja paneelide piirlaius.
+    Private Sub CaptureLeftColumn()
+        If leftCaptured Then Return
+        leftCaptured = True
+        For Each column In leftColumn.Controls.OfType(Of Control)()
+            If Not Equals(column.Tag, "card") Then Continue For
+            leftCardWidths(column) = column.MinimumSize.Width
+            For Each child In Descendants(column)
+                If (TypeOf child Is ComboBox OrElse TypeOf child Is NumericUpDown OrElse (TypeOf child Is TextBox AndAlso Not DirectCast(child, TextBox).Multiline) OrElse
+                    TypeOf child Is DataGridView) AndAlso child.Width >= LogicalToDeviceUnits(200) AndAlso Not TypeOf child.Parent Is TableLayoutPanel Then
+                    leftWidths(child) = child.Width
+                ElseIf (TypeOf child Is Label OrElse TypeOf child Is FlowLayoutPanel) AndAlso child.MaximumSize.Width >= LogicalToDeviceUnits(200) Then
+                    leftMaxWidths(child) = child.MaximumSize.Width
+                End If
+            Next
+        Next
+    End Sub
+
+    Private Shared Iterator Function Descendants(root As Control) As IEnumerable(Of Control)
+        For Each child As Control In root.Controls
+            Yield child
+            For Each inner In Descendants(child)
+                Yield inner
+            Next
+        Next
+    End Function
+
+    ''' <summary>Veeru sisu laiuse järgi: kõik kogutud mõõdud muutuvad sama palju kui veerg (kitsamaks kuni 60 % algsest).</summary>
+    Private Sub FitLeftColumn()
+        If Not leftCaptured OrElse leftDefault <= 0 Then Return
+        Dim delta = mainSplit.SplitterDistance - leftDefault
+        If delta = leftDelta Then Return
+        leftDelta = delta
+        leftColumn.SuspendLayout()
+        Try
+            For Each pair In leftCardWidths
+                pair.Key.MinimumSize = New Size(Math.Max(CInt(pair.Value * 0.6), pair.Value + delta), 0)
+            Next
+            For Each pair In leftWidths
+                pair.Key.Width = Math.Max(CInt(pair.Value * 0.6), pair.Value + delta)
+            Next
+            For Each pair In leftMaxWidths
+                pair.Key.MaximumSize = New Size(Math.Max(CInt(pair.Value * 0.6), pair.Value + delta), pair.Key.MaximumSize.Height)
+            Next
+            arrangeInputRow?.Invoke()
+        Finally
+            leftColumn.ResumeLayout(True)
+        End Try
+    End Sub
+
+    Private Function LoadLeftWidth() As Integer
+        Try
+            Dim value As Integer
+            If File.Exists(LeftWidthFile) AndAlso Integer.TryParse(File.ReadAllText(LeftWidthFile).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, value) Then Return value
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+        Return 0
+    End Function
+
+    Private Sub SaveLeftWidth()
+        If Not leftCaptured Then Return
+        Try
+            Dim logical = CInt(Math.Round(mainSplit.SplitterDistance * 96.0 / DeviceDpi))
+            File.WriteAllText(LeftWidthFile, logical.ToString(CultureInfo.InvariantCulture))
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+    End Sub
+
+    ' Veergude vahel kolm punkti: näitab, et sealt saab lohistada (hiirekursor muutub ise ⇔).
+    Private Sub PaintSplitGrip(sender As Object, e As PaintEventArgs)
+        Dim area = mainSplit.SplitterRectangle
+        Dim x = area.Left + area.Width \ 2
+        Dim y = area.Top + area.Height \ 2
+        Using brush As New SolidBrush(Color.FromArgb(150, 140, 156, 176))
+            For i = -1 To 1
+                e.Graphics.FillEllipse(brush, x - 2, y + i * 9 - 2, 4, 4)
+            Next
+        End Using
+    End Sub
+End Class

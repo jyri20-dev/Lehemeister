@@ -25,11 +25,16 @@ Friend NotInheritable Class ShareSendForm
     Private ReadOnly files As List(Of String)
     Private ReadOnly replyTo As NasShare.ShareMessage
     Private ReadOnly reuseFiles As Boolean
+    ' 1.13.61: detaili pilt (Painutuse vaade) ja vastuses "Mis muutus" (Painutuse seadistuse erinevused saadud sõnumist, muudetav).
+    Private ReadOnly preview As String
+    Private ReadOnly changesBox As New TextBox With {.Multiline = True, .ScrollBars = ScrollBars.Vertical, .Width = 420, .Height = 110, .AcceptsReturn = True}
     ''' <summary>Pärast edukat saatmist: saaja nimi.</summary>
     Public Property SentTo As String = ""
 
-    Public Sub New(title As String, job As JsonObject, files As List(Of String), replyTo As NasShare.ShareMessage, reuseFiles As Boolean)
+    Public Sub New(title As String, job As JsonObject, files As List(Of String), replyTo As NasShare.ShareMessage, reuseFiles As Boolean,
+                   Optional preview As String = Nothing, Optional changes As List(Of String) = Nothing)
         Me.job = job
+        Me.preview = If(preview IsNot Nothing AndAlso File.Exists(preview), preview, Nothing)
         Me.files = If(files, New List(Of String))
         Me.replyTo = replyTo
         Me.reuseFiles = reuseFiles
@@ -51,17 +56,24 @@ Friend NotInheritable Class ShareSendForm
         layout.Controls.Add(titleBox, 1, 2)
         layout.Controls.Add(New Label With {.Text = If(replyTo Is Nothing, "Küsimus", "Kommentaar"), .AutoSize = True, .Margin = New Padding(3, 8, 10, 3)}, 0, 3)
         layout.Controls.Add(questionBox, 1, 3)
-        layout.Controls.Add(suggestionBox, 1, 4)
-        layout.Controls.Add(filesLabel, 1, 5)
-        layout.Controls.Add(statusLabel, 1, 6)
+        Dim changesLabel As New Label With {.Text = "Mis muutus", .AutoSize = True, .Margin = New Padding(3, 8, 10, 3)}
+        layout.Controls.Add(changesLabel, 0, 4)
+        layout.Controls.Add(changesBox, 1, 4)
+        changesLabel.Visible = replyTo IsNot Nothing
+        changesBox.Visible = replyTo IsNot Nothing
+        If changes IsNot Nothing Then changesBox.Text = String.Join(Environment.NewLine, changes)
+        layout.Controls.Add(suggestionBox, 1, 5)
+        layout.Controls.Add(filesLabel, 1, 6)
+        layout.Controls.Add(statusLabel, 1, 7)
         Dim actions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right}
         actions.Controls.Add(sendButton) : actions.Controls.Add(cancelSend)
-        layout.Controls.Add(actions, 1, 7)
+        layout.Controls.Add(actions, 1, 8)
         Controls.Add(layout)
         CancelButton = cancelSend
         titleBox.Text = If(replyTo Is Nothing, title, If(replyTo.Title.StartsWith("Vastus: ", StringComparison.Ordinal), replyTo.Title, "Vastus: " & replyTo.Title))
         filesLabel.Text = If(Me.files.Count = 0, "Joonist kaasas ei ole: saaja saab Painutuse mõõdud ja seaded.",
-            "Kaasas: " & String.Join(", ", Me.files.Select(Function(f) Path.GetFileName(f))) & If(reuseFiles, " (sama joonis, uuesti ei laadita)", ""))
+            "Kaasas: " & String.Join(", ", Me.files.Select(Function(f) Path.GetFileName(f))) & If(reuseFiles, " (sama joonis, uuesti ei laadita)", "")) &
+            If(Me.preview Is Nothing, "", Environment.NewLine & "Lisaks detaili pilt (Painutuse vaade), probleem ja tööriistad.")
         AddHandler Load, Async Sub() Await LoadPeopleAsync()
         AddHandler sendButton.Click, Async Sub() Await SendAsync()
         AppTheme.Apply(Me, showStatus:=False)
@@ -93,7 +105,7 @@ Friend NotInheritable Class ShareSendForm
             statusLabel.Text = "Vali saaja."
             Return
         End If
-        If questionBox.Text.Trim() = "" Then
+        If questionBox.Text.Trim() = "" AndAlso changesBox.Text.Trim() = "" Then
             statusLabel.Text = If(replyTo Is Nothing, "Kirjuta küsimus.", "Kirjuta kommentaar.")
             questionBox.Focus()
             Return
@@ -102,7 +114,15 @@ Friend NotInheritable Class ShareSendForm
         statusLabel.Text = If(files.Count > 0 AndAlso Not reuseFiles, "Saadan joonist ja sõnumit…", "Saadan…")
         Cursor = Cursors.WaitCursor
         Try
-            Await NasShare.ShareSendAsync(person.Email, titleBox.Text.Trim(), questionBox.Text.Trim(), job, If(reuseFiles, New List(Of String), files),
+            Dim upload = If(reuseFiles, New List(Of String), files.ToList())
+            If preview IsNot Nothing Then upload.Add(preview)
+            Dim text = questionBox.Text.Trim()
+            Dim changed = changesBox.Text.Trim()
+            If changed <> "" Then
+                text = If(text = "", "", text & Environment.NewLine & Environment.NewLine) & "Muudatused:" & Environment.NewLine & changed
+                If job IsNot Nothing Then job("changes") = changed
+            End If
+            Await NasShare.ShareSendAsync(person.Email, titleBox.Text.Trim(), text, job, upload,
                 suggestionBox.Checked, If(replyTo?.Id, ""), If(reuseFiles, replyTo?.Id, Nothing))
             SentTo = person.ToString()
             Diagnostics.EventInfo("Painutus edastatud", person.ToString() & " · " & titleBox.Text.Trim() & If(suggestionBox.Checked, " · ettepanek", ""))
@@ -135,7 +155,18 @@ Friend NotInheritable Class ShareInboxForm
     Private ReadOnly inboxButton As New Button With {.Text = "Saabunud", .AutoSize = True, .Tag = "workspace-tab"}
     Private ReadOnly sentButton As New Button With {.Text = "Saadetud", .AutoSize = True, .Tag = "workspace-tab"}
     Private ReadOnly archiveFolderButton As New Button With {.Text = "Arhiiv", .AutoSize = True, .Tag = "workspace-tab"}
-    Private ReadOnly openButton As New Button With {.Text = "Ava Painutuses", .AutoSize = True, .Tag = "primary", .Enabled = False}
+    Private ReadOnly openButton As New Button With {.Text = "Ava programmis", .AutoSize = True, .Tag = "primary", .Enabled = False}
+    ' 1.13.61 (kasutaja: "kui klikin kirjale, näen kirja sisu ja pilti, tööriistu, probleemi ja nuppu ava programmis"):
+    ' lugemispaanis detaili pilt (eelvaade.png) ja kõrval otsus, põhjus, tööriistad, painutus ning suur nupp "Ava programmis".
+    Private ReadOnly previewBox As New PictureBox With {.Dock = DockStyle.Fill, .SizeMode = PictureBoxSizeMode.Zoom, .BorderStyle = BorderStyle.FixedSingle, .Margin = New Padding(0, 0, 12, 0)}
+    Private ReadOnly noPreviewLabel As New Label With {.Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleCenter, .Tag = "muted", .Text = "Pilti ei ole kaasas."}
+    Private ReadOnly verdictLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Margin = New Padding(0, 0, 0, 4)}
+    Private ReadOnly reasonLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Margin = New Padding(0, 0, 0, 8)}
+    Private ReadOnly toolsLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Margin = New Padding(0, 0, 0, 8), .Tag = "muted"}
+    Private ReadOnly openInPane As New Button With {.Text = "Ava programmis", .AutoSize = True, .Tag = "primary", .Margin = New Padding(0, 6, 0, 0),
+        .AccessibleName = "Ava see painutus Lehemeistri Painutuses, et muuta ja vastata"}
+    Private ReadOnly detailRow As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Margin = New Padding(0, 0, 0, 10)}
+    Private ReadOnly previewFiles As New Dictionary(Of String, String)
     Private ReadOnly replyButton As New Button With {.Text = "Vasta…", .AutoSize = True, .Enabled = False}
     Private ReadOnly archiveButton As New Button With {.Text = "Arhiveeri", .AutoSize = True, .Enabled = False}
     Private ReadOnly deleteButton As New Button With {.Text = "Kustuta", .AutoSize = True, .Tag = "danger", .Enabled = False}
@@ -145,7 +176,7 @@ Friend NotInheritable Class ShareInboxForm
     Private ReadOnly list As New ListBox With {.Dock = DockStyle.Fill, .DrawMode = DrawMode.OwnerDrawFixed, .BorderStyle = BorderStyle.None, .IntegralHeight = False}
     Private ReadOnly titleLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(900, 0), .Margin = New Padding(0, 0, 0, 4)}
     Private ReadOnly metaLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(900, 0), .Tag = "muted", .Margin = New Padding(0, 0, 0, 8)}
-    Private ReadOnly bendLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(880, 0), .Padding = New Padding(10, 8, 10, 8), .Margin = New Padding(0, 0, 0, 10)}
+    Private ReadOnly bendLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Padding = New Padding(10, 8, 10, 8), .Margin = New Padding(0, 0, 0, 6)}
     Private ReadOnly thread As New RichTextBox With {.Dock = DockStyle.Fill, .ReadOnly = True, .BorderStyle = BorderStyle.None, .DetectUrls = False}
     Private ReadOnly emptyLabel As New Label With {.Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleCenter, .Tag = "muted", .Text = "Vali vasakult sõnum."}
     Private ReadOnly readingPane As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 4, .Padding = New Padding(22, 16, 18, 12)}
@@ -188,12 +219,24 @@ Friend NotInheritable Class ShareInboxForm
         thread.Font = New Font(Font.FontFamily, Font.Size * 1.05F)
         readingPane.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         readingPane.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        readingPane.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        readingPane.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        readingPane.RowStyles.Add(New RowStyle(SizeType.Percent, 58))
+        readingPane.RowStyles.Add(New RowStyle(SizeType.Percent, 42))
         readingPane.Controls.Add(titleLabel, 0, 0)
         readingPane.Controls.Add(metaLabel, 0, 1)
-        readingPane.Controls.Add(bendLabel, 0, 2)
+        detailRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 58))
+        detailRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 42))
+        Dim pictureHost As New Panel With {.Dock = DockStyle.Fill, .Margin = Padding.Empty}
+        pictureHost.Controls.Add(previewBox)
+        pictureHost.Controls.Add(noPreviewLabel)
+        detailRow.Controls.Add(pictureHost, 0, 0)
+        Dim info As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
+        info.Controls.AddRange(New Control() {verdictLabel, reasonLabel, toolsLabel, bendLabel, openInPane})
+        detailRow.Controls.Add(info, 1, 0)
+        readingPane.Controls.Add(detailRow, 0, 2)
         readingPane.Controls.Add(thread, 0, 3)
+        verdictLabel.Font = New Font(Font.FontFamily, Font.Size * 1.15F, FontStyle.Bold)
+        AddHandler openInPane.Click, Sub() OpenSelected()
+        AddHandler previewBox.DoubleClick, Sub() ShowPreviewLarge()
         readingPane.Visible = False
 
         Dim split As New SplitContainer With {.Dock = DockStyle.Fill, .Orientation = Orientation.Vertical, .FixedPanel = FixedPanel.Panel1}
@@ -226,6 +269,8 @@ Friend NotInheritable Class ShareInboxForm
         split.Panel2.BackColor = paneBack
         titleLabel.ForeColor = paneText : thread.ForeColor = paneText
         bendLabel.BackColor = bendBack : bendLabel.ForeColor = paneText
+        detailRow.BackColor = paneBack : previewBox.BackColor = paneBack : noPreviewLabel.BackColor = paneBack
+        verdictLabel.ForeColor = paneText : reasonLabel.ForeColor = paneText
     End Sub
 
     Private Function CurrentMessage() As NasShare.ShareMessage
@@ -326,7 +371,7 @@ Friend NotInheritable Class ShareInboxForm
                                   paneText, TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
             TextRenderer.DrawText(g, time, list.Font, New Rectangle(right - timeSize.Width, e.Bounds.Top + 6, timeSize.Width, lineHeight),
                                   If(unread, unreadBar, AppTheme.MutedText), TextFormatFlags.NoPrefix)
-            Dim title = If(message.Title = "", "(pealkirjata)", message.Title) & If(message.Files.Count > 0, "  📎", "") &
+            Dim title = If(message.Title = "", "(pealkirjata)", message.Title) & If(message.Files.Any(Function(f) Not f.IsPreview), "  📎", "") &
                 If(message.Suggestion, If(message.Done, "  ✓ ettepanek tehtud", "  ★ parandusettepanek"), "")
             TextRenderer.DrawText(g, title, If(unread, bold, list.Font), New Rectangle(left, e.Bounds.Top + 6 + lineHeight, right - left, lineHeight),
                                   If(unread, unreadBar, paneText), TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
@@ -358,6 +403,10 @@ Friend NotInheritable Class ShareInboxForm
         metaLabel.Text = message.Sender & "  →  " & message.Receiver & "     " & message.Sent.ToString("dddd, dd.MM.yyyy HH:mm") &
             If(message.Suggestion, "     ★ parandusettepanek" & If(message.Done, " · tehtud" & If(message.DoneNote = "", "", ": " & message.DoneNote), ""), "")
         bendLabel.Visible = False
+        verdictLabel.Text = "" : reasonLabel.Text = "" : toolsLabel.Text = ""
+        ShowPreviewImage(Nothing)
+        noPreviewLabel.Text = "Laadin…"
+        openInPane.Enabled = True
         RenderThread(message)
         ' Painutuse seadistus (share_get; saajal märgib ühtlasi loetuks).
         Dim full As NasShare.ShareMessage = Nothing
@@ -374,11 +423,81 @@ Friend NotInheritable Class ShareInboxForm
                 statusLabel.Text = "NAS ei vastanud: " & ex.Message
             End Try
         End If
-        If token <> showToken OrElse full Is Nothing Then Return
+        If token <> showToken Then Return
+        If full Is Nothing Then
+            noPreviewLabel.Text = "Pilti ei saanud laadida."
+            Return
+        End If
         Dim summary = JobSummary(full)
         bendLabel.Text = If(summary = "", "", "📐  " & summary)
         bendLabel.Visible = summary <> ""
+        Dim verdict = JobValue(full, "verdict"), reason = JobValue(full, "reason"), tools = JobValue(full, "tools")
+        If verdict = "" Then verdict = JobValue(full, "summary")
+        verdictLabel.Text = verdict
+        verdictLabel.ForeColor = If(verdict.Contains("EI SAA", StringComparison.OrdinalIgnoreCase) OrElse verdict.StartsWith("✖", StringComparison.Ordinal), AppTheme.ErrorText,
+            If(verdict.Contains("Küsi", StringComparison.OrdinalIgnoreCase) OrElse verdict.StartsWith("⚠", StringComparison.Ordinal), AppTheme.WarningText, paneText))
+        reasonLabel.Text = If(reason = "", "", "Probleem / põhjus: " & reason)
+        toolsLabel.Text = If(tools = "", "", "Tööriistad: " & tools)
+        ' Detaili pilt (vanemates sõnumites pilti ei ole).
+        Dim picture = full.Files.FirstOrDefault(Function(f) f.IsPreview)
+        If picture Is Nothing Then
+            noPreviewLabel.Text = "Pilti ei ole kaasas (saadetud enne 1.13.61)."
+            Return
+        End If
+        Try
+            Dim local As String = Nothing
+            If Not previewFiles.TryGetValue(full.Id, local) Then
+                local = Await NasShare.ShareDownloadFileAsync(full, picture)
+                previewFiles(full.Id) = local
+            End If
+            If token <> showToken Then Return
+            ShowPreviewImage(local)
+        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is IOException
+            noPreviewLabel.Text = "Pilti ei saanud laadida: " & ex.Message
+        End Try
     End Function
+
+    Private Shared Function JobValue(message As NasShare.ShareMessage, key As String) As String
+        Dim value = message.Job?(key)
+        If value Is Nothing OrElse value.GetValueKind() <> System.Text.Json.JsonValueKind.String Then Return ""
+        Return value.GetValue(Of String)().Trim()
+    End Function
+
+    ''' <summary>Pilt failist ilma faili lukustamata (Nothing = tühjenda).</summary>
+    Private Sub ShowPreviewImage(local As String)
+        Dim old = previewBox.Image
+        previewBox.Image = Nothing
+        old?.Dispose()
+        If local Is Nothing OrElse Not File.Exists(local) Then
+            previewBox.Visible = False
+            noPreviewLabel.Visible = True
+            Return
+        End If
+        Try
+            Using stream As New MemoryStream(File.ReadAllBytes(local))
+                Using loaded = Image.FromStream(stream)
+                    previewBox.Image = New Bitmap(loaded)
+                End Using
+            End Using
+            previewBox.Visible = True
+            noPreviewLabel.Visible = False
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is IOException
+            previewBox.Visible = False
+            noPreviewLabel.Visible = True
+            noPreviewLabel.Text = "Pilti ei saanud avada."
+        End Try
+    End Sub
+
+    ''' <summary>Topeltklõps pildil: suurelt eraldi aknas.</summary>
+    Private Sub ShowPreviewLarge()
+        If previewBox.Image Is Nothing Then Return
+        Using window As New Form With {.Text = titleLabel.Text, .Size = New Size(1200, 800), .StartPosition = FormStartPosition.CenterParent, .ShowInTaskbar = False}
+            Dim large As New PictureBox With {.Dock = DockStyle.Fill, .SizeMode = PictureBoxSizeMode.Zoom, .Image = previewBox.Image, .BackColor = Color.White}
+            window.Controls.Add(large)
+            window.ShowDialog(Me)
+            large.Image = Nothing
+        End Using
+    End Sub
 
     Private Sub ShowFolderCounts()
         Dim unread = allMessages.Where(Function(m) Not m.Mine AndAlso Not m.IsRead AndAlso Not m.Archived).Count()
@@ -439,7 +558,8 @@ Friend NotInheritable Class ShareInboxForm
                 parts.Add("äärid " & String.Join(" / ", flanges))
             End If
         End If
-        If message.Files.Count > 0 Then parts.Add("joonis " & String.Join(", ", message.Files.Select(Function(f) f.FileName)))
+        Dim drawings = message.Files.Where(Function(f) Not f.IsPreview).ToList()
+        If drawings.Count > 0 Then parts.Add("joonis " & String.Join(", ", drawings.Select(Function(f) f.FileName)))
         Return String.Join("  ·  ", parts)
     End Function
 
@@ -458,7 +578,8 @@ Friend NotInheritable Class ShareInboxForm
         If message Is Nothing Then Return
         Try
             Dim full = Await NasShare.ShareGetAsync(message.Id)
-            Using dialog As New ShareSendForm(full.Title, If(full.Job, New JsonObject()), full.Files.Select(Function(f) f.FileName).ToList(), full, reuseFiles:=full.Files.Count > 0)
+            Dim drawings = full.Files.Where(Function(f) Not f.IsPreview).Select(Function(f) f.FileName).ToList()
+            Using dialog As New ShareSendForm(full.Title, If(full.Job, New JsonObject()), drawings, full, reuseFiles:=drawings.Count > 0)
                 If dialog.ShowDialog(Me) = DialogResult.OK Then Await LoadMessagesAsync()
             End Using
         Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException

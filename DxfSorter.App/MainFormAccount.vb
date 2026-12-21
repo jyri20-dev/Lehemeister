@@ -120,6 +120,7 @@ Partial Public Class MainForm
             accountMenu.Items.Add(New ToolStripSeparator())
             ' 1.13.54: jagatud painutused (Painutuse "Edasta…") ja administraatoril parandusettepanekud.
             AddHandler accountMenu.Items.Add("Postkast" & If(shareUnread > 0, " · uusi: " & shareUnread.ToString(), "") & "…").Click, Async Sub() Await ShowShareInboxAsync(False)
+            accountMenu.Items.Add(ShareCheckMenu())
             If NasAccount.IsAdmin AndAlso NasAccount.Online Then
                 AddHandler accountMenu.Items.Add("Parandusettepanekud…").Click, Async Sub() Await ShowShareInboxAsync(True)
             End If

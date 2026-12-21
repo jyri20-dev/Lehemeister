@@ -827,17 +827,23 @@ switch ($action) {
             $thread = (string)($previous['thread'] ?? $replyTo);
         }
         // Vastus muutmata joonisega: failid kopeeritakse NAS-is eelmisest sõnumist (uuesti üles ei laadita).
+        // 1.13.61: uus detaili pilt (eelvaade.png) laaditakse alati üles; eelmise sõnumi pilti ja samanimelisi faile ei kopeerita.
         $reuse = (string)($in['reuse_files'] ?? '');
-        if (count($files) === 0 && $reuse !== '') {
+        if ($reuse !== '') {
+            $uploaded = array_map(fn($f) => fold((string)$f['name']), $files);
+            $next = 0;
+            foreach ($files as $f) $next = max($next, (int)$f['n'] + 1);
             $source = $folder . '/' . share_id($reuse);
             $original = read_share($source);
             if ($original === null || !share_visible($original, $user)) fail(404, 'Joonisega sõnumit ei ole.');
             ensure_dir($dir . '/files');
             foreach ($original['files'] ?? [] as $item) {
                 $name = share_file_name($item['name'] ?? '');
+                if (in_array(fold($name), $uploaded, true)) continue;
                 $n = (int)($item['n'] ?? 0);
-                if (!@copy($source . '/files/' . $n . '-' . $name, $dir . '/files/' . $n . '-' . $name)) fail(500, 'Joonist ei saanud kopeerida.');
-                $files[] = ['n' => $n, 'name' => $name, 'size' => filesize($dir . '/files/' . $n . '-' . $name)];
+                $copy = $next++;
+                if (!@copy($source . '/files/' . $n . '-' . $name, $dir . '/files/' . $copy . '-' . $name)) fail(500, 'Joonist ei saanud kopeerida.');
+                $files[] = ['n' => $copy, 'name' => $name, 'size' => filesize($dir . '/files/' . $copy . '-' . $name)];
             }
         }
         $job = $in['job'] ?? null;

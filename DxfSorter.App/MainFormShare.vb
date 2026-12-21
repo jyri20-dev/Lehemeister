@@ -44,14 +44,15 @@ Partial Public Class MainForm
                                                     mailRefreshButton.Enabled = True
                                                 End Try
                                             End Sub
-        tips.SetTipText(mailRefreshButton, "Kontrolli postkasti kohe (muidu iga 5 sekundi järel)")
+        tips.SetTipText(mailRefreshButton, "Kontrolli postkasti kohe (sagedus: nime menüü → Postkasti kontroll)")
         ' Suurem ümbriku märk (kasutaja: "postkasti märk võiks suurem olla").
         mailButton.Font = New Font(mailButton.Font.FontFamily, mailButton.Font.Size * 1.35F, FontStyle.Bold)
         AddHandler Activated, Async Sub()
                                   If sharePoll IsNot Nothing AndAlso Environment.TickCount64 - shareChecked > 2000 Then Await CheckSharesAsync()
                               End Sub
         ' 1.13.58 (kasutaja: "võiks kohe hakata vilkuma, kui uus kiri tuleb"): iga 5 s järel (lühike päring, ainult lugemata arv).
-        sharePoll = New Timer With {.Interval = 5 * 1000}
+        ' 1.13.61 (kasutaja: "saaks määrata, et kontrollib iga 5 min, või seadete all ise panna"): sagedus failist postkast.txt.
+        sharePoll = New Timer With {.Interval = ShareCheckSeconds * 1000}
         AddHandler sharePoll.Tick, Async Sub() Await CheckSharesAsync()
         shareBlink = New Timer With {.Interval = 600}
         AddHandler shareBlink.Tick,
@@ -63,6 +64,47 @@ Partial Public Class MainForm
         CreateTrayIcon()
         Dim first = CheckSharesAsync()
     End Sub
+
+    ' ---- Postkasti kontrolli sagedus (nime menüü → Postkasti kontroll), fail %LOCALAPPDATA%\DxfSorter\postkast.txt sekundites ----
+    Friend Shared ReadOnly ShareCheckChoices As (Seconds As Integer, Text As String)() = {
+        (5, "iga 5 sekundi järel"), (30, "iga 30 sekundi järel"), (60, "iga minuti järel"), (300, "iga 5 minuti järel"), (900, "iga 15 minuti järel")}
+    Private Shared ReadOnly ShareCheckFile As String = IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "postkast.txt")
+
+    Private Shared ReadOnly Property ShareCheckSeconds As Integer
+        Get
+            Try
+                Dim value As Integer
+                If IO.File.Exists(ShareCheckFile) AndAlso Integer.TryParse(IO.File.ReadAllText(ShareCheckFile).Trim(), value) AndAlso
+                    ShareCheckChoices.Any(Function(c) c.Seconds = value) Then Return value
+            Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            End Try
+            Return 5
+        End Get
+    End Property
+
+    Private Sub SetShareCheckSeconds(seconds As Integer)
+        Try
+            IO.Directory.CreateDirectory(IO.Path.GetDirectoryName(ShareCheckFile))
+            IO.File.WriteAllText(ShareCheckFile, seconds.ToString(Globalization.CultureInfo.InvariantCulture))
+        Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Diagnostics.EventInfo("Postkast", "Sagedust ei saanud salvestada: " & ex.Message)
+        End Try
+        If sharePoll IsNot Nothing Then sharePoll.Interval = seconds * 1000
+        Diagnostics.EventInfo("Postkast", "Kontrolli sagedus " & seconds.ToString() & " s")
+    End Sub
+
+    ''' <summary>Nime menüü alammenüü "Postkasti kontroll" (valitud sagedus linnukesega).</summary>
+    Private Function ShareCheckMenu() As ToolStripMenuItem
+        Dim current = ShareCheckSeconds
+        Dim item As New ToolStripMenuItem("Postkasti kontroll")
+        For Each choice In ShareCheckChoices
+            Dim seconds = choice.Seconds
+            Dim entry = New ToolStripMenuItem(choice.Text) With {.Checked = seconds = current}
+            AddHandler entry.Click, Sub() SetShareCheckSeconds(seconds)
+            item.DropDownItems.Add(entry)
+        Next
+        Return item
+    End Function
 
     Private Sub CreateTrayIcon()
         If trayIcon IsNot Nothing Then Return

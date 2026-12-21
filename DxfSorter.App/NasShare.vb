@@ -23,10 +23,19 @@ Friend Module NasShare
         End Function
     End Class
 
+    ''' <summary>1.13.61: detaili pilt (Painutuse vaade), mis saadetakse koos joonisega; Painutusse seda ei avata.</summary>
+    Friend Const SharePreviewName As String = "eelvaade.png"
+
     Friend Class ShareFile
         Public Property Index As Integer
         Public Property FileName As String = ""
         Public Property Size As Long
+
+        Public ReadOnly Property IsPreview As Boolean
+            Get
+                Return String.Equals(FileName, SharePreviewName, StringComparison.OrdinalIgnoreCase)
+            End Get
+        End Property
     End Class
 
     Friend Class ShareMessage
@@ -138,23 +147,71 @@ Friend Module NasShare
 
     ''' <summary>Sõnumi joonised kohalikku kausta; tagastab failiteed (failide järjekorras).</summary>
     Friend Async Function ShareDownloadAsync(message As ShareMessage) As Task(Of List(Of String))
-        Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Jagatud", message.Id)
-        Directory.CreateDirectory(folder)
         Dim result As New List(Of String)
-        For Each item In message.Files.OrderBy(Function(f) f.Index)
-            Dim target = Path.Combine(folder, Path.GetFileName(item.FileName))
-            If Not File.Exists(target) OrElse New FileInfo(target).Length <> item.Size Then
-                Using response = Await NasAccount.LargeFileClient().GetAsync("api.php?a=share_download&id=" & Uri.EscapeDataString(message.Id) & "&n=" & item.Index.ToString())
-                    If Not response.IsSuccessStatusCode Then Throw New NasAccount.NasException("Joonise allalaadimine ebaõnnestus (" & CInt(response.StatusCode).ToString() & ")", CInt(response.StatusCode))
-                    Dim bytes = Await response.Content.ReadAsByteArrayAsync()
-                    Dim temp = target & ".nas-tmp"
-                    File.WriteAllBytes(temp, bytes)
-                    File.Move(temp, target, True)
-                End Using
-            End If
-            result.Add(target)
+        ' Detaili pilt ei ole joonis: Painutusse lähevad ainult joonised.
+        For Each item In message.Files.Where(Function(f) Not f.IsPreview).OrderBy(Function(f) f.Index)
+            result.Add(Await ShareDownloadFileAsync(message, item))
         Next
         Return result
+    End Function
+
+    ''' <summary>Üks sõnumi fail kohalikku kausta (%LOCALAPPDATA%\DxfSorter\Jagatud\&lt;sõnum&gt;); juba olemas ja sama suur = ei laadi uuesti.</summary>
+    Friend Async Function ShareDownloadFileAsync(message As ShareMessage, item As ShareFile) As Task(Of String)
+        Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "Jagatud", message.Id)
+        Directory.CreateDirectory(folder)
+        Dim target = Path.Combine(folder, Path.GetFileName(item.FileName))
+        If Not File.Exists(target) OrElse New FileInfo(target).Length <> item.Size Then
+            Using response = Await NasAccount.LargeFileClient().GetAsync("api.php?a=share_download&id=" & Uri.EscapeDataString(message.Id) & "&n=" & item.Index.ToString())
+                If Not response.IsSuccessStatusCode Then Throw New NasAccount.NasException("Joonise allalaadimine ebaõnnestus (" & CInt(response.StatusCode).ToString() & ")", CInt(response.StatusCode))
+                Dim bytes = Await response.Content.ReadAsByteArrayAsync()
+                Dim temp = target & ".nas-tmp"
+                File.WriteAllBytes(temp, bytes)
+                File.Move(temp, target, True)
+            End Using
+        End If
+        Return target
+    End Function
+
+    ''' <summary>
+    ''' 1.13.61 (kasutaja: "tagasi saata, kus saab lisada märkuse, mis muutus"): saadud ja saadetava Painutuse seadistuse erinevused
+    ''' loetavalt (pink, materjal, paksus, tööriistad, mõõtude liik, painde pikkus, äärte arv, äärte mõõdud, nurgad ja suunad).
+    ''' </summary>
+    Friend Function DescribeJobChanges(before As JsonObject, after As JsonObject) As List(Of String)
+        Dim changes As New List(Of String)
+        If before Is Nothing OrElse after Is Nothing Then Return changes
+        For Each item In {("machine", "Pink"), ("material", "Materjal"), ("die", "Matriits"), ("punch", "Tempel")}
+            Dim a = JsonText(before, item.Item1), b = JsonText(after, item.Item1)
+            If a <> b AndAlso b <> "" Then changes.Add(item.Item2 & ": " & If(a = "", "–", a) & " → " & b)
+        Next
+        Dim t0 = JsonDouble(before, "thickness"), t1 = JsonDouble(after, "thickness")
+        If Double.IsFinite(t1) AndAlso (Not Double.IsFinite(t0) OrElse Math.Abs(t0 - t1) > 0.0001) Then changes.Add("Paksus: " & ShortNumber(t0) & " → " & ShortNumber(t1) & " mm")
+        If JsonFlag(before, "inner") <> JsonFlag(after, "inner") Then changes.Add("Mõõdud: " & If(JsonFlag(after, "inner"), "välismõõdud → sisemõõdud", "sisemõõdud → välismõõdud"))
+        Dim w0 = JsonDouble(before, "width"), w1 = JsonDouble(after, "width")
+        If Double.IsFinite(w1) AndAlso (Not Double.IsFinite(w0) OrElse Math.Abs(w0 - w1) > 0.0001) Then changes.Add("Painde pikkus: " & ShortNumber(w0) & " → " & ShortNumber(w1) & " mm")
+        Dim rows0 = If(TryCast(before("rows"), JsonArray), New JsonArray()), rows1 = If(TryCast(after("rows"), JsonArray), New JsonArray())
+        If rows0.Count <> rows1.Count Then changes.Add("Äärte arv: " & rows0.Count.ToString() & " → " & rows1.Count.ToString())
+        For i = 0 To Math.Min(rows0.Count, rows1.Count) - 1
+            Dim name = "Äär " & (i + 1).ToString()
+            Dim l0 = JsonText(rows0(i), "length"), l1 = JsonText(rows1(i), "length")
+            If l0 <> l1 Then changes.Add(name & ": " & If(l0 = "", "–", l0) & " → " & l1 & " mm")
+            If i < Math.Min(rows0.Count, rows1.Count) - 1 Then
+                Dim a0 = JsonText(rows0(i), "angle"), a1 = JsonText(rows1(i), "angle")
+                If a0 <> a1 Then changes.Add("P" & (i + 1).ToString() & " nurk: " & If(a0 = "", "–", a0) & "° → " & a1 & "°")
+                Dim d0 = JsonText(rows0(i), "direction"), d1 = JsonText(rows1(i), "direction")
+                If d0 <> d1 AndAlso d1 <> "" Then changes.Add("P" & (i + 1).ToString() & " suund: " & If(d0 = "", "–", d0) & " → " & d1)
+            End If
+        Next
+        Return changes
+    End Function
+
+    Private Function JsonDouble(node As JsonNode, key As String) As Double
+        Dim value = node?(key)
+        If value Is Nothing OrElse value.GetValueKind() <> JsonValueKind.Number Then Return Double.NaN
+        Return value.GetValue(Of Double)()
+    End Function
+
+    Private Function ShortNumber(value As Double) As String
+        Return If(Double.IsFinite(value), value.ToString("0.##", Globalization.CultureInfo.CurrentCulture), "–")
     End Function
 
     ''' <summary>1.13.57: sõnum kaob minu postkastist (teisel jääb); kui mõlemad kustutasid, kustutab NAS selle koos joonistega.</summary>

@@ -1,3 +1,4 @@
+Imports System.Drawing
 Imports System.Globalization
 Imports System.IO
 Imports System.Text.Json
@@ -33,7 +34,10 @@ Partial Friend Class BendCheckForm
         ' Saadud joonis, mida ei vahetatud: NAS kopeerib selle eelmisest sõnumist.
         Dim reuse = shareContext IsNot Nothing AndAlso files.Count > 0 AndAlso
             files.All(Function(f) Path.GetDirectoryName(f).EndsWith(Path.DirectorySeparatorChar & shareContext.Id, StringComparison.OrdinalIgnoreCase))
-        Using dialog As New ShareSendForm(nameBox.Text.Trim(), CaptureShareJob(), files, shareContext, reuse)
+        Dim job = CaptureShareJob()
+        ' 1.13.61: vastuses eeltäidetud "Mis muutus" (saadud seadistus → praegune) ja detaili pilt.
+        Dim changes = If(shareContext Is Nothing, Nothing, NasShare.DescribeJobChanges(shareContext.Job, job))
+        Using dialog As New ShareSendForm(nameBox.Text.Trim(), job, files, shareContext, reuse, CaptureSharePreview(), changes)
             If dialog.ShowDialog(Me) = DialogResult.OK Then
                 stepLabel.Text &= Environment.NewLine & "Saadetud NAS-i kaudu: " & dialog.SentTo
                 ' 1.13.57: kinnitus saatjale ja kust saaja selle leiab.
@@ -44,6 +48,34 @@ Partial Friend Class BendCheckForm
         End Using
     End Sub
 
+    ''' <summary>
+    ''' 1.13.61 (kasutaja: "siia võiks saada ka pildi ja probleemi"): Painutuse vaated (3D/külgvaade ja lahtilaotus) pildina, et saaja
+    ''' näeks postkastis detaili ilma programmis avamata. Nothing, kui vaade ei ole nähtav või pilti ei saanud teha.
+    ''' </summary>
+    Private Function CaptureSharePreview() As String
+        Try
+            If Not viewArea.Visible OrElse viewArea.Width < 50 OrElse viewArea.Height < 50 Then Return Nothing
+            Using full As New Bitmap(viewArea.Width, viewArea.Height)
+                viewArea.DrawToBitmap(full, New Rectangle(Point.Empty, viewArea.Size))
+                Dim scale = Math.Min(1.0, 1400.0 / full.Width)
+                Using small As New Bitmap(Math.Max(1, CInt(full.Width * scale)), Math.Max(1, CInt(full.Height * scale)))
+                    Using g = Graphics.FromImage(small)
+                        g.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBicubic
+                        g.DrawImage(full, 0, 0, small.Width, small.Height)
+                    End Using
+                    Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister-jagamine")
+                    Directory.CreateDirectory(folder)
+                    Dim target = Path.Combine(folder, NasShare.SharePreviewName)
+                    small.Save(target, Imaging.ImageFormat.Png)
+                    Return target
+                End Using
+            End Using
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is Runtime.InteropServices.ExternalException
+            Diagnostics.EventInfo("Edasta painutus", "Detaili pilti ei saanud teha: " & ex.Message)
+            Return Nothing
+        End Try
+    End Function
+
     ''' <summary>Painutuse seadistus JSON-ina (sõnumi "job").</summary>
     Private Function CaptureShareJob() As JsonObject
         Dim job As New JsonObject From {
@@ -51,7 +83,8 @@ Partial Friend Class BendCheckForm
             {"material", If(SelectedMaterial()?.Name, "")}, {"die", SelectedDieName()}, {"punch", SelectedPunchName()},
             {"inner", innerOption.Checked}, {"width", CDbl(partWidthBox.Value)}, {"total", totalBox.Text},
             {"files", New JsonArray(openedFiles.Select(Function(f) CType(JsonValue.Create(Path.GetFileName(f)), JsonNode)).ToArray())},
-            {"summary", If(lastStatus?.ToString(), "")}}
+            {"summary", If(lastStatus?.ToString(), "")},
+            {"verdict", summaryVerdict.Text}, {"reason", summaryReason.Text}, {"tools", summaryTools.Text}, {"flat", summaryFlat.Text}}
         Dim t = Thickness()
         If Double.IsFinite(t) AndAlso t > 0 Then job("thickness") = t
         Dim rows As New JsonArray()

@@ -167,10 +167,12 @@ Partial Friend Class BendCheckForm
         MinimumSize = New Size(1000, 700)
         StartPosition = FormStartPosition.CenterParent
 
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(14, 8, 14, 8)}
-        layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 462))
+        ' 1.13.62 (kasutaja 21.12.2026: "seda akent võiks saada suuremaks ja väiksemaks teha, lohistada vasakule-paremale"): vasak veerg ja
+        ' vaated on SplitContaineris; veeru laius jääb meelde ja sisu (kaardid, tabel, väljad, tekstid) venib kaasa (BendCheckForm.LeftColumn).
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 1, .Padding = New Padding(14, 8, 14, 8)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        layout.Controls.Add(mainSplit, 0, 0)
 
         ' ---- Vasak paneel: detail, painded ja seadistus ----
         Dim leftPanel As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
@@ -193,7 +195,7 @@ Partial Friend Class BendCheckForm
                                 Dim dpiScale = DeviceDpi / 96.0
                                 Dim widths = inputButtons.Select(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Width + CInt(36 * dpiScale)).ToArray()
                                 Dim tallest = Math.Max(inputButtons.Max(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Height) + CInt(18 * dpiScale), CInt(38 * dpiScale))
-                                Dim room = CInt(406 * dpiScale)
+                                Dim room = CInt(406 * dpiScale) + leftDelta
                                 Dim dropWidth = room - widths.Sum() - 6 * (widths.Length + 1)
                                 Dim oneRow = dropWidth >= CInt(150 * dpiScale)
                                 Dim textWidth = If(oneRow, dropWidth, room - 6) - dropArea.Padding.Horizontal
@@ -229,6 +231,7 @@ Partial Friend Class BendCheckForm
                                 inputRow.ResumeLayout()
                             End Sub
         AddHandler inputRow.HandleCreated, Sub() arrangeInputs()
+        arrangeInputRow = arrangeInputs
         AddHandler inputRow.FontChanged, Sub() arrangeInputs()
         detailCard.Controls.Add(inputRow)
         detailCard.Controls.Add(importHint)
@@ -337,7 +340,8 @@ Partial Friend Class BendCheckForm
                                             detailsBody.Visible = Not detailsBody.Visible
                                             UpdateDetailsToggle()
                                         End Sub
-        layout.Controls.Add(leftPanel, 0, 0)
+        mainSplit.Panel1.Controls.Add(leftPanel)
+        leftColumn = leftPanel
 
         ' ---- Parem pool: vaated (suurim osa aknast) ja all alati nähtav otsus + eksport ----
         Dim rightPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 4, .Margin = New Padding(10, 0, 0, 0)}
@@ -453,7 +457,8 @@ Partial Friend Class BendCheckForm
         End Sub
         rightPanel.Controls.Add(selectedBendLabel, 0, 2)
         rightPanel.Controls.Add(resultBar, 0, 3)
-        layout.Controls.Add(rightPanel, 1, 0)
+        mainSplit.Panel2.Controls.Add(rightPanel)
+        SetUpLeftColumn()
 
         ' Menüü Abi: andmekaust ja logid (ei võta töövoos ruumi).
         Dim helpStrip As New MenuStrip

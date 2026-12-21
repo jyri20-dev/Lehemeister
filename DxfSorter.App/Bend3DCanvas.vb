@@ -139,6 +139,11 @@ Friend Class Bend3DCanvas
     Private measureA As MeshHit
     Private measureB As MeshHit
     Private measureText As String
+    ' 1.13.66: pildipuhver (MeshRaster), lohistamise olek ja tööriistade asukoht (vaate nupureal, kui DockTools).
+    Private frame As Bitmap
+    Private dragMoved As Boolean
+    Private toolsWanted As Boolean = True
+    Private meshShown As Boolean
 
     Public Sub New()
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw Or ControlStyles.Selectable, True)
@@ -161,7 +166,42 @@ Friend Class Bend3DCanvas
         AddHandler toolPanel.SizeChanged, Sub() PlaceTools()
     End Sub
 
+    ''' <summary>1.13.66 (kasutaja: "Mõõda ja Lõige võiks olla üleval nupureal"): tööriistad teise konteinerisse, nt vaate nuppude ritta.</summary>
+    Friend Sub DockTools(host As Control)
+        If host Is Nothing OrElse toolPanel.Parent Is host Then Return
+        Controls.Remove(toolPanel)
+        toolPanel.BackColor = Color.Transparent
+        toolPanel.Margin = New Padding(10, 3, 3, 3)
+        host.Controls.Add(toolPanel)
+        UpdateTools()
+    End Sub
+
+    ''' <summary>Tööriistad on nähtavad ainult 3D-detaili vaates (külgvaates ja simulatsioonis peidus).</summary>
+    Friend Property ToolsAllowed As Boolean
+        Get
+            Return toolsWanted
+        End Get
+        Set(value As Boolean)
+            toolsWanted = value
+            UpdateTools()
+        End Set
+    End Property
+
+    Private Sub UpdateTools()
+        toolPanel.Visible = meshShown AndAlso toolsWanted
+    End Sub
+
+    Protected Overrides Sub Dispose(disposing As Boolean)
+        If disposing Then
+            frame?.Dispose()
+            frame = Nothing
+            If toolPanel.Parent IsNot Me Then toolPanel.Dispose()
+        End If
+        MyBase.Dispose(disposing)
+    End Sub
+
     Private Sub PlaceTools()
+        If toolPanel.Parent IsNot Me Then Return
         ' Vasakul tekstiridade (valitud paine, lisatekst) all: kitsas aknas ulatub vaate parem serv nähtavast alast välja.
         toolPanel.Location = New Point(8, 2 * Font.Height + 26)
     End Sub
@@ -181,7 +221,8 @@ Friend Class Bend3DCanvas
     ' Näidatav võrk: terve detail või lõike korral üks pool (mõlemalt poolt nähtav, et õõnsuse sisemus paistaks).
     Private Sub RebuildShown()
         Dim hasMesh = meshQuads IsNot Nothing AndAlso meshQuads.Count > 0
-        toolPanel.Visible = hasMesh
+        meshShown = hasMesh
+        UpdateTools()
         sectionBar.Visible = sectionBox.SelectedIndex > 0
         flipBox.Visible = sectionBox.SelectedIndex > 0
         sectionCut = Nothing
@@ -224,7 +265,7 @@ Friend Class Bend3DCanvas
         Dim problem As String = Nothing
         sectionBox.SelectedIndex = 1
         sectionBar.Value = 100
-        If sectionCut Is Nothing OrElse sectionCut.Segments.Count = 0 OrElse shownQuads Is Nothing OrElse shownQuads.Count = 0 OrElse Not sectionBar.Visible Then problem = "3D lõige X keskelt ei andnud lõikejoont."
+        If sectionCut Is Nothing OrElse sectionCut.Segments.Count = 0 OrElse shownQuads Is Nothing OrElse shownQuads.Count = 0 Then problem = "3D lõige X keskelt ei andnud lõikejoont."
         flipBox.Checked = True
         If problem Is Nothing AndAlso (sectionCut Is Nothing OrElse sectionCut.Segments.Count = 0) Then problem = "3D lõike teine pool ei andnud lõikejoont."
         flipBox.Checked = False
@@ -298,33 +339,27 @@ Friend Class Bend3DCanvas
         If shownQuads Is Nothing Then RebuildShown()
         Dim fit = ViewFit()
         Dim midX = ClientSize.Width / 2.0, midY = ClientSize.Height / 2.0
-        Dim projected = BendGeometry.ProjectAround(shownQuads, viewCentre, viewYaw, viewPitch)
-        Using edgePen As New Pen(Color.FromArgb(70, 80, 95), 1.0F)
-            For Each quad In projected
-                Dim corners(3) As PointF
-                For i = 0 To 3
-                    corners(i) = New PointF(CSng(midX + quad.X(i) * fit), CSng(midY - quad.Y(i) * fit))
-                Next
-                Dim picked = pickedBend >= 0 AndAlso quad.BendIndex = pickedBend
-                Dim red = If(picked, 255, 150), green = If(picked, 150, 172), blue = If(picked, 40, 198)
-                Dim shade = Color.FromArgb(CInt(red * quad.Shade), CInt(green * quad.Shade), CInt(blue * quad.Shade))
-                Using fill As New SolidBrush(shade)
-                    g.FillPolygon(fill, corners)
-                End Using
-                ' Kaare lõikude vahele joont ei tõmmata (sile paine); äärte servad joonistatakse.
-                If quad.BendIndex < 0 AndAlso quad.EdgeMask = 15 Then
-                    g.DrawPolygon(edgePen, corners)
-                ElseIf quad.BendIndex < 0 Then
-                    ' STEP-i pinna riba: ribade vahe kaetakse pinna värviga, joon tuleb ainult pinna tegelikule servale.
-                    Using seamPen As New Pen(shade, 1.0F)
-                        g.DrawPolygon(seamPen, corners)
-                    End Using
-                    For i = 0 To 3
-                        If (quad.EdgeMask And (1 << i)) <> 0 Then g.DrawLine(edgePen, corners(i), corners((i + 1) Mod 4))
-                    Next
-                End If
-            Next
-        End Using
+        ' 1.13.66: detail sügavuspuhvriga pildiks (MeshRaster); lohistamise ajal ilma silumiseta, et pööramine ei hakiks.
+        Dim fast = dragActive AndAlso dragMoved
+        If ClientSize.Width > 0 AndAlso ClientSize.Height > 0 Then
+            Dim pixels = MeshRaster.Render(shownQuads, viewCentre, viewYaw, viewPitch, fit, ClientSize.Width, ClientSize.Height, pickedBend,
+                                           If(fast OrElse ClientSize.Width * ClientSize.Height > 2500000, 1, 2), BackColor.ToArgb())
+            If frame Is Nothing OrElse frame.Width <> ClientSize.Width OrElse frame.Height <> ClientSize.Height Then
+                frame?.Dispose()
+                frame = New Bitmap(ClientSize.Width, ClientSize.Height, Imaging.PixelFormat.Format32bppArgb)
+            End If
+            Dim data = frame.LockBits(New Rectangle(0, 0, frame.Width, frame.Height), Imaging.ImageLockMode.WriteOnly, Imaging.PixelFormat.Format32bppArgb)
+            Try
+                Runtime.InteropServices.Marshal.Copy(pixels, 0, data.Scan0, pixels.Length)
+            Finally
+                frame.UnlockBits(data)
+            End Try
+            g.DrawImageUnscaled(frame, 0, 0)
+        End If
+        ' Sildid vajavad ekraanile projitseeritud nelinurki ainult siis, kui mõni silt on nähtav.
+        Dim needLabels = (flangeLabels.Length > 0 OrElse bendLabels.Length > 0) AndAlso
+            (allLabels OrElse shownFlanges.Count > 0 OrElse shownBends.Count > 0 OrElse lockedFlanges.Count > 0 OrElse lockedBends.Count > 0)
+        Dim projected = If(needLabels, BendGeometry.ProjectAround(shownQuads, viewCentre, viewYaw, viewPitch), New List(Of ViewQuad))
         If sectionCut IsNot Nothing Then
             Using cutPen As New Pen(Color.Crimson, 2.0F)
                 For Each segment In sectionCut.Segments
@@ -370,6 +405,7 @@ Friend Class Bend3DCanvas
         Focus()
         If e.Button = MouseButtons.Left Then
             dragActive = True
+            dragMoved = False
             dragOrigin = e.Location
             pressOrigin = e.Location
             Capture = True
@@ -379,6 +415,8 @@ Friend Class Bend3DCanvas
     Protected Overrides Sub OnMouseMove(e As MouseEventArgs)
         MyBase.OnMouseMove(e)
         If Not dragActive Then Return
+        If e.Location = dragOrigin Then Return
+        dragMoved = True
         viewYaw += (e.X - dragOrigin.X) * 0.5
         viewPitch = Math.Max(-89, Math.Min(89, viewPitch + (e.Y - dragOrigin.Y) * 0.5))
         dragOrigin = e.Location
@@ -390,6 +428,11 @@ Friend Class Bend3DCanvas
         Dim wasClick = dragActive AndAlso e.Button = MouseButtons.Left AndAlso Math.Abs(e.X - pressOrigin.X) <= 3 AndAlso Math.Abs(e.Y - pressOrigin.Y) <= 3
         dragActive = False
         Capture = False
+        ' Pärast pööramist joonistatakse uuesti silutult.
+        If dragMoved Then
+            dragMoved = False
+            Invalidate()
+        End If
         If wasClick AndAlso measureBox.Checked AndAlso shownQuads IsNot Nothing Then
             Dim scale = ViewFit()
             If scale > 0 Then MeasureClick((e.X - ClientSize.Width / 2.0) / scale, (ClientSize.Height / 2.0 - e.Y) / scale)

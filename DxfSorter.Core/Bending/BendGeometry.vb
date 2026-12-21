@@ -26,6 +26,8 @@
         Public FlangeIndex As Integer = -1
         ' Millised küljed joonistatakse servajoonena (bitt i = nurgast i järgmisse); 15 = kõik. STEP-i pinna ribadel ainult pinna tegelik serv.
         Public EdgeMask As Integer = 15
+        ' 1.13.66: tipunormaalid kumeral pinnal (STEP-i silinder, koonus) sujuvaks varjutuseks; Nothing = tasane tahk (Normal).
+        Public CornerNormals As Vec3()
     End Class
 
     ' Ekraanile projitseeritud nelinurk (ortograafiline): X paremale, Y üles, Depth = kaugus vaatajast (väiksem = kaugemal), Shade 0…1.

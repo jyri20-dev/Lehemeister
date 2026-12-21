@@ -20,7 +20,8 @@ Namespace StepImport
         ''' <summary>Sama võrk 3D-vaate teljestikus (Y üles), nagu painutatud detaili eelvaade.</summary>
         Public Function ViewQuads() As List(Of MeshQuad)
             Dim turn = Function(v As Vec3) New Vec3(v.X, v.Z, -v.Y)
-            Return Quads.Select(Function(q) New MeshQuad With {.Corners = q.Corners.Select(turn).ToArray(), .Normal = turn(q.Normal), .EdgeMask = q.EdgeMask}).ToList()
+            Return Quads.Select(Function(q) New MeshQuad With {.Corners = q.Corners.Select(turn).ToArray(), .Normal = turn(q.Normal), .EdgeMask = q.EdgeMask,
+                                                              .CornerNormals = If(q.CornerNormals Is Nothing, Nothing, q.CornerNormals.Select(turn).ToArray())}).ToList()
         End Function
 
         ''' <summary>Kolmnurkvõrk (veebi 3D-vaade, STL).</summary>
@@ -109,6 +110,7 @@ Namespace StepImport
                 If view.Quads.Count <= MaxQuads Then Exit For
                 tolerance *= 4
             Next
+            HideTangentEdges(view.Quads, diagonal)
             ' Gabariit võrgust (kaared ulatuvad serva otspunktidest kaugemale).
             If view.Quads.Count > 0 Then
                 Dim xs = view.Quads.SelectMany(Function(q) q.Corners).ToList()
@@ -138,7 +140,8 @@ Namespace StepImport
         End Function
 
         ' Suletud hulknurgad (a, b) → trapetsid piki a-telge. Sisemus paaris-paaritu reegliga, seega avad ei vaja eraldi käsitlust.
-        Private Function Slice(loops As List(Of List(Of (A As Double, B As Double))), extraCuts As IEnumerable(Of Double), eps As Double, seams As List(Of Double)) As List(Of Trapezoid)
+        Private Function Slice(loops As List(Of List(Of (A As Double, B As Double))), extraCuts As IEnumerable(Of Double), eps As Double, seams As List(Of Double),
+                               Optional joinStrips As Boolean = False) As List(Of Trapezoid)
             Dim result As New List(Of Trapezoid)
             Dim raw As New List(Of Double)
             For Each lp In loops
@@ -195,7 +198,132 @@ Namespace StepImport
                     result.Add(New Trapezoid With {.A0 = cuts(k), .A1 = cuts(k + 1), .Lo0 = lo.B0, .Lo1 = lo.B1, .Hi0 = hi.B0, .Hi1 = hi.B1, .Mask = mask})
                 Next
             Next
-            Return result
+            Return If(joinStrips, MergeStrips(result, eps), result)
+        End Function
+
+        ' 1.13.66: tasapinna kõrvuti ribad, mille alumine ja ülemine serv jätkuvad sirgelt (ava ei ole vahel), üheks trapetsiks.
+        ' Avade tõttu lõigati varem kogu pind iga ava punkti kohalt läbi: tuhanded peenikesed ribad, aeglane pööramine.
+        Private Function MergeStrips(shapes As List(Of Trapezoid), eps As Double) As List(Of Trapezoid)
+            Dim merged As New List(Of Trapezoid)
+            Dim tol = Math.Max(eps * 100, 0.0001)
+            Dim previous As New List(Of Integer)
+            Dim current As New List(Of Integer)
+            Dim slabStart = Double.NaN
+            For Each shape In shapes
+                If Double.IsNaN(slabStart) OrElse Math.Abs(shape.A0 - slabStart) > eps Then
+                    previous = current
+                    current = New List(Of Integer)
+                    slabStart = shape.A0
+                End If
+                Dim joined = -1
+                If (shape.Mask And 8) = 0 Then
+                    For Each index In previous
+                        Dim open = merged(index)
+                        If (open.Mask And 2) <> 0 OrElse Math.Abs(open.A1 - shape.A0) > eps Then Continue For
+                        If Math.Abs(open.Lo1 - shape.Lo0) > tol OrElse Math.Abs(open.Hi1 - shape.Hi0) > tol Then Continue For
+                        Dim span = open.A1 - open.A0
+                        If span <= 0 Then Continue For
+                        Dim lo = open.Lo0 + (open.Lo1 - open.Lo0) * (shape.A1 - open.A0) / span
+                        Dim hi = open.Hi0 + (open.Hi1 - open.Hi0) * (shape.A1 - open.A0) / span
+                        If Math.Abs(lo - shape.Lo1) > tol OrElse Math.Abs(hi - shape.Hi1) > tol Then Continue For
+                        open.A1 = shape.A1 : open.Lo1 = shape.Lo1 : open.Hi1 = shape.Hi1
+                        open.Mask = (open.Mask And Not 2) Or (shape.Mask And 2)
+                        merged(index) = open
+                        joined = index
+                        previous.Remove(index)
+                        Exit For
+                    Next
+                End If
+                If joined < 0 Then
+                    merged.Add(shape)
+                    joined = merged.Count - 1
+                End If
+                current.Add(joined)
+            Next
+            Return merged
+        End Function
+
+        ' 1.13.66: puutujaservad (tasapind läheb sujuvalt painde silindriks, silindri jätkukoht) ei ole nähtavad servad: joon jääb ära.
+        ' Serv loetakse sujuvaks, kui teise pinna serv on samal sirgel ja pindade normaalid erinevad alla 25°.
+        Private Sub HideTangentEdges(quads As List(Of MeshQuad), diagonal As Double)
+            Dim cell = Math.Max(1.0, diagonal / 150)
+            Dim tol = Math.Max(0.02, diagonal / 20000)
+            Dim cosLimit = Math.Cos(25 * Math.PI / 180)
+            Dim grid As New Dictionary(Of (Long, Long, Long), List(Of Integer))
+            Dim keyOf = Function(p As Vec3) (CLng(Math.Floor(p.X / cell)), CLng(Math.Floor(p.Y / cell)), CLng(Math.Floor(p.Z / cell)))
+            For qi = 0 To quads.Count - 1
+                Dim q = quads(qi)
+                For side = 0 To 3
+                    If (q.EdgeMask And (1 << side)) = 0 Then Continue For
+                    Dim a = q.Corners(side), b = q.Corners((side + 1) Mod 4)
+                    Dim length = Distance(a, b)
+                    If length < 0.000000001 Then Continue For
+                    Dim steps = Math.Max(1, CInt(Math.Ceiling(length / (cell * 0.5))))
+                    Dim seen As New HashSet(Of (Long, Long, Long))
+                    For i = 0 To steps
+                        Dim t = i / steps
+                        Dim key = keyOf(New Vec3(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Z + (b.Z - a.Z) * t))
+                        If Not seen.Add(key) Then Continue For
+                        Dim bucket As List(Of Integer) = Nothing
+                        If Not grid.TryGetValue(key, bucket) Then
+                            bucket = New List(Of Integer)
+                            grid(key) = bucket
+                        End If
+                        bucket.Add(qi * 4 + side)
+                    Next
+                Next
+            Next
+            Dim smooth As New List(Of Integer)
+            For qi = 0 To quads.Count - 1
+                Dim q = quads(qi)
+                For side = 0 To 3
+                    If (q.EdgeMask And (1 << side)) = 0 Then Continue For
+                    Dim a = q.Corners(side), b = q.Corners((side + 1) Mod 4)
+                    Dim length = Distance(a, b)
+                    If length < 0.000000001 Then Continue For
+                    Dim dx = (b.X - a.X) / length, dy = (b.Y - a.Y) / length, dz = (b.Z - a.Z) / length
+                    Dim mid As New Vec3((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2)
+                    Dim centre = keyOf(mid)
+                    Dim found = False
+                    For ox = -1L To 1L
+                        For oy = -1L To 1L
+                            For oz = -1L To 1L
+                                Dim bucket As List(Of Integer) = Nothing
+                                If Not grid.TryGetValue((centre.Item1 + ox, centre.Item2 + oy, centre.Item3 + oz), bucket) Then Continue For
+                                For Each code In bucket
+                                    Dim other = code \ 4
+                                    If other = qi Then Continue For
+                                    Dim o = quads(other)
+                                    Dim normalDot = q.Normal.X * o.Normal.X + q.Normal.Y * o.Normal.Y + q.Normal.Z * o.Normal.Z
+                                    If normalDot < cosLimit Then Continue For
+                                    Dim oa = o.Corners(code Mod 4), ob = o.Corners((code Mod 4 + 1) Mod 4)
+                                    Dim otherLength = Distance(oa, ob)
+                                    If otherLength < 0.000000001 Then Continue For
+                                    Dim ex = (ob.X - oa.X) / otherLength, ey = (ob.Y - oa.Y) / otherLength, ez = (ob.Z - oa.Z) / otherLength
+                                    If Math.Abs(dx * ex + dy * ey + dz * ez) < 0.995 Then Continue For
+                                    Dim along = (mid.X - oa.X) * ex + (mid.Y - oa.Y) * ey + (mid.Z - oa.Z) * ez
+                                    If along < -tol OrElse along > otherLength + tol Then Continue For
+                                    Dim px = oa.X + ex * along - mid.X, py = oa.Y + ey * along - mid.Y, pz = oa.Z + ez * along - mid.Z
+                                    If px * px + py * py + pz * pz > tol * tol Then Continue For
+                                    found = True
+                                    Exit For
+                                Next
+                                If found Then Exit For
+                            Next
+                            If found Then Exit For
+                        Next
+                        If found Then Exit For
+                    Next
+                    If found Then smooth.Add(qi * 4 + side)
+                Next
+            Next
+            For Each code In smooth
+                quads(code \ 4).EdgeMask = quads(code \ 4).EdgeMask And Not (1 << (code Mod 4))
+            Next
+        End Sub
+
+        Private Function Distance(a As Vec3, b As Vec3) As Double
+            Return Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y) + (b.Z - a.Z) * (b.Z - a.Z))
         End Function
 
         Private Function ToVec(p As V3) As Vec3
@@ -203,7 +331,8 @@ Namespace StepImport
         End Function
 
         ' Trapets pinnal: nurgad järjestatakse nii, et ringkäik oleks vastupäeva ümber välisnormaali.
-        Private Sub AddQuad(quads As List(Of MeshQuad), shape As Trapezoid, at As Func(Of Double, Double, V3), normal As V3)
+        Private Sub AddQuad(quads As List(Of MeshQuad), shape As Trapezoid, at As Func(Of Double, Double, V3), normal As V3,
+                            Optional normalAt As Func(Of Double, V3) = Nothing)
             Dim c0 = at(shape.A0, shape.Lo0), c1 = at(shape.A1, shape.Lo1), c2 = at(shape.A1, shape.Hi1), c3 = at(shape.A0, shape.Hi0)
             ' Newelli normaal (töötab ka kolmnurgaks kokku langenud trapetsil).
             Dim pts = {c0, c1, c2, c3}
@@ -217,11 +346,19 @@ Namespace StepImport
             Dim n = normal
             If n.Length < 0.5 Then n = geometric.Unit()
             Dim mask = shape.Mask
+            ' Kumera pinna tipunormaalid (nurk a0 nurkadel c0, c3 ja a1 nurkadel c1, c2) sujuvaks varjutuseks.
+            Dim corner As V3() = Nothing
+            If normalAt IsNot Nothing Then
+                Dim n0 = normalAt(shape.A0), n1 = normalAt(shape.A1)
+                corner = {n0, n1, n1, n0}
+            End If
             If geometric.Dot(n) < 0 Then
                 pts = {c3, c2, c1, c0}
+                If corner IsNot Nothing Then corner = {corner(3), corner(2), corner(1), corner(0)}
                 mask = (mask And 10) Or If((shape.Mask And 1) <> 0, 4, 0) Or If((shape.Mask And 4) <> 0, 1, 0)
             End If
-            quads.Add(New MeshQuad With {.Corners = pts.Select(AddressOf ToVec).ToArray(), .Normal = ToVec(n), .EdgeMask = mask})
+            quads.Add(New MeshQuad With {.Corners = pts.Select(AddressOf ToVec).ToArray(), .Normal = ToVec(n), .EdgeMask = mask,
+                                         .CornerNormals = If(corner Is Nothing, Nothing, corner.Select(AddressOf ToVec).ToArray())})
         End Sub
 
         ' Kontuuri punktid ruumis (korduvad liitekohad välja).
@@ -248,7 +385,7 @@ Namespace StepImport
             Next
             Dim normal = face.PlaneNormal
             Dim at = Function(a As Double, b As Double) origin + xAxis * a + yAxis * b
-            For Each shape In Slice(loops, Nothing, 0.000001, Nothing)
+            For Each shape In Slice(loops, Nothing, 0.000001, Nothing, True)
                 AddQuad(quads, shape, at, normal)
             Next
         End Sub
@@ -343,12 +480,13 @@ Namespace StepImport
                          Dim r = face.Radius + b * slope
                          Return origin + xAxis * (r * Math.Cos(a)) + yAxis * (r * Math.Sin(a)) + zAxis * b
                      End Function
+            Dim normalAt = Function(angle As Double) As V3
+                               Dim radial = xAxis * Math.Cos(angle) + yAxis * Math.Sin(angle)
+                               If face.Kind = SurfaceKind.Cone Then radial = (radial * Math.Cos(face.SemiAngle) - zAxis * Math.Sin(face.SemiAngle)).Unit()
+                               Return If(face.SameSense, radial, radial * -1)
+                           End Function
             For Each shape In Slice(loops, extra, 0.000000001, seams)
-                Dim mid = (shape.A0 + shape.A1) / 2
-                Dim n = xAxis * Math.Cos(mid) + yAxis * Math.Sin(mid)
-                If face.Kind = SurfaceKind.Cone Then n = (n * Math.Cos(face.SemiAngle) - zAxis * Math.Sin(face.SemiAngle)).Unit()
-                If Not face.SameSense Then n = n * -1
-                AddQuad(quads, shape, at, n)
+                AddQuad(quads, shape, at, normalAt((shape.A0 + shape.A1) / 2), normalAt)
             Next
         End Sub
 
@@ -420,7 +558,7 @@ Namespace StepImport
             Dim yAxis = normal.Cross(xAxis)
             Dim loops = spatial.Select(Function(l) l.Select(Function(p) (A:=(p - centre).Dot(xAxis), B:=(p - centre).Dot(yAxis))).ToList()).ToList()
             Dim at = Function(a As Double, b As Double) centre + xAxis * a + yAxis * b
-            For Each shape In Slice(loops, Nothing, 0.000001, Nothing)
+            For Each shape In Slice(loops, Nothing, 0.000001, Nothing, True)
                 AddQuad(quads, shape, at, normal)
             Next
         End Sub

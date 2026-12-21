@@ -361,6 +361,8 @@ Partial Friend Class BendCheckForm
         viewButtons.Controls.Add(view3dButton) : viewButtons.Controls.Add(viewSideButton)
         viewButtons.Controls.Add(viewSimButton)
         viewButtons.Controls.Add(labelsBox)
+        ' 1.13.66 (kasutaja 21.12.2026): 3D "Mõõda" ja "Lõige" nupureal "Mõõdud peal" kõrval, mitte detaili peal.
+        canvas3D.DockTools(viewButtons)
         viewButtons.Controls.Add(trayOriginal)
         simPanel.Controls.Add(simPrevButton) : simPanel.Controls.Add(simPlayButton) : simPanel.Controls.Add(simNextButton)
         simScenePicker.Items.AddRange(New Object() {"3D tööala", "3D pink", "Ristlõige"})
@@ -794,6 +796,7 @@ Partial Friend Class BendCheckForm
         For Each tool In New Control() {viewSideButton, fitButton, labelsBox}
             tool.Visible = Not compact AndAlso currentView = "3d"
         Next
+        canvas3D.ToolsAllowed = currentView = "3d"
         For Each action In New Control() {markingsBox, summaryTools}
             action.Visible = Not compact
         Next

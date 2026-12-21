@@ -92,11 +92,44 @@ Friend NotInheritable Class DropZone
         Invalidate()
     End Sub
 
+    ' 1.13.53 (kasutaja 21.12.2026: "see aken visuaalselt ilusamaks"): ümarad nurgad, kerge taust, kursori all sinakas.
+    ' Mitmerealise teksti esimene rida on rõhutatud (pealkiri), ülejäänud read hallimad (failitüübid).
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
-        MyBase.OnPaint(e)
-        Using pen As New Pen(If(hot, Color.FromArgb(0, 98, 120), Color.FromArgb(150, 170, 190)), If(hot, 3.0F, 2.0F))
+        Dim g = e.Graphics
+        g.Clear(BackColor)
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias
+        Dim dark = AppTheme.Dark
+        Dim fill = If(hot, If(dark, Color.FromArgb(0, 64, 80), Color.FromArgb(226, 242, 246)), If(dark, Color.FromArgb(36, 45, 57), Color.FromArgb(245, 249, 252)))
+        Dim edge = If(hot, If(dark, Color.FromArgb(0, 142, 170), Color.FromArgb(0, 98, 120)), If(dark, Color.FromArgb(90, 108, 128), Color.FromArgb(160, 178, 196)))
+        Using path = RoundedRectangle(New RectangleF(1.5F, 1.5F, Width - 4, Height - 4), 8), brush As New SolidBrush(fill), pen As New Pen(edge, If(hot, 2.5F, 1.5F))
             pen.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash
-            e.Graphics.DrawRectangle(pen, 1, 1, Width - 3, Height - 3)
+            g.FillPath(brush, path)
+            g.DrawPath(pen, path)
+        End Using
+        Dim lines = Text.Replace(vbCr, "").Split(ChrW(10))
+        Dim title = lines(0)
+        Dim rest = String.Join(Environment.NewLine, lines.Skip(1))
+        Dim titleColor = If(hot, If(dark, Color.FromArgb(130, 210, 230), Color.FromArgb(0, 98, 120)), If(dark, Color.FromArgb(228, 236, 244), Color.FromArgb(19, 38, 57)))
+        Dim restColor = If(dark, Color.FromArgb(156, 172, 190), Color.FromArgb(70, 91, 111))
+        Dim area As New Rectangle(Padding.Left, Padding.Top, Math.Max(1, Width - Padding.Horizontal), Math.Max(1, Height - Padding.Vertical))
+        Dim flags = TextFormatFlags.HorizontalCenter Or TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix
+        Using strong As New Font(Font, If(rest = "", FontStyle.Regular, FontStyle.Bold))
+            Dim titleSize = TextRenderer.MeasureText(g, title, strong, New Size(area.Width, 0), flags)
+            Dim restSize = If(rest = "", Size.Empty, TextRenderer.MeasureText(g, rest, Font, New Size(area.Width, 0), flags))
+            Dim top = area.Top + Math.Max(0, (area.Height - titleSize.Height - restSize.Height) \ 2)
+            TextRenderer.DrawText(g, title, strong, New Rectangle(area.Left, top, area.Width, titleSize.Height), titleColor, flags)
+            If rest <> "" Then TextRenderer.DrawText(g, rest, Font, New Rectangle(area.Left, top + titleSize.Height + 2, area.Width, restSize.Height), restColor, flags)
         End Using
     End Sub
+
+    Private Shared Function RoundedRectangle(bounds As RectangleF, radius As Single) As System.Drawing.Drawing2D.GraphicsPath
+        Dim path As New System.Drawing.Drawing2D.GraphicsPath()
+        Dim d = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height))
+        path.AddArc(bounds.Left, bounds.Top, d, d, 180, 90)
+        path.AddArc(bounds.Right - d, bounds.Top, d, d, 270, 90)
+        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90)
+        path.AddArc(bounds.Left, bounds.Bottom - d, d, d, 90, 90)
+        path.CloseFigure()
+        Return path
+    End Function
 End Class

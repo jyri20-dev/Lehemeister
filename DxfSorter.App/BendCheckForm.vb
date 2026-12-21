@@ -179,7 +179,8 @@ Partial Friend Class BendCheckForm
         ' 1.13.40 (kasutaja 21.12.2026): nupp "Ava joonis…" ära – lohistamisala avab klõpsuga sama akna. Lohistamisala, Joonista ja Puhasta
         ' on ühel real (vasak paneel madalam, mahub väiksemale ekraanile). Kui lohistamisalale jääb alla 150 px, läheb see eraldi reale.
         Dim inputRow As New TableLayoutPanel With {.ColumnCount = 3, .RowCount = 1, .Margin = New Padding(0, 2, 0, 6)}
-        dropArea = New DropZone("Lohista joonis siia või klõpsa (STEP, DXF, DWG, PDF)", Sub() OpenDrawing()) With {.AutoSize = False, .Dock = DockStyle.Fill, .Margin = New Padding(0, 0, 6, 6)}
+        ' 1.13.53: kaherealine tekst (pealkiri + failitüübid), Puhasta punase tekstiga (Tag "danger").
+        dropArea = New DropZone("Lohista joonis siia" & Environment.NewLine & "või klõpsa · STEP, DXF, DWG, PDF", Sub() OpenDrawing()) With {.AutoSize = False, .Dock = DockStyle.Fill, .Margin = New Padding(0, 0, 6, 6)}
         Dim inputButtons = New Button() {sketchButton, clearDetailButton}
         inputRow.Controls.Add(dropArea)
         For Each inputButton In inputButtons
@@ -1810,7 +1811,9 @@ Partial Friend Class BendCheckForm
         ShowView("3d", view3dButton)
         canvas3D.SetView(-35, 25)
         dirty = False
+        flatStrips = profile.StripWidths
         RecalculateNow()
+        ChooseBestPress(fileName)
     End Sub
 
     Private Shared Function OuterLengthsFromFlat(strips As Double(), setup As BendSetup) As Double()
@@ -1889,6 +1892,7 @@ Partial Friend Class BendCheckForm
         Dim materialNote = AutoSelectMaterial(fileName, Math.Round(profile.Thickness, 2))
         If materialNote <> "" Then stepLabel.Text &= Environment.NewLine & materialNote
         AutoSelectToolsForRadius(profile.InnerRadii, fileName)
+        ChooseBestPress(fileName)
     End Sub
 
     ' Mitu erinevat profiili joonisel: kasutaja valib.
@@ -2269,6 +2273,7 @@ Partial Friend Class BendCheckForm
             If materialNote <> "" Then stepLabel.Text &= Environment.NewLine & materialNote
             ' Valtsitud osad painutatakse sammudena; tööriista raadius tuleb tavalistest painetest.
             AutoSelectToolsForRadius(model.Bends.Where(Function(b) Not b.IsRolled AndAlso Not ClosedHem.IsHem(b.Angle)).Select(Function(b) b.InnerRadius), fileName)
+            ChooseBestPress(fileName)
         Catch ex As SheetMetalException
             If replaced Then CloseStep()
             ' Koost, toru või muu keha: lahti laotada ei saa, aga mudel on 3D-vaates näha koos põhjusega.

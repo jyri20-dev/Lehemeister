@@ -2,7 +2,7 @@ Imports System.IO
 Imports System.Windows.Forms
 
 Partial Friend Class BendCheckForm
-    Private ReadOnly clearDetailButton As New Button With {.Text = "Puhasta", .AutoSize = True, .AccessibleName = "Puhasta praegune detail"}
+    Private ReadOnly clearDetailButton As New Button With {.Text = "Puhasta", .AutoSize = True, .AccessibleName = "Puhasta praegune detail", .Tag = "danger"}
     Private lastExportFolder As String = ""
 
     Friend ReadOnly Property HasUnsavedDetail As Boolean

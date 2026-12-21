@@ -1175,3 +1175,12 @@ Lehemeister · Uuendamine;Lehemeister · Updating;Lehemeister · Обновле�
 Lehemeister · Abi;Lehemeister · Help;Lehemeister · Справка;
 , kogus;, quantity;, количество;osa
 ⚙ Seaded;⚙ Settings;⚙ Настройки;
+# 1.13.53: lohistamisala ja parim pink avamisel.
+Lohista joonis siia;Drop a drawing here;Перетащите чертёж сюда;
+või klõpsa · STEP, DXF, DWG, PDF;or click · STEP, DXF, DWG, PDF;или щёлкните · STEP, DXF, DWG, PDF;
+Parim variant:;Best option:;Лучший вариант:;algus
+Pink vahetati:;Press changed:;Пресс изменён:;algus
+Kummalgi pingil ei leitud sobivat paari: pink ja tööriistad jäid samaks, põhjus on all.;No suitable pair was found on either press: press and tools unchanged, the reason is below.;Ни на одном прессе не найдено подходящей пары: пресс и инструмент не изменены, причина ниже.;
+pink ja simulatsioon läbitud;press and simulation passed;пресс и симуляция пройдены;osa
+piirid sobivad, osa kontrolle vajab kinnitamist;limits fit, some checks need confirmation;пределы подходят, часть проверок требует подтверждения;osa
+ei saa –;not possible –;нельзя –;osa

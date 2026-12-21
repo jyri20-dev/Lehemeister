@@ -348,6 +348,11 @@ Friend Module AppTheme
         button.FlatAppearance.MouseOverBackColor = If(active, AccentHover, If(navigation, NavyHover, Input))
         button.BackColor = If(active, Accent, If(navigation, Navy, Surface))
         button.ForeColor = If(active, Color.White, If(navigation, HeaderText, TextColor))
+        ' 1.13.53: kustutav nupp (Tag "danger", nt Painutuse Puhasta) punase tekstiga ja punaka hõljumisega.
+        If CStr(button.Tag) = "danger" AndAlso Not active Then
+            button.ForeColor = ErrorText
+            button.FlatAppearance.MouseOverBackColor = If(Dark, Color.FromArgb(70, 36, 36), Color.FromArgb(253, 236, 236))
+        End If
     End Sub
 
     ' Õhuke eraldusjoon (nt päise all); värv tuleb teemast.

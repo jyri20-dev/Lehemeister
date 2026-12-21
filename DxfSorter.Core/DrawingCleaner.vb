@@ -16,6 +16,8 @@ Public Class CleaningOptions
     Public Property ExcludedLinetypes As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
     ' 1.13.11: kasutamata kihid, plokid, joonetüübid ja stiilid välja (CAD-i PURGE). Geomeetriat ei muuda.
     Public Property Purge As Boolean
+    ' 1.13.33: joonise vormistus kuju järgi (SolidWorksi märkuste plokid, lehe raam kirjanurgaga, avade teljejooned, külgvaade), vt SheetDecor.
+    Public Property RemoveSheetDecor As Boolean = True
 End Class
 
 Public Class CleaningPlan
@@ -125,7 +127,7 @@ Public NotInheritable Class DrawingCleaner
         Dim originals = document.Entities.All.ToList()
         Dim layers = originals.Select(Function(e) e.Layer.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
         Dim linetypes = originals.Select(Function(e) EffectiveLinetype(e)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
-        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Joonetüüp", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", 0}}
+        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Joonetüüp", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", 0}, {SheetDecor.Reason, 0}}
         reasons("Mõõdud") = extraDimensions
         reasons("Kiht") = extraLayers
         reasons("Tekst") = extraTables
@@ -139,6 +141,13 @@ Public NotInheritable Class DrawingCleaner
         Dim wipeouts = 0
         Dim removals As New List(Of EntityObject)
         Dim removalReasons As New Dictionary(Of EntityObject, String)
+        Dim decorNotes As New List(Of String)
+        Dim decor As New HashSet(Of EntityObject)
+        If options.RemoveSheetDecor Then
+            Dim annotated = extraDimensions > 0 OrElse extraTables > 0 OrElse originals.Any(Function(e) TypeOf e Is Text OrElse TypeOf e Is MText OrElse TypeOf e Is Dimension OrElse TypeOf e Is Leader) OrElse
+                (dwg IsNot Nothing AndAlso dwg.Removed.Any(Function(item) item.Value > 0 AndAlso (item.Key = "Tekst" OrElse item.Key = "Mõõdud")))
+            decor = SheetDecor.Find(originals, Function(e) options.ExcludedLayers.Contains(e.Layer.Name) OrElse options.ExcludedLinetypes.Contains(EffectiveLinetype(e)), annotated, decorNotes)
+        End If
         For Each entity In originals
             Dim reason As String = Nothing
             If options.ExcludedLayers.Contains(entity.Layer.Name) Then
@@ -151,6 +160,8 @@ Public NotInheritable Class DrawingCleaner
                 reason = "Mõõdud"
             ElseIf options.RemoveHatches AndAlso TypeOf entity Is Hatch Then
                 reason = "Täited"
+            ElseIf decor.Contains(entity) Then
+                reason = SheetDecor.Reason
             ElseIf TypeOf entity Is Wipeout Then
                 ' Kattemask (WIPEOUT) peidab CAD-is enda all olevaid jooni, lõikegeomeetria see ei ole: eemaldatakse alati nagu OLE-objekt.
                 reason = "Muud"
@@ -197,6 +208,7 @@ Public NotInheritable Class DrawingCleaner
         If kept <> originals.Count - removals.Count Then Throw New InvalidDataException("Puhastamisel muutus ootamatult teiste objektide arv.")
         Dim notes As New List(Of String)
         If dwg IsNot Nothing Then notes.AddRange(dwg.Warnings)
+        notes.AddRange(decorNotes)
         If linkedKept > 0 Then notes.Add("Viitejoonega seotud tekste jäeti alles " & linkedKept.ToString(CultureInfo.InvariantCulture) & ", sest viitejoon säilitatakse.")
         If repairedGroups > 0 Then notes.Add("Objektigruppidest (GROUP) eemaldati " & repairedGroups.ToString(CultureInfo.InvariantCulture) & " viidet kustutatud või korduvatele objektidele; geomeetriat see ei muuda.")
         If extraProxies > 0 Then notes.Add("Eemaldati " & extraProxies.ToString(CultureInfo.InvariantCulture) & " CAD-rakenduse objekti (ACAD_PROXY_ENTITY, nt AutoCAD Mechanicu sümbol). Kontrolli, et see ei olnud lõikegeomeetria.")
@@ -307,7 +319,7 @@ Public NotInheritable Class DrawingCleaner
     ' (AutoCAD loeb), kuid netDxf ei loe sellist faili üldse (4 päris DWG-d 76-st). DWG puhastuskoopia on ACadSharp-iga juba kadudeta
     ' kontrollitud (DescribeStructure), nii et see salvestatakse otse; duplikaate siis ei otsita ja eelvaates neid splaine ei näidata.
     Private Shared Function FromDwgCopy(filename As String, data As Byte(), dwg As DwgCleaningInput, extraDimensions As Integer, extraLayers As Integer, extraTables As Integer, extraOle As Integer, sourceHash As String) As CleaningPlan
-        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", extraLayers}, {"Joonetüüp", 0}, {"Tekst", extraTables}, {"Mõõdud", extraDimensions}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", extraOle}}
+        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", extraLayers}, {"Joonetüüp", 0}, {"Tekst", extraTables}, {"Mõõdud", extraDimensions}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", extraOle}, {SheetDecor.Reason, 0}}
         For Each item In dwg.Removed : reasons(item.Key) += item.Value : Next
         Dim notes As New List(Of String)(dwg.Warnings)
         Dim splines = FitOnlySplines(data).Count

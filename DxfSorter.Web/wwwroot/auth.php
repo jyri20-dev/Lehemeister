@@ -269,7 +269,7 @@ function load_settings(string $dir): array
 }
 
 /** Tavakasutajate eest peidetud tööülesanded (admin valib Halduses; kasutaja soov 15.12.2026). Administraator näeb kõiki. */
-const FEATURES = ['sort', 'laser', 'clean', 'bend'];
+const FEATURES = ['sort', 'laser', 'clean', 'bend', 'calc'];
 
 function hidden_features(array $settings): array
 {

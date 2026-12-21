@@ -26,6 +26,7 @@
             <label class="check"><input type="checkbox" @bind="options.RemoveHatches" /> Täited (viirutus)</label>
             <label class="check"><input type="checkbox" @bind="options.RemoveDuplicates" /> Kattuvad duplikaadid</label>
             <label class="check"><input type="checkbox" @bind="options.RemoveZeroLengthLines" /> Nullpikkusega jooned</label>
+            <label class="check" title="SolidWorksi joonis ilma kihtideta: lehe raam kirjanurgaga, SW_ märkuste plokid, avade teljejooned ja külgvaade. Iga eemaldus on hoiatustes."><input type="checkbox" @bind="options.RemoveSheetDecor" /> Joonise vormistus (raam, kirjanurk, sümbolid, teljed, külgvaade)</label>
             <label class="check"><input type="checkbox" @bind="options.Purge" /> Kasutamata kihid, plokid ja stiilid</label>
             <h2>Väljund</h2>
             <label class="check" title="Nagu käsitsi puhastatud tootmisfailides: ainult sirged, kaared ja ringid; samal sirgel ja kohakuti lõigud liidetud."><input type="checkbox" @bind="laserReady" /> Laserivalmis (kiht WHITE, nullpunkt nurgas, painded kollase katkendjoonena)</label>

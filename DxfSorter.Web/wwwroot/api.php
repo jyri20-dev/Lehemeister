@@ -172,11 +172,33 @@ function backup(string $root, string $relative): void
 
 // ---------------------------------------------------------------- Windowsi programm NAS-is
 
+/** 1.13.33 (kasutaja 21.12.2026): administraatori valitud NAS-i kaust programmifailidele; tühi = andmekausta release/. */
+function release_custom(string $data): string
+{
+    $file = rtrim($data, '/') . '/release-folder.txt';
+    return is_file($file) ? trim((string)@file_get_contents($file)) : '';
+}
+
+/** Kaust, kus programmifailid praegu on. Valitud kaust kehtib ainult siis, kui NAS lubab sinna kirjutada; muidu andmekaust. */
+function release_path(string $data): string
+{
+    $custom = release_custom($data);
+    if ($custom !== '' && @is_dir($custom) && @is_writable($custom)) return $custom;
+    return rtrim($data, '/') . '/release';
+}
+
 function release_dir(string $data): string
 {
-    $dir = rtrim($data, '/') . '/release';
+    $dir = release_path($data);
     ensure_dir($dir);
     return $dir;
+}
+
+function release_folder_state(string $data): array
+{
+    $custom = release_custom($data);
+    $active = release_path($data);
+    return ['ok' => true, 'folder' => $custom, 'active' => $custom !== '' && $active === $custom ? $custom : '', 'usable' => $custom === '' || $active === $custom];
 }
 
 /** Paki failinimi ja kirjefail: 'calc' = kalkulaatori ZIP, muu = Lehemeister.exe. */
@@ -189,7 +211,7 @@ function release_names(string $kind): array
 function release_info(string $data, string $kind = 'app'): ?array
 {
     [$name, $record] = release_names($kind);
-    $dir = rtrim($data, '/') . '/release';
+    $dir = release_path($data);
     $file = $dir . '/' . $name;
     if (!is_file($file) || !is_file($dir . '/' . $record)) return null;
     $text = @file_get_contents($dir . '/' . $record);
@@ -420,6 +442,54 @@ switch ($action) {
         $dir = release_dir($data);
         foreach ([$packName, 'eelmine-' . $packName, $recordName] as $name) @unlink($dir . '/' . $name);
         reply(200, ['ok' => true]);
+
+    // 1.13.33: programmifailide kaust NAS-i jagatud kaustas Lehemeister (paketi PHP näeb ainult seda: conf/resource open_basedir).
+    case 'release_folder':
+        require_admin(auth_dir($data));
+        reply(200, release_folder_state($data));
+
+    case 'release_folder_set':
+        require_post_header();
+        require_admin(auth_dir($data));
+        $body = json_decode((string)file_get_contents('php://input'), true);
+        $folder = rtrim(str_replace('\\', '/', trim((string)(is_array($body) ? ($body['folder'] ?? '') : ''))), '/');
+        if ($folder !== '') {
+            if (strlen($folder) > 200 || !preg_match('#^/volume\d+/Lehemeister(/[^/\x00-\x1f:*?"<>|]+)*$#', $folder) || preg_match('#/\.\.?(/|$)#', $folder)) {
+                fail(400, 'Kaust peab olema NAS-i jagatud kaustas Lehemeister, nt /volume1/Lehemeister/Programm.');
+            }
+            if (!@is_dir($folder)) @mkdir($folder, 0775, true);
+            $probe = $folder . '/.lehemeister-proov';
+            if (!@is_dir($folder) || @file_put_contents($probe, 'x') === false) {
+                fail(400, 'NAS ei luba Lehemeistril sellesse kausta kirjutada. Kontrolli, et jagatud kaust Lehemeister on olemas ja et DSM-is (Juhtpaneel → Jagatud kaust → Lehemeister → Muuda → Õigused → Süsteemi sisekasutaja) on kasutajal "lehemeister" lugemis- ja kirjutusõigus. Kaust jäi muutmata.');
+            }
+            @unlink($probe);
+        }
+        @set_time_limit(0);
+        $lock = fopen($data . '/.lock', 'c');
+        flock($lock, LOCK_EX);
+        $old = release_path($data);
+        $new = $folder === '' ? rtrim($data, '/') . '/release' : $folder;
+        ensure_dir($new);
+        if ($old !== $new) {
+            // Enne kopeeritakse kõik failid uude kausta ja kontrollitakse suurust; vanad kustutatakse alles pärast seadistuse salvestamist.
+            $names = [RELEASE_EXE, 'eelmine-' . RELEASE_EXE, 'release.json', CALC_ZIP, 'calculator.json'];
+            $moved = [];
+            foreach ($names as $name) {
+                if (!is_file($old . '/' . $name)) continue;
+                if (!@copy($old . '/' . $name, $new . '/' . $name) || filesize($new . '/' . $name) !== filesize($old . '/' . $name)) {
+                    foreach ($moved as $done) @unlink($new . '/' . $done);
+                    @unlink($new . '/' . $name);
+                    fail(500, 'Programmifaile ei saanud uude kausta kopeerida (kas kettal on ruumi?). Kaust jäi muutmata.');
+                }
+                @chmod($new . '/' . $name, 0664);
+                $moved[] = $name;
+            }
+        }
+        $setting = rtrim($data, '/') . '/release-folder.txt';
+        if ($folder === '') @unlink($setting);
+        elseif (file_put_contents($setting, $folder, LOCK_EX) === false) fail(500, 'Kausta seadistust ei saanud salvestada.');
+        if ($old !== $new) foreach ($moved as $name) @unlink($old . '/' . $name);
+        reply(200, release_folder_state($data));
 
     case 'list':
         // store: failihoidla tunnus (1.13.32), vt store_id.

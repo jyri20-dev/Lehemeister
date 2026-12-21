@@ -33,7 +33,7 @@ Friend Module LegacyDxfCleaner
         Dim lines = text.Split(ChrW(10))
         Dim records = ReadEntities(lines)
         If records Is Nothing Then Throw New InvalidDataException("Vanas DXF-is ei leitud ENTITIES-sektsiooni.")
-        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Joonetüüp", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", 0}}
+        Dim reasons As New Dictionary(Of String, Integer) From {{"Kiht", 0}, {"Joonetüüp", 0}, {"Tekst", 0}, {"Mõõdud", 0}, {"Täited", 0}, {"Duplikaadid", 0}, {"Nullpikkus", 0}, {"Muud", 0}, {"Vormistus", 0}}
         Dim layerTypes = LayerLinetypes(lines)
         Dim linetypes = records.Select(Function(r) LinetypeOf(r, layerTypes)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(n) n, StringComparer.OrdinalIgnoreCase).ToList()
         Dim layers = records.Select(Function(r) LayerOf(r)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(n) n, StringComparer.OrdinalIgnoreCase).ToList()

@@ -76,6 +76,7 @@ Module CleaningRegression
             CheckHatchIslands(temp)
             CheckBom(temp)
             CheckWipeout(temp)
+            CheckSheetDecor(temp)
             CheckTableAndOle(temp)
             CheckLeaderText(temp)
             LegacyDxf(temp)
@@ -306,5 +307,54 @@ Module CleaningRegression
         If read Is Nothing OrElse read.Entities.Hatches.Single().BoundaryPaths.Count <> 2 Then Throw New Exception("Täite ava ei tohi kaduda.")
         Dim circles = read.Entities.Hatches.Single().BoundaryPaths.SelectMany(Function(p) p.Edges).OfType(Of HatchBoundaryPath.Arc)().Select(Function(a) a.Radius).OrderBy(Function(r) r).ToList()
         If Not circles.SequenceEqual(New Double() {2, 5}) Then Throw New Exception("Täite piiride geomeetria peab säilima.")
+    End Sub
+
+    ' 1.13.33: SolidWorksi joonis, kus kõik on ühel kihil. Vormistus leitakse kuju järgi (SheetDecor) ja on aruandes; valiku saab välja lülitada.
+    ' Paberiformaadi mõõdus ristkülik ilma kirjanurgata jääb alles (võib olla detail), samuti teljejoone tüüpi joon, mis ei läbi ava keset.
+    Private Sub CheckSheetDecor(folder As String)
+        Dim input = Path.Combine(folder, "leht.dxf")
+        Dim document As New DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)
+        Dim box = Sub(x As Double, y As Double, w As Double, h As Double)
+                      document.Entities.Add(New Line(New Vector3(x, y, 0), New Vector3(x + w, y, 0)))
+                      document.Entities.Add(New Line(New Vector3(x + w, y, 0), New Vector3(x + w, y + h, 0)))
+                      document.Entities.Add(New Line(New Vector3(x + w, y + h, 0), New Vector3(x, y + h, 0)))
+                      document.Entities.Add(New Line(New Vector3(x, y + h, 0), New Vector3(x, y, 0)))
+                  End Sub
+        box(0, 0, 297, 210)
+        document.Entities.Add(New Line(New Vector3(187, 0, 0), New Vector3(187, 30, 0)))
+        document.Entities.Add(New Line(New Vector3(187, 30, 0), New Vector3(297, 30, 0)))
+        document.Entities.Add(New Line(New Vector3(187, 15, 0), New Vector3(297, 15, 0)))
+        document.Entities.Add(New Circle(New Vector3(280, 8, 0), 3))
+        box(50, 100, 100, 50)
+        document.Entities.Add(New Circle(New Vector3(100, 125, 0), 5))
+        document.Entities.Add(New Line(New Vector3(100, 115, 0), New Vector3(100, 135, 0)) With {.Linetype = netDxf.Tables.Linetype.Center})
+        document.Entities.Add(New Line(New Vector3(70, 100, 0), New Vector3(70, 150, 0)) With {.Linetype = netDxf.Tables.Linetype.Center})
+        box(200, 100, 6, 50)
+        Dim mark As New netDxf.Blocks.Block("SW_CENTERMARKSYMBOL_0", New EntityObject() {New Line(New Vector3(-2, 0, 0), New Vector3(2, 0, 0))})
+        document.Entities.Add(New Insert(mark, New Vector3(100, 125, 0)))
+        Dim own As New netDxf.Blocks.Block("OmaPlokk", New EntityObject() {New Circle(Vector3.Zero, 2)})
+        document.Entities.Add(New Insert(own, New Vector3(130, 110, 0)))
+        document.Entities.Add(New Text("M 1:1", New Vector3(200, 20, 0), 3))
+        If Not document.Save(input) Then Throw New Exception("Vormistusega testjoonise loomine ebaõnnestus")
+        Dim plan = DrawingCleaner.Analyze(input, New CleaningOptions())
+        If plan.Removed("Vormistus") <> 14 OrElse plan.Removed("Tekst") <> 1 OrElse plan.KeptCount <> 7 Then
+            Throw New Exception("Joonise vormistus: oodati 14 eemaldatut ja 7 allesjäänut, saadi " & plan.Removed("Vormistus").ToString() & " ja " & plan.KeptCount.ToString() & ".")
+        End If
+        For Each word In {"lehe raam", "külgvaade", "teljejooni", "SolidWorksi", "paindejooned"}
+            If Not plan.Warnings.Any(Function(w) w.Contains(word)) Then Throw New Exception("Joonise vormistuse eemaldamine peab olema hoiatustes: " & word)
+        Next
+        Dim off = DrawingCleaner.Analyze(input, New CleaningOptions With {.RemoveSheetDecor = False})
+        If off.Removed("Vormistus") <> 0 OrElse off.KeptCount <> 21 Then Throw New Exception("Väljalülitatud valikuga ei tohi vormistust eemaldada.")
+
+        ' Paljas A4-mõõdus plaat avadega ja tekstiga: raami tunnuseid (kirjanurk) ei ole, midagi ei eemaldata.
+        Dim plateFile = Path.Combine(folder, "plaat.dxf")
+        document = New DxfDocument(netDxf.Header.DxfVersion.AutoCad2000)
+        box(0, 0, 297, 210)
+        document.Entities.Add(New Circle(New Vector3(50, 50, 0), 10))
+        document.Entities.Add(New Text("S355 5 mm", New Vector3(100, 100, 0), 5))
+        If Not document.Save(plateFile) Then Throw New Exception("Plaadi testjoonise loomine ebaõnnestus")
+        Dim plate = DrawingCleaner.Analyze(plateFile, New CleaningOptions())
+        If plate.Removed("Vormistus") <> 0 OrElse plate.KeptCount <> 5 Then Throw New Exception("Paberi mõõdus detaili kontuuri ei tohi raamiks pidada.")
+        If Not plate.Warnings.Any(Function(w) w.Contains("kirjanurka")) Then Throw New Exception("Paberi mõõdus ristküliku allesjätmine peab olema hoiatustes.")
     End Sub
 End Module

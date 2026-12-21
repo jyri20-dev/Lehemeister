@@ -35,6 +35,8 @@ Public Class DrawingCleanerForm
     Private ReadOnly duplicatesOption As New CheckBox With {.Text = "Eemalda täpsed duplikaadid", .Checked = True, .AutoSize = True}
     Friend ReadOnly ExportedFiles As New List(Of String)
     Private ReadOnly zeroOption As New CheckBox With {.Text = "Eemalda nullpikkusega sirged", .AutoSize = True}
+    ' 1.13.33: SolidWorksi joonis ilma kihtideta (kasutaja 21.12.2026), vt DxfSorter.Core/SheetDecor.vb.
+    Private ReadOnly sheetOption As New CheckBox With {.Text = "Eemalda joonise vormistus (raam, kirjanurk, SW sümbolid, teljed, külgvaade)", .Checked = True, .AutoSize = True}
     ' 1.13.25: väljund nagu käsitsi puhastatud tootmisfailides (DxfSorter.LaserReady). Ei muuda analüüsi, ainult salvestatavat faili.
     Private ReadOnly laserReadyOption As New CheckBox With {.Text = "Laserivalmis väljund (kiht WHITE, nullpunkt nurgas, painded kollase katkendjoonena)", .AutoSize = True}
     Private ReadOnly layers As New CheckedListBox With {.Dock = DockStyle.Fill, .CheckOnClick = True}
@@ -101,7 +103,7 @@ Public Class DrawingCleanerForm
         settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 28))
         Dim options As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
         options.Controls.Add(New Label With {.Text = "Eemaldatavad objektid", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold)})
-        options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, purgeOption})
+        options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, sheetOption, purgeOption})
         options.Controls.Add(New Label With {.Text = "Väljund", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold), .Margin = New Padding(3, 10, 3, 0)})
         options.Controls.Add(laserReadyOption)
         settings.Controls.Add(options, 0, 0)
@@ -166,7 +168,7 @@ Public Class DrawingCleanerForm
                                               If dialog.ShowDialog(Me) = DialogResult.OK Then destination.Text = dialog.SelectedPath
                                           End Using
                                       End Sub
-        For Each optionControl In {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, purgeOption}
+        For Each optionControl In {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, sheetOption, purgeOption}
             AddHandler optionControl.CheckedChanged, Sub() InvalidatePlans()
         Next
         AddHandler layers.ItemCheck, Sub() InvalidatePlans()
@@ -269,7 +271,7 @@ Public Class DrawingCleanerForm
     Private Sub SetBusy(value As Boolean)
         busy = value
         Diagnostics.EventInfo("Programmi olek", "DrawingCleanerForm; busy=" & value.ToString() & "; faile=" & files.Count.ToString(), eventKind:="state_changed")
-        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, purgeOption, laserReadyOption, layers, linetypes, searchBox}
+        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, sheetOption, purgeOption, laserReadyOption, layers, linetypes, searchBox}
             control.Enabled = Not value
         Next
         searchButton.Enabled = Not value AndAlso files.Count > 0
@@ -336,7 +338,7 @@ Public Class DrawingCleanerForm
         Return New DxfSorter.CleaningOptions With {
             .RemoveText = textOption.Checked, .RemoveDimensions = dimensionsOption.Checked,
             .RemoveHatches = hatchesOption.Checked, .RemoveDuplicates = duplicatesOption.Checked,
-            .RemoveZeroLengthLines = zeroOption.Checked, .Purge = purgeOption.Checked,
+            .RemoveZeroLengthLines = zeroOption.Checked, .Purge = purgeOption.Checked, .RemoveSheetDecor = sheetOption.Checked,
             .ExcludedLayers = New HashSet(Of String)(layers.CheckedItems.Cast(Of String)(), StringComparer.OrdinalIgnoreCase),
             .ExcludedLinetypes = New HashSet(Of String)(linetypes.CheckedItems.Cast(Of String)(), StringComparer.OrdinalIgnoreCase)
         }

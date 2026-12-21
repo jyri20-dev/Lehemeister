@@ -95,7 +95,6 @@ Partial Friend Class BendCheckForm
     Private ReadOnly openFolderButton As New Button With {.Text = "Ava kaust", .AutoSize = True, .Visible = False}
     Private ReadOnly detailsToggle As New Button With {.Text = "Näita üksikasju ▾", .AutoSize = True}
     Private ReadOnly detailsBody As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .Visible = False}
-    Private ReadOnly suggestButton As New Button With {.Text = "Soovita tööriistad…", .AutoSize = True}
     Private ReadOnly viewProtocolButton As New Button With {.Text = "Protokoll", .AutoSize = True}
     Private ReadOnly protocolPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2, .Visible = False}
     Private ReadOnly protocolGrid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AllowUserToAddRows = False, .AllowUserToDeleteRows = False, .AllowUserToResizeRows = False, .RowHeadersVisible = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill}
@@ -264,7 +263,8 @@ Partial Friend Class BendCheckForm
         Dim widthRow = Row("Painde pikkus (mm):", partWidthBox)
         bendSetupRows.Add(widthRow)
         setupCard.Controls.Add(widthRow)
-        setupCard.Controls.Add(suggestButton)
+        ' 1.13.33 (kasutaja 21.12.2026): «Vali tööriistad…» on siin pingi ja tööriistade all; eraldi «Soovita tööriistad…» nuppu enam ei ole.
+        setupCard.Controls.Add(chooseToolsButton)
 
         Dim bendCard = Card("Painded")
         For Each column In New String()() {New String() {"Nr", "Nr"}, New String() {"Pikkus", "Äär mm"}, New String() {"Nurk", "Nurk"}}
@@ -406,7 +406,7 @@ Partial Friend Class BendCheckForm
         Dim mainActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
         mainActions.Controls.AddRange({checkButton, exportButton, pressButton})
         Dim toolActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
-        toolActions.Controls.AddRange(New Control() {chooseToolsButton, alternativeButton, openFolderButton})
+        toolActions.Controls.AddRange(New Control() {alternativeButton, openFolderButton})
         resultActions.Controls.Add(mainActions)
         resultActions.Controls.Add(toolActions)
         markingsBox.Anchor = AnchorStyles.Right
@@ -555,7 +555,6 @@ Partial Friend Class BendCheckForm
         AddHandler openFolderButton.Click, Sub() OpenExportFolder()
         AddHandler importButton.Click, Sub() OpenDrawing()
         AddHandler flatDrawingButton.Click, Sub() OpenFlatDrawing()
-        AddHandler suggestButton.Click, Sub() ShowSuggestions()
         AddHandler viewProtocolButton.Click, Sub() ShowView("protocol")
         AddHandler protocolCopyButton.Click, Sub()
                                                  If protocolRows.Count > 0 Then Clipboard.SetText(BendProtocol.ToText(protocolRows))
@@ -711,7 +710,6 @@ Partial Friend Class BendCheckForm
         trayOriginal.MinimumSize = New Size(TextRenderer.MeasureText(trayOriginal.Text, trayOriginal.Font).Width + 30 * DeviceDpi \ 96, 0)
         viewFlatButton.Enabled = Not isTray OrElse HasTraySource
         sideBySideBox.Enabled = viewFlatButton.Enabled
-        suggestButton.Enabled = Not isTray AndAlso Not isPdfLayout
         chooseToolsButton.Enabled = Not isPdfLayout
         checkButton.Enabled = Not isPdfLayout
         view3dButton.Enabled = Not isPdfLayout
@@ -769,7 +767,7 @@ Partial Friend Class BendCheckForm
         For Each tool In New Control() {viewSideButton, fitButton, labelsBox}
             tool.Visible = Not compact AndAlso currentView = "3d"
         Next
-        For Each action In New Control() {chooseToolsButton, markingsBox, summaryTools}
+        For Each action In New Control() {markingsBox, summaryTools}
             action.Visible = Not compact
         Next
         sideBySideBox.Visible = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso roomForBoth

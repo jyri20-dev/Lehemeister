@@ -77,6 +77,9 @@ Partial Public Class MainForm
         cleanerButton.Visible = laser OrElse clean
         cleanerButton.Text = If(laser AndAlso Not clean, "Laserile", "Jooniste puhastaja")
         bendButton.Visible = bend
+        ' 1.13.33 (kasutaja 21.12.2026): kalkulaatori nähtavus kasutaja kaupa nagu teistel ülesannetel (võti calc).
+        Dim calc = NasAccount.Visible("calc")
+        calculatorButton.Visible = calc
         cleanerView?.ShowTabs(laser, clean)
         accountButton.Visible = NasAccount.Required
         accountButton.Text = "👤 " & If(NasAccount.UserName = "", "Logi sisse", NasAccount.UserName) & If(NasAccount.Online, "", " (NAS ei vasta)") &
@@ -86,7 +89,7 @@ Partial Public Class MainForm
         Dim showingExtractor = extractorView IsNot Nothing AndAlso extractorView.Visible
         Dim showingCleaner = cleanerView IsNot Nothing AndAlso cleanerView.Visible
         Dim showingBend = bendView IsNot Nothing AndAlso bendView.Visible
-        If (showingExtractor AndAlso Not sort) OrElse (showingCleaner AndAlso Not (laser OrElse clean)) OrElse (showingBend AndAlso Not bend) Then
+        If (showingExtractor AndAlso Not sort) OrElse (showingCleaner AndAlso Not (laser OrElse clean)) OrElse (showingBend AndAlso Not bend) OrElse (calculatorShown AndAlso Not calc) Then
             If sort Then
                 ShowExtractorView()
             ElseIf bend Then

@@ -75,6 +75,8 @@ public static class Auth
     public static readonly (string Key, string Name)[] Features =
     {
         ("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("bend", "Painutus"),
+        // 1.13.33 (kasutaja 21.12.2026): kalkulaator on ainult Windowsi programmis, aga nähtavust juhitakse siit nagu teisi.
+        ("calc", "Kalkulaator"),
     };
 
     /// <summary>Peidetud tööülesanded (auth_state). Kehtib kõigile, ka administraatorile (kasutaja 15.12.2026: linnukese
@@ -440,6 +442,19 @@ public static class Auth
             return null;
         }
     }
+
+    /// <summary>1.13.33: programmifailide kaust NAS-i jagatud kaustas Lehemeister (tühi = paketi andmekaust). usable = false: NAS ei luba sinna kirjutada.</summary>
+    public sealed class ReleaseFolder
+    {
+        public string folder { get; set; } = "";
+        public string active { get; set; } = "";
+        public bool usable { get; set; } = true;
+    }
+
+    public static async Task<ReleaseFolder> ReleaseFolderAsync() => (await GetAsync("release_folder")).Deserialize<ReleaseFolder>() ?? new ReleaseFolder();
+
+    public static async Task<ReleaseFolder> SetReleaseFolderAsync(string folder) =>
+        (await PostAsync("release_folder_set", new { folder = folder ?? "" })).Deserialize<ReleaseFolder>() ?? new ReleaseFolder();
 
     public static async Task DeleteReleaseAsync(bool calculator = false) => await PostAsync(calculator ? "calc_delete" : "release_delete", null);
 

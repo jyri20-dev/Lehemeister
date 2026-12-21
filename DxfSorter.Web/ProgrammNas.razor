@@ -65,6 +65,25 @@ else
         <button class="button" type="button" @onclick="Remove">Eemalda NAS-ist</button>
     </div>
 }
+@* 1.13.33 (kasutaja 21.12.2026): administraator valib NAS-i kausta, kuhu üles laaditud programmifailid lähevad. *@
+@if (!Calculator && folder != null)
+{
+    <h3 style="margin-top:14px">Kaust NAS-is</h3>
+    <p class="muted">Üles laaditud Lehemeister.exe ja kalkulaatori pakk hoitakse selles kaustas ja uuendused võetakse sealt. Tühi lahter = paketi oma andmekaust (nagu seni).
+        Kaust peab olema jagatud kaustas <code>Lehemeister</code>; olemasolevad failid tõstetakse salvestamisel uude kausta.</p>
+    <div class="buttons">
+        <input style="flex:1;min-width:260px" @bind="folderText" placeholder="/volume1/Lehemeister/Programm" disabled="@savingFolder" />
+        <button class="button" type="button" @onclick="SaveFolder" disabled="@savingFolder">@(savingFolder ? "Salvestan…" : "Salvesta kaust")</button>
+    </div>
+    @if (!folder.usable)
+    {
+        <p class="state bad">NAS ei luba praegu kausta @folder.folder kirjutada: failid on paketi andmekaustas, kuni õigus on antud.</p>
+    }
+    @if (folderMessage != "")
+    {
+        <p class="@(folderOk ? "state good" : "state bad")">@folderMessage</p>
+    }
+}
 
 @code {
     [Parameter] public bool Calculator { get; set; }
@@ -77,9 +96,45 @@ else
     private bool loaded, uploading, ok;
     private int percent;
     private string message = "";
+    private Auth.ReleaseFolder folder;
+    private string folderText = "", folderMessage = "";
+    private bool savingFolder, folderOk;
+
+    private async Task SaveFolder()
+    {
+        savingFolder = true;
+        folderMessage = "";
+        try
+        {
+            folder = await Auth.SetReleaseFolderAsync((folderText ?? "").Trim());
+            folderText = folder.folder;
+            folderOk = true;
+            folderMessage = folder.folder == "" ? "Programmifailid on paketi andmekaustas." : "Programmifailid on nüüd kaustas " + folder.folder + ".";
+            release = await Auth.ReleaseAsync(Calculator);
+        }
+        catch (Exception ex)
+        {
+            folderOk = false;
+            folderMessage = ex.Message;
+        }
+        savingFolder = false;
+    }
 
     protected override async Task OnInitializedAsync()
     {
+        if (!Calculator)
+        {
+            try
+            {
+                folder = await Auth.ReleaseFolderAsync();
+                folderText = folder.folder;
+            }
+            catch (Exception)
+            {
+                // Vanem NAS-i pakett ei tunne seda päringut: kausta valikut siis ei näidata.
+                folder = null;
+            }
+        }
         release = await Auth.ReleaseAsync(Calculator);
         loaded = true;
     }

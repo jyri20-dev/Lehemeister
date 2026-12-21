@@ -25,7 +25,7 @@ else
     <p><span class="state warn">NAS-is ei ole programmi</span> <span class="muted">Paigaldus ja uuendused käivad seni uuenduste kaustast.</span></p>
 }
 <label class="drop-zone">
-    <input type="file" id="@InputId" accept="@(Calculator ? ".zip" : ".exe")" disabled="@uploading" />
+    <input type="file" id="@InputId" accept="@(Compact ? ".exe,.zip" : Calculator ? ".zip" : ".exe")" multiple="@Compact" disabled="@uploading" />
     @if (uploading)
     {
         <span>Laen üles… @percent %</span>
@@ -36,7 +36,7 @@ else
     }
     else
     {
-        <span>Lohista siia uus <b>Lehemeister.exe</b> või klõpsa valimiseks</span>
+        <span>Lohista siia uus <b>Lehemeister.exe</b>@(Compact ? " ja kalkulaatori ZIP (korraga)" : "") või klõpsa valimiseks</span>
     }
 </label>
 @if (uploading)
@@ -90,7 +90,7 @@ else
     /// <summary>Haldus → Arvutid: ainult olek ja üleslaadimine, ilma kausta valikuta (see on Seadete all).</summary>
     [Parameter] public bool Compact { get; set; }
 
-    private string InputId => Calculator ? "calculator-file" : "release-file";
+    private string InputId => Compact ? "release-both" : Calculator ? "calculator-file" : "release-file";
     private string Product => Calculator ? "kalkulaator" : "Lehemeister";
 
     private Auth.ReleaseInfo release;
@@ -145,7 +145,7 @@ else
     {
         if (!firstRender) return;
         self = DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("lm.releaseUpload", InputId, self, Calculator);
+        await JS.InvokeVoidAsync("lm.releaseUpload", InputId, self, Compact ? null : (object)Calculator);
     }
 
     [JSInvokable]
@@ -164,6 +164,7 @@ else
         ok = success;
         if (success) release = await Auth.ReleaseAsync(Calculator);
         message = !success ? text
+            : Compact ? "NAS-is nüüd: " + text + ". Kasutajate programmid pakuvad uuendust järgmisel kontrollil; kalkulaator uueneb Kalkulaator-nupu järgmisel avamisel."
             : Calculator ? "Kalkulaator " + text + " on NAS-is. Lehemeistri Kalkulaator-nupp laadib selle järgmisel avamisel."
             : "Lehemeister " + text + " on NAS-is. Kasutajate programmid pakuvad uuendust järgmisel kontrollil (käivitamisel või mõne minuti jooksul).";
         StateHasChanged();

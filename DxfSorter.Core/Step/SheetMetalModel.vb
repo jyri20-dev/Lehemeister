@@ -113,6 +113,9 @@ Namespace StepImport
         Public Property Corners As Bending.BentSolidReport
         ' Baaspinna (lehe ühe poole) tahud.
         Public ReadOnly Property SkinFaces As New HashSet(Of BrepFace)
+        ' 1.13.36: mudeli lõikeservad on ümardatud (servamurre, nt R0,5 "all edges broken"). Lehe pinna tahud lõpevad siis ümarduse
+        ' alguses, selle raadiuse võrra päris servast seespool; lahtilaotus nihutab kontuuri sama palju tagasi välja. 0 = teravad servad.
+        Public Property EdgeBreak As Double
 
         Public ReadOnly Property HasRolledBends As Boolean
             Get
@@ -158,7 +161,7 @@ Namespace StepImport
             Return True
         End Function
 
-        Private Shared Function Flood(seed As BrepFace, smooth As Dictionary(Of BrepEdge, Boolean)) As HashSet(Of BrepFace)
+        Private Shared Function Flood(seed As BrepFace, smooth As Dictionary(Of BrepEdge, Boolean), Optional barrier As HashSet(Of BrepFace) = Nothing) As HashSet(Of BrepFace)
             Dim result As New HashSet(Of BrepFace) From {seed}
             Dim queue As New Queue(Of BrepFace)
             queue.Enqueue(seed)
@@ -172,6 +175,7 @@ Namespace StepImport
                     End If
                     If Not isSmoothEdge Then Continue For
                     For Each other In use.Edge.Faces
+                        If barrier IsNot Nothing AndAlso barrier.Contains(other) Then Continue For
                         If result.Add(other) Then queue.Enqueue(other)
                     Next
                 Next
@@ -241,6 +245,35 @@ Namespace StepImport
                 model.Thickness = t
                 Exit For
             Next
+            ' 1.13.36 (kasutaja 21.12.2026): ümardatud lõikeservadega mudel (servamurre R0,5). Ümardus teeb kõik servad siledaks, nii et
+            ' sileda serva kaudu jõutakse lehe ühelt poolelt teisele ja vastaspinda ei leita. Teine katse: paksus võetakse lähimast
+            ' vastassuunalisest tasapinnast ja väikesed kumerad silindrid (r ≤ paksus/4 – painde välispind on alati suurem) on tõkked.
+            If skinA Is Nothing Then
+                For Each candidate In planes.Take(8)
+                    Dim t As Double
+                    If Opposite(candidate.Face, solid.Faces, t) Is Nothing OrElse candidate.Area < t * t Then Continue For
+                    Dim limit = t / 4
+                    Dim barrier As New HashSet(Of BrepFace)(solid.Faces.Where(Function(f) f.Kind = SurfaceKind.Cylinder AndAlso Not f.IsConcave AndAlso f.Radius <= limit + 0.0001))
+                    If barrier.Count = 0 Then Continue For
+                    Dim a = Flood(candidate.Face, smooth, barrier)
+                    Dim partner = Opposite(candidate.Face, solid.Faces.Where(Function(f) Not a.Contains(f) AndAlso Not barrier.Contains(f)), t)
+                    If partner Is Nothing Then Continue For
+                    Dim b = Flood(partner, smooth, barrier)
+                    If b.Overlaps(a) Then Continue For
+                    If b.Count > a.Count Then
+                        skinA = b : skinB = a
+                    Else
+                        skinA = a : skinB = b
+                    End If
+                    model.Thickness = t
+                    ' Servamurde raadius: lehe pinnaga külgnevate tõkkesilindrite suurim raadius.
+                    Dim skin = skinA
+                    Dim touching = barrier.Where(Function(f) f.AllUses().Any(Function(u) u.Edge.Faces.Any(Function(x) skin.Contains(x)))).ToList()
+                    model.EdgeBreak = If(touching.Count = 0, 0.0, touching.Max(Function(f) f.Radius))
+                    If model.EdgeBreak > 0 Then model.Warnings.Add("Mudeli lõikeservad on ümardatud R" & Fmt(model.EdgeBreak) & " (servamurre): lahtilaotus on arvestatud terava servani. Kontrolli üldmõõte.")
+                    Exit For
+                Next
+            End If
             If skinA Is Nothing Then Throw New SheetMetalException(SheetMetalFailure.NotSheetMetal, "Keha ei ole ühtlase paksusega leht: suurimal tasapinnal puudub paralleelne vastaspind.")
             Dim thickness = model.Thickness
             For Each f In skinA

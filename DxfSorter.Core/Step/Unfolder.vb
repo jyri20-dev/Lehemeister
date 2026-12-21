@@ -438,6 +438,23 @@ Namespace StepImport
                     pattern.Holes.AddRange(face.Holes)
                 Next
             End If
+            ' 1.13.36: ümardatud lõikeservadega mudel (SheetMetalModel.EdgeBreak) – lehe pinna tahud lõpevad ümarduse alguses, nii et
+            ' kontuur nihutatakse ümarduse raadiuse võrra materjalist välja (väliskontuur kasvab, avad kahanevad) ja paindejooned pikenevad.
+            If model.EdgeBreak > 0 AndAlso pattern.IsMerged Then
+                Dim gaps = 0
+                For Each contour In pattern.Contours.Concat(pattern.Holes)
+                    GrowLoop(contour, model.EdgeBreak, gaps)
+                Next
+                For Each line In pattern.BendLines.Concat(If(pattern.StepMarkings, New List(Of FlatBendLine))).Distinct()
+                    Dim length = line.Length
+                    If length < 0.000001 Then Continue For
+                    Dim ux = (line.X2 - line.X1) / length * model.EdgeBreak, uy = (line.Y2 - line.Y1) / length * model.EdgeBreak
+                    line.X1 -= ux : line.Y1 -= uy : line.X2 += ux : line.Y2 += uy
+                Next
+                If gaps > 0 Then pattern.Warnings.Add("Servamurde tagasiarvestamisel jäi " & gaps.ToString(CultureInfo.InvariantCulture) & " nurka sirglõiguga ühendatuks (kaar ja sirge ei kohtu puutujana): kontrolli neid nurki.")
+            ElseIf model.EdgeBreak > 0 Then
+                pattern.Warnings.Add("Servamurret (R" & Fmt(model.EdgeBreak) & ") ei saanud tagasi arvestada, sest kontuuri ei õnnestunud üheks liita: mõõdud on igast servast " & Fmt(model.EdgeBreak) & " mm väiksemad.")
+            End If
             pattern.MinX = Double.MaxValue : pattern.MinY = Double.MaxValue : pattern.MaxX = Double.MinValue : pattern.MaxY = Double.MinValue
             For Each contour In pattern.Contours
                 For Each p In contour.ToPoints(0.01)
@@ -447,6 +464,55 @@ Namespace StepImport
             Next
             Return pattern
         End Function
+
+        ' Kontuuri nihe materjalist välja (liikumissuunast paremale: väliskontuur on vastupäeva ja avad päripäeva, materjal on alati vasakul).
+        ' Sirge nihkub risti, kaar jääb samakeskseks (raadius ± offset); kaks sirget lõigatakse uues nurgas, muu mittepuutuv ühendus
+        ' saab sirglõigu ja loetakse kokku (gaps).
+        Private Sub GrowLoop(target As FlatLoop, offset As Double, ByRef gaps As Integer)
+            Dim source = target.Vertices.ToList()
+            Dim count = source.Count
+            If count < 2 Then Return
+            Dim sx(count - 1) As Double, sy(count - 1) As Double, ex(count - 1) As Double, ey(count - 1) As Double
+            Dim isLine(count - 1) As Boolean, bridge(count - 1) As Boolean
+            For i = 0 To count - 1
+                Dim a = source(i), b = source((i + 1) Mod count)
+                Dim chord = Math.Sqrt((b.X - a.X) ^ 2 + (b.Y - a.Y) ^ 2)
+                isLine(i) = Math.Abs(a.Bulge) < 0.000000001 OrElse chord < 0.000000001
+                If isLine(i) Then
+                    Dim nx = If(chord < 0.000000001, 0.0, (b.Y - a.Y) / chord), ny = If(chord < 0.000000001, 0.0, -(b.X - a.X) / chord)
+                    sx(i) = a.X + nx * offset : sy(i) = a.Y + ny * offset : ex(i) = b.X + nx * offset : ey(i) = b.Y + ny * offset
+                Else
+                    Dim sweep = 4 * Math.Atan(a.Bulge)
+                    Dim radius = chord / (2 * Math.Abs(Math.Sin(sweep / 2)))
+                    Dim h = radius * Math.Cos(sweep / 2) * Math.Sign(a.Bulge)
+                    Dim cx = (a.X + b.X) / 2 - (b.Y - a.Y) / chord * h, cy = (a.Y + b.Y) / 2 + (b.X - a.X) / chord * h
+                    Dim scale = Math.Max(0.0, radius + offset * Math.Sign(a.Bulge)) / radius
+                    sx(i) = cx + (a.X - cx) * scale : sy(i) = cy + (a.Y - cy) * scale : ex(i) = cx + (b.X - cx) * scale : ey(i) = cy + (b.Y - cy) * scale
+                End If
+            Next
+            For i = 0 To count - 1
+                Dim k = (i + 1) Mod count
+                Dim gap = Math.Sqrt((ex(i) - sx(k)) ^ 2 + (ey(i) - sy(k)) ^ 2)
+                If gap < 0.000001 Then Continue For
+                If isLine(i) AndAlso isLine(k) Then
+                    Dim d1x = ex(i) - sx(i), d1y = ey(i) - sy(i), d2x = ex(k) - sx(k), d2y = ey(k) - sy(k)
+                    Dim cross = d1x * d2y - d1y * d2x
+                    If Math.Abs(cross) > 0.000000001 Then
+                        Dim s = ((sx(k) - sx(i)) * d2y - (sy(k) - sy(i)) * d2x) / cross
+                        Dim px = sx(i) + d1x * s, py = sy(i) + d1y * s
+                        ex(i) = px : ey(i) = py : sx(k) = px : sy(k) = py
+                        Continue For
+                    End If
+                End If
+                bridge(i) = True
+                If gap > 0.01 Then gaps += 1
+            Next
+            target.Vertices.Clear()
+            For i = 0 To count - 1
+                target.Vertices.Add(New FlatVertex(sx(i), sy(i), If(isLine(i), 0.0, source(i).Bulge)))
+                If bridge(i) Then target.Vertices.Add(New FlatVertex(ex(i), ey(i)))
+            Next
+        End Sub
 
         ' Tahu kontuurid lõikudena; välimine pööratakse vastupäeva, avad päripäeva. Tagastab kõik lõigud ühendamiseks.
         Private Function AddFace(pattern As FlatPattern, face As BrepFace, isStrip As Boolean, index As Integer, convert As Func(Of BrepEdgeUse, List(Of Segment))) As List(Of Segment)

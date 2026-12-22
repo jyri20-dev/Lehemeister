@@ -134,9 +134,14 @@ Friend NotInheritable Class DrawingAttachmentForm
             End Using
         End If
         Return Await Task.Run(Function()
-                                  Using loaded = Image.FromFile(path)
-                                      Return New Bitmap(loaded)
-                                  End Using
+                                  Try
+                                      Using loaded = Image.FromFile(path)
+                                          Return New Bitmap(loaded)
+                                      End Using
+                                  Catch ex As OutOfMemoryException
+                                      ' GDI+ kasutab sama erindit ka vigase või tundmatu pildifaili korral.
+                                      Throw New InvalidDataException("Pildifaili ei saanud lugeda.", ex)
+                                  End Try
                               End Function)
     End Function
 

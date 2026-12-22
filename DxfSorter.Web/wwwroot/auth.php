@@ -20,6 +20,7 @@ if (!defined('LEHEMEISTER_API')) {
 }
 
 const SESSION_COOKIE = 'lehemeister_session';
+const DEVICE_COOKIE = 'lehemeister_device';
 const SESSION_DAYS = 14;
 const INVITE_DAYS = 7;
 // Windowsi programmi litsents (kasutaja soov 16.12.2026): kui NAS ei ole kasutajat nii kaua kinnitanud, programm sulgub ja küsib sisselogimist.
@@ -161,7 +162,7 @@ function public_user(array $user): array
 {
     return ['email' => $user['email'], 'name' => $user['name'] ?? '', 'role' => $user['role'] ?? 'user', 'active' => (bool)($user['active'] ?? true),
         'created' => $user['created'] ?? 0, 'last_login' => $user['last_login'] ?? 0, 'password' => (string)($user['hash'] ?? '') !== '',
-        'hidden' => own_hidden($user), 'contact' => (string)($user['contact'] ?? '')];
+        'seat_limit' => seat_limit($user), 'hidden' => own_hidden($user), 'contact' => (string)($user['contact'] ?? '')];
 }
 
 /**
@@ -338,44 +339,122 @@ function session_file(string $dir, string $token): string
     return $dir . '/sessions/' . hash('sha256', $token) . '.json';
 }
 
-function start_session(string $dir, string $email): void
+function session_lock(string $dir)
 {
-    // Aegunud seansid ja vanad paroolikatsed ära (sisselogimisel, failid on väikesed).
-    foreach (glob($dir . '/sessions/*.json') ?: [] as $file) if ((read_json($file, [])['expires'] ?? 0) < time()) @unlink($file);
+    ensure_dir($dir . '/sessions');
+    $lock = fopen($dir . '/sessions/.lock', 'c');
+    if ($lock === false || !flock($lock, LOCK_EX)) fail(500, 'Seadmekohti ei saanud lukustada.');
+    return $lock;
+}
+
+function seat_limit(array $user): int
+{
+    return ($user['role'] ?? '') === 'admin' ? 0 : max(1, (int)($user['seat_limit'] ?? 1));
+}
+
+function active_devices(string $dir, string $email): array
+{
+    $devices = [];
+    foreach (glob($dir . '/sessions/*.json') ?: [] as $file) {
+        $session = read_json($file, []);
+        $device = (string)($session['device'] ?? '');
+        if ($device === '' || ($session['email'] ?? '') !== $email || ($session['expires'] ?? 0) <= time() || !empty($session['revoked'])) continue;
+        $last = (int)($session['last'] ?? 0);
+        if (!isset($devices[$device]) || $last > $devices[$device]['last']) {
+            $devices[$device] = ['id' => $device, 'name' => (string)($session['device_name'] ?? 'Seade'), 'last' => $last];
+        }
+    }
+    uasort($devices, fn($a, $b) => $b['last'] <=> $a['last']);
+    return $devices;
+}
+
+/** Kutsuv konto toiming hoiab auth_lock'i; seansilukk katab broneerimise, uuendamise ja vabastamise. */
+function start_session(string $dir, array $user, array $body = [], bool $replace = false): void
+{
+    $lock = session_lock($dir);
+    $email = (string)$user['email'];
+    $current = read_current_session($dir);
+    $provided = (string)($body['device_id'] ?? '');
+    if ($provided !== '' && !preg_match('/^[a-f0-9]{32,64}$/D', $provided)) fail(400, 'Vigane seadme tunnus.');
+    $browserId = (string)($_COOKIE[DEVICE_COOKIE] ?? '');
+    if (!preg_match('/^[a-f0-9]{64}$/D', $browserId)) $browserId = '';
+    if ($provided === '' && $browserId === '' && ($current['email'] ?? '') === $email && !empty($current['device'])) {
+        $device = $current['device']; // vanem Windowsi klient taaskasutab seansi tunnust
+    } else {
+        if ($provided === '' && $browserId === '') $browserId = bin2hex(random_bytes(32));
+        $device = hash('sha256', $provided !== '' ? $provided : $browserId);
+    }
+    $limit = seat_limit($user);
+    $devices = active_devices($dir, $email);
+    if (!$replace && $limit > 0 && !isset($devices[$device]) && count($devices) >= $limit) {
+        fail(409, 'Kõik seadmekohad on kasutusel (' . count($devices) . '/' . $limit . '). Logi teises seadmes välja või palu administraatoril koht vabastada või juurde lisada.');
+    }
+    if ($replace) revoke_sessions($dir, $email);
+    foreach (glob($dir . '/sessions/*.json') ?: [] as $file) if ((read_json($file, [])['expires'] ?? 0) <= time()) @unlink($file);
     foreach (glob($dir . '/attempts/*.json') ?: [] as $file) if (filemtime($file) < time() - 86400) @unlink($file);
     $token = bin2hex(random_bytes(32));
     $expires = time() + SESSION_DAYS * 86400;
-    write_json(session_file($dir, $token), ['email' => $email, 'created' => time(), 'last' => time(), 'expires' => $expires]);
+    if ($provided === '' && $browserId !== '') {
+        setcookie(DEVICE_COOKIE, $browserId, ['expires' => time() + 365 * 86400, 'path' => cookie_path(),
+            'secure' => is_https(), 'httponly' => true, 'samesite' => 'Strict']);
+    }
+    $label = clean_name($body['device_name'] ?? '');
+    write_json(session_file($dir, $token), ['email' => $email, 'device' => $device,
+        'device_name' => $label !== '' ? $label : 'Brauser või varasem Windowsi klient', 'created' => time(), 'last' => time(), 'expires' => $expires]);
     set_session_cookie($token, $expires);
+    fclose($lock);
 }
 
-function end_sessions_of(string $dir, string $email, ?string $except = null): void
+function revoke_sessions(string $dir, string $email, ?string $device = null, ?string $except = null): void
 {
     foreach (glob($dir . '/sessions/*.json') ?: [] as $file) {
         if ($except !== null && basename($file) === hash('sha256', $except) . '.json') continue;
         $session = read_json($file, []);
-        if (($session['email'] ?? '') === $email) @unlink($file);
+        if (($session['email'] ?? '') !== $email || ($device !== null && ($session['device'] ?? '') !== $device)
+            || ($session['expires'] ?? 0) <= time() || !empty($session['revoked'])) continue;
+        $session['revoked'] = true;
+        write_json($file, $session);
     }
 }
 
-/** Sisseloginud kasutaja või null. Seanss pikeneb kasutamisel (kirjutatakse kord tunnis). */
+function end_sessions_of(string $dir, string $email, ?string $except = null): void
+{
+    $lock = session_lock($dir);
+    revoke_sessions($dir, $email, null, $except);
+    fclose($lock);
+}
+
+function read_current_session(string $dir): array
+{
+    $token = (string)($_COOKIE[SESSION_COOKIE] ?? '');
+    return preg_match('/^[a-f0-9]{64}$/D', $token) ? read_json(session_file($dir, $token), []) : [];
+}
+
+/** Sisseloginud kasutaja. Seanss pikeneb kasutamisel, kuni seade on aktiivne. */
 function current_user(string $dir): ?array
 {
     $token = (string)($_COOKIE[SESSION_COOKIE] ?? '');
-    if (!preg_match('/^[a-f0-9]{64}$/', $token)) return null;
-    $file = session_file($dir, $token);
-    $session = read_json($file, []);
-    if (($session['expires'] ?? 0) < time()) { @unlink($file); return null; }
-    $users = load_users($dir);
-    $index = find_user($users, (string)($session['email'] ?? ''));
-    if ($index === null || !($users[$index]['active'] ?? true)) { @unlink($file); return null; }
-    if (time() - (int)($session['last'] ?? 0) > 3600) {
-        $session['last'] = time();
-        $session['expires'] = time() + SESSION_DAYS * 86400;
-        write_json($file, $session);
-        set_session_cookie($token, $session['expires']);
+    if (!preg_match('/^[a-f0-9]{64}$/D', $token)) return null;
+    $lock = session_lock($dir);
+    try {
+        $session = read_current_session($dir);
+        if (($session['expires'] ?? 0) <= time() || !empty($session['revoked'])) return null;
+        $users = load_users($dir);
+        $index = find_user($users, (string)($session['email'] ?? ''));
+        if ($index === null || !($users[$index]['active'] ?? true)) return null;
+        $user = $users[$index];
+        // Enne seadmekohtade kasutuselevõttu väljastatud tavakasutaja seanss vajab uuesti sisselogimist.
+        if (seat_limit($user) > 0 && empty($session['device'])) return null;
+        if (time() - (int)($session['last'] ?? 0) > 3600) {
+            $session['last'] = time();
+            $session['expires'] = time() + SESSION_DAYS * 86400;
+            write_json(session_file($dir, $token), $session);
+            set_session_cookie($token, $session['expires']);
+        }
+        return $user;
+    } finally {
+        fclose($lock);
     }
-    return $users[$index];
 }
 
 function require_user(string $dir): array
@@ -629,6 +708,7 @@ function handle_auth(string $action, string $data): void
         case 'auth_state':
             $user = current_user($dir);
             reply(200, ['ok' => true, 'setup_needed' => count(load_users($dir)) === 0, 'setup_allowed' => $local, 'user' => $user === null ? null : public_user($user),
+                'device_revoked' => $user === null && !empty(read_current_session($dir)['revoked']),
                 'mail' => mail_configured($settings), 'hidden' => effective_hidden($user, $settings), 'hidden_all' => hidden_features($settings),
                 'register_allowed' => $local,
                 'pending' => $user !== null && ($user['role'] ?? '') === 'admin' ? count(load_requests($dir)) : 0]);
@@ -708,7 +788,7 @@ function handle_auth(string $action, string $data): void
             $users[] = ['email' => $email, 'name' => clean_name($body['name'] ?? ''), 'role' => 'admin', 'active' => true,
                 'hash' => password_hash($password, PASSWORD_DEFAULT), 'created' => time(), 'last_login' => time()];
             save_users($dir, $users);
-            start_session($dir, $email);
+            start_session($dir, end($users), $body);
             reply(200, ['ok' => true, 'user' => public_user(end($users))]);
 
         case 'login':
@@ -741,9 +821,9 @@ function handle_auth(string $action, string $data): void
                 $stored = (string)($users[$index]['name'] ?? '');
                 if ($stored !== '' && fold($stored) !== fold($pairName)) { record_failure($dir, $keys); fail(401, 'Nimi ei klapi selle e-postiga. Kirjuta nimi nii, nagu administraator selle kutses/kinnituses sisestas.'); }
                 if ($stored === '') $users[$index]['name'] = $pairName;
+                start_session($dir, $users[$index], $body);
                 $users[$index]['last_login'] = time();
                 save_users($dir, $users);
-                start_session($dir, (string)$users[$index]['email']);
                 reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
             }
             $index = find_login($users, $login);
@@ -768,14 +848,18 @@ function handle_auth(string $action, string $data): void
             // Paroolita sisselogimine ei nulli IP loendurit (muidu saaks paroolikatseid vahepeal lähtestada).
             if ($hash !== '') clear_failures($dir, $accountKeys);
             $users[$index]['last_login'] = time();
+            start_session($dir, $users[$index], $body);
             save_users($dir, $users);
-            start_session($dir, (string)$users[$index]['email']);
             reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 
         case 'logout':
             require_post_header();
+            $lock = session_lock($dir);
             $token = (string)($_COOKIE[SESSION_COOKIE] ?? '');
-            if (preg_match('/^[a-f0-9]{64}$/', $token)) @unlink(session_file($dir, $token));
+            $session = read_current_session($dir);
+            if (!empty($session['device']) && empty($session['revoked'])) revoke_sessions($dir, $session['email'], $session['device']);
+            if (preg_match('/^[a-f0-9]{64}$/D', $token)) @unlink(session_file($dir, $token));
+            fclose($lock);
             set_session_cookie('', time() - 3600);
             reply(200, ['ok' => true]);
 
@@ -816,7 +900,7 @@ function handle_auth(string $action, string $data): void
                 clear_failures($dir, ['e:' . $users[$existing]['email']]);
                 nas_error('Haldus', 'DSM-i taastamine', 'DSM-i kasutaja ' . (string)($dsm['by'] ?? '?') . ' taastas administraatori ' . $users[$existing]['email'],
                     'Ei ole viga: teade, et administraatori ligipääs taastati NAS-i (DSM) kaudu.');
-                start_session($dir, $users[$existing]['email']);
+                start_session($dir, $users[$existing], $body);
                 reply(200, ['ok' => true, 'user' => public_user($users[$existing])]);
             }
             if ($index === null) fail(404, 'Link on aegunud või juba kasutatud. Küsi administraatorilt uus.');
@@ -832,14 +916,13 @@ function handle_auth(string $action, string $data): void
                 $users[$existing]['hash'] = password_hash($password, PASSWORD_DEFAULT);
                 $users[$existing]['last_login'] = time();
                 if ($name !== '') $users[$existing]['name'] = $name;
-                end_sessions_of($dir, $invite['email']);
             }
             if (!($users[$existing]['active'] ?? true)) fail(403, 'Konto on välja lülitatud. Pöördu administraatori poole.');
+            start_session($dir, $users[$existing], $body, true);
             save_users($dir, $users);
             array_splice($invites, $index, 1);
             save_invites($dir, $invites);
             clear_failures($dir, ['e:' . $invite['email']]);
-            start_session($dir, $invite['email']);
             reply(200, ['ok' => true, 'user' => public_user($users[$existing])]);
 
         case 'forgot':
@@ -887,7 +970,28 @@ function handle_auth(string $action, string $data): void
             require_admin($dir);
             $invites = array_map(fn($i) => ['email' => $i['email'], 'name' => $i['name'] ?? '', 'role' => $i['role'] ?? 'user', 'kind' => $i['kind'] ?? 'invite',
                 'created' => $i['created'] ?? 0, 'expires' => $i['expires'] ?? 0], load_invites($dir));
-            reply(200, ['ok' => true, 'users' => array_map('public_user', load_users($dir)), 'invites' => $invites]);
+            $users = [];
+            $lock = session_lock($dir);
+            foreach (load_users($dir) as $user) {
+                $users[] = public_user($user) + ['devices' => array_values(active_devices($dir, $user['email']))];
+            }
+            fclose($lock);
+            reply(200, ['ok' => true, 'users' => $users, 'invites' => $invites]);
+
+        case 'device_revoke':
+            require_post_header();
+            require_admin($dir);
+            $body = json_body();
+            $device = (string)($body['device'] ?? '');
+            if (!preg_match('/^[a-f0-9]{64}$/D', $device)) fail(400, 'Vigane seadme tunnus.');
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            $index = find_user($users, clean_key($body['email'] ?? ''));
+            if ($index === null) fail(404, 'Kasutajat ei ole.');
+            $seatLock = session_lock($dir);
+            revoke_sessions($dir, $users[$index]['email'], $device);
+            fclose($seatLock);
+            reply(200, ['ok' => true]);
 
         case 'invite':
             require_post_header();
@@ -967,6 +1071,16 @@ function handle_auth(string $action, string $data): void
             $index = find_user($users, $email);
             if ($index === null) fail(404, 'Kasutajat ei ole.');
             $email = (string)$users[$index]['email'];
+            $wasAdmin = seat_limit($users[$index]) === 0;
+            if (array_key_exists('seat_limit', $body)) {
+                $limit = filter_var($body['seat_limit'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if ($limit === false) fail(400, 'Seadmekohti peab olema vähemalt üks.');
+                $seatLock = session_lock($dir);
+                $used = count(active_devices($dir, $email));
+                fclose($seatLock);
+                if (!$wasAdmin && $limit < $used) fail(409, 'Vabasta enne vähendamist liigsed seadmekohad.');
+                $users[$index]['seat_limit'] = $limit;
+            }
             if (array_key_exists('role', $body) && $body['role'] === 'admin' && (string)($users[$index]['hash'] ?? '') === '')
                 fail(409, 'Administraatoril peab olema parool: lisa administraator e-postiga (kutse), siis paneb ta ise parooli.');
             if (array_key_exists('role', $body)) $users[$index]['role'] = $body['role'] === 'admin' ? 'admin' : 'user';
@@ -1009,11 +1123,11 @@ function handle_auth(string $action, string $data): void
                 end_sessions_of($dir, $email);
                 save_invites($dir, array_values(array_filter(load_invites($dir), fn($i) => fold((string)($i['email'] ?? '')) !== fold($email))));
                 // Enda e-posti muutmisel jääb administraator sisse (uus seanss uue aadressiga).
-                if (fold($email) === fold((string)$admin['email'])) start_session($dir, $newKey);
+                if (fold($email) === fold((string)$admin['email'])) start_session($dir, $users[$index]);
             }
             if ($newKey !== null || (string)($users[$index]['name'] ?? '') !== $oldName)
                 move_user_shares(dirname($dir) . '/shares', $email, (string)$users[$index]['email'], (string)($users[$index]['name'] ?? ''));
-            if (!$users[$index]['active']) end_sessions_of($dir, (string)$users[$index]['email']);
+            if (!$users[$index]['active'] || ($wasAdmin && seat_limit($users[$index]) > 0)) end_sessions_of($dir, (string)$users[$index]['email']);
             reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 
         case 'user_delete':
@@ -1109,6 +1223,7 @@ function handle_auth(string $action, string $data): void
                 if (!is_array($user) || clean_key((string)($user['email'] ?? '')) === '') fail(400, 'Vigane kasutaja varukoopias.');
                 $clean[] = ['email' => clean_key((string)$user['email']), 'name' => clean_name((string)($user['name'] ?? '')),
                     'role' => ($user['role'] ?? 'user') === 'admin' ? 'admin' : 'user', 'active' => (bool)($user['active'] ?? true),
+                    'seat_limit' => max(1, (int)($user['seat_limit'] ?? 1)),
                     'hash' => (string)($user['hash'] ?? ''), 'created' => (int)($user['created'] ?? time()), 'last_login' => (int)($user['last_login'] ?? 0),
                     'hidden' => own_hidden($user),
                     // 1.13.32: kontakt-e-post (e-posti ja nimega sisselogimine leiab kasutaja selle järgi). Vanas varukoopias võib puududa.
@@ -1117,7 +1232,15 @@ function handle_auth(string $action, string $data): void
             $admins = array_filter($clean, fn($u) => $u['role'] === 'admin' && $u['active'] && $u['hash'] !== '');
             if (count($admins) === 0) fail(400, 'Varukoopias ei ole parooliga administraatorit.');
             $lock = auth_lock($dir);
+            $seatLock = session_lock($dir);
             save_users($dir, $clean);
+            foreach ($clean as $user) {
+                $limit = seat_limit($user);
+                if ($limit === 0) continue;
+                $devices = active_devices($dir, $user['email']);
+                foreach (array_slice($devices, $limit) as $device) revoke_sessions($dir, $user['email'], $device['id']);
+            }
+            fclose($seatLock);
             if (isset($body['invites']) && is_array($body['invites'])) save_invites($dir, array_values(array_filter($body['invites'], 'is_array')));
             // 1.13.32: konto taotlused (vanas varukoopias välja ei ole: siis jäävad NAS-i taotlused puutumata).
             if (isset($body['requests']) && is_array($body['requests'])) {

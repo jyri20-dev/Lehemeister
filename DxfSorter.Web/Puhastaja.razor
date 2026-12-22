@@ -1,6 +1,6 @@
 ﻿@inject IJSRuntime JS
 
-<div class="work">
+<div class="work cleaner-work">
     <aside class="left">
         <section class="card">
             <h2>Joonised</h2>
@@ -19,8 +19,9 @@
             }
         </section>
 
-        <section class="card">
-            <h2>Eemalda</h2>
+        <details class="card work-settings">
+            <summary>Puhastusreeglid</summary>
+            <h3>Eemalda</h3>
             <label class="check"><input type="checkbox" @bind="options.RemoveText" /> Tekstid (ka tabelid)</label>
             <label class="check"><input type="checkbox" @bind="options.RemoveDimensions" /> Mõõdud ja viitejooned</label>
             <label class="check"><input type="checkbox" @bind="options.RemoveHatches" /> Täited (viirutus)</label>
@@ -29,7 +30,7 @@
             <label class="check" title="SolidWorksi joonis ilma kihtideta: lehe raam kirjanurgaga, SW_ märkuste plokid, avade teljejooned ja külgvaade. Iga eemaldus on hoiatustes."><input type="checkbox" @bind="options.RemoveSheetDecor" /> Joonise vormistus (raam, kirjanurk, sümbolid, teljed, külgvaade)</label>
             <label class="check" title="Kihid, mis CAD-programmides on alati vormistus (nt Dimension (ISO), Hidden (ISO), DIMENSIONS, FORMAT, TITLEBLOCK, MITOITUS). Leitud kihid on all kihiloendis märgitud."><input type="checkbox" checked="@ruleLayers" @onchange="e => ToggleRules((bool)e.Value)" /> CAD-i vormistuskihid (mõõdu-, kesk-, varjatud-, viirutus- ja raamikihid)</label>
             <label class="check"><input type="checkbox" @bind="options.Purge" /> Kasutamata kihid, plokid ja stiilid</label>
-            <h2>Väljund</h2>
+            <h3>Väljund</h3>
             <label class="check" title="Nagu käsitsi puhastatud tootmisfailides: ainult sirged, kaared ja ringid; samal sirgel ja kohakuti lõigud liidetud."><input type="checkbox" @bind="laserReady" /> Laserivalmis (kiht WHITE, nullpunkt nurgas, painded kollase katkendjoonena)</label>
             @if (layers.Count > 0)
             {
@@ -54,10 +55,10 @@
             <div class="buttons" style="margin-top:8px">
                 <button class="button" @onclick="Analyze" disabled="@(busy || files.Count == 0)">Arvuta uuesti</button>
             </div>
-        </section>
+        </details>
 
-        <section class="card">
-            <h2>Otsi teksti joonistest</h2>
+        <details class="card work-settings">
+            <summary>Otsi teksti joonistest</summary>
             <div class="buttons">
                 <input style="flex:1;min-width:120px" placeholder="nt detaili number" @bind="allQuery" @onkeydown="e => SearchKey(e)" />
                 <button class="button" @onclick="SearchAll" disabled="@(busy || jobs.Count == 0)">Otsi</button>
@@ -71,10 +72,11 @@
             {
                 <p class="note" style="cursor:pointer" @onclick="() => OpenHit(found.Job)"><strong>@Path.GetFileName(found.Job.File)</strong>: @found.Texts</p>
             }
-        </section>
+        </details>
+    </aside>
 
-        <section class="card">
-            <h2>Salvesta</h2>
+    <main class="wide">
+        <section class="card cleaner-output">
             <div class="buttons">
                 <button class="button primary" @onclick="SaveAll" disabled="@(busy || !jobs.Any(j => j.Plan?.KeptCount > 0))">
                     @(jobs.Count(j => j.Plan?.KeptCount > 0) > 1 ? "Kõik puhastatud joonised (ZIP)" : "Puhastatud joonis")
@@ -88,9 +90,7 @@
                 <p class="note">@line</p>
             }
         </section>
-    </aside>
 
-    <main class="wide">
         @if (jobs.Count == 0)
         {
             <section class="card"><div class="empty">Ava üks või mitu DXF/DWG joonist.</div></section>

@@ -3,7 +3,7 @@
    Lisaks ehitusjoonise viidetega plaadid (LeaderPlateDrawing). *@
 @inject IJSRuntime JS
 
-<div class="work">
+<div class="work extract-work">
     <aside class="left">
         <section class="card">
             <h2>Eralda detailid</h2>
@@ -131,7 +131,10 @@
     <main class="wide">
         @if (job == null)
         {
-            <section class="card"><div class="empty">Ava DXF-, DWG- või PDF-joonis või pilt.</div></section>
+            <section class="card empty-work">
+                <h2>Detailid</h2>
+                <div class="empty">Ava DXF-, DWG- või PDF-joonis või pilt.</div>
+            </section>
         }
         else if (ShowingPlates)
         {

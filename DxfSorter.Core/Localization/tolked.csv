@@ -1323,3 +1323,15 @@ Ootel;Waiting;Ожидает;
 Pooleli;In progress;В работе;
 Lahendatud;Solved;Решено;
 Olekut ei saanud muuta:;Could not change the status:;Не удалось изменить статус:;algus
+Detaili 3D-vaade;3D part view;3D-вид детали;
+Puhastusreeglid;Cleaning rules;Правила очистки;
+Ava joonised, vaata tulemus üle ja salvesta puhtad DXF-id.;Open drawings, review the results and save clean DXF files.;Откройте чертежи, проверьте результат и сохраните очищенные DXF.;
+Seadmekohad;Device seats;Места для устройств;
+Seadmekohtade arv;Device seat limit;Лимит устройств;
+Piiramata;Unlimited;Без ограничений;
+Deaktiveeri;Deactivate;Деактивировать;
+Seade deaktiveeritud.;Device deactivated.;Устройство деактивировано.;
+Seanss on lõppenud. Logi uuesti sisse.;The session has ended. Sign in again.;Сеанс завершён. Войдите снова.;
+Selle seadme seanss lõpetati. Logi uuesti sisse või palu administraatoril kontrollida seadmekohti.;This device was signed out. Sign in again or ask an administrator to check the available device seats.;Сеанс этого устройства завершён. Войдите снова или попросите администратора проверить доступные места.;
+Seadmekohti peab olema vähemalt üks.;At least one device seat is required.;Нужно хотя бы одно место для устройства.;
+Vabasta enne vähendamist liigsed seadmekohad.;Release the extra device seats before lowering the limit.;Освободите лишние места перед снижением лимита.;

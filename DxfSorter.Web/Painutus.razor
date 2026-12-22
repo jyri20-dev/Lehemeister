@@ -10,13 +10,13 @@ else if (Workshop.Problems.Count > 0)
 {
     <div class="banner warn">@("Töökoja andmebaasi lugemisel oli " + Workshop.Problems.Count + (Workshop.Problems.Count == 1 ? " probleem: " : " probleemi, esimene: ") + Workshop.Problems[0] + " Vaata Haldus → Andmebaas.")</div>
 }
-<div class="work">
+<div class="work bend-work">
     <aside class="left">
         <section class="card">
             <h2>Detail</h2>
             @* Sisestusviisi valik on olek, mitte tegevus: valitud viis nagu vaate nupp (view-button active), mitte põhinupp. *@
             <div class="buttons">
-                <label class="@(inputMode == "drawing" ? "view-button active file-button" : "view-button file-button")">
+                <label class="button primary file-button">
                     Ava joonis…
                     <InputFile OnChange="OnFiles" multiple accept=".pdf,.dxf,.dwg,.step,.stp" />
                 </label>
@@ -63,10 +63,6 @@ else if (Workshop.Problems.Count > 0)
                     </select>
                 </div>
             }
-            @if (!string.IsNullOrEmpty(importNote))
-            {
-                <p class="muted">@importNote</p>
-            }
             @if (stepModel != null && stepModel.Bends.Any(b => b.IsRolled))
             {
                 <div class="row"><span>Valtsimise sammud:</span><input class="num" type="number" min="2" max="40" @bind="rolledSteps" @bind:after="ApplyStepProfile" /></div>
@@ -86,11 +82,15 @@ else if (Workshop.Problems.Count > 0)
         </section>
 
         @* Joonise andmed ja märkused eraldi kaardil, alguses kinni (kasutaja 15.12.2026). *@
-        @if ((!IsProfile && part?.Blank != null) || messages.Count > 0)
+        @if ((!IsProfile && part?.Blank != null) || messages.Count > 0 || !string.IsNullOrEmpty(importNote))
         {
             <section class="card">
                 <details class="facts">
                     <summary><h2 style="display:inline">Joonise andmed</h2>@(messages.Count > 0 ? " · " + messages.Count + (messages.Count == 1 ? " märkus" : " märkust") : "")</summary>
+                    @if (!string.IsNullOrEmpty(importNote))
+                    {
+                        <p>@importNote</p>
+                    }
                     @if (!IsProfile && part?.Blank != null)
                     {
                         <p>@part.Source</p>
@@ -441,7 +441,8 @@ else if (Workshop.Problems.Count > 0)
 
         <div class="view-area@(view == "3d" ? " both" : "")">
             <div class="canvas-host" style="@(view == "3d" || (view == "sim" && inputMode == "drawing") ? "" : "display:none")">
-                <canvas id="view3d" @onclick="Click3D"></canvas>
+                <div class="view-caption">@(view == "sim" ? "Simulatsioon" : "3D-detail")</div>
+                <canvas id="view3d" @onclick="Click3D" aria-label="Detaili 3D-vaade"></canvas>
                 @if (shownMesh != null && view != "sim")
                 {
                     <div class="tools3d">
@@ -502,7 +503,8 @@ else if (Workshop.Problems.Count > 0)
             }
             @if (ShowFlat && inputMode == "tray")
             {
-                <div class="flat-host">
+                <div class="flat-host titled-flat">
+                    <div class="view-caption">Lahtilaotus</div>
                     @if (TrayPattern() == null)
                     {
                         <p class="muted">@(tray?.Problem ?? (traySource == null ? "Karbi laotus tekib, kui avad nurgavabastustega DXF-laotuse." : "Laotust ei saanud arvutada."))</p>
@@ -519,7 +521,8 @@ else if (Workshop.Problems.Count > 0)
             }
             @if (ShowFlat && (inputMode == "step" || inputMode == "layout"))
             {
-                <div class="flat-host">
+                <div class="flat-host titled-flat">
+                    <div class="view-caption">Lahtilaotus</div>
                     @if (Pattern() == null)
                     {
                         <p class="muted">@(stepProblem ?? "Lahtilaotus puudub.")</p>
@@ -532,13 +535,15 @@ else if (Workshop.Problems.Count > 0)
             }
             @if (ShowFlat && IsProfile && stepShop?.Pattern != null && profile?.Current != null)
             {
-                <div class="flat-host">
+                <div class="flat-host titled-flat">
+                    <div class="view-caption">Lahtilaotus</div>
                     @((MarkupString)BendWork.FlatSvg(null, new BendResult { Shop = stepShop }))
                 </div>
             }
             @if (ShowFlat && IsProfile && stepShop?.Pattern == null)
             {
-                <div class="flat-host">
+                <div class="flat-host titled-flat">
+                    <div class="view-caption">Lahtilaotus</div>
                     @if (profile?.Current == null)
                     {
                         <p class="muted">@(profile?.Problem ?? "Sisesta mõõdud.")</p>
@@ -585,7 +590,8 @@ else if (Workshop.Problems.Count > 0)
             }
             @if (ShowFlat && inputMode == "drawing")
             {
-                <div class="flat-host">
+                <div class="flat-host titled-flat">
+                    <div class="view-caption">Lahtilaotus</div>
                     @if (string.IsNullOrEmpty(flatSvg))
                     {
                         <p class="muted">Lahtilaotus ilmub, kui joonis on avatud.</p>
@@ -610,8 +616,8 @@ else if (Workshop.Problems.Count > 0)
            „Näita üksikasju“ all (kasutaja 15.12.2026). *@
         <footer class="summary result-bar">
             <div class="result-text">
+                <div class="@FooterClass()" role="status">@FooterState()</div>
                 <div class="big">@FooterTitle()</div>
-                <div class="@FooterClass()">@FooterState()</div>
                 @* Kasutaja 15.12.2026: miks painutada ei saa – põhjused kohe otsuse all, ja millega saaks (leitakse ise). *@
                 @{ var allLines = FooterLines().ToList(); var footerLines = allLines.Where(l => !l.StartsWith("✖")).ToList(); }
                 @foreach (var reason in allLines.Where(l => l.StartsWith("✖")).Distinct().Where(l => !FooterState().Contains(l.TrimStart('✖', ' '))))

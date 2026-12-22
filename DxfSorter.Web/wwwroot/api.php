@@ -418,6 +418,21 @@ function topic_allows(string $id, array $user, bool $writing = false): bool
     return false;
 }
 
+function share_is_group(array $message): bool
+{
+    return !empty($message['group_members']);
+}
+
+function share_thread_members(string $folder, string $thread): array
+{
+    $keys = [];
+    foreach (share_messages($folder) as $message) {
+        if (($message['thread'] ?? $message['id']) !== $thread || !share_is_group($message)) continue;
+        foreach ($message['group_members'] as $member) $keys[$member] = true;
+    }
+    return array_keys($keys);
+}
+
 function channel_read_path(array $message, array $user): string
 {
     global $data;
@@ -426,14 +441,14 @@ function channel_read_path(array $message, array $user): string
 
 function share_is_read(array $message, array $user): bool
 {
-    if (($message['topic'] ?? '') === '') return (bool)($message['read'] ?? false);
+    if (($message['topic'] ?? '') === '' && !share_is_group($message)) return (bool)($message['read'] ?? false);
     return is_file(channel_read_path($message, $user));
 }
 
 function share_is_unread(array $message, array $user): bool
 {
     if (share_hidden($message, $user) || share_archived($message, $user)) return false;
-    $incoming = ($message['topic'] ?? '') !== ''
+    $incoming = ($message['topic'] ?? '') !== '' || share_is_group($message)
         ? !same_email((string)($message['from']['email'] ?? ''), (string)$user['email'])
         : same_email((string)($message['to']['email'] ?? ''), (string)$user['email']);
     return $incoming && !share_is_read($message, $user);
@@ -443,6 +458,7 @@ function share_visible(array $message, array $user): bool
 {
     $topic = (string)($message['topic'] ?? '');
     if ($topic !== '') return topic_allows($topic, $user);
+    if (share_is_group($message)) return in_array(fold((string)($user['email'] ?? '')), $message['group_members'], true);
     $me = (string)($user['email'] ?? '');
     return same_email((string)($message['from']['email'] ?? ''), $me) || same_email((string)($message['to']['email'] ?? ''), $me);
 }
@@ -846,7 +862,7 @@ switch ($action) {
             $items[] = ['id' => $id, 'name' => $topic['name'], 'parent' => $topic['parent'],
                 'closed' => !topic_allows($id, $user, true)];
         }
-        reply(200, ['ok' => true, 'topics' => $items]);
+        reply(200, ['ok' => true, 'topics' => $items, 'group_chat' => true]);
 
     case 'share_topics_admin':
         require_admin(auth_dir($data));
@@ -950,17 +966,49 @@ switch ($action) {
             $thread = (string)($previous['thread'] ?? $replyTo);
             $topic = (string)($previous['topic'] ?? '');
         }
+        $group = [];
         if ($topic !== '') {
             if (!topic_allows($topic, $user, true)) fail(403, 'Sellesse teemasse ei saa sõnumit saata.');
             $to = ['email' => '', 'name' => share_topics()[$topic]['name']];
         } else {
             $users = load_users(auth_dir($data));
-            $index = find_user($users, clean_email($in['to'] ?? ''));
-            if ($index === null || !($users[$index]['active'] ?? true)) fail(400, 'Saajat ei ole NAS-i kasutajate hulgas.');
-            $to = $users[$index];
+            $me = fold((string)$user['email']);
+            $recipients = [];
+            foreach (is_array($in['recipients'] ?? null) ? $in['recipients'] : [] as $recipient) {
+                if (!is_string($recipient)) fail(400, 'Vigane saaja.');
+                $email = fold($recipient);
+                if ($email === $me) continue;
+                $index = find_user($users, $email);
+                if ($index === null || !($users[$index]['active'] ?? true)) fail(400, 'Üks saaja ei ole aktiivne NAS-i kasutaja.');
+                $recipients[$email] = true;
+            }
+            $existing = [];
+            if ($previous !== null) {
+                // Vastused samas vestluses kontrollivad liikmete nimekirja ühe lukuga.
+                $locks = $folder . '/group-locks';
+                ensure_dir($locks);
+                $groupLock = fopen($locks . '/' . $thread, 'c');
+                if ($groupLock === false || !flock($groupLock, LOCK_EX)) fail(500, 'Vestlust ei saanud saatmiseks lukustada.');
+                $existing = share_thread_members($folder, $thread);
+            }
+            if (count($recipients) > 1 || $existing !== []) {
+                $activeEmails = array_column(array_filter($users, fn($account) => $account['active'] ?? true), 'email');
+                if ($existing === [] && $previous !== null) {
+                    $existing = [(string)($previous['from']['email'] ?? ''), (string)($previous['to']['email'] ?? '')];
+                }
+                $group = array_merge([$me], array_keys($recipients));
+                $missing = array_diff(array_intersect(array_map('fold', $existing), array_map('fold', $activeEmails)), $group);
+                if ($missing !== [] || count($group) < 2) fail(409, 'Vestluse osalejad muutusid. Ava vastus uuesti ja kontrolli saajate nimekirja.');
+                $to = ['email' => '', 'name' => 'Rühmavestlus · ' . count($group) . ' osalejat'];
+            } else {
+                $email = array_key_first($recipients) ?? clean_key($in['to'] ?? '');
+                $index = find_user($users, $email);
+                if ($index === null || !($users[$index]['active'] ?? true)) fail(400, 'Saajat ei ole NAS-i kasutajate hulgas.');
+                $to = $users[$index];
+            }
         }
         $job = $in['job'] ?? null;
-        if ($topic !== '' || ($previous['job']['kind'] ?? '') === 'drawing') {
+        if ($topic !== '' || $group !== [] || ($previous['job']['kind'] ?? '') === 'drawing') {
             if (!is_array($job)) $job = [];
             $job['kind'] = 'drawing';
         }
@@ -1012,9 +1060,10 @@ switch ($action) {
             'from' => ['email' => (string)$user['email'], 'name' => (string)($user['name'] ?? '')],
             'to' => ['email' => (string)$to['email'], 'name' => (string)($to['name'] ?? '')],
             'title' => error_text($in, 'title', 200), 'question' => error_text($in, 'question', 8000),
-            'suggestion' => $topic === '' && ($in['suggestion'] ?? false) === true, 'version' => error_text($in, 'version', 40),
+            'suggestion' => $topic === '' && $group === [] && ($in['suggestion'] ?? false) === true, 'version' => error_text($in, 'version', 40),
             'computer' => error_text($in, 'computer', 100), 'files' => $files, 'read' => false,
             'job' => is_array($job) ? $job : null];
+        if ($group !== []) $message['group_members'] = $group;
         ensure_dir($dir);
         write_json($dir . '/message.json', $message);
         reply(200, ['ok' => true, 'id' => $id, 'thread' => $thread]);
@@ -1024,7 +1073,7 @@ switch ($action) {
         $items = [];
         $unread = 0;
         foreach (share_messages(share_folder($data)) as $message) {
-            if (($_GET['channels'] ?? '') !== '1' && ($message['topic'] ?? '') !== '') continue;
+            if (($_GET['channels'] ?? '') !== '1' && (($message['topic'] ?? '') !== '' || share_is_group($message))) continue;
             if (!share_visible($message, $user) || share_hidden($message, $user)) continue;
             if (share_is_unread($message, $user)) $unread++;
             if (count($items) < 300) $items[] = public_share($message, $user);
@@ -1036,7 +1085,7 @@ switch ($action) {
         $unread = 0;
         $latest = null;
         foreach (share_messages(share_folder($data)) as $message) {
-            if (($_GET['channels'] ?? '') !== '1' && ($message['topic'] ?? '') !== '') continue;
+            if (($_GET['channels'] ?? '') !== '1' && (($message['topic'] ?? '') !== '' || share_is_group($message))) continue;
             if (!share_visible($message, $user) || !share_is_unread($message, $user)) continue;
             $unread++;
             if ($latest === null) $latest = ['id' => $message['id'], 'title' => $message['title'] ?? '', 'from' => $message['from']['name'] ?? ''];
@@ -1051,7 +1100,7 @@ switch ($action) {
         $admin = ($user['role'] ?? 'user') === 'admin';
         if (!share_visible($message, $user) && !($admin && ($message['topic'] ?? '') === '' && ($message['suggestion'] ?? false))) fail(403, 'See sõnum ei ole sulle.');
         if (share_is_unread($message, $user)) {
-            if (($message['topic'] ?? '') !== '') {
+            if (($message['topic'] ?? '') !== '' || share_is_group($message)) {
                 if (file_put_contents(channel_read_path($message, $user), '1', LOCK_EX) === false) fail(500, 'Lugemisolekut ei saanud salvestada.');
             } else {
                 $message['read'] = true;
@@ -1059,7 +1108,18 @@ switch ($action) {
                 write_json($dir . '/message.json', $message);
             }
         }
+        if (($_GET['thread'] ?? '') === '1' && (($message['topic'] ?? '') !== '' || share_is_group($message))) {
+            foreach (share_messages(share_folder($data)) as $entry) {
+                if (($entry['thread'] ?? $entry['id']) !== ($message['thread'] ?? $id)
+                    || (($entry['topic'] ?? '') === '' && !share_is_group($entry))
+                    || !share_visible($entry, $user) || !share_is_unread($entry, $user)) continue;
+                if (file_put_contents(channel_read_path($entry, $user), '1', LOCK_EX) === false) fail(500, 'Lugemisolekut ei saanud salvestada.');
+            }
+        }
         $message['read'] = share_is_read($message, $user);
+        if (($message['topic'] ?? '') === '' && share_visible($message, $user)) {
+            $message['thread_members'] = share_thread_members(share_folder($data), (string)($message['thread'] ?? $message['id']));
+        }
         unset($message['read_by']);
         $message['mine'] = same_email((string)($message['from']['email'] ?? ''), (string)$user['email']);
         reply(200, ['ok' => true, 'message' => $message]);
@@ -1075,7 +1135,7 @@ switch ($action) {
         if ($message === null) fail(404, 'Sõnumit ei ole.');
         if (!share_visible($message, $user)) fail(403, 'See sõnum ei ole sulle.');
         if (!share_hidden($message, $user)) $message['hidden'][] = (string)$user['email'];
-        $everyone = ($message['topic'] ?? '') === '';
+        $everyone = ($message['topic'] ?? '') === '' && !share_is_group($message);
         foreach ([(string)($message['from']['email'] ?? ''), (string)($message['to']['email'] ?? '')] as $party) {
             if (!share_hidden($message, ['email' => $party])) $everyone = false;
         }

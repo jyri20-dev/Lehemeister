@@ -131,6 +131,7 @@ Module Program
                                                          Await DrawingAttachmentForm.CheckMarkingAsync(toolWindow, args(1), args(2))
                                                          Await ShareSendForm.CheckComposerAsync(toolWindow, args(1), args(2))
                                                          Await ShareInboxForm.CheckDiscussionAsync(toolWindow, args(1), args(2))
+                                                         ShareRecipientsForm.CheckPicker(toolWindow, args(2))
                                                      End If
                                                      File.WriteAllText(Path.Combine(args(2), "clean-ui-smoke-pass.txt"), "PASS: Windowsi aken, analüüs ja eksport.")
                                                      Environment.ExitCode = 0

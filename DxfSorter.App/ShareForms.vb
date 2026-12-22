@@ -14,6 +14,11 @@ Friend NotInheritable Class ShareSendForm
     Inherits Form
 
     Private ReadOnly peopleBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Dock = DockStyle.Fill}
+    Private ReadOnly recipientButton As New Button With {.Text = "Lisa osalejaid…", .AutoSize = True, .Tag = "compact", .Enabled = False}
+    Private ReadOnly groupLabel As New Label With {.Dock = DockStyle.Fill, .AutoEllipsis = True, .TextAlign = ContentAlignment.MiddleLeft, .Visible = False}
+    Private availablePeople As New List(Of NasShare.SharePerson)
+    Private requiredRecipients As New List(Of String)
+    Private selectedRecipients As New List(Of String)
     Private ReadOnly titleBox As New TextBox With {.Dock = DockStyle.Fill, .MaxLength = 200}
     Private ReadOnly questionBox As New TextBox With {.Multiline = True, .ScrollBars = ScrollBars.Vertical, .Dock = DockStyle.Fill, .AcceptsReturn = True, .MaxLength = 7600}
     Private ReadOnly suggestionBox As New CheckBox With {.Text = "Parandusettepanek programmeerijale", .AutoSize = True}
@@ -43,6 +48,7 @@ Friend NotInheritable Class ShareSendForm
     Private sending As Boolean
     Private ReadOnly changesBox As New TextBox With {.Multiline = True, .ScrollBars = ScrollBars.Vertical, .Dock = DockStyle.Fill, .Height = 64, .AcceptsReturn = True}
     Public Property SentTo As String = ""
+    Public Property SentAsGroup As Boolean
 
     Public Sub New(title As String, job As JsonObject, files As List(Of String), replyTo As NasShare.ShareMessage, reuseFiles As Boolean,
                    Optional preview As String = Nothing, Optional changes As List(Of String) = Nothing, Optional drawingQuestion As Boolean = False,
@@ -86,7 +92,16 @@ Friend NotInheritable Class ShareSendForm
         Next
         messagePanel.Controls.Add(New Label With {.Text = If(topicId = "", "Saaja", "Kanal"), .AutoSize = True}, 0, 0)
         If topicId = "" Then
-            messagePanel.Controls.Add(peopleBox, 0, 1)
+            Dim recipientRow As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 2, .RowCount = 1, .Margin = Padding.Empty}
+            recipientRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+            recipientRow.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+            Dim choice As New Panel With {.Dock = DockStyle.Fill, .MinimumSize = New Size(0, peopleBox.PreferredHeight + 4), .Margin = New Padding(3)}
+            choice.Controls.Add(peopleBox)
+            choice.Controls.Add(groupLabel)
+            recipientRow.Controls.Add(choice, 0, 0)
+            recipientRow.Controls.Add(recipientButton, 1, 0)
+            messagePanel.Controls.Add(recipientRow, 0, 1)
+            AddHandler recipientButton.Click, Sub() ChooseRecipients()
         Else
             messagePanel.Controls.Add(New Label With {.Text = topicName, .AutoSize = True, .Tag = "muted"}, 0, 1)
             suggestionBox.Visible = False
@@ -389,12 +404,17 @@ Friend NotInheritable Class ShareSendForm
         Try
             Dim people = Await NasShare.SharePeopleAsync()
             peopleBox.Items.Clear()
-            For Each person In people.Where(Function(p) Not String.Equals(p.Email, NasAccount.UserKey, StringComparison.OrdinalIgnoreCase))
+            availablePeople = people.Where(Function(p) Not String.Equals(p.Email, NasAccount.UserKey, StringComparison.OrdinalIgnoreCase)).ToList()
+            For Each person In availablePeople
                 peopleBox.Items.Add(person)
             Next
-            Dim target = If(replyTo Is Nothing, Nothing, If(replyTo.Mine, replyTo.ToEmail, replyTo.FromEmail))
-            Dim chosen = peopleBox.Items.OfType(Of NasShare.SharePerson)().FirstOrDefault(Function(p) String.Equals(p.Email, target, StringComparison.OrdinalIgnoreCase))
-            If chosen IsNot Nothing Then peopleBox.SelectedItem = chosen
+            Dim target = If(replyTo Is Nothing, "", If(replyTo.Mine, replyTo.ToEmail, replyTo.FromEmail))
+            If replyTo IsNot Nothing Then
+                Dim required = If(replyTo.ThreadMembers.Count > 0, replyTo.ThreadMembers, New List(Of String) From {target})
+                requiredRecipients = availablePeople.Select(Function(person) person.Email).Intersect(required, StringComparer.OrdinalIgnoreCase).ToList()
+                selectedRecipients = requiredRecipients.ToList()
+            End If
+            UpdateRecipientControl()
             If peopleBox.Items.Count = 0 Then
                 statusLabel.Text = "NAS-is ei ole teisi kasutajaid."
             ElseIf statusLabel.Text = "Laadin kasutajaid…" Then
@@ -407,9 +427,45 @@ Friend NotInheritable Class ShareSendForm
         End Try
     End Function
 
+    Private Sub ChooseRecipients()
+        If sending OrElse topicId <> "" Then Return
+        Dim selectedPerson = TryCast(peopleBox.SelectedItem, NasShare.SharePerson)
+        Dim initial = If(selectedRecipients.Count = 0 AndAlso selectedPerson IsNot Nothing,
+                         New List(Of String) From {selectedPerson.Email}, selectedRecipients)
+        Using picker As New ShareRecipientsForm(availablePeople, initial, requiredRecipients)
+            If picker.ShowDialog(Me) <> DialogResult.OK Then Return
+            selectedRecipients = picker.Recipients()
+        End Using
+        UpdateRecipientControl()
+        If replyTo IsNot Nothing AndAlso selectedRecipients.Except(requiredRecipients, StringComparer.OrdinalIgnoreCase).Any() Then
+            includePrevious.Checked = False
+            statusLabel.Text = "Uued osalejad näevad seda ja järgmisi sõnumeid. Vali eraldi, kas eelmised manused lähevad kaasa."
+        End If
+    End Sub
+
+    Private Sub UpdateRecipientControl()
+        Dim group = selectedRecipients.Count > 1
+        groupLabel.Visible = group
+        peopleBox.Visible = Not group
+        peopleBox.Enabled = replyTo Is Nothing OrElse requiredRecipients.Count = 0
+        recipientButton.Enabled = Not sending AndAlso availablePeople.Count > 0
+        recipientButton.Text = If(group, $"Osalejad ({selectedRecipients.Count + 1})…", "Lisa osalejaid…")
+        Dim names = String.Join(", ", availablePeople.Where(Function(person) selectedRecipients.Contains(person.Email, StringComparer.OrdinalIgnoreCase)).
+            Select(Function(person) person.Name))
+        groupLabel.Text = names
+        groupLabel.AccessibleDescription = names
+        If Not group AndAlso selectedRecipients.Count = 1 Then
+            peopleBox.SelectedItem = availablePeople.FirstOrDefault(Function(person) String.Equals(person.Email, selectedRecipients(0), StringComparison.OrdinalIgnoreCase))
+        ElseIf Not group AndAlso selectedRecipients.Count = 0 Then
+            peopleBox.SelectedIndex = -1
+        End If
+        suggestionBox.Visible = topicId = "" AndAlso Not group
+    End Sub
+
     Private Async Function SendAsync() As Task
         Dim person = TryCast(peopleBox.SelectedItem, NasShare.SharePerson)
-        If topicId = "" AndAlso person Is Nothing Then
+        Dim group = topicId = "" AndAlso (selectedRecipients.Count > 1 OrElse If(replyTo?.ThreadMembers.Count, 0) > 0)
+        If topicId = "" AndAlso Not group AndAlso person Is Nothing Then
             statusLabel.Text = "Vali saaja."
             Return
         End If
@@ -428,6 +484,7 @@ Friend NotInheritable Class ShareSendForm
         sendButton.Enabled = False
         cancelSend.Enabled = False
         includePrevious.Enabled = False
+        recipientButton.Enabled = False
         UpdateAttachmentActions()
         statusLabel.Text = "Saadan sõnumit…"
         Cursor = Cursors.WaitCursor
@@ -454,8 +511,10 @@ Friend NotInheritable Class ShareSendForm
                                                                               If sending AndAlso Not IsDisposed Then statusLabel.Text = message
                                                                           End Sub)
             Await NasShare.ShareSendAsync(If(person?.Email, ""), titleBox.Text.Trim(), text, job, upload,
-                suggestionBox.Checked, If(replyTo?.Id, ""), reuseFrom, progress, topicId)
-            SentTo = If(person?.ToString(), Text)
+                suggestionBox.Checked AndAlso Not group, If(replyTo?.Id, ""), reuseFrom, progress, topicId,
+                If(group, selectedRecipients, Nothing))
+            SentAsGroup = group
+            SentTo = If(group, $"Rühmavestlus · {selectedRecipients.Count + 1} osalejat", If(person?.ToString(), Text))
             Diagnostics.EventInfo(If(drawingQuestion, "Sõnum saadetud", "Painutus edastatud"), SentTo & " · " & titleBox.Text.Trim() & If(suggestionBox.Checked, " · ettepanek", ""))
             DialogResult = DialogResult.OK
             Close()
@@ -466,6 +525,7 @@ Friend NotInheritable Class ShareSendForm
             sending = False
             cancelSend.Enabled = True
             includePrevious.Enabled = True
+            recipientButton.Enabled = availablePeople.Count > 0
             UpdateAttachmentActions()
             Cursor = Cursors.Default
         End Try
@@ -513,6 +573,7 @@ Friend NotInheritable Class ShareInboxForm
     Private visibleTopics As New List(Of NasShare.ShareTopic)
     Private currentTopic As NasShare.ShareTopic
     Private showingDrawings As Boolean
+    Private showingGroups As Boolean
     Private drawingMessage As NasShare.ShareMessage
     Private ReadOnly getPreviewPath As Func(Of NasShare.ShareMessage, NasShare.ShareFile, Task(Of String))
     Private drawingFiles As New List(Of NasShare.ShareFile)
@@ -764,6 +825,8 @@ Friend NotInheritable Class ShareInboxForm
         navigation.BeginUpdate()
         navigation.Nodes.Clear()
         Dim direct = navigation.Nodes.Add("Otsesõnumid")
+        Dim groups = navigation.Nodes.Add("groups", "Rühmavestlused")
+        groups.Tag = "groups"
         Dim drawings = navigation.Nodes.Add("Jooniste küsimused")
         drawings.Tag = "drawings"
         Dim channels = navigation.Nodes.Add("Kanalid")
@@ -778,7 +841,7 @@ Friend NotInheritable Class ShareInboxForm
             node.Expand()
         Next
         channels.Expand()
-        navigation.SelectedNode = If(selected, If(showingDrawings, drawings, direct))
+        navigation.SelectedNode = If(selected, If(showingDrawings, drawings, If(showingGroups, groups, direct)))
         navigation.EndUpdate()
         rebuildingTopics = False
         currentTopic = TryCast(selected?.Tag, NasShare.ShareTopic)
@@ -797,6 +860,7 @@ Friend NotInheritable Class ShareInboxForm
         If tab = "heading" Then Return
         currentTopic = TryCast(node.Tag, NasShare.ShareTopic)
         showingDrawings = tab = "drawings"
+        showingGroups = tab = "groups"
         ShowFolder(Folder.Inbox)
     End Sub
 
@@ -808,15 +872,17 @@ Friend NotInheritable Class ShareInboxForm
             listed = allMessages.Where(Function(m) m.Topic = currentTopic.Id AndAlso m.Archived = (target = Folder.Archive)).
                 OrderByDescending(Function(m) m.Sent).ToList()
         Else
-            listed = allMessages.Where(Function(m) m.Topic = "" AndAlso (Not showingDrawings OrElse m.IsDrawing) AndAlso
-                If(target = Folder.Archive, m.Archived, Not m.Archived AndAlso m.Mine = (target = Folder.Sent))).
+            listed = allMessages.Where(Function(m) m.Topic = "" AndAlso
+                If(showingDrawings, m.IsDrawing, showingGroups = m.IsGroup) AndAlso
+                If(target = Folder.Archive, m.Archived, Not m.Archived AndAlso (showingGroups OrElse m.Mine = (target = Folder.Sent)))).
                 OrderByDescending(Function(m) m.Sent).ToList()
         End If
         newButton.Text = If(showingDrawings, "Küsi joonise kohta…", "Uus sõnum…")
         newButton.Enabled = currentTopic Is Nothing OrElse Not currentTopic.Closed
-        sentButton.Visible = Not suggestionsOnly AndAlso currentTopic Is Nothing
-        inboxButton.Text = If(currentTopic Is Nothing, "Saabunud", "Arutelud")
-        Dim section = allMessages.Where(Function(m) m.Topic = If(currentTopic?.Id, "") AndAlso (Not showingDrawings OrElse m.IsDrawing))
+        sentButton.Visible = Not suggestionsOnly AndAlso currentTopic Is Nothing AndAlso Not showingGroups
+        inboxButton.Text = If(currentTopic Is Nothing AndAlso Not showingGroups, "Saabunud", "Arutelud")
+        Dim section = allMessages.Where(Function(m) m.Topic = If(currentTopic?.Id, "") AndAlso
+            (currentTopic IsNot Nothing OrElse If(showingDrawings, m.IsDrawing, showingGroups = m.IsGroup)))
         Dim unread = section.Where(Function(m) Not m.Mine AndAlso Not m.IsRead AndAlso Not m.Archived).Count()
         inboxButton.Text &= If(unread > 0, " (" & unread.ToString() & ")", "")
         sentButton.Text = "Saadetud"
@@ -833,6 +899,10 @@ Friend NotInheritable Class ShareInboxForm
                 m.Receiver.Contains(query, StringComparison.CurrentCultureIgnoreCase) OrElse
                 m.Question.Contains(query, StringComparison.CurrentCultureIgnoreCase) OrElse
                 m.Files.Any(Function(f) f.FileName.Contains(query, StringComparison.CurrentCultureIgnoreCase))).ToList()
+        End If
+        If currentTopic IsNot Nothing OrElse showingGroups Then
+            listed = listed.GroupBy(Function(message) If(message.Thread = "", message.Id, message.Thread)).
+                Select(Function(group) group.First()).ToList()
         End If
         list.BeginUpdate()
         list.Items.Clear()
@@ -948,8 +1018,17 @@ Friend NotInheritable Class ShareInboxForm
         Dim full As NasShare.ShareMessage = Nothing
         If Not fullMessages.TryGetValue(message.Id, full) Then
             Try
-                full = Await NasShare.ShareGetAsync(message.Id)
+                Dim threadView = message.IsGroup OrElse message.Topic <> ""
+                full = Await NasShare.ShareGetAsync(message.Id, markThread:=threadView)
                 fullMessages(message.Id) = full
+                If threadView Then
+                    For Each entry In allMessages.Where(Function(item) item.Thread = message.Thread AndAlso
+                        (item.IsGroup OrElse item.Topic <> "") AndAlso Not item.Mine)
+                        entry.IsRead = True
+                    Next
+                    list.Invalidate()
+                    ShowFolderCounts()
+                End If
                 If Not message.Mine AndAlso Not message.IsRead AndAlso Not suggestionsOnly Then
                     message.IsRead = True
                     list.Invalidate()
@@ -1103,7 +1182,7 @@ Friend NotInheritable Class ShareInboxForm
 
     Private Sub ShowFolderCounts()
         Dim unread = allMessages.Where(Function(m) m.Topic = If(currentTopic?.Id, "") AndAlso Not m.Mine AndAlso Not m.IsRead AndAlso Not m.Archived).Count()
-        inboxButton.Text = If(currentTopic Is Nothing, "Saabunud", "Arutelud") & If(unread > 0, " (" & unread.ToString() & ")", "")
+        inboxButton.Text = If(currentTopic Is Nothing AndAlso Not showingGroups, "Saabunud", "Arutelud") & If(unread > 0, " (" & unread.ToString() & ")", "")
     End Sub
 
     ''' <summary>Vestlus (sama lõim) vanemast uuemani: iga sõnumi päis rasvaselt, tekst, joonis; valitud sõnum on rõhutatud.</summary>
@@ -1189,7 +1268,8 @@ Friend NotInheritable Class ShareInboxForm
         Using dialog As New ShareSendForm("", Nothing, Nothing, Nothing, reuseFiles:=False, drawingQuestion:=True, topic:=currentTopic)
             dialog.AddFiles(paths)
             If dialog.ShowDialog(Me) = DialogResult.OK Then
-                folderShown = If(currentTopic Is Nothing, Folder.Sent, Folder.Inbox)
+                If dialog.SentAsGroup AndAlso Not showingDrawings Then navigation.SelectedNode = navigation.Nodes("groups")
+                folderShown = If(currentTopic Is Nothing AndAlso Not showingGroups, Folder.Sent, Folder.Inbox)
                 Await LoadMessagesAsync()
             End If
         End Using
@@ -1277,7 +1357,10 @@ Friend NotInheritable Class ShareInboxForm
             Dim full = Await NasShare.ShareGetAsync(message.Id)
             Dim drawings = full.Files.Where(Function(f) Not f.IsPreview).Select(Function(f) f.FileName).ToList()
             Using dialog As New ShareSendForm(full.Title, If(full.Job, New JsonObject()), drawings, full, reuseFiles:=full.Files.Count > 0, topic:=currentTopic)
-                If dialog.ShowDialog(Me) = DialogResult.OK Then Await LoadMessagesAsync()
+                If dialog.ShowDialog(Me) = DialogResult.OK Then
+                    If dialog.SentAsGroup AndAlso Not showingDrawings AndAlso Not suggestionsOnly Then navigation.SelectedNode = navigation.Nodes("groups")
+                    Await LoadMessagesAsync()
+                End If
             End Using
         Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
             statusLabel.Text = "NAS ei vastanud: " & ex.Message

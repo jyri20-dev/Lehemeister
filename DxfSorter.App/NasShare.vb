@@ -87,6 +87,14 @@ Friend Module NasShare
         Public Property Job As JsonObject
         Public Property IsDrawing As Boolean
         Public Property Topic As String = ""
+        Public Property GroupMembers As New List(Of String)
+        Public Property ThreadMembers As New List(Of String)
+
+        Public ReadOnly Property IsGroup As Boolean
+            Get
+                Return GroupMembers.Count > 0
+            End Get
+        End Property
 
         Public ReadOnly Property MarkedDrawing As String
             Get
@@ -131,7 +139,12 @@ Friend Module NasShare
     ''' <summary>Saadab sõnumi: esmalt failid osadena, siis sõnum. Tagastab sõnumi tunnuse.</summary>
     Friend Async Function ShareSendAsync(toEmail As String, title As String, question As String, job As JsonObject, files As IList(Of String),
                                          suggestion As Boolean, replyTo As String, Optional reuseFrom As String = Nothing,
-                                         Optional progress As IProgress(Of String) = Nothing, Optional topic As String = "") As Task(Of String)
+                                         Optional progress As IProgress(Of String) = Nothing, Optional topic As String = "",
+                                         Optional recipients As IEnumerable(Of String) = Nothing) As Task(Of String)
+        If recipients IsNot Nothing Then
+            Dim capabilities = Await NasAccount.SendAsync("share_topics")
+            If Not JsonFlag(capabilities, "group_chat") Then Throw New IOException("Rühmavestluseks uuenda ka NAS-i veebipakett versioonile 1.13.73.")
+        End If
         Dim id = DateTime.Now.ToString("yyyyMMdd-HHmmss", Globalization.CultureInfo.InvariantCulture) & "-" & Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant()
         Dim attachments = If(files, Array.Empty(Of String)())
         Dim drawing = JsonText(job, "kind") = "drawing"
@@ -177,8 +190,12 @@ Friend Module NasShare
             End Using
         Next
         progress?.Report("Salvestan sõnumit NAS-i…")
+        Dim recipientsBody As New JsonArray
+        For Each recipient In If(recipients, Enumerable.Empty(Of String)())
+            recipientsBody.Add(recipient)
+        Next
         Dim body As New JsonObject From {
-            {"id", id}, {"to", toEmail}, {"topic", topic}, {"title", title}, {"question", question}, {"suggestion", suggestion},
+            {"id", id}, {"to", toEmail}, {"recipients", recipientsBody}, {"topic", topic}, {"title", title}, {"question", question}, {"suggestion", suggestion},
             {"reply_to", If(replyTo, "")}, {"version", GetType(NasShare).Assembly.GetName().Version.ToString(3)}, {"computer", Environment.MachineName},
             {"reuse_files", If(reuseFrom, "")}, {"job", If(job?.DeepClone(), New JsonObject())}}
         Await NasAccount.SendAsync("share_send", body, post:=True)
@@ -209,8 +226,8 @@ Friend Module NasShare
     End Function
 
     ''' <summary>Sõnum koos Painutuse seadistusega; saajal märgitakse loetuks.</summary>
-    Friend Async Function ShareGetAsync(id As String) As Task(Of ShareMessage)
-        Dim reply = Await NasAccount.SendAsync("share_get&id=" & Uri.EscapeDataString(id))
+    Friend Async Function ShareGetAsync(id As String, Optional markThread As Boolean = False) As Task(Of ShareMessage)
+        Dim reply = Await NasAccount.SendAsync("share_get&id=" & Uri.EscapeDataString(id) & If(markThread, "&thread=1", ""))
         Return ReadMessage(reply("message"))
     End Function
 
@@ -321,6 +338,12 @@ Friend Module NasShare
             .State = If(JsonText(item, "state") = "", "waiting", JsonText(item, "state")), .StateBy = JsonText(item, "state_by"), .Done = JsonFlag(item, "done"), .DoneNote = JsonText(item, "done_note"),
             .Job = TryCast(item?("job"), JsonObject), .Topic = JsonText(item, "topic"),
             .IsDrawing = JsonText(item, "kind") = "drawing" OrElse JsonText(item?("job"), "kind") = "drawing"}
+        For Each member In If(TryCast(item?("group_members"), JsonArray), New JsonArray())
+            If member IsNot Nothing Then message.GroupMembers.Add(member.GetValue(Of String)())
+        Next
+        For Each member In If(TryCast(item?("thread_members"), JsonArray), New JsonArray())
+            If member IsNot Nothing Then message.ThreadMembers.Add(member.GetValue(Of String)())
+        Next
         For Each entry In If(TryCast(item?("files"), JsonArray), New JsonArray())
             message.Files.Add(New ShareFile With {.Index = JsonNumber(entry, "n"), .FileName = JsonText(entry, "name"), .Size = JsonNumber(entry, "size")})
         Next

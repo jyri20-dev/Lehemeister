@@ -3,6 +3,7 @@
 Windowsi päises **Vestlused** avab kolm vaadet ühes aknas. Vasakul valid vestluse ala, keskel sõnumi ja paremal näed arutelu ning selle manuseid.
 
 - **Otsesõnumid** on ühe saajaga sõnumid. Varasemad jagatud painutused on selles vaates.
+- **Rühmavestlused** ühendavad mitu inimest ühes arutelus. Sõnumit koostades või sellele vastates vajuta **Lisa osalejaid**. Uus osaleja näeb sõnumeid alates lisamisest. Eelmise sõnumi manuseid saab kaasa panna eraldi valikuga.
 - **Jooniste küsimused** koondab otsesõnumina esitatud jooniseküsimused. Sõnumi juures on joonise eelvaade ja märgitud koht.
 - **Kanalid** on ühised vestlused. Kanalil võib olla üks tasand alamteemasid. Sõnumi ja selle manuseid näevad kanali või alamteema liikmed.
 
@@ -14,7 +15,7 @@ Ava NAS-i veebis **Haldus → Vestluskanalid**. Loo kanal, näiteks „Tootmine�
 
 Valik **Sulge uute sõnumite saatmine** jätab senise arutelu liikmetele loetavaks. Kanali sulgemine peatab saatmise ka selle alamteemades. Haldusõigus lubab muuta kanalite seadeid. Piiratud kanali sisu avamiseks peab ka administraator olema lubatud kasutajate hulgas.
 
-Kasutusele võtmiseks uuenda nii Windowsi rakendus kui NAS-i veebipakett versioonile 1.13.72.
+Kasutusele võtmiseks uuenda nii Windowsi rakendus kui NAS-i veebipakett versioonile 1.13.73.
 
 ## Paigutuse lähtekohad
 

@@ -19,7 +19,7 @@ Partial Friend NotInheritable Class ShareInboxForm
     Private ReadOnly actionMenu As New ContextMenuStrip
     Private ReadOnly stateMenu As New ContextMenuStrip
     Private ReadOnly copyMenu As New ContextMenuStrip
-    Private ReadOnly sidebar As New Panel With {.Dock = DockStyle.Left, .Width = 202, .Padding = New Padding(13, 16, 13, 14)}
+    Private ReadOnly sidebar As New Panel With {.Dock = DockStyle.Left, .Width = 216, .Padding = New Padding(13, 16, 13, 14)}
     Private ReadOnly sidebarTitle As New Label With {.Text = "Vestlused", .AutoSize = True, .Margin = New Padding(2, 0, 0, 16)}
     Private ReadOnly conversationBack As Color = If(AppTheme.Dark, Color.FromArgb(22, 30, 39), Color.FromArgb(238, 244, 246))
     Private ReadOnly railBack As Color = If(AppTheme.Dark, Color.FromArgb(16, 28, 37), Color.FromArgb(19, 46, 56))
@@ -96,9 +96,11 @@ Partial Friend NotInheritable Class ShareInboxForm
         AddHandler statusLabel.TextChanged, Sub() statusLabel.Visible = statusLabel.Text <> ""
         Controls.Add(statusLabel)
 
-        AddHandler Shown,
+        AddHandler Load,
             Sub()
-                split.SplitterDistance = Math.Max(170, Math.Min(315, CInt(split.Width * 0.29)))
+                PerformLayout()
+                Dim target = Math.Clamp(CInt(split.ClientSize.Width * 0.3), 252, 310)
+                split.SplitterDistance = Math.Min(target, Math.Max(110, split.ClientSize.Width - 230))
                 LayoutReaderWidth()
             End Sub
         AddHandler readingPane.ClientSizeChanged, Sub() LayoutReaderWidth()
@@ -155,7 +157,7 @@ Partial Friend NotInheritable Class ShareInboxForm
         newButton.Margin = New Padding(0, 0, 0, 14)
         header.Controls.Add(newButton, 0, 1)
         side.Controls.Add(header, 0, 0)
-        navigation.DrawMode = TreeViewDrawMode.OwnerDrawText
+        navigation.DrawMode = TreeViewDrawMode.OwnerDrawAll
         navigation.ItemHeight = 32
         navigation.ShowNodeToolTips = True
         side.Controls.Add(navigation, 0, 1)
@@ -186,7 +188,12 @@ Partial Friend NotInheritable Class ShareInboxForm
         tabs.Visible = Not suggestionsOnly
         filters.Controls.Add(sectionTitle, 0, 0)
         searchBox.PlaceholderText = "Otsi sõnumit või manust"
-        filters.Controls.Add(searchBox, 0, 1)
+        Dim searchRow As New TableLayoutPanel With {.ColumnCount = 2, .RowCount = 1, .AutoSize = True, .Dock = DockStyle.Fill, .Margin = Padding.Empty}
+        searchRow.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        searchRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        searchRow.Controls.Add(New Label With {.Text = "Otsi", .AutoSize = True, .Margin = New Padding(0, 0, 7, 0), .Anchor = AnchorStyles.Left}, 0, 0)
+        searchRow.Controls.Add(searchBox, 1, 0)
+        filters.Controls.Add(searchRow, 0, 1)
         filters.Controls.Add(tabs, 0, 2)
         filters.Controls.Add(AppTheme.Separator(), 0, 3)
         browser.Controls.Add(filters, 0, 0)
@@ -299,8 +306,7 @@ Partial Friend NotInheritable Class ShareInboxForm
         Dim heading = TryCast(args.Node.Tag, String) = "heading"
         Dim background = New Rectangle(0, args.Bounds.Y, navigation.ClientSize.Width, args.Bounds.Height)
         Using clear As New SolidBrush(railBack)
-            ' The tree paints its expansion controls to the left of the text.
-            args.Graphics.FillRectangle(clear, New Rectangle(args.Bounds.Left, background.Y, Math.Max(0, background.Width - args.Bounds.Left), background.Height))
+            args.Graphics.FillRectangle(clear, background)
         End Using
         If selected AndAlso Not heading Then
             Dim pill = Rectangle.Inflate(background, -2, -2)
@@ -310,8 +316,22 @@ Partial Friend NotInheritable Class ShareInboxForm
                 args.Graphics.SmoothingMode = SmoothingMode.Default
             End Using
         End If
+        Dim left = Math.Max(11, args.Node.Bounds.Left + 1)
+        If args.Node.Nodes.Count > 0 Then
+            Dim center = background.Top + background.Height \ 2
+            Dim caretX = left - 12
+            Using caret As New Pen(railMuted, 1.4F)
+                args.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                If args.Node.IsExpanded Then
+                    args.Graphics.DrawLines(caret, {New Point(caretX, center - 2), New Point(caretX + 4, center + 2), New Point(caretX + 8, center - 2)})
+                Else
+                    args.Graphics.DrawLines(caret, {New Point(caretX + 2, center - 4), New Point(caretX + 6, center), New Point(caretX + 2, center + 4)})
+                End If
+                args.Graphics.SmoothingMode = SmoothingMode.Default
+            End Using
+        End If
         Dim isTopic = TypeOf args.Node.Tag Is NasShare.ShareTopic
-        Dim textBox As New Rectangle(args.Bounds.Left + 5, args.Bounds.Top, Math.Max(0, background.Width - args.Bounds.Left - 10), args.Bounds.Height)
+        Dim textBox As New Rectangle(left, args.Bounds.Top, Math.Max(1, background.Width - left - 8), args.Bounds.Height)
         Dim text = If(isTopic AndAlso args.Node.Nodes.Count = 0, "#  " & args.Node.Text, args.Node.Text)
         TextRenderer.DrawText(args.Graphics, text, navigation.Font, textBox, If(heading, railMuted, railText),
             TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis)
@@ -486,6 +506,19 @@ Partial Friend NotInheritable Class ShareInboxForm
             receivedFiles.Focus()
         End If
     End Function
+
+    Private NotInheritable Class ConversationTree
+        Inherits TreeView
+
+        Protected Overrides ReadOnly Property CreateParams As CreateParams
+            Get
+                Const NoHorizontalScroll As Integer = &H8000 ' TVS_NOHSCROLL
+                Dim parameters = MyBase.CreateParams
+                parameters.Style = parameters.Style Or NoHorizontalScroll
+                Return parameters
+            End Get
+        End Property
+    End Class
 
     Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
         If keyData = (Keys.Control Or Keys.F) Then

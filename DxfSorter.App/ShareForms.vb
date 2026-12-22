@@ -563,8 +563,8 @@ Partial Friend NotInheritable Class ShareInboxForm
     Private ReadOnly openAttachment As New Button With {.Text = "Ava originaal…", .Tag = "compact", .AutoSize = True}
     Private ReadOnly fileList As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3,
         .Padding = New Padding(8, 0, 0, 0), .Visible = False}
-    Private ReadOnly navigation As New TreeView With {.Dock = DockStyle.Fill, .HideSelection = False, .BorderStyle = BorderStyle.None, .FullRowSelect = True,
-        .Indent = 14, .ShowLines = False, .ShowRootLines = False, .AccessibleName = "Vestluste kanalid"}
+    Private ReadOnly navigation As New ConversationTree With {.Dock = DockStyle.Fill, .HideSelection = False, .BorderStyle = BorderStyle.None, .FullRowSelect = True,
+        .Indent = 12, .ShowLines = False, .ShowRootLines = False, .AccessibleName = "Vestluste kanalid"}
     Private ReadOnly refreshTimer As New Timer With {.Interval = 12000}
     Private visibleTopics As New List(Of NasShare.ShareTopic)
     Private currentTopic As NasShare.ShareTopic
@@ -681,6 +681,8 @@ Partial Friend NotInheritable Class ShareInboxForm
             If Not dialog.emptyAction.Visible OrElse dialog.readingPane.Visible OrElse Not dialog.emptyTitle.Text.Contains("Üldine") Then
                 Throw New InvalidOperationException("Tühi kanal peab näitama alustamisnuppu.")
             End If
+            If dialog.searchBox.Width < 140 Then Throw New InvalidOperationException("Vestluste otsing peab olema nähtav kohe avamisel.")
+            Application.DoEvents()
             SaveDiscussionPreview(dialog, outputFolder, "vestlused-tuhi.png")
             dialog.currentTopic = drawings
             dialog.RebuildTopics()

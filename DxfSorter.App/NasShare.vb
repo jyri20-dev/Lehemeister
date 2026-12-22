@@ -339,9 +339,13 @@ Friend Module NasShare
     End Function
 
     Private Function JsonNumber(node As JsonNode, key As String) As Integer
-        Dim value = node?(key)
+        Dim value = TryCast(node?(key), JsonValue)
         If value Is Nothing OrElse value.GetValueKind() <> JsonValueKind.Number Then Return 0
-        Return CInt(Math.Min(Integer.MaxValue, value.GetValue(Of Double)()))
+        Dim integer As Integer
+        If value.TryGetValue(integer) Then Return integer
+        Dim number As Double
+        If Not value.TryGetValue(number) OrElse Not Double.IsFinite(number) Then Return 0
+        Return CInt(Math.Clamp(number, Integer.MinValue, Integer.MaxValue))
     End Function
 
     Private Function ReplyError(json As String, fallback As String) As String

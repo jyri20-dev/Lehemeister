@@ -1157,7 +1157,7 @@ Partial Friend Class BendCheckForm
         If keep IsNot Nothing AndAlso t > 0 AndAlso Not keep.InTable AndAlso (choices.Any(Function(c) c.InTable) OrElse keep.Tool.OpeningWidth < 5 * t OrElse keep.Tool.OpeningWidth > 14 * t) Then keep = Nothing
         If keep Is Nothing AndAlso t > 0 Then
             Dim pool = If(choices.Any(Function(c) c.InTable), choices.Where(Function(c) c.InTable).ToList(), choices)
-            keep = pool.OrderBy(Function(c) Math.Abs(c.Tool.OpeningWidth - 8 * t)).ThenBy(Function(c) c.Tool.Name.Length).FirstOrDefault()
+            keep = pool.OrderBy(Function(c) Math.Abs(c.Tool.OpeningWidth - 8 * t)).ThenBy(Function(c) c.Tool.LastChoice).ThenBy(Function(c) c.Tool.Name.Length).FirstOrDefault()
         End If
         filling = False
         dieBox.SelectedItem = If(keep, choices.FirstOrDefault())

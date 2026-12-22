@@ -11,10 +11,10 @@ Namespace Bending
         Public Property ContactX As Double?
         Public Property ContactY As Double?
         ' Pingi esikülje (operaator, −X) ja tagakülje (tagapiire, +X) sildi koht pildi koordinaatides: põranda / seina alumine serv.
-        Public Property FrontX As Double
-        Public Property FrontY As Double
-        Public Property RearX As Double
-        Public Property RearY As Double
+        Public Property OperatorX As Double
+        Public Property OperatorY As Double
+        Public Property ArrowX As Double
+        Public Property ArrowY As Double
     End Class
 
     ' 3D-stseeni joonistus sügavuspuhvriga (14.12.2026): tahud ei paista enam üksteisest läbi (maalija algoritm pani templi
@@ -54,8 +54,9 @@ Namespace Bending
             Public Boxes As New List(Of (X0 As Double, X1 As Double, Y0 As Double, Y1 As Double, Color As Integer, Alpha As Integer))
             Public Z0 As Double
             Public Z1 As Double
-            Public FrontAnchor As Vec3
-            Public RearAnchor As Vec3
+            ' Operaatori nool eesmise plaadi kohal: saba (sildi koht) ja ots pingi poole.
+            Public ArrowTail As Vec3
+            Public ArrowTip As Vec3
 
             Public Function Corners(box As (X0 As Double, X1 As Double, Y0 As Double, Y1 As Double, Color As Integer, Alpha As Integer)) As Vec3()
                 Return {New Vec3(box.X0, box.Y0, Z0), New Vec3(box.X1, box.Y0, Z0), New Vec3(box.X1, box.Y1, Z0), New Vec3(box.X0, box.Y1, Z0),
@@ -80,8 +81,9 @@ Namespace Bending
             guide.Boxes.Add((x1, wall, y0 - thick, y0, RearGuideColor, 130))
             guide.Boxes.Add((wall, wall + thick, y0 - thick, y1 + thick, RearGuideColor, 50))
             guide.Boxes.Add(((x0 + x1) / 2, wall, y1, y1 + thick, RearGuideColor, 50))
-            guide.FrontAnchor = New Vec3((frontEnd + x0) / 2, y0 - thick, centre.Z)
-            guide.RearAnchor = New Vec3(wall, y0 - thick, centre.Z)
+            Dim floorLength = x0 - frontEnd
+            guide.ArrowTail = New Vec3(frontEnd + 0.2 * floorLength, y0 + 0.07 * height, centre.Z)
+            guide.ArrowTip = New Vec3(x0 - 0.04 * floorLength, y0 + 0.07 * height, centre.Z)
             Return guide
         End Function
 
@@ -117,10 +119,8 @@ Namespace Bending
             Next
             Dim solidPoints = fit.Faces.SelectMany(Function(face) face.Points).ToArray()
             Dim guide = BuildGuide(solidPoints, centre)
-            ' Põrand ja sein peavad pildile mahtuma; nende alla jäetakse ruum siltidele.
-            Dim room = 0.12 * Math.Max(1, solidPoints.Max(Function(p) p.Y) - solidPoints.Min(Function(p) p.Y))
-            For Each p In guide.Boxes.SelectMany(Function(box) guide.Corners(box)).Concat(
-                    {New Vec3(guide.FrontAnchor.X, guide.FrontAnchor.Y - room, centre.Z), New Vec3(guide.RearAnchor.X, guide.RearAnchor.Y - room, centre.Z)})
+            ' Põrand ja sein peavad pildile mahtuma.
+            For Each p In guide.Boxes.SelectMany(Function(box) guide.Corners(box))
                 Dim v = Rotate(p, centre, fitYaw, fitPitch)
                 minX = Math.Min(minX, v.X) : maxX = Math.Max(maxX, v.X) : minY = Math.Min(minY, v.Y) : maxY = Math.Max(maxY, v.Y)
             Next
@@ -197,12 +197,10 @@ Namespace Bending
             Next
 
             Dim image As New SceneImage With {.Width = width, .Height = height, .Pixels = Downsample(pixels, w, h, ss)}
-            ' Sildid on põranda ja seina all ning pööravad vaatega kaasa (X: − operaatori pool, + tagapiirde pool).
-            Dim front = project(guide.FrontAnchor)
-            ' Seina silt selle alumise (vaatajale lähema) nurga alla, et see ei satuks pingi ette.
-            Dim rear = {guide.Z0, guide.Z1}.Select(Function(z) project(New Vec3(guide.RearAnchor.X, guide.RearAnchor.Y, z))).OrderByDescending(Function(s) s.Y).First()
-            image.FrontX = front.X / ss : image.FrontY = front.Y / ss
-            image.RearX = rear.X / ss : image.RearY = rear.Y / ss
+            ' Operaatori nool ja silt pööravad vaatega kaasa (X: − operaatori pool, + tagapiirde pool).
+            Dim tail = project(guide.ArrowTail), tip = project(guide.ArrowTip)
+            image.OperatorX = tail.X / ss : image.OperatorY = tail.Y / ss
+            image.ArrowX = tip.X / ss : image.ArrowY = tip.Y / ss
             If model.Contact.HasValue Then
                 Dim hit = project(model.Contact.Value)
                 image.ContactX = hit.X / ss

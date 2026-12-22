@@ -177,14 +177,14 @@ Friend Class BendSimCanvas
             minX = Math.Min(minX, p.X) : maxX = Math.Max(maxX, p.X)
         Next
         If shownFrame.FailureKind <> SimFailureKind.GaugeOutOfRange Then maxX = Math.Max(maxX, shownFrame.GaugeDistance + 12)
-        ' 1.13.98: põhjajoon (ees operaator, taga sein) matriitsi aluse kõrgusel; selle alla jääb ruum siltidele.
+        ' 1.13.98: põhjajoon (ees operaator, taga sein) matriitsi aluse kõrgusel.
         Dim base = If(shownFrame.DieAdapter IsNot Nothing AndAlso shownFrame.DieAdapter.Length > 0, shownFrame.DieAdapter, shownFrame.Die)
         Dim floorY = base.Min(Function(p) p.Y)
         Dim dieLeft = shownFrame.Die.Min(Function(p) p.X), dieRight = shownFrame.Die.Max(Function(p) p.X)
         Dim sideHeight = Math.Max(1, maxY - floorY)
         Dim frontEnd = Math.Min(minX, dieLeft - 0.6 * sideHeight), wallX = maxX + 0.2 * sideHeight
         minX = frontEnd : maxX = wallX
-        minY = Math.Min(minY, floorY - 0.14 * sideHeight)
+        minY = Math.Min(minY, floorY - 0.04 * sideHeight)
         Dim topPad = pad + 10, margin = 14
         Dim spanX = Math.Max(maxX - minX, 1), spanY = Math.Max(maxY - minY, 1)
         Dim zoom = Math.Min((Width - 2 * margin) / spanX, (sceneBottom - topPad - margin) / spanY)
@@ -230,8 +230,9 @@ Friend Class BendSimCanvas
             g.DrawLines(rearPen, New PointF() {map(New SimPoint(dieRight, floorY)), map(New SimPoint(wallX, floorY)),
                                               map(New SimPoint(wallX, maxY)), map(New SimPoint((dieLeft + dieRight) / 2, maxY))})
         End Using
-        PressScene.DrawSides(g, New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, sceneBottom - pad)),
-                             map(New SimPoint((frontEnd + dieLeft) / 2, floorY)), map(New SimPoint(wallX, floorY)), Font)
+        Dim floorLength = dieLeft - frontEnd, arrowY = floorY + 0.09 * sideHeight
+        PressScene.DrawOperator(g, New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, sceneBottom - pad)),
+                                map(New SimPoint(frontEnd + 0.2 * floorLength, arrowY)), map(New SimPoint(dieLeft - 0.04 * floorLength, arrowY)), Font)
     End Sub
 
     Private Function DrawCaption(g As Graphics) As Integer

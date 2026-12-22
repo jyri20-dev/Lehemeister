@@ -258,7 +258,7 @@ Namespace Bending
             Dim targetV = PreferredOpening(material, thickness, machine)
             ' 1.13.31: operaatorite lehtede valik (käsitsi kirjutatud tööriistad) enne BySofti arhiivi osakaalu.
             Dim ranked = found.OrderByDescending(Function(s) s.OperatorDieShare).ThenByDescending(Function(s) s.OperatorPairShare).
-                ThenByDescending(Function(s) s.ShopDieShare).ThenByDescending(Function(s) s.ShopPairShare).ThenByDescending(Function(s) s.InTable).ThenBy(Function(s) Math.Abs(s.Die.OpeningWidth - targetV)).
+                ThenByDescending(Function(s) s.ShopDieShare).ThenByDescending(Function(s) s.ShopPairShare).ThenByDescending(Function(s) s.InTable).ThenBy(Function(s) Math.Abs(s.Die.OpeningWidth - targetV)).ThenBy(Function(s) s.Die.LastChoice).
                 ThenBy(Function(s) If(Double.IsNaN(s.LimitTonsPerMetre), 0, s.TonsPerMetre / s.LimitTonsPerMetre)).ThenBy(Function(s) s.Die.Name, StringComparer.Ordinal).ThenBy(Function(s) s.Punch.Name, StringComparer.Ordinal).ToList()
             Dim picked As New List(Of ToolSuggestion)
             For Each suggestion In ranked
@@ -348,13 +348,13 @@ Namespace Bending
                     ThenByDescending(Function(c) c.OperatorDieShare).ThenByDescending(Function(c) c.ShopDieShare).ThenBy(Function(c) Math.Round(Math.Abs(c.Punch.Radius - target) / 0.05)).
                     ThenByDescending(Function(c) c.OperatorPairShare).ThenByDescending(Function(c) c.ShopPairShare).
                     ThenByDescending(Function(c) c.InTable).ThenBy(Function(c) Math.Abs(c.Die.OpeningWidth - targetV)).ThenBy(Function(c) c.Punch.Radius).
-                    ThenBy(Function(c) c.Die.Name, StringComparer.Ordinal).ThenBy(Function(c) c.Punch.Name, StringComparer.Ordinal)
+                    ThenBy(Function(c) c.Die.LastChoice).ThenBy(Function(c) c.Die.Name, StringComparer.Ordinal).ThenBy(Function(c) c.Punch.Name, StringComparer.Ordinal)
             End If
             Return found.OrderBy(Function(c) If(c.Die.OpeningWidth < 2 * (c.Punch.Radius + thickness) - 0.001, 1, 0)).ThenBy(Function(c) If(rankByExactDistance, Math.Abs(c.Radius - target), Math.Round(Math.Abs(c.Radius - target) / 0.05))).ThenBy(Function(c) If(c.DieChanged, 1, 0)).
                 ThenByDescending(Function(c) c.OperatorDieShare).ThenByDescending(Function(c) c.OperatorPairShare).
                 ThenByDescending(Function(c) c.ShopDieShare).ThenByDescending(Function(c) c.ShopPairShare).ThenByDescending(Function(c) c.InTable).
                 ThenBy(Function(c) Math.Abs(c.Die.OpeningWidth - targetV)).ThenBy(Function(c) If(c.PunchChanged, 1, 0)).ThenBy(Function(c) c.Punch.Radius).
-                ThenBy(Function(c) c.Die.Name, StringComparer.Ordinal).ThenBy(Function(c) c.Punch.Name, StringComparer.Ordinal)
+                ThenBy(Function(c) c.Die.LastChoice).ThenBy(Function(c) c.Die.Name, StringComparer.Ordinal).ThenBy(Function(c) c.Punch.Name, StringComparer.Ordinal)
         End Function
     End Module
 

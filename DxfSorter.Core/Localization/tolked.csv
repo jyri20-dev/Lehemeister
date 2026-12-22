@@ -1394,8 +1394,7 @@ Vali all oma nimi.;Choose your name below.;Выберите своё имя вн
 Kes töötab…;Who is working…;Кто работает…;
 Kes töötab;Who is working;Кто работает;algus
 Operaatorid (komaga);Operators (comma separated);Операторы (через запятую);
-EES · operaator;FRONT · operator;СПЕРЕДИ · оператор;
-TAGA · tagapiire;BACK · back gauge;СЗАДИ · задний упор;
+Operaator;Operator;Оператор;
 Vali joonis;Choose drawing;Выберите чертёж;
 Painutuses avaneb üks detail korraga. Vali, milline joonis avada:;Bending opens one part at a time. Choose which drawing to open:;В гибке открывается одна деталь за раз. Выберите чертёж:;
 Lisatud mõõdud on printimata ja kaovad. Kas avan teise lehe või joonise?;The added dimensions are not printed and will be lost. Open another page or drawing?;Добавленные размеры не напечатаны и будут потеряны. Открыть другой лист или чертёж?;

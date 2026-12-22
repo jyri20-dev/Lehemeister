@@ -2127,7 +2127,7 @@ else if (Workshop.Problems.Count > 0)
         if (keep.Tool == null && t > 0)
         {
             var pool = dies.Any(c => c.InTable) ? dies.Where(c => c.InTable).ToList() : dies;
-            keep = pool.OrderBy(c => Math.Abs(c.Tool.OpeningWidth - 8 * t)).ThenBy(c => c.Tool.Name.Length).FirstOrDefault();
+            keep = pool.OrderBy(c => Math.Abs(c.Tool.OpeningWidth - 8 * t)).ThenBy(c => c.Tool.LastChoice).ThenBy(c => c.Tool.Name.Length).FirstOrDefault();
         }
         die = keep.Tool ?? dies.Select(c => c.Tool).FirstOrDefault();
         DefaultPunch();

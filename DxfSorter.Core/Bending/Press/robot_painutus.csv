@@ -4,3 +4,5 @@
 # Puuduva rea korral arvutab Lehemeister hinnangu valemiga (Painutus näitab hoiatust). Uus rida: lisa siia ja faili andmebaasi_muudatused.csv.
 materjal;t;V;matriitsi_r;templi_r;mahaarvamine;liik;bysoft;nurk
 1.4301;3;30;5;1;6.699;puudub;;90
+# 22.12.2026: TecZone painutusraport (EV W30/30 R3 + OW200/S R1/86 H220, painutusnurk 26° = TecZone "Angle 154"), siseraadius 20,55.
+1.4301;4;30;3;1;1.164;puudub;;26

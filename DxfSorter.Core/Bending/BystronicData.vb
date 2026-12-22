@@ -59,6 +59,8 @@ Namespace Bending
         Public Property OpeningWidth As Double
         Public Property OpeningRadius As Double
         Public Property OpeningAngle As Double
+        ' 1.13.99: muidu võrdsete valikute seas viimane (robotipingi teravnurga matriits).
+        Public Property LastChoice As Boolean
         ' Bystronicu MaxLoad (eeldatavalt t/m); NaN, kui puudub.
         Public Property MaxLoad As Double = Double.NaN
         ' Väikseim lubatud sisenurk (°) Bystronicu andmetes; NaN, kui puudub.

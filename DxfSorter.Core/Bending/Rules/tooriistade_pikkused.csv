@@ -44,3 +44,5 @@ Robot Painutus;tempel;OW203/S R4/60 H220;25*2+30+35+40+45+50+100+200*3+300*3+100
 Robot Painutus;tempel;OW261/S R6/60 H220;25*2+30+35+40+45+50+100+200*3+300*3+100+100;0;E;TecZone Robot1 tools (.btools 21.12.2026) sh sarvikud L100 ja R100;
 Robot Painutus;tempel;OW302/S R3/28 H310;25*2+30+35+40+45+50+100+200*3+300*3+100+100;0;E;TecZone Robot1 tools (.btools 21.12.2026) sh sarvikud L100 ja R100;
 Xpert 150;matriits;unibend_2;20+30+35+40+100+200+515;0;J;Xpert 150 pingi tööriistaandmed (LowerTool unibend_2, 29.10.2024): üks tükk igast segmendist, kokku 940 mm;7
+# Robot Painutus: matriitsi EV W30/30 R3 ja templi OW200/S R1/86 H220 kõiki pikkusi ei ole teada, seega rida ei ole (programm näitab "pikkus kinnitamata").
+# TecZone painutusraportis (22.12.2026) kasutatud jupid 50 ja 40 mm: matriits tellimisnr 827774 ja 827772, tempel 824480 ja 824478.

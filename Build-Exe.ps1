@@ -99,7 +99,7 @@ try {
     Write-Host ''
     Write-Host "EXE: $(Join-Path $OutputDirectory 'Lehemeister.exe')"
     Write-Host "ZIP: $zipPath"
-    Write-Host 'NAS-i: Haldus -> Arvutid -> laadi ules Lehemeister.exe (koos kalkulaatoriga).'
+    Write-Host 'NAS-i: Haldus -> Seaded -> Windowsi programm NAS-is -> laadi ules Lehemeister.exe.'
 } catch {
     Write-Host "Build failed: $($_.Exception.Message)" -ForegroundColor Red
     if ($null -ne $publishedExe -and (Test-Path -LiteralPath $publishedExe)) {

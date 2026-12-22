@@ -4,7 +4,7 @@ Alates Lehemeister 1.13.69-st avab päise **Kalkulaator** töövaate samas aknas
 
 ## Ehitamine ja NAS
 
-Käivita `Build-Exe.cmd`. Windowsi väljundi kaustas olev `Lehemeister.exe` sisaldab nii Lehemeisterit kui ka Kalkulaatorit. Ava NAS-i veebis **Haldus → Arvutid** ja laadi see EXE üles. Windowsi paigalduspaki ZIP sisaldab EXE-d ja kasutusjuhendeid. Eraldi Kalkulaatori ZIP-i ehitus enam ei tekita.
+Käivita `Build-Exe.cmd`. Windowsi väljundi kaustas olev `Lehemeister.exe` sisaldab nii Lehemeisterit kui ka Kalkulaatorit. Ava NAS-i veebis **Haldus → Seaded → Windowsi programm NAS-is** ja laadi see EXE üles. Windowsi paigalduspaki ZIP sisaldab EXE-d ja kasutusjuhendeid. Eraldi Kalkulaatori ZIP-i ehitus enam ei tekita.
 
 Kalkulaatori andmed ja litsents jäävad sama Windowsi kasutaja alla. Esimesel avamisel kopeerib Lehemeister varasema kõrvalkausta või NAS-ist alla laaditud Kalkulaatori seaded uude kasutajakausta. Hilisemad uuendused ei kirjuta neid üle. Pakkumiste SQLite-andmebaas jääb oma senisesse asukohta. Kui Kalkulaatori seaded olid mõnes muus arvutis või teises kaustas, saab need üle tuua Kalkulaatori seadete impordist.
 

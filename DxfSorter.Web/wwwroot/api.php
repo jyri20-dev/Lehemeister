@@ -397,6 +397,7 @@ function share_archived(array $message, array $user): bool
 
 function public_share(array $message, array $user): array
 {
+    $message['kind'] = ($message['job']['kind'] ?? '') === 'drawing' ? 'drawing' : 'bend';
     unset($message['job']);
     $message['archived'] = share_archived($message, $user);
     unset($message['archived_by'], $message['hidden']);
@@ -819,13 +820,14 @@ switch ($action) {
         $to = $users[$index];
         $files = [];
         foreach (glob($dir . '/files/*') ?: [] as $file) {
-            if (str_ends_with($file, '.n')) continue;
+            if (str_ends_with($file, '.n')) fail(409, 'Manuse üleslaadimine pole lõpetatud.');
             $base = basename($file);
             $files[] = ['n' => (int)strtok($base, '-'), 'name' => substr($base, strpos($base, '-') + 1), 'size' => filesize($file)];
         }
         usort($files, fn($a, $b) => $a['n'] <=> $b['n']);
         $replyTo = (string)($in['reply_to'] ?? '');
         $thread = $id;
+        $previous = null;
         if ($replyTo !== '') {
             $previous = read_share($folder . '/' . share_id($replyTo));
             if ($previous === null || !share_visible($previous, $user)) fail(404, 'Vastatavat sõnumit ei ole.');
@@ -845,6 +847,7 @@ switch ($action) {
             foreach ($original['files'] ?? [] as $item) {
                 $name = share_file_name($item['name'] ?? '');
                 if (in_array(fold($name), $uploaded, true)) continue;
+                if (count($files) >= MAX_SHARE_FILES) fail(400, 'Ühes sõnumis saab olla kuni neli manust.');
                 $n = (int)($item['n'] ?? 0);
                 $copy = $next++;
                 if (!@copy($source . '/files/' . $n . '-' . $name, $dir . '/files/' . $copy . '-' . $name)) fail(500, 'Joonist ei saanud kopeerida.');
@@ -852,6 +855,10 @@ switch ($action) {
             }
         }
         $job = $in['job'] ?? null;
+        if (($previous['job']['kind'] ?? '') === 'drawing') {
+            if (!is_array($job)) $job = [];
+            $job['kind'] = 'drawing';
+        }
         $message = ['id' => $id, 'thread' => $thread, 'reply_to' => $replyTo, 'time' => time(),
             'from' => ['email' => (string)$user['email'], 'name' => (string)($user['name'] ?? '')],
             'to' => ['email' => (string)$to['email'], 'name' => (string)($to['name'] ?? '')],
@@ -1020,8 +1027,10 @@ switch ($action) {
         $file = $folder . '/' . hash('sha1', strtolower($computer) . '|' . strtolower((string)$user['email'])) . '.json';
         $old = read_json($file, []);
         $name = (string)($user['name'] ?? '');
+        $session = read_current_session(auth_dir($data));
         $record = ['computer' => $computer, 'user' => $name !== '' ? $name : (string)$user['email'], 'login' => (string)$user['email'],
             'version' => error_text($in, 'version', 60), 'windows' => error_text($in, 'windows', 120), 'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+            'device_id' => (string)($session['device'] ?? ''), 'local_verified' => (int)($session['local_verified'] ?? 0),
             'sync' => error_text($in, 'sync', 300), 'first' => (int)($old['first'] ?? time()), 'last' => time(),
             'starts' => (int)($old['starts'] ?? 0) + (($in['start'] ?? false) === true ? 1 : 0)];
         write_json($file, $record);

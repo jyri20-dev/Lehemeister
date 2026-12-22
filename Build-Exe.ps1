@@ -77,32 +77,6 @@ try {
     Write-Host ''
     Write-Host "EXE: $publishedExe" -ForegroundColor Green
 
-    # 1.13.37: Kalkulaator (Calculaator) on Lehemeistri repo osa (kaust Calculaator, tuuakse Liida-Calculaator.cmd abil).
-    # Ehitatakse samas kaigus kausta Calculaator Lehemeister.exe korvale ja pakitakse eraldi ZIP-iks NAS-i jaoks.
-    $calcProject = Join-Path $projectRoot 'Calculaator/src/Calculaator.App/Calculaator.csproj'
-    $calcZip = $null
-    if (Test-Path -LiteralPath $calcProject) {
-        [xml]$calcXml = Get-Content -LiteralPath $calcProject -Raw
-        $calcVersion = [string]($calcXml.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
-        if ($calcVersion -notmatch '^\d+(\.\d+){1,3}$') { throw 'Calculaator.csproj does not contain a usable version number.' }
-        $calcOutput = Join-Path $OutputDirectory 'Calculaator'
-        Write-Host ''
-        Write-Host "Building Calculaator $calcVersion in $calcOutput"
-        & $dotnet.Source publish $calcProject -c Release -r win-x64 --self-contained true '-p:PublishSingleFile=false' -o $calcOutput
-        if ($LASTEXITCODE -ne 0) { throw "Calculaator publish failed with exit code $LASTEXITCODE." }
-        $calcServer = Join-Path $projectRoot 'Calculaator/src/Calculaator.Server/Calculaator.Server.csproj'
-        if (Test-Path -LiteralPath $calcServer) {
-            & $dotnet.Source publish $calcServer -c Release -r win-x64 --self-contained true -o (Join-Path $calcOutput 'ServerTools/App')
-            if ($LASTEXITCODE -ne 0) { throw "Calculaator.Server publish failed with exit code $LASTEXITCODE." }
-        }
-        if (-not (Test-Path -LiteralPath (Join-Path $calcOutput 'Calculaator.exe'))) { throw 'Publishing did not produce Calculaator.exe.' }
-        $calcZip = Join-Path (Split-Path -Parent $OutputDirectory) ("Calculaator-$calcVersion.zip")
-        if (Test-Path -LiteralPath $calcZip) { $calcZip = Join-Path (Split-Path -Parent $OutputDirectory) ("Calculaator-$calcVersion-$stamp.zip") }
-        Write-Host "Pakendan kalkulaatori ZIP-i NAS-i jaoks: $calcZip"
-        Compress-Archive -Path (Join-Path $calcOutput '*') -DestinationPath $calcZip -CompressionLevel Optimal
-    } else {
-        Write-Host 'Kalkulaatori kausta (Calculaator) ei ole: kalkulaatorit ei ehitata. Kaivita Liida-Calculaator.cmd.' -ForegroundColor Yellow
-    }
     Write-Host 'EXE on loodud. Koostan programmi paketi...'
 
     Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $OutputDirectory 'Kasutusjuhend.md')
@@ -125,10 +99,7 @@ try {
     Write-Host ''
     Write-Host "EXE: $(Join-Path $OutputDirectory 'Lehemeister.exe')"
     Write-Host "ZIP: $zipPath"
-    if ($null -ne $calcZip) {
-        Write-Host "Kalkulaator: $calcZip"
-        Write-Host 'NAS-i: Haldus -> Arvutid -> lohista korraga Lehemeister.exe ja selle Calculaator-*.zip.'
-    }
+    Write-Host 'NAS-i: Haldus -> Seaded -> Windowsi programm NAS-is -> laadi ules Lehemeister.exe.'
 } catch {
     Write-Host "Build failed: $($_.Exception.Message)" -ForegroundColor Red
     if ($null -ne $publishedExe -and (Test-Path -LiteralPath $publishedExe)) {

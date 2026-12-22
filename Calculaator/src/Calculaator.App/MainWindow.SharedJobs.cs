@@ -47,7 +47,7 @@ namespace FinestSteelCalculator.App.Wpf
             CommandBindings.Add(new CommandBinding(SaveToServerCommand, (_, _) => MenuSaveToServer_Click(this, new RoutedEventArgs())));
             InputBindings.Add(new KeyBinding(SharedJobsCommand, Key.O, ModifierKeys.Control | ModifierKeys.Shift));
             InputBindings.Add(new KeyBinding(SaveToServerCommand, Key.S, ModifierKeys.Control | ModifierKeys.Shift));
-            Closing += (_, _) => ReleaseSharedJobOnExit();
+            Closed += (_, _) => ReleaseSharedJobOnExit();
             if (Application.Current != null) Application.Current.Exit += (_, _) => ReleaseSharedJobOnExit();
         }
 

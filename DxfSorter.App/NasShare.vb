@@ -61,6 +61,7 @@ Friend Module NasShare
         Public Property DoneNote As String = ""
         Public Property Files As New List(Of ShareFile)
         Public Property Job As JsonObject
+        Public Property IsDrawing As Boolean
 
         Public ReadOnly Property Sender As String
             Get
@@ -89,8 +90,9 @@ Friend Module NasShare
                                          suggestion As Boolean, replyTo As String, Optional reuseFrom As String = Nothing) As Task(Of String)
         Dim id = DateTime.Now.ToString("yyyyMMdd-HHmmss", Globalization.CultureInfo.InvariantCulture) & "-" & Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant()
         Dim index = 0
+        If files IsNot Nothing AndAlso files.Count > 4 Then Throw New IOException("Ühes sõnumis saab olla kuni neli manust.")
         For Each local In If(files, Array.Empty(Of String)())
-            If Not File.Exists(local) Then Continue For
+            If Not File.Exists(local) Then Throw New FileNotFoundException("Manus on teisaldatud või eemaldatud.", local)
             Dim bytes = File.ReadAllBytes(local)
             Dim parts = Math.Max(1, CInt(Math.Ceiling(bytes.Length / CDbl(UploadPart))))
             For part = 0 To parts - 1
@@ -109,7 +111,6 @@ Friend Module NasShare
                 End Using
             Next
             index += 1
-            If index >= 4 Then Exit For
         Next
         Dim body As New JsonObject From {
             {"id", id}, {"to", toEmail}, {"title", title}, {"question", question}, {"suggestion", suggestion},
@@ -244,7 +245,8 @@ Friend Module NasShare
             .Title = JsonText(item, "title"), .Question = JsonText(item, "question"), .Suggestion = JsonFlag(item, "suggestion"),
             .IsRead = JsonFlag(item, "read"), .Mine = JsonFlag(item, "mine"), .Archived = JsonFlag(item, "archived"),
             .State = If(JsonText(item, "state") = "", "waiting", JsonText(item, "state")), .StateBy = JsonText(item, "state_by"), .Done = JsonFlag(item, "done"), .DoneNote = JsonText(item, "done_note"),
-            .Job = TryCast(item?("job"), JsonObject)}
+            .Job = TryCast(item?("job"), JsonObject),
+            .IsDrawing = JsonText(item, "kind") = "drawing" OrElse JsonText(item?("job"), "kind") = "drawing"}
         For Each entry In If(TryCast(item?("files"), JsonArray), New JsonArray())
             message.Files.Add(New ShareFile With {.Index = JsonNumber(entry, "n"), .FileName = JsonText(entry, "name"), .Size = JsonNumber(entry, "size")})
         Next

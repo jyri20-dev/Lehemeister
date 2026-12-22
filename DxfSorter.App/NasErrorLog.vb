@@ -46,7 +46,7 @@ Friend Module NasErrorLog
                 {"details", failure.ToString()},
                 {"log", LogTail(logPath, 48 * 1024)}}
             Dim name = Path.Combine(QueueFolder, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") & "-" & Guid.NewGuid().ToString("N").Substring(0, 6) & ".json")
-            File.WriteAllText(name, record.ToJsonString(), New UTF8Encoding(False))
+            WriteQueued(name, record)
             ' Järjekord ei kasva lõputult (NAS pikalt kättesaamatu).
             Dim queued = Directory.GetFiles(QueueFolder, "*.json").OrderBy(Function(f) f, StringComparer.Ordinal).ToList()
             For i = 0 To queued.Count - MaxQueued - 1
@@ -80,7 +80,7 @@ Friend Module NasErrorLog
                 {"details", "Andmebaas: " & NasDataSync.LastStatus},
                 {"log", LogTail(logPath, maxBytes)}}
             Dim name = Path.Combine(QueueFolder, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") & "-" & Guid.NewGuid().ToString("N").Substring(0, 6) & ".json")
-            File.WriteAllText(name, record.ToJsonString(), New UTF8Encoding(False))
+            WriteQueued(name, record)
             Dim ignored = FlushAsync()
         Catch ex As Exception
             Diagnostics.EventInfo("Logi NAS-i", "Logi ei saanud järjekorda panna: " & ex.Message)
@@ -114,6 +114,16 @@ Friend Module NasErrorLog
             File.Delete(temp)
         Catch ex As Exception
             Diagnostics.EventInfo("Logi NAS-i", "Päevalogi ei saanud koostada: " & ex.Message)
+        End Try
+    End Sub
+
+    Private Sub WriteQueued(path As String, record As JsonObject)
+        Dim temporary = path & ".tmp"
+        Try
+            File.WriteAllText(temporary, record.ToJsonString(), New UTF8Encoding(False))
+            File.Move(temporary, path)
+        Finally
+            File.Delete(temporary)
         End Try
     End Sub
 
@@ -155,7 +165,7 @@ Friend Module NasErrorLog
                     Await NasAccount.SendAsync("error_report", node, post:=True).ConfigureAwait(False)
                     IO.File.Delete(file)
                 Catch ex As NasAccount.NasException When ex.Status = 413
-                    IO.File.Delete(file) ' NAS ei võta seda kirjet kunagi vastu (liiga suur)
+                    SetAside(file, ex.Message)
                 Catch ex As NasAccount.NasException When RejectedRecord(ex)
                     ' 1.13.32: NAS lükkas just selle kirje tagasi (nt 400 "Vigane kirje"). Enne jäi see järjekorra ette ja ükski
                     ' järgmine kirje ei jõudnud enam NAS-i: nüüd tõstetakse kõrvale ja jätkatakse järgmistega.

@@ -1,3 +1,4 @@
+using FinestSteelCalculator.Infrastructure.Persistence;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
@@ -17,7 +18,7 @@ public sealed class DocumentOcrEngine
     private static readonly SemaphoreSlim serial=new(1,1);
     private static readonly DocumentProcessLimits Limits=new(TimeSpan.FromSeconds(20),1L<<30,8*1024*1024,64*1024);
     public DocumentOcrEngine(DocumentProcessRunner? runner=null,string? runtimeRoot=null)
-    {this.runner=runner??new();this.runtimeRoot=Path.GetFullPath(runtimeRoot??Path.Combine(AppContext.BaseDirectory,"ImportTools","Ocr","tesseract-5.5.3","win-x64"));}
+    {this.runner=runner??new();this.runtimeRoot=Path.GetFullPath(runtimeRoot??Path.Combine(WorkspacePaths.Assets,"ImportTools","Ocr","tesseract-5.5.3","win-x64"));}
 
     public async Task<DocumentOcrResult> ReadAsync(DocumentAnalysisTile tile,DocumentDeadline deadline,CancellationToken ct)
     {

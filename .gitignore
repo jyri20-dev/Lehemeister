@@ -11,3 +11,5 @@ Logi/
 # Kalkulaatori kohalikud ehitused (1.13.37; Build-Exe ehitab artifacts kausta)
 Calculaator/valmis/
 Calculaator/valmis-litsentsiga/
+
+*_wpftmp.csproj

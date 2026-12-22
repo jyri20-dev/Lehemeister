@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
-using DxfSorter;
+using FinestSteelCalculator.SorterEngine;
 
 namespace FinestSteelCalculator.App.Wpf.Services;
 

@@ -382,3 +382,39 @@ details.db-history table.grid { margin-top: 8px; font-size: 13px; color: var(--t
 .user-seats summary { color:var(--link); cursor:pointer }
 .user-device { display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding-block:6px; border-bottom:1px solid var(--line) }
 .user-device small { display:block; color:var(--muted) }
+
+.license-overview {
+  border-radius:14px;
+  border-top:4px solid var(--accent);
+  padding:clamp(14px,2vw,24px);
+}
+.license-title { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:10px }
+.license-title h1 { margin:0; color:var(--heading); font-size:clamp(23px,3vw,34px); letter-spacing:-.03em }
+.license-overview dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:8px; margin:16px 0 }
+.license-overview dl div { background:var(--input); border:1px solid var(--line); padding:10px 12px; border-radius:9px }
+.license-overview dt { color:var(--muted); font-weight:600 }
+.license-overview dd { margin:3px 0 0; font-size:25px; font-weight:750; font-variant-numeric:tabular-nums }
+.license-search { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-weight:600 }
+.license-search input { flex:1 1 200px; max-width:32rem }
+.license-accounts { display:grid; gap:8px }
+.license-account { padding:0; border-radius:11px }
+.license-account > summary {
+  display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;
+  align-items:center; gap:10px 14px; padding:13px 15px; cursor:pointer; list-style:none;
+}
+.license-account summary::-webkit-details-marker { display:none }
+.license-account[open] > summary { background:var(--input); border-radius:11px 11px 0 0 }
+.license-account-name strong { font-size:16px; color:var(--heading) }
+.license-account small { display:block; color:var(--muted); overflow-wrap:anywhere; margin-top:3px }
+.license-expand { color:var(--link); font-weight:650 }
+.license-account[open] .license-expand span { display:inline-block; transform:rotate(180deg) }
+.license-account-body { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:12px 15px 16px; gap:16px }
+.license-account h3 { margin-top:0 }
+.license-account-body .buttons,.license-features { display:flex; flex-wrap:wrap; gap:6px 10px }
+.license-features { padding:8px 0 }
+.license-account-body .field { max-width:28rem }
+@media (max-width:680px) {
+  .license-account > summary { grid-template-columns:minmax(0,1fr) auto }
+  .license-account .license-seats { grid-column:1; grid-row:2 }
+  .license-account-body { grid-template-columns:minmax(0,1fr) }
+}

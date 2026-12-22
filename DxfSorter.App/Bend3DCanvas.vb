@@ -773,10 +773,16 @@ Friend Class BendFlatCanvas
     End Function
 
     ' Vaate mõõtkava ja nihe: sama joonistamiseks, klõpsu tabamiseks ja klõpsu tagasiarvutuseks.
+    Private ReadOnly Property CompactFlat As Boolean
+        Get
+            Return ClientSize.Height < Math.Max(145, 5 * Font.Height + 42)
+        End Get
+    End Property
+
     Private Function FlatView() As (Scale As Double, Left As Double, Bottom As Double)
         Dim width = ShapeWidth, height = ShapeHeight
-        Dim top = Font.Height + 13
-        Dim chain = DimensionChain()
+        Dim top = If(CompactFlat, 5, Font.Height + 13)
+        Dim chain = If(CompactFlat, Nothing, DimensionChain())
         Dim bottomReserve = 0, rightReserve = 0
         If chain.HasValue Then
             If chain.Value.Horizontal Then
@@ -989,8 +995,10 @@ Friend Class BendFlatCanvas
         If project Is Nothing Then Return
         Dim caption = If(HasPattern, patternCaption & " · " & shownPattern.Width.ToString("0.##") & " × " & shownPattern.Height.ToString("0.##"),
                          "Lahtilaotus · " & If(shownResult?.FlatLength, 0).ToString("0.##") & " × " & stripWidthMm.ToString("0.##")) & " mm"
-        TextRenderer.DrawText(g, caption, Font, New Rectangle(16, 5, Math.Max(1, markBox.Left - 24), Font.Height + 8),
-                              Color.FromArgb(32, 54, 80), TextFormatFlags.EndEllipsis Or TextFormatFlags.VerticalCenter)
+        If Not CompactFlat Then
+            TextRenderer.DrawText(g, caption, Font, New Rectangle(16, 5, Math.Max(1, markBox.Left - 24), Font.Height + 8),
+                                  Color.FromArgb(32, 54, 80), TextFormatFlags.EndEllipsis Or TextFormatFlags.VerticalCenter)
+        End If
         Using outline As New Pen(Color.FromArgb(46, 63, 83), 1.5F),
               upPen As New Pen(Color.Firebrick, 1.7F), downPen As New Pen(Color.RoyalBlue, 1.7F) With {.DashStyle = DashStyle.Dash},
               rolledPen As New Pen(Color.DarkOrange, 1.6F) With {.DashStyle = DashStyle.Dot}, unknownPen As New Pen(Color.ForestGreen, 1.6F),
@@ -1013,7 +1021,7 @@ Friend Class BendFlatCanvas
                 Dim a = project(item.Bend.X1, item.Bend.Y1), b = project(item.Bend.X2, item.Bend.Y2)
                 If item.Row >= 0 AndAlso item.Row = pickedBend Then g.DrawLine(selectedPen, a, b)
                 g.DrawLine(If(directionUnknown, unknownPen, If(item.Bend.IsRolled, rolledPen, If(item.Bend.Up, upPen, downPen))), a, b)
-                If item.Row >= 0 Then labels.Add((item.Bend, item.Row, a, b))
+                If Not CompactFlat AndAlso item.Row >= 0 Then labels.Add((item.Bend, item.Row, a, b))
             Next
             Dim used As New List(Of Rectangle)
             For Each group In labels.GroupBy(Function(item) item.Row).OrderByDescending(Function(items) items.Key = pickedBend)
@@ -1032,7 +1040,7 @@ Friend Class BendFlatCanvas
                                       If(active, Color.Linen, BackColor), TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             Next
         End Using
-        PaintChain(g, project)
+        If Not CompactFlat Then PaintChain(g, project)
         PaintMeasures(g, project)
         PaintMarks(g, project)
     End Sub

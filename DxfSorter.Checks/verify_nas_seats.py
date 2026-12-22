@@ -18,11 +18,14 @@ import time
 def client(base):
     opener = build_opener(HTTPCookieProcessor(CookieJar()))
 
-    def call(action, body=None, expected=200):
+    def call(action, body=None, expected=200, remote=False):
+        headers = {"Content-Type": "application/json", "X-Lehemeister": "1"}
+        if remote:
+            headers["X-Forwarded-For"] = "203.0.113.10"
         request = Request(
             f"{base}/api.php?a={action}",
             data=None if body is None else json.dumps(body).encode(),
-            headers={"Content-Type": "application/json", "X-Lehemeister": "1"},
+            headers=headers,
         )
         try:
             response = opener.open(request, timeout=10)
@@ -53,6 +56,30 @@ def check(base, data):
     first("login", machine_a)
     same_machine("login", machine_a)
     assert first("auth_state")["user"]["seat_limit"] == 1
+    admin("settings_save", {"allow_remote": True})
+    session_folder = data / "auth" / "sessions"
+    test_device = hashlib.sha256(machine_a["device_id"].encode()).hexdigest()
+
+    def set_age(days):
+        # Muudame ainult ajutise testi seansse, et kontrollida kuupäeva piire kella muutmata.
+        verified = int(time.time()) - days * 86400
+        for path in session_folder.glob("*.json"):
+            session = json.loads(path.read_text())
+            if session.get("device") == test_device:
+                session["local_verified"] = verified
+                path.write_text(json.dumps(session))
+        return verified
+
+    for days in (14, 15, 29):
+        verified = set_age(days)
+        state = first("auth_state", remote=True)
+        assert state["user"] is not None
+        assert state["license"]["local_verified"] == verified
+        assert state["license"]["notice_due"] == (days >= 15)
+    set_age(30)
+    assert first("auth_state", remote=True)["user"] is None
+    local = first("auth_state")
+    assert local["user"] is not None and local["license"]["local"] and not local["license"]["notice_due"]
     assert "Logi teises seadmes välja" in second("login", machine_b, 409)["error"]
     browser("login", user, 409)
 

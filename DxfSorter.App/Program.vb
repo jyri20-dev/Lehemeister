@@ -45,6 +45,10 @@ Module Program
 
     <STAThread>
     Public Sub Main(args As String())
+        If args.Length > 0 AndAlso (args(0) = "--sorter-host" OrElse args(0) = "--dwg-convert") Then
+            Environment.ExitCode = FinestSteelCalculator.App.Wpf.Services.DrawingPrepHost.RunWorker(args)
+            Return
+        End If
         If args.Length > 0 AndAlso args(0) = WorkspaceUpdate.ApplySwitch Then
             WorkspaceUpdate.ApplyAndRestart(args)
             Return
@@ -53,8 +57,9 @@ Module Program
         If restarted Then WorkspaceUpdate.CleanAfterRestart(args)
         Dim cleanerSmoke = args.Length > 0 AndAlso args(0) = "--clean-smoke-test"
         Dim reportOnly = args.Length > 0 AndAlso args(0) = "--diagnostics-report"
+        Dim calculatorSmoke = args.Length > 0 AndAlso args(0) = "--calculator-smoke-test"
         Dim bendSmoke = args.Length > 0 AndAlso args(0) = "--bend-smoke-test"
-        Dim smoke = reportOnly OrElse cleanerSmoke OrElse bendSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
+        Dim smoke = calculatorSmoke OrElse reportOnly OrElse cleanerSmoke OrElse bendSmoke OrElse (args.Length > 0 AndAlso args(0) = "--smoke-test")
         ' 1.6.0: JPG/BMP/GIF/TIFF loetakse System.Drawing-iga (PNG ja PGM loeb DxfSorter.Import ise).
         DxfSorter.Import.ImageImporter.PixelReader = AddressOf BitmapReader.Read
         ' 1.13.42: päise linnuke "Originaalnimi" (fail nimed.txt). Testid kasutavad alati vaikimisi nimesid.
@@ -87,6 +92,33 @@ Module Program
             Application.SetHighDpiMode(HighDpiMode.SystemAware)
             Application.EnableVisualStyles()
             Application.SetCompatibleTextRenderingDefault(False)
+            If calculatorSmoke Then
+                If args.Length <> 2 Then Throw New ArgumentException("--calculator-smoke-test aruandefail")
+                Using smokeWindow As New Form With {.Text = "Lehemeister", .ClientSize = New Size(1120, 770)}
+                    Using pane As New CalculatorHost
+                        smokeWindow.Controls.Add(pane)
+                        AddHandler smokeWindow.Shown, Sub()
+                                                     Try
+                                                         Dim calculator = FinestSteelCalculator.App.Wpf.App.OpenEmbedded(Sub() pane.Hide())
+                                                         If calculator Is Nothing Then Throw New InvalidOperationException("Kalkulaator ei avanenud.")
+                                                         pane.Attach(calculator)
+                                                         If calculator.Content Is Nothing Then Throw New InvalidOperationException("Kalkulaatori töövaade on tühi.")
+                                                         Dim files = FinestSteelCalculator.Infrastructure.Persistence.WorkspacePaths.Assets
+                                                         If Not File.Exists(Path.Combine(files, "Engines", "packingsolver_irregular.exe")) OrElse
+                                                             Not File.Exists(Path.Combine(files, "ConfigDefaults", "settings.json")) Then
+                                                             Throw New InvalidDataException("Kalkulaatori mootor või vaikeseaded on paketist puudu.")
+                                                         End If
+                                                         File.WriteAllText(args(1), "PASS: Kalkulaator sama EXE töövaatena; mootor ja vaikefailid EXE-st.")
+                                                     Finally
+                                                         FinestSteelCalculator.App.Wpf.App.CloseEmbedded()
+                                                         smokeWindow.Close()
+                                                     End Try
+                                                 End Sub
+                        Application.Run(smokeWindow)
+                    End Using
+                End Using
+                Return
+            End If
             If cleanerSmoke Then
                 If args.Length <> 3 Then Throw New ArgumentException(args(0) & " sisendfail väljundkaust")
                 Dim toolWindow As New DrawingCleanerForm()
@@ -96,6 +128,8 @@ Module Program
                                                          Await toolWindow.RunBatchSmokeTestAsync(args(1), args(2))
                                                      Else
                                                          Await toolWindow.RunSmokeTestAsync(args(1), args(2))
+                                                         Await DrawingAttachmentForm.CheckMarkingAsync(toolWindow, args(1), args(2))
+                                                         ShareSendForm.CheckComposer(toolWindow, args(1), args(2))
                                                      End If
                                                      File.WriteAllText(Path.Combine(args(2), "clean-ui-smoke-pass.txt"), "PASS: Windowsi aken, analüüs ja eksport.")
                                                      Environment.ExitCode = 0
@@ -151,7 +185,7 @@ Module Program
                         mainWindow.Close()
                     End Using
                 Next
-                ' Painde kontroll põhiakna sees: eraldi akent ei teki ja "← Tagasi" annab põhiaknale teada.
+                ' Painde kontroll põhiakna sees: päis on ühine ja Esc annab põhiaknale teada.
                 Using host As New Form With {.Size = New Size(1200, 820), .StartPosition = FormStartPosition.CenterScreen, .Text = "Põhiaken"}
                     Dim inside As New BendCheckForm()
                     Dim backCount = 0
@@ -161,18 +195,16 @@ Module Program
                     inside.Show()
                     host.Show()
                     Application.DoEvents()
-                    Dim backButton = TryCast(inside.MainMenuStrip.Items(0), ToolStripButton)
                     If inside.TopLevel OrElse Not inside.Visible Then failures.Add("Põhiakna sees: painde kontroll ei ole põhiakna sisse pandud")
-                    If backButton Is Nothing OrElse Not backButton.Available Then failures.Add("Põhiakna sees: nuppu '← Tagasi' ei ole")
-                    If backButton IsNot Nothing Then backButton.PerformClick()
+                    If inside.MainMenuStrip.Visible Then failures.Add("Põhiakna sees: Painutuse menüüriba on kahekordselt nähtav")
+                    If Not inside.CheckEmbeddedEscape() OrElse backCount <> 1 Then failures.Add("Põhiakna sees: Esc ei andnud põhiaknale teada")
                     Application.DoEvents()
-                    If backCount <> 1 Then failures.Add("Põhiakna sees: '← Tagasi' ei andnud põhiaknale teada")
                     If inside.Controls.OfType(Of StatusStrip)().Any(Function(strip) strip.Visible) Then failures.Add("Põhiakna sees: painde kontrollil on oma olekuriba (kahekordne)")
                     host.Close()
                 End Using
                 If failures.Count > 0 Then Throw New InvalidOperationException(String.Join(Environment.NewLine, failures))
                 File.WriteAllText(Path.Combine(args(1), "bend-ui-smoke-pass.txt"), "PASS: Painde kontrolli aken tekstisuurusega 100/125/150/200 %: sisend, piirangud, STEP/DXF-import, painde valik laotuselt, Tab, Shift+Tab, Esc, abitekstid ja kitsas aken." &
-                    Environment.NewLine & "PASS: Painde kontroll avaneb põhiakna sees ja '← Tagasi' viib tagasi." &
+                    Environment.NewLine & "PASS: Painde kontroll avaneb põhiakna sees ja Esc viib tagasi." &
                     If(args.Length = 5, Environment.NewLine & "PASS: PDF-i külgvaade, laotuse kontuur ja paindejooned Painutuse aknas.", ""))
                 Environment.ExitCode = 0
                 Return
@@ -358,6 +390,7 @@ Public Class MainForm
         ' NAS-i kasutaja (nimi, vahetamine, keel, administraatoril kasutajate nähtavus) Help-nupu kõrval.
         Dim rightButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
             .Margin = Padding.Empty, .Anchor = AnchorStyles.Right}
+        rightButtons.Controls.Add(drawingsButton)
         rightButtons.Controls.Add(mailButton)
         rightButtons.Controls.Add(accountButton)
         rightButtons.Controls.Add(helpButton)
@@ -407,6 +440,7 @@ Public Class MainForm
         updateBanner.Controls.Add(updateBannerBar, 1, 0)
         updateBanner.Controls.Add(updateBannerButton, 2, 0)
         Controls.Add(viewHost)
+        Controls.Add(licenseNotice)
         Controls.Add(updateBanner)
         Controls.Add(AppTheme.Separator())
         Controls.Add(tasks)
@@ -432,20 +466,9 @@ Public Class MainForm
                                  End Sub
         AddHandler save.Click, AddressOf SaveDrawing
         AddHandler bendButton.Click, Sub() ShowBendView()
-        ' Kalkulaator: avab paigaldatud programmi või toob selle NAS-ist (laadimise ajal on nupp hall ja näitab, mida teeb).
-        AddHandler calculatorButton.Click, Async Sub(sender, e)
-                                               If Not calculatorButton.Enabled Then Return
-                                               calculatorButton.Enabled = False
-                                               Try
-                                                   Await ShowCalculatorViewAsync()
-                                               Finally
-                                                   calculatorButton.Text = "Kalkulaator"
-                                                   calculatorButton.Enabled = True
-                                               End Try
-                                           End Sub
-        ' Lehemeistri sulgemisel saab kalkulaator oma akna tagasi ja jääb lahti (pooleli töö ei kao).
-        AddHandler FormClosed, Sub() calculatorView?.Release()
-        tips.SetTipText(calculatorButton, "Avab kalkulaatori (Calculaator): pesitus, lõikeaeg ja pakkumine." & Environment.NewLine & "Avaneb siin aknas; kui arvutis seda ei ole, tuuakse NAS-ist." & Environment.NewLine & "Shift + klõps: eraldi aknas.")
+        AddHandler calculatorButton.Click, Sub() ShowCalculatorView()
+        AddHandler FormClosed, Sub() FinestSteelCalculator.App.Wpf.App.CloseEmbedded()
+        tips.SetTipText(calculatorButton, "Avab kalkulaatori siin aknas: pesitus, lõikeaeg ja pakkumine.")
         AddHandler cleanerButton.Click, Sub() ShowCleanerView()
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason <> CloseReason.UserClosing Then Return
@@ -460,7 +483,11 @@ Public Class MainForm
                                         UiMessage.Show(Me, "Töö käib. Oota, kuni see lõpeb, ja sulge programm siis.", AppTheme.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information)
                                         Return
                                     End If
-                                    If bendView IsNot Nothing AndAlso Not bendView.ConfirmClose() Then e.Cancel = True
+                                    If bendView IsNot Nothing AndAlso Not bendView.ConfirmClose() Then
+                                        e.Cancel = True
+                                        Return
+                                    End If
+                                    If calculatorView IsNot Nothing AndAlso Not FinestSteelCalculator.App.Wpf.App.ConfirmEmbeddedClose() Then e.Cancel = True
                                 End Sub
     End Sub
 
@@ -727,39 +754,28 @@ Public Class MainForm
         Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=jooniste puhastaja", "", "state_changed")
     End Sub
 
-    ' Kalkulaator (eraldi programm Calculaator) põhiakna sees nagu teised vaated: programm käivitatakse (või tuuakse NAS-ist) ja
-    ' selle peaaken tõstetakse vaate paneeli (CalculatorHost). Shift + klõps või ebaõnnestunud tõstmine: kalkulaator jääb eraldi aknasse.
-    Private Async Function ShowCalculatorViewAsync() As Task
-        If busy Then Return
-        Dim separate = (Control.ModifierKeys And Keys.Shift) = Keys.Shift
-        Dim started = Await CalculatorLauncher.StartAsync(Me, Sub(text) calculatorButton.Text = text)
-        If started Is Nothing Then Return
-        If separate Then
-            ' 1.13.32: kui kalkulaator oli siin vaates, jäi pärast eraldi aknasse laskmist tühi vaade ette; nüüd tuleb tagasi vaade,
-            ' kust kalkulaatorisse tuldi.
-            Dim wasShown = calculatorShown
-            calculatorView?.Release()
-            If wasShown Then ShowViewBeforeCalculator()
-            CalculatorLauncher.Activate(started)
+    Private Sub ShowCalculatorView()
+        If busy OrElse calculatorShown OrElse Not NasAccount.Visible("calc") Then Return
+        calculatorButton.Enabled = False
+        Try
+            Dim workspace = FinestSteelCalculator.App.Wpf.App.OpenEmbedded(
+                Sub()
+                    If calculatorShown AndAlso Not IsDisposed Then ShowViewBeforeCalculator()
+                End Sub)
+            If workspace Is Nothing Then Return
+            If calculatorView Is Nothing Then
+                calculatorView = New CalculatorHost() With {.Visible = False}
+                viewHost.Controls.Add(calculatorView)
+            End If
+            calculatorView.Attach(workspace)
+        Catch ex As Exception
+            Diagnostics.ShowError(Me, "Kalkulaatori avamine ebaõnnestus.", ex)
             Return
-        End If
-        If calculatorView Is Nothing Then
-            calculatorView = New CalculatorHost()
-            AddHandler calculatorView.Closed, Sub()
-                                                  If calculatorView.Visible Then ShowExtractorView()
-                                              End Sub
-            viewHost.Controls.Add(calculatorView)
-        End If
-        calculatorButton.Text = "Kalkulaator: avan…"
-        If Not Await calculatorView.AttachAsync(started) Then
-            ' Akent ei saanud siia tõsta: kalkulaator töötab eraldi aknas.
-            CalculatorLauncher.Activate(started)
-            Return
-        End If
-        If Not calculatorShown Then
-            viewBeforeCalculator = If(bendView IsNot Nothing AndAlso bendView.Visible, DirectCast(bendView, Control),
-                If(cleanerView IsNot Nothing AndAlso cleanerView.Visible, DirectCast(cleanerView, Control), extractorView))
-        End If
+        Finally
+            calculatorButton.Enabled = NasAccount.Visible("calc")
+        End Try
+        viewBeforeCalculator = If(bendView IsNot Nothing AndAlso bendView.Visible, DirectCast(bendView, Control),
+            If(cleanerView IsNot Nothing AndAlso cleanerView.Visible, DirectCast(cleanerView, Control), extractorView))
         If baseTitle = "" Then baseTitle = Text
         Text = baseTitle & " — Kalkulaator"
         NasErrorLog.CurrentTask = "Kalkulaator"
@@ -774,9 +790,9 @@ Public Class MainForm
         calculatorView.BringToFront()
         calculatorShown = True
         Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=kalkulaator", "", "state_changed")
-    End Function
+    End Sub
 
-    ' 1.13.32: vaade, mis oli ees enne kalkulaatorit (Shift + klõps laseb kalkulaatori eraldi aknasse ja toob selle vaate tagasi).
+    ' Kalkulaatori sulgemisel või loa lõppemisel naase eelmisse vaatesse.
     Private viewBeforeCalculator As Control
     ' Kas kalkulaatori vaade on praegu ees (paneeli Visible ei sobi: uus paneel on nähtav juba enne, kui see ette tuuakse).
     Private calculatorShown As Boolean

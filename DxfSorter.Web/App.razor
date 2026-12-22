@@ -146,8 +146,8 @@ else
                 <div class="subtabs">
                     @if (Auth.Required)
                     {
+                        <button class="@SubClass("users")" @onclick='() => adminTab = "users"'>Kasutajad ja litsentsid</button>
                         <button class="@SubClass("clients")" @onclick='() => adminTab = "clients"'>Arvutid</button>
-                        <button class="@SubClass("users")" @onclick='() => adminTab = "users"'>Kasutajad</button>
                         <button class="@SubClass("errors")" @onclick='() => adminTab = "errors"'>Vead ja logid</button>
                         <button class="@SubClass("suggestions")" @onclick='() => adminTab = "suggestions"'>Ettepanekud</button>
                         <button class="@SubClass("settings")" @onclick='() => adminTab = "settings"'>Seaded</button>
@@ -186,7 +186,7 @@ else
 
 @code {
     private string tab = "home";
-    private string adminTab = "clients";
+    private string adminTab = "users";
     private string cleanTab = "laser";
 
     private string CleanClass(string name) => CleanTab == name ? "view-button active" : "view-button";

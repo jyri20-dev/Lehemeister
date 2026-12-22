@@ -39,7 +39,7 @@ public partial class OperationsDialog : Window
         try
         {
             var path = Path.Combine(
-                AppDomain.CurrentDomain.BaseDirectory, "ConfigData", "part_operations.json");
+                App.ConfigDir, "part_operations.json");
 
             if (!File.Exists(path))
             {

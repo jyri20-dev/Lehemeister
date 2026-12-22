@@ -1,3 +1,4 @@
+using FinestSteelCalculator.Infrastructure.Persistence;
 using FinestSteelCalculator.App.Wpf.Common;
 using System.Globalization;
 using System.IO;
@@ -109,7 +110,7 @@ public sealed class DrawingPreparationWindow : Window
         document.Click+=async(_,_)=> { if(!await DocumentRuntimeReady(document)) return; var window=CreateDocumentWindow(); window.Owner=this; bool? result=window.ShowDialog(); outputFolder.SelectedFolder=window.OutputDirectory; if(result==true) { ResultParts=window.ResultParts; DialogResult=true; } };
         installer.Click+=async(_,_)=>
         {
-            string setup=Path.Combine(AppContext.BaseDirectory,"Setup-Import.cmd");
+            string setup=Path.Combine(WorkspacePaths.Assets,"Setup-Import.cmd");
             if(!File.Exists(setup)){status.Text=T(DwgTexts.InstallerMissing);return;}
             installer.IsEnabled=false;
             try
@@ -119,7 +120,7 @@ public sealed class DrawingPreparationWindow : Window
                 {
                     Arguments=BatchArguments(setup),
                     UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,
-                    WorkingDirectory=AppContext.BaseDirectory
+                    WorkingDirectory=WorkspacePaths.Assets
                 };
                 using var process=System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException(T(DwgTexts.InstallerNotStarted));
                 Task<string> output=process.StandardOutput.ReadToEndAsync(), errors=process.StandardError.ReadToEndAsync();

@@ -1,3 +1,4 @@
+using FinestSteelCalculator.Infrastructure.Persistence;
 using System.IO;
 using System.Reflection;
 using System.Windows;
@@ -49,7 +50,7 @@ public partial class AboutWindow : Window
         // STEP-import: kolmanda osapoole märkus valikulise STEP-komponendi kohta (OCCT / OCP litsentsid).
         ThirdPartyText.Text = Services.UiLanguage.Translate(Services.UiLanguage.AboutThirdPartyStep, english ? "en" : "et");
 
-        string changelogPath = Path.Combine(AppContext.BaseDirectory, "MUUDATUSTE_LOGI.md");
+        string changelogPath = Path.Combine(WorkspacePaths.Assets, "MUUDATUSTE_LOGI.md");
         try
         {
             ChangesText.Text = File.Exists(changelogPath)

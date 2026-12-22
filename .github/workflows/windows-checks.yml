@@ -64,6 +64,19 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: ./Build-Exe.ps1 -OutputDirectory publish
+      - name: Check that the release opens its built-in Calculator
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $report = Join-Path '${{ runner.temp }}' 'calculator-smoke.txt'
+          if (Test-Path './publish/Calculaator/Calculaator.exe') { throw 'Unexpected separate Calculator executable' }
+          $process = Start-Process -FilePath './publish/Lehemeister.exe' -ArgumentList ('--calculator-smoke-test "' + $report + '"') -PassThru
+          if (-not $process.WaitForExit(90000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'Calculator smoke test timed out.'
+          }
+          if ($process.ExitCode -ne 0) { throw "Calculator smoke test failed: $($process.ExitCode)" }
+          Get-Content -LiteralPath $report
       - name: Test actual Windows form and published executable
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -101,7 +114,11 @@ jobs:
             Stop-Process -Id $process.Id -Force
             throw 'Bend check form test timed out.'
           }
-          if ($process.ExitCode -ne 0) { throw "Bend check form test failed: $($process.ExitCode)" }
+          if ($process.ExitCode -ne 0) {
+            $log = Get-ChildItem './publish/Logi' -Filter 'cad-*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($log) { Get-Content -LiteralPath $log.FullName -Tail 30 }
+            throw "Bend check form test failed: $($process.ExitCode)"
+          }
           Get-Content (Join-Path $outputFolder 'bend-ui-smoke-pass.txt')
       - name: Test Windows form with Russian position table
         if: ${{ !cancelled() }}
@@ -137,7 +154,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cleaner-preview
-          path: ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
+          path: |
+            ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
+            ${{ runner.temp }}/clean-ui-output/joonise-margistus.png
+            ${{ runner.temp }}/clean-ui-output/joonise-kusimus.png
       - name: Upload workspace previews from Windows
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

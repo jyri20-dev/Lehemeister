@@ -4,8 +4,8 @@
        Calculaator kasutab seda ainult lapsprotsessis (Calculaator.exe, lüliti sorter-host). -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
-    <AssemblyName>DxfSorter.Core</AssemblyName>
-    <RootNamespace>DxfSorter</RootNamespace>
+    <AssemblyName>Calculaator.SorterEngine</AssemblyName>
+    <RootNamespace>FinestSteelCalculator.SorterEngine</RootNamespace>
     <OptionStrict>On</OptionStrict>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>

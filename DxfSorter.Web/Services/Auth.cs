@@ -41,6 +41,19 @@ public static class Auth
         public string id { get; set; }
         public string name { get; set; }
         public long last { get; set; }
+        public bool windows { get; set; }
+        public long local_verified { get; set; }
+        public bool Recent => DateTimeOffset.UtcNow.ToUnixTimeSeconds() - last <= 600;
+        public string LocalVerified => local_verified > 0 ? DateTimeOffset.FromUnixTimeSeconds(local_verified).LocalDateTime.ToString("dd.MM.yyyy HH:mm") : "puudub";
+        public string LicenseState
+        {
+            get
+            {
+                if (local_verified <= 0) return "kinnitamata";
+                var age = (DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(local_verified)).TotalDays;
+                return age >= 30 ? "aegunud" : age >= 15 ? "vajab kohtvõrgu kontrolli" : "kehtib";
+            }
+        }
         public string LastSeen => DateTimeOffset.FromUnixTimeSeconds(last).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
     }
 
@@ -400,6 +413,9 @@ public static class Auth
         public string sync { get; set; }
         public long first { get; set; }
         public long last { get; set; }
+        public string device_id { get; set; }
+        public long local_verified { get; set; }
+        public string LocalVerified => local_verified > 0 ? DateTimeOffset.FromUnixTimeSeconds(local_verified).LocalDateTime.ToString("dd.MM.yyyy HH:mm") : "–";
         public int starts { get; set; }
         public string Last => DateTimeOffset.FromUnixTimeSeconds(last).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
         public double DaysAgo => (DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(last)).TotalDays;

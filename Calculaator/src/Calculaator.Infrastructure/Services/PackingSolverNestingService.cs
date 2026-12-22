@@ -1,3 +1,4 @@
+using FinestSteelCalculator.Infrastructure.Persistence;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -307,7 +308,7 @@ public class PackingSolverNestingService : INestingService, IAnytimeNestingServi
     {
         var env = Environment.GetEnvironmentVariable("FINEST_PACKINGSOLVER");
         if (!string.IsNullOrWhiteSpace(env) && File.Exists(env)) return env;
-        foreach (var dir in new[] { Path.Combine(AppContext.BaseDirectory, "Engines"), AppContext.BaseDirectory })
+        foreach (var dir in new[] { Path.Combine(WorkspacePaths.Assets, "Engines"), WorkspacePaths.Assets })
         {
             var path = Path.Combine(dir, ExeName);
             if (File.Exists(path)) return path;

@@ -14,7 +14,6 @@ Public Class DrawingCleanerForm
     ' Puhastatava faili algfail (DWG enne teisendust): aruandesse.
     Private ReadOnly sources As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
     Private ReadOnly destination As New TextBox With {.ReadOnly = True, .Dock = DockStyle.Fill}
-    Private ReadOnly selectFiles As New Button With {.Text = "Vali DXF / DWG…", .AutoSize = True, .Tag = "primary"}
     Private ReadOnly selectFolder As New Button With {.Text = "Vali kaust…", .AutoSize = True}
     Private ReadOnly analyzeButton As New Button With {.Text = "Analüüsi valikuid", .AutoSize = True, .Enabled = False}
     Private ReadOnly exportButton As New Button With {.Text = "Salvesta puhtad DXF-id", .AutoSize = True, .Enabled = False, .Tag = "primary"}
@@ -45,7 +44,7 @@ Public Class DrawingCleanerForm
     Private ReadOnly layers As New CheckedListBox With {.Dock = DockStyle.Fill, .CheckOnClick = True}
     Private ReadOnly grid As New DataGridView With {.Dock = DockStyle.Fill, .ReadOnly = True, .AllowUserToAddRows = False, .AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, .RowHeadersVisible = False}
     Private ReadOnly status As New TextBox With {.Multiline = True, .ReadOnly = True, .Dock = DockStyle.Fill, .ScrollBars = ScrollBars.Vertical}
-    Private ReadOnly summary As New Label With {.Text = "Vali üks või mitu DXF-faili", .AutoSize = True, .Font = New Font("Segoe UI", 13, FontStyle.Bold)}
+    Private ReadOnly summary As New Label With {.Text = "Jooniseid pole avatud", .AutoSize = True, .Font = New Font("Segoe UI", 13, FontStyle.Bold)}
     Private busy As Boolean
     ' Laserile (14.12.2026): mitu joonist korraga, mõõtkava kontroll, 1:1 DXF iga detaili kohta (esimene vaheleht).
     Private ReadOnly laserPanel As New LaserPrepPanel()
@@ -85,16 +84,15 @@ Public Class DrawingCleanerForm
         input.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 180))
         input.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         input.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 150))
-        input.Controls.Add(selectFiles, 0, 0)
         input.Controls.Add(New Label With {.Text = "Tulemuste kaust", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 1)
         destination.Anchor = AnchorStyles.Left Or AnchorStyles.Right
         input.Controls.Add(destination, 1, 1)
         input.Controls.Add(selectFolder, 2, 1)
         ' Nähtav lohistamise ala nagu veebis (kasutaja 19.12.2026): klõps avab failivaliku, faili võib lasta lahti kogu vahelehel.
-        Dim dropArea As New DropZone("Lohista DXF- või DWG-joonised (või kaust) siia või klõpsa valimiseks", Sub() SelectInputFiles(Me, EventArgs.Empty)) With {
+        Dim dropArea As New DropZone("Ava joonised või lohista siia" & Environment.NewLine & "DXF, DWG või kaust", Sub() SelectInputFiles(Me, EventArgs.Empty)) With {
             .Dock = DockStyle.Fill, .Margin = New Padding(3, 8, 3, 2)}
-        input.Controls.Add(dropArea, 1, 0)
-        input.SetColumnSpan(dropArea, 2)
+        input.Controls.Add(dropArea, 0, 0)
+        input.SetColumnSpan(dropArea, 3)
         layout.Controls.Add(input, 0, 1)
         Dim settings As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .Padding = New Padding(12, 8, 12, 8), .Tag = "card"}
         settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 40))
@@ -169,7 +167,6 @@ Public Class DrawingCleanerForm
         AppTheme.Apply(Me)
         ' Laserile vahelehel on oma lohistamine (LaserPrepPanel); mujal avab lohistatud DXF/DWG puhastamiseks.
         FileDrop.Enable(Me, {".dxf", ".dwg", ".igs", ".iges"}, AddressOf OpenInputFiles, folders:=True, feedback:=AddressOf dropArea.Dragging)
-        AddHandler selectFiles.Click, AddressOf SelectInputFiles
         AddHandler openFolderButton.Click, Sub()
                                                If destination.Text = "" OrElse Not Directory.Exists(destination.Text) Then Return
                                                Try
@@ -297,7 +294,7 @@ Public Class DrawingCleanerForm
     Private Sub SetBusy(value As Boolean)
         busy = value
         Diagnostics.EventInfo("Programmi olek", "DrawingCleanerForm; busy=" & value.ToString() & "; faile=" & files.Count.ToString(), eventKind:="state_changed")
-        For Each control In New Control() {selectFiles, selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, sheetOption, ruleOption, purgeOption, laserReadyOption, layers, linetypes, searchBox}
+        For Each control In New Control() {selectFolder, textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, sheetOption, ruleOption, purgeOption, laserReadyOption, layers, linetypes, searchBox}
             control.Enabled = Not value
         Next
         searchButton.Enabled = Not value AndAlso files.Count > 0
@@ -397,7 +394,7 @@ Public Class DrawingCleanerForm
                                                          Try
                                                              plan = DxfSorter.DrawingCleaner.Analyze(filename, options)
                                                              For Each warning In plan.Warnings : Diagnostics.Warn("Puhastaja hoiatus", warning, filename) : Next
-                                                             If plan.KeptCount = 0 Then Diagnostics.Warn("Puhastaja tühi tulemus", "Valitud reeglite järel ei jää lõikegeomeetriat. Faili ei salvestata.", filename)
+                                                             If plan.KeptCount = 0 Then Diagnostics.Problem("Puhastaja tühi tulemus", "Valitud reeglite järel ei jää lõikegeomeetriat. Faili ei salvestata.", filename)
                                                              fileOperation.Complete("Alles=" & plan.KeptCount.ToString() & "; SHA256=" & plan.SourceSha256)
                                                              ' Lõikepikkus ja sisselõiked tabelisse (1.13.11); kui eelvaadet ei saa lugeda, jääb lahter tühjaks.
                                                              If plan.KeptCount > 0 Then

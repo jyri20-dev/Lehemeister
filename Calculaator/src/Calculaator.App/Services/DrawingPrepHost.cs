@@ -22,23 +22,31 @@ public static class DrawingPrepHost
         try { Configure(); } catch (Exception) { /* a missing hook never stops the program */ }
         string[] args;
         try { args = Environment.GetCommandLineArgs(); } catch (Exception) { return; }
-        if (args.Length >= 4 && args[1] == SorterHostChild.Switch)                 // S1: the sorter engine (Jüri's DxfSorter.Core) in a child process
-        {
-            int sorterCode;
-            int sorterParent = int.TryParse(args[3], out int parsed) ? parsed : 0;
-            try { sorterCode = args[2] == SorterHostChild.SessionSwitch ? SorterHostChild.RunSession(sorterParent) : SorterHostChild.RunChild(args[2], sorterParent); }
-            catch (Exception) { sorterCode = 9; }
-            Environment.Exit(sorterCode);
-        }
-        if (args.Length < 5 || args[1] != DwgConversionChild.Switch) return;
-        int code;
-        try { code = DwgConversionChild.RunChild(args[2], args[3], int.TryParse(args[4], out int parent) ? parent : 0, args.Length > 5 ? args[5] : null); }
-        catch (Exception) { code = 9; }
-        Environment.Exit(code);
+        if (args.Length > 1 && IsWorkerCommand(args[1])) Environment.Exit(RunWorker(args[1..]));
     }
 
+    public static int RunWorker(string[] args)
+    {
+        if (args.Length >= 3 && args[0] == SorterHostChild.Switch)                 // S1: the sorter engine (Jüri's DxfSorter.Core) in a child process
+        {
+            int sorterCode;
+            int sorterParent = int.TryParse(args[2], out int parsed) ? parsed : 0;
+            try { sorterCode = args[1] == SorterHostChild.SessionSwitch ? SorterHostChild.RunSession(sorterParent) : SorterHostChild.RunChild(args[1], sorterParent); }
+            catch (Exception) { sorterCode = 9; }
+            return sorterCode;
+        }
+        if (args.Length < 4 || args[0] != DwgConversionChild.Switch) return 9;
+        int code;
+        try { code = DwgConversionChild.RunChild(args[1], args[2], int.TryParse(args[3], out int parent) ? parent : 0, args.Length > 4 ? args[4] : null); }
+        catch (Exception) { code = 9; }
+        return code;
+    }
+
+    public static bool IsWorkerCommand(string command) =>
+        command == SorterHostChild.Switch || command == DwgConversionChild.Switch;
+
     /// <summary>Plugs Calculaator into the library. Safe to call again.</summary>
-    public static void Configure()
+    public static void Configure(string? hostedExecutable = null)
     {
         DwgTexts.LanguageProvider = () => SharedState.Settings?.Language ?? "et";
         DwgTexts.Translator = UiLanguage.Translate;
@@ -47,7 +55,7 @@ public static class DrawingPrepHost
         DrawingPrepLog.OutOfMemorySink = (category, exception, context) => AppLogger.LogOutOfMemory(category, exception, context);
         DrawingPreparationService.PreviewRenderer = DrawingPreview.Render;
         DrawingPreparationService.PythonFallback = new DrawingPreparationService.PythonFallbackHook(PythonImportEngine.Find, PythonImportEngine.AnalyzeAsync);
-        DwgConversionService.ChildExecutable = ChildExecutable();
+        DwgConversionService.ChildExecutable = hostedExecutable ?? ChildExecutable();
     }
 
     /// <summary>The program itself when this code runs in it (Calculaator.exe), null elsewhere (tests, tools), where the DWG conversion runs in-process.</summary>

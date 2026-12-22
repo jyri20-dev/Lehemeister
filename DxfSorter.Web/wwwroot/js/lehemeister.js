@@ -433,49 +433,36 @@ window.lm = (function () {
     // ref: DotNetObjectReference meetoditega Progress(protsent) ja Done(ok, tekst).
     // calculator = true: kalkulaatori pakk (Calculaator.zip, kaust valmis\\Calculaator kokku pakituna); versioon võetakse failinimest.
     // calculator = null (1.13.37, Haldus → Arvutid): mitu faili korraga, liik laiendi järgi (.exe = Lehemeister, .zip = kalkulaator).
-    function releaseUpload(inputId, ref, calculator) {
+    function releaseUpload(inputId, ref) {
         const input = document.getElementById(inputId);
         if (!input || input.dataset.bound) return;
         input.dataset.bound = '1';
         let busy = false;
         input.addEventListener('change', async () => {
-            const files = Array.from(input.files || []);
-            if (files.length === 0 || busy) return;
+            const file = input.files?.[0];
+            if (!file || busy) return;
             busy = true;
             try {
-                const kinds = files.map(file => calculator === null ? /\.zip$/i.test(file.name) : calculator);
-                files.forEach((file, i) => {
-                    if (kinds[i] && !/\.zip$/i.test(file.name)) throw new Error('Vali kalkulaatori ZIP-fail (Build-Exe loob artifacts\\Calculaator-X.zip).');
-                    if (!kinds[i] && !/\.exe$/i.test(file.name)) throw new Error('Vali Lehemeister.exe (Build-Exe loodud kaust artifacts\\Windows-X).');
-                });
-                if (kinds.filter(k => k).length > 1 || kinds.filter(k => !k).length > 1) throw new Error('Vali üks Lehemeister.exe ja/või üks kalkulaatori ZIP.');
-                const total = files.reduce((sum, file) => sum + Math.max(1, file.size), 0);
-                let sent = 0;
-                const done = [];
+                if (!/\.exe$/i.test(file.name)) throw new Error('Vali Lehemeister.exe.');
+                const size = 1536 * 1024;
+                const parts = Math.max(1, Math.ceil(file.size / size));
+                const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+                let reply = null;
                 await ref.invokeMethodAsync('Progress', 0);
-                for (let i = 0; i < files.length; i++) {
-                    const file = files[i], calc = kinds[i];
-                    const named = calc ? /(\d+(?:\.\d+){1,3})/.exec(file.name) : null;
-                    const action = (calc ? 'calc_put' : 'release_put') + (named ? '&v=' + named[1] : '');
-                    const size = 1536 * 1024, parts = Math.max(1, Math.ceil(file.size / size));
-                    const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
-                    let reply = null;
-                    for (let part = 0; part < parts; part++) {
-                        const body = file.slice(part * size, Math.min(file.size, (part + 1) * size));
-                        const response = await fetch('api.php?a=' + action + '&id=' + id + '&part=' + part + '&last=' + (part === parts - 1 ? '1' : '0'), {
-                            method: 'POST', credentials: 'same-origin', headers: { 'X-Lehemeister': '1', 'Content-Type': 'application/octet-stream' }, body
-                        });
-                        try { reply = await response.json(); } catch (e) { reply = null; }
-                        if (!response.ok || !reply || reply.ok !== true) throw new Error((done.length ? done.join(', ') + ' on NAS-is. ' : '') + file.name + ': ' + (reply && reply.error ? reply.error : 'NAS vastas ' + response.status + '.'));
-                        sent += body.size;
-                        await ref.invokeMethodAsync('Progress', Math.min(99, Math.round(sent * 100 / total)));
-                    }
-                    const version = reply && reply.release ? String(reply.release.version) : '';
-                    done.push(calculator === null ? (calc ? 'kalkulaator ' : 'Lehemeister ') + version : version);
+                for (let part = 0; part < parts; part++) {
+                    const end = Math.min(file.size, (part + 1) * size);
+                    const body = file.slice(part * size, end);
+                    const response = await fetch('api.php?a=release_put&id=' + id + '&part=' + part + '&last=' + (part === parts - 1 ? '1' : '0'), {
+                        method: 'POST', credentials: 'same-origin', headers: { 'X-Lehemeister': '1', 'Content-Type': 'application/octet-stream' }, body
+                    });
+                    try { reply = await response.json(); } catch { reply = null; }
+                    if (!response.ok || !reply || reply.ok !== true)
+                        throw new Error(reply?.error || 'NAS vastas ' + response.status + '.');
+                    await ref.invokeMethodAsync('Progress', Math.min(99, Math.round(end * 100 / Math.max(1, file.size))));
                 }
-                await ref.invokeMethodAsync('Done', true, done.join(', '));
+                await ref.invokeMethodAsync('Done', true, String(reply?.release?.version ?? ''));
             } catch (e) {
-                await ref.invokeMethodAsync('Done', false, e && e.message ? e.message : 'Üleslaadimine katkes.');
+                await ref.invokeMethodAsync('Done', false, e?.message || 'Üleslaadimine katkes.');
             } finally {
                 busy = false;
                 input.value = '';

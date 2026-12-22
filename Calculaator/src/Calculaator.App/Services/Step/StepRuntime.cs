@@ -1,3 +1,4 @@
+using FinestSteelCalculator.Infrastructure.Persistence;
 using System.IO;
 
 namespace FinestSteelCalculator.App.Wpf.Services;
@@ -44,7 +45,7 @@ public static class StepRuntime
     public static string? FindPython(string? localAppData = null, string? baseDirectory = null)
     {
         localAppData ??= Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        baseDirectory ??= AppContext.BaseDirectory;
+        baseDirectory ??= WorkspacePaths.Assets;
         string python = Path.Combine(localAppData, "Calculaator", "import-runtime", "Scripts", "python.exe");
         if (File.Exists(python)) return python;
         python = Path.Combine(baseDirectory, "import-runtime", "Scripts", "python.exe");
@@ -52,7 +53,7 @@ public static class StepRuntime
     }
 
     public static string ScriptPath(string? baseDirectory = null)
-        => Path.Combine(baseDirectory ?? AppContext.BaseDirectory, "ImportTools", "step", "worker.py");
+        => Path.Combine(baseDirectory ?? WorkspacePaths.Assets, "ImportTools", "step", "worker.py");
 
     /// <summary>True when the OpenCascade package is installed next to this python (venv layout: Lib\site-packages\OCP). A file
     /// check, not an import: importing OCP takes 2-6 seconds.</summary>

@@ -540,6 +540,7 @@ namespace FinestSteelCalculator.App.Wpf
 
         private void KorrastajaButton_Click(object sender, RoutedEventArgs e)
         {
+            if (App.ReturnToHost()) return;
             string? exe = KorrastajaLauncher.Find(SharedState.Settings?.KorrastajaExePath);
             if (exe == null)
             {
@@ -659,7 +660,9 @@ namespace FinestSteelCalculator.App.Wpf
             => new AboutWindow(SharedState.Settings.Language) { Owner = this }.ShowDialog();
 
         private void MenuExit_Click(object s, RoutedEventArgs e)
-            => Application.Current.Shutdown();
+        {
+            if (!App.ReturnToHost()) Application.Current.Shutdown();
+        }
 
         // -- Projekti salvestamine -----------------------------------------------
 

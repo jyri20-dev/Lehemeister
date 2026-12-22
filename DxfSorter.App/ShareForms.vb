@@ -1385,17 +1385,21 @@ Partial Friend NotInheritable Class ShareInboxForm
         Await PreviewAttachmentAsync(attachment.Message, attachment.File)
     End Function
 
+    ' Menüü hävitatakse alles järgmise avamisel: valiku klõps tuleb pärast sulgemist (1.13.98).
+    Private attachmentMenu As ContextMenuStrip
+
     Private Sub ShowAttachments(anchor As Control)
         Dim message = CurrentMessage()
         If message Is Nothing OrElse message.Files.Count = 0 Then Return
+        attachmentMenu?.Dispose()
         Dim menu As New ContextMenuStrip
+        attachmentMenu = menu
         For Each file In message.Files
             Dim attachment = file
             Dim supported = DrawingAttachmentForm.Extensions.Contains(Path.GetExtension(attachment.FileName), StringComparer.OrdinalIgnoreCase)
             menu.Items.Add(If(attachment.IsPreview, "Eelvaade", attachment.FileName), Nothing,
                            Async Sub() Await PreviewAttachmentAsync(message, attachment)).Enabled = supported
         Next
-        AddHandler menu.Closed, Sub() menu.Dispose()
         menu.Show(anchor, New Point(0, anchor.Height))
     End Sub
 

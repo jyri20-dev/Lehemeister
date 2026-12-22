@@ -27,7 +27,7 @@ End Class
 
 Friend Module PressScene
     ' Joonistus sügavuspuhvriga (DxfSorter.Core/Bending/PressSceneRaster, 14.12.2026): tahud ei paista läbi, servad ainult murdekohtadel.
-    ' Pildil on ainult pingi esi- ja tagakülje märk (1.13.94); takistus on punane ja kokkupuutepunkt punase rõngaga.
+    ' Pildil on ees operaatori põrand ja taga sein, nende all sildid (1.13.98); takistus on punane ja kokkupuutepunkt punase rõngaga.
     ' supersample: 2 = silutud (tavaline), 1 = kiire (lohistamise ajal).
     Public Sub Draw(g As Graphics, area As Rectangle, model As PressSceneModel, camera As SceneCamera, overview As Boolean, Optional supersample As Integer = 2,
                     Optional fitModel As PressSceneModel = Nothing, Optional labelFont As Font = Nothing)
@@ -68,53 +68,31 @@ Friend Module PressScene
     Private ReadOnly FrontColor As Color = Color.FromArgb(0, 94, 106)
     Private ReadOnly RearColor As Color = Color.FromArgb(157, 88, 14)
 
-    ' Joonisel on ainult asukohamärgid. Selgitused on fikseeritud ribal vaatest väljas.
+    ' Sildid põranda (ees) ja seina (taga) all. Ankur = koht, mille alla silt kirjutatakse.
     Public Sub DrawSides(g As Graphics, area As Rectangle, front As PointF, rear As PointF, labelFont As Font)
-        Const radius As Integer = 12
-        If area.Width <= 2 * radius + 6 OrElse area.Height <= 2 * radius + 6 Then Return
-        Dim floor = area.Bottom - radius - 3, ceiling = area.Top + radius + 3
-        Dim x1 = Math.Clamp(front.X, area.Left + radius + 3, area.Right - radius - 3)
-        Dim x2 = Math.Clamp(rear.X, area.Left + radius + 3, area.Right - radius - 3)
-        Dim y1 = Math.Clamp(front.Y, ceiling, floor), y2 = Math.Clamp(rear.Y, ceiling, floor)
-        If Math.Abs(x1 - x2) < 27 AndAlso Math.Abs(y1 - y2) < 27 Then
-            y2 = If(y1 - 27 >= ceiling, y1 - 27, Math.Min(floor, y1 + 27))
-        End If
+        If area.Width < 120 OrElse area.Height < 60 Then Return
         Dim basis = If(labelFont, SystemFonts.MessageBoxFont)
         Using font As New Font(basis.FontFamily, basis.Size, FontStyle.Bold)
-            DrawMarker(g, x1, y1, radius, "E", font, FrontColor)
-            DrawMarker(g, x2, y2, radius, "T", font, RearColor)
+            Dim first = DrawTag(g, area, front, "EES · operaator", font, FrontColor, RectangleF.Empty)
+            DrawTag(g, area, rear, "TAGA · tagapiire", font, RearColor, first)
         End Using
     End Sub
 
-    Public Sub DrawOrientationLegend(g As Graphics, area As Rectangle, font As Font)
-        If area.Height < 24 OrElse area.Width < 120 Then Return
-        Using bg As New SolidBrush(Color.FromArgb(251, 253, 254)), divider As New Pen(Color.FromArgb(207, 220, 226))
-            g.FillRectangle(bg, area)
-            g.DrawLine(divider, area.Left, area.Top, area.Right, area.Top)
-        End Using
-        Dim centerY = area.Top + area.Height / 2.0F
-        Dim half = area.Width \ 2
-        DrawMarker(g, area.Left + 19, centerY, 10, "E", font, FrontColor)
-        DrawMarker(g, area.Left + half + 15, centerY, 10, "T", font, RearColor)
-        Dim flags = System.Windows.Forms.TextFormatFlags.VerticalCenter Or System.Windows.Forms.TextFormatFlags.NoPrefix Or
-            System.Windows.Forms.TextFormatFlags.EndEllipsis Or System.Windows.Forms.TextFormatFlags.SingleLine
-        Dim textWidth = Math.Max(1, half - 50)
-        System.Windows.Forms.TextRenderer.DrawText(g, DxfSorter.UiText.Translate("EES · operaator"), font,
-            New Rectangle(area.Left + 33, area.Top, textWidth, area.Height), FrontColor, flags)
-        System.Windows.Forms.TextRenderer.DrawText(g, DxfSorter.UiText.Translate("TAGA · tagapiire"), font,
-            New Rectangle(area.Left + half + 28, area.Top, textWidth, area.Height), RearColor, flags)
-    End Sub
-
-    Private Sub DrawMarker(g As Graphics, x As Single, y As Single, radius As Integer, text As String, font As Font, color As Color)
-        Dim box As New RectangleF(x - radius, y - radius, radius * 2, radius * 2)
+    Private Function DrawTag(g As Graphics, area As Rectangle, anchor As PointF, text As String, font As Font, color As Color, avoid As RectangleF) As RectangleF
+        Dim shown = DxfSorter.UiText.Translate(text)
+        Dim size = g.MeasureString(shown, font)
+        Dim width = size.Width + 14, height = size.Height + 6
+        Dim left = Math.Max(area.Left + 3, Math.Min(anchor.X - width / 2, area.Right - width - 3))
+        Dim top = Math.Max(area.Top + 3, Math.Min(anchor.Y + 6, area.Bottom - height - 3))
+        Dim box As New RectangleF(left, top, width, height)
+        If Not avoid.IsEmpty AndAlso box.IntersectsWith(avoid) Then box.Y = If(avoid.Top - height - 4 >= area.Top, avoid.Top - height - 4, avoid.Bottom + 4)
         Dim smoothing = g.SmoothingMode
         g.SmoothingMode = SmoothingMode.AntiAlias
-        Using fill As New SolidBrush(color), border As New Pen(Color.White, 1.4F),
-              format As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
-            g.FillEllipse(fill, box)
-            g.DrawEllipse(border, box)
-            g.DrawString(text, font, Brushes.White, box, format)
+        Using fill As New SolidBrush(color), format As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
+            g.FillRectangle(fill, box)
+            g.DrawString(shown, font, Brushes.White, box, format)
         End Using
         g.SmoothingMode = smoothing
-    End Sub
+        Return box
+    End Function
 End Module

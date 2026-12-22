@@ -155,9 +155,7 @@ Friend Class BendSimCanvas
             End If
             Return
         End If
-        Dim legendHeight = Math.Max(34, Font.Height + 13)
-        Dim sceneBottom = Math.Max(pad + 1, Height - legendHeight)
-        PressScene.DrawOrientationLegend(g, New Rectangle(0, sceneBottom, Width, Height - sceneBottom), Font)
+        Dim sceneBottom = Math.Max(pad + 1, Height)
         If sceneMode <> 2 AndAlso bendSpan > 0 Then
             ' Puhas pilt kogu vaate ulatuses: teksti pildil ei ole (juhis on kohtspikris, selgitused vaate all).
             Dim scene = New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, sceneBottom - pad))
@@ -179,6 +177,14 @@ Friend Class BendSimCanvas
             minX = Math.Min(minX, p.X) : maxX = Math.Max(maxX, p.X)
         Next
         If shownFrame.FailureKind <> SimFailureKind.GaugeOutOfRange Then maxX = Math.Max(maxX, shownFrame.GaugeDistance + 12)
+        ' 1.13.98: põhjajoon (ees operaator, taga sein) matriitsi aluse kõrgusel; selle alla jääb ruum siltidele.
+        Dim base = If(shownFrame.DieAdapter IsNot Nothing AndAlso shownFrame.DieAdapter.Length > 0, shownFrame.DieAdapter, shownFrame.Die)
+        Dim floorY = base.Min(Function(p) p.Y)
+        Dim dieLeft = shownFrame.Die.Min(Function(p) p.X), dieRight = shownFrame.Die.Max(Function(p) p.X)
+        Dim sideHeight = Math.Max(1, maxY - floorY)
+        Dim frontEnd = Math.Min(minX, dieLeft - 0.6 * sideHeight), wallX = maxX + 0.2 * sideHeight
+        minX = frontEnd : maxX = wallX
+        minY = Math.Min(minY, floorY - 0.14 * sideHeight)
         Dim topPad = pad + 10, margin = 14
         Dim spanX = Math.Max(maxX - minX, 1), spanY = Math.Max(maxY - minY, 1)
         Dim zoom = Math.Min((Width - 2 * margin) / spanX, (sceneBottom - topPad - margin) / spanY)
@@ -218,9 +224,14 @@ Friend Class BendSimCanvas
                 End Using
             End If
         End Using
-        ' 1.13.94: külgvaates on operaator vasakul (−X) ja tagapiire paremal (+X).
+        ' Külgvaates on operaator vasakul (−X) ja sein tagapiirde taga paremal (+X).
+        Using frontPen As New Pen(Color.FromArgb(0, 94, 106), 4.0F), rearPen As New Pen(Color.FromArgb(157, 88, 14), 4.0F)
+            g.DrawLine(frontPen, map(New SimPoint(frontEnd, floorY)), map(New SimPoint(dieLeft, floorY)))
+            g.DrawLines(rearPen, New PointF() {map(New SimPoint(dieRight, floorY)), map(New SimPoint(wallX, floorY)),
+                                              map(New SimPoint(wallX, maxY)), map(New SimPoint((dieLeft + dieRight) / 2, maxY))})
+        End Using
         PressScene.DrawSides(g, New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, sceneBottom - pad)),
-                             New PointF(0, sceneBottom), New PointF(Width, sceneBottom), Font)
+                             map(New SimPoint((frontEnd + dieLeft) / 2, floorY)), map(New SimPoint(wallX, floorY)), Font)
     End Sub
 
     Private Function DrawCaption(g As Graphics) As Integer

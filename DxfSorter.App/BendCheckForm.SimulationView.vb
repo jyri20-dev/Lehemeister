@@ -12,6 +12,9 @@ Partial Friend Class BendCheckForm
     Private ReadOnly reversedPunches As New HashSet(Of (Machine As String, Tool As String))
     Private ReadOnly reversedDies As New HashSet(Of (Machine As String, Tool As String))
 
+    ' Menüüd ei tohi hävitada Closed-sündmuses: valiku klõps tuleb pärast seda ("Cannot access a disposed object", 1.13.98).
+    Private simOrientationMenu As ContextMenuStrip
+
     Private Function IsReversed(setup As BendSetup, punch As Boolean) As Boolean
         Return If(punch, reversedPunches, reversedDies).Contains((setup.Machine, If(punch, setup.Punch.Name, setup.Die.Name)))
     End Function
@@ -23,14 +26,15 @@ Partial Friend Class BendCheckForm
     Private Sub SelectSimulationOrientation(sender As Object, args As EventArgs)
         If simTools Is Nothing Then Return
         Dim setup = CurrentSetupFromInputs()
+        simOrientationMenu?.Dispose()
         Dim menu As New ContextMenuStrip
+        simOrientationMenu = menu
         For Each optionItem In {(True, "Pööra tempel · " & setup.Punch.Name), (False, "Pööra matriits · " & setup.Die.Name)}
             Dim isPunch = optionItem.Item1
             Dim item As New ToolStripMenuItem(optionItem.Item2) With {.Checked = IsReversed(setup, isPunch)}
             AddHandler item.Click, Sub() ToggleSimulationTool(setup, isPunch)
             menu.Items.Add(item)
         Next
-        AddHandler menu.Closed, Sub() menu.Dispose()
         menu.Show(simOrientationButton, New Point(0, simOrientationButton.Height))
     End Sub
 

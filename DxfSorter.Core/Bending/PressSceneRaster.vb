@@ -10,7 +10,7 @@ Namespace Bending
         ' Kokkupuutepunkt pildi koordinaatides; Nothing = kokkupõrget ei ole.
         Public Property ContactX As Double?
         Public Property ContactY As Double?
-        ' 1.13.94: pingi esikülje (operaator, −X) ja tagakülje (tagapiire, +X) märgi koht pildi koordinaatides.
+        ' Pingi esikülje (operaator, −X) ja tagakülje (tagapiire, +X) sildi koht pildi koordinaatides: põranda / seina alumine serv.
         Public Property FrontX As Double
         Public Property FrontY As Double
         Public Property RearX As Double
@@ -45,6 +45,46 @@ Namespace Bending
             End Select
         End Function
 
+        ' 1.13.98 (kasutaja 22.12.2026, joonise järgi): ees operaatori põrand, taga põrand, sein ja ülemine tala nagu C-raam.
+        ' See on ainult suuna näitamiseks: pingi tegelikke mõõte sellel ei ole ja kokkupõrget sellega ei kontrollita.
+        Public ReadOnly FrontGuideColor As Integer = Rgb(0, 94, 106)
+        Public ReadOnly RearGuideColor As Integer = Rgb(157, 88, 14)
+
+        Private Class SideGuide
+            Public Boxes As New List(Of (X0 As Double, X1 As Double, Y0 As Double, Y1 As Double, Color As Integer, Alpha As Integer))
+            Public Z0 As Double
+            Public Z1 As Double
+            Public FrontAnchor As Vec3
+            Public RearAnchor As Vec3
+
+            Public Function Corners(box As (X0 As Double, X1 As Double, Y0 As Double, Y1 As Double, Color As Integer, Alpha As Integer)) As Vec3()
+                Return {New Vec3(box.X0, box.Y0, Z0), New Vec3(box.X1, box.Y0, Z0), New Vec3(box.X1, box.Y1, Z0), New Vec3(box.X0, box.Y1, Z0),
+                        New Vec3(box.X0, box.Y0, Z1), New Vec3(box.X1, box.Y0, Z1), New Vec3(box.X1, box.Y1, Z1), New Vec3(box.X0, box.Y1, Z1)}
+            End Function
+        End Class
+
+        Private ReadOnly boxFaces As Integer()() = {New Integer() {0, 1, 2, 3}, New Integer() {4, 5, 6, 7}, New Integer() {0, 1, 5, 4},
+                                                    New Integer() {3, 2, 6, 7}, New Integer() {0, 3, 7, 4}, New Integer() {1, 2, 6, 5}}
+        Private ReadOnly boxEdges As Integer()() = {New Integer() {0, 1}, New Integer() {1, 2}, New Integer() {2, 3}, New Integer() {3, 0},
+                                                    New Integer() {4, 5}, New Integer() {5, 6}, New Integer() {6, 7}, New Integer() {7, 4},
+                                                    New Integer() {0, 4}, New Integer() {1, 5}, New Integer() {2, 6}, New Integer() {3, 7}}
+
+        Private Function BuildGuide(points As Vec3(), centre As Vec3) As SideGuide
+            Dim x0 = points.Min(Function(p) p.X), x1 = points.Max(Function(p) p.X)
+            Dim y0 = points.Min(Function(p) p.Y), y1 = points.Max(Function(p) p.Y)
+            Dim height = Math.Max(1, y1 - y0)
+            Dim thick = Math.Max(1.5, 0.018 * height)
+            Dim frontEnd = x0 - 0.7 * height, wall = x1 + 0.4 * height
+            Dim guide As New SideGuide With {.Z0 = points.Min(Function(p) p.Z), .Z1 = points.Max(Function(p) p.Z)}
+            guide.Boxes.Add((frontEnd, x0, y0 - thick, y0, FrontGuideColor, 130))
+            guide.Boxes.Add((x1, wall, y0 - thick, y0, RearGuideColor, 130))
+            guide.Boxes.Add((wall, wall + thick, y0 - thick, y1 + thick, RearGuideColor, 50))
+            guide.Boxes.Add(((x0 + x1) / 2, wall, y1, y1 + thick, RearGuideColor, 50))
+            guide.FrontAnchor = New Vec3((frontEnd + x0) / 2, y0 - thick, centre.Z)
+            guide.RearAnchor = New Vec3(wall, y0 - thick, centre.Z)
+            Return guide
+        End Function
+
         Private Function Rgb(r As Integer, g As Integer, b As Integer) As Integer
             Return (255 << 24) Or (r << 16) Or (g << 8) Or b
         End Function
@@ -74,6 +114,15 @@ Namespace Bending
                     Dim v = Rotate(p, centre, fitYaw, fitPitch)
                     minX = Math.Min(minX, v.X) : maxX = Math.Max(maxX, v.X) : minY = Math.Min(minY, v.Y) : maxY = Math.Max(maxY, v.Y)
                 Next
+            Next
+            Dim solidPoints = fit.Faces.SelectMany(Function(face) face.Points).ToArray()
+            Dim guide = BuildGuide(solidPoints, centre)
+            ' Põrand ja sein peavad pildile mahtuma; nende alla jäetakse ruum siltidele.
+            Dim room = 0.12 * Math.Max(1, solidPoints.Max(Function(p) p.Y) - solidPoints.Min(Function(p) p.Y))
+            For Each p In guide.Boxes.SelectMany(Function(box) guide.Corners(box)).Concat(
+                    {New Vec3(guide.FrontAnchor.X, guide.FrontAnchor.Y - room, centre.Z), New Vec3(guide.RearAnchor.X, guide.RearAnchor.Y - room, centre.Z)})
+                Dim v = Rotate(p, centre, fitYaw, fitPitch)
+                minX = Math.Min(minX, v.X) : maxX = Math.Max(maxX, v.X) : minY = Math.Min(minY, v.Y) : maxY = Math.Max(maxY, v.Y)
             Next
             Dim fitW = Math.Max(8, width - 2 * margin), fitH = Math.Max(8, height - 2 * margin)
             Dim scale = Math.Min(fitW / Math.Max(1, maxX - minX), fitH / Math.Max(1, maxY - minY)) * zoom
@@ -123,6 +172,14 @@ Namespace Bending
                     End If
                 Next
             Next
+            For Each box In guide.Boxes
+                Dim corners = guide.Corners(box).Select(project).ToArray()
+                For Each side In boxFaces
+                    Dim a = corners(side(0)), b = corners(side(1)), c = corners(side(2)), d = corners(side(3))
+                    translucent.Add(((a.Z + b.Z + c.Z) / 3, a, b, c, box.Color, box.Alpha))
+                    translucent.Add(((a.Z + c.Z + d.Z) / 3, a, c, d, box.Color, box.Alpha))
+                Next
+            Next
             For Each item In translucent.OrderBy(Function(t) t.Depth)
                 FillTriangle(item.A, item.B, item.C, item.Color, item.Alpha, False, pixels, depth, w, h)
             Next
@@ -132,13 +189,18 @@ Namespace Bending
                 DrawEdge(project(edge.A), project(edge.B), bias, pixels, depth, w, h, ss)
             Next
 
+            For Each box In guide.Boxes
+                Dim corners = guide.Corners(box).Select(project).ToArray()
+                For Each edge In boxEdges
+                    DrawEdge(corners(edge(0)), corners(edge(1)), bias, pixels, depth, w, h, ss, box.Color)
+                Next
+            Next
+
             Dim image As New SceneImage With {.Width = width, .Height = height, .Pixels = Downsample(pixels, w, h, ss)}
-            ' 1.13.94 (kasutaja 22.12.2026: "märge, milline pingi ees ja milline taga"): eesmine märk all operaatori küljel, tagumine üleval taga;
-            ' pööravad vaatega kaasa (X: − operaatori pool, + tagapiirde pool).
-            Dim points = fit.Faces.SelectMany(Function(face) face.Points).ToArray()
-            Dim floor = points.Min(Function(p) p.Y)
-            Dim front = project(New Vec3(points.Min(Function(p) p.X), floor, centre.Z))
-            Dim rear = project(New Vec3(points.Max(Function(p) p.X), points.Max(Function(p) p.Y), centre.Z))
+            ' Sildid on põranda ja seina all ning pööravad vaatega kaasa (X: − operaatori pool, + tagapiirde pool).
+            Dim front = project(guide.FrontAnchor)
+            ' Seina silt selle alumise (vaatajale lähema) nurga alla, et see ei satuks pingi ette.
+            Dim rear = {guide.Z0, guide.Z1}.Select(Function(z) project(New Vec3(guide.RearAnchor.X, guide.RearAnchor.Y, z))).OrderByDescending(Function(s) s.Y).First()
             image.FrontX = front.X / ss : image.FrontY = front.Y / ss
             image.RearX = rear.X / ss : image.RearY = rear.Y / ss
             If model.Contact.HasValue Then
@@ -333,7 +395,8 @@ Namespace Bending
             Next
         End Sub
 
-        Private Sub DrawEdge(a As ScreenPoint, b As ScreenPoint, bias As Single, pixels As Integer(), depth As Single(), w As Integer, h As Integer, ss As Integer)
+        Private Sub DrawEdge(a As ScreenPoint, b As ScreenPoint, bias As Single, pixels As Integer(), depth As Single(), w As Integer, h As Integer, ss As Integer,
+                             Optional color As Integer = 0)
             Dim steps = CInt(Math.Ceiling(Math.Max(Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y))))
             If steps > 20000 Then Return
             Dim width = Math.Max(1, ss - 1)
@@ -351,7 +414,7 @@ Namespace Bending
                         Dim r = (((old >> 16) And 255) * 45 + 30 * 55) \ 100
                         Dim g = (((old >> 8) And 255) * 45 + 40 * 55) \ 100
                         Dim bl = ((old And 255) * 45 + 55 * 55) \ 100
-                        pixels(index) = Rgb(r, g, bl)
+                        pixels(index) = If(color = 0, Rgb(r, g, bl), color)
                     Next
                 Next
             Next

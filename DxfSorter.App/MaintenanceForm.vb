@@ -1,4 +1,6 @@
+Imports System.Drawing
 Imports System.Drawing.Printing
+Imports System.Windows.Forms
 Imports DxfSorter.Bending
 
 ''' <summary>Pinkide hooldusplaan (1.14.0): tööd intervallide järgi, tehtuks märkimine nime ja kuupäevaga ning väljaprint.

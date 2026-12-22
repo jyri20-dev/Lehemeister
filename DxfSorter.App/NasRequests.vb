@@ -10,7 +10,7 @@ Friend Class NasRegisterForm
     Private ReadOnly emailBox As New TextBox With {.Width = 280}
     Private ReadOnly message As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .ForeColor = Color.FromArgb(153, 35, 44)}
     Private ReadOnly sendButton As New Button With {.Text = "Saada taotlus", .AutoSize = True, .Tag = "primary"}
-    Private ReadOnly cancelButton As New Button With {.Text = "Loobu", .AutoSize = True}
+    Private ReadOnly dismissButton As New Button With {.Text = "Loobu", .AutoSize = True}
 
     Public Property RequestedName As String = ""
     Public Property Result As String = ""
@@ -32,15 +32,15 @@ Friend Class NasRegisterForm
         layout.Controls.Add(emailBox, 1, 2)
         layout.Controls.Add(message, 0, 3) : layout.SetColumnSpan(message, 2)
         Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.RightToLeft, .Dock = DockStyle.Fill, .Margin = New Padding(0, 10, 0, 0)}
-        buttons.Controls.Add(sendButton) : buttons.Controls.Add(cancelButton)
+        buttons.Controls.Add(sendButton) : buttons.Controls.Add(dismissButton)
         layout.Controls.Add(buttons, 0, 4) : layout.SetColumnSpan(buttons, 2)
         Controls.Add(layout)
         AcceptButton = sendButton
-        CancelButton = cancelButton
+        CancelButton = dismissButton
         nameBox.PlaceholderText = "ees- ja perekonnanimi"
         AppTheme.Apply(Me)
         AddHandler sendButton.Click, Async Sub() Await SendAsync()
-        AddHandler cancelButton.Click, Sub() DialogResult = DialogResult.Cancel
+        AddHandler dismissButton.Click, Sub() DialogResult = DialogResult.Cancel
     End Sub
 
     Private Async Function SendAsync() As Task

@@ -561,18 +561,9 @@ Partial Friend Class BendCheckForm
     End Function
 
     ''' <summary>Painutatud võrk 3D-vaatele: lehe tasapind horisontaalseks (Y üles), iga kolmnurk nelinurgana (viimane tipp korduv).</summary>
+    ' 1.13.67: murdeservad ja sujuv varjutus (BentMeshPreview); enne oli iga kolmnurk eraldi tahk kõigi külgedega (triibud ja diagonaalid).
     Private Shared Function PreviewQuads(mesh As BentMesh) As List(Of MeshQuad)
-        Dim quads As New List(Of MeshQuad)
-        Dim toView = Function(v As Double()) New Vec3(v(0), v(2), -v(1))
-        For Each tri In mesh.Triangles
-            Dim a = toView(mesh.Vertices(tri(0))), b = toView(mesh.Vertices(tri(1))), c = toView(mesh.Vertices(tri(2)))
-            Dim ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z, vx = c.X - a.X, vy = c.Y - a.Y, vz = c.Z - a.Z
-            Dim nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
-            Dim length = Math.Sqrt(nx * nx + ny * ny + nz * nz)
-            If length < 0.000000000001 Then Continue For
-            quads.Add(New MeshQuad With {.Corners = New Vec3() {a, b, c, c}, .Normal = New Vec3(nx / length, ny / length, nz / length)})
-        Next
-        Return quads
+        Return BentMeshPreview.Quads(mesh)
     End Function
 
     ''' <summary>Salvestab joonise laotuse puhta lõike-DXF-ina (kontuur ja avad), nagu Lõike-DXF lahtilaotuse režiimis.</summary>

@@ -464,6 +464,7 @@ Partial Friend Class BendCheckForm
 
         ' Menüü Abi: andmekaust ja logid (ei võta töövoos ruumi).
         Dim helpStrip As New MenuStrip
+        taskMenu = helpStrip
         Dim helpMenu As New ToolStripMenuItem("Abi")
         Dim dataFolderItem As New ToolStripMenuItem("Ava andmekaust (Bystronicu tabelid, kinnitatud.csv, painutus_reeglid.csv)")
         Dim logsItem As New ToolStripMenuItem("Ava logid")
@@ -493,6 +494,7 @@ Partial Friend Class BendCheckForm
         helpStrip.Items.Add(settingsMenu)
         helpStrip.Items.Add(helpMenu)
         helpStrip.Items.Add(compactActions)
+        taskMenuItems = New ToolStripItem() {settingsMenu, helpMenu, compactActions}
         Dim compactToolItem = compactActions.DropDownItems.Add("Vali tööriistad…", Nothing, Sub() ChooseProductionTools())
         AddHandler chooseToolsButton.EnabledChanged, Sub() compactToolItem.Enabled = chooseToolsButton.Enabled
         Dim compactMarking As New ToolStripMenuItem("Graveerimisjooned DXF-is") With {.CheckOnClick = True, .Checked = markingsBox.Checked}
@@ -1480,8 +1482,25 @@ Partial Friend Class BendCheckForm
         For Each strip In Controls.OfType(Of StatusStrip)().ToList()
             strip.Visible = False
         Next
-        backItem.Visible = True
-        If compactCloseItem IsNot Nothing Then compactCloseItem.Text = "Tagasi"
+        ' 1.13.67 (kasutaja 21.12.2026): "Seaded, Abi ja Toimingud võiksid olla Help-i all ja Tagasi ei ole üldse vaja": põhiaknas
+        ' menüürida peidetud, selle menüüd näitab päise Help-nupp (MoveTaskMenus); tagasi saab ülemiste tööülesande nuppudega (ja Esc).
+        If taskMenu IsNot Nothing Then taskMenu.Visible = False
+        If compactCloseItem IsNot Nothing Then compactCloseItem.Visible = False
+    End Sub
+
+    ' Painutuse menüüd (Seaded, Abi, Toimingud): põhiaknas tõstetakse need Help-nupu menüüsse.
+    Private taskMenu As MenuStrip
+    Private taskMenuItems As ToolStripItem()
+
+    ''' <summary>Lisab Painutuse menüüd (Seaded, Abi, Toimingud) antud menüüsse (nt päise Help-nupu menüü).</summary>
+    Friend Sub MoveTaskMenus(target As ToolStripItemCollection)
+        If taskMenuItems Is Nothing OrElse target Is Nothing Then Return
+        For Each item In taskMenuItems
+            If item Is Nothing Then Continue For
+            target.Add(item)
+            ' Toimingud on menüüreal nähtav ainult kitsas aknas; Help-i all alati.
+            item.Visible = True
+        Next
     End Sub
 
     ' Tagasi Lehemeistri töölauale; salvestamata mõõdud küsitakse üle nagu akna sulgemisel.

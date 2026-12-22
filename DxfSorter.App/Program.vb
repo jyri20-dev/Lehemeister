@@ -332,7 +332,27 @@ Public Class MainForm
         Next
         Dim helpButton As New Button With {.Text = "Help", .AutoSize = True, .Tag = "workspace-tab",
             .Anchor = AnchorStyles.Right, .AccessibleName = "Help · kasutusabi ja tagasiside"}
-        AddHandler helpButton.Click, Sub() OpenHelp()
+        ' 1.13.67: Help-nupp avab menüü: kasutusabi ja Painutuse vaates ka Painutuse Seaded, Abi ja Toimingud (enne eraldi menüürida).
+        Dim helpMenu As New ContextMenuStrip
+        Dim helpMenuTranslated = False
+        Dim helpItem As New ToolStripMenuItem("Kasutusabi, autor ja tagasiside (F1)")
+        AddHandler helpItem.Click, Sub() OpenHelp()
+        AddHandler helpMenu.Opening, Sub(sender, e)
+                                         helpMenu.Items.Clear()
+                                         helpMenu.Items.Add(helpItem)
+                                         If bendView IsNot Nothing AndAlso bendView.Visible Then
+                                             helpMenu.Items.Add(New ToolStripSeparator())
+                                             bendView.MoveTaskMenus(helpMenu.Items)
+                                         End If
+                                         If Not helpMenuTranslated Then UiTranslate.TranslateMenu(helpMenu) : helpMenuTranslated = True
+                                     End Sub
+        AddHandler helpButton.Click, Sub()
+                                         If bendView IsNot Nothing AndAlso bendView.Visible Then
+                                             helpMenu.Show(helpButton, New Point(helpButton.Width, helpButton.Height), ToolStripDropDownDirection.BelowLeft)
+                                         Else
+                                             OpenHelp()
+                                         End If
+                                     End Sub
         ' NAS-i kasutaja (nimi, vahetamine, keel, administraatoril kasutajate nähtavus) Help-nupu kõrval.
         Dim rightButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
             .Margin = Padding.Empty, .Anchor = AnchorStyles.Right}

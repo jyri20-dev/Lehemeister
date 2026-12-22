@@ -310,6 +310,22 @@ public static class Auth
         return (reply.GetProperty("users").Deserialize<List<UserInfo>>() ?? new(), reply.GetProperty("invites").Deserialize<List<InviteItem>>() ?? new());
     }
 
+    public sealed class ShareTopic
+    {
+        public string id { get; set; } = "";
+        public string name { get; set; } = "";
+        public string parent { get; set; } = "";
+        public bool everyone { get; set; }
+        public List<string> members { get; set; } = new();
+        public bool closed { get; set; }
+    }
+
+    public static async Task<List<ShareTopic>> ShareTopicsAdminAsync() =>
+        (await GetAsync("share_topics_admin")).GetProperty("topics").Deserialize<List<ShareTopic>>() ?? new();
+
+    public static async Task<ShareTopic> SaveShareTopicAsync(ShareTopic topic) =>
+        (await PostAsync("share_topic_save", topic)).GetProperty("topic").Deserialize<ShareTopic>() ?? new();
+
     public static async Task<InviteResult> InviteAsync(string email, string name, string role, bool send) =>
         (await PostAsync("invite", new { email, name, role, send })).Deserialize<InviteResult>();
 

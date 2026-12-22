@@ -223,6 +223,7 @@ function login_taken(array $users, string $login): bool
  */
 function move_user_shares(string $folder, string $oldEmail, string $newEmail, string $newName): void
 {
+    if (fold($oldEmail) !== fold($newEmail)) update_topic_membership(dirname($folder), $oldEmail, $newEmail);
     $old = fold($oldEmail);
     if ($old === '' || !is_dir($folder)) return;
     // Üleslaadimise omanik (owner.txt: kes võib sõnumi faile lisada).
@@ -239,13 +240,51 @@ function move_user_shares(string $folder, string $oldEmail, string $newEmail, st
             if ($newName !== '') $message[$side]['name'] = $newName;
             $changed = true;
         }
-        foreach (['hidden', 'archived_by'] as $list) {
+        foreach (['hidden', 'archived_by', 'group_members'] as $list) {
             if (!is_array($message[$list] ?? null)) continue;
             foreach ($message[$list] as $n => $value) {
-                if (fold((string)$value) === $old) { $message[$list][$n] = $newEmail; $changed = true; }
+                if (fold((string)$value) === $old) { $message[$list][$n] = $list === 'group_members' ? fold($newEmail) : $newEmail; $changed = true; }
             }
         }
         if ($changed) write_json($file, $message);
+        if ((($message['topic'] ?? '') !== '' || !empty($message['group_members'])) && $old !== fold($newEmail)) {
+            $read = dirname($file) . '/read-' . hash('sha256', $old);
+            if (is_file($read)) @rename($read, dirname($file) . '/read-' . hash('sha256', fold($newEmail)));
+        }
+    }
+}
+
+function remove_group_membership(string $folder, string $email): void
+{
+    $member = fold($email);
+    foreach (glob($folder . '/*/message.json') ?: [] as $file) {
+        $message = read_json($file, []);
+        if (!in_array($member, $message['group_members'] ?? [], true)) continue;
+        $message['group_members'] = array_values(array_filter($message['group_members'], fn($id) => $id !== $member));
+        if ($message['group_members'] === []) $message['group_members'] = ['']; // rühma dokument ei muutu otsesõnumiks
+        write_json($file, $message);
+    }
+}
+
+function update_topic_membership(string $data, string $oldEmail, string $newEmail = ''): void
+{
+    $file = $data . '/share-topics.json';
+    if (!is_file($file)) return;
+    $lock = fopen($file . '.lock', 'c');
+    if ($lock === false || !flock($lock, LOCK_EX)) fail(500, 'Teemade liikmeid ei saanud lukustada.');
+    try {
+        $topics = read_json($file, []);
+        $old = fold($oldEmail);
+        $new = fold($newEmail);
+        foreach ($topics as &$topic) {
+            if (!in_array($old, $topic['members'] ?? [], true)) continue;
+            $topic['members'] = array_values(array_filter($topic['members'], fn($email) => $email !== $old));
+            if ($new !== '' && !in_array($new, $topic['members'], true)) $topic['members'][] = $new;
+        }
+        unset($topic);
+        write_json($file, $topics);
+    } finally {
+        fclose($lock);
     }
 }
 
@@ -1164,6 +1203,8 @@ function handle_auth(string $action, string $data): void
             $index = find_user($users, $email);
             if ($index === null) reply(200, ['ok' => true]);
             $email = (string)$users[$index]['email'];
+            update_topic_membership(dirname($dir), $email);
+            remove_group_membership(dirname($dir) . '/shares', $email);
             array_splice($users, $index, 1);
             if (admin_count($users) === 0) fail(409, 'Vähemalt üks aktiivne administraator peab jääma.');
             save_users($dir, $users);

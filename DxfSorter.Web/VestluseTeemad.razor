@@ -1,0 +1,155 @@
+<div class="topic-admin-layout">
+    <aside class="card topic-sidebar">
+        <h2>Kanalid</h2>
+        <button class="button primary" @onclick="NewChannel" disabled="@busy">Lisa kanal</button>
+        @foreach (var channel in Channels)
+        {
+            <div class="topic-admin-branch">
+                <button class="@ItemClass(channel)" @onclick="() => Edit(channel)" disabled="@busy">
+                    <strong>@channel.name</strong>
+                    <small>@Audience(channel)</small>
+                </button>
+                @foreach (var child in Children(channel.id))
+                {
+                    <button class="@ItemClass(child) topic-child" @onclick="() => Edit(child)" disabled="@busy">
+                        <strong>@child.name</strong>
+                        <small>@Audience(child)</small>
+                    </button>
+                }
+            </div>
+        }
+    </aside>
+    <section class="card topic-editor">
+        @if (draft == null)
+        {
+            <h2>Vestluskanalid</h2>
+            <p class="muted">Vali kanal või lisa uus vestlusala.</p>
+        }
+        else
+        {
+            <div class="topic-editor-heading">
+                <div>
+                    <h2>@(draft.id == "" ? (draft.parent == "" ? "Uus kanal" : "Uus alamteema") : draft.name)</h2>
+                    @if (draft.parent != "")
+                    {
+                        <p class="muted">Kanal · @ParentName</p>
+                    }
+                </div>
+                @if (draft.id != "" && draft.parent == "")
+                {
+                    <button class="button" @onclick="NewChild" disabled="@busy">Lisa alamteema</button>
+                }
+            </div>
+            <label class="field"><span>Nimi</span><input @bind="draft.name" @bind:event="oninput" maxlength="90" placeholder="nt Tootmine" /></label>
+            <fieldset>
+                <legend>Nähtavus</legend>
+                <InputRadioGroup @bind-Value="draft.everyone">
+                    <label class="check"><InputRadio Value="true" /> @(draft.parent == "" ? "Kõik aktiivsed NAS-i kasutajad" : "Kõik kanali liikmed")</label>
+                    <label class="check"><InputRadio Value="false" /> Valitud kasutajad</label>
+                </InputRadioGroup>
+                @if (draft.parent != "")
+                {
+                    <p class="muted">Alamteema avamiseks peab kasutajal olema ligipääs ka kanalile.</p>
+                }
+                @if (!draft.everyone)
+                {
+                    <div class="topic-members-heading">
+                        <input type="search" aria-label="Otsi kasutajat" placeholder="Otsi kasutajat" @bind="memberQuery" @bind:event="oninput" />
+                        <small>@draft.members.Count valitud</small>
+                    </div>
+                    <div class="topic-members">
+                        @foreach (var user in FilteredMembers)
+                        {
+                            <label class="check topic-member">
+                                <input type="checkbox" checked="@draft.members.Contains(user.email, StringComparer.OrdinalIgnoreCase)"
+                                       @onchange="e => ToggleMember(user.email, e.Value is true)" />
+                                <span><strong>@user.Shown</strong><small>@user.email</small></span>
+                            </label>
+                        }
+                    </div>
+                }
+            </fieldset>
+            <label class="check topic-posting"><input type="checkbox" @bind="draft.closed" /> Sulge uute sõnumite saatmine</label>
+            <button type="button" class="button primary" @onclick="SaveAsync" disabled="@(busy || string.IsNullOrWhiteSpace(draft.name))">Salvesta</button>
+        }
+        @if (!string.IsNullOrWhiteSpace(status))
+        {
+            <p class="@(failed ? "error" : "muted")" role="status">@status</p>
+        }
+    </section>
+</div>
+
+@code {
+    private List<Auth.ShareTopic> topics = new();
+    private List<Auth.UserInfo> users = new();
+    private Auth.ShareTopic draft;
+    private string memberQuery = "";
+    private string status = "";
+    private bool busy;
+    private bool failed;
+
+    private IEnumerable<Auth.ShareTopic> Channels => Children("");
+    private IEnumerable<Auth.ShareTopic> Children(string parent) => topics.Where(x => x.parent == parent).OrderBy(x => x.name);
+    private string ParentName => topics.FirstOrDefault(x => x.id == draft.parent)?.name ?? "";
+    private IEnumerable<Auth.UserInfo> FilteredMembers => users.Where(x => x.active &&
+        (x.Shown.Contains(memberQuery.Trim(), StringComparison.CurrentCultureIgnoreCase) ||
+         x.email.Contains(memberQuery.Trim(), StringComparison.OrdinalIgnoreCase))).OrderBy(x => x.Shown);
+
+    protected override async Task OnInitializedAsync()
+    {
+        busy = true;
+        try
+        {
+            topics = await Auth.ShareTopicsAdminAsync();
+            users = (await Auth.UsersAsync()).Users;
+            if (Channels.FirstOrDefault() is { } channel) Edit(channel);
+        }
+        catch (Exception ex) { failed = true; status = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private string ItemClass(Auth.ShareTopic topic) => draft?.id == topic.id ? "topic-admin-item current" : "topic-admin-item";
+    private static string Audience(Auth.ShareTopic topic) =>
+        (topic.everyone ? (topic.parent == "" ? "Kõik kasutajad" : "Kanali liikmed") : $"{topic.members.Count} valitud") + (topic.closed ? " · kirjutamine suletud" : "");
+
+    private void Edit(Auth.ShareTopic topic)
+    {
+        draft = new Auth.ShareTopic { id = topic.id, name = topic.name, parent = topic.parent,
+            everyone = topic.everyone, members = topic.members.ToList(), closed = topic.closed };
+        memberQuery = status = "";
+    }
+
+    private void NewChannel()
+    {
+        draft = new Auth.ShareTopic();
+        memberQuery = status = "";
+    }
+
+    private void NewChild()
+    {
+        draft = new Auth.ShareTopic { parent = draft.id };
+        memberQuery = status = "";
+    }
+
+    private void ToggleMember(string email, bool selected)
+    {
+        if (selected) draft.members.Add(email);
+        else draft.members.RemoveAll(member => string.Equals(member, email, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        failed = false;
+        try
+        {
+            var saved = await Auth.SaveShareTopicAsync(draft);
+            topics.RemoveAll(x => x.id == saved.id);
+            topics.Add(saved);
+            Edit(saved);
+            status = "Muudatused salvestatud.";
+        }
+        catch (Exception ex) { failed = true; status = ex.Message; }
+        finally { busy = false; }
+    }
+}

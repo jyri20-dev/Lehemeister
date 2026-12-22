@@ -21,6 +21,9 @@ jobs:
       - name: Check DXF preparation without an external engine, DWG reader, drawing routes and part data files
         if: ${{ !cancelled() }}
         run: dotnet run --project DxfSorter.Checks -c Release -- --preparation-checks
+      - name: Guard PDF bending import and saved reading comparisons
+        if: ${{ !cancelled() }}
+        run: dotnet run --project DxfSorter.Checks -c Release -- --pdf-checks
       - name: Check parser and export with Estonian culture
         if: ${{ !cancelled() }}
         run: dotnet run --project DxfSorter.Checks -c Release -- Samples/EM2746_5150+B_4TK.dxf "${{ runner.temp }}/parser-output" et-EE
@@ -160,6 +163,8 @@ jobs:
             ${{ runner.temp }}/clean-ui-output/joonise-kusimus.png
             ${{ runner.temp }}/clean-ui-output/vestlused.png
             ${{ runner.temp }}/clean-ui-output/vestlused-tuhi.png
+            ${{ runner.temp }}/clean-ui-output/vestlused-manused.png
+            ${{ runner.temp }}/clean-ui-output/vestlused-painutuse-andmed.png
             ${{ runner.temp }}/clean-ui-output/vestluse-osalejad.png
       - name: Upload workspace previews from Windows
         if: ${{ !cancelled() }}
@@ -169,6 +174,8 @@ jobs:
           path: |
             ${{ runner.temp }}/bend-ui-output/lehemeister-toolaud.png
             ${{ runner.temp }}/bend-ui-output/painutus.png
+            ${{ runner.temp }}/bend-ui-output/simulatsioon-tooala.png
+            ${{ runner.temp }}/bend-ui-output/simulatsioon-pooratud.png
             ${{ runner.temp }}/bend-ui-output/help.png
       - name: Verify diagnostics from published EXE and build transcript
         if: ${{ !cancelled() }}

@@ -8,6 +8,41 @@ Imports DxfSorter.StepImport
 
 Partial Friend Class BendCheckForm
     Private ReadOnly simScenePicker As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 128, .AccessibleName = "Simulatsiooni vaade"}
+    Private ReadOnly simOrientationButton As New Button With {.Text = "Tööriistade suund ▾", .AutoSize = True, .Tag = "compact", .Enabled = False}
+    Private ReadOnly reversedPunches As New HashSet(Of (Machine As String, Tool As String))
+    Private ReadOnly reversedDies As New HashSet(Of (Machine As String, Tool As String))
+
+    Private Function IsReversed(setup As BendSetup, punch As Boolean) As Boolean
+        Return If(punch, reversedPunches, reversedDies).Contains((setup.Machine, If(punch, setup.Punch.Name, setup.Die.Name)))
+    End Function
+
+    Private Function OrientedSimulationTools(setup As BendSetup) As BendToolSet
+        Return toolContours.ToolSet(setup.Die, setup.Punch, reverseDie:=IsReversed(setup, False), reversePunch:=IsReversed(setup, True))
+    End Function
+
+    Private Sub SelectSimulationOrientation(sender As Object, args As EventArgs)
+        If simTools Is Nothing Then Return
+        Dim setup = CurrentSetupFromInputs()
+        Dim menu As New ContextMenuStrip
+        For Each optionItem In {(True, "Pööra tempel · " & setup.Punch.Name), (False, "Pööra matriits · " & setup.Die.Name)}
+            Dim isPunch = optionItem.Item1
+            Dim item As New ToolStripMenuItem(optionItem.Item2) With {.Checked = IsReversed(setup, isPunch)}
+            AddHandler item.Click, Sub() ToggleSimulationTool(setup, isPunch)
+            menu.Items.Add(item)
+        Next
+        AddHandler menu.Closed, Sub() menu.Dispose()
+        menu.Show(simOrientationButton, New Point(0, simOrientationButton.Height))
+    End Sub
+
+    Private Sub ToggleSimulationTool(setup As BendSetup, punch As Boolean)
+        Dim collection = If(punch, reversedPunches, reversedDies)
+        Dim tool = (setup.Machine, If(punch, setup.Punch.Name, setup.Die.Name))
+        If Not collection.Add(tool) Then collection.Remove(tool)
+        simTimer.Stop()
+        RecalculateNow()
+        DrawSimulation()
+    End Sub
+
     Private simStockKey As (Machine As String, Punch As String, Die As String, Span As Double)
     Private simUpper As ToolSpan
     Private simLower As ToolSpan
@@ -50,6 +85,8 @@ Partial Friend Class BendCheckForm
             simFrameSetup = setup
             simFrameSetupPlan = simPlan
         End If
+        Dim punchReversed = IsReversed(setup, True), dieReversed = IsReversed(setup, False)
+        simOrientationButton.Text = If(punchReversed OrElse dieReversed, "Tööriistade suund · pööratud ▾", "Tööriistade suund ▾")
         Dim span = SimSpanFor(bend)
         Dim key = (setup.Machine, setup.Punch.Name, setup.Die.Name, span)
         If Not key.Equals(simStockKey) Then
@@ -60,7 +97,7 @@ Partial Friend Class BendCheckForm
         Dim machineLength = BendRules.Active.EffectiveLengthLimit(setup.Machine).GetValueOrDefault(span)
         simCanvas.SetFit(SimFitFor(machineLength))
         simCanvas.Display(frame, message, span, machineLength, simUpper, simLower,
-                          setup.Punch.Name, setup.Die.Name)
+                          setup.Punch.Name & If(punchReversed, " · pööratud", ""), setup.Die.Name & If(dieReversed, " · pööratud", ""))
     End Sub
 
     ' Ühine ümbris plaani kõigist sammudest (algus tõstetud templiga ja lõppnurk) ning takistatud paindest. Karbil ja vea korral Nothing:
@@ -199,6 +236,14 @@ Partial Friend Class BendCheckForm
         ShowView("sim")
         Application.DoEvents()
         RenderPressSceneFile(folder, "simulatsioon-tooala.png")
+        Dim normalMinX = simTools.Punch.MinX, normalMaxX = simTools.Punch.MaxX
+        Dim setup = CurrentSetupFromInputs()
+        ToggleSimulationTool(setup, True)
+        If simTools Is Nothing OrElse Math.Abs(simTools.Punch.MinX + normalMaxX) > 0.01 OrElse Math.Abs(simTools.Punch.MaxX + normalMinX) > 0.01 Then
+            Throw New InvalidOperationException("Simulatsioon peab kasutama pööratud templi kontuuri.")
+        End If
+        RenderPressSceneFile(folder, "simulatsioon-pooratud.png")
+        ToggleSimulationTool(setup, True)
         simScenePicker.SelectedIndex = 1
         RenderPressSceneFile(folder, "simulatsioon-pink.png")
         partWidthBox.Value = 1160D

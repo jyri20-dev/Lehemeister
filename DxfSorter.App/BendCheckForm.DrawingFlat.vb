@@ -55,7 +55,7 @@ Partial Friend Class BendCheckForm
             End Try
             If found IsNot Nothing AndAlso found.Marks.Any(Function(m) Not Double.IsNaN(m.Angle)) Then
                 lastFolder = Path.GetDirectoryName(fileName)
-                RunFlatDrawing(fileName)
+                RunFlatDrawing(fileName, found)
                 Return True
             End If
             If found IsNot Nothing Then Diagnostics.EventInfo("Pinnalaotus: PDF-is ei ole DOWN/UP paindemärkeid", String.Join(" ", found.Notes), pdf)
@@ -139,11 +139,16 @@ Partial Friend Class BendCheckForm
             lastFlatBlank = result.Blank
             lastFlatMarks = result.Marks
             lastFlatThickness = facts.Thickness
+            Dim comparison = CheckPdfHistory(pdf, result.Blank, result.Marks, lastFlatThickness)
+            If comparison <> "" Then result.Notes.Add(comparison)
             ShowFlatDrawingResult(String.Join(Environment.NewLine, result.Notes.Append(facts.Describe())), plate:=True)
             Return True
         End If
         If result Is Nothing Then
+            Dim previous = CheckPdfHistory(pdf, Nothing, Nothing, 0)
+            If previous <> "" Then Diagnostics.EventInfo("PDF-i varasem edukas avamine", previous, pdf)
             If reading.Problem = "" Then Return False
+            If previous <> "" Then reading.Problem &= Environment.NewLine & previous
             ' Lõige ja eestvaade leiti, aga laotust ei saanud teha: põhjus kasutajale.
             Diagnostics.Warn("PDF-profiilijoonis", reading.Problem, pdf)
             Return True
@@ -169,7 +174,7 @@ Partial Friend Class BendCheckForm
         Return Nothing
     End Function
 
-    Private Sub RunFlatDrawing(fileName As String)
+    Private Sub RunFlatDrawing(fileName As String, Optional recognizedMarks As PdfBendMarks = Nothing)
         bentPreview = Nothing
         drawingSimSteps = Nothing
         lastFlatBlank = Nothing
@@ -181,7 +186,7 @@ Partial Friend Class BendCheckForm
         If cad Is Nothing AndAlso Not isPdf Then cad = fileName
         Dim notes As New List(Of String)
         ' Ainult PDF, mis on profiilijoonis (lõige + eestvaade): laotus ja painded joonisest.
-        If isPdf AndAlso cad Is Nothing AndAlso TryProfileDrawing(fileName) Then Return
+        If isPdf AndAlso cad Is Nothing AndAlso recognizedMarks Is Nothing AndAlso TryProfileDrawing(fileName) Then Return
 
         ' Laotuse DXF + PDF: märked PDF-ist, kontuur DXF-ist (täpseim). Muidu (ainult DWG/DXF või DWG on joonisleht):
         ' märked, paindejooned ja lahtilaotuse vaade joonislehelt endalt.
@@ -212,7 +217,7 @@ Partial Friend Class BendCheckForm
             Return
         End If
 
-        Dim pdfMarks = PdfBendMarks.Read(pdf)
+        Dim pdfMarks = If(recognizedMarks, PdfBendMarks.Read(pdf))
         notes.AddRange(pdfMarks.Notes)
         If pdfMarks.Marks.Count = 0 Then
             If isPdf AndAlso cad IsNot Nothing AndAlso TryProfileDrawing(pdf) Then Return
@@ -375,8 +380,20 @@ Partial Friend Class BendCheckForm
         ' Ainult siis, kui avada ei saa, tuleb lühike probleemi aken koos logiga, mille saab Jürile saata.
         Dim opened = lastFlatMarks IsNot Nothing AndAlso OpenBentInBending()
         If opened Then
+            If pdf IsNot Nothing AndAlso cad Is Nothing Then
+                Dim comparison = CheckPdfHistory(pdf, lastFlatBlank, lastFlatMarks, lastFlatThickness)
+                If comparison <> "" Then
+                    notes.Add(comparison)
+                    Diagnostics.Warn("PDF-i avamistulemus muutus", comparison, pdf)
+                    UiMessage.Show(Me, comparison, "Võrdle PDF-i avamistulemust", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                End If
+            End If
             stepLabel.Text = String.Join(Environment.NewLine, {stepLabel.Text, facts.Describe()}.Concat(notes))
             Return
+        End If
+        If pdf IsNot Nothing AndAlso cad Is Nothing Then
+            Dim previous = CheckPdfHistory(pdf, Nothing, Nothing, 0)
+            If previous <> "" Then lines.Add(previous)
         End If
         Dim reason = If(lastFlatMarks Is Nothing,
                         "Paindejooni ei õnnestunud lahtilaotuse kontuuriga siduda, seepärast ei saa detaili Painutuses avada.",
@@ -386,6 +403,19 @@ Partial Friend Class BendCheckForm
         NasErrorLog.Report("Painutus: detaili ei saanud avada", New System.IO.InvalidDataException(reason & Environment.NewLine & String.Join(Environment.NewLine, lines)), fileName, Diagnostics.LogPath)
         ShowFlatProblem(reason, String.Join(Environment.NewLine, lines))
     End Sub
+
+    Private Shared Function CheckPdfHistory(pdf As String, blank As FlatBlank, marks As IEnumerable(Of DrawingBendMark), thickness As Double) As String
+        Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "PDF-avamisajalugu")
+        Try
+            Dim history As New PdfReadHistory(folder, pdf)
+            If blank IsNot Nothing Then Return history.Remember(blank, marks, thickness)
+            Dim previous = history.Previous()
+            Return If(previous = "", "", "See PDF avanes varem. Varem loeti " & previous & ".")
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Diagnostics.EventInfo("PDF-i võrdluskirjet ei saanud kasutada", ex.Message, pdf)
+            Return ""
+        End Try
+    End Function
 
     ''' <summary>Probleem: lühike põhjus, logi (aruanne) ja nupp "Saada Jürile" (ZIP-raport + kiri).</summary>
     Private Sub ShowFlatProblem(reason As String, report As String)

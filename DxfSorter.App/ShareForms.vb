@@ -723,7 +723,8 @@ Partial Friend NotInheritable Class ShareInboxForm
             If Not dialog.drawingPreview.HasImage OrElse dialog.noPreviewLabel.Visible OrElse dialog.receivedFiles.SelectedIndex <> 1 Then
                 Throw New InvalidOperationException("Vestluse avamisel ei kuvatud varasemat märgitud joonist.")
             End If
-            dialog.SetDrawingPanel(False)
+            If dialog.detailRow.Visible Then Throw New InvalidOperationException("Joonis peab avanema eraldi manuste vaates.")
+            SaveDiscussionPreview(dialog, outputFolder, "vestlused.png")
             Await dialog.OpenThreadAttachmentAsync(question, question.Files(0))
             If Not dialog.detailRow.Visible OrElse dialog.receivedFiles.SelectedIndex <> 0 OrElse dialog.messageCards.Controls.Count <> 2 Then
                 Throw New InvalidOperationException("Varasema sõnumi manus peab avanema vestluse juures.")
@@ -732,7 +733,25 @@ Partial Friend NotInheritable Class ShareInboxForm
             If Not dialog.drawingPreview.HasImage Then Throw New InvalidOperationException("Teise manuse valimisel ei kuvatud originaaljoonist.")
             dialog.receivedFiles.SelectedIndex = 1
             Await dialog.ShowReceivedPreviewAsync()
-            SaveDiscussionPreview(dialog, outputFolder, "vestlused.png")
+            SaveDiscussionPreview(dialog, outputFolder, "vestlused-manused.png")
+            Dim sampleBend As New NasShare.ShareMessage With {.Id = "bend", .Thread = "bend", .Title = "Tööriistade sobivus",
+                .FromName = "Näidisoperaator", .ToName = "Näidistootmine", .Sent = question.Sent, .IsRead = True,
+                .Question = "Palun kontrolli valitud tööriistu.", .State = "solved",
+                .Job = New JsonObject From {{"machine", "Xpert 150"}, {"material", "S355MC"}, {"thickness", 3.0},
+                    {"verdict", "Kontroll läbitud"}, {"tools", "P05R-155 · V16-30"}}}
+            sampleBend.Files.Add(New NasShare.ShareFile With {.Index = 0, .FileName = NasShare.SharePreviewName})
+            dialog.allMessages.Add(sampleBend)
+            dialog.fullMessages(sampleBend.Id) = sampleBend
+            dialog.currentTopic = Nothing
+            dialog.RebuildTopics()
+            dialog.ShowFolder(Folder.Inbox)
+            Await dialog.ShowSelectedAsync()
+            dialog.bendTab.PerformClick()
+            If Not dialog.detailRow.Visible OrElse dialog.messageScroll.Visible OrElse Not dialog.openButton.Visible Then
+                Throw New InvalidOperationException("Painutuse andmed peavad avanema eraldi vaates.")
+            End If
+            SaveDiscussionPreview(dialog, outputFolder, "vestlused-painutuse-andmed.png")
+
         End Using
     End Function
 
@@ -927,6 +946,12 @@ Partial Friend NotInheritable Class ShareInboxForm
                 m.Question.Contains(query, StringComparison.CurrentCultureIgnoreCase) OrElse
                 m.Files.Any(Function(f) f.FileName.Contains(query, StringComparison.CurrentCultureIgnoreCase))).ToList()
         End If
+        If Not suggestionsOnly Then
+            Select Case discussionFilter.SelectedIndex
+                Case 1 : listed = listed.Where(Function(message) Not message.Mine AndAlso Not message.IsRead).ToList()
+                Case 2 : listed = listed.Where(Function(message) message.State <> "solved").ToList()
+            End Select
+        End If
         If currentTopic IsNot Nothing OrElse showingGroups Then
             listed = listed.GroupBy(Function(message) If(message.Thread = "", message.Id, message.Thread)).
                 Select(Function(group) group.First()).ToList()
@@ -941,7 +966,14 @@ Partial Friend NotInheritable Class ShareInboxForm
         If keep >= 0 Then
             list.SelectedIndex = keep
         ElseIf listed.Count > 0 Then
-            list.SelectedIndex = 0
+            If discussionFilter.SelectedIndex = 1 AndAlso Not suggestionsOnly Then
+                ShowNothing()
+                emptyTitle.Text = "Vali lugemata vestlus"
+                emptyHint.Visible = False
+                emptyAction.Visible = False
+            Else
+                list.SelectedIndex = 0
+            End If
         Else
             ShowNothing()
         End If
@@ -1068,12 +1100,13 @@ Partial Friend NotInheritable Class ShareInboxForm
         End If
         showToken += 1
         Dim token = showToken
+        Dim threadId = If(message.Thread = "", message.Id, message.Thread)
+        Dim requestedView = If(threadId = lastThreadId, activeView, ReadingView.Conversation)
+        lastThreadId = threadId
         ClearReceivedFiles()
-        openButton.Visible = Not message.IsDrawing
+        hasBendDetails = Not message.IsDrawing
         openButton.Enabled = Not message.IsDrawing
-        fileButton.Text = "Manused (" & message.Files.Where(Function(file) Not file.IsPreview).Count().ToString() &
-            If(message.Files.Any(Function(file) file.IsPreview), " + eelvaade)", ")")
-        fileButton.Visible = Not message.IsDrawing AndAlso message.Files.Count > 0
+        fileButton.Text = "Ava kaasas olev fail…"
         replyButton.Enabled = currentTopic Is Nothing OrElse Not currentTopic.Closed
         actionsButton.Enabled = True
         doneButton.Enabled = Not message.Done
@@ -1088,8 +1121,7 @@ Partial Friend NotInheritable Class ShareInboxForm
         verdictLabel.Text = "" : reasonLabel.Text = "" : toolsLabel.Text = ""
         ShowPreviewImage(Nothing)
         noPreviewLabel.Text = "Laadin…"
-        If Not message.IsDrawing Then SetPreviewHeight(False)
-        replyNotice.Visible = currentTopic IsNot Nothing AndAlso currentTopic.Closed
+        SetReaderView(requestedView)
         RenderThread(message)
         ' Painutuse seadistus (share_get; saajal märgib ühtlasi loetuks).
         Dim full As NasShare.ShareMessage = Nothing
@@ -1122,6 +1154,7 @@ Partial Friend NotInheritable Class ShareInboxForm
         End If
         If full.IsDrawing Then
             ShowReceivedFiles(full)
+            SetReaderView(requestedView)
             Return
         End If
         Dim summary = JobSummary(full)
@@ -1138,18 +1171,16 @@ Partial Friend NotInheritable Class ShareInboxForm
         Dim picture = full.Files.FirstOrDefault(Function(f) f.IsPreview)
         If picture Is Nothing Then
             noPreviewLabel.Text = If(full.Files.Count > 0, "Ava joonis või pilt manuste menüüst.", "")
-            SetPreviewHeight(False)
             Return
         End If
         Try
             Dim local As String = Nothing
             If Not previewFiles.TryGetValue(full.Id, local) Then
-                local = Await NasShare.ShareDownloadFileAsync(full, picture)
+                local = Await getPreviewPath(full, picture)
                 previewFiles(full.Id) = local
             End If
             If token <> showToken Then Return
             ShowPreviewImage(local)
-            SetPreviewHeight(True)
         Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is IOException
             noPreviewLabel.Text = "Pilti ei saanud laadida: " & ex.Message
         End Try
@@ -1272,16 +1303,15 @@ Partial Friend NotInheritable Class ShareInboxForm
         Dim message = CurrentMessage()
         If message Is Nothing Then Return
         If message.IsDrawing Then
-            If receivedFiles.CanFocus Then receivedFiles.Focus()
+            If drawingFiles.Count > 0 Then
+                SetReaderView(ReadingView.Attachments)
+                receivedFiles.Focus()
+            End If
             Return
         End If
         OpenRequest = message
         DialogResult = DialogResult.OK
         Close()
-    End Sub
-
-    Private Sub SetPreviewHeight(hasPicture As Boolean)
-        SetAttachmentSpace(If(hasPicture, 44, 24))
     End Sub
 
     Private Async Function ComposeAsync(paths As String()) As Task
@@ -1302,7 +1332,7 @@ Partial Friend NotInheritable Class ShareInboxForm
         fileList.Visible = False
         drawingPreview.Visible = False
         previewToggle.Visible = False
-        SetAttachmentSpace(0)
+        detailRow.Visible = False
         drawingPreview.Reset()
     End Sub
 
@@ -1321,7 +1351,6 @@ Partial Friend NotInheritable Class ShareInboxForm
         drawingPreview.Visible = True
         noPreviewLabel.Visible = False
         previewToggle.Visible = True
-        SetDrawingPanel(True)
         Dim byName = drawingFiles.ToLookup(Function(item) item.File.FileName, StringComparer.OrdinalIgnoreCase)
         For Each attachment In drawingFiles
             Dim name = If(attachment.File.IsPreview, "Märgitud eelvaade", attachment.File.FileName)

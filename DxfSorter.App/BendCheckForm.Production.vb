@@ -154,12 +154,12 @@ Partial Friend Class BendCheckForm
             If toolContours.FindDie(setup.Die.Name) Is Nothing OrElse toolContours.FindPunch(setup.Punch.Name) Is Nothing Then Return False
             Dim tools As BendToolSet
             Try
-                tools = toolContours.ToolSet(setup.Die, setup.Punch)
+                tools = OrientedSimulationTools(setup)
             Catch ex As ArgumentException
                 Return False
             End Try
             Dim plan = BendSimulation.FindOrder(answer, tools)
-            If plan.Feasible Then Return complete AndAlso tools.PunchContourMatches AndAlso (xpert320Data Is Nothing OrElse bystronic IsNot xpert320Data) AndAlso
+            If plan.Feasible Then Return complete AndAlso Not IsReversed(setup, True) AndAlso Not IsReversed(setup, False) AndAlso tools.PunchContourMatches AndAlso (xpert320Data Is Nothing OrElse bystronic IsNot xpert320Data) AndAlso
                 (stepModel Is Nothing OrElse stepConstantSection)
             If BendSimulation.RestsOnAssumptions(plan) Then Return False
             Return Nothing

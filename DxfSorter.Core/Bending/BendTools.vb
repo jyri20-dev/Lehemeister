@@ -124,6 +124,17 @@ Namespace Bending
         Friend Property UpperContact As SimPoint?
         Friend Property LowerContact As SimPoint?
 
+        Friend Function ReversedOnBrake() As ToolContour
+            ' Sisu pöördub ümber paindejoone; Y-asend ja kontuuri käigusuund säilivad.
+            Dim copy = DirectCast(MemberwiseClone(), ToolContour)
+            copy.Points = Points.Reverse().Select(Function(point) New SimPoint(-point.X, point.Y)).ToArray()
+            copy.MinX = -MaxX
+            copy.MaxX = -MinX
+            If UpperContact.HasValue Then copy.UpperContact = New SimPoint(-UpperContact.Value.X, UpperContact.Value.Y)
+            If LowerContact.HasValue Then copy.LowerContact = New SimPoint(-LowerContact.Value.X, LowerContact.Value.Y)
+            Return copy
+        End Function
+
         Public Overrides Function ToString() As String
             Return Name
         End Function
@@ -276,18 +287,20 @@ Namespace Bending
         End Function
 
         ' Matriits ja tempel nime järgi ühisesse teljestikku; ArgumentException, kui kontuuri ei ole.
-        Public Function ToolSet(dieName As String, punchName As String) As BendToolSet
+        Public Function ToolSet(dieName As String, punchName As String, Optional reverseDie As Boolean = False, Optional reversePunch As Boolean = False) As BendToolSet
             Dim lower = FindDie(dieName)
             If lower Is Nothing Then Throw New ArgumentException("Matriitsi '" & dieName & "' kontuuri ei leitud.")
             Dim upper = FindPunch(punchName)
             If upper Is Nothing Then Throw New ArgumentException("Templi '" & punchName & "' kontuuri ei leitud.")
-            Return Combine(lower, upper, MachineModel)
+            Dim tools = Combine(If(reverseDie, lower.ReversedOnBrake(), lower), If(reversePunch, upper.ReversedOnBrake(), upper), MachineModel)
+            If reversePunch Then tools.PunchContourRadius = TipRadius(upper)
+            Return tools
         End Function
 
         ' Kui samanimeline kontuur tuli teisest allikast, peab see vastama arvutuses kasutatud tööriistade mõõtudele.
-        Public Function ToolSet(die As DieTool, punch As PunchTool) As BendToolSet
+        Public Function ToolSet(die As DieTool, punch As PunchTool, Optional reverseDie As Boolean = False, Optional reversePunch As Boolean = False) As BendToolSet
             If die Is Nothing OrElse punch Is Nothing Then Throw New ArgumentNullException(If(die Is Nothing, NameOf(die), NameOf(punch)))
-            Dim tools = ToolSet(die.Name, punch.Name)
+            Dim tools = ToolSet(die.Name, punch.Name, reverseDie, reversePunch)
             If Not BystronicData.Same(tools.Die.OpeningWidth, die.OpeningWidth, 0.001) OrElse
                 Not BystronicData.Same(tools.OpeningRadius, die.OpeningRadius, 0.001) OrElse
                 (die.OpeningAngle > 0 AndAlso die.OpeningAngle < 180 AndAlso Not BystronicData.Same(tools.OpeningAngle, die.OpeningAngle, 0.001)) Then

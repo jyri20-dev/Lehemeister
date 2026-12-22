@@ -3,6 +3,8 @@ Imports System.Drawing.Drawing2D
 Imports System.Windows.Forms
 
 Partial Friend NotInheritable Class ShareInboxForm
+    Private ReadOnly discussionFilter As New ComboBox With {.Dock = DockStyle.Fill, .DropDownStyle = ComboBoxStyle.DropDownList,
+        .AccessibleName = "Vestluste filter"}
     Private ReadOnly sectionTitle As New Label With {.AutoSize = True, .Margin = New Padding(0, 0, 0, 8)}
     Private ReadOnly emptyPane As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3, .Padding = New Padding(28)}
     Private ReadOnly emptyTitle As New Label With {.AutoSize = True, .Anchor = AnchorStyles.None, .TextAlign = ContentAlignment.MiddleCenter}
@@ -11,7 +13,9 @@ Partial Friend NotInheritable Class ShareInboxForm
     Private ReadOnly replyNotice As New Label With {.Text = "Kanal on kirjutamiseks suletud.", .AutoSize = True,
         .Margin = New Padding(4, 8, 8, 4), .Tag = "muted", .Visible = False}
     Private ReadOnly actionsButton As New Button With {.Text = "Rohkem…", .Tag = "compact", .AutoSize = True}
+    Private ReadOnly conversationTab As New Button With {.Text = "Vestlus", .AutoSize = True, .Tag = "compact"}
     Private ReadOnly previewToggle As New Button With {.AutoSize = True, .Tag = "compact", .Visible = False}
+    Private ReadOnly bendTab As New Button With {.Text = "Painutuse andmed", .AutoSize = True, .Tag = "compact", .Visible = False}
     Private ReadOnly stateButton As New Button With {.AutoSize = True, .Tag = "compact", .AccessibleName = "Muuda vestluse olekut"}
     Private ReadOnly messageScroll As New Panel With {.Dock = DockStyle.Fill, .AutoScroll = True, .Margin = Padding.Empty}
     Private ReadOnly messageCards As New TableLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True,
@@ -29,7 +33,15 @@ Partial Friend NotInheritable Class ShareInboxForm
     Private ReadOnly ownMessageBack As Color = If(AppTheme.Dark, Color.FromArgb(28, 61, 65), Color.FromArgb(221, 241, 238))
     Private ReadOnly linkColor As Color = If(AppTheme.Dark, Color.FromArgb(121, 218, 210), Color.FromArgb(0, 97, 102))
     Private ReadOnly archiveMenuItem As New ToolStripMenuItem("Arhiveeri")
-    Private previewOpen As Boolean
+    Private Enum ReadingView
+        Conversation
+        Attachments
+        Bend
+    End Enum
+
+    Private activeView As ReadingView
+    Private lastThreadId As String
+    Private hasBendDetails As Boolean
     Private messageNameFont As Font
 
     Private Shared Function Stack(rows As Integer, Optional padding As Padding = Nothing) As TableLayoutPanel
@@ -62,7 +74,7 @@ Partial Friend NotInheritable Class ShareInboxForm
         readingPane.Controls.Add(metaLabel, 0, 1)
         Dim messageActions As New FlowLayoutPanel With {.AutoSize = True, .Dock = DockStyle.Fill, .Margin = Padding.Empty,
             .Padding = New Padding(18, 0, 16, 9)}
-        messageActions.Controls.AddRange({stateButton, previewToggle, fileButton, openButton, doneButton, actionsButton})
+        messageActions.Controls.AddRange({conversationTab, previewToggle, bendTab, stateButton, actionsButton, doneButton})
         stateButton.Visible = Not suggestionsOnly
         actionsButton.Visible = Not suggestionsOnly
         doneButton.Visible = suggestionsOnly
@@ -78,8 +90,7 @@ Partial Friend NotInheritable Class ShareInboxForm
 
         Dim replyBar As New FlowLayoutPanel With {.AutoSize = True, .Dock = DockStyle.Fill, .FlowDirection = FlowDirection.RightToLeft,
             .WrapContents = False, .Padding = New Padding(14, 6, 14, 5), .Margin = Padding.Empty}
-        replyBar.Controls.AddRange({replyButton, replyNotice})
-        replyBar.Visible = Not suggestionsOnly
+        replyBar.Controls.AddRange({replyButton, openButton, fileButton, replyNotice})
         readingPane.Controls.Add(replyBar, 0, 5)
         readingPane.Visible = False
 
@@ -113,7 +124,9 @@ Partial Friend NotInheritable Class ShareInboxForm
                     newButton.PerformClick()
                 End If
             End Sub
-        AddHandler previewToggle.Click, Sub() SetDrawingPanel(Not previewOpen)
+        AddHandler conversationTab.Click, Sub() SetReaderView(ReadingView.Conversation)
+        AddHandler previewToggle.Click, Sub() SetReaderView(ReadingView.Attachments)
+        AddHandler bendTab.Click, Sub() SetReaderView(ReadingView.Bend)
         AddHandler stateButton.Click, Sub() stateMenu.Show(stateButton, New Point(0, stateButton.Height))
         For Each state In {"waiting", "active", "solved"}
             Dim chosen = state
@@ -173,9 +186,9 @@ Partial Friend NotInheritable Class ShareInboxForm
         Dim browser = Stack(2)
         browser.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         browser.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        Dim filters = Stack(4, New Padding(14, 15, 14, 0))
+        Dim filters = Stack(5, New Padding(14, 15, 14, 0))
         filters.AutoSize = True
-        For index = 0 To 3
+        For index = 0 To 4
             filters.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Next
         Dim tabs As New FlowLayoutPanel With {.AutoSize = True, .Dock = DockStyle.Fill, .Margin = New Padding(0, 7, 0, 7)}
@@ -193,7 +206,12 @@ Partial Friend NotInheritable Class ShareInboxForm
         searchRow.Controls.Add(searchBox, 1, 0)
         filters.Controls.Add(searchRow, 0, 1)
         filters.Controls.Add(tabs, 0, 2)
-        filters.Controls.Add(AppTheme.Separator(), 0, 3)
+        discussionFilter.Items.AddRange({"Kõik vestlused", "Lugemata", "Lahendamata"})
+        discussionFilter.SelectedIndex = 0
+        discussionFilter.Visible = Not suggestionsOnly
+        filters.Controls.Add(discussionFilter, 0, 3)
+        filters.Controls.Add(AppTheme.Separator(), 0, 4)
+        AddHandler discussionFilter.SelectedIndexChanged, Sub() ShowFolder(folderShown)
         browser.Controls.Add(filters, 0, 0)
         browser.Controls.Add(list, 0, 1)
         AddHandler browser.ClientSizeChanged, Sub() sectionTitle.MaximumSize = New Size(Math.Max(100, browser.ClientSize.Width - filters.Padding.Horizontal), 0)
@@ -321,6 +339,8 @@ Partial Friend NotInheritable Class ShareInboxForm
             emptyHint.Text = "Proovi teist sõna või failinime."
             emptyAction.Text = "Tühjenda otsing"
             emptyAction.Visible = True
+        ElseIf discussionFilter.SelectedIndex > 0 AndAlso Not suggestionsOnly Then
+            emptyTitle.Text = If(discussionFilter.SelectedIndex = 1, "Lugemata vestlusi pole", "Lahendamata vestlusi pole")
         ElseIf folderShown = Folder.Archive Then
             emptyTitle.Text = "Arhiiv on tühi"
         ElseIf suggestionsOnly Then
@@ -341,16 +361,28 @@ Partial Friend NotInheritable Class ShareInboxForm
         emptyHint.Visible = emptyHint.Text <> ""
     End Sub
 
-    Private Sub SetAttachmentSpace(percent As Integer)
-        readingPane.RowStyles(3).Height = 100 - percent
-        readingPane.RowStyles(4).Height = percent
-        detailRow.Visible = percent > 0
-    End Sub
+    Private Sub SetReaderView(view As ReadingView)
+        If view = ReadingView.Attachments AndAlso drawingFiles.Count = 0 OrElse
+            view = ReadingView.Bend AndAlso Not hasBendDetails Then view = ReadingView.Conversation
 
-    Private Sub SetDrawingPanel(expanded As Boolean)
-        previewOpen = expanded
-        previewToggle.Text = $"Manused ({drawingFiles.Count}) " & If(expanded, "▴", "▾")
-        SetAttachmentSpace(If(expanded, 48, 0))
+        activeView = view
+        Dim showConversation = view = ReadingView.Conversation
+        messageScroll.Visible = showConversation
+        detailRow.Visible = Not showConversation
+        readingPane.RowStyles(3).Height = If(showConversation, 100, 0)
+        readingPane.RowStyles(4).Height = If(showConversation, 0, 100)
+
+        Dim message = CurrentMessage()
+        openButton.Visible = message IsNot Nothing AndAlso Not message.IsDrawing AndAlso (view = ReadingView.Bend OrElse suggestionsOnly)
+        fileButton.Visible = view = ReadingView.Bend AndAlso message IsNot Nothing AndAlso message.Files.Any(Function(file) Not file.IsPreview)
+        replyButton.Visible = showConversation AndAlso Not suggestionsOnly AndAlso (currentTopic Is Nothing OrElse Not currentTopic.Closed)
+        replyNotice.Visible = showConversation AndAlso currentTopic IsNot Nothing AndAlso currentTopic.Closed
+        previewToggle.Visible = drawingFiles.Count > 0
+        previewToggle.Text = $"Manused ({drawingFiles.Count})"
+        bendTab.Visible = hasBendDetails
+        AppTheme.Highlight(conversationTab, showConversation)
+        AppTheme.Highlight(previewToggle, view = ReadingView.Attachments)
+        AppTheme.Highlight(bendTab, view = ReadingView.Bend)
     End Sub
 
     Private Sub ShowState(state As String)
@@ -463,7 +495,7 @@ Partial Friend NotInheritable Class ShareInboxForm
         If index < 0 Then
             Await PreviewAttachmentAsync(entry, attachment)
         Else
-            SetDrawingPanel(True)
+            SetReaderView(ReadingView.Attachments)
             receivedFiles.SelectedIndex = index
             receivedFiles.Focus()
         End If

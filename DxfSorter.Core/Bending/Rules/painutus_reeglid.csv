@@ -14,6 +14,7 @@
 #                    vaartus2 = V-ava (mm), vaartus3 = templi raadius (mm). Ainult kaks 90° üles painet ja võrdsed lühikesed otsaääred.
 #   pink_poolita  pink; vaartus1 = painde pikkus, vaartus2 = sisemõõt: mõlema ületamisel tuleb detail poolitada
 #   pink_max      pink; vaartus1 = max painde pikkus, vaartus2 = max sisesügavus (piirajate ulatus)
+#   pink_raam     pink; vaartus1 = külgraamide vahe, vaartus2 = kurgu sügavus: mõlema ületamisel hoiatus (detail võib minna raami vastu)
 #   tagasipoore   paksus (+ materjal, pink); vaartus1 = kinnipressitud tagasipöörde (180°) mahaarvamine mm, mõõdetud proovitükilt:
 #                 PL = välismõõt + tagasipöörde välismõõt (mõlemad voldi välispinnani) − vaartus1. Reeglita kasutatakse 0,43·t.
 reegel;materjal;paksus;matriits;tempel;pink;vaartus1;vaartus2;vaartus3;markus
@@ -53,3 +54,5 @@ PL_U90_kinnitus;S355MC;3;V16-30 H105;P05R-155;Xpert 150;4.97;16;1;Kahe 90° pain
 # Xpert320 info
 pink_poolita;;;;;Xpert 320;3700;400;;detail tuleb poolitada
 pink_max;;;;;Xpert 320;4100;1000;;max painde pikkus, max sisesügavus (piirajate ulatus)
+# Xpert 150: raamide vahe Bystronicu juhendist (2011, ptk 3); kurgu sügavus 400 mm vajab pingil ülemõõtmist
+pink_raam;;;;;Xpert 150;2750;400;;

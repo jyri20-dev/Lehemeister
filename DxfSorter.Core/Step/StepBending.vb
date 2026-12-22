@@ -183,9 +183,14 @@ Namespace StepImport
                     outcome.MachineCheckComplete = False
                     outcome.Notes.Add(label & ": kinnipressitud tagasipööre (180°, pikkus " & info.Length.ToString("0.#", CultureInfo.CurrentCulture) &
                         " mm) — eelpainutus teravnurga matriitsis, siis lamedaks pressimine. Mahaarvamine " & hem.Deduction.ToString("0.##", CultureInfo.CurrentCulture) &
-                        " mm (" & hem.Detail & "), mõõdud voldi välispinnani. Pressimise jõudu ja tööriistu ei kontrollitud.")
+                        " mm (" & hem.Detail & "), mõõdud voldi välispinnani. Pingi jõudu selle painde kohta ei kontrollitud.")
                     Dim preBend = ClosedHem.PreBendProblem(setup)
                     If preBend <> "" AndAlso Not outcome.Notes.Contains("Tagasipööre: " & preBend) Then outcome.Notes.Add("Tagasipööre: " & preBend)
+                    Dim hemPress = ClosedHem.PressNote(t)
+                    If hemPress <> "" AndAlso Not outcome.Notes.Contains(hemPress) Then outcome.Notes.Add(hemPress)
+                    ' Eelpainutus on terav paine: matriitsi koormus terava nurga juures (kataloog).
+                    Dim hemLoad = DieCatalogueLoad.CatalogueLoadNote(setup.Die, ClosedHem.PreBendIncluded, probe(180 - ClosedHem.PreBendIncluded).TonsPerMetre)
+                    If hemLoad <> "" AndAlso Not outcome.Notes.Contains("Tagasipöörde eelpainutus. " & hemLoad) Then outcome.Notes.Add("Tagasipöörde eelpainutus. " & hemLoad)
                     Continue For
                 End If
                 If info.IsRolled AndAlso stepCount > 1 Then outcome.Notes.Add(label & ": suure raadiusega (r " & info.Radius.ToString("0.#", CultureInfo.CurrentCulture) & ") osa on arvutatud " & stepCount.ToString(CultureInfo.InvariantCulture) & " sammuna à " & (info.Angle / stepCount).ToString("0.##", CultureInfo.CurrentCulture) & "°; pinnalaotus sõltub sammude arvust. Kontrolli proovitükiga.")

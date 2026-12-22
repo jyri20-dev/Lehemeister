@@ -435,6 +435,13 @@ Namespace Bending
                     verdict.CanBend = False
                     Dim weakest = If(setup.Punch.MaxLoad > 0 AndAlso setup.Punch.MaxLoad <= toolLimit, "tempel " & setup.Punch.Name.Trim(), "matriits " & setup.Die.Name.Trim())
                     verdict.Problems.Add("Bystronicu andmed ei luba: vaja ≈ " & result.TonsPerMetre.ToString("0", CultureInfo.CurrentCulture) & " t/m, " & weakest & " lubab " & toolLimit.ToString("0", CultureInfo.CurrentCulture) & " t/m. Vali laiem matriits või tugevam tööriist.")
+                ElseIf result.Angles.Length > 0 AndAlso result.Angles.Max() > 0 Then
+                    ' Kataloogi nurgast sõltuv matriitsi koormus: hoiatus, mitte keeld (vt DieCatalogueLoad).
+                    Dim catalogue = DieCatalogueLoad.CatalogueLoadNote(setup.Die, 180 - result.Angles.Max(), result.TonsPerMetre)
+                    If catalogue <> "" Then
+                        verdict.IsComplete = False
+                        verdict.Notes.Add(catalogue)
+                    End If
                 End If
             End If
             If result.Angles.Any(Function(angle) angle > 0) Then

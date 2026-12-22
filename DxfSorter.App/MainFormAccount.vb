@@ -140,12 +140,14 @@ Partial Public Class MainForm
         If Not licenseLocked Then PublishLicenseNotice(If(NasAccount.Required AndAlso NasAccount.IsLocalVerificationDue(), NasAccount.StatusText, ""))
         Dim sort = NasAccount.Visible("sort"), laser = NasAccount.Visible("laser"), clean = NasAccount.Visible("clean"), bend = NasAccount.Visible("bend")
         Dim measure = NasAccount.Visible("measure")
-        If Not (sort OrElse laser OrElse clean OrElse measure OrElse bend) Then sort = True
+        Dim service = NasAccount.Visible("service")
+        If Not (sort OrElse laser OrElse clean OrElse measure OrElse bend OrElse service) Then sort = True
         If extractorTaskButton IsNot Nothing Then extractorTaskButton.Visible = sort
         cleanerButton.Visible = laser OrElse clean
         cleanerButton.Text = If(laser AndAlso Not clean, "Laserile", "Jooniste puhastaja")
         ' 1.13.97 (kasutaja 22.12.2026): Mõõdumeistril on kasutajate all oma linnuke.
         measureButton.Visible = measure
+        maintenanceButton.Visible = service
         bendButton.Visible = bend
         ' 1.13.33 (kasutaja 21.12.2026): kalkulaatori nähtavus kasutaja kaupa nagu teistel ülesannetel (võti calc).
         Dim calc = NasAccount.Visible("calc")
@@ -170,15 +172,18 @@ Partial Public Class MainForm
         Dim showingCleaner = cleanerView IsNot Nothing AndAlso cleanerView.Visible
         Dim showingBend = bendView IsNot Nothing AndAlso bendView.Visible
         Dim showingMeasure = measureView IsNot Nothing AndAlso measureView.Visible
-        If (showingMeasure AndAlso Not measure) OrElse (showingExtractor AndAlso Not sort) OrElse (showingCleaner AndAlso Not (laser OrElse clean)) OrElse (showingBend AndAlso Not bend) OrElse (calculatorShown AndAlso Not calc) Then
+        Dim showingService = maintenanceView IsNot Nothing AndAlso maintenanceView.Visible
+        If (showingService AndAlso Not service) OrElse (showingMeasure AndAlso Not measure) OrElse (showingExtractor AndAlso Not sort) OrElse (showingCleaner AndAlso Not (laser OrElse clean)) OrElse (showingBend AndAlso Not bend) OrElse (calculatorShown AndAlso Not calc) Then
             If sort Then
                 ShowExtractorView()
             ElseIf bend Then
                 ShowBendView()
             ElseIf laser OrElse clean Then
                 ShowCleanerView()
-            Else
+            ElseIf measure Then
                 ShowMeasureView()
+            Else
+                ShowMaintenanceView()
             End If
         End If
         If cleanerView IsNot Nothing Then

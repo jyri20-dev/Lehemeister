@@ -1,0 +1,17 @@
+# Bystronic RF-A tööriistakataloog V2014.01: matriitsi suurim lubatud koormus (t/m) terava (matriitsi enda) nurga ja 90° juures.
+# Programm hoiatab, mitte ei keela. Matriits leitakse nime järgi (kõrguse lisa H105/H155 ei loe).
+matriits;terav_nurk;koormus_terav;koormus_90
+V06-30;30;40;80
+V08-30;30;30;100
+V10-30;30;20;70
+V12-30;30;25;90
+V16-30;30;25;100
+V20-30;30;15;60
+V24-30;30;30;110
+V32-30;30;30;110
+V40-60;60;100;180
+V50-60;60;100;180
+V60-60;60;90;160
+V80-80;80;140;160
+V100-80;80;180;200
+V120-80;80;200;240

@@ -106,7 +106,7 @@ public static class Auth
     {
         ("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"),
         // 1.13.33 (kasutaja 21.12.2026): kalkulaator on ainult Windowsi programmis, aga nähtavust juhitakse siit nagu teisi.
-        ("calc", "Kalkulaator"),
+        ("calc", "Kalkulaator"), ("service", "Hooldus"),
     };
 
     /// <summary>Rühm (kasutaja 22.12.2026: "pean saama ka neid rühmasi koostada"): administraator teeb, muudab ja kustutab neid ise

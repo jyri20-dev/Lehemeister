@@ -13,7 +13,7 @@ Imports DxfSorter.Bending
 ''' Sama andmekaust mis enne (%LOCALAPPDATA%\DxfSorter\Painutus = BystronicData.DefaultFolder) ja sama NAS-i api.php mis veebis
 ''' (list / get / put base-sha-ga / delete). Viimati sünkroonitud sha-d on failis .nas-sync.json.
 ''' Reeglid: NAS-is muutunud ja kohapeal mitte → alla; kohapeal muutunud ja NAS-is mitte → üles; mõlemas muutunud → NAS-i oma jääb,
-''' kohalik koopia kausta .nas-varukoopiad (kinnitatud.csv read liidetakse). NAS-ist kustutatud (varem sünkroonitud) → kohapealt ära.
+''' kohalik koopia kausta .nas-varukoopiad (kinnitatud.csv ja hooldus_tehtud.csv read liidetakse). NAS-ist kustutatud (varem sünkroonitud) → kohapealt ära.
 ''' Punktiga algavad nimed, varukoopiad ja ajutised failid ei lähe NAS-i.
 ''' 1.13.32 (andmekao kaitse): NAS-ist puuduva faili kohalik kustutamine otsustatakse enne ühtegi kustutamist (NasSyncRules):
 ''' tühi NAS-i loend või üle 25 % puuduvaid faile → ei kustutata midagi ja LastStatus-es on hoiatus; lubatud kustutamisest jääb
@@ -202,7 +202,8 @@ Friend Module NasDataSync
                     Else
                         ' Mõlemas muutunud (või esimene sünkroonimine): NAS on ühine allikas, kohalik koopia jääb alles.
                         Dim keep = KeepLocalCopy(local, relativePath)
-                        If relativePath.Equals(VerifiedBends.FileName, StringComparison.OrdinalIgnoreCase) Then
+                        If relativePath.Equals(VerifiedBends.FileName, StringComparison.OrdinalIgnoreCase) OrElse
+                            relativePath.Equals(MaintenancePlan.RecordsFileName, StringComparison.OrdinalIgnoreCase) Then
                             Await DownloadAsync(relativePath, local).ConfigureAwait(False)
                             If MergeLines(local, keep) Then
                                 known(relativePath) = Await UploadAsync(relativePath, local, remoteSha).ConfigureAwait(False)
@@ -300,7 +301,7 @@ Friend Module NasDataSync
         Return target
     End Function
 
-    ''' <summary>kinnitatud.csv: kohaliku koopia read, mida NAS-i failis pole, lisatakse lõppu. True = fail muutus.</summary>
+    ''' <summary>kinnitatud.csv ja hooldus_tehtud.csv: kohaliku koopia read, mida NAS-i failis pole, lisatakse lõppu. True = fail muutus.</summary>
     Private Function MergeLines(target As String, copy As String) As Boolean
         Dim lines = IO.File.ReadAllLines(target, Encoding.UTF8).ToList()
         Dim present = New HashSet(Of String)(lines.Select(Function(l) l.Trim()), StringComparer.Ordinal)

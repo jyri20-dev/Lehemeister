@@ -83,7 +83,7 @@ Namespace Bending
         ' Y-telje käik (mm).
         Public Const YTravelMin As Double = 180
         Public Const YTravelMax As Double = 545
-        ' Tagapiirde X-ulatus paindejoonest (mm).
+        ' Tagapiirde X-ulatus paindejoonest (mm). 600 mm: Bystronic Xpert 60–320 juhend 2011, ptk 3 (X-käik).
         Public Const GaugeMin As Double = 5
         Public Const GaugeMax As Double = 600
         ' Ülemine tala (templi kinnitus) ja laud (alumine tala) ristkülikuna: eeldatav laius ja kujutatav kõrgus.

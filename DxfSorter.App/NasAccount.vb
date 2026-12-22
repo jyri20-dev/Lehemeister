@@ -17,7 +17,7 @@ Imports System.Windows.Forms
 Friend Module NasAccount
     Public Const DefaultAddress As String = "http://192.168.1.31/lehemeister/"
     Private Const CookieName As String = "lehemeister_session"
-    Public ReadOnly Features As (Key As String, Name As String)() = {("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"), ("calc", "Kalkulaator")}
+    Public ReadOnly Features As (Key As String, Name As String)() = {("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"), ("calc", "Kalkulaator"), ("service", "Hooldus")}
 
     Private ReadOnly cookies As New CookieContainer()
     Private client As HttpClient
@@ -247,6 +247,8 @@ Friend Module NasAccount
         Hidden = New HashSet(Of String)(Strings(state("hidden")), StringComparer.Ordinal)
         ' Vana NAS-i pakett ei tunne Mõõdumeistri õigust: siis kehtib talle puhastaja oma nagu enne 1.13.97.
         If Not Strings(state("features")).Contains("measure") AndAlso Hidden.Contains("clean") Then Hidden.Add("measure")
+        ' Vana NAS-i pakett ei tunne Hoolduse õigust: siis näeb Hooldust see, kes näeb Painutust.
+        If Not Strings(state("features")).Contains("service") AndAlso Hidden.Contains("bend") Then Hidden.Add("service")
         Operators = Strings(user?("operators")).ToList()
         Dim pendingNode = state("pending")
         Pending = If(pendingNode IsNot Nothing AndAlso pendingNode.GetValueKind() = JsonValueKind.Number, pendingNode.GetValue(Of Integer)(), 0)

@@ -281,6 +281,8 @@ Namespace Bending
         SymmetricU90Deduction
         ' Kinnipressitud tagasipöörde (180°) mõõdetud mahaarvamine välismõõtudest voldi välispinnani.
         HemDeduction
+        ' Pingi külgraamid: pikk ja sügav detail võib raami vastu minna (hoiatus, mitte keeld).
+        MachineFrame
     End Enum
 
     ' Üks painutajate reegel (painutus_reeglid.csv rida).
@@ -397,6 +399,7 @@ Namespace Bending
                 Case "pl_u90_kinnitus" : kind = BendRuleKind.SymmetricU90Deduction
                 Case "pink_poolita" : kind = BendRuleKind.MachineSplit
                 Case "pink_max" : kind = BendRuleKind.MachineMax
+                Case "pink_raam" : kind = BendRuleKind.MachineFrame
                 Case "tagasipoore", "tagasipööre" : kind = BendRuleKind.HemDeduction
                 Case Else : Return False
             End Select
@@ -473,6 +476,8 @@ Namespace Bending
                     If Double.IsNaN(rule.Value1) OrElse Double.IsNaN(rule.Value2) Then Return "pink_poolita vajab painde pikkust ja sisemõõtu"
                 Case BendRuleKind.MachineMax
                     If Double.IsNaN(rule.Value1) AndAlso Double.IsNaN(rule.Value2) Then Return "pink_max vajab pikkust või sisesügavust"
+                Case BendRuleKind.MachineFrame
+                    If rule.Machine = "" OrElse Double.IsNaN(rule.Value1) OrElse Double.IsNaN(rule.Value2) Then Return "pink_raam vajab pinki, raamide vahet ja kurgu sügavust"
                 Case BendRuleKind.HemDeduction
                     If Not (rule.Thickness > 0) Then Return "tagasipöörde reeglil puudub paksus"
                     If Double.IsNaN(rule.Value1) Then Return "tagasipöörde reeglil puudub mahaarvamine (vaartus1)"
@@ -629,6 +634,12 @@ Namespace Bending
                         Dim inner = InnerWidth(result)
                         If bendLengthMm > rule.Value1 AndAlso inner > rule.Value2 Then
                             found.Add(New Finding With {.Blocking = True, .Rule = rule, .Text = "Pingi reegel (" & MachineText(rule) & "): painde pikkus " & Fmt(bendLengthMm) & " > " & Fmt(rule.Value1) & " mm ja sisemõõt " & Fmt(inner) & " > " & Fmt(rule.Value2) & " mm — painet ei saa teha, detail tuleb poolitada."})
+                        End If
+                    Case BendRuleKind.MachineFrame
+                        Dim deep = InnerWidth(result)
+                        ' Ainult siis, kui pink on valitud: muidu hoiataks Xpert 150 raam ka Xpert 320 detaili puhul.
+                        If Not String.IsNullOrWhiteSpace(setup.Machine) AndAlso bendLengthMm > rule.Value1 AndAlso deep > rule.Value2 Then
+                            found.Add(New Finding With {.Rule = rule, .Text = "Pingi külgraam (" & MachineText(rule) & "): painde pikkus " & Fmt(bendLengthMm) & " mm > raamide vahe " & Fmt(rule.Value1) & " mm ja sisemõõt " & Fmt(deep) & " > " & Fmt(rule.Value2) & " mm — detail võib minna raami vastu, kontrolli pingil."})
                         End If
                     Case BendRuleKind.MachineMax
                         If (checkGeneralLength OrElse Not IsGeneralLengthRule(rule)) AndAlso rule.Value1 > 0 AndAlso bendLengthMm > rule.Value1 Then

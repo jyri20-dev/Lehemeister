@@ -6,7 +6,8 @@ Namespace Bending
     ''' pressimine (nt V900 + R900). 180° juures virtuaalset teravnurka ei ole, seepärast mõõdetakse ääred voldi välispinnani:
     ''' PL = A + B − D, kus A ja B on välismõõdud voldi välispinnani ja D on tagasipöörde mahaarvamine.
     ''' D tuleb painutajate reeglist "tagasipoore" (mõõdetud proovitükilt), muidu rusikareegel 0,43·t (k = 0,5 ja ri = 0 annab
-    ''' 2t − π·t/2 = 0,43·t). Pressimise jõudu ja tööriistu siin ei kontrollita.</summary>
+    ''' 2t − π·t/2 = 0,43·t). Pressimise jõudu ja tööriista paksuse piiri näitab PressNote
+    ''' (kataloogi järgi, hoiatus).</summary>
     Public Module ClosedHem
         ''' <summary>Paine alates sellest nurgast (kõrvalekalle sirgest) on tagasipööre.</summary>
         Public Const MinAngle As Double = 179.5
@@ -38,6 +39,34 @@ Namespace Bending
         ''' <summary>Laotuse riba laius tagasipöörde kohal (Unfolder): 2(ri + t) − D.</summary>
         Public Function Allowance(setup As BendSetup, innerRadius As Double, Optional rules As BendRules = Nothing) As Double
             Return 2 * OuterSetback(innerRadius, setup.Thickness) - Deduction(setup, rules).Deduction
+        End Function
+
+        ' Bystronic RF-A kataloog, P900 + V900: paksus → lamedaks pressimise jõud (t/m, must teras); tööriist lubab 50 t/m.
+        Private ReadOnly FlattenForce As Double(,) = {{0.6, 32}, {0.8, 34}, {1.0, 36}, {1.2, 46}, {1.6, 48}, {2.0, 52}}
+        Public Const FlattenToolLimit As Double = 50
+        ' Meie V900-08 ja R900.08 on nina laiusega B = 8 mm: kataloogi järgi kuni 1,5 mm lehele.
+        Public Const HemToolMaxThickness As Double = 1.5
+
+        ''' <summary>Lamedaks pressimise hoiatus lehe paksuse järgi.</summary>
+        Public Function PressNote(thickness As Double) As String
+            If Not (thickness > 0) Then Return ""
+            Dim culture = CultureInfo.CurrentCulture
+            Dim force = Double.NaN
+            For i = 0 To FlattenForce.GetLength(0) - 1
+                If thickness <= FlattenForce(i, 0) + 0.001 Then force = FlattenForce(i, 1) : Exit For
+            Next
+            Dim text = "Kataloog (P900/V900): lamedaks pressimine "
+            If Double.IsNaN(force) Then
+                text &= "t = " & thickness.ToString("0.##", culture) & " mm lehele on üle tabeli (lõpeb 2 mm juures, 52 t/m)"
+            Else
+                text &= "≈ " & force.ToString("0", culture) & " t/m mustal terasel (roostevabal rohkem)"
+            End If
+            text &= "; tööriist lubab " & FlattenToolLimit.ToString("0", culture) & " t/m."
+            If thickness > HemToolMaxThickness + 0.001 Then
+                text &= " HOIATUS: meie B = 8 mm tööriist (V900-08) on ette nähtud kuni 1,5 mm lehele; t = " &
+                    thickness.ToString("0.##", culture) & " mm vajab laiema ninaga tööriista või pingimehe otsust."
+            End If
+            Return text
         End Function
 
         ''' <summary>Märkus, kui valitud tööriistad ei saa tagasipööret eelpainutada (sisenurk üle 35°).</summary>

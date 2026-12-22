@@ -1,0 +1,68 @@
+# Hooldusplaan (1.14.0). Robot: fail "Robotpainutuse hooldusplaan". Xpert: Bystronic Xpert 60–320 kasutusjuhend 2011 (ptk 6.3.3, 7.3, 8).
+# Intervall: päev, nädal, kuu, juuni+detsember, 6 kuud, aasta, 3 aastat, 6 aastat, määramata. "määramata" = juhendi tekstist ei olnud
+# intervalli näha: lisa see juhendi tabelist. Muutmiseks pane sama nimega fail kausta %LOCALAPPDATA%\DxfSorter\Painutus (sünkroonib NAS-i);
+# see asendab programmi sisse ehitatud plaani. id peab jääma samaks, muidu läheb tehtud tööde ajalugu lahti.
+seade;id;intervall;ulesanne;kes;viide
+Robot Painutus;RP1;päev;TruBend 5130: matriitsi soone puhastamine suruõhuga;;Robotpainutuse hooldusplaan
+Robot Painutus;RP2;päev;Töökoha ümbruse korrashoid;;Robotpainutuse hooldusplaan
+Robot Painutus;RN1;nädal;Toolmaster: manipulaatori magnetite puhastamine (lk 5-27…31);;Robotpainutuse hooldusplaan
+Robot Painutus;RN2;nädal;BendMaster: suruõhu kondensvee väljalaskmine vajadusel ja rõhu kontroll, 6 bar ±1 (lk 5-41);;Robotpainutuse hooldusplaan
+Robot Painutus;RN3;nädal;TruBend 5130: alumise ja ülemise tööriistasoone puhastamine ja määrimine (lk 6-32);;Robotpainutuse hooldusplaan
+Robot Painutus;RN4;nädal;Kõigi liikuvate osade puhastamine suruõhuga (mitte puhuda kaamerasse ega ACB laserisse);;Robotpainutuse hooldusplaan
+Robot Painutus;RK1;kuu;BendMaster: Z-telje määrimine määrdepüstoliga (lk 5-12…15);;Robotpainutuse hooldusplaan
+Robot Painutus;RK2;kuu;BendMaster: abipukkide määrimine määrdepüstoliga (lk 5-12…15);;Robotpainutuse hooldusplaan
+Robot Painutus;RK3;kuu;BendMaster: filtri puhastamine (lk 5-34);;Robotpainutuse hooldusplaan
+Robot Painutus;RK4;kuu;BendMaster: abipukkide summuti puhastamine (lk 5-22);;Robotpainutuse hooldusplaan
+Robot Painutus;RK5;kuu;BendMaster: elektrikapi sisu puhastamine (lk 5-32…33);;Robotpainutuse hooldusplaan
+Robot Painutus;RK6;kuu;TruBend 5130: peasiini juhtpindade määrimine määrdepüstoliga (lk 6-21…23);;Robotpainutuse hooldusplaan
+Robot Painutus;RK7;kuu;TruBend 5130: piiraja siinide määrimine määrdepüstoliga (lk 6-25…30);;Robotpainutuse hooldusplaan
+Robot Painutus;RK8;kuu;TruBend 5130: piiraja kesksüsteemi määrde kontroll (lk 6-31);;Robotpainutuse hooldusplaan
+Robot Painutus;RK9;kuu;TruBend 5130: I-telje puhastamine ja määrimine (lk 6-33…35);;Robotpainutuse hooldusplaan
+Robot Painutus;RK10;kuu;TruBend 5130: ACB laseri klaasi puhastamine, ainult märja fiiberlapiga (lk 6-51…52);;Robotpainutuse hooldusplaan
+Robot Painutus;RK11;kuu;TruBend 5130: jahutusvee taseme kontroll (lk 6-66);;Robotpainutuse hooldusplaan
+Robot Painutus;RK12;kuu;TruBend 5130: suruõhu kondensvee väljalaskmine vajadusel ja rõhu kontroll, 6 bar ±1 (lk 6-99);;Robotpainutuse hooldusplaan
+Robot Painutus;RJ1;juuni+detsember;Toolmaster: kõigi liikuvate osade määrimine määrdepüstoliga (vaata raamatust, lk 5-11…17);;Robotpainutuse hooldusplaan
+Robot Painutus;RJ2;juuni+detsember;Toolmaster: vööde pingsuse kontroll (lk 5-23…26);;Robotpainutuse hooldusplaan
+Robot Painutus;RJ3;juuni+detsember;Toolmaster: hammasrataste kulumise jälgimine (lk 5-28…33);;Robotpainutuse hooldusplaan
+Robot Painutus;RJ4;juuni+detsember;BendMaster: Z-telje vöö pingsuse jälgimine;;Robotpainutuse hooldusplaan
+Robot Painutus;RJ5;juuni+detsember;BendMaster: kaamera klaasi puhastamine, ainult märja fiiberlapiga (lk 5-38);;Robotpainutuse hooldusplaan
+Robot Painutus;RJ6;juuni+detsember;TruBend 5130: ACB laseri telje puhastamine ja määrimine määrdepüstoliga (lk 6-41…42);;Robotpainutuse hooldusplaan
+Robot Painutus;RJ7;juuni+detsember;TruBend 5130: õhuklapi puhastamine (lk 6-101);;Robotpainutuse hooldusplaan
+Robot Painutus;RA1;aasta;TruBend 5130: katuse puhastamine suruõhuga;;Robotpainutuse hooldusplaan
+Xpert 320|Xpert 150;XP1;päev;Hüdroõli taseme kontroll paagi näidikult (ülapõsk üleval);operaator;Xpert juhend 6.3.3
+Xpert 320|Xpert 150;XP2;päev;Hüdraulika lekete visuaalne kontroll;operaator;Xpert juhend 6.3.3
+Xpert 320|Xpert 150;XP3;päev;Tagapiirded: hammaslattide ja pistikute kontroll, juhtsiinide ja hammaslattide puhastamine;operaator;Xpert juhend 6.3.3
+Xpert 320|Xpert 150;XP4;päev;Kaasaliikuva kaitseseadise seadistuse kontroll (ka pärast iga tööriistavahetust);operaator;Xpert juhend 6.3.3
+Xpert 320|Xpert 150;XK1;kuu;Hüdraulikasüsteemi kontroll;hüdraulik;Xpert juhend 8.6.2
+Xpert 320|Xpert 150;XF1;6 kuud;Kõrgsurvefiltrite vahetus (esimene 200 h järel, edaspidi teate „Filterwechsel“ peale, hiljemalt 6 kuu järel);hüdraulik;Xpert juhend 8.6.6
+Xpert 320|Xpert 150;XA1;aasta;Õhufiltri südamiku vahetus (3000–4000 h, vähemalt kord aastas);hüdraulik;Xpert juhend 8.6.5
+Xpert 320|Xpert 150;XY1;aasta;Vundamendi, ankurduse ja väljarihtimise kontroll (esimene 30–50 h järel);lukksepp;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XY2;aasta;Määrimine vähemalt kord aastas, vana määre enne eemaldada (ptk 7.5);lukksepp;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XB1;aasta;Seadme aastakontroll Bystronicu hooldusteeninduses (soovituslik);Bystronic;Xpert juhend 7
+Xpert 320|Xpert 150;XO1;3 aastat;Hüdroõli vahetus (3 aasta või 6000 h järel), õli HLPD 46;hüdraulik;Xpert juhend 8.6.4
+Xpert 320|Xpert 150;XV1;6 aastat;Hüdraulikavoolikute väljavahetamine;hüdraulik;Xpert juhend 8.6.8
+Xpert 320|Xpert 150;XE1;määramata;Juhtpaneeli elektriühenduste ja kaablite visuaalne kontroll;elektrik;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XE2;määramata;Tagapiirete kaablite ja energiaketi visuaalne kontroll;elektrik;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XE3;määramata;Lülituskilbi filtrimattide vahetus (ptk 8.4.2);elektrik;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XE4;määramata;Pealüliti lukustuse kontroll;elektrik;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XE5;määramata;Tulede, näidikute ja RESET-nupu töö kontroll;elektrik;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XE6;määramata;Lülituskilbi puhastamine seest ja väljast (seade välja lülitatud);elektrik;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XE7;määramata;Elektriohutuse mõõtekontroll (EN 60204-1);elektrik;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XS1;määramata;Lõpplülitite, juhtmestiku, kontaktide ja pedaali kontroll;Bystronic;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XS2;määramata;Kaitseuste, ventiiliplommide ja turvasüsteemi kontroll;Bystronic;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XS3;määramata;Rõhualandusventiili ja maksimaalse töörõhu kontroll;Bystronic;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XS4;määramata;Y-silindrite seiskamisaja ja järeltöötamise kontroll (ptk 8.5);Bystronic;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XS5;määramata;Poltühenduste, juhikute, ülekannete ja tööriistakinnituse kontroll, proovipainutused;Bystronic;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XH1;määramata;Hüdroõli kvaliteedi kontroll;hüdraulik;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XH2;määramata;Õlijahuti õhulamellide puhastamine (kui on);hüdraulik;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XH3;määramata;Hüdraulikavoolikute ja keermesliidete visuaalne kontroll;hüdraulik;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XH4;määramata;Gaasimahuti ja täiterõhu kontroll (kui on);hüdraulik;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XN1;määramata;Pneumaatika hooldusüksuse rõhu kontroll, 6 bar (kui on);pneumaatik;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XM1;määramata;Tööriistade ja presslaua puhastamine ja kontroll (ptk 8.8.5);lukksepp;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XM2;määramata;Ülapõse juhikute määrimine (ptk 7.5);lukksepp;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XM3;määramata;Tagapiirete spindlite, juhikute ja indeksplaatide puhastamine, rihmarataste kontroll;lukksepp;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XM4;määramata;Tagapiirete X-, R- ja Z-telgede määrimine; Z-telje lõtk kuni ±0,3 mm;lukksepp;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XM5;määramata;Ülapõse kinnituse kontroll kolvivardas (ptk 8.8.3);lukksepp;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XM6;määramata;Silindri kinnituse kontroll (ptk 8.8.4);lukksepp;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XM7;määramata;Ülapõse alumise ja ülemise juhiku lõtku kontroll (ptk 8.8.1–8.8.2);lukksepp;Xpert juhend ptk 7.3
+Xpert 320|Xpert 150;XM8;määramata;Tugivarraste ja lineaarjuhikute määrimine (lisavarustus);lukksepp;Xpert juhend ptk 7.3

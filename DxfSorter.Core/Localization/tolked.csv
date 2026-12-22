@@ -1401,3 +1401,15 @@ Lisatud mõõdud on printimata ja kaovad. Kas avan teise lehe või joonise?;The 
 Mõõtudega joonis avati PDF-vaaturis. Prindi sealt (Ctrl+P).;The drawing with dimensions was opened in the PDF viewer. Print it from there (Ctrl+P).;Чертёж с размерами открыт в программе просмотра PDF. Распечатайте оттуда (Ctrl+P).;
 Saadetud printerisse.;Sent to the printer.;Отправлено на принтер.;
 Mõõtudega joonise printimine;Printing the drawing with dimensions;Печать чертежа с размерами;
+Hooldus;Maintenance;Обслуживание;
+Pinkide hooldusplaan: vali seade, märgi tehtud tööd linnukesega ja vajuta Märgi tehtuks.;Press brake maintenance plan: choose the machine, tick the completed tasks and press Mark as done.;План обслуживания: выберите станок, отметьте выполненные работы и нажмите «Отметить выполненным».;
+Seade:;Machine:;Станок:;
+Näita:;Show:;Показать:;
+Tegija:;Done by:;Исполнитель:;
+Tegija;Done by;Исполнитель;
+Intervall;Interval;Интервал;
+Töö;Task;Работа;
+Kes teeb;Who;Кто делает;
+Viimati tehtud;Last done;Выполнено;
+Seis;Status;Состояние;
+Pinkide hooldusplaan: märgi tehtud tööd ja prindi plaan.;Press brake maintenance: mark completed tasks and print the plan.;Обслуживание прессов: отметьте выполненное и распечатайте план.;

@@ -157,6 +157,15 @@ Partial Friend Class BendCheckForm
             Diagnostics.EventInfo("PDF-profiilijoonis: ei saanud lugeda", ex.ToString(), pdf)
             Return False
         End Try
+        If result Is Nothing Then
+            ' 1.13.82 (kasutaja 22.12.2026, 603671A): külgvaade + lahtilaotus paindejoonega, paindemärget ei ole.
+            Try
+                result = PdfSheetDimensions.ReadBentFlat(pdf, facts)
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                Diagnostics.EventInfo("PDF: külgvaade ja lahtilaotus", ex.ToString(), pdf)
+            End Try
+            If result IsNot Nothing AndAlso Not (facts.Thickness > 0) Then facts.Thickness = result.Thickness
+        End If
         If result Is Nothing Then Return False
         lastFolder = Path.GetDirectoryName(pdf)
         bentPreview = Nothing

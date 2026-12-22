@@ -51,8 +51,19 @@ Namespace StepImport
         ''' <summary>Pinnad <see cref="BpxPart.Surfaces"/> indeksina: vasak ja parem joone suunas vaadates.</summary>
         Public Property Left As Integer
         Public Property Right As Integer
-        ''' <summary>Materjali pikkus joonel (avade kohad välja arvatud).</summary>
+        ''' <summary>Painde ulatus esimese tüki algusest viimase lõpuni (avad vahel kaasa arvatud), nagu pingi enda programmides.</summary>
         Public Property Length As Double
+        ''' <summary>Joone tükid ulatuse järjekorras: ava või sälk painde kohal katkestab joone; igal tükil on oma pinnad.</summary>
+        Public ReadOnly Property Pieces As New List(Of BpxLinePiece)
+    End Class
+
+    Public Class BpxLinePiece
+        Public Property X1 As Double
+        Public Property Y1 As Double
+        Public Property X2 As Double
+        Public Property Y2 As Double
+        Public Property Left As Integer
+        Public Property Right As Integer
     End Class
 
     Public Class BpxPart
@@ -559,32 +570,30 @@ Namespace StepImport
             For Each group In pieces.Select(Function(p, i) (Piece:=p, Index:=i)).GroupBy(Function(x) x.Piece.Bend.BendIndex).OrderBy(Function(g) g.Key)
                 Dim first = group.First().Piece
                 Dim number = (group.Key + 1).ToString(CultureInfo.InvariantCulture)
-                Dim left = -1, right = -1
-                Dim minT = Double.MaxValue, maxT = Double.MinValue, total = 0.0
-                Dim origin = first.A
-                For Each item In group
+                ' 1.13.83 (kasutaja 22.12.2026: "Painde 1 joone tükid on eri pindade vahel"): ava, mis ulatub üle kahe paindejoone,
+                ' poolitab nende vahelise pinna. Pingi enda programmides on iga tükk oma BendLine oma pindadega: esimene on põhijoon,
+                ' ülejäänud selle CommonLines-is, sama makro ja üks protsess, BendLength = kogu ulatus. Üle ava jooksvat joont seal ei ole.
+                Dim line As New BpxLine With {.Bend = first.Bend}
+                Dim along = Function(p As (X As Double, Y As Double)) (p.X - first.A.X) * first.Dx + (p.Y - first.A.Y) * first.Dy
+                For Each item In group.OrderBy(Function(x) along(x.Piece.A) + along(x.Piece.B))
                     Dim sides = graph.ChordFaces(item.Index)
                     Dim l = index(sides.Left), r = index(sides.Right)
-                    ' Tüki suund võib olla vastupidine: pinnad vastavalt vahetuses.
+                    Dim a = item.Piece.A, b = item.Piece.B
+                    ' Tüki suund võib olla vastupidine: pinnad ja otsad vastavalt vahetuses.
                     If item.Piece.Dx * first.Dx + item.Piece.Dy * first.Dy < 0 Then
                         Dim t = l : l = r : r = t
                     End If
-                    If left < 0 Then
-                        left = l : right = r
-                    ElseIf left <> l OrElse right <> r Then
-                        Throw New InvalidDataException("Painde " & number & " joone tükid on eri pindade vahel; pingi programmi ei saa kirjutada.")
+                    If along(a) > along(b) Then
+                        Dim t = a : a = b : b = t
                     End If
                     If l = r Then Throw New InvalidDataException("Painde " & number & " joon ei jaga lahtilaotust kaheks (joon lõpeb materjali sees).")
-                    For Each p In {item.Piece.A, item.Piece.B}
-                        Dim t = (p.X - origin.X) * first.Dx + (p.Y - origin.Y) * first.Dy
-                        minT = Math.Min(minT, t) : maxT = Math.Max(maxT, t)
-                    Next
-                    total += Distance(item.Piece.A, item.Piece.B)
+                    line.Pieces.Add(New BpxLinePiece With {.X1 = a.X, .Y1 = a.Y, .X2 = b.X, .Y2 = b.Y, .Left = l, .Right = r})
                 Next
-                part.Lines.Add(New BpxLine With {
-                    .Bend = first.Bend, .Left = left, .Right = right, .Length = total,
-                    .X1 = origin.X + first.Dx * minT, .Y1 = origin.Y + first.Dy * minT,
-                    .X2 = origin.X + first.Dx * maxT, .Y2 = origin.Y + first.Dy * maxT})
+                Dim start = line.Pieces.First(), finish = line.Pieces.Last()
+                line.X1 = start.X1 : line.Y1 = start.Y1 : line.X2 = finish.X2 : line.Y2 = finish.Y2
+                line.Left = start.Left : line.Right = start.Right
+                line.Length = Distance((line.X1, line.Y1), (line.X2, line.Y2))
+                part.Lines.Add(line)
             Next
             Return part
         End Function
@@ -671,14 +680,7 @@ Namespace StepImport
             w.WriteStartElement("Lines")
             For i = 0 To part.Lines.Count - 1
                 Dim line = part.Lines(i)
-                w.WriteStartElement("BendLine")
-                Attrs(w, "_ID", nextId(), "StartX", Num(line.X1), "StartY", Num(line.Y1), "EndX", Num(line.X2), "EndY", Num(line.Y2), "LengthReduction", Num(PressDeduction(line.Bend, s.Thickness)))
-                IdRef(w, "LeftSurface", "BendSurface", surfaceIds(line.Left))
-                IdRef(w, "RightSurface", "BendSurface", surfaceIds(line.Right))
-                IdRef(w, "RelatedMacro", "BendMacro", macroIds(i))
-                w.WriteStartElement("CommonLines")
-                w.WriteEndElement()
-                w.WriteEndElement()
+                WriteBendLine(w, line, 0, Num(PressDeduction(line.Bend, s.Thickness)), surfaceIds, macroIds(i), nextId)
             Next
             w.WriteEndElement()
 
@@ -715,6 +717,24 @@ Namespace StepImport
             w.WriteEndElement()
             w.WriteEndElement()
             w.WriteEndDocument()
+        End Sub
+
+        ' Põhijoon (tükk 0) ja selle CommonLines-is ülejäänud tükid, kõigil sama makro.
+        Private Sub WriteBendLine(w As XmlWriter, line As BpxLine, number As Integer, deduction As String, surfaceIds As List(Of String), macro As String, nextId As Func(Of String))
+            Dim piece = line.Pieces(number)
+            w.WriteStartElement("BendLine")
+            Attrs(w, "_ID", nextId(), "StartX", Num(piece.X1), "StartY", Num(piece.Y1), "EndX", Num(piece.X2), "EndY", Num(piece.Y2), "LengthReduction", deduction)
+            IdRef(w, "LeftSurface", "BendSurface", surfaceIds(piece.Left))
+            IdRef(w, "RightSurface", "BendSurface", surfaceIds(piece.Right))
+            IdRef(w, "RelatedMacro", "BendMacro", macro)
+            w.WriteStartElement("CommonLines")
+            If number = 0 Then
+                For k = 1 To line.Pieces.Count - 1
+                    WriteBendLine(w, line, k, deduction, surfaceIds, macro, nextId)
+                Next
+            End If
+            w.WriteEndElement()
+            w.WriteEndElement()
         End Sub
 
         Private Sub Curve(w As XmlWriter, loopValue As FlatLoop, nextId As Func(Of String))
@@ -810,6 +830,7 @@ Namespace StepImport
             Dim bendPart = root.Element("BendPart")
             If bendPart Is Nothing OrElse bendPart.Element("Surfaces").Elements("BendSurface").Count() <> part.Surfaces.Count OrElse
                bendPart.Element("Lines").Elements("BendLine").Count() <> part.Lines.Count OrElse
+               bendPart.Element("Lines").Descendants("BendLine").Count() <> part.Lines.Sum(Function(l) l.Pieces.Count) OrElse
                bendPart.Element("Processes").Elements("BendProcess").Count() <> part.Lines.Count Then
                 Throw New IOException("Kirjutatud .bpx-i kontroll ebaõnnestus: " & fileName)
             End If

@@ -69,6 +69,32 @@ Public Module PdfSheetDimensions
         End Using
     End Function
 
+    ''' <summary>PDF-leht, kus on painutatud detaili külgvaade ja sama detaili lahtilaotus paindejoonega, aga paindemärget ei ole
+    ''' (1.13.82, BentFlatView): lõikekontuur, avad, paindejooned ja nurgad. Nothing, kui kindlat vastet ei ole.</summary>
+    Public Function ReadBentFlat(path As String, facts As Bending.DrawingFacts) As Bending.ProfileDrawingResult
+        For pageNumber = 1 To Math.Min(PdfImporter.PageCount(path), 3)
+            Dim scene = ReadScene(path, pageNumber)
+            If scene.Entities.Count = 0 Then Continue For
+            Dim guess = AutoDimensions.GuessScale(scene)
+            Dim factor = guess.Factor
+            If Not guess.Confirmed AndAlso facts IsNot Nothing AndAlso Double.IsFinite(facts.DrawingScale) AndAlso facts.DrawingScale > 0 Then factor = facts.DrawingScale
+            Dim profile = AutoDimensions.FindBentProfile(scene, factor)
+            If profile Is Nothing Then Continue For
+            Dim known = If(facts Is Nothing, Double.NaN, facts.Thickness)
+            If Double.IsFinite(known) AndAlso known > 0 Then
+                If Math.Abs(profile.Thickness - known) > Math.Max(0.3, known * 0.08) Then Continue For
+            ElseIf profile.Thickness > 25 Then
+                Continue For
+            End If
+            Dim result = Bending.BentFlatView.Read(scene, profile, factor)
+            If result Is Nothing Then Continue For
+            result.Thickness = If(Double.IsFinite(known) AndAlso known > 0, known, Math.Round(profile.Thickness * 2) / 2)
+            If guess.Confirmed Then result.Notes.Add(guess.Note)
+            Return result
+        Next
+        Return Nothing
+    End Function
+
     Private Function WordAngle(word As Content.Word) As Double
         Dim first = word.Letters.FirstOrDefault(), last = word.Letters.LastOrDefault()
         If first Is Nothing Then Return 0

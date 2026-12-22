@@ -447,7 +447,11 @@ Partial Friend Class BendCheckForm
         Dim mainActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
         mainActions.Controls.AddRange({checkButton, exportButton, pressButton})
         Dim toolActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
-        toolActions.Controls.AddRange(New Control() {alternativeButton, openFolderButton, shareButton})
+        ' 1.13.82 (kasutaja 22.12.2026: soovitatud paari kõrval "peaks ikka olema ka selle, kus valid tööriistad"): sama valik mis vasakul.
+        Dim pickToolsButton As New Button With {.Text = "Vali tööriistad…", .AutoSize = True}
+        AddHandler pickToolsButton.Click, Sub() ChooseProductionTools()
+        AddHandler chooseToolsButton.EnabledChanged, Sub() pickToolsButton.Enabled = chooseToolsButton.Enabled
+        toolActions.Controls.AddRange(New Control() {alternativeButton, pickToolsButton, openFolderButton, shareButton})
         SetUpSharing()
         resultActions.Controls.Add(mainActions)
         resultActions.Controls.Add(toolActions)

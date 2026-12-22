@@ -56,6 +56,9 @@ public static class Auth
                 return age >= 30 ? "aegunud" : age >= 15 ? "vajab kohtvõrgu kontrolli" : "kehtib";
             }
         }
+        /// <summary>Windowsi litsents kehtib 30 päeva viimasest kohtvõrgu kinnitusest.</summary>
+        public string ValidUntil => local_verified > 0 ? DateTimeOffset.FromUnixTimeSeconds(local_verified).AddDays(30).LocalDateTime.ToString("dd.MM.yyyy") : "–";
+        public string LicenseTone => LicenseState == "kehtib" ? "good" : LicenseState == "vajab kohtvõrgu kontrolli" ? "warn" : "bad";
         public string LastSeen => DateTimeOffset.FromUnixTimeSeconds(last).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
     }
 
@@ -392,6 +395,9 @@ public static class Auth
         if (team != null) body["team"] = team;
         await PostAsync("user_update", body);
     }
+
+    /// <summary>1.13.82: ainult litsentsi seadmekohtade arv (NAS ei luba vähem kui kasutusel seadmeid).</summary>
+    public static async Task SetSeatsAsync(string email, int seats) => await PostAsync("user_update", new { email, seat_limit = seats });
 
     public static async Task RevokeDeviceAsync(string email, string device) =>
         await PostAsync("device_revoke", new { email, device });

@@ -146,6 +146,7 @@ public static class BendWork
                 part.Marks = profile.Marks.ToList();
                 part.DrawingText = pdfText;
                 part.Facts = DrawingFacts.FromText(pdfText);
+                if (!(part.Facts.Thickness > 0)) part.Facts.Thickness = profile.Thickness;
                 part.Source = Path.GetFileName(pdf) + " (profiilijoonis)";
                 part.Notes.AddRange(profile.Notes);
                 return part;
@@ -200,7 +201,13 @@ public static class BendWork
                 return null;
             }
         }
-        return null;
+        // 1.13.82: külgvaade ja lahtilaotus paindejoonega, aga ilma paindemärgeteta (Windowsis TryProfileDrawing sama).
+        try { return PdfSheetDimensions.ReadBentFlat(pdf, facts); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            notes.Add("PDF-i külgvaadet ja lahtilaotust ei saanud lugeda: " + ex.Message);
+            return null;
+        }
     }
 
     private static string Ext(string file) => Path.GetExtension(file).ToLowerInvariant();

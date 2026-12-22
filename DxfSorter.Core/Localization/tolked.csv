@@ -1374,3 +1374,4 @@ Salvesta pingi fail;Save press file;Сохранить файл пресса;
 Nähtud selle pingi programmides.;Seen in this press's programs.;Встречалось в программах этого пресса.;
 Ei ole selle pingi programmides nähtud: kontrolli pingi loendist.;Not seen in this press's programs: check the list on the press.;В программах этого пресса не встречалось: проверьте список на прессе.;
 Pingi programm;Press program;Программа пресса;
+Painde pikkust ei leitud jooniselt. Sisesta painde pikkus (mm):;Bend length was not found on the drawing. Enter the bend length (mm):;Длина гиба на чертеже не найдена. Введите длину гиба (мм):;

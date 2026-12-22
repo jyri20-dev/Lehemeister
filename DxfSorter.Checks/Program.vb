@@ -40,6 +40,10 @@ Module Program
             CleaningBatch.Run(args(1), args(2))
             Return
         End If
+        If args.Length = 1 AndAlso args(0) = "--pdf-checks" Then
+            PdfReadingRegression.Run()
+            Return
+        End If
         If args.Length = 1 AndAlso args(0) = "--laser-checks" Then
             LaserPrepRegression.Run()
             Return
@@ -126,6 +130,7 @@ Module Program
         PlainBendLineRegression.Run()
         BendLineEndRegression.Run()
         ClosedHemRegression.Run()
+        PdfReadingRegression.Run()
         If args.Length < 2 OrElse args.Length > 3 Then Throw New ArgumentException("Kasutus: DxfSorter.Checks sisend.dxf väljundkaust")
         Dim drawing As New DxfSorter.Drawing(args(0))
         For Each p In drawing.Parts

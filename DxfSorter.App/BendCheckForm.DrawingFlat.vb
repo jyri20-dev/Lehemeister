@@ -60,7 +60,8 @@ Partial Friend Class BendCheckForm
             End If
             If found IsNot Nothing Then Diagnostics.EventInfo("Pinnalaotus: PDF-is ei ole DOWN/UP paindemärkeid", String.Join(" ", found.Notes), pdf)
         End If
-        If extension = ".pdf" AndAlso CompanionCad(fileName) Is Nothing AndAlso TryProfileDrawing(fileName) Then Return True
+        ' 1.13.95: kõrval olev sama nimega DXF/DWG ei tohi PDF-i lugemist ära jätta (enne jäi detail siis avamata).
+        If extension = ".pdf" AndAlso TryProfileDrawing(fileName) Then Return True
         If extension = ".pdf" Then Return False
         ' Laotuse DXF (mitte joonisleht) ilma PDF-ita läheb vana teed; joonisleht loetakse siin.
         Dim flatProblem As String = Nothing
@@ -124,54 +125,39 @@ Partial Friend Class BendCheckForm
             Diagnostics.EventInfo("PDF-profiilijoonis: teksti ei saanud lugeda", ex.Message, pdf)
         End Try
         Dim facts = DrawingFacts.FromText(pdfText)
-        Dim result As ProfileDrawingResult = Nothing
-        Dim production As ProfileDrawingResult = Nothing
-        Try
-            production = ProductionPdf.Read(pdf, facts)
-        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
-            Diagnostics.EventInfo("PDF-i mõõdistatud vaated", ex.Message, pdf)
-        End Try
-        If production IsNot Nothing AndAlso production.Marks.Count = 0 Then
+        ' 1.13.95: lugemise järjekord on veebiga ühine (PdfPartReader) ja kontrollitud (PdfReadingRegression).
+        Dim reading = PdfPartReader.ReadPdfPart(pdf, facts, pdfText)
+        For Each failure In reading.Errors
+            Diagnostics.EventInfo("PDF lugemine", failure, pdf)
+        Next
+        Dim result = reading.Result
+        If reading.Plate Then
             lastFolder = Path.GetDirectoryName(pdf)
             bentPreview = Nothing
             drawingSimSteps = Nothing
-            LoadBlank(pdf, production.Blank, facts, plate:=True)
-            lastFlatBlank = production.Blank
-            lastFlatMarks = production.Marks
+            LoadBlank(pdf, result.Blank, facts, plate:=True)
+            lastFlatBlank = result.Blank
+            lastFlatMarks = result.Marks
             lastFlatThickness = facts.Thickness
-            ShowFlatDrawingResult(String.Join(Environment.NewLine, production.Notes.Append(facts.Describe())), plate:=True)
+            ShowFlatDrawingResult(String.Join(Environment.NewLine, result.Notes.Append(facts.Describe())), plate:=True)
             Return True
         End If
-        Try
-            result = production
-            For page = 1 To If(result Is Nothing, Math.Min(PdfImporter.PageCount(pdf), 3), 0)
-                Dim document = PdfImporter.Import(pdf, New PdfImportOptions With {.Page = page, .ScaleFactor = 1, .IncludeTexts = True, .BendingGeometry = True}).ToDxf(False)
-                result = ProfileDrawing.Read(document, facts)
-                If result IsNot Nothing Then Exit For
-            Next
-        Catch ex As InvalidDataException
-            ' Lõige ja eestvaade leiti, aga laotust ei saanud teha: põhjus kasutajale, muud teed ei proovita.
-            Diagnostics.Warn("PDF-profiilijoonis", ex.Message, pdf)
-            Return True
-        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
-            Diagnostics.EventInfo("PDF-profiilijoonis: ei saanud lugeda", ex.ToString(), pdf)
-            Return False
-        End Try
         If result Is Nothing Then
-            ' 1.13.82 (kasutaja 22.12.2026, 603671A): külgvaade + lahtilaotus paindejoonega, paindemärget ei ole.
-            Try
-                result = PdfSheetDimensions.ReadBentFlat(pdf, facts)
-            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
-                Diagnostics.EventInfo("PDF: külgvaade ja lahtilaotus", ex.ToString(), pdf)
-            End Try
-            If result IsNot Nothing AndAlso Not (facts.Thickness > 0) Then facts.Thickness = result.Thickness
+            If reading.Problem = "" Then Return False
+            ' Lõige ja eestvaade leiti, aga laotust ei saanud teha: põhjus kasutajale.
+            Diagnostics.Warn("PDF-profiilijoonis", reading.Problem, pdf)
+            Return True
         End If
-        If result Is Nothing Then Return False
+        If Not (facts.Thickness > 0) AndAlso result.Thickness > 0 Then facts.Thickness = result.Thickness
+        Dim companion = CompanionCad(pdf)
+        If companion IsNot Nothing Then
+            result.Notes.Add("Samas kaustas olevat faili " & Path.GetFileName(companion) & " ei kasutatud: detail on loetud PDF-ist. Võrdle mõõte selle failiga.")
+        End If
         lastFolder = Path.GetDirectoryName(pdf)
         bentPreview = Nothing
         drawingSimSteps = Nothing
         Diagnostics.EventInfo("PDF-profiilijoonis", String.Join(Environment.NewLine, result.Notes), pdf)
-        FinishFlatDrawing(pdf, pdf, Nothing, result.Blank, result.Marks.ToList(), facts, result.Notes.ToList(), True, Nothing, Path.GetFileName(pdf), production IsNot Nothing)
+        FinishFlatDrawing(pdf, pdf, Nothing, result.Blank, result.Marks.ToList(), facts, result.Notes.ToList(), True, Nothing, Path.GetFileName(pdf), reading.Production)
         Return True
     End Function
 
@@ -229,6 +215,7 @@ Partial Friend Class BendCheckForm
         Dim pdfMarks = PdfBendMarks.Read(pdf)
         notes.AddRange(pdfMarks.Notes)
         If pdfMarks.Marks.Count = 0 Then
+            If isPdf AndAlso cad IsNot Nothing AndAlso TryProfileDrawing(pdf) Then Return
             Diagnostics.Warn("Pinnalaotus", String.Join(" ", pdfMarks.Notes) &
                              " PDF-i vaadetest ei saanud kontrollitud lõikekontuuri ja paindeid kokku panna. Ava STEP või sama detaili lahtilaotuse DXF koos PDF-iga.", pdf)
             If cad IsNot Nothing Then TryLoadBlankOnly(cad)

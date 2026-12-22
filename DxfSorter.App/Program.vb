@@ -66,6 +66,8 @@ Module Program
         OutputNaming.KeepOriginalName = Not smoke AndAlso ReadNaming()
         DxfSorter.UiText.Language = If(smoke, "et", ReadLanguage())
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
+        ' 1.13.95: rullik ei muuda valikuloendi ega arvuvälja väärtust (ainult klõpsates).
+        Application.AddMessageFilter(New WheelGuard())
         AddHandler Application.ThreadException, Sub(sender, e)
                                                    If smoke Then
                                                        Diagnostics.Record("Windows UI smoke test", e.Exception)

@@ -1862,6 +1862,12 @@ Partial Friend Class BendCheckForm
             End If
             If names.Length = 1 Then
                 ImportDrawing(names(0))
+            ElseIf names.All(Function(file) Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) Then
+                ' 1.13.95: mitu PDF-i korraga (nt vasak ja parem detail) - enne keelduti, nüüd valib kasutaja, milline avada.
+                Dim chosen = ChooseDrawing(names)
+                If chosen Is Nothing Then Return
+                names = {chosen}
+                ImportDrawing(chosen)
             Else
                 Dim dxf = names.FirstOrDefault(Function(file) Path.GetExtension(file).Equals(".dxf", StringComparison.OrdinalIgnoreCase))
                 Dim pdf = names.FirstOrDefault(Function(file) Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
@@ -1887,6 +1893,32 @@ Partial Friend Class BendCheckForm
             Cursor = Cursors.Default
         End Try
     End Sub
+
+    ''' <summary>Mitmest valitud PDF-ist üks avamiseks; Nothing = loobuti.</summary>
+    Private Function ChooseDrawing(names As String()) As String
+        Using window As New Form With {.Text = "Vali joonis", .ClientSize = New Size(480, 280), .StartPosition = FormStartPosition.CenterParent,
+                                       .MinimizeBox = False, .MaximizeBox = False, .ShowIcon = False}
+            Dim picks As New ListBox With {.Dock = DockStyle.Fill, .IntegralHeight = False, .Font = New Font("Segoe UI", 10.5F)}
+            For Each item In names
+                picks.Items.Add(Path.GetFileName(item))
+            Next
+            picks.SelectedIndex = 0
+            Dim hint As New Label With {.Text = "Painutuses avaneb üks detail korraga. Vali, milline joonis avada:", .Dock = DockStyle.Top, .Height = 32}
+            Dim buttons As New FlowLayoutPanel With {.Dock = DockStyle.Bottom, .Height = 44, .FlowDirection = FlowDirection.RightToLeft}
+            Dim cancel As New Button With {.Text = "Loobu", .AutoSize = True, .DialogResult = DialogResult.Cancel}
+            Dim accept As New Button With {.Text = "Ava", .AutoSize = True, .DialogResult = DialogResult.OK, .Tag = "primary"}
+            buttons.Controls.Add(cancel) : buttons.Controls.Add(accept)
+            window.Controls.Add(picks)
+            window.Controls.Add(hint)
+            window.Controls.Add(buttons)
+            window.AcceptButton = accept
+            window.CancelButton = cancel
+            AddHandler picks.DoubleClick, Sub() window.DialogResult = DialogResult.OK
+            AppTheme.Apply(window)
+            If window.ShowDialog(Me) <> DialogResult.OK OrElse picks.SelectedIndex < 0 Then Return Nothing
+            Return names(picks.SelectedIndex)
+        End Using
+    End Function
 
     Private Sub ImportDrawing(fileName As String)
         ' Paindemärkidega pinnalaotuse PDF (+ sama nimega DXF/DWG): automaatne pinnalaotus ja painete kontroll.

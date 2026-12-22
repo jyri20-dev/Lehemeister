@@ -1396,3 +1396,5 @@ Kes töötab;Who is working;Кто работает;algus
 Operaatorid (komaga);Operators (comma separated);Операторы (через запятую);
 EES · operaator;FRONT · operator;СПЕРЕДИ · оператор;
 TAGA · tagapiire;BACK · back gauge;СЗАДИ · задний упор;
+Vali joonis;Choose drawing;Выберите чертёж;
+Painutuses avaneb üks detail korraga. Vali, milline joonis avada:;Bending opens one part at a time. Choose which drawing to open:;В гибке открывается одна деталь за раз. Выберите чертёж:;

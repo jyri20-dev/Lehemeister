@@ -38,6 +38,14 @@ Partial Friend Class BendCheckForm
                             "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
+        If openedProgram <> "" AndAlso inputMode = "manual" AndAlso current IsNot Nothing Then
+            Try
+                SaveChangedProgram(machine)
+            Catch ex As Exception
+                Diagnostics.ShowError(Me, "Pingi programmi salvestamine", ex, openedProgram)
+            End Try
+            Return
+        End If
         Dim pattern As FlatPattern
         Dim bends As List(Of BpxBend)
         ' STEP-i tegelik kontuur (avad, aknad, väljalõiked) alati, kui see on olemas — ka siis, kui STEP tunti ära profiilina.
@@ -95,6 +103,10 @@ Partial Friend Class BendCheckForm
             If dxf Is Nothing Then Return
             Dim program = Path.ChangeExtension(dxf, ".bpx")
             settings.Name = Path.GetFileNameWithoutExtension(dxf)
+            ' 1.13.80: materjali ja tööriistade nimed pingi loendi järgi; pink ei impordi faili, kui nimi erineb kasvõi tühiku võrra.
+            Using names As New PressNamesForm(machine, currentSetup.Material.Name, currentSetup.Punch.Name, currentSetup.Die.Name, settings)
+                If names.ShowDialog(Me) <> DialogResult.OK Then Return
+            End Using
             Using operation = Diagnostics.BeginOperation("Painde kontroll: DXF + Pink", "Fail=" & dxf & ", pink=" & machine)
                 Dim summary As String
                 Dim staging = CreateExportStaging(dxf)

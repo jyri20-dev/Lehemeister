@@ -23,6 +23,16 @@ Partial Friend Class BendCheckForm
         End Try
         Dim facts = DrawingFactsFor(fileName, Nothing)
         Dim scale = If(Double.IsFinite(facts.DrawingScale) AndAlso facts.DrawingScale > 0, facts.DrawingScale, 1.0)
+        ' 1.13.80 (kasutaja 22.12.2026, 603671A): PDF võib olla trükitud "mahuta lehele", siis ei ole 1:2 tegelikult 1:2 (viga ~3%).
+        ' Mõõtkava võetakse joonisel olevate mõõtude järgi, kui vähemalt kaks neist sama kinnitavad.
+        Dim sheet As DxfSorter.DrawingScene = Nothing
+        Try
+            sheet = PdfSheetDimensions.ReadScene(fileName, 1)
+            Dim guess = DxfSorter.AutoDimensions.GuessScale(sheet)
+            If guess.Confirmed Then scale = guess.Factor
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Ava PDF", "Mõõtkava ei saanud joonise mõõtudest lugeda: " & ex.Message, fileName)
+        End Try
         Try
             Dim options As New PdfImportOptions With {.BendingGeometry = True, .IncludeTexts = False, .ScaleFactor = scale}
             Dim drawing = PdfBendDrawing.Analyze(PdfImporter.Import(fileName, options), PdfBendView.Automatic)
@@ -38,11 +48,55 @@ Partial Friend Class BendCheckForm
         Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is NotSupportedException
             reasons.Add(ex.Message)
         End Try
+        If sheet IsNot Nothing AndAlso TryBentView(fileName, sheet, scale, facts.Thickness) Then Return
+        Diagnostics.EventInfo("Ava PDF", "Automaatselt ei loetud, avan vaate valiku: " & String.Join(" ", reasons), fileName)
+        ' Automaatselt ei õnnestunud: vaade valitakse aknas kastiga (enne tuli ainult teade ja detail jäi avamata).
+        If sheet IsNot Nothing AndAlso sheet.Entities.Count > 0 Then
+            Using dialog As New ImportForm(fileName, forBending:=True, scale:=scale)
+                If dialog.ShowDialog(Me) = DialogResult.OK AndAlso dialog.ResultBendDrawing IsNot Nothing Then LoadPdfGeometry(fileName, dialog.ResultBendDrawing, dialog.ResultBendLength)
+            End Using
+            Return
+        End If
         Dim shown = reasons.Where(Function(r) Not String.IsNullOrWhiteSpace(r)).Distinct().ToList()
         If shown.Count = 0 Then shown.Add("Joonisel ei leitud lahtilaotust paindemärgetega (DOWN/UP nurk R) ega painutatud detaili külgvaadet.")
         Throw New InvalidDataException("PDF-ist ei saanud detaili automaatselt lugeda:" & Environment.NewLine & "• " & String.Join(Environment.NewLine & "• ", shown) &
                                        Environment.NewLine & Environment.NewLine & "Käsitsi valikuga avamiseks hoia faili avamisel all Shift-klahvi.")
     End Sub
+
+    ''' <summary>Joonise lehelt leitud painutatud lehe külgvaade mõõtude tabelisse (AutoDimensions.FindBentProfile).</summary>
+    Private Function TryBentView(fileName As String, sheet As DxfSorter.DrawingScene, scale As Double, knownThickness As Double) As Boolean
+        Dim why As String = Nothing
+        Dim profile = DxfSorter.AutoDimensions.FindBentProfile(sheet, scale, why)
+        If profile Is Nothing Then Return False
+        Dim t = Math.Round(profile.Thickness * 2) / 2
+        If Double.IsFinite(knownThickness) AndAlso knownThickness > 0 Then
+            If Math.Abs(profile.Thickness - knownThickness) > Math.Max(0.3, knownThickness * 0.08) Then Return False
+            t = knownThickness
+        ElseIf profile.Thickness > 25 OrElse Math.Abs(profile.Thickness - t) > Math.Max(0.15, t * 0.04) Then
+            Return False
+        End If
+        If t <= 0 Then Return False
+        Dim text = "PDF-is on painutatud detaili külgvaade: " & String.Join(" | ", profile.Sides.Select(Function(s) Fmt(Math.Round(s, 1)))) & " mm, nurk " &
+            String.Join(" | ", profile.Angles.Select(Function(a) Fmt(Math.Round(Math.Abs(a), 1)) & "°")) & ", paksus " & Fmt(t) & " mm."
+        Dim answer = UiMessage.AskText(text & Environment.NewLine & "Sisesta painde pikkus (mm):", "Ava PDF", "")
+        Dim length As Double
+        If String.IsNullOrWhiteSpace(answer) Then Return True
+        If Not Bending.BendInput.TryNumber(answer, length) OrElse length < CDbl(partWidthBox.Minimum) OrElse length > CDbl(partWidthBox.Maximum) Then
+            Throw New InvalidDataException("Painde pikkus peab olema " & Fmt(CDbl(partWidthBox.Minimum)) & "–" & Fmt(CDbl(partWidthBox.Maximum)) & " mm.")
+        End If
+        ResetDetail()
+        thicknessBox.Text = Fmt(t)
+        Dim materialNote = AutoSelectMaterial(fileName, t)
+        outerOption.Checked = True
+        FillProfileRows(profile.Sides.Select(Function(s) Math.Round(s, 2)).ToList(), profile.Angles.Select(Function(a) Math.Round(a, 1)).ToList())
+        partWidthBox.Value = CDec(length)
+        nameBox.Text = Path.GetFileNameWithoutExtension(fileName)
+        openedProgram = fileName
+        RecalculateNow()
+        stepLabel.Text = String.Join(Environment.NewLine, {"Külgvaade PDF-ist (mõõtkava 1:" & Fmt(Math.Round(scale, 3)) & ") · " & Path.GetFileName(fileName), materialNote,
+            "Mõõdud on võetud joonise joontest: võrdle neid joonise mõõtude ja lahtilaotusega.", "Avasid ja kuju külgvaates ei ole: salvestada saab ainult pingi programmi, lõike-DXF tee lahtilaotuse vaatest."}.Where(Function(s) s <> ""))
+        Return True
+    End Function
 
     Private Sub OpenPdfManually(fileName As String)
         Using dialog As New ImportForm(fileName, forBending:=True)
@@ -52,6 +106,7 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub LoadPdfGeometry(fileName As String, drawing As PdfBendDrawing, length As Double)
+        openedProgram = ""
         If drawing.SideProfiles IsNot Nothing Then
             If Not Double.IsFinite(length) OrElse length < CDbl(partWidthBox.Minimum) OrElse length > CDbl(partWidthBox.Maximum) Then
                 Throw New InvalidDataException("Painde pikkus peab olema " & Fmt(CDbl(partWidthBox.Minimum)) & "–" & Fmt(CDbl(partWidthBox.Maximum)) & " mm.")

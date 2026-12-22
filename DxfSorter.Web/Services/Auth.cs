@@ -30,7 +30,7 @@ public static class Auth
         public List<string> hidden { get; set; } = new();
         /// <summary>Taotlusest kinnitatud kasutaja e-post (konto võti on siis nimi).</summary>
         public string contact { get; set; } = "";
-        /// <summary>1.13.74: töörühm (operator, drafter, laser, sales, lead; tühi = määramata) – haldusvaate rühmitus.</summary>
+        /// <summary>Rühma võti (Auth.Teams; tühi = määramata).</summary>
         public string team { get; set; } = "";
         public bool IsAdmin => role == "admin";
         public bool HasEmail => email?.Contains('@') == true;
@@ -104,18 +104,38 @@ public static class Auth
         ("calc", "Kalkulaator"),
     };
 
-    /// <summary>1.13.74 (kasutaja 22.12.2026: "kasutajate haldus eraldi: kasutajad, pingi operaatorid, joonestajad jne"): töörühmad.
-    /// Rühm ei anna õigusi; see rühmitab haldusvaate ja pakub uuele liikmele vaikimisi tööülesanded (Defaults).</summary>
+    /// <summary>Rühm (kasutaja 22.12.2026: "pean saama ka neid rühmasi koostada"): administraator teeb, muudab ja kustutab neid ise
+    /// (NAS-i settings.json → groups). Rühm ei anna õigusi; Defaults = tööülesanded, mida rühma liige näeb.</summary>
     public sealed record Team(string Key, string Name, string One, string Color, string[] Defaults);
 
-    public static readonly Team[] Teams =
+    public sealed class GroupItem
     {
-        new("operator", "Pingi operaatorid", "Pingi operaator", "#d9822b", new[] { "bend" }),
-        new("drafter", "Joonestajad", "Joonestaja", "#2f80c2", new[] { "clean", "bend", "sort" }),
-        new("laser", "Laseri operaatorid", "Laseri operaator", "#8e5cc4", new[] { "laser", "sort", "clean" }),
-        new("sales", "Müük ja hinnastus", "Müük / hinnastus", "#2f9e6e", new[] { "calc", "sort" }),
-        new("lead", "Meistrid ja juhid", "Meister / juht", "#b8456b", new[] { "sort", "laser", "clean", "bend", "calc" }),
-    };
+        public string key { get; set; } = "";
+        public string name { get; set; } = "";
+        public string one { get; set; } = "";
+        public string color { get; set; } = "";
+        public List<string> features { get; set; } = new();
+    }
+
+    /// <summary>Rühmad NAS-ist (auth_state, users, group_save, group_delete vastusest).</summary>
+    public static Team[] Teams { get; private set; } = Array.Empty<Team>();
+
+    private static void ReadTeams(JsonElement reply)
+    {
+        if (reply.ValueKind != JsonValueKind.Object || !reply.TryGetProperty("groups", out var groups) || groups.ValueKind != JsonValueKind.Array) return;
+        Teams = (groups.Deserialize<List<GroupItem>>() ?? new()).Select(g => new Team(g.key, g.name, g.one, g.color, g.features.ToArray())).ToArray();
+    }
+
+    /// <summary>Uus rühm (key tühi) või muutmine. members = kõik rühma liikmed; applyAll = tööülesanded ka neile, kellel on need eraldi valitud.
+    /// Tagastab rühma võtme ja mitmel liikmel jäid tema enda valitud tööülesanded.</summary>
+    public static async Task<(string Key, int Kept)> SaveGroupAsync(GroupItem group, IEnumerable<string> members, bool applyAll)
+    {
+        var reply = await PostAsync("group_save", new { group.key, group.name, group.one, group.color, group.features, members = members.ToList(), apply = applyAll ? "all" : "follow" });
+        ReadTeams(reply);
+        return (reply.GetProperty("key").GetString(), reply.GetProperty("kept").GetInt32());
+    }
+
+    public static async Task DeleteGroupAsync(string key) => ReadTeams(await PostAsync("group_delete", new { key }));
 
     public static Team TeamOf(string key) => Teams.FirstOrDefault(t => t.Key == key);
 
@@ -218,6 +238,7 @@ public static class Auth
         Pending = state.TryGetProperty("pending", out var pending) && pending.ValueKind == JsonValueKind.Number ? pending.GetInt32() : 0;
         Hidden = state.TryGetProperty("hidden", out var hidden) && hidden.ValueKind == JsonValueKind.Array
             ? hidden.EnumerateArray().Select(h => h.GetString() ?? "").ToList() : new List<string>();
+        ReadTeams(state);
         User = state.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object ? user.Deserialize<UserInfo>() : null;
         Changed?.Invoke();
     }
@@ -328,6 +349,7 @@ public static class Auth
     public static async Task<(List<UserInfo> Users, List<InviteItem> Invites)> UsersAsync()
     {
         var reply = await GetAsync("users");
+        ReadTeams(reply);
         return (reply.GetProperty("users").Deserialize<List<UserInfo>>() ?? new(), reply.GetProperty("invites").Deserialize<List<InviteItem>>() ?? new());
     }
 
@@ -402,9 +424,9 @@ public static class Auth
     public static async Task<List<AccountRequest>> RequestsAsync() =>
         (await GetAsync("requests")).GetProperty("requests").Deserialize<List<AccountRequest>>() ?? new();
 
-    public static async Task ApproveAsync(string id)
+    public static async Task ApproveAsync(string id, string team = "")
     {
-        await PostAsync("request_approve", new { id });
+        await PostAsync("request_approve", new { id, team, hidden = TeamHidden(team) });
         await RefreshAsync();
     }
 

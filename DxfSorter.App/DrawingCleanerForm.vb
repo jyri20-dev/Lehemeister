@@ -17,6 +17,7 @@ Public Class DrawingCleanerForm
     Private ReadOnly selectFolder As New Button With {.Text = "Vali kaust…", .AutoSize = True}
     Private ReadOnly analyzeButton As New Button With {.Text = "Analüüsi valikuid", .AutoSize = True, .Enabled = False}
     Private ReadOnly exportButton As New Button With {.Text = "Salvesta puhtad DXF-id", .AutoSize = True, .Enabled = False, .Tag = "primary"}
+    Private ReadOnly dimensionButton As New Button With {.Text = "Lisa mõõdud…", .AutoSize = True}
     Private ReadOnly previewButton As New Button With {.Text = "Vaata ja mõõda…", .AutoSize = True, .Enabled = False}
     ' 1.13.12: kõik analüüsitud joonised üheks PDF-iks või printerisse (iga joonis omal lehel).
     Private ReadOnly outputButton As New Button With {.Text = "PDF / print ▾", .AutoSize = True, .Enabled = False}
@@ -147,7 +148,7 @@ Public Class DrawingCleanerForm
         layout.Controls.Add(grid, 0, 5)
         Dim actions As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .WrapContents = True, .Tag = "card",
             .Padding = New Padding(6), .FlowDirection = FlowDirection.RightToLeft}
-        actions.Controls.AddRange(New Control() {exportButton, openFolderButton, previewButton, analyzeButton, outputButton, searchButton, searchBox})
+        actions.Controls.AddRange(New Control() {exportButton, openFolderButton, previewButton, dimensionButton, analyzeButton, outputButton, searchButton, searchBox})
         outputMenu.Items.Add("Salvesta kõik puhastatud joonised PDF-iks…", Nothing, Sub()
                                                                                       Try
                                                                                           Dim saved = ScenePrinter.SavePdf(Me, OutputSheets(), "joonised.pdf", destination.Text)
@@ -220,6 +221,13 @@ Public Class DrawingCleanerForm
                                           End If
                                       End Sub
         AddHandler grid.SelectionChanged, Sub() UpdatePreviewButton()
+        ' 1.13.80 (kasutaja 22.12.2026): puuduvad mõõdud joonisele; valitud rea joonis või aknas avatud PDF/DXF/DWG.
+        AddHandler dimensionButton.Click, Sub()
+                                              Dim plan = TryCast(grid.CurrentRow?.Tag, DxfSorter.CleaningPlan)
+                                              Using window As New DimensionForm(plan?.SourcePath)
+                                                  window.ShowDialog(Me)
+                                              End Using
+                                          End Sub
         AddHandler previewButton.Click, Sub()
                                             Try
                                                 Dim plan = TryCast(grid.CurrentRow?.Tag, DxfSorter.CleaningPlan)

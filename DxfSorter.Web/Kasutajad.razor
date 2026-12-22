@@ -50,7 +50,9 @@
                     </section>
 
                     <section class="card">
-                        <h2>Nähtavad tööülesanded</h2>
+                        <h2>Tööülesanded kõigile</h2>
+                        <p class="muted">Siin saab tööülesande <b>kõigi</b> eest ära peita. Kes mida näeb, määrad rühmade kaupa:</p>
+                        <div class="buttons"><button class="button primary" type="button" @onclick="ShowUsers">Ava kasutajad ja rühmad</button></div>
                         @foreach (var feature in Auth.Features)
                         {
                             var key = feature.Key;
@@ -104,12 +106,12 @@
 else
 {
 @* 1.13.74 (kasutaja 22.12.2026: "halduspaneel visuaalselt paremaks, et oleks silmaga aru saada, et midagi on muutunud; kasutajate
-   haldus eraldi: kasutajad, pingi operaatorid, joonestajad jne"): kontod on töörühmade kaupa (Auth.Teams), rühma filter üleval,
+   haldus eraldi: kasutajad, pingi operaatorid, joonestajad jne"): kontod on rühmade kaupa (Auth.Teams; 1.13.81 teeb rühmad administraator), rühma filter üleval,
    igal kontol rühma värv, olek ja nähtavad tööülesanded kohe näha; muudetud konto saab rohelise "Salvestatud" märgi ja teade
    tuleb paremasse alanurka (Teade). *@
 <div class="work users-admin">
     <aside class="left">
-        <section class="card">
+        <section class="card my-account">
             <h2>Minu konto</h2>
             <div class="me-line">
                 <span class="avatar" style="--team:@TeamColor(Auth.User?.team)">@Initials(Auth.User?.Shown)</span>
@@ -152,7 +154,7 @@ else
                         </select>
                     </label>
                     <label class="field">
-                        <span>Töörühm</span>
+                        <span>Rühm</span>
                         <select @bind="inviteTeam">
                             <option value="">Määramata</option>
                             @foreach (var team in Auth.Teams)
@@ -165,7 +167,7 @@ else
                     {
                         <p class="muted small-note">Näeb: @FeatureNames(chosen.Defaults) (saab hiljem muuta).</p>
                     }
-                    <label class="field"><span>Nimi</span><input @bind="inviteName" @bind:event="oninput" autocomplete="off" /></label>
+                    <label class="field"><span>Nimi</span><input @ref="inviteNameInput" @bind="inviteName" @bind:event="oninput" autocomplete="off" /></label>
                     <label class="field"><span>E-post</span><input type="email" @bind="inviteEmail" @bind:event="oninput" autocomplete="off" /></label>
                     @if (inviteRole == "admin")
                     {
@@ -218,7 +220,14 @@ else
                                         <td>@request.When</td>
                                         <td>@(request.source == "windows" ? "Windows " + request.computer : "veeb")</td>
                                         <td>
-                                            <button class="button primary" @onclick='() => Act(() => Auth.ApproveAsync(request.id), request.name + ": konto kinnitati. Ta logib sisse e-posti " + request.email + " ja nimega " + request.name + ". Määra talle töörühm.")' disabled="@busy">Kinnita</button>
+                                            <select aria-label="Rühm" value="@RequestTeam(request.id)" @onchange='e => requestTeams[request.id] = e.Value?.ToString() ?? ""'>
+                                                <option value="">Rühm määramata</option>
+                                                @foreach (var team in Auth.Teams)
+                                                {
+                                                    <option value="@team.Key">@team.Name</option>
+                                                }
+                                            </select>
+                                            <button class="button primary" @onclick='() => Act(() => Auth.ApproveAsync(request.id, RequestTeam(request.id)), request.name + ": konto kinnitati. Ta logib sisse e-posti " + request.email + " ja nimega " + request.name + ".")' disabled="@busy">Kinnita</button>
                                             <button class="button" @onclick='() => Act(() => Auth.RejectAsync(request.id), request.name + ": taotlus lükati tagasi.")' disabled="@busy">Keeldu</button>
                                         </td>
                                     </tr>
@@ -230,16 +239,19 @@ else
             }
             <header class="card license-overview">
                 <div class="license-title">
-                    <div><h1>Kasutajad ja litsentsid</h1><p class="muted">Kontod töörühmade kaupa. Tavakasutajal on vaikimisi üks seadmekoht; alates 15. päevast vajab Windowsi litsents kohtvõrgu kontrolli.</p></div>
-                    <button class="button" @onclick="() => ReloadAsync(false)" disabled="@busy">⟳ Uuenda andmeid</button>
+                    <div><h1>Kasutajad ja rühmad</h1><p class="muted">Rühm määrab, milliseid tööülesandeid selle inimesed näevad. Tee rühm, vali tööülesanded ja lisa inimesed.</p></div>
+                    <div class="buttons">
+                        <button class="button primary" @onclick="NewGroup" disabled="@busy">+ Uus rühm</button>
+                        <button class="button" @onclick="() => ReloadAsync(false)" disabled="@busy">⟳ Uuenda andmeid</button>
+                    </div>
                 </div>
                 <dl>
                     <div><dt>Aktiivsed kontod</dt><dd>@users.Count(u => u.active)</dd></div>
                     <div><dt>Kasutusel seadmekohad</dt><dd>@users.Where(u => !u.IsAdmin && u.active).Sum(u => u.devices.Count)</dd></div>
                     <div><dt>Hiljuti ühendunud seadmed</dt><dd>@users.Where(u => u.active).SelectMany(u => u.devices).Count(d => d.Recent)</dd></div>
-                    <div class="@(Unassigned > 0 ? "attention" : "")"><dt>Töörühm määramata</dt><dd>@Unassigned</dd></div>
+                    <div class="@(Unassigned > 0 ? "attention" : "")"><dt>Rühmata</dt><dd>@Unassigned</dd></div>
                 </dl>
-                <div class="team-filter" role="group" aria-label="Töörühm">
+                <div class="team-filter" role="group" aria-label="Rühm">
                     @foreach (var group in FilterChips)
                     {
                         var key = group.Key;
@@ -251,6 +263,55 @@ else
                 <label class="license-search">Otsi <input type="search" @bind="accountQuery" @bind:event="oninput" placeholder="Nimi, e-post või seadme nimi" /></label>
             </header>
 
+            @if (groupDraft != null)
+            {
+                <section class="card group-editor" style="--team:@groupDraft.color" @key="@("editor-" + groupDraft.key)">
+                    <h2>@(groupDraft.key == "" ? "Uus rühm" : "Muuda rühma: " + TeamName(groupDraft.key))</h2>
+                    <div class="group-fields">
+                        <label class="field"><span>Rühma nimi</span><input @bind="groupDraft.name" @bind:event="oninput" maxlength="60" placeholder="nt Pingi operaatorid" /></label>
+                        <label class="field"><span>Ühe inimese nimetus</span><input @bind="groupDraft.one" @bind:event="oninput" maxlength="60" placeholder="nt Pingi operaator" /></label>
+                        <label class="field"><span>Värv</span><input type="color" @bind="groupDraft.color" /></label>
+                    </div>
+                    <h3>Mida see rühm näeb</h3>
+                    <div class="license-features">
+                        @foreach (var feature in Auth.Features)
+                        {
+                            var key = feature.Key;
+                            var forAll = settings?.hidden?.Contains(key) == true;
+                            var on = groupDraft.features.Contains(key);
+                            <label class="feature-toggle @(on ? "on" : "")" title="@(forAll ? "Seadetes kõigile peidetud" : "")">
+                                <input type="checkbox" checked="@on" @onchange="e => ToggleGroupFeature(key, e.Value is true)" /> @(on ? "✓ " : "")@feature.Name@(forAll ? " (kõigile peidetud)" : "")
+                            </label>
+                        }
+                    </div>
+                    <h3>Kes on rühmas <small class="muted">@groupMembers.Count valitud</small></h3>
+                    <input type="search" class="group-search" aria-label="Otsi inimest" placeholder="Otsi inimest" @bind="groupQuery" @bind:event="oninput" />
+                    <div class="group-members">
+                        @foreach (var user in GroupCandidates)
+                        {
+                            var other = user.team != groupDraft.key ? TeamName(user.team) : null;
+                            <label class="check group-member" @key="user.email">
+                                <input type="checkbox" checked="@groupMembers.Contains(user.email)" @onchange="e => ToggleGroupMember(user.email, e.Value is true)" />
+                                <span><strong>@user.Shown</strong><small>@(user.HasEmail ? user.email : user.contact)@(user.IsAdmin ? " · administraator" : "")@(user.active ? "" : " · välja lülitatud")@(other != null ? " · praegu: " + other : "")</small></span>
+                            </label>
+                        }
+                    </div>
+                    <p class="muted small-note">Inimene on korraga ühes rühmas: siin valides tõstetakse ta teisest rühmast üle. Kui inimest nimekirjas ei ole, lisa ta vasakul „Lisa kasutaja“ alt.</p>
+                    @if (groupDraft.key != "")
+                    {
+                        <label class="check"><input type="checkbox" @bind="groupApplyAll" /> Pane tööülesanded ka neile liikmetele, kellele on need eraldi valitud</label>
+                    }
+                    <div class="buttons">
+                        <button class="button primary" @onclick="SaveGroup" disabled="@busy">@(groupDraft.key == "" ? "Loo rühm" : "Salvesta rühm")</button>
+                        <button class="button" @onclick="CloseGroup" disabled="@busy">Loobu</button>
+                        @if (groupDraft.key != "")
+                        {
+                            <button class="button danger" @onclick="DeleteGroup" disabled="@busy">Kustuta rühm</button>
+                        }
+                    </div>
+                </section>
+            }
+
             @foreach (var group in Groups)
             {
                 <section class="team-group" style="--team:@group.Color" @key="group.Key">
@@ -258,13 +319,21 @@ else
                         <span class="team-dot" aria-hidden="true"></span>@group.Name <span class="team-count">@group.Users.Count</span>
                         @if (Auth.TeamOf(group.Key) is { } info)
                         {
-                            <small>Vaikimisi näeb: @FeatureNames(info.Defaults)</small>
+                            <small>Näeb: @FeatureNames(info.Defaults)</small>
+                            <span class="team-actions">
+                                <button class="button" @onclick="() => EditGroup(info.Key)" disabled="@busy">✎ Muuda rühma ja liikmeid</button>
+                                <button class="button" @onclick="() => AddToGroup(info.Key)" disabled="@busy">+ Uus inimene</button>
+                            </span>
                         }
                         else if (group.Key == "")
                         {
-                            <small>Ava konto → Muuda ja vali töörühm.</small>
+                            <small>Ava konto ja vali rühm.</small>
                         }
                     </h2>
+                    @if (group.Users.Count == 0)
+                    {
+                        <p class="muted team-empty">Rühmas ei ole veel kedagi.</p>
+                    }
                     <div class="license-accounts">
                         @foreach (var user in group.Users)
                         {
@@ -281,7 +350,7 @@ else
                                     </span>
                                     <span class="account-badges">
                                         @if (user.IsAdmin) { <span class="badge admin">Administraator</span> }
-                                        @if (!user.IsAdmin || TeamOne(user.team) != null) { <span class="badge team">@(TeamOne(user.team) ?? "Töörühm määramata")</span> }
+                                        @if (!user.IsAdmin || TeamOne(user.team) != null) { <span class="badge team">@(TeamOne(user.team) ?? "Rühm määramata")</span> }
                                         @if (!user.active) { <span class="badge off">Välja lülitatud</span> }
                                         @if (saved) { <span class="badge saved">✓ Salvestatud</span> }
                                     </span>
@@ -308,7 +377,7 @@ else
                                             <label class="field"><span>Nimi</span><input @bind="editName" @bind:event="oninput" /></label>
                                             <label class="field"><span>E-post</span><input type="email" @bind="editEmail" @bind:event="oninput" /></label>
                                             <label class="field">
-                                                <span>Töörühm</span>
+                                                <span>Rühm</span>
                                                 <select @bind="editTeam">
                                                     <option value="">Määramata</option>
                                                     @foreach (var team in Auth.Teams)
@@ -335,7 +404,14 @@ else
                                         {
                                             <dl class="account-facts">
                                                 <div><dt>Roll</dt><dd>@(user.IsAdmin ? "Administraator" : "Kasutaja")</dd></div>
-                                                <div><dt>Töörühm</dt><dd>@(TeamOne(user.team) ?? "määramata")</dd></div>
+                                                <div><dt>Rühm</dt><dd>
+                                                    <select aria-label="Rühm" value="@(Auth.TeamOf(user.team)?.Key ?? "")" disabled="@busy" @onchange='e => MoveToTeam(user, e.Value?.ToString() ?? "")'>
+                                                        <option value="">Määramata</option>
+                                                        @foreach (var team in Auth.Teams)
+                                                        {
+                                                            <option value="@team.Key">@team.Name</option>
+                                                        }
+                                                    </select></dd></div>
                                                 <div><dt>Sisselogimine</dt><dd>@(user.password ? "e-post + parool" : "e-post + nimi")</dd></div>
                                                 <div><dt>Viimati sees</dt><dd>@user.LastLogin</dd></div>
                                             </dl>
@@ -421,6 +497,8 @@ else
 @code {
     /// <summary>"users" = konto ja kasutajad (vaikimisi); "settings" = Haldus → Seaded (ainult administraator).</summary>
     [Parameter] public string View { get; set; } = "users";
+    /// <summary>Seadete kaardilt „Tööülesanded kõigile“ kasutajate ja rühmade lehele.</summary>
+    [Parameter] public EventCallback ShowUsers { get; set; }
 
     private List<Auth.UserInfo> users = new();
     private List<Auth.InviteItem> invites = new();
@@ -461,23 +539,132 @@ else
     {
         AdminGroup => ("Administraatorid", "#1f8fa6"),
         OffGroup => ("Välja lülitatud", "#9aa5b1"),
-        "" => ("Töörühm määramata", "#8a97a6"),
+        "" => ("Rühm määramata", "#8a97a6"),
         _ => (Auth.TeamOf(key)?.Name ?? key, Auth.TeamOf(key)?.Color ?? "#8a97a6"),
     };
 
-    private static readonly string[] GroupOrder = new[] { AdminGroup }.Concat(Auth.Teams.Select(t => t.Key)).Concat(new[] { "", OffGroup }).ToArray();
+    private static string[] GroupOrder => new[] { AdminGroup }.Concat(Auth.Teams.Select(t => t.Key)).Concat(new[] { "", OffGroup }).ToArray();
 
     private IEnumerable<GroupChip> FilterChips =>
         new[] { new GroupChip(AllGroups, "Kõik", "#1f8fa6", users.Count) }
             .Concat(GroupOrder.Select(key => (key, count: users.Count(u => GroupOf(u) == key)))
-                .Where(g => g.count > 0)
+                .Where(g => g.count > 0 || Auth.TeamOf(g.key) != null)
                 .Select(g => new GroupChip(g.key, GroupInfo(g.key).Name, GroupInfo(g.key).Color, g.count)));
 
     private List<UserGroup> Groups => GroupOrder
         .Where(key => teamFilter == AllGroups || teamFilter == key)
         .Select(key => new UserGroup(key, GroupInfo(key).Name, GroupInfo(key).Color, FilteredAccounts.Where(u => GroupOf(u) == key).ToList()))
-        .Where(g => g.Users.Count > 0)
+        // Tühi rühm on ka näha: sealt saab inimesi lisada (otsingu ajal mitte).
+        .Where(g => g.Users.Count > 0 || Auth.TeamOf(g.Key) != null && string.IsNullOrWhiteSpace(accountQuery))
         .ToList();
+
+    // 1.13.81: rühmade koostamine (kasutaja 22.12.2026: "pean saama ka neid rühmasi koostada ning kuhu lisan operaatorid").
+    private Auth.GroupItem groupDraft;
+    private HashSet<string> groupMembers = new(StringComparer.OrdinalIgnoreCase);
+    private string groupQuery = "";
+    private bool groupApplyAll;
+    private ElementReference inviteNameInput;
+    private readonly Dictionary<string, string> requestTeams = new();
+    private static readonly string[] GroupColors = { "#d9822b", "#2f80c2", "#8e5cc4", "#2f9e6e", "#b8456b", "#3a8f9e", "#8a7a2f", "#c2502f" };
+
+    private string RequestTeam(string id) => requestTeams.TryGetValue(id, out var key) && Auth.TeamOf(key) != null ? key : "";
+
+    private IEnumerable<Auth.UserInfo> GroupCandidates => users
+        .Where(u => string.IsNullOrWhiteSpace(groupQuery) || $"{u.Shown} {u.email} {u.contact}".Contains(groupQuery.Trim(), StringComparison.CurrentCultureIgnoreCase))
+        .OrderBy(u => u.Shown, StringComparer.CurrentCultureIgnoreCase);
+
+    private async Task NewGroup()
+    {
+        groupDraft = new Auth.GroupItem { color = GroupColors.FirstOrDefault(c => Auth.Teams.All(t => t.Color != c)) ?? GroupColors[Auth.Teams.Length % GroupColors.Length] };
+        groupMembers.Clear();
+        groupQuery = "";
+        groupApplyAll = false;
+        await ShowEditor();
+    }
+
+    private async Task EditGroup(string key)
+    {
+        if (Auth.TeamOf(key) is not { } team) return;
+        groupDraft = new Auth.GroupItem { key = team.Key, name = team.Name, one = team.One, color = team.Color, features = team.Defaults.ToList() };
+        groupMembers = users.Where(u => u.team == key).Select(u => u.email).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        groupQuery = "";
+        groupApplyAll = false;
+        await ShowEditor();
+    }
+
+    private async Task ShowEditor()
+    {
+        StateHasChanged();
+        await Task.Delay(30);
+        try { await JS.InvokeVoidAsync("eval", "document.querySelector('.group-editor')?.scrollIntoView({block:'start',behavior:'smooth'})"); }
+        catch (JSException) { }
+    }
+
+    private void CloseGroup() => groupDraft = null;
+
+    private void ToggleGroupFeature(string key, bool on)
+    {
+        groupDraft.features.Remove(key);
+        if (on) groupDraft.features.Add(key);
+    }
+
+    private void ToggleGroupMember(string email, bool on)
+    {
+        if (on) groupMembers.Add(email); else groupMembers.Remove(email);
+    }
+
+    private Task SaveGroup() => Busy(async () =>
+    {
+        messageOk = false;
+        if (groupDraft.name.Trim().Length < 2) { message = "Sisesta rühma nimi."; return; }
+        if (groupDraft.features.Count == 0) { message = "Vali rühmale vähemalt üks tööülesanne."; return; }
+        try
+        {
+            var name = groupDraft.name.Trim();
+            var added = groupMembers.Where(email => users.Any(u => u.email == email && (groupDraft.key == "" || u.team != groupDraft.key))).ToList();
+            var (_, kept) = await Auth.SaveGroupAsync(groupDraft, groupMembers, groupApplyAll);
+            messageOk = true;
+            message = "Rühm " + name + " salvestatud, liikmeid " + groupMembers.Count + "."
+                + (kept > 0 ? " " + kept + " liikmel jäid tema enda valitud tööülesanded." : "")
+                + " Muudatust näeb pärast lehe uuesti laadimist / Windowsi programmi taaskäivitust.";
+            groupDraft = null;
+            teamFilter = AllGroups;
+            await ReloadAsync(false);
+            foreach (var email in added) MarkSaved(email);
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            messageOk = false;
+            message = ex.Message;
+        }
+    });
+
+    private async Task DeleteGroup()
+    {
+        var name = TeamName(groupDraft.key);
+        var count = users.Count(u => u.team == groupDraft.key);
+        if (!await JS.InvokeAsync<bool>("confirm", "Kustutan rühma " + name + "?" + (count > 0 ? " Selle " + count + " liiget jäävad alles, aga ilma rühmata." : ""))) return;
+        var key = groupDraft.key;
+        await Act(async () =>
+        {
+            await Auth.DeleteGroupAsync(key);
+            groupDraft = null;
+            if (teamFilter == key) teamFilter = AllGroups;
+        }, "Rühm " + name + " kustutati.");
+    }
+
+    private async Task AddToGroup(string key)
+    {
+        inviteRole = "user";
+        inviteTeam = key;
+        await inviteNameInput.FocusAsync();
+    }
+
+    private Task MoveToTeam(Auth.UserInfo user, string key) => Act(async () =>
+    {
+        await Auth.SetTeamAsync(user.email, key);
+        if (Auth.TeamOf(key) != null) await Auth.SetUserHiddenAsync(user.email, Auth.TeamHidden(key));
+    }, user.Shown + ": rühm " + (TeamName(key) ?? "määramata") + (Auth.TeamOf(key) is { } team ? ". Näeb: " + FeatureNames(team.Defaults) + "." : "."), user.email);
 
     private int Unassigned => users.Count(u => u.active && !u.IsAdmin && Auth.TeamOf(u.team) == null);
 
@@ -657,7 +844,7 @@ else
             inviteOk = true;
             inviteMessage = (admin ? name + " lisati administraatoriks. Ta logib sisse e-posti ja parooliga."
                                    : name + " lisati. Ta logib sisse e-posti " + email + " ja nimega " + name + ".")
-                            + (TeamOne(team) is { } teamName ? " Töörühm: " + teamName + "." : "");
+                            + (TeamOne(team) is { } teamName ? " Rühm: " + teamName + "." : "");
             MarkSaved(email);
             teamFilter = AllGroups;
             await ReloadAsync(false);
@@ -738,7 +925,7 @@ else
             var changes = new List<string>();
             if (editTeam != oldTeam)
             {
-                changes.Add("töörühm " + (TeamOne(oldTeam) ?? "määramata") + " → " + (TeamOne(editTeam) ?? "määramata"));
+                changes.Add("rühm " + (TeamOne(oldTeam) ?? "määramata") + " → " + (TeamOne(editTeam) ?? "määramata"));
                 if (editApplyDefaults && Auth.TeamOf(editTeam) != null)
                 {
                     var key = user.HasEmail && !string.Equals(email, user.email, StringComparison.OrdinalIgnoreCase) ? email.ToLowerInvariant() : user.email;

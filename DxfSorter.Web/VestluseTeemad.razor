@@ -57,7 +57,7 @@
                         <input type="search" aria-label="Otsi kasutajat" placeholder="Otsi kasutajat" @bind="memberQuery" @bind:event="oninput" />
                         <small>@draft.members.Count valitud</small>
                     </div>
-                    @* 1.13.74: töörühm korraga (Haldus → Kasutajad → töörühm), nt kõik pingi operaatorid. *@
+                    @* 1.13.74: töörühm korraga (Haldus → Kasutajad ja rühmad), nt kõik pingi operaatorid. *@
                     <div class="team-filter">
                         @foreach (var team in Auth.Teams)
                         {

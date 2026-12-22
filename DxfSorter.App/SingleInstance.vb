@@ -1,4 +1,5 @@
 Imports System.Threading
+Imports System.Windows.Forms
 
 ''' <summary>
 ''' 1.13.75 (kasutaja 22.12.2026 teavitusala pildiga: "ei ole vaja, et 3 erinevat Lehemeistrit seal all on, peaks ikka 1 olema"):

@@ -343,6 +343,10 @@ Friend Enum SceneTool
     Distance
     Area
     Pick
+    ' 1.13.80 (DimensionForm): vaate valik kastiga, mõõdu lisamine kahe punktiga, mõõdu eemaldamine.
+    Box
+    AddDimension
+    RemoveDimension
 End Enum
 
 Friend Class SceneCanvas
@@ -351,6 +355,7 @@ Friend Class SceneCanvas
     Private Structure Piece
         Public Curve As LaserCurve
         Public Layer As String
+        Public Weight As Double
         Public MinX As Double, MinY As Double, MaxX As Double, MaxY As Double
     End Structure
 
@@ -368,6 +373,20 @@ Friend Class SceneCanvas
     Private marked As New List(Of DxfSorter.SceneText)
     Private toolValue As SceneTool = SceneTool.Distance
     Public Event Measured(sender As Object, text As String)
+    ' 1.13.80: lisatavad mõõdud (DimensionForm). Punktid haaravad joone otsa, keskpunkti või keskkoha külge nagu mõõtmisel.
+    Public Event BoxChosen(minX As Double, minY As Double, maxX As Double, maxY As Double)
+    Public Event PointsChosen(x1 As Double, y1 As Double, x2 As Double, y2 As Double, atX As Double, atY As Double)
+    Public Event RemoveAt(x As Double, y As Double, radius As Double)
+    Private dimensionItems As IEnumerable(Of DxfSorter.AddedDimension)
+    Private dimensionHeight As Double = 2.5
+    Private boxStart As Point?, boxEnd As Point
+    Private lastWorld As (X As Double, Y As Double)
+
+    Public Sub SetDimensions(items As IEnumerable(Of DxfSorter.AddedDimension), height As Double)
+        dimensionItems = items
+        dimensionHeight = height
+        Invalidate()
+    End Sub
 
     Public Sub New()
         DoubleBuffered = True
@@ -403,7 +422,7 @@ Friend Class SceneCanvas
         For Each entity In scene.Entities
             For Each curve In entity.Curves
                 Dim box = curve.Bounds()
-                pieces.Add(New Piece With {.Curve = curve, .Layer = entity.Layer, .MinX = box.MinX, .MinY = box.MinY, .MaxX = box.MaxX, .MaxY = box.MaxY})
+                pieces.Add(New Piece With {.Curve = curve, .Layer = entity.Layer, .Weight = entity.Weight, .MinX = box.MinX, .MinY = box.MinY, .MaxX = box.MaxX, .MaxY = box.MaxY})
             Next
         Next
         marked = New List(Of DxfSorter.SceneText)
@@ -505,6 +524,10 @@ Friend Class SceneCanvas
             panStart = e.Location
             Cursor = Cursors.SizeAll
         ElseIf e.Button = MouseButtons.Left AndAlso e.Clicks = 1 Then
+            If toolValue = SceneTool.Box Then
+                boxStart = e.Location : boxEnd = e.Location
+                Return
+            End If
             Dim world = ToWorld(e.Location)
             ClickWorld(world.X, world.Y)
         End If
@@ -512,6 +535,13 @@ Friend Class SceneCanvas
 
     Protected Overrides Sub OnMouseUp(e As MouseEventArgs)
         MyBase.OnMouseUp(e)
+        If boxStart.HasValue AndAlso e.Button = MouseButtons.Left Then
+            Dim a = ToWorld(boxStart.Value), b = ToWorld(e.Location)
+            Dim wide = Math.Abs(e.X - boxStart.Value.X) > 6 AndAlso Math.Abs(e.Y - boxStart.Value.Y) > 6
+            boxStart = Nothing
+            Invalidate()
+            If wide Then RaiseEvent BoxChosen(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y))
+        End If
         If panning Then
             panning = False
             Cursor = Cursors.Default
@@ -533,8 +563,12 @@ Friend Class SceneCanvas
             originY += (e.Y - panStart.Y) / zoom
             panStart = e.Location
             Invalidate()
-        ElseIf toolValue = SceneTool.Distance AndAlso sceneValue IsNot Nothing Then
+        ElseIf boxStart.HasValue Then
+            boxEnd = e.Location
+            Invalidate()
+        ElseIf (toolValue = SceneTool.Distance OrElse toolValue = SceneTool.AddDimension) AndAlso sceneValue IsNot Nothing Then
             Dim world = ToWorld(e.Location)
+            lastWorld = world
             hover = sceneValue.Snap(world.X, world.Y, 9 / zoom, hiddenLayers)
             Invalidate()
         End If
@@ -554,6 +588,24 @@ Friend Class SceneCanvas
                     pointB = point
                     RaiseEvent Measured(Me, sceneValue.DescribeDistance(pointA.X, pointA.Y, pointB.X, pointB.Y).Replace(" · ", Environment.NewLine))
                 End If
+            Case SceneTool.AddDimension
+                If pointA Is Nothing Then
+                    pointA = sceneValue.Snap(x, y, radius, hiddenLayers)
+                    RaiseEvent Measured(Me, "Klõpsa teine punkt.")
+                ElseIf pointB Is Nothing Then
+                    Dim second = sceneValue.Snap(x, y, radius, hiddenLayers)
+                    If Math.Abs(second.X - pointA.X) + Math.Abs(second.Y - pointA.Y) > 0.000001 Then
+                        pointB = second
+                        RaiseEvent Measured(Me, "Klõpsa kohta, kuhu mõõdujoon tuleb.")
+                    End If
+                Else
+                    Dim first = pointA, second = pointB
+                    pointA = Nothing : pointB = Nothing : hover = Nothing
+                    RaiseEvent PointsChosen(first.X, first.Y, second.X, second.Y, x, y)
+                End If
+            Case SceneTool.RemoveDimension
+                RaiseEvent RemoveAt(x, y, radius)
+            Case SceneTool.Box
             Case SceneTool.Area
                 contour = sceneValue.ContourAt(x, y, hiddenLayers)
                 RaiseEvent Measured(Me, sceneValue.DescribeContour(contour).Replace(" · ", Environment.NewLine))
@@ -636,8 +688,11 @@ Friend Class SceneCanvas
                 For Each curve In differenceValue.OnlySecond : DrawCurve(g, added, curve) : Next
             End Using
         Else
-            Using pen As New Pen(Color.FromArgb(0, 103, 192), 1.3F)
+            Dim heaviest = If(shown.Count = 0, 0.0, shown.Max(Function(p) p.Weight))
+            Using pen As New Pen(If(heaviest > 0, Color.FromArgb(40, 44, 52), Color.FromArgb(0, 103, 192)), 1.3F)
                 For Each piece In shown
+                    ' PDF: joone jämedus näha, et kontuur eristuks mõõdujoontest.
+                    If heaviest > 0 Then pen.Width = If(piece.Weight >= heaviest * 0.75, 1.9F, 0.9F)
                     If piece.MaxX < topLeft.X OrElse piece.MinX > bottomRight.X OrElse piece.MaxY < bottomRight.Y OrElse piece.MinY > topLeft.Y Then Continue For
                     DrawCurve(g, pen, piece.Curve)
                 Next
@@ -646,6 +701,7 @@ Friend Class SceneCanvas
         ' Tekstid (algne joonis): loetavas suuruses, muidu väike märk.
         Dim drawn = 0
         For Each note In sceneValue.Texts
+            If note.Outlined Then Continue For
             If hiddenLayers IsNot Nothing AndAlso hiddenLayers.Contains(note.Layer) Then Continue For
             If note.X < topLeft.X - 50 / zoom OrElse note.X > bottomRight.X OrElse note.Y < bottomRight.Y OrElse note.Y > topLeft.Y + 50 / zoom Then Continue For
             Dim size = note.Height * zoom
@@ -657,6 +713,10 @@ Friend Class SceneCanvas
                     Dim state = g.Save()
                     g.TranslateTransform(p.X, p.Y)
                     If Math.Abs(note.Angle) > 0.01 Then g.RotateTransform(CSng(-note.Angle))
+                    If note.Centered Then
+                        Dim whole = g.MeasureString(note.Value, font)
+                        g.TranslateTransform(-whole.Width / 2, CSng(size / 2))
+                    End If
                     If isMarked Then
                         Dim box = g.MeasureString(note.Value, font)
                         g.FillRectangle(Brushes.Gold, 0, -box.Height, box.Width, box.Height)
@@ -684,6 +744,39 @@ Friend Class SceneCanvas
                     DrawCurve(g, pen, curve)
                 Next
             End Using
+        End If
+        If dimensionItems IsNot Nothing Then
+            Using pen As New Pen(Color.FromArgb(0, 80, 210), 1.3F), brush As New SolidBrush(Color.FromArgb(0, 80, 210))
+                For Each item In dimensionItems
+                    If Not item.Chosen Then Continue For
+                    Dim strokes = DxfSorter.AutoDimensions.Draw(item, dimensionHeight)
+                    For Each line In strokes.Lines
+                        g.DrawLine(pen, ToScreen(line.X1, line.Y1), ToScreen(line.X2, line.Y2))
+                    Next
+                    For Each arrow In strokes.Arrows
+                        g.FillPolygon(brush, New PointF() {ToScreen(arrow.X1, arrow.Y1), ToScreen(arrow.X2, arrow.Y2), ToScreen(arrow.X3, arrow.Y3)})
+                    Next
+                Next
+            End Using
+        End If
+        If boxStart.HasValue Then
+            Dim area = Rectangle.FromLTRB(Math.Min(boxStart.Value.X, boxEnd.X), Math.Min(boxStart.Value.Y, boxEnd.Y), Math.Max(boxStart.Value.X, boxEnd.X), Math.Max(boxStart.Value.Y, boxEnd.Y))
+            Using brush As New SolidBrush(Color.FromArgb(28, 0, 80, 210)), pen As New Pen(Color.FromArgb(0, 80, 210), 1.4F) With {.DashStyle = DashStyle.Dash}
+                g.FillRectangle(brush, area)
+                g.DrawRectangle(pen, area)
+            End Using
+        End If
+        If toolValue = SceneTool.AddDimension Then
+            If pointA IsNot Nothing Then Marker(g, pointA, Color.Crimson)
+            If pointB IsNot Nothing Then
+                Marker(g, pointB, Color.Crimson)
+                Using pen As New Pen(Color.Crimson, 1.2F) With {.DashStyle = DashStyle.Dash}
+                    g.DrawLine(pen, ToScreen(pointA.X, pointA.Y), ToScreen(pointB.X, pointB.Y))
+                    g.DrawLine(pen, ToScreen((pointA.X + pointB.X) / 2, (pointA.Y + pointB.Y) / 2), ToScreen(lastWorld.X, lastWorld.Y))
+                End Using
+            ElseIf hover IsNot Nothing AndAlso hover.Kind <> "vaba" Then
+                Marker(g, hover, Color.SeaGreen)
+            End If
         End If
         If toolValue = SceneTool.Distance Then
             If pointA IsNot Nothing Then

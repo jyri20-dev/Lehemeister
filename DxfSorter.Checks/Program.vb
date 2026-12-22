@@ -92,6 +92,7 @@ Module Program
         LaserSafetyRegression.Run()
         DrawingSceneRegression.Run()
         ViewerStage2Regression.Run()
+        DimensionRegression.Run()
         ToolInventoryRegression.Run()
         Regression.Run()
         PositionRegression.Run()

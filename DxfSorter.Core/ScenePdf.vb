@@ -13,6 +13,9 @@ Public Class PdfSheet
     Public Property Scene As DrawingScene
     Public Property Hidden As ICollection(Of String)
     Public Property Difference As SceneDifference
+    ' 1.13.80: lisatud mõõdud (sinised), DimensionHeight = arvu kõrgus joonise ühikutes.
+    Public Property Dimensions As List(Of AddedDimension)
+    Public Property DimensionHeight As Double = 2.5
 End Class
 
 Public Class PdfSheetInfo
@@ -128,6 +131,11 @@ Public NotInheritable Class ScenePdf
         ElseIf scene.Texts.Count > 0 Then
             minX = scene.Texts.Min(Function(t) t.X) : maxX = scene.Texts.Max(Function(t) t.X) : minY = scene.Texts.Min(Function(t) t.Y) : maxY = scene.Texts.Max(Function(t) t.Y)
         End If
+        Dim strokes = If(sheet.Dimensions Is Nothing, New List(Of DimensionStrokes), sheet.Dimensions.Where(Function(d) d.Chosen).Select(Function(d) AutoDimensions.Draw(d, sheet.DimensionHeight)).ToList())
+        For Each line In strokes.SelectMany(Function(q) q.Lines)
+            minX = Math.Min(minX, Math.Min(line.X1, line.X2)) : maxX = Math.Max(maxX, Math.Max(line.X1, line.X2))
+            minY = Math.Min(minY, Math.Min(line.Y1, line.Y2)) : maxY = Math.Max(maxY, Math.Max(line.Y1, line.Y2))
+        Next
         Dim width = Math.Max(maxX - minX, 0.000001), height = Math.Max(maxY - minY, 0.000001)
         info = Layout(width, height, paper)
         Dim factor = info.Scale * PointsPerMm
@@ -147,6 +155,19 @@ Public NotInheritable Class ScenePdf
             For Each curve In sheet.Difference.OnlyFirst : AppendCurve(content, curve, map) : Next
             content.Append("0 0.55 0.2 RG").Append(vbLf)
             For Each curve In sheet.Difference.OnlySecond : AppendCurve(content, curve, map) : Next
+        End If
+        If strokes.Count > 0 Then
+            content.Append("0.5 w 0 0.2 0.75 RG 0 0.2 0.75 rg").Append(vbLf)
+            For Each stroke In strokes
+                For Each line In stroke.Lines
+                    Dim a = map(line.X1, line.Y1), b = map(line.X2, line.Y2)
+                    content.Append(N(a.X)).Append(" "c).Append(N(a.Y)).Append(" m ").Append(N(b.X)).Append(" "c).Append(N(b.Y)).Append(" l S").Append(vbLf)
+                Next
+                For Each arrow In stroke.Arrows
+                    Dim a = map(arrow.X1, arrow.Y1), b = map(arrow.X2, arrow.Y2), c = map(arrow.X3, arrow.Y3)
+                    content.Append(N(a.X)).Append(" "c).Append(N(a.Y)).Append(" m ").Append(N(b.X)).Append(" "c).Append(N(b.Y)).Append(" l ").Append(N(c.X)).Append(" "c).Append(N(c.Y)).Append(" l h f").Append(vbLf)
+                Next
+            Next
         End If
         Dim bytes As New List(Of Byte)(Encoding.ASCII.GetBytes(content.ToString()))
         Dim addText = Sub(value As String, x As Double, y As Double, size As Double, angle As Double, gray As Double)

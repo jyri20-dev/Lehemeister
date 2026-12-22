@@ -86,8 +86,18 @@ Namespace StepImport
         ' 1.13.51 (kasutaja 21.12.2026): pöördmatriits unibend_2 pingi tööriistaandmetest (LowerTool, 29.10.2024); nimes ei ole kraadimärki.
         Private ReadOnly Xpert150Dies As String() = {"V06-30°", "V06S-30°", "V10-30°", "V10S-30°", "V16-30°", "V16-85°", "V24-85°", "V32-85°", "V50-60°", "V100-80°", "unibend_2"}
         Private ReadOnly Xpert150Punches As String() = {"P02R-155", "P02R-175", "P04R-250", "P05R-175", "P05R-250", "P07R-155", "P07R-175", "P07RFA-250", "P10R-130-R15", "P10R-130-R20", "P12R-110-R05", "P12R-110-R10"}
-        Private ReadOnly Xpert150Materials As String() = {"DC01", "DX51", "S235JR", "S355MC", "1.4301", "1.4401", "ALU35", "ALU50"}
+        Private ReadOnly Xpert150Materials As String() = {"DC01", "DX51", "S235JR", "S355MC", "1.4301", "1.4401", "ALU35", "ALU50", "Hardox400-450", "Hardox500"}
         Private ReadOnly Xpert320Materials As String() = {"By Steel", "By Stainless", "By Aluminium", "S355MC", "Weldox 700"}
+
+        ''' <summary>Pingi programmides nähtud nimed (kind = PressNames.MaterialKind / UpperKind / LowerKind).</summary>
+        Public Function KnownNames(pressMachine As String, kind As String) As IReadOnlyList(Of String)
+            Dim small = ProgramMachine(pressMachine) = Xpert150Machine
+            Select Case kind
+                Case PressNames.MaterialKind : Return If(small, Xpert150Materials, Xpert320Materials)
+                Case PressNames.UpperKind : Return If(small, Xpert150Punches, Xpert320Punches)
+                Case Else : Return If(small, Xpert150Dies, Xpert320Dies)
+            End Select
+        End Function
 
         ''' <summary>Painutuse pingi nimi (Xpert 320 / Xpert 150) → nimi .bpx-is; Nothing, kui pingi programmi ei tehta.</summary>
         Public Function ProgramMachine(pressMachine As String) As String
@@ -254,6 +264,8 @@ Namespace StepImport
             If u.StartsWith("DX51", StringComparison.Ordinal) Then Return "DX51"
             If u = "S235" Then Return "S235JR"
             If u.StartsWith("AW", StringComparison.Ordinal) OrElse u.Contains("ALUMI") OrElse u.Contains("5754") Then Return "ALU35"
+            ' 1.13.79 (pingi veateade 22.12.2026: material 'Hardox 400-450' is missing): pingi loendis on Hardox ilma tühikuta. Pink võrdleb nime täht-tähelt.
+            If u.StartsWith("HARDOX", StringComparison.Ordinal) Then Return "Hardox" & n.Substring(6).Trim()
             Return n
         End Function
         Public Function FileNameFor(baseName As String, pattern As FlatPattern) As String

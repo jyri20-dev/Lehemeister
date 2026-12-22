@@ -532,6 +532,24 @@ details.db-history table.grid { margin-top: 8px; font-size: 13px; color: var(--t
   .users-admin .license-expand { grid-column: 3; grid-row: 1; }
 }
 
+/* 1.13.81: rühmade koostamine (Haldus → Kasutajad ja rühmad). */
+.users-admin > .left { display: flex; flex-direction: column; }
+.users-admin > .left > .my-account { order: 2; }
+.team-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.team-actions .button { font-size: 13px; padding: 5px 10px; }
+.team-empty { margin: 0 0 0 2px; padding: 10px 14px; border: 1px dashed var(--border); border-radius: 9px; }
+.group-editor { border-top: 4px solid var(--team); scroll-margin-top: 10px; }
+.group-editor h3 { margin: 16px 0 8px; }
+.group-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 16px; }
+.group-fields input[type=color] { padding: 2px; width: 64px; height: 36px; flex: none; }
+.group-search { width: min(320px, 100%); margin-bottom: 8px; }
+.group-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; max-height: 320px; overflow: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); }
+.group-member { align-items: flex-start; }
+.group-member input { flex: none; }
+.pending-card td select { min-width: 190px; max-width: 100%; }
+.pending-card td:last-child { display: flex; flex-wrap: wrap; gap: 6px; }
+.group-member small { display: block; color: var(--muted); }
+
 /* Salvestamata muudatused (Seaded): riba jääb ekraani alla nähtavale, kuni muudatus on salvestatud. */
 .settings-save.dirty { position: sticky; bottom: 10px; z-index: 5; border: 1px solid var(--warn); border-left: 6px solid var(--warn); background: color-mix(in srgb, var(--warn-bg) 70%, var(--surface)); }
 .dirty-note { color: var(--warn); font-weight: 700; }

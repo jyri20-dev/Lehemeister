@@ -13,6 +13,8 @@ Public Class SceneEntity
     Public Property Kind As String = ""
     Public Property Layer As String = ""
     Public Property Linetype As String = ""
+    ' 1.13.79: joone jämedus (PDF; ühik ainult sama lehe piires võrreldav), 0 = teadmata.
+    Public Property Weight As Double
     Public ReadOnly Property Curves As New List(Of LaserCurve)
     ' False: ellips, splain või kaldu tasandil objekt murdjoonena (pikkus ligikaudne).
     Public Property Exact As Boolean = True
@@ -30,6 +32,9 @@ Public Class SceneText
     Public Property Height As Double
     Public Property Angle As Double
     Public Property Value As String = ""
+    ' 1.13.80 (PDF): X, Y on teksti keskkoht; Outlined = kiri on joonisel ka joontena (vaataja ei joonista seda teist korda).
+    Public Property Centered As Boolean
+    Public Property Outlined As Boolean
 End Class
 
 Public Class SceneLayer

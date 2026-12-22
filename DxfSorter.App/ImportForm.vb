@@ -61,7 +61,9 @@ Friend Class ImportForm
         Return Nothing
     End Function
 
-    Public Sub New(file As String, Optional forBending As Boolean = False)
+    Public Sub New(file As String, Optional forBending As Boolean = False, Optional scale As Double = 1)
+        ' 1.13.80: mõõtkava joonise mõõtudest ette antud (mitte alati 1).
+        If scale >= CDbl(pdfScale.Minimum) AndAlso scale <= CDbl(pdfScale.Maximum) Then pdfScale.Value = CDec(Math.Round(scale, 3))
         sourcePath = file
         isPdf = Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
         Me.forBending = forBending AndAlso isPdf

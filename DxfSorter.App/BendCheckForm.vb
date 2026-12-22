@@ -1834,13 +1834,13 @@ Partial Friend Class BendCheckForm
 
     Private Sub OpenDrawing()
         Using dialog As New OpenFileDialog With {.Title = UiMessage.DialogTitle("Ava joonis või vali koos DXF ja PDF"), .Multiselect = True,
-            .Filter = UiMessage.DialogFilter("Joonised (*.step;*.stp;*.dxf;*.dwg;*.pdf)|*.step;*.stp;*.dxf;*.dwg;*.pdf|STEP-mudel (*.step;*.stp)|*.step;*.stp|DXF/DWG-joonis (*.dxf;*.dwg)|*.dxf;*.dwg|PDF-joonis (*.pdf)|*.pdf")}
+            .Filter = UiMessage.DialogFilter("Joonised (*.step;*.stp;*.dxf;*.dwg;*.pdf;*.bpx)|*.step;*.stp;*.dxf;*.dwg;*.pdf;*.bpx|STEP-mudel (*.step;*.stp)|*.step;*.stp|DXF/DWG-joonis (*.dxf;*.dwg)|*.dxf;*.dwg|PDF-joonis (*.pdf)|*.pdf|Pingi programm (*.bpx)|*.bpx")}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             OpenDrawingFiles(dialog.FileNames)
         End Using
     End Sub
 
-    Friend Shared ReadOnly DrawingExtensions As String() = {".step", ".stp", ".dxf", ".dwg", ".pdf"}
+    Friend Shared ReadOnly DrawingExtensions As String() = {".step", ".stp", ".dxf", ".dwg", ".pdf", ".bpx"}
 
     ' Valitud või aknasse lohistatud joonis(ed): üks joonis või koos DXF-laotus ja PDF (lohistamine nagu veebis, kasutaja 15.12.2026).
     Private Sub OpenDrawingFiles(names As String())
@@ -1848,6 +1848,10 @@ Partial Friend Class BendCheckForm
         If Not ConfirmDiscard("Kas asendan praeguse detaili valitud joonisega?") Then Return
         Try
             If Not Path.GetExtension(names(0)).Equals(".pdf", StringComparison.OrdinalIgnoreCase) Then Cursor = Cursors.WaitCursor
+            If names.Length = 1 AndAlso Path.GetExtension(names(0)).Equals(".bpx", StringComparison.OrdinalIgnoreCase) Then
+                OpenPressProgram(names(0))
+                Return
+            End If
             If names.Length = 1 Then
                 ImportDrawing(names(0))
             Else
@@ -1858,6 +1862,7 @@ Partial Friend Class BendCheckForm
             End If
             ' Edasta painutus: need failid lähevad sõnumiga kaasa. Uus joonis ei ole enam saadud sõnumi detail.
             openedFiles = names.ToArray()
+            If Not names.Contains(openedProgram, StringComparer.OrdinalIgnoreCase) Then openedProgram = ""
             ' 1.13.64: uue joonise juures eelmise joonise märgid ei kehti.
             If Not openingShare Then flatCanvas.ClearDrawingMarks()
             If Not openingShare Then
@@ -2934,6 +2939,7 @@ Partial Friend Class BendCheckForm
     ' Üks ekspordinupp. 1.13.39 (kasutaja 21.12.2026: "see peab alati olema tegelik kontuur"): kui on STEP-i/joonise/karbi tegelik kontuur,
     ' salvestatakse see ilma küsimata; mõõtudest tuletatud ristkülik ainult siis, kui tegelikku kontuuri ei ole.
     Private Sub ExportAny(sender As Object, e As EventArgs)
+        If ProgramWithoutContour() Then Return
         If loadedBlank IsNot Nothing Then
             ' Jooniselt loetud laotus: alati joonise enda lõikekontuur (avad ja kaared).
             ExportBlank()

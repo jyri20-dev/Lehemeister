@@ -566,17 +566,17 @@ Friend NotInheritable Class ShareInboxForm
     Private ReadOnly receivedFiles As New ListBox With {.Dock = DockStyle.Fill, .IntegralHeight = False, .HorizontalScrollbar = True,
         .AccessibleName = "Sõnumi manused"}
     Private ReadOnly openAttachment As New Button With {.Text = "Ava originaal…", .Tag = "compact", .AutoSize = True}
-    Private ReadOnly fileList As New TableLayoutPanel With {.ColumnCount = 1, .RowCount = 3, .Height = 166, .Visible = False}
+    Private ReadOnly fileList As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3,
+        .Padding = New Padding(8, 0, 0, 0), .Visible = False}
     Private ReadOnly navigation As New TreeView With {.Dock = DockStyle.Fill, .HideSelection = False, .BorderStyle = BorderStyle.None, .FullRowSelect = True,
-        .AccessibleName = "Vestluste kanalid"}
+        .Indent = 14, .ShowLines = False, .ShowRootLines = False, .AccessibleName = "Vestluste kanalid"}
     Private ReadOnly refreshTimer As New Timer With {.Interval = 12000}
     Private visibleTopics As New List(Of NasShare.ShareTopic)
     Private currentTopic As NasShare.ShareTopic
     Private showingDrawings As Boolean
     Private showingGroups As Boolean
-    Private drawingMessage As NasShare.ShareMessage
     Private ReadOnly getPreviewPath As Func(Of NasShare.ShareMessage, NasShare.ShareFile, Task(Of String))
-    Private drawingFiles As New List(Of NasShare.ShareFile)
+    Private ReadOnly drawingFiles As New List(Of (Message As NasShare.ShareMessage, File As NasShare.ShareFile))
     Private rebuildingTopics As Boolean
     Private ReadOnly previewFiles As New Dictionary(Of String, String)
     Private ReadOnly replyButton As New Button With {.Text = "Vasta…", .AutoSize = True, .Enabled = False}
@@ -639,9 +639,11 @@ Friend NotInheritable Class ShareInboxForm
         readingPane.RowStyles.Add(New RowStyle(SizeType.Percent, 67))
         readingPane.Controls.Add(titleLabel, 0, 0)
         readingPane.Controls.Add(metaLabel, 0, 1)
-        readingPane.Controls.Add(fileButton, 0, 2)
-        detailRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 58))
-        detailRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 42))
+        Dim messageActions As New FlowLayoutPanel With {.AutoSize = True, .Dock = DockStyle.Fill, .Margin = Padding.Empty}
+        messageActions.Controls.AddRange({stateRow, fileButton})
+        readingPane.Controls.Add(messageActions, 0, 2)
+        detailRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 62))
+        detailRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 38))
         Dim pictureHost As New Panel With {.Dock = DockStyle.Fill, .Margin = Padding.Empty}
         pictureHost.Controls.Add(previewBox)
         pictureHost.Controls.Add(noPreviewLabel)
@@ -653,20 +655,23 @@ Friend NotInheritable Class ShareInboxForm
         fileList.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         fileList.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         fileList.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        fileList.Controls.Add(New Label With {.Text = "Joonised ja pildid", .AutoSize = True}, 0, 0)
+        fileList.Controls.Add(New Label With {.Text = "Vestluse manused", .AutoSize = True}, 0, 0)
         fileList.Controls.Add(receivedFiles, 0, 1)
         fileList.Controls.Add(openAttachment, 0, 2)
-        info.Controls.AddRange(New Control() {stateRow, fileList, verdictLabel, reasonLabel, toolsLabel, bendLabel})
+        info.Controls.AddRange(New Control() {verdictLabel, reasonLabel, toolsLabel, bendLabel})
         stateRow.Visible = Not suggestions
         ' Infoveeru tekstid murduvad veeru laiuses (enne lõigati ära).
         AddHandler info.Resize, Sub()
                                     Dim width = Math.Max(120, info.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8)
-                                    fileList.Width = width
                                     For Each label In {verdictLabel, reasonLabel, toolsLabel, bendLabel}
                                         label.MaximumSize = New Size(width, 0)
                                     Next
                                 End Sub
-        detailRow.Controls.Add(info, 1, 0)
+        Dim infoHost As New Panel With {.Dock = DockStyle.Fill, .Margin = Padding.Empty}
+        infoHost.Controls.Add(info)
+        infoHost.Controls.Add(fileList)
+        AddHandler fileList.VisibleChanged, Sub() info.Visible = Not fileList.Visible
+        detailRow.Controls.Add(infoHost, 1, 0)
         readingPane.Controls.Add(detailRow, 0, 3)
         readingPane.Controls.Add(thread, 0, 4)
         verdictLabel.Font = New Font(Font.FontFamily, Font.Size * 1.15F, FontStyle.Bold)
@@ -680,7 +685,7 @@ Friend NotInheritable Class ShareInboxForm
         split.Panel2.Controls.Add(emptyLabel)
         Controls.Add(split)
         If Not suggestions Then
-            Dim sidebar As New Panel With {.Dock = DockStyle.Left, .Width = 205, .Padding = New Padding(10, 10, 10, 10), .Tag = "card"}
+            Dim sidebar As New Panel With {.Dock = DockStyle.Left, .Width = 225, .Padding = New Padding(10, 10, 10, 10), .Tag = "card"}
             sidebar.Controls.Add(navigation)
             sidebar.Controls.Add(New Label With {.Text = "Vestlused", .Dock = DockStyle.Top, .Height = 32, .Font = New Font(Font, FontStyle.Bold)})
             Controls.Add(sidebar)
@@ -689,8 +694,14 @@ Friend NotInheritable Class ShareInboxForm
         End If
         Controls.Add(bar)
         AddHandler Shown, Sub()
-                              split.SplitterDistance = Math.Min(305, Math.Max(230, CInt(split.Width * 0.28)))
+                              split.SplitterDistance = Math.Min(305, Math.Max(210, CInt(split.Width * 0.27)))
                           End Sub
+        AddHandler readingPane.Resize, Sub()
+                                          Dim width = Math.Max(160, readingPane.ClientSize.Width - readingPane.Padding.Horizontal)
+                                          titleLabel.MaximumSize = New Size(width, 0)
+                                          metaLabel.MaximumSize = New Size(width, 0)
+                                          stateRow.MaximumSize = New Size(width, 0)
+                                      End Sub
 
         If fetchOnLoad Then
             AddHandler Load, Async Sub() Await LoadMessagesAsync()
@@ -756,12 +767,17 @@ Friend NotInheritable Class ShareInboxForm
             End If
             dialog.allMessages.Add(question)
             dialog.fullMessages(question.Id) = question
+            Dim reply As New NasShare.ShareMessage With {.Id = "reply", .Thread = question.Id, .Title = question.Title,
+                .FromName = "Näidisprojektijuht", .ToName = drawings.Name, .Topic = drawings.Id, .Sent = question.Sent.AddMinutes(2),
+                .Question = "Vaatan joonise üle.", .IsDrawing = True, .IsRead = True}
+            dialog.allMessages.Add(reply)
+            dialog.fullMessages(reply.Id) = reply
             dialog.RebuildTopics()
             dialog.Show(owner)
             dialog.ShowFolder(Folder.Inbox)
             Await dialog.ShowReceivedPreviewAsync()
-            If Not dialog.drawingPreview.HasImage OrElse dialog.receivedFiles.SelectedIndex <> 1 Then
-                Throw New InvalidOperationException("Vestluse avamisel ei kuvatud märgitud joonist.")
+            If Not dialog.drawingPreview.HasImage OrElse dialog.noPreviewLabel.Visible OrElse dialog.receivedFiles.SelectedIndex <> 1 Then
+                Throw New InvalidOperationException("Vestluse avamisel ei kuvatud varasemat märgitud joonist.")
             End If
             dialog.receivedFiles.SelectedIndex = 0
             Await dialog.ShowReceivedPreviewAsync()
@@ -1007,7 +1023,7 @@ Friend NotInheritable Class ShareInboxForm
         emptyLabel.Visible = False
         readingPane.Visible = True
         titleLabel.Text = If(message.Title = "", "(pealkirjata)", message.Title)
-        metaLabel.Text = message.Sender & "  →  " & message.Receiver & "     " & message.Sent.ToString("dddd, dd.MM.yyyy HH:mm") &
+        metaLabel.Text = message.Sender & "  →  " & message.Receiver & "     " & message.Sent.ToString("dd.MM.yyyy HH:mm") &
             If(message.Suggestion, "     ★ parandusettepanek" & If(message.Done, " · tehtud" & If(message.DoneNote = "", "", ": " & message.DoneNote), ""), "")
         bendLabel.Visible = False
         verdictLabel.Text = "" : reasonLabel.Text = "" : toolsLabel.Text = ""
@@ -1276,7 +1292,6 @@ Friend NotInheritable Class ShareInboxForm
     End Function
 
     Private Sub ClearReceivedFiles()
-        drawingMessage = Nothing
         drawingFiles.Clear()
         receivedFiles.Items.Clear()
         fileList.Visible = False
@@ -1285,32 +1300,47 @@ Friend NotInheritable Class ShareInboxForm
     End Sub
 
     Private Sub ShowReceivedFiles(message As NasShare.ShareMessage)
-        drawingMessage = message
-        drawingFiles = message.Files.Where(Function(file) Not file.IsPreview OrElse message.MarkedDrawing = "").ToList()
+        Dim earlier = allMessages.Where(Function(entry) entry.Id <> message.Id AndAlso entry.IsDrawing AndAlso
+            entry.Thread <> "" AndAlso entry.Thread = message.Thread).OrderByDescending(Function(entry) entry.Sent)
+        For Each entry In {message}.Concat(earlier)
+            Dim source As NasShare.ShareMessage = Nothing
+            If Not fullMessages.TryGetValue(entry.Id, source) Then source = entry
+            For Each file In source.Files
+                If Not file.IsPreview OrElse source.MarkedDrawing = "" Then drawingFiles.Add((source, file))
+            Next
+        Next
         fileList.Visible = drawingFiles.Count > 0
         drawingPreview.Visible = fileList.Visible
         If Not fileList.Visible Then
             noPreviewLabel.Text = ""
-            SetPreviewHeight(False)
+            readingPane.RowStyles(3).Height = 0
+            readingPane.RowStyles(4).Height = 100
             Return
         End If
-        drawingPreview.BringToFront()
-        readingPane.RowStyles(3).Height = 56
-        readingPane.RowStyles(4).Height = 44
-        For Each file In drawingFiles
-            receivedFiles.Items.Add(If(file.IsPreview, "Märgitud eelvaade", file.FileName &
-                If(String.Equals(file.FileName, message.MarkedDrawing, StringComparison.OrdinalIgnoreCase), " · märgitud koht", "")))
+        noPreviewLabel.Visible = False
+        readingPane.RowStyles(3).Height = 62
+        readingPane.RowStyles(4).Height = 38
+        Dim byName = drawingFiles.ToLookup(Function(item) item.File.FileName, StringComparer.OrdinalIgnoreCase)
+        For Each attachment In drawingFiles
+            Dim name = If(attachment.File.IsPreview, "Märgitud eelvaade", attachment.File.FileName)
+            Dim marked = Not attachment.File.IsPreview AndAlso attachment.Message.PreviewFor(attachment.File) IsNot Nothing
+            If byName(attachment.File.FileName).Count() > 1 Then
+                name &= " · " & attachment.Message.Sender & " " & attachment.Message.Sent.ToString("dd.MM HH:mm")
+            End If
+            receivedFiles.Items.Add(If(marked, "◉ ", "") & name)
         Next
-        Dim markedIndex = drawingFiles.FindIndex(Function(file) String.Equals(file.FileName, message.MarkedDrawing, StringComparison.OrdinalIgnoreCase))
+        Dim latestFiles = drawingFiles(0).Message.Id
+        Dim markedIndex = drawingFiles.FindIndex(Function(item) item.Message.Id = latestFiles AndAlso Not item.File.IsPreview AndAlso
+            item.Message.PreviewFor(item.File) IsNot Nothing)
         receivedFiles.SelectedIndex = Math.Max(0, markedIndex)
     End Sub
 
     Private Async Function ShowReceivedPreviewAsync() As Task
-        Dim message = drawingMessage
         Dim index = receivedFiles.SelectedIndex
-        openAttachment.Enabled = message IsNot Nothing AndAlso index >= 0 AndAlso index < drawingFiles.Count
+        openAttachment.Enabled = index >= 0 AndAlso index < drawingFiles.Count
         If Not openAttachment.Enabled Then Return
-        Dim selected = drawingFiles(index)
+        Dim message = drawingFiles(index).Message
+        Dim selected = drawingFiles(index).File
         Dim marked = message.PreviewFor(selected)
         Dim name = If(selected.IsPreview, "Märgitud eelvaade", selected.FileName)
         Await drawingPreview.ShowFileAsync(name, Function() getPreviewPath(message, If(marked, selected)),
@@ -1319,8 +1349,9 @@ Friend NotInheritable Class ShareInboxForm
 
     Private Async Function OpenReceivedOriginalAsync() As Task
         Dim selected = receivedFiles.SelectedIndex
-        If drawingMessage Is Nothing OrElse selected < 0 OrElse selected >= drawingFiles.Count Then Return
-        Await PreviewAttachmentAsync(drawingMessage, drawingFiles(selected))
+        If selected < 0 OrElse selected >= drawingFiles.Count Then Return
+        Dim attachment = drawingFiles(selected)
+        Await PreviewAttachmentAsync(attachment.Message, attachment.File)
     End Function
 
     Private Sub ShowAttachments(anchor As Control)

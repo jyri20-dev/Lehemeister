@@ -480,6 +480,10 @@ function share_archived(array $message, array $user): bool
 function public_share(array $message, array $user): array
 {
     $message['kind'] = ($message['job']['kind'] ?? '') === 'drawing' ? 'drawing' : 'bend';
+    if ($message['kind'] === 'drawing' && ($message['job']['marked_file'] ?? '') !== '') {
+        $message['marked_file'] = $message['job']['marked_file'];
+        $message['marked_page'] = (int)($message['job']['marked_page'] ?? 1);
+    }
     unset($message['job']);
     $message['read'] = share_is_read($message, $user);
     unset($message['read_by']);

@@ -7,7 +7,7 @@ Windowsi päises **Vestlused** avab kolm vaadet ühes aknas. Vasakul valid vestl
 - **Jooniste küsimused** koondab otsesõnumina esitatud jooniseküsimused. Sõnumi juures on joonise eelvaade ja märgitud koht.
 - **Kanalid** on ühised vestlused. Kanalil võib olla üks tasand alamteemasid. Sõnumi ja selle manuseid näevad kanali või alamteema liikmed.
 
-Sõnumile vastates jääb vastus samasse arutellu. Vajadusel saab kasutada olekuid **Ootel**, **Pooleli** ja **Lahendatud**. Failinime valides kuvatakse eelvaade. Ühele joonisele saab sõnumis lisada märgitud eelvaate, mis jääb selle failiga seotuks. Ühte jooniseküsimusse mahub kuni kümme joonist või fotot.
+Sõnumile vastates jääb vastus samasse arutellu. Vajadusel saab kasutada olekuid **Ootel**, **Pooleli** ja **Lahendatud**. **Vestluse manused** näitab ka varasemate sõnumite jooniseid. Vali fail, et näha eelvaadet. Ühele joonisele saab sõnumis lisada märgitud eelvaate, mis jääb selle failiga seotuks. Ühte jooniseküsimusse mahub kuni kümme joonist või fotot.
 
 ## Kanalite haldamine
 

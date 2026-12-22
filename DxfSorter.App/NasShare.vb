@@ -85,6 +85,8 @@ Friend Module NasShare
         Public Property DoneNote As String = ""
         Public Property Files As New List(Of ShareFile)
         Public Property Job As JsonObject
+        Public Property ListedMarkedDrawing As String = ""
+        Public Property ListedMarkedPage As Integer
         Public Property IsDrawing As Boolean
         Public Property Topic As String = ""
         Public Property GroupMembers As New List(Of String)
@@ -98,13 +100,13 @@ Friend Module NasShare
 
         Public ReadOnly Property MarkedDrawing As String
             Get
-                Return JsonText(Job, "marked_file")
+                Return If(Job Is Nothing, ListedMarkedDrawing, JsonText(Job, "marked_file"))
             End Get
         End Property
 
         Public ReadOnly Property MarkedPage As Integer
             Get
-                Return Math.Max(1, JsonNumber(Job, "marked_page"))
+                Return Math.Max(1, If(Job Is Nothing, ListedMarkedPage, JsonNumber(Job, "marked_page")))
             End Get
         End Property
 
@@ -337,6 +339,7 @@ Friend Module NasShare
             .IsRead = JsonFlag(item, "read"), .Mine = JsonFlag(item, "mine"), .Archived = JsonFlag(item, "archived"),
             .State = If(JsonText(item, "state") = "", "waiting", JsonText(item, "state")), .StateBy = JsonText(item, "state_by"), .Done = JsonFlag(item, "done"), .DoneNote = JsonText(item, "done_note"),
             .Job = TryCast(item?("job"), JsonObject), .Topic = JsonText(item, "topic"),
+            .ListedMarkedDrawing = JsonText(item, "marked_file"), .ListedMarkedPage = JsonNumber(item, "marked_page"),
             .IsDrawing = JsonText(item, "kind") = "drawing" OrElse JsonText(item?("job"), "kind") = "drawing"}
         For Each member In If(TryCast(item?("group_members"), JsonArray), New JsonArray())
             If member IsNot Nothing Then message.GroupMembers.Add(member.GetValue(Of String)())

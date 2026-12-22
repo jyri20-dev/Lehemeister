@@ -14,7 +14,7 @@ Public Class DrawingCleanerForm
     ' Puhastatava faili algfail (DWG enne teisendust): aruandesse.
     Private ReadOnly sources As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
     Private ReadOnly destination As New TextBox With {.ReadOnly = True, .Dock = DockStyle.Fill}
-    Private ReadOnly selectFiles As New Button With {.Text = "Vali DXF / DWG…", .AutoSize = True}
+    Private ReadOnly selectFiles As New Button With {.Text = "Vali DXF / DWG…", .AutoSize = True, .Tag = "primary"}
     Private ReadOnly selectFolder As New Button With {.Text = "Vali kaust…", .AutoSize = True}
     Private ReadOnly analyzeButton As New Button With {.Text = "Analüüsi valikuid", .AutoSize = True, .Enabled = False}
     Private ReadOnly exportButton As New Button With {.Text = "Salvesta puhtad DXF-id", .AutoSize = True, .Enabled = False, .Tag = "primary"}
@@ -69,26 +69,23 @@ Public Class DrawingCleanerForm
         Size = New Size(1180, 850)
         MinimumSize = New Size(1000, 750)
         StartPosition = FormStartPosition.CenterParent
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 7, .Padding = New Padding(20)}
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 8, .Padding = New Padding(14)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 206))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 0))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 82))
-        layout.Controls.Add(AppTheme.Header("Jooniste puhastaja", "Vali puhastusreeglid, kontrolli eemaldatavaid objekte ja salvesta uus koopia."), 0, 0)
+        layout.Controls.Add(AppTheme.Header("Jooniste puhastaja", "Ava joonised, vaata tulemus üle ja salvesta puhtad DXF-id."), 0, 0)
         Dim input As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 3, .RowCount = 2,
             .Padding = New Padding(12, 8, 12, 8), .Tag = "card"}
         input.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 180))
         input.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         input.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 150))
         input.Controls.Add(selectFiles, 0, 0)
-        Dim fileNote As New Label With {.Text = "Puhastatakse joonise mudeliruumi. Tulemus salvestatakse uude DXF-faili.",
-            .AutoSize = True, .Anchor = AnchorStyles.Left, .Tag = "muted"}
-        input.Controls.Add(fileNote, 1, 0)
-        input.SetColumnSpan(fileNote, 2)
         input.Controls.Add(New Label With {.Text = "Tulemuste kaust", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 1)
         destination.Anchor = AnchorStyles.Left Or AnchorStyles.Right
         input.Controls.Add(destination, 1, 1)
@@ -96,9 +93,8 @@ Public Class DrawingCleanerForm
         ' Nähtav lohistamise ala nagu veebis (kasutaja 19.12.2026): klõps avab failivaliku, faili võib lasta lahti kogu vahelehel.
         Dim dropArea As New DropZone("Lohista DXF- või DWG-joonised (või kaust) siia või klõpsa valimiseks", Sub() SelectInputFiles(Me, EventArgs.Empty)) With {
             .Dock = DockStyle.Fill, .Margin = New Padding(3, 8, 3, 2)}
-        input.RowCount = 3
-        input.Controls.Add(dropArea, 0, 2)
-        input.SetColumnSpan(dropArea, 3)
+        input.Controls.Add(dropArea, 1, 0)
+        input.SetColumnSpan(dropArea, 2)
         layout.Controls.Add(input, 0, 1)
         Dim settings As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .Padding = New Padding(12, 8, 12, 8), .Tag = "card"}
         settings.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 40))
@@ -109,6 +105,12 @@ Public Class DrawingCleanerForm
         options.Controls.AddRange(New Control() {textOption, dimensionsOption, hatchesOption, duplicatesOption, zeroOption, sheetOption, ruleOption, purgeOption})
         options.Controls.Add(New Label With {.Text = "Väljund", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold), .Margin = New Padding(3, 10, 3, 0)})
         options.Controls.Add(laserReadyOption)
+        AddHandler options.SizeChanged, Sub()
+                                            Dim available = Math.Max(1, options.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8)
+                                            For Each optionBox In options.Controls.OfType(Of CheckBox)()
+                                                optionBox.MaximumSize = New Size(available, 0)
+                                            Next
+                                        End Sub
         settings.Controls.Add(options, 0, 0)
         Dim layerPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 2}
         layerPanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 28))
@@ -122,15 +124,25 @@ Public Class DrawingCleanerForm
         linetypePanel.Controls.Add(New Label With {.Text = "Eemaldatavad joonetüübid", .AutoSize = True, .Font = New Font("Segoe UI", 11, FontStyle.Bold)}, 0, 0)
         linetypePanel.Controls.Add(linetypes, 0, 1)
         settings.Controls.Add(linetypePanel, 2, 0)
-        layout.Controls.Add(settings, 0, 2)
-        layout.Controls.Add(summary, 0, 3)
+        Dim rulesToggle As New CheckBox With {.Text = "Puhastusreeglid", .Appearance = Appearance.Button,
+            .AutoSize = True, .Anchor = AnchorStyles.Left, .Padding = New Padding(8, 3, 8, 3)}
+        rulesToggle.AccessibleDescription = "Ava või sule eemaldatavate objektide, kihtide ja joonetüüpide valikud."
+        settings.Visible = False
+        AddHandler rulesToggle.CheckedChanged, Sub()
+                                                  settings.Visible = rulesToggle.Checked
+                                                  layout.RowStyles(3).Height = If(settings.Visible, LogicalToDeviceUnits(206), 0)
+                                              End Sub
+        layout.Controls.Add(rulesToggle, 0, 2)
+        layout.Controls.Add(settings, 0, 3)
+        layout.Controls.Add(summary, 0, 4)
         For Each column In {"Fail", "Alguses", "Eemaldatakse", "Alles", "Tekstid", "Mõõdud", "Täited", "Duplikaadid", "Kihid", "Joonetüübid", "Nullpikkus", "Lõikepikkus", "Sisselõikeid", "Kontroll"}
             grid.Columns.Add(column, column)
         Next
         grid.Columns(0).FillWeight = 250
-        layout.Controls.Add(grid, 0, 4)
-        Dim actions As New FlowLayoutPanel With {.Anchor = AnchorStyles.Right, .AutoSize = True, .WrapContents = False}
-        actions.Controls.AddRange(New Control() {searchBox, searchButton, analyzeButton, previewButton, outputButton, openFolderButton, exportButton})
+        layout.Controls.Add(grid, 0, 5)
+        Dim actions As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .WrapContents = True, .Tag = "card",
+            .Padding = New Padding(6), .FlowDirection = FlowDirection.RightToLeft}
+        actions.Controls.AddRange(New Control() {exportButton, openFolderButton, previewButton, analyzeButton, outputButton, searchButton, searchBox})
         outputMenu.Items.Add("Salvesta kõik puhastatud joonised PDF-iks…", Nothing, Sub()
                                                                                       Try
                                                                                           Dim saved = ScenePrinter.SavePdf(Me, OutputSheets(), "joonised.pdf", destination.Text)
@@ -147,8 +159,8 @@ Public Class DrawingCleanerForm
                                                                             End Try
                                                                         End Sub)
         AddHandler outputButton.Click, Sub() outputMenu.Show(outputButton, New Point(0, outputButton.Height))
-        layout.Controls.Add(actions, 0, 5)
-        layout.Controls.Add(status, 0, 6)
+        layout.Controls.Add(actions, 0, 6)
+        layout.Controls.Add(status, 0, 7)
         laserPage.Controls.Add(laserPanel)
         cleanPage.Controls.Add(layout)
         tabs.TabPages.Add(laserPage)

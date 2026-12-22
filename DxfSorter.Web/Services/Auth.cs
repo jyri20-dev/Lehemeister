@@ -22,6 +22,8 @@ public static class Auth
         public bool active { get; set; }
         public long created { get; set; }
         public long last_login { get; set; }
+        public int seat_limit { get; set; } = 1;
+        public List<UserDevice> devices { get; set; } = new();
         /// <summary>Kontol on parool (administraator alati; tavakasutaja logib kohtvõrgust sisse ainult nimega).</summary>
         public bool password { get; set; }
         /// <summary>Ainult sellele kasutajale peidetud tööülesanded (lisaks kõigile peidetutele).</summary>
@@ -32,6 +34,14 @@ public static class Auth
         public bool HasEmail => email?.Contains('@') == true;
         public string Shown => string.IsNullOrWhiteSpace(name) ? email : name;
         public string LastLogin => last_login > 0 ? DateTimeOffset.FromUnixTimeSeconds(last_login).LocalDateTime.ToString("dd.MM.yyyy HH:mm") : "–";
+    }
+
+    public sealed class UserDevice
+    {
+        public string id { get; set; }
+        public string name { get; set; }
+        public long last { get; set; }
+        public string LastSeen => DateTimeOffset.FromUnixTimeSeconds(last).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
     }
 
     public sealed class InviteItem
@@ -123,6 +133,7 @@ public static class Auth
     public static event Action Changed;
 
     public static bool LoggedIn => !Required || User != null;
+    public static bool DeviceRevoked { get; private set; }
     public static bool IsAdmin => User?.IsAdmin == true;
 
     public static async Task InitAsync(HttpClient client)
@@ -165,6 +176,7 @@ public static class Auth
     public static async Task RefreshAsync()
     {
         var state = await GetAsync("auth_state");
+        DeviceRevoked = Bool(state, "device_revoked");
         SetupNeeded = Bool(state, "setup_needed");
         SetupAllowed = Bool(state, "setup_allowed");
         MailConfigured = Bool(state, "mail");
@@ -249,7 +261,7 @@ public static class Auth
         await AfterLoginAsync(await PostAsync("setup", new { email, name, password }));
 
     public static async Task LoginAsync(string email, string password, string name = "") =>
-        await AfterLoginAsync(await PostAsync("login", new { email, password, name }));
+        await AfterLoginAsync(await PostAsync("login", new { email, password, name, device_name = "Brauser" }));
 
     public static async Task LogoutAsync()
     {
@@ -272,7 +284,7 @@ public static class Auth
     }
 
     public static async Task AcceptAsync(string token, string name, string password, string email = "") =>
-        await AfterLoginAsync(await PostAsync("accept", new { token, name, password, email }));
+        await AfterLoginAsync(await PostAsync("accept", new { token, name, password, email, device_name = "Brauser" }));
 
     public static async Task ForgotAsync(string email) => await PostAsync("forgot", new { email });
 
@@ -299,8 +311,16 @@ public static class Auth
     public static async Task SetActiveAsync(string email, bool active) => await PostAsync("user_update", new { email, active });
 
     /// <summary>1.13.65: nime ja e-posti muutmine (e-post on konto võti või taotlusest tulnud kasutajal kontakt).</summary>
-    public static async Task UpdateUserAsync(string email, string name, string newEmail) =>
-        await PostAsync("user_update", new { email, name, new_email = newEmail });
+    public static async Task UpdateUserAsync(string email, string name, string newEmail, int? seats = null)
+    {
+        if (seats.HasValue)
+            await PostAsync("user_update", new { email, name, new_email = newEmail, seat_limit = seats.Value });
+        else
+            await PostAsync("user_update", new { email, name, new_email = newEmail });
+    }
+
+    public static async Task RevokeDeviceAsync(string email, string device) =>
+        await PostAsync("device_revoke", new { email, device });
 
     public static async Task DeleteUserAsync(string email) => await PostAsync("user_delete", new { email });
 

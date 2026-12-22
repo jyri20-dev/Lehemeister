@@ -10,6 +10,10 @@
 else if (!Auth.LoggedIn)
 {
     @* Avaleht (kasutaja soov 16.12.2026): suur „Lae alla“ kõigile, sisselogimine kõrval (veebiversioon ja haldus). *@
+    @if (Auth.DeviceRevoked)
+    {
+        <div class="banner warn" role="status">Selle seadme seanss lõpetati. Logi uuesti sisse või palu administraatoril kontrollida seadmekohti.</div>
+    }
     <div class="home-page">
         <Avaleht />
         <Login OnDone="EnterAsync" />
@@ -288,6 +292,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         Auth.Changed += OnAuthChanged;
+        if (Auth.Required) _ = MonitorSessionAsync();
         // Kutse või parooli link: ?kutse=<tunnus>
         var query = new Uri(Nav.Uri).Query.TrimStart('?');
         foreach (var pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
@@ -335,5 +340,27 @@ else
 
     private void OnAuthChanged() => InvokeAsync(StateHasChanged);
 
-    public void Dispose() => Auth.Changed -= OnAuthChanged;
+    private readonly CancellationTokenSource sessionMonitor = new();
+
+    private async Task MonitorSessionAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(sessionMonitor.Token))
+            {
+                if (Auth.User == null) continue;
+                try { await Auth.RefreshAsync(); }
+                catch (Exception ex) when (ex is AuthException || ex is HttpRequestException || ex is TaskCanceledException) { }
+            }
+        }
+        catch (OperationCanceledException) when (sessionMonitor.IsCancellationRequested) { }
+    }
+
+    public void Dispose()
+    {
+        Auth.Changed -= OnAuthChanged;
+        sessionMonitor.Cancel();
+        sessionMonitor.Dispose();
+    }
 }

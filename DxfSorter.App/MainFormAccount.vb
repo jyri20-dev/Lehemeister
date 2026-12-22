@@ -1,4 +1,4 @@
-﻿Imports System.Threading.Tasks
+Imports System.Threading.Tasks
 Imports System.Windows.Forms
 
 ' NAS-i kasutaja põhiaknas (kasutaja soov 15.12.2026): programm on seotud NAS-i kasutajaga ja näitab ainult tööülesandeid,
@@ -27,7 +27,7 @@ Partial Public Class MainForm
 
     ''' <summary>
     ''' NAS-i teenused (kasutaja soov 16.12.2026): Painutuse andmebaas NAS-iga (enne Painutuse avamist), arvuti teade halduse
-    ''' ülevaatesse, päevalogi; iga tunni järel uuesti (litsentsi kinnitus, andmebaasi muudatused teistest arvutitest).
+    ''' ülevaatesse ja päevalogi; litsentsikontroll iga minuti järel, andmebaasi sünkroonimine iga tunni järel.
     ''' </summary>
     Private Async Function StartNasServicesAsync() As Task
         If Not NasAccount.Required Then Return
@@ -41,14 +41,16 @@ Partial Public Class MainForm
         NasErrorLog.SendDailyLog()
         ' 1.13.54: jagatud painutuste märgutuli (iga minuti järel).
         StartSharePolling()
+        If licenseTimer Is Nothing Then
+            licenseTimer = New Timer With {.Interval = 60 * 1000}
+            AddHandler licenseTimer.Tick, AddressOf CheckNasSession
+            AddHandler Disposed, Sub() licenseTimer.Dispose()
+            licenseTimer.Start()
+        End If
         If nasTimer Is Nothing Then
             nasTimer = New Timer With {.Interval = 60 * 60 * 1000}
             AddHandler nasTimer.Tick,
                 Async Sub()
-                    Try
-                        Await NasAccount.RefreshAsync()
-                    Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is Net.Http.HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-                    End Try
                     Await NasDataSync.SyncAsync()
                     Await NasAccount.HelloAsync(start:=False)
                     Dim flushed = NasErrorLog.FlushAsync()
@@ -57,6 +59,30 @@ Partial Public Class MainForm
             nasTimer.Start()
         End If
     End Function
+
+    Private licenseTimer As Timer
+
+    Private Async Sub CheckNasSession(sender As Object, e As EventArgs)
+        licenseTimer.Stop()
+        Try
+            Await NasAccount.RefreshAsync()
+            If Not IsDisposed Then ApplyAccess()
+        Catch ex As NasAccount.NasException When ex.Status = 401
+            If IsDisposed Then Return
+            viewHost.Enabled = False
+            UiMessage.Show(Me, ex.Message, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            If NasAccount.ShowLogin(Me) Then
+                viewHost.Enabled = True
+                ApplyAccess()
+            Else
+                exitRequested = True
+                Close()
+            End If
+        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is Net.Http.HttpRequestException OrElse TypeOf ex Is TaskCanceledException
+        Finally
+            If Not IsDisposed Then licenseTimer.Start()
+        End Try
+    End Sub
 
     ''' <summary>Administraatori teavitus: konto taotlused ootavad kinnitust (käivitamisel ja kasutaja vahetamisel).</summary>
     Private Sub AskPendingRequests()

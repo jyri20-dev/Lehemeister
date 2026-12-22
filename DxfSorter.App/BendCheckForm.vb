@@ -91,6 +91,9 @@ Partial Friend Class BendCheckForm
         .AutoSize = True, .Checked = True, .Margin = New Padding(12, 10, 3, 3)}
     Private ReadOnly viewArea As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1}
     Private ReadOnly mainView As New Panel With {.Dock = DockStyle.Fill}
+    Private ReadOnly mainViewTitle As New Label With {.Text = "3D-detail", .AutoSize = True}
+    Private mainViewFrame As Control
+    Private flatViewFrame As Control
     Private ReadOnly exportInfo As New Label With {.AutoSize = True, .MaximumSize = New Size(300, 0), .Tag = "muted"}
     Private ReadOnly openFolderButton As New Button With {.Text = "Ava kaust", .AutoSize = True, .Visible = False}
     Private ReadOnly detailsToggle As New Button With {.Text = "Näita üksikasju ▾", .AutoSize = True}
@@ -409,12 +412,10 @@ Partial Friend Class BendCheckForm
         Next
         protocolPanel.Controls.Add(protocolGrid, 0, 1)
         mainView.Controls.Add(protocolPanel)
-        mainView.Margin = New Padding(0, 0, 3, 0)
-        mainView.Tag = "card"
-        flatCanvas.Margin = New Padding(3, 0, 0, 0)
-        flatCanvas.Tag = "card"
-        viewArea.Controls.Add(mainView, 0, 0)
-        viewArea.Controls.Add(flatCanvas, 1, 0)
+        mainViewFrame = ViewFrame(mainViewTitle, mainView, New Padding(0, 0, 4, 0))
+        flatViewFrame = ViewFrame(New Label With {.Text = "Lahtilaotus", .AutoSize = True}, flatCanvas, New Padding(4, 0, 0, 0))
+        viewArea.Controls.Add(mainViewFrame, 0, 0)
+        viewArea.Controls.Add(flatViewFrame, 1, 0)
         rightPanel.Controls.Add(viewArea, 0, 1)
 
         Dim resultBar As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 2, .RowCount = 2, .Tag = "card",
@@ -424,7 +425,7 @@ Partial Friend Class BendCheckForm
         resultBar.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         resultBar.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Dim resultText As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Dock = DockStyle.Fill}
-        resultText.Controls.Add(summaryFlat) : resultText.Controls.Add(summaryVerdict) : resultText.Controls.Add(summaryReason)
+        resultText.Controls.Add(summaryVerdict) : resultText.Controls.Add(summaryFlat) : resultText.Controls.Add(summaryReason)
         resultText.Controls.Add(summaryTools) : resultText.Controls.Add(exportInfo)
         resultBar.Controls.Add(resultText, 0, 0)
         Dim resultActions As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -696,6 +697,22 @@ Partial Friend Class BendCheckForm
     End Sub
 
     ' Vasaku paneeli plokk: valge kaart pealkirjaga.
+    Private Shared Function ViewFrame(caption As Label, view As Control, spacing As Padding) As Control
+        Dim frame As New TableLayoutPanel With {.Dock = DockStyle.Fill, .Tag = "card", .Margin = spacing,
+            .Padding = New Padding(1), .ColumnCount = 1, .RowCount = 3}
+        frame.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        frame.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        frame.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        frame.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        caption.Font = New Font("Segoe UI", 10, FontStyle.Bold)
+        caption.Margin = New Padding(12, 6, 8, 6)
+        view.Margin = Padding.Empty
+        frame.Controls.Add(caption, 0, 0)
+        frame.Controls.Add(AppTheme.Separator(), 0, 1)
+        frame.Controls.Add(view, 0, 2)
+        Return frame
+    End Function
+
     Private Shared Function Card(title As String) As FlowLayoutPanel
         Dim panel As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .Tag = "card", .Padding = New Padding(12, 8, 12, 8), .Margin = New Padding(0, 0, 0, 8), .MinimumSize = New Size(432, 0)}
         panel.Controls.Add(New Label With {.Text = title, .AutoSize = True, .Font = New Font("Segoe UI", 12.5F, FontStyle.Bold), .Margin = New Padding(0, 0, 0, 4)})
@@ -779,7 +796,7 @@ Partial Friend Class BendCheckForm
 
     ' Kõrvuti (3D + lahtilaotus) ainult 3D-vaates ja piisavalt laias aknas; muidu üks vaade korraga.
     Private Sub UpdateViewArea()
-        If viewArea.ColumnStyles.Count < 2 Then Return
+        If mainViewFrame Is Nothing OrElse flatViewFrame Is Nothing Then Return
         Dim onlyFlat = currentView = "flat"
         Dim workspace = TryCast(viewArea.Parent?.Parent, TableLayoutPanel)
         Dim available = viewArea.Width
@@ -807,8 +824,8 @@ Partial Friend Class BendCheckForm
         Dim leftShare = If(onlyFlat, 0.0F, If(both, 55.0F, 100.0F))
         viewArea.SuspendLayout()
         Try
-            If mainView.Visible <> (Not onlyFlat) Then mainView.Visible = Not onlyFlat
-            If flatCanvas.Visible <> (both OrElse onlyFlat) Then flatCanvas.Visible = both OrElse onlyFlat
+            mainViewFrame.Visible = Not onlyFlat
+            flatViewFrame.Visible = both OrElse onlyFlat
             If viewArea.ColumnStyles(0).Width <> leftShare Then
                 viewArea.ColumnStyles(0).Width = leftShare
                 viewArea.ColumnStyles(1).Width = 100.0F - leftShare
@@ -2698,6 +2715,13 @@ Partial Friend Class BendCheckForm
         sketchPanel.Visible = mode = "sketch"
         protocolPanel.Visible = mode = "protocol"
         If activeButton Is Nothing Then activeButton = If(mode = "3d", view3dButton, If(mode = "flat", viewFlatButton, If(mode = "sim", viewSimButton, If(mode = "protocol", viewProtocolButton, Nothing))))
+        Select Case mode
+            Case "sketch" : mainViewTitle.Text = "Joonistus"
+            Case "sim" : mainViewTitle.Text = "Simulatsioon"
+            Case "protocol" : mainViewTitle.Text = "Paindeprotokoll"
+            Case Else : mainViewTitle.Text = If(activeButton Is viewSideButton, "Külgvaade", "3D-detail")
+        End Select
+        mainViewTitle.Text = UiText.Translate(mainViewTitle.Text)
         viewPicker.SelectedIndex = If(mode = "3d", If(activeButton Is viewSideButton, 1, 0), If(mode = "flat", 2, If(mode = "sim", 3, If(mode = "protocol", 4, -1))))
         For Each viewButton In New Button() {view3dButton, viewSideButton, viewFlatButton, viewSimButton, viewProtocolButton}
             MarkActive(viewButton, viewButton Is activeButton)

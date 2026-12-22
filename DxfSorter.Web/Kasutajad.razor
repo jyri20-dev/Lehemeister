@@ -217,7 +217,7 @@ else
                 <h2>@group.Title (@members.Count)</h2>
                 <div class="table-wrap">
                     <table class="grid">
-                        <thead><tr><th>Nimi</th><th>E-post</th><th>Sisselogimine</th><th>Olek</th><th>Viimati sees</th><th>Näeb (veeb ja Windows)</th><th></th></tr></thead>
+                        <thead><tr><th>Nimi</th><th>E-post</th><th>Sisselogimine</th><th>Olek</th><th>Viimati sees</th><th>Seadmekohad</th><th>Näeb (veeb ja Windows)</th><th></th></tr></thead>
                         <tbody>
                             @foreach (var user in members)
                             {
@@ -237,6 +237,36 @@ else
                                     <td>@(user.IsAdmin ? "e-post + parool" : user.HasEmail || !string.IsNullOrEmpty(user.contact) ? "e-post + nimi" : "ainult nimi")</td>
                                     <td>@(user.active ? "aktiivne" : "välja lülitatud")</td>
                                     <td>@user.LastLogin</td>
+                                    <td class="user-seats">
+                                        @if (user.IsAdmin)
+                                        {
+                                            <span>Piiramata</span>
+                                        }
+                                        else if (editing)
+                                        {
+                                            <input type="number" min="1" @bind="editSeats" aria-label="Seadmekohtade arv" />
+                                        }
+                                        else
+                                        {
+                                            <span>@user.devices.Count / @user.seat_limit</span>
+                                        }
+                                        @if (user.devices.Count > 0)
+                                        {
+                                            <details>
+                                                <summary>Aktiivsed seadmed (@user.devices.Count)</summary>
+                                                @foreach (var device in user.devices)
+                                                {
+                                                    <div class="user-device">
+                                                        <div><strong>@device.name</strong><small>@device.LastSeen</small></div>
+                                                        @if (!self)
+                                                        {
+                                                            <button class="button" @onclick="() => RevokeDevice(user, device)" disabled="@busy">Deaktiveeri</button>
+                                                        }
+                                                    </div>
+                                                }
+                                            </details>
+                                        }
+                                    </td>
                                     <td>
                                         @foreach (var feature in Auth.Features)
                                         {
@@ -257,7 +287,7 @@ else
                                             }
                                             else
                                             {
-                                                <button class="button" @onclick="() => StartEdit(user)" disabled="@busy" title="Muuda nime ja e-posti">Muuda</button>
+                                                <button class="button" @onclick="() => StartEdit(user)" disabled="@busy" title="Muuda nime, e-posti ja seadmekohtade arvu">Muuda</button>
                                             }
                                             @if (user.HasEmail)
                                             {
@@ -326,6 +356,7 @@ else
     private List<Auth.AccountRequest> requests = new();
     // 1.13.65: kasutaja rea muutmine (nimi, e-post).
     private string editUser = "", editName = "", editEmail = "";
+    private int editSeats = 1;
 
     protected override async Task OnInitializedAsync()
     {
@@ -477,9 +508,16 @@ else
     private void StartEdit(Auth.UserInfo user)
     {
         editUser = user.email;
+        editSeats = Math.Max(1, user.seat_limit);
         editName = user.Shown;
         editEmail = user.HasEmail ? user.email : user.contact ?? "";
         message = "";
+    }
+
+    private async Task RevokeDevice(Auth.UserInfo user, Auth.UserDevice device)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Lõpetan seadme " + device.name + " seansi?")) return;
+        await Act(() => Auth.RevokeDeviceAsync(user.email, device.id), "Seade deaktiveeritud.");
     }
 
     private void CancelEdit() => editUser = "";
@@ -493,8 +531,10 @@ else
         if (email != "" && !email.Contains('@')) { message = "Vigane e-posti aadress."; messageOk = false; return; }
         try
         {
-            await Auth.UpdateUserAsync(user.email, name, email);
+            if (!user.IsAdmin && editSeats < 1) { message = "Seadmekohti peab olema vähemalt üks."; messageOk = false; return; }
+            await Auth.UpdateUserAsync(user.email, name, email, user.IsAdmin ? null : editSeats);
             var changes = new List<string>();
+            if (!user.IsAdmin && editSeats != user.seat_limit) changes.Add("seadmekohti " + user.seat_limit + " → " + editSeats);
             if (name != user.Shown) changes.Add("nimi " + user.Shown + " → " + name);
             var oldEmail = user.HasEmail ? user.email : user.contact ?? "";
             if (!string.Equals(email, oldEmail, StringComparison.OrdinalIgnoreCase)) changes.Add("e-post " + (oldEmail == "" ? "–" : oldEmail) + " → " + (email == "" ? "–" : email));

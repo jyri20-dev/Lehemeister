@@ -85,10 +85,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* Päis: logo, kolm tööülesannet, paremal abi, haldus ja kasutaja */
 .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
-.top { display: flex; align-items: center; gap: 6px; padding: 0 16px; height: 52px; background: var(--navy); flex-shrink: 0; }
-.top .logo { font-weight: 700; font-size: 20px; color: #fff; margin-right: 18px; letter-spacing: .2px; }
-.top .tabs { display: flex; gap: 4px; height: 100%; align-items: center; }
-.top .tab { color: var(--header-text); padding: 7px 16px; background: transparent; border: 1px solid transparent; border-radius: var(--radius); cursor: pointer; }
+.top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 16px; min-height: 52px; background: var(--navy); flex-shrink: 0; }
+.top .logo { font-weight: 700; font-size: 20px; color: #fff; margin-right: 10px; letter-spacing: .2px; }
+.top .tabs { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; align-items: center; }
+.top .tab { color: var(--header-text); padding: 7px 10px; background: transparent; border: 1px solid transparent; border-radius: var(--radius); cursor: pointer; }
 .top .tab:hover { background: var(--navy-hover); }
 .top .tab.active { color: #fff; background: var(--accent); border-color: #84d5e6; }
 .top .spacer { flex: 1; }
@@ -274,7 +274,8 @@ table.laser-grid tbody tr.selected td { background: var(--accent-soft); }
 
 /* Päise allalaadimisnupp (Windowsi programm), kasutaja 15.12.2026 */
 .download-button { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; padding: 6px 14px; border-radius: 6px; background: #f0b429; color: #10202f; font-weight: 700; text-decoration: none; white-space: nowrap; border: 1px solid #d99b0f; }
-.download-button small { font-weight: 400; font-size: 11px; opacity: .8; }
+.top .download-button { margin-right: 2px; padding-inline: 9px; }
+.top .download-button small { display: none; }
 .download-button:hover { background: #ffc94a; color: #10202f; }
 
 /* Avaleht (kasutaja soov 16.12.2026): suur „Lae alla“, sisselogimine kõrval. */
@@ -327,3 +328,57 @@ details.db-history table.grid { margin-top: 8px; font-size: 13px; color: var(--t
 @media (pointer: coarse) {
   .button, .view-button, .top .tab { min-height: 40px; }
 }
+
+/* Töölaua põhivaated: sisend, joonis ja väljund. */
+:is(.extract-work,.cleaner-work,.bend-work) > .left {
+  width:clamp(330px,28vw,440px);
+  flex-shrink:0;
+}
+:is(.extract-work,.cleaner-work,.bend-work) > .left > .card:first-child { border-top:3px solid var(--accent) }
+:is(.extract-work,.cleaner-work,.bend-work) :is(.card,.summary,.views,.view-area) { border-radius:12px }
+:is(.extract-work,.cleaner-work,.bend-work) :is(.file-button,.view-button,.button) { min-height:38px }
+.work-settings summary {
+  font-size:15px;
+  font-weight:650;
+  color:var(--heading);
+  cursor:pointer;
+}
+.work-settings[open] summary { margin-bottom:12px }
+.work-settings .check { align-items:flex-start }
+.work-settings .check input { flex:none; margin-top:2px }
+.cleaner-output { flex-shrink:0 }
+.cleaner-output .buttons { flex-wrap:wrap }
+.empty-work { min-height:230px; flex:1 }
+.empty-work .empty { height:auto }
+.bend-work .result-bar { border-inline-start:4px solid var(--accent) }
+.bend-work .result-bar .big { margin-top:4px }
+.bend-work .result-bar .result-text { flex-basis:290px }
+.bend-work .result-bar .result-actions { align-items:flex-start; max-width:100% }
+.bend-work .canvas-host {
+  display:flex;
+  flex-direction:column;
+}
+.bend-work .canvas-host canvas { flex:1; min-height:0; height:0 }
+.bend-work .canvas-host .tools3d { top:40px }
+.bend-work .view-caption {
+  flex:none;
+  padding:7px 12px;
+  background:var(--input);
+  color:var(--text);
+  border-bottom:1px solid var(--line);
+  font-weight:650;
+}
+.bend-work .titled-flat { display:flex; flex-direction:column; padding:0 }
+.bend-work .titled-flat :is(.flat-svg,svg) { flex:1; min-height:0; max-width:100% }
+.bend-work .titled-flat > p { padding-inline:12px }
+@media (max-width:1000px) {
+  :is(.extract-work,.cleaner-work,.bend-work) > .left { width:auto }
+  :is(.extract-work,.cleaner-work,.bend-work) > :is(.right,.wide) { flex:none }
+  .bend-work .view-area.both { min-height:540px }
+  :is(.extract-work,.cleaner-work) .split { overflow:visible }
+}
+.user-seats { min-width:155px }
+.user-seats input[type=number] { width:5rem }
+.user-seats summary { color:var(--link); cursor:pointer }
+.user-device { display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding-block:6px; border-bottom:1px solid var(--line) }
+.user-device small { display:block; color:var(--muted) }

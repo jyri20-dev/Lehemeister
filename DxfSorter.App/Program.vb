@@ -258,37 +258,39 @@ Public Class MainForm
         Text = AppTheme.ProductName & " " & GetType(MainForm).Assembly.GetName().Version.ToString(3)
         Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 9, .Padding = New Padding(18, 12, 18, 12), .Tag = "card"}
-        layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
-        layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
-        For i = 0 To 6 : layout.RowStyles.Add(New RowStyle(SizeType.AutoSize)) : Next
-        layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        layout.Controls.Add(New Label With {.Text = "Algne joonis", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 0)
-        layout.Controls.Add(source, 1, 0) : layout.Controls.Add(open, 2, 0)
+        Dim inputCard As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 3, .RowCount = 5, .Padding = New Padding(18, 12, 18, 12), .Tag = "card"}
+        inputCard.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        inputCard.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        inputCard.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        For i = 0 To 4 : inputCard.RowStyles.Add(New RowStyle(SizeType.AutoSize)) : Next
+        open.Tag = "primary"
+        inputCard.Controls.Add(New Label With {.Text = "Algne joonis", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 0)
+        inputCard.Controls.Add(source, 1, 0) : inputCard.Controls.Add(open, 2, 0)
         Dim browse As New Button With {.Text = "Vali kaust…", .AutoSize = True}
-        layout.Controls.Add(New Label With {.Text = "Salvestuskaust", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 1)
-        layout.Controls.Add(destination, 1, 1) : layout.Controls.Add(browse, 2, 1)
-        layout.Controls.Add(New Label With {.Text = "Valikuline eesliide", .AutoSize = True}, 0, 2)
-        layout.Controls.Add(prefix, 1, 2)
-        layout.Controls.Add(quantityInName, 1, 3)
-        layout.Controls.Add(labels, 1, 4)
+        inputCard.Controls.Add(New Label With {.Text = "Salvestuskaust", .AutoSize = True, .Anchor = AnchorStyles.Left}, 0, 1)
+        inputCard.Controls.Add(destination, 1, 1) : inputCard.Controls.Add(browse, 2, 1)
+        inputCard.Controls.Add(New Label With {.Text = "Valikuline eesliide", .AutoSize = True}, 0, 2)
+        inputCard.Controls.Add(prefix, 1, 2)
+        inputCard.Controls.Add(quantityInName, 1, 3)
+        inputCard.Controls.Add(labels, 1, 4)
         For Each field As Control In {source, destination, prefix}
             field.Dock = DockStyle.None
             field.Anchor = AnchorStyles.Left Or AnchorStyles.Right
         Next
-        Dim rule = AppTheme.Separator()
-        rule.Margin = New Padding(0, 12, 0, 5)
-        layout.Controls.Add(rule, 0, 5) : layout.SetColumnSpan(rule, 3)
+        Dim results As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3,
+            .Tag = "card", .Padding = New Padding(18, 12, 18, 12), .Margin = New Padding(3, 10, 3, 3)}
+        results.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        results.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        results.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        results.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Dim gridTitle As New Label With {.Text = "Detailid", .AutoSize = True, .Font = New Font("Segoe UI", 13, FontStyle.Bold), .Margin = New Padding(0, 6, 0, 6)}
-        layout.Controls.Add(gridTitle, 0, 6) : layout.SetColumnSpan(gridTitle, 3)
+        results.Controls.Add(gridTitle, 0, 0)
         Dim listHost As New Panel With {.Dock = DockStyle.Fill, .Margin = Padding.Empty}
         ' Tühi loend on ühtlasi nähtav lohistamise ala nagu veebis (kasutaja 19.12.2026); klõps avab failivaliku.
         Dim emptyList As New DropZone("Lohista joonis siia (DXF, DWG, PDF või pilt) või klõpsa avamiseks", Sub() LoadDrawing(Me, EventArgs.Empty)) With {
             .Dock = DockStyle.Fill, .Margin = Padding.Empty}
         listHost.Controls.Add(grid) : listHost.Controls.Add(emptyList)
-        layout.Controls.Add(listHost, 0, 7) : layout.SetColumnSpan(listHost, 3)
+        results.Controls.Add(listHost, 0, 1)
         Dim refreshList As Action = Sub()
                                         emptyList.Visible = grid.Rows.Count = 0
                                         grid.Visible = grid.Rows.Count > 0
@@ -301,7 +303,7 @@ Public Class MainForm
             .Anchor = AnchorStyles.Right, .Margin = New Padding(0, 8, 0, 0)}
         actions.Controls.Add(confirmButton)
         actions.Controls.Add(save)
-        layout.Controls.Add(actions, 0, 8) : layout.SetColumnSpan(actions, 3)
+        results.Controls.Add(actions, 0, 2)
         For Each column In New String() {"Name", "Quantity", "Thickness", "EntityCount", "Status"}
             Dim titles = New Dictionary(Of String, String) From {{"Name", "Detail"}, {"Quantity", "Kogus (TK)"}, {"Thickness", "Paksus (mm)"}, {"EntityCount", "Objekte"}, {"Status", "Kontroll"}}
             grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column, .HeaderText = titles(column)})
@@ -385,11 +387,14 @@ Public Class MainForm
         tips.SetTipText(cleanerButton, "Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
         tips.SetTipText(bendButton, "Ava: STEP või külgvaatega joonis, või sisesta mõõdud." & Environment.NewLine & "Saad: pinnalaotuse, pingi kontrolli ja DXF-i.")
         extractorTaskButton = dxfButton
-        Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 2}
+        Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3}
+        content.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        content.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         content.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         content.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         content.Controls.Add(AppTheme.Header("Eralda detailid", "Salvesta joonise detailid eraldi DXF-failidena paksuse järgi."), 0, 0)
-        content.Controls.Add(layout, 0, 1)
+        content.Controls.Add(inputCard, 0, 1)
+        content.Controls.Add(results, 0, 2)
         extractorView = content
         FileDrop.Enable(content, ExtractorExtensions, AddressOf OpenDroppedDrawing, feedback:=AddressOf emptyList.Dragging)
         viewHost.Padding = New Padding(18, 12, 18, 10)

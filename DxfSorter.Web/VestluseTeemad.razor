@@ -44,7 +44,7 @@
             <fieldset>
                 <legend>Nähtavus</legend>
                 <InputRadioGroup @bind-Value="draft.everyone">
-                    <label class="check"><InputRadio Value="true" /> Kõik aktiivsed NAS-i kasutajad</label>
+                    <label class="check"><InputRadio Value="true" /> @(draft.parent == "" ? "Kõik aktiivsed NAS-i kasutajad" : "Kõik kanali liikmed")</label>
                     <label class="check"><InputRadio Value="false" /> Valitud kasutajad</label>
                 </InputRadioGroup>
                 @if (draft.parent != "")
@@ -110,7 +110,7 @@
 
     private string ItemClass(Auth.ShareTopic topic) => draft?.id == topic.id ? "topic-admin-item current" : "topic-admin-item";
     private static string Audience(Auth.ShareTopic topic) =>
-        (topic.everyone ? "Kõik kasutajad" : $"{topic.members.Count} valitud") + (topic.closed ? " · kirjutamine suletud" : "");
+        (topic.everyone ? (topic.parent == "" ? "Kõik kasutajad" : "Kanali liikmed") : $"{topic.members.Count} valitud") + (topic.closed ? " · kirjutamine suletud" : "");
 
     private void Edit(Auth.ShareTopic topic)
     {

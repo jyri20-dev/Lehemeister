@@ -70,6 +70,8 @@ Namespace StepImport
         Public ReadOnly Property Surfaces As New List(Of BpxSurface)
         ''' <summary>Painde järjekorras (BendSeqOrder).</summary>
         Public ReadOnly Property Lines As New List(Of BpxLine)
+        ''' <summary>Tööriistajaam; Nothing, kui selle tööriista tükke ei ole pingi programmides nähtud või neist ei jätku.</summary>
+        Public Property Station As BpxToolStation
     End Class
 
     ''' <summary>Bystronicu painutuspingi programm „Bystronic Bending eXchange“ (BBX 1.0, .bpx) lahtilaotusest.
@@ -91,8 +93,8 @@ Namespace StepImport
 
         ' Pingi programmides nähtud nimed (Pingid\Xpert320(Suur Pink)\BPX_Paine, Pingid\Xpert150(Väike Pink), 10.12.2026).
         ' Xpert 150 matriitsi nime lõpus on kraadimärk (V16-85°), Xpert 320-l mitte; kõrgusadapter (" H105") ei ole tööriista nimes.
-        Private ReadOnly Xpert320Dies As String() = {"V10-30", "V10S-30", "V16-30", "V16-85", "V24-85", "V32-30", "V32-85", "V50-60  ", "V50-60_s12", "V80-80", "V120-80"}
-        Private ReadOnly Xpert320Punches As String() = {"P02SR-155", "P04SR-155", "P05R-155", "P05SR-175", "P07R-175", "P09SR-250", "P10SR-130-R15", "P12R-110-R05", "P12SR-110-R10", "P05R-250 - BY10032", "P07R-250 - BY10258"}
+        Private ReadOnly Xpert320Dies As String() = {"V06-30", "V10-30", "V10S-30", "V16-30", "V16-85", "V24-30", "V24-85", "V32-30", "V32-85", "V50-60  ", "V50-60_s12", "V80-80", "V100-80", "V120-80"}
+        Private ReadOnly Xpert320Punches As String() = {"P02SR-155", "P02R-175", "P04SR-155", "P05R-155", "P05SR-175", "P07R-175", "P07SR-155", "P07SR-155-200", "P09SR-250", "P10SR-130-R15", "P10SR-130-R20", "P04R-H250 - BY10040", "P12R-110-R05", "P12SR-110-R10", "P05R-250 - BY10032", "P07R-250 - BY10258"}
         ' Xpert 150: 66 pingi programmi (Pingid\Xpert150(Väike Pink), 10.12.2026). Templi nimes pole „S“-i (P05R-175 = Painutuse P05SR-175).
         ' 1.13.51 (kasutaja 21.12.2026): pöördmatriits unibend_2 pingi tööriistaandmetest (LowerTool, 29.10.2024); nimes ei ole kraadimärki.
         Private ReadOnly Xpert150Dies As String() = {"V06-30°", "V06S-30°", "V10-30°", "V10S-30°", "V16-30°", "V16-85°", "V24-85°", "V32-85°", "V50-60°", "V100-80°", "unibend_2"}
@@ -604,6 +606,13 @@ Namespace StepImport
             If Not (settings.Thickness > 0) Then Throw New ArgumentException("Paksus puudub.")
             If String.IsNullOrWhiteSpace(settings.UpperTool) OrElse String.IsNullOrWhiteSpace(settings.LowerTool) Then Throw New ArgumentException("Tempel ja matriits peavad olema valitud.")
             Dim part = Split(pattern, bends)
+            Dim parallel = part.Lines.All(Function(l) Math.Abs((l.X2 - l.X1) * (part.Lines(0).Y2 - part.Lines(0).Y1) - (l.Y2 - l.Y1) * (part.Lines(0).X2 - part.Lines(0).X1)) <= 0.001 * l.Length * part.Lines(0).Length)
+            part.Station = BpxToolStation.ForTools(settings.UpperTool, settings.LowerTool, part.Lines.Select(Function(l) l.Length).DefaultIfEmpty(0).Max(), parallel)
+            If part.Station Is Nothing Then
+                settings.Notes.Add("Tööriistade tükke faili ei pandud (" & settings.UpperTool.Trim() & " / " & settings.LowerTool.Trim() & "): sobivaid pikkusi ei ole pingi programmides nähtud. Lisa tööriistad pingis.")
+            ElseIf Not parallel Then
+                settings.Notes.Add("Painded on eri suundades: failis on üks tööriistajaam pikima painde järgi. Kontrolli pingis, et tempel ei lähe lühematel painetel vastu külgi.")
+            End If
             If File.Exists(fileName) Then Throw New IOException("Fail on juba olemas: " & fileName)
             Dim folder = Path.GetDirectoryName(fileName)
             If Not String.IsNullOrEmpty(folder) Then Directory.CreateDirectory(folder)
@@ -685,6 +694,7 @@ Namespace StepImport
             w.WriteEndElement()
 
             w.WriteStartElement("ToolSetups")
+            Dim stationId = If(part.Station Is Nothing, "", WriteStation(w, part.Station, s, nextId))
             w.WriteEndElement()
 
             Dim zeros = String.Join(",", Enumerable.Repeat("0", AxisCount))
@@ -698,7 +708,7 @@ Namespace StepImport
                       "PressForce", Num(If(Double.IsFinite(line.Bend.Tons) AndAlso line.Bend.Tons > 0, line.Bend.Tons, 0)), "PressForceC", "0", "PressTime", "0.5",
                       "AxisDelay", "0", "ReturnTraverse", "0,0,0,0", "BendingSpeedDown", "10", "BendingSpeedDownC", "0", "BendingSpeedUp", "10", "BendingSpeedUpC", "0",
                       "SwitchOverPtOffset", "0", "ClampingPoint", Num(0.9 * s.Thickness), "ClampingPointC", "0", "DecompFactor", "0", "UpperDeadCentre", "50",
-                      "NumDieInserts", "0", "ToolStationOffset", "0", "SheetHandling", If(line.Bend.Up, "0", "3"),
+                      "NumDieInserts", "0", "ToolStationOffset", Num(If(part.Station Is Nothing, 0, part.Station.OffsetFor(line.Length))), "SheetHandling", If(line.Bend.Up, "0", "3"),
                       "BackStopEdge", "-1,-1,-1,-1", "BackStopPosition", "0,0,0,0", "BackStopSnapping", "0,0,0,0", "BSRefPointIndex", "0,0,0,0", "ElectricContactXB", "0,0,0,0",
                       "BendSeqDependency", "0", "BendEdge", (i + 1).ToString(CultureInfo.InvariantCulture), "DeltaXPos", "1", "TurnUT", "0", "TurnLT", "0", "AcceptableCollision", "0", "ReturnTraverseType", "0",
                       "PeripheryStartType", "1", "BAStopSynchronisation", "0", "LDCHalt", "0", "BoxBending", "0", "WarningState", "0",
@@ -711,6 +721,7 @@ Namespace StepImport
                 Ref(w, "UpperTool", "UpperTool", s.UpperTool)
                 Ref(w, "LowerTool", "LowerTool", s.LowerTool)
                 IdRef(w, "CreatorMacro", "BendMacro", macroIds(i))
+                If stationId <> "" Then IdRef(w, "ToolStation", "BendToolStation", stationId)
                 w.WriteEndElement()
             Next
             w.WriteEndElement()
@@ -718,6 +729,37 @@ Namespace StepImport
             w.WriteEndElement()
             w.WriteEndDocument()
         End Sub
+
+        ' Üks seadistus ühe jaamaga, nagu 175 pingi programmis 195-st.
+        Private Function WriteStation(w As XmlWriter, station As BpxToolStation, s As BpxSettings, nextId As Func(Of String)) As String
+            w.WriteStartElement("BendToolSetup")
+            Attrs(w, "_ID", nextId())
+            w.WriteStartElement("ToolStations")
+            w.WriteStartElement("BendToolStation")
+            Dim id = nextId()
+            Attrs(w, "_ID", id, "UpperLeftPos", Num(station.UpperLeft), "UpperLength", Num(station.UpperLength), "LowerLeftPos", Num(station.LowerLeft), "LowerLength", Num(station.LowerLength),
+                  "CommandDevice", "0", "TurnUT", "0", "TurnLT", "0", "AcceptableSegmentation", "0")
+            Ref(w, "UpperTool", "UpperTool", s.UpperTool)
+            Ref(w, "LowerTool", "LowerTool", s.LowerTool)
+            w.WriteStartElement("UpperSegments")
+            For Each length In station.Upper
+                w.WriteStartElement("BendToolSegment")
+                Attrs(w, "_ID", nextId(), "ToolSegmentType", "0", "Length", Num(length), "HornLength", "0", "HornHeight", "0")
+                w.WriteEndElement()
+            Next
+            w.WriteEndElement()
+            w.WriteStartElement("LowerSegments")
+            For Each length In station.Lower
+                w.WriteStartElement("BendToolSegment")
+                Attrs(w, "_ID", nextId(), "ToolSegmentType", "0", "Length", Num(length))
+                w.WriteEndElement()
+            Next
+            w.WriteEndElement()
+            w.WriteEndElement()
+            w.WriteEndElement()
+            w.WriteEndElement()
+            Return id
+        End Function
 
         ' Põhijoon (tükk 0) ja selle CommonLines-is ülejäänud tükid, kõigil sama makro.
         Private Sub WriteBendLine(w As XmlWriter, line As BpxLine, number As Integer, deduction As String, surfaceIds As List(Of String), macro As String, nextId As Func(Of String))

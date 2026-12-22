@@ -296,7 +296,10 @@ Partial Friend Class BendCheckForm
         bendSetupRows.Add(widthRow)
         setupCard.Controls.Add(widthRow)
         ' 1.13.33 (kasutaja 21.12.2026): «Vali tööriistad…» on siin pingi ja tööriistade all; eraldi «Soovita tööriistad…» nuppu enam ei ole.
-        setupCard.Controls.Add(chooseToolsButton)
+        ' 1.13.85 (kasutaja 22.12.2026, kollane kast): Kontrolli on siin tööriistade valiku kõrval, mitte enam tulemuse juures.
+        Dim setupButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False, .Margin = Padding.Empty}
+        setupButtons.Controls.AddRange(New Control() {chooseToolsButton, checkButton})
+        setupCard.Controls.Add(setupButtons)
 
         Dim bendCard = Card("Painded")
         For Each column In New String()() {New String() {"Nr", "Nr"}, New String() {"Pikkus", "Äär mm"}, New String() {"Nurk", "Nurk"}}
@@ -445,13 +448,10 @@ Partial Friend Class BendCheckForm
         Dim resultActions As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
             .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
         Dim mainActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
-        mainActions.Controls.AddRange({checkButton, exportButton, pressButton})
+        mainActions.Controls.AddRange({exportButton, pressButton})
         Dim toolActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
-        ' 1.13.82 (kasutaja 22.12.2026: soovitatud paari kõrval "peaks ikka olema ka selle, kus valid tööriistad"): sama valik mis vasakul.
-        Dim pickToolsButton As New Button With {.Text = "Vali tööriistad…", .AutoSize = True}
-        AddHandler pickToolsButton.Click, Sub() ChooseProductionTools()
-        AddHandler chooseToolsButton.EnabledChanged, Sub() pickToolsButton.Enabled = chooseToolsButton.Enabled
-        toolActions.Controls.AddRange(New Control() {alternativeButton, pickToolsButton, openFolderButton, shareButton})
+        ' 1.13.85: 1.13.82 siia lisatud teine "Vali tööriistad…" on kasutaja soovil ära; valik on vasakul ja menüüs Toimingud.
+        toolActions.Controls.AddRange(New Control() {alternativeButton, openFolderButton, shareButton})
         SetUpSharing()
         resultActions.Controls.Add(mainActions)
         resultActions.Controls.Add(toolActions)

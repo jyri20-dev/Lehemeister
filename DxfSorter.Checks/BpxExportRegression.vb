@@ -7,7 +7,7 @@ Imports netDxf.Entities
 
 ''' <summary>Xpert 320 pingi programm (.bpx, BBX 1.0) sünteetilisest Z-detailist: lahtilaotus jagatakse painde joontel pindadeks,
 ''' ava läbiv paine on põhijoon ja CommonLines-i tükid (pikkus kogu ulatus), suund on lehe asendis (SheetHandling 0 = üles, 3 = alla),
-''' nurk on sisenurk, telgi ega tööriistade paigutust ei kirjutata; ka mõõtudest profiil annab programmi.</summary>
+''' nurk on sisenurk, telgi ei kirjutata, tööriistajaam on tükkidega; ka mõõtudest profiil annab programmi.</summary>
 Friend Module BpxExportRegression
     Public Sub Run()
         Dim folder = Path.Combine(Path.GetTempPath(), "Bpx-" & Guid.NewGuid().ToString("N"))
@@ -55,7 +55,20 @@ Friend Module BpxExportRegression
             If root.Name.LocalName <> "BBX" OrElse bendPart.Attribute("ReducedGeometry").Value <> "1" Then Throw New Exception(".bpx päis on vale.")
             Dim refs = bendPart.Elements("BOSRef").ToDictionary(Function(e) e.Attribute("refname").Value, Function(e) e.Attribute("objname").Value)
             If refs("Material") <> "By Steel" OrElse refs("Machine") <> BpxExport.Xpert320Machine OrElse refs("LowerTool") <> "V16-85" Then Throw New Exception(".bpx materjal, pink või matriits on vale.")
-            If bendPart.Element("ToolSetups").HasElements Then Throw New Exception("Tööriistade paigutust ei kirjutata: selle arvutab pink.")
+            ' 1.13.84: tööriistajaam tükkidega, et pink näitaks tööriistu; painded viitavad jaamale ja on templi keskel.
+            Dim station = bendPart.Element("ToolSetups").Elements("BendToolSetup").Elements("ToolStations").Elements("BendToolStation").Single()
+            Dim figure = Function(e As XElement, name As String) Double.Parse(e.Attribute(name).Value, Globalization.CultureInfo.InvariantCulture)
+            For Each side In {"Upper", "Lower"}
+                If Math.Abs(station.Element(side & "Segments").Elements("BendToolSegment").Sum(Function(x) figure(x, "Length")) - figure(station, side & "Length")) > 0.001 OrElse figure(station, side & "Length") < 49.5 Then Throw New Exception("Tööriista tükid peavad katma painde ja andma jaama pikkuse.")
+            Next
+            If Math.Abs(figure(station, "UpperLeftPos") + figure(station, "UpperLength") / 2 - figure(station, "LowerLeftPos") - figure(station, "LowerLength") / 2) > 0.001 Then Throw New Exception("Tempel ja matriits peavad olema samal keskel.")
+            For Each p In bendPart.Element("Processes").Elements("BendProcess")
+                If Not p.Elements("BOSRef").Any(Function(x) x.Attribute("refname").Value = "ToolStation" AndAlso x.Attribute("_ID").Value = station.Attribute("_ID").Value) OrElse
+                   Math.Abs(figure(p, "ToolStationOffset") - (figure(station, "UpperLength") - figure(p, "BendLength")) / 2) > 0.001 Then Throw New Exception("Paine peab viitama tööriistajaamale ja olema selle keskel.")
+            Next
+            Dim wideStation = BpxToolStation.ForTools("P12R-110-R05", "V80-80", 250, True)
+            If wideStation.UpperLength <> 375 OrElse wideStation.LowerLength <> 1030 OrElse wideStation.UpperLeft <> 1850 Then Throw New Exception("Jaama paigutus: tempel 375 kohal 1850, matriits 1030.")
+            If BpxToolStation.ForTools("P", "V", 50, True) IsNot Nothing Then Throw New Exception("Tundmatule tööriistale jaama ei kirjutata.")
             Dim processes = bendPart.Element("Processes").Elements("BendProcess").ToList()
             Dim handling = processes.Select(Function(p) p.Attribute("SheetHandling").Value & "@" & p.Attribute("BendAngle").Value).ToList()
             ' Lahtilaotus on STEP-i põhitahu poolt vaadatuna ja suunad selle vaate järgi: 30° paine ja ühe 90° suund on samad, teise 90° oma vastupidine.
@@ -206,15 +219,14 @@ Friend Module BpxExportRegression
             If sameTool Is Nothing OrElse Not sameTool.Contains("P05R-155") OrElse Not sameTool.Contains("sama raadius r1") OrElse Not sameTool.Contains("sama kõrgus 155 mm") OrElse sameTool.Contains("ERINEB") Then
                 Throw New Exception("Templi asendus sama raadiuse ja kõrgusega: " & sameTool)
             End If
-            Dim taller = swapNote("P07SR-155", PressBrakeMachine.Xpert320Name, contourData)
-            If taller Is Nothing OrElse Not taller.Contains("P07R-175") OrElse Not taller.Contains("sama raadius r3") OrElse Not taller.Contains("ERINEB: kõrgus 155 → 175 mm") Then
-                Throw New Exception("Templi asendus eri kõrgusega: " & taller)
-            End If
+            ' 1.13.84: P07SR-155 on Xpert 320 programmides olemas, seda ei asendata enam P07R-175-ga (kõrgus oleks 20 mm erinev).
+            Dim kept = pairFor("DC01", "P07SR-155", PressBrakeMachine.Xpert320Name, contourData)
+            If kept.UpperTool <> "P07SR-155" OrElse kept.Notes.Any(Function(x) x.StartsWith("Tempel ")) Then Throw New Exception("P07SR-155 peab jääma sama nimega: " & kept.UpperTool)
             Dim otherRadius = swapNote("P07SR-146 AQR6", PressBrakeMachine.Xpert320Name, contourData)
             If otherRadius Is Nothing OrElse Not otherRadius.Contains("ERINEB: raadius r6 → r3, kõrgus 146 → 175 mm") OrElse otherRadius.Contains("sama raadius") Then
                 Throw New Exception("Templi asendus eri raadiusega ei tohi väita sama raadiust: " & otherRadius)
             End If
-            Dim unknownSwap = swapNote("P07SR-155", PressBrakeMachine.Xpert320Name, Nothing)
+            Dim unknownSwap = swapNote("P07SR-146 AQR6", PressBrakeMachine.Xpert320Name, Nothing)
             If unknownSwap Is Nothing OrElse Not unknownSwap.Contains("ei saanud võrrelda") OrElse unknownSwap.Contains("sama raadius") OrElse unknownSwap.Contains("ERINEB") Then
                 Throw New Exception("Templi asendus ilma tööriistaandmeteta: " & unknownSwap)
             End If

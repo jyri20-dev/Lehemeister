@@ -20,6 +20,29 @@ Friend NotInheritable Class PressNamesForm
         End Get
     End Property
 
+    ''' <summary>1.13.84 (kasutaja 22.12.2026: "Seda ei ole vaja sinna ette"): aken avaneb ainult siis, kui mõnda nime ei ole selle pingi
+    ''' programmides nähtud ega meelde jäetud. Muidu lähevad nimed faili küsimata. False = kasutaja loobus.</summary>
+    Friend Shared Function Confirm(owner As IWin32Window, machine As String, material As String, punch As String, die As String, settings As BpxSettings) As Boolean
+        Dim memory As New PressNames(MemoryFile)
+        Dim pick = Function(kind As String, ours As String, standard As String) As String
+                       Dim name = If(memory.Find(machine, kind, ours), standard)
+                       Return If(memory.Choices(machine, kind).Contains(name, StringComparer.Ordinal), name, Nothing)
+                   End Function
+        Dim pressMaterial = pick(PressNames.MaterialKind, material, settings.Material)
+        Dim upper = pick(PressNames.UpperKind, punch, settings.UpperTool)
+        Dim lower = pick(PressNames.LowerKind, die, settings.LowerTool)
+        If pressMaterial IsNot Nothing AndAlso upper IsNot Nothing AndAlso lower IsNot Nothing Then
+            settings.Material = pressMaterial
+            settings.UpperTool = upper
+            settings.LowerTool = lower
+            settings.Notes.RemoveAll(Function(n) n.Contains("programmides nähtud", StringComparison.Ordinal))
+            Return True
+        End If
+        Using names As New PressNamesForm(machine, material, punch, die, settings)
+            Return names.ShowDialog(owner) = DialogResult.OK
+        End Using
+    End Function
+
     Public Sub New(machine As String, material As String, punch As String, die As String, settings As BpxSettings)
         Me.machine = machine
         target = settings

@@ -73,7 +73,7 @@ Partial Friend Class BendCheckForm
     Private Function ProgramWithoutContour() As Boolean
         If openedProgram = "" OrElse inputMode <> "manual" Then Return False
         UiMessage.Show(Me, "See detail on loetud pingi programmist või joonise külgvaatest, kus ei ole avasid ega kuju. Lõike-DXF-i sellest ei salvestata: ava detaili lahtilaotus (DXF/DWG) või STEP." & Environment.NewLine &
-                       "Muudetud pingi programmi salvestab nupp ""DXF + Pink"".", "Lõike-DXF", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                       "Muudetud pingi programmi salvestab nupp ""Salvesta pingi fail"".", "Lõike-DXF", MessageBoxButtons.OK, MessageBoxIcon.Information)
         Return True
     End Function
 
@@ -81,7 +81,7 @@ Partial Friend Class BendCheckForm
     Private Sub SaveChangedProgram(machine As String)
         If machine <> PressBrakeMachine.Xpert150Name Then
             UiMessage.Show(Me, "Xpert 320 programm sisaldab detaili kontuuri koos avadega, mida pingi failist tagasi ei loeta. Ava detaili joonis või STEP ja salvesta programm sealt." & Environment.NewLine &
-                           "Xpert 150 programmi (ainult profiil) saad siit salvestada.", "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                           "Xpert 150 programmi (ainult profiil) saad siit salvestada.", "Pingi fail", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
         If toolContours Is Nothing Then toolContours = BendTools.LoadDefault(userFolder)
@@ -94,9 +94,7 @@ Partial Friend Class BendCheckForm
             target = dialog.FileName
         End Using
         settings.Name = Path.GetFileNameWithoutExtension(target)
-        Using names As New PressNamesForm(machine, currentSetup.Material.Name, currentSetup.Punch.Name, currentSetup.Die.Name, settings)
-            If names.ShowDialog(Me) <> DialogResult.OK Then Return
-        End Using
+        If Not PressNamesForm.Confirm(Me, machine, currentSetup.Material.Name, currentSetup.Punch.Name, currentSetup.Die.Name, settings) Then Return
         ' Kõigepealt ajutine fail: vigane programm ei kirjuta olemasolevat üle.
         Dim staging = CreateExportStaging(target)
         Try
@@ -111,7 +109,7 @@ Partial Friend Class BendCheckForm
         If settings.Notes.Count = 0 Then
             UiToast.NotifyFolder(Me, "Salvestatud: " & Path.GetFileName(target), Path.GetDirectoryName(target))
         Else
-            UiMessage.Show(Me, "Salvestatud: " & Path.GetFileName(target) & Environment.NewLine & Environment.NewLine & String.Join(Environment.NewLine, settings.Notes), "DXF + Pink", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            UiMessage.Show(Me, "Salvestatud: " & Path.GetFileName(target) & Environment.NewLine & Environment.NewLine & String.Join(Environment.NewLine, settings.Notes), "Pingi fail", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End If
     End Sub
 End Class

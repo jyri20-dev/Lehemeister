@@ -159,6 +159,7 @@ jobs:
             ${{ runner.temp }}/clean-ui-output/joonise-margistus.png
             ${{ runner.temp }}/clean-ui-output/joonise-kusimus.png
             ${{ runner.temp }}/clean-ui-output/vestlused.png
+            ${{ runner.temp }}/clean-ui-output/vestlused-tuhi.png
             ${{ runner.temp }}/clean-ui-output/vestluse-osalejad.png
       - name: Upload workspace previews from Windows
         if: ${{ !cancelled() }}

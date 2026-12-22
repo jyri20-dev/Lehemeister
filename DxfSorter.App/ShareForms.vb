@@ -532,13 +532,8 @@ Friend NotInheritable Class ShareSendForm
     End Function
 End Class
 
-''' <summary>
-''' Postkast (1.13.59, kasutaja 21.12.2026: "võiks olla nagu Outlooki meil visuaalselt; arhiveerida, siis kaob eest, aga jääb alles").
-''' Vasakul kaustad (Saabunud, Saadetud, Arhiiv) ja sõnumite nimekiri (saatja, aeg, pealkiri, teksti algus; lugemata rasvaselt sinise
-''' ribaga), paremal lugemispaan: pealkiri, kellelt → kellele, kaasas olev painutus ja joonis, kogu vestlus. Arhiveeritud sõnum kaob
-''' saabunute ja saadetute alt ega loe uute hulka, aga jääb NAS-i (Arhiiv → Taasta). Administraatoril režiim "Parandusettepanekud".
-''' </summary>
-Friend NotInheritable Class ShareInboxForm
+''' <summary>NAS-i vestlused ja administraatori parandusettepanekud.</summary>
+Partial Friend NotInheritable Class ShareInboxForm
     Inherits Form
 
     Private Enum Folder
@@ -547,9 +542,9 @@ Friend NotInheritable Class ShareInboxForm
         Archive
     End Enum
 
-    Private ReadOnly inboxButton As New Button With {.Text = "Saabunud", .AutoSize = True, .Tag = "workspace-tab"}
-    Private ReadOnly sentButton As New Button With {.Text = "Saadetud", .AutoSize = True, .Tag = "workspace-tab"}
-    Private ReadOnly archiveFolderButton As New Button With {.Text = "Arhiiv", .AutoSize = True, .Tag = "workspace-tab"}
+    Private ReadOnly inboxButton As New Button With {.Text = "Saabunud", .AutoSize = True, .Tag = "compact"}
+    Private ReadOnly sentButton As New Button With {.Text = "Saadetud", .AutoSize = True, .Tag = "compact"}
+    Private ReadOnly archiveFolderButton As New Button With {.Text = "Arhiiv", .AutoSize = True, .Tag = "compact"}
     Private ReadOnly openButton As New Button With {.Text = "Ava programmis", .AutoSize = True, .Tag = "primary", .Enabled = False}
     ' 1.13.61 (kasutaja: "kui klikin kirjale, näen kirja sisu ja pilti, tööriistu, probleemi ja nuppu ava programmis"):
     ' lugemispaanis detaili pilt (eelvaade.png) ja kõrval otsus, põhjus, tööriistad, painutus ning suur nupp "Ava programmis".
@@ -579,9 +574,7 @@ Friend NotInheritable Class ShareInboxForm
     Private ReadOnly drawingFiles As New List(Of (Message As NasShare.ShareMessage, File As NasShare.ShareFile))
     Private rebuildingTopics As Boolean
     Private ReadOnly previewFiles As New Dictionary(Of String, String)
-    Private ReadOnly replyButton As New Button With {.Text = "Vasta…", .AutoSize = True, .Enabled = False}
-    Private ReadOnly archiveButton As New Button With {.Text = "Arhiveeri", .AutoSize = True, .Enabled = False}
-    Private ReadOnly deleteButton As New Button With {.Text = "Kustuta", .AutoSize = True, .Tag = "danger", .Enabled = False}
+    Private ReadOnly replyButton As New Button With {.Text = "Vasta…", .AutoSize = True, .Tag = "primary", .Enabled = False}
     Private ReadOnly doneButton As New Button With {.Text = "Märgi tehtuks…", .AutoSize = True, .Enabled = False}
     Private ReadOnly refreshButton As New Button With {.Text = "Uuenda", .AutoSize = True}
     Private ReadOnly statusLabel As New Label With {.AutoSize = True, .Margin = New Padding(12, 10, 0, 0), .Tag = "muted"}
@@ -589,9 +582,7 @@ Friend NotInheritable Class ShareInboxForm
     Private ReadOnly titleLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(900, 0), .Margin = New Padding(0, 0, 0, 4)}
     Private ReadOnly metaLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(900, 0), .Tag = "muted", .Margin = New Padding(0, 0, 0, 8)}
     Private ReadOnly bendLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Padding = New Padding(10, 8, 10, 8), .Margin = New Padding(0, 0, 0, 6)}
-    Private ReadOnly thread As New RichTextBox With {.Dock = DockStyle.Fill, .ReadOnly = True, .BorderStyle = BorderStyle.None, .DetectUrls = False}
-    Private ReadOnly emptyLabel As New Label With {.Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleCenter, .Tag = "muted", .Text = "Vali vasakult sõnum."}
-    Private ReadOnly readingPane As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 5, .Padding = New Padding(22, 16, 18, 12)}
+    Private ReadOnly readingPane As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6}
     Private ReadOnly suggestionsOnly As Boolean
     Private ReadOnly fullMessages As New Dictionary(Of String, NasShare.ShareMessage)
     Private ReadOnly paneBack As Color = If(AppTheme.Dark, Color.FromArgb(31, 39, 50), Color.White)
@@ -618,90 +609,7 @@ Friend NotInheritable Class ShareInboxForm
         Size = New Size(1330, 810) : MinimumSize = New Size(980, 560)
         StartPosition = FormStartPosition.CenterParent
 
-        Dim bar As New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .Padding = New Padding(12, 10, 12, 8), .WrapContents = True}
-        If Not suggestions Then
-            newButton.Text = "Uus sõnum…"
-            bar.Controls.AddRange(New Control() {newButton, inboxButton, sentButton, archiveFolderButton})
-            bar.Controls.Add(New Label With {.Text = "", .AutoSize = False, .Width = 18, .Height = 10})
-            bar.Controls.AddRange(New Control() {openButton, replyButton, archiveButton, deleteButton, refreshButton, statusLabel})
-        Else
-            bar.Controls.AddRange(New Control() {openButton, doneButton, refreshButton, statusLabel})
-        End If
-
-        titleLabel.Font = New Font(Font.FontFamily, Font.Size * 1.45F, FontStyle.Bold)
-        list.Font = Font
-        list.ItemHeight = CInt(Math.Ceiling(Font.Height * 3.6))
-        thread.Font = New Font(Font.FontFamily, Font.Size * 1.05F)
-        readingPane.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        readingPane.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        readingPane.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        readingPane.RowStyles.Add(New RowStyle(SizeType.Percent, 33))
-        readingPane.RowStyles.Add(New RowStyle(SizeType.Percent, 67))
-        readingPane.Controls.Add(titleLabel, 0, 0)
-        readingPane.Controls.Add(metaLabel, 0, 1)
-        Dim messageActions As New FlowLayoutPanel With {.AutoSize = True, .Dock = DockStyle.Fill, .Margin = Padding.Empty}
-        messageActions.Controls.AddRange({stateRow, fileButton})
-        readingPane.Controls.Add(messageActions, 0, 2)
-        detailRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 62))
-        detailRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 38))
-        Dim pictureHost As New Panel With {.Dock = DockStyle.Fill, .Margin = Padding.Empty}
-        pictureHost.Controls.Add(previewBox)
-        pictureHost.Controls.Add(noPreviewLabel)
-        pictureHost.Controls.Add(drawingPreview)
-        detailRow.Controls.Add(pictureHost, 0, 0)
-        Dim info As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .AutoScroll = True}
-        SetUpStateButtons()
-        fileList.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        fileList.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        fileList.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        fileList.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        fileList.Controls.Add(New Label With {.Text = "Vestluse manused", .AutoSize = True}, 0, 0)
-        fileList.Controls.Add(receivedFiles, 0, 1)
-        fileList.Controls.Add(openAttachment, 0, 2)
-        info.Controls.AddRange(New Control() {verdictLabel, reasonLabel, toolsLabel, bendLabel})
-        stateRow.Visible = Not suggestions
-        ' Infoveeru tekstid murduvad veeru laiuses (enne lõigati ära).
-        AddHandler info.Resize, Sub()
-                                    Dim width = Math.Max(120, info.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8)
-                                    For Each label In {verdictLabel, reasonLabel, toolsLabel, bendLabel}
-                                        label.MaximumSize = New Size(width, 0)
-                                    Next
-                                End Sub
-        Dim infoHost As New Panel With {.Dock = DockStyle.Fill, .Margin = Padding.Empty}
-        infoHost.Controls.Add(info)
-        infoHost.Controls.Add(fileList)
-        AddHandler fileList.VisibleChanged, Sub() info.Visible = Not fileList.Visible
-        detailRow.Controls.Add(infoHost, 1, 0)
-        readingPane.Controls.Add(detailRow, 0, 3)
-        readingPane.Controls.Add(thread, 0, 4)
-        verdictLabel.Font = New Font(Font.FontFamily, Font.Size * 1.15F, FontStyle.Bold)
-        AddHandler previewBox.DoubleClick, Sub() ShowPreviewLarge()
-        readingPane.Visible = False
-
-        Dim split As New SplitContainer With {.Dock = DockStyle.Fill, .Orientation = Orientation.Vertical, .FixedPanel = FixedPanel.Panel1}
-        split.Panel1.Controls.Add(list)
-        split.Panel1.Controls.Add(searchBox)
-        split.Panel2.Controls.Add(readingPane)
-        split.Panel2.Controls.Add(emptyLabel)
-        Controls.Add(split)
-        If Not suggestions Then
-            Dim sidebar As New Panel With {.Dock = DockStyle.Left, .Width = 225, .Padding = New Padding(10, 10, 10, 10), .Tag = "card"}
-            sidebar.Controls.Add(navigation)
-            sidebar.Controls.Add(New Label With {.Text = "Vestlused", .Dock = DockStyle.Top, .Height = 32, .Font = New Font(Font, FontStyle.Bold)})
-            Controls.Add(sidebar)
-            AddHandler navigation.AfterSelect, Sub(sender, args) SelectTopic(args.Node)
-            RebuildTopics()
-        End If
-        Controls.Add(bar)
-        AddHandler Shown, Sub()
-                              split.SplitterDistance = Math.Min(305, Math.Max(210, CInt(split.Width * 0.27)))
-                          End Sub
-        AddHandler readingPane.Resize, Sub()
-                                          Dim width = Math.Max(160, readingPane.ClientSize.Width - readingPane.Padding.Horizontal)
-                                          titleLabel.MaximumSize = New Size(width, 0)
-                                          metaLabel.MaximumSize = New Size(width, 0)
-                                          stateRow.MaximumSize = New Size(width, 0)
-                                      End Sub
+        BuildConversationLayout()
 
         If fetchOnLoad Then
             AddHandler Load, Async Sub() Await LoadMessagesAsync()
@@ -731,19 +639,9 @@ Friend NotInheritable Class ShareInboxForm
         AddHandler list.Resize, Sub() list.Invalidate()
         AddHandler openButton.Click, Sub() OpenSelected()
         AddHandler replyButton.Click, Async Sub() Await ReplySelectedAsync()
-        AddHandler archiveButton.Click, Async Sub() Await ArchiveSelectedAsync()
-        AddHandler deleteButton.Click, Async Sub() Await DeleteSelectedAsync()
         AddHandler doneButton.Click, Async Sub() Await MarkDoneAsync()
         AppTheme.Apply(Me, showStatus:=False)
-        ' Lugemispaan ja nimekiri valgel (tumedas vaates tumedal) taustal nagu meiliprogrammis.
-        list.BackColor = paneBack : readingPane.BackColor = paneBack : thread.BackColor = paneBack : emptyLabel.BackColor = paneBack
-        navigation.BackColor = paneBack
-        navigation.ForeColor = paneText
-        split.Panel2.BackColor = paneBack
-        titleLabel.ForeColor = paneText : thread.ForeColor = paneText
-        bendLabel.BackColor = bendBack : bendLabel.ForeColor = paneText
-        detailRow.BackColor = paneBack : previewBox.BackColor = paneBack : noPreviewLabel.BackColor = paneBack
-        verdictLabel.ForeColor = paneText : reasonLabel.ForeColor = paneText
+        ApplyConversationColors()
     End Sub
 
     Friend Shared Async Function CheckDiscussionAsync(owner As Form, input As String, outputFolder As String) As Task
@@ -752,9 +650,9 @@ Friend NotInheritable Class ShareInboxForm
                                           previewPath:=Function(message, file) Task.FromResult(If(file.IsPreview, markedPath, input)))
             Dim channel As New NasShare.ShareTopic With {.Id = "production", .Name = "Tootmine"}
             Dim drawings As New NasShare.ShareTopic With {.Id = "drawings", .Name = "Joonised ja mõõdud", .Parent = channel.Id}
-            dialog.visibleTopics = New List(Of NasShare.ShareTopic) From {channel, drawings,
-                New NasShare.ShareTopic With {.Id = "general", .Name = "Üldine"}}
-            dialog.currentTopic = drawings
+            Dim general As New NasShare.ShareTopic With {.Id = "general", .Name = "Üldine"}
+            dialog.visibleTopics = New List(Of NasShare.ShareTopic) From {channel, drawings, general}
+            dialog.currentTopic = general
             Dim question As New NasShare.ShareMessage With {.Id = "question", .Thread = "question", .Title = "Ava kaugus servast",
                 .FromName = "Näidisoperaator", .ToName = drawings.Name, .Topic = drawings.Id, .Sent = DateTime.Now,
                 .Question = "Palun vaata märgitud ava. Kas jääb vähemalt 12 mm servast?", .IsDrawing = True, .IsRead = True,
@@ -769,27 +667,47 @@ Friend NotInheritable Class ShareInboxForm
             dialog.fullMessages(question.Id) = question
             Dim reply As New NasShare.ShareMessage With {.Id = "reply", .Thread = question.Id, .Title = question.Title,
                 .FromName = "Näidisprojektijuht", .ToName = drawings.Name, .Topic = drawings.Id, .Sent = question.Sent.AddMinutes(2),
-                .Question = "Vaatan joonise üle.", .IsDrawing = True, .IsRead = True}
+                .Question = "Vaatan joonise üle.", .IsDrawing = True, .IsRead = True, .Mine = True}
             dialog.allMessages.Add(reply)
             dialog.fullMessages(reply.Id) = reply
+            Dim older As New NasShare.ShareMessage With {.Id = "older", .Thread = "older", .Title = "Detaili serva mõõt",
+                .FromName = "Näidistootmine", .ToName = drawings.Name, .Topic = drawings.Id, .Sent = question.Sent.AddHours(-2),
+                .Question = "Täpsustame detaili serva mõõtu.", .IsDrawing = True, .IsRead = False, .State = "active"}
+            dialog.allMessages.Add(older)
+            dialog.fullMessages(older.Id) = older
             dialog.RebuildTopics()
             dialog.Show(owner)
+            dialog.ShowFolder(Folder.Inbox)
+            If Not dialog.emptyAction.Visible OrElse dialog.readingPane.Visible OrElse Not dialog.emptyTitle.Text.Contains("Üldine") Then
+                Throw New InvalidOperationException("Tühi kanal peab näitama alustamisnuppu.")
+            End If
+            SaveDiscussionPreview(dialog, outputFolder, "vestlused-tuhi.png")
+            dialog.currentTopic = drawings
+            dialog.RebuildTopics()
             dialog.ShowFolder(Folder.Inbox)
             Await dialog.ShowReceivedPreviewAsync()
             If Not dialog.drawingPreview.HasImage OrElse dialog.noPreviewLabel.Visible OrElse dialog.receivedFiles.SelectedIndex <> 1 Then
                 Throw New InvalidOperationException("Vestluse avamisel ei kuvatud varasemat märgitud joonist.")
             End If
-            dialog.receivedFiles.SelectedIndex = 0
+            dialog.SetDrawingPanel(False)
+            Await dialog.OpenThreadAttachmentAsync(question, question.Files(0))
+            If Not dialog.detailRow.Visible OrElse dialog.receivedFiles.SelectedIndex <> 0 OrElse dialog.messageCards.Controls.Count <> 2 Then
+                Throw New InvalidOperationException("Varasema sõnumi manus peab avanema vestluse juures.")
+            End If
             Await dialog.ShowReceivedPreviewAsync()
             If Not dialog.drawingPreview.HasImage Then Throw New InvalidOperationException("Teise manuse valimisel ei kuvatud originaaljoonist.")
             dialog.receivedFiles.SelectedIndex = 1
             Await dialog.ShowReceivedPreviewAsync()
-            Using preview As New Bitmap(dialog.Width, dialog.Height)
-                dialog.DrawToBitmap(preview, New Rectangle(Point.Empty, dialog.Size))
-                preview.Save(Path.Combine(outputFolder, "vestlused.png"), Imaging.ImageFormat.Png)
-            End Using
+            SaveDiscussionPreview(dialog, outputFolder, "vestlused.png")
         End Using
     End Function
+
+    Private Shared Sub SaveDiscussionPreview(dialog As Form, outputFolder As String, name As String)
+        Using preview As New Bitmap(dialog.Width, dialog.Height)
+            dialog.DrawToBitmap(preview, New Rectangle(Point.Empty, dialog.Size))
+            preview.Save(Path.Combine(outputFolder, name), Imaging.ImageFormat.Png)
+        End Using
+    End Sub
 
     Private Function CurrentMessage() As NasShare.ShareMessage
         Dim index = list.SelectedIndex
@@ -828,7 +746,10 @@ Friend NotInheritable Class ShareInboxForm
             If Not suggestionsOnly Then RebuildTopics()
             ShowFolder(folderShown, keepId)
         Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-            If Not IsDisposed Then statusLabel.Text = "NAS ei vastanud: " & ex.Message
+            If Not IsDisposed Then
+                statusLabel.Text = "NAS ei vastanud: " & ex.Message
+                If allMessages.Count = 0 Then emptyTitle.Text = "Vestlusi ei saanud laadida"
+            End If
         Finally
             loading = False
         End Try
@@ -867,6 +788,7 @@ Friend NotInheritable Class ShareInboxForm
         Dim unread = allMessages.Where(Function(message) message.Topic = topic.Id AndAlso Not message.Mine AndAlso Not message.IsRead AndAlso Not message.Archived).Count()
         Dim node = nodes.Add(topic.ToString() & If(unread > 0, $" ({unread})", ""))
         node.Tag = topic
+        node.ToolTipText = node.Text
         Return node
     End Function
 
@@ -893,7 +815,7 @@ Friend NotInheritable Class ShareInboxForm
                 If(target = Folder.Archive, m.Archived, Not m.Archived AndAlso (showingGroups OrElse m.Mine = (target = Folder.Sent)))).
                 OrderByDescending(Function(m) m.Sent).ToList()
         End If
-        newButton.Text = If(showingDrawings, "Küsi joonise kohta…", "Uus sõnum…")
+        newButton.Text = If(currentTopic IsNot Nothing, "+  Uus arutelu", If(showingDrawings, "+  Küsi joonise kohta", "+  Uus sõnum"))
         newButton.Enabled = currentTopic Is Nothing OrElse Not currentTopic.Closed
         sentButton.Visible = Not suggestionsOnly AndAlso currentTopic Is Nothing AndAlso Not showingGroups
         inboxButton.Text = If(currentTopic Is Nothing AndAlso Not showingGroups, "Saabunud", "Arutelud")
@@ -907,7 +829,6 @@ Friend NotInheritable Class ShareInboxForm
         AppTheme.Highlight(inboxButton, target = Folder.Inbox)
         AppTheme.Highlight(sentButton, target = Folder.Sent)
         AppTheme.Highlight(archiveFolderButton, target = Folder.Archive)
-        archiveButton.Text = If(target = Folder.Archive, "Taasta", "Arhiveeri")
         Dim query = searchBox.Text.Trim()
         If query <> "" Then
             listed = listed.Where(Function(m) m.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) OrElse
@@ -923,7 +844,7 @@ Friend NotInheritable Class ShareInboxForm
         list.BeginUpdate()
         list.Items.Clear()
         For Each message In listed
-            list.Items.Add(message.Id)
+            list.Items.Add(If(message.Title = "", message.Sender, message.Title))
         Next
         list.EndUpdate()
         Dim keep = If(keepId Is Nothing, -1, listed.FindIndex(Function(m) m.Id = keepId))
@@ -934,10 +855,9 @@ Friend NotInheritable Class ShareInboxForm
         Else
             ShowNothing()
         End If
+        sectionTitle.Text = CurrentSectionName()
         If listed.Count = 0 Then
-            emptyLabel.Text = If(query <> "", "Otsingule vastavaid sõnumeid ei leitud.",
-                If(suggestionsOnly, "Ettepanekuid ei ole.",
-                   If(target = Folder.Archive, "Arhiiv on tühi.", If(target = Folder.Sent, "Saadetud sõnumeid ei ole.", "Postkast on tühi."))))
+            ShowEmptyState(query)
         End If
     End Sub
 
@@ -945,76 +865,75 @@ Friend NotInheritable Class ShareInboxForm
         showToken += 1
         ClearReceivedFiles()
         readingPane.Visible = False
-        emptyLabel.Visible = True
-        emptyLabel.Text = "Vali vasakult sõnum."
-        For Each button In {openButton, replyButton, archiveButton, deleteButton, doneButton}
+        emptyPane.Visible = True
+        For Each button In {openButton, replyButton, actionsButton, doneButton}
             button.Enabled = False
         Next
     End Sub
 
-    ' Nimekirja rida: saatja (või saaja) ja aeg, pealkiri, teksti algus; lugemata sinise ribaga ja rasvaselt.
     Private Sub DrawMessage(sender As Object, e As DrawItemEventArgs)
         If e.Index < 0 OrElse e.Index >= listed.Count Then Return
         Dim message = listed(e.Index)
         Dim g = e.Graphics
         Dim selected = (e.State And DrawItemState.Selected) = DrawItemState.Selected
         Dim unread = Not message.Mine AndAlso Not message.IsRead AndAlso Not suggestionsOnly
-        ' 1.13.77 (kasutaja 22.12.2026: "et oleks silmaga näha"): lugemata kiri sinaka taustaga, saatja ring algustähtedega,
-        ' olek ümara sildina.
-        Dim back = If(selected, listSelected, If(unread, Blend(paneBack, unreadBar, 0.1), paneBack))
-        Using brush As New SolidBrush(back)
-            g.FillRectangle(brush, e.Bounds)
+        Using background As New SolidBrush(paneBack)
+            g.FillRectangle(background, e.Bounds)
         End Using
-        If unread Then
-            Using bar As New SolidBrush(unreadBar)
-                g.FillRectangle(bar, e.Bounds.Left, e.Bounds.Top + 4, 4, e.Bounds.Height - 8)
+        g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+        If selected OrElse unread Then
+            Dim rowBox = Rectangle.Inflate(e.Bounds, -6, -2)
+            Using shape = RoundedBox(rowBox, 8), brush As New SolidBrush(If(selected, listSelected, Blend(paneBack, unreadBar, 0.075)))
+                g.FillPath(brush, shape)
             End Using
         End If
         Dim lineHeight = list.Font.Height
-        Dim who = If(message.Mine AndAlso Not suggestionsOnly AndAlso message.Topic = "", "Kellele: " & message.Receiver, message.Sender)
-        Dim circle = Math.Min(36, e.Bounds.Height - 16)
-        Dim circleBox As New Rectangle(e.Bounds.Left + 12, e.Bounds.Top + 8, circle, circle)
-        Dim person = If(message.Mine AndAlso Not suggestionsOnly AndAlso message.Topic = "", message.Receiver, message.Sender)
-        g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+        Dim person = If(message.Mine AndAlso message.Topic = "" AndAlso Not message.IsGroup, message.Receiver, message.Sender)
+        Dim circle = Math.Min(33, e.Bounds.Height - 16)
+        Dim circleBox As New Rectangle(e.Bounds.Left + 14, e.Bounds.Top + 9, circle, circle)
         Using face As New SolidBrush(PersonColor(person))
             g.FillEllipse(face, circleBox)
         End Using
+        If unread Then
+            Using dot As New SolidBrush(unreadBar)
+                g.FillEllipse(dot, circleBox.Right - 8, circleBox.Top, 8, 8)
+            End Using
+        End If
         g.SmoothingMode = Drawing2D.SmoothingMode.Default
-        Using initialsFont As New Font(list.Font.FontFamily, list.Font.Size * 0.9F, FontStyle.Bold)
-            TextRenderer.DrawText(g, Initials(person), initialsFont, circleBox, Color.White,
-                                  TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
-        End Using
-        Dim left = circleBox.Right + 10, right = e.Bounds.Right - 10
-        Dim time = If(message.Sent.Date = Date.Today, message.Sent.ToString("HH:mm"), message.Sent.ToString("dd.MM.yyyy HH:mm"))
-        Using bold As New Font(list.Font, FontStyle.Bold)
-            Dim timeSize = TextRenderer.MeasureText(g, time, list.Font)
-            TextRenderer.DrawText(g, who, If(unread, bold, list.Font), New Rectangle(left, e.Bounds.Top + 6, right - left - timeSize.Width - 8, lineHeight),
-                                  paneText, TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
-            TextRenderer.DrawText(g, time, list.Font, New Rectangle(right - timeSize.Width, e.Bounds.Top + 6, timeSize.Width, lineHeight),
-                                  If(unread, unreadBar, AppTheme.MutedText), TextFormatFlags.NoPrefix)
-            Dim title = If(message.Title = "", "(pealkirjata)", message.Title) & If(message.Files.Any(Function(f) Not f.IsPreview), "  📎", "") &
-                If(message.Suggestion, If(message.Done, "  ✓ ettepanek tehtud", "  ★ parandusettepanek"), "")
-            TextRenderer.DrawText(g, title, If(unread, bold, list.Font), New Rectangle(left, e.Bounds.Top + 6 + lineHeight, right - left, lineHeight),
-                                  If(unread, unreadBar, paneText), TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
-        End Using
-        ' Olek (ootel / pooleli / lahendatud) värvilise sildina kolmanda rea paremas servas, vasakul värviline riba.
-        Dim chip = StateName(message.State)
-        Dim chipSize = TextRenderer.MeasureText(g, chip, list.Font)
-        Dim chipBox As New Rectangle(right - chipSize.Width - 10, e.Bounds.Top + 4 + 2 * lineHeight, chipSize.Width + 10, lineHeight + 2)
-        Using chipBrush As New SolidBrush(StateColor(message.State)), chipPath = RoundedBox(chipBox, chipBox.Height \ 2)
-            g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
-            g.FillPath(chipBrush, chipPath)
-            g.SmoothingMode = Drawing2D.SmoothingMode.Default
-            If Not unread AndAlso Not suggestionsOnly Then g.FillRectangle(chipBrush, e.Bounds.Left, e.Bounds.Top + 4, 4, e.Bounds.Height - 8)
-        End Using
-        TextRenderer.DrawText(g, chip, list.Font, chipBox, If(message.State = "waiting", Color.Black, Color.White),
-                              TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
-        Dim preview = message.Question.Replace(vbCr, " ").Replace(vbLf, " ").Trim()
-        TextRenderer.DrawText(g, preview, list.Font, New Rectangle(left, e.Bounds.Top + 6 + 2 * lineHeight, Math.Max(10, chipBox.Left - 8 - left), lineHeight),
-                              AppTheme.MutedText, TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
-        Using pen As New Pen(lineColor)
-            g.DrawLine(pen, e.Bounds.Left + 10, e.Bounds.Bottom - 1, e.Bounds.Right - 10, e.Bounds.Bottom - 1)
-        End Using
+        Dim labelFlags = TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine Or TextFormatFlags.VerticalCenter
+        TextRenderer.DrawText(g, Initials(person), messageNameFont, circleBox, Color.White, labelFlags Or TextFormatFlags.HorizontalCenter)
+        Dim left = circleBox.Right + 8, right = e.Bounds.Right - 14
+        Dim time = If(message.Sent.Date = Date.Today, message.Sent.ToString("HH:mm"), message.Sent.ToString("dd.MM"))
+        Dim timeWidth = TextRenderer.MeasureText(g, time, list.Font).Width
+        Dim title = If(message.Title = "", "(pealkirjata)", message.Title)
+        TextRenderer.DrawText(g, title, messageNameFont, New Rectangle(left, e.Bounds.Top + 7, Math.Max(0, right - left - timeWidth - 5), lineHeight),
+                              paneText, labelFlags)
+        TextRenderer.DrawText(g, time, list.Font, New Rectangle(right - timeWidth, e.Bounds.Top + 7, timeWidth, lineHeight),
+                              AppTheme.MutedText, labelFlags Or TextFormatFlags.Right)
+        Dim excerpt = message.Question.Replace(vbCr, " ").Replace(vbLf, " ").Trim()
+        TextRenderer.DrawText(g, person & If(excerpt = "", "", " · " & excerpt), list.Font,
+            New Rectangle(left, e.Bounds.Top + 8 + lineHeight, Math.Max(0, right - left), lineHeight), AppTheme.MutedText, labelFlags)
+        Dim fileCount = message.Files.Where(Function(file) Not file.IsPreview).Count()
+        Dim hint = If(message.Suggestion, If(message.Done, "Tehtud", "Parandusettepanek"), If(fileCount = 0, "",
+            If(fileCount = 1, "1 manus", $"{fileCount} manust")))
+        If hint <> "" OrElse message.State <> "waiting" Then
+            Dim chip = StateName(message.State)
+            Dim chipWidth = TextRenderer.MeasureText(g, chip, list.Font).Width + 8
+            Dim badge As New Rectangle(right - chipWidth, e.Bounds.Top + 10 + 2 * lineHeight, chipWidth, lineHeight + 1)
+            If Not message.Suggestion Then
+                Using chipBrush As New SolidBrush(Blend(paneBack, StateColor(message.State), If(AppTheme.Dark, 0.29, 0.18))), shape = RoundedBox(badge, 6)
+                    g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+                    g.FillPath(chipBrush, shape)
+                    g.SmoothingMode = Drawing2D.SmoothingMode.Default
+                End Using
+                TextRenderer.DrawText(g, chip, list.Font, badge, paneText, labelFlags Or TextFormatFlags.HorizontalCenter)
+            End If
+            TextRenderer.DrawText(g, hint, list.Font, New Rectangle(left, badge.Y, Math.Max(0, badge.Left - left - 3), lineHeight),
+                AppTheme.MutedText, labelFlags)
+        End If
+        If (e.State And DrawItemState.Focus) = DrawItemState.Focus Then
+            ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(e.Bounds, -8, -4))
+        End If
     End Sub
 
     Private Shared Function Blend(baseColor As Color, tint As Color, amount As Double) As Color
@@ -1028,9 +947,9 @@ Friend NotInheritable Class ShareInboxForm
                        Color.FromArgb(47, 150, 100), Color.FromArgb(184, 69, 107), Color.FromArgb(90, 110, 130)}
         Dim hash = 0
         For Each letter In If(name, "").ToLowerInvariant()
-            hash = (hash * 31 + AscW(letter)) And &H7FFFFFFF
+            hash = (hash * 31 + (AscW(letter) And &HFFFF)) Mod palette.Length
         Next
-        Return palette(hash Mod palette.Length)
+        Return palette(hash)
     End Function
 
     Private Shared Function Initials(name As String) As String
@@ -1066,19 +985,21 @@ Friend NotInheritable Class ShareInboxForm
             If(message.Files.Any(Function(file) file.IsPreview), " + eelvaade)", ")")
         fileButton.Visible = Not message.IsDrawing AndAlso message.Files.Count > 0
         replyButton.Enabled = currentTopic Is Nothing OrElse Not currentTopic.Closed
-        archiveButton.Enabled = True
-        deleteButton.Enabled = True
+        actionsButton.Enabled = True
         doneButton.Enabled = Not message.Done
         ShowState(message.State)
-        emptyLabel.Visible = False
+        emptyPane.Visible = False
         readingPane.Visible = True
         titleLabel.Text = If(message.Title = "", "(pealkirjata)", message.Title)
-        metaLabel.Text = message.Sender & "  →  " & message.Receiver & "     " & message.Sent.ToString("dd.MM.yyyy HH:mm") &
+        metaLabel.Text = If(currentTopic IsNot Nothing, ChannelPath(), If(message.IsGroup, message.Receiver,
+            message.Sender & "  →  " & message.Receiver)) &
             If(message.Suggestion, "     ★ parandusettepanek" & If(message.Done, " · tehtud" & If(message.DoneNote = "", "", ": " & message.DoneNote), ""), "")
         bendLabel.Visible = False
         verdictLabel.Text = "" : reasonLabel.Text = "" : toolsLabel.Text = ""
         ShowPreviewImage(Nothing)
         noPreviewLabel.Text = "Laadin…"
+        If Not message.IsDrawing Then SetPreviewHeight(False)
+        replyNotice.Visible = currentTopic IsNot Nothing AndAlso currentTopic.Closed
         RenderThread(message)
         ' Painutuse seadistus (share_get; saajal märgib ühtlasi loetuks).
         Dim full As NasShare.ShareMessage = Nothing
@@ -1186,10 +1107,6 @@ Friend NotInheritable Class ShareInboxForm
         End Using
     End Sub
 
-    ' ---- 1.13.64 (kasutaja: "nupp nähtud/lahendatud; roheline kui lahendatud, punane pooleli, kollane ootel – värvisüsteem") ----
-    Private ReadOnly stateRow As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .Margin = New Padding(0, 4, 0, 4)}
-    Private ReadOnly stateButtons As New Dictionary(Of String, Button)
-
     Private Shared Function StateColor(state As String) As Color
         Select Case state
             Case "solved" : Return Color.FromArgb(40, 160, 70)
@@ -1205,29 +1122,6 @@ Friend NotInheritable Class ShareInboxForm
             Case Else : Return "Ootel"
         End Select
     End Function
-
-    Private Sub SetUpStateButtons()
-        stateRow.Controls.Add(New Label With {.Text = "Olek:", .AutoSize = True, .Margin = New Padding(0, 9, 6, 0), .Tag = "muted"})
-        For Each state In {"waiting", "active", "solved"}
-            Dim value = state
-            Dim button As New Button With {.Text = StateName(state), .AutoSize = True, .FlatStyle = FlatStyle.Flat, .Margin = New Padding(0, 2, 6, 2), .Tag = "state"}
-            button.FlatAppearance.BorderColor = StateColor(state)
-            button.FlatAppearance.BorderSize = 2
-            AddHandler button.Click, Async Sub() Await SetStateAsync(value)
-            stateButtons(state) = button
-            stateRow.Controls.Add(button)
-        Next
-    End Sub
-
-    ''' <summary>Valitud oleku nupp täidetud värviga, teised valge taustaga ja värvilise äärega.</summary>
-    Private Sub ShowState(state As String)
-        For Each pair In stateButtons
-            Dim active = pair.Key = state
-            pair.Value.BackColor = If(active, StateColor(pair.Key), paneBack)
-            pair.Value.ForeColor = If(active, If(pair.Key = "waiting", Color.Black, Color.White), paneText)
-            pair.Value.Font = New Font(Font, If(active, FontStyle.Bold, FontStyle.Regular))
-        Next
-    End Sub
 
     Private Async Function SetStateAsync(state As String) As Task
         Dim message = CurrentMessage()
@@ -1247,39 +1141,10 @@ Friend NotInheritable Class ShareInboxForm
     End Function
 
     Private Sub ShowFolderCounts()
-        Dim unread = allMessages.Where(Function(m) m.Topic = If(currentTopic?.Id, "") AndAlso Not m.Mine AndAlso Not m.IsRead AndAlso Not m.Archived).Count()
+        Dim unread = allMessages.Where(Function(m) m.Topic = If(currentTopic?.Id, "") AndAlso
+            (currentTopic IsNot Nothing OrElse If(showingDrawings, m.IsDrawing, showingGroups = m.IsGroup)) AndAlso
+            Not m.Mine AndAlso Not m.IsRead AndAlso Not m.Archived).Count()
         inboxButton.Text = If(currentTopic Is Nothing AndAlso Not showingGroups, "Saabunud", "Arutelud") & If(unread > 0, " (" & unread.ToString() & ")", "")
-    End Sub
-
-    ''' <summary>Vestlus (sama lõim) vanemast uuemani: iga sõnumi päis rasvaselt, tekst, joonis; valitud sõnum on rõhutatud.</summary>
-    Private Sub RenderThread(selected As NasShare.ShareMessage)
-        Dim items = allMessages.Where(Function(m) m.Thread <> "" AndAlso m.Thread = selected.Thread).OrderBy(Function(m) m.Sent).ToList()
-        If items.Count = 0 Then items.Add(selected)
-        thread.Clear()
-        Dim selectedStart = 0
-        Using headerFont As New Font(thread.Font, FontStyle.Bold), small As New Font(thread.Font.FontFamily, thread.Font.Size * 0.92F)
-            For Each item In items
-                If item Is selected Then selectedStart = thread.TextLength
-                AppendText(item.Sender & "  →  " & item.Receiver, headerFont, If(item Is selected, unreadBar, paneText))
-                AppendText("     " & item.Sent.ToString("dd.MM.yyyy HH:mm") & Environment.NewLine, small, AppTheme.MutedText)
-                AppendText(If(item.Question = "", "(tekstita)", item.Question.Replace(vbCrLf, vbLf).Replace(vbLf, Environment.NewLine)) & Environment.NewLine, thread.Font, paneText)
-                Dim drawings = item.Files.Where(Function(f) Not f.IsPreview).ToList()
-                If drawings.Count > 0 Then AppendText("📎 " & String.Join(", ", drawings.Select(Function(f) f.FileName)) & Environment.NewLine, small, AppTheme.MutedText)
-                If item.Done Then AppendText("✓ Programmeerija: tehtud" & If(item.DoneNote = "", "", " – " & item.DoneNote) & Environment.NewLine, small, AppTheme.SuccessText)
-                AppendText(New String("─"c, 60) & Environment.NewLine, small, lineColor)
-            Next
-        End Using
-        thread.SelectionStart = selectedStart
-        thread.SelectionLength = 0
-        thread.ScrollToCaret()
-    End Sub
-
-    Private Sub AppendText(text As String, font As Font, color As Color)
-        thread.SelectionStart = thread.TextLength
-        thread.SelectionLength = 0
-        thread.SelectionFont = font
-        thread.SelectionColor = color
-        thread.AppendText(text)
     End Sub
 
     ''' <summary>Lühike kirjeldus sõnumiga kaasas olevast painutusest (pink, materjal, paksus, äärte mõõdud ja nurgad, joonis).</summary>
@@ -1325,8 +1190,7 @@ Friend NotInheritable Class ShareInboxForm
     End Sub
 
     Private Sub SetPreviewHeight(hasPicture As Boolean)
-        readingPane.RowStyles(3).Height = If(hasPicture, 35, 18)
-        readingPane.RowStyles(4).Height = If(hasPicture, 65, 82)
+        SetAttachmentSpace(If(hasPicture, 44, 24))
     End Sub
 
     Private Async Function ComposeAsync(paths As String()) As Task
@@ -1346,6 +1210,8 @@ Friend NotInheritable Class ShareInboxForm
         receivedFiles.Items.Clear()
         fileList.Visible = False
         drawingPreview.Visible = False
+        previewToggle.Visible = False
+        SetAttachmentSpace(0)
         drawingPreview.Reset()
     End Sub
 
@@ -1359,17 +1225,12 @@ Friend NotInheritable Class ShareInboxForm
                 If Not file.IsPreview OrElse source.MarkedDrawing = "" Then drawingFiles.Add((source, file))
             Next
         Next
-        fileList.Visible = drawingFiles.Count > 0
-        drawingPreview.Visible = fileList.Visible
-        If Not fileList.Visible Then
-            noPreviewLabel.Text = ""
-            readingPane.RowStyles(3).Height = 0
-            readingPane.RowStyles(4).Height = 100
-            Return
-        End If
+        If drawingFiles.Count = 0 Then Return
+        fileList.Visible = True
+        drawingPreview.Visible = True
         noPreviewLabel.Visible = False
-        readingPane.RowStyles(3).Height = 62
-        readingPane.RowStyles(4).Height = 38
+        previewToggle.Visible = True
+        SetDrawingPanel(True)
         Dim byName = drawingFiles.ToLookup(Function(item) item.File.FileName, StringComparer.OrdinalIgnoreCase)
         For Each attachment In drawingFiles
             Dim name = If(attachment.File.IsPreview, "Märgitud eelvaade", attachment.File.FileName)

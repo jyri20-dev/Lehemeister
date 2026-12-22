@@ -13,6 +13,9 @@ Imports System.Threading.Tasks
 ''' </summary>
 Friend Module NasShare
     Private Const UploadPart As Integer = 1024 * 1024
+    Friend Const DrawingFileLimit As Integer = 10
+    Friend Const BendAttachmentLimit As Integer = 4
+    Friend Const AttachmentMaxBytes As Long = 100L * 1024 * 1024
 
     Friend Class SharePerson
         Public Property Email As String = ""
@@ -87,31 +90,53 @@ Friend Module NasShare
 
     ''' <summary>Saadab sõnumi: esmalt failid osadena, siis sõnum. Tagastab sõnumi tunnuse.</summary>
     Friend Async Function ShareSendAsync(toEmail As String, title As String, question As String, job As JsonObject, files As IList(Of String),
-                                         suggestion As Boolean, replyTo As String, Optional reuseFrom As String = Nothing) As Task(Of String)
+                                         suggestion As Boolean, replyTo As String, Optional reuseFrom As String = Nothing,
+                                         Optional progress As IProgress(Of String) = Nothing) As Task(Of String)
         Dim id = DateTime.Now.ToString("yyyyMMdd-HHmmss", Globalization.CultureInfo.InvariantCulture) & "-" & Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant()
-        Dim index = 0
-        If files IsNot Nothing AndAlso files.Count > 4 Then Throw New IOException("Ühes sõnumis saab olla kuni neli manust.")
-        For Each local In If(files, Array.Empty(Of String)())
-            If Not File.Exists(local) Then Throw New FileNotFoundException("Manus on teisaldatud või eemaldatud.", local)
-            Dim bytes = File.ReadAllBytes(local)
-            Dim parts = Math.Max(1, CInt(Math.Ceiling(bytes.Length / CDbl(UploadPart))))
-            For part = 0 To parts - 1
-                Dim offset = part * UploadPart
-                Dim count = Math.Min(UploadPart, bytes.Length - offset)
-                Dim url = "api.php?a=share_upload&id=" & id & "&n=" & index.ToString() & "&name=" & Uri.EscapeDataString(Path.GetFileName(local)) &
-                    "&part=" & part.ToString() & "&last=" & If(part = parts - 1, "1", "0")
-                Using content As New ByteArrayContent(bytes, offset, count)
-                    content.Headers.ContentType = New Headers.MediaTypeHeaderValue("application/octet-stream")
-                    Using response = Await NasAccount.FileClient().PostAsync(url, content)
-                        If Not response.IsSuccessStatusCode Then
-                            Dim text = Await response.Content.ReadAsStringAsync()
-                            Throw New NasAccount.NasException(ReplyError(text, "Joonise üleslaadimine ebaõnnestus (" & CInt(response.StatusCode).ToString() & ")"), CInt(response.StatusCode))
-                        End If
-                    End Using
-                End Using
-            Next
-            index += 1
+        Dim attachments = If(files, Array.Empty(Of String)())
+        Dim drawing = JsonText(job, "kind") = "drawing"
+        Dim previews = attachments.Where(Function(path) String.Equals(IO.Path.GetFileName(path), SharePreviewName, StringComparison.OrdinalIgnoreCase)).Count()
+        If drawing AndAlso (attachments.Count - previews > DrawingFileLimit OrElse previews > 1) Then
+            Throw New IOException("Jooniseküsimusele saab lisada kuni 10 faili ja ühe märgitud eelvaate.")
+        End If
+        If Not drawing AndAlso attachments.Count > BendAttachmentLimit Then
+            Throw New IOException("Ühes painutuse sõnumis saab olla kuni neli manust.")
+        End If
+        For Each local In attachments
+            Dim info As New FileInfo(local)
+            If Not info.Exists Then Throw New FileNotFoundException("Manus on teisaldatud või eemaldatud.", local)
+            If info.Length > AttachmentMaxBytes Then Throw New IOException(info.Name & " on suurem kui 100 MB.")
         Next
+
+        Dim buffer(UploadPart - 1) As Byte
+        For index = 0 To attachments.Count - 1
+            Dim local = attachments(index)
+            Dim name = Path.GetFileName(local)
+            progress?.Report($"Saadan {index + 1}/{attachments.Count} · {name}")
+            Using stream As New FileStream(local, FileMode.Open, FileAccess.Read, FileShare.Read, UploadPart, FileOptions.Asynchronous Or FileOptions.SequentialScan)
+                If stream.Length > AttachmentMaxBytes Then Throw New IOException(name & " on suurem kui 100 MB.")
+                Dim remaining = stream.Length
+                Dim part = 0
+                Do
+                    Dim count = CInt(Math.Min(remaining, UploadPart))
+                    Await stream.ReadExactlyAsync(buffer.AsMemory(0, count))
+                    remaining -= count
+                    Dim url = "api.php?a=share_upload&id=" & id & "&n=" & index.ToString() & "&name=" & Uri.EscapeDataString(name) &
+                        "&part=" & part.ToString() & "&last=" & If(remaining = 0, "1", "0")
+                    Using content As New ByteArrayContent(buffer, 0, count)
+                        content.Headers.ContentType = New Headers.MediaTypeHeaderValue("application/octet-stream")
+                        Using response = Await NasAccount.LargeFileClient().PostAsync(url, content)
+                            If Not response.IsSuccessStatusCode Then
+                                Dim text = Await response.Content.ReadAsStringAsync()
+                                Throw New NasAccount.NasException(name & " · " & ReplyError(text, "Manuse üleslaadimine ebaõnnestus (" & CInt(response.StatusCode).ToString() & ")"), CInt(response.StatusCode))
+                            End If
+                        End Using
+                    End Using
+                    part += 1
+                Loop While remaining > 0
+            End Using
+        Next
+        progress?.Report("Salvestan sõnumit NAS-i…")
         Dim body As New JsonObject From {
             {"id", id}, {"to", toEmail}, {"title", title}, {"question", question}, {"suggestion", suggestion},
             {"reply_to", If(replyTo, "")}, {"version", GetType(NasShare).Assembly.GetName().Version.ToString(3)}, {"computer", Environment.MachineName},

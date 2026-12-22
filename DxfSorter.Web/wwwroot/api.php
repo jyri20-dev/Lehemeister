@@ -340,6 +340,20 @@ function read_error(string $file): ?array
 const KEEP_SHARE_DAYS = 365;
 const MAX_SHARE_FILE = 100 * 1024 * 1024;
 const MAX_SHARE_FILES = 4;
+const MAX_DRAWING_FILES = 10;
+const SHARE_PREVIEW_FILE = 'eelvaade.png';
+
+function check_share_file_limit(array $files, bool $drawing): void
+{
+    if (!$drawing) {
+        if (count($files) > MAX_SHARE_FILES) fail(400, 'Ühes painutuse sõnumis saab olla kuni neli manust.');
+        return;
+    }
+    $previews = count(array_filter($files, fn($file) => fold($file['name']) === SHARE_PREVIEW_FILE));
+    if ($previews > 1 || count($files) - $previews > MAX_DRAWING_FILES) {
+        fail(400, 'Jooniseküsimusele saab lisada kuni 10 faili ja ühe märgitud eelvaate.');
+    }
+}
 
 function share_folder(string $data): string
 {
@@ -772,11 +786,11 @@ switch ($action) {
         reply(200, ['ok' => true, 'people' => $list, 'me' => (string)$user['email']]);
 
     case 'share_upload':
-        // Joonis sõnumi juurde osadena (nagu put): id = sõnumi tunnus, mille saatja lõi; n = faili number 0…3.
+        // Fail saadetakse osadena. Sõnumi saatmisel kontrollitakse manuste arvu sõnumi liigi järgi.
         if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
         $id = share_id($_GET['id'] ?? '');
         $n = (int)($_GET['n'] ?? 0);
-        if ($n < 0 || $n >= MAX_SHARE_FILES) fail(400, 'Liiga palju faile.');
+        if ($n < 0 || $n > MAX_DRAWING_FILES) fail(400, 'Liiga palju faile.');
         $name = share_file_name($_GET['name'] ?? '');
         $part = (int)($_GET['part'] ?? 0);
         $last = ($_GET['last'] ?? '1') === '1';
@@ -833,31 +847,43 @@ switch ($action) {
             if ($previous === null || !share_visible($previous, $user)) fail(404, 'Vastatavat sõnumit ei ole.');
             $thread = (string)($previous['thread'] ?? $replyTo);
         }
-        // Vastus muutmata joonisega: failid kopeeritakse NAS-is eelmisest sõnumist (uuesti üles ei laadita).
-        // 1.13.61: uus detaili pilt (eelvaade.png) laaditakse alati üles; eelmise sõnumi pilti ja samanimelisi faile ei kopeerita.
-        $reuse = (string)($in['reuse_files'] ?? '');
-        if ($reuse !== '') {
-            $uploaded = array_map(fn($f) => fold((string)$f['name']), $files);
-            $next = 0;
-            foreach ($files as $f) $next = max($next, (int)$f['n'] + 1);
-            $source = $folder . '/' . share_id($reuse);
-            $original = read_share($source);
-            if ($original === null || !share_visible($original, $user)) fail(404, 'Joonisega sõnumit ei ole.');
-            ensure_dir($dir . '/files');
-            foreach ($original['files'] ?? [] as $item) {
-                $name = share_file_name($item['name'] ?? '');
-                if (in_array(fold($name), $uploaded, true)) continue;
-                if (count($files) >= MAX_SHARE_FILES) fail(400, 'Ühes sõnumis saab olla kuni neli manust.');
-                $n = (int)($item['n'] ?? 0);
-                $copy = $next++;
-                if (!@copy($source . '/files/' . $n . '-' . $name, $dir . '/files/' . $copy . '-' . $name)) fail(500, 'Joonist ei saanud kopeerida.');
-                $files[] = ['n' => $copy, 'name' => $name, 'size' => filesize($dir . '/files/' . $copy . '-' . $name)];
-            }
-        }
         $job = $in['job'] ?? null;
         if (($previous['job']['kind'] ?? '') === 'drawing') {
             if (!is_array($job)) $job = [];
             $job['kind'] = 'drawing';
+        }
+        // Vastus võib kasutada eelmise sõnumi manuseid. Uus samanimeline manus asendab eelmise.
+        $reuse = (string)($in['reuse_files'] ?? '');
+        $copies = [];
+        if ($reuse !== '') {
+            $uploaded = array_map(fn($f) => fold((string)$f['name']), $files);
+            $next = $files === [] ? 0 : max(array_column($files, 'n')) + 1;
+            $source = $folder . '/' . share_id($reuse);
+            $original = read_share($source);
+            if ($original === null || !share_visible($original, $user)) fail(404, 'Joonisega sõnumit ei ole.');
+            foreach ($original['files'] ?? [] as $item) {
+                $name = share_file_name($item['name'] ?? '');
+                if (in_array(fold($name), $uploaded, true)) continue;
+                $from = $source . '/files/' . (int)$item['n'] . '-' . $name;
+                $size = @filesize($from);
+                if ($size === false) fail(500, 'Eelmise sõnumi manust ei leitud.');
+                $copies[] = ['from' => $from, 'to' => $dir . '/files/' . $next . '-' . $name];
+                $files[] = ['n' => $next++, 'name' => $name, 'size' => $size];
+                $uploaded[] = fold($name);
+            }
+        }
+        check_share_file_limit($files, ($job['kind'] ?? '') === 'drawing');
+        if ($copies !== []) {
+            ensure_dir($dir . '/files');
+            $copied = [];
+            foreach ($copies as $copy) {
+                if (!@copy($copy['from'], $copy['to'])) {
+                    @unlink($copy['to']);
+                    foreach ($copied as $path) @unlink($path);
+                    fail(500, 'Eelmise sõnumi manust ei saanud kopeerida.');
+                }
+                $copied[] = $copy['to'];
+            }
         }
         $message = ['id' => $id, 'thread' => $thread, 'reply_to' => $replyTo, 'time' => time(),
             'from' => ['email' => (string)$user['email'], 'name' => (string)($user['name'] ?? '')],

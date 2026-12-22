@@ -361,7 +361,20 @@ function load_settings(string $dir): array
 }
 
 /** Tavakasutajate eest peidetud tööülesanded (admin valib Halduses; kasutaja soov 15.12.2026). Administraator näeb kõiki. */
-const FEATURES = ['sort', 'laser', 'clean', 'bend', 'calc'];
+const FEATURES = ['sort', 'laser', 'clean', 'measure', 'bend', 'calc'];
+
+/**
+ * Salvestatav peidetud loend. Kliendid saadavad "known" = tööülesanded, mida nad tunnevad; vana klient (ilma selleta) ei tunne
+ * Mõõdumeistrit ja selle senine väärtus jääb alles.
+ */
+function merge_hidden(array $body, array $before): array
+{
+    $hidden = array_values(array_intersect(FEATURES, array_map('strval', is_array($body['hidden'] ?? null) ? $body['hidden'] : [])));
+    $known = is_array($body['known'] ?? null) ? array_filter($body['known'], 'is_string') : ['sort', 'laser', 'clean', 'bend', 'calc'];
+    foreach (array_diff($before, $known) as $keep)
+        if (!in_array($keep, $hidden, true)) $hidden[] = $keep;
+    return array_values(array_intersect(FEATURES, $hidden));
+}
 
 function hidden_features(array $settings): array
 {
@@ -374,12 +387,46 @@ function hidden_features(array $settings): array
 // kirjutatakse liikme kontole (hidden), nii et Windowsi programm ja vana klient saavad need auth_state'ist nagu enne.
 const DEFAULT_GROUPS = [
     ['key' => 'operator', 'name' => 'Pingi operaatorid', 'one' => 'Pingi operaator', 'color' => '#d9822b', 'features' => ['bend']],
-    ['key' => 'drafter', 'name' => 'Joonestajad', 'one' => 'Joonestaja', 'color' => '#2f80c2', 'features' => ['sort', 'clean', 'bend']],
-    ['key' => 'laser', 'name' => 'Laseri operaatorid', 'one' => 'Laseri operaator', 'color' => '#8e5cc4', 'features' => ['sort', 'laser', 'clean']],
+    ['key' => 'drafter', 'name' => 'Joonestajad', 'one' => 'Joonestaja', 'color' => '#2f80c2', 'features' => ['sort', 'clean', 'measure', 'bend']],
+    ['key' => 'laser', 'name' => 'Laseri operaatorid', 'one' => 'Laseri operaator', 'color' => '#8e5cc4', 'features' => ['sort', 'laser', 'clean', 'measure']],
     ['key' => 'sales', 'name' => 'Müük ja hinnastus', 'one' => 'Müük / hinnastus', 'color' => '#2f9e6e', 'features' => ['sort', 'calc']],
-    ['key' => 'lead', 'name' => 'Meistrid ja juhid', 'one' => 'Meister / juht', 'color' => '#b8456b', 'features' => ['sort', 'laser', 'clean', 'bend', 'calc']],
+    ['key' => 'lead', 'name' => 'Meistrid ja juhid', 'one' => 'Meister / juht', 'color' => '#b8456b', 'features' => ['sort', 'laser', 'clean', 'measure', 'bend', 'calc']],
 ];
 const MAX_GROUPS = 40;
+
+/**
+ * 1.13.97 (kasutaja 22.12.2026: "siin puudub möödumeister"): Mõõdumeister sai oma linnukese. Enne kehtis talle puhastaja õigus, seega
+ * kellel „Puhasta joonis“ oli peidetud (või rühmas puudu), sellel jääb ka Mõõdumeister peidetuks. Tehakse üks kord (settings.json →
+ * measure_split); vanast varukoopiast taastamisel uuesti.
+ */
+function migrate_measure(string $dir): array
+{
+    $settings = load_settings($dir);
+    if (!empty($settings['measure_split'])) return $settings;
+    if (!is_file($dir . '/users.json')) return $settings; // uus paigaldus: midagi üle viia ei ole
+    $lock = auth_lock($dir);
+    $settings = load_settings($dir);
+    if (empty($settings['measure_split'])) {
+        $split = function (array $hidden): array {
+            if (in_array('clean', $hidden, true) && !in_array('measure', $hidden, true)) $hidden[] = 'measure';
+            return $hidden;
+        };
+        $users = load_users($dir);
+        foreach ($users as $i => $user)
+            if (is_array($user['hidden'] ?? null)) $users[$i]['hidden'] = $split($user['hidden']);
+        if (is_array($settings['hidden'] ?? null)) $settings['hidden'] = $split($settings['hidden']);
+        if (is_array($settings['groups'] ?? null))
+            foreach ($settings['groups'] as $i => $group)
+                if (is_array($group['features'] ?? null) && in_array('clean', $group['features'], true) && !in_array('measure', $group['features'], true))
+                    $settings['groups'][$i]['features'][] = 'measure';
+        save_users($dir, $users);
+        $settings['measure_split'] = true;
+        write_json($dir . '/settings.json', $settings);
+    }
+    flock($lock, LOCK_UN);
+    fclose($lock);
+    return $settings;
+}
 
 /** Rühmad seadetest (ka varukoopiast tulnud väärtused kontrollitakse siin). */
 function load_groups(array $settings): array
@@ -873,7 +920,7 @@ function smtp_try(array $smtp, string $to, string $subject, string $text): ?stri
 function handle_auth(string $action, string $data): void
 {
     $dir = auth_dir($data);
-    $settings = load_settings($dir);
+    $settings = migrate_measure($dir);
     known_groups(load_groups($settings));
     $local = is_local_client($_SERVER['REMOTE_ADDR'] ?? '');
     switch ($action) {
@@ -887,6 +934,8 @@ function handle_auth(string $action, string $data): void
                     'notice_due' => !empty($session['windows']) && (int)($session['local_verified'] ?? 0) + LICENSE_NOTICE_DAYS * 86400 <= time(),
                     'notice_days' => LICENSE_NOTICE_DAYS, 'days' => LICENSE_DAYS],
                 'mail' => mail_configured($settings), 'hidden' => effective_hidden($user, $settings), 'hidden_all' => hidden_features($settings),
+                // Windowsi programm teab selle järgi, kas NAS tunneb Mõõdumeistri õigust (vana paketiga kehtib puhastaja oma).
+                'features' => FEATURES,
                 'groups' => $user === null ? [] : known_groups(),
                 'register_allowed' => $local,
                 'pending' => $user !== null && ($user['role'] ?? '') === 'admin' ? count(load_requests($dir)) : 0]);
@@ -1231,11 +1280,11 @@ function handle_auth(string $action, string $data): void
             require_admin($dir);
             $body = json_body();
             $email = clean_key($body['email'] ?? '');
-            $hidden = is_array($body['hidden'] ?? null) ? array_values(array_intersect(FEATURES, array_map('strval', $body['hidden']))) : [];
             $lock = auth_lock($dir);
             $users = load_users($dir);
             $index = find_user($users, $email);
             if ($index === null) fail(404, 'Sellist kasutajat ei ole.');
+            $hidden = merge_hidden($body, own_hidden($users[$index]));
             $all = array_unique(array_merge(hidden_features($settings), $hidden));
             if (count(array_intersect(FEATURES, $all)) === count(FEATURES)) fail(400, 'Vähemalt üks tööülesanne peab kasutajale jääma.');
             $users[$index]['hidden'] = $hidden;
@@ -1472,7 +1521,7 @@ function handle_auth(string $action, string $data): void
                 $settings['recovery'] = recovery_emails(['recovery' => $list]);
             }
             if (array_key_exists('hidden', $body) && is_array($body['hidden'])) {
-                $hidden = array_values(array_intersect(FEATURES, array_map('strval', $body['hidden'])));
+                $hidden = merge_hidden($body, hidden_features($settings));
                 if (count($hidden) === count(FEATURES)) fail(400, 'Vähemalt üks tööülesanne peab kasutajatele jääma.');
                 $settings['hidden'] = $hidden;
             }
@@ -1548,6 +1597,7 @@ function handle_auth(string $action, string $data): void
                     $new['smtp']['password'] = $settings['smtp']['password'] ?? '';
                 }
                 if (!array_key_exists('groups', $new)) unset($settings['groups']);
+                if (empty($new['measure_split'])) unset($settings['measure_split']); // vana varukoopia: õigused viiakse uuesti üle
                 write_json($dir . '/settings.json', array_merge($settings, $new));
             }
             reply(200, ['ok' => true, 'count' => count($clean)]);

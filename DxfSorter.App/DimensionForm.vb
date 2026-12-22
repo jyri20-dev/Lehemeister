@@ -6,8 +6,8 @@ Imports DxfSorter.Import
 
 ' Puuduvate mõõtude lisamine joonisele (1.13.80, kasutaja 22.12.2026: "programm oleks suuteline lisama puuduvad mõõdud, tõmban kasti
 ' ümber ja siis täiustan mõõtudega"). PDF, DXF või DWG: kast ümber vaate → programm pakub mõõdud (DxfSorter.AutoDimensions), loendist
-' saab need välja jätta, ise lisada kahe punktiga ja eemaldada. Salvestus: PDF-il originaalleht + sinised mõõdud, DXF-il päris mõõdud
-' kihil "Mõõdud". Algfaili ei muudeta. Mõõtkava loetakse joonisel olevatest mõõtudest; kui see ei õnnestu, tuleb see enne kinnitada.
+' saab need välja jätta, ise lisada kahe punktiga ja eemaldada. 1.13.97 (kasutaja: "siin salvestust pole vaja ... saab välja printida"):
+' tulemus prinditakse (PDF: originaalleht + sinised mõõdud vaaturis; DXF/DWG: Windowsi prindiaken). Algfaili ei muudeta. Mõõtkava loetakse joonisel olevatest mõõtudest; kui see ei õnnestu, tuleb see enne kinnitada.
 ' 1.13.90 (kasutaja 22.12.2026: "jooniste täiustamise osa puudub ... mingi geniaalsem nimi"): eraldi tööülesanne Mõõdumeister põhiaknas.
 Friend NotInheritable Class DimensionForm
     Inherits Form
@@ -29,8 +29,7 @@ Friend NotInheritable Class DimensionForm
     Private ReadOnly list As New CheckedListBox With {.Dock = DockStyle.Fill, .CheckOnClick = True, .IntegralHeight = False}
     Private ReadOnly allButton As New Button With {.Text = "Vali kõik", .AutoSize = True}
     Private ReadOnly noneButton As New Button With {.Text = "Tühjenda", .AutoSize = True}
-    Private ReadOnly saveButton As New Button With {.Text = "Salvesta PDF…", .AutoSize = True, .Tag = "primary", .Enabled = False}
-    Private ReadOnly dxfButton As New Button With {.Text = "Salvesta DXF…", .AutoSize = True, .Enabled = False}
+    Private ReadOnly printButton As New Button With {.Text = "Prindi…", .AutoSize = True, .Tag = "primary", .Enabled = False}
     Private ReadOnly message As New Label With {.AutoSize = True, .MaximumSize = New Size(300, 0)}
     Private ReadOnly items As New List(Of DxfSorter.AddedDimension)
     Private source As String
@@ -41,7 +40,7 @@ Friend NotInheritable Class DimensionForm
     Private calibrating As Boolean
     ' Mõõtkava on joonise mõõtudega või kasutaja poolt kinnitatud.
     Private scaleKnown As Boolean
-    ' Mõõdud, mida ei ole veel salvestatud (teise joonise avamisel ja programmi sulgemisel küsitakse).
+    ' Mõõdud, mida ei ole veel prinditud (teise joonise avamisel ja programmi sulgemisel küsitakse).
     Private unsaved As Boolean
 
     Public Sub New(Optional path As String = Nothing)
@@ -57,7 +56,7 @@ Friend NotInheritable Class DimensionForm
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 340))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        Dim header = AppTheme.Header("Mõõdumeister", "Lisa joonisele puuduvad mõõdud: ava PDF, DXF või DWG, tõmba kast ümber vaate ja salvesta täiendatud joonis.")
+        Dim header = AppTheme.Header("Mõõdumeister", "Lisa joonisele puuduvad mõõdud: ava PDF, DXF või DWG, tõmba kast ümber vaate ja prindi täiendatud joonis.")
         layout.Controls.Add(header, 0, 0)
         layout.SetColumnSpan(header, 2)
         emptyArea = New DropZone("Lohista joonis siia või klõpsa avamiseks" & Environment.NewLine & "PDF, DXF, DWG või IGES", Sub() ChooseFile()) With {
@@ -80,7 +79,7 @@ Friend NotInheritable Class DimensionForm
         side.Controls.Add(Heading("Mõõdud (linnuke = joonisele)"), 0, 6)
         side.Controls.Add(list, 0, 7)
         side.Controls.Add(message, 0, 8)
-        side.Controls.Add(Flow(allButton, noneButton, saveButton, dxfButton), 0, 9)
+        side.Controls.Add(Flow(allButton, noneButton, printButton), 0, 9)
         layout.Controls.Add(side, 1, 1)
         Controls.Add(layout)
         AppTheme.Apply(Me)
@@ -117,8 +116,7 @@ Friend NotInheritable Class DimensionForm
                                          items.Clear()
                                          FillList()
                                      End Sub
-        AddHandler saveButton.Click, Sub() SavePdf()
-        AddHandler dxfButton.Click, Sub() SaveDxf()
+        AddHandler printButton.Click, Sub() PrintDrawing()
         AddHandler canvas.Measured, Sub(sender, text) message.Text = text
         AddHandler canvas.BoxChosen, Sub(x1, y1, x2, y2) ProposeFor(x1, y1, x2, y2)
         AddHandler canvas.PointsChosen, Sub(x1, y1, x2, y2, atX, atY) AddManual(x1, y1, x2, y2, atX, atY)
@@ -148,10 +146,10 @@ Friend NotInheritable Class DimensionForm
         Next
     End Sub
 
-    ''' <summary>Kas programmi võib sulgeda: salvestamata mõõtude korral küsitakse.</summary>
+    ''' <summary>Kas programmi võib sulgeda: printimata mõõtude korral küsitakse.</summary>
     Public Function ConfirmClose() As Boolean
         If Not HasUnsaved() Then Return True
-        Return UiMessage.Show(Me, "Mõõdumeistris on lisatud mõõdud salvestamata. Kas sulgen programmi ilma salvestamata?", "Mõõdumeister", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes
+        Return UiMessage.Show(Me, "Mõõdumeistris on lisatud mõõdud printimata ja need ei salvestu. Kas sulgen programmi?", "Mõõdumeister", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes
     End Function
 
     Private Function HasUnsaved() As Boolean
@@ -199,7 +197,7 @@ Friend NotInheritable Class DimensionForm
 
     Friend Async Function LoadAsync(path As String, page As Integer) As Task
         If busyLoading OrElse path Is Nothing Then Return
-        If HasUnsaved() AndAlso UiMessage.Show(Me, "Lisatud mõõdud on salvestamata ja kaovad. Kas avan teise lehe või joonise?", "Mõõdumeister", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then
+        If HasUnsaved() AndAlso UiMessage.Show(Me, "Lisatud mõõdud on printimata ja kaovad. Kas avan teise lehe või joonise?", "Mõõdumeister", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then
             If FromPdf() AndAlso pageBox.Visible Then
                 filling = True : pageBox.Value = currentPage : filling = False
             End If
@@ -336,45 +334,46 @@ Friend NotInheritable Class DimensionForm
         If IsDisposed Then Return
         canvas.SetDimensions(items, TextSize())
         Dim any = items.Any(Function(i) i.Chosen)
-        saveButton.Enabled = any
-        dxfButton.Enabled = any AndAlso plan IsNot Nothing
+        printButton.Enabled = any
     End Sub
 
-    Private Function AskTarget(extension As String) As String
-        Using dialog As New SaveFileDialog With {.Title = UiMessage.DialogTitle("Salvesta mõõtudega joonis"), .Filter = UiMessage.DialogFilter(If(extension = ".pdf", "PDF (*.pdf)|*.pdf", "DXF-joonis (*.dxf)|*.dxf")),
-            .DefaultExt = extension.Substring(1), .AddExtension = True, .OverwritePrompt = True, .InitialDirectory = IO.Path.GetDirectoryName(source), .FileName = IO.Path.GetFileNameWithoutExtension(source) & "_moodud" & extension}
-            Return If(dialog.ShowDialog(Me) = DialogResult.OK, dialog.FileName, Nothing)
-        End Using
-    End Function
-
-    Private Sub SavePdf()
-        SaveTo(".pdf", Sub(target) WritePdf(target))
+    ' PDF: ajutine koopia originaallehest koos mõõtudega avatakse vaaturis (seal printer, paber ja mõõtkava). DXF/DWG: prindiaken.
+    Private Sub PrintDrawing()
+        If scene Is Nothing Then Return
+        Try
+            If FromPdf() Then
+                Dim folder = IO.Path.Combine(IO.Path.GetTempPath(), "Lehemeister-print")
+                Directory.CreateDirectory(folder)
+                RemoveOldPrints(folder)
+                Dim target = IO.Path.Combine(folder, IO.Path.GetFileNameWithoutExtension(source) & "_moodud_" & DateTime.Now.ToString("HHmmss") & ".pdf")
+                WritePdf(target)
+                Using Process.Start(New ProcessStartInfo(target) With {.UseShellExecute = True})
+                End Using
+                message.Text = "Mõõtudega joonis avati PDF-vaaturis. Prindi sealt (Ctrl+P)."
+            Else
+                Dim sheet As New DxfSorter.PdfSheet With {.Title = IO.Path.GetFileName(source), .Scene = scene, .Dimensions = items.Where(Function(i) i.Chosen).ToList(), .DimensionHeight = TextSize()}
+                If Not ScenePrinter.Print(Me, {sheet}, IO.Path.GetFileNameWithoutExtension(source)) Then Return
+                message.Text = "Saadetud printerisse."
+            End If
+            unsaved = False
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is NotSupportedException OrElse
+            TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is System.Drawing.Printing.InvalidPrinterException
+            Diagnostics.ShowError(Me, "Mõõtudega joonise printimine", ex, source)
+        End Try
     End Sub
 
     Friend Sub WritePdf(target As String)
-        If FromPdf() Then
-            PdfSheetDimensions.Save(source, currentPage, items, TextSize(), target)
-        Else
-            If String.Equals(IO.Path.GetFullPath(source), IO.Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase) Then Throw New IOException("Algfaili ei kirjutata üle. Vali teine failinimi.")
-            File.WriteAllBytes(target, DxfSorter.ScenePdf.Write({New DxfSorter.PdfSheet With {.Title = IO.Path.GetFileName(source), .Scene = scene, .Dimensions = items.Where(Function(i) i.Chosen).ToList(), .DimensionHeight = TextSize()}}, "A3"))
-        End If
+        PdfSheetDimensions.Save(source, currentPage, items, TextSize(), target)
     End Sub
 
-    Private Sub SaveDxf()
-        SaveTo(".dxf", Sub(target) DxfSorter.DimensionDxf.Save(plan, items, CDbl(scaleBox.Value), TextSize(), target))
-    End Sub
-
-    Private Sub SaveTo(extension As String, write As Action(Of String))
-        If scene Is Nothing Then Return
-        Dim target = AskTarget(extension)
-        If target Is Nothing Then Return
-        Try
-            write(target)
-            unsaved = False
-            message.Text = "Salvestatud: " & target
-            UiToast.NotifyFolder(Me, "Salvestatud: " & IO.Path.GetFileName(target), IO.Path.GetDirectoryName(target))
-        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is NotSupportedException
-            Diagnostics.ShowError(Me, "Mõõtudega joonise salvestamine", ex, source)
-        End Try
+    ' Varasemate printimiste ajutised failid (üle ühe päeva vanad).
+    Private Shared Sub RemoveOldPrints(folder As String)
+        For Each old In Directory.GetFiles(folder, "*.pdf")
+            Try
+                If File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-1) Then File.Delete(old)
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                ' Fail on veel vaaturis lahti.
+            End Try
+        Next
     End Sub
 End Class

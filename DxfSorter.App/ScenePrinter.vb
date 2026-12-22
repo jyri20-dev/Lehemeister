@@ -16,6 +16,11 @@ Friend NotInheritable Class ScenePrinter
         Dim curves = scene.Visible(sheet.Hidden).SelectMany(Function(e) e.Curves).ToList()
         Dim all = curves.ToList()
         If sheet.Difference IsNot Nothing Then all.AddRange(sheet.Difference.OnlySecond)
+        ' Mõõdumeistri lisatud mõõdud (siniselt nagu PDF-is).
+        Dim strokes = If(sheet.Dimensions Is Nothing, New List(Of DxfSorter.DimensionStrokes),
+            sheet.Dimensions.Where(Function(d) d.Chosen).Select(Function(d) DxfSorter.AutoDimensions.Draw(d, sheet.DimensionHeight)).ToList())
+        Dim dimensionLines = strokes.SelectMany(Function(s) s.Lines).Select(Function(l) New LaserCurve With {.Kind = LaserCurveKind.Line, .X1 = l.X1, .Y1 = l.Y1, .X2 = l.X2, .Y2 = l.Y2}).ToList()
+        all.AddRange(dimensionLines)
         Dim minX = 0.0, minY = 0.0, maxX = 1.0, maxY = 1.0
         If all.Count > 0 Then
             Dim boxes = all.Select(Function(c) c.Bounds()).ToList()
@@ -48,6 +53,14 @@ Friend NotInheritable Class ScenePrinter
                 For Each curve In sheet.Difference.Common : draw(same, curve) : Next
                 For Each curve In sheet.Difference.OnlyFirst : draw(removed, curve) : Next
                 For Each curve In sheet.Difference.OnlySecond : draw(added, curve) : Next
+            End Using
+        End If
+        If strokes.Count > 0 Then
+            Using pen As New Pen(Color.FromArgb(0, 51, 191), 0.18F), fill As New SolidBrush(Color.FromArgb(0, 51, 191))
+                For Each line In dimensionLines : draw(pen, line) : Next
+                For Each arrow In strokes.SelectMany(Function(s) s.Arrows)
+                    g.FillPolygon(fill, New PointF() {map(arrow.X1, arrow.Y1), map(arrow.X2, arrow.Y2), map(arrow.X3, arrow.Y3)})
+                Next
             End Using
         End If
         For Each note In scene.VisibleTexts(sheet.Hidden).Take(5000)

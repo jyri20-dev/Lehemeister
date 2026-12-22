@@ -104,7 +104,7 @@ public static class Auth
     /// <summary>Tööülesanded, mida administraator saab tavakasutajate eest peita (võti, nimi).</summary>
     public static readonly (string Key, string Name)[] Features =
     {
-        ("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("bend", "Painutus"),
+        ("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"),
         // 1.13.33 (kasutaja 21.12.2026): kalkulaator on ainult Windowsi programmis, aga nähtavust juhitakse siit nagu teisi.
         ("calc", "Kalkulaator"),
     };
@@ -409,7 +409,7 @@ public static class Auth
     public static async Task DeleteUserAsync(string email) => await PostAsync("user_delete", new { email });
 
     /// <summary>Kasutaja kaupa peidetud tööülesanded (kehtib ka Windowsi programmis).</summary>
-    public static async Task SetUserHiddenAsync(string email, IEnumerable<string> hidden) => await PostAsync("user_features", new { email, hidden = hidden.ToList() });
+    public static async Task SetUserHiddenAsync(string email, IEnumerable<string> hidden) => await PostAsync("user_features", new { email, hidden = hidden.ToList(), known = Features.Select(f => f.Key).ToList() });
 
     // ---- Konto taotlused (kasutaja soov 15.12.2026): kasutaja sisestab nime ja e-posti, admin kinnitab ----
 
@@ -653,6 +653,7 @@ public static class Auth
             settings.allow_remote,
             settings.public_url,
             settings.hidden,
+            known = Features.Select(f => f.Key).ToList(),
             settings.recovery,
             settings.update_folder,
         });

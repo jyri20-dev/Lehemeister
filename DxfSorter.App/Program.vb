@@ -765,6 +765,7 @@ Public Class MainForm
             Dim view As New DrawingCleanerForm()
             view.UseEmbedded()
             view.ShowTabs(NasAccount.Visible("laser"), NasAccount.Visible("clean"))
+            view.ShowDimensionButton(NasAccount.Visible("measure"))
             AddHandler view.DimensionsRequested, Async Sub(path)
                                                      ShowMeasureView()
                                                      If path IsNot Nothing AndAlso measureView IsNot Nothing Then Await measureView.LoadAsync(path, 1)
@@ -790,7 +791,7 @@ Public Class MainForm
 
     ' Mõõdumeister (1.13.90): sama vaade koos avatud joonise ja mõõtudega tuleb tagasi.
     Private Sub ShowMeasureView()
-        If busy Then Return
+        If busy OrElse Not NasAccount.Visible("measure") Then Return
         If measureView Is Nothing Then
             Dim view As New DimensionForm()
             view.UseEmbedded()

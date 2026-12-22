@@ -17,7 +17,7 @@ Imports System.Windows.Forms
 Friend Module NasAccount
     Public Const DefaultAddress As String = "http://192.168.1.31/lehemeister/"
     Private Const CookieName As String = "lehemeister_session"
-    Public ReadOnly Features As (Key As String, Name As String)() = {("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("bend", "Painutus"), ("calc", "Kalkulaator")}
+    Public ReadOnly Features As (Key As String, Name As String)() = {("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"), ("calc", "Kalkulaator")}
 
     Private ReadOnly cookies As New CookieContainer()
     Private client As HttpClient
@@ -245,6 +245,8 @@ Friend Module NasAccount
         If UserName = "" Then UserName = UserKey
         IsAdmin = user?("role")?.GetValue(Of String)() = "admin"
         Hidden = New HashSet(Of String)(Strings(state("hidden")), StringComparer.Ordinal)
+        ' Vana NAS-i pakett ei tunne Mõõdumeistri õigust: siis kehtib talle puhastaja oma nagu enne 1.13.97.
+        If Not Strings(state("features")).Contains("measure") AndAlso Hidden.Contains("clean") Then Hidden.Add("measure")
         Operators = Strings(user?("operators")).ToList()
         Dim pendingNode = state("pending")
         Pending = If(pendingNode IsNot Nothing AndAlso pendingNode.GetValueKind() = JsonValueKind.Number, pendingNode.GetValue(Of Integer)(), 0)
@@ -508,7 +510,7 @@ Friend Module NasAccount
     End Function
 
     Public Async Function SaveHiddenForAllAsync(hidden As IEnumerable(Of String)) As Task
-        Await SendAsync("settings_save", New With {.hidden = hidden.ToList()}, post:=True)
+        Await SendAsync("settings_save", New With {.hidden = hidden.ToList(), .known = Features.Select(Function(f) f.Key).ToList()}, post:=True)
     End Function
 
     Public Async Function SaveUserOperatorsAsync(key As String, operators As IEnumerable(Of String)) As Task
@@ -516,7 +518,7 @@ Friend Module NasAccount
     End Function
 
     Public Async Function SaveUserHiddenAsync(key As String, hidden As IEnumerable(Of String)) As Task
-        Await SendAsync("user_features", New With {.email = key, .hidden = hidden.ToList()}, post:=True)
+        Await SendAsync("user_features", New With {.email = key, .hidden = hidden.ToList(), .known = Features.Select(Function(f) f.Key).ToList()}, post:=True)
     End Function
 
     ''' <summary>Oma õigused uuesti (pärast administraatori muudatust).</summary>

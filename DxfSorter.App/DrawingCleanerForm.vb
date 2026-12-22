@@ -62,6 +62,10 @@ Public Class DrawingCleanerForm
         If laser Then tabs.TabPages.Add(laserPage)
         If clean Then tabs.TabPages.Add(cleanPage)
     End Sub
+    ''' <summary>„Lisa mõõdud…“ ainult siis, kui kasutajal on Mõõdumeistri õigus.</summary>
+    Friend Sub ShowDimensionButton(allowed As Boolean)
+        dimensionButton.Visible = allowed
+    End Sub
     Private populating As Boolean
     Private exported As Boolean
 

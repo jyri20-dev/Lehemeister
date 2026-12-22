@@ -23,7 +23,7 @@ Friend NotInheritable Class WorkspaceHelpForm
         layout.Controls.Add(AppTheme.Header(AppTheme.ProductName & " · Abi", "Programmi autor on " & AppTheme.AuthorName & "."))
         AddSection(layout, "Eralda detailid", "Ava joonis, kontrolli detailide andmeid ja salvesta need eraldi DXF-failidena.")
         AddSection(layout, "Jooniste puhastaja", "Vali eemaldatavad objektid ja kihid. Vaata tulemust ning salvesta puhastatud koopia.")
-        AddSection(layout, "Mõõdumeister", "Lisa joonisele puuduvad mõõdud: ava PDF, DXF või DWG, tõmba kast ümber vaate, kontrolli pakutud mõõdud ja salvesta.")
+        AddSection(layout, "Mõõdumeister", "Lisa joonisele puuduvad mõõdud: ava PDF, DXF või DWG, tõmba kast ümber vaate, kontrolli pakutud mõõdud ja prindi.")
         AddSection(layout, "Painutus", "Ava joonis või sisesta mõõdud. Vali pink ja tööriistad, kontrolli painet ning salvesta pinnalaotus.")
         ' Kasutaja soov 15.12.2026: Abi all on näha, millal painutuse andmebaasi muudeti; nupp näitab, mis oli enne ja mis on nüüd.
         AddSection(layout, "Painutuse andmebaas", DxfSorter.Bending.DatabaseHistory.Summary())

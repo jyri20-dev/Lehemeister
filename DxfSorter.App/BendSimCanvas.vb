@@ -20,6 +20,8 @@ Friend Class BendSimCanvas
     Private sceneMode As Integer
     Private punchTitle As String = ""
     Private dieTitle As String = ""
+    ' Detaili tegelik kontuur; Nothing = ristlõige üle painde pikkuse.
+    Private partOutline As PartOutline
     ' 3D-vaate kaamera: lohistamine pöörab, parem/keskmine nupp nihutab, ratas suumib, topeltklõps taastab.
     Private ReadOnly camera As New SceneCamera
     Private sceneModel As PressSceneModel
@@ -58,6 +60,12 @@ Friend Class BendSimCanvas
         dieTitle = If(dieName, "").Trim()
         sceneModel = Nothing
         Invalidate()
+    End Sub
+
+    ' Kutsutakse enne Display-d.
+    Public Sub SetOutline(outline As PartOutline)
+        partOutline = outline
+        sceneModel = Nothing
     End Sub
 
     ' Ühine ümbris järgmiste kaadrite mahutamiseks; kutsutakse enne Display-d.
@@ -160,7 +168,7 @@ Friend Class BendSimCanvas
             ' Puhas pilt kogu vaate ulatuses: teksti pildil ei ole (juhis on kohtspikris, selgitused vaate all).
             Dim scene = New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, sceneBottom - pad))
             If sceneModel Is Nothing Then
-                sceneModel = PressScene3D.Build(shownFrame, bendSpan, pressLength, upper, lower, sceneMode = 1, punchTitle, dieTitle)
+                sceneModel = PressScene3D.Build(shownFrame, bendSpan, pressLength, upper, lower, sceneMode = 1, punchTitle, dieTitle, partOutline)
             End If
             PressScene.Draw(g, scene, sceneModel, camera, sceneMode = 1, If(dragButton = MouseButtons.None, 2, 1), fitModel, Font)
             Return

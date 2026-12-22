@@ -134,6 +134,10 @@ Namespace Bending
     ' Üks kaader joonistamiseks: suletud murdjooned masina teljestikus.
     Public Class SimulationFrame
         Public Property Part As SimPoint()
+        ' Ristlõike lõikude painde numbrid (−1 = sirge äär) ja detaili asend: PartOutline voldib nende järgi tegeliku kontuuri.
+        Public Property SegmentBend As List(Of Integer)
+        Public Property Flipped As Boolean
+        Public Property Turned As Boolean
         Public Property CrossWall As SimPoint()
         Public Property Punch As SimPoint()
         Public Property Die As SimPoint()
@@ -786,7 +790,8 @@ Namespace Bending
                 .Part = part, .Die = tools.Die.Points, .Table = tools.Table, .DieAdapter = tools.DieAdapter,
                 .Punch = tools.Punch.Points.Select(Function(p) New SimPoint(p.X, p.Y + placed.TipY)).ToArray(),
                 .Ram = tools.Ram.Select(Function(p) New SimPoint(p.X, p.Y + placed.TipY)).ToArray(),
-                .BendIndex = bend, .Angle = angle, .GaugeDistance = Math.Max(flat.AX.Max(), flat.BX.Max())}
+                .BendIndex = bend, .Angle = angle, .GaugeDistance = Math.Max(flat.AX.Max(), flat.BX.Max()),
+                .SegmentBend = placed.SegmentBend, .Flipped = Not result.Ups(bend), .Turned = turned}
             If tools.Machine IsNot Nothing Then
                 Dim finger = tools.Machine.GaugeAt(view.GaugeDistance)
                 If finger.HasValue Then

@@ -76,10 +76,14 @@ Namespace Bending
 
         ' overview = kogu pink (külgraamid, kogu tala pikkus); muidu tööala detaili ümber.
         Public Function Build(frame As SimulationFrame, span As Double, machineLength As Double, punch As ToolSpan, die As ToolSpan,
-                              overview As Boolean, Optional punchName As String = "", Optional dieName As String = "") As PressSceneModel
+                              overview As Boolean, Optional punchName As String = "", Optional dieName As String = "",
+                              Optional outline As PartOutline = Nothing) As PressSceneModel
             Dim scene As New PressSceneModel
             If frame Is Nothing OrElse frame.Part Is Nothing OrElse frame.Part.Length < 3 OrElse span <= 0 Then Return scene
-            Dim bodySpan = If(overview, Math.Max(span, machineLength), span + Math.Clamp(span * 0.3, 70, 260))
+            ' Tegelik kontuur (kui on): pink peab olema vähemalt detaili laiune.
+            Dim real = outline?.Faces(frame)
+            Dim partSpan = If(real Is Nothing, span, Math.Max(span, 2 * outline.HalfWidth(frame.BendIndex)))
+            Dim bodySpan = If(overview, Math.Max(partSpan, machineLength), partSpan + Math.Clamp(span * 0.3, 70, 260))
             Dim hit = Function(element As SimElement) frame.Collision AndAlso frame.CollisionElement = element
             If overview AndAlso frame.Ram IsNot Nothing AndAlso frame.Table IsNot Nothing Then
                 Dim nearX = frame.Ram.Max(Function(p) p.X), rearX = nearX + 260
@@ -109,7 +113,11 @@ Namespace Bending
             AddTool(scene, frame.DieAdapter, die, span, bodySpan, overview, SceneKind.DieAdapter, False)
             AddTool(scene, frame.Punch, punch, span, bodySpan, overview, SceneKind.Punch, hit(SimElement.Punch) OrElse punch?.Problem IsNot Nothing)
             ' Detail jääb siniseks; punaseks läheb takistav element ja kokkupuute koht (allpool).
-            AddSolid(scene, frame.Part, -span / 2, span / 2, SceneKind.Part, False)
+            If real Is Nothing Then
+                AddSolid(scene, frame.Part, -span / 2, span / 2, SceneKind.Part, False)
+            Else
+                scene.Faces.AddRange(real.Select(Function(points) New SceneFace With {.Points = points, .Kind = SceneKind.Part}))
+            End If
             Dim wallThickness = If(frame.Thickness > 0, frame.Thickness, 2)
             For Each wall In frame.CrossWalls
                 If wall.Shape Is Nothing Then Continue For

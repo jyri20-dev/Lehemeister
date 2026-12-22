@@ -776,8 +776,14 @@ Partial Friend Class BendCheckForm
     Private drawingSimIndex As Integer
     Private drawingSimFraction As Double = 1
 
-    Private Function IsDrawingSimMode() As Boolean
+    ' Joonisest on olemas painutatud 3D-võrk (3D-detaili vaade).
+    Private Function HasDrawingPreview() As Boolean
         Return inputMode = "step" AndAlso bentPreview IsNot Nothing AndAlso lastFlatMarks IsNot Nothing AndAlso lastFlatBlank IsNot Nothing
+    End Function
+
+    ' 1.15.0: kui sama detaili saab näidata pingis (profiil, plaan ja tegelik kontuur), käib simulatsioon seal, mitte eraldi voltimisena.
+    Private Function IsDrawingSimMode() As Boolean
+        Return HasDrawingPreview() AndAlso Not (simPlan IsNot Nothing AndAlso simTools IsNot Nothing AndAlso simPlan.Steps.Count + simPlan.Failures.Count > 0 AndAlso CurrentOutline() IsNot Nothing)
     End Function
 
     ''' <summary>Kaadrid iga painde kohta: eelmised painded valmis, see paine nurgast 0 lõppnurgani, järgmised veel sirged.

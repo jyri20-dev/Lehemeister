@@ -153,7 +153,8 @@ Namespace Bending
             Dim copy As New SimulationFrame With {
                 .Part = frame.Part, .CrossWall = frame.CrossWall, .Punch = raise(frame.Punch), .Die = frame.Die, .Ram = raise(frame.Ram), .Table = frame.Table,
                 .DieAdapter = frame.DieAdapter, .BackGauge = frame.BackGauge, .GaugeAxis = frame.GaugeAxis, .BendIndex = frame.BendIndex, .Angle = frame.Angle,
-                .GaugeDistance = frame.GaugeDistance, .FailureKind = frame.FailureKind, .Thickness = frame.Thickness}
+                .GaugeDistance = frame.GaugeDistance, .FailureKind = frame.FailureKind, .Thickness = frame.Thickness,
+                .SegmentBend = frame.SegmentBend, .Flipped = frame.Flipped, .Turned = frame.Turned}
             copy.CrossWalls.AddRange(frame.CrossWalls)
             Return copy
         End Function

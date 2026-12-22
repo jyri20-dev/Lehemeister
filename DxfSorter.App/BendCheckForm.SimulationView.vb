@@ -56,6 +56,29 @@ Partial Friend Class BendCheckForm
     Private simFitModel As PressSceneModel
     Private simFitPlan As SimulationResult
     Private simFitOverview As Boolean
+    Private simFitOutline As PartOutline
+
+    ' STEP-ist (ka joonisest tehtud STEP-ist) detaili tegelik väliskontuur simulatsiooni (1.15.0).
+    Private simOutlineShop As StepShopResult
+    Private simOutlineResult As FlatResult
+    Private simOutline As PartOutline
+
+    Private Function CurrentOutline() As PartOutline
+        If inputMode <> "step" OrElse Not stepIsProfile OrElse stepRolledProfile OrElse stepShop?.Pattern Is Nothing OrElse current Is Nothing Then Return Nothing
+        If simOutlineShop IsNot stepShop OrElse simOutlineResult IsNot current Then
+            simOutlineShop = stepShop
+            simOutlineResult = current
+            Dim reason As String = Nothing
+            Try
+                simOutline = PartOutline.TryCreate(current, stepShop.Pattern, reason)
+                If simOutline Is Nothing Then Diagnostics.EventInfo("Simulatsioon: detaili kontuuri ei näidata", reason, stepName)
+            Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IndexOutOfRangeException
+                simOutline = Nothing
+                Diagnostics.Record("Simulatsioon: detaili kontuur", ex)
+            End Try
+        End If
+        Return simOutline
+    End Function
 
     Private Shared Function OperatorNote(notes As IEnumerable(Of String)) As String
         ' 1.13.87: tööriista pikkuse loendi märkused (pikkus kinnitamata jms) jäävad ainult üksikasjadesse.
@@ -99,6 +122,7 @@ Partial Friend Class BendCheckForm
             simLower = toolInventory?.Assess(setup.Machine, "matriits", setup.Die.Name, span)
         End If
         Dim machineLength = BendRules.Active.EffectiveLengthLimit(setup.Machine).GetValueOrDefault(span)
+        simCanvas.SetOutline(CurrentOutline())
         simCanvas.SetFit(SimFitFor(machineLength))
         simCanvas.Display(frame, message, span, machineLength, simUpper, simLower,
                           setup.Punch.Name & If(punchReversed, " · pööratud", ""), setup.Die.Name & If(dieReversed, " · pööratud", ""))
@@ -109,8 +133,10 @@ Partial Friend Class BendCheckForm
     Private Function SimFitFor(machineLength As Double) As PressSceneModel
         If inputMode = "tray" OrElse simPlan Is Nothing OrElse simTools Is Nothing OrElse current Is Nothing OrElse simPlan.Steps.Count = 0 Then Return Nothing
         Dim overview = simScenePicker.SelectedIndex = 1
-        If simFitPlan Is simPlan AndAlso simFitOverview = overview Then Return simFitModel
+        Dim outline = CurrentOutline()
+        If simFitPlan Is simPlan AndAlso simFitOverview = overview AndAlso simFitOutline Is outline Then Return simFitModel
         simFitPlan = simPlan
+        simFitOutline = outline
         simFitOverview = overview
         simFitModel = Nothing
         Try
@@ -118,12 +144,12 @@ Partial Friend Class BendCheckForm
             For stepIndex = 0 To simPlan.Steps.Count - 1
                 Dim span = SimSpanFor(simPlan.Steps(stepIndex).BendIndex)
                 Dim start = BendSimulation.Frame(current, simTools, simPlan, stepIndex, 0)
-                models.Add(PressScene3D.Build(BendSequence.RaisedFrame(start, BendSequence.PunchOpenHeight(start)), span, machineLength, simUpper, simLower, overview))
-                models.Add(PressScene3D.Build(BendSimulation.Frame(current, simTools, simPlan, stepIndex, 1), span, machineLength, simUpper, simLower, overview))
+                models.Add(PressScene3D.Build(BendSequence.RaisedFrame(start, BendSequence.PunchOpenHeight(start)), span, machineLength, simUpper, simLower, overview, outline:=outline))
+                models.Add(PressScene3D.Build(BendSimulation.Frame(current, simTools, simPlan, stepIndex, 1), span, machineLength, simUpper, simLower, overview, outline:=outline))
             Next
             If simPlan.Failures.Count > 0 Then
                 Dim failure = simPlan.Failures(0)
-                models.Add(PressScene3D.Build(BendSimulation.FrameAtFailure(current, simTools, simPlan, failure, 1), SimSpanFor(failure.BendIndex), machineLength, simUpper, simLower, overview))
+                models.Add(PressScene3D.Build(BendSimulation.FrameAtFailure(current, simTools, simPlan, failure, 1), SimSpanFor(failure.BendIndex), machineLength, simUpper, simLower, overview, outline:=outline))
             End If
             simFitModel = PressScene3D.SceneEnvelope(models)
         Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IndexOutOfRangeException

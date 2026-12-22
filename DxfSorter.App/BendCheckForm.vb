@@ -1435,7 +1435,10 @@ Partial Friend Class BendCheckForm
             End If
             FillProtocol(rows)
             ShowStepProfilePattern(setup)
-            If stepShop IsNot Nothing AndAlso currentView = "sim" Then DrawSimulation()
+            If stepShop IsNot Nothing AndAlso currentView = "sim" Then
+                ' Tegelik kontuur on alles nüüd olemas: joonise detail võib liikuda voltimise vaatelt pingi vaatele.
+                If simCanvas.Visible = IsDrawingSimMode() Then ShowView("sim", viewSimButton) Else DrawSimulation()
+            End If
             Dim displayedLength = If(stepShop IsNot Nothing AndAlso Not Double.IsNaN(stepShop.FlatLength), stepShop.FlatLength, current.FlatLength)
             ShowSummary(setup, "PL = " & displayedLength.ToString("0.00", CultureInfo.CurrentCulture) & " mm" & If(solvedText = "", "", "      " & solvedText),
                 If(stepShop Is Nothing, verdict.CanBend, stepShop.CanBend),
@@ -2870,7 +2873,7 @@ Partial Friend Class BendCheckForm
             simTimer.Stop()
             simPlayButton.Text = "▶ Esita"
             canvas3D.SetOverlay(Nothing)
-            If IsDrawingSimMode() Then canvas3D.Display(bentPreview)
+            If HasDrawingPreview() Then canvas3D.Display(bentPreview)
         ElseIf drawingSim Then
             StartDrawingSim()
         Else

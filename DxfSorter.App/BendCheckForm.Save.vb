@@ -95,7 +95,12 @@ Partial Friend Class BendCheckForm
         lastExport = target
         dirty = False
         exportInfo.Text = "Salvestatud · " & Path.GetFileName(target) & If(press Is Nothing, "", " + " & Path.GetFileName(press))
+        exportInfo.ForeColor = AppTheme.SuccessText
         openFolderButton.Visible = True
+        ' 1.13.76: nähtav teade (DXF + Pink ja STEP näitavad oma teksti ise).
+        If press Is Nothing AndAlso Not target.EndsWith(".step", StringComparison.OrdinalIgnoreCase) AndAlso Not target.EndsWith(".stp", StringComparison.OrdinalIgnoreCase) Then
+            UiToast.NotifyFolder(Me, "Salvestatud: " & Path.GetFileName(target), Path.GetDirectoryName(target))
+        End If
     End Sub
 
     Private Sub ClearDetail()

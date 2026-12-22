@@ -151,6 +151,15 @@ Partial Public Class MainForm
         Activate()
     End Sub
 
+    ''' <summary>1.13.75: teine Lehemeistri käivitus palus akna ette tuua (SingleInstance).</summary>
+    Friend Sub RestoreFromOtherLaunch()
+        RestoreFromTray()
+        ' Windows ei lase taustaprogrammil akent ette tõsta: hetkeks pealmiseks, siis tagasi.
+        TopMost = True
+        TopMost = False
+        Activate()
+    End Sub
+
     Private Sub ExitFromTray()
         exitRequested = True
         If Not Visible Then Show()

@@ -541,3 +541,25 @@ details.db-history table.grid { margin-top: 8px; font-size: 13px; color: var(--t
 .status-pill.bad { background: var(--bad-bg); color: var(--bad); }
 .status-pill.muted { background: var(--readonly); color: var(--muted); }
 tr.just-saved > td { animation: saved-flash 1.8s ease-out; }
+
+/* 1.13.76 (kasutaja 22.12.2026: "rahulikum paigutus, suurem ja selgem tekst"): päises tööülesanded suuremad ja aktiivne selgelt
+   näha; vaade, keel, Originaalnimi ja abitekstid ühes menüüs "⚙ Valikud". */
+.top { min-height: 58px; gap: 8px; }
+.top .tab { font-size: 15px; padding: 8px 14px; font-weight: 600; }
+.top .tab.active { box-shadow: inset 0 -3px 0 #84d5e6; }
+.top-menu { position: relative; }
+.top-menu > summary {
+  list-style: none; cursor: pointer; color: var(--header-text); padding: 6px 12px; border: 1px solid #50687f; border-radius: var(--radius);
+  white-space: nowrap; user-select: none;
+}
+.top-menu > summary::-webkit-details-marker { display: none; }
+.top-menu > summary:hover, .top-menu[open] > summary { background: var(--navy-hover); }
+.top-menu-panel {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 230px; display: grid; gap: 6px; padding: 10px;
+  background: var(--navy); border: 1px solid #50687f; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+.top-menu-panel .theme-toggle { width: 100%; text-align: left; display: flex; align-items: center; gap: 6px; }
+.top .theme-toggle.on { background: var(--accent); border-color: #84d5e6; color: #fff; }
+.top .who { font-weight: 600; }
+.subtabs .view-button { font-size: 14.5px; padding: 8px 16px; border-radius: 999px; }
+.subtabs .view-button.active { font-weight: 650; box-shadow: 0 2px 6px rgba(0, 98, 120, .25); }

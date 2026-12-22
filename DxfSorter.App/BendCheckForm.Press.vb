@@ -119,10 +119,18 @@ Partial Friend Class BendCheckForm
                     "Tööriistad=" & settings.UpperTool & " / " & settings.LowerTool, summary, "Hoiatused=" & String.Join(" | ", settings.Notes)}))
                 ShowSavedDxf(dxf, program)
                 Dim notes = If(settings.Notes.Count = 0, "", Environment.NewLine & Environment.NewLine & String.Join(Environment.NewLine, settings.Notes))
+                ' 1.13.76: hoiatusteta tulemus teatena; hoiatustega jääb aken, et neid ei jäetaks lugemata.
+                If settings.Notes.Count = 0 Then
+                    UiToast.NotifyFolder(Me, "Salvestatud: " & Path.GetFileName(dxf) & " + " & Path.GetFileName(program) & Environment.NewLine &
+                        machine & ": " & settings.Material & ", " & settings.UpperTool.Trim() & " / " & settings.LowerTool.Trim() & "." & Environment.NewLine &
+                        "Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed, vaata simulatsioon läbi. Esimene detail proovimaterjalist ja mõõda üle.",
+                        Path.GetDirectoryName(dxf))
+                Else
                 UiMessage.Show(Me, "Salvestatud:" & Environment.NewLine & Path.GetFileName(dxf) & Environment.NewLine & Path.GetFileName(program) & Environment.NewLine & Environment.NewLine &
                     machine & ": " & settings.Material & ", " & settings.UpperTool.Trim() & " / " & settings.LowerTool.Trim() & "." & Environment.NewLine &
                     "Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed, vaata simulatsioon läbi. Esimene detail proovimaterjalist ja mõõda üle." & notes,
                     "DXF + Pink", MessageBoxButtons.OK, If(settings.Notes.Count = 0, MessageBoxIcon.Information, MessageBoxIcon.Warning))
+                End If
             End Using
         Catch ex As Exception
             Diagnostics.ShowError(Me, "DXF + Pink", ex, lastFolder)

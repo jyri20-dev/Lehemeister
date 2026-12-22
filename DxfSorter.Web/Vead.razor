@@ -34,9 +34,9 @@
                         {
                             <tr class="@(selected?.id == item.id ? "selected" : "")" style="cursor:pointer" @onclick="() => SelectAsync(item)">
                                 <td>@item.When</td>
-                                <td>@item.Kind</td>
+                                <td><span class="status-pill @KindClass(item.Kind)">@item.Kind</span></td>
                                 <td>@item.user</td>
-                                <td>@item.Where@(IsOld(item.version) ? " · v" + item.version : "")</td>
+                                <td>@item.Where @if (IsOld(item.version)) { <span class="status-pill muted" title="Vanem kui praegune @WebApp.Version: võib olla juba parandatud">v@(item.version)</span> }</td>
                                 <td>@item.task</td>
                                 <td>@System.IO.Path.GetFileName(item.file ?? "")</td>
                                 <td>@item.message</td>
@@ -97,6 +97,13 @@
     private int days = 30;
     private string query = "";
     private string status = "";
+    // 1.13.76: liik värvilise märgina (viga punane, hoiatus kollane, logi/muu hall).
+    private static string KindClass(string kind) => (kind ?? "").ToLowerInvariant() switch
+    {
+        var k when k.Contains("viga") => "bad",
+        var k when k.Contains("hoiat") => "warn",
+        _ => "muted",
+    };
     // 1.13.74: tulemuse teade paremas alanurgas (Teade).
     private string toastText = "";
     private bool toastOk = true;

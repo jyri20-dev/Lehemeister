@@ -56,8 +56,13 @@ else
             @* Selgelt nähtav nupp (kasutaja 15.12.2026: "siia … LAE MIND ALLA"). *@
             <a class="download-button" href="Paigalda-Lehemeister.cmd" download="Paigalda-Lehemeister.cmd"
                title="Laadi alla Windowsi programmi paigaldusfail ja käivita see: Lehemeister kopeeritakse serverist kausta C:\Lehemeister, ikoon tuleb töölauale ja programm uuendab end edaspidi ise. Vajab ettevõtte võrku.">⬇ Lae mind alla <small>Windowsi programm</small></a>
+            @* 1.13.76 (kasutaja 22.12.2026: "rahulikum paigutus, suurem ja selgem tekst"): vaade, keel, Originaalnimi ja abitekstid on
+               ühes menüüs "⚙ Valikud" – päises jäävad tööülesanded, allalaadimine, Haldus ja kasutaja. *@
+            <details class="top-menu">
+                <summary title="Vaade, keel, failinimi ja abitekstid">⚙ Valikud</summary>
+                <div class="top-menu-panel">
             @* Hele / tume vaade: valik jääb brauseri mällu (index.html lmTheme), vaikimisi seadme eelistus. *@
-            <button class="theme-toggle" type="button" title="Vaheta heledat ja tumedat vaadet" @onclick="ToggleTheme">@(theme == "dark" ? "Hele" : "Tume")</button>
+            <button class="theme-toggle" type="button" title="Vaheta heledat ja tumedat vaadet" @onclick="ToggleTheme">@(theme == "dark" ? "☀ Hele vaade" : "☾ Tume vaade")</button>
             @* 1.13.47: keele valik (eesti, inglise, vene); leht laaditakse uuesti valitud keeles (index.html lmLang). *@
             <select class="theme-toggle" title="Keel / Language / Язык" value="@language" @onchange="ChangeLanguage">
                 @for (var i = 0; i < UiText.Codes.Length; i++)
@@ -67,7 +72,9 @@ else
             </select>
             @* 1.13.42: kõigi salvestuste nimi (Painutus, puhastaja, Laserile): linnukesega algse joonise nimi, ilma lisanditeta. *@
             <label class="theme-toggle" title="Linnuke: salvestatud fail saab algse joonise nime. Ilma: nimele lisatakse paksus ja mõõdud (Painutus, Laserile) või _puhastatud / _laser (puhastaja)."><input type="checkbox" checked="@keepName" @onchange="ToggleNaming" /> Originaalnimi</label>
-            <button class="top-icon @(showHelp ? "on" : "")" title="Näita abitekste" @onclick="() => showHelp = !showHelp">?</button>
+            <button class="theme-toggle @(showHelp ? "on" : "")" type="button" title="Näita abitekste" @onclick="() => showHelp = !showHelp">? Abitekstid @(showHelp ? "sees" : "väljas")</button>
+                </div>
+            </details>
             @if (ShowAdmin)
             {
                 <button class="@TabClass("admin")" @onclick='() => { tab = "admin"; if (Auth.Pending > 0) adminTab = "users"; }'

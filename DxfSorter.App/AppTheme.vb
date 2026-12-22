@@ -299,7 +299,8 @@ Friend Module AppTheme
     End Sub
 
     Private Sub AddStatusStrip(form As Form)
-        Dim status As New StatusStrip With {.Dock = DockStyle.Bottom, .SizingGrip = False, .BackColor = Background, .ForeColor = TextColor, .Font = New Font("Segoe UI", 9), .ShowItemToolTips = True}
+        ' 1.13.76: olekuriba tekst 9 → 10 pt (kasutaja: suurem ja selgem tekst).
+        Dim status As New StatusStrip With {.Dock = DockStyle.Bottom, .SizingGrip = False, .BackColor = Background, .ForeColor = TextColor, .Font = New Font("Segoe UI", 10), .ShowItemToolTips = True}
         If Dark Then status.Renderer = New DarkRenderer()
         Dim author As New ToolStripStatusLabel("Autor: " & AuthorName) With {.ForeColor = Muted, .Margin = New Padding(16, 0, 12, 0)}
         Dim notice As New ToolStripStatusLabel("Probleemide teated ilmuvad siia") With {.Name = "DiagnosticNotice", .Spring = True, .TextAlign = ContentAlignment.MiddleLeft, .ForeColor = Muted}
@@ -338,6 +339,8 @@ Friend Module AppTheme
                 label.Tag = Nothing
             Next
         Next
+        ' 1.13.76: olekuriba rida jäi märkamata – sama tekst ka teatena akna nurgas.
+        UiToast.Notify(form, message)
     End Sub
 
     ' Päise aktiivse vaate nupp: sama kujundus mis "primary" nupul, aga vahetatav pärast teema rakendamist.

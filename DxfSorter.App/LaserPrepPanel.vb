@@ -186,6 +186,9 @@ Public Class LaserPrepPanel
         RefreshGrid()
     End Sub
 
+    ' 1.13.76: järgmine tabeli uuendus näitab töö tulemuse teatena (ainult pärast käivitust, mitte iga uuenduse peale).
+    Private announceRun As Boolean
+
     Private Async Function RunAsync() As Task
         If busy OrElse inputs.Count = 0 OrElse destination.Text = "" Then Return
         If Directory.Exists(destination.Text) AndAlso Directory.EnumerateFileSystemEntries(destination.Text).Any() Then
@@ -207,6 +210,7 @@ Public Class LaserPrepPanel
                 End Sub)
             results = Await Task.Run(Function() LaserPrep.Process(work, target, reporter, CancellationToken.None))
             runTarget = target
+            announceRun = True
         Finally
             busy = False
             runProgress.Visible = False
@@ -278,6 +282,7 @@ Public Class LaserPrepPanel
             For Each item In inputs
                 grid.Rows.Add(Path.GetFileName(item), "", "ootel", "", "", "", "", "", "", "")
             Next
+            summary.ForeColor = ForeColor
             summary.Text = If(inputs.Count = 0, "Lisa joonised (DWG/DXF, ka 10–50 korraga) või lohista need siia.", inputs.Count.ToString(Globalization.CultureInfo.InvariantCulture) & " joonist valmis kontrolliks.")
         Else
             For Each entry In results
@@ -301,6 +306,17 @@ Public Class LaserPrepPanel
                 "   Kontrolli: " & parts.Where(Function(p) p.Status = LaserStatus.Check).Count().ToString(Globalization.CultureInfo.InvariantCulture) &
                 "   Ei sobi: " & (parts.Where(Function(p) p.Status = LaserStatus.Rejected).Count() + results.Where(Function(d) d.Parts.Count = 0 AndAlso d.DuplicateOf = "").Count()).ToString(Globalization.CultureInfo.InvariantCulture) &
                 "   (" & results.Count.ToString(Globalization.CultureInfo.InvariantCulture) & " joonist; aruanne " & LaserPrep.ReportName & ")"
+            ' 1.13.76: värviline kokkuvõte: kõik korras = roheline, kontrollida = kollane, ei sobi = punane.
+            Dim rejected = parts.Where(Function(p) p.Status = LaserStatus.Rejected).Count() + results.Where(Function(d) d.Parts.Count = 0 AndAlso d.DuplicateOf = "").Count()
+            Dim checking = parts.Where(Function(p) p.Status = LaserStatus.Check).Count()
+            summary.ForeColor = If(rejected > 0, AppTheme.ErrorText, If(checking > 0, AppTheme.WarningText, AppTheme.SuccessText))
+            If announceRun Then
+                announceRun = False
+                UiToast.NotifyFolder(Me, "Laserile valmis: " & parts.Where(Function(p) p.Status = LaserStatus.Ok).Count().ToString(Globalization.CultureInfo.InvariantCulture) & " korras" &
+                    If(checking > 0, ", " & checking.ToString(Globalization.CultureInfo.InvariantCulture) & " kontrollida", "") &
+                    If(rejected > 0, ", " & rejected.ToString(Globalization.CultureInfo.InvariantCulture) & " ei sobi", "") & ".",
+                    If(runTarget <> "", runTarget, destination.Text), If(rejected > 0, ToastKind.Failure, If(checking > 0, ToastKind.Warning, ToastKind.Success)))
+            End If
         End If
         SetEnabled()
         ShowSelection()
@@ -325,6 +341,7 @@ Public Class LaserPrepPanel
 
     Private Sub ShowFailure(context As String, ex As Exception)
         summary.Text = context & ": " & ex.Message
+        summary.ForeColor = AppTheme.ErrorText
         Diagnostics.ShowError(FindForm(), context, ex, If(inputs.Count = 1, inputs(0), Nothing))
     End Sub
 

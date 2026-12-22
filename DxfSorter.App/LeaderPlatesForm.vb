@@ -111,7 +111,8 @@ Friend Class LeaderPlatesForm
         Try
             Dim written = plates.Export(folder, namePrefix, includeQuantity)
             Diagnostics.EventInfo("Viidetega plaatide salvestamine", "Kaust=" & folder & Environment.NewLine & String.Join(Environment.NewLine, written), plates.SourceFile)
-            UiMessage.Show(Me, "Salvestatud " & written.Count.ToString(CultureInfo.InvariantCulture) & " plaati kausta " & folder & ".", "Viidetega plaadid", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            ' 1.13.76: teade põhiaknas (see aken sulgub kohe).
+            UiToast.NotifyFolder(If(Owner, DirectCast(Me, Control)), "Salvestatud " & written.Count.ToString(CultureInfo.InvariantCulture) & " plaati kausta " & folder & ".", folder)
             DialogResult = DialogResult.OK
             Close()
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is UnauthorizedAccessException

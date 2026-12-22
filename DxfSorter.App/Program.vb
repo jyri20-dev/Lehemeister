@@ -211,7 +211,13 @@ Module Program
                 Environment.ExitCode = 0
                 Return
             End If
+            ' 1.13.75: üks Lehemeister korraga – uus käivitus toob töötava (ka teavitusalasse peidetud) akna ette ja lõpetab.
+            If Not smoke AndAlso Not SingleInstance.Claim(restarted) Then
+                SingleInstance.WakeRunning()
+                Return
+            End If
             Dim window As New MainForm() With {.SmokeMode = smoke}
+            If Not smoke Then SingleInstance.Listen(window, AddressOf window.RestoreFromOtherLaunch)
             ' Uuendused: kontroll käivitamisel (mitte kohe pärast uuendamist) ja edaspidi iga 30 minuti järel.
             ' Avamisel uuendatakse kohe ise (kui töö pole pooleli), edaspidi küsitakse.
             ' NAS-i kasutaja enne uuendusi (kasutaja 15.12.2026): sisselogimine ja lubatud tööülesanded.
@@ -236,6 +242,7 @@ Module Program
                                          End Sub
             End If
             Application.Run(window)
+            SingleInstance.Release()
             window.PendingUpdate?.StartHelper()
         Catch ex As Exception
             If smoke Then
@@ -342,6 +349,13 @@ Public Class MainForm
             Dim titles = New Dictionary(Of String, String) From {{"Name", "Detail"}, {"Quantity", "Kogus (TK)"}, {"Thickness", "Paksus (mm)"}, {"EntityCount", "Objekte"}, {"Status", "Kontroll"}}
             grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = column, .HeaderText = titles(column)})
         Next
+        ' 1.13.76 (kasutaja 22.12.2026: olekuvärvid ühte moodi): veerg Kontroll – Valmis roheline, kinnitust ootav kollane, viga punane.
+        AddHandler grid.CellFormatting, Sub(sender, e)
+                                            If e.RowIndex < 0 OrElse e.ColumnIndex < 0 OrElse grid.Columns(e.ColumnIndex).Name <> "Status" Then Return
+                                            Dim value = TryCast(e.Value, String)
+                                            If String.IsNullOrEmpty(value) Then Return
+                                            StatusCell.Apply(e.CellStyle, If(value = "Valmis", ToastKind.Success, If(value = DxfSorter.Part.ConfirmStatus, ToastKind.Warning, ToastKind.Failure)))
+                                        End Sub
         SetUpContourChoice()
         SetUpUnlabelledEditing()
         ' Kolm tööülesannet on akna päises (GitHubi ülesanne #5): nupud kõrvuti, aktiivne vaade on sinine ja selle

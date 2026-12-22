@@ -137,6 +137,13 @@ Public Class DrawingCleanerForm
             grid.Columns.Add(column, column)
         Next
         grid.Columns(0).FillWeight = 250
+        ' 1.13.76: veerg Kontroll värviga (nagu Laserile): Valmis roheline, "Muuda valikuid" kollane, viga punane.
+        AddHandler grid.CellFormatting, Sub(sender, e)
+                                            If e.RowIndex < 0 OrElse e.ColumnIndex <> grid.Columns.Count - 1 Then Return
+                                            Dim value = TryCast(e.Value, String)
+                                            If String.IsNullOrEmpty(value) Then Return
+                                            StatusCell.Apply(e.CellStyle, If(value = "Valmis", ToastKind.Success, If(value = "Muuda valikuid", ToastKind.Warning, ToastKind.Failure)))
+                                        End Sub
         layout.Controls.Add(grid, 0, 5)
         Dim actions As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .WrapContents = True, .Tag = "card",
             .Padding = New Padding(6), .FlowDirection = FlowDirection.RightToLeft}
@@ -144,7 +151,10 @@ Public Class DrawingCleanerForm
         outputMenu.Items.Add("Salvesta kõik puhastatud joonised PDF-iks…", Nothing, Sub()
                                                                                       Try
                                                                                           Dim saved = ScenePrinter.SavePdf(Me, OutputSheets(), "joonised.pdf", destination.Text)
-                                                                                          If saved IsNot Nothing Then status.Text = $"PDF salvestatud ({plans.Where(Function(item) item.KeptCount > 0).Count()} lehte): {saved}"
+                                                                                          If saved IsNot Nothing Then
+                                                                                              status.Text = $"PDF salvestatud ({plans.Where(Function(item) item.KeptCount > 0).Count()} lehte): {saved}"
+                                                                                              UiToast.NotifyFolder(Me, $"PDF salvestatud: {Path.GetFileName(saved)}", Path.GetDirectoryName(saved))
+                                                                                          End If
                                                                                       Catch ex As Exception
                                                                                           ShowFailure("PDF-i salvestamine ebaõnnestus", ex)
                                                                                       End Try
@@ -629,6 +639,10 @@ Public Class DrawingCleanerForm
                         If(ordered.Count > 15, Environment.NewLine & "… ja veel " & (ordered.Count - 15).ToString() & " faili", "")
                 End If
                 operation.Complete("Aruanne=" & reportPath & Environment.NewLine & status.Text)
+                ' 1.13.76: nähtav teade; lahtise kontuuriga (KONTROLLI) failid teevad sellest hoiatuse.
+                Dim toCheck = laserNotes.Where(Function(line) line.Contains("KONTROLLI")).Count()
+                UiToast.NotifyFolder(Me, $"Salvestatud {jobs.Count} puhastatud DXF-faili." & If(toCheck > 0, $" {toCheck} faili vajab kontrolli (lahtine kontuur) – vaata allpool.", " Algfailid säilivad."),
+                                     folder, If(toCheck > 0, ToastKind.Warning, ToastKind.Success))
             Finally
                 SetBusy(False)
             End Try

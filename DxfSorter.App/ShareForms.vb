@@ -958,19 +958,33 @@ Friend NotInheritable Class ShareInboxForm
         Dim message = listed(e.Index)
         Dim g = e.Graphics
         Dim selected = (e.State And DrawItemState.Selected) = DrawItemState.Selected
-        Dim back = If(selected, listSelected, paneBack)
+        Dim unread = Not message.Mine AndAlso Not message.IsRead AndAlso Not suggestionsOnly
+        ' 1.13.77 (kasutaja 22.12.2026: "et oleks silmaga näha"): lugemata kiri sinaka taustaga, saatja ring algustähtedega,
+        ' olek ümara sildina.
+        Dim back = If(selected, listSelected, If(unread, Blend(paneBack, unreadBar, 0.1), paneBack))
         Using brush As New SolidBrush(back)
             g.FillRectangle(brush, e.Bounds)
         End Using
-        Dim unread = Not message.Mine AndAlso Not message.IsRead AndAlso Not suggestionsOnly
         If unread Then
             Using bar As New SolidBrush(unreadBar)
                 g.FillRectangle(bar, e.Bounds.Left, e.Bounds.Top + 4, 4, e.Bounds.Height - 8)
             End Using
         End If
         Dim lineHeight = list.Font.Height
-        Dim left = e.Bounds.Left + 14, right = e.Bounds.Right - 10
         Dim who = If(message.Mine AndAlso Not suggestionsOnly AndAlso message.Topic = "", "Kellele: " & message.Receiver, message.Sender)
+        Dim circle = Math.Min(36, e.Bounds.Height - 16)
+        Dim circleBox As New Rectangle(e.Bounds.Left + 12, e.Bounds.Top + 8, circle, circle)
+        Dim person = If(message.Mine AndAlso Not suggestionsOnly AndAlso message.Topic = "", message.Receiver, message.Sender)
+        g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+        Using face As New SolidBrush(PersonColor(person))
+            g.FillEllipse(face, circleBox)
+        End Using
+        g.SmoothingMode = Drawing2D.SmoothingMode.Default
+        Using initialsFont As New Font(list.Font.FontFamily, list.Font.Size * 0.9F, FontStyle.Bold)
+            TextRenderer.DrawText(g, Initials(person), initialsFont, circleBox, Color.White,
+                                  TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
+        End Using
+        Dim left = circleBox.Right + 10, right = e.Bounds.Right - 10
         Dim time = If(message.Sent.Date = Date.Today, message.Sent.ToString("HH:mm"), message.Sent.ToString("dd.MM.yyyy HH:mm"))
         Using bold As New Font(list.Font, FontStyle.Bold)
             Dim timeSize = TextRenderer.MeasureText(g, time, list.Font)
@@ -987,8 +1001,10 @@ Friend NotInheritable Class ShareInboxForm
         Dim chip = StateName(message.State)
         Dim chipSize = TextRenderer.MeasureText(g, chip, list.Font)
         Dim chipBox As New Rectangle(right - chipSize.Width - 10, e.Bounds.Top + 4 + 2 * lineHeight, chipSize.Width + 10, lineHeight + 2)
-        Using chipBrush As New SolidBrush(StateColor(message.State))
-            g.FillRectangle(chipBrush, chipBox)
+        Using chipBrush As New SolidBrush(StateColor(message.State)), chipPath = RoundedBox(chipBox, chipBox.Height \ 2)
+            g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+            g.FillPath(chipBrush, chipPath)
+            g.SmoothingMode = Drawing2D.SmoothingMode.Default
             If Not unread AndAlso Not suggestionsOnly Then g.FillRectangle(chipBrush, e.Bounds.Left, e.Bounds.Top + 4, 4, e.Bounds.Height - 8)
         End Using
         TextRenderer.DrawText(g, chip, list.Font, chipBox, If(message.State = "waiting", Color.Black, Color.White),
@@ -1000,6 +1016,40 @@ Friend NotInheritable Class ShareInboxForm
             g.DrawLine(pen, e.Bounds.Left + 10, e.Bounds.Bottom - 1, e.Bounds.Right - 10, e.Bounds.Bottom - 1)
         End Using
     End Sub
+
+    Private Shared Function Blend(baseColor As Color, tint As Color, amount As Double) As Color
+        Return Color.FromArgb(CInt(baseColor.R + (tint.R - CInt(baseColor.R)) * amount), CInt(baseColor.G + (tint.G - CInt(baseColor.G)) * amount),
+                              CInt(baseColor.B + (tint.B - CInt(baseColor.B)) * amount))
+    End Function
+
+    ''' <summary>Inimese värv nime järgi (sama nimi = sama värv igas reas).</summary>
+    Private Shared Function PersonColor(name As String) As Color
+        Dim palette = {Color.FromArgb(0, 120, 150), Color.FromArgb(200, 110, 30), Color.FromArgb(47, 128, 194), Color.FromArgb(142, 92, 196),
+                       Color.FromArgb(47, 150, 100), Color.FromArgb(184, 69, 107), Color.FromArgb(90, 110, 130)}
+        Dim hash = 0
+        For Each letter In If(name, "").ToLowerInvariant()
+            hash = (hash * 31 + AscW(letter)) And &H7FFFFFFF
+        Next
+        Return palette(hash Mod palette.Length)
+    End Function
+
+    Private Shared Function Initials(name As String) As String
+        Dim parts = If(name, "").Split(New Char() {" "c, "."c, "@"c, "_"c, "-"c, ","c}, StringSplitOptions.RemoveEmptyEntries)
+        If parts.Length = 0 Then Return "?"
+        Dim text = If(parts.Length = 1, parts(0).Substring(0, Math.Min(2, parts(0).Length)), parts(0).Substring(0, 1) & parts(1).Substring(0, 1))
+        Return text.ToUpperInvariant()
+    End Function
+
+    Private Shared Function RoundedBox(box As Rectangle, radius As Integer) As Drawing2D.GraphicsPath
+        Dim path As New Drawing2D.GraphicsPath()
+        Dim d = Math.Max(2, Math.Min(radius * 2, Math.Min(box.Width, box.Height)))
+        path.AddArc(box.Left, box.Top, d, d, 180, 90)
+        path.AddArc(box.Right - d, box.Top, d, d, 270, 90)
+        path.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90)
+        path.AddArc(box.Left, box.Bottom - d, d, d, 90, 90)
+        path.CloseFigure()
+        Return path
+    End Function
 
     Private Async Function ShowSelectedAsync() As Task
         Dim message = CurrentMessage()

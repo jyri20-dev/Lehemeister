@@ -104,8 +104,8 @@ Partial Friend Class BendCheckForm
             Dim profile = PressSettings.Active.Find(PressBrakeMachine.Xpert320Name)
             Dim updated = If(toFolder, BySoftPackage.ExportFolder(Xpert320PackagePath, destination, profile.Table),
                 BySoftPackage.Export(Xpert320PackagePath, destination, profile.Table))
-            UiMessage.Show(Me, "BySofti andmebaas salvestatud." & Environment.NewLine & destination & Environment.NewLine &
-                "Uuendatud paindetabeli ridu " & updated.ToString() & ".", Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
+            UiToast.NotifyFolder(Me, "BySofti andmebaas salvestatud: " & Path.GetFileName(destination) & Environment.NewLine &
+                "Uuendatud paindetabeli ridu " & updated.ToString() & ".", If(toFolder, destination, Path.GetDirectoryName(destination)))
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Xpert 320 andmebaasi eksport", ex, destination)
         Finally

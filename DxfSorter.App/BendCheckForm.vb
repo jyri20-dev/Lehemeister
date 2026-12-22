@@ -67,6 +67,9 @@ Partial Friend Class BendCheckForm
         .Padding = New Padding(8, 3, 8, 3), .Margin = New Padding(0, 0, 0, 3)}
     Private ReadOnly summaryReason As New Label With {.AutoSize = True, .MaximumSize = New Size(640, 0), .Margin = New Padding(0, 2, 0, 0), .Tag = "muted"}
     Private ReadOnly summaryBends As New Label With {.AutoSize = True, .Margin = New Padding(4, 2, 0, 6)}
+    ' 1.13.77 (kasutaja 22.12.2026: "tee teised ka ära" – Painutuse vaade silmaga loetavaks): tulemuse kaardi vasak serv otsuse värvi.
+    Private resultCard As Control
+    Private verdictAccent As Color = Color.FromArgb(50, 76, 101)
     ' Käsitsi sisestuse osad, mis peidetakse STEP-i üldise lahtilaotuse ajal.
     Private ReadOnly manualControls As New List(Of Control)
     ' Ainult käsitsi sisestuse juurde kuuluvad osad (mõõtude liik, mallid).
@@ -427,6 +430,13 @@ Partial Friend Class BendCheckForm
         resultBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         resultBar.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         resultBar.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        resultBar.Padding = New Padding(20, 10, 12, 10)
+        resultCard = resultBar
+        AddHandler resultBar.Paint, Sub(sender, e)
+                                        Using bar As New SolidBrush(verdictAccent)
+                                            e.Graphics.FillRectangle(bar, 0, 0, 7, resultBar.Height)
+                                        End Using
+                                    End Sub
         Dim resultText As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Dock = DockStyle.Fill}
         resultText.Controls.Add(summaryVerdict) : resultText.Controls.Add(summaryFlat) : resultText.Controls.Add(summaryReason)
         resultText.Controls.Add(summaryTools) : resultText.Controls.Add(exportInfo)
@@ -537,9 +547,11 @@ Partial Friend Class BendCheckForm
         FileDrop.Enable(Me, DrawingExtensions, AddressOf OpenDrawingFiles, feedback:=AddressOf dropArea.Dragging)
         machineLabel.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
         simLabel.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
-        summaryVerdict.Font = New Font("Segoe UI", 10, FontStyle.Bold)
+        ' 1.13.77: otsus suuremalt (10 → 12,5 pt), põhjus 10 → 10,5 pt.
+        summaryVerdict.Font = New Font("Segoe UI", 12.5F, FontStyle.Bold)
+        summaryVerdict.Padding = New Padding(10, 5, 12, 5)
         summaryFlat.Font = New Font("Segoe UI", 21, FontStyle.Bold)
-        summaryReason.Font = New Font("Segoe UI", 10)
+        summaryReason.Font = New Font("Segoe UI", 10.5F)
         summaryTools.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
         exportInfo.Font = New Font("Segoe UI", 9, FontStyle.Regular)
         canvas3D.BackColor = Color.White
@@ -916,6 +928,8 @@ Partial Friend Class BendCheckForm
         Dim warningReason = status.State = BendCheckState.Blocked OrElse status.State = BendCheckState.Incomplete OrElse
                             status.State = BendCheckState.Alternative OrElse collision IsNot Nothing
         summaryReason.ForeColor = If(warningReason, AppTheme.ErrorText, ForeColor)
+        verdictAccent = summaryVerdict.ForeColor
+        resultCard?.Invalidate()
         summaryReason.Font = New Font(summaryReason.Font, If(warningReason, FontStyle.Bold, FontStyle.Regular))
         UpdatePressExport()
     End Sub

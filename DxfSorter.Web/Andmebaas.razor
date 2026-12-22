@@ -219,6 +219,7 @@
     </main>
 </div>
 
+<Teade Text="@toastText" Ok="@toastOk" Stamp="@toastStamp" />
 @code {
     private sealed class RowEdit
     {
@@ -240,6 +241,11 @@
     private string forceText = "";
     private string lengthText = "";
     private readonly List<string> messages = new();
+    // 1.13.76: salvestuse ja laadimise tulemus ka teatena paremas alanurgas (tekst jääb vasakusse veergu alles).
+    private string toastText = "";
+    private bool toastOk = true;
+    private int toastStamp;
+    private void Toast(string text, bool ok) { toastText = text; toastOk = ok; toastStamp++; }
     private List<UserData.BackupItem> backups;
     private bool busy;
     private string busyText = "";
@@ -415,10 +421,12 @@
             var notes = await UserData.SaveAsync();
             messages.AddRange(notes);
             if (notes.Count == 0) messages.Add(UserData.Shared ? "Seaded salvestati NAS-i: kõik arvutid kasutavad neid." : "Seaded kehtivad selles brauseris kuni lehe sulgemiseni (NAS-i andmebaasi ei leitud).");
+            Toast(notes.Count == 0 ? messages[^1] : string.Join(" ", notes), notes.Count == 0 && UserData.Shared);
         }
         catch (Exception ex)
         {
             messages.Add("Salvestamine ebaõnnestus: " + ex.Message);
+            Toast(messages[^1], false);
         }
         finally
         {
@@ -431,8 +439,8 @@
         busy = true;
         busyText = "Laadin NAS-ist…";
         messages.Clear();
-        try { await UserData.ReloadAsync(); }
-        catch (Exception ex) { messages.Add("Laadimine ebaõnnestus: " + ex.Message); }
+        try { await UserData.ReloadAsync(); Toast("Andmebaas laaditi NAS-ist uuesti.", true); }
+        catch (Exception ex) { messages.Add("Laadimine ebaõnnestus: " + ex.Message); Toast(messages[^1], false); }
         finally { busy = false; }
     }
 
@@ -488,7 +496,7 @@
                 catch (AuthException ex) { messages.Add("Kasutajakontosid ei taastatud: " + ex.Message); }
             }
         }
-        catch (Exception ex) { messages.Add("Import ebaõnnestus: " + ex.Message); }
+        catch (Exception ex) { messages.Add("Import ebaõnnestus: " + ex.Message); Toast(messages[^1], false); }
         finally { busy = false; }
     }
 

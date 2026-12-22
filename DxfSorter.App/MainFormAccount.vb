@@ -200,8 +200,8 @@ Partial Public Class MainForm
                     Sub()
                         Dim note = UiMessage.AskText("Kirjelda lühidalt, mis juhtus (fail, toiming). Logi läheb NAS-i administraatorile (joonist ei saadeta).", "Saada logi", "")
                         NasErrorLog.SendLog("Logi", If(note.Trim() = "", "Kasutaja saatis logi", note.Trim()), Diagnostics.LogPath)
-                        UiMessage.Show(Me, If(NasAccount.Online, "Logi saadeti administraatorile (Haldus → Vead).", "NAS ei vasta: logi saadetakse, kui ühendus taastub."),
-                                        "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                        UiToast.Notify(Me, If(NasAccount.Online, "Logi saadeti administraatorile (Haldus → Vead).", "NAS ei vasta: logi saadetakse, kui ühendus taastub."),
+                                       If(NasAccount.Online, ToastKind.Success, ToastKind.Warning))
                     End Sub
                 Dim syncItem = accountMenu.Items.Add("Andmebaas NAS-iga: " & If(NasDataSync.LastStatus = "", "sünkroonimata", NasDataSync.LastStatus))
                 AddHandler syncItem.Click, Async Sub()

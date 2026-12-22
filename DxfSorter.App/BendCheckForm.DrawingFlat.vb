@@ -514,11 +514,9 @@ Partial Friend Class BendCheckForm
                 mesh.WriteDxf(dxfFile)
                 RememberExportFolder(folder)
                 operation.Complete("STEP=" & stepFile & Environment.NewLine & "STL=" & stlFile & Environment.NewLine & "DXF=" & dxfFile & Environment.NewLine & mesh.Describe() & Environment.NewLine & stepNote)
-                UiMessage.Show(Me, "Salvestatud kausta " & folder & ":" & Environment.NewLine &
-                                If(stepFile = "", "", Path.GetFileName(stepFile) & Environment.NewLine) &
-                                Path.GetFileName(stlFile) & Environment.NewLine & Path.GetFileName(dxfFile) & Environment.NewLine & Environment.NewLine &
-                                stepNote & Environment.NewLine & mesh.Describe(),
-                                "3D mudel", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                ' 1.13.76: tulemus teatena (enne aken, mida pidi OK-ga sulgema); STEP-i puudumine on hoiatus.
+                UiToast.NotifyFolder(Me, "3D mudel salvestatud: " & String.Join(", ", New String() {stepFile, stlFile, dxfFile}.Where(Function(file) file <> "").Select(Function(file) Path.GetFileName(file))) &
+                                     If(stepFile = "" AndAlso stepNote <> "", Environment.NewLine & stepNote, ""), folder, If(stepFile = "", ToastKind.Warning, ToastKind.Success))
             End Using
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "3D mudeli salvestamine", ex, lastFolder)
@@ -910,7 +908,7 @@ Partial Friend Class BendCheckForm
                 Dim angles = String.Join(", ", lastFlatMarks.Select(Function(m, i) "P" & (i + 1).ToString(CultureInfo.InvariantCulture) & " " & Fmt(m.Angle) & "° " & If(m.Up, "üles", "alla") & " R" & Fmt(m.Radius)))
                 operation.Complete("Tahke " & faceCount.ToString(CultureInfo.InvariantCulture) & Environment.NewLine & angles)
                 ShowSavedDxf(target)
-                UiMessage.Show(Me, "Salvestatud: " & target & Environment.NewLine & angles, "STEP", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                UiToast.NotifyFolder(Me, "STEP salvestatud: " & Path.GetFileName(target) & Environment.NewLine & angles, Path.GetDirectoryName(target))
             End Using
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "STEP-i salvestamine", ex, target)

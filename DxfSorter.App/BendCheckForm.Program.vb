@@ -73,7 +73,7 @@ Partial Friend Class BendCheckForm
     Private Function ProgramWithoutContour() As Boolean
         If openedProgram = "" OrElse inputMode <> "manual" Then Return False
         UiMessage.Show(Me, "See detail on loetud pingi programmist või joonise külgvaatest, kus ei ole avasid ega kuju. Lõike-DXF-i sellest ei salvestata: ava detaili lahtilaotus (DXF/DWG) või STEP." & Environment.NewLine &
-                       "Muudetud pingi programmi salvestab nupp ""Salvesta pingi fail"".", "Lõike-DXF", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                       "Muudetud pingi programmi salvestab nupp ""BPX"".", "Lõike-DXF", MessageBoxButtons.OK, MessageBoxIcon.Information)
         Return True
     End Function
 

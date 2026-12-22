@@ -22,8 +22,8 @@ public static class DocumentRuntimeReadiness
     public const string NativeLibraryMissing="PDF-i lugemine ei käivitu: impordimootori mõni DLL-fail puudub, on vigane või blokeeritud (nt viirusetõrje poolt). Paigalda Calculaator uuesti täispaketist või käivita Setup-Import.cmd.";
     public const string ModulesMissing="PDF-i ja piltide lugemise moodulid puuduvad. Paigalda Calculaator uuesti täispaketist või käivita Setup-Import.cmd.";
     public const string PdfBroken="PDF-i lugemise kontroll ebaõnnestus. Paigalda Calculaator uuesti täispaketist; kui viga kordub, saada logifail arendajale.";
-    public const string OcrMissing="Tekstituvastus (OCR) puudub: kaust ImportTools\\Ocr ei ole täielik. Detaile saab joonistada, kuid nimesid ja mõõte ei loeta automaatselt. Paigalda Calculaator uuesti täispaketist.";
-    public const string OcrBroken="Tekstituvastus (OCR) ei käivitu. Detaile saab joonistada, kuid nimesid ja mõõte ei loeta automaatselt. Paigalda Calculaator uuesti täispaketist.";
+    public const string OcrMissing="Tekstituvastus (OCR) ei ole selles arvutis paigaldatud. Ilma selleta saab detaile joonistada, kuid nimesid ja mõõte ei loeta automaatselt.";
+    public const string OcrBroken="Tekstituvastus (OCR) ei käivitu. Ilma selleta saab detaile joonistada, kuid nimesid ja mõõte ei loeta automaatselt. Uuesti paigaldamine võib aidata.";
     // Writes and reopens a real (in-memory) PDF with PDFium and pdfminer.six, so a missing or blocked native DLL shows up here, not in the first analysis.
     internal const string PythonProbe="import io, numpy, PIL, scipy, ezdxf, svgelements, matplotlib\nimport pypdfium2 as pdfium\nfrom pdfminer.pdfparser import PDFParser\nfrom pdfminer.pdfdocument import PDFDocument\nfrom pdfminer.pdfpage import PDFPage\nd = pdfium.PdfDocument.new()\nd.new_page(100, 100)\nb = io.BytesIO()\nd.save(b)\nassert len(pdfium.PdfDocument(b.getvalue())) == 1\nassert len(list(PDFPage.create_pages(PDFDocument(PDFParser(io.BytesIO(b.getvalue())))))) == 1\nprint('DOCUMENT_RUNTIME_OK')";
     static DocumentRuntimeStatus? passed;
@@ -34,7 +34,7 @@ public static class DocumentRuntimeReadiness
         if(defaults&&passed!=null)return passed;
         runner??=new();python??=PythonImportEngine.Find();
         worker??=Path.Combine(WorkspacePaths.Assets,"ImportTools","worker.py");
-        tesseractRoot??=Path.Combine(WorkspacePaths.Assets,"ImportTools","Ocr","tesseract-5.5.3","win-x64");
+        tesseractRoot??=OcrRuntime.Root;
         var limits=new DocumentProcessLimits(TimeSpan.FromSeconds(30),1L<<30,64*1024,64*1024);
         var diagnostics=new List<string>();
         string? pdf=null,ocr=null;

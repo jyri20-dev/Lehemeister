@@ -187,7 +187,21 @@ public sealed class DrawingPreparationWindow : Window
             MessageBox.Show(this,text,title,MessageBoxButton.OK,MessageBoxImage.Warning);return false;
         }
         if(!ready.OcrReady)
-            return MessageBox.Show(this,UiLanguage.Translate(ready.OcrProblem!,Lang)+"\n\n"+UiLanguage.Translate("Kas avada ilma tekstituvastuseta?",Lang),title,MessageBoxButton.YesNo,MessageBoxImage.Warning)==MessageBoxResult.Yes;
+        {
+            var answer=MessageBox.Show(this,UiLanguage.Translate(ready.OcrProblem!,Lang)+"\n\n"+UiLanguage.Translate("Kas paigaldan tekstituvastuse nüüd? Programm laeb internetist umbes 37 MB ja selleks kulub mõni minut.",Lang)
+                +"\n\n"+UiLanguage.Translate("Ei = ava ilma tekstituvastuseta.",Lang),title,MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
+            if(answer!=MessageBoxResult.Yes)return answer==MessageBoxResult.No;
+            button.IsEnabled=false;status.Text=UiLanguage.Translate("Paigaldan tekstituvastust…",Lang);
+            var (installed,log)=await OcrRuntime.InstallAsync();
+            button.IsEnabled=true;
+            if(!installed)
+            {
+                status.Text=UiLanguage.Translate("Tekstituvastuse paigaldamine ebaõnnestus.",Lang);
+                MessageBox.Show(this,status.Text+"\n\n"+log[^Math.Min(log.Length,800)..],title,MessageBoxButton.OK,MessageBoxImage.Warning);
+                return false;
+            }
+            status.Text=UiLanguage.Translate("Tekstituvastus on paigaldatud.",Lang);
+        }
         return true;
     }
     private DocumentPreparationWindow CreateDocumentWindow()

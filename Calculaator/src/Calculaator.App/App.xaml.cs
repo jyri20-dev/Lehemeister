@@ -27,7 +27,6 @@ public sealed record UiErrorDecision(UiErrorKind Kind, string Message, string Ca
 
 public partial class App : Application
 {
-    private FinestSteelCalculator.Infrastructure.Resources.ProcessMemoryBudget? _memoryBudget;
     private DispatcherTimer? _licenseTimer;
     private bool _activationOpen;
     private bool RequireActivation()
@@ -140,7 +139,6 @@ public partial class App : Application
         UsageTelemetry.Stop();
     }
 
-    public static long AppliedMemoryLimitBytes => (Application.Current as App)?._memoryBudget?.LimitBytes ?? 0;
     public static string AppDataDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FinestSteelCalculator");
 
@@ -192,10 +190,6 @@ public partial class App : Application
             ShutdownMode=ShutdownMode.OnExplicitShutdown;
             if(IsApplicationProcess)
             {
-                int configuredGb=FinestSteelCalculator.Infrastructure.Resources.ProcessMemoryBudget.ReadLimitGb(ConfigDir);
-                if(configuredGb>0)_memoryBudget=FinestSteelCalculator.Infrastructure.Resources.ProcessMemoryBudget.AttachCurrent(configuredGb);
-                AppLogger.Log("Jõudlus",_memoryBudget==null?"Fikseeritud koondmälupiir puudub; mootor kasutab jõudlusseadete mälueelarvet."
-                    :$"Programmi ja arvutusabiprotsesside koondmälupiir: {_memoryBudget.LimitBytes/1024/1024/1024} GB");
                 if (!RequireActivation()) { Shutdown(0); return; }
                 MainWindow = null;
             }
@@ -259,7 +253,6 @@ public partial class App : Application
         SessionJournal.End($"exit code {e.ApplicationExitCode}");
         // Pärast seansi lõpumärki: kui Windows katkestab sulgemise saatmise ajal, ei loeta seda järgmisel käivitusel krahhiks.
         UsageTelemetry.Stop();                                   // lehe aeg, seansi lõpp ja saatmine kuni ~2 s; ülejäänu faili
-        _memoryBudget?.Dispose();
         base.OnExit(e);
     }
 

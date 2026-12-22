@@ -32,6 +32,8 @@ public static class Auth
         public string contact { get; set; } = "";
         /// <summary>Rühma võti (Auth.Teams; tühi = määramata).</summary>
         public string team { get; set; } = "";
+        /// <summary>1.13.93: konto all olevad operaatorid (valivad sõnumi saatmisel oma nime).</summary>
+        public List<string> operators { get; set; } = new();
         public bool IsAdmin => role == "admin";
         public bool HasEmail => email?.Contains('@') == true;
         public string Shown => string.IsNullOrWhiteSpace(name) ? email : name;
@@ -380,6 +382,8 @@ public static class Auth
         await PostAsync("user_add", new { name, email, role, password, team });
 
     public static async Task SetTeamAsync(string email, string team) => await PostAsync("user_update", new { email, team });
+
+    public static async Task SetOperatorsAsync(string email, string[] operators) => await PostAsync("user_operators", new { email, operators });
 
     public static async Task DeleteInviteAsync(string email) => await PostAsync("invite_delete", new { email });
 

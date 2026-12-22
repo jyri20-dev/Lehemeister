@@ -271,6 +271,8 @@ Public Class MainForm
     Private ReadOnly save As New Button With {.Text = "Salvesta detailid", .AutoSize = True, .Enabled = False, .Tag = "primary"}
     Private ReadOnly open As New Button With {.Text = "Ava joonis…", .AutoSize = True}
     Private ReadOnly cleanerButton As New Button With {.Text = "Jooniste puhastaja", .AutoSize = True, .Tag = "workspace-tab"}
+    ' Puuduvate mõõtude lisamine eraldi tööülesandena (1.13.90, kasutaja 22.12.2026).
+    Private ReadOnly measureButton As New Button With {.Text = "Mõõdumeister", .AutoSize = True, .Tag = "workspace-tab"}
     Private ReadOnly bendButton As New Button With {.Text = "Painutus", .AutoSize = True, .Tag = "workspace-tab"}
     ' Kalkulaator (programm Calculaator) päises eraldi nupuna, kasutaja 19.12.2026; avab paigaldatud programmi (CalculatorLauncher).
     Private ReadOnly calculatorButton As New Button With {.Text = "Kalkulaator", .AutoSize = True, .Tag = "workspace-tab", .AccessibleName = "Ava kalkulaator"}
@@ -291,6 +293,7 @@ Public Class MainForm
     Private bendView As BendCheckForm
     ' Jooniste puhastaja samas aknas (14.12.2026; enne eraldi dialoog).
     Private cleanerView As DrawingCleanerForm
+    Private measureView As DimensionForm
     Private baseTitle As String = ""
     Private extractorTaskButton As Button
     Private ReadOnly tips As New ToolTip()
@@ -378,7 +381,7 @@ Public Class MainForm
         Dim tasks As New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True,
             .Padding = If(AppTheme.CompactScreen, New Padding(16, 5, 14, 5), New Padding(22, 10, 18, 10)), .Margin = Padding.Empty}
         Dim dxfButton As New Button With {.Text = "Eralda detailid", .AutoSize = True, .Tag = "workspace-tab"}
-        tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(bendButton) : tasks.Controls.Add(calculatorButton)
+        tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(measureButton) : tasks.Controls.Add(bendButton) : tasks.Controls.Add(calculatorButton)
         For Each taskButton As Control In tasks.Controls
             taskButton.Margin = New Padding(0, 0, 10, 0)
             ' 1.13.78: väiksel ekraanil (AppTheme.CompactScreen) kitsamad tööülesande nupud ja madalam päis, et vaatele jääks rohkem ruumi.
@@ -437,6 +440,7 @@ Public Class MainForm
         tips.SetTipText(helpButton, "Kasutusabi, autor ja tagasiside (F1)")
         tips.SetTipText(dxfButton, "Ava: DXF, DWG, PDF või pilt." & Environment.NewLine & "Saad: iga detaili eraldi DXF-ina paksuse kaustades.")
         tips.SetTipText(cleanerButton, "Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
+        tips.SetTipText(measureButton, "Ava: PDF, DXF või DWG, millel on mõõte puudu." & Environment.NewLine & "Saad: sama joonise koos lisatud mõõtudega (PDF või DXF).")
         tips.SetTipText(bendButton, "Ava: STEP või külgvaatega joonis, või sisesta mõõdud." & Environment.NewLine & "Saad: pinnalaotuse, pingi kontrolli ja DXF-i.")
         extractorTaskButton = dxfButton
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3}
@@ -489,6 +493,7 @@ Public Class MainForm
         AddHandler FormClosed, Sub() FinestSteelCalculator.App.Wpf.App.CloseEmbedded()
         tips.SetTipText(calculatorButton, "Avab kalkulaatori siin aknas: pesitus, lõikeaeg ja pakkumine.")
         AddHandler cleanerButton.Click, Sub() ShowCleanerView()
+        AddHandler measureButton.Click, Sub() ShowMeasureView()
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason <> CloseReason.UserClosing Then Return
                                     ' 1.13.59: NAS-iga jääb Lehemeister teavitusalasse tööle (postkast), detail ja pooleli töö jäävad alles.
@@ -503,6 +508,10 @@ Public Class MainForm
                                         Return
                                     End If
                                     If bendView IsNot Nothing AndAlso Not bendView.ConfirmClose() Then
+                                        e.Cancel = True
+                                        Return
+                                    End If
+                                    If measureView IsNot Nothing AndAlso Not measureView.ConfirmClose() Then
                                         e.Cancel = True
                                         Return
                                     End If
@@ -754,6 +763,10 @@ Public Class MainForm
             Dim view As New DrawingCleanerForm()
             view.UseEmbedded()
             view.ShowTabs(NasAccount.Visible("laser"), NasAccount.Visible("clean"))
+            AddHandler view.DimensionsRequested, Async Sub(path)
+                                                     ShowMeasureView()
+                                                     If path IsNot Nothing AndAlso measureView IsNot Nothing Then Await measureView.LoadAsync(path, 1)
+                                                 End Sub
             viewHost.Controls.Add(view)
             cleanerView = view
             view.Show()
@@ -771,6 +784,38 @@ Public Class MainForm
         cleanerView.BringToFront()
         cleanerView.Focus()
         Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=jooniste puhastaja", "", "state_changed")
+    End Sub
+
+    ' Mõõdumeister (1.13.90): sama vaade koos avatud joonise ja mõõtudega tuleb tagasi.
+    Private Sub ShowMeasureView()
+        If busy Then Return
+        If measureView Is Nothing Then
+            Dim view As New DimensionForm()
+            view.UseEmbedded()
+            viewHost.Controls.Add(view)
+            measureView = view
+            view.Show()
+        End If
+        If baseTitle = "" Then baseTitle = Text
+        Text = baseTitle & " — Mõõdumeister"
+        NasErrorLog.CurrentTask = "Mõõdumeister"
+        HideCalculatorView()
+        AppTheme.Highlight(measureButton, True)
+        AppTheme.Highlight(cleanerButton, False)
+        AppTheme.Highlight(bendButton, False)
+        If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, False)
+        extractorView.Visible = False
+        If bendView IsNot Nothing Then bendView.Visible = False
+        If cleanerView IsNot Nothing Then cleanerView.Visible = False
+        measureView.Visible = True
+        measureView.BringToFront()
+        measureView.Focus()
+        Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=mõõdumeister", "", "state_changed")
+    End Sub
+
+    Private Sub HideMeasureView()
+        AppTheme.Highlight(measureButton, False)
+        If measureView IsNot Nothing Then measureView.Visible = False
     End Sub
 
     Private Sub ShowCalculatorView()
@@ -794,10 +839,12 @@ Public Class MainForm
             calculatorButton.Enabled = NasAccount.Visible("calc")
         End Try
         viewBeforeCalculator = If(bendView IsNot Nothing AndAlso bendView.Visible, DirectCast(bendView, Control),
-            If(cleanerView IsNot Nothing AndAlso cleanerView.Visible, DirectCast(cleanerView, Control), extractorView))
+            If(cleanerView IsNot Nothing AndAlso cleanerView.Visible, DirectCast(cleanerView, Control),
+            If(measureView IsNot Nothing AndAlso measureView.Visible, DirectCast(measureView, Control), extractorView)))
         If baseTitle = "" Then baseTitle = Text
         Text = baseTitle & " — Kalkulaator"
         NasErrorLog.CurrentTask = "Kalkulaator"
+        HideMeasureView()
         AppTheme.Highlight(calculatorButton, True)
         AppTheme.Highlight(bendButton, False)
         AppTheme.Highlight(cleanerButton, False)
@@ -821,13 +868,16 @@ Public Class MainForm
             ShowBendView()
         ElseIf viewBeforeCalculator IsNot Nothing AndAlso viewBeforeCalculator Is cleanerView Then
             ShowCleanerView()
+        ElseIf viewBeforeCalculator IsNot Nothing AndAlso viewBeforeCalculator Is measureView Then
+            ShowMeasureView()
         Else
             ShowExtractorView()
         End If
     End Sub
 
-    ' Teise vaatesse minnes: kalkulaatori vaade peitu ja nupp tavaliseks.
+    ' Teise vaatesse minnes: kalkulaatori ja Mõõdumeistri vaade peitu ning nupud tavaliseks.
     Private Sub HideCalculatorView()
+        HideMeasureView()
         calculatorShown = False
         AppTheme.Highlight(calculatorButton, False)
         If calculatorView IsNot Nothing Then calculatorView.Visible = False
@@ -851,6 +901,7 @@ Public Class MainForm
         Diagnostics.EventInfo("Programmi olek", "MainForm; busy=" & value.ToString(), source.Text, "state_changed")
         open.Enabled = Not value
         cleanerButton.Enabled = Not value
+        measureButton.Enabled = Not value
         bendButton.Enabled = Not value
         confirmButton.Enabled = Not value AndAlso current IsNot Nothing AndAlso current.Mode = DxfSorter.DrawingMode.Unlabelled
         UpdateSave()

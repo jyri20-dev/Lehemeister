@@ -125,6 +125,17 @@ Partial Public Class MainForm
         ApplyAccess()
     End Sub
 
+    Private operatorHooked As Boolean
+
+    Private Sub OperatorSelected()
+        If IsDisposed Then Return
+        If InvokeRequired Then
+            BeginInvoke(Sub() ApplyAccess())
+        Else
+            ApplyAccess()
+        End If
+    End Sub
+
     Private Sub ApplyAccess()
         If Not licenseLocked Then PublishLicenseNotice(If(NasAccount.Required AndAlso NasAccount.IsLocalVerificationDue(), NasAccount.StatusText, ""))
         Dim sort = NasAccount.Visible("sort"), laser = NasAccount.Visible("laser"), clean = NasAccount.Visible("clean"), bend = NasAccount.Visible("bend")
@@ -132,6 +143,8 @@ Partial Public Class MainForm
         If extractorTaskButton IsNot Nothing Then extractorTaskButton.Visible = sort
         cleanerButton.Visible = laser OrElse clean
         cleanerButton.Text = If(laser AndAlso Not clean, "Laserile", "Jooniste puhastaja")
+        ' 1.13.90: Mõõdumeister on nähtav samal õigusel mis puhastaja.
+        measureButton.Visible = clean
         bendButton.Visible = bend
         ' 1.13.33 (kasutaja 21.12.2026): kalkulaatori nähtavus kasutaja kaupa nagu teistel ülesannetel (võti calc).
         Dim calc = NasAccount.Visible("calc")
@@ -140,7 +153,12 @@ Partial Public Class MainForm
         ' 1.13.51: nupp on alati nähtav, sest selle menüüs on keel; ilma NAS-ita on nimi "Seaded".
         accountButton.Visible = True
         If NasAccount.Required Then
-            accountButton.Text = "👤 " & If(NasAccount.UserName = "", "Logi sisse", NasAccount.UserName) & If(NasAccount.Online, "", " (NAS ei vasta)") &
+            If Not operatorHooked Then
+                operatorHooked = True
+                AddHandler NasAccount.OperatorChanged, AddressOf OperatorSelected
+            End If
+            accountButton.Text = "👤 " & If(NasAccount.UserName = "", "Logi sisse", NasAccount.UserName) &
+                If(NasAccount.CurrentOperator <> "", " · " & NasAccount.CurrentOperator, "") & If(NasAccount.Online, "", " (NAS ei vasta)") &
                 If(NasAccount.IsAdmin AndAlso NasAccount.Pending > 0, " · " & NasAccount.Pending.ToString() & " ootab", "") & ShareBadge()
             tips.SetTipText(accountButton, If(NasAccount.StatusText <> "", NasAccount.StatusText, "NAS-i kasutaja" & If(NasAccount.IsAdmin, " (administraator)", "")) & Environment.NewLine & "Keel / Language / Язык")
         Else
@@ -151,7 +169,8 @@ Partial Public Class MainForm
         Dim showingExtractor = extractorView IsNot Nothing AndAlso extractorView.Visible
         Dim showingCleaner = cleanerView IsNot Nothing AndAlso cleanerView.Visible
         Dim showingBend = bendView IsNot Nothing AndAlso bendView.Visible
-        If (showingExtractor AndAlso Not sort) OrElse (showingCleaner AndAlso Not (laser OrElse clean)) OrElse (showingBend AndAlso Not bend) OrElse (calculatorShown AndAlso Not calc) Then
+        Dim showingMeasure = measureView IsNot Nothing AndAlso measureView.Visible
+        If (showingMeasure AndAlso Not clean) OrElse (showingExtractor AndAlso Not sort) OrElse (showingCleaner AndAlso Not (laser OrElse clean)) OrElse (showingBend AndAlso Not bend) OrElse (calculatorShown AndAlso Not calc) Then
             If sort Then
                 ShowExtractorView()
             ElseIf bend Then
@@ -170,6 +189,18 @@ Partial Public Class MainForm
         If NasAccount.Required Then
             Dim who = accountMenu.Items.Add(If(NasAccount.UserName = "", "Pole sisse logitud", NasAccount.UserName & If(NasAccount.IsAdmin, " · administraator", "")))
             who.Enabled = False
+            ' 1.13.93: konto all töötaja valik (nimi läheb sõnumile).
+            If NasAccount.Operators.Count > 0 Then
+                Dim current = NasAccount.CurrentOperator
+                Dim operatorMenu As New ToolStripMenuItem("Kes töötab" & If(current = "", "…", ": " & current))
+                For Each person In NasAccount.Operators
+                    Dim name = person
+                    Dim item As New ToolStripMenuItem(name) With {.Checked = String.Equals(name, current, StringComparison.CurrentCultureIgnoreCase)}
+                    AddHandler item.Click, Sub() NasAccount.SetOperator(name)
+                    operatorMenu.DropDownItems.Add(item)
+                Next
+                accountMenu.Items.Add(operatorMenu)
+            End If
             If Not NasAccount.Online Then accountMenu.Items.Add("NAS ei vasta – kasutan viimaseid õigusi").Enabled = False
             accountMenu.Items.Add(New ToolStripSeparator())
             ' 1.13.54: jagatud painutused (Painutuse "Edasta…") ja administraatoril parandusettepanekud.

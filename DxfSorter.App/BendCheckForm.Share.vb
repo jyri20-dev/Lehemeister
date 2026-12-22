@@ -11,7 +11,7 @@ Imports DxfSorter.Bending
 ' Saaja avab sõnumi postkastist: joonis avatakse nagu tavaliselt, siis rakendatakse saatja seadistus (parima pingi automaatvalik ei
 ' muuda seda). Saadud detailil on nupp "Vasta …": vastus läheb saatjale; muutmata joonist uuesti üles ei laadita.
 Partial Friend Class BendCheckForm
-    Private ReadOnly shareButton As New Button With {.Text = "Edasta…", .AutoSize = True, .AccessibleName = "Edasta painutus teisele kasutajale"}
+    Private ReadOnly shareButton As New Button With {.Text = "Edasta vestlusesse", .AutoSize = True, .AccessibleName = "Edasta painutus teisele kasutajale"}
     ' Viimati avatud joonis(ed) (OpenDrawingFiles); puhastamisel tühi.
     Private openedFiles As String() = Array.Empty(Of String)()
     ' Saadud sõnum, mille detail on avatud (vastuse saaja ja lõim).
@@ -25,7 +25,7 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub UpdateShareButton()
-        shareButton.Text = If(shareContext Is Nothing, "Edasta…", "Vasta " & If(shareContext.Mine, shareContext.Receiver, shareContext.Sender) & "…")
+        shareButton.Text = If(shareContext Is Nothing, "Edasta vestlusesse", "Vasta " & If(shareContext.Mine, shareContext.Receiver, shareContext.Sender) & "…")
     End Sub
 
     Private Sub ShareCurrent()

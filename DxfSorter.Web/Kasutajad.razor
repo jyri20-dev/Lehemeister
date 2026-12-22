@@ -478,6 +478,13 @@ else
                                     </section>
 
                                     <section class="account-box">
+                                        <h3>Operaatorid</h3>
+                                        <label class="field"><span>Nimed komaga, nt Eger, Ingmar</span>
+                                            <input value="@string.Join(", ", user.operators ?? new())" disabled="@busy" @onchange='e => SaveOperators(user, e.Value?.ToString() ?? "")' /></label>
+                                        <p class="muted small-note">Selle konto all töötajad. Sõnumi saatmisel valitakse oma nimi ja sõnumil näidatakse „@user.Shown · nimi“.</p>
+                                    </section>
+
+                                    <section class="account-box">
                                         <h3>Rühm ja tööülesanded</h3>
                                         <label class="field"><span>Rühm</span>
                                             <select value="@(Auth.TeamOf(user.team)?.Key ?? "")" disabled="@busy" @onchange='e => MoveToTeam(user, e.Value?.ToString() ?? "")'>
@@ -711,6 +718,13 @@ else
         inviteRole = "user";
         inviteTeam = key;
         await inviteNameInput.FocusAsync();
+    }
+
+    private Task SaveOperators(Auth.UserInfo user, string text)
+    {
+        var names = text.Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(n => n.Trim()).Where(n => n.Length > 0).ToArray();
+        return Act(() => Auth.SetOperatorsAsync(user.email, names),
+            user.Shown + ": operaatorid " + (names.Length == 0 ? "eemaldatud." : string.Join(", ", names) + "."), user.email);
     }
 
     private Task MoveToTeam(Auth.UserInfo user, string key) => Act(async () =>

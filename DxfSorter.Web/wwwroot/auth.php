@@ -159,12 +159,29 @@ function set_session_cookie(string $value, int $expires): void
     setcookie(SESSION_COOKIE, $value, ['expires' => $expires, 'path' => cookie_path(), 'secure' => is_https(), 'httponly' => true, 'samesite' => 'Strict']);
 }
 
+/** 1.13.93: konto all olevad operaatorid (nt painutaja → Eger, Ingmar): kuni 50 nime, korduseta. */
+function operator_list($value): array
+{
+    $names = [];
+    $seen = [];
+    foreach (is_array($value) ? $value : [] as $item) {
+        if (!is_string($item)) continue;
+        $name = trim((string)preg_replace('/\s+/u', ' ', $item));
+        if ($name === '' || char_count($name) > 60 || preg_match('/[<>"·,]/u', $name)) continue;
+        if (in_array(fold($name), $seen, true)) continue;
+        $seen[] = fold($name);
+        $names[] = $name;
+        if (count($names) >= 50) break;
+    }
+    return $names;
+}
+
 function public_user(array $user): array
 {
     return ['email' => $user['email'], 'name' => $user['name'] ?? '', 'role' => $user['role'] ?? 'user', 'active' => (bool)($user['active'] ?? true),
         'created' => $user['created'] ?? 0, 'last_login' => $user['last_login'] ?? 0, 'password' => (string)($user['hash'] ?? '') !== '',
         'seat_limit' => seat_limit($user), 'hidden' => own_hidden($user), 'contact' => (string)($user['contact'] ?? ''),
-        'team' => clean_team($user['team'] ?? '')];
+        'team' => clean_team($user['team'] ?? ''), 'operators' => operator_list($user['operators'] ?? [])];
 }
 
 /**
@@ -238,7 +255,8 @@ function move_user_shares(string $folder, string $oldEmail, string $newEmail, st
         foreach (['from', 'to'] as $side) {
             if (fold((string)($message[$side]['email'] ?? '')) !== $old) continue;
             $message[$side]['email'] = $newEmail;
-            if ($newName !== '') $message[$side]['name'] = $newName;
+            $operator = (string)($message[$side]['operator'] ?? '');
+            if ($newName !== '') $message[$side]['name'] = $newName . ($operator === '' ? '' : ' · ' . $operator);
             $changed = true;
         }
         foreach (['hidden', 'archived_by', 'group_members'] as $list) {
@@ -1221,6 +1239,20 @@ function handle_auth(string $action, string $data): void
             $all = array_unique(array_merge(hidden_features($settings), $hidden));
             if (count(array_intersect(FEATURES, $all)) === count(FEATURES)) fail(400, 'Vähemalt üks tööülesanne peab kasutajale jääma.');
             $users[$index]['hidden'] = $hidden;
+            save_users($dir, $users);
+            reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
+
+        case 'user_operators':
+            // 1.13.93 (kasutaja 22.12.2026): konto all töötajad, kes valivad sõnumi saatmisel oma nime.
+            require_post_header();
+            require_admin($dir);
+            $body = json_body();
+            $email = clean_key($body['email'] ?? '');
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            $index = find_user($users, $email);
+            if ($index === null) fail(404, 'Sellist kasutajat ei ole.');
+            $users[$index]['operators'] = operator_list($body['operators'] ?? []);
             save_users($dir, $users);
             reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 

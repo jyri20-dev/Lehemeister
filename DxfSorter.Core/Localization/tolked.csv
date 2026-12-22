@@ -1379,3 +1379,20 @@ Nähtud selle pingi programmides.;Seen in this press's programs.;Встреча�
 Ei ole selle pingi programmides nähtud: kontrolli pingi loendist.;Not seen in this press's programs: check the list on the press.;В программах этого пресса не встречалось: проверьте список на прессе.;
 Pingi programm;Press program;Программа пресса;
 Painde pikkust ei leitud jooniselt. Sisesta painde pikkus (mm):;Bend length was not found on the drawing. Enter the bend length (mm):;Длина гиба на чертеже не найдена. Введите длину гиба (мм):;
+Mõõdumeister;Dimension Master;Мастер размеров;
+Lisa joonisele puuduvad mõõdud: ava PDF, DXF või DWG, tõmba kast ümber vaate ja salvesta täiendatud joonis.;Add missing dimensions to a drawing: open a PDF, DXF or DWG, drag a box around a view and save the completed drawing.;Добавьте недостающие размеры: откройте PDF, DXF или DWG, обведите вид рамкой и сохраните дополненный чертёж.;
+Lisa joonisele puuduvad mõõdud: ava PDF, DXF või DWG, tõmba kast ümber vaate, kontrolli pakutud mõõdud ja salvesta.;Add missing dimensions to a drawing: open a PDF, DXF or DWG, drag a box around a view, check the suggested dimensions and save.;Добавьте недостающие размеры: откройте PDF, DXF или DWG, обведите вид рамкой, проверьте предложенные размеры и сохраните.;
+Mõõdumeistris on lisatud mõõdud salvestamata. Kas sulgen programmi ilma salvestamata?;Dimension Master has unsaved dimensions. Close the program without saving?;В Мастере размеров есть несохранённые размеры. Закрыть программу без сохранения?;
+Edasta vestlusesse;Send to chat;Отправить в чат;
+Graveeri painde jooned;Engrave bend lines;Гравировать линии гибки;
+Paku tööriistad;Suggest tools;Предложить инструмент;
+– vajuta Paku tööriistad.;– press Suggest tools.;– нажмите «Предложить инструмент».;osa
+Sobita ekraaniga;Fit to screen;Подогнать по экрану;
+Suurus:;Size:;Размер:;
+Sinu nimi:;Your name:;Ваше имя:;
+Vali all oma nimi.;Choose your name below.;Выберите своё имя внизу.;
+Kes töötab…;Who is working…;Кто работает…;
+Kes töötab;Who is working;Кто работает;algus
+Operaatorid (komaga);Operators (comma separated);Операторы (через запятую);
+EES · operaator;FRONT · operator;СПЕРЕДИ · оператор;
+TAGA · tagapiire;BACK · back gauge;СЗАДИ · задний упор;

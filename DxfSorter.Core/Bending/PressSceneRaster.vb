@@ -10,6 +10,11 @@ Namespace Bending
         ' Kokkupuutepunkt pildi koordinaatides; Nothing = kokkupõrget ei ole.
         Public Property ContactX As Double?
         Public Property ContactY As Double?
+        ' 1.13.94: pingi esikülje (operaator, −X) ja tagakülje (tagapiire, +X) märgi koht pildi koordinaatides.
+        Public Property FrontX As Double
+        Public Property FrontY As Double
+        Public Property RearX As Double
+        Public Property RearY As Double
     End Class
 
     ' 3D-stseeni joonistus sügavuspuhvriga (14.12.2026): tahud ei paista enam üksteisest läbi (maalija algoritm pani templi
@@ -128,6 +133,14 @@ Namespace Bending
             Next
 
             Dim image As New SceneImage With {.Width = width, .Height = height, .Pixels = Downsample(pixels, w, h, ss)}
+            ' 1.13.94 (kasutaja 22.12.2026: "märge, milline pingi ees ja milline taga"): eesmine märk all operaatori küljel, tagumine üleval taga;
+            ' pööravad vaatega kaasa (X: − operaatori pool, + tagapiirde pool).
+            Dim points = fit.Faces.SelectMany(Function(face) face.Points).ToArray()
+            Dim floor = points.Min(Function(p) p.Y)
+            Dim front = project(New Vec3(points.Min(Function(p) p.X), floor, centre.Z))
+            Dim rear = project(New Vec3(points.Max(Function(p) p.X), points.Max(Function(p) p.Y), centre.Z))
+            image.FrontX = front.X / ss : image.FrontY = front.Y / ss
+            image.RearX = rear.X / ss : image.RearY = rear.Y / ss
             If model.Contact.HasValue Then
                 Dim hit = project(model.Contact.Value)
                 image.ContactX = hit.X / ss

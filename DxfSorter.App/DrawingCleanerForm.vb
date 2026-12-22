@@ -18,6 +18,8 @@ Public Class DrawingCleanerForm
     Private ReadOnly analyzeButton As New Button With {.Text = "Analüüsi valikuid", .AutoSize = True, .Enabled = False}
     Private ReadOnly exportButton As New Button With {.Text = "Salvesta puhtad DXF-id", .AutoSize = True, .Enabled = False, .Tag = "primary"}
     Private ReadOnly dimensionButton As New Button With {.Text = "Lisa mõõdud…", .AutoSize = True}
+    ''' <summary>Ava joonis tööülesandes Mõõdumeister (tee võib puududa).</summary>
+    Friend Event DimensionsRequested(path As String)
     Private ReadOnly previewButton As New Button With {.Text = "Vaata ja mõõda…", .AutoSize = True, .Enabled = False}
     ' 1.13.12: kõik analüüsitud joonised üheks PDF-iks või printerisse (iga joonis omal lehel).
     Private ReadOnly outputButton As New Button With {.Text = "PDF / print ▾", .AutoSize = True, .Enabled = False}
@@ -224,9 +226,7 @@ Public Class DrawingCleanerForm
         ' 1.13.80 (kasutaja 22.12.2026): puuduvad mõõdud joonisele; valitud rea joonis või aknas avatud PDF/DXF/DWG.
         AddHandler dimensionButton.Click, Sub()
                                               Dim plan = TryCast(grid.CurrentRow?.Tag, DxfSorter.CleaningPlan)
-                                              Using window As New DimensionForm(plan?.SourcePath)
-                                                  window.ShowDialog(Me)
-                                              End Using
+                                              RaiseEvent DimensionsRequested(plan?.SourcePath)
                                           End Sub
         AddHandler previewButton.Click, Sub()
                                             Try

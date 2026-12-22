@@ -5,9 +5,8 @@ Imports DxfSorter.Bending
 Imports DxfSorter.StepImport
 
 Partial Friend Class BendCheckForm
-    Private ReadOnly checkButton As New Button With {.Text = "Kontrolli", .AutoSize = True}
-    Private ReadOnly markingsBox As New CheckBox With {.Text = "Graveerimisjooned DXF-is", .Checked = False, .AutoSize = True}
-    Private ReadOnly alternativeButton As New Button With {.Text = "Rakenda soovitatud paar", .AutoSize = True, .Visible = False}
+    Private ReadOnly markingsBox As New CheckBox With {.Text = "Graveeri painde jooned", .Checked = False, .AutoSize = True}
+    Private ReadOnly alternativeButton As New Button With {.Text = "Paku tööriistad", .AutoSize = True, .Visible = False, .Tag = "primary"}
     Private availableAlternative As BendSetup
     Private lastStatus As BendCheckStatus
     ' Painutus blokeeritud: sobiv paar otsitakse ise (kasutaja 15.12.2026: "kirjutada miks painutada ei saa ja soovitada millega saaks"),
@@ -76,7 +75,7 @@ Partial Friend Class BendCheckForm
                 availableAlternative = candidate
                 Dim alternative = BendStatus.WithAlternative(candidate.Die.Name, candidate.Punch.Name, suitability.Value)
                 ' Põhjus jääb näha: praeguste tööriistadega ei saa, ja millega saab.
-                If blocked.Detail <> "" Then alternative.Detail = "Praeguste tööriistadega ei saa: " & blocked.Detail & Environment.NewLine & "Sobib " & alternative.Detail.TrimStart("("c).Replace(")", "") & " – vajuta Rakenda soovitatud paar."
+                If blocked.Detail <> "" Then alternative.Detail = "Praeguste tööriistadega ei saa: " & blocked.Detail & Environment.NewLine & "Sobib " & alternative.Detail.TrimStart("("c).Replace(")", "") & " – vajuta Paku tööriistad."
                 ShowStatus(alternative)
                 Return
             Next

@@ -7,7 +7,7 @@ Imports DxfSorter.StepImport
 ' Xpert 320: lahtilaotus pindadeks (BpxExport.Write). Xpert 150: profiili lõik (BpxExport.WriteProfile), pink arvutab laotuse oma tabelist.
 ' Materjal, tööriistad ja pink lähevad faili pingi nimedega (BpxExport.SettingsFor), et pink neid käsitsi ei küsiks.
 Partial Friend Class BendCheckForm
-    Private ReadOnly pressButton As New Button With {.Text = "Salvesta pingi fail…", .AutoSize = True, .Enabled = False}
+    Private ReadOnly pressButton As New Button With {.Text = "BPX", .AutoSize = True, .Enabled = False, .Tag = "primary", .AccessibleName = "Salvesta pingi programm (BPX)"}
 
     Private Sub UpdatePressExport()
         pressButton.Enabled = exportButton.Enabled AndAlso lastStatus IsNot Nothing AndAlso
@@ -93,7 +93,9 @@ Partial Friend Class BendCheckForm
             If profileNote <> "" Then settings.Notes.Add(profileNote)
             ' 1.13.32: Xpert 150 arvutab laotuse oma tabelist; kui lõige on tehtud muu mahaarvamisega, öeldakse vahe millimeetrites.
             ' Ainult mõõtudest või profiiliks tuvastatud STEP-ist tehtud profiilil, kus tabeliväärtus on arvutuses olemas.
-            If small AndAlso current IsNot Nothing AndAlso (Not fromStep OrElse stepIsProfile) Then settings.Notes.AddRange(BpxExport.ProfileDeductionNotes(current))
+            Dim deductionNotes As New List(Of String)
+            If small AndAlso current IsNot Nothing AndAlso (Not fromStep OrElse stepIsProfile) Then deductionNotes = BpxExport.ProfileDeductionNotes(current)
+            settings.Notes.AddRange(deductionNotes)
             ' Kontroll enne kausta valikut: vigane lahtilaotus ei jäta poolikut paari.
             If Not small Then BpxExport.Split(pattern, bends)
             Dim baseName = If(String.IsNullOrWhiteSpace(nameBox.Text), If(stepName = "", "painutus", stepName), nameBox.Text)
@@ -125,19 +127,12 @@ Partial Friend Class BendCheckForm
                     "Programm=" & program, "Pink=" & settings.Machine, "Materjal=" & settings.Material & " (" & currentSetup.Material.Name & ")", "Paksus=" & Fmt(settings.Thickness),
                     "Tööriistad=" & settings.UpperTool & " / " & settings.LowerTool, summary, "Hoiatused=" & String.Join(" | ", settings.Notes)}))
                 ShowSavedDxf(program)
-                Dim notes = If(settings.Notes.Count = 0, "", Environment.NewLine & Environment.NewLine & String.Join(Environment.NewLine, settings.Notes))
-                ' 1.13.76: hoiatusteta tulemus teatena; hoiatustega jääb aken, et neid ei jäetaks lugemata.
-                If settings.Notes.Count = 0 Then
-                    UiToast.NotifyFolder(Me, "Salvestatud: " & Path.GetFileName(program) & Environment.NewLine &
-                        machine & ": " & settings.Material & ", " & settings.UpperTool.Trim() & " / " & settings.LowerTool.Trim() & "." & Environment.NewLine &
-                        "Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed, vaata simulatsioon läbi. Esimene detail proovimaterjalist ja mõõda üle.",
-                        Path.GetDirectoryName(program))
-                Else
-                UiMessage.Show(Me, "Salvestatud:" & Environment.NewLine & Path.GetFileName(program) & Environment.NewLine & Environment.NewLine &
-                    machine & ": " & settings.Material & ", " & settings.UpperTool.Trim() & " / " & settings.LowerTool.Trim() & "." & Environment.NewLine &
-                    "Pingis lase arvutada järjestus, tööriistade paigutus ja tagatoed, vaata simulatsioon läbi. Esimene detail proovimaterjalist ja mõõda üle." & notes,
-                    "Pingi fail", MessageBoxButtons.OK, If(settings.Notes.Count = 0, MessageBoxIcon.Information, MessageBoxIcon.Warning))
-                End If
+                ' 1.13.92 (kasutaja 22.12.2026: "seda infot ei ole mul vaja, selle kontrolli teeb operaator"): pingi juhiseid ja
+                ' tööriista asenduse hoiatusi enam ei näidata (need on logis). Ainult lõike-DXF-i puudutav mahaarvamise vahe jääb teatesse.
+                Dim saved = "Salvestatud: " & Path.GetFileName(program) & Environment.NewLine &
+                    machine & ": " & settings.Material & ", " & settings.UpperTool.Trim() & " / " & settings.LowerTool.Trim() & "."
+                If deductionNotes.Count > 0 Then saved &= Environment.NewLine & String.Join(Environment.NewLine, deductionNotes)
+                UiToast.NotifyFolder(Me, saved, Path.GetDirectoryName(program), If(deductionNotes.Count > 0, ToastKind.Warning, ToastKind.Success))
             End Using
         Catch ex As Exception
             Diagnostics.ShowError(Me, "Pingi fail", ex, lastFolder)

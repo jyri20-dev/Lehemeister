@@ -60,8 +60,36 @@ Partial Friend Class BendCheckForm
                 If limit > mainSplit.Panel1MinSize Then mainSplit.SplitterDistance = Math.Max(mainSplit.Panel1MinSize, Math.Min(wanted, limit))
             End If
             FitLeftColumn()
+            StartZoom()
         Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException
             Diagnostics.EventInfo("Painutus", "Vasaku veeru laiust ei saanud seada: " & ex.Message)
+        End Try
+    End Sub
+
+    ' 1.13.92: pärast suuruse muutmist vasaku veeru laius ja piirid samas suhtes (salvestatud laius on 100% kohta).
+    Private refittingLeft As Boolean
+
+    Private Sub RefitLeftColumn()
+        If Not leftCaptured OrElse mainSplit.Width <= 0 Then Return
+        refittingLeft = True
+        Try
+            mainSplit.Panel1MinSize = 25
+            mainSplit.Panel2MinSize = 25
+            Dim minimum = Zoomed(LogicalToDeviceUnits(330))
+            Dim otherMinimum = LogicalToDeviceUnits(420)
+            Dim limit = mainSplit.Width - otherMinimum - mainSplit.SplitterWidth
+            If limit <= minimum Then Return
+            leftDefault = Math.Min(Zoomed(LogicalToDeviceUnits(462)), limit)
+            Dim saved = LoadLeftWidth()
+            Dim wanted = If(saved > 0, Zoomed(LogicalToDeviceUnits(saved)), leftDefault)
+            mainSplit.SplitterDistance = Math.Max(minimum, Math.Min(wanted, limit))
+            mainSplit.Panel1MinSize = minimum
+            mainSplit.Panel2MinSize = otherMinimum
+            FitLeftColumn()
+        Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException
+            Diagnostics.EventInfo("Painutus", "Vasaku veeru laiust ei saanud seada: " & ex.Message)
+        Finally
+            refittingLeft = False
         End Try
     End Sub
 
@@ -129,7 +157,8 @@ Partial Friend Class BendCheckForm
             leftContent = content
             Dim inputMin = LogicalToDeviceUnits(170)
             For Each item In leftRows
-                Dim captionRoom = item.CaptionWidth + item.Caption.Margin.Horizontal
+                Dim captionWidth = Zoomed(item.CaptionWidth)
+                Dim captionRoom = captionWidth + item.Caption.Margin.Horizontal
                 Dim besideWidth = content - captionRoom - item.Input.Margin.Horizontal - item.Row.Padding.Horizontal
                 Dim stacked = besideWidth < inputMin
                 item.Row.WrapContents = stacked
@@ -141,8 +170,8 @@ Partial Friend Class BendCheckForm
                     item.Caption.MaximumSize = New Size(content - item.Caption.Margin.Horizontal, 0)
                     If IsWideInput(item.Input) Then item.Input.Width = content - item.Input.Margin.Horizontal
                 Else
-                    item.Caption.MinimumSize = New Size(item.CaptionWidth, 0)
-                    item.Caption.MaximumSize = New Size(item.CaptionWidth, 0)
+                    item.Caption.MinimumSize = New Size(captionWidth, 0)
+                    item.Caption.MaximumSize = New Size(captionWidth, 0)
                     If IsWideInput(item.Input) Then item.Input.Width = besideWidth
                 End If
             Next
@@ -175,9 +204,9 @@ Partial Friend Class BendCheckForm
     End Function
 
     Private Sub SaveLeftWidth()
-        If Not leftCaptured Then Return
+        If Not leftCaptured OrElse refittingLeft Then Return
         Try
-            Dim logical = CInt(Math.Round(mainSplit.SplitterDistance * 96.0 / DeviceDpi))
+            Dim logical = CInt(Math.Round(mainSplit.SplitterDistance * 96.0 / DeviceDpi / uiZoom))
             File.WriteAllText(LeftWidthFile, logical.ToString(CultureInfo.InvariantCulture))
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
         End Try

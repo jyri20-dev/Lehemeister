@@ -40,7 +40,7 @@ Partial Friend Class BendCheckForm
     Private ReadOnly detailLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(380, 0)}
     Private ReadOnly warningLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(380, 0), .ForeColor = Color.DarkOrange}
     Private ReadOnly sourceLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(380, 0), .Tag = "muted"}
-    Private ReadOnly exportButton As New Button With {.Text = "Salvesta DXF…", .AutoSize = True, .Tag = "primary", .Enabled = False}
+    Private ReadOnly exportButton As New Button With {.Text = "DXF", .AutoSize = True, .Tag = "primary", .Enabled = False, .AccessibleName = "Salvesta lõike-DXF"}
     Private ReadOnly verifyButton As New Button With {.Text = "Lisa kinnitatud tulemus…", .AutoSize = True, .Enabled = False}
     Private ReadOnly folderButton As New Button With {.Text = "Ava andmekaust", .AutoSize = True}
     ' Painde kontroll käib põhiakna sees: eraldi akent ei avata ja "← Tagasi" viib Lehemeistri töölaua vaatesse.
@@ -201,7 +201,7 @@ Partial Friend Class BendCheckForm
             inputRow.Controls.Add(inputButton)
         Next
         Dim arrangeInputs = Sub()
-                                Dim dpiScale = DeviceDpi / 96.0
+                                Dim dpiScale = DeviceDpi / 96.0 * uiZoom
                                 Dim widths = inputButtons.Select(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Width + CInt(36 * dpiScale)).ToArray()
                                 Dim tallest = Math.Max(inputButtons.Max(Function(b) TextRenderer.MeasureText(b.Text, b.Font).Height) + CInt(18 * dpiScale), CInt(38 * dpiScale))
                                 Dim room = If(leftContent > 0, leftContent, CInt(406 * dpiScale))
@@ -296,9 +296,9 @@ Partial Friend Class BendCheckForm
         bendSetupRows.Add(widthRow)
         setupCard.Controls.Add(widthRow)
         ' 1.13.33 (kasutaja 21.12.2026): «Vali tööriistad…» on siin pingi ja tööriistade all; eraldi «Soovita tööriistad…» nuppu enam ei ole.
-        ' 1.13.85 (kasutaja 22.12.2026, kollane kast): Kontrolli on siin tööriistade valiku kõrval, mitte enam tulemuse juures.
+        ' 1.13.92 (kasutaja 22.12.2026): «Kontrolli» asemel «Paku tööriistad»: ilmub siis, kui praegustega ei saa, aga teistega saab.
         Dim setupButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False, .Margin = Padding.Empty}
-        setupButtons.Controls.AddRange(New Control() {chooseToolsButton, checkButton})
+        setupButtons.Controls.AddRange(New Control() {chooseToolsButton, alternativeButton})
         setupCard.Controls.Add(setupButtons)
 
         Dim bendCard = Card("Painded")
@@ -447,17 +447,20 @@ Partial Friend Class BendCheckForm
         resultBar.Controls.Add(resultText, 0, 0)
         Dim resultActions As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
             .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
-        Dim mainActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
+        ' 1.13.92 (kasutaja 22.12.2026, punane kast): üleval „Salvesta“, all DXF ja BPX, nende all „Edasta vestlusesse“ ja
+        ' graveerimise linnuke; muid nuppe siin ei ole (salvestuskaust on menüüs Toimingud).
+        Dim saveCaption As New Label With {.Text = "Salvesta", .AutoSize = True, .Anchor = AnchorStyles.Left,
+            .Font = New Font("Segoe UI", 11.5F, FontStyle.Bold), .Margin = New Padding(3, 0, 8, 2)}
+        Dim mainActions As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False, .Margin = Padding.Empty}
+        For Each saveButton In {exportButton, pressButton}
+            saveButton.MinimumSize = New Size(LogicalToDeviceUnits(120), LogicalToDeviceUnits(38))
+        Next
         mainActions.Controls.AddRange({exportButton, pressButton})
-        Dim toolActions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right, .Margin = Padding.Empty}
-        ' 1.13.85: 1.13.82 siia lisatud teine "Vali tööriistad…" on kasutaja soovil ära; valik on vasakul ja menüüs Toimingud.
-        toolActions.Controls.AddRange(New Control() {alternativeButton, openFolderButton, shareButton})
+        shareButton.MinimumSize = New Size(LogicalToDeviceUnits(246), LogicalToDeviceUnits(36))
+        shareButton.Anchor = AnchorStyles.Left
+        markingsBox.Anchor = AnchorStyles.Left
         SetUpSharing()
-        resultActions.Controls.Add(mainActions)
-        resultActions.Controls.Add(toolActions)
-        markingsBox.Anchor = AnchorStyles.Right
-        resultActions.Controls.Add(markingsBox)
-        AddHandler checkButton.Click, Sub() CheckProduction()
+        resultActions.Controls.AddRange(New Control() {saveCaption, mainActions, shareButton, markingsBox})
         AddHandler alternativeButton.Click, Sub() ApplyAlternative()
         AddHandler chooseToolsButton.Click, Sub() ChooseProductionTools()
         AddHandler markingsBox.CheckedChanged, Sub() flatCanvas.ShowMarkings(markingsBox.Checked)
@@ -470,13 +473,13 @@ Partial Friend Class BendCheckForm
         rightPanel.Controls.Add(actionsRow, 0, 4)
         Dim fitActionRows = Sub()
                                 Dim room = Math.Max(120, actionsRow.ClientSize.Width - actionsRow.Padding.Horizontal - 2)
-                                For Each group As Control In {resultActions, mainActions, toolActions}
+                                For Each group As Control In {resultActions, mainActions}
                                     group.MaximumSize = If(actionsRow.Visible, New Size(room, 0), Size.Empty)
                                 Next
                             End Sub
         AddHandler actionsRow.SizeChanged, Sub() fitActionRows()
         AddHandler resultBar.Resize, Sub()
-            Dim stacked = resultBar.ClientSize.Width < 790 * DeviceDpi / 96.0
+            Dim stacked = resultBar.ClientSize.Width < 790 * DeviceDpi / 96.0 * uiZoom
             If (resultActions.Parent Is actionsRow) <> stacked Then
                 resultBar.SuspendLayout()
                 actionsRow.SuspendLayout()
@@ -494,7 +497,6 @@ Partial Friend Class BendCheckForm
                     resultBar.Controls.Add(resultActions, 1, 0)
                 End If
                 mainActions.WrapContents = stacked
-                toolActions.WrapContents = stacked
                 actionsRow.Visible = stacked
                 resultBar.SetColumnSpan(resultText, If(stacked, 2, 1))
                 fitActionRows()
@@ -562,7 +564,7 @@ Partial Friend Class BendCheckForm
         taskMenuItems = New ToolStripItem() {settingsMenu, helpMenu, compactActions}
         Dim compactToolItem = compactActions.DropDownItems.Add("Vali tööriistad…", Nothing, Sub() ChooseProductionTools())
         AddHandler chooseToolsButton.EnabledChanged, Sub() compactToolItem.Enabled = chooseToolsButton.Enabled
-        Dim compactMarking As New ToolStripMenuItem("Graveerimisjooned DXF-is") With {.CheckOnClick = True, .Checked = markingsBox.Checked}
+        Dim compactMarking As New ToolStripMenuItem("Graveeri painde jooned") With {.CheckOnClick = True, .Checked = markingsBox.Checked}
         compactActions.DropDownItems.Add(compactMarking)
         AddHandler compactMarking.CheckedChanged, Sub() markingsBox.Checked = compactMarking.Checked
         AddHandler markingsBox.CheckedChanged, Sub() compactMarking.Checked = markingsBox.Checked
@@ -580,6 +582,7 @@ Partial Friend Class BendCheckForm
         Controls.Add(helpStrip)
         MainMenuStrip = helpStrip
         AppTheme.Apply(Me)
+        SetUpZoom()
         FileDrop.Enable(Me, DrawingExtensions, AddressOf OpenDrawingFiles, feedback:=AddressOf dropArea.Dragging)
         machineLabel.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
         simLabel.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
@@ -824,7 +827,6 @@ Partial Friend Class BendCheckForm
         viewFlatButton.Enabled = Not isTray OrElse HasTraySource
         sideBySideBox.Enabled = viewFlatButton.Enabled
         chooseToolsButton.Enabled = Not isPdfLayout
-        checkButton.Enabled = Not isPdfLayout
         view3dButton.Enabled = Not isPdfLayout
         viewSideButton.Enabled = Not isPdfLayout
         viewSimButton.Enabled = Not isPdfLayout
@@ -870,7 +872,7 @@ Partial Friend Class BendCheckForm
             available = Math.Min(available, ClientSize.Width - workspace.Padding.Horizontal - CInt(workspace.ColumnStyles(0).Width) - 16)
         End If
         ' Piirid on 96 DPI pikslites; nupud ja kiri kasvavad Windowsi skaleeringuga, seega ka piirid.
-        Dim dpiScale = DeviceDpi / 96.0
+        Dim dpiScale = DeviceDpi / 96.0 * uiZoom
         Dim compact = available < 700 * dpiScale
         Dim roomForBoth = available >= 760 * dpiScale
         viewPicker.Visible = compact AndAlso currentView <> "sketch" AndAlso inputMode <> "pdf-layout"
@@ -882,7 +884,7 @@ Partial Friend Class BendCheckForm
             tool.Visible = Not compact AndAlso currentView = "3d"
         Next
         canvas3D.ToolsAllowed = currentView = "3d"
-        For Each action In New Control() {markingsBox, summaryTools}
+        For Each action In New Control() {summaryTools}
             action.Visible = Not compact
         Next
         sideBySideBox.Visible = currentView = "3d" AndAlso viewFlatButton.Enabled AndAlso roomForBoth
@@ -966,7 +968,8 @@ Partial Friend Class BendCheckForm
         summaryReason.ForeColor = If(warningReason, AppTheme.ErrorText, If(status.State = BendCheckState.Incomplete, AppTheme.WarningText, AppTheme.MutedText))
         verdictAccent = summaryVerdict.ForeColor
         resultCard?.Invalidate()
-        summaryReason.Font = New Font(summaryReason.Font.FontFamily, If(warningReason, 10.5F, 9.5F), If(warningReason, FontStyle.Bold, FontStyle.Regular))
+        reasonWarning = warningReason
+        ApplyReasonFont()
         UpdatePressExport()
     End Sub
 

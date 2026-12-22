@@ -11,6 +11,7 @@ Imports System.Windows.Forms
 Partial Public Class MainForm
     Private ReadOnly mailButton As New Button With {.Text = "✉ Postkast", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
         .AccessibleName = "Lehemeistri postkast"}
+    Private ReadOnly drawingsButton As New Button With {.Text = "Joonised", .AutoSize = True, .Tag = "workspace-tab", .Visible = False}
     Private ReadOnly mailRefreshButton As New Button With {.Text = "⟳ Uuenda", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
         .Margin = New Padding(0, 0, 10, 0), .AccessibleName = "Kontrolli postkasti kohe"}
     Private shareUnread As Integer
@@ -31,12 +32,14 @@ Partial Public Class MainForm
 
     Private Sub StartSharePolling()
         mailButton.Visible = NasAccount.Required
+        drawingsButton.Visible = NasAccount.Required
         mailRefreshButton.Visible = NasAccount.Required
         If sharePoll IsNot Nothing Then
             Dim check = CheckSharesAsync()
             Return
         End If
         AddHandler mailButton.Click, Async Sub() Await ShowShareInboxAsync(False)
+        AddHandler drawingsButton.Click, Async Sub() Await ShowShareInboxAsync(False, drawings:=True)
         AddHandler mailRefreshButton.Click, Async Sub()
                                                 mailRefreshButton.Enabled = False
                                                 Try
@@ -191,6 +194,7 @@ Partial Public Class MainForm
 
     Private Sub ShowShareState()
         mailButton.Visible = NasAccount.Required
+        drawingsButton.Visible = NasAccount.Required
         mailRefreshButton.Visible = NasAccount.Required
         If trayIcon IsNot Nothing Then trayIcon.Text = If(shareUnread > 0, "Lehemeister – " & shareUnread.ToString() & " uut sõnumit", "Lehemeister")
         If shareProblem <> "" Then
@@ -269,10 +273,10 @@ Partial Public Class MainForm
     End Sub
 
     ''' <summary>Postkast (suggestions = False) või administraatori parandusettepanekud.</summary>
-    Private Async Function ShowShareInboxAsync(suggestions As Boolean) As Task
+    Private Async Function ShowShareInboxAsync(suggestions As Boolean, Optional drawings As Boolean = False) As Task
         sharePopup?.Close()
         Dim chosen As NasShare.ShareMessage
-        Using window As New ShareInboxForm(suggestions)
+        Using window As New ShareInboxForm(suggestions, drawings)
             window.ShowDialog(Me)
             chosen = window.OpenRequest
         End Using

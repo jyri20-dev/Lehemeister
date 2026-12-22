@@ -22,6 +22,7 @@ Friend Module FileDrop
             Function(items) items.Where(Function(item) (folders AndAlso Directory.Exists(item)) OrElse
                                             (File.Exists(item) AndAlso allowed.Contains(Path.GetExtension(item)))).ToArray()
         roots.Add(root)
+        AddHandler root.Disposed, Sub() roots.Remove(root)
         Attach(root, root, accept, handler, feedback)
     End Sub
 

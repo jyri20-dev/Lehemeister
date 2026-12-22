@@ -1492,6 +1492,15 @@ Partial Friend Class BendCheckForm
     End Function
 
     Protected Overrides Function ProcessDialogKey(keyData As Keys) As Boolean
+        Dim active = ActiveEditorControl()
+        If keyData = Keys.Tab AndAlso active Is sketchButton AndAlso clearDetailButton.CanSelect Then
+            clearDetailButton.Select()
+            Return True
+        End If
+        If keyData = (Keys.Shift Or Keys.Tab) AndAlso active Is clearDetailButton AndAlso sketchButton.CanSelect Then
+            sketchButton.Select()
+            Return True
+        End If
         If keyData = Keys.Escape AndAlso inputMode = "sketch" Then
             sketchCanvas.CancelPendingSegment()
             Return True
@@ -2235,10 +2244,22 @@ Partial Friend Class BendCheckForm
         Return If(problems.Count = 0, Nothing, String.Join(" ", problems))
     End Function
 
+    Private Function ActiveEditorControl() As Control
+        Dim selected = ActiveControl
+        While TypeOf selected Is ContainerControl
+            selected = DirectCast(selected, ContainerControl).ActiveControl
+        End While
+        Return selected
+    End Function
+
+    Friend Function CheckEmbeddedEscape() As Boolean
+        Return ProcessDialogKey(Keys.Escape)
+    End Function
+
     Private Sub CheckKeyboardNavigation(problems As List(Of String))
-        ActiveControl = sketchButton
-        If Not ProcessDialogKey(Keys.Tab) OrElse ActiveControl IsNot clearDetailButton Then problems.Add("Tab ei liigu joonistamiselt puhastamisele.")
-        If Not ProcessDialogKey(Keys.Shift Or Keys.Tab) OrElse ActiveControl IsNot sketchButton Then problems.Add("Shift+Tab ei liigu tagasi joonistamisele.")
+        sketchButton.Select()
+        If Not ProcessDialogKey(Keys.Tab) OrElse ActiveEditorControl() IsNot clearDetailButton Then problems.Add("Tab ei liigu joonistamiselt puhastamisele.")
+        If Not ProcessDialogKey(Keys.Shift Or Keys.Tab) OrElse ActiveEditorControl() IsNot sketchButton Then problems.Add("Shift+Tab ei liigu tagasi joonistamisele.")
     End Sub
 
     Private Sub CheckSidebarLayout(problems As List(Of String))

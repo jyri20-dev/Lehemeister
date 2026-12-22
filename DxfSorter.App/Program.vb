@@ -128,6 +128,8 @@ Module Program
                                                          Await toolWindow.RunBatchSmokeTestAsync(args(1), args(2))
                                                      Else
                                                          Await toolWindow.RunSmokeTestAsync(args(1), args(2))
+                                                         Await DrawingAttachmentForm.CheckMarkingAsync(toolWindow, args(1), args(2))
+                                                         ShareSendForm.CheckComposer(toolWindow, args(1), args(2))
                                                      End If
                                                      File.WriteAllText(Path.Combine(args(2), "clean-ui-smoke-pass.txt"), "PASS: Windowsi aken, analüüs ja eksport.")
                                                      Environment.ExitCode = 0
@@ -183,7 +185,7 @@ Module Program
                         mainWindow.Close()
                     End Using
                 Next
-                ' Painde kontroll põhiakna sees: eraldi akent ei teki ja "← Tagasi" annab põhiaknale teada.
+                ' Painde kontroll põhiakna sees: päis on ühine ja Esc annab põhiaknale teada.
                 Using host As New Form With {.Size = New Size(1200, 820), .StartPosition = FormStartPosition.CenterScreen, .Text = "Põhiaken"}
                     Dim inside As New BendCheckForm()
                     Dim backCount = 0
@@ -193,18 +195,16 @@ Module Program
                     inside.Show()
                     host.Show()
                     Application.DoEvents()
-                    Dim backButton = TryCast(inside.MainMenuStrip.Items(0), ToolStripButton)
                     If inside.TopLevel OrElse Not inside.Visible Then failures.Add("Põhiakna sees: painde kontroll ei ole põhiakna sisse pandud")
-                    If backButton Is Nothing OrElse Not backButton.Available Then failures.Add("Põhiakna sees: nuppu '← Tagasi' ei ole")
-                    If backButton IsNot Nothing Then backButton.PerformClick()
+                    If inside.MainMenuStrip.Visible Then failures.Add("Põhiakna sees: Painutuse menüüriba on kahekordselt nähtav")
+                    If Not inside.CheckEmbeddedEscape() OrElse backCount <> 1 Then failures.Add("Põhiakna sees: Esc ei andnud põhiaknale teada")
                     Application.DoEvents()
-                    If backCount <> 1 Then failures.Add("Põhiakna sees: '← Tagasi' ei andnud põhiaknale teada")
                     If inside.Controls.OfType(Of StatusStrip)().Any(Function(strip) strip.Visible) Then failures.Add("Põhiakna sees: painde kontrollil on oma olekuriba (kahekordne)")
                     host.Close()
                 End Using
                 If failures.Count > 0 Then Throw New InvalidOperationException(String.Join(Environment.NewLine, failures))
                 File.WriteAllText(Path.Combine(args(1), "bend-ui-smoke-pass.txt"), "PASS: Painde kontrolli aken tekstisuurusega 100/125/150/200 %: sisend, piirangud, STEP/DXF-import, painde valik laotuselt, Tab, Shift+Tab, Esc, abitekstid ja kitsas aken." &
-                    Environment.NewLine & "PASS: Painde kontroll avaneb põhiakna sees ja '← Tagasi' viib tagasi." &
+                    Environment.NewLine & "PASS: Painde kontroll avaneb põhiakna sees ja Esc viib tagasi." &
                     If(args.Length = 5, Environment.NewLine & "PASS: PDF-i külgvaade, laotuse kontuur ja paindejooned Painutuse aknas.", ""))
                 Environment.ExitCode = 0
                 Return
@@ -390,6 +390,7 @@ Public Class MainForm
         ' NAS-i kasutaja (nimi, vahetamine, keel, administraatoril kasutajate nähtavus) Help-nupu kõrval.
         Dim rightButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
             .Margin = Padding.Empty, .Anchor = AnchorStyles.Right}
+        rightButtons.Controls.Add(drawingsButton)
         rightButtons.Controls.Add(mailButton)
         rightButtons.Controls.Add(accountButton)
         rightButtons.Controls.Add(helpButton)

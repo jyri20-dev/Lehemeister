@@ -154,7 +154,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cleaner-preview
-          path: ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
+          path: |
+            ${{ runner.temp }}/clean-ui-output/puhastaja-eelvaade.png
+            ${{ runner.temp }}/clean-ui-output/joonise-margistus.png
+            ${{ runner.temp }}/clean-ui-output/joonise-kusimus.png
       - name: Upload workspace previews from Windows
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

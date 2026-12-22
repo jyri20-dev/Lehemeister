@@ -453,15 +453,50 @@ function active_devices(string $dir, string $email): array
         $device = (string)($session['device'] ?? '');
         if ($device === '' || ($session['email'] ?? '') !== $email || ($session['expires'] ?? 0) <= time() || !empty($session['revoked'])) continue;
         $last = (int)($session['last'] ?? 0);
-        if (!isset($devices[$device]) || $last > $devices[$device]['last']) {
-            $devices[$device] = ['id' => $device, 'name' => (string)($session['device_name'] ?? 'Seade'), 'last' => $last,
-                'windows' => !empty($session['windows']), 'local_verified' => max((int)($devices[$device]['local_verified'] ?? 0), (int)($session['local_verified'] ?? 0))];
-        } else {
-            $devices[$device]['local_verified'] = max($devices[$device]['local_verified'], (int)($session['local_verified'] ?? 0));
-        }
+        $windows = !empty($session['windows']);
+        $seen = $devices[$device] ?? ['id' => $device, 'name' => '', 'last' => 0, 'windows' => false, 'local_verified' => 0, 'clients' => [], 'ips' => []];
+        // Ühel seadmekohal võib olla sama arvuti Windowsi programm ja brauser (1.13.89): nimi tuleb Windowsi programmilt.
+        if ($seen['name'] === '' || ($windows && !$seen['windows']) || ($windows === $seen['windows'] && $last > $seen['last'])) $seen['name'] = (string)($session['device_name'] ?? 'Seade');
+        $seen['last'] = max($seen['last'], $last);
+        $seen['windows'] = $seen['windows'] || $windows;
+        $seen['local_verified'] = max($seen['local_verified'], (int)($session['local_verified'] ?? 0));
+        $seen['clients'][] = (string)($session['client'] ?? $device);
+        if (($session['ip'] ?? '') !== '') $seen['ips'][] = (string)$session['ip'];
+        $devices[$device] = $seen;
     }
     uasort($devices, fn($a, $b) => $b['last'] <=> $a['last']);
     return $devices;
+}
+
+/** Päringu kohtvõrgu aadress arvuti äratundmiseks; tühi, kui aadress ei näita üht arvutit (väljast, NAS ise või vaheserver). */
+function computer_address(): string
+{
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    if (!is_local_client($ip) || $ip === '::1' || strncmp($ip, '127.', 4) === 0 || $ip === (string)($_SERVER['SERVER_ADDR'] ?? '')) return '';
+    return $ip;
+}
+
+/**
+ * Kas sellel kontol on sama arvuti juba seadmekohal (1.13.89, kasutaja 22.12.2026: "kui kasutaja on samas arvutis, siis ei peaks uuesti
+ * küsima sisselogimist"). Vana Windowsi klient logis sisse ilma arvuti tunnuseta ja pärast uuendust loeti sama arvuti teiseks seadmeks.
+ * Tuntakse ära: sama klient, kehtiv seanss samas päringus, sama kohtvõrgu aadress, sama Windowsi arvuti nimi.
+ */
+function known_computer(array $devices, string $client, array $current, string $email, bool $windows, string $name): ?string
+{
+    foreach ($devices as $id => $device) if (in_array($client, $device['clients'], true)) return (string)$id;
+    $id = (string)($current['device'] ?? '');
+    if ($id !== '' && ($current['email'] ?? '') === $email && ($current['expires'] ?? 0) > time() && empty($current['revoked']) && isset($devices[$id])) return $id;
+    $ip = computer_address();
+    if ($ip === '') return null;
+    foreach ($devices as $id => $device) {
+        // Aadress võib kohtvõrgus teisele arvutile minna: teise nimega Windowsi arvuti ei ole sama arvuti.
+        if ($windows && $device['windows'] && $name !== '' && fold($device['name']) !== fold($name)) continue;
+        if (in_array($ip, $device['ips'], true)) return (string)$id;
+    }
+    if ($windows && $name !== '') {
+        foreach ($devices as $id => $device) if ($device['windows'] && fold($device['name']) === fold($name)) return (string)$id;
+    }
+    return null;
 }
 
 /** Kutsuv konto toiming hoiab auth_lock'i; seansilukk katab broneerimise, uuendamise ja vabastamise. */
@@ -476,14 +511,17 @@ function start_session(string $dir, array $user, array $body = [], bool $replace
     if (!preg_match('/^[a-f0-9]{64}$/D', $browserId)) $browserId = '';
     if ($provided === '' && $browserId === '' && ($current['email'] ?? '') === $email && !empty($current['device'])) {
         $device = $current['device']; // vanem Windowsi klient taaskasutab seansi tunnust
+        $client = (string)($current['client'] ?? $device);
     } else {
         if ($provided === '' && $browserId === '') $browserId = bin2hex(random_bytes(32));
-        $device = hash('sha256', $provided !== '' ? $provided : $browserId);
+        $device = $client = hash('sha256', $provided !== '' ? $provided : $browserId);
     }
+    $label = clean_name($body['device_name'] ?? '');
     $limit = seat_limit($user);
     $devices = active_devices($dir, $email);
+    if (!isset($devices[$device])) $device = known_computer($devices, $client, $current, $email, $provided !== '', $label) ?? $device;
     if (!$replace && $limit > 0 && !isset($devices[$device]) && count($devices) >= $limit) {
-        fail(409, 'Kõik seadmekohad on kasutusel (' . count($devices) . '/' . $limit . '). Logi teises seadmes välja või palu administraatoril koht vabastada või juurde lisada.');
+        fail(409, 'Kõik seadmekohad on kasutusel (' . count($devices) . '/' . $limit . '): ' . implode(', ', array_column($devices, 'name')) . '. Logi seal välja või palu administraatoril koht vabastada või juurde lisada.');
     }
     $windows = $provided !== '';
     $local = is_local_client($_SERVER['REMOTE_ADDR'] ?? '');
@@ -500,20 +538,23 @@ function start_session(string $dir, array $user, array $body = [], bool $replace
         setcookie(DEVICE_COOKIE, $browserId, ['expires' => time() + 365 * 86400, 'path' => cookie_path(),
             'secure' => is_https(), 'httponly' => true, 'samesite' => 'Strict']);
     }
-    $label = clean_name($body['device_name'] ?? '');
-    write_json(session_file($dir, $token), ['email' => $email, 'device' => $device,
+    // Sama kliendi eelmine seanss asendub uuega.
+    $previous = (string)($_COOKIE[SESSION_COOKIE] ?? '');
+    if (($current['email'] ?? '') === $email && empty($current['revoked']) && preg_match('/^[a-f0-9]{64}$/D', $previous)) @unlink(session_file($dir, $previous));
+    write_json(session_file($dir, $token), ['email' => $email, 'device' => $device, 'client' => $client, 'ip' => computer_address(),
         'device_name' => $label !== '' ? $label : 'Brauser või varasem Windowsi klient', 'created' => time(), 'last' => time(), 'expires' => $expires,
         'windows' => $windows, 'local_verified' => $verified]);
     set_session_cookie($token, $expires);
     fclose($lock);
 }
 
-function revoke_sessions(string $dir, string $email, ?string $device = null, ?string $except = null): void
+function revoke_sessions(string $dir, string $email, ?string $device = null, ?string $except = null, ?string $client = null): void
 {
     foreach (glob($dir . '/sessions/*.json') ?: [] as $file) {
         if ($except !== null && basename($file) === hash('sha256', $except) . '.json') continue;
         $session = read_json($file, []);
         if (($session['email'] ?? '') !== $email || ($device !== null && ($session['device'] ?? '') !== $device)
+            || ($client !== null && (string)($session['client'] ?? $session['device'] ?? '') !== $client)
             || ($session['expires'] ?? 0) <= time() || !empty($session['revoked'])) continue;
         $session['revoked'] = true;
         write_json($file, $session);
@@ -554,7 +595,9 @@ function current_user(string $dir): ?array
         $verified = (int)($session['local_verified'] ?? 0);
         if ($windows && !$local && $verified + LICENSE_DAYS * 86400 <= $now) return null;
         $renew = $windows && $local && $now - $verified >= 3600;
-        if ($renew || $now - (int)($session['last'] ?? 0) >= 300) {
+        $ip = computer_address();
+        if ($renew || $now - (int)($session['last'] ?? 0) >= 300 || ($ip !== '' && $ip !== ($session['ip'] ?? ''))) {
+            if ($ip !== '') $session['ip'] = $ip;
             if ($renew) $session['local_verified'] = $now;
             $session['last'] = $now;
             $session['expires'] = $now + ($windows ? LICENSE_DAYS : SESSION_DAYS) * 86400;
@@ -969,12 +1012,22 @@ function handle_auth(string $action, string $data): void
             save_users($dir, $users);
             reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 
+        case 'device_bind':
+            // 1.13.89: uuendatud Windowsi programm seob kehtiva seansi selle arvutiga; e-posti, nime ega parooli uuesti ei küsita.
+            require_post_header();
+            $body = json_body();
+            if ((string)($body['device_id'] ?? '') === '') fail(400, 'Seadme tunnus puudub.');
+            $user = require_user($dir);
+            $lock = auth_lock($dir);
+            start_session($dir, $user, $body);
+            reply(200, ['ok' => true, 'user' => public_user($user)]);
+
         case 'logout':
             require_post_header();
             $lock = session_lock($dir);
             $token = (string)($_COOKIE[SESSION_COOKIE] ?? '');
             $session = read_current_session($dir);
-            if (!empty($session['device']) && empty($session['revoked'])) revoke_sessions($dir, $session['email'], $session['device']);
+            if (!empty($session['device']) && empty($session['revoked'])) revoke_sessions($dir, $session['email'], $session['device'], null, (string)($session['client'] ?? $session['device']));
             if (preg_match('/^[a-f0-9]{64}$/D', $token)) @unlink(session_file($dir, $token));
             fclose($lock);
             set_session_cookie('', time() - 3600);
@@ -1090,7 +1143,7 @@ function handle_auth(string $action, string $data): void
             $users = [];
             $lock = session_lock($dir);
             foreach (load_users($dir) as $user) {
-                $users[] = public_user($user) + ['devices' => array_values(active_devices($dir, $user['email']))];
+                $users[] = public_user($user) + ['devices' => array_map(fn($d) => array_diff_key($d, ['clients' => 1, 'ips' => 1]), array_values(active_devices($dir, $user['email'])))];
             }
             fclose($lock);
             reply(200, ['ok' => true, 'users' => $users, 'invites' => $invites, 'groups' => known_groups()]);

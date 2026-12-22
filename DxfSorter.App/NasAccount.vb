@@ -284,6 +284,16 @@ Friend Module NasAccount
                 Catch ex As NasException When ex.Status = 401
                     ' Varasem seanss saab seadmekoha järgmisel sisselogimisel.
                 End Try
+                ' 1.13.89 (kasutaja 22.12.2026: "kui on uuendus olnud, tahab uuesti sisse logida"): NAS tunneb kasutaja seansi järgi ära,
+                ' ainult arvuti tunnus puudub (vana versiooni seanss). Seotakse küsimata, ka parooliga kontol.
+                Try
+                    Await SendAsync("device_bind", New With {.device_id = DeviceId.Value, .device_name = Environment.MachineName}, post:=True)
+                    ApplyVerifiedState(Await SendAsync("auth_state"), saved.Login)
+                    Diagnostics.EventInfo("NAS-i kasutaja", "Varasem sisselogimine seoti selle arvutiga: " & UserName)
+                    Return True
+                Catch ex As NasException
+                    Diagnostics.EventInfo("NAS-i kasutaja", "Seansi sidumine arvutiga ei õnnestunud: " & ex.Message)
+                End Try
             End If
             ' Tavakasutaja: viimati kasutatud nimega ilma aknata (parooliga konto vajab akent). Litsents aegunud (üle 30 päeva
             ' kinnituseta) → sisselogimise aken: nimi ja e-post tuleb uuesti kinnitada (kasutaja soov 16.12.2026).
@@ -294,6 +304,7 @@ Friend Module NasAccount
                     Await LoginAsync(saved.Login, "", saved.Person)
                     Return True
                 Catch ex As NasException
+                    Diagnostics.EventInfo("NAS-i kasutaja", "Salvestatud kasutajaga ei saanud sisse: " & ex.Message)
                 End Try
             End If
             Return ShowLogin(owner, saved.Login, saved.Person)

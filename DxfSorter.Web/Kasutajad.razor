@@ -312,28 +312,43 @@ else
                 </section>
             }
 
+            @* 1.13.88 (kasutaja 22.12.2026, punased kastid): rühmad on kõrvuti kastidena, inimesed on peidus ja avanevad rühma nupust.
+               Avatud kontoga rühm on kogu laiuses, et konto kastid mahuksid. *@
+            <div class="group-grid">
             @foreach (var group in Groups)
             {
-                <section class="team-group" style="--team:@group.Color" @key="group.Key">
+                var shown = GroupShown(group);
+                <section class="team-group group-box @(GroupWide(group) ? "wide-box" : "")" style="--team:@group.Color" @key="group.Key">
                     <h2 class="team-heading">
                         <span class="team-dot" aria-hidden="true"></span>@group.Name <span class="team-count">@group.Users.Count</span>
-                        @if (Auth.TeamOf(group.Key) is { } info)
-                        {
-                            <small>Näeb: @FeatureNames(info.Defaults)</small>
-                            <span class="team-actions">
-                                <button class="button" @onclick="() => EditGroup(info.Key)" disabled="@busy">✎ Muuda rühma ja liikmeid</button>
-                                <button class="button" @onclick="() => AddToGroup(info.Key)" disabled="@busy">+ Uus inimene</button>
-                            </span>
-                        }
-                        else if (group.Key == "")
-                        {
-                            <small>Ava konto ja vali rühm.</small>
-                        }
                     </h2>
+                    @if (Auth.TeamOf(group.Key) is { } info)
+                    {
+                        <p class="group-sees">Näeb: @FeatureNames(info.Defaults)</p>
+                    }
+                    else
+                    {
+                        <p class="group-sees">@(group.Key == "" ? "Ava konto ja vali rühm." : group.Key == AdminGroup ? "Haldavad kasutajaid ja seadeid." : "Need kontod ei saa sisse logida.")</p>
+                    }
                     @if (group.Users.Count == 0)
                     {
                         <p class="muted team-empty">Rühmas ei ole veel kedagi.</p>
                     }
+                    else
+                    {
+                        <button type="button" class="group-toggle" aria-expanded="@(shown ? "true" : "false")" @onclick="() => ToggleGroup(group)">
+                            <span class="group-faces" aria-hidden="true">
+                                @foreach (var user in group.Users.Take(5))
+                                {
+                                    <span class="avatar" title="@user.Shown">@Initials(user.Shown)</span>
+                                }
+                                @if (group.Users.Count > 5) { <span class="more">+@(group.Users.Count - 5)</span> }
+                            </span>
+                            <span>@(shown ? "Peida inimesed" : "Näita inimesi")</span><span class="arrow" aria-hidden="true">⌄</span>
+                        </button>
+                    }
+                    @if (shown)
+                    {
                     <div class="license-accounts">
                         @foreach (var user in group.Users)
                         {
@@ -495,8 +510,17 @@ else
                             </details>
                         }
                     </div>
+                    }
+                    @if (Auth.TeamOf(group.Key) is { } own2)
+                    {
+                        <div class="team-actions">
+                            <button class="button" @onclick="() => EditGroup(own2.Key)" disabled="@busy">✎ Muuda rühma ja liikmeid</button>
+                            <button class="button" @onclick="() => AddToGroup(own2.Key)" disabled="@busy">+ Uus inimene</button>
+                        </div>
+                    }
                 </section>
             }
+            </div>
             @if (users.Count > 0 && !Groups.Any()) { <p class="muted">Otsingule või rühmale vastavaid kontosid ei leitud.</p> }
             @if (invites.Count > 0)
             {
@@ -727,6 +751,22 @@ else
     {
         await Task.Delay(8200);
         await InvokeAsync(StateHasChanged);
+    }
+
+    // 1.13.88: avatud rühmad. Otsing, rühma filter ja äsja salvestatud konto näitavad inimesi ka ilma klõpsuta.
+    private readonly HashSet<string> openGroups = new();
+    private bool GroupWide(UserGroup group) => group.Users.Any(u => u.email == openUser || u.email == editUser);
+    private bool GroupShown(UserGroup group) => group.Users.Count > 0 && (openGroups.Contains(group.Key) || teamFilter == group.Key ||
+        !string.IsNullOrWhiteSpace(accountQuery) || GroupWide(group) || group.Users.Any(u => JustSaved(u.email)));
+
+    private void ToggleGroup(UserGroup group)
+    {
+        if (!GroupShown(group)) { openGroups.Add(group.Key); return; }
+        openGroups.Remove(group.Key);
+        if (teamFilter == group.Key) teamFilter = AllGroups;
+        if (GroupWide(group)) openUser = editUser = "";
+        foreach (var user in group.Users) savedAt.Remove(user.email);
+        if (!string.IsNullOrWhiteSpace(accountQuery)) accountQuery = "";
     }
 
     private void ToggleOpen(string email)

@@ -11,7 +11,7 @@ Friend Module ToolInventoryRegression
         Dim undersized = stock.Assess(machine, "matriits", "V32-30", 1160)
         Expect(undersized.StockLength = 1030 AndAlso undersized.Problem IsNot Nothing, "kinnitatud tööpikkuse puudujääk")
         Dim cut = stock.Assess(machine, "matriits", "V06S-30", 330)
-        Expect(cut.Problem Is Nothing AndAlso cut.Note IsNot Nothing AndAlso cut.Pieces.Length = 0, "lõigatud komplektist ei tuletata tükipikkust")
+        Expect(cut.Problem Is Nothing AndAlso cut.Note Is Nothing AndAlso cut.Pieces.Length = 0, "lõigatud komplektist ei tuletata tükipikkust")
         Dim uncertain = stock.Assess(machine, "tempel", "P05R-155", 3800)
         Expect(uncertain.Problem Is Nothing AndAlso uncertain.Note IsNot Nothing, "vastuoluline pikkus jääb lahtiseks")
         Expect(stock.Assess(PressBrakeMachine.Xpert150Name, "matriits", "V32-30", 1160).Problem Is Nothing AndAlso

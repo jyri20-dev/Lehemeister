@@ -78,7 +78,7 @@ Partial Friend Class BendCheckForm
         Dim status = lastStatus
         If status IsNot Nothing AndAlso (status.State = BendCheckState.Passed OrElse status.State = BendCheckState.Incomplete) Then
             result.DieName = SelectedDieName() : result.PunchName = SelectedPunchName()
-            result.Score = If(status.State = BendCheckState.Passed, 2, 1)
+            result.Score = If(status.State = BendCheckState.Passed AndAlso Not status.SimulationMissing, 2, 1)
             Return result
         End If
         If status IsNot Nothing Then

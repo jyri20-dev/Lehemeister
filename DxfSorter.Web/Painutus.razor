@@ -1668,7 +1668,7 @@ else if (Workshop.Problems.Count > 0)
         if (stepShop == null) return stepProblem ?? "Sisend puudub";
         // Samad otsused mis Windowsis (BendStatus.Decide).
         if (!stepShop.CanBend) return "✖ Painutus blokeeritud";
-        return stepShop.MachineCheckComplete ? "✔ Kontroll läbitud" : "⚠ Küsi operaatorilt üle";
+        return stepShop.MachineCheckComplete ? "✔ Saab teha" : "⚠ Küsi operaatorilt üle";
     }
 
     private IEnumerable<string> StepSummary()
@@ -2509,7 +2509,7 @@ else if (Workshop.Problems.Count > 0)
         var shop = result.Shop ?? result.Check;
         // Samad otsused mis Windowsis (BendStatus.Decide).
         if (!result.Check.CanBend || !shop.CanBend) return "✖ Painutus blokeeritud";
-        return result.Check.MachineCheckComplete ? "✔ Kontroll läbitud" : "⚠ Küsi operaatorilt üle";
+        return result.Check.MachineCheckComplete ? "✔ Saab teha" : "⚠ Küsi operaatorilt üle";
     }
 
     private string SummaryClass()

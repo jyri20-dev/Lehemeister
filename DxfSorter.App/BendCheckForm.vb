@@ -960,13 +960,13 @@ Partial Friend Class BendCheckForm
             summaryVerdict.BackColor = Color.FromArgb(251, 229, 232)
         End If
         ' 1.13.64 (kasutaja 21.12.2026: "tumedal režiimil see hoiatuse tekst võiks punane olla, et hakkaks silma, sama heledal"): põhjus
-        ' (keeld, "Küsi operaatorilt üle", teine tööriistapaar) punasega, mis on mõlemas vaates loetav (AppTheme.ErrorText), rasvaselt.
-        Dim warningReason = status.State = BendCheckState.Blocked OrElse status.State = BendCheckState.Incomplete OrElse
-                            status.State = BendCheckState.Alternative OrElse collision IsNot Nothing
-        summaryReason.ForeColor = If(warningReason, AppTheme.ErrorText, ForeColor)
+        ' (keeld, teine tööriistapaar) punasega, mis on mõlemas vaates loetav (AppTheme.ErrorText), rasvaselt.
+        ' 1.13.87 (kasutaja 22.12.2026: "all eraldi väikselt kiri, mis seal probleemne on"): muu märkus on väike ja tavaline.
+        Dim warningReason = status.State = BendCheckState.Blocked OrElse status.State = BendCheckState.Alternative OrElse collision IsNot Nothing
+        summaryReason.ForeColor = If(warningReason, AppTheme.ErrorText, If(status.State = BendCheckState.Incomplete, AppTheme.WarningText, AppTheme.MutedText))
         verdictAccent = summaryVerdict.ForeColor
         resultCard?.Invalidate()
-        summaryReason.Font = New Font(summaryReason.Font, If(warningReason, FontStyle.Bold, FontStyle.Regular))
+        summaryReason.Font = New Font(summaryReason.Font.FontFamily, If(warningReason, 10.5F, 9.5F), If(warningReason, FontStyle.Bold, FontStyle.Regular))
         UpdatePressExport()
     End Sub
 
@@ -1488,7 +1488,8 @@ Partial Friend Class BendCheckForm
         summaryTools.Text = "Matriits " & setup.Die.ToString().Trim() & "   ·   Tempel " & setup.Punch.ToString().Trim() & "   ·   " & setup.Material.Name & " " & Fmt(setup.Thickness) & " mm"
         summaryFlat.Text = flatText
         summaryFlat.ForeColor = ForeColor
-        ShowStatus(BendStatus.Decide(canBend, problems, simState, simNote, machineCheckComplete, advisory))
+        ShowStatus(BendStatus.Decide(canBend, problems, simState, simNote, machineCheckComplete, advisory,
+            possibleObstacle:=simState = SimulationState.NotRun AndAlso simPlan IsNot Nothing AndAlso Not simPlan.Feasible))
         ' Kui simulatsiooni põhjus on juba otsuse real, siis seda teist korda ei näidata.
         simLabel.Visible = Not (canBend AndAlso simState = SimulationState.Infeasible)
     End Sub
@@ -2680,7 +2681,7 @@ Partial Friend Class BendCheckForm
             Dim nativeMachine = toolContours.MachineModel
             Dim nativePackage = xpert320Data IsNot Nothing AndAlso bystronic Is xpert320Data
             Dim varyingSection = stepModel IsNot Nothing AndAlso Not stepConstantSection
-            Dim needsMachineCheck = Not simTools.PunchContourMatches OrElse nativePackage OrElse varyingSection
+            Dim needsMachineCheck = Not simTools.PunchContourMatches OrElse nativePackage
             If nativeMachine IsNot Nothing Then
                 detailLabel.Text &= Environment.NewLine & "BySofti masina teljed: " & nativeMachine.DescribeAxes()
                 If simTools.Machine Is Nothing Then
@@ -2692,12 +2693,12 @@ Partial Friend Class BendCheckForm
                 If simPlan.Flips > 0 Then moves.Add(simPlan.Flips.ToString() & " ümberpööramist")
                 If simPlan.Turns > 0 Then moves.Add(simPlan.Turns.ToString() & " otsa vahetust")
                 simLabel.Text = "Painutusjärjekord: " & String.Join(" → ", simPlan.Order.Select(Function(b) "P" & (b + 1).ToString())) &
-                    If(moves.Count > 0, " (" & String.Join(", ", moves) & ")", "")
+                    If(moves.Count > 0, " (" & String.Join(", ", moves) & ")", "") &
+                    If(varyingSection, " · kontrollitud ühel ristlõikel", "")
                 simLabel.ForeColor = If(needsMachineCheck, Color.SaddleBrown, Color.ForestGreen)
                 simState = If(needsMachineCheck, SimulationState.NotRun, SimulationState.Feasible)
                 simNote = If(Not simTools.PunchContourMatches, "Templi " & setup.Punch.Name.Trim() & " kontuur ja raadius ei klapi. Kokkupõrge vajab pingi kontrolli.",
-                    If(nativePackage, "BySofti ristlõike mudel: Y/R/Z telgede asendid ja tööjärjekord vajavad pingi kontrolli.",
-                    If(varyingSection, "Detaili ristlõige muutub painde ulatuses. Kokkupõrget kontrolliti ühel ristlõikel.", "")))
+                    If(nativePackage, "BySofti ristlõike mudel: Y/R/Z telgede asendid ja tööjärjekord vajavad pingi kontrolli.", ""))
                 simIndex = simPlan.Steps.Count - 1
                 simFraction = 1
             Else

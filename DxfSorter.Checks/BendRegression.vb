@@ -745,19 +745,21 @@ Friend Module BendRegression
         Dim partialCheck = BendStatus.Decide(True, Nothing, SimulationState.NotRun, "Xpert 150 kokkupõrkemudel puudub.", machineCheckComplete:=False)
         Expect(partialCheck.State = BendCheckState.Incomplete AndAlso partialCheck.SimulationMissing AndAlso partialCheck.Detail.Contains("Xpert 150"), "Olek: osaline pingi kontroll")
         Dim noSim = BendStatus.Decide(True, Nothing, SimulationState.NotRun, "kuni 10 painet.")
-        Expect(noSim.State = BendCheckState.Incomplete AndAlso noSim.SimulationMissing AndAlso noSim.Icon = "⚠" AndAlso
+        Expect(noSim.State = BendCheckState.Passed AndAlso noSim.Title = "Saab teha" AndAlso noSim.SimulationMissing AndAlso noSim.Icon = "✔" AndAlso
             noSim.Detail.Contains("kuni 10 painet"), "Olek: simulatsioon puudub: " & noSim.ToString())
+        Dim obstacle = BendStatus.Decide(True, Nothing, SimulationState.NotRun, "Simulatsioon peatus oletusliku tala juures.", possibleObstacle:=True)
+        Expect(obstacle.State = BendCheckState.Incomplete AndAlso obstacle.Detail.Contains("tala"), "Olek: võimalik takistus ei ole roheline")
         Dim alternativeCheck = BendStatus.WithAlternative("V50", "P05", False)
         Expect(alternativeCheck.State = BendCheckState.Alternative AndAlso alternativeCheck.Detail.Contains("(V50 / P05)") AndAlso
             alternativeCheck.Detail.Contains("kontroll osaline"), "Olek: teised tööriistad, osaline kontroll")
-        Dim edge = BendStatus.Decide(True, Nothing, SimulationState.Feasible, "", advisory:="Paine 2 on serva lähedal.")
+        Dim edge = BendStatus.Decide(True, Nothing, SimulationState.Feasible, "", advisory:="Paine 2 on serva lähedal. Küsi operaatorilt üle.")
         Expect(edge.State = BendCheckState.Incomplete AndAlso edge.Title = "Küsi operaatorilt üle" AndAlso edge.Detail.Contains("serva lähedal"), "Servahoiatus jääb nähtavaks ka läbitud simulatsiooniga.")
         Dim mixed = BendStatus.Decide(True, Nothing, SimulationState.NotRun, "Xpert 150 kokkupõrkemudel puudub.", False, "Templi pikkus kinnitamata.")
         Expect(mixed.Detail.Contains("Templi pikkus") AndAlso mixed.Detail.Contains("Xpert 150"), "Pingi ja tööriista piiranguid näidatakse koos.")
         Dim withCollision = BendStatus.Decide(True, Nothing, SimulationState.Infeasible, "Kokkupõrge templiga.", advisory:="Paine serva lähedal.")
         Expect(withCollision.State = BendCheckState.Blocked AndAlso withCollision.Detail.Contains("templiga"), "Hoiatus ei varja kontrollitud kokkupõrget.")
         Dim passed = BendStatus.Decide(True, New String() {}, SimulationState.Feasible, "")
-        Expect(passed.State = BendCheckState.Passed AndAlso Not passed.SimulationMissing AndAlso passed.Icon = "✔" AndAlso passed.Title = "Kontroll läbitud", "Olek: läbitud")
+        Expect(passed.State = BendCheckState.Passed AndAlso Not passed.SimulationMissing AndAlso passed.Icon = "✔" AndAlso passed.Title = "Saab teha", "Olek: läbitud")
         Expect(BendStatus.NoInput("Rida 2: äär peab olema arv.").ToString() = "○  Sisend puudub — Rida 2: äär peab olema arv." AndAlso BendStatus.Calculating().ToString() = "…  Arvutan", "Olek: sisend puudub / arvutan")
     End Sub
 

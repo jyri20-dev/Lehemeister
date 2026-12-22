@@ -353,9 +353,10 @@ Partial Friend Class BendCheckForm
         leftColumn = leftPanel
 
         ' ---- Parem pool: vaated (suurim osa aknast) ja all alati nähtav otsus + eksport ----
-        Dim rightPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 4, .Margin = New Padding(10, 0, 0, 0)}
+        Dim rightPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 5, .Margin = New Padding(10, 0, 0, 0)}
         rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         rightPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Dim viewButtons As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .Dock = DockStyle.Fill,
@@ -457,13 +458,43 @@ Partial Friend Class BendCheckForm
         AddHandler chooseToolsButton.Click, Sub() ChooseProductionTools()
         AddHandler markingsBox.CheckedChanged, Sub() flatCanvas.ShowMarkings(markingsBox.Checked)
         resultBar.Controls.Add(resultActions, 1, 0)
+        ' 1.13.78 (kasutaja 22.12.2026: "nupud jne ei mahu ekraanile ära ning jäävad poolikult"): kitsas vaates olid nupud otsuse teksti
+        ' all kerimisalas ja jäid poolikult peitu. Nüüd on need kitsas vaates kerimisala all omal real (actionsRow), alati täies suuruses
+        ' näha ja murduvad vajadusel järgmisele reale. Laias vaates jäävad nad nagu enne otsuse kõrvale.
+        Dim actionsRow As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            .WrapContents = True, .Margin = New Padding(0, 6, 0, 0), .Visible = False}
+        rightPanel.Controls.Add(actionsRow, 0, 4)
+        Dim fitActionRows = Sub()
+                                Dim room = Math.Max(120, actionsRow.ClientSize.Width - actionsRow.Padding.Horizontal - 2)
+                                For Each group As Control In {resultActions, mainActions, toolActions}
+                                    group.MaximumSize = If(actionsRow.Visible, New Size(room, 0), Size.Empty)
+                                Next
+                            End Sub
+        AddHandler actionsRow.SizeChanged, Sub() fitActionRows()
         AddHandler resultBar.Resize, Sub()
             Dim stacked = resultBar.ClientSize.Width < 790 * DeviceDpi / 96.0
-            If (resultBar.GetRow(resultActions) = 1) <> stacked Then
+            If (resultActions.Parent Is actionsRow) <> stacked Then
                 resultBar.SuspendLayout()
-                resultBar.SetCellPosition(resultActions, New TableLayoutPanelCellPosition(If(stacked, 0, 1), If(stacked, 1, 0)))
+                actionsRow.SuspendLayout()
+                If stacked Then
+                    resultBar.Controls.Remove(resultActions)
+                    resultActions.FlowDirection = FlowDirection.LeftToRight
+                    resultActions.WrapContents = True
+                    resultActions.Anchor = AnchorStyles.Top Or AnchorStyles.Left
+                    actionsRow.Controls.Add(resultActions)
+                Else
+                    actionsRow.Controls.Remove(resultActions)
+                    resultActions.FlowDirection = FlowDirection.TopDown
+                    resultActions.WrapContents = False
+                    resultActions.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+                    resultBar.Controls.Add(resultActions, 1, 0)
+                End If
+                mainActions.WrapContents = stacked
+                toolActions.WrapContents = stacked
+                actionsRow.Visible = stacked
                 resultBar.SetColumnSpan(resultText, If(stacked, 2, 1))
-                resultBar.SetColumnSpan(resultActions, If(stacked, 2, 1))
+                fitActionRows()
+                actionsRow.ResumeLayout()
                 resultBar.ResumeLayout()
             End If
             Dim textWidth = Math.Max(150, resultBar.ClientSize.Width - 36 - If(stacked, 0, resultActions.PreferredSize.Width))
@@ -477,7 +508,7 @@ Partial Friend Class BendCheckForm
         resultViewport.Controls.Add(resultBar)
         rightPanel.Controls.Add(resultViewport, 0, 3)
         Dim fitResultBar = Sub()
-                               Dim available = rightPanel.ClientSize.Height
+                               Dim available = rightPanel.ClientSize.Height - If(actionsRow.Visible, actionsRow.Height + actionsRow.Margin.Vertical, 0)
                                Dim preferred = resultBar.GetPreferredSize(New Size(resultViewport.ClientSize.Width, 0)).Height + resultViewport.Margin.Vertical
                                Dim height = Math.Min(preferred, Math.Min(CInt(available * 0.35), Math.Max(40, available - 270)))
                                If height > 0 AndAlso (rightPanel.RowStyles(3).SizeType <> SizeType.Absolute OrElse rightPanel.RowStyles(3).Height <> height) Then
@@ -487,6 +518,7 @@ Partial Friend Class BendCheckForm
                            End Sub
         AddHandler resultBar.SizeChanged, Sub() fitResultBar()
         AddHandler rightPanel.SizeChanged, Sub() fitResultBar()
+        AddHandler actionsRow.SizeChanged, Sub() fitResultBar()
         AddHandler resultViewport.HandleCreated, Sub() fitResultBar()
         mainSplit.Panel2.Controls.Add(rightPanel)
         SetUpLeftColumn()

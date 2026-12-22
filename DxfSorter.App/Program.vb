@@ -299,6 +299,9 @@ Public Class MainForm
         Text = AppTheme.ProductName & " " & GetType(MainForm).Assembly.GetName().Version.ToString(3)
         Size = New Size(1280, 850) : MinimumSize = New Size(1050, 730)
         StartPosition = FormStartPosition.CenterScreen
+        ' 1.13.78 (kasutaja 22.12.2026: "pidi suuremaks venitama, siis oli näha jälle"): väiksel ekraanil või suure skaleeringuga
+        ' avaneb põhiaken kohe täisekraanil, et vaated ja nupud mahuksid ilma venitamata.
+        If AppTheme.CompactScreen Then WindowState = FormWindowState.Maximized
         Dim inputCard As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 3, .RowCount = 5, .Padding = New Padding(18, 12, 18, 12), .Tag = "card"}
         inputCard.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         inputCard.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
@@ -363,7 +366,7 @@ Public Class MainForm
         ' 1.13.51 (kasutaja 21.12.2026): päises vasakul logo, paremal kasutaja (nime menüüs ka keel) ja Help, nende all Originaalnimi
         ' ning hele / tume vaade. Tööülesannete nupud on päise all omal real.
         Dim headerBar As New TableLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            .ColumnCount = 2, .RowCount = 2, .Padding = New Padding(22, 9, 18, 6), .Tag = "workspace-header"}
+            .ColumnCount = 2, .RowCount = 2, .Padding = If(AppTheme.CompactScreen, New Padding(16, 4, 14, 3), New Padding(22, 9, 18, 6)), .Tag = "workspace-header"}
         headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         headerBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         headerBar.RowStyles.Add(New RowStyle(SizeType.AutoSize))
@@ -373,12 +376,13 @@ Public Class MainForm
         headerBar.SetRowSpan(brand, 2)
         ' Nupuriba ise on päise all täislaiuses (FlowLayoutPanel arvestab sisemist vahet; kitsas aknas murrab teise ritta).
         Dim tasks As New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True,
-            .Padding = New Padding(22, 10, 18, 10), .Margin = Padding.Empty}
+            .Padding = If(AppTheme.CompactScreen, New Padding(16, 5, 14, 5), New Padding(22, 10, 18, 10)), .Margin = Padding.Empty}
         Dim dxfButton As New Button With {.Text = "Eralda detailid", .AutoSize = True, .Tag = "workspace-tab"}
         tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(bendButton) : tasks.Controls.Add(calculatorButton)
         For Each taskButton As Control In tasks.Controls
             taskButton.Margin = New Padding(0, 0, 10, 0)
-            taskButton.MinimumSize = New Size(150, 0)
+            ' 1.13.78: väiksel ekraanil (AppTheme.CompactScreen) kitsamad tööülesande nupud ja madalam päis, et vaatele jääks rohkem ruumi.
+            taskButton.MinimumSize = New Size(If(AppTheme.CompactScreen, 120, 150), 0)
         Next
         Dim helpButton As New Button With {.Text = "Help", .AutoSize = True, .Tag = "workspace-tab",
             .Anchor = AnchorStyles.Right, .AccessibleName = "Help · kasutusabi ja tagasiside"}
@@ -445,7 +449,7 @@ Public Class MainForm
         content.Controls.Add(results, 0, 2)
         extractorView = content
         FileDrop.Enable(content, ExtractorExtensions, AddressOf OpenDroppedDrawing, feedback:=AddressOf emptyList.Dragging)
-        viewHost.Padding = New Padding(18, 12, 18, 10)
+        viewHost.Padding = If(AppTheme.CompactScreen, New Padding(10, 6, 10, 6), New Padding(18, 12, 18, 10))
         viewHost.Controls.Add(content)
         ' Täitev ala lisatakse esimesena, siis eraldusjoon ja kõige viimasena päis: nii saab päis akna ülaserva.
         updateBanner.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))

@@ -37,6 +37,28 @@ Friend Module AppTheme
     Friend ReadOnly MutedText As Color = Muted
     Friend ReadOnly HighlightBack As Color = If(Dark, Color.FromArgb(96, 74, 0), Color.FromArgb(255, 244, 196))
     Friend ReadOnly HighlightText As Color = If(Dark, Color.FromArgb(255, 244, 214), Ink)
+    ' 1.13.78 (kasutaja 22.12.2026: "erinevad inimesed kurdavad, nupud jne ei mahu ekraanile ära ning jäävad poolikult"): väike ekraan
+    ' või suur Windowsi skaleering (nt sülearvuti 150%). Ekraani tööala loogilistes pikslites (96 DPI järgi); kui see on alla 800 kõrge
+    ' või alla 1300 lai, on vaade kompaktne: põhikiri 11 → 10 pt, suuremad kirjad samas suhtes väiksemad, nupud ja tabeliread madalamad.
+    Friend ReadOnly LogicalScreenRoom As Size = MeasureScreenRoom()
+    Friend ReadOnly CompactScreen As Boolean = LogicalScreenRoom.Height < 800 OrElse LogicalScreenRoom.Width < 1300
+    Private ReadOnly compactFonts As New HashSet(Of Font)
+    Private ReadOnly clippedReported As New HashSet(Of String)(StringComparer.Ordinal)
+
+    Private Function MeasureScreenRoom() As Size
+        Dim primary = Screen.PrimaryScreen
+        If primary Is Nothing Then Return New Size(1920, 1040)
+        Dim area = primary.WorkingArea
+        Dim dpi As Single = 96
+        Try
+            Using desktop = Graphics.FromHwnd(IntPtr.Zero)
+                dpi = Math.Max(96.0F, desktop.DpiX)
+            End Using
+        Catch ex As Exception When TypeOf ex Is ExternalException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is OutOfMemoryException
+            dpi = 96
+        End Try
+        Return New Size(CInt(area.Width * 96 / dpi), CInt(area.Height * 96 / dpi))
+    End Function
 
     <DllImport("dwmapi.dll")>
     Private Function DwmSetWindowAttribute(window As IntPtr, attribute As Integer, ByRef value As Integer, size As Integer) As Integer
@@ -246,7 +268,7 @@ Friend Module AppTheme
         Dim panel As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
             .Margin = New Padding(0, 0, 24, 0), .Anchor = AnchorStyles.Left}
         If BrandMark IsNot Nothing Then
-            panel.Controls.Add(New PictureBox With {.Image = BrandMark, .Size = New Size(46, 46), .SizeMode = PictureBoxSizeMode.Zoom,
+            panel.Controls.Add(New PictureBox With {.Image = BrandMark, .Size = If(CompactScreen, New Size(38, 38), New Size(46, 46)), .SizeMode = PictureBoxSizeMode.Zoom,
                 .Margin = New Padding(0, 0, 9, 0), .Anchor = AnchorStyles.Left})
         End If
         panel.Controls.Add(New Label With {.Text = ProductName, .AutoSize = True, .Font = New Font("Segoe UI", 19, FontStyle.Bold),
@@ -256,7 +278,7 @@ Friend Module AppTheme
 
     Public Function Header(title As String, subtitle As String) As Control
         Dim panel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            .RowCount = 2, .ColumnCount = 1, .Margin = New Padding(0, 0, 0, 12)}
+            .RowCount = 2, .ColumnCount = 1, .Margin = New Padding(0, 0, 0, If(CompactScreen, 6, 12))}
         panel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         panel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         panel.Controls.Add(New Label With {.Text = title, .Dock = DockStyle.Fill, .AutoSize = True, .Font = New Font("Segoe UI", 23, FontStyle.Bold)}, 0, 0)
@@ -268,7 +290,7 @@ Friend Module AppTheme
         form.SuspendLayout()
         form.AutoScaleMode = AutoScaleMode.Dpi
         form.AutoScaleDimensions = New SizeF(96, 96)
-        form.Font = New Font("Segoe UI", 11)
+        form.Font = New Font("Segoe UI", If(CompactScreen, 10, 11))
     End Sub
 
     Public Sub Apply(form As Form, Optional showStatus As Boolean = True)
@@ -291,16 +313,122 @@ Friend Module AppTheme
                                    Dim area = Screen.FromControl(form).WorkingArea
                                    Dim limit As New Size(Math.Max(480, area.Width - 40), Math.Max(400, area.Height - 40))
                                    form.MinimumSize = New Size(Math.Min(form.MinimumSize.Width, limit.Width), Math.Min(form.MinimumSize.Height, limit.Height))
-                                   If form.Width > limit.Width OrElse form.Height > limit.Height Then
+                                   ' 1.13.78: fikseeritud suurusega dialoog kasvab, kui sisu (suurem kiri või skaleering) sinna ei mahu.
+                                   If form.TopLevel AndAlso (form.FormBorderStyle = FormBorderStyle.FixedDialog OrElse form.FormBorderStyle = FormBorderStyle.FixedSingle) Then GrowToContent(form, limit)
+                                   If form.WindowState = FormWindowState.Normal AndAlso (form.Width > limit.Width OrElse form.Height > limit.Height) Then
                                        form.Size = New Size(Math.Min(form.Width, limit.Width), Math.Min(form.Height, limit.Height))
                                        form.Location = New Point(area.Left + (area.Width - form.Width) \ 2, area.Top + (area.Height - form.Height) \ 2)
                                    End If
                                End Sub
+        WatchClipping(form)
+    End Sub
+
+    ''' <summary>Suurendab dialoogi nii, et täitev sisu mahub ära (ainult kasvab, ekraani piires).</summary>
+    Private Sub GrowToContent(form As Form, limit As Size)
+        Dim docked = 0
+        For Each child As Control In form.Controls
+            If child.Visible AndAlso (child.Dock = DockStyle.Top OrElse child.Dock = DockStyle.Bottom) Then docked += child.Height
+        Next
+        Dim need = form.ClientSize
+        For Each child As Control In form.Controls
+            If Not child.Visible OrElse child.Dock <> DockStyle.Fill Then Continue For
+            Dim room = form.ClientSize.Width - form.Padding.Horizontal - child.Margin.Horizontal
+            Dim wanted = child.GetPreferredSize(New Size(Math.Max(1, room), 0))
+            need = New Size(Math.Max(need.Width, wanted.Width + form.Padding.Horizontal + child.Margin.Horizontal),
+                            Math.Max(need.Height, wanted.Height + form.Padding.Vertical + child.Margin.Vertical + docked))
+        Next
+        If need = form.ClientSize Then Return
+        Dim frame = form.Size - form.ClientSize
+        Dim grown As New Size(Math.Min(need.Width + frame.Width, limit.Width), Math.Min(need.Height + frame.Height, limit.Height))
+        If grown.Width <= form.Width AndAlso grown.Height <= form.Height Then Return
+        Dim center As New Point(form.Left + form.Width \ 2, form.Top + form.Height \ 2)
+        form.Size = New Size(Math.Max(form.Width, grown.Width), Math.Max(form.Height, grown.Height))
+        form.Location = New Point(center.X - form.Width \ 2, center.Y - form.Height \ 2)
+        Diagnostics.EventInfo("Paigutus", form.GetType().Name & " / " & form.Text & ": dialoog suurendati sisu järgi " & form.ClientSize.ToString())
+    End Sub
+
+    ' 1.13.78: nupp või valik, mis jääb akna või ekraani servast poolikult välja ja pole kerimisalas, läheb logisse reaga
+    ' "Paigutuse hoiatus" koos akna suuruse, DPI ja ekraani tööalaga. Päevalogiga jõuab see Haldus → Vead alla, nii on näha,
+    ' millises vaates ja millise ekraaniga midagi ei mahu. Iga nupp üks kord käivituse kohta (kokku kuni 30).
+    Private Sub WatchClipping(form As Form)
+        Dim delay As New System.Windows.Forms.Timer With {.Interval = 2500}
+        AddHandler delay.Tick, Sub()
+                                   delay.Stop()
+                                   If form.IsDisposed OrElse Not form.Visible OrElse form.WindowState = FormWindowState.Minimized Then Return
+                                   Try
+                                       FindClipped(form, form)
+                                   Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ObjectDisposedException OrElse TypeOf ex Is System.ComponentModel.Win32Exception
+                                       Diagnostics.EventInfo("Paigutuse kontroll", ex.Message)
+                                   End Try
+                               End Sub
+        Dim again As EventHandler = Sub(sender, e)
+                                        If clippedReported.Count >= 30 OrElse form.IsDisposed Then Return
+                                        delay.Stop()
+                                        delay.Start()
+                                    End Sub
+        AddHandler form.Shown, again
+        AddHandler form.Resize, again
+        AddHandler form.VisibleChanged, again
+        AddHandler form.Disposed, Sub() delay.Dispose()
+    End Sub
+
+    Private Sub FindClipped(form As Form, parent As Control)
+        For Each control As Control In parent.Controls
+            If Not control.Visible OrElse TypeOf control Is DataGridView Then Continue For
+            ' Kerimisalas (nt Painutuse vasak veerg) võib nupp ajutiselt serva taga olla – selle saab kerides kätte.
+            Dim scroller = TryCast(control, ScrollableControl)
+            If scroller IsNot Nothing AndAlso scroller.AutoScroll Then Continue For
+            If TypeOf control Is ButtonBase OrElse TypeOf control Is ComboBox Then CheckClipped(form, control)
+            If control.HasChildren Then FindClipped(form, control)
+        Next
+    End Sub
+
+    Private Sub CheckClipped(form As Form, control As Control)
+        If control.Width <= 0 OrElse control.Height <= 0 OrElse clippedReported.Count >= 30 Then Return
+        Dim full = control.RectangleToScreen(control.ClientRectangle)
+        Dim seen = full
+        Dim ancestor = control.Parent
+        While ancestor IsNot Nothing
+            seen.Intersect(ancestor.RectangleToScreen(ancestor.ClientRectangle))
+            ancestor = ancestor.Parent
+        End While
+        Dim screenArea = Screen.FromRectangle(full).WorkingArea
+        seen.Intersect(screenArea)
+        Dim fullArea = CLng(full.Width) * full.Height
+        Dim seenArea = If(seen.Width <= 0 OrElse seen.Height <= 0, 0L, CLng(seen.Width) * seen.Height)
+        If seenArea * 100 >= fullArea * 95 Then Return
+        Dim owner = control.FindForm()
+        Dim place As New List(Of String)
+        Dim holder = control.Parent
+        While holder IsNot Nothing AndAlso place.Count < 3 AndAlso Not TypeOf holder Is Form
+            place.Add(If(holder.Name <> "", holder.Name, holder.GetType().Name))
+            holder = holder.Parent
+        End While
+        Dim key = If(owner Is Nothing, "", owner.GetType().Name) & "|" & String.Join("/", place) & "|" & control.Name & "|" & control.Text
+        If Not clippedReported.Add(key) Then Return
+        Dim percent = CInt(Math.Round(100.0 * seenArea / Math.Max(1L, fullArea)))
+        Diagnostics.EventInfo("Paigutuse hoiatus", "Ei mahu ära: " & ChrW(34) & control.Text & ChrW(34) & " (" & control.GetType().Name & ", vaade " &
+            If(owner Is Nothing, "?", owner.GetType().Name) & ", " & String.Join(" < ", place) & "), nähtav " & percent.ToString() & "%; aken " &
+            form.GetType().Name & " " & form.ClientSize.Width.ToString() & "x" & form.ClientSize.Height.ToString() & " " & form.WindowState.ToString() &
+            "; DPI " & form.DeviceDpi.ToString() & "; ekraani tööala " & screenArea.Width.ToString() & "x" & screenArea.Height.ToString() &
+            "; loogiliselt " & LogicalScreenRoom.Width.ToString() & "x" & LogicalScreenRoom.Height.ToString() & "; kompaktne " & If(CompactScreen, "jah", "ei"),
+            eventKind:="layout_warning")
+    End Sub
+
+    ''' <summary>Kompaktses vaates eraldi määratud suurem kiri (pealkirjad, otsus) samas suhtes väiksemaks: 11 pt → 10 pt.</summary>
+    Private Sub CompactFont(control As Control)
+        Dim parent = control.Parent
+        If parent Is Nothing Then Return
+        Dim own = control.Font
+        If ReferenceEquals(own, parent.Font) OrElse compactFonts.Contains(own) OrElse own.SizeInPoints <= 10.5F Then Return
+        Dim smaller As New Font(own.FontFamily, own.SizeInPoints * 10.0F / 11.0F, own.Style, GraphicsUnit.Point)
+        compactFonts.Add(smaller)
+        control.Font = smaller
     End Sub
 
     Private Sub AddStatusStrip(form As Form)
         ' 1.13.76: olekuriba tekst 9 → 10 pt (kasutaja: suurem ja selgem tekst).
-        Dim status As New StatusStrip With {.Dock = DockStyle.Bottom, .SizingGrip = False, .BackColor = Background, .ForeColor = TextColor, .Font = New Font("Segoe UI", 10), .ShowItemToolTips = True}
+        Dim status As New StatusStrip With {.Dock = DockStyle.Bottom, .SizingGrip = False, .BackColor = Background, .ForeColor = TextColor, .Font = New Font("Segoe UI", If(CompactScreen, 9, 10)), .ShowItemToolTips = True}
         If Dark Then status.Renderer = New DarkRenderer()
         Dim author As New ToolStripStatusLabel("Autor: " & AuthorName) With {.ForeColor = Muted, .Margin = New Padding(16, 0, 12, 0)}
         Dim notice As New ToolStripStatusLabel("Probleemide teated ilmuvad siia") With {.Name = "DiagnosticNotice", .Spring = True, .TextAlign = ContentAlignment.MiddleLeft, .ForeColor = Muted}
@@ -379,6 +507,7 @@ Friend Module AppTheme
             Return
         End If
         Dim role = CStr(control.Tag)
+        If CompactScreen Then CompactFont(control)
         control.BackColor = If(role = "workspace-header", Navy, If(role = "card", Surface, If(control.Parent IsNot Nothing, control.Parent.BackColor, Background)))
         control.ForeColor = If(control.BackColor = Navy, HeaderText, If(role = "muted", Muted, TextColor))
         If Dark Then
@@ -391,8 +520,9 @@ Friend Module AppTheme
             button.FlatStyle = FlatStyle.Flat
             Highlight(button, role = "primary" AndAlso button.Enabled)
             If role = "primary" Then AddHandler button.EnabledChanged, Sub() Highlight(button, button.Enabled)
-            button.Padding = If(role = "compact", New Padding(8, 1, 8, 1), New Padding(12, 3, 12, 3))
-            button.MinimumSize = New Size(button.MinimumSize.Width, Math.Max(button.MinimumSize.Height, If(role = "compact", 31, 38)))
+            button.Padding = If(role = "compact", New Padding(8, 1, 8, 1), If(CompactScreen, New Padding(10, 2, 10, 2), New Padding(12, 3, 12, 3)))
+            ' 1.13.78: kompaktses vaates madalamad nupud (38 → 33, väike 31 → 28).
+            button.MinimumSize = New Size(button.MinimumSize.Width, Math.Max(button.MinimumSize.Height, If(role = "compact", If(CompactScreen, 28, 31), If(CompactScreen, 33, 38))))
             button.Cursor = Cursors.Hand
             button.UseVisualStyleBackColor = False
             ' Fookuse tähis klaviatuuriga liikumiseks: sinine (põhinupul tume) raam, kui nupp on fookuses.
@@ -441,14 +571,14 @@ Friend Module AppTheme
             grid.EnableHeadersVisualStyles = False
             grid.ColumnHeadersDefaultCellStyle.BackColor = Input
             grid.ColumnHeadersDefaultCellStyle.ForeColor = TextColor
-            grid.ColumnHeadersDefaultCellStyle.Font = New Font("Segoe UI", 11, FontStyle.Bold)
-            grid.ColumnHeadersHeight = 42
+            grid.ColumnHeadersDefaultCellStyle.Font = New Font("Segoe UI", If(CompactScreen, 10, 11), FontStyle.Bold)
+            grid.ColumnHeadersHeight = If(CompactScreen, 36, 42)
             grid.DefaultCellStyle.BackColor = Surface
             grid.DefaultCellStyle.ForeColor = TextColor
             grid.DefaultCellStyle.SelectionBackColor = Selection
             grid.DefaultCellStyle.SelectionForeColor = TextColor
             grid.AlternatingRowsDefaultCellStyle.BackColor = AlternateRow
-            grid.RowTemplate.Height = 32
+            grid.RowTemplate.Height = If(CompactScreen, 28, 32)
             grid.RowHeadersVisible = False
             grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect
             grid.MultiSelect = False

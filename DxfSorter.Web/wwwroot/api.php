@@ -389,8 +389,60 @@ function read_share(string $dir): ?array
 
 function same_email(string $a, string $b): bool { return fold($a) !== '' && fold($a) === fold($b); }
 
+function share_topic_file(): string
+{
+    global $data;
+    return rtrim($data, '/') . '/share-topics.json';
+}
+
+function share_topics(): array
+{
+    static $topics;
+    return $topics ??= read_json(share_topic_file(), [
+        'general' => ['id' => 'general', 'name' => 'Üldine', 'parent' => '', 'everyone' => true, 'members' => [], 'closed' => false],
+    ]);
+}
+
+function topic_allows(string $id, array $user, bool $writing = false): bool
+{
+    $topics = share_topics();
+    $email = fold((string)($user['email'] ?? ''));
+    // Kanal ja alamteema lubavad mõlemad ligipääsu. Vana või tundmatu ID jääb suletuks.
+    for ($depth = 0; $depth < 2; $depth++) {
+        $topic = $topics[$id] ?? null;
+        if ($topic === null || ($writing && ($topic['closed'] ?? false))) return false;
+        if (!($topic['everyone'] ?? false) && !in_array($email, $topic['members'] ?? [], true)) return false;
+        $id = (string)($topic['parent'] ?? '');
+        if ($id === '') return true;
+    }
+    return false;
+}
+
+function channel_read_path(array $message, array $user): string
+{
+    global $data;
+    return rtrim($data, '/') . '/shares/' . $message['id'] . '/read-' . hash('sha256', fold((string)$user['email']));
+}
+
+function share_is_read(array $message, array $user): bool
+{
+    if (($message['topic'] ?? '') === '') return (bool)($message['read'] ?? false);
+    return is_file(channel_read_path($message, $user));
+}
+
+function share_is_unread(array $message, array $user): bool
+{
+    if (share_hidden($message, $user) || share_archived($message, $user)) return false;
+    $incoming = ($message['topic'] ?? '') !== ''
+        ? !same_email((string)($message['from']['email'] ?? ''), (string)$user['email'])
+        : same_email((string)($message['to']['email'] ?? ''), (string)$user['email']);
+    return $incoming && !share_is_read($message, $user);
+}
+
 function share_visible(array $message, array $user): bool
 {
+    $topic = (string)($message['topic'] ?? '');
+    if ($topic !== '') return topic_allows($topic, $user);
     $me = (string)($user['email'] ?? '');
     return same_email((string)($message['from']['email'] ?? ''), $me) || same_email((string)($message['to']['email'] ?? ''), $me);
 }
@@ -413,6 +465,8 @@ function public_share(array $message, array $user): array
 {
     $message['kind'] = ($message['job']['kind'] ?? '') === 'drawing' ? 'drawing' : 'bend';
     unset($message['job']);
+    $message['read'] = share_is_read($message, $user);
+    unset($message['read_by']);
     $message['archived'] = share_archived($message, $user);
     unset($message['archived_by'], $message['hidden']);
     $message['mine'] = same_email((string)($message['from']['email'] ?? ''), (string)($user['email'] ?? ''));
@@ -785,6 +839,57 @@ switch ($action) {
         usort($list, fn($a, $b) => strcasecmp($a['name'] !== '' ? $a['name'] : $a['email'], $b['name'] !== '' ? $b['name'] : $b['email']));
         reply(200, ['ok' => true, 'people' => $list, 'me' => (string)$user['email']]);
 
+    case 'share_topics':
+        $items = [];
+        foreach (share_topics() as $id => $topic) {
+            if (!topic_allows($id, $user)) continue;
+            $items[] = ['id' => $id, 'name' => $topic['name'], 'parent' => $topic['parent'],
+                'closed' => !topic_allows($id, $user, true)];
+        }
+        reply(200, ['ok' => true, 'topics' => $items]);
+
+    case 'share_topics_admin':
+        require_admin(auth_dir($data));
+        reply(200, ['ok' => true, 'topics' => array_values(share_topics())]);
+
+    case 'share_topic_save':
+        require_post_header();
+        require_admin(auth_dir($data));
+        $in = json_body();
+        $name = trim(error_text($in, 'name', 90));
+        if ($name === '') fail(400, 'Sisesta kanali või alamteema nimi.');
+        ensure_dir($data);
+        $lock = fopen(share_topic_file() . '.lock', 'c');
+        if ($lock === false || !flock($lock, LOCK_EX)) fail(500, 'Teemasid ei saanud salvestamiseks lukustada.');
+        $topics = share_topics();
+        $id = (string)($in['id'] ?? '');
+        if ($id !== '' && !isset($topics[$id])) fail(404, 'Teemat ei leitud.');
+        if ($id === '') $id = bin2hex(random_bytes(6));
+        $parent = (string)($in['parent'] ?? '');
+        if ($parent !== '' && ($parent === $id || !isset($topics[$parent]) || $topics[$parent]['parent'] !== '')) {
+            fail(400, 'Alamteema jaoks vali ülemise taseme kanal.');
+        }
+        if (isset($topics[$id]) && $topics[$id]['parent'] !== $parent) {
+            fail(400, 'Olemasoleva teema kanal jääb samaks, et vestluse nähtavus ei muutuks ootamatult.');
+        }
+        foreach ($topics as $otherId => $other) {
+            if ($otherId !== $id && $other['parent'] === $parent && fold($other['name']) === fold($name)) {
+                fail(409, 'Selle nimega teema on siin juba olemas.');
+            }
+        }
+        $accounts = load_users(auth_dir($data));
+        $members = [];
+        foreach (is_array($in['members'] ?? null) ? $in['members'] : [] as $member) {
+            if (!is_string($member)) continue;
+            $email = fold($member);
+            if (find_user($accounts, $email) !== null) $members[] = $email;
+        }
+        $topics[$id] = ['id' => $id, 'name' => $name, 'parent' => $parent,
+            'everyone' => ($in['everyone'] ?? false) === true, 'members' => array_values(array_unique($members)),
+            'closed' => ($in['closed'] ?? false) === true];
+        write_json(share_topic_file(), $topics);
+        reply(200, ['ok' => true, 'topic' => $topics[$id]]);
+
     case 'share_upload':
         // Fail saadetakse osadena. Sõnumi saatmisel kontrollitakse manuste arvu sõnumi liigi järgi.
         if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
@@ -828,10 +933,6 @@ switch ($action) {
         if (is_file($dir . '/message.json')) fail(409, 'Sõnum on juba saadetud.');
         $owner = share_owner_file($dir);
         if (is_file($owner) && !same_email((string)file_get_contents($owner), (string)$user['email'])) fail(403, 'See sõnum ei ole sinu oma.');
-        $users = load_users(auth_dir($data));
-        $index = find_user($users, clean_email($in['to'] ?? ''));
-        if ($index === null || !($users[$index]['active'] ?? true)) fail(400, 'Saajat ei ole NAS-i kasutajate hulgas.');
-        $to = $users[$index];
         $files = [];
         foreach (glob($dir . '/files/*') ?: [] as $file) {
             if (str_ends_with($file, '.n')) fail(409, 'Manuse üleslaadimine pole lõpetatud.');
@@ -840,15 +941,26 @@ switch ($action) {
         }
         usort($files, fn($a, $b) => $a['n'] <=> $b['n']);
         $replyTo = (string)($in['reply_to'] ?? '');
+        $topic = (string)($in['topic'] ?? '');
         $thread = $id;
         $previous = null;
         if ($replyTo !== '') {
             $previous = read_share($folder . '/' . share_id($replyTo));
             if ($previous === null || !share_visible($previous, $user)) fail(404, 'Vastatavat sõnumit ei ole.');
             $thread = (string)($previous['thread'] ?? $replyTo);
+            $topic = (string)($previous['topic'] ?? '');
+        }
+        if ($topic !== '') {
+            if (!topic_allows($topic, $user, true)) fail(403, 'Sellesse teemasse ei saa sõnumit saata.');
+            $to = ['email' => '', 'name' => share_topics()[$topic]['name']];
+        } else {
+            $users = load_users(auth_dir($data));
+            $index = find_user($users, clean_email($in['to'] ?? ''));
+            if ($index === null || !($users[$index]['active'] ?? true)) fail(400, 'Saajat ei ole NAS-i kasutajate hulgas.');
+            $to = $users[$index];
         }
         $job = $in['job'] ?? null;
-        if (($previous['job']['kind'] ?? '') === 'drawing') {
+        if ($topic !== '' || ($previous['job']['kind'] ?? '') === 'drawing') {
             if (!is_array($job)) $job = [];
             $job['kind'] = 'drawing';
         }
@@ -861,6 +973,7 @@ switch ($action) {
             $source = $folder . '/' . share_id($reuse);
             $original = read_share($source);
             if ($original === null || !share_visible($original, $user)) fail(404, 'Joonisega sõnumit ei ole.');
+            if ((string)($original['topic'] ?? '') !== $topic) fail(400, 'Teise vestluse manuseid ei saa siia automaatselt kopeerida.');
             foreach ($original['files'] ?? [] as $item) {
                 $name = share_file_name($item['name'] ?? '');
                 if (in_array(fold($name), $uploaded, true)) continue;
@@ -873,6 +986,16 @@ switch ($action) {
             }
         }
         check_share_file_limit($files, ($job['kind'] ?? '') === 'drawing');
+        if (($job['kind'] ?? '') === 'drawing' && is_string($job['marked_file'] ?? null) && trim($job['marked_file']) !== '') {
+            $marked = share_file_name($job['marked_file']);
+            $attached = array_column($files, 'name');
+            if ($marked !== SHARE_PREVIEW_FILE && in_array($marked, $attached, true) && in_array(SHARE_PREVIEW_FILE, $attached, true)) {
+                $job['marked_file'] = $marked;
+                $job['marked_page'] = max(1, (int)($job['marked_page'] ?? 1));
+            } else {
+                unset($job['marked_file'], $job['marked_page']);
+            }
+        }
         if ($copies !== []) {
             ensure_dir($dir . '/files');
             $copied = [];
@@ -885,11 +1008,11 @@ switch ($action) {
                 $copied[] = $copy['to'];
             }
         }
-        $message = ['id' => $id, 'thread' => $thread, 'reply_to' => $replyTo, 'time' => time(),
+        $message = ['id' => $id, 'thread' => $thread, 'reply_to' => $replyTo, 'topic' => $topic, 'time' => time(),
             'from' => ['email' => (string)$user['email'], 'name' => (string)($user['name'] ?? '')],
             'to' => ['email' => (string)$to['email'], 'name' => (string)($to['name'] ?? '')],
             'title' => error_text($in, 'title', 200), 'question' => error_text($in, 'question', 8000),
-            'suggestion' => ($in['suggestion'] ?? false) === true, 'version' => error_text($in, 'version', 40),
+            'suggestion' => $topic === '' && ($in['suggestion'] ?? false) === true, 'version' => error_text($in, 'version', 40),
             'computer' => error_text($in, 'computer', 100), 'files' => $files, 'read' => false,
             'job' => is_array($job) ? $job : null];
         ensure_dir($dir);
@@ -901,9 +1024,9 @@ switch ($action) {
         $items = [];
         $unread = 0;
         foreach (share_messages(share_folder($data)) as $message) {
+            if (($_GET['channels'] ?? '') !== '1' && ($message['topic'] ?? '') !== '') continue;
             if (!share_visible($message, $user) || share_hidden($message, $user)) continue;
-            $mine = same_email((string)($message['from']['email'] ?? ''), (string)$user['email']);
-            if (!$mine && !($message['read'] ?? false) && !share_archived($message, $user)) $unread++;
+            if (share_is_unread($message, $user)) $unread++;
             if (count($items) < 300) $items[] = public_share($message, $user);
         }
         reply(200, ['ok' => true, 'messages' => $items, 'unread' => $unread]);
@@ -913,7 +1036,8 @@ switch ($action) {
         $unread = 0;
         $latest = null;
         foreach (share_messages(share_folder($data)) as $message) {
-            if (!same_email((string)($message['to']['email'] ?? ''), (string)$user['email']) || ($message['read'] ?? false) || share_hidden($message, $user) || share_archived($message, $user)) continue;
+            if (($_GET['channels'] ?? '') !== '1' && ($message['topic'] ?? '') !== '') continue;
+            if (!share_visible($message, $user) || !share_is_unread($message, $user)) continue;
             $unread++;
             if ($latest === null) $latest = ['id' => $message['id'], 'title' => $message['title'] ?? '', 'from' => $message['from']['name'] ?? ''];
         }
@@ -925,12 +1049,18 @@ switch ($action) {
         $message = read_share($dir);
         if ($message === null) fail(404, 'Sõnumit ei ole.');
         $admin = ($user['role'] ?? 'user') === 'admin';
-        if (!share_visible($message, $user) && !($admin && ($message['suggestion'] ?? false))) fail(403, 'See sõnum ei ole sulle.');
-        if (same_email((string)($message['to']['email'] ?? ''), (string)$user['email']) && !($message['read'] ?? false)) {
-            $message['read'] = true;
-            $message['read_time'] = time();
-            write_json($dir . '/message.json', $message);
+        if (!share_visible($message, $user) && !($admin && ($message['topic'] ?? '') === '' && ($message['suggestion'] ?? false))) fail(403, 'See sõnum ei ole sulle.');
+        if (share_is_unread($message, $user)) {
+            if (($message['topic'] ?? '') !== '') {
+                if (file_put_contents(channel_read_path($message, $user), '1', LOCK_EX) === false) fail(500, 'Lugemisolekut ei saanud salvestada.');
+            } else {
+                $message['read'] = true;
+                $message['read_time'] = time();
+                write_json($dir . '/message.json', $message);
+            }
         }
+        $message['read'] = share_is_read($message, $user);
+        unset($message['read_by']);
         $message['mine'] = same_email((string)($message['from']['email'] ?? ''), (string)$user['email']);
         reply(200, ['ok' => true, 'message' => $message]);
 
@@ -945,7 +1075,7 @@ switch ($action) {
         if ($message === null) fail(404, 'Sõnumit ei ole.');
         if (!share_visible($message, $user)) fail(403, 'See sõnum ei ole sulle.');
         if (!share_hidden($message, $user)) $message['hidden'][] = (string)$user['email'];
-        $everyone = true;
+        $everyone = ($message['topic'] ?? '') === '';
         foreach ([(string)($message['from']['email'] ?? ''), (string)($message['to']['email'] ?? '')] as $party) {
             if (!share_hidden($message, ['email' => $party])) $everyone = false;
         }
@@ -1004,7 +1134,7 @@ switch ($action) {
         $message = read_share($dir);
         if ($message === null) fail(404, 'Sõnumit ei ole.');
         $admin = ($user['role'] ?? 'user') === 'admin';
-        if (!share_visible($message, $user) && !($admin && ($message['suggestion'] ?? false))) fail(403, 'See sõnum ei ole sulle.');
+        if (!share_visible($message, $user) && !($admin && ($message['topic'] ?? '') === '' && ($message['suggestion'] ?? false))) fail(403, 'See sõnum ei ole sulle.');
         $n = (int)($_GET['n'] ?? -1);
         $entry = null;
         foreach ($message['files'] ?? [] as $item) if ((int)($item['n'] ?? -1) === $n) $entry = $item;
@@ -1034,7 +1164,7 @@ switch ($action) {
         $id = share_id(is_array($in) ? ($in['id'] ?? '') : '');
         $dir = share_folder($data) . '/' . $id;
         $message = read_share($dir);
-        if ($message === null) fail(404, 'Sõnumit ei ole.');
+        if ($message === null || !($message['suggestion'] ?? false) || ($message['topic'] ?? '') !== '') fail(404, 'Ettepanekut ei ole.');
         $message['done'] = ($in['done'] ?? true) === true;
         $message['done_note'] = error_text($in, 'note', 2000);
         $message['done_time'] = time();

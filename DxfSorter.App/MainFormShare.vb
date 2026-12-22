@@ -6,12 +6,11 @@ Imports System.Windows.Forms
 
 ' 1.13.54 (kasutaja 21.12.2026): jagatud painutuste teavitus põhiaknas.
 ' 1.13.57 (kasutaja 21.12.2026: "saatsin sõnumi, mis ei ilmu kuskile; kuskil peaks märku andma"): päises alati nähtav nupp
-' "✉ Postkast" (uute sõnumite korral "✉ n uut", oranž ja vilgub), uue sõnumi saabudes hüpikaken paremas allnurgas ja heli.
+' "✉ Vestlused" (uute sõnumite korral "✉ n uut", oranž ja vilgub), uue sõnumi saabudes hüpikaken paremas allnurgas ja heli.
 ' NAS-ilt küsitakse iga 15 s järel ja kohe, kui aken saab fookuse (kasutaja: "tuleb kohale, aga väga aeglaselt"); kui NAS ei vasta või ei tunne postkasti (vana api.php), on nupul "✉ !" ja põhjus vihjes ja logis.
 Partial Public Class MainForm
-    Private ReadOnly mailButton As New Button With {.Text = "✉ Postkast", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
-        .AccessibleName = "Lehemeistri postkast"}
-    Private ReadOnly drawingsButton As New Button With {.Text = "Joonised", .AutoSize = True, .Tag = "workspace-tab", .Visible = False}
+    Private ReadOnly mailButton As New Button With {.Text = "✉ Vestlused", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
+        .AccessibleName = "Lehemeistri vestlused"}
     Private ReadOnly mailRefreshButton As New Button With {.Text = "⟳ Uuenda", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
         .Margin = New Padding(0, 0, 10, 0), .AccessibleName = "Kontrolli postkasti kohe"}
     Private shareUnread As Integer
@@ -32,14 +31,12 @@ Partial Public Class MainForm
 
     Private Sub StartSharePolling()
         mailButton.Visible = NasAccount.Required
-        drawingsButton.Visible = NasAccount.Required
         mailRefreshButton.Visible = NasAccount.Required
         If sharePoll IsNot Nothing Then
             Dim check = CheckSharesAsync()
             Return
         End If
         AddHandler mailButton.Click, Async Sub() Await ShowShareInboxAsync(False)
-        AddHandler drawingsButton.Click, Async Sub() Await ShowShareInboxAsync(False, drawings:=True)
         AddHandler mailRefreshButton.Click, Async Sub()
                                                 mailRefreshButton.Enabled = False
                                                 Try
@@ -194,7 +191,6 @@ Partial Public Class MainForm
 
     Private Sub ShowShareState()
         mailButton.Visible = NasAccount.Required
-        drawingsButton.Visible = NasAccount.Required
         mailRefreshButton.Visible = NasAccount.Required
         If trayIcon IsNot Nothing Then trayIcon.Text = If(shareUnread > 0, "Lehemeister – " & shareUnread.ToString() & " uut sõnumit", "Lehemeister")
         If shareProblem <> "" Then
@@ -205,7 +201,7 @@ Partial Public Class MainForm
             tips.SetTipText(mailButton, shareUnread.ToString() & If(shareUnread = 1, " uus sõnum", " uut sõnumit") &
                 If(shareLatest = "", "", Environment.NewLine & shareLatest) & Environment.NewLine & "Klõpsa, et avada postkast")
         Else
-            mailButton.Text = "✉ Postkast"
+            mailButton.Text = "✉ Vestlused"
             tips.SetTipText(mailButton, "Jooniste küsimused ja jagatud painutused")
         End If
         If shareUnread > 0 AndAlso shareProblem = "" Then
@@ -239,7 +235,7 @@ Partial Public Class MainForm
             Dim layout As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .AutoSize = True, .WrapContents = False, .Padding = New Padding(14, 10, 14, 10)}
             layout.Controls.Add(New Label With {.Text = "✉ Uus sõnum", .AutoSize = True, .Font = New Font(popup.Font, FontStyle.Bold)})
             layout.Controls.Add(New Label With {.Text = If(shareLatest = "", shareUnread.ToString() & " lugemata", shareLatest), .AutoSize = True, .MaximumSize = New Size(360, 0), .Margin = New Padding(3, 6, 3, 8)})
-            Dim openButton As New Button With {.Text = "Ava postkast", .AutoSize = True, .Tag = "primary"}
+            Dim openButton As New Button With {.Text = "Ava vestlused", .AutoSize = True, .Tag = "primary"}
             Dim laterButton As New Button With {.Text = "Hiljem", .AutoSize = True}
             Dim actions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
             actions.Controls.Add(openButton) : actions.Controls.Add(laterButton)
@@ -273,10 +269,10 @@ Partial Public Class MainForm
     End Sub
 
     ''' <summary>Postkast (suggestions = False) või administraatori parandusettepanekud.</summary>
-    Private Async Function ShowShareInboxAsync(suggestions As Boolean, Optional drawings As Boolean = False) As Task
+    Private Async Function ShowShareInboxAsync(suggestions As Boolean) As Task
         sharePopup?.Close()
         Dim chosen As NasShare.ShareMessage
-        Using window As New ShareInboxForm(suggestions, drawings)
+        Using window As New ShareInboxForm(suggestions)
             window.ShowDialog(Me)
             chosen = window.OpenRequest
         End Using

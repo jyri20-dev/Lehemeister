@@ -223,6 +223,7 @@ function login_taken(array $users, string $login): bool
  */
 function move_user_shares(string $folder, string $oldEmail, string $newEmail, string $newName): void
 {
+    if (fold($oldEmail) !== fold($newEmail)) update_topic_membership(dirname($folder), $oldEmail, $newEmail);
     $old = fold($oldEmail);
     if ($old === '' || !is_dir($folder)) return;
     // Üleslaadimise omanik (owner.txt: kes võib sõnumi faile lisada).
@@ -246,6 +247,32 @@ function move_user_shares(string $folder, string $oldEmail, string $newEmail, st
             }
         }
         if ($changed) write_json($file, $message);
+        if (($message['topic'] ?? '') !== '' && $old !== fold($newEmail)) {
+            $read = dirname($file) . '/read-' . hash('sha256', $old);
+            if (is_file($read)) @rename($read, dirname($file) . '/read-' . hash('sha256', fold($newEmail)));
+        }
+    }
+}
+
+function update_topic_membership(string $data, string $oldEmail, string $newEmail = ''): void
+{
+    $file = $data . '/share-topics.json';
+    if (!is_file($file)) return;
+    $lock = fopen($file . '.lock', 'c');
+    if ($lock === false || !flock($lock, LOCK_EX)) fail(500, 'Teemade liikmeid ei saanud lukustada.');
+    try {
+        $topics = read_json($file, []);
+        $old = fold($oldEmail);
+        $new = fold($newEmail);
+        foreach ($topics as &$topic) {
+            if (!in_array($old, $topic['members'] ?? [], true)) continue;
+            $topic['members'] = array_values(array_filter($topic['members'], fn($email) => $email !== $old));
+            if ($new !== '' && !in_array($new, $topic['members'], true)) $topic['members'][] = $new;
+        }
+        unset($topic);
+        write_json($file, $topics);
+    } finally {
+        fclose($lock);
     }
 }
 
@@ -1164,6 +1191,7 @@ function handle_auth(string $action, string $data): void
             $index = find_user($users, $email);
             if ($index === null) reply(200, ['ok' => true]);
             $email = (string)$users[$index]['email'];
+            update_topic_membership(dirname($dir), $email);
             array_splice($users, $index, 1);
             if (admin_count($users) === 0) fail(409, 'Vähemalt üks aktiivne administraator peab jääma.');
             save_users($dir, $users);

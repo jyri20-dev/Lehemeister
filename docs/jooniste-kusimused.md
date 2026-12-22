@@ -1,10 +1,10 @@
 # Jooniste küsimused Lehemeistris
 
-Ava Windowsi päises **Joonised** ja vali **Küsi joonise kohta**. Kirjuta saaja ja sõnum ning lohista joonis või pilt manusealale. Manuse saab ka klõpsuga valida.
+Ava Windowsi päises **Vestlused**, vali **Jooniste küsimused** ning vajuta **Küsi joonise kohta**. Sama joonise saab lisada ka kanali sõnumile. Kirjuta saaja ja sõnum ning lohista joonis või pilt manusealale. Manuse saab ka klõpsuga valida.
 
 Vali manus ning vajuta **Vaata ja märgi**. Lohista vasaku hiirenupuga probleemse koha ümber ring. Hiireratas suumib ning parema nupuga saab pilti liigutada. PDF-i puhul vali soovitud lehekülg. Vajuta **Lisa märgitud pilt** ning seejärel **Saada**. Saaja saab originaalfaili ja märgitud eelvaate.
 
-Saaja avab küsimuse **Jooniste** vaatest või **Postkastist**, leiab originaali nupust **Manused** ning saab vastata samas vestluses. Vaate **Joonised** otsing tunneb ära ka manuse nime. Vestluse olekut saab muuta **Ootel**, **Pooleli** või **Lahendatud**. Jooniseküsimusele saab lisada kuni **10 joonist või fotot**. Märgitud eelvaade mahub neile lisaks. Ühe faili piir on 100 MB. Manuste nimekiri näitab kasutatud kohti ja lubab uue faili enne saatmist eemaldada. Vastates saad linnukesega valida, kas eelmise sõnumi manused lähevad uuesti kaasa. Kümne faili saatmiseks uuenda nii Windowsi rakendus kui NAS-i veebipakett versioonile 1.13.71.
+Saaja avab küsimuse kanalis või **Jooniste küsimuste** vaates. Failinime valides kuvatakse joonis kohe vestluse kõrval. Märgitud joonisel näeb probleemset kohta ja PDF-i puhul märgitud lehekülje numbrit. Nupp **Ava originaal** avab faili eraldi vaates. Otsing tunneb ära ka manuse nime. Vestluse olekut saab muuta **Ootel**, **Pooleli** või **Lahendatud**. Jooniseküsimusele saab lisada kuni **10 joonist või fotot**. Märgitud eelvaade mahub neile lisaks. Ühe faili piir on 100 MB. Manuste nimekiri näitab kasutatud kohti ja lubab uue faili enne saatmist eemaldada. Vastates saad linnukesega valida, kas eelmise sõnumi manused lähevad uuesti kaasa. Kümne faili saatmiseks uuenda nii Windowsi rakendus kui NAS-i veebipakett versioonile 1.13.72. [Vestluskanalite juhend](vestlused.md)
 
 ## Puhastaja ja vealogid
 

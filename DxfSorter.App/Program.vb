@@ -129,7 +129,8 @@ Module Program
                                                      Else
                                                          Await toolWindow.RunSmokeTestAsync(args(1), args(2))
                                                          Await DrawingAttachmentForm.CheckMarkingAsync(toolWindow, args(1), args(2))
-                                                         ShareSendForm.CheckComposer(toolWindow, args(1), args(2))
+                                                         Await ShareSendForm.CheckComposerAsync(toolWindow, args(1), args(2))
+                                                         Await ShareInboxForm.CheckDiscussionAsync(toolWindow, args(1), args(2))
                                                      End If
                                                      File.WriteAllText(Path.Combine(args(2), "clean-ui-smoke-pass.txt"), "PASS: Windowsi aken, analüüs ja eksport.")
                                                      Environment.ExitCode = 0
@@ -390,7 +391,6 @@ Public Class MainForm
         ' NAS-i kasutaja (nimi, vahetamine, keel, administraatoril kasutajate nähtavus) Help-nupu kõrval.
         Dim rightButtons As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
             .Margin = Padding.Empty, .Anchor = AnchorStyles.Right}
-        rightButtons.Controls.Add(drawingsButton)
         rightButtons.Controls.Add(mailButton)
         rightButtons.Controls.Add(accountButton)
         rightButtons.Controls.Add(helpButton)

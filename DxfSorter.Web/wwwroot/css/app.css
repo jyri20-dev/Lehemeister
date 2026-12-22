@@ -418,3 +418,20 @@ details.db-history table.grid { margin-top: 8px; font-size: 13px; color: var(--t
   .license-account .license-seats { grid-column:1; grid-row:2 }
   .license-account-body { grid-template-columns:minmax(0,1fr) }
 }
+
+.topic-admin-layout { display: grid; grid-template-columns: minmax(205px, 280px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.topic-sidebar, .topic-editor { padding: clamp(14px, 2vw, 24px); min-width: 0; }
+.topic-admin-branch { margin-top: 12px; }
+.topic-admin-item { display: grid; gap: 3px; width: 100%; text-align: left; padding: 9px 10px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; overflow-wrap: anywhere; cursor: pointer; }
+.topic-admin-item:hover, .topic-admin-item.current { border-color: #5f9eaa; background: color-mix(in srgb, #15778e 12%, transparent); }
+.topic-admin-item small, .topic-members-heading small, .topic-member small { opacity: .8; }
+.topic-admin-item.topic-child { padding-left: 24px; }
+.topic-editor-heading, .topic-members-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.topic-editor fieldset { margin: 18px 0 12px; border: 1px solid color-mix(in srgb, currentColor 24%, transparent); border-radius: 8px; padding: 12px; min-width: 0; }
+.topic-editor legend { padding: 0 6px; font-weight: 650; }
+.topic-members-heading { margin-top: 12px; }
+.topic-members { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 4px 14px; max-height: 270px; overflow: auto; margin-top: 6px; }
+.topic-member { display: flex; gap: 8px; padding: 5px 0; align-items: flex-start; }
+.topic-member small { display: block; overflow-wrap: anywhere; }
+.topic-posting { margin: 12px 0; }
+@media (max-width: 640px) { .topic-admin-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; } }

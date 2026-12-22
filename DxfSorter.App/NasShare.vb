@@ -17,6 +17,27 @@ Friend Module NasShare
     Friend Const BendAttachmentLimit As Integer = 4
     Friend Const AttachmentMaxBytes As Long = 100L * 1024 * 1024
 
+    Friend Class ShareTopic
+        Public Property Id As String = ""
+        Public Property Name As String = ""
+        Public Property Parent As String = ""
+        Public Property Closed As Boolean
+        Public Overrides Function ToString() As String
+            Return Name & If(Closed, " · suletud", "")
+        End Function
+    End Class
+
+    Friend Async Function ShareTopicsAsync() As Task(Of List(Of ShareTopic))
+        Try
+            Dim reply = Await NasAccount.SendAsync("share_topics")
+            Return If(TryCast(reply("topics"), JsonArray), New JsonArray()).Select(
+                Function(item) New ShareTopic With {.Id = JsonText(item, "id"), .Name = JsonText(item, "name"),
+                    .Parent = JsonText(item, "parent"), .Closed = JsonFlag(item, "closed")}).ToList()
+        Catch ex As NasAccount.NasException When ex.Status = 404 OrElse (ex.Status = 400 AndAlso ex.Message.StartsWith("Tundmatu toiming", StringComparison.OrdinalIgnoreCase))
+            Return New List(Of ShareTopic)
+        End Try
+    End Function
+
     Friend Class SharePerson
         Public Property Email As String = ""
         Public Property Name As String = ""
@@ -65,6 +86,25 @@ Friend Module NasShare
         Public Property Files As New List(Of ShareFile)
         Public Property Job As JsonObject
         Public Property IsDrawing As Boolean
+        Public Property Topic As String = ""
+
+        Public ReadOnly Property MarkedDrawing As String
+            Get
+                Return JsonText(Job, "marked_file")
+            End Get
+        End Property
+
+        Public ReadOnly Property MarkedPage As Integer
+            Get
+                Return Math.Max(1, JsonNumber(Job, "marked_page"))
+            End Get
+        End Property
+
+        Public Function PreviewFor(drawing As ShareFile) As ShareFile
+            If drawing.IsPreview Then Return drawing
+            If Not String.Equals(drawing.FileName, MarkedDrawing, StringComparison.OrdinalIgnoreCase) Then Return Nothing
+            Return Files.FirstOrDefault(Function(file) file.IsPreview)
+        End Function
 
         Public ReadOnly Property Sender As String
             Get
@@ -91,7 +131,7 @@ Friend Module NasShare
     ''' <summary>Saadab sõnumi: esmalt failid osadena, siis sõnum. Tagastab sõnumi tunnuse.</summary>
     Friend Async Function ShareSendAsync(toEmail As String, title As String, question As String, job As JsonObject, files As IList(Of String),
                                          suggestion As Boolean, replyTo As String, Optional reuseFrom As String = Nothing,
-                                         Optional progress As IProgress(Of String) = Nothing) As Task(Of String)
+                                         Optional progress As IProgress(Of String) = Nothing, Optional topic As String = "") As Task(Of String)
         Dim id = DateTime.Now.ToString("yyyyMMdd-HHmmss", Globalization.CultureInfo.InvariantCulture) & "-" & Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant()
         Dim attachments = If(files, Array.Empty(Of String)())
         Dim drawing = JsonText(job, "kind") = "drawing"
@@ -138,7 +178,7 @@ Friend Module NasShare
         Next
         progress?.Report("Salvestan sõnumit NAS-i…")
         Dim body As New JsonObject From {
-            {"id", id}, {"to", toEmail}, {"title", title}, {"question", question}, {"suggestion", suggestion},
+            {"id", id}, {"to", toEmail}, {"topic", topic}, {"title", title}, {"question", question}, {"suggestion", suggestion},
             {"reply_to", If(replyTo, "")}, {"version", GetType(NasShare).Assembly.GetName().Version.ToString(3)}, {"computer", Environment.MachineName},
             {"reuse_files", If(reuseFrom, "")}, {"job", If(job?.DeepClone(), New JsonObject())}}
         Await NasAccount.SendAsync("share_send", body, post:=True)
@@ -146,7 +186,7 @@ Friend Module NasShare
     End Function
 
     Friend Async Function ShareListAsync() As Task(Of (Messages As List(Of ShareMessage), Unread As Integer))
-        Dim reply = Await NasAccount.SendAsync("share_list")
+        Dim reply = Await NasAccount.SendAsync("share_list&channels=1")
         Dim list = If(TryCast(reply("messages"), JsonArray), New JsonArray()).Select(Function(item) ReadMessage(item)).ToList()
         Return (list, JsonNumber(reply, "unread"))
     End Function
@@ -159,7 +199,7 @@ Friend Module NasShare
     ''' <summary>Lugemata saabunud sõnumite arv ja viimase pealkiri (märgutuli). Ei viska erindit: kui NAS ei vasta, Count = -1 ja Latest = põhjus.</summary>
     Friend Async Function ShareUnreadAsync() As Task(Of (Count As Integer, Latest As String))
         Try
-            Dim reply = Await NasAccount.SendAsync("share_unread")
+            Dim reply = Await NasAccount.SendAsync("share_unread&channels=1")
             Dim latest = reply("latest")
             Dim text = If(latest Is Nothing, "", JsonText(latest, "title") & " · " & JsonText(latest, "from"))
             Return (JsonNumber(reply, "unread"), text)
@@ -190,13 +230,22 @@ Friend Module NasShare
         Directory.CreateDirectory(folder)
         Dim target = Path.Combine(folder, Path.GetFileName(item.FileName))
         If Not File.Exists(target) OrElse New FileInfo(target).Length <> item.Size Then
-            Using response = Await NasAccount.LargeFileClient().GetAsync("api.php?a=share_download&id=" & Uri.EscapeDataString(message.Id) & "&n=" & item.Index.ToString())
-                If Not response.IsSuccessStatusCode Then Throw New NasAccount.NasException("Joonise allalaadimine ebaõnnestus (" & CInt(response.StatusCode).ToString() & ")", CInt(response.StatusCode))
-                Dim bytes = Await response.Content.ReadAsByteArrayAsync()
-                Dim temp = target & ".nas-tmp"
-                File.WriteAllBytes(temp, bytes)
-                File.Move(temp, target, True)
-            End Using
+            Dim temporary = target & "." & Guid.NewGuid().ToString("N") & ".nas-tmp"
+            Try
+                Using timeout As New Threading.CancellationTokenSource(TimeSpan.FromMinutes(10))
+                    Dim url = "api.php?a=share_download&id=" & Uri.EscapeDataString(message.Id) & "&n=" & item.Index.ToString()
+                    Using response = Await NasAccount.LargeFileClient().GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                        If Not response.IsSuccessStatusCode Then Throw New NasAccount.NasException("Joonise allalaadimine ebaõnnestus (" & CInt(response.StatusCode).ToString() & ")", CInt(response.StatusCode))
+                        Using output As New FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync:=True)
+                            Await response.Content.CopyToAsync(output, timeout.Token)
+                            If output.Length <> item.Size Then Throw New IOException("Manuse allalaadimine jäi pooleli.")
+                        End Using
+                    End Using
+                End Using
+                If Not File.Exists(target) OrElse New FileInfo(target).Length <> item.Size Then File.Move(temporary, target, True)
+            Finally
+                File.Delete(temporary)
+            End Try
         End If
         Return target
     End Function
@@ -270,7 +319,7 @@ Friend Module NasShare
             .Title = JsonText(item, "title"), .Question = JsonText(item, "question"), .Suggestion = JsonFlag(item, "suggestion"),
             .IsRead = JsonFlag(item, "read"), .Mine = JsonFlag(item, "mine"), .Archived = JsonFlag(item, "archived"),
             .State = If(JsonText(item, "state") = "", "waiting", JsonText(item, "state")), .StateBy = JsonText(item, "state_by"), .Done = JsonFlag(item, "done"), .DoneNote = JsonText(item, "done_note"),
-            .Job = TryCast(item?("job"), JsonObject),
+            .Job = TryCast(item?("job"), JsonObject), .Topic = JsonText(item, "topic"),
             .IsDrawing = JsonText(item, "kind") = "drawing" OrElse JsonText(item?("job"), "kind") = "drawing"}
         For Each entry In If(TryCast(item?("files"), JsonArray), New JsonArray())
             message.Files.Add(New ShareFile With {.Index = JsonNumber(entry, "n"), .FileName = JsonText(entry, "name"), .Size = JsonNumber(entry, "size")})

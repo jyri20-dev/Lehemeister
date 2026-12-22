@@ -394,7 +394,7 @@ Public Class DrawingCleanerForm
                                                          Try
                                                              plan = DxfSorter.DrawingCleaner.Analyze(filename, options)
                                                              For Each warning In plan.Warnings : Diagnostics.Warn("Puhastaja hoiatus", warning, filename) : Next
-                                                             If plan.KeptCount = 0 Then Diagnostics.Warn("Puhastaja tühi tulemus", "Valitud reeglite järel ei jää lõikegeomeetriat. Faili ei salvestata.", filename)
+                                                             If plan.KeptCount = 0 Then Diagnostics.Problem("Puhastaja tühi tulemus", "Valitud reeglite järel ei jää lõikegeomeetriat. Faili ei salvestata.", filename)
                                                              fileOperation.Complete("Alles=" & plan.KeptCount.ToString() & "; SHA256=" & plan.SourceSha256)
                                                              ' Lõikepikkus ja sisselõiked tabelisse (1.13.11); kui eelvaadet ei saa lugeda, jääb lahter tühjaks.
                                                              If plan.KeptCount > 0 Then

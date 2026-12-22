@@ -80,6 +80,7 @@ Partial Public Class MainForm
             Await NasAccount.RefreshAsync()
             If IsDisposed Then Return
             licenseLocked = False
+            Dim flush = NasErrorLog.FlushAsync()
             viewHost.Enabled = True
             ApplyAccess()
         Catch ex As NasAccount.NasException When ex.Status = 401 OrElse ex.Status = 403 OrElse ex.Status = 409

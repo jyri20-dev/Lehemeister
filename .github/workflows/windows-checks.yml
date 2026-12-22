@@ -114,7 +114,11 @@ jobs:
             Stop-Process -Id $process.Id -Force
             throw 'Bend check form test timed out.'
           }
-          if ($process.ExitCode -ne 0) { throw "Bend check form test failed: $($process.ExitCode)" }
+          if ($process.ExitCode -ne 0) {
+            $log = Get-ChildItem './publish/Logi' -Filter 'cad-*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($log) { Get-Content -LiteralPath $log.FullName -Tail 30 }
+            throw "Bend check form test failed: $($process.ExitCode)"
+          }
           Get-Content (Join-Path $outputFolder 'bend-ui-smoke-pass.txt')
       - name: Test Windows form with Russian position table
         if: ${{ !cancelled() }}

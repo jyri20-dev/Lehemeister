@@ -187,6 +187,9 @@ Partial Friend Class BendCheckForm
         ' 1.13.53: kaherealine tekst (pealkiri + failitüübid), Puhasta punase tekstiga (Tag "danger").
         dropArea = New DropZone("Lohista joonis siia" & Environment.NewLine & "või klõpsa · STEP, DXF, DWG, PDF", Sub() OpenDrawing()) With {.AutoSize = False, .Dock = DockStyle.Fill, .Margin = New Padding(0, 0, 6, 6)}
         Dim inputButtons = New Button() {sketchButton, clearDetailButton}
+        dropArea.TabIndex = 0
+        sketchButton.TabIndex = 1
+        clearDetailButton.TabIndex = 2
         inputRow.Controls.Add(dropArea)
         For Each inputButton In inputButtons
             inputButton.AutoSize = False
@@ -466,7 +469,7 @@ Partial Friend Class BendCheckForm
         Dim fitResultBar = Sub()
                                Dim available = rightPanel.ClientSize.Height
                                Dim preferred = resultBar.GetPreferredSize(New Size(resultViewport.ClientSize.Width, 0)).Height + resultViewport.Margin.Vertical
-                               Dim height = Math.Min(preferred, CInt(available * 0.4))
+                               Dim height = Math.Min(preferred, Math.Min(CInt(available * 0.35), Math.Max(40, available - 270)))
                                If height > 0 AndAlso (rightPanel.RowStyles(3).SizeType <> SizeType.Absolute OrElse rightPanel.RowStyles(3).Height <> height) Then
                                    rightPanel.RowStyles(3).SizeType = SizeType.Absolute
                                    rightPanel.RowStyles(3).Height = height
@@ -2233,9 +2236,9 @@ Partial Friend Class BendCheckForm
     End Function
 
     Private Sub CheckKeyboardNavigation(problems As List(Of String))
-        sketchButton.Select()
-        If Not ProcessDialogKey(Keys.Tab) OrElse Not clearDetailButton.Focused Then problems.Add("Tab ei liigu joonistamiselt puhastamisele.")
-        If Not ProcessDialogKey(Keys.Shift Or Keys.Tab) OrElse Not sketchButton.Focused Then problems.Add("Shift+Tab ei liigu tagasi joonistamisele.")
+        ActiveControl = sketchButton
+        If Not ProcessDialogKey(Keys.Tab) OrElse ActiveControl IsNot clearDetailButton Then problems.Add("Tab ei liigu joonistamiselt puhastamisele.")
+        If Not ProcessDialogKey(Keys.Shift Or Keys.Tab) OrElse ActiveControl IsNot sketchButton Then problems.Add("Shift+Tab ei liigu tagasi joonistamisele.")
     End Sub
 
     Private Sub CheckSidebarLayout(problems As List(Of String))

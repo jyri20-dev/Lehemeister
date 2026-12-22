@@ -1,5 +1,6 @@
 Imports System.Drawing
 Imports System.Net.Http
+Imports System.Runtime.InteropServices
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
 
@@ -9,7 +10,7 @@ Imports System.Windows.Forms
 ' NAS-ilt küsitakse iga 15 s järel ja kohe, kui aken saab fookuse (kasutaja: "tuleb kohale, aga väga aeglaselt"); kui NAS ei vasta või ei tunne postkasti (vana api.php), on nupul "✉ !" ja põhjus vihjes ja logis.
 Partial Public Class MainForm
     Private ReadOnly mailButton As New Button With {.Text = "✉ Postkast", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
-        .AccessibleName = "Jagatud painutuste postkast"}
+        .AccessibleName = "Lehemeistri postkast"}
     Private ReadOnly mailRefreshButton As New Button With {.Text = "⟳ Uuenda", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
         .Margin = New Padding(0, 0, 10, 0), .AccessibleName = "Kontrolli postkasti kohe"}
     Private shareUnread As Integer
@@ -191,17 +192,17 @@ Partial Public Class MainForm
     Private Sub ShowShareState()
         mailButton.Visible = NasAccount.Required
         mailRefreshButton.Visible = NasAccount.Required
-        If trayIcon IsNot Nothing Then trayIcon.Text = If(shareUnread > 0, "Lehemeister – " & shareUnread.ToString() & " uut jagatud painutust", "Lehemeister")
+        If trayIcon IsNot Nothing Then trayIcon.Text = If(shareUnread > 0, "Lehemeister – " & shareUnread.ToString() & " uut sõnumit", "Lehemeister")
         If shareProblem <> "" Then
             mailButton.Text = "✉ !"
             tips.SetTipText(mailButton, "Postkast: NAS ei vastanud – " & shareProblem & Environment.NewLine & "Kui NAS-i pakett on vanem kui 1.13.54, paigalda uus pakett (Build-Nas).")
         ElseIf shareUnread > 0 Then
             mailButton.Text = "✉ " & shareUnread.ToString() & " uut"
-            tips.SetTipText(mailButton, shareUnread.ToString() & If(shareUnread = 1, " uus jagatud painutus", " uut jagatud painutust") &
+            tips.SetTipText(mailButton, shareUnread.ToString() & If(shareUnread = 1, " uus sõnum", " uut sõnumit") &
                 If(shareLatest = "", "", Environment.NewLine & shareLatest) & Environment.NewLine & "Klõpsa, et avada postkast")
         Else
             mailButton.Text = "✉ Postkast"
-            tips.SetTipText(mailButton, "Jagatud painutused (Painutus → Edasta…)")
+            tips.SetTipText(mailButton, "Jooniste küsimused ja jagatud painutused")
         End If
         If shareUnread > 0 AndAlso shareProblem = "" Then
             mailButton.ForeColor = Color.Black
@@ -219,16 +220,20 @@ Partial Public Class MainForm
     End Function
 
     ''' <summary>Hüpikaken paremas allnurgas (ei võta fookust); kaob 20 s pärast või klõpsuga.</summary>
+    <DllImport("user32.dll")>
+    Private Shared Function MessageBeep(sound As UInteger) As Boolean
+    End Function
+
     Private Sub ShowSharePopup()
         Try
-            Media.SystemSounds.Asterisk.Play()
+            MessageBeep(&H40UI)
             sharePopup?.Close()
             Dim popup As New Form With {.FormBorderStyle = FormBorderStyle.FixedToolWindow, .ShowInTaskbar = False, .TopMost = True,
                 .StartPosition = FormStartPosition.Manual, .Text = "Lehemeister", .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 .MinimizeBox = False, .MaximizeBox = False}
             AppTheme.Initialize(popup)
             Dim layout As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .AutoSize = True, .WrapContents = False, .Padding = New Padding(14, 10, 14, 10)}
-            layout.Controls.Add(New Label With {.Text = "✉ Uus jagatud painutus", .AutoSize = True, .Font = New Font(popup.Font, FontStyle.Bold)})
+            layout.Controls.Add(New Label With {.Text = "✉ Uus sõnum", .AutoSize = True, .Font = New Font(popup.Font, FontStyle.Bold)})
             layout.Controls.Add(New Label With {.Text = If(shareLatest = "", shareUnread.ToString() & " lugemata", shareLatest), .AutoSize = True, .MaximumSize = New Size(360, 0), .Margin = New Padding(3, 6, 3, 8)})
             Dim openButton As New Button With {.Text = "Ava postkast", .AutoSize = True, .Tag = "primary"}
             Dim laterButton As New Button With {.Text = "Hiljem", .AutoSize = True}

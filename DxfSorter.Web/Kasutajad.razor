@@ -82,8 +82,12 @@
 
                 </div>
 
-                <section class="card settings-save">
+                <section class="card settings-save @(SettingsDirty ? "dirty" : "")">
                     <div class="buttons">
+                        @if (SettingsDirty)
+                        {
+                            <span class="dirty-note">● Salvestamata muudatused</span>
+                        }
                         <button class="button primary" @onclick="SaveSettings" disabled="@busy">Salvesta seaded</button>
                         <button class="button" @onclick="TestMail" disabled="@(busy || !Auth.MailConfigured)">Saada proovikiri mulle</button>
                         <span class="muted">„Salvesta seaded“ salvestab kõik selle lehe väljad korraga.</span>
@@ -99,11 +103,18 @@
 }
 else
 {
-<div class="work">
+@* 1.13.74 (kasutaja 22.12.2026: "halduspaneel visuaalselt paremaks, et oleks silmaga aru saada, et midagi on muutunud; kasutajate
+   haldus eraldi: kasutajad, pingi operaatorid, joonestajad jne"): kontod on töörühmade kaupa (Auth.Teams), rühma filter üleval,
+   igal kontol rühma värv, olek ja nähtavad tööülesanded kohe näha; muudetud konto saab rohelise "Salvestatud" märgi ja teade
+   tuleb paremasse alanurka (Teade). *@
+<div class="work users-admin">
     <aside class="left">
         <section class="card">
             <h2>Minu konto</h2>
-            <p>@Auth.User?.Shown<br /><span class="muted">@(Auth.IsAdmin ? "Administraator" : "Kasutaja")</span></p>
+            <div class="me-line">
+                <span class="avatar" style="--team:@TeamColor(Auth.User?.team)">@Initials(Auth.User?.Shown)</span>
+                <span><strong>@Auth.User?.Shown</strong><small class="muted">@(Auth.IsAdmin ? "Administraator" : "Kasutaja")@(TeamName(Auth.User?.team) is { } myTeam ? " · " + myTeam : "")</small></span>
+            </div>
             @if (Auth.User?.password != true)
             {
                 <div class="buttons"><button class="button" type="button" @onclick="Logout">Logi välja</button></div>
@@ -130,15 +141,30 @@ else
         {
             <section class="card">
                 <h2>Lisa kasutaja</h2>
-                @* Rühmad (kasutaja soov 15.12.2026): Kasutajad = nimi + e-post; Administraatorid = nimi + e-post + parool. *@
+                @* Roll (kasutaja soov 15.12.2026): Kasutaja = nimi + e-post; Administraator = nimi + e-post + parool.
+                   Töörühm (1.13.74): rühmitab haldusvaate ja valib uuele liikmele rühma tööülesanded. *@
                 <form @onsubmit="Invite">
                     <label class="field">
-                        <span>Rühm</span>
+                        <span>Roll</span>
                         <select @bind="inviteRole">
-                            <option value="user">Kasutajad</option>
-                            <option value="admin">Administraatorid</option>
+                            <option value="user">Kasutaja</option>
+                            <option value="admin">Administraator</option>
                         </select>
                     </label>
+                    <label class="field">
+                        <span>Töörühm</span>
+                        <select @bind="inviteTeam">
+                            <option value="">Määramata</option>
+                            @foreach (var team in Auth.Teams)
+                            {
+                                <option value="@team.Key">@team.One</option>
+                            }
+                        </select>
+                    </label>
+                    @if (Auth.TeamOf(inviteTeam) is { } chosen)
+                    {
+                        <p class="muted small-note">Näeb: @FeatureNames(chosen.Defaults) (saab hiljem muuta).</p>
+                    }
                     <label class="field"><span>Nimi</span><input @bind="inviteName" @bind:event="oninput" autocomplete="off" /></label>
                     <label class="field"><span>E-post</span><input type="email" @bind="inviteEmail" @bind:event="oninput" autocomplete="off" /></label>
                     @if (inviteRole == "admin")
@@ -148,7 +174,6 @@ else
                     }
                     <div class="buttons"><button class="button primary" type="submit" disabled="@busy">@(inviteRole == "admin" ? "Lisa administraator" : "Lisa kasutaja")</button></div>
                 </form>
-                @* Vormi teade vormi all (varem ilmus paremas veerus tabelite kohal ja jäi märkamata). *@
                 @if (inviteMessage != "")
                 {
                     <p class="@(inviteOk ? "state good" : "state bad")">@inviteMessage</p>
@@ -180,7 +205,7 @@ else
             {
                 @* Konto taotlused (kasutaja soov 15.12.2026): töötaja sisestas nime ja e-posti, admin kinnitab. *@
                 <section class="card pending-card">
-                    <h2>Ootavad kinnitust (@requests.Count)</h2>
+                    <h2><span class="pulse-dot" aria-hidden="true"></span>Ootavad kinnitust (@requests.Count)</h2>
                     <div class="table-wrap">
                         <table class="grid">
                             <thead><tr><th>Nimi</th><th>E-post</th><th>Millal</th><th>Kust</th><th></th></tr></thead>
@@ -193,7 +218,7 @@ else
                                         <td>@request.When</td>
                                         <td>@(request.source == "windows" ? "Windows " + request.computer : "veeb")</td>
                                         <td>
-                                            <button class="button primary" @onclick='() => Act(() => Auth.ApproveAsync(request.id), request.name + ": konto kinnitati. Ta logib sisse e-posti " + request.email + " ja nimega " + request.name + ".")' disabled="@busy">Kinnita</button>
+                                            <button class="button primary" @onclick='() => Act(() => Auth.ApproveAsync(request.id), request.name + ": konto kinnitati. Ta logib sisse e-posti " + request.email + " ja nimega " + request.name + ". Määra talle töörühm.")' disabled="@busy">Kinnita</button>
                                             <button class="button" @onclick='() => Act(() => Auth.RejectAsync(request.id), request.name + ": taotlus lükati tagasi.")' disabled="@busy">Keeldu</button>
                                         </td>
                                     </tr>
@@ -203,102 +228,170 @@ else
                     </div>
                 </section>
             }
-            @if (message != "")
-            {
-                <p class="@(messageOk ? "state good" : "state bad")">@message</p>
-            }
             <header class="card license-overview">
                 <div class="license-title">
-                    <div><h1>Kasutajad ja litsentsid</h1><p class="muted">Tavakasutajal on vaikimisi üks seadmekoht. Alates 15. päevast vajab Windowsi litsents igapäevast kohtvõrgu kontrolli.</p></div>
-                    <button class="button" @onclick="() => ReloadAsync(false)" disabled="@busy">Uuenda andmeid</button>
+                    <div><h1>Kasutajad ja litsentsid</h1><p class="muted">Kontod töörühmade kaupa. Tavakasutajal on vaikimisi üks seadmekoht; alates 15. päevast vajab Windowsi litsents kohtvõrgu kontrolli.</p></div>
+                    <button class="button" @onclick="() => ReloadAsync(false)" disabled="@busy">⟳ Uuenda andmeid</button>
                 </div>
                 <dl>
                     <div><dt>Aktiivsed kontod</dt><dd>@users.Count(u => u.active)</dd></div>
                     <div><dt>Kasutusel seadmekohad</dt><dd>@users.Where(u => !u.IsAdmin && u.active).Sum(u => u.devices.Count)</dd></div>
                     <div><dt>Hiljuti ühendunud seadmed</dt><dd>@users.Where(u => u.active).SelectMany(u => u.devices).Count(d => d.Recent)</dd></div>
+                    <div class="@(Unassigned > 0 ? "attention" : "")"><dt>Töörühm määramata</dt><dd>@Unassigned</dd></div>
                 </dl>
-                <label class="license-search">Otsi kontot või seadet <input type="search" @bind="accountQuery" @bind:event="oninput" placeholder="Nimi, e-post või seadme nimi" /></label>
+                <div class="team-filter" role="group" aria-label="Töörühm">
+                    @foreach (var group in FilterChips)
+                    {
+                        var key = group.Key;
+                        <button type="button" class="team-chip @(teamFilter == key ? "current" : "")" style="--team:@group.Color" @onclick="() => teamFilter = key">
+                            <span class="team-dot" aria-hidden="true"></span>@group.Name <b>@group.Count</b>
+                        </button>
+                    }
+                </div>
+                <label class="license-search">Otsi <input type="search" @bind="accountQuery" @bind:event="oninput" placeholder="Nimi, e-post või seadme nimi" /></label>
             </header>
-            <div class="license-accounts">
-                @foreach (var user in FilteredAccounts)
-                {
-                    var self = user.email == Auth.User?.email;
-                    var editing = editUser == user.email;
-                    var full = !user.IsAdmin && user.devices.Count >= user.seat_limit;
-                    <details class="card license-account" @key="user.email">
-                        <summary>
-                            <span class="license-account-name"><strong>@user.Shown</strong><small>@(user.HasEmail ? user.email : user.contact) · @(user.IsAdmin ? "Administraator" : user.active ? "Aktiivne konto" : "Konto välja lülitatud")</small></span>
-                            <span class="license-seats">
-                                <b class="state @(full ? "warn" : "good")">@(user.IsAdmin ? "Piiramata" : $"{user.devices.Count} / {user.seat_limit} kohta")</b>
-                                <small>@(user.devices.Count == 0 ? "Seadmeid pole" : string.Join(", ", user.devices.Select(d => d.name)))</small>
-                            </span>
-                            <span class="license-expand">Halda kontot <span aria-hidden="true">⌄</span></span>
-                        </summary>
-                        <div class="license-account-body">
-                            <section>
-                                <h3>Seadmed ja kohtvõrgu kinnitus</h3>
-                                @if (user.devices.Count == 0) { <p class="muted">Sellel kontol pole aktiivseid seadmekohti.</p> }
-                                @foreach (var device in user.devices)
-                                {
-                                    <div class="user-device">
-                                        <div><strong>@device.name</strong>
-                                            <small>@(device.Recent ? "Hiljuti ühendunud" : "Viimati ühendunud " + device.LastSeen)</small>
-                                            @if (device.windows) { <small>Kohtvõrgus kinnitatud @device.LocalVerified · @device.LicenseState</small> }
-                                            else { <small>Brauser või varasem Windowsi klient</small> }
+
+            @foreach (var group in Groups)
+            {
+                <section class="team-group" style="--team:@group.Color" @key="group.Key">
+                    <h2 class="team-heading">
+                        <span class="team-dot" aria-hidden="true"></span>@group.Name <span class="team-count">@group.Users.Count</span>
+                        @if (Auth.TeamOf(group.Key) is { } info)
+                        {
+                            <small>Vaikimisi näeb: @FeatureNames(info.Defaults)</small>
+                        }
+                        else if (group.Key == "")
+                        {
+                            <small>Ava konto → Muuda ja vali töörühm.</small>
+                        }
+                    </h2>
+                    <div class="license-accounts">
+                        @foreach (var user in group.Users)
+                        {
+                            var self = user.email == Auth.User?.email;
+                            var editing = editUser == user.email;
+                            var full = !user.IsAdmin && user.devices.Count >= user.seat_limit;
+                            var saved = JustSaved(user.email);
+                            <details class="card license-account @(saved ? "just-saved" : "") @(user.active ? "" : "inactive")" style="--team:@TeamColor(user.team)" @key="user.email" open="@(editing || openUser == user.email)">
+                                <summary @onclick="() => ToggleOpen(user.email)" @onclick:preventDefault="true">
+                                    <span class="avatar" aria-hidden="true">@Initials(user.Shown)</span>
+                                    <span class="license-account-name">
+                                        <strong>@user.Shown</strong>
+                                        <small>@(user.HasEmail ? user.email : user.contact)</small>
+                                    </span>
+                                    <span class="account-badges">
+                                        @if (user.IsAdmin) { <span class="badge admin">Administraator</span> }
+                                        @if (!user.IsAdmin || TeamOne(user.team) != null) { <span class="badge team">@(TeamOne(user.team) ?? "Töörühm määramata")</span> }
+                                        @if (!user.active) { <span class="badge off">Välja lülitatud</span> }
+                                        @if (saved) { <span class="badge saved">✓ Salvestatud</span> }
+                                    </span>
+                                    <span class="account-features" title="Nähtavad tööülesanded">
+                                        @{ var visibleFeatures = Auth.Features.Where(feature => FeatureOn(user, feature.Key)).ToList(); }
+                                        @foreach (var feature in visibleFeatures)
+                                        {
+                                            <span class="feature-pill on">@feature.Name</span>
+                                        }
+                                        @if (visibleFeatures.Count == 0) { <span class="feature-pill none">Ühtegi tööülesannet ei näe</span> }
+                                    </span>
+                                    <span class="license-seats">
+                                        <b class="state @(full ? "warn" : "good")">@(user.IsAdmin ? "Piiramata" : $"{user.devices.Count} / {user.seat_limit} kohta")</b>
+                                        <small>@(user.devices.Count == 0 ? "Seadmeid pole" : string.Join(", ", user.devices.Select(d => d.name)))</small>
+                                        <small>Viimati sees @user.LastLogin</small>
+                                    </span>
+                                    <span class="license-expand">@(openUser == user.email || editing ? "Sulge" : "Halda") <span aria-hidden="true">⌄</span></span>
+                                </summary>
+                                <div class="license-account-body">
+                                    <section>
+                                        <h3>Konto</h3>
+                                        @if (editing)
+                                        {
+                                            <label class="field"><span>Nimi</span><input @bind="editName" @bind:event="oninput" /></label>
+                                            <label class="field"><span>E-post</span><input type="email" @bind="editEmail" @bind:event="oninput" /></label>
+                                            <label class="field">
+                                                <span>Töörühm</span>
+                                                <select @bind="editTeam">
+                                                    <option value="">Määramata</option>
+                                                    @foreach (var team in Auth.Teams)
+                                                    {
+                                                        <option value="@team.Key">@team.One</option>
+                                                    }
+                                                </select>
+                                            </label>
+                                            @if (editTeam != (user.team ?? "") && Auth.TeamOf(editTeam) is { } newTeam)
+                                            {
+                                                <label class="check"><input type="checkbox" @bind="editApplyDefaults" /> Pane ka rühma tööülesanded (@FeatureNames(newTeam.Defaults))</label>
+                                            }
+                                            @if (!user.IsAdmin) { <label class="field"><span>Seadmekohtade arv</span><input type="number" min="1" @bind="editSeats" /></label> }
+                                            @if (!user.IsAdmin && !user.password)
+                                            {
+                                                <p class="muted small-note">Ta logib sisse e-posti ja nimega: pärast muutmist uute andmetega (Windowsi programm küsib need uuesti).</p>
+                                            }
+                                            <div class="buttons">
+                                                <button class="button primary" @onclick="() => SaveEdit(user)" disabled="@busy">Salvesta</button>
+                                                <button class="button" @onclick="CancelEdit" disabled="@busy">Loobu</button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <dl class="account-facts">
+                                                <div><dt>Roll</dt><dd>@(user.IsAdmin ? "Administraator" : "Kasutaja")</dd></div>
+                                                <div><dt>Töörühm</dt><dd>@(TeamOne(user.team) ?? "määramata")</dd></div>
+                                                <div><dt>Sisselogimine</dt><dd>@(user.password ? "e-post + parool" : "e-post + nimi")</dd></div>
+                                                <div><dt>Viimati sees</dt><dd>@user.LastLogin</dd></div>
+                                            </dl>
+                                            <button class="button" @onclick="() => StartEdit(user)" disabled="@busy">✎ Muuda nime, e-posti, rühma ja kohti</button>
+                                        }
+                                        <h3>Tööülesanded</h3>
+                                        <div class="license-features" aria-label="Lubatud tööülesanded">
+                                            @foreach (var feature in Auth.Features)
+                                            {
+                                                var key = feature.Key;
+                                                var forAll = settings?.hidden?.Contains(key) == true;
+                                                var on = !forAll && !user.hidden.Contains(key);
+                                                <label class="feature-toggle @(on ? "on" : "")" title="@(forAll ? "Peidetud kõigile (Seaded)" : on ? "Klõps peidab" : "Klõps lubab")">
+                                                    <input type="checkbox" checked="@on" disabled="@(busy || forAll)"
+                                                           @onchange="e => ToggleUserFeature(user, key, e.Value is true)" /> @(on ? "✓ " : "")@feature.Name
+                                                </label>
+                                            }
                                         </div>
-                                        @if (!self) { <button class="button" @onclick="() => RevokeDevice(user, device)" disabled="@busy">Vabasta koht</button> }
-                                    </div>
-                                }
-                            </section>
-                            <section>
-                                <h3>Konto ja õigused</h3>
-                                @if (editing)
-                                {
-                                    <label class="field"><span>Nimi</span><input @bind="editName" /></label>
-                                    <label class="field"><span>E-post</span><input type="email" @bind="editEmail" /></label>
-                                    @if (!user.IsAdmin) { <label class="field"><span>Seadmekohtade arv</span><input type="number" min="1" @bind="editSeats" /></label> }
-                                    <div class="buttons">
-                                        <button class="button primary" @onclick="() => SaveEdit(user)" disabled="@busy">Salvesta</button>
-                                        <button class="button" @onclick="CancelEdit" disabled="@busy">Loobu</button>
-                                    </div>
-                                }
-                                else
-                                {
-                                    <p class="muted">Viimane sisselogimine @user.LastLogin</p>
-                                    <button class="button" @onclick="() => StartEdit(user)" disabled="@busy">Muuda kontot ja kohti</button>
-                                }
-                                <div class="license-features" aria-label="Lubatud tööülesanded">
-                                    @foreach (var feature in Auth.Features)
-                                    {
-                                        var key = feature.Key;
-                                        var forAll = settings?.hidden?.Contains(key) == true;
-                                        <label class="check" title="@(forAll ? "Peidetud kõigile" : "")">
-                                            <input type="checkbox" checked="@(!forAll && !user.hidden.Contains(key))" disabled="@(busy || forAll)"
-                                                   @onchange="e => ToggleUserFeature(user, key, e.Value is true)" /> @feature.Name
-                                        </label>
-                                    }
+                                        <div class="buttons account-actions">
+                                            @if (user.HasEmail)
+                                            {
+                                                <button class="button" @onclick="() => ResetLink(user)" disabled="@(busy || !user.active)">Parooli link</button>
+                                            }
+                                            @if (!self && (user.IsAdmin || user.password))
+                                            {
+                                                <button class="button" @onclick='() => Act(() => Auth.SetRoleAsync(user.email, user.IsAdmin ? "user" : "admin"), user.Shown + ": roll muudeti.", user.email)' disabled="@busy">@(user.IsAdmin ? "Tee kasutajaks" : "Tee adminiks")</button>
+                                            }
+                                            @if (!self)
+                                            {
+                                                <button class="button" @onclick='() => Act(() => Auth.SetActiveAsync(user.email, !user.active), user.Shown + (user.active ? ": konto lülitati välja (seansid lõpetati)." : ": konto lülitati sisse."), user.email)' disabled="@busy">@(user.active ? "Lülita välja" : "Lülita sisse")</button>
+                                                <button class="button danger" @onclick="() => Delete(user)" disabled="@busy">Kustuta</button>
+                                            }
+                                        </div>
+                                    </section>
+                                    <section>
+                                        <h3>Seadmed ja kohtvõrgu kinnitus</h3>
+                                        @if (user.devices.Count == 0) { <p class="muted">Sellel kontol pole aktiivseid seadmekohti.</p> }
+                                        @foreach (var device in user.devices)
+                                        {
+                                            <div class="user-device">
+                                                <div><strong>@device.name</strong>
+                                                    <small>@(device.Recent ? "● Hiljuti ühendunud" : "Viimati ühendunud " + device.LastSeen)</small>
+                                                    @if (device.windows) { <small>Kohtvõrgus kinnitatud @device.LocalVerified · @device.LicenseState</small> }
+                                                    else { <small>Brauser või varasem Windowsi klient</small> }
+                                                </div>
+                                                @if (!self) { <button class="button" @onclick="() => RevokeDevice(user, device)" disabled="@busy">Vabasta koht</button> }
+                                            </div>
+                                        }
+                                    </section>
                                 </div>
-                                <div class="buttons">
-                                    @if (user.HasEmail)
-                                    {
-                                        <button class="button" @onclick="() => ResetLink(user)" disabled="@(busy || !user.active)">Parooli link</button>
-                                    }
-                                    @if (!self && (user.IsAdmin || user.password))
-                                    {
-                                        <button class="button" @onclick='() => Act(() => Auth.SetRoleAsync(user.email, user.IsAdmin ? "user" : "admin"), "Konto roll muudeti.")' disabled="@busy">@(user.IsAdmin ? "Tee kasutajaks" : "Tee adminiks")</button>
-                                    }
-                                    @if (!self)
-                                    {
-                                        <button class="button" @onclick='() => Act(() => Auth.SetActiveAsync(user.email, !user.active), user.active ? "Konto lülitati välja (seansid lõpetati)." : "Konto lülitati sisse.")' disabled="@busy">@(user.active ? "Lülita välja" : "Lülita sisse")</button>
-                                        <button class="button" @onclick="() => Delete(user)" disabled="@busy">Kustuta</button>
-                                    }
-                                </div>
-                            </section>
-                        </div>
-                    </details>
-                }
-                @if (users.Count > 0 && !FilteredAccounts.Any()) { <p class="muted">Otsingule vastavaid kontosid ei leitud.</p> }
-            </div>
+                            </details>
+                        }
+                    </div>
+                </section>
+            }
+            @if (users.Count > 0 && !Groups.Any()) { <p class="muted">Otsingule või rühmale vastavaid kontosid ei leitud.</p> }
             @if (invites.Count > 0)
             {
                 <section class="card">
@@ -323,6 +416,7 @@ else
     }
 </div>
 }
+<Teade Text="@toastText" Ok="@toastOk" Stamp="@toastStamp" />
 
 @code {
     /// <summary>"users" = konto ja kasutajad (vaikimisi); "settings" = Haldus → Seaded (ainult administraator).</summary>
@@ -334,7 +428,103 @@ else
     private string oldPassword = "", newPassword = "", newRepeat = "";
     private string inviteEmail = "", inviteName = "", inviteRole = "user", invitePassword = "", inviteRepeat = "";
     private string lastLink = "", lastLinkEmail = "", lastLinkNote = "";
-    private string message = "", accountMessage = "", settingsMessage = "", inviteMessage = "";
+    // 1.13.74: töörühmad, filter, avatud konto, salvestatud märk ja teade paremas alanurgas.
+    private string inviteTeam = "", editTeam = "", teamFilter = "all", openUser = "";
+    private bool editApplyDefaults = true;
+    private readonly Dictionary<string, DateTime> savedAt = new(StringComparer.OrdinalIgnoreCase);
+    private string toastText = "";
+    private bool toastFromInvite, toastFromAccount, toastFromSettings;
+    private int toastStamp;
+    private bool toastOk => toastFromInvite ? inviteOk : toastFromAccount ? accountOk : toastFromSettings ? settingsOk : messageOk;
+    private string messageText = "", accountText = "", settingsText = "", inviteText = "";
+    private string message { get => messageText; set { messageText = value; Toast(value, false, false, false); } }
+    private string accountMessage { get => accountText; set { accountText = value; Toast(value, false, true, false); } }
+    private string settingsMessage { get => settingsText; set { settingsText = value; Toast(value, false, false, true); } }
+    private string inviteMessage { get => inviteText; set { inviteText = value; Toast(value, true, false, false); } }
+
+    private void Toast(string text, bool invite, bool account, bool fromSettings)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        toastText = text;
+        toastFromInvite = invite; toastFromAccount = account; toastFromSettings = fromSettings;
+        toastStamp++;
+    }
+
+    private const string AdminGroup = "admin", OffGroup = "off", AllGroups = "all";
+    private sealed record UserGroup(string Key, string Name, string Color, List<Auth.UserInfo> Users);
+    private sealed record GroupChip(string Key, string Name, string Color, int Count);
+
+    private static string GroupOf(Auth.UserInfo user) =>
+        !user.active ? OffGroup : user.IsAdmin ? AdminGroup : Auth.TeamOf(user.team) != null ? user.team : "";
+
+    private static (string Name, string Color) GroupInfo(string key) => key switch
+    {
+        AdminGroup => ("Administraatorid", "#1f8fa6"),
+        OffGroup => ("Välja lülitatud", "#9aa5b1"),
+        "" => ("Töörühm määramata", "#8a97a6"),
+        _ => (Auth.TeamOf(key)?.Name ?? key, Auth.TeamOf(key)?.Color ?? "#8a97a6"),
+    };
+
+    private static readonly string[] GroupOrder = new[] { AdminGroup }.Concat(Auth.Teams.Select(t => t.Key)).Concat(new[] { "", OffGroup }).ToArray();
+
+    private IEnumerable<GroupChip> FilterChips =>
+        new[] { new GroupChip(AllGroups, "Kõik", "#1f8fa6", users.Count) }
+            .Concat(GroupOrder.Select(key => (key, count: users.Count(u => GroupOf(u) == key)))
+                .Where(g => g.count > 0)
+                .Select(g => new GroupChip(g.key, GroupInfo(g.key).Name, GroupInfo(g.key).Color, g.count)));
+
+    private List<UserGroup> Groups => GroupOrder
+        .Where(key => teamFilter == AllGroups || teamFilter == key)
+        .Select(key => new UserGroup(key, GroupInfo(key).Name, GroupInfo(key).Color, FilteredAccounts.Where(u => GroupOf(u) == key).ToList()))
+        .Where(g => g.Users.Count > 0)
+        .ToList();
+
+    private int Unassigned => users.Count(u => u.active && !u.IsAdmin && Auth.TeamOf(u.team) == null);
+
+    private static string TeamColor(string key) => Auth.TeamOf(key)?.Color ?? "#8a97a6";
+    private static string TeamName(string key) => Auth.TeamOf(key)?.Name;
+    private static string TeamOne(string key) => Auth.TeamOf(key)?.One;
+
+    private static string FeatureNames(IEnumerable<string> keys) =>
+        string.Join(", ", Auth.Features.Where(f => keys.Contains(f.Key)).Select(f => f.Name));
+
+    private bool FeatureOn(Auth.UserInfo user, string key) => settings?.hidden?.Contains(key) != true && !user.hidden.Contains(key);
+
+    private static string Initials(string name)
+    {
+        var parts = (name ?? "").Split(new[] { ' ', '.', '@', '_', '-' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return "?";
+        var text = parts.Length == 1 ? parts[0][..Math.Min(2, parts[0].Length)] : parts[0][..1] + parts[1][..1];
+        return text.ToUpperInvariant();
+    }
+
+    private bool JustSaved(string email) => email != null && savedAt.TryGetValue(email, out var when) && (DateTime.Now - when).TotalSeconds < 8;
+
+    private void MarkSaved(string email)
+    {
+        if (string.IsNullOrEmpty(email)) return;
+        savedAt[email] = DateTime.Now;
+        _ = RefreshLater();
+    }
+
+    private async Task RefreshLater()
+    {
+        await Task.Delay(8200);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleOpen(string email)
+    {
+        if (openUser == email || editUser == email)
+        {
+            openUser = "";
+            if (editUser == email) editUser = "";
+        }
+        else
+        {
+            openUser = email;
+        }
+    }
     private bool messageOk, accountOk, settingsOk, inviteOk, busy;
     private List<Auth.AccountRequest> requests = new();
     // 1.13.65: kasutaja rea muutmine (nimi, e-post).
@@ -349,6 +539,11 @@ else
 
     private int editSeats = 1;
 
+    // 1.13.74: Seadete lehel näha, kas midagi on muudetud ja salvestamata (riba jääb ekraani alla).
+    private string settingsSnapshot = "";
+    private string SettingsJson() => settings == null ? "" : System.Text.Json.JsonSerializer.Serialize(settings);
+    private bool SettingsDirty => settings != null && settingsSnapshot != "" && SettingsJson() != settingsSnapshot;
+
     protected override async Task OnInitializedAsync()
     {
         if (Auth.IsAdmin) await ReloadAsync(true);
@@ -360,7 +555,11 @@ else
         {
             (users, invites) = await Auth.UsersAsync();
             requests = await Auth.RequestsAsync();
-            if (withSettings) settings = await Auth.SettingsAsync();
+            if (withSettings)
+            {
+                settings = await Auth.SettingsAsync();
+                settingsSnapshot = SettingsJson();
+            }
         }
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
         {
@@ -447,13 +646,20 @@ else
             var admin = inviteRole == "admin";
             if (admin && invitePassword.Length < 8) { inviteMessage = "Parool peab olema vähemalt 8 märki."; return; }
             if (admin && invitePassword != inviteRepeat) { inviteMessage = "Paroolid ei ole samad."; return; }
-            await Auth.AddUserAsync(name, email, inviteRole, admin ? invitePassword : "");
+            var team = inviteTeam;
+            await Auth.AddUserAsync(name, email, inviteRole, admin ? invitePassword : "", team);
+            // Töörühma vaikimisi tööülesanded (1.13.74): uus liige näeb kohe oma rühma tööd.
+            if (Auth.TeamOf(team) != null) await Auth.SetUserHiddenAsync(email.ToLowerInvariant(), Auth.TeamHidden(team));
             lastLink = "";
             inviteName = inviteEmail = invitePassword = inviteRepeat = "";
             inviteRole = "user";
-            inviteMessage = admin ? name + " lisati administraatoriks. Ta logib sisse e-posti ja parooliga."
-                                  : name + " lisati. Ta logib sisse e-posti " + email + " ja nimega " + name + ".";
+            inviteTeam = "";
             inviteOk = true;
+            inviteMessage = (admin ? name + " lisati administraatoriks. Ta logib sisse e-posti ja parooliga."
+                                   : name + " lisati. Ta logib sisse e-posti " + email + " ja nimega " + name + ".")
+                            + (TeamOne(team) is { } teamName ? " Töörühm: " + teamName + "." : "");
+            MarkSaved(email);
+            teamFilter = AllGroups;
             await ReloadAsync(false);
         }
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
@@ -469,8 +675,9 @@ else
         try
         {
             ShowInviteResult(user.email, await Auth.InviteAsync(user.email, "", user.role, true));
-            message = user.email + ": parooli link tehtud (vasakul).";
             messageOk = true;
+            message = user.email + ": parooli link tehtud (vasakul, kasutaja lisamise all).";
+            MarkSaved(user.email);
             await ReloadAsync(false);
         }
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
@@ -480,13 +687,14 @@ else
         }
     });
 
-    private Task Act(Func<Task> work, string done) => Busy(async () =>
+    private Task Act(Func<Task> work, string done, string email = null) => Busy(async () =>
     {
         try
         {
             await work();
-            message = done;
             messageOk = true;
+            message = done;
+            MarkSaved(email);
         }
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
         {
@@ -502,7 +710,9 @@ else
         editSeats = Math.Max(1, user.seat_limit);
         editName = user.Shown;
         editEmail = user.HasEmail ? user.email : user.contact ?? "";
-        message = "";
+        editTeam = Auth.TeamOf(user.team) != null ? user.team : "";
+        editApplyDefaults = true;
+        openUser = user.email;
     }
 
     private async Task RevokeDevice(Auth.UserInfo user, Auth.UserDevice device)
@@ -523,14 +733,26 @@ else
         try
         {
             if (!user.IsAdmin && editSeats < 1) { message = "Seadmekohti peab olema vähemalt üks."; messageOk = false; return; }
-            await Auth.UpdateUserAsync(user.email, name, email, user.IsAdmin ? null : editSeats);
+            var oldTeam = Auth.TeamOf(user.team) != null ? user.team : "";
+            await Auth.UpdateUserAsync(user.email, name, email, user.IsAdmin ? null : editSeats, editTeam);
             var changes = new List<string>();
+            if (editTeam != oldTeam)
+            {
+                changes.Add("töörühm " + (TeamOne(oldTeam) ?? "määramata") + " → " + (TeamOne(editTeam) ?? "määramata"));
+                if (editApplyDefaults && Auth.TeamOf(editTeam) != null)
+                {
+                    var key = user.HasEmail && !string.Equals(email, user.email, StringComparison.OrdinalIgnoreCase) ? email.ToLowerInvariant() : user.email;
+                    await Auth.SetUserHiddenAsync(key, Auth.TeamHidden(editTeam));
+                    changes.Add("tööülesanded: " + FeatureNames(Auth.TeamOf(editTeam).Defaults));
+                }
+            }
             if (!user.IsAdmin && editSeats != user.seat_limit) changes.Add("seadmekohti " + user.seat_limit + " → " + editSeats);
             if (name != user.Shown) changes.Add("nimi " + user.Shown + " → " + name);
             var oldEmail = user.HasEmail ? user.email : user.contact ?? "";
             if (!string.Equals(email, oldEmail, StringComparison.OrdinalIgnoreCase)) changes.Add("e-post " + (oldEmail == "" ? "–" : oldEmail) + " → " + (email == "" ? "–" : email));
-            message = name + ": " + (changes.Count == 0 ? "muudatusi ei olnud." : string.Join(", ", changes) + " salvestatud.");
             messageOk = true;
+            message = name + ": " + (changes.Count == 0 ? "muudatusi ei olnud." : string.Join(", ", changes) + " – salvestatud.");
+            MarkSaved(user.HasEmail && email.Contains('@') ? email : user.email);
             editUser = "";
             if (user.email == Auth.User?.email) await Auth.RefreshAsync();
         }
@@ -553,7 +775,7 @@ else
         var hidden = user.hidden.Where(h => h != key).ToList();
         if (!visible) hidden.Add(key);
         var name = Auth.Features.First(f => f.Key == key).Name;
-        return Act(() => Auth.SetUserHiddenAsync(user.email, hidden), user.Shown + ": " + name + (visible ? " nähtav." : " peidetud.") + " Kehtib pärast lehe uuesti laadimist / Windowsi programmi taaskäivitust.");
+        return Act(() => Auth.SetUserHiddenAsync(user.email, hidden), user.Shown + ": " + name + (visible ? " nähtav." : " peidetud.") + " Kehtib pärast lehe uuesti laadimist / Windowsi programmi taaskäivitust.", user.email);
     }
 
     private void ToggleFeature(string key, bool visible)
@@ -568,6 +790,7 @@ else
         {
             await Auth.SaveSettingsAsync(settings);
             settings = await Auth.SettingsAsync();
+            settingsSnapshot = SettingsJson();
             settingsOk = true;
             settingsMessage = "Salvestatud." + (Auth.MailConfigured ? " Proovi „Saada proovikiri mulle“." : "");
         }

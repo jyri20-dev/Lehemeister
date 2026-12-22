@@ -30,6 +30,8 @@ public static class Auth
         public List<string> hidden { get; set; } = new();
         /// <summary>Taotlusest kinnitatud kasutaja e-post (konto võti on siis nimi).</summary>
         public string contact { get; set; } = "";
+        /// <summary>1.13.74: töörühm (operator, drafter, laser, sales, lead; tühi = määramata) – haldusvaate rühmitus.</summary>
+        public string team { get; set; } = "";
         public bool IsAdmin => role == "admin";
         public bool HasEmail => email?.Contains('@') == true;
         public string Shown => string.IsNullOrWhiteSpace(name) ? email : name;
@@ -101,6 +103,25 @@ public static class Auth
         // 1.13.33 (kasutaja 21.12.2026): kalkulaator on ainult Windowsi programmis, aga nähtavust juhitakse siit nagu teisi.
         ("calc", "Kalkulaator"),
     };
+
+    /// <summary>1.13.74 (kasutaja 22.12.2026: "kasutajate haldus eraldi: kasutajad, pingi operaatorid, joonestajad jne"): töörühmad.
+    /// Rühm ei anna õigusi; see rühmitab haldusvaate ja pakub uuele liikmele vaikimisi tööülesanded (Defaults).</summary>
+    public sealed record Team(string Key, string Name, string One, string Color, string[] Defaults);
+
+    public static readonly Team[] Teams =
+    {
+        new("operator", "Pingi operaatorid", "Pingi operaator", "#d9822b", new[] { "bend" }),
+        new("drafter", "Joonestajad", "Joonestaja", "#2f80c2", new[] { "clean", "bend", "sort" }),
+        new("laser", "Laseri operaatorid", "Laseri operaator", "#8e5cc4", new[] { "laser", "sort", "clean" }),
+        new("sales", "Müük ja hinnastus", "Müük / hinnastus", "#2f9e6e", new[] { "calc", "sort" }),
+        new("lead", "Meistrid ja juhid", "Meister / juht", "#b8456b", new[] { "sort", "laser", "clean", "bend", "calc" }),
+    };
+
+    public static Team TeamOf(string key) => Teams.FirstOrDefault(t => t.Key == key);
+
+    /// <summary>Rühma vaikimisi tööülesannetest peidetavad (kõik muud). Tühi rühm = midagi ei peideta.</summary>
+    public static List<string> TeamHidden(string key) =>
+        TeamOf(key) is { } team ? Features.Select(f => f.Key).Where(k => !team.Defaults.Contains(k)).ToList() : new List<string>();
 
     /// <summary>Peidetud tööülesanded (auth_state). Kehtib kõigile, ka administraatorile (kasutaja 15.12.2026: linnukese
     /// eemaldamisel peab ülesanne päriselt kaduma); Haldus jääb adminile alati.</summary>
@@ -330,8 +351,10 @@ public static class Auth
         (await PostAsync("invite", new { email, name, role, send })).Deserialize<InviteResult>();
 
     /// <summary>Tavakasutaja ainult nimega (parooli pole vaja).</summary>
-    public static async Task AddUserAsync(string name, string email = "", string role = "user", string password = "") =>
-        await PostAsync("user_add", new { name, email, role, password });
+    public static async Task AddUserAsync(string name, string email = "", string role = "user", string password = "", string team = "") =>
+        await PostAsync("user_add", new { name, email, role, password, team });
+
+    public static async Task SetTeamAsync(string email, string team) => await PostAsync("user_update", new { email, team });
 
     public static async Task DeleteInviteAsync(string email) => await PostAsync("invite_delete", new { email });
 
@@ -340,12 +363,12 @@ public static class Auth
     public static async Task SetActiveAsync(string email, bool active) => await PostAsync("user_update", new { email, active });
 
     /// <summary>1.13.65: nime ja e-posti muutmine (e-post on konto võti või taotlusest tulnud kasutajal kontakt).</summary>
-    public static async Task UpdateUserAsync(string email, string name, string newEmail, int? seats = null)
+    public static async Task UpdateUserAsync(string email, string name, string newEmail, int? seats = null, string team = null)
     {
-        if (seats.HasValue)
-            await PostAsync("user_update", new { email, name, new_email = newEmail, seat_limit = seats.Value });
-        else
-            await PostAsync("user_update", new { email, name, new_email = newEmail });
+        var body = new Dictionary<string, object> { ["email"] = email, ["name"] = name, ["new_email"] = newEmail };
+        if (seats.HasValue) body["seat_limit"] = seats.Value;
+        if (team != null) body["team"] = team;
+        await PostAsync("user_update", body);
     }
 
     public static async Task RevokeDeviceAsync(string email, string device) =>

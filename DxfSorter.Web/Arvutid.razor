@@ -21,7 +21,7 @@
                             <tr>
                                 <td title="@item.windows · @item.ip">@item.computer</td>
                                 <td title="@item.login">@item.user</td>
-                                <td class="@(item.version == newest ? "" : "warn-text")">@item.version</td>
+                                <td>@item.version <span class="status-pill @(item.version == newest ? "good" : "warn")">@(item.version == newest ? "uusim" : "vana")</span></td>
                                 <td>@item.Last</td>
                                 <td>@item.LocalVerified</td>
                                 <td>@item.starts</td>
@@ -40,6 +40,7 @@
         </section>
     </main>
 </div>
+<Teade Text="@toastText" Ok="@toastOk" Stamp="@toastStamp" />
 
 @code {
     private List<Auth.ClientItem> items = new();
@@ -47,6 +48,11 @@
     private string status = "";
     private bool busy;
     private bool loadedOk;
+    // 1.13.74: tulemuse teade paremas alanurgas (Teade).
+    private string toastText = "";
+    private bool toastOk = true;
+    private int toastStamp;
+    private void Toast(string text, bool ok) { toastText = text; toastOk = ok; toastStamp++; }
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -63,6 +69,7 @@
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
         {
             status = ex.Message;
+            Toast(ex.Message, false);
         }
         finally
         {
@@ -85,10 +92,12 @@
         {
             await Auth.DeleteClientAsync(item.id);
             items.Remove(item);
+            Toast("Arvuti " + item.computer + " (" + item.user + ") eemaldati nimekirjast.", true);
         }
         catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
         {
             status = ex.Message;
+            Toast(ex.Message, false);
         }
         finally
         {

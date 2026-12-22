@@ -1,0 +1,56 @@
+@* 1.13.74 (kasutaja 22.12.2026: "halduspaneel nii, et oleks silmaga aru saada, et midagi on muutunud"): teade ekraani paremas
+   alanurgas. Varem oli tulemus tekstina lehe ülaosas või vormi all ja jäi kerimise korral märkamata. Ilmub iga uue teate peale
+   (Stamp muutub), õnnestumine kaob 6 s pärast, viga jääb 15 s (või kuni sulgemiseni). *@
+@implements IDisposable
+
+@if (visible && !string.IsNullOrEmpty(Text))
+{
+    <div class="toast @(Ok ? "good" : "bad")" role="status" aria-live="polite">
+        <span class="toast-icon" aria-hidden="true">@(Ok ? "✓" : "!")</span>
+        <span class="toast-text">@Text</span>
+        <button type="button" class="toast-close" @onclick="Close" aria-label="Sulge">×</button>
+    </div>
+}
+
+@code {
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public bool Ok { get; set; } = true;
+    /// <summary>Suureneb iga uue teatega (sama tekst kaks korda järjest näidatakse uuesti).</summary>
+    [Parameter] public int Stamp { get; set; }
+
+    private int shownStamp = -1;
+    private bool visible;
+    private CancellationTokenSource timer;
+
+    protected override void OnParametersSet()
+    {
+        if (Stamp == shownStamp) return;
+        shownStamp = Stamp;
+        visible = !string.IsNullOrEmpty(Text);
+        timer?.Cancel();
+        if (!visible) return;
+        timer = new CancellationTokenSource();
+        _ = HideLater(timer.Token, Ok ? 6000 : 15000);
+    }
+
+    private async Task HideLater(CancellationToken token, int milliseconds)
+    {
+        try
+        {
+            await Task.Delay(milliseconds, token);
+            visible = false;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    private void Close()
+    {
+        timer?.Cancel();
+        visible = false;
+    }
+
+    public void Dispose() => timer?.Cancel();
+}

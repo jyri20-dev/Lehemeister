@@ -163,7 +163,8 @@ function public_user(array $user): array
 {
     return ['email' => $user['email'], 'name' => $user['name'] ?? '', 'role' => $user['role'] ?? 'user', 'active' => (bool)($user['active'] ?? true),
         'created' => $user['created'] ?? 0, 'last_login' => $user['last_login'] ?? 0, 'password' => (string)($user['hash'] ?? '') !== '',
-        'seat_limit' => seat_limit($user), 'hidden' => own_hidden($user), 'contact' => (string)($user['contact'] ?? '')];
+        'seat_limit' => seat_limit($user), 'hidden' => own_hidden($user), 'contact' => (string)($user['contact'] ?? ''),
+        'team' => clean_team($user['team'] ?? '')];
 }
 
 /**
@@ -348,6 +349,16 @@ function hidden_features(array $settings): array
 {
     $hidden = $settings['hidden'] ?? [];
     return is_array($hidden) ? array_values(array_intersect(FEATURES, $hidden)) : [];
+}
+
+// 1.13.74 (kasutaja 22.12.2026: "kasutajate haldus eraldi: kasutajad, pingi operaatorid, joonestajad jne"): töörühm.
+// Ainult haldusvaate rühmitamiseks ja vaikimisi tööülesannete valimiseks; õigusi annab endiselt roll ja tööülesannete loend.
+const TEAMS = ['operator', 'drafter', 'laser', 'sales', 'lead'];
+
+function clean_team($value): string
+{
+    $team = strtolower(trim((string)$value));
+    return in_array($team, TEAMS, true) ? $team : '';
 }
 
 /** Kasutaja enda peidetud tööülesanded (admin valib kasutaja kaupa; kasutaja soov 15.12.2026, ka Windowsi programm). */
@@ -1090,10 +1101,12 @@ function handle_auth(string $action, string $data): void
                 foreach ($users as $other) {
                     if (fold((string)($other['email'] ?? '')) === $email || fold((string)($other['contact'] ?? '')) === $email) fail(409, 'Selle e-postiga kasutaja on juba olemas.');
                 }
-                $users[] = ['email' => $email, 'name' => $name, 'role' => $role, 'active' => true, 'hash' => $hash, 'created' => time(), 'last_login' => 0];
+                $users[] = ['email' => $email, 'name' => $name, 'role' => $role, 'active' => true, 'hash' => $hash, 'created' => time(), 'last_login' => 0,
+                    'team' => clean_team($body['team'] ?? '')];
             } else {
                 if (login_taken($users, $name)) fail(409, 'Selle nimega kasutaja on juba olemas.');
-                $users[] = ['email' => $name, 'name' => $name, 'role' => 'user', 'active' => true, 'hash' => '', 'created' => time(), 'last_login' => 0];
+                $users[] = ['email' => $name, 'name' => $name, 'role' => 'user', 'active' => true, 'hash' => '', 'created' => time(), 'last_login' => 0,
+                    'team' => clean_team($body['team'] ?? '')];
             }
             save_users($dir, $users);
             reply(200, ['ok' => true, 'user' => public_user(end($users))]);
@@ -1147,6 +1160,7 @@ function handle_auth(string $action, string $data): void
                 fail(409, 'Administraatoril peab olema parool: lisa administraator e-postiga (kutse), siis paneb ta ise parooli.');
             if (array_key_exists('role', $body)) $users[$index]['role'] = $body['role'] === 'admin' ? 'admin' : 'user';
             if (array_key_exists('active', $body)) $users[$index]['active'] = (bool)$body['active'];
+            if (array_key_exists('team', $body)) $users[$index]['team'] = clean_team($body['team']);
             // 1.13.65 (kasutaja 21.12.2026: "siin võiks saada muuta nime ja kõike muud"): nimi ja e-post. Nimi on paroolita kasutajal
             // ka sisselogimise osa (e-post + nimi), seepärast peab see teistest erinema. E-post on konto võti (või taotlusest tulnud
             // kasutajal kontakt): võtme muutmisel lõpetatakse vanad seansid ja jagatud painutused tõstetakse uuele aadressile.

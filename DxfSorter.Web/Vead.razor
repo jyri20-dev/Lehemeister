@@ -88,6 +88,7 @@
     </main>
 </div>
 
+<Teade Text="@toastText" Ok="@toastOk" Stamp="@toastStamp" />
 @code {
     private List<Auth.ErrorItem> items = new();
     private List<string> users = new();
@@ -96,6 +97,11 @@
     private int days = 30;
     private string query = "";
     private string status = "";
+    // 1.13.74: tulemuse teade paremas alanurgas (Teade).
+    private string toastText = "";
+    private bool toastOk = true;
+    private int toastStamp;
+    private void Toast(string text, bool ok) { toastText = text; toastOk = ok; toastStamp++; }
     private string copyNote = "";
     private bool copyOk;
     private bool busy;
@@ -149,10 +155,12 @@
             var name = "Lehemeister_vead_" + DateTime.Now.ToString("yyyyMMdd_HHmm") + (string.IsNullOrEmpty(user) ? "" : "_" + user) + ".json";
             await JS.InvokeVoidAsync("lm.download", name, bytes);
             status = "Eksporditud " + name + " (" + items.Count + " kirjet" + (items.Count > 300 ? ", faili läheb 300 uusimat" : "") + ", " + (bytes.Length / 1024) + " kB).";
+            Toast(status, true);
         }
         catch (Exception ex)
         {
             status = "Eksport ebaõnnestus: " + ex.Message;
+            Toast(status, false);
         }
         finally
         {
@@ -206,10 +214,12 @@
             await Auth.DeleteErrorAsync(selected.id);
             selected = null;
             await LoadAsync();
+            Toast("Kirje kustutati.", true);
         }
         catch (Exception ex)
         {
             status = "Kustutamine ebaõnnestus: " + ex.Message;
+            Toast(status, false);
         }
     }
 }

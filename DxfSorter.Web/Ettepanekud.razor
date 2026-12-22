@@ -16,13 +16,13 @@
                     <tbody>
                         @foreach (var item in Shown)
                         {
-                            <tr class="@(selected?.id == item.id ? "selected" : "")" style="cursor:pointer" @onclick="() => Select(item)">
+                            <tr class="@(selected?.id == item.id ? "selected" : "") @(item.id == savedId ? "just-saved" : "")" style="cursor:pointer" @onclick="() => Select(item)">
                                 <td>@item.When</td>
                                 <td>@item.from?.name</td>
                                 <td>@item.to?.name</td>
                                 <td>@item.title</td>
                                 <td>@item.version</td>
-                                <td>@(item.done ? "Tehtud" : "Ootab")</td>
+                                <td><span class="status-pill @(item.done ? "good" : "warn")">@(item.done ? "✓ Tehtud" : "Ootab")</span></td>
                             </tr>
                         }
                     </tbody>
@@ -65,6 +65,7 @@
     </main>
 </div>
 
+<Teade Text="@toastText" Ok="@toastOk" Stamp="@toastStamp" />
 @code {
     private List<Auth.ShareItem> items = new();
     private Auth.ShareItem selected;
@@ -72,6 +73,12 @@
     private bool busy;
     private string status = "";
     private string note = "";
+    private string savedId = "";
+    // 1.13.74: tulemuse teade paremas alanurgas (Teade).
+    private string toastText = "";
+    private bool toastOk = true;
+    private int toastStamp;
+    private void Toast(string text, bool ok) { toastText = text; toastOk = ok; toastStamp++; }
 
     private IEnumerable<Auth.ShareItem> Shown => items.Where(i => showDone || !i.done);
 
@@ -112,10 +119,13 @@
         try
         {
             await Auth.SuggestionDoneAsync(selected.id, done, note);
+            savedId = selected.id;
+            Toast(selected.title + ": " + (done ? "märgiti tehtuks." : "avati uuesti."), true);
         }
         catch (Exception ex)
         {
             status = "Ei saanud salvestada: " + ex.Message;
+            Toast(status, false);
         }
         finally
         {

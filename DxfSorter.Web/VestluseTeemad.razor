@@ -57,6 +57,18 @@
                         <input type="search" aria-label="Otsi kasutajat" placeholder="Otsi kasutajat" @bind="memberQuery" @bind:event="oninput" />
                         <small>@draft.members.Count valitud</small>
                     </div>
+                    @* 1.13.74: töörühm korraga (Haldus → Kasutajad → töörühm), nt kõik pingi operaatorid. *@
+                    <div class="team-filter">
+                        @foreach (var team in Auth.Teams)
+                        {
+                            var teamKey = team.Key;
+                            var count = users.Count(u => u.active && u.team == teamKey);
+                            if (count == 0) continue;
+                            <button type="button" class="team-chip" style="--team:@team.Color" @onclick="() => AddTeam(teamKey)">
+                                <span class="team-dot" aria-hidden="true"></span>+ @team.Name <b>@count</b>
+                            </button>
+                        }
+                    </div>
                     <div class="topic-members">
                         @foreach (var user in FilteredMembers)
                         {
@@ -79,6 +91,7 @@
     </section>
 </div>
 
+<Teade Text="@toastText" Ok="@toastOk" Stamp="@toastStamp" />
 @code {
     private List<Auth.ShareTopic> topics = new();
     private List<Auth.UserInfo> users = new();
@@ -131,6 +144,16 @@
         memberQuery = status = "";
     }
 
+    private string toastText = "";
+    private bool toastOk = true;
+    private int toastStamp;
+
+    private void AddTeam(string team)
+    {
+        foreach (var user in users.Where(u => u.active && u.team == team))
+            if (!draft.members.Contains(user.email, StringComparer.OrdinalIgnoreCase)) draft.members.Add(user.email);
+    }
+
     private void ToggleMember(string email, bool selected)
     {
         if (selected) draft.members.Add(email);
@@ -148,8 +171,9 @@
             topics.Add(saved);
             Edit(saved);
             status = "Muudatused salvestatud.";
+            toastOk = true; toastText = saved.name + ": muudatused salvestatud."; toastStamp++;
         }
-        catch (Exception ex) { failed = true; status = ex.Message; }
+        catch (Exception ex) { failed = true; status = ex.Message; toastOk = false; toastText = ex.Message; toastStamp++; }
         finally { busy = false; }
     }
 }

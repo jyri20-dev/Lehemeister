@@ -194,7 +194,7 @@ Partial Friend Class BendCheckForm
         If toolContours Is Nothing Then toolContours = BendTools.LoadDefault(userFolder)
         If toolContours.FindDie(setup.Die.Name) Is Nothing OrElse toolContours.FindPunch(setup.Punch.Name) Is Nothing Then Return Nothing
         Try
-            Return toolContours.ToolSet(setup.Die, setup.Punch)
+            Return OrientedSimulationTools(setup)
         Catch ex As ArgumentException
             Return Nothing
         End Try
@@ -208,6 +208,7 @@ Partial Friend Class BendCheckForm
                 setup.Machine & " kokkupõrkemudel puudub. Kontrolli karbi külgede liikumist ja tööriista paigutust."))
             Return
         End If
+        simOrientationButton.Enabled = True
         simPlan = BendSimulation.FindTrayOrder(trayResults, simTools, nominalWalls:=Not HasTraySource)
         If simPlan.Feasible Then
             simNote = If(simPlan.Steps.Count = 0, "Karbil ei ole paindeid.", "Ristlõike kontroll läbitud. Karbi nurgad ja tööriistasegmendid kontrolli pingis.")

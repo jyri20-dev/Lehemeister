@@ -42,21 +42,25 @@ Public Module PdfPartReader
         If reading.Result Is Nothing Then
             Try
                 For page = 1 To Math.Min(PdfImporter.PageCount(pdfFile), 3)
-                    Dim document = PdfImporter.Import(pdfFile, New PdfImportOptions With {.Page = page, .ScaleFactor = 1, .IncludeTexts = True, .BendingGeometry = True}).ToDxf(False)
-                    reading.Result = ProfileDrawing.Read(document, facts)
-                    If reading.Result IsNot Nothing Then Exit For
+                    Try
+                        Dim document = PdfImporter.Import(pdfFile, New PdfImportOptions With {.Page = page, .ScaleFactor = 1, .IncludeTexts = True, .BendingGeometry = True}).ToDxf(False)
+                        reading.Result = ProfileDrawing.Read(document, facts)
+                        If reading.Result IsNot Nothing Then Exit For
+                    Catch ex As InvalidDataException
+                        reading.Problem = ex.Message
+                    Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                        reading.Errors.Add("Profiilijoonis, leht " & page.ToString() & ": " & ex.Message)
+                    End Try
                 Next
-            Catch ex As InvalidDataException
-                reading.Problem = ex.Message
             Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
-                reading.Errors.Add("Profiilijoonis: " & ex.ToString())
+                reading.Errors.Add("Profiilijoonis: " & ex.Message)
             End Try
         End If
 
         ' 3) Külgvaade + lahtilaotus paindejoonega, paindemärget ei ole (1.13.82).
         If reading.Result Is Nothing Then
             Try
-                reading.Result = PdfSheetDimensions.ReadBentFlat(pdfFile, facts)
+                reading.Result = PdfSheetDimensions.ReadBentFlat(pdfFile, facts, reading.Errors)
             Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
                 reading.Errors.Add("Külgvaade ja lahtilaotus: " & ex.ToString())
             End Try

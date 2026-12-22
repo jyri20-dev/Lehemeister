@@ -381,6 +381,8 @@ Partial Friend Class BendCheckForm
         simScenePicker.Items.AddRange(New Object() {"3D tööala", "3D pink", "Ristlõige"})
         simScenePicker.SelectedIndex = 0
         simPanel.Controls.Add(simScenePicker)
+        simPanel.Controls.Add(simOrientationButton)
+        AddHandler simOrientationButton.Click, AddressOf SelectSimulationOrientation
         AddHandler simScenePicker.SelectedIndexChanged, Sub()
                                                             simCanvas.SetSceneMode(simScenePicker.SelectedIndex)
                                                             ' Uus vaate tüüp: ühine ümbris arvutatakse uuesti.
@@ -2678,6 +2680,7 @@ Partial Friend Class BendCheckForm
         simPlayButton.Text = "▶ Esita"
         simPlan = Nothing
         simTools = Nothing
+        simOrientationButton.Enabled = False
         simState = SimulationState.NotRun
         simNote = message
         simLabel.Text = message
@@ -2711,12 +2714,15 @@ Partial Friend Class BendCheckForm
             End If
             simTimer.Stop()
             simPlayButton.Text = "▶ Esita"
-            simTools = toolContours.ToolSet(setup.Die, setup.Punch)
+            simTools = OrientedSimulationTools(setup)
+            simOrientationButton.Enabled = True
             simPlan = BendSimulation.FindOrder(current, simTools)
             Dim nativeMachine = toolContours.MachineModel
             Dim nativePackage = xpert320Data IsNot Nothing AndAlso bystronic Is xpert320Data
             Dim varyingSection = stepModel IsNot Nothing AndAlso Not stepConstantSection
-            Dim needsMachineCheck = Not simTools.PunchContourMatches OrElse nativePackage
+            Dim changedOrientation = IsReversed(setup, True) OrElse IsReversed(setup, False)
+            Dim needsMachineCheck = Not simTools.PunchContourMatches OrElse nativePackage OrElse changedOrientation
+            If changedOrientation Then warningLabel.Text &= Environment.NewLine & "⚠ Kontrolli pööratud tööriista kinnitust ja suunda pingis."
             If nativeMachine IsNot Nothing Then
                 detailLabel.Text &= Environment.NewLine & "BySofti masina teljed: " & nativeMachine.DescribeAxes()
                 If simTools.Machine Is Nothing Then
@@ -2733,7 +2739,8 @@ Partial Friend Class BendCheckForm
                 simLabel.ForeColor = If(needsMachineCheck, Color.SaddleBrown, Color.ForestGreen)
                 simState = If(needsMachineCheck, SimulationState.NotRun, SimulationState.Feasible)
                 simNote = If(Not simTools.PunchContourMatches, "Templi " & setup.Punch.Name.Trim() & " kontuur ja raadius ei klapi. Kokkupõrge vajab pingi kontrolli.",
-                    If(nativePackage, "BySofti ristlõike mudel: Y/R/Z telgede asendid ja tööjärjekord vajavad pingi kontrolli.", ""))
+                    If(changedOrientation, "Pööratud tööriista kinnitus ja paigutus vajavad pingi kontrolli.",
+                       If(nativePackage, "BySofti ristlõike mudel: Y/R/Z telgede asendid ja tööjärjekord vajavad pingi kontrolli.", "")))
                 simIndex = simPlan.Steps.Count - 1
                 simFraction = 1
             Else
@@ -2838,6 +2845,8 @@ Partial Friend Class BendCheckForm
         ' Pinnalaotuse joonisest painutatud detail: simulatsioon on 3D-vaates (BendCheckForm.DrawingFlat).
         Dim drawingSim = mode = "sim" AndAlso IsDrawingSimMode()
         simScenePicker.Visible = Not drawingSim
+        simOrientationButton.Visible = Not drawingSim
+        simOrientationButton.Enabled = simTools IsNot Nothing
         simCanvas.Visible = mode = "sim" AndAlso Not drawingSim
         sketchCanvas.Visible = mode = "sketch"
         canvas3D.Visible = mode = "3d" OrElse drawingSim

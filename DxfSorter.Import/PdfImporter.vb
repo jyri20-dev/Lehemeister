@@ -51,11 +51,18 @@ Public Module PdfImporter
                 Dim page = document.GetPage(number)
                 Dim words = page.GetWords().Select(Function(word) word.Text).ToList()
                 parts.AddRange(words)
-                ' Tekst kõveratena (CAD-i eksport ilma fondita): loetakse tähtede kujust.
-                If words.Count = 0 Then parts.Add(PdfOutlineText.PageText(document, page))
+                ' CAD-i SHX-tähtede tekst võib olla ainult PDF-i märkustes.
                 For Each annotation In page.GetAnnotations()
                     If Not String.IsNullOrWhiteSpace(annotation.Content) Then parts.Add(annotation.Content)
                 Next
+                If words.Count = 0 Then
+                    Try
+                        parts.Add(PdfOutlineText.PageText(document, page))
+                    Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is InvalidOperationException OrElse
+                            TypeOf ex Is ArgumentException OrElse TypeOf ex Is UglyToad.PdfPig.Core.PdfDocumentFormatException
+                        ' Vigase kõverateksti korral säilivad juba loetud PDF-i märkused.
+                    End Try
+                End If
             Next
             Return String.Join(" ", parts)
         End Using

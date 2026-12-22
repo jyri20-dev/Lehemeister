@@ -19,6 +19,7 @@ Friend Module PdfReadingRegression
         Try
             BentFlat(root, rotated:=False)
             BentFlat(root, rotated:=True)
+            AnnotationDrawingAndHistory(root)
             Hands()
         Finally
             Directory.Delete(root, True)
@@ -49,6 +50,37 @@ Friend Module PdfReadingRegression
         Next
     End Sub
 
+    Private Sub AnnotationDrawingAndHistory(root As String)
+        Dim original = Sheet(HandNote, rotated:=True, annotationOnly:=True)
+        Dim leftPath = Path.Combine(root, "kirjadeta_vasak.pdf")
+        Dim rightPath = Path.Combine(root, "kirjadeta_parem.pdf")
+        File.WriteAllBytes(leftPath, original)
+        File.WriteAllBytes(rightPath, original)
+        Dim historyFolder = Path.Combine(root, "ajalugu")
+        For Each file In {leftPath, rightPath}
+            Dim text = PdfImporter.PlainText(file)
+            Dim facts = DrawingFacts.FromText(text)
+            Dim reading = PdfPartReader.ReadPdfPart(file, facts, text)
+            Dim result = reading.Result
+            Expect(result IsNot Nothing AndAlso result.Marks.Count = 1, "märkustega CAD-PDF ei avanenud")
+            Expect(result.Thickness = 8 AndAlso facts.DrawingScale = 2, "paksus ja mõõtkava tuleb lugeda PDF-i märkustest")
+            Expect(result.Marks(0).Up = (file = leftPath), "ühesuguse sisuga vasak ja parem vajavad eri paindesuunda")
+            Expect(result.Blank.Holes.Count = 2, "CAD-PDF-i mõlemad avad peavad säilima")
+            Dim blank = result.Blank
+            Dim stepPath = Path.ChangeExtension(file, ".step")
+            Expect(BentSolidStep.Write(stepPath, "Näidis", blank.Contour, blank.Holes, result.Marks.ToList(), result.Thickness, cutouts:=blank.Cutouts) > 0,
+                   "märkustega PDF-ist peab saama painutatud STEP-i")
+            Dim history As New PdfReadHistory(historyFolder, file)
+            Expect(history.Previous() = "", "teise käe puhul algab eraldi võrdluskirje")
+            Expect(history.Remember(blank, result.Marks, result.Thickness) = "", "esimene tulemus salvestub")
+            Expect(history.Remember(blank, result.Marks, result.Thickness) = "", "sama avamistulemus sobib")
+            Dim saved = history.Previous()
+            result.Marks(0).Angle += 2
+            Expect(history.Remember(blank, result.Marks, result.Thickness).Contains("erineb"), "muutunud nurk tuleb välja")
+            Expect(history.Previous() = saved, "muutunud tulemus ei kirjuta varasemat üle")
+        Next
+    End Sub
+
     Private Sub Hands()
         Expect(PdfPartReader.ShownHand(HandNote) = "left" AndAlso PdfPartReader.ShownHand("Right hand shown, left mirrored.") = "right", "joonisel näidatud käsi")
         Expect(PdfPartReader.ShownHand("Left flange shown in section A-A.") = "", "ilma vastupidise detaili märketa suunda ei muudeta")
@@ -58,7 +90,7 @@ Friend Module PdfReadingRegression
 
     ' ---- näidisleht (A4 rõhtpaigutus, ainult vektorjooned ja tekst) ----------------------------------
 
-    Private Function Sheet(note As String, rotated As Boolean) As Byte()
+    Private Function Sheet(note As String, rotated As Boolean, Optional annotationOnly As Boolean = False) As Byte()
         Const t As Double = 8, r As Double = 8, a As Double = 180, b As Double = 70, width As Double = 80
         Dim angle = 30 * Math.PI / 180
         Dim k = 72 / 25.4 / 2   ' mõõtkava 1:2: mm detailil -> punkt lehel
@@ -101,17 +133,25 @@ Friend Module PdfReadingRegression
                            at(x + q, y - radius) & " " & at(x + radius, y - q) & " " & at(x + radius, y) & " c h S" & vbLf)
         Next
 
+        Dim annotations As New List(Of String)
         Dim put = Sub(x As Double, y As Double, value As String)
-                      content.Append("BT /F1 10 Tf " & n(x) & " " & n(y) & " Td (" & value.Replace("\", "\\").Replace("(", "\(").Replace(")", "\)").Replace("°", "\260") & ") Tj ET" & vbLf)
+                      Dim encoded = value.Replace("\", "\\").Replace("(", "\(").Replace(")", "\)").Replace("°", "\260")
+                      If annotationOnly Then
+                          Dim left = If(rotated, y, x), bottom = If(rotated, 841.89 - x - 24, y)
+                          annotations.Add("<< /Type /Annot /Subtype /Text /T (AutoCAD SHX Text) /Rect [" &
+                                          n(left) & " " & n(bottom) & " " & n(left + 8) & " " & n(bottom + 24) & "] /Contents (" & encoded & ") >>")
+                      Else
+                          content.Append("BT /F1 10 Tf " & n(x) & " " & n(y) & " Td (" & encoded & ") Tj ET" & vbLf)
+                      End If
                   End Sub
         put(ox + (a + 20) * k, 432, "30°")
         put(520, 90, "PL.8x80x256") : put(640, 90, "Hardox 400")
         put(520, 70, "SCALE 1:2")
         If note <> "" Then put(70, 120, note)
-        Return MakePdf(content.ToString(), rotated)
+        Return MakePdf(content.ToString(), rotated, annotations)
     End Function
 
-    Private Function MakePdf(content As String, rotated As Boolean) As Byte()
+    Private Function MakePdf(content As String, rotated As Boolean, annotations As List(Of String)) As Byte()
         ' Pööratud: püstine leht /Rotate 270, nagu paljudel CAD-i väljatrükkidel.
         If rotated Then content = "0 -1 1 0 0 841.89 cm" & vbLf & content
         Dim page = If(rotated, "/MediaBox [0 0 595.276 841.89] /Rotate 270", "/MediaBox [0 0 841.89 595.276]")
@@ -119,9 +159,11 @@ Friend Module PdfReadingRegression
         Dim objects As New List(Of Byte()) From {
             latin.GetBytes("<< /Type /Catalog /Pages 2 0 R >>"),
             latin.GetBytes("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
-            latin.GetBytes("<< /Type /Page /Parent 2 0 R " & page & " /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"),
+            latin.GetBytes("<< /Type /Page /Parent 2 0 R " & page & " /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [" &
+                           String.Join(" ", Enumerable.Range(6, annotations.Count).Select(Function(i) i.ToString(CultureInfo.InvariantCulture) & " 0 R")) & "] >>"),
             latin.GetBytes("<< /Length " & latin.GetByteCount(content) & " >>" & vbLf & "stream" & vbLf & content & vbLf & "endstream"),
             latin.GetBytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")}
+        objects.AddRange(annotations.Select(Function(note) latin.GetBytes(note)))
         Dim output As New MemoryStream
         Dim write = Sub(bytes As Byte()) output.Write(bytes, 0, bytes.Length)
         write(latin.GetBytes("%PDF-1.4" & vbLf))

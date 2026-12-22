@@ -65,34 +65,56 @@ Friend Module PressScene
         End If
     End Sub
 
-    ' 1.13.94 (kasutaja 22.12.2026: "vaja terad pingile vastavalt panna"): EES = operaatori pool, TAGA = tagapiirde pool.
-    ' Märgid jäävad alati pildi sisse; kui need kattuvad (vaade küljelt), tõstetakse tagumine eesmise kohale.
+    Private ReadOnly FrontColor As Color = Color.FromArgb(0, 94, 106)
+    Private ReadOnly RearColor As Color = Color.FromArgb(157, 88, 14)
+
+    ' Joonisel on ainult asukohamärgid. Selgitused on fikseeritud ribal vaatest väljas.
     Public Sub DrawSides(g As Graphics, area As Rectangle, front As PointF, rear As PointF, labelFont As Font)
+        Const radius As Integer = 12
+        If area.Width <= 2 * radius + 6 OrElse area.Height <= 2 * radius + 6 Then Return
+        Dim floor = area.Bottom - radius - 3, ceiling = area.Top + radius + 3
+        Dim x1 = Math.Clamp(front.X, area.Left + radius + 3, area.Right - radius - 3)
+        Dim x2 = Math.Clamp(rear.X, area.Left + radius + 3, area.Right - radius - 3)
+        Dim y1 = Math.Clamp(front.Y, ceiling, floor), y2 = Math.Clamp(rear.Y, ceiling, floor)
+        If Math.Abs(x1 - x2) < 27 AndAlso Math.Abs(y1 - y2) < 27 Then
+            y2 = If(y1 - 27 >= ceiling, y1 - 27, Math.Min(floor, y1 + 27))
+        End If
         Dim basis = If(labelFont, SystemFonts.MessageBoxFont)
-        Using font As New Font(basis.FontFamily, basis.Size * 1.2F, FontStyle.Bold)
-            Dim frontText = DxfSorter.UiText.Translate("EES · operaator"), rearText = DxfSorter.UiText.Translate("TAGA · tagapiire")
-            Dim frontBox = SideBox(g, area, front, frontText, font), rearBox = SideBox(g, area, rear, rearText, font, above:=True)
-            If rearBox.IntersectsWith(frontBox) Then
-                rearBox.Y = If(frontBox.Y - rearBox.Height - 6 >= area.Top + 4, frontBox.Y - rearBox.Height - 6, frontBox.Bottom + 6)
-            End If
-            DrawSide(g, rearBox, rearText, font, Color.FromArgb(178, 98, 8))
-            DrawSide(g, frontBox, frontText, font, Color.FromArgb(0, 96, 112))
+        Using font As New Font(basis.FontFamily, basis.Size, FontStyle.Bold)
+            DrawMarker(g, x1, y1, radius, "E", font, FrontColor)
+            DrawMarker(g, x2, y2, radius, "T", font, RearColor)
         End Using
     End Sub
 
-    Private Function SideBox(g As Graphics, area As Rectangle, anchor As PointF, text As String, font As Font, Optional above As Boolean = False) As RectangleF
-        Dim size = g.MeasureString(text, font)
-        Dim width = size.Width + 16, height = size.Height + 8
-        Dim x = Math.Max(area.Left + 4, Math.Min(area.Right - width - 4, anchor.X - width / 2))
-        Dim y = Math.Max(area.Top + 4, Math.Min(area.Bottom - height - 4, If(above, anchor.Y - height - 6, anchor.Y + 6)))
-        Return New RectangleF(x, y, width, height)
-    End Function
+    Public Sub DrawOrientationLegend(g As Graphics, area As Rectangle, font As Font)
+        If area.Height < 24 OrElse area.Width < 120 Then Return
+        Using bg As New SolidBrush(Color.FromArgb(251, 253, 254)), divider As New Pen(Color.FromArgb(207, 220, 226))
+            g.FillRectangle(bg, area)
+            g.DrawLine(divider, area.Left, area.Top, area.Right, area.Top)
+        End Using
+        Dim centerY = area.Top + area.Height / 2.0F
+        Dim half = area.Width \ 2
+        DrawMarker(g, area.Left + 19, centerY, 10, "E", font, FrontColor)
+        DrawMarker(g, area.Left + half + 15, centerY, 10, "T", font, RearColor)
+        Dim flags = System.Windows.Forms.TextFormatFlags.VerticalCenter Or System.Windows.Forms.TextFormatFlags.NoPrefix Or
+            System.Windows.Forms.TextFormatFlags.EndEllipsis Or System.Windows.Forms.TextFormatFlags.SingleLine
+        Dim textWidth = Math.Max(1, half - 50)
+        System.Windows.Forms.TextRenderer.DrawText(g, DxfSorter.UiText.Translate("EES · operaator"), font,
+            New Rectangle(area.Left + 33, area.Top, textWidth, area.Height), FrontColor, flags)
+        System.Windows.Forms.TextRenderer.DrawText(g, DxfSorter.UiText.Translate("TAGA · tagapiire"), font,
+            New Rectangle(area.Left + half + 28, area.Top, textWidth, area.Height), RearColor, flags)
+    End Sub
 
-    Private Sub DrawSide(g As Graphics, box As RectangleF, text As String, font As Font, back As Color)
-        Using fill As New SolidBrush(back), border As New Pen(Color.White, 2.0F), format As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
-            g.FillRectangle(fill, box)
-            g.DrawRectangle(border, box.X, box.Y, box.Width, box.Height)
+    Private Sub DrawMarker(g As Graphics, x As Single, y As Single, radius As Integer, text As String, font As Font, color As Color)
+        Dim box As New RectangleF(x - radius, y - radius, radius * 2, radius * 2)
+        Dim smoothing = g.SmoothingMode
+        g.SmoothingMode = SmoothingMode.AntiAlias
+        Using fill As New SolidBrush(color), border As New Pen(Color.White, 1.4F),
+              format As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
+            g.FillEllipse(fill, box)
+            g.DrawEllipse(border, box)
             g.DrawString(text, font, Brushes.White, box, format)
         End Using
+        g.SmoothingMode = smoothing
     End Sub
 End Module

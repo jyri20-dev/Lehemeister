@@ -19,6 +19,7 @@ Friend Module BendSimulationRegression
         CustomContours()
         NativeMachineGeometry()
         Placement()
+        ReversedTools()
         SimpleProfiles()
         DeepChannel()
         TrayWalls()
@@ -49,6 +50,23 @@ Friend Module BendSimulationRegression
     Private Function Tools(punchName As String, Optional dieName As String = "V16-30") As BendToolSet
         Return library.ToolSet(dieName, punchName)
     End Function
+
+    Private Sub ReversedTools()
+        Dim normal = Tools(Gooseneck)
+        Dim reversed = library.ToolSet("V16-30", Gooseneck, reversePunch:=True)
+        Expect(Near(reversed.Punch.MinX, -normal.Punch.MaxX) AndAlso Near(reversed.Punch.MaxX, -normal.Punch.MinX),
+               "kaelaga templi ulatus peab pöörduma")
+        Expect(normal.Die Is reversed.Die AndAlso Near(normal.OpeningWidth, reversed.OpeningWidth),
+               "ainult templi pööramine ei tohi matriitsi muuta")
+        Dim lower = library.ToolSet("V16-30", Gooseneck, reverseDie:=True)
+        Expect(Near(lower.Die.MinX, -normal.Die.MaxX) AndAlso lower.Punch Is normal.Punch, "matriits pöördub templist sõltumatult")
+        Dim detail = Make({50, 100}, {True}, Gooseneck)
+        Dim plan = BendSimulation.FindOrder(detail, reversed)
+        Expect(plan.Feasible, "pööratud tempel peab jõudma painutusjärjekorra kontrolli")
+        Dim frame = BendSimulation.Frame(detail, reversed, plan, 0, 0.5)
+        Expect(Near(frame.Punch.Min(Function(point) point.X), reversed.Punch.MinX) AndAlso
+               Near(frame.Punch.Max(Function(point) point.X), reversed.Punch.MaxX), "kaader peab kasutama kontrollitud pööratud kontuuri")
+    End Sub
 
     Private Sub TrayWalls()
         Dim die = "V32-30", punch = "P12SR-110-R10"

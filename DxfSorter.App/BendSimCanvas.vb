@@ -155,9 +155,12 @@ Friend Class BendSimCanvas
             End If
             Return
         End If
+        Dim legendHeight = Math.Max(34, Font.Height + 13)
+        Dim sceneBottom = Math.Max(pad + 1, Height - legendHeight)
+        PressScene.DrawOrientationLegend(g, New Rectangle(0, sceneBottom, Width, Height - sceneBottom), Font)
         If sceneMode <> 2 AndAlso bendSpan > 0 Then
             ' Puhas pilt kogu vaate ulatuses: teksti pildil ei ole (juhis on kohtspikris, selgitused vaate all).
-            Dim scene = New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, Height - pad))
+            Dim scene = New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, sceneBottom - pad))
             If sceneModel Is Nothing Then
                 sceneModel = PressScene3D.Build(shownFrame, bendSpan, pressLength, upper, lower, sceneMode = 1, punchTitle, dieTitle)
             End If
@@ -178,10 +181,10 @@ Friend Class BendSimCanvas
         If shownFrame.FailureKind <> SimFailureKind.GaugeOutOfRange Then maxX = Math.Max(maxX, shownFrame.GaugeDistance + 12)
         Dim topPad = pad + 10, margin = 14
         Dim spanX = Math.Max(maxX - minX, 1), spanY = Math.Max(maxY - minY, 1)
-        Dim zoom = Math.Min((Width - 2 * margin) / spanX, (Height - topPad - margin) / spanY)
+        Dim zoom = Math.Min((Width - 2 * margin) / spanX, (sceneBottom - topPad - margin) / spanY)
         If zoom <= 0 OrElse Double.IsNaN(zoom) Then Return
         Dim offsetX = margin + ((Width - 2 * margin) - spanX * zoom) / 2 - minX * zoom
-        Dim offsetY = topPad + ((Height - topPad - margin) - spanY * zoom) / 2 + maxY * zoom
+        Dim offsetY = topPad + ((sceneBottom - topPad - margin) - spanY * zoom) / 2 + maxY * zoom
         Dim map As Func(Of SimPoint, PointF) = Function(p As SimPoint) New PointF(CSng(offsetX + p.X * zoom), CSng(offsetY - p.Y * zoom))
         Using toolBrush As New SolidBrush(Color.FromArgb(200, 204, 210)), frameBrush As New SolidBrush(Color.FromArgb(228, 230, 234)), toolPen As New Pen(Color.FromArgb(90, 96, 105), 1.0F),
               partBrush As New SolidBrush(If(shownFrame.Collision, Color.FromArgb(230, 90, 80), Color.FromArgb(60, 130, 215))), partPen As New Pen(If(shownFrame.Collision, Color.DarkRed, Color.FromArgb(20, 70, 140)), 1.2F),
@@ -216,8 +219,8 @@ Friend Class BendSimCanvas
             End If
         End Using
         ' 1.13.94: külgvaates on operaator vasakul (−X) ja tagapiire paremal (+X).
-        PressScene.DrawSides(g, New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, Height - pad)),
-                             New PointF(0, Height), New PointF(Width, Height), Font)
+        PressScene.DrawSides(g, New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, sceneBottom - pad)),
+                             New PointF(0, sceneBottom), New PointF(Width, sceneBottom), Font)
     End Sub
 
     Private Function DrawCaption(g As Graphics) As Integer

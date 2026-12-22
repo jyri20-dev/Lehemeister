@@ -273,8 +273,9 @@ Partial Friend NotInheritable Class ShareInboxForm
         emptyHint.BackColor = conversationBack
         titleLabel.BackColor = paneBack
         metaLabel.BackColor = paneBack
-        readingPane.GetControlFromPosition(0, 2).BackColor = paneBack
-        readingPane.GetControlFromPosition(0, 5).BackColor = paneBack
+        For Each panel In {readingPane.GetControlFromPosition(0, 2), readingPane.GetControlFromPosition(0, 5)}
+            If panel IsNot Nothing Then panel.BackColor = paneBack
+        Next
         If Not suggestionsOnly Then
             sidebar.BackColor = railBack
             sidebar.Controls(0).BackColor = railBack
@@ -459,7 +460,7 @@ Partial Friend NotInheritable Class ShareInboxForm
         Dim width = Math.Max(100, CInt((messageScroll.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - messageCards.Padding.Horizontal) * 0.82) - 36)
         messageCards.SuspendLayout()
         For Each card As TableLayoutPanel In messageCards.Controls
-            Dim body = card.GetControlFromPosition(0, 1)
+            Dim body = card.Controls.OfType(Of TextBox)().First()
             body.Visible = body.Text <> ""
             If body.Visible Then
                 Dim measureFlags = TextFormatFlags.WordBreak Or TextFormatFlags.TextBoxControl Or TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding

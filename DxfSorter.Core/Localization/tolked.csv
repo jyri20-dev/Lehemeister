@@ -1335,3 +1335,10 @@ Seanss on lõppenud. Logi uuesti sisse.;The session has ended. Sign in again.;С
 Selle seadme seanss lõpetati. Logi uuesti sisse või palu administraatoril kontrollida seadmekohti.;This device was signed out. Sign in again or ask an administrator to check the available device seats.;Сеанс этого устройства завершён. Войдите снова или попросите администратора проверить доступные места.;
 Seadmekohti peab olema vähemalt üks.;At least one device seat is required.;Нужно хотя бы одно место для устройства.;
 Vabasta enne vähendamist liigsed seadmekohad.;Release the extra device seats before lowering the limit.;Освободите лишние места перед снижением лимита.;
+Kasutajad ja litsentsid;Users and licenses;Пользователи и лицензии;
+Vabasta koht;Release seat;Освободить место;
+Kontrolli litsentsi;Check license;Проверить лицензию;
+Muuda kontot ja kohti;Edit account and seats;Изменить учётную запись и места;
+Ava joonised või lohista siia;Open drawings or drop them here;Откройте или перетащите чертежи;
+DXF, DWG või kaust;DXF, DWG, or folder;DXF, DWG или папка;
+Jooniseid pole avatud;No drawings open;Чертежи не открыты;

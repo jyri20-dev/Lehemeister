@@ -244,8 +244,14 @@ public partial class SettingsPage : Page
             var setup = new { config.Username, Salt = Convert.ToBase64String(salt), Hash = Convert.ToBase64String(hash), Iterations = iterations,
                 Host = uri.Host, Port = uri.Port, ConfigDir = App.ConfigDir };
             await File.WriteAllTextAsync(setupPath, JsonSerializer.Serialize(setup));
-            var script = Path.Combine(AppContext.BaseDirectory, "ServerTools", "Install-Server.ps1");
-            if (!File.Exists(script)) throw new FileNotFoundException("Serveri paigaldusskript puudub. Ehita täispakett failiga EHITA_WINDOWS.cmd.");
+            var legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lehemeister", "Calculaator");
+            var directory = new[] { AppContext.BaseDirectory, Path.Combine(AppContext.BaseDirectory, "Calculaator"), legacy }
+                .Select(root => Path.Combine(root, "ServerTools"))
+                .FirstOrDefault(dir => File.Exists(Path.Combine(dir, "App", "Calculaator.Server.exe"))
+                    && File.Exists(Path.Combine(dir, "Install-Server.ps1")));
+            if (directory == null)
+                throw new FileNotFoundException("Serveri paigaldamiseks ava Kalkulaatori serveripakett (EHITA_WINDOWS.cmd). Olemasolevat serverit saab Lehemeistrist edasi kasutada.");
+            var script = Path.Combine(directory, "Install-Server.ps1");
             TxtServerStatus.Text = "Paigaldan serverit. Windows küsib administraatori kinnitust…";
             var launch = new System.Diagnostics.ProcessStartInfo("powershell.exe") { UseShellExecute = true, Verb = "runas" };
             launch.Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\" -SetupFile \"" + setupPath + "\"";

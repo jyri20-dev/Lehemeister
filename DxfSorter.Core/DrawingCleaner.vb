@@ -355,7 +355,7 @@ Public NotInheritable Class DrawingCleaner
         removedNote = Nothing
         Dim first As Exception = Nothing
         For attempt = 0 To 2
-            Dim options As New CleaningOptions With {.RemoveText = attempt = 2, .RemoveDimensions = attempt >= 1, .RemoveHatches = False, .RemoveDuplicates = False}
+            Dim options As New CleaningOptions With {.RemoveSheetDecor = False, .RemoveText = attempt = 2, .RemoveDimensions = attempt >= 1, .RemoveHatches = False, .RemoveDuplicates = False}
             Try
                 Dim plan = Analyze(filename, options)
                 If attempt = 1 Then removedNote = "Algses vaates ei ole mõõte ja viitejooni: joonisel on objekt, mida ei saa koos nendega lugeda."

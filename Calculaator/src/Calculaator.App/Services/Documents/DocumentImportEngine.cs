@@ -1,3 +1,4 @@
+using FinestSteelCalculator.Infrastructure.Persistence;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
@@ -16,7 +17,7 @@ public sealed class DocumentImportEngine
     private readonly TimeProvider clock;
     private static readonly SemaphoreSlim serial=new(1,1);
     public DocumentImportEngine(DocumentProcessRunner? runner=null,string? pythonPath=null,string? workerPath=null,TimeProvider? clock=null)
-    {this.runner=runner??new();python=pythonPath??PythonImportEngine.Find();worker=Path.GetFullPath(workerPath??Path.Combine(AppContext.BaseDirectory,"ImportTools","worker.py"));this.clock=clock??TimeProvider.System;}
+    {this.runner=runner??new();python=pythonPath??PythonImportEngine.Find();worker=Path.GetFullPath(workerPath??Path.Combine(WorkspacePaths.Assets,"ImportTools","worker.py"));this.clock=clock??TimeProvider.System;}
 
     public async Task<DocumentPage> InspectAsync(string input,int page,string workspace,CancellationToken ct)
     {

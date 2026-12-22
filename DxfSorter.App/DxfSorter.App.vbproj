@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>DxfSorter.App</RootNamespace>
     <StartupObject>DxfSorter.App.Program</StartupObject>
@@ -11,13 +12,21 @@
     <Product>Lehemeister</Product>
     <Authors>JÃ¼ri Vahter</Authors>
     <OptionStrict>On</OptionStrict>
-    <Version>1.13.68</Version>
+    <Version>1.13.69</Version>
     <ApplicationIcon>Assets/lehemeister.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DxfSorter.Core/DxfSorter.Core.vbproj" />
     <ProjectReference Include="../DxfSorter.Import/DxfSorter.Import.vbproj" />
+    <ProjectReference Include="../Calculaator/src/Calculaator.App/Calculaator.csproj" />
     <EmbeddedResource Include="Assets/lehemeister.ico" LogicalName="Lehemeister.ico" />
   </ItemGroup>
+  <!-- These Kalkulaator files are already resources inside the referenced assembly. -->
+  <Target Name="RemoveBundledCalculatorContent" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(ResolvedFileToPublish.RelativePath)', '^(ConfigData|ConfigDefaults|ImportTools|Engines|ServerTools|Licenses)[/\\]|^(Setup-Import.cmd|MUUDATUSTE_LOGI.md|Calculaator.exe|Calculaator.runtimeconfig.json)$'))" />
+    </ItemGroup>
+  </Target>
 </Project>

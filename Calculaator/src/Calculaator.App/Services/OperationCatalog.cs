@@ -27,7 +27,7 @@ public static class OperationCatalog
         var list = new List<Entry>();
         try
         {
-            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ConfigData", "part_operations.json");
+            string path = Path.Combine(App.ConfigDir, "part_operations.json");
             if (File.Exists(path))
                 foreach (var item in JsonSerializer.Deserialize<List<JsonElement>>(File.ReadAllText(path)) ?? new())
                 {

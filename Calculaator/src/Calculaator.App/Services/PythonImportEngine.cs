@@ -1,3 +1,4 @@
+using FinestSteelCalculator.Infrastructure.Persistence;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -15,13 +16,13 @@ public static class PythonImportEngine
         string python = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Calculaator", "import-runtime", "Scripts", "python.exe");
         if (File.Exists(python)) return python;
-        python = Path.Combine(AppContext.BaseDirectory, "import-runtime", "Scripts", "python.exe");
+        python = Path.Combine(WorkspacePaths.ImportRuntime, "Scripts", "python.exe");
         return File.Exists(python) ? python : null;
     }
 
     public static async Task<PreparedDrawing> AnalyzeAsync(Dictionary<string,object> request, string workspace, CancellationToken ct, string? language)
     {
-        string script = Path.Combine(AppContext.BaseDirectory,"ImportTools","worker.py");
+        string script = Path.Combine(WorkspacePaths.Assets,"ImportTools","worker.py");
         if (!File.Exists(script)) throw new FileNotFoundException(DwgTexts.T(DwgTexts.WorkerMissing,language));
         string input = Path.Combine(workspace,"request.json"), output = Path.Combine(workspace,"response.json");
         await File.WriteAllTextAsync(input,JsonSerializer.Serialize(DwgTexts.WorkerRequest(request,language)),ct);

@@ -142,6 +142,20 @@ namespace FinestSteelCalculator.App.Wpf
             return false;
         }
 
+        internal bool ConfirmEmbeddedClose()
+        {
+            if (_nestPage.IsBusy || _nestAllRunning || _switchingBatch)
+            {
+                MessageBox.Show(Tr("Oota, kuni pesitus lõpetab arvutamise.", "Wait until nesting has finished."));
+                return false;
+            }
+            if (SharedState.CalcRows.Count == 0 && !SharedState.HasMultipleBatches) return true;
+            return MessageBox.Show(
+                Tr("Sulgedes läheb salvestamata kalkulaatori töö kaotsi. Kas sulged Lehemeistri?",
+                    "Unsaved calculator work will be lost. Close Lehemeister?"),
+                "Lehemeister", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        }
+
         /// <summary>Kogu töö asendamise eeldus (projekti avamine, uus töö, pakkumise laadimine): nesting ei arvuta ja mitme partii korral
         /// kinnitab kasutaja, et teised partiid kaovad. false = jäta pooleli, midagi pole muudetud.</summary>
         public bool ConfirmReplaceWork(string action)

@@ -22,6 +22,7 @@ if (!defined('LEHEMEISTER_API')) {
 const SESSION_COOKIE = 'lehemeister_session';
 const DEVICE_COOKIE = 'lehemeister_device';
 const SESSION_DAYS = 14;
+const LICENSE_NOTICE_DAYS = 15;
 const INVITE_DAYS = 7;
 // Windowsi programmi litsents (kasutaja soov 16.12.2026): kui NAS ei ole kasutajat nii kaua kinnitanud, programm sulgub ja küsib sisselogimist.
 const LICENSE_DAYS = 30;
@@ -361,7 +362,10 @@ function active_devices(string $dir, string $email): array
         if ($device === '' || ($session['email'] ?? '') !== $email || ($session['expires'] ?? 0) <= time() || !empty($session['revoked'])) continue;
         $last = (int)($session['last'] ?? 0);
         if (!isset($devices[$device]) || $last > $devices[$device]['last']) {
-            $devices[$device] = ['id' => $device, 'name' => (string)($session['device_name'] ?? 'Seade'), 'last' => $last];
+            $devices[$device] = ['id' => $device, 'name' => (string)($session['device_name'] ?? 'Seade'), 'last' => $last,
+                'windows' => !empty($session['windows']), 'local_verified' => max((int)($devices[$device]['local_verified'] ?? 0), (int)($session['local_verified'] ?? 0))];
+        } else {
+            $devices[$device]['local_verified'] = max($devices[$device]['local_verified'], (int)($session['local_verified'] ?? 0));
         }
     }
     uasort($devices, fn($a, $b) => $b['last'] <=> $a['last']);
@@ -389,18 +393,25 @@ function start_session(string $dir, array $user, array $body = [], bool $replace
     if (!$replace && $limit > 0 && !isset($devices[$device]) && count($devices) >= $limit) {
         fail(409, 'Kõik seadmekohad on kasutusel (' . count($devices) . '/' . $limit . '). Logi teises seadmes välja või palu administraatoril koht vabastada või juurde lisada.');
     }
+    $windows = $provided !== '';
+    $local = is_local_client($_SERVER['REMOTE_ADDR'] ?? '');
+    $verified = $windows ? ($local ? time() : (int)($devices[$device]['local_verified'] ?? 0)) : 0;
+    if ($windows && $verified + LICENSE_DAYS * 86400 <= time()) {
+        fail(403, 'Selle Windowsi seadme litsents vajab kinnitamist ettevõtte võrgus.');
+    }
     if ($replace) revoke_sessions($dir, $email);
     foreach (glob($dir . '/sessions/*.json') ?: [] as $file) if ((read_json($file, [])['expires'] ?? 0) <= time()) @unlink($file);
     foreach (glob($dir . '/attempts/*.json') ?: [] as $file) if (filemtime($file) < time() - 86400) @unlink($file);
     $token = bin2hex(random_bytes(32));
-    $expires = time() + SESSION_DAYS * 86400;
+    $expires = time() + ($windows ? LICENSE_DAYS : SESSION_DAYS) * 86400;
     if ($provided === '' && $browserId !== '') {
         setcookie(DEVICE_COOKIE, $browserId, ['expires' => time() + 365 * 86400, 'path' => cookie_path(),
             'secure' => is_https(), 'httponly' => true, 'samesite' => 'Strict']);
     }
     $label = clean_name($body['device_name'] ?? '');
     write_json(session_file($dir, $token), ['email' => $email, 'device' => $device,
-        'device_name' => $label !== '' ? $label : 'Brauser või varasem Windowsi klient', 'created' => time(), 'last' => time(), 'expires' => $expires]);
+        'device_name' => $label !== '' ? $label : 'Brauser või varasem Windowsi klient', 'created' => time(), 'last' => time(), 'expires' => $expires,
+        'windows' => $windows, 'local_verified' => $verified]);
     set_session_cookie($token, $expires);
     fclose($lock);
 }
@@ -445,9 +456,16 @@ function current_user(string $dir): ?array
         $user = $users[$index];
         // Enne seadmekohtade kasutuselevõttu väljastatud tavakasutaja seanss vajab uuesti sisselogimist.
         if (seat_limit($user) > 0 && empty($session['device'])) return null;
-        if (time() - (int)($session['last'] ?? 0) > 3600) {
-            $session['last'] = time();
-            $session['expires'] = time() + SESSION_DAYS * 86400;
+        $now = time();
+        $windows = !empty($session['windows']);
+        $local = is_local_client($_SERVER['REMOTE_ADDR'] ?? '');
+        $verified = (int)($session['local_verified'] ?? 0);
+        if ($windows && !$local && $verified + LICENSE_DAYS * 86400 <= $now) return null;
+        $renew = $windows && $local && $now - $verified >= 3600;
+        if ($renew || $now - (int)($session['last'] ?? 0) >= 300) {
+            if ($renew) $session['local_verified'] = $now;
+            $session['last'] = $now;
+            $session['expires'] = $now + ($windows ? LICENSE_DAYS : SESSION_DAYS) * 86400;
             write_json(session_file($dir, $token), $session);
             set_session_cookie($token, $session['expires']);
         }
@@ -707,8 +725,13 @@ function handle_auth(string $action, string $data): void
     switch ($action) {
         case 'auth_state':
             $user = current_user($dir);
+            $session = read_current_session($dir);
             reply(200, ['ok' => true, 'setup_needed' => count(load_users($dir)) === 0, 'setup_allowed' => $local, 'user' => $user === null ? null : public_user($user),
-                'device_revoked' => $user === null && !empty(read_current_session($dir)['revoked']),
+                'device_revoked' => $user === null && !empty($session['revoked']),
+                'license' => ['windows' => !empty($session['windows']), 'local' => $local,
+                    'local_verified' => (int)($session['local_verified'] ?? 0),
+                    'notice_due' => !empty($session['windows']) && (int)($session['local_verified'] ?? 0) + LICENSE_NOTICE_DAYS * 86400 <= time(),
+                    'notice_days' => LICENSE_NOTICE_DAYS, 'days' => LICENSE_DAYS],
                 'mail' => mail_configured($settings), 'hidden' => effective_hidden($user, $settings), 'hidden_all' => hidden_features($settings),
                 'register_allowed' => $local,
                 'pending' => $user !== null && ($user['role'] ?? '') === 'admin' ? count(load_requests($dir)) : 0]);

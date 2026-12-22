@@ -59,7 +59,7 @@ public static class ConfigUpgrade
     public const double OldCornerCycleS = 0.09;
 
     /// <summary><c>AppDomain.BaseDirectory\ConfigDefaults</c> (Calculaator.csproj kopeerib sinna tarnitud vaikefailid).</summary>
-    public static string DefaultsDir => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ConfigDefaults");
+    public static string DefaultsDir => Path.Combine(WorkspacePaths.Assets, "ConfigDefaults");
 
     /// <summary><c>%LOCALAPPDATA%\FinestSteelCalculator</c>.</summary>
     public static string AppDataDir => Path.Combine(

@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.IO
 Imports System.Windows.Forms
 
@@ -69,6 +69,16 @@ Friend NotInheritable Class DropZone
     Private hot As Boolean
 
     Public Sub New(caption As String, open As Action)
+        SetStyle(ControlStyles.Selectable, True)
+        TabStop = True
+        AccessibleRole = AccessibleRole.PushButton
+        AddHandler KeyDown, Sub(sender, e)
+                                If e.KeyCode <> Keys.Enter AndAlso e.KeyCode <> Keys.Space Then Return
+                                e.SuppressKeyPress = True
+                                open()
+                            End Sub
+        AddHandler GotFocus, Sub() Invalidate()
+        AddHandler LostFocus, Sub() Invalidate()
         Text = caption
         AutoSize = True
         TextAlign = ContentAlignment.MiddleCenter
@@ -120,6 +130,7 @@ Friend NotInheritable Class DropZone
             TextRenderer.DrawText(g, title, strong, New Rectangle(area.Left, top, area.Width, titleSize.Height), titleColor, flags)
             If rest <> "" Then TextRenderer.DrawText(g, rest, Font, New Rectangle(area.Left, top + titleSize.Height + 2, area.Width, restSize.Height), restColor, flags)
         End Using
+        If Focused Then ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(ClientRectangle, -5, -5))
     End Sub
 
     Private Shared Function RoundedRectangle(bounds As RectangleF, radius As Single) As System.Drawing.Drawing2D.GraphicsPath

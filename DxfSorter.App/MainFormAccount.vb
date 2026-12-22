@@ -1,4 +1,4 @@
-Imports System.Threading.Tasks
+﻿Imports System.Threading.Tasks
 Imports System.Windows.Forms
 
 ' NAS-i kasutaja põhiaknas (kasutaja soov 15.12.2026): programm on seotud NAS-i kasutajaga ja näitab ainult tööülesandeid,
@@ -11,11 +11,13 @@ Partial Public Class MainForm
     ''' <summary>Käivitamisel enne uuenduste kontrolli. False = NAS nõuab sisselogimist ja kasutaja sulges akna.</summary>
     Friend Async Function StartAccountAsync() As Task(Of Boolean)
         AddHandler accountButton.Click, Sub() ShowAccountMenu()
+        viewHost.Enabled = False
         Dim ok = Await NasAccount.StartAsync(Me)
         If Not ok Then
             Close()
             Return False
         End If
+        viewHost.Enabled = True
         ApplyAccess()
         Dim pending = NasErrorLog.FlushAsync()
         AskPendingRequests()
@@ -60,28 +62,52 @@ Partial Public Class MainForm
         End If
     End Function
 
+    Private ReadOnly licenseNotice As New Label With {.Dock = DockStyle.Top, .AutoSize = True, .Visible = False,
+        .Padding = New Padding(14, 6, 14, 6), .Tag = "card"}
+
     Private licenseTimer As Timer
+    Private licenseRetry As DateTime
+    Private licenseLocked As Boolean
 
     Private Async Sub CheckNasSession(sender As Object, e As EventArgs)
+        If licenseTimer Is Nothing OrElse Not licenseTimer.Enabled Then Return
         licenseTimer.Stop()
         Try
-            Await NasAccount.RefreshAsync()
-            If Not IsDisposed Then ApplyAccess()
-        Catch ex As NasAccount.NasException When ex.Status = 401
-            If IsDisposed Then Return
-            viewHost.Enabled = False
-            UiMessage.Show(Me, ex.Message, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            If NasAccount.ShowLogin(Me) Then
-                viewHost.Enabled = True
-                ApplyAccess()
-            Else
-                exitRequested = True
-                Close()
+            If DateTime.UtcNow < licenseRetry Then
+                If Not NasAccount.OfflineLicenseValid() Then LockWorkspace("Litsents aegus. Ühenda arvuti ettevõtte võrku ja kontrolli litsentsi uuesti.")
+                Return
             End If
+            Await NasAccount.RefreshAsync()
+            If IsDisposed Then Return
+            licenseLocked = False
+            viewHost.Enabled = True
+            ApplyAccess()
+        Catch ex As NasAccount.NasException When ex.Status = 401 OrElse ex.Status = 403 OrElse ex.Status = 409
+            LockWorkspace(ex.Message)
         Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is Net.Http.HttpRequestException OrElse TypeOf ex Is TaskCanceledException
+            licenseRetry = DateTime.UtcNow.AddMinutes(If(NasAccount.IsLocalVerificationDue(), 1440, 60))
+            If Not NasAccount.OfflineLicenseValid() Then
+                LockWorkspace("Litsents vajab kinnitamist ettevõtte võrgus.")
+            ElseIf NasAccount.IsLocalVerificationDue() Then
+                PublishLicenseNotice("Kinnita litsents ettevõtte võrgus. Lehemeister proovib ühendust uuesti kord päevas.")
+            End If
         Finally
             If Not IsDisposed Then licenseTimer.Start()
         End Try
+    End Sub
+
+    Private Sub LockWorkspace(message As String)
+        If IsDisposed OrElse licenseLocked Then Return
+        licenseLocked = True
+        viewHost.Enabled = False
+        PublishLicenseNotice(message)
+        UiMessage.Show(Me, message & Environment.NewLine & "Uuesti proovimiseks ava oma konto menüü.", "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+    End Sub
+
+    Private Sub PublishLicenseNotice(message As String)
+        licenseNotice.ForeColor = AppTheme.WarningText
+        licenseNotice.Text = DxfSorter.UiText.Translate(message)
+        licenseNotice.Visible = message <> ""
     End Sub
 
     ''' <summary>Administraatori teavitus: konto taotlused ootavad kinnitust (käivitamisel ja kasutaja vahetamisel).</summary>
@@ -99,6 +125,7 @@ Partial Public Class MainForm
     End Sub
 
     Private Sub ApplyAccess()
+        If Not licenseLocked Then PublishLicenseNotice(If(NasAccount.Required AndAlso NasAccount.IsLocalVerificationDue(), NasAccount.StatusText, ""))
         Dim sort = NasAccount.Visible("sort"), laser = NasAccount.Visible("laser"), clean = NasAccount.Visible("clean"), bend = NasAccount.Visible("bend")
         If Not (sort OrElse laser OrElse clean OrElse bend) Then sort = True
         If extractorTaskButton IsNot Nothing Then extractorTaskButton.Visible = sort
@@ -183,6 +210,11 @@ Partial Public Class MainForm
                 If NasAccount.Online Then accountMenu.Items.Add("Litsents kinnitatud (kontroll iga " & NasAccount.LicenseDays.ToString() & " päeva järel)").Enabled = False Else accountMenu.Items.Add("Litsents kehtib veel " & NasAccount.LicenseDaysLeft.ToString() & " päeva").Enabled = False
                 accountMenu.Items.Add(New ToolStripSeparator())
             End If
+            AddHandler accountMenu.Items.Add("Kontrolli litsentsi").Click,
+                Sub()
+                    licenseRetry = DateTime.MinValue
+                    CheckNasSession(Me, EventArgs.Empty)
+                End Sub
             AddHandler accountMenu.Items.Add("Vaheta kasutajat…").Click, Async Sub() Await SwitchUserAsync()
             AddHandler accountMenu.Items.Add("Uuenda õigusi NAS-ist").Click,
                 Async Sub()
@@ -228,6 +260,9 @@ Partial Public Class MainForm
             Close()
             Return
         End If
+        licenseLocked = False
+        licenseRetry = DateTime.MinValue
+        viewHost.Enabled = True
         ApplyAccess()
         Dim pending = NasErrorLog.FlushAsync()
         AskPendingRequests()

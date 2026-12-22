@@ -418,7 +418,7 @@ Partial Friend Class BendCheckForm
         viewArea.Controls.Add(flatViewFrame, 1, 0)
         rightPanel.Controls.Add(viewArea, 0, 1)
 
-        Dim resultBar As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 2, .RowCount = 2, .Tag = "card",
+        Dim resultBar As New TableLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .ColumnCount = 2, .RowCount = 2, .Tag = "card",
             .Padding = New Padding(12, 8, 12, 8), .Margin = New Padding(0, 8, 0, 0)}
         resultBar.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         resultBar.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
@@ -459,7 +459,22 @@ Partial Friend Class BendCheckForm
             Next
         End Sub
         rightPanel.Controls.Add(selectedBendLabel, 0, 2)
-        rightPanel.Controls.Add(resultBar, 0, 3)
+        Dim resultViewport As New Panel With {.Dock = DockStyle.Fill, .AutoScroll = True,
+            .Margin = New Padding(0, 6, 0, 0), .Tag = "card"}
+        resultViewport.Controls.Add(resultBar)
+        rightPanel.Controls.Add(resultViewport, 0, 3)
+        Dim fitResultBar = Sub()
+                               Dim available = rightPanel.ClientSize.Height
+                               Dim preferred = resultBar.GetPreferredSize(New Size(resultViewport.ClientSize.Width, 0)).Height + resultViewport.Margin.Vertical
+                               Dim height = Math.Min(preferred, CInt(available * 0.4))
+                               If height > 0 AndAlso (rightPanel.RowStyles(3).SizeType <> SizeType.Absolute OrElse rightPanel.RowStyles(3).Height <> height) Then
+                                   rightPanel.RowStyles(3).SizeType = SizeType.Absolute
+                                   rightPanel.RowStyles(3).Height = height
+                               End If
+                           End Sub
+        AddHandler resultBar.SizeChanged, Sub() fitResultBar()
+        AddHandler rightPanel.SizeChanged, Sub() fitResultBar()
+        AddHandler resultViewport.HandleCreated, Sub() fitResultBar()
         mainSplit.Panel2.Controls.Add(rightPanel)
         SetUpLeftColumn()
 
@@ -520,7 +535,7 @@ Partial Friend Class BendCheckForm
         machineLabel.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
         simLabel.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
         summaryVerdict.Font = New Font("Segoe UI", 10, FontStyle.Bold)
-        summaryFlat.Font = New Font("Segoe UI", 23, FontStyle.Bold)
+        summaryFlat.Font = New Font("Segoe UI", 21, FontStyle.Bold)
         summaryReason.Font = New Font("Segoe UI", 10)
         summaryTools.Font = New Font("Segoe UI", 9.5F, FontStyle.Regular)
         exportInfo.Font = New Font("Segoe UI", 9, FontStyle.Regular)

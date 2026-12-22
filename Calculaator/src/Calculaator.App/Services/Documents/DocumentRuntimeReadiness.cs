@@ -1,3 +1,4 @@
+using FinestSteelCalculator.Infrastructure.Persistence;
 using System.Diagnostics;
 using System.IO;
 
@@ -32,8 +33,8 @@ public static class DocumentRuntimeReadiness
         bool defaults=runner==null&&python==null&&worker==null&&tesseractRoot==null;
         if(defaults&&passed!=null)return passed;
         runner??=new();python??=PythonImportEngine.Find();
-        worker??=Path.Combine(AppContext.BaseDirectory,"ImportTools","worker.py");
-        tesseractRoot??=Path.Combine(AppContext.BaseDirectory,"ImportTools","Ocr","tesseract-5.5.3","win-x64");
+        worker??=Path.Combine(WorkspacePaths.Assets,"ImportTools","worker.py");
+        tesseractRoot??=Path.Combine(WorkspacePaths.Assets,"ImportTools","Ocr","tesseract-5.5.3","win-x64");
         var limits=new DocumentProcessLimits(TimeSpan.FromSeconds(30),1L<<30,64*1024,64*1024);
         var diagnostics=new List<string>();
         string? pdf=null,ocr=null;

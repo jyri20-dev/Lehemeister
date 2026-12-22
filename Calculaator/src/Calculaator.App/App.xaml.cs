@@ -30,28 +30,116 @@ public partial class App : Application
     private FinestSteelCalculator.Infrastructure.Resources.ProcessMemoryBudget? _memoryBudget;
     private DispatcherTimer? _licenseTimer;
     private bool _activationOpen;
+    private bool RequireActivation()
+    {
+        if (!FinestSteelCalculator.Infrastructure.Licensing.LicenseStore.Enforced ||
+            FinestSteelCalculator.Infrastructure.Licensing.LicenseStore.Status().Valid) return true;
+        var activation = new Views.LicenseActivationWindow();
+        return activation.ShowDialog() == true;
+    }
+
     private void StartLicenseWatch()
     {
-        _licenseTimer=new DispatcherTimer { Interval=TimeSpan.FromMinutes(1) };
-        _licenseTimer.Tick+=(_,_)=> {
-            if(_activationOpen)return;
-            var status=FinestSteelCalculator.Infrastructure.Licensing.LicenseStore.Status();
-            if(status.Valid)return;
-            _activationOpen=true;
+        _licenseTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _licenseTimer.Tick += (_, _) =>
+        {
+            if (_activationOpen || FinestSteelCalculator.Infrastructure.Licensing.LicenseStore.Status().Valid) return;
+            _activationOpen = true;
+            var main = MainWindow;
+            bool enabled = main?.IsEnabled ?? false;
             try
             {
-                var main=MainWindow;
-                bool enabled=main?.IsEnabled??false;
-                if(main!=null)main.IsEnabled=false;
-                var activation=new Views.LicenseActivationWindow();
-                bool accepted=activation.ShowDialog()==true;
-                if(accepted){MainWindow=main;if(main!=null)main.IsEnabled=enabled;}
+                if (main != null) main.IsEnabled = false;
+                if (RequireActivation())
+                {
+                    MainWindow = main;
+                    if (main != null) main.IsEnabled = enabled;
+                }
+                else if (IsEmbedded)
+                {
+                    _licenseTimer.Stop();
+                    _returnToHost?.Invoke();
+                }
                 else Shutdown(0);
             }
-            finally{_activationOpen=false;}
+            finally
+            {
+                MainWindow = main;
+                _activationOpen = false;
+            }
         };
         _licenseTimer.Start();
     }
+
+    private bool IsEmbedded { get; set; }
+    private Action? _returnToHost;
+    private bool _embeddedReady;
+    private bool _closingEmbedded;
+
+    // ElementHost and the Calculator window share the Lehemeister UI thread and message loop.
+    // The WPF window remains the owner of the Calculator dialogs and pages.
+    public static MainWindow? OpenEmbedded(Action returnToHost)
+    {
+        var app = Application.Current as App;
+        if (app == null)
+        {
+            app = new App { IsEmbedded = true, ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            app.InitializeComponent();
+        }
+        app._returnToHost = returnToHost;
+        app._activationOpen = true;
+        try
+        {
+            if (!app.RequireActivation()) return null;
+            if (!app._embeddedReady)
+            {
+                EmbeddedWorkspaceFiles.Prepare();
+                DrawingPrepHost.Configure(Environment.ProcessPath);
+                AppLogger.Log("Jõudlus", PerformanceApplier.ApplyRenderModeFromConfig(ConfigDir));
+                StartCrashDiagnosticsForWorkspace();
+                app.InitializeWorkspace();
+                var window = new MainWindow { ShowInTaskbar = false, MinWidth = 0, MinHeight = 0 };
+                app.MainWindow = window;
+                window.Closing += (_, e) =>
+                {
+                    if (app._closingEmbedded) return;
+                    e.Cancel = true;
+                    app._returnToHost?.Invoke();
+                };
+                app._embeddedReady = true;
+                app.StartLicenseWatch();
+            }
+            else app._licenseTimer?.Start();
+            if (app.MainWindow is MainWindow main)
+            {
+                main.IsEnabled = true;
+                return main;
+            }
+            return null;
+        }
+        finally { app._activationOpen = false; }
+    }
+
+    internal static bool ReturnToHost()
+    {
+        if (Application.Current is not App { IsEmbedded: true } app) return false;
+        app._returnToHost?.Invoke();
+        return true;
+    }
+
+    public static bool ConfirmEmbeddedClose()
+        => Application.Current?.MainWindow is not MainWindow main || main.ConfirmEmbeddedClose();
+
+    public static void CloseEmbedded()
+    {
+        if (Application.Current is not App { IsEmbedded: true, _embeddedReady: true } app) return;
+        app._closingEmbedded = true;
+        app._licenseTimer?.Stop();
+        app.MainWindow?.Close();
+        SessionJournal.End("Lehemeister closed");
+        UsageTelemetry.Stop();
+    }
+
     public static long AppliedMemoryLimitBytes => (Application.Current as App)?._memoryBudget?.LimitBytes ?? 0;
     public static string AppDataDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FinestSteelCalculator");
@@ -59,18 +147,27 @@ public partial class App : Application
     public static string DbPath =>
         Path.Combine(AppDataDir, "fscc.sqlite");
 
-    public static string ConfigDir =>
-        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ConfigData");
+    public static string ConfigDir => WorkspacePaths.Config;
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (IsEmbedded)
+        {
+            base.OnStartup(e);
+            return;
+        }
+        if (!IsApplicationProcess)
+        {
+            InitializeWorkspace();
+            base.OnStartup(e);
+            return;
+        }
         // 2.7.17 (U1, U2): enne kõike muud – viimase võimaluse käsitlejad ja seansi algusmärk (kumbki ei viska ega oota).
         StartCrashDiagnostics();
         if (IsApplicationProcess && IsSessionSelfTest(e.Args))
         {
             // Automaattesti lüliti (Ui.Smoke käivitab päris Calculaator.exe): seansi algus on kirjutatud, edasi ei tehta midagi –
             // andmebaasi, seadeid ega akent ei ole; OnExit kirjutab seansi lõpu.
-            SkipStartupWindow();
             Shutdown(0);
             return;
         }
@@ -90,7 +187,7 @@ public partial class App : Application
                 var choice=new Views.StartupChoiceWindow();
                 var accepted=choice.ShowDialog()==true;
                 MainWindow=null;
-                if(!accepted || choice.SelectedMode=="web"){SkipStartupWindow();Shutdown(0);return;}
+                if(!accepted || choice.SelectedMode=="web"){Shutdown(0);return;}
             }
             ShutdownMode=ShutdownMode.OnExplicitShutdown;
             if(IsApplicationProcess)
@@ -99,60 +196,62 @@ public partial class App : Application
                 if(configuredGb>0)_memoryBudget=FinestSteelCalculator.Infrastructure.Resources.ProcessMemoryBudget.AttachCurrent(configuredGb);
                 AppLogger.Log("Jõudlus",_memoryBudget==null?"Fikseeritud koondmälupiir puudub; mootor kasutab jõudlusseadete mälueelarvet."
                     :$"Programmi ja arvutusabiprotsesside koondmälupiir: {_memoryBudget.LimitBytes/1024/1024/1024} GB");
-                if(FinestSteelCalculator.Infrastructure.Licensing.LicenseStore.Enforced && !FinestSteelCalculator.Infrastructure.Licensing.LicenseStore.Status().Valid)
-                {
-                    var activation=new Views.LicenseActivationWindow();
-                    if(activation.ShowDialog()!=true){SkipStartupWindow();Shutdown(0);return;}
-                    MainWindow=null;
-                }
+                if (!RequireActivation()) { Shutdown(0); return; }
+                MainWindow = null;
             }
             ShutdownMode=ShutdownMode.OnLastWindowClose;
-            Directory.CreateDirectory(AppDataDir);
-            Directory.CreateDirectory(ConfigDir);
-            // 2.7.16 (D8): olemasolev ConfigData saab tarnitud vaikefailidest (ConfigDefaults) puuduvad võtmed ja kirjed,
-            // enne varukoopia; kasutaja väärtusi üle ei kirjutata. Viga ei peata käivitust.
-            try { AppLogger.Log("Config", ConfigUpgrade.RunSilent(ConfigDir).Summary()); }
-            catch (Exception ex) { AppLogger.LogException("Config", ex, "Konfiguratsiooni uuendus käivitusel"); }
-            // 2.7.17 (Seaded → Jõudlus): akna joonistamise režiim enne esimest akent (perf_render_mode loetakse otse settings.json-ist;
-            // „software” = tarkvaraline joonistamine draiveri- ja kaugtöölaua probleemide korral). Ei viska; tulemus on logirida.
-
-            SqliteBootstrap.EnsureCreated(DbPath);
-            ServiceLocator.Register(ConfigDir, DbPath);
-            // Jüri 28.10: kasutusandmed (Seaded → Kasutusandmed) – nõusolekuta ja serverita ei koguta midagi; ei viska.
-            if (IsApplicationProcess) UsageTelemetry.Start();
-
-            EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
-                new RoutedEventHandler((sender, _) =>
-                {
-                    if (sender is global::FinestSteelCalculator.App.Wpf.MainWindow main)
-                    {
-                        _mainWindowLoaded = true;
-                        // Profiilivalik ootel või värske kaust (esimese käivituse impordiküsimus): pärast peaakna laadimist.
-                        if (ConfigLifecyclePromptDue())
-                            main.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
-                                new Action(async () => await main.ShowPendingConfigUpgradeAsync()));
-                        // 2.7.17 (U2): eelmine seanss lõppes ootamatult → üks mitteblokeeriv teade (kontroll võib veel taustal käia).
-                        WatchStartupNotice(main);
-                        // Jüri 28.10: ühekordne kasutusandmete küsimus (mitteblokeeriv riba), kui server on seadistatud ja vastust pole.
-                        Views.UsageConsentStrip.Schedule(main);
-                    }
-                    if (sender is Window window && window is not global::FinestSteelCalculator.App.Wpf.MainWindow)
-                        UiLanguage.Apply(window, SharedState.Settings?.Language);
-                }));
-
-            DispatcherUnhandledException += OnDispatcherUnhandledException;
+            InitializeWorkspace();
             base.OnStartup(e);
-            if(IsApplicationProcess)StartLicenseWatch();
-            // Jüri 09.11: NAS-i litsentsihalduse „Mis on ühendatud” – teade käivitusel ja iga 6 h järel (taustal, ei viska, võrguta vaikib).
-            if(IsApplicationProcess)NasLicenseClient.StartHeartbeat(UsageTelemetry.AppVersion);
+            MainWindow = new MainWindow();
+            MainWindow.Show();
+            StartLicenseWatch();
         }
         catch (Exception ex)
         {
             AppLogger.LogException("Startup", ex, "Rakenduse käivitamine");
             MessageBox.Show(ex.Message, "Käivitamise viga", MessageBoxButton.OK, MessageBoxImage.Error);
-            SkipStartupWindow();
-            Shutdown(-1);
+            if (IsEmbedded) _returnToHost?.Invoke();
+            else Shutdown(-1);
         }
+    }
+
+    private void InitializeWorkspace()
+    {
+        Directory.CreateDirectory(AppDataDir);
+        Directory.CreateDirectory(ConfigDir);
+        // 2.7.16 (D8): olemasolev ConfigData saab tarnitud vaikefailidest (ConfigDefaults) puuduvad võtmed ja kirjed,
+        // enne varukoopia; kasutaja väärtusi üle ei kirjutata. Viga ei peata käivitust.
+        try { AppLogger.Log("Config", ConfigUpgrade.RunSilent(ConfigDir).Summary()); }
+        catch (Exception ex) { AppLogger.LogException("Config", ex, "Konfiguratsiooni uuendus käivitusel"); }
+        // 2.7.17 (Seaded → Jõudlus): akna joonistamise režiim enne esimest akent (perf_render_mode loetakse otse settings.json-ist;
+        // „software” = tarkvaraline joonistamine draiveri- ja kaugtöölaua probleemide korral). Ei viska; tulemus on logirida.
+
+        SqliteBootstrap.EnsureCreated(DbPath);
+        ServiceLocator.Register(ConfigDir, DbPath);
+        // Jüri 28.10: kasutusandmed (Seaded → Kasutusandmed) – nõusolekuta ja serverita ei koguta midagi; ei viska.
+        if (IsApplicationProcess || IsEmbedded) UsageTelemetry.Start();
+
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((sender, _) =>
+            {
+                if (sender is global::FinestSteelCalculator.App.Wpf.MainWindow main)
+                {
+                    _mainWindowLoaded = true;
+                    // Profiilivalik ootel või värske kaust (esimese käivituse impordiküsimus): pärast peaakna laadimist.
+                    if (ConfigLifecyclePromptDue())
+                        main.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
+                            new Action(async () => await main.ShowPendingConfigUpgradeAsync()));
+                    // 2.7.17 (U2): eelmine seanss lõppes ootamatult → üks mitteblokeeriv teade (kontroll võib veel taustal käia).
+                    WatchStartupNotice(main);
+                    // Jüri 28.10: ühekordne kasutusandmete küsimus (mitteblokeeriv riba), kui server on seadistatud ja vastust pole.
+                    Views.UsageConsentStrip.Schedule(main);
+                }
+                if (sender is Window window && window is not global::FinestSteelCalculator.App.Wpf.MainWindow)
+                    UiLanguage.Apply(window, SharedState.Settings?.Language);
+            }));
+
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        if (IsApplicationProcess || IsEmbedded) NasLicenseClient.StartHeartbeat(UsageTelemetry.AppVersion);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -180,11 +279,6 @@ public partial class App : Application
     /// <summary>Sisenemiskooste on rakenduse enda kooste (testitav ilma protsessi käivitamata: test, rakis ja puuduv kooste on eitavad).</summary>
     internal static bool IsApplicationEntry(System.Reflection.Assembly? entryAssembly) => ReferenceEquals(entryAssembly, typeof(App).Assembly);
 
-    /// <summary>WPF avab StartupUri akna ka pärast Shutdown()-i, kui OnStartup on lõppenud (Uri-d ei saa omadusega nulliks seada) – isetesti
-    /// käivitus ei tohi peaakent luua (andmebaasi ega teenuseid ei ole). Sama võtet kasutab Ui.Smoke.</summary>
-    private void SkipStartupWindow()
-        => typeof(Application).GetField("_startupUri", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.SetValue(this, null);
-
     /// <summary>Käsurea lüliti <c>--session-selftest</c>: käivitus teeb ainult seansi alguse ja lõpu (vt OnStartup). Ui.Smoke kasutab seda,
     /// et kontrollida päris Calculaator.exe käivitusteed – ilma selleta ei märkaks ükski komplekt, kui diagnostika päris exe-s välja lülituks.</summary>
     internal static bool IsSessionSelfTest(string[]? args)
@@ -194,7 +288,11 @@ public partial class App : Application
     /// maha (testil ei ole OnExit-it) ja järgmine päris käivitus teataks ootamatust sulgumisest, mida ei olnud.</summary>
     private static void StartCrashDiagnostics()
     {
-        if (!IsApplicationProcess) return;
+        if (IsApplicationProcess) StartCrashDiagnosticsForWorkspace();
+    }
+
+    private static void StartCrashDiagnosticsForWorkspace()
+    {
         InstallLastChanceHandlers();
         SessionJournal.Begin();
     }
@@ -278,7 +376,8 @@ public partial class App : Application
         {
             case UiErrorKind.StartupFailure:
                 ReportUiError(decision.Message, decision.Caption);
-                Shutdown(-1);
+                if (IsEmbedded) _returnToHost?.Invoke();
+                else Shutdown(-1);
                 break;
             case UiErrorKind.LogOnly:
                 break;

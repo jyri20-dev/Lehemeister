@@ -1020,8 +1020,10 @@ switch ($action) {
         $file = $folder . '/' . hash('sha1', strtolower($computer) . '|' . strtolower((string)$user['email'])) . '.json';
         $old = read_json($file, []);
         $name = (string)($user['name'] ?? '');
+        $session = read_current_session(auth_dir($data));
         $record = ['computer' => $computer, 'user' => $name !== '' ? $name : (string)$user['email'], 'login' => (string)$user['email'],
             'version' => error_text($in, 'version', 60), 'windows' => error_text($in, 'windows', 120), 'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+            'device_id' => (string)($session['device'] ?? ''), 'local_verified' => (int)($session['local_verified'] ?? 0),
             'sync' => error_text($in, 'sync', 300), 'first' => (int)($old['first'] ?? time()), 'last' => time(),
             'starts' => (int)($old['starts'] ?? 0) + (($in['start'] ?? false) === true ? 1 : 0)];
         write_json($file, $record);

@@ -7,6 +7,7 @@
     <Version>2.7.32</Version>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -62,7 +63,23 @@
     <Content Include="..\..\tools\drawing_import\document_*.py" Link="ImportTools\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(OcrRuntimeRoot)\**\*" Link="ImportTools\Ocr\tesseract-5.5.3\win-x64\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <Target Name="ValidatePinnedOfflineOcrForDesktopPublish" BeforeTargets="ComputeFilesToPublish" Condition="'$(Configuration)' == 'Release'">
+  <ItemGroup>
+    <EmbeddedResource Include="ConfigData/*.json"
+      Exclude="ConfigData/cutting_parameters.json;ConfigData/trutops_rules.json;ConfigData/ltt_lst.json;ConfigData/bysoft_par.json;ConfigData/clients.json;ConfigData/human_factor.json">
+      <LogicalName>CalculatorFiles/ConfigDefaults/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="MUUDATUSTE_LOGI.md">
+      <LogicalName>CalculatorFiles/MUUDATUSTE_LOGI.md</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <Target Name="EmbedCalculatorContent" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <EmbeddedResource Include="@(Content)" Condition="'%(Content.Link)' != ''">
+        <LogicalName>CalculatorFiles/%(Content.Link)</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
+  <Target Name="ValidatePinnedOfflineOcrForDesktopPublish" BeforeTargets="PrepareResourceNames;ComputeFilesToPublish" Condition="'$(Configuration)' == 'Release'">
     <Error Condition="'$(RequireOfflineOcr)' == 'true' And !Exists('$(OcrRuntimeRoot)\runtime-manifest.json')" Text="Provision the pinned offline OCR runtime before a Release publish with -p:RequireOfflineOcr=true (tools/ocr/Build-OcrRuntime.ps1)." />
     <Error Condition="'$(RequireOfflineOcr)' != 'true' And Exists('$(OcrRuntimeRoot)') And !Exists('$(OcrRuntimeRoot)\runtime-manifest.json')" Text="The OCR runtime folder $(OcrRuntimeRoot) exists but has no runtime-manifest.json (incomplete Build-OcrRuntime.ps1 run). Rerun tools/ocr/Build-OcrRuntime.ps1 or delete the folder before a Release publish; otherwise it would be copied unvalidated." />
     <Message Importance="high" Condition="'$(RequireOfflineOcr)' != 'true' And !Exists('$(OcrRuntimeRoot)')" Text="OCR is NOT included in this publish: the pinned offline OCR runtime is not provisioned (release\ocr-runtime). The program works without OCR (text is entered by hand). To include OCR run tools/ocr/Build-OcrRuntime.ps1 and publish with -p:RequireOfflineOcr=true." />

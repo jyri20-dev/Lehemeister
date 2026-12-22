@@ -1,8 +1,7 @@
 <Application x:Class="FinestSteelCalculator.App.Wpf.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:common="clr-namespace:FinestSteelCalculator.App.Wpf.Common"
-             StartupUri="MainWindow.xaml">
+             xmlns:common="clr-namespace:FinestSteelCalculator.App.Wpf.Common">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>

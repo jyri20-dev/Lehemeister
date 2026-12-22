@@ -137,17 +137,21 @@ public static class BendWork
 
         // 3) Ainult PDF, mis on profiilijoonis (lõige + eestvaade): lahtilaotus, avad ja painded joonisest, edasi nagu STEP
         //    (kasutaja soov 11.12.2026: PDF sama moodi kui STEP, info kohe olemas).
-        if (pdf != null && cads.Count == 0)
+        // 1.13.95: ka siis, kui kaasa valitud DXF/DWG-st ei saanud midagi (kõrvalfail ei tohi PDF-i lugemist ära jätta).
+        if (pdf != null)
         {
-            var profile = ReadProfileDrawing(pdf, pdfText, part.Notes);
+            var facts = DrawingFacts.FromText(pdfText);
+            var profile = ReadProfileDrawing(pdf, pdfText, facts, part.Notes);
             if (profile != null)
             {
                 part.Blank = profile.Blank;
                 part.Marks = profile.Marks.ToList();
                 part.DrawingText = pdfText;
-                part.Facts = DrawingFacts.FromText(pdfText);
+                part.Facts = facts;
+                if (!(part.Facts.Thickness > 0) && profile.Thickness > 0) part.Facts.Thickness = profile.Thickness;
                 part.Source = Path.GetFileName(pdf) + " (profiilijoonis)";
                 part.Notes.AddRange(profile.Notes);
+                if (cads.Count > 0) part.Notes.Add("Kaasa valitud DXF/DWG-d ei kasutatud: detail on loetud PDF-ist. Võrdle mõõte selle failiga.");
                 return part;
             }
         }
@@ -174,32 +178,13 @@ public static class BendWork
         return part;
     }
 
-    /// <summary>Profiilijoonis PDF-ist (Windowsis BendCheckForm.TryProfileDrawing): esimesed lehed paberi mõõtkavas tekstidega,
-    /// ProfileDrawing.Read. Nothing, kui ükski leht ei ole lõike ja eestvaatega profiilijoonis.</summary>
-    public static ProfileDrawingResult ReadProfileDrawing(string pdf, string pdfText, List<string> notes)
+    /// <summary>PDF-joonisest detail; lugemise järjekord on Windowsiga ühine (PdfPartReader). Nothing, kui painetega detaili ei leitud.</summary>
+    public static ProfileDrawingResult ReadProfileDrawing(string pdf, string pdfText, DrawingFacts facts, List<string> notes)
     {
-        var facts = DrawingFacts.FromText(pdfText ?? "");
-        int pages;
-        try { pages = PdfImporter.PageCount(pdf); }
-        catch (Exception ex)
-        {
-            notes.Add("PDF-i ei saanud avada: " + ex.Message);
-            return null;
-        }
-        for (var page = 1; page <= Math.Min(pages, 3); page++)
-        {
-            try
-            {
-                var document = PdfImporter.Import(pdf, new PdfImportOptions { Page = page, ScaleFactor = 1, IncludeTexts = true, BendingGeometry = true }).ToDxf(false);
-                var result = ProfileDrawing.Read(document, facts);
-                if (result != null) return result;
-            }
-            catch (InvalidDataException ex)
-            {
-                notes.Add("PDF-profiilijoonis: " + ex.Message);
-                return null;
-            }
-        }
+        var reading = PdfPartReader.ReadPdfPart(pdf, facts, pdfText);
+        if (reading.Result != null && !reading.Plate && reading.Result.Marks.Count > 0) return reading.Result;
+        if (reading.Problem != "") notes.Add("PDF-profiilijoonis: " + reading.Problem);
+        foreach (var error in reading.Errors) notes.Add("PDF-i lugemine: " + error.Split('\n')[0].Trim());
         return null;
     }
 

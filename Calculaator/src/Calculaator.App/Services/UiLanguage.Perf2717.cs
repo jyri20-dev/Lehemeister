@@ -10,17 +10,13 @@ public static partial class UiLanguage
 {
     private static readonly Dictionary<string, string> English2717Perf = new(StringComparer.Ordinal)
     {
-        ["GB (0 = fikseeritud piirita; 1–256 = ülempiir)"] = "GB (0 = no fixed cap; 1–256 = cap)",
         ["Kasuta arvuti ressursse"] = "Use PC resources",
-        ["Koondpiirita; mootor kuni 90% RAM-ist, kõik loogilised tuumad, normal prioriteet. Koondpiiri muutus rakendub järgmisel käivitamisel."] = "No aggregate cap; solver up to 90% of RAM, all logical cores, normal priority. Aggregate cap changes apply at next startup.",
-        ["0 jätab fikseeritud koondpiiri ära. Mootori enda mälu- ja vaba RAM-i kontroll jääb alles. Ülempiir ei eralda mälu ette ega taga kiiruse kasvu."] = "0 removes the fixed aggregate cap. Solver memory and free-RAM checks remain. A cap does not reserve memory or guarantee faster calculations.",
+        ["ARVUTI RESSURSID"] = "PC RESOURCES",
+        ["Mootor kuni 90% RAM-ist, kõik loogilised tuumad, normal prioriteet."] = "Solver up to 90% of RAM, all logical cores, normal priority.",
         // SettingsPage
-        ["PROGRAMMI MAKSIMAALNE MÄLU"] = "MAXIMUM APPLICATION MEMORY",
-        ["Koondmälupiir"] = "Aggregate memory limit",
         ["GB (1–256; vaikimisi 10)"] = "GB (1\u2013256; default 10)",
-        ["Piir hõlmab arvutiprogrammi ja selle käivitatud arvutusabiprogramme kokku. Rakendub järgmisel käivitamisel. 1 GB = 1024 MB. Serveri piir rakendub peaarvuti serveri paigaldamisel/uuendamisel ja taaskäivitamisel."] = "The limit covers the desktop app and its calculation child processes together. Applies at next startup. 1 GB = 1024 MB. The server limit applies after installing/updating and restarting the host server.",
         ["See on ülempiir, mitte ette eraldatud mälu. Väiksema RAM-iga arvutis jäävad kehtima ka mootori automaatsed piirid. Suurem piir võimaldab suuremaid töid, kuid ei taga kiiremat arvutust."] = "This is a cap, not reserved memory. Automatic solver limits still apply on low-memory PCs. A larger cap permits larger jobs but does not guarantee faster calculation.",
-        ["32 GB piir: vali Kindel maht ja sisesta 32768 MB. 64 GB piir: 65536 MB. Mootori piir ei saa ületada programmi koondmälupiiri. Suurem mälupiir lubab mahukamaid otsinguid; kiirus sõltub ka protsessorist ja detailide kujust."] = "For 32 GB select Fixed amount and enter 32768 MB; for 64 GB enter 65536 MB. The solver cannot exceed the aggregate application cap. More memory permits larger searches; speed also depends on the CPU and part shapes.",
+        ["32 GB piir: vali Kindel maht ja sisesta 32768 MB. 64 GB piir: 65536 MB. Suurem mälupiir lubab mahukamaid otsinguid; kiirus sõltub ka protsessorist ja detailide kujust."] = "For 32 GB select Fixed amount and enter 32768 MB; for 64 GB enter 65536 MB. More memory permits larger searches; speed also depends on the CPU and part shapes.",
         ["Jõudlus"] = "Performance",
 
         // Arvuti

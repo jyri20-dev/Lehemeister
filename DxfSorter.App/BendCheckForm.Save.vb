@@ -22,9 +22,9 @@ Partial Friend Class BendCheckForm
         SaveWindowSettings()
     End Sub
 
-    Private Function AskDxfTarget(suggestedName As String, Optional withPress As Boolean = False) As String
+    Private Function AskDxfTarget(suggestedName As String) As String
         Using dialog As New SaveFileDialog With {.Title = UiMessage.DialogTitle("Salvesta nimega"), .Filter = UiMessage.DialogFilter("DXF-joonis (*.dxf)|*.dxf"),
-                .DefaultExt = "dxf", .AddExtension = True, .OverwritePrompt = Not withPress AndAlso Not OutputNaming.KeepOriginalName, .FileName = suggestedName}
+                .DefaultExt = "dxf", .AddExtension = True, .OverwritePrompt = Not OutputNaming.KeepOriginalName, .FileName = suggestedName}
             dialog.InitialDirectory = ExportDialogFolder()
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return Nothing
             Dim target = dialog.FileName
@@ -33,17 +33,27 @@ Partial Friend Class BendCheckForm
                 Return Nothing
             End If
             ' 1.13.42: originaalnime korral võib sama nimega fail olla algne joonis: küsitakse alati, vaikimisi "Ei".
-            If OutputNaming.KeepOriginalName AndAlso (File.Exists(target) OrElse (withPress AndAlso File.Exists(Path.ChangeExtension(target, ".bpx")))) Then
+            If OutputNaming.KeepOriginalName AndAlso File.Exists(target) Then
                 If UiMessage.Show(Me, "Kaustas on juba fail " & Path.GetFileName(target) & " (võib olla algne joonis)." & Environment.NewLine &
                                    "Valitud on päises 'Originaalnimi', seega kirjutataks see üle. Kas kirjutada üle?", "Salvesta nimega",
                                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return Nothing
                 Return target
             End If
-            If withPress AndAlso (File.Exists(target) OrElse File.Exists(Path.ChangeExtension(target, ".bpx"))) Then
-                If UiMessage.Show(Me, "Kas kirjutada olemasolevad sama nimega DXF- ja BPX-failid üle?", "Salvesta nimega",
-                                   MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return Nothing
-            End If
             Return target
+        End Using
+    End Function
+
+    ' 1.13.85: pingi fail salvestatakse eraldi, ilma lõike-DXF-ita.
+    Private Function AskPressTarget(suggestedName As String) As String
+        Using dialog As New SaveFileDialog With {.Title = UiMessage.DialogTitle("Salvesta pingi programm"), .Filter = UiMessage.DialogFilter("Pingi programm (*.bpx)|*.bpx"),
+                .DefaultExt = "bpx", .AddExtension = True, .OverwritePrompt = True, .FileName = suggestedName}
+            dialog.InitialDirectory = ExportDialogFolder()
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return Nothing
+            If Not Path.GetExtension(dialog.FileName).Equals(".bpx", StringComparison.OrdinalIgnoreCase) Then
+                UiMessage.Show(Me, "Kasuta faililaiendit .bpx.", "Salvesta pingi programm", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return Nothing
+            End If
+            Return dialog.FileName
         End Using
     End Function
 
@@ -61,44 +71,15 @@ Partial Friend Class BendCheckForm
         Return Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(target), ".lehemeister-" & Guid.NewGuid().ToString("N")))
     End Function
 
-    Private Shared Sub CommitExportPair(dxf As String, press As String, target As String)
-        Dim backup = Path.Combine(Path.GetDirectoryName(target), ".lehemeister-" & Guid.NewGuid().ToString("N") & ".bak")
-        Dim replacing = File.Exists(target)
-        If replacing Then
-            File.Replace(dxf, target, backup)
-        Else
-            File.Move(dxf, target)
-        End If
-        Try
-            File.Move(press, Path.ChangeExtension(target, ".bpx"), True)
-        Catch writeError As Exception When TypeOf writeError Is IOException OrElse TypeOf writeError Is UnauthorizedAccessException
-            RestorePreviousDxf(target, replacing, backup, writeError)
-            Throw
-        End Try
-        File.Delete(backup)
-    End Sub
-
-    Private Shared Sub RestorePreviousDxf(target As String, replacing As Boolean, backup As String, writeError As Exception)
-        Try
-            If replacing Then
-                File.Move(backup, target, True)
-            Else
-                File.Delete(target)
-            End If
-        Catch restoreError As Exception
-            Throw New IOException("Failipaari salvestamine katkes. Varukoopia asukoht: " & backup, New AggregateException(writeError, restoreError))
-        End Try
-    End Sub
-
-    Private Sub ShowSavedDxf(target As String, Optional press As String = Nothing)
+    Private Sub ShowSavedDxf(target As String)
         RememberExportFolder(Path.GetDirectoryName(target))
         lastExport = target
         dirty = False
-        exportInfo.Text = "Salvestatud · " & Path.GetFileName(target) & If(press Is Nothing, "", " + " & Path.GetFileName(press))
+        exportInfo.Text = "Salvestatud · " & Path.GetFileName(target)
         exportInfo.ForeColor = AppTheme.SuccessText
         openFolderButton.Visible = True
-        ' 1.13.76: nähtav teade (DXF + Pink ja STEP näitavad oma teksti ise).
-        If press Is Nothing AndAlso Not target.EndsWith(".step", StringComparison.OrdinalIgnoreCase) AndAlso Not target.EndsWith(".stp", StringComparison.OrdinalIgnoreCase) Then
+        ' 1.13.76: nähtav teade (pingi fail ja STEP näitavad oma teksti ise).
+        If Not target.EndsWith(".bpx", StringComparison.OrdinalIgnoreCase) AndAlso Not target.EndsWith(".step", StringComparison.OrdinalIgnoreCase) AndAlso Not target.EndsWith(".stp", StringComparison.OrdinalIgnoreCase) Then
             UiToast.NotifyFolder(Me, "Salvestatud: " & Path.GetFileName(target), Path.GetDirectoryName(target))
         End If
     End Sub

@@ -93,7 +93,6 @@ public partial class PerformanceTab : UserControl
         _loading++;
         try
         {
-            TxtAppMemoryGb.Text=Field(Math.Clamp(s.PerfAppMemoryLimitGb,0,256));
             string memory = PerformanceSettings.NestMemoryMode(s);
             RbMemAuto.IsChecked = memory == PerformanceSettings.MemoryAuto;
             RbMemPercent.IsChecked = memory == PerformanceSettings.MemoryPercent;
@@ -125,7 +124,7 @@ public partial class PerformanceTab : UserControl
         RefreshSystemInfo();
     }
 
-    private TextBox[] NumberBoxes => new[] { TxtAppMemoryGb, TxtMemPct, TxtMemMb, TxtCpuReserve, TxtCpuCount, TxtRedrawMs, TxtHeartbeat, TxtFailedRuns };
+    private TextBox[] NumberBoxes => new[] { TxtMemPct, TxtMemMb, TxtCpuReserve, TxtCpuCount, TxtRedrawMs, TxtHeartbeat, TxtFailedRuns };
 
     private static string Field(int value) => value.ToString(CultureInfo.InvariantCulture);
 
@@ -189,7 +188,6 @@ public partial class PerformanceTab : UserControl
     {
         // „has…” = väljal on kehtiv väärtus (kirjutatakse seadetesse); „ok…” = väli ei takista salvestust. Valimata režiimi väljal
         // on need erinevad: vigane sisu ei takista (ok), kuid seadetesse ei lähe (has = false → salvestatud väärtus jääb).
-        bool okApp=Whole(TxtAppMemoryGb,new IntField("Programmi koondmälupiir",0,256,"GB"),true,mark,out int appGb,out _);
         bool okPct = Whole(TxtMemPct, MemPctField, MemPctActive, mark, out int pct, out bool hasPct);
         bool okMb = Whole(TxtMemMb, MemMbField, MemMbActive, mark, out int mb, out bool hasMb);
         bool okReserve = Whole(TxtCpuReserve, CpuReserveField, CpuReserveActive, mark, out int reserve, out bool hasReserve);
@@ -199,10 +197,9 @@ public partial class PerformanceTab : UserControl
         bool okKeep = Whole(TxtFailedRuns, KeepField, true, mark, out int keep, out _);
 
         // Selgitavate ridade jaoks (mark = false) võetakse iga kehtiv väli eraldi; salvestamisel (mark = true) kõik või mitte midagi.
-        bool ok = okApp & okPct & okMb & okReserve & okCount & okRedraw & okHeartbeat & okKeep;
+        bool ok = okPct & okMb & okReserve & okCount & okRedraw & okHeartbeat & okKeep;
         if (mark && !ok) return false;
 
-        if(okApp)s.PerfAppMemoryLimitGb=appGb;
         s.PerfNestMemoryMode = MemPctActive ? PerformanceSettings.MemoryPercent
             : MemMbActive ? PerformanceSettings.MemoryMb : PerformanceSettings.MemoryAuto;
         if (hasPct) s.PerfNestMemoryPct = pct;
@@ -252,7 +249,6 @@ public partial class PerformanceTab : UserControl
         var current = new AppSettings { Language = Lang };
         if (_settings is { } s)
         {
-            current.PerfAppMemoryLimitGb=s.PerfAppMemoryLimitGb;
             current.PerfNestMemoryPct = s.PerfNestMemoryPct; current.PerfNestMemoryMb = s.PerfNestMemoryMb;
             current.PerfNestCpuCount = s.PerfNestCpuCount; current.PerfNestCpuReserve = s.PerfNestCpuReserve;
             current.PerfRedrawMinIntervalMs = s.PerfRedrawMinIntervalMs; current.PerfLogHeartbeatS = s.PerfLogHeartbeatS;
@@ -328,7 +324,7 @@ public partial class PerformanceTab : UserControl
     private void UseResources_Click(object sender,RoutedEventArgs e)
     {
         // One explicit profile; do not silently replace a user's saved limits on upgrade.
-        TxtAppMemoryGb.Text="0";RbMemPercent.IsChecked=true;TxtMemPct.Text="90";
+        RbMemPercent.IsChecked=true;TxtMemPct.Text="90";
         RbCpuAuto.IsChecked=true;TxtCpuReserve.Text="0";SelectByTag(CbPriority,PerformanceSettings.PriorityNormal);
         TxtRedrawMs.Text="1000";
         OnFieldChanged(sender,e);
@@ -340,14 +336,6 @@ public partial class PerformanceTab : UserControl
         var current = Current();
         string lang = Lang;
         TxtMemNow.Text = PerformanceSettings.DescribeMemory(current, _info, lang);
-        if(App.AppliedMemoryLimitBytes>0)
-        {
-            var (total,free,_)=PerformanceApplier.NestMemory();
-            var solverLimit=PerformanceSettings.FormatBytes(PerformanceApplier.NestLimits(current).MemoryLimitBytes,lang);
-            var aggregate=PerformanceSettings.FormatBytes(App.AppliedMemoryLimitBytes,lang);
-            TxtMemNow.Text=English?$"Solver allowed now: {solverLimit}; application and child processes together: {aggregate}."
-                :$"Praegu mootorile lubatud: {solverLimit}; programm ja arvutusabiprotsessid kokku: {aggregate}.";
-        }
         TxtCpuNow.Text = PerformanceSettings.DescribeCpu(current, _info, lang);
         string chosen = PerformanceSettings.RenderMode(current);
         string running = _info.ProcessRenderMode == "SoftwareOnly" ? PerformanceSettings.RenderSoftware : PerformanceSettings.RenderAuto;

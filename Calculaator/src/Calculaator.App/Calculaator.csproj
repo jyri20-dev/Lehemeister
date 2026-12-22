@@ -60,6 +60,9 @@
     <OcrPowerShellExecutable Condition="'$(OcrPowerShellExecutable)' == ''">pwsh.exe</OcrPowerShellExecutable>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Tekstituvastuse paigaldaja (programm käivitab selle ise, kui OCR puudub). -->
+    <Content Include="..\..\tools\ocr\Setup-Ocr.ps1" Link="ImportTools\OcrSetup\Setup-Ocr.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\tools\ocr\ocr-runtime.lock.json" Link="ImportTools\OcrSetup\ocr-runtime.lock.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\tools\drawing_import\document_*.py" Link="ImportTools\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(OcrRuntimeRoot)\**\*" Link="ImportTools\Ocr\tesseract-5.5.3\win-x64\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

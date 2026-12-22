@@ -8,12 +8,14 @@ Imports DxfSorter.Import
 ' ümber ja siis täiustan mõõtudega"). PDF, DXF või DWG: kast ümber vaate → programm pakub mõõdud (DxfSorter.AutoDimensions), loendist
 ' saab need välja jätta, ise lisada kahe punktiga ja eemaldada. Salvestus: PDF-il originaalleht + sinised mõõdud, DXF-il päris mõõdud
 ' kihil "Mõõdud". Algfaili ei muudeta. Mõõtkava loetakse joonisel olevatest mõõtudest; kui see ei õnnestu, tuleb see enne kinnitada.
+' 1.13.90 (kasutaja 22.12.2026: "jooniste täiustamise osa puudub ... mingi geniaalsem nimi"): eraldi tööülesanne Mõõdumeister põhiaknas.
 Friend NotInheritable Class DimensionForm
     Inherits Form
 
     Friend Shared ReadOnly Extensions As String() = {".pdf", ".dxf", ".dwg", ".igs", ".iges"}
-    Private ReadOnly canvas As New SceneCanvas With {.Dock = DockStyle.Fill}
-    Private ReadOnly openButton As New Button With {.Text = "Ava joonis…", .AutoSize = True}
+    Private ReadOnly canvas As New SceneCanvas With {.Dock = DockStyle.Fill, .Visible = False}
+    Private ReadOnly emptyArea As DropZone
+    Private ReadOnly openButton As New Button With {.Text = "Ava joonis…", .AutoSize = True, .Tag = "primary"}
     Private ReadOnly pageBox As New NumericUpDown With {.Minimum = 1, .Width = 70, .AccessibleName = "PDF-i lehekülg"}
     Private ReadOnly pageLabel As New Label With {.Text = "Lehekülg", .AutoSize = True, .Margin = New Padding(3, 7, 3, 0)}
     Private ReadOnly boxTool As New RadioButton With {.Text = "Vali vaade kastiga", .AutoSize = True, .Checked = True}
@@ -39,20 +41,31 @@ Friend NotInheritable Class DimensionForm
     Private calibrating As Boolean
     ' Mõõtkava on joonise mõõtudega või kasutaja poolt kinnitatud.
     Private scaleKnown As Boolean
+    ' Mõõdud, mida ei ole veel salvestatud (teise joonise avamisel ja programmi sulgemisel küsitakse).
+    Private unsaved As Boolean
 
     Public Sub New(Optional path As String = Nothing)
         AppTheme.Initialize(Me)
-        Text = "Lisa mõõdud joonisele"
+        Text = "Mõõdumeister"
         StartPosition = FormStartPosition.CenterParent
         Size = New Size(1280, 820)
         MinimumSize = New Size(860, 560)
         directionBox.Items.AddRange(New Object() {"Piki punkte", "Rõhtne", "Püstine"})
         directionBox.SelectedIndex = 0
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Padding = New Padding(10)}
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 2, .Padding = New Padding(10)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 340))
+        layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        layout.Controls.Add(canvas, 0, 0)
+        Dim header = AppTheme.Header("Mõõdumeister", "Lisa joonisele puuduvad mõõdud: ava PDF, DXF või DWG, tõmba kast ümber vaate ja salvesta täiendatud joonis.")
+        layout.Controls.Add(header, 0, 0)
+        layout.SetColumnSpan(header, 2)
+        emptyArea = New DropZone("Lohista joonis siia või klõpsa avamiseks" & Environment.NewLine & "PDF, DXF, DWG või IGES", Sub() ChooseFile()) With {
+            .AutoSize = False, .Dock = DockStyle.Fill, .Margin = Padding.Empty}
+        Dim area As New Panel With {.Dock = DockStyle.Fill, .Margin = Padding.Empty}
+        area.Controls.Add(canvas)
+        area.Controls.Add(emptyArea)
+        layout.Controls.Add(area, 0, 1)
         Dim side As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 10, .Padding = New Padding(10, 0, 0, 0)}
         side.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         For i = 0 To 9
@@ -68,7 +81,7 @@ Friend NotInheritable Class DimensionForm
         side.Controls.Add(list, 0, 7)
         side.Controls.Add(message, 0, 8)
         side.Controls.Add(Flow(allButton, noneButton, saveButton, dxfButton), 0, 9)
-        layout.Controls.Add(side, 1, 0)
+        layout.Controls.Add(side, 1, 1)
         Controls.Add(layout)
         AppTheme.Apply(Me)
         canvas.BackColor = Color.White
@@ -96,6 +109,7 @@ Friend NotInheritable Class DimensionForm
         AddHandler list.ItemCheck, Sub(sender, e)
                                        If filling OrElse e.Index >= items.Count Then Return
                                        items(e.Index).Chosen = e.NewValue = CheckState.Checked
+                                       unsaved = True
                                        BeginInvoke(Sub() ShowItems())
                                    End Sub
         AddHandler allButton.Click, Sub() SetAll(True)
@@ -112,14 +126,37 @@ Friend NotInheritable Class DimensionForm
                                         Dim hit = DxfSorter.AutoDimensions.HitTest(items, x, y, TextSize(), radius)
                                         If hit Is Nothing Then Return
                                         items.Remove(hit)
+                                        unsaved = True
                                         FillList()
                                     End Sub
-        FileDrop.Enable(Me, Extensions, Async Sub(names) Await LoadAsync(names(0), 1))
+        FileDrop.Enable(Me, Extensions, Async Sub(names) Await LoadAsync(names(0), 1), feedback:=AddressOf emptyArea.Dragging)
         canvas.Tool = SceneTool.Box
         ShowPages(0)
         message.Text = "Ava PDF, DXF või DWG või lohista see siia."
         If path IsNot Nothing Then AddHandler Shown, Async Sub() Await LoadAsync(path, 1)
     End Sub
+
+    ''' <summary>Põhiakna sees nagu puhastaja ja Painutus.</summary>
+    Public Sub UseEmbedded()
+        WindowState = FormWindowState.Normal
+        TopLevel = False
+        FormBorderStyle = FormBorderStyle.None
+        Dock = DockStyle.Fill
+        MinimumSize = Size.Empty
+        For Each strip In Controls.OfType(Of StatusStrip)().ToList()
+            strip.Visible = False
+        Next
+    End Sub
+
+    ''' <summary>Kas programmi võib sulgeda: salvestamata mõõtude korral küsitakse.</summary>
+    Public Function ConfirmClose() As Boolean
+        If Not HasUnsaved() Then Return True
+        Return UiMessage.Show(Me, "Mõõdumeistris on lisatud mõõdud salvestamata. Kas sulgen programmi ilma salvestamata?", "Mõõdumeister", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes
+    End Function
+
+    Private Function HasUnsaved() As Boolean
+        Return unsaved AndAlso items.Any(Function(i) i.Chosen)
+    End Function
 
     Private Shared Function Heading(text As String) As Label
         Return New Label With {.Text = text, .AutoSize = True, .Font = New Font("Segoe UI", 10, FontStyle.Bold), .Margin = New Padding(0, 10, 0, 2)}
@@ -162,7 +199,7 @@ Friend NotInheritable Class DimensionForm
 
     Friend Async Function LoadAsync(path As String, page As Integer) As Task
         If busyLoading OrElse path Is Nothing Then Return
-        If items.Any(Function(i) i.Chosen) AndAlso UiMessage.Show(Me, "Lisatud mõõdud on salvestamata ja kaovad. Kas avan teise lehe või joonise?", "Lisa mõõdud", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then
+        If HasUnsaved() AndAlso UiMessage.Show(Me, "Lisatud mõõdud on salvestamata ja kaovad. Kas avan teise lehe või joonise?", "Mõõdumeister", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then
             If FromPdf() AndAlso pageBox.Visible Then
                 filling = True : pageBox.Value = currentPage : filling = False
             End If
@@ -189,6 +226,9 @@ Friend NotInheritable Class DimensionForm
             If IsDisposed Then Return
             source = path : plan = loadedPlan : scene = loaded : currentPage = page
             items.Clear()
+            unsaved = False
+            canvas.Visible = True
+            emptyArea.Visible = False
             canvas.SetScene(scene, New HashSet(Of String)(StringComparer.OrdinalIgnoreCase))
             ShowPages(pages)
             filling = True
@@ -207,7 +247,7 @@ Friend NotInheritable Class DimensionForm
             Dim summary = scene.Summary(contours:=False)
             heightBox.Value = If(FromPdf(), 2.5D, Math.Max(heightBox.Minimum, Math.Min(heightBox.Maximum, CDec(Math.Round(Math.Max(summary.Width, summary.Height) / 80, 1)))))
             filling = False
-            Text = "Lisa mõõdud joonisele — " & IO.Path.GetFileName(path)
+            Text = "Mõõdumeister — " & IO.Path.GetFileName(path)
             boxTool.Checked = True
             UseTool(SceneTool.Box, "Tõmba kast ümber vaate, mille mõõdud puuduvad.")
             FillList()
@@ -233,6 +273,7 @@ Friend NotInheritable Class DimensionForm
         ' Sama vaade uuesti: varasemad automaatsed mõõdud asendatakse, käsitsi lisatud jäävad.
         items.RemoveAll(Function(i) Not i.Manual AndAlso i.X1 >= x1 AndAlso i.X1 <= x2 AndAlso i.Y1 >= y1 AndAlso i.Y1 <= y2)
         items.AddRange(found)
+        If found.Count > 0 Then unsaved = True
         FillList()
         Dim existing = found.Where(Function(i) i.Existing).Count()
         message.Text = note & If(found.Count = 0, "", " Pakun " & found.Where(Function(i) i.Chosen).Count().ToString() & " mõõtu" & If(existing > 0, ", " & existing.ToString() & " on joonisel juba olemas", "") & ". Võta üleliigsetelt linnuke ära.")
@@ -266,6 +307,7 @@ Friend NotInheritable Class DimensionForm
             Return
         End If
         items.Add(item)
+        unsaved = True
         FillList()
         message.Text = "Lisatud " & item.Text & ". Klõpsa järgmise mõõdu esimene punkt."
     End Sub
@@ -274,6 +316,7 @@ Friend NotInheritable Class DimensionForm
         For Each item In items
             item.Chosen = value
         Next
+        unsaved = True
         FillList()
     End Sub
 
@@ -327,6 +370,7 @@ Friend NotInheritable Class DimensionForm
         If target Is Nothing Then Return
         Try
             write(target)
+            unsaved = False
             message.Text = "Salvestatud: " & target
             UiToast.NotifyFolder(Me, "Salvestatud: " & IO.Path.GetFileName(target), IO.Path.GetDirectoryName(target))
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is NotSupportedException

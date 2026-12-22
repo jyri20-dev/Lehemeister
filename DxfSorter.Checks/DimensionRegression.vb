@@ -2,6 +2,7 @@ Imports System.IO
 Imports netDxf
 Imports netDxf.Entities
 Imports netDxf.Tables
+Imports DxfSorter.Bending
 Imports DxfSorter.StepImport
 
 ''' <summary>1.13.80: puuduvate mõõtude ettepanek (AutoDimensions), mõõtkava joonise mõõtudest, mõõdud DXF-is, külgvaate profiil ja pingi
@@ -93,13 +94,57 @@ Friend Module DimensionRegression
             Expect(New PressNames(memoryFile).Find("Xpert 150", PressNames.LowerKind, "V80-80") = "V80-80° H1", "parandatud nimi jääb meelde")
             memory.Remember("Xpert 150", PressNames.LowerKind, "V80-80", "V80-80°", "V80-80°") : memory.Save()
             Expect(New PressNames(memoryFile).Find("Xpert 150", PressNames.LowerKind, "V80-80") Is Nothing, "vaikimisi nime juurde tagasi")
-            Console.WriteLine("PASS: mõõtude lisamine (külgvaade, plaat, olemasolev mõõt), mõõdud DXF-is, külgvaate profiil, pingi programm tagasi ja pingi nimed.")
+            FlatViewOnSheet()
+            Console.WriteLine("PASS: mõõtude lisamine (külgvaade, plaat, olemasolev mõõt), mõõdud DXF-is, külgvaate profiil, lahtilaotus samalt lehelt, painde pikkus, pingi programm tagasi ja pingi nimed.")
         Finally
             Try
                 Directory.Delete(root, True)
             Catch ex As IOException
             End Try
         End Try
+    End Sub
+
+    ' PDF-leht 1:2: külgvaade 100 | 60, 40°, t 4; lahtilaotus trapetsina (paindejoon 50, laius 80…), ava telgjoontega ja positsiooninumbri ring.
+    Private Sub FlatViewOnSheet()
+        Dim scene As New DxfSorter.DrawingScene
+        ' Külgvaade (paberil pool mõõdust): väliskülg all.
+        Dim a = 40 * Math.PI / 180, k = 2 * Math.Tan(a / 2), ux = Math.Cos(a), uy = Math.Sin(a)
+        Stroke(scene, 12, 20, 100, 70, 100, 70 + 30 * ux, 100 + 30 * uy, 70 + 30 * ux - 2 * uy, 100 + 30 * uy + 2 * ux, 70 - k, 102, 20, 102, 20, 100)
+        ' Lahtilaotus: 98,8 + 58,8 mm; ülemine serv kaldu, paindejoon 45 mm.
+        Dim bend = 120 + 49.4, right = bend + 29.4
+        Stroke(scene, 12, 120, 20, right, 20, right, 40, 120, 45, 120, 20)
+        Dim top = 45 - 5 * 49.4 / (right - 120)
+        Stroke(scene, 12, bend, 20, bend, top)
+        Stroke(scene, 6, 135, 30, 5) : Stroke(scene, 6, 127, 30, 143, 30) : Stroke(scene, 6, 135, 22, 135, 38)
+        Stroke(scene, 6, 155, 32, 4)
+        Dim profile = AutoDimensions.FindBentProfile(scene, 2)
+        Expect(profile IsNot Nothing AndAlso profile.Sides.Count = 2 AndAlso Math.Abs(Math.Abs(profile.Angles(0)) - 40) < 0.1, "lehel on üks külgvaade 40°")
+        Dim why As String = Nothing
+        Dim flat = BentFlatView.Read(scene, profile, 2, why)
+        Expect(flat IsNot Nothing, "lahtilaotus leitakse külgvaate järgi: " & why)
+        Expect(flat.Marks.Count = 1 AndAlso Math.Abs(flat.Marks(0).Length - 2 * (top - 20)) < 0.05 AndAlso Math.Abs(flat.Marks(0).X1 - 98.8) < 0.05, "painde pikkus ja koht lahtilaotuse joonelt")
+        Expect(flat.Blank.Holes.Count = 1 AndAlso Math.Abs(flat.Blank.Holes(0).Diameter - 20) < 0.05 AndAlso flat.Notes.Any(Function(n) n.Contains("ei loetud avaks")), "telgjoontega ring on ava, telgjoonteta ring ei ole")
+        ' Teise mõõduga plaat samal lehel ei ole selle detaili lahtilaotus.
+        For Each item In scene.Entities.Where(Function(e) e.Curves.Any(Function(c) Math.Abs(c.X1 - bend) < 0.01 AndAlso Math.Abs(c.X2 - bend) < 0.01))
+            For Each c In item.Curves : c.X1 -= 6 : c.X2 -= 6 : c.Y2 = 45 - 5 * 43.4 / (right - 120) : Next
+        Next
+        Expect(BentFlatView.Read(scene, profile, 2) Is Nothing, "vales kohas joon ei ole paindejoon")
+        ' Pealtvaade külgvaatega kohakuti annab painde pikkuse.
+        Stroke(scene, 12, 20, 60, 70 + 30 * ux, 60, 70 + 30 * ux, 85, 20, 85, 20, 60) : Stroke(scene, 12, 70, 60, 70, 85)
+        Stroke(scene, 12, 60, 60, 60, 85) : Stroke(scene, 12, 65, 60, 65, 85)
+        Expect(Math.Abs(BentFlatView.BendLength(scene, profile, 2) - 50) < 0.1, "painde pikkus kohakuti vaatest")
+    End Sub
+
+    Private Sub Stroke(scene As DxfSorter.DrawingScene, weight As Double, ParamArray v As Double())
+        Dim item As New DxfSorter.SceneEntity With {.Kind = "Joon", .Layer = "0", .Linetype = "CONTINUOUS", .Weight = weight}
+        If v.Length = 3 Then
+            item.Curves.Add(New Laser.LaserCurve With {.Kind = Laser.LaserCurveKind.Circle, .CX = v(0), .CY = v(1), .Radius = v(2), .X1 = v(0) + v(2), .Y1 = v(1), .X2 = v(0) + v(2), .Y2 = v(1)})
+        Else
+            For i = 0 To v.Length - 4 Step 2
+                item.Curves.Add(New Laser.LaserCurve With {.Kind = Laser.LaserCurveKind.Line, .X1 = v(i), .Y1 = v(i + 1), .X2 = v(i + 2), .Y2 = v(i + 3)})
+            Next
+        End If
+        scene.Entities.Add(item)
     End Sub
 
     ''' <summary>Kõik kausta .bpx-failid (ainult lugemine): mitu loetakse ja miks ülejäänud mitte.</summary>

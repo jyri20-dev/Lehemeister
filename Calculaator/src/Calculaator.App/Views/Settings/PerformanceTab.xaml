@@ -115,12 +115,8 @@
         <StackPanel MaxWidth="900" MinWidth="640" HorizontalAlignment="Center" Margin="16,14,16,30">
 
             <Border Style="{StaticResource PCard}"><StackPanel>
-                <TextBlock Text="PROGRAMMI MAKSIMAALNE MÄLU" Style="{StaticResource PSection}"/>
-                <Button Content="Kasuta arvuti ressursse" Click="UseResources_Click" Style="{StaticResource PBtn}" HorizontalAlignment="Left" Margin="0,6,0,8" ToolTip="Koondpiirita; mootor kuni 90% RAM-ist, kõik loogilised tuumad, normal prioriteet. Koondpiiri muutus rakendub järgmisel käivitamisel."/>
-                <DockPanel Style="{StaticResource PRow}"><TextBlock Text="Koondmälupiir" Style="{StaticResource PLabel}" Width="210"/>
-                    <TextBox x:Name="TxtAppMemoryGb" Style="{StaticResource PInput}" TextChanged="OnFieldChanged"/><TextBlock Text="GB (0 = fikseeritud piirita; 1–256 = ülempiir)" Style="{StaticResource PLabel}"/></DockPanel>
-                <TextBlock Text="Piir hõlmab arvutiprogrammi ja selle käivitatud arvutusabiprogramme kokku. Rakendub järgmisel käivitamisel. 1 GB = 1024 MB. Serveri piir rakendub peaarvuti serveri paigaldamisel/uuendamisel ja taaskäivitamisel." Style="{StaticResource PHint}"/>
-                <TextBlock Text="0 jätab fikseeritud koondpiiri ära. Mootori enda mälu- ja vaba RAM-i kontroll jääb alles. Ülempiir ei eralda mälu ette ega taga kiiruse kasvu." Style="{StaticResource PHint}"/>
+                <TextBlock Text="ARVUTI RESSURSID" Style="{StaticResource PSection}"/>
+                <Button Content="Kasuta arvuti ressursse" Click="UseResources_Click" Style="{StaticResource PBtn}" HorizontalAlignment="Left" Margin="0,6,0,0" ToolTip="Mootor kuni 90% RAM-ist, kõik loogilised tuumad, normal prioriteet."/>
             </StackPanel></Border>
             <!-- ── Arvuti (ainult lugemiseks) ───────────────────────────────────────────── -->
             <Border x:Name="SystemCard" Style="{StaticResource PCard}">
@@ -184,7 +180,7 @@
                         <TextBlock x:Name="TxtMemNow" Text="" Style="{StaticResource PInfoText}" FontWeight="SemiBold"/>
                     </Border>
                     <TextBlock Text="Automaatne piir on vähemalt 4 GB, kui arvutis on 8 GB mälu või rohkem (väiksemas arvutis veerand mälust): nii ei peatu tavalised tööd siis, kui teised programmid on vaba mälu enda alla võtnud. Piir ei ole kunagi alla 512 MB ega üle arvuti mälu." Style="{StaticResource PHint}" Margin="0,0,0,0"/>
-                    <TextBlock Text="32 GB piir: vali Kindel maht ja sisesta 32768 MB. 64 GB piir: 65536 MB. Mootori piir ei saa ületada programmi koondmälupiiri. Suurem mälupiir lubab mahukamaid otsinguid; kiirus sõltub ka protsessorist ja detailide kujust." Style="{StaticResource PHint}" Margin="0,6,0,0"/>
+                    <TextBlock Text="32 GB piir: vali Kindel maht ja sisesta 32768 MB. 64 GB piir: 65536 MB. Suurem mälupiir lubab mahukamaid otsinguid; kiirus sõltub ka protsessorist ja detailide kujust." Style="{StaticResource PHint}" Margin="0,6,0,0"/>
                 </StackPanel>
             </Border>
 

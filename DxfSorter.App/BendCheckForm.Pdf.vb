@@ -37,13 +37,16 @@ Partial Friend Class BendCheckForm
             Dim options As New PdfImportOptions With {.BendingGeometry = True, .IncludeTexts = False, .ScaleFactor = scale}
             Dim drawing = PdfBendDrawing.Analyze(PdfImporter.Import(fileName, options), PdfBendView.Automatic)
             Dim length = 0.0
-            If drawing.SideProfiles IsNot Nothing Then
+            If drawing.SideProfiles IsNot Nothing AndAlso sheet IsNot Nothing Then length = LengthFromViews(fileName, sheet, scale)
+            If drawing.SideProfiles IsNot Nothing AndAlso Not (length > 0) Then
                 Dim answer = UiMessage.AskText("PDF-is on painutatud detaili külgvaade (mõõtkava 1:" & Fmt(scale) & ")." & Environment.NewLine &
                                                                        "Sisesta painde pikkus (mm):", "Ava PDF", "")
                 If String.IsNullOrWhiteSpace(answer) Then Return
                 If Not Bending.BendInput.TryNumber(answer, length) Then Throw New InvalidDataException("Painde pikkus peab olema arv (mm).")
             End If
+            Dim measured = drawing.SideProfiles IsNot Nothing AndAlso length = LengthFromViews(fileName, sheet, scale)
             LoadPdfGeometry(fileName, drawing, length)
+            If measured Then stepLabel.Text &= Environment.NewLine & MeasuredLengthNote(length)
             Return
         Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is NotSupportedException
             reasons.Add(ex.Message)
@@ -78,8 +81,11 @@ Partial Friend Class BendCheckForm
         If t <= 0 Then Return False
         Dim text = "PDF-is on painutatud detaili külgvaade: " & String.Join(" | ", profile.Sides.Select(Function(s) Fmt(Math.Round(s, 1)))) & " mm, nurk " &
             String.Join(" | ", profile.Angles.Select(Function(a) Fmt(Math.Round(Math.Abs(a), 1)) & "°")) & ", paksus " & Fmt(t) & " mm."
-        Dim answer = UiMessage.AskText(text & Environment.NewLine & "Sisesta painde pikkus (mm):", "Ava PDF", "")
-        Dim length As Double
+        ' 1.13.82 (kasutaja 22.12.2026: "suudaks painde pikkuse ise tuvastada"): pikkus kohakuti olevast vaatest; küsitakse ainult siis,
+        ' kui seda ei leitud.
+        Dim length = LengthFromViews(fileName, sheet, scale)
+        Dim measured = length > 0
+        Dim answer = If(measured, Fmt(length), UiMessage.AskText(text & Environment.NewLine & "Painde pikkust ei leitud jooniselt. Sisesta painde pikkus (mm):", "Ava PDF", ""))
         If String.IsNullOrWhiteSpace(answer) Then Return True
         If Not Bending.BendInput.TryNumber(answer, length) OrElse length < CDbl(partWidthBox.Minimum) OrElse length > CDbl(partWidthBox.Maximum) Then
             Throw New InvalidDataException("Painde pikkus peab olema " & Fmt(CDbl(partWidthBox.Minimum)) & "–" & Fmt(CDbl(partWidthBox.Maximum)) & " mm.")
@@ -93,9 +99,25 @@ Partial Friend Class BendCheckForm
         nameBox.Text = Path.GetFileNameWithoutExtension(fileName)
         openedProgram = fileName
         RecalculateNow()
-        stepLabel.Text = String.Join(Environment.NewLine, {"Külgvaade PDF-ist (mõõtkava 1:" & Fmt(Math.Round(scale, 3)) & ") · " & Path.GetFileName(fileName), materialNote,
+        stepLabel.Text = String.Join(Environment.NewLine, {"Külgvaade PDF-ist (mõõtkava 1:" & Fmt(Math.Round(scale, 3)) & ") · " & Path.GetFileName(fileName), materialNote, If(measured, MeasuredLengthNote(length), ""),
             "Mõõdud on võetud joonise joontest: võrdle neid joonise mõõtude ja lahtilaotusega.", "Avasid ja kuju külgvaates ei ole: salvestada saab ainult pingi programmi, lõike-DXF tee lahtilaotuse vaatest."}.Where(Function(s) s <> ""))
         Return True
+    End Function
+
+    ''' <summary>Painde pikkus külgvaatega kohakuti olevast vaatest, mm; 0, kui ei leitud või ei mahu pikkuse lahtri piiridesse.</summary>
+    Private Function LengthFromViews(fileName As String, sheet As DxfSorter.DrawingScene, scale As Double) As Double
+        If sheet Is Nothing Then Return 0
+        Try
+            Dim length = BentFlatView.BendLength(sheet, DxfSorter.AutoDimensions.FindBentProfile(sheet, scale), scale)
+            Return If(Double.IsFinite(length) AndAlso length >= CDbl(partWidthBox.Minimum) AndAlso length <= CDbl(partWidthBox.Maximum), length, 0)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Ava PDF", "Painde pikkust ei saanud vaadetest lugeda: " & ex.Message, fileName)
+            Return 0
+        End Try
+    End Function
+
+    Private Shared Function MeasuredLengthNote(length As Double) As String
+        Return "Painde pikkus " & Fmt(length) & " mm on mõõdetud joonise teisest vaatest: võrdle joonisega."
     End Function
 
     Private Sub OpenPdfManually(fileName As String)

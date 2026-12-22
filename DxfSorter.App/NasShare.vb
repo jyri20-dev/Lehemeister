@@ -197,7 +197,7 @@ Friend Module NasShare
             recipientsBody.Add(recipient)
         Next
         Dim body As New JsonObject From {
-            {"id", id}, {"to", toEmail}, {"recipients", recipientsBody}, {"topic", topic}, {"title", title}, {"question", question}, {"suggestion", suggestion},
+            {"id", id}, {"operator", NasAccount.CurrentOperator}, {"to", toEmail}, {"recipients", recipientsBody}, {"topic", topic}, {"title", title}, {"question", question}, {"suggestion", suggestion},
             {"reply_to", If(replyTo, "")}, {"version", GetType(NasShare).Assembly.GetName().Version.ToString(3)}, {"computer", Environment.MachineName},
             {"reuse_files", If(reuseFrom, "")}, {"job", If(job?.DeepClone(), New JsonObject())}}
         Await NasAccount.SendAsync("share_send", body, post:=True)
@@ -318,7 +318,7 @@ Friend Module NasShare
 
     ''' <summary>1.13.64: kogu vestluse olek (waiting / active / solved).</summary>
     Friend Async Function ShareSetStateAsync(id As String, state As String) As Task
-        Await NasAccount.SendAsync("share_state", New JsonObject From {{"id", id}, {"state", state}}, post:=True)
+        Await NasAccount.SendAsync("share_state", New JsonObject From {{"id", id}, {"state", state}, {"operator", NasAccount.CurrentOperator}}, post:=True)
     End Function
 
     Friend Async Function ShareArchiveAsync(id As String, archived As Boolean) As Task

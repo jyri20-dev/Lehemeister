@@ -157,16 +157,14 @@ Partial Friend NotInheritable Class ShareInboxForm
         newButton.Margin = New Padding(0, 0, 0, 14)
         header.Controls.Add(newButton, 0, 1)
         side.Controls.Add(header, 0, 0)
-        navigation.DrawMode = TreeViewDrawMode.OwnerDrawAll
-        navigation.ItemHeight = 32
-        navigation.ShowNodeToolTips = True
+        navigation.ItemHeight = Math.Min(255, Math.Max(Font.Height + 12, LogicalToDeviceUnits(32)))
         side.Controls.Add(navigation, 0, 1)
         refreshButton.Anchor = AnchorStyles.Left
         refreshButton.Text = "Uuenda vestlusi"
         side.Controls.Add(refreshButton, 0, 2)
         sidebar.Controls.Add(side)
-        AddHandler navigation.DrawNode, AddressOf DrawNavigation
-        AddHandler navigation.AfterSelect, Sub(sender, args) SelectTopic(args.Node)
+        AddHandler navigation.DrawItem, AddressOf DrawTopic
+        AddHandler navigation.SelectedIndexChanged, Sub() SelectTopic(TryCast(navigation.SelectedItem, NavigationItem))
         RebuildTopics()
         Return sidebar
     End Function
@@ -299,42 +297,6 @@ Partial Friend NotInheritable Class ShareInboxForm
         bendLabel.BackColor = bendBack
         noPreviewLabel.BackColor = conversationBack
         drawingPreview.BackColor = conversationBack
-    End Sub
-
-    Private Sub DrawNavigation(sender As Object, args As DrawTreeNodeEventArgs)
-        Dim selected = args.Node Is navigation.SelectedNode
-        Dim heading = TryCast(args.Node.Tag, String) = "heading"
-        Dim background = New Rectangle(0, args.Bounds.Y, navigation.ClientSize.Width, args.Bounds.Height)
-        Using clear As New SolidBrush(railBack)
-            args.Graphics.FillRectangle(clear, background)
-        End Using
-        If selected AndAlso Not heading Then
-            Dim pill = Rectangle.Inflate(background, -2, -2)
-            Using shape = RoundedBox(pill, 7), brush As New SolidBrush(railSelection)
-                args.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                args.Graphics.FillPath(brush, shape)
-                args.Graphics.SmoothingMode = SmoothingMode.Default
-            End Using
-        End If
-        Dim left = Math.Max(11, args.Node.Bounds.Left + 1)
-        If args.Node.Nodes.Count > 0 Then
-            Dim center = background.Top + background.Height \ 2
-            Dim caretX = left - 12
-            Using caret As New Pen(railMuted, 1.4F)
-                args.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                If args.Node.IsExpanded Then
-                    args.Graphics.DrawLines(caret, {New Point(caretX, center - 2), New Point(caretX + 4, center + 2), New Point(caretX + 8, center - 2)})
-                Else
-                    args.Graphics.DrawLines(caret, {New Point(caretX + 2, center - 4), New Point(caretX + 6, center), New Point(caretX + 2, center + 4)})
-                End If
-                args.Graphics.SmoothingMode = SmoothingMode.Default
-            End Using
-        End If
-        Dim isTopic = TypeOf args.Node.Tag Is NasShare.ShareTopic
-        Dim textBox As New Rectangle(left, args.Bounds.Top, Math.Max(1, background.Width - left - 8), args.Bounds.Height)
-        Dim text = If(isTopic AndAlso args.Node.Nodes.Count = 0, "#  " & args.Node.Text, args.Node.Text)
-        TextRenderer.DrawText(args.Graphics, text, navigation.Font, textBox, If(heading, railMuted, railText),
-            TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis)
     End Sub
 
     Private Function CurrentSectionName() As String
@@ -506,19 +468,6 @@ Partial Friend NotInheritable Class ShareInboxForm
             receivedFiles.Focus()
         End If
     End Function
-
-    Private NotInheritable Class ConversationTree
-        Inherits TreeView
-
-        Protected Overrides ReadOnly Property CreateParams As CreateParams
-            Get
-                Const NoHorizontalScroll As Integer = &H8000 ' TVS_NOHSCROLL
-                Dim parameters = MyBase.CreateParams
-                parameters.Style = parameters.Style Or NoHorizontalScroll
-                Return parameters
-            End Get
-        End Property
-    End Class
 
     Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
         If keyData = (Keys.Control Or Keys.F) Then

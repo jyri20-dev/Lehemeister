@@ -478,7 +478,8 @@ Namespace Bending
                         verdict.CanBend = False
                         verdict.Problems.Add(fit.Problem)
                     ElseIf fit.Note IsNot Nothing Then
-                        verdict.IsComplete = False
+                        ' Loendist puuduv tööriist (pikkus teadmata) on ainult märkus; puudujääk kinnitamata loendis jätab kontrolli osaliseks.
+                        If fit.StockLength > 0 Then verdict.IsComplete = False
                         verdict.Notes.Add(fit.Note)
                     End If
                 Next

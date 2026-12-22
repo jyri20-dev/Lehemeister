@@ -19,9 +19,8 @@ Partial Friend Class BendCheckForm
     Private simFitOverview As Boolean
 
     Private Shared Function OperatorNote(notes As IEnumerable(Of String)) As String
-        Return If(notes.FirstOrDefault(Function(note) note.Contains("Küsi operaatorilt üle", StringComparison.Ordinal)),
-            notes.FirstOrDefault(Function(note) note.Contains("pikkus valitud pingil", StringComparison.Ordinal) OrElse
-                note.Contains("üksikpikkused", StringComparison.Ordinal) OrElse note.Contains("Loendi andmed", StringComparison.Ordinal)))
+        ' 1.13.87: tööriista pikkuse loendi märkused (pikkus kinnitamata jms) jäävad ainult üksikasjadesse.
+        Return notes.FirstOrDefault(Function(note) note.Contains(BendStatus.AskOperator, StringComparison.Ordinal))
     End Function
 
     ' Painde pikkus simulatsioonis: karbil ristuva külje järgi, STEP-profiilil painde tööpikkus, muidu detaili laius.

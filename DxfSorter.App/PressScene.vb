@@ -27,10 +27,10 @@ End Class
 
 Friend Module PressScene
     ' Joonistus sügavuspuhvriga (DxfSorter.Core/Bending/PressSceneRaster, 14.12.2026): tahud ei paista läbi, servad ainult murdekohtadel.
-    ' Pildil teksti ei ole (puhas vaade); takistus on punane ja kokkupuutepunkt punase rõngaga.
+    ' Pildil on ainult pingi esi- ja tagakülje märk (1.13.94); takistus on punane ja kokkupuutepunkt punase rõngaga.
     ' supersample: 2 = silutud (tavaline), 1 = kiire (lohistamise ajal).
     Public Sub Draw(g As Graphics, area As Rectangle, model As PressSceneModel, camera As SceneCamera, overview As Boolean, Optional supersample As Integer = 2,
-                    Optional fitModel As PressSceneModel = Nothing)
+                    Optional fitModel As PressSceneModel = Nothing, Optional labelFont As Font = Nothing)
         If model Is Nothing OrElse model.Faces.Count = 0 OrElse area.Width < 30 OrElse area.Height < 30 Then Return
         Dim fitYaw = If(overview, SceneCamera.OverviewYaw, SceneCamera.WorkYaw), fitPitch = If(overview, SceneCamera.OverviewPitch, SceneCamera.WorkPitch)
         Dim image = PressSceneRaster.Render(model, area.Width, area.Height, camera.Yaw, camera.Pitch, camera.Zoom, camera.PanX, camera.PanY,
@@ -47,6 +47,8 @@ Friend Module PressScene
             End Try
             g.DrawImageUnscaled(bitmap, area.Left, area.Top)
         End Using
+        DrawSides(g, area, New PointF(CSng(area.Left + image.FrontX), CSng(area.Top + image.FrontY)),
+                  New PointF(CSng(area.Left + image.RearX), CSng(area.Top + image.RearY)), labelFont)
         If image.ContactX.HasValue AndAlso image.ContactY.HasValue Then
             Dim x = CSng(area.Left + image.ContactX.Value), y = CSng(area.Top + image.ContactY.Value)
             Dim smoothing = g.SmoothingMode
@@ -61,5 +63,36 @@ Friend Module PressScene
             End Using
             g.SmoothingMode = smoothing
         End If
+    End Sub
+
+    ' 1.13.94 (kasutaja 22.12.2026: "vaja terad pingile vastavalt panna"): EES = operaatori pool, TAGA = tagapiirde pool.
+    ' Märgid jäävad alati pildi sisse; kui need kattuvad (vaade küljelt), tõstetakse tagumine eesmise kohale.
+    Public Sub DrawSides(g As Graphics, area As Rectangle, front As PointF, rear As PointF, labelFont As Font)
+        Dim basis = If(labelFont, SystemFonts.MessageBoxFont)
+        Using font As New Font(basis.FontFamily, basis.Size * 1.2F, FontStyle.Bold)
+            Dim frontText = DxfSorter.UiText.Translate("EES · operaator"), rearText = DxfSorter.UiText.Translate("TAGA · tagapiire")
+            Dim frontBox = SideBox(g, area, front, frontText, font), rearBox = SideBox(g, area, rear, rearText, font, above:=True)
+            If rearBox.IntersectsWith(frontBox) Then
+                rearBox.Y = If(frontBox.Y - rearBox.Height - 6 >= area.Top + 4, frontBox.Y - rearBox.Height - 6, frontBox.Bottom + 6)
+            End If
+            DrawSide(g, rearBox, rearText, font, Color.FromArgb(178, 98, 8))
+            DrawSide(g, frontBox, frontText, font, Color.FromArgb(0, 96, 112))
+        End Using
+    End Sub
+
+    Private Function SideBox(g As Graphics, area As Rectangle, anchor As PointF, text As String, font As Font, Optional above As Boolean = False) As RectangleF
+        Dim size = g.MeasureString(text, font)
+        Dim width = size.Width + 16, height = size.Height + 8
+        Dim x = Math.Max(area.Left + 4, Math.Min(area.Right - width - 4, anchor.X - width / 2))
+        Dim y = Math.Max(area.Top + 4, Math.Min(area.Bottom - height - 4, If(above, anchor.Y - height - 6, anchor.Y + 6)))
+        Return New RectangleF(x, y, width, height)
+    End Function
+
+    Private Sub DrawSide(g As Graphics, box As RectangleF, text As String, font As Font, back As Color)
+        Using fill As New SolidBrush(back), border As New Pen(Color.White, 2.0F), format As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
+            g.FillRectangle(fill, box)
+            g.DrawRectangle(border, box.X, box.Y, box.Width, box.Height)
+            g.DrawString(text, font, Brushes.White, box, format)
+        End Using
     End Sub
 End Module

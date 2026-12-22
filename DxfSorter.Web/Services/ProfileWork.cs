@@ -138,7 +138,7 @@ public static class ProfileWork
             var advisory = DxfSorter.StepImport.FlatEdgeCheck.ForProfile(current, setup).FirstOrDefault()
                 ?? (outcome.Verdict.IsComplete ? null : outcome.Verdict.Notes.FirstOrDefault());
             outcome.Status = BendStatus.Decide(outcome.Verdict.CanBend, outcome.Verdict.Problems, outcome.SimState, outcome.SimNote,
-                outcome.Verdict.IsComplete, advisory);
+                outcome.Verdict.IsComplete, advisory, outcome.SimState == SimulationState.NotRun && outcome.Plan != null && !outcome.Plan.Feasible);
         }
         catch (FormatException ex)
         {
@@ -223,17 +223,17 @@ public static class ProfileWork
         var plan = outcome.Plan;
         var tools = outcome.Tools;
         var nativePackage = Workshop.Xpert320Data != null && ReferenceEquals(Workshop.DataFor(machine), Workshop.Xpert320Data);
-        var needsMachineCheck = !tools.PunchContourMatches || nativePackage || varyingSection;
+        var needsMachineCheck = !tools.PunchContourMatches || nativePackage;
         if (plan.Feasible)
         {
             var moves = new List<string>();
             if (plan.Flips > 0) moves.Add(plan.Flips + " ümberpööramist");
             if (plan.Turns > 0) moves.Add(plan.Turns + " otsa vahetust");
-            outcome.SimOrder = "Painutusjärjekord: " + string.Join(" → ", plan.Order.Select(b => "P" + (b + 1))) + (moves.Count > 0 ? " (" + string.Join(", ", moves) + ")" : "");
+            outcome.SimOrder = "Painutusjärjekord: " + string.Join(" → ", plan.Order.Select(b => "P" + (b + 1))) + (moves.Count > 0 ? " (" + string.Join(", ", moves) + ")" : "") + (varyingSection ? " · kontrollitud ühel ristlõikel" : "");
             outcome.SimState = needsMachineCheck ? SimulationState.NotRun : SimulationState.Feasible;
             outcome.SimNote = !tools.PunchContourMatches ? "Templi " + setup.Punch.Name.Trim() + " kontuur ja raadius ei klapi. Kokkupõrge vajab pingi kontrolli."
                 : nativePackage ? "BySofti ristlõike mudel: Y/R/Z telgede asendid ja tööjärjekord vajavad pingi kontrolli."
-                : varyingSection ? "Detaili ristlõige muutub painde ulatuses. Kokkupõrget kontrolliti ühel ristlõikel." : "";
+                : "";
         }
         else if (BendSimulation.RestsOnAssumptions(plan))
         {

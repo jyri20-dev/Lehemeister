@@ -147,10 +147,10 @@ Namespace Bending
                 Return result
             End If
             result.Pieces = Cover(entry.Pieces, span)
-            If Not entry.VerifiedLimit Then
-                result.Note = prefix & ". Loendi andmed vajavad kinnitamist (kirjas " & Mm(result.StockLength) & " mm)."
-            ElseIf result.Pieces.Length = 0 Then
-                result.Note = prefix & ", loendis kokku " & Mm(result.StockLength) & " mm. Lõigatud sektsioonide üksikpikkused puuduvad."
+            ' 1.13.87 (kasutaja 22.12.2026: "tekitab segadust"; kui tööriista ei ole nii palju kui vaja, siis viga): kui loendis on pikkust
+            ' piisavalt, märkust ei tule. Kinnitamata loendi puudujääk ei ole keeld, vaid küsimus operaatorile.
+            If Not entry.VerifiedLimit AndAlso span > result.StockLength + 0.00001 Then
+                result.Note = prefix & ", kinnitamata loendis on " & Mm(result.StockLength) & " mm. Küsi operaatorilt üle."
             End If
             Return result
         End Function

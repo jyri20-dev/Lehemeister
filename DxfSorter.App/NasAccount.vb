@@ -46,6 +46,42 @@ Friend Module NasAccount
     Public Property Hidden As New HashSet(Of String)(StringComparer.Ordinal)
     Public Property StatusText As String = ""
 
+    ' ---- 1.13.93 (kasutaja 22.12.2026): konto all operaatorid (nt painutaja → Eger, Ingmar) ----
+
+    ''' <summary>Selle konto operaatorid (lisab administraator: Kasutajad).</summary>
+    Public Property Operators As New List(Of String)
+    Public Event OperatorChanged()
+
+    Private ReadOnly Property OperatorFile As String
+        Get
+            Return Path.Combine(Folder, "operaator.txt")
+        End Get
+    End Property
+
+    ''' <summary>Selles arvutis täna valitud operaator; tühi, kui valimata, eilne või konto nimekirjas enam pole.</summary>
+    Public ReadOnly Property CurrentOperator As String
+        Get
+            Try
+                If Operators.Count = 0 OrElse Not File.Exists(OperatorFile) Then Return ""
+                Dim parts = File.ReadAllText(OperatorFile).Split(ControlChars.Tab)
+                If parts.Length < 2 OrElse parts(1).Trim() <> Date.Today.ToString("yyyy-MM-dd") Then Return ""
+                Return If(Operators.FirstOrDefault(Function(name) String.Equals(name, parts(0), StringComparison.CurrentCultureIgnoreCase)), "")
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                Return ""
+            End Try
+        End Get
+    End Property
+
+    Public Sub SetOperator(name As String)
+        Try
+            Directory.CreateDirectory(Folder)
+            File.WriteAllText(OperatorFile, name & ControlChars.Tab & Date.Today.ToString("yyyy-MM-dd"))
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Diagnostics.EventInfo("Operaator", "Valikut ei saanud salvestada: " & ex.Message)
+        End Try
+        RaiseEvent OperatorChanged()
+    End Sub
+
     Public Function Visible(feature As String) As Boolean
         Return Not Hidden.Contains(feature)
     End Function
@@ -124,6 +160,7 @@ Friend Module NasAccount
         Public Property Name As String = ""
         Public Property Admin As Boolean
         Public Property Hidden As List(Of String) = New List(Of String)()
+        Public Property Operators As List(Of String) = New List(Of String)()
         Public Property Required As Boolean
         ''' <summary>Viimane kord, kui NAS kasutaja kinnitas (UTC). Litsents: üle LicenseDays päeva → sisselogimine (1.13.0).</summary>
         Public Property Verified As DateTime
@@ -161,7 +198,7 @@ Friend Module NasAccount
             Dim token = cookies.GetCookies(New Uri(Address))(CookieName)?.Value
             Dim previous = LoadState()
             Dim state As New SavedState With {.Login = login, .Person = If(person, If(login = "", "", previous.Person)), .Token = If(token, ""), .Name = UserName, .Admin = IsAdmin,
-                .Hidden = Hidden.ToList(), .Required = Required, .Verified = If(verified <> DateTime.MinValue, verified, previous.Verified),
+                .Hidden = Hidden.ToList(), .Operators = Operators.ToList(), .Required = Required, .Verified = If(verified <> DateTime.MinValue, verified, previous.Verified),
                 .VerifiedDevice = If(verified <> DateTime.MinValue, DeviceId.Value, previous.VerifiedDevice),
                 .UpdateFolder = If(updateFolderValue, previous.UpdateFolder)}
             File.WriteAllText(StateFile, JsonSerializer.Serialize(state))
@@ -208,6 +245,7 @@ Friend Module NasAccount
         If UserName = "" Then UserName = UserKey
         IsAdmin = user?("role")?.GetValue(Of String)() = "admin"
         Hidden = New HashSet(Of String)(Strings(state("hidden")), StringComparer.Ordinal)
+        Operators = Strings(user?("operators")).ToList()
         Dim pendingNode = state("pending")
         Pending = If(pendingNode IsNot Nothing AndAlso pendingNode.GetValueKind() = JsonValueKind.Number, pendingNode.GetValue(Of Integer)(), 0)
     End Sub
@@ -284,6 +322,16 @@ Friend Module NasAccount
                 Catch ex As NasException When ex.Status = 401
                     ' Varasem seanss saab seadmekoha järgmisel sisselogimisel.
                 End Try
+                ' 1.13.89 (kasutaja 22.12.2026: "kui on uuendus olnud, tahab uuesti sisse logida"): NAS tunneb kasutaja seansi järgi ära,
+                ' ainult arvuti tunnus puudub (vana versiooni seanss). Seotakse küsimata, ka parooliga kontol.
+                Try
+                    Await SendAsync("device_bind", New With {.device_id = DeviceId.Value, .device_name = Environment.MachineName}, post:=True)
+                    ApplyVerifiedState(Await SendAsync("auth_state"), saved.Login)
+                    Diagnostics.EventInfo("NAS-i kasutaja", "Varasem sisselogimine seoti selle arvutiga: " & UserName)
+                    Return True
+                Catch ex As NasException
+                    Diagnostics.EventInfo("NAS-i kasutaja", "Seansi sidumine arvutiga ei õnnestunud: " & ex.Message)
+                End Try
             End If
             ' Tavakasutaja: viimati kasutatud nimega ilma aknata (parooliga konto vajab akent). Litsents aegunud (üle 30 päeva
             ' kinnituseta) → sisselogimise aken: nimi ja e-post tuleb uuesti kinnitada (kasutaja soov 16.12.2026).
@@ -294,6 +342,7 @@ Friend Module NasAccount
                     Await LoginAsync(saved.Login, "", saved.Person)
                     Return True
                 Catch ex As NasException
+                    Diagnostics.EventInfo("NAS-i kasutaja", "Salvestatud kasutajaga ei saanud sisse: " & ex.Message)
                 End Try
             End If
             Return ShowLogin(owner, saved.Login, saved.Person)
@@ -312,6 +361,7 @@ Friend Module NasAccount
             UserName = saved.Name
             IsAdmin = False
             Hidden = New HashSet(Of String)(saved.Hidden, StringComparer.Ordinal)
+            Operators = If(saved.Operators, New List(Of String)()).ToList()
             StatusText = If(saved.Required, "NAS ei vasta: kasutan viimaseid õigusi (" & If(saved.Name = "", "kasutaja teadmata", saved.Name) & "), litsents kehtib veel " & LicenseDaysLeft.ToString() & " päeva.", "")
             Diagnostics.EventInfo("NAS-i kasutaja", "NAS ei vastanud: " & ex.Message)
             Return True
@@ -400,6 +450,7 @@ Friend Module NasAccount
         UserKey = ""
         IsAdmin = False
         Hidden = New HashSet(Of String)(saved.Hidden, StringComparer.Ordinal)
+        Operators = If(saved.Operators, New List(Of String)()).ToList()
         LicenseDaysLeft = Math.Max(0, LicenseDays - CInt(Math.Floor((DateTime.UtcNow - saved.Verified).TotalDays)))
         SaveState(login, person)
         StatusText = "NAS ei vasta: sisse logitud ilma NAS-ita (" & UserName & "), litsents kehtib veel " & LicenseDaysLeft.ToString() & " päeva."
@@ -434,6 +485,7 @@ Friend Module NasAccount
         Public Property Admin As Boolean
         Public Property Active As Boolean
         Public Property Hidden As HashSet(Of String)
+        Public Property Operators As List(Of String)
     End Class
 
     Public Async Function UsersAsync() As Task(Of List(Of UserRow))
@@ -444,7 +496,8 @@ Friend Module NasAccount
             If key Is Nothing Then Continue For
             Dim name = user("name")?.GetValue(Of String)()
             rows.Add(New UserRow With {.Key = key, .Name = If(String.IsNullOrWhiteSpace(name), key, name), .Admin = user("role")?.GetValue(Of String)() = "admin",
-                .Active = user("active") Is Nothing OrElse IsTrue(user("active")), .Hidden = New HashSet(Of String)(Strings(user("hidden")), StringComparer.Ordinal)})
+                .Active = user("active") Is Nothing OrElse IsTrue(user("active")), .Hidden = New HashSet(Of String)(Strings(user("hidden")), StringComparer.Ordinal),
+                .Operators = Strings(user("operators")).ToList()})
         Next
         Return rows
     End Function
@@ -456,6 +509,10 @@ Friend Module NasAccount
 
     Public Async Function SaveHiddenForAllAsync(hidden As IEnumerable(Of String)) As Task
         Await SendAsync("settings_save", New With {.hidden = hidden.ToList()}, post:=True)
+    End Function
+
+    Public Async Function SaveUserOperatorsAsync(key As String, operators As IEnumerable(Of String)) As Task
+        Await SendAsync("user_operators", New With {.email = key, .operators = operators.ToList()}, post:=True)
     End Function
 
     Public Async Function SaveUserHiddenAsync(key As String, hidden As IEnumerable(Of String)) As Task
@@ -636,7 +693,7 @@ Friend Class NasUsersForm
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        layout.Controls.Add(New Label With {.Text = "Linnuke = kasutaja näeb seda tööülesannet (Windowsi programmis ja NAS-i veebis). Muudatus kehtib kasutaja järgmisel avamisel.",
+        layout.Controls.Add(New Label With {.Text = "Linnuke = kasutaja näeb seda tööülesannet (Windowsi programmis ja NAS-i veebis). Muudatus kehtib kasutaja järgmisel avamisel. Operaatorid: konto all töötajad, nimed komaga (nt Eger, Ingmar).",
             .AutoSize = True, .MaximumSize = New Size(860, 0), .Margin = New Padding(0, 0, 0, 8)}, 0, 0)
         Dim all As New FlowLayoutPanel With {.AutoSize = True, .Dock = DockStyle.Fill, .Margin = New Padding(0, 0, 0, 8)}
         all.Controls.Add(New Label With {.Text = "Kõigile nähtav:", .AutoSize = True, .Margin = New Padding(0, 6, 8, 0)})
@@ -652,6 +709,7 @@ Friend Class NasUsersForm
         For Each feature In NasAccount.Features
             grid.Columns.Add(New DataGridViewCheckBoxColumn With {.Name = feature.Key, .HeaderText = feature.Name, .FillWeight = 80})
         Next
+        grid.Columns.Add(New DataGridViewTextBoxColumn With {.Name = "operaatorid", .HeaderText = "Operaatorid (komaga)", .FillWeight = 220})
         layout.Controls.Add(grid, 0, 2)
         layout.Controls.Add(message, 0, 3)
         Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.RightToLeft, .Dock = DockStyle.Fill}
@@ -689,6 +747,7 @@ Friend Class NasUsersForm
                 For Each feature In NasAccount.Features
                     values.Add(Not user.Hidden.Contains(feature.Key))
                 Next
+                values.Add(String.Join(", ", user.Operators))
                 grid.Rows.Add(values.ToArray())
             Next
             UpdateColumns()
@@ -713,6 +772,15 @@ Friend Class NasUsersForm
                 Dim row = grid.Rows(i)
                 Dim user = users(i)
                 Dim hidden = NasAccount.Features.Where(Function(f) allBoxes(f.Key).Checked AndAlso Not CBool(row.Cells(f.Key).Value)).Select(Function(f) f.Key).ToList()
+                Dim operators = Convert.ToString(row.Cells("operaatorid").Value).Split({","c, ";"c}, StringSplitOptions.RemoveEmptyEntries).
+                    Select(Function(n) n.Trim()).Where(Function(n) n <> "").ToList()
+                If Not operators.SequenceEqual(user.Operators) Then
+                    Try
+                        Await NasAccount.SaveUserOperatorsAsync(user.Key, operators)
+                    Catch ex As NasAccount.NasException
+                        problems.Add(user.Name & " (operaatorid): " & ex.Message)
+                    End Try
+                End If
                 If hidden.Count = user.Hidden.Count AndAlso hidden.All(Function(h) user.Hidden.Contains(h)) Then Continue For
                 Try
                     Await NasAccount.SaveUserHiddenAsync(user.Key, hidden)

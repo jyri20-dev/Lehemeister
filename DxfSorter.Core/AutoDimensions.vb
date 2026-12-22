@@ -52,6 +52,8 @@ Public Class BentViewProfile
     Public ReadOnly Property Sides As New List(Of Double)
     Public ReadOnly Property Angles As New List(Of Double)
     Public Property Thickness As Double
+    ''' <summary>Külgvaate asukoht lehel.</summary>
+    Public Property Box As (MinX As Double, MinY As Double, MaxX As Double, MaxY As Double)
 End Class
 
 Public Class ScaleGuess
@@ -358,7 +360,10 @@ Public NotInheritable Class AutoDimensions
             Dim t = legs.Average(Function(l) l.Thickness)
             If contour.Any(Function(c) c.Kind = LaserCurveKind.Arc AndAlso c.Length() > t * 12) Then Continue For
             Dim profile = Chain(legs, t, factor)
-            If profile IsNot Nothing Then found.Add(profile)
+            If profile IsNot Nothing Then
+                profile.Box = box
+                found.Add(profile)
+            End If
         Next
         Dim distinct = found.GroupBy(Function(p) String.Join("|", p.Sides.Select(Function(x) Math.Round(x)).OrderBy(Function(x) x)) & "/" & String.Join("|", p.Angles.Select(Function(a) Math.Round(Math.Abs(a))).OrderBy(Function(a) a))).ToList()
         If distinct.Count = 1 Then Return distinct(0).First()
@@ -367,8 +372,14 @@ Public NotInheritable Class AutoDimensions
         Return Nothing
     End Function
 
+    ''' <summary>Kogu lehe jooned: kontuur (jämedad) ja peenikesed (mõõdud, teljed, varjatud jooned).</summary>
+    Friend Shared Sub SheetCurves(scene As DrawingScene, contour As List(Of LaserCurve), thin As List(Of LaserCurve))
+        Dim summary = scene.Summary(Nothing, False)
+        Split(scene, summary.MinX - 1, summary.MinY - 1, summary.MaxX + 1, summary.MaxY + 1, Nothing, contour, thin, New List(Of LaserCurve))
+    End Sub
+
     ' Omavahel otsapidi ühendatud kontuurijoonte ümbrised.
-    Private Shared Function Outlines(scene As DrawingScene) As List(Of (MinX As Double, MinY As Double, MaxX As Double, MaxY As Double))
+    Friend Shared Function Outlines(scene As DrawingScene, Optional fewest As Integer = 6) As List(Of (MinX As Double, MinY As Double, MaxX As Double, MaxY As Double))
         Dim contour As New List(Of LaserCurve), thin As New List(Of LaserCurve), axes As New List(Of LaserCurve)
         Dim summary = scene.Summary(Nothing, False)
         Split(scene, summary.MinX - 1, summary.MinY - 1, summary.MaxX + 1, summary.MaxY + 1, Nothing, contour, thin, axes)
@@ -405,7 +416,7 @@ Public NotInheritable Class AutoDimensions
                 own.Add((p.X, p.Y, i))
             Next
         Next
-        For Each group In Enumerable.Range(0, pieces.Count).GroupBy(Function(n) root(n)).Where(Function(g) g.Count() >= 6 AndAlso g.Count() <= 400)
+        For Each group In Enumerable.Range(0, pieces.Count).GroupBy(Function(n) root(n)).Where(Function(g) g.Count() >= fewest AndAlso g.Count() <= 400)
             Dim boxes = group.Select(Function(n) pieces(n).Bounds()).ToList()
             result.Add((boxes.Min(Function(b) b.MinX), boxes.Min(Function(b) b.MinY), boxes.Max(Function(b) b.MaxX), boxes.Max(Function(b) b.MaxY)))
         Next

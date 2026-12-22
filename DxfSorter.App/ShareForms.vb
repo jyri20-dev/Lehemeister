@@ -34,6 +34,7 @@ Friend NotInheritable Class ShareSendForm
     Private ReadOnly statusLabel As New Label With {.AutoSize = True, .Tag = "muted", .MaximumSize = New Size(680, 0)}
     Private ReadOnly sendButton As New Button With {.Text = "Saada", .AutoSize = True, .Tag = "primary", .Enabled = False}
     Private ReadOnly cancelSend As New Button With {.Text = "Loobu", .AutoSize = True, .DialogResult = DialogResult.Cancel}
+    Private ReadOnly operatorBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 200, .AccessibleName = "Sinu nimi (operaator)"}
     Private ReadOnly job As JsonObject
     Private ReadOnly previousFiles As List(Of String)
     Private ReadOnly addedFiles As New List(Of String)
@@ -153,6 +154,22 @@ Friend NotInheritable Class ShareSendForm
         Dim actions As New FlowLayoutPanel With {.AutoSize = True, .Anchor = AnchorStyles.Right, .WrapContents = False, .Margin = New Padding(0, 8, 0, 0)}
         actions.Controls.AddRange({cancelSend, sendButton})
         layout.Controls.Add(actions, 1, 3)
+        ' 1.13.93 (kasutaja 22.12.2026): jagatud kontol (nt painutaja) valib saatja oma nime; sõnumil on „painutaja · Eger“.
+        If NasAccount.Operators.Count > 0 Then
+            For Each person In NasAccount.Operators
+                operatorBox.Items.Add(person)
+            Next
+            operatorBox.SelectedIndex = operatorBox.FindStringExact(NasAccount.CurrentOperator)
+            AddHandler operatorBox.SelectedIndexChanged, Sub()
+                                                             If operatorBox.SelectedIndex < 0 Then Return
+                                                             NasAccount.SetOperator(CStr(operatorBox.SelectedItem))
+                                                             statusLabel.Text = ""
+                                                         End Sub
+            Dim operatorRow As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Left, .Margin = New Padding(0, 8, 0, 0)}
+            operatorRow.Controls.Add(New Label With {.Text = "Sinu nimi:", .AutoSize = True, .Margin = New Padding(3, 8, 6, 0)})
+            operatorRow.Controls.Add(operatorBox)
+            layout.Controls.Add(operatorRow, 0, 3)
+        End If
         Controls.Add(layout)
         CancelButton = cancelSend
 
@@ -474,6 +491,11 @@ Friend NotInheritable Class ShareSendForm
             questionBox.Focus()
             Return
         End If
+        If NasAccount.Operators.Count > 0 AndAlso NasAccount.CurrentOperator = "" Then
+            statusLabel.Text = "Vali all oma nimi."
+            operatorBox.DroppedDown = True
+            Return
+        End If
         If sending Then Return
         If FileCount > FileLimit Then
             statusLabel.Text = $"Sõnumis on {FileCount} faili. Vähenda failide arvu, lubatud on {FileLimit}."
@@ -542,6 +564,15 @@ Partial Friend NotInheritable Class ShareInboxForm
         Archive
     End Enum
 
+    Private NotInheritable Class NavigationItem
+        Public Property Text As String = ""
+        Public Property Tag As Object
+        Public Property Level As Integer
+        Public Overrides Function ToString() As String
+            Return Text
+        End Function
+    End Class
+
     Private ReadOnly inboxButton As New Button With {.Text = "Saabunud", .AutoSize = True, .Tag = "compact"}
     Private ReadOnly sentButton As New Button With {.Text = "Saadetud", .AutoSize = True, .Tag = "compact"}
     Private ReadOnly archiveFolderButton As New Button With {.Text = "Arhiiv", .AutoSize = True, .Tag = "compact"}
@@ -563,8 +594,9 @@ Partial Friend NotInheritable Class ShareInboxForm
     Private ReadOnly openAttachment As New Button With {.Text = "Ava originaal…", .Tag = "compact", .AutoSize = True}
     Private ReadOnly fileList As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3,
         .Padding = New Padding(8, 0, 0, 0), .Visible = False}
-    Private ReadOnly navigation As New ConversationTree With {.Dock = DockStyle.Fill, .HideSelection = False, .BorderStyle = BorderStyle.None, .FullRowSelect = True,
-        .Indent = 12, .ShowLines = False, .ShowRootLines = False, .AccessibleName = "Vestluste kanalid"}
+    Private ReadOnly navigation As New ListBox With {.Dock = DockStyle.Fill, .DrawMode = DrawMode.OwnerDrawFixed, .BorderStyle = BorderStyle.None,
+        .IntegralHeight = False, .AccessibleName = "Vestluste kanalid"}
+    Private lastNavigation As NavigationItem
     Private ReadOnly refreshTimer As New Timer With {.Interval = 12000}
     Private visibleTopics As New List(Of NasShare.ShareTopic)
     Private currentTopic As NasShare.ShareTopic
@@ -759,45 +791,101 @@ Partial Friend NotInheritable Class ShareInboxForm
 
     Private Sub RebuildTopics()
         Dim chosen = currentTopic?.Id
-        Dim selected As TreeNode = Nothing
+        Dim selected As NavigationItem = Nothing
         rebuildingTopics = True
         navigation.BeginUpdate()
-        navigation.Nodes.Clear()
-        Dim direct = navigation.Nodes.Add("Otsesõnumid")
-        Dim groups = navigation.Nodes.Add("groups", "Rühmavestlused")
-        groups.Tag = "groups"
-        Dim drawings = navigation.Nodes.Add("Jooniste küsimused")
-        drawings.Tag = "drawings"
-        Dim channels = navigation.Nodes.Add("Kanalid")
-        channels.Tag = "heading"
+        navigation.Items.Clear()
+        Dim direct = AddNavigation("Otsesõnumid", Nothing, 0)
+        Dim groups = AddNavigation("Rühmavestlused", "groups", 0)
+        Dim drawings = AddNavigation("Jooniste küsimused", "drawings", 0)
+        AddNavigation("Kanalid", "heading", 0)
         For Each topic In visibleTopics.Where(Function(item) item.Parent = "").OrderBy(Function(item) item.Name)
-            Dim node = AddTopicNode(channels.Nodes, topic)
+            Dim node = AddNavigation(topic.ToString(), topic, 1)
             If topic.Id = chosen Then selected = node
             For Each child In visibleTopics.Where(Function(item) item.Parent = topic.Id).OrderBy(Function(item) item.Name)
-                Dim childNode = AddTopicNode(node.Nodes, child)
+                Dim childNode = AddNavigation(child.ToString(), child, 2)
                 If child.Id = chosen Then selected = childNode
             Next
-            node.Expand()
         Next
-        channels.Expand()
-        navigation.SelectedNode = If(selected, If(showingDrawings, drawings, If(showingGroups, groups, direct)))
+        navigation.SelectedItem = If(selected, If(showingDrawings, drawings, If(showingGroups, groups, direct)))
+        lastNavigation = TryCast(navigation.SelectedItem, NavigationItem)
         navigation.EndUpdate()
         rebuildingTopics = False
         currentTopic = TryCast(selected?.Tag, NasShare.ShareTopic)
     End Sub
 
-    Private Function AddTopicNode(nodes As TreeNodeCollection, topic As NasShare.ShareTopic) As TreeNode
-        Dim unread = allMessages.Where(Function(message) message.Topic = topic.Id AndAlso Not message.Mine AndAlso Not message.IsRead AndAlso Not message.Archived).Count()
-        Dim node = nodes.Add(topic.ToString() & If(unread > 0, $" ({unread})", ""))
-        node.Tag = topic
-        node.ToolTipText = node.Text
-        Return node
+    Private Function AddNavigation(text As String, tag As Object, level As Integer) As NavigationItem
+        Dim item As New NavigationItem With {.Text = text, .Tag = tag, .Level = level}
+        navigation.Items.Add(item)
+        Return item
     End Function
 
-    Private Sub SelectTopic(node As TreeNode)
+    ' Valib rea sildi järgi (nt "groups" pärast rühmasõnumi saatmist).
+    Private Sub SelectNavigation(tag As String)
+        For Each item As NavigationItem In navigation.Items
+            If tag.Equals(TryCast(item.Tag, String)) Then
+                navigation.SelectedItem = item
+                Return
+            End If
+        Next
+    End Sub
+
+    ' Lugemata sõnumite arv kanali või jaotise kohta.
+    Private Function UnreadIn(node As NavigationItem) As Integer
+        Dim topic = TryCast(node.Tag, NasShare.ShareTopic), tab = TryCast(node.Tag, String)
+        If tab = "heading" Then Return 0
+        Return allMessages.Where(Function(m) Not m.Mine AndAlso Not m.IsRead AndAlso Not m.Archived AndAlso m.Topic = If(topic?.Id, "") AndAlso
+            (topic IsNot Nothing OrElse If(tab = "drawings", m.IsDrawing, m.IsGroup = (tab = "groups")))).Count()
+    End Function
+
+    ' 1.13.86: jaotised kõrgemate ridadena, valitu ümara taustaga, lugemata arv sinise sildina; Kanalid on hall vahepealkiri.
+    Private Sub DrawTopic(sender As Object, e As DrawItemEventArgs)
+        If e.Index < 0 OrElse e.Index >= navigation.Items.Count Then Return
+        Dim node = DirectCast(navigation.Items(e.Index), NavigationItem)
+        Dim g = e.Graphics
+        Dim row = e.Bounds
+        Using back As New SolidBrush(railBack)
+            g.FillRectangle(back, row)
+        End Using
+        Dim heading = "heading".Equals(TryCast(node.Tag, String))
+        Dim selected = (e.State And DrawItemState.Selected) = DrawItemState.Selected AndAlso Not heading
+        Dim unread = UnreadIn(node)
+        g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+        If selected Then
+            Using back As New SolidBrush(railSelection), shape = RoundedBox(New Rectangle(2, row.Top + 1, Math.Max(4, row.Width - 5), row.Height - 3), 6)
+                g.FillPath(back, shape)
+            End Using
+        End If
+        Dim right = row.Right - 10
+        Using bold As New Font(navigation.Font, FontStyle.Bold)
+            If unread > 0 Then
+                Dim size = TextRenderer.MeasureText(g, unread.ToString(), bold)
+                Dim box As New Rectangle(right - size.Width - 6, row.Top + (row.Height - size.Height - 2) \ 2, size.Width + 6, size.Height + 2)
+                Using fill As New SolidBrush(unreadBar), shape = RoundedBox(box, box.Height \ 2)
+                    g.FillPath(fill, shape)
+                End Using
+                TextRenderer.DrawText(g, unread.ToString(), bold, box, Color.White, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+                right = box.Left - 6
+            End If
+            Dim left = 12 + node.Level * LogicalToDeviceUnits(12)
+            Dim caption = If(TypeOf node.Tag Is NasShare.ShareTopic, "#  " & node.Text, node.Text)
+            TextRenderer.DrawText(g, caption, If(selected OrElse unread > 0, bold, navigation.Font), New Rectangle(left, row.Top, Math.Max(10, right - left), row.Height),
+                                  If(heading, railMuted, railText), TextFormatFlags.VerticalCenter Or TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
+        End Using
+        g.SmoothingMode = Drawing2D.SmoothingMode.Default
+    End Sub
+
+    Private Sub SelectTopic(node As NavigationItem)
         If rebuildingTopics OrElse node Is Nothing Then Return
         Dim tab = TryCast(node.Tag, String)
-        If tab = "heading" Then Return
+        If tab = "heading" Then
+            ' Vahepealkirja ei valita: valik läheb tagasi.
+            rebuildingTopics = True
+            navigation.SelectedItem = lastNavigation
+            rebuildingTopics = False
+            Return
+        End If
+        lastNavigation = node
         currentTopic = TryCast(node.Tag, NasShare.ShareTopic)
         showingDrawings = tab = "drawings"
         showingGroups = tab = "groups"
@@ -1147,6 +1235,7 @@ Partial Friend NotInheritable Class ShareInboxForm
             (currentTopic IsNot Nothing OrElse If(showingDrawings, m.IsDrawing, showingGroups = m.IsGroup)) AndAlso
             Not m.Mine AndAlso Not m.IsRead AndAlso Not m.Archived).Count()
         inboxButton.Text = If(currentTopic Is Nothing AndAlso Not showingGroups, "Saabunud", "Arutelud") & If(unread > 0, " (" & unread.ToString() & ")", "")
+        navigation.Invalidate()
     End Sub
 
     ''' <summary>Lühike kirjeldus sõnumiga kaasas olevast painutusest (pink, materjal, paksus, äärte mõõdud ja nurgad, joonis).</summary>
@@ -1200,7 +1289,7 @@ Partial Friend NotInheritable Class ShareInboxForm
         Using dialog As New ShareSendForm("", Nothing, Nothing, Nothing, reuseFiles:=False, drawingQuestion:=True, topic:=currentTopic)
             dialog.AddFiles(paths)
             If dialog.ShowDialog(Me) = DialogResult.OK Then
-                If dialog.SentAsGroup AndAlso Not showingDrawings Then navigation.SelectedNode = navigation.Nodes("groups")
+                If dialog.SentAsGroup AndAlso Not showingDrawings Then SelectNavigation("groups")
                 folderShown = If(currentTopic Is Nothing AndAlso Not showingGroups, Folder.Sent, Folder.Inbox)
                 Await LoadMessagesAsync()
             End If
@@ -1302,7 +1391,7 @@ Partial Friend NotInheritable Class ShareInboxForm
             Dim drawings = full.Files.Where(Function(f) Not f.IsPreview).Select(Function(f) f.FileName).ToList()
             Using dialog As New ShareSendForm(full.Title, If(full.Job, New JsonObject()), drawings, full, reuseFiles:=full.Files.Count > 0, topic:=currentTopic)
                 If dialog.ShowDialog(Me) = DialogResult.OK Then
-                    If dialog.SentAsGroup AndAlso Not showingDrawings AndAlso Not suggestionsOnly Then navigation.SelectedNode = navigation.Nodes("groups")
+                    If dialog.SentAsGroup AndAlso Not showingDrawings AndAlso Not suggestionsOnly Then SelectNavigation("groups")
                     Await LoadMessagesAsync()
                 End If
             End Using

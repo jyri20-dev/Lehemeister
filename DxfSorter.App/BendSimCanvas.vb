@@ -94,7 +94,8 @@ Friend Class BendSimCanvas
         dragLast = e.Location
         dragDistance += Math.Abs(dx) + Math.Abs(dy)
         If dragButton = MouseButtons.Left Then
-            camera.Yaw -= dx * 0.5
+            ' 1.13.93 (kasutaja 22.12.2026): detail pöörab hiirega samas suunas (nagu 3D detaili vaates).
+            camera.Yaw += dx * 0.5
             camera.Pitch = Math.Clamp(camera.Pitch + dy * 0.5, -89, 89)
         Else
             camera.PanX += dx
@@ -160,7 +161,7 @@ Friend Class BendSimCanvas
             If sceneModel Is Nothing Then
                 sceneModel = PressScene3D.Build(shownFrame, bendSpan, pressLength, upper, lower, sceneMode = 1, punchTitle, dieTitle)
             End If
-            PressScene.Draw(g, scene, sceneModel, camera, sceneMode = 1, If(dragButton = MouseButtons.None, 2, 1), fitModel)
+            PressScene.Draw(g, scene, sceneModel, camera, sceneMode = 1, If(dragButton = MouseButtons.None, 2, 1), fitModel, Font)
             Return
         End If
         ' Vaateaken: detail, matriits ja templi alumine osa; tala ja laud ulatuvad vajadusel pildist välja.
@@ -214,6 +215,9 @@ Friend Class BendSimCanvas
                 End Using
             End If
         End Using
+        ' 1.13.94: külgvaates on operaator vasakul (−X) ja tagapiire paremal (+X).
+        PressScene.DrawSides(g, New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, Height - pad)),
+                             New PointF(0, Height), New PointF(Width, Height), Font)
     End Sub
 
     Private Function DrawCaption(g As Graphics) As Integer

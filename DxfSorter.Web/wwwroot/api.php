@@ -477,6 +477,14 @@ function share_archived(array $message, array $user): bool
     return false;
 }
 
+/** Saadetud operaatori nimi konto nimekirjast; tundmatu nimi jäetakse ära. */
+function share_operator(array $user, $wanted): string
+{
+    if (!is_string($wanted) || trim($wanted) === '') return '';
+    foreach (operator_list($user['operators'] ?? []) as $name) if (fold($name) === fold(trim($wanted))) return $name;
+    return '';
+}
+
 function public_share(array $message, array $user): array
 {
     $message['kind'] = ($message['job']['kind'] ?? '') === 'drawing' ? 'drawing' : 'bend';
@@ -1060,8 +1068,12 @@ switch ($action) {
                 $copied[] = $copy['to'];
             }
         }
+        // 1.13.93: konto all töötaja nimi (ainult administraatori lisatud nimede hulgast); sõnumil „painutaja · Eger“.
+        $operator = share_operator($user, $in['operator'] ?? '');
+        $from = ['email' => (string)$user['email'], 'name' => (string)($user['name'] ?? '')];
+        if ($operator !== '') $from = ['email' => $from['email'], 'name' => ($from['name'] !== '' ? $from['name'] : $from['email']) . ' · ' . $operator, 'operator' => $operator];
         $message = ['id' => $id, 'thread' => $thread, 'reply_to' => $replyTo, 'topic' => $topic, 'time' => time(),
-            'from' => ['email' => (string)$user['email'], 'name' => (string)($user['name'] ?? '')],
+            'from' => $from,
             'to' => ['email' => (string)$to['email'], 'name' => (string)($to['name'] ?? '')],
             'title' => error_text($in, 'title', 200), 'question' => error_text($in, 'question', 8000),
             'suggestion' => $topic === '' && $group === [] && ($in['suggestion'] ?? false) === true, 'version' => error_text($in, 'version', 40),
@@ -1169,7 +1181,8 @@ switch ($action) {
         foreach (share_messages($folder) as $item) {
             if ((string)($item['thread'] ?? $item['id']) !== $thread || !share_visible($item, $user)) continue;
             $item['state'] = $state;
-            $item['state_by'] = (string)($user['name'] ?? $user['email']);
+            $operator = share_operator($user, $in['operator'] ?? '');
+            $item['state_by'] = (string)($user['name'] ?? $user['email']) . ($operator === '' ? '' : ' · ' . $operator);
             $item['state_time'] = time();
             write_json($folder . '/' . share_id($item['id']) . '/message.json', $item);
             $changed++;

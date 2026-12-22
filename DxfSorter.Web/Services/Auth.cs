@@ -32,6 +32,8 @@ public static class Auth
         public string contact { get; set; } = "";
         /// <summary>Rühma võti (Auth.Teams; tühi = määramata).</summary>
         public string team { get; set; } = "";
+        /// <summary>1.13.93: konto all olevad operaatorid (valivad sõnumi saatmisel oma nime).</summary>
+        public List<string> operators { get; set; } = new();
         public bool IsAdmin => role == "admin";
         public bool HasEmail => email?.Contains('@') == true;
         public string Shown => string.IsNullOrWhiteSpace(name) ? email : name;
@@ -56,6 +58,9 @@ public static class Auth
                 return age >= 30 ? "aegunud" : age >= 15 ? "vajab kohtvõrgu kontrolli" : "kehtib";
             }
         }
+        /// <summary>Windowsi litsents kehtib 30 päeva viimasest kohtvõrgu kinnitusest.</summary>
+        public string ValidUntil => local_verified > 0 ? DateTimeOffset.FromUnixTimeSeconds(local_verified).AddDays(30).LocalDateTime.ToString("dd.MM.yyyy") : "–";
+        public string LicenseTone => LicenseState == "kehtib" ? "good" : LicenseState == "vajab kohtvõrgu kontrolli" ? "warn" : "bad";
         public string LastSeen => DateTimeOffset.FromUnixTimeSeconds(last).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
     }
 
@@ -378,6 +383,8 @@ public static class Auth
 
     public static async Task SetTeamAsync(string email, string team) => await PostAsync("user_update", new { email, team });
 
+    public static async Task SetOperatorsAsync(string email, string[] operators) => await PostAsync("user_operators", new { email, operators });
+
     public static async Task DeleteInviteAsync(string email) => await PostAsync("invite_delete", new { email });
 
     public static async Task SetRoleAsync(string email, string role) => await PostAsync("user_update", new { email, role });
@@ -392,6 +399,9 @@ public static class Auth
         if (team != null) body["team"] = team;
         await PostAsync("user_update", body);
     }
+
+    /// <summary>1.13.82: ainult litsentsi seadmekohtade arv (NAS ei luba vähem kui kasutusel seadmeid).</summary>
+    public static async Task SetSeatsAsync(string email, int seats) => await PostAsync("user_update", new { email, seat_limit = seats });
 
     public static async Task RevokeDeviceAsync(string email, string device) =>
         await PostAsync("device_revoke", new { email, device });

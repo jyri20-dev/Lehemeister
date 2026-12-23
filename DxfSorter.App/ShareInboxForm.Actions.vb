@@ -185,6 +185,8 @@ Partial Friend NotInheritable Class ShareInboxForm
             toEmail = ""
             If replyTo = "" AndAlso subject Is Nothing Then replyTo = If(messages.LastOrDefault()?.Id, "")
         End If
+        ' 1.17.0: otsesõnum ühele saaja konto töötajale ("Kellele"); rühmas ja kanalil seda ei ole.
+        Dim toOperator = If(conversation.Kind = ChatKind.Direct AndAlso recipients Is Nothing, composer.TargetOperator, "")
         ' Vestlusaknast saadetud tekst on tavasõnum (vanem NAS ja programm ei näita "Ava programmis").
         Dim job As New JsonObject From {{"plain", True}, {"kind", "drawing"}}
 
@@ -192,7 +194,7 @@ Partial Friend NotInheritable Class ShareInboxForm
         ' Kordussaatmise võrdlus mustandi järgi (automaatne vastus võib vahepeal uuemale sõnumile liikuda).
         Dim explicitReply = If(composer.Reply Is Nothing OrElse composer.Reply.Id = autoReplyId, "", composer.Reply.Id)
         Dim signature = String.Join(vbNullChar, {text, If(subject, ""), explicitReply, anchorId,
-                                                 String.Join("|", files.Select(Function(f) NasShare.FileStamp(f))), String.Join(",", extraRecipients)})
+                                                 String.Join("|", files.Select(Function(f) NasShare.FileStamp(f))), String.Join(",", extraRecipients), toOperator})
         SaveDraft()
         sending = True
         composer.SetBusy(True, ChatStyle.T("Saadan sõnumit…"))
@@ -208,7 +210,8 @@ Partial Friend NotInheritable Class ShareInboxForm
                 If recipients Is Nothing Then Throw New IOException(ChatStyle.T("Rühmas pole enam teisi aktiivseid kasutajaid."))
             End If
             sentId = Await NasShare.ShareSendAsync(toEmail, ChatBoard.CutBytes(title, ChatBoard.TitleByteLimit), text, job, files, False, replyTo,
-                                                   Nothing, progress, If(plan.Topic, ""), recipients, sendId:=PendingSendId(savedKey, signature))
+                                                   Nothing, progress, If(plan.Topic, ""), recipients, sendId:=PendingSendId(savedKey, signature),
+                                                   toOperator:=toOperator)
         Catch ex As Exception When IsExpected(ex)
             If IsDisposed Then
                 ReportLostSend(conversation.Title, ex.Message)
@@ -509,6 +512,10 @@ Partial Friend NotInheritable Class ShareInboxForm
     End Sub
 
     Private Sub ShowEntryMenu(entry As ChatEntry, location As Point)
+        If entryList.Checking Then
+            entryList.SetChecked(entry.Id, True)
+            Return
+        End If
         Dim menu = NewMenu()
         Dim conversation = TryCast(entry.Tag, ChatConversation)
         Dim thread = TryCast(entry.Tag, ChatThread)
@@ -520,6 +527,14 @@ Partial Friend NotInheritable Class ShareInboxForm
                            OrderBy(Function(m) m.Sent).ToList())
         ElseIf suggestion IsNot Nothing Then
             FillSuggestionMenu(menu, suggestion)
+        End If
+        If menu.Items.Count > 0 AndAlso entry.Checkable Then
+            AddSeparator(menu)
+            AddItem(menu, "Vali mitu…", Sub()
+                                            entryList.Checking = True
+                                            entryList.SetChecked(entry.Id, True)
+                                            entryList.Focus()
+                                        End Sub)
         End If
         If menu.Items.Count > 0 Then menu.Show(entryList, location)
     End Sub
@@ -824,8 +839,9 @@ Partial Friend NotInheritable Class ShareInboxForm
         Return count.ToString() & " " & ChatStyle.T(If(count = 1, "sõnum", "sõnumit"))
     End Function
 
-    Private Async Function DeleteAsync(items As List(Of ChatItem), question As String) As Task
+    Private Async Function DeleteAsync(items As List(Of ChatItem), question As String, Optional confirmed As Action = Nothing) As Task
         If items.Count = 0 OrElse UiMessage.Show(Me, question, "Kustuta", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+        confirmed?.Invoke()
         Dim count = 0
         Try
             For Each item In items
@@ -867,7 +883,7 @@ Partial Friend NotInheritable Class ShareInboxForm
 
     Private Sub StartReply(item As ChatItem)
         If paneMode = PaneKind.Suggestion OrElse composer.IsClosed OrElse composer.IsBusy Then Return
-        composer.SetReply(item)
+        composer.SetReply(item, pickTarget:=True)
         composer.FocusInput()
     End Sub
 
@@ -946,8 +962,14 @@ Partial Friend NotInheritable Class ShareInboxForm
             Dim local = Await getPreviewPath(message, attachment)
             If IsDisposed Then Return
             Notice("")
-            Using viewer As New DrawingAttachmentForm(local, allowMarking:=False)
-                viewer.ShowDialog(Me)
+            ' Avatud vestluse manusele saab märke teha ja selle vastuseks saata ("kle, siin on probleem, küsi kliendilt").
+            Dim item = chatItems.FirstOrDefault(Function(m) m.Id = message.Id)
+            Dim marking = item IsNot Nothing AndAlso CanAddMarked AndAlso PaneMessages().Any(Function(m) m.Id = item.Id)
+            Using viewer As New DrawingAttachmentForm(local, allowMarking:=marking)
+                If marking Then viewer.ConfirmText = "Lisa vestlusesse"
+                If viewer.ShowDialog(Me) <> DialogResult.OK OrElse viewer.MarkedFile Is Nothing OrElse Not CanAddMarked Then Return
+                StartReply(item)
+                AttachMarked(viewer, attachment.FileName, Nothing)
             End Using
         Catch ex As Exception When IsExpected(ex)
             If Not IsDisposed Then Notice(ChatStyle.T("Manust ei saanud laadida:") & " " & ex.Message, True)
@@ -990,11 +1012,43 @@ Partial Friend NotInheritable Class ShareInboxForm
         composer.FocusInput()
     End Sub
 
-    ''' <summary>Saatmata manuse vaatamine (klõps failisildil).</summary>
+    ''' <summary>Saatmata manus (klõps failisildil): vaata ja soovi korral märgi probleemi koht.</summary>
     Private Sub PreviewLocal(path As String)
         If Not CanPreview(path) OrElse Not File.Exists(path) Then Return
-        Using viewer As New DrawingAttachmentForm(path, allowMarking:=False)
-            viewer.ShowDialog(Me)
+        Dim marking = CanAddMarked
+        Using viewer As New DrawingAttachmentForm(path, allowMarking:=marking)
+            If marking Then viewer.ConfirmText = "Lisa märgitud pilt"
+            If viewer.ShowDialog(Me) <> DialogResult.OK OrElse viewer.MarkedFile Is Nothing Then Return
+            ' Märgitud pilt asendab saatmata pildi; joonise (DXF, DWG, PDF) originaal jääb samuti kaasa.
+            Dim picture = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}.Contains(IO.Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)
+            AttachMarked(viewer, IO.Path.GetFileName(path), If(picture, path, Nothing))
         End Using
+    End Sub
+
+    ' 1.17.0 (kasutaja 23.12.2026): märgitud pilt lisatakse kirjutatavale sõnumile.
+    Private ReadOnly Property CanAddMarked As Boolean
+        Get
+            Return chatAllowed AndAlso (paneMode = PaneKind.Conversation OrElse paneMode = PaneKind.Thread) AndAlso
+                Not composer.IsBusy AndAlso Not composer.IsClosed
+        End Get
+    End Property
+
+    Private Sub AttachMarked(viewer As DrawingAttachmentForm, sourceName As String, replaced As String)
+        Try
+            Dim target = ChatComposer.MarkedCopy(viewer.MarkedFile, sourceName, composer.Attachments)
+            If replaced IsNot Nothing Then composer.RemoveFile(replaced)
+            Dim problem = composer.AddFiles({target})
+            ShowTab("chat")
+            If problem <> "" Then
+                composer.SetStatus(problem, True)
+                Return
+            End If
+            ' Märkus läheb ka sõnumi tekstiks (nähtav loendis ja teates); oma teksti üle ei kirjutata.
+            If composer.MessageText.Trim() = "" AndAlso viewer.Notes.Count > 0 Then composer.MessageText = String.Join(Environment.NewLine, viewer.Notes)
+            composer.SetStatus(ChatStyle.T("Märgitud pilt on lisatud: täienda teksti ja saada."))
+            composer.FocusInput()
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Notice(ChatStyle.T("Märgitud pilti ei saanud lisada:") & " " & ex.Message, True)
+        End Try
     End Sub
 End Class

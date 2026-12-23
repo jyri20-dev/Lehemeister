@@ -342,6 +342,16 @@ Friend NotInheritable Class ChatTimeline
         Return TryCast(item.Source, NasShare.ShareMessage)
     End Function
 
+    ''' <summary>
+    ''' Mulli nimerida. Rühmas ja kanalil saatja nimi; 1.17.0: jagatud konto otsevestluses töötaja nimi ja kellele sõnum on
+    ''' ("Nimi", "Sina → Nimi"), et oleks näha, kes sama konto alt kirjutas.
+    ''' </summary>
+    Private Function SenderText(item As ChatItem) As String
+        If item.FromOperator = "" AndAlso item.ToOperator = "" Then Return If(ShowSenders AndAlso Not item.Mine, item.FromName, "")
+        If ShowSenders AndAlso Not item.Mine Then Return item.FromName
+        Return ChatBoard.OperatorLine(item, ChatStyle.T("Sina"))
+    End Function
+
     Private Sub LayoutMessage(g As Graphics, block As Block, width As Integer, previous As ChatItem, byId As Dictionary(Of String, ChatItem))
         Dim item = block.Item
         Dim share = Source(item)
@@ -358,8 +368,9 @@ Friend NotInheritable Class ChatTimeline
 
         ' 1. Osade suurused.
         Dim nameSize = Size.Empty
-        If ShowSenders AndAlso Not mine AndAlso block.Row.FirstOfRun Then
-            nameSize = New Size(Math.Min(inner, ChatStyle.LineWidth(g, item.FromName, smallBold) + U(4)), smallBold.Height + U(3))
+        Dim nameText = SenderText(item)
+        If nameText <> "" AndAlso block.Row.FirstOfRun Then
+            nameSize = New Size(Math.Min(inner, ChatStyle.LineWidth(g, nameText, smallBold) + U(4)), smallBold.Height + U(3))
         End If
         Dim target As ChatItem = Nothing
         If item.ReplyTo <> "" AndAlso byId.TryGetValue(item.ReplyTo, target) AndAlso (previous Is Nothing OrElse previous.Id <> target.Id) Then block.Quote = target
@@ -643,7 +654,7 @@ Friend NotInheritable Class ChatTimeline
         If Not block.NameBox.IsEmpty Then
             Dim nameInk = ChatStyle.HexColor(ChatBoard.AvatarColor(ChatBoard.DirectKey(item.FromEmail)))
             If AppTheme.Dark Then nameInk = ChatStyle.Blend(nameInk, Color.White, 0.35)
-            ChatStyle.DrawLine(g, item.FromName, smallBold, Shift(block.NameBox, block), nameInk)
+            ChatStyle.DrawLine(g, SenderText(item), smallBold, Shift(block.NameBox, block), If(item.Mine, AppTheme.MutedText, nameInk))
         End If
         If block.Quote IsNot Nothing Then
             Dim quote = Shift(block.QuoteBox, block)

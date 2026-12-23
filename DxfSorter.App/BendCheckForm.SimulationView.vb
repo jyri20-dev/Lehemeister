@@ -168,7 +168,8 @@ Partial Friend Class BendCheckForm
             If currentView = "sim" Then
                 If IsDrawingSimMode() Then
                     ' 1.13.32: joonise 3D-järjekorras kokkupõrkeid ei kontrollita, pealkiri ütleb seda.
-                    heading = "Joonise järjekord (kontrollimata):"
+                    heading = If(current Is Nothing AndAlso drawingSimOrder IsNot Nothing AndAlso ActiveOrder(drawingSimOrder.Count) IsNot Nothing,
+                                 "Sinu järjekord (kontrollimata):", "Joonise järjekord (kontrollimata):")
                     If drawingSimSteps IsNot Nothing AndAlso drawingSimOrder IsNot Nothing Then
                         items = BendSequence.ItemsForOrder(drawingSimOrder, lastFlatMarks.Select(Function(mark) mark.Up).ToList(),
                                                            lastFlatMarks.Select(Function(mark) mark.Angle).ToList())

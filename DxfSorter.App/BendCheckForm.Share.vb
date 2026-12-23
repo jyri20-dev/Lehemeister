@@ -176,6 +176,7 @@ Partial Friend Class BendCheckForm
         Try
             flangeGrid.EndEdit()
             flangeGrid.Rows.Clear()
+            ForgetOrder()
             For Each item In rows
                 Dim direction = JobText(item, "direction")
                 Dim index = flangeGrid.Rows.Add("", JobText(item, "length"), JobText(item, "angle"), If(direction = "Alla", "Alla", "Üles"), "", "")

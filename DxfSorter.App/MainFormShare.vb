@@ -33,6 +33,7 @@ Partial Public Class MainForm
     Private trayIcon As NotifyIcon
     Private exitRequested As Boolean
     Private trayHintShown As Boolean
+    Private updateBalloon As Boolean
     Private shareChecked As Long
     Private shareChecking As Boolean
     ' Juba teada antud uued sõnumid (NAS-i tunnus kasvab ajas), et teade ei korduks.
@@ -184,7 +185,8 @@ Partial Public Class MainForm
         AddHandler trayIcon.DoubleClick, Sub() RestoreFromTray()
         AddHandler trayIcon.BalloonTipClicked, Sub()
                                                    RestoreFromTray()
-                                                   ShowShareWindow(False)
+                                                   ' Uuenduse teade avab programmi (riba on peaaknas), muud teated postkasti.
+                                                   If Not updateBalloon Then ShowShareWindow(False)
                                                End Sub
         AddHandler FormClosed, Sub()
                                    trayIcon.Visible = False
@@ -201,12 +203,23 @@ Partial Public Class MainForm
         trayIcon.Visible = True
         If Not trayHintShown Then
             trayHintShown = True
+            updateBalloon = False
             trayIcon.ShowBalloonTip(6000, DxfSorter.UiText.Translate("Lehemeister töötab taustal"),
-                DxfSorter.UiText.Translate("Annan teada, kui keegi saadab painutuse. Avamiseks topeltklõps ikoonil, sulgemiseks paremklõps → Sulge Lehemeister."), ToolTipIcon.Info)
+                DxfSorter.UiText.Translate("Annan teada, kui keegi sulle kirjutab. Avamiseks topeltklõps ikoonil, sulgemiseks paremklõps → Sulge Lehemeister."), ToolTipIcon.Info)
         End If
         Diagnostics.EventInfo("Postkast", "Aken peidetud, Lehemeister jääb teavitusalasse tööle.")
         Return True
     End Function
+
+    ''' <summary>Teavitusalas töötav programm: uuest versioonist teatatakse üks kord; paigaldamine jääb kasutaja teha.</summary>
+    Private Sub AnnounceUpdateInTray(offered As String)
+        If trayIcon Is Nothing OrElse Visible OrElse announcedUpdate = offered Then Return
+        announcedUpdate = offered
+        updateBalloon = True
+        trayIcon.Visible = True
+        trayIcon.ShowBalloonTip(8000, DxfSorter.UiText.Translate("Uus versioon on saadaval") & ": " & offered,
+            DxfSorter.UiText.Translate("Ava Lehemeister ja vajuta ülaribal nuppu Uuenda kohe."), ToolTipIcon.Info)
+    End Sub
 
     Private Sub RestoreFromTray()
         If IsDisposed Then Return
@@ -227,7 +240,8 @@ Partial Public Class MainForm
 
     Private Sub ExitFromTray()
         exitRequested = True
-        If Not Visible Then Show()
+        ' Taustal käivitunud ja veel sisse logimata programm suletakse akent näitamata (muidu küsiks see sisselogimist).
+        If Not Visible AndAlso accountStarted Then Show()
         Close()
         ' Sulgemine võis katkeda (pooleli töö, salvestamata detail): järgmine sulgemine peidab jälle.
         If Not IsDisposed Then exitRequested = False
@@ -355,6 +369,8 @@ Partial Public Class MainForm
                                         closer.Stop()
                                         If Not popup.IsDisposed Then popup.Close()
                                     End Sub
+            ' 1.17.0: kui programmi aken on kinni või minimeeritud, jääb teade ekraanile, kuni kasutaja selle sulgeb.
+            Dim unattended = Not Visible OrElse WindowState = FormWindowState.Minimized
             AddHandler popup.FormClosed, Sub()
                                              closer.Dispose()
                                              If sharePopup Is popup Then sharePopup = Nothing
@@ -364,7 +380,7 @@ Partial Public Class MainForm
             popup.Show()
             Dim area = If(Visible AndAlso WindowState <> FormWindowState.Minimized, Screen.FromControl(Me), Screen.PrimaryScreen).WorkingArea
             popup.Location = New Point(area.Right - popup.Width - 16, area.Bottom - popup.Height - 16)
-            closer.Start()
+            If Not unattended Then closer.Start()
         Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ObjectDisposedException
             Diagnostics.EventInfo("Postkast", "Teadet ei saanud näidata: " & ex.Message)
         End Try

@@ -792,6 +792,11 @@ Partial Friend Class BendCheckForm
         drawingSimSteps = Nothing
         drawingSimOrder = Enumerable.Range(0, lastFlatMarks.Count).Where(Function(i) Not Double.IsNaN(lastFlatMarks(i).Angle) AndAlso lastFlatMarks(i).Angle > 0).ToList()
         If drawingSimOrder.Count = 0 Then Return False
+        ' 1.17.0: kasutaja määratud järjekord (märkide numbrid); kokkupõrkeid siin ei kontrollita, nagu joonise järjekorralgi.
+        If current Is Nothing Then
+            Dim ownOrder = ActiveOrder(drawingSimOrder.Count)
+            If ownOrder IsNot Nothing Then drawingSimOrder = BendOrdering.ArrangeBends(drawingSimOrder, ownOrder).ToList()
+        End If
         Dim previousCursor = Cursor
         Cursor = Cursors.WaitCursor
         Try

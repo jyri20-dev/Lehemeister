@@ -574,7 +574,8 @@ Public NotInheritable Class LaserReady
         Using buffer As New MemoryStream()
             If Not document.Save(buffer) Then Throw New IOException("Laserivalmis DXF-i ei saanud kirjutada.")
             Using output As New FileStream(filename, FileMode.CreateNew, FileAccess.Write, FileShare.None)
-                buffer.WriteTo(output)
+                Dim bytes = Drawing.NormalizeTableOwners(buffer.ToArray())
+                output.Write(bytes, 0, bytes.Length)
             End Using
         End Using
         Return summary

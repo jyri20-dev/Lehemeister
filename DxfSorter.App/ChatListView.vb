@@ -32,6 +32,8 @@ Friend NotInheritable Class ChatEntry
     ''' <summary>Teine rida esile (nt "kirjutab…").</summary>
     Public Property Accent As Boolean
     Public Property Indent As Integer
+    ''' <summary>Saab mitme kirja valikus märkida (vestlus või teema, millel on sõnumeid).</summary>
+    Public Property Checkable As Boolean
     Public Property Tag As Object
     Friend Top As Integer
     Friend Height As Integer
@@ -60,6 +62,73 @@ Friend NotInheritable Class ChatListView
     Public Event Activated(entry As ChatEntry)
     Public Event MenuRequested(entry As ChatEntry, location As Point)
     Public Event EmptyActionClicked As EventHandler
+    ''' <summary>Märgitud read muutusid (või valik lülitus sisse).</summary>
+    Public Event CheckedChanged As EventHandler
+    ''' <summary>Valiku ajal vajutati Delete.</summary>
+    Public Event DeleteRequested As EventHandler
+
+    ' ---- mitme rea valimine (1.17.0, kasutaja 23.12.2026: "mitu kirja korraga võtta ja kustutada või arhiveerida") ----
+    Private ReadOnly checkedIds As New HashSet(Of String)(StringComparer.Ordinal)
+    Private checkingValue As Boolean
+    Private rangeAnchor As String
+
+    ''' <summary>Linnukestega valik: klõps märgib rea, mitte ei ava seda.</summary>
+    Public Property Checking As Boolean
+        Get
+            Return checkingValue
+        End Get
+        Set(value As Boolean)
+            If checkingValue = value Then Return
+            checkingValue = value
+            checkedIds.Clear()
+            rangeAnchor = Nothing
+            Invalidate()
+            RaiseEvent CheckedChanged(Me, EventArgs.Empty)
+        End Set
+    End Property
+
+    ''' <summary>Märgitud read loendi järjekorras (ainult need, mis on praegu loendis).</summary>
+    Public ReadOnly Property CheckedEntries As List(Of ChatEntry)
+        Get
+            Return entries.Where(Function(entry) Not entry.Section AndAlso checkedIds.Contains(entry.Id)).ToList()
+        End Get
+    End Property
+
+    Public Sub SetChecked(id As String, value As Boolean)
+        If Not checkingValue Then Return
+        If value Then checkedIds.Add(id) Else checkedIds.Remove(id)
+        rangeAnchor = id
+        Invalidate()
+        RaiseEvent CheckedChanged(Me, EventArgs.Empty)
+    End Sub
+
+    ''' <summary>Märgib kõik märgitavad read; kui kõik on juba märgitud, eemaldab märked.</summary>
+    Public Sub CheckAll()
+        If Not checkingValue Then Return
+        Dim all = entries.Where(Function(entry) entry.Checkable).Select(Function(entry) entry.Id).ToList()
+        If all.All(Function(id) checkedIds.Contains(id)) Then
+            checkedIds.Clear()
+        Else
+            checkedIds.UnionWith(all)
+        End If
+        Invalidate()
+        RaiseEvent CheckedChanged(Me, EventArgs.Empty)
+    End Sub
+
+    Private Sub CheckRange(fromId As String, toId As String)
+        Dim first = entries.FindIndex(Function(entry) entry.Id = fromId)
+        Dim last = entries.FindIndex(Function(entry) entry.Id = toId)
+        If last < 0 Then Return
+        If first < 0 Then first = last
+        For index = Math.Min(first, last) To Math.Max(first, last)
+            If entries(index).Checkable Then checkedIds.Add(entries(index).Id)
+        Next
+        Invalidate()
+        RaiseEvent CheckedChanged(Me, EventArgs.Empty)
+    End Sub
+
+    ''' <summary>Kas Ctrl/Shift+klõps võib valiku alustada (põhiloendis jah).</summary>
+    Public Property CanCheck As Boolean
 
     Public Sub New()
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
@@ -112,6 +181,10 @@ Friend NotInheritable Class ChatListView
         Dim wasTop = Not scroll.Visible OrElse scroll.Value = 0
         entries = If(value, New List(Of ChatEntry))
         hoverIndex = -1
+        ' Peidetud (otsinguga välja jäänud või kadunud) rida ei jää märgituks: tegevus käib ainult nähtava kohta.
+        If checkingValue AndAlso checkedIds.RemoveWhere(Function(id) Not entries.Any(Function(entry) entry.Id = id)) > 0 Then
+            RaiseEvent CheckedChanged(Me, EventArgs.Empty)
+        End If
         Arrange()
         If Not keepScroll Then
             ScrollTo(0)
@@ -289,6 +362,11 @@ Friend NotInheritable Class ChatListView
         Dim left = box.Left + margin + indent
         Dim avatarTop = If(entry.Preview <> "", box.Top + LogicalToDeviceUnits(10), box.Top + (box.Height - avatar) \ 2)
         Dim picture As New Rectangle(left, avatarTop, avatar, avatar)
+        If checkingValue Then
+            Dim size = LogicalToDeviceUnits(18)
+            PaintCheck(g, New Rectangle(picture.Left, picture.Top + (picture.Height - size) \ 2, size, size), entry)
+            picture.X += size + LogicalToDeviceUnits(10)
+        End If
         If entry.KindLabel <> "" Then
             ChatStyle.FillRound(g, picture, LogicalToDeviceUnits(7), entry.KindColor)
             TextRenderer.DrawText(g, entry.KindLabel, badgeFont, picture, Color.White, ChatStyle.CenterFlags)
@@ -364,6 +442,25 @@ Friend NotInheritable Class ChatListView
         Return x
     End Function
 
+    Private Sub PaintCheck(g As Graphics, box As Rectangle, entry As ChatEntry)
+        If Not entry.Checkable Then Return
+        Dim previous = g.SmoothingMode
+        g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+        If checkedIds.Contains(entry.Id) Then
+            ChatStyle.FillRound(g, box, LogicalToDeviceUnits(5), ChatStyle.Accent)
+            Using pen As New Pen(Color.White, Math.Max(2.0F, box.Width / 9.0F))
+                g.DrawLines(pen, {New PointF(box.Left + box.Width * 0.22F, box.Top + box.Height * 0.52F),
+                                  New PointF(box.Left + box.Width * 0.43F, box.Top + box.Height * 0.72F),
+                                  New PointF(box.Left + box.Width * 0.78F, box.Top + box.Height * 0.3F)})
+            End Using
+        Else
+            Using pen As New Pen(AppTheme.MutedText, Math.Max(1.5F, box.Width / 12.0F))
+                g.DrawRectangle(pen, box.Left + 1, box.Top + 1, box.Width - 3, box.Height - 3)
+            End Using
+        End If
+        g.SmoothingMode = previous
+    End Sub
+
     Private Function IndexAt(y As Integer) As Integer
         Dim offset = If(scroll.Visible, scroll.Value, 0)
         Return entries.FindIndex(Function(entry) y + offset >= entry.Top AndAlso y + offset < entry.Top + entry.Height)
@@ -393,7 +490,22 @@ Friend NotInheritable Class ChatListView
         If index < 0 OrElse entries(index).Section Then Return
         Dim entry = entries(index)
         If e.Button = MouseButtons.Left Then
-            Pick(entry)
+            Dim control = (ModifierKeys And Keys.Control) = Keys.Control
+            Dim shift = (ModifierKeys And Keys.Shift) = Keys.Shift
+            If checkingValue Then
+                If Not entry.Checkable Then Return
+                If shift Then CheckRange(rangeAnchor, entry.Id) Else SetChecked(entry.Id, Not checkedIds.Contains(entry.Id))
+            ElseIf CanCheck AndAlso entry.Checkable AndAlso (control OrElse shift) Then
+                Dim current = SelectedEntry
+                Checking = True
+                If current IsNot Nothing AndAlso current.Checkable Then
+                    checkedIds.Add(current.Id)
+                    rangeAnchor = current.Id
+                End If
+                If shift Then CheckRange(rangeAnchor, entry.Id) Else SetChecked(entry.Id, True)
+            Else
+                Pick(entry)
+            End If
         ElseIf e.Button = MouseButtons.Right Then
             RaiseEvent MenuRequested(entry, e.Location)
         End If
@@ -402,6 +514,11 @@ Friend NotInheritable Class ChatListView
     Protected Overrides Sub OnMouseDoubleClick(e As MouseEventArgs)
         MyBase.OnMouseDoubleClick(e)
         Dim index = IndexAt(e.Y)
+        If checkingValue Then
+            ' Kiire teine klõps märgib uuesti (muidu jääks iga teine klõps vahele).
+            If e.Button = MouseButtons.Left AndAlso index >= 0 AndAlso entries(index).Checkable Then SetChecked(entries(index).Id, Not checkedIds.Contains(entries(index).Id))
+            Return
+        End If
         If e.Button = MouseButtons.Left AndAlso index >= 0 AndAlso Not entries(index).Section Then RaiseEvent Activated(entries(index))
     End Sub
 
@@ -424,6 +541,8 @@ Friend NotInheritable Class ChatListView
         Select Case keyData
             Case Keys.Up, Keys.Down, Keys.Home, Keys.End, Keys.PageUp, Keys.PageDown, Keys.Enter
                 Return True
+            Case Keys.Space, Keys.Delete, Keys.Control Or Keys.A
+                If checkingValue Then Return True
         End Select
         Return MyBase.IsInputKey(keyData)
     End Function
@@ -434,6 +553,22 @@ Friend NotInheritable Class ChatListView
         If rows.Count = 0 Then Return
         Dim current = rows.FindIndex(Function(entry) entry.Id = selectedIdValue)
         Dim page = Math.Max(1, ClientSize.Height \ Math.Max(1, rows(0).Height))
+        If checkingValue Then
+            If e.KeyCode = Keys.Space OrElse e.KeyCode = Keys.Enter Then
+                If current >= 0 AndAlso rows(current).Checkable Then SetChecked(rows(current).Id, Not checkedIds.Contains(rows(current).Id))
+                e.Handled = True
+                e.SuppressKeyPress = True
+                Return
+            ElseIf e.KeyCode = Keys.Delete Then
+                RaiseEvent DeleteRequested(Me, EventArgs.Empty)
+                e.Handled = True
+                Return
+            ElseIf e.Control AndAlso e.KeyCode = Keys.A Then
+                CheckAll()
+                e.Handled = True
+                Return
+            End If
+        End If
         Dim target As Integer
         Select Case e.KeyCode
             Case Keys.Down : target = Math.Min(rows.Count - 1, current + 1)
@@ -454,7 +589,14 @@ Friend NotInheritable Class ChatListView
                 Return
         End Select
         e.Handled = True
-        If target >= 0 AndAlso target < rows.Count Then Pick(rows(target))
+        If target < 0 OrElse target >= rows.Count Then Return
+        If Not checkingValue Then
+            Pick(rows(target))
+        Else
+            ' Valiku ajal liigub ainult valikuraam; kirja ei avata.
+            SelectedId = rows(target).Id
+            EnsureVisible(rows(target).Id)
+        End If
     End Sub
 
     Protected Overrides Sub OnGotFocus(e As EventArgs)

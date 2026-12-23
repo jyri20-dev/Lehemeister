@@ -24,7 +24,8 @@ public static class PressWork
     /// <param name="profile">Mõõtudest/joonistatud profiili arvutus (Xpert 150 eelistab seda); võib olla null.</param>
     /// <param name="width">Painde pikkus mõõtudest profiilil.</param>
     public static Output Export(string machine, BendSetup setup, string name, bool markings,
-        FlatPattern pattern, IList<StepBendInfo> stepBends, FlatResult profile, double width)
+        FlatPattern pattern, IList<StepBendInfo> stepBends, FlatResult profile, double width,
+        IList<int> order = null, IList<int> tableToModel = null)
     {
         if (!Supported(machine)) throw new NotSupportedException("Pingi programmi teeb Lehemeister Xpert 320 ja Xpert 150 jaoks: vali pink.");
         if (setup?.Material == null || setup.Die == null || setup.Punch == null) throw new InvalidOperationException("Vali materjal, matriits ja tempel.");
@@ -51,6 +52,7 @@ public static class PressWork
 
         // Xpert 150 profiil: mõõtudest arvutus, muidu lahtilaotusest (paralleelsed painded üle detaili).
         double[] sides = null, angles = null;
+        int[] profileIndices = null;
         double length = 0;
         if (small)
         {
@@ -65,6 +67,7 @@ public static class PressWork
                 var p = BpxExport.ProfileFromPattern(pattern, bends)
                     ?? throw new NotSupportedException("Xpert 150 programm tehakse profiilist: selle detaili painded ei ole paralleelsed üle detaili. Vali pingiks Xpert 320.");
                 sides = p.Sides; angles = p.Angles; length = p.Length;
+                profileIndices = p.Indices;
                 if (!string.IsNullOrEmpty(p.Note)) output.Notes.Add(p.Note);
             }
         }
@@ -72,6 +75,30 @@ public static class PressWork
         {
             BpxExport.Split(pattern, bends);
         }
+
+        // 1.17.0 (kasutaja 23.12.2026): kasutaja määratud painete järjekord läheb pingi programmi. order = nähtavad paindenumbrid:
+        // profiilil tabeli paine, lahtilaotusel stepBends'i koht. Ilma selleta jääb programmi järjekord nagu enne.
+        IList<int> own = null;
+        if (order != null)
+        {
+            if (profile != null)
+            {
+                if (small || !fromPattern) own = order;
+                else if (tableToModel != null && order.All(i => i >= 0 && i < tableToModel.Count)) own = order.Select(i => tableToModel[i]).ToList();
+            }
+            else if (order.All(i => i >= 0 && i < stepBends.Count))
+            {
+                var wanted = order.Select(i => stepBends[i].Index).ToList();
+                if (!small) own = wanted;
+                else if (profileIndices != null)
+                {
+                    var places = wanted.Select(b => Array.IndexOf(profileIndices, b)).ToList();
+                    if (places.All(p => p >= 0)) own = places;
+                }
+            }
+            if (own == null) output.Notes.Add("Sinu painete järjekorda ei saanud selle detaili pingi programmi kanda: programmis on tavaline järjekord.");
+        }
+        settings.BendOrder = own;
 
         var folder = WebApp.NewFolder("press-out");
         var dxf = fromPattern
@@ -90,7 +117,8 @@ public static class PressWork
         }
         output.Files.Add((Path.GetFileName(dxf), File.ReadAllBytes(dxf)));
         output.Files.Add((Path.GetFileName(program), File.ReadAllBytes(program)));
-        output.Summary = machine + ": " + settings.Material + ", " + settings.UpperTool.Trim() + " / " + settings.LowerTool.Trim() + " · " + output.Summary;
+        output.Summary = machine + ": " + settings.Material + ", " + settings.UpperTool.Trim() + " / " + settings.LowerTool.Trim() + " · " + output.Summary +
+            (own == null ? "" : " · sinu painete järjekord");
         return output;
     }
 }

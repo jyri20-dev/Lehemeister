@@ -19,6 +19,10 @@ Namespace Chat
         Public Property FromName As String = ""
         Public Property ToEmail As String = ""
         Public Property ToName As String = ""
+        ''' <summary>1.17.0: jagatud konto all kirjutanud töötaja ("konto · nimi" teine pool); tühi, kui kontol töötajaid pole.</summary>
+        Public Property FromOperator As String = ""
+        ''' <summary>1.17.0: saaja konto töötaja, kellele otsesõnum on adresseeritud; tühi = kogu kontole.</summary>
+        Public Property ToOperator As String = ""
         Public Property Title As String = ""
         Public Property Text As String = ""
         Public Property Topic As String = ""
@@ -185,6 +189,8 @@ Namespace Chat
                     Dim label = If(files.Count = 1, files(0).Name, files.Count.ToString() & " faili")
                     body = If(body = "", "📎 " & label, "📎 " & body)
                 End If
+                ' 1.17.0: jagatud konto vestluses on näha, kes kirjutas ja kellele ("Nimi: …", "Sina → Nimi: …").
+                If Kind = ChatKind.Direct AndAlso (m.FromOperator <> "" OrElse m.ToOperator <> "") Then Return ChatBoard.OperatorLine(m) & ": " & body
                 If m.Mine Then Return "Sina: " & body
                 If Kind <> ChatKind.Direct Then Return ChatBoard.FirstName(m.FromName) & ": " & body
                 Return body
@@ -538,7 +544,8 @@ Namespace Chat
                     separated = True
                 End If
                 Dim continues = Not separated AndAlso previous IsNot Nothing AndAlso Fold(previous.FromEmail) = Fold(item.FromEmail) AndAlso
-                    previous.FromName = item.FromName AndAlso previous.ThreadId = item.ThreadId AndAlso (item.Sent - previous.Sent).TotalMinutes < 5
+                    previous.FromName = item.FromName AndAlso previous.ToOperator = item.ToOperator AndAlso
+                    previous.ThreadId = item.ThreadId AndAlso (item.Sent - previous.Sent).TotalMinutes < 5
                 If continues AndAlso lastMessageRow IsNot Nothing Then lastMessageRow.LastOfRun = False
                 lastMessageRow = New ChatRow With {.Kind = ChatRowKind.Message, .Item = item, .FirstOfRun = Not continues, .LastOfRun = True}
                 rows.Add(lastMessageRow)
@@ -650,6 +657,16 @@ Namespace Chat
         End Function
 
         ''' <summary>Nimi ilma operaatorita ("painutaja · Eger" → "painutaja").</summary>
+        ''' <summary>
+        ''' Jagatud konto otsevestluse nimerida: "Nimi" (kirjutas konto töötaja), "Sina → Nimi" (adresseeritud töötajale),
+        ''' "→ Nimi" (teine pool kirjutas sellele töötajale). Tühi, kui sõnumil töötajaid pole.
+        ''' </summary>
+        Public Shared Function OperatorLine(item As ChatItem, Optional selfWord As String = "Sina") As String
+            If item Is Nothing OrElse (item.FromOperator = "" AndAlso item.ToOperator = "") Then Return ""
+            Dim who = If(item.FromOperator <> "", item.FromOperator, If(item.Mine, selfWord, ""))
+            Return (who & If(item.ToOperator = "", "", " → " & item.ToOperator)).Trim()
+        End Function
+
         Public Shared Function BaseName(name As String) As String
             Dim value = If(name, "")
             Dim separator = value.IndexOf(" · ", StringComparison.Ordinal)

@@ -69,7 +69,7 @@ Friend Class Bend3DCanvas
     End Sub
 
     ' Sildid detaili peale: ankur = elemendi nelinurkade keskpunkt, kast lükatakse detaili keskelt eemale ja ühendatakse joonega.
-    Private Sub PaintLabels(g As Graphics, quads As List(Of ViewQuad), fit As Double, midX As Double, midY As Double)
+    Private Sub PaintLabels(g As Graphics, quads As List(Of ViewQuad), fit As Double, midX As Double, midY As Double, area As Rectangle)
         labelBoxes.Clear()
         If flangeLabels.Length = 0 AndAlso bendLabels.Length = 0 Then Return
         Using lockPen As New Pen(Color.DarkOrange, 2.5F), boxBrush As New SolidBrush(Color.FromArgb(245, 255, 255, 255)), flangePen As New Pen(Color.FromArgb(40, 60, 90), 1.0F), bendPen As New Pen(Color.FromArgb(0, 90, 200), 1.5F), textBrush As New SolidBrush(Color.Black)
@@ -100,7 +100,7 @@ Friend Class Bend3DCanvas
                     Dim textSize = g.MeasureString(caption, Font)
                     Dim boxX = anchorX + awayX / away * reach - textSize.Width / 2, boxY = anchorY + awayY / away * reach - textSize.Height / 2
                     boxX = Math.Max(2, Math.Min(ClientSize.Width - textSize.Width - 6, boxX))
-                    boxY = Math.Max(2, Math.Min(ClientSize.Height - textSize.Height - 6, boxY))
+                    boxY = Math.Max(area.Top + 2, Math.Min(area.Bottom - textSize.Height - 2, boxY))
                     Dim linePen = If(pass = 0, flangePen, bendPen)
                     g.DrawLine(linePen, anchorX, anchorY, boxX + textSize.Width / 2, boxY + textSize.Height / 2)
                     g.FillRectangle(boxBrush, boxX - 3, boxY - 1, textSize.Width + 6, textSize.Height + 2)
@@ -250,13 +250,45 @@ Friend Class Bend3DCanvas
         Invalidate()
     End Sub
 
-    Private Function ViewFit() As Double
-        Return Math.Min(ClientSize.Width, ClientSize.Height) / (2 * Math.Max(viewRadius, 1)) * 0.9 * viewZoom
+    ' 1.17.0 (kasutaja 23.12.2026: "see detail jne oleks ilusti peal mitte ei jääks teksti peale"): tekstiread üleval
+    ' (valitud paine, lisatekst) ja all (mõõtmine, lõige, juhis) on omal ribal; detail mahutatakse nende vahele.
+    Private Const HintFlags As TextFormatFlags = TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix
+
+    Private Function HintText() As String
+        Dim hint = "Lohista = pööra · ratas = suum · topeltklõps = algvaade"
+        If flangeLabels.Length > 0 OrElse bendLabels.Length > 0 Then hint &= " · klõps detailil = mõõt · klõps mõõdul = muuda / lukusta"
+        Return hint
     End Function
 
-    Private Function ToScreen(point As Vec3, fit As Double) As PointF
+    Private Function InfoLines() As List(Of String)
+        Return {measureText, If(sectionCut Is Nothing, Nothing, sectionCut.Describe())}.Where(Function(info) Not String.IsNullOrEmpty(info)).ToList()
+    End Function
+
+    Private Function HasPickedBend() As Boolean
+        Return pickedBend >= 0 AndAlso meshQuads IsNot Nothing AndAlso meshQuads.Any(Function(quad) quad.BendIndex = pickedBend)
+    End Function
+
+    ' Detaili ala ja juhise kõrgus (0 = väga madal vaade: juhis jääb ära, et detail oleks näha). Kitsas vaates murtakse juhis
+    ' mitmele reale, mitte ei lõigata servast ära.
+    Private Function ViewLayout() As (Model As Rectangle, HintHeight As Integer)
+        Dim top = 4
+        If HasPickedBend() Then top = 8 + Font.Height + 4
+        If Not String.IsNullOrEmpty(overlayText) Then top = 8 + Font.Height + 6 + CInt(Math.Ceiling(Font.Height * 1.2)) + 4
+        If toolPanel.Parent Is Me AndAlso toolPanel.Visible Then top = Math.Max(top, toolPanel.Bottom + 4)
+        Dim info = InfoLines().Count * (Font.Height + 4)
+        Dim hintHeight = TextRenderer.MeasureText(HintText(), Font, New Size(Math.Max(1, ClientSize.Width - 16), Integer.MaxValue), HintFlags).Height
+        If ClientSize.Height - top - info - hintHeight - 8 < 90 * DeviceDpi \ 96 Then hintHeight = 0
+        Dim bottom = info + If(hintHeight > 0, hintHeight + 8, 4)
+        Return (New Rectangle(0, top, Math.Max(1, ClientSize.Width), Math.Max(1, ClientSize.Height - top - bottom)), hintHeight)
+    End Function
+
+    Private Function ViewFit(area As Rectangle) As Double
+        Return Math.Min(area.Width, area.Height) / (2 * Math.Max(viewRadius, 1)) * 0.92 * viewZoom
+    End Function
+
+    Private Function ToScreen(point As Vec3, fit As Double, area As Rectangle) As PointF
         Dim p = MeshMeasure.ToView(point, viewCentre, viewYaw, viewPitch)
-        Return New PointF(CSng(ClientSize.Width / 2.0 + p.X * fit), CSng(ClientSize.Height / 2.0 - p.Y * fit))
+        Return New PointF(CSng(area.Left + area.Width / 2.0 + p.X * fit), CSng(area.Top + area.Height / 2.0 - p.Y * fit))
     End Function
 
     ' Akna suitsutest: lõige keskelt annab lõikejoone ja väiksema võrgu; klõps vaate keskel annab punkti; lõpuks algolek.
@@ -284,7 +316,7 @@ Friend Class Bend3DCanvas
 
     ' Mõõtmise klõps vaate ühikutes (keskpunkti suhtes); True, kui tabati detaili.
     Private Function MeasureClick(viewX As Double, viewY As Double) As Boolean
-        Dim fit = ViewFit()
+        Dim fit = ViewFit(ViewLayout().Model)
         If shownQuads Is Nothing OrElse fit <= 0 Then Return False
         Dim hit = MeshMeasure.Pick(shownQuads, viewCentre, viewYaw, viewPitch, viewX, viewY, 9 / fit)
         If hit Is Nothing Then
@@ -337,16 +369,18 @@ Friend Class Bend3DCanvas
             Return
         End If
         If shownQuads Is Nothing Then RebuildShown()
-        Dim fit = ViewFit()
-        Dim midX = ClientSize.Width / 2.0, midY = ClientSize.Height / 2.0
+        Dim layout = ViewLayout()
+        Dim area = layout.Model
+        Dim fit = ViewFit(area)
+        Dim midX = area.Left + area.Width / 2.0, midY = area.Top + area.Height / 2.0
         ' 1.13.66: detail sügavuspuhvriga pildiks (MeshRaster); lohistamise ajal ilma silumiseta, et pööramine ei hakiks.
         Dim fast = dragActive AndAlso dragMoved
         If ClientSize.Width > 0 AndAlso ClientSize.Height > 0 Then
-            Dim pixels = MeshRaster.Render(shownQuads, viewCentre, viewYaw, viewPitch, fit, ClientSize.Width, ClientSize.Height, pickedBend,
-                                           If(fast OrElse ClientSize.Width * ClientSize.Height > 2500000, 1, 2), BackColor.ToArgb())
-            If frame Is Nothing OrElse frame.Width <> ClientSize.Width OrElse frame.Height <> ClientSize.Height Then
+            Dim pixels = MeshRaster.Render(shownQuads, viewCentre, viewYaw, viewPitch, fit, area.Width, area.Height, pickedBend,
+                                           If(fast OrElse area.Width * area.Height > 2500000, 1, 2), BackColor.ToArgb())
+            If frame Is Nothing OrElse frame.Width <> area.Width OrElse frame.Height <> area.Height Then
                 frame?.Dispose()
-                frame = New Bitmap(ClientSize.Width, ClientSize.Height, Imaging.PixelFormat.Format32bppArgb)
+                frame = New Bitmap(area.Width, area.Height, Imaging.PixelFormat.Format32bppArgb)
             End If
             Dim data = frame.LockBits(New Rectangle(0, 0, frame.Width, frame.Height), Imaging.ImageLockMode.WriteOnly, Imaging.PixelFormat.Format32bppArgb)
             Try
@@ -354,8 +388,10 @@ Friend Class Bend3DCanvas
             Finally
                 frame.UnlockBits(data)
             End Try
-            g.DrawImageUnscaled(frame, 0, 0)
+            g.DrawImageUnscaled(frame, area.Left, area.Top)
         End If
+        ' Lõike- ja mõõtejooned ei tohi suumimisel tekstiribadele ulatuda.
+        g.SetClip(area)
         ' Sildid vajavad ekraanile projitseeritud nelinurki ainult siis, kui mõni silt on nähtav.
         Dim needLabels = (flangeLabels.Length > 0 OrElse bendLabels.Length > 0) AndAlso
             (allLabels OrElse shownFlanges.Count > 0 OrElse shownBends.Count > 0 OrElse lockedFlanges.Count > 0 OrElse lockedBends.Count > 0)
@@ -363,31 +399,31 @@ Friend Class Bend3DCanvas
         If sectionCut IsNot Nothing Then
             Using cutPen As New Pen(Color.Crimson, 2.0F)
                 For Each segment In sectionCut.Segments
-                    g.DrawLine(cutPen, ToScreen(segment.A, fit), ToScreen(segment.B, fit))
+                    g.DrawLine(cutPen, ToScreen(segment.A, fit, area), ToScreen(segment.B, fit, area))
                 Next
             End Using
         End If
         If measureA IsNot Nothing Then
             Using markPen As New Pen(Color.Crimson, 2.0F)
-                Dim first = ToScreen(measureA.Point, fit)
+                Dim first = ToScreen(measureA.Point, fit, area)
                 g.DrawRectangle(markPen, first.X - 4, first.Y - 4, 8, 8)
                 If measureB IsNot Nothing Then
-                    Dim second = ToScreen(measureB.Point, fit)
+                    Dim second = ToScreen(measureB.Point, fit, area)
                     g.DrawRectangle(markPen, second.X - 4, second.Y - 4, 8, 8)
                     g.DrawLine(markPen, first, second)
                 End If
             End Using
         End If
-        PaintLabels(g, projected, fit, midX, midY)
-        Dim infoTop = ClientSize.Height - Font.Height - 8
-        For Each info In {measureText, If(sectionCut Is Nothing, Nothing, sectionCut.Describe())}
-            If String.IsNullOrEmpty(info) Then Continue For
+        g.ResetClip()
+        PaintLabels(g, projected, fit, midX, midY, area)
+        Dim infoTop = ClientSize.Height - If(layout.HintHeight > 0, layout.HintHeight + 8, 4)
+        For Each info In InfoLines()
             infoTop -= Font.Height + 4
             Dim box = TextRenderer.MeasureText(g, info, Font)
             g.FillRectangle(Brushes.White, 6, infoTop - 1, box.Width + 4, box.Height + 2)
             TextRenderer.DrawText(g, info, Font, New Point(8, infoTop), Color.Crimson)
         Next
-        If meshQuads.Any(Function(quad) pickedBend >= 0 AndAlso quad.BendIndex = pickedBend) Then
+        If HasPickedBend() Then
             TextRenderer.DrawText(g, "Valitud paine P" & (pickedBend + 1).ToString(), Font, New Point(12, 8), Color.SaddleBrown)
         End If
         If Not String.IsNullOrEmpty(overlayText) Then
@@ -395,9 +431,10 @@ Friend Class Bend3DCanvas
                 TextRenderer.DrawText(g, overlayText, overlayFont, New Point(12, 8 + Font.Height + 6), Color.FromArgb(0, 96, 112))
             End Using
         End If
-        Dim hint = "Lohista = pööra · ratas = suum · topeltklõps = algvaade"
-        If flangeLabels.Length > 0 OrElse bendLabels.Length > 0 Then hint &= " · klõps detailil = mõõt · klõps mõõdul = muuda / lukusta"
-        TextRenderer.DrawText(g, hint, Font, New Point(8, ClientSize.Height - Font.Height - 8), Color.Gray)
+        If layout.HintHeight > 0 Then
+            TextRenderer.DrawText(g, HintText(), Font, New Rectangle(8, ClientSize.Height - layout.HintHeight - 4, Math.Max(1, ClientSize.Width - 16), layout.HintHeight),
+                                  Color.Gray, HintFlags)
+        End If
     End Sub
 
     Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
@@ -433,9 +470,11 @@ Friend Class Bend3DCanvas
             dragMoved = False
             Invalidate()
         End If
+        Dim area = ViewLayout().Model
+        Dim centreX = area.Left + area.Width / 2.0, centreY = area.Top + area.Height / 2.0
         If wasClick AndAlso measureBox.Checked AndAlso shownQuads IsNot Nothing Then
-            Dim scale = ViewFit()
-            If scale > 0 Then MeasureClick((e.X - ClientSize.Width / 2.0) / scale, (ClientSize.Height / 2.0 - e.Y) / scale)
+            Dim scale = ViewFit(area)
+            If scale > 0 Then MeasureClick((e.X - centreX) / scale, (centreY - e.Y) / scale)
             Return
         End If
         If wasClick Then
@@ -449,10 +488,10 @@ Friend Class Bend3DCanvas
         End If
         If wasClick AndAlso meshQuads IsNot Nothing AndAlso meshQuads.Count > 0 Then
             ' Sama teisendus mis OnPaint-is.
-            Dim fit = ViewFit()
+            Dim fit = ViewFit(area)
             If fit > 0 AndAlso shownQuads IsNot Nothing Then
                 Dim onBend As Boolean
-                Dim picked = BendGeometry.PickElement(BendGeometry.ProjectAround(shownQuads, viewCentre, viewYaw, viewPitch),(e.X - ClientSize.Width / 2.0) / fit, (ClientSize.Height / 2.0 - e.Y) / fit, onBend)
+                Dim picked = BendGeometry.PickElement(BendGeometry.ProjectAround(shownQuads, viewCentre, viewYaw, viewPitch), (e.X - centreX) / fit, (centreY - e.Y) / fit, onBend)
                 If picked >= 0 Then
                     ' Klõps lülitab selle elemendi mõõdusildi ja valib sama rea tabelis.
                     Dim shown = If(onBend, shownBends, shownFlanges)

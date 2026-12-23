@@ -479,9 +479,25 @@ else
 
                                     <section class="account-box">
                                         <h3>Operaatorid</h3>
-                                        <label class="field"><span>Nimed komaga, nt Eger, Ingmar</span>
-                                            <input value="@string.Join(", ", user.operators ?? new())" disabled="@busy" @onchange='e => SaveOperators(user, e.Value?.ToString() ?? "")' /></label>
-                                        <p class="muted small-note">Selle konto all töötajad. Sõnumi saatmisel valitakse oma nimi ja sõnumil näidatakse „@user.Shown · nimi“.</p>
+                                        @* 1.17.0 (kasutaja 23.12.2026: "ma ei saa siia lisada operaatori nimesid"): iga nimi eraldi, selge Lisa-nupp ja teade. *@
+                                        <p class="muted small-note">Selle konto all töötajad (nt kaks inimest sama arvuti taga). Sõnumit saates valib igaüks oma nime; vestluses on näha „@user.Shown · nimi“ ja sõnumi saab saata ka ühele neist.</p>
+                                        <div class="operator-chips">
+                                            @foreach (var name in user.operators ?? new())
+                                            {
+                                                var person = name;
+                                                <span class="operator-chip" translate="no">@person<button type="button" title="Eemalda @person" aria-label="Eemalda @person" disabled="@busy" @onclick="() => RemoveOperator(user, person)">✕</button></span>
+                                            }
+                                            @if ((user.operators?.Count ?? 0) == 0)
+                                            {
+                                                <span class="muted small-note">Nimesid pole veel lisatud.</span>
+                                            }
+                                        </div>
+                                        @* Vorm: Enter ja nupp teevad sama; väli loetakse muutuse (change) järel, et kiire trükk tähti ei kaotaks. *@
+                                        <form class="operator-add" @onsubmit="() => AddOperator(user)" @onsubmit:preventDefault>
+                                            <input placeholder="Töötaja nimi" aria-label="Uue töötaja nimi" maxlength="60" value="@OperatorDraft(user)" disabled="@busy"
+                                                   @onchange='e => operatorDrafts[user.email] = e.Value?.ToString() ?? ""' />
+                                            <button type="submit" class="button primary" disabled="@busy">Lisa</button>
+                                        </form>
                                     </section>
 
                                     <section class="account-box">
@@ -720,12 +736,51 @@ else
         await inviteNameInput.FocusAsync();
     }
 
-    private Task SaveOperators(Auth.UserInfo user, string text)
+    private readonly Dictionary<string, string> operatorDrafts = new();
+    private string OperatorDraft(Auth.UserInfo user) => operatorDrafts.TryGetValue(user.email ?? "", out var text) ? text : "";
+
+    /// <summary>"Lisa": üks või mitu nime (komaga). NAS ei luba nimes märke &lt; &gt; " · ega üle 60 märgi – öeldakse kohe, mitte ei jäeta vaikselt lisamata.</summary>
+    private async Task AddOperator(Auth.UserInfo user)
     {
-        var names = text.Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(n => n.Trim()).Where(n => n.Length > 0).ToArray();
-        return Act(() => Auth.SetOperatorsAsync(user.email, names),
-            user.Shown + ": operaatorid " + (names.Length == 0 ? "eemaldatud." : string.Join(", ", names) + "."), user.email);
+        if (busy) return;
+        var added = OperatorDraft(user).Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(n => string.Join(" ", n.Split(' ', StringSplitOptions.RemoveEmptyEntries))).Where(n => n.Length > 0).ToList();
+        if (added.Count == 0)
+        {
+            messageOk = false;
+            message = "Kirjuta enne töötaja nimi.";
+            return;
+        }
+        var bad = added.FirstOrDefault(n => n.Length > 60 || n.IndexOfAny(new[] { '<', '>', '"', '·' }) >= 0);
+        if (bad != null)
+        {
+            messageOk = false;
+            message = "Nimi „" + bad + "“ ei sobi: kuni 60 märki, ilma märkideta < > \" ·.";
+            return;
+        }
+        var names = (user.operators ?? new()).ToList();
+        var fresh = added.Where(n => !names.Contains(n, StringComparer.CurrentCultureIgnoreCase)).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (fresh.Count == 0)
+        {
+            messageOk = false;
+            message = "See nimi on juba lisatud.";
+            return;
+        }
+        names.AddRange(fresh);
+        if (names.Count > 50)
+        {
+            messageOk = false;
+            message = "Ühel kontol saab olla kuni 50 töötajat.";
+            return;
+        }
+        operatorDrafts.Remove(user.email ?? "");
+        await SaveOperators(user, names, "lisatud " + string.Join(", ", fresh));
     }
+
+    private Task RemoveOperator(Auth.UserInfo user, string name) =>
+        SaveOperators(user, (user.operators ?? new()).Where(n => n != name).ToList(), "eemaldatud " + name);
+
+    private Task SaveOperators(Auth.UserInfo user, List<string> names, string what) =>
+        Act(() => Auth.SetOperatorsAsync(user.email, names.ToArray()), user.Shown + ": " + what + ". Töötajaid nüüd " + names.Count + ".", user.email);
 
     private Task MoveToTeam(Auth.UserInfo user, string key) => Act(async () =>
     {

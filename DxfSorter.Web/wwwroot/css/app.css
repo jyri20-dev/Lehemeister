@@ -628,3 +628,18 @@ tr.just-saved > td { animation: saved-flash 1.8s ease-out; }
 .group-box:not(.wide-box) .license-seats small, .group-box:not(.wide-box) .account-features, .group-box:not(.wide-box) .badge.team, .group-box:not(.wide-box) .badge.admin { display: none; }
 .group-box:not(.wide-box) .license-account-name small, .group-box:not(.wide-box) .license-account-name strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-box:not(.wide-box) .account-badges { grid-column: 2 / -1; grid-row: 2; }
+
+/* 1.17.0: painete järjekord (Painutus). */
+.order-list { list-style: decimal; margin: 6px 0 8px 0; padding-left: 26px; display: grid; gap: 4px; }
+.order-list li { padding-left: 2px; }
+.order-list li > * { vertical-align: middle; }
+.order-list .order-name { display: inline-block; min-width: 150px; font-variant-numeric: tabular-nums; }
+.order-list .button { padding: 2px 9px; min-width: 0; margin-left: 4px; line-height: 1.3; }
+
+/* 1.17.0: konto töötajate nimed (Kasutajad). */
+.operator-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; align-items: center; }
+.operator-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 11px; border-radius: 999px; background: var(--accent-soft, rgba(47,128,194,.12)); border: 1px solid var(--line); font-size: 13.5px; }
+.operator-chip button { border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 50%; width: 22px; height: 22px; line-height: 1; font-size: 12px; }
+.operator-chip button:hover:not(:disabled) { background: var(--line); color: var(--text); }
+.operator-add { display: flex; gap: 8px; align-items: center; }
+.operator-add input { flex: 1; min-width: 0; }

@@ -10,18 +10,20 @@ Partial Public Class MainForm
 
     ''' <summary>Käivitamisel enne uuenduste kontrolli. False = NAS nõuab sisselogimist ja kasutaja sulges akna.</summary>
     Friend Async Function StartAccountAsync() As Task(Of Boolean)
-        AddHandler accountButton.Click, Sub() ShowAccountMenu()
-        viewHost.Enabled = False
-        Dim ok = Await NasAccount.StartAsync(Me)
-        If Not ok Then
-            Close()
-            Return False
+        ' Taustal käivitunud programm võib juba sisse logida: oota see ära ja ära logi teist korda.
+        If signInAttempt IsNot Nothing Then Await signInAttempt
+        If Not accountStarted Then
+            viewHost.Enabled = False
+            Dim ok = Await NasAccount.StartAsync(Me)
+            If Not ok Then
+                Close()
+                Return False
+            End If
+            Await CompleteSignInAsync()
+        ElseIf requestsSkipped Then
+            requestsSkipped = False
+            AskPendingRequests()
         End If
-        viewHost.Enabled = True
-        ApplyAccess()
-        Dim pending = NasErrorLog.FlushAsync()
-        AskPendingRequests()
-        Await StartNasServicesAsync()
         Return True
     End Function
 
@@ -141,14 +143,12 @@ Partial Public Class MainForm
         If Not licenseLocked Then PublishLicenseNotice(If(NasAccount.Required AndAlso NasAccount.IsLocalVerificationDue(), NasAccount.StatusText, ""))
         Dim sort = NasAccount.Visible("sort"), laser = NasAccount.Visible("laser"), clean = NasAccount.Visible("clean"), bend = NasAccount.Visible("bend")
         Dim measure = NasAccount.Visible("measure")
-        Dim service = NasAccount.Visible("service")
-        If Not (sort OrElse laser OrElse clean OrElse measure OrElse bend OrElse service) Then sort = True
+        If Not (sort OrElse laser OrElse clean OrElse measure OrElse bend) Then sort = True
         If extractorTaskButton IsNot Nothing Then extractorTaskButton.Visible = sort
         cleanerButton.Visible = laser OrElse clean
         cleanerButton.Text = If(laser AndAlso Not clean, "Laserile", "Jooniste puhastaja")
         ' 1.13.97 (kasutaja 22.12.2026): Mõõdumeistril on kasutajate all oma linnuke.
         measureButton.Visible = measure
-        maintenanceButton.Visible = service
         bendButton.Visible = bend
         ' 1.13.33 (kasutaja 21.12.2026): kalkulaatori nähtavus kasutaja kaupa nagu teistel ülesannetel (võti calc).
         Dim calc = NasAccount.Visible("calc")
@@ -173,18 +173,15 @@ Partial Public Class MainForm
         Dim showingCleaner = cleanerView IsNot Nothing AndAlso cleanerView.Visible
         Dim showingBend = bendView IsNot Nothing AndAlso bendView.Visible
         Dim showingMeasure = measureView IsNot Nothing AndAlso measureView.Visible
-        Dim showingService = maintenanceView IsNot Nothing AndAlso maintenanceView.Visible
-        If (showingService AndAlso Not service) OrElse (showingMeasure AndAlso Not measure) OrElse (showingExtractor AndAlso Not sort) OrElse (showingCleaner AndAlso Not (laser OrElse clean)) OrElse (showingBend AndAlso Not bend) OrElse (calculatorShown AndAlso Not calc) Then
+        If (showingMeasure AndAlso Not measure) OrElse (showingExtractor AndAlso Not sort) OrElse (showingCleaner AndAlso Not (laser OrElse clean)) OrElse (showingBend AndAlso Not bend) OrElse (calculatorShown AndAlso Not calc) Then
             If sort Then
                 ShowExtractorView()
             ElseIf bend Then
                 ShowBendView()
             ElseIf laser OrElse clean Then
                 ShowCleanerView()
-            ElseIf measure Then
-                ShowMeasureView()
             Else
-                ShowMaintenanceView()
+                ShowMeasureView()
             End If
         End If
         If cleanerView IsNot Nothing Then
@@ -220,6 +217,7 @@ Partial Public Class MainForm
             If ChatAllowed Then
                 AddHandler accountMenu.Items.Add("Postkast" & If(shareUnread > 0, " · uusi: " & shareUnread.ToString(), "") & "…").Click, Sub() ShowShareWindow(False)
                 accountMenu.Items.Add(ShareCheckMenu())
+                accountMenu.Items.Add(AutostartMenuItem())
             End If
             If NasAccount.IsAdmin AndAlso NasAccount.Online Then
                 AddHandler accountMenu.Items.Add("Parandusettepanekud…").Click, Sub() ShowShareWindow(True)

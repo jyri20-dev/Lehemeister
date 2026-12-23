@@ -19,6 +19,8 @@ Namespace StepImport
         Public ReadOnly Property Notes As New List(Of String)
         ''' <summary>Pink Painutuse nimega (Xpert 150 / Xpert 320) või tühi.</summary>
         Public Property PressMachine As String = ""
+        ''' <summary>Painete järjekord programmis (paine koht profiilis); tühi, kui see on loomulik 1, 2, … või seda ei saanud lugeda.</summary>
+        Public Property Order As Integer() = Array.Empty(Of Integer)()
     End Class
 
     ''' <summary>
@@ -73,7 +75,19 @@ Namespace StepImport
             result.Angles = macros.Take(macros.Count - 1).Select(Function(m) Number(m, "DefAngle2")).ToArray()
             If result.Sides.Any(Function(s) Not (s > 0)) OrElse result.Angles.Any(Function(a) Not Double.IsFinite(a) OrElse Math.Abs(a) < 0.001) Then Throw New InvalidDataException("Pingi programmi mõõdud või nurgad on puudu.")
             result.Length = Number(sections(0), "BendLength")
+            result.Order = ProfileOrder(part, macros, result.Angles.Length)
         End Sub
+
+        Private Function ProfileOrder(part As XElement, macros As List(Of XElement), count As Integer) As Integer()
+            Dim ids = macros.Select(Function(m) If(m.Attribute("_ID")?.Value, "")).ToList()
+            Dim sequence = If(part.Element("Processes")?.Elements("BendProcess"), Enumerable.Empty(Of XElement)()).
+                Select(Function(p) (Bend:=ids.IndexOf(If(p.Elements().FirstOrDefault(Function(e) e.Attribute("refname")?.Value = "CreatorMacro")?.Attribute("_ID")?.Value, "-")),
+                                    Position:=Number(p, "BendSeqOrder"))).
+                Where(Function(x) x.Bend >= 0 AndAlso x.Bend < count AndAlso Double.IsFinite(x.Position)).ToList()
+            If sequence.Count <> count OrElse sequence.Select(Function(x) x.Bend).Distinct().Count() <> count Then Return Array.Empty(Of Integer)()
+            Dim order = sequence.OrderBy(Function(x) x.Position).Select(Function(x) x.Bend).ToArray()
+            Return If(order.SequenceEqual(Enumerable.Range(0, count)), Array.Empty(Of Integer)(), order)
+        End Function
 
         Private Sub FromSurfaces(result As BpxProfile, part As XElement, surfaces As List(Of XElement))
             Dim lines = If(part.Element("Lines")?.Elements("BendLine"), Enumerable.Empty(Of XElement)()).

@@ -131,6 +131,7 @@ Public NotInheritable Class DxfNormalization
         Next
         If result.Entities = 0 Then Throw New InvalidDataException("DXF-is puudub toetatud mudeliruumi geomeetria.")
         If Not target.Save(output) Then Throw New IOException("Ettevalmistatud DXF-i kirjutamine ebaõnnestus: " & output)
+        File.WriteAllBytes(output, Drawing.NormalizeTableOwners(File.ReadAllBytes(output)))
         result.Warnings.Add(String.Format(CultureInfo.InvariantCulture, "Plokid avati; {0} kõverat/polüjoont jagati lõikudeks või lähendati tolerantsiga {1} jooniseühikut. {2} täite-, pildi- või abipunktiobjekti jäeti välja. Infotekstid säilivad.", result.Approximated, tolerance, result.Dropped))
         If result.Skipped.Count > 0 Then result.Warnings.Add(result.Skipped.Values.Sum().ToString(CultureInfo.InvariantCulture) & " mõõtu või viidet jäeti välja, neid ei lõigata (" & String.Join(", ", result.Skipped.Select(Function(s) s.Key & " " & s.Value.ToString(CultureInfo.InvariantCulture))) & ").")
         Return result

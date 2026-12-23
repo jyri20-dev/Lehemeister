@@ -17,7 +17,7 @@ Imports System.Windows.Forms
 Friend Module NasAccount
     Public Const DefaultAddress As String = "http://192.168.1.31/lehemeister/"
     Private Const CookieName As String = "lehemeister_session"
-    Public ReadOnly Features As (Key As String, Name As String)() = {("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"), ("calc", "Kalkulaator"), ("service", "Hooldus"), ("chat", "Vestlused")}
+    Public ReadOnly Features As (Key As String, Name As String)() = {("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"), ("order", "Painete järjekord"), ("calc", "Kalkulaator"), ("chat", "Vestlused")}
 
     Private ReadOnly cookies As New CookieContainer()
     Private client As HttpClient
@@ -247,8 +247,6 @@ Friend Module NasAccount
         Hidden = New HashSet(Of String)(Strings(state("hidden")), StringComparer.Ordinal)
         ' Vana NAS-i pakett ei tunne Mõõdumeistri õigust: siis kehtib talle puhastaja oma nagu enne 1.13.97.
         If Not Strings(state("features")).Contains("measure") AndAlso Hidden.Contains("clean") Then Hidden.Add("measure")
-        ' Vana NAS-i pakett ei tunne Hoolduse õigust: siis näeb Hooldust see, kes näeb Painutust.
-        If Not Strings(state("features")).Contains("service") AndAlso Hidden.Contains("bend") Then Hidden.Add("service")
         Operators = Strings(user?("operators")).ToList()
         Dim pendingNode = state("pending")
         Pending = If(pendingNode IsNot Nothing AndAlso pendingNode.GetValueKind() = JsonValueKind.Number, pendingNode.GetValue(Of Integer)(), 0)
@@ -303,7 +301,12 @@ Friend Module NasAccount
     ''' Käivitamisel: NAS-i olek, salvestatud seanss või nimi, vajadusel sisselogimise aken. False = kasutaja sulges akna
     ''' (NAS nõuab sisselogimist), programm suletakse.
     ''' </summary>
-    Public Async Function StartAsync(owner As IWin32Window) As Task(Of Boolean)
+    ''' <summary>Vaikne käivitus ei saanud sisse, sest parool või nimi tuleb aknas sisestada.</summary>
+    Public Property LoginNeeded As Boolean
+
+    ''' <param name="quiet">Taustal käivitus: ühtegi akent ega teadet ei näidata.</param>
+    Public Async Function StartAsync(owner As IWin32Window, Optional quiet As Boolean = False) As Task(Of Boolean)
+        LoginNeeded = False
         Dim saved = LoadState()
         Try
             Dim ping = Await SendAsync("ping")
@@ -349,6 +352,10 @@ Friend Module NasAccount
                     Diagnostics.EventInfo("NAS-i kasutaja", "Salvestatud kasutajaga ei saanud sisse: " & ex.Message)
                 End Try
             End If
+            If quiet Then
+                LoginNeeded = True
+                Return False
+            End If
             Return ShowLogin(owner, saved.Login, saved.Person)
         Catch ex As Exception When TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
             ' NAS ei vasta: viimati teada olnud kasutaja ja õigused, kuni litsents (30 päeva viimasest kinnitusest) kehtib.
@@ -356,7 +363,7 @@ Friend Module NasAccount
             Required = True
             If Not HasOfflineLicense(saved) Then
                 Diagnostics.EventInfo("NAS-i kasutaja", "Litsents aegunud, NAS ei vasta: " & ex.Message)
-                UiMessage.Show(owner, "Lehemeistri litsents vajab kontrolli: programm ei ole " & LicenseDays.ToString() & " päeva jooksul ettevõtte NAS-iga ühendust saanud." &
+                If Not quiet Then UiMessage.Show(owner, "Lehemeistri litsents vajab kontrolli: programm ei ole " & LicenseDays.ToString() & " päeva jooksul ettevõtte NAS-iga ühendust saanud." &
                                 Environment.NewLine & Environment.NewLine & "Ühenda arvuti ettevõtte võrku ja käivita programm uuesti, siis logi sisse oma e-posti ja nimega." &
                                 Environment.NewLine & "(NAS: " & Address & ")", "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 Return False
@@ -370,7 +377,7 @@ Friend Module NasAccount
             Diagnostics.EventInfo("NAS-i kasutaja", "NAS ei vastanud: " & ex.Message)
             Return True
         Catch ex As NasException
-            UiMessage.Show(owner, ex.Message, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            If Not quiet Then UiMessage.Show(owner, ex.Message, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return False
         End Try
     End Function

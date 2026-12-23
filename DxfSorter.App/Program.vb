@@ -55,6 +55,8 @@ Module Program
         End If
         Dim restarted = args.Length > 0 AndAlso args(0) = WorkspaceUpdate.RestartSwitch
         If restarted Then WorkspaceUpdate.CleanAfterRestart(args)
+        ' 1.17.0: Windowsiga koos käivitatud Lehemeister jääb vaikselt teavitusalale.
+        Dim background = args.Length > 0 AndAlso args(0) = MainForm.BackgroundArgument
         Dim cleanerSmoke = args.Length > 0 AndAlso args(0) = "--clean-smoke-test"
         Dim reportOnly = args.Length > 0 AndAlso args(0) = "--diagnostics-report"
         Dim calculatorSmoke = args.Length > 0 AndAlso args(0) = "--calculator-smoke-test"
@@ -215,13 +217,14 @@ Module Program
             End If
             ' 1.13.75: üks Lehemeister korraga – uus käivitus toob töötava (ka teavitusalasse peidetud) akna ette ja lõpetab.
             If Not smoke AndAlso Not SingleInstance.Claim(restarted) Then
-                SingleInstance.WakeRunning()
+                If Not background Then SingleInstance.WakeRunning()
                 Return
             End If
             Dim window As New MainForm() With {.SmokeMode = smoke}
             If Not smoke Then SingleInstance.Listen(window, AddressOf window.RestoreFromOtherLaunch)
-            ' Uuendused: kontroll käivitamisel (mitte kohe pärast uuendamist) ja edaspidi iga 30 minuti järel.
-            ' Avamisel uuendatakse kohe ise (kui töö pole pooleli), edaspidi küsitakse.
+            If background Then window.PrepareBackgroundStart()
+            ' Uuendused: kontroll käivitamisel (mitte kohe pärast uuendamist) ja edaspidi iga 10 minuti järel.
+            ' 1.17.0 (kasutaja 23.12.2026): programm ainult näitab uuendusriba; paigaldab alles siis, kui kasutaja vajutab nuppu.
             ' NAS-i kasutaja enne uuendusi (kasutaja 15.12.2026): sisselogimine ja lubatud tööülesanded.
             If Not smoke Then AddHandler window.Shown, Async Sub(sender, e)
                                                           If Not Await window.StartAccountAsync() Then Return
@@ -278,8 +281,6 @@ Public Class MainForm
     Private ReadOnly bendButton As New Button With {.Text = "Painutus", .AutoSize = True, .Tag = "workspace-tab"}
     ' Kalkulaator (programm Calculaator) päises eraldi nupuna, kasutaja 19.12.2026; avab paigaldatud programmi (CalculatorLauncher).
     Private ReadOnly calculatorButton As New Button With {.Text = "Kalkulaator", .AutoSize = True, .Tag = "workspace-tab", .AccessibleName = "Ava kalkulaator"}
-    ' Hooldus (1.14.0, kasutaja 22.12.2026): pinkide hooldusplaan; õigus "service" kasutajate all.
-    Private ReadOnly maintenanceButton As New Button With {.Text = "Hooldus", .AutoSize = True, .Tag = "workspace-tab"}
     Private current As DxfSorter.Drawing
     Private busy As Boolean
     ' Painde kontroll avaneb põhiakna sees, mitte eraldi aknas: vaated vahetuvad selles paneelis ja "← Tagasi" toob CAD-vaate tagasi.
@@ -298,7 +299,6 @@ Public Class MainForm
     ' Jooniste puhastaja samas aknas (14.12.2026; enne eraldi dialoog).
     Private cleanerView As DrawingCleanerForm
     Private measureView As DimensionForm
-    Private maintenanceView As MaintenanceForm
     Private baseTitle As String = ""
     Private extractorTaskButton As Button
     Private ReadOnly tips As New ToolTip()
@@ -386,7 +386,7 @@ Public Class MainForm
         Dim tasks As New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True,
             .Padding = If(AppTheme.CompactScreen, New Padding(16, 5, 14, 5), New Padding(22, 10, 18, 10)), .Margin = Padding.Empty}
         Dim dxfButton As New Button With {.Text = "Eralda detailid", .AutoSize = True, .Tag = "workspace-tab"}
-        tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(measureButton) : tasks.Controls.Add(bendButton) : tasks.Controls.Add(calculatorButton) : tasks.Controls.Add(maintenanceButton)
+        tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(measureButton) : tasks.Controls.Add(bendButton) : tasks.Controls.Add(calculatorButton)
         For Each taskButton As Control In tasks.Controls
             taskButton.Margin = New Padding(0, 0, 10, 0)
             ' 1.13.78: väiksel ekraanil (AppTheme.CompactScreen) kitsamad tööülesande nupud ja madalam päis, et vaatele jääks rohkem ruumi.
@@ -447,7 +447,6 @@ Public Class MainForm
         tips.SetTipText(cleanerButton, "Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
         tips.SetTipText(measureButton, "Ava: PDF, DXF või DWG, millel on mõõte puudu." & Environment.NewLine & "Saad: sama joonise koos lisatud mõõtudega (PDF või DXF).")
         tips.SetTipText(bendButton, "Ava: STEP või külgvaatega joonis, või sisesta mõõdud." & Environment.NewLine & "Saad: pinnalaotuse, pingi kontrolli ja DXF-i.")
-        tips.SetTipText(maintenanceButton, "Pinkide hooldusplaan: märgi tehtud tööd ja prindi plaan.")
         extractorTaskButton = dxfButton
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3}
         content.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
@@ -500,7 +499,6 @@ Public Class MainForm
         tips.SetTipText(calculatorButton, "Avab kalkulaatori siin aknas: pesitus, lõikeaeg ja pakkumine.")
         AddHandler cleanerButton.Click, Sub() ShowCleanerView()
         AddHandler measureButton.Click, Sub() ShowMeasureView()
-        AddHandler maintenanceButton.Click, Sub() ShowMaintenanceView()
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason <> CloseReason.UserClosing Then Return
                                     ' 1.13.59: NAS-iga jääb Lehemeister teavitusalasse tööle (postkast), detail ja pooleli töö jäävad alles.
@@ -547,12 +545,12 @@ Public Class MainForm
 
     Private checkingUpdate As Boolean
     Friend Property PendingUpdate As WorkspaceUpdate
-    ' Automaatne kontroll iga 10 minuti järel (ebaõnnestumisel 2 minuti pärast uuesti) ja aknasse naastes. Kui kasutaja vastab Ei,
-    ' ei küsita sama versiooni kohta uuesti, aga uuenduse riba jääb nähtavale (nupp „Uuenda kohe“).
+    ' Automaatne kontroll iga 10 minuti järel (ebaõnnestumisel 2 minuti pärast uuesti) ja aknasse naastes. Kontroll ainult näitab
+    ' riba (nupp „Uuenda kohe“): midagi ei laadita ega paigaldata enne, kui kasutaja seda vajutab (1.17.0).
     Private Const UpdateCheckMinutes As Integer = 10
     Private Const UpdateRetryMinutes As Integer = 2
     Private updateTimer As System.Windows.Forms.Timer
-    Private declinedVersion As String
+    Private announcedUpdate As String
     Private lastUpdateCheck As DateTime = DateTime.MinValue
 
     Private Sub ShowUpdateBanner(message As String, Optional buttonText As String = "", Optional working As Boolean = False, Optional alert As Boolean = False)
@@ -595,7 +593,8 @@ Public Class MainForm
         Next
     End Sub
 
-    ' atStartup: programmi avamisel uuendatakse ilma küsimata (tööd veel pole); kui töö on juba pooleli, küsitakse nagu hiljem.
+    ' manual: kasutaja vajutas riba nuppu või Abi → Kontrolli uuendusi. Ainult siis võib uuendus paigalduda; automaatne kontroll
+    ' (atStartup: programmi avamisel) näitab riba ja jätab valiku kasutajale.
     ' confirmed: kasutaja vajutas uuenduse ribal „Uuenda kohe“ (ilma pooleli tööta ei küsita uuesti).
     Friend Async Function CheckForUpdatesAsync(manual As Boolean, Optional atStartup As Boolean = False, Optional confirmed As Boolean = False) As Task
         If checkingUpdate Then
@@ -623,25 +622,28 @@ Public Class MainForm
                 Return
             End If
             Dim offered = found.Release.Version
-            ' Riba on nähtav alati, ka siis, kui aken pole ees, dialoog on lahti või kasutaja vastas Ei.
-            ShowUpdateBanner("Uus versioon " & offered & " on saadaval (sinul on " & WorkspaceUpdate.InstalledVersion.ToString(3) & ").", "Uuenda kohe")
+            ' Riba on nähtav alati, ka siis, kui aken pole ees või dialoog on lahti.
+            ShowUpdateOffer(offered)
             ShowUpdateNotice("Uus versioon " & offered & " on saadaval.")
-            Dim unsaved = grid.Rows.Count > 0 OrElse (bendView IsNot Nothing AndAlso bendView.HasUnsavedDetail)
-            Dim silent = atStartup AndAlso Not unsaved AndAlso Not busy AndAlso Not OwnedForms.Any(Function(form) form.Visible)
-            If silent Then
-                ' Avamisel: uuenda kohe, ilma küsimata.
-            ElseIf Not manual Then
-                ' Automaatne pakkumine ainult siis, kui programm on ees ja vaba (mitte dialoogi või laadimise ajal).
-                If offered = declinedVersion OrElse busy OrElse ActiveForm IsNot Me OrElse OwnedForms.Any(Function(form) form.Visible) Then Return
-            ElseIf busy Then
+            If Not manual Then
+                AnnounceUpdateInTray(offered)
+                Return
+            End If
+            If busy OrElse (cleanerView IsNot Nothing AndAlso cleanerView.IsBusy) OrElse
+                (shareWindow IsNot Nothing AndAlso Not shareWindow.IsDisposed AndAlso shareWindow.IsSending) Then
                 UiMessage.Show(Me, "Versioon " & offered & " on saadaval. Oota, kuni praegune töö lõpeb, ja kontrolli uuendusi uuesti.", "Lehemeister · Uuendused")
                 Return
             End If
+            Dim openWork = grid.Rows.Count > 0 OrElse (bendView IsNot Nothing AndAlso bendView.HasUnsavedDetail)
+            Dim unsentChat = HasUnsentChat()
+            Dim unsaved = openWork OrElse unsentChat
             Dim question = "Serveris on uuem Lehemeister " & offered & " (sinul on " & WorkspaceUpdate.InstalledVersion.ToString(3) & ")." &
                 Environment.NewLine & Environment.NewLine & "Kas uuendan kohe? Programm suletakse ja avaneb uuesti uue versiooniga." &
-                If(unsaved, Environment.NewLine & Environment.NewLine & "Pooleli olev töö läheb kaotsi, kui see ei ole salvestatud. Vali Ei, salvesta töö ja vali siis Help → Kontrolli uuendusi.", "")
-            If Not silent AndAlso Not (confirmed AndAlso Not unsaved) AndAlso UiMessage.Show(Me, question, "Lehemeister · Uuendus saadaval", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1) <> DialogResult.Yes Then
-                declinedVersion = offered
+                If(openWork, Environment.NewLine & Environment.NewLine & "Pooleli olev töö läheb kaotsi, kui see ei ole salvestatud.", "") &
+                If(unsentChat, Environment.NewLine & Environment.NewLine & "Vestluses on saatmata sõnum: see läheb kaotsi.", "") &
+                If(unsaved, Environment.NewLine & "Vali Ei, lõpeta töö ja vajuta siis uuesti Uuenda kohe.", "")
+            If Not (confirmed AndAlso Not unsaved) AndAlso UiMessage.Show(Me, question, "Lehemeister · Uuendus saadaval", MessageBoxButtons.YesNo, MessageBoxIcon.Information,
+                If(unsaved, MessageBoxDefaultButton.Button2, MessageBoxDefaultButton.Button1)) <> DialogResult.Yes Then
                 Return
             End If
             Dim previousCursor = Cursor
@@ -668,7 +670,11 @@ Public Class MainForm
             Diagnostics.EventInfo("Uuendamine", "Paigaldan versiooni " & update.Version)
             PendingUpdate = update
             Close()
-            If Not IsDisposed Then PendingUpdate = Nothing
+            If Not IsDisposed Then
+                ' Sulgemine katkestati (nt salvestamata detail): uuendus jääb tegemata, riba pakub seda edasi.
+                PendingUpdate = Nothing
+                ShowUpdateOffer(offered)
+            End If
         Catch ex As Exception
             Diagnostics.Record("Uuenduste kontroll", ex)
             If (atStartup OrElse manual) AndAlso Not IsDisposed Then ShowUpdateNotice("Uuendusi ei saanud kontrollida: " & ex.Message)
@@ -689,6 +695,16 @@ Public Class MainForm
             If update IsNot Nothing AndAlso PendingUpdate Is Nothing Then WorkspaceUpdate.TryDelete(update.Folder.FullName)
             checkingUpdate = False
         End Try
+    End Function
+
+    Private Sub ShowUpdateOffer(offered As String)
+        ShowUpdateBanner("Uus versioon " & offered & " on saadaval (sinul on " & WorkspaceUpdate.InstalledVersion.ToString(3) & ").", "Uuenda kohe")
+    End Sub
+
+    ''' <summary>Kirjutatud, kuid saatmata vestlussõnum: mustandid elavad ainult programmi töö ajal, uuendus kaotaks need.</summary>
+    Private Function HasUnsentChat() As Boolean
+        If shareWindow IsNot Nothing AndAlso Not shareWindow.IsDisposed Then shareWindow.KeepDraft()
+        Return ShareInboxForm.HasUnsentDrafts
     End Function
 
     Friend Sub SaveWorkspacePreviews(folder As String)
@@ -826,38 +842,6 @@ Public Class MainForm
         If measureView IsNot Nothing Then measureView.Visible = False
     End Sub
 
-    ' Hooldus (1.14.0): vaade luuakse esimesel avamisel; iga avamisega loetakse märked uuesti.
-    Private Sub ShowMaintenanceView()
-        If busy OrElse Not NasAccount.Visible("service") Then Return
-        If maintenanceView Is Nothing Then
-            Dim view As New MaintenanceForm()
-            view.UseEmbedded()
-            view.Visible = False
-            viewHost.Controls.Add(view)
-            maintenanceView = view
-        End If
-        If baseTitle = "" Then baseTitle = Text
-        Text = baseTitle & " — Hooldus"
-        NasErrorLog.CurrentTask = "Hooldus"
-        HideCalculatorView()
-        AppTheme.Highlight(maintenanceButton, True)
-        AppTheme.Highlight(cleanerButton, False)
-        AppTheme.Highlight(bendButton, False)
-        If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, False)
-        extractorView.Visible = False
-        If bendView IsNot Nothing Then bendView.Visible = False
-        If cleanerView IsNot Nothing Then cleanerView.Visible = False
-        maintenanceView.Visible = True
-        maintenanceView.BringToFront()
-        maintenanceView.Focus()
-        Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=hooldus", "", "state_changed")
-    End Sub
-
-    Private Sub HideMaintenanceView()
-        AppTheme.Highlight(maintenanceButton, False)
-        If maintenanceView IsNot Nothing Then maintenanceView.Visible = False
-    End Sub
-
     Private Sub ShowCalculatorView()
         If busy OrElse calculatorShown OrElse Not NasAccount.Visible("calc") Then Return
         calculatorButton.Enabled = False
@@ -880,13 +864,11 @@ Public Class MainForm
         End Try
         viewBeforeCalculator = If(bendView IsNot Nothing AndAlso bendView.Visible, DirectCast(bendView, Control),
             If(cleanerView IsNot Nothing AndAlso cleanerView.Visible, DirectCast(cleanerView, Control),
-            If(measureView IsNot Nothing AndAlso measureView.Visible, DirectCast(measureView, Control),
-            If(maintenanceView IsNot Nothing AndAlso maintenanceView.Visible, DirectCast(maintenanceView, Control), extractorView))))
+            If(measureView IsNot Nothing AndAlso measureView.Visible, DirectCast(measureView, Control), extractorView)))
         If baseTitle = "" Then baseTitle = Text
         Text = baseTitle & " — Kalkulaator"
         NasErrorLog.CurrentTask = "Kalkulaator"
         HideMeasureView()
-        HideMaintenanceView()
         AppTheme.Highlight(calculatorButton, True)
         AppTheme.Highlight(bendButton, False)
         AppTheme.Highlight(cleanerButton, False)
@@ -912,17 +894,14 @@ Public Class MainForm
             ShowCleanerView()
         ElseIf viewBeforeCalculator IsNot Nothing AndAlso viewBeforeCalculator Is measureView Then
             ShowMeasureView()
-        ElseIf viewBeforeCalculator IsNot Nothing AndAlso viewBeforeCalculator Is maintenanceView Then
-            ShowMaintenanceView()
         Else
             ShowExtractorView()
         End If
     End Sub
 
-    ' Teise vaatesse minnes: kalkulaatori, Mõõdumeistri ja Hoolduse vaade peitu ning nupud tavaliseks.
+    ' Teise vaatesse minnes: kalkulaatori ja Mõõdumeistri vaade peitu ning nupud tavaliseks.
     Private Sub HideCalculatorView()
         HideMeasureView()
-        HideMaintenanceView()
         calculatorShown = False
         AppTheme.Highlight(calculatorButton, False)
         If calculatorView IsNot Nothing Then calculatorView.Visible = False
@@ -947,7 +926,6 @@ Public Class MainForm
         open.Enabled = Not value
         cleanerButton.Enabled = Not value
         measureButton.Enabled = Not value
-        maintenanceButton.Enabled = Not value
         bendButton.Enabled = Not value
         confirmButton.Enabled = Not value AndAlso current IsNot Nothing AndAlso current.Mode = DxfSorter.DrawingMode.Unlabelled
         UpdateSave()

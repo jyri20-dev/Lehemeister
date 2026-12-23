@@ -87,17 +87,35 @@ else
                 }
             </div>
         }
-        @if (Store.Operators.Count > 0 || AdminRecipient)
+        @if (Store.Operators.Count > 0 || AdminRecipient || Targets.Count > 0)
         {
             <div class="vs-compose-extra">
                 @if (Store.Operators.Count > 0)
                 {
-                    <label>
+                    <label class="@(Store.Operator == "" ? "vs-pick-name" : "")">
                         <span>Saadan nimel:</span>
                         <select value="@Store.Operator" @onchange="e => Store.SetOperator(e.Value?.ToString())" translate="no">
+                            @if (Store.Operator == "")
+                            {
+                                <option value="">– vali oma nimi –</option>
+                            }
                             @foreach (var name in Store.Operators)
                             {
                                 <option value="@name">@name</option>
+                            }
+                        </select>
+                    </label>
+                }
+                @* 1.17.0 (kasutaja 23.12.2026: "ma võiks kirja saada ka talle eraldi saata"): sõnum ühele saaja konto töötajale. *@
+                @if (Targets.Count > 0)
+                {
+                    <label>
+                        <span>Kellele:</span>
+                        <select value="@(Targets.Contains(Draft.ToOperator ?? "") ? Draft.ToOperator : "")" @onchange='e => Draft.ToOperator = e.Value?.ToString() ?? ""'>
+                            <option value="">Kõigile</option>
+                            @foreach (var name in Targets)
+                            {
+                                <option value="@name" translate="no">@name</option>
                             }
                         </select>
                     </label>
@@ -158,6 +176,8 @@ else
             return null;
         }
     }
+
+    private IReadOnlyList<string> Targets => Store.OperatorsOf(Conversation);
 
     private bool AdminRecipient => Conversation.Kind == ChatKind.Direct && Conversation.Members.FirstOrDefault() is { } other
         && !ChatText.Same(other, Store.Me)

@@ -41,7 +41,7 @@
         <VestluseLoend Store="Store" Mode="@mode" Folder="folder" FolderChanged="SetFolder" Selected="@selectedKey" SelectedThread="@selectedThread"
                        OnConversation="key => OpenConversationAsync(key)" OnThread="OpenThreadAsync" OnNew='() => dialog = "new"'
                        OnPerson="email => StartAsync(new[] { email }, string.Empty)" OnChannel="topic => StartAsync(Array.Empty<string>(), topic)"
-                       OnAction="ConversationActionAsync" />
+                       OnAction="ConversationActionAsync" OnBulk="BulkAsync" Busy="bulkRunning" Done="bulkDone" />
         <VestluseAken Store="Store" Shown="Shown" OnChatTab="ChatTabAsync" Mode="@mode" Conversation="Current" ThreadItems="ThreadMessages()" ViewId="view" DividerId="@dividerId"
                       Draft="CurrentDraft" FocusToken="focusToken" OnBack="Close" OnAction="MessageActionAsync"
                       OnConversationAction="ConversationActionAsync" OnOpenConversation="key => OpenConversationAsync(key)"
@@ -89,6 +89,8 @@
     private bool wasShown;
     private bool chatTab = true;
     private bool immersive;
+    private bool bulkRunning;
+    private int bulkDone;
     private string mode = "chats";
     private ChatMailFolder folder = ChatMailFolder.Inbox;
     private string selectedKey = "";
@@ -391,6 +393,8 @@
                 if (writing == null) return;
                 writing.ReplyId = item.Id;
                 writing.SubjectOpen = false;
+                // 1.17.0: "Vasta" töötaja sõnumile adresseerib vastuse talle.
+                if (!item.Mine && item.FromOperator != "") writing.ToOperator = item.FromOperator;
                 focusToken++;
                 break;
             case "react":
@@ -430,6 +434,42 @@
                     confirm = new("Kustuta teema", "Kustutan teema sõnumid sinu postkastist? Teistel jäävad need alles.", "Kustuta", thread.Count,
                         async () => { if (await Store.DeleteAsync(thread)) ShowToast("Teema kustutatud."); });
                 break;
+        }
+    }
+
+    /// <summary>Mitu märgitud rida korraga. Kustutamine küsib enne kinnitust.</summary>
+    private void BulkAsync(ChatBulk bulk)
+    {
+        if (bulk.Delete)
+        {
+            confirm = new("Kustuta valitud kirjad",
+                "Kustutan valitud kirjad oma postkastist? Teiste postkastis jääb see alles. Kui tahad sõnumeid hiljem näha, vali Arhiveeri.",
+                "Kustuta", bulk.Items.Count, () => RunBulkAsync(bulk));
+        }
+        else
+        {
+            _ = RunBulkAsync(bulk);
+        }
+    }
+
+    private async Task RunBulkAsync(ChatBulk bulk)
+    {
+        if (bulkRunning) return;
+        bulkRunning = true;
+        // Märgitud rea hulgas avatud olnud vestlus või teema suletakse.
+        var open = selectedKey != "" && (bulk.Threads ? bulk.Rows.Contains(selectedThread + "|" + selectedKey) : selectedThread == "" && bulk.Rows.Contains(selectedKey));
+        if (open) Close();
+        bulkDone++;
+        StateHasChanged();
+        try
+        {
+            var ok = bulk.Delete ? await Store.DeleteAsync(bulk.Items) : await Store.ArchiveAsync(bulk.Items, !bulk.Restore);
+            if (ok) ShowToast(bulk.Delete ? "Valitud kirjad kustutatud." : bulk.Restore ? "Valitud kirjad taastatud." : "Valitud kirjad arhiveeritud.");
+        }
+        finally
+        {
+            bulkRunning = false;
+            StateHasChanged();
         }
     }
 

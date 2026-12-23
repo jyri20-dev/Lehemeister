@@ -1295,6 +1295,8 @@ Ava Lehemeister;Open Lehemeister;Открыть Lehemeister;
 Postkast…;Inbox…;Входящие…;
 Sulge Lehemeister;Close Lehemeister;Закрыть Lehemeister;
 Lehemeister töötab taustal;Lehemeister is running in the background;Lehemeister работает в фоне;
+Uus versioon on saadaval;A new version is available;Доступна новая версия;
+Ava Lehemeister ja vajuta ülaribal nuppu Uuenda kohe.;Open Lehemeister and press Update now in the top bar.;Откройте Lehemeister и нажмите «Обновить сейчас» на верхней полосе.;
 Annan teada, kui keegi saadab painutuse. Avamiseks topeltklõps ikoonil, sulgemiseks paremklõps → Sulge Lehemeister.;I will let you know when someone sends a bend. Double-click the icon to open, right-click → Close Lehemeister to exit.;Сообщу, когда кто-то пришлёт гибку. Двойной щелчок по значку — открыть, правый щелчок → Закрыть Lehemeister — выйти.;
 PDF-i lahtilaotuse vaade leiti joonislehelt tükiloendi mõõdu järgi;The flat view was found on the drawing sheet by the parts list size;Вид развёртки найден на листе по размеру из спецификации;algus
 # 1.13.61: postkasti pilt, probleem, Ava programmis, Mis muutus.
@@ -1727,3 +1729,54 @@ Vana NAS-i veebipakett ei saa joonist kanalile edastada. Uuenda NAS-i pakett võ
 Eemalda lisatud osalejad;Remove the added participants;Убрать добавленных участников;
 sama nimega fail on juba lisatud.;a file with the same name is already attached.;файл с таким именем уже прикреплён.;
 Tekst ja failid jäid vestluse mustandisse.;The text and files were kept in the chat draft.;Текст и файлы остались в черновике чата.;
+Vali;Select;Выбрать;
+Vali mitu kirja;Select several messages;Выбрать несколько писем;
+Vali mitu…;Select several…;Выбрать несколько…;
+Märgi kirjad, mida arhiveerida või kustutada.;Tick the messages to archive or delete.;Отметьте письма для архива или удаления.;
+kiri;message;письмо;
+kirja;messages;писем;
+Kustuta valitud kirjad;Delete selected messages;Удалить выбранные письма;
+Kustutan valitud kirjad oma postkastist? Teiste postkastis jääb see alles. Kui tahad sõnumeid hiljem näha, vali Arhiveeri.;Delete the selected messages from my mailbox? Others keep their copies. If you want to see the messages later, choose Archive.;Удалить выбранные письма из моего ящика? У других они останутся. Если хотите увидеть сообщения позже, выберите «В архив».;
+Valitud kirjad arhiveeritud.;Selected messages archived.;Выбранные письма отправлены в архив.;
+Valitud kirjad taastatud.;Selected messages restored.;Выбранные письма восстановлены.;
+Valitud kirjad kustutatud.;Selected messages deleted.;Выбранные письма удалены.;
+Kustutan valitud kirjad oma postkastist?;Delete the selected messages from my mailbox?;Удалить выбранные письма из моего ящика?;
+Käivita koos Windowsiga (teated);Start with Windows (notifications);Запускать вместе с Windows (уведомления);
+Logi Lehemeistrisse sisse;Sign in to Lehemeister;Войдите в Lehemeister;
+Uute sõnumite teadete saamiseks ava Lehemeister ja logi sisse.;Open Lehemeister and sign in to get notifications about new messages.;Откройте Lehemeister и войдите, чтобы получать уведомления о сообщениях.;
+Annan teada, kui keegi sulle kirjutab. Avamiseks topeltklõps ikoonil, sulgemiseks paremklõps → Sulge Lehemeister.;I will let you know when someone writes to you. Double-click the icon to open, right-click → Close Lehemeister to exit.;Сообщу, когда вам кто-то напишет. Двойной щелчок по значку — открыть, правый щелчок → Закрыть Lehemeister — выйти.;
+Lohista joonisel ring või nool ja kirjuta juurde, mis on probleem. Parem nupp nihutab, rullik suumib.;Drag a ring or arrow on the drawing and write what the problem is. Right button pans, wheel zooms.;Нарисуйте на чертеже кружок или стрелку и напишите, в чём проблема. Правая кнопка двигает, колесо масштабирует.;
+Ratas suumib · parem nupp liigutab;Wheel zooms · right button pans;Колесо масштабирует · правая кнопка двигает;
+Ring;Ring;Круг;
+Nool;Arrow;Стрелка;
++  Uus;+  New;+  Новое;
++  Küsi;+  Ask;+  Спросить;
+Mis siin probleem on? (Enter);What is the problem here? (Enter);В чём здесь проблема? (Enter);
+Märkus märgitud koha juurde;Note for the marked place;Заметка к отмеченному месту;
+Märgitud pilti ei ole lisatud. Sulgen ja märked kaovad?;The marked picture has not been added. Close and lose the marks?;Отмеченное изображение не добавлено. Закрыть и потерять отметки?;
+Märgitud pilt;Marked picture;Отмеченное изображение;
+Lisa märgitud pilt;Add marked picture;Добавить отмеченное изображение;
+Lisa vestlusesse;Add to chat;Добавить в чат;
+Märgitud pilt on lisatud: täienda teksti ja saada.;The marked picture is added: complete the text and send.;Отмеченное изображение добавлено: дополните текст и отправьте.;
+Märgitud pilti ei saanud lisada:;Could not add the marked picture:;Не удалось добавить отмеченное изображение:;algus
+Probleemi märkimiseks klõpsa failil · Enter saadab;Click a file to mark a problem · Enter sends;Щёлкните файл, чтобы отметить проблему · Enter отправляет;
+# 1.17.0: painete järjekord (Painutus) ja konto töötajad vestluses.
+Painete järjekord;Bend order;Порядок гибов;
+Painete järjekord…;Bend order…;Порядок гибов…;
+Painete järjekord (sinu) …;Bend order (yours) …;Порядок гибов (ваш) …;
+Ülemine paine tehakse esimesena. Tõsta nupuga või lohista.;The top bend is made first. Move it with the buttons or drag.;Верхний гиб выполняется первым. Перемещайте кнопками или перетаскиванием.;
+▲ Üles;▲ Up;▲ Вверх;
+▼ Alla;▼ Down;▼ Вниз;
+Tagurpidi;Reverse;В обратном порядке;
+Automaatne;Automatic;Автоматически;
+Automaatne järjekord;Automatic order;Автоматический порядок;
+Kasuta seda järjekorda;Use this order;Использовать этот порядок;
+Selle detaili puhul kokkupõrkeid järjekorra järgi ei kontrollita: kontrolli pingis.;For this part collisions are not checked by order: check at the press.;Для этой детали столкновения по порядку не проверяются: проверьте на прессе.;
+Järjekorda ei saanud kontrollida:;The order could not be checked:;Не удалось проверить порядок:;algus
+Sinu järjekord:;Your order:;Ваш порядок:;algus
+Sinu järjekord ei sobi:;Your order does not work:;Ваш порядок не подходит:;algus
+Sinu järjekord (kontrollimata):;Your order (unchecked):;Ваш порядок (не проверен):;algus
+Sinu painete järjekorda ei saanud selle detaili pingi programmi kanda: programmis on tavaline järjekord.;Your bend order could not be carried into this part's press program: the program has the usual order.;Ваш порядок гибов не удалось перенести в программу пресса для этой детали: в программе обычный порядок.;
+Kõigile;Everyone;Всем;
+Sina;You;Вы;
+Kellele (konto töötaja);To (account worker);Кому (работник учётной записи);

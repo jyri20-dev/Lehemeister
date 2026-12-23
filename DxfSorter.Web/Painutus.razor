@@ -423,6 +423,32 @@ else if (Workshop.Problems.Count > 0)
             }
         </section>
 
+        @* 1.17.0 (kasutaja 23.12.2026: "eraldi menüü või võimalus painete järjekorda muuta"). *@
+        @if (Auth.Visible("order") && OrderIds.Length > 1)
+        {
+            var shownOrder = ShownOrder();
+            var ownOrder = ActiveOrder() != null;
+            <section class="card order-card">
+                <h2>Painete järjekord</h2>
+                <p class="muted">@(ownOrder ? "Sinu järjekord. Sama järjekord läheb kontrolli ja pingi programmi." : "Automaatne. Tõsta painded nooltega oma järjekorda.")@(IsProfile ? "" : " Selle detaili kokkupõrkeid siin ei kontrollita.")</p>
+                <ol class="order-list">
+                    @for (var n = 0; n < shownOrder.Length; n++)
+                    {
+                        var place = n;
+                        <li>
+                            <span class="order-name" translate="no">@OrderName(shownOrder[place])</span>
+                            <button class="button" title="Varasemaks" aria-label="Varasemaks" disabled="@(place == 0)" @onclick="() => MoveOrder(place, -1)">▲</button>
+                            <button class="button" title="Hilisemaks" aria-label="Hilisemaks" disabled="@(place == shownOrder.Length - 1)" @onclick="() => MoveOrder(place, 1)">▼</button>
+                        </li>
+                    }
+                </ol>
+                @if (ownOrder)
+                {
+                    <div class="buttons"><button class="button" @onclick="ResetOrder">Automaatne järjekord</button></div>
+                }
+            </section>
+        }
+
     </aside>
 
     <main class="right">
@@ -836,6 +862,58 @@ else if (Workshop.Problems.Count > 0)
     private string verifyWho = "";
     private string verifyNote = "";
     private int simStep;
+
+    // 1.17.0: kasutaja määratud painete järjekord. Numbrid on samad, mida kasutaja näeb: profiilil tabeli paine (P1 = 0),
+    // STEP-i üldisel lahtilaotusel "Paine 1" = 0.
+    private int[] userOrder;
+    private string userOrderKey = "";
+    private int[] OrderIds => IsProfile ? Enumerable.Range(0, profile?.Current?.BendCount ?? 0).ToArray()
+        : inputMode == "step" && stepShop != null ? Enumerable.Range(0, stepShop.Bends.Count).ToArray() : Array.Empty<int>();
+    private string OrderKey(int count) => inputMode + "|" + count;
+    private int[] ActiveOrder()
+    {
+        var count = OrderIds.Length;
+        return userOrder != null && userOrder.Length == count && userOrderKey == OrderKey(count) && userOrder.Distinct().Count() == count ? userOrder : null;
+    }
+    /// <summary>Arvutusele kaasa antav järjekord (painete arvu kontrollib arvutus ise).</summary>
+    private int[] OrderForCompute => userOrder != null && userOrderKey.StartsWith(inputMode + "|", StringComparison.Ordinal) ? userOrder : null;
+    private int[] ShownOrder()
+    {
+        var own = ActiveOrder();
+        if (own != null) return own;
+        var ids = OrderIds;
+        if (IsProfile && profile?.Plan != null && profile.Plan.Feasible && profile.Plan.Order.Count() == ids.Length) return profile.Plan.Order.ToArray();
+        return ids;
+    }
+    private string OrderName(int id)
+    {
+        if (IsProfile && profile?.Current != null && id < profile.Current.BendCount)
+        {
+            var ups = profile.Current.Ups;
+            var up = ups == null || id >= ups.Length || ups[id];
+            return "P" + (id + 1) + " · " + BendWork.Fmt(Math.Round(profile.Current.Angles[id], 1)) + "° " + (up ? "üles" : "alla");
+        }
+        if (stepShop != null && id < stepShop.Bends.Count)
+        {
+            var bend = stepShop.Bends[id];
+            return "Paine " + (id + 1) + " · " + BendWork.Fmt(Math.Round(bend.Angle, 1)) + "° " + (bend.Up ? "üles" : "alla");
+        }
+        return "P" + (id + 1);
+    }
+    private async Task MoveOrder(int place, int delta)
+    {
+        var order = ShownOrder();
+        var target = place + delta;
+        if (target < 0 || target >= order.Length) return;
+        userOrder = BendOrdering.MovedBend(order, place, target);
+        userOrderKey = OrderKey(order.Length);
+        if (IsProfile) await RecomputeProfile();
+    }
+    private async Task ResetOrder()
+    {
+        userOrder = null;
+        if (IsProfile) await RecomputeProfile();
+    }
     private double simFraction = 1;
     private bool simPlaying;
     private readonly List<(double X, double Y)> sketchPoints = new();
@@ -917,7 +995,7 @@ else if (Workshop.Problems.Count > 0)
             foreach (var candidate in BendAdvisor.AlternativeSetups(Data, selected))
             {
                 candidate.Inventory = Workshop.Inventory;
-                var check = ProfileWork.Compute(rows, innerMode, totalText, partWidth, candidate, machine, stepRolled, StepVarying);
+                var check = ProfileWork.Compute(rows, innerMode, totalText, partWidth, candidate, machine, stepRolled, StepVarying, OrderForCompute);
                 if (check.Current == null || check.Verdict == null || !check.Verdict.CanBend || check.SimState == SimulationState.Infeasible) continue;
                 alternative = candidate;
                 alternativeComplete = check.SimState == SimulationState.Feasible;
@@ -1099,6 +1177,7 @@ else if (Workshop.Problems.Count > 0)
         try
         {
             rows = ProfileWork.Paste(pasteText);
+            userOrder = null;
             showPaste = false;
             pasteText = "";
             await RecomputeProfile();
@@ -1121,7 +1200,7 @@ else if (Workshop.Problems.Count > 0)
     private async Task RecomputeProfileCore()
     {
         if (!IsProfile) return;
-        profile = ProfileWork.Compute(rows, innerMode, totalText, partWidth, Setup(), machine, stepRolled, StepVarying);
+        profile = ProfileWork.Compute(rows, innerMode, totalText, partWidth, Setup(), machine, stepRolled, StepVarying, OrderForCompute);
         stepShop = null;
         if (stepModel != null && profile.Current != null)
         {
@@ -1362,6 +1441,7 @@ else if (Workshop.Problems.Count > 0)
 
     private void ClearImport()
     {
+        userOrder = null;
         pairedTray = null;
         blankPart = null;
         traySource = null;
@@ -1533,6 +1613,7 @@ else if (Workshop.Problems.Count > 0)
     private async Task UseImported(ImportedProfile result)
     {
         imported = result;
+        userOrder = null;
         importNote = result.Note;
         part = null;
         result_Reset();
@@ -1842,6 +1923,7 @@ else if (Workshop.Problems.Count > 0)
             return;
         }
         rows = ProfileWork.RowsFrom(flanges);
+        userOrder = null;
         inputMode = "manual";
         view = "3d";
         await RecomputeProfile();
@@ -2328,12 +2410,13 @@ else if (Workshop.Problems.Count > 0)
             if (IsProfile)
             {
                 if (profile?.Current == null) return;
-                output = PressWork.Export(machine, profile.Setup, profileName, markings, stepShop?.Pattern, stepShop?.Bends, profile.Current, profile.Width);
+                output = PressWork.Export(machine, profile.Setup, profileName, markings, stepShop?.Pattern, stepShop?.Bends, profile.Current, profile.Width,
+                    ActiveOrder(), imported?.StepBendReferences);
             }
             else if (inputMode == "step")
             {
                 if (stepShop?.Pattern == null) return;
-                output = PressWork.Export(machine, Setup(), profileName, markings, stepShop.Pattern, stepShop.Bends, null, 0);
+                output = PressWork.Export(machine, Setup(), profileName, markings, stepShop.Pattern, stepShop.Bends, null, 0, ActiveOrder());
             }
             else
             {

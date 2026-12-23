@@ -105,10 +105,12 @@ public static class Auth
     public static readonly (string Key, string Name)[] Features =
     {
         ("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"),
+        // 1.17.0 (kasutaja 23.12.2026): painete järjekorra muutmine Painutuses on eraldi antav õigus.
+        ("order", "Painete järjekord"),
         // 1.16.0 (kasutaja 22.12.2026: "postkast + chat"): vestluste ja postkasti leht.
         ("chat", "Vestlused"),
         // 1.13.33 (kasutaja 21.12.2026): kalkulaator on ainult Windowsi programmis, aga nähtavust juhitakse siit nagu teisi.
-        ("calc", "Kalkulaator"), ("service", "Hooldus"),
+        ("calc", "Kalkulaator"),
     };
 
     /// <summary>Rühm (kasutaja 22.12.2026: "pean saama ka neid rühmasi koostada"): administraator teeb, muudab ja kustutab neid ise

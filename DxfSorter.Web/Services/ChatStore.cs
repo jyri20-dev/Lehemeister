@@ -7,6 +7,9 @@ namespace DxfSorter.Web.Services;
 /// <summary>Vestluse lehe tegevus (vestluse võti või sõnum, lisaväärtus nt emotikon või olek).</summary>
 public sealed record ChatCommand(string Name, string Key = "", ChatItem Item = null, string Value = "");
 
+/// <summary>Mitu loendis märgitud rida korraga: kustutamine, taastamine arhiivist või arhiveerimine.</summary>
+public sealed record ChatBulk(bool Delete, bool Restore, IReadOnlyList<ChatItem> Items, IReadOnlyList<string> Rows, bool Threads);
+
 /// <summary>Sõnumile lisatud fail; fail ise jääb brauserisse (vestlused.js), siin ainult andmed.</summary>
 public sealed class PickedFile
 {
@@ -26,6 +29,8 @@ public sealed class ChatDraft
     public bool SubjectOpen { get; set; }
     public string ReplyId { get; set; } = "";
     public bool Suggestion { get; set; }
+    /// <summary>1.17.0: saaja konto töötaja, kellele otsesõnum läheb; tühi = kogu kontole.</summary>
+    public string ToOperator { get; set; } = "";
     public List<PickedFile> Files { get; } = new();
     public bool Sending { get; set; }
     public double Progress { get; set; }
@@ -96,11 +101,21 @@ public sealed class ChatStore : IDisposable
         if (name == MyName && operators.SequenceEqual(Operators)) return;
         MyName = name;
         Operators = operators;
-        if (!Operators.Contains(Operator)) Operator = Operators.FirstOrDefault() ?? "";
+        // 1.17.0: nime ei valita kellegi eest (jagatud kontol kirjutab mitu inimest): valimata nimi küsitakse saatmisel.
+        if (!Operators.Contains(Operator)) Operator = "";
         Changed?.Invoke();
     }
     public string Operator { get; private set; } = "";
     public ChatBoard Board { get; private set; }
+
+    /// <summary>1.17.0: otsevestluse teise poole konto töötajad (sõnumi saab adresseerida ühele neist); muidu tühi.</summary>
+    public IReadOnlyList<string> OperatorsOf(ChatConversation conversation)
+    {
+        if (conversation == null || conversation.Kind != ChatKind.Direct) return Array.Empty<string>();
+        var other = conversation.Members.FirstOrDefault();
+        if (string.IsNullOrEmpty(other) || ChatText.Same(other, Me)) return Array.Empty<string>();
+        return People.FirstOrDefault(p => ChatText.Same(p.email, other))?.operators ?? (IReadOnlyList<string>)Array.Empty<string>();
+    }
     public bool Loaded { get; private set; }
     public bool Loading { get; private set; }
     public bool Offline { get; private set; }
@@ -143,7 +158,7 @@ public sealed class ChatStore : IDisposable
         {
             Sound = await js.InvokeAsync<string>("lmChat.load", "heli") != "0";
             var saved = await js.InvokeAsync<string>("lmChat.load", "operaator") ?? "";
-            Operator = Operators.Contains(saved) ? saved : Operators.FirstOrDefault() ?? "";
+            Operator = Operators.Contains(saved) ? saved : "";
         }
         catch (JSException)
         {
@@ -335,6 +350,8 @@ public sealed class ChatStore : IDisposable
         FromName = string.IsNullOrEmpty(m.from?.name) ? m.from?.email ?? "" : m.from.name,
         ToEmail = m.to?.email ?? "",
         ToName = m.to?.name ?? "",
+        FromOperator = m.from?.Operator ?? "",
+        ToOperator = m.to?.Operator ?? "",
         Title = m.title ?? "",
         Text = m.question ?? "",
         Topic = m.topic ?? "",
@@ -711,6 +728,14 @@ public sealed class ChatStore : IDisposable
             Changed?.Invoke();
             return null;
         }
+        if (Operators.Count > 0 && Operator == "")
+        {
+            draft.Error = "Vali enne oma nimi (Saadan nimel).";
+            Changed?.Invoke();
+            return null;
+        }
+        // 1.17.0: otsesõnum ühele saaja konto töötajale ("Kellele"); rühmas ja kanalil seda ei ole.
+        var toOperator = conversation.Kind == ChatKind.Direct && OperatorsOf(conversation).Contains(draft.ToOperator ?? "") ? draft.ToOperator : "";
         Anchor(conversation, draft, threadReply);
         draft.Sending = true;
         draft.Progress = 0;
@@ -726,7 +751,7 @@ public sealed class ChatStore : IDisposable
             // Uue teemana alustatud mustand ei jätka vahepeal saabunud sõnumi teemat.
             var plan = Board.PlanReply(conversation, reply, subject != "" ? subject : reply == null ? "" : null);
             var recipients = StillActive(plan.Recipients);
-            var signature = string.Join("\n", conversation.Key, text, subject, replyId, draft.TargetId, draft.Suggestion, Operator,
+            var signature = string.Join("\n", conversation.Key, text, subject, replyId, draft.TargetId, draft.Suggestion, Operator, toOperator,
                 string.Join("|", files.Select(f => f.key)));
             if (signature != draft.SendSignature)
             {
@@ -756,6 +781,7 @@ public sealed class ChatStore : IDisposable
                 id,
                 @operator = Operator,
                 to = plan.ToEmail,
+                to_operator = toOperator,
                 recipients,
                 group = conversation.Kind == ChatKind.Group,
                 topic = plan.Topic,

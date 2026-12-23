@@ -230,6 +230,7 @@ Partial Friend NotInheritable Class ShareInboxForm
             "Kanalil pole veel arutelusid. Alusta: kirjuta teema ja sõnum.", "Kirjuta esimene sõnum."))
         timeline.SetRows(board.Timeline(messages, unreadFrom, DateTime.Now), reset)
         composer.Visible = paneMode <> PaneKind.Suggestion
+        composer.SetTargets(OperatorsOf(conversation))
         If paneMode = PaneKind.Conversation Then
             composer.Configure(allowTopic:=True, requireTopic:=messages.Count = 0, closed:=IsClosedChannel(conversation), allowDrawing:=True)
         ElseIf paneMode = PaneKind.Thread Then
@@ -324,8 +325,19 @@ Partial Friend NotInheritable Class ShareInboxForm
                 Dim other = conversation.Members.FirstOrDefault()
                 If other Is Nothing OrElse ChatBoard.Fold(other) = ChatBoard.Fold(myEmail) Then Return ChatStyle.T("Märkmed iseendale")
                 online = IsOnline(other)
-                Return If(online, "● " & ChatStyle.T("võrgus"), other)
+                ' 1.17.0: jagatud konto all töötajate nimed pealkirja all (kes selle konto alt kirjutavad).
+                Dim staff = OperatorsOf(conversation)
+                Return If(online, "● " & ChatStyle.T("võrgus"), other) & If(staff.Count = 0, "", " · " & String.Join(", ", staff))
         End Select
+    End Function
+
+    ''' <summary>1.17.0: otsevestluse teise poole konto töötajad (sõnumi saab adresseerida ühele neist).</summary>
+    Private Function OperatorsOf(conversation As ChatConversation) As List(Of String)
+        If conversation Is Nothing OrElse conversation.Kind <> ChatKind.Direct Then Return New List(Of String)
+        Dim other = ChatBoard.Fold(If(conversation.Members.FirstOrDefault(), ""))
+        If other = "" OrElse other = ChatBoard.Fold(myEmail) Then Return New List(Of String)
+        Dim person = people.FirstOrDefault(Function(p) ChatBoard.Fold(p.Email) = other)
+        Return If(person Is Nothing, New List(Of String), person.Operators.ToList())
     End Function
 
     ' ---- sakid ----

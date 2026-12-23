@@ -10,11 +10,11 @@ Partial Friend NotInheritable Class ShareInboxForm
     ' ---- vaadete riba ja loend ----
     Private ReadOnly railBar As New ChatRail()
     Private ReadOnly listColumn As New Panel With {.Dock = DockStyle.Left, .Width = 370, .Margin = Padding.Empty, .Padding = Padding.Empty}
-    Private ReadOnly listStack As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6, .Margin = Padding.Empty}
-    Private ReadOnly titleRow As New TableLayoutPanel With {.ColumnCount = 2, .RowCount = 1, .Dock = DockStyle.Fill, .AutoSize = True,
+    Private ReadOnly listStack As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 7, .Margin = Padding.Empty}
+    Private ReadOnly titleRow As New TableLayoutPanel With {.ColumnCount = 3, .RowCount = 1, .Dock = DockStyle.Fill, .AutoSize = True,
         .Margin = Padding.Empty, .Padding = New Padding(14, 12, 10, 6)}
     Private ReadOnly viewTitle As New Label With {.AutoSize = True, .UseMnemonic = False, .Anchor = AnchorStyles.Left, .Margin = Padding.Empty}
-    Private ReadOnly newButton As New Button With {.Text = "+  Uus sõnum", .AutoSize = True, .Tag = "primary", .Anchor = AnchorStyles.Right,
+    Private ReadOnly newButton As New Button With {.Text = "+  Uus", .AutoSize = True, .Tag = "primary", .Anchor = AnchorStyles.Right,
         .Margin = Padding.Empty}
     Private ReadOnly searchBox As New TextBox With {.Dock = DockStyle.Fill, .Margin = New Padding(14, 2, 12, 8)}
     Private ReadOnly chipsMain As New ChatChips With {.Dock = DockStyle.Top, .Margin = New Padding(12, 0, 8, 6)}
@@ -60,11 +60,14 @@ Partial Friend NotInheritable Class ShareInboxForm
 
         titleRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         titleRow.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        titleRow.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         titleRow.Controls.Add(viewTitle, 0, 0)
-        titleRow.Controls.Add(newButton, 1, 0)
+        titleRow.Controls.Add(selectButton, 1, 0)
+        titleRow.Controls.Add(newButton, 2, 0)
+        BuildSelectBar()
 
         listStack.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
-        For row = 0 To 5
+        For row = 0 To 6
             listStack.RowStyles.Add(If(row = 4, New RowStyle(SizeType.Percent, 100), New RowStyle(SizeType.AutoSize)))
         Next
         listStack.Controls.Add(titleRow, 0, 0)
@@ -72,7 +75,8 @@ Partial Friend NotInheritable Class ShareInboxForm
         listStack.Controls.Add(chipsMain, 0, 2)
         listStack.Controls.Add(chipsExtra, 0, 3)
         listStack.Controls.Add(entryList, 0, 4)
-        listStack.Controls.Add(statusLine, 0, 5)
+        listStack.Controls.Add(selectBar, 0, 5)
+        listStack.Controls.Add(statusLine, 0, 6)
         listColumn.Controls.Add(listStack)
 
         headerBar.SetButtons(statePill, openThreadButton, doneButton, openButton, moreButton)
@@ -113,9 +117,10 @@ Partial Friend NotInheritable Class ShareInboxForm
 
     ''' <summary>Vestluse värvid ja seadme pikslites suurused (pärast AppTheme.Apply-d, mis kõik üle värvib).</summary>
     Private Sub ApplyColors()
-        For Each control In New Control() {listColumn, listStack, titleRow, chipsMain, chipsExtra, entryList, statusLine}
+        For Each control In New Control() {listColumn, listStack, titleRow, chipsMain, chipsExtra, entryList, statusLine, selectBar, selectButtons, selectCount}
             control.BackColor = ChatStyle.ListBack
         Next
+        selectCount.ForeColor = ChatStyle.Ink
         viewTitle.BackColor = ChatStyle.ListBack
         viewTitle.ForeColor = ChatStyle.Ink
         listSplitter.BackColor = ChatStyle.LineColor

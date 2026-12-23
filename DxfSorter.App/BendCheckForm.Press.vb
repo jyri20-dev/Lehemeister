@@ -68,6 +68,7 @@ Partial Friend Class BendCheckForm
         ' Xpert 150 programm on profiili lõik: vaja on profiili (mõõdud või profiiliks tuvastatud STEP).
         ' Mõõtudest profiil, muidu lahtilaotusest (paralleelsed painded üle detaili, nt STEP-ist või joonisest).
         Dim sides As Double() = Nothing, signedAngles As Double() = Nothing
+        Dim profileIndices As Integer() = Nothing
         Dim length As Double
         Dim profileNote = ""
         If small Then
@@ -83,6 +84,7 @@ Partial Friend Class BendCheckForm
                     Return
                 End If
                 sides = fromPattern.Value.Sides : signedAngles = fromPattern.Value.Angles : length = fromPattern.Value.Length
+                profileIndices = fromPattern.Value.Indices
                 profileNote = fromPattern.Value.Note
             End If
         End If
@@ -91,6 +93,20 @@ Partial Friend Class BendCheckForm
             If toolContours Is Nothing Then toolContours = BendTools.LoadDefault(userFolder)
             Dim settings = BpxExport.SettingsFor(machine, currentSetup, "", toolContours)
             If profileNote <> "" Then settings.Notes.Add(profileNote)
+            ' 1.17.0: kasutaja määratud painete järjekord läheb pingi programmi; ilma selleta jääb järjekord nagu enne.
+            ' Xpert 150 profiilil on järjekord profiili painete kohtadena, lahtilaotusel lahtilaotuse paindenumbritena.
+            Dim ownOrder As IList(Of Integer) = Nothing
+            If Not small Then
+                ownOrder = PressBendOrder(fromStep)
+            ElseIf profileIndices Is Nothing Then
+                ownOrder = If(current Is Nothing, Nothing, ActiveOrder(current.BendCount))
+            Else
+                Dim wanted = PressBendOrder(fromStep)
+                Dim places = wanted?.Select(Function(b) Array.IndexOf(profileIndices, b)).ToList()
+                If places IsNot Nothing AndAlso places.All(Function(p) p >= 0) Then ownOrder = places
+            End If
+            settings.BendOrder = ownOrder
+            If ownOrder Is Nothing AndAlso HasOwnOrder() Then settings.Notes.Add("Sinu painete järjekorda ei saanud selle detaili pingi programmi kanda: programmis on tavaline järjekord.")
             ' 1.13.32: Xpert 150 arvutab laotuse oma tabelist; kui lõige on tehtud muu mahaarvamisega, öeldakse vahe millimeetrites.
             ' Ainult mõõtudest või profiiliks tuvastatud STEP-ist tehtud profiilil, kus tabeliväärtus on arvutuses olemas.
             Dim deductionNotes As New List(Of String)
@@ -120,6 +136,7 @@ Partial Friend Class BendCheckForm
                             String.Join(" | ", part.Lines.Select(Function(l) Fmt(180 - l.Bend.Angle) & "° " & If(l.Bend.Up, "üles", "alla") & " L" & Fmt(l.Bend.Deduction)))
                     End If
                     File.Move(stagedProgram, program, True)
+                    If ownOrder IsNot Nothing Then summary &= "; kasutaja järjekord " & String.Join(" → ", ownOrder.Select(Function(b) (b + 1).ToString()))
                 Finally
                     staging.Delete(True)
                 End Try

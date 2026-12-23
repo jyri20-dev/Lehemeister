@@ -75,6 +75,7 @@ Partial Friend NotInheritable Class ShareInboxForm
     Private Sub SelectView(target As RailView)
         If Not chatAllowed AndAlso target <> RailView.Suggestions Then Return
         SaveDraft()
+        entryList.Checking = False
         view = target
         railBar.Selected = RailKey(view)
         ClearPane()
@@ -109,12 +110,16 @@ Partial Friend NotInheritable Class ShareInboxForm
         viewTitle.Text = ViewName(view)
         newButton.Visible = chatAllowed AndAlso view <> RailView.Suggestions
         Dim channel = OpenChannel()
+        ' 1.17.0: lühikesed nimed, et nupu „Vali“ kõrval ei murduks vaate pealkiri kahele reale.
         If view = RailView.Drawings Then
-            newButton.Text = "+  Küsi joonise kohta"
+            newButton.Text = "+  Küsi"
+            newButton.AccessibleName = "Küsi joonise kohta"
         ElseIf channel IsNot Nothing Then
-            newButton.Text = "+  Uus arutelu"
+            newButton.Text = "+  Uus"
+            newButton.AccessibleName = "Uus arutelu"
         Else
-            newButton.Text = "+  Uus sõnum"
+            newButton.Text = "+  Uus"
+            newButton.AccessibleName = "Uus sõnum"
         End If
         newButton.Enabled = channel Is Nothing OrElse Not channel.Closed
     End Sub
@@ -138,6 +143,7 @@ Partial Friend NotInheritable Class ShareInboxForm
     End Sub
 
     Private Sub ChipChosen(key As String, folderRow As Boolean)
+        entryList.Checking = False
         If folderRow AndAlso view = RailView.Mail Then
             mailFolderKey = key
         Else
@@ -160,6 +166,7 @@ Partial Friend NotInheritable Class ShareInboxForm
             Case Else : entries = SuggestionEntries(query)
         End Select
         If entries.Count = 0 Then ShowEmptyList(query)
+        MarkCheckable(entries)
         entryList.SetEntries(entries, keepScroll)
         entryList.SelectedId = CurrentEntryId()
         UpdateBadges()
@@ -254,6 +261,8 @@ Partial Friend NotInheritable Class ShareInboxForm
     ''' <summary>Loendi teine rida: saatja (rühmas ja kanalil) ja teksti algus või fail.</summary>
     Private Function Excerpt(item As ChatItem, named As Boolean) As String
         Dim text = Summary(item)
+        ' 1.17.0: jagatud konto otsevestluses on näha, kes kirjutas ja kellele ("Nimi: …", "Sina → Nimi: …").
+        If Not named AndAlso ChatBoard.OperatorLine(item) <> "" Then Return ChatBoard.OperatorLine(item, ChatStyle.T("Sina")) & ": " & text
         If item.Mine Then Return ChatStyle.T("Sina:") & " " & text
         If named Then Return ChatBoard.FirstName(item.FromName) & ": " & text
         Return text

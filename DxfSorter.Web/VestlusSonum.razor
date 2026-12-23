@@ -13,9 +13,9 @@
         </span>
     }
     <div class="vs-msg-col">
-        @if (First && !Item.Mine && Kind != ChatKind.Direct)
+        @if (First && SenderLine != "")
         {
-            <span class="vs-from" translate="no" style="--av:@ChatBoard.AvatarColor(ChatBoard.DirectKey(Item.FromEmail))">@Item.FromName</span>
+            <span class="vs-from @(Item.Mine ? "mine" : "")" translate="no" style="--av:@ChatBoard.AvatarColor(ChatBoard.DirectKey(Item.FromEmail))">@SenderLine</span>
         }
         <div class="vs-bubble-line">
             <div class="vs-bubble">
@@ -177,6 +177,11 @@
 @code {
     [Parameter] public ChatStore Store { get; set; }
     [Parameter] public ChatItem Item { get; set; }
+
+    /// <summary>Mulli nimerida. Rühmas ja kanalil saatja; 1.17.0: jagatud konto otsevestluses töötaja nimi ja kellele sõnum on.</summary>
+    private string SenderLine => Item.Mine
+        ? (Item.ToOperator == "" ? "" : "→ " + Item.ToOperator)   // oma sõnumil on töötaja nimi juba kellaaja kõrval
+        : Kind != ChatKind.Direct ? Item.FromName : ChatBoard.OperatorLine(Item);
     /// <summary>Sama saatja sõnumite rea esimene (nimi ja avatar) ja viimane.</summary>
     [Parameter] public bool First { get; set; }
     [Parameter] public bool Last { get; set; }

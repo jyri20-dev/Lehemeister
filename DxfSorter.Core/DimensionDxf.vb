@@ -43,7 +43,7 @@ Public NotInheritable Class DimensionDxf
         document.BuildDimensionBlocks = True
         Using buffer As New MemoryStream
             If Not document.Save(buffer) Then Throw New IOException("DXF-i ei saanud kirjutada.")
-            File.WriteAllBytes(output, buffer.ToArray())
+            File.WriteAllBytes(output, Drawing.NormalizeTableOwners(buffer.ToArray()))
         End Using
     End Sub
 End Class

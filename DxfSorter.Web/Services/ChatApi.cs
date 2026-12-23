@@ -19,6 +19,8 @@ public static class ChatApi
         public string email { get; set; } = "";
         public string name { get; set; } = "";
         public bool admin { get; set; }
+        /// <summary>1.17.0: konto all töötajate nimed (sõnumi saab adresseerida ühele neist).</summary>
+        public List<string> operators { get; set; } = new();
         public string Shown => string.IsNullOrWhiteSpace(name) ? email : name;
     }
 

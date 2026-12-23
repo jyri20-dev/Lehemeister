@@ -31,6 +31,9 @@ Namespace StepImport
         Public Property LowerTool As String = ""
         Public Property Machine As String = BpxExport.Xpert320Machine
         Public Property Author As String = "Lehemeister"
+        ''' <summary>Kasutaja painete järjekord (1.17.0): lahtilaotusest programmil paindenumbrid (BendIndex), profiilil paine koht
+        ''' profiilis (0 = esimene). Nothing = faili järjekord.</summary>
+        Public Property BendOrder As IList(Of Integer)
         ''' <summary>Hoiatused: nimi, mida selle pingi programmides pole nähtud (pink küsib siis tööriista või materjali käsitsi).</summary>
         Public ReadOnly Property Notes As New List(Of String)
     End Class
@@ -387,9 +390,10 @@ Namespace StepImport
                 ' BendEdge = painde number profiilis (1, 2, …) ja DeltaXPos = selle makro külg, nagu kõigis 66 väikese pingi programmis.
                 ' Kõigil BendEdge=1 ja DeltaXPos=50 andis pingil "CNC value axis X out of limits" (error 1046) ja MmcBend.exe kokkujooksu.
                 w.WriteStartElement("Processes")
+                Dim sequence = Bending.BendOrdering.SequenceNumbers(Enumerable.Range(0, angles.Count).ToList(), settings.BendOrder)
                 For i = 0 To angles.Count - 1
                     w.WriteStartElement("BendProcess")
-                    Attrs(w, "_ID", nextId(), "BendSeqOrder", i.ToString(CultureInfo.InvariantCulture), "BendMethod", "1", "BendType", "0", "BendOperation", "0",
+                    Attrs(w, "_ID", nextId(), "BendSeqOrder", sequence(i).ToString(CultureInfo.InvariantCulture), "BendMethod", "1", "BendType", "0", "BendOperation", "0",
                           "BendLength", Num(length), "BendAngle", Num(Math.Round(180 - Math.Abs(angles(i)), 4)), "BendAngleC", "0", "BendAngleRC", "0", "BendAngleMC", "0",
                           "NumCycles", "1", "AxisPosition", zeros, "AxisPositionC", zeros, "AxisParked", zeros, "HCPressure", "0", "HCPressureC", "0",
                           "PressForce", "0", "PressForceC", "0", "PressTime", "0", "AxisDelay", "0", "ReturnTraverse", "0,0,0,0",
@@ -438,7 +442,7 @@ Namespace StepImport
         ''' <summary>Profiil lahtilaotusest (Xpert 150 jaoks, kui sisend ei ole mõõtudest): kõik painde jooned paralleelsed ja üle detaili.
         ''' Välismõõt = tasane osa joonte vahel + pool mõlema külgneva painde mahaarvamisest (sama, millega lahtilaotus arvutati).
         ''' Nothing, kui detail ei ole lihtne profiil (ristuvad või lühikesed painded). Note: hoiatus, kui kontuur ei ole ristkülik.</summary>
-        Public Function ProfileFromPattern(pattern As FlatPattern, bends As IEnumerable(Of BpxBend)) As (Sides As Double(), Angles As Double(), Length As Double, Note As String)?
+        Public Function ProfileFromPattern(pattern As FlatPattern, bends As IEnumerable(Of BpxBend)) As (Sides As Double(), Angles As Double(), Length As Double, Note As String, Indices As Integer())?
             If pattern Is Nothing OrElse pattern.BendLines.Count = 0 OrElse pattern.Contours.Count <> 1 Then Return Nothing
             Dim byIndex = bends.ToDictionary(Function(b) b.BendIndex)
             Dim first = pattern.BendLines(0)
@@ -497,7 +501,7 @@ Namespace StepImport
             End If
             Dim pressSides = BpxExport.PressSides(sides, angles, positions.Select(Function(p) p.Bend.InnerRadius).ToList(),
                 positions.Select(Function(p) p.Bend.Deduction).ToList(), pattern.Thickness)
-            Return (pressSides, angles, width, note)
+            Return (pressSides, angles, width, note, positions.Select(Function(p) p.Bend.BendIndex).ToArray())
         End Function
 
         ''' <summary>Jagab lahtilaotuse painde joontel pindadeks. Nullpunkt nihutatakse lahtilaotuse vasakusse alumisse nurka (nagu DXF-is).</summary>
@@ -556,10 +560,15 @@ Namespace StepImport
             Next
             For Each ring In faces.Where(Function(f) f.Area < 0)
                 Dim p = ring.Ring.Vertices(0)
-                Dim owner = positive.Where(Function(f) Inside(f.Ring, p.X, p.Y)).OrderBy(Function(f) f.Area).FirstOrDefault()
+                ' 1.17.0: väljalõigatud keel (painde joon U-ava sees) puudutab ava serva; keele enda pinnad on rõngast väiksemad
+                ' ja ei saa selle omanikuks olla.
+                Dim hole = -ring.Area
+                Dim owner = positive.Where(Function(f) f.Area > hole AndAlso Inside(f.Ring, p.X, p.Y)).OrderBy(Function(f) f.Area).FirstOrDefault()
                 If owner Is Nothing Then Throw New InvalidDataException("Ava ei jäänud ühegi pinna sisse.")
                 part.Surfaces(index(owner)).Holes.Add(Reversed(ring.Ring))
                 part.Surfaces(index(owner)).Area += ring.Area
+                ' Painde joon, mille üks pool on see rõngas, kuulub ümbritsevale pinnale.
+                index(ring) = index(owner)
             Next
 
             ' Kontroll: pinnad katavad täpselt lahtilaotuse materjali.
@@ -579,7 +588,10 @@ Namespace StepImport
                 Dim along = Function(p As (X As Double, Y As Double)) (p.X - first.A.X) * first.Dx + (p.Y - first.A.Y) * first.Dy
                 For Each item In group.OrderBy(Function(x) along(x.Piece.A) + along(x.Piece.B))
                     Dim sides = graph.ChordFaces(item.Index)
-                    Dim l = index(sides.Left), r = index(sides.Right)
+                    Dim l = 0, r = 0
+                    If Not index.TryGetValue(sides.Left, l) OrElse Not index.TryGetValue(sides.Right, r) Then
+                        Throw New InvalidDataException("Painde " & number & " joone kõrval olevat pinda ei leitud: pingi programmi selle lahtilaotuse jaoks ei tehta.")
+                    End If
                     Dim a = item.Piece.A, b = item.Piece.B
                     ' Tüki suund võib olla vastupidine: pinnad ja otsad vastavalt vahetuses.
                     If item.Piece.Dx * first.Dx + item.Piece.Dy * first.Dy < 0 Then
@@ -699,10 +711,12 @@ Namespace StepImport
 
             Dim zeros = String.Join(",", Enumerable.Repeat("0", AxisCount))
             w.WriteStartElement("Processes")
+            ' Protsessid on joonte järjekorras (BendEdge), painutamise järjekord on BendSeqOrder, nagu pingi enda programmides.
+            Dim sequence = Bending.BendOrdering.SequenceNumbers(part.Lines.Select(Function(l) l.Bend.BendIndex).ToList(), s.BendOrder)
             For i = 0 To part.Lines.Count - 1
                 Dim line = part.Lines(i)
                 w.WriteStartElement("BendProcess")
-                Attrs(w, "_ID", nextId(), "BendSeqOrder", i.ToString(CultureInfo.InvariantCulture), "BendMethod", "1", "BendType", "0", "BendOperation", "0",
+                Attrs(w, "_ID", nextId(), "BendSeqOrder", sequence(i).ToString(CultureInfo.InvariantCulture), "BendMethod", "1", "BendType", "0", "BendOperation", "0",
                       "BendLength", Num(line.Length), "BendAngle", Num(Math.Round(180 - line.Bend.Angle, 4)), "BendAngleC", "0", "BendAngleRC", "0", "BendAngleMC", "0", "NumCycles", "1",
                       "AxisPosition", zeros, "AxisPositionC", zeros, "AxisParked", zeros, "HCPressure", "0", "HCPressureC", "0",
                       "PressForce", Num(If(Double.IsFinite(line.Bend.Tons) AndAlso line.Bend.Tons > 0, line.Bend.Tons, 0)), "PressForceC", "0", "PressTime", "0.5",

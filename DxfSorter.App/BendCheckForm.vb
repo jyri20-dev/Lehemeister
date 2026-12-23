@@ -373,6 +373,8 @@ Partial Friend Class BendCheckForm
         viewButtons.Controls.Add(viewPicker)
         viewButtons.Controls.Add(view3dButton) : viewButtons.Controls.Add(viewSideButton)
         viewButtons.Controls.Add(viewSimButton)
+        ' 1.17.0 (kasutaja 23.12.2026: "eraldi menüü või võimalus painete järjekorda muuta").
+        viewButtons.Controls.Add(orderButton)
         viewButtons.Controls.Add(labelsBox)
         ' 1.13.66 (kasutaja 21.12.2026): 3D "Mõõda" ja "Lõige" nupureal "Mõõdud peal" kõrval, mitte detaili peal.
         canvas3D.DockTools(viewButtons)
@@ -762,6 +764,7 @@ Partial Friend Class BendCheckForm
                                      End Sub
         AddHandler exportButton.Click, AddressOf ExportAny
         AddHandler pressButton.Click, AddressOf ExportWithPress
+        AddHandler orderButton.Click, AddressOf ChangeBendOrder
         AddHandler exportButton.EnabledChanged, Sub() UpdatePressExport()
         AddHandler verifyButton.Click, AddressOf AddVerified
         AddHandler Shown, Sub() LoadData()
@@ -896,6 +899,13 @@ Partial Friend Class BendCheckForm
         Try
             mainViewFrame.Visible = Not onlyFlat
             flatViewFrame.Visible = both OrElse onlyFlat
+            ' 1.17.0 (kasutaja 23.12.2026): üksiku vaate korral kordab pealkiri valitud nuppu ja võtab detaililt kõrgust.
+            ' Kõrvuti vaates ning joonistamisel ja protokollil jääb pealkiri.
+            Dim captionNeeded = both OrElse currentView = "sketch" OrElse currentView = "protocol"
+            Dim frameTable = DirectCast(mainViewFrame, TableLayoutPanel)
+            For Each part As Control In frameTable.Controls
+                If frameTable.GetRow(part) < 2 Then part.Visible = captionNeeded
+            Next
             If viewArea.ColumnStyles(0).Width <> leftShare Then
                 viewArea.ColumnStyles(0).Width = leftShare
                 viewArea.ColumnStyles(1).Width = 100.0F - leftShare
@@ -1189,6 +1199,7 @@ Partial Friend Class BendCheckForm
         Try
             flangeGrid.EndEdit()
             flangeGrid.Rows.Clear()
+            ForgetOrder()
             For i = 0 To values.Length - 1 Step 2
                 Dim hasBend = i < values.Length - 1
                 flangeGrid.Rows.Add("", Fmt(values(i)), If(hasBend, Fmt(Math.Abs(values(i + 1))), "90"), If(hasBend AndAlso values(i + 1) < 0, "Alla", "Üles"), "", "")
@@ -1465,6 +1476,8 @@ Partial Friend Class BendCheckForm
         Catch ex As Exception
             ShowProblem(ex.Message)
             Diagnostics.Record("Painde kontroll: arvutus", ex)
+        Finally
+            UpdateOrderButton()
         End Try
     End Sub
 
@@ -2719,7 +2732,9 @@ Partial Friend Class BendCheckForm
             simPlayButton.Text = "▶ Esita"
             simTools = OrientedSimulationTools(setup)
             simOrientationButton.Enabled = True
-            simPlan = BendSimulation.FindOrder(current, simTools)
+            ' 1.17.0: kasutaja määratud järjekord kontrollitakse samamoodi; automaatset siis ei otsita.
+            Dim ownOrder = ActiveOrder(current.BendCount)
+            simPlan = If(ownOrder Is Nothing, BendSimulation.FindOrder(current, simTools), BendSimulation.CheckOrder(current, simTools, ownOrder))
             Dim nativeMachine = toolContours.MachineModel
             Dim nativePackage = xpert320Data IsNot Nothing AndAlso bystronic Is xpert320Data
             Dim varyingSection = stepModel IsNot Nothing AndAlso Not stepConstantSection
@@ -2736,7 +2751,7 @@ Partial Friend Class BendCheckForm
                 Dim moves = New List(Of String)
                 If simPlan.Flips > 0 Then moves.Add(simPlan.Flips.ToString() & " ümberpööramist")
                 If simPlan.Turns > 0 Then moves.Add(simPlan.Turns.ToString() & " otsa vahetust")
-                simLabel.Text = "Painutusjärjekord: " & String.Join(" → ", simPlan.Order.Select(Function(b) "P" & (b + 1).ToString())) &
+                simLabel.Text = If(ownOrder Is Nothing, "Painutusjärjekord: ", "Sinu järjekord: ") & String.Join(" → ", simPlan.Order.Select(Function(b) "P" & (b + 1).ToString())) &
                     If(moves.Count > 0, " (" & String.Join(", ", moves) & ")", "") &
                     If(varyingSection, " · kontrollitud ühel ristlõikel", "")
                 simLabel.ForeColor = If(needsMachineCheck, Color.SaddleBrown, Color.ForestGreen)
@@ -2758,7 +2773,7 @@ Partial Friend Class BendCheckForm
                         If(needsMachineCheck, "Masinafaili ristlõike järgi on võimalik takistus. Võrdle asendit BySoftis.",
                         "Simulatsioon peatus oletusliku tala, laua või tagapiirde mõõdu juures."))
                 Else
-                    simLabel.Text = "Simulatsioon: " & simPlan.Message
+                    simLabel.Text = If(ownOrder Is Nothing, "Simulatsioon: ", "Sinu järjekord ei sobi: ") & simPlan.Message
                     simLabel.ForeColor = Color.Firebrick
                     simState = SimulationState.Infeasible
                     simNote = simPlan.Message

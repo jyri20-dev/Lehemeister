@@ -299,6 +299,11 @@
             {
                 <span translate="no">@Conversation.Members.FirstOrDefault()</span>
             }
+            // 1.17.0: jagatud konto all töötajate nimed (kes selle konto alt kirjutavad).
+            if (Store.OperatorsOf(Conversation) is { Count: > 0 } staff)
+            {
+                <span translate="no"> · @string.Join(", ", staff)</span>
+            }
         }
         else if (Conversation.Kind == ChatKind.Group)
         {

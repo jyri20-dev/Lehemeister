@@ -719,12 +719,51 @@ Public Partial Class Drawing
         Warnings.Add(p.Name & ": salvestamine ebaõnnestus, " & reason & ".")
     End Sub
 
+    ''' <summary>
+    ''' 1.17.0 (kasutaja 23.12.2026: puhastatud fail ei avanenud AutoCAD-is): netDxf kirjutab SHX-kujuga joonetüüpide
+    ''' tekstistiilile (ltypeshp.shx) omanikuks käepideme, mida failis ei ole. AutoCAD ei pruugi sellist faili avada.
+    ''' Tabelikirje puuduva omaniku asemele pannakse tabeli enda käepide; muid ridu ei muudeta.
+    ''' </summary>
+    Friend Shared Function NormalizeTableOwners(data As Byte()) As Byte()
+        Dim lines = Encoding.Latin1.GetString(data).Split(ChrW(10))
+        Dim known As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Dim section = "", tableStart = -1
+        For i = 0 To lines.Length - 2 Step 2
+            Dim code = lines(i).Trim(), value = lines(i + 1).Trim()
+            If code = "0" AndAlso value = "SECTION" AndAlso i + 3 < lines.Length Then
+                section = lines(i + 3).Trim()
+                If section = "TABLES" Then tableStart = i
+            ElseIf section <> "HEADER" AndAlso (code = "5" OrElse code = "105") Then
+                known.Add(value)
+            End If
+        Next
+        If tableStart < 0 Then Return data
+        Dim table As String = Nothing, record = "", inGroup = False, changed = False
+        For i = tableStart To lines.Length - 2 Step 2
+            Dim code = lines(i).Trim(), value = lines(i + 1).Trim()
+            If code = "0" Then
+                If value = "ENDSEC" Then Exit For
+                record = value
+                inGroup = False
+                If value = "TABLE" Then table = Nothing
+            ElseIf code = "102" Then
+                inGroup = value.StartsWith("{", StringComparison.Ordinal)
+            ElseIf record = "TABLE" AndAlso code = "5" Then
+                table = value
+            ElseIf code = "330" AndAlso Not inGroup AndAlso record <> "TABLE" AndAlso table IsNot Nothing AndAlso value <> "0" AndAlso Not known.Contains(value) Then
+                lines(i + 1) = table & If(lines(i + 1).EndsWith(vbCr), vbCr, "")
+                changed = True
+            End If
+        Next
+        Return If(changed, Encoding.Latin1.GetBytes(String.Join(vbLf, lines)), data)
+    End Function
+
     Friend Shared Function NormalizeRasterOwner(data As Byte()) As Byte()
         ' netDxf 2023.11.10 points RASTERVARIABLES at the image dictionary,
         ' although ACAD_IMAGE_VARS belongs to the root dictionary. Derive the
         ' owner from that dictionary entry rather than hard-coding handles.
         ' Latin1 is a byte-preserving mapping: only ASCII handle values change.
-        Dim lines = Encoding.Latin1.GetString(data).Split(ChrW(10))
+        Dim lines = Encoding.Latin1.GetString(NormalizeTableOwners(data)).Split(ChrW(10))
         Dim owner As String = Nothing, raster As String = Nothing
         Dim objects As New List(Of (Start As Integer, Finish As Integer))
         Dim start = -1

@@ -46,6 +46,8 @@ Friend Module NasShare
         Public Property Email As String = ""
         Public Property Name As String = ""
         Public Property Admin As Boolean
+        ''' <summary>1.17.0: konto all töötajate nimed (sõnumi saab adresseerida ühele neist).</summary>
+        Public ReadOnly Property Operators As New List(Of String)
         Public Overrides Function ToString() As String
             Return If(Name <> "", Name, Email) & If(Admin, " (programmeerija / administraator)", "")
         End Function
@@ -73,6 +75,8 @@ Friend Module NasShare
         Public Property Sent As DateTime
         Public Property FromEmail As String = ""
         Public Property FromName As String = ""
+        Public Property FromOperator As String = ""
+        Public Property ToOperator As String = ""
         Public Property ToEmail As String = ""
         Public Property ToName As String = ""
         Public Property Title As String = ""
@@ -144,7 +148,12 @@ Friend Module NasShare
         Dim reply = Await NasAccount.SendAsync("people")
         Dim list As New List(Of SharePerson)
         For Each item In If(TryCast(reply("people"), JsonArray), New JsonArray())
-            list.Add(New SharePerson With {.Email = JsonText(item, "email"), .Name = JsonText(item, "name"), .Admin = JsonFlag(item, "admin")})
+            Dim person As New SharePerson With {.Email = JsonText(item, "email"), .Name = JsonText(item, "name"), .Admin = JsonFlag(item, "admin")}
+            For Each entry In If(TryCast(item?("operators"), JsonArray), New JsonArray())
+                Dim text = entry?.ToString()
+                If Not String.IsNullOrWhiteSpace(text) Then person.Operators.Add(text.Trim())
+            Next
+            list.Add(person)
         Next
         Return list
     End Function
@@ -170,7 +179,7 @@ Friend Module NasShare
                                          suggestion As Boolean, replyTo As String, Optional reuseFrom As String = Nothing,
                                          Optional progress As IProgress(Of String) = Nothing, Optional topic As String = "",
                                          Optional recipients As IEnumerable(Of String) = Nothing, Optional forward As Boolean = False,
-                                         Optional sendId As String = Nothing) As Task(Of String)
+                                         Optional sendId As String = Nothing, Optional toOperator As String = Nothing) As Task(Of String)
         If recipients IsNot Nothing Then
             Dim capabilities = Await NasAccount.SendAsync("share_topics")
             If Not JsonFlag(capabilities, "group_chat") Then Throw New IOException("Rühmavestluseks uuenda ka NAS-i veebipakett versioonile 1.13.73.")
@@ -226,7 +235,7 @@ Friend Module NasShare
             recipientsBody.Add(recipient)
         Next
         Dim body As New JsonObject From {
-            {"id", id}, {"operator", NasAccount.CurrentOperator}, {"to", toEmail}, {"recipients", recipientsBody}, {"group", recipients IsNot Nothing}, {"topic", topic}, {"title", title}, {"question", question}, {"suggestion", suggestion},
+            {"id", id}, {"operator", NasAccount.CurrentOperator}, {"to", toEmail}, {"to_operator", If(toOperator, "")}, {"recipients", recipientsBody}, {"group", recipients IsNot Nothing}, {"topic", topic}, {"title", title}, {"question", question}, {"suggestion", suggestion},
             {"reply_to", If(replyTo, "")}, {"version", GetType(NasShare).Assembly.GetName().Version.ToString(3)}, {"computer", Environment.MachineName},
             {"reuse_files", If(reuseFrom, "")}, {"forward", forward}, {"job", If(job?.DeepClone(), New JsonObject())}}
         ' 1.16.0: suurte manustega sõnumi salvestamine NAS-is (failide teisaldus, eelmise sõnumi koopiad) võib võtta üle
@@ -267,7 +276,9 @@ Friend Module NasShare
         Try
             Dim reply = Await NasAccount.SendAsync("share_unread&channels=1")
             Dim latest = reply("latest")
-            Dim text = If(latest Is Nothing, "", JsonText(latest, "title") & " · " & JsonText(latest, "from"))
+            ' 1.17.0: töötajale adresseeritud sõnumi teates on ka saaja nimi ("… · Saatja → Nimi").
+            Dim text = If(latest Is Nothing, "", JsonText(latest, "title") & " · " & JsonText(latest, "from") &
+                If(JsonText(latest, "to_operator") = "", "", " → " & JsonText(latest, "to_operator")))
             Return (JsonNumber(reply, "unread"), text, JsonText(latest, "id"), JsonNumber(latest, "time"))
         Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
             Return (-1, ex.Message, "", 0)
@@ -496,6 +507,7 @@ Friend Module NasShare
         Dim item As New DxfSorter.Chat.ChatItem With {
             .Id = message.Id, .Thread = message.Thread, .ReplyTo = message.ReplyTo, .Sent = message.Sent,
             .FromEmail = message.FromEmail, .FromName = message.FromName, .ToEmail = message.ToEmail, .ToName = message.ToName,
+            .FromOperator = message.FromOperator, .ToOperator = message.ToOperator,
             .Title = message.Title, .Text = message.Question, .Topic = message.Topic, .Mine = message.Mine, .IsRead = message.IsRead,
             .Archived = message.Archived, .State = message.State, .StateBy = message.StateBy, .IsDrawing = message.IsDrawing,
             .IsPlain = message.IsPlain, .HasBend = message.Bend.HasValue, .Suggestion = message.Suggestion, .Source = message}
@@ -518,6 +530,7 @@ Friend Module NasShare
             .Sent = DateTimeOffset.FromUnixTimeSeconds(JsonNumber(item, "time")).LocalDateTime,
             .FromEmail = JsonText(item?("from"), "email"), .FromName = JsonText(item?("from"), "name"),
             .ToEmail = JsonText(item?("to"), "email"), .ToName = JsonText(item?("to"), "name"),
+            .FromOperator = JsonText(item?("from"), "operator"), .ToOperator = JsonText(item?("to"), "operator"),
             .Title = JsonText(item, "title"), .Question = JsonText(item, "question"), .Suggestion = JsonFlag(item, "suggestion"),
             .IsRead = JsonFlag(item, "read"), .Mine = JsonFlag(item, "mine"), .Archived = JsonFlag(item, "archived"),
             .State = If(JsonText(item, "state") = "", "waiting", JsonText(item, "state")), .StateBy = JsonText(item, "state_by"), .Done = JsonFlag(item, "done"), .DoneNote = JsonText(item, "done_note"),

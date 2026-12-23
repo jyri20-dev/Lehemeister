@@ -138,6 +138,24 @@ Partial Friend NotInheritable Class ShareInboxForm
     End Sub
 
     ''' <summary>Kasutaja vahetus: pooleli tekstid ei tohi jääda järgmisele kasutajale.</summary>
+    ''' <summary>Kas mõnes vestluses on kirjutatud, kuid saatmata tekst või fail.</summary>
+    Public Shared ReadOnly Property HasUnsentDrafts As Boolean
+        Get
+            Return Drafts.Values.Any(Function(d) d.Text.Trim() <> "" OrElse d.Subject.Trim() <> "" OrElse d.Files.Count > 0)
+        End Get
+    End Property
+
+    ''' <summary>Avatud vestluses kirjutatu mustandisse (enne uuenduse küsimust).</summary>
+    Public Sub KeepDraft()
+        SaveDraft()
+    End Sub
+
+    Public ReadOnly Property IsSending As Boolean
+        Get
+            Return sending
+        End Get
+    End Property
+
     Public Shared Sub ClearDrafts()
         Drafts.Clear()
         PendingSends.Clear()
@@ -187,7 +205,9 @@ Partial Friend NotInheritable Class ShareInboxForm
                 RunReload()
                 Return True
             Case Keys.Escape
-                If paneMode <> PaneKind.Empty AndAlso composer.Reply IsNot Nothing AndAlso paneMode <> PaneKind.Thread Then
+                If entryList.Checking Then
+                    entryList.Checking = False
+                ElseIf paneMode <> PaneKind.Empty AndAlso composer.Reply IsNot Nothing AndAlso paneMode <> PaneKind.Thread Then
                     composer.ClearReply()
                 ElseIf searchBox.Text <> "" Then
                     searchBox.Clear()

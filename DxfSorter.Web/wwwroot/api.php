@@ -1072,7 +1072,9 @@ switch ($action) {
         $list = [];
         foreach (load_users(auth_dir($data)) as $person) {
             if (!($person['active'] ?? true) || (string)($person['email'] ?? '') === '') continue;
-            $list[] = ['email' => (string)$person['email'], 'name' => (string)($person['name'] ?? ''), 'admin' => ($person['role'] ?? 'user') === 'admin'];
+            // 1.17.0: konto all töötajate nimed, et saatja saaks sõnumi ühele neist adresseerida ("Kellele").
+            $list[] = ['email' => (string)$person['email'], 'name' => (string)($person['name'] ?? ''), 'admin' => ($person['role'] ?? 'user') === 'admin',
+                'operators' => operator_list($person['operators'] ?? [])];
         }
         usort($list, fn($a, $b) => strcasecmp($a['name'] !== '' ? $a['name'] : $a['email'], $b['name'] !== '' ? $b['name'] : $b['email']));
         reply(200, ['ok' => true, 'people' => $list, 'me' => (string)$user['email']]);
@@ -1200,6 +1202,7 @@ switch ($action) {
             $topic = (string)($previous['topic'] ?? '');
         }
         $group = [];
+        $toOperator = '';
         if ($topic !== '') {
             if (!topic_allows($topic, $user, true)) fail(403, 'Sellesse teemasse ei saa sõnumit saata.');
             $to = ['email' => '', 'name' => share_topics()[$topic]['name']];
@@ -1239,6 +1242,8 @@ switch ($action) {
                 $index = find_user($users, $email);
                 if ($index === null || !($users[$index]['active'] ?? true)) fail(400, 'Saajat ei ole NAS-i kasutajate hulgas.');
                 $to = $users[$index];
+                // 1.17.0 (kasutaja 23.12.2026: "ma võiks kirja saada ka talle eraldi saata"): otsesõnum ühele selle konto töötajale.
+                $toOperator = share_operator($to, $in['to_operator'] ?? '');
             }
         }
         $job = $in['job'] ?? null;
@@ -1298,7 +1303,7 @@ switch ($action) {
         if ($operator !== '') $from = ['email' => $from['email'], 'name' => ($from['name'] !== '' ? $from['name'] : $from['email']) . ' · ' . $operator, 'operator' => $operator];
         $message = ['id' => $id, 'thread' => $thread, 'reply_to' => $replyTo, 'topic' => $topic, 'time' => time(),
             'from' => $from,
-            'to' => ['email' => (string)$to['email'], 'name' => (string)($to['name'] ?? '')],
+            'to' => ['email' => (string)$to['email'], 'name' => (string)($to['name'] ?? '')] + ($toOperator === '' ? [] : ['operator' => $toOperator]),
             'title' => error_text($in, 'title', 200), 'question' => error_text($in, 'question', 8000),
             'suggestion' => $topic === '' && $group === [] && ($in['suggestion'] ?? false) === true, 'version' => error_text($in, 'version', 40),
             'computer' => error_text($in, 'computer', 100), 'files' => $files, 'read' => false,
@@ -1337,7 +1342,7 @@ switch ($action) {
             // Vaigistatud vestlus loeb küll lugemata hulka, aga ei tekita teadet. Uusim serveri aja järgi (tunnus on saatja kellaga).
             if (($latest === null || (int)($message['time'] ?? 0) > $latest['time']) && !isset($muted[share_conversation_key($message, $user)])) {
                 $latest = ['id' => $message['id'], 'title' => $message['title'] ?? '', 'from' => $message['from']['name'] ?? '',
-                    'time' => (int)($message['time'] ?? 0)];
+                    'to_operator' => (string)($message['to']['operator'] ?? ''), 'time' => (int)($message['time'] ?? 0)];
             }
         }
         reply(200, ['ok' => true, 'unread' => $unread, 'latest' => $latest]);

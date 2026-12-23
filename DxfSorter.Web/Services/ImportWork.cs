@@ -19,6 +19,8 @@ public sealed class ImportedProfile
     /// <summary>STEP-i mudel (profiil või üldine lahtilaotus); null muudel juhtudel.</summary>
     public SheetMetalModel StepModel;
     public bool StepIsProfile;
+    /// <summary>1.17.0: STEP-profiili tabeli paine → mudeli paine (painete järjekord pingi programmis).</summary>
+    public List<int> StepBendReferences = new();
     /// <summary>STEP-profiilil on valtsitud osa sammudena (Windows stepRolledProfile): simulatsiooni ei tehta.</summary>
     public bool StepRolled;
     /// <summary>STEP-profiili ristlõige on kogu pikkuses sama (avadeta); muidu kontrollib simulatsioon ühte ristlõiget.</summary>
@@ -58,6 +60,7 @@ public static class ImportWork
         string reason = null;
         var profile = Unfolder.TryProfile(model, ref reason, Rolled(rolledSteps));
         outcome.StepIsProfile = profile != null;
+        if (profile != null) outcome.StepBendReferences = profile.BendReferences.Select(r => r.BendIndex).ToList();
         outcome.StepRolled = profile != null && profile.RolledBends > 0;
         outcome.StepConstantSection = profile != null && profile.IsConstantSection;
         if (profile != null)

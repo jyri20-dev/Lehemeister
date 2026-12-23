@@ -53,6 +53,10 @@ Friend NotInheritable Class ChatComposer
     Private ReadOnly newTopicBox As New CheckBox With {.Text = "Uus teema", .AutoSize = True, .Margin = New Padding(4, 4, 14, 0)}
     Private ReadOnly operatorLabel As New Label With {.Text = "Sinu nimi:", .AutoSize = True, .Margin = New Padding(0, 6, 6, 0)}
     Private ReadOnly operatorBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .AccessibleName = "Sinu nimi (operaator)", .Margin = New Padding(0, 1, 14, 0)}
+    ' 1.17.0 (kasutaja 23.12.2026: "ma võiks kirja saada ka talle eraldi saata"): otsesõnum ühele saaja konto töötajale.
+    Private ReadOnly targetLabel As New Label With {.Text = "Kellele:", .AutoSize = True, .Margin = New Padding(0, 6, 6, 0), .Visible = False}
+    Private ReadOnly targetBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .AccessibleName = "Kellele (konto töötaja)", .Margin = New Padding(0, 1, 14, 0), .Visible = False}
+    Private targetNames As New List(Of String)
     Private ReadOnly statusLabel As New Label With {.AutoSize = True, .Anchor = AnchorStyles.Right, .Tag = "muted", .Margin = New Padding(0, 6, 4, 0), .UseMnemonic = False}
     Private ReadOnly closedLabel As New Label With {.Text = "Kanal on kirjutamiseks suletud.", .AutoSize = True, .Tag = "muted", .Margin = New Padding(8, 10, 8, 8), .Visible = False}
     Private ReadOnly inputRow As New TableLayoutPanel With {.Dock = DockStyle.Fill, .AutoSize = True, .ColumnCount = 5, .RowCount = 1, .Margin = Padding.Empty}
@@ -114,7 +118,7 @@ Friend NotInheritable Class ChatComposer
             button.Anchor = AnchorStyles.Bottom
         Next
 
-        optionLeft.Controls.AddRange({newTopicBox, operatorLabel, operatorBox})
+        optionLeft.Controls.AddRange({newTopicBox, operatorLabel, operatorBox, targetLabel, targetBox})
         optionRow.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         optionRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         optionRow.Controls.Add(optionLeft, 0, 0)
@@ -348,13 +352,43 @@ Friend NotInheritable Class ChatComposer
         subjectBox.Focus()
     End Sub
 
-    ''' <summary>Vastamine kindlale sõnumile (ilma uue teemata).</summary>
-    Public Sub SetReply(item As ChatItem)
+    ''' <summary>1.17.0: saaja konto töötajad, kellele otsesõnumi saab adresseerida; tühi loend peidab valiku.</summary>
+    Public Sub SetTargets(names As IEnumerable(Of String))
+        Dim wanted = If(names, Enumerable.Empty(Of String)()).ToList()
+        If Not wanted.SequenceEqual(targetNames) Then
+            Dim chosen = TargetOperator
+            targetNames = wanted
+            targetBox.Items.Clear()
+            targetBox.Items.Add(ChatStyle.T("Kõigile"))
+            For Each person In wanted
+                targetBox.Items.Add(person)
+            Next
+            TargetOperator = chosen
+        End If
+        targetLabel.Visible = targetNames.Count > 0
+        targetBox.Visible = targetNames.Count > 0
+    End Sub
+
+    ''' <summary>Valitud töötaja; tühi = sõnum kogu kontole.</summary>
+    Public Property TargetOperator As String
+        Get
+            Return If(targetNames.Count = 0 OrElse targetBox.SelectedIndex <= 0, "", CStr(targetBox.SelectedItem))
+        End Get
+        Set(value As String)
+            If targetNames.Count = 0 Then Return
+            Dim index = If(String.IsNullOrEmpty(value), 0, targetNames.FindIndex(Function(n) String.Equals(n, value, StringComparison.CurrentCultureIgnoreCase)) + 1)
+            targetBox.SelectedIndex = Math.Max(0, index)
+        End Set
+    End Property
+
+    ''' <summary>Vastamine kindlale sõnumile (ilma uue teemata). pickTarget: kasutaja valis ise "Vasta" – vastus läheb sellele töötajale.</summary>
+    Public Sub SetReply(item As ChatItem, Optional pickTarget As Boolean = False)
         replyItem = item
         If item Is Nothing Then
             replyBar.Visible = False
             Return
         End If
+        If pickTarget AndAlso Not item.Mine AndAlso item.FromOperator <> "" Then TargetOperator = item.FromOperator
         If newTopicBox.Checked AndAlso Not forcedTopic Then
             quiet = True
             newTopicBox.Checked = False
@@ -382,6 +416,31 @@ Friend NotInheritable Class ChatComposer
     End Sub
 
     ''' <summary>Kleebitud kuvatõmmise ajutine fail kustutatakse pärast saatmist või eemaldamist.</summary>
+    ''' <summary>
+    ''' Märgitud pilt ("Märge - nimi.png") ajutisse kausta, mis kustub koos kleebitud kuvatõmmistega pärast saatmist.
+    ''' </summary>
+    Public Shared Function MarkedCopy(markedFile As String, sourceName As String, taken As IEnumerable(Of String)) As String
+        Dim folder = IO.Path.Combine(IO.Path.GetTempPath(), PastedPrefix & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(folder)
+        Dim stem = IO.Path.GetFileNameWithoutExtension(sourceName)
+        If stem.StartsWith("Märge - ", StringComparison.OrdinalIgnoreCase) Then stem = stem.Substring(8)
+        Dim names = taken.Select(Function(item) IO.Path.GetFileName(item)).ToList()
+        Dim fileName = "Märge - " & stem & ".png"
+        Dim number = 2
+        While names.Contains(fileName, StringComparer.OrdinalIgnoreCase)
+            fileName = "Märge - " & stem & " " & number.ToString() & ".png"
+            number += 1
+        End While
+        Dim target = IO.Path.Combine(folder, fileName)
+        File.Copy(markedFile, target, overwrite:=True)
+        Try
+            File.Delete(markedFile)
+            Directory.Delete(IO.Path.GetDirectoryName(markedFile))
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+        Return target
+    End Function
+
     Public Shared Sub DeletePasted(paths As IEnumerable(Of String))
         Dim temp = IO.Path.GetTempPath().TrimEnd(IO.Path.DirectorySeparatorChar)
         For Each item In paths
@@ -502,6 +561,10 @@ Friend NotInheritable Class ChatComposer
         If bytes > 6000 Then
             statusLabel.ForeColor = If(bytes > ChatBoard.TextByteLimit, AppTheme.ErrorText, AppTheme.MutedText)
             statusLabel.Text = bytes.ToString() & " / " & ChatBoard.TextByteLimit.ToString() & " B"
+        ElseIf files.Any(Function(f) DrawingAttachmentForm.Extensions.Contains(IO.Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) Then
+            ' 1.17.0: et märkimine leitaks üles.
+            statusLabel.ForeColor = AppTheme.MutedText
+            statusLabel.Text = ChatStyle.T("Probleemi märkimiseks klõpsa failil · Enter saadab")
         Else
             statusLabel.ForeColor = AppTheme.MutedText
             statusLabel.Text = ChatStyle.T("Enter saadab · Shift+Enter uus rida")

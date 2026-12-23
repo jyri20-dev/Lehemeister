@@ -1,10 +1,13 @@
 @inject IJSRuntime JS
 @* Vestluse lehe vasak veerg: vestluste loend (inimesed, rühmad, kanalid) või postkasti teemad (saabunud, saadetud, arhiiv,
-   joonised, tärniga). Otsing, filtrid ja rea menüü (kinnita, vaigista, loetuks, arhiveeri, kustuta). *@
+   joonised, tärniga). Otsing, filtrid ja rea menüü (kinnita, vaigista, loetuks, arhiveeri, kustuta).
+   1.17.0 (kasutaja 23.12.2026): "Vali" (või Ctrl/Shift+klõps) märgib mitu rida korraga arhiveerimiseks või kustutamiseks. *@
 
-<aside class="vs-list" aria-label="@Heading">
+<aside class="vs-list" aria-label="@Heading" @onkeydown="ListKey">
     <header class="vs-list-head">
         <h2>@Heading</h2>
+        <button type="button" class="vs-chip vs-select @(checking ? "on" : "")" aria-pressed="@(checking ? "true" : "false")"
+                title="Vali mitu kirja" @onclick="ToggleChecking">@(checking ? "Loobu" : "Vali")</button>
         @if (Mode is "chats" or "mail")
         {
             <button type="button" class="button primary vs-new" @onclick="() => OnNew.InvokeAsync()">
@@ -50,7 +53,8 @@
         <p class="vs-note">NAS-i server on vanem: painutuse kaarte ei näidata. Reaktsioonid, kinnitamine ja tärnid lisanduvad pärast serveri uuendamist.</p>
     }
 
-    <div class="vs-rows">
+    <div class="vs-rows @(checking ? "vs-checking" : "")">
+        @{ listed.Clear(); }
         @if (!Store.Loaded)
         {
             if (Store.Loading || Store.Error == "")
@@ -67,6 +71,27 @@
             @MailRows()
         }
     </div>
+    @if (checking)
+    {
+        var count = Marked().Count;
+        <div class="vs-selectbar">
+            <p>
+                @if (count == 0)
+                {
+                    <span>Märgi kirjad, mida arhiveerida või kustutada.</span>
+                }
+                else
+                {
+                    <span>Valitud:</span> <b>@count</b>
+                }
+            </p>
+            <div>
+                <button type="button" class="button" @onclick="CheckAll">Vali kõik</button>
+                <button type="button" class="button" disabled="@(count == 0 || Busy)" @onclick="() => Bulk(false)">@(Restoring ? "Taasta" : "Arhiveeri")</button>
+                <button type="button" class="button danger" disabled="@(count == 0 || Busy)" @onclick="() => Bulk(true)">Kustuta</button>
+            </div>
+        </div>
+    }
 </aside>
 @if (menu != "")
 {
@@ -87,6 +112,11 @@
     [Parameter] public EventCallback<string> OnPerson { get; set; }
     [Parameter] public EventCallback<string> OnChannel { get; set; }
     [Parameter] public EventCallback<ChatCommand> OnAction { get; set; }
+    /// <summary>Märgitud ridade arhiveerimine, taastamine või kustutamine.</summary>
+    [Parameter] public EventCallback<ChatBulk> OnBulk { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    /// <summary>Kasvab, kui märkimine on lõpetatud (tegevus tehtud).</summary>
+    [Parameter] public int Done { get; set; }
 
     private static readonly (ChatListFilter Value, string Name)[] Filters =
     {
@@ -106,16 +136,122 @@
     private string lastMode = "";
     private string placed = "";
     private ElementReference menuElement;
+    private bool checking;
+    private readonly HashSet<string> marked = new(StringComparer.Ordinal);
+    /// <summary>Märgitavad read loendi järjekorras (täidetakse joonistamisel): peidetud ridu ei arhiveerita ega kustutata.</summary>
+    private readonly List<string> listed = new();
+    private string anchor = "";
+    private ChatMailFolder lastFolder;
+    private int lastDone;
+
+    private bool Restoring => Mode == "mail" && Folder == ChatMailFolder.Archive;
 
     private string Heading => Mode switch { "mail" => "Postkast", "drawings" => "Joonised", "starred" => "Tärniga", _ => "Vestlused" };
 
     protected override void OnParametersSet()
     {
+        if (Mode != lastMode || Folder != lastFolder || Done != lastDone) StopChecking();
+        lastFolder = Folder;
+        lastDone = Done;
         if (Mode == lastMode) return;
         lastMode = Mode;
         query = "";
         menu = "";
     }
+
+    // ---- Mitme rea märkimine ----
+
+    private void StopChecking()
+    {
+        checking = false;
+        marked.Clear();
+        anchor = "";
+    }
+
+    private void ToggleChecking()
+    {
+        if (checking) StopChecking();
+        else
+        {
+            checking = true;
+            menu = "";
+        }
+    }
+
+    private List<string> Marked() => listed.Where(marked.Contains).ToList();
+
+    private void CheckAll()
+    {
+        foreach (var key in listed) marked.Add(key);
+    }
+
+    private void ListKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && checking) StopChecking();
+    }
+
+    /// <summary>Rea klõps: märkimise ajal (või Ctrl/Shift-iga) linnuke, muidu avamine.</summary>
+    private Task RowClick(string key, MouseEventArgs e, Func<Task> open)
+    {
+        if (!checking && !e.CtrlKey && !e.MetaKey && !e.ShiftKey) return open();
+        checking = true;
+        menu = "";
+        var from = listed.IndexOf(anchor);
+        var to = listed.IndexOf(key);
+        if (e.ShiftKey && from >= 0 && to >= 0)
+        {
+            foreach (var between in listed.GetRange(Math.Min(from, to), Math.Abs(to - from) + 1)) marked.Add(between);
+        }
+        else
+        {
+            if (!marked.Remove(key)) marked.Add(key);
+            anchor = key;
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task Bulk(bool delete)
+    {
+        var rows = Marked();
+        if (rows.Count == 0) return;
+        var restore = Restoring && !delete;
+        var items = new Dictionary<string, ChatItem>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            IEnumerable<ChatItem> own;
+            if (Mode == "chats")
+            {
+                own = Store.Items.Where(m => Store.Board.KeyOf(m) == row);
+            }
+            else
+            {
+                var at = row.IndexOf('|');
+                var thread = row[..at];
+                var conversation = row[(at + 1)..];
+                own = Store.Items.Where(m => m.ThreadId == thread && Store.Board.KeyOf(m) == conversation);
+            }
+            foreach (var item in own)
+            {
+                if (delete || item.Archived == restore) items[item.Id] = item;
+            }
+        }
+        if (items.Count == 0)
+        {
+            StopChecking();
+            return;
+        }
+        await OnBulk.InvokeAsync(new ChatBulk(delete, restore, items.Values.ToList(), rows, Mode != "chats"));
+    }
+
+    private RenderFragment Check(bool on) => __builder =>
+    {
+        <span class="vs-check @(on ? "on" : "")" aria-hidden="true">
+            @if (on)
+            {
+                <VestlusIkoon Name="checks" Size="14" />
+            }
+        </span>
+    };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -140,9 +276,19 @@
         foreach (var conversation in conversations)
         {
             var c = conversation;
+            var checkable = c.Latest != null;
+            if (checkable) listed.Add(c.Key);
+            else if (checking) continue;
+            var on = checking && marked.Contains(c.Key);
             <div class="vs-row-wrap" @key="c.Key">
-                <button type="button" class="vs-row @(c.Key == Selected && SelectedThread == "" ? "sel" : "") @(c.Unread > 0 ? "unread" : "")"
-                        @onclick="() => OnConversation.InvokeAsync(c.Key)" @oncontextmenu="() => menu = c.Key" @oncontextmenu:preventDefault="true">
+                <button type="button" class="vs-row @(c.Key == Selected && SelectedThread == "" && !checking ? "sel" : "") @(c.Unread > 0 ? "unread" : "") @(on ? "checked" : "")"
+                        aria-pressed="@(checking ? (on ? "true" : "false") : null)"
+                        @onclick="e => RowClick(c.Key, e, () => OnConversation.InvokeAsync(c.Key))"
+                        @oncontextmenu='() => menu = checking ? "" : c.Key' @oncontextmenu:preventDefault="true">
+                    @if (checking)
+                    {
+                        @Check(on)
+                    }
                     <VestlusAvatar Name="@c.Title" Seed="@c.Key" Kind="c.Kind" Online="IsOnline(c)" />
                     <span class="vs-row-main">
                         <span class="vs-row-line">
@@ -171,8 +317,11 @@
                         </span>
                     </span>
                 </button>
-                <button type="button" class="vs-row-more" title="Rohkem" aria-haspopup="menu"
-                        @onclick='() => menu = menu == c.Key ? "" : c.Key'><VestlusIkoon Name="dots" Size="18" /></button>
+                @if (!checking)
+                {
+                    <button type="button" class="vs-row-more" title="Rohkem" aria-haspopup="menu"
+                            @onclick='() => menu = menu == c.Key ? "" : c.Key'><VestlusIkoon Name="dots" Size="18" /></button>
+                }
                 @if (menu == c.Key)
                 {
                     <div class="vs-menu vs-row-menu" role="menu" @ref="menuElement">
@@ -202,15 +351,15 @@
             </div>
         }
 
-        var listed = new HashSet<string>(conversations.Select(c => c.Key), StringComparer.Ordinal);
+        var shownKeys = new HashSet<string>(conversations.Select(c => c.Key), StringComparer.Ordinal);
         var channels = q != "" || filter is ChatListFilter.All or ChatListFilter.Channels
-            ? Store.Topics.Where(t => !listed.Contains(ChatBoard.ChannelKey(t.id)) && Store.Board.Find(ChatBoard.ChannelKey(t.id)) == null
+            ? Store.Topics.Where(t => !shownKeys.Contains(ChatBoard.ChannelKey(t.id)) && Store.Board.Find(ChatBoard.ChannelKey(t.id)) == null
                 && (q == "" ? !t.closed : Matches(Store.TopicName(t.id), q))).ToList()
             : new List<ChatApi.Topic>();
         var people = q == "" ? new List<ChatApi.Person>()
-            : Store.People.Where(p => !IsMe(p) && (Matches(p.Shown, q) || Matches(p.email, q)) && !listed.Contains(ChatBoard.DirectKey(p.email))).ToList();
+            : Store.People.Where(p => !IsMe(p) && (Matches(p.Shown, q) || Matches(p.email, q)) && !shownKeys.Contains(ChatBoard.DirectKey(p.email))).ToList();
 
-        if (channels.Count > 0)
+        if (!checking && channels.Count > 0)
         {
             <h3 class="vs-group">Kanalid</h3>
             foreach (var topic in channels)
@@ -225,7 +374,7 @@
                 </button>
             }
         }
-        if (people.Count > 0)
+        if (!checking && people.Count > 0)
         {
             <h3 class="vs-group">Inimesed</h3>
             foreach (var person in people)
@@ -268,7 +417,12 @@
             <span>Alusta vestlust</span>
             return;
         }
-        if (m.Mine)
+        // 1.17.0: jagatud konto otsevestluses on näha, kes kirjutas ja kellele ("Nimi: …", "Sina → Nimi: …").
+        if (c.Kind == ChatKind.Direct && ChatBoard.OperatorLine(m) != "")
+        {
+            <span translate="no">@(ChatBoard.OperatorLine(m) + ": ")</span>
+        }
+        else if (m.Mine)
         {
             <span>Sina:</span>
             <span> </span>
@@ -335,9 +489,17 @@
             }
             var kind = KindOf(t.ConversationKey);
             var thumb = Mode == "mail" ? null : Thumb(t);
-            <button type="button" @key='t.Id + "|" + t.ConversationKey'
-                    class="vs-row vs-mail-row @(t.Id == SelectedThread && t.ConversationKey == Selected ? "sel" : "") @(t.Unread > 0 ? "unread" : "")"
-                    @onclick="() => OnThread.InvokeAsync(t)">
+            var row = t.Id + "|" + t.ConversationKey;
+            listed.Add(row);
+            var on = checking && marked.Contains(row);
+            <button type="button" @key="row"
+                    class="vs-row vs-mail-row @(t.Id == SelectedThread && t.ConversationKey == Selected && !checking ? "sel" : "") @(t.Unread > 0 ? "unread" : "") @(on ? "checked" : "")"
+                    aria-pressed="@(checking ? (on ? "true" : "false") : null)"
+                    @onclick="e => RowClick(row, e, () => OnThread.InvokeAsync(t))">
+                @if (checking)
+                {
+                    @Check(on)
+                }
                 <VestlusAvatar Name="@t.ConversationTitle" Seed="@t.ConversationKey" Kind="kind" />
                 <span class="vs-row-main">
                     <span class="vs-row-line">

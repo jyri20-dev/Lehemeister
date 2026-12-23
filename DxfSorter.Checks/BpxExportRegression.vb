@@ -279,6 +279,28 @@ Friend Module BpxExportRegression
             ' Pink arvutab tagapiiraja selle järgi: BendEdge = painde number, DeltaXPos = makro külg (kõigil 1/50 andis X out of limits, error 1046).
             Dim edges = smallPart.Descendants("BendProcess").Select(Function(p) p.Attribute("BendEdge").Value & "/" & p.Attribute("DeltaXPos").Value).ToList()
             If String.Join(" ", edges) <> "1/20 2/50" Then Throw New Exception("Xpert 150 BendEdge/DeltaXPos: oodati 1/20 2/50, saadi " & String.Join(" ", edges))
+            ' 1.17.0: kasutaja määratud painete järjekord. Protsessid jäävad paindejoonte järjekorda (BendEdge), järjekord on BendSeqOrder;
+            ' tagasi lugedes tuleb sama järjekord, ilma kasutaja järjekorrata on see tühi.
+            If String.Join(" ", smallPart.Descendants("BendProcess").Select(Function(p) p.Attribute("BendSeqOrder").Value)) <> "0 1" OrElse
+               BpxImport.ReadProfile(smallFile).Order.Length <> 0 Then Throw New Exception("Ilma kasutaja järjekorrata peab BendSeqOrder olema 0 1 ja loetud järjekord tühi.")
+            Dim hat = BpxExport.ProfileFrom(New FlatResult With {.OuterSegments = {20.0, 40.0, 60.0, 40.0}, .Angles = {90.0, 90.0, 90.0}, .Ups = {True, True, True}})
+            Dim orderFile = Path.Combine(folder, "jarjekord150.bpx")
+            small.BendOrder = New List(Of Integer) From {2, 0, 1}
+            Try
+                BpxExport.WriteProfile(orderFile, hat.Sides, hat.Angles, 500, small)
+            Finally
+                small.BendOrder = Nothing
+            End Try
+            Dim ordered = XDocument.Load(orderFile).Root.Element("BendPart").Descendants("BendProcess").
+                Select(Function(p) p.Attribute("BendEdge").Value & ":" & p.Attribute("BendSeqOrder").Value).ToList()
+            If String.Join(" ", ordered) <> "1:1 2:2 3:0" Then Throw New Exception("Kasutaja järjekord 3-1-2: oodati 1:1 2:2 3:0, saadi " & String.Join(" ", ordered))
+            If String.Join(",", BpxImport.ReadProfile(orderFile).Order) <> "2,0,1" Then
+                Throw New Exception("Kasutaja järjekord peab pingi programmist tagasi tulema: oodati 2,0,1, saadi " & String.Join(",", BpxImport.ReadProfile(orderFile).Order))
+            End If
+            If String.Join(",", BendOrdering.ArrangeBends({0, 1, 2, 3}, {2, 9, 0})) <> "2,0,1,3" OrElse String.Join(",", BendOrdering.MovedBend({0, 1, 2}, 2, 0)) <> "2,0,1" OrElse
+               String.Join(",", BendOrdering.SequenceNumbers({5, 7, 9}, {9, 5})) <> "1,2,0" OrElse String.Join(",", BendOrdering.SequenceNumbers({5, 7, 9}, Nothing)) <> "0,1,2" Then
+                Throw New Exception("Painete järjekorra abifunktsioonid (ArrangeBends, MovedBend, SequenceNumbers).")
+            End If
             If Not processes.Select(Function(p, k) p.Attribute("BendEdge").Value = (k + 1).ToString(Globalization.CultureInfo.InvariantCulture)).All(Function(ok) ok) Then
                 Throw New Exception("Xpert 320 BendEdge peab olema protsessi järjekorranumber.")
             End If
@@ -316,6 +338,34 @@ Friend Module BpxExportRegression
             If Not fromAcute.HasValue OrElse Math.Min(fromAcute.Value.Sides.Zip(acuteProfile.Sides, Function(a, b) Math.Abs(a - b)).Max(), fromAcute.Value.Sides.Reverse().Zip(acuteProfile.Sides, Function(a, b) Math.Abs(a - b)).Max()) > 0.01 Then
                 Throw New Exception("Teravnurk: profiil lahtilaotusest peab andma samad pingi küljed: " & If(fromAcute.HasValue, String.Join(" | ", fromAcute.Value.Sides.Select(Function(x) x.ToString("0.###"))), "puudub") & " vs " & String.Join(" | ", acuteProfile.Sides.Select(Function(x) x.ToString("0.###"))))
             End If
+            ' 1.17.0: väljalõigatud keel (U-pilu), painded keele juurel ja keskel, lisaks üks paine üle detaili. Keele juure joone teine
+            ' pool on põhipind, mille sisse jääb ka U-ava.
+            Dim tongue As New FlatPattern With {.IsMerged = True, .Thickness = 1, .MaxX = 200, .MaxY = 60}
+            Dim loopOf = Function(coords As Double()) As FlatLoop
+                             Dim result As New FlatLoop
+                             For i = 0 To coords.Length - 1 Step 2
+                                 result.Vertices.Add(New FlatVertex(coords(i), coords(i + 1)))
+                             Next
+                             Return result
+                         End Function
+            tongue.Contours.Add(loopOf({0.0, 0, 200, 0, 200, 60, 0, 60}))
+            tongue.Holes.Add(loopOf({39.0, 50, 120, 50, 120, 10, 39, 10, 39, 15, 100, 15, 100, 45, 39, 45}))
+            tongue.Holes.Add(loopOf({83.0, 27, 87, 27, 87, 33, 83, 33}))
+            tongue.BendLines.Add(New FlatBendLine With {.X1 = 40, .Y1 = 15, .X2 = 40, .Y2 = 45, .Angle = 90, .Up = True, .BendIndex = 0})
+            tongue.BendLines.Add(New FlatBendLine With {.X1 = 70, .Y1 = 45, .X2 = 70, .Y2 = 15, .Angle = 90, .Up = False, .BendIndex = 1})
+            tongue.BendLines.Add(New FlatBendLine With {.X1 = 160, .Y1 = 0, .X2 = 160, .Y2 = 60, .Angle = 90, .Up = True, .BendIndex = 2})
+            Dim tonguePart = BpxExport.Split(tongue, {New BpxBend With {.BendIndex = 0, .Angle = 90, .Up = True},
+                New BpxBend With {.BendIndex = 1, .Angle = 90, .Up = False}, New BpxBend With {.BendIndex = 2, .Angle = 90, .Up = True}})
+            If tonguePart.Surfaces.Count <> 4 OrElse tonguePart.Lines.Count <> 3 OrElse tonguePart.Surfaces.Sum(Function(s) s.Holes.Count) <> 2 Then
+                Throw New Exception("Keelega detail: oodati 4 pinda, 3 joont ja 2 ava, saadi " & tonguePart.Surfaces.Count.ToString() & " / " &
+                                    tonguePart.Lines.Count.ToString() & " / " & tonguePart.Surfaces.Sum(Function(s) s.Holes.Count).ToString())
+            End If
+            Dim root0 = tonguePart.Lines(0)
+            Dim sheet = If(tonguePart.Surfaces(root0.Left).Area > tonguePart.Surfaces(root0.Right).Area, root0.Left, root0.Right)
+            If tonguePart.Surfaces(sheet).Holes.Count <> 1 OrElse Math.Abs(tonguePart.Surfaces.Sum(Function(s) s.Area) - (200 * 60 - (81 * 40 - 61 * 30) - 24)) > 0.01 Then
+                Throw New Exception("Keelega detail: U-ava peab kuuluma põhipinnale.")
+            End If
+
             Console.WriteLine("PASS: pingi programm (.bpx): Xpert 320 pinnad, ava läbiv paine, suund lehe asendis, telgi ei kirjutata, profiil; pingi tööriistanimed; Xpert 150 profiil; 1.4401 t1,5 mõõdetud rida; paksuste valik pere järgi; teravnurk puutujani; üldnimega erimaterjali hoiatus, templi asenduse raadius ja kõrgus, Xpert 150 mahaarvamise vahe.")
         Finally
             BendRules.Active = savedRules

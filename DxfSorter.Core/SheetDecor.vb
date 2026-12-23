@@ -7,6 +7,8 @@ Imports netDxf.Entities
 ''' vormistus kuju järgi: SolidWorksi märkuste plokid (SW_…), lehe raam koos kirjanurgaga, avade teljejooned ja peavaate külgvaade.
 ''' Midagi ei eemaldata vaikselt: iga leid läheb puhastaja aruandesse («Vormistus») ja hoiatuste ritta, valiku saab välja lülitada.
 ''' Raam eemaldatakse ainult siis, kui ta on paberiformaadi mõõdus JA tema küljes on kirjanurk – paljas ristkülik võib olla detail.
+''' 1.17.0 (kasutaja 23.12.2026: "jooniste puhastaja ei tee joonist puhtaks"): Inventori joonisel on raam ja kirjanurk plokid
+''' («Borders …», «Title Blocks …», «Sketched Symbols …»), mitte lahtised jooned: need tuntakse ära ploki nime järgi.
 ''' </summary>
 Friend NotInheritable Class SheetDecor
     Friend Const Reason As String = "Vormistus"
@@ -60,18 +62,40 @@ Friend NotInheritable Class SheetDecor
                 symbols += 1
             End If
         Next
+        Dim inventorSheet = FindInventorSheet(live, found, notes)
         Dim boxes As New Dictionary(Of EntityObject, Box)
         For Each item In live
             If found.Contains(item) Then Continue For
             Dim points = Extent(item, 0)
             If points IsNot Nothing AndAlso points.Count > 0 Then boxes(item) = New Box(points)
         Next
-        Dim sheetFound = False
-        If boxes.Count > 0 AndAlso (annotated OrElse symbols > 0) Then sheetFound = FindSheet(boxes, found, notes)
+        Dim sheetFound = inventorSheet
+        If Not sheetFound AndAlso boxes.Count > 0 AndAlso (annotated OrElse symbols > 0) Then sheetFound = FindSheet(boxes, found, notes)
         If sheetFound OrElse symbols > 0 OrElse annotated Then FindAxisLines(boxes, found, notes)
         If sheetFound Then FindSideViews(boxes, found, notes)
         If symbols > 0 Then notes.Add("SolidWorksi märkuste plokke (SW_…: teljeristid, pinnakareduse märgid, märkused) eemaldati " & symbols.ToString(CultureInfo.InvariantCulture) & ".")
         Return found
+    End Function
+
+    ''' <summary>
+    ''' Inventori DXF: lehe raam, kirjanurk ja visandisümbolid on nimelised plokid. True = raam või kirjanurk leiti (see on siis
+    ''' leheküljega joonis, nii et teljejooned ja külgvaated eemaldatakse samuti).
+    ''' </summary>
+    Private Shared Function FindInventorSheet(live As List(Of EntityObject), found As HashSet(Of EntityObject), notes As List(Of String)) As Boolean
+        Dim sheet = 0, symbols = 0
+        For Each item In live.OfType(Of Insert)()
+            Dim name = If(item.Block Is Nothing, "", item.Block.Name)
+            If name.StartsWith("Borders ", StringComparison.OrdinalIgnoreCase) OrElse name.StartsWith("Title Blocks ", StringComparison.OrdinalIgnoreCase) Then
+                found.Add(item)
+                sheet += 1
+            ElseIf name.StartsWith("Sketched Symbols ", StringComparison.OrdinalIgnoreCase) Then
+                found.Add(item)
+                symbols += 1
+            End If
+        Next
+        If sheet > 0 Then notes.Add("Eemaldati Inventori lehe raam ja kirjanurk (plokke " & sheet.ToString(CultureInfo.InvariantCulture) & "). Kui see ei olnud joonise vormistus, lülita valik «joonise vormistus» välja.")
+        If symbols > 0 Then notes.Add("Inventori visandisümboleid eemaldati " & symbols.ToString(CultureInfo.InvariantCulture) & ".")
+        Return sheet > 0
     End Function
 
     Private Shared Function FindSheet(boxes As Dictionary(Of EntityObject, Box), found As HashSet(Of EntityObject), notes As List(Of String)) As Boolean

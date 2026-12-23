@@ -44,6 +44,11 @@ Partial Friend Class BendCheckForm
         End If
         nameBox.Text = Path.GetFileNameWithoutExtension(fileName)
         openedProgram = fileName
+        ' 1.17.0: programmis salvestatud painete järjekord jääb alles ja läheb uuesti salvestades faili tagasi.
+        If profile.Order IsNot Nothing AndAlso profile.Order.Length > 1 AndAlso profile.Order.Length = profile.Angles.Length Then
+            userOrder = profile.Order
+            userOrderPart = OrderPartKey(profile.Order.Length)
+        End If
         RecalculateNow()
         Dim lines As New List(Of String) From {"Avatud pingi programm " & Path.GetFileName(fileName) & " (" & profile.Material & ", " & profile.UpperTool.Trim() & " / " & profile.LowerTool.Trim() & ")."}
         If missing.Count > 0 Then lines.Add("Vali ise: " & String.Join(", ", missing) & ".")
@@ -58,6 +63,7 @@ Partial Friend Class BendCheckForm
         Try
             flangeGrid.EndEdit()
             flangeGrid.Rows.Clear()
+            ForgetOrder()
             For i = 0 To sides.Count - 1
                 Dim last = i = sides.Count - 1
                 Dim index = flangeGrid.Rows.Add("", Fmt(sides(i)), If(last, "", Fmt(Math.Abs(angles(i)))), If(Not last AndAlso angles(i) < 0, "Alla", "Üles"), "", "")
@@ -86,6 +92,7 @@ Partial Friend Class BendCheckForm
         End If
         If toolContours Is Nothing Then toolContours = BendTools.LoadDefault(userFolder)
         Dim settings = BpxExport.SettingsFor(machine, currentSetup, "", toolContours)
+        settings.BendOrder = ActiveOrder(current.BendCount)
         Dim profile = BpxExport.ProfileFrom(current)
         Dim target As String
         Using dialog As New SaveFileDialog With {.Title = UiMessage.DialogTitle("Salvesta pingi programm"), .Filter = UiMessage.DialogFilter("Pingi programm (*.bpx)|*.bpx"), .DefaultExt = "bpx",

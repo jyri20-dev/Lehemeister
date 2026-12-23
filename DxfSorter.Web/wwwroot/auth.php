@@ -402,7 +402,7 @@ function load_settings(string $dir): array
 }
 
 /** Tavakasutajate eest peidetud tööülesanded (admin valib Halduses; kasutaja soov 15.12.2026). Administraator näeb kõiki. */
-const FEATURES = ['sort', 'laser', 'clean', 'measure', 'bend', 'calc', 'service', 'chat'];
+const FEATURES = ['sort', 'laser', 'clean', 'measure', 'bend', 'order', 'calc', 'service', 'chat'];
 
 /**
  * Salvestatav peidetud loend. Kliendid saadavad "known" = tööülesanded, mida nad tunnevad; vana klient (ilma selleta) ei tunne
@@ -427,11 +427,11 @@ function hidden_features(array $settings): array
 // (settings.json → groups). Kuni ta midagi ei muuda, kehtivad vaikimisi rühmad. Rühm ei anna õigusi (roll annab); rühma tööülesanded
 // kirjutatakse liikme kontole (hidden), nii et Windowsi programm ja vana klient saavad need auth_state'ist nagu enne.
 const DEFAULT_GROUPS = [
-    ['key' => 'operator', 'name' => 'Pingi operaatorid', 'one' => 'Pingi operaator', 'color' => '#d9822b', 'features' => ['bend', 'service', 'chat']],
-    ['key' => 'drafter', 'name' => 'Joonestajad', 'one' => 'Joonestaja', 'color' => '#2f80c2', 'features' => ['sort', 'clean', 'measure', 'bend', 'service', 'chat']],
+    ['key' => 'operator', 'name' => 'Pingi operaatorid', 'one' => 'Pingi operaator', 'color' => '#d9822b', 'features' => ['bend', 'order', 'service', 'chat']],
+    ['key' => 'drafter', 'name' => 'Joonestajad', 'one' => 'Joonestaja', 'color' => '#2f80c2', 'features' => ['sort', 'clean', 'measure', 'bend', 'order', 'service', 'chat']],
     ['key' => 'laser', 'name' => 'Laseri operaatorid', 'one' => 'Laseri operaator', 'color' => '#8e5cc4', 'features' => ['sort', 'laser', 'clean', 'measure', 'chat']],
     ['key' => 'sales', 'name' => 'Müük ja hinnastus', 'one' => 'Müük / hinnastus', 'color' => '#2f9e6e', 'features' => ['sort', 'calc', 'chat']],
-    ['key' => 'lead', 'name' => 'Meistrid ja juhid', 'one' => 'Meister / juht', 'color' => '#b8456b', 'features' => ['sort', 'laser', 'clean', 'measure', 'bend', 'calc', 'service', 'chat']],
+    ['key' => 'lead', 'name' => 'Meistrid ja juhid', 'one' => 'Meister / juht', 'color' => '#b8456b', 'features' => ['sort', 'laser', 'clean', 'measure', 'bend', 'order', 'calc', 'service', 'chat']],
 ];
 const MAX_GROUPS = 40;
 
@@ -517,6 +517,39 @@ function migrate_chat(string $dir, array $settings): array
                 if (is_array($group['features'] ?? null) && !in_array('chat', $group['features'], true))
                     $settings['groups'][$i]['features'][] = 'chat';
         $settings['chat_split'] = true;
+        write_json($dir . '/settings.json', $settings);
+    }
+    flock($lock, LOCK_UN);
+    fclose($lock);
+    return $settings;
+}
+
+/**
+ * 1.17.0 (kasutaja 23.12.2026: "võimalus painete järjekorda muuta"; iga uus tööriist peab olema ka tööülesannete all): „Painete
+ * järjekord“ sai oma linnukese. Kellel Painutus on peidetud (või rühmas puudu), sellel jääb ka see peidetuks, teised näevad seda.
+ * Tehakse üks kord (settings.json → order_split); vanast varukoopiast taastamisel uuesti.
+ */
+function migrate_order(string $dir, array $settings): array
+{
+    if (!empty($settings['order_split'])) return $settings;
+    if (!is_file($dir . '/users.json')) return $settings; // uus paigaldus: midagi üle viia ei ole
+    $lock = auth_lock($dir);
+    $settings = load_settings($dir);
+    if (empty($settings['order_split'])) {
+        $split = function (array $hidden): array {
+            if (in_array('bend', $hidden, true) && !in_array('order', $hidden, true)) $hidden[] = 'order';
+            return $hidden;
+        };
+        $users = load_users($dir);
+        foreach ($users as $i => $user)
+            if (is_array($user['hidden'] ?? null)) $users[$i]['hidden'] = $split($user['hidden']);
+        if (is_array($settings['hidden'] ?? null)) $settings['hidden'] = $split($settings['hidden']);
+        if (is_array($settings['groups'] ?? null))
+            foreach ($settings['groups'] as $i => $group)
+                if (is_array($group['features'] ?? null) && in_array('bend', $group['features'], true) && !in_array('order', $group['features'], true))
+                    $settings['groups'][$i]['features'][] = 'order';
+        save_users($dir, $users);
+        $settings['order_split'] = true;
         write_json($dir . '/settings.json', $settings);
     }
     flock($lock, LOCK_UN);
@@ -1016,7 +1049,7 @@ function smtp_try(array $smtp, string $to, string $subject, string $text): ?stri
 function handle_auth(string $action, string $data): void
 {
     $dir = auth_dir($data);
-    $settings = migrate_chat($dir, migrate_service($dir, migrate_measure($dir)));
+    $settings = migrate_order($dir, migrate_chat($dir, migrate_service($dir, migrate_measure($dir))));
     known_groups(load_groups($settings));
     $local = is_local_client($_SERVER['REMOTE_ADDR'] ?? '');
     switch ($action) {
@@ -1412,7 +1445,7 @@ function handle_auth(string $action, string $data): void
             if (preg_match('/[<>"]/', $name . $one)) fail(400, 'Nimes ei tohi olla märke < > ".');
             $features = is_array($body['features'] ?? null) ? array_values(array_intersect(FEATURES, array_filter($body['features'], 'is_string'))) : [];
             // 1.16.0: vana veebileht ei tunne uut tööülesannet (chat) ega saada seda; "known" puudub.
-            $known = is_array($body['known'] ?? null) ? array_filter($body['known'], 'is_string') : array_values(array_diff(FEATURES, ['chat']));
+            $known = is_array($body['known'] ?? null) ? array_filter($body['known'], 'is_string') : array_values(array_diff(FEATURES, ['chat', 'order']));
             $color = is_string($body['color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/D', $body['color']) === 1 ? strtolower($body['color']) : '#5b7a99';
             $lock = auth_lock($dir);
             $settings = load_settings($dir);
@@ -1702,6 +1735,7 @@ function handle_auth(string $action, string $data): void
                 if (empty($new['measure_split'])) unset($settings['measure_split']); // vana varukoopia: õigused viiakse uuesti üle
                 if (empty($new['service_split'])) unset($settings['service_split']);
                 if (empty($new['chat_split'])) unset($settings['chat_split']);
+                if (empty($new['order_split'])) unset($settings['order_split']);
                 write_json($dir . '/settings.json', array_merge($settings, $new));
             }
             reply(200, ['ok' => true, 'count' => count($clean)]);

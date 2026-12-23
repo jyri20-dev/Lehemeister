@@ -17,6 +17,8 @@ public sealed class FlangeRow
 public sealed class ProfileResult
 {
     public FlatResult Current;
+    /// <summary>1.17.0: simulatsioon kontrollis kasutaja määratud painete järjekorda (mitte automaatset).</summary>
+    public bool OwnOrder;
     public BendSetup Setup;
     public List<BendFlange> Flanges;
     public DimensionMode Mode;
@@ -84,7 +86,8 @@ public static class ProfileWork
         return RowsFrom(flanges);
     }
 
-    public static ProfileResult Compute(IList<FlangeRow> rows, bool inner, string totalText, double width, BendSetup setup, string machine, bool rolled = false, bool varyingSection = false)
+    public static ProfileResult Compute(IList<FlangeRow> rows, bool inner, string totalText, double width, BendSetup setup, string machine, bool rolled = false, bool varyingSection = false,
+        IList<int> order = null)
     {
         var outcome = new ProfileResult { Setup = setup, Width = width, Mode = inner ? DimensionMode.Inner : DimensionMode.Outer };
         try
@@ -190,7 +193,7 @@ public static class ProfileWork
     }
 
     /// <summary>Kokkupõrke simulatsioon ja painete järjekord (BendCheckForm.Simulate).</summary>
-    private static void Simulate(ProfileResult outcome, string machine, bool rolled, bool varyingSection)
+    private static void Simulate(ProfileResult outcome, string machine, bool rolled, bool varyingSection, IList<int> order = null)
     {
         var current = outcome.Current;
         var setup = outcome.Setup;
@@ -219,7 +222,11 @@ public static class ProfileWork
             return;
         }
         outcome.Tools = contours.ToolSet(setup.Die, setup.Punch);
-        outcome.Plan = BendSimulation.FindOrder(current, outcome.Tools);
+        // 1.17.0: kasutaja määratud järjekord kontrollitakse samamoodi; automaatset siis ei otsita.
+        var own = order != null && order.Count == current.BendCount && order.Distinct().Count() == order.Count
+            && order.All(i => i >= 0 && i < current.BendCount) ? order : null;
+        outcome.OwnOrder = own != null;
+        outcome.Plan = own == null ? BendSimulation.FindOrder(current, outcome.Tools) : BendSimulation.CheckOrder(current, outcome.Tools, own);
         var plan = outcome.Plan;
         var tools = outcome.Tools;
         var nativePackage = Workshop.Xpert320Data != null && ReferenceEquals(Workshop.DataFor(machine), Workshop.Xpert320Data);
@@ -229,7 +236,7 @@ public static class ProfileWork
             var moves = new List<string>();
             if (plan.Flips > 0) moves.Add(plan.Flips + " ümberpööramist");
             if (plan.Turns > 0) moves.Add(plan.Turns + " otsa vahetust");
-            outcome.SimOrder = "Painutusjärjekord: " + string.Join(" → ", plan.Order.Select(b => "P" + (b + 1))) + (moves.Count > 0 ? " (" + string.Join(", ", moves) + ")" : "") + (varyingSection ? " · kontrollitud ühel ristlõikel" : "");
+            outcome.SimOrder = (own == null ? "Painutusjärjekord: " : "Sinu järjekord: ") + string.Join(" → ", plan.Order.Select(b => "P" + (b + 1))) + (moves.Count > 0 ? " (" + string.Join(", ", moves) + ")" : "") + (varyingSection ? " · kontrollitud ühel ristlõikel" : "");
             outcome.SimState = needsMachineCheck ? SimulationState.NotRun : SimulationState.Feasible;
             outcome.SimNote = !tools.PunchContourMatches ? "Templi " + setup.Punch.Name.Trim() + " kontuur ja raadius ei klapi. Kokkupõrge vajab pingi kontrolli."
                 : nativePackage ? "BySofti ristlõike mudel: Y/R/Z telgede asendid ja tööjärjekord vajavad pingi kontrolli."
@@ -246,7 +253,7 @@ public static class ProfileWork
         }
         else
         {
-            outcome.SimOrder = "Simulatsioon: " + plan.Message;
+            outcome.SimOrder = (own == null ? "Simulatsioon: " : "Sinu järjekord ei sobi: ") + plan.Message;
             outcome.SimState = SimulationState.Infeasible;
             outcome.SimNote = plan.Message;
         }

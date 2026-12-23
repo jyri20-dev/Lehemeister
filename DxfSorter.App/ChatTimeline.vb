@@ -29,6 +29,7 @@ Friend NotInheritable Class ChatTimeline
         Footer
         ToolReact
         ToolReply
+        ToolCopy
         ToolMore
         Jump
     End Enum
@@ -122,6 +123,10 @@ Friend NotInheritable Class ChatTimeline
     Public Event MenuRequested(item As ChatItem, file As ChatFile, location As Point)
     Public Event StateClicked(item As ChatItem, location As Point)
     Public Event LinkClicked(url As String)
+    ''' <summary>Sõnumi tekst kopeeriti lõikelauale (nupp sõnumi kõrval või Ctrl+C).</summary>
+    Public Event TextCopied(item As ChatItem)
+    ''' <summary>Topeltklõps sõnumi tekstil: tekst valitavana eraldi aknas (osa tekstist saab kopeerida).</summary>
+    Public Event TextViewRequested(item As ChatItem)
     ''' <summary>Vanem NAS: Painutuse kaardi andmed tuleb eraldi küsida.</summary>
     Public Event NeedBend(item As ChatItem)
 
@@ -778,6 +783,8 @@ Friend NotInheritable Class ChatTimeline
         Dim tools As New List(Of (Kind As HitKind, Tip As String))
         If CanReact Then tools.Add((HitKind.ToolReact, ChatStyle.T("Reageeri")))
         If CanReply Then tools.Add((HitKind.ToolReply, ChatStyle.T("Vasta")))
+        ' 1.20.0 (kasutaja 23.12.2026: sõnumi teksti ei saanud kopeerida): kopeerimine on kohe sõnumi kõrval, mitte ainult menüüs.
+        If MessageText(block.Item) <> "" Then tools.Add((HitKind.ToolCopy, ChatStyle.T("Kopeeri tekst")))
         tools.Add((HitKind.ToolMore, ChatStyle.T("Rohkem")))
         Dim size = U(26)
         Dim total = size * tools.Count + U(4)
@@ -805,7 +812,8 @@ Friend NotInheritable Class ChatTimeline
             If hoverHit IsNot Nothing AndAlso hoverHit.Kind = tool.Kind AndAlso hoverHit.Block Is block Then
                 ChatStyle.FillRound(g, tool.Box, tool.Box.Height \ 2, ChatStyle.ListSelected)
             End If
-            Dim glyph = If(tool.Kind = HitKind.ToolReact, ChatGlyph.Smile, If(tool.Kind = HitKind.ToolReply, ChatGlyph.Reply, ChatGlyph.More))
+            Dim glyph = If(tool.Kind = HitKind.ToolReact, ChatGlyph.Smile, If(tool.Kind = HitKind.ToolReply, ChatGlyph.Reply,
+                           If(tool.Kind = HitKind.ToolCopy, ChatGlyph.Copy, ChatGlyph.More)))
             ChatStyle.DrawGlyph(g, glyph, Rectangle.Inflate(tool.Box, -U(5), -U(5)), ChatStyle.Ink)
         Next
     End Sub
@@ -1010,8 +1018,18 @@ Friend NotInheritable Class ChatTimeline
             Case HitKind.Subject : RaiseEvent StateClicked(hit.Block.Row.Item, New Point(hit.Box.Left, hit.Box.Bottom + hit.Block.Top - offset))
             Case HitKind.ToolReact : RaiseEvent ReactClicked(hit.Block.Item, New Point(hit.Box.Left, hit.Box.Bottom))
             Case HitKind.ToolReply : RaiseEvent ReplyClicked(hit.Block.Item)
+            Case HitKind.ToolCopy
+                If CopyMessage(hit.Block.Item) Then RaiseEvent TextCopied(hit.Block.Item)
             Case HitKind.ToolMore : RaiseEvent MenuRequested(hit.Block.Item, Nothing, New Point(hit.Box.Left, hit.Box.Bottom))
         End Select
+    End Sub
+
+    Protected Overrides Sub OnMouseDoubleClick(e As MouseEventArgs)
+        MyBase.OnMouseDoubleClick(e)
+        If e.Button <> MouseButtons.Left Then Return
+        Dim hit = HitAt(e.Location)
+        If hit Is Nothing OrElse hit.Kind <> HitKind.Bubble OrElse hit.Block Is Nothing OrElse hit.Block.Row.Kind <> ChatRowKind.Message Then Return
+        If MessageText(hit.Block.Item) <> "" Then RaiseEvent TextViewRequested(hit.Block.Item)
     End Sub
 
     Protected Overrides Sub OnMouseWheel(e As MouseEventArgs)
@@ -1037,7 +1055,7 @@ Friend NotInheritable Class ChatTimeline
         If messages.Count = 0 Then Return
         Dim current = messages.FindIndex(Function(block) block.Item.Id = selectedIdValue)
         If e.Control AndAlso e.KeyCode = Keys.C Then
-            If current >= 0 Then CopyMessage(messages(current).Item)
+            If current >= 0 AndAlso CopyMessage(messages(current).Item) Then RaiseEvent TextCopied(messages(current).Item)
             e.Handled = True
             Return
         End If
@@ -1073,11 +1091,36 @@ Friend NotInheritable Class ChatTimeline
         End If
     End Sub
 
-    ''' <summary>Sõnumi tekst lõikelauale.</summary>
-    Friend Shared Sub CopyMessage(item As ChatItem)
-        Dim text = If(item.Text.Trim() <> "", item.Text, item.Title)
-        If text <> "" Then Clipboard.SetText(text)
-    End Sub
+    ''' <summary>Enesekontroll: viimase tekstiga sõnumi kõrval on teksti kopeerimise nupp; nupuriba jääb näha (pildi jaoks).
+    ''' Tagastab selle sõnumi või Nothing, kui nuppu ei ole.</summary>
+    Friend Function CheckCopyTool() As ChatItem
+        Dim block = blocks.LastOrDefault(Function(entry) entry.Row.Kind = ChatRowKind.Message AndAlso MessageText(entry.Item) <> "")
+        If block Is Nothing Then Return Nothing
+        If Not ToolRects(block).Any(Function(tool) tool.Kind = HitKind.ToolCopy AndAlso tool.Box.Width > 0) Then Return Nothing
+        hoverBlock = block
+        hoverHit = Nothing
+        Invalidate()
+        Return block.Item
+    End Function
+
+    ''' <summary>Sõnumi tekst nii, nagu see mullis on (tekstita sõnumil pealkiri).</summary>
+    Friend Shared Function MessageText(item As ChatItem) As String
+        If item Is Nothing Then Return ""
+        Dim text = If(item.Text, "")
+        Return If(text.Trim() <> "", text.Trim(), If(item.Title, "").Trim())
+    End Function
+
+    ''' <summary>Sõnumi tekst lõikelauale. False: teksti ei ole või lõikelaud on teise programmi käes kinni.</summary>
+    Friend Shared Function CopyMessage(item As ChatItem) As Boolean
+        Dim text = MessageText(item)
+        If text = "" Then Return False
+        Try
+            Clipboard.SetText(text.Replace(vbCrLf, vbLf).Replace(vbLf, vbCrLf))
+            Return True
+        Catch ex As Runtime.InteropServices.ExternalException
+            Return False
+        End Try
+    End Function
 
     Protected Overrides Sub OnGotFocus(e As EventArgs)
         MyBase.OnGotFocus(e)

@@ -127,10 +127,16 @@ Namespace StepImport
             outcome.Pattern = Unfolder.Unfold(model, allowance, If(rolledSteps Is Nothing, Nothing, stepsFor))
             If model.Corners IsNot Nothing AndAlso model.Corners.CornerCuts.Count > 0 Then
                 ' Kandik joonislehelt: ristuvate painete nurk lõigati mudelist välja, sälgu tipp tagasi joonise järgi.
-                Dim restored = BentSolidStep.RestoreCorners(outcome.Pattern, model.Corners.DrawingContour, model.Corners)
-                Dim expected = model.Corners.CornerCuts.Count
+                ' 1.20.0: valitud nurga leevendused – terava sälguga nurkades jääb lahtilaotusse mudelist välja lõigatud ruut.
+                Dim relief = If(model.Corners.KeepCornerRelief, model.Corners.SharpCornerCount, 0)
+                Dim restored = BentSolidStep.RestoreCorners(outcome.Pattern, model.Corners.DrawingContour, model.Corners, shapedOnly:=relief > 0)
+                Dim expected = model.Corners.CornerCuts.Count - relief
                 If restored = expected Then
-                    outcome.Notes.Add("Kandiku nurgasälkude tipud on lahtilaotuses joonise järgi tagasi pandud (" & restored.ToString(CultureInfo.InvariantCulture) & ").")
+                    If restored > 0 Then outcome.Notes.Add("Kandiku nurgasälkude tipud on lahtilaotuses joonise järgi tagasi pandud (" & restored.ToString(CultureInfo.InvariantCulture) & ").")
+                    If relief > 0 Then
+                        outcome.Notes.Add("Nurga leevendused (" & relief.ToString(CultureInfo.InvariantCulture) & "): lahtilaotuses on ristuvate painete nurgas kuni " &
+                                          model.Corners.ReliefSide.ToString("0.#", CultureInfo.CurrentCulture) & " mm ruut välja lõigatud (kahe painde ühine tsoon). Kontrolli, et see sobib detailile.")
+                    End If
                 Else
                     outcome.CornersMissing = True
                     outcome.Problems.Add("Lahtilaotuse nurgasälke ei saanud joonise järgi taastada (" & restored.ToString(CultureInfo.InvariantCulture) & " / " &

@@ -54,6 +54,32 @@ Friend Module PlainBendLineRegression
                 Throw New Exception("Paksus Inventori lahtrist Plate 1-467x467 peab olema 1.")
             End If
             Console.WriteLine("PASS: nelja ühesuguse detailiga lõikefail loetakse lahtilaotuseks; paksus lahtrist Plate 1-467x467.")
+            ' 1.20.0 (kasutaja 23.12.2026, käsitsi tehtud laotus õppimiseks): laotuse eksport, kus paindejooned on omaette kihil
+            ' (Bend Lines Up / Bend Lines Down) ja nurk on joone kõrval tekstina. Paindejoon ei tohi kontuuri tükeldada.
+            Dim layeredFile = Path.Combine(folder, "kihid.dxf")
+            LayeredFlat().Save(layeredFile)
+            Dim plainBlank = FlatBlank.Load(layeredFile)
+            If Math.Abs(plainBlank.BoxLength - 200) > 0.01 OrElse Math.Abs(plainBlank.BoxWidth - 140) > 0.01 Then
+                Throw New Exception("Paindekihiga laotus: kontuur 200 × 140 (paindejooned ei ole kontuur), saadi " & plainBlank.Describe())
+            End If
+            If Not DrawingSheetBends.HasBendLayers(plainBlank.Document) Then Throw New Exception("Paindejoonte kiht peab olema ära tuntud.")
+            If DrawingSheetBends.HasBendLayers(nest) Then Throw New Exception("Kihita lõikefailis ei ole paindejoonte kihti.")
+            Dim layered = DrawingSheetBends.Read(layeredFile)
+            If layered.Blank Is Nothing OrElse layered.Marks.Count <> 4 Then Throw New Exception("Paindekihiga laotus: 4 painet, saadi " & String.Join(" / ", layered.Notes))
+            If layered.Marks.Where(Function(m) m.Up).Count() <> 2 OrElse layered.Marks.Where(Function(m) Not m.Up).Count() <> 2 Then
+                Throw New Exception("Suund kihi nimest: 2 üles (Bend Lines Up) ja 2 alla (Bend Lines Down).")
+            End If
+            If layered.Marks.Any(Function(m) Math.Abs(m.Angle - 90) > 0.001 OrElse Not Double.IsNaN(m.Radius)) Then
+                Throw New Exception("Nurk 90° joone kõrval olevast tekstist (ja ühine nurk, kui kõrval teksti ei ole), raadiust failis ei ole.")
+            End If
+            Dim layeredLengths = layered.Marks.Select(Function(m) Math.Round(m.Length, 1)).OrderBy(Function(v) v).ToList()
+            If Not layeredLengths.SequenceEqual({100.0, 100.0, 160.0, 160.0}) Then
+                Throw New Exception("Paindejoonte pikkused 100, 100, 160, 160; saadi " & String.Join(", ", layeredLengths))
+            End If
+            If Math.Abs(layered.Blank.BoxLength - 200) > 0.01 OrElse Not layered.Notes.Any(Function(n) n.StartsWith("Paindejoonte kiht", StringComparison.Ordinal)) Then
+                Throw New Exception("Paindekihiga laotus 200 × 140 ja märkus kihi kohta; saadi " & String.Join(" / ", layered.Notes))
+            End If
+            Console.WriteLine("PASS: laotuse eksport paindejoonte kihiga (Bend Lines Up / Down): kontuur ilma paindejoonteta, 4 painet suuna ja nurgaga, raadiuseta.")
             Console.WriteLine("PASS: märgeteta paindejoon joonislehel: lahtilaotuse vaade sildi järgi (0,08 vahega kontuur), nurk 40° külgvaatest, paksus tükireast; joonisleht ei lähe lahtilaotuse failiks.")
         Finally
             Try
@@ -62,6 +88,30 @@ Friend Module PlainBendLineRegression
             End Try
         End Try
     End Sub
+
+    ''' <summary>Kandiku laotus nagu CAD-i lehtmetalli eksport: kontuur kihil 0, paindejooned kihtidel Bend Lines Up / Down,
+    ''' nurgatekstid kihil Bend Dimensions (ühe joone kõrval teksti ei ole), mõõdujoon kihil Dimension.</summary>
+    Private Function LayeredFlat() As DxfDocument
+        Dim doc As New DxfDocument()
+        Dim pts = {New Vector2(20, 0), New Vector2(180, 0), New Vector2(180, 20), New Vector2(200, 20), New Vector2(200, 120), New Vector2(180, 120),
+                   New Vector2(180, 140), New Vector2(20, 140), New Vector2(20, 120), New Vector2(0, 120), New Vector2(0, 20), New Vector2(20, 20)}
+        For i = 0 To pts.Length - 1
+            doc.Entities.Add(New Line(pts(i), pts((i + 1) Mod pts.Length)))
+        Next
+        Dim upLayer As New netDxf.Tables.Layer("Bend Lines Up")
+        Dim downLayer As New netDxf.Tables.Layer("Bend Lines Down")
+        Dim textLayer As New netDxf.Tables.Layer("Bend Dimensions")
+        Dim dimensionLayer As New netDxf.Tables.Layer("Dimension")
+        doc.Entities.Add(New Line(New Vector2(180, 20), New Vector2(20, 20)) With {.Layer = upLayer})
+        doc.Entities.Add(New Line(New Vector2(20, 120), New Vector2(180, 120)) With {.Layer = upLayer})
+        doc.Entities.Add(New Line(New Vector2(20, 20), New Vector2(20, 120)) With {.Layer = downLayer})
+        doc.Entities.Add(New Line(New Vector2(180, 120), New Vector2(180, 20)) With {.Layer = downLayer})
+        doc.Entities.Add(New MText("90°", New Vector2(100, 18.3), 2.5) With {.Layer = textLayer})
+        doc.Entities.Add(New MText("90°", New Vector2(100, 121.7), 2.5) With {.Layer = textLayer})
+        doc.Entities.Add(New MText("90°", New Vector2(21.7, 70), 2.5) With {.Layer = textLayer})
+        doc.Entities.Add(New Line(New Vector2(0, -12), New Vector2(200, -12)) With {.Layer = dimensionLayer})
+        Return doc
+    End Function
 
     Private Function Sheet() As DxfDocument
         Dim document As New DxfDocument()

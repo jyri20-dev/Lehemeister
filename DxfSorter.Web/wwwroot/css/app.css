@@ -655,3 +655,9 @@ tr.just-saved > td { animation: saved-flash 1.8s ease-out; }
 .operator-chip button:hover:not(:disabled) { background: var(--line); color: var(--text); }
 .operator-add { display: flex; gap: 8px; align-items: center; }
 .operator-add input { flex: 1; min-width: 0; }
+
+/* 1.20.0: nurga leevenduste pakkumine (Painutus, joonisest tehtud detail) */
+.relief-offer { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--warn); border-radius: 8px; background: var(--warn-bg); }
+.relief-offer.on { border-color: var(--border); background: transparent; }
+.relief-offer .check { font-weight: 600; }
+.relief-offer p { margin: 4px 0 0; }

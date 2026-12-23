@@ -6,6 +6,44 @@ Imports DxfSorter.StepImport
 
 Partial Friend Class BendCheckForm
     Private ReadOnly markingsBox As New CheckBox With {.Text = "Graveeri painde jooned", .Checked = False, .AutoSize = True}
+    ' 1.20.0 (kasutaja 23.12.2026: programm võiks nurga leevendused ise pakkuda, kui painutusjoonist tehakse): nähtav ainult siis,
+    ' kui joonisel kohtuvad ristuvad painded terava nurgasälgu tipus. Linnukesega jääb leevendus lahtilaotusse, lõike-DXF-i ja 3D mudelisse.
+    Private ReadOnly reliefBox As New CheckBox With {.Text = "Lisa nurga leevendused", .Checked = False, .AutoSize = True, .Visible = False}
+    Private reliefOfferedFor As String
+    Private settingRelief As Boolean
+
+    ''' <summary>Joonisest tehtud detailil on teravaid nurgasälke, kuhu saab leevenduse pakkuda.</summary>
+    Private Function ReliefOfferActive() As Boolean
+        Return inputMode = "step" AndAlso stepModel IsNot Nothing AndAlso stepModel.Corners IsNot Nothing AndAlso stepModel.Corners.SharpCornerCount > 0
+    End Function
+
+    Private Function ReliefOfferText() As String
+        Dim report = stepModel.Corners
+        Return "Nurga leevendusi joonisel ei ole (" & report.SharpCornerCount.ToString(Globalization.CultureInfo.CurrentCulture) &
+            " nurka): ristuvad painded kohtuvad terava sälgu tipus. Valik ""Lisa nurga leevendused"" lõikab igasse nurka kuni " &
+            Fmt(report.ReliefSide) & " mm ruudu (kahe painde ühine tsoon): lahtilaotus, lõike-DXF ja 3D mudel on siis leevendusega."
+    End Function
+
+    ''' <summary>Pakkumine teatena üks kord detaili kohta; nupp paneb linnukese ja arvutab uuesti.</summary>
+    Private Sub OfferCornerRelief()
+        Dim key = If(stepName, "") & "|" & stepModel.Corners.SharpCornerCount.ToString(Globalization.CultureInfo.InvariantCulture)
+        If String.Equals(reliefOfferedFor, key, StringComparison.Ordinal) Then Return
+        reliefOfferedFor = key
+        UiToast.Notify(Me, "Joonisel ei ole nurga leevendusi (" & stepModel.Corners.SharpCornerCount.ToString(Globalization.CultureInfo.CurrentCulture) &
+                       " nurka). Programm saab need ise lisada.", ToastKind.Warning, "Lisa nurga leevendused",
+                       Sub() If Not IsDisposed Then reliefBox.Checked = True)
+    End Sub
+
+    ''' <summary>Uus joonis: pakkumine algab otsast (linnuke maha, teade uuesti).</summary>
+    Private Sub ResetReliefOffer()
+        settingRelief = True
+        Try
+            reliefBox.Checked = False
+        Finally
+            settingRelief = False
+        End Try
+        reliefOfferedFor = Nothing
+    End Sub
     Private ReadOnly alternativeButton As New Button With {.Text = "Paku tööriistad", .AutoSize = True, .Visible = False, .Tag = "primary"}
     Private availableAlternative As BendSetup
     Private lastStatus As BendCheckStatus

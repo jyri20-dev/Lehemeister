@@ -177,6 +177,10 @@ Public NotInheritable Class DrawingCleaner
         If document Is Nothing Then Throw New InvalidDataException("DXF-faili CAD-struktuuri ei saanud lugeda.")
         Dim droppedAttributes = ValidateLoadedEntities(snapshot, document, options.RemoveText)
         document.Entities.ActiveLayout = "Model"
+        ' 1.21.0: Tekla detailijoonis (kõik on nimelistes plokkides): põhivaate plokid võetakse enne loendust lahti ja kõik muu
+        ' (mõõdud, märked, teised vaated, peitjooned, teljeristid) läheb vormistusena välja (TeklaSheet).
+        Dim teklaNotes As New List(Of String)
+        Dim teklaDecor As HashSet(Of EntityObject) = If(options.RemoveSheetDecor, TeklaSheet.Prepare(document, teklaNotes), Nothing)
         Dim originals = document.Entities.All.ToList()
         Dim layers = originals.Select(Function(e) e.Layer.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
         Dim linetypes = originals.Select(Function(e) EffectiveLinetype(e)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(name) name, StringComparer.OrdinalIgnoreCase).ToList()
@@ -199,7 +203,12 @@ Public NotInheritable Class DrawingCleaner
         If options.RemoveSheetDecor Then
             Dim annotated = extraDimensions > 0 OrElse extraTables > 0 OrElse originals.Any(Function(e) TypeOf e Is Text OrElse TypeOf e Is MText OrElse TypeOf e Is Dimension OrElse TypeOf e Is Leader) OrElse
                 (dwg IsNot Nothing AndAlso dwg.Removed.Any(Function(item) item.Value > 0 AndAlso (item.Key = "Tekst" OrElse item.Key = "Mõõdud")))
-            decor = SheetDecor.Find(originals, Function(e) options.ExcludedLayers.Contains(e.Layer.Name) OrElse options.ExcludedLinetypes.Contains(EffectiveLinetype(e)), annotated, decorNotes)
+            If teklaDecor Is Nothing Then
+                decor = SheetDecor.Find(originals, Function(e) options.ExcludedLayers.Contains(e.Layer.Name) OrElse options.ExcludedLinetypes.Contains(EffectiveLinetype(e)), annotated, decorNotes)
+            Else
+                decor = teklaDecor
+                decorNotes.AddRange(teklaNotes)
+            End If
         End If
         For Each entity In originals
             Dim reason As String = Nothing

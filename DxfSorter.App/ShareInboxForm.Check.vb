@@ -82,6 +82,21 @@ Partial Friend NotInheritable Class ShareInboxForm
         Require(timeline.MessageCount = 3 AndAlso tabBar.Has("files"), "Kanali vestluses peab olema kolm sõnumit ja manuste sakk.")
         Await SaveViewAsync(outputFolder, "vestlused.png")
 
+        ' 1.20.0: sõnumi teksti saab kopeerida sõnumi kõrval olevast nupust ja valida eraldi aknas (lõikelauda siin ei muudeta).
+        Dim copyItem = timeline.CheckCopyTool()
+        Require(copyItem IsNot Nothing, "Tekstiga sõnumi kõrval peab olema teksti kopeerimise nupp.")
+        Using textWindow = MessageTextWindow(copyItem)
+            textWindow.StartPosition = FormStartPosition.Manual
+            textWindow.Location = New Point(Left + (Width - textWindow.Width) \ 2, Top + Height - textWindow.Height - LogicalToDeviceUnits(60))
+            textWindow.Show(Me)
+            Await Task.Delay(150)
+            Dim shown = textWindow.Controls.OfType(Of Panel)().SelectMany(Function(panel) panel.Controls.OfType(Of TextBox)()).FirstOrDefault()
+            Require(shown IsNot Nothing AndAlso shown.ReadOnly AndAlso shown.Text.Replace(vbCrLf, vbLf) = ChatTimeline.MessageText(copyItem).Replace(vbCrLf, vbLf),
+                    "Sõnumi teksti aknas peab olema sama tekst valitavana.")
+            AppTheme.CheckButtonLayout(textWindow)
+            Await SaveViewAsync(outputFolder, "vestlused-teksti-kopeerimine.png")
+        End Using
+
         ' Manused: vaikimisi märgitud joonis, varasema sõnumi teine fail avaneb originaalina.
         ShowTab("files")
         Require(fileList.SelectedId = "question|1", "Manustes peab olema vaikimisi valitud märgitud joonis.")

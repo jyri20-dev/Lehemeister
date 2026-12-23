@@ -95,6 +95,10 @@ Namespace Bending
             End If
             result.Facts = DrawingFacts.FromText(If(extraText, "") & Environment.NewLine & DrawingFacts.TextFromDocument(document))
 
+            ' 1.20.0: laotuse eksport, kus paindejooned on omaette kihil, loetakse kihi järgi (märget DOWN/UP … R … ei ole vaja).
+            Dim layered = FromBendLayers(fileName, document, result)
+            If layered IsNot Nothing Then Return layered
+
             Dim pieces As New List(Of Piece)
             Dim circles As New List(Of Circle2)
             Dim notes As New List(Of Note)
@@ -187,6 +191,160 @@ Namespace Bending
             Next
             result.Notes.Add("Lahtilaotuse vaade joonisel " & Fmt(length) & " × " & Fmt(width) & " → mõõtkavaga 1:" & Fmt(s) & " " & result.Blank.Describe())
             Return result
+        End Function
+
+        Private Shared ReadOnly LayerAnglePattern As New Regex("(?<a>\d+(?:[.,]\d+)?)\s*[°º˚]", RegexOptions.CultureInvariant)
+        Private Shared ReadOnly LayerRadiusPattern As New Regex("(?i)(?<![a-z])R\s?(?<r>\d+(?:[.,]\d+)?)", RegexOptions.CultureInvariant)
+
+        ''' <summary>True: joonisel on sirgeid paindejoonte kihil (Bend Lines Up / Down, IV_BEND, BEND …): laotus loetakse kihi järgi.</summary>
+        Public Shared Function HasBendLayers(document As DxfDocument) As Boolean
+            Return FlatBlank.BendLayerLines(document).Count > 0
+        End Function
+
+        Private Class LayerText
+            Public Text As String
+            Public X As Double
+            Public Y As Double
+        End Class
+
+        ''' <summary>Lahtilaotuse eksport, kus paindejooned on omaette kihil (SpaceClaim, TruTops Boost, Inventor, Lehemeistri enda
+        ''' eksport): kontuur on ülejäänud kihtidel, painde suund tuleb kihi nimest (… Up / … Down), nurk joone kõrval olevast
+        ''' tekstist (90°). Raadiust sellises failis tavaliselt ei ole (tuleb tööriistast). Nothing, kui paindekihti ei ole või
+        ''' paindejooni ümbritsevat suletud kontuuri ei leitud (teated lisatakse previous.Notes-i).</summary>
+        Private Shared Function FromBendLayers(fileName As String, document As DxfDocument, previous As DrawingSheetBends) As DrawingSheetBends
+            Dim layerLines = FlatBlank.BendLayerLines(document)
+            If layerLines.Count = 0 Then Return Nothing
+            Dim layerNames = layerLines.Select(Function(l) l.Layer.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            Dim lead = "Paindejoonte kiht (" & String.Join(", ", layerNames) & "): "
+
+            ' Kontuur: nähtav geomeetria, mis ei ole paindejoonte ega märkuste kihil (laotuse ekspordis plokke ei ole).
+            Dim pieces As New List(Of Piece)
+            Dim circles As New List(Of Circle2)
+            Dim unusedNotes As New List(Of Note)
+            Dim counted = 0
+            Dim geometry As New List(Of EntityObject)
+            geometry.AddRange(document.Entities.Lines)
+            geometry.AddRange(document.Entities.Arcs)
+            geometry.AddRange(document.Entities.Circles)
+            geometry.AddRange(document.Entities.Polylines2D)
+            geometry.AddRange(document.Entities.Splines)
+            geometry.AddRange(document.Entities.Ellipses)
+            For Each entity In geometry
+                Dim layerName = If(entity.Layer?.Name, "")
+                If FlatBlank.IsBendLineLayer(layerName) OrElse FlatBlank.IsAnnotationLayer(layerName) Then Continue For
+                AddEntity(entity, False, 0, pieces, circles, unusedNotes, counted)
+            Next
+
+            ' Paindejooned kihi kaupa (suund kihi nimest); kokkupuutuvad tükid samal sirgel on üks joon.
+            Dim bendLines As New List(Of DrawSegment)
+            Dim bendUp As New List(Of Boolean)
+            Dim unknownDirection = 0
+            For Each group In layerLines.GroupBy(Function(l) l.Layer.Name, StringComparer.OrdinalIgnoreCase)
+                Dim down = FlatBlank.IsDownBendLayer(group.Key)
+                Dim known = down OrElse FlatBlank.IsUpBendLayer(group.Key)
+                For Each merged In MergeCollinear(group.Select(Function(l) DrawSegment.Line(l.StartPoint.X, l.StartPoint.Y, l.EndPoint.X, l.EndPoint.Y)).ToList(), 0.05)
+                    bendLines.Add(merged)
+                    bendUp.Add(Not down)
+                    If Not known Then unknownDirection += 1
+                Next
+            Next
+            Dim view = FindView(pieces, New List(Of DrawSegment), bendLines.Select(Function(line) Middle(line)).ToList())
+            If view Is Nothing Then
+                previous.Notes.Add(lead & bendLines.Count.ToString(CultureInfo.InvariantCulture) & " joont, aga neid ümbritsevat suletud kontuuri ei leitud.")
+                Return Nothing
+            End If
+
+            Dim facts = If(previous.Facts, DrawingFacts.FromText(""))
+            Dim result As New DrawingSheetBends With {.SourceFile = fileName, .Facts = facts}
+            result.Notes.AddRange(previous.Notes)
+            Dim length As Double, width As Double, angle As Double
+            FlatBlank.MinimalRectangle(view.Polygon, length, width, angle)
+            Dim s = 1.0
+            If (Double.IsFinite(facts.DrawingScale) AndAlso facts.DrawingScale > 0) OrElse (Double.IsFinite(facts.FlatLength) AndAlso facts.FlatLength > 0) Then
+                Dim scaleChecked As Boolean
+                s = ChooseScale(facts, length, result.Notes, scaleChecked)
+            End If
+            If document.DrawingVariables.InsUnits = Units.DrawingUnits.Inches Then
+                s *= 25.4
+                result.Notes.Add("Joonise ühik on toll: mõõdud on teisendatud millimeetriteks (× 25,4).")
+            End If
+            result.Scale = s
+
+            Dim outer = view.Chain
+            Dim holes As New List(Of FlatBlank.Hole)
+            For Each circle In circles
+                If circle.R <= 0 OrElse Not Inside(view.Polygon, circle.X, circle.Y) Then Continue For
+                holes.Add(New FlatBlank.Hole With {.X = circle.X * s, .Y = circle.Y * s, .Diameter = 2 * circle.R * s})
+            Next
+            Dim innerLoops = view.Loops.Where(Function(c) c IsNot outer AndAlso FlatBlank.Outline(c).All(Function(p) Inside(view.Polygon, p.X, p.Y))).Count()
+            Dim cutouts = FlatBlank.InnerCutouts(outer, view.Loops).Select(Function(c) Simplify(c.Select(Function(segment) ScaleSegment(segment, s)).ToList())).ToList()
+            result.Blank = FlatBlank.FromChain(Simplify(outer.Select(Function(segment) ScaleSegment(segment, s)).ToList()), holes, innerLoops, document, cutouts)
+
+            ' Nurk: joone kõrval olev tekst (90°); kui kõrval ei ole, aga kõik joonise nurgatekstid on samad, siis see.
+            Dim texts As New List(Of LayerText)
+            For Each item In document.Entities.Texts
+                If item.IsVisible AndAlso Not String.IsNullOrWhiteSpace(item.Value) Then texts.Add(New LayerText With {.Text = item.Value, .X = item.Position.X, .Y = item.Position.Y})
+            Next
+            For Each item In document.Entities.MTexts
+                If item.IsVisible Then texts.Add(New LayerText With {.Text = item.PlainText(), .X = item.Position.X, .Y = item.Position.Y})
+            Next
+            For Each item In texts
+                item.Text = If(item.Text, "").Replace("%%d", "°").Replace("%%D", "°").Replace("\U+00B0", "°").Replace("\u+00b0", "°")
+            Next
+            texts = texts.Where(Function(t) LayerAnglePattern.IsMatch(t.Text)).ToList()
+            Dim common = texts.Select(Function(t) Num(LayerAnglePattern.Match(t.Text).Groups("a").Value)).Distinct().ToList()
+            Dim assumedAngle = 0, outsideView = 0, up = 0, down2 = 0
+            For i = 0 To bendLines.Count - 1
+                Dim line = bendLines(i)
+                If Not SpansView(line, view) Then
+                    outsideView += 1
+                    Continue For
+                End If
+                Dim lineLength = Math.Sqrt((line.X2 - line.X1) ^ 2 + (line.Y2 - line.Y1) ^ 2)
+                Dim reach = Math.Max(10, 0.1 * lineLength)
+                Dim nearest = texts.Select(Function(t) (Item:=t, Distance:=PointToSegment(t.X, t.Y, line))).
+                    Where(Function(t) t.Distance <= reach).OrderBy(Function(t) t.Distance).Select(Function(t) t.Item).FirstOrDefault()
+                Dim bendAngle = Double.NaN, bendRadius = Double.NaN
+                If nearest IsNot Nothing Then
+                    bendAngle = Num(LayerAnglePattern.Match(nearest.Text).Groups("a").Value)
+                    Dim r = LayerRadiusPattern.Match(nearest.Text)
+                    If r.Success Then bendRadius = Num(r.Groups("r").Value)
+                ElseIf common.Count = 1 Then
+                    bendAngle = common(0)
+                End If
+                If Double.IsNaN(bendAngle) OrElse bendAngle <= 0 OrElse bendAngle >= 180 Then
+                    bendAngle = 90
+                    assumedAngle += 1
+                End If
+                Dim mark As New DrawingBendMark With {.X1 = line.X1 * s, .Y1 = line.Y1 * s, .X2 = line.X2 * s, .Y2 = line.Y2 * s,
+                                                      .Angle = bendAngle, .Up = bendUp(i), .Radius = bendRadius, .Length = lineLength * s}
+                DrawingBendCheck.ClipToContour(mark, result.Blank.Contour, ownStretch:=True)
+                If result.Marks.Any(Function(m) SameLine(m, mark)) Then Continue For
+                result.Marks.Add(mark)
+                If mark.Up Then up += 1 Else down2 += 1
+            Next
+            If result.Marks.Count = 0 Then
+                previous.Notes.Add(lead & "ükski joon ei ulatu üle lahtilaotuse kontuuri.")
+                Return Nothing
+            End If
+            result.Marks.Sort(Function(a, b)
+                                  Dim byX = Math.Min(a.X1, a.X2).CompareTo(Math.Min(b.X1, b.X2))
+                                  Return If(byX <> 0, byX, Math.Min(a.Y1, a.Y2).CompareTo(Math.Min(b.Y1, b.Y2)))
+                              End Function)
+            result.Notes.Add(lead & result.Marks.Count.ToString(CultureInfo.InvariantCulture) & " painet (üles " & up.ToString(CultureInfo.InvariantCulture) &
+                             ", alla " & down2.ToString(CultureInfo.InvariantCulture) & "), " & result.Blank.Describe())
+            If outsideView > 0 Then result.Notes.Add("Paindejoonte kihil on " & outsideView.ToString(CultureInfo.InvariantCulture) & " joont, mis ei ulatu üle kontuuri: jäeti välja.")
+            If unknownDirection > 0 Then result.Notes.Add("Kihi nimest ei selgu painde suund (üles/alla): eeldatud üles. Kontrolli suunda.")
+            If assumedAngle > 0 Then result.Notes.Add("Nurka paindejoone kõrval ei ole (" & assumedAngle.ToString(CultureInfo.InvariantCulture) & " joont): eeldatud 90°. Kontrolli nurka.")
+            If result.Marks.All(Function(m) Double.IsNaN(m.Radius)) Then result.Notes.Add("Siseraadiust failis ei ole: see tuleb valitud tööriistast.")
+            Return result
+        End Function
+
+        Private Shared Function PointToSegment(x As Double, y As Double, line As DrawSegment) As Double
+            Dim dx = line.X2 - line.X1, dy = line.Y2 - line.Y1
+            Dim lengthSquared = dx * dx + dy * dy
+            Dim along = If(lengthSquared < 0.000000000001, 0.0, Math.Max(0.0, Math.Min(1.0, ((x - line.X1) * dx + (y - line.Y1) * dy) / lengthSquared)))
+            Return Math.Sqrt((x - line.X1 - along * dx) ^ 2 + (y - line.Y1 - along * dy) ^ 2)
         End Function
 
         ''' <summary>Lahtilaotus samamoodi nagu „Laserile“ (Laser.LaserPrep): vaade, mille juures on paindemärked, mõõtkava joonise mõõtudest

@@ -25,7 +25,7 @@ Friend Module PdfReadingRegression
         Finally
             Directory.Delete(root, True)
         End Try
-        Console.WriteLine("PASS: PDF-joonise lugemine (külgvaade + lahtilaotus, vasak/parem, pööratud leht; PDF + DXF: vaade pildina, pööratud ja teiselt poolt vaadatud DXF).")
+        Console.WriteLine("PASS: PDF-joonise lugemine (külgvaade + lahtilaotus, vasak/parem, pööratud leht; PDF + DXF: vaade pildina, pööratud ja teiselt poolt vaadatud DXF; lehe vaade pildi, joonte ja tekstiga).")
     End Sub
 
     ' Külgvaade (180 + 70 mm, 30°, paksus 8, siseraadius 8) ja sama detaili lahtilaotus paindejoonega, mõõtkava 1:2, ilma DOWN/UP märketa.
@@ -176,6 +176,21 @@ Friend Module PdfReadingRegression
                Math.Abs((trayMarks.BoxMaxY - trayMarks.BoxMinY) - 160 * k) < 1.5,
                "pildina vaade: kast peab tulema pildilt (200 × 160 mm), saadi " & F((trayMarks.BoxMaxX - trayMarks.BoxMinX) / k) & " × " & F((trayMarks.BoxMaxY - trayMarks.BoxMinY) / k) &
                " pildilt=" & trayMarks.BoxFromImage)
+        ' 1.20.0 (kasutaja 23.12.2026: vestluses avatud PDF-ist ei saanud midagi lugeda): sama leht vaatamiseks (PdfPageView) –
+        ' pildina tehtud vaade on alles, paindejooned on hallid katkendjooned ja märgete tekst on oma kohal (püstine kiri püsti).
+        Dim pageView = PdfPageView.Read(trayFile, 1)
+        Expect(Math.Abs(pageView.Width - 841.89) < 0.01 AndAlso Math.Abs(pageView.Height - 595.276) < 0.01, "lehe vaade: lehe mõõt " & F(pageView.Width) & " × " & F(pageView.Height))
+        Expect(pageView.Pictures.Count = 1 AndAlso Math.Abs(pageView.Pictures(0).Width - (200 * k + 2 * 20 * 72 / 150.0)) < 1.5 AndAlso pageView.Pictures(0).Data.Length > 8 AndAlso
+               pageView.Pictures(0).Data(1) = AscW("P"c), "lehe vaade: pildina tehtud vaade peab olema PNG-na olemas")
+        Dim dashedShapes = pageView.Shapes.Where(Function(s) s.Stroked AndAlso s.Dashes IsNot Nothing).ToList()
+        Expect(dashedShapes.Count = 4 AndAlso dashedShapes.All(Function(s) s.StrokeRed > 100 AndAlso s.StrokeRed < 150 AndAlso s.Dashes.Length = 2),
+               "lehe vaade: 4 halli katkendjoonega paindejoont, saadi " & dashedShapes.Count)
+        Expect(pageView.Shapes.Where(Function(s) s.Stroked AndAlso s.Dashes Is Nothing AndAlso s.StrokeRed = 0).Count() = 6, "lehe vaade: raam ja nurgatempel mustade joontena")
+        ' Püstise kirja annab PDF-i lugeja tähthaaval: iga täht on oma alusjoonega (alt üles), nii et pildil jääb kiri püsti.
+        Dim uprightWords = pageView.Texts.Where(Function(t) t.Text = "D" AndAlso Math.Abs(t.EndX - t.X) < 0.5 AndAlso t.EndY > t.Y + 2).Count()
+        Dim levelWords = pageView.Texts.Where(Function(t) t.Text = "DOWN" AndAlso Math.Abs(t.EndY - t.Y) < 0.5 AndAlso t.EndX > t.X + 5).Count()
+        Expect(uprightWords = 2 AndAlso levelWords = 2 AndAlso pageView.Texts.All(Function(t) t.Size > 6 AndAlso t.Size < 12),
+               "lehe vaade: märgete tekst (2 rõhtsat sõna DOWN ja 2 püstist algustähte D), saadi " & levelWords & " ja " & uprightWords)
         Dim tray = {(20.0, 0.0), (180.0, 0.0), (180.0, 20.0), (200.0, 20.0), (200.0, 140.0), (180.0, 140.0), (180.0, 160.0), (20.0, 160.0), (20.0, 140.0), (0.0, 140.0), (0.0, 20.0), (20.0, 20.0)}
         Dim trayPair = PdfFlatPairing.Pair(trayMarks, blankOf(tray.Select(Function(p) (X:=p.Item1 + 54.6, Y:=p.Item2 - 0.6))), 1 / k)
         Expect(trayPair.Mapped AndAlso Math.Abs(trayPair.ScaleMm - 1 / k) < 0.000001 AndAlso trayPair.Rotation = 0 AndAlso Not trayPair.Mirrored,

@@ -75,6 +75,7 @@ Module Program
         If args.Length > 0 AndAlso args(0) = "--clean-checks" Then
             CleaningRegression.Run()
             DwgCleaningRegression.Run()
+            TeklaSheetRegression.Run()
             DrawingSceneRegression.Run()
             ViewerStage2Regression.Run()
             If args.Length <> 3 Then Throw New ArgumentException("--clean-checks sisend.dxf väljund.dxf")

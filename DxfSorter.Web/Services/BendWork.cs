@@ -34,6 +34,10 @@ public sealed class BendResult
     public List<string> Notes = new();
     /// <summary>Töökoja lahtilaotuse nurki ei saanud taastada: laseri DXF-i ei pakuta.</summary>
     public bool ShopDxfBlocked;
+    /// <summary>1.20.0: teravate nurgasälkude arv, kuhu saab nurga leevenduse pakkuda (0 = pakkumist ei ole).</summary>
+    public int SharpCorners;
+    /// <summary>Leevenduse ruudu külg mm (kahe painde ühine tsoon).</summary>
+    public double ReliefSide;
 }
 
 /// <summary>
@@ -309,7 +313,7 @@ public static class BendWork
 
     // ---- Arvutus ----
 
-    public static BendResult Compute(LoadedPart part, BendSetup setup, string workFolder)
+    public static BendResult Compute(LoadedPart part, BendSetup setup, string workFolder, bool cornerRelief = false)
     {
         var result = new BendResult();
         if (part?.Blank == null || part.Marks.Count == 0) return result;
@@ -331,6 +335,10 @@ public static class BendWork
             result.StepFaces = BentSolidStep.Write(stepFile, SafeName(part.Name), part.Blank.Contour, part.Blank.Holes, part.Marks, setup.Thickness, report, part.Blank.Cutouts);
             result.StepFile = stepFile;
             result.Notes.AddRange(report.Notes);
+            // 1.20.0: nurga leevendus on kasutaja valik (pakkumine); linnukesega jääb see lahtilaotusse ja lõike-DXF-i.
+            result.SharpCorners = report.SharpCornerCount;
+            result.ReliefSide = report.ReliefSide;
+            report.KeepCornerRelief = cornerRelief && report.SharpCornerCount > 0;
             var model = SheetMetalModel.Load(stepFile);
             model.Corners = report;
             result.Model = model;

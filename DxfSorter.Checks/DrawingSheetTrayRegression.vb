@@ -111,7 +111,30 @@ Friend Module DrawingSheetTrayRegression
             If outer.Vertices.Count <> sheet.Blank.Contour.Count Then
                 Throw New Exception("Taastatud lahtilaotusel sama arv kontuuri lõike kui joonisel: " & outer.Vertices.Count.ToString() & " / " & sheet.Blank.Contour.Count.ToString())
             End If
-            Console.WriteLine("PASS: ristuvate painetega kandik: ilma aruandeta keeld, aruandega tahkis ja lahtilaotuse V-sälgud joonise järgi.")
+            ' 1.20.0: nurga leevendused (kasutaja valik). Sama mudel, aga terava sälgu tippu tagasi ei panda: igas nurgas jääb lahtilaotusse
+            ' ruut (kahe painde ühine tsoon). Pindala on taastatud laotusest väiksem nelja nurga võrra ja märkus ütleb leevenduste arvu.
+            Dim restoredArea = Math.Abs(outer.SignedArea())
+            Dim reliefReport As New BentSolidReport With {.SimplifyCorners = True, .KeepCornerRelief = True}
+            Dim reliefFile = Path.Combine(folder, "kandik-leevendus.step")
+            BentSolidStep.Write(reliefFile, "kandik", sheet.Blank.Contour, sheet.Blank.Holes, sheet.Marks, thickness, reliefReport, sheet.Blank.Cutouts)
+            If reliefReport.SharpCornerCount <> 4 OrElse Not (reliefReport.ReliefSide > 1) Then
+                Throw New Exception("Kandikul 4 terava sälguga nurka ja leevenduse külg üle 1 mm, saadi " & reliefReport.SharpCornerCount.ToString() & " / " & reliefReport.ReliefSide.ToString("0.##"))
+            End If
+            Dim reliefModel = SheetMetalModel.Load(reliefFile)
+            reliefModel.Corners = reliefReport
+            Dim reliefShop = StepBending.ShopPattern(reliefModel, setup)
+            If reliefShop.Pattern Is Nothing OrElse reliefShop.CornersMissing Then Throw New Exception("Leevendustega lahtilaotus peab tekkima: " & String.Join(" | ", reliefShop.Problems))
+            Dim reliefOuter = reliefShop.Pattern.Contours.OrderByDescending(Function(c) Math.Abs(c.SignedArea())).First()
+            Dim removed = restoredArea - Math.Abs(reliefOuter.SignedArea())
+            Dim side = reliefReport.ReliefSide
+            If removed < 0.5 * side * side OrElse removed > 4.2 * side * side Then
+                Throw New Exception("Leevendustega laotus peab olema nelja nurga võrra väiksem (ruudu külg " & side.ToString("0.##") & "): pindala vahe " & removed.ToString("0.##") & " mm².")
+            End If
+            If reliefOuter.Vertices.Count <= outer.Vertices.Count Then Throw New Exception("Leevendusega nurgas on rohkem tippe kui teraval sälgul: " & reliefOuter.Vertices.Count.ToString() & " / " & outer.Vertices.Count.ToString())
+            If Not reliefShop.Notes.Any(Function(n) n.StartsWith("Nurga leevendused (4)")) OrElse reliefShop.Notes.Any(Function(n) n.StartsWith("Kandiku nurgasälkude tipud")) Then
+                Throw New Exception("Leevenduste märkus peab olema ja tippude taastamise märkus puuduma: " & String.Join(" | ", reliefShop.Notes))
+            End If
+            Console.WriteLine("PASS: ristuvate painetega kandik: ilma aruandeta keeld, aruandega tahkis ja lahtilaotuse V-sälgud joonise järgi; nurga leevendused valikuna.")
             ReliefCorners(folder, setup)
         Finally
             Directory.Delete(folder, True)

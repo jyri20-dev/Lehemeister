@@ -880,13 +880,17 @@ Namespace Bending
         ''' <summary>Töökoja lahtilaotus tehti mudelist, kust ristuvate painete nurk oli välja lõigatud (<see cref="BentSolidReport"/>):
         ''' iga sellise nurga kohal asendatakse lahtilaotuse kontuuri lõik sälgu külgede pikenduste lõikepunktiga (joonise V-sälgu tipp).
         ''' Lahtilaotus seotakse joonise kontuuriga (pööre/peegeldus, keskpunktid kohakuti). Tagastab taastatud nurkade arvu.</summary>
-        Public Shared Function RestoreCorners(pattern As FlatPattern, drawingContour As IEnumerable(Of DrawSegment), report As BentSolidReport) As Integer
+        ''' <param name="shapedOnly">True (nurga leevendused valitud): terava V-sälguga nurki ei taastata, ainult oma kujuga nurgad.</param>
+        Public Shared Function RestoreCorners(pattern As FlatPattern, drawingContour As IEnumerable(Of DrawSegment), report As BentSolidReport,
+                                              Optional shapedOnly As Boolean = False) As Integer
             If pattern Is Nothing OrElse report Is Nothing OrElse report.CornerCuts.Count = 0 OrElse pattern.Contours.Count = 0 Then Return 0
+            If shapedOnly AndAlso report.SharpCornerCount = report.CornerCuts.Count Then Return 0
             Dim outer = pattern.Contours.OrderByDescending(Function(c) Math.Abs(c.SignedArea())).First()
             Dim bestMap = DrawingToShop(pattern, drawingContour, Nothing, report)
             If bestMap Is Nothing Then Return 0
             Dim restored = 0
             For Each cut In report.CornerCuts
+                If shapedOnly AndAlso cut.Outline.Count <= 3 Then Continue For
                 ' V-sälk (eemaldatud osa on kaks sirget: sisenemine, tipp, väljumine) taastatakse külgede pikenduste lõikepunktina. Muu kuju
                 ' (kevenduskaar, ring või ristkülikukujuline sälk nurgas) ainult joonise järgi: külgede pikendus täidaks seal sälgu materjaliga.
                 Dim done = If(cut.Outline.Count > 3,
@@ -1792,6 +1796,23 @@ NextHole:
         ''' <summary>True: ristuvate painete kattuv nurk lõigatakse mudelist välja (kandik, kast nurgasälkudega). Siis peab töökoja
         ''' lahtilaotuse nurgad taastama <see cref="BentSolidStep.RestoreCorners"/>-iga, muidu jääks laserifaili ruudukujuline sälk.</summary>
         Public Property SimplifyCorners As Boolean
+        ''' <summary>1.20.0 (kasutaja 23.12.2026: "programm tekitaks ise nurga leevendused nagu Boostis Corner Relief … pakuks"):
+        ''' True = kasutaja valis nurga leevendused. Terava sälguga (V) nurkades jääb töökoja lahtilaotusse sama ruut, mis mudelist
+        ''' välja lõigati (kahe painde tsooni ühine osa) – sälgu tippu tagasi ei panda. Oma kujuga nurgad (kevenduskaar joonisel)
+        ''' taastatakse ikka joonise järgi.</summary>
+        Public Property KeepCornerRelief As Boolean
+        ''' <summary>Terava sälguga (V) nurkade arv: neile saab leevenduse lisada (KeepCornerRelief).</summary>
+        Public ReadOnly Property SharpCornerCount As Integer
+            Get
+                Return CornerCuts.Where(Function(cut) cut.Outline.Count <= 3).Count()
+            End Get
+        End Property
+        ''' <summary>Leevenduse ruudu külg millimeetrites (suurim nurkade seast); 0, kui nurki ei ole.</summary>
+        Public ReadOnly Property ReliefSide As Double
+            Get
+                Return If(CornerCuts.Count = 0, 0, CornerCuts.Max(Function(cut) cut.Reach) * Math.Sqrt(2))
+            End Get
+        End Property
         ''' <summary>Mida mudelis lihtsustati.</summary>
         Public ReadOnly Property Notes As New List(Of String)
         ''' <summary>Välja lõigatud nurgad lahtilaotuse (joonise) koordinaatides.</summary>

@@ -1858,3 +1858,13 @@ Programmi omanik ja autor on Jüri Vahter.;The program's owner and author is Jü
 Programmist;About the program;О программе;
 Lehemeister kuulub Jüri Vahterile ja on tehtud tehisintellekti (AI) abil. Head kasutamist kõigile!;Lehemeister belongs to Jüri Vahter and was made with the help of artificial intelligence (AI). Enjoy using it, everyone!;Lehemeister принадлежит Юри Вахтеру и создан с помощью искусственного интеллекта (ИИ). Удачного использования всем!;
 Esimene versioon 0.1 – jaanuar 2026. Praegune versioon;First version 0.1 – January 2026. Current version;Первая версия 0.1 – январь 2026. Текущая версия;algus
+Lisa nurga leevendused;Add corner reliefs;Добавить угловые вырезы;
+Joonisel ei ole nurga leevendusi (;The drawing has no corner reliefs (;На чертеже нет угловых вырезов (;algus
+ nurka). Programm saab need ise lisada.; corners). The program can add them itself.; угл.). Программа может добавить их сама.;osa
+Kopeeri tekst;Copy text;Копировать текст;
+Vali tekst…;Select text…;Выделить текст…;
+Sõnumi tekst;Message text;Текст сообщения;
+Sõnumi tekst on kopeeritud.;The message text has been copied.;Текст сообщения скопирован.;
+Teksti ei saanud kopeerida.;The text could not be copied.;Не удалось скопировать текст.;
+Vali hiirega osa tekstist ja vajuta Ctrl+C või kopeeri kõik.;Select part of the text with the mouse and press Ctrl+C, or copy everything.;Выделите мышью часть текста и нажмите Ctrl+C или скопируйте всё.;
+Kopeeri kõik;Copy all;Копировать всё;

@@ -65,7 +65,9 @@ Partial Friend Class BendCheckForm
         If extension = ".pdf" Then Return False
         ' Laotuse DXF (mitte joonisleht) ilma PDF-ita läheb vana teed; joonisleht loetakse siin.
         Dim flatProblem As String = Nothing
-        If TryFlatBlank(fileName, flatProblem) IsNot Nothing Then Return False
+        ' 1.20.0: laotuse eksport, kus paindejooned on omaette kihil (Bend Lines Up / Down, BEND), loetakse koos painetega.
+        Dim plainFlat = TryFlatBlank(fileName, flatProblem)
+        If plainFlat IsNot Nothing AndAlso Not DrawingSheetBends.HasBendLayers(plainFlat.Document) Then Return False
         Dim sheet = ReadSheet(fileName, pdf)
         If sheet Is Nothing OrElse sheet.Blank Is Nothing OrElse sheet.Marks.Count = 0 Then Return False
         lastFolder = Path.GetDirectoryName(fileName)
@@ -179,6 +181,7 @@ Partial Friend Class BendCheckForm
         drawingSimSteps = Nothing
         lastFlatBlank = Nothing
         lastFlatMarks = Nothing
+        ResetReliefOffer()
         Dim isPdf = Path.GetExtension(fileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
         Dim pdf = If(isPdf, fileName, DrawingMaterial.CompanionPdf(fileName))
         ' Sama nimega DXF eelistatakse (DWG on sageli joonisleht); kui kõrval CAD-faili ei ole, kasutatakse valitud faili.
@@ -192,7 +195,19 @@ Partial Friend Class BendCheckForm
         ' märked, paindejooned ja lahtilaotuse vaade joonislehelt endalt.
         Dim flatProblem As String = Nothing
         Dim flatCad = If(cad Is Nothing, Nothing, TryFlatBlank(cad, flatProblem))
-        If pdf Is Nothing OrElse flatCad Is Nothing Then
+        ' 1.20.0: DXF-is on paindejooned kihil ja PDF-is paindemärkeid ei ole (või PDF-i ei ole): painded tulevad DXF-i kihist.
+        Dim layeredCad = flatCad IsNot Nothing AndAlso DrawingSheetBends.HasBendLayers(flatCad.Document)
+        If layeredCad AndAlso pdf IsNot Nothing Then
+            If recognizedMarks Is Nothing Then
+                Try
+                    recognizedMarks = PdfBendMarks.Read(pdf)
+                Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                    Diagnostics.EventInfo("Pinnalaotus: PDF-i paindemärkeid ei saanud lugeda", ex.Message, pdf)
+                End Try
+            End If
+            layeredCad = recognizedMarks Is Nothing OrElse Not recognizedMarks.Marks.Any(Function(m) Not Double.IsNaN(m.Angle))
+        End If
+        If pdf Is Nothing OrElse flatCad Is Nothing OrElse layeredCad Then
             Dim candidates As New List(Of String)
             If Not isPdf Then candidates.Add(fileName)
             If cad IsNot Nothing Then candidates.Add(cad)
@@ -530,12 +545,27 @@ Partial Friend Class BendCheckForm
                     If File.Exists(target) Then Throw New IOException("Fail on juba olemas: " & target)
                 Next
                 Dim stepNote As String
+                Dim cornerNote = ""
                 Try
                     Dim faceCount = BentSolidStep.Write(stepFile, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, cutouts:=lastFlatBlank.Cutouts)
                     stepNote = "STEP: tahkis, " & faceCount.ToString(CultureInfo.CurrentCulture) & " tahku."
                 Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException
-                    stepNote = "STEP-i ei tehtud: " & ex.Message
-                    stepFile = ""
+                    ' 1.20.0 (kasutaja 23.12.2026: programm ei teinud kandikust 3D mudelit, sest nurkades ei ole leevendusi): ristuvate
+                    ' painete nurk tehakse leevendusega (kahe painde ühine tsoon välja lõigatud) ja see öeldakse teates välja.
+                    Try
+                        If File.Exists(stepFile) Then File.Delete(stepFile)
+                        Dim cornerReport As New BentSolidReport With {.SimplifyCorners = True}
+                        Dim faceCount = BentSolidStep.Write(stepFile, baseName, lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, cornerReport, lastFlatBlank.Cutouts)
+                        If cornerReport.CornerCuts.Count = 0 Then Throw New InvalidDataException(ex.Message)
+                        stepNote = "STEP: tahkis, " & faceCount.ToString(CultureInfo.CurrentCulture) & " tahku."
+                        cornerNote = "Nurga leevendused (" & cornerReport.CornerCuts.Count.ToString(CultureInfo.CurrentCulture) & "): STEP-is on ristuvate painete nurgas kuni " &
+                            Fmt(cornerReport.ReliefSide) & " mm ruut välja lõigatud. Kontrolli, et see sobib detailile."
+                        stepNote &= " " & cornerNote
+                    Catch second As Exception When TypeOf second Is InvalidDataException OrElse TypeOf second Is InvalidOperationException OrElse TypeOf second Is IOException
+                        If File.Exists(stepFile) Then File.Delete(stepFile)
+                        stepNote = "STEP-i ei tehtud: " & second.Message
+                        stepFile = ""
+                    End Try
                 End Try
                 mesh.WriteStl(stlFile)
                 mesh.WriteDxf(dxfFile)
@@ -543,7 +573,8 @@ Partial Friend Class BendCheckForm
                 operation.Complete("STEP=" & stepFile & Environment.NewLine & "STL=" & stlFile & Environment.NewLine & "DXF=" & dxfFile & Environment.NewLine & mesh.Describe() & Environment.NewLine & stepNote)
                 ' 1.13.76: tulemus teatena (enne aken, mida pidi OK-ga sulgema); STEP-i puudumine on hoiatus.
                 UiToast.NotifyFolder(Me, "3D mudel salvestatud: " & String.Join(", ", New String() {stepFile, stlFile, dxfFile}.Where(Function(file) file <> "").Select(Function(file) Path.GetFileName(file))) &
-                                     If(stepFile = "" AndAlso stepNote <> "", Environment.NewLine & stepNote, ""), folder, If(stepFile = "", ToastKind.Warning, ToastKind.Success))
+                                     If(stepFile = "" AndAlso stepNote <> "", Environment.NewLine & stepNote, "") &
+                                     If(cornerNote = "", "", Environment.NewLine & cornerNote), folder, If(stepFile = "" OrElse cornerNote <> "", ToastKind.Warning, ToastKind.Success))
             End Using
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "3D mudeli salvestamine", ex, lastFolder)

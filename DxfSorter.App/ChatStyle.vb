@@ -27,6 +27,7 @@ Friend Enum ChatGlyph
     People
     Alert
     Back
+    Copy
 End Enum
 
 ''' <summary>
@@ -354,6 +355,10 @@ Friend NotInheritable Class ChatStyle
                     g.FillEllipse(brush, R(0.45F, 0.7F, 0.1F, 0.1F))
                 Case ChatGlyph.Back
                     g.DrawLines(pen, {P(0.6F, 0.2F), P(0.3F, 0.5F), P(0.6F, 0.8F)})
+                Case ChatGlyph.Copy
+                    ' Kaks lehte: tagumise nurk ja eesmine leht.
+                    g.DrawRectangle(pen, x + 0.36F * s, y + 0.32F * s, 0.5F * s, 0.56F * s)
+                    g.DrawLines(pen, {P(0.16F, 0.68F), P(0.16F, 0.12F), P(0.66F, 0.12F)})
             End Select
         End Using
         g.SmoothingMode = previous

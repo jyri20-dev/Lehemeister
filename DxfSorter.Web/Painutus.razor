@@ -714,6 +714,16 @@ else if (Workshop.Problems.Count > 0)
                     }
                 </div>
                 <label class="check"><input type="checkbox" @bind="markings" /> Graveerimisjooned DXF-is</label>
+                @if (inputMode == "drawing" && result != null && result.SharpCorners > 0)
+                {
+                    <div class="relief-offer @(cornerRelief ? "on" : "")">
+                        <label class="check"><input type="checkbox" checked="@cornerRelief" @onchange="ToggleCornerRelief" /> Lisa nurga leevendused</label>
+                        @if (!cornerRelief)
+                        {
+                            <p class="muted">Joonisel ei ole nurga leevendusi (@result.SharpCorners nurka): ristuvad painded kohtuvad terava sälgu tipus. Linnukesega lõikab programm igasse nurka kuni @BendWork.Fmt(result.ReliefSide) mm ruudu.</p>
+                        }
+                    </div>
+                }
                 @if (showVerify && IsProfile && profile?.Current != null)
                 {
                     <div class="verify">
@@ -874,6 +884,14 @@ else if (Workshop.Problems.Count > 0)
     private string pasteText = "";
     private bool showPaste;
     private bool markings = false;
+    // 1.20.0: nurga leevendused pakkumisena (kasutaja 23.12.2026); uue joonisega algab valik otsast.
+    private bool cornerRelief = false;
+
+    private async Task ToggleCornerRelief(ChangeEventArgs e)
+    {
+        cornerRelief = e.Value is bool on && on;
+        await Recompute();
+    }
     private bool showVerify;
     private double verifyFlat;
     private string verifyWho = "";
@@ -1465,6 +1483,7 @@ else if (Workshop.Problems.Count > 0)
     private void ClearImport()
     {
         userOrder = null;
+        cornerRelief = false;
         pairedTray = null;
         blankPart = null;
         traySource = null;
@@ -2338,7 +2357,7 @@ else if (Workshop.Problems.Count > 0)
         await Task.Delay(20);
         try
         {
-            result = BendWork.Compute(part, Setup(), Path.Combine(WorkRoot, "model"));
+            result = BendWork.Compute(part, Setup(), Path.Combine(WorkRoot, "model"), cornerRelief);
             flatSvg = BendWork.FlatSvg(part, result);
             simDirty = true;
             await SetMesh3D(MeshData.From(result.Mesh));
@@ -2641,6 +2660,8 @@ else if (Workshop.Problems.Count > 0)
         var notes = (result.Check?.Notes ?? Enumerable.Empty<string>()).Concat(result.Shop?.Notes ?? Enumerable.Empty<string>()).Concat(result.Notes);
         foreach (var note in notes) if (seen.Add(note)) yield return "⚠ " + note;
         if (result.ShopDxfBlocked) yield return "⚠ Nurgasälke ei saanud töökoja laotusse taastada: lõike-DXF tehakse joonise kontuurist ilma painde arvestuseta.";
+        if (result.SharpCorners > 0 && !cornerRelief)
+            yield return "⚠ Nurga leevendusi joonisel ei ole (" + result.SharpCorners + " nurka): ristuvad painded kohtuvad terava sälgu tipus. Valik „Lisa nurga leevendused“ (Salvesta all) lõikab igasse nurka kuni " + BendWork.Fmt(result.ReliefSide) + " mm ruudu.";
     }
 
     private IEnumerable<string> Protocol()

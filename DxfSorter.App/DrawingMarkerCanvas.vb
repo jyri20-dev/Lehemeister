@@ -234,7 +234,6 @@ Friend NotInheritable Class DrawingMarkerCanvas
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit
         Dim all = If(dragging Is Nothing, marks, marks.Append(dragging).ToList())
         Dim numbered = all.Where(Function(m) m.Text <> "").Count() > 1
-        Dim number = 0
         Using halo As New Pen(Color.White, 8 * unit) With {.StartCap = LineCap.Round, .EndCap = LineCap.Round, .LineJoin = LineJoin.Round},
               line As New Pen(Red, 4.5F * unit) With {.StartCap = LineCap.Round, .EndCap = LineCap.Round, .LineJoin = LineJoin.Round}
             For Each mark In all
@@ -247,11 +246,13 @@ Friend NotInheritable Class DrawingMarkerCanvas
                     PaintArrow(g, halo, line, mark, unit)
                 End If
             Next
-            ' Märkused kõigi märkide peale, et ring ei kataks teksti.
-            For Each mark In all
-                If mark.Text = "" Then Continue For
-                number += 1
-                PaintNote(g, mark, If(numbered, number.ToString() & ". ", "") & mark.Text, unit)
+            ' Märkused kõigi märkide peale, et ring ei kataks teksti; sildid ei kata üksteist (PlanNotes).
+            Dim plans = PlanNotes(g, all, numbered, unit)
+            For Each plan In plans
+                If plan.Moved Then PaintLeader(g, plan, unit)
+            Next
+            For Each plan In plans
+                PaintNote(g, plan, unit)
             Next
         End Using
     End Sub
@@ -279,28 +280,140 @@ Friend NotInheritable Class DrawingMarkerCanvas
         End Using
     End Sub
 
-    Private Sub PaintNote(g As Graphics, mark As Mark, text As String, unit As Single)
+    Private NotInheritable Class NotePlan
+        Public Mark As Mark
+        Public Text As String = ""
+        Public Box As RectangleF
+        Public Measured As SizeF
+        Public Moved As Boolean
+    End Class
+
+    ''' <summary>Koht, mida märk näitab (ringi sisu, noole tipp): teise märgi silt ei tohiks seda katta.</summary>
+    Private Shared Function TargetBox(mark As Mark, unit As Single) As RectangleF
+        If mark.Kind = MarkerTool.Ring Then Return Bounds2(mark)
+        If mark.Kind = MarkerTool.Arrow Then
+            Dim half = 22 * unit
+            Return New RectangleF(mark.Second.X - half, mark.Second.Y - half, 2 * half, 2 * half)
+        End If
+        Return RectangleF.Empty
+    End Function
+
+    ''' <summary>Sildi võimalikud kohad oma märgi juures, eelistatud ees.</summary>
+    Private Shared Function LabelChoices(mark As Mark, size As SizeF, gap As Single) As List(Of PointF)
+        Dim result As New List(Of PointF)
+        If mark.Kind = MarkerTool.Ring Then
+            Dim box = Bounds2(mark)
+            result.Add(New PointF(box.Left, box.Bottom + gap))
+            result.Add(New PointF(box.Left, box.Top - size.Height - gap))
+            result.Add(New PointF(box.Right + gap, box.Top))
+            result.Add(New PointF(box.Left - size.Width - gap, box.Top))
+            result.Add(New PointF(box.Right - size.Width, box.Bottom + gap))
+            result.Add(New PointF(box.Right - size.Width, box.Top - size.Height - gap))
+            result.Add(New PointF(box.Right + gap, box.Bottom - size.Height))
+            result.Add(New PointF(box.Left - size.Width - gap, box.Bottom - size.Height))
+        ElseIf mark.Kind = MarkerTool.Arrow Then
+            ' Silt noole saba taha, mitte näidatava koha peale; noole poole jääv nurk on viimane valik.
+            Dim leftSide = mark.Second.X >= mark.First.X, above = mark.Second.Y >= mark.First.Y
+            Dim xBehind = If(leftSide, mark.First.X - size.Width, mark.First.X), xAhead = If(leftSide, mark.First.X, mark.First.X - size.Width)
+            Dim yBehind = If(above, mark.First.Y - size.Height, mark.First.Y), yAhead = If(above, mark.First.Y, mark.First.Y - size.Height)
+            result.Add(New PointF(xBehind, yBehind))
+            result.Add(New PointF(xBehind, yAhead))
+            result.Add(New PointF(xAhead, yBehind))
+            result.Add(New PointF(xBehind, If(above, mark.First.Y - 2 * size.Height - gap, mark.First.Y + size.Height + gap)))
+        Else
+            result.Add(mark.First)
+            result.Add(New PointF(mark.First.X, mark.First.Y + size.Height + gap))
+            result.Add(New PointF(mark.First.X, mark.First.Y - size.Height - gap))
+            result.Add(New PointF(mark.First.X - size.Width - gap, mark.First.Y))
+        End If
+        Return result
+    End Function
+
+    ''' <summary>1.20.0 (kasutaja 23.12.2026: "tekst jääb peale", silt 1 oli sildi 2 all): märkuste sildid nii, et need ei kata
+    ''' üksteist ega teiste märkide näidatud kohti. Silt proovib oma märgi ümber mitut kohta; kui ükski ei ole vaba, nihkub see
+    ''' lähima vaba kohani ja saab oma märgini juhtjoone. Sama paigutus ekraanil ja salvestatud pildil.</summary>
+    Private Function PlanNotes(g As Graphics, all As List(Of Mark), numbered As Boolean, unit As Single) As List(Of NotePlan)
         Dim font = LabelFont()
         Dim pad = 8 * unit, gap = 8 * unit, edge = 4 * unit
         Dim limit = CInt(Math.Max(80, Math.Min(picture.Width * 0.45F, 460 * unit)))
-        Dim measured = g.MeasureString(text, font, limit)
-        Dim size As New SizeF(measured.Width + 2 * pad, measured.Height + 2 * pad)
-        Dim x As Single, y As Single
-        If mark.Kind = MarkerTool.Ring Then
-            Dim box = Bounds2(mark)
-            x = box.Left
-            y = box.Bottom + gap
-            If y + size.Height > picture.Height - edge Then y = box.Top - size.Height - gap
-        ElseIf mark.Kind = MarkerTool.Arrow Then
-            ' Silt noole saba taha, mitte näidatava koha peale.
-            x = If(mark.Second.X >= mark.First.X, mark.First.X - size.Width, mark.First.X)
-            y = If(mark.Second.Y >= mark.First.Y, mark.First.Y - size.Height, mark.First.Y)
-        Else
-            x = mark.First.X
-            y = mark.First.Y
+        Dim plans As New List(Of NotePlan)
+        Dim number = 0
+        For Each mark In all
+            If mark.Text = "" Then Continue For
+            number += 1
+            Dim text = If(numbered, number.ToString() & ". ", "") & mark.Text
+            Dim measured = g.MeasureString(text, font, limit)
+            Dim size As New SizeF(measured.Width + 2 * pad, measured.Height + 2 * pad)
+            Dim own = mark
+            Dim targets = all.Where(Function(other) other IsNot own).Select(Function(other) TargetBox(other, unit)).
+                Where(Function(box) box.Width > 0 AndAlso box.Height > 0).ToList()
+            Dim taken = plans.Select(Function(p) RectangleF.Inflate(p.Box, gap / 2, gap / 2)).ToList()
+            Dim fits = Function(point As PointF) point.X >= edge AndAlso point.Y >= edge AndAlso
+                                                 point.X + size.Width <= picture.Width - edge AndAlso point.Y + size.Height <= picture.Height - edge
+            Dim clamp = Function(point As PointF) New PointF(Math.Clamp(point.X, edge, Math.Max(edge, picture.Width - size.Width - edge)),
+                                                             Math.Clamp(point.Y, edge, Math.Max(edge, picture.Height - size.Height - edge)))
+            ' Pildi sisse mahtuvad kohad enne; servast väljas olev koht tuuakse sisse ja proovitakse viimasena.
+            Dim raw = LabelChoices(mark, size, gap)
+            Dim choices = raw.Where(Function(point) fits(point)).Concat(raw.Where(Function(point) Not fits(point)).Select(Function(point) clamp(point))).ToList()
+            Dim isFree = Function(box As RectangleF, strict As Boolean) Not taken.Any(Function(t) t.IntersectsWith(box)) AndAlso
+                                                                    (Not strict OrElse Not targets.Any(Function(t) t.IntersectsWith(box)))
+            Dim chosen As RectangleF? = Nothing
+            For Each strict In {True, False}
+                For Each point In choices
+                    Dim box As New RectangleF(point, size)
+                    If isFree(box, strict) Then
+                        chosen = box
+                        Exit For
+                    End If
+                Next
+                If chosen.HasValue Then Exit For
+            Next
+            Dim moved = False
+            If Not chosen.HasValue Then
+                moved = True
+                Dim start = choices(0)
+                Dim stride = size.Height / 2 + gap
+                For hop = 1 To 80
+                    For Each direction In {1, -1}
+                        Dim y = start.Y + direction * hop * stride
+                        If y < edge OrElse y + size.Height > picture.Height - edge Then Continue For
+                        Dim box As New RectangleF(start.X, y, size.Width, size.Height)
+                        If isFree(box, False) Then
+                            chosen = box
+                            Exit For
+                        End If
+                    Next
+                    If chosen.HasValue Then Exit For
+                Next
+                If Not chosen.HasValue Then chosen = New RectangleF(start, size)
+            End If
+            plans.Add(New NotePlan With {.Mark = mark, .Text = text, .Box = chosen.Value, .Measured = measured, .Moved = moved})
+        Next
+        Return plans
+    End Function
+
+    ''' <summary>Nihutatud sildi juhtjoon oma märgini (ringi lähim serv, noole saba või tekstimärgi koht).</summary>
+    Private Shared Sub PaintLeader(g As Graphics, plan As NotePlan, unit As Single)
+        Dim anchor = plan.Mark.First
+        If plan.Mark.Kind = MarkerTool.Ring Then
+            Dim ring = Bounds2(plan.Mark)
+            Dim centre As New PointF(plan.Box.Left + plan.Box.Width / 2, plan.Box.Top + plan.Box.Height / 2)
+            anchor = New PointF(Math.Clamp(centre.X, ring.Left, ring.Right), Math.Clamp(centre.Y, ring.Top, ring.Bottom))
         End If
-        x = Math.Clamp(x, edge, Math.Max(edge, picture.Width - size.Width - edge))
-        y = Math.Clamp(y, edge, Math.Max(edge, picture.Height - size.Height - edge))
+        Dim from As New PointF(Math.Clamp(anchor.X, plan.Box.Left, plan.Box.Right), Math.Clamp(anchor.Y, plan.Box.Top, plan.Box.Bottom))
+        If Math.Abs(from.X - anchor.X) + Math.Abs(from.Y - anchor.Y) < 2 * unit Then Return
+        Using halo As New Pen(Color.White, 5 * unit) With {.StartCap = LineCap.Round, .EndCap = LineCap.Round},
+              line As New Pen(Red, 2 * unit) With {.StartCap = LineCap.Round, .EndCap = LineCap.Round}
+            g.DrawLine(halo, from, anchor)
+            g.DrawLine(line, from, anchor)
+        End Using
+    End Sub
+
+    Private Sub PaintNote(g As Graphics, plan As NotePlan, unit As Single)
+        Dim font = LabelFont()
+        Dim pad = 8 * unit
+        Dim x = plan.Box.Left, y = plan.Box.Top
+        Dim size = plan.Box.Size
         Using path As New GraphicsPath(), back As New SolidBrush(Color.FromArgb(245, 255, 250, 232)),
               border As New Pen(Red, 2.5F * unit), ink As New SolidBrush(Color.FromArgb(90, 10, 10))
             Dim round = 12 * unit
@@ -311,7 +424,7 @@ Friend NotInheritable Class DrawingMarkerCanvas
             path.CloseFigure()
             g.FillPath(back, path)
             g.DrawPath(border, path)
-            g.DrawString(text, font, ink, New RectangleF(x + pad, y + pad, measured.Width + 2, measured.Height + 2))
+            g.DrawString(plan.Text, font, ink, New RectangleF(x + pad, y + pad, plan.Measured.Width + 2, plan.Measured.Height + 2))
         End Using
     End Sub
 

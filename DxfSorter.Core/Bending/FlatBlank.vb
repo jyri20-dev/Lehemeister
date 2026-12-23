@@ -213,9 +213,55 @@ Namespace Bending
         End Function
 
         ''' <summary>Joonise sirged, kaared, murdjooned, splainid ja ellipsid kontuuri lõikudeks (ringid on avad, neid siin ei ole).</summary>
+        ' Paindejoonte kiht lahtilaotuse ekspordis (1.20.0, kasutaja 23.12.2026: käsitsi tehtud laotus õppimiseks): SpaceClaim ja
+        ' TruTops Boost „Bend Lines Up“ / „Bend Lines Down“, Inventor IV_BEND / IV_BEND_DOWN, Lehemeistri enda eksport BEND.
+        ' Mõõtude ja märkuste kiht („Bend Dimensions“) ei ole paindejoonte kiht.
+        Private Shared ReadOnly BendLayerPattern As New System.Text.RegularExpressions.Regex("(?i)(bend|painde|paine|taiv|bieg)",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+        Private Shared ReadOnly AnnotationLayerPattern As New System.Text.RegularExpressions.Regex(
+            "(?i)(dim|text|tekst|note|m[oõ][oõ]t|marker|hidden|defpoints|cent(er|re)|telg|^forms?$)", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+        Private Shared ReadOnly DownLayerPattern As New System.Text.RegularExpressions.Regex("(?i)(down|alla|unten)",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+        Private Shared ReadOnly UpLayerPattern As New System.Text.RegularExpressions.Regex("(?i)((?<![a-zõäöü])up(?![a-zõäöü])|[üu]les|oben)",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+
+        ''' <summary>Kihi nimi ütleb, et sellel on paindejooned (mitte lõikekontuur).</summary>
+        Friend Shared Function IsBendLineLayer(name As String) As Boolean
+            Return Not String.IsNullOrEmpty(name) AndAlso BendLayerPattern.IsMatch(name) AndAlso Not AnnotationLayerPattern.IsMatch(name)
+        End Function
+
+        ''' <summary>Mõõtude, tekstide, telgjoonte ja abijoonte kiht: ei ole lõikekontuur.</summary>
+        Friend Shared Function IsAnnotationLayer(name As String) As Boolean
+            Return Not String.IsNullOrEmpty(name) AndAlso AnnotationLayerPattern.IsMatch(name)
+        End Function
+
+        ''' <summary>Paindejoonte kihi suund nimest: True = alla (… Down).</summary>
+        Friend Shared Function IsDownBendLayer(name As String) As Boolean
+            Return Not String.IsNullOrEmpty(name) AndAlso DownLayerPattern.IsMatch(name)
+        End Function
+
+        ''' <summary>Paindejoonte kihi suund nimest: True = üles (… Up).</summary>
+        Friend Shared Function IsUpBendLayer(name As String) As Boolean
+            Return Not String.IsNullOrEmpty(name) AndAlso UpLayerPattern.IsMatch(name)
+        End Function
+
+        ''' <summary>Nähtavad sirged paindejoonte kihil (üle 1 ühiku pikad).</summary>
+        Friend Shared Function BendLayerLines(document As DxfDocument) As List(Of Line)
+            Dim result As New List(Of Line)
+            If document Is Nothing Then Return result
+            For Each line In document.Entities.Lines
+                If Not line.IsVisible OrElse line.Layer Is Nothing OrElse Not IsBendLineLayer(line.Layer.Name) Then Continue For
+                If Math.Sqrt((line.EndPoint.X - line.StartPoint.X) ^ 2 + (line.EndPoint.Y - line.StartPoint.Y) ^ 2) <= 1 Then Continue For
+                result.Add(line)
+            Next
+            Return result
+        End Function
+
         Private Shared Function CollectSegments(document As DxfDocument, ByRef asArcs As Integer, ByRef asLines As Integer) As List(Of DrawSegment)
             Dim segments As New List(Of DrawSegment)
             For Each line In document.Entities.Lines
+                ' Paindejoon ei ole lõikekontuur: muidu jagab see kontuuri eraldi kinnisteks ahelateks (äär loeti lahtilaotuseks).
+                If line.Layer IsNot Nothing AndAlso IsBendLineLayer(line.Layer.Name) Then Continue For
                 segments.Add(DrawSegment.Line(line.StartPoint.X, line.StartPoint.Y, line.EndPoint.X, line.EndPoint.Y))
             Next
             For Each arc In document.Entities.Arcs

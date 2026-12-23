@@ -463,8 +463,10 @@ Partial Friend Class BendCheckForm
         shareButton.MinimumSize = New Size(LogicalToDeviceUnits(246), LogicalToDeviceUnits(36))
         shareButton.Anchor = AnchorStyles.Left
         markingsBox.Anchor = AnchorStyles.Left
+        reliefBox.Anchor = AnchorStyles.Left
         SetUpSharing()
-        resultActions.Controls.AddRange(New Control() {saveCaption, mainActions, shareButton, markingsBox})
+        resultActions.Controls.AddRange(New Control() {saveCaption, mainActions, shareButton, markingsBox, reliefBox})
+        AddHandler reliefBox.CheckedChanged, Sub() If Not settingRelief Then RecalculateNow()
         AddHandler alternativeButton.Click, Sub() ApplyAlternative()
         AddHandler chooseToolsButton.Click, Sub() ChooseProductionTools()
         AddHandler markingsBox.CheckedChanged, Sub() flatCanvas.ShowMarkings(markingsBox.Checked)
@@ -572,6 +574,11 @@ Partial Friend Class BendCheckForm
         compactActions.DropDownItems.Add(compactMarking)
         AddHandler compactMarking.CheckedChanged, Sub() markingsBox.Checked = compactMarking.Checked
         AddHandler markingsBox.CheckedChanged, Sub() compactMarking.Checked = markingsBox.Checked
+        Dim compactRelief As New ToolStripMenuItem("Lisa nurga leevendused") With {.CheckOnClick = True, .Visible = False}
+        compactActions.DropDownItems.Add(compactRelief)
+        AddHandler compactRelief.CheckedChanged, Sub() reliefBox.Checked = compactRelief.Checked
+        AddHandler reliefBox.CheckedChanged, Sub() compactRelief.Checked = reliefBox.Checked
+        AddHandler compactActions.DropDownOpening, Sub() compactRelief.Visible = ReliefOfferActive()
         Dim verifyItem = compactActions.DropDownItems.Add("Lisa kinnitatud tulemus…", Nothing, Sub() If verifyButton.Enabled Then verifyButton.PerformClick())
         AddHandler compactActions.DropDownOpening, Sub() verifyItem.Enabled = verifyButton.Enabled
         compactActions.DropDownItems.Add("Paindeprotokoll", Nothing, Sub() If viewProtocolButton.Enabled Then ShowView("protocol"))
@@ -1356,6 +1363,7 @@ Partial Friend Class BendCheckForm
         trayPattern = Nothing
         exportButton.Enabled = False
         verifyButton.Enabled = False
+        reliefBox.Visible = ReliefOfferActive()
         Try
             If inputMode = "pdf-layout" Then
                 ShowPdfLayout()
@@ -2593,6 +2601,7 @@ Partial Friend Class BendCheckForm
         If stepModel Is Nothing AndAlso stepShop Is Nothing Then Return
         stepModel = Nothing
         stepShop = Nothing
+        reliefBox.Visible = False
         stepIsProfile = False
         stepConstantSection = False
         stepRolledProfile = False
@@ -2640,6 +2649,9 @@ Partial Friend Class BendCheckForm
             Return
         End If
         Dim selected = If(protocolGrid.CurrentCell?.RowIndex, -1)
+        ' 1.20.0: nurga leevendus on kasutaja valik (pakkumine), mitte vaikimisi muudatus.
+        Dim reliefOffer = ReliefOfferActive()
+        If reliefOffer Then stepModel.Corners.KeepCornerRelief = reliefBox.Checked
         stepShop = StepBending.ShopPattern(stepModel, setup, verified, RolledSteps())
         currentSetup = setup
         ShowRadius(StepToolRadius(stepShop.Bends.FirstOrDefault(Function(b) Not b.IsHem), setup), setup.Thickness)
@@ -2664,6 +2676,10 @@ Partial Friend Class BendCheckForm
         detailLabel.Text = String.Join(Environment.NewLine, lines)
         If drawingBendPanel.Visible Then FillDrawingBendGrid()
         warningLabel.Text = String.Join(Environment.NewLine, stepShop.Problems.Select(Function(w) "✖ " & w).Concat(stepShop.Notes.Select(Function(w) "⚠ " & w)))
+        If reliefOffer AndAlso Not reliefBox.Checked Then
+            warningLabel.Text = String.Join(Environment.NewLine, {warningLabel.Text, "⚠ " & ReliefOfferText()}.Where(Function(line) line.Length > 0))
+            OfferCornerRelief()
+        End If
         ShowRowResults(Nothing)
         If bentPreview IsNot Nothing Then
             ' Pinnalaotuse joonisest painutatud detail: 3D-vaade tuleb painutatud võrgust (BendCheckForm.DrawingFlat).

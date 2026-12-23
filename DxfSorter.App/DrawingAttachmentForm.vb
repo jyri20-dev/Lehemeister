@@ -125,7 +125,8 @@ Friend NotInheritable Class DrawingAttachmentForm
                 page.Maximum = pageCount
                 page.Visible = pageCount > 1
             End If
-            Dim image = Await LoadBitmapAsync(source, pageNumber, New Size(1920, 1440))
+            ' 1.20.0: PDF-i lehekülg tehakse pildiks suuremana, et sisse suumides oleks väike kiri loetav.
+            Dim image = Await LoadBitmapAsync(source, pageNumber, If(extension = ".pdf", New Size(3400, 2400), New Size(1920, 1440)))
             If IsDisposed Then
                 image.Dispose()
                 Return
@@ -157,6 +158,16 @@ Friend NotInheritable Class DrawingAttachmentForm
 
     Friend Shared Async Function LoadBitmapAsync(path As String, pageNumber As Integer, renderSize As Size) As Task(Of Bitmap)
         Dim extension = IO.Path.GetExtension(path).ToLowerInvariant()
+        If extension = ".pdf" Then
+            ' 1.20.0 (kasutaja 23.12.2026: vestluses avatud PDF-ist ei saanud midagi lugeda): leht pildina nii, nagu PDF-is on
+            ' (pildina tehtud vaated, jooned oma värviga, tekst). Kui seda teha ei saa, jääb vana joonisevaade.
+            Try
+                Dim picture = Await Task.Run(Function() PdfPagePicture.Render(path, pageNumber, renderSize))
+                If picture IsNot Nothing Then Return picture
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                Diagnostics.EventInfo("PDF-i eelvaade: lehe pilti ei saanud teha, näitan joonisevaadet", ex.Message, path)
+            End Try
+        End If
         If extension = ".dxf" OrElse extension = ".dwg" OrElse extension = ".pdf" Then
             Dim scene = Await Task.Run(Function() ReadScene(path, extension, pageNumber))
             Using renderer As New SceneCanvas With {.Size = renderSize}

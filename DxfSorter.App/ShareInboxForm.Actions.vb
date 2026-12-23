@@ -59,6 +59,8 @@ Partial Friend NotInheritable Class ShareInboxForm
         AddHandler timeline.MenuRequested, AddressOf ShowMessageMenu
         AddHandler timeline.StateClicked, Sub(item, location) ShowStateMenu(timeline, location, item)
         AddHandler timeline.LinkClicked, AddressOf OpenLink
+        AddHandler timeline.TextCopied, Sub(item) Notice(ChatStyle.T("Sõnumi tekst on kopeeritud."))
+        AddHandler timeline.TextViewRequested, Sub(item) ShowMessageText(item)
         AddHandler timeline.NeedBend, AddressOf FetchBend
 
         AddHandler composer.SendRequested, Async Sub() Await SendMessageAsync()
@@ -638,7 +640,8 @@ Partial Friend NotInheritable Class ShareInboxForm
         Dim item = NasShare.ToChatItem(message)
         If item.IsBend Then AddItem(menu, "Ava programmis", Sub() OpenInProgram(message))
         If Not message.Done Then AddItem(menu, "Märgi tehtuks…", Async Sub() Await MarkDoneAsync(message))
-        AddItem(menu, "Kopeeri sõnum", Sub() ChatTimeline.CopyMessage(item))
+        AddItem(menu, "Kopeeri sõnum", Sub() CopyMessageText(item))
+        AddItem(menu, "Vali tekst…", Sub() ShowMessageText(item))
     End Sub
 
     Private Sub ShowMessageMenu(item As ChatItem, file As ChatFile, location As Point)
@@ -659,7 +662,8 @@ Partial Friend NotInheritable Class ShareInboxForm
             AddItem(menu, "Reageeri…", Sub() PickReaction(item, location))
             AddItem(menu, If(item.Starred, "Eemalda tärn", "Lisa tärn"), Async Sub() Await ToggleStarAsync(item))
         End If
-        AddItem(menu, "Kopeeri sõnum", Sub() ChatTimeline.CopyMessage(item))
+        AddItem(menu, "Kopeeri sõnum", Sub() CopyMessageText(item))
+        If ChatTimeline.MessageText(item) <> "" Then AddItem(menu, "Vali tekst…", Sub() ShowMessageText(item))
         If item.IsBend Then AddItem(menu, "Ava programmis", Sub() OpenInProgram(message))
         If suggestion Then
             If Not message.Done Then AddItem(menu, "Märgi tehtuks…", Async Sub() Await MarkDoneAsync(message))
@@ -945,6 +949,58 @@ Partial Friend NotInheritable Class ShareInboxForm
             Close()
         End If
     End Sub
+
+    Private Sub CopyMessageText(item As ChatItem)
+        If ChatTimeline.CopyMessage(item) Then
+            Notice(ChatStyle.T("Sõnumi tekst on kopeeritud."))
+        Else
+            Notice(ChatStyle.T("Teksti ei saanud kopeerida."), True)
+        End If
+    End Sub
+
+    ''' <summary>1.20.0 (kasutaja 23.12.2026: vestluse teksti ei saanud kopeerida): sõnumi tekst valitavana, et kopeerida saaks ka
+    ''' osa tekstist. Avaneb topeltklõpsuga sõnumil ja menüüst "Vali tekst…".</summary>
+    Private Sub ShowMessageText(item As ChatItem)
+        If ChatTimeline.MessageText(item) = "" Then Return
+        Using window = MessageTextWindow(item)
+            window.ShowDialog(OuterWindow)
+        End Using
+    End Sub
+
+    Private Function MessageTextWindow(item As ChatItem) As Form
+        Dim text = ChatTimeline.MessageText(item)
+        Dim window As New Form With {.Text = ChatStyle.T("Sõnumi tekst"), .StartPosition = FormStartPosition.CenterParent, .Size = New Size(580, 360),
+                                     .MinimumSize = New Size(380, 240), .ShowInTaskbar = False, .MinimizeBox = False, .MaximizeBox = False}
+        Try
+            AppTheme.Initialize(window)
+            Dim box As New TextBox With {.Multiline = True, .ReadOnly = True, .ScrollBars = ScrollBars.Vertical, .Dock = DockStyle.Fill,
+                                         .Text = text.Replace(vbCrLf, vbLf).Replace(vbLf, vbCrLf), .AccessibleName = "Sõnumi tekst", .HideSelection = False}
+            Dim hint As New Label With {.Text = "Vali hiirega osa tekstist ja vajuta Ctrl+C või kopeeri kõik.", .AutoSize = True, .Tag = "muted", .Margin = New Padding(3, 8, 12, 0)}
+            Dim copyAll As New Button With {.Text = "Kopeeri kõik", .AutoSize = True, .Tag = "primary"}
+            Dim closeButton As New Button With {.Text = "Sulge", .AutoSize = True, .DialogResult = DialogResult.Cancel}
+            Dim bar As New FlowLayoutPanel With {.Dock = DockStyle.Bottom, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                                                 .FlowDirection = FlowDirection.RightToLeft, .Padding = New Padding(8, 6, 8, 8)}
+            bar.Controls.AddRange({closeButton, copyAll, hint})
+            Dim frame As New Panel With {.Dock = DockStyle.Fill, .Padding = New Padding(10, 10, 10, 0)}
+            frame.Controls.Add(box)
+            window.Controls.Add(frame)
+            window.Controls.Add(bar)
+            window.CancelButton = closeButton
+            AddHandler copyAll.Click, Sub()
+                                          CopyMessageText(item)
+                                          window.Close()
+                                      End Sub
+            AddHandler window.Shown, Sub()
+                                         box.Focus()
+                                         box.SelectAll()
+                                     End Sub
+            AppTheme.Apply(window, showStatus:=False)
+            Return window
+        Catch
+            window.Dispose()
+            Throw
+        End Try
+    End Function
 
     Private Sub OpenLink(url As String)
         Dim target As Uri = Nothing

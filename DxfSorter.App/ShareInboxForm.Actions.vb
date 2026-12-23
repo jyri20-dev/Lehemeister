@@ -28,7 +28,8 @@ Partial Friend NotInheritable Class ShareInboxForm
         AddHandler emptyView.ActionClicked, Sub() NewClicked()
         Dim minimized = False
         AddHandler Resize, Sub()
-                               If WindowState = FormWindowState.Minimized Then
+                               ' Põimitud vaade: põhiakna minimeerimisel jääb vaate laius tühiseks – loendi laiust siis ei muudeta.
+                               If WindowState = FormWindowState.Minimized OrElse (hostForm IsNot Nothing AndAlso (WindowMinimized OrElse ClientSize.Width < LogicalToDeviceUnits(400))) Then
                                    minimized = True
                                    Return
                                End If

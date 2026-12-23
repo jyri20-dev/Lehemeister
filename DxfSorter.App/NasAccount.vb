@@ -46,10 +46,13 @@ Friend Module NasAccount
     Public Property Hidden As New HashSet(Of String)(StringComparer.Ordinal)
     Public Property StatusText As String = ""
 
-    ' ---- 1.13.93 (kasutaja 22.12.2026): konto all operaatorid (nt painutaja → Eger, Ingmar) ----
+    ' ---- 1.13.93 (kasutaja 22.12.2026): konto all operaatorid (nt painutaja → Tõnu, Sass) ----
 
     ''' <summary>Selle konto operaatorid (lisab administraator: Kasutajad).</summary>
     Public Property Operators As New List(Of String)
+    ''' <summary>1.19.0: kasutajale näidatakse ainult vestlusi (Haldus → Kasutajad → "Näita ainult vestlusi"). NAS peidab talle
+    ''' kõik muud tööülesanded (Hidden); põhiaken näitab vestlusi (MainForm.ChatOnlyMode).</summary>
+    Public Property ChatOnly As Boolean
     Public Event OperatorChanged()
 
     Private ReadOnly Property OperatorFile As String
@@ -161,6 +164,7 @@ Friend Module NasAccount
         Public Property Admin As Boolean
         Public Property Hidden As List(Of String) = New List(Of String)()
         Public Property Operators As List(Of String) = New List(Of String)()
+        Public Property ChatOnly As Boolean
         Public Property Required As Boolean
         ''' <summary>Viimane kord, kui NAS kasutaja kinnitas (UTC). Litsents: üle LicenseDays päeva → sisselogimine (1.13.0).</summary>
         Public Property Verified As DateTime
@@ -198,7 +202,7 @@ Friend Module NasAccount
             Dim token = cookies.GetCookies(New Uri(Address))(CookieName)?.Value
             Dim previous = LoadState()
             Dim state As New SavedState With {.Login = login, .Person = If(person, If(login = "", "", previous.Person)), .Token = If(token, ""), .Name = UserName, .Admin = IsAdmin,
-                .Hidden = Hidden.ToList(), .Operators = Operators.ToList(), .Required = Required, .Verified = If(verified <> DateTime.MinValue, verified, previous.Verified),
+                .Hidden = Hidden.ToList(), .Operators = Operators.ToList(), .ChatOnly = ChatOnly, .Required = Required, .Verified = If(verified <> DateTime.MinValue, verified, previous.Verified),
                 .VerifiedDevice = If(verified <> DateTime.MinValue, DeviceId.Value, previous.VerifiedDevice),
                 .UpdateFolder = If(updateFolderValue, previous.UpdateFolder)}
             File.WriteAllText(StateFile, JsonSerializer.Serialize(state))
@@ -248,6 +252,7 @@ Friend Module NasAccount
         ' Vana NAS-i pakett ei tunne Mõõdumeistri õigust: siis kehtib talle puhastaja oma nagu enne 1.13.97.
         If Not Strings(state("features")).Contains("measure") AndAlso Hidden.Contains("clean") Then Hidden.Add("measure")
         Operators = Strings(user?("operators")).ToList()
+        ChatOnly = IsTrue(user?("chat_only")) AndAlso Not IsAdmin
         Dim pendingNode = state("pending")
         Pending = If(pendingNode IsNot Nothing AndAlso pendingNode.GetValueKind() = JsonValueKind.Number, pendingNode.GetValue(Of Integer)(), 0)
     End Sub
@@ -317,6 +322,7 @@ Friend Module NasAccount
             If days IsNot Nothing AndAlso days.GetValueKind() = JsonValueKind.Number Then LicenseDays = Math.Max(1, days.GetValue(Of Integer)())
             If Not Required Then
                 Hidden.Clear()
+                ChatOnly = False
                 StatusText = ""
                 Return True
             End If
@@ -373,6 +379,7 @@ Friend Module NasAccount
             IsAdmin = False
             Hidden = New HashSet(Of String)(saved.Hidden, StringComparer.Ordinal)
             Operators = If(saved.Operators, New List(Of String)()).ToList()
+            ChatOnly = saved.ChatOnly
             StatusText = If(saved.Required, "NAS ei vasta: kasutan viimaseid õigusi (" & If(saved.Name = "", "kasutaja teadmata", saved.Name) & "), litsents kehtib veel " & LicenseDaysLeft.ToString() & " päeva.", "")
             Diagnostics.EventInfo("NAS-i kasutaja", "NAS ei vastanud: " & ex.Message)
             Return True
@@ -462,6 +469,7 @@ Friend Module NasAccount
         IsAdmin = False
         Hidden = New HashSet(Of String)(saved.Hidden, StringComparer.Ordinal)
         Operators = If(saved.Operators, New List(Of String)()).ToList()
+        ChatOnly = saved.ChatOnly
         LicenseDaysLeft = Math.Max(0, LicenseDays - CInt(Math.Floor((DateTime.UtcNow - saved.Verified).TotalDays)))
         SaveState(login, person)
         StatusText = "NAS ei vasta: sisse logitud ilma NAS-ita (" & UserName & "), litsents kehtib veel " & LicenseDaysLeft.ToString() & " päeva."
@@ -704,7 +712,7 @@ Friend Class NasUsersForm
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        layout.Controls.Add(New Label With {.Text = "Linnuke = kasutaja näeb seda tööülesannet (Windowsi programmis ja NAS-i veebis). Muudatus kehtib kasutaja järgmisel avamisel. Operaatorid: konto all töötajad, nimed komaga (nt Eger, Ingmar).",
+        layout.Controls.Add(New Label With {.Text = "Linnuke = kasutaja näeb seda tööülesannet (Windowsi programmis ja NAS-i veebis). Muudatus kehtib kasutaja järgmisel avamisel. Operaatorid: konto all töötajad, nimed komaga (nt Mari, Jaan).",
             .AutoSize = True, .MaximumSize = New Size(860, 0), .Margin = New Padding(0, 0, 0, 8)}, 0, 0)
         Dim all As New FlowLayoutPanel With {.AutoSize = True, .Dock = DockStyle.Fill, .Margin = New Padding(0, 0, 0, 8)}
         all.Controls.Add(New Label With {.Text = "Kõigile nähtav:", .AutoSize = True, .Margin = New Padding(0, 6, 8, 0)})

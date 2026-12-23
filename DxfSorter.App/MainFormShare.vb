@@ -218,7 +218,7 @@ Partial Public Class MainForm
     Private Function KeepRunningInTray() As Boolean
         If trayIcon Is Nothing OrElse exitRequested OrElse PendingUpdate IsNot Nothing OrElse Not ChatAllowed Then Return False
         sharePopup?.Close()
-        CloseShareWindow()
+        CloseShareWindow(keepEmbedded:=True)
         Hide()
         trayIcon.Visible = True
         If Not trayHintShown Then
@@ -410,6 +410,12 @@ Partial Public Class MainForm
     Private Sub ShowShareWindow(suggestions As Boolean)
         sharePopup?.Close()
         If IsDisposed OrElse licenseLocked OrElse Not NasAccount.Required Then Return
+        ' 1.19.0: ainult vestluste režiimis on vestlused põhiaknas – eraldi akent ei avata.
+        If chatOnlyView IsNot Nothing AndAlso Not chatOnlyView.IsDisposed Then
+            chatOnlyView.ShowChatsView()
+            chatOnlyView.Focus()
+            Return
+        End If
         Dim chat = ChatAllowed
         If Not chat AndAlso Not (suggestions AndAlso NasAccount.IsAdmin) Then Return
         If shareWindow IsNot Nothing AndAlso Not shareWindow.IsDisposed AndAlso shareWindowChat = chat Then
@@ -435,11 +441,91 @@ Partial Public Class MainForm
         window.Activate()
     End Sub
 
-    Private Sub CloseShareWindow()
+    ''' <param name="keepEmbedded">True: põhiaknasse põimitud vestlus (ainult vestluste režiim) jääb alles – aken peidetakse
+    ''' teavitusalasse ja tuleb sama vestlusega tagasi.</param>
+    Private Sub CloseShareWindow(Optional keepEmbedded As Boolean = False)
         Dim window = shareWindow
+        If keepEmbedded AndAlso window IsNot Nothing AndAlso window Is chatOnlyView Then
+            If Not window.IsDisposed Then window.KeepDraft()
+            Return
+        End If
         shareWindow = Nothing
+        If window IsNot Nothing AndAlso window Is chatOnlyView Then chatOnlyView = Nothing
         If window IsNot Nothing AndAlso Not window.IsDisposed Then window.Close()
     End Sub
+
+    ' ---- 1.19.0 (kasutaja 23.12.2026: "programmi saab panna kuvama ka ainult vestluseid … haldus menüüs peaksin linnukese
+    ' panema et kuvatakse ainult Vestlus akent"): ainult vestluste režiim. Haldus → Kasutajad → "Näita ainult vestlusi"
+    ' (NAS: kasutaja väli chat_only; auth_state peidab talle kõik muud tööülesanded). Põhiaknas on siis tööülesannete nupurea ja
+    ' vaadete asemel vestluste aken (sama ShareInboxForm, põimitud nagu Painutus); päis (nimi, uuendus, Help) jääb alles. ----
+
+    Private chatOnlyView As ShareInboxForm
+    Private chatOnlyActive As Boolean
+    Private taskStrip As Control
+    Private viewPaddingBeforeChat As Padding
+
+    Private ReadOnly Property ChatOnlyMode As Boolean
+        Get
+            Return NasAccount.Required AndAlso NasAccount.ChatOnly AndAlso ChatAllowed AndAlso Not licenseLocked
+        End Get
+    End Property
+
+    ''' <summary>Vestlused põhiakna sisse (korduv kutse ei tee midagi: ApplyAccess käib iga postkasti kontrolliga).</summary>
+    Private Sub ShowChatOnlyView()
+        If chatOnlyView IsNot Nothing AndAlso Not chatOnlyView.IsDisposed Then
+            If Not chatOnlyView.Visible Then chatOnlyView.Visible = True
+            Return
+        End If
+        ' Eraldi vestlusaken (kui oli lahti) kinni: sama vestlus on nüüd põhiaknas.
+        CloseShareWindow()
+        Dim window As New ShareInboxForm(False, chatAllowed:=True)
+        window.UseEmbedded(Me)
+        AddHandler window.OpenRequested, Async Sub(message)
+                                             RestoreFromTray()
+                                             Await OpenSharedAsync(message)
+                                         End Sub
+        AddHandler window.UnreadChanged, Async Sub() Await CheckSharesAsync()
+        AddHandler window.FormClosed, Sub()
+                                          If chatOnlyView Is window Then chatOnlyView = Nothing
+                                          If shareWindow Is window Then shareWindow = Nothing
+                                      End Sub
+        chatOnlyView = window
+        shareWindow = window
+        shareWindowChat = True
+        HideCalculatorView()
+        extractorView.Visible = False
+        If bendView IsNot Nothing Then bendView.Visible = False
+        If cleanerView IsNot Nothing Then cleanerView.Visible = False
+        If taskStrip IsNot Nothing Then taskStrip.Visible = False
+        If Not chatOnlyActive Then viewPaddingBeforeChat = viewHost.Padding
+        chatOnlyActive = True
+        viewHost.Padding = Padding.Empty
+        viewHost.Controls.Add(window)
+        window.Show()
+        window.BringToFront()
+        If baseTitle = "" Then baseTitle = Text
+        Text = baseTitle & " — Vestlused"
+        NasErrorLog.CurrentTask = "Vestlused"
+        Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=ainult vestlused", "", "state_changed")
+    End Sub
+
+    ''' <summary>Režiim lõppes (linnuke võeti maha, kasutaja vahetus, litsentsi lukk): nupurida ja tavalised vaated tagasi.
+    ''' True = režiim oli sees (kutsuja näitab esimese lubatud vaate).</summary>
+    Private Function LeaveChatOnlyView() As Boolean
+        ' Oma lipp, mitte nupurea Visible: peidetud põhiaknas (teavitusala, käivitus) on see alati False.
+        If Not chatOnlyActive Then Return False
+        chatOnlyActive = False
+        Dim window = chatOnlyView
+        chatOnlyView = Nothing
+        If window IsNot Nothing Then
+            If shareWindow Is window Then shareWindow = Nothing
+            If Not window.IsDisposed Then window.Close()
+        End If
+        If taskStrip IsNot Nothing Then taskStrip.Visible = True
+        viewHost.Padding = viewPaddingBeforeChat
+        If baseTitle <> "" Then Text = baseTitle
+        Return True
+    End Function
 
     ''' <summary>
     ''' "Ava programmis" failid: saatja avatud joonised (seadistuse "files"), muidu DXF + PDF paar, muidu üks joonis

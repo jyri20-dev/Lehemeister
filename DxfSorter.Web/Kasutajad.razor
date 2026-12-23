@@ -371,11 +371,18 @@ else
                                     </span>
                                     <span class="account-features" title="Nähtavad tööülesanded">
                                         @{ var visibleFeatures = Auth.Features.Where(feature => FeatureOn(user, feature.Key)).ToList(); }
-                                        @foreach (var feature in visibleFeatures)
+                                        @if (ChatOnlyOn(user))
                                         {
-                                            <span class="feature-pill on">@feature.Name</span>
+                                            <span class="feature-pill on">Ainult vestlused</span>
                                         }
-                                        @if (visibleFeatures.Count == 0) { <span class="feature-pill none">Ühtegi tööülesannet ei näe</span> }
+                                        else
+                                        {
+                                            @foreach (var feature in visibleFeatures)
+                                            {
+                                                <span class="feature-pill on">@feature.Name</span>
+                                            }
+                                            @if (visibleFeatures.Count == 0) { <span class="feature-pill none">Ühtegi tööülesannet ei näe</span> }
+                                        }
                                     </span>
                                     <span class="license-seats">
                                         <b class="state @(full ? "warn" : "good")">@(user.IsAdmin ? "Piiramata" : $"{user.devices.Count} / {user.seat_limit} kohta")</b>
@@ -517,8 +524,9 @@ else
                                                 var key = feature.Key;
                                                 var forAll = settings?.hidden?.Contains(key) == true;
                                                 var on = !forAll && !user.hidden.Contains(key);
-                                                <label class="feature-toggle @(on ? "on" : "")" title="@(forAll ? "Peidetud kõigile (Seaded)" : on ? "Klõps peidab" : "Klõps lubab")">
-                                                    <input type="checkbox" checked="@on" disabled="@(busy || forAll)"
+                                                var chatOnly = ChatOnlyOn(user);
+                                                <label class="feature-toggle @(on ? "on" : "") @(chatOnly ? "muted-toggle" : "")" title="@(chatOnly ? "Ainult vestluste režiimis ei kehti" : forAll ? "Peidetud kõigile (Seaded)" : on ? "Klõps peidab" : "Klõps lubab")">
+                                                    <input type="checkbox" checked="@on" disabled="@(busy || forAll || chatOnly)"
                                                            @onchange="e => ToggleUserFeature(user, key, e.Value is true)" /> @(on ? "✓ " : "")@feature.Name
                                                 </label>
                                             }
@@ -527,6 +535,17 @@ else
                                         {
                                             <p class="muted small-note">Tööülesanded erinevad rühma omadest (@FeatureNames(own.Defaults)).
                                                 <button class="link-button" @onclick="() => MoveToTeam(user, own.Key)" disabled="@busy">Pane nagu rühmal</button></p>
+                                        }
+                                        @* 1.19.0 (kasutaja 23.12.2026: "haldus menüüs peaksin linnukese panema et kuvatakse ainult Vestlus akent"). *@
+                                        @if (!user.IsAdmin)
+                                        {
+                                            <label class="chat-only-toggle">
+                                                <input type="checkbox" checked="@user.chat_only" disabled="@busy" @onchange="e => ToggleChatOnly(user, e.Value is true)" />
+                                                <span>Näita ainult vestlusi</span>
+                                            </label>
+                                            <p class="muted small-note">@(user.chat_only
+                                                ? "Tema Lehemeister avaneb kohe vestlustega; teisi tööülesandeid ei näidata. Ülal olevad linnukesed jäävad alles ja kehtivad jälle, kui selle maha võtad."
+                                                : "Inimesele, kes ei vaja Painutust ega teisi tööriistu, aga peab saama vestelda: tema Lehemeister avaneb kohe vestlustega.")</p>
                                         }
                                     </section>
                                 </div>
@@ -1079,6 +1098,13 @@ else
         if (!await JS.InvokeAsync<bool>("confirm", "Kustutan kasutaja " + user.Shown + "? Teda saab hiljem uuesti kutsuda.")) return;
         await Act(() => Auth.DeleteUserAsync(user.email), user.email + " kustutati.");
     }
+
+    /// <summary>Ainult vestluste režiim kehtib (linnuke on peal ja vestlused ei ole kõigile välja lülitatud).</summary>
+    private bool ChatOnlyOn(Auth.UserInfo user) => user.chat_only && !user.IsAdmin && settings?.hidden?.Contains("chat") != true;
+
+    private Task ToggleChatOnly(Auth.UserInfo user, bool on) =>
+        Act(() => Auth.SetChatOnlyAsync(user.email, on), user.Shown + (on ? ": näeb ainult vestlusi." : ": näeb jälle oma tööülesandeid.") +
+            " Kehtib pärast lehe uuesti laadimist / Windowsi programmi taaskäivitust.", user.email);
 
     private Task ToggleUserFeature(Auth.UserInfo user, string key, bool visible)
     {

@@ -5,6 +5,19 @@ Imports System.Windows.Forms
 Friend Module AppTheme
     Friend Const ProductName As String = "Lehemeister"
     Friend Const AuthorName As String = "Jüri Vahter"
+    ''' <summary>1.19.0 (kasutaja 23.12.2026: "alati uuenda ka siin, mis versioonini on jõutud ja kuupäev"): praegune versioon ja selle
+    ''' kuupäev Help-akna jaoks, kujul versioon|kuupäev. UUENDA IGA VERSIOONIGA koos vbproj-i Version-iga. Kui siinne versioon ei
+    ''' ole programmi oma, näitab Help ainult versiooni (vana kuupäeva ei näidata).</summary>
+    Friend Const VersionStamp As String = "1.19.0|23.12.2026"
+    ''' <summary>Esimene versioon (kasutaja 23.12.2026: "algus on esimene versioon 0.1, jaanuar").</summary>
+    Friend Const FirstVersionText As String = "0.1 – jaanuar 2026"
+
+    ''' <summary>"1.19.0 (23.12.2026)"; ilma kuupäevata, kui VersionStamp on uuendamata.</summary>
+    Friend Function CurrentVersionText() As String
+        Dim version = GetType(AppTheme).Assembly.GetName().Version.ToString(3)
+        Dim parts = VersionStamp.Split("|"c)
+        Return version & If(parts.Length = 2 AndAlso parts(0) = version, " (" & parts(1) & ")", "")
+    End Function
     Private ReadOnly DrawingIcon As Icon = LoadIcon()
     Private ReadOnly BrandMark As Bitmap = DrawingIcon?.ToBitmap()
     ' Tume vaade (kasutaja 19.12.2026: "tee ka tume vaade lehemeistrile juurde"). Valik on failis teema.txt ("tume" / "hele") ja

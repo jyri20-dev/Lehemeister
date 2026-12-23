@@ -143,7 +143,13 @@ Partial Public Class MainForm
         If Not licenseLocked Then PublishLicenseNotice(If(NasAccount.Required AndAlso NasAccount.IsLocalVerificationDue(), NasAccount.StatusText, ""))
         Dim sort = NasAccount.Visible("sort"), laser = NasAccount.Visible("laser"), clean = NasAccount.Visible("clean"), bend = NasAccount.Visible("bend")
         Dim measure = NasAccount.Visible("measure")
-        If Not (sort OrElse laser OrElse clean OrElse measure OrElse bend) Then sort = True
+        ' 1.19.0: ainult vestluste kasutajal ei ole ühtegi tööülesande nuppu (põhiaknas on vestlused).
+        Dim chatOnly = ChatOnlyMode
+        If chatOnly Then
+            sort = False : laser = False : clean = False : measure = False : bend = False
+        ElseIf Not (sort OrElse laser OrElse clean OrElse measure OrElse bend) Then
+            sort = True
+        End If
         If extractorTaskButton IsNot Nothing Then extractorTaskButton.Visible = sort
         cleanerButton.Visible = laser OrElse clean
         cleanerButton.Text = If(laser AndAlso Not clean, "Laserile", "Jooniste puhastaja")
@@ -151,7 +157,7 @@ Partial Public Class MainForm
         measureButton.Visible = measure
         bendButton.Visible = bend
         ' 1.13.33 (kasutaja 21.12.2026): kalkulaatori nähtavus kasutaja kaupa nagu teistel ülesannetel (võti calc).
-        Dim calc = NasAccount.Visible("calc")
+        Dim calc = NasAccount.Visible("calc") AndAlso Not chatOnly
         calculatorButton.Visible = calc
         ' 1.13.51: nupp on alati nähtav, sest selle menüüs on keel; ilma NAS-ita on nimi "Seaded".
         accountButton.Visible = True
@@ -168,12 +174,18 @@ Partial Public Class MainForm
             accountButton.Text = "⚙ Seaded"
             tips.SetTipText(accountButton, "Keel / Language / Язык")
         End If
+        If chatOnly Then
+            ShowChatOnlyView()
+            ApplyShareAccess()
+            Return
+        End If
+        Dim leftChatOnly = LeaveChatOnlyView()
         ' Praegune vaade peidetud: esimene lubatud.
         Dim showingExtractor = extractorView IsNot Nothing AndAlso extractorView.Visible
         Dim showingCleaner = cleanerView IsNot Nothing AndAlso cleanerView.Visible
         Dim showingBend = bendView IsNot Nothing AndAlso bendView.Visible
         Dim showingMeasure = measureView IsNot Nothing AndAlso measureView.Visible
-        If (showingMeasure AndAlso Not measure) OrElse (showingExtractor AndAlso Not sort) OrElse (showingCleaner AndAlso Not (laser OrElse clean)) OrElse (showingBend AndAlso Not bend) OrElse (calculatorShown AndAlso Not calc) Then
+        If (showingMeasure AndAlso Not measure) OrElse (showingExtractor AndAlso Not sort) OrElse (showingCleaner AndAlso Not (laser OrElse clean)) OrElse (showingBend AndAlso Not bend) OrElse (calculatorShown AndAlso Not calc) OrElse leftChatOnly Then
             If sort Then
                 ShowExtractorView()
             ElseIf bend Then

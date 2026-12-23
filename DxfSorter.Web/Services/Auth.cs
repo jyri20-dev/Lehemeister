@@ -34,6 +34,8 @@ public static class Auth
         public string team { get; set; } = "";
         /// <summary>1.13.93: konto all olevad operaatorid (valivad sõnumi saatmisel oma nime).</summary>
         public List<string> operators { get; set; } = new();
+        /// <summary>1.19.0: kasutajale näidatakse ainult vestlusi (Haldus → Kasutajad → „Näita ainult vestlusi“).</summary>
+        public bool chat_only { get; set; }
         public bool IsAdmin => role == "admin";
         public bool HasEmail => email?.Contains('@') == true;
         public string Shown => string.IsNullOrWhiteSpace(name) ? email : name;
@@ -157,6 +159,10 @@ public static class Auth
     public static List<string> Hidden { get; private set; } = new();
 
     public static bool Visible(string feature) => !Required || !Hidden.Contains(feature);
+
+    /// <summary>1.19.0 (kasutaja 23.12.2026: "programmi saab panna kuvama ka ainult vestluseid"): sisselogitud kasutajale näidatakse
+    /// ainult vestlusi. NAS peidab talle kõik muud tööülesanded (auth_state hidden); leht avaneb kohe vestlustega.</summary>
+    public static bool ChatOnly => Required && User?.chat_only == true && !IsAdmin && Visible("chat");
 
     /// <summary>Kutse saatmise tulemus: link (näidatakse alati, et admin saaks ise saata) ja kas kiri läks.</summary>
     public sealed class InviteResult
@@ -392,6 +398,9 @@ public static class Auth
     public static async Task SetTeamAsync(string email, string team) => await PostAsync("user_update", new { email, team });
 
     public static async Task SetOperatorsAsync(string email, string[] operators) => await PostAsync("user_operators", new { email, operators });
+
+    /// <summary>1.19.0: „Näita ainult vestlusi“ sisse või välja (administraator).</summary>
+    public static async Task SetChatOnlyAsync(string email, bool on) => await PostAsync("user_chat_only", new { email, on });
 
     public static async Task DeleteInviteAsync(string email) => await PostAsync("invite_delete", new { email });
 

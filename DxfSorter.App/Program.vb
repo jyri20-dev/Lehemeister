@@ -387,6 +387,8 @@ Public Class MainForm
             .Padding = If(AppTheme.CompactScreen, New Padding(16, 5, 14, 5), New Padding(22, 10, 18, 10)), .Margin = Padding.Empty}
         Dim dxfButton As New Button With {.Text = "Eralda detailid", .AutoSize = True, .Tag = "workspace-tab"}
         tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(measureButton) : tasks.Controls.Add(bendButton) : tasks.Controls.Add(calculatorButton)
+        ' 1.19.0: ainult vestluste režiimis on nupurida peidus (MainFormShare.ShowChatOnlyView).
+        taskStrip = tasks
         For Each taskButton As Control In tasks.Controls
             taskButton.Margin = New Padding(0, 0, 10, 0)
             ' 1.13.78: väiksel ekraanil (AppTheme.CompactScreen) kitsamad tööülesande nupud ja madalam päis, et vaatele jääks rohkem ruumi.

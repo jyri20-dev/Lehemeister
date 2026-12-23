@@ -20,7 +20,12 @@ Friend NotInheritable Class WorkspaceHelpForm
         Dim layout As New TableLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
             .Dock = DockStyle.Fill, .ColumnCount = 1, .Padding = New Padding(20, 16, 20, 12)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
-        layout.Controls.Add(AppTheme.Header(AppTheme.ProductName & " · Abi", "Programmi autor on " & AppTheme.AuthorName & "."))
+        ' 1.19.0 (kasutaja 23.12.2026: "omanik olen mina, Jüri Vahter, programm on tehtud AI abil ning kuulub Jürile, aga kõigile
+        ' soovin head kasutust; algus on esimene versioon 0.1 jaanuar ja alati uuenda, mis versioonini on jõutud ja kuupäev").
+        layout.Controls.Add(AppTheme.Header(AppTheme.ProductName & " · Abi", "Programmi omanik ja autor on " & AppTheme.AuthorName & "."))
+        AddSection(layout, "Programmist",
+                   "Lehemeister kuulub Jüri Vahterile ja on tehtud tehisintellekti (AI) abil. Head kasutamist kõigile!" & Environment.NewLine &
+                   "Esimene versioon " & AppTheme.FirstVersionText & ". Praegune versioon " & AppTheme.CurrentVersionText() & ".")
         AddSection(layout, "Eralda detailid", "Ava joonis, kontrolli detailide andmeid ja salvesta need eraldi DXF-failidena.")
         AddSection(layout, "Jooniste puhastaja", "Vali eemaldatavad objektid ja kihid. Vaata tulemust ning salvesta puhastatud koopia.")
         AddSection(layout, "Mõõdumeister", "Lisa joonisele puuduvad mõõdud: ava PDF, DXF või DWG, tõmba kast ümber vaate, kontrolli pakutud mõõdud ja prindi.")

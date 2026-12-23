@@ -35,7 +35,11 @@ else
             @* Kolm tööülesannet nagu Windowsi programmi päises. Laserile ja Andmebaas ei ole päises (kasutaja 15.12.2026):
                Laserile on puhastaja esimene vaheleht (nagu Windowsis), andmebaas ja kasutajad administraatori "Haldus" all. *@
             <nav class="tabs">
-                <button class="@TabClass("home")" @onclick='() => tab = "home"'>Avaleht</button>
+                @* 1.19.0: ainult vestluste kasutajal (Haldus → Kasutajad) ei ole avalehte ega teisi tööülesandeid. *@
+                @if (!Auth.ChatOnly)
+                {
+                    <button class="@TabClass("home")" @onclick='() => tab = "home"'>Avaleht</button>
+                }
                 @* Administraator saab tööülesandeid tavakasutajate eest peita (Haldus → Seaded → Nähtavad tööülesanded). *@
                 @if (Auth.Visible("sort"))
                 {
@@ -358,6 +362,7 @@ else
     {
         get
         {
+            if (Auth.ChatOnly && ChatAllowed && tab != "account") return "chat";
             if (tab == "home" || tab == "admin" || tab == "account") return tab;
             if (tab == "chat") return ChatAllowed ? "chat" : FirstWebTab;
             if (tab == "sort" && !Auth.Visible("sort")) return LaserVisible ? "clean" : Auth.Visible("bend") ? "bend" : FirstWebTab;

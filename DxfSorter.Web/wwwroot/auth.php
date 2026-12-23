@@ -162,7 +162,7 @@ function set_session_cookie(string $value, int $expires): void
     setcookie(SESSION_COOKIE, $value, ['expires' => $expires, 'path' => cookie_path(), 'secure' => is_https(), 'httponly' => true, 'samesite' => 'Strict']);
 }
 
-/** 1.13.93: konto all olevad operaatorid (nt painutaja → Eger, Ingmar): kuni 50 nime, korduseta. */
+/** 1.13.93: konto all olevad operaatorid (nt painutaja → Tõnu, Sass): kuni 50 nime, korduseta. */
 function operator_list($value): array
 {
     $names = [];
@@ -184,7 +184,17 @@ function public_user(array $user): array
     return ['email' => $user['email'], 'name' => $user['name'] ?? '', 'role' => $user['role'] ?? 'user', 'active' => (bool)($user['active'] ?? true),
         'created' => $user['created'] ?? 0, 'last_login' => $user['last_login'] ?? 0, 'password' => (string)($user['hash'] ?? '') !== '',
         'seat_limit' => seat_limit($user), 'hidden' => own_hidden($user), 'contact' => (string)($user['contact'] ?? ''),
-        'team' => clean_team($user['team'] ?? ''), 'operators' => operator_list($user['operators'] ?? [])];
+        'team' => clean_team($user['team'] ?? ''), 'operators' => operator_list($user['operators'] ?? []), 'chat_only' => chat_only($user)];
+}
+
+/**
+ * 1.19.0 (kasutaja 23.12.2026: "programmi saab panna kuvama ka ainult vestluseid … haldus menüüs linnuke"): kasutaja, kellele
+ * näidatakse ainult vestlusi (Haldus → Kasutajad → „Näita ainult vestlusi“, toiming user_chat_only). Administraatorile ei kehti:
+ * tal peab jääma Haldus.
+ */
+function chat_only(?array $user): bool
+{
+    return $user !== null && !empty($user['chat_only']) && ($user['role'] ?? 'user') !== 'admin';
 }
 
 /**
@@ -604,10 +614,13 @@ function own_hidden(array $user): array
     return is_array($hidden) ? array_values(array_intersect(FEATURES, array_map('strval', $hidden))) : [];
 }
 
-/** Kasutajale peidetud = kõigile peidetud + tema enda omad. */
+/** Kasutajale peidetud = kõigile peidetud + tema enda omad. Ainult vestluste kasutajal (chat_only) on peidetud kõik peale
+ *  vestluste, olenemata tema tööülesannete linnukestest (need jäävad alles ja kehtivad jälle, kui režiim maha võetakse).
+ *  Kui vestlused on kõigile välja lülitatud, siis režiim ei kehti. */
 function effective_hidden(?array $user, array $settings): array
 {
     $hidden = hidden_features($settings);
+    if (chat_only($user) && !in_array('chat', $hidden, true)) return array_values(array_diff(FEATURES, ['chat']));
     if ($user !== null) $hidden = array_values(array_unique(array_merge($hidden, own_hidden($user))));
     return array_values(array_intersect(FEATURES, $hidden));
 }
@@ -1434,6 +1447,26 @@ function handle_auth(string $action, string $data): void
             save_users($dir, $users);
             reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 
+        case 'user_chat_only':
+            // 1.19.0: „Näita ainult vestlusi“ – sellel kasutajal avaneb Lehemeister (Windows ja veeb) ainult vestlustega.
+            require_post_header();
+            require_admin($dir);
+            $body = json_body();
+            $email = clean_key($body['email'] ?? '');
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            $index = find_user($users, $email);
+            if ($index === null) fail(404, 'Sellist kasutajat ei ole.');
+            if (!empty($body['on'])) {
+                if (($users[$index]['role'] ?? 'user') === 'admin') fail(400, 'Administraatorile ei saa ainult vestluste vaadet määrata: tal peab jääma Haldus.');
+                if (in_array('chat', hidden_features($settings), true)) fail(400, 'Vestlused on kõigile välja lülitatud (Haldus → Seaded → Nähtavad tööülesanded). Lülita need enne sisse.');
+                $users[$index]['chat_only'] = true;
+            } else {
+                unset($users[$index]['chat_only']);
+            }
+            save_users($dir, $users);
+            reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
+
         case 'group_save':
             // Uus rühm või olemasoleva muutmine; members (kui on) = kõik selle rühma liikmed.
             require_post_header();
@@ -1696,6 +1729,10 @@ function handle_auth(string $action, string $data): void
                     'hidden' => own_hidden($user), 'team' => clean_team(is_string($user['team'] ?? null) ? $user['team'] : ''),
                     // 1.13.32: kontakt-e-post (e-posti ja nimega sisselogimine leiab kasutaja selle järgi). Vanas varukoopias võib puududa.
                     'contact' => filter_var(strtolower(trim((string)($user['contact'] ?? ''))), FILTER_VALIDATE_EMAIL) !== false ? strtolower(trim((string)$user['contact'])) : ''];
+                // 1.19.0: konto töötajad ja ainult vestluste režiim tulevad varukoopiast kaasa (enne jäid töötajate nimed taastamisel maha).
+                $last = count($clean) - 1;
+                if (count(operator_list($user['operators'] ?? [])) > 0) $clean[$last]['operators'] = operator_list($user['operators']);
+                if (!empty($user['chat_only']) && $clean[$last]['role'] !== 'admin') $clean[$last]['chat_only'] = true;
             }
             $admins = array_filter($clean, fn($u) => $u['role'] === 'admin' && $u['active'] && $u['hash'] !== '');
             if (count($admins) === 0) fail(400, 'Varukoopias ei ole parooliga administraatorit.');

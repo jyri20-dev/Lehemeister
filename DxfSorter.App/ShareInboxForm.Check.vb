@@ -30,10 +30,37 @@ Partial Friend NotInheritable Class ShareInboxForm
                 Application.DoEvents()
                 Await dialog.CheckViewsAsync(outputFolder)
             End Using
+            Await CheckEmbeddedAsync(owner, input, outputFolder, markedPath)
             CheckProgramFiles()
         Finally
             NasShare.ChatVersion = chatVersion
         End Try
+    End Function
+
+    ''' <summary>1.19.0: ainult vestluste režiimi vaade – sama aken põhiakna sisse põimituna täidab ala, avab vestluse ja kaob
+    ''' sulgemisel põhiaknast.</summary>
+    Private Shared Async Function CheckEmbeddedAsync(owner As Form, input As String, outputFolder As String, markedPath As String) As Task
+        Using host As New Form With {.Text = "Lehemeister — Vestlused", .Size = New Size(1320, 860), .StartPosition = FormStartPosition.CenterScreen, .ShowInTaskbar = False}
+            Dim area As New Panel With {.Dock = DockStyle.Fill}
+            host.Controls.Add(area)
+            Dim view As New ShareInboxForm(False, fetchOnLoad:=False,
+                                           previewPath:=Function(message, attachment) Task.FromResult(Of String)(
+                                               If(attachment.IsPreview OrElse Not File.Exists(input), markedPath, input)))
+            view.UseEmbedded(host)
+            view.LoadSample()
+            area.Controls.Add(view)
+            view.Show()
+            host.Show(owner)
+            Application.DoEvents()
+            Require(Not view.TopLevel AndAlso view.Dock = DockStyle.Fill AndAlso view.Size = area.ClientSize, "Põimitud vestluste vaade peab täitma põhiakna ala.")
+            Dim direct = view.board.Find(ChatBoard.DirectKey(SampleOperator))
+            Require(direct IsNot Nothing, "Otsevestlus puudub (põimitud vaade).")
+            view.OpenConversation(direct)
+            Require(view.composer.Visible, "Põimitud vaates peab saama sõnumit kirjutada.")
+            Await view.SaveViewAsync(outputFolder, "vestlused-pohiaknas.png")
+            view.Close()
+            Require(view.IsDisposed AndAlso area.Controls.Count = 0, "Suletud põimitud vaade peab põhiaknast kaduma.")
+        End Using
     End Function
 
     Private Async Function CheckViewsAsync(outputFolder As String) As Task

@@ -133,6 +133,8 @@ Partial Friend NotInheritable Class ShareInboxForm
                           End Sub
         AddHandler Activated, Sub() MarkVisibleRead()
         AddHandler FormClosing, Sub() CloseWindow()
+        ' Põimitud vaade (UseEmbedded) kuulab põhiakna aktiveerimist: suletud vaade ei tohi sinna rippuma jääda.
+        AddHandler Disposed, Sub() If hostForm IsNot Nothing Then RemoveHandler hostForm.Activated, AddressOf HostActivated
         AddHandler pollTimer.Tick, Async Sub() Await PollAsync()
         AddHandler Disposed, Sub() pollTimer.Dispose()
     End Sub
@@ -171,9 +173,53 @@ Partial Friend NotInheritable Class ShareInboxForm
         If chatAllowed AndAlso view = RailView.Suggestions Then SelectView(RailView.Chats)
     End Sub
 
+    ' ---- 1.19.0: vestlused põhiakna sees (ainult vestluste režiim, MainForm.ShowChatOnlyView) ----
+    Private hostForm As Form
+
+    ''' <summary>Vestluste aken põhiakna vaatena (nagu Painutus): ilma oma raami ja asukohata. Kutsutakse enne Show.</summary>
+    Public Sub UseEmbedded(host As Form)
+        If hostForm IsNot Nothing OrElse host Is Nothing Then Return
+        hostForm = host
+        WindowState = FormWindowState.Normal
+        TopLevel = False
+        FormBorderStyle = FormBorderStyle.None
+        MinimumSize = Size.Empty
+        Dock = DockStyle.Fill
+        ' Põhiakna aktiveerimine = vestlus on jälle näha (eraldi aknal teeb seda aken ise).
+        AddHandler host.Activated, AddressOf HostActivated
+    End Sub
+
+    Private Sub HostActivated(sender As Object, e As EventArgs)
+        If Not IsDisposed AndAlso Visible Then MarkVisibleRead()
+    End Sub
+
+    ''' <summary>Aken, mille järgi otsustatakse "kasutaja vaatab vestlust": põimitud vaatel põhiaken.</summary>
+    Private ReadOnly Property OuterWindow As Form
+        Get
+            Return If(hostForm, DirectCast(Me, Form))
+        End Get
+    End Property
+
+    Private ReadOnly Property WindowActive As Boolean
+        Get
+            Return Form.ActiveForm Is OuterWindow
+        End Get
+    End Property
+
+    Private ReadOnly Property WindowMinimized As Boolean
+        Get
+            Return OuterWindow.IsDisposed OrElse OuterWindow.WindowState = FormWindowState.Minimized
+        End Get
+    End Property
+
     Private Sub RestoreWindow()
         If Not live Then Return
         Dim saved = ChatSettings.LoadWindow()
+        If hostForm IsNot Nothing Then
+            ' Põimitud vaatel on ainult loendi laius; akna asukoht kuulub põhiaknale.
+            If saved.HasValue AndAlso saved.Value.ListWidth > 0 Then SetListWidth(saved.Value.ListWidth)
+            Return
+        End If
         If saved.HasValue Then
             Dim spot = saved.Value.Bounds
             Dim title As New Rectangle(spot.X + 60, spot.Y, Math.Max(40, spot.Width - 120), 30)
@@ -189,7 +235,13 @@ Partial Friend NotInheritable Class ShareInboxForm
     Private Sub CloseWindow()
         SaveDraft()
         pollTimer.Stop()
-        If live Then ChatSettings.SaveWindow(If(WindowState = FormWindowState.Normal, Bounds, RestoreBounds), WindowState = FormWindowState.Maximized, listColumn.Width)
+        If live AndAlso hostForm IsNot Nothing Then
+            ' Eraldi akna salvestatud asukoht jääb alles, uueneb ainult loendi laius.
+            Dim kept = ChatSettings.LoadWindow()
+            ChatSettings.SaveWindow(If(kept.HasValue, kept.Value.Bounds, Rectangle.Empty), kept.HasValue AndAlso kept.Value.Maximized, listColumn.Width)
+        ElseIf live Then
+            ChatSettings.SaveWindow(If(WindowState = FormWindowState.Normal, Bounds, RestoreBounds), WindowState = FormWindowState.Maximized, listColumn.Width)
+        End If
     End Sub
 
     Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
@@ -302,9 +354,9 @@ Partial Friend NotInheritable Class ShareInboxForm
     ''' <summary>Iga 3 sekundi järel: uuel NAS-il kerge küsimine (tempel, võrgus, kirjutamine), vanemal loend 12 s järel.</summary>
     Private Async Function PollAsync() As Task
         If polling OrElse sending OrElse Not live OrElse IsDisposed OrElse Not Visible OrElse Not CanFocus OrElse
-           WindowState = FormWindowState.Minimized OrElse (loadTask IsNot Nothing AndAlso Not loadTask.IsCompleted) Then Return
+           WindowMinimized OrElse (loadTask IsNot Nothing AndAlso Not loadTask.IsCompleted) Then Return
         ' Taustal (aken pole aktiivne) küsitakse NAS-ist harvem.
-        If Form.ActiveForm IsNot Me AndAlso (DateTime.UtcNow - lastPoll).TotalSeconds < 14 Then Return
+        If Not WindowActive AndAlso (DateTime.UtcNow - lastPoll).TotalSeconds < 14 Then Return
         lastPoll = DateTime.UtcNow
         polling = True
         Try
@@ -472,7 +524,7 @@ Partial Friend NotInheritable Class ShareInboxForm
 
     ''' <summary>Vestlus on päriselt ekraanil: aken aktiivne, mitte minimeeritud, avatud vahekaart "Vestlus".</summary>
     Private Function IsConversationVisible() As Boolean
-        Return Not IsDisposed AndAlso Visible AndAlso WindowState <> FormWindowState.Minimized AndAlso Form.ActiveForm Is Me AndAlso
+        Return Not IsDisposed AndAlso Visible AndAlso Not WindowMinimized AndAlso WindowActive AndAlso
             (paneMode = PaneKind.Conversation OrElse paneMode = PaneKind.Thread) AndAlso paneTab = "chat"
     End Function
 

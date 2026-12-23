@@ -1845,3 +1845,16 @@ Vestlused: NAS ei vastanud –;Chats: NAS did not respond –;Чаты: NAS не
 Klõpsa, et avada vestlused;Click to open the chats;Нажмите, чтобы открыть чаты;
 uut;new;новых;osa
 Saaja näeb seda päises nupul "Vestlused", kui tema Lehemeister on lahti.;The recipient sees it on the "Chats" button in the header when their Lehemeister is open.;Получатель увидит это на кнопке «Чаты» в шапке, когда его Lehemeister открыт.;
+Näita ainult vestlusi;Show chats only;Показывать только чаты;
+Ainult vestlused;Chats only;Только чаты;
+Tema Lehemeister avaneb kohe vestlustega\; teisi tööülesandeid ei näidata. Ülal olevad linnukesed jäävad alles ja kehtivad jälle, kui selle maha võtad.;Their Lehemeister opens straight into the chats\; other tasks are not shown. The checkmarks above are kept and apply again when you turn this off.;Его Lehemeister сразу открывается с чатами\; другие задачи не показываются. Отметки выше сохраняются и снова действуют, когда вы это отключите.;
+Inimesele, kes ei vaja Painutust ega teisi tööriistu, aga peab saama vestelda: tema Lehemeister avaneb kohe vestlustega.;For a person who does not need Bending or the other tools but must be able to chat: their Lehemeister opens straight into the chats.;Для человека, которому не нужны Гибка и другие инструменты, но нужно общаться: его Lehemeister сразу открывается с чатами.;
+Ainult vestluste režiimis ei kehti;Does not apply in chats-only mode;В режиме «только чаты» не действует;
+: näeb ainult vestlusi.;: sees chats only.;: видит только чаты.;osa
+: näeb jälle oma tööülesandeid.;: sees their own tasks again.;: снова видит свои задачи.;osa
+Administraatorile ei saa ainult vestluste vaadet määrata: tal peab jääma Haldus.;An administrator cannot be set to chats only: Admin must stay available to them.;Администратору нельзя назначить режим «только чаты»: у него должно остаться Управление.;
+Vestlused on kõigile välja lülitatud (Haldus → Seaded → Nähtavad tööülesanded). Lülita need enne sisse.;Chats are turned off for everyone (Admin → Settings → Visible tasks). Turn them on first.;Чаты отключены для всех (Управление → Настройки → Видимые задачи). Сначала включите их.;
+Programmi omanik ja autor on Jüri Vahter.;The program's owner and author is Jüri Vahter.;Владелец и автор программы — Юри Вахтер.;
+Programmist;About the program;О программе;
+Lehemeister kuulub Jüri Vahterile ja on tehtud tehisintellekti (AI) abil. Head kasutamist kõigile!;Lehemeister belongs to Jüri Vahter and was made with the help of artificial intelligence (AI). Enjoy using it, everyone!;Lehemeister принадлежит Юри Вахтеру и создан с помощью искусственного интеллекта (ИИ). Удачного использования всем!;
+Esimene versioon 0.1 – jaanuar 2026. Praegune versioon;First version 0.1 – January 2026. Current version;Первая версия 0.1 – январь 2026. Текущая версия;algus

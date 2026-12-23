@@ -521,6 +521,10 @@ details.db-history table.grid { margin-top: 8px; font-size: 13px; color: var(--t
 .feature-toggle input { position: absolute; opacity: 0; pointer-events: none; }
 .feature-toggle.on { border-style: solid; border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 650; }
 :root[data-theme=dark] .feature-toggle.on { color: var(--text); }
+/* 1.19.0: ainult vestluste režiim – tööülesannete linnukesed on näha, aga ei kehti. */
+.feature-toggle.muted-toggle { opacity: 0.5; }
+.chat-only-toggle { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 600; cursor: pointer; }
+.chat-only-toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
 .feature-toggle:has(input:disabled) { opacity: .5; cursor: default; }
 .feature-toggle:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .account-actions { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }

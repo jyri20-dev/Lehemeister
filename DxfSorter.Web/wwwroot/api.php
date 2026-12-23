@@ -22,6 +22,8 @@
 //   admin: GET errors[&user=&q=&days=&full=1], GET error_get&id=, POST errors_delete (JSON: id või all)
 //   Jagatud painutused (21.12.2026): GET people, POST share_upload&id=&n=&name=&part=&last=, POST share_send (JSON),
 //   GET share_list, share_unread, share_get&id=, share_download&id=&n=, POST share_delete (JSON: id), POST share_archive (JSON: id, archived), POST share_state (JSON: id, state = waiting/active/solved); admin: GET suggestions, POST suggestion_done
+//   Vestlused (1.16.0, postkast + chat): GET share_live (tempel, kohal, kirjutab), POST share_typing, POST share_read (ids),
+//   POST share_react (id, emoji), GET share_prefs, POST share_prefs_save (kinnitatud, vaigistatud, tärniga); share_send forward = edasta manustega.
 //   Vigade logi (kasutaja soov 15.12.2026): Windowsi programm ja veeb saadavad vea kirjelduse (mitte joonist), admin näeb kasutaja kaupa.
 //
 // Windowsi programm NAS-is (kasutaja soov 19.12.2026: koht, kuhu administraator paneb Lehemeister.exe ja kust see alla laaditakse):
@@ -58,7 +60,7 @@ function reply(int $status, array $body): void
     // 1.13.32: vastust ei tõlgendata muu tüübina ega näidata võõra lehe raamis.
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: SAMEORIGIN');
-    echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
 
@@ -324,7 +326,15 @@ function error_text(array $in, string $key, int $max): string
     $value = $in[$key] ?? '';
     if (!is_string($value)) return '';
     $value = str_replace("\0", '', $value);
-    return strlen($value) > $max ? substr($value, 0, $max) . '…' : $value;
+    return strlen($value) > $max ? cut_utf8($value, $max) . '…' : $value;
+}
+
+/** 1.16.0: lõikab baitide kaupa, aga mitte mitmebaidise tähe (õ, ä, kirillitsa) keskelt: poolik täht rikkus kogu faili. */
+function cut_utf8(string $value, int $max): string
+{
+    if (strlen($value) <= $max) return $value;
+    while ($max > 0 && (ord($value[$max]) & 0xC0) === 0x80) $max--;
+    return substr($value, 0, $max);
 }
 
 function read_error(string $file): ?array
@@ -342,6 +352,12 @@ const MAX_SHARE_FILE = 100 * 1024 * 1024;
 const MAX_SHARE_FILES = 4;
 const MAX_DRAWING_FILES = 10;
 const SHARE_PREVIEW_FILE = 'eelvaade.png';
+// 1.16.0 (kasutaja 22.12.2026: "postkast + chat"): reaktsioonid, kohalolek, „kirjutab“ ja loendi pikkus.
+const SHARE_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '✅'];
+const SHARE_ONLINE_SECONDS = 90;
+const SHARE_TYPING_SECONDS = 7;
+const SHARE_LIST_LIMIT = 300;
+const SHARE_LIST_MAX = 1000;
 
 function check_share_file_limit(array $files, bool $drawing): void
 {
@@ -423,6 +439,19 @@ function share_is_group(array $message): bool
     return !empty($message['group_members']);
 }
 
+/** Vestluse võti vaataja vaatest (sama reegel mis klientides): kanal, rühm või teine inimene. */
+function share_conversation_key(array $message, array $user): string
+{
+    if (($message['topic'] ?? '') !== '') return 'c:' . $message['topic'];
+    if (share_is_group($message)) {
+        $members = array_map('fold', $message['group_members']);
+        sort($members, SORT_STRING);
+        return 'g:' . implode(',', $members);
+    }
+    $from = fold((string)($message['from']['email'] ?? ''));
+    return 'u:' . ($from === fold((string)($user['email'] ?? '')) ? fold((string)($message['to']['email'] ?? '')) : $from);
+}
+
 function share_thread_members(string $folder, string $thread): array
 {
     $keys = [];
@@ -492,13 +521,193 @@ function public_share(array $message, array $user): array
         $message['marked_file'] = $message['job']['marked_file'];
         $message['marked_page'] = (int)($message['job']['marked_page'] ?? 1);
     }
+    share_job_info($message);
     unset($message['job']);
-    $message['read'] = share_is_read($message, $user);
-    unset($message['read_by']);
-    $message['archived'] = share_archived($message, $user);
-    unset($message['archived_by'], $message['hidden']);
+    return share_decorate($message, $user);
+}
+
+/**
+ * 1.16.0: vestlusakna jaoks vajalik info seadistusest. plain = vestlusaknast saadetud tavasõnum; bend = Painutuse seadistuse
+ * lühiinfo kaardile (rühmas ja kanalil märgib server liigi "drawing", seetõttu sisu järgi).
+ */
+function share_job_info(array &$message): void
+{
+    $job = $message['job'] ?? null;
+    if (!is_array($job)) return;
+    if (!empty($job['plain'])) $message['plain'] = true;
+    if (!is_array($job['rows'] ?? null) || $job['rows'] === []) return;
+    $bend = [];
+    foreach (['summary', 'verdict', 'reason', 'tools'] as $key) {
+        $value = $job[$key] ?? '';
+        $bend[$key] = is_string($value) ? cut_utf8($value, 600) : '';
+    }
+    $message['bend'] = $bend;
+}
+
+/** Kasutajale näidatavad väljad: loetud, arhiveeritud, minu oma, reaktsioonid ja (oma sõnumil) kes on näinud. */
+function share_decorate(array $message, array $user): array
+{
+    $me = fold((string)($user['email'] ?? ''));
     $message['mine'] = same_email((string)($message['from']['email'] ?? ''), (string)($user['email'] ?? ''));
+    $reactions = [];
+    foreach (is_array($message['reactions'] ?? null) ? $message['reactions'] : [] as $email => $emoji) {
+        if (!in_array($emoji, SHARE_REACTIONS, true)) continue;
+        $key = fold((string)$email);
+        $reactions[] = ['emoji' => $emoji, 'name' => share_names()['email'][$key] ?? '', 'mine' => $key === $me];
+    }
+    $message['reactions'] = $reactions;
+    if ($message['mine']) $message['seen'] = share_seen($message, $user);
+    $message['read'] = share_is_read($message, $user);
+    $message['archived'] = share_archived($message, $user);
+    unset($message['read_by'], $message['archived_by'], $message['hidden']);
     return $message;
+}
+
+/** Kasutajate nimed aadressi (fold) ja lugemismärgi räsi järgi; kord päringu kohta. */
+function share_names(): array
+{
+    static $names;
+    if ($names !== null) return $names;
+    global $data;
+    $names = ['email' => [], 'hash' => []];
+    foreach (load_users(auth_dir($data)) as $person) {
+        $email = fold((string)($person['email'] ?? ''));
+        if ($email === '') continue;
+        $name = (string)($person['name'] ?? '') !== '' ? (string)$person['name'] : (string)$person['email'];
+        $names['email'][$email] = $name;
+        $names['hash'][hash('sha256', $email)] = $name;
+    }
+    return $names;
+}
+
+/** Kes on minu sõnumit näinud: otsesõnumil saaja, rühmas ja kanalil lugemismärkide järgi. */
+function share_seen(array $message, array $user): array
+{
+    global $data;
+    if (($message['topic'] ?? '') === '' && !share_is_group($message)) {
+        if (!($message['read'] ?? false)) return [];
+        $to = fold((string)($message['to']['email'] ?? ''));
+        return [share_names()['email'][$to] ?? (string)($message['to']['name'] ?? '')];
+    }
+    $seen = [];
+    $me = hash('sha256', fold((string)($user['email'] ?? '')));
+    foreach (glob(share_folder($data) . '/' . $message['id'] . '/read-*') ?: [] as $file) {
+        $hash = substr(basename($file), 5);
+        if ($hash !== $me && isset(share_names()['hash'][$hash])) $seen[] = share_names()['hash'][$hash];
+    }
+    sort($seen);
+    return $seen;
+}
+
+/**
+ * Muudatuse tempel: avatud vestlusaken laadib loendi uuesti ainult siis, kui see muutub. Loetuks märkimised ja eelistused on eraldi
+ * templis (.reads), sest neid on palju ja klient võib nende järel harvemini uuesti laadida (NAS-i koormus).
+ */
+function share_stamp(string $folder, string $kind = '.stamp'): string
+{
+    clearstatcache(true, $folder . '/' . $kind);
+    $value = is_file($folder . '/' . $kind) ? (string)@file_get_contents($folder . '/' . $kind) : '';
+    return $value === '' ? '0' : $value;
+}
+
+function share_touch(string $folder, string $kind = '.stamp'): void
+{
+    @file_put_contents($folder . '/' . $kind, sprintf('%.6f', microtime(true)) . '-' . bin2hex(random_bytes(3)), LOCK_EX);
+}
+
+/** Loe, muuda ja kirjuta lukuga (lugemine, reaktsioon ja olek ei kirjuta üksteist üle). Null, kui sõnumit pole. */
+function share_edit(string $dir, callable $change): ?array
+{
+    if (!is_file($dir . '/message.json')) return null;
+    $lock = fopen($dir . '/.lock', 'c');
+    if ($lock === false || !flock($lock, LOCK_EX)) fail(500, 'Sõnumit ei saanud muutmiseks lukustada.');
+    try {
+        $message = read_share($dir);
+        if ($message === null) return null;
+        $changed = $change($message);
+        if ($changed !== $message) write_json($dir . '/message.json', $changed);
+        return $changed;
+    } finally {
+        fclose($lock);
+    }
+}
+
+/** Märgib saabunud sõnumi selle kasutaja jaoks loetuks. True, kui midagi muutus. */
+function share_mark_read(array $message, array $user): bool
+{
+    global $data;
+    if (!share_is_unread($message, $user)) return false;
+    if (($message['topic'] ?? '') !== '' || share_is_group($message)) {
+        if (file_put_contents(channel_read_path($message, $user), '1', LOCK_EX) === false) fail(500, 'Lugemisolekut ei saanud salvestada.');
+    } else {
+        share_edit(share_folder($data) . '/' . $message['id'], function (array $m) {
+            $m['read'] = true;
+            $m['read_time'] = time();
+            return $m;
+        });
+    }
+    return true;
+}
+
+/** Kohalolek: avatud vestlusaken ja programmi märgutuli (kord minutis) värskendavad. */
+function share_presence(string $folder, array $user): void
+{
+    $email = fold((string)($user['email'] ?? ''));
+    $file = $folder . '/presence/' . hash('sha256', $email) . '.json';
+    clearstatcache(true, $file);
+    if (is_file($file) && (int)filemtime($file) > time() - 20) return;
+    ensure_dir($folder . '/presence');
+    @file_put_contents($file, json_encode(['email' => $email]), LOCK_EX);
+}
+
+function share_online(string $folder): array
+{
+    $online = [];
+    foreach (glob($folder . '/presence/*.json') ?: [] as $file) {
+        clearstatcache(true, $file);
+        if ((int)@filemtime($file) < time() - SHARE_ONLINE_SECONDS) continue;
+        $value = json_decode((string)@file_get_contents($file), true);
+        if (is_string($value['email'] ?? null)) $online[] = $value['email'];
+    }
+    return $online;
+}
+
+/** Kes kirjutab vestlustes, kus ma olen; võti on vaataja vaatest (u:aadress, g:liikmed, c:kanal). */
+function share_typing_for(string $folder, array $user): array
+{
+    $me = fold((string)($user['email'] ?? ''));
+    $list = [];
+    foreach (glob($folder . '/typing/*.json') ?: [] as $file) {
+        $entry = json_decode((string)@file_get_contents($file), true);
+        if (!is_array($entry) || (int)($entry['until'] ?? 0) < time() || (string)($entry['from'] ?? '') === $me) continue;
+        if (($entry['topic'] ?? '') !== '') {
+            if (!topic_allows((string)$entry['topic'], $user)) continue;
+            $key = 'c:' . $entry['topic'];
+        } elseif (is_array($entry['members'] ?? null)) {
+            if (!in_array($me, $entry['members'], true)) continue;
+            $key = 'g:' . implode(',', $entry['members']);
+        } else {
+            if ((string)($entry['to'] ?? '') !== $me) continue;
+            $key = 'u:' . $entry['from'];
+        }
+        $list[] = ['key' => $key, 'name' => share_names()['email'][$entry['from']] ?? ''];
+    }
+    return $list;
+}
+
+function share_prefs_file(string $folder, string $email): string { return $folder . '/prefs/' . hash('sha256', fold($email)) . '.json'; }
+
+/** Kasutaja vestluste eelistused: kinnitatud ja vaigistatud vestlused, tärniga sõnumid. */
+function share_prefs(string $folder, array $user): array
+{
+    $prefs = read_json(share_prefs_file($folder, (string)($user['email'] ?? '')), []);
+    return ['conversations' => is_array($prefs['conversations'] ?? null) ? $prefs['conversations'] : [],
+        'stars' => is_array($prefs['stars'] ?? null) ? array_values($prefs['stars']) : []];
+}
+
+function share_prefs_public(array $prefs): array
+{
+    return ['conversations' => (object)$prefs['conversations'], 'stars' => $prefs['stars']];
 }
 
 /** Üle aasta vanad sõnumid kustutatakse koos failidega. */
@@ -511,6 +720,7 @@ function prune_shares(string $folder): void
         foreach (glob($dir . '/files/*') ?: [] as $file) @unlink($file);
         @rmdir($dir . '/files');
         foreach (glob($dir . '/*') ?: [] as $file) @unlink($file);
+        @unlink($dir . '/.lock');
         @rmdir($dir);
     }
 }
@@ -874,7 +1084,7 @@ switch ($action) {
             $items[] = ['id' => $id, 'name' => $topic['name'], 'parent' => $topic['parent'],
                 'closed' => !topic_allows($id, $user, true)];
         }
-        reply(200, ['ok' => true, 'topics' => $items, 'group_chat' => true]);
+        reply(200, ['ok' => true, 'topics' => $items, 'group_chat' => true, 'chat' => 2]);
 
     case 'share_topics_admin':
         require_admin(auth_dir($data));
@@ -916,6 +1126,7 @@ switch ($action) {
             'everyone' => ($in['everyone'] ?? false) === true, 'members' => array_values(array_unique($members)),
             'closed' => ($in['closed'] ?? false) === true];
         write_json(share_topic_file(), $topics);
+        share_touch(share_folder($data));
         reply(200, ['ok' => true, 'topic' => $topics[$id]]);
 
     case 'share_upload':
@@ -931,7 +1142,12 @@ switch ($action) {
         if ($body === false || strlen($body) > MAX_PART) fail(413, 'Osa on liiga suur.');
         $folder = share_folder($data);
         $dir = $folder . '/' . $id;
-        if (is_file($dir . '/message.json')) fail(409, 'Sõnum on juba saadetud.');
+        if (is_file($dir . '/message.json')) {
+            // 1.16.0: kadunud vastusega saatmise kordamine: sõnum on juba olemas, faili uuesti ei kirjutata.
+            $sent = read_share($dir);
+            if ($sent !== null && same_email((string)($sent['from']['email'] ?? ''), (string)$user['email'])) reply(200, ['ok' => true, 'part' => $part, 'duplicate' => true]);
+            fail(409, 'Sõnum on juba saadetud.');
+        }
         ensure_dir($dir . '/files');
         $owner = share_owner_file($dir);
         if (!is_file($owner)) file_put_contents($owner, (string)$user['email'], LOCK_EX);
@@ -958,7 +1174,12 @@ switch ($action) {
         $folder = share_folder($data);
         prune_shares($folder);
         $dir = $folder . '/' . $id;
-        if (is_file($dir . '/message.json')) fail(409, 'Sõnum on juba saadetud.');
+        if (is_file($dir . '/message.json')) {
+            $sent = read_share($dir);
+            if ($sent !== null && same_email((string)($sent['from']['email'] ?? ''), (string)$user['email']))
+                reply(200, ['ok' => true, 'id' => $id, 'thread' => (string)($sent['thread'] ?? $id), 'duplicate' => true]);
+            fail(409, 'Sõnum on juba saadetud.');
+        }
         $owner = share_owner_file($dir);
         if (is_file($owner) && !same_email((string)file_get_contents($owner), (string)$user['email'])) fail(403, 'See sõnum ei ole sinu oma.');
         $files = [];
@@ -1003,7 +1224,8 @@ switch ($action) {
                 if ($groupLock === false || !flock($groupLock, LOCK_EX)) fail(500, 'Vestlust ei saanud saatmiseks lukustada.');
                 $existing = share_thread_members($folder, $thread);
             }
-            if (count($recipients) > 1 || $existing !== []) {
+            // group: rühmavestluses on alles vaid üks teine aktiivne liige, uus teema jääb ikka rühma.
+            if (count($recipients) > 1 || $existing !== [] || (($in['group'] ?? false) === true && count($recipients) === 1)) {
                 $activeEmails = array_column(array_filter($users, fn($account) => $account['active'] ?? true), 'email');
                 if ($existing === [] && $previous !== null) {
                     $existing = [(string)($previous['from']['email'] ?? ''), (string)($previous['to']['email'] ?? '')];
@@ -1020,6 +1242,8 @@ switch ($action) {
             }
         }
         $job = $in['job'] ?? null;
+        // 1.16.0: vestlusaknast saadetud tavasõnum ei ole Painutuse seadistus (vanas programmis ilma "Ava programmis" nuputa).
+        if (is_array($job) && !empty($job['plain'])) $job['kind'] = 'drawing';
         if ($topic !== '' || $group !== [] || ($previous['job']['kind'] ?? '') === 'drawing') {
             if (!is_array($job)) $job = [];
             $job['kind'] = 'drawing';
@@ -1033,7 +1257,8 @@ switch ($action) {
             $source = $folder . '/' . share_id($reuse);
             $original = read_share($source);
             if ($original === null || !share_visible($original, $user)) fail(404, 'Joonisega sõnumit ei ole.');
-            if ((string)($original['topic'] ?? '') !== $topic) fail(400, 'Teise vestluse manuseid ei saa siia automaatselt kopeerida.');
+            // Edastamine (forward) võib manused teise vestlusesse viia: saatja näeb algset sõnumit niikuinii.
+            if (($in['forward'] ?? false) !== true && (string)($original['topic'] ?? '') !== $topic) fail(400, 'Teise vestluse manuseid ei saa siia automaatselt kopeerida.');
             foreach ($original['files'] ?? [] as $item) {
                 $name = share_file_name($item['name'] ?? '');
                 if (in_array(fold($name), $uploaded, true)) continue;
@@ -1042,7 +1267,6 @@ switch ($action) {
                 if ($size === false) fail(500, 'Eelmise sõnumi manust ei leitud.');
                 $copies[] = ['from' => $from, 'to' => $dir . '/files/' . $next . '-' . $name];
                 $files[] = ['n' => $next++, 'name' => $name, 'size' => $size];
-                $uploaded[] = fold($name);
             }
         }
         check_share_file_limit($files, ($job['kind'] ?? '') === 'drawing');
@@ -1082,29 +1306,39 @@ switch ($action) {
         if ($group !== []) $message['group_members'] = $group;
         ensure_dir($dir);
         write_json($dir . '/message.json', $message);
+        @unlink($folder . '/typing/' . hash('sha256', fold((string)$user['email'])) . '.json');
+        share_touch($folder);
         reply(200, ['ok' => true, 'id' => $id, 'thread' => $thread]);
 
     case 'share_list':
-        // Minu saabunud ja saadetud sõnumid (uuemad eespool, kuni 300), ilma Painutuse seadistuseta.
+        // Minu saabunud ja saadetud sõnumid (uuemad eespool, vaikimisi kuni 300), ilma Painutuse seadistuseta.
+        $limit = max(1, min(SHARE_LIST_MAX, (int)($_GET['limit'] ?? SHARE_LIST_LIMIT)));
         $items = [];
         $unread = 0;
         foreach (share_messages(share_folder($data)) as $message) {
             if (($_GET['channels'] ?? '') !== '1' && (($message['topic'] ?? '') !== '' || share_is_group($message))) continue;
             if (!share_visible($message, $user) || share_hidden($message, $user)) continue;
             if (share_is_unread($message, $user)) $unread++;
-            if (count($items) < 300) $items[] = public_share($message, $user);
+            if (count($items) < $limit) $items[] = public_share($message, $user);
         }
         reply(200, ['ok' => true, 'messages' => $items, 'unread' => $unread]);
 
     case 'share_unread':
         // Märgutuli (iga minuti järel): lugemata saabunud sõnumite arv ja viimase pealkiri.
+        share_presence(share_folder($data), $user);
+        $muted = [];
+        foreach (share_prefs(share_folder($data), $user)['conversations'] as $key => $flags) if (!empty($flags['muted'])) $muted[$key] = true;
         $unread = 0;
         $latest = null;
         foreach (share_messages(share_folder($data)) as $message) {
             if (($_GET['channels'] ?? '') !== '1' && (($message['topic'] ?? '') !== '' || share_is_group($message))) continue;
             if (!share_visible($message, $user) || !share_is_unread($message, $user)) continue;
             $unread++;
-            if ($latest === null) $latest = ['id' => $message['id'], 'title' => $message['title'] ?? '', 'from' => $message['from']['name'] ?? ''];
+            // Vaigistatud vestlus loeb küll lugemata hulka, aga ei tekita teadet. Uusim serveri aja järgi (tunnus on saatja kellaga).
+            if (($latest === null || (int)($message['time'] ?? 0) > $latest['time']) && !isset($muted[share_conversation_key($message, $user)])) {
+                $latest = ['id' => $message['id'], 'title' => $message['title'] ?? '', 'from' => $message['from']['name'] ?? '',
+                    'time' => (int)($message['time'] ?? 0)];
+            }
         }
         reply(200, ['ok' => true, 'unread' => $unread, 'latest' => $latest]);
 
@@ -1115,30 +1349,23 @@ switch ($action) {
         if ($message === null) fail(404, 'Sõnumit ei ole.');
         $admin = ($user['role'] ?? 'user') === 'admin';
         if (!share_visible($message, $user) && !($admin && ($message['topic'] ?? '') === '' && ($message['suggestion'] ?? false))) fail(403, 'See sõnum ei ole sulle.');
-        if (share_is_unread($message, $user)) {
-            if (($message['topic'] ?? '') !== '' || share_is_group($message)) {
-                if (file_put_contents(channel_read_path($message, $user), '1', LOCK_EX) === false) fail(500, 'Lugemisolekut ei saanud salvestada.');
-            } else {
-                $message['read'] = true;
-                $message['read_time'] = time();
-                write_json($dir . '/message.json', $message);
-            }
-        }
+        $changed = share_mark_read($message, $user);
+        if ($changed) $message = read_share($dir) ?? $message;
         if (($_GET['thread'] ?? '') === '1' && (($message['topic'] ?? '') !== '' || share_is_group($message))) {
             foreach (share_messages(share_folder($data)) as $entry) {
                 if (($entry['thread'] ?? $entry['id']) !== ($message['thread'] ?? $id)
                     || (($entry['topic'] ?? '') === '' && !share_is_group($entry))
-                    || !share_visible($entry, $user) || !share_is_unread($entry, $user)) continue;
-                if (file_put_contents(channel_read_path($entry, $user), '1', LOCK_EX) === false) fail(500, 'Lugemisolekut ei saanud salvestada.');
+                    || !share_visible($entry, $user)) continue;
+                if (share_mark_read($entry, $user)) $changed = true;
             }
         }
-        $message['read'] = share_is_read($message, $user);
+        if ($changed) share_touch(share_folder($data), '.reads');
         if (($message['topic'] ?? '') === '' && share_visible($message, $user)) {
             $message['thread_members'] = share_thread_members(share_folder($data), (string)($message['thread'] ?? $message['id']));
         }
-        unset($message['read_by']);
-        $message['mine'] = same_email((string)($message['from']['email'] ?? ''), (string)$user['email']);
-        reply(200, ['ok' => true, 'message' => $message]);
+        $message['kind'] = ($message['job']['kind'] ?? '') === 'drawing' ? 'drawing' : 'bend';
+        share_job_info($message);
+        reply(200, ['ok' => true, 'message' => share_decorate($message, $user)]);
 
     case 'share_delete':
         // 1.13.57 (kasutaja 21.12.2026: "siin võiks saada kustutada"): sõnum kaob kasutaja postkastist. Kui mõlemad on kustutanud ja
@@ -1150,7 +1377,12 @@ switch ($action) {
         $message = read_share($dir);
         if ($message === null) fail(404, 'Sõnumit ei ole.');
         if (!share_visible($message, $user)) fail(403, 'See sõnum ei ole sulle.');
-        if (!share_hidden($message, $user)) $message['hidden'][] = (string)$user['email'];
+        $message = share_edit($dir, function (array $m) use ($user) {
+            if (!share_hidden($m, $user)) $m['hidden'][] = (string)$user['email'];
+            return $m;
+        });
+        if ($message === null) fail(404, 'Sõnumit ei ole.');
+        share_touch(share_folder($data));
         $everyone = ($message['topic'] ?? '') === '' && !share_is_group($message);
         foreach ([(string)($message['from']['email'] ?? ''), (string)($message['to']['email'] ?? '')] as $party) {
             if (!share_hidden($message, ['email' => $party])) $everyone = false;
@@ -1159,10 +1391,10 @@ switch ($action) {
             foreach (glob($dir . '/files/*') ?: [] as $file) @unlink($file);
             @rmdir($dir . '/files');
             foreach (glob($dir . '/*') ?: [] as $file) @unlink($file);
+            @unlink($dir . '/.lock');
             @rmdir($dir);
             reply(200, ['ok' => true, 'removed' => true]);
         }
-        write_json($dir . '/message.json', $message);
         reply(200, ['ok' => true, 'removed' => false]);
 
     case 'share_state':
@@ -1178,15 +1410,19 @@ switch ($action) {
         if (!share_visible($message, $user)) fail(403, 'See sõnum ei ole sulle.');
         $thread = (string)($message['thread'] ?? $id);
         $changed = 0;
+        $operator = share_operator($user, $in['operator'] ?? '');
+        $by = (string)($user['name'] ?? $user['email']) . ($operator === '' ? '' : ' · ' . $operator);
         foreach (share_messages($folder) as $item) {
             if ((string)($item['thread'] ?? $item['id']) !== $thread || !share_visible($item, $user)) continue;
-            $item['state'] = $state;
-            $operator = share_operator($user, $in['operator'] ?? '');
-            $item['state_by'] = (string)($user['name'] ?? $user['email']) . ($operator === '' ? '' : ' · ' . $operator);
-            $item['state_time'] = time();
-            write_json($folder . '/' . share_id($item['id']) . '/message.json', $item);
+            share_edit($folder . '/' . share_id($item['id']), function (array $m) use ($state, $by) {
+                $m['state'] = $state;
+                $m['state_by'] = $by;
+                $m['state_time'] = time();
+                return $m;
+            });
             $changed++;
         }
+        share_touch($folder);
         reply(200, ['ok' => true, 'state' => $state, 'changed' => $changed]);
 
     case 'share_archive':
@@ -1198,12 +1434,16 @@ switch ($action) {
         $message = read_share($dir);
         if ($message === null) fail(404, 'Sõnumit ei ole.');
         if (!share_visible($message, $user)) fail(403, 'See sõnum ei ole sulle.');
-        $keep = [];
-        foreach ($message['archived_by'] ?? [] as $email) if (!same_email((string)$email, (string)$user['email'])) $keep[] = $email;
-        if (($in['archived'] ?? true) === true) $keep[] = (string)$user['email'];
-        $message['archived_by'] = $keep;
-        write_json($dir . '/message.json', $message);
-        reply(200, ['ok' => true, 'archived' => ($in['archived'] ?? true) === true]);
+        $archive = ($in['archived'] ?? true) === true;
+        share_edit($dir, function (array $m) use ($user, $archive) {
+            $keep = [];
+            foreach ($m['archived_by'] ?? [] as $email) if (!same_email((string)$email, (string)$user['email'])) $keep[] = $email;
+            if ($archive) $keep[] = (string)$user['email'];
+            $m['archived_by'] = $keep;
+            return $m;
+        });
+        share_touch(share_folder($data));
+        reply(200, ['ok' => true, 'archived' => $archive]);
 
     case 'share_download':
         $id = share_id($_GET['id'] ?? '');
@@ -1242,11 +1482,117 @@ switch ($action) {
         $dir = share_folder($data) . '/' . $id;
         $message = read_share($dir);
         if ($message === null || !($message['suggestion'] ?? false) || ($message['topic'] ?? '') !== '') fail(404, 'Ettepanekut ei ole.');
-        $message['done'] = ($in['done'] ?? true) === true;
-        $message['done_note'] = error_text($in, 'note', 2000);
-        $message['done_time'] = time();
-        write_json($dir . '/message.json', $message);
+        $done = ($in['done'] ?? true) === true;
+        $note = error_text($in, 'note', 2000);
+        share_edit($dir, function (array $m) use ($done, $note) {
+            $m['done'] = $done;
+            $m['done_note'] = $note;
+            $m['done_time'] = time();
+            return $m;
+        });
+        share_touch(share_folder($data));
         reply(200, ['ok' => true]);
+
+    case 'share_live':
+        // 1.16.0: kerge küsimine avatud vestlusaknast (iga paari sekundi järel): kas midagi muutus, kes on kohal ja kes kirjutab.
+        $folder = share_folder($data);
+        share_presence($folder, $user);
+        reply(200, ['ok' => true, 'stamp' => share_stamp($folder), 'reads' => share_stamp($folder, '.reads'), 'online' => share_online($folder),
+            'typing' => share_typing_for($folder, $user)]);
+
+    case 'share_typing':
+        // „kirjutab…“: kehtib mõne sekundi ja on nähtav ainult selle vestluse osalistele.
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        $in = json_body();
+        $me = fold((string)$user['email']);
+        $entry = ['from' => $me, 'until' => time() + SHARE_TYPING_SECONDS];
+        $topic = (string)($in['topic'] ?? '');
+        if ($topic !== '') {
+            if (!topic_allows($topic, $user, true)) fail(403, 'Sellesse teemasse ei saa sõnumit saata.');
+            $entry['topic'] = $topic;
+        } elseif (is_array($in['members'] ?? null)) {
+            $members = [$me];
+            foreach ($in['members'] as $member) if (is_string($member) && fold($member) !== '') $members[] = fold($member);
+            $members = array_values(array_unique($members));
+            if (count($members) > 200) fail(400, 'Liiga palju osalejaid.');
+            sort($members, SORT_STRING);
+            $entry['members'] = $members;
+        } else {
+            $entry['to'] = fold((string)($in['to'] ?? ''));
+            if ($entry['to'] === '') fail(400, 'Puudub saaja.');
+        }
+        $dir = share_folder($data) . '/typing';
+        ensure_dir($dir);
+        if (($in['stop'] ?? false) === true) @unlink($dir . '/' . hash('sha256', $me) . '.json');
+        else write_json($dir . '/' . hash('sha256', $me) . '.json', $entry);
+        reply(200, ['ok' => true]);
+
+    case 'share_read':
+        // Vestluse avamisel kõik näidatud lugemata sõnumid loetuks ühe päringuga.
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        $in = json_body();
+        $folder = share_folder($data);
+        $marked = 0;
+        foreach (array_slice(is_array($in['ids'] ?? null) ? $in['ids'] : [], 0, 500) as $raw) {
+            $message = read_share($folder . '/' . share_id($raw));
+            if ($message !== null && share_visible($message, $user) && share_mark_read($message, $user)) $marked++;
+        }
+        if ($marked > 0) share_touch($folder, '.reads');
+        reply(200, ['ok' => true, 'marked' => $marked]);
+
+    case 'share_react':
+        // Reaktsioon sõnumile (üks kasutaja kohta; tühi = eemalda).
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        $in = json_body();
+        $id = share_id($in['id'] ?? '');
+        $emoji = (string)($in['emoji'] ?? '');
+        if ($emoji !== '' && !in_array($emoji, SHARE_REACTIONS, true)) fail(400, 'Tundmatu reaktsioon.');
+        $folder = share_folder($data);
+        $message = read_share($folder . '/' . $id);
+        if ($message === null) fail(404, 'Sõnumit ei ole.');
+        if (!share_visible($message, $user)) fail(403, 'See sõnum ei ole sulle.');
+        $me = fold((string)$user['email']);
+        $message = share_edit($folder . '/' . $id, function (array $m) use ($me, $emoji) {
+            $reactions = is_array($m['reactions'] ?? null) ? $m['reactions'] : [];
+            if ($emoji === '') unset($reactions[$me]); else $reactions[$me] = $emoji;
+            if ($reactions === []) unset($m['reactions']); else $m['reactions'] = $reactions;
+            return $m;
+        });
+        if ($message === null) fail(404, 'Sõnumit ei ole.');
+        share_touch($folder);
+        reply(200, ['ok' => true, 'message' => public_share($message, $user)]);
+
+    case 'share_prefs':
+        reply(200, ['ok' => true, 'prefs' => share_prefs_public(share_prefs(share_folder($data), $user))]);
+
+    case 'share_prefs_save':
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        $in = json_body();
+        $folder = share_folder($data);
+        ensure_dir($folder . '/prefs');
+        $file = share_prefs_file($folder, (string)$user['email']);
+        $lock = fopen($file . '.lock', 'c');
+        if ($lock === false || !flock($lock, LOCK_EX)) fail(500, 'Eelistusi ei saanud salvestada.');
+        $prefs = share_prefs($folder, $user);
+        if (array_key_exists('key', $in)) {
+            $key = is_string($in['key']) ? $in['key'] : '';
+            if ($key === '' || strlen($key) > 4000) fail(400, 'Vigane vestlus.');
+            $entry = is_array($prefs['conversations'][$key] ?? null) ? $prefs['conversations'][$key] : [];
+            foreach (['pinned', 'muted'] as $flag) if (array_key_exists($flag, $in)) $entry[$flag] = $in[$flag] === true;
+            $entry = array_filter($entry);
+            if ($entry === []) unset($prefs['conversations'][$key]); else $prefs['conversations'][$key] = $entry;
+            if (count($prefs['conversations']) > 1000) fail(400, 'Liiga palju kinnitatud või vaigistatud vestlusi.');
+        }
+        if (array_key_exists('star', $in)) {
+            $star = share_id($in['star']);
+            $prefs['stars'] = array_values(array_diff($prefs['stars'], [$star]));
+            if (($in['on'] ?? true) === true) $prefs['stars'][] = $star;
+            $prefs['stars'] = array_slice($prefs['stars'], -1000);
+        }
+        write_json($file, $prefs);
+        fclose($lock);
+        share_touch($folder, '.reads'); // teised seadmed näevad kinnitamist ja tärni
+        reply(200, ['ok' => true, 'prefs' => share_prefs_public($prefs)]);
 
     // Arvutid (kasutaja soov 16.12.2026: halduses ülevaade): Windowsi programm teatab käivitamisel ja iga tunni järel
     // arvuti, kasutaja, versiooni ja andmebaasi sünkroonimise oleku. Üks fail arvuti + kasutaja kohta.

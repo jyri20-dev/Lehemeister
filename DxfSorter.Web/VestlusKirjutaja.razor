@@ -1,0 +1,294 @@
+@inject IJSRuntime JS
+@implements IDisposable
+@* Kirjutamisväli: vastamise riba, uue teema pealkiri, lisatud failid, emotikonid, operaatori nimi, parandusettepanek ja saatmise
+   edenemine. Enter saadab (puuteekraanil teeb uue rea), failid saab lohistada või kleepida (vestlused.js). *@
+
+@if (Blocked is { } reason)
+{
+    <div class="vs-composer vs-closed"><VestlusIkoon Name="info" Size="18" /><span>@reason</span></div>
+}
+else
+{
+    <div class="vs-composer">
+        @if (ReplyItem != null)
+        {
+            <div class="vs-replying">
+                <VestlusIkoon Name="reply" Size="16" />
+                <span class="vs-replying-text"><b>Vastad:</b> <span translate="no">@(ReplyItem.FromName + ": " + ReplyPreview)</span></span>
+                <button type="button" class="vs-icon-button small" title="Loobu vastamisest" @onclick='() => Draft.ReplyId = ""'><VestlusIkoon Name="close" Size="16" /></button>
+            </div>
+        }
+        else if (Continuing != "")
+        {
+            <div class="vs-continuing">
+                <span>Jätkab teemat:</span> <b translate="no">@Continuing</b>
+                <button type="button" class="vs-link" @onclick="ToggleSubject">uus teema</button>
+            </div>
+        }
+        @if (Draft.SubjectOpen)
+        {
+            <div class="vs-subject-line">
+                <input class="vs-subject" placeholder="Uue teema pealkiri" aria-label="Teema" @bind="Draft.Subject" @bind:event="oninput" />
+                <button type="button" class="vs-icon-button small" title="Ilma teemata" @onclick="ToggleSubject"><VestlusIkoon Name="close" Size="16" /></button>
+            </div>
+        }
+        @if (Draft.Files.Count > 0)
+        {
+            <div class="vs-pending">
+                @foreach (var file in Draft.Files)
+                {
+                    var f = file;
+                    <span class="vs-pending-file" @key="f.key">
+                        @if (f.url != "")
+                        {
+                            <img src="@f.url" alt="" />
+                        }
+                        else
+                        {
+                            var kind = new ChatFile { Name = f.name, Size = f.size };
+                            <span class="vs-kind" style="--kind:@kind.KindColor" translate="no">@kind.KindLabel</span>
+                        }
+                        <span class="vs-pending-text" translate="no"><b>@f.name</b><small>@(new ChatFile { Size = f.size }.SizeText)</small></span>
+                        <button type="button" class="vs-icon-button small" title="Eemalda" disabled="@Draft.Sending" @onclick="() => RemoveAsync(f)">
+                            <VestlusIkoon Name="close" Size="14" />
+                        </button>
+                    </span>
+                }
+            </div>
+        }
+        @if (Draft.Error != "")
+        {
+            <div class="vs-error" role="alert">@Draft.Error</div>
+        }
+        @if (TooLong)
+        {
+            <div class="vs-warn" role="alert">Tekst on liiga pikk – lühenda enne saatmist.</div>
+        }
+        <div class="vs-compose-row">
+            <label class="vs-icon-button" for="@inputId" title="Lisa fail"><VestlusIkoon Name="clip" /></label>
+            <input id="@inputId" type="file" multiple class="vs-file-input" @ref="fileInput" />
+            @if (ThreadReply == null)
+            {
+                <button type="button" class="vs-icon-button @(Draft.SubjectOpen ? "on" : "")" title="Teema" aria-pressed="@(Draft.SubjectOpen ? "true" : "false")"
+                        @onclick="ToggleSubject"><VestlusIkoon Name="subject" /></button>
+            }
+            <textarea @ref="area" rows="1" placeholder="Kirjuta sõnum…" aria-label="Sõnum" readonly="@Draft.Sending"
+                      @bind="Draft.Text" @bind:event="oninput" @bind:after="TypedAsync"></textarea>
+            <button type="button" class="vs-icon-button @(emoji ? "on" : "")" title="Emotikon" aria-expanded="@(emoji ? "true" : "false")"
+                    @onclick="() => emoji = !emoji"><VestlusIkoon Name="smile" /></button>
+            <button type="button" class="vs-send" title="Saada" disabled="@(!CanSend)" @onclick="SendAsync"><VestlusIkoon Name="send" /></button>
+        </div>
+        @if (emoji)
+        {
+            <div class="vs-emoji" translate="no">
+                @foreach (var value in Emojis)
+                {
+                    <button type="button" @onclick="() => InsertAsync(value)">@value</button>
+                }
+            </div>
+        }
+        @if (Store.Operators.Count > 0 || AdminRecipient)
+        {
+            <div class="vs-compose-extra">
+                @if (Store.Operators.Count > 0)
+                {
+                    <label>
+                        <span>Saadan nimel:</span>
+                        <select value="@Store.Operator" @onchange="e => Store.SetOperator(e.Value?.ToString())" translate="no">
+                            @foreach (var name in Store.Operators)
+                            {
+                                <option value="@name">@name</option>
+                            }
+                        </select>
+                    </label>
+                }
+                @if (AdminRecipient)
+                {
+                    <label class="vs-suggest"><input type="checkbox" @bind="Draft.Suggestion" /> <span>Parandusettepanek programmeerijale</span></label>
+                }
+            </div>
+        }
+        @if (Draft.Sending)
+        {
+            <div class="vs-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Percent"><i style="width:@(Percent)%"></i></div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public ChatStore Store { get; set; }
+    [Parameter] public ChatConversation Conversation { get; set; }
+    [Parameter] public ChatDraft Draft { get; set; }
+    /// <summary>Sõnum, millele vastatakse (tsitaat).</summary>
+    [Parameter] public ChatItem ReplyItem { get; set; }
+    /// <summary>Postkasti teema vaates läheb vastus sellesse teemasse.</summary>
+    [Parameter] public ChatItem ThreadReply { get; set; }
+    /// <summary>Teema, mida sõnum jätkab (näidatakse, et saatja teaks).</summary>
+    [Parameter] public string Continuing { get; set; } = "";
+    [Parameter] public int FocusToken { get; set; }
+    [Parameter] public int ViewId { get; set; }
+    [Parameter] public EventCallback<ChatSent> OnSent { get; set; }
+
+    private static readonly string[] Emojis =
+    {
+        "🙂", "😀", "😂", "😅", "😉", "😊", "😎", "🤔", "👍", "👎", "👌", "🙏", "👏", "💪", "🔥", "❤️",
+        "✅", "❌", "⚠️", "❗", "❓", "📌", "📎", "📏", "📐", "🔧", "🔩", "⚙️", "🏭", "🚚", "⏰", "📅",
+    };
+
+    private readonly string inputId = "vs-file-" + Guid.NewGuid().ToString("N");
+    private ElementReference area;
+    private ElementReference fileInput;
+    private DotNetObjectReference<VestlusKirjutaja> self;
+    private bool emoji;
+    private int focused = -1;
+    private int view = -1;
+
+    private string Blocked
+    {
+        get
+        {
+            if (Conversation.Kind == ChatKind.Channel)
+            {
+                var topic = Store.Topics.FirstOrDefault(t => t.id == Conversation.TopicId);
+                return topic == null ? "Seda kanalit enam ei ole." : topic.closed ? "Sellesse kanalisse sa kirjutada ei saa: see on ainult lugemiseks." : null;
+            }
+            if (Conversation.Kind == ChatKind.Direct && Store.People.Count > 0 && Conversation.Members.FirstOrDefault() is { } other
+                && !Store.People.Any(p => ChatText.Same(p.email, other)))
+                return "See inimene pole enam aktiivne NAS-i kasutaja.";
+            return null;
+        }
+    }
+
+    private bool AdminRecipient => Conversation.Kind == ChatKind.Direct && Conversation.Members.FirstOrDefault() is { } other
+        && !ChatText.Same(other, Store.Me)
+        && Store.People.Any(p => p.admin && ChatText.Same(p.email, other));
+
+    private bool TooLong => ChatBoard.ByteLength((Draft.Text ?? "").Trim()) > ChatBoard.TextByteLimit
+        || (Draft.SubjectOpen && ChatBoard.ByteLength((Draft.Subject ?? "").Trim()) > ChatBoard.TitleByteLimit);
+
+    private bool CanSend => !Draft.Sending && !TooLong && (!string.IsNullOrWhiteSpace(Draft.Text) || Draft.Files.Count > 0);
+
+    private int Percent => (int)Math.Round(Math.Clamp(Draft.Progress, 0, 1) * 100);
+
+    private string ReplyPreview
+    {
+        get
+        {
+            var text = ChatBoard.FirstLine(ReplyItem.Text);
+            if (text == "") text = ReplyItem.Title;
+            if (text == "" && ReplyItem.Attachments.FirstOrDefault() is { } file) text = "📎 " + file.Name;
+            return text;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Blocked != null) return;
+        self ??= DotNetObjectReference.Create(this);
+        try
+        {
+            await JS.InvokeVoidAsync("lmChat.composer", area, fileInput, self);
+            var asked = focused >= 0 && focused != FocusToken;
+            focused = FocusToken;
+            if (asked)
+            {
+                view = ViewId;
+                await JS.InvokeVoidAsync("lmChat.focus", area);
+            }
+            else if (view != ViewId)
+            {
+                view = ViewId;
+                await JS.InvokeVoidAsync("lmChat.autofocus", area);
+            }
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private void ToggleSubject()
+    {
+        Draft.SubjectOpen = !Draft.SubjectOpen;
+        if (Draft.SubjectOpen) Draft.ReplyId = "";
+    }
+
+    private async Task TypedAsync()
+    {
+        Draft.Error = "";
+        Store.Anchor(Conversation, Draft, ThreadReply);
+        await Store.TypingAsync(Conversation, string.IsNullOrWhiteSpace(Draft.Text));
+    }
+
+    private async Task InsertAsync(string value)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("lmChat.insert", area, value);
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private async Task RemoveAsync(PickedFile file)
+    {
+        Draft.Files.Remove(file);
+        Draft.Error = "";
+        Store.Anchor(Conversation, Draft, ThreadReply);
+        await ForgetAsync(file.key);
+    }
+
+    private async Task ForgetAsync(string key)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("lmChat.remove", key);
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public async Task EnterAsync(string value)
+    {
+        if (Draft.Sending) return;
+        Draft.Text = value ?? "";
+        await SendAsync();
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task FilesAsync(List<PickedFile> picked)
+    {
+        foreach (var file in picked ?? new())
+        {
+            var refusal = Draft.Sending ? "Oota, kuni sõnum on saadetud."
+                : file.size > ChatApi.MaxFile ? "Fail on liiga suur (üle 100 MB):"
+                : Draft.Files.Count >= ChatApi.MaxFiles ? "Ühes sõnumis saab olla kuni 10 faili:" : null;
+            if (refusal == null)
+            {
+                Draft.Files.Add(file);
+                continue;
+            }
+            Store.Notify(refusal + " " + file.name, false);
+            await ForgetAsync(file.key);
+        }
+        Draft.Error = "";
+        Store.Anchor(Conversation, Draft, ThreadReply);
+        StateHasChanged();
+    }
+
+    private async Task SendAsync()
+    {
+        if (!CanSend) return;
+        var conversation = Conversation;
+        var thread = ThreadReply?.ThreadId ?? "";
+        var id = await Store.SendAsync(conversation, Draft, ThreadReply);
+        if (id == null) return;
+        emoji = false;
+        await OnSent.InvokeAsync(new ChatSent(conversation.Key, thread, id));
+    }
+
+    public void Dispose() => self?.Dispose();
+}

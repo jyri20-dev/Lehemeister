@@ -105,6 +105,8 @@ public static class Auth
     public static readonly (string Key, string Name)[] Features =
     {
         ("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"),
+        // 1.16.0 (kasutaja 22.12.2026: "postkast + chat"): vestluste ja postkasti leht.
+        ("chat", "Vestlused"),
         // 1.13.33 (kasutaja 21.12.2026): kalkulaator on ainult Windowsi programmis, aga nähtavust juhitakse siit nagu teisi.
         ("calc", "Kalkulaator"), ("service", "Hooldus"),
     };
@@ -135,7 +137,7 @@ public static class Auth
     /// Tagastab rühma võtme ja mitmel liikmel jäid tema enda valitud tööülesanded.</summary>
     public static async Task<(string Key, int Kept)> SaveGroupAsync(GroupItem group, IEnumerable<string> members, bool applyAll)
     {
-        var reply = await PostAsync("group_save", new { group.key, group.name, group.one, group.color, group.features, members = members.ToList(), apply = applyAll ? "all" : "follow" });
+        var reply = await PostAsync("group_save", new { group.key, group.name, group.one, group.color, group.features, members = members.ToList(), apply = applyAll ? "all" : "follow", known = Features.Select(f => f.Key).ToList() });
         ReadTeams(reply);
         return (reply.GetProperty("key").GetString(), reply.GetProperty("kept").GetInt32());
     }
@@ -274,17 +276,21 @@ public static class Auth
         return reply.TryGetProperty("count", out var count) ? count.GetInt32() : 0;
     }
 
-    private static async Task<JsonElement> GetAsync(string query)
+    /// <summary>NAS-i päring (vestlus: ChatApi). Viga tuleb <see cref="AuthException"/>-ina, aegunud seanss viib sisselogimisse.</summary>
+    internal static async Task<JsonElement> GetAsync(string query)
     {
         using var response = await http.GetAsync(Api + "?a=" + query);
         return await ReadAsync(response);
     }
 
-    private static async Task<JsonElement> PostAsync(string action, object body)
+    internal static async Task<JsonElement> PostAsync(string action, object body)
     {
         using var response = await http.PostAsJsonAsync(Api + "?a=" + action, body ?? new { });
         return await ReadAsync(response);
     }
+
+    /// <summary>Faili baidid NAS-ist (nt vestluse manus joonise eelvaateks).</summary>
+    internal static Task<byte[]> BytesAsync(string url) => http.GetByteArrayAsync(url);
 
     /// <summary>Vastus JSON-ina; viga visatakse <see cref="AuthException"/>-ina serveri tekstiga (eesti keeles).</summary>
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response)

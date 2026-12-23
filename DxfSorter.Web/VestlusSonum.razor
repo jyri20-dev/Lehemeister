@@ -1,0 +1,260 @@
+@inject IJSRuntime JS
+@* Üks sõnum ajajoonel: tsitaat, parandusettepaneku märge, Painutuse kaart, joonise eelvaade, pildid, failid, tekst, aeg ja
+   kinnitused (✓ saadetud, ✓✓ nähtud), reaktsioonid ja sõnumi menüü. Kasutaja sisu jäetakse tõlkimata. *@
+
+<div class="vs-msg @(Item.Mine ? "mine" : "other") @(First ? "first" : "") @(Last ? "last" : "") @(menu ? "menu-open" : "")" id="m-@Item.Id">
+    @if (!Item.Mine && Kind != ChatKind.Direct)
+    {
+        <span class="vs-msg-avatar">
+            @if (First)
+            {
+                <VestlusAvatar Name="@ChatBoard.BaseName(Item.FromName)" Seed="@ChatBoard.DirectKey(Item.FromEmail)" />
+            }
+        </span>
+    }
+    <div class="vs-msg-col">
+        @if (First && !Item.Mine && Kind != ChatKind.Direct)
+        {
+            <span class="vs-from" translate="no" style="--av:@ChatBoard.AvatarColor(ChatBoard.DirectKey(Item.FromEmail))">@Item.FromName</span>
+        }
+        <div class="vs-bubble-line">
+            <div class="vs-bubble">
+                @if (Quote != null)
+                {
+                    <button type="button" class="vs-quote" title="Näita tsiteeritud sõnumit" @onclick="() => OnReveal.InvokeAsync(Quote.Id)">
+                        <b translate="no">@Quote.FromName</b>
+                        <span translate="no">@QuoteText(Quote)</span>
+                    </button>
+                }
+                @if (Item.Suggestion)
+                {
+                    <span class="vs-tag">
+                        <VestlusIkoon Name="bulb" Size="14" />
+                        <span>Parandusettepanek</span>
+                        @if (Source?.done == true)
+                        {
+                            <span class="vs-tag-done">✓ Tehtud</span>
+                        }
+                    </span>
+                }
+                @if (Item.HasBend && Source?.bend is { } bend)
+                {
+                    <div class="vs-bend @ChatText.VerdictTone(bend.verdict)">
+                        <div class="vs-bend-head"><VestlusIkoon Name="bend" Size="18" /><b>Painutus</b></div>
+                        @if (bend.summary != "")
+                        {
+                            <p class="vs-bend-summary" translate="no">@bend.summary</p>
+                        }
+                        @if (bend.verdict != "")
+                        {
+                            <p class="vs-bend-verdict">@bend.verdict</p>
+                        }
+                        @if (bend.reason != "")
+                        {
+                            <p class="vs-bend-reason" translate="no">@bend.reason</p>
+                        }
+                        @if (bend.tools != "")
+                        {
+                            <p class="vs-bend-tools"><span>Tööriistad:</span> <span translate="no">@bend.tools</span></p>
+                        }
+                        <button type="button" class="vs-link" @onclick="() => OnShowBend.InvokeAsync()">Näita andmeid</button>
+                    </div>
+                }
+                @foreach (var file in Item.Files.Where(f => f.IsPreview))
+                {
+                    <button type="button" class="vs-preview-image" title="Ava joonise eelvaade" @onclick="() => Open(file)">
+                        <img src="@ChatApi.FileUrl(Item.Id, file.Index)" alt="" loading="lazy" />
+                    </button>
+                }
+                @if (Images.Count > 0)
+                {
+                    <div class="vs-images n@(Math.Min(Images.Count, 4))">
+                        @foreach (var file in Images)
+                        {
+                            <button type="button" title="@file.Name" translate="no" @onclick="() => Open(file)">
+                                <img src="@ChatApi.FileUrl(Item.Id, file.Index)" alt="@file.Name" loading="lazy" />
+                            </button>
+                        }
+                    </div>
+                }
+                @foreach (var file in Others)
+                {
+                    <div class="vs-file-row">
+                        <button type="button" class="vs-file" @onclick="() => Open(file)">
+                            <span class="vs-kind" style="--kind:@file.KindColor" translate="no">@file.KindLabel</span>
+                            <span class="vs-file-text" translate="no"><b>@file.Name</b><small>@file.SizeText</small></span>
+                        </button>
+                        <a class="vs-file-download" href="@ChatApi.FileUrl(Item.Id, file.Index)" download="@file.Name" title="Laadi alla">
+                            <VestlusIkoon Name="download" Size="18" />
+                        </a>
+                    </div>
+                }
+                @if (Item.Text != "")
+                {
+                    <div class="vs-text" translate="no">@Linked(Item.Text)</div>
+                }
+                <span class="vs-meta">
+                    @if (OperatorName != "")
+                    {
+                        <span translate="no">@OperatorName</span>
+                    }
+                    @if (Item.Starred)
+                    {
+                        <span class="vs-starred" title="Tärniga"><VestlusIkoon Name="star-full" Size="12" /></span>
+                    }
+                    <time title="@ChatText.Full(Item.Sent)">@ChatText.Clock(Item.Sent)</time>
+                    @if (Item.Mine)
+                    {
+                        if (Item.Seen.Count > 0)
+                        {
+                            <span class="vs-ticks seen" title="@("Nägid: " + string.Join(", ", Item.Seen))"><VestlusIkoon Name="checks" Size="16" /></span>
+                        }
+                        else
+                        {
+                            <span class="vs-ticks" title="Saadetud"><VestlusIkoon Name="check" Size="15" /></span>
+                        }
+                    }
+                </span>
+            </div>
+            <button type="button" class="vs-more" title="Rohkem" aria-haspopup="menu" @onclick="Toggle"><VestlusIkoon Name="dots" Size="18" /></button>
+            @if (menu)
+            {
+                <div class="vs-backdrop" @onclick="Toggle"></div>
+                <div class="vs-menu vs-msg-menu" role="menu" @ref="menuElement">
+                    @if (Store.Modern)
+                    {
+                        <div class="vs-react-row" translate="no">
+                            @foreach (var emoji in ChatApi.Reactions)
+                            {
+                                <button type="button" class="@(Item.Reactions.Any(r => r.Mine && r.Emoji == emoji) ? "on" : "")"
+                                        @onclick='() => Do("react", emoji)'>@emoji</button>
+                            }
+                        </div>
+                    }
+                    <button type="button" role="menuitem" @onclick='() => Do("reply")'><VestlusIkoon Name="reply" Size="17" /><span>Vasta</span></button>
+                    <button type="button" role="menuitem" @onclick='() => Do("forward")'><VestlusIkoon Name="forward" Size="17" /><span>Edasta</span></button>
+                    <button type="button" role="menuitem" @onclick='() => Do("copy")'><VestlusIkoon Name="copy" Size="17" /><span>Kopeeri</span></button>
+                    @if (Store.Modern)
+                    {
+                        <button type="button" role="menuitem" @onclick='() => Do("star")'>
+                            <VestlusIkoon Name="@(Item.Starred ? "star-full" : "star")" Size="17" /><span>@(Item.Starred ? "Eemalda tärn" : "Lisa tärn")</span>
+                        </button>
+                    }
+                    <div class="vs-menu-states">
+                        <span>Olek</span>
+                        @foreach (var (value, name) in ChatText.States)
+                        {
+                            <button type="button" class="@value @(Item.State == value ? "on" : "")" @onclick='() => Do("state", value)'>@name</button>
+                        }
+                    </div>
+                    @if (Item.Archived)
+                    {
+                        <button type="button" role="menuitem" @onclick='() => Do("restore")'><VestlusIkoon Name="restore" Size="17" /><span>Taasta</span></button>
+                    }
+                    else
+                    {
+                        <button type="button" role="menuitem" @onclick='() => Do("archive")'><VestlusIkoon Name="archive" Size="17" /><span>Arhiveeri</span></button>
+                    }
+                    <button type="button" role="menuitem" class="danger" @onclick='() => Do("delete")'><VestlusIkoon Name="trash" Size="17" /><span>Kustuta</span></button>
+                </div>
+            }
+        </div>
+        @if (Item.Reactions.Count > 0)
+        {
+            <div class="vs-reactions">
+                @foreach (var group in Item.Reactions.GroupBy(r => r.Emoji))
+                {
+                    <button type="button" class="vs-reaction @(group.Any(r => r.Mine) ? "mine" : "")" translate="no" disabled="@(!Store.Modern)"
+                            title="@string.Join(", ", group.Select(r => r.Name))" @onclick='() => Do("react", group.Key)'>
+                        <span>@group.Key</span> <b>@group.Count()</b>
+                    </button>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public ChatStore Store { get; set; }
+    [Parameter] public ChatItem Item { get; set; }
+    /// <summary>Sama saatja sõnumite rea esimene (nimi ja avatar) ja viimane.</summary>
+    [Parameter] public bool First { get; set; }
+    [Parameter] public bool Last { get; set; }
+    [Parameter] public ChatKind Kind { get; set; }
+    /// <summary>Tsiteeritud sõnum, kui see pole otse eelmine.</summary>
+    [Parameter] public ChatItem Quote { get; set; }
+    [Parameter] public EventCallback<ChatCommand> OnAction { get; set; }
+    [Parameter] public EventCallback<(ChatItem, ChatFile)> OnOpenFile { get; set; }
+    [Parameter] public EventCallback<string> OnReveal { get; set; }
+    [Parameter] public EventCallback OnShowBend { get; set; }
+
+    private bool menu;
+    private bool opened;
+    private ElementReference menuElement;
+
+    private ChatApi.Message Source => Item.Source as ChatApi.Message;
+
+    private List<ChatFile> Images => Item.Attachments.Where(f => f.IsImage).ToList();
+
+    private List<ChatFile> Others => Item.Attachments.Where(f => !f.IsImage).ToList();
+
+    private string OperatorName
+    {
+        get
+        {
+            var at = Item.FromName.IndexOf(" · ", StringComparison.Ordinal);
+            return Item.Mine && at >= 0 ? Item.FromName[(at + 3)..] : "";
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!menu || opened) return;
+        opened = true;
+        try
+        {
+            await JS.InvokeVoidAsync("lmChat.nearest", menuElement);
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private void Toggle()
+    {
+        menu = !menu;
+        opened = false;
+    }
+
+    private async Task Do(string name, string value = "")
+    {
+        menu = false;
+        await OnAction.InvokeAsync(new ChatCommand(name, Item: Item, Value: value));
+    }
+
+    private Task Open(ChatFile file) => OnOpenFile.InvokeAsync((Item, file));
+
+    private static string QuoteText(ChatItem item)
+    {
+        var text = ChatBoard.FirstLine(item.Text);
+        if (text == "") text = item.Title;
+        if (text == "" && item.Attachments.FirstOrDefault() is { } file) text = "📎 " + file.Name;
+        return text;
+    }
+
+    /// <summary>Tekst klõpsatavate linkidega (read ja tühikud jäävad nagu saatja kirjutas).</summary>
+    private static RenderFragment Linked(string text) => __builder =>
+    {
+        foreach (var (part, url) in ChatText.Links(text))
+        {
+            if (url == null)
+            {
+                @part
+            }
+            else
+            {
+                <a href="@url" target="_blank" rel="noopener noreferrer">@part</a>
+            }
+        }
+    };
+}

@@ -1,0 +1,470 @@
+@inject IJSRuntime JS
+@* Vestluse lehe parem osa: päis (vestlus või postkasti teema), alamvaated (vestlus, manused, painutuse andmed), ajajoon
+   päeva- ja teemaeraldajatega ning kirjutamisväli. *@
+
+<section class="vs-pane @(Conversation == null ? "vs-pane-none" : "")">
+    @if (Conversation == null)
+    {
+        var hero = Mode switch
+        {
+            "mail" => ("mail", "Vali teema", "Postkastis on sõnumid teemade kaupa. Ava teema, et lugeda ja vastata."),
+            "drawings" => ("ruler", "Vali joonis", "Siin on kõik jooniste ja failidega teemad. Ava teema, et joonist vaadata ja vastata."),
+            "starred" => ("star", "Vali teema", "Tärniga sõnumid leiad siit kiiresti üles."),
+            _ => ("chat", "Vali vestlus", "Kirjuta inimesele, rühmale või kanalile. Lisa joonised, pildid ja failid lohistades või kleepides."),
+        };
+        <div class="vs-hero">
+            <div class="vs-hero-icon"><VestlusIkoon Name="@hero.Item1" Size="40" /></div>
+            <h2>@hero.Item2</h2>
+            <p>@hero.Item3</p>
+            <button type="button" class="button primary" @onclick="() => OnNew.InvokeAsync()">
+                <VestlusIkoon Name="compose" Size="17" /><span>Uus sõnum</span>
+            </button>
+        </div>
+    }
+    else
+    {
+        var all = Messages;
+        var last = all.Count > 0 ? all[^1] : null;
+        var stateItem = last != null && (ThreadItems != null || Tracked(all.Where(m => m.ThreadId == last.ThreadId))) ? last : null;
+        var files = all.Sum(m => m.Attachments.Count());
+        var bends = all.Count(m => m.HasBend);
+        var threadTitle = ThreadItems == null ? "" : ThreadTitle(all);
+
+        <header class="vs-head">
+            <button type="button" class="vs-back" title="Tagasi" @onclick="() => OnBack.InvokeAsync()"><VestlusIkoon Name="back" Size="22" /></button>
+            <VestlusAvatar Name="@Conversation.Title" Seed="@Conversation.Key" Kind="Conversation.Kind" Online="IsOnline" />
+            <div class="vs-head-text">
+                @if (ThreadItems != null)
+                {
+                    <b translate="@ChatText.Translate(threadTitle)">@threadTitle</b>
+                    <small translate="@ChatText.Translate(Conversation.Title)">@Conversation.Title</small>
+                }
+                else
+                {
+                    <b translate="@ChatText.Translate(Conversation.Title)">@Conversation.Title</b>
+                    <small>@Subtitle()</small>
+                }
+            </div>
+            <div class="vs-head-actions">
+                @if (stateItem != null)
+                {
+                    <select class="vs-state @stateItem.State" title="Olek" aria-label="Olek" value="@stateItem.State" @onchange="e => SetStateAsync(stateItem, e)">
+                        @foreach (var (value, name) in ChatText.States)
+                        {
+                            <option value="@value">@name</option>
+                        }
+                    </select>
+                }
+                @if (ThreadItems != null)
+                {
+                    <button type="button" class="vs-icon-button" title="Ava vestluses" @onclick="() => OnOpenConversation.InvokeAsync(Conversation.Key)">
+                        <VestlusIkoon Name="chat" />
+                    </button>
+                }
+                <button type="button" class="vs-icon-button" title="Rohkem" aria-haspopup="menu" @onclick="() => headMenu = !headMenu">
+                    <VestlusIkoon Name="dots" />
+                </button>
+                @if (headMenu)
+                {
+                    <div class="vs-backdrop" @onclick="() => headMenu = false"></div>
+                    <div class="vs-menu vs-head-menu" role="menu">
+                        @if (ThreadItems == null)
+                        {
+                            @if (Store.Modern)
+                            {
+                                <button type="button" role="menuitem" @onclick='() => ConversationAsync("pin")'>
+                                    <VestlusIkoon Name="pin" Size="17" /><span>@(Conversation.Pinned ? "Eemalda kinnitus" : "Kinnita üles")</span>
+                                </button>
+                                <button type="button" role="menuitem" @onclick='() => ConversationAsync("mute")'>
+                                    <VestlusIkoon Name="@(Conversation.Muted ? "bell" : "mute")" Size="17" />
+                                    <span>@(Conversation.Muted ? "Lülita märguanded sisse" : "Vaigista")</span>
+                                </button>
+                            }
+                            @if (Conversation.Kind != ChatKind.Channel && !IsSelf)
+                            {
+                                <button type="button" role="menuitem" @onclick='() => ConversationAsync("members")'>
+                                    <VestlusIkoon Name="user-plus" Size="17" /><span>Osalejad</span>
+                                </button>
+                            }
+                            @if (all.Count > 0)
+                            {
+                                <button type="button" role="menuitem" @onclick='() => ConversationAsync("archive")'>
+                                    <VestlusIkoon Name="archive" Size="17" /><span>Arhiveeri vestlus</span>
+                                </button>
+                                <button type="button" role="menuitem" class="danger" @onclick='() => ConversationAsync("delete")'>
+                                    <VestlusIkoon Name="trash" Size="17" /><span>Kustuta vestlus</span>
+                                </button>
+                            }
+                            else
+                            {
+                                <span class="vs-menu-note">Vestluses pole veel sõnumeid.</span>
+                            }
+                        }
+                        else if (last != null)
+                        {
+                            var archived = all.All(m => m.Archived);
+                            <button type="button" role="menuitem" @onclick='() => ThreadAsync(archived ? "restore-thread" : "archive-thread", last)'>
+                                <VestlusIkoon Name="@(archived ? "restore" : "archive")" Size="17" /><span>@(archived ? "Taasta teema" : "Arhiveeri teema")</span>
+                            </button>
+                            <button type="button" role="menuitem" class="danger" @onclick='() => ThreadAsync("delete-thread", last)'>
+                                <VestlusIkoon Name="trash" Size="17" /><span>Kustuta teema</span>
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+        </header>
+
+        <nav class="vs-subtabs" role="tablist">
+            <button type="button" role="tab" class="@(tab == "chat" ? "on" : "")" aria-selected="@(tab == "chat" ? "true" : "false")" @onclick='() => SetTab("chat")'>
+                Vestlus
+            </button>
+            <button type="button" role="tab" class="@(tab == "files" ? "on" : "")" aria-selected="@(tab == "files" ? "true" : "false")" @onclick='() => SetTab("files")'>
+                <span>Manused</span> @if (files > 0) { <em class="vs-count">@files</em> }
+            </button>
+            @if (bends > 0)
+            {
+                <button type="button" role="tab" class="@(tab == "bend" ? "on" : "")" aria-selected="@(tab == "bend" ? "true" : "false")" @onclick='() => SetTab("bend")'>
+                    <span>Painutuse andmed</span> <em class="vs-count">@bends</em>
+                </button>
+            }
+        </nav>
+
+        if (tab == "files")
+        {
+            @Files(all)
+        }
+        else if (tab == "bend")
+        {
+            <VestlusPainutus Store="Store" Shown="Shown" Items="all.Where(m => m.HasBend).Reverse().ToList()" OnOpenFile="OnOpenFile" OnReveal="Reveal" />
+        }
+        else
+        {
+            <div class="vs-body">
+                <div class="vs-scroll" @key="ViewId" @ref="box">
+                    <div class="vs-flow">
+                        @Timeline(all)
+                    </div>
+                </div>
+                <button type="button" class="vs-jump" title="Lõppu" @onclick="BottomAsync"><VestlusIkoon Name="down" Size="20" /></button>
+                <div class="vs-drop-hint"><VestlusIkoon Name="clip" Size="30" /><span>Lohista failid siia</span></div>
+            </div>
+            @* Iga vestlus ja teema saab oma kirjutamisvälja: tekst ja fookus ei liigu kunagi teise kohta. *@
+            <VestlusKirjutaja @key="ComposerKey" Store="Store" Conversation="Conversation" Draft="Draft" ReplyItem="ReplyItem(all)"
+                              ThreadReply="ThreadItems != null ? last : null" Continuing="@Continuing(all)" FocusToken="FocusToken" ViewId="ViewId"
+                              OnSent="SentAsync" />
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public ChatStore Store { get; set; }
+    /// <summary>Loendi vaade (chats, mail, drawings, starred): tühja akna selgitus.</summary>
+    [Parameter] public string Mode { get; set; } = "chats";
+    [Parameter] public ChatConversation Conversation { get; set; }
+    /// <summary>Postkasti teema sõnumid; null = terve vestlus.</summary>
+    [Parameter] public List<ChatItem> ThreadItems { get; set; }
+    [Parameter] public int ViewId { get; set; }
+    [Parameter] public string DividerId { get; set; } = "";
+    [Parameter] public ChatDraft Draft { get; set; }
+    [Parameter] public int FocusToken { get; set; }
+    [Parameter] public EventCallback OnBack { get; set; }
+    [Parameter] public EventCallback<ChatCommand> OnAction { get; set; }
+    [Parameter] public EventCallback<ChatCommand> OnConversationAction { get; set; }
+    [Parameter] public EventCallback<string> OnOpenConversation { get; set; }
+    [Parameter] public EventCallback<ChatSent> OnSent { get; set; }
+    /// <summary>Kas vestluse vaheleht on ees (ainult siis loetakse sõnumid loetuks).</summary>
+    [Parameter] public EventCallback<bool> OnChatTab { get; set; }
+    /// <summary>Kas Vestlused on programmis ees.</summary>
+    [Parameter] public bool Shown { get; set; }
+    [Parameter] public EventCallback<(ChatItem, ChatFile)> OnOpenFile { get; set; }
+    [Parameter] public EventCallback OnNew { get; set; }
+
+    private const int Page = 150;
+    private int window = Page;
+    private int shownView = -1;
+    private int openedView = -1;
+    private string tab = "chat";
+    private bool headMenu;
+    private bool scrollBottom;
+    private string reveal = "";
+    private ElementReference box;
+
+    private List<ChatItem> Messages => ThreadItems ?? Conversation?.Messages ?? new List<ChatItem>();
+
+    private string Thread => ThreadItems?.FirstOrDefault()?.ThreadId ?? "";
+
+    private string ComposerKey => Conversation.Key + "|" + Thread;
+
+    private bool IsSelf => Conversation.Kind == ChatKind.Direct && Conversation.Key == ChatBoard.DirectKey(Store.Me);
+
+    private bool IsOnline => Conversation.Kind == ChatKind.Direct && !IsSelf && Conversation.Members.FirstOrDefault() is { } other
+        && Store.Online.Contains(other);
+
+    protected override void OnParametersSet()
+    {
+        if (shownView == ViewId) return;
+        shownView = ViewId;
+        window = Page;
+        tab = "chat";
+        headMenu = false;
+        reveal = "";
+        // Esimene uus sõnum peab jääma näidatavate hulka.
+        var all = Messages;
+        var divider = string.IsNullOrEmpty(DividerId) ? -1 : all.FindIndex(m => m.Id == DividerId);
+        if (divider >= 0) window = Math.Max(window, all.Count - divider + 10);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Conversation == null || tab != "chat") return;
+        try
+        {
+            if (openedView != ViewId)
+            {
+                openedView = ViewId;
+                scrollBottom = false;
+                await JS.InvokeVoidAsync("lmChat.open", box, "vs-new");
+            }
+            else if (scrollBottom)
+            {
+                scrollBottom = false;
+                await JS.InvokeVoidAsync("lmChat.bottom", box);
+            }
+            if (reveal != "")
+            {
+                var id = reveal;
+                reveal = "";
+                await JS.InvokeVoidAsync("lmChat.reveal", box, "m-" + id);
+            }
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private void SetTab(string next)
+    {
+        if (tab == next) return;
+        tab = next;
+        openedView = -1;
+        _ = OnChatTab.InvokeAsync(next == "chat");
+    }
+
+    private static bool Tracked(IEnumerable<ChatItem> thread) =>
+        thread.Any(m => !m.IsPlain || m.Title != "" || m.State != "waiting" || m.Attachments.Any(f => f.IsDrawingFile));
+
+    private static string ThreadTitle(List<ChatItem> all)
+    {
+        var title = all.Select(m => m.Title).LastOrDefault(t => t != "");
+        if (title != null) return title;
+        var first = all.Count > 0 ? ChatBoard.FirstLine(all[0].Text) : "";
+        return first != "" ? first : "(pealkirjata)";
+    }
+
+    /// <summary>Teema pealkiri, mida järgmine sõnum jätkaks (vestluse vaates, kui ei vastata konkreetsele sõnumile).</summary>
+    private string Continuing(List<ChatItem> all)
+    {
+        if (ThreadItems != null || all.Count == 0 || Draft == null || Draft.ReplyId != "" || Draft.SubjectOpen) return "";
+        // Kirjutamise ajal jääb näha sama teema, kuhu sõnum läheb.
+        if (Draft.TargetId == "") return "";
+        var plan = Store.Board.PlanReply(Conversation, Store.Target(Draft));
+        return plan.ReplyTo == "" ? "" : plan.Title;
+    }
+
+    private ChatItem ReplyItem(List<ChatItem> all)
+    {
+        if (string.IsNullOrEmpty(Draft?.ReplyId)) return null;
+        return all.FirstOrDefault(m => m.Id == Draft.ReplyId) ?? Store.Items.FirstOrDefault(m => m.Id == Draft.ReplyId);
+    }
+
+    private RenderFragment Subtitle() => __builder =>
+    {
+        if (Store.Typing.Any(t => t.key == Conversation.Key))
+        {
+            <span class="vs-typing-text">kirjutab…</span>
+            return;
+        }
+        if (IsSelf)
+        {
+            <span>Ainult sulle nähtavad märkmed</span>
+        }
+        else if (Conversation.Kind == ChatKind.Direct)
+        {
+            if (IsOnline)
+            {
+                <span class="vs-is-online">võrgus</span>
+            }
+            else
+            {
+                <span translate="no">@Conversation.Members.FirstOrDefault()</span>
+            }
+        }
+        else if (Conversation.Kind == ChatKind.Group)
+        {
+            var names = Conversation.Members.Select(m => Store.Board.PersonName(m)).ToList();
+            <span translate="no">@(string.Join(", ", names.Take(4)) + (names.Count > 4 ? " +" + (names.Count - 4) : ""))</span>
+        }
+        else
+        {
+            var topic = Store.Topics.FirstOrDefault(t => t.id == Conversation.TopicId);
+            <span>@(string.IsNullOrEmpty(topic?.parent) ? "Kanal" : "Alamkanal")</span>
+            if (topic is { closed: true })
+            {
+                <span translate="no"> · </span>
+                <span>Ainult lugemiseks</span>
+            }
+        }
+    };
+
+    private RenderFragment Timeline(List<ChatItem> all) => __builder =>
+    {
+        var hidden = Math.Max(0, all.Count - window);
+        var shown = hidden > 0 ? all.GetRange(hidden, all.Count - hidden) : all;
+        var rows = Store.Board.Timeline(shown, string.IsNullOrEmpty(DividerId) ? null : DividerId, DateTime.Now);
+        var byId = new Dictionary<string, ChatItem>(StringComparer.Ordinal);
+        foreach (var item in Store.Items) byId[item.Id] = item;
+        var latest = all.GroupBy(m => m.ThreadId).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+
+        if (hidden > 0)
+        {
+            <button type="button" class="vs-older" @onclick="() => window += Page"><span>Näita vanemaid</span> <b translate="no">@hidden</b></button>
+        }
+        if (rows.Count == 0)
+        {
+            <div class="vs-none vs-empty-chat">
+                <VestlusIkoon Name="smile" Size="34" />
+                <p>Siin pole veel sõnumeid. Kirjuta esimene!</p>
+            </div>
+        }
+        ChatItem previous = null;
+        foreach (var row in rows)
+        {
+            if (row.Kind == ChatRowKind.Day)
+            {
+                <div class="vs-day"><span>@row.Text</span></div>
+            }
+            else if (row.Kind == ChatRowKind.NewMessages)
+            {
+                <div class="vs-newline" id="vs-new"><span>Uued sõnumid</span></div>
+            }
+            else if (row.Kind == ChatRowKind.Subject)
+            {
+                var state = latest.GetValueOrDefault(row.Item.ThreadId) ?? row.Item;
+                <div class="vs-subject-row">
+                    <VestlusIkoon Name="subject" Size="15" />
+                    <b translate="no">@row.Text</b>
+                    <select class="vs-state small @state.State" title="Olek" aria-label="Olek" value="@state.State" @onchange="e => SetStateAsync(state, e)">
+                        @foreach (var (value, name) in ChatText.States)
+                        {
+                            <option value="@value">@name</option>
+                        }
+                    </select>
+                </div>
+            }
+            else
+            {
+                var item = row.Item;
+                var quote = item.ReplyTo != "" && item.ReplyTo != previous?.Id ? byId.GetValueOrDefault(item.ReplyTo) : null;
+                <VestlusSonum @key="item.Id" Store="Store" Item="item" First="row.FirstOfRun" Last="row.LastOfRun" Kind="Conversation.Kind"
+                              Quote="quote" OnAction="OnAction" OnOpenFile="OnOpenFile" OnReveal="Reveal" OnShowBend='() => SetTab("bend")' />
+                previous = item;
+            }
+        }
+        var writers = Store.Typing.Where(t => t.key == Conversation.Key).Select(t => t.name).ToList();
+        if (writers.Count > 0)
+        {
+            <div class="vs-typing-bubble">
+                <span translate="no">@string.Join(", ", writers.Where(n => n != ""))</span>
+                <span>kirjutab…</span>
+                <i></i><i></i><i></i>
+            </div>
+        }
+    };
+
+    private RenderFragment Files(List<ChatItem> all) => __builder =>
+    {
+        var files = all.AsEnumerable().Reverse().SelectMany(m => m.Attachments.Select(f => (Item: m, File: f))).ToList();
+        var images = files.Where(f => f.File.IsImage).ToList();
+        var others = files.Where(f => !f.File.IsImage).ToList();
+        <div class="vs-files">
+            @if (files.Count == 0)
+            {
+                <div class="vs-none"><VestlusIkoon Name="clip" Size="34" /><p>Manuseid pole veel.</p></div>
+            }
+            @if (images.Count > 0)
+            {
+                <h3 class="vs-group">Pildid</h3>
+                <div class="vs-gallery">
+                    @foreach (var (item, file) in images)
+                    {
+                        <button type="button" title="@file.Name" translate="no" @onclick="() => OnOpenFile.InvokeAsync((item, file))">
+                            <img src="@ChatApi.FileUrl(item.Id, file.Index)" alt="@file.Name" loading="lazy" />
+                        </button>
+                    }
+                </div>
+            }
+            @if (others.Count > 0)
+            {
+                <h3 class="vs-group">Failid</h3>
+                @foreach (var (item, file) in others)
+                {
+                    <div class="vs-file-row">
+                        <button type="button" class="vs-file" @onclick="() => OnOpenFile.InvokeAsync((item, file))">
+                            <span class="vs-kind" style="--kind:@file.KindColor" translate="no">@file.KindLabel</span>
+                            <span class="vs-file-text" translate="no">
+                                <b>@file.Name</b>
+                                <small>@(file.SizeText + " · " + item.FromName + " · " + ChatText.Full(item.Sent))</small>
+                            </span>
+                        </button>
+                        <a class="vs-icon-button" href="@ChatApi.FileUrl(item.Id, file.Index)" download="@file.Name" title="Laadi alla">
+                            <VestlusIkoon Name="download" />
+                        </a>
+                    </div>
+                }
+            }
+        </div>
+    };
+
+    private async Task ConversationAsync(string name)
+    {
+        headMenu = false;
+        await OnConversationAction.InvokeAsync(new ChatCommand(name, Conversation.Key));
+    }
+
+    private async Task ThreadAsync(string name, ChatItem item)
+    {
+        headMenu = false;
+        await OnAction.InvokeAsync(new ChatCommand(name, Item: item));
+    }
+
+    private Task SetStateAsync(ChatItem item, ChangeEventArgs e) =>
+        OnAction.InvokeAsync(new ChatCommand("state", Item: item, Value: e.Value?.ToString() ?? "waiting"));
+
+    /// <summary>Näitab sõnumit ajajoonel (tsiteeritud sõnum või painutuse andmete juurest).</summary>
+    private void Reveal(string id)
+    {
+        var index = Messages.FindIndex(m => m.Id == id);
+        if (index < 0) return;
+        window = Math.Max(window, Messages.Count - index + 10);
+        if (tab != "chat") SetTab("chat");
+        reveal = id;
+    }
+
+    private async Task BottomAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("lmChat.bottom", box);
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private async Task SentAsync(ChatSent sent)
+    {
+        if (sent.Key == Conversation?.Key && sent.Thread == Thread) scrollBottom = true;
+        await OnSent.InvokeAsync(sent);
+    }
+}

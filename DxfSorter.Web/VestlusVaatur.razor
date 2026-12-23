@@ -1,0 +1,237 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+@* Faili vaatur: pilt, PDF, DXF/DWG joonise eelvaade (sama lugeja mis puhastajas; fail ei lahku brauserist) või allalaadimine.
+   Nooled vahetavad sama sõnumi faile, Esc sulgeb. *@
+
+<div class="vs-viewer" role="dialog" aria-modal="true" aria-label="Faili vaade" tabindex="0" @ref="root" @onkeydown="KeyAsync">
+    <header class="vs-viewer-head">
+        <div class="vs-viewer-name" translate="no">
+            <b>@File.Name</b>
+            <small>@(Item.FromName + " · " + ChatText.Full(Item.Sent) + " · " + File.SizeText)</small>
+        </div>
+        @if (Viewable.Count > 1)
+        {
+            <span class="vs-viewer-position" translate="no">@(Position + 1) / @Viewable.Count</span>
+        }
+        <a class="vs-icon-button" href="@Url" download="@File.Name" title="Laadi alla"><VestlusIkoon Name="download" /></a>
+        <button type="button" class="vs-icon-button" title="Sulge" @onclick="() => OnClose.InvokeAsync()"><VestlusIkoon Name="close" /></button>
+    </header>
+    <div class="vs-viewer-body">
+        @if (loading)
+        {
+            <div class="vs-loading"><span class="vs-spinner"></span><span>Avan faili…</span></div>
+        }
+        else if (File.IsImage)
+        {
+            <img class="@(zoomed ? "zoomed" : "")" src="@Url" alt="@File.Name" @onclick="() => zoomed = !zoomed" />
+        }
+        else if (pdfUrl != "")
+        {
+            <iframe src="@pdfUrl" title="PDF"></iframe>
+        }
+        else if (svg != "")
+        {
+            <div class="preview-svg vs-scene" @ref="scene" translate="no">@((MarkupString)svg)</div>
+        }
+        else
+        {
+            <div class="vs-viewer-other">
+                <span class="vs-kind big" style="--kind:@File.KindColor" translate="no">@File.KindLabel</span>
+                <p>@(message != "" ? message : "Seda faililiiki siin ei näidata: laadi alla ja ava arvutis.")</p>
+                <a class="button primary" href="@Url" download="@File.Name"><VestlusIkoon Name="download" Size="17" /><span>Laadi alla</span></a>
+            </div>
+        }
+        @if (Viewable.Count > 1)
+        {
+            <button type="button" class="vs-viewer-arrow previous" title="Eelmine fail" @onclick="() => MoveAsync(-1)"><VestlusIkoon Name="back" Size="24" /></button>
+            <button type="button" class="vs-viewer-arrow next" title="Järgmine fail" @onclick="() => MoveAsync(1)"><VestlusIkoon Name="back" Size="24" /></button>
+        }
+    </div>
+    @if (pdfUrl != "")
+    {
+        <p class="vs-viewer-note"><a href="@pdfUrl" target="_blank" rel="noopener">Ava PDF uues aknas</a></p>
+    }
+    else if (svg != "")
+    {
+        <p class="vs-viewer-note">
+            <span>Rullik või näpistamine suurendab, lohistamine nihutab, topeltklõps taastab.</span>
+            @if (note != "")
+            {
+                <span> @note</span>
+            }
+        </p>
+    }
+</div>
+
+@code {
+    [Parameter] public ChatItem Item { get; set; }
+    [Parameter] public ChatFile File { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<ChatFile> OnFile { get; set; }
+
+    /// <summary>Suuremat joonist brauseris ei joonistata (laadi alla).</summary>
+    private const long DrawingLimit = 15 * 1024 * 1024;
+
+    private string loaded = "";
+    private bool loading;
+    private bool zoomed;
+    private string pdfUrl = "";
+    private string svg = "";
+    private string note = "";
+    private string message = "";
+    private string attached = "";
+    private bool focus = true;
+    private ElementReference root;
+    private ElementReference scene;
+
+    private string Url => ChatApi.FileUrl(Item.Id, File.Index);
+
+    private static string Extension(string name) => Path.GetExtension(name).TrimStart('.').ToLowerInvariant();
+
+    private List<ChatFile> Viewable => Item.Files.Where(f => f.IsImage || Extension(f.Name) is "pdf" or "dxf" or "dwg")
+        .OrderByDescending(f => f.IsPreview).ThenBy(f => f.Index).ToList();
+
+    private int Position => Math.Max(0, Viewable.FindIndex(f => f.Index == File.Index));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = Item.Id + "/" + File.Index;
+        if (key == loaded) return;
+        loaded = key;
+        zoomed = false;
+        note = message = svg = "";
+        await RevokeAsync();
+        var extension = Extension(File.Name);
+        if (File.IsImage || extension is not ("pdf" or "dxf" or "dwg"))
+        {
+            loading = false;
+            return;
+        }
+        loading = true;
+        StateHasChanged();
+        if (extension == "pdf") await LoadPdfAsync(key);
+        else await LoadDrawingAsync(key, extension);
+    }
+
+    private async Task LoadPdfAsync(string key)
+    {
+        var url = "";
+        try
+        {
+            url = await JS.InvokeAsync<string>("lmChat.blob", Url, "application/pdf") ?? "";
+        }
+        catch (JSException)
+        {
+        }
+        if (key != loaded)
+        {
+            if (url != "") await InvokeJsAsync("lmChat.revoke", url);
+            return;
+        }
+        pdfUrl = url;
+        message = url == "" ? "PDF-i ei saanud avada." : "";
+        loading = false;
+    }
+
+    private async Task LoadDrawingAsync(string key, string extension)
+    {
+        if (File.Size > DrawingLimit)
+        {
+            message = "Joonis on eelvaateks liiga suur: laadi alla ja ava programmis.";
+            loading = false;
+            return;
+        }
+        var folder = "";
+        var drawing = "";
+        var problem = "";
+        var removed = "";
+        try
+        {
+            var data = await ChatApi.DownloadAsync(Item.Id, File.Index);
+            if (key != loaded) return;
+            // Ootel indikaator enne arvutust ekraanile (WebAssembly teeb selle samas lõimes).
+            await Task.Delay(30);
+            folder = WebApp.NewFolder("chat");
+            var path = Path.Combine(folder, "vaade." + extension);
+            await System.IO.File.WriteAllBytesAsync(path, data);
+            string skipped = null;
+            var plan = DrawingCleaner.AnalyzeForViewing(path, ref skipped);
+            drawing = CleanWork.SceneSvg(plan.Scene(), new HashSet<string>(), "vs-preview", null, null, null, null, null, out _);
+            removed = skipped ?? "";
+            if (drawing == "") problem = "Joonisel pole näidatavat geomeetriat.";
+        }
+        catch (AuthException ex)
+        {
+            problem = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            problem = "Eelvaadet ei saanud teha: " + ex.Message;
+        }
+        finally
+        {
+            if (folder != "")
+            {
+                try { Directory.Delete(folder, true); }
+                catch (IOException) { }
+            }
+        }
+        if (key != loaded) return;
+        svg = drawing;
+        note = removed;
+        message = problem;
+        loading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focus)
+        {
+            focus = false;
+            try { await root.FocusAsync(); }
+            catch (JSException) { }
+        }
+        if (svg == "" || attached == loaded) return;
+        attached = loaded;
+        await InvokeJsAsync("lmChat.zoom", scene);
+    }
+
+    private async Task MoveAsync(int step)
+    {
+        var list = Viewable;
+        if (list.Count < 2) return;
+        await OnFile.InvokeAsync(list[(Position + step + list.Count) % list.Count]);
+    }
+
+    private async Task KeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await OnClose.InvokeAsync();
+        else if (e.Key == "ArrowRight") await MoveAsync(1);
+        else if (e.Key == "ArrowLeft") await MoveAsync(-1);
+    }
+
+    private async Task RevokeAsync()
+    {
+        if (pdfUrl == "") return;
+        var url = pdfUrl;
+        pdfUrl = "";
+        await InvokeJsAsync("lmChat.revoke", url);
+    }
+
+    private async Task InvokeJsAsync(string name, object argument)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(name, argument);
+        }
+        catch (Exception ex) when (ex is JSException || ex is JSDisconnectedException || ex is TaskCanceledException || ex is InvalidOperationException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        loaded = "";
+        await RevokeAsync();
+    }
+}

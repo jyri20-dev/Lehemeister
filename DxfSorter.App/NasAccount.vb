@@ -17,7 +17,7 @@ Imports System.Windows.Forms
 Friend Module NasAccount
     Public Const DefaultAddress As String = "http://192.168.1.31/lehemeister/"
     Private Const CookieName As String = "lehemeister_session"
-    Public ReadOnly Features As (Key As String, Name As String)() = {("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"), ("calc", "Kalkulaator"), ("service", "Hooldus")}
+    Public ReadOnly Features As (Key As String, Name As String)() = {("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"), ("calc", "Kalkulaator"), ("service", "Hooldus"), ("chat", "Vestlused")}
 
     Private ReadOnly cookies As New CookieContainer()
     Private client As HttpClient

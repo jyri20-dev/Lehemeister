@@ -1,0 +1,438 @@
+@inject IJSRuntime JS
+@* Vestluse lehe vasak veerg: vestluste loend (inimesed, rühmad, kanalid) või postkasti teemad (saabunud, saadetud, arhiiv,
+   joonised, tärniga). Otsing, filtrid ja rea menüü (kinnita, vaigista, loetuks, arhiveeri, kustuta). *@
+
+<aside class="vs-list" aria-label="@Heading">
+    <header class="vs-list-head">
+        <h2>@Heading</h2>
+        @if (Mode is "chats" or "mail")
+        {
+            <button type="button" class="button primary vs-new" @onclick="() => OnNew.InvokeAsync()">
+                <VestlusIkoon Name="compose" Size="17" /><span>Uus</span>
+            </button>
+        }
+    </header>
+    <div class="vs-search">
+        <VestlusIkoon Name="search" Size="17" />
+        <input type="search" placeholder="Otsi" aria-label="Otsi" autocomplete="off" @bind="query" @bind:event="oninput" />
+    </div>
+    @if (Mode == "chats")
+    {
+        <div class="vs-filters">
+            @foreach (var (value, name) in Filters)
+            {
+                <button type="button" class="vs-chip @(filter == value ? "on" : "")" aria-pressed="@(filter == value ? "true" : "false")"
+                        @onclick="() => filter = value">@name</button>
+            }
+        </div>
+    }
+    else if (Mode == "mail")
+    {
+        <div class="vs-folders" role="tablist">
+            @foreach (var (value, name) in Folders)
+            {
+                <button type="button" role="tab" class="vs-folder @(Folder == value ? "on" : "")" aria-selected="@(Folder == value ? "true" : "false")"
+                        @onclick="() => FolderChanged.InvokeAsync(value)">@name</button>
+            }
+        </div>
+        <label class="vs-only-unread"><input type="checkbox" @bind="unreadOnly" /> <span>Ainult lugemata</span></label>
+    }
+    @if (Store.Offline)
+    {
+        <p class="vs-note bad">NAS ei vasta – proovin uuesti.</p>
+    }
+    else if (Store.Error != "")
+    {
+        <p class="vs-note bad">@Store.Error</p>
+    }
+    else if (Store.Loaded && !Store.Modern)
+    {
+        <p class="vs-note">NAS-i server on vanem: painutuse kaarte ei näidata. Reaktsioonid, kinnitamine ja tärnid lisanduvad pärast serveri uuendamist.</p>
+    }
+
+    <div class="vs-rows">
+        @if (!Store.Loaded)
+        {
+            if (Store.Loading || Store.Error == "")
+            {
+                <div class="vs-loading"><span class="vs-spinner"></span><span>Laadin…</span></div>
+            }
+        }
+        else if (Mode == "chats")
+        {
+            @ChatRows()
+        }
+        else
+        {
+            @MailRows()
+        }
+    </div>
+</aside>
+@if (menu != "")
+{
+    <div class="vs-backdrop" @onclick='() => menu = ""' @oncontextmenu='() => menu = ""' @oncontextmenu:preventDefault="true"></div>
+}
+
+@code {
+    [Parameter] public ChatStore Store { get; set; }
+    /// <summary>chats, mail, drawings või starred.</summary>
+    [Parameter] public string Mode { get; set; } = "chats";
+    [Parameter] public ChatMailFolder Folder { get; set; }
+    [Parameter] public EventCallback<ChatMailFolder> FolderChanged { get; set; }
+    [Parameter] public string Selected { get; set; } = "";
+    [Parameter] public string SelectedThread { get; set; } = "";
+    [Parameter] public EventCallback<string> OnConversation { get; set; }
+    [Parameter] public EventCallback<ChatThread> OnThread { get; set; }
+    [Parameter] public EventCallback OnNew { get; set; }
+    [Parameter] public EventCallback<string> OnPerson { get; set; }
+    [Parameter] public EventCallback<string> OnChannel { get; set; }
+    [Parameter] public EventCallback<ChatCommand> OnAction { get; set; }
+
+    private static readonly (ChatListFilter Value, string Name)[] Filters =
+    {
+        (ChatListFilter.All, "Kõik"), (ChatListFilter.Unread, "Lugemata"), (ChatListFilter.Groups, "Rühmad"),
+        (ChatListFilter.Channels, "Kanalid"), (ChatListFilter.Unsolved, "Lahendamata"),
+    };
+
+    private static readonly (ChatMailFolder Value, string Name)[] Folders =
+    {
+        (ChatMailFolder.Inbox, "Saabunud"), (ChatMailFolder.Sent, "Saadetud"), (ChatMailFolder.Archive, "Arhiiv"),
+    };
+
+    private string query = "";
+    private ChatListFilter filter = ChatListFilter.All;
+    private bool unreadOnly;
+    private string menu = "";
+    private string lastMode = "";
+    private string placed = "";
+    private ElementReference menuElement;
+
+    private string Heading => Mode switch { "mail" => "Postkast", "drawings" => "Joonised", "starred" => "Tärniga", _ => "Vestlused" };
+
+    protected override void OnParametersSet()
+    {
+        if (Mode == lastMode) return;
+        lastMode = Mode;
+        query = "";
+        menu = "";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (menu == placed) return;
+        placed = menu;
+        if (menu == "") return;
+        try
+        {
+            await JS.InvokeVoidAsync("lmChat.nearest", menuElement);
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    // ---- Vestlused ----
+
+    private RenderFragment ChatRows() => __builder =>
+    {
+        var q = query.Trim();
+        var conversations = Store.Board.Filtered(filter, q);
+        foreach (var conversation in conversations)
+        {
+            var c = conversation;
+            <div class="vs-row-wrap" @key="c.Key">
+                <button type="button" class="vs-row @(c.Key == Selected && SelectedThread == "" ? "sel" : "") @(c.Unread > 0 ? "unread" : "")"
+                        @onclick="() => OnConversation.InvokeAsync(c.Key)" @oncontextmenu="() => menu = c.Key" @oncontextmenu:preventDefault="true">
+                    <VestlusAvatar Name="@c.Title" Seed="@c.Key" Kind="c.Kind" Online="IsOnline(c)" />
+                    <span class="vs-row-main">
+                        <span class="vs-row-line">
+                            <b class="vs-row-title" translate="@ChatText.Translate(c.Title)">@c.Title</b>
+                            @if (c.Latest != null)
+                            {
+                                <time>@ChatText.ListTime(c.Latest.Sent)</time>
+                            }
+                        </span>
+                        <span class="vs-row-line">
+                            <span class="vs-preview">@Preview(c)</span>
+                            <span class="vs-marks">
+                                @if (c.Muted)
+                                {
+                                    <span title="Vaigistatud"><VestlusIkoon Name="mute" Size="14" /></span>
+                                }
+                                @if (c.Pinned)
+                                {
+                                    <span title="Üles kinnitatud"><VestlusIkoon Name="pin" Size="14" /></span>
+                                }
+                                @if (c.Unread > 0)
+                                {
+                                    <em class="vs-badge @(c.Muted ? "quiet" : "")">@c.Unread</em>
+                                }
+                            </span>
+                        </span>
+                    </span>
+                </button>
+                <button type="button" class="vs-row-more" title="Rohkem" aria-haspopup="menu"
+                        @onclick='() => menu = menu == c.Key ? "" : c.Key'><VestlusIkoon Name="dots" Size="18" /></button>
+                @if (menu == c.Key)
+                {
+                    <div class="vs-menu vs-row-menu" role="menu" @ref="menuElement">
+                        @if (Store.Modern)
+                        {
+                            <button type="button" role="menuitem" @onclick='() => Act("pin", c.Key)'>
+                                <VestlusIkoon Name="pin" Size="17" /><span>@(c.Pinned ? "Eemalda kinnitus" : "Kinnita üles")</span>
+                            </button>
+                            <button type="button" role="menuitem" @onclick='() => Act("mute", c.Key)'>
+                                <VestlusIkoon Name="@(c.Muted ? "bell" : "mute")" Size="17" /><span>@(c.Muted ? "Lülita märguanded sisse" : "Vaigista")</span>
+                            </button>
+                        }
+                        @if (c.Unread > 0)
+                        {
+                            <button type="button" role="menuitem" @onclick='() => Act("read", c.Key)'>
+                                <VestlusIkoon Name="checks" Size="17" /><span>Märgi loetuks</span>
+                            </button>
+                        }
+                        <button type="button" role="menuitem" @onclick='() => Act("archive", c.Key)'>
+                            <VestlusIkoon Name="archive" Size="17" /><span>Arhiveeri</span>
+                        </button>
+                        <button type="button" role="menuitem" class="danger" @onclick='() => Act("delete", c.Key)'>
+                            <VestlusIkoon Name="trash" Size="17" /><span>Kustuta</span>
+                        </button>
+                    </div>
+                }
+            </div>
+        }
+
+        var listed = new HashSet<string>(conversations.Select(c => c.Key), StringComparer.Ordinal);
+        var channels = q != "" || filter is ChatListFilter.All or ChatListFilter.Channels
+            ? Store.Topics.Where(t => !listed.Contains(ChatBoard.ChannelKey(t.id)) && Store.Board.Find(ChatBoard.ChannelKey(t.id)) == null
+                && (q == "" ? !t.closed : Matches(Store.TopicName(t.id), q))).ToList()
+            : new List<ChatApi.Topic>();
+        var people = q == "" ? new List<ChatApi.Person>()
+            : Store.People.Where(p => !IsMe(p) && (Matches(p.Shown, q) || Matches(p.email, q)) && !listed.Contains(ChatBoard.DirectKey(p.email))).ToList();
+
+        if (channels.Count > 0)
+        {
+            <h3 class="vs-group">Kanalid</h3>
+            foreach (var topic in channels)
+            {
+                var t = topic;
+                <button type="button" class="vs-row vs-row-empty" @key='"t:" + t.id' @onclick="() => OnChannel.InvokeAsync(t.id)">
+                    <VestlusAvatar Name="@t.name" Seed="@ChatBoard.ChannelKey(t.id)" Kind="ChatKind.Channel" />
+                    <span class="vs-row-main">
+                        <span class="vs-row-line"><b class="vs-row-title" translate="no">@("# " + Store.TopicName(t.id))</b></span>
+                        <span class="vs-row-line"><span class="vs-preview">@(t.closed ? "Ainult lugemiseks" : "Kanalis pole veel sõnumeid")</span></span>
+                    </span>
+                </button>
+            }
+        }
+        if (people.Count > 0)
+        {
+            <h3 class="vs-group">Inimesed</h3>
+            foreach (var person in people)
+            {
+                var p = person;
+                <button type="button" class="vs-row vs-row-empty" @key='"p:" + p.email' @onclick="() => OnPerson.InvokeAsync(p.email)">
+                    <VestlusAvatar Name="@p.Shown" Seed="@ChatBoard.DirectKey(p.email)" Online="Store.Online.Contains(p.email)" />
+                    <span class="vs-row-main">
+                        <span class="vs-row-line"><b class="vs-row-title" translate="no">@p.Shown</b></span>
+                        <span class="vs-row-line"><span class="vs-preview" translate="no">@p.email</span></span>
+                    </span>
+                </button>
+            }
+        }
+        if (conversations.Count == 0 && channels.Count == 0 && people.Count == 0)
+        {
+            <div class="vs-none">
+                <VestlusIkoon Name="chat" Size="34" />
+                <p>@(q != "" ? "Midagi ei leitud." : filter == ChatListFilter.Unread ? "Lugemata sõnumeid pole."
+                    : filter == ChatListFilter.Unsolved ? "Kõik on lahendatud." : "Siin pole veel vestlusi. Alusta nupuga Uus.")</p>
+            </div>
+        }
+    };
+
+    private RenderFragment Preview(ChatConversation c) => __builder =>
+    {
+        if (Store.Typing.Any(t => t.key == c.Key))
+        {
+            <em class="vs-typing-text">kirjutab…</em>
+            return;
+        }
+        if (c.Key != Selected && Store.Drafts.TryGetValue(c.Key, out var writing) && writing.Text.Trim() != "")
+        {
+            <em class="vs-draft">Mustand:</em> <span translate="no">@ChatBoard.FirstLine(writing.Text)</span>
+            return;
+        }
+        var m = c.Latest;
+        if (m == null)
+        {
+            <span>Alusta vestlust</span>
+            return;
+        }
+        if (m.Mine)
+        {
+            <span>Sina:</span>
+            <span> </span>
+        }
+        else if (c.Kind != ChatKind.Direct)
+        {
+            <span translate="no">@(ChatBoard.FirstName(m.FromName) + ": ")</span>
+        }
+        @MessagePreview(m)
+    };
+
+    /// <summary>Sõnumi lühivaade: tekst või pealkiri, manuse korral 📎.</summary>
+    private static RenderFragment MessagePreview(ChatItem m) => __builder =>
+    {
+        var text = ChatBoard.FirstLine(m.Text);
+        if (text == "") text = m.Title;
+        var files = m.Attachments.ToList();
+        if (files.Count == 0)
+        {
+            <span translate="no">@text</span>
+        }
+        else if (text != "")
+        {
+            <span translate="no">📎 @text</span>
+        }
+        else if (files.Count == 1)
+        {
+            <span translate="no">📎 @files[0].Name</span>
+        }
+        else
+        {
+            <span translate="no">📎 @files.Count </span>
+            <span>faili</span>
+        }
+    };
+
+    // ---- Postkast, joonised, tärniga ----
+
+    private List<ChatThread> Threads()
+    {
+        var q = query.Trim();
+        if (Mode == "mail") return Store.Board.Mail(Folder, q, unreadOnly: unreadOnly);
+        var drawings = Mode == "drawings";
+        var folders = drawings ? new[] { ChatMailFolder.Inbox, ChatMailFolder.Sent }
+            : new[] { ChatMailFolder.Inbox, ChatMailFolder.Sent, ChatMailFolder.Archive };
+        return folders.SelectMany(f => Store.Board.Mail(f, q, drawingsOnly: drawings, starredOnly: !drawings))
+            .GroupBy(t => t.Id + "|" + t.ConversationKey).Select(g => g.First())
+            .OrderByDescending(t => t.Latest.Sent).ToList();
+    }
+
+    private RenderFragment MailRows() => __builder =>
+    {
+        var threads = Threads();
+        var now = DateTime.Now;
+        var group = "";
+        foreach (var thread in threads)
+        {
+            var t = thread;
+            var day = ChatBoard.MailGroup(t.Latest.Sent, now);
+            if (day != group)
+            {
+                group = day;
+                <h3 class="vs-group">@day</h3>
+            }
+            var kind = KindOf(t.ConversationKey);
+            var thumb = Mode == "mail" ? null : Thumb(t);
+            <button type="button" @key='t.Id + "|" + t.ConversationKey'
+                    class="vs-row vs-mail-row @(t.Id == SelectedThread && t.ConversationKey == Selected ? "sel" : "") @(t.Unread > 0 ? "unread" : "")"
+                    @onclick="() => OnThread.InvokeAsync(t)">
+                <VestlusAvatar Name="@t.ConversationTitle" Seed="@t.ConversationKey" Kind="kind" />
+                <span class="vs-row-main">
+                    <span class="vs-row-line">
+                        <b class="vs-row-title" translate="@ChatText.Translate(t.ConversationTitle)">@t.ConversationTitle</b>
+                        <time>@ChatText.ListTime(t.Latest.Sent)</time>
+                    </span>
+                    <span class="vs-row-subject" translate="@ChatText.Translate(t.Title)">@t.Title</span>
+                    <span class="vs-row-line">
+                        <span class="vs-preview">
+                            @if (t.Latest.Mine)
+                            {
+                                <span>Sina:</span>
+                                <span> </span>
+                            }
+                            @MessagePreview(t.Latest)
+                        </span>
+                        <span class="vs-marks">
+                            @if (t.Starred)
+                            {
+                                <span class="vs-starred" title="Tärniga"><VestlusIkoon Name="star-full" Size="14" /></span>
+                            }
+                            @if (t.HasFiles)
+                            {
+                                <VestlusIkoon Name="clip" Size="14" />
+                            }
+                            <i class="vs-dot @t.State" title="@ChatText.StateName(t.State)"></i>
+                            @if (t.Unread > 0)
+                            {
+                                <em class="vs-badge">@t.Unread</em>
+                            }
+                        </span>
+                    </span>
+                    @if (Mode == "drawings")
+                    {
+                        <span class="vs-kinds" translate="no">
+                            @foreach (var (label, color, count) in Kinds(t))
+                            {
+                                <span class="vs-kind-chip" style="--kind:@color">@(count > 1 ? label + " ×" + count : label)</span>
+                            }
+                        </span>
+                    }
+                </span>
+                @if (thumb != null)
+                {
+                    <img class="vs-thumb" src="@thumb" alt="" loading="lazy" />
+                }
+            </button>
+        }
+        if (threads.Count == 0)
+        {
+            <div class="vs-none">
+                <VestlusIkoon Name="@(Mode == "drawings" ? "ruler" : Mode == "starred" ? "star" : "mail")" Size="34" />
+                <p>@(query.Trim() != "" ? "Midagi ei leitud."
+                    : Mode == "drawings" ? "Jooniseid ja pilte pole veel."
+                    : Mode == "starred" ? "Tärniga sõnumeid pole. Tärni saab lisada sõnumi menüüst."
+                    : unreadOnly ? "Lugemata sõnumeid pole." : "Kaust on tühi.")</p>
+            </div>
+        }
+    };
+
+    private static ChatKind KindOf(string key) => key.StartsWith("c:", StringComparison.Ordinal) ? ChatKind.Channel
+        : key.StartsWith("g:", StringComparison.Ordinal) ? ChatKind.Group : ChatKind.Direct;
+
+    /// <summary>Joonise eelvaade või pilt (uuemast sõnumist); suuri pilte loendis ei laadita.</summary>
+    private static string Thumb(ChatThread thread)
+    {
+        for (var i = thread.Messages.Count - 1; i >= 0; i--)
+        {
+            var m = thread.Messages[i];
+            var image = m.Files.FirstOrDefault(f => f.IsPreview) ?? m.Files.FirstOrDefault(f => f.IsImage);
+            if (image != null && image.Size < 3 * 1024 * 1024) return ChatApi.FileUrl(m.Id, image.Index);
+        }
+        return null;
+    }
+
+    private static IEnumerable<(string Label, string Color, int Count)> Kinds(ChatThread thread)
+    {
+        var kinds = thread.Messages.SelectMany(m => m.Attachments).GroupBy(f => f.KindLabel)
+            .Select(g => (g.Key, g.First().KindColor, g.Count())).Take(4).ToList();
+        if (thread.Messages.Any(m => m.HasBend)) kinds.Insert(0, ("BEND", "#d9822b", 1));
+        return kinds;
+    }
+
+    // ---- ühine ----
+
+    private async Task Act(string name, string key)
+    {
+        menu = "";
+        await OnAction.InvokeAsync(new ChatCommand(name, key));
+    }
+
+    private bool IsOnline(ChatConversation c) => c.Kind == ChatKind.Direct && c.Members.FirstOrDefault() is { } other
+        && !ChatText.Same(other, Store.Me) && Store.Online.Contains(other);
+
+    private bool IsMe(ChatApi.Person p) => ChatText.Same(p.email, Store.Me);
+
+    private static bool Matches(string text, string query) => (text ?? "").Contains(query, StringComparison.CurrentCultureIgnoreCase);
+}

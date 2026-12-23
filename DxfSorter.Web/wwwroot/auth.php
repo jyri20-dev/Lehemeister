@@ -47,8 +47,11 @@ function read_json(string $file, array $default): array
 
 function write_json(string $file, array $value): void
 {
+    // 1.16.0: kui andmeid ei saa JSON-iks teha (poolik täht), ei tohi faili tühjaks kirjutada.
+    $json = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    if ($json === false) fail(500, 'Andmeid ei saanud salvestada: vigane tekst (' . json_last_error_msg() . ').');
     $temp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-    if (file_put_contents($temp, json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT), LOCK_EX) === false) fail(500, 'Andmeid ei saanud salvestada.');
+    if (file_put_contents($temp, $json, LOCK_EX) === false) fail(500, 'Andmeid ei saanud salvestada.');
     @chmod($temp, 0660);
     if (!rename($temp, $file)) { @unlink($temp); fail(500, 'Andmeid ei saanud salvestada.'); }
 }
@@ -241,7 +244,10 @@ function login_taken(array $users, string $login): bool
  */
 function move_user_shares(string $folder, string $oldEmail, string $newEmail, string $newName): void
 {
-    if (fold($oldEmail) !== fold($newEmail)) update_topic_membership(dirname($folder), $oldEmail, $newEmail);
+    if (fold($oldEmail) !== fold($newEmail)) {
+        update_topic_membership(dirname($folder), $oldEmail, $newEmail);
+        move_chat_prefs($folder, $oldEmail, $newEmail);
+    }
     $old = fold($oldEmail);
     if ($old === '' || !is_dir($folder)) return;
     // Üleslaadimise omanik (owner.txt: kes võib sõnumi faile lisada).
@@ -265,10 +271,45 @@ function move_user_shares(string $folder, string $oldEmail, string $newEmail, st
                 if (fold((string)$value) === $old) { $message[$list][$n] = $list === 'group_members' ? fold($newEmail) : $newEmail; $changed = true; }
             }
         }
+        // 1.16.0: reaktsioonid on aadressi järgi.
+        if ($old !== fold($newEmail) && is_array($message['reactions'] ?? null) && isset($message['reactions'][$old])) {
+            $message['reactions'][fold($newEmail)] = $message['reactions'][$old];
+            unset($message['reactions'][$old]);
+            $changed = true;
+        }
         if ($changed) write_json($file, $message);
         if ((($message['topic'] ?? '') !== '' || !empty($message['group_members'])) && $old !== fold($newEmail)) {
             $read = dirname($file) . '/read-' . hash('sha256', $old);
             if (is_file($read)) @rename($read, dirname($file) . '/read-' . hash('sha256', fold($newEmail)));
+        }
+    }
+}
+
+/** 1.16.0: aadressi muutmisel kasutaja vestluste eelistused ja teiste eelistustes tema vestluse võtmed. */
+function move_chat_prefs(string $folder, string $oldEmail, string $newEmail): void
+{
+    $old = fold($oldEmail);
+    $new = fold($newEmail);
+    if ($old === '' || $new === '' || $old === $new || !is_dir($folder . '/prefs')) return;
+    $from = $folder . '/prefs/' . hash('sha256', $old) . '.json';
+    if (is_file($from)) @rename($from, $folder . '/prefs/' . hash('sha256', $new) . '.json');
+    foreach (glob($folder . '/prefs/*.json') ?: [] as $file) {
+        $prefs = read_json($file, []);
+        if (!is_array($prefs['conversations'] ?? null)) continue;
+        $renamed = [];
+        foreach ($prefs['conversations'] as $key => $value) {
+            $key = (string)$key;
+            if ($key === 'u:' . $old) $key = 'u:' . $new;
+            elseif (str_starts_with($key, 'g:')) {
+                $members = array_map(fn($m) => $m === $old ? $new : $m, explode(',', substr($key, 2)));
+                sort($members, SORT_STRING);
+                $key = 'g:' . implode(',', $members);
+            }
+            $renamed[$key] = $value;
+        }
+        if ($renamed !== $prefs['conversations']) {
+            $prefs['conversations'] = $renamed;
+            write_json($file, $prefs);
         }
     }
 }
@@ -361,7 +402,7 @@ function load_settings(string $dir): array
 }
 
 /** Tavakasutajate eest peidetud tööülesanded (admin valib Halduses; kasutaja soov 15.12.2026). Administraator näeb kõiki. */
-const FEATURES = ['sort', 'laser', 'clean', 'measure', 'bend', 'calc', 'service'];
+const FEATURES = ['sort', 'laser', 'clean', 'measure', 'bend', 'calc', 'service', 'chat'];
 
 /**
  * Salvestatav peidetud loend. Kliendid saadavad "known" = tööülesanded, mida nad tunnevad; vana klient (ilma selleta) ei tunne
@@ -386,11 +427,11 @@ function hidden_features(array $settings): array
 // (settings.json → groups). Kuni ta midagi ei muuda, kehtivad vaikimisi rühmad. Rühm ei anna õigusi (roll annab); rühma tööülesanded
 // kirjutatakse liikme kontole (hidden), nii et Windowsi programm ja vana klient saavad need auth_state'ist nagu enne.
 const DEFAULT_GROUPS = [
-    ['key' => 'operator', 'name' => 'Pingi operaatorid', 'one' => 'Pingi operaator', 'color' => '#d9822b', 'features' => ['bend', 'service']],
-    ['key' => 'drafter', 'name' => 'Joonestajad', 'one' => 'Joonestaja', 'color' => '#2f80c2', 'features' => ['sort', 'clean', 'measure', 'bend', 'service']],
-    ['key' => 'laser', 'name' => 'Laseri operaatorid', 'one' => 'Laseri operaator', 'color' => '#8e5cc4', 'features' => ['sort', 'laser', 'clean', 'measure']],
-    ['key' => 'sales', 'name' => 'Müük ja hinnastus', 'one' => 'Müük / hinnastus', 'color' => '#2f9e6e', 'features' => ['sort', 'calc']],
-    ['key' => 'lead', 'name' => 'Meistrid ja juhid', 'one' => 'Meister / juht', 'color' => '#b8456b', 'features' => ['sort', 'laser', 'clean', 'measure', 'bend', 'calc', 'service']],
+    ['key' => 'operator', 'name' => 'Pingi operaatorid', 'one' => 'Pingi operaator', 'color' => '#d9822b', 'features' => ['bend', 'service', 'chat']],
+    ['key' => 'drafter', 'name' => 'Joonestajad', 'one' => 'Joonestaja', 'color' => '#2f80c2', 'features' => ['sort', 'clean', 'measure', 'bend', 'service', 'chat']],
+    ['key' => 'laser', 'name' => 'Laseri operaatorid', 'one' => 'Laseri operaator', 'color' => '#8e5cc4', 'features' => ['sort', 'laser', 'clean', 'measure', 'chat']],
+    ['key' => 'sales', 'name' => 'Müük ja hinnastus', 'one' => 'Müük / hinnastus', 'color' => '#2f9e6e', 'features' => ['sort', 'calc', 'chat']],
+    ['key' => 'lead', 'name' => 'Meistrid ja juhid', 'one' => 'Meister / juht', 'color' => '#b8456b', 'features' => ['sort', 'laser', 'clean', 'measure', 'bend', 'calc', 'service', 'chat']],
 ];
 const MAX_GROUPS = 40;
 
@@ -453,6 +494,29 @@ function migrate_service(string $dir, array $settings): array
                     $settings['groups'][$i]['features'][] = 'service';
         save_users($dir, $users);
         $settings['service_split'] = true;
+        write_json($dir . '/settings.json', $settings);
+    }
+    flock($lock, LOCK_UN);
+    fclose($lock);
+    return $settings;
+}
+
+/**
+ * 1.16.0 (kasutaja 22.12.2026: uus vaade „Vestlused“ saab oma linnukese): senistel rühmadel jääb vestlus nähtavaks. Tehakse üks
+ * kord (settings.json → chat_split); vanast varukoopiast taastamisel uuesti.
+ */
+function migrate_chat(string $dir, array $settings): array
+{
+    if (!empty($settings['chat_split'])) return $settings;
+    if (!is_file($dir . '/users.json')) return $settings; // uus paigaldus: midagi üle viia ei ole
+    $lock = auth_lock($dir);
+    $settings = load_settings($dir);
+    if (empty($settings['chat_split'])) {
+        if (is_array($settings['groups'] ?? null))
+            foreach ($settings['groups'] as $i => $group)
+                if (is_array($group['features'] ?? null) && !in_array('chat', $group['features'], true))
+                    $settings['groups'][$i]['features'][] = 'chat';
+        $settings['chat_split'] = true;
         write_json($dir . '/settings.json', $settings);
     }
     flock($lock, LOCK_UN);
@@ -952,7 +1016,7 @@ function smtp_try(array $smtp, string $to, string $subject, string $text): ?stri
 function handle_auth(string $action, string $data): void
 {
     $dir = auth_dir($data);
-    $settings = migrate_service($dir, migrate_measure($dir));
+    $settings = migrate_chat($dir, migrate_service($dir, migrate_measure($dir)));
     known_groups(load_groups($settings));
     $local = is_local_client($_SERVER['REMOTE_ADDR'] ?? '');
     switch ($action) {
@@ -1347,6 +1411,8 @@ function handle_auth(string $action, string $data): void
             if (char_count($name) < 2 || char_count($name) > 60 || char_count($one) > 60) fail(400, 'Rühma nimi peab olema 2–60 märki.');
             if (preg_match('/[<>"]/', $name . $one)) fail(400, 'Nimes ei tohi olla märke < > ".');
             $features = is_array($body['features'] ?? null) ? array_values(array_intersect(FEATURES, array_filter($body['features'], 'is_string'))) : [];
+            // 1.16.0: vana veebileht ei tunne uut tööülesannet (chat) ega saada seda; "known" puudub.
+            $known = is_array($body['known'] ?? null) ? array_filter($body['known'], 'is_string') : array_values(array_diff(FEATURES, ['chat']));
             $color = is_string($body['color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/D', $body['color']) === 1 ? strtolower($body['color']) : '#5b7a99';
             $lock = auth_lock($dir);
             $settings = load_settings($dir);
@@ -1360,6 +1426,10 @@ function handle_auth(string $action, string $data): void
                 elseif (fold($group['name']) === fold($name)) fail(409, 'Sellise nimega rühm on juba olemas.');
             }
             if ($key !== '' && $index === null) fail(404, 'Rühma ei ole (keegi kustutas selle vahepeal).');
+            // Kliendile tundmatu tööülesanne jääb rühmal nagu oli (uuel rühmal sisse).
+            foreach (array_diff(FEATURES, $known) as $unknown)
+                if ($index === null || in_array($unknown, $groups[$index]['features'], true)) $features[] = $unknown;
+            $features = array_values(array_intersect(FEATURES, $features));
             if ($index === null && count($groups) >= MAX_GROUPS) fail(409, 'Rühmi saab olla kuni ' . MAX_GROUPS . '.');
             $oldHidden = $index === null ? null : group_hidden($groups[$index]);
             if ($index === null) $key = 'g' . bin2hex(random_bytes(5));
@@ -1631,6 +1701,7 @@ function handle_auth(string $action, string $data): void
                 if (!array_key_exists('groups', $new)) unset($settings['groups']);
                 if (empty($new['measure_split'])) unset($settings['measure_split']); // vana varukoopia: õigused viiakse uuesti üle
                 if (empty($new['service_split'])) unset($settings['service_split']);
+                if (empty($new['chat_split'])) unset($settings['chat_split']);
                 write_json($dir . '/settings.json', array_merge($settings, $new));
             }
             reply(200, ['ok' => true, 'count' => count($clean)]);

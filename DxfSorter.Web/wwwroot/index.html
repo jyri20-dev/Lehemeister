@@ -57,12 +57,20 @@
                     if (v) { var t = tr(v); if (t !== v) el.setAttribute(a, t); }
                 });
             }
+            // 1.16.0: translate="no" all olev kasutaja sisu (sõnumid, nimed, failinimed) jääb tõlkimata.
+            function skipped(node) {
+                var el = node.nodeType === 1 ? node : node.parentNode;
+                return !!(el && el.closest && el.closest('[translate="no"]'));
+            }
             function walk(node) {
                 if (node.nodeType === 3) { var t = tr(node.nodeValue); if (t !== node.nodeValue) node.nodeValue = t; return; }
                 if (node.nodeType !== 1) return;
                 var tag = node.tagName;
-                if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'CANVAS' || tag === 'svg') return;
+                if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'CANVAS' || tag === 'svg') return;
+                if (node.getAttribute('translate') === 'no') return;
                 attrs(node);
+                // Tekstikasti sisu on kasutaja tekst; tõlgitakse ainult vihje (placeholder) ja kohtspikker.
+                if (tag === 'TEXTAREA') return;
                 for (var c = node.firstChild; c; c = c.nextSibling) walk(c);
             }
             return {
@@ -76,6 +84,7 @@
                     if (observer) return;
                     observer = new MutationObserver(function (list) {
                         list.forEach(function (m) {
+                            if (skipped(m.target)) return;
                             if (m.type === 'characterData') walk(m.target);
                             else if (m.type === 'attributes') attrs(m.target);
                             else m.addedNodes.forEach(walk);
@@ -92,7 +101,8 @@
     </script>
     <!-- Stiil ja 3D-vaade versioonimärgiga: brauser võtab pärast NAS-i uuendust uued failid (vana lehemeister.js-iga jäi 3D tühjaks),
          aga sama versiooni piires kasutab vahemälu. Märk peab olema sama mis DxfSorter.Web.csproj <Version>: muuda koos versiooniga. -->
-    <link rel="stylesheet" href="css/app.css?v=1.13.78" />
+    <link rel="stylesheet" href="css/app.css?v=1.16.0" />
+    <link rel="stylesheet" href="css/vestlused.css?v=1.16.0" />
 </head>
 <body>
     <div id="app">
@@ -104,7 +114,8 @@
     <div id="blazor-error-ui">
         Viga. Lae leht uuesti. <a href="" class="reload">Lae uuesti</a>
     </div>
-    <script src="js/lehemeister.js?v=1.13.78"></script>
+    <script src="js/lehemeister.js?v=1.16.0"></script>
+    <script src="js/vestlused.js?v=1.16.0"></script>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>
 </html>

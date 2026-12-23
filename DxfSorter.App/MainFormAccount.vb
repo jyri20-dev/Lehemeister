@@ -101,6 +101,7 @@ Partial Public Class MainForm
         If IsDisposed OrElse licenseLocked Then Return
         licenseLocked = True
         viewHost.Enabled = False
+        ResetShareSession(dropDrafts:=False)
         PublishLicenseNotice(message)
         UiMessage.Show(Me, message & Environment.NewLine & "Uuesti proovimiseks ava oma konto menüü.", "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Warning)
     End Sub
@@ -190,6 +191,7 @@ Partial Public Class MainForm
             cleanerView.ShowTabs(laser, clean)
             cleanerView.ShowDimensionButton(measure)
         End If
+        ApplyShareAccess()
     End Sub
 
     Private Sub ShowAccountMenu()
@@ -214,12 +216,15 @@ Partial Public Class MainForm
             If Not NasAccount.Online Then accountMenu.Items.Add("NAS ei vasta – kasutan viimaseid õigusi").Enabled = False
             accountMenu.Items.Add(New ToolStripSeparator())
             ' 1.13.54: jagatud painutused (Painutuse "Edasta…") ja administraatoril parandusettepanekud.
-            AddHandler accountMenu.Items.Add("Postkast" & If(shareUnread > 0, " · uusi: " & shareUnread.ToString(), "") & "…").Click, Async Sub() Await ShowShareInboxAsync(False)
-            accountMenu.Items.Add(ShareCheckMenu())
-            If NasAccount.IsAdmin AndAlso NasAccount.Online Then
-                AddHandler accountMenu.Items.Add("Parandusettepanekud…").Click, Async Sub() Await ShowShareInboxAsync(True)
+            Dim messaging = accountMenu.Items.Count
+            If ChatAllowed Then
+                AddHandler accountMenu.Items.Add("Postkast" & If(shareUnread > 0, " · uusi: " & shareUnread.ToString(), "") & "…").Click, Sub() ShowShareWindow(False)
+                accountMenu.Items.Add(ShareCheckMenu())
             End If
-            accountMenu.Items.Add(New ToolStripSeparator())
+            If NasAccount.IsAdmin AndAlso NasAccount.Online Then
+                AddHandler accountMenu.Items.Add("Parandusettepanekud…").Click, Sub() ShowShareWindow(True)
+            End If
+            If accountMenu.Items.Count > messaging Then accountMenu.Items.Add(New ToolStripSeparator())
             If NasAccount.IsAdmin AndAlso NasAccount.Online Then
                 AddHandler accountMenu.Items.Add("Ootavad kinnitust" & If(NasAccount.Pending > 0, " (" & NasAccount.Pending.ToString() & ")", "") & "…").Click, Sub() ShowRequests()
                 AddHandler accountMenu.Items.Add("Kasutajad ja nähtavad tööülesanded…").Click,
@@ -295,6 +300,7 @@ Partial Public Class MainForm
 
     Private Async Function SwitchUserAsync() As Task
         If busy Then Return
+        ResetShareSession(dropDrafts:=True)
         Await NasAccount.LogoutAsync()
         If Not NasAccount.ShowLogin(Me) Then
             ' 1.13.59: sisselogimisest loobumine sulgeb programmi (mitte ei peida teavitusalasse).

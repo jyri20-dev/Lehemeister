@@ -10,9 +10,9 @@
     <AssemblyName>Lehemeister</AssemblyName>
     <AssemblyTitle>Lehemeister</AssemblyTitle>
     <Product>Lehemeister</Product>
-    <Authors>JÃ¼ri Vahter</Authors>
+    <Authors>Jüri Vahter</Authors>
     <OptionStrict>On</OptionStrict>
-    <Version>1.15.0</Version>
+    <Version>1.16.0</Version>
     <ApplicationIcon>Assets/lehemeister.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>

@@ -4,6 +4,7 @@ Imports System.Net.Http
 Imports System.Text.Json.Nodes
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
+Imports DxfSorter.Chat
 
 ''' <summary>
 ''' "Edasta painutus" (kasutaja soov 21.12.2026): saaja valik NAS-i kasutajatest, pealkiri, küsimus või kommentaar ning
@@ -39,8 +40,14 @@ Friend NotInheritable Class ShareSendForm
     Private ReadOnly previousFiles As List(Of String)
     Private ReadOnly addedFiles As New List(Of String)
     Private ReadOnly replyTo As NasShare.ShareMessage
+    ' 1.16.0: edastamine (forwardFrom) võtab failid kaasa samamoodi nagu vastus eelmisest sõnumist.
+    Private ReadOnly forwardFrom As NasShare.ShareMessage
+    Private presetMembers As List(Of String)
     Private ReadOnly drawingQuestion As Boolean
     Private ReadOnly topicId As String
+    Private pendingId As String
+    Private pendingSignature As String
+    Private ReadOnly channelName As String
     Private ReadOnly preview As String
     Private markedPreview As String
     Private markedSource As String
@@ -50,24 +57,34 @@ Friend NotInheritable Class ShareSendForm
     Private ReadOnly changesBox As New TextBox With {.Multiline = True, .ScrollBars = ScrollBars.Vertical, .Dock = DockStyle.Fill, .Height = 64, .AcceptsReturn = True}
     Public Property SentTo As String = ""
     Public Property SentAsGroup As Boolean
+    ''' <summary>Saadetud sõnumi tunnus (vestlusaken avab selle).</summary>
+    Public Property SentId As String = ""
+    ''' <summary>Kellele sõnum tegelikult saadeti (kanalil tühi).</summary>
+    Friend Property SentRecipients As New List(Of String)
 
     Public Sub New(title As String, job As JsonObject, files As List(Of String), replyTo As NasShare.ShareMessage, reuseFiles As Boolean,
                    Optional preview As String = Nothing, Optional changes As List(Of String) = Nothing, Optional drawingQuestion As Boolean = False,
-                   Optional loadPeople As Boolean = True, Optional topic As NasShare.ShareTopic = Nothing)
+                   Optional loadPeople As Boolean = True, Optional topic As NasShare.ShareTopic = Nothing,
+                   Optional forwardFrom As NasShare.ShareMessage = Nothing)
         topicId = If(topic?.Id, If(replyTo?.Topic, ""))
         Dim topicName = If(topic?.Name, If(replyTo?.Receiver, ""))
-        Me.drawingQuestion = drawingQuestion OrElse topicId <> "" OrElse (replyTo IsNot Nothing AndAlso replyTo.IsDrawing)
+        channelName = topicName
+        Me.drawingQuestion = drawingQuestion OrElse topicId <> "" OrElse (replyTo IsNot Nothing AndAlso replyTo.IsDrawing) OrElse
+            (forwardFrom IsNot Nothing AndAlso forwardFrom.IsDrawing)
         Me.job = If(job Is Nothing, New JsonObject(), DirectCast(job.DeepClone(), JsonObject))
         If Me.drawingQuestion Then Me.job("kind") = "drawing"
         Me.preview = If(preview IsNot Nothing AndAlso File.Exists(preview), preview, Nothing)
         previousFiles = If(reuseFiles, If(files, New List(Of String)).Select(Function(file) Path.GetFileName(file)).ToList(), New List(Of String))
         If Not reuseFiles AndAlso files IsNot Nothing Then addedFiles.AddRange(files)
         Me.replyTo = replyTo
-        includePrevious.Visible = Me.drawingQuestion AndAlso reuseFiles
+        Me.forwardFrom = forwardFrom
+        includePrevious.Visible = (Me.drawingQuestion AndAlso reuseFiles) OrElse (forwardFrom IsNot Nothing AndAlso previousFiles.Count > 0)
         includePrevious.Checked = reuseFiles
+        If forwardFrom IsNot Nothing Then includePrevious.Text = "Lisa edastatava sõnumi manused"
         AppTheme.Initialize(Me)
         Text = If(replyTo IsNot Nothing, "Vasta sõnumile · " & If(topicId = "", replyTo.Sender, topicName),
-                  If(topicId <> "", "Uus sõnum · " & topicName, If(Me.drawingQuestion, "Uus sõnum", "Edasta painutus")))
+                  If(forwardFrom IsNot Nothing, "Edasta sõnum" & If(topicId = "", "", " · " & topicName),
+                     If(topicId <> "", "Uus sõnum · " & topicName, If(Me.drawingQuestion, "Uus sõnum", "Edasta painutus"))))
         StartPosition = FormStartPosition.CenterParent
         Size = New Size(970, 655)
         MinimumSize = New Size(790, 560)
@@ -174,6 +191,12 @@ Friend NotInheritable Class ShareSendForm
         CancelButton = cancelSend
 
         titleBox.Text = If(replyTo Is Nothing, title, If(replyTo.Title.StartsWith("Vastus: ", StringComparison.Ordinal), replyTo.Title, "Vastus: " & replyTo.Title))
+        If forwardFrom IsNot Nothing Then
+            ' Edastatud sõnumi tekst koos allika ja ajaga; saatja võib seda muuta või lisada kommentaari.
+            questionBox.Text = "↪ " & ChatStyle.T("Edastatud:") & " " & forwardFrom.Sender & ", " &
+                forwardFrom.Sent.ToString("dd.MM.yyyy HH:mm", Globalization.CultureInfo.InvariantCulture) & Environment.NewLine &
+                NativeNewLines(forwardFrom.Question)
+        End If
         If loadPeople AndAlso topicId = "" Then AddHandler Load, Async Sub() Await LoadPeopleAsync()
         AddHandler sendButton.Click, Async Sub() Await SendAsync()
         AddHandler markFile.Click, Async Sub() Await MarkAttachmentAsync()
@@ -202,6 +225,35 @@ Friend NotInheritable Class ShareSendForm
         AppTheme.Apply(Me, showStatus:=False)
         UpdateAttachments()
     End Sub
+
+    ''' <summary>Avatud vestlusest alustatud küsimus: saaja(d) on juba valitud, kui kasutajad on laaditud.</summary>
+    Friend Sub PresetTarget(members As IEnumerable(Of String))
+        presetMembers = members?.ToList()
+    End Sub
+
+    ''' <summary>Kas see fail läks sõnumiga kaasa (saatmata jäänud failid jäävad vestluse manustesse).</summary>
+    Friend Function Carries(path As String) As Boolean
+        Return addedFiles.Contains(path, StringComparer.OrdinalIgnoreCase)
+    End Function
+
+    ''' <summary>Vestluse koostamisväljale juba kirjutatud tekst ja teema (täidab ainult tühja välja).</summary>
+    Friend Sub PresetText(text As String, Optional title As String = "")
+        If questionBox.Text.Trim() = "" AndAlso Not String.IsNullOrWhiteSpace(text) Then questionBox.Text = NativeNewLines(text)
+        If titleBox.Text.Trim() = "" AndAlso Not String.IsNullOrWhiteSpace(title) Then
+            titleBox.Text = ChatBoard.CutBytes(title.Trim(), ChatBoard.TitleByteLimit)
+        End If
+    End Sub
+
+    Private Shared Function NativeNewLines(value As String) As String
+        Return If(value, "").Replace(vbCrLf, vbLf).Replace(vbLf, Environment.NewLine)
+    End Function
+
+    ''' <summary>Vastus või edastamine: sõnum, mille manused saab NAS-is kaasa võtta.</summary>
+    Private ReadOnly Property SourceMessage As NasShare.ShareMessage
+        Get
+            Return If(replyTo, forwardFrom)
+        End Get
+    End Property
 
     Friend Shared Async Function CheckComposerAsync(owner As Form, input As String, outputFolder As String) As Task
         Dim sampleFiles As New List(Of String) From {input}
@@ -261,7 +313,7 @@ Friend NotInheritable Class ShareSendForm
     Private ReadOnly Property HasPreview As Boolean
         Get
             Return markedPreview IsNot Nothing OrElse preview IsNot Nothing OrElse
-                (includePrevious.Checked AndAlso replyTo IsNot Nothing AndAlso replyTo.Files.Any(Function(file) file.IsPreview))
+                (includePrevious.Checked AndAlso SourceMessage IsNot Nothing AndAlso SourceMessage.Files.Any(Function(file) file.IsPreview))
         End Get
     End Property
 
@@ -289,7 +341,10 @@ Friend NotInheritable Class ShareSendForm
         statusLabel.Text = ""
         For Each path In paths
             Dim name = IO.Path.GetFileName(path)
-            If IncludedPreviousFiles.Concat(addedFiles).Any(Function(item) String.Equals(IO.Path.GetFileName(item), name, StringComparison.OrdinalIgnoreCase)) Then Continue For
+            If IncludedPreviousFiles.Concat(addedFiles).Any(Function(item) String.Equals(IO.Path.GetFileName(item), name, StringComparison.OrdinalIgnoreCase)) Then
+                If Not addedFiles.Contains(path, StringComparer.OrdinalIgnoreCase) Then statusLabel.Text = name & " · " & DxfSorter.UiText.Translate("sama nimega fail on juba lisatud.")
+                Continue For
+            End If
             If FileCount >= FileLimit Then
                 statusLabel.Text = $"Failide piir on {FileLimit}. Ülejäänud failide lisamiseks eemalda mõni manus."
                 Exit For
@@ -313,8 +368,9 @@ Friend NotInheritable Class ShareSendForm
         Dim selected = attachments.SelectedItem
         attachments.BeginUpdate()
         attachments.Items.Clear()
+        Dim origin = ChatStyle.T(If(forwardFrom Is Nothing, "(eelmisest sõnumist)", "(edastatavast sõnumist)"))
         For Each file In IncludedPreviousFiles
-            attachments.Items.Add(file & " (eelmisest sõnumist)")
+            attachments.Items.Add(file & " " & origin)
         Next
         For Each file In addedFiles
             attachments.Items.Add(Path.GetFileName(file))
@@ -359,10 +415,11 @@ Friend NotInheritable Class ShareSendForm
             Dim path = markedPreview
             Await filePreview.ShowFileAsync(name, Function() Task.FromResult(path), True, markedPage)
         ElseIf inherited Then
-            Dim file = replyTo.Files.First(Function(item) item.FileName = result)
-            Dim annotated = If(markedPreview Is Nothing, replyTo.PreviewFor(file), Nothing)
-            Await filePreview.ShowFileAsync(name, Function() NasShare.ShareDownloadFileAsync(replyTo, If(annotated, file)),
-                                            annotated IsNot Nothing, replyTo.MarkedPage)
+            Dim remote = SourceMessage
+            Dim file = remote.Files.First(Function(item) item.FileName = result)
+            Dim annotated = If(markedPreview Is Nothing, remote.PreviewFor(file), Nothing)
+            Await filePreview.ShowFileAsync(name, Function() NasShare.ShareDownloadFileAsync(remote, If(annotated, file)),
+                                            annotated IsNot Nothing, remote.MarkedPage)
         Else
             Await filePreview.ShowFileAsync(name, Function() Task.FromResult(result))
         End If
@@ -380,8 +437,8 @@ Friend NotInheritable Class ShareSendForm
         End If
         Try
             If inherited Then
-                Dim remote = replyTo.Files.First(Function(f) f.FileName = source)
-                source = Await NasShare.ShareDownloadFileAsync(replyTo, remote)
+                Dim remote = SourceMessage.Files.First(Function(f) f.FileName = source)
+                source = Await NasShare.ShareDownloadFileAsync(SourceMessage, remote)
             End If
             If IsDisposed Then Return
             Dim hasRoom = drawingQuestion OrElse HasPreview OrElse FileCount < NasShare.BendAttachmentLimit
@@ -421,15 +478,20 @@ Friend NotInheritable Class ShareSendForm
         Try
             Dim people = Await NasShare.SharePeopleAsync()
             peopleBox.Items.Clear()
-            availablePeople = people.Where(Function(p) Not String.Equals(p.Email, NasAccount.UserKey, StringComparison.OrdinalIgnoreCase)).ToList()
+            availablePeople = people.Where(Function(p) ChatBoard.Fold(p.Email) <> ChatBoard.Fold(NasAccount.UserKey)).ToList()
             For Each person In availablePeople
                 peopleBox.Items.Add(person)
             Next
             Dim target = If(replyTo Is Nothing, "", If(replyTo.Mine, replyTo.ToEmail, replyTo.FromEmail))
             If replyTo IsNot Nothing Then
                 Dim required = If(replyTo.ThreadMembers.Count > 0, replyTo.ThreadMembers, New List(Of String) From {target})
-                requiredRecipients = availablePeople.Select(Function(person) person.Email).Intersect(required, StringComparer.OrdinalIgnoreCase).ToList()
+                requiredRecipients = availablePeople.Select(Function(person) person.Email).Intersect(required, ChatBoard.Addresses).ToList()
                 selectedRecipients = requiredRecipients.ToList()
+            End If
+            If presetMembers IsNot Nothing Then
+                ' Vastates lisanduvad vestlusaknas valitud uued osalejad senistele.
+                Dim preset = availablePeople.Select(Function(person) person.Email).Intersect(presetMembers, ChatBoard.Addresses).ToList()
+                selectedRecipients = If(replyTo Is Nothing, preset, selectedRecipients.Union(preset, ChatBoard.Addresses).ToList())
             End If
             UpdateRecipientControl()
             If peopleBox.Items.Count = 0 Then
@@ -454,7 +516,7 @@ Friend NotInheritable Class ShareSendForm
             selectedRecipients = picker.Recipients()
         End Using
         UpdateRecipientControl()
-        If replyTo IsNot Nothing AndAlso selectedRecipients.Except(requiredRecipients, StringComparer.OrdinalIgnoreCase).Any() Then
+        If replyTo IsNot Nothing AndAlso selectedRecipients.Except(requiredRecipients, ChatBoard.Addresses).Any() Then
             includePrevious.Checked = False
             statusLabel.Text = "Uued osalejad näevad seda ja järgmisi sõnumeid. Vali eraldi, kas eelmised manused lähevad kaasa."
         End If
@@ -467,12 +529,12 @@ Friend NotInheritable Class ShareSendForm
         peopleBox.Enabled = replyTo Is Nothing OrElse requiredRecipients.Count = 0
         recipientButton.Enabled = Not sending AndAlso availablePeople.Count > 0
         recipientButton.Text = If(group, $"Osalejad ({selectedRecipients.Count + 1})…", "Lisa osalejaid…")
-        Dim names = String.Join(", ", availablePeople.Where(Function(person) selectedRecipients.Contains(person.Email, StringComparer.OrdinalIgnoreCase)).
+        Dim names = String.Join(", ", availablePeople.Where(Function(person) selectedRecipients.Contains(person.Email, ChatBoard.Addresses)).
             Select(Function(person) person.Name))
         groupLabel.Text = names
         groupLabel.AccessibleDescription = names
         If Not group AndAlso selectedRecipients.Count = 1 Then
-            peopleBox.SelectedItem = availablePeople.FirstOrDefault(Function(person) String.Equals(person.Email, selectedRecipients(0), StringComparison.OrdinalIgnoreCase))
+            peopleBox.SelectedItem = availablePeople.FirstOrDefault(Function(person) ChatBoard.Fold(person.Email) = ChatBoard.Fold(selectedRecipients(0)))
         ElseIf Not group AndAlso selectedRecipients.Count = 0 Then
             peopleBox.SelectedIndex = -1
         End If
@@ -501,7 +563,18 @@ Friend NotInheritable Class ShareSendForm
             statusLabel.Text = $"Sõnumis on {FileCount} faili. Vähenda failide arvu, lubatud on {FileLimit}."
             Return
         End If
-        Dim reuseFrom = If(includePrevious.Checked, replyTo?.Id, Nothing)
+        Dim body = questionBox.Text.Trim()
+        Dim changed = changesBox.Text.Trim()
+        If changed <> "" Then
+            body = If(body = "", "", body & Environment.NewLine & Environment.NewLine) & "Muudatused:" & Environment.NewLine & changed
+        End If
+        ' NAS lõikab pikema teksti ära (8000 baiti): parem öelda enne saatmist.
+        If ChatBoard.ByteLength(body) > ChatBoard.TextByteLimit Then
+            statusLabel.Text = "Sõnum on liiga pikk. Lühenda teksti."
+            questionBox.Focus()
+            Return
+        End If
+        Dim reuseFrom = If(includePrevious.Checked, SourceMessage?.Id, Nothing)
         sending = True
         sendButton.Enabled = False
         cancelSend.Enabled = False
@@ -522,25 +595,40 @@ Friend NotInheritable Class ShareSendForm
                     job.Remove("marked_file")
                     job.Remove("marked_page")
                 End If
+                ' Tavaline vestlussõnum jääb edastamisel tavaliseks; märgitud joonisega on see jooniseküsimus.
+                If forwardFrom IsNot Nothing AndAlso forwardFrom.IsPlain AndAlso markedPreview Is Nothing Then
+                    job("plain") = True
+                Else
+                    job.Remove("plain")
+                End If
             End If
-            Dim text = questionBox.Text.Trim()
-            Dim changed = changesBox.Text.Trim()
-            If changed <> "" Then
-                text = If(text = "", "", text & Environment.NewLine & Environment.NewLine) & "Muudatused:" & Environment.NewLine & changed
-                If job IsNot Nothing Then job("changes") = changed
-            End If
+            If changed <> "" Then job("changes") = changed
             Dim progress As IProgress(Of String) = New Progress(Of String)(Sub(message)
                                                                               If sending AndAlso Not IsDisposed Then statusLabel.Text = message
                                                                           End Sub)
-            Await NasShare.ShareSendAsync(If(person?.Email, ""), titleBox.Text.Trim(), text, job, upload,
+            If group Then
+                ' Värske loend: vahepeal eemaldatud konto ei tohi jääda rühma saajaks.
+                Dim active = (Await NasShare.SharePeopleAsync()).Select(Function(p) p.Email).ToHashSet(ChatBoard.Addresses)
+                selectedRecipients = selectedRecipients.Where(Function(r) active.Contains(r)).ToList()
+                If selectedRecipients.Count = 0 Then Throw New IOException("Rühmas pole enam teisi aktiivseid kasutajaid.")
+            End If
+            ' Muutmata sõnumi kordussaatmine (ühendus katkes) kasutab sama tunnust: NAS ei tee topeltsõnumit.
+            Dim signature = String.Join(vbNullChar, {If(group, String.Join(",", selectedRecipients), If(person?.Email, "")), topicId, titleBox.Text,
+                body, job.ToJsonString(), If(reuseFrom, ""), String.Join("|", upload.Select(Function(f) NasShare.FileStamp(f)))})
+            If signature <> pendingSignature Then
+                pendingSignature = signature
+                pendingId = NasShare.NewSendId()
+            End If
+            SentId = Await NasShare.ShareSendAsync(If(person?.Email, ""), ChatBoard.CutBytes(titleBox.Text.Trim(), ChatBoard.TitleByteLimit), body, job, upload,
                 suggestionBox.Checked AndAlso Not group, If(replyTo?.Id, ""), reuseFrom, progress, topicId,
-                If(group, selectedRecipients, Nothing))
+                If(group, selectedRecipients, Nothing), forwardFrom IsNot Nothing, pendingId)
             SentAsGroup = group
-            SentTo = If(group, $"Rühmavestlus · {selectedRecipients.Count + 1} osalejat", If(person?.ToString(), Text))
+            SentRecipients = If(group, selectedRecipients.ToList(), If(person Is Nothing, New List(Of String), New List(Of String) From {person.Email}))
+            SentTo = If(group, $"Rühmavestlus · {selectedRecipients.Count + 1} osalejat", If(person?.ToString(), channelName))
             Diagnostics.EventInfo(If(drawingQuestion, "Sõnum saadetud", "Painutus edastatud"), SentTo & " · " & titleBox.Text.Trim() & If(suggestionBox.Checked, " · ettepanek", ""))
             DialogResult = DialogResult.OK
             Close()
-        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is IOException
+        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
             statusLabel.Text = "Saatmine ebaõnnestus: " & ex.Message
             sendButton.Enabled = True
         Finally
@@ -550,929 +638,6 @@ Friend NotInheritable Class ShareSendForm
             recipientButton.Enabled = availablePeople.Count > 0
             UpdateAttachmentActions()
             Cursor = Cursors.Default
-        End Try
-    End Function
-End Class
-
-''' <summary>NAS-i vestlused ja administraatori parandusettepanekud.</summary>
-Partial Friend NotInheritable Class ShareInboxForm
-    Inherits Form
-
-    Private Enum Folder
-        Inbox
-        Sent
-        Archive
-    End Enum
-
-    Private NotInheritable Class NavigationItem
-        Public Property Text As String = ""
-        Public Property Tag As Object
-        Public Property Level As Integer
-        Public Overrides Function ToString() As String
-            Return Text
-        End Function
-    End Class
-
-    Private ReadOnly inboxButton As New Button With {.Text = "Saabunud", .AutoSize = True, .Tag = "compact"}
-    Private ReadOnly sentButton As New Button With {.Text = "Saadetud", .AutoSize = True, .Tag = "compact"}
-    Private ReadOnly archiveFolderButton As New Button With {.Text = "Arhiiv", .AutoSize = True, .Tag = "compact"}
-    Private ReadOnly openButton As New Button With {.Text = "Ava programmis", .AutoSize = True, .Tag = "primary", .Enabled = False}
-    ' 1.13.61 (kasutaja: "kui klikin kirjale, näen kirja sisu ja pilti, tööriistu, probleemi ja nuppu ava programmis"):
-    ' lugemispaanis detaili pilt (eelvaade.png) ja kõrval otsus, põhjus, tööriistad, painutus ning suur nupp "Ava programmis".
-    Private ReadOnly previewBox As New PictureBox With {.Dock = DockStyle.Fill, .SizeMode = PictureBoxSizeMode.Zoom, .BorderStyle = BorderStyle.FixedSingle, .Margin = New Padding(0, 0, 12, 0)}
-    Private ReadOnly noPreviewLabel As New Label With {.Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleCenter, .Tag = "muted", .Text = "Pilti ei ole kaasas."}
-    Private ReadOnly verdictLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Margin = New Padding(0, 0, 0, 4)}
-    Private ReadOnly reasonLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Margin = New Padding(0, 0, 0, 8)}
-    Private ReadOnly toolsLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Margin = New Padding(0, 0, 0, 8), .Tag = "muted"}
-    Private ReadOnly newButton As New Button With {.Text = "Uus sõnum…", .AutoSize = True, .Tag = "primary"}
-    Private ReadOnly fileButton As New Button With {.Text = "Manused", .AutoSize = True, .Visible = False}
-    Private ReadOnly searchBox As New TextBox With {.Dock = DockStyle.Top, .PlaceholderText = "Otsi sõnumit või manust", .AccessibleName = "Otsi postkastist"}
-    Private ReadOnly detailRow As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .Margin = New Padding(0, 0, 0, 10)}
-    Private ReadOnly drawingPreview As New DrawingAttachmentPreview With {.Visible = False}
-    Private ReadOnly receivedFiles As New ListBox With {.Dock = DockStyle.Fill, .IntegralHeight = False, .HorizontalScrollbar = True,
-        .AccessibleName = "Sõnumi manused"}
-    Private ReadOnly openAttachment As New Button With {.Text = "Ava originaal…", .Tag = "compact", .AutoSize = True}
-    Private ReadOnly fileList As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3,
-        .Padding = New Padding(8, 0, 0, 0), .Visible = False}
-    Private ReadOnly navigation As New ListBox With {.Dock = DockStyle.Fill, .DrawMode = DrawMode.OwnerDrawFixed, .BorderStyle = BorderStyle.None,
-        .IntegralHeight = False, .AccessibleName = "Vestluste kanalid"}
-    Private lastNavigation As NavigationItem
-    Private ReadOnly refreshTimer As New Timer With {.Interval = 12000}
-    Private visibleTopics As New List(Of NasShare.ShareTopic)
-    Private currentTopic As NasShare.ShareTopic
-    Private showingDrawings As Boolean
-    Private showingGroups As Boolean
-    Private ReadOnly getPreviewPath As Func(Of NasShare.ShareMessage, NasShare.ShareFile, Task(Of String))
-    Private ReadOnly drawingFiles As New List(Of (Message As NasShare.ShareMessage, File As NasShare.ShareFile))
-    Private rebuildingTopics As Boolean
-    Private ReadOnly previewFiles As New Dictionary(Of String, String)
-    Private ReadOnly replyButton As New Button With {.Text = "Vasta…", .AutoSize = True, .Tag = "primary", .Enabled = False}
-    Private ReadOnly doneButton As New Button With {.Text = "Märgi tehtuks…", .AutoSize = True, .Enabled = False}
-    Private ReadOnly refreshButton As New Button With {.Text = "Uuenda", .AutoSize = True}
-    Private ReadOnly statusLabel As New Label With {.AutoSize = True, .Margin = New Padding(12, 10, 0, 0), .Tag = "muted"}
-    Private ReadOnly list As New ListBox With {.Dock = DockStyle.Fill, .DrawMode = DrawMode.OwnerDrawFixed, .BorderStyle = BorderStyle.None, .IntegralHeight = False}
-    Private ReadOnly titleLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(900, 0), .Margin = New Padding(0, 0, 0, 4)}
-    Private ReadOnly metaLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(900, 0), .Tag = "muted", .Margin = New Padding(0, 0, 0, 8)}
-    Private ReadOnly bendLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Padding = New Padding(10, 8, 10, 8), .Margin = New Padding(0, 0, 0, 6)}
-    Private ReadOnly readingPane As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6}
-    Private ReadOnly suggestionsOnly As Boolean
-    Private ReadOnly fullMessages As New Dictionary(Of String, NasShare.ShareMessage)
-    Private ReadOnly paneBack As Color = If(AppTheme.Dark, Color.FromArgb(31, 39, 50), Color.White)
-    Private ReadOnly paneText As Color = If(AppTheme.Dark, Color.FromArgb(228, 236, 244), Color.FromArgb(19, 38, 57))
-    Private ReadOnly listSelected As Color = If(AppTheme.Dark, Color.FromArgb(0, 84, 104), Color.FromArgb(214, 234, 248))
-    Private ReadOnly unreadBar As Color = Color.FromArgb(0, 120, 212)
-    Private ReadOnly lineColor As Color = If(AppTheme.Dark, Color.FromArgb(64, 78, 96), Color.FromArgb(225, 231, 238))
-    Private ReadOnly bendBack As Color = If(AppTheme.Dark, Color.FromArgb(43, 53, 67), Color.FromArgb(240, 246, 252))
-    Private allMessages As New List(Of NasShare.ShareMessage)
-    Private listed As New List(Of NasShare.ShareMessage)
-    Private folderShown As Folder = Folder.Inbox
-    Private loading As Boolean
-    Private showToken As Integer
-
-    ''' <summary>Pärast sulgemist: sõnum, mille kasutaja valis "Ava Painutuses" (MainForm avab selle); muidu Nothing.</summary>
-    Public Property OpenRequest As NasShare.ShareMessage
-
-    Public Sub New(suggestions As Boolean, Optional fetchOnLoad As Boolean = True,
-                   Optional previewPath As Func(Of NasShare.ShareMessage, NasShare.ShareFile, Task(Of String)) = Nothing)
-        getPreviewPath = If(previewPath, AddressOf NasShare.ShareDownloadFileAsync)
-        suggestionsOnly = suggestions
-        AppTheme.Initialize(Me)
-        Text = If(suggestions, "Parandusettepanekud", "Vestlused")
-        Size = New Size(1330, 810) : MinimumSize = New Size(980, 560)
-        StartPosition = FormStartPosition.CenterParent
-
-        BuildConversationLayout()
-
-        If fetchOnLoad Then
-            AddHandler Load, Async Sub() Await LoadMessagesAsync()
-            AddHandler Shown, Sub() refreshTimer.Start()
-            AddHandler refreshTimer.Tick, Async Sub() Await LoadMessagesAsync(silent:=True)
-        End If
-        AddHandler Disposed, Sub() refreshTimer.Dispose()
-        AddHandler receivedFiles.SelectedIndexChanged, Async Sub() Await ShowReceivedPreviewAsync()
-        AddHandler receivedFiles.DoubleClick, Async Sub() Await OpenReceivedOriginalAsync()
-        AddHandler openAttachment.Click, Async Sub() Await OpenReceivedOriginalAsync()
-        AddHandler newButton.Click, Async Sub() Await ComposeAsync(Array.Empty(Of String)())
-        AddHandler fileButton.Click, Sub() ShowAttachments(fileButton)
-        AddHandler searchBox.TextChanged, Sub() ShowFolder(folderShown, CurrentMessage()?.Id)
-        If Not suggestions Then
-            FileDrop.Enable(Me, DrawingAttachmentForm.Extensions,
-                Async Sub(paths)
-                    Await ComposeAsync(paths)
-                End Sub)
-        End If
-        AddHandler refreshButton.Click, Async Sub() Await LoadMessagesAsync()
-        AddHandler inboxButton.Click, Sub() ShowFolder(Folder.Inbox)
-        AddHandler sentButton.Click, Sub() ShowFolder(Folder.Sent)
-        AddHandler archiveFolderButton.Click, Sub() ShowFolder(Folder.Archive)
-        AddHandler list.DrawItem, AddressOf DrawMessage
-        AddHandler list.SelectedIndexChanged, Async Sub() Await ShowSelectedAsync()
-        AddHandler list.DoubleClick, Sub() OpenSelected()
-        AddHandler list.Resize, Sub() list.Invalidate()
-        AddHandler openButton.Click, Sub() OpenSelected()
-        AddHandler replyButton.Click, Async Sub() Await ReplySelectedAsync()
-        AddHandler doneButton.Click, Async Sub() Await MarkDoneAsync()
-        AppTheme.Apply(Me, showStatus:=False)
-        ApplyConversationColors()
-    End Sub
-
-    Friend Shared Async Function CheckDiscussionAsync(owner As Form, input As String, outputFolder As String) As Task
-        Dim markedPath = Path.Combine(outputFolder, "joonise-margistus.png")
-        Using dialog As New ShareInboxForm(suggestions:=False, fetchOnLoad:=False,
-                                          previewPath:=Function(message, file) Task.FromResult(If(file.IsPreview, markedPath, input)))
-            Dim channel As New NasShare.ShareTopic With {.Id = "production", .Name = "Tootmine"}
-            Dim drawings As New NasShare.ShareTopic With {.Id = "drawings", .Name = "Joonised ja mõõdud", .Parent = channel.Id}
-            Dim general As New NasShare.ShareTopic With {.Id = "general", .Name = "Üldine"}
-            dialog.visibleTopics = New List(Of NasShare.ShareTopic) From {channel, drawings, general}
-            dialog.currentTopic = general
-            Dim question As New NasShare.ShareMessage With {.Id = "question", .Thread = "question", .Title = "Ava kaugus servast",
-                .FromName = "Näidisoperaator", .ToName = drawings.Name, .Topic = drawings.Id, .Sent = DateTime.Now,
-                .Question = "Palun vaata märgitud ava. Kas jääb vähemalt 12 mm servast?", .IsDrawing = True, .IsRead = True,
-                .Job = New JsonObject From {{"marked_file", "Kinnitusplaat.dxf"}, {"marked_page", 1}}}
-            question.Files.Add(New NasShare.ShareFile With {.Index = 0, .FileName = "Võrdlusjoonis.dxf"})
-            question.Files.Add(New NasShare.ShareFile With {.Index = 1, .FileName = "Kinnitusplaat.dxf"})
-            question.Files.Add(New NasShare.ShareFile With {.Index = 2, .FileName = NasShare.SharePreviewName})
-            If question.PreviewFor(question.Files(0)) IsNot Nothing OrElse question.PreviewFor(question.Files(1)) IsNot question.Files(2) Then
-                Throw New InvalidOperationException("Märgitud eelvaade tuleb siduda õige joonisega.")
-            End If
-            dialog.allMessages.Add(question)
-            dialog.fullMessages(question.Id) = question
-            Dim reply As New NasShare.ShareMessage With {.Id = "reply", .Thread = question.Id, .Title = question.Title,
-                .FromName = "Näidisprojektijuht", .ToName = drawings.Name, .Topic = drawings.Id, .Sent = question.Sent.AddMinutes(2),
-                .Question = "Vaatan joonise üle.", .IsDrawing = True, .IsRead = True, .Mine = True}
-            dialog.allMessages.Add(reply)
-            dialog.fullMessages(reply.Id) = reply
-            Dim older As New NasShare.ShareMessage With {.Id = "older", .Thread = "older", .Title = "Detaili serva mõõt",
-                .FromName = "Näidistootmine", .ToName = drawings.Name, .Topic = drawings.Id, .Sent = question.Sent.AddHours(-2),
-                .Question = "Täpsustame detaili serva mõõtu.", .IsDrawing = True, .IsRead = False, .State = "active"}
-            dialog.allMessages.Add(older)
-            dialog.fullMessages(older.Id) = older
-            dialog.RebuildTopics()
-            dialog.Show(owner)
-            dialog.ShowFolder(Folder.Inbox)
-            If Not dialog.emptyAction.Visible OrElse dialog.readingPane.Visible OrElse Not dialog.emptyTitle.Text.Contains("Üldine") Then
-                Throw New InvalidOperationException("Tühi kanal peab näitama alustamisnuppu.")
-            End If
-            If dialog.searchBox.Width < 140 Then Throw New InvalidOperationException("Vestluste otsing peab olema nähtav kohe avamisel.")
-            Application.DoEvents()
-            SaveDiscussionPreview(dialog, outputFolder, "vestlused-tuhi.png")
-            dialog.currentTopic = drawings
-            dialog.RebuildTopics()
-            dialog.ShowFolder(Folder.Inbox)
-            Await dialog.ShowReceivedPreviewAsync()
-            If Not dialog.drawingPreview.HasImage OrElse dialog.noPreviewLabel.Visible OrElse dialog.receivedFiles.SelectedIndex <> 1 Then
-                Throw New InvalidOperationException("Vestluse avamisel ei kuvatud varasemat märgitud joonist.")
-            End If
-            If dialog.detailRow.Visible Then Throw New InvalidOperationException("Joonis peab avanema eraldi manuste vaates.")
-            SaveDiscussionPreview(dialog, outputFolder, "vestlused.png")
-            Await dialog.OpenThreadAttachmentAsync(question, question.Files(0))
-            If Not dialog.detailRow.Visible OrElse dialog.receivedFiles.SelectedIndex <> 0 OrElse dialog.messageCards.Controls.Count <> 2 Then
-                Throw New InvalidOperationException("Varasema sõnumi manus peab avanema vestluse juures.")
-            End If
-            Await dialog.ShowReceivedPreviewAsync()
-            If Not dialog.drawingPreview.HasImage Then Throw New InvalidOperationException("Teise manuse valimisel ei kuvatud originaaljoonist.")
-            dialog.receivedFiles.SelectedIndex = 1
-            Await dialog.ShowReceivedPreviewAsync()
-            SaveDiscussionPreview(dialog, outputFolder, "vestlused-manused.png")
-            Dim sampleBend As New NasShare.ShareMessage With {.Id = "bend", .Thread = "bend", .Title = "Tööriistade sobivus",
-                .FromName = "Näidisoperaator", .ToName = "Näidistootmine", .Sent = question.Sent, .IsRead = True,
-                .Question = "Palun kontrolli valitud tööriistu.", .State = "solved",
-                .Job = New JsonObject From {{"machine", "Xpert 150"}, {"material", "S355MC"}, {"thickness", 3.0},
-                    {"verdict", "Kontroll läbitud"}, {"tools", "P05R-155 · V16-30"}}}
-            sampleBend.Files.Add(New NasShare.ShareFile With {.Index = 0, .FileName = NasShare.SharePreviewName})
-            dialog.allMessages.Add(sampleBend)
-            dialog.fullMessages(sampleBend.Id) = sampleBend
-            dialog.currentTopic = Nothing
-            dialog.RebuildTopics()
-            dialog.ShowFolder(Folder.Inbox)
-            Await dialog.ShowSelectedAsync()
-            dialog.bendTab.PerformClick()
-            If Not dialog.detailRow.Visible OrElse dialog.messageScroll.Visible OrElse Not dialog.openButton.Visible Then
-                Throw New InvalidOperationException("Painutuse andmed peavad avanema eraldi vaates.")
-            End If
-            SaveDiscussionPreview(dialog, outputFolder, "vestlused-painutuse-andmed.png")
-
-        End Using
-    End Function
-
-    Private Shared Sub SaveDiscussionPreview(dialog As Form, outputFolder As String, name As String)
-        Using preview As New Bitmap(dialog.Width, dialog.Height)
-            dialog.DrawToBitmap(preview, New Rectangle(Point.Empty, dialog.Size))
-            preview.Save(Path.Combine(outputFolder, name), Imaging.ImageFormat.Png)
-        End Using
-    End Sub
-
-    Private Function CurrentMessage() As NasShare.ShareMessage
-        Dim index = list.SelectedIndex
-        If index < 0 OrElse index >= listed.Count Then Return Nothing
-        Return listed(index)
-    End Function
-
-    Private Async Function LoadMessagesAsync(Optional silent As Boolean = False) As Task
-        If loading Then Return
-        loading = True
-        If Not silent Then statusLabel.Text = "Laadin…"
-        Dim keepId = CurrentMessage()?.Id
-        Try
-            Dim messages As List(Of NasShare.ShareMessage)
-            Dim topicsChanged As Boolean
-            If suggestionsOnly Then
-                messages = Await NasShare.ShareSuggestionsAsync()
-            Else
-                Dim topics = Await NasShare.ShareTopicsAsync()
-                Dim inbox = Await NasShare.ShareListAsync()
-                If IsDisposed Then Return
-                messages = inbox.Messages
-                topicsChanged = Not topics.Select(Function(topic) (topic.Id, topic.Name, topic.Parent, topic.Closed)).
-                    SequenceEqual(visibleTopics.Select(Function(topic) (topic.Id, topic.Name, topic.Parent, topic.Closed)))
-                If topicsChanged Then visibleTopics = topics
-            End If
-            If IsDisposed Then Return
-            statusLabel.Text = ""
-            Dim staleIds = fullMessages.Keys.Except(messages.Select(Function(message) message.Id)).ToList()
-            For Each stale In staleIds
-                fullMessages.Remove(stale)
-            Next
-            If silent AndAlso Not topicsChanged AndAlso messages.Select(Function(message) (message.Id, message.State, message.IsRead, message.Archived)).
-                SequenceEqual(allMessages.Select(Function(message) (message.Id, message.State, message.IsRead, message.Archived))) Then Return
-            allMessages = messages
-            If Not suggestionsOnly Then RebuildTopics()
-            ShowFolder(folderShown, keepId)
-        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-            If Not IsDisposed Then
-                statusLabel.Text = "NAS ei vastanud: " & ex.Message
-                If allMessages.Count = 0 Then emptyTitle.Text = "Vestlusi ei saanud laadida"
-            End If
-        Finally
-            loading = False
-        End Try
-    End Function
-
-    Private Sub RebuildTopics()
-        Dim chosen = currentTopic?.Id
-        Dim selected As NavigationItem = Nothing
-        rebuildingTopics = True
-        navigation.BeginUpdate()
-        navigation.Items.Clear()
-        Dim direct = AddNavigation("Otsesõnumid", Nothing, 0)
-        Dim groups = AddNavigation("Rühmavestlused", "groups", 0)
-        Dim drawings = AddNavigation("Jooniste küsimused", "drawings", 0)
-        AddNavigation("Kanalid", "heading", 0)
-        For Each topic In visibleTopics.Where(Function(item) item.Parent = "").OrderBy(Function(item) item.Name)
-            Dim node = AddNavigation(topic.ToString(), topic, 1)
-            If topic.Id = chosen Then selected = node
-            For Each child In visibleTopics.Where(Function(item) item.Parent = topic.Id).OrderBy(Function(item) item.Name)
-                Dim childNode = AddNavigation(child.ToString(), child, 2)
-                If child.Id = chosen Then selected = childNode
-            Next
-        Next
-        navigation.SelectedItem = If(selected, If(showingDrawings, drawings, If(showingGroups, groups, direct)))
-        lastNavigation = TryCast(navigation.SelectedItem, NavigationItem)
-        navigation.EndUpdate()
-        rebuildingTopics = False
-        currentTopic = TryCast(selected?.Tag, NasShare.ShareTopic)
-    End Sub
-
-    Private Function AddNavigation(text As String, tag As Object, level As Integer) As NavigationItem
-        Dim item As New NavigationItem With {.Text = text, .Tag = tag, .Level = level}
-        navigation.Items.Add(item)
-        Return item
-    End Function
-
-    ' Valib rea sildi järgi (nt "groups" pärast rühmasõnumi saatmist).
-    Private Sub SelectNavigation(tag As String)
-        For Each item As NavigationItem In navigation.Items
-            If tag.Equals(TryCast(item.Tag, String)) Then
-                navigation.SelectedItem = item
-                Return
-            End If
-        Next
-    End Sub
-
-    ' Lugemata sõnumite arv kanali või jaotise kohta.
-    Private Function UnreadIn(node As NavigationItem) As Integer
-        Dim topic = TryCast(node.Tag, NasShare.ShareTopic), tab = TryCast(node.Tag, String)
-        If tab = "heading" Then Return 0
-        Return allMessages.Where(Function(m) Not m.Mine AndAlso Not m.IsRead AndAlso Not m.Archived AndAlso m.Topic = If(topic?.Id, "") AndAlso
-            (topic IsNot Nothing OrElse If(tab = "drawings", m.IsDrawing, m.IsGroup = (tab = "groups")))).Count()
-    End Function
-
-    ' 1.13.86: jaotised kõrgemate ridadena, valitu ümara taustaga, lugemata arv sinise sildina; Kanalid on hall vahepealkiri.
-    Private Sub DrawTopic(sender As Object, e As DrawItemEventArgs)
-        If e.Index < 0 OrElse e.Index >= navigation.Items.Count Then Return
-        Dim node = DirectCast(navigation.Items(e.Index), NavigationItem)
-        Dim g = e.Graphics
-        Dim row = e.Bounds
-        Using back As New SolidBrush(railBack)
-            g.FillRectangle(back, row)
-        End Using
-        Dim heading = "heading".Equals(TryCast(node.Tag, String))
-        Dim selected = (e.State And DrawItemState.Selected) = DrawItemState.Selected AndAlso Not heading
-        Dim unread = UnreadIn(node)
-        g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
-        If selected Then
-            Using back As New SolidBrush(railSelection), shape = RoundedBox(New Rectangle(2, row.Top + 1, Math.Max(4, row.Width - 5), row.Height - 3), 6)
-                g.FillPath(back, shape)
-            End Using
-        End If
-        Dim right = row.Right - 10
-        Using bold As New Font(navigation.Font, FontStyle.Bold)
-            If unread > 0 Then
-                Dim size = TextRenderer.MeasureText(g, unread.ToString(), bold)
-                Dim box As New Rectangle(right - size.Width - 6, row.Top + (row.Height - size.Height - 2) \ 2, size.Width + 6, size.Height + 2)
-                Using fill As New SolidBrush(unreadBar), shape = RoundedBox(box, box.Height \ 2)
-                    g.FillPath(fill, shape)
-                End Using
-                TextRenderer.DrawText(g, unread.ToString(), bold, box, Color.White, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-                right = box.Left - 6
-            End If
-            Dim left = 12 + node.Level * LogicalToDeviceUnits(12)
-            Dim caption = If(TypeOf node.Tag Is NasShare.ShareTopic, "#  " & node.Text, node.Text)
-            TextRenderer.DrawText(g, caption, If(selected OrElse unread > 0, bold, navigation.Font), New Rectangle(left, row.Top, Math.Max(10, right - left), row.Height),
-                                  If(heading, railMuted, railText), TextFormatFlags.VerticalCenter Or TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
-        End Using
-        g.SmoothingMode = Drawing2D.SmoothingMode.Default
-    End Sub
-
-    Private Sub SelectTopic(node As NavigationItem)
-        If rebuildingTopics OrElse node Is Nothing Then Return
-        Dim tab = TryCast(node.Tag, String)
-        If tab = "heading" Then
-            ' Vahepealkirja ei valita: valik läheb tagasi.
-            rebuildingTopics = True
-            navigation.SelectedItem = lastNavigation
-            rebuildingTopics = False
-            Return
-        End If
-        lastNavigation = node
-        currentTopic = TryCast(node.Tag, NasShare.ShareTopic)
-        showingDrawings = tab = "drawings"
-        showingGroups = tab = "groups"
-        ShowFolder(Folder.Inbox)
-    End Sub
-
-    Private Sub ShowFolder(target As Folder, Optional keepId As String = Nothing)
-        folderShown = target
-        If suggestionsOnly Then
-            listed = allMessages.OrderBy(Function(m) m.Done).ThenByDescending(Function(m) m.Sent).ToList()
-        ElseIf currentTopic IsNot Nothing Then
-            listed = allMessages.Where(Function(m) m.Topic = currentTopic.Id AndAlso m.Archived = (target = Folder.Archive)).
-                OrderByDescending(Function(m) m.Sent).ToList()
-        Else
-            listed = allMessages.Where(Function(m) m.Topic = "" AndAlso
-                If(showingDrawings, m.IsDrawing, showingGroups = m.IsGroup) AndAlso
-                If(target = Folder.Archive, m.Archived, Not m.Archived AndAlso (showingGroups OrElse m.Mine = (target = Folder.Sent)))).
-                OrderByDescending(Function(m) m.Sent).ToList()
-        End If
-        newButton.Text = If(currentTopic IsNot Nothing, "+  Uus arutelu", If(showingDrawings, "+  Küsi joonise kohta", "+  Uus sõnum"))
-        newButton.Enabled = currentTopic Is Nothing OrElse Not currentTopic.Closed
-        sentButton.Visible = Not suggestionsOnly AndAlso currentTopic Is Nothing AndAlso Not showingGroups
-        inboxButton.Text = If(currentTopic Is Nothing AndAlso Not showingGroups, "Saabunud", "Arutelud")
-        Dim section = allMessages.Where(Function(m) m.Topic = If(currentTopic?.Id, "") AndAlso
-            (currentTopic IsNot Nothing OrElse If(showingDrawings, m.IsDrawing, showingGroups = m.IsGroup)))
-        Dim unread = section.Where(Function(m) Not m.Mine AndAlso Not m.IsRead AndAlso Not m.Archived).Count()
-        inboxButton.Text &= If(unread > 0, " (" & unread.ToString() & ")", "")
-        sentButton.Text = "Saadetud"
-        Dim archived = section.Where(Function(m) m.Archived).Count()
-        archiveFolderButton.Text = "Arhiiv" & If(archived > 0, $" ({archived})", "")
-        AppTheme.Highlight(inboxButton, target = Folder.Inbox)
-        AppTheme.Highlight(sentButton, target = Folder.Sent)
-        AppTheme.Highlight(archiveFolderButton, target = Folder.Archive)
-        Dim query = searchBox.Text.Trim()
-        If query <> "" Then
-            listed = listed.Where(Function(m) m.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) OrElse
-                m.Sender.Contains(query, StringComparison.CurrentCultureIgnoreCase) OrElse
-                m.Receiver.Contains(query, StringComparison.CurrentCultureIgnoreCase) OrElse
-                m.Question.Contains(query, StringComparison.CurrentCultureIgnoreCase) OrElse
-                m.Files.Any(Function(f) f.FileName.Contains(query, StringComparison.CurrentCultureIgnoreCase))).ToList()
-        End If
-        If Not suggestionsOnly Then
-            Select Case discussionFilter.SelectedIndex
-                Case 1 : listed = listed.Where(Function(message) Not message.Mine AndAlso Not message.IsRead).ToList()
-                Case 2 : listed = listed.Where(Function(message) message.State <> "solved").ToList()
-            End Select
-        End If
-        If currentTopic IsNot Nothing OrElse showingGroups Then
-            listed = listed.GroupBy(Function(message) If(message.Thread = "", message.Id, message.Thread)).
-                Select(Function(group) group.First()).ToList()
-        End If
-        list.BeginUpdate()
-        list.Items.Clear()
-        For Each message In listed
-            list.Items.Add(If(message.Title = "", message.Sender, message.Title))
-        Next
-        list.EndUpdate()
-        Dim keep = If(keepId Is Nothing, -1, listed.FindIndex(Function(m) m.Id = keepId))
-        If keep >= 0 Then
-            list.SelectedIndex = keep
-        ElseIf listed.Count > 0 Then
-            If discussionFilter.SelectedIndex = 1 AndAlso Not suggestionsOnly Then
-                ShowNothing()
-                emptyTitle.Text = "Vali lugemata vestlus"
-                emptyHint.Visible = False
-                emptyAction.Visible = False
-            Else
-                list.SelectedIndex = 0
-            End If
-        Else
-            ShowNothing()
-        End If
-        sectionTitle.Text = CurrentSectionName()
-        If listed.Count = 0 Then
-            ShowEmptyState(query)
-        End If
-    End Sub
-
-    Private Sub ShowNothing()
-        showToken += 1
-        ClearReceivedFiles()
-        readingPane.Visible = False
-        emptyPane.Visible = True
-        For Each button In {openButton, replyButton, actionsButton, doneButton}
-            button.Enabled = False
-        Next
-    End Sub
-
-    Private Sub DrawMessage(sender As Object, e As DrawItemEventArgs)
-        If e.Index < 0 OrElse e.Index >= listed.Count Then Return
-        Dim message = listed(e.Index)
-        Dim g = e.Graphics
-        Dim selected = (e.State And DrawItemState.Selected) = DrawItemState.Selected
-        Dim unread = Not message.Mine AndAlso Not message.IsRead AndAlso Not suggestionsOnly
-        Using background As New SolidBrush(paneBack)
-            g.FillRectangle(background, e.Bounds)
-        End Using
-        g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
-        If selected OrElse unread Then
-            Dim rowBox = Rectangle.Inflate(e.Bounds, -6, -2)
-            Using shape = RoundedBox(rowBox, 8), brush As New SolidBrush(If(selected, listSelected, Blend(paneBack, unreadBar, 0.075)))
-                g.FillPath(brush, shape)
-            End Using
-        End If
-        Dim lineHeight = list.Font.Height
-        Dim person = If(message.Mine AndAlso message.Topic = "" AndAlso Not message.IsGroup, message.Receiver, message.Sender)
-        Dim circle = Math.Min(33, e.Bounds.Height - 16)
-        Dim circleBox As New Rectangle(e.Bounds.Left + 14, e.Bounds.Top + 9, circle, circle)
-        Using face As New SolidBrush(PersonColor(person))
-            g.FillEllipse(face, circleBox)
-        End Using
-        If unread Then
-            Using dot As New SolidBrush(unreadBar)
-                g.FillEllipse(dot, circleBox.Right - 8, circleBox.Top, 8, 8)
-            End Using
-        End If
-        g.SmoothingMode = Drawing2D.SmoothingMode.Default
-        Dim labelFlags = TextFormatFlags.NoPrefix Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine Or TextFormatFlags.VerticalCenter
-        TextRenderer.DrawText(g, Initials(person), messageNameFont, circleBox, Color.White, labelFlags Or TextFormatFlags.HorizontalCenter)
-        Dim left = circleBox.Right + 8, right = e.Bounds.Right - 14
-        Dim time = If(message.Sent.Date = Date.Today, message.Sent.ToString("HH:mm"), message.Sent.ToString("dd.MM"))
-        Dim timeWidth = TextRenderer.MeasureText(g, time, list.Font).Width
-        Dim title = If(message.Title = "", "(pealkirjata)", message.Title)
-        TextRenderer.DrawText(g, title, messageNameFont, New Rectangle(left, e.Bounds.Top + 7, Math.Max(0, right - left - timeWidth - 5), lineHeight),
-                              paneText, labelFlags)
-        TextRenderer.DrawText(g, time, list.Font, New Rectangle(right - timeWidth, e.Bounds.Top + 7, timeWidth, lineHeight),
-                              AppTheme.MutedText, labelFlags Or TextFormatFlags.Right)
-        Dim excerpt = message.Question.Replace(vbCr, " ").Replace(vbLf, " ").Trim()
-        TextRenderer.DrawText(g, person & If(excerpt = "", "", " · " & excerpt), list.Font,
-            New Rectangle(left, e.Bounds.Top + 8 + lineHeight, Math.Max(0, right - left), lineHeight), AppTheme.MutedText, labelFlags)
-        Dim fileCount = message.Files.Where(Function(file) Not file.IsPreview).Count()
-        Dim hint = If(message.Suggestion, If(message.Done, "Tehtud", "Parandusettepanek"), If(fileCount = 0, "",
-            If(fileCount = 1, "1 manus", $"{fileCount} manust")))
-        If hint <> "" OrElse message.State <> "waiting" Then
-            Dim chip = StateName(message.State)
-            Dim chipWidth = TextRenderer.MeasureText(g, chip, list.Font).Width + 8
-            Dim badge As New Rectangle(right - chipWidth, e.Bounds.Top + 10 + 2 * lineHeight, chipWidth, lineHeight + 1)
-            If Not message.Suggestion Then
-                Using chipBrush As New SolidBrush(Blend(paneBack, StateColor(message.State), If(AppTheme.Dark, 0.29, 0.18))), shape = RoundedBox(badge, 6)
-                    g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
-                    g.FillPath(chipBrush, shape)
-                    g.SmoothingMode = Drawing2D.SmoothingMode.Default
-                End Using
-                TextRenderer.DrawText(g, chip, list.Font, badge, paneText, labelFlags Or TextFormatFlags.HorizontalCenter)
-            End If
-            TextRenderer.DrawText(g, hint, list.Font, New Rectangle(left, badge.Y, Math.Max(0, badge.Left - left - 3), lineHeight),
-                AppTheme.MutedText, labelFlags)
-        End If
-        If (e.State And DrawItemState.Focus) = DrawItemState.Focus Then
-            ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(e.Bounds, -8, -4))
-        End If
-    End Sub
-
-    Private Shared Function Blend(baseColor As Color, tint As Color, amount As Double) As Color
-        Return Color.FromArgb(CInt(baseColor.R + (tint.R - CInt(baseColor.R)) * amount), CInt(baseColor.G + (tint.G - CInt(baseColor.G)) * amount),
-                              CInt(baseColor.B + (tint.B - CInt(baseColor.B)) * amount))
-    End Function
-
-    ''' <summary>Inimese värv nime järgi (sama nimi = sama värv igas reas).</summary>
-    Private Shared Function PersonColor(name As String) As Color
-        Dim palette = {Color.FromArgb(0, 120, 150), Color.FromArgb(200, 110, 30), Color.FromArgb(47, 128, 194), Color.FromArgb(142, 92, 196),
-                       Color.FromArgb(47, 150, 100), Color.FromArgb(184, 69, 107), Color.FromArgb(90, 110, 130)}
-        Dim hash = 0
-        For Each letter In If(name, "").ToLowerInvariant()
-            hash = (hash * 31 + (AscW(letter) And &HFFFF)) Mod palette.Length
-        Next
-        Return palette(hash)
-    End Function
-
-    Private Shared Function Initials(name As String) As String
-        Dim parts = If(name, "").Split(New Char() {" "c, "."c, "@"c, "_"c, "-"c, ","c}, StringSplitOptions.RemoveEmptyEntries)
-        If parts.Length = 0 Then Return "?"
-        Dim text = If(parts.Length = 1, parts(0).Substring(0, Math.Min(2, parts(0).Length)), parts(0).Substring(0, 1) & parts(1).Substring(0, 1))
-        Return text.ToUpperInvariant()
-    End Function
-
-    Private Shared Function RoundedBox(box As Rectangle, radius As Integer) As Drawing2D.GraphicsPath
-        Dim path As New Drawing2D.GraphicsPath()
-        Dim d = Math.Max(2, Math.Min(radius * 2, Math.Min(box.Width, box.Height)))
-        path.AddArc(box.Left, box.Top, d, d, 180, 90)
-        path.AddArc(box.Right - d, box.Top, d, d, 270, 90)
-        path.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90)
-        path.AddArc(box.Left, box.Bottom - d, d, d, 90, 90)
-        path.CloseFigure()
-        Return path
-    End Function
-
-    Private Async Function ShowSelectedAsync() As Task
-        Dim message = CurrentMessage()
-        If message Is Nothing Then
-            ShowNothing()
-            Return
-        End If
-        showToken += 1
-        Dim token = showToken
-        Dim threadId = If(message.Thread = "", message.Id, message.Thread)
-        Dim requestedView = If(threadId = lastThreadId, activeView, ReadingView.Conversation)
-        lastThreadId = threadId
-        ClearReceivedFiles()
-        hasBendDetails = Not message.IsDrawing
-        openButton.Enabled = Not message.IsDrawing
-        fileButton.Text = "Ava kaasas olev fail…"
-        replyButton.Enabled = currentTopic Is Nothing OrElse Not currentTopic.Closed
-        actionsButton.Enabled = True
-        doneButton.Enabled = Not message.Done
-        ShowState(message.State)
-        emptyPane.Visible = False
-        readingPane.Visible = True
-        titleLabel.Text = If(message.Title = "", "(pealkirjata)", message.Title)
-        metaLabel.Text = If(currentTopic IsNot Nothing, ChannelPath(), If(message.IsGroup, message.Receiver,
-            message.Sender & "  →  " & message.Receiver)) &
-            If(message.Suggestion, "     ★ parandusettepanek" & If(message.Done, " · tehtud" & If(message.DoneNote = "", "", ": " & message.DoneNote), ""), "")
-        bendLabel.Visible = False
-        verdictLabel.Text = "" : reasonLabel.Text = "" : toolsLabel.Text = ""
-        ShowPreviewImage(Nothing)
-        noPreviewLabel.Text = "Laadin…"
-        SetReaderView(requestedView)
-        RenderThread(message)
-        ' Painutuse seadistus (share_get; saajal märgib ühtlasi loetuks).
-        Dim full As NasShare.ShareMessage = Nothing
-        If Not fullMessages.TryGetValue(message.Id, full) Then
-            Try
-                Dim threadView = message.IsGroup OrElse message.Topic <> ""
-                full = Await NasShare.ShareGetAsync(message.Id, markThread:=threadView)
-                fullMessages(message.Id) = full
-                If threadView Then
-                    For Each entry In allMessages.Where(Function(item) item.Thread = message.Thread AndAlso
-                        (item.IsGroup OrElse item.Topic <> "") AndAlso Not item.Mine)
-                        entry.IsRead = True
-                    Next
-                    list.Invalidate()
-                    ShowFolderCounts()
-                End If
-                If Not message.Mine AndAlso Not message.IsRead AndAlso Not suggestionsOnly Then
-                    message.IsRead = True
-                    list.Invalidate()
-                    ShowFolderCounts()
-                End If
-            Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-                statusLabel.Text = "NAS ei vastanud: " & ex.Message
-            End Try
-        End If
-        If IsDisposed OrElse token <> showToken Then Return
-        If full Is Nothing Then
-            noPreviewLabel.Text = "Pilti ei saanud laadida."
-            Return
-        End If
-        If full.IsDrawing Then
-            ShowReceivedFiles(full)
-            SetReaderView(requestedView)
-            Return
-        End If
-        Dim summary = JobSummary(full)
-        bendLabel.Text = If(summary = "", "", "📐  " & summary)
-        bendLabel.Visible = summary <> ""
-        Dim verdict = JobValue(full, "verdict"), reason = JobValue(full, "reason"), tools = JobValue(full, "tools")
-        If verdict = "" Then verdict = JobValue(full, "summary")
-        verdictLabel.Text = verdict
-        verdictLabel.ForeColor = If(verdict.Contains("EI SAA", StringComparison.OrdinalIgnoreCase) OrElse verdict.StartsWith("✖", StringComparison.Ordinal), AppTheme.ErrorText,
-            If(verdict.Contains("Küsi", StringComparison.OrdinalIgnoreCase) OrElse verdict.StartsWith("⚠", StringComparison.Ordinal), AppTheme.WarningText, paneText))
-        reasonLabel.Text = If(reason = "", "", "Probleem / põhjus: " & reason)
-        toolsLabel.Text = If(tools = "", "", "Tööriistad: " & tools)
-        ' Detaili pilt (vanemates sõnumites pilti ei ole).
-        Dim picture = full.Files.FirstOrDefault(Function(f) f.IsPreview)
-        If picture Is Nothing Then
-            noPreviewLabel.Text = If(full.Files.Count > 0, "Ava joonis või pilt manuste menüüst.", "")
-            Return
-        End If
-        Try
-            Dim local As String = Nothing
-            If Not previewFiles.TryGetValue(full.Id, local) Then
-                local = Await getPreviewPath(full, picture)
-                previewFiles(full.Id) = local
-            End If
-            If token <> showToken Then Return
-            ShowPreviewImage(local)
-        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is IOException
-            noPreviewLabel.Text = "Pilti ei saanud laadida: " & ex.Message
-        End Try
-    End Function
-
-    Private Shared Function JobValue(message As NasShare.ShareMessage, key As String) As String
-        Dim value = message.Job?(key)
-        If value Is Nothing OrElse value.GetValueKind() <> System.Text.Json.JsonValueKind.String Then Return ""
-        Return value.GetValue(Of String)().Trim()
-    End Function
-
-    ''' <summary>Pilt failist ilma faili lukustamata (Nothing = tühjenda).</summary>
-    Private Sub ShowPreviewImage(local As String)
-        Dim old = previewBox.Image
-        previewBox.Image = Nothing
-        old?.Dispose()
-        If local Is Nothing OrElse Not File.Exists(local) Then
-            previewBox.Visible = False
-            noPreviewLabel.Visible = True
-            Return
-        End If
-        Try
-            Using stream As New MemoryStream(File.ReadAllBytes(local))
-                Using loaded = Image.FromStream(stream)
-                    previewBox.Image = New Bitmap(loaded)
-                End Using
-            End Using
-            previewBox.Visible = True
-            noPreviewLabel.Visible = False
-        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is IOException
-            previewBox.Visible = False
-            noPreviewLabel.Visible = True
-            noPreviewLabel.Text = "Pilti ei saanud avada."
-        End Try
-    End Sub
-
-    ''' <summary>Topeltklõps pildil: suurelt eraldi aknas.</summary>
-    Private Sub ShowPreviewLarge()
-        If previewBox.Image Is Nothing Then Return
-        Using window As New Form With {.Text = titleLabel.Text, .Size = New Size(1200, 800), .StartPosition = FormStartPosition.CenterParent, .ShowInTaskbar = False}
-            Dim large As New PictureBox With {.Dock = DockStyle.Fill, .SizeMode = PictureBoxSizeMode.Zoom, .Image = previewBox.Image, .BackColor = Color.White}
-            window.Controls.Add(large)
-            window.ShowDialog(Me)
-            large.Image = Nothing
-        End Using
-    End Sub
-
-    Private Shared Function StateColor(state As String) As Color
-        Select Case state
-            Case "solved" : Return Color.FromArgb(40, 160, 70)
-            Case "active" : Return Color.FromArgb(215, 50, 60)
-            Case Else : Return Color.FromArgb(240, 175, 20)
-        End Select
-    End Function
-
-    Private Shared Function StateName(state As String) As String
-        Select Case state
-            Case "solved" : Return "Lahendatud"
-            Case "active" : Return "Pooleli"
-            Case Else : Return "Ootel"
-        End Select
-    End Function
-
-    Private Async Function SetStateAsync(state As String) As Task
-        Dim message = CurrentMessage()
-        If message Is Nothing Then Return
-        Try
-            Await NasShare.ShareSetStateAsync(message.Id, state)
-            For Each item In allMessages.Where(Function(m) m Is message OrElse (m.Thread <> "" AndAlso m.Thread = message.Thread))
-                item.State = state
-                item.StateBy = NasAccount.UserName
-            Next
-            ShowState(state)
-            list.Invalidate()
-            statusLabel.Text = "Olek: " & StateName(state)
-        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-            statusLabel.Text = "Olekut ei saanud muuta: " & ex.Message
-        End Try
-    End Function
-
-    Private Sub ShowFolderCounts()
-        Dim unread = allMessages.Where(Function(m) m.Topic = If(currentTopic?.Id, "") AndAlso
-            (currentTopic IsNot Nothing OrElse If(showingDrawings, m.IsDrawing, showingGroups = m.IsGroup)) AndAlso
-            Not m.Mine AndAlso Not m.IsRead AndAlso Not m.Archived).Count()
-        inboxButton.Text = If(currentTopic Is Nothing AndAlso Not showingGroups, "Saabunud", "Arutelud") & If(unread > 0, " (" & unread.ToString() & ")", "")
-        navigation.Invalidate()
-    End Sub
-
-    ''' <summary>Lühike kirjeldus sõnumiga kaasas olevast painutusest (pink, materjal, paksus, äärte mõõdud ja nurgad, joonis).</summary>
-    Private Shared Function JobSummary(message As NasShare.ShareMessage) As String
-        Dim parts As New List(Of String)
-        Dim job = message.Job
-        If job IsNot Nothing Then
-            For Each key In {"machine", "material"}
-                Dim value = job(key)
-                If value IsNot Nothing AndAlso value.GetValueKind() = System.Text.Json.JsonValueKind.String AndAlso value.GetValue(Of String)() <> "" Then parts.Add(value.GetValue(Of String)())
-            Next
-            Dim thickness = job("thickness")
-            If thickness IsNot Nothing AndAlso thickness.GetValueKind() = System.Text.Json.JsonValueKind.Number Then parts.Add(thickness.GetValue(Of Double)().ToString("0.##") & " mm")
-            Dim rows = TryCast(job("rows"), JsonArray)
-            If rows IsNot Nothing AndAlso rows.Count > 0 Then
-                Dim flanges As New List(Of String)
-                For i = 0 To rows.Count - 1
-                    Dim length = rows(i)?("length")
-                    Dim angle = rows(i)?("angle")
-                    Dim item = If(length Is Nothing, "?", length.ToString())
-                    If i < rows.Count - 1 AndAlso angle IsNot Nothing Then item &= " · " & angle.ToString() & "°"
-                    flanges.Add(item)
-                Next
-                parts.Add("äärid " & String.Join(" / ", flanges))
-            End If
-        End If
-        Dim drawings = message.Files.Where(Function(f) Not f.IsPreview).ToList()
-        If drawings.Count > 0 Then parts.Add("joonis " & String.Join(", ", drawings.Select(Function(f) f.FileName)))
-        Return String.Join("  ·  ", parts)
-    End Function
-
-    ' Aken suletakse enne avamist: Painutuse küsimused (salvestamata detail) ei jää postkasti alla.
-    Private Sub OpenSelected()
-        Dim message = CurrentMessage()
-        If message Is Nothing Then Return
-        If message.IsDrawing Then
-            If drawingFiles.Count > 0 Then
-                SetReaderView(ReadingView.Attachments)
-                receivedFiles.Focus()
-            End If
-            Return
-        End If
-        OpenRequest = message
-        DialogResult = DialogResult.OK
-        Close()
-    End Sub
-
-    Private Async Function ComposeAsync(paths As String()) As Task
-        If currentTopic IsNot Nothing AndAlso currentTopic.Closed Then Return
-        Using dialog As New ShareSendForm("", Nothing, Nothing, Nothing, reuseFiles:=False, drawingQuestion:=True, topic:=currentTopic)
-            dialog.AddFiles(paths)
-            If dialog.ShowDialog(Me) = DialogResult.OK Then
-                If dialog.SentAsGroup AndAlso Not showingDrawings Then SelectNavigation("groups")
-                folderShown = If(currentTopic Is Nothing AndAlso Not showingGroups, Folder.Sent, Folder.Inbox)
-                Await LoadMessagesAsync()
-            End If
-        End Using
-    End Function
-
-    Private Sub ClearReceivedFiles()
-        drawingFiles.Clear()
-        receivedFiles.Items.Clear()
-        fileList.Visible = False
-        drawingPreview.Visible = False
-        previewToggle.Visible = False
-        detailRow.Visible = False
-        drawingPreview.Reset()
-    End Sub
-
-    Private Sub ShowReceivedFiles(message As NasShare.ShareMessage)
-        Dim earlier = allMessages.Where(Function(entry) entry.Id <> message.Id AndAlso entry.IsDrawing AndAlso
-            entry.Thread <> "" AndAlso entry.Thread = message.Thread).OrderByDescending(Function(entry) entry.Sent)
-        For Each entry In {message}.Concat(earlier)
-            Dim source As NasShare.ShareMessage = Nothing
-            If Not fullMessages.TryGetValue(entry.Id, source) Then source = entry
-            For Each file In source.Files
-                If Not file.IsPreview OrElse source.MarkedDrawing = "" Then drawingFiles.Add((source, file))
-            Next
-        Next
-        If drawingFiles.Count = 0 Then Return
-        fileList.Visible = True
-        drawingPreview.Visible = True
-        noPreviewLabel.Visible = False
-        previewToggle.Visible = True
-        Dim byName = drawingFiles.ToLookup(Function(item) item.File.FileName, StringComparer.OrdinalIgnoreCase)
-        For Each attachment In drawingFiles
-            Dim name = If(attachment.File.IsPreview, "Märgitud eelvaade", attachment.File.FileName)
-            Dim marked = Not attachment.File.IsPreview AndAlso attachment.Message.PreviewFor(attachment.File) IsNot Nothing
-            If byName(attachment.File.FileName).Count() > 1 Then
-                name &= " · " & attachment.Message.Sender & " " & attachment.Message.Sent.ToString("dd.MM HH:mm")
-            End If
-            receivedFiles.Items.Add(If(marked, "◉ ", "") & name)
-        Next
-        Dim latestFiles = drawingFiles(0).Message.Id
-        Dim markedIndex = drawingFiles.FindIndex(Function(item) item.Message.Id = latestFiles AndAlso Not item.File.IsPreview AndAlso
-            item.Message.PreviewFor(item.File) IsNot Nothing)
-        receivedFiles.SelectedIndex = Math.Max(0, markedIndex)
-    End Sub
-
-    Private Async Function ShowReceivedPreviewAsync() As Task
-        Dim index = receivedFiles.SelectedIndex
-        openAttachment.Enabled = index >= 0 AndAlso index < drawingFiles.Count
-        If Not openAttachment.Enabled Then Return
-        Dim message = drawingFiles(index).Message
-        Dim selected = drawingFiles(index).File
-        Dim marked = message.PreviewFor(selected)
-        Dim name = If(selected.IsPreview, "Märgitud eelvaade", selected.FileName)
-        Await drawingPreview.ShowFileAsync(name, Function() getPreviewPath(message, If(marked, selected)),
-                                           marked IsNot Nothing AndAlso Not selected.IsPreview, message.MarkedPage)
-    End Function
-
-    Private Async Function OpenReceivedOriginalAsync() As Task
-        Dim selected = receivedFiles.SelectedIndex
-        If selected < 0 OrElse selected >= drawingFiles.Count Then Return
-        Dim attachment = drawingFiles(selected)
-        Await PreviewAttachmentAsync(attachment.Message, attachment.File)
-    End Function
-
-    ' Menüü hävitatakse alles järgmise avamisel: valiku klõps tuleb pärast sulgemist (1.13.98).
-    Private attachmentMenu As ContextMenuStrip
-
-    Private Sub ShowAttachments(anchor As Control)
-        Dim message = CurrentMessage()
-        If message Is Nothing OrElse message.Files.Count = 0 Then Return
-        attachmentMenu?.Dispose()
-        Dim menu As New ContextMenuStrip
-        attachmentMenu = menu
-        For Each file In message.Files
-            Dim attachment = file
-            Dim supported = DrawingAttachmentForm.Extensions.Contains(Path.GetExtension(attachment.FileName), StringComparer.OrdinalIgnoreCase)
-            menu.Items.Add(If(attachment.IsPreview, "Eelvaade", attachment.FileName), Nothing,
-                           Async Sub() Await PreviewAttachmentAsync(message, attachment)).Enabled = supported
-        Next
-        menu.Show(anchor, New Point(0, anchor.Height))
-    End Sub
-
-    Private Async Function PreviewAttachmentAsync(message As NasShare.ShareMessage, attachment As NasShare.ShareFile) As Task
-        Try
-            Dim path = Await NasShare.ShareDownloadFileAsync(message, attachment)
-            If IsDisposed Then Return
-            Using viewer As New DrawingAttachmentForm(path, allowMarking:=False)
-                viewer.ShowDialog(Me)
-            End Using
-        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is IOException
-            statusLabel.Text = "Manust ei saanud laadida: " & ex.Message
-        End Try
-    End Function
-
-    ''' <summary>Kiire vastus ilma Painutust avamata: sama seadistus ja joonis (NAS võtab joonise eelmisest sõnumist).</summary>
-    Private Async Function ReplySelectedAsync() As Task
-        Dim message = CurrentMessage()
-        If message Is Nothing Then Return
-        Try
-            Dim full = Await NasShare.ShareGetAsync(message.Id)
-            Dim drawings = full.Files.Where(Function(f) Not f.IsPreview).Select(Function(f) f.FileName).ToList()
-            Using dialog As New ShareSendForm(full.Title, If(full.Job, New JsonObject()), drawings, full, reuseFiles:=full.Files.Count > 0, topic:=currentTopic)
-                If dialog.ShowDialog(Me) = DialogResult.OK Then
-                    If dialog.SentAsGroup AndAlso Not showingDrawings AndAlso Not suggestionsOnly Then SelectNavigation("groups")
-                    Await LoadMessagesAsync()
-                End If
-            End Using
-        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-            statusLabel.Text = "NAS ei vastanud: " & ex.Message
-        End Try
-    End Function
-
-    ''' <summary>Arhiveeri (kaob saabunute/saadetute alt, jääb NAS-i) või Arhiivis taasta.</summary>
-    Private Async Function ArchiveSelectedAsync() As Task
-        Dim message = CurrentMessage()
-        If message Is Nothing Then Return
-        Dim index = list.SelectedIndex
-        Try
-            Await NasShare.ShareArchiveAsync(message.Id, Not message.Archived)
-            message.Archived = Not message.Archived
-            ShowFolder(folderShown)
-            If listed.Count > 0 Then list.SelectedIndex = Math.Min(index, listed.Count - 1)
-            statusLabel.Text = If(message.Archived, "Arhiveeritud: " & message.Title & " (vaata Arhiiv)", "Taastatud: " & message.Title)
-        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-            statusLabel.Text = "Ei saanud arhiveerida: " & ex.Message
-        End Try
-    End Function
-
-    Private Async Function DeleteSelectedAsync() As Task
-        Dim message = CurrentMessage()
-        If message Is Nothing Then Return
-        If UiMessage.Show(Me, "Kustutan sõnumi '" & message.Title & "' oma postkastist?" & Environment.NewLine &
-                          "Teise inimese postkastis jääb see alles. Kui tahad sõnumit hiljem näha, vali Arhiveeri.", "Kustuta",
-                          MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
-        Try
-            Await NasShare.ShareDeleteAsync(message.Id)
-            fullMessages.Remove(message.Id)
-            Await LoadMessagesAsync()
-        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-            statusLabel.Text = "Ei saanud kustutada: " & ex.Message
-        End Try
-    End Function
-
-    Private Async Function MarkDoneAsync() As Task
-        Dim message = CurrentMessage()
-        If message Is Nothing Then Return
-        Dim note = UiMessage.AskText("Märkus (nt mis versioonis parandatud):", "Märgi tehtuks", "")
-        Try
-            Await NasShare.ShareMarkDoneAsync(message.Id, note)
-            Await LoadMessagesAsync()
-        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-            statusLabel.Text = "NAS ei vastanud: " & ex.Message
         End Try
     End Function
 End Class

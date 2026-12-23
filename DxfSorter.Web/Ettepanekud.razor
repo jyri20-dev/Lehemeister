@@ -18,9 +18,9 @@
                         {
                             <tr class="@(selected?.id == item.id ? "selected" : "") @(item.id == savedId ? "just-saved" : "")" style="cursor:pointer" @onclick="() => Select(item)">
                                 <td>@item.When</td>
-                                <td>@item.from?.name</td>
-                                <td>@item.to?.name</td>
-                                <td>@item.title</td>
+                                <td translate="no">@item.from?.name</td>
+                                <td translate="no">@item.to?.name</td>
+                                <td translate="no">@item.title</td>
                                 <td>@item.version</td>
                                 <td><span class="status-pill @(item.done ? "good" : "warn")">@(item.done ? "✓ Tehtud" : "Ootab")</span></td>
                             </tr>
@@ -36,20 +36,20 @@
         @if (selected != null)
         {
             <section class="card">
-                <h2>@selected.title</h2>
+                <h2 translate="no">@selected.title</h2>
                 <p>
-                    <b>Kellelt:</b> @selected.from?.name (@selected.from?.email) · @selected.When<br />
-                    <b>Kellele:</b> @selected.to?.name<br />
-                    <b>Versioon:</b> @selected.version @(string.IsNullOrEmpty(selected.computer) ? "" : "· " + selected.computer)<br />
+                    <b>Kellelt:</b> <span translate="no">@selected.from?.name (@selected.from?.email)</span> · @selected.When<br />
+                    <b>Kellele:</b> <span translate="no">@selected.to?.name</span><br />
+                    <b>Versioon:</b> @selected.version <span translate="no">@(string.IsNullOrEmpty(selected.computer) ? "" : "· " + selected.computer)</span><br />
                     @if (selected.files?.Count > 0)
                     {
-                        <b>Joonis:</b> @string.Join(", ", selected.files.Select(f => f.name))<br />
+                        <b>Joonis:</b> <span translate="no">@string.Join(", ", selected.files.Select(f => f.name))</span><br />
                     }
                 </p>
-                <pre class="log">@selected.question</pre>
+                <pre class="log" translate="no">@selected.question</pre>
                 @if (selected.done)
                 {
-                    <p class="status-ok">Tehtud @(string.IsNullOrEmpty(selected.done_note) ? "" : "– " + selected.done_note)</p>
+                    <p class="status-ok">Tehtud <span translate="no">@(string.IsNullOrEmpty(selected.done_note) ? "" : "– " + selected.done_note)</span></p>
                 }
                 <div class="buttons">
                     <input placeholder="Märkus (nt mis versioonis parandatud)" @bind="note" style="min-width:320px" />

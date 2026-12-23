@@ -18,8 +18,13 @@ Partial Friend Class BendCheckForm
     Private shareContext As NasShare.ShareMessage
     Private openingShare As Boolean
 
+    ''' <summary>1.16.0: "Edasta vestlusesse" ainult NAS-i kasutajale, kellel on vestlused lubatud.</summary>
+    Friend Sub ApplyShareAccess()
+        shareButton.Visible = NasAccount.Required AndAlso NasAccount.Visible("chat")
+    End Sub
+
     Private Sub SetUpSharing()
-        shareButton.Visible = NasAccount.Required
+        ApplyShareAccess()
         AddHandler shareButton.Click, Sub() ShareCurrent()
         UpdateShareButton()
     End Sub
@@ -29,7 +34,7 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Private Sub ShareCurrent()
-        If Not NasAccount.Required Then Return
+        If Not NasAccount.Required OrElse Not NasAccount.Visible("chat") Then Return
         Dim files = openedFiles.Where(Function(f) File.Exists(f)).ToList()
         ' Saadud joonis, mida ei vahetatud: NAS kopeerib selle eelmisest sõnumist.
         Dim reuse = shareContext IsNot Nothing AndAlso files.Count > 0 AndAlso
@@ -50,7 +55,7 @@ Partial Friend Class BendCheckForm
                 stepLabel.Text &= Environment.NewLine & "Saadetud NAS-i kaudu: " & dialog.SentTo
                 ' 1.13.57: kinnitus saatjale ja kust saaja selle leiab.
                 UiToast.Notify(Me, "Saadetud: " & dialog.SentTo & "." & Environment.NewLine &
-                    "Saaja näeb seda päises nupul ""✉ Postkast"", kui tema Lehemeister on lahti.")
+                    "Saaja näeb seda päises nupul ""✉ Vestlused"", kui tema Lehemeister on lahti.")
             End If
         End Using
     End Sub

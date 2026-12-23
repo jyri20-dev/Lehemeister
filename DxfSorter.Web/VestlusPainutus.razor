@@ -1,0 +1,209 @@
+@using System.Text.Json
+@inject IJSRuntime JS
+@* "Painutuse andmed": vestluse Painutuse seadistustega sõnumid koos eelvaate, hinnangu ja täpsete andmetega (pink, materjal,
+   tööriistad, mõõdud, servad ja märkused). Uusim laaditakse kohe, teised nupuga. *@
+
+<div class="vs-bends">
+    @foreach (var item in Items)
+    {
+        var m = item;
+        var bend = (m.Source as ChatApi.Message)?.bend;
+        var preview = m.Files.FirstOrDefault(f => f.IsPreview);
+        var title = m.Title != "" ? m.Title : "(pealkirjata)";
+        <article class="vs-bend-card" @key="m.Id">
+            <header>
+                <div>
+                    <b translate="@ChatText.Translate(title)">@title</b>
+                    <small translate="no">@(m.FromName + " · " + ChatText.Full(m.Sent))</small>
+                </div>
+                <button type="button" class="vs-link" @onclick="() => OnReveal.InvokeAsync(m.Id)">Näita vestluses</button>
+            </header>
+            @if (bend != null && bend.verdict != "")
+            {
+                <p class="vs-verdict @ChatText.VerdictTone(bend.verdict)">@bend.verdict</p>
+            }
+            <div class="vs-bend-content">
+                @if (preview != null)
+                {
+                    <button type="button" class="vs-preview-image" title="Ava joonise eelvaade" @onclick="() => OnOpenFile.InvokeAsync((m, preview))">
+                        <img src="@ChatApi.FileUrl(m.Id, preview.Index)" alt="" loading="lazy" />
+                    </button>
+                }
+                <div class="vs-bend-info">
+                    @if (bend != null && bend.summary != "")
+                    {
+                        <p class="vs-bend-summary" translate="no">@bend.summary</p>
+                    }
+                    @if (bend != null && bend.reason != "")
+                    {
+                        <p class="vs-bend-reason" translate="no">@bend.reason</p>
+                    }
+                    @if (details.TryGetValue(m.Id, out var detail))
+                    {
+                        @Show(detail)
+                    }
+                    else if (loading.Contains(m.Id))
+                    {
+                        <div class="vs-loading"><span class="vs-spinner"></span><span>Laadin…</span></div>
+                    }
+                    else
+                    {
+                        <button type="button" class="button" @onclick="() => LoadAsync(m)">Näita täpseid andmeid</button>
+                    }
+                </div>
+            </div>
+            @if (m.Attachments.Any())
+            {
+                <div class="vs-bend-files">
+                    @foreach (var file in m.Attachments)
+                    {
+                        <button type="button" class="vs-file" @onclick="() => OnOpenFile.InvokeAsync((m, file))">
+                            <span class="vs-kind" style="--kind:@file.KindColor" translate="no">@file.KindLabel</span>
+                            <span class="vs-file-text" translate="no"><b>@file.Name</b><small>@file.SizeText</small></span>
+                        </button>
+                    }
+                </div>
+            }
+        </article>
+    }
+    <p class="muted">Painutuses avamiseks ava sama sõnum Lehemeistri Windowsi programmi postkastis.</p>
+</div>
+
+@code {
+    private sealed record Value(string Label, string Text, bool Translate = false);
+    private sealed record Flange(string Length, string Angle, string Direction, bool Straight);
+    private sealed record Detail(List<Value> Values, List<Flange> Rows, List<string> Marks, string Error);
+
+    [Parameter] public ChatStore Store { get; set; }
+    /// <summary>Kas Vestlused on programmis ees: andmete laadimine märgib sõnumi loetuks, peidetud lehel seda ei tehta.</summary>
+    [Parameter] public bool Shown { get; set; }
+    /// <summary>Painutuse seadistusega sõnumid, uuemad ees.</summary>
+    [Parameter] public List<ChatItem> Items { get; set; } = new();
+    [Parameter] public EventCallback<(ChatItem, ChatFile)> OnOpenFile { get; set; }
+    [Parameter] public EventCallback<string> OnReveal { get; set; }
+
+    private readonly Dictionary<string, Detail> details = new(StringComparer.Ordinal);
+    private readonly HashSet<string> loading = new(StringComparer.Ordinal);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Shown || Items.Count == 0 || details.ContainsKey(Items[0].Id)) return;
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("lmChat.visible")) return;
+        }
+        catch (JSException)
+        {
+        }
+        await LoadAsync(Items[0]);
+    }
+
+    private async Task LoadAsync(ChatItem item)
+    {
+        if (!loading.Add(item.Id)) return;
+        try
+        {
+            var (_, job) = await ChatApi.GetAsync(item.Id);
+            details[item.Id] = job.HasValue ? Read(job.Value) : Failed("Painutuse andmeid ei leitud.");
+        }
+        catch (Exception ex) when (ChatStore.IsExpected(ex))
+        {
+            details[item.Id] = Failed(ex.Message);
+        }
+        loading.Remove(item.Id);
+        StateHasChanged();
+    }
+
+    private static Detail Failed(string error) => new(new(), new(), new(), error);
+
+    private static string Text(JsonElement job, string name) =>
+        job.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    private static double Number(JsonElement job, string name) =>
+        job.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+
+    private static bool Flag(JsonElement job, string name) => job.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    private static string Mm(double value) => value.ToString("0.##", CultureInfo.CurrentCulture) + " mm";
+
+    private static Detail Read(JsonElement job)
+    {
+        var values = new List<Value>();
+        void Add(string label, string text, bool translate = false)
+        {
+            if (!string.IsNullOrWhiteSpace(text)) values.Add(new(label, text, translate));
+        }
+        Add("Pink", Text(job, "machine"));
+        Add("Materjal", Text(job, "material"));
+        if (Number(job, "thickness") > 0) Add("Paksus", Mm(Number(job, "thickness")));
+        Add("Matriits", Text(job, "die"));
+        Add("Tempel", Text(job, "punch"));
+        if (job.TryGetProperty("inner", out _)) Add("Mõõdud", Flag(job, "inner") ? "Sisemõõdud" : "Välismõõdud", true);
+        if (Number(job, "width") > 0) Add("Painde pikkus", Mm(Number(job, "width")));
+        var flat = Text(job, "flat");
+        Add("Laotus", flat.StartsWith("Laotus ", StringComparison.Ordinal) ? flat["Laotus ".Length..] : flat);
+        var total = Text(job, "total").Trim();
+        Add("Kogupikkus", total == "" ? "" : total + " mm");
+
+        var rows = new List<Flange>();
+        if (job.TryGetProperty("rows", out var list) && list.ValueKind == JsonValueKind.Array)
+            foreach (var row in list.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.Object))
+                rows.Add(new(Text(row, "length"), Text(row, "angle"), Text(row, "direction"), Flag(row, "straight")));
+
+        var marks = new List<string>();
+        if (job.TryGetProperty("marks", out var notes) && notes.ValueKind == JsonValueKind.Array)
+            marks.AddRange(notes.EnumerateArray().Where(n => n.ValueKind == JsonValueKind.Object).Select(n => Text(n, "note")));
+
+        return new(values, rows, marks, "");
+    }
+
+    private RenderFragment Show(Detail detail) => __builder =>
+    {
+        if (detail.Error != "")
+        {
+            <p class="vs-warn">@detail.Error</p>
+            return;
+        }
+        <dl class="vs-bend-values">
+            @foreach (var value in detail.Values)
+            {
+                <dt>@value.Label</dt>
+                <dd translate="@(value.Translate ? "yes" : "no")">@value.Text</dd>
+            }
+        </dl>
+        if (detail.Rows.Count > 0)
+        {
+            <table class="vs-bend-table">
+                <thead><tr><th>#</th><th>Pikkus</th><th>Nurk</th><th>Suund</th></tr></thead>
+                <tbody>
+                    @for (var i = 0; i < detail.Rows.Count; i++)
+                    {
+                        var row = detail.Rows[i];
+                        <tr>
+                            <td translate="no">@(i + 1)</td>
+                            <td translate="no">@row.Length</td>
+                            <td translate="no">@row.Angle</td>
+                            <td>@(row.Straight ? "sirge" : row.Direction)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        if (detail.Marks.Count > 0)
+        {
+            <ol class="vs-bend-marks">
+                @foreach (var mark in detail.Marks)
+                {
+                    @if (mark != "")
+                    {
+                        <li translate="no">@mark</li>
+                    }
+                    else
+                    {
+                        <li>(vt pilti)</li>
+                    }
+                }
+            </ol>
+        }
+    };
+}

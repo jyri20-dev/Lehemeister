@@ -1,0 +1,28 @@
+@* Ümmargune märk: inimesel nime algustähed, rühmal ja kanalil ikoon; värv on võtme järgi sama mis Windowsi programmis. *@
+<span class="vs-avatar @Class" style="--av:@ChatBoard.AvatarColor(Seed)" translate="no" aria-hidden="true">
+    @if (Kind == ChatKind.Channel)
+    {
+        <VestlusIkoon Name="hash" Size="20" />
+    }
+    else if (Kind == ChatKind.Group)
+    {
+        <VestlusIkoon Name="users" Size="20" />
+    }
+    else
+    {
+        <b>@ChatBoard.Initials(Name)</b>
+    }
+    @if (Online)
+    {
+        <i class="vs-online"></i>
+    }
+</span>
+
+@code {
+    [Parameter] public string Name { get; set; } = "";
+    /// <summary>Värvi võti (vestluse võti või u:aadress).</summary>
+    [Parameter] public string Seed { get; set; } = "";
+    [Parameter] public ChatKind Kind { get; set; } = ChatKind.Direct;
+    [Parameter] public bool Online { get; set; }
+    [Parameter] public string Class { get; set; } = "";
+}

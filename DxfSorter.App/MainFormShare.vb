@@ -1,12 +1,19 @@
+Imports System.Collections.Generic
 Imports System.Drawing
+Imports System.IO
+Imports System.Linq
 Imports System.Net.Http
 Imports System.Runtime.InteropServices
+Imports System.Text.Json.Nodes
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
+Imports DxfSorter.Chat
 
 ' 1.13.54 (kasutaja 21.12.2026): jagatud painutuste teavitus põhiaknas.
 ' 1.13.57 (kasutaja 21.12.2026: "saatsin sõnumi, mis ei ilmu kuskile; kuskil peaks märku andma"): päises alati nähtav nupp
 ' "✉ Vestlused" (uute sõnumite korral "✉ n uut", oranž ja vilgub), uue sõnumi saabudes hüpikaken paremas allnurgas ja heli.
+' 1.16.0: vestlusaken on eraldi (mittemodaalne) aken, mida avatakse üks kord; kogu sõnumside on õiguse "chat" all
+' (NasAccount.Visible("chat")), administraatori parandusettepanekud jäävad ka ilma selleta.
 ' NAS-ilt küsitakse iga 15 s järel ja kohe, kui aken saab fookuse (kasutaja: "tuleb kohale, aga väga aeglaselt"); kui NAS ei vasta või ei tunne postkasti (vana api.php), on nupul "✉ !" ja põhjus vihjes ja logis.
 Partial Public Class MainForm
     Private ReadOnly mailButton As New Button With {.Text = "✉ Vestlused", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
@@ -28,15 +35,34 @@ Partial Public Class MainForm
     Private trayHintShown As Boolean
     Private shareChecked As Long
     Private shareChecking As Boolean
+    ' Juba teada antud uued sõnumid (NAS-i tunnus kasvab ajas), et teade ei korduks.
+    Private ReadOnly announcedShares As New HashSet(Of String)(StringComparer.Ordinal)
+    Private newestAnnounced As String = ""
+    Private newestAnnouncedTime As Integer
+    Private shareWindow As ShareInboxForm
+    Private shareWindowChat As Boolean
+    Private trayMailItem As ToolStripItem
+    Private openingShared As Boolean
+
+    ''' <summary>Vestlused on lubatud: NAS-i kasutaja, kellel on õigus "chat".</summary>
+    Private Shared ReadOnly Property ChatAllowed As Boolean
+        Get
+            Return NasAccount.Required AndAlso NasAccount.Visible("chat")
+        End Get
+    End Property
 
     Private Sub StartSharePolling()
-        mailButton.Visible = NasAccount.Required
-        mailRefreshButton.Visible = NasAccount.Required
+        ApplyShareAccess()
         If sharePoll IsNot Nothing Then
             Dim check = CheckSharesAsync()
             Return
         End If
-        AddHandler mailButton.Click, Async Sub() Await ShowShareInboxAsync(False)
+        AddHandler mailButton.Click, Sub() ShowShareWindow(False)
+        ' Põhiakna sulgemisel sulgub ka vestlusaken (salvestab oma asukoha).
+        AddHandler FormClosed, Sub()
+                                   sharePopup?.Close()
+                                   CloseShareWindow()
+                               End Sub
         AddHandler mailRefreshButton.Click, Async Sub()
                                                 mailRefreshButton.Enabled = False
                                                 Try
@@ -63,7 +89,42 @@ Partial Public Class MainForm
             End Sub
         sharePoll.Start()
         CreateTrayIcon()
+        ApplyShareAccess()
         Dim first = CheckSharesAsync()
+    End Sub
+
+    ''' <summary>
+    ''' Õiguse "chat" järgi: päise nupud, teavitusala ikoon, hüpikaken, Painutuse "Edasta vestlusesse" ja avatud vestlusaken.
+    ''' Kutsutakse ApplyAccess lõpus.
+    ''' </summary>
+    Private Sub ApplyShareAccess()
+        Dim chat = ChatAllowed
+        mailButton.Visible = chat
+        mailRefreshButton.Visible = chat
+        ' Peidetud põhiakna ikoon jääb alles, muidu ei saaks programmi enam avada.
+        If trayIcon IsNot Nothing Then trayIcon.Visible = chat OrElse Not Visible
+        If trayMailItem IsNot Nothing Then trayMailItem.Available = chat
+        bendView?.ApplyShareAccess()
+        If Not chat Then
+            sharePopup?.Close()
+            shareBlink?.Stop()
+            If shareWindow IsNot Nothing AndAlso shareWindowChat Then CloseShareWindow()
+        End If
+    End Sub
+
+    ''' <summary>Kasutaja vahetus või litsentsi lukk: vestlusaken ja teade kinni, loendur ja pooleli tekstid maha.</summary>
+    Private Sub ResetShareSession(dropDrafts As Boolean)
+        sharePopup?.Close()
+        CloseShareWindow()
+        If Not dropDrafts Then Return
+        ShareInboxForm.ClearDrafts()
+        shareUnread = 0
+        shareLatest = ""
+        shareProblem = ""
+        announcedShares.Clear()
+        newestAnnounced = ""
+        newestAnnouncedTime = 0
+        shareBlink?.Stop()
     End Sub
 
     ' ---- Postkasti kontrolli sagedus (nime menüü → Postkasti kontroll), fail %LOCALAPPDATA%\DxfSorter\postkast.txt sekundites ----
@@ -111,18 +172,19 @@ Partial Public Class MainForm
         If trayIcon IsNot Nothing Then Return
         Dim menu As New ContextMenuStrip()
         AddHandler menu.Items.Add("Ava Lehemeister").Click, Sub() RestoreFromTray()
-        AddHandler menu.Items.Add("Postkast…").Click, Async Sub()
-                                                         RestoreFromTray()
-                                                         Await ShowShareInboxAsync(False)
-                                                     End Sub
+        trayMailItem = menu.Items.Add("Postkast…")
+        AddHandler trayMailItem.Click, Sub()
+                                           RestoreFromTray()
+                                           ShowShareWindow(False)
+                                       End Sub
         menu.Items.Add(New ToolStripSeparator())
         AddHandler menu.Items.Add("Sulge Lehemeister").Click, Sub() ExitFromTray()
         UiTranslate.TranslateMenu(menu)
         trayIcon = New NotifyIcon With {.Icon = If(Icon, SystemIcons.Application), .Text = "Lehemeister", .ContextMenuStrip = menu, .Visible = True}
         AddHandler trayIcon.DoubleClick, Sub() RestoreFromTray()
-        AddHandler trayIcon.BalloonTipClicked, Async Sub()
+        AddHandler trayIcon.BalloonTipClicked, Sub()
                                                    RestoreFromTray()
-                                                   Await ShowShareInboxAsync(False)
+                                                   ShowShareWindow(False)
                                                End Sub
         AddHandler FormClosed, Sub()
                                    trayIcon.Visible = False
@@ -132,9 +194,11 @@ Partial Public Class MainForm
 
     ''' <summary>Põhiakna sulgemisel (kasutaja): peida aken ja jää teavitusalasse tööle. True = sulgemine tühistati.</summary>
     Private Function KeepRunningInTray() As Boolean
-        If trayIcon Is Nothing OrElse exitRequested OrElse PendingUpdate IsNot Nothing OrElse Not NasAccount.Required Then Return False
-        Hide()
+        If trayIcon Is Nothing OrElse exitRequested OrElse PendingUpdate IsNot Nothing OrElse Not ChatAllowed Then Return False
         sharePopup?.Close()
+        CloseShareWindow()
+        Hide()
+        trayIcon.Visible = True
         If Not trayHintShown Then
             trayHintShown = True
             trayIcon.ShowBalloonTip(6000, DxfSorter.UiText.Translate("Lehemeister töötab taustal"),
@@ -149,6 +213,7 @@ Partial Public Class MainForm
         Show()
         If WindowState = FormWindowState.Minimized Then WindowState = FormWindowState.Normal
         Activate()
+        If trayIcon IsNot Nothing Then trayIcon.Visible = ChatAllowed
     End Sub
 
     ''' <summary>1.13.75: teine Lehemeistri käivitus palus akna ette tuua (SingleInstance).</summary>
@@ -169,16 +234,18 @@ Partial Public Class MainForm
     End Sub
 
     Private Async Function CheckSharesAsync() As Task
-        If Not NasAccount.Required OrElse IsDisposed OrElse shareChecking Then Return
+        If Not ChatAllowed OrElse licenseLocked OrElse IsDisposed OrElse shareChecking Then Return
         shareChecking = True
         shareChecked = Environment.TickCount64
-        Dim state As (Count As Integer, Latest As String)
+        Dim account = NasAccount.UserKey
+        Dim state As (Count As Integer, Latest As String, Id As String, Time As Integer)
         Try
             state = Await NasShare.ShareUnreadAsync()
         Finally
             shareChecking = False
         End Try
-        If IsDisposed Then Return
+        ' Vahepeal võis kasutaja vahetuda või aken kinni minna.
+        If IsDisposed OrElse Not ChatAllowed OrElse account <> NasAccount.UserKey Then Return
         If state.Count < 0 Then
             ' Viga logisse üks kord (mitte iga 30 s järel).
             If shareProblem <> state.Latest Then Diagnostics.EventInfo("Postkast", "NAS-i postkasti ei saanud lugeda: " & state.Latest)
@@ -188,19 +255,43 @@ Partial Public Class MainForm
         End If
         If shareProblem <> "" Then Diagnostics.EventInfo("Postkast", "NAS-i postkast vastab jälle.")
         shareProblem = ""
-        Dim arrived = state.Count > shareUnread
+        Dim previous = shareUnread
         shareUnread = state.Count
         shareLatest = state.Latest
+        Dim arrived = IsNewShare(state.Id, state.Time, state.Count, previous)
         ShowShareState()
+        ' Avatud ja nähtava vestluse uus sõnum on juba ees: teadet ega heli pole vaja.
+        If arrived AndAlso shareWindow IsNot Nothing AndAlso Not shareWindow.IsDisposed Then
+            If Await shareWindow.IsShowingAsync(state.Id) Then arrived = False
+            If IsDisposed OrElse Not ChatAllowed OrElse account <> NasAccount.UserKey Then Return
+        End If
         If arrived Then
             Diagnostics.EventInfo("Jagatud painutus saabus", shareUnread.ToString() & " lugemata · " & shareLatest)
             ShowSharePopup()
         End If
     End Function
 
+    ''' <summary>
+    ''' Kas NAS-i viimane lugemata (vaigistamata) sõnum on uus. Uus NAS annab serveri aja; vanemal loeb hilisem tunnus või lugemata
+    ''' arvu kasv. Kui kõik lugemata sõnumid on vaigistatud vestlustes, on "latest" tühi ja teadet ei ole (ka enne akna avamist).
+    ''' </summary>
+    Private Function IsNewShare(id As String, time As Integer, count As Integer, previous As Integer) As Boolean
+        If count <= 0 OrElse id = "" OrElse announcedShares.Contains(id) Then Return False
+        If time > 0 Then
+            announcedShares.Add(id)
+            ' Serveri aja järgi vanem sõnum tuli uuema lugemise järel esile: see pole uus.
+            If time < newestAnnouncedTime Then Return False
+            newestAnnouncedTime = time
+            Return True
+        End If
+        Dim newer = String.CompareOrdinal(id, newestAnnounced) > 0
+        If Not newer AndAlso count <= previous Then Return False
+        announcedShares.Add(id)
+        If newer Then newestAnnounced = id
+        Return True
+    End Function
+
     Private Sub ShowShareState()
-        mailButton.Visible = NasAccount.Required
-        mailRefreshButton.Visible = NasAccount.Required
         If trayIcon IsNot Nothing Then trayIcon.Text = If(shareUnread > 0, "Lehemeister – " & shareUnread.ToString() & " uut sõnumit", "Lehemeister")
         If shareProblem <> "" Then
             mailButton.Text = "✉ !"
@@ -225,25 +316,27 @@ Partial Public Class MainForm
     End Sub
 
     Private Function ShareBadge() As String
-        Return If(shareUnread > 0, " · ✉ " & shareUnread.ToString(), "")
+        Return If(ChatAllowed AndAlso shareUnread > 0, " · ✉ " & shareUnread.ToString(), "")
     End Function
 
-    ''' <summary>Hüpikaken paremas allnurgas (ei võta fookust); kaob 20 s pärast või klõpsuga.</summary>
     <DllImport("user32.dll")>
     Private Shared Function MessageBeep(sound As UInteger) As Boolean
     End Function
 
+    ''' <summary>Hüpikaken paremas allnurgas (ei võta fookust); kaob 20 s pärast või klõpsuga.</summary>
     Private Sub ShowSharePopup()
         Try
-            MessageBeep(&H40UI)
+            If ChatSettings.SoundEnabled Then MessageBeep(&H40UI)
             sharePopup?.Close()
-            Dim popup As New Form With {.FormBorderStyle = FormBorderStyle.FixedToolWindow, .ShowInTaskbar = False, .TopMost = True,
+            Dim popup As New ShareNoticeForm With {.FormBorderStyle = FormBorderStyle.FixedToolWindow, .ShowInTaskbar = False,
                 .StartPosition = FormStartPosition.Manual, .Text = "Lehemeister", .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 .MinimizeBox = False, .MaximizeBox = False}
             AppTheme.Initialize(popup)
             Dim layout As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .AutoSize = True, .WrapContents = False, .Padding = New Padding(14, 10, 14, 10)}
             layout.Controls.Add(New Label With {.Text = "✉ Uus sõnum", .AutoSize = True, .Font = New Font(popup.Font, FontStyle.Bold)})
-            layout.Controls.Add(New Label With {.Text = If(shareLatest = "", shareUnread.ToString() & " lugemata", shareLatest), .AutoSize = True, .MaximumSize = New Size(360, 0), .Margin = New Padding(3, 6, 3, 8)})
+            ' Pealkiri ja saatja on kasutaja tekst: oma joonistusega, et seda ei tõlgitaks.
+            layout.Controls.Add(New ShareNoticeText(If(shareLatest = "",
+                shareUnread.ToString() & " " & DxfSorter.UiText.Translate("lugemata"), shareLatest)) With {.Margin = New Padding(3, 6, 3, 8)})
             Dim openButton As New Button With {.Text = "Ava vestlused", .AutoSize = True, .Tag = "primary"}
             Dim laterButton As New Button With {.Text = "Hiljem", .AutoSize = True}
             Dim actions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False}
@@ -252,10 +345,10 @@ Partial Public Class MainForm
             popup.Controls.Add(layout)
             AppTheme.Apply(popup, showStatus:=False)
             AddHandler laterButton.Click, Sub() popup.Close()
-            AddHandler openButton.Click, Async Sub()
+            AddHandler openButton.Click, Sub()
                                              popup.Close()
                                              RestoreFromTray()
-                                             Await ShowShareInboxAsync(False)
+                                             ShowShareWindow(False)
                                          End Sub
             Dim closer As New Timer With {.Interval = 20000}
             AddHandler closer.Tick, Sub()
@@ -267,9 +360,9 @@ Partial Public Class MainForm
                                              If sharePopup Is popup Then sharePopup = Nothing
                                          End Sub
             sharePopup = popup
-            ' Peidetud põhiaken (teavitusalas): teade ilma omanikuta, muidu jääks see samuti peitu.
-            If Visible Then popup.Show(Me) Else popup.Show()
-            Dim area = If(Visible, Screen.FromControl(Me), Screen.PrimaryScreen).WorkingArea
+            ' Ilma omanikuta: peidetud või minimeeritud põhiakna korral jääks teade muidu samuti peitu.
+            popup.Show()
+            Dim area = If(Visible AndAlso WindowState <> FormWindowState.Minimized, Screen.FromControl(Me), Screen.PrimaryScreen).WorkingArea
             popup.Location = New Point(area.Right - popup.Width - 16, area.Bottom - popup.Height - 16)
             closer.Start()
         Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ObjectDisposedException
@@ -277,37 +370,149 @@ Partial Public Class MainForm
         End Try
     End Sub
 
-    ''' <summary>Postkast (suggestions = False) või administraatori parandusettepanekud.</summary>
-    Private Async Function ShowShareInboxAsync(suggestions As Boolean) As Task
+    ''' <summary>Vestlusaken (suggestions = False) või administraatori parandusettepanekud. Aken ei ole modaalne ja avatakse üks kord.</summary>
+    Private Sub ShowShareWindow(suggestions As Boolean)
         sharePopup?.Close()
-        Dim chosen As NasShare.ShareMessage
-        Using window As New ShareInboxForm(suggestions)
-            window.ShowDialog(Me)
-            chosen = window.OpenRequest
-        End Using
-        If chosen IsNot Nothing Then Await OpenSharedAsync(chosen)
-        Await CheckSharesAsync()
+        If IsDisposed OrElse licenseLocked OrElse Not NasAccount.Required Then Return
+        Dim chat = ChatAllowed
+        If Not chat AndAlso Not (suggestions AndAlso NasAccount.IsAdmin) Then Return
+        If shareWindow IsNot Nothing AndAlso Not shareWindow.IsDisposed AndAlso shareWindowChat = chat Then
+            If suggestions Then shareWindow.ShowSuggestionsView() Else shareWindow.ShowChatsView()
+            If shareWindow.WindowState = FormWindowState.Minimized Then shareWindow.WindowState = FormWindowState.Normal
+            shareWindow.Activate()
+            Return
+        End If
+        CloseShareWindow()
+        Dim window As New ShareInboxForm(suggestions, chatAllowed:=chat)
+        shareWindow = window
+        shareWindowChat = chat
+        AddHandler window.OpenRequested, Async Sub(message)
+                                             RestoreFromTray()
+                                             Await OpenSharedAsync(message)
+                                         End Sub
+        AddHandler window.UnreadChanged, Async Sub() Await CheckSharesAsync()
+        AddHandler window.FormClosed, Async Sub()
+                                          If shareWindow Is window Then shareWindow = Nothing
+                                          If Not IsDisposed Then Await CheckSharesAsync()
+                                      End Sub
+        window.Show()
+        window.Activate()
+    End Sub
+
+    Private Sub CloseShareWindow()
+        Dim window = shareWindow
+        shareWindow = Nothing
+        If window IsNot Nothing AndAlso Not window.IsDisposed Then window.Close()
+    End Sub
+
+    ''' <summary>
+    ''' "Ava programmis" failid: saatja avatud joonised (seadistuse "files"), muidu DXF + PDF paar, muidu üks joonis
+    ''' eelistusjärjekorras. Muud manused (pildid, tabelid jm) jäävad vestlusesse.
+    ''' </summary>
+    Friend Shared Function ProgramFiles(message As NasShare.ShareMessage) As List(Of NasShare.ShareFile)
+        Dim drawings = message.Files.Where(Function(f) Not f.IsPreview AndAlso
+            BendCheckForm.DrawingExtensions.Contains(Path.GetExtension(f.FileName), StringComparer.OrdinalIgnoreCase)).
+            OrderBy(Function(f) f.Index).ToList()
+        Dim named = TryCast(message.Job?("files"), JsonArray)
+        If named IsNot Nothing Then
+            Dim names = named.OfType(Of JsonValue)().Select(Function(v) v.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            Dim chosen = drawings.Where(Function(f) names.Contains(f.FileName)).ToList()
+            If IsOpenable(chosen) Then Return chosen
+        End If
+        Dim dxf = drawings.FirstOrDefault(Function(f) IsExtension(f, ".dxf"))
+        Dim pdf = drawings.FirstOrDefault(Function(f) IsExtension(f, ".pdf"))
+        If dxf IsNot Nothing AndAlso pdf IsNot Nothing Then Return New List(Of NasShare.ShareFile) From {dxf, pdf}
+        For Each extension In {".step", ".stp", ".dxf", ".dwg", ".pdf", ".bpx"}
+            Dim found = drawings.FirstOrDefault(Function(f) IsExtension(f, extension))
+            If found IsNot Nothing Then Return New List(Of NasShare.ShareFile) From {found}
+        Next
+        Return New List(Of NasShare.ShareFile)
+    End Function
+
+    Private Shared Function IsExtension(file As NasShare.ShareFile, extension As String) As Boolean
+        Return String.Equals(Path.GetExtension(file.FileName), extension, StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    ''' <summary>Painutus avab ühe joonise, DXF + PDF paari või mitme PDF-i hulgast valitu.</summary>
+    Private Shared Function IsOpenable(files As List(Of NasShare.ShareFile)) As Boolean
+        Return files.Count = 1 OrElse
+            (files.Count = 2 AndAlso files.Any(Function(f) IsExtension(f, ".dxf")) AndAlso files.Any(Function(f) IsExtension(f, ".pdf"))) OrElse
+            (files.Count > 1 AndAlso files.All(Function(f) IsExtension(f, ".pdf")))
     End Function
 
     Private Async Function OpenSharedAsync(message As NasShare.ShareMessage) As Task
-        Dim full As NasShare.ShareMessage
-        Dim files As List(Of String)
-        Cursor = Cursors.WaitCursor
-        Try
-            full = Await NasShare.ShareGetAsync(message.Id)
-            files = Await NasShare.ShareDownloadAsync(full)
-        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is IO.IOException
-            UiMessage.Show(Me, "Jagatud painutust ei saanud avada: " & ex.Message, "Jagatud painutus", MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
-        Finally
-            Cursor = Cursors.Default
-        End Try
-        If Not bendButton.Visible Then
+        If openingShared OrElse IsDisposed Then Return
+        If Not NasAccount.Visible("bend") Then
             UiMessage.Show(Me, "Painutus ei ole sellele kasutajale lubatud.", "Jagatud painutus", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
+        If busy Then
+            UiMessage.Show(Me, "Oota, kuni käimasolev töö lõpeb, ja proovi uuesti.", "Jagatud painutus", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+        Dim full As NasShare.ShareMessage
+        Dim files As New List(Of String)
+        openingShared = True
+        Cursor = Cursors.WaitCursor
+        Try
+            full = Await NasShare.ShareGetAsync(message.Id)
+            For Each item In ProgramFiles(full)
+                files.Add(Await NasShare.ShareDownloadFileAsync(full, item))
+            Next
+        Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            UiMessage.Show(Me, "Jagatud painutust ei saanud avada: " & ex.Message, "Jagatud painutus", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        Finally
+            openingShared = False
+            Cursor = Cursors.Default
+        End Try
+        If IsDisposed Then Return
         ShowBendView()
         If bendView Is Nothing Then Return
         bendView.OpenShareMessage(full, files)
+        Await CheckSharesAsync()
     End Function
+
+    ''' <summary>Hüpikaken, mis ei võta fookust (kasutaja trükib samal ajal edasi).</summary>
+    Private NotInheritable Class ShareNoticeForm
+        Inherits Form
+
+        Protected Overrides ReadOnly Property ShowWithoutActivation As Boolean
+            Get
+                Return True
+            End Get
+        End Property
+
+        Protected Overrides ReadOnly Property CreateParams As CreateParams
+            Get
+                Dim value = MyBase.CreateParams
+                ' WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TOOLWINDOW
+                value.ExStyle = value.ExStyle Or &H8000000 Or &H8 Or &H80
+                Return value
+            End Get
+        End Property
+    End Class
+
+    ''' <summary>Kasutaja tekst teates (oma joonistusega, murtud kuni 360 px laiuses).</summary>
+    Private NotInheritable Class ShareNoticeText
+        Inherits Control
+
+        Private Const Flags As TextFormatFlags = TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix
+
+        Friend Sub New(value As String)
+            SetStyle(ControlStyles.OptimizedDoubleBuffer Or ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint, True)
+            Text = value
+            AutoSize = True
+        End Sub
+
+        Public Overrides Function GetPreferredSize(proposedSize As Size) As Size
+            Dim width = LogicalToDeviceUnits(360)
+            Dim measured = TextRenderer.MeasureText(Text, Font, New Size(width, Integer.MaxValue), Flags)
+            Return New Size(Math.Min(width, measured.Width + LogicalToDeviceUnits(2)), measured.Height)
+        End Function
+
+        Protected Overrides Sub OnPaint(e As PaintEventArgs)
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor, Flags)
+        End Sub
+    End Class
 End Class

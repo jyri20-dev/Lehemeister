@@ -1,0 +1,400 @@
+/* Vestlused ja postkast (1.16.0, kasutaja 22.12.2026). Värvid tulevad app.css muutujatest, nii et tume vaade töötab samamoodi. */
+:root { --vs-chat-bg: #edf2f7; --vs-own: #d6eef2; --vs-other: #ffffff; --vs-online: #31a24c; }
+:root[data-theme=dark] { --vs-chat-bg: #171e27; --vs-own: #0e4754; --vs-other: #26313e; }
+
+/* ---- Paigutus: vasak riba, loend, vestlus ---- */
+.vs { flex: 1; min-height: 0; display: grid; grid-template-columns: 84px minmax(270px, 380px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 10px; padding: 10px; }
+.vs-rail, .vs-list, .vs-pane { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); min-height: 0; }
+.vs-rail { display: flex; flex-direction: column; gap: 4px; padding: 8px 3px; overflow-y: auto; }
+.vs-rail-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 1px 7px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; font-size: 11px; line-height: 1.15; letter-spacing: -.1px; }
+.vs-rail-item:hover { background: var(--row-hover); color: var(--heading); }
+.vs-rail-item.on { background: var(--accent-soft); color: var(--heading); font-weight: 700; }
+.vs-rail-icon { position: relative; display: inline-flex; }
+.vs-rail-icon .vs-badge { position: absolute; top: -8px; left: 14px; }
+.vs-rail-label { text-align: center; max-width: 100%; }
+.vs-rail-space { flex: 1; }
+.vs-rail-tool { align-self: center; width: 36px; height: 36px; flex-shrink: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.vs-rail-tool:hover { background: var(--row-hover); color: var(--heading); }
+.vs-badge { font-style: normal; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #d64545; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; flex-shrink: 0; }
+.vs-badge.quiet { background: var(--off); }
+
+/* ---- Loend ---- */
+.vs-list { display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+.vs-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 8px 16px; }
+.vs-list-head h2 { margin: 0; font-size: 20px; color: var(--heading); }
+.button.vs-new, .vs-hero .button { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; }
+.vs-search { display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 0 12px; border: 1px solid transparent; border-radius: 999px; background: var(--input); color: var(--muted); }
+.vs-search:focus-within { border-color: var(--focus); background: var(--input-focus); }
+.vs-search input, .vs-search input:focus { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 8px 0; color: var(--text); }
+.vs-filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 8px; }
+.vs-chip { border: 1px solid var(--border); border-radius: 999px; background: transparent; padding: 4px 8px; font-size: 12px; white-space: nowrap; color: var(--muted); cursor: pointer; }
+.vs-chip:hover { background: var(--row-hover); }
+.vs-chip.on, .vs-chip.on:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+.vs-folders { display: flex; margin: 0 12px; border-bottom: 1px solid var(--line); }
+.vs-folder { flex: 1; border: 0; border-bottom: 3px solid transparent; background: transparent; padding: 7px 4px 8px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.vs-folder.on { border-bottom-color: var(--accent); color: var(--link); }
+.vs-only-unread { display: flex; align-items: center; gap: 8px; padding: 8px 16px 2px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.vs-note { margin: 0 12px 8px; padding: 8px 10px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 12px; line-height: 1.35; }
+.vs-note.bad { background: var(--bad-bg); color: var(--bad); }
+.vs-rows { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 10px; overscroll-behavior: contain; }
+.vs-group { margin: 12px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.vs-row-wrap { position: relative; }
+.vs-row { display: flex; align-items: center; gap: 11px; width: 100%; min-width: 0; padding: 9px 10px; border: 0; border-radius: 12px; background: transparent; text-align: left; cursor: pointer; }
+.vs-row:hover { background: var(--row-hover); }
+.vs-row.sel { background: var(--accent-soft); }
+.vs-row-main { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.vs-row-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vs-row-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; color: var(--heading); }
+.vs-row time { flex-shrink: 0; font-size: 12px; color: var(--muted); }
+.vs-preview { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--muted); }
+.vs-row-subject { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+.vs-row.unread .vs-row-title { font-weight: 800; }
+.vs-row.unread .vs-row-subject, .vs-row.unread .vs-preview, .vs-row.unread time { color: var(--text); font-weight: 600; }
+.vs-row.unread time { color: var(--link); }
+.vs-marks { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; color: var(--muted); }
+.vs-marks > span { display: inline-flex; }
+.vs-row-more { position: absolute; bottom: 7px; right: 8px; display: none; align-items: center; justify-content: center; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); color: var(--muted); cursor: pointer; }
+.vs-row-wrap:hover > .vs-row-more, .vs-row-more:focus-visible { display: inline-flex; }
+/* Kolm punkti ei kata kellaaega: hiirega üle reast lüheneb eelvaate rida. */
+@media (hover: hover) { .vs-row-wrap:hover > .vs-row .vs-row-main > .vs-row-line:last-child { padding-right: 32px; } }
+@media (hover: none) { .vs-row-wrap > .vs-row-more, .vs-row-wrap:hover > .vs-row-more { display: none; } }
+.vs-thumb { width: 56px; height: 48px; flex-shrink: 0; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.vs-kinds { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.vs-kind-chip { border-radius: 4px; background: var(--kind); color: #fff; font-size: 10px; font-weight: 800; padding: 1px 5px; }
+.vs-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #e0a800; }
+.vs-dot.active { background: #d64545; }
+.vs-dot.solved { background: #2e9e5b; }
+.vs-typing-text { font-style: normal; font-weight: 600; color: var(--vs-online); }
+.vs-draft { font-style: normal; font-weight: 600; color: var(--bad); }
+.vs-starred { display: inline-flex; color: #e0a800; }
+
+/* ---- Avatar ---- */
+.vs-avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; background: var(--av, #5b7a99); color: #fff; font-size: 14px; }
+.vs-avatar b { font-weight: 700; letter-spacing: .02em; }
+.vs-online { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; border: 2px solid var(--surface); border-radius: 50%; background: var(--vs-online); }
+
+/* ---- Vestluse pool ---- */
+.vs-pane { position: relative; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+.vs-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: auto; max-width: 400px; padding: 28px; text-align: center; color: var(--muted); }
+.vs-hero-icon { display: grid; place-items: center; width: 88px; height: 88px; border-radius: 50%; background: var(--accent-soft); color: var(--link); }
+.vs-hero h2 { margin: 8px 0 0; font-size: 21px; color: var(--heading); }
+.vs-hero p { margin: 0 0 8px; line-height: 1.45; }
+.vs-head { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 10px 9px 14px; border-bottom: 1px solid var(--line); }
+.vs-back { display: none; align-items: center; justify-content: center; width: 34px; height: 34px; flex-shrink: 0; border: 0; border-radius: 50%; background: transparent; color: var(--link); cursor: pointer; }
+.vs-head-text { flex: 1; display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.vs-head-text b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; color: var(--heading); }
+.vs-head-text small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--muted); }
+.vs-is-online { font-weight: 600; color: var(--vs-online); }
+.vs-head-actions { position: relative; display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.vs-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin: 0; padding: 0; flex-shrink: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.vs-icon-button:hover { background: var(--hover); color: var(--heading); }
+.vs-icon-button.on { background: var(--accent-soft); color: var(--link); }
+.vs-icon-button.small { width: 28px; height: 28px; }
+.vs-icon-button:disabled { opacity: .4; cursor: default; }
+select.vs-state { max-width: 130px; padding: 4px 8px; border: 1px solid transparent; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer; }
+select.vs-state.waiting, select.vs-state.waiting:focus { background: var(--warn-bg); color: var(--warn); }
+select.vs-state.active, select.vs-state.active:focus { background: var(--bad-bg); color: var(--bad); }
+select.vs-state.solved, select.vs-state.solved:focus { background: var(--good-bg); color: var(--good); }
+select.vs-state.small { padding: 1px 6px; font-size: 11px; }
+.vs-state option { background: var(--surface); color: var(--text); }
+.vs-subtabs { display: flex; gap: 2px; flex-shrink: 0; overflow-x: auto; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.vs-subtabs button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px 6px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.vs-subtabs button.on { border-bottom-color: var(--accent); color: var(--link); }
+.vs-count { font-style: normal; min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--input); font-size: 11px; text-align: center; }
+
+/* ---- Ajajoon ---- */
+.vs-body { position: relative; display: flex; flex: 1; min-height: 0; background: var(--vs-chat-bg); }
+.vs-scroll { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+.vs-flow { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; min-height: 100%; padding: 10px 16px 12px; }
+.vs-day { display: flex; justify-content: center; position: sticky; top: 4px; z-index: 2; margin: 10px 0 6px; pointer-events: none; }
+.vs-day span { padding: 2px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow); color: var(--muted); font-size: 12px; font-weight: 600; }
+.vs-newline { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; color: var(--bad); font-size: 12px; font-weight: 700; }
+.vs-newline::before, .vs-newline::after { content: ""; flex: 1; height: 1px; background: var(--bad-line); }
+.vs-subject-row { display: flex; align-items: center; align-self: center; gap: 7px; max-width: 94%; margin: 10px 0 4px; color: var(--muted); }
+.vs-subject-row b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--heading); }
+.vs-older { align-self: center; margin: 2px 0 6px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--link); font-size: 12px; cursor: pointer; }
+.vs-msg { display: flex; align-items: flex-start; gap: 8px; }
+.vs-msg.first { margin-top: 8px; }
+.vs-msg.mine { justify-content: flex-end; }
+.vs-msg-avatar { width: 32px; flex-shrink: 0; }
+.vs-msg-avatar .vs-avatar { width: 32px; height: 32px; font-size: 12px; }
+.vs-msg-col { display: flex; flex-direction: column; align-items: flex-start; flex: 1; min-width: 0; }
+.vs-msg.mine .vs-msg-col { align-items: flex-end; }
+.vs-from { margin: 0 0 2px 10px; color: var(--av); font-size: 12px; font-weight: 700; }
+:root[data-theme=dark] .vs-from { color: color-mix(in srgb, var(--av) 55%, #fff); }
+.vs-bubble-line { position: relative; display: flex; align-items: center; gap: 2px; max-width: min(640px, 82%); min-width: 0; }
+.vs-msg.mine .vs-bubble-line { flex-direction: row-reverse; }
+.vs-bubble { display: flex; flex-direction: column; gap: 6px; min-width: 72px; max-width: 100%; padding: 7px 11px 5px; border-radius: 16px; background: var(--vs-other); box-shadow: 0 1px 1px rgba(19, 38, 57, .1); overflow-wrap: anywhere; }
+.vs-msg.mine .vs-bubble { background: var(--vs-own); }
+.vs-msg.other:not(.first) .vs-bubble { border-top-left-radius: 5px; }
+.vs-msg.other:not(.last) .vs-bubble { border-bottom-left-radius: 5px; }
+.vs-msg.mine:not(.first) .vs-bubble { border-top-right-radius: 5px; }
+.vs-msg.mine:not(.last) .vs-bubble { border-bottom-right-radius: 5px; }
+.vs-msg.vs-flash .vs-bubble { animation: vs-flash 1.6s ease; }
+@keyframes vs-flash { 0%, 45% { box-shadow: 0 0 0 3px var(--focus); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.vs-text { white-space: pre-wrap; line-height: 1.4; }
+.vs-text a { color: var(--link); }
+.vs-meta { display: inline-flex; align-items: center; align-self: flex-end; gap: 5px; color: var(--muted); font-size: 11px; line-height: 1; white-space: nowrap; }
+.vs-ticks { display: inline-flex; }
+.vs-ticks.seen { color: #1f7ac2; }
+:root[data-theme=dark] .vs-ticks.seen { color: #6fd0e2; }
+.vs-more { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex-shrink: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); opacity: 0; cursor: pointer; }
+.vs-more:hover { background: var(--surface); }
+.vs-msg:hover .vs-more, .vs-more:focus-visible, .vs-msg.menu-open .vs-more { opacity: 1; }
+@media (hover: none) { .vs-more { opacity: .6; } }
+.vs-quote { display: flex; flex-direction: column; min-width: 0; max-width: 100%; padding: 4px 9px; border: 0; border-left: 3px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--muted) 12%, transparent); font-size: 12px; text-align: left; cursor: pointer; }
+.vs-quote b { color: var(--link); }
+.vs-quote span { max-width: 340px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+.vs-tag { display: inline-flex; align-items: center; align-self: flex-start; gap: 5px; padding: 2px 9px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); font-size: 12px; font-weight: 700; }
+.vs-tag-done { color: var(--good); }
+.vs-bend { display: flex; flex-direction: column; gap: 3px; min-width: min(300px, 100%); padding: 8px 10px; border: 1px solid var(--line); border-left: 4px solid #2e9e5b; border-radius: 10px; background: var(--surface); }
+.vs-bend.warn { border-left-color: #e0a800; }
+.vs-bend.bad { border-left-color: #d64545; }
+.vs-bend p { margin: 0; font-size: 13px; line-height: 1.35; }
+.vs-bend-head { display: flex; align-items: center; gap: 6px; color: var(--heading); }
+.vs-bend-summary { white-space: pre-wrap; }
+.vs-bend-verdict { font-weight: 700; color: var(--good); }
+.vs-bend.warn .vs-bend-verdict { color: var(--warn); }
+.vs-bend.bad .vs-bend-verdict { color: var(--bad); }
+.vs-link { padding: 0; border: 0; background: transparent; color: var(--link); font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.vs-link:hover { text-decoration: underline; }
+.vs-preview-image { display: flex; justify-content: center; max-width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; cursor: zoom-in; }
+.vs-preview-image img { display: block; max-width: min(420px, 100%); max-height: 260px; min-width: 180px; object-fit: contain; }
+.vs-images { display: grid; gap: 4px; max-width: 100%; }
+.vs-images.n2, .vs-images.n3, .vs-images.n4 { grid-template-columns: 1fr 1fr; width: min(380px, 60vw); }
+.vs-images button { padding: 0; border: 0; border-radius: 10px; background: var(--input); overflow: hidden; cursor: zoom-in; }
+.vs-images img { display: block; width: 100%; height: 150px; object-fit: cover; }
+.vs-images.n1 { justify-items: start; }
+.vs-images.n1 button { max-width: 100%; border: 1px solid var(--line); background: #fff; }
+.vs-images.n1 img { width: auto; height: auto; min-width: 160px; max-width: min(400px, 100%); max-height: 300px; object-fit: contain; }
+.vs-file-row { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.vs-file { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); text-align: left; cursor: pointer; }
+.vs-file:hover { background: var(--hover); }
+.vs-kind { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 40px; height: 34px; padding: 0 5px; border-radius: 7px; background: var(--kind, #5b7a99); color: #fff; font-size: 11px; font-weight: 800; }
+.vs-file-text { display: flex; flex-direction: column; min-width: 0; }
+.vs-file-text b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 600; }
+.vs-file-text small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 11px; }
+.vs-file-download { display: inline-flex; padding: 6px; flex-shrink: 0; border-radius: 50%; color: var(--muted); }
+.vs-file-download:hover { background: var(--hover); color: var(--heading); }
+.vs-reactions { display: flex; flex-wrap: wrap; gap: 4px; position: relative; z-index: 1; margin-top: -3px; padding: 0 8px; }
+.vs-reaction { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow); font-size: 13px; cursor: pointer; }
+.vs-reaction b { font-size: 11px; color: var(--muted); }
+.vs-reaction.mine { border-color: var(--accent); background: var(--accent-soft); }
+.vs-reaction:disabled { cursor: default; }
+.vs-typing-bubble { display: inline-flex; align-items: center; align-self: flex-start; gap: 5px; margin-top: 8px; padding: 7px 12px; border-radius: 16px; background: var(--vs-other); color: var(--muted); font-size: 12px; }
+.vs-typing-bubble i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: vs-bounce 1.2s infinite; }
+.vs-typing-bubble i:nth-of-type(2) { animation-delay: .15s; }
+.vs-typing-bubble i:nth-of-type(3) { animation-delay: .3s; }
+@keyframes vs-bounce { 0%, 60%, 100% { transform: none; opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
+.vs-jump { position: absolute; right: 18px; bottom: 12px; display: none; align-items: center; justify-content: center; width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); color: var(--muted); cursor: pointer; z-index: 3; }
+.vs-away .vs-jump { display: inline-flex; }
+.vs-drop-hint { position: absolute; inset: 8px; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--surface) 88%, var(--accent)); color: var(--link); font-weight: 700; pointer-events: none; z-index: 6; }
+.vs-dropping .vs-drop-hint { display: flex; }
+
+/* ---- Menüüd ---- */
+.vs-backdrop { position: fixed; inset: 0; z-index: 30; }
+.vs-menu { position: absolute; z-index: 31; display: flex; flex-direction: column; gap: 1px; min-width: 210px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 12px 32px rgba(10, 20, 35, .24); }
+.vs-menu > button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; }
+.vs-menu > button:hover { background: var(--hover); }
+.vs-menu > button.danger { color: var(--bad); }
+.vs-menu > button.danger:hover { background: var(--bad-bg); }
+.vs-menu-note { padding: 8px 10px; color: var(--muted); font-size: 12px; }
+.vs-head-menu { top: calc(100% + 4px); right: 0; }
+.vs-row-menu { top: calc(100% - 10px); right: 10px; }
+.vs-msg-menu { top: calc(100% + 2px); left: 0; width: 250px; }
+.vs-msg.mine .vs-msg-menu { right: 0; left: auto; }
+.vs-react-row { display: flex; justify-content: space-between; margin-bottom: 4px; padding: 0 0 6px; border-bottom: 1px solid var(--line); }
+.vs-react-row button { padding: 3px 4px; border: 0; border-radius: 8px; background: transparent; font-size: 19px; line-height: 1.2; cursor: pointer; }
+.vs-react-row button:hover { background: var(--hover); transform: scale(1.15); }
+.vs-react-row button.on { background: var(--accent-soft); }
+.vs-menu-states { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 3px 0; padding: 7px 8px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.vs-menu-states > span { width: 100%; }
+.vs-menu-states button { padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; background: transparent; font-size: 12px; cursor: pointer; }
+.vs-menu-states button.on { border-color: transparent; font-weight: 700; }
+.vs-menu-states button.waiting.on { background: var(--warn-bg); color: var(--warn); }
+.vs-menu-states button.active.on { background: var(--bad-bg); color: var(--bad); }
+.vs-menu-states button.solved.on { background: var(--good-bg); color: var(--good); }
+
+/* ---- Kirjutamine ---- */
+.vs-composer { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
+.vs-composer.vs-closed { flex-direction: row; align-items: center; justify-content: center; gap: 8px; padding: 14px; color: var(--muted); text-align: center; }
+.vs-compose-row { display: flex; align-items: flex-end; gap: 4px; }
+.vs-compose-row textarea { flex: 1; min-width: 0; max-height: 180px; padding: 8px 14px; border-radius: 19px; line-height: 1.35; resize: none; }
+.vs-file-input { display: none; }
+.vs-send { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex-shrink: 0; border: 0; border-radius: 50%; background: var(--accent); color: #fff; cursor: pointer; }
+.vs-send:hover { background: var(--accent-hover); }
+.vs-send:disabled { opacity: .4; cursor: default; }
+.vs-replying, .vs-continuing { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.vs-replying { padding: 4px 6px 4px 10px; border-left: 3px solid var(--accent); border-radius: 10px; background: var(--input); }
+.vs-replying-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.vs-continuing { padding: 0 8px; color: var(--muted); font-size: 12px; }
+.vs-continuing b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text); }
+.vs-continuing > span, .vs-continuing .vs-link { flex-shrink: 0; font-size: 12px; }
+.vs-subject-line { display: flex; align-items: center; gap: 6px; }
+input.vs-subject { flex: 1; min-width: 0; padding: 7px 12px; border-radius: 10px; font-weight: 600; }
+.vs-pending { display: flex; flex-wrap: wrap; gap: 6px; max-height: 130px; overflow-y: auto; }
+.vs-pending-file { display: inline-flex; align-items: center; gap: 8px; max-width: 270px; padding: 4px 4px 4px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--input); }
+.vs-pending-file img { width: 34px; height: 34px; object-fit: cover; border-radius: 6px; }
+.vs-pending-file .vs-kind { min-width: 34px; height: 30px; font-size: 10px; }
+.vs-pending-text { display: flex; flex-direction: column; min-width: 0; font-size: 12px; }
+.vs-pending-text b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.vs-pending-text small { color: var(--muted); }
+.vs-error { color: var(--bad); font-size: 13px; }
+.vs-warn { margin: 0; color: var(--warn); font-size: 13px; }
+.vs-emoji { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 2px; max-height: 148px; overflow-y: auto; padding: 6px; border-radius: 12px; background: var(--input); }
+.vs-emoji button { padding: 3px; border: 0; border-radius: 8px; background: transparent; font-size: 20px; cursor: pointer; }
+.vs-emoji button:hover { background: var(--surface); }
+.vs-compose-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 0 6px; color: var(--muted); font-size: 12px; }
+.vs-compose-extra label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.vs-compose-extra select { padding: 2px 6px; font-size: 12px; }
+.vs-progress { height: 4px; border-radius: 4px; background: var(--input); overflow: hidden; }
+.vs-progress i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+
+/* ---- Manused ja painutuse andmed ---- */
+.vs-files { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; overflow-y: auto; padding: 2px 14px 14px; }
+.vs-files .vs-group { margin: 10px 0 2px; }
+.vs-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+.vs-gallery button { aspect-ratio: 1; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; cursor: zoom-in; }
+.vs-gallery img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.vs-bends { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; overflow-y: auto; padding: 12px; background: var(--vs-chat-bg); }
+.vs-bends > * { flex-shrink: 0; }
+.vs-bend-card { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
+.vs-bend-card header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.vs-bend-card header > div { display: flex; flex-direction: column; min-width: 0; }
+.vs-bend-card header b { color: var(--heading); overflow-wrap: anywhere; }
+.vs-bend-card header small { color: var(--muted); font-size: 12px; }
+.vs-bend-card header .vs-link { flex-shrink: 0; }
+.vs-verdict { margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--good-bg); color: var(--good); font-weight: 700; }
+.vs-verdict.warn { background: var(--warn-bg); color: var(--warn); }
+.vs-verdict.bad { background: var(--bad-bg); color: var(--bad); }
+.vs-bend-content { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; }
+.vs-bend-content .vs-preview-image img { max-width: min(300px, 100%); max-height: 220px; }
+.vs-bend-info { display: flex; flex-direction: column; flex: 1; gap: 7px; min-width: 230px; }
+.vs-bend-info p { margin: 0; white-space: pre-wrap; font-size: 13px; }
+.vs-bend-info .button { align-self: flex-start; }
+.vs-bend-values { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 16px; margin: 0; font-size: 13px; }
+.vs-bend-values dt { color: var(--muted); }
+.vs-bend-values dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.vs-bend-table { align-self: flex-start; border-collapse: collapse; font-size: 13px; }
+.vs-bend-table th, .vs-bend-table td { padding: 3px 12px 3px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+.vs-bend-table th { color: var(--muted); font-size: 12px; }
+.vs-bend-marks { margin: 0; padding-left: 20px; font-size: 13px; }
+.vs-bend-files { display: flex; flex-wrap: wrap; gap: 6px; }
+.vs-bend-files .vs-file { flex: 0 1 260px; }
+
+/* ---- Aknad ---- */
+.vs-overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(10, 18, 28, .5); z-index: 40; }
+.vs-dialog { display: flex; flex-direction: column; gap: 10px; width: min(470px, 100%); max-height: min(660px, calc(100dvh - 32px)); padding: 14px 16px; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: 0 24px 64px rgba(0, 0, 0, .35); }
+.vs-dialog h3 { margin: 0; font-size: 17px; color: var(--heading); }
+.vs-dialog-head { display: flex; justify-content: space-between; align-items: center; }
+.vs-dialog .vs-search { margin: 0; flex-shrink: 0; }
+.vs-dialog .vs-filters { padding: 0; }
+.vs-confirm { width: min(400px, 100%); }
+.vs-confirm p { margin: 0; line-height: 1.45; }
+.vs-dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
+.vs-pick { display: flex; flex-direction: column; flex: 1; gap: 2px; min-height: 130px; overflow-y: auto; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
+.vs-pick-row { display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding: 6px 8px; border-radius: 10px; cursor: pointer; }
+.vs-pick-row:hover { background: var(--row-hover); }
+.vs-pick-row.on { background: var(--accent-soft); }
+.vs-pick-row .vs-avatar { width: 34px; height: 34px; font-size: 12px; }
+.vs-pick-row .vs-row-main { gap: 0; }
+.vs-pick-row b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.vs-pick-row small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
+.vs-pick-none { padding: 16px; text-align: center; }
+.vs-members { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vs-member { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; background: var(--input); font-size: 12px; }
+.vs-online-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--vs-online); }
+.vs-group-note { margin: 0; }
+textarea.vs-comment { resize: vertical; flex-shrink: 0; }
+.vs-forward-preview { display: flex; flex-direction: column; flex-shrink: 0; min-width: 0; padding: 6px 10px; border-left: 3px solid var(--accent); border-radius: 8px; background: var(--input); font-size: 13px; }
+.vs-forward-preview span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* ---- Failivaatur ---- */
+.vs-viewer { position: fixed; inset: 0; display: flex; flex-direction: column; background: #090e16; color: #e8eef5; outline: 0; z-index: 45; }
+.vs-viewer-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
+.vs-viewer-name { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.vs-viewer-name b, .vs-viewer-name small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.vs-viewer-name small { color: #9fb0c3; font-size: 12px; }
+.vs-viewer-position { color: #9fb0c3; font-size: 12px; white-space: nowrap; }
+.vs-viewer .vs-icon-button { color: #e8eef5; }
+.vs-viewer .vs-icon-button:hover { background: rgba(255, 255, 255, .13); color: #fff; }
+.vs-viewer-body { position: relative; display: flex; align-items: center; justify-content: center; flex: 1; min-height: 0; overflow: auto; padding: 0 14px 12px; }
+.vs-viewer-body > img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
+.vs-viewer-body:has(> img.zoomed) { display: block; text-align: center; }
+.vs-viewer-body > img.zoomed { max-width: none; max-height: none; cursor: zoom-out; }
+.vs-viewer-body > iframe { width: 100%; height: 100%; border: 0; border-radius: 8px; background: #fff; }
+.vs-viewer-body > .vs-scene { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 8px; background: #fff; overflow: hidden; touch-action: none; cursor: grab; }
+.vs-viewer-other { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 420px; text-align: center; }
+.vs-viewer-other p { margin: 0; }
+.vs-viewer-other .button { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.vs-kind.big { min-width: 68px; height: 58px; font-size: 15px; }
+.vs-viewer-note { margin: 0 14px 12px; color: #9fb0c3; font-size: 12px; text-align: center; }
+.vs-viewer-note a { color: #7fd3e6; }
+.vs-viewer-arrow { position: absolute; top: 50%; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-top: -22px; border: 0; border-radius: 50%; background: rgba(20, 30, 45, .6); color: #fff; cursor: pointer; }
+.vs-viewer-arrow:hover { background: rgba(60, 80, 105, .85); }
+.vs-viewer-arrow.previous { left: 14px; }
+.vs-viewer-arrow.next { right: 14px; }
+.vs-viewer-arrow.next svg { transform: scaleX(-1); }
+.vs-viewer .vs-loading { color: #e8eef5; }
+
+/* ---- Olekud ---- */
+.vs-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 22px; color: var(--muted); }
+.vs-spinner { width: 18px; height: 18px; flex-shrink: 0; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: vs-spin .8s linear infinite; }
+@keyframes vs-spin { to { transform: rotate(360deg); } }
+.vs-none { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 30px 18px; color: var(--muted); text-align: center; }
+.vs-none p { margin: 0; line-height: 1.4; }
+.vs-empty-chat { margin: auto; }
+
+/* ---- Ettepanekud (administraator) ---- */
+.vs-ideas-mode { grid-template-columns: 84px minmax(0, 1fr); }
+.vs-ideas { display: flex; min-width: 0; min-height: 0; }
+.vs-ideas > .work { padding: 0; }
+
+/* ---- Kitsam ekraan ---- */
+@media (max-width: 1100px) {
+  .vs { grid-template-columns: 64px minmax(240px, 300px) minmax(0, 1fr); gap: 6px; padding: 6px; }
+  .vs-ideas-mode { grid-template-columns: 64px minmax(0, 1fr); }
+  .vs-rail-item { font-size: 9.5px; letter-spacing: -.2px; }
+  .vs-bubble-line { max-width: 90%; }
+}
+
+/* ---- Telefon: üks veerg korraga, vaated all ribal ---- */
+@media (max-width: 800px) {
+  .vs, .vs-ideas-mode { display: flex; flex-direction: column; gap: 0; padding: 0; }
+  .vs-list, .vs-pane, .vs-ideas { order: 1; flex: 1; border: 0; border-radius: 0; box-shadow: none; }
+  .vs-rail { order: 2; flex-direction: row; flex-shrink: 0; overflow-x: auto; padding: 3px 4px calc(3px + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 0; }
+  .vs-rail-item { flex: 1; min-width: 58px; padding: 6px 2px 4px; }
+  .vs-rail-space { display: none; }
+  .vs:not(.vs-has-open) > .vs-pane { display: none; }
+  .vs.vs-has-open > .vs-list, .vs.vs-has-open > .vs-rail { display: none; }
+  .vs-back { display: inline-flex; margin-left: -6px; }
+  .vs-head { gap: 8px; padding: 7px 8px; }
+  .vs-head .vs-avatar { width: 36px; height: 36px; font-size: 12px; }
+  .vs-head-actions { gap: 0; }
+  select.vs-state { max-width: 104px; }
+  .vs-subtabs { padding: 0 6px; }
+  .vs-flow { padding: 8px 8px 10px; }
+  .vs-bubble-line { max-width: 94%; }
+  .vs-msg-menu { width: 232px; }
+  .vs-composer { padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
+  .vs-compose-row { gap: 0; }
+  .vs-compose-row textarea { margin: 0 2px; padding: 8px 12px; }
+  .vs-compose-row .vs-icon-button { width: 34px; }
+  .vs-overlay { align-items: flex-end; padding: 0; }
+  .vs-dialog { width: 100%; max-height: 92dvh; border-radius: 18px 18px 0 0; }
+  .vs-viewer-arrow { width: 38px; height: 38px; margin-top: -19px; }
+  .vs ~ .toast { right: 12px; bottom: 72px; left: 12px; max-width: none; }
+}
+
+/* ---- Päis: märgutuli sakil ja telefonis rohkem ruumi vestlusele ---- */
+.top .tab .vs-badge { margin-left: 7px; vertical-align: 1px; }
+@media (max-width: 800px) {
+  .app.chat-full > .top, .app.chat-full > .banner, .app.chat-full > .help-panel { display: none; }
+  .app.chat-open > .top { min-height: 0; padding: 6px 8px; gap: 6px; }
+  .app.chat-open > .top .logo, .app.chat-open > .top .download-button, .app.chat-open > .top .version { display: none; }
+  .app.chat-open > .top .tabs { order: -1; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .app.chat-open > .top .tabs::-webkit-scrollbar { display: none; }
+  .app.chat-open > .top .tab { flex-shrink: 0; white-space: nowrap; }
+  /* Avatud leht (Vestlused) kohe näha, mitte keritava rea lõpus. */
+  .app.chat-open > .top .tab.active { order: -1; }
+}

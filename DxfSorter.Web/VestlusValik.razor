@@ -1,0 +1,242 @@
+@inject IJSRuntime JS
+@* Valiku aken: uus sõnum (inimesed või kanal), edastamine (sihtkoht ja kommentaar) ja vestlusesse osalejate lisamine. *@
+
+<div class="vs-overlay" @onclick="() => OnClose.InvokeAsync()">
+    <div class="vs-dialog vs-choose" role="dialog" aria-modal="true" aria-label="@Heading" @onclick:stopPropagation="true" @onkeydown="KeyAsync">
+        <header class="vs-dialog-head">
+            <h3>@Heading</h3>
+            <button type="button" class="vs-icon-button" title="Sulge" @onclick="() => OnClose.InvokeAsync()"><VestlusIkoon Name="close" /></button>
+        </header>
+        @if (Kind == "new")
+        {
+            <div class="vs-filters">
+                <button type="button" class="vs-chip @(channelTab ? "" : "on")" @onclick="() => SetTab(false)">Inimesed</button>
+                <button type="button" class="vs-chip @(channelTab ? "on" : "")" @onclick="() => SetTab(true)">Kanal</button>
+            </div>
+        }
+        @if (Kind == "members" && Conversation != null)
+        {
+            <div class="vs-members">
+                <span class="muted">Vestluses on:</span>
+                @foreach (var email in Conversation.Members)
+                {
+                    <span class="vs-member" translate="no">
+                        @if (Store.Online.Contains(email))
+                        {
+                            <i class="vs-online-dot"></i>
+                        }
+                        @Store.Board.PersonName(email)
+                    </span>
+                }
+            </div>
+        }
+        <div class="vs-search">
+            <VestlusIkoon Name="search" Size="17" />
+            <input @ref="searchBox" type="search" placeholder="Otsi" aria-label="Otsi" autocomplete="off" @bind="query" @bind:event="oninput" />
+        </div>
+        <div class="vs-pick">
+            @foreach (var target in Targets)
+            {
+                var t = target;
+                <label class="vs-pick-row @(Chosen(t) ? "on" : "")" @key="t.Key">
+                    <input type="@(Multi ? "checkbox" : "radio")" name="vs-target" checked="@Chosen(t)" @onchange="() => Pick(t)" />
+                    <VestlusAvatar Name="@t.Title" Seed="@t.Key" Kind="t.Kind" Online="t.Online" />
+                    <span class="vs-row-main">
+                        <b translate="@ChatText.Translate(t.Title)">@t.Title</b>
+                        @if (t.Detail != "")
+                        {
+                            <small translate="no">@t.Detail</small>
+                        }
+                    </span>
+                </label>
+            }
+            @if (!Targets.Any())
+            {
+                <p class="muted vs-pick-none">@(query.Trim() != "" ? "Midagi ei leitud." : Kind == "members" ? "Kõik on juba vestluses." : "Valida pole midagi.")</p>
+            }
+        </div>
+        @if (Kind == "new" && !channelTab && people.Count > 1)
+        {
+            <p class="muted vs-group-note"><span>Rühmavestlus, osalejaid:</span> <b translate="no">@(people.Count + 1)</b></p>
+        }
+        @if (Kind == "new")
+        {
+            <input class="vs-subject" placeholder="Teema (pole kohustuslik)" aria-label="Teema" @bind="subject" @bind:event="oninput" />
+        }
+        @if (Kind == "forward" && Source != null)
+        {
+            <div class="vs-forward-preview">
+                <b translate="no">@Source.FromName</b>
+                <span translate="no">@SourceText</span>
+                @if (Source.Attachments.Any())
+                {
+                    <span translate="no">📎 @string.Join(", ", Source.Attachments.Select(f => f.Name))</span>
+                }
+            </div>
+            <textarea class="vs-comment" rows="2" placeholder="Lisa kommentaar…" aria-label="Kommentaar" @bind="comment" @bind:event="oninput"></textarea>
+            @if (Cut)
+            {
+                <p class="vs-warn">Edastatav tekst on pikem kui 8000 baiti: lõpp lõigatakse ära.</p>
+            }
+        }
+        <div class="vs-dialog-buttons">
+            <button type="button" class="button" @onclick="() => OnClose.InvokeAsync()">Loobu</button>
+            <button type="button" class="button primary" disabled="@(!Ready || busy)" @onclick="DoneAsync">@ActionName</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    public sealed record Choice(IReadOnlyList<string> Members, string Topic, string Subject, string Comment, string Key = "");
+
+    private sealed record Target(string Key, string Title, ChatKind Kind, IReadOnlyList<string> Members, string Topic, bool Online, string Detail);
+
+    [Parameter] public ChatStore Store { get; set; }
+    /// <summary>new, forward või members.</summary>
+    [Parameter] public string Kind { get; set; } = "new";
+    [Parameter] public ChatConversation Conversation { get; set; }
+    /// <summary>Edastatav sõnum.</summary>
+    [Parameter] public ChatItem Source { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<Choice> OnDone { get; set; }
+
+    private string query = "";
+    private string subject = "";
+    private string comment = "";
+    private bool channelTab;
+    private readonly HashSet<string> people = new(FoldComparer.Instance);
+    private bool busy;
+    private Target single;
+    private ElementReference searchBox;
+
+    private bool Multi => Kind == "members" || (Kind == "new" && !channelTab);
+
+    private string Heading => Kind switch { "forward" => "Edasta sõnum", "members" => "Osalejad", _ => "Uus sõnum" };
+
+    private string ActionName => Kind switch { "forward" => "Edasta", "members" => "Lisa osalejad", _ => "Alusta vestlust" };
+
+    private bool Ready => Kind switch
+    {
+        "forward" => single != null,
+        "members" => people.Count > 0,
+        _ => channelTab ? single != null : people.Count > 0,
+    };
+
+    private bool Cut => Source != null && ChatBoard.ByteLength(comment) + ChatBoard.ByteLength(Source.Text) + 120 > ChatBoard.TextByteLimit;
+
+    private string SourceText
+    {
+        get
+        {
+            var text = ChatBoard.FirstLine(Source.Text);
+            return text != "" ? text : Source.Title;
+        }
+    }
+
+    private bool Matches(string text) => query.Trim() == "" || (text ?? "").Contains(query.Trim(), StringComparison.CurrentCultureIgnoreCase);
+
+    private bool IsMe(string email) => ChatText.Same(email, Store.Me);
+
+    private Target PersonTarget(ChatApi.Person p) => IsMe(p.email)
+        ? new Target(ChatBoard.DirectKey(Store.Me), "Mina (märkmed)", ChatKind.Direct, new[] { Store.Me }, "", false, "")
+        : new Target(ChatBoard.DirectKey(p.email), p.Shown, ChatKind.Direct, new[] { p.email }, "", Store.Online.Contains(p.email), p.email);
+
+    private IEnumerable<Target> Channels(bool writableOnly) => Store.Topics.Where(t => !writableOnly || !t.closed)
+        .Select(t => new Target(ChatBoard.ChannelKey(t.id), "# " + Store.TopicName(t.id), ChatKind.Channel, Array.Empty<string>(), t.id, false, ""));
+
+    private IEnumerable<Target> Targets
+    {
+        get
+        {
+            IEnumerable<Target> list;
+            if (Kind == "forward")
+            {
+                var writable = Store.Topics.Where(t => !t.closed).Select(t => t.id).ToHashSet(StringComparer.Ordinal);
+                var conversations = Store.Board.Conversations.Where(c => c.Kind != ChatKind.Channel || writable.Contains(c.TopicId))
+                    .Select(c => new Target(c.Key, c.Title, c.Kind,
+                        c.Kind == ChatKind.Channel ? Array.Empty<string>() : (IReadOnlyList<string>)c.Members,
+                        c.Kind == ChatKind.Channel ? c.TopicId : "",
+                        c.Kind == ChatKind.Direct && c.Members.Count > 0 && !IsMe(c.Members[0]) && Store.Online.Contains(c.Members[0]), ""))
+                    .ToList();
+                var listed = conversations.Select(t => t.Key).ToHashSet(StringComparer.Ordinal);
+                list = conversations.Concat(Store.People.Select(PersonTarget).Where(t => !listed.Contains(t.Key)))
+                    .Concat(Channels(true).Where(t => !listed.Contains(t.Key)));
+            }
+            else if (Kind == "members")
+            {
+                var there = (Conversation?.Members ?? new List<string>()).ToHashSet(FoldComparer.Instance);
+                list = Store.People.Where(p => !IsMe(p.email) && !there.Contains(p.email)).Select(PersonTarget);
+            }
+            else if (channelTab)
+            {
+                list = Channels(true);
+            }
+            else
+            {
+                list = Store.People.OrderByDescending(p => IsMe(p.email)).Select(PersonTarget);
+            }
+            return list.Where(t => Matches(t.Title) || Matches(t.Detail));
+        }
+    }
+
+    private bool Chosen(Target t) => Multi ? people.Contains(t.Members.FirstOrDefault() ?? "") : single?.Key == t.Key;
+
+    private void Pick(Target t)
+    {
+        if (!Multi)
+        {
+            single = t;
+            return;
+        }
+        var email = t.Members.FirstOrDefault() ?? "";
+        if (email == "") return;
+        if (!people.Remove(email))
+        {
+            // Märkmed (mina ise) ja teised inimesed ei sobi ühte vestlusse.
+            if (IsMe(email)) people.Clear();
+            else people.Remove(Store.Me);
+            people.Add(email);
+        }
+    }
+
+    private void SetTab(bool channels)
+    {
+        channelTab = channels;
+        single = null;
+        query = "";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            await JS.InvokeVoidAsync("lmChat.autofocus", searchBox);
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private async Task KeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await OnClose.InvokeAsync();
+    }
+
+    private async Task DoneAsync()
+    {
+        if (!Ready || busy) return;
+        var choice = Multi
+            ? new Choice(people.ToList(), "", subject.Trim(), "")
+            : new Choice(single.Members, single.Topic, subject.Trim(), comment, single.Key);
+        busy = true;
+        try
+        {
+            await OnDone.InvokeAsync(choice);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

@@ -1,0 +1,528 @@
+@implements IDisposable
+@inject IJSRuntime JS
+@* 1.16.0 (kasutaja 22.12.2026: "vestluse vaade võiks midagi sellist olla ... postkast + chat"): ühel lehel vestlused (inimene, rühm,
+   kanal), postkast (saabunud, saadetud, arhiiv), joonised, tärniga sõnumid ja administraatoril parandusettepanekud. Andmed ja
+   tegevused on ChatStore-is, rühmitamine Windowsiga ühises mudelis (DxfSorter.Core ChatBoard). *@
+
+<div class="vs @(HasOpen ? "vs-has-open" : "") @(mode == "ideas" ? "vs-ideas-mode" : "")">
+    <nav class="vs-rail" aria-label="Vestluste vaated">
+        <button type="button" class="@Rail("chats")" @onclick='() => Switch("chats")'>
+            <span class="vs-rail-icon"><VestlusIkoon Name="chat" Size="22" />@Badge(Store.Unread)</span><span class="vs-rail-label">Vestlused</span>
+        </button>
+        <button type="button" class="@Rail("mail")" @onclick='() => Switch("mail")'>
+            <span class="vs-rail-icon"><VestlusIkoon Name="mail" Size="22" />@Badge(MailUnread)</span><span class="vs-rail-label">Postkast</span>
+        </button>
+        <button type="button" class="@Rail("drawings")" @onclick='() => Switch("drawings")'>
+            <span class="vs-rail-icon"><VestlusIkoon Name="ruler" Size="22" /></span><span class="vs-rail-label">Joonised</span>
+        </button>
+        <button type="button" class="@Rail("starred")" @onclick='() => Switch("starred")'>
+            <span class="vs-rail-icon"><VestlusIkoon Name="star" Size="22" /></span><span class="vs-rail-label">Tärniga</span>
+        </button>
+        @if (Auth.IsAdmin)
+        {
+            <button type="button" class="@Rail("ideas")" @onclick='() => Switch("ideas")'>
+                <span class="vs-rail-icon"><VestlusIkoon Name="bulb" Size="22" /></span><span class="vs-rail-label">Ettepanekud</span>
+            </button>
+        }
+        <span class="vs-rail-space"></span>
+        <button type="button" class="vs-rail-tool" title="Värskenda" @onclick="() => Store.ReloadAsync()"><VestlusIkoon Name="refresh" /></button>
+        <button type="button" class="vs-rail-tool" title="@(Store.Sound ? "Uue sõnumi heli on sees" : "Uue sõnumi heli on väljas")"
+                aria-pressed="@(Store.Sound ? "true" : "false")" @onclick="() => Store.SetSound(!Store.Sound)">
+            <VestlusIkoon Name="@(Store.Sound ? "bell" : "bell-off")" />
+        </button>
+    </nav>
+
+    @if (mode == "ideas" && Auth.IsAdmin)
+    {
+        <div class="vs-ideas"><Ettepanekud /></div>
+    }
+    else
+    {
+        <VestluseLoend Store="Store" Mode="@mode" Folder="folder" FolderChanged="SetFolder" Selected="@selectedKey" SelectedThread="@selectedThread"
+                       OnConversation="key => OpenConversationAsync(key)" OnThread="OpenThreadAsync" OnNew='() => dialog = "new"'
+                       OnPerson="email => StartAsync(new[] { email }, string.Empty)" OnChannel="topic => StartAsync(Array.Empty<string>(), topic)"
+                       OnAction="ConversationActionAsync" />
+        <VestluseAken Store="Store" Shown="Shown" OnChatTab="ChatTabAsync" Mode="@mode" Conversation="Current" ThreadItems="ThreadMessages()" ViewId="view" DividerId="@dividerId"
+                      Draft="CurrentDraft" FocusToken="focusToken" OnBack="Close" OnAction="MessageActionAsync"
+                      OnConversationAction="ConversationActionAsync" OnOpenConversation="key => OpenConversationAsync(key)"
+                      OnSent="SentAsync" OnOpenFile="OpenFile" OnNew='() => dialog = "new"' />
+    }
+</div>
+
+@if (dialog != "")
+{
+    <VestlusValik Store="Store" Kind="@dialog" Conversation="Current" Source="forwardItem" OnClose='() => dialog = ""' OnDone="DialogDoneAsync" />
+}
+@if (confirm != null)
+{
+    <div class="vs-overlay" @onclick="() => confirm = null" @onkeydown="ConfirmKey">
+        <div class="vs-dialog vs-confirm" role="alertdialog" aria-modal="true" @onclick:stopPropagation="true">
+            <h3>@confirm.Title</h3>
+            <p>@confirm.Text</p>
+            @if (confirm.Count > 1)
+            {
+                <p class="muted"><span>Sõnumeid:</span> <b>@confirm.Count</b></p>
+            }
+            <div class="vs-dialog-buttons">
+                <button type="button" class="button" @onclick="() => confirm = null">Loobu</button>
+                <button type="button" class="button danger" @ref="confirmButton" @onclick="ConfirmAsync">@confirm.Button</button>
+            </div>
+        </div>
+    </div>
+}
+@if (viewerItem != null)
+{
+    <VestlusVaatur Item="viewerItem" File="viewerFile" OnClose="() => viewerItem = null" OnFile="file => viewerFile = file" />
+}
+<Teade Text="@toast" Ok="toastOk" Stamp="toastStamp" />
+
+@code {
+    [Parameter] public ChatStore Store { get; set; }
+    /// <summary>Kas vestluse vaheleht on ees (muidu ei märgita sõnumeid loetuks).</summary>
+    [Parameter] public bool Shown { get; set; }
+    /// <summary>Telefonis avatud vestlus võtab kogu ekraani: App peidab päise.</summary>
+    [Parameter] public EventCallback<bool> OnImmersive { get; set; }
+
+    private sealed record Question(string Title, string Text, string Button, int Count, Func<Task> Action);
+
+    private ChatStore listening;
+    private bool wasShown;
+    private bool chatTab = true;
+    private bool immersive;
+    private string mode = "chats";
+    private ChatMailFolder folder = ChatMailFolder.Inbox;
+    private string selectedKey = "";
+    private string selectedThread = "";
+    private ChatConversation draft;
+    private string dividerId = "";
+    private int view;
+    private int focusToken;
+    private string dialog = "";
+    private ChatItem forwardItem;
+    private Question confirm;
+    private ElementReference confirmButton;
+    private Question focused;
+    private ChatItem viewerItem;
+    private ChatFile viewerFile;
+    private string toast = "";
+    private bool toastOk = true;
+    private int toastStamp;
+
+    private bool HasOpen => mode != "ideas" && Current != null;
+
+    private string Rail(string name) => mode == name ? "vs-rail-item on" : "vs-rail-item";
+
+    private static RenderFragment Badge(int count) => builder =>
+    {
+        if (count <= 0) return;
+        builder.OpenElement(0, "em");
+        builder.AddAttribute(1, "class", "vs-badge");
+        builder.AddContent(2, count > 99 ? "99+" : count.ToString(CultureInfo.InvariantCulture));
+        builder.CloseElement();
+    };
+
+    private int MailUnread => Store.Loaded ? Store.Board.Mail(ChatMailFolder.Inbox, unreadOnly: true).Count : 0;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (listening != Store)
+        {
+            if (listening != null)
+            {
+                listening.Changed -= OnStoreChanged;
+                listening.Toast -= OnToast;
+                listening.Moved -= OnMoved;
+            }
+            listening = Store;
+            Store.Changed += OnStoreChanged;
+            Store.Toast += OnToast;
+            Store.Moved += OnMoved;
+        }
+        if (Shown != wasShown)
+        {
+            wasShown = Shown;
+            await Store.SetActiveAsync(Shown);
+            if (Shown)
+            {
+                Watch();
+                await MarkShownAsync();
+            }
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var full = Shown && HasOpen;
+        if (full != immersive)
+        {
+            immersive = full;
+            await OnImmersive.InvokeAsync(full);
+        }
+        if (confirm != null && focused != confirm)
+        {
+            focused = confirm;
+            await confirmButton.FocusAsync();
+        }
+    }
+
+    private void OnStoreChanged() => InvokeAsync(async () =>
+    {
+        // Rühma liikmete muutumisel kolib postkasti teema uue võtme alla: avatud vaade läheb kaasa.
+        if (selectedThread != "" && selectedKey.StartsWith("g:", StringComparison.Ordinal) && ThreadMessages() is not { Count: > 0 }
+            && Store.Board.KeyOfThread(selectedThread) is { Length: > 0 } now && now.StartsWith("g:", StringComparison.Ordinal))
+        {
+            selectedKey = now;
+        }
+        StateHasChanged();
+        await MarkShownAsync();
+    });
+
+    private void OnMoved(string from, string to) => InvokeAsync(() =>
+    {
+        if (selectedThread != "" || selectedKey != from) return;
+        selectedKey = to;
+        draft = null;
+    });
+
+    /// <summary>Mille kohta heli ei tehta: avatud vestlus või postkasti teema.</summary>
+    private void Watch()
+    {
+        Store.OpenKey = selectedThread == "" ? selectedKey : "";
+        Store.OpenThread = selectedThread;
+    }
+
+    private async Task ChatTabAsync(bool chat)
+    {
+        chatTab = chat;
+        if (chat) await MarkShownAsync();
+    }
+
+    private void OnToast(string text, bool ok) => InvokeAsync(() =>
+    {
+        ShowToast(text, ok);
+        StateHasChanged();
+    });
+
+    private void ShowToast(string text, bool ok = true)
+    {
+        toast = text;
+        toastOk = ok;
+        toastStamp++;
+    }
+
+    // ---- Valik ----
+
+    private void Switch(string next)
+    {
+        if (mode == next) return;
+        mode = next;
+        selectedKey = selectedThread = "";
+        draft = null;
+        Watch();
+        if (next == "mail") folder = ChatMailFolder.Inbox;
+    }
+
+    private void SetFolder(ChatMailFolder next)
+    {
+        folder = next;
+        selectedKey = selectedThread = "";
+        Watch();
+    }
+
+    private void Close()
+    {
+        selectedKey = selectedThread = "";
+        draft = null;
+        Watch();
+    }
+
+    private List<ChatItem> ThreadMessages()
+    {
+        if (selectedThread == "" || mode == "chats") return null;
+        var all = Store.Items.Where(m => m.ThreadId == selectedThread && Store.Board.KeyOf(m) == selectedKey)
+            .OrderBy(m => m.Sent).ThenBy(m => m.Id, StringComparer.Ordinal).ToList();
+        if (mode == "mail") return all.Where(m => m.Archived == (folder == ChatMailFolder.Archive)).ToList();
+        var live = all.Where(m => !m.Archived).ToList();
+        return live.Count > 0 ? live : all;
+    }
+
+    private ChatConversation Current
+    {
+        get
+        {
+            if (selectedKey == "" || mode == "ideas") return null;
+            if (selectedThread != "" && ThreadMessages() is not { Count: > 0 }) return null;
+            return Store.Board.Find(selectedKey)
+                ?? (draft?.Key == selectedKey ? draft : selectedThread != "" ? ConversationFor(selectedKey) : null);
+        }
+    }
+
+    private ChatConversation ConversationFor(string key) =>
+        key.StartsWith("c:", StringComparison.Ordinal) ? Store.Board.Draft(Array.Empty<string>(), key[2..])
+        : key.StartsWith("g:", StringComparison.Ordinal) ? GroupFor(key)
+        : Store.Board.Draft(new[] { key.Length > 2 ? key[2..] : Store.Me });
+
+    /// <summary>Rühm võtme järgi (ka kahe inimese rühm, millest Draft teeks otsevestluse).</summary>
+    private ChatConversation GroupFor(string key)
+    {
+        var others = key[2..].Split(',').Where(m => !ChatText.Same(m, Store.Me)).ToList();
+        return others.Count > 1 ? Store.Board.Draft(others) : new ChatConversation
+        {
+            Key = key,
+            Kind = ChatKind.Group,
+            Members = others,
+            Title = others.Count == 0 ? "Rühmavestlus" : ChatBoard.FirstName(Store.Board.PersonName(others[0])),
+        };
+    }
+
+    private ChatDraft CurrentDraft => selectedKey == "" ? null
+        : DraftFor(selectedThread == "" ? selectedKey : "t:" + selectedThread + "|" + selectedKey);
+
+    private ChatDraft DraftFor(string key)
+    {
+        if (!Store.Drafts.TryGetValue(key, out var found)) Store.Drafts[key] = found = new ChatDraft();
+        return found;
+    }
+
+    private async Task OpenConversationAsync(string key)
+    {
+        mode = "chats";
+        selectedThread = "";
+        selectedKey = key;
+        if (draft?.Key != key) draft = null;
+        dividerId = Current?.Messages.FirstOrDefault(Store.Board.IsUnread)?.Id ?? "";
+        view++;
+        chatTab = true;
+        Watch();
+        await MarkShownAsync();
+    }
+
+    private async Task OpenThreadAsync(ChatThread thread)
+    {
+        selectedThread = thread.Id;
+        selectedKey = thread.ConversationKey;
+        draft = null;
+        dividerId = ThreadMessages()?.FirstOrDefault(Store.Board.IsUnread)?.Id ?? "";
+        view++;
+        chatTab = true;
+        Watch();
+        await MarkShownAsync();
+    }
+
+    /// <summary>Uus või olemasolev vestlus valitud inimestega või kanalil; subject avab uue teema.</summary>
+    private async Task StartAsync(IReadOnlyList<string> members, string topic, string subject = "")
+    {
+        var conversation = Store.Board.Draft(members, topic);
+        draft = Store.Board.Find(conversation.Key) == null ? conversation : null;
+        mode = "chats";
+        selectedThread = "";
+        selectedKey = conversation.Key;
+        if (subject != "")
+        {
+            var writing = DraftFor(selectedKey);
+            writing.SubjectOpen = true;
+            writing.Subject = subject;
+            writing.ReplyId = "";
+        }
+        dividerId = Current?.Messages.FirstOrDefault(Store.Board.IsUnread)?.Id ?? "";
+        view++;
+        focusToken++;
+        chatTab = true;
+        Watch();
+        await MarkShownAsync();
+    }
+
+    /// <summary>Avatud vaate lugemata sõnumid loetuks, kui leht on tegelikult ees.</summary>
+    private async Task MarkShownAsync()
+    {
+        if (!Shown || !chatTab || selectedKey == "") return;
+        var messages = selectedThread != "" ? ThreadMessages() : Current?.Messages;
+        var unread = messages?.Where(Store.Board.IsUnread).Select(m => m.Id).ToList();
+        if (unread == null || unread.Count == 0) return;
+        try
+        {
+            if (!await JS.InvokeAsync<bool>("lmChat.visible")) return;
+        }
+        catch (JSException)
+        {
+        }
+        await Store.MarkReadAsync(unread);
+    }
+
+    // ---- Tegevused ----
+
+    private async Task ConversationActionAsync(ChatCommand command)
+    {
+        var conversation = Store.Board.Find(command.Key) ?? (draft?.Key == command.Key ? draft : null);
+        if (conversation == null) return;
+        switch (command.Name)
+        {
+            case "pin":
+                await Store.PinAsync(command.Key, !conversation.Pinned);
+                break;
+            case "mute":
+                await Store.MuteAsync(command.Key, !conversation.Muted);
+                break;
+            case "read":
+                await Store.MarkReadAsync(conversation.Messages.Where(Store.Board.IsUnread).Select(m => m.Id));
+                break;
+            case "archive":
+                if (await Store.ArchiveAsync(conversation.Messages.ToList(), true)) ShowToast("Vestlus arhiveeritud. Leiad selle postkasti arhiivist.");
+                break;
+            case "delete":
+                var all = Store.Items.Where(m => Store.Board.KeyOf(m) == command.Key).ToList();
+                confirm = new("Kustuta vestlus", "Kustutan vestluse sõnumid sinu postkastist? Teistel jäävad need alles.", "Kustuta", all.Count,
+                    async () => { if (await Store.DeleteAsync(all)) ShowToast("Vestlus kustutatud."); });
+                break;
+            case "members":
+                dialog = "members";
+                break;
+        }
+    }
+
+    private async Task MessageActionAsync(ChatCommand command)
+    {
+        var item = command.Item;
+        if (item == null) return;
+        switch (command.Name)
+        {
+            case "reply":
+                var writing = CurrentDraft;
+                if (writing == null) return;
+                writing.ReplyId = item.Id;
+                writing.SubjectOpen = false;
+                focusToken++;
+                break;
+            case "react":
+                await Store.ReactAsync(item, command.Value);
+                break;
+            case "copy":
+                await CopyAsync(item);
+                break;
+            case "star":
+                await Store.StarAsync(item.Id, !item.Starred);
+                break;
+            case "state":
+                await Store.SetStateAsync(item, command.Value);
+                break;
+            case "forward":
+                forwardItem = item;
+                dialog = "forward";
+                break;
+            case "archive":
+                if (await Store.ArchiveAsync(new[] { item }, true)) ShowToast("Sõnum arhiveeritud.");
+                break;
+            case "restore":
+                if (await Store.ArchiveAsync(new[] { item }, false)) ShowToast("Sõnum taastatud.");
+                break;
+            case "delete":
+                confirm = new("Kustuta sõnum", "Kustutan selle sõnumi sinu postkastist? Teisel osapoolel jääb see alles.", "Kustuta", 1,
+                    async () => { if (await Store.DeleteAsync(new[] { item })) ShowToast("Sõnum kustutatud."); });
+                break;
+            case "archive-thread":
+                if (ThreadMessages() is { } shown && await Store.ArchiveAsync(shown, true)) ShowToast("Teema arhiveeritud.");
+                break;
+            case "restore-thread":
+                if (ThreadMessages() is { } archived && await Store.ArchiveAsync(archived, false)) ShowToast("Teema taastatud.");
+                break;
+            case "delete-thread":
+                if (ThreadMessages() is { } thread)
+                    confirm = new("Kustuta teema", "Kustutan teema sõnumid sinu postkastist? Teistel jäävad need alles.", "Kustuta", thread.Count,
+                        async () => { if (await Store.DeleteAsync(thread)) ShowToast("Teema kustutatud."); });
+                break;
+        }
+    }
+
+    private async Task CopyAsync(ChatItem item)
+    {
+        var text = item.Text.Trim();
+        if (text == "") text = string.Join(", ", item.Attachments.Select(f => f.Name));
+        if (text == "") text = item.Title;
+        try
+        {
+            if (await JS.InvokeAsync<bool>("lmChat.copy", text)) ShowToast("Kopeeritud.");
+            else ShowToast("Kopeerida ei õnnestunud.", false);
+        }
+        catch (JSException)
+        {
+            ShowToast("Kopeerida ei õnnestunud.", false);
+        }
+    }
+
+    private async Task DialogDoneAsync(VestlusValik.Choice choice)
+    {
+        var kind = dialog;
+        if (kind == "forward" && forwardItem != null)
+        {
+            // Aken (ja kommentaar) jääb lahti, kuni edastamine õnnestub.
+            var item = forwardItem;
+            var target = Store.Board.Find(choice.Key) ?? Store.Board.Draft(choice.Members, choice.Topic);
+            var quote = "↪ Edastatud – " + item.FromName + ", " + ChatText.Full(item.Sent) +
+                (item.Text.Trim() == "" ? "" : "\n" + item.Text.Trim());
+            var text = choice.Comment.Trim() == "" ? quote : choice.Comment.Trim() + "\n\n" + quote;
+            if (!await Store.ForwardAsync(item, target, text)) return;
+            ShowToast("Edastatud.");
+            if (dialog != "forward" || forwardItem != item) return;
+            dialog = "";
+            await OpenConversationAsync(target.Key);
+            return;
+        }
+        dialog = "";
+        if (kind == "new")
+        {
+            await StartAsync(choice.Members, choice.Topic, choice.Subject);
+        }
+        else if (kind == "members" && Current is { } conversation)
+        {
+            var key = await Store.AddMembersAsync(conversation, choice.Members);
+            if (key != null)
+            {
+                await OpenConversationAsync(key);
+                ShowToast("Osalejad lisatud.");
+            }
+        }
+    }
+
+    /// <summary>Pärast saatmist: kui vastus alustas uut teemat või vestlus tekkis alles nüüd, näita vestlust.</summary>
+    private async Task SentAsync(ChatSent sent)
+    {
+        // Aeglase saatmise ajal teise vestluse või teema avanud kasutajat tagasi ei viida.
+        if (sent.Key != selectedKey || sent.Thread != selectedThread) return;
+        dividerId = "";
+        var message = Store.Items.FirstOrDefault(m => m.Id == sent.Id);
+        if (selectedThread != "" && message != null && message.ThreadId != selectedThread)
+        {
+            await OpenConversationAsync(sent.Key);
+            return;
+        }
+        if (draft?.Key == sent.Key && Store.Board.Find(sent.Key) != null) draft = null;
+        // Arhiivist saadetud vastus ise pole arhiivis: näita seda saadetute all.
+        if (mode == "mail" && folder == ChatMailFolder.Archive && selectedThread != "") folder = ChatMailFolder.Sent;
+    }
+
+    private void OpenFile((ChatItem Item, ChatFile File) request)
+    {
+        viewerItem = request.Item;
+        viewerFile = request.File;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        var question = confirm;
+        confirm = null;
+        if (question != null) await question.Action();
+    }
+
+    private void ConfirmKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") confirm = null;
+    }
+
+    public void Dispose()
+    {
+        if (listening == null) return;
+        listening.Changed -= OnStoreChanged;
+        listening.Toast -= OnToast;
+        listening.Moved -= OnMoved;
+    }
+}

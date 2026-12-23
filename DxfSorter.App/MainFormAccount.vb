@@ -155,6 +155,8 @@ Partial Public Class MainForm
         cleanerButton.Text = If(laser AndAlso Not clean, "Laserile", "Jooniste puhastaja")
         ' 1.13.97 (kasutaja 22.12.2026): Mõõdumeistril on kasutajate all oma linnuke.
         measureButton.Visible = measure
+        ' 1.22.0: Joonestusel on kasutajate all oma linnuke (võti sketch).
+        sketchButton.Visible = NasAccount.Visible("sketch") AndAlso Not chatOnly
         bendButton.Visible = bend
         ' 1.13.33 (kasutaja 21.12.2026): kalkulaatori nähtavus kasutaja kaupa nagu teistel ülesannetel (võti calc).
         Dim calc = NasAccount.Visible("calc") AndAlso Not chatOnly

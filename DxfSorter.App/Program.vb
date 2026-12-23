@@ -279,6 +279,8 @@ Public Class MainForm
     ' Puuduvate mõõtude lisamine eraldi tööülesandena (1.13.90, kasutaja 22.12.2026).
     Private ReadOnly measureButton As New Button With {.Text = "Mõõdumeister", .AutoSize = True, .Tag = "workspace-tab"}
     Private ReadOnly bendButton As New Button With {.Text = "Painutus", .AutoSize = True, .Tag = "workspace-tab"}
+    ' 1.22.0 (kasutaja 23.12.2026): lahtilaotuse joonestamine eraldi tööülesandena (SketchForm), õigus "sketch".
+    Private ReadOnly sketchButton As New Button With {.Text = "Joonestus", .AutoSize = True, .Tag = "workspace-tab"}
     ' Kalkulaator (programm Calculaator) päises eraldi nupuna, kasutaja 19.12.2026; avab paigaldatud programmi (CalculatorLauncher).
     Private ReadOnly calculatorButton As New Button With {.Text = "Kalkulaator", .AutoSize = True, .Tag = "workspace-tab", .AccessibleName = "Ava kalkulaator"}
     Private current As DxfSorter.Drawing
@@ -299,6 +301,7 @@ Public Class MainForm
     ' Jooniste puhastaja samas aknas (14.12.2026; enne eraldi dialoog).
     Private cleanerView As DrawingCleanerForm
     Private measureView As DimensionForm
+    Private sketchView As SketchForm
     Private baseTitle As String = ""
     Private extractorTaskButton As Button
     Private ReadOnly tips As New ToolTip()
@@ -386,7 +389,7 @@ Public Class MainForm
         Dim tasks As New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True,
             .Padding = If(AppTheme.CompactScreen, New Padding(16, 5, 14, 5), New Padding(22, 10, 18, 10)), .Margin = Padding.Empty}
         Dim dxfButton As New Button With {.Text = "Eralda detailid", .AutoSize = True, .Tag = "workspace-tab"}
-        tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(measureButton) : tasks.Controls.Add(bendButton) : tasks.Controls.Add(calculatorButton)
+        tasks.Controls.Add(dxfButton) : tasks.Controls.Add(cleanerButton) : tasks.Controls.Add(measureButton) : tasks.Controls.Add(sketchButton) : tasks.Controls.Add(bendButton) : tasks.Controls.Add(calculatorButton)
         ' 1.19.0: ainult vestluste režiimis on nupurida peidus (MainFormShare.ShowChatOnlyView).
         taskStrip = tasks
         For Each taskButton As Control In tasks.Controls
@@ -449,6 +452,7 @@ Public Class MainForm
         tips.SetTipText(cleanerButton, "Ava: DXF või DWG." & Environment.NewLine & "Saad: puhta kontuuri ilma mõõtude ja tekstideta.")
         tips.SetTipText(measureButton, "Ava: PDF, DXF või DWG, millel on mõõte puudu." & Environment.NewLine & "Saad: sama joonise koos lisatud mõõtudega (PDF või DXF).")
         tips.SetTipText(bendButton, "Ava: STEP või külgvaatega joonis, või sisesta mõõdud." & Environment.NewLine & "Saad: pinnalaotuse, pingi kontrolli ja DXF-i.")
+        tips.SetTipText(sketchButton, "Joonista lahtilaotus ise või ava joonis: paindejooned, avad ja nurga leevendused." & Environment.NewLine & "Saad: 3D-eelvaate ja laotuse, mis läheb edasi Painutusse.")
         extractorTaskButton = dxfButton
         Dim content As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3}
         content.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
@@ -501,6 +505,7 @@ Public Class MainForm
         tips.SetTipText(calculatorButton, "Avab kalkulaatori siin aknas: pesitus, lõikeaeg ja pakkumine.")
         AddHandler cleanerButton.Click, Sub() ShowCleanerView()
         AddHandler measureButton.Click, Sub() ShowMeasureView()
+        AddHandler sketchButton.Click, Sub() ShowSketchView()
         AddHandler FormClosing, Sub(sender, e)
                                     If e.CloseReason <> CloseReason.UserClosing Then Return
                                     ' 1.13.59: NAS-iga jääb Lehemeister teavitusalasse tööle (postkast), detail ja pooleli töö jäävad alles.
@@ -854,6 +859,48 @@ Public Class MainForm
         If measureView IsNot Nothing Then measureView.Visible = False
     End Sub
 
+    ' Joonestus (1.22.0): sama vaade koos pooleli joonisega tuleb tagasi; "Edasi Painutusse" avab laotuse Painutuses.
+    Private Sub ShowSketchView()
+        If busy OrElse Not NasAccount.Visible("sketch") Then Return
+        If sketchView Is Nothing Then
+            Dim view As New SketchForm()
+            view.UseEmbedded()
+            AddHandler view.OpenInBending, Sub(fileName) OpenSketchInBending(fileName)
+            viewHost.Controls.Add(view)
+            sketchView = view
+            view.Show()
+        End If
+        If baseTitle = "" Then baseTitle = Text
+        Text = baseTitle & " — Joonestus"
+        NasErrorLog.CurrentTask = "Joonestus"
+        HideCalculatorView()
+        AppTheme.Highlight(sketchButton, True)
+        AppTheme.Highlight(cleanerButton, False)
+        AppTheme.Highlight(bendButton, False)
+        If extractorTaskButton IsNot Nothing Then AppTheme.Highlight(extractorTaskButton, False)
+        extractorView.Visible = False
+        If bendView IsNot Nothing Then bendView.Visible = False
+        If cleanerView IsNot Nothing Then cleanerView.Visible = False
+        sketchView.Visible = True
+        sketchView.BringToFront()
+        sketchView.Focus()
+        Diagnostics.EventInfo("Programmi olek", "MainForm; vaade=joonestus", "", "state_changed")
+    End Sub
+
+    Private Sub HideSketchView()
+        AppTheme.Highlight(sketchButton, False)
+        If sketchView IsNot Nothing Then sketchView.Visible = False
+    End Sub
+
+    Private Sub OpenSketchInBending(fileName As String)
+        If Not NasAccount.Visible("bend") Then
+            UiMessage.Show(Me, "Painutus ei ole sellele kasutajale lubatud. Laotuse saad salvestada nupuga ""Salvesta DXF…"".", "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+        ShowBendView()
+        If bendView IsNot Nothing AndAlso bendView.Visible Then bendView.OpenDrawingFromSketch(fileName)
+    End Sub
+
     Private Sub ShowCalculatorView()
         If busy OrElse calculatorShown OrElse Not NasAccount.Visible("calc") Then Return
         calculatorButton.Enabled = False
@@ -876,7 +923,8 @@ Public Class MainForm
         End Try
         viewBeforeCalculator = If(bendView IsNot Nothing AndAlso bendView.Visible, DirectCast(bendView, Control),
             If(cleanerView IsNot Nothing AndAlso cleanerView.Visible, DirectCast(cleanerView, Control),
-            If(measureView IsNot Nothing AndAlso measureView.Visible, DirectCast(measureView, Control), extractorView)))
+            If(measureView IsNot Nothing AndAlso measureView.Visible, DirectCast(measureView, Control),
+            If(sketchView IsNot Nothing AndAlso sketchView.Visible, DirectCast(sketchView, Control), extractorView))))
         If baseTitle = "" Then baseTitle = Text
         Text = baseTitle & " — Kalkulaator"
         NasErrorLog.CurrentTask = "Kalkulaator"
@@ -906,6 +954,8 @@ Public Class MainForm
             ShowCleanerView()
         ElseIf viewBeforeCalculator IsNot Nothing AndAlso viewBeforeCalculator Is measureView Then
             ShowMeasureView()
+        ElseIf viewBeforeCalculator IsNot Nothing AndAlso viewBeforeCalculator Is sketchView Then
+            ShowSketchView()
         Else
             ShowExtractorView()
         End If
@@ -914,6 +964,7 @@ Public Class MainForm
     ' Teise vaatesse minnes: kalkulaatori ja Mõõdumeistri vaade peitu ning nupud tavaliseks.
     Private Sub HideCalculatorView()
         HideMeasureView()
+        HideSketchView()
         calculatorShown = False
         AppTheme.Highlight(calculatorButton, False)
         If calculatorView IsNot Nothing Then calculatorView.Visible = False
@@ -938,6 +989,7 @@ Public Class MainForm
         open.Enabled = Not value
         cleanerButton.Enabled = Not value
         measureButton.Enabled = Not value
+        sketchButton.Enabled = Not value
         bendButton.Enabled = Not value
         confirmButton.Enabled = Not value AndAlso current IsNot Nothing AndAlso current.Mode = DxfSorter.DrawingMode.Unlabelled
         UpdateSave()

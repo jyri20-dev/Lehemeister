@@ -29,6 +29,7 @@ Friend NotInheritable Class WorkspaceHelpForm
         AddSection(layout, "Eralda detailid", "Ava joonis, kontrolli detailide andmeid ja salvesta need eraldi DXF-failidena.")
         AddSection(layout, "Jooniste puhastaja", "Vali eemaldatavad objektid ja kihid. Vaata tulemust ning salvesta puhastatud koopia.")
         AddSection(layout, "Mõõdumeister", "Lisa joonisele puuduvad mõõdud: ava PDF, DXF või DWG, tõmba kast ümber vaate, kontrolli pakutud mõõdud ja prindi.")
+        AddSection(layout, "Joonestus", "Joonista lahtilaotus pealtvaates või ava joonis: lisa paindejooned ja avad, vali igale nurgale leevendus (ruut, ümar auk või kinnine nurk) ja mine nupuga edasi Painutusse.")
         AddSection(layout, "Painutus", "Ava joonis või sisesta mõõdud. Vali pink ja tööriistad, kontrolli painet ning salvesta pinnalaotus.")
         ' Kasutaja soov 15.12.2026: Abi all on näha, millal painutuse andmebaasi muudeti; nupp näitab, mis oli enne ja mis on nüüd.
         AddSection(layout, "Painutuse andmebaas", DxfSorter.Bending.DatabaseHistory.Summary())

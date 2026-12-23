@@ -129,6 +129,8 @@ Module Program
         ProfileDrawingRegression.Run()
         ViewsDrawingRegression.Run()
         PlainBendLineRegression.Run()
+        ' 1.22.0: Joonestuse lahtilaotus (nurga leevendused, paindejoonte kiht, tagasilugemine).
+        FlatSketchRegression.Run()
         BendLineEndRegression.Run()
         ClosedHemRegression.Run()
         PdfReadingRegression.Run()

@@ -774,7 +774,10 @@ Partial Friend Class BendCheckForm
         AddHandler orderButton.Click, AddressOf ChangeBendOrder
         AddHandler exportButton.EnabledChanged, Sub() UpdatePressExport()
         AddHandler verifyButton.Click, AddressOf AddVerified
-        AddHandler Shown, Sub() LoadData()
+        AddHandler Shown, Sub()
+                              LoadData()
+                              OpenWaitingWork()
+                          End Sub
     End Sub
 
     ' Vasaku paneeli plokk: valge kaart pealkirjaga.
@@ -1883,6 +1886,34 @@ Partial Friend Class BendCheckForm
     End Sub
 
     Friend Shared ReadOnly DrawingExtensions As String() = {".step", ".stp", ".dxf", ".dwg", ".pdf", ".bpx"}
+
+    ''' <summary>1.22.0: Joonestuses tehtud laotus (DXF paindejoonte kihiga) avatakse nagu iga teine joonis.</summary>
+    Friend Sub OpenDrawingFromSketch(fileName As String)
+        ' Värskelt loodud vaates laetakse painde andmed alles esimesel näitamisel (Shown): joonis avatakse pärast seda.
+        If Not bendDataLoaded Then
+            sketchFileWaiting = fileName
+            Return
+        End If
+        OpenDrawingFiles(New String() {fileName})
+    End Sub
+
+    Private bendDataLoaded As Boolean
+    Private sketchFileWaiting As String
+    Private shareWaiting As (Message As NasShare.ShareMessage, Files As List(Of String))
+
+    ''' <summary>Pärast painde andmete laadimist: avab selle, mis jäi ootele (Joonestuse laotus või saadetud painutus).</summary>
+    Private Sub OpenWaitingWork()
+        bendDataLoaded = True
+        If sketchFileWaiting IsNot Nothing Then
+            Dim waiting = sketchFileWaiting
+            sketchFileWaiting = Nothing
+            OpenDrawingFiles(New String() {waiting})
+        ElseIf shareWaiting.Message IsNot Nothing Then
+            Dim waiting = shareWaiting
+            shareWaiting = Nothing
+            OpenShareMessage(waiting.Message, waiting.Files)
+        End If
+    End Sub
 
     ' Valitud või aknasse lohistatud joonis(ed): üks joonis või koos DXF-laotus ja PDF (lohistamine nagu veebis, kasutaja 15.12.2026).
     Private Sub OpenDrawingFiles(names As String())

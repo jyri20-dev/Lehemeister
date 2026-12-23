@@ -118,6 +118,11 @@ Partial Friend Class BendCheckForm
     ''' <summary>Postkastist: saadud painutus Painutusse. files = allalaaditud joonised (võib olla tühi).</summary>
     Friend Sub OpenShareMessage(message As NasShare.ShareMessage, files As List(Of String))
         If message Is Nothing Then Return
+        ' 1.22.0: kui Painutust ei ole selles töökorras veel avatud, on tööriistaandmed laadimata – saadetud seadistus rakendatakse pärast laadimist.
+        If Not bendDataLoaded Then
+            shareWaiting = (message, files)
+            Return
+        End If
         openingShare = True
         Try
             If files IsNot Nothing AndAlso files.Count > 0 Then

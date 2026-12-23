@@ -17,7 +17,7 @@ Imports System.Windows.Forms
 Friend Module NasAccount
     Public Const DefaultAddress As String = "http://192.168.1.31/lehemeister/"
     Private Const CookieName As String = "lehemeister_session"
-    Public ReadOnly Features As (Key As String, Name As String)() = {("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"), ("order", "Painete järjekord"), ("calc", "Kalkulaator"), ("chat", "Vestlused")}
+    Public ReadOnly Features As (Key As String, Name As String)() = {("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("sketch", "Joonestus"), ("bend", "Painutus"), ("order", "Painete järjekord"), ("calc", "Kalkulaator"), ("chat", "Vestlused")}
 
     Private ReadOnly cookies As New CookieContainer()
     Private client As HttpClient
@@ -251,6 +251,8 @@ Friend Module NasAccount
         Hidden = New HashSet(Of String)(Strings(state("hidden")), StringComparer.Ordinal)
         ' Vana NAS-i pakett ei tunne Mõõdumeistri õigust: siis kehtib talle puhastaja oma nagu enne 1.13.97.
         If Not Strings(state("features")).Contains("measure") AndAlso Hidden.Contains("clean") Then Hidden.Add("measure")
+        ' Vana NAS-i pakett ei tunne Joonestuse õigust (1.22.0): siis näeb seda see, kellel on nii Painutus kui ka puhastaja.
+        If Not Strings(state("features")).Contains("sketch") AndAlso (Hidden.Contains("bend") OrElse Hidden.Contains("clean")) Then Hidden.Add("sketch")
         Operators = Strings(user?("operators")).ToList()
         ChatOnly = IsTrue(user?("chat_only")) AndAlso Not IsAdmin
         Dim pendingNode = state("pending")

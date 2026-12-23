@@ -106,7 +106,7 @@ public static class Auth
     /// <summary>Tööülesanded, mida administraator saab tavakasutajate eest peita (võti, nimi).</summary>
     public static readonly (string Key, string Name)[] Features =
     {
-        ("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("bend", "Painutus"),
+        ("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("sketch", "Joonestus"), ("bend", "Painutus"),
         // 1.17.0 (kasutaja 23.12.2026): painete järjekorra muutmine Painutuses on eraldi antav õigus.
         ("order", "Painete järjekord"),
         // 1.16.0 (kasutaja 22.12.2026: "postkast + chat"): vestluste ja postkasti leht.

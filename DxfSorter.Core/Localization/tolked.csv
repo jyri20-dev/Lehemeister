@@ -1868,3 +1868,86 @@ Sõnumi tekst on kopeeritud.;The message text has been copied.;Текст соо
 Teksti ei saanud kopeerida.;The text could not be copied.;Не удалось скопировать текст.;
 Vali hiirega osa tekstist ja vajuta Ctrl+C või kopeeri kõik.;Select part of the text with the mouse and press Ctrl+C, or copy everything.;Выделите мышью часть текста и нажмите Ctrl+C или скопируйте всё.;
 Kopeeri kõik;Copy all;Копировать всё;
+Joonestus;Drafting;Черчение;
+Joonista lahtilaotus pealtvaates või ava joonis: lisa paindejooned ja avad, vali nurkadele leevendus ja mine edasi Painutusse.;Draw the flat pattern in top view or open a drawing: add bend lines and holes, choose a relief for the corners and continue to Bending.;Начертите развёртку в виде сверху или откройте чертёж: добавьте линии гиба и отверстия, выберите вырез для углов и перейдите в Гибку.;
+Joonista lahtilaotus ise või ava joonis: paindejooned, avad ja nurga leevendused.;Draw the flat pattern yourself or open a drawing: bend lines, holes and corner reliefs.;Начертите развёртку сами или откройте чертёж: линии гиба, отверстия и угловые вырезы.;
+Saad: 3D-eelvaate ja laotuse, mis läheb edasi Painutusse.;You get: a 3D preview and a flat pattern that continues to Bending.;Результат: 3D-просмотр и развёртка, которая передаётся в Гибку.;
+Joonista lahtilaotus pealtvaates või ava joonis: lisa paindejooned ja avad, vali igale nurgale leevendus (ruut, ümar auk või kinnine nurk) ja mine nupuga edasi Painutusse.;Draw the flat pattern in top view or open a drawing: add bend lines and holes, choose a relief for each corner (square, round hole or closed corner) and continue to Bending with the button.;Начертите развёртку в виде сверху или откройте чертёж: добавьте линии гиба и отверстия, выберите для каждого угла вырез (квадрат, круглое отверстие или закрытый угол) и кнопкой перейдите в Гибку.;
+Uus plaat…;New sheet…;Новый лист…;
+Nimi:;Name:;Имя:;
+Paksus millimeetrites;Thickness in millimetres;Толщина в миллиметрах;
+Paindejoon;Bend line;Линия гиба;
+Auk;Hole;Отверстие;
+Valitud;Selected;Выбрано;
+Tulemus;Result;Результат;
+3D-eelvaade;3D preview;3D-просмотр;
+Midagi ei ole valitud.;Nothing is selected.;Ничего не выбрано.;
+Midagi ei ole valitud. Nurga leevenduse määramiseks klõpsa nurga rombil.;Nothing is selected. To set a corner relief, click the corner diamond.;Ничего не выбрано. Чтобы задать угловой вырез, щёлкните ромб в углу.;
+Nurk (°):;Angle (°):;Угол (°):;
+Painde nurk;Bend angle;Угол гиба;
+Painde suund;Bend direction;Направление гиба;
+Sise-R (0 = tööriistast):;Inner R (0 = from tool):;Внутр. R (0 = по инструменту):;
+Painde siseraadius;Bend inner radius;Внутренний радиус гиба;
+Asukoht (mm):;Position (mm):;Положение (мм):;
+Asukoht X (mm):;Position X (mm):;Положение X (мм):;
+Asukoht Y (mm):;Position Y (mm):;Положение Y (мм):;
+Paindejoone asukoht;Bend line position;Положение линии гиба;
+Ava Ø (mm):;Hole Ø (mm):;Отверстие Ø (мм):;
+Ava läbimõõt;Hole diameter;Диаметр отверстия;
+Ava keskkoha X;Hole centre X;Центр отверстия X;
+Ava keskkoha Y;Hole centre Y;Центр отверстия Y;
+Ümar ava.;Round hole.;Круглое отверстие.;
+Nurga leevendus:;Corner relief:;Угловой вырез:;
+Nurga leevendus;Corner relief;Угловой вырез;
+Suurus (mm):;Size (mm):;Размер (мм):;
+Leevenduse suurus;Relief size;Размер выреза;
+Ruudu külg (mm):;Square side (mm):;Сторона квадрата (мм):;
+Augu läbimõõt (mm):;Hole diameter (mm):;Диаметр отверстия (мм):;
+Tipu raadius (mm):;Tip radius (mm):;Радиус вершины (мм):;
+Sama kõigile nurkadele;Same for all corners;То же для всех углов;
+Edasi Painutusse;Continue to Bending;Далее в Гибку;
+Ei muuda;No change;Не менять;
+Ainult sälk;Notch only;Только надрез;
+Ruut;Square;Квадрат;
+Ümar auk;Round hole;Круглое отверстие;
+Kinnine nurk (nagu Boostis);Closed corner (as in Boost);Закрытый угол (как в Boost);
+Klõpsa kontuuri nurgad järjest\; topeltklõps, Enter või klõps esimesel punktil sulgeb. Tagasilüke võtab viimase punkti, Esc katkestab.;Click the contour corners one after another\; a double-click, Enter or a click on the first point closes it. Backspace removes the last point, Esc cancels.;Щёлкайте углы контура по порядку\; двойной щелчок, Enter или щелчок по первой точке замыкает контур. Backspace убирает последнюю точку, Esc отменяет.;
+Klõpsa detailil: paindejoon tuleb lähima serva suunas üle kogu detaili. Lohistades saad joone punktist punkti.;Click on the part: the bend line runs across the whole part parallel to the nearest edge. Drag to draw the line from point to point.;Щёлкните по детали: линия гиба пройдёт через всю деталь параллельно ближайшей кромке. Перетаскиванием линия чертится от точки до точки.;
+Klõpsa ava keskkoht. Läbimõõtu ja asukohta saad muuta all.;Click the hole centre. The diameter and position can be changed below.;Щёлкните центр отверстия. Диаметр и положение можно изменить ниже.;
+Klõpsa paindejoonel, aval või nurga rombil. Paindejoont ja ava saab lohistada\; Delete kustutab. Rullik suumib, parem nupp nihutab.;Click a bend line, a hole or a corner diamond. Bend lines and holes can be dragged\; Delete removes them. The wheel zooms, the right button pans.;Щёлкните линию гиба, отверстие или ромб в углу. Линии гиба и отверстия можно перетаскивать\; Delete удаляет. Колесо масштабирует, правая кнопка сдвигает.;
+Tee plaat;Make sheet;Создать лист;
+Lahtilaotuse laius (mm):;Flat pattern width (mm):;Ширина развёртки (мм):;
+Lahtilaotuse kõrgus (mm):;Flat pattern height (mm):;Высота развёртки (мм):;
+Praegune joonis (painded, avad) asendatakse uue plaadiga.;The current drawing (bends, holes) will be replaced with a new sheet.;Текущий чертёж (гибы, отверстия) будет заменён новым листом.;
+Ava lahtilaotuse joonis;Open flat pattern drawing;Открыть чертёж развёртки;
+Salvesta lahtilaotus;Save flat pattern;Сохранить развёртку;
+Lahtilaotuse joonis;Flat pattern drawing;Чертёж развёртки;
+3D-eelvaade tekib, kui kontuur on korras.;The 3D preview appears when the contour is in order.;3D-просмотр появится, когда контур будет в порядке.;
+Lisa paindejoon: 3D-eelvaade näitab painutatud detaili.;Add a bend line: the 3D preview shows the bent part.;Добавьте линию гиба: 3D-просмотр покажет согнутую деталь.;
+3D-eelvaadet ei saanud teha:;The 3D preview could not be made:;Не удалось построить 3D-просмотр:;algus
+Lahtilaotus salvestatud:;Flat pattern saved:;Развёртка сохранена:;algus
+Joonis avatud:;Drawing opened:;Чертёж открыт:;algus
+Paindejoon P;Bend line P;Линия гиба P;algus
+Nurk kohas X;Corner at X;Угол в точке X;algus
+(paindejoonte ristumiskoht).;(where the bend lines cross).;(пересечение линий гиба).;osa
+, pikkus;, length;, длина;osa
+– paindejooni;– bend lines;– линий гиба;osa
+, nurki;, corners;, углов;osa
+. Nurgad on muutmata: vali nurga romb ja määra leevendus.;. The corners are unchanged: select a corner diamond and set the relief.;. Углы не изменены: выберите ромб в углу и задайте вырез.;osa
+Paindeid;Bends;Гибов;osa
+Nurki töödeldud:;Corners processed:;Обработано углов:;osa
+leevenduse suurus ei sobi: jäeti muutmata.;relief size does not fit: left unchanged.;размер выреза не подходит: оставлено без изменений.;osa
+Nurga (;Corner (;Угол (;osa
+Nurga töötlus eraldas detailist tüki (;Corner processing separated a piece from the part (;Обработка угла отделила от детали кусок (;osa
+mm²): see jäeti välja. Kontrolli kontuuri.;mm²): it was left out. Check the contour.;мм²): он исключён. Проверьте контур.;osa
+ei jää kontuuri sisse: jäeti välja.;is not inside the contour: left out.;не попадает внутрь контура: исключена.;osa
+Painutus ei ole sellele kasutajale lubatud. Laotuse saad salvestada nupuga "Salvesta DXF…".;Bending is not allowed for this user. You can save the flat pattern with the "Save DXF…" button.;Гибка этому пользователю не разрешена. Развёртку можно сохранить кнопкой «Сохранить DXF…».;
+Paindejoon (;Bend line (;Линия гиба (;osa
+, avasid;, holes;, отверстий;osa
+Kontuuril peab olema vähemalt kolm punkti.;The contour must have at least three points.;В контуре должно быть не менее трёх точек.;
+Kontuuri ei ole: joonista plaat või ava joonis.;There is no contour: draw a sheet or open a drawing.;Контура нет: начертите лист или откройте чертёж.;
+Sisesta paksus.;Enter the thickness.;Введите толщину.;
+Nurga töötlus lõikaks kogu detaili ära. Kontrolli paindejooni.;Corner processing would cut away the whole part. Check the bend lines.;Обработка угла вырезала бы всю деталь. Проверьте линии гиба.;
+Kontuurist ei jäänud midagi alles.;Nothing is left of the contour.;От контура ничего не осталось.;
+Kontuurist ei saanud lahtilaotust:;The contour could not be turned into a flat pattern:;Не удалось получить развёртку из контура:;algus
+DXF-i kirjutamine ebaõnnestus:;Writing the DXF failed:;Не удалось записать DXF:;algus

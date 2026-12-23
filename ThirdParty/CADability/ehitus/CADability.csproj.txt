@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- CADability tuum (MIT, github.com/FriendsOfCADability/CADability, versioon 2.1.0, lähtekoodi seis 22.12.2026).
+       Lehemeistri ehitus: .NET 8, sama ACadSharp 3.8.0 mis mujal programmis (teist ACadSharpi ei ole), allkirjastamata,
+       ilma silumiskoodita igas konfiguratsioonis (nagu ülesvoolu väljalase), hoiatused välja lülitatud.
+       Mida on muudetud: vt ../LEHEMEISTER-MUUDATUSED.md. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>CADability</AssemblyName>
+    <RootNamespace>CADability</RootNamespace>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>annotations</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants></DefineConstants>
+    <DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>
+    <WarningLevel>0</WarningLevel>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <RunAnalyzers>false</RunAnalyzers>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Version>2.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="MenuResource.xml" />
+    <EmbeddedResource Include="StringTableDeutsch.xml" />
+    <EmbeddedResource Include="StringTableEnglish.xml" />
+    <EmbeddedResource Include="StrokeFonts\*.jhf" LogicalName="CADability.StrokeFonts.%(Filename)%(Extension)" />
+    <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
+    <PackageReference Include="ACadSharp" Version="3.8.0" />
+  </ItemGroup>
+</Project>

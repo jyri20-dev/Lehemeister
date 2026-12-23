@@ -125,6 +125,11 @@ Partial Friend Class BendCheckForm
                 Return BendOrderScenes.ForDrawing(lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatBlank.Cutouts, lastFlatMarks, lastFlatThickness, ids)
             End If
             If IsGeneralStepPart() Then
+                ' 1.24.0: kui mudelit saab sammhaaval painutada (SolidFold), näitab pilt detaili valitud sammuni; muidu valmis mudelit.
+                If HasStepFold() Then
+                    Return BendOrderScenes.ForFold(stepShop.Pattern, Function(bendLine) stepShop.Bends.FindIndex(Function(bend) bend.Index = bendLine.BendIndex), stepFold,
+                                                   stepShop.Bends.Select(Function(bend) bend.Index).ToList())
+                End If
                 Return BendOrderScenes.ForSolid(stepShop.Pattern, Function(bendLine) stepShop.Bends.FindIndex(Function(bend) bend.Index = bendLine.BendIndex), stepSolidMesh)
             End If
             If current IsNot Nothing Then

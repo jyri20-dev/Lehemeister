@@ -168,11 +168,16 @@ Partial Friend Class BendCheckForm
             If currentView = "sim" Then
                 If IsDrawingSimMode() Then
                     ' 1.13.32: joonise 3D-järjekorras kokkupõrkeid ei kontrollita, pealkiri ütleb seda.
-                    heading = If(current Is Nothing AndAlso drawingSimOrder IsNot Nothing AndAlso ActiveOrder(drawingSimOrder.Count) IsNot Nothing,
-                                 "Sinu järjekord (kontrollimata):", "Joonise järjekord (kontrollimata):")
+                    Dim foldSim = HasStepFold()
+                    heading = If(foldSim, If(ActiveOrder(stepShop.Bends.Count) IsNot Nothing, "Sinu järjekord (kontrollimata):", "Mudeli järjekord (kontrollimata):"),
+                                 If(current Is Nothing AndAlso drawingSimOrder IsNot Nothing AndAlso ActiveOrder(drawingSimOrder.Count) IsNot Nothing,
+                                    "Sinu järjekord (kontrollimata):", "Joonise järjekord (kontrollimata):"))
                     If drawingSimSteps IsNot Nothing AndAlso drawingSimOrder IsNot Nothing Then
-                        items = BendSequence.ItemsForOrder(drawingSimOrder, lastFlatMarks.Select(Function(mark) mark.Up).ToList(),
-                                                           lastFlatMarks.Select(Function(mark) mark.Angle).ToList())
+                        ' 1.24.0: STEP-mudeli 3D-järjekorras tulevad suund ja nurk painete tabelist.
+                        items = If(foldSim, BendSequence.ItemsForOrder(drawingSimOrder, stepShop.Bends.Select(Function(bend) bend.Up).ToList(),
+                                                                       stepShop.Bends.Select(Function(bend) bend.Angle).ToList()),
+                                   BendSequence.ItemsForOrder(drawingSimOrder, lastFlatMarks.Select(Function(mark) mark.Up).ToList(),
+                                                              lastFlatMarks.Select(Function(mark) mark.Angle).ToList()))
                         shownStep = drawingSimIndex
                     End If
                 ElseIf simPlan IsNot Nothing AndAlso simTools IsNot Nothing Then

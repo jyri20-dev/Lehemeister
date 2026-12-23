@@ -1322,8 +1322,8 @@ Kontrolli postkasti kohe (sagedus: nime menüü → Postkasti kontroll);Check th
 # 1.13.64: märkimine laotusel, Shift sirge mõõt, vestluse olek.
 Märgi;Mark;Отметить;
 Märgi koht laotusel (ring ja märkus);Mark a spot on the flat pattern (circle and note);Отметить место на развёртке (круг и примечание);
-Märkimine: lohista ümber koha (ring) ja kirjuta märkus; paremklõps märgil kustutab.;Marking: drag around the spot (circle) and write a note; right-click a mark to delete it.;Отметка: обведите место (круг) и напишите примечание; правый щелчок по отметке удаляет её.;
-Märkus selle koha kohta (nt "3 ava venivad välja"; võib jätta tühjaks):;Note about this spot (e.g. "3 holes stretch"; may be left empty):;Примечание к этому месту (напр. «3 отверстия вытягиваются»; можно оставить пустым):;
+Märkimine: lohista ümber koha (ring) ja kirjuta märkus\; paremklõps märgil kustutab.;Marking: drag around the spot (circle) and write a note\; right-click a mark to delete it.;Отметка: обведите место (круг) и напишите примечание\; правый щелчок по отметке удаляет её.;
+Märkus selle koha kohta (nt "3 ava venivad välja"\; võib jätta tühjaks):;Note about this spot (e.g. "3 holes stretch"\; may be left empty):;Примечание к этому месту (напр. «3 отверстия вытягиваются»\; можно оставить пустым):;
 Klõpsa teine punkt (Shift = sirge joon, paremklõps kustutab mõõdud).;Click the second point (Shift = straight line, right-click clears the measurements).;Щёлкните вторую точку (Shift — прямая линия, правый щелчок удаляет размеры).;
 Ootel;Waiting;Ожидает;
 Pooleli;In progress;В работе;
@@ -1951,3 +1951,120 @@ Nurga töötlus lõikaks kogu detaili ära. Kontrolli paindejooni.;Corner proces
 Kontuurist ei jäänud midagi alles.;Nothing is left of the contour.;От контура ничего не осталось.;
 Kontuurist ei saanud lahtilaotust:;The contour could not be turned into a flat pattern:;Не удалось получить развёртку из контура:;algus
 DXF-i kirjutamine ebaõnnestus:;Writing the DXF failed:;Не удалось записать DXF:;algus
+Paindejooned ristuvad nurgas, mis on lahti lõikamata. Vali nurga romb ja määra leevendus (ruut, ümar auk, kinnine nurk või ainult sälk), siis saab detaili Painutusse saata.;The bend lines cross in a corner that has not been cut open. Select the corner diamond and set a relief (square, round hole, closed corner or notch only)\; then the part can be sent to Bending.;Линии гиба пересекаются в углу, который не вырезан. Выберите ромб в углу и задайте вырез (квадрат, круглое отверстие, закрытый угол или только надрез)\; тогда деталь можно отправить в Гибку.;
+Nurgas (;In corner (;В углу (;osa
+) ristuvad paindejooned ja nurgatükk on lahti lõikamata: vali nurgale leevendus, muidu ei saa detaili painutada.;) the bend lines cross and the corner piece is not cut open: choose a relief for the corner, otherwise the part cannot be bent.;) линии гиба пересекаются, а угол не вырезан: выберите вырез для угла, иначе деталь нельзя согнуть.;osa
+): valitud tööriistade mahaarvamine on selle siseraadiuse jaoks liiga suur (painderiba laius;): the deduction of the selected tools is too large for this inner radius (bend strip width;): вычет выбранного инструмента слишком велик для этого внутреннего радиуса (ширина полосы гиба;osa
+mm). Vali väiksema raadiusega tempel või kitsam matriits või kontrolli mudeli siseraadiust.;mm). Choose a punch with a smaller radius or a narrower die, or check the inner radius of the model.;мм). Выберите пуансон с меньшим радиусом или более узкую матрицу либо проверьте внутренний радиус модели.;osa
+2D/3D joonestus;2D/3D drafting;2D/3D черчение;
+Uus;New;Новый;
+Too lahtilaotus;Bring flat pattern;Взять развёртку;
+Muuda;Edit;Правка;
+Võta tagasi;Undo;Отменить;
+Tee uuesti;Redo;Повторить;
+Nihuta;Move;Переместить;
+Pööra;Rotate;Повернуть;
+Peegelda;Mirror;Отразить;
+Skaleeri;Scale;Масштаб;
+Reamuster;Linear pattern;Линейный массив;
+Ringmuster;Circular pattern;Круговой массив;
+Murdjoon;Polyline;Полилиния;
+Ristkülik;Rectangle;Прямоугольник;
+Kaar;Arc;Дуга;
+Kärbi;Trim;Обрезать;
+Poolita;Split;Разделить;
+Ümarda nurk;Fillet corner;Скруглить угол;
+Faas;Chamfer;Фаска;
+Samakaugus;Offset;Эквидистанта;
+Mõõt;Dimension;Размер;
+Kast;Box;Параллелепипед;
+Silinder;Cylinder;Цилиндр;
+Koonus;Cone;Конус;
+Kera;Sphere;Сфера;
+Pressi välja;Extrude;Выдавить;
+Pöördkeha;Revolve;Тело вращения;
+Tõmba pinda;Push/pull face;Тянуть грань;
+Liida;Unite;Объединить;
+Lahuta;Subtract;Вычесть;
+Ühisosa;Intersect;Пересечение;
+Ümarda servad;Fillet edges;Скруглить рёбра;
+Faasi servad;Chamfer edges;Фаска рёбер;
+Õõnesta;Shell;Оболочка;
+Pealt;Top;Сверху;
+Eest;Front;Спереди;
+Paremalt;Right;Справа;
+Isomeetria;Isometric;Изометрия;
+Alusta tühja mudelit.;Start an empty model.;Начать пустую модель.;
+Ava STEP, DXF või DWG.;Open STEP, DXF or DWG.;Открыть STEP, DXF или DWG.;
+Too lahtilaotuse režiimis tehtud detail painutatud 3D-kehana siia.;Bring the part made in flat pattern mode here as a bent 3D body.;Перенести сюда деталь из режима развёртки как согнутое 3D-тело.;
+Salvesta mudel STEP-failina.;Save the model as a STEP file.;Сохранить модель в файл STEP.;
+Salvesta 2D-joonis DXF-failina.;Save the 2D drawing as a DXF file.;Сохранить 2D-чертёж в файл DXF.;
+Salvesta mudel STEP-ina ja ava see Painutuses (lahtilaotus, pingi kontroll).;Save the model as STEP and open it in Bending (flat pattern, press check).;Сохранить модель в STEP и открыть в Гибке (развёртка, проверка пресса).;
+Võta viimane samm tagasi.;Undo the last step.;Отменить последний шаг.;
+Tee tagasi võetud samm uuesti.;Redo the undone step.;Повторить отменённый шаг.;
+Kustuta valitud objektid.;Delete the selected objects.;Удалить выбранные объекты.;
+Nihuta valitud objekte.;Move the selected objects.;Переместить выбранные объекты.;
+Pööra valitud objekte.;Rotate the selected objects.;Повернуть выбранные объекты.;
+Peegelda valitud objekte.;Mirror the selected objects.;Отразить выбранные объекты.;
+Muuda valitud objektide suurust.;Scale the selected objects.;Изменить размер выбранных объектов.;
+Kopeeri valitud objektid ridadesse ja veergudesse.;Copy the selected objects in rows and columns.;Скопировать выбранные объекты по строкам и столбцам.;
+Kopeeri valitud objektid ringi peale.;Copy the selected objects around a circle.;Скопировать выбранные объекты по окружности.;
+Joon kahe punkti vahel.;Line between two points.;Линия между двумя точками.;
+Mitmest lõigust joon.;Line of several segments.;Линия из нескольких отрезков.;
+Ristkülik kahe vastasnurga järgi.;Rectangle by two opposite corners.;Прямоугольник по двум противоположным углам.;
+Kaar läbi kolme punkti.;Arc through three points.;Дуга через три точки.;
+Kärbi joont teise joone juurest.;Trim a line at another line.;Обрезать линию по другой линии.;
+Lõika joon lõikepunktist kaheks.;Split a line in two at an intersection.;Разделить линию на две в точке пересечения.;
+Ümarda kahe joone nurk raadiusega.;Round the corner of two lines with a radius.;Скруглить угол двух линий радиусом.;
+Lõika kahe joone nurk faasiga.;Cut the corner of two lines with a chamfer.;Срезать угол двух линий фаской.;
+Joon või kontuur kindlal kaugusel olemasolevast (offset).;Line or contour at a set distance from an existing one (offset).;Линия или контур на заданном расстоянии от существующего (offset).;
+Lisa mõõt.;Add a dimension.;Добавить размер.;
+Lisa tekst.;Add text.;Добавить текст.;
+Risttahukas.;Box.;Параллелепипед.;
+Silinder.;Cylinder.;Цилиндр.;
+Koonus.;Cone.;Конус.;
+Kera.;Sphere.;Сфера.;
+Tee kinnisest kontuurist või pinnast keha (extrude).;Make a body from a closed contour or face (extrude).;Создать тело из замкнутого контура или грани (выдавливание).;
+Pööra kontuur ümber telje kehaks.;Revolve a contour around an axis into a body.;Повернуть контур вокруг оси в тело.;
+Lükka või tõmba keha pinda (push/pull).;Push or pull a face of the body.;Сдвинуть или вытянуть грань тела (push/pull).;
+Liida kaks keha üheks.;Unite two bodies into one.;Объединить два тела в одно.;
+Lõika üks keha teisest välja.;Cut one body out of another.;Вырезать одно тело из другого.;
+Jäta alles kahe keha ühisosa.;Keep the common part of two bodies.;Оставить общую часть двух тел.;
+Ümarda keha servad.;Round the edges of the body.;Скруглить рёбра тела.;
+Faasi keha servad.;Chamfer the edges of the body.;Снять фаски с рёбер тела.;
+Tee kehast kindla seinapaksusega kest.;Make the body a shell with a set wall thickness.;Сделать из тела оболочку с заданной толщиной стенки.;
+Vaade pealt.;View from top.;Вид сверху.;
+Vaade eest.;View from front.;Вид спереди.;
+Vaade paremalt.;View from right.;Вид справа.;
+Ruumiline vaade.;Three-dimensional view.;Объёмный вид.;
+Mahuta kogu mudel vaatesse.;Fit the whole model in the view.;Вписать всю модель в окно.;
+Vali käsk ülevalt\; mõõdud ja valikud küsib käsk paremal paneelil. Hiire rullik suumib, keskmine nupp nihutab.;Choose a command above\; it asks for dimensions and options in the panel on the right. The mouse wheel zooms, the middle button pans.;Выберите команду сверху\; размеры и параметры она запрашивает на панели справа. Колесо мыши масштабирует, средняя кнопка сдвигает.;
+Praegune mudel asendatakse. Kas jätkan?;The current model will be replaced. Continue?;Текущая модель будет заменена. Продолжить?;
+Uus tühi mudel.;New empty model.;Новая пустая модель.;
+Ava mudel või joonis;Open model or drawing;Открыть модель или чертёж;
+Mudelid ja joonised;Models and drawings;Модели и чертежи;
+Faili ei saanud avada:;The file could not be opened:;Не удалось открыть файл:;algus
+Avatud:;Opened:;Открыто:;algus
+Lahtilaotuse režiimis ei ole detaili, mida 3D-sse tuua (kontuur ja vähemalt üks paindejoon).;There is no part in flat pattern mode to bring into 3D (a contour and at least one bend line).;В режиме развёртки нет детали для переноса в 3D (контур и хотя бы одна линия гиба).;
+Mudel on tühi: ei ole midagi salvestada.;The model is empty: there is nothing to save.;Модель пуста: сохранять нечего.;
+Salvesta STEP;Save STEP;Сохранить STEP;
+Salvesta DXF;Save DXF;Сохранить DXF;
+STEP-mudel;STEP model;Модель STEP;
+Mudelis ei ole tahket keha. Painutus avab tahke keha: tee kontuurist keha käsuga "Pressi välja" või too lahtilaotuse detail.;The model has no solid body. Bending opens a solid body: make a body from the contour with "Extrude" or bring the flat pattern part.;В модели нет твёрдого тела. Гибка открывает твёрдое тело: создайте тело из контура командой «Выдавить» или перенесите деталь из развёртки.;
+Mudelis on;The model has;В модели;algus
+keha. Painutus avab ühe keha: liida kehad või kustuta üleliigsed.;bodies. Bending opens one body: unite the bodies or delete the extra ones.;тел. Гибка открывает одно тело: объедините тела или удалите лишние.;osa
+Joonista lahtilaotus pealtvaates või ava joonis: lisa paindejooned ja avad, vali igale nurgale leevendus (ruut, ümar auk või kinnine nurk) ja mine nupuga edasi Painutusse. Režiimis 2D/3D joonestus saab vabalt joonestada (joon, ristkülik, ringjoon, kärpimine, mõõdud) ja modelleerida 3D-s (kast, väljapressimine, liitmine, lahutamine, servade ümardus) ning saata keha Painutusse.;Draw the flat pattern in top view or open a drawing: add bend lines and holes, choose a relief for each corner (square, round hole or closed corner) and continue to Bending with the button. In 2D/3D drafting mode you can draw freely (line, rectangle, circle, trimming, dimensions) and model in 3D (box, extrude, unite, subtract, edge fillet) and send the body to Bending.;Начертите развёртку в виде сверху или откройте чертёж: добавьте линии гиба и отверстия, выберите для каждого угла вырез (квадрат, круглое отверстие или закрытый угол) и кнопкой перейдите в Гибку. В режиме 2D/3D черчения можно свободно чертить (линия, прямоугольник, окружность, обрезка, размеры) и моделировать в 3D (параллелепипед, выдавливание, объединение, вычитание, скругление рёбер) и отправить тело в Гибку.;
+Ringjoon;Circle;Окружность;
+Ringjoon keskpunkti ja raadiuse järgi.;Circle by centre and radius.;Окружность по центру и радиусу.;
+Mudeli järjekord (kontrollimata):;Model order (unchecked):;Порядок по модели (не проверен):;algus
+Simulatsiooni ei saa selle detaili kohta näidata:;The simulation cannot be shown for this part:;Симуляцию для этой детали показать нельзя:;algus
+Detail pärast seda sammu: varasemad painded on tehtud, hilisemad veel sirged. Kokkupõrkeid tööriistade ja pingiga siin ei kontrollita.;The part after this step: earlier bends are made, later ones are still flat. Collisions with the tools and the press are not checked here.;Деталь после этого шага: предыдущие гибы выполнены, следующие ещё прямые. Столкновения с инструментом и прессом здесь не проверяются.;
+mudelis ei ole paindeid.;the model has no bends.;в модели нет гибов.;osa
+kõik detaili osad ei ole painetega põhiosa küljes.;not all parts of the model are joined to the main part by bends.;не все части детали соединены гибами с основной частью.;osa
+mudeli pindu ei saanud 3D-s näidata.;the model's surfaces could not be shown in 3D.;поверхности модели не удалось показать в 3D.;osa
+mudeli pindu ei õnnestunud äärte ja painetega siduda;the model's surfaces could not be tied to the flanges and bends;поверхности модели не удалось связать с полками и гибами;osa
+sirgeks laotatud mudel ei jää tasapinda;the flattened model does not stay in one plane;развёрнутая модель не остаётся в одной плоскости;osa
+detaili ehitust ei osata sammhaaval näidata.;the structure of the part cannot be shown step by step.;строение детали нельзя показать по шагам.;osa
+tippu).;vertices).;вершин).;osa
+mm. Äärte tabelit ja kokkupõrkekontrolli selle detaili jaoks ei kasutata\; tulemus on pildi all.;mm. The flange table and the collision check are not used for this part\; the result is below the picture.;мм. Таблица полок и проверка столкновений для этой детали не используются\; результат под изображением.;osa
+alla;down;вниз;

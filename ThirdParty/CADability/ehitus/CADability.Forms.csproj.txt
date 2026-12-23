@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- CADability Windows.Forms kiht (lõuend, omaduste paneel, tööriistaribad). Ülesvoolus .NET 10, siin .NET 8 nagu Lehemeister.
+       Lehemeistri ehitus, vt ../LEHEMEISTER-MUUDATUSED.md. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>CADability.Forms</AssemblyName>
+    <RootNamespace>CADability.Forms</RootNamespace>
+    <LangVersion>12.0</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants></DefineConstants>
+    <DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>
+    <WarningLevel>0</WarningLevel>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <RunAnalyzers>false</RunAnalyzers>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <NoWarn>CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Cursors\**\*.cur" />
+    <EmbeddedResource Include="Bitmaps\**\*.bmp" />
+    <EmbeddedResource Include="Bitmaps\Hotspots.png" />
+    <ProjectReference Include="..\CADability\CADability.csproj" />
+    <ProjectReference Include="..\CADability.Printing.Gdi\CADability.Printing.Gdi.csproj" />
+  </ItemGroup>
+</Project>

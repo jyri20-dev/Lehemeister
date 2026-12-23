@@ -66,7 +66,8 @@ Namespace StepImport
             Return Build(reader.ReadSolids())
         End Function
 
-        Public Function Build(solids As IEnumerable(Of BrepSolid)) As StepSolidView
+        ''' <param name="faceOfQuad">Kui antud: iga nelinurga lähtetahk samas järjekorras (SolidFold seob pinnad äärte ja painetega).</param>
+        Public Function Build(solids As IEnumerable(Of BrepSolid), Optional faceOfQuad As List(Of BrepFace) = Nothing) As StepSolidView
             Dim list = solids.Where(Function(s) s IsNot Nothing).ToList()
             Dim minP = New V3(Double.MaxValue, Double.MaxValue, Double.MaxValue), maxP = New V3(Double.MinValue, Double.MinValue, Double.MinValue)
             Dim any = False
@@ -85,6 +86,7 @@ Namespace StepImport
             Dim tolerance = Math.Min(0.2, Math.Max(0.02, diagonal / 3000))
             For attempt = 0 To 2
                 view.Quads.Clear()
+                faceOfQuad?.Clear()
                 view.Faces = 0 : view.ApproximateFaces = 0 : view.SkippedFaces = 0
                 For Each solid In list
                     Dim centre = (minP + maxP) * 0.5
@@ -105,6 +107,11 @@ Namespace StepImport
                             If view.Quads.Count > before Then view.Quads.RemoveRange(before, view.Quads.Count - before)
                         End Try
                         If view.Quads.Count = before Then view.SkippedFaces += 1
+                        If faceOfQuad IsNot Nothing Then
+                            For added = before To view.Quads.Count - 1
+                                faceOfQuad.Add(face)
+                            Next
+                        End If
                     Next
                 Next
                 If view.Quads.Count <= MaxQuads Then Exit For

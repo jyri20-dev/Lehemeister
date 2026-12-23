@@ -815,12 +815,79 @@ Partial Friend Class BendCheckForm
 
     ' 1.15.0: kui sama detaili saab näidata pingis (profiil, plaan ja tegelik kontuur), käib simulatsioon seal, mitte eraldi voltimisena.
     Private Function IsDrawingSimMode() As Boolean
+        ' 1.24.0: mitmes suunas painutatud STEP-detail painutatakse samas 3D-vaates mudeli enda pindadega (SolidFold).
+        If HasStepFold() Then Return True
         Return HasDrawingPreview() AndAlso Not (simPlan IsNot Nothing AndAlso simTools IsNot Nothing AndAlso simPlan.Steps.Count + simPlan.Failures.Count > 0 AndAlso CurrentOutline() IsNot Nothing)
     End Function
+
+    ' ---- STEP-mudeli simulatsioon (1.24.0, kasutaja 23.12.2026: "painutamise simulatsioon ei näita enam detaili") ----
+    ' Pingi simulatsioon töötab ainult profiilil (kõik painded paralleelsed); karbil, kandikul ja hargneval detailil oli simulatsiooni
+    ' vaade tühi. Nüüd painutatakse mudel 3D-s sammhaaval painete tabeli (või kasutaja) järjekorras. Kokkupõrkeid ei kontrollita.
+    Private stepFold As SolidFold
+    Private stepFoldModel As SheetMetalModel
+    Private stepFoldProblem As String = ""
+    Private stepFoldEnvelope As (Low As Vec3, High As Vec3)
+
+    ' Seob mudeli pinnad äärte ja painetega üks kord mudeli kohta (tööriistade vahetus mudelit ei muuda).
+    Private Sub EnsureStepFold()
+        If stepFoldModel Is stepModel Then Return
+        stepFoldModel = stepModel
+        stepFold = Nothing
+        stepFoldProblem = ""
+        If stepModel Is Nothing Then Return
+        Try
+            stepFold = SolidFold.Create(stepModel, stepFoldProblem)
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IndexOutOfRangeException OrElse
+            TypeOf ex Is ArithmeticException OrElse TypeOf ex Is KeyNotFoundException OrElse TypeOf ex Is NullReferenceException
+            stepFold = Nothing
+            stepFoldProblem = ex.Message
+        End Try
+        If stepFold Is Nothing Then Diagnostics.EventInfo("Painde kontroll: STEP-i simulatsiooni ei saa näidata", stepFoldProblem, stepName)
+    End Sub
+
+    Private Function HasStepFold() As Boolean
+        Return stepFold IsNot Nothing AndAlso stepFoldModel Is stepModel AndAlso bentPreview Is Nothing AndAlso IsGeneralStepPart()
+    End Function
+
+    ' Painete tabeli read → mudeli painete numbrid.
+    Private Function StepFoldBends(rows As IEnumerable(Of Integer)) As List(Of Integer)
+        Return rows.Select(Function(rowIndex) If(rowIndex >= 0 AndAlso rowIndex < stepShop.Bends.Count, stepShop.Bends(rowIndex).Index, -1)).ToList()
+    End Function
+
+    ' Järjekord ja vaate ümbris; kaadreid ette ei arvutata (pindade teisendus on kiire), loend annab ainult sammude arvu.
+    Private Function BuildStepFoldSim() As Boolean
+        drawingSimSteps = Nothing
+        Dim count = stepShop.Bends.Count
+        If count = 0 Then Return False
+        Dim ownOrder = ActiveOrder(count)
+        drawingSimOrder = If(ownOrder IsNot Nothing, ownOrder.ToList(), Enumerable.Range(0, count).ToList())
+        stepFoldEnvelope = stepFold.Envelope(StepFoldBends(drawingSimOrder))
+        drawingSimSteps = drawingSimOrder.Select(Function(unused) New List(Of List(Of MeshQuad))).ToList()
+        Return True
+    End Function
+
+    Private Sub DrawStepFoldSim()
+        If drawingSimSteps Is Nothing OrElse drawingSimSteps.Count = 0 OrElse drawingSimOrder Is Nothing Then Return
+        drawingSimIndex = Math.Min(Math.Max(drawingSimIndex, 0), drawingSimSteps.Count - 1)
+        Dim fraction = Math.Min(Math.Max(drawingSimFraction, 0), 1)
+        Dim quads = stepFold.Frame(stepFold.StageFractions(StepFoldBends(drawingSimOrder), drawingSimIndex, fraction))
+        ' Kogu liikumise ümbris nähtamatute punktidena, et vaade animatsiooni ajal ei hüppaks (nagu joonise simulatsioonil).
+        quads.Add(New MeshQuad With {.Corners = New Vec3() {stepFoldEnvelope.Low, stepFoldEnvelope.Low, stepFoldEnvelope.Low, stepFoldEnvelope.Low}, .Normal = New Vec3(0, 0, 0)})
+        quads.Add(New MeshQuad With {.Corners = New Vec3() {stepFoldEnvelope.High, stepFoldEnvelope.High, stepFoldEnvelope.High, stepFoldEnvelope.High}, .Normal = New Vec3(0, 0, 0)})
+        canvas3D.Display(quads)
+        Dim rowIndex = drawingSimOrder(drawingSimIndex)
+        Dim bend = stepShop.Bends(rowIndex)
+        canvas3D.SetOverlay(UiText.Translate("Samm") & " " & (drawingSimIndex + 1).ToString(CultureInfo.InvariantCulture) & "/" & drawingSimSteps.Count.ToString(CultureInfo.InvariantCulture) &
+                            " · P" & (rowIndex + 1).ToString(CultureInfo.InvariantCulture) & " " & UiText.Translate(If(bend.Up, "üles", "alla")) &
+                            " · " & Fmt(Math.Round(bend.Angle * fraction, 1)) & "° / " & Fmt(bend.Angle) & "°" & If(Double.IsNaN(bend.Radius), "", " · R" & Fmt(bend.Radius)) &
+                            Environment.NewLine & UiText.Translate("Painutamise järjekord 3D-s; kokkupõrkeid tööriistade ja pingiga ei kontrollita."))
+        RefreshOrderStripForFrame()
+    End Sub
 
     ''' <summary>Kaadrid iga painde kohta: eelmised painded valmis, see paine nurgast 0 lõppnurgani, järgmised veel sirged.
     ''' Igale kaadrile lisatakse kogu liikumise ümbris nähtamatute punktidena, et vaade animatsiooni ajal ei hüppaks.</summary>
     Private Function BuildDrawingSim() As Boolean
+        If HasStepFold() Then Return BuildStepFoldSim()
         drawingSimSteps = Nothing
         drawingSimOrder = Enumerable.Range(0, lastFlatMarks.Count).Where(Function(i) Not Double.IsNaN(lastFlatMarks(i).Angle) AndAlso lastFlatMarks(i).Angle > 0).ToList()
         If drawingSimOrder.Count = 0 Then Return False
@@ -888,10 +955,18 @@ Partial Friend Class BendCheckForm
 
     Private Sub StopDrawingSim()
         canvas3D.SetOverlay(Nothing)
-        If bentPreview IsNot Nothing Then canvas3D.Display(bentPreview)
+        If bentPreview IsNot Nothing Then
+            canvas3D.Display(bentPreview)
+        ElseIf HasStepFold() Then
+            canvas3D.Display(stepSolidMesh)
+        End If
     End Sub
 
     Private Sub DrawDrawingSim()
+        If HasStepFold() Then
+            DrawStepFoldSim()
+            Return
+        End If
         If drawingSimSteps Is Nothing OrElse drawingSimSteps.Count = 0 Then Return
         drawingSimIndex = Math.Min(Math.Max(drawingSimIndex, 0), drawingSimSteps.Count - 1)
         Dim fraction = Math.Min(Math.Max(drawingSimFraction, 0), 1)
@@ -899,10 +974,11 @@ Partial Friend Class BendCheckForm
         canvas3D.Display(drawingSimSteps(drawingSimIndex)(frame))
         Dim markIndex = drawingSimOrder(drawingSimIndex)
         Dim mark = lastFlatMarks(markIndex)
-        canvas3D.SetOverlay("Samm " & (drawingSimIndex + 1).ToString(CultureInfo.InvariantCulture) & "/" & drawingSimSteps.Count.ToString(CultureInfo.InvariantCulture) &
-                            " · P" & (markIndex + 1).ToString(CultureInfo.InvariantCulture) & " " & If(mark.Up, "üles", "alla") &
-                            " · " & Fmt(Math.Round(mark.Angle * fraction, 1)) & "° / " & Fmt(mark.Angle) & "° · R" & Fmt(mark.Radius) &
-                            Environment.NewLine & "Painutamise järjekord 3D-s; kokkupõrkeid tööriistade ja pingiga ei kontrollita.")
+        ' 1.24.0: pildile joonistatud tekst tõlgitakse siin (vaade ise seda ei tõlgi).
+        canvas3D.SetOverlay(UiText.Translate("Samm") & " " & (drawingSimIndex + 1).ToString(CultureInfo.InvariantCulture) & "/" & drawingSimSteps.Count.ToString(CultureInfo.InvariantCulture) &
+                            " · P" & (markIndex + 1).ToString(CultureInfo.InvariantCulture) & " " & UiText.Translate(If(mark.Up, "üles", "alla")) &
+                            " · " & Fmt(Math.Round(mark.Angle * fraction, 1)) & "° / " & Fmt(mark.Angle) & "°" & If(Double.IsNaN(mark.Radius), "", " · R" & Fmt(mark.Radius)) &
+                            Environment.NewLine & UiText.Translate("Painutamise järjekord 3D-s; kokkupõrkeid tööriistade ja pingiga ei kontrollita."))
         ' 1.13.32: esitamise ajal uuendatakse riba ainult sammu muutumisel (BendCheckForm.SimulationView).
         RefreshOrderStripForFrame()
     End Sub

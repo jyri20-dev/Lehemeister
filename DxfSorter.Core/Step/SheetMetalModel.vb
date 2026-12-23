@@ -214,6 +214,23 @@ Namespace StepImport
             Return best
         End Function
 
+        ' Kas seemne taga on vastassuunaline tasapind täpselt paksuse kaugusel (kattuva ümbrisega)?
+        Private Shared Function HasBackAt(seed As BrepFace, candidates As IEnumerable(Of BrepFace), thickness As Double) As Boolean
+            Dim n = seed.PlaneNormal
+            Dim ax0, ax1, ay0, ay1 As Double
+            PlaneBox(seed, seed.Frame, ax0, ax1, ay0, ay1)
+            For Each other In candidates
+                If other Is seed OrElse other.Kind <> SurfaceKind.Plane OrElse other.PlaneNormal.Dot(n) > -0.9995 Then Continue For
+                Dim d = (seed.Frame.Origin - other.Frame.Origin).Dot(n)
+                If Math.Abs(d - thickness) > 0.02 Then Continue For
+                Dim bx0, bx1, by0, by1 As Double
+                PlaneBox(other, seed.Frame, bx0, bx1, by0, by1)
+                If bx0 > ax1 - 0.001 OrElse bx1 < ax0 + 0.001 OrElse by0 > ay1 - 0.001 OrElse by1 < ay0 + 0.001 Then Continue For
+                Return True
+            Next
+            Return False
+        End Function
+
         Private Shared Function SameCylinder(a As BrepFace, b As BrepFace) As Boolean
             If Math.Abs(a.Radius - b.Radius) > 0.01 OrElse a.SameSense <> b.SameSense OrElse Math.Abs(a.Frame.Z.Dot(b.Frame.Z)) < 0.999999 Then Return False
             Dim d = b.Frame.Origin - a.Frame.Origin
@@ -282,8 +299,10 @@ Namespace StepImport
             ' 2. Iga baaspinna tasapinna taga peab olema vastaspind kaugusel t.
             Dim mismatched = 0, flangeFaces = skinA.Where(Function(f) f.Kind = SurfaceKind.Plane).OrderBy(Function(f) f.Id).ToList()
             For Each f In flangeFaces
-                Dim d As Double
-                If Opposite(f, solid.Faces.Where(Function(x) Not skinA.Contains(x)), d) Is Nothing OrElse Math.Abs(d - thickness) > 0.02 Then mismatched += 1
+                ' 1.22.1 (kasutaja 23.12.2026, Joonestusest tulnud kahe ristuva paindega detail): lähim vastassuunaline tasapind ei pruugi olla
+                ' lehe teine pool – kõrvalääre otsaserv võib jääda ääre sisepinna taha lähemale kui paksus (väikese siseraadiusega nurk).
+                ' Seepärast loeb, kas paksuse kaugusel on vastaspind olemas, mitte ainult kõige lähem tasapind.
+                If Not HasBackAt(f, solid.Faces.Where(Function(x) Not skinA.Contains(x)), thickness) Then mismatched += 1
             Next
             If mismatched * 2 > flangeFaces.Count Then Throw New SheetMetalException(SheetMetalFailure.NotSheetMetal, "Keha ei ole ühtlase paksusega leht (paksus " & Fmt(thickness) & " mm kehtib ainult osal pindadest).")
             If mismatched > 0 Then model.Warnings.Add(mismatched.ToString(CultureInfo.InvariantCulture) & " äärel ei leitud vastaspinda kaugusel " & Fmt(thickness) & " mm (vormitud või õhendatud koht?).")

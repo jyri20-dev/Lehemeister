@@ -54,6 +54,8 @@ Namespace Bending
         Public Property Blank As FlatBlank
         Public ReadOnly Property Marks As New List(Of DrawingBendMark)
         Public ReadOnly Property Notes As New List(Of String)
+        ''' <summary>Nurgad, kus paindejooned ristuvad ja nurgatükk on lahti lõikamata (leevendus "Ei muuda"): sellist detaili ei saa painutada.</summary>
+        Public Property UncutCorners As Integer
         ''' <summary>Põhjus, miks laotust ei saanud teha; tühi = korras.</summary>
         Public Property Problem As String = ""
     End Class
@@ -227,6 +229,15 @@ Namespace Bending
                     End If
                 Next
                 shaped += 1
+            Next
+            ' 1.22.1: "Ei muuda" nurgas, kus nurgatükk on veel küljes (joonisel sälku ei ole): kaks äärt jääksid nurgast kokku ja Painutus
+            ' ei saa detaili lahti laotada. Öeldakse välja, ise ei lõigata.
+            For Each corner In Corners
+                If corner.Relief <> SketchRelief.Keep Then Continue For
+                Dim probe As New Pt(corner.X + 0.5 * (corner.AlongFirstX + corner.AlongSecondX), corner.Y + 0.5 * (corner.AlongFirstY + corner.AlongSecondY))
+                If Not Inside(loops(0), probe) Then Continue For
+                result.UncutCorners += 1
+                result.Notes.Add("Nurgas (" & Fmt(corner.X) & "; " & Fmt(corner.Y) & ") ristuvad paindejooned ja nurgatükk on lahti lõikamata: vali nurgale leevendus, muidu ei saa detaili painutada.")
             Next
             Dim contour = ToSegments(loops(0), circles)
             If contour.Count < 3 Then

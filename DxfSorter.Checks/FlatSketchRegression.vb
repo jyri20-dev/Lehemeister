@@ -101,7 +101,41 @@ Friend Module FlatSketchRegression
             Next
             Dim edited = again.Build()
             If edited.Problem <> "" OrElse Not (AreaOf(edited.Blank) < AreaOf(sheet.Blank) - 4 * 20) Then Throw New Exception("Laetud joonise nurkadesse ruudu lisamine: " & edited.Problem & " pindala " & AreaOf(edited.Blank))
-            Console.WriteLine("PASS: joonestus: plaat nelja paindejoonega, nurga töötlus (sälk, ruut, ümar auk, kinnine nurk), tahkis igast kujust, DXF edasi-tagasi.")
+            ' Kasutaja juhtum 23.12.2026 (1.22.0): plaat 300 × 200, t=2, kaks ristuvat painet servast 12 ja 18 mm, raadius määramata.
+            ' Painutus teeb laotusest tahkise ja loeb selle tagasi. Väikese siseraadiusega jääb kõrvalääre otsaserv ääre sisepinna taha
+            ' lähemale kui paksus: vastaspinna otsing ei tohi selle taha kinni jääda ("Keha ei ole ühtlase paksusega leht").
+            For Each relief In {SketchRelief.Square, SketchRelief.Notch, SketchRelief.Round, SketchRelief.Closed}
+                For Each radius In {1.0, 2.0, 3.0, 5.0}
+                    Dim plate As New FlatSketch With {.Name = "nurk", .Thickness = 2, .DefaultRelief = relief}
+                    plate.SetRectangle(300, 200)
+                    plate.Bends.Add(New SketchBend With {.X1 = 0, .Y1 = 18, .X2 = 300, .Y2 = 18})
+                    plate.Bends.Add(New SketchBend With {.X1 = 12, .Y1 = 0, .X2 = 12, .Y2 = 200})
+                    plate.RefreshCorners()
+                    Dim plateBuilt = plate.Build()
+                    If plateBuilt.Problem <> "" OrElse plateBuilt.UncutCorners <> 0 Then Throw New Exception("Kahe ristuva paindega plaat (" & relief.ToString() & "): " & plateBuilt.Problem)
+                    Dim plateFile = Path.Combine(folder, "nurk.dxf")
+                    plate.Save(plateFile, True)
+                    Dim plateSheet = DrawingSheetBends.Read(plateFile)
+                    For Each mark In plateSheet.Marks
+                        If Double.IsNaN(mark.Radius) Then mark.Radius = radius
+                    Next
+                    Dim plateStep = Path.Combine(folder, "nurk.step")
+                    BentSolidStep.Write(plateStep, "nurk", plateSheet.Blank.Contour, plateSheet.Blank.Holes, plateSheet.Marks, 2, New BentSolidReport With {.SimplifyCorners = True}, plateSheet.Blank.Cutouts)
+                    Dim plateModel = DxfSorter.StepImport.SheetMetalModel.Load(plateStep)
+                    If plateModel.Bends.Count <> 2 OrElse Math.Abs(plateModel.Thickness - 2) > 0.01 Then
+                        Throw New Exception("Kahe ristuva paindega plaat peab Painutuses avanema 2 paindega ja paksusega 2 (" & relief.ToString() & ", R" & radius.ToString() & "): " & plateModel.Bends.Count.ToString())
+                    End If
+                Next
+            Next
+            ' Lahti lõikamata nurk ("Ei muuda" täisnurksel plaadil): öeldakse välja, ise ei lõigata.
+            Dim uncut As New FlatSketch With {.Name = "nurk", .Thickness = 2, .DefaultRelief = SketchRelief.Keep}
+            uncut.SetRectangle(300, 200)
+            uncut.Bends.Add(New SketchBend With {.X1 = 0, .Y1 = 18, .X2 = 300, .Y2 = 18})
+            uncut.Bends.Add(New SketchBend With {.X1 = 12, .Y1 = 0, .X2 = 12, .Y2 = 200})
+            uncut.RefreshCorners()
+            Dim uncutBuilt = uncut.Build()
+            If uncutBuilt.UncutCorners <> 1 OrElse Not uncutBuilt.Notes.Any(Function(n) n.Contains("lahti lõikamata")) Then Throw New Exception("Lahti lõikamata nurk peab olema märkuses välja öeldud.")
+            Console.WriteLine("PASS: joonestus: plaat nelja paindejoonega, nurga töötlus (sälk, ruut, ümar auk, kinnine nurk), tahkis igast kujust, DXF edasi-tagasi; kahe ristuva paindega plaat avaneb Painutuses (R1–R5), lahti lõikamata nurk öeldakse välja.")
         Finally
             Try
                 Directory.Delete(folder, True)

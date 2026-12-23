@@ -131,6 +131,8 @@ Module Program
         PlainBendLineRegression.Run()
         ' 1.22.0: Joonestuse lahtilaotus (nurga leevendused, paindejoonte kiht, tagasilugemine).
         FlatSketchRegression.Run()
+        ' 1.24.0: STEP-mudeli painutamine 3D-s sammhaaval (mitmes suunas painutatud detaili simulatsioon).
+        SolidFoldRegression.Run()
         BendLineEndRegression.Run()
         ClosedHemRegression.Run()
         PdfReadingRegression.Run()

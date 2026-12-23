@@ -2614,7 +2614,7 @@ Partial Friend Class BendCheckForm
                     If(profile.IsConstantSection, "", " Detailil on avad või väljalõiked: tegelik kontuur on lahtilaotuse pildil ja STEP-i DXF-is.") &
                     If(profile.Warnings.Count > 0, Environment.NewLine & String.Join(Environment.NewLine, profile.Warnings.Distinct()), "")
             Else
-                stepLabel.Text = "STEP: " & stepName & " — üldine lahtilaotus (" & reason & "), paksus " & Fmt(stepModel.Thickness) & " mm. Äärte tabelit ja simulatsiooni selle detaili jaoks ei kasutata; tulemus on pildi all."
+                stepLabel.Text = "STEP: " & stepName & " — üldine lahtilaotus (" & reason & "), paksus " & Fmt(stepModel.Thickness) & " mm. Äärte tabelit ja kokkupõrkekontrolli selle detaili jaoks ei kasutata; tulemus on pildi all."
             End If
         Finally
             loadingStep = False
@@ -2727,7 +2727,15 @@ Partial Friend Class BendCheckForm
             ClearSimulation("Simulatsioon: painutamise järjekord 3D-s (kokkupõrkeid tööriistadega ei kontrollita).")
             If currentView = "sim" AndAlso IsDrawingSimMode() Then StartDrawingSim()
         Else
-            ClearSimulation("Simulatsioon töötab profiildetailil (kõik painded paralleelsed).")
+            ' 1.24.0: mitmes suunas painutatud STEP-detail painutatakse 3D-s mudeli enda pindadega (BendCheckForm.DrawingFlat, SolidFold).
+            EnsureStepFold()
+            drawingSimSteps = Nothing
+            If HasStepFold() Then
+                ClearSimulation("Simulatsioon: painutamise järjekord 3D-s (kokkupõrkeid tööriistadega ei kontrollita).")
+                If currentView = "sim" AndAlso IsDrawingSimMode() Then StartDrawingSim()
+            Else
+                ClearSimulation("Simulatsiooni ei saa selle detaili kohta näidata: " & If(stepFoldProblem = "", "mudeli pindu ei saanud 3D-s näidata.", stepFoldProblem))
+            End If
         End If
         Dim generalRows As New List(Of BendProtocolRow)
         For i = 0 To stepShop.Bends.Count - 1
@@ -2943,7 +2951,11 @@ Partial Friend Class BendCheckForm
             simTimer.Stop()
             simPlayButton.Text = "▶ Esita"
             canvas3D.SetOverlay(Nothing)
-            If HasDrawingPreview() Then canvas3D.Display(bentPreview)
+            If HasDrawingPreview() Then
+                canvas3D.Display(bentPreview)
+            ElseIf HasStepFold() Then
+                canvas3D.Display(stepSolidMesh)
+            End If
         ElseIf drawingSim Then
             StartDrawingSim()
         Else

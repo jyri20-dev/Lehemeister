@@ -119,7 +119,8 @@ Friend NotInheritable Class BendOrderStrip
         arrowBounds.Clear()
         Dim x = 2, row = 0
         Dim limit = Math.Max(120, Width - 2)
-        titleBounds = New Rectangle(x, 2, Measure(headingText) + 8, RowHeight)
+        ' 1.24.0: pealkiri tõlgitakse joonistamisel (nt "Mudeli järjekord (kontrollimata):").
+        titleBounds = New Rectangle(x, 2, Measure(DxfSorter.UiText.Translate(headingText)) + 8, RowHeight)
         x = titleBounds.Right
         For index = 0 To shownItems.Count - 1
             Dim item = shownItems(index)
@@ -174,7 +175,7 @@ Friend NotInheritable Class BendOrderStrip
         Dim outline = Blend(ForeColor, BackColor, 0.28)
         Dim fill = Blend(ForeColor, BackColor, 0.06)
         Dim flags = TextFormatFlags.VerticalCenter Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPadding
-        TextRenderer.DrawText(g, headingText, Font, titleBounds, soft, flags Or TextFormatFlags.Left)
+        TextRenderer.DrawText(g, DxfSorter.UiText.Translate(headingText), Font, titleBounds, soft, flags Or TextFormatFlags.Left)
         For index = 0 To shownItems.Count - 1
             Dim item = shownItems(index)
             If arrowBounds(index).Width > 0 Then

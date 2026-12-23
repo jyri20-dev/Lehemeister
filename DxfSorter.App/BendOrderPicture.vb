@@ -388,7 +388,8 @@ End Class
 
 ''' <summary>Järjekorra akna pildi koostamine detaili liigi järgi (1.18.0). Lahtilaotus tuleb samast allikast mis Painutuse lahtilaotuse
 ''' vaade. 3D: profiil painutatakse äärte arvutusest sujuvalt valitud sammuni; joonise laotus volditakse sama voltimisega mis
-''' simulatsioonis; STEP-i üldisel detailil sammhaaval 3D-d ei ole (näidatakse valmis mudelit, sammu näitab lahtilaotus).</summary>
+''' simulatsioonis; STEP-i üldine detail painutatakse mudeli enda pindadega (ForFold, 1.24.0) või, kui seda ei saa, näidatakse
+''' valmis mudelit ja sammu näitab lahtilaotus (ForSolid).</summary>
 Friend NotInheritable Class BendOrderScenes
     Private Sub New()
     End Sub
@@ -523,5 +524,31 @@ Friend NotInheritable Class BendOrderScenes
             scene.StageNote = "3D-s on valmis detail. Valitud paine ja sammude numbrid on lahtilaotusel."
         End If
         Return If(scene.Lines.Count = 0 AndAlso scene.Stage Is Nothing, Nothing, scene)
+    End Function
+
+    ''' <summary>STEP-i üldine detail, mida saab sammhaaval painutada (1.24.0, <see cref="DxfSorter.StepImport.SolidFold"/>): lahtilaotus
+    ''' paindejoontega ja mudel valitud sammuni – varasemad painded tehtud, valitud paine painutatakse pildil, hilisemad veel sirged.
+    ''' bendOfRow: rea number → mudeli painde number. Kokkupõrkeid ei kontrollita.</summary>
+    Public Shared Function ForFold(pattern As DxfSorter.StepImport.FlatPattern, rowForLine As Func(Of DxfSorter.StepImport.FlatBendLine, Integer),
+                                   fold As DxfSorter.StepImport.SolidFold, bendOfRow As IList(Of Integer)) As BendOrderScene
+        Dim scene As New BendOrderScene
+        AddPattern(scene, pattern, rowForLine)
+        Dim rowOfBend As New Dictionary(Of Integer, Integer)
+        For rowIndex = 0 To bendOfRow.Count - 1
+            rowOfBend(bendOfRow(rowIndex)) = rowIndex
+        Next
+        Dim tagOf = Function(bendIndex As Integer)
+                        Dim found As Integer
+                        Return If(rowOfBend.TryGetValue(bendIndex, found), found, -1)
+                    End Function
+        scene.Stage = Function(order, position, fraction)
+                          Dim bends = order.Select(Function(id) If(id >= 0 AndAlso id < bendOfRow.Count, bendOfRow(id), -1)).ToList()
+                          Return fold.Frame(fold.StageFractions(bends, position, fraction), tagOf)
+                      End Function
+        scene.MeshHasBendIds = True
+        scene.Animated = True
+        scene.StageNote = "Detail pärast seda sammu: varasemad painded on tehtud, hilisemad veel sirged. Kokkupõrkeid tööriistade ja pingiga siin ei kontrollita."
+        SetRadius(scene)
+        Return scene
     End Function
 End Class

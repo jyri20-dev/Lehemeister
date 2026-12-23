@@ -363,7 +363,7 @@ Namespace StepImport
                     If Not done.Add(bend) Then Continue For
                     Dim i = If(bend.Sides(0).Flanges.Contains(flange), 0, 1)
                     Dim width = allowance(bend.Angle, bend.InnerRadius)
-                    If Not Double.IsFinite(width) OrElse width < 0 Then Throw New ArgumentException("Painde " & (bend.Index + 1).ToString(CultureInfo.InvariantCulture) & " (" & Fmt(bend.Angle) & "°, R" & Fmt(bend.InnerRadius) & ") riba laius " & Fmt(width) & " mm ei sobi; kontrolli mahaarvamist.")
+                    If Not Double.IsFinite(width) OrElse width < 0 Then Throw New ArgumentException("Painde " & (bend.Index + 1).ToString(CultureInfo.InvariantCulture) & " (" & Fmt(bend.Angle) & "°, R" & Fmt(bend.InnerRadius) & "): valitud tööriistade mahaarvamine on selle siseraadiuse jaoks liiga suur (painderiba laius " & Fmt(width) & " mm). Vali väiksema raadiusega tempel või kitsam matriits või kontrolli mudeli siseraadiust.")
                     Dim a = bend.AxisDirection, turn = If(i = 0, bend.Turn, -bend.Turn)
                     Dim nearRadial = bend.Sides(i).Radial, farRadial = bend.Sides(1 - i).Radial
                     Dim nearPoint = bend.AxisPoint + nearRadial * bend.SurfaceRadius, farPoint = bend.AxisPoint + farRadial * bend.SurfaceRadius

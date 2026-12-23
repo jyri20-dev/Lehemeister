@@ -12,7 +12,7 @@
     <Product>Lehemeister</Product>
     <Authors>Jüri Vahter</Authors>
     <OptionStrict>On</OptionStrict>
-    <Version>1.22.0</Version>
+    <Version>1.24.0</Version>
     <ApplicationIcon>Assets/lehemeister.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
@@ -20,6 +20,12 @@
     <ProjectReference Include="../DxfSorter.Core/DxfSorter.Core.vbproj" />
     <ProjectReference Include="../DxfSorter.Import/DxfSorter.Import.vbproj" />
     <ProjectReference Include="../Calculaator/src/Calculaator.App/Calculaator.csproj" />
+    <!-- 1.23.0: Joonestuse 2D/3D režiim (CadWorkspace) kasutab CADability tuuma (MIT). Valmis ehitatud teegid on kaustas ThirdParty/CADability/lib;
+         allikas, muudatused ja ehitamise juhis: ThirdParty/CADability/LEHEMEISTER-MUUDATUSED.md. MathNet.Numerics on CADability sõltuvus. -->
+    <Reference Include="CADability"><HintPath>../ThirdParty/CADability/lib/CADability.dll</HintPath></Reference>
+    <Reference Include="CADability.Forms"><HintPath>../ThirdParty/CADability/lib/CADability.Forms.dll</HintPath></Reference>
+    <Reference Include="CADability.Printing.Gdi"><HintPath>../ThirdParty/CADability/lib/CADability.Printing.Gdi.dll</HintPath></Reference>
+    <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
     <EmbeddedResource Include="Assets/lehemeister.ico" LogicalName="Lehemeister.ico" />
   </ItemGroup>
   <!-- These Kalkulaator files are already resources inside the referenced assembly. -->

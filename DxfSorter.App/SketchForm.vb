@@ -22,6 +22,11 @@ Friend NotInheritable Class SketchForm
 
     Private sketch As New FlatSketch
     Private built As SketchResult
+    ' 1.23.0: teine režiim samas sakis – üldine 2D/3D joonestus (CadWorkspace, CADability tuum). Lahtilaotuse vaade jääb nagu oli.
+    Private ReadOnly flatModeButton As New RadioButton With {.Text = "Lahtilaotus", .Appearance = Appearance.Button, .AutoSize = True, .Checked = True}
+    Private ReadOnly cadModeButton As New RadioButton With {.Text = "2D/3D joonestus", .Appearance = Appearance.Button, .AutoSize = True}
+    Private ReadOnly cadView As New CadWorkspace With {.Visible = False}
+    Private flatLayout As Control
     Private ReadOnly canvas As New SketchCanvas With {.Dock = DockStyle.Fill}
     Private ReadOnly preview As New Bend3DCanvas With {.Dock = DockStyle.Fill}
     Private ReadOnly nameBox As New TextBox With {.Width = 170, .AccessibleName = "Detaili nimi"}
@@ -131,6 +136,16 @@ Friend NotInheritable Class SketchForm
         layout.Controls.Add(message, 0, 2)
         layout.SetColumnSpan(message, 3)
         Controls.Add(layout)
+        flatLayout = layout
+        Dim modeBar As New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
+            .Padding = New Padding(10, 6, 10, 0)}
+        modeBar.Controls.Add(flatModeButton)
+        modeBar.Controls.Add(cadModeButton)
+        Controls.Add(cadView)
+        Controls.Add(modeBar)
+        cadView.BentStepSource = AddressOf WriteBentStep
+        AddHandler cadView.OpenInBending, Sub(fileName) RaiseEvent OpenInBending(fileName)
+        AddHandler cadModeButton.CheckedChanged, Sub() ShowMode()
 
         AddHandler newButton.Click, Sub() NewPlate()
         AddHandler openButton.Click, Sub() ChooseDrawing()
@@ -463,7 +478,42 @@ Friend NotInheritable Class SketchForm
         Return String.Join("_", raw.Split(Path.GetInvalidFileNameChars()))
     End Function
 
+    ''' <summary>Vahetab lahtilaotuse ja 2D/3D joonestuse vahel; 2D/3D aken tehakse esimesel avamisel.</summary>
+    Private Sub ShowMode()
+        Dim cadMode = cadModeButton.Checked
+        If cadMode AndAlso Not cadView.EnsureStarted() Then
+            flatModeButton.Checked = True
+            Return
+        End If
+        flatLayout.Visible = Not cadMode
+        cadView.Visible = cadMode
+        Diagnostics.EventInfo("Joonestus", If(cadMode, "režiim=2D/3D", "režiim=lahtilaotus"), "", "state_changed")
+    End Sub
+
+    ''' <summary>Lahtilaotuse detail painutatud tahkisena 2D/3D režiimi jaoks; Nothing, kui kontuur või painded puuduvad.</summary>
+    Private Function WriteBentStep() As String
+        If built Is Nothing OrElse built.Problem <> "" OrElse built.Blank Is Nothing OrElse built.Marks.Count = 0 OrElse built.UncutCorners > 0 Then Return Nothing
+        Try
+            ' Määramata siseraadius: mudelis paksusega võrdne (Painutus võtab oma väärtuse tööriistast).
+            Dim marks = built.Marks.Select(Function(m) New DrawingBendMark With {.X1 = m.X1, .Y1 = m.Y1, .X2 = m.X2, .Y2 = m.Y2, .Angle = m.Angle, .Up = m.Up,
+                .Length = m.Length, .Radius = If(Double.IsNaN(m.Radius), sketch.Thickness, m.Radius)}).ToList()
+            Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "joonestus")
+            Directory.CreateDirectory(folder)
+            Dim target = Path.Combine(folder, SafeName() & "_3d.step")
+            BentSolidStep.Write(target, SafeName(), built.Blank.Contour, built.Blank.Holes, marks, sketch.Thickness, New BentSolidReport With {.SimplifyCorners = True}, built.Blank.Cutouts)
+            Return target
+        Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is IOException
+            Diagnostics.EventInfo("Joonestus: 3D-keha ei saanud teha", ex.Message)
+            Return Nothing
+        End Try
+    End Function
+
     Private Sub SendToBending()
+        ' 1.22.1: lahti lõikamata nurgaga (ristuvad painded, leevendus "Ei muuda") detaili Painutus lahti laotada ei saa – öeldakse siin välja.
+        If built IsNot Nothing AndAlso built.UncutCorners > 0 Then
+            UiMessage.Show(Me, "Paindejooned ristuvad nurgas, mis on lahti lõikamata. Vali nurga romb ja määra leevendus (ruut, ümar auk, kinnine nurk või ainult sälk), siis saab detaili Painutusse saata.", "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
         Try
             Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "joonestus")
             Directory.CreateDirectory(folder)

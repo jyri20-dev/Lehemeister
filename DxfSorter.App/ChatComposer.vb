@@ -3,6 +3,7 @@ Imports System.Drawing
 Imports System.Drawing.Imaging
 Imports System.IO
 Imports System.Linq
+Imports System.Threading.Tasks
 Imports System.Windows.Forms
 Imports DxfSorter.Chat
 
@@ -35,7 +36,9 @@ Friend NotInheritable Class ChatComposer
     Inherits TableLayoutPanel
 
     Friend Const FileLimit As Integer = NasShare.DrawingFileLimit
-    Friend Shared ReadOnly AllowedExtensions As String() = DrawingAttachmentForm.Extensions.Concat({".step", ".stp", ".igs", ".iges", ".bpx"}).ToArray()
+    ' 1.18.0 (kasutaja 23.12.2026: "saaks saata igast asju, teksti faile, zip kausta"): manuseks sobib iga fail peale programmide ja
+    ' skriptide (ChatBoard.IsBlockedFile); lohistatud kaust pakitakse ZIP-iks. Loend on ainult failivaliku filtri jaoks.
+    Friend Shared ReadOnly DrawingPatterns As String() = DrawingAttachmentForm.Extensions.Concat({".step", ".stp", ".igs", ".iges", ".bpx"}).ToArray()
 
     Private ReadOnly replyBar As New ChatReplyBar()
     Private ReadOnly addedBar As New ChatReplyBar("Eemalda lisatud osalejad")
@@ -471,6 +474,70 @@ Friend NotInheritable Class ChatComposer
         End Try
     End Sub
 
+    ''' <summary>
+    ''' Lohistatud failid ja kaustad (1.18.0): kaust pakitakse ZIP-iks ajutisse kausta, mis kustub pärast saatmist või eemaldamist
+    ''' nagu kleebitud kuvatõmmis. Pakkimine käib taustal, olekureal on "Pakin kausta…".
+    ''' </summary>
+    Public Async Function AddDroppedAsync(paths As IEnumerable(Of String)) As Task
+        Dim items = paths.ToList()
+        Dim folders = items.Where(Function(item) Directory.Exists(item)).ToList()
+        Dim list = items.Where(Function(item) File.Exists(item)).ToList()
+        Dim problem = ""
+        If folders.Count > 0 Then
+            If closedMode OrElse busy Then
+                SetStatus(ChatStyle.T(If(closedMode, "Kanal on kirjutamiseks suletud.", "Oota, kuni sõnum on saadetud.")), True)
+                Return
+            End If
+            For Each folder In folders
+                Dim name = IO.Path.GetFileName(IO.Path.TrimEndingDirectorySeparator(folder))
+                SetStatus(ChatStyle.T("Pakin kausta ZIP-iks…") & " " & name)
+                Try
+                    Dim packed = Await Task.Run(Function() ZipFolder(folder))
+                    If IsDisposed Then
+                        DeletePasted({packed})
+                        Return
+                    End If
+                    list.Add(packed)
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is InvalidDataException
+                    problem = name & " · " & ex.Message
+                End Try
+            Next
+            If IsDisposed Then Return
+        End If
+        Dim refused = AddFiles(list)
+        ' Lisamata jäänud pakitud kaust (nt faile on juba 10) ei jää ajutisse kausta vedelema.
+        DeletePasted(list.Where(Function(item) Not files.Contains(item)).ToList())
+        If refused <> "" OrElse problem <> "" Then
+            SetStatus(If(refused <> "", refused, problem), True)
+        Else
+            UpdateStatus()
+        End If
+    End Function
+
+    ' Kaust → ZIP (kausta nimi jääb arhiivi sisse). Piirid enne pakkimist: kuni 1 GB ja 5000 faili; pakitud fail kuni 100 MB.
+    Private Shared Function ZipFolder(folder As String) As String
+        Dim name = IO.Path.GetFileName(IO.Path.TrimEndingDirectorySeparator(folder))
+        If name = "" Then Throw New IOException(ChatStyle.T("tervet ketast ei saa pakkida."))
+        Dim total = 0L, count = 0
+        For Each item In Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            total += New FileInfo(item).Length
+            count += 1
+            If total > 1024L * 1024 * 1024 OrElse count > 5000 Then Throw New IOException(ChatStyle.T("kaust on pakkimiseks liiga suur (üle 1 GB või 5000 faili)."))
+        Next
+        If count = 0 Then Throw New IOException(ChatStyle.T("kaust on tühi."))
+        Dim holder = IO.Path.Combine(IO.Path.GetTempPath(), PastedPrefix & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(holder)
+        Dim target = IO.Path.Combine(holder, name & ".zip")
+        Try
+            Compression.ZipFile.CreateFromDirectory(folder, target, Compression.CompressionLevel.Optimal, includeBaseDirectory:=True)
+            If New FileInfo(target).Length > NasShare.AttachmentMaxBytes Then Throw New IOException(ChatStyle.T("pakitud kaust on suurem kui 100 MB."))
+        Catch
+            DeleteFolder(holder)
+            Throw
+        End Try
+        Return target
+    End Function
+
     ''' <summary>Lisab failid; tagastab esimese veateate või "".</summary>
     Public Function AddFiles(paths As IEnumerable(Of String)) As String
         If closedMode Then Return ChatStyle.T("Kanal on kirjutamiseks suletud.")
@@ -485,8 +552,8 @@ Friend NotInheritable Class ChatComposer
                 If Not String.Equals(same, path, StringComparison.OrdinalIgnoreCase) Then problem = name & " · " & ChatStyle.T("sama nimega fail on juba lisatud.")
                 Continue For
             End If
-            If Not AllowedExtensions.Contains(IO.Path.GetExtension(name), StringComparer.OrdinalIgnoreCase) Then
-                problem = name & " · " & ChatStyle.T("seda liiki faili ei saa saata")
+            If ChatBoard.IsBlockedFile(name) Then
+                problem = name & " · " & ChatStyle.T("programme ja skripte ei saa saata (paki ZIP-i)")
                 Continue For
             End If
             If String.Equals(name, NasShare.SharePreviewName, StringComparison.OrdinalIgnoreCase) Then

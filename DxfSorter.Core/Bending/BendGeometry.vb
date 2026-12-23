@@ -98,6 +98,27 @@
             Return profile
         End Function
 
+        ''' <summary>Sama ristlõige pööratuna nii, et äär flangeIndex on rõhtne (algab nullpunktist, suund +X): sammhaaval painutatud
+        ''' detail lebab pildil sellel äärel ega pöördu esimese painde järgi (1.18.0, painete järjekorra akna pilt).
+        ''' Tundmatu äär: ristlõige tagastatakse muutmata.</summary>
+        Public Function LevelProfileOn(profile As BendProfile, flangeIndex As Integer) As BendProfile
+            Dim at = profile.SegmentFlange.IndexOf(flangeIndex)
+            If at < 0 Then Return profile
+            Dim origin = profile.FaceA(at), ending = profile.FaceA(at + 1)
+            Dim angle = Math.Atan2(ending.Y - origin.Y, ending.X - origin.X)
+            Dim cosine = Math.Cos(angle), sine = Math.Sin(angle)
+            Dim turned As New BendProfile
+            For Each face In {(Source:=profile.FaceA, Target:=turned.FaceA), (Source:=profile.FaceB, Target:=turned.FaceB)}
+                For Each point In face.Source
+                    Dim dx = point.X - origin.X, dy = point.Y - origin.Y
+                    face.Target.Add((dx * cosine + dy * sine, -dx * sine + dy * cosine))
+                Next
+            Next
+            turned.SegmentBend.AddRange(profile.SegmentBend)
+            turned.SegmentFlange.AddRange(profile.SegmentFlange)
+            Return turned
+        End Function
+
         Private Function Quad(a As Vec3, b As Vec3, c As Vec3, d As Vec3, bend As Integer, flange As Integer) As MeshQuad
             Dim ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z, vx = d.X - a.X, vy = d.Y - a.Y, vz = d.Z - a.Z
             Dim nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx

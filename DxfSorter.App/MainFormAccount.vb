@@ -215,7 +215,7 @@ Partial Public Class MainForm
             ' 1.13.54: jagatud painutused (Painutuse "Edasta…") ja administraatoril parandusettepanekud.
             Dim messaging = accountMenu.Items.Count
             If ChatAllowed Then
-                AddHandler accountMenu.Items.Add("Postkast" & If(shareUnread > 0, " · uusi: " & shareUnread.ToString(), "") & "…").Click, Sub() ShowShareWindow(False)
+                AddHandler accountMenu.Items.Add("Vestlused" & If(shareUnread > 0, " · uusi: " & shareUnread.ToString(), "") & "…").Click, Sub() ShowShareWindow(False)
                 accountMenu.Items.Add(ShareCheckMenu())
                 accountMenu.Items.Add(AutostartMenuItem())
             End If

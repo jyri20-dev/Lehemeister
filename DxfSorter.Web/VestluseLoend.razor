@@ -27,18 +27,19 @@
                 <button type="button" class="vs-chip @(filter == value ? "on" : "")" aria-pressed="@(filter == value ? "true" : "false")"
                         @onclick="() => filter = value">@name</button>
             }
+            @* 1.18.0: arhiiv on vestluste filter (enne Postkasti kaust). *@
+            <button type="button" class="vs-chip" aria-pressed="false" @onclick="() => OnArchive.InvokeAsync()">Arhiiv</button>
         </div>
     }
     else if (Mode == "mail")
     {
-        <div class="vs-folders" role="tablist">
-            @foreach (var (value, name) in Folders)
+        <div class="vs-filters">
+            @foreach (var (value, name) in Filters)
             {
-                <button type="button" role="tab" class="vs-folder @(Folder == value ? "on" : "")" aria-selected="@(Folder == value ? "true" : "false")"
-                        @onclick="() => FolderChanged.InvokeAsync(value)">@name</button>
+                <button type="button" class="vs-chip" aria-pressed="false" @onclick="() => LeaveArchive(value)">@name</button>
             }
+            <button type="button" class="vs-chip on" aria-pressed="true">Arhiiv</button>
         </div>
-        <label class="vs-only-unread"><input type="checkbox" @bind="unreadOnly" /> <span>Ainult lugemata</span></label>
     }
     @if (Store.Offline)
     {
@@ -104,6 +105,10 @@
     [Parameter] public string Mode { get; set; } = "chats";
     [Parameter] public ChatMailFolder Folder { get; set; }
     [Parameter] public EventCallback<ChatMailFolder> FolderChanged { get; set; }
+    /// <summary>Vestluste filter "Arhiiv" valiti (1.18.0).</summary>
+    [Parameter] public EventCallback OnArchive { get; set; }
+    /// <summary>Arhiivist valiti vestluste filter: tagasi vestluste loendisse.</summary>
+    [Parameter] public EventCallback OnChats { get; set; }
     [Parameter] public string Selected { get; set; } = "";
     [Parameter] public string SelectedThread { get; set; } = "";
     [Parameter] public EventCallback<string> OnConversation { get; set; }
@@ -124,14 +129,16 @@
         (ChatListFilter.Channels, "Kanalid"), (ChatListFilter.Unsolved, "Lahendamata"),
     };
 
-    private static readonly (ChatMailFolder Value, string Name)[] Folders =
+    private Task LeaveArchive(ChatListFilter value)
     {
-        (ChatMailFolder.Inbox, "Saabunud"), (ChatMailFolder.Sent, "Saadetud"), (ChatMailFolder.Archive, "Arhiiv"),
-    };
+        filter = value;
+        return OnChats.InvokeAsync();
+    }
 
     private string query = "";
     private ChatListFilter filter = ChatListFilter.All;
-    private bool unreadOnly;
+    // 1.18.0: arhiivis lugemata-filtrit ei ole (enne Postkasti linnuke).
+    private readonly bool unreadOnly = false;
     private string menu = "";
     private string lastMode = "";
     private string placed = "";
@@ -146,7 +153,7 @@
 
     private bool Restoring => Mode == "mail" && Folder == ChatMailFolder.Archive;
 
-    private string Heading => Mode switch { "mail" => "Postkast", "drawings" => "Joonised", "starred" => "Tärniga", _ => "Vestlused" };
+    private string Heading => Mode switch { "mail" => "Arhiiv", "drawings" => "Joonised", "starred" => "Tärniga", _ => "Vestlused" };
 
     protected override void OnParametersSet()
     {
@@ -551,11 +558,11 @@
         if (threads.Count == 0)
         {
             <div class="vs-none">
-                <VestlusIkoon Name="@(Mode == "drawings" ? "ruler" : Mode == "starred" ? "star" : "mail")" Size="34" />
+                <VestlusIkoon Name="@(Mode == "drawings" ? "ruler" : Mode == "starred" ? "star" : "archive")" Size="34" />
                 <p>@(query.Trim() != "" ? "Midagi ei leitud."
                     : Mode == "drawings" ? "Jooniseid ja pilte pole veel."
                     : Mode == "starred" ? "Tärniga sõnumeid pole. Tärni saab lisada sõnumi menüüst."
-                    : unreadOnly ? "Lugemata sõnumeid pole." : "Kaust on tühi.")</p>
+                    : unreadOnly ? "Lugemata sõnumeid pole." : "Arhiiv on tühi.")</p>
             </div>
         }
     };

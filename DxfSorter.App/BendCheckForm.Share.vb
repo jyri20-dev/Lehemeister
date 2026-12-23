@@ -55,7 +55,7 @@ Partial Friend Class BendCheckForm
                 stepLabel.Text &= Environment.NewLine & "Saadetud NAS-i kaudu: " & dialog.SentTo
                 ' 1.13.57: kinnitus saatjale ja kust saaja selle leiab.
                 UiToast.Notify(Me, "Saadetud: " & dialog.SentTo & "." & Environment.NewLine &
-                    "Saaja näeb seda päises nupul ""✉ Vestlused"", kui tema Lehemeister on lahti.")
+                    "Saaja näeb seda päises nupul ""Vestlused"", kui tema Lehemeister on lahti.")
             End If
         End Using
     End Sub

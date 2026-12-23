@@ -171,7 +171,7 @@ Friend NotInheritable Class ShareSendForm
         Dim actions As New FlowLayoutPanel With {.AutoSize = True, .Anchor = AnchorStyles.Right, .WrapContents = False, .Margin = New Padding(0, 8, 0, 0)}
         actions.Controls.AddRange({cancelSend, sendButton})
         layout.Controls.Add(actions, 1, 3)
-        ' 1.13.93 (kasutaja 22.12.2026): jagatud kontol (nt painutaja) valib saatja oma nime; sõnumil on „painutaja · Eger“.
+        ' 1.13.93 (kasutaja 22.12.2026): jagatud kontol (nt painutaja) valib saatja oma nime; sõnumil on „painutaja · Tõnu“.
         If NasAccount.Operators.Count > 0 Then
             For Each person In NasAccount.Operators
                 operatorBox.Items.Add(person)
@@ -221,7 +221,8 @@ Friend NotInheritable Class ShareSendForm
                                     If sending AndAlso DialogResult <> DialogResult.OK Then args.Cancel = True
                                 End Sub
         AddHandler FormClosed, Sub() ClearMarkedPreview()
-        FileDrop.Enable(Me, DrawingAttachmentForm.Extensions, AddressOf AddFiles)
+        ' 1.18.0: manuseks sobib iga fail (märkida saab ikka ainult jooniseid ja pilte).
+        FileDrop.Enable(Me, Array.Empty(Of String)(), AddressOf AddFiles, anyFile:=True)
         AppTheme.Apply(Me, showStatus:=False)
         UpdateAttachments()
     End Sub
@@ -331,7 +332,7 @@ Friend NotInheritable Class ShareSendForm
 
     Private Sub ChooseFiles()
         If sending Then Return
-        Using dialog As New OpenFileDialog With {.Filter = DrawingAttachmentForm.Filter, .Multiselect = True, .Title = "Lisa joonised või pildid"}
+        Using dialog As New OpenFileDialog With {.Filter = UiMessage.DialogFilter(DrawingAttachmentForm.Filter & "|Kõik failid (*.*)|*.*"), .Multiselect = True, .Title = UiMessage.DialogTitle("Lisa failid")}
             If dialog.ShowDialog(Me) = DialogResult.OK Then AddFiles(dialog.FileNames)
         End Using
     End Sub
@@ -351,6 +352,10 @@ Friend NotInheritable Class ShareSendForm
             End If
             If String.Equals(name, NasShare.SharePreviewName, StringComparison.OrdinalIgnoreCase) Then
                 statusLabel.Text = "Vali manusele teine failinimi kui " & NasShare.SharePreviewName & "."
+                Continue For
+            End If
+            If ChatBoard.IsBlockedFile(name) Then
+                statusLabel.Text = name & " · " & DxfSorter.UiText.Translate("programme ja skripte ei saa saata (paki ZIP-i)")
                 Continue For
             End If
             If Not File.Exists(path) Then Continue For

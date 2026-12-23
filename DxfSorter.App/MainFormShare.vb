@@ -16,10 +16,23 @@ Imports DxfSorter.Chat
 ' (NasAccount.Visible("chat")), administraatori parandusettepanekud jäävad ka ilma selleta.
 ' NAS-ilt küsitakse iga 15 s järel ja kohe, kui aken saab fookuse (kasutaja: "tuleb kohale, aga väga aeglaselt"); kui NAS ei vasta või ei tunne postkasti (vana api.php), on nupul "✉ !" ja põhjus vihjes ja logis.
 Partial Public Class MainForm
-    Private ReadOnly mailButton As New Button With {.Text = "✉ Vestlused", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
-        .AccessibleName = "Lehemeistri vestlused"}
+    ' 1.18.0 (kasutaja 23.12.2026: "lisa sinna ka see chati ikoon"): nupul on sama jutumulli märk mis vestluste aknas
+    ' (enne ümbriku märk ✉). Pilt joonistatakse nupu kirja värviga (UpdateChatGlyph).
+    Private ReadOnly mailButton As New Button With {.Text = "Vestlused", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
+        .AccessibleName = "Lehemeistri vestlused", .TextImageRelation = TextImageRelation.ImageBeforeText}
+    Private chatGlyphInk As Color = Color.Empty
+
+    Private Sub UpdateChatGlyph()
+        Dim ink = mailButton.ForeColor
+        If mailButton.Image IsNot Nothing AndAlso ink = chatGlyphInk Then Return
+        chatGlyphInk = ink
+        Dim side = Math.Max(16, CInt(Math.Round(mailButton.Font.Height * 0.95)))
+        Dim previous = mailButton.Image
+        mailButton.Image = ChatStyle.GlyphPicture(ChatGlyph.Chats, side, ink, Math.Max(4, side \ 4))
+        previous?.Dispose()
+    End Sub
     Private ReadOnly mailRefreshButton As New Button With {.Text = "⟳ Uuenda", .AutoSize = True, .Tag = "workspace-tab", .Visible = False,
-        .Margin = New Padding(0, 0, 10, 0), .AccessibleName = "Kontrolli postkasti kohe"}
+        .Margin = New Padding(0, 0, 10, 0), .AccessibleName = "Kontrolli uusi sõnumeid kohe"}
     Private shareUnread As Integer
     Private shareLatest As String = ""
     Private shareProblem As String = ""
@@ -72,9 +85,11 @@ Partial Public Class MainForm
                                                     mailRefreshButton.Enabled = True
                                                 End Try
                                             End Sub
-        tips.SetTipText(mailRefreshButton, "Kontrolli postkasti kohe (sagedus: nime menüü → Postkasti kontroll)")
-        ' Suurem ümbriku märk (kasutaja: "postkasti märk võiks suurem olla").
+        tips.SetTipText(mailRefreshButton, "Kontrolli uusi sõnumeid kohe (sagedus: nime menüü → Uute sõnumite kontroll)")
+        ' Suurem nupp ja märk (kasutaja: "postkasti märk võiks suurem olla").
         mailButton.Font = New Font(mailButton.Font.FontFamily, mailButton.Font.Size * 1.35F, FontStyle.Bold)
+        UpdateChatGlyph()
+        AddHandler mailButton.ForeColorChanged, Sub() UpdateChatGlyph()
         AddHandler Activated, Async Sub()
                                   If sharePoll IsNot Nothing AndAlso Environment.TickCount64 - shareChecked > 2000 Then Await CheckSharesAsync()
                               End Sub
@@ -156,10 +171,10 @@ Partial Public Class MainForm
         Diagnostics.EventInfo("Postkast", "Kontrolli sagedus " & seconds.ToString() & " s")
     End Sub
 
-    ''' <summary>Nime menüü alammenüü "Postkasti kontroll" (valitud sagedus linnukesega).</summary>
+    ''' <summary>Nime menüü alammenüü "Uute sõnumite kontroll" (valitud sagedus linnukesega).</summary>
     Private Function ShareCheckMenu() As ToolStripMenuItem
         Dim current = ShareCheckSeconds
-        Dim item As New ToolStripMenuItem("Postkasti kontroll")
+        Dim item As New ToolStripMenuItem("Uute sõnumite kontroll")
         For Each choice In ShareCheckChoices
             Dim seconds = choice.Seconds
             Dim entry = New ToolStripMenuItem(choice.Text) With {.Checked = seconds = current}
@@ -173,7 +188,7 @@ Partial Public Class MainForm
         If trayIcon IsNot Nothing Then Return
         Dim menu As New ContextMenuStrip()
         AddHandler menu.Items.Add("Ava Lehemeister").Click, Sub() RestoreFromTray()
-        trayMailItem = menu.Items.Add("Postkast…")
+        trayMailItem = menu.Items.Add("Vestlused…")
         AddHandler trayMailItem.Click, Sub()
                                            RestoreFromTray()
                                            ShowShareWindow(False)
@@ -188,9 +203,14 @@ Partial Public Class MainForm
                                                    ' Uuenduse teade avab programmi (riba on peaaknas), muud teated postkasti.
                                                    If Not updateBalloon Then ShowShareWindow(False)
                                                End Sub
+        ' 1.18.0 (vealogi 23.12.2026: NullReferenceException NotifyIcon.UpdateIcon ← ApplyAccess ← CheckSharesAsync): pärast akna
+        ' sulgemist lõppenud postkasti päring puutus juba vabastatud ikooni. Väli tühjendatakse, kõik kasutajad kontrollivad Nothing-ut.
         AddHandler FormClosed, Sub()
-                                   trayIcon.Visible = False
-                                   trayIcon.Dispose()
+                                   Dim icon = trayIcon
+                                   trayIcon = Nothing
+                                   If icon Is Nothing Then Return
+                                   icon.Visible = False
+                                   icon.Dispose()
                                End Sub
     End Sub
 
@@ -308,14 +328,14 @@ Partial Public Class MainForm
     Private Sub ShowShareState()
         If trayIcon IsNot Nothing Then trayIcon.Text = If(shareUnread > 0, "Lehemeister – " & shareUnread.ToString() & " uut sõnumit", "Lehemeister")
         If shareProblem <> "" Then
-            mailButton.Text = "✉ !"
-            tips.SetTipText(mailButton, "Postkast: NAS ei vastanud – " & shareProblem & Environment.NewLine & "Kui NAS-i pakett on vanem kui 1.13.54, paigalda uus pakett (Build-Nas).")
+            mailButton.Text = "!"
+            tips.SetTipText(mailButton, "Vestlused: NAS ei vastanud – " & shareProblem & Environment.NewLine & "Kui NAS-i pakett on vanem kui 1.13.54, paigalda uus pakett (Build-Nas).")
         ElseIf shareUnread > 0 Then
-            mailButton.Text = "✉ " & shareUnread.ToString() & " uut"
+            mailButton.Text = shareUnread.ToString() & " uut"
             tips.SetTipText(mailButton, shareUnread.ToString() & If(shareUnread = 1, " uus sõnum", " uut sõnumit") &
-                If(shareLatest = "", "", Environment.NewLine & shareLatest) & Environment.NewLine & "Klõpsa, et avada postkast")
+                If(shareLatest = "", "", Environment.NewLine & shareLatest) & Environment.NewLine & "Klõpsa, et avada vestlused")
         Else
-            mailButton.Text = "✉ Vestlused"
+            mailButton.Text = "Vestlused"
             tips.SetTipText(mailButton, "Jooniste küsimused ja jagatud painutused")
         End If
         If shareUnread > 0 AndAlso shareProblem = "" Then
@@ -330,7 +350,7 @@ Partial Public Class MainForm
     End Sub
 
     Private Function ShareBadge() As String
-        Return If(ChatAllowed AndAlso shareUnread > 0, " · ✉ " & shareUnread.ToString(), "")
+        Return If(ChatAllowed AndAlso shareUnread > 0, " · uusi: " & shareUnread.ToString(), "")
     End Function
 
     <DllImport("user32.dll")>
@@ -347,7 +367,7 @@ Partial Public Class MainForm
                 .MinimizeBox = False, .MaximizeBox = False}
             AppTheme.Initialize(popup)
             Dim layout As New FlowLayoutPanel With {.FlowDirection = FlowDirection.TopDown, .AutoSize = True, .WrapContents = False, .Padding = New Padding(14, 10, 14, 10)}
-            layout.Controls.Add(New Label With {.Text = "✉ Uus sõnum", .AutoSize = True, .Font = New Font(popup.Font, FontStyle.Bold)})
+            layout.Controls.Add(New Label With {.Text = "Uus sõnum", .AutoSize = True, .Font = New Font(popup.Font, FontStyle.Bold)})
             ' Pealkiri ja saatja on kasutaja tekst: oma joonistusega, et seda ei tõlgitaks.
             layout.Controls.Add(New ShareNoticeText(If(shareLatest = "",
                 shareUnread.ToString() & " " & DxfSorter.UiText.Translate("lugemata"), shareLatest)) With {.Margin = New Padding(3, 6, 3, 8)})

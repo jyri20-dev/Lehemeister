@@ -656,7 +656,7 @@ Namespace Chat
             Return If(lineEnd < 0, value, value.Substring(0, lineEnd).TrimEnd())
         End Function
 
-        ''' <summary>Nimi ilma operaatorita ("painutaja · Eger" → "painutaja").</summary>
+        ''' <summary>Nimi ilma operaatorita ("painutaja · Tõnu" → "painutaja").</summary>
         ''' <summary>
         ''' Jagatud konto otsevestluse nimerida: "Nimi" (kirjutas konto töötaja), "Sina → Nimi" (adresseeritud töötajale),
         ''' "→ Nimi" (teine pool kirjutas sellele töötajale). Tühi, kui sõnumil töötajaid pole.
@@ -665,6 +665,21 @@ Namespace Chat
             If item Is Nothing OrElse (item.FromOperator = "" AndAlso item.ToOperator = "") Then Return ""
             Dim who = If(item.FromOperator <> "", item.FromOperator, If(item.Mine, selfWord, ""))
             Return (who & If(item.ToOperator = "", "", " → " & item.ToOperator)).Trim()
+        End Function
+
+        ''' <summary>
+        ''' 1.18.0 (kasutaja 23.12.2026: "saaks saata igast asju, teksti faile, zip kausta"): vestlusesse saab lisada mis tahes faili,
+        ''' välja arvatud programmid ja skriptid – need käivituksid saaja arvutis topeltklõpsuga. ZIP-i pakituna võib ka neid saata.
+        ''' Sama loend on NAS-is (api.php SHARE_BLOCKED_EXT).
+        ''' </summary>
+        Public Shared ReadOnly BlockedExtensions As String() = {".exe", ".com", ".bat", ".cmd", ".scr", ".pif", ".msi", ".msp", ".msix", ".appx",
+            ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".lnk", ".url", ".reg", ".dll", ".sys", ".cpl", ".msc", ".jar",
+            ".application", ".gadget", ".php", ".phtml", ".phar"}
+
+        Public Shared Function IsBlockedFile(name As String) As Boolean
+            Dim value = If(name, "").Trim().TrimEnd("."c, " "c)
+            Dim dot = value.LastIndexOf("."c)
+            Return dot >= 0 AndAlso BlockedExtensions.Contains(value.Substring(dot).ToLowerInvariant())
         End Function
 
         Public Shared Function BaseName(name As String) As String

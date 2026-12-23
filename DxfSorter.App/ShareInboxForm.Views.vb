@@ -4,7 +4,10 @@ Imports System.Linq
 Imports System.Windows.Forms
 Imports DxfSorter.Chat
 
-''' <summary>Vaadete riba, filtrid ja vasak loend (vestlused, postkast, joonised, tärniga, ettepanekud).</summary>
+''' <summary>Vaadete riba, filtrid ja vasak loend (vestlused, joonised, tärniga, ettepanekud).
+''' 1.18.0 (kasutaja 23.12.2026: "selle postkasti märgi võib eemaldada, kuna tegemist on ikka chatiga"): ribal ei ole enam
+''' vaadet "Postkast". Saabunud ja saadetud sõnumid on vestlustes; arhiiv avaneb vestluste filtrist "Arhiiv" (seesmiselt
+''' endine postkasti teemavaade RailView.Mail kaustaga "archive").</summary>
 Partial Friend NotInheritable Class ShareInboxForm
     Private Shared ReadOnly BendColor As Color = Color.FromArgb(217, 130, 43)
     Private ReadOnly chipChoice As New Dictionary(Of RailView, String)
@@ -16,14 +19,13 @@ Partial Friend NotInheritable Class ShareInboxForm
         Dim entries As New List(Of ChatRail.RailItem)
         If chatAllowed Then
             entries.Add(New ChatRail.RailItem With {.Key = "chats", .Caption = "Vestlused", .Glyph = ChatGlyph.Chats})
-            entries.Add(New ChatRail.RailItem With {.Key = "mail", .Caption = "Postkast", .Glyph = ChatGlyph.Mail})
             entries.Add(New ChatRail.RailItem With {.Key = "drawings", .Caption = "Joonised", .Glyph = ChatGlyph.Drawing})
             entries.Add(New ChatRail.RailItem With {.Key = "starred", .Caption = "Tärniga", .Glyph = ChatGlyph.Star})
         End If
         If isAdmin OrElse suggestionsRequested OrElse Not chatAllowed Then
             entries.Add(New ChatRail.RailItem With {.Key = "suggestions", .Caption = "Ettepanekud", .Tip = "Parandusettepanekud", .Glyph = ChatGlyph.Bulb})
         End If
-        entries.Add(New ChatRail.RailItem With {.Key = "refresh", .Caption = "Uuenda", .Tip = "Kontrolli postkasti kohe", .Glyph = ChatGlyph.Refresh,
+        entries.Add(New ChatRail.RailItem With {.Key = "refresh", .Caption = "Uuenda", .Tip = "Kontrolli uusi sõnumeid kohe", .Glyph = ChatGlyph.Refresh,
             .Bottom = True, .Command = True})
         entries.Add(New ChatRail.RailItem With {.Key = "sound", .Caption = "Heli", .Glyph = ChatGlyph.SoundOn, .Bottom = True, .Command = True})
         railBar.SetItems(entries)
@@ -34,7 +36,7 @@ Partial Friend NotInheritable Class ShareInboxForm
     Private Shared Function RailKey(value As RailView) As String
         Select Case value
             Case RailView.Chats : Return "chats"
-            Case RailView.Mail : Return "mail"
+            Case RailView.Mail : Return "chats"
             Case RailView.Drawings : Return "drawings"
             Case RailView.Starred : Return "starred"
             Case Else : Return "suggestions"
@@ -44,7 +46,7 @@ Partial Friend NotInheritable Class ShareInboxForm
     Private Shared Function ViewName(value As RailView) As String
         Select Case value
             Case RailView.Chats : Return "Vestlused"
-            Case RailView.Mail : Return "Postkast"
+            Case RailView.Mail : Return "Arhiiv"
             Case RailView.Drawings : Return "Joonised"
             Case RailView.Starred : Return "Tärniga"
             Case Else : Return "Ettepanekud"
@@ -54,7 +56,6 @@ Partial Friend NotInheritable Class ShareInboxForm
     Private Sub RailChosen(key As String)
         Select Case key
             Case "chats" : SelectView(RailView.Chats)
-            Case "mail" : SelectView(RailView.Mail)
             Case "drawings" : SelectView(RailView.Drawings)
             Case "starred" : SelectView(RailView.Starred)
             Case "suggestions" : SelectView(RailView.Suggestions)
@@ -88,7 +89,6 @@ Partial Friend NotInheritable Class ShareInboxForm
     Private Sub UpdateBadges()
         If chatAllowed Then
             railBar.SetBadge("chats", board.Conversations.Where(Function(c) Not c.Muted).Sum(Function(c) c.Unread))
-            railBar.SetBadge("mail", board.Mail(ChatMailFolder.Inbox, unreadOnly:=True).Count)
         End If
         railBar.SetBadge("suggestions", suggestionList.Where(Function(s) Not s.Done).Count())
     End Sub
@@ -126,15 +126,13 @@ Partial Friend NotInheritable Class ShareInboxForm
 
     Private Sub UpdateChips()
         Dim chosen = ChipFor(view)
-        chipsExtra.Visible = view = RailView.Mail
+        chipsExtra.Visible = False
         Select Case view
-            Case RailView.Chats
+            Case RailView.Chats, RailView.Mail
+                ' Arhiiv on vestluste filter: sama rida ka arhiivis, et teise filtriga saaks kohe tagasi.
                 chipsMain.SetItems({("all", "Kõik", 0), ("unread", "Lugemata", board.Conversations.Where(Function(c) c.Unread > 0).Count()),
-                    ("direct", "Otsesed", 0), ("groups", "Rühmad", 0), ("channels", "Kanalid", 0), ("unsolved", "Lahendamata", 0)}, chosen)
-            Case RailView.Mail
-                chipsMain.SetItems({("inbox", "Saabunud", board.Mail(ChatMailFolder.Inbox, unreadOnly:=True).Count), ("sent", "Saadetud", 0),
-                    ("archive", "Arhiiv", 0)}, mailFolderKey)
-                chipsExtra.SetItems({("all", "Kõik", 0), ("unread", "Lugemata", 0), ("unsolved", "Lahendamata", 0)}, chosen)
+                    ("direct", "Otsesed", 0), ("groups", "Rühmad", 0), ("channels", "Kanalid", 0), ("unsolved", "Lahendamata", 0),
+                    ("archive", "Arhiiv", 0)}, If(view = RailView.Mail, "archive", chosen))
             Case RailView.Suggestions
                 chipsMain.SetItems({("all", "Kõik", 0), ("open", "Tegemata", suggestionList.Where(Function(s) Not s.Done).Count())}, chosen)
             Case Else
@@ -144,8 +142,17 @@ Partial Friend NotInheritable Class ShareInboxForm
 
     Private Sub ChipChosen(key As String, folderRow As Boolean)
         entryList.Checking = False
-        If folderRow AndAlso view = RailView.Mail Then
-            mailFolderKey = key
+        If view = RailView.Chats AndAlso key = "archive" Then
+            ' Vestluste filter "Arhiiv": arhiveeritud teemad (taastamine nupuga "Vali" või paremklõpsuga).
+            mailFolderKey = "archive"
+            chipChoice(RailView.Mail) = "all"
+            SelectView(RailView.Mail)
+            Return
+        ElseIf view = RailView.Mail Then
+            If key = "archive" Then Return
+            chipChoice(RailView.Chats) = key
+            SelectView(RailView.Chats)
+            Return
         Else
             chipChoice(view) = key
         End If

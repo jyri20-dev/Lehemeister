@@ -1011,6 +1011,14 @@ Partial Friend Class BendCheckForm
     Private Sub OpenExportFolder()
         If String.IsNullOrEmpty(lastExport) Then Return
         Dim folder = System.IO.Path.GetDirectoryName(lastExport)
+        ' 1.18.0 (vealogi 23.12.2026: "The system cannot find the drive specified", kaust D:\): mälupulk või võrguketas on vahepeal
+        ' eemaldatud. See ei ole programmi viga: öeldakse kasutajale, vealogisse ei lähe.
+        If String.IsNullOrEmpty(folder) Then folder = System.IO.Path.GetPathRoot(lastExport)
+        If String.IsNullOrEmpty(folder) OrElse Not System.IO.Directory.Exists(folder) Then
+            UiMessage.Show(Me, "Kausta ei leitud: " & folder & Environment.NewLine & "Kui salvestasid mälupulgale või võrgukettale, ei ole see enam ühendatud.", "Kausta avamine",
+                           MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
         Try
             Global.System.Diagnostics.Process.Start(New Global.System.Diagnostics.ProcessStartInfo(folder) With {.UseShellExecute = True})
         Catch ex As Exception

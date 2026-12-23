@@ -158,6 +158,25 @@ Friend Module NasShare
         Return list
     End Function
 
+    ''' <summary>
+    ''' 1.18.0 (kasutaja 23.12.2026: veaaken avas Outlooki ja info ei jõudnud kohale): sõnum programmi haldajale Lehemeistri enda
+    ''' vestluse kaudu, märgitud parandusettepanekuks (administraator näeb seda ka vaates Ettepanekud). Saaja on administraator –
+    ''' programmi autori nimega konto, kui selline on, muidu esimene teine administraator. Tagastab saaja nime.
+    ''' Töötab ka kasutajal, kellel vestluste vaadet ei ole.
+    ''' </summary>
+    Friend Async Function SendToAdminAsync(title As String, text As String, files As IList(Of String),
+                                           Optional progress As IProgress(Of String) = Nothing) As Task(Of String)
+        Dim admins = (Await SharePeopleAsync()).Where(Function(person) person.Admin).ToList()
+        If admins.Count = 0 Then Throw New IOException("NAS-is ei ole administraatorit, kellele saata.")
+        Dim target = admins.FirstOrDefault(Function(person) String.Equals(person.Name, AppTheme.AuthorName, StringComparison.CurrentCultureIgnoreCase))
+        If target Is Nothing Then target = admins.FirstOrDefault(Function(person) DxfSorter.Chat.ChatBoard.Fold(person.Email) <> DxfSorter.Chat.ChatBoard.Fold(NasAccount.UserKey))
+        If target Is Nothing Then target = admins(0)
+        Dim job As New JsonObject From {{"plain", True}, {"kind", "drawing"}}
+        Await ShareSendAsync(target.Email, DxfSorter.Chat.ChatBoard.CutBytes(title, DxfSorter.Chat.ChatBoard.TitleByteLimit),
+                             DxfSorter.Chat.ChatBoard.CutBytes(text, DxfSorter.Chat.ChatBoard.TextByteLimit), job, files, True, "", progress:=progress)
+        Return If(target.Name <> "", target.Name, target.Email)
+    End Function
+
     ''' <summary>Uue sõnumi tunnus. Sama tunnust korratakse, kuni saatmine õnnestub: kadunud vastuse korral ei teki topeltsõnumit.</summary>
     Friend Function NewSendId() As String
         Return DateTime.Now.ToString("yyyyMMdd-HHmmss", Globalization.CultureInfo.InvariantCulture) & "-" & Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant()

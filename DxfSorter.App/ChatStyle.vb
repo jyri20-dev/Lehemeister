@@ -221,6 +221,16 @@ Friend NotInheritable Class ChatStyle
         g.SmoothingMode = previous
     End Sub
 
+    ''' <summary>Ikoon pildina nupule (1.18.0, päise nupp "Vestlused"): ruut küljega side, paremal gap pikslit tühja,
+    ''' et märk ei oleks nupu tekstiga kokku surutud. Kutsuja vabastab pildi.</summary>
+    Friend Shared Function GlyphPicture(glyph As ChatGlyph, side As Integer, ink As Color, Optional gap As Integer = 0) As Bitmap
+        Dim picture As New Bitmap(Math.Max(1, side + gap), Math.Max(1, side))
+        Using g = Graphics.FromImage(picture)
+            DrawGlyph(g, glyph, New Rectangle(0, 0, side, side), ink)
+        End Using
+        Return picture
+    End Function
+
     ''' <summary>Ikoon ruudus box (joonistatakse vektorina, sobib igale skaleeringule).</summary>
     Friend Shared Sub DrawGlyph(g As Graphics, glyph As ChatGlyph, box As Rectangle, ink As Color)
         If box.Width <= 2 OrElse box.Height <= 2 Then Return

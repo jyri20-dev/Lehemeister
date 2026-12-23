@@ -29,7 +29,8 @@ Friend NotInheritable Class WorkspaceHelpForm
         AddSection(layout, "Painutuse andmebaas", DxfSorter.Bending.DatabaseHistory.Summary())
         layout.Controls.Add(AppTheme.Separator())
         AddSection(layout, "Tagasiside ja muudatusettepanekud",
-                   FeedbackAddress & Environment.NewLine & "Nupp avab mustandi sinu meiliprogrammis.")
+                   If(NasAccount.Required, "Nupp avab akna, kuhu saad soovituse kirjutada. See jõuab Lehemeistri vestluse kaudu programmi haldajale.",
+                      FeedbackAddress & Environment.NewLine & "Nupp avab mustandi sinu meiliprogrammis."))
 
         Dim actions As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = False, .Anchor = AnchorStyles.Right}
         Dim updateButton As New Button With {.Text = "Kontrolli uuendusi", .AutoSize = True, .DialogResult = DialogResult.Retry}
@@ -60,7 +61,57 @@ Friend NotInheritable Class WorkspaceHelpForm
         End Using
     End Sub
 
+    ' 1.18.0 (kasutaja 23.12.2026: meiliprogrammi avamine ei vii infot kohale): NAS-iga läheb soovitus Lehemeistri vestluse kaudu
+    ' administraatorile (parandusettepanekuna). Ilma NAS-ita jääb kiri meiliprogrammis.
+    Private Sub SendFeedbackInChat()
+        Using dialog As New Form With {.Text = "Saada soovitus", .Width = 600, .Height = 380, .StartPosition = FormStartPosition.CenterParent,
+            .ShowIcon = False, .ShowInTaskbar = False, .MinimizeBox = False, .MaximizeBox = False}
+            Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3, .Padding = New Padding(14)}
+            layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+            layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+            layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+            layout.Controls.Add(New Label With {.Text = "Kirjuta, mida võiks programmis muuta või parandada. Soovitus jõuab Lehemeistri vestluse kaudu programmi haldajale.",
+                                                .AutoSize = True, .MaximumSize = New Size(560, 0), .Margin = New Padding(0, 0, 0, 8)}, 0, 0)
+            Dim box As New TextBox With {.Multiline = True, .AcceptsReturn = True, .ScrollBars = ScrollBars.Vertical, .Dock = DockStyle.Fill, .MaxLength = 6000,
+                                         .AccessibleName = "Soovitus"}
+            layout.Controls.Add(box, 0, 1)
+            Dim buttons As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.RightToLeft, .Dock = DockStyle.Fill, .Margin = New Padding(0, 8, 0, 0)}
+            Dim cancel As New Button With {.Text = "Loobu", .AutoSize = True, .DialogResult = DialogResult.Cancel}
+            Dim send As New Button With {.Text = "Saada", .AutoSize = True, .Tag = "primary"}
+            AddHandler send.Click, Async Sub()
+                                       Dim text = box.Text.Trim()
+                                       If text = "" Then
+                                           box.Focus()
+                                           Return
+                                       End If
+                                       send.Enabled = False
+                                       Try
+                                           Dim receiver = Await NasShare.SendToAdminAsync("Soovitus programmile", text, Nothing)
+                                           If dialog.IsDisposed Then Return
+                                           UiMessage.Show(dialog, "Saadetud: " & receiver & " näeb seda Lehemeistri vestlustes.", dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
+                                           dialog.DialogResult = DialogResult.OK
+                                       Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is Net.Http.HttpRequestException OrElse
+                                           TypeOf ex Is Threading.Tasks.TaskCanceledException OrElse TypeOf ex Is IO.IOException
+                                           If dialog.IsDisposed Then Return
+                                           send.Enabled = True
+                                           UiMessage.Show(dialog, "Soovitust ei saanud praegu saata: " & ex.Message & Environment.NewLine & "Tekst jäi alles, proovi hiljem uuesti.",
+                                                          dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                                       End Try
+                                   End Sub
+            buttons.Controls.Add(cancel) : buttons.Controls.Add(send)
+            layout.Controls.Add(buttons, 0, 2)
+            dialog.Controls.Add(layout)
+            dialog.CancelButton = cancel
+            AppTheme.Apply(dialog, showStatus:=False)
+            dialog.ShowDialog(Me)
+        End Using
+    End Sub
+
     Private Sub OpenFeedbackDraft()
+        If NasAccount.Required Then
+            SendFeedbackInChat()
+            Return
+        End If
         Dim address = "mailto:" & FeedbackAddress & "?subject=" & Uri.EscapeDataString(AppTheme.ProductName & " – muudatusettepanek")
         Try
             Process.Start(New ProcessStartInfo(address) With {.UseShellExecute = True})

@@ -369,6 +369,53 @@ public static class ProfileWork
         return sb.ToString();
     }
 
+    /// <summary>1.18.0 (kasutaja 23.12.2026: "painde järjekord võiks kuvada kõrval ka seda pilti et mida muudad"): detaili külgvaade
+    /// pärast järjekorra sammu position – varasemad painded on tehtud, hilisemad veel sirged. Iga painde juures on sammu number,
+    /// vaadatav paine on oranž. Detail lebab oma pikimal äärel (sama pilt mis Windowsi järjekorra akna 3D-s, külje pealt).</summary>
+    public static string OrderSvg(FlatResult current, int[] order, int position)
+    {
+        if (current == null || order == null || order.Length == 0 || current.BendCount == 0) return "";
+        position = Math.Clamp(position, 0, order.Length - 1);
+        var longest = Array.IndexOf(current.OuterSegments, current.OuterSegments.Max());
+        var profile = BendGeometry.LevelProfileOn(BendGeometry.BuildProfile(current, BendOrdering.StageAngles(current.Angles, order, position, 1)), longest);
+        var all = profile.FaceA.Concat(profile.FaceB).ToList();
+        if (all.Count < 2) return "";
+        var minX = all.Min(p => p.X); var maxX = all.Max(p => p.X); var minY = all.Min(p => p.Y); var maxY = all.Max(p => p.Y);
+        var size = Math.Max(maxX - minX, maxY - minY);
+        var mark = size * 0.05 + 1;
+        var pad = mark * 3.4;
+        var sb = new StringBuilder();
+        sb.Append($"<svg class=\"order-svg\" viewBox=\"{N(minX - pad)} {N(-maxY - pad)} {N(maxX - minX + 2 * pad)} {N(maxY - minY + 2 * pad)}\" preserveAspectRatio=\"xMidYMid meet\" role=\"img\" aria-label=\"Detail pärast valitud sammu\">");
+        var points = profile.FaceA.Concat(Enumerable.Reverse(profile.FaceB)).Select(p => N(p.X) + "," + N(-p.Y));
+        sb.Append($"<polygon points=\"{string.Join(" ", points)}\" fill=\"#cfe3ee\" stroke=\"#0f2a44\" stroke-width=\"{N(size / 300 + 0.25)}\" stroke-linejoin=\"round\"/>");
+        var centreX = all.Average(p => p.X); var centreY = all.Average(p => p.Y);
+        for (var step = 0; step < order.Length; step++)
+        {
+            var bend = order[step];
+            var first = profile.SegmentBend.IndexOf(bend); var last = profile.SegmentBend.LastIndexOf(bend);
+            if (first < 0) continue;
+            var picked = step == position; var made = step < position;
+            var colour = picked ? "#ce5c00" : made ? "#007080" : "#7b8794";
+            // Painde tsoon mõlemal pinnal (vaadataval paindel jämedalt).
+            var zone = string.Join(" ", Enumerable.Range(first, last - first + 2).Select(k => N(profile.FaceA[k].X) + "," + N(-profile.FaceA[k].Y))
+                .Concat(Enumerable.Range(first, last - first + 2).Reverse().Select(k => N(profile.FaceB[k].X) + "," + N(-profile.FaceB[k].Y))));
+            sb.Append($"<polygon points=\"{zone}\" fill=\"{colour}\" stroke=\"{colour}\" stroke-width=\"{N(picked ? size / 110 + 0.5 : size / 300 + 0.25)}\" stroke-linejoin=\"round\"/>");
+            // Sammu number ringis, detaili keskelt eemale nihutatud.
+            var cx = (profile.FaceA[first].X + profile.FaceA[last + 1].X + profile.FaceB[first].X + profile.FaceB[last + 1].X) / 4;
+            var cy = (profile.FaceA[first].Y + profile.FaceA[last + 1].Y + profile.FaceB[first].Y + profile.FaceB[last + 1].Y) / 4;
+            var awayX = cx - centreX; var awayY = cy - centreY;
+            var away = Math.Sqrt(awayX * awayX + awayY * awayY);
+            if (away < size * 0.02) { awayX = 0; awayY = 1; away = 1; }
+            // Sirgel (tegemata) lõigul läheks nihe piki lehte: seal number lehe kohale.
+            if (Math.Abs(awayY) / away < 0.35) { awayX = 0; awayY = current.Ups == null || bend >= current.Ups.Length || current.Ups[bend] ? -1 : 1; away = 1; }
+            var tx = cx + awayX / away * mark * 2.1; var ty = cy + awayY / away * mark * 2.1;
+            sb.Append($"<circle cx=\"{N(tx)}\" cy=\"{N(-ty)}\" r=\"{N(mark * 1.25)}\" fill=\"{(picked ? colour : "#ffffff")}\" stroke=\"{colour}\" stroke-width=\"{N(size / 260 + 0.3)}\"/>");
+            sb.Append($"<text x=\"{N(tx)}\" y=\"{N(-ty + mark * 0.52)}\" font-size=\"{N(mark * 1.5)}\" font-weight=\"600\" text-anchor=\"middle\" fill=\"{(picked ? "#ffffff" : colour)}\">{step + 1}</text>");
+        }
+        sb.Append("</svg>");
+        return sb.ToString();
+    }
+
     /// <summary>Kokkupõrke simulatsiooni kaader (detail, tempel, matriits, laud, tala, tagapiire) SVG-na.</summary>
     public static string SimFrameSvg(ProfileResult outcome, int stepIndex, double fraction)
     {

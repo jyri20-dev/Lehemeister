@@ -255,9 +255,8 @@ Partial Friend NotInheritable Class ShareInboxForm
                 hint = "Vestlused on vasakul. Joonisega küsimuse saad ka failina siia aknasse lohistada."
                 action = "+  Uus sõnum"
             Case RailView.Mail
-                glyph = ChatGlyph.Mail
-                title = "Vali kiri"
-                hint = "Iga teema koos vastustega on üks kiri, nagu postkastis."
+                title = "Vali teema"
+                hint = "Arhiveeritud vestlused ja teemad on siin."
             Case RailView.Drawings
                 glyph = ChatGlyph.Drawing
                 title = "Vali joonis"

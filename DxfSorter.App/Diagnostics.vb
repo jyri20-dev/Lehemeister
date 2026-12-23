@@ -84,9 +84,13 @@ Friend Module Diagnostics
             ShowError(owner, "Arendusraporti salvestamine", ex)
         End Try
     End Function
-    ''' <summary>Probleem arendajale: 7 päeva raport (ZIP koos probleemi tekstiga) kausta Dokumendid\Lehemeister vead,
-    ''' kiri meiliprogrammis (teema + lühike tekst) ja kaust avatakse, et ZIP-i saaks kirjale lisada.</summary>
-    Public Async Function SendToDeveloperAsync(owner As IWin32Window, subject As String, problem As String) As Task
+    ''' <summary>Probleem arendajale: 7 päeva raport (ZIP koos probleemi tekstiga) kausta Dokumendid\Lehemeister vead.
+    ''' 1.18.0 (kasutaja 23.12.2026: "tegi see outlooki postkasti lahti ja mina seda infot ei saanud"): NAS-iga saadetakse see
+    ''' Lehemeistri vestluse kaudu administraatorile koos raporti ja joonistega (files) – meiliprogrammi ei avata. Kui NAS ei vasta,
+    ''' jääb raport kausta ja kasutajale öeldakse, kuhu. Ilma NAS-ita (üksik arvuti) jääb kiri meiliprogrammis nagu enne.
+    ''' True = saadetud vestluse kaudu.</summary>
+    Public Async Function SendToDeveloperAsync(owner As IWin32Window, subject As String, problem As String,
+                                               Optional files As IEnumerable(Of String) = Nothing) As Task(Of Boolean)
         Try
             Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Lehemeister vead")
             Directory.CreateDirectory(folder)
@@ -98,14 +102,46 @@ Friend Module Diagnostics
             Dim until = DateTimeOffset.UtcNow
             Dim folders = ReportFolders()
             Await Task.Run(Function() DxfSorter.DiagnosticReport.Export(folders, destination, until.AddDays(-7), until))
+            Dim showReport = Sub()
+                                 Try
+                                     Process.Start(New ProcessStartInfo("explorer.exe", "/select,""" & destination & """") With {.UseShellExecute = True})
+                                 Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
+                                 End Try
+                             End Sub
+            If NasAccount.Required Then
+                ' Manused: joonised (kuni 9, igaüks kuni 100 MB) ja raport. Liiga suur raport jääb kausta.
+                Dim attachments = If(files, Enumerable.Empty(Of String)()).Where(Function(item) Not String.IsNullOrEmpty(item) AndAlso File.Exists(item) AndAlso
+                    New FileInfo(item).Length <= NasShare.AttachmentMaxBytes AndAlso Not DxfSorter.Chat.ChatBoard.IsBlockedFile(item)).
+                    GroupBy(Function(item) Path.GetFileName(item), StringComparer.OrdinalIgnoreCase).Select(Function(group) group.First()).
+                    Take(NasShare.DrawingFileLimit - 1).ToList()
+                Dim drawings = attachments.Count
+                If File.Exists(destination) AndAlso New FileInfo(destination).Length <= NasShare.AttachmentMaxBytes Then attachments.Add(destination)
+                Dim sender = NasAccount.UserName & If(NasAccount.CurrentOperator <> "", " · " & NasAccount.CurrentOperator, "")
+                Dim text = "Viga programmis (" & AppTheme.ProductName & " " & GetType(MainForm).Assembly.GetName().Version.ToString(3) & ", arvuti " & Environment.MachineName &
+                    If(sender.Trim() <> "", ", " & sender, "") & ")" & Environment.NewLine & Environment.NewLine & problem
+                Try
+                    Dim receiver = Await NasShare.SendToAdminAsync("Viga: " & subject, text, attachments)
+                    EventInfo("Saada Jürile", "Saadetud vestluse kaudu: " & receiver & ", manuseid " & attachments.Count.ToString(CultureInfo.InvariantCulture))
+                    UiMessage.Show(owner, "Saadetud: " & receiver & " näeb seda Lehemeistri vestlustes." & Environment.NewLine &
+                                   "Manused: vearaport" & If(drawings > 0, ", joonisefaile " & drawings.ToString(CultureInfo.InvariantCulture), "") & ".",
+                                   "Saada Jürile", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    Return True
+                Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is Net.Http.HttpRequestException OrElse
+                    TypeOf ex Is TaskCanceledException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                    EventInfo("Saada Jürile", "Vestluse kaudu ei saanud saata: " & ex.Message)
+                    showReport()
+                    UiMessage.Show(owner, "Vestluse kaudu ei saanud praegu saata: " & ex.Message & Environment.NewLine & Environment.NewLine &
+                                   "Vearaport on salvestatud: " & destination & Environment.NewLine &
+                                   "Kui NAS jälle vastab, vajuta uuesti nuppu Saada Jürile või lohista see fail vestlusesse.",
+                                   "Saada Jürile", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    Return False
+                End Try
+            End If
             Dim shortText = If(problem.Length > 1200, problem.Substring(0, 1200) & "…", problem)
             Dim body = shortText & Environment.NewLine & Environment.NewLine & "Lisa kirjale fail: " & destination
             Dim address = "mailto:" & WorkspaceHelpForm.FeedbackAddress & "?subject=" & Uri.EscapeDataString(AppTheme.ProductName & " – " & subject) &
                           "&body=" & Uri.EscapeDataString(body)
-            Try
-                Process.Start(New ProcessStartInfo("explorer.exe", "/select,""" & destination & """") With {.UseShellExecute = True})
-            Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
-            End Try
+            showReport()
             Try
                 Process.Start(New ProcessStartInfo(address) With {.UseShellExecute = True})
             Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
@@ -116,6 +152,7 @@ Friend Module Diagnostics
         Catch ex As Exception
             ShowError(owner, "Saada Jürile", ex)
         End Try
+        Return False
     End Function
 
     Public Sub Initialize()

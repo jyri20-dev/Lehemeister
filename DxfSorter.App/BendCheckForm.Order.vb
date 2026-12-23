@@ -102,7 +102,7 @@ Partial Friend Class BendCheckForm
                         Return (True, "Kokkupõrkeid ei leitud" & If(moves.Count > 0, " (" & String.Join(", ", moves) & ")", "") & ".")
                     End Function
         End If
-        Using dialog As New BendOrderForm(rows, If(chosen, automatic), automatic, check)
+        Using dialog As New BendOrderForm(rows, If(chosen, automatic), automatic, check, OrderScene(rows))
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             userOrder = dialog.ResultOrder
             userOrderPart = OrderPartKey(rows.Count)
@@ -114,6 +114,28 @@ Partial Friend Class BendCheckForm
         If currentView = "sim" AndAlso IsDrawingSimMode() Then StartDrawingSim()
         UpdateOrderButton()
     End Sub
+
+    ''' <summary>1.18.0 (kasutaja 23.12.2026: "painde järjekord võiks kuvada kõrval ka seda pilti et mida muudad" ja "3d formaadis võiks
+    ''' muutus näidata"): pilt järjekorra aknale (BendOrderScenes). Nothing = pilti ei saa teha: aken avaneb ilma pildita ja
+    ''' järjekorda saab ikka muuta.</summary>
+    Private Function OrderScene(rows As List(Of BendOrderForm.BendOrderRow)) As BendOrderScene
+        Try
+            Dim ids = rows.Select(Function(bendRow) bendRow.Id).ToList()
+            If HasDrawingPreview() AndAlso (IsGeneralStepPart() OrElse current Is Nothing) AndAlso BendOrderScenes.MarksMatch(lastFlatMarks, ids) Then
+                Return BendOrderScenes.ForDrawing(lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatBlank.Cutouts, lastFlatMarks, lastFlatThickness, ids)
+            End If
+            If IsGeneralStepPart() Then
+                Return BendOrderScenes.ForSolid(stepShop.Pattern, Function(bendLine) stepShop.Bends.FindIndex(Function(bend) bend.Index = bendLine.BendIndex), stepSolidMesh)
+            End If
+            If current IsNot Nothing Then
+                Return BendOrderScenes.ForProfile(current, CDbl(partWidthBox.Value), If(inputMode = "step" AndAlso stepIsProfile, stepShop?.Pattern, Nothing), AddressOf ProfileBendRow)
+            End If
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IndexOutOfRangeException OrElse
+            TypeOf ex Is IO.InvalidDataException
+            Diagnostics.Record("Painete järjekord: pilt", ex)
+        End Try
+        Return Nothing
+    End Function
 
     ' Pingi faili järjekord lahtilaotuse paindenumbritena (BpxSettings.BendOrder). Nothing = faili järjekord nagu enne.
     Private Function PressBendOrder(fromStep As Boolean) As IList(Of Integer)

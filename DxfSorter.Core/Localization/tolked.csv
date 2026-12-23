@@ -1780,3 +1780,68 @@ Sinu painete järjekorda ei saanud selle detaili pingi programmi kanda: programm
 Kõigile;Everyone;Всем;
 Sina;You;Вы;
 Kellele (konto töötaja);To (account worker);Кому (работник учётной записи);
+Ülemine paine tehakse esimesena. Tõsta nupuga või lohista. Pildil on valitud samm.;The top bend is made first. Move it with the buttons or drag. The picture shows the selected step.;Верхний гиб выполняется первым. Перемещайте кнопками или перетаскиванием. На рисунке показан выбранный шаг.;
+Valmis detail;Finished part;Готовая деталь;
+Samm;Step;Шаг;algus
+Paindejoone juures on sammu number. Valitud paine on esile tõstetud.;The step number is shown next to each bend line. The selected bend is highlighted.;У каждой линии гиба указан номер шага. Выбранный гиб выделен.;
+Detail pärast seda sammu: varasemad painded on tehtud, hilisemad veel sirged.;The part after this step: earlier bends are done, later ones are still flat.;Деталь после этого шага: предыдущие гибы выполнены, следующие ещё не согнуты.;
+Detail pärast seda sammu: varasemad painded on tehtud, hilisemad veel sirged. Detaili laius on pildil lühendatud.;The part after this step: earlier bends are done, later ones are still flat. The part width is shortened in the picture.;Деталь после этого шага: предыдущие гибы выполнены, следующие ещё не согнуты. Ширина детали на рисунке уменьшена.;
+Detail pärast seda sammu: varasemad painded on tehtud, hilisemad veel sirged. Klõpsa painde nimel, et näha teist sammu.;The part after this step: earlier bends are done, later ones are still flat. Click a bend name to see another step.;Деталь после этого шага: предыдущие гибы выполнены, следующие ещё не согнуты. Нажмите на название гиба, чтобы увидеть другой шаг.;
+Detail pärast seda sammu (kokkupõrkeid tööriistade ja pingiga siin ei kontrollita).;The part after this step (collisions with the tools and the press are not checked here).;Деталь после этого шага (столкновения с инструментом и прессом здесь не проверяются).;
+3D-s on valmis detail. Valitud paine ja sammude numbrid on lahtilaotusel.;The 3D view shows the finished part. The selected bend and the step numbers are on the flat pattern.;В 3D показана готовая деталь. Выбранный гиб и номера шагов — на развёртке.;
+3D-pilti selle sammu kohta ei ole.;There is no 3D picture for this step.;Для этого шага нет 3D-изображения.;
+Lahtilaotuse pilti selle detaili kohta ei ole.;There is no flat pattern picture for this part.;Для этой детали нет изображения развёртки.;
+tehtud;done;выполнен;
+valitud;selected;выбран;
+tegemata;not done yet;не выполнен;
+laius lühendatud;width shortened;ширина уменьшена;
+Näita pildil seda sammu;Show this step in the picture;Показать этот шаг на рисунке;
+Detail pärast valitud sammu;The part after the selected step;Деталь после выбранного шага;
+Kõik failid (*.*);All files (*.*);Все файлы (*.*);
+Pakin kausta ZIP-iks…;Packing the folder into a ZIP…;Упаковываю папку в ZIP…;
+programme ja skripte ei saa saata (paki ZIP-i);programs and scripts cannot be sent (pack them into a ZIP);программы и скрипты отправлять нельзя (упакуйте в ZIP);osa
+kaust on pakkimiseks liiga suur (üle 1 GB või 5000 faili).;the folder is too big to pack (over 1 GB or 5000 files).;папка слишком большая для упаковки (более 1 ГБ или 5000 файлов).;osa
+kaust on tühi.;the folder is empty.;папка пуста.;osa
+pakitud kaust on suurem kui 100 MB.;the packed folder is larger than 100 MB.;упакованная папка больше 100 МБ.;osa
+tervet ketast ei saa pakkida.;a whole drive cannot be packed.;целый диск упаковать нельзя.;osa
+Ava vestlus ja lohista kaust sinna: kaust pakitakse ZIP-iks.;Open a conversation and drag the folder there: the folder is packed into a ZIP.;Откройте беседу и перетащите папку туда: папка будет упакована в ZIP.;
+Programme ja skripte ei saa saata (paki ZIP-i):;Programs and scripts cannot be sent (pack them into a ZIP):;Программы и скрипты отправлять нельзя (упакуйте в ZIP):;algus
+Programme ja skripte ei saa saata. Paki fail ZIP-i.;Programs and scripts cannot be sent. Pack the file into a ZIP.;Программы и скрипты отправлять нельзя. Упакуйте файл в ZIP.;
+Saadetud ✓;Sent ✓;Отправлено ✓;
+näeb seda Lehemeistri vestlustes.;will see it in the Lehemeister conversations.;увидит это в беседах Lehemeister.;osa
+Manused: vearaport;Attachments: error report;Вложения: отчёт об ошибке;algus
+joonisefaile;drawing files:;файлов чертежей:;osa
+Vestluse kaudu ei saanud praegu saata:;Could not send through the chat right now:;Сейчас не удалось отправить через беседу:;algus
+Vearaport on salvestatud:;The error report was saved:;Отчёт об ошибке сохранён:;algus
+Kui NAS jälle vastab, vajuta uuesti nuppu Saada Jürile või lohista see fail vestlusesse.;When the NAS responds again, press Send to Jüri once more or drag this file into a conversation.;Когда NAS снова ответит, нажмите «Отправить Юри» ещё раз или перетащите этот файл в беседу.;
+NAS-is ei ole administraatorit, kellele saata.;There is no administrator on the NAS to send to.;На NAS нет администратора, которому можно отправить.;
+Saada soovitus;Send a suggestion;Отправить предложение;
+Kirjuta, mida võiks programmis muuta või parandada. Soovitus jõuab Lehemeistri vestluse kaudu programmi haldajale.;Write what could be changed or improved in the program. The suggestion reaches the program's maintainer through the Lehemeister chat.;Напишите, что можно изменить или улучшить в программе. Предложение попадёт к ответственному за программу через беседы Lehemeister.;
+Nupp avab akna, kuhu saad soovituse kirjutada. See jõuab Lehemeistri vestluse kaudu programmi haldajale.;The button opens a window where you can write the suggestion. It reaches the program's maintainer through the Lehemeister chat.;Кнопка открывает окно, где можно написать предложение. Оно попадёт к ответственному за программу через беседы Lehemeister.;
+Soovitust ei saanud praegu saata:;The suggestion could not be sent right now:;Сейчас не удалось отправить предложение:;algus
+Tekst jäi alles, proovi hiljem uuesti.;The text was kept, try again later.;Текст сохранён, попробуйте позже.;
+Kausta ei leitud:;Folder not found:;Папка не найдена:;algus
+Kui salvestasid mälupulgale või võrgukettale, ei ole see enam ühendatud.;If you saved to a USB stick or a network drive, it is no longer connected.;Если вы сохраняли на флешку или сетевой диск, они больше не подключены.;
+PDF-i vaated on pildid (mustandkvaliteet), lõikekontuuri PDF-ist ei saa. Pane samasse kausta sama nimega lahtilaotuse DXF: paindejooned seotakse selle kontuuriga.;The PDF views are images (draft quality), so the cutting contour cannot be taken from the PDF. Put a flat pattern DXF with the same name in the same folder: the bend lines will be tied to its contour.;Виды в PDF — изображения (черновое качество), контур резки из PDF получить нельзя. Положите в ту же папку DXF развёртки с тем же именем: линии гиба будут привязаны к его контуру.;osa
+PDF-i lahtilaotuse vaade on pilt (mustandkvaliteediga vaade), mitte jooned: vaate asukoht on loetud pildilt (täpsus umbes;The PDF flat pattern view is an image (draft quality view), not lines: the view position was read from the image (accuracy about;Вид развёртки в PDF — изображение (вид чернового качества), а не линии: положение вида считано с изображения (точность около;osa
+mm paberil).;mm on paper).;мм на бумаге).;osa
+DXF on PDF-i lahtilaotuse vaate suhtes pööratud;The DXF is rotated relative to the PDF flat pattern view by;DXF повёрнут относительно вида развёртки в PDF на;osa
+ja teiselt poolt vaadatud (peegelpilt): painde suunad UP/DOWN on DXF-i poole järgi ümber pööratud;and viewed from the other side (mirror image): the bend directions UP/DOWN were swapped to match the DXF side;и показан с другой стороны (зеркально): направления гибов UP/DOWN изменены по стороне DXF;osa
+Paindejooned on viidud DXF-i kontuurile (kontuuride suurim vahe;The bend lines were moved onto the DXF contour (largest gap between the contours;Линии гиба перенесены на контур DXF (наибольшее расхождение контуров;osa
+mm). Kontrolli joonisega.;mm). Check against the drawing.;мм). Сверьте с чертежом.;osa
+mm). Kontrolli äärte mõõdud joonisega.;mm). Check the flange dimensions against the drawing.;мм). Сверьте размеры полок с чертежом.;osa
+Paindejoonte otsad on viidud DXF-i kontuurile. Kontrolli joonisega.;The bend line ends were moved onto the DXF contour. Check against the drawing.;Концы линий гиба перенесены на контур DXF. Сверьте с чертежом.;osa
+Paindejoonte otsad on viidud DXF-i kontuurile (;The bend line ends were moved onto the DXF contour (;Концы линий гиба перенесены на контур DXF (;osa
+jääkviga;residual error;остаточная ошибка;osa
+Paindejoonte asukoht DXF-i kontuuril on pildi täpsusega (umbes ±;The bend line positions on the DXF contour have the accuracy of the image (about ±;Положение линий гиба на контуре DXF — с точностью изображения (около ±;osa
+PDF-i lahtilaotuse vaate kuju ei klapi DXF-i kontuuriga (;The shape of the PDF flat pattern view does not match the DXF contour (;Форма вида развёртки в PDF не совпадает с контуром DXF (;osa
+PDF-ist ei leitud lahtilaotuse vaadet, mis sisaldaks kõiki paindejooni.;No flat pattern view containing all the bend lines was found in the PDF.;В PDF не найден вид развёртки, содержащий все линии гиба.;osa
+Kontrolli uusi sõnumeid kohe;Check for new messages now;Проверить новые сообщения сейчас;
+Kontrolli uusi sõnumeid kohe (sagedus: nime menüü → Uute sõnumite kontroll);Check for new messages now (interval: name menu → New message check);Проверить новые сообщения сейчас (частота: меню имени → Проверка новых сообщений);
+Uute sõnumite kontroll;New message check;Проверка новых сообщений;
+Vestlused…;Chats…;Чаты…;
+Vestlused ·;Chats ·;Чаты ·;algus
+Vestlused: NAS ei vastanud –;Chats: NAS did not respond –;Чаты: NAS не ответил –;algus
+Klõpsa, et avada vestlused;Click to open the chats;Нажмите, чтобы открыть чаты;
+uut;new;новых;osa
+Saaja näeb seda päises nupul "Vestlused", kui tema Lehemeister on lahti.;The recipient sees it on the "Chats" button in the header when their Lehemeister is open.;Получатель увидит это на кнопке «Чаты» в шапке, когда его Lehemeister открыт.;

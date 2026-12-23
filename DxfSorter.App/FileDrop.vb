@@ -15,12 +15,13 @@ Friend Module FileDrop
 
     ''' <param name="extensions">Lubatud laiendid punktiga (".dxf"); kaust on lubatud, kui <paramref name="folders"/>.</param>
     ''' <param name="feedback">Kutsutakse True-ga, kui sobiv fail jõuab akna kohale, ja False-ga, kui see lahkub või lastakse lahti.</param>
+    ''' <param name="anyFile">1.18.0: iga fail sobib (vestluse manused), laiendeid ei vaadata.</param>
     Public Sub Enable(root As Control, extensions As IEnumerable(Of String), handler As Action(Of String()), Optional folders As Boolean = False,
-                      Optional feedback As Action(Of Boolean) = Nothing)
+                      Optional feedback As Action(Of Boolean) = Nothing, Optional anyFile As Boolean = False)
         Dim allowed = New HashSet(Of String)(extensions, StringComparer.OrdinalIgnoreCase)
         Dim accept As Func(Of String(), String()) =
             Function(items) items.Where(Function(item) (folders AndAlso Directory.Exists(item)) OrElse
-                                            (File.Exists(item) AndAlso allowed.Contains(Path.GetExtension(item)))).ToArray()
+                                            (File.Exists(item) AndAlso (anyFile OrElse allowed.Contains(Path.GetExtension(item))))).ToArray()
         roots.Add(root)
         AddHandler root.Disposed, Sub() roots.Remove(root)
         Attach(root, root, accept, handler, feedback)

@@ -6,7 +6,8 @@ Imports System.Windows.Forms
 Imports DxfSorter.Bending
 
 ''' <summary>Painete järjekord (1.17.0, kasutaja 23.12.2026: "eraldi menüü või võimalus painete järjekorda muuta"): painded tõstetakse
-''' nupuga või lohistades; all on kohe näha, kas selles järjekorras läheb midagi vastu. Ülemine rida tehakse pingis esimesena.</summary>
+''' nupuga või lohistades; all on kohe näha, kas selles järjekorras läheb midagi vastu. Ülemine rida tehakse pingis esimesena.
+''' 1.18.0: kõrval on pilt (BendOrderPicture) – 3D-detail valitud sammuni ja lahtilaotus sammu numbritega.</summary>
 Friend NotInheritable Class BendOrderForm
     Inherits Form
 
@@ -27,6 +28,9 @@ Friend NotInheritable Class BendOrderForm
     Private ReadOnly status As New Label With {.AutoSize = True, .MaximumSize = New Size(560, 0), .Margin = New Padding(3, 8, 3, 8)}
     Private ReadOnly upButton As New Button With {.Text = "▲ Üles", .AutoSize = True}
     Private ReadOnly downButton As New Button With {.Text = "▼ Alla", .AutoSize = True}
+    Private ReadOnly picture As BendOrderPicture
+    ' Loendi täitmise ajal valiku muutused pilti ei uuenda (üks uuendus täitmise lõpus).
+    Private filling As Boolean
 
     ''' <summary>Valitud järjekord; Nothing = kasutaja valis automaatse.</summary>
     Public Property ResultOrder As Integer()
@@ -34,8 +38,9 @@ Friend NotInheritable Class BendOrderForm
     ''' <param name="current">Näidatav algjärjekord (kasutaja oma või automaatne).</param>
     ''' <param name="automaticOrder">Programmi enda järjekord nupule "Automaatne".</param>
     ''' <param name="checkOrder">Kokkupõrke kontroll; Nothing = sellel detailil ei kontrollita.</param>
+    ''' <param name="scene">Pilt (lahtilaotus ja 3D-detail); Nothing = aken ilma pildita.</param>
     Public Sub New(bends As IEnumerable(Of BendOrderRow), current As IEnumerable(Of Integer), automaticOrder As IEnumerable(Of Integer),
-                   checkOrder As Func(Of Integer(), (Ok As Boolean, Text As String)))
+                   checkOrder As Func(Of Integer(), (Ok As Boolean, Text As String)), Optional scene As BendOrderScene = Nothing)
         rows = bends.ToDictionary(Function(row) row.Id)
         automatic = BendOrdering.ArrangeBends(rows.Keys.OrderBy(Function(id) id), automaticOrder)
         order = BendOrdering.ArrangeBends(rows.Keys.OrderBy(Function(id) id), If(current, automatic))
@@ -43,21 +48,26 @@ Friend NotInheritable Class BendOrderForm
         AppTheme.Initialize(Me)
         Text = "Painete järjekord"
         StartPosition = FormStartPosition.CenterParent
-        Size = New Size(640, 540)
-        MinimumSize = New Size(520, 420)
+        Dim withPicture = scene IsNot Nothing
+        Dim screen = System.Windows.Forms.Screen.FromPoint(Cursor.Position).WorkingArea
+        Size = If(withPicture, New Size(Math.Min(LogicalToDeviceUnits(1180), screen.Width - 40), Math.Min(LogicalToDeviceUnits(700), screen.Height - 40)), New Size(640, 540))
+        MinimumSize = If(withPicture, New Size(Math.Min(LogicalToDeviceUnits(860), screen.Width - 40), Math.Min(LogicalToDeviceUnits(480), screen.Height - 40)), New Size(520, 420))
         ShowInTaskbar = False
         MinimizeBox = False
 
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 4, .Padding = New Padding(18, 12, 18, 12), .Tag = "card"}
-        layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 4, .Padding = New Padding(18, 12, 18, 12), .Tag = "card"}
+        ' Pildiga: loend kindla laiusega, pilt saab ülejäänud ruumi. Pildita: loend täidab akna nagu enne.
+        layout.ColumnStyles.Add(If(withPicture, New ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(400)), New ColumnStyle(SizeType.Percent, 100)))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        layout.ColumnStyles.Add(If(withPicture, New ColumnStyle(SizeType.Percent, 100), New ColumnStyle(SizeType.Absolute, 0)))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        Dim header = AppTheme.Header(Text, "Ülemine paine tehakse esimesena. Tõsta nupuga või lohista.")
+        Dim header = AppTheme.Header(Text, If(withPicture, "Ülemine paine tehakse esimesena. Tõsta nupuga või lohista. Pildil on valitud samm.",
+                                                 "Ülemine paine tehakse esimesena. Tõsta nupuga või lohista."))
         layout.Controls.Add(header, 0, 0)
-        layout.SetColumnSpan(header, 2)
+        layout.SetColumnSpan(header, 3)
 
         list.Columns.Add("Samm", LogicalToDeviceUnits(60))
         list.Columns.Add("Paine", LogicalToDeviceUnits(90))
@@ -91,8 +101,22 @@ Friend NotInheritable Class BendOrderForm
                              fitColumns()
                          End Sub
 
+        If withPicture Then
+            picture = New BendOrderPicture(scene, Function(id) rows(id).Name,
+                Function(id) rows(id).Name & If(rows(id).Up, " ↑ ", " ↓ ") & rows(id).Angle.ToString("0.#", CultureInfo.CurrentCulture) & "°") With {.Dock = DockStyle.Fill}
+            layout.Controls.Add(picture, 2, 1)
+            AddHandler picture.BendPicked, Sub(id)
+                                               Dim row = Array.IndexOf(order, id)
+                                               If row < 0 OrElse row >= list.Items.Count Then Return
+                                               list.Items(row).Selected = True
+                                               list.Items(row).Focused = True
+                                               list.EnsureVisible(row)
+                                               list.Focus()
+                                           End Sub
+        End If
+
         layout.Controls.Add(status, 0, 2)
-        layout.SetColumnSpan(status, 2)
+        layout.SetColumnSpan(status, 3)
 
         Dim confirm As New Button With {.Text = "Kasuta seda järjekorda", .AutoSize = True, .Tag = "primary"}
         Dim automaticButton As New Button With {.Text = "Automaatne järjekord", .AutoSize = True}
@@ -100,7 +124,7 @@ Friend NotInheritable Class BendOrderForm
         Dim actions As New FlowLayoutPanel With {.Anchor = AnchorStyles.Right, .AutoSize = True, .WrapContents = False}
         actions.Controls.AddRange(New Control() {cancel, automaticButton, confirm})
         layout.Controls.Add(actions, 0, 3)
-        layout.SetColumnSpan(actions, 2)
+        layout.SetColumnSpan(actions, 3)
         Controls.Add(layout)
         AcceptButton = confirm
         CancelButton = cancel
@@ -119,7 +143,13 @@ Friend NotInheritable Class BendOrderForm
                                               ResultOrder = Nothing
                                               DialogResult = DialogResult.OK
                                           End Sub
-        AddHandler list.SelectedIndexChanged, Sub() UpdateButtons()
+        AddHandler list.SelectedIndexChanged, Sub()
+                                                  UpdateButtons()
+                                                  ' Valiku vahetus tuleb kahe sündmusena (vana maha, uus peale): pilt uueneb ainult uue valikuga.
+                                                  If Not filling AndAlso SelectedRow() >= 0 Then picture?.ShowStep(order, SelectedRow(), True)
+                                              End Sub
+        ' Esimene pilt, kui aken on nähtaval (siis saab paine ka sujuvalt painduda).
+        AddHandler Shown, Sub() picture?.ShowStep(order, SelectedRow(), True)
         AddHandler list.KeyDown, Sub(sender, args)
                                      If Not args.Alt AndAlso Not args.Control Then Return
                                      If args.KeyCode <> Keys.Up AndAlso args.KeyCode <> Keys.Down Then Return
@@ -152,6 +182,7 @@ Friend NotInheritable Class BendOrderForm
     End Sub
 
     Private Sub ShowOrder(selected As Integer)
+        filling = True
         list.BeginUpdate()
         list.Items.Clear()
         For position = 0 To order.Length - 1
@@ -166,8 +197,10 @@ Friend NotInheritable Class BendOrderForm
             list.Items(selected).Focused = True
             list.EnsureVisible(selected)
         End If
+        filling = False
         UpdateButtons()
         ShowCheck()
+        picture?.ShowStep(order, SelectedRow(), True)
     End Sub
 
     Private Sub UpdateButtons()

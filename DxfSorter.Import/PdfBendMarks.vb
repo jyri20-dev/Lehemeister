@@ -35,6 +35,11 @@ Public Class PdfBendMarks
     Public Property BoxMinY As Double
     Public Property BoxMaxX As Double
     Public Property BoxMaxY As Double
+    ''' <summary>1.18.0: lahtilaotuse vaade on PDF-is pilt (SolidWorksi mustandkvaliteediga vaade, kontuuril vektorjooni ei ole):
+    ''' kast on loetud pildi tumedate pikslite järgi. Täpsus on umbes üks piksel (<see cref="BoxPixel"/> punkti).</summary>
+    Public Property BoxFromImage As Boolean
+    ''' <summary>Pildi ühe piksli suurus PDF-i punktides, kui kast on pildilt (<see cref="BoxFromImage"/>); muidu 0.</summary>
+    Public Property BoxPixel As Double
     Public ReadOnly Property Notes As New List(Of String)
 
     Private Shared ReadOnly NotePattern As New Regex("(?<dir>DOWN|UP)\s*(?<a>\d+(?:[.,]\d+)?)\s*[°º˚]\s*R\s?(?<r>\d+(?:[.,]\d+)?)",
@@ -143,7 +148,7 @@ Public Class PdfBendMarks
         End If
         Dim bendLines As New List(Of Seg)
         ' SolidWorks joonistab UP-paindejoone halli pidevjoonena ja DOWN-joone halli katkendjoonena (kasutaja 19.12.2026, Z-ketta
-        ' Baltic Weldersi PDF-id: 4 paindest leiti 2). Hall pidevjoon võib olla ka mõõtjoon, seega jääb see alles ainult siis,
+        ' ühe kliendi PDF-id: 4 paindest leiti 2). Hall pidevjoon võib olla ka mõõtjoon, seega jääb see alles ainult siis,
         ' kui DOWN/UP märge on joone enda kõrval (AssignNotes).
         Dim solidGrey As New List(Of Seg)
         Dim solid As New List(Of Cluster)
@@ -215,6 +220,125 @@ Public Class PdfBendMarks
             Return result
         End If
         result.FindBox(solid)
+        result.TryImageBox(page)
+        Return result
+    End Function
+
+    Private Function SpansPage(width As Double, height As Double) As Boolean
+        Return pageShort > 0 AndAlso Math.Min(width, height) >= 0.8 * pageShort AndAlso Math.Max(width, height) >= 0.8 * pageLong
+    End Function
+
+    ' 1.18.0 (kasutaja 23.12.2026, vealogi: SolidWorksi PDF + DXF ei avanenud, "PDF-i lahtilaotuse vaate kuju ei klapi DXF-i
+    ' kontuuriga"): mustandkvaliteediga vaated on PDF-is pildid, vektorina on ainult paindejooned, märked ja lehe raam. Vaate kastiks
+    ' tuli lehe raam. Kui vektorjoontest kasti ei leitud (või see katab kogu lehe) ja kõik märkega paindejooned on ühe pildi peal,
+    ' on vaate kast selle pildi tumedate pikslite ümbris (joone keskjooneni). Kontuuri pildist ei võeta: selleks on DXF.
+    Private Sub TryImageBox(page As Content.Page)
+        Dim noted = Marks.Where(Function(m) Not Double.IsNaN(m.Angle)).ToList()
+        If noted.Count = 0 Then Return
+        If HasBox AndAlso Not SpansPage(BoxMaxX - BoxMinX, BoxMaxY - BoxMinY) Then Return
+        Const tol As Double = 3
+        Dim images As List(Of Content.IPdfImage)
+        Try
+            images = page.GetImages().ToList()
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Return
+        End Try
+        For Each image In images.OrderBy(Function(i) i.BoundingBox.Width * i.BoundingBox.Height)
+            Dim b = image.BoundingBox
+            If image.WidthInSamples < 20 OrElse image.HeightInSamples < 20 OrElse b.Width < 10 OrElse b.Height < 10 Then Continue For
+            ' Pööratud pilt ja kogu lehte kattev pilt (skaneeritud leht) ei ole vaade.
+            If Math.Abs(b.Rotation) > 0.5 OrElse SpansPage(b.Width, b.Height) Then Continue For
+            Dim holds = Function(x As Double, y As Double, minX As Double, minY As Double, maxX As Double, maxY As Double) x >= minX - tol AndAlso x <= maxX + tol AndAlso y >= minY - tol AndAlso y <= maxY + tol
+            If Not noted.All(Function(m) holds(m.X1, m.Y1, b.Left, b.Bottom, b.Right, b.Top) AndAlso holds(m.X2, m.Y2, b.Left, b.Bottom, b.Right, b.Top)) Then Continue For
+            Dim gray As GrayImage
+            Try
+                Dim png As Byte() = Nothing
+                If Not image.TryGetPng(png) Then Continue For
+                gray = GrayImage.ReadPng(png)
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                Continue For
+            End Try
+            Dim ink = InkBox(gray)
+            If Not ink.Found Then Continue For
+            Dim px = b.Width / gray.Width, py = b.Height / gray.Height
+            ' Joone keskjoon: tumedate pikslite ümbris on joone välisserv, pool joone paksust jääb sissepoole.
+            Dim left = b.Left + (ink.MinX + ink.LineX / 2) * px, right = b.Left + (ink.MaxX + 1 - ink.LineX / 2) * px
+            Dim top = b.Top - (ink.MinY + ink.LineY / 2) * py, bottom = b.Top - (ink.MaxY + 1 - ink.LineY / 2) * py
+            If right - left < 10 OrElse top - bottom < 10 Then Continue For
+            If Not noted.All(Function(m) holds(m.X1, m.Y1, left, bottom, right, top) AndAlso holds(m.X2, m.Y2, left, bottom, right, top)) Then Continue For
+            HasBox = True
+            BoxMinX = left : BoxMinY = bottom : BoxMaxX = right : BoxMaxY = top
+            BoxFromImage = True
+            BoxPixel = Math.Max(px, py)
+            boxFromThick = False
+            boxMembers = New List(Of Outline)
+            Dim outside = Marks.Where(Function(m) Not (holds(m.X1, m.Y1, left, bottom, right, top) AndAlso holds(m.X2, m.Y2, left, bottom, right, top))).ToList()
+            For Each m In outside
+                Marks.Remove(m)
+            Next
+            Notes.RemoveAll(Function(n) n.StartsWith("PDF-ist ei leitud lahtilaotuse vaadet", StringComparison.Ordinal))
+            If outside.Count > 0 Then Notes.Add(outside.Count.ToString(CultureInfo.InvariantCulture) & " halli katkendjoont teistes vaadetes jäeti kõrvale.")
+            Notes.Add("PDF-i lahtilaotuse vaade on pilt (mustandkvaliteediga vaade), mitte jooned: vaate asukoht on loetud pildilt (täpsus umbes " &
+                      (BoxPixel * 25.4 / 72).ToString("0.0#", CultureInfo.InvariantCulture).Replace("."c, ","c) & " mm paberil).")
+            Return
+        Next
+    End Sub
+
+    ' Tumedate pikslite ümbris ja joone paksus pikslites (vasakust ja ülemisest servast algav tume jooks; mediaan). Täidetud kujundil
+    ' (jooks üle 8 piksli ja üle 5 % pildist) on paksus 0: serv ongi kujundi piir.
+    Private Shared Function InkBox(gray As GrayImage) As (Found As Boolean, MinX As Integer, MinY As Integer, MaxX As Integer, MaxY As Integer, LineX As Double, LineY As Double)
+        Const dark As Integer = 128
+        Dim minX = Integer.MaxValue, maxX = -1, minY = Integer.MaxValue, maxY = -1
+        For y = 0 To gray.Height - 1
+            For x = 0 To gray.Width - 1
+                If gray.Pixel(x, y) < dark Then
+                    If x < minX Then minX = x
+                    If x > maxX Then maxX = x
+                    If y < minY Then minY = y
+                    If y > maxY Then maxY = y
+                End If
+            Next
+        Next
+        If maxX < 0 OrElse maxX - minX < 10 OrElse maxY - minY < 10 Then Return (False, 0, 0, 0, 0, 0.0, 0.0)
+        Dim runsX As New List(Of Integer), runsY As New List(Of Integer)
+        For y = minY To maxY
+            If gray.Pixel(minX, y) >= dark AndAlso gray.Pixel(Math.Min(minX + 1, maxX), y) >= dark Then Continue For
+            Dim x = If(gray.Pixel(minX, y) < dark, minX, minX + 1), run = 0
+            While x <= maxX AndAlso gray.Pixel(x, y) < dark
+                run += 1 : x += 1
+            End While
+            If run > 0 Then runsX.Add(run)
+        Next
+        For x = minX To maxX
+            If gray.Pixel(x, minY) >= dark AndAlso gray.Pixel(x, Math.Min(minY + 1, maxY)) >= dark Then Continue For
+            Dim y = If(gray.Pixel(x, minY) < dark, minY, minY + 1), run = 0
+            While y <= maxY AndAlso gray.Pixel(x, y) < dark
+                run += 1 : y += 1
+            End While
+            If run > 0 Then runsY.Add(run)
+        Next
+        Dim median = Function(values As List(Of Integer), size As Integer) As Double
+                         If values.Count = 0 Then Return 1.0
+                         values.Sort()
+                         Dim m = values(values.Count \ 2)
+                         Return If(m > 8 AndAlso m > 0.05 * size, 0.0, CDbl(m))
+                     End Function
+        Return (True, minX, minY, maxX, maxY, median(runsX, maxX - minX + 1), median(runsY, maxY - minY + 1))
+    End Function
+
+    ''' <summary>Lahtilaotuse vaate jooned PDF-i punktides murdjoontena (kinnisel joonel on esimene punkt lõpus korratud): vaate kuju
+    ''' võrdlemiseks DXF-i kontuuriga (<see cref="PdfFlatPairing"/>). Tühi, kui vaade on pilt või kasti ei leitud.</summary>
+    Public Function ViewPolylines() As List(Of IList(Of (X As Double, Y As Double)))
+        Dim result As New List(Of IList(Of (X As Double, Y As Double)))
+        If Not HasBox OrElse BoxFromImage Then Return result
+        Dim members = If(boxMembers, outlines.Where(Function(o) o.MinX >= BoxMinX - 1.5 AndAlso o.MaxX <= BoxMaxX + 1.5 AndAlso
+                                                        o.MinY >= BoxMinY - 1.5 AndAlso o.MaxY <= BoxMaxY + 1.5).ToList())
+        For Each o In members
+            If o.Points.Count < 2 Then Continue For
+            Dim line = o.Points.ToList()
+            If o.Closed Then line.Add(line(0))
+            result.Add(line)
+        Next
         Return result
     End Function
 

@@ -83,8 +83,9 @@ Partial Friend NotInheritable Class ShareInboxForm
 
         ' Vestluse peale lohistatud failid lähevad sõnumi manuseks, mujale lohistatud joonis avab joonisega küsimuse.
         If chatAllowed Then
-            FileDrop.Enable(chatPage, ChatComposer.AllowedExtensions, Sub(files) composer.SetStatus(composer.AddFiles(files), True))
-            FileDrop.Enable(Me, DrawingAttachmentForm.Extensions, Async Sub(files) Await AskDrawingAsync(files))
+            ' 1.18.0: vestlusesse saab lohistada mis tahes faili ja kausta (kaust pakitakse ZIP-iks).
+            FileDrop.Enable(chatPage, Array.Empty(Of String)(), Async Sub(files) Await composer.AddDroppedAsync(files), folders:=True, anyFile:=True)
+            FileDrop.Enable(Me, Array.Empty(Of String)(), Async Sub(files) Await DroppedOutsideAsync(files), folders:=True, anyFile:=True)
         End If
     End Sub
 
@@ -325,6 +326,25 @@ Partial Friend NotInheritable Class ShareInboxForm
                 If other IsNot Nothing AndAlso ChatBoard.Fold(other) <> ChatBoard.Fold(myEmail) Then Await NasShare.ShareTypingAsync(toEmail:=other)
         End Select
     End Sub
+
+    ' Vestluse kõrvale (loend, päis) lohistatud failid: joonised avavad joonisega küsimuse nagu enne; muud failid ja kaustad lähevad
+    ' avatud vestluse manuseks. Kui vestlust ei ole avatud, küsib saatmisaken saaja.
+    Private Async Function DroppedOutsideAsync(paths As String()) As Task
+        Dim drawings = paths.All(Function(item) File.Exists(item) AndAlso
+            DrawingAttachmentForm.Extensions.Contains(IO.Path.GetExtension(item), StringComparer.OrdinalIgnoreCase))
+        Dim inPane = paneMode = PaneKind.Conversation OrElse paneMode = PaneKind.Thread
+        If Not drawings AndAlso inPane AndAlso composer.Visible AndAlso Not composer.IsClosed Then
+            Await composer.AddDroppedAsync(paths)
+            composer.FocusInput()
+            Return
+        End If
+        Dim usable = paths.Where(Function(item) File.Exists(item) AndAlso Not ChatBoard.IsBlockedFile(item)).ToArray()
+        If usable.Length = 0 Then
+            Notice(ChatStyle.T("Ava vestlus ja lohista kaust sinna: kaust pakitakse ZIP-iks."), True)
+            Return
+        End If
+        Await AskDrawingAsync(usable)
+    End Function
 
     ' ---- joonisega küsimus, manustega vastus ja edastamine ----
 
@@ -1003,9 +1023,9 @@ Partial Friend NotInheritable Class ShareInboxForm
     End Function
 
     Private Sub PickFiles()
-        Dim patterns = String.Join(";", ChatComposer.AllowedExtensions.Select(Function(extension) "*" & extension))
+        Dim patterns = String.Join(";", ChatComposer.DrawingPatterns.Select(Function(extension) "*" & extension))
         Using picker As New OpenFileDialog With {.Multiselect = True, .Title = UiMessage.DialogTitle("Lisa fail vestlusesse"),
-            .Filter = UiMessage.DialogFilter("Joonised, pildid ja mudelid|" & patterns)}
+            .Filter = UiMessage.DialogFilter("Kõik failid (*.*)|*.*|Joonised, pildid ja mudelid|" & patterns)}
             If picker.ShowDialog(Me) <> DialogResult.OK Then Return
             composer.SetStatus(composer.AddFiles(picker.FileNames), True)
         End Using

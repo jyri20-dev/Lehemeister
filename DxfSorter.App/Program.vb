@@ -596,6 +596,8 @@ Public Class MainForm
     ' manual: kasutaja vajutas riba nuppu või Abi → Kontrolli uuendusi. Ainult siis võib uuendus paigalduda; automaatne kontroll
     ' (atStartup: programmi avamisel) näitab riba ja jätab valiku kasutajale.
     ' confirmed: kasutaja vajutas uuenduse ribal „Uuenda kohe“ (ilma pooleli tööta ei küsita uuesti).
+    Private lastUpdateFailure As String = ""
+
     Friend Async Function CheckForUpdatesAsync(manual As Boolean, Optional atStartup As Boolean = False, Optional confirmed As Boolean = False) As Task
         If checkingUpdate Then
             If manual Then UiMessage.Show(Me, "Uuenduste kontroll juba käib.", "Lehemeister · Uuendused")
@@ -612,6 +614,7 @@ Public Class MainForm
                 ShowUpdateBanner("Kontrollin uuendusi… server vastab aeglaselt.", working:=True)
             End If
             Dim found = Await findTask
+            lastUpdateFailure = ""
             If IsDisposed OrElse Disposing Then Return
             lastUpdateCheck = DateTime.Now
             If updateTimer IsNot Nothing Then updateTimer.Interval = UpdateCheckMinutes * 60 * 1000
@@ -676,7 +679,14 @@ Public Class MainForm
                 ShowUpdateOffer(offered)
             End If
         Catch ex As Exception
-            Diagnostics.Record("Uuenduste kontroll", ex)
+            ' 1.18.0: taustal korduv sama põhjus (server ei vasta, kaustas pole uuendust) läheb vealogisse üks kord, edasi ainult
+            ' kohalikku logisse; käsitsi kontroll ja uus põhjus lähevad alati.
+            If manual OrElse ex.Message <> lastUpdateFailure Then
+                Diagnostics.Record("Uuenduste kontroll", ex)
+            Else
+                Diagnostics.EventInfo("Uuenduste kontroll", "Ikka sama: " & ex.Message)
+            End If
+            lastUpdateFailure = ex.Message
             If (atStartup OrElse manual) AndAlso Not IsDisposed Then ShowUpdateNotice("Uuendusi ei saanud kontrollida: " & ex.Message)
             ' Server ei vastanud või uuendus ei õnnestunud: riba ütleb seda ja uus katse tuleb 2 minuti pärast.
             ' (Arenduskoopia, mis ei ole paigaldatud EXE, jätab riba rahule.)

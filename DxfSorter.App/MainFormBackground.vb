@@ -60,6 +60,7 @@ Partial Public Class MainForm
                 Return
             End If
             If NasAccount.LoginNeeded Then
+                If trayIcon Is Nothing Then Return
                 updateBalloon = True
                 trayIcon.ShowBalloonTip(8000, DxfSorter.UiText.Translate("Logi Lehemeistrisse sisse"),
                     DxfSorter.UiText.Translate("Uute sõnumite teadete saamiseks ava Lehemeister ja logi sisse."), ToolTipIcon.Info)

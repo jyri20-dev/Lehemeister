@@ -394,6 +394,17 @@ function share_file_name($value): string
     return $name;
 }
 
+// 1.18.0 (kasutaja 23.12.2026: vestluses peab saama saata mis tahes faile – tekst, ZIP, kaust ZIP-ina): faili liiki ei piirata,
+// välja arvatud programmid ja skriptid, mis saaja arvutis topeltklõpsuga käivituksid. Sama loend on Windowsi programmis ja
+// veebilehel (DxfSorter.Core ChatBoard.BlockedExtensions). Sellise faili saab saata ZIP-i pakituna.
+const SHARE_BLOCKED_EXT = ['exe', 'com', 'bat', 'cmd', 'scr', 'pif', 'msi', 'msp', 'msix', 'appx', 'ps1', 'psm1', 'vbs', 'vbe', 'js', 'jse',
+    'wsf', 'wsh', 'hta', 'lnk', 'url', 'reg', 'dll', 'sys', 'cpl', 'msc', 'jar', 'application', 'gadget', 'php', 'phtml', 'phar'];
+
+function share_blocked_name(string $name): bool
+{
+    return in_array(strtolower(pathinfo(rtrim($name, ' .'), PATHINFO_EXTENSION)), SHARE_BLOCKED_EXT, true);
+}
+
 function share_owner_file(string $dir): string { return $dir . '/owner.txt'; }
 
 function read_share(string $dir): ?array
@@ -1138,6 +1149,7 @@ switch ($action) {
         $n = (int)($_GET['n'] ?? 0);
         if ($n < 0 || $n > MAX_DRAWING_FILES) fail(400, 'Liiga palju faile.');
         $name = share_file_name($_GET['name'] ?? '');
+        if (share_blocked_name($name)) fail(400, 'Programme ja skripte ei saa saata. Paki fail ZIP-i.');
         $part = (int)($_GET['part'] ?? 0);
         $last = ($_GET['last'] ?? '1') === '1';
         $body = file_get_contents('php://input');
@@ -1297,7 +1309,7 @@ switch ($action) {
                 $copied[] = $copy['to'];
             }
         }
-        // 1.13.93: konto all töötaja nimi (ainult administraatori lisatud nimede hulgast); sõnumil „painutaja · Eger“.
+        // 1.13.93: konto all töötaja nimi (ainult administraatori lisatud nimede hulgast); sõnumil „painutaja · Tõnu“.
         $operator = share_operator($user, $in['operator'] ?? '');
         $from = ['email' => (string)$user['email'], 'name' => (string)($user['name'] ?? '')];
         if ($operator !== '') $from = ['email' => $from['email'], 'name' => ($from['name'] !== '' ? $from['name'] : $from['email']) . ' · ' . $operator, 'operator' => $operator];

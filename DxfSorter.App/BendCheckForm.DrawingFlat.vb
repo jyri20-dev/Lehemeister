@@ -260,31 +260,23 @@ Partial Friend Class BendCheckForm
             Catch ex As InvalidDataException
                 notes.Add("PDF-i lahtilaotuse vaatest ei saanud lõikekontuuri (" & ex.Message & "): paindejoone pikkus on PDF-i joone pikkus.")
             End Try
-            If blank Is Nothing AndAlso Not notes.Any(Function(n) n.StartsWith("PDF-i lahtilaotuse vaatest", StringComparison.Ordinal)) Then
+            If blank Is Nothing AndAlso pdfMarks.BoxFromImage Then
+                ' 1.18.0: vaade on pilt, kontuuri sealt ei võeta (piksli täpsus ei sobi lõikekontuuriks).
+                notes.Add("PDF-i vaated on pildid (mustandkvaliteet), lõikekontuuri PDF-ist ei saa. Pane samasse kausta sama nimega lahtilaotuse DXF: paindejooned seotakse selle kontuuriga.")
+            ElseIf blank Is Nothing AndAlso Not notes.Any(Function(n) n.StartsWith("PDF-i lahtilaotuse vaatest", StringComparison.Ordinal)) Then
                 notes.Add("PDF-i lahtilaotuse vaates ei olnud kinnist kontuuri: paindejoone pikkus on PDF-i joone pikkus.")
             End If
         Else
             notes.Add("Samas kaustas ei ole sama nimega DXF/DWG-i: paindejoone pikkus on PDF-i joone pikkus.")
         End If
 
-        ' PDF → DXF koordinaadid: lahtilaotuse vaate kast PDF-is peab olema sama suur kui DXF-i kontuuri kast.
-        Dim mapped = False
-        Dim ox = 0.0, oy = 0.0, minPx = 0.0, minPy = 0.0
-        If blank IsNot Nothing AndAlso pdfMarks.HasBox Then
-            Dim b = ContourBounds(blank)
-            Dim boxW = pdfMarks.BoxMaxX - pdfMarks.BoxMinX, boxH = pdfMarks.BoxMaxY - pdfMarks.BoxMinY
-            If boxW > 1 AndAlso boxH > 1 AndAlso b.W > 1 AndAlso b.H > 1 Then
-                Dim sx = b.W / boxW, sy = b.H / boxH
-                If Math.Abs(sx - sy) / sx < 0.02 Then
-                    scaleMm = (sx + sy) / 2
-                    ox = b.MinX : oy = b.MinY : minPx = pdfMarks.BoxMinX : minPy = pdfMarks.BoxMinY
-                    mapped = True
-                Else
-                    notes.Add("PDF-i lahtilaotuse vaate kuju ei klapi DXF-i kontuuriga (" & Fmt(boxW * scaleMm) & " × " & Fmt(boxH * scaleMm) &
-                              " mm vs " & Fmt(b.W) & " × " & Fmt(b.H) & " mm): paindejooni DXF-i ei seotud.")
-                End If
-            End If
-        End If
+        ' PDF → DXF koordinaadid. Lahtilaotuse vaate kast PDF-is peab olema sama kujuga kui DXF-i kontuuri kast; 1.18.0 (kasutaja
+        ' 23.12.2026, vealogi): DXF võib olla vaate suhtes pööratud või teiselt poolt vaadatud ja vaade võib olla PDF-is pilt
+        ' (PdfFlatPairing). Kui sobivat asendit ei leita, jääb sidumata ja põhjus on märkustes.
+        Dim pairing = PdfFlatPairing.Pair(pdfMarks, blank, scaleMm)
+        Dim mapped = pairing.Mapped
+        notes.AddRange(pairing.Notes)
+        If mapped Then scaleMm = pairing.ScaleMm
 
         If blank IsNot Nothing AndAlso Not mapped Then
             notes.Add("DXF/DWG-i kontuur ei vasta PDF-i lahtilaotuse vaatele (võib olla joonisleht): kasutan ainult PDF-i. Lõike-DXF-i ja 3D mudelit ei tehta.")
@@ -293,10 +285,12 @@ Partial Friend Class BendCheckForm
 
         Dim marks As New List(Of DrawingBendMark)
         For Each m In pdfMarks.Marks.OrderBy(Function(q) Math.Min(q.X1, q.X2)).ThenBy(Function(q) Math.Min(q.Y1, q.Y2))
-            Dim mark As New DrawingBendMark With {.Angle = m.Angle, .Up = m.Up, .Radius = m.Radius, .Length = m.Length * scaleMm}
+            ' Teiselt poolt vaadatud DXF-il on painde suund vastupidine (sama detail, teine pool üleval).
+            Dim mark As New DrawingBendMark With {.Angle = m.Angle, .Up = m.Up Xor (mapped AndAlso pairing.Mirrored), .Radius = m.Radius, .Length = m.Length * scaleMm}
             If mapped Then
-                mark.X1 = ox + (m.X1 - minPx) * scaleMm : mark.Y1 = oy + (m.Y1 - minPy) * scaleMm
-                mark.X2 = ox + (m.X2 - minPx) * scaleMm : mark.Y2 = oy + (m.Y2 - minPy) * scaleMm
+                Dim first = pairing.ToFlat(m.X1, m.Y1), second = pairing.ToFlat(m.X2, m.Y2)
+                mark.X1 = first.X : mark.Y1 = first.Y
+                mark.X2 = second.X : mark.Y2 = second.Y
                 DrawingBendCheck.ClipToContour(mark, blank.Contour, pdfMarks.CompleteLines)
             Else
                 mark.X1 = m.X1 * scaleMm : mark.Y1 = m.Y1 * scaleMm : mark.X2 = m.X2 * scaleMm : mark.Y2 = m.Y2 * scaleMm
@@ -401,7 +395,8 @@ Partial Friend Class BendCheckForm
         Diagnostics.Warn("Pinnalaotus", reason, fileName)
         ' Ka NAS-i vigade logisse (admin näeb, kellel milline joonis ei avanenud).
         NasErrorLog.Report("Painutus: detaili ei saanud avada", New System.IO.InvalidDataException(reason & Environment.NewLine & String.Join(Environment.NewLine, lines)), fileName, Diagnostics.LogPath)
-        ShowFlatProblem(reason, String.Join(Environment.NewLine, lines))
+        ' 1.18.0: joonised lähevad veateatega kaasa (vestluse kaudu), et viga saaks sama failiga uurida.
+        ShowFlatProblem(reason, String.Join(Environment.NewLine, lines), {pdf, cad, fileName})
     End Sub
 
     Private Shared Function CheckPdfHistory(pdf As String, blank As FlatBlank, marks As IEnumerable(Of DrawingBendMark), thickness As Double) As String
@@ -417,8 +412,9 @@ Partial Friend Class BendCheckForm
         End Try
     End Function
 
-    ''' <summary>Probleem: lühike põhjus, logi (aruanne) ja nupp "Saada Jürile" (ZIP-raport + kiri).</summary>
-    Private Sub ShowFlatProblem(reason As String, report As String)
+    ''' <summary>Probleem: lühike põhjus, logi (aruanne) ja nupp "Saada Jürile" (1.18.0: Lehemeistri vestluse kaudu koos
+    ''' raporti ja joonistega; meiliprogrammi ei avata).</summary>
+    Private Sub ShowFlatProblem(reason As String, report As String, Optional files As IEnumerable(Of String) = Nothing)
         Dim window As New Form With {.Text = "Detaili ei saanud Painutuses avada", .Width = 900, .Height = 460, .StartPosition = FormStartPosition.CenterParent, .ShowIcon = False}
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3, .Padding = New Padding(12)}
         layout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
@@ -433,10 +429,15 @@ Partial Friend Class BendCheckForm
         Dim close As New Button With {.Text = "Sulge", .AutoSize = True}
         Dim send As New Button With {.Text = "Saada Jürile", .AutoSize = True, .Tag = "primary"}
         AddHandler close.Click, Sub() window.Close()
+        Dim attached = If(files, Enumerable.Empty(Of String)()).Where(Function(item) Not String.IsNullOrEmpty(item)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
         AddHandler send.Click, Async Sub()
                                    send.Enabled = False
-                                   Await Diagnostics.SendToDeveloperAsync(window, "Painutus: " & reason, box.Text)
-                                   send.Enabled = True
+                                   send.Text = "Saadan…"
+                                   Dim sent = Await Diagnostics.SendToDeveloperAsync(window, "Painutus: " & reason, box.Text, attached)
+                                   If window.IsDisposed Then Return
+                                   ' Saadetud teadet ei saadeta kogemata teist korda.
+                                   send.Text = If(sent, "Saadetud ✓", "Saada Jürile")
+                                   send.Enabled = Not sent
                                End Sub
         buttons.Controls.Add(close) : buttons.Controls.Add(send)
         layout.Controls.Add(buttons, 0, 2)

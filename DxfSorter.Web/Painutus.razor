@@ -436,7 +436,14 @@ else if (Workshop.Problems.Count > 0)
                     {
                         var place = n;
                         <li>
-                            <span class="order-name" translate="no">@OrderName(shownOrder[place])</span>
+                            @if (IsProfile && profile?.Current != null)
+                            {
+                                <button class="order-name order-pick@(place == OrderPick(shownOrder.Length) ? " on" : "")" translate="no" title="Näita pildil seda sammu" @onclick="() => orderPick = place">@OrderName(shownOrder[place])</button>
+                            }
+                            else
+                            {
+                                <span class="order-name" translate="no">@OrderName(shownOrder[place])</span>
+                            }
                             <button class="button" title="Varasemaks" aria-label="Varasemaks" disabled="@(place == 0)" @onclick="() => MoveOrder(place, -1)">▲</button>
                             <button class="button" title="Hilisemaks" aria-label="Hilisemaks" disabled="@(place == shownOrder.Length - 1)" @onclick="() => MoveOrder(place, 1)">▼</button>
                         </li>
@@ -445,6 +452,16 @@ else if (Workshop.Problems.Count > 0)
                 @if (ownOrder)
                 {
                     <div class="buttons"><button class="button" @onclick="ResetOrder">Automaatne järjekord</button></div>
+                }
+                @* 1.18.0 (kasutaja 23.12.2026: "võiks kuvada kõrval ka seda pilti et mida muudad"): detail pärast valitud sammu. *@
+                @if (IsProfile && profile?.Current != null)
+                {
+                    var pick = OrderPick(shownOrder.Length);
+                    <div class="order-view">
+                        <div class="order-step">Samm @(pick + 1)/@shownOrder.Length · <span translate="no">@OrderName(shownOrder[pick])</span></div>
+                        @((MarkupString)ProfileWork.OrderSvg(profile.Current, shownOrder, pick))
+                        <p class="muted">Detail pärast seda sammu: varasemad painded on tehtud, hilisemad veel sirged. Klõpsa painde nimel, et näha teist sammu.</p>
+                    </div>
                 }
             </section>
         }
@@ -900,6 +917,9 @@ else if (Workshop.Problems.Count > 0)
         }
         return "P" + (id + 1);
     }
+    // Pildil näidatav samm; -1 = viimane (valmis detail).
+    private int orderPick = -1;
+    private int OrderPick(int count) => orderPick >= 0 && orderPick < count ? orderPick : count - 1;
     private async Task MoveOrder(int place, int delta)
     {
         var order = ShownOrder();
@@ -907,11 +927,14 @@ else if (Workshop.Problems.Count > 0)
         if (target < 0 || target >= order.Length) return;
         userOrder = BendOrdering.MovedBend(order, place, target);
         userOrderKey = OrderKey(order.Length);
+        // Pilt näitab tõstetud painet selle uuel kohal.
+        orderPick = target;
         if (IsProfile) await RecomputeProfile();
     }
     private async Task ResetOrder()
     {
         userOrder = null;
+        orderPick = -1;
         if (IsProfile) await RecomputeProfile();
     }
     private double simFraction = 1;
@@ -1933,10 +1956,12 @@ else if (Workshop.Problems.Count > 0)
     {
         static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
         var sb = new System.Text.StringBuilder();
+        // 1.18.0: arvud alati N()-iga. Eesti keele seadega kirjutati negatiivne arv pika miinusega ("−20"), mida SVG ei loe:
+        // ruudustiku jooned nullist vasakul ja üleval jäid joonistamata.
         for (var x = -40; x <= 480; x += 10)
-            sb.Append($"<line x1=\"{x}\" y1=\"-260\" x2=\"{x}\" y2=\"60\" stroke=\"{(x % 50 == 0 ? "#d5dde5" : "#eef2f6")}\" stroke-width=\"0.4\"/>");
+            sb.Append($"<line x1=\"{N(x)}\" y1=\"-260\" x2=\"{N(x)}\" y2=\"60\" stroke=\"{(x % 50 == 0 ? "#d5dde5" : "#eef2f6")}\" stroke-width=\"0.4\"/>");
         for (var y = -260; y <= 60; y += 10)
-            sb.Append($"<line x1=\"-40\" y1=\"{y}\" x2=\"480\" y2=\"{y}\" stroke=\"{(y % 50 == 0 ? "#d5dde5" : "#eef2f6")}\" stroke-width=\"0.4\"/>");
+            sb.Append($"<line x1=\"-40\" y1=\"{N(y)}\" x2=\"480\" y2=\"{N(y)}\" stroke=\"{(y % 50 == 0 ? "#d5dde5" : "#eef2f6")}\" stroke-width=\"0.4\"/>");
         if (sketchPoints.Count > 1)
         {
             sb.Append("<polyline fill=\"none\" stroke=\"#0f2a44\" stroke-width=\"2\" stroke-linejoin=\"round\" points=\"");

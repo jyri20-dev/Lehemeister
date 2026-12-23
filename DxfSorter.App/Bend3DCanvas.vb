@@ -72,7 +72,8 @@ Friend Class Bend3DCanvas
     Private Sub PaintLabels(g As Graphics, quads As List(Of ViewQuad), fit As Double, midX As Double, midY As Double, area As Rectangle)
         labelBoxes.Clear()
         If flangeLabels.Length = 0 AndAlso bendLabels.Length = 0 Then Return
-        Using lockPen As New Pen(Color.DarkOrange, 2.5F), boxBrush As New SolidBrush(Color.FromArgb(245, 255, 255, 255)), flangePen As New Pen(Color.FromArgb(40, 60, 90), 1.0F), bendPen As New Pen(Color.FromArgb(0, 90, 200), 1.5F), textBrush As New SolidBrush(Color.Black)
+        Using lockPen As New Pen(Color.DarkOrange, 2.5F), boxBrush As New SolidBrush(Color.FromArgb(245, 255, 255, 255)), flangePen As New Pen(Color.FromArgb(40, 60, 90), 1.0F), bendPen As New Pen(Color.FromArgb(0, 90, 200), 1.5F), textBrush As New SolidBrush(Color.Black),
+            markPen As New Pen(Color.FromArgb(206, 92, 0), 2.0F), markBrush As New SolidBrush(Color.FromArgb(206, 92, 0))
             For pass = 0 To 1
                 Dim labels = If(pass = 0, flangeLabels, bendLabels)
                 For index = 0 To labels.Length - 1
@@ -101,11 +102,23 @@ Friend Class Bend3DCanvas
                     Dim boxX = anchorX + awayX / away * reach - textSize.Width / 2, boxY = anchorY + awayY / away * reach - textSize.Height / 2
                     boxX = Math.Max(2, Math.Min(ClientSize.Width - textSize.Width - 6, boxX))
                     boxY = Math.Max(area.Top + 2, Math.Min(area.Bottom - textSize.Height - 2, boxY))
-                    Dim linePen = If(pass = 0, flangePen, bendPen)
+                    ' 1.18.0 (painete järjekorra pilt): tähised ei tohi üksteist katta – kattuv silt lükatakse eelmise alla
+                    ' (või üles, kui all ei ole ruumi).
+                    If PlainHint Then
+                        For attempt = 1 To 6
+                            Dim candidate As New RectangleF(CSng(boxX - 3), CSng(boxY - 1), textSize.Width + 6, textSize.Height + 2)
+                            Dim blocker = labelBoxes.FirstOrDefault(Function(item) item.Box.IntersectsWith(candidate))
+                            If blocker.Box.IsEmpty Then Exit For
+                            boxY = If(blocker.Box.Bottom + 4 + textSize.Height + 2 <= area.Bottom, blocker.Box.Bottom + 4, blocker.Box.Top - textSize.Height - 5)
+                        Next
+                    End If
+                    ' Valitud painde tähis on täidetud (järjekorra pildil on see samm, mida parajasti vaadatakse).
+                    Dim marked = PlainHint AndAlso pass = 1 AndAlso index = pickedBend
+                    Dim linePen = If(pass = 0, flangePen, If(marked, markPen, bendPen))
                     g.DrawLine(linePen, anchorX, anchorY, boxX + textSize.Width / 2, boxY + textSize.Height / 2)
-                    g.FillRectangle(boxBrush, boxX - 3, boxY - 1, textSize.Width + 6, textSize.Height + 2)
+                    g.FillRectangle(If(marked, markBrush, boxBrush), boxX - 3, boxY - 1, textSize.Width + 6, textSize.Height + 2)
                     g.DrawRectangle(If(locked, lockPen, linePen), boxX - 3, boxY - 1, textSize.Width + 6, textSize.Height + 2)
-                    g.DrawString(caption, Font, textBrush, boxX, boxY)
+                    g.DrawString(caption, Font, If(marked, Brushes.White, textBrush), boxX, boxY)
                     labelBoxes.Add((New RectangleF(boxX - 3, boxY - 1, textSize.Width + 6, textSize.Height + 2), pass = 1, index))
                 Next
             Next
@@ -232,6 +245,7 @@ Friend Class Bend3DCanvas
             Return
         End If
         viewRadius = BendGeometry.Bounds(meshQuads, viewCentre)
+        If FixedRadius > 0 Then viewRadius = Math.Max(viewRadius, FixedRadius)
         If sectionBox.SelectedIndex <= 0 Then
             shownQuads = meshQuads
         Else
@@ -254,8 +268,15 @@ Friend Class Bend3DCanvas
     ' (valitud paine, lisatekst) ja all (mõõtmine, lõige, juhis) on omal ribal; detail mahutatakse nende vahele.
     Private Const HintFlags As TextFormatFlags = TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix
 
+    ''' <summary>1.18.0 (painete järjekorra aken): vaate kindel raadius millimeetrites, et sammhaaval painutatav detail ei muudaks
+    ''' pildil suurust; 0 = võrgu enda järgi.</summary>
+    Friend Property FixedRadius As Double
+    ''' <summary>1.18.0: sildid on ainult tähised (mõõtu ei muudeta ega lukustata), juhis räägib ainult vaate liigutamisest.</summary>
+    Friend Property PlainHint As Boolean
+
     Private Function HintText() As String
         Dim hint = "Lohista = pööra · ratas = suum · topeltklõps = algvaade"
+        If PlainHint Then Return hint
         If flangeLabels.Length > 0 OrElse bendLabels.Length > 0 Then hint &= " · klõps detailil = mõõt · klõps mõõdul = muuda / lukusta"
         Return hint
     End Function
@@ -272,7 +293,7 @@ Friend Class Bend3DCanvas
     ' mitmele reale, mitte ei lõigata servast ära.
     Private Function ViewLayout() As (Model As Rectangle, HintHeight As Integer)
         Dim top = 4
-        If HasPickedBend() Then top = 8 + Font.Height + 4
+        If HasPickedBend() AndAlso Not PlainHint Then top = 8 + Font.Height + 4
         If Not String.IsNullOrEmpty(overlayText) Then top = 8 + Font.Height + 6 + CInt(Math.Ceiling(Font.Height * 1.2)) + 4
         If toolPanel.Parent Is Me AndAlso toolPanel.Visible Then top = Math.Max(top, toolPanel.Bottom + 4)
         Dim info = InfoLines().Count * (Font.Height + 4)
@@ -423,7 +444,7 @@ Friend Class Bend3DCanvas
             g.FillRectangle(Brushes.White, 6, infoTop - 1, box.Width + 4, box.Height + 2)
             TextRenderer.DrawText(g, info, Font, New Point(8, infoTop), Color.Crimson)
         Next
-        If HasPickedBend() Then
+        If HasPickedBend() AndAlso Not PlainHint Then
             TextRenderer.DrawText(g, "Valitud paine P" & (pickedBend + 1).ToString(), Font, New Point(12, 8), Color.SaddleBrown)
         End If
         If Not String.IsNullOrEmpty(overlayText) Then

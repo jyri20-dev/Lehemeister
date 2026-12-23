@@ -24,6 +24,25 @@ Namespace Bending
             Return result.ToArray()
         End Function
 
+        ''' <summary>Painde nurgad detailil, mis on painutatud järjekorra sammuni position (1.18.0, järjekorra akna 3D-pilt): varasemad
+        ''' sammud lõppnurgaga, samm position osaga fraction (0…1) lõppnurgast, hilisemad 0 (veel sirge). position &lt; 0 = valmis detail.</summary>
+        Public Function StageAngles(angles As IList(Of Double), order As IList(Of Integer), position As Integer, fraction As Double) As Double()
+            Dim result(angles.Count - 1) As Double
+            If position < 0 OrElse order Is Nothing Then
+                For i = 0 To angles.Count - 1
+                    result(i) = angles(i)
+                Next
+                Return result
+            End If
+            Dim share = Math.Max(0, Math.Min(1, fraction))
+            For place = 0 To Math.Min(position, order.Count - 1)
+                Dim bend = order(place)
+                If bend < 0 OrElse bend >= angles.Count Then Continue For
+                result(bend) = If(place < position, angles(bend), angles(bend) * share)
+            Next
+            Return result
+        End Function
+
         ''' <summary>Iga rea (keys: rea paine) järjekorranumber 0…n−1 pingi faili jaoks (BendSeqOrder). order = Nothing jätab faili järjekorra;
         ''' loendist puuduvad painded tulevad lõppu.</summary>
         Public Function SequenceNumbers(keys As IList(Of Integer), order As IList(Of Integer)) As Integer()

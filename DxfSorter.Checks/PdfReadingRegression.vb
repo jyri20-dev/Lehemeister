@@ -21,10 +21,11 @@ Friend Module PdfReadingRegression
             BentFlat(root, rotated:=True)
             AnnotationDrawingAndHistory(root)
             Hands()
+            FlatViewPairing(root)
         Finally
             Directory.Delete(root, True)
         End Try
-        Console.WriteLine("PASS: PDF-joonise lugemine (külgvaade + lahtilaotus, vasak/parem, pööratud leht).")
+        Console.WriteLine("PASS: PDF-joonise lugemine (külgvaade + lahtilaotus, vasak/parem, pööratud leht; PDF + DXF: vaade pildina, pööratud ja teiselt poolt vaadatud DXF).")
     End Sub
 
     ' Külgvaade (180 + 70 mm, 30°, paksus 8, siseraadius 8) ja sama detaili lahtilaotus paindejoonega, mõõtkava 1:2, ilma DOWN/UP märketa.
@@ -151,7 +152,157 @@ Friend Module PdfReadingRegression
         Return MakePdf(content.ToString(), rotated, annotations)
     End Function
 
-    Private Function MakePdf(content As String, rotated As Boolean, annotations As List(Of String)) As Byte()
+    ' 1.18.0 (kasutaja 23.12.2026, vealogi: "Paindejooni ei õnnestunud lahtilaotuse kontuuriga siduda"): PDF-i paindemärked + sama
+    ' detaili lahtilaotuse DXF (PdfBendMarks + PdfFlatPairing, sama tee mis Painutuses).
+    ' a) SolidWorksi mustandkvaliteediga vaade on PDF-is pilt: vektorina on ainult paindejooned, märked ja lehe raam. Vaate kastiks
+    '    tuli lehe raam ja DXF-iga ei klappinud. Nüüd loetakse kast pildilt ja paindejoonte otsad viiakse DXF-i kontuurile.
+    ' b) DXF on salvestatud vaate suhtes pööratuna (suvaline nurk) või teiselt poolt vaadatuna (peegelpilt: painde suund pöördub).
+    Private Sub FlatViewPairing(root As String)
+        Dim k = 72 / 25.4 / 2   ' mõõtkava 1:2
+        Dim near = Function(a As (X As Double, Y As Double), x As Double, y As Double, tolerance As Double) Math.Abs(a.X - x) <= tolerance AndAlso Math.Abs(a.Y - y) <= tolerance
+        Dim blankOf = Function(points As IEnumerable(Of (X As Double, Y As Double))) As FlatBlank
+                          Dim document As New netDxf.DxfDocument()
+                          document.Entities.Add(New netDxf.Entities.Polyline2D(points.Select(Function(p) New netDxf.Entities.Polyline2DVertex(p.X, p.Y)), True))
+                          Return FlatBlank.FromDocument(document)
+                      End Function
+
+        ' a) Karbi laotus 200 × 160, nurgasälgud 20 mm, painded 19 mm servast; DXF on nihutatud (54,6; −0,6).
+        Dim trayFile = Path.Combine(root, "karp-pildina.pdf")
+        IO.File.WriteAllBytes(trayFile, RasterViewSheet(k))
+        Dim trayMarks = PdfBendMarks.Read(trayFile)
+        Expect(trayMarks.Marks.Count = 4 AndAlso trayMarks.Marks.All(Function(m) m.Angle = 90 AndAlso Not m.Up AndAlso m.Radius = 2),
+               "pildina vaade: 4 märkega paindejoont, saadi " & trayMarks.Marks.Count & ": " & String.Join(" | ", trayMarks.Notes))
+        Expect(trayMarks.HasBox AndAlso trayMarks.BoxFromImage AndAlso Math.Abs((trayMarks.BoxMaxX - trayMarks.BoxMinX) - 200 * k) < 1.5 AndAlso
+               Math.Abs((trayMarks.BoxMaxY - trayMarks.BoxMinY) - 160 * k) < 1.5,
+               "pildina vaade: kast peab tulema pildilt (200 × 160 mm), saadi " & F((trayMarks.BoxMaxX - trayMarks.BoxMinX) / k) & " × " & F((trayMarks.BoxMaxY - trayMarks.BoxMinY) / k) &
+               " pildilt=" & trayMarks.BoxFromImage)
+        Dim tray = {(20.0, 0.0), (180.0, 0.0), (180.0, 20.0), (200.0, 20.0), (200.0, 140.0), (180.0, 140.0), (180.0, 160.0), (20.0, 160.0), (20.0, 140.0), (0.0, 140.0), (0.0, 20.0), (20.0, 20.0)}
+        Dim trayPair = PdfFlatPairing.Pair(trayMarks, blankOf(tray.Select(Function(p) (X:=p.Item1 + 54.6, Y:=p.Item2 - 0.6))), 1 / k)
+        Expect(trayPair.Mapped AndAlso Math.Abs(trayPair.ScaleMm - 1 / k) < 0.000001 AndAlso trayPair.Rotation = 0 AndAlso Not trayPair.Mirrored,
+               "pildina vaade: peab siduma mõõtkavas 1:2, saadi " & trayPair.Mapped & " " & F(trayPair.ScaleMm * k) & " " & String.Join(" | ", trayPair.Notes))
+        Dim ends = trayMarks.Marks.SelectMany(Function(m) {trayPair.ToFlat(m.X1, m.Y1), trayPair.ToFlat(m.X2, m.Y2)}).ToList()
+        For Each expected In {(74.6, 18.4), (234.6, 18.4), (74.6, 140.4), (234.6, 140.4), (73.6, 19.4), (73.6, 139.4), (235.6, 19.4), (235.6, 139.4)}
+            Expect(ends.Any(Function(p) near(p, expected.Item1, expected.Item2, 0.05)),
+                   "pildina vaade: paindejoone ots (" & F(expected.Item1) & "; " & F(expected.Item2) & ") puudub: " & String.Join(" ", ends.Select(Function(p) "(" & F(p.X) & ";" & F(p.Y) & ")")))
+        Next
+
+        ' b) Vaade joontena: 300 × 150, üks nurk maha lõigatud (60 × 60), paine x = 80 (UP 45° R 3).
+        Dim plateFile = Path.Combine(root, "plaat-pooratud.pdf")
+        IO.File.WriteAllBytes(plateFile, TurnedViewSheet(k))
+        Dim plateMarks = PdfBendMarks.Read(plateFile)
+        Expect(plateMarks.Marks.Count = 1 AndAlso plateMarks.Marks(0).Up AndAlso plateMarks.Marks(0).Angle = 45 AndAlso plateMarks.HasBox AndAlso Not plateMarks.BoxFromImage,
+               "pööratud DXF: üks UP 45° paindejoon ja vaate kast joontest: " & String.Join(" | ", plateMarks.Notes))
+        Dim plate = {(0.0, 0.0), (300.0, 0.0), (300.0, 90.0), (240.0, 150.0), (0.0, 150.0)}
+        Dim mark = plateMarks.Marks(0)
+        ' Samas asendis (ainult nihe): nagu enne 1.18.0.
+        Dim same = PdfFlatPairing.Pair(plateMarks, blankOf(plate.Select(Function(p) (X:=p.Item1 + 10, Y:=p.Item2 + 7))), 1 / k)
+        Dim sameEnds = {same.ToFlat(mark.X1, mark.Y1), same.ToFlat(mark.X2, mark.Y2)}
+        Expect(same.Mapped AndAlso same.Rotation = 0 AndAlso Not same.Mirrored AndAlso sameEnds.Any(Function(p) near(p, 90, 7, 0.1)) AndAlso sameEnds.Any(Function(p) near(p, 90, 157, 0.1)),
+               "samas asendis DXF: paine x = 90, saadi " & String.Join(" ", sameEnds.Select(Function(p) "(" & F(p.X) & ";" & F(p.Y) & ")")))
+        ' Pööratud 31,5° ja nihutatud.
+        Dim turn = 31.5 * Math.PI / 180
+        Dim turned = Function(x As Double, y As Double) (X:=Math.Cos(turn) * x - Math.Sin(turn) * y + 500, Y:=Math.Sin(turn) * x + Math.Cos(turn) * y - 40)
+        Dim rotated = PdfFlatPairing.Pair(plateMarks, blankOf(plate.Select(Function(p) turned(p.Item1, p.Item2))), 1 / k)
+        Dim rotatedEnds = {rotated.ToFlat(mark.X1, mark.Y1), rotated.ToFlat(mark.X2, mark.Y2)}
+        Dim low = turned(80, 0), high = turned(80, 150)
+        Expect(rotated.Mapped AndAlso Not rotated.Mirrored AndAlso Math.Abs(rotated.Rotation - 31.5) < 0.05 AndAlso rotated.Notes.Any(Function(n) n.Contains("pööratud")) AndAlso
+               rotatedEnds.Any(Function(p) near(p, low.X, low.Y, 0.1)) AndAlso rotatedEnds.Any(Function(p) near(p, high.X, high.Y, 0.1)),
+               "pööratud DXF: pööre 31,5° ja paindejoon õiges kohas, saadi " & rotated.Mapped & " " & F(rotated.Rotation) & "° " & String.Join(" | ", rotated.Notes))
+        ' Teiselt poolt vaadatud (peegelpilt) ja 10° pööratud: suund pöördub.
+        turn = 10 * Math.PI / 180
+        Dim flipped = PdfFlatPairing.Pair(plateMarks, blankOf(plate.Select(Function(p) turned(-p.Item1, p.Item2))), 1 / k)
+        Dim flippedEnds = {flipped.ToFlat(mark.X1, mark.Y1), flipped.ToFlat(mark.X2, mark.Y2)}
+        low = turned(-80, 0) : high = turned(-80, 150)
+        Expect(flipped.Mapped AndAlso flipped.Mirrored AndAlso flipped.Notes.Any(Function(n) n.Contains("teiselt poolt")) AndAlso
+               flippedEnds.Any(Function(p) near(p, low.X, low.Y, 0.1)) AndAlso flippedEnds.Any(Function(p) near(p, high.X, high.Y, 0.1)),
+               "teiselt poolt vaadatud DXF: peegelpilt ja paindejoon õiges kohas, saadi " & flipped.Mapped & " peegel=" & flipped.Mirrored & " " & String.Join(" | ", flipped.Notes))
+        ' Teine detail (kuju ei klapi): ei seota, põhjus märkuses.
+        Dim other = PdfFlatPairing.Pair(plateMarks, blankOf({(0.0, 0.0), (300.0, 0.0), (300.0, 100.0), (0.0, 100.0)}), 1 / k)
+        Expect(Not other.Mapped AndAlso other.Notes.Any(Function(n) n.Contains("ei klapi")), "teise kujuga DXF-i ei tohi siduda")
+    End Sub
+
+    Private Function F(value As Double) As String
+        Return value.ToString("0.##", CultureInfo.InvariantCulture)
+    End Function
+
+    ' Leht nagu SolidWorksi mustandkvaliteediga väljatrükk: karbi laotus on pilt (150 dpi, joon 3 pikslit), vektorina hallid
+    ' katkendjoonega paindejooned, märked, lehe raam neljast joonest ja nurgatempli jooned. Laotuse vasak alumine nurk (300; 180) pt.
+    Private Function RasterViewSheet(k As Double) As Byte()
+        Const dpi As Double = 150, margin As Integer = 20
+        Dim pixel = 72 / dpi
+        Dim wide = CInt(Math.Ceiling(200 * k / pixel)) + 2 * margin, tall = CInt(Math.Ceiling(160 * k / pixel)) + 2 * margin
+        Dim rgb(wide * tall * 3 - 1) As Byte
+        For i = 0 To rgb.Length - 1
+            rgb(i) = 255
+        Next
+        Dim dot = Sub(column As Integer, rowFromBottom As Integer)
+                      If column < 0 OrElse column >= wide OrElse rowFromBottom < 0 OrElse rowFromBottom >= tall Then Return
+                      Dim index = ((tall - 1 - rowFromBottom) * wide + column) * 3
+                      rgb(index) = 0 : rgb(index + 1) = 0 : rgb(index + 2) = 0
+                  End Sub
+        Dim tray = {(20.0, 0.0), (180.0, 0.0), (180.0, 20.0), (200.0, 20.0), (200.0, 140.0), (180.0, 140.0), (180.0, 160.0), (20.0, 160.0), (20.0, 140.0), (0.0, 140.0), (0.0, 20.0), (20.0, 20.0)}
+        For i = 0 To tray.Length - 1
+            Dim a = tray(i), b = tray((i + 1) Mod tray.Length)
+            Dim c1 = CInt(Math.Round(margin + a.Item1 * k / pixel)), r1 = CInt(Math.Round(margin + a.Item2 * k / pixel))
+            Dim c2 = CInt(Math.Round(margin + b.Item1 * k / pixel)), r2 = CInt(Math.Round(margin + b.Item2 * k / pixel))
+            For column = Math.Min(c1, c2) - 1 To Math.Max(c1, c2) + 1
+                For row = Math.Min(r1, r2) - 1 To Math.Max(r1, r2) + 1
+                    dot(column, row)
+                Next
+            Next
+        Next
+        Dim packed As New MemoryStream
+        Using zlib As New IO.Compression.ZLibStream(packed, IO.Compression.CompressionLevel.Optimal, True)
+            zlib.Write(rgb, 0, rgb.Length)
+        End Using
+
+        Const ox As Double = 300, oy As Double = 180
+        Dim n = Function(v As Double) v.ToString("0.###", CultureInfo.InvariantCulture)
+        Dim at = Function(x As Double, y As Double) n(ox + x * k) & " " & n(oy + y * k)
+        Dim content As New StringBuilder()
+        content.Append("q " & n(wide * pixel) & " 0 0 " & n(tall * pixel) & " " & n(ox - margin * pixel) & " " & n(oy - margin * pixel) & " cm /Im1 Do Q" & vbLf)
+        ' Lehe raam ja nurgatempel: peened mustad jooned, iga joon eraldi.
+        content.Append("0.51 w 0 G" & vbLf)
+        For Each line In {(20.0, 20.0, 821.0, 20.0), (821.0, 20.0, 821.0, 575.0), (821.0, 575.0, 20.0, 575.0), (20.0, 575.0, 20.0, 20.0), (560.0, 20.0, 560.0, 110.0), (560.0, 110.0, 821.0, 110.0)}
+            content.Append(n(line.Item1) & " " & n(line.Item2) & " m " & n(line.Item3) & " " & n(line.Item4) & " l S" & vbLf)
+        Next
+        ' Paindejooned: hall katkendjoon sälgust sälguni, 19 mm servast.
+        content.Append("0.5 G [4 2] 0 d" & vbLf)
+        For Each line In {(20.0, 19.0, 180.0, 19.0), (20.0, 141.0, 180.0, 141.0), (19.0, 20.0, 19.0, 140.0), (181.0, 20.0, 181.0, 140.0)}
+            content.Append(at(line.Item1, line.Item2) & " m " & at(line.Item3, line.Item4) & " l S" & vbLf)
+        Next
+        content.Append("[] 0 d 0 G" & vbLf)
+        Const note As String = "DOWN 90\260 R 2"
+        content.Append("BT /F1 8 Tf " & n(ox + 70 * k) & " " & n(oy + 19 * k + 4) & " Td (" & note & ") Tj ET" & vbLf)
+        content.Append("BT /F1 8 Tf " & n(ox + 70 * k) & " " & n(oy + 141 * k - 10) & " Td (" & note & ") Tj ET" & vbLf)
+        content.Append("BT /F1 8 Tf 0 1 -1 0 " & n(ox + 19 * k + 10) & " " & n(oy + 60 * k) & " Tm (" & note & ") Tj ET" & vbLf)
+        content.Append("BT /F1 8 Tf 0 1 -1 0 " & n(ox + 181 * k - 4) & " " & n(oy + 60 * k) & " Tm (" & note & ") Tj ET" & vbLf)
+        content.Append("BT /F1 10 Tf 580 60 Td (SCALE 1:2) Tj ET" & vbLf)
+        Return MakePdf(content.ToString(), False, New List(Of String), packed.ToArray(), wide, tall)
+    End Function
+
+    ' Lahtilaotuse vaade paksude mustade joontena (300 × 150, üks nurk maha lõigatud) ja üks paindejoon märkega UP 45° R 3.
+    Private Function TurnedViewSheet(k As Double) As Byte()
+        Const ox As Double = 200, oy As Double = 150
+        Dim n = Function(v As Double) v.ToString("0.###", CultureInfo.InvariantCulture)
+        Dim at = Function(x As Double, y As Double) n(ox + x * k) & " " & n(oy + y * k)
+        Dim content As New StringBuilder()
+        content.Append("1.4 w 0 G" & vbLf)
+        Dim plate = {(0.0, 0.0), (300.0, 0.0), (300.0, 90.0), (240.0, 150.0), (0.0, 150.0)}
+        For i = 0 To plate.Length - 1
+            Dim a = plate(i), b = plate((i + 1) Mod plate.Length)
+            content.Append(at(a.Item1, a.Item2) & " m " & at(b.Item1, b.Item2) & " l S" & vbLf)
+        Next
+        content.Append("0.51 w 0.5 G [4 2] 0 d" & vbLf)
+        content.Append(at(80, 0) & " m " & at(80, 150) & " l S" & vbLf)
+        content.Append("[] 0 d 0 G" & vbLf)
+        content.Append("BT /F1 8 Tf 0 1 -1 0 " & n(ox + 80 * k - 4) & " " & n(oy + 50 * k) & " Tm (UP 45\260 R 3) Tj ET" & vbLf)
+        content.Append("BT /F1 10 Tf 580 60 Td (SCALE 1:2) Tj ET" & vbLf)
+        Return MakePdf(content.ToString(), False, New List(Of String))
+    End Function
+
+    Private Function MakePdf(content As String, rotated As Boolean, annotations As List(Of String),
+                             Optional image As Byte() = Nothing, Optional imageWidth As Integer = 0, Optional imageHeight As Integer = 0) As Byte()
         ' Pööratud: püstine leht /Rotate 270, nagu paljudel CAD-i väljatrükkidel.
         If rotated Then content = "0 -1 1 0 0 841.89 cm" & vbLf & content
         Dim page = If(rotated, "/MediaBox [0 0 595.276 841.89] /Rotate 270", "/MediaBox [0 0 841.89 595.276]")
@@ -159,11 +310,18 @@ Friend Module PdfReadingRegression
         Dim objects As New List(Of Byte()) From {
             latin.GetBytes("<< /Type /Catalog /Pages 2 0 R >>"),
             latin.GetBytes("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
-            latin.GetBytes("<< /Type /Page /Parent 2 0 R " & page & " /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [" &
+            latin.GetBytes("<< /Type /Page /Parent 2 0 R " & page & " /Contents 4 0 R /Resources << /Font << /F1 5 0 R >>" &
+                           If(image Is Nothing, "", " /XObject << /Im1 " & (6 + annotations.Count).ToString(CultureInfo.InvariantCulture) & " 0 R >>") & " >> /Annots [" &
                            String.Join(" ", Enumerable.Range(6, annotations.Count).Select(Function(i) i.ToString(CultureInfo.InvariantCulture) & " 0 R")) & "] >>"),
             latin.GetBytes("<< /Length " & latin.GetByteCount(content) & " >>" & vbLf & "stream" & vbLf & content & vbLf & "endstream"),
             latin.GetBytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")}
         objects.AddRange(annotations.Select(Function(note) latin.GetBytes(note)))
+        If image IsNot Nothing Then
+            ' Pilt (Flate, RGB 8 bitti) pärast märkusi.
+            Dim head = latin.GetBytes("<< /Type /XObject /Subtype /Image /Width " & imageWidth & " /Height " & imageHeight &
+                                      " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length " & image.Length & " >>" & vbLf & "stream" & vbLf)
+            objects.Add(head.Concat(image).Concat(latin.GetBytes(vbLf & "endstream")).ToArray())
+        End If
         Dim output As New MemoryStream
         Dim write = Sub(bytes As Byte()) output.Write(bytes, 0, bytes.Length)
         write(latin.GetBytes("%PDF-1.4" & vbLf))

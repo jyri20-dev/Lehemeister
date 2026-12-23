@@ -29,10 +29,28 @@ Friend Module NasErrorLog
         End Get
     End Property
 
+    ' 1.18.0 (kasutaja 23.12.2026, vealogi: sama uuenduste kontrolli viga 35 korda 20 minutiga, sama joonistusviga 15 korda mõne
+    ' sekundiga): sama viga (kontekst, teade ja fail) läheb NAS-i kuni kord 5 minuti jooksul. Kohalikus logis on kõik korrad alles.
+    Private Const RepeatMinutes As Integer = 5
+    Private ReadOnly recentReports As New Dictionary(Of String, DateTime)(StringComparer.Ordinal)
+
+    Private Function IsRepeat(context As String, message As String, filePath As String) As Boolean
+        Dim key = If(context, "") & vbNullChar & If(message, "") & vbNullChar & If(filePath, "")
+        SyncLock recentReports
+            Dim now = DateTime.UtcNow
+            Dim last As DateTime
+            If recentReports.TryGetValue(key, last) AndAlso (now - last).TotalMinutes < RepeatMinutes Then Return True
+            If recentReports.Count > 200 Then recentReports.Clear()
+            recentReports(key) = now
+            Return False
+        End SyncLock
+    End Function
+
     ''' <summary>Diagnostics.Record kutsub: kirje järjekorda ja saatmine taustal. Ei viska kunagi erindit.</summary>
     Public Sub Report(context As String, failure As Exception, filePath As String, logPath As String)
         Try
             If Not NasAccount.Required Then Return
+            If IsRepeat(context, failure.Message, filePath) Then Return
             Directory.CreateDirectory(QueueFolder)
             Dim record As New JsonObject From {
                 {"source", "windows"},

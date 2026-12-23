@@ -301,6 +301,28 @@ Friend Module BpxExportRegression
                String.Join(",", BendOrdering.SequenceNumbers({5, 7, 9}, {9, 5})) <> "1,2,0" OrElse String.Join(",", BendOrdering.SequenceNumbers({5, 7, 9}, Nothing)) <> "0,1,2" Then
                 Throw New Exception("Painete järjekorra abifunktsioonid (ArrangeBends, MovedBend, SequenceNumbers).")
             End If
+            ' 1.18.0: järjekorra akna pilt – detail painutatuna sammuni. Järjekord 3-1-2-4, samm 2 pooleni: P3 valmis, P1 pool nurka,
+            ' P2 ja P4 veel sirged; ilma sammuta (−1) on kõik painded lõppnurgaga.
+            Dim stageAngles = BendOrdering.StageAngles({90.0, 45.0, 120.0, 60.0}, {2, 0, 1, 3}, 1, 0.5)
+            If String.Join(" ", stageAngles.Select(Function(a) a.ToString("0.#", Globalization.CultureInfo.InvariantCulture))) <> "45 0 120 0" OrElse
+               String.Join(" ", BendOrdering.StageAngles({90.0, 45.0}, {1, 0}, -1, 0.3)) <> "90 45" OrElse
+               String.Join(" ", BendOrdering.StageAngles({90.0, 45.0}, {1, 0}, 0, 1)) <> "0 45" Then
+                Throw New Exception("StageAngles: oodati 45 0 120 0, saadi " & String.Join(" ", stageAngles))
+            End If
+            ' Pildil lebab detail pikimal äärel: kübarprofiilil (30-60-140-60-30, P2 ja P3 üles, P1 ja P4 alla), kui tehtud on ainult P3,
+            ' on keskmine äär (2) rõhtne nullist +X suunas, vasak pool veel sirge samal joonel ja parem pool tõuseb üles.
+            Dim stagePart As New FlatResult With {.OuterSegments = {30.0, 60.0, 140.0, 60.0, 30.0}, .Angles = {90.0, 90.0, 90.0, 90.0}, .Ups = {False, True, True, False},
+                .InnerRadius = 2, .KFactor = 0.42, .Thickness = 2}
+            Dim stageProfile = BendGeometry.LevelProfileOn(BendGeometry.BuildProfile(stagePart, BendOrdering.StageAngles(stagePart.Angles, {2, 0, 1, 3}, 0, 1)), 2)
+            Dim baseAt = stageProfile.SegmentFlange.IndexOf(2)
+            Dim leftSide = Enumerable.Range(0, baseAt + 2).Select(Function(k) stageProfile.FaceA(k)).ToList()
+            Dim lastPoint = stageProfile.FaceA(stageProfile.FaceA.Count - 1)
+            If Math.Abs(stageProfile.FaceA(baseAt).X) > 0.000001 OrElse leftSide.Any(Function(p) Math.Abs(p.Y) > 0.000001) OrElse stageProfile.FaceA(baseAt + 1).X < 100 OrElse
+               leftSide(0).X > -80 OrElse lastPoint.Y < 70 OrElse stageProfile.SegmentBend.Count <> stageProfile.FaceA.Count - 1 Then
+                Throw New Exception("LevelProfileOn: alusäär peab olema rõhtne, tegemata painded sirged ja tehtud paine üles (lõpp-punkt y = " &
+                                    lastPoint.Y.ToString("0.##", Globalization.CultureInfo.InvariantCulture) & ").")
+            End If
+            If BendGeometry.LevelProfileOn(stageProfile, 99) IsNot stageProfile Then Throw New Exception("LevelProfileOn: tundmatu äär peab jätma ristlõike muutmata.")
             If Not processes.Select(Function(p, k) p.Attribute("BendEdge").Value = (k + 1).ToString(Globalization.CultureInfo.InvariantCulture)).All(Function(ok) ok) Then
                 Throw New Exception("Xpert 320 BendEdge peab olema protsessi järjekorranumber.")
             End If

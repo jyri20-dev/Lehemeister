@@ -283,7 +283,9 @@ else
     {
         foreach (var file in picked ?? new())
         {
+            // 1.18.0: saata saab mis tahes faili (tekst, ZIP, tabel …), välja arvatud programmid ja skriptid (sama loend mis Windowsis ja NAS-is).
             var refusal = Draft.Sending ? "Oota, kuni sõnum on saadetud."
+                : DxfSorter.Chat.ChatBoard.IsBlockedFile(file.name) ? "Programme ja skripte ei saa saata (paki ZIP-i):"
                 : file.size > ChatApi.MaxFile ? "Fail on liiga suur (üle 100 MB):"
                 : Draft.Files.Count >= ChatApi.MaxFiles ? "Ühes sõnumis saab olla kuni 10 faili:" : null;
             if (refusal == null)

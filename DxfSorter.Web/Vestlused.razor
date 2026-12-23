@@ -2,15 +2,15 @@
 @inject IJSRuntime JS
 @* 1.16.0 (kasutaja 22.12.2026: "vestluse vaade võiks midagi sellist olla ... postkast + chat"): ühel lehel vestlused (inimene, rühm,
    kanal), postkast (saabunud, saadetud, arhiiv), joonised, tärniga sõnumid ja administraatoril parandusettepanekud. Andmed ja
-   tegevused on ChatStore-is, rühmitamine Windowsiga ühises mudelis (DxfSorter.Core ChatBoard). *@
+   tegevused on ChatStore-is, rühmitamine Windowsiga ühises mudelis (DxfSorter.Core ChatBoard).
+   1.18.0 (kasutaja 23.12.2026: "selle postkasti märgi võib eemaldada, kuna tegemist on ikka chatiga"): ribal ei ole enam vaadet
+   "Postkast". Saabunud ja saadetud sõnumid on vestlustes; arhiiv avaneb vestluste filtrist "Arhiiv" (seesmiselt režiim "mail"
+   kaustaga Archive). *@
 
 <div class="vs @(HasOpen ? "vs-has-open" : "") @(mode == "ideas" ? "vs-ideas-mode" : "")">
     <nav class="vs-rail" aria-label="Vestluste vaated">
         <button type="button" class="@Rail("chats")" @onclick='() => Switch("chats")'>
             <span class="vs-rail-icon"><VestlusIkoon Name="chat" Size="22" />@Badge(Store.Unread)</span><span class="vs-rail-label">Vestlused</span>
-        </button>
-        <button type="button" class="@Rail("mail")" @onclick='() => Switch("mail")'>
-            <span class="vs-rail-icon"><VestlusIkoon Name="mail" Size="22" />@Badge(MailUnread)</span><span class="vs-rail-label">Postkast</span>
         </button>
         <button type="button" class="@Rail("drawings")" @onclick='() => Switch("drawings")'>
             <span class="vs-rail-icon"><VestlusIkoon Name="ruler" Size="22" /></span><span class="vs-rail-label">Joonised</span>
@@ -39,6 +39,7 @@
     else
     {
         <VestluseLoend Store="Store" Mode="@mode" Folder="folder" FolderChanged="SetFolder" Selected="@selectedKey" SelectedThread="@selectedThread"
+                       OnArchive='() => Switch("mail")' OnChats='() => Switch("chats")'
                        OnConversation="key => OpenConversationAsync(key)" OnThread="OpenThreadAsync" OnNew='() => dialog = "new"'
                        OnPerson="email => StartAsync(new[] { email }, string.Empty)" OnChannel="topic => StartAsync(Array.Empty<string>(), topic)"
                        OnAction="ConversationActionAsync" OnBulk="BulkAsync" Busy="bulkRunning" Done="bulkDone" />
@@ -112,7 +113,8 @@
 
     private bool HasOpen => mode != "ideas" && Current != null;
 
-    private string Rail(string name) => mode == name ? "vs-rail-item on" : "vs-rail-item";
+    // Arhiiv ("mail") on vestluste filter: ribal jääb valituks "Vestlused".
+    private string Rail(string name) => mode == name || (name == "chats" && mode == "mail") ? "vs-rail-item on" : "vs-rail-item";
 
     private static RenderFragment Badge(int count) => builder =>
     {
@@ -123,7 +125,6 @@
         builder.CloseElement();
     };
 
-    private int MailUnread => Store.Loaded ? Store.Board.Mail(ChatMailFolder.Inbox, unreadOnly: true).Count : 0;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -221,7 +222,7 @@
         selectedKey = selectedThread = "";
         draft = null;
         Watch();
-        if (next == "mail") folder = ChatMailFolder.Inbox;
+        if (next == "mail") folder = ChatMailFolder.Archive;
     }
 
     private void SetFolder(ChatMailFolder next)
@@ -536,8 +537,12 @@
             return;
         }
         if (draft?.Key == sent.Key && Store.Board.Find(sent.Key) != null) draft = null;
-        // Arhiivist saadetud vastus ise pole arhiivis: näita seda saadetute all.
-        if (mode == "mail" && folder == ChatMailFolder.Archive && selectedThread != "") folder = ChatMailFolder.Sent;
+        // Arhiivist saadetud vastus ise pole arhiivis: ava vestlus, kus see näha on.
+        if (mode == "mail" && selectedThread != "")
+        {
+            Switch("chats");
+            await OpenConversationAsync(sent.Key);
+        }
     }
 
     private void OpenFile((ChatItem Item, ChatFile File) request)

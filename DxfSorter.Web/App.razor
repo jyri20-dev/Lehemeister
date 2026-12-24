@@ -77,6 +77,13 @@ else
         {
             <div class="banner bad">@Auth.Problem</div>
         }
+        @if (Auth.Mirror && Auth.IsAdmin)
+        {
+            <div class="banner">
+                See on varuserver. Kasutajaid ja rühmi saad muuta ka siin: muudatus jõuab töö NAS-i järgmisel ühendusel, tavaliselt mõne minutiga. Administraatorid, paroolid ja muud seaded muudetakse töö NAS-is.
+                @if (Auth.MirrorWaiting > 0) { <b> Ootab saatmist: @Auth.MirrorWaiting.</b> }
+            </div>
+        }
         @if (Auth.IsAdmin && Auth.Pending > 0 && !(tab == "admin" && AdminTab == "users"))
         {
             <div class="banner warn">
@@ -106,10 +113,14 @@ else
                     @if (Auth.Required)
                     {
                         <button class="@SubClass("users")" @onclick='() => adminTab = "users"'>Kasutajad ja rühmad</button>
-                        <button class="@SubClass("clients")" @onclick='() => adminTab = "clients"'>Arvutid</button>
-                        <button class="@SubClass("errors")" @onclick='() => adminTab = "errors"'>Vead ja logid</button>
-                        <button class="@SubClass("topics")" @onclick='() => adminTab = "topics"'>Vestluskanalid</button>
-                        <button class="@SubClass("suggestions")" @onclick='() => adminTab = "suggestions"'>Ettepanekud</button>
+                        @* 1.35.0: varuserveris on ainult see, mis seal töötab (kasutajad, rühmad, varu olek, turvalogi, andmebaas). *@
+                        @if (!Auth.Mirror)
+                        {
+                            <button class="@SubClass("clients")" @onclick='() => adminTab = "clients"'>Arvutid</button>
+                            <button class="@SubClass("errors")" @onclick='() => adminTab = "errors"'>Vead ja logid</button>
+                            <button class="@SubClass("topics")" @onclick='() => adminTab = "topics"'>Vestluskanalid</button>
+                            <button class="@SubClass("suggestions")" @onclick='() => adminTab = "suggestions"'>Ettepanekud</button>
+                        }
                         <button class="@SubClass("settings")" @onclick='() => adminTab = "settings"'>Seaded</button>
                         @* 1.29.0: turvalogi näeb ainult omanik. *@
                         @if (Auth.IsOwner)

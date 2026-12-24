@@ -20,6 +20,10 @@
                     <p class="@(message != "" ? "state bad" : "muted")">@(message != "" ? message : "Laen…")</p>
                 </section>
             }
+            else if (Auth.Mirror)
+            {
+                <div class="settings-grid"><section class="card"><VaruNas /></section></div>
+            }
             else
             {
                 @* 1.29.0: kirjade, ligipääsu ja uuenduste seadeid muudab ainult omanik (nendega saaks parooli lingid ja programmi

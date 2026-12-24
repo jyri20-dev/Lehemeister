@@ -48,6 +48,7 @@ Partial Friend NotInheritable Class CadWorkspace
             ' Liides inglise keeles (teine keel on saksa); eestikeelne on meie käsuriba.
             CADability.UserInterface.StringTable.LanguageFromGlobalSettings = False
             CADability.UserInterface.StringTable.ActiveLanguage = "english"
+            CadEstonian.Apply()
             Dim control As New CadControl With {.Dock = DockStyle.Fill}
             host.Controls.Add(control)
             control.CreateControl()
@@ -58,7 +59,8 @@ Partial Friend NotInheritable Class CadWorkspace
             AddHandler control.CadFrame.ActionStartedEvent, AddressOf FlatActionStarted
             AddHandler Application.Idle, AddressOf RefreshFlatState
             AddHandler Disposed, Sub() RemoveHandler Application.Idle, AddressOf RefreshFlatState
-            RepeatByDefault()
+            Application.AddMessageFilter(Me)
+            AddHandler Disposed, Sub() Application.RemoveMessageFilter(Me)
             Diagnostics.EventInfo("Joonestus 2D/3D", "CADability aken avatud")
             Return True
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
@@ -69,20 +71,6 @@ Partial Friend NotInheritable Class CadWorkspace
         End Try
     End Function
 
-    ' 1.27.0: joonistuskäsk kordub vaikimisi (joon joone järel, kuni Esc), nagu tavalises 2D joonestusprogrammis. Seade pannakse sisse
-    ' üks kord; kui kasutaja selle hiljem välja lülitab, jääb see välja (märge kasutaja profiilis).
-    Private Shared Sub RepeatByDefault()
-        Try
-            Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter")
-            Dim marker = Path.Combine(folder, "joonestus-kordus-vaikimisi.txt")
-            If File.Exists(marker) Then Return
-            CADability.Settings.GlobalSettings.SetValue("Action.RepeatConstruct", True)
-            Directory.CreateDirectory(folder)
-            File.WriteAllText(marker, "1.27.0")
-        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
-            Diagnostics.EventInfo("Joonestus: käsu kordamise vaikeseade", ex.Message)
-        End Try
-    End Sub
 
     ' 1.27.2: vaate suuna käsud (pealt, eest, paremalt, isomeetria) kuuluvad CADability vaatele, mitte aknale – akna kaudu saadetuna ei
     ' juhtunud midagi (Jüri 24.12.2026: "iso ei tööta üldse"). Need saadetakse nüüd otse aktiivsele vaatele; muu käsk, mida aken ei

@@ -1,4 +1,5 @@
 Imports System.Drawing
+Imports System.IO
 Imports System.Linq
 Imports System.Windows.Forms
 Imports CADability.Forms
@@ -28,186 +29,269 @@ Partial Friend NotInheritable Class CadWorkspace
     Private lastStructureCount As Integer = -1
     Private lastStructureCheck As Date
     Private drawingPen As CADability.Attribute.LineWidth
+    Private selecting As Boolean = True
+    Private optionsApplied As Boolean
 
     ' ---------- lint ----------
 
-    Private Sub Cmd(caption As String, tip As String, menuId As String, spare As Integer, Optional large As Boolean = False, Optional iconOnly As Boolean = False)
-        ribbon.AddItem(caption, tip, large, menuId, spare, Sub() RunFlatCommand(menuId, caption), iconOnly)
+    ' Käsk, mis jääb käima (joonistamine, muutmine): nupp on esile tõstetud, kuni käsk lõpeb.
+    Private Sub Cmd(caption As String, tip As String, menuId As String, icon As String, Optional large As Boolean = False, Optional iconOnly As Boolean = False)
+        ribbon.AddItem(caption, tip, large, menuId, -1, Sub() RunFlatCommand(menuId, caption), iconOnly, iconKey:=icon, sticky:=True)
     End Sub
 
-    Private Sub Act(caption As String, tip As String, spare As Integer, run As Action, Optional large As Boolean = False, Optional iconOnly As Boolean = False,
-                    Optional isChecked As Func(Of Boolean) = Nothing, Optional menuId As String = Nothing)
-        ribbon.AddItem(caption, tip, large, menuId, spare, run, iconOnly, isChecked:=isChecked)
+    ' Käsk, mis tehakse kohe ära (tagasivõtmine, suum, vaate suund).
+    Private Sub Once(caption As String, tip As String, menuId As String, icon As String, Optional large As Boolean = False, Optional iconOnly As Boolean = False)
+        ribbon.AddItem(caption, tip, large, menuId, -1, Sub() RunFlatCommand(menuId, caption), iconOnly, iconKey:=icon)
     End Sub
 
-    Private Sub AuxCmd(caption As String, menuId As String, spare As Integer)
-        ribbon.AddItem(caption, "", False, menuId, spare, Sub() RunAuxCommand(menuId, caption), True, True)
+    Private Sub Act(caption As String, tip As String, icon As String, run As Action, Optional large As Boolean = False, Optional iconOnly As Boolean = False,
+                    Optional isChecked As Func(Of Boolean) = Nothing, Optional sticky As Boolean = False)
+        ribbon.AddItem(caption, tip, large, Nothing, -1, run, iconOnly, isChecked:=isChecked, iconKey:=icon, sticky:=sticky)
     End Sub
 
-    Private Sub Choice(owner As RibbonItem, caption As String, menuId As String, spare As Integer)
-        CadRibbon.AddChoice(owner, caption, menuId, spare, Sub() RunFlatCommand(menuId, caption))
+    Private Sub AuxCmd(caption As String, tip As String, menuId As String, icon As String, Optional large As Boolean = False)
+        ribbon.AddItem(caption, tip, large, menuId, -1, Sub() RunAuxCommand(menuId, caption), aux:=True, iconKey:="aux:" & icon, sticky:=True)
     End Sub
 
-    Private Sub StepGroup()
-        ribbon.AddGroup("Samm")
-        Cmd("Võta tagasi", "Võta viimane samm tagasi.", "Edit.Undo", 6, iconOnly:=True)
-        Cmd("Tee uuesti", "Tee tagasi võetud samm uuesti.", "Edit.Redo", 7, iconOnly:=True)
-        Cmd("Kustuta valitud objektid", "Kustuta valitud objektid.", "Object.Delete", 149, iconOnly:=True)
+    Private Sub Choice(owner As RibbonItem, caption As String, menuId As String, icon As String)
+        CadRibbon.AddChoice(owner, caption, menuId, -1, Sub() RunFlatCommand(menuId, caption), iconKey:=icon)
+    End Sub
+
+    Private Sub StepColumn()
+        Once("Võta tagasi", "Võta viimane samm tagasi (Ctrl+Z).", "Edit.Undo", "undo", iconOnly:=True)
+        Once("Tee uuesti", "Tee tagasi võetud samm uuesti (Ctrl+Y).", "Edit.Redo", "redo", iconOnly:=True)
+        Once("Kustuta valitud", "Kustuta valitud objektid (Delete).", "Object.Delete", "delete", iconOnly:=True)
+    End Sub
+
+    Private Sub SelectGroup()
+        ribbon.AddGroup("Vali")
+        Act("Vali", "Lõpeta käsk ja vali objekte: klõps objektil või raam ümber. Sama teeb Esc.", "select", Sub() StopCommand(), True, isChecked:=Function() selecting)
+        StepColumn()
+    End Sub
+
+    Private Sub LineMenus()
+        Dim lines = ribbon.AddMenu("Jooned", "Joone kõik variandid.", False, Nothing, -1, "line")
+        Choice(lines, "Joon kahe punkti vahel", "Constr.Line.TwoPoints", "line")
+        Choice(lines, "Joon: punkt, pikkus ja nurk", "Constr.Line.PointLengthAngle", "lineangle")
+        Choice(lines, "Paralleeljoon kindlal kaugusel", "Constr.Line.ParallelDist", "parallel")
+        Choice(lines, "Paralleeljoon läbi punkti", "Constr.Line.ParallelPoint", "parallelpt")
+        Choice(lines, "Ristjoon punktist joonele", "Constr.Line.PointPerp", "perp")
+        Choice(lines, "Puutuja punktist ringile", "Constr.Line.PointTangent", "tangent")
+        Choice(lines, "Puutuja kahele ringile", "Constr.Line.TwoTangents", "tangent2")
+        Choice(lines, "Puutuja kindla nurga all", "Constr.Line.TangentAngle", "tangent")
+        Choice(lines, "Nurgapoolitaja", "Constr.Line.BisectAngle", "bisect")
+        Choice(lines, "Keskristsirge kahe punkti vahel", "Constr.Line.MiddlePerp", "midperp")
+        Dim circles = ribbon.AddMenu("Ringid", "Ringi ja ristküliku kõik variandid.", False, Nothing, -1, "circle")
+        Choice(circles, "Ring: keskpunkt ja raadius", "Constr.Circle.CenterRadius", "circle")
+        Choice(circles, "Ring kahe punkti järgi", "Constr.Circle.2Points", "circle2p")
+        Choice(circles, "Ring kolme punkti järgi", "Constr.Circle.3Points", "circle3p")
+        Choice(circles, "Ring: puutuja, punkt ja raadius", "Constr.Circle.TangentPointRadius", "circletpr")
+        Choice(circles, "Ring: kaks puutujat ja raadius", "Constr.Circle.TwoTangentsRadius", "circlettr")
+        Choice(circles, "Ring kolme puutujaga", "Constr.Circle.ThreeTangents", "circlettt")
+        Choice(circles, "Ristkülik: punkt, laius, kõrgus ja nurk", "Constr.Rect.PointWidthHeightAngle", "rectwh")
+        Choice(circles, "Ristkülik: kaks punkti ja kõrgus", "Constr.Rect.2PointsHeight", "rectwh")
+        Dim arcs = ribbon.AddMenu("Kaared", "Kaare kõik variandid.", False, Nothing, -1, "arc")
+        Choice(arcs, "Kaar läbi kolme punkti", "Constr.Arc.3Points", "arc")
+        Choice(arcs, "Kaar: keskpunkt, algus ja lõpp", "Constr.Arc.CenterStartEnd", "arccse")
+        Choice(arcs, "Kaar: kaks punkti ja raadius", "Constr.Arc.2PointsRadius", "arc2pr")
+        Choice(arcs, "Kaar: kaks puutujat ja raadius", "Constr.Arc.TwoTangentsRadius", "arcttr")
+    End Sub
+
+    Private Sub ViewColumn(solid As Boolean)
+        ribbon.AddGroup("Vaade")
+        Once("Kõik nähtavale", "Mahuta kogu joonis vaatesse.", "Zoom.Total", "zoomfit", iconOnly:=True)
+        Cmd("Suumi aknaga", "Tõmba raam ümber ala, mida suurendada.", "Zoom.Detail", "zoomwindow", iconOnly:=True)
+        If solid Then
+            Once("Isomeetria", "Ruumiline vaade.", "Projection.Direction.Isometric", "viewiso", iconOnly:=True)
+            Once("Pealt", "Vaade pealt.", "Projection.Direction.FromTop", "viewtop", iconOnly:=True)
+            Once("Eest", "Vaade eest.", "Projection.Direction.FromFront", "viewfront", iconOnly:=True)
+            Once("Paremalt", "Vaade paremalt.", "Projection.Direction.FromRight", "viewright", iconOnly:=True)
+        Else
+            Once("Värskenda pilti", "Joonista pilt uuesti.", "Repaint", "refresh", iconOnly:=True)
+        End If
     End Sub
 
     Private Sub BuildRibbon()
-        ribbon.AddTab("Fail")
+        ribbon.AddTab("Fail", accent:=True)
         ribbon.AddGroup("Joonis")
-        Act("Uus", "Alusta tühja joonist või mudelit.", 0, Sub() NewModel(), True)
-        Act("Ava", "Ava joonis või mudel (DXF, DWG, STEP).", 1, Sub() ChooseFile(), True)
-        Act("Salvesta DXF", "Salvesta 2D-joonis DXF-failina.", 2, Sub() SaveAs("dxf"), True)
-        Act("Salvesta STEP", "Salvesta mudel STEP-failina.", 2, Sub() SaveAs("stp"), True)
+        Act("Uus", "Alusta tühja joonist või mudelit.", "new", Sub() NewModel(), True)
+        Act("Ava", "Ava joonis või mudel (DXF, DWG, STEP).", "open", Sub() ChooseFile(), True)
+        Act("Salvesta DXF", "Salvesta 2D-joonis DXF-failina.", "savedxf", Sub() SaveAs("dxf"), True)
+        Act("Salvesta STEP", "Salvesta mudel STEP-failina.", "savestep", Sub() SaveAs("stp"), True)
         ribbon.AddGroup("Lahtilaotus ja painutus")
-        Act("Too lahtilaotus", "Too lahtilaotuse režiimis tehtud detail painutatud 3D-kehana siia.", 1, Sub() BringFlat(), True)
-        Act("Edasi Painutusse", "Salvesta mudel STEP-ina ja ava see Painutuses (lahtilaotus, pingi kontroll).", 2, Sub() SendToBending(), True)
+        Act("Too lahtilaotus", "Too lahtilaotuse režiimis tehtud detail painutatud 3D-kehana siia.", "bringflat", Sub() BringFlat(), True)
+        Act("Edasi Painutusse", "Salvesta mudel STEP-ina ja ava see Painutuses (lahtilaotus, pingi kontroll).", "tobending", Sub() SendToBending(), True)
 
-        ribbon.AddTab("Eskiis")
-        StepGroup()
-        ribbon.AddGroup("Vali")
-        Act("Vali", "Lõpeta käsk ja vali objekte: klõps objektil või raam ümber. Sama teeb Esc.", -1, Sub() StopCommand(), True, menuId:="Edit.SelectAll")
+        ' 2D töösakk: kõik, millega joonis valmis saab, on ühel sakil kohe näha. Lai ekraan: suured nupud ja nimed; kitsas aken:
+        ' lint jätab parempoolsetel rühmadel nimed ära (CadRibbon.Arrange).
+        ribbon.AddTab("Joonesta", "2d", home:=True)
+        SelectGroup()
         ribbon.AddGroup("Joonista")
-        Cmd("Joon kahe punkti vahel", "Klõpsa algus- ja lõpp-punkt; pikkuse ja nurga saab sisestada vasakul.", "Constr.Line.TwoPoints", 40, iconOnly:=True)
-        Act("Horisontaaljoon", "Joon, mis on alati horisontaalne.", AxisIconHorizontal, Sub() StartAxisLine(True), iconOnly:=True)
-        Act("Vertikaaljoon", "Joon, mis on alati vertikaalne.", AxisIconVertical, Sub() StartAxisLine(False), iconOnly:=True)
-        Cmd("Murdjoon (mitu lõiku)", "Mitmest lõigust joon; topeltklõps või Enter lõpetab.", "Constr.Polyline", 37, iconOnly:=True)
-        Cmd("Ristkülik kahe nurga järgi", "Klõpsa kaks vastasnurka; laiuse ja kõrguse saab sisestada vasakul.", "Constr.Rect.2DiagonalPoints", 52, iconOnly:=True)
-        Cmd("Korrapärane hulknurk", "Korrapärane hulknurk.", "Constr.Polygon", 80, iconOnly:=True)
-        Cmd("Ring: keskpunkt ja raadius", "Klõpsa keskpunkt ja punkt ringil; raadiuse saab sisestada vasakul.", "Constr.Circle.CenterRadius", 53, iconOnly:=True)
-        Cmd("Kaar läbi kolme punkti", "Kaar läbi kolme punkti.", "Constr.Arc.3Points", 64, iconOnly:=True)
-        Cmd("Ellips", "Ellips.", "Constr.Ellipse.CenterRadius", 81, iconOnly:=True)
-        Cmd("Punkt", "Punkt.", "Constr.Point", 27, iconOnly:=True)
-        Cmd("Tekst", "Tekst joonisele.", "Constr.Text.1Point", 19, iconOnly:=True)
-        Cmd("Viirutus kontuuri sisse", "Viiruta kinnine kontuur.", "Constr.Hatch.Inside", 25, iconOnly:=True)
-        Dim lines = ribbon.AddMenu("Jooned", "Joone kõik variandid.", False, "Constr.Line.TwoPoints", 40)
-        Choice(lines, "Joon kahe punkti vahel", "Constr.Line.TwoPoints", 40)
-        Choice(lines, "Joon: punkt, pikkus ja nurk", "Constr.Line.PointLengthAngle", 41)
-        Choice(lines, "Paralleeljoon kindlal kaugusel", "Constr.Line.ParallelDist", 47)
-        Choice(lines, "Paralleeljoon läbi punkti", "Constr.Line.ParallelPoint", 48)
-        Choice(lines, "Ristjoon punktist joonele", "Constr.Line.PointPerp", 45)
-        Choice(lines, "Puutuja punktist ringile", "Constr.Line.PointTangent", 42)
-        Choice(lines, "Puutuja kahele ringile", "Constr.Line.TwoTangents", 43)
-        Choice(lines, "Puutuja kindla nurga all", "Constr.Line.TangentAngle", 44)
-        Choice(lines, "Nurgapoolitaja", "Constr.Line.BisectAngle", 46)
-        Choice(lines, "Keskristsirge kahe punkti vahel", "Constr.Line.MiddlePerp", 49)
-        Dim circles = ribbon.AddMenu("Ringid", "Ringi kõik variandid.", False, "Constr.Circle.CenterRadius", 53)
-        Choice(circles, "Ring: keskpunkt ja raadius", "Constr.Circle.CenterRadius", 53)
-        Choice(circles, "Ring kahe punkti järgi", "Constr.Circle.2Points", 55)
-        Choice(circles, "Ring kolme punkti järgi", "Constr.Circle.3Points", 56)
-        Choice(circles, "Ring: puutuja, punkt ja raadius", "Constr.Circle.TangentPointRadius", 57)
-        Choice(circles, "Ring: kaks puutujat ja raadius", "Constr.Circle.TwoTangentsRadius", 58)
-        Choice(circles, "Ring kolme puutujaga", "Constr.Circle.ThreeTangents", 59)
-        Choice(circles, "Ristkülik: punkt, laius, kõrgus ja nurk", "Constr.Rect.PointWidthHeightAngle", 50)
-        Dim arcs = ribbon.AddMenu("Kaared", "Kaare kõik variandid.", False, "Constr.Arc.3Points", 64)
-        Choice(arcs, "Kaar läbi kolme punkti", "Constr.Arc.3Points", 64)
-        Choice(arcs, "Kaar: keskpunkt, algus ja lõpp", "Constr.Arc.CenterStartEnd", 60)
-        Choice(arcs, "Kaar: kaks punkti ja raadius", "Constr.Arc.2PointsRadius", 62)
-        Choice(arcs, "Kaar: kaks puutujat ja raadius", "Constr.Arc.TwoTangentsRadius", 63)
-        ribbon.AddGroup("Nurgad")
-        Cmd("Faas", "Faas: lõika kahe joone nurk maha.", "Cut.Off", 76, True)
-        Cmd("Ümardus", "Ümarda kahe joone nurk raadiusega.", "Round.Off", 77, True)
-        Cmd("Ümarda sissepoole", "Ümarda nurk sissepoole.", "Round.In", 79)
-        Cmd("Mitu nurka", "Ümarda mitu nurka korraga.", "RoundMultiple", 78)
+        Cmd("Joon", "Joon: klõpsa alguspunkt, siis klõpsa lõpp-punkt või trüki pikkus (100) või pikkus ja nurk (100<45) ja vajuta Enter. Järgmine joon jätkub eelmise otsast; Esc lõpetab.", "Constr.Line.TwoPoints", "line", True)
+        Cmd("Ristkülik", "Ristkülik: klõpsa esimene nurk, siis klõpsa vastasnurk või trüki laius ja kõrgus (300 200) ja vajuta Enter.", "Constr.Rect.2DiagonalPoints", "rect", True)
+        Cmd("Ring", "Ring: klõpsa keskpunkt, siis klõpsa punkt ringil või trüki raadius (25) ja vajuta Enter.", "Constr.Circle.CenterRadius", "circle", True)
+        Cmd("Murdjoon", "Mitmest lõigust joon; topeltklõps või Enter lõpetab.", "Constr.Polyline", "polyline", True)
+        Cmd("Kaar", "Kaar läbi kolme punkti.", "Constr.Arc.3Points", "arc", True)
+        Act("Horisontaaljoon", "Joon, mis on alati horisontaalne.", "hline", Sub() StartAxisLine(True), sticky:=True)
+        Act("Vertikaaljoon", "Joon, mis on alati vertikaalne.", "vline", Sub() StartAxisLine(False), sticky:=True)
+        Cmd("Paralleeljoon", "Paralleeljoon kindlal kaugusel olemasolevast joonest.", "Constr.Line.ParallelDist", "parallel")
+        Cmd("Ellips", "Ellips: keskpunkt ja kaks raadiust.", "Constr.Ellipse.CenterRadius", "ellipse")
+        Cmd("Hulknurk", "Korrapärane hulknurk.", "Constr.Polygon", "polygon")
+        Cmd("Punkt", "Punkt.", "Constr.Point", "point")
+        Cmd("Tekst", "Tekst joonisele.", "Constr.Text.1Point", "text")
+        Cmd("Viirutus", "Viiruta kinnine kontuur.", "Constr.Hatch.Inside", "hatch")
+        Cmd("Ristjoon", "Ristjoon punktist joonele.", "Constr.Line.PointPerp", "perp")
+        LineMenus()
+        ribbon.AddGroup("Abijooned")
+        AuxCmd("Abijoon", "Lõpmatu abijoon läbi kahe punkti. Abijooni faili ei salvestata.", "Constr.Line.TwoPoints", "line", True)
+        Act("Horisontaalne", "Horisontaalne abijoon läbi punkti.", "aux:hline", Sub() StartAuxAxis(True), sticky:=True)
+        Act("Vertikaalne", "Vertikaalne abijoon läbi punkti.", "aux:vline", Sub() StartAuxAxis(False), sticky:=True)
+        AuxCmd("Paralleelne", "Paralleelne abijoon kindlal kaugusel olemasolevast joonest.", "Constr.Line.ParallelDist", "parallel")
+        AuxCmd("Ristuv joonele", "Ristuv abijoon punktist joonele.", "Constr.Line.PointPerp", "perp")
+        AuxCmd("Nurga all", "Abijoon nurga all: punkt ja nurk.", "Constr.Line.PointLengthAngle", "lineangle")
+        AuxCmd("Abiring", "Abiring: keskpunkt ja raadius.", "Constr.Circle.CenterRadius", "circle")
+        ribbon.AddGroup("Muuda")
+        Cmd("Nihuta", "Nihuta valitud objekte.", "Object.Move", "move", True)
+        Cmd("Pööra", "Pööra valitud objekte ümber punkti.", "Object.Rotate", "rotate", True)
+        Cmd("Peegelda", "Peegelda valitud objekte joone suhtes.", "Object.Reflect", "mirror", True)
+        Cmd("Skaleeri", "Muuda valitud objektide suurust.", "Object.Scale", "scale")
+        Cmd("Kopeeri ridadesse", "Kopeeri valitud objektid ridadesse ja veergudesse.", "Copy.Matrix", "copygrid")
+        Cmd("Kopeeri ringi", "Kopeeri valitud objektid ringi peale.", "Copy.Circular", "copyring")
         ribbon.AddGroup("Paranda")
-        Cmd("Kärbi", "Kärbi joont teise joone juurest.", "Trim", 23, True)
-        Cmd("Pikenda", "Pikenda joon teise jooneni.", "Expand", 75, True)
-        Cmd("Poolita", "Lõika joon lõikepunktist kaheks.", "Trim.Split", 74)
-        Cmd("Ühenda", "Vii kahe joone otsad nende lõikepunktis kokku.", "Connect", 186)
-        Cmd("Samakaugus", "Joon või kontuur kindlal kaugusel olemasolevast.", "Aequidist", 116)
+        Cmd("Kärbi", "Kärbi joont teise joone juurest.", "Trim", "trim", True)
+        Cmd("Pikenda", "Pikenda joon teise jooneni.", "Expand", "extend", True)
+        Cmd("Faas", "Faas: lõika kahe joone nurk maha.", "Cut.Off", "chamfer")
+        Cmd("Ümardus", "Ümarda kahe joone nurk raadiusega.", "Round.Off", "fillet")
+        Cmd("Samakaugus", "Joon või kontuur kindlal kaugusel olemasolevast.", "Aequidist", "offset")
+        Cmd("Poolita", "Lõika joon lõikepunktist kaheks.", "Trim.Split", "split")
+        Cmd("Ühenda", "Vii kahe joone otsad nende lõikepunktis kokku.", "Connect", "connect")
+        Cmd("Mitu nurka", "Ümarda mitu nurka korraga.", "RoundMultiple", "filletmulti")
+        ribbon.AddGroup("Mõõda")
+        Act("Mõõda kaugust", "Mõõda kaugust kahe punkti vahel: kaugus, ΔX, ΔY ja nurk. Tulemus on all olekuribal.", "measure", Sub() StartMeasure(), True, sticky:=True)
+        Act("Mõõda valitut", "Valitud objektide pikkus, raadius, läbimõõt ja nurk. Tulemus on all olekuribal.", "measureobj", Sub() MeasureSelection())
+        Dim sizes = ribbon.AddMenu("Mõõt joonisele", "Lisa mõõt joonisele.", False, Nothing, -1, "dimh")
+        Choice(sizes, "Horisontaalmõõt", "Constr.Horizontal.Dimension", "dimh")
+        Choice(sizes, "Vertikaalmõõt", "Constr.Vertical.Dimension", "dimv")
+        Choice(sizes, "Kaldmõõt (piki joont)", "Constr.Sloping.Dimension", "dimslope")
+        Choice(sizes, "Raadiuse mõõt", "Constr.Radius.Dimension", "radius")
+        Choice(sizes, "Läbimõõdu mõõt", "Constr.Diameter.Dimension", "diameter")
+        Choice(sizes, "Nurga mõõt", "Constr.Angle.Dimension.Objects", "dimangle")
+        ViewColumn(False)
+
+        ' 3D töösakk: eskiis, eskiisist keha, valmis kehad, liitmine ja servad.
+        ribbon.AddTab("Mudel", "3d", home:=True)
+        SelectGroup()
+        ribbon.AddGroup("Eskiis")
+        Cmd("Joon", "Joon: klõpsa alguspunkt, siis klõpsa lõpp-punkt või trüki pikkus (100) või pikkus ja nurk (100<45) ja vajuta Enter. Järgmine joon jätkub eelmise otsast; Esc lõpetab.", "Constr.Line.TwoPoints", "line", True)
+        Cmd("Ristkülik", "Ristkülik: klõpsa esimene nurk, siis klõpsa vastasnurk või trüki laius ja kõrgus (300 200) ja vajuta Enter.", "Constr.Rect.2DiagonalPoints", "rect", True)
+        Cmd("Ring", "Ring: klõpsa keskpunkt, siis klõpsa punkt ringil või trüki raadius (25) ja vajuta Enter.", "Constr.Circle.CenterRadius", "circle", True)
+        Cmd("Murdjoon", "Mitmest lõigust joon; topeltklõps või Enter lõpetab.", "Constr.Polyline", "polyline")
+        Cmd("Kaar", "Kaar läbi kolme punkti.", "Constr.Arc.3Points", "arc")
+        Cmd("Ellips", "Ellips: keskpunkt ja kaks raadiust.", "Constr.Ellipse.CenterRadius", "ellipse")
+        ribbon.AddGroup("Eskiisist kehaks")
+        Cmd("Pressi välja", "Tee kinnisest kontuurist või pinnast keha (extrude).", "Constr.Solid.FaceExtrude", "extrude", True)
+        Cmd("Pöördkeha", "Pööra kontuur ümber telje kehaks.", "Constr.Solid.FaceRotate", "revolve", True)
+        Cmd("Tõmba pinda", "Lükka või tõmba keha pinda (push/pull).", "PushPull", "pushpull", True)
+        ribbon.AddGroup("Kehad")
+        Cmd("Kast", "Risttahukas.", "Constr.Box", "box", True)
+        Cmd("Silinder", "Silinder.", "Constr.Cylinder", "cylinder", True)
+        Cmd("Koonus", "Koonus.", "Constr.Cone", "cone")
+        Cmd("Kera", "Kera.", "Constr.Sphere", "sphere")
+        Cmd("Rõngas", "Rõngas (torus).", "Constr.Torus", "torus")
+        ribbon.AddGroup("Liida ja lõika")
+        Cmd("Liida", "Liida kaks keha üheks.", "Constr.Solid.Fuse", "union", True)
+        Cmd("Lahuta", "Lõika üks keha teisest välja.", "Constr.Solid.Difference", "subtract", True)
+        Cmd("Ühisosa", "Jäta alles kahe keha ühisosa.", "Constr.Solid.Intersect", "intersect", True)
+        ribbon.AddGroup("Servad ja seinad")
+        Cmd("Ümarda servad", "Ümarda keha servad.", "Fillet", "fillet3d", True)
+        Cmd("Faasi servad", "Faasi keha servad.", "Chamfer", "chamfer3d", True)
+        Cmd("Õõnesta", "Tee kehast kindla seinapaksusega kest.", "MakeHollow", "shell", True)
+        ribbon.AddGroup("Painutus")
+        Act("Too lahtilaotus", "Too lahtilaotuse režiimis tehtud detail painutatud 3D-kehana siia.", "bringflat", Sub() BringFlat(), True)
+        Act("Edasi Painutusse", "Salvesta mudel STEP-ina ja ava see Painutuses (lahtilaotus, pingi kontroll).", "tobending", Sub() SendToBending(), True)
+        ViewColumn(True)
 
         ribbon.AddTab("Muuda")
-        StepGroup()
+        ribbon.AddGroup("Samm")
+        StepColumn()
         ribbon.AddGroup("Teisalda")
-        Cmd("Nihuta", "Nihuta valitud objekte.", "Object.Move", 120, True)
-        Cmd("Pööra", "Pööra valitud objekte ümber punkti.", "Object.Rotate", 127, True)
-        Cmd("Peegelda", "Peegelda valitud objekte joone suhtes.", "Object.Reflect", 123, True)
-        Cmd("Skaleeri", "Muuda valitud objektide suurust.", "Object.Scale", 124, True)
+        Cmd("Nihuta", "Nihuta valitud objekte.", "Object.Move", "move", True)
+        Cmd("Pööra", "Pööra valitud objekte ümber punkti.", "Object.Rotate", "rotate", True)
+        Cmd("Peegelda", "Peegelda valitud objekte joone suhtes.", "Object.Reflect", "mirror", True)
+        Cmd("Skaleeri", "Muuda valitud objektide suurust.", "Object.Scale", "scale", True)
         ribbon.AddGroup("Kopeeri")
-        Cmd("Ridadesse", "Kopeeri valitud objektid ridadesse ja veergudesse.", "Copy.Matrix", 106, True)
-        Cmd("Ringi", "Kopeeri valitud objektid ringi peale.", "Copy.Circular", 107, True)
+        Cmd("Ridadesse", "Kopeeri valitud objektid ridadesse ja veergudesse.", "Copy.Matrix", "copygrid", True)
+        Cmd("Ringi", "Kopeeri valitud objektid ringi peale.", "Copy.Circular", "copyring", True)
+        ribbon.AddGroup("Nurgad")
+        Cmd("Faas", "Faas: lõika kahe joone nurk maha.", "Cut.Off", "chamfer", True)
+        Cmd("Ümardus", "Ümarda kahe joone nurk raadiusega.", "Round.Off", "fillet", True)
+        Cmd("Ümarda sissepoole", "Ümarda nurk sissepoole.", "Round.In", "filletin")
+        Cmd("Mitu nurka", "Ümarda mitu nurka korraga.", "RoundMultiple", "filletmulti")
+        ribbon.AddGroup("Paranda")
+        Cmd("Kärbi", "Kärbi joont teise joone juurest.", "Trim", "trim", True)
+        Cmd("Pikenda", "Pikenda joon teise jooneni.", "Expand", "extend", True)
+        Cmd("Poolita", "Lõika joon lõikepunktist kaheks.", "Trim.Split", "split")
+        Cmd("Ühenda", "Vii kahe joone otsad nende lõikepunktis kokku.", "Connect", "connect")
+        Cmd("Samakaugus", "Joon või kontuur kindlal kaugusel olemasolevast.", "Aequidist", "offset")
         ribbon.AddGroup("Värv ja joonetüüp")
-        Act("Joonise värv…", "Vali värv, millega uued jooned tehakse.", 196, Sub() ChooseColour(False))
-        Act("Valitute värv…", "Anna valitud objektidele teine värv.", 196, Sub() ChooseColour(True))
-        Act("Joonetüüp valitutele", "Anna valitud objektidele vasakul valitud joonetüüp.", 198, Sub() ApplyLineTypeToSelection())
+        Act("Joonise värv…", "Vali värv, millega uued jooned tehakse.", "colour", Sub() ChooseColour(False))
+        Act("Valitute värv…", "Anna valitud objektidele teine värv.", "coloursel", Sub() ChooseColour(True))
+        Act("Joonetüüp valitutele", "Anna valitud objektidele vasakul valitud joonetüüp.", "linetype", Sub() ApplyLineTypeToSelection())
         ribbon.AddGroup("Mõõt")
-        Act("Raadius…", "Muuda valitud kaarte (ümarduste) raadiust.", 77, Sub() ChangeRadius(False))
-        Act("Läbimõõt…", "Muuda valitud ringide läbimõõtu.", 70, Sub() ChangeRadius(True))
+        Act("Raadius…", "Muuda valitud kaarte (ümarduste) raadiust.", "radius", Sub() ChangeRadius(False))
+        Act("Läbimõõt…", "Muuda valitud ringide läbimõõtu.", "diameter", Sub() ChangeRadius(True))
 
         ribbon.AddTab("Abijooned", "2d")
         ribbon.AddGroup("Abijooned")
-        AuxCmd("Abijoon läbi kahe punkti", "Constr.Line.TwoPoints", 40)
-        Act("Horisontaalne abijoon", "", AuxIconHorizontal, Sub() StartAuxAxis(True), iconOnly:=True)
-        Act("Vertikaalne abijoon", "", AuxIconVertical, Sub() StartAuxAxis(False), iconOnly:=True)
-        AuxCmd("Paralleelne abijoon kindlal kaugusel", "Constr.Line.ParallelDist", 47)
-        AuxCmd("Paralleelne abijoon läbi punkti", "Constr.Line.ParallelPoint", 48)
-        AuxCmd("Ristuv abijoon punktist joonele", "Constr.Line.PointPerp", 45)
-        AuxCmd("Abijoon puutujana punktist ringile", "Constr.Line.PointTangent", 42)
-        AuxCmd("Abijoon puutujana kahele ringile", "Constr.Line.TwoTangents", 43)
-        AuxCmd("Abijoon nurga all: punkt ja nurk", "Constr.Line.PointLengthAngle", 41)
-        AuxCmd("Nurgapoolitaja abijoonena", "Constr.Line.BisectAngle", 46)
-        AuxCmd("Keskristsirge abijoonena", "Constr.Line.MiddlePerp", 49)
+        AuxCmd("Läbi kahe punkti", "Lõpmatu abijoon läbi kahe punkti.", "Constr.Line.TwoPoints", "line", True)
+        Act("Horisontaalne", "Horisontaalne abijoon läbi punkti.", "aux:hline", Sub() StartAuxAxis(True), True, sticky:=True)
+        Act("Vertikaalne", "Vertikaalne abijoon läbi punkti.", "aux:vline", Sub() StartAuxAxis(False), True, sticky:=True)
+        AuxCmd("Paralleelne kaugusel", "Paralleelne abijoon kindlal kaugusel.", "Constr.Line.ParallelDist", "parallel")
+        AuxCmd("Paralleelne läbi punkti", "Paralleelne abijoon läbi punkti.", "Constr.Line.ParallelPoint", "parallelpt")
+        AuxCmd("Ristuv joonele", "Ristuv abijoon punktist joonele.", "Constr.Line.PointPerp", "perp")
+        AuxCmd("Puutuja ringile", "Abijoon puutujana punktist ringile.", "Constr.Line.PointTangent", "tangent")
+        AuxCmd("Puutuja kahele ringile", "Abijoon puutujana kahele ringile.", "Constr.Line.TwoTangents", "tangent2")
+        AuxCmd("Nurga all", "Abijoon nurga all: punkt ja nurk.", "Constr.Line.PointLengthAngle", "lineangle")
+        AuxCmd("Nurgapoolitaja", "Nurgapoolitaja abijoonena.", "Constr.Line.BisectAngle", "bisect")
+        AuxCmd("Keskristsirge", "Keskristsirge abijoonena.", "Constr.Line.MiddlePerp", "midperp")
         ribbon.AddGroup("Abiringid")
-        AuxCmd("Abiring: keskpunkt ja raadius", "Constr.Circle.CenterRadius", 53)
-        AuxCmd("Abiring kahe punkti järgi", "Constr.Circle.2Points", 55)
-        AuxCmd("Abiring kolme punkti järgi", "Constr.Circle.3Points", 56)
-        AuxCmd("Abiring: puutuja, punkt ja raadius", "Constr.Circle.TangentPointRadius", 57)
-        AuxCmd("Abiring: kaks puutujat ja raadius", "Constr.Circle.TwoTangentsRadius", 58)
-        AuxCmd("Abiring kolme puutujaga", "Constr.Circle.ThreeTangents", 59)
+        AuxCmd("Abiring", "Abiring: keskpunkt ja raadius.", "Constr.Circle.CenterRadius", "circle", True)
+        AuxCmd("Kaks punkti", "Abiring kahe punkti järgi.", "Constr.Circle.2Points", "circle2p")
+        AuxCmd("Kolm punkti", "Abiring kolme punkti järgi.", "Constr.Circle.3Points", "circle3p")
+        AuxCmd("Puutuja, punkt, raadius", "Abiring: puutuja, punkt ja raadius.", "Constr.Circle.TangentPointRadius", "circletpr")
+        AuxCmd("Kaks puutujat, raadius", "Abiring: kaks puutujat ja raadius.", "Constr.Circle.TwoTangentsRadius", "circlettr")
+        AuxCmd("Kolm puutujat", "Abiring kolme puutujaga.", "Constr.Circle.ThreeTangents", "circlettt")
         ribbon.AddGroup("Näita ja kustuta")
-        Act("Näita abijooni", "Peida abijooned ajutiselt või too need tagasi.", AuxIconShow, Sub() ShowAuxLines(Not auxShown), True, isChecked:=Function() auxShown)
-        Act("Kustuta kõik abijooned", "Kustuta joonise kõik abijooned ja abiringid.", AuxIconDelete, Sub() DeleteAuxLines(), True)
+        Act("Näita abijooni", "Peida abijooned ajutiselt või too need tagasi.", "auxshow", Sub() ShowAuxLines(Not auxShown), True, isChecked:=Function() auxShown)
+        Act("Kustuta abijooned", "Kustuta joonise kõik abijooned ja abiringid.", "auxdelete", Sub() DeleteAuxLines(), True)
 
         ribbon.AddTab("Mõõdud")
         ribbon.AddGroup("Mõõda (joonisele ei lisata)")
-        Act("Mõõda kaugust", "Mõõda kaugust kahe punkti vahel: kaugus, ΔX, ΔY ja nurk. Tulemus on all olekuribal.", MeasureIconDistance, Sub() StartMeasure(), True)
-        Act("Mõõda valitud objekte", "Valitud objektide pikkus, raadius, läbimõõt ja nurk. Tulemus on all olekuribal.", MeasureIconObject, Sub() MeasureSelection(), True)
+        Act("Mõõda kaugust", "Mõõda kaugust kahe punkti vahel: kaugus, ΔX, ΔY ja nurk. Tulemus on all olekuribal.", "measure", Sub() StartMeasure(), True, sticky:=True)
+        Act("Mõõda valitut", "Valitud objektide pikkus, raadius, läbimõõt ja nurk. Tulemus on all olekuribal.", "measureobj", Sub() MeasureSelection(), True)
         ribbon.AddGroup("Lisa mõõt joonisele")
-        Cmd("Horisontaalmõõt", "Horisontaalmõõt.", "Constr.Horizontal.Dimension", 66)
-        Cmd("Vertikaalmõõt", "Vertikaalmõõt.", "Constr.Vertical.Dimension", 67)
-        Cmd("Kaldmõõt (piki joont)", "Kaldmõõt piki joont.", "Constr.Sloping.Dimension", 68)
-        Cmd("Kaugus kahe objekti vahel", "Kaugus kahe objekti vahel.", "Constr.Distance.Dimension", 143)
-        Cmd("Raadiuse mõõt", "Raadiuse mõõt.", "Constr.Radius.Dimension", 69)
-        Cmd("Läbimõõdu mõõt", "Läbimõõdu mõõt.", "Constr.Diameter.Dimension", 70)
-        Cmd("Nurga mõõt", "Nurga mõõt.", "Constr.Angle.Dimension.Objects", 71)
-        Cmd("Punkti koordinaadid", "Punkti koordinaadid.", "Constr.Point.Dimension", 114)
-        Cmd("Viide tekstiga", "Viide tekstiga.", "Constr.Labeling.Dimension", 115)
-
-        ribbon.AddTab("3D", "3d")
-        StepGroup()
-        ribbon.AddGroup("Eskiisist kehaks")
-        Cmd("Pressi välja", "Tee kinnisest kontuurist või pinnast keha (extrude).", "Constr.Solid.FaceExtrude", -1, True)
-        Cmd("Pöördkeha", "Pööra kontuur ümber telje kehaks.", "Constr.Solid.FaceRotate", -1, True)
-        Cmd("Tõmba pinda", "Lükka või tõmba keha pinda (push/pull).", "PushPull", -1, True)
-        ribbon.AddGroup("Kehad")
-        Cmd("Kast", "Risttahukas.", "Constr.Box", -1, True)
-        Cmd("Silinder", "Silinder.", "Constr.Cylinder", -1, True)
-        Cmd("Koonus", "Koonus.", "Constr.Cone", -1, True)
-        Cmd("Kera", "Kera.", "Constr.Sphere", -1, True)
-        ribbon.AddGroup("Liida ja lõika")
-        Cmd("Liida", "Liida kaks keha üheks.", "Constr.Solid.Fuse", -1, True)
-        Cmd("Lahuta", "Lõika üks keha teisest välja.", "Constr.Solid.Difference", -1, True)
-        Cmd("Ühisosa", "Jäta alles kahe keha ühisosa.", "Constr.Solid.Intersect", -1, True)
-        ribbon.AddGroup("Servad")
-        Cmd("Ümarda servad", "Ümarda keha servad.", "Fillet", -1, True)
-        Cmd("Faasi servad", "Faasi keha servad.", "Chamfer", -1, True)
-        Cmd("Õõnesta", "Tee kehast kindla seinapaksusega kest.", "MakeHollow", -1, True)
+        Cmd("Horisontaalmõõt", "Horisontaalmõõt.", "Constr.Horizontal.Dimension", "dimh")
+        Cmd("Vertikaalmõõt", "Vertikaalmõõt.", "Constr.Vertical.Dimension", "dimv")
+        Cmd("Kaldmõõt", "Kaldmõõt piki joont.", "Constr.Sloping.Dimension", "dimslope")
+        Cmd("Kaugus objektide vahel", "Kaugus kahe objekti vahel.", "Constr.Distance.Dimension", "dimdist")
+        Cmd("Raadiuse mõõt", "Raadiuse mõõt.", "Constr.Radius.Dimension", "radius")
+        Cmd("Läbimõõdu mõõt", "Läbimõõdu mõõt.", "Constr.Diameter.Dimension", "diameter")
+        Cmd("Nurga mõõt", "Nurga mõõt.", "Constr.Angle.Dimension.Objects", "dimangle")
+        Cmd("Punkti koordinaadid", "Punkti koordinaadid.", "Constr.Point.Dimension", "dimpoint")
+        Cmd("Viide tekstiga", "Viide tekstiga.", "Constr.Labeling.Dimension", "label")
 
         ribbon.AddTab("Vaade")
         ribbon.AddGroup("Suum")
-        Cmd("Kõik nähtavale", "Mahuta kogu joonis vaatesse.", "Zoom.Total", 31, True)
-        Cmd("Suumi aknaga", "Tõmba raam ümber ala, mida suurendada.", "Zoom.Detail", 30, True)
-        Cmd("Suurenda", "Suurenda.", "Zoom.DetailPlus", 151)
-        Cmd("Vähenda", "Vähenda.", "Zoom.DetailMinus", 152)
-        Cmd("Värskenda pilti", "Joonista pilt uuesti.", "Repaint", 174)
+        Once("Kõik nähtavale", "Mahuta kogu joonis vaatesse.", "Zoom.Total", "zoomfit", True)
+        Cmd("Suumi aknaga", "Tõmba raam ümber ala, mida suurendada.", "Zoom.Detail", "zoomwindow", True)
+        Once("Suurenda", "Suurenda.", "Zoom.DetailPlus", "zoomin")
+        Once("Vähenda", "Vähenda.", "Zoom.DetailMinus", "zoomout")
+        Once("Värskenda pilti", "Joonista pilt uuesti.", "Repaint", "refresh")
         ribbon.AddGroup("Vaate suund")
-        Cmd("Pealt", "Vaade pealt.", "Projection.Direction.FromTop", -1, True)
-        Cmd("Eest", "Vaade eest.", "Projection.Direction.FromFront", -1, True)
-        Cmd("Paremalt", "Vaade paremalt.", "Projection.Direction.FromRight", -1, True)
-        Cmd("Isomeetria", "Ruumiline vaade.", "Projection.Direction.Isometric", -1, True)
+        Once("Pealt", "Vaade pealt.", "Projection.Direction.FromTop", "viewtop", True)
+        Once("Eest", "Vaade eest.", "Projection.Direction.FromFront", "viewfront", True)
+        Once("Paremalt", "Vaade paremalt.", "Projection.Direction.FromRight", "viewright", True)
+        Once("Isomeetria", "Ruumiline vaade.", "Projection.Direction.Isometric", "viewiso", True)
     End Sub
 
     ' Lõpetab käimasoleva käsu ja läheb tagasi valimisse (sama mis Esc).
@@ -216,6 +300,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Try
             auxMode = False
             runningStatus = Nothing
+            chainEnd = Nothing
             If Not TypeOf cad.CadFrame.ActiveAction Is CADability.Actions.SelectObjectsAction Then cad.CadFrame.RemoveActiveAction()
             statusLabel.Text = DxfSorter.UiText.Translate(FlatPrompt)
             cad.CadCanvas.Focus()
@@ -244,6 +329,7 @@ Partial Friend NotInheritable Class CadWorkspace
         AddHandler box.Click, Sub()
                                   RunCommand(menuId)
                                   lastStateCheck = Date.MinValue
+                                  SaveOptions()
                               End Sub
         stateChecks.Add((box, menuId))
     End Sub
@@ -263,7 +349,16 @@ Partial Friend NotInheritable Class CadWorkspace
         AddHandler repeatCheck.Click, Sub()
                                           ToggleRepeat()
                                           lastStateCheck = Date.MinValue
+                                          SaveOptions()
                                       End Sub
+        continueCheck = OptionCheck("Jätka joont eelmise otsast", "Käsk Joon: järgmine joon algab eelmise joone lõpp-punktist, kuni vajutad Esc.")
+        continueCheck.Checked = continueLines
+        AddHandler continueCheck.Click, Sub()
+                                            continueLines = Not continueLines
+                                            continueCheck.Checked = continueLines
+                                            If Not continueLines Then chainEnd = Nothing
+                                            SaveOptions()
+                                        End Sub
         auxCheck = OptionCheck("Näita abijooni", "Peida abijooned ajutiselt või too need tagasi.")
         AddHandler auxCheck.Click, Sub()
                                        ShowAuxLines(Not auxShown)
@@ -284,6 +379,10 @@ Partial Friend NotInheritable Class CadWorkspace
         ' Dokkimine: viimasena lisatu on kõige üleval.
         leftPanel.Controls.Add(commandHost)
         leftPanel.Controls.Add(SideTitle("Käsk: mõõdud ja valikud"))
+        BuildExactInput()
+        leftPanel.Controls.Add(exactPanel)
+        exactTitle = SideTitle("Täpne sisestus")
+        leftPanel.Controls.Add(exactTitle)
         leftPanel.Controls.Add(optionsPanel)
         leftPanel.Controls.Add(SideTitle("Valikud"))
         leftPanel.Controls.Add(structureTree)
@@ -314,12 +413,100 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim swatch = CInt(22 * ratio)
         If colourSwatch.Height <> swatch Then colourSwatch.Size = New Size(CInt(28 * ratio), swatch)
         Dim paper = If(AppTheme.Dark, Color.FromArgb(36, 46, 58), Color.White)
+        Dim exactHeight = CInt(84 * ratio)
+        If exactPanel.Height <> exactHeight Then exactPanel.Height = exactHeight
+        exactPanel.BackColor = paper
+        exactHint.BackColor = paper
+        exactHint.ForeColor = If(AppTheme.Dark, Color.FromArgb(160, 172, 188), Color.FromArgb(104, 114, 128))
         leftPanel.BackColor = paper
         optionsPanel.BackColor = paper
         structureTree.BackColor = paper
         structureTree.ForeColor = If(AppTheme.Dark, Color.Gainsboro, Color.FromArgb(30, 30, 30))
-        statusLabel.BackColor = If(AppTheme.Dark, Color.FromArgb(24, 32, 42), Color.FromArgb(63, 78, 95))
-        statusLabel.ForeColor = Color.White
+        For Each child As Control In optionsPanel.Controls
+            child.BackColor = paper
+            child.ForeColor = structureTree.ForeColor
+            For Each inner As Control In child.Controls
+                If TypeOf inner Is CheckBox OrElse TypeOf inner Is Label Then inner.BackColor = paper
+            Next
+        Next
+        ShowStatusColours()
+    End Sub
+
+    ' Olekuriba: hele nagu lint; kui käsk käib, on riba sinine, et käsu juhis jääks silma.
+    Private Sub ShowStatusColours()
+        If selecting Then
+            statusLabel.BackColor = If(AppTheme.Dark, Color.FromArgb(30, 38, 48), Color.FromArgb(228, 232, 238))
+            statusLabel.ForeColor = If(AppTheme.Dark, Color.Gainsboro, Color.FromArgb(34, 42, 54))
+        Else
+            statusLabel.BackColor = If(AppTheme.Dark, Color.FromArgb(40, 84, 150), Color.FromArgb(22, 108, 214))
+            statusLabel.ForeColor = Color.White
+        End If
+    End Sub
+
+    ' ---------- valikute vaikeseaded ja meelespidamine ----------
+
+    ' 1.27.3: haaramise valikud ja käsu kordamine jäävad meelde. Enne olid need pärast iga käivitamist välja lülitatud ja uut joont ei
+    ' saanud eelmise joone otsa külge – kinnist kontuuri ei olnud võimalik joonistada. Esimesel korral on sees lõpp- ja keskpunktide,
+    ' ringi keskpunkti ja lõikepunktide haaramine ning käsu kordamine.
+    Private Shared ReadOnly OptionDefaults As New Dictionary(Of String, Boolean) From {
+        {"Activate.Grid", False}, {"Activate.Ortho", False}, {"Snap.ObjectSnapPoint", True}, {"Snap.ObjectPoint", False}, {"Snap.DropPoint", False},
+        {"Snap.ObjectCenter", True}, {"Snap.TangentPoint", False}, {"Snap.Intersections", True}, {"Kordus", True}, {"Jatka", True}}
+
+    Private Shared Function OptionsFile() As String
+        Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "joonestus-valikud.txt")
+    End Function
+
+    Private Function CommandChecked(menuId As String) As Boolean?
+        Dim state As New CADability.UserInterface.CommandState()
+        If cad.CadFrame.OnUpdateCommand("MenuId." & menuId, state) Then Return state.Checked
+        Return Nothing
+    End Function
+
+    Private Sub ApplySavedOptions()
+        If optionsApplied OrElse cad Is Nothing Then Return
+        optionsApplied = True
+        Try
+            ' Haaramise ja valimise ulatus pikslites ekraani eralduse järgi: CADability vaikimisi 5 pikslit on 4K-ekraanil 150 % suurenduse
+            ' juures nii väike, et joone otsa ei saanud pihta (proovitud: 8 piksli kauguselt ei haaranud, 3 piksli kauguselt haaras).
+            Dim ratio = Math.Max(1.0, DeviceDpi / 96.0)
+            CADability.Settings.GlobalSettings.SetValue("Select.PickRadius", CInt(Math.Round(7 * ratio)))
+            CADability.Settings.GlobalSettings.SetValue("Select.HandleSize", CInt(Math.Round(3 * ratio)))
+            CADability.Settings.GlobalSettings.SetValue("Select.DragWidth", CInt(Math.Round(5 * ratio)))
+            Dim wanted As New Dictionary(Of String, Boolean)(OptionDefaults)
+            If File.Exists(OptionsFile()) Then
+                For Each row In File.ReadAllLines(OptionsFile())
+                    Dim parts = row.Split("="c)
+                    If parts.Length = 2 AndAlso wanted.ContainsKey(parts(0).Trim()) Then wanted(parts(0).Trim()) = parts(1).Trim() = "1"
+                Next
+            End If
+            For Each entry In stateChecks
+                Dim current = CommandChecked(entry.MenuId)
+                If current.HasValue AndAlso wanted.ContainsKey(entry.MenuId) AndAlso current.Value <> wanted(entry.MenuId) Then SendCommand("MenuId." & entry.MenuId)
+            Next
+            CADability.Settings.GlobalSettings.SetValue("Action.RepeatConstruct", wanted("Kordus"))
+            continueLines = wanted("Jatka")
+            If continueCheck IsNot Nothing Then continueCheck.Checked = continueLines
+            lastStateCheck = Date.MinValue
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Joonestus: valikute taastamine", ex.Message)
+        End Try
+    End Sub
+
+    Private Sub SaveOptions()
+        If cad Is Nothing Then Return
+        Try
+            Dim rows As New List(Of String)
+            For Each entry In stateChecks
+                Dim current = CommandChecked(entry.MenuId)
+                If current.HasValue Then rows.Add(entry.MenuId & "=" & If(current.Value, "1", "0"))
+            Next
+            rows.Add("Kordus=" & If(RepeatSetting(), "1", "0"))
+            rows.Add("Jatka=" & If(continueLines, "1", "0"))
+            Directory.CreateDirectory(Path.GetDirectoryName(OptionsFile()))
+            File.WriteAllLines(OptionsFile(), rows)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Joonestus: valikute salvestamine", ex.Message)
+        End Try
     End Sub
 
     ' CADability käsu sisestusväljad (algus- ja lõpp-punkt, pikkus, nurk …) tuuakse paremalt vasakule paneelile, et lõuend saaks kogu
@@ -412,6 +599,9 @@ Partial Friend NotInheritable Class CadWorkspace
         draftStyle = flat
         runningStatus = Nothing
         ribbon.ShowMode(If(flat, "2d", "3d"))
+        ' Täpne sisestus (kaugus ja nurk XY-tasandil) on 2D joonise jaoks; 3D käsud küsivad oma väärtused käsu väljadel.
+        exactPanel.Visible = flat
+        If exactTitle IsNot Nothing Then exactTitle.Visible = flat
         ApplySizes()
         statusLabel.Text = DxfSorter.UiText.Translate(If(flat, FlatPrompt, "Vali käsk ülevalt; mõõdud ja valikud küsib käsk vasakul paneelil. Hiire rullik suumib, keskmine nupp nihutab."))
         If cad Is Nothing Then Return
@@ -419,6 +609,7 @@ Partial Friend NotInheritable Class CadWorkspace
             AssignIcons()
             cad.ToolbarsVisible = False
             MoveExplorer()
+            ApplySavedOptions()
             StyleActiveView()
             HookModel()
             ApplyAuxVisibility()
@@ -460,6 +651,8 @@ Partial Friend NotInheritable Class CadWorkspace
             AddHandler view.PrePaintBackground, AddressOf PaintFlatBackground
         End If
         view.BackgroundColor = Color.White
+        view.LineWidthMode = True
+        view.Projection.UseLineWidth = True
         view.Invalidate()
     End Sub
 
@@ -468,6 +661,8 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Sub PaintFlatBackground(paint As CADability.IPaintTo3D, view As CADability.ModelView, ByRef handled As CADability.ModelView.BackgroundTaskHandled)
         handled = CADability.ModelView.BackgroundTaskHandled.Nothing
         Try
+            ' Vaate suuna vahetus teeb uue projektsiooni, kus joone laiust ei kasutata – jooned jäid ühe piksli laiuseks.
+            If Not view.Projection.UseLineWidth Then view.Projection.UseLineWidth = True
             paint.UseZBuffer(False)
             paint.SetLineWidth(Nothing)
             paint.SetLinePattern(Nothing)
@@ -517,7 +712,9 @@ Partial Friend NotInheritable Class CadWorkspace
             End If
             Dim widths = cad.CadFrame.Project.LineWidthList
             If widths IsNot Nothing Then
-                drawingPen = widths.CreateOrFind("Joon 0,35", 0.35)
+                ' Ekraanil umbes kahe piksli laiune joon 150 % suurendusega ekraanil (1.27.2-s oli see üks piksel ja heledal taustal vaevu näha).
+                ' Ekraani ühikutes laius korrutatakse CADability-s kümnega (Projection.LineWidthFactor): 0,21 → 2 pikslit.
+                drawingPen = widths.CreateOrFind("Joon", Math.Round(0.14 * Math.Max(1.0, DeviceDpi / 96.0), 2))
                 drawingPen.Scale = CADability.Attribute.LineWidth.Scaling.Device
                 widths.Current = drawingPen
             End If
@@ -536,7 +733,7 @@ Partial Friend NotInheritable Class CadWorkspace
         iconsAssigned = True
         For Each item In ribbon.AllItems
             Try
-                item.Icon = PickIcon(item.MenuId, item.Spare, item.Aux)
+                If Not CadIcons.Has(item.IconKey) AndAlso item.MenuId IsNot Nothing Then item.Icon = PickIcon(item.MenuId, item.Spare, item.Aux)
             Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             End Try
         Next
@@ -551,9 +748,16 @@ Partial Friend NotInheritable Class CadWorkspace
             ' 1.27.1: abijoone režiim lõpeb alles siis, kui käsk on päriselt läbi (tagasi valimises). Enne lõppes see ka siis, kui käsu
             ' ajal oli korraks peal mõni teine tegevus (keskmise nupuga nihutamine, suum) – ja joon tuli tavaline, mitte abijoon.
             Dim current = cad.CadFrame.ActiveAction
-            If current Is Nothing OrElse TypeOf current Is CADability.Actions.SelectObjectsAction Then
+            Dim idle = current Is Nothing OrElse TypeOf current Is CADability.Actions.SelectObjectsAction
+            If idle Then
                 auxMode = False
                 runningStatus = Nothing
+                ribbon.ClearRunning()
+            End If
+            If idle <> selecting Then
+                selecting = idle
+                ribbon.Invalidate()
+                ShowStatusColours()
             End If
             If repeatCheck IsNot Nothing Then
                 Dim repeats = RepeatSetting()

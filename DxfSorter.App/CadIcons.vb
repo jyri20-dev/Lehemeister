@@ -1,0 +1,264 @@
+Imports System.Collections.Generic
+Imports System.Drawing
+Imports System.Drawing.Drawing2D
+Imports System.Globalization
+
+' 1.27.3: Joonestuse lindi oma nupupildid. Pildid joonistatakse koodis (jooned, kaared, sõlmed) 24 × 24 ühiku ruudustikule ja
+' venitatakse nupu suuruseks – nii on need terava servaga igal ekraani eraldusel (enne suurendati CADability 16 × 15 piksli pilte).
+' Iga pilt on lühike käsurida: käsud eraldab semikoolon, arvud tühik. Väiketähed käsu ees: a = rõhuvärv, r = punane, g = roheline,
+' o = abijoone oranž, s = hele täide, w = valge, d = kriipsjoon, h = peen joon. Käsud: L murdjoon, P kinnine kontuur, F täidetud
+' hulknurk, C ring, K täidetud ring, E ellips, U ellipsi kaar, A kaar (keskpunkt, raadius, algusnurk, ulatus kraadides päripäeva),
+' N sõlm, V nool, W kahe otsaga nool, R ristkülik, B täidetud ristkülik, T tekst (x, y, suurus, tekst), X rist.
+Friend NotInheritable Class CadIcons
+
+    Private Sub New()
+    End Sub
+
+    Private Shared ReadOnly Scripts As New Dictionary(Of String, String)(StringComparer.Ordinal) From {
+        {"new", "wF 6 3 15 3 19 7 19 21 6 21; P 6 3 15 3 19 7 19 21 6 21; L 15 3 15 7 19 7"},
+        {"open", "L 3 20 3 5 9 5 11 8 19 8 19 11; sF 3 20 6 11 22 11 19 20; P 3 20 6 11 22 11 19 20"},
+        {"savedxf", "wF 4 4 17 4 20 7 20 20 4 20; P 4 4 17 4 20 7 20 20 4 20; R 8 4 7 4; aT 12 15 8 2D"},
+        {"savestep", "wF 4 4 17 4 20 7 20 20 4 20; P 4 4 17 4 20 7 20 20 4 20; R 8 4 7 4; aT 12 15 8 3D"},
+        {"undo", "L 19 19 19 12 15 8 8 8; aF 9 3.5 9 12.5 3 8"},
+        {"redo", "L 5 19 5 12 9 8 16 8; aF 15 3.5 15 12.5 21 8"},
+        {"delete", "rX 12 12 6"},
+        {"select", "wF 6 3 6 19 10 15.5 13 21 15.5 20 12.5 14.5 18 14.5; P 6 3 6 19 10 15.5 13 21 15.5 20 12.5 14.5 18 14.5"},
+        {"line", "L 5 19 19 5; N 5 19; N 19 5"},
+        {"hline", "L 4 12 20 12; N 4 12; N 20 12"},
+        {"vline", "L 12 4 12 20; N 12 4; N 12 20"},
+        {"polyline", "L 3 19 8 7 14 16 21 5; N 3 19; N 8 7; N 14 16; N 21 5"},
+        {"rect", "R 4 6 16 12; N 4 18; N 20 6"},
+        {"rectwh", "P 4 14 15 7 20 14 9 21; N 4 14"},
+        {"polygon", "P 12 3 20 7.5 20 16.5 12 21 4 16.5 4 7.5; aK 12 12 1.6"},
+        {"circle", "C 12 12 8; hL 12 12 17.7 6.3; N 12 12"},
+        {"circle2p", "C 12 12 8; N 4 12; N 20 12"},
+        {"circle3p", "C 12 12 8; N 12 4; N 5.1 16; N 18.9 16"},
+        {"circletpr", "C 12 12 7; aL 3 19 21 19; N 12 5"},
+        {"circlettr", "C 12 11 6; aL 3 17 21 17; aL 6 2 6 21"},
+        {"circlettt", "aP 12 2 22 20 2 20; C 12 14.2 5.6"},
+        {"arc", "A 12 14 9 200 140; N 3.5 11; N 12 5; N 20.5 11"},
+        {"arccse", "hL 9 6 9 17 20 17; A 9 17 11 270 90; N 9 17; N 9 6; N 20 17"},
+        {"arc2pr", "A 12 14 9 200 140; N 3.5 11; N 20.5 11; aT 12 17 8 R"},
+        {"arcttr", "L 4 3 4 12; L 12 20 21 20; aA 12 12 8 90 90"},
+        {"ellipse", "E 12 12 9 5.5; N 12 12"},
+        {"point", "aL 12 5 12 19; aL 5 12 19 12; K 12 12 2.2"},
+        {"text", "T 12 12 19 A"},
+        {"hatch", "R 4 5 16 14; hL 4 11 10 5; hL 4 17 16 5; hL 8 19 20 7; hL 14 19 20 13"},
+        {"chamfer", "hdL 5 11 5 5 13 5; L 5 20 5 11; L 13 5 20 5; aL 5 11 13 5"},
+        {"fillet", "hdL 5 13 5 5 13 5; L 5 20 5 13; L 13 5 20 5; aA 13 13 8 180 90"},
+        {"filletin", "L 5 20 5 13; L 13 5 20 5; aA 5 5 8 0 90"},
+        {"filletmulti", "L 4 20 4 10; aA 9 10 5 180 90; L 9 5 15 5; aA 15 10 5 270 90; L 20 10 20 20"},
+        {"trim", "L 8 3 8 21; L 3 12 8 12; rdL 8 12 21 12; aK 8 12 2"},
+        {"extend", "L 19 3 19 21; L 3 12 10 12; aV 10 12 18.5 12"},
+        {"split", "L 3 16 10 13; L 14 11 21 8; rX 12 12 2.6"},
+        {"connect", "hdL 4 9 4 4 9 4; L 4 20 4 9; L 9 4 20 4; aK 4 4 2.2"},
+        {"offset", "L 3 20 3 9 9 3 21 3; aL 8 21 8 11 11 8 21 8"},
+        {"move", "aV 12 12 12 2.5; aV 12 12 12 21.5; aV 12 12 2.5 12; aV 12 12 21.5 12"},
+        {"rotate", "A 12 12 8 60 250; aF 15 1.5 21.5 5.5 14.5 9.5; K 12 12 1.8"},
+        {"mirror", "P 3 18 9 18 9 7; hdL 12 2 12 22; aP 21 18 15 18 15 7"},
+        {"scale", "hdR 3 3 18 18; sB 3 12 9 9; R 3 12 9 9; aV 11 13 20 4"},
+        {"copygrid", "R 3 4 7 6; R 14 4 7 6; R 3 14 7 6; aR 14 14 7 6"},
+        {"copyring", "hdC 12 12 8; K 12 4 2.3; K 18.9 16 2.3; K 5.1 16 2.3; aK 12 12 1.6"},
+        {"colour", "rK 8 9 4.2; gK 16 9 4.2; aK 12 16 4.2"},
+        {"coloursel", "hdR 2 2 20 20; rK 8 9 3.6; gK 16 9 3.6; aK 12 16 3.6"},
+        {"linetype", "L 3 6 21 6; dL 3 12 21 12; hL 3 18 6 18; hL 9 18 12 18; hL 15 18 18 18"},
+        {"radius", "A 6 18 13 270 90; aV 6 18 15.2 8.8; K 6 18 1.6"},
+        {"diameter", "C 12 12 8; aW 6.3 17.7 17.7 6.3"},
+        {"parallel", "L 3 15 15 3; aL 9 21 21 9; hW 9.5 9.5 14.5 14.5"},
+        {"parallelpt", "L 3 15 15 3; aL 9 21 21 9; N 15 15"},
+        {"perp", "L 3 19 21 19; aL 12 19 12 5; N 12 5; hL 12 16 15 16 15 19"},
+        {"tangent", "C 9 14 6; aL 21 5 4 9.1; N 21 5"},
+        {"tangent2", "C 7 15 4.5; C 17 11 4.5; aL 2.5 11.9 18.1 5.7"},
+        {"lineangle", "L 4 19 20 19; aL 4 19 17 6; hA 4 19 9 315 45"},
+        {"bisect", "L 4 20 21 20; L 4 20 14 4; aL 4 20 20 10"},
+        {"midperp", "L 4 13 20 13; N 4 13; N 20 13; aL 12 4 12 22"},
+        {"auxshow", "A 12 19 11 222 96; A 12 5 11 42 96; aK 12 12 3"},
+        {"auxdelete", "odL 3 17 21 7; rX 15 16 4"},
+        {"measure", "wF 2 14 16 3 21 9 7 20; P 2 14 16 3 21 9 7 20; hL 5.6 14.6 7.6 17.1; hL 8.4 12.4 10.4 14.9; hL 11.2 10.2 13.2 12.7; hL 14 8 16 10.5"},
+        {"measureobj", "L 4 18 20 18; hL 4 15 4 6; hL 20 15 20 6; aW 5 9 19 9"},
+        {"dimh", "L 4 19 20 13; hL 4 16 4 4; hL 20 10 20 4; aW 5 7 19 7"},
+        {"dimv", "L 19 4 13 20; hL 16 4 4 4; hL 10 20 4 20; aW 7 5 7 19"},
+        {"dimslope", "L 7 21 21 10; hL 7 21 3.5 16; hL 21 10 17.5 5; aW 4.5 15.3 16.7 5.7"},
+        {"dimdist", "L 4 4 4 20; L 20 4 20 20; aW 5 12 19 12"},
+        {"dimangle", "L 4 20 21 20; L 4 20 16 5; aA 4 20 11 309 51"},
+        {"dimpoint", "aX 8 16 3; hL 8 16 13 8 21 8"},
+        {"label", "aV 13 9 5 19; L 13 9 21 9"},
+        {"extrude", "sF 4 17 12 13 20 17 12 21; P 4 17 12 13 20 17 12 21; aV 12 17 12 3"},
+        {"revolve", "hdL 6 2 6 22; sF 9 7 14 7 14 17 9 17; P 9 7 14 7 14 17 9 17; aA 6 12 14 325 70; aF 21 16 15 16.5 19 20.5"},
+        {"pushpull", "sF 3 12 10 8 17 12 10 16; P 3 12 10 8 17 12 10 16; L 3 12 3 18 10 22 17 18 17 12; L 10 16 10 22; aV 10 12 10 2"},
+        {"box", "sF 4 8 12 4 20 8 12 12; P 4 8 12 4 20 8 12 12; L 4 8 4 16 12 20 20 16 20 8; L 12 12 12 20"},
+        {"cylinder", "sF 5 6 19 6 19 18 5 18; E 12 6 7 3; L 5 6 5 18; L 19 6 19 18; U 12 18 7 3 0 180"},
+        {"cone", "E 12 18 7 3; L 5 18 12 3 19 18"},
+        {"sphere", "C 12 12 8; hU 12 12 8 3 0 180"},
+        {"torus", "E 12 12 9 6; E 12 11 3.6 1.9"},
+        {"union", "sF 3 3 14 3 14 10 21 10 21 21 10 21 10 14 3 14; P 3 3 14 3 14 10 21 10 21 21 10 21 10 14 3 14"},
+        {"subtract", "sF 3 3 14 3 14 10 10 10 10 14 3 14; P 3 3 14 3 14 10 10 10 10 14 3 14; hdL 14 10 21 10 21 21 10 21 10 14"},
+        {"intersect", "hdP 3 3 14 3 14 14 3 14; hdP 10 10 21 10 21 21 10 21; aF 10 10 14 10 14 14 10 14"},
+        {"fillet3d", "sF 4 20 4 12 6 7 12 4 20 4 20 20; L 4 12 4 20 20 20 20 4 12 4; aA 12 12 8 180 90"},
+        {"chamfer3d", "sF 4 20 4 12 12 4 20 4 20 20; L 4 12 4 20 20 20 20 4 12 4; aL 4 12 12 4"},
+        {"shell", "sF 3 4 7 4 7 16 17 16 17 4 21 4 21 20 3 20; P 3 4 7 4 7 16 17 16 17 4 21 4 21 20 3 20"},
+        {"zoomfit", "L 3 8 3 3 8 3; L 16 3 21 3 21 8; L 21 16 21 21 16 21; L 8 21 3 21 3 16; aR 8 9 8 6"},
+        {"zoomwindow", "C 10 10 6.5; L 14.8 14.8 21 21; ahR 7 8 6 4"},
+        {"zoomin", "C 10 10 6.5; L 14.8 14.8 21 21; aL 7 10 13 10; aL 10 7 10 13"},
+        {"zoomout", "C 10 10 6.5; L 14.8 14.8 21 21; aL 7 10 13 10"},
+        {"refresh", "A 12 12 8 30 285; aF 21.5 4 21.5 12 14 9.5"},
+        {"viewtop", "aF 12 3 20 7 12 11 4 7; P 12 3 20 7 20 16 12 20 4 16 4 7; L 4 7 12 11 20 7; L 12 11 12 20"},
+        {"viewfront", "aF 4 7 12 11 12 20 4 16; P 12 3 20 7 20 16 12 20 4 16 4 7; L 4 7 12 11 20 7; L 12 11 12 20"},
+        {"viewright", "aF 12 11 20 7 20 16 12 20; P 12 3 20 7 20 16 12 20 4 16 4 7; L 4 7 12 11 20 7; L 12 11 12 20"},
+        {"viewiso", "sF 12 3 20 7 20 16 12 20 4 16 4 7; P 12 3 20 7 20 16 12 20 4 16 4 7; L 4 7 12 11 20 7; L 12 11 12 20"},
+        {"bringflat", "hdL 4 19 21 19; L 4 19 13 19 19 9; aV 21 17.5 20 11"},
+        {"tobending", "F 8 2 16 2 12 9; sF 3 22 3 15 9 15 12 19.5 15 15 21 15 21 22; P 3 22 3 15 9 15 12 19.5 15 15 21 15 21 22; aL 3 10 12 13.5 21 10"},
+        {"mode2d", "R 4 5 16 14; aL 4 14 12 14 12 5"},
+        {"mode3d", "sF 4 8 12 4 20 8 12 12; P 4 8 12 4 20 8 12 12; L 4 8 4 16 12 20 20 16 20 8; L 12 12 12 20"},
+        {"sheet", "sF 3 14 14 8 21 12 10 18; P 3 14 14 8 21 12 10 18"},
+        {"menu", "L 4 7 20 7; L 4 12 20 12; L 4 17 20 17"}}
+
+    Friend Shared Function Has(key As String) As Boolean
+        If String.IsNullOrEmpty(key) Then Return False
+        Return Scripts.ContainsKey(If(key.StartsWith("aux:", StringComparison.Ordinal), key.Substring(4), key))
+    End Function
+
+    Friend Shared ReadOnly Property AllKeys As IEnumerable(Of String)
+        Get
+            Return Scripts.Keys
+        End Get
+    End Property
+
+    ''' <summary>Joonistab pildi ruutu box. dark = tume teema (heledad jooned), faded = nupp ei ole kasutatav.</summary>
+    Friend Shared Sub Draw(g As Graphics, key As String, box As RectangleF, dark As Boolean, Optional faded As Boolean = False)
+        If String.IsNullOrEmpty(key) Then Return
+        Dim aux = key.StartsWith("aux:", StringComparison.Ordinal)
+        Dim script As String = Nothing
+        If Not Scripts.TryGetValue(If(aux, key.Substring(4), key), script) Then Return
+        Dim ink = If(dark, Color.FromArgb(226, 231, 238), Color.FromArgb(52, 62, 76))
+        Dim accent = If(dark, Color.FromArgb(110, 176, 255), Color.FromArgb(22, 108, 214))
+        Dim red = If(dark, Color.FromArgb(255, 120, 110), Color.FromArgb(208, 52, 52))
+        Dim green = If(dark, Color.FromArgb(110, 214, 140), Color.FromArgb(34, 142, 70))
+        Dim orange = If(dark, Color.FromArgb(255, 184, 92), Color.FromArgb(214, 122, 14))
+        Dim soft = If(dark, Color.FromArgb(62, 92, 132), Color.FromArgb(206, 224, 248))
+        Dim paper = If(dark, Color.FromArgb(48, 58, 72), Color.White)
+        If aux Then ink = orange
+        If faded Then
+            ink = Color.FromArgb(110, ink) : accent = Color.FromArgb(110, accent) : red = Color.FromArgb(110, red)
+            green = Color.FromArgb(110, green) : orange = Color.FromArgb(110, orange) : soft = Color.FromArgb(110, soft)
+        End If
+        Dim unit = Math.Min(box.Width, box.Height) / 24.0F
+        Dim left = box.Left + (box.Width - unit * 24.0F) / 2.0F, top = box.Top + (box.Height - unit * 24.0F) / 2.0F
+        Dim state = g.Save()
+        Try
+            g.SmoothingMode = SmoothingMode.AntiAlias
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality
+            g.TranslateTransform(left, top)
+            g.ScaleTransform(unit, unit)
+            Dim thick = Math.Max(1.55F, 1.25F / unit), thin = Math.Max(0.95F, 1.0F / unit)
+            For Each raw In script.Split(";"c)
+                Dim parts = raw.Trim().Split(New Char() {" "c}, StringSplitOptions.RemoveEmptyEntries)
+                If parts.Length = 0 Then Continue For
+                Dim word = parts(0)
+                Dim op = word(word.Length - 1)
+                Dim tint = ink, dashed = aux, width = thick
+                For index = 0 To word.Length - 2
+                    Select Case word(index)
+                        Case "a"c : tint = accent
+                        Case "r"c : tint = red
+                        Case "g"c : tint = green
+                        Case "o"c : tint = orange
+                        Case "s"c : tint = soft
+                        Case "w"c : tint = paper
+                        Case "d"c : dashed = True
+                        Case "h"c : width = thin
+                    End Select
+                Next
+                If op = "T"c Then
+                    Dim size = Num(parts(3))
+                    Using face As New Font("Segoe UI", size, FontStyle.Bold, GraphicsUnit.Pixel), brush As New SolidBrush(tint),
+                          format As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
+                        g.DrawString(parts(4), face, brush, Num(parts(1)), Num(parts(2)), format)
+                    End Using
+                    Continue For
+                End If
+                Dim n(parts.Length - 2) As Single
+                For index = 1 To parts.Length - 1
+                    n(index - 1) = Num(parts(index))
+                Next
+                Using pen As New Pen(tint, width) With {.LineJoin = LineJoin.Round, .StartCap = LineCap.Round, .EndCap = LineCap.Round}, brush As New SolidBrush(tint)
+                    If dashed AndAlso op <> "N"c AndAlso op <> "K"c AndAlso op <> "F"c AndAlso op <> "B"c Then
+                        pen.DashStyle = DashStyle.Custom
+                        pen.DashPattern = New Single() {2.2F, 1.9F}
+                        pen.StartCap = LineCap.Flat : pen.EndCap = LineCap.Flat
+                    End If
+                    Select Case op
+                        Case "L"c
+                            If n.Length >= 4 Then g.DrawLines(pen, Points(n))
+                        Case "P"c
+                            If n.Length >= 6 Then g.DrawPolygon(pen, Points(n))
+                        Case "F"c
+                            If n.Length >= 6 Then g.FillPolygon(brush, Points(n))
+                        Case "C"c
+                            g.DrawEllipse(pen, n(0) - n(2), n(1) - n(2), n(2) * 2, n(2) * 2)
+                        Case "K"c
+                            g.FillEllipse(brush, n(0) - n(2), n(1) - n(2), n(2) * 2, n(2) * 2)
+                        Case "E"c
+                            g.DrawEllipse(pen, n(0) - n(2), n(1) - n(3), n(2) * 2, n(3) * 2)
+                        Case "U"c
+                            g.DrawArc(pen, n(0) - n(2), n(1) - n(3), n(2) * 2, n(3) * 2, n(4), n(5))
+                        Case "A"c
+                            g.DrawArc(pen, n(0) - n(2), n(1) - n(2), n(2) * 2, n(2) * 2, n(3), n(4))
+                        Case "R"c
+                            g.DrawRectangle(pen, n(0), n(1), n(2), n(3))
+                        Case "B"c
+                            g.FillRectangle(brush, n(0), n(1), n(2), n(3))
+                        Case "N"c
+                            Using fill As New SolidBrush(If(aux, orange, accent))
+                                g.FillRectangle(fill, n(0) - 1.9F, n(1) - 1.9F, 3.8F, 3.8F)
+                            End Using
+                        Case "X"c
+                            Dim reach = n(2)
+                            pen.Width = width * 1.35F
+                            g.DrawLine(pen, n(0) - reach, n(1) - reach, n(0) + reach, n(1) + reach)
+                            g.DrawLine(pen, n(0) - reach, n(1) + reach, n(0) + reach, n(1) - reach)
+                        Case "V"c, "W"c
+                            g.DrawLine(pen, n(0), n(1), n(2), n(3))
+                            ArrowHead(g, brush, n(0), n(1), n(2), n(3))
+                            If op = "W"c Then ArrowHead(g, brush, n(2), n(3), n(0), n(1))
+                    End Select
+                End Using
+            Next
+        Catch ex As Exception When TypeOf ex Is FormatException OrElse TypeOf ex Is IndexOutOfRangeException OrElse TypeOf ex Is ArgumentException
+        Finally
+            g.Restore(state)
+        End Try
+    End Sub
+
+    Private Shared Function Num(text As String) As Single
+        Return Single.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture)
+    End Function
+
+    Private Shared Function Points(n As Single()) As PointF()
+        Dim result(n.Length \ 2 - 1) As PointF
+        For index = 0 To result.Length - 1
+            result(index) = New PointF(n(index * 2), n(index * 2 + 1))
+        Next
+        Return result
+    End Function
+
+    Private Shared Sub ArrowHead(g As Graphics, brush As Brush, fromX As Single, fromY As Single, tipX As Single, tipY As Single)
+        Dim dx = tipX - fromX, dy = tipY - fromY
+        Dim length = CSng(Math.Sqrt(dx * dx + dy * dy))
+        If length < 0.01F Then Return
+        dx /= length : dy /= length
+        Dim size = 4.4F, half = 2.5F
+        Dim baseX = tipX - dx * size, baseY = tipY - dy * size
+        g.FillPolygon(brush, New PointF() {New PointF(tipX + dx * 0.9F, tipY + dy * 0.9F), New PointF(baseX - dy * half, baseY + dx * half), New PointF(baseX + dy * half, baseY - dx * half)})
+    End Sub
+
+    ''' <summary>Pilt bitmapina (menüüde ja kontrolllehe jaoks).</summary>
+    Friend Shared Function Render(key As String, size As Integer, dark As Boolean) As Bitmap
+        Dim result As New Bitmap(size, size, Imaging.PixelFormat.Format32bppArgb)
+        Using g = Graphics.FromImage(result)
+            g.Clear(Color.Transparent)
+            Draw(g, key, New RectangleF(0, 0, size, size), dark)
+        End Using
+        Return result
+    End Function
+End Class

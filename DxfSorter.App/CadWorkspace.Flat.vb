@@ -140,8 +140,9 @@ Partial Friend NotInheritable Class CadWorkspace
 
     Private Sub RunFlatCommand(menuId As String, caption As String, Optional aux As Boolean = False)
         If selectionCommands.Contains(menuId) AndAlso Not NeedSelection(SelectedObjects().Count) Then Return
+        chainEnd = Nothing
         RunCommand(menuId, aux)
-        If Not draftStyle OrElse cad Is Nothing Then Return
+        If cad Is Nothing Then Return
         ' Kohe tehtav käsk (suum, tagasivõtmine, lüliti) ei jäta käsku pooleli: käsurida jääb ootele.
         Dim running = cad.CadFrame.ActiveAction
         If running Is Nothing OrElse TypeOf running Is CADability.Actions.SelectObjectsAction Then
@@ -149,7 +150,7 @@ Partial Friend NotInheritable Class CadWorkspace
             statusLabel.Text = DxfSorter.UiText.Translate(FlatPrompt)
         Else
             ShowCommandStatus(DxfSorter.UiText.Translate("Käsk:") & " " & DxfSorter.UiText.Translate(caption) & " — " &
-                DxfSorter.UiText.Translate("mõõdud ja valikud vasakul paneelil; Esc katkestab."))
+                DxfSorter.UiText.Translate(If(draftStyle, "klõpsa punkt või trüki täpne mõõt (100 · 100<45 · 50 30) ja vajuta Enter; Esc lõpetab.", "väärtused küsib käsk vasakul paneelil; Esc lõpetab.")))
         End If
     End Sub
 
@@ -164,6 +165,7 @@ Partial Friend NotInheritable Class CadWorkspace
 
     Private Sub FlatActionStarted(action As CADability.Actions.Action)
         If draftStyle AndAlso runningStatus IsNot Nothing AndAlso TypeOf action Is CADability.Actions.ConstructAction Then statusLabel.Text = runningStatus
+        ContinueLineLater(action)
     End Sub
 
     Private Sub StartAxisLine(horizontal As Boolean)
@@ -173,7 +175,7 @@ Partial Friend NotInheritable Class CadWorkspace
             cad.CadFrame.SetAction(New AxisLineAction(horizontal))
             cad.CadCanvas.Focus()
             ShowCommandStatus(DxfSorter.UiText.Translate("Käsk:") & " " & DxfSorter.UiText.Translate(If(horizontal, "Horisontaaljoon", "Vertikaaljoon")) & " — " &
-                DxfSorter.UiText.Translate("mõõdud ja valikud vasakul paneelil; Esc katkestab."))
+                DxfSorter.UiText.Translate(If(draftStyle, "klõpsa punkt või trüki täpne mõõt (100 · 100<45 · 50 30) ja vajuta Enter; Esc lõpetab.", "väärtused küsib käsk vasakul paneelil; Esc lõpetab.")))
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus 2D: telgjoon", ex)
         End Try
@@ -205,6 +207,7 @@ Partial Friend NotInheritable Class CadWorkspace
     End Sub
 
     Private Sub StyleNewObject(item As CADability.GeoObject.IGeoObject, ByRef cancel As Boolean)
+        NoteLineEnd(item)
         If Not draftStyle OrElse (Not auxMode AndAlso chosenPattern Is Nothing AndAlso chosenColour Is Nothing) Then Return
         Try
             Dim running = TryCast(cad.CadFrame.ActiveAction, CADability.Actions.ConstructAction)

@@ -72,7 +72,7 @@ Partial Friend NotInheritable Class CadWorkspace
             cad.CadFrame.SetAction(New AuxAxisAction(horizontal, AuxReach, AddressOf MakeAux))
             cad.CadCanvas.Focus()
             ShowCommandStatus(DxfSorter.UiText.Translate("Käsk:") & " " & DxfSorter.UiText.Translate(If(horizontal, "Horisontaalne abijoon", "Vertikaalne abijoon")) & " — " &
-                DxfSorter.UiText.Translate("klõpsa punkti, mida abijoon läbib (või sisesta koordinaadid paremal); Esc lõpetab."))
+                DxfSorter.UiText.Translate("klõpsa punkti, mida abijoon läbib (või sisesta koordinaadid vasakul); Esc lõpetab."))
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             auxMode = False
             Diagnostics.ShowError(Me, "Joonestus 2D: abijoon", ex)

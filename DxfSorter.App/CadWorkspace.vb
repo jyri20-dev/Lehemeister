@@ -19,107 +19,26 @@ Partial Friend NotInheritable Class CadWorkspace
     Friend Property BentStepSource As Func(Of String)
 
     Private cad As CadControl
-    ' Käsud on ühel menüüreal (Fail, Muuda, 2D, 3D, Vaade), et lõuendile jääks ruumi; nupuridu oli neli.
-    Private ReadOnly commandBar As New MenuStrip With {.Dock = DockStyle.Top, .ShowItemToolTips = True, .Padding = New Padding(6, 3, 6, 3),
-        .Font = New Font("Segoe UI", 10.0F)}
-    Private currentGroup As ToolStripMenuItem
+
+    ' 1.27.0: menüüriba ja väikeste nupuribade asemel lint sakkidega (CadRibbon), vasakul struktuur, valikud ja käsu sisestusväljad,
+    ' all tume olekuriba – paigutus nagu Jüri 3D CAD-il (24.12.2026). Sama paigutus 2D joonisel ja 3D mudelil.
+    Private ReadOnly ribbon As New CadRibbon()
     Private ReadOnly host As New Panel With {.Dock = DockStyle.Fill}
-    Private ReadOnly statusLabel As New Label With {.Dock = DockStyle.Bottom, .AutoSize = False, .Height = 24, .TextAlign = ContentAlignment.MiddleLeft,
-        .Tag = "muted", .Padding = New Padding(6, 0, 0, 0),
-        .Text = "Vali käsk ülevalt; mõõdud ja valikud küsib käsk paremal paneelil. Hiire rullik suumib, keskmine nupp nihutab."}
-    Private ReadOnly bendingItem As New ToolStripMenuItem("Edasi Painutusse")
+    Private ReadOnly statusLabel As New Label With {.Dock = DockStyle.Bottom, .AutoSize = False, .Height = 28, .TextAlign = ContentAlignment.MiddleLeft,
+        .Tag = "workspace-header", .Padding = New Padding(8, 0, 0, 0), .Font = New Font("Segoe UI", 9.5F), .AutoEllipsis = True,
+        .Text = "Vali käsk ülevalt; mõõdud ja valikud küsib käsk vasakul paneelil. Hiire rullik suumib, keskmine nupp nihutab."}
 
     Public Sub New()
         Dock = DockStyle.Fill
-        AddGroup("Fail")
-        AddAction("Uus", "Alusta tühja mudelit.", Sub() NewModel())
-        AddAction("Ava…", "Ava STEP, DXF või DWG.", Sub() ChooseFile())
-        AddAction("Too lahtilaotus", "Too lahtilaotuse režiimis tehtud detail painutatud 3D-kehana siia.", Sub() BringFlat())
-        AddAction("Salvesta STEP…", "Salvesta mudel STEP-failina.", Sub() SaveAs("stp"))
-        AddAction("Salvesta DXF…", "Salvesta 2D-joonis DXF-failina.", Sub() SaveAs("dxf"))
-        AddGroup("Muuda")
-        AddCommand("Võta tagasi", "Edit.Undo", "Võta viimane samm tagasi.")
-        AddCommand("Tee uuesti", "Edit.Redo", "Tee tagasi võetud samm uuesti.")
-        AddCommand("Kustuta", "Object.Delete", "Kustuta valitud objektid.")
-        AddCommand("Nihuta", "Object.Move", "Nihuta valitud objekte.")
-        AddCommand("Pööra", "Object.Rotate", "Pööra valitud objekte.")
-        AddCommand("Peegelda", "Object.Reflect", "Peegelda valitud objekte.")
-        AddCommand("Skaleeri", "Object.Scale", "Muuda valitud objektide suurust.")
-        AddCommand("Reamuster", "Copy.Matrix", "Kopeeri valitud objektid ridadesse ja veergudesse.")
-        AddCommand("Ringmuster", "Copy.Circular", "Kopeeri valitud objektid ringi peale.")
-        AddGroup("2D")
-        AddCommand("Joon", "Constr.Line.TwoPoints", "Joon kahe punkti vahel.")
-        AddCommand("Murdjoon", "Constr.Polyline", "Mitmest lõigust joon.")
-        AddCommand("Ristkülik", "Constr.Rect.2DiagonalPoints", "Ristkülik kahe vastasnurga järgi.")
-        AddCommand("Ringjoon", "Constr.Circle.CenterRadius", "Ringjoon keskpunkti ja raadiuse järgi.")
-        AddCommand("Kaar", "Constr.Arc.3Points", "Kaar läbi kolme punkti.")
-        AddCommand("Kärbi", "Trim", "Kärbi joont teise joone juurest.")
-        AddCommand("Poolita", "Trim.Split", "Lõika joon lõikepunktist kaheks.")
-        AddCommand("Ümarda nurk", "Round.Off", "Ümarda kahe joone nurk raadiusega.")
-        AddCommand("Faas", "Cut.Off", "Lõika kahe joone nurk faasiga.")
-        AddCommand("Samakaugus", "Aequidist", "Joon või kontuur kindlal kaugusel olemasolevast (offset).")
-        AddCommand("Mõõt", "Constr.Dimension", "Lisa mõõt.")
-        AddCommand("Tekst", "Constr.Text", "Lisa tekst.")
-        AddAction("Mõõda kaugust", "Mõõda kaugust kahe punkti vahel; joonisele ei lisata midagi.", Sub() StartMeasure())
-        ' 1.26.0: abijooned on ainult 2D joonise vaates (3D vaates on need peidus); samad käsud on nuppudena vasakus tulbas.
-        AddGroup("Abijooned")
-        currentGroup.Tag = "2d"
-        AddAction("Horisontaalne abijoon", "Lõpmatu horisontaalne abijoon läbi punkti.", Sub() StartAuxAxis(True))
-        AddAction("Vertikaalne abijoon", "Lõpmatu vertikaalne abijoon läbi punkti.", Sub() StartAuxAxis(False))
-        AddAction("Abijoon läbi kahe punkti", "Lõpmatu abijoon läbi kahe punkti.", Sub() RunAuxCommand("Constr.Line.TwoPoints", "Abijoon läbi kahe punkti"))
-        AddAction("Näita või peida abijooned", "Peida abijooned ajutiselt või too need tagasi.", Sub() ShowAuxLines(Not auxShown))
-        AddAction("Kustuta kõik abijooned", "Kustuta joonise kõik abijooned ja abiringid.", Sub() DeleteAuxLines())
-        AddGroup("3D")
-        currentGroup.Tag = "3d"
-        AddCommand("Kast", "Constr.Box", "Risttahukas.")
-        AddCommand("Silinder", "Constr.Cylinder", "Silinder.")
-        AddCommand("Koonus", "Constr.Cone", "Koonus.")
-        AddCommand("Kera", "Constr.Sphere", "Kera.")
-        AddCommand("Pressi välja", "Constr.Solid.FaceExtrude", "Tee kinnisest kontuurist või pinnast keha (extrude).")
-        AddCommand("Pöördkeha", "Constr.Solid.FaceRotate", "Pööra kontuur ümber telje kehaks.")
-        AddCommand("Tõmba pinda", "PushPull", "Lükka või tõmba keha pinda (push/pull).")
-        AddCommand("Liida", "Constr.Solid.Fuse", "Liida kaks keha üheks.")
-        AddCommand("Lahuta", "Constr.Solid.Difference", "Lõika üks keha teisest välja.")
-        AddCommand("Ühisosa", "Constr.Solid.Intersect", "Jäta alles kahe keha ühisosa.")
-        AddCommand("Ümarda servad", "Fillet", "Ümarda keha servad.")
-        AddCommand("Faasi servad", "Chamfer", "Faasi keha servad.")
-        AddCommand("Õõnesta", "MakeHollow", "Tee kehast kindla seinapaksusega kest.")
-        AddGroup("Vaade")
-        AddCommand("Pealt", "Projection.Direction.FromTop", "Vaade pealt.")
-        AddCommand("Eest", "Projection.Direction.FromFront", "Vaade eest.")
-        AddCommand("Paremalt", "Projection.Direction.FromRight", "Vaade paremalt.")
-        AddCommand("Isomeetria", "Projection.Direction.Isometric", "Ruumiline vaade.")
-        AddCommand("Mahuta", "Zoom.Total", "Mahuta kogu mudel vaatesse.")
-        bendingItem.Font = New Font(commandBar.Font, FontStyle.Bold)
-        bendingItem.ToolTipText = DxfSorter.UiText.Translate("Salvesta mudel STEP-ina ja ava see Painutuses (lahtilaotus, pingi kontroll).")
-        AddHandler bendingItem.Click, Sub() SendToBending()
-        commandBar.Items.Add(bendingItem)
-        ' Dokkimise järjekord: tagumine (viimasena lisatud) dokitakse esimesena. 2D joonise ribad (1.25.0) jäävad menüürea ja
-        ' käsurea vahele: üleval joonistusnupud, all haaramine/suum/mõõdud, vasakul abijoonte tulp.
-        BuildFlatBars()
+        BuildRibbon()
+        BuildLeftPanel()
         Controls.Add(host)
-        Controls.Add(sideBar)
-        Controls.Add(bottomBar)
-        Controls.Add(drawBar)
+        Controls.Add(leftPanel)
         Controls.Add(statusLabel)
-        Controls.Add(commandBar)
+        Controls.Add(ribbon)
         FileDrop.Enable(Me, {".step", ".stp", ".dxf", ".dwg"}, Sub(names) OpenFile(names(0)))
     End Sub
 
-    Private Sub AddGroup(caption As String)
-        currentGroup = New ToolStripMenuItem(caption)
-        commandBar.Items.Add(currentGroup)
-    End Sub
-
-    Private Sub AddAction(caption As String, tip As String, action As Action)
-        Dim item As New ToolStripMenuItem(caption) With {.ToolTipText = DxfSorter.UiText.Translate(tip)}
-        AddHandler item.Click, Sub() action()
-        currentGroup.DropDownItems.Add(item)
-    End Sub
-
-    Private Sub AddCommand(caption As String, menuId As String, tip As String)
-        AddAction(caption, tip, Sub() RunCommand(menuId))
-    End Sub
 
     ''' <summary>Teeb CADability akna esimesel kasutamisel (alles siis laaditakse tuum).</summary>
     Friend Function EnsureStarted() As Boolean
@@ -139,6 +58,7 @@ Partial Friend NotInheritable Class CadWorkspace
             AddHandler control.CadFrame.ActionStartedEvent, AddressOf FlatActionStarted
             AddHandler Application.Idle, AddressOf RefreshFlatState
             AddHandler Disposed, Sub() RemoveHandler Application.Idle, AddressOf RefreshFlatState
+            RepeatByDefault()
             Diagnostics.EventInfo("Joonestus 2D/3D", "CADability aken avatud")
             Return True
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
@@ -148,6 +68,21 @@ Partial Friend NotInheritable Class CadWorkspace
             Cursor = Cursors.Default
         End Try
     End Function
+
+    ' 1.27.0: joonistuskäsk kordub vaikimisi (joon joone järel, kuni Esc), nagu tavalises 2D joonestusprogrammis. Seade pannakse sisse
+    ' üks kord; kui kasutaja selle hiljem välja lülitab, jääb see välja (märge kasutaja profiilis).
+    Private Shared Sub RepeatByDefault()
+        Try
+            Dim folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter")
+            Dim marker = Path.Combine(folder, "joonestus-kordus-vaikimisi.txt")
+            If File.Exists(marker) Then Return
+            CADability.Settings.GlobalSettings.SetValue("Action.RepeatConstruct", True)
+            Directory.CreateDirectory(folder)
+            File.WriteAllText(marker, "1.27.0")
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Joonestus: käsu kordamise vaikeseade", ex.Message)
+        End Try
+    End Sub
 
     Private Sub RunCommand(menuId As String, Optional aux As Boolean = False)
         If Not EnsureStarted() Then Return
@@ -175,7 +110,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Try
             cad.CadFrame.Project = CADability.Project.CreateSimpleProject()
             statusLabel.Text = "Uus tühi mudel."
-            If draftStyle Then ShowStyle(True)
+            ShowStyle(draftStyle)
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus 2D/3D: uus mudel", ex)
         End Try
@@ -202,7 +137,7 @@ Partial Friend NotInheritable Class CadWorkspace
             End If
             cad.CadFrame.Project = loaded
             ' 1.25.0: uus mudel tähendab uut vaadet – 2D joonise taust, teljed ja pealtvaade pannakse uuesti.
-            If draftStyle Then ShowStyle(True)
+            ShowStyle(draftStyle)
             cad.CadFrame.OnCommand("MenuId.Zoom.Total")
             statusLabel.Text = "Avatud: " & Path.GetFileName(fileName)
             Diagnostics.EventInfo("Joonestus 2D/3D: fail avatud", format, fileName)

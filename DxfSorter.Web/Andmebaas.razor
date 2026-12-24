@@ -13,11 +13,16 @@
                 <button class="button" @onclick="Reload" disabled="@busy">Laadi NAS-ist uuesti</button>
                 <button class="button" @onclick="ExportZip" disabled="@busy">Laadi alla varukoopia (ZIP)</button>
             </div>
-            @if (Auth.Required && Auth.IsAdmin)
+            @* 1.29.0: kasutajakontod (koos parooliräsidega) laeb varukoopiasse ja taastab sealt ainult omanik. *@
+            @if (Auth.Required && Auth.IsOwner)
             {
                 <p class="note">Enne Lehemeistri paketi eemaldamist NAS-ist laadi alla varukoopia: DSM kustutab eemaldamisel andmebaasi ja kasutajad.
                     Varukoopias on ka kasutajakontod; uues paigalduses impordi see ZIP siit (Impordi Windowsi andmekaust) ja kontod tulevad tagasi.
                     Uuendamiseks paigalda uus .spk vana peale – siis andmed jäävad.</p>
+            }
+            else if (Auth.Required && Auth.IsAdmin)
+            {
+                <p class="note">Varukoopias on andmebaas. Kasutajakontod laeb varukoopiasse ja taastab sealt ainult omanik.</p>
             }
             @if (busy)
             {
@@ -490,7 +495,9 @@
                 var entry = zip.GetEntry(UserData.AccountsFile);
                 if (entry != null) using (var reader = new StreamReader(entry.Open())) accounts = reader.ReadToEnd();
             }
-            if (accounts != null && Auth.Required && Auth.IsAdmin)
+            if (accounts != null && Auth.Required && Auth.IsAdmin && !Auth.IsOwner)
+                messages.Add("Kasutajakontosid ei taastatud: seda saab teha ainult omanik.");
+            if (accounts != null && Auth.Required && Auth.IsOwner)
             {
                 try { messages.Add("NAS-i kasutajakontod taastati varukoopiast: " + await Auth.ImportAccountsAsync(accounts) + " kasutajat."); }
                 catch (AuthException ex) { messages.Add("Kasutajakontosid ei taastatud: " + ex.Message); }

@@ -9,6 +9,8 @@
 //   GET  api.php?a=ping                      -> {"ok":true,"auth":true,...}  (ilma sisselogimiseta)
 //   kasutajad: auth_state, setup, login, logout, invite_info, accept, forgot, change_password,
 //              admin: users, invite, invite_delete, user_update, user_delete, settings, settings_save, mail_test (vt auth.php)
+//              omanik (1.29.0): owner_challenge, owner_recover, audit; ainult omanik: auth_export, auth_import, release_put,
+//              release_delete, release_folder_set, calc_put, calc_delete, kirjade/ligipääsu/uuenduste seaded (vt auth.php "omanik")
 //
 // Andmed (sisselogituna):
 //   GET  api.php?a=ping                      -> {"ok":true,...}
@@ -802,7 +804,8 @@ switch ($action) {
         $kind = $action === 'calc_put' ? 'calc' : 'app';
         [$packName, $recordName] = release_names($kind);
         require_post_header();
-        $admin = require_admin(auth_dir($data));
+        // 1.29.0: programmi, mille kõik arvutid NAS-ist alla laadivad, paneb NAS-i ainult omanik.
+        $admin = require_owner(auth_dir($data), $kind === 'calc' ? 'kalkulaatori üleslaadimine' : 'Windowsi programmi üleslaadimine');
         $id = preg_replace('/[^A-Za-z0-9]/', '', (string)($_GET['id'] ?? ''));
         $part = (int)($_GET['part'] ?? 0);
         $last = ($_GET['last'] ?? '1') === '1';
@@ -847,15 +850,17 @@ switch ($action) {
         $info = ['version' => $version, 'size' => filesize($target), 'sha' => strtoupper(hash_file('sha256', $target)), 'time' => time(),
             'by' => (string)(($admin['name'] ?? '') !== '' ? $admin['name'] : $admin['email']), 'previous' => $previous === null ? '' : (string)$previous['version']];
         write_json($dir . '/' . $recordName, $info);
+        audit(auth_dir($data), $admin, ($kind === 'calc' ? 'Kalkulaator' : 'Windowsi programm') . ' pandud NAS-i: versioon ' . $version . ', SHA-256 ' . $info['sha']);
         reply(200, ['ok' => true, 'release' => $info]);
 
     case 'release_delete':
     case 'calc_delete':
         [$packName, $recordName] = release_names($action === 'calc_delete' ? 'calc' : 'app');
         require_post_header();
-        require_admin(auth_dir($data));
+        $admin = require_owner(auth_dir($data), 'programmi kustutamine NAS-ist');
         $dir = release_dir($data);
         foreach ([$packName, 'eelmine-' . $packName, $recordName] as $name) @unlink($dir . '/' . $name);
+        audit(auth_dir($data), $admin, ($action === 'calc_delete' ? 'Kalkulaator' : 'Windowsi programm') . ' kustutatud NAS-ist');
         reply(200, ['ok' => true]);
 
     // 1.13.33: programmifailide kaust NAS-is; 1.13.38: suvalises jagatud kaustas (paketi PHP open_basedir lubab /volume1–4, õigused annab DSM).
@@ -865,7 +870,7 @@ switch ($action) {
 
     case 'release_folder_set':
         require_post_header();
-        require_admin(auth_dir($data));
+        $admin = require_owner(auth_dir($data), 'programmifailide kausta muutmine');
         $body = json_decode((string)file_get_contents('php://input'), true);
         $folder = rtrim(str_replace('\\', '/', trim((string)(is_array($body) ? ($body['folder'] ?? '') : ''))), '/');
         if ($folder !== '') {
@@ -906,6 +911,7 @@ switch ($action) {
         if ($folder === '') @unlink($setting);
         elseif (file_put_contents($setting, $folder, LOCK_EX) === false) fail(500, 'Kausta seadistust ei saanud salvestada.');
         if ($old !== $new) foreach ($moved as $name) @unlink($old . '/' . $name);
+        audit(auth_dir($data), $admin, 'Programmifailide kaust NAS-is muudetud: ' . ($folder === '' ? '(vaikimisi)' : $folder));
         reply(200, release_folder_state($data));
 
     case 'list':
@@ -991,7 +997,7 @@ switch ($action) {
         if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
         // 1.13.32: varukoopia taastamine kirjutab ühise faili üle, ainult administraator (veebis Haldus → Andmebaas).
         // 'delete' jääb tavakasutajale: Windowsi sünk (NasDataSync) kustutab NAS-ist faili, mille kasutaja oma arvutis kustutas.
-        require_admin(auth_dir($data));
+        $admin = require_admin(auth_dir($data));
         $name = basename((string)($_GET['b'] ?? ''));
         $source = $root . '/.backups/' . $name;
         if ($name === '' || !str_contains($name, '@') || !is_file($source)) fail(404, 'Varukoopiat ei ole.');
@@ -1002,6 +1008,7 @@ switch ($action) {
         ensure_dir(dirname($target));
         backup($root, $relative);
         if (!copy($source, $target)) fail(500, 'Varukoopiat ei saanud taastada.');
+        audit(auth_dir($data), $admin, 'Andmebaasi fail taastatud varukoopiast: ' . $relative);
         reply(200, ['ok' => true, 'path' => $relative, 'sha' => sha_of($target)]);
 
     case 'error_report':
@@ -1105,7 +1112,7 @@ switch ($action) {
 
     case 'share_topic_save':
         require_post_header();
-        require_admin(auth_dir($data));
+        $admin = require_admin(auth_dir($data));
         $in = json_body();
         $name = trim(error_text($in, 'name', 90));
         if ($name === '') fail(400, 'Sisesta kanali või alamteema nimi.');
@@ -1140,6 +1147,9 @@ switch ($action) {
             'closed' => ($in['closed'] ?? false) === true];
         write_json(share_topic_file(), $topics);
         share_touch(share_folder($data));
+        // 1.29.0: kanali liikmete muutmine jätab jälje (administraator saab end piiratud kanalisse lisada).
+        audit(auth_dir($data), $admin, 'Vestluskanal salvestatud: ' . $name . ($topics[$id]['everyone'] ? ' (kõik kasutajad)' : ' (' . count($topics[$id]['members']) . ' liiget)')
+            . ($topics[$id]['closed'] ? ', suletud' : ''));
         reply(200, ['ok' => true, 'topic' => $topics[$id]]);
 
     case 'share_upload':

@@ -1,26 +1,12 @@
 ﻿@* NAS-i sisselogimine: esimene administraator, sisselogimine, kutse/parooli link (?kutse=…) ja unustatud parool. *@
-@inject NavigationManager Nav
 
 <div class="login-page">
     <section class="card login-card">
         <div class="login-logo">Lehemeister</div>
         @if (mode == "invite")
         {
-            <h2>@(inviteKind == "reset" ? "Uus parool" : inviteKind == "dsm" ? "Taasta administraatori ligipääs" : "Tere tulemast!")</h2>
-            @if (inviteKind == "dsm")
-            {
-                @* NAS-i (DSM) administraator taastab ligipääsu (kasutaja soov 16.12.2026): parool unustatud või kirjad ei tööta. *@
-                <p class="muted">Link tuli NAS-i (DSM) administraatorilt ja kehtib 30 minutit. Sisesta administraatori e-post (olemasolev konto saab uue parooli, uus aadress saab uue administraatori konto). Seejärel saad Halduses ka kirjade saatmise uuesti seadistada.</p>
-                <form @onsubmit="Accept">
-                    <label class="field"><span>E-post</span><input type="email" @bind="email" @bind:event="oninput" autocomplete="username" /></label>
-                    <label class="field"><span>Nimi</span><input @bind="name" @bind:event="oninput" autocomplete="name" placeholder="uuel kontol" /></label>
-                    <label class="field"><span>Uus parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="new-password" /></label>
-                    <label class="field"><span>Parool uuesti</span><input type="password" @bind="repeat" @bind:event="oninput" autocomplete="new-password" /></label>
-                    <p class="muted">Vähemalt 8 märki.</p>
-                    <div class="buttons"><button class="button primary" type="submit" disabled="@busy">Salvesta ja ava haldus</button></div>
-                </form>
-            }
-            else if (inviteEmail == "")
+            <h2>@(inviteKind == "reset" ? "Uus parool" : "Tere tulemast!")</h2>
+            @if (inviteEmail == "")
             {
                 <p class="muted">@(error == "" ? "Kontrollin linki…" : "")</p>
                 <div class="buttons"><button class="button" @onclick="BackToLogin">Sisselogimisse</button></div>
@@ -50,14 +36,19 @@
             }
             else
             {
-                <p class="muted">Loo administraatori konto. Administraator lisab teised kasutajad lehel „Kasutajad“ (tavakasutaja logib sisse e-posti ja nimega, parooli pole vaja).</p>
+                @* 1.29.0: esimene administraator on omanik (aadress on NAS-i sisse ehitatud). Kui paketis on omaniku võti, siis võtme allkirjaga. *@
+                <p class="muted">Loo omaniku konto. Omanik lisab teised kasutajad lehel „Kasutajad“ (tavakasutaja logib sisse e-posti ja nimega, parooli pole vaja).</p>
                 <form @onsubmit="Setup">
-                    <label class="field"><span>E-post</span><input type="email" @bind="email" @bind:event="oninput" autocomplete="username" /></label>
+                    <label class="field"><span>E-post (omanik)</span><input type="email" value="@Auth.OwnerEmail" readonly autocomplete="username" /></label>
                     <label class="field"><span>Nimi</span><input @bind="name" @bind:event="oninput" autocomplete="name" /></label>
                     <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="new-password" /></label>
                     <label class="field"><span>Parool uuesti</span><input type="password" @bind="repeat" @bind:event="oninput" autocomplete="new-password" /></label>
                     <p class="muted">Vähemalt 8 märki.</p>
-                    <div class="buttons"><button class="button primary" type="submit" disabled="@busy">Loo administraator</button></div>
+                    @if (Auth.OwnerKey)
+                    {
+                        <OmanikuAllkiri Purpose="setup" @bind-Challenge="challenge" @bind-Signature="signature" Busy="@busy" OnError="ShowError" />
+                    }
+                    <div class="buttons"><button class="button primary" type="submit" disabled="@(busy || (Auth.OwnerKey && (challenge == "" || signature.Trim() == "")))">Loo omaniku konto</button></div>
                 </form>
             }
         }
@@ -80,6 +71,22 @@
                 <p class="muted">Palu administraatorilt uus parooli link (lehel „Kasutajad“ → „Parooli link“).</p>
                 <div class="buttons"><button class="button" @onclick="BackToLogin">Tagasi</button></div>
             }
+        }
+        else if (mode == "owner")
+        {
+            @* 1.29.0: omanik taastab ligipääsu oma võtmega (DSM-i taastelingi asemel). Võtmefail ja selle parool on ainult omanikul. *@
+            <h2>Omaniku taastamine</h2>
+            <p class="muted">Ainult omanik saab halduse ligipääsu taastada. Vaja on omaniku võtmefaili ja selle parooli; konto saab uue parooli ja kõik omaniku senised seansid lõpevad.</p>
+            <form @onsubmit="OwnerRecover">
+                <OmanikuAllkiri Purpose="recover" @bind-Challenge="challenge" @bind-Signature="signature" Busy="@busy" OnError="ShowError" />
+                <label class="field"><span>Uus parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="new-password" /></label>
+                <label class="field"><span>Parool uuesti</span><input type="password" @bind="repeat" @bind:event="oninput" autocomplete="new-password" /></label>
+                <p class="muted">Vähemalt 8 märki.</p>
+                <div class="buttons">
+                    <button class="button primary" type="submit" disabled="@(busy || challenge == "" || signature.Trim() == "")">Taasta ligipääs</button>
+                    <button class="button" type="button" @onclick="BackToLogin">Tagasi</button>
+                </div>
+            </form>
         }
         else if (mode == "register")
         {
@@ -111,9 +118,14 @@
                         <button class="button" type="button" @onclick='() => { mode = "forgot"; error = ""; info = ""; }'>Unustasid parooli?</button>
                     </div>
                 </form>
-                <p class="muted small-note">Parool ununes ja kiri ei tule? NAS-i (DSM) administraator saab alati sisse:
-                    <a href="@Auth.DsmRecoverUrl(Nav.Uri)" target="_blank" rel="noopener">Taasta ligipääs NAS-i kaudu</a>
-                    (avaneb DSM-is; kui DSM küsib sisselogimist, logi DSM-i sisse ja ava link uuesti).</p>
+                @* 1.29.0: DSM-i taastelinki enam ei ole. „Unustasid parooli?“ saadab lingi ainult konto enda aadressile; omanik saab
+                   lisaks taastada oma võtmega (kui paketis on omaniku võti). *@
+                <p class="muted small-note">Parooli link läheb ainult konto enda e-postile. Teise administraatori parooli saab uuendada ainult omanik.
+                    @if (Auth.OwnerKey)
+                    {
+                        <button class="link-button" type="button" @onclick='() => { mode = "owner"; error = ""; info = ""; challenge = signature = password = repeat = ""; }'>Omaniku taastamine võtmega</button>
+                    }
+                </p>
             }
             else
             {
@@ -149,6 +161,8 @@
     private string mode = "login";
     private string email = "", name = "", password = "", repeat = "";
     private string inviteEmail = "", inviteKind = "invite";
+    // 1.29.0: omaniku võtme väljakutse ja allkiri (esimene käivitus, omaniku taastamine).
+    private string challenge = "", signature = "";
     private string error = "", info = "";
     private bool busy;
 
@@ -223,20 +237,44 @@
         await OnDone.InvokeAsync();
     });
 
+    private void ShowError(string text)
+    {
+        error = text;
+        info = "";
+    }
+
     private Task Setup() => Run(async () =>
     {
         if (!PasswordsOk()) return;
-        await Auth.SetupAsync(email.Trim(), name.Trim(), password);
-        password = repeat = "";
+        await Auth.SetupAsync(Auth.OwnerEmail, name.Trim(), password, challenge, signature.Trim());
+        password = repeat = challenge = signature = "";
+        Auth.OpenAdmin = true;
+        await OnDone.InvokeAsync();
+    });
+
+    /// <summary>Omanik taastab ligipääsu võtmega. Vale allkirja järel väljakutse enam ei kehti: küsitakse uus.</summary>
+    private Task OwnerRecover() => Run(async () =>
+    {
+        if (!PasswordsOk()) return;
+        try
+        {
+            await Auth.OwnerRecoverAsync(challenge, signature.Trim(), password, name.Trim());
+        }
+        catch (AuthException)
+        {
+            challenge = signature = "";
+            throw;
+        }
+        password = repeat = challenge = signature = "";
+        Auth.OpenAdmin = true;
+        mode = "login";
         await OnDone.InvokeAsync();
     });
 
     private Task Accept() => Run(async () =>
     {
-        if (inviteKind == "dsm" && !email.Contains('@')) { error = "Sisesta administraatori e-post."; return; }
         if (!PasswordsOk()) return;
-        await Auth.AcceptAsync(Auth.InviteToken, name.Trim(), password, inviteKind == "dsm" ? email.Trim() : "");
-        if (inviteKind == "dsm") Auth.OpenAdmin = true;
+        await Auth.AcceptAsync(Auth.InviteToken, name.Trim(), password);
         password = repeat = "";
         await OnDone.InvokeAsync();
     });

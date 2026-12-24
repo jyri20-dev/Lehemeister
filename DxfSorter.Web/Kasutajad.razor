@@ -22,9 +22,13 @@
             }
             else
             {
+                @* 1.29.0: kirjade, ligipääsu ja uuenduste seadeid muudab ainult omanik (nendega saaks parooli lingid ja programmi
+                   uuendused mujale suunata). Teine administraator näeb neid, aga väljad on lukus. *@
                 <div class="settings-grid">
                     <section class="card">
                         <h2>Kirjade saatmine (SMTP)</h2>
+                        @if (!settings.owner) { <p class="state warn">Neid seadeid muudab ainult omanik.</p> }
+                        <fieldset class="plain-fieldset" disabled="@(!settings.owner)">
                         <label class="field"><span>Server</span><input @bind="settings.smtp.host" placeholder="nt smtp.gmail.com" /></label>
                         <label class="field"><span>Port</span><input type="number" @bind="settings.smtp.port" /></label>
                         <label class="field">
@@ -39,13 +43,17 @@
                         <label class="field"><span>Parool</span><input type="password" @bind="settings.smtp.password" autocomplete="new-password" placeholder="@(settings.smtp.password_set ? "salvestatud – jäta tühjaks" : "")" /></label>
                         <label class="field"><span>Saatja e-post</span><input type="email" @bind="settings.smtp.from_email" /></label>
                         <label class="field"><span>Saatja nimi</span><input @bind="settings.smtp.from_name" /></label>
+                        </fieldset>
                         <p class="muted">Gmail / Microsoft 365: kasuta rakenduse parooli (app password), mitte tavalist parooli.</p>
                     </section>
 
                     <section class="card">
                         <h2>Ligipääs</h2>
+                        @if (!settings.owner) { <p class="state warn">Neid seadeid muudab ainult omanik.</p> }
+                        <fieldset class="plain-fieldset" disabled="@(!settings.owner)">
                         <label class="check"><input type="checkbox" @bind="settings.allow_remote" /> Luba sisselogimine ka väljastpoolt kohtvõrku</label>
                         <label class="field"><span>Avalik aadress</span><input @bind="settings.public_url" placeholder="@settings.detected_url" /></label>
+                        </fieldset>
                         <p class="muted">Aadress, mis läheb kutse linki. Tühi = @settings.detected_url</p>
                     </section>
 
@@ -62,24 +70,49 @@
                     </section>
 
                     <section class="card">
-                        <h2>Administraatori taastamine</h2>
-                        <label class="field"><span>Taasteaadressid</span><input @bind="settings.recovery" placeholder="e-post, teine e-post" /></label>
-                        <p class="muted">Kui administraator unustab parooli („Unustasid parooli?“), läheb link ka neile aadressidele (kuni 5, komaga eraldatud).
-                            Kui kirjad ei tööta: DSM → peamenüü „Lehemeistri haldus“ → „Taasta ligipääs NAS-i kaudu“ (ainult NAS-i administraator) või
-                            DSM → Juhtpaneel → Ülesannete ajasti → kasutaja root skript <code>/var/packages/lehemeister/target/ui/taasta.cgi</code> → „Kuva tulemus“ annab lingi.</p>
+                        @* 1.29.0 (kasutaja 24.12.2026: "litsentsi saan ainult mina taastada … sisse ehitatud peab olema"): DSM-i taastelink
+                           ja taasteaadressid on ära võetud. Halduse ligipääsu taastab ainult omanik: lingiga oma aadressile või oma võtmega. *@
+                        <h2>Omanik ja taastamine</h2>
+                        <dl class="account-facts">
+                            <div><dt>Omanik</dt><dd>@(Auth.OwnerEmail == "" ? "–" : Auth.OwnerEmail) <span class="badge owner">sisse ehitatud</span></dd></div>
+                            <div><dt>Link omaniku e-postile</dt><dd><span class="state @(Auth.MailConfigured ? "good" : "warn")">@(Auth.MailConfigured ? "töötab, kui kirjad lähevad" : "kirjade saatmine on seadistamata")</span></dd></div>
+                            <div><dt>Omaniku võti</dt><dd><span class="state @(settings.owner_key ? "good" : "warn")">@(settings.owner_key ? "paketti sisse ehitatud" : "puudub selles paketis")</span></dd></div>
+                        </dl>
+                        <p class="muted">Halduse ligipääsu saab taastada ainult omanik: „Unustasid parooli?“ saadab lingi ainult omaniku aadressile; kui kirjad ei tööta,
+                            taastab omanik ligipääsu oma võtmega (sisselogimise leht → „Omaniku taastamine võtmega“). NAS-i (DSM) administraatori taastelinki ja
+                            taasteaadresse enam ei ole. Teise administraatori parooli uuendab omanik.</p>
+                        @if (!Auth.MailConfigured && !settings.owner_key)
+                        {
+                            <p class="state bad">Praegu ei tööta kumbki taastamise tee: kui omaniku parool ununeb, ei saa haldusesse keegi. Seadista kirjade saatmine või ehita pakett koos omaniku võtmega.</p>
+                        }
+                        @if (!settings.owner_key)
+                        {
+                            <p class="muted small-note">Võtme loomine: käivita oma arvutis <code>Lehemeister.exe --omanik</code> → „Loo uus võti“, salvesta avalik pool faili
+                                <code>DxfSorter.Web\wwwroot\omanik.pub</code> ja ehita NAS-i pakett uuesti. Võtmefail ja selle parool jäävad ainult sinule.</p>
+                        }
                     </section>
 
                     <section class="card">
                         <h2>Windowsi programm</h2>
-                        <label class="field"><span>Uuenduste kaust</span><input @bind="settings.update_folder" placeholder="\\192.168.1.31\Lehemeister\Programm" /></label>
+                        @if (!settings.owner) { <p class="state warn">Neid seadeid muudab ainult omanik.</p> }
+                        <label class="field"><span>Uuenduste kaust</span><input @bind="settings.update_folder" placeholder="\\192.168.1.31\Lehemeister\Programm" disabled="@(!settings.owner)" /></label>
                         <p class="muted">NAS-i võrgukaust, kust Windowsi programm uuendusi otsib ja paigaldusfail („Lae alla“) programmi kopeerib. Avalda sinna:
                             <code>Publish-SharedUpdate.ps1 -BuildDirectory artifacts\Windows-X -Share &lt;see kaust&gt;</code>. Tühi = vana server (\\192.168.0.6). Kasutajatel peab olema kaustale lugemisõigus.
                             Litsents: programm küsib sisselogimist, kui NAS pole kasutajat 30 päeva kinnitanud.</p>
                     </section>
 
-                    @* Üleslaadimine salvestub kohe (ei oota nuppu „Salvesta“). *@
+                    @* Üleslaadimine salvestub kohe (ei oota nuppu „Salvesta“). 1.29.0: programmi, mille kõik arvutid NAS-ist alla
+                       laadivad, paneb NAS-i ainult omanik. *@
                     <section class="card">
-                        <ProgrammNas />
+                        @if (settings.owner)
+                        {
+                            <ProgrammNas />
+                        }
+                        else
+                        {
+                            <h2 style="margin-top:12px">Windowsi programm NAS-is</h2>
+                            <p class="state warn">Windowsi programmi paneb NAS-i ja eemaldab sealt ainult omanik.</p>
+                        }
                     </section>
 
                 </div>
@@ -115,7 +148,7 @@ else
             <h2>Minu konto</h2>
             <div class="me-line">
                 <span class="avatar" style="--team:@TeamColor(Auth.User?.team)">@Initials(Auth.User?.Shown)</span>
-                <span><strong>@Auth.User?.Shown</strong><small class="muted">@(Auth.IsAdmin ? "Administraator" : "Kasutaja")@(TeamName(Auth.User?.team) is { } myTeam ? " · " + myTeam : "")</small></span>
+                <span><strong>@Auth.User?.Shown</strong><small class="muted">@(Auth.IsOwner ? "Omanik" : Auth.IsAdmin ? "Administraator" : "Kasutaja")@(TeamName(Auth.User?.team) is { } myTeam ? " · " + myTeam : "")</small></span>
             </div>
             @if (Auth.User?.password != true)
             {
@@ -150,7 +183,11 @@ else
                         <span>Roll</span>
                         <select @bind="inviteRole">
                             <option value="user">Kasutaja</option>
-                            <option value="admin">Administraator</option>
+                            @* 1.29.0: administraatori lisab ainult omanik. *@
+                            @if (Auth.IsOwner)
+                            {
+                                <option value="admin">Administraator</option>
+                            }
                         </select>
                     </label>
                     <label class="field">
@@ -203,6 +240,25 @@ else
     @if (Auth.IsAdmin)
     {
         <main class="wide">
+            @* 1.29.0: omanik on NAS-i sisse ehitatud aadress. Vanas paigalduses võib administraator olla teise aadressiga: ainus
+               administraator saab oma konto aadressi omaniku omaks muuta; muidu loob omanik konto ise (link oma e-postile või võti). *@
+            @if (Auth.Required && !Auth.OwnerExists && Auth.OwnerEmail != "")
+            {
+                <section class="card pending-card">
+                    <h2><span class="pulse-dot" aria-hidden="true"></span>Omaniku konto puudub</h2>
+                    <p>Alates versioonist 1.29.0 on Lehemeistri omanik <b>@Auth.OwnerEmail</b> (programmi sisse ehitatud). Ainult omanik lisab administraatoreid,
+                        taastab halduse ligipääsu, muudab kirjade ja ligipääsu seadeid ning paneb NAS-i Windowsi programmi. Seni ei saa neid toiminguid teha keegi.</p>
+                    @if (Auth.OwnerClaim)
+                    {
+                        <p>Sa oled ainus administraator. Kui see aadress on sinu oma, muuda oma konto aadress selleks – edaspidi logid sisse aadressiga @Auth.OwnerEmail ja sama parooliga.</p>
+                        <div class="buttons"><button class="button primary" @onclick="ClaimOwner" disabled="@busy">Muuda minu konto aadressiks @Auth.OwnerEmail</button></div>
+                    }
+                    else
+                    {
+                        <p class="muted">Omanik loob konto ise: sisselogimise lehel „Unustasid parooli?“ oma aadressiga (link tuleb tema e-postile) või „Omaniku taastamine võtmega“.</p>
+                    }
+                </section>
+            }
             @if (requests.Count > 0)
             {
                 @* Konto taotlused (kasutaja soov 15.12.2026): töötaja sisestas nime ja e-posti, admin kinnitab. *@
@@ -356,6 +412,8 @@ else
                             var editing = editUser == user.email;
                             var full = !user.IsAdmin && user.devices.Count >= user.seat_limit;
                             var saved = JustSaved(user.email);
+                            // 1.29.0: omaniku kontot muudab ainult omanik, teist administraatorit ainult omanik (NAS keelab; siin on nupud lukus).
+                            var locked = !Auth.IsOwner && (user.owner || (user.IsAdmin && !self));
                             <details class="card license-account @(saved ? "just-saved" : "") @(user.active ? "" : "inactive")" style="--team:@TeamColor(user.team)" @key="user.email" open="@(editing || openUser == user.email)">
                                 <summary @onclick="() => ToggleOpen(user.email)" @onclick:preventDefault="true">
                                     <span class="avatar" aria-hidden="true">@Initials(user.Shown)</span>
@@ -364,7 +422,8 @@ else
                                         <small>@(user.HasEmail ? user.email : user.contact)</small>
                                     </span>
                                     <span class="account-badges">
-                                        @if (user.IsAdmin) { <span class="badge admin">Administraator</span> }
+                                        @if (user.owner) { <span class="badge owner">Omanik</span> }
+                                        else if (user.IsAdmin) { <span class="badge admin">Administraator</span> }
                                         @if (!user.IsAdmin || TeamOne(user.team) != null) { <span class="badge team">@(TeamOne(user.team) ?? "Rühm määramata")</span> }
                                         @if (!user.active) { <span class="badge off">Välja lülitatud</span> }
                                         @if (saved) { <span class="badge saved">✓ Salvestatud</span> }
@@ -392,6 +451,10 @@ else
                                     <span class="license-expand">@(openUser == user.email || editing ? "Sulge" : "Halda") <span aria-hidden="true">⌄</span></span>
                                 </summary>
                                 <div class="license-account-body">
+                                    @if (locked)
+                                    {
+                                        <p class="state warn account-locked">@(user.owner ? "Omaniku kontot saab muuta ainult omanik ise." : "Teise administraatori kontot saab muuta ainult omanik.")</p>
+                                    }
                                     @* 1.13.82 (kasutaja 22.12.2026: "peaks saama siin kohti ka lisada, litsentsi osa peaks ka siin olema, eraldi kastid"). *@
                                     <div class="account-column">
                                     <section class="account-box">
@@ -399,14 +462,18 @@ else
                                         @if (editing)
                                         {
                                             <label class="field"><span>Nimi</span><input @bind="editName" @bind:event="oninput" /></label>
-                                            <label class="field"><span>E-post</span><input type="email" @bind="editEmail" @bind:event="oninput" /></label>
+                                            <label class="field"><span>E-post</span><input type="email" @bind="editEmail" @bind:event="oninput" readonly="@user.owner" /></label>
+                                            @if (user.owner)
+                                            {
+                                                <p class="muted small-note">Omaniku e-post on programmi sisse ehitatud ja seda ei saa muuta.</p>
+                                            }
                                             @if (!user.IsAdmin && !user.password)
                                             {
                                                 <p class="muted small-note">Ta logib sisse e-posti ja nimega: pärast muutmist uute andmetega (Windowsi programm küsib need uuesti).</p>
                                             }
                                             <div class="buttons">
-                                                <button class="button primary" @onclick="() => SaveEdit(user)" disabled="@busy">Salvesta</button>
-                                                <button class="button" @onclick="CancelEdit" disabled="@busy">Loobu</button>
+                                                <button class="button primary" @onclick="() => SaveEdit(user)" disabled="@(busy || locked)">Salvesta</button>
+                                                <button class="button" @onclick="CancelEdit" disabled="@(busy || locked)">Loobu</button>
                                             </div>
                                         }
                                         else
@@ -419,7 +486,7 @@ else
                                                 <div><dt>Olek</dt><dd>@(user.active ? "sees" : "välja lülitatud")</dd></div>
                                                 <div><dt>Viimati sees</dt><dd>@user.LastLogin</dd></div>
                                             </dl>
-                                            <div class="buttons"><button class="button" @onclick="() => StartEdit(user)" disabled="@busy">✎ Muuda nime ja e-posti</button></div>
+                                            <div class="buttons"><button class="button" @onclick="() => StartEdit(user)" disabled="@(busy || locked)">✎ Muuda nime ja e-posti</button></div>
                                         }
                                     </section>
                                     @if (user.HasEmail || !self)
@@ -427,18 +494,19 @@ else
                                         <section class="account-box">
                                             <h3>Ligipääs</h3>
                                             <div class="buttons">
-                                                @if (user.HasEmail)
+                                                @if (user.HasEmail && (Auth.IsOwner || !user.IsAdmin))
                                                 {
-                                                    <button class="button" @onclick="() => ResetLink(user)" disabled="@(busy || !user.active)">Parooli link</button>
+                                                    <button class="button" @onclick="() => ResetLink(user)" disabled="@(busy || locked || !user.active)">Parooli link</button>
                                                 }
-                                                @if (!self && (user.IsAdmin || user.password))
+                                                @* 1.29.0: administraatori õiguse annab ja võtab ainult omanik. *@
+                                                @if (!self && Auth.IsOwner && (user.IsAdmin || user.password))
                                                 {
-                                                    <button class="button" @onclick='() => Act(() => Auth.SetRoleAsync(user.email, user.IsAdmin ? "user" : "admin"), user.Shown + ": roll muudeti.", user.email)' disabled="@busy">@(user.IsAdmin ? "Tee kasutajaks" : "Tee adminiks")</button>
+                                                    <button class="button" @onclick='() => Act(() => Auth.SetRoleAsync(user.email, user.IsAdmin ? "user" : "admin"), user.Shown + ": roll muudeti.", user.email)' disabled="@(busy || locked)">@(user.IsAdmin ? "Tee kasutajaks" : "Tee adminiks")</button>
                                                 }
                                                 @if (!self)
                                                 {
-                                                    <button class="button" @onclick='() => Act(() => Auth.SetActiveAsync(user.email, !user.active), user.Shown + (user.active ? ": konto lülitati välja (seansid lõpetati)." : ": konto lülitati sisse."), user.email)' disabled="@busy">@(user.active ? "Lülita välja" : "Lülita sisse")</button>
-                                                    <button class="button danger" @onclick="() => Delete(user)" disabled="@busy">Kustuta</button>
+                                                    <button class="button" @onclick='() => Act(() => Auth.SetActiveAsync(user.email, !user.active), user.Shown + (user.active ? ": konto lülitati välja (seansid lõpetati)." : ": konto lülitati sisse."), user.email)' disabled="@(busy || locked)">@(user.active ? "Lülita välja" : "Lülita sisse")</button>
+                                                    <button class="button danger" @onclick="() => Delete(user)" disabled="@(busy || locked)">Kustuta</button>
                                                 }
                                             </div>
                                         </section>
@@ -457,8 +525,8 @@ else
                                                 <span class="seat-count"><b>@user.devices.Count / @user.seat_limit</b> kohta kasutusel</span>
                                                 <span class="seat-steps">
                                                     <button class="button" aria-label="Võta üks koht ära" title="@(user.seat_limit <= Math.Max(1, user.devices.Count) ? "Vabasta enne mõni seade" : "Võta üks koht ära")"
-                                                            @onclick="() => ChangeSeats(user, user.seat_limit - 1)" disabled="@(busy || user.seat_limit <= Math.Max(1, user.devices.Count))">−</button>
-                                                    <button class="button primary" @onclick="() => ChangeSeats(user, user.seat_limit + 1)" disabled="@busy">+ Lisa koht</button>
+                                                            @onclick="() => ChangeSeats(user, user.seat_limit - 1)" disabled="@(busy || locked || user.seat_limit <= Math.Max(1, user.devices.Count))">−</button>
+                                                    <button class="button primary" @onclick="() => ChangeSeats(user, user.seat_limit + 1)" disabled="@(busy || locked)">+ Lisa koht</button>
                                                 </span>
                                             </div>
                                             <div class="seat-dots" aria-hidden="true">
@@ -478,7 +546,7 @@ else
                                                     @if (device.windows) { <small>Kinnitatud @device.LocalVerified · litsents kuni @device.ValidUntil</small> }
                                                     else { <small>Brauser või varasem Windowsi klient</small> }
                                                 </div>
-                                                @if (!self) { <button class="button" @onclick="() => RevokeDevice(user, device)" disabled="@busy">Vabasta koht</button> }
+                                                @if (!self) { <button class="button" @onclick="() => RevokeDevice(user, device)" disabled="@(busy || locked)">Vabasta koht</button> }
                                             </div>
                                         }
                                         <p class="muted small-note">Litsents pikeneb ise, kui arvuti on ettevõtte võrgus. Ilma selleta kehtib see 30 päeva.</p>
@@ -492,7 +560,7 @@ else
                                             @foreach (var name in user.operators ?? new())
                                             {
                                                 var person = name;
-                                                <span class="operator-chip" translate="no">@person<button type="button" title="Eemalda @person" aria-label="Eemalda @person" disabled="@busy" @onclick="() => RemoveOperator(user, person)">✕</button></span>
+                                                <span class="operator-chip" translate="no">@person<button type="button" title="Eemalda @person" aria-label="Eemalda @person" disabled="@(busy || locked)" @onclick="() => RemoveOperator(user, person)">✕</button></span>
                                             }
                                             @if ((user.operators?.Count ?? 0) == 0)
                                             {
@@ -501,16 +569,16 @@ else
                                         </div>
                                         @* Vorm: Enter ja nupp teevad sama; väli loetakse muutuse (change) järel, et kiire trükk tähti ei kaotaks. *@
                                         <form class="operator-add" @onsubmit="() => AddOperator(user)" @onsubmit:preventDefault>
-                                            <input placeholder="Töötaja nimi" aria-label="Uue töötaja nimi" maxlength="60" value="@OperatorDraft(user)" disabled="@busy"
+                                            <input placeholder="Töötaja nimi" aria-label="Uue töötaja nimi" maxlength="60" value="@OperatorDraft(user)" disabled="@(busy || locked)"
                                                    @onchange='e => operatorDrafts[user.email] = e.Value?.ToString() ?? ""' />
-                                            <button type="submit" class="button primary" disabled="@busy">Lisa</button>
+                                            <button type="submit" class="button primary" disabled="@(busy || locked)">Lisa</button>
                                         </form>
                                     </section>
 
                                     <section class="account-box">
                                         <h3>Rühm ja tööülesanded</h3>
                                         <label class="field"><span>Rühm</span>
-                                            <select value="@(Auth.TeamOf(user.team)?.Key ?? "")" disabled="@busy" @onchange='e => MoveToTeam(user, e.Value?.ToString() ?? "")'>
+                                            <select value="@(Auth.TeamOf(user.team)?.Key ?? "")" disabled="@(busy || locked)" @onchange='e => MoveToTeam(user, e.Value?.ToString() ?? "")'>
                                                 <option value="">Määramata</option>
                                                 @foreach (var team in Auth.Teams)
                                                 {
@@ -526,7 +594,7 @@ else
                                                 var on = !forAll && !user.hidden.Contains(key);
                                                 var chatOnly = ChatOnlyOn(user);
                                                 <label class="feature-toggle @(on ? "on" : "") @(chatOnly ? "muted-toggle" : "")" title="@(chatOnly ? "Ainult vestluste režiimis ei kehti" : forAll ? "Peidetud kõigile (Seaded)" : on ? "Klõps peidab" : "Klõps lubab")">
-                                                    <input type="checkbox" checked="@on" disabled="@(busy || forAll || chatOnly)"
+                                                    <input type="checkbox" checked="@on" disabled="@(busy || locked || forAll || chatOnly)"
                                                            @onchange="e => ToggleUserFeature(user, key, e.Value is true)" /> @(on ? "✓ " : "")@feature.Name
                                                 </label>
                                             }
@@ -534,13 +602,13 @@ else
                                         @if (Auth.TeamOf(user.team) is { } own && !Auth.TeamHidden(own.Key).ToHashSet().SetEquals(user.hidden))
                                         {
                                             <p class="muted small-note">Tööülesanded erinevad rühma omadest (@FeatureNames(own.Defaults)).
-                                                <button class="link-button" @onclick="() => MoveToTeam(user, own.Key)" disabled="@busy">Pane nagu rühmal</button></p>
+                                                <button class="link-button" @onclick="() => MoveToTeam(user, own.Key)" disabled="@(busy || locked)">Pane nagu rühmal</button></p>
                                         }
                                         @* 1.19.0 (kasutaja 23.12.2026: "haldus menüüs peaksin linnukese panema et kuvatakse ainult Vestlus akent"). *@
                                         @if (!user.IsAdmin)
                                         {
                                             <label class="chat-only-toggle">
-                                                <input type="checkbox" checked="@user.chat_only" disabled="@busy" @onchange="e => ToggleChatOnly(user, e.Value is true)" />
+                                                <input type="checkbox" checked="@user.chat_only" disabled="@(busy || locked)" @onchange="e => ToggleChatOnly(user, e.Value is true)" />
                                                 <span>Näita ainult vestlusi</span>
                                             </label>
                                             <p class="muted small-note">@(user.chat_only
@@ -1027,6 +1095,25 @@ else
             message = ex.Message;
             messageOk = false;
         }
+    });
+
+    /// <summary>1.29.0: ainus administraator muudab oma konto aadressi omaniku omaks (NAS lubab seda ainult siis, kui omaniku
+    /// kontot veel ei ole). Seanss jätkub; edaspidi logib ta sisse omaniku aadressiga.</summary>
+    private Task ClaimOwner() => Busy(async () =>
+    {
+        try
+        {
+            var address = Auth.OwnerEmail;
+            await Auth.ClaimOwnerAsync();
+            messageOk = true;
+            message = "Sinu konto on nüüd omaniku konto. Edaspidi logi sisse aadressiga " + address + ".";
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            message = ex.Message;
+            messageOk = false;
+        }
+        await ReloadAsync(false);
     });
 
     private Task Act(Func<Task> work, string done, string email = null) => Busy(async () =>

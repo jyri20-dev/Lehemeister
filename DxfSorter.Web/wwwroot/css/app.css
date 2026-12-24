@@ -661,3 +661,23 @@ tr.just-saved > td { animation: saved-flash 1.8s ease-out; }
 .relief-offer.on { border-color: var(--border); background: transparent; }
 .relief-offer .check { font-weight: 600; }
 .relief-offer p { margin: 4px 0 0; }
+
+/* 1.29.0: omanik ja taastamine (Login → omaniku võtme väljakutse ja allkiri; Haldus → Turvalogi; lukus kontod ja seaded). */
+.badge.owner { background: var(--navy); color: #fff; }
+:root[data-theme=dark] .badge.owner { background: var(--accent); }
+.plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.plain-fieldset:disabled { opacity: .7; }
+.account-locked { grid-column: 1 / -1; margin: 0; }
+.owner-proof { display: flex; flex-direction: column; gap: 12px; margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--row-alt); }
+.owner-step { display: flex; gap: 10px; align-items: flex-start; }
+.owner-step-no { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+.owner-step-body { flex: 1; min-width: 0; }
+.owner-step-body p { margin: 4px 0 6px; }
+.owner-step-body .buttons { margin-top: 6px; }
+.owner-code { display: block; margin: 6px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-family: Consolas, monospace; font-size: 14px; letter-spacing: .5px; overflow-wrap: anywhere; user-select: all; }
+.owner-signature { width: 100%; box-sizing: border-box; font-family: Consolas, monospace; font-size: 13px; resize: vertical; }
+.owner-step-body p code { white-space: nowrap; }
+.audit-search { flex: 1 1 280px; min-width: 200px; max-width: 420px; }
+.audit-table td { vertical-align: top; }
+.audit-table td:first-child, .audit-table td:last-child { white-space: nowrap; }
+.audit-table tr.audit-denied td:nth-child(3) { color: var(--bad); font-weight: 600; }

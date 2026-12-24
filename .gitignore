@@ -13,3 +13,6 @@ Calculaator/valmis/
 Calculaator/valmis-litsentsiga/
 
 *_wpftmp.csproj
+
+# 1.29.0: omaniku võtmefail (Lehemeister.exe --omanik) ei käi reposse. Avalik pool DxfSorter.Web/wwwroot/omanik.pub käib.
+Lehemeistri-omaniku-voti*.pem

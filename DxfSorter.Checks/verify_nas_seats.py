@@ -8,6 +8,8 @@ from urllib.request import HTTPCookieProcessor, Request, build_opener
 import hashlib
 import json
 import os
+import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -41,7 +43,9 @@ def client(base):
 
 def check(base, data):
     admin = client(base)
-    admin_credentials = {"email": "admin@example.test", "name": "Admin", "password": "Katse-admin-parool-42"}
+    # 1.29.0: esimene administraator saab olla ainult omanik (auth.php OWNER_EMAIL, loetakse failist).
+    owner = re.search(r"const OWNER_EMAIL = '([^']+)';", (Path(__file__).resolve().parents[1] / "DxfSorter.Web" / "wwwroot" / "auth.php").read_text(encoding="utf-8")).group(1)
+    admin_credentials = {"email": owner, "name": "Admin", "password": "Katse-admin-parool-42"}
     admin("setup", admin_credentials)
     for device_id in ("a" * 32, "b" * 32, "c" * 32):
         other_admin = client(base)
@@ -80,7 +84,8 @@ def check(base, data):
     assert first("auth_state", remote=True)["user"] is None
     local = first("auth_state")
     assert local["user"] is not None and local["license"]["local"] and not local["license"]["notice_due"]
-    assert "Logi teises seadmes välja" in second("login", machine_b, 409)["error"]
+    # 1.29.0: teate tekst muutus juba 1.13.89-s ("Kõik seadmekohad on kasutusel (1/1): …"); kontroll oli vana teksti peal.
+    assert "Kõik seadmekohad on kasutusel" in second("login", machine_b, 409)["error"]
     browser("login", user, 409)
 
     def account():
@@ -143,12 +148,15 @@ def check(base, data):
 
 
 if __name__ == "__main__":
-    with TemporaryDirectory() as folder, socket.socket() as sock:
+    with TemporaryDirectory() as folder, TemporaryDirectory() as web, socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
         sock.close()
         php = sys.argv[1] if len(sys.argv) > 1 else "php"
-        web = Path(__file__).resolve().parents[1] / "DxfSorter.Web" / "wwwroot"
+        # 1.29.0: veebikaust on ajutine koopia (api.php ja auth.php), et repo omanik.pub (omaniku võtme avalik pool) kontrolli ei
+        # segaks: koos võtmega nõuab esimese administraatori loomine omaniku allkirja (vt verify_nas_owner.py).
+        for name in ("api.php", "auth.php"):
+            shutil.copy(Path(__file__).resolve().parents[1] / "DxfSorter.Web" / "wwwroot" / name, Path(web) / name)
         env = dict(os.environ, LEHEMEISTER_DATA=folder)
         if os.name == "posix":
             env["PHP_CLI_SERVER_WORKERS"] = "4"

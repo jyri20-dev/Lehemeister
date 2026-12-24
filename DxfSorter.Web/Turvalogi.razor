@@ -1,0 +1,76 @@
+@* 1.29.0 (kasutaja 24.12.2026: "kus on see haldus osa peab olema väga turvaline"): Haldus → Turvalogi. Kes, mida ja kust
+   halduses tegi: sisselogimised, valed paroolid, kontode ja seadete muudatused, keelatud katsed. Näeb ainult omanik; kustutada ei saa
+   (NAS hoiab viimased kirjed, umbes 4 MB). *@
+
+<div class="work">
+    <main class="wide">
+        <section class="card">
+            <h2>Turvalogi</h2>
+            <p class="muted">Kes, mida ja kust halduses tegi. Seda lehte näeb ainult omanik; kirjeid kustutada ei saa.</p>
+            <div class="buttons">
+                <input class="audit-search" placeholder="Otsi nime, aadressi või tegevuse järgi" aria-label="Otsi" @bind="query" @bind:event="oninput" />
+                <label class="check"><input type="checkbox" @bind="onlyDenied" /> Ainult keelatud ja valed katsed</label>
+                <button class="button primary" type="button" @onclick="LoadAsync" disabled="@busy">Uuenda</button>
+            </div>
+            <p class="@(failed ? "state bad" : "muted")">@status</p>
+            <div class="table-wrap">
+                <table class="grid audit-table">
+                    <thead><tr><th>Aeg</th><th>Kes</th><th>Tegevus</th><th>Kust</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in Shown)
+                        {
+                            <tr class="@(row.Denied ? "audit-denied" : "")">
+                                <td>@row.When</td>
+                                <td>@row.Who@if (row.name != "" && row.who != "" && row.who != row.name) { <small class="muted"> · @row.who</small> }</td>
+                                <td>@row.text</td>
+                                <td>@row.ip</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (!busy && !failed && Shown.Count == 0)
+            {
+                <div class="empty small">@(rows.Count == 0 ? "Logis ei ole veel kirjeid." : "Otsingule ei vasta ükski kirje.")</div>
+            }
+        </section>
+    </main>
+</div>
+
+@code {
+    private List<Auth.AuditRow> rows = new();
+    private string query = "", status = "Laen…";
+    private bool busy, failed, onlyDenied;
+
+    private List<Auth.AuditRow> Shown => rows.Where(row => (!onlyDenied || row.Denied) && Matches(row)).ToList();
+
+    private bool Matches(Auth.AuditRow row)
+    {
+        var text = query.Trim();
+        return text == "" || row.text.Contains(text, StringComparison.OrdinalIgnoreCase) || row.who.Contains(text, StringComparison.OrdinalIgnoreCase)
+            || row.name.Contains(text, StringComparison.OrdinalIgnoreCase) || row.ip.Contains(text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (busy) return;
+        busy = true;
+        failed = false;
+        try
+        {
+            rows = await Auth.AuditAsync(1000);
+            status = rows.Count == 0 ? "" : rows.Count + " kirjet, uuemad eespool. Keelatud katseid: " + rows.Count(row => row.Denied) + ".";
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            failed = true;
+            status = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

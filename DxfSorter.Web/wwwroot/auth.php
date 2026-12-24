@@ -8,8 +8,10 @@
 //   settings.json  SMTP (kirjade saatmine), ligipääs väljastpoolt kohtvõrku, avalik aadress
 //   sessions/      seansid (küpsise tunnuse räsi -> e-post, aegub 14 päeva kasutamata)
 //   attempts/      valede paroolide loendur (lukk 15 minutiks pärast 8 viga)
+//   audit.log      turvalogi (1.29.0; loeb ainult omanik), omaniku-kinnitus.json = omaniku võtme väljakutse (ainult räsi)
 //
-// Esimene admin luuakse brauseris ("setup"), ainult kohtvõrgust ja ainult siis, kui ühtegi kasutajat veel ei ole.
+// Esimene admin luuakse brauseris ("setup"), ainult kohtvõrgust ja ainult siis, kui ühtegi kasutajat veel ei ole. Alates 1.29.0
+// saab esimene administraator olla ainult omanik (OWNER_EMAIL; kui paketis on omaniku võti, siis võtme allkirjaga) – vt "omanik".
 // Kõik POST-päringud peavad kandma päist X-Lehemeister: 1 (teiselt saidilt saadetud vorm seda ei saa) ja küpsis on SameSite=Strict.
 
 declare(strict_types=1);
@@ -184,7 +186,8 @@ function public_user(array $user): array
     return ['email' => $user['email'], 'name' => $user['name'] ?? '', 'role' => $user['role'] ?? 'user', 'active' => (bool)($user['active'] ?? true),
         'created' => $user['created'] ?? 0, 'last_login' => $user['last_login'] ?? 0, 'password' => (string)($user['hash'] ?? '') !== '',
         'seat_limit' => seat_limit($user), 'hidden' => own_hidden($user), 'contact' => (string)($user['contact'] ?? ''),
-        'team' => clean_team($user['team'] ?? ''), 'operators' => operator_list($user['operators'] ?? []), 'chat_only' => chat_only($user)];
+        'team' => clean_team($user['team'] ?? ''), 'operators' => operator_list($user['operators'] ?? []), 'chat_only' => chat_only($user),
+        'owner' => is_owner($user)];
 }
 
 /**
@@ -361,6 +364,180 @@ function update_topic_membership(string $data, string $oldEmail, string $newEmai
 function admin_count(array $users): int
 {
     return count(array_filter($users, fn($u) => ($u['role'] ?? '') === 'admin' && ($u['active'] ?? true)));
+}
+
+// ---------------------------------------------------------------- omanik (1.29.0)
+// Kasutaja 24.12.2026: "litsentsi saan ainult mina taastada (jyri.vahter@hotmail.com), mitte keegi teine – sisse ehitatud peab
+// olema … halduse osa peab olema väga turvaline". Omanik on konto, mille võti on OWNER_EMAIL. Reeglid:
+//   - omaniku kontot ei saa keegi teine muuta, välja lülitada, kustutada ega sellele parooli linki teha; aadress ja roll on kindlad;
+//   - ainult omanik lisab ja eemaldab administraatoreid, teeb administraatorile parooli lingi, laeb kontod alla ja taastab need,
+//     muudab kirjade, ligipääsu ja uuenduste seadeid ning paneb NAS-i Windowsi programmi;
+//   - DSM-i taastelink (ui/taasta.cgi) ja taasteaadressid on ära võetud. Omanik taastab oma ligipääsu kas lingiga, mis läheb
+//     ainult aadressile OWNER_EMAIL („Unustasid parooli?“), või omaniku võtmega: wwwroot/omanik.pub on võtme avalik pool
+//     (teeb Windowsi programm: Lehemeister.exe --omanik), salajane pool on ainult omaniku käes. NAS annab väljakutse
+//     (owner_challenge), omanik allkirjastab selle oma võtmega ja saadab tagasi (owner_recover, esimesel käivitusel setup).
+//   - auth/audit.log: turvalogi (kes, mida, kust); loeb ainult omanik (toiming audit), kustutamise toimingut ei ole.
+// Piir: kes saab NAS-is faile muuta (root), saab muuta ka seda faili. Selle vastu on allkirjastatud litsents (Windowsi programm).
+const OWNER_EMAIL = 'jyri.vahter@hotmail.com';
+const OWNER_CHALLENGE_MINUTES = 15;
+const OWNER_SIGN_PREFIX = "Lehemeister omaniku kinnitus v1\n";
+const AUDIT_MAX_BYTES = 2 * 1024 * 1024;
+
+function is_owner_email(string $email): bool
+{
+    return fold($email) === OWNER_EMAIL;
+}
+
+/** Omanik = administraatori konto, mille võti on OWNER_EMAIL. */
+function is_owner(?array $user): bool
+{
+    return $user !== null && is_owner_email((string)($user['email'] ?? '')) && ($user['role'] ?? 'user') === 'admin';
+}
+
+function owner_exists(array $users): bool
+{
+    return find_user($users, OWNER_EMAIL) !== null;
+}
+
+/** Omaniku võtme avalik pool (PEM) või tühi, kui paketti ei ole võtit sisse ehitatud. */
+function owner_public_key(): string
+{
+    $file = __DIR__ . '/omanik.pub';
+    $text = is_file($file) ? trim((string)@file_get_contents($file)) : '';
+    return strpos($text, '-----BEGIN PUBLIC KEY-----') === 0 && function_exists('openssl_verify') ? $text : '';
+}
+
+/** Kas $actor tohib muuta kontot $target: omaniku kontot ainult omanik, teist administraatorit ainult omanik. */
+function may_manage(array $actor, array $target): bool
+{
+    if (is_owner($actor)) return true;
+    if (is_owner($target)) return false;
+    if (($target['role'] ?? 'user') === 'admin') return fold((string)($actor['email'] ?? '')) === fold((string)($target['email'] ?? ''));
+    return true;
+}
+
+function require_manage(string $dir, array $actor, array $target, string $what): void
+{
+    if (may_manage($actor, $target)) return;
+    audit($dir, $actor, 'Keelatud: ' . $what . ' – ' . (string)($target['email'] ?? ''));
+    fail(403, is_owner($target) ? 'Omaniku kontot saab muuta ainult omanik ise.' : 'Teise administraatori kontot saab muuta ainult omanik.');
+}
+
+/** Turvalogi rida. $actor = sisseloginud kasutaja (või null: sisselogimata päring). Ei katkesta toimingut, kui kirjutada ei saa. */
+function audit(string $dir, ?array $actor, string $text): void
+{
+    $file = $dir . '/audit.log';
+    if (is_file($file) && filesize($file) > AUDIT_MAX_BYTES) @rename($file, $dir . '/audit.1.log');
+    $name = $actor === null ? '' : (string)(($actor['name'] ?? '') !== '' ? $actor['name'] : ($actor['email'] ?? ''));
+    $line = json_encode(['t' => time(), 'who' => $actor === null ? '' : (string)($actor['email'] ?? ''), 'name' => $name,
+        'text' => cut_audit($text), 'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? '')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($line === false) return;
+    if (@file_put_contents($file, $line . "\n", FILE_APPEND | LOCK_EX) !== false) @chmod($file, 0660);
+}
+
+function cut_audit(string $text): string
+{
+    $text = trim((string)preg_replace('/[\x00-\x1F\x7F]+/', ' ', $text));
+    return preg_match('/^.{0,400}/su', $text, $m) === 1 ? $m[0] : substr($text, 0, 400);
+}
+
+/** Turvalogi read, uuemad eespool (praegune fail ja üks eelmine). */
+function audit_rows(string $dir, int $limit): array
+{
+    $rows = [];
+    foreach ([$dir . '/audit.log', $dir . '/audit.1.log'] as $file) {
+        if (!is_file($file)) continue;
+        $lines = file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        for ($i = count($lines) - 1; $i >= 0 && count($rows) < $limit; $i--) {
+            $row = json_decode($lines[$i], true);
+            if (is_array($row) && isset($row['t'], $row['text'])) {
+                $rows[] = ['t' => (int)$row['t'], 'who' => (string)($row['who'] ?? ''), 'name' => (string)($row['name'] ?? ''),
+                    'text' => (string)$row['text'], 'ip' => (string)($row['ip'] ?? '')];
+            }
+        }
+    }
+    return $rows;
+}
+
+function require_owner(string $dir, string $what): array
+{
+    $user = require_admin($dir);
+    if (!is_owner($user)) {
+        audit($dir, $user, 'Keelatud: ' . $what);
+        fail(403, 'Seda saab teha ainult omanik.');
+    }
+    return $user;
+}
+
+/** Uus väljakutse omaniku võtmele: 40 kuueteistkümnendmärki, ühekordne. NAS hoiab ainult räsi. */
+function owner_challenge_new(string $dir, string $purpose): string
+{
+    $challenge = bin2hex(random_bytes(20));
+    write_json($dir . '/omaniku-kinnitus.json', ['hash' => hash('sha256', $challenge), 'expires' => time() + OWNER_CHALLENGE_MINUTES * 60,
+        'purpose' => $purpose, 'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? '')]);
+    return $challenge;
+}
+
+/**
+ * Omaniku tõend: väljakutse (owner_challenge) ja sellele omaniku võtmega antud allkiri (ECDSA P-256 + SHA-256, DER, base64).
+ * Allkirjastatud tekst on OWNER_SIGN_PREFIX . väljakutse. Väljakutse kehtib ühe korra; vale allkiri loetakse valeks katseks.
+ */
+function require_owner_proof(string $dir, array $body, string $purpose): void
+{
+    $key = owner_public_key();
+    if ($key === '') fail(409, 'Omaniku võti ei ole sellesse paketti sisse ehitatud.');
+    $keys = ['o:' . ($_SERVER['REMOTE_ADDR'] ?? '')];
+    if (locked_out($dir, $keys)) fail(429, 'Liiga palju katseid. Proovi ' . LOCK_MINUTES . ' minuti pärast uuesti.');
+    $challenge = strtolower(preg_replace('/[^A-Fa-f0-9]/', '', (string)($body['challenge'] ?? '')) ?? '');
+    $signature = base64_decode(preg_replace('/\s+/', '', (string)($body['signature'] ?? '')) ?? '', true);
+    $file = $dir . '/omaniku-kinnitus.json';
+    $stored = read_json($file, []);
+    $valid = strlen($challenge) === 40 && ($stored['purpose'] ?? '') === $purpose && (int)($stored['expires'] ?? 0) > time()
+        && hash_equals((string)($stored['hash'] ?? ''), hash('sha256', $challenge));
+    if (!$valid) {
+        record_failure($dir, $keys);
+        fail(403, 'Väljakutse on aegunud või vale. Küsi uus ja allkirjasta see.');
+    }
+    @unlink($file);
+    if ($signature === false || $signature === '' || openssl_verify(OWNER_SIGN_PREFIX . $challenge, $signature, $key, OPENSSL_ALGO_SHA256) !== 1) {
+        record_failure($dir, $keys);
+        audit($dir, null, 'Omaniku võtme allkiri ei sobinud (' . $purpose . ')');
+        fail(403, 'Allkiri ei sobi omaniku võtmega. Küsi uus väljakutse ja allkirjasta see õige võtmefailiga.');
+    }
+    clear_failures($dir, $keys);
+}
+
+/**
+ * 1.29.0, tehakse üks kord (settings.json → owner_split): DSM-i taastelink ja taasteaadressid kaovad; pooleli lingid, mis
+ * annaksid administraatori konto ja mida ei teinud omanik ega konto ise („Unustasid parooli?“), kustutatakse.
+ */
+function migrate_owner(string $dir, array $settings): array
+{
+    if (!empty($settings['owner_split'])) return $settings;
+    $lock = auth_lock($dir);
+    $settings = load_settings($dir);
+    if (empty($settings['owner_split'])) {
+        @unlink($dir . '/dsm-taaste.json');
+        $users = is_file($dir . '/users.json') ? load_users($dir) : [];
+        $invites = load_invites($dir);
+        $kept = array_values(array_filter($invites, fn($invite) => owner_invite_valid($users, $invite)));
+        if (count($kept) !== count($invites)) save_invites($dir, $kept);
+        unset($settings['recovery']);
+        $settings['owner_split'] = true;
+        write_json($dir . '/settings.json', $settings);
+        audit($dir, null, 'Versioon 1.29.0: omanik on ' . OWNER_EMAIL . '; DSM-i taastelink ja taasteaadressid on eemaldatud');
+    }
+    fclose($lock);
+    return $settings;
+}
+
+/** Kas link tohib anda (või taastada) administraatori konto: ainult omaniku tehtud või konto enda e-postile saadetud. */
+function owner_invite_valid(array $users, array $invite): bool
+{
+    $index = find_user($users, (string)($invite['email'] ?? ''));
+    $admin = $index !== null ? ($users[$index]['role'] ?? 'user') === 'admin' : ($invite['role'] ?? 'user') === 'admin';
+    if (!$admin && !is_owner_email((string)($invite['email'] ?? ''))) return true;
+    return in_array(fold((string)($invite['by'] ?? '')), [OWNER_EMAIL, 'parooli taastamine', 'omaniku taastamine'], true);
 }
 
 // ---------------------------------------------------------------- konto taotlused (kasutaja soov 15.12.2026)
@@ -895,6 +1072,16 @@ function record_failure(string $dir, array $keys): void
     }
 }
 
+/** Kas viimane vale katse pani luku peale (loendur jõudis just piirini): turvalogisse läheb üks rida luku kohta. */
+function just_locked(string $dir, array $keys): bool
+{
+    foreach ($keys as $key) {
+        $entry = read_json(attempts_file($dir, $key), []);
+        if ((int)($entry['count'] ?? 0) === MAX_FAILURES && ($entry['until'] ?? 0) > time()) return true;
+    }
+    return false;
+}
+
 function clear_failures(string $dir, array $keys): void
 {
     foreach ($keys as $key) @unlink(attempts_file($dir, $key));
@@ -911,30 +1098,6 @@ function load_invites(string $dir): array
 function save_invites(string $dir, array $invites): void
 {
     write_json($dir . '/invites.json', ['invites' => array_values($invites)]);
-}
-
-/** DSM-i administraatori taastelink (kasutaja soov 16.12.2026): ui/taasta.cgi (DSM-i sisselogimine + administrators grupp, või
- *  Ülesannete ajasti / SSH) kirjutab auth/dsm-taaste.json = {hash, expires, by}. Ühekordne, 30 min. Annab administraatori konto. */
-function dsm_token(string $dir, string $token): ?array
-{
-    if (!preg_match('/^[a-f0-9]{48}$/', $token)) return null;
-    $file = $dir . '/dsm-taaste.json';
-    if (!is_file($file)) return null;
-    $value = json_decode((string)@file_get_contents($file), true);
-    if (!is_array($value) || (int)($value['expires'] ?? 0) < time()) return null;
-    if (!hash_equals(strtolower(trim((string)($value['hash'] ?? ''))), hash('sha256', $token))) return null;
-    return $value;
-}
-
-/** Taasteaadressid (Haldus → Seaded): administraatori parooli link läheb ka neile. */
-function recovery_emails(array $settings): array
-{
-    $list = [];
-    foreach ((array)($settings['recovery'] ?? []) as $item) {
-        $mail = strtolower(trim((string)$item));
-        if ($mail !== '' && filter_var($mail, FILTER_VALIDATE_EMAIL) !== false && !in_array($mail, $list, true)) $list[] = $mail;
-    }
-    return array_slice($list, 0, 5);
 }
 
 function find_invite(array $invites, string $token): ?int
@@ -1097,14 +1260,21 @@ function smtp_try(array $smtp, string $to, string $subject, string $text): ?stri
 function handle_auth(string $action, string $data): void
 {
     $dir = auth_dir($data);
-    $settings = migrate_sketch($dir, migrate_order($dir, migrate_chat($dir, migrate_service($dir, migrate_measure($dir)))));
+    $settings = migrate_owner($dir, migrate_sketch($dir, migrate_order($dir, migrate_chat($dir, migrate_service($dir, migrate_measure($dir))))));
     known_groups(load_groups($settings));
     $local = is_local_client($_SERVER['REMOTE_ADDR'] ?? '');
     switch ($action) {
         case 'auth_state':
             $user = current_user($dir);
             $session = read_current_session($dir);
-            reply(200, ['ok' => true, 'setup_needed' => count(load_users($dir)) === 0, 'setup_allowed' => $local, 'user' => $user === null ? null : public_user($user),
+            $all = load_users($dir);
+            $isAdmin = $user !== null && ($user['role'] ?? '') === 'admin';
+            reply(200, ['ok' => true, 'setup_needed' => count($all) === 0, 'setup_allowed' => $local, 'user' => $user === null ? null : public_user($user),
+                // 1.29.0: omanik. Aadressi näeb ainult administraator; sisselogimata lehele piisab teadmisest, kas omaniku konto on
+                // olemas ja kas paketis on omaniku võti (siis saab ligipääsu taastada võtmega). claim = see administraator võib
+                // oma konto aadressi omaniku aadressiks muuta (omanikku veel ei ole ja ta on ainus administraator).
+                'owner' => ['exists' => owner_exists($all), 'key' => owner_public_key() !== '', 'email' => $isAdmin || count($all) === 0 ? OWNER_EMAIL : '',
+                    'claim' => $isAdmin && !owner_exists($all) && admin_count($all) === 1 && (string)($user['hash'] ?? '') !== ''],
                 'device_revoked' => $user === null && !empty($session['revoked']),
                 'license' => ['windows' => !empty($session['windows']), 'local' => $local,
                     'local_verified' => (int)($session['local_verified'] ?? 0),
@@ -1115,7 +1285,7 @@ function handle_auth(string $action, string $data): void
                 'features' => FEATURES,
                 'groups' => $user === null ? [] : known_groups(),
                 'register_allowed' => $local,
-                'pending' => $user !== null && ($user['role'] ?? '') === 'admin' ? count(load_requests($dir)) : 0]);
+                'pending' => $isAdmin ? count(load_requests($dir)) : 0]);
 
         case 'register':
             // Konto taotlus: nimi + e-post, ainult kohtvõrgust. Administraator kinnitab (request_approve).
@@ -1125,6 +1295,7 @@ function handle_auth(string $action, string $data): void
             $name = clean_key($body['name'] ?? '');
             $email = clean_email($body['email'] ?? '');
             if (char_count($name) < 2) fail(400, 'Sisesta oma nimi.');
+            if (is_owner_email($email) || is_owner_email($name)) fail(409, 'Selle e-postiga konto on juba olemas: logi sisse.');
             $keys = ['r:' . ($_SERVER['REMOTE_ADDR'] ?? '')];
             if (locked_out($dir, $keys)) fail(429, 'Liiga palju taotlusi. Proovi ' . LOCK_MINUTES . ' minuti pärast uuesti.');
             record_failure($dir, $keys);
@@ -1150,7 +1321,7 @@ function handle_auth(string $action, string $data): void
         case 'request_approve':
         case 'request_reject':
             require_post_header();
-            require_admin($dir);
+            $admin = require_admin($dir);
             $body = json_body();
             $id = (string)($body['id'] ?? '');
             $lock = auth_lock($dir);
@@ -1162,6 +1333,7 @@ function handle_auth(string $action, string $data): void
             array_splice($requests, $index, 1);
             if ($action === 'request_reject') {
                 save_requests($dir, $requests);
+                audit($dir, $admin, 'Konto taotlus tagasi lükatud: ' . (string)$request['name']);
                 reply(200, ['ok' => true]);
             }
             $users = load_users($dir);
@@ -1172,6 +1344,7 @@ function handle_auth(string $action, string $data): void
             save_users($dir, $users);
             save_requests($dir, $requests);
             flock($lock, LOCK_UN);
+            audit($dir, $admin, 'Konto taotlus kinnitatud: ' . (string)$request['name']);
             $mailed = false;
             if (mail_configured($settings)) {
                 $mailed = smtp_send($settings['smtp'], (string)$request['email'], 'Lehemeister: konto on kinnitatud',
@@ -1186,14 +1359,60 @@ function handle_auth(string $action, string $data): void
             $body = json_body();
             $email = clean_email($body['email'] ?? '');
             $password = check_password($body['password'] ?? '');
+            // 1.29.0: esimene administraator on omanik. Kui paketis on omaniku võti, siis ainult võtme allkirjaga (muidu saaks
+            // tühjas paigalduses omaniku konto teha igaüks kohtvõrgust).
+            if (!is_owner_email($email)) fail(403, 'Esimese administraatori konto saab luua ainult omanik.');
+            if (count(load_users($dir)) > 0) fail(409, 'Administraator on juba olemas: logi sisse.');
+            if (owner_public_key() !== '') require_owner_proof($dir, $body, 'setup');
             $lock = auth_lock($dir);
             $users = load_users($dir);
             if (count($users) > 0) fail(409, 'Administraator on juba olemas: logi sisse.');
-            $users[] = ['email' => $email, 'name' => clean_name($body['name'] ?? ''), 'role' => 'admin', 'active' => true,
+            $users[] = ['email' => OWNER_EMAIL, 'name' => clean_name($body['name'] ?? ''), 'role' => 'admin', 'active' => true,
                 'hash' => password_hash($password, PASSWORD_DEFAULT), 'created' => time(), 'last_login' => time()];
             save_users($dir, $users);
+            audit($dir, end($users), 'Omaniku konto loodud (esimene käivitus)');
             start_session($dir, end($users), $body);
             reply(200, ['ok' => true, 'user' => public_user(end($users))]);
+
+        // 1.29.0: omaniku võti. Väljakutse saab küsida sisselogimata (taastamine); allkirja saab anda ainult võtme omanik.
+        case 'owner_challenge':
+            require_post_header();
+            if (owner_public_key() === '') fail(409, 'Omaniku võti ei ole sellesse paketti sisse ehitatud.');
+            $body = json_body();
+            $purpose = ($body['purpose'] ?? '') === 'setup' ? 'setup' : 'recover';
+            $keys = ['c:' . ($_SERVER['REMOTE_ADDR'] ?? '')];
+            if (locked_out($dir, $keys)) fail(429, 'Liiga palju katseid. Proovi ' . LOCK_MINUTES . ' minuti pärast uuesti.');
+            record_failure($dir, $keys);
+            $lock = auth_lock($dir);
+            reply(200, ['ok' => true, 'challenge' => owner_challenge_new($dir, $purpose), 'minutes' => OWNER_CHALLENGE_MINUTES]);
+
+        case 'owner_recover':
+            // Omanik taastab ligipääsu oma võtmega: konto saab uue parooli (kui kontot ei ole, luuakse see), teised seansid lõpevad.
+            require_post_header();
+            $body = json_body();
+            $password = check_password($body['password'] ?? '');
+            $lock = auth_lock($dir);
+            require_owner_proof($dir, $body, 'recover');
+            $users = load_users($dir);
+            $index = find_user($users, OWNER_EMAIL);
+            $name = clean_name($body['name'] ?? '');
+            if ($index === null) {
+                $users[] = ['email' => OWNER_EMAIL, 'name' => $name, 'role' => 'admin', 'active' => true,
+                    'hash' => password_hash($password, PASSWORD_DEFAULT), 'created' => time(), 'last_login' => time()];
+                $index = count($users) - 1;
+            } else {
+                $users[$index]['hash'] = password_hash($password, PASSWORD_DEFAULT);
+                $users[$index]['role'] = 'admin';
+                $users[$index]['active'] = true;
+                $users[$index]['last_login'] = time();
+                end_sessions_of($dir, OWNER_EMAIL);
+            }
+            save_users($dir, $users);
+            save_invites($dir, array_values(array_filter(load_invites($dir), fn($i) => !is_owner_email((string)($i['email'] ?? '')))));
+            clear_failures($dir, ['e:' . OWNER_EMAIL]);
+            audit($dir, $users[$index], 'Omaniku ligipääs taastatud omaniku võtmega');
+            start_session($dir, $users[$index], $body);
+            reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 
         case 'login':
             require_post_header();
@@ -1245,6 +1464,10 @@ function handle_auth(string $action, string $data): void
                 if ($hash === '') fail(403, $isAdmin ? 'Administraatoril peab olema parool: palu teiselt administraatorilt parooli link.' : 'Väljastpoolt kohtvõrku saab sisse ainult parooliga kasutaja.');
                 if (!password_verify($password, $hash)) {
                     record_failure($dir, $accountKeys);
+                    // 1.29.0: iga vale parool administraatori kontole läheb turvalogisse (tühja parooli ei loeta: see on vale vaade, mitte katse).
+                    // Ridade arvu piirab lukk: kuni MAX_FAILURES katset LOCK_MINUTES minuti kohta aadressilt.
+                    if ($isAdmin && $password !== '') audit($dir, null, 'Vale parool administraatori kontole ' . (string)$users[$index]['email']);
+                    if (just_locked($dir, $accountKeys)) audit($dir, null, MAX_FAILURES . ' valet parooli kontole ' . (string)$users[$index]['email'] . ' – lukus ' . LOCK_MINUTES . ' minutit');
                     fail(401, $password === '' ? ($isAdmin ? 'Administraator: sisesta parool.' : 'Sellel kontol on parool: sisesta parool.') : 'Vale parool.');
                 }
                 if (password_needs_rehash($hash, PASSWORD_DEFAULT)) $users[$index]['hash'] = password_hash($password, PASSWORD_DEFAULT);
@@ -1254,6 +1477,9 @@ function handle_auth(string $action, string $data): void
             $users[$index]['last_login'] = time();
             start_session($dir, $users[$index], $body);
             save_users($dir, $users);
+            // Windowsi programm saadab seadme tunnuse (device_id); brauser saadab ainult nime "Brauser".
+            if ($isAdmin) audit($dir, $users[$index], 'Administraator logis sisse (' . ((string)($body['device_id'] ?? '') !== ''
+                ? rtrim('Windowsi programm, ' . clean_name($body['device_name'] ?? ''), ', ') : 'brauser') . ')');
             reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 
         case 'device_bind':
@@ -1280,7 +1506,7 @@ function handle_auth(string $action, string $data): void
         case 'invite_info':
             $invites = load_invites($dir);
             $index = find_invite($invites, (string)($_GET['t'] ?? ''));
-            if ($index === null && dsm_token($dir, (string)($_GET['t'] ?? '')) !== null) reply(200, ['ok' => true, 'email' => '', 'name' => '', 'kind' => 'dsm']);
+            if ($index !== null && !owner_invite_valid(load_users($dir), $invites[$index])) $index = null;
             if ($index === null) fail(404, 'Link on aegunud või juba kasutatud. Küsi administraatorilt uus.');
             reply(200, ['ok' => true, 'email' => $invites[$index]['email'], 'name' => $invites[$index]['name'] ?? '', 'kind' => $invites[$index]['kind'] ?? 'invite']);
 
@@ -1291,35 +1517,16 @@ function handle_auth(string $action, string $data): void
             $lock = auth_lock($dir);
             $invites = load_invites($dir);
             $index = find_invite($invites, (string)($body['token'] ?? ''));
-            if ($index === null && ($dsm = dsm_token($dir, (string)($body['token'] ?? ''))) !== null) {
-                // DSM-i administraator taastab ligipääsu: olemasolev konto saab administraatoriks ja uue parooli, muidu luuakse uus admin.
-                $email = clean_email($body['email'] ?? '');
-                $users = load_users($dir);
-                $existing = find_user($users, $email);
-                $name = clean_name($body['name'] ?? '');
-                if ($existing === null) {
-                    $users[] = ['email' => $email, 'name' => $name, 'role' => 'admin', 'active' => true,
-                        'hash' => password_hash($password, PASSWORD_DEFAULT), 'created' => time(), 'last_login' => time()];
-                    $existing = count($users) - 1;
-                } else {
-                    $users[$existing]['hash'] = password_hash($password, PASSWORD_DEFAULT);
-                    $users[$existing]['role'] = 'admin';
-                    $users[$existing]['active'] = true;
-                    $users[$existing]['last_login'] = time();
-                    if ($name !== '') $users[$existing]['name'] = $name;
-                    end_sessions_of($dir, $users[$existing]['email']);
-                }
-                save_users($dir, $users);
-                @unlink($dir . '/dsm-taaste.json');
-                clear_failures($dir, ['e:' . $users[$existing]['email']]);
-                nas_error('Haldus', 'DSM-i taastamine', 'DSM-i kasutaja ' . (string)($dsm['by'] ?? '?') . ' taastas administraatori ' . $users[$existing]['email'],
-                    'Ei ole viga: teade, et administraatori ligipääs taastati NAS-i (DSM) kaudu.');
-                start_session($dir, $users[$existing], $body);
-                reply(200, ['ok' => true, 'user' => public_user($users[$existing])]);
-            }
             if ($index === null) fail(404, 'Link on aegunud või juba kasutatud. Küsi administraatorilt uus.');
             $invite = $invites[$index];
             $users = load_users($dir);
+            // 1.29.0: administraatori konto annab ainult omaniku tehtud link või konto enda e-postile saadetud parooli link.
+            if (!owner_invite_valid($users, $invite)) {
+                array_splice($invites, $index, 1);
+                save_invites($dir, $invites);
+                audit($dir, null, 'Keelatud: administraatori link, mida ei teinud omanik – ' . (string)$invite['email']);
+                fail(404, 'Link on aegunud või juba kasutatud. Küsi administraatorilt uus.');
+            }
             $existing = find_user($users, $invite['email']);
             $name = clean_name($body['name'] ?? ($invite['name'] ?? ''));
             if ($existing === null) {
@@ -1337,6 +1544,8 @@ function handle_auth(string $action, string $data): void
             array_splice($invites, $index, 1);
             save_invites($dir, $invites);
             clear_failures($dir, ['e:' . $invite['email']]);
+            audit($dir, $users[$existing], (($invite['kind'] ?? 'invite') === 'reset' ? 'Uus parool pandud lingiga' : 'Konto loodud kutsega')
+                . (($users[$existing]['role'] ?? 'user') === 'admin' ? ' (administraator)' : ''));
             reply(200, ['ok' => true, 'user' => public_user($users[$existing])]);
 
         case 'forgot':
@@ -1352,16 +1561,16 @@ function handle_auth(string $action, string $data): void
                 $lock = auth_lock($dir);
                 $users = load_users($dir);
                 $index = find_user($users, $email);
+                // 1.29.0: link läheb ainult konto enda aadressile (taasteaadresse enam ei ole).
                 if ($index !== null && ($users[$index]['active'] ?? true)) {
                     $invite = create_invite($dir, $settings, $email, '', $users[$index]['role'] ?? 'user', 'parooli taastamine');
                     invite_mail($settings, $email, $invite['link'], 'reset', '');
-                    // Administraatori link ka taasteaadressidele (kasutaja soov 16.12.2026), kui konto oma kiri ei jõua kohale.
-                    if (($users[$index]['role'] ?? 'user') === 'admin')
-                        foreach (recovery_emails($settings) as $extra)
-                            if ($extra !== strtolower($email))
-                                smtp_send($settings['smtp'], $extra, 'Lehemeister: administraatori parooli taastamine',
-                                    "Tere!\n\nAdministraatori " . $email . " parooli muutmise link (kehtib " . INVITE_DAYS . " päeva):\n\n" . $invite['link']
-                                    . "\n\nSaadetud taasteaadressile (Haldus -> Kasutajad -> Seaded). Kui keegi ei palunud parooli muuta, ära tee midagi.\n");
+                    if (($users[$index]['role'] ?? 'user') === 'admin') audit($dir, null, 'Parooli link saadetud administraatori aadressile ' . $email);
+                } elseif ($index === null && is_owner_email($email) && count($users) > 0) {
+                    // Omaniku kontot veel ei ole (nt vana paigaldus teise aadressiga): omanik saab selle luua lingiga oma aadressile.
+                    $invite = create_invite($dir, $settings, OWNER_EMAIL, '', 'admin', 'omaniku taastamine');
+                    invite_mail($settings, OWNER_EMAIL, $invite['link'], 'invite', 'Lehemeister');
+                    audit($dir, null, 'Omaniku konto loomise link saadetud aadressile ' . OWNER_EMAIL);
                 }
             }
             reply(200, ['ok' => true, 'mail' => mail_configured($settings)]);
@@ -1378,6 +1587,7 @@ function handle_auth(string $action, string $data): void
             $users[$index]['hash'] = password_hash($new, PASSWORD_DEFAULT);
             save_users($dir, $users);
             end_sessions_of($dir, $user['email'], (string)($_COOKIE[SESSION_COOKIE] ?? ''));
+            audit($dir, $user, 'Parool muudetud');
             reply(200, ['ok' => true]);
 
         case 'users':
@@ -1394,7 +1604,7 @@ function handle_auth(string $action, string $data): void
 
         case 'device_revoke':
             require_post_header();
-            require_admin($dir);
+            $admin = require_admin($dir);
             $body = json_body();
             $device = (string)($body['device'] ?? '');
             if (!preg_match('/^[a-f0-9]{64}$/D', $device)) fail(400, 'Vigane seadme tunnus.');
@@ -1402,9 +1612,12 @@ function handle_auth(string $action, string $data): void
             $users = load_users($dir);
             $index = find_user($users, clean_key($body['email'] ?? ''));
             if ($index === null) fail(404, 'Kasutajat ei ole.');
+            require_manage($dir, $admin, $users[$index], 'seadmekoha vabastamine');
             $seatLock = session_lock($dir);
+            $label = (string)(active_devices($dir, (string)$users[$index]['email'])[$device]['name'] ?? '');
             revoke_sessions($dir, $users[$index]['email'], $device);
             fclose($seatLock);
+            audit($dir, $admin, 'Seadmekoht vabastatud: ' . (string)$users[$index]['email'] . ($label !== '' ? ', ' . $label : ''));
             reply(200, ['ok' => true]);
 
         case 'invite':
@@ -1417,8 +1630,16 @@ function handle_auth(string $action, string $data): void
             $users = load_users($dir);
             $index = find_user($users, $email);
             if ($index !== null && !($users[$index]['active'] ?? true)) fail(409, 'Konto on välja lülitatud: lülita see enne sisse.');
+            // 1.29.0: administraatori kutse ja administraatori parooli link on ainult omaniku teha; omaniku konto luuakse taastamisega.
+            $targetAdmin = $index !== null ? ($users[$index]['role'] ?? 'user') === 'admin' : $role === 'admin';
+            if (($targetAdmin || is_owner_email($email)) && !is_owner($admin)) {
+                audit($dir, $admin, 'Keelatud: administraatori kutse või parooli link – ' . $email);
+                fail(403, 'Administraatori kutse ja parooli lingi saab teha ainult omanik.');
+            }
+            if (is_owner_email($email) && $index === null) fail(409, 'Omaniku konto luuakse taastamisega, mitte kutsega.');
             $invite = create_invite($dir, $settings, $email, clean_name($body['name'] ?? ''), $role, $admin['email']);
             flock($lock, LOCK_UN);
+            audit($dir, $admin, ($invite['kind'] === 'reset' ? 'Parooli link tehtud: ' : 'Kutse tehtud: ') . $email . ($targetAdmin ? ' (administraator)' : ''));
             $by = trim(($admin['name'] ?? '') !== '' ? $admin['name'] : $admin['email']);
             $mail = ($body['send'] ?? true) ? invite_mail($settings, $email, $invite['link'], $invite['kind'], $by) : ['mailed' => false, 'mail_error' => null];
             reply(200, ['ok' => true, 'link' => $invite['link'], 'kind' => $invite['kind']] + $mail);
@@ -1427,13 +1648,19 @@ function handle_auth(string $action, string $data): void
             // Rühmad (kasutaja soov 15.12.2026): Kasutajad = nimi + e-post (logib sisse e-posti ja nimega, parooli pole);
             // Administraatorid = nimi + e-post + parool (admin paneb parooli ise, kutset pole vaja). E-postita = vana viis (ainult nimi).
             require_post_header();
-            require_admin($dir);
+            $admin = require_admin($dir);
             $body = json_body();
             $name = clean_key($body['name'] ?? '');
             $role = ($body['role'] ?? 'user') === 'admin' ? 'admin' : 'user';
             $rawEmail = trim((string)($body['email'] ?? ''));
             if ($role === 'admin' && $rawEmail === '') fail(400, 'Administraatoril on vaja e-posti ja parooli.');
             $email = $rawEmail === '' ? '' : clean_email($rawEmail);
+            // 1.29.0: administraatori lisab ainult omanik; omaniku aadressiga kontot nii ei tehta.
+            if ($role === 'admin' && !is_owner($admin)) {
+                audit($dir, $admin, 'Keelatud: administraatori lisamine – ' . $email);
+                fail(403, 'Administraatori saab lisada ainult omanik.');
+            }
+            if (is_owner_email($email) || is_owner_email($name)) fail(409, 'See aadress on omaniku oma.');
             $hash = '';
             if ($role === 'admin') $hash = password_hash(check_password($body['password'] ?? ''), PASSWORD_DEFAULT);
             $lock = auth_lock($dir);
@@ -1450,48 +1677,54 @@ function handle_auth(string $action, string $data): void
                     'team' => clean_team($body['team'] ?? '')];
             }
             save_users($dir, $users);
+            audit($dir, $admin, 'Kasutaja lisatud: ' . (string)end($users)['email'] . ($role === 'admin' ? ' (administraator)' : ''));
             reply(200, ['ok' => true, 'user' => public_user(end($users))]);
 
         case 'user_features':
             require_post_header();
-            require_admin($dir);
+            $admin = require_admin($dir);
             $body = json_body();
             $email = clean_key($body['email'] ?? '');
             $lock = auth_lock($dir);
             $users = load_users($dir);
             $index = find_user($users, $email);
             if ($index === null) fail(404, 'Sellist kasutajat ei ole.');
+            require_manage($dir, $admin, $users[$index], 'tööülesannete muutmine');
             $hidden = merge_hidden($body, own_hidden($users[$index]));
             $all = array_unique(array_merge(hidden_features($settings), $hidden));
             if (count(array_intersect(FEATURES, $all)) === count(FEATURES)) fail(400, 'Vähemalt üks tööülesanne peab kasutajale jääma.');
             $users[$index]['hidden'] = $hidden;
             save_users($dir, $users);
+            audit($dir, $admin, 'Tööülesanded muudetud: ' . (string)$users[$index]['email']);
             reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 
         case 'user_operators':
             // 1.13.93 (kasutaja 22.12.2026): konto all töötajad, kes valivad sõnumi saatmisel oma nime.
             require_post_header();
-            require_admin($dir);
+            $admin = require_admin($dir);
             $body = json_body();
             $email = clean_key($body['email'] ?? '');
             $lock = auth_lock($dir);
             $users = load_users($dir);
             $index = find_user($users, $email);
             if ($index === null) fail(404, 'Sellist kasutajat ei ole.');
+            require_manage($dir, $admin, $users[$index], 'konto töötajate muutmine');
             $users[$index]['operators'] = operator_list($body['operators'] ?? []);
             save_users($dir, $users);
+            audit($dir, $admin, 'Konto töötajad muudetud: ' . (string)$users[$index]['email']);
             reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 
         case 'user_chat_only':
             // 1.19.0: „Näita ainult vestlusi“ – sellel kasutajal avaneb Lehemeister (Windows ja veeb) ainult vestlustega.
             require_post_header();
-            require_admin($dir);
+            $admin = require_admin($dir);
             $body = json_body();
             $email = clean_key($body['email'] ?? '');
             $lock = auth_lock($dir);
             $users = load_users($dir);
             $index = find_user($users, $email);
             if ($index === null) fail(404, 'Sellist kasutajat ei ole.');
+            require_manage($dir, $admin, $users[$index], 'ainult vestluste vaate muutmine');
             if (!empty($body['on'])) {
                 if (($users[$index]['role'] ?? 'user') === 'admin') fail(400, 'Administraatorile ei saa ainult vestluste vaadet määrata: tal peab jääma Haldus.');
                 if (in_array('chat', hidden_features($settings), true)) fail(400, 'Vestlused on kõigile välja lülitatud (Haldus → Seaded → Nähtavad tööülesanded). Lülita need enne sisse.');
@@ -1505,7 +1738,7 @@ function handle_auth(string $action, string $data): void
         case 'group_save':
             // Uus rühm või olemasoleva muutmine; members (kui on) = kõik selle rühma liikmed.
             require_post_header();
-            require_admin($dir);
+            $admin = require_admin($dir);
             $body = json_body();
             $name = clean_name($body['name'] ?? '');
             $one = clean_name($body['one'] ?? '');
@@ -1542,6 +1775,8 @@ function handle_auth(string $action, string $data): void
             $users = load_users($dir);
             $kept = 0;
             foreach ($users as $i => $user) {
+                // 1.29.0: omaniku ja teise administraatori kontot rühma kaudu ei muudeta.
+                if (!may_manage($admin, $user)) continue;
                 $was = $oldHidden !== null && ($user['team'] ?? '') === $key;
                 $is = $members === null ? $was : in_array(fold((string)$user['email']), $members, true);
                 if ($is && !$was) {
@@ -1560,12 +1795,13 @@ function handle_auth(string $action, string $data): void
             $settings['groups'] = $groups;
             write_json($dir . '/settings.json', $settings);
             if ($users !== load_users($dir)) save_users($dir, $users);
+            audit($dir, $admin, ($index === null ? 'Rühm lisatud: ' : 'Rühm muudetud: ') . $name);
             reply(200, ['ok' => true, 'key' => $key, 'kept' => $kept, 'groups' => $groups]);
 
         case 'group_delete':
             // Liikmed jäävad alles (rühm määramata, tööülesanded samad).
             require_post_header();
-            require_admin($dir);
+            $admin = require_admin($dir);
             $body = json_body();
             $key = is_string($body['key'] ?? null) ? $body['key'] : '';
             $lock = auth_lock($dir);
@@ -1581,15 +1817,17 @@ function handle_auth(string $action, string $data): void
             if ($changed) save_users($dir, $users);
             $settings['groups'] = $groups;
             write_json($dir . '/settings.json', $settings);
+            audit($dir, $admin, 'Rühm kustutatud: ' . $key);
             reply(200, ['ok' => true, 'groups' => $groups]);
 
         case 'invite_delete':
             require_post_header();
-            require_admin($dir);
+            $admin = require_admin($dir);
             $body = json_body();
             $email = clean_key($body['email'] ?? '');
             $lock = auth_lock($dir);
             save_invites($dir, array_values(array_filter(load_invites($dir), fn($i) => ($i['email'] ?? '') !== $email)));
+            audit($dir, $admin, 'Kutse või parooli link tühistatud: ' . $email);
             reply(200, ['ok' => true]);
 
         case 'user_update':
@@ -1603,6 +1841,20 @@ function handle_auth(string $action, string $data): void
             if ($index === null) fail(404, 'Kasutajat ei ole.');
             $email = (string)$users[$index]['email'];
             $wasAdmin = seat_limit($users[$index]) === 0;
+            // 1.29.0: omaniku kontot muudab ainult omanik, teist administraatorit ainult omanik; administraatori õiguse annab ja
+            // võtab ainult omanik. Omaniku roll, aadress ja „aktiivne“ on kindlad.
+            require_manage($dir, $admin, $users[$index], 'konto muutmine');
+            $before = $users[$index];
+            if (array_key_exists('role', $body) && ($body['role'] === 'admin') !== $wasAdmin && !is_owner($admin)) {
+                audit($dir, $admin, 'Keelatud: administraatori õiguse muutmine – ' . $email);
+                fail(403, 'Administraatori õiguse saab anda ja ära võtta ainult omanik.');
+            }
+            if (is_owner($users[$index])) {
+                if ((array_key_exists('role', $body) && $body['role'] !== 'admin') || (array_key_exists('active', $body) && !(bool)$body['active']))
+                    fail(400, 'Omaniku kontot ei saa välja lülitada ega tavakasutajaks muuta.');
+                if (array_key_exists('new_email', $body) && !is_owner_email(trim((string)$body['new_email'])))
+                    fail(400, 'Omaniku e-post on programmi sisse ehitatud ja seda ei saa muuta.');
+            }
             if (array_key_exists('seat_limit', $body)) {
                 $limit = filter_var($body['seat_limit'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
                 if ($limit === false) fail(400, 'Seadmekohti peab olema vähemalt üks.');
@@ -1645,6 +1897,15 @@ function handle_auth(string $action, string $data): void
                         if ($i === $index) continue;
                         if (fold((string)($other['email'] ?? '')) === $new || fold((string)($other['contact'] ?? '')) === $new) fail(409, 'Selle e-postiga kasutaja on juba olemas.');
                     }
+                    // 1.29.0: omaniku aadressi saab endale võtta ainult parooliga administraator ise, kui omaniku kontot veel ei ole
+                    // ja ta on ainus administraator (vana paigaldus, kus administraator on teise aadressiga). Muidu taastamisega.
+                    if (is_owner_email($new) && !is_owner($users[$index])) {
+                        $self = fold($email) === fold((string)$admin['email']);
+                        if (!$keyIsEmail || !$self || owner_exists($users) || admin_count($users) !== 1 || (string)($users[$index]['hash'] ?? '') === '') {
+                            audit($dir, $admin, 'Keelatud: omaniku aadressi võtmine – ' . $email);
+                            fail(403, 'See aadress on omaniku oma. Omaniku konto saab luua ainult omanik ise (taastamisega).');
+                        }
+                    }
                     if (!$keyIsEmail) $users[$index]['contact'] = $new;
                     elseif ($new !== fold($email)) { $users[$index]['email'] = $new; $newKey = $new; }
                 }
@@ -1660,6 +1921,13 @@ function handle_auth(string $action, string $data): void
             if ($newKey !== null || (string)($users[$index]['name'] ?? '') !== $oldName)
                 move_user_shares(dirname($dir) . '/shares', $email, (string)$users[$index]['email'], (string)($users[$index]['name'] ?? ''));
             if (!$users[$index]['active'] || ($wasAdmin && seat_limit($users[$index]) > 0)) end_sessions_of($dir, (string)$users[$index]['email']);
+            $changes = [];
+            foreach (['role' => 'roll', 'active' => 'aktiivne', 'name' => 'nimi', 'email' => 'e-post', 'contact' => 'kontakt', 'team' => 'rühm', 'seat_limit' => 'seadmekohad'] as $field => $label) {
+                $old = $before[$field] ?? null;
+                $now = $users[$index][$field] ?? null;
+                if ($old !== $now) $changes[] = $label . ' ' . json_encode($old, JSON_UNESCAPED_UNICODE) . ' → ' . json_encode($now, JSON_UNESCAPED_UNICODE);
+            }
+            if ($changes !== []) audit($dir, $admin, 'Konto muudetud: ' . $email . ' – ' . implode(', ', $changes));
             reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 
         case 'user_delete':
@@ -1673,6 +1941,9 @@ function handle_auth(string $action, string $data): void
             $index = find_user($users, $email);
             if ($index === null) reply(200, ['ok' => true]);
             $email = (string)$users[$index]['email'];
+            // 1.29.0: omaniku kontot ei kustuta keegi; teise administraatori kustutab ainult omanik.
+            if (is_owner($users[$index])) fail(409, 'Omaniku kontot ei saa kustutada.');
+            require_manage($dir, $admin, $users[$index], 'konto kustutamine');
             update_topic_membership(dirname($dir), $email);
             remove_group_membership(dirname($dir) . '/shares', $email);
             array_splice($users, $index, 1);
@@ -1680,22 +1951,33 @@ function handle_auth(string $action, string $data): void
             save_users($dir, $users);
             end_sessions_of($dir, $email);
             save_invites($dir, array_values(array_filter(load_invites($dir), fn($i) => ($i['email'] ?? '') !== $email)));
+            audit($dir, $admin, 'Konto kustutatud: ' . $email);
             reply(200, ['ok' => true]);
 
         case 'settings':
-            require_admin($dir);
+            $admin = require_admin($dir);
             $smtp = $settings['smtp'] ?? [];
             reply(200, ['ok' => true, 'smtp' => ['host' => $smtp['host'] ?? '', 'port' => (int)($smtp['port'] ?? 587), 'security' => $smtp['security'] ?? 'starttls',
                 'user' => $smtp['user'] ?? '', 'password_set' => ($smtp['password'] ?? '') !== '', 'from_email' => $smtp['from_email'] ?? '', 'from_name' => $smtp['from_name'] ?? 'Lehemeister'],
                 'allow_remote' => (bool)($settings['allow_remote'] ?? false), 'public_url' => $settings['public_url'] ?? '', 'detected_url' => base_url(['public_url' => '']),
-                'hidden' => hidden_features($settings), 'recovery' => recovery_emails($settings), 'update_folder' => (string)($settings['update_folder'] ?? '')]);
+                // 1.29.0: owner = kirjade, ligipääsu ja uuenduste seadeid saab muuta (ainult omanik); owner_key = paketis on omaniku võti.
+                'hidden' => hidden_features($settings), 'update_folder' => (string)($settings['update_folder'] ?? ''),
+                'owner' => is_owner($admin), 'owner_key' => owner_public_key() !== '']);
 
         case 'settings_save':
             require_post_header();
-            require_admin($dir);
+            $admin = require_admin($dir);
             $body = json_body();
             $lock = auth_lock($dir);
             $settings = load_settings($dir);
+            $guarded = function (array $set): array {
+                $smtp = is_array($set['smtp'] ?? null) ? $set['smtp'] : [];
+                return [[(string)($smtp['host'] ?? ''), (int)($smtp['port'] ?? 587), (string)($smtp['security'] ?? 'starttls'), (string)($smtp['user'] ?? ''),
+                    (string)($smtp['password'] ?? ''), (string)($smtp['from_email'] ?? ''), (string)($smtp['from_name'] ?? 'Lehemeister')],
+                    (bool)($set['allow_remote'] ?? false), (string)($set['public_url'] ?? ''), (string)($set['update_folder'] ?? '')];
+            };
+            $guardedBefore = $guarded($settings);
+            $hiddenBefore = hidden_features($settings);
             if (isset($body['smtp']) && is_array($body['smtp'])) {
                 $in = $body['smtp'];
                 $old = $settings['smtp'] ?? [];
@@ -1717,12 +1999,6 @@ function handle_auth(string $action, string $data): void
                     fail(400, 'Uuenduste kaust peab olema võrgukaust kujul \\\\NAS\\kaust\\alamkaust.');
                 $settings['update_folder'] = rtrim($folder, '\\');
             }
-            if (array_key_exists('recovery', $body)) {
-                $list = is_array($body['recovery']) ? $body['recovery'] : preg_split('/[\s,;]+/', (string)$body['recovery']);
-                foreach ($list as $item)
-                    if (trim((string)$item) !== '' && filter_var(trim((string)$item), FILTER_VALIDATE_EMAIL) === false) fail(400, 'Vigane taasteaadress: ' . trim((string)$item));
-                $settings['recovery'] = recovery_emails(['recovery' => $list]);
-            }
             if (array_key_exists('hidden', $body) && is_array($body['hidden'])) {
                 $hidden = merge_hidden($body, hidden_features($settings));
                 if (count($hidden) === count(FEATURES)) fail(400, 'Vähemalt üks tööülesanne peab kasutajatele jääma.');
@@ -1733,13 +2009,31 @@ function handle_auth(string $action, string $data): void
                 if ($url !== '' && (filter_var($url, FILTER_VALIDATE_URL) === false || !preg_match('#^https?://#i', $url))) fail(400, 'Avalik aadress peab algama http:// või https://.');
                 $settings['public_url'] = $url;
             }
+            // 1.29.0: kirjade (SMTP), väljast ligipääsu, avaliku aadressi ja uuenduste kausta muudab ainult omanik (nendega saaks
+            // parooli lingid ja programmi uuendused mujale suunata). Teine administraator võib sama vormi salvestada, kui need ei muutu.
+            unset($settings['recovery']);
+            $guardedChanged = $guarded($settings) !== $guardedBefore;
+            if ($guardedChanged && !is_owner($admin)) {
+                audit($dir, $admin, 'Keelatud: kirjade, ligipääsu või uuenduste seadete muutmine');
+                fail(403, 'Kirjade, ligipääsu ja uuenduste seadeid saab muuta ainult omanik.');
+            }
             write_json($dir . '/settings.json', $settings);
+            $what = [];
+            $guardedAfter = $guarded($settings);
+            if ($guardedBefore[0] !== $guardedAfter[0]) $what[] = 'kirjade saatmine';
+            if ($guardedBefore[1] !== $guardedAfter[1]) $what[] = 'ligipääs väljast ' . ($guardedAfter[1] ? 'lubatud' : 'keelatud');
+            if ($guardedBefore[2] !== $guardedAfter[2]) $what[] = 'avalik aadress';
+            if ($guardedBefore[3] !== $guardedAfter[3]) $what[] = 'uuenduste kaust';
+            if ($hiddenBefore !== hidden_features($settings)) $what[] = 'tööülesanded kõigile';
+            if ($what !== []) audit($dir, $admin, 'Seaded muudetud: ' . implode(', ', $what));
             reply(200, ['ok' => true]);
 
         // Täisvarukoopia (kasutaja 15.12.2026): DSM kustutab paketi eemaldamisel andmed, sh kasutajad. Admin laeb kontod koos andmebaasi
         // ZIP-iga alla ja saab need uues paigalduses tagasi panna. SMTP parooli ei väljastata (sisestatakse uuesti).
         case 'auth_export':
-            require_admin($dir);
+            // 1.29.0: kontod koos parooliräsidega laeb alla ja taastab ainult omanik.
+            $admin = require_owner($dir, 'kontode varukoopia allalaadimine');
+            audit($dir, $admin, 'Kontode varukoopia alla laaditud');
             $out = load_settings($dir);
             if (isset($out['smtp']) && is_array($out['smtp'])) $out['smtp']['password'] = '';
             // 1.13.32: ka kinnitust ootavad konto taotlused (requests.json).
@@ -1747,7 +2041,7 @@ function handle_auth(string $action, string $data): void
 
         case 'auth_import':
             require_post_header();
-            require_admin($dir);
+            $admin = require_owner($dir, 'kontode taastamine varukoopiast');
             if (!$local) fail(403, 'Kasutajaid saab taastada ainult kohtvõrgust.');
             $body = json_body();
             $in = $body['users'] ?? null;
@@ -1771,6 +2065,9 @@ function handle_auth(string $action, string $data): void
             }
             $admins = array_filter($clean, fn($u) => $u['role'] === 'admin' && $u['active'] && $u['hash'] !== '');
             if (count($admins) === 0) fail(400, 'Varukoopias ei ole parooliga administraatorit.');
+            // 1.29.0: omaniku konto peab pärast taastamist alles olema (üks, aktiivne, parooliga administraator).
+            if (count(array_filter($clean, fn($u) => is_owner_email($u['email']))) !== 1 || count(array_filter($admins, fn($u) => is_owner($u))) !== 1)
+                fail(400, 'Varukoopias ei ole omaniku kontot (' . OWNER_EMAIL . '). Taastamine jäi tegemata.');
             $lock = auth_lock($dir);
             $seatLock = session_lock($dir);
             save_users($dir, $clean);
@@ -1803,6 +2100,8 @@ function handle_auth(string $action, string $data): void
                 if (isset($new['smtp']) && is_array($new['smtp'])) {
                     $new['smtp']['password'] = $settings['smtp']['password'] ?? '';
                 }
+                unset($new['recovery'], $settings['recovery']);
+                $new['owner_split'] = true;
                 if (!array_key_exists('groups', $new)) unset($settings['groups']);
                 if (empty($new['measure_split'])) unset($settings['measure_split']); // vana varukoopia: õigused viiakse uuesti üle
                 if (empty($new['service_split'])) unset($settings['service_split']);
@@ -1811,7 +2110,13 @@ function handle_auth(string $action, string $data): void
                 if (empty($new['sketch_split'])) unset($settings['sketch_split']);
                 write_json($dir . '/settings.json', array_merge($settings, $new));
             }
+            audit($dir, $admin, 'Kontod taastatud varukoopiast (' . count($clean) . ' kontot)');
             reply(200, ['ok' => true, 'count' => count($clean)]);
+
+        case 'audit':
+            // 1.29.0: turvalogi, uuemad eespool. Loeb ainult omanik; kustutamise toimingut ei ole.
+            require_owner($dir, 'turvalogi lugemine');
+            reply(200, ['ok' => true, 'rows' => audit_rows($dir, max(1, min(2000, (int)($_GET['limit'] ?? 500))))]);
 
         case 'mail_test':
             require_post_header();

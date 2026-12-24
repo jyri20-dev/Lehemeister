@@ -35,53 +35,12 @@ const string UiConfig =
 const string HaldusHtml =
     "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>Lehemeistri haldus</title></head><body>\n" +
     "<p>Avan Lehemeistri haldust… <a id=\"l\" href=\"/" + Alias + "/?haldus\">Ava</a></p>\n" +
-    "<script>var u='http://'+location.hostname+'/" + Alias + "/?haldus&dsm='+encodeURIComponent(location.origin);document.getElementById('l').href=u;location.replace(u);</script>\n" +
+    "<script>var u='http://'+location.hostname+'/" + Alias + "/?haldus';document.getElementById('l').href=u;location.replace(u);</script>\n" +
     "</body></html>\n";
-// Administraatori taastamine NAS-i kaudu (kasutaja soov 16.12.2026: parool ununes või kirjad ei tööta). CGI DSM-i all
-// (/webman/3rdparty/lehemeister/taasta.cgi): DSM-i sisselogimine (login.cgi → SynoToken → authenticate.cgi, DSM 7 muster) ja
-// grupp administrators (gid 101). Ilma CGI-ta (Ülesannete ajasti root-kasutajana või SSH) prindib lingi. Kirjutab
-// data/auth/dsm-taaste.json (sha256, 30 min, ühekordne); auth.php annab sellega administraatori parooli/konto (kutse liik "dsm").
-const string TaastaCgi =
-    "#!/bin/sh\n" +
-    "AUTH=/var/packages/" + PackageName + "/var/data/auth\n" +
-    "make_token() {\n" +
-    "  TOKEN=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n')\n" +
-    "  HASH=$(printf '%s' \"$TOKEN\" | sha256sum | cut -d' ' -f1)\n" +
-    "  EXP=$(( $(date +%s) + 1800 ))\n" +
-    "  BY=$(printf '%s' \"$1\" | tr -cd 'A-Za-z0-9._@-')\n" +
-    "  mkdir -p \"$AUTH\" || return 1\n" +
-    "  printf '{\"hash\":\"%s\",\"expires\":%s,\"by\":\"%s\"}\\n' \"$HASH\" \"$EXP\" \"$BY\" > \"$AUTH/dsm-taaste.json\" || return 1\n" +
-    "  chmod 0660 \"$AUTH/dsm-taaste.json\" 2>/dev/null\n" +
-    "  [ \"$(id -u)\" = \"0\" ] && chown " + PackageName + ":http \"$AUTH/dsm-taaste.json\" 2>/dev/null\n" +
-    "  return 0\n" +
-    "}\n" +
-    "if [ -z \"$GATEWAY_INTERFACE\" ]; then\n" +
-    "  make_token \"${SUDO_USER:-$(id -un)}\" || { echo \"Ei saanud kirjutada kausta $AUTH\"; exit 1; }\n" +
-    "  echo \"Lehemeistri administraatori taastamine: ava 30 minuti jooksul brauseris\"\n" +
-    "  echo \"http://<NAS-i aadress>/" + Alias + "/?kutse=$TOKEN\"\n" +
-    "  exit 0\n" +
-    "fi\n" +
-    "page() {\n" +
-    "  printf 'Content-Type: text/html; charset=utf-8\\r\\n\\r\\n'\n" +
-    "  printf '<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Lehemeistri haldus</title></head><body style=\"font-family:sans-serif;max-width:640px;margin:40px auto\"><h2>Lehemeistri administraatori taastamine</h2>%s</body></html>\\n' \"$1\"\n" +
-    "  exit 0\n" +
-    "}\n" +
-    "[ \"$REQUEST_METHOD\" = \"POST\" ] && REQUEST_METHOD=GET\n" +
-    "export REQUEST_METHOD\n" +
-    "LOGIN=$(/usr/syno/synoman/webman/login.cgi 2>/dev/null)\n" +
-    "SYNOTOKEN=$(printf '%s' \"$LOGIN\" | tr -d '\\r\\n' | sed -n 's/.*\"SynoToken\" *: *\"\\([^\"]*\\)\".*/\\1/p')\n" +
-    "if [ -n \"$SYNOTOKEN\" ]; then\n" +
-    "  if [ -z \"$QUERY_STRING\" ]; then QUERY_STRING=\"SynoToken=$SYNOTOKEN\"; else QUERY_STRING=\"$QUERY_STRING&SynoToken=$SYNOTOKEN\"; fi\n" +
-    "  export QUERY_STRING\n" +
-    "fi\n" +
-    "DSMUSER=$(/usr/syno/synoman/webman/modules/authenticate.cgi 2>/dev/null | tr -d '\\r\\n')\n" +
-    "[ -z \"$DSMUSER\" ] && page '<p>DSM-i sisselogimist ei leitud. Logi DSM-i sisse (administraatorina) ja ava „Lehemeistri haldus“ → „Taasta ligipääs NAS-i kaudu“ uuesti.</p><p>Teine võimalus: DSM → Juhtpaneel → Ülesannete ajasti → Loo → Plaanitud ülesanne → Kasutaja määratud skript, kasutaja root, skript <code>/var/packages/" + PackageName + "/target/ui/taasta.cgi</code>; käivita ja vaata „Kuva tulemus“.</p>'\n" +
-    "ADMIN=no\n" +
-    "id -G \"$DSMUSER\" 2>/dev/null | tr ' ' '\\n' | grep -qx 101 && ADMIN=yes\n" +
-    "grep -q \"^administrators:.*[:,]$DSMUSER\\(,\\|$\\)\" /etc/group 2>/dev/null && ADMIN=yes\n" +
-    "[ \"$ADMIN\" = \"yes\" ] || page \"<p>DSM-i kasutaja $DSMUSER ei ole NAS-i administraator. Taastada saab ainult administrators grupi liige.</p>\"\n" +
-    "make_token \"$DSMUSER\" || page '<p>Andmekausta ei saanud kirjutada. Kasuta Ülesannete ajastit (kasutaja root), vt eespool.</p>'\n" +
-    "page \"<p>DSM-i administraator <b>$DSMUSER</b> kinnitatud. Avan Lehemeistri, seal paned administraatori e-posti ja uue parooli (link kehtib 30 min).</p><p><a id=\\\"l\\\" href=\\\"/" + Alias + "/?kutse=$TOKEN\\\">Ava Lehemeister</a></p><script>var u='http://'+location.hostname+'/" + Alias + "/?kutse=$TOKEN';document.getElementById('l').href=u;location.replace(u);</script>\"\n";
+// 1.29.0 (kasutaja 24.12.2026: "litsentsi saan ainult mina taastada … sisse ehitatud peab olema"): DSM-i taastelinki (ui/taasta.cgi,
+// 16.12.2026) enam paketis ei ole – sellega sai iga NAS-i administraator teha ükskõik millise e-posti Lehemeistri administraatoriks.
+// Halduse ligipääsu taastab ainult omanik: lingiga oma aadressile või omaniku võtmega (veebikausta omanik.pub = võtme avalik pool,
+// vt auth.php "omanik"). Paketi uuendamisel kaob vana taasta.cgi NAS-ist koos vana target-kaustaga; auth.php seda faili enam ei loe.
 
 var options = ParseArgs(args);
 if (!options.TryGetValue("web", out var webFolder) || !options.TryGetValue("out", out var outFile) || !options.TryGetValue("version", out var version))
@@ -154,8 +113,6 @@ using (var tgz = new MemoryStream())
                 AddFile(tar, "ui/images/icon_" + size + ".png", iconBytes, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
             AddFile(tar, "ui/config", Encoding.UTF8.GetBytes(UiConfig), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
             AddFile(tar, "ui/haldus.html", Encoding.UTF8.GetBytes(HaldusHtml), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
-            AddFile(tar, "ui/taasta.cgi", new UTF8Encoding(false).GetBytes(TaastaCgi.Replace("\r\n", "\n")),
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
         }
     }
     packageTgz = tgz.ToArray();
@@ -264,6 +221,11 @@ using (var spk = new TarWriter(output, TarEntryFormat.Gnu, leaveOpen: false))
     }
 }
 Console.WriteLine("NAS-i pakett: " + outFile);
+// 1.29.0: omaniku võtme avalik pool (Lehemeister.exe --omanik → DxfSorter.Web/wwwroot/omanik.pub). Ilma selleta saab omanik ligipääsu
+// taastada ainult lingiga oma e-postile ja tühja paigalduse esimese konto saab teha kohtvõrgust ilma allkirjata.
+Console.WriteLine(File.Exists(Path.Combine(webFolder, "omanik.pub"))
+    ? "Omaniku võti: avalik pool (omanik.pub) on paketis."
+    : "Omaniku võti: PUUDUB (omanik.pub ei ole veebikaustas). Loo võti: Lehemeister.exe --omanik, salvesta avalik pool faili DxfSorter.Web\\wwwroot\\omanik.pub ja ehita uuesti.");
 Console.WriteLine("Versioon " + buildVersion + ", veebifaile " + (extractBytes / 1024 / 1024) + " MB, package.tgz " + (packageTgz.Length / 1024 / 1024) + " MB.");
 return 0;
 

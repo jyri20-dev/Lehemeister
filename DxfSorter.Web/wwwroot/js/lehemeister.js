@@ -470,5 +470,24 @@ window.lm = (function () {
         });
     }
 
-    return { init, setMesh, setSection, setMarks, pick3d, showModel, setSimulation, showSimulation, simAction, download, svgPoint, svgView, toPng, releaseUpload };
+    // 1.29.0: tekst lõikelauale (omaniku võtme väljakutse). navigator.clipboard töötab ainult HTTPS-is; NAS on kohtvõrgus HTTP,
+    // seal kopeeritakse ajutise tekstivälja kaudu.
+    async function copyText(text) {
+        try {
+            if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+        } catch { /* proovime vana viisi */ }
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch { ok = false; }
+        document.body.removeChild(area);
+        return ok;
+    }
+
+    return { init, setMesh, setSection, setMarks, pick3d, showModel, setSimulation, showSimulation, simAction, download, svgPoint, svgView, toPng, releaseUpload, copyText };
 })();

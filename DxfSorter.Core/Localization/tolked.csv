@@ -2451,3 +2451,50 @@ Kihi nimest ei selgu painde suund (üles/alla): eeldatud üles. Kontrolli suunda
 Nurka paindejoone kõrval ei ole (;There is no angle next to the bend line (;Рядом с линией гиба нет угла (;osa
 joont): eeldatud 90°. Kontrolli nurka.;lines): 90° is assumed. Check the angle.;линий): принято 90°. Проверьте угол.;osa
 Failist ei leitud ühtegi objekti, mida Joonestus oskab näidata:;No objects that Drafting can show were found in the file:;В файле не найдено объектов, которые может показать Черчение:;algus
+# 1.29.0: omaniku võtme tööriist (Lehemeister.exe --omanik): võtmefail, avalik pool, NAS-i väljakutse allkiri.
+Allkirjasta;Sign;Подписать;
+Kopeeri allkiri;Copy signature;Копировать подпись;
+Salvesta avalik pool (omanik.pub)…;Save public part (omanik.pub)…;Сохранить открытую часть (omanik.pub)…;
+Lehemeistri omaniku võti;Lehemeister owner key;Ключ владельца Lehemeister;
+Omaniku võti tõestab NAS-ile, et halduse ligipääsu taastab omanik. Võtmefail on parooliga krüptitud: faili ja parooli hoia ainult enda käes. NAS-is on ainult võtme avalik pool.;The owner key proves to the NAS that it is the owner who restores admin access. The key file is encrypted with a password: keep the file and the password only to yourself. The NAS holds only the public part of the key.;Ключ владельца подтверждает NAS, что доступ к управлению восстанавливает владелец. Файл ключа зашифрован паролем: храните файл и пароль только у себя. На NAS находится только открытая часть ключа.;
+1. Võtmefail;1. Key file;1. Файл ключа;
+Vali võtmefail…;Choose key file…;Выбрать файл ключа…;
+Loo uus võti…;Create new key…;Создать новый ключ…;
+2. Allkirjasta NAS-i väljakutse;2. Sign the NAS challenge;2. Подписать запрос NAS;
+Väljakutse (kopeeri NAS-i lehelt);Challenge (copy from the NAS page);Запрос (скопируйте со страницы NAS);
+Võtmefaili parool;Key file password;Пароль файла ключа;
+Allkiri (kleebi NAS-i lehele);Signature (paste into the NAS page);Подпись (вставьте на странице NAS);
+Vali omaniku võtmefail;Choose the owner key file;Выберите файл ключа владельца;
+Omaniku võti (*.pem);Owner key (*.pem);Ключ владельца (*.pem);
+Võtmefail valitud. Kleebi väljakutse ja sisesta võtmefaili parool.;Key file chosen. Paste the challenge and enter the key file password.;Файл ключа выбран. Вставьте запрос и введите пароль файла ключа.;
+Salvesta omaniku võtmefail (hoia ainult enda käes);Save the owner key file (keep it only to yourself);Сохраните файл ключа владельца (храните только у себя);
+Loodud võti ei läbinud kontrolli. Proovi uuesti.;The created key did not pass the check. Try again.;Созданный ключ не прошёл проверку. Попробуйте ещё раз.;
+Võtmefail on salvestatud. Avalik pool jäi salvestamata: vajuta "Salvesta avalik pool (omanik.pub)…".;The key file is saved. The public part was not saved: click "Save public part (omanik.pub)…".;Файл ключа сохранён. Открытая часть не сохранена: нажмите «Сохранить открытую часть (omanik.pub)…».;
+Võti on loodud. Pane omanik.pub kausta DxfSorter.Web\wwwroot ja ehita NAS-i pakett uuesti (Build-Nas.cmd).;The key is created. Put omanik.pub into the folder DxfSorter.Web\wwwroot and rebuild the NAS package (Build-Nas.cmd).;Ключ создан. Поместите omanik.pub в папку DxfSorter.Web\wwwroot и пересоберите пакет NAS (Build-Nas.cmd).;
+Võti on loodud.;The key is created.;Ключ создан.;
+1. Võtmefail ja selle parool on ainult sinu käes. Kui kaotad faili või parooli, ei saa selle võtmega enam midagi taastada.;1. The key file and its password are only in your hands. If you lose the file or the password, nothing can be restored with this key any more.;1. Файл ключа и пароль к нему есть только у вас. Если вы потеряете файл или пароль, этим ключом больше ничего нельзя будет восстановить.;
+2. Avalik pool (omanik.pub) pane repo kausta DxfSorter.Web\wwwroot ja ehita NAS-i pakett uuesti (Build-Nas.cmd).;2. Put the public part (omanik.pub) into the repo folder DxfSorter.Web\wwwroot and rebuild the NAS package (Build-Nas.cmd).;2. Открытую часть (omanik.pub) поместите в папку репозитория DxfSorter.Web\wwwroot и пересоберите пакет NAS (Build-Nas.cmd).;
+3. Pärast paketi paigaldamist näitab Haldus → Seaded: "Omaniku võti: paketti sisse ehitatud".;3. After installing the package, Admin → Settings shows: "Owner key: built into the package".;3. После установки пакета в разделе Управление → Настройки будет: «Ключ владельца: встроен в пакет».;
+Faili ei saanud salvestada:;The file could not be saved:;Не удалось сохранить файл:;
+Salvesta avalik pool: repo kaust DxfSorter.Web\wwwroot;Save the public part: repo folder DxfSorter.Web\wwwroot;Сохраните открытую часть: папка репозитория DxfSorter.Web\wwwroot;
+Omaniku võtme avalik pool (omanik.pub);Public part of the owner key (omanik.pub);Открытая часть ключа владельца (omanik.pub);
+Sisesta võtmefaili parool.;Enter the key file password.;Введите пароль файла ключа.;
+Avalik pool on salvestatud. Pane see kausta DxfSorter.Web\wwwroot ja ehita NAS-i pakett uuesti.;The public part is saved. Put it into the folder DxfSorter.Web\wwwroot and rebuild the NAS package.;Открытая часть сохранена. Поместите её в папку DxfSorter.Web\wwwroot и пересоберите пакет NAS.;
+Faili ei saanud lugeda ega salvestada:;The file could not be read or saved:;Не удалось прочитать или сохранить файл:;
+Vali võtmefail või loo uus võti.;Choose a key file or create a new key.;Выберите файл ключа или создайте новый ключ.;
+Väljakutse peab olema 40 märki (numbrid 0–9 ja tähed A–F). Kopeeri see NAS-i lehelt uuesti.;The challenge must be 40 characters (digits 0–9 and letters A–F). Copy it from the NAS page again.;Запрос должен содержать 40 знаков (цифры 0–9 и буквы A–F). Скопируйте его со страницы NAS ещё раз.;
+Allkiri on valmis. Kopeeri see ja kleebi NAS-i lehele (väljakutse kehtib 15 minutit ja ühe korra).;The signature is ready. Copy it and paste it into the NAS page (the challenge is valid for 15 minutes and for one use).;Подпись готова. Скопируйте её и вставьте на странице NAS (запрос действует 15 минут и один раз).;
+Võtmefaili ei saanud lugeda:;The key file could not be read:;Не удалось прочитать файл ключа:;
+Allkiri on lõikelaual. Kleebi see NAS-i lehele.;The signature is on the clipboard. Paste it into the NAS page.;Подпись в буфере обмена. Вставьте её на странице NAS.;
+Lõikelauale ei saanud kopeerida. Vali allkirja tekst ja kopeeri käsitsi (Ctrl+C).;Could not copy to the clipboard. Select the signature text and copy it manually (Ctrl+C).;Не удалось скопировать в буфер обмена. Выделите текст подписи и скопируйте вручную (Ctrl+C).;
+Uue võtmefaili parool;Password for the new key file;Пароль нового файла ключа;
+Loo võti;Create key;Создать ключ;
+Parool kaitseb võtmefaili: ilma selleta on fail kasutu. Vähemalt 12 märki. Parooli ei salvestata kuhugi – kui see ununeb, tuleb teha uus võti ja NAS-i pakett uuesti ehitada.;The password protects the key file: without it the file is useless. At least 12 characters. The password is not saved anywhere – if you forget it, a new key must be made and the NAS package rebuilt.;Пароль защищает файл ключа: без него файл бесполезен. Не менее 12 знаков. Пароль нигде не сохраняется – если вы его забудете, придётся создать новый ключ и пересобрать пакет NAS.;
+Parool peab olema vähemalt 12 märki.;The password must be at least 12 characters.;Пароль должен содержать не менее 12 знаков.;
+Võtmefaili parool peab olema vähemalt 12 märki.;The key file password must be at least 12 characters.;Пароль файла ключа должен содержать не менее 12 знаков.;
+Võtit ei saanud selles arvutis luua (Windowsi krüptoteenus vastas veaga):;The key could not be created on this computer (the Windows crypto service returned an error):;Не удалось создать ключ на этом компьютере (служба шифрования Windows вернула ошибку):;algus
+Avalikku poolt ei saanud võtmefailist lugeda:;The public part could not be read from the key file:;Не удалось прочитать открытую часть из файла ключа:;algus
+Allkirja ei saanud anda (Windowsi krüptoteenus vastas veaga):;The signature could not be made (the Windows crypto service returned an error):;Не удалось создать подпись (служба шифрования Windows вернула ошибку):;algus
+Võtmefaili ei saanud avada: vale parool või fail ei ole Lehemeistri omaniku võti.;The key file could not be opened: wrong password, or the file is not a Lehemeister owner key.;Не удалось открыть файл ключа: неверный пароль или файл не является ключом владельца Lehemeister.;
+Parool uuesti;Password again;Пароль ещё раз;
+Paroolid ei ole samad.;The passwords are not the same.;Пароли не совпадают.;

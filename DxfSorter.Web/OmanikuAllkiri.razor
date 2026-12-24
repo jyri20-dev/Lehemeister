@@ -1,0 +1,83 @@
+@* 1.29.0 (kasutaja 24.12.2026: "litsentsi saan ainult mina taastada … sisse ehitatud peab olema"): omaniku võtme väljakutse ja
+   allkiri esimesel käivitusel ja omaniku taastamisel. NAS annab ühekordse väljakutse, omanik allkirjastab selle oma arvutis
+   (Lehemeister.exe --omanik: võtmefail + selle parool) ja kleebib allkirja siia. Salajane võti ei liigu kuhugi. *@
+@inject IJSRuntime JS
+
+<div class="owner-proof">
+    <div class="owner-step">
+        <span class="owner-step-no">1</span>
+        <div class="owner-step-body">
+            <strong>Väljakutse</strong>
+            @if (Challenge == "")
+            {
+                <p class="muted">NAS annab ühekordse koodi, mis kehtib @minutes minutit.</p>
+                <div class="buttons"><button class="button" type="button" @onclick="Ask" disabled="@(Busy || asking)">Küsi väljakutse</button></div>
+            }
+            else
+            {
+                <code class="owner-code" title="Väljakutse">@Pretty</code>
+                <div class="buttons">
+                    <button class="button" type="button" @onclick="Copy">@(copied ? "Kopeeritud" : "Kopeeri")</button>
+                    <button class="button" type="button" @onclick="Ask" disabled="@(Busy || asking)">Uus väljakutse</button>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="owner-step">
+        <span class="owner-step-no">2</span>
+        <div class="owner-step-body">
+            <strong>Allkiri</strong>
+            <p class="muted">Käivita oma arvutis <code>Lehemeister.exe --omanik</code>, vali võtmefail, kleebi väljakutse ja kopeeri allkiri siia.</p>
+            <textarea class="owner-signature" rows="3" value="@Signature" @oninput="Typed" placeholder="allkiri" spellcheck="false" autocomplete="off"
+                      aria-label="Allkiri" disabled="@(Challenge == "")"></textarea>
+        </div>
+    </div>
+</div>
+
+@code {
+    /// <summary>"recover" (omaniku taastamine) või "setup" (esimene käivitus).</summary>
+    [Parameter] public string Purpose { get; set; } = "recover";
+    [Parameter] public string Challenge { get; set; } = "";
+    [Parameter] public EventCallback<string> ChallengeChanged { get; set; }
+    [Parameter] public string Signature { get; set; } = "";
+    [Parameter] public EventCallback<string> SignatureChanged { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<string> OnError { get; set; }
+
+    private bool asking, copied;
+    private int minutes = 15;
+
+    /// <summary>Väljakutse neljaste rühmadena (loetavam; NAS ja tööriist eiravad tühikuid ja tähesuurust).</summary>
+    private string Pretty => string.Join(" ", Enumerable.Range(0, (Challenge.Length + 3) / 4).Select(i => Challenge.Substring(i * 4, Math.Min(4, Challenge.Length - i * 4)).ToUpperInvariant()));
+
+    private async Task Ask()
+    {
+        if (asking) return;
+        asking = true;
+        copied = false;
+        try
+        {
+            var reply = await Auth.OwnerChallengeAsync(Purpose);
+            minutes = reply.Minutes;
+            await SignatureChanged.InvokeAsync("");
+            await ChallengeChanged.InvokeAsync(reply.Challenge);
+            await OnError.InvokeAsync("");
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            await OnError.InvokeAsync(ex.Message);
+        }
+        finally
+        {
+            asking = false;
+        }
+    }
+
+    private async Task Copy()
+    {
+        try { copied = await JS.InvokeAsync<bool>("lm.copyText", Pretty); }
+        catch (JSException) { copied = false; }
+    }
+
+    private Task Typed(ChangeEventArgs e) => SignatureChanged.InvokeAsync(e.Value?.ToString() ?? "");
+}

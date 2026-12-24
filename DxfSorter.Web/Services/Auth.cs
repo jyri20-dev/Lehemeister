@@ -36,6 +36,8 @@ public static class Auth
         public List<string> operators { get; set; } = new();
         /// <summary>1.19.0: kasutajale näidatakse ainult vestlusi (Haldus → Kasutajad → „Näita ainult vestlusi“).</summary>
         public bool chat_only { get; set; }
+        /// <summary>1.29.0: omanik (NAS-i sisse ehitatud aadress). Tema kontot muudab ainult ta ise; teisi administraatoreid ainult tema.</summary>
+        public bool owner { get; set; }
         public bool IsAdmin => role == "admin";
         public bool HasEmail => email?.Contains('@') == true;
         public string Shown => string.IsNullOrWhiteSpace(name) ? email : name;
@@ -94,8 +96,10 @@ public static class Auth
         public SmtpSettings smtp { get; set; } = new();
         public bool allow_remote { get; set; }
         public string public_url { get; set; } = "";
-        /// <summary>Administraatori parooli taastamise lisaaadressid, komaga.</summary>
-        public string recovery { get; set; } = "";
+        /// <summary>1.29.0: sisselogitud administraator on omanik (kirjade, ligipääsu ja uuenduste seadeid muudab ainult tema).</summary>
+        public bool owner { get; set; }
+        /// <summary>1.29.0: NAS-i paketis on omaniku võti (ligipääsu saab taastada võtmega).</summary>
+        public bool owner_key { get; set; }
         /// <summary>Windowsi programmi uuenduste võrgukaust (\\NAS\kaust).</summary>
         public string update_folder { get; set; } = "";
         public string detected_url { get; set; } = "";
@@ -185,16 +189,54 @@ public static class Auth
     /// <summary>Avati link "Lehemeistri haldus" (?haldus): pärast sisselogimist Haldus.</summary>
     public static bool OpenAdmin { get; set; }
 
-    /// <summary>DSM-i aadress (?dsm=…, haldus.html annab), tühi = sama host pordil 5000.</summary>
-    public static string DsmOrigin { get; set; } = "";
+    // ---- 1.29.0 omanik (kasutaja 24.12.2026: "litsentsi saan ainult mina taastada … sisse ehitatud peab olema") ----
+    // DSM-i taastelink (taasta.cgi) ja taasteaadressid on ära võetud. Omanik taastab ligipääsu lingiga, mis läheb ainult tema
+    // aadressile („Unustasid parooli?“), või omaniku võtmega (väljakutse + allkiri, Lehemeister.exe --omanik).
 
-    /// <summary>DSM-i administraatori taastamise leht (paketi ui/taasta.cgi): uus administraatori parool ilma e-postita.</summary>
-    public static string DsmRecoverUrl(string currentUri)
+    /// <summary>NAS-is on omaniku konto olemas.</summary>
+    public static bool OwnerExists { get; private set; }
+    /// <summary>NAS-i paketis on omaniku võti: ligipääsu saab taastada võtmega; esimene käivitus nõuab allkirja.</summary>
+    public static bool OwnerKey { get; private set; }
+    /// <summary>Omaniku aadress (näeb administraator; sisselogimata ainult tühjas paigalduses).</summary>
+    public static string OwnerEmail { get; private set; } = "";
+    /// <summary>Omaniku kontot veel ei ole ja sisselogitud administraator on ainus: ta võib oma aadressi omaniku omaks muuta.</summary>
+    public static bool OwnerClaim { get; private set; }
+    public static bool IsOwner => User?.owner == true;
+
+    /// <summary>Uus väljakutse omaniku võtmele (40 märki, kehtib veerand tundi, ühekordne). purpose: "recover" või "setup".</summary>
+    public static async Task<(string Challenge, int Minutes)> OwnerChallengeAsync(string purpose)
     {
-        var origin = DsmOrigin;
-        if (string.IsNullOrEmpty(origin)) origin = "http://" + new Uri(currentUri).Host + ":5000";
-        return origin + "/webman/3rdparty/lehemeister/taasta.cgi";
+        var reply = await PostAsync("owner_challenge", new { purpose });
+        return (reply.GetProperty("challenge").GetString() ?? "", reply.TryGetProperty("minutes", out var m) && m.ValueKind == JsonValueKind.Number ? m.GetInt32() : 15);
     }
+
+    /// <summary>Omanik taastab ligipääsu oma võtmega: uus parool, teised seansid lõpevad.</summary>
+    public static async Task OwnerRecoverAsync(string challenge, string signature, string password, string name) =>
+        await AfterLoginAsync(await PostAsync("owner_recover", new { challenge, signature, password, name, device_name = "Brauser" }));
+
+    /// <summary>Ainus administraator võtab omaniku aadressi oma konto aadressiks (vana paigaldus; NAS kontrollib tingimusi).</summary>
+    public static async Task ClaimOwnerAsync()
+    {
+        await PostAsync("user_update", new { email = User?.email ?? "", new_email = OwnerEmail });
+        await RefreshAsync();
+    }
+
+    public sealed class AuditRow
+    {
+        public long t { get; set; }
+        public string who { get; set; } = "";
+        public string name { get; set; } = "";
+        public string text { get; set; } = "";
+        public string ip { get; set; } = "";
+        public string When => DateTimeOffset.FromUnixTimeSeconds(t).LocalDateTime.ToString("dd.MM.yyyy HH:mm:ss");
+        public string Who => name != "" ? name : who != "" ? who : "sisselogimata";
+        public bool Denied => text.StartsWith("Keelatud", StringComparison.Ordinal) || text.StartsWith("Vale parool", StringComparison.Ordinal) || text.Contains("valet parooli", StringComparison.Ordinal) || text.Contains("ei sobinud", StringComparison.Ordinal);
+    }
+
+    /// <summary>Turvalogi, uuemad eespool (ainult omanik).</summary>
+    public static async Task<List<AuditRow>> AuditAsync(int limit = 500) =>
+        (await GetAsync("audit&limit=" + limit)).GetProperty("rows").Deserialize<List<AuditRow>>() ?? new();
+
     public static UserInfo User { get; private set; }
     /// <summary>Kutse või parooli lingi tunnus aadressist (?kutse=…).</summary>
     public static string InviteToken { get; set; }
@@ -254,16 +296,22 @@ public static class Auth
         Hidden = state.TryGetProperty("hidden", out var hidden) && hidden.ValueKind == JsonValueKind.Array
             ? hidden.EnumerateArray().Select(h => h.GetString() ?? "").ToList() : new List<string>();
         ReadTeams(state);
+        var owner = state.TryGetProperty("owner", out var ownerState) && ownerState.ValueKind == JsonValueKind.Object ? ownerState : default;
+        OwnerExists = Bool(owner, "exists");
+        OwnerKey = Bool(owner, "key");
+        OwnerClaim = Bool(owner, "claim");
+        OwnerEmail = owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty("email", out var ownerEmail) ? ownerEmail.GetString() ?? "" : "";
         User = state.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object ? user.Deserialize<UserInfo>() : null;
         Changed?.Invoke();
     }
 
     private static bool Bool(JsonElement element, string name) => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
-    /// <summary>Kasutajad, kutsed ja seaded varukoopiaks (ainult admin; SMTP parool jääb välja). Null, kui NAS-i pole.</summary>
+    /// <summary>Kasutajad, kutsed ja seaded varukoopiaks (1.29.0: ainult omanik; SMTP parool jääb välja). Null, kui NAS-i pole
+    /// või sisselogitu ei ole omanik.</summary>
     public static async Task<string> ExportAccountsAsync()
     {
-        if (!Required || !IsAdmin) return null;
+        if (!Required || !IsOwner) return null;
         var reply = await GetAsync("auth_export");
         // 1.13.32: ka ootel taotlused (vanem NAS-i pakett neid ei saada).
         var data = new System.Collections.Generic.Dictionary<string, JsonElement>
@@ -331,8 +379,9 @@ public static class Auth
         await RefreshAsync();
     }
 
-    public static async Task SetupAsync(string email, string name, string password) =>
-        await AfterLoginAsync(await PostAsync("setup", new { email, name, password }));
+    /// <summary>Esimene käivitus: omaniku konto. Kui paketis on omaniku võti, siis väljakutse ja allkirjaga.</summary>
+    public static async Task SetupAsync(string email, string name, string password, string challenge = "", string signature = "") =>
+        await AfterLoginAsync(await PostAsync("setup", new { email, name, password, challenge, signature }));
 
     public static async Task LoginAsync(string email, string password, string name = "") =>
         await AfterLoginAsync(await PostAsync("login", new { email, password, name, device_name = "Brauser" }));
@@ -651,9 +700,9 @@ public static class Auth
             public_url = reply.GetProperty("public_url").GetString() ?? "",
             detected_url = reply.GetProperty("detected_url").GetString() ?? "",
             hidden = reply.TryGetProperty("hidden", out var hidden) ? hidden.Deserialize<List<string>>() ?? new() : new(),
-            recovery = reply.TryGetProperty("recovery", out var recovery) && recovery.ValueKind == JsonValueKind.Array
-                ? string.Join(", ", recovery.EnumerateArray().Select(r => r.GetString())) : "",
             update_folder = reply.TryGetProperty("update_folder", out var folder) ? folder.GetString() ?? "" : "",
+            owner = Bool(reply, "owner"),
+            owner_key = Bool(reply, "owner_key"),
         };
     }
 
@@ -671,7 +720,6 @@ public static class Auth
             settings.public_url,
             settings.hidden,
             known = Features.Select(f => f.Key).ToList(),
-            settings.recovery,
             settings.update_folder,
         });
         await RefreshAsync();

@@ -53,6 +53,31 @@ Module Program
             WorkspaceUpdate.ApplyAndRestart(args)
             Return
         End If
+        ' 1.29.0: omaniku võtme tööriist (võtme loomine, NAS-i väljakutse allkirjastamine). Ei vaja NAS-i ega sisselogimist –
+        ' seda kasutatakse just siis, kui haldusesse ei saa. --omanik-kontroll <kaust>: sama loogika enesekontroll ilma aknata.
+        If args.Length > 0 AndAlso args(0) = OwnerKeyForm.CheckSwitch Then
+            Environment.ExitCode = 1
+            If args.Length <> 2 Then Return
+            Dim problem As String
+            Try
+                problem = OwnerKey.RunCheck(args(1))
+            Catch ex As Exception
+                problem = ex.GetType().Name & ": " & ex.Message
+            End Try
+            File.WriteAllText(Path.Combine(args(1), "omaniku-voti-kontroll.txt"), If(problem = "", "PASS: omaniku võti – loomine, krüptitud fail, allkiri ja kontroll.", "FAIL: " & problem))
+            If problem = "" Then Environment.ExitCode = 0
+            Return
+        End If
+        If args.Length > 0 AndAlso args(0) = OwnerKeyForm.Switch Then
+            DxfSorter.UiText.Language = ReadLanguage()
+            Application.SetHighDpiMode(HighDpiMode.SystemAware)
+            Application.EnableVisualStyles()
+            Application.SetCompatibleTextRenderingDefault(False)
+            Using ownerTool As New OwnerKeyForm()
+                Application.Run(ownerTool)
+            End Using
+            Return
+        End If
         Dim restarted = args.Length > 0 AndAlso args(0) = WorkspaceUpdate.RestartSwitch
         If restarted Then WorkspaceUpdate.CleanAfterRestart(args)
         ' 1.17.0: Windowsiga koos käivitatud Lehemeister jääb vaikselt teavitusalale.

@@ -181,6 +181,11 @@ else
                         <button class="@SubClass("topics")" @onclick='() => adminTab = "topics"'>Vestluskanalid</button>
                         <button class="@SubClass("suggestions")" @onclick='() => adminTab = "suggestions"'>Ettepanekud</button>
                         <button class="@SubClass("settings")" @onclick='() => adminTab = "settings"'>Seaded</button>
+                        @* 1.29.0: turvalogi näeb ainult omanik. *@
+                        @if (Auth.IsOwner)
+                        {
+                            <button class="@SubClass("audit")" @onclick='() => adminTab = "audit"'>Turvalogi</button>
+                        }
                     }
                     <button class="@SubClass("data")" @onclick='() => adminTab = "data"'>Andmebaas@(UserData.Shared ? "" : " (ainult see brauser)")</button>
                 </div>
@@ -203,6 +208,10 @@ else
                 else if (AdminTab == "suggestions")
                 {
                     <Ettepanekud />
+                }
+                else if (AdminTab == "audit" && Auth.IsOwner)
+                {
+                    <Turvalogi />
                 }
                 else if (AdminTab == "settings")
                 {
@@ -380,7 +389,8 @@ else
     private void OpenWeb() => tab = FirstWebTab;
     private string FirstWebTab => Auth.Visible("sort") ? "sort" : LaserVisible ? "clean" : Auth.Visible("bend") ? "bend" : ChatAllowed ? "chat" : "home";
     private string SubClass(string name) => AdminTab == name ? "view-button active" : "view-button";
-    private string AdminTab => (adminTab == "users" || adminTab == "errors" || adminTab == "suggestions" || adminTab == "clients" || adminTab == "topics" || adminTab == "settings") && !Auth.Required ? "data" : adminTab;
+    private string AdminTab => (adminTab == "users" || adminTab == "errors" || adminTab == "suggestions" || adminTab == "clients" || adminTab == "topics" || adminTab == "settings" || adminTab == "audit") && !Auth.Required ? "data"
+        : adminTab == "audit" && !Auth.IsOwner ? "users" : adminTab;
 
     // Haldus (kasutajad, ühine andmebaas, Laserile) on NAS-is ainult administraatorile. Ilma NAS-ita (arendus, üks kasutaja)
     // on see nähtav; kui NAS-i andmebaas ei vasta, ei ole (andmeid ei saa seal muuta ja leht oleks kõigile avatud).
@@ -398,9 +408,6 @@ else
             if (parts.Length == 2 && parts[0] == "kutse") Auth.InviteToken = Uri.UnescapeDataString(parts[1]);
             // Lehemeistri haldus (NAS-i teine link ja administraatori teate link): ?haldus → pärast sisselogimist Haldus → Kasutajad.
             if (parts[0] == "haldus") Auth.OpenAdmin = true;
-            // DSM-i aadress (haldus.html annab, nt https://nas:5001): sealt taastelink taasta.cgi (DSM-i administraator).
-            if (parts.Length == 2 && parts[0] == "dsm" && Uri.TryCreate(Uri.UnescapeDataString(parts[1]), UriKind.Absolute, out var dsm)
-                && (dsm.Scheme == "http" || dsm.Scheme == "https")) Auth.DsmOrigin = dsm.GetLeftPart(UriPartial.Authority);
         }
         if (Auth.OpenAdmin && Auth.LoggedIn && ShowAdmin) { tab = "admin"; adminTab = "users"; }
         if (Auth.LoggedIn && string.IsNullOrEmpty(Auth.InviteToken) && !UserData.Loaded) await UserData.InitAsync(Http);

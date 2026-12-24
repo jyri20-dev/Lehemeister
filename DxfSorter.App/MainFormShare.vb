@@ -81,6 +81,9 @@ Partial Public Class MainForm
                                                 mailRefreshButton.Enabled = False
                                                 Try
                                                     Await CheckSharesAsync()
+                                                    ' 1.27.2 (Jüri 24.12.2026: "kui ma siin Uuenda vajutan, võiks programmi ka uuendada"): sama nupp kontrollib ka
+                                                    ' programmi uuendust. Uuenduse leidmisel ilmub riba nupuga „Uuenda kohe“; ilma selleta ei paigaldata midagi.
+                                                    Await CheckForUpdatesAsync(False, atStartup:=True)
                                                 Finally
                                                     mailRefreshButton.Enabled = True
                                                 End Try

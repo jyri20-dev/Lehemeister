@@ -24,6 +24,7 @@ Partial Friend NotInheritable Class CadWorkspace
     Private repeatCheck As CheckBox
     Private auxCheck As CheckBox
     Private explorerMoved As Boolean
+    Private shownStyle As Integer = -1
     Private lastStructureCount As Integer = -1
     Private lastStructureCheck As Date
     Private drawingPen As CADability.Attribute.LineWidth
@@ -423,9 +424,15 @@ Partial Friend NotInheritable Class CadWorkspace
             ApplyAuxVisibility()
             FillLineTypes()
             ShowCurrentColour()
+            Dim changed = shownStyle <> If(flat, 1, 0)
+            shownStyle = If(flat, 1, 0)
             If flat Then
-                cad.CadFrame.OnCommand("MenuId.Projection.Direction.FromTop")
+                SendCommand("MenuId.Projection.Direction.FromTop")
                 If Not HasObjects() Then ShowStartArea()
+            ElseIf changed OrElse Not HasObjects() Then
+                ' 3D mudel avaneb ruumilises vaates; tühjal mudelil on näha võrk nullpunkti ümber (enne jäi pealtvaade, nullpunkt akna nurgas).
+                SendCommand("MenuId.Projection.Direction.Isometric")
+                If HasObjects() Then SendCommand("MenuId.Zoom.Total") Else ShowStartArea()
             End If
             lastStructureCount = -1
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
@@ -438,7 +445,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim view = TryCast(cad.CadFrame.ActiveView, CADability.ModelView)
         If view Is Nothing Then Return
         Try
-            view.ZoomToRect(New CADability.BoundingRect(-80, -60, 320, 240))
+            view.ZoomToRect(If(draftStyle, New CADability.BoundingRect(-80, -60, 320, 240), New CADability.BoundingRect(-700, -500, 700, 500)))
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.EventInfo("Joonestus: algvaade", ex.Message)
         End Try

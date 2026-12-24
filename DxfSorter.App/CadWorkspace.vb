@@ -84,12 +84,24 @@ Partial Friend NotInheritable Class CadWorkspace
         End Try
     End Sub
 
+    ' 1.27.2: vaate suuna käsud (pealt, eest, paremalt, isomeetria) kuuluvad CADability vaatele, mitte aknale – akna kaudu saadetuna ei
+    ' juhtunud midagi (Jüri 24.12.2026: "iso ei tööta üldse"). Need saadetakse nüüd otse aktiivsele vaatele; muu käsk, mida aken ei
+    ' tunnista, proovitakse samuti vaate peal.
+    Private Function SendCommand(id As String) As Boolean
+        Dim view = TryCast(cad.CadFrame.ActiveView, CADability.UserInterface.ICommandHandler)
+        If view IsNot Nothing AndAlso id.StartsWith("MenuId.Projection.", StringComparison.Ordinal) Then
+            If view.OnCommand(id) Then Return True
+        End If
+        If cad.CadFrame.OnCommand(id) Then Return True
+        Return view IsNot Nothing AndAlso view.OnCommand(id)
+    End Function
+
     Private Sub RunCommand(menuId As String, Optional aux As Boolean = False)
         If Not EnsureStarted() Then Return
         Try
             ' 1.26.0: abijoone režiim kehtib ainult abijoone nupust käivitatud käsu ajal.
             auxMode = aux
-            cad.CadFrame.OnCommand("MenuId." & menuId)
+            SendCommand("MenuId." & menuId)
             cad.CadCanvas.Focus()
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus 2D/3D: käsk " & menuId, ex)
@@ -138,7 +150,7 @@ Partial Friend NotInheritable Class CadWorkspace
             cad.CadFrame.Project = loaded
             ' 1.25.0: uus mudel tähendab uut vaadet – 2D joonise taust, teljed ja pealtvaade pannakse uuesti.
             ShowStyle(draftStyle)
-            cad.CadFrame.OnCommand("MenuId.Zoom.Total")
+            SendCommand("MenuId.Zoom.Total")
             statusLabel.Text = "Avatud: " & Path.GetFileName(fileName)
             Diagnostics.EventInfo("Joonestus 2D/3D: fail avatud", format, fileName)
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException

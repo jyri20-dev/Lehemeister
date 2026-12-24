@@ -266,6 +266,9 @@ function installer_text(): string
     if (preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?(?::\d{1,5})?$/D', $host) === 1 && preg_match('#^[A-Za-z0-9/_.\-]+$#D', $path) === 1) {
         $text = (string)preg_replace('/^\$nas = \'[^\']*\'$/m', '$nas = \'' . (is_https() ? 'https' : 'http') . '://' . $host . $path . '\'', $text, 1);
     }
+    // 1.34.0: IP-aadressiga varuserver – paigaldusfail usaldab ainult seda ühte sertifikaati.
+    $config = is_https() ? backup_config(auth_dir($GLOBALS['data'])) : [];
+    if (preg_match('/^[A-F0-9]{64}$/D', (string)($config['own_cert'] ?? '')) === 1) $text = (string)preg_replace('/^\$cert = \'\'$/m', '$cert = \'' . $config['own_cert'] . '\'', $text, 1);
     return str_replace("\n", "\r\n", $text);
 }
 
@@ -797,6 +800,8 @@ require __DIR__ . '/varu.php';
 // 1.31.0: varu-NAS vastab väljast ainult seansi kontrollile ja põhi-NAS-ile; muu kehtib „allow_remote“ järgi.
 $mirrorOpen = in_array((string)($_GET['a'] ?? ''), ['auth_state', 'mirror_put'], true) && is_mirror(auth_dir($data));
 // 1.33.0 (kasutaja 24.12.2026: "igalt poolt … ei ole vaja eraldi parooli, et sealt see alla laeks"): programmi allalaadimine on avatud.
+// 1.35.0: varuserveri haldus avaneb kodusest võrgust ja ettevõtte võrgust (sama avalik aadress, kust põhi-NAS ühendust võtab).
+$mirrorOpen = $mirrorOpen || (is_mirror(auth_dir($data)) && company_client(auth_dir($data)));
 $outside = !is_local_client($_SERVER['REMOTE_ADDR'] ?? '');
 $mirrorOpen = $mirrorOpen || (in_array((string)($_GET['a'] ?? 'ping'), ['ping', 'release_get', 'installer'], true) && public_download($data));
 if (!$mirrorOpen && !is_local_client($_SERVER['REMOTE_ADDR'] ?? '') && !(load_settings(auth_dir($data))['allow_remote'] ?? false)) fail(403, 'Andmebaas on kättesaadav ainult kohtvõrgust.');

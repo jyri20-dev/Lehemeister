@@ -4,7 +4,14 @@
 <section class="home-hero">
     <div class="home-logo">Lehemeister</div>
     <p class="home-lead">Painutus, Laserile, detailide eraldaja ja jooniste puhastaja – Windowsi programm.</p>
+    @if (loaded && release == null && Auth.DownloadOnly)
+    {
+        <p class="state warn">Programmi ei ole veel sellesse serverisse jõudnud. Proovi hiljem uuesti.</p>
+    }
+    else
+    {
     <a class="home-download" href="api.php?a=installer" download="Paigalda-Lehemeister.cmd">⬇ Lae alla Lehemeister</a>
+    }
     <p class="home-version">Windowsi programm@(release == null ? "" : " " + release.version) · uuendab end ise ettevõtte NAS-ist</p>
     @if (release != null)
     {
@@ -23,5 +30,11 @@
     // NAS-i üles laaditud programm (Haldus → Kasutajad → Seaded), kasutaja soov 19.12.2026: versioon ja otselink avalehel.
     private Auth.ReleaseInfo release;
 
-    protected override async Task OnInitializedAsync() => release = await Auth.ReleaseAsync();
+    private bool loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        release = await Auth.ReleaseAsync();
+        loaded = true;
+    }
 }

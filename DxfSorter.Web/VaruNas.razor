@@ -10,7 +10,7 @@
 else if (info.role == "mirror")
 {
     <p class="state good">See NAS on varu-NAS. Viimati saadud: @info.When</p>
-    <p class="muted">Kontod, õigused ja andmebaas tulevad põhi-NAS-ist; siin neid muuta ei saa. Kui põhi-NAS on kadunud, lülita varu välja: siis töötab see NAS iseseisvalt.</p>
+    <p class="muted">Kontod, õigused ja andmebaas tulevad põhi-NAS-ist. Kasutajaid ja rühmi saad muuta ka siin; muu tehakse põhi-NAS-is. Kui põhi-NAS on kadunud, lülita varu välja: siis töötab see NAS iseseisvalt.</p>
     @if (key != "")
     {
         <label class="field"><span>Võti (näidatakse ainult praegu)</span><textarea class="owner-signature" rows="2" readonly>@key</textarea></label>
@@ -22,8 +22,10 @@ else if (info.role == "mirror")
 else if (info.role == "main")
 {
     <p class="state @(info.last_error == "" ? "good" : "bad")">@(info.last_error == "" ? "Töötab." : info.last_error) Viimati saadetud: @info.When</p>
-    <p class="muted">@info.url – muudatused lähevad sinna umbes iga 10 minuti järel. Kui see NAS ei vasta, küsib programm litsentsi sealt.
+    <p class="muted">@info.url – muudatused lähevad sinna umbes iga 5 minuti järel. Kui see NAS ei vasta, küsib programm litsentsi sealt.
         @(info.skipped > 0 ? info.skipped + " faili on üle 10 MB ja neid ei saadeta." : "")</p>
+    @if (info.cert != "") { <p class="muted">Sertifikaat ei vasta aadressile, aga varu-NAS kinnitas selle võtmega: ühendus on turvaline. Sõrmejälg @(info.cert[..16])…</p> }
+    @if (info.got_time > 0) { <p class="muted">Varuserverist tuli viimati @info.got muudatust (@info.GotWhen).</p> }
     @if (info.release_note != "") { <p class="muted">@info.release_note</p> }
     <div class="buttons">
         <button class="button primary" type="button" @onclick="Push" disabled="@busy">Saada kohe</button>
@@ -40,7 +42,7 @@ else
     </div>
     <p><b>2.</b> Paigalda kodu NAS-i Paketikeskuses (sobib ka QuickConnecti kaudu) pakett <b>Lehemeister varuserver</b> (teeb <code>Build-Varu.cmd</code>) ja kleebi võti paigaldamise aknasse.</p>
     <p><b>3.</b> Suuna kodu ruuteris TCP-port <b>53492</b> kodu NAS-i samale pordile.</p>
-    <p><b>4.</b> Sisesta aadress ja vajuta „Ühenda“. Aadress peab olema nimi, millele kodu NAS-il on sertifikaat; QuickConnecti aadress ei sobi.</p>
+    <p><b>4.</b> Sisesta aadress ja vajuta „Ühenda“. Sobib ka staatiline IP, nt <code>https://80.0.0.1:53492/</code> (siis hoiatab veebileht brauseris sertifikaadi pärast). QuickConnecti aadress ei sobi.</p>
     <label class="field"><span>Varu-NAS-i aadress</span><input @bind="url" placeholder="https://minu-nas.synology.me:53492/" /></label>
     <label class="field"><span>Võti</span><input @bind="input" autocomplete="off" spellcheck="false" /></label>
     <div class="buttons"><button class="button primary" type="button" @onclick="Connect" disabled="@busy">Ühenda</button></div>

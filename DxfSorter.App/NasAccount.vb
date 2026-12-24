@@ -173,6 +173,8 @@ Friend Module NasAccount
         Public Property UpdateFolder As String = ""
         ''' <summary>1.31.0: varu-NAS-i aadress (NAS annab selle sisseloginud kasutajale; Haldus → Seaded → Varu-NAS).</summary>
         Public Property Backup As String = ""
+        ''' <summary>1.34.0: varu-NAS-i sertifikaadi SHA-256, kui aadress on IP (sertifikaat ei vasta nimele); tühi = tavaline kontroll.</summary>
+        Public Property BackupCert As String = ""
     End Class
 
     ''' <summary>Litsents (kasutaja soov 16.12.2026): NAS peab kasutaja kinnitama vähemalt iga 30 päeva järel.</summary>
@@ -187,6 +189,7 @@ Friend Module NasAccount
     End Property
     Private updateFolderValue As String
     Private backupValue As String
+    Private backupCertValue As String
 
     ''' <summary>Päevi litsentsi kontrollini (ainult kui NAS nõuab sisselogimist).</summary>
     Public Property LicenseDaysLeft As Integer = 30
@@ -207,7 +210,8 @@ Friend Module NasAccount
             Dim state As New SavedState With {.Login = login, .Person = If(person, If(login = "", "", previous.Person)), .Token = If(token, ""), .Name = UserName, .Admin = IsAdmin,
                 .Hidden = Hidden.ToList(), .Operators = Operators.ToList(), .ChatOnly = ChatOnly, .Required = Required, .Verified = If(verified <> DateTime.MinValue, verified, previous.Verified),
                 .VerifiedDevice = If(verified <> DateTime.MinValue, DeviceId.Value, previous.VerifiedDevice),
-                .UpdateFolder = If(updateFolderValue, previous.UpdateFolder), .Backup = If(backupValue, previous.Backup)}
+                .UpdateFolder = If(updateFolderValue, previous.UpdateFolder), .Backup = If(backupValue, previous.Backup),
+                .BackupCert = If(backupCertValue, previous.BackupCert)}
             File.WriteAllText(StateFile, JsonSerializer.Serialize(state))
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
         End Try
@@ -416,7 +420,11 @@ Friend Module NasAccount
         Try
             Dim target As New Uri(saved.Backup)
             If target.Scheme <> Uri.UriSchemeHttps AndAlso Not PrivateHost(target.Host) Then Return False
-            Using handler As New HttpClientHandler With {.UseCookies = False, .AllowAutoRedirect = False},
+            Dim pin = If(saved.BackupCert, "")
+            Using handler As New HttpClientHandler With {.UseCookies = False, .AllowAutoRedirect = False,
+                      .ServerCertificateCustomValidationCallback = Function(request, certificate, chain, errors) errors = Net.Security.SslPolicyErrors.None OrElse
+                          (pin.Length = 64 AndAlso certificate IsNot Nothing AndAlso
+                           String.Equals(certificate.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256), pin, StringComparison.OrdinalIgnoreCase))},
                   backupClient As New HttpClient(handler) With {.BaseAddress = target, .Timeout = TimeSpan.FromSeconds(8)}
                 backupClient.DefaultRequestHeaders.Add("X-Lehemeister", "1")
                 backupClient.DefaultRequestHeaders.Add("Cookie", CookieName & "=" & saved.Token)
@@ -507,6 +515,7 @@ Friend Module NasAccount
         ApplyUser(state)
         Online = True
         If state("backup") IsNot Nothing Then backupValue = state("backup").GetValue(Of String)()
+        If state("backup_cert") IsNot Nothing Then backupCertValue = state("backup_cert").GetValue(Of String)()
         SaveState(login, person, verified)
         LicenseDaysLeft = Math.Max(0, CInt(Math.Floor(LicenseDays - Math.Max(0, age))))
         StatusText = If(age >= LicenseNoticeDays,

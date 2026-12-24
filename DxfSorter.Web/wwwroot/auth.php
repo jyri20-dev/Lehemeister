@@ -1337,7 +1337,11 @@ function handle_auth(string $action, string $data): void
                     'claim' => $isAdmin && !owner_exists($all) && admin_count($all) === 1 && (string)($user['hash'] ?? '') !== ''],
                 'device_revoked' => $user === null && !empty($session['revoked']),
                 // 1.31.0: varu-NAS-i aadress (programm küsib sealt, kui see NAS ei vasta) ja kas vastab varu-NAS ise.
-                'backup' => $user !== null && (backup_config($dir)['last_ok'] ?? 0) > 0 ? (string)(backup_config($dir)['url'] ?? '') : '', 'mirror' => is_mirror($dir),
+                'backup' => $user !== null && (backup_config($dir)['last_ok'] ?? 0) > 0 ? (string)(backup_config($dir)['url'] ?? '') : '',
+                // 1.34.0: varu-NAS-i tõendatud sertifikaat (SHA-256), kui aadress on IP või sertifikaat ei vasta nimele; muidu tühi.
+                'backup_cert' => $user !== null ? (string)(backup_config($dir)['cert'] ?? '') : '', 'mirror' => is_mirror($dir),
+                // 1.35.0: kas sellest võrgust saab siia sisse logida ja mitu varuserveris tehtud muudatust ootab põhi-NAS-i.
+                'manage' => $local || ($settings['allow_remote'] ?? false) || (is_mirror($dir) && company_client($dir)), 'mirror_waiting' => $isAdmin ? sync_waiting($dir) : 0,
                 'license' => ['windows' => !empty($session['windows']), 'local' => $local,
                     'local_verified' => (int)($session['local_verified'] ?? 0),
                     'notice_due' => !empty($session['windows']) && (int)($session['local_verified'] ?? 0) + LICENSE_NOTICE_DAYS * 86400 <= time(),
@@ -1346,7 +1350,7 @@ function handle_auth(string $action, string $data): void
                 // Windowsi programm teab selle järgi, kas NAS tunneb Mõõdumeistri õigust (vana paketiga kehtib puhastaja oma).
                 'features' => FEATURES,
                 'groups' => $user === null ? [] : known_groups(),
-                'register_allowed' => $local,
+                'register_allowed' => $local && !is_mirror($dir),
                 'pending' => $isAdmin ? count(load_requests($dir)) : 0]);
 
         case 'register':

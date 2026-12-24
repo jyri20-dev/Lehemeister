@@ -11,6 +11,12 @@ exit /b
 $ErrorActionPreference = 'Stop'
 # Vanem Windows ei paku https-i jaoks ise TLS 1.2 (varuserver).
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+# Kui serveri aadress on IP, ei vasta sertifikaat nimele: siis usaldatakse ainult selle serveri enda sertifikaati (SHA-256).
+$cert = ''
+if ($cert) {
+    Add-Type -TypeDefinition 'public static class LehemeisterCert { public static string Pin; public static void Use(string pin) { Pin = pin; System.Net.ServicePointManager.ServerCertificateValidationCallback = Check; } static bool Check(object sender, System.Security.Cryptography.X509Certificates.X509Certificate certificate, System.Security.Cryptography.X509Certificates.X509Chain chain, System.Net.Security.SslPolicyErrors errors) { if (errors == System.Net.Security.SslPolicyErrors.None) return true; if (certificate == null) return false; using (var sha = System.Security.Cryptography.SHA256.Create()) return System.BitConverter.ToString(sha.ComputeHash(certificate.GetRawCertData())).Replace("-", "") == Pin; } }'
+    [LehemeisterCert]::Use($cert)
+}
 $oldShare = '\\192.168.0.6\MONITOR Client Setup\Programmid\Lehemeister'
 $nas = 'http://192.168.1.31/lehemeister/api.php'
 Write-Host 'Lehemeister: paigaldus serverist' -ForegroundColor Cyan

@@ -290,6 +290,9 @@ public static class Auth
 
     /// <summary>1.33.0: väljast avatud leht, kus saab ainult programmi alla laadida (varu-NAS või ainult allalaadimiseks avatud NAS).</summary>
     public static bool DownloadOnly { get; private set; }
+    /// <summary>1.35.0: see on varuserver; siin saab muuta tavakasutajaid ja rühmi.</summary>
+    public static bool Mirror { get; private set; }
+    public static int MirrorWaiting { get; private set; }
 
     public static async Task RefreshAsync()
     {
@@ -302,7 +305,9 @@ public static class Auth
         Pending = state.TryGetProperty("pending", out var pending) && pending.ValueKind == JsonValueKind.Number ? pending.GetInt32() : 0;
         Hidden = state.TryGetProperty("hidden", out var hidden) && hidden.ValueKind == JsonValueKind.Array
             ? hidden.EnumerateArray().Select(h => h.GetString() ?? "").ToList() : new List<string>();
-        DownloadOnly = Bool(state, "mirror") && state.TryGetProperty("license", out var license) && license.ValueKind == JsonValueKind.Object && !Bool(license, "local");
+        Mirror = Bool(state, "mirror");
+        MirrorWaiting = state.TryGetProperty("mirror_waiting", out var waiting) && waiting.ValueKind == JsonValueKind.Number ? waiting.GetInt32() : 0;
+        DownloadOnly = Mirror && !Bool(state, "manage");
         ReadTeams(state);
         var owner = state.TryGetProperty("owner", out var ownerState) && ownerState.ValueKind == JsonValueKind.Object ? ownerState : default;
         OwnerExists = Bool(owner, "exists");
@@ -755,6 +760,12 @@ public static class Auth
         public string last_error { get; set; } = "";
         public int skipped { get; set; }
         public string release_note { get; set; } = "";
+        /// <summary>1.34.0: varu-NAS-i võtmega tõendatud sertifikaat, kui see ei vasta aadressile (IP).</summary>
+        public string cert { get; set; } = "";
+        /// <summary>1.35.0: mitu varuserveris tehtud muudatust viimati üle tuli ja millal.</summary>
+        public int got { get; set; }
+        public long got_time { get; set; }
+        public string GotWhen => DateTimeOffset.FromUnixTimeSeconds(got_time).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
         public string When => last_ok == 0 ? "veel mitte" : DateTimeOffset.FromUnixTimeSeconds(last_ok).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
     }
 

@@ -1497,6 +1497,7 @@ Partial Friend Class BendCheckForm
             Diagnostics.Record("Painde kontroll: arvutus", ex)
         Finally
             UpdateOrderButton()
+            SyncSimPicture()
         End Try
     End Sub
 
@@ -1512,7 +1513,8 @@ Partial Friend Class BendCheckForm
         flatCanvas.DisplayPattern(Nothing)
         flatCanvas.Display(Nothing, 0)
         If inputMode = "tray" Then ShowTrayFlat()
-        ClearSimulation("")
+        ' 1.26.0: põhjus läheb ka Simulatsiooni vaatesse (enne jäi see seal tühjaks); kui mudel on olemas, on pildil mudel ja põhjus.
+        ClearSimulation(message)
         FillProtocol(New List(Of BendProtocolRow))
         ShowBendSelection(-1)
         ShowRadius(Double.NaN, Double.NaN)
@@ -2925,12 +2927,14 @@ Partial Friend Class BendCheckForm
         currentView = mode
         ' Pinnalaotuse joonisest painutatud detail: simulatsioon on 3D-vaates (BendCheckForm.DrawingFlat).
         Dim drawingSim = mode = "sim" AndAlso IsDrawingSimMode()
-        simScenePicker.Visible = Not drawingSim
-        simOrientationButton.Visible = Not drawingSim
+        ' 1.26.0: kui pingi simulatsiooni ega 3D-voltimist ei ole, näitab Simulatsiooni vaade detaili ennast koos põhjusega (SimulationView).
+        Dim partOnly = mode = "sim" AndAlso Not drawingSim AndAlso SimShowsPartOnly()
+        simScenePicker.Visible = Not drawingSim AndAlso Not partOnly
+        simOrientationButton.Visible = Not drawingSim AndAlso Not partOnly
         simOrientationButton.Enabled = simTools IsNot Nothing
-        simCanvas.Visible = mode = "sim" AndAlso Not drawingSim
+        simCanvas.Visible = mode = "sim" AndAlso Not drawingSim AndAlso Not partOnly
         sketchCanvas.Visible = mode = "sketch"
-        canvas3D.Visible = mode = "3d" OrElse drawingSim
+        canvas3D.Visible = mode = "3d" OrElse drawingSim OrElse partOnly
         simPanel.Visible = mode = "sim"
         sketchPanel.Visible = mode = "sketch"
         protocolPanel.Visible = mode = "protocol"
@@ -2958,6 +2962,8 @@ Partial Friend Class BendCheckForm
             End If
         ElseIf drawingSim Then
             StartDrawingSim()
+        ElseIf partOnly Then
+            ShowPartOnlySim()
         Else
             DrawSimulation()
         End If

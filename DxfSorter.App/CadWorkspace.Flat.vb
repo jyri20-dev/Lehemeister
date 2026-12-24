@@ -22,7 +22,7 @@ Partial Friend NotInheritable Class CadWorkspace
     Private colourSwatch As Panel
     Private lineTypeCaption As Label
     ' Nupp ja selle CADability käsk: ikoon võetakse käsu järgi (varuks pildi number), sees/väljas olek küsitakse CADabilitylt.
-    Private ReadOnly iconItems As New List(Of (Item As ToolStripItem, MenuId As String, Spare As Integer))
+    Private ReadOnly iconItems As New List(Of (Item As ToolStripItem, MenuId As String, Spare As Integer, Aux As Boolean))
     Private ReadOnly iconButtons As New List(Of (Item As Button, MenuId As String, Spare As Integer))
     Private ReadOnly stateItems As New List(Of (Item As ToolStripButton, MenuId As String))
     Private iconsAssigned As Boolean
@@ -33,20 +33,40 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ' ---------- nupuribad ----------
 
-    Private Function BarButton(bar As ToolStrip, caption As String, menuId As String, spare As Integer, Optional run As Action = Nothing) As ToolStripButton
+    Private Function BarButton(bar As ToolStrip, caption As String, menuId As String, spare As Integer, Optional run As Action = Nothing,
+                               Optional aux As Boolean = False) As ToolStripButton
         Dim item As New ToolStripButton(caption) With {.DisplayStyle = ToolStripItemDisplayStyle.Text, .AutoToolTip = True, .Margin = New Padding(1)}
-        If run Is Nothing Then
-            AddHandler item.Click, Sub() RunFlatCommand(menuId, caption)
-        Else
+        If run IsNot Nothing Then
             AddHandler item.Click, Sub() run()
+        ElseIf aux Then
+            AddHandler item.Click, Sub() RunAuxCommand(menuId, caption)
+        Else
+            AddHandler item.Click, Sub() RunFlatCommand(menuId, caption)
         End If
         bar.Items.Add(item)
-        iconItems.Add((item, menuId, spare))
+        iconItems.Add((item, menuId, spare, aux))
         Return item
     End Function
 
     Private Sub BarToggle(bar As ToolStrip, caption As String, menuId As String, spare As Integer)
         stateItems.Add((BarButton(bar, caption, menuId, spare), menuId))
+    End Sub
+
+    ' Nupp koos valikutega (1.26.0): klõps nupul teeb esimese käsu, nool avab samalaadsed käsud (need olid 1.25.0-s vasakus tulbas,
+    ' kuhu nüüd tulid abijooned).
+    Private Sub BarChoice(bar As ToolStrip, ParamArray choices As (Caption As String, MenuId As String, Spare As Integer)())
+        Dim first = choices(0)
+        Dim item As New ToolStripSplitButton(first.Caption) With {.DisplayStyle = ToolStripItemDisplayStyle.Text, .AutoToolTip = True, .Margin = New Padding(1)}
+        AddHandler item.ButtonClick, Sub() RunFlatCommand(first.MenuId, first.Caption)
+        iconItems.Add((item, first.MenuId, first.Spare, False))
+        For Each choice In choices
+            Dim entry As New ToolStripMenuItem(choice.Caption)
+            Dim picked = choice
+            AddHandler entry.Click, Sub() RunFlatCommand(picked.MenuId, picked.Caption)
+            item.DropDownItems.Add(entry)
+            iconItems.Add((entry, choice.MenuId, choice.Spare, False))
+        Next
+        bar.Items.Add(item)
     End Sub
 
     Private Sub BuildFlatBars()
@@ -61,49 +81,60 @@ Partial Friend NotInheritable Class CadWorkspace
         BarButton(drawBar, "Ava joonis (DXF, DWG, STEP)", Nothing, 1, Sub() ChooseFile())
         BarButton(drawBar, "Salvesta DXF", Nothing, 2, Sub() SaveAs("dxf"))
         drawBar.Items.Add(New ToolStripSeparator())
+        BarButton(drawBar, "Kustuta valitud objektid", "Object.Delete", 149)
+        BarButton(drawBar, "Kustuta kõik abijooned", Nothing, AuxIconDelete, Sub() DeleteAuxLines())
+        drawBar.Items.Add(New ToolStripSeparator())
         BarButton(drawBar, "Punkt", "Constr.Point", 27)
-        BarButton(drawBar, "Joon kahe punkti vahel", "Constr.Line.TwoPoints", 40)
+        BarChoice(drawBar, ("Joon kahe punkti vahel", "Constr.Line.TwoPoints", 40), ("Joon: punkt, pikkus ja nurk", "Constr.Line.PointLengthAngle", 41),
+                  ("Paralleeljoon kindlal kaugusel", "Constr.Line.ParallelDist", 47), ("Paralleeljoon läbi punkti", "Constr.Line.ParallelPoint", 48),
+                  ("Ristjoon punktist joonele", "Constr.Line.PointPerp", 45), ("Puutuja punktist ringile", "Constr.Line.PointTangent", 42),
+                  ("Puutuja kahele ringile", "Constr.Line.TwoTangents", 43), ("Puutuja kindla nurga all", "Constr.Line.TangentAngle", 44),
+                  ("Nurgapoolitaja", "Constr.Line.BisectAngle", 46), ("Keskristsirge kahe punkti vahel", "Constr.Line.MiddlePerp", 49),
+                  ("Murdjoon (mitu lõiku)", "Constr.Polyline", 37))
         BarButton(drawBar, "Horisontaaljoon", Nothing, AxisIconHorizontal, Sub() StartAxisLine(True))
         BarButton(drawBar, "Vertikaaljoon", Nothing, AxisIconVertical, Sub() StartAxisLine(False))
         drawBar.Items.Add(New ToolStripSeparator())
-        BarButton(drawBar, "Ristkülik kahe nurga järgi", "Constr.Rect.2DiagonalPoints", 52)
-        BarButton(drawBar, "Ring: keskpunkt ja raadius", "Constr.Circle.CenterRadius", 53)
-        BarButton(drawBar, "Kaar läbi kolme punkti", "Constr.Arc.3Points", 64)
+        BarChoice(drawBar, ("Ristkülik kahe nurga järgi", "Constr.Rect.2DiagonalPoints", 52), ("Ristkülik: punkt, laius, kõrgus ja nurk", "Constr.Rect.PointWidthHeightAngle", 50),
+                  ("Korrapärane hulknurk", "Constr.Polygon", 80))
+        BarChoice(drawBar, ("Ring: keskpunkt ja raadius", "Constr.Circle.CenterRadius", 53), ("Ring kahe punkti järgi", "Constr.Circle.2Points", 55),
+                  ("Ring kolme punkti järgi", "Constr.Circle.3Points", 56), ("Ring: puutuja, punkt ja raadius", "Constr.Circle.TangentPointRadius", 57),
+                  ("Ring: kaks puutujat ja raadius", "Constr.Circle.TwoTangentsRadius", 58), ("Ring kolme puutujaga", "Constr.Circle.ThreeTangents", 59),
+                  ("Ellips", "Constr.Ellipse.CenterRadius", 81))
+        BarChoice(drawBar, ("Kaar läbi kolme punkti", "Constr.Arc.3Points", 64), ("Kaar: keskpunkt, algus ja lõpp", "Constr.Arc.CenterStartEnd", 60),
+                  ("Kaar: kaks punkti ja raadius", "Constr.Arc.2PointsRadius", 62), ("Kaar: kaks puutujat ja raadius", "Constr.Arc.TwoTangentsRadius", 63))
         BarButton(drawBar, "Tekst", "Constr.Text.1Point", 19)
+        BarButton(drawBar, "Viirutus kontuuri sisse", "Constr.Hatch.Inside", 25)
         drawBar.Items.Add(New ToolStripSeparator())
         BarButton(drawBar, "Faas: lõika nurk maha", "Cut.Off", 76)
         BarButton(drawBar, "Ümarda nurk raadiusega", "Round.Off", 77)
         BarButton(drawBar, "Ümarda nurk sissepoole", "Round.In", 79)
         BarButton(drawBar, "Ümarda mitu nurka korraga", "RoundMultiple", 78)
 
-        ' Vasak tulp: abijooned, ringid, kaared.
-        BarButton(sideBar, "Joon: punkt, pikkus ja nurk", "Constr.Line.PointLengthAngle", 41)
-        BarButton(sideBar, "Paralleeljoon kindlal kaugusel", "Constr.Line.ParallelDist", 47)
-        BarButton(sideBar, "Paralleeljoon läbi punkti", "Constr.Line.ParallelPoint", 48)
-        BarButton(sideBar, "Ristjoon punktist joonele", "Constr.Line.PointPerp", 45)
-        BarButton(sideBar, "Puutuja punktist ringile", "Constr.Line.PointTangent", 42)
-        BarButton(sideBar, "Puutuja kahele ringile", "Constr.Line.TwoTangents", 43)
-        BarButton(sideBar, "Puutuja kindla nurga all", "Constr.Line.TangentAngle", 44)
-        BarButton(sideBar, "Nurgapoolitaja", "Constr.Line.BisectAngle", 46)
-        BarButton(sideBar, "Keskristsirge kahe punkti vahel", "Constr.Line.MiddlePerp", 49)
+        ' Vasak tulp (1.26.0): abijooned ja abiringid nagu kasutaja 2D CAD-is. Sama joonistuskäsk, tulemus läheb abijooneks.
+        BarButton(sideBar, "Abijoon läbi kahe punkti", "Constr.Line.TwoPoints", 40, aux:=True)
+        BarButton(sideBar, "Paralleelne abijoon kindlal kaugusel", "Constr.Line.ParallelDist", 47, aux:=True)
+        BarButton(sideBar, "Paralleelne abijoon läbi punkti", "Constr.Line.ParallelPoint", 48, aux:=True)
+        BarButton(sideBar, "Horisontaalne abijoon", Nothing, AuxIconHorizontal, Sub() StartAuxAxis(True))
+        BarButton(sideBar, "Vertikaalne abijoon", Nothing, AuxIconVertical, Sub() StartAuxAxis(False))
+        BarButton(sideBar, "Abijoon puutujana punktist ringile", "Constr.Line.PointTangent", 42, aux:=True)
+        BarButton(sideBar, "Ristuv abijoon punktist joonele", "Constr.Line.PointPerp", 45, aux:=True)
+        BarButton(sideBar, "Abijoon nurga all: punkt ja nurk", "Constr.Line.PointLengthAngle", 41, aux:=True)
+        BarButton(sideBar, "Nurgapoolitaja abijoonena", "Constr.Line.BisectAngle", 46, aux:=True)
+        BarButton(sideBar, "Abijoon puutujana kahele ringile", "Constr.Line.TwoTangents", 43, aux:=True)
+        BarButton(sideBar, "Keskristsirge abijoonena", "Constr.Line.MiddlePerp", 49, aux:=True)
         sideBar.Items.Add(New ToolStripSeparator())
-        BarButton(sideBar, "Murdjoon (mitu lõiku)", "Constr.Polyline", 37)
-        BarButton(sideBar, "Korrapärane hulknurk", "Constr.Polygon", 80)
-        BarButton(sideBar, "Ristkülik: punkt, laius, kõrgus ja nurk", "Constr.Rect.PointWidthHeightAngle", 50)
+        BarButton(sideBar, "Abiring: keskpunkt ja raadius", "Constr.Circle.CenterRadius", 53, aux:=True)
+        BarButton(sideBar, "Abiring kahe punkti järgi", "Constr.Circle.2Points", 55, aux:=True)
+        BarButton(sideBar, "Abiring kolme punkti järgi", "Constr.Circle.3Points", 56, aux:=True)
+        BarButton(sideBar, "Abiring: puutuja, punkt ja raadius", "Constr.Circle.TangentPointRadius", 57, aux:=True)
+        BarButton(sideBar, "Abiring: kaks puutujat ja raadius", "Constr.Circle.TwoTangentsRadius", 58, aux:=True)
+        BarButton(sideBar, "Abiring kolme puutujaga", "Constr.Circle.ThreeTangents", 59, aux:=True)
         sideBar.Items.Add(New ToolStripSeparator())
-        BarButton(sideBar, "Ring kahe punkti järgi", "Constr.Circle.2Points", 55)
-        BarButton(sideBar, "Ring kolme punkti järgi", "Constr.Circle.3Points", 56)
-        BarButton(sideBar, "Ring: puutuja, punkt ja raadius", "Constr.Circle.TangentPointRadius", 57)
-        BarButton(sideBar, "Ring: kaks puutujat ja raadius", "Constr.Circle.TwoTangentsRadius", 58)
-        BarButton(sideBar, "Ring kolme puutujaga", "Constr.Circle.ThreeTangents", 59)
-        sideBar.Items.Add(New ToolStripSeparator())
-        BarButton(sideBar, "Kaar: keskpunkt, algus ja lõpp", "Constr.Arc.CenterStartEnd", 60)
-        BarButton(sideBar, "Kaar: kaks punkti ja raadius", "Constr.Arc.2PointsRadius", 62)
-        BarButton(sideBar, "Kaar: kaks puutujat ja raadius", "Constr.Arc.TwoTangentsRadius", 63)
-        BarButton(sideBar, "Ellips", "Constr.Ellipse.CenterRadius", 81)
-        BarButton(sideBar, "Viirutus kontuuri sisse", "Constr.Hatch.Inside", 25)
+        auxToggle = BarButton(sideBar, "Näita või peida abijooned", Nothing, AuxIconShow, Sub() ShowAuxLines(Not auxShown))
+        auxToggle.Checked = True
+        BarButton(sideBar, "Kustuta kõik abijooned", Nothing, AuxIconDelete, Sub() DeleteAuxLines())
 
-        ' Alumine rida: abivõrk ja haaramine, suum, mõõdud.
+        ' Alumine rida: abivõrk ja haaramine, käsu kordamine, suum, mõõtmine ja mõõdud.
         BarToggle(bottomBar, "Abivõrk", "Activate.Grid", 36)
         BarToggle(bottomBar, "Orto: ainult horisontaalis ja vertikaalis", "Activate.Ortho", 37)
         BarToggle(bottomBar, "Haara lõpp- ja keskpunkte", "Snap.ObjectSnapPoint", 38)
@@ -112,12 +143,16 @@ Partial Friend NotInheritable Class CadWorkspace
         BarToggle(bottomBar, "Haara ringi keskpunkti", "Snap.ObjectCenter", 93)
         BarToggle(bottomBar, "Haara puutepunkti", "Snap.TangentPoint", 91)
         BarToggle(bottomBar, "Haara lõikepunkte", "Snap.Intersections", 39)
+        repeatToggle = BarButton(bottomBar, "Korda joonistuskäsku, kuni vajutad Esc", Nothing, RepeatIcon, Sub() ToggleRepeat())
         bottomBar.Items.Add(New ToolStripSeparator())
         BarButton(bottomBar, "Kõik nähtavale", "Zoom.Total", 31)
         BarButton(bottomBar, "Suumi aknaga", "Zoom.Detail", 30)
         BarButton(bottomBar, "Suurenda", "Zoom.DetailPlus", 151)
         BarButton(bottomBar, "Vähenda", "Zoom.DetailMinus", 152)
         BarButton(bottomBar, "Värskenda pilti", "Repaint", 174)
+        bottomBar.Items.Add(New ToolStripSeparator())
+        BarButton(bottomBar, "Mõõda kaugust kahe punkti vahel", Nothing, MeasureIconDistance, Sub() StartMeasure())
+        BarButton(bottomBar, "Mõõda valitud objekte (pikkus, raadius, nurk)", Nothing, MeasureIconObject, Sub() MeasureSelection())
         bottomBar.Items.Add(New ToolStripSeparator())
         BarButton(bottomBar, "Horisontaalmõõt", "Constr.Horizontal.Dimension", 66)
         BarButton(bottomBar, "Vertikaalmõõt", "Constr.Vertical.Dimension", 67)
@@ -226,11 +261,13 @@ Partial Friend NotInheritable Class CadWorkspace
     ''' <summary>2D joonis (True) või 3D mudel (False): sama mudel, teine paigutus.</summary>
     Friend Sub ShowStyle(flat As Boolean)
         draftStyle = flat
+        runningStatus = Nothing
         drawBar.Visible = flat
         sideBar.Visible = flat
         bottomBar.Visible = flat
         For Each item As ToolStripItem In commandBar.Items
             If CStr(item.Tag) = "3d" Then item.Visible = Not flat
+            If CStr(item.Tag) = "2d" Then item.Visible = flat
         Next
         statusLabel.Text = DxfSorter.UiText.Translate(If(flat, FlatPrompt, "Vali käsk ülevalt; mõõdud ja valikud küsib käsk paremal paneelil. Hiire rullik suumib, keskmine nupp nihutab."))
         If cad Is Nothing Then Return
@@ -242,6 +279,7 @@ Partial Friend NotInheritable Class CadWorkspace
             SizeModifyPanel()
             StyleActiveView()
             HookModel()
+            ApplyAuxVisibility()
             If flat Then
                 cad.CadFrame.OnCommand("MenuId.Projection.Direction.FromTop")
                 FillLineTypes()
@@ -312,7 +350,7 @@ Partial Friend NotInheritable Class CadWorkspace
 
     Private iconIndex As Dictionary(Of String, Integer)
 
-    Private Function PickIcon(menuId As String, spare As Integer) As Image
+    Private Function PickIcon(menuId As String, spare As Integer, Optional aux As Boolean = False) As Image
         If iconIndex Is Nothing Then
             iconIndex = New Dictionary(Of String, Integer)(StringComparer.Ordinal)
             Try
@@ -322,14 +360,75 @@ Partial Friend NotInheritable Class CadWorkspace
             End Try
         End If
         If spare = AxisIconHorizontal OrElse spare = AxisIconVertical Then Return IconFor(AxisIcon(spare = AxisIconHorizontal))
+        If spare <= AuxIconHorizontal AndAlso spare >= RepeatIcon Then Return IconFor(OwnIcon(spare))
         Dim images = ButtonImages.ButtonImageList.Images
         Dim index = spare
         If menuId IsNot Nothing AndAlso iconIndex.ContainsKey("MenuId." & menuId) Then index = iconIndex("MenuId." & menuId)
-        Return If(index >= 0 AndAlso index < images.Count, IconFor(images(index)), Nothing)
+        If index < 0 OrElse index >= images.Count Then Return Nothing
+        Return IconFor(If(aux, AuxTint(images(index)), images(index)))
     End Function
 
     Private Const AxisIconHorizontal As Integer = -11
     Private Const AxisIconVertical As Integer = -12
+    ' Oma joonistatud nupupildid (1.26.0): abijooned, mõõtmine, käsu kordamine.
+    Private Const AuxIconHorizontal As Integer = -21
+    Private Const AuxIconVertical As Integer = -22
+    Private Const AuxIconShow As Integer = -23
+    Private Const AuxIconDelete As Integer = -24
+    Private Const MeasureIconDistance As Integer = -25
+    Private Const MeasureIconObject As Integer = -26
+    Private Const RepeatIcon As Integer = -27
+
+    ' Abijoone nupupilt: sama pilt mis joonistuskäsul, aga punane (joonistatav joon) on oranž nagu abijooned lõuendil.
+    Private Shared Function AuxTint(source As Image) As Image
+        Dim result As New Bitmap(source)
+        For y = 0 To result.Height - 1
+            For x = 0 To result.Width - 1
+                Dim pixel = result.GetPixel(x, y)
+                If pixel.A > 0 AndAlso pixel.R > 150 AndAlso pixel.G < 90 AndAlso pixel.B < 90 Then result.SetPixel(x, y, Color.FromArgb(pixel.A, AuxColour))
+            Next
+        Next
+        Return result
+    End Function
+
+    Private Shared Function OwnIcon(kind As Integer) As Image
+        Dim picture As New Bitmap(16, 15)
+        Using g = Graphics.FromImage(picture), orange As New Pen(AuxColour), black As New Pen(Color.Black), red As New Pen(Color.FromArgb(255, 0, 0))
+            orange.DashStyle = Drawing2D.DashStyle.Dot
+            Select Case kind
+                Case AuxIconHorizontal
+                    g.DrawLine(orange, 0, 7, 15, 7)
+                    g.DrawRectangle(black, 6, 5, 4, 4)
+                Case AuxIconVertical
+                    g.DrawLine(orange, 8, 0, 8, 14)
+                    g.DrawRectangle(black, 6, 5, 4, 4)
+                Case AuxIconShow
+                    g.DrawLine(orange, 0, 4, 15, 4)
+                    g.DrawLine(orange, 4, 0, 4, 14)
+                    g.DrawEllipse(black, 7, 7, 7, 5)
+                    g.FillRectangle(Brushes.Black, 10, 9, 2, 2)
+                Case AuxIconDelete
+                    g.DrawLine(orange, 0, 4, 15, 4)
+                    g.DrawLine(orange, 4, 0, 4, 14)
+                    g.DrawLine(red, 8, 7, 14, 13) : g.DrawLine(red, 14, 7, 8, 13)
+                    g.DrawLine(red, 9, 7, 15, 13) : g.DrawLine(red, 13, 7, 7, 13)
+                Case MeasureIconDistance
+                    g.DrawLine(black, 1, 3, 1, 11) : g.DrawLine(black, 14, 3, 14, 11)
+                    g.DrawLine(red, 2, 7, 13, 7)
+                    g.DrawLine(red, 2, 7, 4, 5) : g.DrawLine(red, 2, 7, 4, 9)
+                    g.DrawLine(red, 13, 7, 11, 5) : g.DrawLine(red, 13, 7, 11, 9)
+                Case MeasureIconObject
+                    g.DrawEllipse(black, 1, 1, 10, 10)
+                    g.DrawLine(red, 6, 6, 14, 13)
+                    g.DrawLine(red, 14, 13, 11, 13) : g.DrawLine(red, 14, 13, 14, 10)
+                Case Else
+                    ' Käsu kordamine: ringnool.
+                    g.DrawArc(black, 2, 2, 11, 10, 30, 290)
+                    g.DrawLine(black, 12, 1, 12, 5) : g.DrawLine(black, 12, 5, 8, 5)
+            End Select
+        End Using
+        Return picture
+    End Function
 
     ' Horisontaal- ja vertikaaljoone nupupilt (CADabilitys sellist käsku ei ole): punane joon mustade otsaristidega, 16 × 15.
     Private Shared Function AxisIcon(horizontal As Boolean) As Image
@@ -350,10 +449,11 @@ Partial Friend NotInheritable Class CadWorkspace
         If iconsAssigned OrElse cad Is Nothing Then Return
         iconsAssigned = True
         For Each entry In iconItems
-            Dim picture = PickIcon(entry.MenuId, entry.Spare)
+            Dim picture = PickIcon(entry.MenuId, entry.Spare, entry.Aux)
             If picture Is Nothing Then Continue For
             entry.Item.Image = picture
-            entry.Item.DisplayStyle = ToolStripItemDisplayStyle.Image
+            ' Valikute menüüs jääb pildi kõrvale ka tekst.
+            If Not TypeOf entry.Item Is ToolStripMenuItem Then entry.Item.DisplayStyle = ToolStripItemDisplayStyle.Image
         Next
     End Sub
 
@@ -370,6 +470,15 @@ Partial Friend NotInheritable Class CadWorkspace
         If (Date.UtcNow - lastStateCheck).TotalMilliseconds < 250 Then Return
         lastStateCheck = Date.UtcNow
         Try
+            ' Abijoone režiim kestab ainult joonistuskäsu ajal (Esc või käsu lõpp viib tagasi tavalisele joonele).
+            If Not TypeOf cad.CadFrame.ActiveAction Is CADability.Actions.ConstructAction Then
+                auxMode = False
+                runningStatus = Nothing
+            End If
+            If repeatToggle IsNot Nothing Then
+                Dim repeats = RepeatSetting()
+                If repeatToggle.Checked <> repeats Then repeatToggle.Checked = repeats
+            End If
             For Each entry In stateItems
                 Dim state As New CADability.UserInterface.CommandState()
                 If cad.CadFrame.OnUpdateCommand("MenuId." & entry.MenuId, state) Then
@@ -385,27 +494,42 @@ Partial Friend NotInheritable Class CadWorkspace
     ' Käsud, mis töötavad valitud objektidega: ilma valikuta ei teeks CADability midagi ega ütleks ka, miks.
     Private Shared ReadOnly selectionCommands As String() = {"Object.Move", "Object.Rotate", "Object.Scale", "Object.Reflect", "Object.Delete", "Copy.Matrix", "Copy.Circular"}
 
-    Private Sub RunFlatCommand(menuId As String, caption As String)
+    Private Sub RunFlatCommand(menuId As String, caption As String, Optional aux As Boolean = False)
         If selectionCommands.Contains(menuId) AndAlso Not NeedSelection(SelectedObjects().Count) Then Return
-        RunCommand(menuId)
+        RunCommand(menuId, aux)
         If Not draftStyle OrElse cad Is Nothing Then Return
         ' Kohe tehtav käsk (suum, tagasivõtmine, lüliti) ei jäta käsku pooleli: käsurida jääb ootele.
         Dim running = cad.CadFrame.ActiveAction
         If running Is Nothing OrElse TypeOf running Is CADability.Actions.SelectObjectsAction Then
+            runningStatus = Nothing
             statusLabel.Text = DxfSorter.UiText.Translate(FlatPrompt)
         Else
-            statusLabel.Text = DxfSorter.UiText.Translate("Käsk:") & " " & DxfSorter.UiText.Translate(caption) & " — " &
-                DxfSorter.UiText.Translate("mõõdud ja valikud paremal paneelil; Esc katkestab.")
+            ShowCommandStatus(DxfSorter.UiText.Translate("Käsk:") & " " & DxfSorter.UiText.Translate(caption) & " — " &
+                DxfSorter.UiText.Translate("mõõdud ja valikud paremal paneelil; Esc katkestab."))
         End If
+    End Sub
+
+    ' Käsurea tekst käsu ajal. Korduv käsk (abijoon järjest, "korda joonistuskäsku") lõpeb ja algab iga objekti järel uuesti:
+    ' lõpp paneb käsureale "Käsk?", uus algus toob sama teksti tagasi (FlatActionStarted).
+    Private runningStatus As String
+
+    Private Sub ShowCommandStatus(text As String)
+        runningStatus = text
+        statusLabel.Text = text
+    End Sub
+
+    Private Sub FlatActionStarted(action As CADability.Actions.Action)
+        If draftStyle AndAlso runningStatus IsNot Nothing AndAlso TypeOf action Is CADability.Actions.ConstructAction Then statusLabel.Text = runningStatus
     End Sub
 
     Private Sub StartAxisLine(horizontal As Boolean)
         If Not EnsureStarted() Then Return
         Try
+            auxMode = False
             cad.CadFrame.SetAction(New AxisLineAction(horizontal))
             cad.CadCanvas.Focus()
-            statusLabel.Text = DxfSorter.UiText.Translate("Käsk:") & " " & DxfSorter.UiText.Translate(If(horizontal, "Horisontaaljoon", "Vertikaaljoon")) & " — " &
-                DxfSorter.UiText.Translate("mõõdud ja valikud paremal paneelil; Esc katkestab.")
+            ShowCommandStatus(DxfSorter.UiText.Translate("Käsk:") & " " & DxfSorter.UiText.Translate(If(horizontal, "Horisontaaljoon", "Vertikaaljoon")) & " — " &
+                DxfSorter.UiText.Translate("mõõdud ja valikud paremal paneelil; Esc katkestab."))
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus 2D: telgjoon", ex)
         End Try
@@ -420,20 +544,32 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Sub HookModel()
         Dim model = cad.CadFrame.Project?.GetActiveModel()
         If model Is hookedModel Then Return
-        If hookedModel IsNot Nothing Then RemoveHandler hookedModel.AddingGeoObjectEvent, AddressOf StyleNewObject
+        If hookedModel IsNot Nothing Then
+            RemoveHandler hookedModel.AddingGeoObjectEvent, AddressOf StyleNewObject
+            RemoveHandler hookedModel.CalculateExtentForZoomTotalEvent, AddressOf DrawingExtent
+        End If
         hookedModel = model
         chosenPattern = Nothing
         chosenColour = Nothing
-        If model IsNot Nothing Then AddHandler model.AddingGeoObjectEvent, AddressOf StyleNewObject
+        If model IsNot Nothing Then
+            AddHandler model.AddingGeoObjectEvent, AddressOf StyleNewObject
+            ' 1.26.0: "Kõik nähtavale" ei arvesta abijooni (CadWorkspace.Abijooned.vb).
+            AddHandler model.CalculateExtentForZoomTotalEvent, AddressOf DrawingExtent
+        End If
     End Sub
 
     Private Sub StyleNewObject(item As CADability.GeoObject.IGeoObject, ByRef cancel As Boolean)
-        If Not draftStyle OrElse (chosenPattern Is Nothing AndAlso chosenColour Is Nothing) Then Return
+        If Not draftStyle OrElse (Not auxMode AndAlso chosenPattern Is Nothing AndAlso chosenColour Is Nothing) Then Return
         Try
             Dim running = TryCast(cad.CadFrame.ActiveAction, CADability.Actions.ConstructAction)
             If running Is Nothing Then Return
             Dim id = If(running.GetID(), "")
             If Not (id.StartsWith("Constr.", StringComparison.Ordinal) OrElse id.StartsWith("Lehemeister.", StringComparison.Ordinal)) Then Return
+            If auxMode Then
+                ' 1.26.0: abijoone nupust käivitatud käsk – tulemus on abijoon (kiht, oranž punktiir, sirge venitatud pikaks).
+                MakeAux(item)
+                Return
+            End If
             Dim withPattern = TryCast(item, CADability.Attribute.ILinePattern)
             If chosenPattern IsNot Nothing AndAlso withPattern IsNot Nothing Then withPattern.LinePattern = chosenPattern
             Dim withColour = TryCast(item, CADability.Attribute.IColorDef)
@@ -443,7 +579,13 @@ Partial Friend NotInheritable Class CadWorkspace
     End Sub
 
     Private Sub FlatActionEnded(action As CADability.Actions.Action)
-        If draftStyle AndAlso Not TypeOf action Is CADability.Actions.SelectObjectsAction Then statusLabel.Text = DxfSorter.UiText.Translate(FlatPrompt)
+        If Not draftStyle OrElse TypeOf action Is CADability.Actions.SelectObjectsAction Then Return
+        ' 1.26.0: mõõtmise tulemus jääb käsureale, kuni algab järgmine käsk.
+        If TypeOf action Is MeasureAction AndAlso measureResult IsNot Nothing Then
+            statusLabel.Text = measureResult
+        Else
+            statusLabel.Text = DxfSorter.UiText.Translate(FlatPrompt)
+        End If
     End Sub
 
     ' ---------- joonetüüp ja värv ----------
@@ -475,6 +617,7 @@ Partial Friend NotInheritable Class CadWorkspace
             Case "dashed" : Return DxfSorter.UiText.Translate("Kriipsjoon")
             Case "dash dotted", "dashdotted", "dash-dotted" : Return DxfSorter.UiText.Translate("Kriipspunktjoon")
             Case "dotted" : Return DxfSorter.UiText.Translate("Punktjoon")
+            Case "abijoon" : Return DxfSorter.UiText.Translate("Abijoon (punktiir)")
         End Select
         Return pattern.Name
     End Function

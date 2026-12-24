@@ -47,6 +47,48 @@ Partial Friend Class BendCheckForm
         DrawSimulation()
     End Sub
 
+    ' ---- 1.26.0 (kasutaja 24.12.2026: "vaata painutuse osas üle simulatsioon, et see alati näitaks ka pilti") ----
+    ' Pingi simulatsiooni ei saa alati teha: tööriista kontuuri ei ole andmetes, pingil ei ole kokkupõrkemudelit, paindeid on liiga
+    ' palju, suure raadiusega osa on jagatud sammudeks, paindeid ei ole või arvutus ei õnnestunud. Seni oli Simulatsiooni vaates siis
+    ' ainult tekst (või eelmise arvutuse pilt). Nüüd näidatakse sel juhul detaili ennast samas 3D-vaates mis sakil "3D-detail" ja
+    ' põhjus on pildi peal kirjas. Midagi ei arvata juurde: tööriistu ega painutamise järjekorda sellel pildil ei ole.
+
+    ''' <summary>Kas pingi simulatsioonil on midagi joonistada (samm või takistus).</summary>
+    Private Function HasPressScene() As Boolean
+        If simPlan Is Nothing OrElse simTools Is Nothing Then Return False
+        If inputMode <> "tray" AndAlso current Is Nothing Then Return False
+        Return simPlan.Steps.Count + simPlan.Failures.Count > 0
+    End Function
+
+    ''' <summary>Simulatsiooni vaates näidatakse ainult detaili: pingi vaadet ega 3D-voltimist ei ole, aga 3D-detail on olemas.</summary>
+    Private Function SimShowsPartOnly() As Boolean
+        Return Not IsDrawingSimMode() AndAlso Not HasPressScene() AndAlso canvas3D.QuadCount > 0
+    End Function
+
+    Private Sub ShowPartOnlySim()
+        simTimer.Stop()
+        simPlayButton.Text = "▶ Esita"
+        Dim noBends = inputMode <> "tray" AndAlso current IsNot Nothing AndAlso current.BendCount = 0
+        Dim reason = If(noBends, "Paindeid ei ole: simuleerida ei ole midagi.", If(simNote, "").Trim())
+        Dim lines As New List(Of String)
+        ' Pildile joonistatud tekst tõlgitakse siin (vaade ise seda ei tõlgi).
+        If reason <> "" Then lines.Add(UiText.Translate(reason))
+        lines.Add(UiText.Translate(If(noBends, "Pildil on detail.", "Pildil on detail ise; pingi simulatsiooni selle kohta ei ole.")))
+        canvas3D.SetOverlay(String.Join(Environment.NewLine, lines))
+    End Sub
+
+    ''' <summary>Pärast ümberarvutust: Simulatsiooni vaates peab ees olema õige pilt – pingi vaade, 3D-voltimine või detail ise.</summary>
+    Private Sub SyncSimPicture()
+        If currentView <> "sim" OrElse inputMode = "pdf-layout" Then Return
+        Dim partOnly = SimShowsPartOnly()
+        Dim wants3D = partOnly OrElse IsDrawingSimMode()
+        If canvas3D.Visible <> wants3D OrElse simCanvas.Visible = wants3D Then
+            ShowView("sim", viewSimButton)
+        ElseIf partOnly Then
+            ShowPartOnlySim()
+        End If
+    End Sub
+
     Private simStockKey As (Machine As String, Punch As String, Die As String, Span As Double)
     Private simUpper As ToolSpan
     Private simLower As ToolSpan

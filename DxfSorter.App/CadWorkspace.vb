@@ -60,6 +60,15 @@ Partial Friend NotInheritable Class CadWorkspace
         AddCommand("Samakaugus", "Aequidist", "Joon või kontuur kindlal kaugusel olemasolevast (offset).")
         AddCommand("Mõõt", "Constr.Dimension", "Lisa mõõt.")
         AddCommand("Tekst", "Constr.Text", "Lisa tekst.")
+        AddAction("Mõõda kaugust", "Mõõda kaugust kahe punkti vahel; joonisele ei lisata midagi.", Sub() StartMeasure())
+        ' 1.26.0: abijooned on ainult 2D joonise vaates (3D vaates on need peidus); samad käsud on nuppudena vasakus tulbas.
+        AddGroup("Abijooned")
+        currentGroup.Tag = "2d"
+        AddAction("Horisontaalne abijoon", "Lõpmatu horisontaalne abijoon läbi punkti.", Sub() StartAuxAxis(True))
+        AddAction("Vertikaalne abijoon", "Lõpmatu vertikaalne abijoon läbi punkti.", Sub() StartAuxAxis(False))
+        AddAction("Abijoon läbi kahe punkti", "Lõpmatu abijoon läbi kahe punkti.", Sub() RunAuxCommand("Constr.Line.TwoPoints", "Abijoon läbi kahe punkti"))
+        AddAction("Näita või peida abijooned", "Peida abijooned ajutiselt või too need tagasi.", Sub() ShowAuxLines(Not auxShown))
+        AddAction("Kustuta kõik abijooned", "Kustuta joonise kõik abijooned ja abiringid.", Sub() DeleteAuxLines())
         AddGroup("3D")
         currentGroup.Tag = "3d"
         AddCommand("Kast", "Constr.Box", "Risttahukas.")
@@ -127,6 +136,7 @@ Partial Friend NotInheritable Class CadWorkspace
             cad = control
             ' 1.25.0: 2D joonise käsurida ja lülitite olek.
             AddHandler control.CadFrame.ActionTerminatedEvent, AddressOf FlatActionEnded
+            AddHandler control.CadFrame.ActionStartedEvent, AddressOf FlatActionStarted
             AddHandler Application.Idle, AddressOf RefreshFlatState
             AddHandler Disposed, Sub() RemoveHandler Application.Idle, AddressOf RefreshFlatState
             Diagnostics.EventInfo("Joonestus 2D/3D", "CADability aken avatud")
@@ -139,9 +149,11 @@ Partial Friend NotInheritable Class CadWorkspace
         End Try
     End Function
 
-    Private Sub RunCommand(menuId As String)
+    Private Sub RunCommand(menuId As String, Optional aux As Boolean = False)
         If Not EnsureStarted() Then Return
         Try
+            ' 1.26.0: abijoone režiim kehtib ainult abijoone nupust käivitatud käsu ajal.
+            auxMode = aux
             cad.CadFrame.OnCommand("MenuId." & menuId)
             cad.CadCanvas.Focus()
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
@@ -225,12 +237,16 @@ Partial Friend NotInheritable Class CadWorkspace
             If dialog.ShowDialog(FindForm()) <> DialogResult.OK Then Return
             Try
                 Cursor = Cursors.WaitCursor
+                ' 1.26.0: abijooned on konstrueerimise abi – faili neid ei salvestata (öeldakse teates, mitu jäi välja).
+                Dim leftOut = 0
                 If asStep Then
-                    If Not cad.CadFrame.Project.Export(dialog.FileName, format) Then Throw New IOException("Eksport ei õnnestunud.")
+                    If Not ProjectForExport(leftOut).Export(dialog.FileName, format) Then Throw New IOException("Eksport ei õnnestunud.")
                 Else
-                    ExportDrawing(dialog.FileName)
+                    leftOut = ExportDrawing(dialog.FileName)
                 End If
-                UiToast.NotifyFolder(Me, "Salvestatud: " & Path.GetFileName(dialog.FileName), Path.GetDirectoryName(dialog.FileName))
+                UiToast.NotifyFolder(Me, "Salvestatud: " & Path.GetFileName(dialog.FileName) &
+                                     If(leftOut > 0, " · " & DxfSorter.UiText.Translate("abijooni faili ei salvestatud:") & " " & leftOut.ToString(Globalization.CultureInfo.CurrentCulture), ""),
+                                     Path.GetDirectoryName(dialog.FileName))
             Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
                 Diagnostics.ShowError(Me, "Joonestus 2D/3D: salvestamine", ex, dialog.FileName)
             Finally
@@ -242,12 +258,14 @@ Partial Friend NotInheritable Class CadWorkspace
     ''' <summary>DXF-i salvestamine (1.25.0). CADability kirjutab murdjoone ja ristküliku 3D-polüjoonena, mida laseri ettevalmistus ei
     ''' taha (LaserReady: "3D-polüjoon"). Tasapinnalised (Z = 0) tehakse siin 2D-polüjooneks. Fail kirjutatakse selleks netDxf-iga
     ''' uuesti; kui netDxf ei lugenud kõiki objekte (arv ei klapi failis olevaga), ühtegi 3D-polüjoont ei ole või teisendus ei
-    ''' õnnestu, jääb CADability enda fail muutmata – midagi ei jäeta vaikselt välja.</summary>
-    Friend Sub ExportDrawing(target As String)
+    ''' õnnestu, jääb CADability enda fail muutmata – midagi ei jäeta vaikselt välja.
+    ''' 1.26.0: abijooned (kiht "Abijooned") jäetakse failist välja; tagastab, mitu neid oli.</summary>
+    Friend Function ExportDrawing(target As String) As Integer
         Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "joonestus")
         Directory.CreateDirectory(folder)
         Dim raw = Path.Combine(folder, "eksport.dxf")
-        If Not cad.CadFrame.Project.Export(raw, "dxf") Then Throw New IOException("Eksport ei õnnestunud.")
+        Dim leftOut = 0
+        If Not ProjectForExport(leftOut).Export(raw, "dxf") Then Throw New IOException("Eksport ei õnnestunud.")
         Dim converted = 0
         Try
             Dim document = DxfSorter.DxfStructureCheck.Load(raw)
@@ -273,15 +291,17 @@ Partial Friend NotInheritable Class CadWorkspace
                     converted += 1
                 Next
                 If converted > 0 AndAlso document.Save(target) Then
-                    Diagnostics.EventInfo("Joonestus: DXF salvestatud", "3D-polüjooni 2D-ks " & converted.ToString(Globalization.CultureInfo.InvariantCulture), target)
-                    Return
+                    Diagnostics.EventInfo("Joonestus: DXF salvestatud", "3D-polüjooni 2D-ks " & converted.ToString(Globalization.CultureInfo.InvariantCulture) &
+                                          ", abijooni välja jäetud " & leftOut.ToString(Globalization.CultureInfo.InvariantCulture), target)
+                    Return leftOut
                 End If
             End If
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.EventInfo("Joonestus: DXF-i polüjoonte teisendus jäi ära", ex.Message, target)
         End Try
         File.Copy(raw, target, True)
-    End Sub
+        Return leftOut
+    End Function
 
     ''' <summary>Mitu joonise objekti on DXF-i tekstifaili osas ENTITIES. Polüjoone tipud ja ploki atribuudid ei ole eraldi objektid;
     ''' paberilehe vaateaken (VIEWPORT, CADability kirjutab selle alati) ei ole joonise osa.</summary>
@@ -324,7 +344,8 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "joonestus")
             Directory.CreateDirectory(folder)
             Dim target = Path.Combine(folder, "mudel.step")
-            If Not cad.CadFrame.Project.Export(target, "stp") Then Throw New IOException("STEP-i eksport ei õnnestunud.")
+            Dim leftOut = 0
+            If Not ProjectForExport(leftOut).Export(target, "stp") Then Throw New IOException("STEP-i eksport ei õnnestunud.")
             Diagnostics.EventInfo("Joonestus 2D/3D: edasi Painutusse", "kehi 1", target)
             RaiseEvent OpenInBending(target)
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException

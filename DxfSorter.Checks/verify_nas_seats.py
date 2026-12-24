@@ -155,7 +155,7 @@ if __name__ == "__main__":
         php = sys.argv[1] if len(sys.argv) > 1 else "php"
         # 1.29.0: veebikaust on ajutine koopia (api.php ja auth.php), et repo omanik.pub (omaniku võtme avalik pool) kontrolli ei
         # segaks: koos võtmega nõuab esimese administraatori loomine omaniku allkirja (vt verify_nas_owner.py).
-        for name in ("api.php", "auth.php"):
+        for name in ("api.php", "auth.php", "varu.php"):
             shutil.copy(Path(__file__).resolve().parents[1] / "DxfSorter.Web" / "wwwroot" / name, Path(web) / name)
         env = dict(os.environ, LEHEMEISTER_DATA=folder)
         if os.name == "posix":

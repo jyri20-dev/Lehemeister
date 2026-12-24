@@ -962,7 +962,7 @@ function start_session(string $dir, array $user, array $body = [], bool $replace
     if (($current['email'] ?? '') === $email && empty($current['revoked']) && preg_match('/^[a-f0-9]{64}$/D', $previous)) @unlink(session_file($dir, $previous));
     write_json(session_file($dir, $token), ['email' => $email, 'device' => $device, 'client' => $client, 'ip' => computer_address(),
         'device_name' => $label !== '' ? $label : 'Brauser või varasem Windowsi klient', 'created' => time(), 'last' => time(), 'expires' => $expires,
-        'windows' => $windows, 'local_verified' => $verified]);
+        'windows' => $windows, 'local_verified' => $verified] + (is_mirror($dir) ? ['mirror_own' => true] : []));
     set_session_cookie($token, $expires);
     fclose($lock);
 }
@@ -1010,7 +1010,7 @@ function current_user(string $dir): ?array
         if (seat_limit($user) > 0 && empty($session['device'])) return null;
         $now = time();
         $windows = !empty($session['windows']);
-        $local = is_local_client($_SERVER['REMOTE_ADDR'] ?? '');
+        $local = company_client($dir);
         $verified = (int)($session['local_verified'] ?? 0);
         if ($windows && !$local && $verified + LICENSE_DAYS * 86400 <= $now) return null;
         $renew = $windows && $local && $now - $verified >= 3600;
@@ -1276,6 +1276,8 @@ function handle_auth(string $action, string $data): void
                 'owner' => ['exists' => owner_exists($all), 'key' => owner_public_key() !== '', 'email' => $isAdmin || count($all) === 0 ? OWNER_EMAIL : '',
                     'claim' => $isAdmin && !owner_exists($all) && admin_count($all) === 1 && (string)($user['hash'] ?? '') !== ''],
                 'device_revoked' => $user === null && !empty($session['revoked']),
+                // 1.31.0: varu-NAS-i aadress (programm küsib sealt, kui see NAS ei vasta) ja kas vastab varu-NAS ise.
+                'backup' => $user !== null && (backup_config($dir)['last_ok'] ?? 0) > 0 ? (string)(backup_config($dir)['url'] ?? '') : '', 'mirror' => is_mirror($dir),
                 'license' => ['windows' => !empty($session['windows']), 'local' => $local,
                     'local_verified' => (int)($session['local_verified'] ?? 0),
                     'notice_due' => !empty($session['windows']) && (int)($session['local_verified'] ?? 0) + LICENSE_NOTICE_DAYS * 86400 <= time(),

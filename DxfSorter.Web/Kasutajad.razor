@@ -101,6 +101,11 @@
                             Litsents: programm küsib sisselogimist, kui NAS pole kasutajat 30 päeva kinnitanud.</p>
                     </section>
 
+                    @if (settings.owner)
+                    {
+                        <section class="card"><VaruNas /></section>
+                    }
+
                     @* Üleslaadimine salvestub kohe (ei oota nuppu „Salvesta“). 1.29.0: programmi, mille kõik arvutid NAS-ist alla
                        laadivad, paneb NAS-i ainult omanik. *@
                     <section class="card">

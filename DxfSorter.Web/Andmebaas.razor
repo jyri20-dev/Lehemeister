@@ -598,7 +598,7 @@
         var setup = BendPage.LastSetup;
         if (setup?.Material == null || setup.Die == null || setup.Punch == null || string.IsNullOrWhiteSpace(setup.Machine))
         {
-            messages.Add("Vali enne Painutuse lehel pink, materjal, paksus ja tööriistad, millega mõõtmised tehti.");
+            messages.Add("Mõõtmisi lisa Windowsi programmis (Painutus): seal on valitud pink, materjal, paksus ja tööriistad.");
             return;
         }
         try

@@ -14,5 +14,6 @@ var host = builder.Build();
 // NAS-is küsitakse kõigepealt sisselogimist (Auth). Andmebaas (pingid, tabelid, kinnitused) laaditakse pärast sisselogimist
 // enne esimest arvutust, et tulemus oleks sama mis Windowsi programmis (App.razor). Ilma NAS-ita (arendus) kohe.
 await Auth.InitAsync(http);
-if (Auth.LoggedIn) await UserData.InitAsync(http);
+// 1.31.0: andmebaasi haldab veebis ainult administraator, teistele seda ei laadita.
+if (Auth.LoggedIn && (Auth.IsAdmin || !Auth.Required)) await UserData.InitAsync(http);
 await host.RunAsync();

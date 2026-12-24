@@ -74,6 +74,7 @@ Partial Public Class MainForm
     Private Async Sub CheckNasSession(sender As Object, e As EventArgs)
         If licenseTimer Is Nothing OrElse Not licenseTimer.Enabled Then Return
         licenseTimer.Stop()
+        Dim unreachable = False
         Try
             If DateTime.UtcNow < licenseRetry Then
                 If Not NasAccount.OfflineLicenseValid() Then LockWorkspace("Litsents aegus. Ühenda arvuti ettevõtte võrku ja kontrolli litsentsi uuesti.")
@@ -88,7 +89,14 @@ Partial Public Class MainForm
         Catch ex As NasAccount.NasException When ex.Status = 401 OrElse ex.Status = 403 OrElse ex.Status = 409
             LockWorkspace(ex.Message)
         Catch ex As Exception When TypeOf ex Is NasAccount.NasException OrElse TypeOf ex Is Net.Http.HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-            licenseRetry = DateTime.UtcNow.AddMinutes(If(NasAccount.IsLocalVerificationDue(), 1440, 60))
+            unreachable = True
+        End Try
+        ' 1.31.0: põhi-NAS ei vasta → varu-NAS võib litsentsi kinnitada või lõpetatud seadme lukustada.
+        Try
+            If IsDisposed OrElse Not unreachable Then Return
+            Dim confirmed = Await NasAccount.AskBackupAsync()
+            If IsDisposed Then Return
+            licenseRetry = DateTime.UtcNow.AddMinutes(If(NasAccount.IsLocalVerificationDue(), 1440, 5))
             If Not NasAccount.OfflineLicenseValid() Then
                 LockWorkspace("Litsents vajab kinnitamist ettevõtte võrgus.")
             ElseIf NasAccount.IsLocalVerificationDue() Then

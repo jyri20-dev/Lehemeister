@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>DxfSorter.Web</RootNamespace>
     <AssemblyName>Lehemeister.Web</AssemblyName>
-    <Version>1.29.0</Version>
+    <Version>1.31.0</Version>
     <!-- netDxf, ACadSharp ja PdfPig kasutavad peegeldust: kÃ¤rpimine vÃµiks vajalikud osad vÃ¤lja visata. -->
     <PublishTrimmed>false</PublishTrimmed>
     <!-- NAS-i veebiserver ei serveeri .br/.gz eelpakitud faile: neid pole vaja. -->
@@ -21,6 +21,11 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../DxfSorter.Core/DxfSorter.Core.vbproj" />
-    <ProjectReference Include="../DxfSorter.Import/DxfSorter.Import.vbproj" />
+  </ItemGroup>
+  <!-- 1.31.0: veebis on ainult allalaadimine ja haldus. Vanad toolehed ei lahe ehitusse; need failid voib kustutada. -->
+  <ItemGroup>
+    <Content Remove="Eraldaja.razor;Laserile.razor;Puhastaja.razor;Painutus.razor;Vestlused.razor;VestlusAvatar.razor;VestlusIkoon.razor;VestlusKirjutaja.razor;VestlusPainutus.razor;VestlusSonum.razor;VestlusVaatur.razor;VestlusValik.razor;VestluseAken.razor;VestluseLoend.razor" />
+    <Compile Remove="Services/BendWork.cs;Services/ImportWork.cs;Services/ProfileWork.cs;Services/SortWork.cs;Services/ChatStore.cs;Services/ChatText.cs" />
+    <Content Remove="wwwroot/css/vestlused.css;wwwroot/js/vestlused.js" />
   </ItemGroup>
 </Project>

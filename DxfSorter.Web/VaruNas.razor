@@ -1,0 +1,83 @@
+@* 1.31.0 (kasutaja 24.12.2026: "kontroliks minu kodu oma … kui ühele ei vasta, vaatab kohe teist"): Haldus → Seaded → Varu-NAS.
+   Sama kaart mõlemas NAS-is: varus vajutatakse „See NAS on varu“ ja võti kopeeritakse põhi-NAS-i. Näeb ainult omanik. *@
+@inject IJSRuntime JS
+
+<h2>Varu-NAS</h2>
+@if (info == null)
+{
+    <p class="muted">@(message == "" ? "Laen…" : message)</p>
+}
+else if (info.role == "mirror")
+{
+    <p class="state good">See NAS on varu-NAS. Viimati saadud: @info.When</p>
+    <p class="muted">Kontod, õigused ja andmebaas tulevad põhi-NAS-ist; siin neid muuta ei saa. Kui põhi-NAS on kadunud, lülita varu välja: siis töötab see NAS iseseisvalt.</p>
+    @if (key != "")
+    {
+        <label class="field"><span>Võti (näidatakse ainult praegu)</span><textarea class="owner-signature" rows="2" readonly>@key</textarea></label>
+        <div class="buttons"><button class="button" type="button" @onclick="Copy">@(copied ? "Kopeeritud" : "Kopeeri võti")</button></div>
+        <p class="muted">Ava töö NAS-i Haldus → Seaded → Varu-NAS ja kleebi võti sinna.</p>
+    }
+    <div class="buttons"><button class="button" type="button" @onclick="Off" disabled="@busy">@(confirm ? "Kindel? Vajuta uuesti" : "Lülita varu välja")</button></div>
+}
+else if (info.role == "main")
+{
+    <p class="state @(info.last_error == "" ? "good" : "bad")">@(info.last_error == "" ? "Töötab." : info.last_error) Viimati saadetud: @info.When</p>
+    <p class="muted">@info.url – muudatused lähevad sinna umbes iga 10 minuti järel. Kui see NAS ei vasta, küsib programm litsentsi sealt.
+        @(info.skipped > 0 ? info.skipped + " faili on üle 10 MB ja neid ei saadeta." : "")</p>
+    <div class="buttons">
+        <button class="button primary" type="button" @onclick="Push" disabled="@busy">Saada kohe</button>
+        <button class="button" type="button" @onclick="Off" disabled="@busy">@(confirm ? "Kindel? Vajuta uuesti" : "Lülita välja")</button>
+    </div>
+}
+else
+{
+    <p class="muted">Teine NAS (kodus) hoiab kontode, õiguste ja andmebaasi koopiat ning kinnitab litsentsi, kui see NAS ei vasta. Vestlusi sinna ei saadeta.</p>
+    <p><b>Kodu NAS-is:</b> vajuta allolevat nuppu ja kopeeri võti. Selle NAS-i praegused kontod asenduvad põhi-NAS-i omadega.</p>
+    <div class="buttons"><button class="button" type="button" @onclick="Mirror" disabled="@busy">@(confirmMirror ? "Kindel? Vajuta uuesti" : "See NAS on varu")</button></div>
+    <p><b>Töö NAS-is:</b> sisesta kodu NAS-i aadress ja võti.</p>
+    <label class="field"><span>Varu-NAS-i aadress</span><input @bind="url" placeholder="https://minu-nas.synology.me/lehemeister/" /></label>
+    <label class="field"><span>Võti</span><input @bind="input" autocomplete="off" spellcheck="false" /></label>
+    <div class="buttons"><button class="button primary" type="button" @onclick="Connect" disabled="@busy">Ühenda</button></div>
+}
+@if (info != null && message != "") { <p class="state bad">@message</p> }
+
+@code {
+    private Auth.BackupInfo info;
+    private string url = "", input = "", key = "", message = "";
+    private bool busy, confirm, confirmMirror, copied;
+
+    protected override Task OnInitializedAsync() => Run(Auth.BackupAsync);
+
+    private async Task Run(Func<Task<Auth.BackupInfo>> action)
+    {
+        if (busy) return;
+        busy = true;
+        message = "";
+        try { info = await action(); }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException) { message = ex.Message; }
+        finally { busy = false; confirm = confirmMirror = false; }
+    }
+
+    private Task Connect() => Run(async () => { var reply = await Auth.BackupSetupAsync("main", url, input); input = ""; return reply; });
+    private Task Push() => Run(Auth.BackupPushAsync);
+
+    private async Task Mirror()
+    {
+        if (!confirmMirror) { confirmMirror = true; return; }
+        await Run(() => Auth.BackupSetupAsync("mirror"));
+        key = info?.key ?? "";
+    }
+
+    private async Task Off()
+    {
+        if (!confirm) { confirm = true; return; }
+        key = "";
+        await Run(() => Auth.BackupSetupAsync(""));
+    }
+
+    private async Task Copy()
+    {
+        try { copied = await JS.InvokeAsync<bool>("lm.copyText", key); }
+        catch (JSException) { copied = false; }
+    }
+}

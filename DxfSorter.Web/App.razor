@@ -9,7 +9,7 @@
 }
 else if (!Auth.LoggedIn)
 {
-    @* Avaleht (kasutaja soov 16.12.2026): suur „Lae alla“ kõigile, sisselogimine kõrval (veebiversioon ja haldus). *@
+    @* Avaleht (kasutaja soov 16.12.2026): suur „Lae alla“ kõigile, sisselogimine kõrval (haldus). *@
     @if (Auth.DeviceRevoked)
     {
         <div class="banner warn" role="status">Selle seadme seanss lõpetati. Logi uuesti sisse või palu administraatoril kontrollida seadmekohti.</div>
@@ -19,7 +19,7 @@ else if (!Auth.LoggedIn)
         <Login OnDone="EnterAsync" />
     </div>
 }
-else if (!UserData.Loaded)
+else if (!UserData.Loaded && ShowAdmin)
 {
     <div class="loading">
         <div class="logo">Lehemeister</div>
@@ -29,41 +29,13 @@ else if (!UserData.Loaded)
 else
 {
     @* Abitekstid (class="help") on vaikimisi peidus nagu Windowsi programmis; "?" päises näitab neid. *@
-    <div class="app @(showHelp ? "show-help" : "") @(Tab == "chat" ? "chat-open" : "") @(Tab == "chat" && chatFull ? "chat-full" : "")">
+    <div class="app @(showHelp ? "show-help" : "")">
         <header class="top">
             <span class="logo">Lehemeister</span>
-            @* Kolm tööülesannet nagu Windowsi programmi päises. Laserile ja Andmebaas ei ole päises (kasutaja 15.12.2026):
-               Laserile on puhastaja esimene vaheleht (nagu Windowsis), andmebaas ja kasutajad administraatori "Haldus" all. *@
+            @* 1.30.0 (kasutaja 24.12.2026: "veebi oma ei pea enam muud andma kui kus alla saab laadida linki ja litsents, painded jne selle
+               kaotame, on ainult Windowsis"): veebis on ainult avaleht (allalaadimine), oma konto ja Haldus. *@
             <nav class="tabs">
-                @* 1.19.0: ainult vestluste kasutajal (Haldus → Kasutajad) ei ole avalehte ega teisi tööülesandeid. *@
-                @if (!Auth.ChatOnly)
-                {
-                    <button class="@TabClass("home")" @onclick='() => tab = "home"'>Avaleht</button>
-                }
-                @* Administraator saab tööülesandeid tavakasutajate eest peita (Haldus → Seaded → Nähtavad tööülesanded). *@
-                @if (Auth.Visible("sort"))
-                {
-                    <button class="@TabClass("sort")" @onclick='() => tab = "sort"'>Eralda detailid</button>
-                }
-                @if (Auth.Visible("laser") || Auth.Visible("clean"))
-                {
-                    <button class="@TabClass("clean")" @onclick='() => tab = "clean"'>Jooniste puhastaja</button>
-                }
-                @if (Auth.Visible("bend"))
-                {
-                    <button class="@TabClass("bend")" @onclick='() => tab = "bend"'>Painutus</button>
-                }
-                @* 1.16.0: Vestlused = postkast ja vestlus ühes vaates (ülesanne "chat"; vajab ettevõtte serverit). *@
-                @if (chat != null)
-                {
-                    <button class="@TabClass("chat")" @onclick='() => tab = "chat"'>
-                        <span>Vestlused</span>
-                        @if (chat.Unread > 0)
-                        {
-                            <em class="vs-badge" translate="no">@(chat.Unread > 99 ? "99+" : chat.Unread.ToString())</em>
-                        }
-                    </button>
-                }
+                <button class="@TabClass("home")" @onclick='() => tab = "home"'>Avaleht</button>
             </nav>
             <span class="spacer"></span>
             @* Windowsi programm ettevõtte serverist: paigaldusfail kopeerib uusima versiooni C:\Lehemeister kausta ja paneb ikooni töölauale
@@ -85,8 +57,6 @@ else
                     <option value="@UiText.Codes[i]">@UiText.Names[i]</option>
                 }
             </select>
-            @* 1.13.42: kõigi salvestuste nimi (Painutus, puhastaja, Laserile): linnukesega algse joonise nimi, ilma lisanditeta. *@
-            <label class="theme-toggle" title="Linnuke: salvestatud fail saab algse joonise nime. Ilma: nimele lisatakse paksus ja mõõdud (Painutus, Laserile) või _puhastatud / _laser (puhastaja)."><input type="checkbox" checked="@keepName" @onchange="ToggleNaming" /> Originaalnimi</label>
             <button class="theme-toggle @(showHelp ? "on" : "")" type="button" title="Näita abitekste" @onclick="() => showHelp = !showHelp">? Abitekstid @(showHelp ? "sees" : "väljas")</button>
                 </div>
             </details>
@@ -100,7 +70,7 @@ else
                 <button class="who" title="@Auth.User.email · minu konto" @onclick="OpenAccount">@Auth.User.Shown</button>
                 <button class="top-link" @onclick="LogoutAsync">Logi välja</button>
             }
-            <span class="version" title="Arvutus käib selles brauseris, jooniseid kuhugi ei saadeta.">v@(WebApp.Version)</span>
+            <span class="version">v@(WebApp.Version)</span>
         </header>
 
         @if (!string.IsNullOrEmpty(Auth.Problem))
@@ -123,47 +93,7 @@ else
 
         @if (Tab == "home")
         {
-            <div class="page"><Avaleht OnWeb="OpenWeb" /></div>
-        }
-        @* Lehed jäävad mällu ka teisel vahelehel olles (avatud joonis ja 3D-vaade ei kao). *@
-        @if (Auth.Visible("sort"))
-        {
-            <div class="page" style="@(Tab == "sort" ? "" : "display:none")"><Eraldaja /></div>
-        }
-        @* Jooniste puhastaja nagu Windowsi programmis: esimene vaheleht Laserile, teine puhastus. *@
-        @if (Auth.Visible("laser") || Auth.Visible("clean"))
-        {
-            <div class="page" style="@(Tab == "clean" ? "" : "display:none")">
-                <div class="subtabs">
-                    @if (Auth.Visible("laser"))
-                    {
-                        <button class="@CleanClass("laser")" @onclick='() => cleanTab = "laser"'>Laserile</button>
-                    }
-                    @if (Auth.Visible("clean"))
-                    {
-                        <button class="@CleanClass("clean")" @onclick='() => cleanTab = "clean"'>Puhasta joonis</button>
-                    }
-                </div>
-                @if (Auth.Visible("laser"))
-                {
-                    <div class="page" style="@(CleanTab == "laser" ? "" : "display:none")"><Laserile /></div>
-                }
-                @if (Auth.Visible("clean"))
-                {
-                    <div class="page" style="@(CleanTab == "clean" ? "" : "display:none")"><Puhastaja /></div>
-                }
-            </div>
-        }
-        @if (Auth.Visible("bend"))
-        {
-            <div class="page" style="@(Tab == "bend" ? "" : "display:none")"><Painutus /></div>
-        }
-        @* Vestlused luuakse esimesel avamisel ja jäävad mällu (mustandid ja avatud vestlus ei kao). *@
-        @if (ChatPage)
-        {
-            <div class="page" style="@(Tab == "chat" ? "" : "display:none")">
-                <Vestlused @key="chat" Store="chat" Shown="@(Tab == "chat")" OnImmersive="SetChatFull" />
-            </div>
+            <div class="page"><Avaleht /></div>
         }
         @if (tab == "account" && Auth.Required)
         {
@@ -230,71 +160,13 @@ else
 @code {
     private string tab = "home";
     private string adminTab = "users";
-    private string cleanTab = "laser";
 
-    private string CleanClass(string name) => CleanTab == name ? "view-button active" : "view-button";
     private bool showHelp;
     private string theme = "light";
-
-    // 1.16.0: vestluste andmed kasutaja kohta (märgutuli käib ka teisel vahelehel olles).
-    private ChatStore chat;
-    private string chatUser = "";
-    private bool chatVisited, chatFull;
-
-    private bool ChatAllowed => Auth.Required && Auth.User != null && Auth.Visible("chat");
-    private bool LaserVisible => Auth.Visible("laser") || Auth.Visible("clean");
-
-    /// <summary>Kontol on veebis ainult vestlused: pärast sisselogimist avaneb kohe see leht.</summary>
-    private bool ChatOnly => ChatAllowed && !Auth.Visible("sort") && !LaserVisible && !Auth.Visible("bend");
-
-    private bool ChatPage => chat != null && (chatVisited |= Tab == "chat");
-
-    private void SetChatFull(bool full)
-    {
-        if (chatFull == full) return;
-        chatFull = full;
-        StateHasChanged();
-    }
-
-    /// <summary>Loob või lõpetab vestluste andmed vastavalt sisselogitud kasutajale.</summary>
-    private async Task EnsureChatAsync()
-    {
-        var user = ChatAllowed && UserData.Loaded && string.IsNullOrEmpty(Auth.InviteToken) ? Auth.User.email ?? "" : "";
-        if (user == chatUser)
-        {
-            chat?.UpdateUser(Auth.User);
-            return;
-        }
-        DropChat();
-        if (user.Length == 0)
-        {
-            StateHasChanged();
-            return;
-        }
-        chatUser = user;
-        chat = new ChatStore(JS, Auth.User);
-        chat.UnreadChanged += OnChatUnread;
-        StateHasChanged();
-        await chat.StartAsync();
-    }
-
-    private void DropChat()
-    {
-        chatUser = "";
-        chatVisited = false;
-        chatFull = false;
-        if (chat == null) return;
-        chat.UnreadChanged -= OnChatUnread;
-        chat.Dispose();
-        chat = null;
-    }
-
-    private void OnChatUnread() => InvokeAsync(StateHasChanged);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender) await LoadPreferencesAsync();
-        await EnsureChatAsync();
     }
 
     private async Task LoadPreferencesAsync()
@@ -302,11 +174,9 @@ else
         try
         {
             theme = await JS.InvokeAsync<string>("lmTheme.get");
-            keepName = await JS.InvokeAsync<bool>("lmNaming.get");
             language = await JS.InvokeAsync<string>("lmLang.get");
             UiText.Language = language;
             if (language != "et") await JS.InvokeVoidAsync("lmLang.apply", UiText.Pairs(language, false), UiText.Pairs(language, true));
-            OutputNaming.KeepOriginalName = keepName;
             StateHasChanged();
         }
         catch (JSException)
@@ -314,7 +184,6 @@ else
         }
     }
 
-    private bool keepName;
     private string language = "et";
 
     private async Task ChangeLanguage(ChangeEventArgs e)
@@ -322,19 +191,6 @@ else
         try
         {
             await JS.InvokeVoidAsync("lmLang.set", e.Value?.ToString() ?? "et");
-        }
-        catch (JSException)
-        {
-        }
-    }
-
-    private async Task ToggleNaming(ChangeEventArgs e)
-    {
-        keepName = e.Value is bool on && on;
-        OutputNaming.KeepOriginalName = keepName;
-        try
-        {
-            await JS.InvokeVoidAsync("lmNaming.set", keepName);
         }
         catch (JSException)
         {
@@ -366,28 +222,10 @@ else
         }
     }
 
-    /// <summary>Valitud tööülesanne; peidetud valiku korral esimene nähtav.</summary>
-    private string Tab
-    {
-        get
-        {
-            if (Auth.ChatOnly && ChatAllowed && tab != "account") return "chat";
-            if (tab == "home" || tab == "admin" || tab == "account") return tab;
-            if (tab == "chat") return ChatAllowed ? "chat" : FirstWebTab;
-            if (tab == "sort" && !Auth.Visible("sort")) return LaserVisible ? "clean" : Auth.Visible("bend") ? "bend" : FirstWebTab;
-            if (tab == "clean" && !LaserVisible) return Auth.Visible("bend") ? "bend" : Auth.Visible("sort") ? "sort" : FirstWebTab;
-            if (tab == "bend" && !Auth.Visible("bend")) return Auth.Visible("sort") ? "sort" : LaserVisible ? "clean" : FirstWebTab;
-            return tab;
-        }
-    }
-
-    private string CleanTab => cleanTab == "laser" && !Auth.Visible("laser") ? "clean" : cleanTab == "clean" && !Auth.Visible("clean") ? "laser" : cleanTab;
+    private string Tab => tab;
 
     private string TabClass(string name) => Tab == name ? "tab active" : "tab";
 
-    /// <summary>Avalehelt veebiversiooni: esimene nähtav tööülesanne.</summary>
-    private void OpenWeb() => tab = FirstWebTab;
-    private string FirstWebTab => Auth.Visible("sort") ? "sort" : LaserVisible ? "clean" : Auth.Visible("bend") ? "bend" : ChatAllowed ? "chat" : "home";
     private string SubClass(string name) => AdminTab == name ? "view-button active" : "view-button";
     private string AdminTab => (adminTab == "users" || adminTab == "errors" || adminTab == "suggestions" || adminTab == "clients" || adminTab == "topics" || adminTab == "settings" || adminTab == "audit") && !Auth.Required ? "data"
         : adminTab == "audit" && !Auth.IsOwner ? "users" : adminTab;
@@ -410,8 +248,7 @@ else
             if (parts[0] == "haldus") Auth.OpenAdmin = true;
         }
         if (Auth.OpenAdmin && Auth.LoggedIn && ShowAdmin) { tab = "admin"; adminTab = "users"; }
-        if (Auth.LoggedIn && string.IsNullOrEmpty(Auth.InviteToken) && !UserData.Loaded) await UserData.InitAsync(Http);
-        if (tab == "home" && ChatOnly) tab = "chat";
+        if (Auth.LoggedIn && string.IsNullOrEmpty(Auth.InviteToken) && !UserData.Loaded && ShowAdmin) await UserData.InitAsync(Http);
     }
 
     /// <summary>Pärast sisselogimist: kutse tunnus aadressist ära (ei jää ajalukku) ja andmebaas laaditakse.</summary>
@@ -427,14 +264,12 @@ else
         {
         }
         StateHasChanged();
-        if (!UserData.Loaded) await UserData.InitAsync(Http);
-        if (tab == "home" && ChatOnly) tab = "chat";
+        if (!UserData.Loaded && ShowAdmin) await UserData.InitAsync(Http);
         StateHasChanged();
     }
 
     private async Task LogoutAsync()
     {
-        DropChat();
         try
         {
             await Auth.LogoutAsync();
@@ -466,7 +301,6 @@ else
 
     public void Dispose()
     {
-        DropChat();
         Auth.Changed -= OnAuthChanged;
         sessionMonitor.Cancel();
         sessionMonitor.Dispose();

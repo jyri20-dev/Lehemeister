@@ -7,6 +7,7 @@
 // (auth.php: kasutajad, kutsed, SMTP). POST-päringud kannavad päist X-Lehemeister: 1.
 //
 //   GET  api.php?a=ping                      -> {"ok":true,"auth":true,...}  (ilma sisselogimiseta)
+//   varu-NAS (1.31.0, varu.php): omanik: backup_state, backup_setup, backup_push; põhi-NAS → varu-NAS: mirror_put
 //   kasutajad: auth_state, setup, login, logout, invite_info, accept, forgot, change_password,
 //              admin: users, invite, invite_delete, user_update, user_delete, settings, settings_save, mail_test (vt auth.php)
 //              omanik (1.29.0): owner_challenge, owner_recover, audit; ainult omanik: auth_export, auth_import, release_put,
@@ -750,13 +751,19 @@ function share_messages(string $folder): array
 }
 
 require __DIR__ . '/auth.php';
+require __DIR__ . '/varu.php';
 
-if (!is_local_client($_SERVER['REMOTE_ADDR'] ?? '') && !(load_settings(auth_dir($data))['allow_remote'] ?? false)) fail(403, 'Andmebaas on kättesaadav ainult kohtvõrgust.');
+// 1.31.0: varu-NAS vastab väljast ainult seansi kontrollile ja põhi-NAS-ile; muu kehtib „allow_remote“ järgi.
+$mirrorOpen = in_array((string)($_GET['a'] ?? ''), ['auth_state', 'mirror_put'], true) && is_mirror(auth_dir($data));
+if (!$mirrorOpen && !is_local_client($_SERVER['REMOTE_ADDR'] ?? '') && !(load_settings(auth_dir($data))['allow_remote'] ?? false)) fail(403, 'Andmebaas on kättesaadav ainult kohtvõrgust.');
 
 $root = rtrim($data, '/') . '/files';
 ensure_dir($root);
 $action = (string)($_GET['a'] ?? 'ping');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+handle_backup($action, $data);
+if ($action !== 'ping') backup_tick($data);
 
 // release_get on nagu ping ilma sisselogimiseta: paigaldaja (Paigalda-Lehemeister.cmd) ja programmi uuendus laadivad EXE enne sisselogimist.
 if ($action !== 'ping' && $action !== 'release_get' && $action !== 'calc_get') {

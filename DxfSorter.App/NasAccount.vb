@@ -171,6 +171,8 @@ Friend Module NasAccount
         Public Property VerifiedDevice As String = ""
         ''' <summary>NAS-i teatatud uuenduste kaust (Haldus → Seaded).</summary>
         Public Property UpdateFolder As String = ""
+        ''' <summary>1.31.0: varu-NAS-i aadress (NAS annab selle sisseloginud kasutajale; Haldus → Seaded → Varu-NAS).</summary>
+        Public Property Backup As String = ""
     End Class
 
     ''' <summary>Litsents (kasutaja soov 16.12.2026): NAS peab kasutaja kinnitama vähemalt iga 30 päeva järel.</summary>
@@ -184,6 +186,7 @@ Friend Module NasAccount
         End Get
     End Property
     Private updateFolderValue As String
+    Private backupValue As String
 
     ''' <summary>Päevi litsentsi kontrollini (ainult kui NAS nõuab sisselogimist).</summary>
     Public Property LicenseDaysLeft As Integer = 30
@@ -204,7 +207,7 @@ Friend Module NasAccount
             Dim state As New SavedState With {.Login = login, .Person = If(person, If(login = "", "", previous.Person)), .Token = If(token, ""), .Name = UserName, .Admin = IsAdmin,
                 .Hidden = Hidden.ToList(), .Operators = Operators.ToList(), .ChatOnly = ChatOnly, .Required = Required, .Verified = If(verified <> DateTime.MinValue, verified, previous.Verified),
                 .VerifiedDevice = If(verified <> DateTime.MinValue, DeviceId.Value, previous.VerifiedDevice),
-                .UpdateFolder = If(updateFolderValue, previous.UpdateFolder)}
+                .UpdateFolder = If(updateFolderValue, previous.UpdateFolder), .Backup = If(backupValue, previous.Backup)}
             File.WriteAllText(StateFile, JsonSerializer.Serialize(state))
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
         End Try
@@ -237,6 +240,10 @@ Friend Module NasAccount
             Catch ex As JsonException
             End Try
             If reply IsNot Nothing AndAlso IsTrue(reply("ok")) Then Return reply
+            ' 1.30.0 (kasutaja 24.12.2026: "NAS vastas 404 ja tööle ei hakka"): Lehemeistri api.php vastab alati JSON-iga. Veebiserveri enda
+            ' leht (404, 502, 503 – pakett uueneb, on peatatud või Web Station taaskäivitub) tähendab, et Lehemeister NAS-is ei vasta:
+            ' sama mis katkenud ühendus, seega töö jätkub viimaste õiguste ja kehtiva litsentsiga.
+            If reply Is Nothing Then Throw New HttpRequestException("NAS vastas " & CInt(response.StatusCode).ToString() & ", aga Lehemeister selles ei tööta.", Nothing, response.StatusCode)
             Dim message = reply?("error")?.GetValue(Of String)()
             Throw New NasException(If(message, "NAS vastas " & CInt(response.StatusCode).ToString() & "."), CInt(response.StatusCode))
         End Using
@@ -315,7 +322,11 @@ Friend Module NasAccount
     Public Async Function StartAsync(owner As IWin32Window, Optional quiet As Boolean = False) As Task(Of Boolean)
         LoginNeeded = False
         Dim saved = LoadState()
+        Dim failure As Exception = Nothing
         Try
+            ' 1.30.0: seansi küpsis enne esimest päringut. Enne lisati see alles pärast ping-i: kui NAS käivitamisel ei vastanud ja tuli
+            ' hiljem tagasi, küsis kontroll olekut ilma seansita ja lukustas töö ("Seanss on lõppenud"), kuigi seanss kehtis.
+            If saved.Token <> "" Then cookies.Add(New Uri(Address), New Cookie(CookieName, saved.Token, New Uri(Address).AbsolutePath))
             Dim ping = Await SendAsync("ping")
             Online = True
             Required = IsTrue(ping("auth"))
@@ -328,7 +339,6 @@ Friend Module NasAccount
                 StatusText = ""
                 Return True
             End If
-            If saved.Token <> "" Then cookies.Add(New Uri(Address), New Cookie(CookieName, saved.Token, New Uri(Address).AbsolutePath))
             Dim state = Await SendAsync("auth_state")
             If state("user") IsNot Nothing Then
                 Try
@@ -366,29 +376,85 @@ Friend Module NasAccount
             End If
             Return ShowLogin(owner, saved.Login, saved.Person)
         Catch ex As Exception When TypeOf ex Is HttpRequestException OrElse TypeOf ex Is TaskCanceledException
-            ' NAS ei vasta: viimati teada olnud kasutaja ja õigused, kuni litsents (30 päeva viimasest kinnitusest) kehtib.
-            Online = False
-            Required = True
-            If Not HasOfflineLicense(saved) Then
-                Diagnostics.EventInfo("NAS-i kasutaja", "Litsents aegunud, NAS ei vasta: " & ex.Message)
-                If Not quiet Then UiMessage.Show(owner, "Lehemeistri litsents vajab kontrolli: programm ei ole " & LicenseDays.ToString() & " päeva jooksul ettevõtte NAS-iga ühendust saanud." &
-                                Environment.NewLine & Environment.NewLine & "Ühenda arvuti ettevõtte võrku ja käivita programm uuesti, siis logi sisse oma e-posti ja nimega." &
-                                Environment.NewLine & "(NAS: " & Address & ")", "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                Return False
-            End If
-            If saved.Required Then LicenseDaysLeft = Math.Max(0, LicenseDays - CInt(Math.Floor((DateTime.UtcNow - saved.Verified).TotalDays)))
-            UserName = saved.Name
-            IsAdmin = False
-            Hidden = New HashSet(Of String)(saved.Hidden, StringComparer.Ordinal)
-            Operators = If(saved.Operators, New List(Of String)()).ToList()
-            ChatOnly = saved.ChatOnly
-            StatusText = If(saved.Required, "NAS ei vasta: kasutan viimaseid õigusi (" & If(saved.Name = "", "kasutaja teadmata", saved.Name) & "), litsents kehtib veel " & LicenseDaysLeft.ToString() & " päeva.", "")
-            Diagnostics.EventInfo("NAS-i kasutaja", "NAS ei vastanud: " & ex.Message)
-            Return True
+            failure = ex
         Catch ex As NasException
             If Not quiet Then UiMessage.Show(owner, ex.Message, "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return False
         End Try
+        ' NAS ei vasta: kõigepealt varu-NAS (1.31.0), siis viimati teada olnud kasutaja ja õigused, kuni litsents (30 päeva viimasest kinnitusest) kehtib.
+        Online = False
+        Required = True
+        Dim confirmed = Await AskBackupAsync()
+        saved = LoadState()
+        If Not HasOfflineLicense(saved) Then
+            Diagnostics.EventInfo("NAS-i kasutaja", "Litsents aegunud, NAS ei vasta: " & failure.Message)
+            If Not quiet Then UiMessage.Show(owner, "Lehemeistri litsents vajab kontrolli: programm ei ole " & LicenseDays.ToString() & " päeva jooksul ettevõtte NAS-iga ühendust saanud." &
+                            Environment.NewLine & Environment.NewLine & "Ühenda arvuti ettevõtte võrku ja käivita programm uuesti, siis logi sisse oma e-posti ja nimega." &
+                            Environment.NewLine & "(NAS: " & Address & ")", "Lehemeister", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return False
+        End If
+        If saved.Required Then LicenseDaysLeft = Math.Max(0, LicenseDays - CInt(Math.Floor((DateTime.UtcNow - saved.Verified).TotalDays)))
+        UserName = saved.Name
+        IsAdmin = False
+        Hidden = New HashSet(Of String)(saved.Hidden, StringComparer.Ordinal)
+        Operators = If(saved.Operators, New List(Of String)()).ToList()
+        ChatOnly = saved.ChatOnly
+        StatusText = If(saved.Required, "NAS ei vasta: kasutan viimaseid õigusi (" & If(saved.Name = "", "kasutaja teadmata", saved.Name) & "), litsents kehtib veel " & LicenseDaysLeft.ToString() & " päeva.", "")
+        If confirmed Then StatusText = "Põhi-NAS ei vasta: õigused ja litsentsi kontrollis varu-NAS (" & saved.Name & ")."
+        Diagnostics.EventInfo("NAS-i kasutaja", "NAS ei vastanud: " & failure.Message & If(confirmed, " Kasutaja kinnitas varu-NAS.", ""))
+        Return True
+    End Function
+
+    ''' <summary>
+    ''' 1.31.0 (kasutaja 24.12.2026: "kui ühele ei vasta, vaatab kohe teist"): küsib varu-NAS-ilt sama seansiga, kas konto ja litsents
+    ''' kehtivad, ja uuendab salvestatud õigusi. Varu-NAS on ainult lugemiseks; vestlused ja andmebaasi vahetus ootavad põhi-NAS-i.
+    ''' Litsentsi aega pikendab varu-NAS ainult ettevõtte võrgust küsides. True = varu-NAS kinnitas kasutaja. Ei viska erindit.
+    ''' </summary>
+    Friend Async Function AskBackupAsync() As Task(Of Boolean)
+        Dim saved = LoadState()
+        If String.IsNullOrEmpty(saved.Backup) OrElse saved.Token = "" Then Return False
+        Try
+            Dim target As New Uri(saved.Backup)
+            If target.Scheme <> Uri.UriSchemeHttps AndAlso Not PrivateHost(target.Host) Then Return False
+            Using handler As New HttpClientHandler With {.UseCookies = False, .AllowAutoRedirect = False},
+                  backupClient As New HttpClient(handler) With {.BaseAddress = target, .Timeout = TimeSpan.FromSeconds(8)}
+                backupClient.DefaultRequestHeaders.Add("X-Lehemeister", "1")
+                backupClient.DefaultRequestHeaders.Add("Cookie", CookieName & "=" & saved.Token)
+                Dim state = JsonNode.Parse(Await backupClient.GetStringAsync("api.php?a=auth_state"))
+                If Not IsTrue(state("ok")) OrElse Not IsTrue(state("mirror")) Then Return False
+                If state("user") Is Nothing Then
+                    If IsTrue(state("device_revoked")) Then
+                        ForgetActivation(saved)
+                        Diagnostics.EventInfo("NAS-i kasutaja", "Varu-NAS: selle seadme seanss on lõpetatud.")
+                    End If
+                    Return False
+                End If
+                saved.Hidden = Strings(state("hidden")).ToList()
+                saved.Operators = Strings(state("user")("operators")).ToList()
+                Dim unixTime = state("license")("local_verified").GetValue(Of Long)()
+                If unixTime > 0 Then
+                    Dim verified = DateTimeOffset.FromUnixTimeSeconds(unixTime).UtcDateTime
+                    If verified > saved.Verified Then
+                        saved.Verified = verified
+                        saved.VerifiedDevice = DeviceId.Value
+                    End If
+                End If
+                File.WriteAllText(StateFile, JsonSerializer.Serialize(saved))
+                Return True
+            End Using
+        Catch ex As Exception
+            Diagnostics.EventInfo("NAS-i kasutaja", "Varu-NAS ei vastanud: " & ex.Message)
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>Kohtvõrgu, VPN-i või sama arvuti aadress: ainult seal tohib seanss liikuda ilma https-ita.</summary>
+    Private Function PrivateHost(host As String) As Boolean
+        Dim ip As IPAddress = Nothing
+        If Not IPAddress.TryParse(host, ip) Then Return False
+        If IPAddress.IsLoopback(ip) Then Return True
+        Dim b = ip.GetAddressBytes()
+        Return b.Length = 4 AndAlso (b(0) = 10 OrElse (b(0) = 192 AndAlso b(1) = 168) OrElse (b(0) = 172 AndAlso b(1) >= 16 AndAlso b(1) <= 31))
     End Function
 
     Private Function HasOfflineLicense(saved As SavedState) As Boolean
@@ -440,6 +506,7 @@ Friend Module NasAccount
         If age >= LicenseDays Then Throw New NasException("Litsents vajab kinnitamist ettevõtte võrgus.", 401)
         ApplyUser(state)
         Online = True
+        If state("backup") IsNot Nothing Then backupValue = state("backup").GetValue(Of String)()
         SaveState(login, person, verified)
         LicenseDaysLeft = Math.Max(0, CInt(Math.Floor(LicenseDays - Math.Max(0, age))))
         StatusText = If(age >= LicenseNoticeDays,

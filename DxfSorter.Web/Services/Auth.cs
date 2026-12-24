@@ -725,6 +725,22 @@ public static class Auth
         await RefreshAsync();
     }
 
+    /// <summary>1.31.0: varu-NAS (varu.php). role: "" = ei ole, "main" = see NAS saadab, "mirror" = see NAS on varu.</summary>
+    public sealed class BackupInfo
+    {
+        public string role { get; set; } = "";
+        public string url { get; set; } = "";
+        public string key { get; set; } = "";
+        public long last_ok { get; set; }
+        public string last_error { get; set; } = "";
+        public int skipped { get; set; }
+        public string When => last_ok == 0 ? "veel mitte" : DateTimeOffset.FromUnixTimeSeconds(last_ok).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
+    }
+
+    public static async Task<BackupInfo> BackupAsync() => (await GetAsync("backup_state")).Deserialize<BackupInfo>();
+    public static async Task<BackupInfo> BackupSetupAsync(string role, string url = "", string key = "") => (await PostAsync("backup_setup", new { role, url, key })).Deserialize<BackupInfo>();
+    public static async Task<BackupInfo> BackupPushAsync() => (await PostAsync("backup_push", new { })).Deserialize<BackupInfo>();
+
     public static async Task<string> TestMailAsync() => (await PostAsync("mail_test", null)).GetProperty("to").GetString();
 }
 

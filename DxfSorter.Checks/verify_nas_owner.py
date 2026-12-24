@@ -661,7 +661,7 @@ if __name__ == '__main__':
     PHP = sys.argv[1] if len(sys.argv) > 1 else 'php'
     source = Path(__file__).resolve().parents[1] / 'DxfSorter.Web' / 'wwwroot'
     with TemporaryDirectory() as web_folder, TemporaryDirectory() as data_folder:
-        for name in ('api.php', 'auth.php'):
+        for name in ('api.php', 'auth.php', 'varu.php'):
             shutil.copy(source / name, Path(web_folder) / name)
         OWNER = re.search(r"const OWNER_EMAIL = '([^']+)';", (source / 'auth.php').read_text(encoding='utf-8')).group(1)
         WEB, DATA = web_folder, data_folder

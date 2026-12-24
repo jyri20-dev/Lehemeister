@@ -1,5 +1,5 @@
-@* Avaleht (kasutaja soov 16.12.2026): Lehemeistri lehele minnes on suurelt „Lae alla“ – Windowsi programm on põhiline, sest
-   veebiversioon on brauseris aeglane. Veebiversioon jääb väikese lingina (OnWeb), haldus administraatorile. *@
+@* Avaleht (kasutaja soov 16.12.2026): Lehemeistri lehele minnes on suurelt „Lae alla“ – Windowsi programm.
+   1.30.0 (kasutaja 24.12.2026): veebiversiooni tööülesandeid enam ei ole, haldus jääb administraatorile. *@
 
 <section class="home-hero">
     <div class="home-logo">Lehemeister</div>
@@ -17,10 +17,6 @@
     </ol>
     <p class="muted small-note">Vajab ettevõtte võrku. Programm kontrollib kasutajat NAS-is; kui see pole 30 päeva õnnestunud, küsib uuesti sisselogimist.
         Andmebaas (pingid, tabelid, kinnitatud PL-id) on NAS-is ühine kõigile.</p>
-    @if (OnWeb.HasDelegate)
-    {
-        <p class="home-web"><button class="link-button" type="button" @onclick="() => OnWeb.InvokeAsync()">Ava veebiversioon (aeglasem, brauseris)</button></p>
-    }
 </section>
 
 @code {
@@ -28,7 +24,4 @@
     private Auth.ReleaseInfo release;
 
     protected override async Task OnInitializedAsync() => release = await Auth.ReleaseAsync();
-
-    /// <summary>Veebiversiooni avamine (sisseloginud kasutajal); tühi = linki ei näidata.</summary>
-    [Parameter] public EventCallback OnWeb { get; set; }
 }

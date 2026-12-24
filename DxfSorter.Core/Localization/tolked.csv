@@ -2498,3 +2498,5 @@ Allkirja ei saanud anda (Windowsi krüptoteenus vastas veaga):;The signature cou
 Võtmefaili ei saanud avada: vale parool või fail ei ole Lehemeistri omaniku võti.;The key file could not be opened: wrong password, or the file is not a Lehemeister owner key.;Не удалось открыть файл ключа: неверный пароль или файл не является ключом владельца Lehemeister.;
 Parool uuesti;Password again;Пароль ещё раз;
 Paroolid ei ole samad.;The passwords are not the same.;Пароли не совпадают.;
+# 1.31.0: varu-NAS.
+Põhi-NAS ei vasta: õigused ja litsentsi kontrollis varu-NAS (;Main NAS does not respond: rights and licence were checked by the backup NAS (;Основной NAS не отвечает: права и лицензию проверил резервный NAS (;algus

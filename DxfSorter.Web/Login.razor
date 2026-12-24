@@ -103,45 +103,30 @@
         }
         else
         {
-            @* Kaks sissepääsu (kasutaja soov 15.12.2026): Lehemeister (töötajad, nimega) ja Lehemeistri haldus (administraator, e-post + parool). *@
-            <div class="login-switch">
-                <button class="@(Auth.OpenAdmin ? "" : "on")" type="button" @onclick='() => { Auth.OpenAdmin = false; error = info = ""; }'>Lehemeister</button>
-                <button class="@(Auth.OpenAdmin ? "on" : "")" type="button" @onclick='() => { Auth.OpenAdmin = true; error = info = ""; }'>Lehemeistri haldus</button>
-            </div>
-            @if (Auth.OpenAdmin)
-            {
-                <form @onsubmit="SignIn">
-                    <label class="field"><span>E-post</span><input @bind="email" @bind:event="oninput" autocomplete="username" /></label>
-                    <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="current-password" /></label>
-                    <div class="buttons">
-                        <button class="button primary" type="submit" disabled="@busy">Logi sisse</button>
-                        <button class="button" type="button" @onclick='() => { mode = "forgot"; error = ""; info = ""; }'>Unustasid parooli?</button>
-                    </div>
-                </form>
-                @* 1.29.0: DSM-i taastelinki enam ei ole. „Unustasid parooli?“ saadab lingi ainult konto enda aadressile; omanik saab
-                   lisaks taastada oma võtmega (kui paketis on omaniku võti). *@
-                <p class="muted small-note">Parooli link läheb ainult konto enda e-postile. Teise administraatori parooli saab uuendada ainult omanik.
-                    @if (Auth.OwnerKey)
-                    {
-                        <button class="link-button" type="button" @onclick='() => { mode = "owner"; error = ""; info = ""; challenge = signature = password = repeat = ""; }'>Omaniku taastamine võtmega</button>
-                    }
-                </p>
-            }
-            else
-            {
-                @* Tavakasutaja (kasutaja soov 15.12.2026): esmalt e-post, selle all nimi (kutse/kinnituse järgi), parooli pole. *@
-                <form @onsubmit="SignInByName">
-                    <label class="field"><span>E-post</span><input @bind="email" @bind:event="oninput" autocomplete="username" /></label>
-                    <label class="field"><span>Nimi</span><input @bind="name" @bind:event="oninput" autocomplete="name" /></label>
-                    <div class="buttons">
-                        <button class="button primary" type="submit" disabled="@busy">Logi sisse</button>
-                        @if (Auth.RegisterAllowed)
-                        {
-                            <button class="button" type="button" @onclick='() => { mode = "register"; error = ""; info = ""; }'>Pole kontot? Taotle</button>
-                        }
-                    </div>
-                </form>
-            }
+            @* 1.32.0 (kasutaja 24.12.2026: "sisselogimist ei ole vaja mitut varianti"): üks vorm. Paroolita konto jätab parooli tühjaks. *@
+            <h2>Logi sisse</h2>
+            <form @onsubmit="SignIn">
+                <label class="field"><span>E-post</span><input @bind="email" @bind:event="oninput" autocomplete="username" /></label>
+                <label class="field"><span>Parool</span><input type="password" @bind="password" @bind:event="oninput" autocomplete="current-password" placeholder="ainult kui kontol on parool" /></label>
+                @if (pinNeeded)
+                {
+                    <label class="field"><span>Kood</span><input @bind="pin" @bind:event="oninput" inputmode="numeric" autocomplete="one-time-code" maxlength="7" /></label>
+                }
+                <div class="buttons">
+                    <button class="button primary" type="submit" disabled="@busy">Logi sisse</button>
+                    <button class="button" type="button" @onclick='() => { mode = "forgot"; error = ""; info = ""; }'>Unustasid parooli?</button>
+                </div>
+            </form>
+            <p class="muted small-note">
+                @if (Auth.RegisterAllowed)
+                {
+                    <button class="link-button" type="button" @onclick='() => { mode = "register"; error = ""; info = ""; }'>Pole kontot? Taotle</button>
+                }
+                @if (Auth.OwnerKey)
+                {
+                    <button class="link-button" type="button" @onclick='() => { mode = "owner"; error = ""; info = ""; challenge = signature = password = repeat = ""; }'>Omaniku taastamine võtmega</button>
+                }
+            </p>
         }
         @if (error != "")
         {
@@ -218,22 +203,25 @@
         }
     }
 
+    private bool pinNeeded;
+    private string pin = "";
+
     private Task SignIn() => Run(async () =>
     {
-        await Auth.LoginAsync(email.Trim(), password);
-        password = "";
-        await OnDone.InvokeAsync();
-    });
-
-    private Task SignInByName() => Run(async () =>
-    {
-        var mail = email.Trim();
-        var person = name.Trim();
-        if (person == "") { error = "Sisesta oma nimi."; return; }
-        // Vana konto ilma e-postita: e-post tühi, ainult nimi.
-        if (mail == "") await Auth.LoginAsync(person, "");
-        else if (!mail.Contains('@')) { error = "Sisesta e-posti aadress."; return; }
-        else await Auth.LoginAsync(mail, "", person);
+        if (email.Trim() == "") { error = "Sisesta e-posti aadress."; return; }
+        try
+        {
+            await Auth.LoginAsync(email.Trim(), password, "", pin);
+        }
+        catch (AuthException ex) when (ex.PinNeeded)
+        {
+            pinNeeded = true;
+            pin = "";
+            error = ex.Message;
+            return;
+        }
+        password = pin = "";
+        Auth.OpenAdmin = true;
         await OnDone.InvokeAsync();
     });
 

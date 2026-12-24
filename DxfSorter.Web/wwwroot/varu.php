@@ -52,6 +52,7 @@ function backup_url(string $value): string
     $parts = parse_url($url);
     $host = trim((string)($parts['host'] ?? ''), '[]');
     if (!is_array($parts) || $host === '' || isset($parts['user']) || isset($parts['query']) || !in_array($parts['scheme'] ?? '', ['https', 'http'], true)) fail(400, 'Vigane aadress. Näide: https://minu-nas.synology.me/lehemeister/');
+    if (preg_match('/(^|\.)quickconnect\.(to|cn)$/i', $host) === 1) fail(400, 'QuickConnecti aadress avab ainult DSM-i, mitte Lehemeistrit. Kasuta kodu NAS-i enda aadressi, nt https://minu-nas.synology.me/lehemeister/');
     if ($parts['scheme'] === 'http' && (filter_var($host, FILTER_VALIDATE_IP) === false
         || filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false)) fail(400, 'Avaliku aadressi korral peab ühendus olema https:// (sertifikaadiga).');
     return $url;

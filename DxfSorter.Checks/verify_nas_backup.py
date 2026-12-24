@@ -68,6 +68,8 @@ def run(main, home, main_data, home_data):
     check('võtit hiljem ei näe', 'key' not in h.call('backup_state')[1])
     st, r = a.call('backup_setup', {'role': 'main', 'url': 'http://nas.naidis.ee/lehemeister/', 'key': key})
     check('avalik http keelatud', st == 400, r)
+    st, r = a.call('backup_setup', {'role': 'main', 'url': 'https://nas.quickconnect.to/lehemeister/', 'key': key})
+    check('QuickConnect keelatud', st == 400 and 'QuickConnect' in r['error'], r)
     st, r = a.call('backup_setup', {'role': 'main', 'url': home, 'key': 'f' * 64})
     check('vale võti', 'ei sobi' in r['last_error'] and r['last_ok'] == 0, r)
     st, r = a.call('backup_setup', {'role': 'main', 'url': home, 'key': key})

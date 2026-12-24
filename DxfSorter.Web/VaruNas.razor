@@ -32,12 +32,21 @@ else if (info.role == "main")
 else
 {
     <p class="muted">Teine NAS (kodus) hoiab kontode, õiguste ja andmebaasi koopiat ning kinnitab litsentsi, kui see NAS ei vasta. Vestlusi sinna ei saadeta.</p>
-    <p><b>Kodu NAS-is:</b> vajuta allolevat nuppu ja kopeeri võti. Selle NAS-i praegused kontod asenduvad põhi-NAS-i omadega.</p>
-    <div class="buttons"><button class="button" type="button" @onclick="Mirror" disabled="@busy">@(confirmMirror ? "Kindel? Vajuta uuesti" : "See NAS on varu")</button></div>
-    <p><b>Töö NAS-is:</b> sisesta kodu NAS-i aadress ja võti.</p>
+    <p><b>1.</b> Loo siin (töö NAS-is) võti ja kopeeri see.</p>
+    <div class="buttons">
+        <button class="button" type="button" @onclick="NewKey" disabled="@busy">Loo võti</button>
+        @if (input != "") { <button class="button" type="button" @onclick="Copy">@(copied ? "Kopeeritud" : "Kopeeri võti")</button> }
+    </div>
+    <p><b>2.</b> Paigalda kodu NAS-i Paketikeskuses (sobib ka QuickConnecti kaudu) sama Lehemeistri pakett ja kleebi võti paigaldamise aknasse.</p>
+    <p><b>3.</b> Sisesta kodu NAS-i aadress ja vajuta „Ühenda“. QuickConnecti aadress siia ei sobi: see avab ainult DSM-i.</p>
     <label class="field"><span>Varu-NAS-i aadress</span><input @bind="url" placeholder="https://minu-nas.synology.me/lehemeister/" /></label>
     <label class="field"><span>Võti</span><input @bind="input" autocomplete="off" spellcheck="false" /></label>
     <div class="buttons"><button class="button primary" type="button" @onclick="Connect" disabled="@busy">Ühenda</button></div>
+    <details>
+        <summary>Oled kodu NAS-i halduses?</summary>
+        <p class="muted">Siis saab selle varuks teha ka siit. Selle NAS-i praegused kontod asenduvad põhi-NAS-i omadega.</p>
+        <div class="buttons"><button class="button" type="button" @onclick="Mirror" disabled="@busy">@(confirmMirror ? "Kindel? Vajuta uuesti" : "See NAS on varu")</button></div>
+    </details>
 }
 @if (info != null && message != "") { <p class="state bad">@message</p> }
 
@@ -61,6 +70,12 @@ else
     private Task Connect() => Run(async () => { var reply = await Auth.BackupSetupAsync("main", url, input); input = ""; return reply; });
     private Task Push() => Run(Auth.BackupPushAsync);
 
+    private void NewKey()
+    {
+        input = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        copied = false;
+    }
+
     private async Task Mirror()
     {
         if (!confirmMirror) { confirmMirror = true; return; }
@@ -77,7 +92,7 @@ else
 
     private async Task Copy()
     {
-        try { copied = await JS.InvokeAsync<bool>("lm.copyText", key); }
+        try { copied = await JS.InvokeAsync<bool>("lm.copyText", key != "" ? key : input); }
         catch (JSException) { copied = false; }
     }
 }

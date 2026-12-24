@@ -4,10 +4,10 @@ Alates versioonist **1.31.0** saab teine NAS hoida Lehemeistri kontode, õiguste
 
 ## Seadistamine
 
-1. Paigalda sama `.spk` mõlemasse NAS-i. Varu-NAS-is loo omaniku konto (sama aadress).
-2. Varu-NAS peab olema väljast kättesaadav aadressil `https://…/lehemeister/` kehtiva sertifikaadiga (DSM: Juhtpaneel → Turvalisus → Sertifikaat, Let's Encrypt vajab domeeninime, nt `nimi.synology.me`; ruuteris suuna port 443). Paljas IP-aadress ega `http://` ei sobi. VPN-i või kohtvõrgu aadressi korral võib olla ka `http://`.
-3. Varu-NAS: **Haldus → Seaded → Varu-NAS → See NAS on varu**. Kopeeri võti (näidatakse üks kord).
-4. Põhi-NAS: **Haldus → Seaded → Varu-NAS**: sisesta aadress ja võti, vajuta **Ühenda**. Seis peab olema „Töötab“.
+1. Põhi-NAS: **Haldus → Seaded → Varu-NAS → Loo võti**, kopeeri võti.
+2. Kodu NAS: DSM → Paketikeskus → **Käsitsi paigaldamine**, vali sama `.spk` ja kleebi võti paigaldamise aknasse (alates 1.32.0). Sobib ka QuickConnecti kaudu. Kontot seal looma ei pea: kontod tulevad põhi-NAS-ist. Kui pakett on seal juba olemas, eemalda see enne; uuendamisel võtit ei küsita.
+3. Varu-NAS peab olema väljast kättesaadav aadressil `https://…/lehemeister/` kehtiva sertifikaadiga (DSM: Juhtpaneel → Turvalisus → Sertifikaat, Let's Encrypt vajab domeeninime, nt `nimi.synology.me`; ruuteris suuna port 443). **QuickConnecti aadress ei sobi: see avab ainult DSM-i.** Paljas avalik IP-aadress ega `http://` ei sobi. VPN-i või kohtvõrgu aadressi korral võib olla ka `http://`.
+4. Põhi-NAS, sama kaart: sisesta aadress (võti on juba väljal), vajuta **Ühenda**. Seis peab olema „Töötab“.
 5. Iga arvuti programm saab varu aadressi järgmisel ühendusel põhi-NAS-iga.
 
 ## Kuidas see töötab

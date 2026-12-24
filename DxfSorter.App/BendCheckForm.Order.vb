@@ -74,7 +74,6 @@ Partial Friend Class BendCheckForm
                 count = lastFlatMarks.Where(Function(mark) Not Double.IsNaN(mark.Angle) AndAlso mark.Angle > 0).Count()
             End If
         End If
-        orderButton.Visible = NasAccount.Visible("order")
         orderButton.Enabled = count > 1
         orderButton.Text = If(ActiveOrder(count) Is Nothing, "Painete järjekord…", "Painete järjekord (sinu) …")
     End Sub

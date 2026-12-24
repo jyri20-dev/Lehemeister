@@ -129,8 +129,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Act("Ava", "Ava joonis või mudel (DXF, DWG, STEP).", "open", Sub() ChooseFile(), True)
         Act("Salvesta DXF", "Salvesta 2D-joonis DXF-failina.", "savedxf", Sub() SaveAs("dxf"), True)
         Act("Salvesta STEP", "Salvesta mudel STEP-failina.", "savestep", Sub() SaveAs("stp"), True)
-        ribbon.AddGroup("Lahtilaotus ja painutus")
-        Act("Too lahtilaotus", "Too lahtilaotuse režiimis tehtud detail painutatud 3D-kehana siia.", "bringflat", Sub() BringFlat(), True)
+        ribbon.AddGroup("Painutus")
         Act("Edasi Painutusse", "Ava see Painutuses: 2D joonis läheb DXF-ina (paindejoonte kihid jäävad painetena), keha STEP-ina.", "tobending", Sub() SendToBending(), True)
 
         ' 2D töösakk: kõik, millega joonis valmis saab, on ühel sakil kohe näha. Lai ekraan: suured nupud ja nimed; kitsas aken:
@@ -221,7 +220,6 @@ Partial Friend NotInheritable Class CadWorkspace
         Cmd("Faasi servad", "Faasi keha servad.", "Chamfer", "chamfer3d", True)
         Cmd("Õõnesta", "Tee kehast kindla seinapaksusega kest.", "MakeHollow", "shell", True)
         ribbon.AddGroup("Painutus")
-        Act("Too lahtilaotus", "Too lahtilaotuse režiimis tehtud detail painutatud 3D-kehana siia.", "bringflat", Sub() BringFlat(), True)
         Act("Edasi Painutusse", "Ava see Painutuses: 2D joonis läheb DXF-ina (paindejoonte kihid jäävad painetena), keha STEP-ina.", "tobending", Sub() SendToBending(), True)
         ViewColumn(True)
 

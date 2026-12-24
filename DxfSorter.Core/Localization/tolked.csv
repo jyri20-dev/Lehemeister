@@ -2500,3 +2500,11 @@ Parool uuesti;Password again;Пароль ещё раз;
 Paroolid ei ole samad.;The passwords are not the same.;Пароли не совпадают.;
 # 1.31.0: varu-NAS.
 Põhi-NAS ei vasta: õigused ja litsentsi kontrollis varu-NAS (;Main NAS does not respond: rights and licence were checked by the backup NAS (;Основной NAS не отвечает: права и лицензию проверил резервный NAS (;algus
+Kood;Code;Код;
+Sisesta oma e-post. Kui on vaja parooli või koodi, küsib programm seda järgmisena.;Enter your e-mail. If a password or code is needed, the program asks for it next.;Введите свою эл. почту. Если нужен пароль или код, программа спросит его следующим шагом.;
+Sellel kontol on parool: sisesta see.;This account has a password: enter it.;У этой учётной записи есть пароль: введите его.;
+Sisesta ka oma nimi, nagu see on kontol. Kui kontot veel ei ole, taotle see.;Also enter your name as it is on the account. If you have no account yet, request one.;Введите также имя, как в учётной записи. Если учётной записи ещё нет, запросите её.;
+Kood on vale või aegunud. Uue koodi saamiseks jäta lahter tühjaks ja vajuta „Logi sisse“.;The code is wrong or expired. For a new code leave the field empty and press "Log in".;Код неверный или устарел. Чтобы получить новый, оставьте поле пустым и нажмите «Войти».;
+See arvuti on uus: saadame koodi aadressile;This computer is new: we are sending a code to;Этот компьютер новый: отправляем код на адрес;algus
+See arvuti on uus. Küsi administraatorilt sisselogimise koodi ja sisesta see siia.;This computer is new. Ask the administrator for a login code and enter it here.;Этот компьютер новый. Запросите у администратора код входа и введите его здесь.;
+Kood on juba saadetud aadressile;The code has already been sent to;Код уже отправлен на адрес;algus

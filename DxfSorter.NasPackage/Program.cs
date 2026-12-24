@@ -191,7 +191,15 @@ var resource =
     "}\n";
 const string EmptyScript = "#!/bin/sh\nexit 0\n";
 // Andmekaust (paketi var-kaust säilib uuendamisel). Skriptid jooksevad paketi kasutajana (DSM 7), PHP samuti.
-const string PrepareData = "#!/bin/sh\nDATA=\"${SYNOPKG_PKGVAR:-/var/packages/" + PackageName + "/var}/data\"\nmkdir -p \"$DATA/files\" \"$DATA/uploads\" || exit 1\nchmod 0770 \"$DATA\" \"$DATA/files\" \"$DATA/uploads\" 2>/dev/null\nexit 0\n";
+const string PrepareData = "#!/bin/sh\nDATA=\"${SYNOPKG_PKGVAR:-/var/packages/" + PackageName + "/var}/data\"\nmkdir -p \"$DATA/files\" \"$DATA/uploads\" || exit 1\nchmod 0770 \"$DATA\" \"$DATA/files\" \"$DATA/uploads\" 2>/dev/null\n";
+// 1.32.0 (kasutaja 24.12.2026: "ma ei saa ka varu nas seadistada"): väljast (QuickConnect) pääseb ainult DSM-i, mitte paketi veebilehele.
+// Varu-NAS-i võti küsitakse seetõttu Paketikeskuse paigaldusaknas; postinst teeb NAS-ist varu (auth/varu.json, vt varu.php). Tühi = tavaline NAS.
+const string BackupKey = "KEY=$(printf '%s' \"$wizard_varu_voti\" | tr 'A-F' 'a-f')\nif [ ${#KEY} -eq 64 ] && [ -z \"$(printf '%s' \"$KEY\" | tr -d '0-9a-f')\" ]; then\n" +
+    "  mkdir -p \"$DATA/auth\" && chmod 0770 \"$DATA/auth\" || exit 1\n  (umask 077; printf '{\"role\":\"mirror\",\"key\":\"%s\"}' \"$KEY\" > \"$DATA/auth/varu.json\") || exit 1\nfi\n";
+const string InstallWizard = "[{\n  \"step_title\": \"Varu-NAS (valikuline)\",\n  \"items\": [{\n    \"type\": \"textfield\",\n" +
+    "    \"desc\": \"Jäta tühjaks, kui see on põhi-NAS. Kui see NAS on varu, kleebi siia põhi-NAS-i halduses loodud võti (Haldus, Seaded, Varu-NAS, Loo võti).\",\n" +
+    "    \"subitems\": [{\n      \"key\": \"wizard_varu_voti\",\n      \"desc\": \"Varu-NAS-i võti\",\n      \"validator\": {\n        \"allowBlank\": true,\n" +
+    "        \"regex\": { \"expr\": \"/^[a-fA-F0-9]{64}$/\", \"errorText\": \"Võti on 64 märki (0-9, a-f).\" }\n      }\n    }]\n  }]\n}]\n";
 const string StartStop = "#!/bin/sh\n# Web Station serveerib veebilehte ja api.php-d, eraldi protsessi ei ole.\ncase \"$1\" in\n  start|stop|status) exit 0 ;;\nesac\nexit 0\n";
 
 Directory.CreateDirectory(Path.GetDirectoryName(outFile)!);
@@ -205,8 +213,10 @@ using (var spk = new TarWriter(output, TarEntryFormat.Gnu, leaveOpen: false))
     AddDirectory(spk, "scripts");
     foreach (var script in new[] { "preinst", "preuninst", "postuninst", "preupgrade" })
         AddFile(spk, "scripts/" + script, Encoding.ASCII.GetBytes(EmptyScript), executable);
-    foreach (var script in new[] { "postinst", "postupgrade" })
-        AddFile(spk, "scripts/" + script, Encoding.ASCII.GetBytes(PrepareData), executable);
+    AddFile(spk, "scripts/postinst", Encoding.ASCII.GetBytes(PrepareData + BackupKey + "exit 0\n"), executable);
+    AddFile(spk, "scripts/postupgrade", Encoding.ASCII.GetBytes(PrepareData + "exit 0\n"), executable);
+    AddDirectory(spk, "WIZARD_UIFILES");
+    AddFile(spk, "WIZARD_UIFILES/install_uifile", Encoding.UTF8.GetBytes(InstallWizard), readable);
     AddFile(spk, "scripts/start-stop-status", Encoding.UTF8.GetBytes(StartStop), executable);
     AddDirectory(spk, "conf");
     AddFile(spk, "conf/privilege", Encoding.ASCII.GetBytes(Privilege), readable);

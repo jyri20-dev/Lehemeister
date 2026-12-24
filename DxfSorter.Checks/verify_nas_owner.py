@@ -403,11 +403,11 @@ def run_checks():
     check('C29 kustutab tavakasutaja', st == 200, (st, r))
     st, r = admin2.post('user_update', {'email': 'teine@naidis.ee', 'name': 'Teine A.'})
     check('C30 muudab oma nime', st == 200 and r['user']['name'] == 'Teine A.', (st, r))
-    st, r = admin2.post('settings_save', {'hidden': ['laser'], 'known': ['sort', 'laser', 'clean', 'measure', 'sketch', 'bend', 'order', 'calc', 'service', 'chat']})
+    st, r = admin2.post('settings_save', {'hidden': ['laser'], 'known': ['sort', 'laser', 'clean', 'measure', 'sketch', 'bend', 'calc', 'service', 'chat']})
     check('C31 peidab tööülesande kõigilt', st == 200 and read_data('auth/settings.json')['hidden'] == ['laser'], (st, r))
     st, r = owner.get('users')
     users_before = {x['email']: x for x in r['users']}
-    st, r = admin2.post('group_save', {'name': 'Proovirühm', 'features': ['bend', 'chat'], 'known': ['sort', 'laser', 'clean', 'measure', 'sketch', 'bend', 'order', 'calc', 'service', 'chat'],
+    st, r = admin2.post('group_save', {'name': 'Proovirühm', 'features': ['bend', 'chat'], 'known': ['sort', 'laser', 'clean', 'measure', 'sketch', 'bend', 'calc', 'service', 'chat'],
                                        'members': [OWNER, 'mari@naidis.ee'], 'apply': 'all'})
     st2, r2 = owner.get('users')
     users_after = {x['email']: x for x in r2['users']}
@@ -649,6 +649,62 @@ def run_checks():
     check('K5 logi eristab Windowsi programmi (seadme tunnus) ja brauserit; tühi parool ei ole vale parool', st == 200 and st2 == 200
           and 'Administraator logis sisse (Windowsi programm, KONTOR-PC)' in text and 'Administraator logis sisse (brauser)' in text
           and 'Vale parool administraatori kontole' not in text, text[-400:])
+
+    # ---------------------------------------------------------------- P. ühekordne kood uues arvutis (1.32.0)
+    owner = owner_setup()
+    owner.post('user_add', {'role': 'user', 'email': 'mari@naidis.ee', 'name': 'Mari Tamm', 'seat_limit': 5})
+    owner.post('user_update', {'email': 'mari@naidis.ee', 'seat_limit': 5})
+    old = Client(device='ab' * 16, name='VANA-PC'); st, r = old.login('mari@naidis.ee', '', 'Mari Tamm')
+    check('P1 kood väljas: sisse nagu enne', st == 200, (st, r))
+    st, r = owner.post('settings_save', {'login_pin': True})
+    check('P2 ilma kirjade seadeteta sisse lülitada ei saa', st == 400, (st, r))
+    smtp = {'host': '127.0.0.1', 'port': MAIL_PORT, 'security': 'none', 'user': '', 'password': '', 'from_email': 'lehemeister@naidis.ee', 'from_name': 'Lehemeister'}
+    st, r = owner.post('settings_save', {'login_pin': True, 'smtp': smtp})
+    check('P3 omanik lülitab sisse', st == 200 and owner.get('settings')[1]['login_pin'] is True, (st, r))
+    st, r = Client(device='ab' * 16, name='VANA-PC').login('mari@naidis.ee', '', 'Mari Tamm')
+    check('P4 tuntud arvuti koodi ei küsi', st == 200, (st, r))
+    n = len(sink.mails)
+    new = Client(device='cd' * 16, name='UUS-PC')
+    st, r = new.post('login', {'email': 'mari@naidis.ee', 'name': 'Mari Tamm', 'device_id': 'cd' * 16, 'device_name': 'UUS-PC', 'auto': True})
+    time.sleep(.3)
+    check('P5 automaatne katse kirja ei saada', st == 428 and len(sink.mails) == n, (st, r))
+    st, r = new.login('mari@naidis.ee', '', 'Mari Tamm'); time.sleep(.5)
+    check('P6 uus arvuti: kood e-postile, seanssi ei ole', st == 428 and len(sink.mails) == n + 1 and sink.mails[-1]['to'] == ['mari@naidis.ee'] and new.get('auth_state')[1]['user'] is None, (st, r))
+    text = sink.mails[-1]['text']
+    try:
+        text += base64.b64decode(''.join(text.split('\n\n', 1)[1].split())).decode('utf-8', 'replace')
+    except (IndexError, ValueError):
+        pass
+    code = re.search(r'Kood: (\d{6})', text).group(1)
+    check('P7 koodi ei ole vastuses ega failis', code not in str(r) and code not in json.dumps(read_data('auth/pins.json')), r)
+    st, r = new.login('mari@naidis.ee', '', 'Mari Tamm'); time.sleep(.3)
+    check('P8 minuti jooksul uut kirja ei saadeta', st == 428 and len(sink.mails) == n + 1, (st, r))
+    pin = lambda c, d, value: c.post('login', {'email': 'mari@naidis.ee', 'name': 'Mari Tamm', 'device_id': d, 'device_name': 'UUS-PC', 'pin': value})
+    st, r = pin(new, 'cd' * 16, '000000' if code != '000000' else '111111')
+    check('P9 vale kood', st == 428, (st, r))
+    st, r = pin(Client(), 'ef' * 16, code)
+    check('P10 kood kehtib ainult küsinud arvutis', st == 428, (st, r))
+    st, r = pin(new, 'cd' * 16, code[:3] + ' ' + code[3:])
+    check('P11 õige kood', st == 200, (st, r))
+    new.post('logout')
+    st, r = Client(device='cd' * 16, name='UUS-PC').login('mari@naidis.ee', '', 'Mari Tamm')
+    check('P12 kinnitatud arvuti jääb meelde', st == 200, (st, r))
+    st, r = pin(Client(), 'ef' * 16, code)
+    check('P13 kasutatud kood ei kehti', st == 428, (st, r))
+    st, r = new.post('user_pin', {'email': 'mari@naidis.ee'})
+    check('P14 koodi annab ainult administraator', st in (401, 403), (st, r))
+    st, r = owner.post('user_pin', {'email': 'mari@naidis.ee'})
+    st2, r2 = pin(Client(), 'ef' * 16, r.get('pin', ''))
+    check('P15 administraatori kood', st == 200 and st2 == 200, (r, st2, r2))
+    users = owner.get('users')[1]['users']
+    check('P16 usaldatud arvuteid ega räsi välja ei anta', 'trusted' not in json.dumps(users), users)
+    device = hashlib.sha256(('cd' * 16).encode()).hexdigest()
+    st, r = owner.post('device_revoke', {'email': 'mari@naidis.ee', 'device': device})
+    st2, r2 = Client(device='cd' * 16, name='TEINE').login('mari@naidis.ee', '', 'Mari Tamm')
+    check('P17 vabastatud arvuti küsib jälle koodi', st == 200 and st2 == 428, (st, r, st2, r2))
+    bad = [pin(Client(), '12' * 16, '%06d' % i)[0] for i in range(9)]
+    check('P18 äraarvamine lukustub', bad[-1] == 429, bad)
+    check('P19 omanik logib parooliga nagu enne', Client(remote=False).login(OWNER, PW)[0] in (200, 429))
 
 
 def free_port():

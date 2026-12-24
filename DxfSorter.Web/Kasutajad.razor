@@ -52,6 +52,8 @@
                         @if (!settings.owner) { <p class="state warn">Neid seadeid muudab ainult omanik.</p> }
                         <fieldset class="plain-fieldset" disabled="@(!settings.owner)">
                         <label class="check"><input type="checkbox" @bind="settings.allow_remote" /> Luba sisselogimine ka väljastpoolt kohtvõrku</label>
+                        <label class="check"><input type="checkbox" @bind="settings.login_pin" /> Uues arvutis küsi e-postile saadetud koodi (paroolita kasutajad)</label>
+                        <p class="muted">Praegu sisse logitud arvutid töötavad edasi. Kui kiri kohale ei jõua, annad koodi ise: konto → „Anna kood“. Proovi enne „Saada proovikiri mulle“.</p>
                         <label class="field"><span>Avalik aadress</span><input @bind="settings.public_url" placeholder="@settings.detected_url" /></label>
                         </fieldset>
                         <p class="muted">Aadress, mis läheb kutse linki. Tühi = @settings.detected_url</p>
@@ -501,6 +503,10 @@ else
                                             <div class="buttons">
                                                 @if (user.HasEmail && (Auth.IsOwner || !user.IsAdmin))
                                                 {
+                                                    @if (!user.IsAdmin && !user.password)
+                                                    {
+                                                        <button class="button" @onclick="() => GivePin(user)" disabled="@(busy || locked || !user.active)">Anna kood</button>
+                                                    }
                                                     <button class="button" @onclick="() => ResetLink(user)" disabled="@(busy || locked || !user.active)">Parooli link</button>
                                                 }
                                                 @* 1.29.0: administraatori õiguse annab ja võtab ainult omanik. *@
@@ -1082,6 +1088,21 @@ else
             lastLink = "";
             inviteMessage = ex.Message;
             inviteOk = false;
+        }
+    });
+
+    private Task GivePin(Auth.UserInfo user) => Busy(async () =>
+    {
+        try
+        {
+            var pin = await Auth.UserPinAsync(user.email);
+            messageOk = true;
+            message = user.email + ": sisselogimise kood on " + pin + " (kehtib 24 tundi ja ühe korra). Anna see kasutajale ise.";
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            messageOk = false;
+            message = ex.Message;
         }
     });
 

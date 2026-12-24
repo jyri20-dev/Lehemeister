@@ -95,6 +95,8 @@ public static class Auth
     {
         public SmtpSettings smtp { get; set; } = new();
         public bool allow_remote { get; set; }
+        /// <summary>1.32.0: paroolita konto küsib uues arvutis e-postile saadetud koodi.</summary>
+        public bool login_pin { get; set; }
         public string public_url { get; set; } = "";
         /// <summary>1.29.0: sisselogitud administraator on omanik (kirjade, ligipääsu ja uuenduste seadeid muudab ainult tema).</summary>
         public bool owner { get; set; }
@@ -111,8 +113,6 @@ public static class Auth
     public static readonly (string Key, string Name)[] Features =
     {
         ("sort", "Eralda detailid"), ("laser", "Laserile"), ("clean", "Puhasta joonis"), ("measure", "Mõõdumeister"), ("sketch", "Joonestus"), ("bend", "Painutus"),
-        // 1.17.0 (kasutaja 23.12.2026): painete järjekorra muutmine Painutuses on eraldi antav õigus.
-        ("order", "Painete järjekord"),
         // 1.16.0 (kasutaja 22.12.2026: "postkast + chat"): vestluste ja postkasti leht.
         ("chat", "Vestlused"),
         // 1.13.33 (kasutaja 21.12.2026): kalkulaator on ainult Windowsi programmis, aga nähtavust juhitakse siit nagu teisi.
@@ -368,7 +368,7 @@ public static class Auth
             User = null;
             Changed?.Invoke();
         }
-        throw new AuthException(message);
+        throw new AuthException(message) { PinNeeded = (int)response.StatusCode == 428 };
     }
 
     private static async Task AfterLoginAsync(JsonElement reply)
@@ -383,8 +383,11 @@ public static class Auth
     public static async Task SetupAsync(string email, string name, string password, string challenge = "", string signature = "") =>
         await AfterLoginAsync(await PostAsync("setup", new { email, name, password, challenge, signature }));
 
-    public static async Task LoginAsync(string email, string password, string name = "") =>
-        await AfterLoginAsync(await PostAsync("login", new { email, password, name, device_name = "Brauser" }));
+    public static async Task LoginAsync(string email, string password, string name = "", string pin = "") =>
+        await AfterLoginAsync(await PostAsync("login", new { email, password, name, pin, device_name = "Brauser" }));
+
+    /// <summary>Administraator annab paroolita kontole ühekordse koodi (24 h).</summary>
+    public static async Task<string> UserPinAsync(string email) => (await PostAsync("user_pin", new { email })).GetProperty("pin").GetString();
 
     public static async Task LogoutAsync()
     {
@@ -697,6 +700,7 @@ public static class Auth
         {
             smtp = reply.GetProperty("smtp").Deserialize<SmtpSettings>() ?? new(),
             allow_remote = reply.GetProperty("allow_remote").ValueKind == JsonValueKind.True,
+            login_pin = Bool(reply, "login_pin"),
             public_url = reply.GetProperty("public_url").GetString() ?? "",
             detected_url = reply.GetProperty("detected_url").GetString() ?? "",
             hidden = reply.TryGetProperty("hidden", out var hidden) ? hidden.Deserialize<List<string>>() ?? new() : new(),
@@ -717,6 +721,7 @@ public static class Auth
                 settings.smtp.from_email, settings.smtp.from_name,
             },
             settings.allow_remote,
+            settings.login_pin,
             settings.public_url,
             settings.hidden,
             known = Features.Select(f => f.Key).ToList(),
@@ -747,4 +752,6 @@ public static class Auth
 public sealed class AuthException : Exception
 {
     public AuthException(string message) : base(message) { }
+    /// <summary>1.32.0: NAS küsib e-postile saadetud koodi.</summary>
+    public bool PinNeeded { get; init; }
 }

@@ -141,6 +141,10 @@ Friend NotInheritable Class SketchForm
         flatLayout = layout
         Dim modeBar As New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
             .Padding = New Padding(10, 6, 10, 0)}
+        ' 1.32.0 (kasutaja 24.12.2026: "siin seda osa ei ole ka vaja"): lahtilaotuse režiim on peidus. See avaneb ainult varuna, kui
+        ' 2D/3D aken selles arvutis ei käivitu (ShowMode).
+        flatModeButton.Visible = False
+        flatLayout.Visible = False
         modeBar.Controls.Add(flatModeButton)
         modeBar.Controls.Add(draftModeButton)
         modeBar.Controls.Add(cadModeButton)
@@ -153,6 +157,10 @@ Friend NotInheritable Class SketchForm
         AddHandler draftModeButton.CheckedChanged, Sub() If draftModeButton.Checked Then ShowMode()
         AddHandler cadModeButton.CheckedChanged, Sub() If cadModeButton.Checked Then ShowMode()
 
+        AddHandler VisibleChanged, Sub()
+                                       If Not Visible OrElse Not flatModeButton.Checked OrElse flatModeButton.Visible Then Return
+                                       If IsHandleCreated Then BeginInvoke(Sub() If flatModeButton.Checked AndAlso Not flatModeButton.Visible Then draftModeButton.Checked = True)
+                                   End Sub
         AddHandler newButton.Click, Sub() NewPlate()
         AddHandler openButton.Click, Sub() ChooseDrawing()
         AddHandler nameBox.TextChanged, Sub() If Not filling Then sketch.Name = nameBox.Text.Trim()
@@ -489,6 +497,7 @@ Friend NotInheritable Class SketchForm
         Dim draftMode = draftModeButton.Checked
         Dim cadMode = draftMode OrElse cadModeButton.Checked
         If cadMode AndAlso Not cadView.EnsureStarted() Then
+            flatModeButton.Visible = True
             flatModeButton.Checked = True
             Return
         End If

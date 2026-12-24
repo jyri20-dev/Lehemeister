@@ -589,7 +589,8 @@ function load_settings(string $dir): array
 }
 
 /** Tavakasutajate eest peidetud tööülesanded (admin valib Halduses; kasutaja soov 15.12.2026). Administraator näeb kõiki. */
-const FEATURES = ['sort', 'laser', 'clean', 'measure', 'sketch', 'bend', 'order', 'calc', 'service', 'chat'];
+// 1.32.0 (kasutaja 24.12.2026): siin on ainult eraldi programmid, mille Jüri nimetab. Tööriista osa (nt „Painete järjekord“) käib oma programmiga kaasas.
+const FEATURES = ['sort', 'laser', 'clean', 'measure', 'sketch', 'bend', 'calc', 'service', 'chat'];
 
 /**
  * Salvestatav peidetud loend. Kliendid saadavad "known" = tööülesanded, mida nad tunnevad; vana klient (ilma selleta) ei tunne
@@ -614,11 +615,11 @@ function hidden_features(array $settings): array
 // (settings.json → groups). Kuni ta midagi ei muuda, kehtivad vaikimisi rühmad. Rühm ei anna õigusi (roll annab); rühma tööülesanded
 // kirjutatakse liikme kontole (hidden), nii et Windowsi programm ja vana klient saavad need auth_state'ist nagu enne.
 const DEFAULT_GROUPS = [
-    ['key' => 'operator', 'name' => 'Pingi operaatorid', 'one' => 'Pingi operaator', 'color' => '#d9822b', 'features' => ['bend', 'order', 'service', 'chat']],
-    ['key' => 'drafter', 'name' => 'Joonestajad', 'one' => 'Joonestaja', 'color' => '#2f80c2', 'features' => ['sort', 'clean', 'measure', 'sketch', 'bend', 'order', 'service', 'chat']],
+    ['key' => 'operator', 'name' => 'Pingi operaatorid', 'one' => 'Pingi operaator', 'color' => '#d9822b', 'features' => ['bend', 'service', 'chat']],
+    ['key' => 'drafter', 'name' => 'Joonestajad', 'one' => 'Joonestaja', 'color' => '#2f80c2', 'features' => ['sort', 'clean', 'measure', 'sketch', 'bend', 'service', 'chat']],
     ['key' => 'laser', 'name' => 'Laseri operaatorid', 'one' => 'Laseri operaator', 'color' => '#8e5cc4', 'features' => ['sort', 'laser', 'clean', 'measure', 'chat']],
     ['key' => 'sales', 'name' => 'Müük ja hinnastus', 'one' => 'Müük / hinnastus', 'color' => '#2f9e6e', 'features' => ['sort', 'calc', 'chat']],
-    ['key' => 'lead', 'name' => 'Meistrid ja juhid', 'one' => 'Meister / juht', 'color' => '#b8456b', 'features' => ['sort', 'laser', 'clean', 'measure', 'sketch', 'bend', 'order', 'calc', 'service', 'chat']],
+    ['key' => 'lead', 'name' => 'Meistrid ja juhid', 'one' => 'Meister / juht', 'color' => '#b8456b', 'features' => ['sort', 'laser', 'clean', 'measure', 'sketch', 'bend', 'calc', 'service', 'chat']],
 ];
 const MAX_GROUPS = 40;
 
@@ -704,39 +705,6 @@ function migrate_chat(string $dir, array $settings): array
                 if (is_array($group['features'] ?? null) && !in_array('chat', $group['features'], true))
                     $settings['groups'][$i]['features'][] = 'chat';
         $settings['chat_split'] = true;
-        write_json($dir . '/settings.json', $settings);
-    }
-    flock($lock, LOCK_UN);
-    fclose($lock);
-    return $settings;
-}
-
-/**
- * 1.17.0 (kasutaja 23.12.2026: "võimalus painete järjekorda muuta"; iga uus tööriist peab olema ka tööülesannete all): „Painete
- * järjekord“ sai oma linnukese. Kellel Painutus on peidetud (või rühmas puudu), sellel jääb ka see peidetuks, teised näevad seda.
- * Tehakse üks kord (settings.json → order_split); vanast varukoopiast taastamisel uuesti.
- */
-function migrate_order(string $dir, array $settings): array
-{
-    if (!empty($settings['order_split'])) return $settings;
-    if (!is_file($dir . '/users.json')) return $settings; // uus paigaldus: midagi üle viia ei ole
-    $lock = auth_lock($dir);
-    $settings = load_settings($dir);
-    if (empty($settings['order_split'])) {
-        $split = function (array $hidden): array {
-            if (in_array('bend', $hidden, true) && !in_array('order', $hidden, true)) $hidden[] = 'order';
-            return $hidden;
-        };
-        $users = load_users($dir);
-        foreach ($users as $i => $user)
-            if (is_array($user['hidden'] ?? null)) $users[$i]['hidden'] = $split($user['hidden']);
-        if (is_array($settings['hidden'] ?? null)) $settings['hidden'] = $split($settings['hidden']);
-        if (is_array($settings['groups'] ?? null))
-            foreach ($settings['groups'] as $i => $group)
-                if (is_array($group['features'] ?? null) && in_array('bend', $group['features'], true) && !in_array('order', $group['features'], true))
-                    $settings['groups'][$i]['features'][] = 'order';
-        save_users($dir, $users);
-        $settings['order_split'] = true;
         write_json($dir . '/settings.json', $settings);
     }
     flock($lock, LOCK_UN);
@@ -978,6 +946,98 @@ function revoke_sessions(string $dir, string $email, ?string $device = null, ?st
         $session['revoked'] = true;
         write_json($file, $session);
     }
+}
+
+// 1.32.0 (kasutaja 24.12.2026: "saadaks meilile ühekordse PIN-koodi kui on kasutaja lisatud … saaksin turvalisemaks tavakasutajad"):
+// paroolita konto uues arvutis küsib e-postile saadetud koodi. Sees, kui settings.login_pin (omanik, Haldus → Seaded). Arvuti jääb
+// kontole meelde (users.json → trusted); „Vabasta koht“ unustab selle. Kood: 6 numbrit, 10 min, 5 katset, failis ainult räsi.
+// Kui kirja saata ei saa, annab koodi administraator (user_pin, 24 h).
+const PIN_MINUTES = 10;
+const PIN_TRIES = 5;
+
+function pin_client(array $body): string
+{
+    $id = (string)($body['device_id'] ?? '');
+    if ($id === '') $id = (string)($_COOKIE[DEVICE_COOKIE] ?? '');
+    return preg_match('/^[a-f0-9]{32,64}$/D', $id) === 1 ? hash('sha256', $id) : '';
+}
+
+function pin_address(array $user): string
+{
+    foreach (['email', 'contact'] as $field) {
+        $value = (string)($user[$field] ?? '');
+        if (filter_var($value, FILTER_VALIDATE_EMAIL) !== false) return $value;
+    }
+    return '';
+}
+
+/** Uus kood; vana sama liigi kood kaotab kehtivuse. */
+function pin_create(string $dir, string $key, int $minutes): string
+{
+    $pins = array_filter(read_json($dir . '/pins.json', []), fn($p) => ($p['until'] ?? 0) > time());
+    $pin = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $pins[$key] = ['hash' => password_hash($pin, PASSWORD_DEFAULT), 'until' => time() + $minutes * 60, 'sent' => time(), 'tries' => 0];
+    write_json($dir . '/pins.json', $pins);
+    return $pin;
+}
+
+function pin_matches(string $dir, string $key, string $pin): bool
+{
+    $pins = read_json($dir . '/pins.json', []);
+    $entry = $pins[$key] ?? null;
+    if (!is_array($entry) || ($entry['until'] ?? 0) <= time() || ($entry['tries'] ?? 0) >= PIN_TRIES) return false;
+    $ok = password_verify($pin, (string)$entry['hash']);
+    if ($ok) unset($pins[$key]); else $pins[$key]['tries'] = (int)$entry['tries'] + 1;
+    write_json($dir . '/pins.json', $pins);
+    return $ok;
+}
+
+/** Kutsutakse auth_lock'i all enne start_session'it. Vastus 428 = programm küsib koodi. */
+function require_login_pin(string $dir, array &$user, array $body, array $settings, $lock): void
+{
+    if (empty($settings['login_pin'])) return;
+    $email = (string)$user['email'];
+    $client = pin_client($body);
+    if ($client !== '') {
+        if (in_array($client, $user['trusted'] ?? [], true)) return;
+        foreach (active_devices($dir, $email) as $device) if (in_array($client, $device['clients'], true)) return;
+    }
+    $own = fold($email) . '|' . $client;
+    $given = fold($email) . '|admin';
+    $pin = (string)preg_replace('/\s+/', '', (string)($body['pin'] ?? ''));
+    $keys = ['n:' . fold($email), 'i:' . ($_SERVER['REMOTE_ADDR'] ?? '')];
+    if (locked_out($dir, $keys)) fail(429, 'Liiga palju valesid katseid. Proovi ' . LOCK_MINUTES . ' minuti pärast uuesti.');
+    if ($pin !== '') {
+        if (preg_match('/^\d{6}$/D', $pin) !== 1 || (!pin_matches($dir, $own, $pin) && !pin_matches($dir, $given, $pin))) {
+            record_failure($dir, $keys);
+            fail(428, 'Kood on vale või aegunud. Uue koodi saamiseks jäta lahter tühjaks ja vajuta „Logi sisse“.');
+        }
+        clear_failures($dir, ['n:' . fold($email)]);
+        if ($client !== '' && (string)($body['device_id'] ?? '') !== '') $user['trusted'] = array_slice(array_merge($user['trusted'] ?? [], [$client]), -10);
+        audit($dir, $user, 'Uus arvuti kinnitatud koodiga: ' . (clean_name($body['device_name'] ?? '') ?: 'tundmatu'));
+        return;
+    }
+    // Programm proovib käivitamisel ise sisse logida: siis kirja ei saadeta.
+    if (($body['auto'] ?? false) === true) fail(428, 'See arvuti on uus: vajuta „Logi sisse“, siis saadame koodi sinu e-postile.');
+    $address = pin_address($user);
+    if ($address === '' || !mail_configured($settings)) fail(428, 'See arvuti on uus. Küsi administraatorilt sisselogimise koodi ja sisesta see siia.');
+    $last = read_json($dir . '/pins.json', [])[$own] ?? [];
+    $hidden = preg_replace('/^(.).*(@.*)$/u', '$1…$2', $address);
+    if (($last['sent'] ?? 0) > time() - 60 && ($last['until'] ?? 0) > time()) fail(428, 'Kood on juba saadetud aadressile ' . $hidden . '. Uue saad minuti pärast.');
+    $quota = ['m:' . fold($email)];
+    if (locked_out($dir, $quota)) fail(429, 'Koode on saadetud liiga palju. Proovi ' . LOCK_MINUTES . ' minuti pärast uuesti.');
+    record_failure($dir, $quota);
+    $pin = pin_create($dir, $own, PIN_MINUTES);
+    $computer = clean_name($body['device_name'] ?? '') ?: 'tundmatu';
+    // Kiri saadetakse pärast vastust (programm ootab ainult 6 s) ja ilma kontode lukuta.
+    fclose($lock);
+    register_shutdown_function(function () use ($dir, $settings, $address, $pin, $computer, $user) {
+        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+        $problem = smtp_send($settings['smtp'], $address, 'Lehemeistri sisselogimise kood: ' . $pin,
+            'Kood: ' . $pin . "\r\n\r\nSee kehtib " . PIN_MINUTES . ' minutit. Arvuti: ' . $computer . ".\r\n\r\nKui sa ise sisse ei loginud, ära anna koodi kellelegi ja teata administraatorile.");
+        if ($problem !== null) audit($dir, $user, 'Sisselogimise koodi ei saanud saata: ' . $problem);
+    });
+    fail(428, 'See arvuti on uus: saadame koodi aadressile ' . $hidden . '. Sisesta see siia (kehtib ' . PIN_MINUTES . ' minutit). Kui kirja ei tule, küsi kood administraatorilt.');
 }
 
 function end_sessions_of(string $dir, string $email, ?string $except = null): void
@@ -1260,7 +1320,7 @@ function smtp_try(array $smtp, string $to, string $subject, string $text): ?stri
 function handle_auth(string $action, string $data): void
 {
     $dir = auth_dir($data);
-    $settings = migrate_owner($dir, migrate_sketch($dir, migrate_order($dir, migrate_chat($dir, migrate_service($dir, migrate_measure($dir))))));
+    $settings = migrate_owner($dir, migrate_sketch($dir, migrate_chat($dir, migrate_service($dir, migrate_measure($dir)))));
     known_groups(load_groups($settings));
     $local = is_local_client($_SERVER['REMOTE_ADDR'] ?? '');
     switch ($action) {
@@ -1446,6 +1506,7 @@ function handle_auth(string $action, string $data): void
                 $stored = (string)($users[$index]['name'] ?? '');
                 if ($stored !== '' && fold($stored) !== fold($pairName)) { record_failure($dir, $keys); fail(401, 'Nimi ei klapi selle e-postiga. Kirjuta nimi nii, nagu administraator selle kutses/kinnituses sisestas.'); }
                 if ($stored === '') $users[$index]['name'] = $pairName;
+                require_login_pin($dir, $users[$index], $body, $settings, $lock);
                 start_session($dir, $users[$index], $body);
                 $users[$index]['last_login'] = time();
                 save_users($dir, $users);
@@ -1474,6 +1535,7 @@ function handle_auth(string $action, string $data): void
                 }
                 if (password_needs_rehash($hash, PASSWORD_DEFAULT)) $users[$index]['hash'] = password_hash($password, PASSWORD_DEFAULT);
             }
+            if ($hash === '') require_login_pin($dir, $users[$index], $body, $settings, $lock);
             // Paroolita sisselogimine ei nulli IP loendurit (muidu saaks paroolikatseid vahepeal lähtestada).
             if ($hash !== '') clear_failures($dir, $accountKeys);
             $users[$index]['last_login'] = time();
@@ -1617,8 +1679,12 @@ function handle_auth(string $action, string $data): void
             require_manage($dir, $admin, $users[$index], 'seadmekoha vabastamine');
             $seatLock = session_lock($dir);
             $label = (string)(active_devices($dir, (string)$users[$index]['email'])[$device]['name'] ?? '');
+            // Vabastatud arvuti on edaspidi jälle uus (küsib koodi, kui see on sees).
+            $clients = active_devices($dir, (string)$users[$index]['email'])[$device]['clients'] ?? [];
             revoke_sessions($dir, $users[$index]['email'], $device);
             fclose($seatLock);
+            $users[$index]['trusted'] = array_values(array_diff($users[$index]['trusted'] ?? [], $clients, [$device]));
+            save_users($dir, $users);
             audit($dir, $admin, 'Seadmekoht vabastatud: ' . (string)$users[$index]['email'] . ($label !== '' ? ', ' . $label : ''));
             reply(200, ['ok' => true]);
 
@@ -1700,6 +1766,21 @@ function handle_auth(string $action, string $data): void
             audit($dir, $admin, 'Tööülesanded muudetud: ' . (string)$users[$index]['email']);
             reply(200, ['ok' => true, 'user' => public_user($users[$index])]);
 
+        case 'user_pin':
+            // 1.32.0: administraator annab koodi ise (kiri ei tule kohale või kontol ei ole e-posti). Kehtib ühe korra, 24 tundi.
+            require_post_header();
+            $admin = require_admin($dir);
+            $body = json_body();
+            $lock = auth_lock($dir);
+            $users = load_users($dir);
+            $index = find_user($users, clean_key($body['email'] ?? ''));
+            if ($index === null) fail(404, 'Sellist kasutajat ei ole.');
+            require_manage($dir, $admin, $users[$index], 'sisselogimise koodi andmine');
+            if (($users[$index]['role'] ?? 'user') === 'admin' || (string)($users[$index]['hash'] ?? '') !== '') fail(400, 'Kood on ainult paroolita kontole.');
+            $pin = pin_create($dir, fold((string)$users[$index]['email']) . '|admin', 24 * 60);
+            audit($dir, $admin, 'Sisselogimise kood antud: ' . (string)$users[$index]['email']);
+            reply(200, ['ok' => true, 'pin' => $pin]);
+
         case 'user_operators':
             // 1.13.93 (kasutaja 22.12.2026): konto all töötajad, kes valivad sõnumi saatmisel oma nime.
             require_post_header();
@@ -1748,7 +1829,7 @@ function handle_auth(string $action, string $data): void
             if (preg_match('/[<>"]/', $name . $one)) fail(400, 'Nimes ei tohi olla märke < > ".');
             $features = is_array($body['features'] ?? null) ? array_values(array_intersect(FEATURES, array_filter($body['features'], 'is_string'))) : [];
             // 1.16.0: vana veebileht ei tunne uut tööülesannet (chat, order, sketch) ega saada seda; "known" puudub.
-            $known = is_array($body['known'] ?? null) ? array_filter($body['known'], 'is_string') : array_values(array_diff(FEATURES, ['chat', 'order', 'sketch']));
+            $known = is_array($body['known'] ?? null) ? array_filter($body['known'], 'is_string') : array_values(array_diff(FEATURES, ['chat', 'sketch']));
             $color = is_string($body['color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/D', $body['color']) === 1 ? strtolower($body['color']) : '#5b7a99';
             $lock = auth_lock($dir);
             $settings = load_settings($dir);
@@ -1961,7 +2042,7 @@ function handle_auth(string $action, string $data): void
             $smtp = $settings['smtp'] ?? [];
             reply(200, ['ok' => true, 'smtp' => ['host' => $smtp['host'] ?? '', 'port' => (int)($smtp['port'] ?? 587), 'security' => $smtp['security'] ?? 'starttls',
                 'user' => $smtp['user'] ?? '', 'password_set' => ($smtp['password'] ?? '') !== '', 'from_email' => $smtp['from_email'] ?? '', 'from_name' => $smtp['from_name'] ?? 'Lehemeister'],
-                'allow_remote' => (bool)($settings['allow_remote'] ?? false), 'public_url' => $settings['public_url'] ?? '', 'detected_url' => base_url(['public_url' => '']),
+                'allow_remote' => (bool)($settings['allow_remote'] ?? false), 'login_pin' => !empty($settings['login_pin']), 'public_url' => $settings['public_url'] ?? '', 'detected_url' => base_url(['public_url' => '']),
                 // 1.29.0: owner = kirjade, ligipääsu ja uuenduste seadeid saab muuta (ainult omanik); owner_key = paketis on omaniku võti.
                 'hidden' => hidden_features($settings), 'update_folder' => (string)($settings['update_folder'] ?? ''),
                 'owner' => is_owner($admin), 'owner_key' => owner_public_key() !== '']);
@@ -1976,7 +2057,7 @@ function handle_auth(string $action, string $data): void
                 $smtp = is_array($set['smtp'] ?? null) ? $set['smtp'] : [];
                 return [[(string)($smtp['host'] ?? ''), (int)($smtp['port'] ?? 587), (string)($smtp['security'] ?? 'starttls'), (string)($smtp['user'] ?? ''),
                     (string)($smtp['password'] ?? ''), (string)($smtp['from_email'] ?? ''), (string)($smtp['from_name'] ?? 'Lehemeister')],
-                    (bool)($set['allow_remote'] ?? false), (string)($set['public_url'] ?? ''), (string)($set['update_folder'] ?? '')];
+                    (bool)($set['allow_remote'] ?? false), (bool)($set['login_pin'] ?? false), (string)($set['public_url'] ?? ''), (string)($set['update_folder'] ?? '')];
             };
             $guardedBefore = $guarded($settings);
             $hiddenBefore = hidden_features($settings);
@@ -1994,6 +2075,10 @@ function handle_auth(string $action, string $data): void
                 if (($in['clear_password'] ?? false) === true) $settings['smtp']['password'] = '';
             }
             if (array_key_exists('allow_remote', $body)) $settings['allow_remote'] = (bool)$body['allow_remote'];
+            if (array_key_exists('login_pin', $body)) {
+                if ($body['login_pin'] === true && empty($settings['login_pin']) && !mail_configured($settings)) fail(400, 'Kood uues arvutis vajab kirjade saatmist: täida enne SMTP seaded.');
+                $settings['login_pin'] = $body['login_pin'] === true;
+            }
             if (array_key_exists('update_folder', $body)) {
                 // Windowsi programmi uuenduste kaust (võrgukaust, nt \\NAS\Lehemeister\Programm); tühi = vana server.
                 $folder = trim((string)$body['update_folder']);
@@ -2024,8 +2109,9 @@ function handle_auth(string $action, string $data): void
             $guardedAfter = $guarded($settings);
             if ($guardedBefore[0] !== $guardedAfter[0]) $what[] = 'kirjade saatmine';
             if ($guardedBefore[1] !== $guardedAfter[1]) $what[] = 'ligipääs väljast ' . ($guardedAfter[1] ? 'lubatud' : 'keelatud');
-            if ($guardedBefore[2] !== $guardedAfter[2]) $what[] = 'avalik aadress';
-            if ($guardedBefore[3] !== $guardedAfter[3]) $what[] = 'uuenduste kaust';
+            if ($guardedBefore[2] !== $guardedAfter[2]) $what[] = 'kood uues arvutis ' . ($guardedAfter[2] ? 'sisse lülitatud' : 'välja lülitatud');
+            if ($guardedBefore[3] !== $guardedAfter[3]) $what[] = 'avalik aadress';
+            if ($guardedBefore[4] !== $guardedAfter[4]) $what[] = 'uuenduste kaust';
             if ($hiddenBefore !== hidden_features($settings)) $what[] = 'tööülesanded kõigile';
             if ($what !== []) audit($dir, $admin, 'Seaded muudetud: ' . implode(', ', $what));
             reply(200, ['ok' => true]);

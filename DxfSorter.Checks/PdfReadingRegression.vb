@@ -22,10 +22,11 @@ Friend Module PdfReadingRegression
             AnnotationDrawingAndHistory(root)
             Hands()
             FlatViewPairing(root)
+            TitleBlockThicknessAndScales(root)
         Finally
             Directory.Delete(root, True)
         End Try
-        Console.WriteLine("PASS: PDF-joonise lugemine (külgvaade + lahtilaotus, vasak/parem, pööratud leht; PDF + DXF: vaade pildina, pööratud ja teiselt poolt vaadatud DXF; lehe vaade pildi, joonte ja tekstiga).")
+        Console.WriteLine("PASS: PDF-joonise lugemine (külgvaade + lahtilaotus, vasak/parem, pööratud leht; PDF + DXF: vaade pildina, pööratud ja teiselt poolt vaadatud DXF; lehe vaade pildi, joonte ja tekstiga; nurgatempli paksus ja mitu mõõtkava ühel lehel).")
     End Sub
 
     ' Külgvaade (180 + 70 mm, 30°, paksus 8, siseraadius 8) ja sama detaili lahtilaotus paindejoonega, mõõtkava 1:2, ilma DOWN/UP märketa.
@@ -238,6 +239,107 @@ Friend Module PdfReadingRegression
 
     Private Function F(value As Double) As String
         Return value.ToString("0.##", CultureInfo.InvariantCulture)
+    End Function
+
+    ' 1.28.1 (Jüri 24.12.2026, SolidWorksi leht mõõtkavas 1:20): (a) paksus on nurgatempli lahtris "SHEET METAL THICKNESS: 8 mm" –
+    ' seda ei loetud ja Painutus arvutas 8 mm detaili vaikimisi 0,5 mm paksusega; (b) lehel on enne nurgatempli mõõtkava 1:20 kirjas
+    ' detailivaate "SCALE 1 : 5" – võeti esimene ja ainult PDF-ist tehtud laotus tuli neli korda väiksem. Näidis: plaat 2400 × 900
+    ' kaldäärega nurgas, kaks paindejoont märkega, detailivaate silt ja nurgatempel.
+    Private Sub TitleBlockThicknessAndScales(root As String)
+        Dim file = Path.Combine(root, "nurgatempel-1-20.pdf")
+        IO.File.WriteAllBytes(file, TitleBlockSheet())
+        Dim text = PdfImporter.PlainText(file)
+        Dim facts = DrawingFacts.FromText(text)
+        Expect(Math.Abs(facts.Thickness - 8) < 0.001, "nurgatempli paksus (SHEET METAL THICKNESS: 8 mm) peab olema 8, saadi " & F(facts.Thickness) & " · " & text)
+        Expect(facts.DrawingScale = 20 AndAlso facts.Scales.Count = 2 AndAlso facts.Scales.Contains(5) AndAlso facts.Scales.Contains(20),
+               "lehe mõõtkava peab olema 1:20 (1:5 on detailivaate oma) ja mõlemad peavad olema loendis, saadi 1:" & F(facts.DrawingScale) & " ja " & String.Join("; ", facts.Scales.Select(AddressOf F)))
+        Dim marks = PdfBendMarks.Read(file)
+        Expect(marks.Marks.Count = 2 AndAlso marks.HasBox AndAlso marks.Marks.Any(Function(m) m.Up AndAlso m.Angle = 90 AndAlso m.Radius = 8) AndAlso
+               marks.Marks.Any(Function(m) Not m.Up AndAlso Math.Abs(m.Angle - 38.16) < 0.001 AndAlso m.Radius = 450),
+               "nurgatempliga leht: kaks märkega paindejoont (UP 90° R 8, DOWN 38.16° R 450), saadi " & marks.Marks.Count & ": " & String.Join(" | ", marks.Notes))
+        Dim viewScale = marks.ViewScale(facts.DrawingScale, facts.FlatLength, facts.FlatWidth)
+        Dim wide = (marks.BoxMaxX - marks.BoxMinX) * viewScale, tall = (marks.BoxMaxY - marks.BoxMinY) * viewScale
+        Expect(Math.Abs(wide - 2440) < 4 AndAlso Math.Abs(tall - 900) < 4, "ainult PDF-ist laotus peab tulema mõõtkavas 1:20 (2440 × 900 mm), saadi " & F(wide) & " × " & F(tall))
+        ' Sama joonis koos lahtilaotuse DXF-iga: painutatud detail peab tekkima jooniselt loetud paksusega ja avanema kahe paindena.
+        Dim sampleFolder = Path.Combine(root, "nurgatempel")
+        WriteTitleBlockSamples(sampleFolder)
+        Dim blank = FlatBlank.Load(Path.Combine(sampleFolder, "nurgatempel-1-20.dxf"))
+        Dim pairing = PdfFlatPairing.Pair(marks, blank, facts.DrawingScale * 25.4 / 72)
+        Expect(pairing.Mapped AndAlso Math.Abs(pairing.ScaleMm - 20 * 25.4 / 72) < 0.01, "nurgatempliga leht: PDF-i vaade peab DXF-iga siduma mõõtkavas 1:20: " & String.Join(" | ", pairing.Notes))
+        Dim bends As New List(Of DrawingBendMark)
+        For Each m In marks.Marks
+            Dim first = pairing.ToFlat(m.X1, m.Y1), second = pairing.ToFlat(m.X2, m.Y2)
+            Dim bend As New DrawingBendMark With {.Angle = m.Angle, .Up = m.Up, .Radius = m.Radius, .X1 = first.X, .Y1 = first.Y, .X2 = second.X, .Y2 = second.Y}
+            DrawingBendCheck.ClipToContour(bend, blank.Contour, marks.CompleteLines, Math.Max(DrawingBendCheck.DrawnEndTolerance, Math.Min(3.0, 2.5 * pairing.Deviation)))
+            bends.Add(bend)
+        Next
+        Expect(bends.Any(Function(b) Math.Abs(b.Length - 2200) < 1.5) AndAlso bends.Any(Function(b) Math.Abs(b.Length - 2400) < 1.5),
+               "nurgatempliga leht: painete pikkused 2200 ja 2400 mm, saadi " & String.Join("; ", bends.Select(Function(b) F(b.Length))))
+        Dim solidFile = Path.Combine(sampleFolder, "nurgatempel.step")
+        BentSolidStep.Write(solidFile, "nurgatempel", blank.Contour, blank.Holes, bends, facts.Thickness, New BentSolidReport With {.SimplifyCorners = True}, blank.Cutouts)
+        Dim solid = DxfSorter.StepImport.SheetMetalModel.Load(solidFile)
+        Expect(solid.Bends.Count = 2 AndAlso Math.Abs(solid.Thickness - 8) < 0.001, "nurgatempliga leht: painutatud detail 8 mm paksusega ja kahe paindega, saadi " & solid.Bends.Count & " painet, paksus " & F(solid.Thickness))
+
+        ' Teksti tasemel: sama järjekord, milles lugeja Jüri joonise sõnad andis (detaili silt ja selle mõõtkava enne nurgatemplit).
+        Dim plain = DrawingFacts.FromText("DOWN 38.16° R 450 A DETAIL 1830 1 : 5 SCALE SHEET METAL THICKNESS: 8 mm DWG NUMBER/TITLE: TOLERANCES: WEIGHT: MATERIAL: SCALE: A3 120.5 kg S355 1:20 ISO 2768-m")
+        Expect(plain.Thickness = 8 AndAlso plain.DrawingScale = 20 AndAlso plain.MaterialToken = "S355", "lugeja sõnajärjega tekst: paksus 8, mõõtkava 1:20, materjal S355; saadi " & plain.Describe())
+        ' Paksuse silt: kooloni, võrdusmärgi või ühikuga; palja arvuga tabelipäis, katte paksus ja mikromeetrid ei loe.
+        For Each sample In {("Paksus: 3", 3.0), ("MATERIAL THICKNESS 6.00mm", 6.0), ("Blechdicke = 2,5", 2.5), ("t=5 THICKNESS: 8 mm", 5.0)}
+            Expect(Math.Abs(DrawingFacts.FromText(sample.Item1).Thickness - sample.Item2) < 0.001, "paksuse silt """ & sample.Item1 & """ peab andma " & F(sample.Item2) & ", saadi " & F(DrawingFacts.FromText(sample.Item1).Thickness))
+        Next
+        For Each sample In {"ITEM QTY LENGTH THICKNESS 1 4 2500 8", "COATING THICKNESS: 80 µm", "PAINT THICKNESS: 40 mm", "THICKNESS: SEE TABLE", "THICKNESS: 80 mm"}
+            Expect(Double.IsNaN(DrawingFacts.FromText(sample).Thickness), "tekstist """ & sample & """ ei tohi lehe paksust lugeda, saadi " & F(DrawingFacts.FromText(sample).Thickness))
+        Next
+        ' Mõõtkava: üks mõõtkava nagu enne; lõikevaate oma ei ole lehe mõõtkava; ainult vaate mõõtkava korral jääb see.
+        Expect(DrawingFacts.FromText("SCALE 1:2").DrawingScale = 2 AndAlso DrawingFacts.FromText("SECTION B-B SCALE 1:2 PL8 SCALE 1:10").DrawingScale = 10 AndAlso
+               DrawingFacts.FromText("DETAIL A SCALE 1 : 5").DrawingScale = 5, "mõõtkava valik: üks mõõtkava, lõikevaate ja lehe mõõtkava, ainult detailivaate mõõtkava")
+        ' Nurgatempli lahter kooloniga on lehe mõõtkava ka siis, kui joonise nimes on sõna DETAIL; kaks vaate mõõtkava: jääb esimene.
+        Expect(DrawingFacts.FromText("TITLE: BRACKET DETAIL SCALE: 1:10 SHEET 1 OF 1 B (1 : 2)").DrawingScale = 10 AndAlso
+               DrawingFacts.FromText("DETAIL A SCALE 1 : 5 SECTION B-B SCALE 1 : 2").DrawingScale = 5 AndAlso
+               DrawingFacts.FromText("DETAIL A SCALE 1 : 5 Mõõtkava: 1:20").DrawingScale = 20, "mõõtkava valik: nurgatempli lahter kooloniga, kaks vaate mõõtkava")
+    End Sub
+
+    ''' <summary>Samad näidised failidena akna käsitsi proovimiseks (--title-block-samples kaust): PDF + sama nimega lahtilaotuse DXF
+    ''' paksusega nurgatemplis ja teine paar ilma paksuseta (Painutus peab siis ütlema, et paksust jooniselt ei leitud).</summary>
+    Friend Sub WriteTitleBlockSamples(folder As String)
+        Directory.CreateDirectory(folder)
+        For Each sample In {("nurgatempel-1-20", True), ("nurgatempel-paksuseta", False)}
+            IO.File.WriteAllBytes(Path.Combine(folder, sample.Item1 & ".pdf"), TitleBlockSheet(sample.Item2))
+            Dim document As New netDxf.DxfDocument()
+            document.Entities.Add(New netDxf.Entities.Polyline2D(TitleBlockPlate.Select(Function(p) New netDxf.Entities.Polyline2DVertex(p.Item1, p.Item2)), True))
+            document.Save(Path.Combine(folder, sample.Item1 & ".dxf"))
+        Next
+    End Sub
+
+    ' V-sälgu tipp (200; 838) on ülemise painde tsoonist allpool (8 mm paksusega on tsooni serv y = 840,9): äär ja kaldäär on lahus.
+    Private ReadOnly TitleBlockPlate As (Double, Double)() = {(0.0, 0.0), (2400.0, 0.0), (2400.0, 900.0), (200.0, 900.0), (200.0, 838.0), (154.0, 884.0), (-40.0, 690.0), (0.0, 650.0)}
+
+    ' Leht mõõtkavas 1:20: plaat 2400 × 900, vasakul üleval kaldäär (V-sälk tipuga 200; 838), hallid katkendjoonega paindejooned märkega.
+    Private Function TitleBlockSheet(Optional withThickness As Boolean = True) As Byte()
+        Const ox As Double = 150, oy As Double = 250
+        Dim k = 72 / 25.4 / 20
+        Dim n = Function(v As Double) v.ToString("0.###", CultureInfo.InvariantCulture)
+        Dim at = Function(x As Double, y As Double) n(ox + x * k) & " " & n(oy + y * k)
+        Dim content As New StringBuilder()
+        content.Append("1.4 w 0 G" & vbLf)
+        Dim plate = TitleBlockPlate
+        For i = 0 To plate.Length - 1
+            Dim a = plate(i), b = plate((i + 1) Mod plate.Length)
+            content.Append(at(a.Item1, a.Item2) & " m " & at(b.Item1, b.Item2) & " l S" & vbLf)
+        Next
+        content.Append("0.51 w 0.5 G [4 2] 0 d" & vbLf)
+        content.Append(at(200, 850) & " m " & at(2400, 850) & " l S" & vbLf)
+        content.Append(at(0, 150) & " m " & at(2400, 150) & " l S" & vbLf)
+        content.Append("[] 0 d 0 G" & vbLf)
+        content.Append("BT /F1 8 Tf " & n(ox + 1200 * k) & " " & n(oy + 850 * k - 9) & " Td (UP 90\260 R 8) Tj ET" & vbLf)
+        content.Append("BT /F1 8 Tf " & n(ox + 1200 * k) & " " & n(oy + 150 * k + 3) & " Td (DOWN 38.16\260 R 450) Tj ET" & vbLf)
+        ' Detailivaate silt ja selle mõõtkava on sisus enne nurgatemplit (nagu Jüri joonisel).
+        content.Append("BT /F1 10 Tf 600 470 Td (DETAIL A) Tj ET" & vbLf)
+        content.Append("BT /F1 10 Tf 600 456 Td (SCALE 1 : 5) Tj ET" & vbLf)
+        If withThickness Then content.Append("BT /F1 8 Tf 520 110 Td (SHEET METAL THICKNESS:  8 mm) Tj ET" & vbLf)
+        content.Append("BT /F1 8 Tf 520 90 Td (WEIGHT:    SCALE:    MATERIAL:) Tj ET" & vbLf)
+        content.Append("BT /F1 8 Tf 520 76 Td (120.5 kg    1:20    S355) Tj ET" & vbLf)
+        Return MakePdf(content.ToString(), False, New List(Of String))
     End Function
 
     ' Leht nagu SolidWorksi mustandkvaliteediga väljatrükk: karbi laotus on pilt (150 dpi, joon 3 pikslit), vektorina hallid

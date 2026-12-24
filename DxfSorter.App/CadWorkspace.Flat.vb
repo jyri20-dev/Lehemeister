@@ -150,7 +150,7 @@ Partial Friend NotInheritable Class CadWorkspace
             statusLabel.Text = DxfSorter.UiText.Translate(FlatPrompt)
         Else
             ShowCommandStatus(DxfSorter.UiText.Translate("Käsk:") & " " & DxfSorter.UiText.Translate(caption) & " — " &
-                DxfSorter.UiText.Translate(If(draftStyle, "klõpsa punkt või trüki täpne mõõt (100 · 100<45 · 50 30) ja vajuta Enter; Esc lõpetab.", "väärtused küsib käsk vasakul paneelil; Esc lõpetab.")))
+                DxfSorter.UiText.Translate(If(draftStyle, "klõpsa punkt või trüki täpne mõõt (100 · 100<45 · 50 30) ja vajuta Enter; Esc lõpetab.", "väärtused küsib käsk lõuendi paremas ülanurgas; Esc lõpetab.")))
         End If
     End Sub
 
@@ -175,7 +175,7 @@ Partial Friend NotInheritable Class CadWorkspace
             cad.CadFrame.SetAction(New AxisLineAction(horizontal))
             cad.CadCanvas.Focus()
             ShowCommandStatus(DxfSorter.UiText.Translate("Käsk:") & " " & DxfSorter.UiText.Translate(If(horizontal, "Horisontaaljoon", "Vertikaaljoon")) & " — " &
-                DxfSorter.UiText.Translate(If(draftStyle, "klõpsa punkt või trüki täpne mõõt (100 · 100<45 · 50 30) ja vajuta Enter; Esc lõpetab.", "väärtused küsib käsk vasakul paneelil; Esc lõpetab.")))
+                DxfSorter.UiText.Translate(If(draftStyle, "klõpsa punkt või trüki täpne mõõt (100 · 100<45 · 50 30) ja vajuta Enter; Esc lõpetab.", "väärtused küsib käsk lõuendi paremas ülanurgas; Esc lõpetab.")))
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus 2D: telgjoon", ex)
         End Try
@@ -319,7 +319,14 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Sub ShowCurrentColour()
         If colourSwatch Is Nothing OrElse cad Is Nothing OrElse cad.CadFrame.Project Is Nothing Then Return
         Dim current = cad.CadFrame.Project.ColorList?.Current
-        If current IsNot Nothing Then colourSwatch.BackColor = current.Color
+        If current Is Nothing Then Return
+        ' Mustal lõuendil joonistab CADability musta joone valgena (taustaga sama värv pööratakse ümber) – värviruut näitab seda, mida ekraanil näeb.
+        Dim seen = current.Color
+        If draftStyle AndAlso darkCanvas AndAlso seen.R = 0 AndAlso seen.G = 0 AndAlso seen.B = 0 Then seen = Color.White
+        If Not draftStyle OrElse Not darkCanvas Then
+            If seen.R = 255 AndAlso seen.G = 255 AndAlso seen.B = 255 Then seen = Color.Black
+        End If
+        colourSwatch.BackColor = seen
     End Sub
 
     Private Sub ChooseColour(forSelection As Boolean)

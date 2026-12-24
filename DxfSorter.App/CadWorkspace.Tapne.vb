@@ -15,17 +15,12 @@ Imports CADability.Actions
 ' Koma ja punkt on mõlemad kümnendkoha eraldajad; arvude vahel on tühik või semikoolon.
 Partial Friend NotInheritable Class CadWorkspace
 
-    Private ReadOnly exactPanel As New Panel With {.Dock = DockStyle.Top, .Height = 70, .Padding = New Padding(8, 4, 8, 4)}
-    Private ReadOnly exactBox As New TextBox With {.Dock = DockStyle.Top, .Font = New Font("Segoe UI", 10.5F), .AccessibleName = "Täpne sisestus"}
-    Private ReadOnly exactHint As New Label With {.Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 8.25F), .Padding = New Padding(0, 3, 0, 0),
-        .Text = "Käsu ajal: 100 = kaugus hiire suunas · 100<45 = kaugus ja nurk · 50 30 = ΔX ΔY · =50 30 = X Y. Enter kinnitab."}
+    Private ReadOnly exactBox As New TextBox With {.Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 9.5F), .AccessibleName = "Täpne sisestus", .BorderStyle = BorderStyle.FixedSingle}
     Private Const CharMessage As Integer = &H102
-    Private exactTitle As Label
 
     Private Sub BuildExactInput()
-        exactHint.Text = DxfSorter.UiText.Translate(exactHint.Text)
-        exactPanel.Controls.Add(exactHint)
-        exactPanel.Controls.Add(exactBox)
+        exactBox.PlaceholderText = "100 · 100<45 · 50 30"
+        flatTips.SetToolTip(exactBox, DxfSorter.UiText.Translate("Käsu ajal: 100 = kaugus hiire suunas · 100<45 = kaugus ja nurk · 50 30 = ΔX ΔY · =50 30 = X Y. Enter kinnitab."))
     End Sub
 
     ' Käsu ajal trükitud arv läheb täpse sisestuse reale, kui hiir on lõuendi kohal (sisestusrida ei pea enne klõpsama).
@@ -143,7 +138,7 @@ Partial Friend NotInheritable Class CadWorkspace
                 End If
                 asPoint.ForceValue(spot)
             Else
-                ExactMessage("Selle sammu väärtus sisesta vasakul paneelil käsu väljale.")
+                ExactMessage("Selle sammu väärtus sisesta lõuendi paremas ülanurgas käsu väljale.")
                 Return
             End If
             exactBox.Clear()

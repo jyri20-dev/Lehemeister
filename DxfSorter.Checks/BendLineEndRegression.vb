@@ -31,6 +31,31 @@ Friend Module BendLineEndRegression
         DrawingBendCheck.ClipToContour(own, contour, ownStretch:=True)
         If Math.Abs(own.Y1 - 162) > 0.001 OrElse Math.Abs(own.Y2 - 82) > 0.001 Then Throw New Exception("ownStretch: joone enda lõik 162 → 82, saadi " & own.Y1 & " → " & own.Y2)
 
+        ' 1.28.1 (Jüri joonis 24.12.2026, mõõtkava 1:20): PDF-i paindejoon viiakse DXF-i kontuurile umbes 0,7 mm täpsusega. Nurgasälgu
+        ' servas lõppenud joone ots jäi kontuurist 0,62 mm kaugusele: lubatud oli 0,5 mm ja joon pikendati läbi sälgu ning naaberääre
+        ' kontuuri kaugeima servani (painde pikkus 1880 mm, õige 1772). Kutsuja annab sidumise hälbe järgi suurema lubatud vahe.
+        ' Plaat 2400 × 900, üleval äär (paine y = 850, x 200…2400), vasakul nurgas kaldäär; nende vahel V-sälk tipuga (200; 847).
+        Dim corner = {(0.0, 0.0), (2400.0, 0.0), (2400.0, 900.0), (200.0, 900.0), (200.0, 847.0), (158.5, 888.5), (-40.0, 690.0), (0.0, 650.0)}
+        Dim cornerContour As New List(Of DrawSegment)
+        For i = 0 To corner.Length - 1
+            Dim a = corner(i), b = corner((i + 1) Mod corner.Length)
+            cornerContour.Add(DrawSegment.Line(a.Item1, a.Item2, b.Item1, b.Item2))
+        Next
+        Dim mapped = Function() New DrawingBendMark With {.Angle = 90, .Up = True, .Radius = 8, .X1 = 200.62, .Y1 = 850, .X2 = 2399.6, .Y2 = 850, .Length = 2198.98}
+        Dim strict = mapped()
+        DrawingBendCheck.ClipToContour(strict, cornerContour)
+        If Math.Abs(strict.X1 - 120) > 0.01 Then Throw New Exception("Vaikimisi 0,5 mm vahega pikeneb 0,62 mm kaugusele jäänud ots kaugeima lõikepunktini (x = 120), saadi " & strict.X1)
+        Dim paired = mapped()
+        DrawingBendCheck.ClipToContour(paired, cornerContour, False, 2.5 * 0.7)
+        If Math.Abs(paired.X1 - 200) > 0.001 OrElse Math.Abs(paired.X2 - 2400) > 0.001 OrElse Math.Abs(paired.Length - 2200) > 0.001 Then
+            Throw New Exception("Sidumise hälbe järgi lubatud vahega lõpeb paindejoon sälgu serval (200 → 2400), saadi " & paired.X1 & " → " & paired.X2)
+        End If
+        ' Päriselt lühemaks joonistatud joon (ots 5 mm kontuurist) pikeneb suurema lubatud vahega endiselt.
+        Dim reallyShort = mapped()
+        reallyShort.X1 = 205
+        DrawingBendCheck.ClipToContour(reallyShort, cornerContour, False, 2.5 * 0.7)
+        If Math.Abs(reallyShort.X1 - 120) > 0.01 Then Throw New Exception("Kontuurist 5 mm lühem joon pikeneb endiselt kaugeima lõikepunktini, saadi " & reallyShort.X1)
+
         Dim folder = Path.Combine(Path.GetTempPath(), "BendEnd-" & Guid.NewGuid().ToString("N"))
         Directory.CreateDirectory(folder)
         Dim savedRules = BendRules.Active
@@ -62,6 +87,6 @@ Friend Module BendLineEndRegression
             Catch
             End Try
         End Try
-        Console.WriteLine("PASS: pilu serval lõppev paindejoon ei pikene üle painutamata osa (3D ja töökoja laotus tekivad); lühem joon pikeneb kontuurini.")
+        Console.WriteLine("PASS: pilu serval lõppev paindejoon ei pikene üle painutamata osa (3D ja töökoja laotus tekivad); lühem joon pikeneb kontuurini; sidumise hälbe piires sälgu serval lõppev joon ei pikene läbi naaberääre.")
     End Sub
 End Module

@@ -19,6 +19,12 @@ Partial Friend Class BendCheckForm
     ' Laotus, millest painded tehti (loadedBlank kaob, kui Painutus läheb STEP-režiimi) ja painutatud detaili 3D-vaade STEP-režiimis.
     Private lastFlatBlank As FlatBlank
     Private bentPreview As List(Of MeshQuad)
+    ' 1.28.1: joonise hoiatused, mis peavad olema otsuse real näha, kuni see joonis on avatud (nt mitu mõõtkava ühel lehel).
+    Private ReadOnly drawingAlerts As New List(Of String)
+    ' True: joonise tekstist paksust ei leitud – arvutus käib lahtri "Paksus" väärtusega, kuni kasutaja paksuse ise valib.
+    Private drawingThicknessUnknown As Boolean
+    ' Paksus, millega joonisest detaili uuesti teha ei õnnestunud (sama väärtusega ei proovita lõputult uuesti).
+    Private drawingThicknessFailed As Double = Double.NaN
 
     Private Sub OpenFlatDrawing()
         Dim fileName As String
@@ -43,6 +49,7 @@ Partial Friend Class BendCheckForm
         ' Uus fail: eelmise pinnalaotuse 3D-vaade ei kehti enam (ka STEP-i puhul).
         bentPreview = Nothing
         sheetCache = Nothing
+        ResetDrawingAlerts()
         Dim extension = Path.GetExtension(fileName).ToLowerInvariant()
         If extension <> ".pdf" AndAlso extension <> ".dxf" AndAlso extension <> ".dwg" Then Return False
         Dim pdf = If(extension = ".pdf", fileName, DrawingMaterial.CompanionPdf(fileName))
@@ -182,6 +189,7 @@ Partial Friend Class BendCheckForm
         lastFlatBlank = Nothing
         lastFlatMarks = Nothing
         ResetReliefOffer()
+        ResetDrawingAlerts()
         Dim isPdf = Path.GetExtension(fileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
         Dim pdf = If(isPdf, fileName, DrawingMaterial.CompanionPdf(fileName))
         ' Sama nimega DXF eelistatakse (DWG on sageli joonisleht); kui kõrval CAD-faili ei ole, kasutatakse valitud faili.
@@ -271,6 +279,13 @@ Partial Friend Class BendCheckForm
                     notes.AddRange(pdfMarks.ViewNotes)
                     notes.Add("Samas kaustas ei ole sama nimega DXF/DWG-i: lõikekontuur on PDF-i lahtilaotuse vaatest (" & Fmt((pdfMarks.BoxMaxX - pdfMarks.BoxMinX) * viewScale) &
                               " × " & Fmt((pdfMarks.BoxMaxY - pdfMarks.BoxMinY) * viewScale) & " mm). Kontrolli mõõdud joonisega.")
+                    ' 1.28.1 (Jüri joonis 24.12.2026: nurgatemplis 1:20, detailivaatel "SCALE 1 : 5"): mitme mõõtkavaga lehel ei ole kindel,
+                    ' milline käib lahtilaotuse vaate kohta. Tükiloendi laotusmõõduga joonisel tuleb mõõtkava mõõdust, siis hoiatust pole vaja.
+                    If facts.Scales.Count > 1 AndAlso Not (facts.FlatLength > 0 AndAlso facts.FlatWidth > 0) Then
+                        drawingAlerts.Add("Mitu mõõtkava ühel joonisel (" & String.Join(", ", facts.Scales.Select(Function(value) "1:" & Fmt(value))) & "): lõikekontuur on võetud PDF-i vaatest mõõtkavaga 1:" &
+                                          Fmt(facts.DrawingScale) & " (" & Fmt((pdfMarks.BoxMaxX - pdfMarks.BoxMinX) * viewScale) & " × " & Fmt((pdfMarks.BoxMaxY - pdfMarks.BoxMinY) * viewScale) &
+                                          " mm). Kontrolli mõõdud joonisega.")
+                    End If
                 End If
             Catch ex As InvalidDataException
                 notes.Add("PDF-i lahtilaotuse vaatest ei saanud lõikekontuuri (" & ex.Message & "): paindejoone pikkus on PDF-i joone pikkus.")
@@ -298,6 +313,11 @@ Partial Friend Class BendCheckForm
             blank = Nothing
         End If
 
+        ' 1.28.1 (Jüri joonis 24.12.2026): PDF-i paindejoon viiakse DXF-i kontuurile vaate kastide järgi. Mõõtkavas 1:20 joonisel oli
+        ' sidumise hälve 0,7 mm ja sälgu servas lõppenud joone ots jäi kontuurist 0,6 mm kaugusele: lubatud oli 0,5 mm ja joon
+        ' pikendati läbi naaberääre (painde pikkus 1880 mm, õige 1772). Lubatud vahe võetakse sidumise hälbe järgi (kuni 3 mm).
+        Dim endTolerance = DrawingBendCheck.DrawnEndTolerance
+        If mapped AndAlso Double.IsFinite(pairing.Deviation) Then endTolerance = Math.Max(endTolerance, Math.Min(3.0, 2.5 * pairing.Deviation))
         Dim marks As New List(Of DrawingBendMark)
         For Each m In pdfMarks.Marks.OrderBy(Function(q) Math.Min(q.X1, q.X2)).ThenBy(Function(q) Math.Min(q.Y1, q.Y2))
             ' Teiselt poolt vaadatud DXF-il on painde suund vastupidine (sama detail, teine pool üleval).
@@ -306,7 +326,7 @@ Partial Friend Class BendCheckForm
                 Dim first = pairing.ToFlat(m.X1, m.Y1), second = pairing.ToFlat(m.X2, m.Y2)
                 mark.X1 = first.X : mark.Y1 = first.Y
                 mark.X2 = second.X : mark.Y2 = second.Y
-                DrawingBendCheck.ClipToContour(mark, blank.Contour, pdfMarks.CompleteLines)
+                DrawingBendCheck.ClipToContour(mark, blank.Contour, pdfMarks.CompleteLines, endTolerance)
             Else
                 mark.X1 = m.X1 * scaleMm : mark.Y1 = m.Y1 * scaleMm : mark.X2 = m.X2 * scaleMm : mark.Y2 = m.Y2 * scaleMm
             End If
@@ -346,7 +366,12 @@ Partial Friend Class BendCheckForm
         Dim setup = CurrentSetupFromInputs()
         If facts.Thickness > 0 AndAlso Math.Abs(facts.Thickness - setup.Thickness) > 0.001 Then
             notes.Add("NB! Joonise paksus " & Fmt(facts.Thickness) & " mm, kontrolli arvutus on paksusega " & Fmt(setup.Thickness) & " mm.")
+            ' 1.28.1: see peab olema otsuse real näha (sisendi kirjeldust alates 15.12.2026 ei näidata).
+            drawingAlerts.Add("Joonise järgi on paksus " & Fmt(facts.Thickness) & " mm, arvutus on paksusega " & Fmt(setup.Thickness) & " mm. Kontrolli paksus.")
         End If
+        ' 1.28.1 (Jüri 24.12.2026: 8 mm detail arvutati vaikimisi 0,5 mm paksusega, sest joonise paksust ei loetud): kui paksust
+        ' jooniselt ei leitud, öeldakse see otsuse real välja, kuni kasutaja paksuse ise valib.
+        drawingThicknessUnknown = Not (facts.Thickness > 0)
         If setup.Material Is Nothing OrElse setup.Die Is Nothing OrElse setup.Punch Is Nothing OrElse Not (setup.Thickness > 0) Then
             Diagnostics.Warn("Pinnalaotus", "Vali materjal, paksus, matriits ja tempel, siis ava pinnalaotus uuesti.", fileName)
             Return
@@ -761,8 +786,13 @@ Partial Friend Class BendCheckForm
                 End If
                 mark.Angle = number
             Case "SiseR"
-                If Not TryReadNumber(cell.Value, number) OrElse number <= 0 OrElse number > 1000 Then
+                If Not TryReadNumber(cell.Value, number) OrElse number <= 0 Then
                     cell.ErrorText = "Siseraadius peab olema suurem kui 0 mm."
+                    Return
+                End If
+                ' 1.28.1: üle 1000 mm raadiuse korral ütles lahter "peab olema suurem kui 0 mm".
+                If number > 1000 Then
+                    cell.ErrorText = "Siseraadius võib olla kuni 1000 mm."
                     Return
                 End If
                 mark.Radius = number
@@ -781,13 +811,76 @@ Partial Friend Class BendCheckForm
                                End Sub))
     End Sub
 
+    Private Sub ResetDrawingAlerts()
+        drawingAlerts.Clear()
+        drawingThicknessUnknown = False
+        drawingThicknessFailed = Double.NaN
+    End Sub
+
+    ''' <summary>True: avatud detail on tehtud joonisest (lahtilaotus + paindemärked), mitte valmis STEP-mudelist.</summary>
+    Private Function IsDrawingDerived() As Boolean
+        Return inputMode = "step" AndAlso stepModel IsNot Nothing AndAlso stepModel.Corners IsNot Nothing AndAlso lastFlatMarks IsNot Nothing AndAlso lastFlatBlank IsNot Nothing
+    End Function
+
+    ''' <summary>Joonise hoiatused otsuse reale (tühi, kui neid ei ole või detail ei ole joonisest tehtud).</summary>
+    Private Function DrawingAlertText() As String
+        If Not IsDrawingDerived() Then Return ""
+        Dim lines As New List(Of String)
+        If drawingThicknessUnknown Then
+            lines.Add("Paksust jooniselt ei leitud: arvutus on paksusega " & Fmt(Thickness()) & " mm. Kontrolli paksus joonisega; kui valid teise paksuse, arvutatakse detail uuesti.")
+        End If
+        lines.AddRange(drawingAlerts)
+        Return String.Join(" ", lines)
+    End Function
+
+    ''' <summary>1.28.1 (Jüri 24.12.2026: joonisest avatud detailil õiget paksust valides tuli "STEP-i lehe paksus on 0,5 mm. Vali sama
+    ''' paksus."): joonisest tehtud detailil ei ole paksus mudeli omadus, vaid kasutaja valik – detail ehitatakse valitud paksusega
+    ''' uuesti (nagu painete tabeli muutmisel). False = see ei ole joonisest tehtud detail või selle paksusega ei õnnestunud.</summary>
+    Private Function RebuildDrawingForThickness(newThickness As Double) As Boolean
+        If Not IsDrawingDerived() OrElse loadingStep OrElse Not (newThickness > 0) Then Return False
+        If Not Double.IsNaN(drawingThicknessFailed) AndAlso Math.Abs(drawingThicknessFailed - newThickness) < 0.0001 Then Return False
+        If drawingRebuildPending Then Return True
+        drawingRebuildPending = True
+        ' Ehitus käib pärast arvutuse sündmust (LoadStep kutsub ise uue arvutuse).
+        BeginInvoke(New Action(Sub()
+                                   drawingRebuildPending = False
+                                   If IsDisposed OrElse Not IsDrawingDerived() Then Return
+                                   Dim previous = lastFlatThickness
+                                   Diagnostics.EventInfo("Pinnalaotus: paksus muudetud", Fmt(previous) & " → " & Fmt(newThickness) & " mm", Nothing)
+                                   ' Kasutaja valis paksuse ise: märkus "paksust jooniselt ei leitud" kaob juba uue arvutuse otsuse realt.
+                                   Dim wasUnknown = drawingThicknessUnknown
+                                   drawingThicknessUnknown = False
+                                   lastFlatThickness = newThickness
+                                   If RebuildBentKeepingView() Then
+                                       drawingThicknessFailed = Double.NaN
+                                   Else
+                                       lastFlatThickness = previous
+                                       drawingThicknessUnknown = wasUnknown
+                                       drawingThicknessFailed = newThickness
+                                       ' Viga on näidatud; otsuse rida ei tohi jääda arvutamise teate peale: uus arvutus ütleb, mis paksusega detail praegu on.
+                                       RecalculateNow()
+                                   End If
+                               End Sub))
+        Return True
+    End Function
+
+    ''' <summary>True: selle paksusega joonisest detaili teha ei õnnestunud (viga on kasutajale juba näidatud).</summary>
+    Private Function DrawingThicknessRefused(asked As Double) As Boolean
+        Return IsDrawingDerived() AndAlso Not Double.IsNaN(drawingThicknessFailed) AndAlso Math.Abs(drawingThicknessFailed - asked) < 0.0001
+    End Function
+
     ''' <summary>Ehitab muudetud nurkade/raadiustega detaili uuesti ja avab Painutuses samas vaates, kus kasutaja oli.</summary>
     Private Sub RebuildBentFromGrid()
-        Dim keepView = currentView
-        Dim sideView = viewPicker.SelectedIndex = 1
         Dim changes = String.Join("; ", lastFlatMarks.Select(Function(m, i) "P" & (i + 1).ToString(CultureInfo.InvariantCulture) & " " & Fmt(m.Angle) & "° " & If(m.Up, "üles", "alla") & " R" & Fmt(m.Radius)))
         Diagnostics.EventInfo("Pinnalaotus: painded muudetud", changes, Nothing)
-        If Not OpenBentInBending() Then Return
+        RebuildBentKeepingView()
+    End Sub
+
+    ''' <summary>Teeb joonisest detaili uuesti (painete tabeli või paksuse järgi) ja jätab ette sama vaate. False = ei õnnestunud.</summary>
+    Private Function RebuildBentKeepingView() As Boolean
+        Dim keepView = currentView
+        Dim sideView = viewPicker.SelectedIndex = 1
+        If Not OpenBentInBending() Then Return False
         Select Case keepView
             Case "flat"
                 If viewFlatButton.Enabled Then ShowView("flat")
@@ -798,7 +891,8 @@ Partial Friend Class BendCheckForm
             Case Else
                 If sideView Then ShowView("3d", viewSideButton)
         End Select
-    End Sub
+        Return True
+    End Function
 
     ' ---- Pinnalaotuse simulatsioon: painded painutatakse 3D-s ükshaaval tabeli järjekorras (kokkupõrkeid tööriistadega ei kontrollita) ----
 

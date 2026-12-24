@@ -1382,6 +1382,16 @@ Partial Friend Class BendCheckForm
                 Return
             End If
             If stepModel IsNot Nothing AndAlso Not StepBending.MatchesThickness(stepModel, setup.Thickness) Then
+                ' 1.28.1: joonisest tehtud detail ehitatakse valitud paksusega uuesti (BendCheckForm.DrawingFlat); valmis STEP-mudelil
+                ' on paksus mudeli omadus ja jääb teade.
+                If RebuildDrawingForThickness(setup.Thickness) Then
+                    ShowStatus(BendStatus.Calculating())
+                    Return
+                End If
+                If DrawingThicknessRefused(setup.Thickness) Then
+                    ShowProblem("Detaili ei õnnestunud joonisest teha paksusega " & Fmt(setup.Thickness) & " mm. Detail on praegu paksusega " & Fmt(stepModel.Thickness) & " mm: vali see või muu paksus.")
+                    Return
+                End If
                 ShowProblem("STEP-i lehe paksus on " & Fmt(stepModel.Thickness) & " mm. Vali sama paksus.")
                 Return
             End If
@@ -1530,6 +1540,9 @@ Partial Friend Class BendCheckForm
         summaryTools.Text = "Matriits " & setup.Die.ToString().Trim() & "   ·   Tempel " & setup.Punch.ToString().Trim() & "   ·   " & setup.Material.Name & " " & Fmt(setup.Thickness) & " mm"
         summaryFlat.Text = flatText
         summaryFlat.ForeColor = ForeColor
+        ' 1.28.1: joonisest tehtud detaili hoiatused (paksust jooniselt ei leitud, mitu mõõtkava) on otsuse real esimesena.
+        Dim drawingAlert = DrawingAlertText()
+        If drawingAlert <> "" Then advisory = If(String.IsNullOrEmpty(advisory), drawingAlert, drawingAlert & " " & advisory)
         ShowStatus(BendStatus.Decide(canBend, problems, simState, simNote, machineCheckComplete, advisory,
             possibleObstacle:=simState = SimulationState.NotRun AndAlso simPlan IsNot Nothing AndAlso Not simPlan.Feasible))
         ' Kui simulatsiooni põhjus on juba otsuse real, siis seda teist korda ei näidata.
@@ -2749,6 +2762,9 @@ Partial Friend Class BendCheckForm
         FillProtocol(generalRows)
         If selected >= 0 AndAlso selected < generalRows.Count Then protocolGrid.CurrentCell = protocolGrid.Rows(selected).Cells(0)
         HighlightCurrent()
+        ' 1.28.1: joonise hoiatused (paksust ei leitud, mitu mõõtkava) ka üksikasjade loendis; otsuse reale paneb need ShowSummary.
+        Dim drawingAlert = DrawingAlertText()
+        If drawingAlert <> "" Then warningLabel.Text = String.Join(Environment.NewLine, {"⚠ " & drawingAlert, warningLabel.Text}.Where(Function(line) line.Length > 2))
         ShowSummary(setup, flatText, stepShop.CanBend, stepShop.Problems, stepShop.MachineCheckComplete,
                     If(OperatorNote(stepShop.Notes), If(stepShop.MachineCheckComplete, Nothing, stepShop.Notes.FirstOrDefault())))
         exportButton.Enabled = True

@@ -570,11 +570,12 @@ Friend Module NasShare
         For Each name In If(TryCast(item?("seen"), JsonArray), New JsonArray())
             If name IsNot Nothing AndAlso name.GetValueKind() = JsonValueKind.String Then message.Seen.Add(name.GetValue(Of String)())
         Next
+        ' 1.28.1: ainult tekstiväärtused (nagu "seen" juures) – muu kujuga liige NAS-i vastuses ei tohi kogu vestluste laadimist katkestada.
         For Each member In If(TryCast(item?("group_members"), JsonArray), New JsonArray())
-            If member IsNot Nothing Then message.GroupMembers.Add(member.GetValue(Of String)())
+            If member IsNot Nothing AndAlso member.GetValueKind() = JsonValueKind.String Then message.GroupMembers.Add(member.GetValue(Of String)())
         Next
         For Each member In If(TryCast(item?("thread_members"), JsonArray), New JsonArray())
-            If member IsNot Nothing Then message.ThreadMembers.Add(member.GetValue(Of String)())
+            If member IsNot Nothing AndAlso member.GetValueKind() = JsonValueKind.String Then message.ThreadMembers.Add(member.GetValue(Of String)())
         Next
         For Each entry In If(TryCast(item?("files"), JsonArray), New JsonArray())
             message.Files.Add(New ShareFile With {.Index = JsonNumber(entry, "n"), .FileName = JsonText(entry, "name"), .Size = JsonNumber(entry, "size")})

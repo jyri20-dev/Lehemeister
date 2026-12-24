@@ -156,6 +156,8 @@ Namespace StepImport
                 End If
             End If
             outcome.Notes.AddRange(outcome.Pattern.Warnings)
+            ' 1.28.1: joonisest tehtud mudeli märkused, mida kasutaja peab nägema (nt painde tsoon ulatub lehe servani).
+            If model.Corners IsNot Nothing Then outcome.Notes.AddRange(model.Corners.UserNotes.Where(Function(note) Not outcome.Notes.Contains(note)))
             Dim bendsByIndex = model.Bends.ToDictionary(Function(b) b.Index)
             For Each group In outcome.Pattern.BendLines.GroupBy(Function(b) b.BendIndex).OrderBy(Function(g) g.Key)
                 Dim first = group.First()

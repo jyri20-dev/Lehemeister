@@ -12,15 +12,26 @@ Imports CADability.Forms
 
 Partial Friend NotInheritable Class CadWorkspace
 
-    Private ReadOnly leftPanel As New Panel With {.Dock = DockStyle.Left, .Width = 280}
-    Private ReadOnly structureTree As New TreeView With {.Dock = DockStyle.Top, .Height = 150, .BorderStyle = BorderStyle.None, .ShowLines = False, .ShowRootLines = False,
-        .ShowPlusMinus = False, .FullRowSelect = True, .HideSelection = True, .TabStop = False}
-    Private ReadOnly optionsPanel As New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        .FlowDirection = FlowDirection.TopDown, .WrapContents = False, .Padding = New Padding(8, 4, 4, 6)}
-    Private ReadOnly commandHost As New Panel With {.Dock = DockStyle.Fill}
-    Private ReadOnly lineTypeBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 200, .Margin = New Padding(0, 2, 0, 2)}
-    Private ReadOnly colourSwatch As New Panel With {.Width = 28, .Height = 18, .BorderStyle = BorderStyle.FixedSingle, .BackColor = Color.Black, .Margin = New Padding(0, 4, 6, 2)}
+    ' 1.28.0: vasakul on kitsas tööriistariba (CadSideBar), all üks riba: käsu juhis, täpne sisestus, haaramise ja muud lülitid,
+    ' joone värv ja tüüp, objektide arv. Käsu väljad (CADability) on lõuendi paremas ülanurgas ja ilmuvad ainult siis, kui käsk käib või
+    ' midagi on valitud – 1.27.x suur infopaneel vasakul on ära (Jüri: "vasakul seda suurt infot ei pea olema").
+    Private sideBar As CadSideBar
+    Private ReadOnly bottomBar As New Panel With {.Dock = DockStyle.Bottom, .Height = 34}
+    Private ReadOnly optionsPanel As New FlowLayoutPanel With {.Dock = DockStyle.Right, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False, .Margin = Padding.Empty}
+    Private ReadOnly exactHost As New Panel With {.Dock = DockStyle.Right, .Width = 240}
+    Private ReadOnly exactCaption As New Label With {.Dock = DockStyle.Left, .AutoSize = False, .Width = 60, .TextAlign = ContentAlignment.MiddleRight, .Text = "Mõõt:"}
+    Private ReadOnly penHost As New Panel With {.Dock = DockStyle.Right, .Width = 190}
+    Private ReadOnly countLabel As New Label With {.Dock = DockStyle.Right, .AutoSize = False, .Width = 150, .TextAlign = ContentAlignment.MiddleCenter, .AutoEllipsis = True}
+    Private ReadOnly commandHost As New Panel With {.Visible = False, .BorderStyle = BorderStyle.FixedSingle}
+    Private ReadOnly lineTypeBox As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 140}
+    Private ReadOnly colourSwatch As New Panel With {.Width = 28, .Height = 18, .BorderStyle = BorderStyle.FixedSingle, .BackColor = Color.Black}
     Private ReadOnly lineTypeCaption As Label = Nothing
+    Private snapCaption As Label
+    Private fieldsCheck As CheckBox
+    Private showFields As Boolean = True
+    Private darkCanvas As Boolean = True
+    Private sideKeys As New Dictionary(Of String, List(Of String))
     Private ReadOnly stateChecks As New List(Of (Box As CheckBox, MenuId As String))
     Private repeatCheck As CheckBox
     Private auxCheck As CheckBox
@@ -236,7 +247,7 @@ Partial Friend NotInheritable Class CadWorkspace
         ribbon.AddGroup("Värv ja joonetüüp")
         Act("Joonise värv…", "Vali värv, millega uued jooned tehakse.", "colour", Sub() ChooseColour(False))
         Act("Valitute värv…", "Anna valitud objektidele teine värv.", "coloursel", Sub() ChooseColour(True))
-        Act("Joonetüüp valitutele", "Anna valitud objektidele vasakul valitud joonetüüp.", "linetype", Sub() ApplyLineTypeToSelection())
+        Act("Joonetüüp valitutele", "Anna valitud objektidele all ribal valitud joonetüüp.", "linetype", Sub() ApplyLineTypeToSelection())
         ribbon.AddGroup("Mõõt")
         Act("Raadius…", "Muuda valitud kaarte (ümarduste) raadiust.", "radius", Sub() ChangeRadius(False))
         Act("Läbimõõt…", "Muuda valitud ringide läbimõõtu.", "diameter", Sub() ChangeRadius(True))
@@ -292,6 +303,8 @@ Partial Friend NotInheritable Class CadWorkspace
         Once("Eest", "Vaade eest.", "Projection.Direction.FromFront", "viewfront", True)
         Once("Paremalt", "Vaade paremalt.", "Projection.Direction.FromRight", "viewright", True)
         Once("Isomeetria", "Ruumiline vaade.", "Projection.Direction.Isometric", "viewiso", True)
+        ribbon.AddGroup("Lõuend")
+        Act("Tume lõuend", "2D joonise taust: must (jooned valged) või valge (jooned mustad).", "darkcanvas", Sub() ToggleDarkCanvas(), True, isChecked:=Function() darkCanvas)
     End Sub
 
     ' Lõpetab käimasoleva käsu ja läheb tagasi valimisse (sama mis Esc).
@@ -309,16 +322,12 @@ Partial Friend NotInheritable Class CadWorkspace
         End Try
     End Sub
 
-    ' ---------- vasak paneel: struktuur, valikud, käsu sisestusväljad ----------
-
-    Private Shared Function SideTitle(text As String) As Label
-        Return New Label With {.Text = DxfSorter.UiText.Translate(text), .Dock = DockStyle.Top, .AutoSize = False, .Height = 24, .TextAlign = ContentAlignment.MiddleLeft,
-            .Padding = New Padding(8, 0, 0, 0), .Font = New Font("Segoe UI", 9.0F, FontStyle.Bold), .Tag = "side-title"}
-    End Function
+    ' ---------- alumine riba ja vasak tööriistariba ----------
 
     Private Function OptionCheck(caption As String, tip As String) As CheckBox
-        Dim box As New CheckBox With {.Text = DxfSorter.UiText.Translate(caption), .AutoSize = True, .AutoCheck = False, .Margin = New Padding(0, 1, 0, 1),
-            .Font = New Font("Segoe UI", 9.0F), .TabStop = False}
+        Dim box As New CheckBox With {.Text = DxfSorter.UiText.Translate(caption), .AutoSize = True, .AutoCheck = False, .Appearance = Appearance.Button,
+            .FlatStyle = FlatStyle.Flat, .TextAlign = ContentAlignment.MiddleCenter, .Margin = New Padding(1, 0, 1, 0), .Font = New Font("Segoe UI", 8.5F),
+            .TabStop = False, .Tag = "cad-toggle"}
         flatTips.SetToolTip(box, DxfSorter.UiText.Translate(tip))
         optionsPanel.Controls.Add(box)
         Return box
@@ -336,22 +345,28 @@ Partial Friend NotInheritable Class CadWorkspace
 
     Private ReadOnly flatTips As New ToolTip()
 
-    Private Sub BuildLeftPanel()
-        StateCheck("Abivõrk", "Näita abivõrku ja haara selle punktidesse.", "Activate.Grid")
-        StateCheck("Orto: ainult horisontaalis ja vertikaalis", "Joonista ainult horisontaalis ja vertikaalis.", "Activate.Ortho")
-        StateCheck("Haara lõpp- ja keskpunkte", "Haara joonte lõpp- ja keskpunkte.", "Snap.ObjectSnapPoint")
-        StateCheck("Haara punkti joonel", "Haara lähimat punkti joonel.", "Snap.ObjectPoint")
-        StateCheck("Haara ristipunkti", "Haara punkti, kus joon on teisega risti.", "Snap.DropPoint")
-        StateCheck("Haara ringi keskpunkti", "Haara ringide ja kaarte keskpunkte.", "Snap.ObjectCenter")
-        StateCheck("Haara puutepunkti", "Haara puutepunkte.", "Snap.TangentPoint")
-        StateCheck("Haara lõikepunkte", "Haara joonte lõikepunkte.", "Snap.Intersections")
-        repeatCheck = OptionCheck("Korda joonistuskäsku, kuni vajutad Esc", "Pärast joone lõpetamist algab sama käsk uuesti; Esc või nupp Vali lõpetab.")
+    Private Sub BuildBars()
+        sideBar = New CadSideBar(ribbon)
+        AddHandler sideBar.ItemRightClicked, AddressOf SideItemMenu
+        AddHandler ribbon.ItemRightClicked, AddressOf RibbonItemMenu
+        StateCheck("Võrk", "Abivõrk: näita abivõrku ja haara selle punktidesse.", "Activate.Grid")
+        StateCheck("Orto", "Orto: joonista ainult horisontaalis ja vertikaalis.", "Activate.Ortho")
+        snapCaption = New Label With {.Text = DxfSorter.UiText.Translate("Haara:"), .AutoSize = True, .Margin = New Padding(10, 0, 2, 0), .Font = New Font("Segoe UI", 8.5F)}
+        optionsPanel.Controls.Add(snapCaption)
+        StateCheck("Otsad", "Haara joonte lõpp- ja keskpunkte.", "Snap.ObjectSnapPoint")
+        StateCheck("Joonel", "Haara lähimat punkti joonel.", "Snap.ObjectPoint")
+        StateCheck("Risti", "Haara punkti, kus joon on teisega risti.", "Snap.DropPoint")
+        StateCheck("Keskpunkt", "Haara ringide ja kaarte keskpunkte.", "Snap.ObjectCenter")
+        StateCheck("Puutuja", "Haara puutepunkte.", "Snap.TangentPoint")
+        StateCheck("Lõikepunkt", "Haara joonte lõikepunkte.", "Snap.Intersections")
+        repeatCheck = OptionCheck("Korda", "Korda joonistuskäsku, kuni vajutad Esc: pärast joone lõpetamist algab sama käsk uuesti.")
+        repeatCheck.Margin = New Padding(10, 0, 1, 0)
         AddHandler repeatCheck.Click, Sub()
                                           ToggleRepeat()
                                           lastStateCheck = Date.MinValue
                                           SaveOptions()
                                       End Sub
-        continueCheck = OptionCheck("Jätka joont eelmise otsast", "Käsk Joon: järgmine joon algab eelmise joone lõpp-punktist, kuni vajutad Esc.")
+        continueCheck = OptionCheck("Jätka", "Käsk Joon: järgmine joon algab eelmise joone lõpp-punktist, kuni vajutad Esc.")
         continueCheck.Checked = continueLines
         AddHandler continueCheck.Click, Sub()
                                             continueLines = Not continueLines
@@ -359,77 +374,117 @@ Partial Friend NotInheritable Class CadWorkspace
                                             If Not continueLines Then chainEnd = Nothing
                                             SaveOptions()
                                         End Sub
-        auxCheck = OptionCheck("Näita abijooni", "Peida abijooned ajutiselt või too need tagasi.")
+        auxCheck = OptionCheck("Abijooned", "Näita abijooni: peida abijooned ajutiselt või too need tagasi.")
         AddHandler auxCheck.Click, Sub()
                                        ShowAuxLines(Not auxShown)
                                        lastStateCheck = Date.MinValue
                                    End Sub
-        Dim penRow As New FlowLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False,
-            .Margin = New Padding(0, 4, 0, 0)}
+        fieldsCheck = OptionCheck("Väljad", "Näita käsu välju ja valitud objekti omadusi lõuendi paremas ülanurgas, kui käsk või valik neid vajab.")
+        fieldsCheck.Checked = showFields
+        AddHandler fieldsCheck.Click, Sub()
+                                          showFields = Not showFields
+                                          fieldsCheck.Checked = showFields
+                                          ShowFieldsIfNeeded()
+                                          SaveOptions()
+                                      End Sub
         flatTips.SetToolTip(colourSwatch, DxfSorter.UiText.Translate("Värv, millega uued jooned tehakse. Klõps muudab."))
         flatTips.SetToolTip(lineTypeBox, DxfSorter.UiText.Translate("Joonetüüp, millega uued jooned tehakse."))
         AddHandler colourSwatch.Click, Sub() ChooseColour(False)
         colourSwatch.Cursor = Cursors.Hand
         lineTypeBox.Font = New Font("Segoe UI", 9.0F)
         AddHandler lineTypeBox.SelectedIndexChanged, Sub() ChooseLineType()
-        penRow.Controls.Add(colourSwatch)
-        penRow.Controls.Add(lineTypeBox)
-        optionsPanel.Controls.Add(penRow)
-
-        ' Dokkimine: viimasena lisatu on kõige üleval.
-        leftPanel.Controls.Add(commandHost)
-        leftPanel.Controls.Add(SideTitle("Käsk: mõõdud ja valikud"))
+        lineTypeBox.Dock = DockStyle.Fill
+        colourSwatch.Dock = DockStyle.Left
+        penHost.Controls.Add(lineTypeBox)
+        penHost.Controls.Add(colourSwatch)
         BuildExactInput()
-        leftPanel.Controls.Add(exactPanel)
-        exactTitle = SideTitle("Täpne sisestus")
-        leftPanel.Controls.Add(exactTitle)
-        leftPanel.Controls.Add(optionsPanel)
-        leftPanel.Controls.Add(SideTitle("Valikud"))
-        leftPanel.Controls.Add(structureTree)
-        leftPanel.Controls.Add(SideTitle("Struktuur"))
+        exactCaption.Text = DxfSorter.UiText.Translate(exactCaption.Text)
+        exactCaption.Font = New Font("Segoe UI", 8.5F)
+        exactHost.Controls.Add(exactBox)
+        exactHost.Controls.Add(exactCaption)
+        countLabel.Font = New Font("Segoe UI", 8.5F)
+        ' Dokkimine: viimasena lisatu on kõige paremal; olekutekst täidab ülejäänud laiuse.
+        statusLabel.Dock = DockStyle.Fill
+        bottomBar.Controls.Add(statusLabel)
+        bottomBar.Controls.Add(exactHost)
+        bottomBar.Controls.Add(optionsPanel)
+        bottomBar.Controls.Add(penHost)
+        bottomBar.Controls.Add(countLabel)
+        host.Controls.Add(commandHost)
+        LoadSideKeys()
         AddHandler Resize, Sub() ApplySizes()
+        AddHandler host.Resize, Sub() PlaceFields()
     End Sub
 
     ' Mõõdud ekraani DPI järgi. Vormi automaatne skaleerimine käib ainult vormi avamisel olemas olnud juhtelementide kohta ja teeb seda
     ' ühe korra; siin pannakse õiged mõõdud iga kord uuesti, et tulemus oleks sama sõltumata sellest, millal osa loodi.
     Private Sub ApplySizes()
         Dim ratio = Math.Max(1.0, DeviceDpi / 96.0)
-        Dim wantedWidth = CInt(Math.Min(290 * ratio, Math.Max(200 * ratio, Width * 0.24)))
-        If leftPanel.Width <> wantedWidth Then leftPanel.Width = wantedWidth
-        Dim treeHeight = CInt(118 * ratio)
-        If structureTree.Height <> treeHeight Then structureTree.Height = treeHeight
-        Dim statusHeight = CInt(28 * ratio)
-        If statusLabel.Height <> statusHeight Then statusLabel.Height = statusHeight
-        For Each child As Control In leftPanel.Controls
-            If CStr(child.Tag) = "side-title" Then
-                Dim titleHeight = CInt(24 * ratio)
-                If child.Height <> titleHeight Then child.Height = titleHeight
-                child.BackColor = If(AppTheme.Dark, Color.FromArgb(52, 64, 78), Color.FromArgb(226, 230, 236))
-                child.ForeColor = If(AppTheme.Dark, Color.White, Color.FromArgb(30, 30, 30))
-            End If
-        Next
-        Dim boxWidth = Math.Max(CInt(120 * ratio), wantedWidth - CInt(64 * ratio))
-        If lineTypeBox.Width <> boxWidth Then lineTypeBox.Width = boxWidth
-        Dim swatch = CInt(22 * ratio)
-        If colourSwatch.Height <> swatch Then colourSwatch.Size = New Size(CInt(28 * ratio), swatch)
-        Dim paper = If(AppTheme.Dark, Color.FromArgb(36, 46, 58), Color.White)
-        Dim exactHeight = CInt(84 * ratio)
-        If exactPanel.Height <> exactHeight Then exactPanel.Height = exactHeight
-        exactPanel.BackColor = paper
-        exactHint.BackColor = paper
-        exactHint.ForeColor = If(AppTheme.Dark, Color.FromArgb(160, 172, 188), Color.FromArgb(104, 114, 128))
-        leftPanel.BackColor = paper
-        optionsPanel.BackColor = paper
-        structureTree.BackColor = paper
-        structureTree.ForeColor = If(AppTheme.Dark, Color.Gainsboro, Color.FromArgb(30, 30, 30))
+        Dim dark = AppTheme.Dark
+        Dim strip = If(dark, Color.FromArgb(30, 38, 48), Color.FromArgb(228, 232, 238))
+        Dim ink = If(dark, Color.Gainsboro, Color.FromArgb(34, 42, 54))
+        Dim paper = If(dark, Color.FromArgb(44, 54, 66), Color.White)
+        Dim accent = If(dark, Color.FromArgb(52, 92, 150), Color.FromArgb(198, 220, 250))
+        Dim barHeight = CInt(36 * ratio)
+        If bottomBar.Height <> barHeight Then bottomBar.Height = barHeight
+        bottomBar.BackColor = strip
+        optionsPanel.BackColor = strip
+        optionsPanel.Padding = New Padding(CInt(6 * ratio), CInt(4 * ratio), CInt(6 * ratio), 0)
         For Each child As Control In optionsPanel.Controls
-            child.BackColor = paper
-            child.ForeColor = structureTree.ForeColor
-            For Each inner As Control In child.Controls
-                If TypeOf inner Is CheckBox OrElse TypeOf inner Is Label Then inner.BackColor = paper
-            Next
+            child.ForeColor = ink
+            Dim toggle = TryCast(child, CheckBox)
+            If toggle Is Nothing Then
+                child.BackColor = strip
+                child.Margin = New Padding(CInt(10 * ratio), CInt(6 * ratio), CInt(2 * ratio), 0)
+                Continue For
+            End If
+            toggle.FlatAppearance.BorderColor = If(dark, Color.FromArgb(70, 84, 100), Color.FromArgb(178, 188, 202))
+            toggle.FlatAppearance.CheckedBackColor = accent
+            toggle.BackColor = paper
+            toggle.MinimumSize = New Size(0, CInt(27 * ratio))
         Next
+        exactHost.Width = CInt(250 * ratio)
+        exactHost.Padding = New Padding(0, CInt(5 * ratio), CInt(6 * ratio), 0)
+        exactHost.BackColor = strip
+        exactCaption.Width = CInt(56 * ratio)
+        exactCaption.ForeColor = ink
+        exactCaption.BackColor = strip
+        penHost.Width = CInt(190 * ratio)
+        penHost.Padding = New Padding(CInt(8 * ratio), CInt(5 * ratio), CInt(4 * ratio), CInt(5 * ratio))
+        penHost.BackColor = strip
+        colourSwatch.Width = CInt(30 * ratio)
+        countLabel.Width = CInt(130 * ratio)
+        countLabel.BackColor = strip
+        countLabel.ForeColor = If(dark, Color.FromArgb(160, 172, 188), Color.FromArgb(104, 114, 128))
+        commandHost.BackColor = paper
+        PlaceFields()
+        sideBar.Invalidate()
         ShowStatusColours()
+    End Sub
+
+    ' Käsu väljad (CADability sisestusväljad ja valitud objekti omadused) on lõuendi paremas ülanurgas lõuendi peal: lõuendi suurus
+    ' ei muutu, kui need ilmuvad või kaovad.
+    Private Sub PlaceFields()
+        Dim ratio = Math.Max(1.0, DeviceDpi / 96.0)
+        Dim wide = CInt(Math.Min(310 * ratio, Math.Max(120.0, host.Width * 0.4)))
+        Dim tall = CInt(Math.Min(440 * ratio, Math.Max(80.0, host.Height - 16 * ratio)))
+        Dim place As New Rectangle(host.Width - wide - CInt(8 * ratio), CInt(8 * ratio), wide, tall)
+        If commandHost.Bounds <> place Then commandHost.Bounds = place
+        If commandHost.Visible Then commandHost.BringToFront()
+    End Sub
+
+    ' Väljad on näha ainult siis, kui neid on vaja: käsk käib või midagi on valitud (ja lüliti "Väljad" on sees).
+    Private Sub ShowFieldsIfNeeded()
+        If cad Is Nothing Then Return
+        Dim wanted = False
+        If showFields Then
+            Dim current = cad.CadFrame.ActiveAction
+            wanted = Not (current Is Nothing OrElse TypeOf current Is CADability.Actions.SelectObjectsAction) OrElse SelectedObjects().Count > 0
+        End If
+        If commandHost.Visible = wanted Then Return
+        If wanted Then PlaceFields()
+        commandHost.Visible = wanted
+        If wanted Then commandHost.BringToFront()
     End Sub
 
     ' Olekuriba: hele nagu lint; kui käsk käib, on riba sinine, et käsu juhis jääks silma.
@@ -450,7 +505,7 @@ Partial Friend NotInheritable Class CadWorkspace
     ' ringi keskpunkti ja lõikepunktide haaramine ning käsu kordamine.
     Private Shared ReadOnly OptionDefaults As New Dictionary(Of String, Boolean) From {
         {"Activate.Grid", False}, {"Activate.Ortho", False}, {"Snap.ObjectSnapPoint", True}, {"Snap.ObjectPoint", False}, {"Snap.DropPoint", False},
-        {"Snap.ObjectCenter", True}, {"Snap.TangentPoint", False}, {"Snap.Intersections", True}, {"Kordus", True}, {"Jatka", True}}
+        {"Snap.ObjectCenter", True}, {"Snap.TangentPoint", False}, {"Snap.Intersections", True}, {"Kordus", True}, {"Jatka", True}, {"Tume", True}, {"Valjad", True}}
 
     Private Shared Function OptionsFile() As String
         Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "joonestus-valikud.txt")
@@ -486,6 +541,9 @@ Partial Friend NotInheritable Class CadWorkspace
             CADability.Settings.GlobalSettings.SetValue("Action.RepeatConstruct", wanted("Kordus"))
             continueLines = wanted("Jatka")
             If continueCheck IsNot Nothing Then continueCheck.Checked = continueLines
+            darkCanvas = wanted("Tume")
+            showFields = wanted("Valjad")
+            If fieldsCheck IsNot Nothing Then fieldsCheck.Checked = showFields
             lastStateCheck = Date.MinValue
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.EventInfo("Joonestus: valikute taastamine", ex.Message)
@@ -502,6 +560,8 @@ Partial Friend NotInheritable Class CadWorkspace
             Next
             rows.Add("Kordus=" & If(RepeatSetting(), "1", "0"))
             rows.Add("Jatka=" & If(continueLines, "1", "0"))
+            rows.Add("Tume=" & If(darkCanvas, "1", "0"))
+            rows.Add("Valjad=" & If(showFields, "1", "0"))
             Directory.CreateDirectory(Path.GetDirectoryName(OptionsFile()))
             File.WriteAllLines(OptionsFile(), rows)
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
@@ -578,18 +638,12 @@ Partial Friend NotInheritable Class CadWorkspace
         add("Abijooned", helpers)
         add("Muud objektid", others)
         Dim title = DxfSorter.UiText.Translate(If(draftStyle, "Joonis", "Mudel")) & " (" & total.ToString(Globalization.CultureInfo.CurrentCulture) & ")"
-        Dim wanted = title & vbLf & String.Join(vbLf, rows)
-        If CStr(structureTree.Tag) = wanted Then Return
-        structureTree.Tag = wanted
-        structureTree.BeginUpdate()
-        structureTree.Nodes.Clear()
-        Dim root = structureTree.Nodes.Add(title)
-        For Each row In rows
-            root.Nodes.Add(row)
-        Next
-        If rows.Count = 0 Then root.Nodes.Add(DxfSorter.UiText.Translate("Tühi: vali ülevalt käsk ja joonista."))
-        root.Expand()
-        structureTree.EndUpdate()
+        If countLabel.Text <> title Then countLabel.Text = title
+        Dim detail = If(rows.Count = 0, DxfSorter.UiText.Translate("Tühi: vali ülevalt käsk ja joonista."), String.Join(vbCrLf, rows))
+        If CStr(countLabel.Tag) <> detail Then
+            countLabel.Tag = detail
+            flatTips.SetToolTip(countLabel, detail)
+        End If
     End Sub
 
     ' ---------- vaate vahetus ja lõuend ----------
@@ -600,10 +654,10 @@ Partial Friend NotInheritable Class CadWorkspace
         runningStatus = Nothing
         ribbon.ShowMode(If(flat, "2d", "3d"))
         ' Täpne sisestus (kaugus ja nurk XY-tasandil) on 2D joonise jaoks; 3D käsud küsivad oma väärtused käsu väljadel.
-        exactPanel.Visible = flat
-        If exactTitle IsNot Nothing Then exactTitle.Visible = flat
+        exactHost.Visible = flat
+        ApplySideBar()
         ApplySizes()
-        statusLabel.Text = DxfSorter.UiText.Translate(If(flat, FlatPrompt, "Vali käsk ülevalt; mõõdud ja valikud küsib käsk vasakul paneelil. Hiire rullik suumib, keskmine nupp nihutab."))
+        statusLabel.Text = DxfSorter.UiText.Translate(If(flat, FlatPrompt, "Vali käsk ülevalt või vasakult; väärtused küsib käsk lõuendi paremas ülanurgas. Hiire rullik suumib, keskmine nupp nihutab."))
         If cad Is Nothing Then Return
         Try
             AssignIcons()
@@ -650,7 +704,8 @@ Partial Friend NotInheritable Class CadWorkspace
             hookedView = view
             AddHandler view.PrePaintBackground, AddressOf PaintFlatBackground
         End If
-        view.BackgroundColor = Color.White
+        ' 2D joonis mustal lõuendil (Jüri 24.12: "tagataust võiks tume olla, must, 2D joonistamisel – selline selgem"); 3D mudel heledal.
+        view.BackgroundColor = If(draftStyle AndAlso darkCanvas, Color.Black, Color.White)
         view.LineWidthMode = True
         view.Projection.UseLineWidth = True
         view.Invalidate()
@@ -666,6 +721,8 @@ Partial Friend NotInheritable Class CadWorkspace
             paint.UseZBuffer(False)
             paint.SetLineWidth(Nothing)
             paint.SetLinePattern(Nothing)
+            Dim night = draftStyle AndAlso darkCanvas
+            Dim minor = If(night, Color.FromArgb(26, 30, 36), Color.FromArgb(232, 236, 243)), major = If(night, Color.FromArgb(48, 54, 64), Color.FromArgb(206, 213, 226))
             Dim x0 = -500.0, x1 = 500.0, y0 = -500.0, y1 = 500.0, pace = 10.0
             If draftStyle Then
                 Dim seen = view.GetVisibleBoundingRect()
@@ -682,18 +739,18 @@ Partial Friend NotInheritable Class CadWorkspace
             If x1 > x0 AndAlso y1 > y0 AndAlso (x1 - x0) / pace < 600 AndAlso (y1 - y0) / pace < 600 Then
                 Dim first = Math.Floor(x0 / pace), last = Math.Ceiling(x1 / pace)
                 For index = CLng(first) To CLng(last)
-                    paint.SetColor(If(index Mod 5 = 0, Color.FromArgb(206, 213, 226), Color.FromArgb(232, 236, 243)))
+                    paint.SetColor(If(index Mod 5 = 0, major, minor))
                     paint.Polyline(New CADability.GeoPoint() {New CADability.GeoPoint(index * pace, y0, 0), New CADability.GeoPoint(index * pace, y1, 0)})
                 Next
                 first = Math.Floor(y0 / pace) : last = Math.Ceiling(y1 / pace)
                 For index = CLng(first) To CLng(last)
-                    paint.SetColor(If(index Mod 5 = 0, Color.FromArgb(206, 213, 226), Color.FromArgb(232, 236, 243)))
+                    paint.SetColor(If(index Mod 5 = 0, major, minor))
                     paint.Polyline(New CADability.GeoPoint() {New CADability.GeoPoint(x0, index * pace, 0), New CADability.GeoPoint(x1, index * pace, 0)})
                 Next
             End If
-            paint.SetColor(Color.FromArgb(214, 62, 62))
+            paint.SetColor(If(night, Color.FromArgb(190, 64, 64), Color.FromArgb(214, 62, 62)))
             paint.Polyline(New CADability.GeoPoint() {New CADability.GeoPoint(x0, 0, 0), New CADability.GeoPoint(x1, 0, 0)})
-            paint.SetColor(Color.FromArgb(46, 150, 72))
+            paint.SetColor(If(night, Color.FromArgb(52, 160, 84), Color.FromArgb(46, 150, 72)))
             paint.Polyline(New CADability.GeoPoint() {New CADability.GeoPoint(0, y0, 0), New CADability.GeoPoint(0, y1, 0)})
             If draftStyle Then handled = CADability.ModelView.BackgroundTaskHandled.CoordCross
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
@@ -777,8 +834,146 @@ Partial Friend NotInheritable Class CadWorkspace
                 End If
             Next
             RefreshStructure()
+            ShowFieldsIfNeeded()
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
         End Try
     End Sub
 
+
+    ' ---------- vasak tööriistariba: sisu ja kohandamine ----------
+
+    ' Algne sisu 2D-s: abijooned ja abiringid samas järjekorras nagu TruTops CAD-i püstisel ribal (Jüri pilt 24.12.2026).
+    Private Shared ReadOnly SideDefaults2D As String() = {"Läbi kahe punkti|aux:line", "Paralleelne kaugusel|aux:parallel", "Paralleelne läbi punkti|aux:parallelpt",
+        "Horisontaalne|aux:hline", "Vertikaalne|aux:vline", "Puutuja ringile|aux:tangent", "Ristuv joonele|aux:perp", "Nurga all|aux:lineangle",
+        "Nurgapoolitaja|aux:bisect", "Puutuja kahele ringile|aux:tangent2", "Keskristsirge|aux:midperp", "-", "Abiring|aux:circle", "Kaks punkti|aux:circle2p",
+        "Kolm punkti|aux:circle3p", "Puutuja, punkt, raadius|aux:circletpr", "Kaks puutujat, raadius|aux:circlettr", "Kolm puutujat|aux:circlettt", "-",
+        "Näita abijooni|auxshow", "Kustuta abijooned|auxdelete"}
+    Private Shared ReadOnly SideDefaults3D As String() = {"Isomeetria|viewiso", "Pealt|viewtop", "Eest|viewfront", "Paremalt|viewright", "-",
+        "Kõik nähtavale|zoomfit", "Suumi aknaga|zoomwindow", "-", "Pressi välja|extrude", "Tõmba pinda|pushpull", "Kast|box", "Silinder|cylinder"}
+
+    Private Shared Function SideFile() As String
+        Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "joonestus-kulgriba.txt")
+    End Function
+
+    Private Function SideMode() As String
+        Return If(draftStyle, "2d", "3d")
+    End Function
+
+    Private Sub LoadSideKeys()
+        sideKeys("2d") = New List(Of String)(SideDefaults2D)
+        sideKeys("3d") = New List(Of String)(SideDefaults3D)
+        Try
+            If Not File.Exists(SideFile()) Then Return
+            Dim read As New Dictionary(Of String, List(Of String))
+            For Each row In File.ReadAllLines(SideFile())
+                Dim cut = row.IndexOf(vbTab)
+                If cut <= 0 Then Continue For
+                Dim mode = row.Substring(0, cut)
+                If Not read.ContainsKey(mode) Then read(mode) = New List(Of String)
+                If row.Length > cut + 1 Then read(mode).Add(row.Substring(cut + 1))
+            Next
+            For Each pair In read
+                If sideKeys.ContainsKey(pair.Key) Then sideKeys(pair.Key) = pair.Value
+            Next
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Joonestus: vasaku riba lugemine", ex.Message)
+        End Try
+    End Sub
+
+    Private Sub SaveSideKeys()
+        Try
+            Dim rows As New List(Of String)
+            For Each pair In sideKeys
+                ' Tühi riba jääb samuti meelde (rida ilma käsuta), muidu tuleks algne sisu tagasi.
+                If pair.Value.Count = 0 Then rows.Add(pair.Key & vbTab)
+                For Each key In pair.Value
+                    rows.Add(pair.Key & vbTab & key)
+                Next
+            Next
+            Directory.CreateDirectory(Path.GetDirectoryName(SideFile()))
+            File.WriteAllLines(SideFile(), rows)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Joonestus: vasaku riba salvestamine", ex.Message)
+        End Try
+    End Sub
+
+    Private Sub ApplySideBar()
+        Dim available = ribbon.ItemsForMode(SideMode())
+        Dim list As New List(Of RibbonItem)
+        For Each key In sideKeys(SideMode())
+            If key = "-" Then
+                If list.Count > 0 AndAlso list(list.Count - 1) IsNot Nothing Then list.Add(Nothing)
+                Continue For
+            End If
+            Dim wantedKey = key
+            Dim found = available.FirstOrDefault(Function(item) item.Key = wantedKey)
+            If found IsNot Nothing AndAlso Not list.Contains(found) Then list.Add(found)
+        Next
+        sideBar.SetItems(list)
+    End Sub
+
+    Private Sub ChangeSide(change As Action)
+        change()
+        SaveSideKeys()
+        ApplySideBar()
+    End Sub
+
+    Private Sub ShowSideMenu(menu As ContextMenuStrip, place As Point)
+        AddHandler menu.Closed, Sub()
+                                    If IsHandleCreated Then BeginInvoke(New Action(Sub() menu.Dispose()))
+                                End Sub
+        menu.Show(place)
+    End Sub
+
+    ' Paremklõps lindi nupul: lisa käsk vasakule ribale või võta sealt ära.
+    Private Sub RibbonItemMenu(item As RibbonItem, place As Point)
+        Dim keys = sideKeys(SideMode())
+        Dim menu As New ContextMenuStrip()
+        If keys.Contains(item.Key) Then
+            menu.Items.Add(DxfSorter.UiText.Translate("Eemalda vasakult tööriistaribalt"), Nothing, Sub(sender, e) ChangeSide(Sub() keys.Remove(item.Key)))
+        Else
+            menu.Items.Add(DxfSorter.UiText.Translate("Lisa vasakule tööriistaribale"), Nothing, Sub(sender, e) ChangeSide(Sub() keys.Add(item.Key)))
+        End If
+        ShowSideMenu(menu, place)
+    End Sub
+
+    Private Shared Sub MoveSideKey(keys As List(Of String), key As String, shift As Integer)
+        Dim at = keys.IndexOf(key)
+        Dim target = at + shift
+        If at < 0 OrElse target < 0 OrElse target >= keys.Count Then Return
+        keys.RemoveAt(at)
+        keys.Insert(target, key)
+    End Sub
+
+    ' Paremklõps vasakul ribal: võta käsk ära, nihuta, lisa eraldaja või taasta algne riba.
+    Private Sub SideItemMenu(index As Integer, place As Point)
+        Dim mode = SideMode()
+        Dim keys = sideKeys(mode)
+        Dim menu As New ContextMenuStrip()
+        If index >= 0 AndAlso index < sideBar.Items.Count AndAlso sideBar.Items(index) IsNot Nothing Then
+            Dim key = sideBar.Items(index).Key
+            menu.Items.Add(DxfSorter.UiText.Translate("Eemalda vasakult tööriistaribalt"), Nothing, Sub(sender, e) ChangeSide(Sub() keys.Remove(key)))
+            menu.Items.Add(DxfSorter.UiText.Translate("Nihuta üles"), Nothing, Sub(sender, e) ChangeSide(Sub() MoveSideKey(keys, key, -1)))
+            menu.Items.Add(DxfSorter.UiText.Translate("Nihuta alla"), Nothing, Sub(sender, e) ChangeSide(Sub() MoveSideKey(keys, key, 1)))
+            menu.Items.Add(DxfSorter.UiText.Translate("Lisa eraldaja selle alla"), Nothing, Sub(sender, e) ChangeSide(Sub() keys.Insert(keys.IndexOf(key) + 1, "-")))
+            menu.Items.Add(New ToolStripSeparator())
+        End If
+        menu.Items.Add(DxfSorter.UiText.Translate("Taasta algne tööriistariba"), Nothing,
+                       Sub(sender, e) ChangeSide(Sub()
+                                                    keys.Clear()
+                                                    keys.AddRange(If(mode = "2d", SideDefaults2D, SideDefaults3D))
+                                                End Sub))
+        menu.Items.Add(New ToolStripMenuItem(DxfSorter.UiText.Translate("Käsu lisamiseks tee lindi nupul paremklõps")) With {.Enabled = False})
+        ShowSideMenu(menu, place)
+    End Sub
+
+    Private Sub ToggleDarkCanvas()
+        darkCanvas = Not darkCanvas
+        If cad IsNot Nothing Then
+            StyleActiveView()
+            UseDrawingPen()
+        End If
+        ribbon.Invalidate()
+        SaveOptions()
+    End Sub
 End Class

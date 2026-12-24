@@ -26,15 +26,15 @@ Partial Friend NotInheritable Class CadWorkspace
     Private ReadOnly host As New Panel With {.Dock = DockStyle.Fill}
     Private ReadOnly statusLabel As New Label With {.Dock = DockStyle.Bottom, .AutoSize = False, .Height = 28, .TextAlign = ContentAlignment.MiddleLeft,
         .Tag = "workspace-header", .Padding = New Padding(8, 0, 0, 0), .Font = New Font("Segoe UI", 9.5F), .AutoEllipsis = True,
-        .Text = "Vali käsk ülevalt; mõõdud ja valikud küsib käsk vasakul paneelil. Hiire rullik suumib, keskmine nupp nihutab."}
+        .Text = "Vali käsk ülevalt või vasakult; väärtused küsib käsk lõuendi paremas ülanurgas. Hiire rullik suumib, keskmine nupp nihutab."}
 
     Public Sub New()
         Dock = DockStyle.Fill
         BuildRibbon()
-        BuildLeftPanel()
+        BuildBars()
         Controls.Add(host)
-        Controls.Add(leftPanel)
-        Controls.Add(statusLabel)
+        Controls.Add(sideBar)
+        Controls.Add(bottomBar)
         Controls.Add(ribbon)
         FileDrop.Enable(Me, {".step", ".stp", ".dxf", ".dwg"}, Sub(names) OpenFile(names(0)))
     End Sub

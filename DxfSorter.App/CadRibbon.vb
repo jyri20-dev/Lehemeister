@@ -13,6 +13,8 @@ Imports System.Windows.Forms
 
 Friend NotInheritable Class RibbonItem
     Public Caption As String
+    ''' <summary>Püsiv tunnus (tõlkimata nimi ja pildi võti): selle järgi jäetakse meelde, mis käsud on vasakul tööriistaribal.</summary>
+    Public Key As String
     Public Tip As String
     Public Large As Boolean
     Public IconOnly As Boolean
@@ -106,7 +108,8 @@ Friend NotInheritable Class CadRibbon
                             Optional iconOnly As Boolean = False, Optional aux As Boolean = False, Optional isChecked As Func(Of Boolean) = Nothing,
                             Optional iconKey As String = Nothing, Optional sticky As Boolean = False) As RibbonItem
         Dim item As New RibbonItem With {.Caption = DxfSorter.UiText.Translate(caption), .Tip = DxfSorter.UiText.Translate(tip), .Large = large, .IconOnly = iconOnly,
-            .MenuId = menuId, .Spare = spare, .Aux = aux, .Run = run, .IsChecked = isChecked, .IconKey = iconKey, .Sticky = sticky}
+            .MenuId = menuId, .Spare = spare, .Aux = aux, .Run = run, .IsChecked = isChecked, .IconKey = iconKey, .Sticky = sticky,
+            .Key = caption & "|" & iconKey}
         currentGroup.Items.Add(item)
         Return item
     End Function
@@ -135,11 +138,37 @@ Friend NotInheritable Class CadRibbon
         Invalidate()
     End Sub
 
+    ''' <summary>Paremklõps nupul (vasaku tööriistariba kohandamiseks).</summary>
+    Public Event ItemRightClicked(item As RibbonItem, place As Point)
+    ''' <summary>Käimasoleva käsu nupp muutus (vasak tööriistariba joonistab end uuesti).</summary>
+    Public Event RunningChanged()
+
+    Friend ReadOnly Property ActiveItem As RibbonItem
+        Get
+            Return runningItem
+        End Get
+    End Property
+
+    ''' <summary>Käsud, mis on režiimis ("2d" või "3d") lindil olemas (ilma menüüde alamvalikuteta), saki järjekorras.</summary>
+    Friend Function ItemsForMode(mode As String) As List(Of RibbonItem)
+        Dim result As New List(Of RibbonItem)
+        For Each page In tabs
+            If page.Mode <> "" AndAlso page.Mode <> mode Then Continue For
+            For Each group In page.Groups
+                For Each item In group.Items
+                    If item.Choices Is Nothing AndAlso item.Run IsNot Nothing Then result.Add(item)
+                Next
+            Next
+        Next
+        Return result
+    End Function
+
     ''' <summary>Käsk lõppes: ükski nupp ei ole enam esile tõstetud.</summary>
     Friend Sub ClearRunning()
         If runningItem Is Nothing Then Return
         runningItem = Nothing
         Invalidate()
+        RaiseEvent RunningChanged()
     End Sub
 
     Friend ReadOnly Property HasRunning As Boolean
@@ -487,6 +516,14 @@ Friend NotInheritable Class CadRibbon
 
     Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
         MyBase.OnMouseDown(e)
+        If e.Button = MouseButtons.Right Then
+            Dim picked = ItemAt(e.Location)
+            If picked IsNot Nothing AndAlso picked.Choices Is Nothing AndAlso picked.Run IsNot Nothing Then
+                tips.Hide(Me)
+                RaiseEvent ItemRightClicked(picked, PointToScreen(e.Location))
+            End If
+            Return
+        End If
         If e.Button <> MouseButtons.Left Then Return
         Dim page = tabs.FirstOrDefault(Function(t) t.Shown AndAlso t.Bounds.Contains(e.Location))
         If page IsNot Nothing Then
@@ -509,12 +546,14 @@ Friend NotInheritable Class CadRibbon
         End If
     End Sub
 
-    Private Sub Press(item As RibbonItem)
+    Friend Sub Press(item As RibbonItem)
         If item.Run Is Nothing Then Return
         runningItem = If(item.Sticky, item, Nothing)
         Invalidate()
+        RaiseEvent RunningChanged()
         item.Run()
         Invalidate()
+        RaiseEvent RunningChanged()
     End Sub
 
     Private Function MenuEntry(item As RibbonItem) As ToolStripMenuItem

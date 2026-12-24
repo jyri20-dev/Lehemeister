@@ -44,6 +44,16 @@ Module Program
             PdfReadingRegression.Run()
             Return
         End If
+        If args.Length = 2 AndAlso args(0) = "--title-block-samples" Then
+            ' 1.28.1: nurgatempli paksuse ja mitme mõõtkavaga näidisjoonised (PDF + DXF) akna käsitsi proovimiseks.
+            PdfReadingRegression.WriteTitleBlockSamples(args(1))
+            Console.WriteLine("PASS: nurgatempli näidised kirjutatud: " & args(1))
+            Return
+        End If
+        If args.Length = 1 AndAlso args(0) = "--chat-checks" Then
+            ChatBoardRegression.Run()
+            Return
+        End If
         If args.Length = 1 AndAlso args(0) = "--laser-checks" Then
             LaserPrepRegression.Run()
             Return
@@ -90,6 +100,8 @@ Module Program
         End If
         Console.WriteLine("Culture: " & CultureInfo.CurrentCulture.Name)
         SharedReleaseRegression.Run()
+        ' 1.28.1: vestluste ühine loogika (Windowsi aken ja veeb).
+        ChatBoardRegression.Run()
         LaserPrepRegression.Run()
         LaserTableRegression.Run()
         LaserReadyRegression.Run()

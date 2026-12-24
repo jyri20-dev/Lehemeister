@@ -36,6 +36,14 @@ Namespace Bending
         ''' ownStretch = True: ainult joone enda lõik kontuurist kontuurini (lähimad lõikepunktid joone otstele), nii jäävad
         ''' sälkudega tükeldatud paindejoone tükid eraldi. False, kui joon ei lõiku kontuuriga vähemalt kahes punktis (siis jääb PDF-i pikkus).</summary>
         Public Shared Function ClipToContour(mark As DrawingBendMark, contour As IEnumerable(Of DrawSegment), Optional ownStretch As Boolean = False) As Boolean
+            Return ClipToContour(mark, contour, ownStretch, DrawnEndTolerance)
+        End Function
+
+        ''' <summary>Sama, aga kutsuja ütleb, kui lähedal peab joone ots kontuurile olema, et joon seal lõpeks (1.28.1). PDF-i paindejoon
+        ''' viiakse DXF-i kontuurile vaate kastide järgi: mõõtkavas 1:20 joonisel on see sidumine umbes 0,7 mm täpsusega ja 0,5 mm
+        ''' lubatud vahega pikendati sälgu servas lõppenud joon läbi naaberääre kontuuri kaugeima servani (painde pikkus tuli 107 mm
+        ''' liiga suur). Väiksemat vahet kui <see cref="DrawnEndTolerance"/> ei kasutata.</summary>
+        Public Shared Function ClipToContour(mark As DrawingBendMark, contour As IEnumerable(Of DrawSegment), ownStretch As Boolean, endTolerance As Double) As Boolean
             Dim dx = mark.X2 - mark.X1, dy = mark.Y2 - mark.Y1
             Dim len = Math.Sqrt(dx * dx + dy * dy)
             If len < 0.001 Then Return False
@@ -79,8 +87,9 @@ Namespace Bending
             Else
                 ' Joonisel täpselt kontuuril lõppev paindejoon (pilu või sälgu serv, mille taga olev osa jääb painutamata) lõpeb seal:
                 ' kõige kaugemasse lõikepunkti pikendatakse ainult seda otsa, mis on joonisel kontuurist lühem või pikem.
-                Dim nearStart = hits.Where(Function(t) Math.Abs(t) <= DrawnEndTolerance).ToList()
-                Dim nearEnd = hits.Where(Function(t) Math.Abs(t - len) <= DrawnEndTolerance).ToList()
+                Dim allowed = Math.Max(DrawnEndTolerance, endTolerance)
+                Dim nearStart = hits.Where(Function(t) Math.Abs(t) <= allowed).ToList()
+                Dim nearEnd = hits.Where(Function(t) Math.Abs(t - len) <= allowed).ToList()
                 If nearStart.Count > 0 Then t0 = nearStart.OrderBy(Function(t) Math.Abs(t)).First()
                 If nearEnd.Count > 0 Then t1 = nearEnd.OrderBy(Function(t) Math.Abs(t - len)).First()
             End If

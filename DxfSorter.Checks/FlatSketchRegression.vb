@@ -135,6 +135,93 @@ Friend Module FlatSketchRegression
             uncut.RefreshCorners()
             Dim uncutBuilt = uncut.Build()
             If uncutBuilt.UncutCorners <> 1 OrElse Not uncutBuilt.Notes.Any(Function(n) n.Contains("lahti lõikamata")) Then Throw New Exception("Lahti lõikamata nurk peab olema märkuses välja öeldud.")
+            ' 1.28.0: suure raadiusega paine, mille tsoon ulatub lehe servani (24.12.2026: kumer plaat, R450 38,16°, tsooni serv jäi 0,65 mm
+            ' kaugusele keelte otstest – "Kontuuri silmus jäi lahti"). Plaat 600 × 400, all kaks keelt (40 × 5 mm); paine R200 40° nii, et
+            ' tsooni alumine serv on 0,5 mm keelte otstest ülevalpool.
+            Dim rollT = 4.0, rollR = 200.0, rollAngle = 40.0
+            Dim rollWidth = rollAngle * Math.PI / 180 * (rollR + BentSolidStep.KFactor * rollT)
+            Dim rollY = -5 + 0.5 + rollWidth / 2
+            Dim outline = {(0.0, 0.0), (100.0, 0.0), (100.0, -5.0), (140.0, -5.0), (140.0, 0.0), (460.0, 0.0), (460.0, -5.0), (500.0, -5.0), (500.0, 0.0), (600.0, 0.0), (600.0, 400.0), (0.0, 400.0)}
+            Dim rollContour As New List(Of DrawSegment)
+            For i = 0 To outline.Length - 1
+                Dim a = outline(i), b = outline((i + 1) Mod outline.Length)
+                rollContour.Add(New DrawSegment With {.X1 = a.Item1, .Y1 = a.Item2, .X2 = b.Item1, .Y2 = b.Item2})
+            Next
+            Dim rollMarks As New List(Of DrawingBendMark) From {New DrawingBendMark With {.X1 = 0, .Y1 = rollY, .X2 = 600, .Y2 = rollY, .Angle = rollAngle, .Up = False, .Radius = rollR, .Length = 600}}
+            Dim rollReport As New BentSolidReport With {.SimplifyCorners = True}
+            Dim rollFile = Path.Combine(folder, "valts.step")
+            BentSolidStep.Write(rollFile, "valts", rollContour, New List(Of FlatBlank.Hole), rollMarks, rollT, rollReport)
+            If Not rollReport.Notes.Any(Function(n) n.Contains("lehe servani")) Then Throw New Exception("Lehe servani ulatuv painde tsoon peab olema märkuses välja öeldud.")
+            Dim rollModel = DxfSorter.StepImport.SheetMetalModel.Load(rollFile)
+            If rollModel.Bends.Count <> 1 OrElse Math.Abs(rollModel.Bends(0).InnerRadius - rollR) > 0.01 OrElse Math.Abs(rollModel.Bends(0).Angle - rollAngle) > 0.3 Then
+                Throw New Exception("Lehe servani ulatuv paine R200 40° peab Painutuses avanema ühe paindena: paindeid " & rollModel.Bends.Count.ToString())
+            End If
+            ' Sama plaat ilma keelteta ja paine keset plaati: tsooni mõlemal poolel on tasane osa, märkust ei tohi tulla.
+            Dim plainReport As New BentSolidReport With {.SimplifyCorners = True}
+            Dim plainMarks As New List(Of DrawingBendMark) From {New DrawingBendMark With {.X1 = 0, .Y1 = 200, .X2 = 600, .Y2 = 200, .Angle = rollAngle, .Up = False, .Radius = rollR, .Length = 600}}
+            BentSolidStep.Write(Path.Combine(folder, "valts2.step"), "valts2", rollContour, New List(Of FlatBlank.Hole), plainMarks, rollT, plainReport)
+            If plainReport.Notes.Any(Function(n) n.Contains("lehe servani")) Then Throw New Exception("Keset plaati oleval paindel ei tohi olla lehe servani ulatuva tsooni märkust.")
+            ' 1.28.1: kõrv külgserval painde tsooni sees (24.12.2026 ülevaatus: valtsitud plaadi küljel 2,8 mm kõrv; kui tsoon kõrva
+            ' kattis, jäi silmus lahti). Plaat 600 × 400, kummalgi küljel 3 × 20 mm kõrv (y 190…210), paine R200 40° keset plaati:
+            ' tahkis peab tekkima, avanema ühe paindena ja tagasi lahti laotatuna peavad kõrvad alles olema (pindala sama mis joonisel).
+            Dim earOutline = {(0.0, 0.0), (600.0, 0.0), (600.0, 190.0), (603.0, 190.0), (603.0, 210.0), (600.0, 210.0), (600.0, 400.0), (0.0, 400.0), (0.0, 210.0), (-3.0, 210.0), (-3.0, 190.0), (0.0, 190.0)}
+            Dim earContour As New List(Of DrawSegment)
+            For i = 0 To earOutline.Length - 1
+                Dim a = earOutline(i), b = earOutline((i + 1) Mod earOutline.Length)
+                earContour.Add(New DrawSegment With {.X1 = a.Item1, .Y1 = a.Item2, .X2 = b.Item1, .Y2 = b.Item2})
+            Next
+            Dim earFile = Path.Combine(folder, "korv.step")
+            BentSolidStep.Write(earFile, "korv", earContour, New List(Of FlatBlank.Hole), plainMarks, rollT, New BentSolidReport With {.SimplifyCorners = True})
+            Dim earModel = DxfSorter.StepImport.SheetMetalModel.Load(earFile)
+            If earModel.Bends.Count <> 1 OrElse Math.Abs(earModel.Bends(0).Angle - rollAngle) > 0.3 Then
+                Throw New Exception("Kõrvaga plaat (kõrv painde tsoonis) peab avanema ühe paindena: paindeid " & earModel.Bends.Count.ToString())
+            End If
+            Dim earFlat = DxfSorter.StepImport.Unfolder.Unfold(earModel, Function(angle, radius) angle * Math.PI / 180 * (radius + BentSolidStep.KFactor * rollT), Nothing)
+            Dim earArea = 0.0
+            For Each flatLoop In earFlat.Contours
+                Dim points = flatLoop.ToPoints(0.001)
+                Dim twice = 0.0
+                For i = 0 To points.Count - 1
+                    Dim a = points(i), b = points((i + 1) Mod points.Count)
+                    twice += a.X * b.Y - b.X * a.Y
+                Next
+                earArea += Math.Abs(twice) / 2
+            Next
+            If earFlat.Holes.Count <> 0 OrElse Math.Abs(earArea - (600 * 400 + 2 * 3 * 20)) > 2 Then
+                Throw New Exception("Kõrvaga plaat: tagasi lahti laotatud kontuuri pindala peab olema 240120 mm² (kõrvad alles), saadi " & earArea.ToString("0.0", Globalization.CultureInfo.InvariantCulture))
+            End If
+            ' Kaks kattuva tsooniga painet: teade peab ütlema, mis on valesti (enne ainult "silmus jäi lahti" koos koordinaatidega).
+            Dim clash As New List(Of DrawingBendMark) From {
+                New DrawingBendMark With {.X1 = 0, .Y1 = 200, .X2 = 600, .Y2 = 200, .Angle = rollAngle, .Up = False, .Radius = rollR, .Length = 600},
+                New DrawingBendMark With {.X1 = 0, .Y1 = 240, .X2 = 600, .Y2 = 240, .Angle = 90, .Up = True, .Radius = 4, .Length = 600}}
+            Dim clashText = ""
+            Try
+                BentSolidStep.Write(Path.Combine(folder, "kattuvad.step"), "kattuvad", rollContour, New List(Of FlatBlank.Hole), clash, rollT, New BentSolidReport With {.SimplifyCorners = True})
+            Catch ex As InvalidDataException
+                clashText = ex.Message
+            End Try
+            If Not clashText.Contains("kattuvad") OrElse Not clashText.Contains("R200") Then Throw New Exception("Kattuvate tsoonidega painete teade peab nimetama painded ja põhjuse, saadi: " & clashText)
+            ' Sälk, mille tipp (200; 838) jääb laia tsooni serva (y = 838,1) sisse: serva taga on kaks eraldi tasast tükki ja lahtiseks
+            ' jääv koht ei ole ühegi painde tsoonis. Teade peab siis nimetama lähima painde; kui mudel edaspidi sellise kuju ära
+            ' teeb, on seegi õige.
+            Dim notchOutline = {(0.0, 0.0), (2400.0, 0.0), (2400.0, 900.0), (200.0, 900.0), (200.0, 838.0), (154.0, 884.0), (-40.0, 690.0), (0.0, 650.0)}
+            Dim notchContour As New List(Of DrawSegment)
+            For i = 0 To notchOutline.Length - 1
+                Dim a = notchOutline(i), b = notchOutline((i + 1) Mod notchOutline.Length)
+                notchContour.Add(New DrawSegment With {.X1 = a.Item1, .Y1 = a.Item2, .X2 = b.Item1, .Y2 = b.Item2})
+            Next
+            Dim notchMarks As New List(Of DrawingBendMark) From {
+                New DrawingBendMark With {.X1 = 0, .Y1 = 150, .X2 = 2400, .Y2 = 150, .Angle = 78.5, .Up = False, .Radius = 1000, .Length = 2400},
+                New DrawingBendMark With {.X1 = 200, .Y1 = 850, .X2 = 2400, .Y2 = 850, .Angle = 90, .Up = True, .Radius = 8, .Length = 2200}}
+            Dim notchText = ""
+            Try
+                BentSolidStep.Write(Path.Combine(folder, "salk-tsooni-serval.step"), "salk", notchContour, New List(Of FlatBlank.Hole), notchMarks, 10, New BentSolidReport With {.SimplifyCorners = True})
+            Catch ex As InvalidDataException
+                notchText = ex.Message
+            End Try
+            If notchText <> "" AndAlso Not notchText.Contains("R1000") Then Throw New Exception("Lahtise silmuse teade peab nimetama lähima painde ka siis, kui koht ei ole ühegi painde tsoonis, saadi: " & notchText)
+            Console.WriteLine("PASS: joonestus: suure raadiusega paine, mille tsoon ulatub lehe servani (keeled serval), annab tahkise ja avaneb Painutuses ühe paindena")
+            Console.WriteLine("PASS: joonestus: kõrv külgserval painde tsooni sees jääb mudelisse ja lahtilaotusse alles; kattuvate tsoonidega painete teade nimetab painded; tsoonist eemal lahtiseks jäänud silmuse teade nimetab lähima painde")
             Console.WriteLine("PASS: joonestus: plaat nelja paindejoonega, nurga töötlus (sälk, ruut, ümar auk, kinnine nurk), tahkis igast kujust, DXF edasi-tagasi; kahe ristuva paindega plaat avaneb Painutuses (R1–R5), lahti lõikamata nurk öeldakse välja.")
         Finally
             Try

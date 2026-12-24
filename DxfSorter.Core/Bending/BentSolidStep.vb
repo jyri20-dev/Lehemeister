@@ -78,6 +78,10 @@ Namespace Bending
             Public Cx, Cy, Ux, Uy, Nx, Ny As Double
             Public Beta, R, Rho, W, Sg As Double
             Public Lo0, Lo1, Hi0, Hi1 As Double
+            ''' <summary>Tsooni serv on detaili serva taga või kohe selle juures: sellel poolel tasast osa ei ole ja tsoon ulatub lehe servani
+            ''' (ExtLo / ExtHi võrra üle arvutusliku serva).</summary>
+            Public LoOpen, HiOpen As Boolean
+            Public ExtLo, ExtHi As Double
             Public Half As Double
             Public Path As New List(Of Integer)
             Public HasParent As Boolean
@@ -182,6 +186,15 @@ Namespace Bending
                 report.SkippedCutouts.AddRange(builder.skippedCutouts)
                 report.Notes.Add("Painde tsooni ulatuvad avad/väljalõiked (" & builder.skippedCutouts.Count.ToString(CultureInfo.InvariantCulture) &
                                  ", nt kevendussälgud) jäeti 3D mudelist välja; töökoja lahtilaotusse pannakse need joonise järgi tagasi.")
+            End If
+            If report IsNot Nothing Then
+                For Each openSide In builder.openSides
+                    Dim edgeNote = "Painde R" & openSide.Bend.R.ToString("0.#", CultureInfo.CurrentCulture) & " tsoon ulatub lehe servani: mudelis ei ole selle taga tasast osa" &
+                                     If(openSide.Reach > 0.005, " (serva taha jääv kuni " & openSide.Reach.ToString("0.##", CultureInfo.CurrentCulture) & " mm riba on painde osa)", "") & "."
+                    report.Notes.Add(edgeNote)
+                    ' 1.28.1: see märkus peab olema ka Painutuse aknas näha (enne läks ainult logisse).
+                    report.UserNotes.Add(edgeNote)
+                Next
             End If
             If report IsNot Nothing AndAlso builder.cornerCuts.Count > 0 Then
                 Dim size = builder.cornerCuts.Select(Function(q) Math.Max(Dist(q(0), q(1)), Dist(q(1), q(2)))).Max()
@@ -459,9 +472,81 @@ Namespace Bending
             End If
             CutCrossingCorners()
             For Each bd In bends
-                If Not BoundaryInterval(bd, -bd.W / 2, bd.Lo0, bd.Lo1) OrElse Not BoundaryInterval(bd, bd.W / 2, bd.Hi0, bd.Hi1) Then
+                Dim loFound = BoundaryInterval(bd, -bd.W / 2, bd.Lo0, bd.Lo1), hiFound = BoundaryInterval(bd, bd.W / 2, bd.Hi0, bd.Hi1)
+                ' Suure raadiusega paine, mis ulatub lehe servani (24.12.2026, kumer plaat R450, 38°: tsoon on 302 mm lai, selle alumine serv
+                ' jäi 0,65 mm kaugusele nelja keele otstest – serv lõikas kontuuri neljas lühikeses kohas ja silmus jäi lahti). Kui tsooni
+                ' serva taha jääb kontuurist ainult kitsas riba (kuni 1 mm või 2 % tsooni laiusest – joonise ja meie K-teguri vahe), siis sellel
+                ' poolel tasast osa ei ole: tsoon ulatub lehe servani ja riba on painde osa.
+                ' Kas pool on lahtine, otsustab materjal, mitte kontuuri tipud: kui serva taga kaugusel "limit" ei ole painde kohal enam detaili
+                ' sees ühtegi kohta, siis tasast osa seal ei ole. (Suure plaadi serv, mille tipud on paindest kaugel, ei tee poolt lahtiseks.)
+                Dim limit = Math.Max(1.0, 0.02 * bd.W)
+                bd.LoOpen = Not MaterialBeyond(bd, -(bd.W / 2 + limit))
+                bd.HiOpen = Not MaterialBeyond(bd, bd.W / 2 + limit)
+                If bd.LoOpen AndAlso bd.HiOpen Then Throw New InvalidDataException("Painde tsoon katab kogu detaili: 3D mudelit ei saa teha.")
+                If (Not bd.LoOpen AndAlso Not loFound) OrElse (Not bd.HiOpen AndAlso Not hiFound) Then
                     Throw New InvalidDataException("Paindejoon ei läbi kontuuri: 3D mudelit ei saa teha.")
                 End If
+                If bd.LoOpen Then
+                    bd.ExtLo = limit + 0.01
+                    OpenRange(bd, -1, bd.Hi0, bd.Hi1, bd.Lo0, bd.Lo1)
+                    openSides.Add((bd, SideReach(bd, -1)))
+                ElseIf bd.HiOpen Then
+                    bd.ExtHi = limit + 0.01
+                    OpenRange(bd, 1, bd.Lo0, bd.Lo1, bd.Hi0, bd.Hi1)
+                    openSides.Add((bd, SideReach(bd, 1)))
+                End If
+            Next
+        End Sub
+
+        Private ReadOnly openSides As New List(Of (Bend As Bend, Reach As Double))
+
+        ' Kontuuri punktid paindejoone lähedal (piki joont painde pikkuse ja ühe tsoonilaiuse piires): otsad, keskkohad ja kaarte vahepunktid.
+        Private Iterator Function NearPoints(bd As Bend) As IEnumerable(Of (A As Double, S As Double))
+            For Each p In ring
+                Dim steps = If(p.IsArc, 8, 2)
+                For k = 0 To steps
+                    Dim pt = p.PointAt(k / steps)
+                    Dim vx = pt.X - bd.Cx, vy = pt.Y - bd.Cy
+                    Dim a = vx * bd.Ux + vy * bd.Uy
+                    If Math.Abs(a) <= bd.Half + bd.W Then Yield (a, vx * bd.Nx + vy * bd.Ny)
+                Next
+            Next
+        End Function
+
+        ' Kas paindejoonega rööpne sirge kaugusel s0 läbib painde kohal (piki joont painde pikkus + üks tsoonilaius) detaili sisemust.
+        Private Function MaterialBeyond(bd As Bend, s0 As Double) As Boolean
+            Dim ox = bd.Cx + bd.Nx * s0, oy = bd.Cy + bd.Ny * s0
+            Dim hits As New List(Of Double)
+            For Each p In ring
+                hits.AddRange(LineHits(ox, oy, bd.Ux, bd.Uy, p))
+            Next
+            hits = hits.Select(Function(h) Math.Round(h, 9)).Distinct().OrderBy(Function(h) h).ToList()
+            Dim reach = bd.Half + bd.W
+            For i = 0 To hits.Count - 2
+                If hits(i + 1) < -reach OrElse hits(i) > reach OrElse hits(i + 1) - hits(i) < 0.000001 Then Continue For
+                Dim m = (Math.Max(hits(i), -reach) + Math.Min(hits(i + 1), reach)) / 2
+                If Inside(New P2(ox + bd.Ux * m, oy + bd.Uy * m), ring) Then Return True
+            Next
+            Return False
+        End Function
+
+        ' Kui kaugele ulatub kontuur tsooni serva taha (side = -1 alumine, +1 ülemine pool); 0, kui ei ulatu.
+        Private Function SideReach(bd As Bend, side As Integer) As Double
+            Dim reach = 0.0
+            For Each near In NearPoints(bd)
+                reach = Math.Max(reach, side * near.S - bd.W / 2)
+            Next
+            Return reach
+        End Function
+
+        ' Lahtise poole ulatus piki paindejoont: teise poole serva vahemik, laiendatud kontuuri punktideni, mis on tsooni selles pooles.
+        Private Sub OpenRange(bd As Bend, side As Integer, from0 As Double, from1 As Double, ByRef to0 As Double, ByRef to1 As Double)
+            to0 = from0
+            to1 = from1
+            For Each near In NearPoints(bd)
+                If side * near.S <= 0 OrElse side * near.S > bd.W / 2 + bd.ExtLo + bd.ExtHi Then Continue For
+                to0 = Math.Min(to0, near.A)
+                to1 = Math.Max(to1, near.A)
             Next
         End Sub
 
@@ -652,6 +737,11 @@ Namespace Bending
             Return path
         End Function
 
+        ' Kas kaugus paindejoonest (s) on tsooni ribas; lahtisel poolel on riba ExtLo / ExtHi võrra laiem.
+        Private Shared Function InStrip(b As Bend, s As Double, Optional inset As Double = 0) As Boolean
+            Return s > -(b.W / 2 + b.ExtLo) + inset AndAlso s < b.W / 2 + b.ExtHi - inset
+        End Function
+
         Private Function ZoneOf(pt As P2) As Integer
             For i = 0 To bends.Count - 1
                 Dim b = bends(i)
@@ -659,7 +749,7 @@ Namespace Bending
                 Dim s = vx * b.Nx + vy * b.Ny, a = vx * b.Ux + vy * b.Uy
                 ' Tsooni otsas on kontuuri serv, mis ei pruugi olla paindejoonega täpselt risti (PDF-i ümardatud koordinaadid,
                 ' 0,01 mm kalle): selle serva keskpunkt võib olla otspunktidest veidi väljas, seepärast 0,005 mm lõtk.
-                If Math.Abs(s) < b.W / 2 - 0.000000001 AndAlso a >= Math.Min(b.Lo0, b.Hi0) - 0.005 AndAlso a <= Math.Max(b.Lo1, b.Hi1) + 0.005 Then Return i
+                If InStrip(b, s, 0.000000001) AndAlso a >= Math.Min(b.Lo0, b.Hi0) - 0.005 AndAlso a <= Math.Max(b.Lo1, b.Hi1) + 0.005 Then Return i
             Next
             Return -1
         End Function
@@ -1084,7 +1174,8 @@ Namespace Bending
                 Dim hx = b.Cx + b.Nx * b.W / 2, hy = b.Cy + b.Ny * b.W / 2
                 Dim a0 = New P2(lx + b.Ux * b.Lo0, ly + b.Uy * b.Lo0), a1 = New P2(lx + b.Ux * b.Lo1, ly + b.Uy * b.Lo1)
                 Dim b0 = New P2(hx + b.Ux * b.Hi0, hy + b.Uy * b.Hi0), b1 = New P2(hx + b.Ux * b.Hi1, hy + b.Uy * b.Hi1)
-                cuts.AddRange({a0, a1, b0, b1})
+                If Not b.LoOpen Then cuts.AddRange({a0, a1})
+                If Not b.HiOpen Then cuts.AddRange({b0, b1})
                 ends.Add((i, a0, a1, b0, b1))
             Next
             Dim snap = Function(pt As P2) As P2
@@ -1118,10 +1209,12 @@ Namespace Bending
                         ' veidi välja. Jupp, mille mõlemad otsad on sama painde tsooni lõikepunktid ja keskkoht tsooni ribas, kuulub paindesse.
                         Dim sliceStart = part.StartPoint(), sliceEnd = part.EndPoint(), middle = part.PointAt(0.5)
                         For Each e In ends
-                            Dim corners = {e.A0, e.A1, e.B0, e.B1}
                             Dim bd = bends(e.Bend)
+                            Dim corners As New List(Of P2)
+                            If Not bd.LoOpen Then corners.AddRange({e.A0, e.A1})
+                            If Not bd.HiOpen Then corners.AddRange({e.B0, e.B1})
                             If corners.Any(Function(c) Dist(c, sliceStart) < 0.000001) AndAlso corners.Any(Function(c) Dist(c, sliceEnd) < 0.000001) AndAlso
-                                Math.Abs((middle.X - bd.Cx) * bd.Nx + (middle.Y - bd.Cy) * bd.Ny) < bd.W / 2 - 0.000000001 Then
+                                InStrip(bd, (middle.X - bd.Cx) * bd.Nx + (middle.Y - bd.Cy) * bd.Ny, 0.000000001) Then
                                 zone = e.Bend
                                 Exit For
                             End If
@@ -1131,18 +1224,70 @@ Namespace Bending
                     prev = f
                 Next
             Next
+            ' 1.28.1 (Jüri 24.12.2026, Painutuse ülevaatus: valtsitud plaadi külgserval on 2,8 mm kõrv; kui suure raadiusega painde
+            ' tsoon kõrva katab, jäi silmus lahti). Tsooni ribas olev kontuuri jupp, mis ulatub tsooni otsajoonest väljapoole (kõrv,
+            ' aste), sai sildi "tasane", kuigi mõlemal pool seda on paindeosa. Kontuuri lõik sama painde ühest tsooninurgast
+            ' järgmiseni, mis ribast ei välju, on tsooni külg tervikuna ja kuulub paindesse.
+            Dim ringCount = items.Count
             For Each e In ends
-                items.Add(New Item With {.Label = e.Bend, .Part = Piece.Line(e.A0, e.A1), .Kind = 2, .BendIndex = e.Bend})
-                items.Add(New Item With {.Label = -1, .Part = Piece.Line(e.A1, e.A0), .Kind = 2, .BendIndex = e.Bend})
-                items.Add(New Item With {.Label = e.Bend, .Part = Piece.Line(e.B1, e.B0), .Kind = 2, .BendIndex = e.Bend})
-                items.Add(New Item With {.Label = -1, .Part = Piece.Line(e.B0, e.B1), .Kind = 2, .BendIndex = e.Bend})
+                Dim bd = bends(e.Bend)
+                Dim bendIndex = e.Bend
+                Dim corners As New List(Of P2)
+                If Not bd.LoOpen Then corners.AddRange({e.A0, e.A1})
+                If Not bd.HiOpen Then corners.AddRange({e.B0, e.B1})
+                If corners.Count = 0 Then Continue For
+                Dim atCorner = Function(pt As P2) corners.Any(Function(c) Dist(c, pt) < 0.000001)
+                For first = 0 To ringCount - 1
+                    If Not atCorner(items(first).Part.StartPoint()) Then Continue For
+                    Dim run As New List(Of Integer)
+                    Dim k = first
+                    Dim whole = False
+                    Do
+                        Dim candidate = items(k)
+                        If candidate.Label <> -1 AndAlso candidate.Label <> bendIndex Then Exit Do
+                        Dim steps = If(candidate.Part.IsArc, 8, 2)
+                        Dim within = True
+                        For j = 0 To steps
+                            Dim pt = candidate.Part.PointAt(j / steps)
+                            If Not InStrip(bd, (pt.X - bd.Cx) * bd.Nx + (pt.Y - bd.Cy) * bd.Ny, -0.000001) Then
+                                within = False
+                                Exit For
+                            End If
+                        Next
+                        ' Keskkoht peab olema riba sees: tsooni serval jooksev kontuur on tasase osa piir, mitte tsooni külg.
+                        Dim centre = candidate.Part.PointAt(0.5)
+                        If Not within OrElse Not InStrip(bd, (centre.X - bd.Cx) * bd.Nx + (centre.Y - bd.Cy) * bd.Ny, 0.000000001) Then Exit Do
+                        run.Add(k)
+                        If atCorner(candidate.Part.EndPoint()) Then
+                            whole = True
+                            Exit Do
+                        End If
+                        k = (k + 1) Mod ringCount
+                        If k = first Then Exit Do
+                    Loop
+                    If whole AndAlso run.Any(Function(j) items(j).Label = -1) Then
+                        For Each j In run
+                            items(j).Label = bendIndex
+                        Next
+                    End If
+                Next
+            Next
+            For Each e In ends
+                If Not bends(e.Bend).LoOpen Then
+                    items.Add(New Item With {.Label = e.Bend, .Part = Piece.Line(e.A0, e.A1), .Kind = 2, .BendIndex = e.Bend})
+                    items.Add(New Item With {.Label = -1, .Part = Piece.Line(e.A1, e.A0), .Kind = 2, .BendIndex = e.Bend})
+                End If
+                If Not bends(e.Bend).HiOpen Then
+                    items.Add(New Item With {.Label = e.Bend, .Part = Piece.Line(e.B1, e.B0), .Kind = 2, .BendIndex = e.Bend})
+                    items.Add(New Item With {.Label = -1, .Part = Piece.Line(e.B0, e.B1), .Kind = 2, .BendIndex = e.Bend})
+                End If
             Next
             For Each hole In holes
                 Dim c = New P2(hole.X, hole.Y), r = hole.Diameter / 2
                 For Each b In bends
                     Dim s = (c.X - b.Cx) * b.Nx + (c.Y - b.Cy) * b.Ny
                     Dim a = (c.X - b.Cx) * b.Ux + (c.Y - b.Cy) * b.Uy
-                    If Math.Abs(s) < b.W / 2 + r AndAlso a >= Math.Min(b.Lo0, b.Hi0) - r AndAlso a <= Math.Max(b.Lo1, b.Hi1) + r Then
+                    If s > -(b.W / 2 + b.ExtLo) - r AndAlso s < b.W / 2 + b.ExtHi + r AndAlso a >= Math.Min(b.Lo0, b.Hi0) - r AndAlso a <= Math.Max(b.Lo1, b.Hi1) + r Then
                         If Not simplifyCorners Then
                             Throw New InvalidDataException("Ava ⌀" & (2 * r).ToString("0.##", CultureInfo.CurrentCulture) & " on painde tsoonis või selle serval: 3D mudelit ei tehtud.")
                         End If
@@ -1167,7 +1312,7 @@ NextHole:
                         For Each b In bends
                             Dim s = (pt.X - b.Cx) * b.Nx + (pt.Y - b.Cy) * b.Ny
                             Dim a = (pt.X - b.Cx) * b.Ux + (pt.Y - b.Cy) * b.Uy
-                            If Math.Abs(s) < b.W / 2 AndAlso a > Math.Min(b.Lo0, b.Hi0) AndAlso a < Math.Max(b.Lo1, b.Hi1) Then
+                            If InStrip(b, s) AndAlso a > Math.Min(b.Lo0, b.Hi0) AndAlso a < Math.Max(b.Lo1, b.Hi1) Then
                                 If Not simplifyCorners Then Throw New InvalidDataException("Väljalõige on painde tsoonis: 3D mudelit ei tehtud.")
                                 zoneBend = b
                             End If
@@ -1217,7 +1362,7 @@ NextHole:
                                 Next
                             End If
                             Throw New InvalidDataException("Kontuuri silmus jäi lahti (painde tsoonis " & label.ToString(CultureInfo.InvariantCulture) & ", koht " &
-                                openEnd.X.ToString("0.##", CultureInfo.InvariantCulture) & "; " & openEnd.Y.ToString("0.##", CultureInfo.InvariantCulture) & ").")
+                                openEnd.X.ToString("0.##", CultureInfo.InvariantCulture) & "; " & openEnd.Y.ToString("0.##", CultureInfo.InvariantCulture) & ")." & OpenLoopHint(openEnd))
                         End If
                         Dim nextItem = candidates.FirstOrDefault(Function(j) Not used(j), -1)
                         If nextItem < 0 Then
@@ -1230,7 +1375,7 @@ NextHole:
                                     End If
                                 Next
                             End If
-                            Throw New InvalidDataException("Kontuuri silmus jäi lahti (koht " & stuck.X.ToString("0.##", CultureInfo.InvariantCulture) & "; " & stuck.Y.ToString("0.##", CultureInfo.InvariantCulture) & ").")
+                            Throw New InvalidDataException("Kontuuri silmus jäi lahti (koht " & stuck.X.ToString("0.##", CultureInfo.InvariantCulture) & "; " & stuck.Y.ToString("0.##", CultureInfo.InvariantCulture) & ")." & OpenLoopHint(stuck))
                         End If
                         chain.Add(nextItem)
                         used(nextItem) = True
@@ -1252,6 +1397,35 @@ NextHole:
                 Next
             Next
         End Sub
+
+        ''' <summary>1.28.1: lahtiseks jäänud silmuse teate selgitus kasutajale – milline paine selles kohas on ja kui lai on selle
+        ''' tsoon lahtilaotusel (suure raadiusega painde tsoon on sadu millimeetreid lai ja võib katta teise painde või kontuuri osa).</summary>
+        Private Function OpenLoopHint(pt As P2) As String
+            Dim near = bends.Where(Function(b)
+                                       Dim vx = pt.X - b.Cx, vy = pt.Y - b.Cy
+                                       Dim s = vx * b.Nx + vy * b.Ny, a = vx * b.Ux + vy * b.Uy
+                                       Return Math.Abs(s) <= b.W / 2 + b.ExtLo + b.ExtHi + 1 AndAlso a >= -(b.Half + b.W) AndAlso a <= b.Half + b.W
+                                   End Function).ToList()
+            Dim name = Function(b As Bend) "R" & b.R.ToString("0.#", CultureInfo.CurrentCulture) & " (" & (b.Beta * 180 / Math.PI).ToString("0.##", CultureInfo.CurrentCulture) &
+                           "°, tsooni laius lahtilaotusel " & b.W.ToString("0.#", CultureInfo.CurrentCulture) & " mm)"
+            If near.Count = 0 Then
+                ' Koht ei ole ühegi painde tsoonis (nt tsooni serv lõikab sälku ja selle taga on kaks eraldi tasast tükki): nimetatakse
+                ' lähim paine, et kasutaja teaks, kust otsida.
+                Dim closest = bends.OrderBy(Function(b)
+                                                Dim vx = pt.X - b.Cx, vy = pt.Y - b.Cy
+                                                Dim s = vx * b.Nx + vy * b.Ny, a = vx * b.Ux + vy * b.Uy
+                                                Dim ds = Math.Max(0, Math.Max(-(b.W / 2 + b.ExtLo) - s, s - (b.W / 2 + b.ExtHi)))
+                                                Dim da = Math.Max(0, Math.Abs(a) - b.Half)
+                                                Return ds * ds + da * da
+                                            End Function).FirstOrDefault()
+                If closest Is Nothing Then Return ""
+                Return " Lähim paine: " & name(closest) & ". Kontrolli painde raadiust, nurka ja asukohta."
+            End If
+            If near.Count > 1 Then
+                Return " Selles kohas kattuvad kahe painde tsoonid: " & String.Join(" / ", near.Take(2).Select(name)) & ". Üks koht ei saa olla kahes paindes. Kontrolli raadiusi ja nurki."
+            End If
+            Return " Selles kohas lõikab painde tsoon kontuuri nii, et paindeosa ja tasast osa ei saa eraldada: " & name(near(0)) & ". Kontrolli painde raadiust, nurka ja asukohta."
+        End Function
 
         ' ---------- puu: põhiosa → paine → osa ----------
         Private Sub BuildTree()
@@ -1815,6 +1989,8 @@ NextHole:
         End Property
         ''' <summary>Mida mudelis lihtsustati.</summary>
         Public ReadOnly Property Notes As New List(Of String)
+        ''' <summary>1.28.1: märkused, mida kasutaja peab Painutuse aknas nägema (need on ka loendis <see cref="Notes"/>).</summary>
+        Public ReadOnly Property UserNotes As New List(Of String)
         ''' <summary>Välja lõigatud nurgad lahtilaotuse (joonise) koordinaatides.</summary>
         Public ReadOnly Property CornerCuts As New List(Of BentCornerCut)
         ''' <summary>Joonise lahtilaotuse kontuur, millest mudel tehti (nurkade taastamiseks).</summary>

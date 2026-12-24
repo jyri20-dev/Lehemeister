@@ -111,6 +111,7 @@ Friend NotInheritable Class CadIcons
         {"mode2d", "R 4 5 16 14; aL 4 14 12 14 12 5"},
         {"mode3d", "sF 4 8 12 4 20 8 12 12; P 4 8 12 4 20 8 12 12; L 4 8 4 16 12 20 20 16 20 8; L 12 12 12 20"},
         {"sheet", "sF 3 14 14 8 21 12 10 18; P 3 14 14 8 21 12 10 18"},
+        {"darkcanvas", "F 3 4 21 4 21 20 3 20; wL 6 16 11 9 15 13 19 8"},
         {"menu", "L 4 7 20 7; L 4 12 20 12; L 4 17 20 17"}}
 
     Friend Shared Function Has(key As String) As Boolean

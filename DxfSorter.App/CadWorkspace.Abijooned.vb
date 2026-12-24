@@ -49,6 +49,9 @@ Partial Friend NotInheritable Class CadWorkspace
         If withPattern IsNot Nothing Then withPattern.LinePattern = project.LinePatternList.CreateOrFind("Abijoon", 1.0, 2.0)
         Dim withColour = TryCast(item, CADability.Attribute.IColorDef)
         If withColour IsNot Nothing Then withColour.ColorDef = project.ColorList.CreateOrFind("Abijoon", AuxColour)
+        ' 1.27.1: abijoonte kiht tekib esimese abijoonega; vaates tuleb see kohe nähtavaks teha (muidu ilmus esimene abijoon alles
+        ' pärast järgmist abijoone käsku).
+        ApplyAuxVisibility()
         Dim straight = TryCast(item, CADability.GeoObject.Line)
         If straight Is Nothing Then Return
         Dim direction = straight.EndPoint - straight.StartPoint

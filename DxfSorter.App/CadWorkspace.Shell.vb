@@ -541,7 +541,10 @@ Partial Friend NotInheritable Class CadWorkspace
         If (Date.UtcNow - lastStateCheck).TotalMilliseconds < 250 Then Return
         lastStateCheck = Date.UtcNow
         Try
-            If Not TypeOf cad.CadFrame.ActiveAction Is CADability.Actions.ConstructAction Then
+            ' 1.27.1: abijoone režiim lõpeb alles siis, kui käsk on päriselt läbi (tagasi valimises). Enne lõppes see ka siis, kui käsu
+            ' ajal oli korraks peal mõni teine tegevus (keskmise nupuga nihutamine, suum) – ja joon tuli tavaline, mitte abijoon.
+            Dim current = cad.CadFrame.ActiveAction
+            If current Is Nothing OrElse TypeOf current Is CADability.Actions.SelectObjectsAction Then
                 auxMode = False
                 runningStatus = Nothing
             End If

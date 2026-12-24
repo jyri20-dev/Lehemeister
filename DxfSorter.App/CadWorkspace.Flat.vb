@@ -223,6 +223,7 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim withWidth = TryCast(item, CADability.Attribute.ILineWidth)
             If drawingPen IsNot Nothing AndAlso withWidth IsNot Nothing Then withWidth.LineWidth = drawingPen
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Joonestus 2D: uue objekti stiil", ex.Message)
         End Try
     End Sub
 

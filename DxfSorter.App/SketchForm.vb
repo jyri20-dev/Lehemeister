@@ -24,7 +24,9 @@ Friend NotInheritable Class SketchForm
     Private built As SketchResult
     ' 1.23.0: teine režiim samas sakis – üldine 2D/3D joonestus (CadWorkspace, CADability tuum). Lahtilaotuse vaade jääb nagu oli.
     Private ReadOnly flatModeButton As New RadioButton With {.Text = "Lahtilaotus", .Appearance = Appearance.Button, .AutoSize = True, .Checked = True}
-    Private ReadOnly cadModeButton As New RadioButton With {.Text = "2D/3D joonestus", .Appearance = Appearance.Button, .AutoSize = True}
+    ' 1.25.0: 2D joonis (paigutus nagu tavalises 2D joonestusprogrammis) ja 3D mudel on sama CadWorkspace kaks vaadet.
+    Private ReadOnly draftModeButton As New RadioButton With {.Text = "2D joonis", .Appearance = Appearance.Button, .AutoSize = True}
+    Private ReadOnly cadModeButton As New RadioButton With {.Text = "3D mudel", .Appearance = Appearance.Button, .AutoSize = True}
     Private ReadOnly cadView As New CadWorkspace With {.Visible = False}
     Private flatLayout As Control
     Private ReadOnly canvas As New SketchCanvas With {.Dock = DockStyle.Fill}
@@ -140,12 +142,16 @@ Friend NotInheritable Class SketchForm
         Dim modeBar As New FlowLayoutPanel With {.Dock = DockStyle.Top, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = False,
             .Padding = New Padding(10, 6, 10, 0)}
         modeBar.Controls.Add(flatModeButton)
+        modeBar.Controls.Add(draftModeButton)
         modeBar.Controls.Add(cadModeButton)
         Controls.Add(cadView)
         Controls.Add(modeBar)
         cadView.BentStepSource = AddressOf WriteBentStep
         AddHandler cadView.OpenInBending, Sub(fileName) RaiseEvent OpenInBending(fileName)
-        AddHandler cadModeButton.CheckedChanged, Sub() ShowMode()
+        ' Raadionupud teatavad muutusest kaks korda (üks välja, teine sisse): vaade vahetatakse sisse lülitatud nupu peale.
+        AddHandler flatModeButton.CheckedChanged, Sub() If flatModeButton.Checked Then ShowMode()
+        AddHandler draftModeButton.CheckedChanged, Sub() If draftModeButton.Checked Then ShowMode()
+        AddHandler cadModeButton.CheckedChanged, Sub() If cadModeButton.Checked Then ShowMode()
 
         AddHandler newButton.Click, Sub() NewPlate()
         AddHandler openButton.Click, Sub() ChooseDrawing()
@@ -480,14 +486,16 @@ Friend NotInheritable Class SketchForm
 
     ''' <summary>Vahetab lahtilaotuse ja 2D/3D joonestuse vahel; 2D/3D aken tehakse esimesel avamisel.</summary>
     Private Sub ShowMode()
-        Dim cadMode = cadModeButton.Checked
+        Dim draftMode = draftModeButton.Checked
+        Dim cadMode = draftMode OrElse cadModeButton.Checked
         If cadMode AndAlso Not cadView.EnsureStarted() Then
             flatModeButton.Checked = True
             Return
         End If
         flatLayout.Visible = Not cadMode
         cadView.Visible = cadMode
-        Diagnostics.EventInfo("Joonestus", If(cadMode, "režiim=2D/3D", "režiim=lahtilaotus"), "", "state_changed")
+        If cadMode Then cadView.ShowStyle(draftMode)
+        Diagnostics.EventInfo("Joonestus", If(draftMode, "režiim=2D joonis", If(cadMode, "režiim=3D mudel", "režiim=lahtilaotus")), "", "state_changed")
     End Sub
 
     ''' <summary>Lahtilaotuse detail painutatud tahkisena 2D/3D režiimi jaoks; Nothing, kui kontuur või painded puuduvad.</summary>

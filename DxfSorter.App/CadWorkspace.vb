@@ -7,8 +7,9 @@ Imports CADability.Forms
 ''' <summary>1.23.0 (kasutaja 23.12.2026: Joonestuses võiks olla ka 3D joonestamine ning SolidWorksi ja AutoCADi laadsed tööriistad;
 ''' "lisa need juurde ... saame kujundada enda jaoks"): üldine 2D/3D joonestus avatud lähtekoodiga CADability tuuma peal
 ''' (MIT, lähtekood kaustas ThirdParty/CADability). Ülemine rida on meie oma eestikeelne käsuriba; selle all on CADability enda
-''' ikooniribad, lõuend ja omaduste paneel (inglise keeles), kuhu käsk küsib oma mõõdud ja valikud.</summary>
-Friend NotInheritable Class CadWorkspace
+''' ikooniribad, lõuend ja omaduste paneel (inglise keeles), kuhu käsk küsib oma mõõdud ja valikud.
+''' 1.25.0: sama mudel kahes paigutuses – "3D mudel" (see fail) ja "2D joonis" (CadWorkspace.Flat.vb, ShowStyle).</summary>
+Partial Friend NotInheritable Class CadWorkspace
     Inherits UserControl
 
     ''' <summary>Mudel salvestati STEP-failina ja tuleb avada Painutuses.</summary>
@@ -60,6 +61,7 @@ Friend NotInheritable Class CadWorkspace
         AddCommand("Mõõt", "Constr.Dimension", "Lisa mõõt.")
         AddCommand("Tekst", "Constr.Text", "Lisa tekst.")
         AddGroup("3D")
+        currentGroup.Tag = "3d"
         AddCommand("Kast", "Constr.Box", "Risttahukas.")
         AddCommand("Silinder", "Constr.Cylinder", "Silinder.")
         AddCommand("Koonus", "Constr.Cone", "Koonus.")
@@ -83,8 +85,13 @@ Friend NotInheritable Class CadWorkspace
         bendingItem.ToolTipText = DxfSorter.UiText.Translate("Salvesta mudel STEP-ina ja ava see Painutuses (lahtilaotus, pingi kontroll).")
         AddHandler bendingItem.Click, Sub() SendToBending()
         commandBar.Items.Add(bendingItem)
-        ' Dokkimise järjekord: tagumine (viimasena lisatud) dokitakse esimesena.
+        ' Dokkimise järjekord: tagumine (viimasena lisatud) dokitakse esimesena. 2D joonise ribad (1.25.0) jäävad menüürea ja
+        ' käsurea vahele: üleval joonistusnupud, all haaramine/suum/mõõdud, vasakul abijoonte tulp.
+        BuildFlatBars()
         Controls.Add(host)
+        Controls.Add(sideBar)
+        Controls.Add(bottomBar)
+        Controls.Add(drawBar)
         Controls.Add(statusLabel)
         Controls.Add(commandBar)
         FileDrop.Enable(Me, {".step", ".stp", ".dxf", ".dwg"}, Sub(names) OpenFile(names(0)))
@@ -118,6 +125,10 @@ Friend NotInheritable Class CadWorkspace
             control.CreateControl()
             control.CadFrame.GenerateNewProject()
             cad = control
+            ' 1.25.0: 2D joonise käsurida ja lülitite olek.
+            AddHandler control.CadFrame.ActionTerminatedEvent, AddressOf FlatActionEnded
+            AddHandler Application.Idle, AddressOf RefreshFlatState
+            AddHandler Disposed, Sub() RemoveHandler Application.Idle, AddressOf RefreshFlatState
             Diagnostics.EventInfo("Joonestus 2D/3D", "CADability aken avatud")
             Return True
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
@@ -152,6 +163,7 @@ Friend NotInheritable Class CadWorkspace
         Try
             cad.CadFrame.Project = CADability.Project.CreateSimpleProject()
             statusLabel.Text = "Uus tühi mudel."
+            If draftStyle Then ShowStyle(True)
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus 2D/3D: uus mudel", ex)
         End Try
@@ -177,6 +189,8 @@ Friend NotInheritable Class CadWorkspace
                 Return
             End If
             cad.CadFrame.Project = loaded
+            ' 1.25.0: uus mudel tähendab uut vaadet – 2D joonise taust, teljed ja pealtvaade pannakse uuesti.
+            If draftStyle Then ShowStyle(True)
             cad.CadFrame.OnCommand("MenuId.Zoom.Total")
             statusLabel.Text = "Avatud: " & Path.GetFileName(fileName)
             Diagnostics.EventInfo("Joonestus 2D/3D: fail avatud", format, fileName)
@@ -211,7 +225,11 @@ Friend NotInheritable Class CadWorkspace
             If dialog.ShowDialog(FindForm()) <> DialogResult.OK Then Return
             Try
                 Cursor = Cursors.WaitCursor
-                If Not cad.CadFrame.Project.Export(dialog.FileName, format) Then Throw New IOException("Eksport ei õnnestunud.")
+                If asStep Then
+                    If Not cad.CadFrame.Project.Export(dialog.FileName, format) Then Throw New IOException("Eksport ei õnnestunud.")
+                Else
+                    ExportDrawing(dialog.FileName)
+                End If
                 UiToast.NotifyFolder(Me, "Salvestatud: " & Path.GetFileName(dialog.FileName), Path.GetDirectoryName(dialog.FileName))
             Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
                 Diagnostics.ShowError(Me, "Joonestus 2D/3D: salvestamine", ex, dialog.FileName)
@@ -220,6 +238,72 @@ Friend NotInheritable Class CadWorkspace
             End Try
         End Using
     End Sub
+
+    ''' <summary>DXF-i salvestamine (1.25.0). CADability kirjutab murdjoone ja ristküliku 3D-polüjoonena, mida laseri ettevalmistus ei
+    ''' taha (LaserReady: "3D-polüjoon"). Tasapinnalised (Z = 0) tehakse siin 2D-polüjooneks. Fail kirjutatakse selleks netDxf-iga
+    ''' uuesti; kui netDxf ei lugenud kõiki objekte (arv ei klapi failis olevaga), ühtegi 3D-polüjoont ei ole või teisendus ei
+    ''' õnnestu, jääb CADability enda fail muutmata – midagi ei jäeta vaikselt välja.</summary>
+    Friend Sub ExportDrawing(target As String)
+        Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "joonestus")
+        Directory.CreateDirectory(folder)
+        Dim raw = Path.Combine(folder, "eksport.dxf")
+        If Not cad.CadFrame.Project.Export(raw, "dxf") Then Throw New IOException("Eksport ei õnnestunud.")
+        Dim converted = 0
+        Try
+            Dim document = DxfSorter.DxfStructureCheck.Load(raw)
+            Dim written = DxfEntityCount(raw)
+            If document IsNot Nothing Then document.Entities.ActiveLayout = "Model"
+            If document IsNot Nothing AndAlso document.Entities.All.Count() <> written Then
+                Diagnostics.EventInfo("Joonestus: DXF-i polüjoonte teisendus jäi ära", "failis objekte " & written.ToString(Globalization.CultureInfo.InvariantCulture) &
+                                      ", loeti " & document.Entities.All.Count().ToString(Globalization.CultureInfo.InvariantCulture), target)
+            ElseIf document IsNot Nothing Then
+                For Each curve In document.Entities.Polylines3D.ToList()
+                    Dim points = curve.Vertexes.ToList()
+                    If points.Count < 2 OrElse points.Any(Function(p) Math.Abs(p.Z) > 0.0000001) Then Continue For
+                    Dim closed = curve.IsClosed
+                    ' CADability sulgeb kontuuri esimese tipu kordamisega.
+                    If points.Count > 2 AndAlso Math.Abs(points(0).X - points(points.Count - 1).X) < 0.000000001 AndAlso Math.Abs(points(0).Y - points(points.Count - 1).Y) < 0.000000001 Then
+                        closed = True
+                        points.RemoveAt(points.Count - 1)
+                    End If
+                    Dim flat As New netDxf.Entities.Polyline2D(points.Select(Function(p) New netDxf.Entities.Polyline2DVertex(p.X, p.Y)), closed) With {
+                        .Layer = curve.Layer, .Linetype = curve.Linetype, .Color = curve.Color, .Lineweight = curve.Lineweight}
+                    document.Entities.Remove(curve)
+                    document.Entities.Add(flat)
+                    converted += 1
+                Next
+                If converted > 0 AndAlso document.Save(target) Then
+                    Diagnostics.EventInfo("Joonestus: DXF salvestatud", "3D-polüjooni 2D-ks " & converted.ToString(Globalization.CultureInfo.InvariantCulture), target)
+                    Return
+                End If
+            End If
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Joonestus: DXF-i polüjoonte teisendus jäi ära", ex.Message, target)
+        End Try
+        File.Copy(raw, target, True)
+    End Sub
+
+    ''' <summary>Mitu joonise objekti on DXF-i tekstifaili osas ENTITIES. Polüjoone tipud ja ploki atribuudid ei ole eraldi objektid;
+    ''' paberilehe vaateaken (VIEWPORT, CADability kirjutab selle alati) ei ole joonise osa.</summary>
+    Friend Shared Function DxfEntityCount(fileName As String) As Integer
+        Dim lines = File.ReadAllLines(fileName)
+        Dim count = 0
+        Dim inEntities = False
+        For index = 0 To lines.Length - 2 Step 2
+            Dim code = lines(index).Trim()
+            Dim value = lines(index + 1).Trim()
+            If code = "0" Then
+                If value = "ENDSEC" Then
+                    inEntities = False
+                ElseIf inEntities AndAlso value <> "VERTEX" AndAlso value <> "SEQEND" AndAlso value <> "ATTRIB" AndAlso value <> "VIEWPORT" Then
+                    count += 1
+                End If
+            ElseIf code = "2" AndAlso value = "ENTITIES" AndAlso index >= 2 AndAlso lines(index - 1).Trim() = "SECTION" Then
+                inEntities = True
+            End If
+        Next
+        Return count
+    End Function
 
     Private Sub SendToBending()
         If Not EnsureStarted() Then Return

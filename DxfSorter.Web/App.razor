@@ -16,7 +16,7 @@ else if (!Auth.LoggedIn)
     }
     <div class="home-page">
         <Avaleht />
-        <Login OnDone="EnterAsync" />
+        @if (!Auth.DownloadOnly) { <Login OnDone="EnterAsync" /> }
     </div>
 }
 else if (!UserData.Loaded && ShowAdmin)
@@ -41,7 +41,7 @@ else
             @* Windowsi programm ettevõtte serverist: paigaldusfail kopeerib uusima versiooni C:\Lehemeister kausta ja paneb ikooni töölauale
                (kasutaja 15.12.2026). Fail ise ei sisalda programmi, see loeb serverikausta; töötab ainult ettevõtte võrgus. *@
             @* Selgelt nähtav nupp (kasutaja 15.12.2026: "siia … LAE MIND ALLA"). *@
-            <a class="download-button" href="Paigalda-Lehemeister.cmd" download="Paigalda-Lehemeister.cmd"
+            <a class="download-button" href="api.php?a=installer" download="Paigalda-Lehemeister.cmd"
                title="Laadi alla Windowsi programmi paigaldusfail ja käivita see: Lehemeister kopeeritakse serverist kausta C:\Lehemeister, ikoon tuleb töölauale ja programm uuendab end edaspidi ise. Vajab ettevõtte võrku.">⬇ Lae mind alla <small>Windowsi programm</small></a>
             @* 1.13.76 (kasutaja 22.12.2026: "rahulikum paigutus, suurem ja selgem tekst"): vaade, keel, Originaalnimi ja abitekstid on
                ühes menüüs "⚙ Valikud" – päises jäävad tööülesanded, allalaadimine, Haldus ja kasutaja. *@

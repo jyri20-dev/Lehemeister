@@ -4,7 +4,7 @@
 <section class="home-hero">
     <div class="home-logo">Lehemeister</div>
     <p class="home-lead">Painutus, Laserile, detailide eraldaja ja jooniste puhastaja – Windowsi programm.</p>
-    <a class="home-download" href="Paigalda-Lehemeister.cmd" download="Paigalda-Lehemeister.cmd">⬇ Lae alla Lehemeister</a>
+    <a class="home-download" href="api.php?a=installer" download="Paigalda-Lehemeister.cmd">⬇ Lae alla Lehemeister</a>
     <p class="home-version">Windowsi programm@(release == null ? "" : " " + release.version) · uuendab end ise ettevõtte NAS-ist</p>
     @if (release != null)
     {
@@ -13,9 +13,9 @@
     <ol class="home-steps">
         <li>Vajuta <b>Lae alla</b> ja käivita fail <code>Paigalda-Lehemeister.cmd</code> (Windows võib küsida „Käivita ikkagi“).</li>
         <li>Programm kopeeritakse kausta <code>C:\Lehemeister</code> ja töölauale tuleb ikoon.</li>
-        <li>Esimesel käivitusel logi sisse oma <b>e-posti ja nimega</b> (sama, mis administraator sulle lisas). Kontot pole? Programmis „Pole kontot? Taotle“.</li>
+        <li>Esimesel käivitusel logi sisse oma <b>e-postiga</b> (sama, mis administraator sulle lisas). Kontot pole? Programmis „Pole kontot? Taotle“.</li>
     </ol>
-    <p class="muted small-note">Vajab ettevõtte võrku. Programm kontrollib kasutajat NAS-is; kui see pole 30 päeva õnnestunud, küsib uuesti sisselogimist.
+    <p class="muted small-note">Allalaadimiseks parooli ei ole vaja. Esimene sisselogimine vajab ettevõtte võrku või VPN-i. Programm kontrollib kasutajat NAS-is; kui see pole 30 päeva õnnestunud, küsib uuesti sisselogimist.
         Andmebaas (pingid, tabelid, kinnitatud PL-id) on NAS-is ühine kõigile.</p>
 </section>
 

@@ -52,6 +52,7 @@
                         @if (!settings.owner) { <p class="state warn">Neid seadeid muudab ainult omanik.</p> }
                         <fieldset class="plain-fieldset" disabled="@(!settings.owner)">
                         <label class="check"><input type="checkbox" @bind="settings.allow_remote" /> Luba sisselogimine ka väljastpoolt kohtvõrku</label>
+                        <label class="check"><input type="checkbox" @bind="settings.public_download" /> Programmi saab alla laadida ilma paroolita ka väljastpoolt kohtvõrku</label>
                         <label class="check"><input type="checkbox" @bind="settings.login_pin" /> Uues arvutis küsi e-postile saadetud koodi (paroolita kasutajad)</label>
                         <p class="muted">Praegu sisse logitud arvutid töötavad edasi. Kui kiri kohale ei jõua, annad koodi ise: konto → „Anna kood“. Proovi enne „Saada proovikiri mulle“.</p>
                         <label class="field"><span>Avalik aadress</span><input @bind="settings.public_url" placeholder="@settings.detected_url" /></label>

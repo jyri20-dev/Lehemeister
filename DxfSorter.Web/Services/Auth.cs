@@ -97,6 +97,8 @@ public static class Auth
         public bool allow_remote { get; set; }
         /// <summary>1.32.0: paroolita konto küsib uues arvutis e-postile saadetud koodi.</summary>
         public bool login_pin { get; set; }
+        /// <summary>1.33.0: programmi saab alla laadida ilma sisselogimiseta ka väljastpoolt kohtvõrku.</summary>
+        public bool public_download { get; set; } = true;
         public string public_url { get; set; } = "";
         /// <summary>1.29.0: sisselogitud administraator on omanik (kirjade, ligipääsu ja uuenduste seadeid muudab ainult tema).</summary>
         public bool owner { get; set; }
@@ -281,8 +283,13 @@ public static class Auth
             Required = false;
             return;
         }
-        if (Required) await RefreshAsync();
+        if (!Required) return;
+        try { await RefreshAsync(); }
+        catch (AuthException) { DownloadOnly = true; }
     }
+
+    /// <summary>1.33.0: väljast avatud leht, kus saab ainult programmi alla laadida (varu-NAS või ainult allalaadimiseks avatud NAS).</summary>
+    public static bool DownloadOnly { get; private set; }
 
     public static async Task RefreshAsync()
     {
@@ -295,6 +302,7 @@ public static class Auth
         Pending = state.TryGetProperty("pending", out var pending) && pending.ValueKind == JsonValueKind.Number ? pending.GetInt32() : 0;
         Hidden = state.TryGetProperty("hidden", out var hidden) && hidden.ValueKind == JsonValueKind.Array
             ? hidden.EnumerateArray().Select(h => h.GetString() ?? "").ToList() : new List<string>();
+        DownloadOnly = Bool(state, "mirror") && state.TryGetProperty("license", out var license) && license.ValueKind == JsonValueKind.Object && !Bool(license, "local");
         ReadTeams(state);
         var owner = state.TryGetProperty("owner", out var ownerState) && ownerState.ValueKind == JsonValueKind.Object ? ownerState : default;
         OwnerExists = Bool(owner, "exists");
@@ -684,12 +692,17 @@ public static class Auth
         public string folder { get; set; } = "";
         public string active { get; set; } = "";
         public bool usable { get; set; } = true;
+        /// <summary>1.33.0: kausta kopeeritud, veel kasutusele võtmata Lehemeister.exe versioon.</summary>
+        public string found { get; set; } = "";
     }
 
     public static async Task<ReleaseFolder> ReleaseFolderAsync() => (await GetAsync("release_folder")).Deserialize<ReleaseFolder>() ?? new ReleaseFolder();
 
     public static async Task<ReleaseFolder> SetReleaseFolderAsync(string folder) =>
         (await PostAsync("release_folder_set", new { folder = folder ?? "" })).Deserialize<ReleaseFolder>() ?? new ReleaseFolder();
+
+    /// <summary>1.33.0: kausta kopeeritud Lehemeister.exe võetakse kasutusele.</summary>
+    public static async Task AdoptReleaseAsync() => await PostAsync("release_adopt", null);
 
     public static async Task DeleteReleaseAsync(bool calculator = false) => await PostAsync(calculator ? "calc_delete" : "release_delete", null);
 
@@ -701,6 +714,7 @@ public static class Auth
             smtp = reply.GetProperty("smtp").Deserialize<SmtpSettings>() ?? new(),
             allow_remote = reply.GetProperty("allow_remote").ValueKind == JsonValueKind.True,
             login_pin = Bool(reply, "login_pin"),
+            public_download = Bool(reply, "public_download"),
             public_url = reply.GetProperty("public_url").GetString() ?? "",
             detected_url = reply.GetProperty("detected_url").GetString() ?? "",
             hidden = reply.TryGetProperty("hidden", out var hidden) ? hidden.Deserialize<List<string>>() ?? new() : new(),
@@ -722,6 +736,7 @@ public static class Auth
             },
             settings.allow_remote,
             settings.login_pin,
+            settings.public_download,
             settings.public_url,
             settings.hidden,
             known = Features.Select(f => f.Key).ToList(),
@@ -739,6 +754,7 @@ public static class Auth
         public long last_ok { get; set; }
         public string last_error { get; set; } = "";
         public int skipped { get; set; }
+        public string release_note { get; set; } = "";
         public string When => last_ok == 0 ? "veel mitte" : DateTimeOffset.FromUnixTimeSeconds(last_ok).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
     }
 

@@ -24,6 +24,7 @@ else if (info.role == "main")
     <p class="state @(info.last_error == "" ? "good" : "bad")">@(info.last_error == "" ? "Töötab." : info.last_error) Viimati saadetud: @info.When</p>
     <p class="muted">@info.url – muudatused lähevad sinna umbes iga 10 minuti järel. Kui see NAS ei vasta, küsib programm litsentsi sealt.
         @(info.skipped > 0 ? info.skipped + " faili on üle 10 MB ja neid ei saadeta." : "")</p>
+    @if (info.release_note != "") { <p class="muted">@info.release_note</p> }
     <div class="buttons">
         <button class="button primary" type="button" @onclick="Push" disabled="@busy">Saada kohe</button>
         <button class="button" type="button" @onclick="Off" disabled="@busy">@(confirm ? "Kindel? Vajuta uuesti" : "Lülita välja")</button>
@@ -37,9 +38,10 @@ else
         <button class="button" type="button" @onclick="NewKey" disabled="@busy">Loo võti</button>
         @if (input != "") { <button class="button" type="button" @onclick="Copy">@(copied ? "Kopeeritud" : "Kopeeri võti")</button> }
     </div>
-    <p><b>2.</b> Paigalda kodu NAS-i Paketikeskuses (sobib ka QuickConnecti kaudu) sama Lehemeistri pakett ja kleebi võti paigaldamise aknasse.</p>
-    <p><b>3.</b> Sisesta kodu NAS-i aadress ja vajuta „Ühenda“. QuickConnecti aadress siia ei sobi: see avab ainult DSM-i.</p>
-    <label class="field"><span>Varu-NAS-i aadress</span><input @bind="url" placeholder="https://minu-nas.synology.me/lehemeister/" /></label>
+    <p><b>2.</b> Paigalda kodu NAS-i Paketikeskuses (sobib ka QuickConnecti kaudu) pakett <b>Lehemeister varuserver</b> (teeb <code>Build-Varu.cmd</code>) ja kleebi võti paigaldamise aknasse.</p>
+    <p><b>3.</b> Suuna kodu ruuteris TCP-port <b>53492</b> kodu NAS-i samale pordile.</p>
+    <p><b>4.</b> Sisesta aadress ja vajuta „Ühenda“. Aadress peab olema nimi, millele kodu NAS-il on sertifikaat; QuickConnecti aadress ei sobi.</p>
+    <label class="field"><span>Varu-NAS-i aadress</span><input @bind="url" placeholder="https://minu-nas.synology.me:53492/" /></label>
     <label class="field"><span>Võti</span><input @bind="input" autocomplete="off" spellcheck="false" /></label>
     <div class="buttons"><button class="button primary" type="button" @onclick="Connect" disabled="@busy">Ühenda</button></div>
     <details>

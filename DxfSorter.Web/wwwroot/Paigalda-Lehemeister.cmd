@@ -1,5 +1,6 @@
 @echo off
 rem Lehemeister - Windowsi programmi paigaldus ettevotte serverist (Lehemeistri veebist alla laaditud).
+rem Veebileht asendab allpool $nas aadressi selle serveri omaga, kust fail alla laaditi (api.php installer).
 rem Kopeerib uusima versiooni kausta C:\Lehemeister ja paneb toolauale ikooni. Edasi uuendab programm end ise samast serverist.
 chcp 65001 >nul
 powershell -NoProfile -ExecutionPolicy Bypass -Command "& { $s = (Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8) -split '#POWERSHELL#'; Invoke-Expression $s[2] }"
@@ -8,6 +9,8 @@ pause
 exit /b
 #POWERSHELL#
 $ErrorActionPreference = 'Stop'
+# Vanem Windows ei paku https-i jaoks ise TLS 1.2 (varuserver).
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $oldShare = '\\192.168.0.6\MONITOR Client Setup\Programmid\Lehemeister'
 $nas = 'http://192.168.1.31/lehemeister/api.php'
 Write-Host 'Lehemeister: paigaldus serverist' -ForegroundColor Cyan

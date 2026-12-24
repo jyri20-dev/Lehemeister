@@ -11,31 +11,38 @@ using System.Text;
 // Sisselogimine (api.php + auth.php): kasutajad ja seansid samas andmekaustas (data/auth). Profiil lülitab sisse laienduse openssl
 // (SMTP STARTTLS/SSL kutsekirjadele). 15.12.2026 oli 502 põhjus vale backend (10 = PHP 8.1), mitte openssl. Kui openssl puudub,
 // näitab auth.php kutse linki kirja asemel.
-// Kasutus: Lehemeister.NasPackage --web <wwwroot> --out <fail.spk> --version 1.12.14 [--icons <kaust>]
+// Kasutus: Lehemeister.NasPackage --web <wwwroot> --out <fail.spk> --version 1.12.14 [--icons <kaust>] [--varu-port 53492]
+// 1.33.0 (kasutaja 24.12.2026: "eraldi backup litsentsi server mingi kindla pordiga … eraldi bat fail"): --varu-port teeb samadest
+// veebifailidest teise paketi "Lehemeister varuserver" (lehemeister-varu): oma andmekaust, oma HTTPS-port (Web Stationi "server"
+// portaal, leht on aadressi juurikaustas) ja paigaldusaknas kohustuslik varu-NAS-i võti. Ehitab Build-Varu.cmd.
 
-const string PackageName = "lehemeister";
+var varuPort = int.TryParse(ParseArgs(args).GetValueOrDefault("varu-port"), out var portNumber) ? portNumber : 0;
+if (varuPort is < 0 or > 65535) { Console.Error.WriteLine("Vigane port: " + varuPort); return 2; }
+var varu = varuPort > 0;
+var PackageName = varu ? "lehemeister-varu" : "lehemeister";
+var Title = varu ? "Lehemeister varuserver" : "Lehemeister";
 const string Alias = "lehemeister";
 // DSM-i peamenüü (Synology arendusjuhend, Desktop Application / config): "Lehemeister" tuleb Web Stationi portaalist
 // (1.12.48: teenuse "icon", portaali display_name ja dsmappname võeti ära – 1.12.46/47 järel ei töötanud NAS-is veeb ega PHP), "Lehemeistri haldus" on ui/config url-rakendus. url peab olema täisaadress või 3rdparty/<pakett>/…:
 // url on täistee /webman/3rdparty/… (juhendi "3rdparty/…" avas DSM-is https://…:5001/3rdparty/… → 404, 1.12.50); haldus.html (ui kaustas) suunab sama hosti aadressile /lehemeister/?haldus (DSM-i port 5000/5001 → veeb port 80).
-const string AppId = "SYNO.SDS._ThirdParty.App.lehemeister_haldus";
-const string UiConfig =
+var AppId = "SYNO.SDS._ThirdParty.App." + (varu ? "lehemeister_varu" : "lehemeister_haldus");
+var UiConfig =
     "{\n" +
     "  \".url\": {\n" +
     "    \"" + AppId + "\": {\n" +
     "      \"type\": \"url\",\n" +
     "      \"icon\": \"images/icon_{0}.png\",\n" +
-    "      \"title\": \"Lehemeistri haldus\",\n" +
+    "      \"title\": \"" + (varu ? Title : "Lehemeistri haldus") + "\",\n" +
     "      \"desc\": \"Kasutajad, konto taotlused, vead ja ühine andmebaas (administraator)\",\n" +
     "      \"url\": \"/webman/3rdparty/" + PackageName + "/haldus.html\",\n" +
     "      \"allUsers\": true\n" +
     "    }\n" +
     "  }\n" +
     "}\n";
-const string HaldusHtml =
+var HaldusHtml =
     "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>Lehemeistri haldus</title></head><body>\n" +
-    "<p>Avan Lehemeistri haldust… <a id=\"l\" href=\"/" + Alias + "/?haldus\">Ava</a></p>\n" +
-    "<script>var u='http://'+location.hostname+'/" + Alias + "/?haldus';document.getElementById('l').href=u;location.replace(u);</script>\n" +
+    "<p>Avan Lehemeistri haldust… <a id=\"l\" href=\"/" + (varu ? "" : Alias + "/") + "?haldus\">Ava</a></p>\n" +
+    "<script>var u='" + (varu ? "https" : "http") + "://'+location.hostname+'" + (varu ? ":" + varuPort : "/" + Alias) + "/?haldus';document.getElementById('l').href=u;location.replace(u);</script>\n" +
     "</body></html>\n";
 // 1.29.0 (kasutaja 24.12.2026: "litsentsi saan ainult mina taastada … sisse ehitatud peab olema"): DSM-i taastelinki (ui/taasta.cgi,
 // 16.12.2026) enam paketis ei ole – sellega sai iga NAS-i administraator teha ükskõik millise e-posti Lehemeistri administraatoriks.
@@ -98,7 +105,15 @@ using (var tgz = new MemoryStream())
                 var html = Encoding.UTF8.GetString(data);
                 if (!html.Contains("<base href=\"/\" />", StringComparison.Ordinal))
                     throw new InvalidDataException("index.html-is ei ole rida <base href=\"/\" />: aadressi /" + Alias + "/ ei saa seada.");
-                data = Encoding.UTF8.GetBytes(html.Replace("<base href=\"/\" />", "<base href=\"/" + Alias + "/\" />", StringComparison.Ordinal));
+                if (!varu) data = Encoding.UTF8.GetBytes(html.Replace("<base href=\"/\" />", "<base href=\"/" + Alias + "/\" />", StringComparison.Ordinal));
+            }
+            if (varu && string.Equals(name, "web/api.php", StringComparison.Ordinal))
+            {
+                // Varuserveril on oma andmekaust (paketi kasutaja teise paketi kausta ei pääse).
+                const string main = "'/var/packages/lehemeister/var/data'";
+                var php = Encoding.UTF8.GetString(data);
+                if (!php.Contains(main, StringComparison.Ordinal)) throw new InvalidDataException("api.php-s ei ole andmekausta rida: varuserverit ei saa teha.");
+                data = Encoding.UTF8.GetBytes(php.Replace(main, "'/var/packages/" + PackageName + "/var/data'", StringComparison.Ordinal));
             }
             AddFile(tar, name, data, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
             extractBytes += data.Length;
@@ -130,27 +145,27 @@ var info = new StringBuilder()
     .AppendLine("package=\"" + PackageName + "\"")
     .AppendLine("version=\"" + buildVersion + "\"")
     .AppendLine("os_min_ver=\"7.2-64551\"")
-    .AppendLine("displayname=\"Lehemeister\"")
-    .AppendLine("description=\"Lehemeistri server: Windowsi programmi allalaadimine, kasutajad ja litsentsid, vestlused ning ühine andmebaas (pingid, tabelid, kinnitatud PL-id). Töö ise käib Windowsi programmis.\"")
+    .AppendLine("displayname=\"" + Title + "\"")
+    .AppendLine(varu ? "description=\"Lehemeistri varuserver: kontode ja litsentside koopia ning programmi allalaadimine, kui põhiserver ei vasta.\"" : "description=\"Lehemeistri server: Windowsi programmi allalaadimine, kasutajad ja litsentsid, vestlused ning ühine andmebaas (pingid, tabelid, kinnitatud PL-id). Töö ise käib Windowsi programmis.\"")
     .AppendLine("maintainer=\"Jüri Vahter\"")
     .AppendLine("arch=\"noarch\"")
     .AppendLine("install_dep_packages=\"WebStation:PHP8.2\"")
-    .AppendLine("adminprotocol=\"http\"")
-    .AppendLine("adminport=\"80\"")
-    .AppendLine("adminurl=\"" + Alias + "/\"")
+    .AppendLine("adminprotocol=\"" + (varu ? "https" : "http") + "\"")
+    .AppendLine("adminport=\"" + (varu ? varuPort : 80) + "\"")
+    .AppendLine("adminurl=\"" + (varu ? "" : Alias + "/") + "\"")
     .AppendLine("thirdparty=\"yes\"")
     .AppendLine(UiIcon(iconFolder) != null ? "dsmuidir=\"ui\"" : "")
     .AppendLine("checksum=\"" + checksum + "\"")
     .AppendLine("extractsize=\"" + ((extractBytes + 1023) / 1024) + "\"")
     .ToString().Replace("\r\n", "\n");
 
-const string Privilege = "{\n  \"defaults\": {\n    \"run-as\": \"package\"\n  },\n  \"username\": \"" + PackageName + "\",\n  \"join-groupname\": \"http\"\n}\n";
+var Privilege = "{\n  \"defaults\": {\n    \"run-as\": \"package\"\n  },\n  \"username\": \"" + PackageName + "\",\n  \"join-groupname\": \"http\"\n}\n";
 var resource =
     "{\n" +
     "  \"webservice\": {\n" +
     "    \"services\": [{\n" +
     "      \"service\": \"" + PackageName + "\",\n" +
-    "      \"display_name\": \"Lehemeister\",\n" +
+    "      \"display_name\": \"" + Title + "\",\n" +
     "      \"support_alias\": true,\n" +
     "      \"support_server\": true,\n" +
     "      \"type\": \"nginx_php\",\n" +
@@ -160,7 +175,7 @@ var resource =
     "      \"read_timeout\": 600,\n" +
     "      \"send_timeout\": 60,\n" +
     "      \"php\": {\n" +
-    "        \"profile_name\": \"Lehemeister\",\n" +
+    "        \"profile_name\": \"" + Title + "\",\n" +
     "        \"profile_desc\": \"Lehemeistri ühine andmebaas\",\n" +
     "        \"backend\": 11,\n" +
     "        \"open_basedir\": \"/var/services/web_packages/" + PackageName + ":/var/packages/" + PackageName + "/var:/tmp:/var/services/tmp:/volume1:/volume2:/volume3:/volume4\",\n" +
@@ -176,9 +191,9 @@ var resource =
     "    }],\n" +
     "    \"portals\": [{\n" +
     "      \"service\": \"" + PackageName + "\",\n" +
-    "      \"type\": \"alias\",\n" +
-    "      \"name\": \"Lehemeister\",\n" +
-    "      \"alias\": \"" + Alias + "\"\n" +
+    "      \"type\": \"" + (varu ? "server" : "alias") + "\",\n" +
+    "      \"name\": \"" + Title + "\",\n" +
+    (varu ? "      \"https_port\": [" + varuPort + "]\n" : "      \"alias\": \"" + Alias + "\"\n") +
     "    }],\n" +
     "    \"pkg_dir_prepare\": [{\n" +
     "      \"source\": \"/var/packages/" + PackageName + "/target/web\",\n" +
@@ -191,14 +206,14 @@ var resource =
     "}\n";
 const string EmptyScript = "#!/bin/sh\nexit 0\n";
 // Andmekaust (paketi var-kaust säilib uuendamisel). Skriptid jooksevad paketi kasutajana (DSM 7), PHP samuti.
-const string PrepareData = "#!/bin/sh\nDATA=\"${SYNOPKG_PKGVAR:-/var/packages/" + PackageName + "/var}/data\"\nmkdir -p \"$DATA/files\" \"$DATA/uploads\" || exit 1\nchmod 0770 \"$DATA\" \"$DATA/files\" \"$DATA/uploads\" 2>/dev/null\n";
-// 1.32.0 (kasutaja 24.12.2026: "ma ei saa ka varu nas seadistada"): väljast (QuickConnect) pääseb ainult DSM-i, mitte paketi veebilehele.
-// Varu-NAS-i võti küsitakse seetõttu Paketikeskuse paigaldusaknas; postinst teeb NAS-ist varu (auth/varu.json, vt varu.php). Tühi = tavaline NAS.
+var PrepareData = "#!/bin/sh\nDATA=\"${SYNOPKG_PKGVAR:-/var/packages/" + PackageName + "/var}/data\"\nmkdir -p \"$DATA/files\" \"$DATA/uploads\" || exit 1\nchmod 0770 \"$DATA\" \"$DATA/files\" \"$DATA/uploads\" 2>/dev/null\n";
+// 1.32.0 (kasutaja 24.12.2026: "ma ei saa ka varu nas seadistada"; alates 1.33.0 ainult varuserveri paketis): väljast (QuickConnect) pääseb ainult DSM-i, mitte paketi veebilehele.
+// Varu-NAS-i võti küsitakse seetõttu Paketikeskuse paigaldusaknas; postinst teeb NAS-ist varu (auth/varu.json, vt varu.php).
 const string BackupKey = "KEY=$(printf '%s' \"$wizard_varu_voti\" | tr 'A-F' 'a-f')\nif [ ${#KEY} -eq 64 ] && [ -z \"$(printf '%s' \"$KEY\" | tr -d '0-9a-f')\" ]; then\n" +
     "  mkdir -p \"$DATA/auth\" && chmod 0770 \"$DATA/auth\" || exit 1\n  (umask 077; printf '{\"role\":\"mirror\",\"key\":\"%s\"}' \"$KEY\" > \"$DATA/auth/varu.json\") || exit 1\nfi\n";
-const string InstallWizard = "[{\n  \"step_title\": \"Varu-NAS (valikuline)\",\n  \"items\": [{\n    \"type\": \"textfield\",\n" +
-    "    \"desc\": \"Jäta tühjaks, kui see on põhi-NAS. Kui see NAS on varu, kleebi siia põhi-NAS-i halduses loodud võti (Haldus, Seaded, Varu-NAS, Loo võti).\",\n" +
-    "    \"subitems\": [{\n      \"key\": \"wizard_varu_voti\",\n      \"desc\": \"Varu-NAS-i võti\",\n      \"validator\": {\n        \"allowBlank\": true,\n" +
+const string InstallWizard = "[{\n  \"step_title\": \"Varuserveri võti\",\n  \"items\": [{\n    \"type\": \"textfield\",\n" +
+    "    \"desc\": \"Kleebi siia võti, mille lõid töö NAS-i Lehemeistri halduses (Haldus, Seaded, Varu-NAS, Loo võti).\",\n" +
+    "    \"subitems\": [{\n      \"key\": \"wizard_varu_voti\",\n      \"desc\": \"Varu-NAS-i võti\",\n      \"validator\": {\n        \"allowBlank\": false,\n" +
     "        \"regex\": { \"expr\": \"/^[a-fA-F0-9]{64}$/\", \"errorText\": \"Võti on 64 märki (0-9, a-f).\" }\n      }\n    }]\n  }]\n}]\n";
 const string StartStop = "#!/bin/sh\n# Web Station serveerib veebilehte ja api.php-d, eraldi protsessi ei ole.\ncase \"$1\" in\n  start|stop|status) exit 0 ;;\nesac\nexit 0\n";
 
@@ -213,10 +228,13 @@ using (var spk = new TarWriter(output, TarEntryFormat.Gnu, leaveOpen: false))
     AddDirectory(spk, "scripts");
     foreach (var script in new[] { "preinst", "preuninst", "postuninst", "preupgrade" })
         AddFile(spk, "scripts/" + script, Encoding.ASCII.GetBytes(EmptyScript), executable);
-    AddFile(spk, "scripts/postinst", Encoding.ASCII.GetBytes(PrepareData + BackupKey + "exit 0\n"), executable);
+    AddFile(spk, "scripts/postinst", Encoding.ASCII.GetBytes(PrepareData + (varu ? BackupKey : "") + "exit 0\n"), executable);
     AddFile(spk, "scripts/postupgrade", Encoding.ASCII.GetBytes(PrepareData + "exit 0\n"), executable);
-    AddDirectory(spk, "WIZARD_UIFILES");
-    AddFile(spk, "WIZARD_UIFILES/install_uifile", Encoding.UTF8.GetBytes(InstallWizard), readable);
+    if (varu)
+    {
+        AddDirectory(spk, "WIZARD_UIFILES");
+        AddFile(spk, "WIZARD_UIFILES/install_uifile", Encoding.UTF8.GetBytes(InstallWizard), readable);
+    }
     AddFile(spk, "scripts/start-stop-status", Encoding.UTF8.GetBytes(StartStop), executable);
     AddDirectory(spk, "conf");
     AddFile(spk, "conf/privilege", Encoding.ASCII.GetBytes(Privilege), readable);

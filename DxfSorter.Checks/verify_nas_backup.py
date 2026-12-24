@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPCookieProcessor, Request, build_opener
-import json, os, re, shutil, socket, subprocess, sys, time
+import hashlib, json, os, re, struct, shutil, socket, subprocess, sys, time
 
 PHP = sys.argv[1] if len(sys.argv) > 1 else 'php'
 SRC = Path(__file__).resolve().parents[1] / 'DxfSorter.Web' / 'wwwroot'
@@ -50,7 +50,64 @@ def port():
         return sock.getsockname()[1]
 
 
-def run(main, home, main_data, home_data):
+def exe(version, size):
+    """Väikseim EXE, millest NAS versiooni loeb: PE-päis, .rsrc sektsioon ja versiooniressurss; ülejäänu juhuslik täide."""
+    major, minor, build = version
+    info = b'\0' * 40 + struct.pack('<IIII', 0xFEEF04BD, 0x10000, major << 16 | minor, build << 16) + b'\0' * 40
+    table = lambda ident, offset: b'\0' * 12 + struct.pack('<HHII', 0, 1, ident, offset)
+    rsrc = table(16, 0x80000018) + table(1, 0x80000030) + table(0, 0x48) + struct.pack('<IIII', 0x1000 + 0x58, len(info), 0, 0) + info
+    head = b'MZ' + b'\0' * 58 + struct.pack('<I', 64) + b'PE\0\0' + struct.pack('<HHIIIHH', 0x8664, 1, 0, 0, 0, 0, 0)
+    head += b'.rsrc\0\0\0' + struct.pack('<IIII', len(rsrc), 0x1000, len(rsrc), 0x200) + b'\0' * 16
+    data = head.ljust(0x200, b'\0') + rsrc
+    return data + os.urandom(size - len(data))
+
+
+def release(main, home, main_data, home_data, a, share):
+    """1.33.0: jagatud kaust, kasutuselevõtt, avatud allalaadimine ja programmifaili koopia varus."""
+    st, r = a.call('release_folder')
+    check('vaikimisi kaust', st == 200 and r['active'] == share and r['folder'] == '' and r['found'] == '', r)
+    first = exe((1, 33, 0), 9_500_000)
+    (Path(share) / 'Lehemeister.exe').write_bytes(first)
+    check('kopeeritud fail ise kasutusse ei lähe', a.call('ping')[1]['release'] is None and Client(main).call('release_get')[0] == 404)
+    check('uus fail on näha', a.call('release_folder')[1]['found'] == '1.33.0')
+    check('võõras kasutusele ei võta', Client(main).call('release_adopt', {})[0] == 401)
+    st, r = a.call('release_adopt', {})
+    check('omanik võtab kasutusele', st == 200 and r['release']['version'] == '1.33.0' and r['release']['sha'] == hashlib.sha256(first).hexdigest().upper(), r)
+    check('teist korda ei ole midagi', a.call('release_adopt', {})[0] == 404 and a.call('release_folder')[1]['found'] == '')
+    out = Client(main, '203.0.113.50')
+    st, r = out.call('ping')
+    check('väljast on versioon näha, kausta aadress mitte', st == 200 and r['release']['version'] == '1.33.0' and r['update_folder'] == '', r)
+    check('väljast laaditud fail on sama', out.call('release_get') == (200, first))
+    check('muu on väljast kinni', all(out.call(x)[0] == 403 for x in ('auth_state', 'list', 'calc_get', 'users')))
+    st, text = out.call('installer')
+    check('paigaldusfailis on selle NAS-i aadress', st == 200 and ("$nas = '%sapi.php'\r\n" % main).encode() in text and text.count(b'$nas = ') == 1, text[:200])
+    evil = Request(main + 'api.php?a=installer', None, {'Host': "x';calc;'"})
+    check('vigane Host ei lähe paigaldusfaili', b"calc;" not in build_opener().open(evil).read())
+    st, r = a.call('settings_save', {'public_download': False})
+    check('omanik keelab', st == 200 and out.call('ping')[0] == 403 and out.call('release_get')[0] == 403 and Client(main).call('release_get')[0] == 200, r)
+    check('omanik lubab', a.call('settings_save', {'public_download': True})[0] == 200 and out.call('ping')[0] == 200)
+    # koopia varus
+    st, r = a.call('backup_push', {})
+    check('saatmine', st == 200 and r['last_error'] == '', r)
+    check('varus on sama fail', Client(home, '203.0.113.50').call('release_get') == (200, first) and (Path(home_data) / 'release' / 'Lehemeister.exe').is_file())
+    check('märge', 'on ka varu-NAS-is' in a.call('backup_state')[1]['release_note'], a.call('backup_state'))
+    check('varu paigaldusfail viitab varule', ("$nas = '%sapi.php'" % home).encode() in Client(home, '203.0.113.50').call('installer')[1])
+    # uus versioon üleslaadimisega; pooleli jäänud osa jätkub samast kohast
+    second = exe((1, 34, 0), 9_000_000)
+    size = 2 * 1024 * 1024
+    parts = [second[i:i + size] for i in range(0, len(second), size)]
+    for i, data in enumerate(parts):
+        st, r = a.call('release_put&id=uus&part=%d&last=%d' % (i, i == len(parts) - 1), raw=data)
+        check('üleslaadimine', st == 200, r)
+    check('läks jagatud kausta', (Path(share) / 'Lehemeister.exe').read_bytes() == second and (Path(share) / 'eelmine-Lehemeister.exe').read_bytes() == first)
+    sha = hashlib.sha256(second).hexdigest().upper()
+    (Path(home_data) / 'uploads').mkdir(exist_ok=True)
+    (Path(home_data) / 'uploads' / ('varu-%s.part' % sha)).write_bytes(second[:5_000_000])
+    a.call('backup_push', {})
+    check('pooleli saatmine jätkus', Client(home).call('release_get') == (200, second) and not list((Path(home_data) / 'uploads').glob('varu-*')))
+
+
+def run(main, home, main_data, home_data, share):
     a, h = Client(main), Client(home)
     for c in (a, h):
         check('omanik', c.call('setup', {'email': OWNER, 'name': 'Omanik', 'password': PW})[0] == 200)
@@ -98,6 +155,7 @@ def run(main, home, main_data, home_data):
     check('rämps ei lähe läbi', Client(home).call('mirror_put', raw=b'x' * 100)[0] == 403)
     check('põhi ei võta vastu', Client(main).call('mirror_put', raw=b'x' * 100)[0] == 404)
 
+    release(main, home, main_data, home_data, a, share)
     check('konto välja', a.call('user_update', {'email': 'mari@naidis.ee', 'active': False})[0] == 200)
     check('saada kohe', a.call('backup_push', {})[1]['last_error'] == '')
     check('väljalülitatud konto varus ei kehti', outside.call('auth_state', token=token)[1]['user'] is None)
@@ -115,15 +173,15 @@ def run(main, home, main_data, home_data):
 
 
 if __name__ == '__main__':
-    with TemporaryDirectory() as web, TemporaryDirectory() as d1, TemporaryDirectory() as d2:
-        for name in ('api.php', 'auth.php', 'varu.php'):
+    with TemporaryDirectory() as web, TemporaryDirectory() as d1, TemporaryDirectory() as d2, TemporaryDirectory() as share:
+        for name in ('api.php', 'auth.php', 'varu.php', 'Paigalda-Lehemeister.cmd'):
             shutil.copy(SRC / name, Path(web) / name)
         servers, bases = [], []
         try:
             for folder in (d1, d2):
                 number = port()
                 bases.append('http://127.0.0.1:%d/' % number)
-                servers.append(subprocess.Popen([PHP, '-S', '127.0.0.1:%d' % number, '-t', web], env=dict(os.environ, LEHEMEISTER_DATA=folder), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                servers.append(subprocess.Popen([PHP, '-S', '127.0.0.1:%d' % number, '-t', web], env=dict(os.environ, LEHEMEISTER_DATA=folder, LEHEMEISTER_UPDATE=share if folder == d1 else '/ei/ole'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
             for base in bases:
                 for _ in range(50):
                     try:
@@ -131,7 +189,7 @@ if __name__ == '__main__':
                         break
                     except URLError:
                         time.sleep(.1)
-            run(bases[0], bases[1], d1, d2)
+            run(bases[0], bases[1], d1, d2, share)
         finally:
             for server in servers:
                 server.terminate()

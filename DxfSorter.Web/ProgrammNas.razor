@@ -19,6 +19,11 @@ else
 {
     <p><span class="state warn">NAS-is ei ole programmi</span> <span class="muted">Paigaldus ja uuendused käivad seni uuenduste kaustast.</span></p>
 }
+@if (folder != null && !string.IsNullOrEmpty(folder.found) && !uploading)
+{
+    <p class="state warn">Kaustas @(folder.active == "" ? "(paketi andmekaust)" : folder.active) on uus Lehemeister.exe, versioon @folder.found. Arvutitesse läheb see alles siis, kui selle kasutusele võtad. Seni ei saa programmi siit alla laadida.</p>
+    <div class="buttons"><button class="button primary" type="button" @onclick="Adopt" disabled="@adopting">@(adopting ? "Loen faili…" : "Võta kasutusele")</button></div>
+}
 <label class="drop-zone">
     <input type="file" id="@InputId" accept=".exe" disabled="@uploading" />
     @if (uploading)
@@ -52,11 +57,13 @@ else
 {
     <h3 style="margin-top:14px">Kaust NAS-is</h3>
     <p class="muted">Üles laaditud Lehemeister.exe hoitakse selles kaustas ja uuendused võetakse sealt. Tühi lahter = paketi oma andmekaust (nagu seni).
-        Kaust võib olla mis tahes jagatud kausta sees (nt <code>/volume2/Arendus/Programmid/Lehemeister</code>); DSM-is peab sellel jagatud kaustal olema süsteemi sisekasutajal <code>lehemeister</code> lugemis- ja kirjutusõigus. Olemasolevad failid tõstetakse salvestamisel uude kausta.</p>
+        Kui lahter on tühi ja kaust <code>/volume1/Lehemeister/Update</code> on olemas, kasutatakse seda.
+        Faili võib sinna kopeerida ka File Stationi või võrgukausta kaudu; siis ilmub siia nupp „Võta kasutusele“. Kaust võib olla mis tahes jagatud kausta sees; DSM-is peab sellel jagatud kaustal olema süsteemi sisekasutajal <code>lehemeister</code> lugemis- ja kirjutusõigus. Olemasolevad failid tõstetakse salvestamisel uude kausta.</p>
     <div class="buttons">
-        <input style="flex:1;min-width:260px" @bind="folderText" placeholder="/volume2/Arendus/Programmid/Lehemeister" disabled="@savingFolder" />
+        <input style="flex:1;min-width:260px" @bind="folderText" placeholder="/volume1/Lehemeister/Update" disabled="@savingFolder" />
         <button class="button" type="button" @onclick="SaveFolder" disabled="@savingFolder">@(savingFolder ? "Salvestan…" : "Salvesta kaust")</button>
     </div>
+    @if (folder.active != "") { <p class="state good">Kasutusel: @folder.active</p> }
     @if (!folder.usable)
     {
         <p class="state bad">NAS ei luba praegu kausta @folder.folder kirjutada: failid on paketi andmekaustas, kuni õigus on antud.</p>
@@ -80,7 +87,27 @@ else
     private string message = "";
     private Auth.ReleaseFolder folder;
     private string folderText = "", folderMessage = "";
-    private bool savingFolder, folderOk;
+    private bool savingFolder, folderOk, adopting;
+
+    private async Task Adopt()
+    {
+        adopting = true;
+        message = "";
+        try
+        {
+            await Auth.AdoptReleaseAsync();
+            release = await Auth.ReleaseAsync();
+            folder = await Auth.ReleaseFolderAsync();
+            ok = true;
+            message = "Lehemeister " + release?.version + " on kasutusel. Kasutajate programmid pakuvad uuendust järgmisel kontrollil.";
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            ok = false;
+            message = ex.Message;
+        }
+        adopting = false;
+    }
 
     private async Task SaveFolder()
     {

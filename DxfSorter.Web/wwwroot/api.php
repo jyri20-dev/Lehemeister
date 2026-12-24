@@ -32,6 +32,7 @@
 // Windowsi programm NAS-is (kasutaja soov 19.12.2026: koht, kuhu administraator paneb Lehemeister.exe ja kust see alla laaditakse):
 //   GET  api.php?a=ping                      -> ... "release": {"version","size","sha","time"} või null
 //   GET  api.php?a=release_get               -> Lehemeister.exe (ilma sisselogimiseta nagu ping: paigaldaja ja programmi uuendus)
+//   GET  api.php?a=installer                 -> Paigalda-Lehemeister.cmd selle NAS-i aadressiga (1.33.0); mõlemad ka väljast, kui settings.public_download
 //   admin: POST release_put&id=&part=&last=  (osadena nagu put), POST release_delete
 // Kalkulaator NAS-is (kasutaja soov 19.12.2026: Lehemeistri päise Kalkulaator-nupp toob programmi Calculaator NAS-ist kaasa):
 //   ping -> "calculator": {"version","size","sha","time"} või null;  GET calc_get -> Calculaator.zip (ilma sisselogimiseta)
@@ -186,12 +187,19 @@ function release_custom(string $data): string
     return is_file($file) ? trim((string)@file_get_contents($file)) : '';
 }
 
+/** 1.33.0 (kasutaja 24.12.2026: "/volume1/Lehemeister/Update … hoiab faile ja siit saaks uuendused"): vaikimisi kaust, kui see on olemas. */
+const RELEASE_DEFAULT = '/volume1/Lehemeister/Update';
+
 /** Kaust, kus programmifailid praegu on. Valitud kaust kehtib ainult siis, kui NAS lubab sinna kirjutada; muidu andmekaust. */
 function release_path(string $data): string
 {
     $custom = release_custom($data);
     if ($custom !== '' && @is_dir($custom) && @is_writable($custom)) return $custom;
-    return rtrim($data, '/') . '/release';
+    $own = rtrim($data, '/') . '/release';
+    // Vaikimisi kaust ainult siis, kui omanik pole muud valinud ja paketi andmekaustas programmi (veel) ei ole.
+    $default = getenv('LEHEMEISTER_UPDATE') ?: RELEASE_DEFAULT;
+    if ($custom === '' && !is_file($own . '/release.json') && @is_dir($default) && @is_writable($default)) return $default;
+    return $own;
 }
 
 function release_dir(string $data): string
@@ -205,7 +213,8 @@ function release_folder_state(string $data): array
 {
     $custom = release_custom($data);
     $active = release_path($data);
-    return ['ok' => true, 'folder' => $custom, 'active' => $custom !== '' && $active === $custom ? $custom : '', 'usable' => $custom === '' || $active === $custom];
+    return ['ok' => true, 'folder' => $custom, 'active' => $active === rtrim($data, '/') . '/release' ? '' : $active, 'usable' => $custom === '' || $active === $custom,
+        'found' => release_found($data)];
 }
 
 /** Paki failinimi ja kirjefail: 'calc' = kalkulaatori ZIP, muu = Lehemeister.exe. */
@@ -226,6 +235,38 @@ function release_info(string $data, string $kind = 'app'): ?array
     if (!is_array($info) || !is_string($info['version'] ?? null) || !is_string($info['sha'] ?? null)) return null;
     if ((int)($info['size'] ?? -1) !== filesize($file)) return null;
     return $info;
+}
+
+/**
+ * 1.33.0: kausta otse (File Station, võrgukaust) kopeeritud Lehemeister.exe versioon, kui see ei ole veel kasutusel; muidu tühi.
+ * Fail ise arvutitesse ei lähe: omanik võtab selle halduses kasutusele (release_adopt), sest kausta võib kirjutada ka keegi teine.
+ */
+function release_found(string $data): string
+{
+    $file = release_path($data) . '/' . RELEASE_EXE;
+    if (!is_file($file)) return '';
+    $info = release_info($data);
+    if ($info !== null && filemtime($file) <= (int)($info['time'] ?? 0) + 120) return '';
+    return exe_version($file);
+}
+
+/** Kas programmi võib alla laadida ilma sisselogimiseta ka väljastpoolt kohtvõrku (Haldus → Seaded → Ligipääs; vaikimisi jah). */
+function public_download(string $data): bool
+{
+    return (load_settings(auth_dir($data))['public_download'] ?? true) !== false;
+}
+
+/** Paigaldusfail, mis laadib programmi samast NAS-ist, kust see fail ise alla laaditi. */
+function installer_text(): string
+{
+    $text = str_replace("\r\n", "\n", (string)@file_get_contents(__DIR__ . '/Paigalda-Lehemeister.cmd'));
+    $host = (string)($_SERVER['HTTP_HOST'] ?? '');
+    $path = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/'))), '/') . '/api.php';
+    // Host-päis läheb käivitatavasse faili: lubatud on ainult hostinimi ja port.
+    if (preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?(?::\d{1,5})?$/D', $host) === 1 && preg_match('#^[A-Za-z0-9/_.\-]+$#D', $path) === 1) {
+        $text = (string)preg_replace('/^\$nas = \'[^\']*\'$/m', '$nas = \'' . (is_https() ? 'https' : 'http') . '://' . $host . $path . '\'', $text, 1);
+    }
+    return str_replace("\n", "\r\n", $text);
 }
 
 /** Kas fail on ZIP, mille sisukorras on Calculaator.exe (kalkulaatori valmis kaust kokku pakituna). */
@@ -755,6 +796,9 @@ require __DIR__ . '/varu.php';
 
 // 1.31.0: varu-NAS vastab väljast ainult seansi kontrollile ja põhi-NAS-ile; muu kehtib „allow_remote“ järgi.
 $mirrorOpen = in_array((string)($_GET['a'] ?? ''), ['auth_state', 'mirror_put'], true) && is_mirror(auth_dir($data));
+// 1.33.0 (kasutaja 24.12.2026: "igalt poolt … ei ole vaja eraldi parooli, et sealt see alla laeks"): programmi allalaadimine on avatud.
+$outside = !is_local_client($_SERVER['REMOTE_ADDR'] ?? '');
+$mirrorOpen = $mirrorOpen || (in_array((string)($_GET['a'] ?? 'ping'), ['ping', 'release_get', 'installer'], true) && public_download($data));
 if (!$mirrorOpen && !is_local_client($_SERVER['REMOTE_ADDR'] ?? '') && !(load_settings(auth_dir($data))['allow_remote'] ?? false)) fail(403, 'Andmebaas on kättesaadav ainult kohtvõrgust.');
 
 $root = rtrim($data, '/') . '/files';
@@ -766,7 +810,7 @@ handle_backup($action, $data);
 if ($action !== 'ping') backup_tick($data);
 
 // release_get on nagu ping ilma sisselogimiseta: paigaldaja (Paigalda-Lehemeister.cmd) ja programmi uuendus laadivad EXE enne sisselogimist.
-if ($action !== 'ping' && $action !== 'release_get' && $action !== 'calc_get') {
+if ($action !== 'ping' && $action !== 'release_get' && $action !== 'calc_get' && $action !== 'installer') {
     handle_auth($action, $data);
     // Andmed ainult sisseloginud kasutajale; muutmine ainult Lehemeistri lehelt.
     $user = require_user(auth_dir($data));
@@ -777,7 +821,7 @@ switch ($action) {
     case 'ping':
         // update_folder: Windowsi programmi uuenduste kaust (Haldus → Seaded, kasutaja soov 16.12.2026: uuendused NAS-ist).
         reply(200, ['ok' => true, 'store' => 'nas', 'version' => API_VERSION, 'auth' => true, 'time' => time(),
-            'update_folder' => (string)(load_settings(auth_dir($data))['update_folder'] ?? ''), 'license_days' => LICENSE_DAYS,
+            'update_folder' => $outside ? '' : (string)(load_settings(auth_dir($data))['update_folder'] ?? ''), 'license_days' => LICENSE_DAYS,
             'release' => (function () use ($data) {
                 $info = release_info($data);
                 return $info === null ? null : ['version' => $info['version'], 'size' => (int)$info['size'], 'sha' => $info['sha'], 'time' => (int)($info['time'] ?? 0)];
@@ -786,6 +830,16 @@ switch ($action) {
                 $info = release_info($data, 'calc');
                 return $info === null ? null : ['version' => $info['version'], 'size' => (int)$info['size'], 'sha' => $info['sha'], 'time' => (int)($info['time'] ?? 0)];
             })()]);
+
+    case 'installer':
+        $text = installer_text();
+        if ($text === '') fail(404, 'Paigaldusfaili ei ole paketis.');
+        header('Content-Type: application/octet-stream');
+        header('Content-Disposition: attachment; filename="Paigalda-Lehemeister.cmd"');
+        header('Cache-Control: no-store');
+        header('Content-Length: ' . strlen($text));
+        echo $text;
+        exit;
 
     // Windowsi programm NAS-ist (kasutaja soov 19.12.2026). Kohtvõrgu piirang kehtib nagu kogu api-l.
     case 'release_get':
@@ -870,6 +924,23 @@ switch ($action) {
         audit(auth_dir($data), $admin, ($action === 'calc_delete' ? 'Kalkulaator' : 'Windowsi programm') . ' kustutatud NAS-ist');
         reply(200, ['ok' => true]);
 
+    // 1.33.0: kausta kopeeritud Lehemeister.exe võetakse kasutusele (versioon ja kontrollsumma loetakse failist).
+    case 'release_adopt':
+        require_post_header();
+        $admin = require_owner(auth_dir($data), 'Windowsi programmi kasutuselevõtt');
+        $version = release_found($data);
+        if ($version === '') fail(404, 'Kaustas ei ole uut Lehemeister.exe faili.');
+        @set_time_limit(0);
+        $lock = fopen($data . '/.lock', 'c');
+        flock($lock, LOCK_EX);
+        $file = release_path($data) . '/' . RELEASE_EXE;
+        $previous = release_info($data);
+        $info = ['version' => $version, 'size' => filesize($file), 'sha' => strtoupper((string)hash_file('sha256', $file)), 'time' => max(time(), (int)filemtime($file)),
+            'by' => (string)(($admin['name'] ?? '') !== '' ? $admin['name'] : $admin['email']), 'previous' => $previous === null ? '' : (string)$previous['version']];
+        write_json(dirname($file) . '/release.json', $info);
+        audit(auth_dir($data), $admin, 'Windowsi programm võetud kasutusele kaustast ' . dirname($file) . ': versioon ' . $version . ', SHA-256 ' . $info['sha']);
+        reply(200, ['ok' => true, 'release' => $info]);
+
     // 1.13.33: programmifailide kaust NAS-is; 1.13.38: suvalises jagatud kaustas (paketi PHP open_basedir lubab /volume1–4, õigused annab DSM).
     case 'release_folder':
         require_admin(auth_dir($data));
@@ -881,15 +952,15 @@ switch ($action) {
         $body = json_decode((string)file_get_contents('php://input'), true);
         $folder = rtrim(str_replace('\\', '/', trim((string)(is_array($body) ? ($body['folder'] ?? '') : ''))), '/');
         if ($folder !== '') {
-            // 1.13.38 (kasutaja 21.12.2026): suvaline jagatud kaust (nt /volume2/Arendus/Programmid/Lehemeister), mitte ainult "Lehemeister".
+            // 1.13.38 (kasutaja 21.12.2026): suvaline jagatud kaust (nt /volume1/Lehemeister/Update), mitte ainult "Lehemeister".
             // Kirjutada saab ainult sinna, kuhu DSM annab paketi kasutajale "lehemeister" õiguse (proovikirjutus allpool).
             if (strlen($folder) > 200 || !preg_match('#^/volume\d+/[^/\x00-\x1f:*?"<>|@\#]+(/[^/\x00-\x1f:*?"<>|]+)+$#', $folder) || preg_match('#/\.\.?(/|$)#', $folder)) {
-                fail(400, 'Kaust peab olema NAS-i jagatud kausta sees (vähemalt üks alamkaust), nt /volume2/Arendus/Programmid/Lehemeister.');
+                fail(400, 'Kaust peab olema NAS-i jagatud kausta sees (vähemalt üks alamkaust), nt /volume1/Lehemeister/Update.');
             }
             if (!@is_dir($folder)) @mkdir($folder, 0775, true);
             $probe = $folder . '/.lehemeister-proov';
             if (!@is_dir($folder) || @file_put_contents($probe, 'x') === false) {
-                fail(400, 'NAS ei luba Lehemeistril sellesse kausta kirjutada. DSM-is: Juhtpaneel → Jagatud kaust → vali jagatud kaust (tee teine osa, nt Arendus) → Muuda → Õigused → rippmenüüst „Süsteemi sisekasutaja“ → kasutajale "lehemeister" lugemis- ja kirjutusõigus. Kui NAS-i pakett on vanem kui 1.13.38, paigalda enne uus pakett. Kaust jäi muutmata.');
+                fail(400, 'NAS ei luba Lehemeistril sellesse kausta kirjutada. DSM-is: Juhtpaneel → Jagatud kaust → vali jagatud kaust (tee teine osa, nt Lehemeister) → Muuda → Õigused → rippmenüüst „Süsteemi sisekasutaja“ → kasutajale "lehemeister" lugemis- ja kirjutusõigus. Kui NAS-i pakett on vanem kui 1.13.38, paigalda enne uus pakett. Kaust jäi muutmata.');
             }
             @unlink($probe);
         }
@@ -911,6 +982,7 @@ switch ($action) {
                     fail(500, 'Programmifaile ei saanud uude kausta kopeerida (kas kettal on ruumi?). Kaust jäi muutmata.');
                 }
                 @chmod($new . '/' . $name, 0664);
+                @touch($new . '/' . $name, (int)filemtime($old . '/' . $name));
                 $moved[] = $name;
             }
         }

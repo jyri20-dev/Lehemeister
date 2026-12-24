@@ -2042,7 +2042,7 @@ function handle_auth(string $action, string $data): void
             $smtp = $settings['smtp'] ?? [];
             reply(200, ['ok' => true, 'smtp' => ['host' => $smtp['host'] ?? '', 'port' => (int)($smtp['port'] ?? 587), 'security' => $smtp['security'] ?? 'starttls',
                 'user' => $smtp['user'] ?? '', 'password_set' => ($smtp['password'] ?? '') !== '', 'from_email' => $smtp['from_email'] ?? '', 'from_name' => $smtp['from_name'] ?? 'Lehemeister'],
-                'allow_remote' => (bool)($settings['allow_remote'] ?? false), 'login_pin' => !empty($settings['login_pin']), 'public_url' => $settings['public_url'] ?? '', 'detected_url' => base_url(['public_url' => '']),
+                'allow_remote' => (bool)($settings['allow_remote'] ?? false), 'login_pin' => !empty($settings['login_pin']), 'public_download' => ($settings['public_download'] ?? true) !== false, 'public_url' => $settings['public_url'] ?? '', 'detected_url' => base_url(['public_url' => '']),
                 // 1.29.0: owner = kirjade, ligipääsu ja uuenduste seadeid saab muuta (ainult omanik); owner_key = paketis on omaniku võti.
                 'hidden' => hidden_features($settings), 'update_folder' => (string)($settings['update_folder'] ?? ''),
                 'owner' => is_owner($admin), 'owner_key' => owner_public_key() !== '']);
@@ -2057,7 +2057,7 @@ function handle_auth(string $action, string $data): void
                 $smtp = is_array($set['smtp'] ?? null) ? $set['smtp'] : [];
                 return [[(string)($smtp['host'] ?? ''), (int)($smtp['port'] ?? 587), (string)($smtp['security'] ?? 'starttls'), (string)($smtp['user'] ?? ''),
                     (string)($smtp['password'] ?? ''), (string)($smtp['from_email'] ?? ''), (string)($smtp['from_name'] ?? 'Lehemeister')],
-                    (bool)($set['allow_remote'] ?? false), (bool)($set['login_pin'] ?? false), (string)($set['public_url'] ?? ''), (string)($set['update_folder'] ?? '')];
+                    (bool)($set['allow_remote'] ?? false), (bool)($set['login_pin'] ?? false), ($set['public_download'] ?? true) !== false, (string)($set['public_url'] ?? ''), (string)($set['update_folder'] ?? '')];
             };
             $guardedBefore = $guarded($settings);
             $hiddenBefore = hidden_features($settings);
@@ -2075,6 +2075,7 @@ function handle_auth(string $action, string $data): void
                 if (($in['clear_password'] ?? false) === true) $settings['smtp']['password'] = '';
             }
             if (array_key_exists('allow_remote', $body)) $settings['allow_remote'] = (bool)$body['allow_remote'];
+            if (array_key_exists('public_download', $body)) $settings['public_download'] = $body['public_download'] === true;
             if (array_key_exists('login_pin', $body)) {
                 if ($body['login_pin'] === true && empty($settings['login_pin']) && !mail_configured($settings)) fail(400, 'Kood uues arvutis vajab kirjade saatmist: täida enne SMTP seaded.');
                 $settings['login_pin'] = $body['login_pin'] === true;
@@ -2110,8 +2111,9 @@ function handle_auth(string $action, string $data): void
             if ($guardedBefore[0] !== $guardedAfter[0]) $what[] = 'kirjade saatmine';
             if ($guardedBefore[1] !== $guardedAfter[1]) $what[] = 'ligipääs väljast ' . ($guardedAfter[1] ? 'lubatud' : 'keelatud');
             if ($guardedBefore[2] !== $guardedAfter[2]) $what[] = 'kood uues arvutis ' . ($guardedAfter[2] ? 'sisse lülitatud' : 'välja lülitatud');
-            if ($guardedBefore[3] !== $guardedAfter[3]) $what[] = 'avalik aadress';
-            if ($guardedBefore[4] !== $guardedAfter[4]) $what[] = 'uuenduste kaust';
+            if ($guardedBefore[3] !== $guardedAfter[3]) $what[] = 'allalaadimine väljast ' . ($guardedAfter[3] ? 'lubatud' : 'keelatud');
+            if ($guardedBefore[4] !== $guardedAfter[4]) $what[] = 'avalik aadress';
+            if ($guardedBefore[5] !== $guardedAfter[5]) $what[] = 'uuenduste kaust';
             if ($hiddenBefore !== hidden_features($settings)) $what[] = 'tööülesanded kõigile';
             if ($what !== []) audit($dir, $admin, 'Seaded muudetud: ' . implode(', ', $what));
             reply(200, ['ok' => true]);

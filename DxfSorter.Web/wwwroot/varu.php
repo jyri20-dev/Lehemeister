@@ -1,13 +1,14 @@
 <?php
 // 1.31.0 (kasutaja 24.12.2026: "kontroliks minu kodu oma, eraldi litsentsi backup … kui ühele ei vasta, vaatab kohe teist"): varu-NAS.
 // Mõlemas NAS-is on sama pakett. Põhi-NAS (töö) saadab varu-NAS-i (kodu) kontod, õigused, seansid ja ühise andmebaasi; vestlusi,
-// vigade logi, kirjade parooli ega programmifaile ei saadeta. Varu-NAS on ainult lugemiseks: vastab programmile, kas seanss ja litsents
+// vigade logi ega kirjade parooli ei saadeta. 1.33.0: Lehemeister.exe saadetakse osadena, et selle saaks alla laadida ka varu-NAS-ist. Varu-NAS on ainult lugemiseks: vastab programmile, kas seanss ja litsents
 // kehtivad. Kõik saadetav on krüptitud ja allkirjastatud ühise võtmega (AES-256-GCM), mille varu-NAS loob ja omanik kopeerib põhi-NAS-i.
 // Seaded: auth/varu.json (ei lähe varukoopiasse ega teise NAS-i).
 declare(strict_types=1);
 
 const BACKUP_AAD = 'lehemeister-varu-v1';
 const BACKUP_MINUTES = 10;                      // nii tihti saadab põhi-NAS muudatused
+const BACKUP_CHUNK = 4 * 1024 * 1024;           // Lehemeister.exe osa suurus
 const BACKUP_MAX_FILE = 10 * 1024 * 1024;       // suurem fail jäetakse vahele (PHP post_max_size on 16 MB)
 
 function backup_config(string $dir): array { return read_json($dir . '/varu.json', []); }
@@ -51,17 +52,17 @@ function backup_url(string $value): string
     $url = rtrim(trim($value), '/') . '/';
     $parts = parse_url($url);
     $host = trim((string)($parts['host'] ?? ''), '[]');
-    if (!is_array($parts) || $host === '' || isset($parts['user']) || isset($parts['query']) || !in_array($parts['scheme'] ?? '', ['https', 'http'], true)) fail(400, 'Vigane aadress. Näide: https://minu-nas.synology.me/lehemeister/');
-    if (preg_match('/(^|\.)quickconnect\.(to|cn)$/i', $host) === 1) fail(400, 'QuickConnecti aadress avab ainult DSM-i, mitte Lehemeistrit. Kasuta kodu NAS-i enda aadressi, nt https://minu-nas.synology.me/lehemeister/');
+    if (!is_array($parts) || $host === '' || isset($parts['user']) || isset($parts['query']) || !in_array($parts['scheme'] ?? '', ['https', 'http'], true)) fail(400, 'Vigane aadress. Näide: https://minu-nas.synology.me:53492/');
+    if (preg_match('/(^|\.)quickconnect\.(to|cn)$/i', $host) === 1) fail(400, 'QuickConnecti aadress avab ainult DSM-i, mitte Lehemeistrit. Kasuta kodu NAS-i enda aadressi, nt https://minu-nas.synology.me:53492/');
     if ($parts['scheme'] === 'http' && (filter_var($host, FILTER_VALIDATE_IP) === false
         || filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false)) fail(400, 'Avaliku aadressi korral peab ühendus olema https:// (sertifikaadiga).');
     return $url;
 }
 
-function backup_post(array $config, array $value): array
+function backup_post(array $config, array $value, int $timeout = 20): array
 {
     $value['time'] = microtime(true);
-    $context = stream_context_create(['http' => ['method' => 'POST', 'timeout' => 20, 'ignore_errors' => true, 'follow_location' => 0,
+    $context = stream_context_create(['http' => ['method' => 'POST', 'timeout' => $timeout, 'ignore_errors' => true, 'follow_location' => 0,
         'header' => "Content-Type: application/octet-stream\r\nX-Lehemeister: 1\r\n", 'content' => backup_seal($config['key'], $value)],
         'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
     $text = @file_get_contents($config['url'] . 'api.php?a=mirror_put', false, $context);
@@ -116,10 +117,90 @@ function backup_push(string $data, bool $force = false): string
         $now['last_error'] = $error;
         $now['skipped'] = $skipped;
         if ($error === '') $now['last_ok'] = time();
+        if (isset($reply['release'])) $now['mirror_release'] = (string)$reply['release'];
         write_json($dir . '/varu.json', $now);
     }
     fclose($gate);
     return $error;
+}
+
+/** 1.33.0: saadab Lehemeister.exe (~170 MB) osadena, kui varus on muu versioon. Pooleli jäänud saatmine jätkub järgmisel korral. */
+function backup_release(string $data): void
+{
+    $dir = auth_dir($data);
+    $config = backup_config($dir);
+    $info = release_info($data);
+    if (($config['role'] ?? '') !== 'main' || !isset($config['mirror_release']) || $info === null || $config['mirror_release'] === $info['sha']) return;
+    $gate = fopen($dir . '/.varu-lock', 'c');
+    if ($gate === false || !flock($gate, LOCK_EX | LOCK_NB)) return;
+    $meta = ['kind' => 'release', 'version' => $info['version'], 'size' => (int)$info['size'], 'sha' => $info['sha'], 'released' => (int)($info['time'] ?? 0)];
+    $note = '';
+    $done = false;
+    $handle = @fopen(release_path($data) . '/' . RELEASE_EXE, 'rb');
+    try {
+        if ($handle === false) throw new RuntimeException('faili ei saa lugeda');
+        $until = time() + 240;
+        $reply = backup_post($config, $meta);
+        while (empty($reply['done'])) {
+            $have = (int)($reply['have'] ?? -1);
+            if ($have < 0 || $have >= $meta['size']) throw new RuntimeException('varu-NAS-i vastus ei sobi');
+            $note = 'Lehemeister.exe ' . $info['version'] . ': saadetud ' . (int)floor($have * 100 / $meta['size']) . ' %, jätkub.';
+            if (time() > $until) break;
+            fseek($handle, $have);
+            $reply = backup_post($config, $meta + ['offset' => $have, 'bytes' => base64_encode((string)fread($handle, BACKUP_CHUNK))], 60);
+        }
+        $done = !empty($reply['done']);
+        if ($done) $note = 'Lehemeister.exe ' . $info['version'] . ' on ka varu-NAS-is.';
+    } catch (Throwable $e) {
+        $note = 'Lehemeister.exe saatmine katkes: ' . $e->getMessage();
+    }
+    if (is_resource($handle)) fclose($handle);
+    $now = backup_config($dir);
+    if (($now['key'] ?? '') === $config['key'] && ($now['role'] ?? '') === 'main') {
+        $now['release_note'] = $note;
+        if ($done) $now['mirror_release'] = $info['sha'];
+        write_json($dir . '/varu.json', $now);
+    }
+    fclose($gate);
+}
+
+/** Programmifail läheb teele pärast vastuse saatmist (omanik ei oota brauseris). */
+function backup_release_later(string $data): void
+{
+    register_shutdown_function(function () use ($data) {
+        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+        @set_time_limit(400);
+        backup_release($data);
+    });
+}
+
+/** Varu-NAS: programmifaili osa. Fail läheb kasutusse alles siis, kui kogu faili kontrollsumma klapib. */
+function mirror_release(string $data, array $in): array
+{
+    $sha = (string)($in['sha'] ?? '');
+    $version = (string)($in['version'] ?? '');
+    $size = (int)($in['size'] ?? 0);
+    if (preg_match('/^[A-F0-9]{64}$/D', $sha) !== 1 || preg_match('/^\d+(\.\d+){1,3}$/D', $version) !== 1 || $size < 1 || $size > MAX_RELEASE) fail(400, 'Vigane programmifaili kirje.');
+    if ((release_info($data)['sha'] ?? '') === $sha) return ['done' => true];
+    $uploads = rtrim($data, '/') . '/uploads';
+    ensure_dir($uploads);
+    $part = $uploads . '/varu-' . $sha . '.part';
+    foreach (glob($uploads . '/varu-*.part') ?: [] as $stale) if ($stale !== $part) @unlink($stale);
+    clearstatcache(true, $part);
+    $have = is_file($part) ? (int)filesize($part) : 0;
+    if (isset($in['bytes']) && (int)($in['offset'] ?? -1) === $have) {
+        $bytes = base64_decode((string)$in['bytes'], true);
+        if ($bytes === false || $bytes === '' || $have + strlen($bytes) > $size) fail(400, 'Vigane programmifaili osa.');
+        if (file_put_contents($part, $bytes, FILE_APPEND) !== strlen($bytes)) { @unlink($part); fail(500, 'Programmifaili osa ei saanud salvestada (kas kettal on ruumi?).'); }
+        $have += strlen($bytes);
+    }
+    if ($have < $size) return ['done' => false, 'have' => $have];
+    if (strtoupper((string)hash_file('sha256', $part)) !== $sha) { @unlink($part); fail(409, 'Programmifaili kontrollsumma ei klapi: saadetakse uuesti.'); }
+    $folder = release_dir($data);
+    @unlink($folder . '/release.json');
+    if (!rename($part, $folder . '/' . RELEASE_EXE)) fail(500, 'Programmifaili ei saanud salvestada.');
+    write_json($folder . '/release.json', ['version' => $version, 'size' => $size, 'sha' => $sha, 'time' => max(time(), (int)($in['released'] ?? 0)), 'by' => 'põhi-NAS', 'previous' => '']);
+    return ['done' => true];
 }
 
 /** Pärast kasutaja päringut (vastus on juba saadetud): kui viimasest saatmisest on üle BACKUP_MINUTES minuti, saadetakse muudatused. */
@@ -129,8 +210,8 @@ function backup_tick(string $data): void
     if (($config['role'] ?? '') !== 'main' || (int)($config['last_try'] ?? 0) > time() - BACKUP_MINUTES * 60) return;
     register_shutdown_function(function () use ($data) {
         if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
-        @set_time_limit(180);
-        backup_push($data);
+        @set_time_limit(400);
+        if (backup_push($data) === '') backup_release($data);
     });
 }
 
@@ -150,7 +231,10 @@ function mirror_receive(string $data): void
     $root = rtrim($data, '/') . '/files';
     ensure_dir($root);
     $need = [];
-    if (($in['kind'] ?? '') === 'file') {
+    $extra = [];
+    if (($in['kind'] ?? '') === 'release') {
+        $extra = mirror_release($data, $in);
+    } elseif (($in['kind'] ?? '') === 'file') {
         $path = clean_path($in['path'] ?? null);
         $bytes = base64_decode((string)($in['bytes'] ?? ''), true);
         if ($bytes === false) fail(400, 'Vigane fail.');
@@ -186,13 +270,13 @@ function mirror_receive(string $data): void
     $config['last_ok'] = time();
     $config['work_ip'] = caller_ip();
     write_json($dir . '/varu.json', $config);
-    reply(200, ['ok' => true, 'need' => $need]);
+    reply(200, ['ok' => true, 'need' => $need, 'release' => (string)(release_info($data)['sha'] ?? '')] + $extra);
 }
 
 function backup_public(array $config): array
 {
     return ['ok' => true, 'role' => (string)($config['role'] ?? ''), 'url' => (string)($config['url'] ?? ''), 'last_ok' => (int)($config['last_ok'] ?? 0),
-        'last_error' => (string)($config['last_error'] ?? ''), 'skipped' => (int)($config['skipped'] ?? 0), 'work_ip' => (string)($config['work_ip'] ?? '')];
+        'last_error' => (string)($config['last_error'] ?? ''), 'skipped' => (int)($config['skipped'] ?? 0), 'release_note' => (string)($config['release_note'] ?? ''), 'work_ip' => (string)($config['work_ip'] ?? '')];
 }
 
 /** Enne muid tegevusi (api.php). Varu-NAS-is on lubatud ainult kontroll, omaniku haldus ja andmete vastuvõtt. */
@@ -205,6 +289,7 @@ function handle_backup(string $action, string $data): void
         require_post_header();
         $owner = require_owner($dir, 'varu-NAS-i saatmine');
         $error = backup_push($data, true);
+        if ($error === '') backup_release_later($data);
         audit($dir, $owner, 'Varu-NAS: saadetud kohe' . ($error === '' ? '' : ' – ' . $error));
         reply(200, backup_public(['last_error' => $error] + backup_config($dir)));
     }
@@ -235,10 +320,10 @@ function handle_backup(string $action, string $data): void
         } else fail(400, 'Vigane valik.');
         write_json($dir . '/varu.json', $config);
         audit($dir, $owner, $text);
-        if ($role === 'main') backup_push($data);
+        if ($role === 'main' && backup_push($data) === '') backup_release_later($data);
         reply(200, backup_public(backup_config($dir)) + ($role === 'mirror' ? ['key' => $config['key']] : []));
     }
-    if (is_mirror($dir) && !in_array($action, ['ping', 'auth_state', 'login', 'logout', 'settings', 'users', 'audit', 'list', 'get', 'release_get', 'calc_get'], true)) {
+    if (is_mirror($dir) && !in_array($action, ['ping', 'auth_state', 'login', 'logout', 'settings', 'users', 'audit', 'list', 'get', 'release_get', 'calc_get', 'installer'], true)) {
         fail(503, 'See on varu-NAS: muudatusi saab teha ainult põhi-NAS-is.');
     }
 }

@@ -273,6 +273,8 @@ Partial Friend Class BendCheckForm
         detailCard.Controls.Add(modes)
         manualOnly.Add(modes)
         detailCard.Controls.Add(Row("Detaili nimi:", nameBox))
+        ' 1.28.2: avatud detail otse Joonestusse (BendCheckForm.Joonestus.vb).
+        detailCard.Controls.Add(BuildToSketchRow())
         leftPanel.Controls.Add(detailCard)
 
         Dim setupCard = Card("Pink ja tööriistad")

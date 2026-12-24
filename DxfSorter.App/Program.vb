@@ -770,6 +770,7 @@ Public Class MainForm
         If bendView Is Nothing Then
             Dim view As New BendCheckForm()
             AddHandler view.BackRequested, Sub() ShowExtractorView()
+            AddHandler view.OpenInSketch, Sub(fileName, flat) OpenBendInSketch(fileName, flat)
             view.UseEmbedded()
             viewHost.Controls.Add(view)
             bendView = view
@@ -890,6 +891,16 @@ Public Class MainForm
     Private Sub HideSketchView()
         AppTheme.Highlight(sketchButton, False)
         If sketchView IsNot Nothing Then sketchView.Visible = False
+    End Sub
+
+    ' 1.28.2 (kasutaja 24.12.2026): Painutuses avatud detail Joonestusse – laotus 2D joonisena (flat) või painutatud detail 3D mudelina.
+    Private Sub OpenBendInSketch(fileName As String, flat As Boolean)
+        If Not NasAccount.Visible("sketch") Then
+            UiMessage.Show(Me, "Joonestus ei ole sellele kasutajale lubatud.", "Painutus", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+        ShowSketchView()
+        If sketchView IsNot Nothing AndAlso sketchView.Visible Then sketchView.OpenFromBending(fileName, flat)
     End Sub
 
     Private Sub OpenSketchInBending(fileName As String)

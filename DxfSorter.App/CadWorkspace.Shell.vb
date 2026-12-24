@@ -131,7 +131,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Act("Salvesta STEP", "Salvesta mudel STEP-failina.", "savestep", Sub() SaveAs("stp"), True)
         ribbon.AddGroup("Lahtilaotus ja painutus")
         Act("Too lahtilaotus", "Too lahtilaotuse režiimis tehtud detail painutatud 3D-kehana siia.", "bringflat", Sub() BringFlat(), True)
-        Act("Edasi Painutusse", "Salvesta mudel STEP-ina ja ava see Painutuses (lahtilaotus, pingi kontroll).", "tobending", Sub() SendToBending(), True)
+        Act("Edasi Painutusse", "Ava see Painutuses: 2D joonis läheb DXF-ina (paindejoonte kihid jäävad painetena), keha STEP-ina.", "tobending", Sub() SendToBending(), True)
 
         ' 2D töösakk: kõik, millega joonis valmis saab, on ühel sakil kohe näha. Lai ekraan: suured nupud ja nimed; kitsas aken:
         ' lint jätab parempoolsetel rühmadel nimed ära (CadRibbon.Arrange).
@@ -187,6 +187,9 @@ Partial Friend NotInheritable Class CadWorkspace
         Choice(sizes, "Raadiuse mõõt", "Constr.Radius.Dimension", "radius")
         Choice(sizes, "Läbimõõdu mõõt", "Constr.Diameter.Dimension", "diameter")
         Choice(sizes, "Nurga mõõt", "Constr.Angle.Dimension.Objects", "dimangle")
+        ' 1.28.2: Painutusest toodud laotus läheb pärast muutmist samalt sakilt tagasi.
+        ribbon.AddGroup("Painutus")
+        Act("Edasi Painutusse", "Ava see Painutuses: 2D joonis läheb DXF-ina (paindejoonte kihid jäävad painetena), keha STEP-ina.", "tobending", Sub() SendToBending(), True)
         ViewColumn(False)
 
         ' 3D töösakk: eskiis, eskiisist keha, valmis kehad, liitmine ja servad.
@@ -219,7 +222,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Cmd("Õõnesta", "Tee kehast kindla seinapaksusega kest.", "MakeHollow", "shell", True)
         ribbon.AddGroup("Painutus")
         Act("Too lahtilaotus", "Too lahtilaotuse režiimis tehtud detail painutatud 3D-kehana siia.", "bringflat", Sub() BringFlat(), True)
-        Act("Edasi Painutusse", "Salvesta mudel STEP-ina ja ava see Painutuses (lahtilaotus, pingi kontroll).", "tobending", Sub() SendToBending(), True)
+        Act("Edasi Painutusse", "Ava see Painutuses: 2D joonis läheb DXF-ina (paindejoonte kihid jäävad painetena), keha STEP-ina.", "tobending", Sub() SendToBending(), True)
         ViewColumn(True)
 
         ribbon.AddTab("Muuda")

@@ -220,6 +220,36 @@ Friend Module FlatSketchRegression
                 notchText = ex.Message
             End Try
             If notchText <> "" AndAlso Not notchText.Contains("R1000") Then Throw New Exception("Lahtise silmuse teade peab nimetama lähima painde ka siis, kui koht ei ole ühegi painde tsoonis, saadi: " & notchText)
+            ' 1.28.2: Painutusest Joonestusse minev laotus (FlatSketch.BendLayerDxf valmis laotusest, suure tekstiga) peab tulema tagasi
+            ' samade painetega – nurk, suund, raadius, joone otsad, ava ja paksus. Nurgata märge kirjutatakse tekstita ja loetakse
+            ' tagasi 90°-na koos hoiatusega (Painutus näitab seda otsuse real).
+            Dim tripSketch As New FlatSketch With {.Name = "ring", .Thickness = 8, .DefaultRelief = SketchRelief.Keep}
+            tripSketch.SetRectangle(600, 400)
+            tripSketch.Holes.Add(New SketchHole With {.X = 300, .Y = 250, .Diameter = 40})
+            Dim tripBlank = tripSketch.Build().Blank
+            If tripBlank Is Nothing Then Throw New Exception("Paindejoonteta plaadist peab tekkima laotus.")
+            Dim tripMarks As New List(Of DrawingBendMark) From {
+                New DrawingBendMark With {.X1 = 0, .Y1 = 150, .X2 = 600, .Y2 = 150, .Angle = 38.16, .Up = False, .Radius = 450, .Length = 600},
+                New DrawingBendMark With {.X1 = 0, .Y1 = 380, .X2 = 600, .Y2 = 380, .Angle = 90, .Up = True, .Radius = 8, .Length = 600},
+                New DrawingBendMark With {.X1 = 0, .Y1 = 280, .X2 = 600, .Y2 = 280, .Up = True, .Length = 600}}
+            Dim tripDocument = FlatSketch.BendLayerDxf(tripBlank, tripMarks, 8, 12)
+            Dim tripTexts = tripDocument.Entities.MTexts.Where(Function(t) t.Value.Contains("°")).ToList()
+            If tripTexts.Count <> 2 OrElse tripTexts.Any(Function(t) Math.Abs(t.Height - 12) > 0.001) Then Throw New Exception("Painde tekste peab olema kaks (nurgata märkel ei ole), kõrgus 12 mm.")
+            ' Lugeja otsib nurga teksti kuni 10 mm kauguselt joonest: tekst peab olema joone lähedal ka suure kõrguse korral.
+            If tripTexts.Any(Function(t) Math.Min(Math.Abs(t.Position.Y - 150), Math.Abs(t.Position.Y - 380)) > 4.001) Then Throw New Exception("Painde tekst peab jääma joonest kuni 4 mm kaugusele.")
+            Dim tripFile = Path.Combine(folder, "painutusest-joonestusse.dxf")
+            If Not tripDocument.Save(tripFile) Then Throw New Exception("Painutusest Joonestusse minevat laotust ei saanud kirjutada.")
+            Dim tripBack = DrawingSheetBends.Read(tripFile)
+            If tripBack Is Nothing OrElse tripBack.Blank Is Nothing OrElse tripBack.Marks.Count <> 3 Then Throw New Exception("Tagasi loetud laotusel peab olema kolm painet, saadi " & If(tripBack Is Nothing, "mitte midagi", tripBack.Marks.Count.ToString()))
+            Dim tripRolled = tripBack.Marks.Single(Function(m) Math.Abs(m.Y1 - 150) < 0.01)
+            Dim tripSharp = tripBack.Marks.Single(Function(m) Math.Abs(m.Y1 - 380) < 0.01)
+            Dim tripPlain = tripBack.Marks.Single(Function(m) Math.Abs(m.Y1 - 280) < 0.01)
+            If Math.Abs(tripRolled.Angle - 38.16) > 0.001 OrElse tripRolled.Up OrElse Math.Abs(tripRolled.Radius - 450) > 0.001 OrElse Math.Abs(tripRolled.Length - 600) > 0.01 Then Throw New Exception("Valtsitud paine tuli tagasi valesti: " & tripRolled.Angle.ToString() & "° R" & tripRolled.Radius.ToString())
+            If Math.Abs(tripSharp.Angle - 90) > 0.001 OrElse Not tripSharp.Up OrElse Math.Abs(tripSharp.Radius - 8) > 0.001 Then Throw New Exception("90° paine tuli tagasi valesti.")
+            If Math.Abs(tripPlain.Angle - 90) > 0.001 OrElse Not Double.IsNaN(tripPlain.Radius) OrElse Not tripBack.Notes.Any(Function(note) note.Contains("eeldatud 90°")) Then Throw New Exception("Nurgata paindejoon peab tulema 90°-na koos hoiatusega.")
+            If tripBack.Facts Is Nothing OrElse Math.Abs(tripBack.Facts.Thickness - 8) > 0.001 Then Throw New Exception("Paksus 8 mm peab failist tagasi tulema.")
+            If tripBack.Blank.Holes.Count <> 1 OrElse Math.Abs(tripBack.Blank.Holes(0).Diameter - 40) > 0.001 Then Throw New Exception("Ava Ø40 peab tagasi tulema.")
+            Console.WriteLine("PASS: joonestus: Painutusest Joonestusse minev laotus (paindejoonte kihid, suur tekst) tuleb tagasi samade painete, ava ja paksusega; nurgata joon 90°-na koos hoiatusega")
             Console.WriteLine("PASS: joonestus: suure raadiusega paine, mille tsoon ulatub lehe servani (keeled serval), annab tahkise ja avaneb Painutuses ühe paindena")
             Console.WriteLine("PASS: joonestus: kõrv külgserval painde tsooni sees jääb mudelisse ja lahtilaotusse alles; kattuvate tsoonidega painete teade nimetab painded; tsoonist eemal lahtiseks jäänud silmuse teade nimetab lähima painde")
             Console.WriteLine("PASS: joonestus: plaat nelja paindejoonega, nurga töötlus (sälk, ruut, ümar auk, kinnine nurk), tahkis igast kujust, DXF edasi-tagasi; kahe ristuva paindega plaat avaneb Painutuses (R1–R5), lahti lõikamata nurk öeldakse välja.")

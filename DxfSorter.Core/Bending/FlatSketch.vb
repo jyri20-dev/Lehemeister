@@ -582,34 +582,54 @@ Namespace Bending
         Public Function ToDxf() As DxfDocument
             Dim built = Build()
             If built.Problem <> "" Then Throw New InvalidDataException(built.Problem)
+            Return BendLayerDxf(built.Blank, built.Marks, Thickness)
+        End Function
+
+        ''' <summary>1.28.2 (kasutaja 24.12.2026: Painutuses avatud detail otse Joonestusse): sama fail valmis laotusest – lõikekontuur
+        ''' ja avad kihil 0, painded kihtidel Bend Lines Up / Down, nurk ja raadius tekstina joone kõrval, paksus tekstina (t=…).
+        ''' textHeight on paindeteksti kõrgus millimeetrites (suurel detailil suurem, et tekst oleks joonisel loetav).</summary>
+        Public Shared Function BendLayerDxf(blank As FlatBlank, marks As IEnumerable(Of DrawingBendMark), thickness As Double, Optional textHeight As Double = 2.5) As DxfDocument
+            If blank Is Nothing OrElse blank.Contour Is Nothing OrElse blank.Contour.Count = 0 Then Throw New InvalidDataException("Lahtilaotuse kontuur puudub.")
             Dim document As New DxfDocument()
             document.DrawingVariables.InsUnits = Units.DrawingUnits.Millimeters
-            Dim inv = CultureInfo.InvariantCulture
-            For Each segment In built.Blank.Contour.Concat(built.Blank.Cutouts.SelectMany(Function(c) c))
+            For Each segment In blank.Contour.Concat(blank.Cutouts.SelectMany(Function(c) c))
                 If segment.IsArc Then
                     document.Entities.Add(New Arc(New Vector2(segment.CX, segment.CY), segment.R, segment.A0 * 180 / Math.PI, segment.A1 * 180 / Math.PI))
                 Else
                     document.Entities.Add(New Line(New Vector2(segment.X1, segment.Y1), New Vector2(segment.X2, segment.Y2)))
                 End If
             Next
-            For Each hole In built.Blank.Holes
+            For Each hole In blank.Holes
                 document.Entities.Add(New Circle(New Vector2(hole.X, hole.Y), hole.Diameter / 2))
             Next
+            Dim outer = blank.Contour
+            AddBendLayers(document, marks, thickness, outer.Min(Function(s) Math.Min(s.X1, s.X2)), outer.Min(Function(s) Math.Min(s.Y1, s.Y2)), textHeight)
+            Return document
+        End Function
+
+        ' Paindejooned kihtidel Bend Lines Up / Down, nurk ja raadius tekstina joone keskkoha kõrval (teksti alumine vasak nurk; lugeja
+        ' otsib teksti kuni 10 mm kauguselt joonest, seepärast jääb vahe väikeseks ka suure teksti korral), paksus kontuuri all.
+        Private Shared Sub AddBendLayers(document As DxfDocument, marks As IEnumerable(Of DrawingBendMark), thickness As Double, minX As Double, minY As Double, textHeight As Double)
+            Dim inv = CultureInfo.InvariantCulture
+            Dim scale = Math.Max(1.0, textHeight / 2.5)
+            Dim gap = Math.Min(1.7 * scale, 4.0)
             Dim upLayer As New Layer("Bend Lines Up") With {.Color = AciColor.Green}
             Dim downLayer As New Layer("Bend Lines Down") With {.Color = AciColor.Green}
             Dim textLayer As New Layer("Bend Dimensions")
-            For Each mark In built.Marks
+            For Each mark In marks
                 document.Entities.Add(New Line(New Vector2(mark.X1, mark.Y1), New Vector2(mark.X2, mark.Y2)) With {.Layer = If(mark.Up, upLayer, downLayer)})
+                ' Nurgata märge (jooniselt lugemata): teksti ei kirjutata, tagasi lugedes küsib Painutus nurga üle.
+                If Double.IsNaN(mark.Angle) Then Continue For
                 Dim text = mark.Angle.ToString("0.##", inv) & "°" & If(Double.IsNaN(mark.Radius), "", " R" & mark.Radius.ToString("0.##", inv))
                 Dim dx = mark.X2 - mark.X1, dy = mark.Y2 - mark.Y1
                 Dim length = Math.Max(Tiny, Math.Sqrt(dx * dx + dy * dy))
-                document.Entities.Add(New MText(text, New Vector2((mark.X1 + mark.X2) / 2 - dy / length * 1.7, (mark.Y1 + mark.Y2) / 2 + dx / length * 1.7), 2.5) With {.Layer = textLayer})
+                document.Entities.Add(New MText(text, New Vector2((mark.X1 + mark.X2) / 2 - dy / length * gap, (mark.Y1 + mark.Y2) / 2 + dx / length * gap), 2.5 * scale) With {
+                    .Layer = textLayer, .AttachmentPoint = If(scale > 1.0, MTextAttachmentPoint.BottomLeft, MTextAttachmentPoint.TopLeft)})
             Next
-            Dim outer = built.Blank.Contour
-            Dim minX = outer.Min(Function(s) Math.Min(s.X1, s.X2)), minY = outer.Min(Function(s) Math.Min(s.Y1, s.Y2))
-            document.Entities.Add(New MText("t=" & Thickness.ToString("0.##", inv), New Vector2(minX, minY - 12), 3.5) With {.Layer = textLayer})
-            Return document
-        End Function
+            If thickness > 0 Then
+                document.Entities.Add(New MText("t=" & thickness.ToString("0.##", inv), New Vector2(minX, minY - 12 * scale), 3.5 * scale) With {.Layer = textLayer})
+            End If
+        End Sub
 
         ''' <summary>Salvestab laotuse DXF-ina; olemasolev fail kirjutatakse üle ainult siis, kui overwrite on True.</summary>
         Public Sub Save(fileName As String, overwrite As Boolean)

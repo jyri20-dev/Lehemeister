@@ -19,6 +19,8 @@ Partial Friend NotInheritable Class CadWorkspace
     Friend Property BentStepSource As Func(Of String)
 
     Private cad As CadControl
+    ' 1.28.2: viimati avatud faili nimi (laiendita) – 2D joonis läheb Painutusse sama nimega, nii jääb detaili nimi alles.
+    Private openedName As String = ""
 
     ' 1.27.0: menüüriba ja väikeste nupuribade asemel lint sakkidega (CadRibbon), vasakul struktuur, valikud ja käsu sisestusväljad,
     ' all tume olekuriba – paigutus nagu Jüri 3D CAD-il (24.12.2026). Sama paigutus 2D joonisel ja 3D mudelil.
@@ -109,6 +111,7 @@ Partial Friend NotInheritable Class CadWorkspace
         If Not EnsureStarted() OrElse Not ConfirmReplace() Then Return
         Try
             cad.CadFrame.Project = CADability.Project.CreateSimpleProject()
+            openedName = ""
             statusLabel.Text = "Uus tühi mudel."
             ShowStyle(draftStyle)
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
@@ -135,9 +138,19 @@ Partial Friend NotInheritable Class CadWorkspace
                 UiMessage.Show(Me, "Faili ei saanud avada: " & Path.GetFileName(fileName), "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Return
             End If
+            ' 1.28.2: fail, millest tuum ei lugenud ühtegi objekti (nt STEP ilma toote ja kuju kirjeteta), jättis ette tühja mudeli ja
+            ' olekureale "Avatud: …". Nüüd öeldakse see välja ja praegune mudel jääb alles.
+            If loaded.GetActiveModel().Count = 0 Then
+                Diagnostics.EventInfo("Joonestus 2D/3D: failist ei loetud ühtegi objekti", format, fileName)
+                UiMessage.Show(Me, "Failist ei leitud ühtegi objekti, mida Joonestus oskab näidata: " & Path.GetFileName(fileName), "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
             cad.CadFrame.Project = loaded
+            openedName = Path.GetFileNameWithoutExtension(fileName)
             ' 1.25.0: uus mudel tähendab uut vaadet – 2D joonise taust, teljed ja pealtvaade pannakse uuesti.
             ShowStyle(draftStyle)
+            ' 1.28.2: uue mudeli vaade on vaikimisi pealtvaade – 3D mudel avatakse ruumilises vaates (enne jäi STEP pealt vaadatuna lapik).
+            If Not draftStyle Then SendCommand("MenuId.Projection.Direction.Isometric")
             SendCommand("MenuId.Zoom.Total")
             statusLabel.Text = "Avatud: " & Path.GetFileName(fileName)
             Diagnostics.EventInfo("Joonestus 2D/3D: fail avatud", format, fileName)
@@ -264,6 +277,12 @@ Partial Friend NotInheritable Class CadWorkspace
         If Not EnsureStarted() Then Return
         Dim solids = 0
         If HasObjects() Then solids = cad.CadFrame.Project.GetActiveModel().AllObjects.OfType(Of CADability.GeoObject.Solid)().Count()
+        ' 1.28.2: 2D joonis (laotus paindejoonte kihiga või ainult kontuur) läheb Painutusse DXF-ina – Painutus loeb selle nagu iga teise
+        ' joonise, paindejooned kihtidel Bend Lines Up / Down jäävad painetena. Kehaga mudel läheb endiselt STEP-ina.
+        If solids = 0 AndAlso draftStyle AndAlso HasObjects() Then
+            SendDrawingToBending()
+            Return
+        End If
         If solids = 0 Then
             UiMessage.Show(Me, "Mudelis ei ole tahket keha. Painutus avab tahke keha: tee kontuurist keha käsuga ""Pressi välja"" või too lahtilaotuse detail.",
                            "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
@@ -285,6 +304,22 @@ Partial Friend NotInheritable Class CadWorkspace
             RaiseEvent OpenInBending(target)
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus 2D/3D: mudeli saatmine Painutusse", ex)
+        Finally
+            Cursor = Cursors.Default
+        End Try
+    End Sub
+
+    Private Sub SendDrawingToBending()
+        Try
+            Cursor = Cursors.WaitCursor
+            Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "joonestus")
+            Directory.CreateDirectory(folder)
+            Dim target = Path.Combine(folder, If(openedName = "", "joonis", openedName) & ".dxf")
+            Dim leftOut = ExportDrawing(target)
+            Diagnostics.EventInfo("Joonestus 2D/3D: joonis edasi Painutusse", "abijooni välja jäetud " & leftOut.ToString(Globalization.CultureInfo.InvariantCulture), target)
+            RaiseEvent OpenInBending(target)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.ShowError(Me, "Joonestus 2D/3D: joonise saatmine Painutusse", ex)
         Finally
             Cursor = Cursors.Default
         End Try

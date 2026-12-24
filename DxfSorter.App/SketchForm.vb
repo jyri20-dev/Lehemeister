@@ -498,6 +498,16 @@ Friend NotInheritable Class SketchForm
         Diagnostics.EventInfo("Joonestus", If(draftMode, "režiim=2D joonis", If(cadMode, "režiim=3D mudel", "režiim=lahtilaotus")), "", "state_changed")
     End Sub
 
+    ''' <summary>1.28.2: Painutuses avatud detail – laotus paindejoonte kihiga 2D joonisena (flat) või painutatud detail 3D mudelina.
+    ''' Vahetab režiimi ja avab faili; kui Joonestuses on pooleli mudel, küsib CadWorkspace enne asendamist.</summary>
+    Friend Sub OpenFromBending(fileName As String, flat As Boolean)
+        Dim wanted = If(flat, draftModeButton, cadModeButton)
+        ' Märkimine käivitab ShowMode (teeb 2D/3D akna esimesel korral); kui aken ei käivitu, läheb režiim tagasi lahtilaotusele.
+        If Not wanted.Checked Then wanted.Checked = True
+        If Not wanted.Checked OrElse Not cadView.Visible Then Return
+        cadView.OpenFile(fileName)
+    End Sub
+
     ''' <summary>Lahtilaotuse detail painutatud tahkisena 2D/3D režiimi jaoks; Nothing, kui kontuur või painded puuduvad.</summary>
     Private Function WriteBentStep() As String
         If built Is Nothing OrElse built.Problem <> "" OrElse built.Blank Is Nothing OrElse built.Marks.Count = 0 OrElse built.UncutCorners > 0 Then Return Nothing

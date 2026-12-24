@@ -2434,3 +2434,20 @@ Detaili ei õnnestunud joonisest teha paksusega;The part could not be built from
 mm. Detail on praegu paksusega;mm. The part currently has thickness;мм. Сейчас деталь имеет толщину;osa
 mm: vali see või muu paksus.;mm: choose it or another thickness.;мм: выберите её или другую толщину.;osa
 Siseraadius võib olla kuni 1000 mm.;The inner radius can be up to 1000 mm.;Внутренний радиус может быть до 1000 мм.;
+# 1.28.2: Painutusest Joonestusse ja tagasi
+Ava Joonestuses;Open in Drafting;Открыть в Черчении;
+Avab lahtilaotuse koos paindejoontega Joonestuses 2D joonisena. Pärast muutmist toob nupp "Edasi Painutusse" selle samade painetega tagasi.;Opens the flat pattern with its bend lines in Drafting as a 2D drawing. After editing, the "Continue to Bending" button brings it back with the same bends.;Открывает развёртку с линиями гиба в Черчении как 2D-чертёж. После правки кнопка «Далее в Гибку» возвращает её с теми же гибами.;
+Avab painutatud detaili Joonestuses 3D mudelina.;Opens the bent part in Drafting as a 3D model.;Открывает согнутую деталь в Черчении как 3D-модель.;
+Lahtilaotus: joonisest (PDF, DXF, DWG) avatud detail. 3D mudel: joonisest avatud detail või STEP-fail.;Flat pattern: a part opened from a drawing (PDF, DXF, DWG). 3D model: a part opened from a drawing or a STEP file.;Развёртка: деталь, открытая из чертежа (PDF, DXF, DWG). 3D-модель: деталь из чертежа или файл STEP.;
+Joonestus ei ole sellele kasutajale lubatud.;Drafting is not allowed for this user.;Черчение не разрешено этому пользователю.;
+Ava see Painutuses: 2D joonis läheb DXF-ina (paindejoonte kihid jäävad painetena), keha STEP-ina.;Open it in Bending: a 2D drawing goes as DXF (bend-line layers stay as bends), a solid as STEP.;Открыть в Гибке: 2D-чертёж передаётся как DXF (слои линий гиба остаются гибами), тело – как STEP.;
+3D-mudel on lihtsustatud – lõikekontuuri võta lahtilaotusest.;The 3D model is simplified – take the cutting contour from the flat pattern.;3D-модель упрощена – контур резки берите из развёртки.;
+Ristuvate painete nurgad (;Corners of crossing bends (;Углы пересекающихся гибов (;osa
+): 3D mudelis on nurgasälgu all kuni;): in the 3D model, under the corner notch a square of up to;): в 3D-модели под угловым вырезом удалён квадрат до;osa
+mm ruut välja lõigatud (kahe painde tsoon ei saa kattuda).;mm is cut out (the zones of two bends cannot overlap).;мм (зоны двух гибов не могут перекрываться).;osa
+Painde tsooni ulatuvad avad/väljalõiked (;Holes/cutouts reaching into a bend zone (;Отверстия/вырезы, заходящие в зону гиба (;osa
+, nt kevendussälgud) jäeti 3D mudelist välja\; töökoja lahtilaotusse pannakse need joonise järgi tagasi.;, e.g. relief notches) were left out of the 3D model\; they are put back into the workshop flat pattern from the drawing.;, напр. разгрузочные вырезы) не включены в 3D-модель\; в цеховую развёртку они возвращаются по чертежу.;osa
+Kihi nimest ei selgu painde suund (üles/alla): eeldatud üles. Kontrolli suunda.;The layer name does not tell the bend direction (up/down): up is assumed. Check the direction.;Из имени слоя не ясно направление гиба (вверх/вниз): принято вверх. Проверьте направление.;osa
+Nurka paindejoone kõrval ei ole (;There is no angle next to the bend line (;Рядом с линией гиба нет угла (;osa
+joont): eeldatud 90°. Kontrolli nurka.;lines): 90° is assumed. Check the angle.;линий): принято 90°. Проверьте угол.;osa
+Failist ei leitud ühtegi objekti, mida Joonestus oskab näidata:;No objects that Drafting can show were found in the file:;В файле не найдено объектов, которые может показать Черчение:;algus

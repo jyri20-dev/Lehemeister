@@ -229,6 +229,11 @@ Partial Friend Class BendCheckForm
                 Dim sheet = ReadSheet(candidate, pdf)
                 If sheet Is Nothing OrElse sheet.Blank Is Nothing OrElse sheet.Marks.Count = 0 Then Continue For
                 notes.AddRange(sheet.Notes)
+                ' 1.28.2: mida lugeja eeldas, sest joonisel seda ei olnud (nurk 90°, suund üles), peab olema kasutajale näha – näiteks
+                ' Joonestuses paindejoonte kihile lisatud uus joon, millel ei ole nurga teksti. Enne läks see ainult peidetud reale.
+                For Each assumed In sheet.Notes.Where(Function(note) note.Contains("eeldatud"))
+                    drawingAlerts.Add(assumed)
+                Next
                 ' Vaadetest tuletatud laotus (joonisel lahtilaotust ei ole) läheb Painutusse nagu PDF-profiilijoonis: töökoja laotus STEP-i teed.
                 FinishFlatDrawing(fileName, pdf, candidate, sheet.Blank, sheet.Marks, sheet.Facts, notes, True, Nothing, Path.GetFileName(candidate), sheet.Derived)
                 Return

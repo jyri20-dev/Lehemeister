@@ -166,6 +166,13 @@ Namespace Bending
             Return t * t * (3 - 2 * t)
         End Function
 
+        ''' <summary>1.41.0: ajatelje punkt, kus paindest on tehtud antud osa (SequenceBendProgress pöördfunktsioon, esitusriba lohistamiseks).</summary>
+        Public Function SequencePhaseOf(progress As Double) As Double
+            If Double.IsNaN(progress) OrElse progress >= 1 Then Return 1
+            If progress <= 0 Then Return 0
+            Return 0.5 - Math.Sin(Math.Asin(1 - 2 * progress) / 3)
+        End Function
+
         ' Templi tõste (mm) ajatelje punktis; openHeight = kui kõrgele tempel avatud asendis tõuseb.
         Public Function SequencePunchLift(phase As Double, openHeight As Double) As Double
             If Double.IsNaN(phase) OrElse Not (openHeight > 0) Then Return 0

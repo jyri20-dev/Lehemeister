@@ -128,6 +128,8 @@ Namespace StepImport
         Public Property IsConstantSection As Boolean = True
         ' Mitu valtsitud osa (suur raadius) on jagatud sammudeks; 0 = ei ole.
         Public Property RolledBends As Integer
+        ''' <summary>1.41.0: True, kui suunad on mudeliga võrreldes vahetatud (enamus paindeid oli "alla"): profiili pealmine pool on mudeli alumine.</summary>
+        Public Property IsTurned As Boolean
         Public ReadOnly Property Warnings As New List(Of String)
     End Class
 
@@ -280,6 +282,7 @@ Namespace StepImport
             If profile.Flanges.Count <> nodes.Count + extraFlanges Then reason = "Äärte rida on katkenud." : Return Nothing
             ' Suund on suhteline: enamus paindeid loetakse "üles".
             If ups * 2 < model.Bends.Count Then
+                profile.IsTurned = True
                 For i = 0 To profile.Flanges.Count - 2
                     profile.Flanges(i).Up = Not profile.Flanges(i).Up
                 Next

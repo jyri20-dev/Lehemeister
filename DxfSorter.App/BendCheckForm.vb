@@ -51,10 +51,10 @@ Partial Friend Class BendCheckForm
     Private ReadOnly flatCanvas As New BendFlatCanvas With {.Dock = DockStyle.Fill}
     Private ReadOnly simCanvas As New BendSimCanvas With {.Dock = DockStyle.Fill, .Visible = False}
     Private ReadOnly simLabel As New Label With {.AutoSize = True, .MaximumSize = New Size(640, 0), .Margin = New Padding(4, 2, 0, 0)}
-    Private ReadOnly simPanel As New FlowLayoutPanel With {.AutoSize = True, .Visible = False, .Margin = New Padding(12, 0, 0, 0)}
-    Private ReadOnly simPrevButton As New Button With {.Text = "◀", .AutoSize = True}
-    Private ReadOnly simPlayButton As New Button With {.Text = "▶ Esita", .AutoSize = True}
-    Private ReadOnly simNextButton As New Button With {.Text = "▶|", .AutoSize = True}
+    Private ReadOnly simPanel As New FlowLayoutPanel With {.AutoSize = True, .Visible = False, .Margin = New Padding(0)}
+    Private ReadOnly simPrevButton As New Button With {.Text = "◀", .AutoSize = True, .Tag = "compact"}
+    Private ReadOnly simPlayButton As New Button With {.Text = "▶ Esita", .AutoSize = True, .Tag = "compact"}
+    Private ReadOnly simNextButton As New Button With {.Text = "▶|", .AutoSize = True, .Tag = "compact"}
     Private ReadOnly simTimer As New System.Windows.Forms.Timer With {.Interval = 40}
     Private ReadOnly importButton As New Button With {.Text = "Ava joonis…", .AutoSize = True}
     Private ReadOnly stepExportButton As New Button With {.Text = "Salvesta STEP-i lahtilaotus DXF…", .AutoSize = True, .Enabled = False}
@@ -358,12 +358,16 @@ Partial Friend Class BendCheckForm
         leftColumn = leftPanel
 
         ' ---- Parem pool: vaated (suurim osa aknast) ja all alati nähtav otsus + eksport ----
-        Dim rightPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 5, .Margin = New Padding(10, 0, 0, 0)}
+        Dim rightPanel As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6, .Margin = New Padding(10, 0, 0, 0)}
+        ' 1.41.0: veeru laius tuleb aknast, mitte sisust (järjekorra riba oma laius ei lasknud paneelil tagasi kitsaks minna).
+        rightPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         rightPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        rightPanel.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        rightPanel.Controls.Add(BuildBigBar(), 0, 5)
         Dim viewButtons As New FlowLayoutPanel With {.AutoSize = True, .WrapContents = True, .Dock = DockStyle.Fill,
             .Margin = New Padding(0, 0, 0, 6), .Padding = New Padding(5, 3, 5, 3), .Tag = "card"}
         For Each viewAction In {viewSideButton, viewFlatButton, viewSimButton, viewProtocolButton, fitButton}
@@ -377,6 +381,7 @@ Partial Friend Class BendCheckForm
         viewButtons.Controls.Add(viewSimButton)
         ' 1.17.0 (kasutaja 23.12.2026: "eraldi menüü või võimalus painete järjekorda muuta").
         viewButtons.Controls.Add(orderButton)
+        viewButtons.Controls.Add(bigPictureButton)
         viewButtons.Controls.Add(labelsBox)
         ' 1.13.66 (kasutaja 21.12.2026): 3D "Mõõda" ja "Lõige" nupureal "Mõõdud peal" kõrval, mitte detaili peal.
         canvas3D.DockTools(viewButtons)
@@ -386,6 +391,8 @@ Partial Friend Class BendCheckForm
         simScenePicker.SelectedIndex = 0
         simPanel.Controls.Add(simScenePicker)
         simPanel.Controls.Add(simOrientationButton)
+        simPanel.Controls.Add(simShowButton)
+        BuildSimulationBar()
         AddHandler simOrientationButton.Click, AddressOf SelectSimulationOrientation
         AddHandler simScenePicker.SelectedIndexChanged, Sub()
                                                             simCanvas.SetSceneMode(simScenePicker.SelectedIndex)
@@ -395,9 +402,14 @@ Partial Friend Class BendCheckForm
         viewButtons.Controls.Add(simPanel)
         ' Painde järjekord omaette real vaatenuppude all (1.13.31): riba murrab rea ainult siis, kui see on nähtav.
         viewButtons.Controls.Add(simOrderStrip)
+        viewButtons.Controls.Add(simScrub)
         AddHandler simOrderStrip.StepChosen, AddressOf JumpToSimStep
-        AddHandler simOrderStrip.VisibleChanged, Sub() viewButtons.SetFlowBreak(simPanel, simOrderStrip.Visible)
-        AddHandler viewButtons.SizeChanged, Sub() simOrderStrip.FitWidth(viewButtons.ClientSize.Width - viewButtons.Padding.Horizontal)
+        AddHandler simOrderStrip.VisibleChanged, Sub() viewButtons.SetFlowBreak(simPanel, simOrderStrip.Visible OrElse simScrub.Visible)
+        AddHandler simScrub.VisibleChanged, Sub() viewButtons.SetFlowBreak(simPanel, simOrderStrip.Visible OrElse simScrub.Visible)
+        AddHandler viewButtons.SizeChanged, Sub()
+                                                simOrderStrip.FitWidth(viewButtons.ClientSize.Width - viewButtons.Padding.Horizontal)
+                                                simScrub.FitWidth(viewButtons.ClientSize.Width - viewButtons.Padding.Horizontal)
+                                            End Sub
         Dim sketchDoneButton As New Button With {.Text = "Kanna tabelisse", .AutoSize = True, .Tag = "primary"}
         Dim sketchUndoButton As New Button With {.Text = "Samm tagasi", .AutoSize = True}
         Dim sketchClearButton As New Button With {.Text = "Tühjenda", .AutoSize = True}
@@ -487,7 +499,8 @@ Partial Friend Class BendCheckForm
                             End Sub
         AddHandler actionsRow.SizeChanged, Sub() fitActionRows()
         AddHandler resultBar.Resize, Sub()
-            Dim stacked = resultBar.ClientSize.Width < 790 * DeviceDpi / 96.0 * uiZoom
+            ' Laius ei tohi sõltuda sellest, kas kerimisriba on parajasti näha: muidu lülitaks riba ilmumine nupud teisele reale, see muudaks kõrgust, riba kaoks ja paigutus käiks ringi.
+            Dim stacked = If(resultBar.Parent Is Nothing, resultBar.ClientSize.Width, resultBar.Parent.Width - SystemInformation.VerticalScrollBarWidth) < 790 * DeviceDpi / 96.0 * uiZoom
             If (resultActions.Parent Is actionsRow) <> stacked Then
                 resultBar.SuspendLayout()
                 actionsRow.SuspendLayout()
@@ -505,7 +518,7 @@ Partial Friend Class BendCheckForm
                     resultBar.Controls.Add(resultActions, 1, 0)
                 End If
                 mainActions.WrapContents = stacked
-                actionsRow.Visible = stacked
+                actionsRow.Visible = stacked AndAlso Not bigPicture
                 resultBar.SetColumnSpan(resultText, If(stacked, 2, 1))
                 fitActionRows()
                 actionsRow.ResumeLayout()
@@ -524,16 +537,67 @@ Partial Friend Class BendCheckForm
         Dim fitResultBar = Sub()
                                Dim available = rightPanel.ClientSize.Height - If(actionsRow.Visible, actionsRow.Height + actionsRow.Margin.Vertical, 0)
                                Dim preferred = resultBar.GetPreferredSize(New Size(resultViewport.ClientSize.Width, 0)).Height + resultViewport.Margin.Vertical
-                               Dim height = Math.Min(preferred, Math.Min(CInt(available * 0.35), Math.Max(40, available - 270)))
-                               If height > 0 AndAlso (rightPanel.RowStyles(3).SizeType <> SizeType.Absolute OrElse rightPanel.RowStyles(3).Height <> height) Then
+                               ' 1.41.0: väikeses aknas (või suure kirjaga) peab pilt alles jääma: enne väheneb tulemuse kast otsuse reani (ülejäänu on
+                               ' keritav) ja kaob valitud painde rida, mis on niikuinii tabelis.
+                               Dim least = LogicalToDeviceUnits(120), verdictOnly = LogicalToDeviceUnits(CInt(46 * uiZoom))
+                               Dim room = available - viewButtons.Height - viewButtons.Margin.Vertical
+                               Dim noteHeight = If(selectedBendLabel.Text.Length = 0 OrElse currentView = "sketch", 0,
+                                                   selectedBendLabel.GetPreferredSize(New Size(Math.Max(1, rightPanel.ClientSize.Width), 0)).Height + selectedBendLabel.Margin.Vertical)
+                               Dim tight = Not bigPicture AndAlso room - noteHeight - verdictOnly < least
+                               If tight <> tightView Then
+                                   tightView = tight
+                                   selectedBendLabel.Visible = noteHeight > 0 AndAlso Not tight
+                               End If
+                               Dim height = Math.Min(preferred, Math.Min(CInt(available * 0.35), Math.Max(verdictOnly, room - If(tight, 0, noteHeight) - least)))
+                               If bigPicture Then height = 0
+                               If (height > 0 OrElse bigPicture) AndAlso (rightPanel.RowStyles(3).SizeType <> SizeType.Absolute OrElse rightPanel.RowStyles(3).Height <> height) Then
                                    rightPanel.RowStyles(3).SizeType = SizeType.Absolute
                                    rightPanel.RowStyles(3).Height = height
                                End If
                            End Sub
-        AddHandler resultBar.SizeChanged, Sub() fitResultBar()
-        AddHandler rightPanel.SizeChanged, Sub() fitResultBar()
-        AddHandler actionsRow.SizeChanged, Sub() fitResultBar()
+        ' Ridade kõrgused muutuvad üksteise järel: lõplik mõõt võetakse siis, kui paigutus on valmis.
+        Dim fitQueued = False, fitRounds = 0, fitTime = 0L, fitSize = Size.Empty
+        Dim fitLater = Sub()
+                           fitResultBar()
+                           If fitQueued OrElse Not IsHandleCreated Then Return
+                           ' Kaitse: kui sama suures aknas ei jää mõõdud mõne ringiga paigale, jääb viimane paigutus.
+                           If Environment.TickCount64 - fitTime > 700 OrElse rightPanel.Size <> fitSize Then fitRounds = 0
+                           fitTime = Environment.TickCount64
+                           fitSize = rightPanel.Size
+                           fitRounds += 1
+                           If fitRounds > 8 Then Return
+                           fitQueued = True
+                           BeginInvoke(Sub()
+                                           fitQueued = False
+                                           If IsDisposed Then Return
+                                           fitResultBar()
+                                           ' Paigutamise ajal muudetud reakõrgus jõuab pildile alles uue paigutusega.
+                                           rightPanel.PerformLayout()
+                                       End Sub)
+                       End Sub
+        ' Aken põhiaknasse paigutamisel luuakse uuesti: siis ootel olnud mõõtmine kaob.
+        AddHandler HandleCreated, Sub() fitQueued = False
+        AddHandler resultBar.SizeChanged, Sub() fitLater()
+        AddHandler rightPanel.SizeChanged, Sub() fitLater()
+        AddHandler viewButtons.SizeChanged, Sub() fitLater()
+        AddHandler actionsRow.SizeChanged, Sub() fitLater()
+        AddHandler selectedBendLabel.TextChanged, Sub() fitLater()
         AddHandler resultViewport.HandleCreated, Sub() fitResultBar()
+        AddHandler bigPictureButton.Click, Sub()
+                                               Dim leaving = ActiveEditorControl()
+                                               bigPicture = Not bigPicture
+                                               If bigPicture Then bigPictureReturn = If(leaving Is bigPictureButton, Nothing, leaving)
+                                               mainSplit.Panel1Collapsed = bigPicture
+                                               resultViewport.Visible = Not bigPicture
+                                               actionsRow.Visible = Not bigPicture AndAlso actionsRow.Controls.Count > 0
+                                               MarkActive(bigPictureButton, bigPicture)
+                                               ShowBigVerdict()
+                                               resultViewport.AutoScroll = False
+                                               fitResultBar()
+                                               resultViewport.AutoScroll = True
+                                               UpdateViewArea()
+                                               FocusAfterBigPicture()
+                                           End Sub
         mainSplit.Panel2.Controls.Add(rightPanel)
         SetUpLeftColumn()
 
@@ -1596,6 +1660,7 @@ Partial Friend Class BendCheckForm
             AddFlangeRow()
             Return True
         End If
+        If BigPictureKey(keyData) Then Return True
         Return MyBase.ProcessCmdKey(msg, keyData)
     End Function
 
@@ -2567,10 +2632,19 @@ Partial Friend Class BendCheckForm
     Private stepSolidMesh As List(Of MeshQuad)
     Private stepSolidNote As String = ""
 
+    ' Võrk, mille pooled on praegu vahetatud (Nothing = mudeli enda järgi).
+    Private turnedSolid As List(Of MeshQuad)
+    Private turnedBent As List(Of MeshQuad)
+
+    Private Shared Sub TurnSides(mesh As List(Of MeshQuad), ByRef turnedMesh As List(Of MeshQuad), turned As Boolean)
+        If mesh IsNot Nothing AndAlso turned <> (mesh Is turnedMesh) Then SheetSkins.Turn(mesh)
+        turnedMesh = If(turned, mesh, Nothing)
+    End Sub
+
     Private Shared Function SolidPreview(model As SheetMetalModel) As List(Of MeshQuad)
         Try
             If model?.Solid Is Nothing Then Return Nothing
-            Dim view = StepMesh.Build({model.Solid})
+            Dim view = StepMesh.BuildSheet(model)
             Return If(view.Quads.Count = 0, Nothing, view.ViewQuads())
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.EventInfo("Painde kontroll: STEP-i 3D-vaadet ei saanud teha", ex.Message, "")
@@ -2615,6 +2689,12 @@ Partial Friend Class BendCheckForm
         stepConstantSection = profile IsNot Nothing AndAlso profile.IsConstantSection
         profileBendReferences = If(profile?.BendReferences, New List(Of (BendIndex As Integer, SourceStep As Integer)))
         stepRolledProfile = stepIsProfile AndAlso profile.RolledBends > 0
+        ' 1.41.0: tabelis ja simulatsioonis võib profiil olla teistpidi kui mudelis; 3D-detail näitab siis samu pooli samade värvidega.
+        TurnSides(stepSolidMesh, turnedSolid, stepIsProfile AndAlso profile.IsTurned)
+        ' Joonisest painutatud võrgu pooled tulevad joonise märgetest, mudeli põhipind võib olla joonise teine pool.
+        Dim turnedBefore = turnedBent IsNot Nothing
+        TurnSides(bentPreview, turnedBent, stepIsProfile AndAlso profile.IsTurned <> SheetSkins.SkinIsDrawingBottom(stepModel))
+        If turnedBefore <> (turnedBent IsNot Nothing) Then drawingSimSteps = Nothing
         loadingStep = True
         Try
             If stepIsProfile Then
@@ -2735,6 +2815,7 @@ Partial Friend Class BendCheckForm
             canvas3D.Display(bentPreview)
         Else
             canvas3D.SetEmptyMessage("STEP-i üldise lahtilaotuse korral 3D-vaadet ei ole. Tulemus on all: tööriistad, PL ja painded.")
+            TagStepBends()
             canvas3D.Display(stepSolidMesh)
         End If
         canvas3D.SetLabels(Nothing, Nothing)
@@ -2949,6 +3030,7 @@ Partial Friend Class BendCheckForm
         Dim partOnly = mode = "sim" AndAlso Not drawingSim AndAlso SimShowsPartOnly()
         simScenePicker.Visible = Not drawingSim AndAlso Not partOnly
         simOrientationButton.Visible = Not drawingSim AndAlso Not partOnly
+        simShowButton.Visible = Not drawingSim AndAlso Not partOnly
         simOrientationButton.Enabled = simTools IsNot Nothing
         simCanvas.Visible = mode = "sim" AndAlso Not drawingSim AndAlso Not partOnly
         sketchCanvas.Visible = mode = "sketch"
@@ -2964,7 +3046,7 @@ Partial Friend Class BendCheckForm
             Case Else : mainViewTitle.Text = If(activeButton Is viewSideButton, "Külgvaade", "3D-detail")
         End Select
         mainViewTitle.Text = UiText.Translate(mainViewTitle.Text)
-        viewPicker.SelectedIndex = If(mode = "3d", If(activeButton Is viewSideButton, 1, 0), If(mode = "flat", 2, If(mode = "sim", 3, If(mode = "protocol", 4, -1))))
+        viewPicker.SelectedIndex = If(mode = "3d", If(activeButton Is viewSideButton, 1, 0), If(mode = "flat", 2, If(mode = "sim", 3, -1)))
         For Each viewButton In New Button() {view3dButton, viewSideButton, viewFlatButton, viewSimButton, viewProtocolButton}
             MarkActive(viewButton, viewButton Is activeButton)
         Next
@@ -2985,7 +3067,7 @@ Partial Friend Class BendCheckForm
         Else
             DrawSimulation()
         End If
-        selectedBendLabel.Visible = mode <> "sketch" AndAlso selectedBendLabel.Text.Length > 0
+        selectedBendLabel.Visible = mode <> "sketch" AndAlso Not tightView AndAlso selectedBendLabel.Text.Length > 0
         If mode = "3d" OrElse mode = "flat" Then HighlightCurrent()
         If mode = "sketch" Then sketchCanvas.Focus()
         RefreshOrderStrip()
@@ -3041,12 +3123,17 @@ Partial Friend Class BendCheckForm
         If simTimer.Enabled Then
             simTimer.Stop()
             simPlayButton.Text = "▶ Esita"
+            simCanvas.Invalidate()
             Return
         End If
-        simIndex = 0
-        ' Profiilil algab samm templi laskumisega (negatiivne ajatelg); karbi kaadrid algavad nurgast 0 nagu enne.
-        simFraction = If(inputMode = "tray", 0, -BendSequence.SequenceLeadIn)
+        ' 1.41.0: lõpus olles algab esitus algusest, muidu läheb samast kohast edasi (peatatud või esitusribal valitud koht).
+        If SimAtEnd() Then
+            simIndex = 0
+            ' Profiilil algab samm templi laskumisega (negatiivne ajatelg); karbi kaadrid algavad nurgast 0 nagu enne.
+            simFraction = If(inputMode = "tray", 0, -BendSequence.SequenceLeadIn)
+        End If
         simPlayButton.Text = "■ Peata"
+        simClock.Restart()
         simTimer.Start()
         DrawSimulation()
     End Sub
@@ -3063,7 +3150,7 @@ Partial Friend Class BendCheckForm
         Dim tray = inputMode = "tray"
         Dim drawnIndex = simIndex
         Dim drawnPhase = SimStillPhase(tray)
-        simFraction += 0.04
+        simFraction += 0.04 * simScrub.Speed * SimTickRatio()
         ' Profiil: paus lõppnurgas ja templi tõus (BendSequence ajatelg); karp: lühike paus nagu enne.
         If simFraction >= If(tray, 1.3, 1 + BendSequence.SequenceHold + BendSequence.SequenceLeadOut) Then
             ' Siis järgmine samm. Teostamatu plaani viimane samm on takistus: paine liigub kokkupõrkeni.

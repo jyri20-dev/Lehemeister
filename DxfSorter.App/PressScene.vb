@@ -30,11 +30,11 @@ Friend Module PressScene
     ' Pildil on ees operaatori põrand (sellel nool pingi poole ja noole taga silt) ja taga sein; takistus on punane ja kokkupuutepunkt punase rõngaga.
     ' supersample: 2 = silutud (tavaline), 1 = kiire (lohistamise ajal).
     Public Sub Draw(g As Graphics, area As Rectangle, model As PressSceneModel, camera As SceneCamera, overview As Boolean, Optional supersample As Integer = 2,
-                    Optional fitModel As PressSceneModel = Nothing, Optional labelFont As Font = Nothing)
+                    Optional fitModel As PressSceneModel = Nothing, Optional labelFont As Font = Nothing, Optional options As SceneOptions = Nothing)
         If model Is Nothing OrElse model.Faces.Count = 0 OrElse area.Width < 30 OrElse area.Height < 30 Then Return
         Dim fitYaw = If(overview, SceneCamera.OverviewYaw, SceneCamera.WorkYaw), fitPitch = If(overview, SceneCamera.OverviewPitch, SceneCamera.WorkPitch)
         Dim image = PressSceneRaster.Render(model, area.Width, area.Height, camera.Yaw, camera.Pitch, camera.Zoom, camera.PanX, camera.PanY,
-                                            overview, fitYaw, fitPitch, supersample, fitModel:=fitModel)
+                                            overview, fitYaw, fitPitch, supersample, fitModel:=fitModel, options:=options)
         If image Is Nothing Then Return
         Using bitmap As New Bitmap(image.Width, image.Height, Imaging.PixelFormat.Format32bppArgb)
             Dim data = bitmap.LockBits(New Rectangle(0, 0, image.Width, image.Height), Imaging.ImageLockMode.WriteOnly, Imaging.PixelFormat.Format32bppArgb)
@@ -47,7 +47,7 @@ Friend Module PressScene
             End Try
             g.DrawImageUnscaled(bitmap, area.Left, area.Top)
         End Using
-        DrawOperator(g, area, New PointF(CSng(area.Left + image.OperatorX), CSng(area.Top + image.OperatorY)),
+        If image.ShowOperator Then DrawOperator(g, area, New PointF(CSng(area.Left + image.OperatorX), CSng(area.Top + image.OperatorY)),
                      New PointF(CSng(area.Left + image.ArrowX), CSng(area.Top + image.ArrowY)), labelFont)
         If image.ContactX.HasValue AndAlso image.ContactY.HasValue Then
             Dim x = CSng(area.Left + image.ContactX.Value), y = CSng(area.Top + image.ContactY.Value)

@@ -561,6 +561,8 @@ Public Class MainForm
             OpenHelp()
             Return True
         End If
+        ' Painutuse suur pilt: F11 ja Esc töötavad ka siis, kui fookus on põhiakna päise nupul.
+        If bendView IsNot Nothing AndAlso bendView.Visible AndAlso bendView.BigPictureKey(keyData) Then Return True
         Return MyBase.ProcessCmdKey(msg, keyData)
     End Function
 

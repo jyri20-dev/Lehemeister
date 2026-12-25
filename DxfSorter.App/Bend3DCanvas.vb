@@ -17,6 +17,8 @@ Friend Class Bend3DCanvas
     Private dragOrigin As Point
     Private dragActive As Boolean
     Private pickedBend As Integer = -1
+    ' Valitud paine on 3D-s ja lahtilaotusel roheline (MeshRaster.PickedColor); kiri on sama tooni tumedam.
+    Friend Shared ReadOnly PickedInk As Color = Color.FromArgb(20, 110, 54)
     Private emptyMessage As String = DefaultEmptyMessage
     ' Lisatekst vasakul üleval (nt pinnalaotuse simulatsiooni samm); Nothing = ei näidata.
     Private overlayText As String
@@ -398,7 +400,7 @@ Friend Class Bend3DCanvas
         Dim fast = dragActive AndAlso dragMoved
         If ClientSize.Width > 0 AndAlso ClientSize.Height > 0 Then
             Dim pixels = MeshRaster.Render(shownQuads, viewCentre, viewYaw, viewPitch, fit, area.Width, area.Height, pickedBend,
-                                           If(fast OrElse area.Width * area.Height > 2500000, 1, 2), BackColor.ToArgb())
+                                           If(fast OrElse area.Width * area.Height > 2500000, 1, 2), Color.FromArgb(252, 253, 255).ToArgb(), Color.FromArgb(214, 224, 236).ToArgb())
             If frame Is Nothing OrElse frame.Width <> area.Width OrElse frame.Height <> area.Height Then
                 frame?.Dispose()
                 frame = New Bitmap(area.Width, area.Height, Imaging.PixelFormat.Format32bppArgb)
@@ -445,7 +447,7 @@ Friend Class Bend3DCanvas
             TextRenderer.DrawText(g, info, Font, New Point(8, infoTop), Color.Crimson)
         Next
         If HasPickedBend() AndAlso Not PlainHint Then
-            TextRenderer.DrawText(g, "Valitud paine P" & (pickedBend + 1).ToString(), Font, New Point(12, 8), Color.SaddleBrown)
+            TextRenderer.DrawText(g, "Valitud paine P" & (pickedBend + 1).ToString(), Font, New Point(12, 8), PickedInk)
         End If
         If Not String.IsNullOrEmpty(overlayText) Then
             Using overlayFont As New Font(Font.FontFamily, Font.Size * 1.15F, FontStyle.Bold)
@@ -1062,7 +1064,7 @@ Friend Class BendFlatCanvas
         Using outline As New Pen(Color.FromArgb(46, 63, 83), 1.5F),
               upPen As New Pen(Color.Firebrick, 1.7F), downPen As New Pen(Color.RoyalBlue, 1.7F) With {.DashStyle = DashStyle.Dash},
               rolledPen As New Pen(Color.DarkOrange, 1.6F) With {.DashStyle = DashStyle.Dot}, unknownPen As New Pen(Color.ForestGreen, 1.6F),
-              selectedPen As New Pen(Color.FromArgb(204, 129, 44), 5.0F), holePen As New Pen(Color.Red, 2.5F)
+              selectedPen As New Pen(Color.FromArgb(60, 190, 100), 5.0F), holePen As New Pen(Color.Red, 2.5F)
             If HasPattern Then
                 For Each contour In shownPattern.Contours
                     Dim points = contour.ToPoints(0.05).Select(Function(v) project(v.X, v.Y)).ToArray()
@@ -1096,8 +1098,8 @@ Friend Class BendFlatCanvas
                 If used.Any(Function(box) box.IntersectsWith(bounds)) Then Continue For
                 used.Add(bounds)
                 Dim active = item.Row = pickedBend
-                TextRenderer.DrawText(g, label, Font, bounds, If(active, Color.SaddleBrown, Color.FromArgb(32, 54, 80)),
-                                      If(active, Color.Linen, BackColor), TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+                TextRenderer.DrawText(g, label, Font, bounds, If(active, Bend3DCanvas.PickedInk, Color.FromArgb(32, 54, 80)),
+                                      If(active, Color.FromArgb(224, 245, 232), BackColor), TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             Next
         End Using
         If Not CompactFlat Then PaintChain(g, project)

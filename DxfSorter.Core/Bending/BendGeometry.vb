@@ -28,6 +28,8 @@
         Public EdgeMask As Integer = 15
         ' 1.13.66: tipunormaalid kumeral pinnal (STEP-i silinder, koonus) sujuvaks varjutuseks; Nothing = tasane tahk (Normal).
         Public CornerNormals As Vec3()
+        ' 1.41.0: lehe pool, mida nelinurk näitab: 1 = pealmine (painded "üles" on selle poole), -1 = alumine, 0 = lõigatud serv või teadmata.
+        Public Side As SByte
     End Class
 
     ' Ekraanile projitseeritud nelinurk (ortograafiline): X paremale, Y üles, Depth = kaugus vaatajast (väiksem = kaugemal), Shade 0…1.
@@ -119,12 +121,12 @@
             Return turned
         End Function
 
-        Private Function Quad(a As Vec3, b As Vec3, c As Vec3, d As Vec3, bend As Integer, flange As Integer) As MeshQuad
+        Private Function Quad(a As Vec3, b As Vec3, c As Vec3, d As Vec3, bend As Integer, flange As Integer, Optional side As Integer = 0) As MeshQuad
             Dim ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z, vx = d.X - a.X, vy = d.Y - a.Y, vz = d.Z - a.Z
             Dim nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
             Dim length = Math.Sqrt(nx * nx + ny * ny + nz * nz)
             If length < 0.000000000001 Then length = 1
-            Return New MeshQuad With {.Corners = New Vec3() {a, b, c, d}, .Normal = New Vec3(nx / length, ny / length, nz / length), .BendIndex = bend, .FlangeIndex = flange}
+            Return New MeshQuad With {.Corners = New Vec3() {a, b, c, d}, .Normal = New Vec3(nx / length, ny / length, nz / length), .BendIndex = bend, .FlangeIndex = flange, .Side = CSByte(side)}
         End Function
 
         ' Võrk: iga ristlõike lõigu kohta pind A, pind B ja kaks otsakatet (z = 0 ja z = laius) + kaks servapinda profiili otstes.
@@ -136,8 +138,8 @@
             For i = 0 To profile.FaceA.Count - 2
                 Dim a0 = profile.FaceA(i), a1 = profile.FaceA(i + 1), b0 = profile.FaceB(i), b1 = profile.FaceB(i + 1)
                 Dim bend = profile.SegmentBend(i), flange = profile.SegmentFlange(i)
-                quads.Add(Quad(p3(a0, 0), p3(a1, 0), p3(a1, w), p3(a0, w), bend, flange))   ' pind A (normaal −n)
-                quads.Add(Quad(p3(b0, 0), p3(b0, w), p3(b1, w), p3(b1, 0), bend, flange))   ' pind B (normaal +n)
+                quads.Add(Quad(p3(a0, 0), p3(a1, 0), p3(a1, w), p3(a0, w), bend, flange, -1))   ' pind A (normaal −n)
+                quads.Add(Quad(p3(b0, 0), p3(b0, w), p3(b1, w), p3(b1, 0), bend, flange, 1))   ' pind B (normaal +n)
                 quads.Add(Quad(p3(a0, 0), p3(b0, 0), p3(b1, 0), p3(a1, 0), bend, flange))   ' ots z = 0 (normaal −z)
                 quads.Add(Quad(p3(a0, w), p3(a1, w), p3(b1, w), p3(b0, w), bend, flange))   ' ots z = w (normaal +z)
             Next
@@ -169,7 +171,7 @@
                                                          Dim y = -(point.X - origin.X) * sine + (point.Y - origin.Y) * cosine
                                                          Return If(firstAxis, New Vec3(x, y, point.Z), New Vec3(point.Z, y, secondSpan - x))
                                                      End Function).ToArray()
-                    mesh.Add(Quad(points(0), points(1), points(2), points(3), -1, If(face.BendIndex < 0, -1, face.BendIndex + 2 * axis)))
+                    mesh.Add(Quad(points(0), points(1), points(2), points(3), -1, If(face.BendIndex < 0, -1, face.BendIndex + 2 * axis), face.Side))
                 Next
             Next
             Return mesh

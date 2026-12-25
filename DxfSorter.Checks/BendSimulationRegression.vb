@@ -266,6 +266,18 @@ Friend Module BendSimulationRegression
             Expect(Near(frame.Table.Max(Function(point) point.Y), -50) AndAlso Near(frame.Table.Max(Function(point) point.X), 34) AndAlso
                 Near(frame.Ram.Min(Function(point) point.Y), 22) AndAlso Near(frame.DieAdapter.Max(Function(point) point.Y), -30),
                 "tala ja laud paigaldatakse ühenduspunktide järgi, kõrgendus täidab vahe")
+            ' 1.41.0: kui takistab kõrgendus (vaheosa), siis on punane ja alati näha see, mitte laud.
+            Dim struck = BendSimulation.Frame(blank, configured, {0}, 0, 0)
+            struck.Collision = True : struck.CollisionElement = SimElement.Table
+            For Each onAdapter In {True, False}
+                Dim shape = If(onAdapter, struck.DieAdapter, struck.Table)
+                struck.ContactPoint = If(onAdapter, New SimPoint(shape.Max(Function(point) point.X), (shape.Max(Function(point) point.Y) + shape.Min(Function(point) point.Y)) / 2),
+                                         New SimPoint(shape.Max(Function(point) point.X), shape.Max(Function(point) point.Y) - 5))
+                Dim shown = PressScene3D.Visible(PressScene3D.Build(struck, 100, 100, Nothing, Nothing, False), New SceneOptions With {.Press = False, .Tools = False})
+                Expect(PressScene3D.AdapterStruck(struck) = onAdapter AndAlso
+                       shown.Faces.Any(Function(face) face.Hazard AndAlso face.Kind = If(onAdapter, SceneKind.DieAdapter, SceneKind.Table)) AndAlso
+                       Not shown.Faces.Any(Function(face) face.Kind = If(onAdapter, SceneKind.Table, SceneKind.DieAdapter)), "takistav " & If(onAdapter, "vaheosa", "laud") & " peab näha olema")
+            Next
             Expect(frame.GaugeAxis.HasValue AndAlso Near(frame.GaugeAxis.Value, frame.GaugeDistance - 12) AndAlso
                 Near(frame.BackGauge.Min(Function(point) point.Y), -4), "tagapiirde kontakt nihutab telje X- ja Y-asendit")
             Dim beyond = BendSimulation.CheckStep(Make(New Double() {150, 150}, {True}, Straight), configured, Nothing, 0, False)
@@ -458,6 +470,20 @@ Friend Module BendSimulationRegression
         Expect(open >= 25 AndAlso open <= 90 AndAlso Near(raised.Punch.Min(Function(p) p.Y), frame.Punch.Min(Function(p) p.Y) + open) AndAlso
                Near(raised.Ram.Min(Function(p) p.Y), frame.Ram.Min(Function(p) p.Y) + open) AndAlso raised.Part Is frame.Part AndAlso raised.Die Is frame.Die AndAlso
                Not raised.Collision AndAlso BendSequence.RaisedFrame(frame, 0) Is frame, "tõstetud kaader")
+        ' 1.41.0: esitusriba lohistamine – ajatelje punkt antud painde osa jaoks on SequenceBendProgress pöördfunktsioon.
+        For k = 0 To 20
+            Expect(Math.Abs(BendSequence.SequenceBendProgress(BendSequence.SequencePhaseOf(k / 20.0)) - k / 20.0) < 0.000001, "esitusriba koht " & k.ToString())
+        Next
+        ' Detaili pooled ja vaate valikud: peidetud osad kaovad, detail jääb; takistav osa on alati näha.
+        Dim whole = PressScene3D.Build(BendSimulation.Frame(hat, toolSet, plan, 0, 1), 300, 300, Nothing, Nothing, False)
+        Dim ofSide = Function(side As Integer) whole.Faces.Where(Function(face) face.Kind = SceneKind.Part AndAlso face.Side = side).Count()
+        Expect(ofSide(1) >= 5 AndAlso ofSide(1) = ofSide(-1) AndAlso ofSide(0) = 4 AndAlso whole.Faces.All(Function(face) face.Kind = SceneKind.Part OrElse face.Side = 0),
+               "detaili pooled stseenis: pealt " & ofSide(1).ToString() & ", alt " & ofSide(-1).ToString() & ", servad " & ofSide(0).ToString())
+        Dim partOnly = PressScene3D.Visible(whole, New SceneOptions With {.Press = False, .Tools = False, .Gauge = False, .Guides = False})
+        Expect(partOnly.Faces.Count > 0 AndAlso partOnly.Faces.All(Function(face) face.Kind = SceneKind.Part) AndAlso PressScene3D.Visible(whole, New SceneOptions) Is whole, "ainult detail")
+        Dim hazard As New PressSceneModel
+        hazard.Faces.AddRange(whole.Faces.Select(Function(face) New SceneFace With {.Points = face.Points, .Kind = face.Kind, .Hazard = face.Kind = SceneKind.Ram}))
+        Expect(PressScene3D.Visible(hazard, New SceneOptions With {.Press = False}).Faces.Any(Function(face) face.Kind = SceneKind.Ram), "takistav osa peab näha jääma")
         ' Ühine ümbris: pildi mõõtkava ja kese ei muutu esitamise ajal (sama punkt jääb samale kohale, kui detail paindub).
         Dim models As New List(Of PressSceneModel)
         For stepIndex = 0 To plan.Steps.Count - 1

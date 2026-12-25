@@ -23,6 +23,37 @@ Namespace Bending
         Public Property Kind As SceneKind
         ' Takistav element (punaseks).
         Public Property Hazard As Boolean
+        ' 1.41.0: detaili pool (1 = pealt, -1 = alt, 0 = lõigatud serv), samad värvid mis 3D-detailil (MeshRaster).
+        Public Property Side As Integer
+    End Class
+
+    ''' <summary>1.41.0: mida simulatsiooni pildil näidatakse. Kokkupõrke kontrolli see ei muuda: takistav element on alati näha.</summary>
+    Public Class SceneOptions
+        Public Property Press As Boolean = True
+        Public Property Tools As Boolean = True
+        Public Property Gauge As Boolean = True
+        Public Property Guides As Boolean = True
+        Public Property SolidPress As Boolean
+        ' Tempel ja matriits läbipaistvad: detail on alati näha.
+        Public Property ClearTools As Boolean = True
+
+        Public Function Shows(face As SceneFace) As Boolean
+            If face.Hazard Then Return True
+            Select Case face.Kind
+                Case SceneKind.Frame, SceneKind.Table, SceneKind.Ram : Return Press
+                Case SceneKind.Punch, SceneKind.Die, SceneKind.DieAdapter : Return Tools
+                Case SceneKind.BackGauge : Return Gauge
+                Case Else : Return True
+            End Select
+        End Function
+
+        Public Function Copy() As SceneOptions
+            Return DirectCast(MemberwiseClone(), SceneOptions)
+        End Function
+
+        Public Function Same(other As SceneOptions) As Boolean
+            Return other IsNot Nothing AndAlso other.Press = Press AndAlso other.Tools = Tools AndAlso other.Gauge = Gauge AndAlso other.Guides = Guides AndAlso other.SolidPress = SolidPress AndAlso other.ClearTools = ClearTools
+        End Function
     End Class
 
     Public Class SceneLabel
@@ -74,6 +105,15 @@ Namespace Bending
             Return envelope
         End Function
 
+        ''' <summary>1.41.0: stseen ilma peidetud osadeta (takistav osa jääb alati alles). Kui midagi ei ole peidetud, siis sama stseen.</summary>
+        Public Function Visible(model As PressSceneModel, options As SceneOptions) As PressSceneModel
+            If model Is Nothing OrElse options Is Nothing OrElse model.Faces.All(Function(face) options.Shows(face)) Then Return model
+            Dim shown As New PressSceneModel With {.Contact = model.Contact, .ContactText = model.ContactText}
+            shown.Faces.AddRange(model.Faces.Where(Function(face) options.Shows(face)))
+            shown.Labels.AddRange(model.Labels)
+            Return shown
+        End Function
+
         ' overview = kogu pink (külgraamid, kogu tala pikkus); muidu tööala detaili ümber.
         Public Function Build(frame As SimulationFrame, span As Double, machineLength As Double, punch As ToolSpan, die As ToolSpan,
                               overview As Boolean, Optional punchName As String = "", Optional dieName As String = "",
@@ -97,6 +137,8 @@ Namespace Bending
                     AddSolid(scene, upright, z - 22, z + 22, SceneKind.Frame, False)
                 Next
             End If
+            ' Matriitsi vaheosa ja laud on kokkupõrkel sama element; kokkupuute koht ütleb, kumb takistab.
+            Dim adapterHit = AdapterStruck(frame)
             Dim table = frame.Table, ram = frame.Ram
             If Not overview Then
                 Dim high = Math.Max(frame.Part.Max(Function(p) p.Y) + 35, frame.Punch.Max(Function(p) p.Y) + 55)
@@ -107,16 +149,20 @@ Namespace Bending
                 table = ClipAtY(table, low, keepAbove:=True)
                 ram = ClipAtY(ram, high, keepAbove:=False)
             End If
-            AddSolid(scene, table, -bodySpan / 2, bodySpan / 2, SceneKind.Table, hit(SimElement.Table))
+            AddSolid(scene, table, -bodySpan / 2, bodySpan / 2, SceneKind.Table, hit(SimElement.Table) AndAlso Not adapterHit)
             AddSolid(scene, ram, -bodySpan / 2, bodySpan / 2, SceneKind.Ram, hit(SimElement.Ram))
             AddTool(scene, frame.Die, die, span, bodySpan, overview, SceneKind.Die, hit(SimElement.Die) OrElse die?.Problem IsNot Nothing)
-            AddTool(scene, frame.DieAdapter, die, span, bodySpan, overview, SceneKind.DieAdapter, False)
+            AddTool(scene, frame.DieAdapter, die, span, bodySpan, overview, SceneKind.DieAdapter, adapterHit)
             AddTool(scene, frame.Punch, punch, span, bodySpan, overview, SceneKind.Punch, hit(SimElement.Punch) OrElse punch?.Problem IsNot Nothing)
-            ' Detail jääb siniseks; punaseks läheb takistav element ja kokkupuute koht (allpool).
+            ' Detail jääb oma värvi; punaseks läheb takistav element ja kokkupuute koht (allpool).
             If real Is Nothing Then
                 AddSolid(scene, frame.Part, -span / 2, span / 2, SceneKind.Part, False)
+                MarkPartSides(scene, frame.Part)
             Else
-                scene.Faces.AddRange(real.Select(Function(points) New SceneFace With {.Points = points, .Kind = SceneKind.Part}))
+                ' PartOutline.Faces: iga kolmnurga kohta alumine ja pealmine tahk vaheldumisi, siis servad.
+                Dim skins = 2 * outline.TriangleCount
+                scene.Faces.AddRange(real.Select(Function(points, index) New SceneFace With {.Points = points, .Kind = SceneKind.Part,
+                                                     .Side = If(index >= skins, 0, If(index Mod 2 = 0, -1, 1))}))
             End If
             Dim wallThickness = If(frame.Thickness > 0, frame.Thickness, 2)
             For Each wall In frame.CrossWalls
@@ -144,7 +190,7 @@ Namespace Bending
             If hit(SimElement.Ram) Then
                 scene.Labels.Add(New SceneLabel With {.Position = New Vec3(ram.Min(Function(p) p.X), ram.Min(Function(p) p.Y), -span / 2), .Text = "Ülemine tala / kinnitus", .Hazard = True})
             End If
-            If hit(SimElement.Table) Then
+            If hit(SimElement.Table) AndAlso Not adapterHit Then
                 scene.Labels.Add(New SceneLabel With {.Position = New Vec3(table.Min(Function(p) p.X), table.Max(Function(p) p.Y), -span / 2), .Text = "Laud", .Hazard = True})
             End If
             Dim front = frame.Part.Min(Function(p) p.X)
@@ -166,6 +212,42 @@ Namespace Bending
             End If
             Return scene
         End Function
+
+        ''' <summary>Kas takistab matriitsi vaheosa, mitte laud (BendSimulation annab mõlemad elemendina Table).</summary>
+        Public Function AdapterStruck(frame As SimulationFrame) As Boolean
+            If frame Is Nothing OrElse Not frame.Collision OrElse frame.CollisionElement <> SimElement.Table OrElse Not frame.ContactPoint.HasValue Then Return False
+            If frame.DieAdapter Is Nothing OrElse frame.DieAdapter.Length < 3 Then Return False
+            Dim contact = frame.ContactPoint.Value
+            Return frame.Table Is Nothing OrElse OutlineDistance(frame.DieAdapter, contact) < OutlineDistance(frame.Table, contact)
+        End Function
+
+        Private Function OutlineDistance(shape As SimPoint(), p As SimPoint) As Double
+            Dim best = Double.MaxValue
+            For i = 0 To shape.Length - 1
+                Dim a = shape(i), b = shape((i + 1) Mod shape.Length)
+                Dim dx = b.X - a.X, dy = b.Y - a.Y, size = dx * dx + dy * dy
+                Dim along = If(size > 0, Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / size, 0, 1), 0)
+                Dim ex = a.X + dx * along - p.X, ey = a.Y + dy * along - p.Y
+                best = Math.Min(best, Math.Sqrt(ex * ex + ey * ey))
+            Next
+            Return best
+        End Function
+
+        ' Ristlõike punktid on tehtud nii (BendSimulation.MakeFrame): pool A (painded "üles" on sellest eemale) edasi, siis pool B tagasi.
+        Private Sub MarkPartSides(scene As PressSceneModel, part As SimPoint())
+            Dim count = (part.Length - 1) \ 2
+            If count < 2 OrElse part.Length <> 2 * count + 1 Then Return
+            Dim place As New Dictionary(Of (Double, Double), Integer)
+            For i = 0 To 2 * count - 1
+                place((part(i).X, part(i).Y)) = i
+            Next
+            For Each face In scene.Faces
+                If face.Kind <> SceneKind.Part OrElse face.Points.Length <> 4 OrElse face.Points(0).Z = face.Points(2).Z Then Continue For
+                Dim first, second As Integer
+                If Not place.TryGetValue((face.Points(0).X, face.Points(0).Y), first) OrElse Not place.TryGetValue((face.Points(2).X, face.Points(2).Y), second) Then Continue For
+                face.Side = If(first < count AndAlso second < count, -1, If(first >= count AndAlso second >= count, 1, 0))
+            Next
+        End Sub
 
         Private Sub AddTool(scene As PressSceneModel, shape As SimPoint(), stock As ToolSpan, span As Double, bodySpan As Double, overview As Boolean,
                             kind As SceneKind, hazard As Boolean)

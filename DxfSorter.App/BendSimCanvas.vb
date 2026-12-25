@@ -27,6 +27,12 @@ Friend Class BendSimCanvas
     Private sceneModel As PressSceneModel
     ' Kõigi sammude ühine ümbris (PressScene3D.SceneEnvelope): pildi mõõtkava ja kese ei muutu esitamise ajal. Nothing = kaadri enda järgi.
     Private fitModel As PressSceneModel
+    ' 1.41.0: mida pildil näidatakse (pink, tööriistad, tagapiire, põrand ja operaator).
+    Private options As New SceneOptions
+    ''' <summary>Kas simulatsioon parajasti mängib: kui silutud pilt on selle akna suuruse juures aeglane, näidatakse esitamise ajal silumata kaadreid.</summary>
+    Public Property IsPlaying As Func(Of Boolean)
+    Private Const SlowFrameMs As Long = 45
+    Private smoothFrameMs As Long
     Private dragButton As MouseButtons = MouseButtons.None
     Private dragLast As Point
     Private dragDistance As Integer
@@ -71,6 +77,12 @@ Friend Class BendSimCanvas
     ' Ühine ümbris järgmiste kaadrite mahutamiseks; kutsutakse enne Display-d.
     Public Sub SetFit(model As PressSceneModel)
         fitModel = model
+    End Sub
+
+    Public Sub SetOptions(value As SceneOptions)
+        options = If(value, New SceneOptions)
+        sceneModel = Nothing
+        Invalidate()
     End Sub
 
     Public Sub SetSceneMode(mode As Integer)
@@ -168,9 +180,13 @@ Friend Class BendSimCanvas
             ' Puhas pilt kogu vaate ulatuses: teksti pildil ei ole (juhis on kohtspikris, selgitused vaate all).
             Dim scene = New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, sceneBottom - pad))
             If sceneModel Is Nothing Then
-                sceneModel = PressScene3D.Build(shownFrame, bendSpan, pressLength, upper, lower, sceneMode = 1, punchTitle, dieTitle, partOutline)
+                sceneModel = PressScene3D.Visible(PressScene3D.Build(shownFrame, bendSpan, pressLength, upper, lower, sceneMode = 1, punchTitle, dieTitle, partOutline), options)
             End If
-            PressScene.Draw(g, scene, sceneModel, camera, sceneMode = 1, If(dragButton = MouseButtons.None, 2, 1), fitModel, Font)
+            Dim playing = IsPlaying IsNot Nothing AndAlso IsPlaying.Invoke()
+            Dim quality = If(dragButton <> MouseButtons.None OrElse (playing AndAlso smoothFrameMs > SlowFrameMs), 1, 2)
+            Dim watch = Stopwatch.StartNew()
+            PressScene.Draw(g, scene, sceneModel, camera, sceneMode = 1, quality, fitModel, Font, options)
+            If quality = 2 Then smoothFrameMs = watch.ElapsedMilliseconds
             Return
         End If
         ' Vaateaken: detail, matriits ja templi alumine osa; tala ja laud ulatuvad vajadusel pildist välja.
@@ -202,14 +218,16 @@ Friend Class BendSimCanvas
         Dim map As Func(Of SimPoint, PointF) = Function(p As SimPoint) New PointF(CSng(offsetX + p.X * zoom), CSng(offsetY - p.Y * zoom))
         Using toolBrush As New SolidBrush(Color.FromArgb(200, 204, 210)), frameBrush As New SolidBrush(Color.FromArgb(228, 230, 234)), toolPen As New Pen(Color.FromArgb(90, 96, 105), 1.0F),
               partBrush As New SolidBrush(If(shownFrame.Collision, Color.FromArgb(230, 90, 80), Color.FromArgb(60, 130, 215))), partPen As New Pen(If(shownFrame.Collision, Color.DarkRed, Color.FromArgb(20, 70, 140)), 1.2F),
-              gaugeBrush As New SolidBrush(Color.FromArgb(240, 160, 40))
-            FillShape(g, shownFrame.Table, map, frameBrush, toolPen)
-            FillShape(g, shownFrame.Ram, map, frameBrush, toolPen)
-            FillShape(g, shownFrame.DieAdapter, map, frameBrush, toolPen)
-            FillShape(g, shownFrame.Die, map, toolBrush, toolPen)
-            FillShape(g, shownFrame.Punch, map, toolBrush, toolPen)
+              gaugeBrush As New SolidBrush(Color.FromArgb(142, 118, 182))
+            Dim struck = Function(element As SimElement) shownFrame.Collision AndAlso shownFrame.CollisionElement = element
+            Dim adapterStruck = PressScene3D.AdapterStruck(shownFrame)
+            If options.Press OrElse (struck(SimElement.Table) AndAlso Not adapterStruck) Then FillShape(g, shownFrame.Table, map, frameBrush, toolPen)
+            If options.Press OrElse struck(SimElement.Ram) Then FillShape(g, shownFrame.Ram, map, frameBrush, toolPen)
+            If options.Tools OrElse struck(SimElement.Die) OrElse adapterStruck Then FillShape(g, shownFrame.DieAdapter, map, frameBrush, toolPen)
+            If options.Tools OrElse struck(SimElement.Die) Then FillShape(g, shownFrame.Die, map, toolBrush, toolPen)
+            If options.Tools OrElse struck(SimElement.Punch) Then FillShape(g, shownFrame.Punch, map, toolBrush, toolPen)
             ' Tagapiire: detaili tagumine serv enne painutust.
-            If shownFrame.FailureKind = SimFailureKind.GaugeOutOfRange Then
+            If shownFrame.FailureKind = SimFailureKind.GaugeOutOfRange OrElse Not options.Gauge Then
                 ' Tagapiire ei olnud selles asendis saavutatav. Näita põhjust päises, mitte oletatavat sõrme asendit.
             ElseIf shownFrame.BackGauge IsNot Nothing Then
                 FillShape(g, shownFrame.BackGauge, map, gaugeBrush, toolPen)
@@ -223,6 +241,7 @@ Friend Class BendSimCanvas
                 End Using
             End If
             FillShape(g, shownFrame.Part, map, partBrush, partPen)
+            DrawPartSides(g, map)
             If shownFrame.Collision AndAlso shownFrame.ContactPoint.HasValue Then
                 Dim hit = map(shownFrame.ContactPoint.Value)
                 Using ring As New Pen(Color.FromArgb(230, 10, 10), 3.0F)
@@ -232,6 +251,7 @@ Friend Class BendSimCanvas
                 End Using
             End If
         End Using
+        If Not options.Guides Then Return
         ' Külgvaates on operaator vasakul (−X) ja sein tagapiirde taga paremal (+X).
         Using frontPen As New Pen(Color.FromArgb(0, 94, 106), 4.0F), rearPen As New Pen(Color.FromArgb(157, 88, 14), 4.0F)
             g.DrawLine(frontPen, map(New SimPoint(frontEnd, floorY)), map(New SimPoint(dieLeft, floorY)))
@@ -241,6 +261,16 @@ Friend Class BendSimCanvas
         Dim floorLength = dieLeft - frontEnd, arrowY = floorY + 0.09 * sideHeight
         PressScene.DrawOperator(g, New Rectangle(0, pad, Math.Max(1, Width), Math.Max(1, sceneBottom - pad)),
                                 map(New SimPoint(frontEnd + 0.2 * floorLength, arrowY)), map(New SimPoint(dieLeft - 0.04 * floorLength, arrowY)), Font)
+    End Sub
+
+    ' 1.41.0: detaili kaks poolt samades värvides mis 3D-pildil (alumine sinine, pealmine oranž).
+    Private Sub DrawPartSides(g As Graphics, map As Func(Of SimPoint, PointF))
+        Dim part = shownFrame.Part, count = (part.Length - 1) \ 2
+        If shownFrame.Collision OrElse count < 2 OrElse part.Length <> 2 * count + 1 Then Return
+        Using bottom As New Pen(Color.FromArgb(255, Color.FromArgb(MeshRaster.BottomColor)), 2.6F), top As New Pen(Color.FromArgb(255, Color.FromArgb(MeshRaster.TopColor)), 2.6F)
+            g.DrawLines(bottom, part.Take(count).Select(map).ToArray())
+            g.DrawLines(top, part.Skip(count).Take(count).Select(map).ToArray())
+        End Using
     End Sub
 
     Private Function DrawCaption(g As Graphics) As Integer

@@ -7,7 +7,7 @@ Imports DxfSorter.Bending
 Imports DxfSorter.StepImport
 
 Partial Friend Class BendCheckForm
-    Private ReadOnly simScenePicker As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 128, .AccessibleName = "Simulatsiooni vaade"}
+    Private ReadOnly simScenePicker As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 108, .AccessibleName = "Simulatsiooni vaade"}
     Private ReadOnly simOrientationButton As New Button With {.Text = "Tööriistade suund ▾", .AutoSize = True, .Tag = "compact", .Enabled = False}
     Private ReadOnly reversedPunches As New HashSet(Of (Machine As String, Tool As String))
     Private ReadOnly reversedDies As New HashSet(Of (Machine As String, Tool As String))
@@ -99,6 +99,7 @@ Partial Friend Class BendCheckForm
     Private simFitPlan As SimulationResult
     Private simFitOverview As Boolean
     Private simFitOutline As PartOutline
+    Private simFitOptions As SceneOptions
 
     ' STEP-ist (ka joonisest tehtud STEP-ist) detaili tegelik väliskontuur simulatsiooni (1.15.0).
     Private simOutlineShop As StepShopResult
@@ -176,10 +177,11 @@ Partial Friend Class BendCheckForm
         If inputMode = "tray" OrElse simPlan Is Nothing OrElse simTools Is Nothing OrElse current Is Nothing OrElse simPlan.Steps.Count = 0 Then Return Nothing
         Dim overview = simScenePicker.SelectedIndex = 1
         Dim outline = CurrentOutline()
-        If simFitPlan Is simPlan AndAlso simFitOverview = overview AndAlso simFitOutline Is outline Then Return simFitModel
+        If simFitPlan Is simPlan AndAlso simFitOverview = overview AndAlso simFitOutline Is outline AndAlso simOptions.Same(simFitOptions) Then Return simFitModel
         simFitPlan = simPlan
         simFitOutline = outline
         simFitOverview = overview
+        simFitOptions = simOptions
         simFitModel = Nothing
         Try
             Dim models As New List(Of PressSceneModel)
@@ -193,7 +195,7 @@ Partial Friend Class BendCheckForm
                 Dim failure = simPlan.Failures(0)
                 models.Add(PressScene3D.Build(BendSimulation.FrameAtFailure(current, simTools, simPlan, failure, 1), SimSpanFor(failure.BendIndex), machineLength, simUpper, simLower, overview, outline:=outline))
             End If
-            simFitModel = PressScene3D.SceneEnvelope(models)
+            simFitModel = PressScene3D.SceneEnvelope(models.Select(Function(model) PressScene3D.Visible(model, simOptions)))
         Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IndexOutOfRangeException
             simFitModel = Nothing
         End Try
@@ -240,6 +242,7 @@ Partial Friend Class BendCheckForm
         simOrderStrip.SetSequence(items, shownStep)
         Dim wanted = items IsNot Nothing AndAlso items.Count > 0
         If simOrderStrip.Visible <> wanted Then simOrderStrip.Visible = wanted
+        UpdateScrubBar()
     End Sub
 
     ' Riba olek, millest selle sisu ja esiletõst sõltuvad esitamise ajal: plaan (või joonise järjekord), samm, vaade ja sisendi liik.
@@ -256,7 +259,10 @@ Partial Friend Class BendCheckForm
         If simTimer.Enabled Then
             Dim state = OrderStripState()
             If state.Source IsNot Nothing AndAlso state.Source Is orderStripKey.Source AndAlso state.StepIndex = orderStripKey.StepIndex AndAlso
-                String.Equals(state.View, orderStripKey.View, StringComparison.Ordinal) AndAlso String.Equals(state.Mode, orderStripKey.Mode, StringComparison.Ordinal) Then Return
+                String.Equals(state.View, orderStripKey.View, StringComparison.Ordinal) AndAlso String.Equals(state.Mode, orderStripKey.Mode, StringComparison.Ordinal) Then
+                UpdateScrubBar()
+                Return
+            End If
         End If
         RefreshOrderStrip()
     End Sub

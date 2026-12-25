@@ -953,6 +953,20 @@ Partial Friend Class BendCheckForm
         Return stepFold IsNot Nothing AndAlso stepFoldModel Is stepModel AndAlso bentPreview Is Nothing AndAlso IsGeneralStepPart()
     End Function
 
+    ''' <summary>1.41.0: mitmes suunas painutatud STEP-detaili pinnad koos painde rea numbriga: tabelist valitud paine on 3D-pildil
+    ''' roheline ja klõps paindel valib selle rea.</summary>
+    Private Sub TagStepBends()
+        If stepModel Is Nothing OrElse stepShop Is Nothing OrElse stepSolidMesh Is Nothing Then Return
+        EnsureStepFold()
+        If stepFold Is Nothing OrElse stepFoldModel IsNot stepModel Then Return
+        Dim rows As New Dictionary(Of Integer, Integer)
+        For number = 0 To stepShop.Bends.Count - 1
+            rows(stepShop.Bends(number).Index) = number
+        Next
+        Dim tagged = stepFold.Frame(stepFold.StageFractions(Nothing, -1, 1), Function(bend) If(rows.ContainsKey(bend), rows(bend), -1))
+        If tagged.Count > 0 Then stepSolidMesh = tagged
+    End Sub
+
     ' Painete tabeli read → mudeli painete numbrid.
     Private Function StepFoldBends(rows As IEnumerable(Of Integer)) As List(Of Integer)
         Return rows.Select(Function(rowIndex) If(rowIndex >= 0 AndAlso rowIndex < stepShop.Bends.Count, stepShop.Bends(rowIndex).Index, -1)).ToList()
@@ -1017,6 +1031,8 @@ Partial Friend Class BendCheckForm
                                                               .Angle = angle, .Up = source.Up, .Radius = source.Radius, .Length = source.Length, .KFactor = source.KFactor})
                     Next
                     Dim quads = PreviewQuads(BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, stepMarks, lastFlatThickness, lastFlatBlank.Cutouts))
+                    ' Samad pooled samade värvidega nagu 3D-detailil (ApplyStepProfile).
+                    If bentPreview IsNot Nothing AndAlso turnedBent Is bentPreview Then SheetSkins.Turn(quads)
                     frames.Add(quads)
                     everyQuad.AddRange(quads)
                 Next
@@ -1107,9 +1123,12 @@ Partial Friend Class BendCheckForm
             Return
         End If
         If drawingSimSteps Is Nothing AndAlso Not BuildDrawingSim() Then Return
-        drawingSimIndex = 0
-        drawingSimFraction = 0
+        If drawingSimIndex >= drawingSimSteps.Count - 1 AndAlso drawingSimFraction >= 1 Then
+            drawingSimIndex = 0
+            drawingSimFraction = 0
+        End If
         simPlayButton.Text = "■ Peata"
+        simClock.Restart()
         simTimer.Start()
         DrawDrawingSim()
     End Sub
@@ -1122,7 +1141,7 @@ Partial Friend Class BendCheckForm
         End If
         Dim drawnIndex = drawingSimIndex
         Dim drawnFraction = drawingSimFraction
-        drawingSimFraction += 0.03
+        drawingSimFraction += 0.03 * simScrub.Speed * SimTickRatio()
         If drawingSimFraction >= 1.4 Then
             ' Lühike paus lõppnurgas, siis järgmine paine.
             If drawingSimIndex >= drawingSimSteps.Count - 1 Then

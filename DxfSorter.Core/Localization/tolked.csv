@@ -3313,8 +3313,23 @@ Ctrl+Z toob joonise tagasi.;Ctrl+Z brings the drawing back.;Ctrl+Z вернёт 
 Joonisel on mitu detaili. Ava 2D joonis ja kasuta seal käsku Volditud 3D: see küsib, milline neist volditakse.;The drawing has several parts. Open the 2D drawing and use the command Folded 3D there: it asks which one to fold.;На чертеже несколько деталей. Откройте 2D-чертёж и используйте там команду «Согнутая 3D»: она спросит, какую согнуть.;
 Üks ava jääks detailist välja või serva peale. Nihuta või kustuta see ava enne.;One hole would end up outside the part or on its edge. Move or delete that hole first.;Одно отверстие оказалось бы вне детали или на кромке. Сначала сдвиньте или удалите его.;
 Üks ava jääks painde alasse. Nihuta või kustuta see ava enne, või pane sein plaadist väljapoole.;One hole would end up in the bend area. Move or delete that hole first, or place the wall outside the plate.;Одно отверстие оказалось бы в зоне гиба. Сначала сдвиньте или удалите его, либо поставьте стенку снаружи листа.;
+Suur pilt;Large view;Крупный вид;
+Näita ▾;Show ▾;Показать ▾;
+Pink (tala ja laud);Press (beam and table);Пресс (балка и стол);
+Põrand ja operaatori pool;Floor and operator side;Пол и сторона оператора;
+Tööriistad läbipaistvad;Transparent tools;Прозрачные инструменты;
+Pink läbipaistev;Transparent press;Прозрачный пресс;
+Ainult detail;Part only;Только деталь;
+Tööriistad;Tools;Инструменты;
+Simulatsiooni esitusriba;Simulation playback bar;Панель воспроизведения симуляции;
 Välimine ristkülik ;Outer rectangle ;Внешний прямоугольник ;algus
 on paberiformaadi mõõdus, aga kirjanurka selle küljes ei ole: see võib olla detail ja jäeti alles.;is the size of a paper sheet but has no title block attached: it may be a part and was kept.;имеет размер листа бумаги, но без основной надписи: это может быть деталь, поэтому он оставлен.;osa
 Avasid painde alas:;Holes in the bend area:;Отверстий в зоне гиба:;
 3D-s on neist näha ainult piirjoon ja STEP-faili need ei lähe. Lahtilaotuses (DXF) ja Painutusse saates on need alles.;In 3D only their outline is shown and they do not go into the STEP file. In the flat pattern (DXF) and when sent to Bending they are kept.;В 3D виден только их контур, в файл STEP они не попадают. В развёртке (DXF) и при отправке в «Гибку» они сохраняются.;
 Üks ava ulatub painde alasse.;A hole reaches into the bend area.;Отверстие заходит в зону гиба.;
+Pilt üle kogu akna (F11). Esc toob tagasi.;Picture across the whole window (F11). Esc brings it back.;Изображение во всё окно (F11). Esc возвращает обратно.;
+Mis on pildil: pink, tööriistad, tagapiire, põrand. Takistav osa on alati näha.;What the picture shows: press, tools, back gauge, floor. An obstructing part is always visible.;Что на изображении: пресс, инструменты, задний упор, пол. Мешающая деталь видна всегда.;
+Lohista: painutamine liigub valitud kohta. Paremal on esitamise kiirus.;Drag: bending moves to the chosen point. The playback speed is on the right.;Перетащите: гибка переходит в выбранное место. Справа скорость воспроизведения.;
+Tööriistade suund ▾;Tool direction ▾;Направление инструмента ▾;
+Tööriistade suund · pööratud ▾;Tool direction · reversed ▾;Направление инструмента · перевёрнуто ▾;
+Võimalik teise tööriistapaariga;Possible with another tool pair;Возможно с другой парой инструментов;osa

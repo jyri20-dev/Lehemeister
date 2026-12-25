@@ -231,6 +231,13 @@ Namespace Bending
             Return result
         End Function
 
+        ''' <summary>1.41.0: pinna kolmnurki. Faces annab neist igaühe kohta kõigepealt alumise, siis pealmise tahu ja lõpuks lõigatud servad.</summary>
+        Public ReadOnly Property TriangleCount As Integer
+            Get
+                Return triangles.Count
+            End Get
+        End Property
+
         ''' <summary>Detaili tahud simulatsiooni kaadri asendis (masina teljestik). Nothing, kui kaader ei ole selle kontuuriga kooskõlas.</summary>
         Public Function Faces(frame As SimulationFrame) As List(Of Vec3())
             If frame Is Nothing OrElse frame.SegmentBend Is Nothing OrElse frame.Part Is Nothing Then Return Nothing

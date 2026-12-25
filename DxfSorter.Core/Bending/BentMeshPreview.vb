@@ -105,7 +105,8 @@ Namespace Bending
                     If sharp Then mask = mask Or If(c = 0, 1, If(c = 1, 2, 8))
                 Next
                 result.Add(New MeshQuad With {.Corners = {points(t * 3), points(t * 3 + 1), points(t * 3 + 2), points(t * 3 + 2)},
-                                             .Normal = own, .EdgeMask = mask, .CornerNormals = corner})
+                                             .Normal = own, .EdgeMask = mask, .CornerNormals = corner,
+                                             .Side = If(mesh.Sides.Count = count, mesh.Sides(t), CSByte(0))})
             Next
             Return result
         End Function

@@ -21,6 +21,7 @@ Namespace StepImport
         Public Function ViewQuads() As List(Of MeshQuad)
             Dim turn = Function(v As Vec3) New Vec3(v.X, v.Z, -v.Y)
             Return Quads.Select(Function(q) New MeshQuad With {.Corners = q.Corners.Select(turn).ToArray(), .Normal = turn(q.Normal), .EdgeMask = q.EdgeMask,
+                                                              .Side = q.Side,
                                                               .CornerNormals = If(q.CornerNormals Is Nothing, Nothing, q.CornerNormals.Select(turn).ToArray())}).ToList()
         End Function
 
@@ -64,6 +65,19 @@ Namespace StepImport
         Public Function FromStep(source As StepFile) As StepSolidView
             Dim reader As New BrepReader(source)
             Return Build(reader.ReadSolids())
+        End Function
+
+        ''' <summary>1.41.0: lehtdetaili võrk, kus lehe kaks poolt on märgitud (3D-vaade näitab neid eri värvi).</summary>
+        Public Function BuildSheet(model As SheetMetalModel, Optional faceOfQuad As List(Of BrepFace) = Nothing) As StepSolidView
+            Dim faces = If(faceOfQuad, New List(Of BrepFace))
+            Dim view = Build({model.Solid}, faces)
+            If faces.Count <> view.Quads.Count Then Return view
+            ' Põhipinna silinder on sees (Up) või väljas; teine pool on sama telje ümber paksuse võrra suurema või väiksema raadiusega.
+            Dim arcs = model.Bends.Select(Function(bend) New SheetSkins.SkinArc With {
+                .Point = ToVec(bend.AxisPoint), .Axis = ToVec(bend.AxisDirection.Unit()), .Low = bend.AxisMin, .High = bend.AxisMax, .Outward = bend.Up,
+                .Radius = bend.SurfaceRadius + If(bend.Up, model.Thickness, -model.Thickness)}).ToList()
+            SheetSkins.Mark(view.Quads, Function(index) model.SkinFaces.Contains(faces(index)), model.Thickness, arcs)
+            Return view
         End Function
 
         ''' <param name="faceOfQuad">Kui antud: iga nelinurga lähtetahk samas järjekorras (SolidFold seob pinnad äärte ja painetega).</param>

@@ -61,6 +61,83 @@ Friend Module SolidFoldRegression
         Return worst
     End Function
 
+    ' 1.41.0: lehe pooled 3D-pildil. Mõlemad pooled peavad olema terved (pindala vahe on ainult painete sise- ja väliskaar), teineteisest
+    ' paksuse kaugusel, ja pealmine pool on see, mille poole "üles" painded lähevad: sirgeks laotatult vaatab see põhiääre normaali suunas.
+    Private Sub CheckSides(name As String, model As SheetMetalModel, fold As SolidFold)
+        Dim area = Function(quads As IEnumerable(Of MeshQuad), side As Integer) quads.Where(Function(quad) quad.Side = side).Sum(
+                       Function(quad)
+                           Dim a = quad.Corners(0), b = quad.Corners(1), c = quad.Corners(2), d = quad.Corners(3)
+                           Dim ux = c.X - a.X, uy = c.Y - a.Y, uz = c.Z - a.Z, vx = d.X - b.X, vy = d.Y - b.Y, vz = d.Z - b.Z
+                           Return Math.Sqrt((uy * vz - uz * vy) ^ 2 + (uz * vx - ux * vz) ^ 2 + (ux * vy - uy * vx) ^ 2) / 2
+                       End Function)
+        Dim made = StepMesh.BuildSheet(model).ViewQuads(), level = fold.Frame(New Double(fold.BendCount - 1) {})
+        Dim top = area(level, 1), bottom = area(level, -1), edge = area(level, 0)
+        If top < 1000 OrElse Math.Abs(top - bottom) > 0.08 * top OrElse edge > 0.2 * top Then
+            Throw New Exception(name & ": lehe pooled 3D-pildil on valed: pealt " & top.ToString("0") & ", alt " & bottom.ToString("0") & ", servad " & edge.ToString("0") & " mm².")
+        End If
+        If Not made.Select(Function(quad) quad.Side).SequenceEqual(level.Select(Function(quad) quad.Side)) Then Throw New Exception(name & ": pooled peavad painutamisel samaks jääma.")
+        Dim up = level.First(Function(quad) quad.Side = 1 AndAlso quad.CornerNormals Is Nothing).Normal
+        ' Mõne sajandiku laiune aste leevenduse servas võib juhuslikult olla täpselt paksuse kaugusel: seda pildil näha ei ole.
+        Dim wrong = area(level.Where(Function(item) item.Side <> 0 AndAlso item.CornerNormals Is Nothing AndAlso
+                                         (up.X * item.Normal.X + up.Y * item.Normal.Y + up.Z * item.Normal.Z) * item.Side < 0.99).Select(Function(item) New MeshQuad With {.Corners = item.Corners, .Side = 1}), 1)
+        If wrong > 0.005 * top Then Throw New Exception(name & ": sirgel lehel peab üks pool olema tervikuna pealt ja teine alt (valesti " & wrong.ToString("0") & " mm²).")
+        ' "Üles" painde sisekaar on väiksem ja kuulub pealmisele poolele.
+        Dim tagged = fold.Frame(Nothing, Function(bendIndex) bendIndex)
+        For Each bend In model.Bends
+            Dim number = bend.Index
+            Dim own = tagged.Where(Function(quad) quad.BendIndex = number).ToList()
+            If own.Count = 0 Then Continue For
+            If (area(own, 1) < area(own, -1)) <> bend.Up Then Throw New Exception(name & ": painde " & (number + 1) & " sisekülg peab olema " & If(bend.Up, "pealmine", "alumine") & " pool (pealt " & area(own, 1).ToString("0.#") & ", alt " & area(own, -1).ToString("0.#") & ", muu " & area(own, 0).ToString("0.#") & " mm²).")
+        Next
+    End Sub
+
+    ' 1.41.0: profiil, mille enamus paindeid on "alla", pööratakse tabelis ja simulatsioonis ümber (Unfolder.SheetProfile.IsTurned). Pärast
+    ' pooltevahetust on 3D-detaili pealmine pool samuti painete siseküljel.
+    Private Sub TurnedProfile(folder As String)
+        For Each up In {True, False}
+            Dim model = Bent(folder, If(up, "auguga-yles", "auguga-alla"), 1.5, 200, 120, {Line(40, 0, 40, 120, up, 90), Line(160, 0, 160, 120, up, 90)},
+                             {New SketchHole With {.X = 100, .Y = 60, .Diameter = 30}})
+            Dim reason As String = Nothing
+            Dim profile = Unfolder.TryProfile(model, reason)
+            If profile Is Nothing OrElse profile.IsConstantSection Then Throw New Exception("Auguga profiil: " & If(reason, "ristlõige ei tohi olla ühesugune."))
+            If Not profile.Flanges.Take(2).All(Function(flange) flange.Up) OrElse profile.IsTurned <> model.Bends.All(Function(bend) Not bend.Up) Then Throw New Exception("Auguga profiil: pööramise märge on vale.")
+            Dim quads = StepMesh.BuildSheet(model).ViewQuads()
+            If profile.IsTurned Then SheetSkins.Turn(quads)
+            ' Kaarepind, mille raadius on väiksem (siseküljel), on kitsam: pealt peab see olema.
+            Dim width = Function(side As Integer) quads.Where(Function(quad) quad.Side = side AndAlso quad.CornerNormals IsNot Nothing AndAlso Math.Abs(quad.Normal.X) > 0.05 AndAlso Math.Abs(quad.Normal.Y) > 0.05).
+                            Sum(Function(quad) Math.Sqrt((quad.Corners(0).X - quad.Corners(2).X) ^ 2 + (quad.Corners(0).Y - quad.Corners(2).Y) ^ 2))
+            If width(1) <= 0 OrElse width(1) >= width(-1) Then Throw New Exception("Auguga profiil (" & If(up, "üles", "alla") & "): sisekülg peab 3D-s olema pealmine pool nagu simulatsioonis (" & width(1).ToString("0.##") & " / " & width(-1).ToString("0.##") & ").")
+        Next
+    End Sub
+
+    ' 1.41.0: joonisest tehtud detail. 3D-võrgu pooled tulevad joonise märgetest, tabel ja simulatsioon STEP-mudelist, mille põhipind võib
+    ' olla kumb tahes joonise pool (SheetSkins.SkinIsDrawingBottom). Pärast pööramist peab "üles" paindeid olema sama palju kui tabelis.
+    Private Sub DrawingSides(folder As String)
+        For Each spots In {New Double() {40, 160, 220}, New Double() {40, 100, 220}, New Double() {60, 130, 200}}
+            For Each hole In {(100.0, 60.0), (20.0, 60.0), (190.0, 60.0), (0.0, 0.0)}
+                For mask = 0 To 7
+                    Dim up = Enumerable.Range(0, 3).Select(Function(k) (mask >> k And 1) = 1).ToArray()
+                    Dim width = 260.0, corners = {(0.0, 0.0), (width, 0.0), (width, 120.0), (0.0, 120.0)}
+                    Dim contour = Enumerable.Range(0, 4).Select(Function(k) DrawSegment.Line(corners(k).Item1, corners(k).Item2, corners((k + 1) Mod 4).Item1, corners((k + 1) Mod 4).Item2)).ToList()
+                    Dim holes As New List(Of FlatBlank.Hole)
+                    If hole.Item1 > 0 AndAlso spots.All(Function(x) Math.Abs(x - hole.Item1) > 14) Then holes.Add(New FlatBlank.Hole With {.X = hole.Item1, .Y = hole.Item2, .Diameter = 14})
+                    Dim marks = spots.Select(Function(x, k) New DrawingBendMark With {.X1 = x, .Y1 = 0, .X2 = x, .Y2 = 120, .Angle = 90, .Up = up(k), .Radius = 1.5, .Length = 120}).ToList()
+                    Dim report As New BentSolidReport
+                    Dim solidFile = Path.Combine(folder, "pooled.step")
+                    BentSolidStep.Write(solidFile, "pooled", contour, holes, marks, 1.5, report)
+                    Dim model = SheetMetalModel.Load(solidFile)
+                    model.Corners = report
+                    Dim reason As String = Nothing
+                    Dim profile = Unfolder.TryProfile(model, reason)
+                    If profile Is Nothing Then Throw New Exception("Joonise pooled: " & reason)
+                    Dim turned = profile.IsTurned <> SheetSkins.SkinIsDrawingBottom(model)
+                    Dim tableUp = profile.Flanges.Take(3).Where(Function(flange) flange.Up).Count(), drawnUp = up.Where(Function(item) item <> turned).Count()
+                    If tableUp <> drawnUp Then Throw New Exception("Joonise pooled: painded " & String.Join(" ", spots) & ", suunad " & String.Join(" ", up) & ": tabelis on üles " & tableUp & ", 3D-s " & drawnUp & ".")
+                Next
+            Next
+        Next
+    End Sub
+
     Private Sub CheckPart(name As String, model As SheetMetalModel, bendCount As Integer)
         If model.Bends.Count <> bendCount Then Throw New Exception(name & ": mudelis peab olema " & bendCount & " painet, on " & model.Bends.Count)
         Dim problem As String = Nothing
@@ -95,6 +172,7 @@ Friend Module SolidFoldRegression
             If Gap(half, solid) < 1 OrElse Gap(half, flat) < 1 Then Throw New Exception(name & ": poolik samm peab erinema nii valmis kui ka lamedast olekust.")
             If half.SelectMany(Function(quad) quad.Corners).Any(Function(p) Not (Double.IsFinite(p.X) AndAlso Double.IsFinite(p.Y) AndAlso Double.IsFinite(p.Z))) Then Throw New Exception(name & ": pooliku sammu võrgus on vigane punkt.")
         End If
+        CheckSides(name, model, fold)
         ' Ümbris katab valmis ja lameda oleku.
         Dim box = fold.Envelope(order)
         For Each p In solid.Concat(flat).SelectMany(Function(quad) quad.Corners)
@@ -116,6 +194,8 @@ Friend Module SolidFoldRegression
         Directory.CreateDirectory(folder)
         Try
             NarrowWall(folder)
+            TurnedProfile(folder)
+            DrawingSides(folder)
             ' Kandik eri kõrguste, nurkade ja suundadega (ei ole peegelsümmeetriline) ning avaga.
             CheckPart("kandik", Bent(folder, "kandik", 1.5, 260, 180,
                                      {Line(0, 15, 260, 15, True, 90), Line(0, 140, 260, 140, False, 90), Line(20, 0, 20, 180, True, 120), Line(210, 0, 210, 180, True, 90)},

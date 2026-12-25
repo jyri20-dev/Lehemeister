@@ -9,6 +9,8 @@ Namespace Bending
     Public Class BentMesh
         Public ReadOnly Property Vertices As New List(Of Double())
         Public ReadOnly Property Triangles As New List(Of Integer())
+        ''' <summary>1.41.0: iga kolmnurga lehe pool (1 = pealt, -1 = alt, 0 = lõigatud serv); tühi, kui võrgu tegija seda ei tea.</summary>
+        Public ReadOnly Property Sides As New List(Of SByte)
         ''' <summary>Servi, mida kasutab ainult üks kolmnurk (0 = võrk on täiesti suletud).</summary>
         Public Property OpenEdges As Integer
         Public ReadOnly Property Notes As New List(Of String)

@@ -137,7 +137,7 @@ Namespace Bending
                     If arrive(i + 1) Then mask = mask Or 2
                     If i = n - 2 AndAlso arrive(0) Then mask = mask Or 8
                     result.Add(New MeshQuad With {.Corners = {output(0), output(i), output(i + 1), output(i + 1)}, .Normal = quad.Normal,
-                                                  .BendIndex = quad.BendIndex, .FlangeIndex = quad.FlangeIndex, .EdgeMask = mask})
+                                                  .BendIndex = quad.BendIndex, .FlangeIndex = quad.FlangeIndex, .EdgeMask = mask, .Side = quad.Side})
                 Next
             Next
             Summarize(section)

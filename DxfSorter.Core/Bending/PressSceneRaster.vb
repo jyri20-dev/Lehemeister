@@ -7,6 +7,8 @@ Namespace Bending
         Public Property Width As Integer
         Public Property Height As Integer
         Public Property Pixels As Integer()
+        ' 1.41.0: operaatori silti ei joonistata, kui põrand ja sein on peidetud.
+        Public Property ShowOperator As Boolean = True
         ' Kokkupuutepunkt pildi koordinaatides; Nothing = kokkupõrget ei ole.
         Public Property ContactX As Double?
         Public Property ContactY As Double?
@@ -37,10 +39,11 @@ Namespace Bending
                 Case SceneKind.Table, SceneKind.Ram : Return Rgb(168, 180, 196)
                 Case SceneKind.DieAdapter : Return Rgb(140, 156, 176)
                 Case SceneKind.Die : Return Rgb(104, 122, 144)
-                Case SceneKind.Punch : Return Rgb(196, 132, 84)
-                Case SceneKind.Part : Return Rgb(46, 120, 182)
+                ' 1.41.0: oranž ja sinine on detaili pooled, tööriistad on hallid ja tagapiire lilla.
+                Case SceneKind.Punch : Return Rgb(132, 146, 166)
+                Case SceneKind.Part : Return Rgb(166, 180, 196)
                 Case SceneKind.CrossWall : Return Rgb(72, 146, 200)
-                Case SceneKind.BackGauge : Return Rgb(214, 160, 70)
+                Case SceneKind.BackGauge : Return Rgb(142, 118, 182)
                 Case Else : Return Rgb(226, 40, 34)
             End Select
         End Function
@@ -103,7 +106,8 @@ Namespace Bending
         ''' supersample 1…3: silumine (lohistamise ajal 1, muidu 2).</summary>
         Public Function Render(model As PressSceneModel, width As Integer, height As Integer, yaw As Double, pitch As Double, zoom As Double,
                                panX As Double, panY As Double, overview As Boolean, fitYaw As Double, fitPitch As Double,
-                               Optional supersample As Integer = 2, Optional margin As Integer = 24, Optional fitModel As PressSceneModel = Nothing) As SceneImage
+                               Optional supersample As Integer = 2, Optional margin As Integer = 24, Optional fitModel As PressSceneModel = Nothing,
+                               Optional options As SceneOptions = Nothing) As SceneImage
             If model Is Nothing OrElse model.Faces.Count = 0 OrElse width < 8 OrElse height < 8 Then Return Nothing
             Dim ss = Math.Clamp(supersample, 1, 3)
             ' fitModel (nt PressScene3D.SceneEnvelope kõigist sammudest): mõõtkava ja pööramise kese selle järgi, et pilt esitamisel paigal püsiks.
@@ -119,6 +123,8 @@ Namespace Bending
             Next
             Dim solidPoints = fit.Faces.SelectMany(Function(face) face.Points).ToArray()
             Dim guide = BuildGuide(solidPoints, centre)
+            Dim showGuide = options Is Nothing OrElse options.Guides
+            If Not showGuide Then guide.Boxes.Clear()
             ' Põrand ja sein peavad pildile mahtuma.
             For Each p In guide.Boxes.SelectMany(Function(box) guide.Corners(box))
                 Dim v = Rotate(p, centre, fitYaw, fitPitch)
@@ -158,11 +164,13 @@ Namespace Bending
                 Dim view = face.Points.Select(Function(p) Rotate(p, centre, yaw, pitch)).ToArray()
                 Dim n = Normal(view)
                 Dim light = If(n.Item4 < 0.000000001, 0.8, Math.Abs(n.Item1 * lx + n.Item2 * ly + n.Item3 * lz))
-                Dim tint = If(face.Hazard, Rgb(226, 64, 48), KindColor(face.Kind))
-                Dim strength = 0.5 + 0.5 * light
+                Dim tint = If(face.Hazard, Rgb(226, 64, 48), If(face.Side > 0, MeshRaster.TopColor, If(face.Side < 0, MeshRaster.BottomColor, KindColor(face.Kind))))
+                Dim strength = If(face.Side = 0, 0.5 + 0.5 * light, 0.66 + 0.36 * light)
                 Dim shaded = Shade(tint, strength)
                 Dim see = face.Kind = SceneKind.Ram OrElse face.Kind = SceneKind.Table OrElse face.Kind = SceneKind.Frame
-                Dim alpha = If(see, If(overview, 225, If(face.Hazard, 175, 120)), 255)
+                Dim alpha = If(see AndAlso Not (options IsNot Nothing AndAlso options.SolidPress), If(overview, 225, If(face.Hazard, 175, 120)), 255)
+                If options IsNot Nothing AndAlso options.ClearTools AndAlso Not face.Hazard AndAlso
+                    (face.Kind = SceneKind.Punch OrElse face.Kind = SceneKind.Die OrElse face.Kind = SceneKind.DieAdapter) Then alpha = 105
                 For i = 0 To tris.Length - 1 Step 3
                     Dim a = screen(tris(i)), b = screen(tris(i + 1)), c = screen(tris(i + 2))
                     If alpha = 255 Then
@@ -199,6 +207,7 @@ Namespace Bending
             Dim image As New SceneImage With {.Width = width, .Height = height, .Pixels = Downsample(pixels, w, h, ss)}
             ' Operaatori nool ja silt pööravad vaatega kaasa (X: − operaatori pool, + tagapiirde pool).
             Dim tail = project(guide.ArrowTail), tip = project(guide.ArrowTip)
+            image.ShowOperator = showGuide
             image.OperatorX = tail.X / ss : image.OperatorY = tail.Y / ss
             image.ArrowX = tip.X / ss : image.ArrowY = tip.Y / ss
             If model.Contact.HasValue Then

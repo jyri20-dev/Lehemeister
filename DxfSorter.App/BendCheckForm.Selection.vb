@@ -62,7 +62,7 @@ Partial Friend Class BendCheckForm
             End If
         End If
         selectedBendLabel.Text = text
-        selectedBendLabel.Visible = text.Length > 0 AndAlso currentView <> "sketch"
+        selectedBendLabel.Visible = text.Length > 0 AndAlso Not tightView AndAlso currentView <> "sketch"
     End Sub
 
     Private Shared Function BendSelectionText(index As Integer, angle As Double, up As Boolean, radii As String, deduction As Double, source As String) As String

@@ -430,8 +430,10 @@ Namespace Bending
                                Return found
                            End Function
             Dim half = thickness / 2
-            Dim addTriangle = Sub(a As Integer, b As Integer, c As Integer)
-                                  If a <> b AndAlso b <> c AndAlso a <> c Then mesh.Triangles.Add({a, b, c})
+            Dim addTriangle = Sub(a As Integer, b As Integer, c As Integer, side As SByte)
+                                  If a = b OrElse b = c OrElse a = c Then Return
+                                  mesh.Triangles.Add({a, b, c})
+                                  mesh.Sides.Add(side)
                               End Sub
             For Each t In flat
                 Dim top(2) As Integer, bottom(2) As Integer
@@ -439,8 +441,8 @@ Namespace Bending
                     top(i) = vertexId(FoldPoint(bends, t(2 * i), t(2 * i + 1), half))
                     bottom(i) = vertexId(FoldPoint(bends, t(2 * i), t(2 * i + 1), -half))
                 Next
-                addTriangle(top(0), top(1), top(2))
-                addTriangle(bottom(0), bottom(2), bottom(1))
+                addTriangle(top(0), top(1), top(2), 1)
+                addTriangle(bottom(0), bottom(2), bottom(1), -1)
             Next
 
             ' Küljed: servad, mida kasutab ainult üks lame kolmnurk.
@@ -471,8 +473,8 @@ Namespace Bending
                     Dim qb = vertexId(FoldPoint(bends, t(2 * j), t(2 * j + 1), -half))
                     Dim qt = vertexId(FoldPoint(bends, t(2 * j), t(2 * j + 1), half))
                     Dim pt = vertexId(FoldPoint(bends, t(2 * i), t(2 * i + 1), half))
-                    addTriangle(pb, qb, qt)
-                    addTriangle(pb, qt, pt)
+                    addTriangle(pb, qb, qt, 0)
+                    addTriangle(pb, qt, pt, 0)
                 Next
             Next
 

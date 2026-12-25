@@ -68,6 +68,13 @@ Friend Class BendSketchCanvas
         UpdateSketch()
     End Sub
 
+    ''' <summary>Kas lõik on pooleli (Esc katkestab selle).</summary>
+    Public ReadOnly Property HasPendingSegment As Boolean
+        Get
+            Return sketchPoints.Count > 0 AndAlso (hoverActive OrElse clickedSegment >= 0)
+        End Get
+    End Property
+
     Public Sub CancelPendingSegment()
         clickedSegment = -1
         hoverActive = False

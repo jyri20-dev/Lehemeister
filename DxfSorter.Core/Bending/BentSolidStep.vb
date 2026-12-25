@@ -180,6 +180,12 @@ Namespace Bending
             If report IsNot Nothing Then
                 report.DrawingContour.Clear()
                 report.DrawingContour.AddRange(contour)
+                If builder.faceDefs.Count > 0 AndAlso builder.flats.Count > 0 Then
+                    ' BuildFaces: esimene tahk on esimese sirge osa pealmine pool.
+                    Dim top = builder.faceDefs(0)
+                    report.TopPoint = New StepImport.V3(top.Origin.X, top.Origin.Y, top.Origin.Z)
+                    report.TopNormal = New StepImport.V3(top.Axis.X, top.Axis.Y, top.Axis.Z)
+                End If
                 report.DrawingBends.Clear()
                 report.DrawingBends.AddRange(builder.bends.Select(Function(b) (b.Cx, b.Cy, b.Ux, b.Uy, b.Sg > 0)))
                 report.DrawingHoles.Clear()
@@ -1704,8 +1710,10 @@ NextHole:
                              mesh.Vertices.Add({v3.X, v3.Y, v3.Z})
                              Return found
                          End Function
-            Dim addTriangle = Sub(a As Integer, b As Integer, c As Integer)
-                                  If a <> b AndAlso b <> c AndAlso a <> c Then mesh.Triangles.Add({a, b, c})
+            Dim addTriangle = Sub(a As Integer, b As Integer, c As Integer, side As SByte)
+                                  If a = b OrElse b = c OrElse a = c Then Return
+                                  mesh.Triangles.Add({a, b, c})
+                                  mesh.Sides.Add(side)
                               End Sub
             Dim regions = flats.Select(Function(f) (Region:=f, Zone:=False)).Concat(zones.Select(Function(z) (Region:=z, Zone:=True))).ToList()
             For Each entry In regions
@@ -1749,8 +1757,8 @@ NextHole:
                 For Each tri In tris
                     Dim top = tri.Select(Function(p) vertex(p, 1, mapper)).ToArray()
                     Dim bottom = tri.Select(Function(p) vertex(p, -1, mapper)).ToArray()
-                    addTriangle(top(0), top(1), top(2))
-                    addTriangle(bottom(0), bottom(2), bottom(1))
+                    addTriangle(top(0), top(1), top(2), 1)
+                    addTriangle(bottom(0), bottom(2), bottom(1), -1)
                 Next
                 ' Küljed: kontuuri ja avade servad (mitte painde piirjooned, need on naaberosaga ühised).
                 For Each l In {reg.Outer}.Concat(reg.Holes)
@@ -1772,8 +1780,8 @@ NextHole:
                         For j = 0 To pts.Count - 2
                             Dim pb = vertex(pts(j), -1, mapper), qb = vertex(pts(j + 1), -1, mapper)
                             Dim qt = vertex(pts(j + 1), 1, mapper), pt = vertex(pts(j), 1, mapper)
-                            addTriangle(pb, qb, qt)
-                            addTriangle(pb, qt, pt)
+                            addTriangle(pb, qb, qt, 0)
+                            addTriangle(pb, qt, pt, 0)
                         Next
                     Next
                 Next
@@ -1994,6 +2002,9 @@ NextHole:
                 Return If(CornerCuts.Count = 0, 0, CornerCuts.Max(Function(cut) cut.Reach) * Math.Sqrt(2))
             End Get
         End Property
+        ''' <summary>1.41.0: joonise pealmise poole (painded "üles" on selle poole) punkt ja normaal STEP-mudelis; normaal 0 = teadmata.</summary>
+        Public Property TopPoint As StepImport.V3
+        Public Property TopNormal As StepImport.V3
         ''' <summary>Mida mudelis lihtsustati.</summary>
         Public ReadOnly Property Notes As New List(Of String)
         ''' <summary>1.28.1: märkused, mida kasutaja peab Painutuse aknas nägema (need on ka loendis <see cref="Notes"/>).</summary>

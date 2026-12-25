@@ -71,6 +71,7 @@ Namespace StepImport
             Public Corners As Corner()
             Public HasCornerNormals As Boolean
             Public EdgeMask As Integer
+            Public Side As SByte
             ' Painde number, kui kõik nurgad on samal paindel; muidu −1.
             Public BendTag As Integer = -1
         End Class
@@ -166,7 +167,7 @@ Namespace StepImport
 
             ' Pinnad: võrk koos lähtetahuga.
             Dim faceOfQuad As New List(Of BrepFace)
-            Dim view = StepMesh.Build({model.Solid}, faceOfQuad)
+            Dim view = StepMesh.BuildSheet(model, faceOfQuad)
             If view.Quads.Count = 0 OrElse faceOfQuad.Count <> view.Quads.Count Then
                 problem = "mudeli pindu ei saanud 3D-s näidata."
                 Return Nothing
@@ -206,7 +207,7 @@ Namespace StepImport
             For q = 0 To view.Quads.Count - 1
                 Dim quad = view.Quads(q)
                 Dim face = faceOfQuad(q)
-                Dim patch As New FacePatch With {.EdgeMask = quad.EdgeMask, .HasCornerNormals = quad.CornerNormals IsNot Nothing, .Corners = New Corner(quad.Corners.Length - 1) {}}
+                Dim patch As New FacePatch With {.EdgeMask = quad.EdgeMask, .Side = quad.Side, .HasCornerNormals = quad.CornerNormals IsNot Nothing, .Corners = New Corner(quad.Corners.Length - 1) {}}
                 Dim knownFlange = -1, knownLink = -1
                 If Not flangeOfFace.TryGetValue(face, knownFlange) Then knownFlange = -1
                 If Not linkOfFace.TryGetValue(face, knownLink) Then knownLink = -1
@@ -455,7 +456,7 @@ Namespace StepImport
                 Next
                 Dim length = Math.Sqrt(nx * nx + ny * ny + nz * nz)
                 Dim faceNormal = If(length < 0.000000000001, normals(0), New Vec3(nx / length, ny / length, nz / length))
-                result.Add(New MeshQuad With {.Corners = points, .Normal = faceNormal, .EdgeMask = patch.EdgeMask,
+                result.Add(New MeshQuad With {.Corners = points, .Normal = faceNormal, .EdgeMask = patch.EdgeMask, .Side = patch.Side,
                                               .CornerNormals = If(patch.HasCornerNormals, normals, Nothing),
                                               .BendIndex = If(tagOf Is Nothing OrElse patch.BendTag < 0, -1, tagOf(patch.BendTag))})
             Next

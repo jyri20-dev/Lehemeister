@@ -11,6 +11,11 @@ Namespace Bending
         Private Sub New()
         End Sub
 
+        Public Const TopColor As Integer = &HF5A623
+        Public Const BottomColor As Integer = &H4682B4
+        Public Const PlainColor As Integer = &HA6B4C4
+        Public Const PickedColor As Integer = &H3CBE64
+
         Private Shared ReadOnly normalCache As New ConditionalWeakTable(Of Object, Vec3())
 
         Private Shared Function Rgb(r As Integer, g As Integer, b As Integer) As Integer
@@ -20,14 +25,21 @@ Namespace Bending
         ''' <summary>Detaili pilt: pikslid 0xAARRGGBB rida-realt ülevalt, suurus width × height. fit = pikslit millimeetri kohta
         ''' (nagu vaates), keskpunkt ekraani keskel. highlightBend: esiletõstetud paine (−1 = mitte ükski). supersample 1…3.</summary>
         Public Shared Function Render(quads As IList(Of MeshQuad), centre As Vec3, yawDegrees As Double, pitchDegrees As Double, fit As Double,
-                                      width As Integer, height As Integer, highlightBend As Integer, supersample As Integer, background As Integer) As Integer()
+                                      width As Integer, height As Integer, highlightBend As Integer, supersample As Integer, background As Integer, Optional lowBackground As Integer = 0) As Integer()
             Dim ss = Math.Clamp(supersample, 1, 3)
             Dim w = Math.Max(1, width) * ss, h = Math.Max(1, height) * ss
             Dim pixels(w * h - 1) As Integer
             Dim depth(w * h - 1) As Single
-            For i = 0 To pixels.Length - 1
-                pixels(i) = background
-                depth(i) = Single.NegativeInfinity
+            ' Taust: ülevalt alla sujuv üleminek, kui alumine värv on antud.
+            Dim low = If(lowBackground = 0, background, lowBackground)
+            For row = 0 To h - 1
+                Dim t = row / Math.Max(1, h - 1)
+                Dim back = Rgb(CInt(((background >> 16) And 255) * (1 - t) + ((low >> 16) And 255) * t), CInt(((background >> 8) And 255) * (1 - t) + ((low >> 8) And 255) * t),
+                               CInt((background And 255) * (1 - t) + (low And 255) * t))
+                For i = row * w To row * w + w - 1
+                    pixels(i) = back
+                    depth(i) = Single.NegativeInfinity
+                Next
             Next
             If quads Is Nothing OrElse quads.Count = 0 OrElse fit <= 0 Then Return Downsample(pixels, w, h, ss)
             Dim normals = CornerNormalsOf(quads)
@@ -56,10 +68,13 @@ Namespace Bending
                     Dim n = normals(qi * 4 + c)
                     Dim n1x = cy * n.X + sy * n.Z, n1z = -sy * n.X + cy * n.Z
                     Dim vx = n1x, vy = cp * n.Y - sp * n1z, vz = sp * n.Y + cp * n1z
-                    light(c) = 0.35 + 0.65 * Math.Max(0, vx * lx + vy * ly + vz * lz)
+                    ' Lehe pooled on heledamad (värv peab olema äratuntav ka varjus), paksuse küljed tumedamad.
+                    light(c) = If(q.Side = 0, 0.42 + 0.58 * Math.Max(0, vx * lx + vy * ly + vz * lz), 0.62 + 0.4 * Math.Max(0, vx * lx + vy * ly + vz * lz))
                 Next
                 Dim picked = highlightBend >= 0 AndAlso q.BendIndex = highlightBend
-                Dim r = If(picked, 255, 150), g = If(picked, 150, 172), b = If(picked, 40, 198)
+                ' Pealt oranž, alt sinine, paksus hall; valitud paine roheline.
+                Dim tint = If(picked, PickedColor, If(q.Side > 0, TopColor, If(q.Side < 0, BottomColor, PlainColor)))
+                Dim r = (tint >> 16) And 255, g = (tint >> 8) And 255, b = tint And 255
                 FillTriangle(px(0), py(0), pz(0), light(0), px(1), py(1), pz(1), light(1), px(2), py(2), pz(2), light(2), r, g, b, pixels, depth, w, h)
                 FillTriangle(px(0), py(0), pz(0), light(0), px(2), py(2), pz(2), light(2), px(3), py(3), pz(3), light(3), r, g, b, pixels, depth, w, h)
             Next
@@ -68,16 +83,18 @@ Namespace Bending
             For qi = 0 To quads.Count - 1
                 If Not front(qi) Then Continue For
                 Dim q = quads(qi)
-                If q.BendIndex >= 0 OrElse q.EdgeMask = 0 Then Continue For
+                ' 1.41.0: valitud painde ääred jämeda rohelise joonega, et väikese raadiusega paine oleks ka kaugelt näha.
+                Dim picked = highlightBend >= 0 AndAlso q.BendIndex = highlightBend AndAlso q.Side <> 0
+                If Not picked AndAlso (q.EdgeMask = 0 OrElse (q.BendIndex >= 0 AndAlso q.EdgeMask = 15)) Then Continue For
                 For c = 0 To 3
-                    If (q.EdgeMask And (1 << c)) = 0 Then Continue For
+                    If Not picked AndAlso (q.EdgeMask And (1 << c)) = 0 Then Continue For
                     Dim a = q.Corners(c), e = q.Corners((c + 1) Mod 4)
                     Dim ax = a.X - centre.X, ay = a.Y - centre.Y, az = a.Z - centre.Z
                     Dim ex = e.X - centre.X, ey = e.Y - centre.Y, ez = e.Z - centre.Z
                     Dim a1 = cy * ax + sy * az, a2 = -sy * ax + cy * az
                     Dim e1 = cy * ex + sy * ez, e2 = -sy * ex + cy * ez
                     DrawEdge(ox + a1 * scale, oy - (cp * ay - sp * a2) * scale, sp * ay + cp * a2,
-                             ox + e1 * scale, oy - (cp * ey - sp * e2) * scale, sp * ey + cp * e2, bias, pixels, depth, w, h, ss)
+                             ox + e1 * scale, oy - (cp * ey - sp * e2) * scale, sp * ey + cp * e2, bias, pixels, depth, w, h, If(picked, 2 * ss + 1, ss), If(picked, PickedColor, 0))
                 Next
             Next
             Return Downsample(pixels, w, h, ss)
@@ -180,7 +197,7 @@ Namespace Bending
         End Sub
 
         Private Shared Sub DrawEdge(ax As Double, ay As Double, az As Double, bx As Double, by As Double, bz As Double, bias As Single,
-                                    pixels As Integer(), depth As Single(), w As Integer, h As Integer, ss As Integer)
+                                    pixels As Integer(), depth As Single(), w As Integer, h As Integer, ss As Integer, Optional color As Integer = 0)
             ' Väljaspool pilti olev osa ära (suurendatud vaates võivad servad olla väga pikad).
             Dim t0 = 0.0, t1 = 1.0
             If Not Clip(ax, bx, -2, w + 2, t0, t1) OrElse Not Clip(ay, by, -2, h + 2, t0, t1) Then Return
@@ -200,6 +217,10 @@ Namespace Bending
                         If xx < 0 OrElse xx >= w Then Continue For
                         Dim index = yy * w + xx
                         If z + bias < depth(index) Then Continue For
+                        If color <> 0 Then
+                            pixels(index) = Rgb((color >> 16) And 255, (color >> 8) And 255, color And 255)
+                            Continue For
+                        End If
                         Dim old = pixels(index)
                         pixels(index) = Rgb((((old >> 16) And 255) * 30 + 45 * 70) \ 100, (((old >> 8) And 255) * 30 + 55 * 70) \ 100, ((old And 255) * 30 + 70 * 70) \ 100)
                     Next

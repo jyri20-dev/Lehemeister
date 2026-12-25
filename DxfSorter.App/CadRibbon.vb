@@ -507,6 +507,8 @@ Friend NotInheritable Class CadRibbon
 
     Protected Overrides Sub OnMouseLeave(e As EventArgs)
         MyBase.OnMouseLeave(e)
+        ' Vana spikker ei tohi jääda ootama: muidu ilmus see järgmise saki kohale ja varjas selle.
+        tips.SetToolTip(Me, "")
         If hoverItem Is Nothing AndAlso hoverTab Is Nothing AndAlso Not hoverOverflow Then Return
         hoverItem = Nothing
         hoverTab = Nothing
@@ -529,6 +531,7 @@ Friend NotInheritable Class CadRibbon
         If page IsNot Nothing Then
             activeTab = page
             hoverItem = Nothing
+            tips.SetToolTip(Me, "")
             Invalidate()
             Return
         End If

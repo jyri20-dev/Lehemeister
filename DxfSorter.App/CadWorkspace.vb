@@ -37,6 +37,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Controls.Add(host)
         Controls.Add(sideBar)
         Controls.Add(bottomBar)
+        Controls.Add(commandPanel)
         Controls.Add(ribbon)
         FileDrop.Enable(Me, {".step", ".stp", ".dxf", ".dwg"}, Sub(names) OpenFile(names(0)))
     End Sub
@@ -99,7 +100,13 @@ Partial Friend NotInheritable Class CadWorkspace
     End Sub
 
     Private Function HasObjects() As Boolean
-        Return cad IsNot Nothing AndAlso cad.CadFrame.Project IsNot Nothing AndAlso cad.CadFrame.Project.GetActiveModel().Count > 0
+        If cad Is Nothing OrElse cad.CadFrame.Project Is Nothing Then Return False
+        ' 1.37.0: abijooned (ka teljed nullpunktis) ei ole joonis.
+        Dim model = cad.CadFrame.Project.GetActiveModel()
+        For index = 0 To model.Count - 1
+            If Not IsAuxObject(model(index)) Then Return True
+        Next
+        Return False
     End Function
 
     Private Function ConfirmReplace() As Boolean

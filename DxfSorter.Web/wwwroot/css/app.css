@@ -263,12 +263,10 @@ table.laser-grid tbody tr.selected td { background: var(--accent-soft); }
 /* Haldus → Vead */
 .log { max-height: 360px; overflow: auto; background: var(--input); border: 1px solid var(--border); padding: 8px; font-size: 12px; white-space: pre; }
 
-
 /* Sisselogimine: Lehemeister / Lehemeistri haldus */
 .login-switch { display: flex; gap: 0; margin: 4px 0 14px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .login-switch button { flex: 1; padding: 8px 10px; border: 0; background: var(--input); cursor: pointer; font: inherit; }
 .login-switch button.on { background: var(--accent); color: #fff; font-weight: 600; }
-
 
 .pending-card { border-left: 4px solid #d98b00; }
 
@@ -382,40 +380,13 @@ details.db-history table.grid { margin-top: 8px; font-size: 13px; color: var(--t
 .user-seats summary { color:var(--link); cursor:pointer }
 .user-device { display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding-block:6px; border-bottom:1px solid var(--line) }
 .user-device small { display:block; color:var(--muted) }
-
-.license-overview {
-  border-radius:14px;
-  border-top:4px solid var(--accent);
-  padding:clamp(14px,2vw,24px);
-}
 .license-title { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:10px }
 .license-title h1 { margin:0; color:var(--heading); font-size:clamp(23px,3vw,34px); letter-spacing:-.03em }
-.license-overview dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:8px; margin:16px 0 }
-.license-overview dl div { background:var(--input); border:1px solid var(--line); padding:10px 12px; border-radius:9px }
-.license-overview dt { color:var(--muted); font-weight:600 }
-.license-overview dd { margin:3px 0 0; font-size:25px; font-weight:750; font-variant-numeric:tabular-nums }
-.license-search { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-weight:600 }
-.license-search input { flex:1 1 200px; max-width:32rem }
-.license-accounts { display:grid; gap:8px }
-.license-account { padding:0; border-radius:11px }
-.license-account > summary {
-  display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;
-  align-items:center; gap:10px 14px; padding:13px 15px; cursor:pointer; list-style:none;
-}
-.license-account summary::-webkit-details-marker { display:none }
-.license-account[open] > summary { background:var(--input); border-radius:11px 11px 0 0 }
-.license-account-name strong { font-size:16px; color:var(--heading) }
-.license-account small { display:block; color:var(--muted); overflow-wrap:anywhere; margin-top:3px }
-.license-expand { color:var(--link); font-weight:650 }
-.license-account[open] .license-expand span { display:inline-block; transform:rotate(180deg) }
 .license-account-body { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:12px 15px 16px; gap:16px }
-.license-account h3 { margin-top:0 }
 .license-account-body .buttons,.license-features { display:flex; flex-wrap:wrap; gap:6px 10px }
 .license-features { padding:8px 0 }
 .license-account-body .field { max-width:28rem }
 @media (max-width:680px) {
-  .license-account > summary { grid-template-columns:minmax(0,1fr) auto }
-  .license-account .license-seats { grid-column:1; grid-row:2 }
   .license-account-body { grid-template-columns:minmax(0,1fr) }
 }
 
@@ -463,11 +434,6 @@ details.db-history table.grid { margin-top: 8px; font-size: 13px; color: var(--t
   background: color-mix(in srgb, var(--team, var(--accent)) 18%, var(--surface)); color: var(--team, var(--accent));
   border: 2px solid var(--team, var(--accent)); font-weight: 750; font-size: 14px; letter-spacing: .02em;
 }
-.me-line { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.me-line small { display: block; }
-
-.license-overview dl div.attention { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
-.license-overview dl div.attention dd { color: var(--warn); }
 .team-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .team-chip {
   display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; cursor: pointer;
@@ -479,37 +445,12 @@ details.db-history table.grid { margin-top: 8px; font-size: 13px; color: var(--t
 .team-chip.current b { color: #fff; }
 .team-chip.current .team-dot { background: #fff; }
 .team-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--team, var(--accent)); flex: none; }
-
-.team-group { margin-top: 18px; }
-.team-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px 2px; font-size: 17px; color: var(--heading); }
-.team-heading .team-dot { width: 12px; height: 12px; }
-.team-count { background: color-mix(in srgb, var(--team) 16%, var(--surface)); color: var(--team); border-radius: 999px; padding: 1px 9px; font-size: 13px; font-weight: 700; }
-.team-heading small { color: var(--muted); font-weight: 500; font-size: 13px; }
-
-.users-admin .license-account { border-left: 5px solid var(--team, var(--line)); transition: box-shadow .3s, border-color .3s; }
-.users-admin .license-account > summary {
-  grid-template-columns: auto minmax(130px, 1fr) minmax(0, 1.5fr) minmax(120px, auto) auto;
-  grid-template-rows: auto auto; row-gap: 6px;
-}
-.users-admin .license-account > summary .avatar { grid-row: 1 / span 2; }
-.users-admin .license-account-name { grid-row: 1 / span 2; min-width: 0; }
-.users-admin .account-badges { grid-column: 3; grid-row: 1; display: flex; flex-wrap: wrap; gap: 5px; }
-.users-admin .account-features { grid-column: 3; grid-row: 2; display: flex; flex-wrap: wrap; gap: 4px; }
-.users-admin .license-seats { grid-column: 4; grid-row: 1 / span 2; }
-.users-admin .license-expand { grid-column: 5; grid-row: 1 / span 2; }
-.users-admin .license-account.inactive { opacity: .72; }
-.users-admin .license-account.inactive .license-account-name strong { text-decoration: line-through; text-decoration-color: var(--off); }
 .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 650; border: 1px solid transparent; white-space: nowrap; }
 .badge.team { background: color-mix(in srgb, var(--team) 15%, var(--surface)); color: color-mix(in srgb, var(--team) 80%, var(--text)); border-color: color-mix(in srgb, var(--team) 35%, transparent); }
 .badge.admin { background: var(--accent-soft); color: var(--accent); }
 :root[data-theme=dark] .badge.admin { color: var(--text); }
 .badge.off { background: var(--readonly); color: var(--muted); border-color: var(--line); }
 .badge.saved { background: var(--good-bg); color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); animation: toast-in .25s ease-out; }
-.feature-pill { font-size: 11.5px; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--line); white-space: nowrap; }
-.feature-pill.on { background: var(--input); color: var(--text); border-color: var(--border); }
-.feature-pill.none { color: var(--warn); background: var(--warn-bg); border-color: transparent; }
-.license-account.just-saved { border-color: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 35%, transparent), var(--shadow); }
-.license-account.just-saved > summary { animation: saved-flash 1.6s ease-out; }
 @keyframes saved-flash { 0% { background: var(--good-bg); } 100% { background: transparent; } }
 .account-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; margin: 0 0 10px; }
 .account-facts dt { color: var(--muted); font-size: 12.5px; }
@@ -527,32 +468,12 @@ details.db-history table.grid { margin-top: 8px; font-size: 13px; color: var(--t
 .chat-only-toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
 .feature-toggle:has(input:disabled) { opacity: .5; cursor: default; }
 .feature-toggle:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.account-actions { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-@media (max-width: 900px) {
-  .users-admin .license-account > summary { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .users-admin .account-badges, .users-admin .account-features { grid-column: 2 / span 2; grid-row: auto; }
-  .users-admin .license-account-name { grid-row: 1; }
-  .users-admin .license-seats { grid-column: 2; grid-row: auto; }
-  .users-admin .license-expand { grid-column: 3; grid-row: 1; }
-}
 
 /* 1.13.81: rühmade koostamine (Haldus → Kasutajad ja rühmad). */
 .users-admin > .left { display: flex; flex-direction: column; }
 .users-admin > .left > .my-account { order: 2; }
-.team-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
-.team-actions .button { font-size: 13px; padding: 5px 10px; }
-.team-empty { margin: 0 0 0 2px; padding: 10px 14px; border: 1px dashed var(--border); border-radius: 9px; }
-.group-editor { border-top: 4px solid var(--team); scroll-margin-top: 10px; }
-.group-editor h3 { margin: 16px 0 8px; }
-.group-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 16px; }
-.group-fields input[type=color] { padding: 2px; width: 64px; height: 36px; flex: none; }
-.group-search { width: min(320px, 100%); margin-bottom: 8px; }
-.group-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; max-height: 320px; overflow: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); }
-.group-member { align-items: flex-start; }
-.group-member input { flex: none; }
 .pending-card td select { min-width: 190px; max-width: 100%; }
 .pending-card td:last-child { display: flex; flex-wrap: wrap; gap: 6px; }
-.group-member small { display: block; color: var(--muted); }
 
 /* 1.13.82: avatud konto eraldi kastidena (konto, litsents ja kohad, rühm, ligipääs). */
 .license-account-body { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); align-items: start; gap: 12px; }
@@ -609,29 +530,8 @@ tr.just-saved > td { animation: saved-flash 1.8s ease-out; }
 .subtabs .view-button.active { font-weight: 650; box-shadow: 0 2px 6px rgba(0, 98, 120, .25); }
 
 /* 1.13.88: rühmad kõrvuti kastidena, inimesed avanevad rühma nupust. */
-.group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(330px, (100% - 28px) / 3)), 1fr)); grid-auto-flow: dense; gap: 14px; align-items: start; margin-top: 16px; }
-.group-box { margin: 0; padding: 16px 18px; min-width: 0; display: flex; flex-direction: column; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--team); border-radius: 12px; box-shadow: var(--shadow); }
-.group-box.wide-box { grid-column: 1 / -1; }
-.group-box .team-heading { margin: 0; }
-.group-sees { margin: 0; color: var(--muted); font-size: 13px; }
-.group-box .team-actions { margin: 0; }
-.group-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--input); color: var(--link); font: inherit; font-weight: 650; cursor: pointer; }
-.group-toggle:hover { border-color: var(--team); }
-.group-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.group-toggle .arrow { transition: transform .15s; }
-.group-toggle[aria-expanded=true] .arrow { transform: rotate(180deg); }
-.group-faces { display: inline-flex; align-items: center; margin-right: auto; }
-.group-faces .avatar { width: 30px; height: 30px; font-size: 11.5px; }
-.group-faces .avatar + .avatar { margin-left: -7px; }
-.group-faces .more { margin-left: 5px; color: var(--muted); }
+
 /* Kitsas kastis on inimese rida lühike: nimi, kohad ja Halda; tööülesanded ja seadmed on näha avatult. */
-.group-box:not(.wide-box) .license-account > summary { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: auto; gap: 4px 10px; padding: 9px 11px; }
-.group-box:not(.wide-box) .license-account > summary .avatar, .group-box:not(.wide-box) .license-account-name { grid-row: 1; }
-.group-box:not(.wide-box) .license-seats { grid-column: 3; grid-row: 1; }
-.group-box:not(.wide-box) .license-expand { grid-column: 4; grid-row: 1; }
-.group-box:not(.wide-box) .license-seats small, .group-box:not(.wide-box) .account-features, .group-box:not(.wide-box) .badge.team, .group-box:not(.wide-box) .badge.admin { display: none; }
-.group-box:not(.wide-box) .license-account-name small, .group-box:not(.wide-box) .license-account-name strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.group-box:not(.wide-box) .account-badges { grid-column: 2 / -1; grid-row: 2; }
 
 /* 1.17.0: painete järjekord (Painutus). */
 .order-list { list-style: decimal; margin: 6px 0 8px 0; padding-left: 26px; display: grid; gap: 4px; }
@@ -681,3 +581,105 @@ tr.just-saved > td { animation: saved-flash 1.8s ease-out; }
 .audit-table td { vertical-align: top; }
 .audit-table td:first-child, .audit-table td:last-child { white-space: nowrap; }
 .audit-table tr.audit-denied td:nth-child(3) { color: var(--bad); font-weight: 600; }
+
+/* 1.38.0 (kasutaja 25.12.2026: "see haldus võiks ka kuidagi lihtsam ja parem olla"): Kasutajad ja rühmad on kaks tabelit. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.simple-admin > .wide { max-width: 1180px; margin: 0 auto; width: 100%; }
+.simple-admin .card:not(.my-account) { padding: 18px 22px; }
+.simple-admin .card { border-radius: 12px; }
+.simple-admin .card h2 { font-size: 19px; margin: 0; }
+.simple-admin .card h2 small { font-size: 14px; font-weight: 500; margin-left: 6px; }
+.simple-admin .license-title { margin-bottom: 14px; align-items: center; }
+.simple-admin .license-title p { margin: 4px 0 0; }
+.simple-admin .my-account { padding: 0; }
+.my-account > summary { display: flex; align-items: center; gap: 12px; padding: 11px 22px; cursor: pointer; list-style: none; }
+.my-account > summary::-webkit-details-marker { display: none; }
+.my-account > summary small { display: block; }
+.my-account-open { margin-left: auto; color: var(--link); font-weight: 600; }
+.my-account[open] > summary .my-account-open span { display: inline-block; transform: rotate(180deg); }
+.my-account > :not(summary) { margin: 0 22px 18px; max-width: 30rem; }
+
+.access-grid { width: 100%; border-collapse: separate; border-spacing: 0; }
+.access-grid thead th { position: relative; padding: 6px 4px 10px; font-size: 13px; font-weight: 600; color: var(--muted); text-align: center; vertical-align: bottom; }
+.access-grid thead th:first-child { text-align: left; }
+.access-grid thead th.for-all { text-decoration: line-through; opacity: .6; }
+.access-grid tbody th, .access-grid tbody td { border-top: 1px solid var(--line); padding: 7px 4px; text-align: center; font-weight: 400; }
+.access-grid tbody th { text-align: left; padding-left: 0; }
+.group-name { display: inline-flex; align-items: center; gap: 9px; border: 0; background: transparent; color: var(--heading); font: inherit; font-weight: 650; font-size: 15px; padding: 5px 8px 5px 0; cursor: pointer; text-align: left; }
+.group-name:hover span:last-of-type { text-decoration: underline; }
+.group-name small { color: var(--muted); font-weight: 500; white-space: nowrap; }
+.group-name .team-dot { width: 12px; height: 12px; }
+.access-cell {
+  width: 46px; height: 34px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--input); color: #fff;
+  font-size: 17px; font-weight: 800; line-height: 1; cursor: pointer; transition: background .12s, border-color .12s;
+}
+.access-cell.on { background: var(--accent); border-color: var(--accent); }
+.access-cell:hover:not(:disabled) { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.access-cell:disabled { cursor: default; }
+.access-cell.saving { opacity: .55; }
+.access-cell.for-all { opacity: .45; }
+.access-cell.for-all.on { background: var(--off); border-color: var(--off); }
+.access-cell:focus-visible, .on-off:focus-visible, .group-name:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.small-button { padding: 5px 11px; font-size: 13.5px; }
+.group-edit-row > td { text-align: left !important; background: var(--input); padding: 14px 16px !important; }
+.group-form { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 14px; }
+.group-form .field, .add-person .field { display: grid; gap: 4px; margin: 0; flex: 1 1 190px; max-width: 300px; }
+.group-form .field:has(input[type=color]) { flex: 0 0 70px; }
+.group-form input[type=color] { padding: 2px; width: 64px; height: 36px; }
+.group-form .check { flex: 1 1 100%; margin: 6px 0 0; }
+.group-form .field > *, .add-person .field > * { width: 100%; min-width: 0; }
+
+.new-group { background: var(--input); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+.group-people { flex: 1 1 100%; margin-top: 4px; }
+.group-people > summary { cursor: pointer; color: var(--link); font-weight: 600; }
+.group-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 2px 14px; max-height: 300px; overflow: auto; }
+.group-ticks .check { margin: 2px 0; }
+.unassigned { font-size: 14px; font-weight: 600; margin-left: 10px; color: var(--warn); }
+
+.people-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.people-tools input[type=search] { width: 230px; }
+.add-person { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; padding: 14px 16px; margin-bottom: 14px; background: var(--input); border: 1px solid var(--line); border-radius: 10px; }
+.add-person p { flex: 1 1 100%; margin: 2px 0 0; }
+.people-table { width: 100%; border-collapse: collapse; }
+.people-table thead th { text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); padding: 6px 10px 8px 0; white-space: nowrap; }
+.people-table .person > th, .people-table .person > td { border-top: 1px solid var(--line); padding: 8px 10px 8px 0; text-align: left; font-weight: 400; vertical-align: middle; }
+.people-table .person > td:last-child, .access-grid tbody td:last-child { text-align: right; padding-right: 0; }
+.people-table .person:hover > * { background: var(--row-hover); }
+.person-name { display: flex; align-items: center; gap: 11px; min-width: 190px; }
+.person-name strong { color: var(--heading); font-size: 15px; font-weight: 650; }
+.person-name small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.person-name .badge { margin-left: 5px; font-size: 11.5px; padding: 1px 8px; }
+.person-name .avatar { width: 34px; height: 34px; font-size: 12.5px; }
+.person select { min-width: 150px; max-width: 210px; border-left: 4px solid var(--team); }
+.person .exception { display: block; color: var(--warn); margin-top: 3px; }
+.person .number { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.person .number b { color: var(--text); font-size: 15px; }
+.person .number b.full { color: var(--warn); }
+.person.inactive .person-name { opacity: .6; }
+.person.inactive strong { text-decoration: line-through; text-decoration-color: var(--off); }
+.just-saved > th, .just-saved > td { animation: saved-flash 2.4s ease-out; }
+.on-off { width: 44px; height: 25px; border-radius: 999px; border: 0; padding: 3px; background: var(--off); cursor: pointer; display: inline-flex; transition: background .15s; }
+.on-off span { width: 19px; height: 19px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.on-off.on { background: var(--good); }
+.on-off.on span { transform: translateX(19px); }
+.on-off:disabled { opacity: .45; cursor: default; }
+.person-details > td { padding: 0 0 16px; background: var(--input); border-radius: 0 0 10px 10px; }
+.simple-admin .license-account-body { display: block; columns: 3 320px; column-gap: 12px; padding: 12px 14px 0; }
+.simple-admin .license-account-body > * { break-inside: avoid; margin-bottom: 12px; }
+.simple-admin .account-locked { column-span: all; }
+.simple-admin .account-box h3 { font-size: 15.5px; }
+@media (max-width: 760px) {
+  .simple-admin .card:not(.my-account) { padding: 14px; }
+  .my-account > summary { padding: 11px 14px; }
+  .people-tools, .people-tools input[type=search] { width: 100%; }
+  .people-tools select { max-width: 100%; }
+  /* Kitsal ekraanil jääb rühma ja inimese nimi paigale, kui tabelit keritakse. */
+  .access-grid thead th:first-child, .access-grid tbody th, .people-table thead th:first-child, .people-table .person > th { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+  .access-grid tbody th { min-width: 128px; }
+  .group-box-edit { position: sticky; left: 0; width: min(100%, calc(100vw - 92px)); }
+  .access-grid tbody th, .people-table .person > th { max-width: 46vw; padding-right: 8px; box-shadow: 6px 0 6px -6px rgba(19, 38, 57, .25); }
+  .person-name { min-width: 0; }
+  .person-name .avatar { display: none; }
+  .group-name { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 8px; }
+  .group-name small { grid-column: 2; }
+}

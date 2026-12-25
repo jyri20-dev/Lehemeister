@@ -4,7 +4,7 @@ Imports System.Windows.Forms
 ' 1.27.3: haaramise ulatus ekraani eralduse järgi. CADability haarab joone otsa ainult siis, kui hiir on sellest kuni 5 piksli kaugusel
 ' (arv on CADability koodis kindel: ModelView.AdjustPoint). 4K-ekraanil 150 % suurendusega on 5 pikslit alla millimeetri – pilves
 ' pärisaknas proovitud: 8 piksli kauguselt joone otsa ei haaratud ja kinnist kontuuri ei saanud joonistada. Siin otsitakse sama
-' CADability haaramisega punkti suuremast ulatusest (8 pikslit × ekraani suurendus) ja kui see leitakse, antakse joonistuskäsule hiire
+' CADability haaramisega punkti suuremast ulatusest (SnapAt, CadWorkspace.Margid.vb) ja kui see leitakse, antakse joonistuskäsule hiire
 ' asukohaks täpselt see punkt. Hiire kursor ise ei liigu; haaramise valikud (vasakul paneelil) kehtivad nagu enne.
 Partial Friend NotInheritable Class CadWorkspace
     Implements IMessageFilter
@@ -29,8 +29,20 @@ Partial Friend NotInheritable Class CadWorkspace
         Try
             Dim target = Control.FromChildHandle(window)
             If target Is Nothing OrElse Not (target Is Me OrElse Contains(target)) Then Return False
+            If ClosePopup() Then Return True
             Dim current = cad.CadFrame.ActiveAction
-            If current Is Nothing OrElse TypeOf current Is CADability.Actions.SelectObjectsAction Then Return False
+            If current Is Nothing OrElse TypeOf current Is CADability.Actions.SelectObjectsAction Then
+                If Not draftStyle OrElse exactBox.TextLength = 0 Then Return False
+                exactBox.Clear()
+                Return True
+            End If
+            ' 1.37.0: Esc võtab järjest ära sisestatud teksti, pooleli raami või kogutud valiku ja siis käsu.
+            If exactBox.TextLength > 0 AndAlso draftStyle Then
+                exactBox.Clear()
+                Return True
+            End If
+            Dim steps = TryCast(current, StepAction)
+            If steps IsNot Nothing AndAlso steps.StepBack() Then Return True
             StopCommand()
             lastStateCheck = Date.MinValue
             Return True
@@ -39,17 +51,93 @@ Partial Friend NotInheritable Class CadWorkspace
         End Try
     End Function
 
+    Private Shared Function MessagePlace(m As Message) As Point
+        Dim raw = m.LParam.ToInt64()
+        Dim x = CInt(raw And &HFFFFL), y = CInt((raw >> 16) And &HFFFFL)
+        If x > 32767 Then x -= 65536
+        If y > 32767 Then y -= 65536
+        Return New Point(x, y)
+    End Function
+
+    ' 1.37.0: suumimine hiirega nagu tema 2D CAD-is (kasutusjuhend 16.4 ja 16.6): paremklõps suurendab, klõpsatud koht läheb keskele;
+    ' keskmise nupu klõps vähendab; parem nupp all üles ja alla liigutades suumib sujuvalt. Rullik suumib ja keskmine nupp all nihutab
+    ' nagu enne.
+    Private Const RightDownMessage As Integer = &H204
+    Private Const RightUpMessage As Integer = &H205
+    Private Const MiddleDownMessage As Integer = &H207
+    Private Const MiddleUpMessage As Integer = &H208
+    Private gestureStart As Point?
+    Private gestureLast As Integer
+    Private gestureMoved As Boolean
+    Private middleStart As Point?
+
+    Private Function ZoomGesture(ByRef m As Message) As Boolean
+        If cad Is Nothing OrElse Not draftStyle Then Return False
+        If m.Msg <> RightDownMessage AndAlso m.Msg <> RightUpMessage AndAlso m.Msg <> MiddleDownMessage AndAlso m.Msg <> MiddleUpMessage AndAlso
+            Not (m.Msg = MouseMoveMessage AndAlso gestureStart.HasValue) Then Return False
+        Try
+            Dim canvas = TryCast(cad.CadCanvas, Control)
+            If canvas Is Nothing OrElse Not canvas.IsHandleCreated OrElse m.HWnd <> canvas.Handle Then Return False
+            Dim at = MessagePlace(m)
+            Dim slack = 4 * Math.Max(1.0, DeviceDpi / 96.0)
+            Select Case m.Msg
+                Case RightDownMessage
+                    gestureStart = at
+                    gestureLast = at.Y
+                    gestureMoved = False
+                    canvas.Focus()
+                    Return True
+                Case MouseMoveMessage
+                    If (m.WParam.ToInt64() And &H2L) = 0 Then
+                        gestureStart = Nothing
+                        Return False
+                    End If
+                    If Not gestureMoved AndAlso Math.Abs(at.Y - gestureStart.Value.Y) < slack Then Return True
+                    gestureMoved = True
+                    ZoomAt(gestureStart.Value, Math.Exp((at.Y - gestureLast) * 0.006 / Math.Max(1.0, DeviceDpi / 96.0)), False)
+                    gestureLast = at.Y
+                    Return True
+                Case RightUpMessage
+                    If gestureStart.HasValue AndAlso Not gestureMoved Then ZoomAt(at, 0.5, True)
+                    gestureStart = Nothing
+                    Return True
+                Case MiddleDownMessage
+                    middleStart = at
+                Case MiddleUpMessage
+                    If middleStart.HasValue AndAlso Math.Abs(at.X - middleStart.Value.X) < slack AndAlso Math.Abs(at.Y - middleStart.Value.Y) < slack Then
+                        Dim place = at
+                        BeginInvoke(New System.Action(Sub() ZoomAt(place, 2, True)))
+                    End If
+                    middleStart = Nothing
+            End Select
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            gestureStart = Nothing
+        End Try
+        Return False
+    End Function
+
     Public Function PreFilterMessage(ByRef m As Message) As Boolean Implements IMessageFilter.PreFilterMessage
-        If m.Msg = KeyDownMessage Then Return m.WParam.ToInt64() = 27 AndAlso EscapeStopsCommand(m.HWnd)
+        If m.Msg = KeyDownMessage Then
+            decimalKey = m.WParam.ToInt64() = &H6EL
+            Return m.WParam.ToInt64() = 27 AndAlso EscapeStopsCommand(m.HWnd)
+        End If
         If m.Msg = CharMessage Then Return ExactTakesChar(m)
+        If ZoomGesture(m) Then Return True
         If m.Msg <> MouseMoveMessage AndAlso m.Msg <> LeftDownMessage AndAlso m.Msg <> LeftUpMessage Then Return False
         If cad Is Nothing OrElse Not draftStyle Then Return False
         Try
             Dim canvas = TryCast(cad.CadCanvas, Control)
             If canvas Is Nothing OrElse Not canvas.IsHandleCreated OrElse m.HWnd <> canvas.Handle Then Return False
-            Dim running = TryCast(cad.CadFrame.ActiveAction, CADability.Actions.ConstructAction)
-            If running Is Nothing Then Return False
-            Dim id = If(running.GetID(), "")
+            Dim current = cad.CadFrame.ActiveAction
+            ' 1.37.0: oma käsud (StepAction) haaravad ise.
+            If TypeOf current Is StepAction Then Return False
+            Dim running = TryCast(current, CADability.Actions.ConstructAction)
+            If running Is Nothing Then
+                If m.Msg = MouseMoveMessage Then ShowPlace(PlaceAt(MessagePlace(m)))
+                ClearMarks()
+                Return False
+            End If
+            Dim id = If(current.GetID(), "")
             Dim wanted = False
             For Each prefix In MagnetCommands
                 If id.StartsWith(prefix, StringComparison.Ordinal) Then
@@ -57,30 +145,31 @@ Partial Friend NotInheritable Class CadWorkspace
                     Exit For
                 End If
             Next
-            If Not wanted Then Return False
-            Dim view = TryCast(cad.CadFrame.ActiveView, CADability.ModelView)
-            If view Is Nothing OrElse cad.CadFrame.Project Is Nothing Then Return False
-            Dim raw = m.LParam.ToInt64()
-            Dim x = CInt(raw And &HFFFFL), y = CInt((raw >> 16) And &HFFFFL)
-            If x > 32767 Then x -= 65536
-            If y > 32767 Then y -= 65536
-            Dim reach = CInt(Math.Round(8 * Math.Max(1.0, DeviceDpi / 96.0)))
-            Dim finder As New CADability.GeoObject.SnapPointFinder()
-            finder.FilterList = cad.CadFrame.Project.FilterList
-            finder.Init(New Point(x, y), view.Projection, cad.CadFrame.SnapMode, reach)
-            view.ProjectedModel.AdjustPoint(finder)
-            Select Case finder.DidSnap
-                Case CADability.GeoObject.SnapPointFinder.DidSnapModes.DidSnapToObjectSnapPoint, CADability.GeoObject.SnapPointFinder.DidSnapModes.DidSnapToObjectCenter,
-                     CADability.GeoObject.SnapPointFinder.DidSnapModes.DidSnapToIntersectionPoint, CADability.GeoObject.SnapPointFinder.DidSnapModes.DidSnapToObjectPoint
-                    Dim spot = view.Projection.ProjectF(finder.SnapPoint)
-                    Dim px = CInt(Math.Round(spot.X)), py = CInt(Math.Round(spot.Y))
-                    If (px <> x OrElse py <> y) AndAlso Math.Abs(px - x) <= reach + 2 AndAlso Math.Abs(py - y) <= reach + 2 Then
-                        ' Tavaline sõnumifilter ei saa sõnumit muuta (Windows Forms lubab seda ainult oma sisemistele filtritele), seepärast
-                        ' saadetakse lõuendile sama sõnum uue asukohaga otse ja algne jäetakse vahele.
-                        SendMessage(m.HWnd, m.Msg, m.WParam, New IntPtr(((CLng(py) And &HFFFFL) << 16) Or (CLng(px) And &HFFFFL)))
-                        Return True
-                    End If
-            End Select
+            If Not wanted Then
+                ClearMarks()
+                Return False
+            End If
+            ' Keskmise nupuga nihutamise ajal ei haarata midagi.
+            If (m.WParam.ToInt64() And &H10L) <> 0 Then Return False
+            Dim found = SnapAt(MessagePlace(m))
+            ShowMark(found)
+            If Not found.Found Then Return False
+            ShowPlace(Dp(found.Spot))
+            Dim spot = cad.CadFrame.ActiveView.Projection.ProjectF(found.Spot)
+            Dim px = CInt(Math.Round(spot.X)), py = CInt(Math.Round(spot.Y))
+            ' 1.36.0: kui haaratakse punkti, ei tohi CADability seda enam joonel oleva kohaga asendada (ja vastupidi).
+            Dim before = cad.CadFrame.SnapMode
+            Dim online = CADability.GeoObject.SnapPointFinder.SnapModes.SnapToObjectPoint
+            Dim only = If(found.Kind = SnapKind.Online, before And (online Or CADability.GeoObject.SnapPointFinder.SnapModes.AdjustOrtho), before And Not online)
+            Try
+                If only <> before Then cad.CadFrame.SnapMode = only
+                ' Tavaline sõnumifilter ei saa sõnumit muuta (Windows Forms lubab seda ainult oma sisemistele filtritele), seepärast
+                ' saadetakse lõuendile sama sõnum uue asukohaga otse ja algne jäetakse vahele.
+                SendMessage(m.HWnd, m.Msg, m.WParam, New IntPtr(((CLng(py) And &HFFFFL) << 16) Or (CLng(px) And &HFFFFL)))
+            Finally
+                If only <> before Then cad.CadFrame.SnapMode = before
+            End Try
+            Return True
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
         End Try
         Return False

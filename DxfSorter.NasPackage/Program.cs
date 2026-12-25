@@ -39,11 +39,24 @@ var UiConfig =
     "    }\n" +
     "  }\n" +
     "}\n";
-var HaldusHtml =
-    "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>Lehemeistri haldus</title></head><body>\n" +
-    "<p>Avan Lehemeistri haldust… <a id=\"l\" href=\"/" + (varu ? "" : Alias + "/") + "?haldus\">Ava</a></p>\n" +
-    "<script>var u='" + (varu ? "https" : "http") + "://'+location.hostname+'" + (varu ? ":" + varuPort : "/" + Alias) + "/?haldus';document.getElementById('l').href=u;location.replace(u);</script>\n" +
-    "</body></html>\n";
+var HaldusHtml = varu
+    // 1.36.0 (kasutaja 24.12.2026: "siin peaks ta ikka üritama nasi enda ip"): DSM on kaugelt avatud QuickConnecti kaudu, mis varuserveri
+    // porti ei vahenda. Siis minnakse NAS-i avalikule aadressile: aadress.js (skriptid, FindAddress) või üks kord käsitsi sisestatud.
+    ? "<!DOCTYPE html>\n<html lang=\"et\"><head><meta charset=\"utf-8\"><title>Lehemeister varuserver</title><style>body{font:16px sans-serif;margin:40px;max-width:560px}input{font:inherit;padding:6px;width:260px}button{font:inherit;padding:6px 14px}</style></head><body>\n" +
+      "<div id=\"ask\" hidden><h2>Lehemeister varuserver</h2><p>QuickConnect avab ainult DSM-i. Sisesta selle NAS-i avalik IP või nimi; edaspidi avaneb leht ise.</p>" +
+      "<p><input id=\"a\" placeholder=\"80.0.0.1\"> <button id=\"b\">Ava</button></p></div>\n" +
+      "<script src=\"aadress.js\"></script>\n" +
+      "<script>\nvar port=" + varuPort + ",h=location.hostname,ok=/^[A-Za-z0-9.-]{3,253}$/;\n" +
+      "function go(x){location.replace('https://'+x+':'+port+'/?haldus');}\n" +
+      "if(!/(^|\\.)quickconnect\\.(to|cn)$/i.test(h)){go(h);}\n" +
+      "else{var s='';try{s=localStorage.getItem('lehemeister-varu')||'';}catch(e){}\n" +
+      "s=s||window.lehemeisterAadress||'';if(ok.test(s)){go(s);}else{document.getElementById('ask').hidden=false;}\n" +
+      "document.getElementById('b').onclick=function(){var v=document.getElementById('a').value.trim().replace(/^https?:\\/\\//,'').replace(/[:\\/].*$/,'');if(!ok.test(v))return;try{localStorage.setItem('lehemeister-varu',v);}catch(e){}go(v);};}\n" +
+      "</script>\n</body></html>\n"
+    : "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>Lehemeistri haldus</title></head><body>\n" +
+      "<p>Avan Lehemeistri haldust… <a id=\"l\" href=\"/" + Alias + "/?haldus\">Ava</a></p>\n" +
+      "<script>var u='http://'+location.hostname+'/" + Alias + "/?haldus';document.getElementById('l').href=u;location.replace(u);</script>\n" +
+      "</body></html>\n";
 // 1.29.0 (kasutaja 24.12.2026: "litsentsi saan ainult mina taastada … sisse ehitatud peab olema"): DSM-i taastelinki (ui/taasta.cgi,
 // 16.12.2026) enam paketis ei ole – sellega sai iga NAS-i administraator teha ükskõik millise e-posti Lehemeistri administraatoriks.
 // Halduse ligipääsu taastab ainult omanik: lingiga oma aadressile või omaniku võtmega (veebikausta omanik.pub = võtme avalik pool,
@@ -127,6 +140,7 @@ using (var tgz = new MemoryStream())
             foreach (var size in new[] { 16, 24, 32, 48, 64, 72, 256 })
                 AddFile(tar, "ui/images/icon_" + size + ".png", iconBytes, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
             AddFile(tar, "ui/config", Encoding.UTF8.GetBytes(UiConfig), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            if (varu) AddFile(tar, "ui/aadress.js", Encoding.UTF8.GetBytes("window.lehemeisterAadress='';\n"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
             AddFile(tar, "ui/haldus.html", Encoding.UTF8.GetBytes(HaldusHtml), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         }
     }
@@ -215,6 +229,9 @@ const string InstallWizard = "[{\n  \"step_title\": \"Varuserveri võti\",\n  \"
     "    \"desc\": \"Kleebi siia võti, mille lõid töö NAS-i Lehemeistri halduses (Haldus, Seaded, Varu-NAS, Loo võti).\",\n" +
     "    \"subitems\": [{\n      \"key\": \"wizard_varu_voti\",\n      \"desc\": \"Varu-NAS-i võti\",\n      \"validator\": {\n        \"allowBlank\": false,\n" +
     "        \"regex\": { \"expr\": \"/^[a-fA-F0-9]{64}$/\", \"errorText\": \"Võti on 64 märki (0-9, a-f).\" }\n      }\n    }]\n  }]\n}]\n";
+// NAS-i avalik IP Synology enda teenusest (sama, mida kasutab DSM-i DDNS); ebaõnnestumine ei sega paigaldamist (haldus.html küsib siis aadressi).
+const string FindAddress = "IP=$(curl -s -m 8 http://checkip.synology.com/ 2>/dev/null | grep -oE '[0-9]{1,3}(\\.[0-9]{1,3}){3}' | head -n 1)\n" +
+    "if [ -n \"$IP\" ]; then printf \"window.lehemeisterAadress='%s';\\n\" \"$IP\" > \"${SYNOPKG_PKGDEST:-/var/packages/lehemeister-varu/target}/ui/aadress.js\" 2>/dev/null; fi\n";
 const string StartStop = "#!/bin/sh\n# Web Station serveerib veebilehte ja api.php-d, eraldi protsessi ei ole.\ncase \"$1\" in\n  start|stop|status) exit 0 ;;\nesac\nexit 0\n";
 
 Directory.CreateDirectory(Path.GetDirectoryName(outFile)!);
@@ -228,8 +245,8 @@ using (var spk = new TarWriter(output, TarEntryFormat.Gnu, leaveOpen: false))
     AddDirectory(spk, "scripts");
     foreach (var script in new[] { "preinst", "preuninst", "postuninst", "preupgrade" })
         AddFile(spk, "scripts/" + script, Encoding.ASCII.GetBytes(EmptyScript), executable);
-    AddFile(spk, "scripts/postinst", Encoding.ASCII.GetBytes(PrepareData + (varu ? BackupKey : "") + "exit 0\n"), executable);
-    AddFile(spk, "scripts/postupgrade", Encoding.ASCII.GetBytes(PrepareData + "exit 0\n"), executable);
+    AddFile(spk, "scripts/postinst", Encoding.ASCII.GetBytes(PrepareData + (varu ? BackupKey + FindAddress : "") + "exit 0\n"), executable);
+    AddFile(spk, "scripts/postupgrade", Encoding.ASCII.GetBytes(PrepareData + (varu ? FindAddress : "") + "exit 0\n"), executable);
     if (varu)
     {
         AddDirectory(spk, "WIZARD_UIFILES");

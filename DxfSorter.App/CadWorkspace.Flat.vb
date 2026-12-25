@@ -138,11 +138,28 @@ Partial Friend NotInheritable Class CadWorkspace
     ' Käsud, mis töötavad valitud objektidega: ilma valikuta ei teeks CADability midagi ega ütleks ka, miks.
     Private Shared ReadOnly selectionCommands As String() = {"Object.Move", "Object.Rotate", "Object.Scale", "Object.Reflect", "Object.Delete", "Copy.Matrix", "Copy.Circular"}
 
+    Private Shared ReadOnly KeepsSteps As String() = {"Zoom.", "Repaint", "Edit.Undo", "Edit.Redo", "Activate.", "Snap.", "Projection."}
+
     Private Sub RunFlatCommand(menuId As String, caption As String, Optional aux As Boolean = False)
         If selectionCommands.Contains(menuId) AndAlso Not NeedSelection(SelectedObjects().Count) Then Return
+        ' Kustuta valitud teeb 2D-s sama, mis Delete: ümarduse või sälgu nurk taastub.
+        If draftStyle AndAlso menuId = "Object.Delete" Then
+            EndCommands()
+            EraseSelected()
+            Return
+        End If
         chainEnd = Nothing
+        Dim before = RunningSteps()
+        ' Vaade, haaramine ja tagasivõtmine ei katkesta käsku; iga teine käsk lõpetab pooleli käsu.
+        If before IsNot Nothing AndAlso Not KeepsSteps.Any(Function(start) menuId.StartsWith(start, StringComparison.Ordinal)) Then EndCommands()
         RunCommand(menuId, aux)
         If cad Is Nothing Then Return
+        ' 1.37.0: tagasivõtmine või suum käsu ajal: käsk jääb samale sammule.
+        Dim steps = RunningSteps()
+        If steps IsNot Nothing Then
+            If menuId.StartsWith("Edit.", StringComparison.Ordinal) Then ResumeSteps(steps) Else StepShown(steps)
+            Return
+        End If
         ' Kohe tehtav käsk (suum, tagasivõtmine, lüliti) ei jäta käsku pooleli: käsurida jääb ootele.
         Dim running = cad.CadFrame.ActiveAction
         If running Is Nothing OrElse TypeOf running Is CADability.Actions.SelectObjectsAction Then
@@ -168,19 +185,6 @@ Partial Friend NotInheritable Class CadWorkspace
         ContinueLineLater(action)
     End Sub
 
-    Private Sub StartAxisLine(horizontal As Boolean)
-        If Not EnsureStarted() Then Return
-        Try
-            auxMode = False
-            cad.CadFrame.SetAction(New AxisLineAction(horizontal))
-            cad.CadCanvas.Focus()
-            ShowCommandStatus(DxfSorter.UiText.Translate("Käsk:") & " " & DxfSorter.UiText.Translate(If(horizontal, "Horisontaaljoon", "Vertikaaljoon")) & " — " &
-                DxfSorter.UiText.Translate(If(draftStyle, "klõpsa punkt või trüki täpne mõõt (100 · 100<45 · 50 30) ja vajuta Enter; Esc lõpetab.", "väärtused küsib käsk lõuendi paremas ülanurgas; Esc lõpetab.")))
-        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
-            Diagnostics.ShowError(Me, "Joonestus 2D: telgjoon", ex)
-        End Try
-    End Sub
-
     ' Ülal valitud joonetüüp ja värv lähevad uuele objektile siis, kui see mudelisse lisatakse joonistuskäsu ajal (CADability enda
     ' vaikestiil paneks muidu alati pidevjoone). Kopeerimisel, nihutamisel ja tagasivõtmisel jäävad objekti enda omadused.
     Private chosenPattern As CADability.Attribute.LinePattern
@@ -193,6 +197,7 @@ Partial Friend NotInheritable Class CadWorkspace
         If hookedModel IsNot Nothing Then
             RemoveHandler hookedModel.AddingGeoObjectEvent, AddressOf StyleNewObject
             RemoveHandler hookedModel.CalculateExtentForZoomTotalEvent, AddressOf DrawingExtent
+            WatchPieces(hookedModel, False)
         End If
         hookedModel = model
         chosenPattern = Nothing
@@ -201,6 +206,7 @@ Partial Friend NotInheritable Class CadWorkspace
             AddHandler model.AddingGeoObjectEvent, AddressOf StyleNewObject
             ' 1.26.0: "Kõik nähtavale" ei arvesta abijooni (CadWorkspace.Abijooned.vb).
             AddHandler model.CalculateExtentForZoomTotalEvent, AddressOf DrawingExtent
+            WatchPieces(model, True)
         End If
         drawingPen = Nothing
         If model IsNot Nothing Then UseDrawingPen()
@@ -219,6 +225,15 @@ Partial Friend NotInheritable Class CadWorkspace
                 MakeAux(item)
                 Return
             End If
+            StyleDrawn(item)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            Diagnostics.EventInfo("Joonestus 2D: uue objekti stiil", ex.Message)
+        End Try
+    End Sub
+
+    ' Ülal valitud joonetüüp, värv ja joone paksus.
+    Private Sub StyleDrawn(item As CADability.GeoObject.IGeoObject)
+        Try
             Dim withPattern = TryCast(item, CADability.Attribute.ILinePattern)
             If chosenPattern IsNot Nothing AndAlso withPattern IsNot Nothing Then withPattern.LinePattern = chosenPattern
             Dim withColour = TryCast(item, CADability.Attribute.IColorDef)
@@ -382,65 +397,5 @@ Partial Friend NotInheritable Class CadWorkspace
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus 2D: raadiuse muutmine", ex)
         End Try
-    End Sub
-End Class
-
-''' <summary>Horisontaal- või vertikaaljoon (1.25.0): alguspunkt ja lõpp-punkt; lõpp-punktist võetakse ainult see koordinaat, mis jääb
-''' joone sihti. Pikkuse saab ka sisestada. Sisendite nimed on CADability joonekäsu omad.</summary>
-Friend NotInheritable Class AxisLineAction
-    Inherits CADability.Actions.ConstructAction
-
-    Private ReadOnly horizontal As Boolean
-    Private segment As CADability.GeoObject.Line
-    Private startInput As GeoPointInput
-    Private endInput As GeoPointInput
-
-    Public Sub New(horizontal As Boolean)
-        Me.horizontal = horizontal
-    End Sub
-
-    Public Overrides Function GetID() As String
-        Return If(horizontal, "Lehemeister.Line.Horizontal", "Lehemeister.Line.Vertical")
-    End Function
-
-    Private Sub SetStart(p As CADability.GeoPoint)
-        segment.StartPoint = p
-        If Not endInput.Fixed Then segment.EndPoint = p Else ShowActiveObject = True
-    End Sub
-
-    Private Sub SetEnd(p As CADability.GeoPoint)
-        Dim first = segment.StartPoint
-        segment.EndPoint = If(horizontal, New CADability.GeoPoint(p.x, first.y, first.z), New CADability.GeoPoint(first.x, p.y, first.z))
-        If startInput.Fixed Then ShowActiveObject = True
-    End Sub
-
-    Private Function SetLength(value As Double) As Boolean
-        If value <= 0 Then Return False
-        Dim first = segment.StartPoint, last = segment.EndPoint
-        Dim direction = If(If(horizontal, last.x - first.x, last.y - first.y) < 0, -1.0, 1.0)
-        segment.EndPoint = If(horizontal, New CADability.GeoPoint(first.x + direction * value, first.y, first.z), New CADability.GeoPoint(first.x, first.y + direction * value, first.z))
-        Return True
-    End Function
-
-    Public Overrides Sub OnSetAction()
-        segment = CADability.GeoObject.Line.Construct()
-        segment.StartPoint = CADability.GeoPoint.Origin
-        segment.EndPoint = CADability.GeoPoint.Origin
-        ActiveObject = segment
-        ShowActiveObject = False
-        TitleId = "Constr.Line.TwoPoints"
-        startInput = New GeoPointInput("Line.StartPoint")
-        startInput.DefinesBasePoint = True
-        AddHandler startInput.SetGeoPointEvent, AddressOf SetStart
-        endInput = New GeoPointInput("Line.EndPoint")
-        AddHandler endInput.SetGeoPointEvent, AddressOf SetEnd
-        AddHandler endInput.GetGeoPointEvent, Function() segment.EndPoint
-        Dim lengthInput As New LengthInput("Line.Length")
-        lengthInput.Optional = True
-        AddHandler lengthInput.SetLengthEvent, AddressOf SetLength
-        AddHandler lengthInput.GetLengthEvent, Function() segment.Length
-        SetInput(startInput, endInput, lengthInput)
-        ShowAttributes = True
-        MyBase.OnSetAction()
     End Sub
 End Class

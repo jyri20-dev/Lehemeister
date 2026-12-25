@@ -4,39 +4,44 @@ Imports System.Globalization
 Imports System.Windows.Forms
 Imports CADability.Actions
 
-' 1.27.3: täpne sisestus joonistuskäsu ajal. Pilves pärisaknas proovitud: CADability oma sisestusväljadel sai käsu ajal trükkida ainult
-' punkti koordinaate (ja käsk ei lõppenud pärast seda), pikkust ega nurka trükkida ei saanud – täpse mõõduga joont, ristkülikut ega
-' ringi ei olnud võimalik joonistada. Siin on oma sisestusrida: käsu ajal trükitud arv läheb sinna (hiir on lõuendi kohal) ja Enter
-' annab käsule täpse punkti või pikkuse.
-'   100       kaugus eelmisest punktist hiire suunas (ringil raadius)
-'   100<45    kaugus ja nurk (kraadides, X-teljest vastupäeva)
-'   50 30     ΔX ja ΔY eelmisest punktist (esimese punkti korral X ja Y)
-'   =50 30    X ja Y joonise nullpunktist
-' Koma ja punkt on mõlemad kümnendkoha eraldajad; arvude vahel on tühik või semikoolon.
+' 1.27.3: täpne sisestus joonistuskäsu ajal; 1.37.0: käsurea sisestusrida (CadWorkspace.Kasurida.vb). Käsu ajal trükitud märk läheb
+' sinna ka siis, kui kursor on lõuendil, ja Enter annab väärtuse käsule. Kujud on kirjas failis DraftInput.vb (100 · 1250/2 · 10,20.5 ·
+' 50 30 · 100<45). CADability enda käskudele (viirutus vms) antakse punkt või pikkus samal kujul mis enne.
 Partial Friend NotInheritable Class CadWorkspace
 
     Private ReadOnly exactBox As New TextBox With {.Dock = DockStyle.Fill, .Font = New Font("Segoe UI", 9.5F), .AccessibleName = "Täpne sisestus", .BorderStyle = BorderStyle.FixedSingle}
     Private Const CharMessage As Integer = &H102
 
     Private Sub BuildExactInput()
-        exactBox.PlaceholderText = "100 · 100<45 · 50 30"
-        flatTips.SetToolTip(exactBox, DxfSorter.UiText.Translate("Käsu ajal: 100 = kaugus hiire suunas · 100<45 = kaugus ja nurk · 50 30 = ΔX ΔY · =50 30 = X Y. Enter kinnitab."))
+        flatTips.SetToolTip(exactBox, DxfSorter.UiText.Translate("Arv või tehe: 100 · 1250/2. Punkt: 10,20.5 (X,Y) · 50 30 (ΔX ΔY) · 100<45 (kaugus ja nurk). Enter kinnitab."))
     End Sub
 
-    ' Käsu ajal trükitud arv läheb täpse sisestuse reale, kui hiir on lõuendi kohal (sisestusrida ei pea enne klõpsama).
+    ' Numbriklahvistiku koma annab eesti klaviatuuril koma; käsureal eraldab koma X-i ja Y-t, kümnendkoht on punkt. Seepärast on selle
+    ' klahvi märk siin alati punkt.
+    Private decimalKey As Boolean
+
+    ' Käsu ajal trükitud märk läheb sisestusreale, ka siis, kui kursor on lõuendil (reale ei pea enne klõpsama).
     Private Function ExactTakesChar(m As Message) As Boolean
-        If cad Is Nothing OrElse Not Visible OrElse Not draftStyle OrElse exactBox.Focused Then Return False
+        If cad Is Nothing OrElse Not Visible OrElse Not draftStyle Then Return False
         Try
             Dim typed = ChrW(CInt(m.WParam.ToInt64() And &HFFFFL))
-            If "0123456789-=.,".IndexOf(typed) < 0 Then Return False
-            If TryCast(cad.CadFrame.ActiveAction, ConstructAction) Is Nothing Then Return False
-            Dim canvas = TryCast(cad.CadCanvas, Control)
-            If canvas Is Nothing OrElse Not canvas.ClientRectangle.Contains(canvas.PointToClient(Cursor.Position)) Then Return False
+            If decimalKey AndAlso (typed = ","c OrElse typed = "."c) Then typed = "."c
+            Dim direct = exactBox.Focused
+            If direct AndAlso Not (decimalKey AndAlso typed = "."c) Then Return False
+            Dim steps = RunningSteps()
+            Dim running = steps IsNot Nothing OrElse TryCast(cad.CadFrame.ActiveAction, ConstructAction) IsNot Nothing
+            If Not running Then Return False
+            Dim words = steps?.Current IsNot Nothing AndAlso steps.Current.WantsWords
+            If Char.IsControl(typed) OrElse (Not words AndAlso "0123456789-+=.,(<*/ ".IndexOf(typed) < 0) Then Return False
+            If typed = " "c AndAlso exactBox.TextLength = 0 Then Return False
             Dim target = Control.FromChildHandle(m.HWnd)
             If target Is Nothing OrElse Not (target Is Me OrElse Contains(target)) Then Return False
-            exactBox.Focus()
-            exactBox.Text = typed
-            exactBox.SelectionStart = exactBox.TextLength
+            If Not direct AndAlso (TypeOf target Is TextBoxBase OrElse TypeOf target Is ComboBox OrElse TypeOf target Is UpDownBase OrElse TypeOf target.Parent Is UpDownBase) Then Return False
+            If Not direct Then
+                exactBox.Focus()
+                exactBox.SelectionStart = exactBox.TextLength
+            End If
+            exactBox.SelectedText = typed
             Return True
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Return False
@@ -59,8 +64,22 @@ Partial Friend NotInheritable Class CadWorkspace
     End Sub
 
     Private Sub ApplyExact()
+        If cad Is Nothing Then Return
+        Dim steps = RunningSteps()
+        If steps IsNot Nothing Then
+            ClosePopup()
+            Dim typed = exactBox.Text
+            Remember(typed.Trim())
+            Try
+                ' Sammu vastus tühjendab rea ise (AdvanceSteps); vigane sisestus jääb parandamiseks alles.
+                steps.Submit(typed)
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                Diagnostics.ShowError(Me, "Joonestus: käsurida", ex)
+            End Try
+            Return
+        End If
         Dim text = exactBox.Text.Trim()
-        If text = "" OrElse cad Is Nothing Then Return
+        If text = "" Then Return
         Try
             Dim running = TryCast(cad.CadFrame.ActiveAction, ConstructAction)
             If running Is Nothing Then
@@ -171,7 +190,8 @@ Partial Friend NotInheritable Class CadWorkspace
     End Sub
 
     Private Sub ContinueLineLater(action As CADability.Actions.Action)
-        If Not continueLines OrElse Not chainEnd.HasValue OrElse auxMode OrElse Not IsHandleCreated Then Return
+        ' 2D-s jätkab oma käsk valiku "Jätka" järgi; 3D-s jätkub joon alati eelmise otsast.
+        If (draftStyle AndAlso Not continueLines) OrElse Not chainEnd.HasValue OrElse auxMode OrElse Not IsHandleCreated Then Return
         Dim fresh = TryCast(action, ConstructAction)
         If fresh Is Nothing OrElse fresh.GetID() <> "Constr.Line.TwoPoints" Then Return
         BeginInvoke(New System.Action(Sub()

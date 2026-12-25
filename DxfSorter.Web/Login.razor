@@ -1,4 +1,5 @@
-﻿@* NAS-i sisselogimine: esimene administraator, sisselogimine, kutse/parooli link (?kutse=…) ja unustatud parool. *@
+﻿@inject NavigationManager Nav
+@* NAS-i sisselogimine: esimene administraator, sisselogimine, kutse/parooli link (?kutse=…) ja unustatud parool. *@
 
 <div class="login-page">
     <section class="card login-card">
@@ -26,6 +27,18 @@
                     <div class="buttons"><button class="button primary" type="submit" disabled="@busy">Salvesta parool ja sisene</button></div>
                 </form>
             }
+        }
+        else if (Auth.MirrorEmpty)
+        {
+            @* 1.36.0 (kasutaja 24.12.2026: "ei peaks nagu kontot tegema, vaid peaks sisse logima ainult"). *@
+            <h2>Varuserver ootab töö NAS-i andmeid</h2>
+            <p>Kontot siin looma ei pea: kontod tulevad töö NAS-ist.</p>
+            <ol>
+                <li>Ava töö NAS-i Lehemeister: <b>Haldus → Seaded → Varu-NAS</b>.</li>
+                <li>Aadress on selle serveri aadress (nt <code>@Nav.BaseUri</code>). Vajuta <b>Saada kohe</b>.</li>
+                <li>Kui seal on kirjas „Töötab“, logi siin sisse sama e-posti ja parooliga mis töö NAS-is.</li>
+            </ol>
+            <div class="buttons"><button class="button primary" type="button" @onclick="CheckMirror" disabled="@busy">Kontrolli uuesti</button></div>
         }
         else if (Auth.SetupNeeded)
         {
@@ -202,6 +215,8 @@
             busy = false;
         }
     }
+
+    private Task CheckMirror() => Run(Auth.RefreshAsync);
 
     private bool pinNeeded;
     private string pin = "";

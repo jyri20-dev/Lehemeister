@@ -419,6 +419,48 @@ def run_checks():
     st, r = admin2.post('device_revoke', {'email': 'mari@naidis.ee', 'device': mari_devices[0]['id']})
     check('C33 vabastab tavakasutaja seadmekoha', st == 200, (st, r))
 
+    # 1.38.0: üks lahter halduse tabelis ("mida keegi näeb"). Haldus ei tunne tööülesannet "service": võrreldakse ainult tuntuid.
+    page = ['sort', 'laser', 'clean', 'measure', 'sketch', 'bend', 'chat', 'calc']
+    def group_of(key):
+        return [g for g in owner.get('auth_state')[1]['groups'] if g['key'] == key][0]
+    def person(email):
+        return [x for x in owner.get('users')[1]['users'] if x['email'] == email][0]
+    basic = [g for g in owner.get('auth_state')[1]['groups'] if 'service' not in g['features']][0]
+    admin2.post('user_update', {'email': 'mari@naidis.ee', 'team': basic['key']})
+    admin2.post('user_features', {'email': 'mari@naidis.ee', 'hidden': [f for f in page if f not in basic['features']], 'known': page})
+    off = [f for f in page if f not in basic['features']][0]
+    st, r = admin2.post('group_save', {'key': basic['key'], 'feature': off, 'on': True, 'known': page})
+    check('C34 rühma tööülesanne sisse: ka valikust rühma tõstetud liige näeb seda', st == 200 and r['kept'] == 0 and off in group_of(basic['key'])['features']
+          and off not in person('mari@naidis.ee')['hidden'] and group_of(basic['key'])['name'] == basic['name'], (st, r, person('mari@naidis.ee')))
+    st, r = admin2.post('group_save', {'key': basic['key'], 'name': 'Uus nimi', 'one': '', 'color': '#123456', 'known': page})
+    check('C35 nime muutmine ilma tööülesannete ja liikmeteta: need jäävad', st == 200 and group_of(basic['key'])['name'] == 'Uus nimi' and off in group_of(basic['key'])['features']
+          and person('mari@naidis.ee')['team'] == basic['key'], (st, r))
+    st, r = admin2.post('user_features', {'email': 'mari@naidis.ee', 'hidden': ['sort', 'chat'], 'known': page})
+    st, r = admin2.post('group_save', {'key': basic['key'], 'feature': off, 'on': False, 'known': page})
+    check('C36 eraldi valitud tööülesannetega liige jääb samaks ja seda öeldakse', st == 200 and r['kept'] == 1 and off not in person('mari@naidis.ee')['hidden'], (st, r, person('mari@naidis.ee')))
+    st, r = admin2.post('group_save', {'key': 'puudub', 'feature': 'bend', 'on': True, 'known': page})
+    check('C37 kustutatud rühma lahter: selge viga', st == 404, (st, r))
+    st, r = admin2.post('group_save', {'key': basic['key'], 'feature': 'muu', 'on': True, 'known': page})
+    check('C38 tundmatu tööülesanne: viga', st == 400, (st, r))
+    for one in group_of(basic['key'])['features']:
+        st, r = admin2.post('group_save', {'key': basic['key'], 'feature': one, 'on': False, 'known': page})
+    left = [f for f in group_of(basic['key'])['features'] if f in page and f != 'laser']
+    check('C39 viimane nähtav tööülesanne ei lähe välja', st == 400 and len(left) == 1, (st, r, left))
+    owner.post('user_update', {'email': OWNER, 'team': basic['key']})
+    st, r = admin2.post('group_save', {'key': basic['key'], 'feature': 'measure' if 'measure' not in left else 'bend', 'on': True, 'known': page})
+    check('C40 teine administraator: omaniku konto jääb muutmata ja seda öeldakse', st == 200 and r['locked'] == 1 and person(OWNER)['hidden'] == [], (st, r, person(OWNER)))
+    owner.post('user_update', {'email': OWNER, 'team': ''})
+    # Rühma tõstmine võtab tööülesanded serveri rühmast, mitte veebilehe vanast koopiast.
+    other = [g for g in owner.get('auth_state')[1]['groups'] if g['key'] != basic['key']][0]
+    st, r = admin2.post('user_update', {'email': 'mari@naidis.ee', 'team': other['key'], 'follow_team': True})
+    everything = page + ['service']
+    check('C41 rühma tõstmine: tööülesanded nagu rühmal', st == 200 and sorted(person('mari@naidis.ee')['hidden']) == sorted(f for f in everything if f not in other['features']), (st, r, other))
+    st, r = admin2.post('user_update', {'email': 'mari@naidis.ee', 'team': 'puudub', 'follow_team': True})
+    check('C42 kustutatud rühma ei tõsteta, vana rühm jääb', st == 404 and person('mari@naidis.ee')['team'] == other['key'], (st, r))
+    st, r = admin2.post('user_add', {'name': 'Uno Uus', 'email': 'uno@naidis.ee', 'team': other['key'], 'follow_team': True})
+    check('C43 uus inimene kohe rühma tööülesannetega', st == 200 and sorted(person('uno@naidis.ee')['hidden']) == sorted(person('mari@naidis.ee')['hidden']), (st, r))
+    admin2.post('user_delete', {'email': 'uno@naidis.ee'})
+
     # ---------------------------------------------------------------- D. omanik tohib
     st, r = owner.post('invite', {'email': 'teine@naidis.ee', 'send': False})
     check('D1 omanik teeb administraatorile parooli lingi', st == 200 and r['kind'] == 'reset', (st, r))

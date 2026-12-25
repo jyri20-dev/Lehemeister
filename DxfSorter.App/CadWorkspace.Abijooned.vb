@@ -14,7 +14,8 @@ Partial Friend NotInheritable Class CadWorkspace
     Friend Const AuxLayerName As String = "Abijooned"
     ' Abijoone pikkus kummalegi poole keskpunktist (mm). Lõpmatut sirget CADability mudelis ei ole.
     Private Const AuxReach As Double = 20000.0
-    Private Shared ReadOnly AuxColour As Color = Color.FromArgb(255, 140, 0)
+    ' 1.36.0 (Jüri video 24.12.2026): peenike punane kriips-punkt joon nagu tema 2D CAD-is (enne oranž punktiir).
+    Private Shared ReadOnly AuxColour As Color = Color.FromArgb(220, 36, 36)
     Private auxMode As Boolean
     Private auxShown As Boolean = True
     Private auxToggle As ToolStripButton
@@ -31,14 +32,12 @@ Partial Friend NotInheritable Class CadWorkspace
         Return item IsNot Nothing AndAlso item.Layer IsNot Nothing AndAlso String.Equals(item.Layer.Name, AuxLayerName, StringComparison.Ordinal)
     End Function
 
-    Private Function AuxObjects() As List(Of CADability.GeoObject.IGeoObject)
-        Dim result As New List(Of CADability.GeoObject.IGeoObject)
-        Dim model = cad?.CadFrame.Project?.GetActiveModel()
-        If model Is Nothing Then Return result
-        For index = 0 To model.Count - 1
-            If IsAuxObject(model(index)) Then result.Add(model(index))
-        Next
-        Return result
+    Private Function AuxPattern(project As CADability.Project) As CADability.Attribute.LinePattern
+        ' Kriipsu pikkus on ekraanil alati sama, ükskõik kui kaugelt joonist vaadatakse.
+        Dim ratio = Math.Max(1.0, DeviceDpi / 96.0)
+        Dim pattern = project.LinePatternList.CreateOrFind("Abijoon kriips", 9 * ratio, 4 * ratio, 2 * ratio, 4 * ratio)
+        pattern.Scale = CADability.Attribute.LinePattern.Scaling.Device
+        Return pattern
     End Function
 
     ''' <summary>Teeb äsja joonistatud objektist abijoone: abijoonte kiht, oranž punktiir; sirge venitatakse läbi oma keskpunkti pikaks.</summary>
@@ -46,9 +45,15 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim project = cad.CadFrame.Project
         item.Layer = AuxLayer(True)
         Dim withPattern = TryCast(item, CADability.Attribute.ILinePattern)
-        If withPattern IsNot Nothing Then withPattern.LinePattern = project.LinePatternList.CreateOrFind("Abijoon", 1.0, 2.0)
+        If withPattern IsNot Nothing Then withPattern.LinePattern = AuxPattern(project)
         Dim withColour = TryCast(item, CADability.Attribute.IColorDef)
-        If withColour IsNot Nothing Then withColour.ColorDef = project.ColorList.CreateOrFind("Abijoon", AuxColour)
+        If withColour IsNot Nothing Then withColour.ColorDef = project.ColorList.CreateOrFind("Abijoon punane", AuxColour)
+        Dim withWidth = TryCast(item, CADability.Attribute.ILineWidth)
+        If withWidth IsNot Nothing Then
+            Dim thin = project.LineWidthList.CreateOrFind("Abijoon", 0.0)
+            thin.Scale = CADability.Attribute.LineWidth.Scaling.Device
+            withWidth.LineWidth = thin
+        End If
         ' 1.27.1: abijoonte kiht tekib esimese abijoonega; vaates tuleb see kohe nähtavaks teha (muidu ilmus esimene abijoon alles
         ' pärast järgmist abijoone käsku).
         ApplyAuxVisibility()
@@ -59,27 +64,6 @@ Partial Friend NotInheritable Class CadWorkspace
         direction.Norm()
         Dim middle = straight.StartPoint + 0.5 * (straight.EndPoint - straight.StartPoint)
         straight.SetTwoPoints(middle - AuxReach * direction, middle + AuxReach * direction)
-    End Sub
-
-    ' Abijoone nupp: sama CADability joonistuskäsk, aga tulemus läheb abijooneks (vt StyleNewObject).
-    Private Sub RunAuxCommand(menuId As String, caption As String)
-        RunFlatCommand(menuId, caption, True)
-        ShowAuxLines(True)
-    End Sub
-
-    Private Sub StartAuxAxis(horizontal As Boolean)
-        If Not EnsureStarted() Then Return
-        Try
-            auxMode = True
-            ShowAuxLines(True)
-            cad.CadFrame.SetAction(New AuxAxisAction(horizontal, AuxReach, AddressOf MakeAux))
-            cad.CadCanvas.Focus()
-            ShowCommandStatus(DxfSorter.UiText.Translate("Käsk:") & " " & DxfSorter.UiText.Translate(If(horizontal, "Horisontaalne abijoon", "Vertikaalne abijoon")) & " — " &
-                DxfSorter.UiText.Translate("klõpsa punkti, mida abijoon läbib (või trüki X ja Y, näiteks =50 30, ja vajuta Enter); Esc lõpetab."))
-        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
-            auxMode = False
-            Diagnostics.ShowError(Me, "Joonestus 2D: abijoon", ex)
-        End Try
     End Sub
 
     ''' <summary>Abijooned nähtavale või peitu selles vaates. 3D vaates on need alati peidus.</summary>
@@ -102,25 +86,6 @@ Partial Friend NotInheritable Class CadWorkspace
             End If
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.EventInfo("Joonestus 2D: abijoonte nähtavus", ex.Message)
-        End Try
-    End Sub
-
-    Private Sub DeleteAuxLines()
-        If Not EnsureStarted() Then Return
-        Dim found = AuxObjects()
-        If found.Count = 0 Then
-            UiMessage.Show(Me, "Joonisel ei ole abijooni.", "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
-        End If
-        Try
-            Dim project = cad.CadFrame.Project
-            ' Üks tagasivõtmise samm kõigi abijoonte kohta.
-            Using frame = project.Undo.UndoFrame
-                project.GetActiveModel().Remove(New CADability.GeoObject.GeoObjectList(found.ToArray()))
-            End Using
-            statusLabel.Text = DxfSorter.UiText.Translate("Abijooned kustutatud:") & " " & found.Count.ToString(Globalization.CultureInfo.CurrentCulture)
-        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
-            Diagnostics.ShowError(Me, "Joonestus 2D: abijoonte kustutamine", ex)
         End Try
     End Sub
 
@@ -152,9 +117,14 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim model = project.GetActiveModel()
         Dim kept As New List(Of CADability.GeoObject.IGeoObject)
         For index = 0 To model.Count - 1
-            If IsAuxObject(model(index)) Then leftOut += 1 Else kept.Add(model(index))
+            If IsAuxObject(model(index)) Then
+                ' Teljed nullpunktis on alati olemas: neid ei loeta kasutaja abijoonteks.
+                If Not IsAxisGuide(model(index)) Then leftOut += 1
+            Else
+                kept.Add(model(index))
+            End If
         Next
-        If leftOut = 0 Then Return project
+        If kept.Count = model.Count Then Return project
         Dim copy = CADability.Project.CreateSimpleProject()
         Dim target = copy.GetActiveModel()
         For Each item In kept
@@ -269,73 +239,6 @@ Partial Friend NotInheritable Class CadWorkspace
             Return text
         End If
         Return DxfSorter.UiText.Translate("Pikkus") & " " & Mm(curve.Length) & " mm"
-    End Function
-End Class
-
-''' <summary>Horisontaalne või vertikaalne abijoon läbi ühe punkti (1.26.0). Pärast klõpsu algab sama käsk uuesti (mitu abijoont
-''' järjest), Esc lõpetab. Joon saab abijoone välimuse kohe (eelvaade on oranž punktiir).</summary>
-Friend NotInheritable Class AuxAxisAction
-    Inherits CADability.Actions.ConstructAction
-
-    Private ReadOnly horizontal As Boolean
-    Private ReadOnly reach As Double
-    Private ReadOnly prepare As Action(Of CADability.GeoObject.IGeoObject)
-    Private segment As CADability.GeoObject.Line
-    Private placed As Boolean
-
-    Public Sub New(horizontal As Boolean, reach As Double, prepare As Action(Of CADability.GeoObject.IGeoObject))
-        Me.horizontal = horizontal
-        Me.reach = reach
-        Me.prepare = prepare
-    End Sub
-
-    ' Kordamiseks teeb CADability uue käsu eelmisest (ActionStack.RemoveActiveAction otsib sellise konstruktori).
-    Public Sub New(previous As AuxAxisAction)
-        horizontal = previous.horizontal
-        reach = previous.reach
-        prepare = previous.prepare
-    End Sub
-
-    Public Overrides Function GetID() As String
-        Return If(horizontal, "Lehemeister.Aux.Horizontal", "Lehemeister.Aux.Vertical")
-    End Function
-
-    Private Sub SetThrough(p As CADability.GeoPoint)
-        If horizontal Then
-            segment.SetTwoPoints(New CADability.GeoPoint(p.x - reach, p.y, p.z), New CADability.GeoPoint(p.x + reach, p.y, p.z))
-        Else
-            segment.SetTwoPoints(New CADability.GeoPoint(p.x, p.y - reach, p.z), New CADability.GeoPoint(p.x, p.y + reach, p.z))
-        End If
-        ShowActiveObject = True
-    End Sub
-
-    Public Overrides Sub OnSetAction()
-        segment = CADability.GeoObject.Line.Construct()
-        segment.SetTwoPoints(New CADability.GeoPoint(-1, 0, 0), New CADability.GeoPoint(1, 0, 0))
-        ' Vaikeomadused peavad olema enne lisamist olemas (CADability loeb lõpetamisel objekti värvi ja joonetüübi nime).
-        Frame.Project.SetDefaults(segment)
-        prepare(segment)
-        ActiveObject = segment
-        ShowActiveObject = False
-        TitleId = "Constr.Line.TwoPoints"
-        Dim through As New GeoPointInput("Line.StartPoint")
-        AddHandler through.SetGeoPointEvent, AddressOf SetThrough
-        SetInput(through)
-        MyBase.OnSetAction()
-    End Sub
-
-    ' Abijoone kiht, värv ja joonetüüp ei tohi jääda järgmiste joonte "viimaseks stiiliks".
-    Protected Overrides Sub KeepAsLastStyle(go As CADability.GeoObject.IGeoObject)
-    End Sub
-
-    Public Overrides Sub OnDone()
-        placed = True
-        MyBase.OnDone()
-    End Sub
-
-    ' Ainult pärast paigutatud joont: Esc ei tohi käsku uuesti käivitada.
-    Public Overrides Function AutoRepeat() As Boolean
-        Return placed
     End Function
 End Class
 

@@ -2,6 +2,11 @@
 Imports System.Globalization
 Module Program
     Sub Main(args As String())
+        If args.Length = 1 AndAlso args(0) = "--joonestus" Then
+            ' Ainult Joonestuse 2D geomeetria (1.37.0): kiire kontroll käskude muutmisel.
+            DraftRegression.Run()
+            Return
+        End If
         If args.Length = 2 AndAlso args(0) = "--step-sample-plate" Then
             ' Sünteetiline kaldservaga plaat (üldine STEP-lahtilaotus) akna suitsutesti jaoks.
             StepRegression.WritePlateSample(args(1))
@@ -143,6 +148,7 @@ Module Program
         PlainBendLineRegression.Run()
         ' 1.22.0: Joonestuse lahtilaotus (nurga leevendused, paindejoonte kiht, tagasilugemine).
         FlatSketchRegression.Run()
+        DraftRegression.Run()
         ' 1.24.0: STEP-mudeli painutamine 3D-s sammhaaval (mitmes suunas painutatud detaili simulatsioon).
         SolidFoldRegression.Run()
         BendLineEndRegression.Run()

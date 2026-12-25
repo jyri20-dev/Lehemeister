@@ -591,6 +591,9 @@ function load_settings(string $dir): array
 /** Tavakasutajate eest peidetud tööülesanded (admin valib Halduses; kasutaja soov 15.12.2026). Administraator näeb kõiki. */
 // 1.32.0 (kasutaja 24.12.2026): siin on ainult eraldi programmid, mille Jüri nimetab. Tööriista osa (nt „Painete järjekord“) käib oma programmiga kaasas.
 const FEATURES = ['sort', 'laser', 'clean', 'measure', 'sketch', 'bend', 'calc', 'service', 'chat'];
+/** Tööülesannete nimed turvalogisse (samad mis Auth.cs Features). */
+const FEATURE_NAMES = ['sort' => 'Eralda detailid', 'laser' => 'Laserile', 'clean' => 'Puhasta joonis', 'measure' => 'Mõõdumeister', 'sketch' => 'Joonestus',
+    'bend' => 'Painutus', 'calc' => 'Kalkulaator', 'chat' => 'Vestlused'];
 
 /**
  * Salvestatav peidetud loend. Kliendid saadavad "known" = tööülesanded, mida nad tunnevad; vana klient (ilma selleta) ei tunne
@@ -779,6 +782,21 @@ function clean_team($value): string
 {
     $team = strtolower(trim((string)$value));
     return in_array($team, array_column(known_groups(), 'key'), true) ? $team : '';
+}
+
+/**
+ * 1.38.0: rühma tööülesanded inimesele samas päringus, millega ta rühma läheb (follow_team). Enne arvutas need veebileht oma vana
+ * koopia järgi: teise administraatori muudatus jäi vahele ja kustutatud rühma tõstetud inimene jäi rühmata, aga teade oli roheline.
+ * Tühi rühm (rühmast välja): tööülesanded jäävad samaks (null).
+ */
+function team_hidden(array $body, string $dir): ?array
+{
+    if (!(bool)($body['follow_team'] ?? false)) return null;
+    $wanted = is_string($body['team'] ?? null) ? strtolower(trim($body['team'])) : '';
+    if ($wanted === '') return null;
+    // Kutsuja hoiab lukku: rühmad loetakse uuesti (päringu alguses loetud koopiat võis teine päring vahepeal muuta).
+    foreach (known_groups(load_groups(load_settings($dir))) as $group) if ($group['key'] === $wanted) return group_hidden($group);
+    fail(404, 'Seda rühma ei ole enam (keegi kustutas selle vahepeal). Uuenda andmeid.');
 }
 
 /** Rühma liikmele peidetavad tööülesanded. */
@@ -1329,7 +1347,7 @@ function handle_auth(string $action, string $data): void
             $session = read_current_session($dir);
             $all = load_users($dir);
             $isAdmin = $user !== null && ($user['role'] ?? '') === 'admin';
-            reply(200, ['ok' => true, 'setup_needed' => count($all) === 0, 'setup_allowed' => $local, 'user' => $user === null ? null : public_user($user),
+            reply(200, ['ok' => true, 'setup_needed' => count($all) === 0 && !is_mirror($dir), 'mirror_empty' => count($all) === 0 && is_mirror($dir), 'setup_allowed' => $local, 'user' => $user === null ? null : public_user($user),
                 // 1.29.0: omanik. Aadressi näeb ainult administraator; sisselogimata lehele piisab teadmisest, kas omaniku konto on
                 // olemas ja kas paketis on omaniku võti (siis saab ligipääsu taastada võtmega). claim = see administraator võib
                 // oma konto aadressi omaniku aadressiks muuta (omanikku veel ei ole ja ta on ainus administraator).
@@ -1404,7 +1422,7 @@ function handle_auth(string $action, string $data): void
             }
             $users = load_users($dir);
             if (login_taken($users, (string)$request['name'])) fail(409, 'Selle nimega kasutaja on vahepeal lisatud.');
-            $hidden = is_array($body['hidden'] ?? null) ? array_values(array_intersect(FEATURES, array_map('strval', $body['hidden']))) : [];
+            $hidden = team_hidden($body, $dir) ?? (is_array($body['hidden'] ?? null) ? array_values(array_intersect(FEATURES, array_map('strval', $body['hidden']))) : []);
             $users[] = ['email' => (string)$request['name'], 'name' => (string)$request['name'], 'contact' => (string)$request['email'], 'role' => 'user', 'active' => true,
                 'hash' => '', 'hidden' => $hidden, 'team' => clean_team($body['team'] ?? ''), 'created' => time(), 'last_login' => 0];
             save_users($dir, $users);
@@ -1736,6 +1754,7 @@ function handle_auth(string $action, string $data): void
             $hash = '';
             if ($role === 'admin') $hash = password_hash(check_password($body['password'] ?? ''), PASSWORD_DEFAULT);
             $lock = auth_lock($dir);
+            $hidden = team_hidden($body, $dir);
             $users = load_users($dir);
             if ($email !== '') {
                 foreach ($users as $other) {
@@ -1748,6 +1767,7 @@ function handle_auth(string $action, string $data): void
                 $users[] = ['email' => $name, 'name' => $name, 'role' => 'user', 'active' => true, 'hash' => '', 'created' => time(), 'last_login' => 0,
                     'team' => clean_team($body['team'] ?? '')];
             }
+            if ($hidden !== null) $users[array_key_last($users)]['hidden'] = $hidden;
             save_users($dir, $users);
             audit($dir, $admin, 'Kasutaja lisatud: ' . (string)end($users)['email'] . ($role === 'admin' ? ' (administraator)' : ''));
             reply(200, ['ok' => true, 'user' => public_user(end($users))]);
@@ -1824,35 +1844,49 @@ function handle_auth(string $action, string $data): void
 
         case 'group_save':
             // Uus rühm või olemasoleva muutmine; members (kui on) = kõik selle rühma liikmed.
+            // 1.38.0: feature + on = lülitab olemasoleval rühmal ühe tööülesande; olemasoleva rühma puhul jääb kõik, mida päringus ei ole
+            // (tööülesanded, liikmed), nii nagu serveris praegu on – teise administraatori samaaegset muudatust ei kirjutata üle.
             require_post_header();
             $admin = require_admin($dir);
             $body = json_body();
-            $name = clean_name($body['name'] ?? '');
-            $one = clean_name($body['one'] ?? '');
-            if (char_count($name) < 2 || char_count($name) > 60 || char_count($one) > 60) fail(400, 'Rühma nimi peab olema 2–60 märki.');
-            if (preg_match('/[<>"]/', $name . $one)) fail(400, 'Nimes ei tohi olla märke < > ".');
-            $features = is_array($body['features'] ?? null) ? array_values(array_intersect(FEATURES, array_filter($body['features'], 'is_string'))) : [];
+            $key = is_string($body['key'] ?? null) ? $body['key'] : '';
+            $single = is_string($body['feature'] ?? null) ? $body['feature'] : null;
+            if ($single !== null && ($key === '' || !in_array($single, FEATURES, true))) fail(400, 'Sellist rühma või tööülesannet ei ole.');
             // 1.16.0: vana veebileht ei tunne uut tööülesannet (chat, order, sketch) ega saada seda; "known" puudub.
             $known = is_array($body['known'] ?? null) ? array_filter($body['known'], 'is_string') : array_values(array_diff(FEATURES, ['chat', 'sketch']));
-            $color = is_string($body['color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/D', $body['color']) === 1 ? strtolower($body['color']) : '#5b7a99';
             $lock = auth_lock($dir);
             $settings = load_settings($dir);
             $groups = load_groups($settings);
-            if (count(array_diff($features, hidden_features($settings))) === 0)
-                fail(400, 'Vali rühmale vähemalt üks tööülesanne, mis ei ole Seadetes kõigile peidetud.');
-            $key = is_string($body['key'] ?? null) ? $body['key'] : '';
             $index = null;
-            foreach ($groups as $i => $group) {
-                if ($key !== '' && $group['key'] === $key) $index = $i;
-                elseif (fold($group['name']) === fold($name)) fail(409, 'Sellise nimega rühm on juba olemas.');
-            }
+            foreach ($groups as $i => $group) if ($key !== '' && $group['key'] === $key) $index = $i;
             if ($key !== '' && $index === null) fail(404, 'Rühma ei ole (keegi kustutas selle vahepeal).');
-            // Kliendile tundmatu tööülesanne jääb rühmal nagu oli (uuel rühmal sisse).
-            foreach (array_diff(FEATURES, $known) as $unknown)
-                if ($index === null || in_array($unknown, $groups[$index]['features'], true)) $features[] = $unknown;
+            $old = $index === null ? null : $groups[$index];
+            if ($single !== null) {
+                [$name, $one, $color] = [$old['name'], $old['one'], $old['color']];
+                $features = array_diff($old['features'], [$single]);
+                if ((bool)($body['on'] ?? false)) $features[] = $single;
+            } else {
+                $name = clean_name($body['name'] ?? '');
+                $one = clean_name($body['one'] ?? '');
+                if (char_count($name) < 2 || char_count($name) > 60 || char_count($one) > 60) fail(400, 'Rühma nimi peab olema 2–60 märki.');
+                if (preg_match('/[<>"]/', $name . $one)) fail(400, 'Nimes ei tohi olla märke < > ".');
+                foreach ($groups as $i => $group) if ($i !== $index && fold($group['name']) === fold($name)) fail(409, 'Sellise nimega rühm on juba olemas.');
+                $color = is_string($body['color'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/D', $body['color']) === 1 ? strtolower($body['color']) : '#5b7a99';
+                if (is_array($body['features'] ?? null)) {
+                    $features = array_filter($body['features'], 'is_string');
+                    // Kliendile tundmatu tööülesanne jääb rühmal nagu oli (uuel rühmal sisse).
+                    foreach (array_diff(FEATURES, $known) as $unknown)
+                        if ($old === null || in_array($unknown, $old['features'], true)) $features[] = $unknown;
+                } else {
+                    $features = $old === null ? [] : $old['features'];
+                }
+            }
             $features = array_values(array_intersect(FEATURES, $features));
+            // Nime ja värvi saab muuta ka siis, kui rühma tööülesanded on praegu kõigile peidetud.
+            if (($old === null || $features !== $old['features']) && count(array_diff(array_intersect($features, $known), hidden_features($settings))) === 0)
+                fail(400, 'Vali rühmale vähemalt üks tööülesanne, mis ei ole Seadetes kõigile peidetud.');
             if ($index === null && count($groups) >= MAX_GROUPS) fail(409, 'Rühmi saab olla kuni ' . MAX_GROUPS . '.');
-            $oldHidden = $index === null ? null : group_hidden($groups[$index]);
+            $oldHidden = $old === null ? null : group_hidden($old);
             if ($index === null) $key = 'g' . bin2hex(random_bytes(5));
             $group = ['key' => $key, 'name' => $name, 'one' => $one !== '' ? $one : $name, 'color' => $color, 'features' => $features];
             if ($index === null) $groups[] = $group; else $groups[$index] = $group;
@@ -1860,12 +1894,20 @@ function handle_auth(string $action, string $data): void
             $all = ($body['apply'] ?? 'follow') === 'all';
             $members = is_array($body['members'] ?? null) ? array_map('fold', array_filter($body['members'], 'is_string')) : null;
             $users = load_users($dir);
+            $before = $users;
             $kept = 0;
+            $locked = 0;
+            // 1.38.0: "tööülesanded nagu rühmal" võrreldakse ainult tööülesannetes, mida klient tunneb. Haldus ei tunne tööülesannet
+            // "service": rühma tõstetud inimesel oli see teisiti kui rühmal ja rühma muudatus ei jõudnud temani.
+            $seen = fn(array $hidden): array => array_values(array_intersect($hidden, $known));
             foreach ($users as $i => $user) {
-                // 1.29.0: omaniku ja teise administraatori kontot rühma kaudu ei muudeta.
-                if (!may_manage($admin, $user)) continue;
-                $was = $oldHidden !== null && ($user['team'] ?? '') === $key;
+                $was = $old !== null && ($user['team'] ?? '') === $key;
                 $is = $members === null ? $was : in_array(fold((string)$user['email']), $members, true);
+                // 1.29.0: omaniku ja teise administraatori kontot rühma kaudu ei muudeta.
+                if (!may_manage($admin, $user)) {
+                    if ($was && $oldHidden !== $newHidden) $locked++;
+                    continue;
+                }
                 if ($is && !$was) {
                     $users[$i]['team'] = $key;
                     $users[$i]['hidden'] = $newHidden;
@@ -1873,17 +1915,18 @@ function handle_auth(string $action, string $data): void
                     $users[$i]['team'] = '';
                 } elseif ($is && $oldHidden !== $newHidden) {
                     // Kellele on tööülesanded eraldi valitud, sellel jäävad need alles (kui ei paluta kõigile panna).
-                    if ($all || own_hidden($user) === $oldHidden) $users[$i]['hidden'] = $newHidden;
-                    elseif (own_hidden($user) !== $newHidden) $kept++;
+                    if ($all || $seen(own_hidden($user)) === $seen($oldHidden)) $users[$i]['hidden'] = $newHidden;
+                    elseif ($seen(own_hidden($user)) !== $seen($newHidden)) $kept++;
                 } elseif ($is && $all) {
                     $users[$i]['hidden'] = $newHidden;
                 }
             }
             $settings['groups'] = $groups;
             write_json($dir . '/settings.json', $settings);
-            if ($users !== load_users($dir)) save_users($dir, $users);
-            audit($dir, $admin, ($index === null ? 'Rühm lisatud: ' : 'Rühm muudetud: ') . $name);
-            reply(200, ['ok' => true, 'key' => $key, 'kept' => $kept, 'groups' => $groups]);
+            if ($users !== $before) save_users($dir, $users);
+            audit($dir, $admin, $old === null ? 'Rühm lisatud: ' . $name : ($single === null ? 'Rühm muudetud: ' . $name
+                : 'Rühma tööülesanne ' . ((bool)($body['on'] ?? false) ? 'sisse: ' : 'välja: ') . $name . ' – ' . (FEATURE_NAMES[$single] ?? $single)));
+            reply(200, ['ok' => true, 'key' => $key, 'kept' => $kept, 'locked' => $locked, 'groups' => $groups]);
 
         case 'group_delete':
             // Liikmed jäävad alles (rühm määramata, tööülesanded samad).
@@ -1955,7 +1998,14 @@ function handle_auth(string $action, string $data): void
                 fail(409, 'Administraatoril peab olema parool: lisa administraator e-postiga (kutse), siis paneb ta ise parooli.');
             if (array_key_exists('role', $body)) $users[$index]['role'] = $body['role'] === 'admin' ? 'admin' : 'user';
             if (array_key_exists('active', $body)) $users[$index]['active'] = (bool)$body['active'];
-            if (array_key_exists('team', $body)) $users[$index]['team'] = clean_team($body['team']);
+            if (array_key_exists('team', $body)) {
+                $hidden = team_hidden($body, $dir);
+                $users[$index]['team'] = clean_team($body['team']);
+                if ($hidden !== null) {
+                    if (own_hidden($users[$index]) !== $hidden) audit($dir, $admin, 'Tööülesanded nagu rühmal: ' . $email);
+                    $users[$index]['hidden'] = $hidden;
+                }
+            }
             // 1.13.65 (kasutaja 21.12.2026: "siin võiks saada muuta nime ja kõike muud"): nimi ja e-post. Nimi on paroolita kasutajal
             // ka sisselogimise osa (e-post + nimi), seepärast peab see teistest erinema. E-post on konto võti (või taotlusest tulnud
             // kasutajal kontakt): võtme muutmisel lõpetatakse vanad seansid ja jagatud painutused tõstetakse uuele aadressile.

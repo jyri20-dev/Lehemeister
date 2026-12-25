@@ -26,17 +26,42 @@ Partial Friend NotInheritable Class CadWorkspace
 
     Private Function HandleCadKey(keyData As Keys) As Boolean
         Dim plain = keyData And Keys.KeyCode
-        ' Täpse sisestuse rida: Enter annab väärtuse käsule; teised klahvid jäävad tekstikastile.
-        If exactBox.Focused Then
-            If keyData = Keys.Enter Then
+        ' Käsurida (2D): Enter = OK, Ctrl+Enter = Kõik (või kogu joonis vaatesse), nool üles ja alla = varem sisestatud väärtused.
+        If draftStyle Then
+            Dim steps = RunningSteps()
+            Dim typing2D = TypeOf FocusedLeaf(Me) Is ComboBox OrElse copiesBox.ContainsFocus
+            If keyData = (Keys.Control Or Keys.Enter) Then
+                If steps IsNot Nothing AndAlso steps.CanTakeAll Then steps.TakeAll() Else SendCommand("MenuId.Zoom.Total")
+                Return True
+            End If
+            If keyData = Keys.F5 Then
+                SendCommand("MenuId.Repaint")
+                Return True
+            End If
+            If keyData = Keys.Enter AndAlso Not typing2D AndAlso (exactBox.Focused OrElse steps IsNot Nothing) Then
                 ApplyExact()
                 Return True
             End If
-            Return False
+            If copiesBox.ContainsFocus AndAlso keyData = Keys.Enter Then
+                FocusCanvas()
+                Return True
+            End If
+            If steps IsNot Nothing AndAlso Not typing2D AndAlso (keyData = Keys.Up OrElse keyData = Keys.Down) Then
+                exactBox.Focus()
+                WalkTyped(keyData = Keys.Up)
+                Return True
+            End If
+            If steps IsNot Nothing AndAlso Not exactBox.Focused AndAlso keyData = Keys.Back AndAlso exactBox.TextLength > 0 Then
+                exactBox.Focus()
+                exactBox.Text = exactBox.Text.Substring(0, exactBox.TextLength - 1)
+                exactBox.SelectionStart = exactBox.TextLength
+                Return True
+            End If
         End If
+        If exactBox.Focused AndAlso Not (exactBox.TextLength = 0 AndAlso (keyData = (Keys.Control Or Keys.Z) OrElse keyData = (Keys.Control Or Keys.Y))) Then Return False
         Dim leaf = FocusedLeaf(Me)
         ' Kui kasutaja trükib arvu sisestusväljale, jäävad Delete ja kiirklahvid tekstikastile.
-        Dim typing = cad.PropertiesExplorer.EntryWithTextBox IsNot Nothing OrElse TypeOf leaf Is TextBoxBase OrElse TypeOf leaf Is ComboBox
+        Dim typing = cad.PropertiesExplorer.EntryWithTextBox IsNot Nothing OrElse (TypeOf leaf Is TextBoxBase AndAlso leaf IsNot exactBox) OrElse TypeOf leaf Is ComboBox
         If Not typing Then
             Dim shortcut As String = Nothing
             Select Case keyData
@@ -48,14 +73,34 @@ Partial Friend NotInheritable Class CadWorkspace
                 Case Keys.Control Or Keys.V : shortcut = "Edit.Paste"
             End Select
             If shortcut IsNot Nothing Then
-                RunCommand(shortcut)
+                Dim kept = RunningSteps()
+                ' Tagasivõtmine käsu ajal ei lõpeta käsku; muu kiirklahv (kopeeri, kleebi, vali kõik) lõpetab selle enne.
+                If kept IsNot Nothing AndAlso shortcut <> "Edit.Undo" AndAlso shortcut <> "Edit.Redo" Then
+                    StopCommand()
+                    kept = Nothing
+                End If
+                If shortcut = "Edit.Cut" AndAlso draftStyle Then
+                    RunCommand("Edit.Copy")
+                    EraseSelected()
+                Else
+                    RunCommand(shortcut)
+                End If
+                If kept IsNot Nothing AndAlso RunningSteps() Is kept Then ResumeSteps(kept)
+                If shortcut = "Edit.SelectAll" AndAlso draftStyle Then LeaveGuidesOut()
                 lastStructureCount = -1
                 Return True
             End If
         End If
         Dim wanted = (plain >= Keys.F1 AndAlso plain <= Keys.F24) OrElse plain = Keys.Escape OrElse plain = Keys.Up OrElse plain = Keys.Down OrElse
                      plain = Keys.Tab OrElse plain = Keys.Enter OrElse (keyData And Keys.Control) = Keys.Control OrElse (keyData And Keys.Alt) = Keys.Alt
-        If Not typing AndAlso plain = Keys.Delete Then wanted = True
+        If Not typing AndAlso plain = Keys.Delete Then
+            ' 2D: valitud ümarduse või sälgu kustutamisel taastub nurk nagu käsuga Kustuta.
+            If draftStyle AndAlso RunningSteps() Is Nothing AndAlso SelectedObjects().Count > 0 Then
+                EraseSelected()
+                Return True
+            End If
+            wanted = True
+        End If
         If Not wanted Then Return False
         Dim pressed As New CADability.Substitutes.KeyEventArgs(CType(CInt(keyData), CADability.Substitutes.Keys))
         ' Lõuendilt tulnud klahvi on CadControl sisestusväljadele juba pakkunud; vasaku paneeli väljadelt tulnud klahvi pakume siin.

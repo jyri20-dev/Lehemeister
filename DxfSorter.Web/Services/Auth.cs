@@ -145,12 +145,26 @@ public static class Auth
 
     /// <summary>Uus rühm (key tühi) või muutmine. members = kõik rühma liikmed; applyAll = tööülesanded ka neile, kellel on need eraldi valitud.
     /// Tagastab rühma võtme ja mitmel liikmel jäid tema enda valitud tööülesanded.</summary>
-    public static async Task<(string Key, int Kept)> SaveGroupAsync(GroupItem group, IEnumerable<string> members, bool applyAll)
+    /// <summary>Uus rühm või olemasoleva nimi ja värv. Olemasoleva rühma tööülesandeid ja liikmeid ei saadeta: teise administraatori
+    /// samaaegne muudatus jääb alles (1.38.0).</summary>
+    public static async Task<(string Key, int Kept)> SaveGroupAsync(GroupItem group, bool applyAll)
     {
-        var reply = await PostAsync("group_save", new { group.key, group.name, group.one, group.color, group.features, members = members.ToList(), apply = applyAll ? "all" : "follow", known = Features.Select(f => f.Key).ToList() });
+        var reply = await PostAsync("group_save", new { group.key, group.name, group.one, group.color, features = group.key == "" ? group.features : null, apply = applyAll ? "all" : "follow", known = Features.Select(f => f.Key).ToList() });
         ReadTeams(reply);
         return (reply.GetProperty("key").GetString(), reply.GetProperty("kept").GetInt32());
     }
+
+    /// <summary>Lülitab rühmal ühe tööülesande (1.38.0). Kept = liikmed, kellel on tööülesanded eraldi valitud; Locked = administraatorid,
+    /// kelle kontot see administraator muuta ei saa.</summary>
+    public static async Task<(int Kept, int Locked)> SetGroupFeatureAsync(string key, string feature, bool on)
+    {
+        var reply = await PostAsync("group_save", new { key, feature, on, known = Features.Select(f => f.Key).ToList() });
+        ReadTeams(reply);
+        return (reply.GetProperty("kept").GetInt32(), reply.GetProperty("locked").GetInt32());
+    }
+
+    /// <summary>Inimesel on samad tööülesanded mis tema rühmal (võrreldakse ainult neid, mida haldus tunneb).</summary>
+    public static bool LikeTeam(UserInfo user) => TeamOf(user.team) is { } team && Features.All(f => user.hidden.Contains(f.Key) != team.Defaults.Contains(f.Key));
 
     public static async Task DeleteGroupAsync(string key) => ReadTeams(await PostAsync("group_delete", new { key }));
 
@@ -293,6 +307,8 @@ public static class Auth
     /// <summary>1.35.0: see on varuserver; siin saab muuta tavakasutajaid ja rühmi.</summary>
     public static bool Mirror { get; private set; }
     public static int MirrorWaiting { get; private set; }
+    /// <summary>1.36.0: varuserver ei ole põhi-NAS-ilt veel kontosid saanud; kontot siin ei looda.</summary>
+    public static bool MirrorEmpty { get; private set; }
 
     public static async Task RefreshAsync()
     {
@@ -306,6 +322,7 @@ public static class Auth
         Hidden = state.TryGetProperty("hidden", out var hidden) && hidden.ValueKind == JsonValueKind.Array
             ? hidden.EnumerateArray().Select(h => h.GetString() ?? "").ToList() : new List<string>();
         Mirror = Bool(state, "mirror");
+        MirrorEmpty = Bool(state, "mirror_empty");
         MirrorWaiting = state.TryGetProperty("mirror_waiting", out var waiting) && waiting.ValueKind == JsonValueKind.Number ? waiting.GetInt32() : 0;
         DownloadOnly = Mirror && !Bool(state, "manage");
         ReadTeams(state);
@@ -458,9 +475,10 @@ public static class Auth
 
     /// <summary>Tavakasutaja ainult nimega (parooli pole vaja).</summary>
     public static async Task AddUserAsync(string name, string email = "", string role = "user", string password = "", string team = "") =>
-        await PostAsync("user_add", new { name, email, role, password, team });
+        await PostAsync("user_add", new { name, email, role, password, team, follow_team = true });
 
-    public static async Task SetTeamAsync(string email, string team) => await PostAsync("user_update", new { email, team });
+    /// <summary>Inimene rühma; rühma praegused tööülesanded paneb NAS samas päringus (1.38.0).</summary>
+    public static async Task SetTeamAsync(string email, string team) => await PostAsync("user_update", new { email, team, follow_team = true });
 
     public static async Task SetOperatorsAsync(string email, string[] operators) => await PostAsync("user_operators", new { email, operators });
 
@@ -518,7 +536,7 @@ public static class Auth
 
     public static async Task ApproveAsync(string id, string team = "")
     {
-        await PostAsync("request_approve", new { id, team, hidden = TeamHidden(team) });
+        await PostAsync("request_approve", new { id, team, follow_team = true, hidden = TeamHidden(team) });
         await RefreshAsync();
     }
 

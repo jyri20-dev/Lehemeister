@@ -43,12 +43,15 @@ Partial Friend NotInheritable Class CadWorkspace
     End Sub
 
     Private Sub RepairItems(large As Boolean)
-        Step_("Lühenda 1", "Lühenda või pikenda ühte elementi teiseni: klõpsa pool, mis jääb alles, siis teine element.", "trim", Function() StepsTrimOne(), large)
-        Step_("Lühenda 2", "Lühenda või pikenda mõlemad elemendid nende lõikepunktini.", "connect", Function() StepsTrimBoth(), large)
+        Step_("Trimmi", "Lõika ära osa, millel klõpsad, kuni lähima lõikumiseni. Kaduv osa on enne klõpsu tuhm. Mitu korraga: kaks klõpsu tühjas kohas või lohista hiirega üle joonte. Shift pikendab.", "scissors", Function() StepsTrim(False), large)
+        Step_("Pikenda", "Pikenda elementi järgmise jooneni: klõpsa otsa lähedal, mis pikeneb. Mitu korraga: lohista üle otste. Shift trimmib.", "extend", Function() StepsTrim(True), large)
+        Step_("Lühenda 1", "Lühenda või pikenda ühte elementi teiseni: klõpsa pool, mis jääb alles, siis teine element.", "trim", Function() StepsTrimOne())
+        Step_("Lühenda 2", "Lühenda või pikenda mõlemad elemendid nende lõikepunktini.", "connect", Function() StepsTrimBoth())
         Step_("Poolita", "Poolita element klõpsatud kohas.", "split", Function() StepsSplit())
         Step_("Poolita ristumisel", "Poolita kaks ristuvat elementi nende lõikepunktis.", "splitx", Function() StepsSplitCrossing())
         Step_("Ühenda", "Ühenda kaks samal sirgel või samal ringil olevat elementi üheks.", "combine", Function() StepsCombine())
         Step_("Sulge kontuur", "Tõmba lahtise kontuuri otste vahele joon.", "closecontour", Function() StepsClose())
+        Step_("Topeltjooned", "Leia jooned, mis on teise joone all topelt (laser lõikaks sama koha kaks korda), ja kustuta need Enteriga.", "doubles", Function() StepsDoubles())
     End Sub
 
     Private Sub HoleItems()
@@ -95,6 +98,8 @@ Partial Friend NotInheritable Class CadWorkspace
         Step_("Pööra", "Pööra ümber punkti: pöördekese, nurk, elemendid.", "rotate", Function() StepsRotate(False, False))
         Step_("Peegelda", "Peegelda kahe punktiga antud telje suhtes.", "mirror", Function() StepsMirror("kaks", False))
         Step_("Venita X", "Venita horisontaalselt: sisesta venitus, siis tõmba raam ümber punktide.", "stretchx", Function() StepsStretch(Heading.Across))
+        ribbon.AddGroup("Mõõt")
+        Step_("Mõõt", "Üks käsk kõigi mõõtude jaoks: joonel pikkus, ringil läbimõõt, kaarel raadius, kahel sirgel vahe või nurk, kahel punktil kaugus.", "dimany", Function() StepsDimensionAny(), True)
         ' 1.28.2: Painutusest toodud laotus läheb pärast muutmist samalt sakilt tagasi.
         ribbon.AddGroup("Painutus")
         Act("Edasi Painutusse", "Ava see Painutuses: 2D joonis läheb DXF-ina (paindejoonte kihid jäävad painetena), keha STEP-ina.", "tobending", Sub() SendToBending(), True)
@@ -230,9 +235,10 @@ Partial Friend NotInheritable Class CadWorkspace
         Step_("Mõõda nurka", "Nurk kahe sirge vahel; paralleelsetel sirgetel nende vahe.", "measurea", Function() StepsMeasureAngle())
         Step_("Mõõda pikkust", "Elemendi pikkus ning kogu kontuuri pikkus ja pindala.", "measureobj", Function() StepsMeasureLength())
         ribbon.AddGroup("Lisa mõõt joonisele")
-        Step_("Horisontaalmõõt", "Horisontaalmõõt kahe punkti vahel.", "dimh", Function() StepsDimension("X"), True)
-        Step_("Vertikaalmõõt", "Vertikaalmõõt kahe punkti vahel.", "dimv", Function() StepsDimension("Y"), True)
-        Step_("Kaldmõõt", "Mõõt piki kahte punkti.", "dimslope", Function() StepsDimension(""), True)
+        Step_("Mõõt", "Üks käsk kõigi mõõtude jaoks: joonel pikkus, ringil läbimõõt, kaarel raadius, kahel sirgel vahe või nurk, kahel punktil kaugus.", "dimany", Function() StepsDimensionAny(), True)
+        Step_("Horisontaalmõõt", "Horisontaalmõõt: joon või kaks punkti.", "dimh", Function() StepsDimension("X"), True)
+        Step_("Vertikaalmõõt", "Vertikaalmõõt: joon või kaks punkti.", "dimv", Function() StepsDimension("Y"), True)
+        Step_("Kaldmõõt", "Mõõt piki joont või kahte punkti.", "dimslope", Function() StepsDimension(""), True)
         Step_("Raadiuse mõõt", "Raadiuse mõõt ringile või kaarele.", "radius", Function() StepsDimensionRound(False))
         Step_("Läbimõõdu mõõt", "Läbimõõdu mõõt ringile või kaarele.", "diameter", Function() StepsDimensionRound(True))
         Step_("Nurga mõõt", "Nurga mõõt kahe sirge vahel.", "dimangle", Function() StepsDimensionAngle())

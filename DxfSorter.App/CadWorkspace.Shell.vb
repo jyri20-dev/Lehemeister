@@ -21,7 +21,8 @@ Partial Friend NotInheritable Class CadWorkspace
         .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False, .Margin = Padding.Empty}
     Private ReadOnly toolsPanel As New FlowLayoutPanel With {.Dock = DockStyle.Left, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
         .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False, .Margin = Padding.Empty}
-    Private ReadOnly toolButtons As New List(Of (Box As Button, Icon As String))
+    ' Command: käsu nimi, mille käimise ajal nupp on esile tõstetud ("" – nupp ei käivita käsku).
+    Private ReadOnly toolButtons As New List(Of (Box As Button, Icon As String, Command As String))
     Private ReadOnly penHost As New Panel With {.Dock = DockStyle.Right, .Width = 190}
     Private ReadOnly countLabel As New Label With {.Dock = DockStyle.Right, .AutoSize = False, .Width = 150, .TextAlign = ContentAlignment.MiddleCenter, .AutoEllipsis = True}
     Private ReadOnly commandHost As New Panel With {.Visible = False, .BorderStyle = BorderStyle.FixedSingle}
@@ -36,6 +37,7 @@ Partial Friend NotInheritable Class CadWorkspace
     Private ReadOnly stateChecks As New List(Of (Box As CheckBox, MenuId As String))
     Private repeatCheck As CheckBox
     Private auxCheck As CheckBox
+    Private liveCheck As CheckBox
     Private explorerMoved As Boolean
     Private shownStyle As Integer = -1
     Private lastStructureCount As Integer = -1
@@ -276,6 +278,13 @@ Partial Friend NotInheritable Class CadWorkspace
                                        ShowAuxLines(Not auxShown)
                                        lastStateCheck = Date.MinValue
                                    End Sub
+        liveCheck = OptionCheck("Mõõt hiirel", "Joonistamise ajal on hiire kõrval joone pikkus ja nurk, ringi läbimõõt või ristküliku laius ja kõrgus.")
+        liveCheck.Checked = liveSizes
+        AddHandler liveCheck.Click, Sub()
+                                        liveSizes = Not liveSizes
+                                        liveCheck.Checked = liveSizes
+                                        SaveOptions()
+                                    End Sub
         fieldsCheck = OptionCheck("Väljad", "Näita käsu välju ja valitud objekti omadusi lõuendi paremas ülanurgas, kui käsk või valik neid vajab.")
         fieldsCheck.Checked = showFields
         AddHandler fieldsCheck.Click, Sub()
@@ -319,7 +328,6 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim paper = If(dark, Color.FromArgb(44, 54, 66), Color.White)
         Dim accent = If(dark, Color.FromArgb(52, 92, 150), Color.FromArgb(198, 220, 250))
         Dim barHeight = CInt(36 * ratio)
-        If bottomBar.Height <> barHeight Then bottomBar.Height = barHeight
         bottomBar.BackColor = strip
         optionsPanel.BackColor = strip
         optionsPanel.Padding = New Padding(CInt(6 * ratio), CInt(4 * ratio), CInt(6 * ratio), 0)
@@ -340,7 +348,6 @@ Partial Friend NotInheritable Class CadWorkspace
         toolsPanel.Padding = New Padding(CInt(6 * ratio), CInt(4 * ratio), 0, 0)
         For Each tool In toolButtons
             tool.Box.Size = New Size(CInt(30 * ratio), CInt(28 * ratio))
-            tool.Box.BackColor = strip
             tool.Box.FlatAppearance.BorderSize = 0
             tool.Box.MinimumSize = Size.Empty
             tool.Box.Padding = Padding.Empty
@@ -358,12 +365,49 @@ Partial Friend NotInheritable Class CadWorkspace
         penHost.BackColor = strip
         colourSwatch.Width = CInt(30 * ratio)
         countLabel.Width = CInt(130 * ratio)
+        ArrangeBottomBar(barHeight)
+        ShowToolStates()
         countLabel.BackColor = strip
         countLabel.ForeColor = If(dark, Color.FromArgb(160, 172, 188), Color.FromArgb(104, 114, 128))
         commandHost.BackColor = paper
         PlaceFields()
         sideBar.Invalidate()
         ShowStatusColours()
+    End Sub
+
+    ' 1.39.0: kitsamas aknas kattusid mõõtmise nupud haaramise lülititega ja osa jäi peitu. Kui kõik ühte ritta ei mahu, on lülitid
+    ' teisel real.
+    Private Sub ArrangeBottomBar(rowHeight As Integer)
+        Dim need = If(draftStyle, toolsPanel.PreferredSize.Width, 0) + optionsPanel.PreferredSize.Width + penHost.Width + countLabel.Width
+        Dim twoRows = bottomBar.ClientSize.Width > 0 AndAlso need > bottomBar.ClientSize.Width
+        Dim wanted = If(twoRows, 2 * rowHeight, rowHeight)
+        Dim side = If(twoRows, DockStyle.Bottom, DockStyle.Right)
+        If optionsPanel.Dock <> side Then
+            bottomBar.SuspendLayout()
+            optionsPanel.AutoSize = Not twoRows
+            optionsPanel.Dock = side
+            If twoRows Then optionsPanel.Height = rowHeight
+            ' Dokkimise järjekord: viimane laps saab koha esimesena.
+            bottomBar.Controls.SetChildIndex(optionsPanel, If(twoRows, bottomBar.Controls.Count - 1, 0))
+            bottomBar.ResumeLayout()
+        End If
+        If twoRows AndAlso optionsPanel.Height <> rowHeight Then optionsPanel.Height = rowHeight
+        ' Kitsal ekraanil on tööriistad tähtsamad kui elementide arv.
+        Dim counted = bottomBar.ClientSize.Width <= 0 OrElse If(draftStyle, toolsPanel.PreferredSize.Width, 0) + penHost.Width + countLabel.Width <= bottomBar.ClientSize.Width
+        If countLabel.Visible <> counted Then countLabel.Visible = counted
+        If bottomBar.Height <> wanted Then bottomBar.Height = wanted
+    End Sub
+
+    ''' <summary>All ribal on esile tõstetud nupp, mille käsk parajasti käib (kuni Esc), ja sisse lülitatud kontroll.</summary>
+    Private Sub ShowToolStates()
+        Dim running = RunningSteps()?.Title
+        Dim strip = toolsPanel.BackColor
+        Dim active = If(AppTheme.Dark, Color.FromArgb(52, 92, 150), Color.FromArgb(172, 206, 250))
+        For Each tool In toolButtons
+            Dim isOn = (tool.Command <> "" AndAlso tool.Command = running) OrElse (tool.Icon = "jointsopen" AndAlso jointsShown = 1) OrElse (tool.Icon = "joints" AndAlso jointsShown = 2)
+            Dim wanted = If(isOn, active, strip)
+            If tool.Box.BackColor <> wanted Then tool.Box.BackColor = wanted
+        Next
     End Sub
 
     ' Käsu väljad (CADability sisestusväljad ja valitud objekti omadused) on lõuendi paremas ülanurgas lõuendi peal: lõuendi suurus
@@ -407,11 +451,18 @@ Partial Friend NotInheritable Class CadWorkspace
     End Function
 
     ' Väikesed pildinupud lõuendi all: vaade ja mõõtmine (samas kohas nagu tema 2D CAD-is).
-    Private Sub ToolButton(icon As String, tip As String, run As Action)
+    ' Käsk all ribal: sama nupp uuesti klõpsates lõpetab käsu nagu Esc.
+    Private Sub ToolStep(icon As String, command As String, tip As String, plan As Func(Of IEnumerable(Of CadStep)))
+        ToolButton(icon, tip, Sub()
+                                  If RunningSteps()?.Title = command Then StopCommand() Else StartSteps(command, plan)
+                              End Sub, command)
+    End Sub
+
+    Private Sub ToolButton(icon As String, tip As String, run As Action, Optional command As String = "")
         Dim box As New Button With {.FlatStyle = FlatStyle.Flat, .TabStop = False, .AccessibleName = DxfSorter.UiText.Translate(tip), .Margin = Padding.Empty}
         flatTips.SetToolTip(box, DxfSorter.UiText.Translate(tip))
         AddHandler box.Click, Sub() run()
-        toolButtons.Add((box, icon))
+        toolButtons.Add((box, icon, command))
         toolsPanel.Controls.Add(box)
     End Sub
 
@@ -423,13 +474,15 @@ Partial Friend NotInheritable Class CadWorkspace
         ToolButton("viewget", "Too meelde jäetud vaade tagasi.", Sub() RecallView())
         ToolButton("jointsopen", "Näita lahtiseid otsi punaselt ja kohti, kus on üle kahe elemendi, kollaselt.", Sub() ShowJoints(1))
         ToolButton("joints", "Näita kõiki otspunkte: roheline = kinni, punane = lahti, kollane = üle kahe elemendi.", Sub() ShowJoints(2))
-        ToolButton("measure", "Kaugus kahe punkti vahel: kaugus, ΔX, ΔY ja nurk.", Sub() StartSteps("Mõõda kaugust", Function() StepsMeasure("")))
-        ToolButton("measurep", "Klõpsatud punkti X ja Y.", Sub() StartSteps("Punkti koordinaadid", Function() StepsMeasurePoint()))
-        ToolButton("measurex", "Horisontaalne vahe kahe punkti vahel.", Sub() StartSteps("Mõõda X", Function() StepsMeasure("X")))
-        ToolButton("measurey", "Vertikaalne vahe kahe punkti vahel.", Sub() StartSteps("Mõõda Y", Function() StepsMeasure("Y")))
-        ToolButton("measurec", "Ringi või kaare raadius, läbimõõt ja keskpunkt.", Sub() StartSteps("Mõõda ringi", Function() StepsMeasureCircle()))
-        ToolButton("measurea", "Nurk kahe sirge vahel; paralleelsetel sirgetel nende vahe.", Sub() StartSteps("Mõõda nurka", Function() StepsMeasureAngle()))
-        ToolButton("measureobj", "Elemendi pikkus ning kogu kontuuri pikkus ja pindala.", Sub() StartSteps("Mõõda pikkust", Function() StepsMeasureLength()))
+        ToolStep("doubles", "Topeltjooned", "Leia jooned, mis on teise joone all topelt (laser lõikaks sama koha kaks korda), ja kustuta need Enteriga.", Function() StepsDoubles())
+        ' Mõõtmine nagu tema 2D CAD-is: klõps lülitab sisse, väärtus on hiire kõrval, kuni Esc.
+        ToolStep("measure", "Mõõda kaugust", "Kaugus kahe punkti vahel: kaugus, ΔX, ΔY ja nurk.", Function() StepsMeasure(""))
+        ToolStep("measurep", "Punkti koordinaadid", "Klõpsatud punkti X ja Y.", Function() StepsMeasurePoint())
+        ToolStep("measurex", "Mõõda X", "Horisontaalne vahe kahe punkti vahel.", Function() StepsMeasure("X"))
+        ToolStep("measurey", "Mõõda Y", "Vertikaalne vahe kahe punkti vahel.", Function() StepsMeasure("Y"))
+        ToolStep("measurec", "Mõõda ringi", "Ringi või kaare raadius, läbimõõt ja keskpunkt.", Function() StepsMeasureCircle())
+        ToolStep("measurea", "Mõõda nurka", "Nurk kahe sirge vahel; paralleelsetel sirgetel nende vahe.", Function() StepsMeasureAngle())
+        ToolStep("measureobj", "Mõõda pikkust", "Elemendi pikkus ning kogu kontuuri pikkus ja pindala.", Function() StepsMeasureLength())
     End Sub
 
     ' ---------- valikute vaikeseaded ja meelespidamine ----------
@@ -439,7 +492,7 @@ Partial Friend NotInheritable Class CadWorkspace
     ' ringi keskpunkti ja lõikepunktide haaramine ning käsu kordamine.
     Private Shared ReadOnly OptionDefaults As New Dictionary(Of String, Boolean) From {
         {"Activate.Grid", False}, {"Activate.Ortho", False}, {"Snap.ObjectSnapPoint", True}, {"Snap.ObjectPoint", True}, {"Snap.DropPoint", False},
-        {"Snap.ObjectCenter", True}, {"Snap.TangentPoint", False}, {"Snap.Intersections", True}, {"Kordus", True}, {"Jatka", False}, {"Tume", True}, {"Valjad", True}}
+        {"Snap.ObjectCenter", True}, {"Snap.TangentPoint", False}, {"Snap.Intersections", True}, {"Kordus", True}, {"Jatka", False}, {"Tume", True}, {"Valjad", True}, {"Moothiirel", True}}
 
     Private Shared Function OptionsFile() As String
         Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "joonestus-valikud.txt")
@@ -485,6 +538,8 @@ Partial Friend NotInheritable Class CadWorkspace
             If continueCheck IsNot Nothing Then continueCheck.Checked = continueLines
             darkCanvas = wanted("Tume")
             showFields = wanted("Valjad")
+            liveSizes = wanted("Moothiirel")
+            If liveCheck IsNot Nothing Then liveCheck.Checked = liveSizes
             If fieldsCheck IsNot Nothing Then fieldsCheck.Checked = showFields
             lastStateCheck = Date.MinValue
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
@@ -505,6 +560,7 @@ Partial Friend NotInheritable Class CadWorkspace
             rows.Add("Jatka=" & If(continueLines, "1", "0"))
             rows.Add("Tume=" & If(darkCanvas, "1", "0"))
             rows.Add("Valjad=" & If(showFields, "1", "0"))
+            rows.Add("Moothiirel=" & If(liveSizes, "1", "0"))
             Directory.CreateDirectory(Path.GetDirectoryName(OptionsFile()))
             File.WriteAllLines(OptionsFile(), rows)
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
@@ -607,6 +663,7 @@ Partial Friend NotInheritable Class CadWorkspace
         If repeatCheck IsNot Nothing Then repeatCheck.Visible = Not flat
         If continueCheck IsNot Nothing Then continueCheck.Visible = flat
         If auxCheck IsNot Nothing Then auxCheck.Visible = flat
+        If liveCheck IsNot Nothing Then liveCheck.Visible = flat
         commandHost.Visible = False
         ApplySideBar()
         ApplySizes()
@@ -630,18 +687,27 @@ Partial Friend NotInheritable Class CadWorkspace
             shownStyle = If(flat, 1, 0)
             If changed Then curveScale = 0
             If flat Then
-                SendCommand("MenuId.Projection.Direction.FromTop")
+                LookFrom(-CADability.GeoVector.ZAxis, CADability.GeoVector.YAxis)
                 EnsureAxes()
-                If Not HasObjects() Then ShowStartArea()
+                If Not HasObjects() Then ShowStartArea() Else TryCast(cad.CadFrame.ActiveView, CADability.ModelView)?.ZoomTotal(1.1)
             ElseIf changed OrElse Not HasObjects() Then
                 ' 3D mudel avaneb ruumilises vaates; tühjal mudelil on näha võrk nullpunkti ümber (enne jäi pealtvaade, nullpunkt akna nurgas).
-                SendCommand("MenuId.Projection.Direction.Isometric")
+                LookFrom(New CADability.GeoVector(-1, -1, -1), CADability.GeoVector.ZAxis)
                 If HasObjects() Then SendCommand("MenuId.Zoom.Total") Else ShowStartArea()
             End If
             lastStructureCount = -1
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus: vaate vahetus", ex)
         End Try
+    End Sub
+
+    ' Vaate suund kohe, ilma pöörlemiseta. CADability käsk (MenuId.Projection.Direction…) pöörab vaadet pool sekundit ja mahutab lõpus ise
+    ' mudeli aknasse: tühjal joonisel jäi seepärast algvaade alles nullpunkti ümber 100 mm, mitte siin antud ala (1.39.0).
+    Private Sub LookFrom(toward As CADability.GeoVector, up As CADability.GeoVector)
+        Dim view = TryCast(cad.CadFrame.ActiveView, CADability.ModelView)
+        If view Is Nothing Then Return
+        view.Projection.SetDirection(toward, up, view.Model.Extent)
+        view.Invalidate()
     End Sub
 
     ' Tühi joonis algab vaatega, kuhu mahub umbes 400 mm laiune ala nullpunkti ümber (1.26.0-s oli näha umbes 40 mm ja joon tuli 8 mm pikk).

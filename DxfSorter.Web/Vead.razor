@@ -24,15 +24,29 @@
                 <button class="button primary" type="button" @onclick="LoadAsync" disabled="@busy">Uuenda</button>
                 <button class="button" type="button" @onclick="ExportAsync" disabled="@(busy || items.Count == 0)"
                         title="Laeb alla kõik tabelis olevad kirjed koos üksikasjade ja logiga (JSON). Selle faili saad anda Claude'ile analüüsiks.">Ekspordi (JSON)</button>
+                <span class="delete-tools">
+                    @if (confirmDelete)
+                    {
+                        <span class="state warn">Kustutan @Marked.Count @(Marked.Count == 1 ? "kirje" : "kirjet")? Tagasi neid ei saa.</span>
+                        <button class="button danger" type="button" @onclick="DeleteMarkedAsync" disabled="@busy">Jah, kustuta</button>
+                        <button class="button" type="button" @onclick="() => confirmDelete = false">Ei</button>
+                    }
+                    else
+                    {
+                        <button class="button danger" type="button" @onclick="() => confirmDelete = true" disabled="@(busy || Marked.Count == 0)"
+                                title="Märgi read tabeli esimeses veerus; päise linnuke märgib kõik tabelis olevad read">Kustuta valitud@(Marked.Count > 0 ? " (" + Marked.Count + ")" : "")</button>
+                    }
+                </span>
             </div>
             <p class="muted">@status</p>
             <div class="table-wrap">
                 <table class="grid">
-                    <thead><tr><th>Aeg</th><th>Liik</th><th>Kasutaja</th><th>Kust</th><th>Tööülesanne</th><th>Fail</th><th>Viga / teade</th></tr></thead>
+                    <thead><tr><th class="mark"><input type="checkbox" aria-label="Märgi kõik read" title="Märgi kõik tabelis olevad read" checked="@(items.Count > 0 && Marked.Count == items.Count)" @onchange="e => MarkAll(e.Value is true)" /></th><th>Aeg</th><th>Liik</th><th>Kasutaja</th><th>Kust</th><th>Tööülesanne</th><th>Fail</th><th>Viga / teade</th></tr></thead>
                     <tbody>
                         @foreach (var item in items)
                         {
                             <tr class="@(selected?.id == item.id ? "selected" : "")" style="cursor:pointer" @onclick="() => SelectAsync(item)">
+                                <td class="mark" @onclick:stopPropagation="true"><input type="checkbox" aria-label="Märgi rida" checked="@marks.Contains(item.id)" @onchange="e => Mark(item.id, e.Value is true)" /></td>
                                 <td>@item.When</td>
                                 <td><span class="status-pill @KindClass(item.Kind)">@item.Kind</span></td>
                                 <td>@item.user</td>
@@ -67,7 +81,7 @@
                 </p>
                 <div class="buttons">
                     <button class="button" type="button" @onclick="CopyAsync">Kopeeri</button>
-                    <button class="button" type="button" @onclick="DeleteAsync">Kustuta see kirje</button>
+                    <button class="button danger" type="button" @onclick="DeleteAsync" disabled="@busy">Kustuta see kirje</button>
                     @if (copyNote != "")
                     {
                         <span class="@(copyOk ? "status-ok" : "status-bad")">@copyNote</span>
@@ -131,7 +145,9 @@
             items = result.Items;
             users = result.Users;
             if (selected != null && items.All(i => i.id != selected.id)) selected = null;
-            status = items.Count == 0 ? "Selles ajavahemikus vigu ei ole." : items.Count + " viga" + (items.Count >= 1000 ? " (näidatakse 1000 uusimat)" : "") + ". Klõpsa real, et näha üksikasju ja logi.";
+            marks.IntersectWith(items.Select(i => i.id));
+            confirmDelete = false;
+            status = items.Count == 0 ? "Selles ajavahemikus vigu ei ole." : items.Count + (items.Count == 1 ? " kirje" : " kirjet") + (items.Count >= 1000 ? " (näidatakse 1000 uusimat)" : "") + ". Klõpsa real, et näha üksikasju ja logi.";
         }
         catch (Exception ex)
         {
@@ -205,28 +221,45 @@
         }
     }
 
-    private async Task DeleteAsync()
+    // 1.39.0 (kasutaja 25.12.2026: "neid võiks saada kustutada, sama ka logidega"): märgitud read korraga.
+    private readonly HashSet<string> marks = new();
+    private bool confirmDelete;
+    private List<string> Marked => items.Where(i => marks.Contains(i.id)).Select(i => i.id).ToList();
+
+    private void Mark(string id, bool on)
     {
-        if (selected == null) return;
+        if (on) marks.Add(id); else marks.Remove(id);
+        confirmDelete = false;
+    }
+
+    private void MarkAll(bool on)
+    {
+        marks.Clear();
+        if (on) marks.UnionWith(items.Select(i => i.id));
+        confirmDelete = false;
+    }
+
+    private Task DeleteMarkedAsync() => DeleteAsync(Marked);
+    private Task DeleteAsync() => selected == null ? Task.CompletedTask : DeleteAsync(new List<string> { selected.id });
+
+    private async Task DeleteAsync(List<string> ids)
+    {
+        if (busy || ids.Count == 0) return;
+        busy = true;
         try
         {
-            if (!await JS.InvokeAsync<bool>("confirm", "Kustutan selle kirje (" + selected.When + " · " + selected.user + ")? Seda ei saa taastada.")) return;
-        }
-        catch (JSException)
-        {
-            return;
-        }
-        try
-        {
-            await Auth.DeleteErrorAsync(selected.id);
-            selected = null;
-            await LoadAsync();
-            Toast("Kirje kustutati.", true);
+            var count = await Auth.DeleteErrorsAsync(ids);
+            if (selected != null && ids.Contains(selected.id)) selected = null;
+            Toast(count == 1 ? "Kirje kustutati." : count + " kirjet kustutati.", true);
         }
         catch (Exception ex)
         {
-            status = "Kustutamine ebaõnnestus: " + ex.Message;
-            Toast(status, false);
+            Toast("Kustutamine ebaõnnestus: " + ex.Message, false);
         }
+        finally
+        {
+            busy = false;
+        }
+        await LoadAsync();
     }
 }

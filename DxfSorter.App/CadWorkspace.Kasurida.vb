@@ -245,8 +245,8 @@ Partial Friend NotInheritable Class CadWorkspace
     Friend Sub StepShown(action As StepAction)
         Dim ask = action.Current
         If ask Is Nothing Then Return
-        Dim text = DxfSorter.UiText.Translate(ask.Prompt)
-        If action.FrameStart.HasValue Then text = DxfSorter.UiText.Translate("Klõpsa raami vastasnurka.")
+        Dim text = If(ask.Lead = "", "", ask.Lead & " – ") & DxfSorter.UiText.Translate(ask.Prompt)
+        If action.FrameStart.HasValue Then text = DxfSorter.UiText.Translate(If(ask.WantsFence, "Klõpsa lõikejoone lõppu.", "Klõpsa raami vastasnurka."))
         If action.Marked.Count > 0 Then
             text = DxfSorter.UiText.Translate("Valitud elemente:") & " " & action.Marked.Count.ToString(Globalization.CultureInfo.CurrentCulture) & ". " &
                 DxfSorter.UiText.Translate("Enter või OK rakendab, Ctrl+klõps lisab või võtab ära.")
@@ -307,6 +307,7 @@ Partial Friend NotInheritable Class CadWorkspace
         If allButton.Enabled <> wantedAll Then allButton.Enabled = wantedAll
         If okButton.Enabled <> wantedOk Then okButton.Enabled = wantedOk
         If endButton.Enabled <> (running OrElse other) Then endButton.Enabled = running OrElse other
+        ShowToolStates()
     End Sub
 
     ' ---------- sisestatud väärtused ja arvuti ----------

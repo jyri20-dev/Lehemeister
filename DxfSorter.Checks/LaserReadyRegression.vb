@@ -63,6 +63,26 @@ Friend Module LaserReadyRegression
             Dim openInfo As LaserReady.Summary = Nothing
             LaserReady.Convert(openDocument, openInfo)
             Expect(openInfo.OpenEnds = 2 AndAlso openInfo.Text().Contains("KONTROLLI"), "lahtise kontuuri hoiatus; leiti " & openInfo.OpenEnds)
+            ' 1.39.0: Joonestuse mõõt on DXF-is plokk kihil Dimension (jooned plokis kihil 0): lõikekihile ei lähe, sama plokk muul kihil läheb.
+            Dim measured As New DxfDocument()
+            measured.Entities.Add(New Polyline2D({New Polyline2DVertex(0, 0), New Polyline2DVertex(200, 0), New Polyline2DVertex(200, 100), New Polyline2DVertex(0, 100)}, True))
+            Dim dimBlock As New netDxf.Blocks.Block("AnonymousBlock1", New EntityObject() {New Line(New Vector2(0, -5), New Vector2(0, -20)), New Line(New Vector2(200, -5), New Vector2(200, -20)),
+                New Line(New Vector2(0, -15), New Vector2(200, -15)), New Text("200", New Vector2(95, -13), 5)})
+            Dim holeBlock As New netDxf.Blocks.Block("Ava", New EntityObject() {New Circle(New Vector2(50, 50), 10)})
+            measured.Entities.Add(New Insert(dimBlock) With {.Layer = New Layer("Dimension")})
+            measured.Entities.Add(New Insert(holeBlock) With {.Layer = New Layer("Dimension")})
+            ' Detail plokina kihil, mille nimes on "dim": see on detail, mitte mõõt.
+            Dim partBlock As New netDxf.Blocks.Block("Detail7", New EntityObject() {New Circle(New Vector2(150, 50), 12), New Text("7", New Vector2(150, 50), 5)})
+            measured.Entities.Add(New Insert(partBlock) With {.Layer = New Layer("DIM")})
+            Dim measuredPath = Path.Combine(root, "mootudega.dxf")
+            measured.Save(measuredPath)
+            Dim measuredInfo As LaserReady.Summary = Nothing
+            LaserReady.Convert(DxfDocument.Load(measuredPath), measuredInfo)
+            Expect(measuredInfo.CutCount = 6 AndAlso Math.Abs(measuredInfo.Height - 100) < 0.0001 AndAlso measuredInfo.OpenEnds = 0 AndAlso measuredInfo.LeftOut.Count = 1, "mõõdu plokk ei lähe lõikekihile; leiti " & measuredInfo.Text())
+            Dim measuredPlan = DrawingCleaner.Analyze(measuredPath, New CleaningOptions())
+            Expect(measuredPlan.Removed("Mõõdud") = 1, "puhastaja eemaldab mõõdu ploki")
+            measuredInfo = LaserReady.Export(measuredPlan, Path.Combine(root, "mootudega laser.dxf"))
+            Expect(measuredInfo.CutCount = 6, "mõõtudega joonis läbi puhastaja; leiti " & measuredInfo.Text())
             ' Laserile partii: roostevaba detail läheb alamkausta "a".
             Dim sheet As New DxfDocument()
             sheet.Entities.Add(New Polyline2D({New Polyline2DVertex(0, 0), New Polyline2DVertex(200, 0), New Polyline2DVertex(200, 100), New Polyline2DVertex(0, 100)}, True))

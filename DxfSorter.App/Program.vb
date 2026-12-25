@@ -602,6 +602,13 @@ Public Class MainForm
         If Not IsDisposed Then updateBanner.Visible = False
     End Sub
 
+    ' Teade kaob ise; nupp „Uuenda“ töötab samal ajal edasi.
+    Private Async Sub HideUpdateBannerLater()
+        Dim shown = updateBannerText.Text
+        Await Task.Delay(5000)
+        If Not IsDisposed AndAlso updateBannerText.Text = shown Then HideUpdateBanner()
+    End Sub
+
     Friend Async Function StartUpdateChecksAsync(checkNow As Boolean) As Task
         If updateTimer Is Nothing Then
             updateTimer = New System.Windows.Forms.Timer With {.Interval = UpdateCheckMinutes * 60 * 1000}
@@ -630,7 +637,8 @@ Public Class MainForm
     ' confirmed: kasutaja vajutas uuenduse ribal „Uuenda kohe“ (ilma pooleli tööta ei küsita uuesti).
     Private lastUpdateFailure As String = ""
 
-    Friend Async Function CheckForUpdatesAsync(manual As Boolean, Optional atStartup As Boolean = False, Optional confirmed As Boolean = False) As Task
+    ' fromButton (1.39.0): päise nupp „Uuenda“ – leitud uuem versioon pakutakse kohe paigaldada; kui uuemat ei ole, ütleb seda riba, mitte aken.
+    Friend Async Function CheckForUpdatesAsync(manual As Boolean, Optional atStartup As Boolean = False, Optional confirmed As Boolean = False, Optional fromButton As Boolean = False) As Task
         If checkingUpdate Then
             If manual Then UiMessage.Show(Me, "Uuenduste kontroll juba käib.", "Lehemeister · Uuendused")
             Return
@@ -640,20 +648,33 @@ Public Class MainForm
         Dim progress As UpdateProgressForm = Nothing
         Try
             If atStartup OrElse manual Then ShowUpdateNotice("Kontrollin uuendusi…")
-            Dim findTask = Task.Run(AddressOf WorkspaceUpdate.Find)
+            Dim waiting As Action(Of String) = Nothing
+            Dim takingOver = False
+            If manual Then waiting = Sub(version)
+                                         takingOver = True
+                                         If IsHandleCreated Then BeginInvoke(Sub() ShowUpdateBanner("NAS-i kaustas on versioon " & version & ". NAS võtab selle kasutusele, oota pool minutit…", working:=True))
+                                     End Sub
+            Dim findTask = Task.Run(Function() WorkspaceUpdate.Find(waiting))
             ' Server vastab aeglaselt: riba näitab, et kontroll käib (muidu jääks jalusesse ainult „Kontrollin uuendusi…“).
-            If (atStartup OrElse manual) AndAlso Await Task.WhenAny(findTask, Task.Delay(4000)) IsNot findTask AndAlso Not IsDisposed Then
+            If (atStartup OrElse manual) AndAlso Await Task.WhenAny(findTask, Task.Delay(4000)) IsNot findTask AndAlso Not IsDisposed AndAlso Not takingOver Then
                 ShowUpdateBanner("Kontrollin uuendusi… server vastab aeglaselt.", working:=True)
             End If
             Dim found = Await findTask
             lastUpdateFailure = ""
             If IsDisposed OrElse Disposing Then Return
             lastUpdateCheck = DateTime.Now
-            If updateTimer IsNot Nothing Then updateTimer.Interval = UpdateCheckMinutes * 60 * 1000
+            ' NAS võtab kausta pandud programmi kasutusele poole minutiga: siis küsitakse varem uuesti.
+            If updateTimer IsNot Nothing Then updateTimer.Interval = If(NasRelease.PendingVersion = "", UpdateCheckMinutes * 60 * 1000, 45 * 1000)
             If found.Release Is Nothing Then
                 HideUpdateBanner()
-                If atStartup OrElse manual Then ShowUpdateNotice("Sul on uusim versioon (" & WorkspaceUpdate.InstalledVersion.ToString(3) & ").")
-                If manual Then UiMessage.Show(Me, "Sul on juba uusim versioon (" & WorkspaceUpdate.InstalledVersion.ToString(3) & ").", "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Dim installed = WorkspaceUpdate.InstalledVersion.ToString(3)
+                If atStartup OrElse manual Then ShowUpdateNotice("Sul on uusim versioon (" & installed & ").")
+                If fromButton Then
+                    ShowUpdateBanner("Sul on uusim versioon " & installed & " (" & NasRelease.LastLook & ").")
+                    HideUpdateBannerLater()
+                ElseIf manual Then
+                    UiMessage.Show(Me, "Sul on juba uusim versioon (" & installed & ")." & Environment.NewLine & NasRelease.LastLook, "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                End If
                 Return
             End If
             Dim offered = found.Release.Version
@@ -728,7 +749,7 @@ Public Class MainForm
                     ShowUpdateBanner("Uuendusi ei saanud kontrollida: " & ex.Message & " Proovin uuesti " & UpdateRetryMinutes.ToString(Globalization.CultureInfo.InvariantCulture) & " minuti pärast.", "Proovi uuesti", alert:=True)
                 End If
             End If
-            If manual AndAlso Not IsDisposed Then
+            If manual AndAlso Not fromButton AndAlso Not IsDisposed Then
                 UiMessage.Show(Me, "Uuendust ei saanud kontrollida või ette valmistada." & Environment.NewLine & ex.Message,
                                 "Lehemeister · Uuendused", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             End If

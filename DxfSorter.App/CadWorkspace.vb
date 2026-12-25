@@ -157,7 +157,7 @@ Partial Friend NotInheritable Class CadWorkspace
             ' 1.25.0: uus mudel tähendab uut vaadet – 2D joonise taust, teljed ja pealtvaade pannakse uuesti.
             ShowStyle(draftStyle)
             ' 1.28.2: uue mudeli vaade on vaikimisi pealtvaade – 3D mudel avatakse ruumilises vaates (enne jäi STEP pealt vaadatuna lapik).
-            If Not draftStyle Then SendCommand("MenuId.Projection.Direction.Isometric")
+            If Not draftStyle Then LookFrom(New CADability.GeoVector(-1, -1, -1), CADability.GeoVector.ZAxis)
             SendCommand("MenuId.Zoom.Total")
             statusLabel.Text = "Avatud: " & Path.GetFileName(fileName)
             Diagnostics.EventInfo("Joonestus 2D/3D: fail avatud", format, fileName)
@@ -190,6 +190,17 @@ Partial Friend NotInheritable Class CadWorkspace
                                                  .Filter = UiMessage.DialogFilter(If(asStep, "STEP-mudel (*.step)|*.step", "DXF-joonis (*.dxf)|*.dxf")),
                                                  .FileName = If(asStep, "mudel.step", "joonis.dxf"), .OverwritePrompt = True}
             If dialog.ShowDialog(FindForm()) <> DialogResult.OK Then Return
+            ' 1.39.0: laseri programm loeb mõõdu jooned samasugusteks joonteks nagu kontuuri.
+            Dim measured = If(asStep, 0, cad.CadFrame.Project.GetActiveModel().AllObjects.OfType(Of CADability.GeoObject.Dimension)().Count())
+            Dim bare = False
+            If measured > 0 Then
+                Dim answer = UiMessage.Show(Me, DxfSorter.UiText.Translate("Mõõte joonisel:") & " " & measured.ToString(Globalization.CultureInfo.CurrentCulture) & Environment.NewLine & Environment.NewLine &
+                    DxfSorter.UiText.Translate("Kas jätan mõõdud failist välja? Laser võib mõõtjooned kaasa lõigata.") & Environment.NewLine &
+                    DxfSorter.UiText.Translate("Jah = ainult lõikejooned (laserile). Ei = koos mõõtudega, need on kihil Dimension."),
+                    "Joonestus", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question)
+                If answer = DialogResult.Cancel Then Return
+                bare = answer = DialogResult.Yes
+            End If
             Try
                 Cursor = Cursors.WaitCursor
                 ' 1.26.0: abijooned on konstrueerimise abi – faili neid ei salvestata (öeldakse teates, mitu jäi välja).
@@ -197,10 +208,11 @@ Partial Friend NotInheritable Class CadWorkspace
                 If asStep Then
                     If Not ProjectForExport(leftOut).Export(dialog.FileName, format) Then Throw New IOException("Eksport ei õnnestunud.")
                 Else
-                    leftOut = ExportDrawing(dialog.FileName)
+                    leftOut = ExportDrawing(dialog.FileName, bare)
                 End If
                 UiToast.NotifyFolder(Me, "Salvestatud: " & Path.GetFileName(dialog.FileName) &
-                                     If(leftOut > 0, " · " & DxfSorter.UiText.Translate("abijooni faili ei salvestatud:") & " " & leftOut.ToString(Globalization.CultureInfo.CurrentCulture), ""),
+                                     If(leftOut > 0, " · " & DxfSorter.UiText.Translate("abijooni faili ei salvestatud:") & " " & leftOut.ToString(Globalization.CultureInfo.CurrentCulture), "") &
+                                     If(bare, " · " & DxfSorter.UiText.Translate("mõõdud jäid välja:") & " " & measured.ToString(Globalization.CultureInfo.CurrentCulture), ""),
                                      Path.GetDirectoryName(dialog.FileName))
             Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
                 Diagnostics.ShowError(Me, "Joonestus 2D/3D: salvestamine", ex, dialog.FileName)
@@ -215,13 +227,13 @@ Partial Friend NotInheritable Class CadWorkspace
     ''' uuesti; kui netDxf ei lugenud kõiki objekte (arv ei klapi failis olevaga), ühtegi 3D-polüjoont ei ole või teisendus ei
     ''' õnnestu, jääb CADability enda fail muutmata – midagi ei jäeta vaikselt välja.
     ''' 1.26.0: abijooned (kiht "Abijooned") jäetakse failist välja; tagastab, mitu neid oli.</summary>
-    Friend Function ExportDrawing(target As String) As Integer
+    Friend Function ExportDrawing(target As String, Optional withoutDimensions As Boolean = False) As Integer
         Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "joonestus")
         Directory.CreateDirectory(folder)
         Dim raw = Path.Combine(folder, "eksport.dxf")
         Dim leftOut = 0
-        If Not ProjectForExport(leftOut).Export(raw, "dxf") Then Throw New IOException("Eksport ei õnnestunud.")
-        Dim converted = 0
+        If Not ProjectForExport(leftOut, withoutDimensions).Export(raw, "dxf") Then Throw New IOException("Eksport ei õnnestunud.")
+        Dim converted = 0, relayered = 0
         Try
             Dim document = DxfSorter.DxfStructureCheck.Load(raw)
             Dim written = DxfEntityCount(raw)
@@ -245,7 +257,14 @@ Partial Friend NotInheritable Class CadWorkspace
                     document.Entities.Add(flat)
                     converted += 1
                 Next
-                If converted > 0 AndAlso document.Save(target) Then
+                ' Mõõt on failis plokk kihil Dimension, aga selle jooned olid kihil 0: laseri programmis lõhutud plokk jääks lõikejoonte sekka.
+                For Each measure In document.Entities.Inserts.Where(Function(one) one.Layer IsNot Nothing AndAlso one.Layer.Name = "Dimension").ToList()
+                    For Each part In measure.Block.Entities
+                        part.Layer = measure.Layer
+                    Next
+                    relayered += 1
+                Next
+                If converted + relayered > 0 AndAlso document.Save(target) Then
                     Diagnostics.EventInfo("Joonestus: DXF salvestatud", "3D-polüjooni 2D-ks " & converted.ToString(Globalization.CultureInfo.InvariantCulture) &
                                           ", abijooni välja jäetud " & leftOut.ToString(Globalization.CultureInfo.InvariantCulture), target)
                     Return leftOut

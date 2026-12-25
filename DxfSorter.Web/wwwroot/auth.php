@@ -588,6 +588,19 @@ function load_settings(string $dir): array
     return read_json($dir . '/settings.json', ['smtp' => [], 'allow_remote' => false, 'public_url' => '']);
 }
 
+/** Võrgukaust kujul \\\\NAS\\kaust\\alamkaust või tühi. */
+function valid_update_folder(string $folder): bool
+{
+    return $folder === '' || (strlen($folder) <= 260 && preg_match('/^\\\\\\\\[^\\\\\/:*?"<>|\x00-\x1f]+\\\\[^\x00-\x1f*?"<>|]+$/', $folder) === 1);
+}
+
+/** Peaserveris: seaded töö NAS-i aadressiga (kutsed ja kinnitused viivad inimesed oma tavalisse serverisse). */
+function work_settings(string $dir, array $settings): array
+{
+    $url = is_home_main($dir) ? (string)(backup_config($dir)['work_url'] ?? '') : '';
+    return $url === '' ? $settings : ['public_url' => $url] + $settings;
+}
+
 /** Tavakasutajate eest peidetud tööülesanded (admin valib Halduses; kasutaja soov 15.12.2026). Administraator näeb kõiki. */
 // 1.32.0 (kasutaja 24.12.2026): siin on ainult eraldi programmid, mille Jüri nimetab. Tööriista osa (nt „Painete järjekord“) käib oma programmiga kaasas.
 const FEATURES = ['sort', 'laser', 'clean', 'measure', 'sketch', 'bend', 'calc', 'service', 'chat'];
@@ -1270,7 +1283,7 @@ function nas_error(string $task, string $context, string $message, string $detai
         $id = date('Ymd-His') . '-' . bin2hex(random_bytes(4));
         $record = ['id' => $id, 'time' => time(), 'received' => time(), 'user' => 'NAS', 'login' => '', 'source' => 'nas', 'computer' => '',
             'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? ''), 'version' => '', 'task' => $task, 'context' => $context, 'file' => '',
-            'message' => $message, 'details' => $details, 'log' => ''];
+            'message' => $message, 'details' => $details, 'log' => ''] + (is_mirror(auth_dir($data)) ? ['mirror_own' => true] : []);
         @file_put_contents($folder . '/' . $id . '.json', json_encode($record, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
     } catch (Throwable $e) {
     }
@@ -1369,7 +1382,9 @@ function handle_auth(string $action, string $data): void
                 'features' => FEATURES,
                 'groups' => $user === null ? [] : known_groups(),
                 'register_allowed' => $local && !is_mirror($dir),
-                'pending' => $isAdmin ? count(load_requests($dir)) : 0]);
+                'pending' => $isAdmin ? count(load_requests($dir)) : 0,
+                // 1.39.0: home_main = see server on peaserver (kodune server täisõigustega); work_side = töö NAS, mille peaserver on mujal.
+                'home_main' => is_home_main($dir), 'work_side' => $isAdmin && home_main_on(backup_config($dir)) && (int)(backup_config($dir)['last_ok'] ?? 0) > 0]);
 
         case 'register':
             // Konto taotlus: nimi + e-post, ainult kohtvõrgust. Administraator kinnitab (request_approve).
@@ -1417,6 +1432,7 @@ function handle_auth(string $action, string $data): void
             array_splice($requests, $index, 1);
             if ($action === 'request_reject') {
                 save_requests($dir, $requests);
+                mirror_queue($dir, ['op' => 'request_done', 'id' => $id]);
                 audit($dir, $admin, 'Konto taotlus tagasi lükatud: ' . (string)$request['name']);
                 reply(200, ['ok' => true]);
             }
@@ -1427,12 +1443,13 @@ function handle_auth(string $action, string $data): void
                 'hash' => '', 'hidden' => $hidden, 'team' => clean_team($body['team'] ?? ''), 'created' => time(), 'last_login' => 0];
             save_users($dir, $users);
             save_requests($dir, $requests);
+            mirror_queue($dir, ['op' => 'request_done', 'id' => $id]);
             flock($lock, LOCK_UN);
             audit($dir, $admin, 'Konto taotlus kinnitatud: ' . (string)$request['name']);
             $mailed = false;
             if (mail_configured($settings)) {
                 $mailed = smtp_send($settings['smtp'], (string)$request['email'], 'Lehemeister: konto on kinnitatud',
-                    "Tere, " . $request['name'] . "!\n\nSinu Lehemeistri konto on kinnitatud. Logi sisse oma nimega (" . $request['name'] . "):\n\n" . base_url_text($settings) .
+                    "Tere, " . $request['name'] . "!\n\nSinu Lehemeistri konto on kinnitatud. Logi sisse oma nimega (" . $request['name'] . "):\n\n" . base_url_text(work_settings($dir, $settings)) .
                     "\n\nWindowsi programmis sama nimega.\n") === null;
             }
             reply(200, ['ok' => true, 'user' => public_user(end($users)), 'mailed' => $mailed]);
@@ -1629,6 +1646,8 @@ function handle_auth(string $action, string $data): void
             save_users($dir, $users);
             array_splice($invites, $index, 1);
             save_invites($dir, $invites);
+            // Peaserveris kasutatud link ei kehti enam ka töö NAS-is.
+            mirror_queue($dir, ['op' => 'invite_delete', 'email' => (string)$invite['email']]);
             clear_failures($dir, ['e:' . $invite['email']]);
             audit($dir, $users[$existing], (($invite['kind'] ?? 'invite') === 'reset' ? 'Uus parool pandud lingiga' : 'Konto loodud kutsega')
                 . (($users[$existing]['role'] ?? 'user') === 'admin' ? ' (administraator)' : ''));
@@ -1707,6 +1726,7 @@ function handle_auth(string $action, string $data): void
             fclose($seatLock);
             $users[$index]['trusted'] = array_values(array_diff($users[$index]['trusted'] ?? [], $clients, [$device]));
             save_users($dir, $users);
+            mirror_queue($dir, ['op' => 'revoke', 'email' => (string)$users[$index]['email'], 'device' => $device]);
             audit($dir, $admin, 'Seadmekoht vabastatud: ' . (string)$users[$index]['email'] . ($label !== '' ? ', ' . $label : ''));
             reply(200, ['ok' => true]);
 
@@ -1727,7 +1747,9 @@ function handle_auth(string $action, string $data): void
                 fail(403, 'Administraatori kutse ja parooli lingi saab teha ainult omanik.');
             }
             if (is_owner_email($email) && $index === null) fail(409, 'Omaniku konto luuakse taastamisega, mitte kutsega.');
-            $invite = create_invite($dir, $settings, $email, clean_name($body['name'] ?? ''), $role, $admin['email']);
+            // Peaserveris tehtud link avab töö NAS-i (inimesed on seal); omaniku enda link jääb siia.
+            $invite = create_invite($dir, is_owner_email($email) ? $settings : work_settings($dir, $settings), $email, clean_name($body['name'] ?? ''), $role, $admin['email']);
+            if (!is_owner_email($email)) foreach (load_invites($dir) as $row) if (($row['email'] ?? '') === $email) mirror_queue($dir, ['op' => 'invite', 'invite' => $row]);
             flock($lock, LOCK_UN);
             audit($dir, $admin, ($invite['kind'] === 'reset' ? 'Parooli link tehtud: ' : 'Kutse tehtud: ') . $email . ($targetAdmin ? ' (administraator)' : ''));
             $by = trim(($admin['name'] ?? '') !== '' ? $admin['name'] : $admin['email']);
@@ -1801,7 +1823,9 @@ function handle_auth(string $action, string $data): void
             if ($index === null) fail(404, 'Sellist kasutajat ei ole.');
             require_manage($dir, $admin, $users[$index], 'sisselogimise koodi andmine');
             if (($users[$index]['role'] ?? 'user') === 'admin' || (string)($users[$index]['hash'] ?? '') !== '') fail(400, 'Kood on ainult paroolita kontole.');
-            $pin = pin_create($dir, fold((string)$users[$index]['email']) . '|admin', 24 * 60);
+            $key = fold((string)$users[$index]['email']) . '|admin';
+            $pin = pin_create($dir, $key, 24 * 60);
+            mirror_queue($dir, ['op' => 'pin', 'key' => $key, 'entry' => read_json($dir . '/pins.json', [])[$key] ?? []]);
             audit($dir, $admin, 'Sisselogimise kood antud: ' . (string)$users[$index]['email']);
             reply(200, ['ok' => true, 'pin' => $pin]);
 
@@ -1957,6 +1981,7 @@ function handle_auth(string $action, string $data): void
             $email = clean_key($body['email'] ?? '');
             $lock = auth_lock($dir);
             save_invites($dir, array_values(array_filter(load_invites($dir), fn($i) => ($i['email'] ?? '') !== $email)));
+            mirror_queue($dir, ['op' => 'invite_delete', 'email' => $email]);
             audit($dir, $admin, 'Kutse või parooli link tühistatud: ' . $email);
             reply(200, ['ok' => true]);
 
@@ -2050,6 +2075,7 @@ function handle_auth(string $action, string $data): void
             if (admin_count($users) === 0) fail(409, 'Vähemalt üks aktiivne administraator peab jääma.');
             save_users($dir, $users);
             if ($newKey !== null) {
+                mirror_queue($dir, ['op' => 'rename', 'from' => $email, 'to' => $newKey]);
                 end_sessions_of($dir, $email);
                 save_invites($dir, array_values(array_filter(load_invites($dir), fn($i) => fold((string)($i['email'] ?? '')) !== fold($email))));
                 // Enda e-posti muutmisel jääb administraator sisse (uus seanss uue aadressiga).
@@ -2137,7 +2163,7 @@ function handle_auth(string $action, string $data): void
             if (array_key_exists('update_folder', $body)) {
                 // Windowsi programmi uuenduste kaust (võrgukaust, nt \\NAS\Lehemeister\Programm); tühi = vana server.
                 $folder = trim((string)$body['update_folder']);
-                if ($folder !== '' && (strlen($folder) > 260 || preg_match('/^\\\\\\\\[^\\\\\/:*?"<>|\x00-\x1f]+\\\\[^\x00-\x1f*?"<>|]+$/', $folder) !== 1))
+                if (!valid_update_folder($folder))
                     fail(400, 'Uuenduste kaust peab olema võrgukaust kujul \\\\NAS\\kaust\\alamkaust.');
                 $settings['update_folder'] = rtrim($folder, '\\');
             }
@@ -2260,7 +2286,16 @@ function handle_auth(string $action, string $data): void
         case 'audit':
             // 1.29.0: turvalogi, uuemad eespool. Loeb ainult omanik; kustutamise toimingut ei ole.
             require_owner($dir, 'turvalogi lugemine');
-            reply(200, ['ok' => true, 'rows' => audit_rows($dir, max(1, min(2000, (int)($_GET['limit'] ?? 500))))]);
+            $limit = max(1, min(2000, (int)($_GET['limit'] ?? 500)));
+            $rows = audit_rows($dir, $limit);
+            if (is_home_main($dir)) {
+                // 1.39.0: peaserveris on mõlema serveri read (töö NAS-i 300 viimast), väli place ütleb, kummas see juhtus.
+                foreach ($rows as $i => $row) $rows[$i]['place'] = 'peaserver';
+                foreach (read_json($dir . '/audit-too.json', []) as $row) if (is_array($row) && isset($row['t'], $row['text'])) $rows[] = ['place' => 'töö NAS'] + $row;
+                usort($rows, fn($a, $b) => (int)$b['t'] <=> (int)$a['t']);
+                $rows = array_slice($rows, 0, $limit);
+            }
+            reply(200, ['ok' => true, 'rows' => $rows]);
 
         case 'mail_test':
             require_post_header();

@@ -2996,3 +2996,53 @@ Väljalõige võtaks kogu elemendi ära.;The notch would remove the whole elemen
 Sälk ulatub elemendi otsani: tee see nurga väljalõikega.;The notch reaches the end of the element: make it as a corner notch.;Вырез доходит до конца элемента: сделайте его вырезом угла.;
 Nurki, mis jäid lahti:;Corners left open:;Углов осталось открытыми:;
 Kustuta elemente: klõps või raam. Kui ümardus, faas või sälk tehti selle töö ajal, taastub kustutamisel nurk.;Delete elements: click or frame. If the fillet, chamfer or notch was made in this session, deleting it restores the corner.;Удалить элементы: щелчок или рамка. Если скругление, фаска или вырез сделаны в этом сеансе, при удалении угол восстановится.;
+Klõpsa elemendi otsa lähedal: see pikeneb järgmise jooneni. Shift trimmib.;Click near the end of an element: it extends to the next line. Shift trims.;Щёлкните возле конца элемента: он удлинится до следующей линии. Shift обрезает.;
+Klõpsa osa, mille tahad ära lõigata, või tõmba lõikejoon üle mitme elemendi. Shift pikendab.;Click the part to cut away, or drag a cutting line across several elements. Shift extends.;Щёлкните часть, которую надо отрезать, или проведите линию через несколько элементов. Shift удлиняет.;
+Lõikejoon ei läbinud ühtegi elementi.;The cutting line did not cross any element.;Линия обрезки не пересекла ни одного элемента.;
+Selles suunas ei ole joont, milleni pikendada.;There is no line to extend to in this direction.;В этом направлении нет линии, до которой можно удлинить.;
+Element ei lõiku millegagi: see kustutati tervikuna (Ctrl+Z toob tagasi).;The element does not cross anything: it was deleted entirely (Ctrl+Z brings it back).;Элемент ни с чем не пересекается: он удалён целиком (Ctrl+Z вернёт).;
+Topeltjooni ei ole.;There are no duplicate lines.;Дублированных линий нет.;
+Topeltjooni:;Duplicate lines:;Дублированных линий:;
+Esile tõstetud jooned on teise joone all topelt. Enter või OK kustutab need, Esc jätab alles.;The highlighted lines lie under another line. Enter or OK deletes them, Esc keeps them.;Выделенные линии лежат под другой линией. Enter или ОК удалит их, Esc оставит.;
+Vali sirge, millega paralleelset vajad, või sisesta kaugus kohe.;Pick the line you need a parallel to, or enter the distance right away.;Выберите прямую, к которой нужна параллель, или сразу введите расстояние.;
+Vii hiir sirge kõrvale sellele poole, kuhu paralleel läheb, ja klõpsa. Uus arv muudab kaugust, Esc lõpetab.;Move the mouse next to a line on the side where the parallel goes and click. A new number changes the distance, Esc ends.;Подведите мышь к прямой с той стороны, где будет параллель, и щёлкните. Новое число меняет расстояние, Esc завершает.;
+Vii hiir ringile või kaarele: mõõdud on hiire kõrval. Klõps jätab need alla kirja.;Move the mouse over a circle or arc: the sizes appear next to the mouse. A click keeps them below.;Наведите мышь на окружность или дугу: размеры видны рядом с мышью. Щелчок оставит их внизу.;
+Vii hiir elemendile: pikkus on hiire kõrval. Klõps jätab selle koos kogu kontuuriga alla kirja.;Move the mouse over an element: its length appears next to the mouse. A click keeps it below together with the whole contour.;Наведите мышь на элемент: длина видна рядом с мышью. Щелчок оставит её внизу вместе со всем контуром.;
+Siia ei saa mõõtu panna: vali teine koht.;A dimension cannot be placed here: choose another place.;Здесь размер поставить нельзя: выберите другое место.;
+Vii hiir joonele, mida mõõta, ja klõpsa\; või klõpsa mõõdu esimest punkti.;Move the mouse over the line to dimension and click\; or click the first point of the dimension.;Наведите мышь на линию для размера и щёлкните\; или щёлкните первую точку размера.;
+Klõpsa mõõdu teist punkti, joont või ringi.;Click the second point, a line or a circle.;Щёлкните вторую точку, линию или окружность.;
+Selles suunas on vahe 0: vali teine mõõt või teised punktid.;The distance in this direction is 0: choose another dimension or other points.;В этом направлении расстояние 0: выберите другой размер или другие точки.;
+Vii hiir joonele, ringile või kaarele: mõõt on kohe näha. Klõps valib selle\; otsa juures klõps valib punkti.;Move the mouse over a line, circle or arc: the dimension is shown at once. A click picks it\; near an end a click picks the point.;Наведите мышь на линию, окружность или дугу: размер виден сразу. Щелчок выбирает его\; у конца щелчок выбирает точку.;
+Klõpsa mõõdu kohta või teist elementi (siis tuleb kaugus keskpunktist).;Click the place of the dimension or another element (then you get the distance from the centre).;Щёлкните место размера или другой элемент (тогда будет расстояние от центра).;
+Vii hiir ringile või kaarele: mõõt on kohe näha. Klõps valib selle.;Move the mouse over a circle or arc: the dimension is shown at once. A click picks it.;Наведите мышь на окружность или дугу: размер виден сразу. Щелчок выбирает его.;
+Trimmi;Trim;Обрезать;
+Lõika ära osa, millel klõpsad, kuni lähima lõikumiseni. Kaduv osa on enne klõpsu tuhm. Mitu korraga: kaks klõpsu tühjas kohas või lohista hiirega üle joonte. Shift pikendab.;Cuts away the part you click, up to the nearest crossing. The part to be removed is dimmed before the click. Several at once: two clicks in empty space or drag the mouse across the lines. Shift extends.;Отрезает часть, по которой щёлкнули, до ближайшего пересечения. Удаляемая часть заранее тускнеет. Несколько сразу: два щелчка в пустом месте или проведите мышью через линии. Shift удлиняет.;
+Pikenda elementi järgmise jooneni: klõpsa otsa lähedal, mis pikeneb. Mitu korraga: lohista üle otste. Shift trimmib.;Extends an element to the next line: click near the end to extend. Several at once: drag across the ends. Shift trims.;Удлиняет элемент до следующей линии: щёлкните возле нужного конца. Несколько сразу: проведите мышью по концам. Shift обрезает.;
+Topeltjooned;Duplicate lines;Дубли линий;
+Leia jooned, mis on teise joone all topelt (laser lõikaks sama koha kaks korda), ja kustuta need Enteriga.;Finds lines lying under another line (the laser would cut the same place twice) and deletes them with Enter.;Находит линии под другой линией (лазер резал бы одно место дважды) и удаляет их по Enter.;
+Üks käsk kõigi mõõtude jaoks: joonel pikkus, ringil läbimõõt, kaarel raadius, kahel sirgel vahe või nurk, kahel punktil kaugus.;One command for all dimensions: length of a line, diameter of a circle, radius of an arc, distance or angle of two lines, distance of two points.;Одна команда для всех размеров: длина линии, диаметр окружности, радиус дуги, расстояние или угол двух прямых, расстояние двух точек.;
+Horisontaalmõõt: joon või kaks punkti.;Horizontal dimension: a line or two points.;Горизонтальный размер: линия или две точки.;
+Vertikaalmõõt: joon või kaks punkti.;Vertical dimension: a line or two points.;Вертикальный размер: линия или две точки.;
+Mõõt piki joont või kahte punkti.;Dimension along a line or two points.;Размер вдоль линии или двух точек.;
+Mõõt hiirel;Size at mouse;Размер у мыши;
+Joonistamise ajal on hiire kõrval joone pikkus ja nurk, ringi läbimõõt või ristküliku laius ja kõrgus.;While drawing, the length and angle of the line, the diameter of the circle or the width and height of the rectangle are shown next to the mouse.;При черчении рядом с мышью видны длина и угол линии, диаметр окружности или ширина и высота прямоугольника.;
+Klõpsa lõikejoone lõppu.;Click the end of the cutting line.;Щёлкните конец линии обрезки.;
+Kontrolli kohe, kas on programmi uuem versioon või uusi sõnumeid;Check now for a newer version of the program or new messages;Проверить сейчас, есть ли новая версия программы или новые сообщения;
+NAS-i kaustas on versioon;The NAS folder has version;В папке NAS версия;algus
+. NAS võtab selle kasutusele, oota pool minutit…;. The NAS is taking it into use, wait half a minute…;. NAS вводит её в действие, подождите полминуты…;osa
+Sul on uusim versioon;You have the latest version;У вас последняя версия;algus
+: programmi ei ole;: no program there;: программы нет;osa
+on kohe tulemas;is coming right away;скоро появится;osa
+kodune server;home server;домашний сервер;osa
+See joon on juba olemas.;This line already exists.;Такая линия уже есть.;
+Samal kohal oli topeltjoon: sama osa kadus mõlemast.;There was a duplicate line in the same place: the same part was removed from both.;На этом месте была двойная линия: одна и та же часть удалена из обеих.;
+kattub osaliselt:;partly overlapping:;частично перекрываются:;
+kustutamine avaks kontuuri:;deleting would open the contour:;удаление разомкнуло бы контур:;
+Esile tõstetud jooned kattuvad osaliselt või hoiavad kontuuri kinni: neid programm ei kustuta, paranda käsitsi. Enter või Esc lõpetab.;The highlighted lines overlap partly or keep a contour closed: the program does not delete them, fix them by hand. Enter or Esc finishes.;Выделенные линии частично перекрываются или замыкают контур: программа их не удаляет, исправьте вручную. Enter или Esc завершает.;
+Klõpsa mõõtjoone kohta, teist sirget (siis tuleb nende vahe või nurk) või ringi (kaugus keskpunktini).;Click the place of the dimension line, another straight line (gives their distance or angle) or a circle (distance to its centre).;Щёлкните место размерной линии, другую прямую (расстояние или угол между ними) или окружность (расстояние до центра).;
+Mõõte joonisel:;Dimensions in the drawing:;Размеров на чертеже:;
+Kas jätan mõõdud failist välja? Laser võib mõõtjooned kaasa lõigata.;Shall I leave the dimensions out of the file? The laser may cut the dimension lines as well.;Не записывать размеры в файл? Лазер может вырезать и размерные линии.;
+Jah = ainult lõikejooned (laserile). Ei = koos mõõtudega, need on kihil Dimension.;Yes = cutting lines only (for the laser). No = with dimensions, they are on the layer Dimension.;Да = только линии реза (для лазера). Нет = вместе с размерами, они на слое Dimension.;
+mõõdud jäid välja:;dimensions left out:;размеры не записаны:;
+NAS ei vastanud;The NAS did not answer;NAS не ответил;osa
+Uuenduste kaust ei vasta:;The update folder does not respond:;Папка обновлений не отвечает:;algus

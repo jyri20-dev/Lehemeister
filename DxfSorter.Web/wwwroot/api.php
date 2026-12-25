@@ -12,6 +12,9 @@
 //              admin: users, invite, invite_delete, user_update, user_delete, settings, settings_save, mail_test (vt auth.php)
 //              omanik (1.29.0): owner_challenge, owner_recover, audit; ainult omanik: auth_export, auth_import, release_put,
 //              release_delete, release_folder_set, calc_put, calc_delete, kirjade/ligipääsu/uuenduste seaded (vt auth.php "omanik")
+//   1.39.0: POST release_auto_set (JSON: on – uuem programm uuenduste kaustast võetakse ise kasutusele), POST suggestion_delete (JSON: id,
+//              state = done või all = true), POST backup_home_main (JSON: on – kodune NAS on peaserver: seal tehtud muudatused jõuavad siia);
+//              ping annab "release_pending": {"version","ready"}, kui kaustas ootab uuem programm
 //
 // Andmed (sisselogituna):
 //   GET  api.php?a=ping                      -> {"ok":true,...}
@@ -64,7 +67,10 @@ function reply(int $status, array $body): void
     // 1.13.32: vastust ei tõlgendata muu tüübina ega näidata võõra lehe raamis.
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: SAMEORIGIN');
-    echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    $text = (string)json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    // Pärast vastust jätkub töö (release_auto_later): küsija peab teadma, kus vastus lõpeb, muidu jääb ta ootama.
+    if (!empty($GLOBALS['reply_length'])) header('Content-Length: ' . strlen($text));
+    echo $text;
     exit;
 }
 
@@ -213,8 +219,13 @@ function release_folder_state(string $data): array
 {
     $custom = release_custom($data);
     $active = release_path($data);
+    $scan = release_scan($data);
+    $auto = $scan['found'] !== null && release_auto($data);
+    // Eemaldatud või nurjunud faili ise ei võeta, aga omanik saab selle nupust kasutusele võtta.
+    $found = $scan['found'] ?? release_scan($data, true)['found'];
     return ['ok' => true, 'folder' => $custom, 'active' => $active === rtrim($data, '/') . '/release' ? '' : $active, 'usable' => $custom === '' || $active === $custom,
-        'found' => release_found($data)];
+        'found' => (string)($found['version'] ?? ''), 'found_folder' => $found === null ? '' : dirname($found['file']), 'auto' => release_auto($data), 'coming' => $auto, 'folders' => $scan['folders'],
+        'problem' => (string)(read_json(rtrim($data, '/') . '/release-seen.json', [])['problem'] ?? '')];
 }
 
 /** Paki failinimi ja kirjefail: 'calc' = kalkulaatori ZIP, muu = Lehemeister.exe. */
@@ -234,20 +245,280 @@ function release_info(string $data, string $kind = 'app'): ?array
     $info = $text === false ? null : json_decode($text, true);
     if (!is_array($info) || !is_string($info['version'] ?? null) || !is_string($info['sha'] ?? null)) return null;
     if ((int)($info['size'] ?? -1) !== filesize($file)) return null;
+    // 1.39.0: sama suurusega fail võidi kausta üle kirjutada; kontrollsumma enam ei klapiks.
+    if (isset($info['mtime']) && (int)$info['mtime'] !== filemtime($file)) return null;
     return $info;
 }
 
-/**
- * 1.33.0: kausta otse (File Station, võrgukaust) kopeeritud Lehemeister.exe versioon, kui see ei ole veel kasutusel; muidu tühi.
- * Fail ise arvutitesse ei lähe: omanik võtab selle halduses kasutusele (release_adopt), sest kausta võib kirjutada ka keegi teine.
- */
-function release_found(string $data): string
+// ---- 1.39.0: uus Lehemeister.exe kaustast (kasutaja 25.12.2026: "kui klikkan uuenda, siis ei uuenda, kuigi tõstsin sinna kausta").
+// Enne vaadati ainult ühte kausta: kui programm oli kunagi veebis üles laaditud, siis paketi andmekausta, mitte seda kausta, mida leht
+// näitas; pealegi läks fail kasutusse alles nupust. Nüüd vaadatakse kõiki kaustu (omaniku valitud, /volume1/Lehemeister/Update ja paketi
+// oma) koos esimese taseme alamkaustadega ning uuem versioon läheb kasutusse ise. Omanik saab selle välja lülitada (release_auto).
+// Kes võib neisse kaustadesse kirjutada, saab programmi kõigisse arvutitesse panna: kausta õigused peavad DSM-is olema ainult omanikul.
+
+/** Nii mitu sekundit peab fail muutumatu olema, enne kui see kasutusse läheb (pooleli kopeerimine). */
+const RELEASE_SETTLE = 20;
+
+function release_settle(): int
 {
-    $file = release_path($data) . '/' . RELEASE_EXE;
-    if (!is_file($file)) return '';
+    $value = getenv('LEHEMEISTER_SETTLE');
+    return $value === false || $value === '' ? RELEASE_SETTLE : max(0, (int)$value);
+}
+
+/** Kaustad, kust uut programmi otsitakse. */
+function release_watch(string $data): array
+{
+    $dirs = [];
+    foreach ([release_custom($data), getenv('LEHEMEISTER_UPDATE') ?: RELEASE_DEFAULT, release_path($data)] as $dir)
+        if ($dir !== '' && !in_array($dir, $dirs, true)) $dirs[] = $dir;
+    return $dirs;
+}
+
+function release_auto(string $data): bool
+{
+    return (load_settings(auth_dir($data))['release_auto'] ?? true) !== false;
+}
+
+/**
+ * Kas EXE on terve. Kopeerimine võib seisma jääda (kaabel, arvuti magab) ja versioon on faili alguses: ka poolik fail näitab õiget
+ * versiooni. Kontrollitakse, et kõik PE sektsioonid mahuvad faili ja et ühefaililise .NET-i programmi sisukord faili lõpus on olemas.
+ */
+function exe_whole(string $file, int $size): bool
+{
+    $handle = @fopen($file, 'rb');
+    if ($handle === false) return false;
+    $head = (string)fread($handle, 4096);
+    $pe = strlen($head) === 4096 ? unpack('V', substr($head, 60, 4))[1] : -1;
+    if ($pe < 1 || $pe > 3000 || substr($head, $pe, 4) !== "PE\0\0") { fclose($handle); return false; }
+    $sections = unpack('v', substr($head, $pe + 6, 2))[1];
+    $table = $pe + 24 + unpack('v', substr($head, $pe + 20, 2))[1];
+    $end = 0;
+    for ($i = 0; $i < min($sections, 40) && $table + $i * 40 + 24 <= 4096; $i++) {
+        $s = unpack('Vsize/Vat', substr($head, $table + $i * 40 + 16, 8));
+        $end = max($end, $s['size'] + $s['at']);
+    }
+    if ($end > $size) { fclose($handle); return false; }
+    // .NET paneb programmi sisse 32-baidise tunnuse; selle ees 8 baidis on sisukorra koht faili lõpus.
+    $mark = hex2bin('8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae');
+    $whole = true;
+    $tail = '';
+    fseek($handle, 0);
+    for ($read = 0; $read < min($end, 64 * 1024 * 1024); $read += 1048576) {
+        $block = $tail . (string)fread($handle, 1048576);
+        $at = strpos($block, $mark);
+        if ($at !== false && $at >= 8) {
+            $where = unpack('P', substr($block, $at - 8, 8))[1];
+            if ($where !== 0) {
+                // Sisukord: põhiversioon (1, 2 või 6) ja lõpuni failis; tühjaks (nullidega) reserveeritud lõpp tähendab, et kopeerimine käib.
+                $list = $where > 0 && $where + 12 <= $size && fseek($handle, $where) === 0 ? (string)fread($handle, 12) : '';
+                $major = strlen($list) === 12 ? unpack('V', $list)[1] : 0;
+                $whole = $major >= 1 && $major <= 20;
+            }
+            break;
+        }
+        $tail = substr($block, -40);
+    }
+    fclose($handle);
+    return $whole;
+}
+
+/** Omaniku viimane otsus, milline programm kasutusel on: kontrollsumma ('' = eemaldatud) ja aeg. Kahe NAS-i vahel jääb kehtima hilisem otsus. */
+function release_choice(string $data): array
+{
     $info = release_info($data);
-    if ($info !== null && filemtime($file) <= (int)($info['time'] ?? 0) + 120) return '';
-    return exe_version($file);
+    $sha = (string)($info['sha'] ?? '');
+    $record = read_json(rtrim($data, '/') . '/release-choice.json', []);
+    $time = isset($record['sha']) && $record['sha'] === $sha ? (float)($record['time'] ?? 0) : (float)($info['time'] ?? 0);
+    return ['sha' => $sha, 'version' => (string)($info['version'] ?? ''), 'time' => $time];
+}
+
+/** Otsuse aeg on alati eelmisest hilisem, ka siis, kui teise NAS-i kell on ees. */
+function release_chosen(string $data, string $sha, ?float $time = null): void
+{
+    $file = rtrim($data, '/') . '/release-choice.json';
+    write_json($file, ['sha' => $sha, 'time' => $time ?? max(microtime(true), (float)(read_json($file, [])['time'] ?? 0) + 0.001)]);
+}
+
+/**
+ * Kaustas on uus fail, mis läheb kohe kasutusse või mida alles kopeeritakse: teise NAS-i versiooni seni peale ei kirjutata (varu.php).
+ * Poolikuna seisma jäänud fail takistab seda kõige rohkem tund aega.
+ */
+function release_busy(string $data): bool
+{
+    $served = release_path($data) . '/' . RELEASE_EXE;
+    if (release_auto($data) && release_scan($data)['found'] !== null) return true;
+    if (!is_file($served) || release_info($data) !== null) return false;
+    if ((release_scan($data, true)['found']['file'] ?? '') === $served) return true;
+    return time() - (int)(read_json(rtrim($data, '/') . '/release-seen.json', [])['files'][$served]['since'] ?? time()) < 3600;
+}
+
+/** Praegu kaustades olevaid faile ei võeta ise kasutusele (omanik valis teise versiooni); uus fail (muu aeg või suurus) võetakse. */
+function release_ignore_folders(string $data): void
+{
+    release_scan($data);
+    $seen = read_json(rtrim($data, '/') . '/release-seen.json', []);
+    foreach (array_keys(is_array($seen['files'] ?? null) ? $seen['files'] : []) as $path) $seen['files'][$path]['ignored'] = true;
+    write_json(rtrim($data, '/') . '/release-seen.json', $seen);
+}
+
+function release_remove(string $data, ?float $time = null): void
+{
+    [$packName, $recordName] = release_names('app');
+    $dir = release_dir($data);
+    foreach ([$packName, 'eelmine-' . $packName, $recordName] as $name) @unlink($dir . '/' . $name);
+    release_ignore_folders($data);
+    release_chosen($data, '', $time);
+}
+
+/** Lehemeister.exe failid kaustas ja selle esimese taseme alamkaustades (nt Windows-1.39.0). */
+function release_files(string $dir): array
+{
+    $files = [];
+    foreach (array_slice(@scandir($dir) ?: [], 0, 400) as $name) {
+        if (in_array($name[0], ['.', '@', '#'], true)) continue;
+        $path = $dir . '/' . $name;
+        if (strcasecmp($name, RELEASE_EXE) === 0 && is_file($path)) { $files[] = $path; continue; }
+        if (!is_dir($path) || is_link($path)) continue;
+        foreach (array_slice(@scandir($path) ?: [], 0, 2000) as $inner)
+            if (strcasecmp($inner, RELEASE_EXE) === 0 && is_file($path . '/' . $inner)) $files[] = $path . '/' . $inner;
+    }
+    return $files;
+}
+
+/**
+ * Vaatab kaustad läbi (kiire: faili versioon jäetakse meelde, kuni suurus ja aeg on samad). Tagastab:
+ *   found   = parim fail, mis peaks kasutusse minema (file, version, size, mtime, since), või null;
+ *   folders = iga kausta olek (folder, ok, version) halduse jaoks.
+ */
+function release_scan(string $data, bool $manual = false): array
+{
+    clearstatcache();
+    $file = rtrim($data, '/') . '/release-seen.json';
+    $before = read_json($file, []);
+    $known = is_array($before['files'] ?? null) ? $before['files'] : [];
+    $served = release_path($data) . '/' . RELEASE_EXE;
+    $info = release_info($data);
+    $record = read_json(dirname($served) . '/release.json', []);
+    $current = is_file($served) ? (string)($record['version'] ?? '') : '';
+    $seen = $folders = [];
+    $best = null;
+    foreach (release_watch($data) as $dir) {
+        $state = ['folder' => $dir, 'own' => $dir === rtrim($data, '/') . '/release', 'ok' => @is_dir($dir) && @is_readable($dir), 'version' => '', 'note' => ''];
+        foreach ($state['ok'] ? release_files($dir) : [] as $path) {
+            $size = (int)@filesize($path);
+            $time = (int)@filemtime($path);
+            if (!@is_readable($path)) { $state['note'] = 'fail on olemas, aga NAS ei saa seda lugeda (kasutajal lehemeister ei ole õigust)'; continue; }
+            $row = $known[$path] ?? null;
+            if (!is_array($row) || ($row['size'] ?? -1) !== $size || ($row['mtime'] ?? -1) !== $time) $row = ['size' => $size, 'mtime' => $time, 'since' => time(), 'version' => ''];
+            if ((string)$row['version'] === '') $row['version'] = $size > MAX_RELEASE ? '' : exe_version($path);
+            if ((string)$row['version'] !== '' && empty($row['whole']) && time() - (int)($row['checked'] ?? 0) >= 15) { $row['whole'] = exe_whole($path, $size); $row['checked'] = time(); }
+            $seen[$path] = $row;
+            $version = (string)$row['version'];
+            if ($version === '') { $state['note'] = 'fail on olemas, aga see ei ole Lehemeisteri programm või on alles poolik'; continue; }
+            if (empty($row['whole'])) { $state['note'] = 'Lehemeister ' . $version . ' on alles poolik (kopeerimine käib või jäi seisma)'; continue; }
+            if ($state['version'] === '' || version_compare($version, $state['version'], '>')) $state['version'] = $version;
+            // Omaniku eemaldatud või nurjunud fail: ise uuesti ei võeta (nurjunut proovitakse tunni pärast), nupust võetakse.
+            if (!$manual && (!empty($row['ignored']) || time() - (int)($row['failed'] ?? 0) < 3600)) continue;
+            if ($path === $served) {
+                // Kasutusel fail ise. Kausta üle kirjutatud fail (kirje enam ei vasta) võetakse kasutusele ka sama või vanema versiooniga.
+                $changed = $info === null || (!isset($info['mtime']) && $time > (int)($info['time'] ?? 0) + 120);
+                if (!$changed) continue;
+            } elseif ($current !== '' && version_compare($version, $current, '<=')) {
+                // Sama fail samas kaustas kirjutati uuesti (nt kopeerimine jäi vahepeal seisma): sama versioon võetakse uuesti.
+                $renewed = $path === ($record['from'] ?? '') && $version === $current && ($size !== (int)$record['size'] || $time !== (int)($record['mtime'] ?? 0));
+                if (!$renewed) continue;
+            }
+            if ($best === null || version_compare($version, $best['version'], '>')) $best = ['file' => $path] + $row;
+        }
+        $folders[] = $state;
+    }
+    if ($seen !== $known) @write_json($file, ['files' => $seen] + $before);
+    return ['found' => $best, 'folders' => $folders];
+}
+
+function release_problem(string $data, string $text): void
+{
+    $file = rtrim($data, '/') . '/release-seen.json';
+    $value = read_json($file, []);
+    if (($value['problem'] ?? '') === $text) return;
+    $value['problem'] = $text;
+    write_json($file, $value);
+}
+
+/** Võtab leitud faili kasutusele: kopeerib (kui see on teises kaustas) ja kirjutab versiooni ning kontrollsumma. Null = ei õnnestunud. */
+function release_failed(string $data, string $path): void
+{
+    $file = rtrim($data, '/') . '/release-seen.json';
+    $seen = read_json($file, []);
+    if (isset($seen['files'][$path])) { $seen['files'][$path]['failed'] = time(); write_json($file, $seen); }
+}
+
+function release_take(string $data, array $found, ?array $actor): ?array
+{
+    @set_time_limit(0);
+    $gate = fopen($data . '/.release-lock', 'c');
+    if ($gate === false || !flock($gate, LOCK_EX | LOCK_NB)) return null;
+    $source = $found['file'];
+    $dir = release_dir($data);
+    $target = $dir . '/' . RELEASE_EXE;
+    $same = function () use ($source, $found): bool { clearstatcache(); return @filesize($source) === $found['size'] && @filemtime($source) === $found['mtime']; };
+    $work = $source;
+    if ($source !== $target) {
+        foreach (glob($dir . '/.uus-*.part') ?: [] as $stale) @unlink($stale);
+        $work = $dir . '/.uus-' . bin2hex(random_bytes(4)) . '.part';
+        if (!@copy($source, $work) || filesize($work) !== $found['size']) {
+            @unlink($work);
+            release_failed($data, $source);
+            release_problem($data, 'Lehemeister ' . $found['version'] . ' on kaustas ' . dirname($source) . ', aga seda ei saanud kopeerida (kas kettal on ruumi?).');
+            fclose($gate);
+            return null;
+        }
+    }
+    $sha = strtoupper((string)hash_file('sha256', $work));
+    if (!$same() || $sha === '') { if ($work !== $source) @unlink($work); fclose($gate); return null; }
+    $lock = fopen($data . '/.lock', 'c');
+    flock($lock, LOCK_EX);
+    $previous = read_json($dir . '/release.json', []);
+    if ($work !== $source) {
+        if (is_file($target)) @rename($target, $dir . '/eelmine-' . RELEASE_EXE);
+        if (!@rename($work, $target)) { @unlink($work); release_failed($data, $source); release_problem($data, 'Uut programmi ei saanud salvestada kausta ' . $dir . '.'); fclose($lock); fclose($gate); return null; }
+        @chmod($target, 0660);
+        @touch($target, $found['mtime']);
+    }
+    clearstatcache();
+    $by = $actor === null ? 'kaust ' . dirname($source) : (string)(($actor['name'] ?? '') !== '' ? $actor['name'] : $actor['email']);
+    $info = ['version' => $found['version'], 'size' => filesize($target), 'mtime' => filemtime($target), 'sha' => $sha, 'time' => time(), 'by' => $by, 'from' => $source, 'previous' => (string)($previous['version'] ?? '')];
+    write_json($dir . '/release.json', $info);
+    release_chosen($data, $sha);
+    release_problem($data, '');
+    audit(auth_dir($data), $actor, 'Windowsi programm võetud ' . ($actor === null ? 'ise ' : '') . 'kasutusele kaustast ' . dirname($source) . ': versioon ' . $found['version'] . ', SHA-256 ' . $sha);
+    fclose($lock);
+    fclose($gate);
+    return $info;
+}
+
+/** Kaustas on uuem programm: pärast vastuse saatmist oodatakse, kuni fail on muutumatu, ja võetakse see kasutusele. */
+function release_auto_later(string $data): void
+{
+    $early = function_exists('fastcgi_finish_request');
+    if (!$early) $GLOBALS['reply_length'] = true;
+    register_shutdown_function(function () use ($data, $early) {
+        if ($early) fastcgi_finish_request();
+        else { while (ob_get_level() > 0) @ob_end_flush(); flush(); }
+        ignore_user_abort(true);
+        $wait = fopen($data . '/.release-wait', 'c');
+        if ($wait === false || !flock($wait, LOCK_EX | LOCK_NB)) return; // teine päring juba ootab
+        @set_time_limit(900);
+        for ($i = 0; $i < 3; $i++) {
+            $found = release_scan($data)['found'];
+            if ($found === null) break;
+            $left = $found['since'] + release_settle() - time();
+            if ($left > 0) { sleep(min(60, $left)); continue; }
+            release_take($data, $found, null);
+            break;
+        }
+        fclose($wait);
+    });
 }
 
 /** Kas programmi võib alla laadida ilma sisselogimiseta ka väljastpoolt kohtvõrku (Haldus → Seaded → Ligipääs; vaikimisi jah). */
@@ -366,6 +637,14 @@ function prune_errors(string $folder): void
     $names = error_names($folder);
     $limit = date('Ymd-His', time() - KEEP_ERROR_DAYS * 86400);
     while (count($names) > 0 && (strcmp($names[0], $limit) < 0 || count($names) > KEEP_ERRORS)) @unlink($folder . '/' . array_shift($names));
+}
+
+/** Kustutab kirjed; tagastab, mitu neist oli olemas. */
+function delete_errors(string $data, array $ids): int
+{
+    $count = 0;
+    foreach ($ids as $id) if (is_file(error_folder($data) . '/' . $id . '.json') && @unlink(error_folder($data) . '/' . $id . '.json')) $count++;
+    return $count;
 }
 
 function error_text(array $in, string $key, int $max): string
@@ -707,6 +986,79 @@ function share_mark_read(array $message, array $user): bool
     return true;
 }
 
+/** Kas mõlemad osalised on sõnumi oma postkastist kustutanud. */
+function share_all_hidden(array $message): bool
+{
+    if (($message['topic'] ?? '') !== '' || share_is_group($message)) return false;
+    foreach ([(string)($message['from']['email'] ?? ''), (string)($message['to']['email'] ?? '')] as $party)
+        if (!share_hidden($message, ['email' => $party])) return false;
+    return true;
+}
+
+/** Kustutab sõnumi koos joonistega. */
+function share_remove(string $dir): void
+{
+    foreach (glob($dir . '/files/*') ?: [] as $file) @unlink($file);
+    @rmdir($dir . '/files');
+    foreach (glob($dir . '/*') ?: [] as $file) @unlink($file);
+    @unlink($dir . '/.lock');
+    @rmdir($dir);
+}
+
+/** Parandusettepanekud (kuni 500 uuemat). $user = kelle silmadega (peaserverisse saatmisel mitte kellegi). */
+function suggestion_list(string $data, array $user = ['email' => '', 'role' => 'admin']): array
+{
+    $items = [];
+    foreach (share_messages(share_folder($data)) as $message) {
+        if (!($message['suggestion'] ?? false)) continue;
+        if (count($items) < 500) $items[] = public_share($message, $user);
+    }
+    return $items;
+}
+
+function suggestion_mark(string $data, string $id, bool $done, string $note): bool
+{
+    if (is_home_main(auth_dir($data))) {
+        $file = rtrim($data, '/') . '/suggestions.json';
+        $rows = read_json($file, []);
+        $hit = false;
+        foreach ($rows as $i => $row) if (($row['id'] ?? '') === $id) { $rows[$i]['done'] = $done; $rows[$i]['done_note'] = $note; $hit = true; }
+        if ($hit) write_json($file, $rows);
+        return $hit;
+    }
+    $dir = share_folder($data) . '/' . $id;
+    $message = read_share($dir);
+    if ($message === null || !($message['suggestion'] ?? false) || ($message['topic'] ?? '') !== '') return false;
+    share_edit($dir, function (array $m) use ($done, $note) {
+        $m['done'] = $done;
+        $m['done_note'] = $note;
+        $m['done_time'] = time();
+        return $m;
+    });
+    share_touch(share_folder($data));
+    return true;
+}
+
+/** Võtab sõnumilt ettepaneku märgi; kui mõlemad osalised on sõnumi juba kustutanud, kaob see koos joonistega. */
+function suggestion_remove(string $data, string $id): bool
+{
+    if (is_home_main(auth_dir($data))) {
+        $file = rtrim($data, '/') . '/suggestions.json';
+        $rows = read_json($file, []);
+        $kept = array_values(array_filter($rows, fn($row) => ($row['id'] ?? '') !== $id));
+        if (count($kept) === count($rows)) return false;
+        write_json($file, $kept);
+        return true;
+    }
+    $dir = share_folder($data) . '/' . $id;
+    $message = read_share($dir);
+    if ($message === null || !($message['suggestion'] ?? false)) return false;
+    $message = share_edit($dir, function (array $m) { $m['suggestion'] = false; return $m; });
+    if ($message !== null && share_all_hidden($message)) share_remove($dir);
+    share_touch(share_folder($data));
+    return true;
+}
+
 /** Kohalolek: avatud vestlusaken ja programmi märgutuli (kord minutis) värskendavad. */
 function share_presence(string $folder, array $user): void
 {
@@ -825,8 +1177,12 @@ if ($action !== 'ping' && $action !== 'release_get' && $action !== 'calc_get' &&
 switch ($action) {
     case 'ping':
         // update_folder: Windowsi programmi uuenduste kaust (Haldus → Seaded, kasutaja soov 16.12.2026: uuendused NAS-ist).
+        // release_pending (1.39.0): kaustas on uuem programm, mis läheb kohe kasutusse; programm küsib mõne sekundi pärast uuesti.
+        $fresh = release_auto($data) ? release_scan($data)['found'] : null;
+        if ($fresh !== null) release_auto_later($data);
         reply(200, ['ok' => true, 'store' => 'nas', 'version' => API_VERSION, 'auth' => true, 'time' => time(),
             'update_folder' => $outside ? '' : (string)(load_settings(auth_dir($data))['update_folder'] ?? ''), 'license_days' => LICENSE_DAYS,
+            'release_pending' => (string)($fresh['version'] ?? ''),
             'release' => (function () use ($data) {
                 $info = release_info($data);
                 return $info === null ? null : ['version' => $info['version'], 'size' => (int)$info['size'], 'sha' => $info['sha'], 'time' => (int)($info['time'] ?? 0)];
@@ -903,6 +1259,7 @@ switch ($action) {
         } else {
             $version = exe_version($temp);
             if ($version === '') { @unlink($temp); fail(400, 'See ei ole Lehemeister.exe (Windowsi programmi versiooni ei leitud). Vali Build-Exe loodud kaustast Lehemeister.exe.'); }
+            if (!exe_whole($temp, (int)filesize($temp))) { @unlink($temp); fail(400, 'Lehemeister.exe on poolik (faili lõpp puudub). Ehita või kopeeri see uuesti.'); }
         }
         $lock = fopen($data . '/.lock', 'c');
         flock($lock, LOCK_EX);
@@ -913,9 +1270,15 @@ switch ($action) {
         if (is_file($target)) { if ($kind === 'calc') @unlink($target); else @rename($target, $dir . '/eelmine-' . $packName); }
         if (!rename($temp, $target)) fail(500, 'Programmi ei saanud salvestada.');
         @chmod($target, 0660);
-        $info = ['version' => $version, 'size' => filesize($target), 'sha' => strtoupper(hash_file('sha256', $target)), 'time' => time(),
+        clearstatcache();
+        $info = ['version' => $version, 'size' => filesize($target), 'mtime' => filemtime($target), 'sha' => strtoupper(hash_file('sha256', $target)), 'time' => time(),
             'by' => (string)(($admin['name'] ?? '') !== '' ? $admin['name'] : $admin['email']), 'previous' => $previous === null ? '' : (string)$previous['version']];
         write_json($dir . '/' . $recordName, $info);
+        if ($kind === 'app') {
+            // Käsitsi üles laaditud versioon jääb kasutusse ka siis, kui kaustas on uuem.
+            release_ignore_folders($data);
+            release_chosen($data, $info['sha']);
+        }
         audit(auth_dir($data), $admin, ($kind === 'calc' ? 'Kalkulaator' : 'Windowsi programm') . ' pandud NAS-i: versioon ' . $version . ', SHA-256 ' . $info['sha']);
         reply(200, ['ok' => true, 'release' => $info]);
 
@@ -924,8 +1287,12 @@ switch ($action) {
         [$packName, $recordName] = release_names($action === 'calc_delete' ? 'calc' : 'app');
         require_post_header();
         $admin = require_owner(auth_dir($data), 'programmi kustutamine NAS-ist');
-        $dir = release_dir($data);
-        foreach ([$packName, 'eelmine-' . $packName, $recordName] as $name) @unlink($dir . '/' . $name);
+        // 1.39.0: kaustades olevat faili ei võeta kohe ise uuesti kasutusele; uus fail (muu aeg või suurus) võetakse.
+        if ($action === 'release_delete') release_remove($data);
+        else {
+            $dir = release_dir($data);
+            foreach ([$packName, 'eelmine-' . $packName, $recordName] as $name) @unlink($dir . '/' . $name);
+        }
         audit(auth_dir($data), $admin, ($action === 'calc_delete' ? 'Kalkulaator' : 'Windowsi programm') . ' kustutatud NAS-ist');
         reply(200, ['ok' => true]);
 
@@ -933,18 +1300,23 @@ switch ($action) {
     case 'release_adopt':
         require_post_header();
         $admin = require_owner(auth_dir($data), 'Windowsi programmi kasutuselevõtt');
-        $version = release_found($data);
-        if ($version === '') fail(404, 'Kaustas ei ole uut Lehemeister.exe faili.');
-        @set_time_limit(0);
-        $lock = fopen($data . '/.lock', 'c');
-        flock($lock, LOCK_EX);
-        $file = release_path($data) . '/' . RELEASE_EXE;
-        $previous = release_info($data);
-        $info = ['version' => $version, 'size' => filesize($file), 'sha' => strtoupper((string)hash_file('sha256', $file)), 'time' => max(time(), (int)filemtime($file)),
-            'by' => (string)(($admin['name'] ?? '') !== '' ? $admin['name'] : $admin['email']), 'previous' => $previous === null ? '' : (string)$previous['version']];
-        write_json(dirname($file) . '/release.json', $info);
-        audit(auth_dir($data), $admin, 'Windowsi programm võetud kasutusele kaustast ' . dirname($file) . ': versioon ' . $version . ', SHA-256 ' . $info['sha']);
+        $found = release_scan($data, true)['found'];
+        if ($found === null) fail(404, 'Kaustas ei ole uut Lehemeister.exe faili.');
+        $info = release_take($data, $found, $admin);
+        if ($info === null) fail(409, 'Faili alles kopeeritakse või seda ei saanud lugeda. Proovi mõne sekundi pärast uuesti.');
         reply(200, ['ok' => true, 'release' => $info]);
+
+    // 1.39.0: kas kausta pandud uuem programm läheb ise kasutusse.
+    case 'release_auto_set':
+        require_post_header();
+        $admin = require_owner(auth_dir($data), 'uuenduste ise kasutusele võtmine');
+        $lock = auth_lock(auth_dir($data));
+        $settings = load_settings(auth_dir($data));
+        $settings['release_auto'] = (json_body()['on'] ?? true) === true;
+        write_json(auth_dir($data) . '/settings.json', $settings);
+        fclose($lock);
+        audit(auth_dir($data), $admin, 'Kausta pandud uus programm läheb ise kasutusele: ' . ($settings['release_auto'] ? 'jah' : 'ei'));
+        reply(200, release_folder_state($data));
 
     // 1.13.33: programmifailide kaust NAS-is; 1.13.38: suvalises jagatud kaustas (paketi PHP open_basedir lubab /volume1–4, õigused annab DSM).
     case 'release_folder':
@@ -1157,16 +1529,18 @@ switch ($action) {
     case 'errors_delete':
         if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
         require_admin(auth_dir($data));
-        $in = json_decode((string)file_get_contents('php://input'), true);
-        $folder = error_folder($data);
-        if (is_array($in) && ($in['all'] ?? false) === true) {
-            foreach (error_names($folder) as $name) @unlink($folder . '/' . $name);
-        } else {
-            $id = is_array($in) ? (string)($in['id'] ?? '') : '';
-            if (preg_match('/^\d{8}-\d{6}-[a-f0-9]{8}$/', $id) !== 1) fail(400, 'Vigane tunnus.');
-            @unlink($folder . '/' . $id . '.json');
-        }
-        reply(200, ['ok' => true]);
+        // 1.39.0 (kasutaja 25.12.2026: "neid võiks saada kustutada, sama ka logidega"): ids = valitud või tabelis olevad kirjed korraga.
+        $admin = require_admin(auth_dir($data));
+        $in = json_body();
+        $all = ($in['all'] ?? false) === true;
+        $ids = $all ? array_map(fn($n) => basename($n, '.json'), error_names(error_folder($data))) : (is_array($in['ids'] ?? null) ? $in['ids'] : [(string)($in['id'] ?? '')]);
+        $ids = array_slice(array_values(array_filter($ids, 'is_string')), 0, KEEP_ERRORS);
+        foreach ($ids as $id) if (preg_match('/^\d{8}-\d{6}-[a-f0-9]{8}$/D', $id) !== 1) fail(400, 'Vigane tunnus.');
+        if ($ids === [] && !$all) fail(400, 'Vali kirjed, mida kustutada.');
+        $count = delete_errors($data, $ids);
+        mirror_queue(auth_dir($data), ['op' => 'errors_delete', 'ids' => $ids]);
+        if ($count > 0) audit(auth_dir($data), $admin, 'Vigade logist kustutatud ' . $count . ' kirjet');
+        reply(200, ['ok' => true, 'count' => $count]);
 
     // ---- Jagatud painutused ----
     case 'people':
@@ -1494,16 +1868,8 @@ switch ($action) {
         });
         if ($message === null) fail(404, 'Sõnumit ei ole.');
         share_touch(share_folder($data));
-        $everyone = ($message['topic'] ?? '') === '' && !share_is_group($message);
-        foreach ([(string)($message['from']['email'] ?? ''), (string)($message['to']['email'] ?? '')] as $party) {
-            if (!share_hidden($message, ['email' => $party])) $everyone = false;
-        }
-        if ($everyone && (!($message['suggestion'] ?? false) || ($message['done'] ?? false))) {
-            foreach (glob($dir . '/files/*') ?: [] as $file) @unlink($file);
-            @rmdir($dir . '/files');
-            foreach (glob($dir . '/*') ?: [] as $file) @unlink($file);
-            @unlink($dir . '/.lock');
-            @rmdir($dir);
+        if (share_all_hidden($message) && (!($message['suggestion'] ?? false) || ($message['done'] ?? false))) {
+            share_remove($dir);
             reply(200, ['ok' => true, 'removed' => true]);
         }
         reply(200, ['ok' => true, 'removed' => false]);
@@ -1577,32 +1943,33 @@ switch ($action) {
 
     case 'suggestions':
         // Haldus → Ettepanekud: sõnumid, mille saatja märkis parandusettepanekuks programmeerijale.
+        // Peaserveris on töö NAS-i saadetud loend (vestlusi ennast sinna ei saadeta).
         require_admin(auth_dir($data));
-        $items = [];
-        foreach (share_messages(share_folder($data)) as $message) {
-            if (!($message['suggestion'] ?? false)) continue;
-            if (count($items) < 500) $items[] = public_share($message, $user);
-        }
-        reply(200, ['ok' => true, 'suggestions' => $items]);
+        reply(200, ['ok' => true, 'suggestions' => is_home_main(auth_dir($data)) ? read_json(rtrim($data, '/') . '/suggestions.json', []) : suggestion_list($data, $user)]);
 
     case 'suggestion_done':
         if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
         require_admin(auth_dir($data));
-        $in = json_decode((string)file_get_contents('php://input'), true);
-        $id = share_id(is_array($in) ? ($in['id'] ?? '') : '');
-        $dir = share_folder($data) . '/' . $id;
-        $message = read_share($dir);
-        if ($message === null || !($message['suggestion'] ?? false) || ($message['topic'] ?? '') !== '') fail(404, 'Ettepanekut ei ole.');
+        $in = json_body();
+        $id = share_id($in['id'] ?? '');
         $done = ($in['done'] ?? true) === true;
         $note = error_text($in, 'note', 2000);
-        share_edit($dir, function (array $m) use ($done, $note) {
-            $m['done'] = $done;
-            $m['done_note'] = $note;
-            $m['done_time'] = time();
-            return $m;
-        });
-        share_touch(share_folder($data));
+        if (!suggestion_mark($data, $id, $done, $note)) fail(404, 'Ettepanekut ei ole.');
+        mirror_queue(auth_dir($data), ['op' => 'suggestion_done', 'id' => $id, 'done' => $done, 'note' => $note]);
         reply(200, ['ok' => true]);
+
+    case 'suggestion_delete':
+        // 1.39.0: ettepanek kaob halduse loendist. Saatja ja saaja vestluses jääb sõnum alles, kuni nad selle ise kustutavad.
+        if ($method !== 'POST') fail(405, 'Kasuta POST-i.');
+        $admin = require_admin(auth_dir($data));
+        $in = json_body();
+        $ids = array_values(array_unique(array_map('share_id', array_slice(array_filter(is_array($in['ids'] ?? null) ? $in['ids'] : [], 'is_string'), 0, 500))));
+        if ($ids === []) fail(400, 'Vali ettepanekud, mida kustutada.');
+        $count = 0;
+        foreach ($ids as $id) if (suggestion_remove($data, $id)) $count++;
+        mirror_queue(auth_dir($data), ['op' => 'suggestion_delete', 'ids' => $ids]);
+        if ($count > 0) audit(auth_dir($data), $admin, 'Ettepanekuid kustutatud: ' . $count);
+        reply(200, ['ok' => true, 'count' => $count]);
 
     case 'share_live':
         // 1.16.0: kerge küsimine avatud vestlusaknast (iga paari sekundi järel): kas midagi muutus, kes on kohal ja kes kirjutab.
@@ -1746,6 +2113,7 @@ switch ($action) {
         $id = is_array($in) ? (string)($in['id'] ?? '') : '';
         if (preg_match('/^[a-f0-9]{40}$/', $id) !== 1) fail(400, 'Vigane tunnus.');
         @unlink(rtrim($data, '/') . '/clients/' . $id . '.json');
+        mirror_queue(auth_dir($data), ['op' => 'client_delete', 'id' => $id]);
         reply(200, ['ok' => true]);
 
     default:

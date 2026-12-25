@@ -6,24 +6,32 @@
 @implements IDisposable
 @inject IJSRuntime JS
 
-<h2 style="margin-top:12px">Windowsi programm NAS-is</h2>
+<h2>Windowsi programm ja uuendused</h2>
 @if (!loaded)
 {
     <p class="muted">Laen…</p>
 }
 else if (release != null)
 {
-    <p><span class="state good">NAS-is on Lehemeister @release.version</span> <span class="muted">@release.SizeText · üles laaditud @release.TimeText</span></p>
+    <p class="release-now"><span class="state good">Kasutusel on Lehemeister @release.version</span> <span class="muted">@release.SizeText · alates @release.TimeText</span></p>
 }
 else
 {
-    <p><span class="state warn">NAS-is ei ole programmi</span> <span class="muted">Paigaldus ja uuendused käivad seni uuenduste kaustast.</span></p>
+    <p class="release-now"><span class="state warn">NAS-is ei ole programmi</span> <span class="muted">Pane see siia või allpool näidatud kausta.</span></p>
 }
-@if (folder != null && !string.IsNullOrEmpty(folder.found) && !uploading)
+@if (folder != null && folder.found != "" && !uploading)
 {
-    <p class="state warn">Kaustas @(folder.active == "" ? "(paketi andmekaust)" : folder.active) on uus Lehemeister.exe, versioon @folder.found. Arvutitesse läheb see alles siis, kui selle kasutusele võtad. Seni ei saa programmi siit alla laadida.</p>
-    <div class="buttons"><button class="button primary" type="button" @onclick="Adopt" disabled="@adopting">@(adopting ? "Loen faili…" : "Võta kasutusele")</button></div>
+    @if (folder.coming)
+    {
+        <p class="state good"><span class="pulse-dot" aria-hidden="true"></span> Leidsin kaustast @folder.found_folder versiooni @folder.found. See läheb kohe kasutusse…</p>
+    }
+    else
+    {
+        <p class="state warn">Kaustas @folder.found_folder on uus versioon @folder.found. Arvutitesse läheb see alles siis, kui selle kasutusele võtad.</p>
+        <div class="buttons"><button class="button primary" type="button" @onclick="Adopt" disabled="@adopting">@(adopting ? "Loen faili…" : "Võta kasutusele")</button></div>
+    }
 }
+@if (folder != null && folder.problem != "") { <p class="state bad">@folder.problem</p> }
 <label class="drop-zone">
     <input type="file" id="@InputId" accept=".exe" disabled="@uploading" />
     @if (uploading)
@@ -43,31 +51,45 @@ else
 {
     <p class="@(ok ? "state good" : "state bad")">@message</p>
 }
-<p class="muted">Build-Exe.cmd loob faili <code>artifacts\Windows-X\Lehemeister.exe</code> koos Kalkulaatoriga.
-    NAS loeb versiooni failist ja pakub uuendust järgmise kontrolli ajal. Eelmine fail jääb NAS-i varuks.</p>
 @if (release != null && !uploading)
 {
     <div class="buttons">
         <a class="button" href="api.php?a=release_get" download="Lehemeister.exe">Lae alla Lehemeister.exe</a>
-        <button class="button" type="button" @onclick="Remove">Eemalda NAS-ist</button>
+        @if (!Auth.Mirror) { <button class="button" type="button" @onclick="Remove">Eemalda NAS-ist</button> }
     </div>
 }
-@* 1.13.33 (kasutaja 21.12.2026): administraator valib NAS-i kausta, kuhu üles laaditud programmifailid lähevad. *@
+@* 1.13.33 (kasutaja 21.12.2026): administraator valib NAS-i kausta, kuhu üles laaditud programmifailid lähevad.
+   1.39.0 (kasutaja 25.12.2026: "klikkan uuenda, siis ei uuenda, kuigi tõstsin sinna kausta"): NAS vaatab kõiki kaustu ja leht näitab, mida ta igaühes näeb. *@
 @if (!Compact && folder != null)
 {
-    <h3 style="margin-top:14px">Kaust NAS-is</h3>
-    <p class="muted">Üles laaditud Lehemeister.exe hoitakse selles kaustas ja uuendused võetakse sealt. Tühi lahter = paketi oma andmekaust (nagu seni).
-        Kui lahter on tühi ja kaust <code>/volume1/Lehemeister/Update</code> on olemas, kasutatakse seda.
-        Faili võib sinna kopeerida ka File Stationi või võrgukausta kaudu; siis ilmub siia nupp „Võta kasutusele“. Kaust võib olla mis tahes jagatud kausta sees; DSM-is peab sellel jagatud kaustal olema süsteemi sisekasutajal <code>lehemeister</code> lugemis- ja kirjutusõigus. Olemasolevad failid tõstetakse salvestamisel uude kausta.</p>
-    <div class="buttons">
-        <input style="flex:1;min-width:260px" @bind="folderText" placeholder="/volume1/Lehemeister/Update" disabled="@savingFolder" />
-        <button class="button" type="button" @onclick="SaveFolder" disabled="@savingFolder">@(savingFolder ? "Salvestan…" : "Salvesta kaust")</button>
-    </div>
-    @if (folder.active != "") { <p class="state good">Kasutusel: @folder.active</p> }
-    @if (!folder.usable)
+    <h3>Uuendus kausta kaudu</h3>
+    <p class="muted">Kopeeri uus Lehemeister.exe (või terve kaust Windows-X) ühte neist kaustadest. NAS märkab seda ise ja programmid pakuvad uuendust järgmisel kontrollil või kohe, kui vajutad „Uuenda“.</p>
+    <table class="grid watched">
+        <tbody>
+            @foreach (var item in folder.folders)
+            {
+                <tr>
+                    <td><code>@(item.own ? "paketi oma andmekaust" : item.folder)</code></td>
+                    <td><span class="status-pill @(!item.ok ? (item.own ? "muted" : "bad") : item.version != "" ? "good" : "muted")">@(!item.ok ? (item.own ? "tühi" : "NAS ei näe seda kausta") : item.version != "" ? "Lehemeister " + item.version : item.note != "" ? "vaata märkust" : "programmi ei ole")</span>@if (item.note != "") { <span class="muted"> @item.note</span> }</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    @if (folder.folders.Any(f => !f.ok && !f.own))
     {
-        <p class="state bad">NAS ei luba praegu kausta @folder.folder kirjutada: failid on paketi andmekaustas, kuni õigus on antud.</p>
+        <p class="muted">„Ei näe“ = kausta ei ole või Lehemeistril puudub õigus. DSM-is: Juhtpaneel → Jagatud kaust → vali jagatud kaust (tee teine osa, nt <b>Lehemeister</b>) → Muuda → Õigused → „Süsteemi sisekasutaja“ → kasutajale <code>lehemeister</code> lugemis- ja kirjutusõigus.</p>
     }
+    <label class="check"><input type="checkbox" checked="@folder.auto" disabled="@savingFolder" @onchange="e => SetAuto(e.Value is true)" /> Uuem versioon läheb ise kasutusse</label>
+    <p class="muted">Kes saab neisse kaustadesse kirjutada, saab programmi kõigisse arvutitesse panna: jäta kirjutusõigus ainult endale.</p>
+    <details class="more-settings">
+        <summary>Muuda kausta</summary>
+        <div class="buttons">
+            <input style="flex:1;min-width:220px" @bind="folderText" aria-label="Kaust NAS-is" placeholder="/volume1/Lehemeister/Update" disabled="@savingFolder" />
+            <button class="button" type="button" @onclick="SaveFolder" disabled="@savingFolder">@(savingFolder ? "Salvestan…" : "Salvesta kaust")</button>
+        </div>
+        <p class="muted">Siia läheb ka üles laaditud programm; senised failid tõstetakse kaasa. Tühi = paketi oma andmekaust.</p>
+        @if (!folder.usable) { <p class="state bad">NAS ei luba praegu kausta @folder.folder kirjutada: failid on paketi andmekaustas, kuni õigus on antud.</p> }
+    </details>
     @if (folderMessage != "")
     {
         <p class="@(folderOk ? "state good" : "state bad")">@folderMessage</p>
@@ -109,6 +131,44 @@ else
         adopting = false;
     }
 
+    private async Task SetAuto(bool on)
+    {
+        savingFolder = true;
+        folderMessage = "";
+        try { folder = await Auth.SetReleaseAutoAsync(on); }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException) { folderOk = false; folderMessage = ex.Message; }
+        savingFolder = false;
+        _ = WatchAsync();
+    }
+
+    // Kaustast leitud programm läheb NAS-is kasutusse umbes poole minutiga: leht vaatab seni ise uuesti.
+    private bool watching, disposed;
+
+    private async Task WatchAsync()
+    {
+        if (watching || Compact) return;
+        watching = true;
+        try
+        {
+            for (var i = 0; i < 40 && !disposed && folder is { coming: true } && folder.found != ""; i++)
+            {
+                await Task.Delay(3000);
+                if (disposed) return;
+                release = await Auth.ReleaseAsync();
+                folder = await Auth.ReleaseFolderAsync();
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex) when (ex is AuthException || ex is HttpRequestException)
+        {
+            // Järgmine lehe avamine näitab uut seisu.
+        }
+        finally
+        {
+            watching = false;
+        }
+    }
+
     private async Task SaveFolder()
     {
         savingFolder = true;
@@ -120,6 +180,7 @@ else
             folderOk = true;
             folderMessage = folder.folder == "" ? "Programmifailid on paketi andmekaustas." : "Programmifailid on nüüd kaustas " + folder.folder + ".";
             release = await Auth.ReleaseAsync();
+            _ = WatchAsync();
         }
         catch (Exception ex)
         {
@@ -146,6 +207,7 @@ else
         }
         release = await Auth.ReleaseAsync();
         loaded = true;
+        _ = WatchAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -169,7 +231,11 @@ else
     {
         uploading = false;
         ok = success;
-        if (success) release = await Auth.ReleaseAsync();
+        if (success)
+        {
+            release = await Auth.ReleaseAsync();
+            if (!Compact) folder = await Auth.ReleaseFolderAsync();
+        }
         message = !success ? text
             : "Lehemeister " + text + " on NAS-is. Kasutajate programmid pakuvad uuendust järgmisel kontrollil.";
         StateHasChanged();
@@ -180,7 +246,7 @@ else
         // Kinnitus nagu kasutaja kustutamisel (Kasutajad.razor): üks vale klõps ei tohi programmi NAS-ist eemaldada.
         try
         {
-            const string question = "Eemaldan Windowsi programmi NAS-ist? Paigaldus ja uuendused käivad siis uuenduste kaustast, kuni laadid uue faili üles.";
+            const string question = "Eemaldan Windowsi programmi NAS-ist? Kuni paned siia uue faili, ei saa programmi alla laadida ega uuendada.";
             if (!await JS.InvokeAsync<bool>("confirm", question)) return;
         }
         catch (JSException)
@@ -191,6 +257,7 @@ else
         {
             await Auth.DeleteReleaseAsync();
             release = await Auth.ReleaseAsync();
+            if (!Compact) folder = await Auth.ReleaseFolderAsync();
             ok = true;
             message = "Programm eemaldati NAS-ist.";
         }
@@ -201,5 +268,9 @@ else
         }
     }
 
-    public void Dispose() => self?.Dispose();
+    public void Dispose()
+    {
+        disposed = true;
+        self?.Dispose();
+    }
 }

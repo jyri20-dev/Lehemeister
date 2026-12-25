@@ -418,15 +418,8 @@ Friend Module NasAccount
         Dim saved = LoadState()
         If String.IsNullOrEmpty(saved.Backup) OrElse saved.Token = "" Then Return False
         Try
-            Dim target As New Uri(saved.Backup)
-            If target.Scheme <> Uri.UriSchemeHttps AndAlso Not PrivateHost(target.Host) Then Return False
-            Dim pin = If(saved.BackupCert, "")
-            Using handler As New HttpClientHandler With {.UseCookies = False, .AllowAutoRedirect = False,
-                      .ServerCertificateCustomValidationCallback = Function(request, certificate, chain, errors) errors = Net.Security.SslPolicyErrors.None OrElse
-                          (pin.Length = 64 AndAlso certificate IsNot Nothing AndAlso
-                           String.Equals(certificate.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256), pin, StringComparison.OrdinalIgnoreCase))},
-                  backupClient As New HttpClient(handler) With {.BaseAddress = target, .Timeout = TimeSpan.FromSeconds(8)}
-                backupClient.DefaultRequestHeaders.Add("X-Lehemeister", "1")
+            Using backupClient = NewBackupClient(saved, TimeSpan.FromSeconds(8))
+                If backupClient Is Nothing Then Return False
                 backupClient.DefaultRequestHeaders.Add("Cookie", CookieName & "=" & saved.Token)
                 Dim state = JsonNode.Parse(Await backupClient.GetStringAsync("api.php?a=auth_state"))
                 If Not IsTrue(state("ok")) OrElse Not IsTrue(state("mirror")) Then Return False
@@ -454,6 +447,26 @@ Friend Module NasAccount
             Diagnostics.EventInfo("NAS-i kasutaja", "Varu-NAS ei vastanud: " & ex.Message)
             Return False
         End Try
+    End Function
+
+    ''' <summary>Koduse serveri klient tõendatud sertifikaadiga; Nothing, kui aadressi ei ole või see ei ole turvaline. Seanssi ei lisata.</summary>
+    Private Function NewBackupClient(saved As SavedState, wait As TimeSpan) As HttpClient
+        Dim target As Uri = Nothing
+        If String.IsNullOrEmpty(saved.Backup) OrElse Not Uri.TryCreate(saved.Backup, UriKind.Absolute, target) Then Return Nothing
+        If target.Scheme <> Uri.UriSchemeHttps AndAlso Not PrivateHost(target.Host) Then Return Nothing
+        Dim pin = If(saved.BackupCert, "")
+        Dim handler As New HttpClientHandler With {.UseCookies = False, .AllowAutoRedirect = False,
+            .ServerCertificateCustomValidationCallback = Function(request, certificate, chain, errors) errors = Net.Security.SslPolicyErrors.None OrElse
+                (pin.Length = 64 AndAlso certificate IsNot Nothing AndAlso
+                 String.Equals(certificate.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256), pin, StringComparison.OrdinalIgnoreCase))}
+        Dim created As New HttpClient(handler, disposeHandler:=True) With {.BaseAddress = target, .Timeout = wait}
+        created.DefaultRequestHeaders.Add("X-Lehemeister", "1")
+        Return created
+    End Function
+
+    ''' <summary>1.39.0: programmi uuendus kodusest serverist, kui töö NAS ei vasta (nt arvuti on väljaspool ettevõtet). Kutsuja vabastab.</summary>
+    Friend Function BackupFileClient(wait As TimeSpan) As HttpClient
+        Return NewBackupClient(LoadState(), wait)
     End Function
 
     ''' <summary>Kohtvõrgu, VPN-i või sama arvuti aadress: ainult seal tohib seanss liikuda ilma https-ita.</summary>

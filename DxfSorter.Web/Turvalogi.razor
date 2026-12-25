@@ -23,7 +23,7 @@
                                 <td>@row.When</td>
                                 <td>@row.Who@if (row.name != "" && row.who != "" && row.who != row.name) { <small class="muted"> · @row.who</small> }</td>
                                 <td>@row.text</td>
-                                <td>@row.ip</td>
+                                <td>@row.ip@if (row.place != "") { <small class="muted"> · @row.place</small> }</td>
                             </tr>
                         }
                     </tbody>

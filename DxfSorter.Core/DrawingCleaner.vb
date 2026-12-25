@@ -218,7 +218,7 @@ Public NotInheritable Class DrawingCleaner
                 reason = "Joonetüüp"
             ElseIf options.RemoveText AndAlso (TypeOf entity Is Text OrElse TypeOf entity Is MText) Then
                 reason = "Tekst"
-            ElseIf options.RemoveDimensions AndAlso (TypeOf entity Is Dimension OrElse TypeOf entity Is Leader) Then
+            ElseIf options.RemoveDimensions AndAlso (TypeOf entity Is Dimension OrElse TypeOf entity Is Leader OrElse (TypeOf entity Is Insert AndAlso LaserReady.IsDimensionBlock(DirectCast(entity, Insert)))) Then
                 reason = "Mõõdud"
             ElseIf options.RemoveHatches AndAlso TypeOf entity Is Hatch Then
                 reason = "Täited"

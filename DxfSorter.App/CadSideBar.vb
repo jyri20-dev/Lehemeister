@@ -54,10 +54,16 @@ Friend NotInheritable Class CadSideBar
         Return CInt(Math.Round(value * Ratio))
     End Function
 
-    ' Nupud ühes veerus; kui kõrgusest ei jätku, tuleb teine veerg (riba läheb laiemaks).
+    ' Nupud ühes veerus; kui kõrgusest ei jätku, lähevad nupud enne väiksemaks (1.39.0) ja alles siis tuleb teine veerg.
     Private Function Arrange() As Integer
         boxes.Clear()
         Dim cell = Px(38), gap = Px(9), pad = Px(4)
+        Dim buttons = entries.Where(Function(entry) entry IsNot Nothing).Count(), breaks = entries.Count - buttons
+        If buttons > 0 AndAlso buttons * cell + breaks * gap + 2 * pad > Height Then
+            gap = Px(5)
+            cell = Math.Min(cell, (Height - 2 * pad - breaks * gap) \ buttons)
+            If cell < Px(27) Then cell = Px(32)
+        End If
         Dim x = pad, y = pad
         Dim columns = 1
         For Each entry In entries
@@ -124,7 +130,7 @@ Friend NotInheritable Class CadSideBar
                         g.DrawRectangle(border, frame)
                     End Using
                 End If
-                Dim side = Px(26)
+                Dim side = Math.Min(Px(26), box.Width - Px(6))
                 Dim iconBox As New Rectangle(box.Left + (box.Width - side) \ 2, box.Top + (box.Height - side) \ 2, side, side)
                 If CadIcons.Has(item.IconKey) Then
                     CadIcons.Draw(g, item.IconKey, iconBox, dark)

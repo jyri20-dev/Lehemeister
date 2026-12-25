@@ -13,6 +13,7 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Const LeftDownMessage As Integer = &H201
     Private Const LeftUpMessage As Integer = &H202
     Private Const KeyDownMessage As Integer = &H100
+    Private Const KeyUpMessage As Integer = &H101
     ' Käsud, mis küsivad punkte. Kärpimine, pikendamine, faas ja ümardus valivad jooni – neil hiire asukohta ei muudeta.
     Private Shared ReadOnly MagnetCommands As String() = {"Constr.Line", "Constr.Rect", "Constr.Circle", "Constr.Arc", "Constr.Polyline", "Constr.Ellipse",
         "Constr.Polygon", "Constr.Point", "Lehemeister.", "MoveObjects", "RotateObjects", "ReflectObjects", "ScaleObjects", "CopyMatrixObjects", "CopyCircularObjects"}
@@ -117,6 +118,9 @@ Partial Friend NotInheritable Class CadWorkspace
     End Function
 
     Public Function PreFilterMessage(ByRef m As Message) As Boolean Implements IMessageFilter.PreFilterMessage
+        ' Trimmimisel vahetab Shift lõikamise ja pikendamise: eelvaade muutub kohe, ka siis, kui hiir paigal on.
+        If (m.Msg = KeyDownMessage AndAlso (m.LParam.ToInt64() And &H40000000L) = 0 OrElse m.Msg = KeyUpMessage) AndAlso m.WParam.ToInt64() = 16 AndAlso
+            RunningSteps()?.Current IsNot Nothing AndAlso RunningSteps().Current.WantsFence Then BeginInvoke(New System.Action(AddressOf RefreshMarks))
         If m.Msg = KeyDownMessage Then
             decimalKey = m.WParam.ToInt64() = &H6EL
             Return m.WParam.ToInt64() = 27 AndAlso EscapeStopsCommand(m.HWnd)

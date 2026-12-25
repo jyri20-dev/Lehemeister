@@ -66,6 +66,7 @@ def release(main, home, main_data, home_data, a, share):
     """1.33.0: jagatud kaust, kasutuselevõtt, avatud allalaadimine ja programmifaili koopia varus."""
     st, r = a.call('release_folder')
     check('vaikimisi kaust', st == 200 and r['active'] == share and r['folder'] == '' and r['found'] == '', r)
+    check('ise kasutusele välja', a.call('release_auto_set', {'on': False})[1]['auto'] is False and Client(main).call('release_auto_set', {'on': True})[0] == 401)
     first = exe((1, 33, 0), 9_500_000)
     (Path(share) / 'Lehemeister.exe').write_bytes(first)
     check('kopeeritud fail ise kasutusse ei lähe', a.call('ping')[1]['release'] is None and Client(main).call('release_get')[0] == 404)
@@ -105,6 +106,312 @@ def release(main, home, main_data, home_data, a, share):
     (Path(home_data) / 'uploads' / ('varu-%s.part' % sha)).write_bytes(second[:5_000_000])
     a.call('backup_push', {})
     check('pooleli saatmine jätkus', Client(home).call('release_get') == (200, second) and not list((Path(home_data) / 'uploads').glob('varu-*')))
+
+
+def wait(test, seconds=15):
+    end = time.time() + seconds
+    while time.time() < end:
+        if test():
+            return True
+        time.sleep(.3)
+    return False
+
+
+def auto(main, main_data, a, share):
+    """1.39.0: kausta pandud uuem programm läheb ise kasutusse, ka siis, kui varem laaditi programm üles paketi andmekausta."""
+    ping = lambda: Client(main).call('ping')[1]
+    now = lambda: (ping()['release'] or {}).get('version')
+    own, box = Path(main_data) / 'release', Path(share)
+    # Jüri 25.12.2026: fail oli paketi andmekaustas (üles laaditud enne ühise kausta tegemist), uus pandi ühisesse kausta
+    own.mkdir(exist_ok=True)
+    for name in ('Lehemeister.exe', 'release.json', 'eelmine-Lehemeister.exe'):
+        if (box / name).exists():
+            shutil.move(box / name, own / name)
+    check('kasutusel paketi kaustast', now() == '1.34.0' and a.call('release_folder')[1]['active'] == '', a.call('release_folder'))
+    third = exe((1, 35, 0), 6_000_000)
+    old = time.time() - 86400
+    (box / 'Lehemeister.exe').write_bytes(third)
+    os.utime(box / 'Lehemeister.exe', (old, old))       # koopia hoiab algse faili aja
+    check('välja lülitatult jääb ootele', ping()['release_pending'] == '' and now() == '1.34.0' and a.call('release_folder')[1]['found'] == '1.35.0')
+    check('sisse', a.call('release_auto_set', {'on': True})[1]['auto'] is True)
+    check('ping ütleb, et uus on tulemas', ping()['release_pending'] == '1.35.0')
+    check('läks ise kasutusse', wait(lambda: now() == '1.35.0') and Client(main).call('release_get') == (200, third) and (box / 'Lehemeister.exe').read_bytes() == third)
+    check('turvalogis', any('võetud ise kasutusele' in e['text'] and '1.35.0' in e['text'] for e in a.call('audit')[1]['rows']))
+    r = a.call('release_folder')[1]
+    check('kaustade olek', r['found'] == '' and any(f['folder'] == share and f['ok'] and f['version'] == '1.35.0' for f in r['folders']), r)
+    # vanem versioon ei lähe, alamkaustas uuem läheb; pooleli kopeerimine ootab
+    (box / 'Lehemeister.exe').write_bytes(exe((1, 20, 0), 5_000_000))
+    check('vanem ei lähe', ping()['release_pending'] == '' and now() == '1.35.0')
+    sub = box / 'Windows-1.36.0'
+    sub.mkdir()
+    fourth = exe((1, 36, 0), 7_000_000)
+    (sub / 'Lehemeister.exe').write_bytes(fourth[:3_000_000])
+    ping()
+    (sub / 'Lehemeister.exe').write_bytes(fourth)
+    check('alamkaustast, terve fail', wait(lambda: now() == '1.36.0') and Client(main).call('release_get') == (200, fourth))
+    (sub / 'Lehemeister.exe').write_bytes(b'MZ praht' * 1000)
+    check('vigane fail ei tee midagi', ping()['release_pending'] == '' and now() == '1.36.0')
+    # eemaldamine: kaustas olev fail ei tule kohe tagasi, uus tuleb
+    (sub / 'Lehemeister.exe').write_bytes(fourth)
+    ping()
+    check('eemaldamine', a.call('release_delete', {})[0] == 200 and now() is None and ping()['release_pending'] == '')
+    fifth = exe((1, 37, 0), 7_000_000)
+    (box / 'Lehemeister.exe').write_bytes(fifth)
+    check('pärast eemaldamist uus tuleb', wait(lambda: now() == '1.37.0') and Client(main).call('release_get') == (200, fifth))
+    # kasutusel fail kirjutati üle sama versiooniga (uuesti ehitatud)
+    again = exe((1, 37, 0), 7_000_000)
+    target = next(p for p in (own / 'Lehemeister.exe', box / 'Lehemeister.exe') if (p.parent / 'release.json').exists())
+    target.write_bytes(again)
+    check('üle kirjutatud fail', wait(lambda: now() == '1.37.0' and Client(main).call('release_get') == (200, again)) and ping()['release']['sha'] == hashlib.sha256(again).hexdigest().upper(), ping())
+
+
+def mainserver(main, home, main_data, home_data, a, h, share):
+    """1.39.0: kodune server on peaserver – kõik õigused, muudatused lähevad töö NAS-i."""
+    who = lambda c: {u['email']: u for u in c.call('users')[1]['users']}
+    push = lambda: check('saatmine', a.call('backup_push', {})[1]['last_error'] == '', a.call('backup_state'))
+    audit = lambda c, text: any(text in e['text'] for e in c.call('audit')[1]['rows'])
+    check('peaserveri õigust peaserver ise ei võta', h.call('backup_home_main', {'on': True})[0] == 400)
+    check('tavalises varus kinni', h.call('settings_save', {'login_pin': False})[0] == 503 and h.call('errors')[0] == 503)
+    # töö poolel andmed: viga, taotlus, ettepanek, arvuti
+    mari = Client(main)
+    a.call('user_update', {'email': 'mari@naidis.ee', 'name': 'Mari Tamm', 'active': True, 'seat_limit': 5})
+    check('mari sees', mari.call('login', {'email': 'mari@naidis.ee', 'name': 'Mari Tamm', 'device_id': 'cd' * 16, 'device_name': 'PC2'})[0] == 200)
+    ids = [mari.call('error_report', {'message': 'Proovi viga %d' % i, 'log': 'rida\n' * 200, 'file': 'proov.dxf'})[1]['id'] for i in range(4)]
+    check('arvuti', mari.call('client_hello', {'computer': 'PC2', 'version': '1.39.0'})[0] == 200)
+    check('taotlused', all(Client(main).call('register', {'name': n, 'email': e})[0] == 200 for n, e in (('Tiit Kask', 'tiit@naidis.ee'), ('Vale Taotlus', 'vale@naidis.ee'))))
+    sugg = []
+    for i in range(3):
+        sid = time.strftime('%Y%m%d-%H%M%S-') + '%08x' % (i + 1)
+        st, r = mari.call('share_send', {'id': sid, 'to': OWNER, 'title': 'Ettepanek %d' % i, 'question': 'Tekst', 'suggestion': True, 'job': {'plain': True}, 'files': []})
+        check('ettepanek', st == 200, r)
+        sugg.append(r['id'])
+    a.call('settings_save', {'smtp': {'host': 'smtp.naidis.ee', 'port': 465, 'security': 'ssl', 'user': 'lm', 'password': 'salajane', 'from_email': 'lm@naidis.ee', 'from_name': 'LM'}})
+    check('sisse', a.call('backup_home_main', {'on': True})[1]['home_main'] is True, a.call('backup_state'))
+    st, r = h.call('auth_state')
+    check('peaserver teab', r['home_main'] is True and a.call('auth_state')[1]['work_side'] is True, r)
+    check('vead kohal', {e['id'] for e in h.call('errors')[1]['errors']} == set(ids) and 'rida' in h.call('error_get&id=' + ids[0])[1]['error']['log'], h.call('errors'))
+    check('ettepanekud kohal', {e['id'] for e in h.call('suggestions')[1]['suggestions']} == set(sugg))
+    check('arvutid ja taotlused kohal', len(h.call('clients')[1]['clients']) == 1 and len(h.call('requests')[1]['requests']) == 2)
+    check('kirjade seaded kohal', h.call('settings')[1]['smtp']['host'] == 'smtp.naidis.ee' and h.call('settings')[1]['smtp']['password_set'])
+    check('töö turvalogi', any(e.get('place') == 'töö NAS' for e in h.call('audit')[1]['rows']) and any(e.get('place') == 'peaserver' for e in h.call('audit')[1]['rows']))
+    check('ootel midagi ei ole', h.call('auth_state')[1]['mirror_waiting'] == 0, h.call('auth_state'))
+    check('andmebaas ja vestlused jäävad tööle', h.call('put&p=x.csv&base=new&id=x9&part=0&last=1', raw=b'1')[0] == 503 and h.call('share_list')[0] == 503)
+    # kõik muudatused korraga peaserveris
+    check('administraator', h.call('user_add', {'role': 'admin', 'email': 'juht@naidis.ee', 'name': 'Juht', 'password': PW})[0] == 200)
+    check('aadress', h.call('user_update', {'email': 'mari@naidis.ee', 'name': 'Mari Uus', 'new_email': 'mari.uus@naidis.ee'})[0] == 200)
+    st, r = h.call('settings_save', {'hidden': ['laser'], 'known': ['laser'], 'login_pin': True, 'update_folder': '\\\\NAS\\Uus\\Kaust', 'smtp': {'host': 'post.naidis.ee', 'port': 587, 'security': 'starttls', 'user': 'lm2', 'password': 'uus', 'from_email': 'lm2@naidis.ee', 'from_name': 'LM2'}})
+    check('seaded', st == 200, r)
+    reqs = {r['name']: r['id'] for r in h.call('requests')[1]['requests']}
+    check('taotluse kinnitamine', h.call('request_approve', {'id': reqs['Tiit Kask'], 'team': 'drafter'})[0] == 200 and h.call('request_reject', {'id': reqs['Vale Taotlus']})[0] == 200)
+    st, r = h.call('errors_delete', {'ids': ids[:3]})
+    check('vigade kustutamine', r.get('count') == 3 and [e['id'] for e in h.call('errors')[1]['errors'] if e['file']] == [ids[3]], h.call('errors'))
+    check('ettepanekud', h.call('suggestion_delete', {'ids': sugg[:1]})[1]['count'] == 1 and h.call('suggestion_done', {'id': sugg[1], 'done': True, 'note': 'korras'})[0] == 200)
+    check('omaniku parool', h.call('change_password', {'old': PW, 'new': PW + '-uus'})[0] == 200)
+    st, inv = h.call('invite', {'email': 'uuskutse@naidis.ee', 'name': 'Kutsutu', 'role': 'user', 'send': False})
+    check('kutse viitab töö NAS-ile', st == 200 and inv['link'].startswith(main), inv)
+    check('ootab', h.call('auth_state')[1]['mirror_waiting'] >= 10, h.call('auth_state'))
+    m = who(a)
+    check('töös veel vana', 'mari@naidis.ee' in m and 'juht@naidis.ee' not in m)
+    # töö NAS küsib ise (kerge päring minuti järel), saatmise nuppu ei vajuta keegi
+    old = time.time() - 100
+    os.utime(Path(main_data) / 'auth' / '.varu-kysitud', (old, old)) if (Path(main_data) / 'auth' / '.varu-kysitud').exists() else None
+    a.call('auth_state')
+    b = Client(main)
+    check('uus parool töös', wait(lambda: b.call('login', {'email': OWNER, 'password': PW + '-uus'})[0] == 200), Path(main_data, 'auth', 'varu.json').read_text(encoding='utf-8'))
+    a.jar.clear(); [a.jar.set_cookie(c) for c in b.jar]
+    m = who(a)
+    check('administraator töös', m['juht@naidis.ee']['role'] == 'admin' and Client(main).call('login', {'email': 'juht@naidis.ee', 'password': PW})[0] == 200, m)
+    check('aadress töös', 'mari@naidis.ee' not in m and m['mari.uus@naidis.ee']['name'] == 'Mari Uus' and m['mari.uus@naidis.ee']['seat_limit'] == 5, m)
+    check('sõnumid läksid uuele aadressile', any(s['from']['email'] == 'mari.uus@naidis.ee' for s in a.call('suggestions')[1]['suggestions']))
+    s = a.call('settings')[1]
+    check('seaded töös', s['hidden'] == ['laser'] and s['login_pin'] and s['update_folder'] == '\\\\NAS\\Uus\\Kaust' and s['smtp']['host'] == 'post.naidis.ee', s)
+    check('kirjade parool töös', json.loads((Path(main_data) / 'auth' / 'settings.json').read_text(encoding='utf-8'))['smtp']['password'] == 'uus')
+    check('taotlused töös', a.call('requests')[1]['requests'] == [] and any(u['name'] == 'Tiit Kask' and u['team'] == 'drafter' for u in m.values()))
+    check('vead töös', [e['id'] for e in a.call('errors')[1]['errors'] if e['file']] == [ids[3]])
+    check('peaserveri enda vead jäävad', any(not e['file'] for e in h.call('errors')[1]['errors']))
+    left = {e['id']: e for e in a.call('suggestions')[1]['suggestions']}
+    check('ettepanekud töös', set(left) == set(sugg[1:]) and left[sugg[1]]['done'] and left[sugg[1]]['done_note'] == 'korras', left)
+    st, r = Client(main).call('accept', {'token': inv['link'].split('kutse=')[1], 'name': 'Kutsutu', 'password': PW})
+    check('kutse avaneb töös', st == 200, r)
+    check('turvalogis', audit(a, 'Peaserverist: konto lisatud: juht@naidis.ee') and audit(a, 'Peaserverist: konto e-post muudetud') and audit(a, 'Peaserverist: vigade logist kustutatud 3'))
+    push()
+    check('kõik kohal', h.call('auth_state')[1]['mirror_waiting'] == 0 and 'uuskutse@naidis.ee' in who(h) and set(who(h)) == set(who(a)), (sorted(who(h)), sorted(who(a))))
+    # sama väli mõlemas: peaserveri oma jääb
+    h.call('user_update', {'email': 'mari.uus@naidis.ee', 'seat_limit': 7}); a.call('user_update', {'email': 'mari.uus@naidis.ee', 'seat_limit': 6}); push()
+    check('peaserveri oma jääb', who(a)['mari.uus@naidis.ee']['seat_limit'] == 7 == who(h)['mari.uus@naidis.ee']['seat_limit'])
+    a.call('user_update', {'email': 'mari.uus@naidis.ee', 'seat_limit': 4}); push(); push()
+    check('töö muudatus jõuab peaserverisse', who(a)['mari.uus@naidis.ee']['seat_limit'] == 4 == who(h)['mari.uus@naidis.ee']['seat_limit'])
+    # administraatori õigus ära, kustutamine, kood ja seadmekoht
+    code = h.call('user_pin', {'email': 'mari.uus@naidis.ee'})[1]['pin']
+    juht = Client(main); juht.call('login', {'email': 'juht@naidis.ee', 'password': PW})
+    check('õigus ära', h.call('user_update', {'email': 'juht@naidis.ee', 'role': 'user'})[0] == 200); push()
+    check('töös samuti ja seanss läbi', who(a)['juht@naidis.ee']['role'] == 'user' and juht.call('auth_state')[1]['user'] is None)
+    st, r = Client(main).call('login', {'email': 'mari.uus@naidis.ee', 'name': 'Mari Uus', 'device_id': 'ef' * 16, 'device_name': 'PC3', 'pin': code})
+    check('peaserveris antud kood kehtib töös', st == 200, r); push()
+    dev = next(d['id'] for d in who(h)['mari.uus@naidis.ee']['devices'] if d['name'] == 'PC3')
+    check('seadmekoht', h.call('device_revoke', {'email': 'mari.uus@naidis.ee', 'device': dev})[0] == 200); push()
+    check('seadmekoht vaba mõlemas', all(all(d['name'] != 'PC3' for d in who(c)['mari.uus@naidis.ee']['devices']) for c in (a, h)), who(a)['mari.uus@naidis.ee']['devices'])
+    check('omanikku ei saa kustutada', h.call('user_delete', {'email': OWNER})[0] == 409)
+    check('kustutamine', h.call('user_delete', {'email': 'juht@naidis.ee'})[0] == 200); push()
+    check('kustutatud', 'juht@naidis.ee' not in who(a) and 'juht@naidis.ee' not in who(h))
+    check('arvuti kustutamine', h.call('client_delete', {'id': h.call('clients')[1]['clients'][0]['id']})[0] == 200); push()
+    check('arvuti kadus', a.call('clients')[1]['clients'] == [] == h.call('clients')[1]['clients'])
+    check('kõik vead korraga', h.call('errors_delete', {'all': True})[0] == 200); push()
+    check('vigu ei ole', a.call('errors')[1]['errors'] == [] == h.call('errors')[1]['errors'])
+    # programm peaserverist tööle
+    data = exe((1, 40, 0), 9_000_000)
+    size = 2 * 1024 * 1024
+    for i in range(0, len(data), size):
+        st, r = h.call('release_put&id=pea&part=%d&last=%d' % (i // size, i + size >= len(data)), raw=data[i:i + size])
+        check('üleslaadimine peaserverisse', st == 200, r)
+    push()
+    check('programm tuli tööle', wait(lambda: Client(main).call('ping')[1]['release']['version'] == '1.40.0') and Client(main).call('release_get') == (200, data), a.call('backup_state'))
+    decisions(main, home, main_data, home_data, a, h, share)
+    # võõraste väljadega teade peaserverist: omanik jääb omanikuks
+    f = Path(home_data) / 'auth' / 'users.json'
+    u = json.loads(f.read_text(encoding='utf-8'))
+    for x in u['users']:
+        if x['email'] == OWNER: x['role'] = 'user'; x['active'] = False; x['hash'] = 'vale'
+    u['users'].append({'email': 'paha@naidis.ee', 'name': 'Paha', 'role': 'admin', 'active': True, 'hash': 'vale'})
+    f.write_text(json.dumps(u), encoding='utf-8'); push()
+    m = {x['email']: x for x in json.loads((Path(main_data) / 'auth' / 'users.json').read_text(encoding='utf-8'))['users']}
+    check('omanik puutumata', m[OWNER]['role'] == 'admin' and m[OWNER]['active'] and m[OWNER]['hash'].startswith('$'), m[OWNER])
+    check('vigase parooliga administraatorit ei teki', m.get('paha@naidis.ee', {}).get('role') != 'admin', m.get('paha@naidis.ee'))
+    a.call('user_delete', {'email': 'paha@naidis.ee'})
+    # õigused ära: ootel muudatus jõuab enne kohale; kättesaamatu peaserveri järjekord tühjeneb hiljem
+    a.call('user_update', {'email': 'paha@naidis.ee', 'active': False})
+    check('aadress enne väljalülitamist', h.call('user_update', {'email': 'mari.uus@naidis.ee', 'name': 'Mari Uus', 'new_email': 'mari.viis@naidis.ee'})[0] == 200)
+    check('väljas ja kohal', a.call('backup_home_main', {'on': False})[0] == 200 and 'mari.viis@naidis.ee' in who(a) and 'mari.viis@naidis.ee' in who(h), sorted(who(a)))
+    a.call('backup_home_main', {'on': True}); push()
+    check('aadress tagasi', h.call('user_update', {'email': 'mari.viis@naidis.ee', 'name': 'Mari Uus', 'new_email': 'mari.kuus@naidis.ee'})[0] == 200)
+    conf = Path(main_data) / 'auth' / 'varu.json'; c = json.loads(conf.read_text(encoding='utf-8')); url = c['url']; c['url'] = 'http://127.0.0.1:9/'; conf.write_text(json.dumps(c), encoding='utf-8')
+    a.call('backup_home_main', {'on': False})
+    c = json.loads(conf.read_text(encoding='utf-8')); check('väljas', c['home_main'] is False); c['url'] = url; conf.write_text(json.dumps(c), encoding='utf-8'); push()
+    check('ootel toiming jäi ära', 'mari.viis@naidis.ee' in who(h) and 'mari.kuus@naidis.ee' not in who(h) and h.call('auth_state')[1]['mirror_waiting'] == 0 and audit(h, 'jäi tegemata'), (sorted(who(h)), h.call('auth_state')))
+    a.call('user_update', {'email': 'mari.viis@naidis.ee', 'name': 'Mari Uus', 'new_email': 'mari.uus@naidis.ee'})
+    # õigused tagasi
+    check('peaserver välja', a.call('backup_home_main', {'on': False})[1]['home_main'] is False)
+    check('jälle ainult varu', h.call('settings_save', {'login_pin': False})[0] == 503 and h.call('user_update', {'email': 'uuskutse@naidis.ee', 'role': 'admin'})[0] == 503)
+    a.call('settings_save', {'hidden': [], 'known': ['laser'], 'login_pin': False, 'update_folder': ''})
+    a.call('change_password', {'old': PW + '-uus', 'new': PW}); a.call('user_update', {'email': 'mari.uus@naidis.ee', 'name': 'Mari Tamm', 'new_email': 'mari@naidis.ee'}); push()
+
+
+def upload(client, data, name='ules'):
+    size = 2 * 1024 * 1024
+    for i in range(0, len(data), size):
+        st, r = client.call('release_put&id=%s&part=%d&last=%d' % (name, i // size, i + size >= len(data)), raw=data[i:i + size])
+        if st != 200:
+            return st, r
+    return st, r
+
+
+def decisions(main, home, main_data, home_data, a, h, share):
+    """1.39.0: kehtib hilisem otsus, mitte suurem number; poolik EXE kasutusse ei lähe."""
+    push = lambda: check('saatmine', a.call('backup_push', {})[1]['last_error'] == '', a.call('backup_state'))
+    now = lambda base: (Client(base).call('ping')[1]['release'] or {}).get('version')
+    # vigane versioon tagasi: peaserveris pannakse vanem, töö NAS võtab selle
+    old = exe((1, 38, 0), 5_000_000)
+    check('vanem peaserverisse', upload(h, old)[0] == 200 and now(home) == '1.38.0'); push()
+    check('vanem tuli tööle', wait(lambda: now(main) == '1.38.0') and Client(main).call('release_get') == (200, old), (now(main), a.call('backup_state')))
+    push(); push()
+    check('uuem ei tule tagasi', now(main) == '1.38.0' == now(home))
+    # töös valitud vanem jääb samuti kehtima ja läheb peaserverisse
+    older = exe((1, 37, 5), 5_000_000)
+    check('vanem tööle', upload(a, older)[0] == 200); push()
+    check('vanem peaserveris', wait(lambda: now(home) == '1.37.5') and now(main) == '1.37.5', (now(main), now(home)))
+    # eemaldamine kummaski serveris
+    check('eemaldamine peaserveris', h.call('release_delete', {})[0] == 200 and now(home) is None); push()
+    check('eemaldatud töös', wait(lambda: now(main) is None), now(main)); push()
+    check('jääb eemaldatuks', now(main) is None and now(home) is None)
+    check('uus tööle', upload(a, older)[0] == 200); push()
+    check('uus peaserveris', wait(lambda: now(home) == '1.37.5'))
+    check('eemaldamine töös', a.call('release_delete', {})[0] == 200); push()
+    check('eemaldatud peaserveris', wait(lambda: now(home) is None), now(home))
+    # poolik fail: versioon on loetav, aga lõpp puudub
+    whole = exe((1, 41, 0), 6_000_000)
+    end = struct.unpack('<I', whole[64 + 24 + 16:64 + 24 + 20])[0]
+    mark = bytes.fromhex('8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae')
+    head = bytearray(whole)
+    struct.pack_into('<I', head, 64 + 24 + 16, 1_000_000)                       # sektsioon 1 MB
+    head[500_000:500_040] = struct.pack('<q', 5_900_000) + mark                 # sisukord faili lõpus
+    head[5_900_000:5_900_012] = struct.pack('<III', 6, 0, 12)
+    bundle = bytes(head)
+    half = bundle[:3_000_000] + bytes(3_000_000)                                 # eraldatud ruum, sisu veel puudu
+    check('poolik üleslaadimine', upload(a, half)[0] == 400 and upload(a, bundle[:900_000])[0] == 400 and end > 0)
+    box = Path(share) / 'Lehemeister.exe'
+    for stale in Path(share).glob('Windows-*/Lehemeister.exe'):
+        stale.unlink()
+    for part in (bundle[:900_000], bundle[:3_000_000], half):
+        box.write_bytes(part); time.sleep(1.2)
+        r = a.call('release_folder')[1]
+        check('poolik fail ei lähe kasutusse', r['found'] == '' and not r['coming'] and Client(main).call('ping')[1]['release_pending'] == '' and a.call('release_adopt', {})[0] == 404
+              and any('poolik' in f['note'] for f in r['folders']), r)
+    box.write_bytes(bundle)
+    check('terve fail läheb', wait(lambda: now(main) == '1.41.0') and Client(main).call('release_get') == (200, bundle), a.call('release_folder'))
+    # eemaldatud fail kaustas: ise ei tule, nupust tuleb
+    check('eemaldatud', a.call('release_delete', {})[0] == 200)
+    box.write_bytes(bundle); os.utime(box, (time.time() - 50, time.time() - 50)); a.call('release_folder')
+    check('taas kasutusel', wait(lambda: now(main) == '1.41.0'))
+    seen = Path(main_data) / 'release-seen.json'
+    check('eemaldatud uuesti', a.call('release_delete', {})[0] == 200)
+    if not box.exists():
+        box.write_bytes(bundle); a.call('release_folder')
+        s = json.loads(seen.read_text(encoding='utf-8')); s['files'][str(box)]['ignored'] = True; seen.write_text(json.dumps(s), encoding='utf-8')
+    r = a.call('release_folder')[1]
+    if now(main) is None:
+        check('nupust saab võtta', r['found'] == '1.41.0' and not r['coming'] and a.call('release_adopt', {})[0] == 200 and now(main) == '1.41.0', r)
+    push()
+    # kausta pandud uus fail: teise serveri vana versioon ei tohi seda üle kirjutada, ka siis, kui saatmine sattus ooteaja sisse
+    check('sama versioon mõlemas', wait(lambda: now(home) == '1.41.0'), now(home))
+    served = next(p for p in (Path(share), Path(main_data) / 'release') if (p / 'release.json').exists()) / 'Lehemeister.exe'
+    fresh = exe((1, 42, 0), 5_200_000)
+    served.write_bytes(fresh)
+    a.call('backup_push', {}); a.call('backup_push', {})
+    check('uus fail töö kaustas jäi alles', served.read_bytes() == fresh, now(main))
+    check('uus läks tööl kasutusse', wait(lambda: Client(main).call('ping')[1]['release_pending'] == '' and now(main) == '1.42.0'), now(main)); push()
+    check('uus jõudis peaserverisse', wait(lambda: now(home) == '1.42.0') and Client(home).call('release_get') == (200, fresh), now(home))
+    at_home = Path(home_data) / 'release' / 'Lehemeister.exe'
+    newer = exe((1, 43, 0), 5_100_000)
+    at_home.write_bytes(newer)
+    a.call('backup_push', {})
+    check('uus fail peaserveri kaustas jäi alles', at_home.read_bytes() == newer, now(home))
+    # peaserverit keegi ei ava: fail läheb kasutusse töö NAS-i saatmise peale
+    time.sleep(1.5); a.call('backup_push', {}); time.sleep(2); a.call('backup_push', {})
+    check('peaserveri uus jõudis tööle', wait(lambda: now(main) == '1.43.0') and Client(main).call('release_get') == (200, newer), (now(main), now(home)))
+    # teise serveri kell on ees: siin tehtud hilisem otsus kehtib ikka
+    choice = Path(home_data) / 'release-choice.json'
+    ahead = json.loads(choice.read_text(encoding='utf-8')); ahead['time'] = time.time() + 180
+    choice.write_text(json.dumps(ahead), encoding='utf-8')
+    check('vanem peaserverisse, kell ees', upload(h, old)[0] == 200 and json.loads(choice.read_text(encoding='utf-8'))['time'] > ahead['time']); push()
+    check('vanem tuli tööle ka siis', wait(lambda: now(main) == '1.38.0') and now(home) == '1.38.0', (now(main), now(home)))
+    # peaserveris lisatud konto ja kohe tehtud paroolilink: link avab töö NAS-i ja peab seal kehtima
+    st, r = h.call('user_add', {'email': 'uus.konto@naidis.ee', 'name': 'Uus Konto', 'role': 'user'})
+    st, link = h.call('invite', {'email': 'uus.konto@naidis.ee', 'name': 'Uus Konto', 'role': 'user', 'send': False}) if st == 200 else (st, r)
+    check('konto ja link', st == 200 and 'kutse=' in link.get('link', ''), link); push(); push()
+    st, r = Client(main).call('accept', {'token': link['link'].split('kutse=')[1], 'name': 'Uus Konto', 'password': PW})
+    check('link kehtib töös', st == 200, r); push()
+    a.call('user_delete', {'email': 'uus.konto@naidis.ee'}); push()
+    # kutse, mida peaserveris juba kasutati, töös enam ei kehti
+    st, inv = h.call('invite', {'email': 'korra@naidis.ee', 'name': 'Üks Kord', 'role': 'user', 'send': False}); push()
+    token = inv['link'].split('kutse=')[1]
+    st, r = Client(main).call('accept', {'token': token, 'name': 'Üks Kord', 'password': PW})
+    check('kasutamine töös', st == 200, r); push()
+    st, r = Client(home).call('accept', {'token': token, 'name': 'Keegi Teine', 'password': PW + 'x'})
+    check('teist korda peaserveris ei saa', st != 200, r)
+    st, inv = h.call('invite', {'email': 'korra2@naidis.ee', 'name': 'Teine Kord', 'role': 'user', 'send': False})
+    token = inv['link'].split('kutse=')[1]
+    st, r = Client(home).call('accept', {'token': token, 'name': 'Teine Kord', 'password': PW})
+    check('kasutamine peaserveris', st == 200, r); push()
+    st, r = Client(main).call('accept', {'token': token, 'name': 'Keegi Teine', 'password': PW + 'x'})
+    check('teist korda töös ei saa', st == 404 and Client(main).call('login', {'email': 'korra2@naidis.ee', 'password': PW})[0] == 200, r)
+    # taastatud varukoopia: järjekorra number ei alga uuesti
+    done = json.loads(Path(main_data, 'auth', 'varu.json').read_text(encoding='utf-8'))['queue_done']
+    Path(home_data, 'auth', 'varu-jark.json').unlink(missing_ok=True)
+    push()
+    check('uus number on suurem', h.call('user_pin', {'email': 'mari.uus@naidis.ee'})[0] == 200 and json.loads(Path(home_data, 'auth', 'varu-jark.json').read_text(encoding='utf-8'))['items'][-1]['n'] > done)
+    push()
+    for email in ('korra@naidis.ee', 'korra2@naidis.ee'):
+        a.call('user_delete', {'email': email})
 
 
 def sync(main, home, main_data, home_data, a, h):
@@ -176,6 +483,12 @@ def sync(main, home, main_data, home_data, a, h):
     check('mujalt ei saa', not other.call('auth_state')[1]['manage'] and other.call('login', {'email': OWNER, 'password': PW})[0] == 403 and other.call('user_add', {'name': 'X'})[0] == 403)
 
 
+def login(main, a):
+    c = Client(main)
+    check('mari uuesti sees', c.call('login', {'email': 'mari@naidis.ee', 'name': 'Mari Tamm', 'device_id': 'ab' * 16, 'device_name': 'PC1'})[0] == 200)
+    return '; '.join(x.name + '=' + x.value for x in c.jar)
+
+
 def run(main, home, main_data, home_data, share):
     a, h = Client(main), Client(home)
     for c in (a, h):
@@ -218,6 +531,8 @@ def run(main, home, main_data, home_data, share):
     c = json.loads(conf.read_text()); c['work_ip'] = '203.0.113.9'; conf.write_text(json.dumps(c))
     check('ettevõtte aadressilt pikeneb', time.time() - outside.call('auth_state', token=token)[1]['license']['local_verified'] < 60)
 
+    check('vaikimisi peaserver', h.call('auth_state')[1]['home_main'] is True)
+    check('peaserver välja', a.call('backup_home_main', {'on': False})[0] == 200)
     st, r = h.call('settings_save', {'hidden': []})
     check('seadeid varus ei saa muuta', st == 503, r)
     sync(main, home, main_data, home_data, a, h)
@@ -226,6 +541,10 @@ def run(main, home, main_data, home_data, share):
     check('põhi ei võta vastu', Client(main).call('mirror_put', raw=b'x' * 100)[0] == 404)
 
     release(main, home, main_data, home_data, a, share)
+    auto(main, main_data, a, share)
+    mainserver(main, home, main_data, home_data, a, h, share)
+    token = login(main, a)
+    outside = Client(home, '203.0.113.9')
     check('konto välja', a.call('user_update', {'email': 'mari@naidis.ee', 'active': False})[0] == 200)
     check('saada kohe', a.call('backup_push', {})[1]['last_error'] == '')
     check('väljalülitatud konto varus ei kehti', outside.call('auth_state', token=token)[1]['user'] is None)
@@ -251,7 +570,7 @@ if __name__ == '__main__':
             for folder in (d1, d2):
                 number = port()
                 bases.append('http://127.0.0.1:%d/' % number)
-                servers.append(subprocess.Popen([PHP, '-S', '127.0.0.1:%d' % number, '-t', web], env=dict(os.environ, LEHEMEISTER_DATA=folder, LEHEMEISTER_UPDATE=share if folder == d1 else '/ei/ole'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                servers.append(subprocess.Popen([PHP, '-S', '127.0.0.1:%d' % number, '-t', web], env=dict(os.environ, LEHEMEISTER_DATA=folder, LEHEMEISTER_SETTLE='1', LEHEMEISTER_UPDATE=share if folder == d1 else '/ei/ole'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
             for base in bases:
                 for _ in range(50):
                     try:

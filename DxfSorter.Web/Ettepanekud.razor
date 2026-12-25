@@ -8,15 +8,29 @@
             <div class="buttons">
                 <label><input type="checkbox" @bind="showDone" /> Näita ka tehtuid</label>
                 <button class="button primary" type="button" @onclick="LoadAsync" disabled="@busy">Uuenda</button>
+                <span class="delete-tools">
+                    @if (confirmDelete)
+                    {
+                        <span class="state warn">Kustutan @Marked.Count @(Marked.Count == 1 ? "ettepaneku" : "ettepanekut")? Saatja vestlusse jääb sõnum alles.</span>
+                        <button class="button danger" type="button" @onclick="DeleteMarkedAsync" disabled="@busy">Jah, kustuta</button>
+                        <button class="button" type="button" @onclick="() => confirmDelete = false">Ei</button>
+                    }
+                    else
+                    {
+                        <button class="button danger" type="button" @onclick="() => confirmDelete = true" disabled="@(busy || Marked.Count == 0)"
+                                title="Märgi read tabeli esimeses veerus; päise linnuke märgib kõik tabelis olevad read">Kustuta valitud@(Marked.Count > 0 ? " (" + Marked.Count + ")" : "")</button>
+                    }
+                </span>
             </div>
             <p class="muted">@status</p>
             <div class="table-wrap">
                 <table class="grid">
-                    <thead><tr><th>Aeg</th><th>Kellelt</th><th>Kellele</th><th>Pealkiri</th><th>Versioon</th><th>Olek</th></tr></thead>
+                    <thead><tr><th class="mark"><input type="checkbox" aria-label="Märgi kõik read" title="Märgi kõik tabelis olevad read" checked="@(Shown.Any() && Marked.Count == Shown.Count())" @onchange="e => MarkAll(e.Value is true)" /></th><th>Aeg</th><th>Kellelt</th><th>Kellele</th><th>Pealkiri</th><th>Versioon</th><th>Olek</th></tr></thead>
                     <tbody>
                         @foreach (var item in Shown)
                         {
                             <tr class="@(selected?.id == item.id ? "selected" : "") @(item.id == savedId ? "just-saved" : "")" style="cursor:pointer" @onclick="() => Select(item)">
+                                <td class="mark" @onclick:stopPropagation="true"><input type="checkbox" aria-label="Märgi rida" checked="@marks.Contains(item.id)" @onchange="e => Mark(item.id, e.Value is true)" /></td>
                                 <td>@item.When</td>
                                 <td translate="no">@item.from?.name</td>
                                 <td translate="no">@item.to?.name</td>
@@ -58,6 +72,7 @@
                     {
                         <button class="button" type="button" @onclick="() => MarkAsync(false)" disabled="@busy">Ava uuesti</button>
                     }
+                    <button class="button danger" type="button" @onclick="() => DeleteAsync(new List<string> { selected.id })" disabled="@busy">Kustuta</button>
                 </div>
                 <p class="muted">Joonise avab Windowsi programm: nimenupu menüü → Parandusettepanekud… → Ava Painutuses.</p>
             </section>
@@ -93,6 +108,7 @@
         {
             items = await Auth.SuggestionsAsync();
             if (selected != null) selected = items.FirstOrDefault(i => i.id == selected.id);
+            confirmDelete = false;
             var open = items.Count(i => !i.done);
             status = items.Count == 0 ? "Ettepanekuid ei ole." : open + " ootab, " + (items.Count - open) + " tehtud. Klõpsa real, et näha teksti.";
         }
@@ -104,6 +120,47 @@
         {
             busy = false;
         }
+    }
+
+    // 1.39.0: ettepanekute kustutamine (kasutaja 25.12.2026). Loendist kaob ettepanek; vestluses jääb sõnum alles.
+    private readonly HashSet<string> marks = new();
+    private bool confirmDelete;
+    private List<string> Marked => Shown.Where(i => marks.Contains(i.id)).Select(i => i.id).ToList();
+
+    private void Mark(string id, bool on)
+    {
+        if (on) marks.Add(id); else marks.Remove(id);
+        confirmDelete = false;
+    }
+
+    private void MarkAll(bool on)
+    {
+        marks.Clear();
+        if (on) marks.UnionWith(Shown.Select(i => i.id));
+        confirmDelete = false;
+    }
+
+    private Task DeleteMarkedAsync() => DeleteAsync(Marked);
+
+    private async Task DeleteAsync(List<string> ids)
+    {
+        if (busy || ids.Count == 0) return;
+        busy = true;
+        try
+        {
+            var count = await Auth.DeleteSuggestionsAsync(ids);
+            if (selected != null && ids.Contains(selected.id)) selected = null;
+            Toast(count == 1 ? "Ettepanek kustutati." : count + " ettepanekut kustutati.", true);
+        }
+        catch (Exception ex)
+        {
+            Toast("Kustutamine ebaõnnestus: " + ex.Message, false);
+        }
+        finally
+        {
+            busy = false;
+        }
+        await LoadAsync();
     }
 
     private void Select(Auth.ShareItem item)

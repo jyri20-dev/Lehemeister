@@ -80,15 +80,15 @@ Partial Public Class MainForm
         AddHandler mailRefreshButton.Click, Async Sub()
                                                 mailRefreshButton.Enabled = False
                                                 Try
-                                                    Await CheckSharesAsync()
+                                                    If ChatAllowed Then Await CheckSharesAsync()
                                                     ' 1.27.2 (Jüri 24.12.2026: "kui ma siin Uuenda vajutan, võiks programmi ka uuendada"): sama nupp kontrollib ka
-                                                    ' programmi uuendust. Uuenduse leidmisel ilmub riba nupuga „Uuenda kohe“; ilma selleta ei paigaldata midagi.
-                                                    Await CheckForUpdatesAsync(False, atStartup:=True)
+                                                    ' programmi uuendust. 1.39.0: uuem versioon pakutakse kohe paigaldada (küsib enne), ootab ära ka äsja NAS-i kausta pandud faili.
+                                                    Await CheckForUpdatesAsync(True, fromButton:=True)
                                                 Finally
                                                     mailRefreshButton.Enabled = True
                                                 End Try
                                             End Sub
-        tips.SetTipText(mailRefreshButton, "Kontrolli uusi sõnumeid kohe (sagedus: nime menüü → Uute sõnumite kontroll)")
+        tips.SetTipText(mailRefreshButton, "Kontrolli kohe, kas on programmi uuem versioon või uusi sõnumeid")
         ' Suurem nupp ja märk (kasutaja: "postkasti märk võiks suurem olla").
         mailButton.Font = New Font(mailButton.Font.FontFamily, mailButton.Font.Size * 1.35F, FontStyle.Bold)
         UpdateChatGlyph()
@@ -119,7 +119,7 @@ Partial Public Class MainForm
     Private Sub ApplyShareAccess()
         Dim chat = ChatAllowed
         mailButton.Visible = chat
-        mailRefreshButton.Visible = chat
+        mailRefreshButton.Visible = True
         ' Peidetud põhiakna ikoon jääb alles, muidu ei saaks programmi enam avada.
         If trayIcon IsNot Nothing Then trayIcon.Visible = chat OrElse Not Visible
         If trayMailItem IsNot Nothing Then trayMailItem.Available = chat

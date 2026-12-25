@@ -227,6 +227,10 @@ Public NotInheritable Class LaserReady
             Next
         ElseIf TypeOf entity Is Insert AndAlso depth = 0 AndAlso FrameBlockName.IsMatch(If(DirectCast(entity, Insert).Block?.Name, "")) Then
             summary.FramesRemoved += 1
+        ElseIf TypeOf entity Is Insert AndAlso IsDimensionBlock(DirectCast(entity, Insert)) Then
+            ' 1.39.0: Joonestuse mõõt on DXF-is plokk kihil Dimension (mõõtjooned, nooled, tekst): lõikekihile see ei lähe. Loetakse kokku,
+            ' et ükski plokk ei jääks laserifailist vaikselt välja.
+            CountLeftOut(summary, "mõõt plokina")
         ElseIf TypeOf entity Is Insert AndAlso depth < 8 Then
             For Each piece In DirectCast(entity, Insert).Explode()
                 Collect(piece, cut, bends, summary, depth + 1, If(shown, entity.Layer))
@@ -252,6 +256,15 @@ Public NotInheritable Class LaserReady
         End If
         ' Märkused (punkt, tekst, mõõt, täide …) ei ole lõikegeomeetria ja jäävad välja.
     End Sub
+
+    ''' <summary>Joonestuse mõõt plokina: täpselt kihil Dimension, sees tekst ja ainult selle kihi või kihi 0 osad. Muu nimega kihil olev
+    ''' tekstiga plokk võib olla detail ise ja läheb lõikekihile.</summary>
+    Public Shared Function IsDimensionBlock(item As Insert) As Boolean
+        Dim ours = Function(layer As Layer) If(layer?.Name, "").Equals("Dimension", StringComparison.OrdinalIgnoreCase)
+        If item.Block Is Nothing OrElse Not ours(item.Layer) Then Return False
+        If item.Block.Entities.Any(Function(part) Not ours(part.Layer) AndAlso If(part.Layer?.Name, "0") <> "0") Then Return False
+        Return item.Block.Entities.Any(Function(part) TypeOf part Is Text OrElse TypeOf part Is MText)
+    End Function
 
     ''' <summary>Splaini/ellipsi asendamise lubatud hälve (mm): iga proovipunkt on kaarest või sirgest kuni nii kaugel.</summary>
     Public Const CurveTolerance As Double = 0.01

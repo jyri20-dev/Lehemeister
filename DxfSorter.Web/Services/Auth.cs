@@ -244,6 +244,8 @@ public static class Auth
         public string name { get; set; } = "";
         public string text { get; set; } = "";
         public string ip { get; set; } = "";
+        /// <summary>1.39.0: peaserveris kummas serveris see juhtus; mujal tühi.</summary>
+        public string place { get; set; } = "";
         public string When => DateTimeOffset.FromUnixTimeSeconds(t).LocalDateTime.ToString("dd.MM.yyyy HH:mm:ss");
         public string Who => name != "" ? name : who != "" ? who : "sisselogimata";
         public bool Denied => text.StartsWith("Keelatud", StringComparison.Ordinal) || text.StartsWith("Vale parool", StringComparison.Ordinal) || text.Contains("valet parooli", StringComparison.Ordinal) || text.Contains("ei sobinud", StringComparison.Ordinal);
@@ -307,6 +309,10 @@ public static class Auth
     /// <summary>1.35.0: see on varuserver; siin saab muuta tavakasutajaid ja rühmi.</summary>
     public static bool Mirror { get; private set; }
     public static int MirrorWaiting { get; private set; }
+    /// <summary>1.39.0: see on peaserver (kodune server täisõigustega): siin saab muuta kõike peale andmebaasi failide ja vestluste.</summary>
+    public static bool HomeMain { get; private set; }
+    /// <summary>1.39.0: see on töö NAS, mille peaserver on mujal.</summary>
+    public static bool WorkSide { get; private set; }
     /// <summary>1.36.0: varuserver ei ole põhi-NAS-ilt veel kontosid saanud; kontot siin ei looda.</summary>
     public static bool MirrorEmpty { get; private set; }
 
@@ -324,6 +330,8 @@ public static class Auth
         Mirror = Bool(state, "mirror");
         MirrorEmpty = Bool(state, "mirror_empty");
         MirrorWaiting = state.TryGetProperty("mirror_waiting", out var waiting) && waiting.ValueKind == JsonValueKind.Number ? waiting.GetInt32() : 0;
+        HomeMain = Bool(state, "home_main");
+        WorkSide = Bool(state, "work_side");
         DownloadOnly = Mirror && !Bool(state, "manage");
         ReadTeams(state);
         var owner = state.TryGetProperty("owner", out var ownerState) && ownerState.ValueKind == JsonValueKind.Object ? ownerState : default;
@@ -644,7 +652,8 @@ public static class Auth
     public static async Task<ErrorItem> ErrorAsync(string id) =>
         (await GetAsync("error_get&id=" + Uri.EscapeDataString(id))).GetProperty("error").Deserialize<ErrorItem>();
 
-    public static async Task DeleteErrorAsync(string id) => await PostAsync("errors_delete", id == null ? new { all = true } : (object)new { id });
+    /// <summary>1.39.0: valitud kirjed korraga. Tagastab, mitu kustutati.</summary>
+    public static async Task<int> DeleteErrorsAsync(IEnumerable<string> ids) => (await PostAsync("errors_delete", new { ids = ids.ToList() })).GetProperty("count").GetInt32();
 
     /// <summary>Haldus → Ettepanekud (1.13.54): Painutuse "Edasta…" sõnumid, mis on märgitud parandusettepanekuks.</summary>
     public static async Task<List<ShareItem>> SuggestionsAsync() =>
@@ -652,6 +661,9 @@ public static class Auth
 
     public static async Task SuggestionDoneAsync(string id, bool done, string note) =>
         await PostAsync("suggestion_done", new { id, done, note = note ?? "" });
+
+    /// <summary>1.39.0: ettepanekud halduse loendist ära (vestlusse jääb sõnum alles).</summary>
+    public static async Task<int> DeleteSuggestionsAsync(IEnumerable<string> ids) => (await PostAsync("suggestion_delete", new { ids = ids.ToList() })).GetProperty("count").GetInt32();
 
     public sealed class ShareItem
     {
@@ -717,7 +729,28 @@ public static class Auth
         public bool usable { get; set; } = true;
         /// <summary>1.33.0: kausta kopeeritud, veel kasutusele võtmata Lehemeister.exe versioon.</summary>
         public string found { get; set; } = "";
+        /// <summary>Leitud versioon läheb NAS-is ise kasutusse (false: ootab omaniku nuppu).</summary>
+        public bool coming { get; set; }
+        public string found_folder { get; set; } = "";
+        /// <summary>1.39.0: kausta pandud uuem programm läheb ise kasutusse.</summary>
+        public bool auto { get; set; } = true;
+        public string problem { get; set; } = "";
+        /// <summary>1.39.0: kõik kaustad, kust NAS uut programmi otsib.</summary>
+        public List<WatchedFolder> folders { get; set; } = new();
     }
+
+    public sealed class WatchedFolder
+    {
+        public string folder { get; set; } = "";
+        /// <summary>Paketi enda andmekaust.</summary>
+        public bool own { get; set; }
+        public bool ok { get; set; }
+        /// <summary>Miks kaustas olevat faili ei saa kasutada (poolik, lugemisõigus puudub).</summary>
+        public string note { get; set; } = "";
+        public string version { get; set; } = "";
+    }
+
+    public static async Task<ReleaseFolder> SetReleaseAutoAsync(bool on) => (await PostAsync("release_auto_set", new { on })).Deserialize<ReleaseFolder>() ?? new ReleaseFolder();
 
     public static async Task<ReleaseFolder> ReleaseFolderAsync() => (await GetAsync("release_folder")).Deserialize<ReleaseFolder>() ?? new ReleaseFolder();
 
@@ -782,6 +815,8 @@ public static class Auth
         public string cert { get; set; } = "";
         /// <summary>1.35.0: mitu varuserveris tehtud muudatust viimati üle tuli ja millal.</summary>
         public int got { get; set; }
+        /// <summary>1.39.0: kodune server on peaserver (täisõigused).</summary>
+        public bool home_main { get; set; }
         public long got_time { get; set; }
         public string GotWhen => DateTimeOffset.FromUnixTimeSeconds(got_time).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
         public string When => last_ok == 0 ? "veel mitte" : DateTimeOffset.FromUnixTimeSeconds(last_ok).LocalDateTime.ToString("dd.MM.yyyy HH:mm");
@@ -789,6 +824,7 @@ public static class Auth
 
     public static async Task<BackupInfo> BackupAsync() => (await GetAsync("backup_state")).Deserialize<BackupInfo>();
     public static async Task<BackupInfo> BackupSetupAsync(string role, string url = "", string key = "") => (await PostAsync("backup_setup", new { role, url, key })).Deserialize<BackupInfo>();
+    public static async Task<BackupInfo> BackupHomeMainAsync(bool on) => (await PostAsync("backup_home_main", new { on })).Deserialize<BackupInfo>();
     public static async Task<BackupInfo> BackupPushAsync() => (await PostAsync("backup_push", new { })).Deserialize<BackupInfo>();
 
     public static async Task<string> TestMailAsync() => (await PostAsync("mail_test", null)).GetProperty("to").GetString();

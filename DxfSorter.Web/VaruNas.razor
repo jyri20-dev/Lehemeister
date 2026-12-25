@@ -2,15 +2,23 @@
    Sama kaart mõlemas NAS-is: varus vajutatakse „See NAS on varu“ ja võti kopeeritakse põhi-NAS-i. Näeb ainult omanik. *@
 @inject IJSRuntime JS
 
-<h2>Varu-NAS</h2>
+<h2>@(info?.home_main == true ? "Peaserver (kodu)" : "Varu-NAS")</h2>
 @if (info == null)
 {
     <p class="muted">@(message == "" ? "Laen…" : message)</p>
 }
 else if (info.role == "mirror")
 {
-    <p class="state good">See NAS on varu-NAS. Viimati saadud: @info.When</p>
-    <p class="muted">Kontod, õigused ja andmebaas tulevad põhi-NAS-ist. Kasutajaid ja rühmi saad muuta ka siin; muu tehakse põhi-NAS-is. Kui põhi-NAS on kadunud, lülita varu välja: siis töötab see NAS iseseisvalt.</p>
+    @if (info.home_main)
+    {
+        <p class="state good">See on peaserver. Töö NAS võttis viimati ühendust: @info.When</p>
+        <p class="muted">Siin saad muuta kontosid, administraatoreid, paroole, rühmi, seadeid, programmi, vigade logi ja ettepanekuid. Töö NAS küsib muudatusi iga minuti järel, kui keegi programmi kasutab. Kui sama asja muudeti mõlemas, jääb siinne. Kui töö NAS on kadunud, vajuta „Lülita varu välja“: siis töötab see NAS iseseisvalt.</p>
+    }
+    else
+    {
+        <p class="state good">See NAS on varu-NAS. Viimati saadud: @info.When</p>
+        <p class="muted">Kontod, õigused ja andmebaas tulevad töö NAS-ist. Kasutajaid ja rühmi saad muuta ka siin; muu tehakse töö NAS-is. Täisõigused annad töö NAS-is: Haldus → Seaded → Varu-NAS. Kui töö NAS on kadunud, lülita varu välja: siis töötab see NAS iseseisvalt.</p>
+    }
     @if (key != "")
     {
         <label class="field"><span>Võti (näidatakse ainult praegu)</span><textarea class="owner-signature" rows="2" readonly>@key</textarea></label>
@@ -25,7 +33,9 @@ else if (info.role == "main")
     <p class="muted">@info.url – muudatused lähevad sinna umbes iga 5 minuti järel. Kui see NAS ei vasta, küsib programm litsentsi sealt.
         @(info.skipped > 0 ? info.skipped + " faili on üle 10 MB ja neid ei saadeta." : "")</p>
     @if (info.cert != "") { <p class="muted">Sertifikaat ei vasta aadressile, aga varu-NAS kinnitas selle võtmega: ühendus on turvaline. Sõrmejälg @(info.cert[..16])…</p> }
-    @if (info.got_time > 0) { <p class="muted">Varuserverist tuli viimati @info.got muudatust (@info.GotWhen).</p> }
+    <label class="check"><input type="checkbox" checked="@info.home_main" disabled="@busy" @onchange="e => HomeMain(e.Value is true)" /> Kodune server on peaserver: seal saab muuta kõike</label>
+    <p class="muted">@(info.home_main ? "Sealt tulevad ka administraatorid, paroolid, seaded ja programm; kes saab koduse serveri haldusesse, saab muuta ka seda NAS-i. Kirjade saatmise andmed on mõlemas." : "Praegu saab seal muuta ainult tavakasutajaid ja rühmi.")</p>
+    @if (info.got_time > 0) { <p class="muted">Kodusest serverist tuli viimati @info.got muudatust (@info.GotWhen).</p> }
     @if (info.release_note != "") { <p class="muted">@info.release_note</p> }
     <div class="buttons">
         <button class="button primary" type="button" @onclick="Push" disabled="@busy">Saada kohe</button>
@@ -34,7 +44,7 @@ else if (info.role == "main")
 }
 else
 {
-    <p class="muted">Teine NAS (kodus) hoiab kontode, õiguste ja andmebaasi koopiat ning kinnitab litsentsi, kui see NAS ei vasta. Vestlusi sinna ei saadeta.</p>
+    <p class="muted">Teine NAS (kodus) hoiab kontode, õiguste ja andmebaasi koopiat ning kinnitab litsentsi, kui see NAS ei vasta. Sealt saab hallata ka seda NAS-i. Vestlusi sinna ei saadeta (peale parandusettepanekute).</p>
     <p><b>1.</b> Loo siin (töö NAS-is) võti ja kopeeri see.</p>
     <div class="buttons">
         <button class="button" type="button" @onclick="NewKey" disabled="@busy">Loo võti</button>
@@ -73,6 +83,7 @@ else
 
     private Task Connect() => Run(async () => { var reply = await Auth.BackupSetupAsync("main", url, input); input = ""; return reply; });
     private Task Push() => Run(Auth.BackupPushAsync);
+    private Task HomeMain(bool on) => Run(() => Auth.BackupHomeMainAsync(on));
 
     private void NewKey()
     {

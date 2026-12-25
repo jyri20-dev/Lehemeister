@@ -20,7 +20,7 @@
                     <p class="@(message != "" ? "state bad" : "muted")">@(message != "" ? message : "Laen…")</p>
                 </section>
             }
-            else if (Auth.Mirror)
+            else if (Auth.Mirror && !Auth.HomeMain)
             {
                 <div class="settings-grid"><section class="card"><VaruNas /></section></div>
             }
@@ -29,6 +29,31 @@
                 @* 1.29.0: kirjade, ligipääsu ja uuenduste seadeid muudab ainult omanik (nendega saaks parooli lingid ja programmi
                    uuendused mujale suunata). Teine administraator näeb neid, aga väljad on lukus. *@
                 <div class="settings-grid">
+                    @* Üleslaadimine salvestub kohe (ei oota nuppu „Salvesta“). 1.29.0: programmi, mille kõik arvutid NAS-ist alla
+                       laadivad, paneb NAS-i ainult omanik. 1.39.0: uuendused tulevad NAS-ist; võrgukaust on ainult lisavõimalus. *@
+                    <section class="card">
+                        @if (settings.owner)
+                        {
+                            <ProgrammNas />
+                        }
+                        else
+                        {
+                            <h2>Windowsi programm ja uuendused</h2>
+                            <p class="state warn">Windowsi programmi paneb NAS-i ja eemaldab sealt ainult omanik.</p>
+                        }
+                        <details class="more-settings" open="@(settings.update_folder != "")">
+                            <summary>Lisaks võrgukaust (tavaliselt ei ole vaja)</summary>
+                            <label class="field"><span>Uuenduste võrgukaust</span><input @bind="settings.update_folder" placeholder="\\192.168.1.31\Lehemeister\Update" disabled="@(!settings.owner)" /></label>
+                            <p class="muted">Programm küsib uuendust NAS-ilt endalt. Siia pandud võrgukausta vaatab ta lisaks; kasutajatel peab olema seal lugemisõigus. Salvestub nupuga „Salvesta seaded“.</p>
+                        </details>
+                        <p class="muted">Litsents: programm küsib sisselogimist, kui NAS pole kasutajat 30 päeva kinnitanud.</p>
+                    </section>
+
+                    @if (settings.owner)
+                    {
+                        <section class="card"><VaruNas /></section>
+                    }
+
                     <section class="card">
                         <h2>Kirjade saatmine (SMTP)</h2>
                         @if (!settings.owner) { <p class="state warn">Neid seadeid muudab ainult omanik.</p> }
@@ -55,11 +80,11 @@
                         <h2>Ligipääs</h2>
                         @if (!settings.owner) { <p class="state warn">Neid seadeid muudab ainult omanik.</p> }
                         <fieldset class="plain-fieldset" disabled="@(!settings.owner)">
-                        <label class="check"><input type="checkbox" @bind="settings.allow_remote" /> Luba sisselogimine ka väljastpoolt kohtvõrku</label>
+                        <label class="check"><input type="checkbox" @bind="settings.allow_remote" /> Luba sisselogimine ka väljastpoolt kohtvõrku@(Auth.HomeMain || Auth.WorkSide ? " (ainult see server)" : "")</label>
                         <label class="check"><input type="checkbox" @bind="settings.public_download" /> Programmi saab alla laadida ilma paroolita ka väljastpoolt kohtvõrku</label>
                         <label class="check"><input type="checkbox" @bind="settings.login_pin" /> Uues arvutis küsi e-postile saadetud koodi (paroolita kasutajad)</label>
                         <p class="muted">Praegu sisse logitud arvutid töötavad edasi. Kui kiri kohale ei jõua, annad koodi ise: konto → „Anna kood“. Proovi enne „Saada proovikiri mulle“.</p>
-                        <label class="field"><span>Avalik aadress</span><input @bind="settings.public_url" placeholder="@settings.detected_url" /></label>
+                        <label class="field"><span>Avalik aadress@(Auth.HomeMain || Auth.WorkSide ? " (ainult see server)" : "")</span><input @bind="settings.public_url" placeholder="@settings.detected_url" /></label>
                         </fieldset>
                         <p class="muted">Aadress, mis läheb kutse linki. Tühi = @settings.detected_url</p>
                     </section>
@@ -98,35 +123,6 @@
                                 <code>DxfSorter.Web\wwwroot\omanik.pub</code> ja ehita NAS-i pakett uuesti. Võtmefail ja selle parool jäävad ainult sinule.</p>
                         }
                     </section>
-
-                    <section class="card">
-                        <h2>Windowsi programm</h2>
-                        @if (!settings.owner) { <p class="state warn">Neid seadeid muudab ainult omanik.</p> }
-                        <label class="field"><span>Uuenduste kaust</span><input @bind="settings.update_folder" placeholder="\\192.168.1.31\Lehemeister\Programm" disabled="@(!settings.owner)" /></label>
-                        <p class="muted">NAS-i võrgukaust, kust Windowsi programm uuendusi otsib ja paigaldusfail („Lae alla“) programmi kopeerib. Avalda sinna:
-                            <code>Publish-SharedUpdate.ps1 -BuildDirectory artifacts\Windows-X -Share &lt;see kaust&gt;</code>. Tühi = vana server (\\192.168.0.6). Kasutajatel peab olema kaustale lugemisõigus.
-                            Litsents: programm küsib sisselogimist, kui NAS pole kasutajat 30 päeva kinnitanud.</p>
-                    </section>
-
-                    @if (settings.owner)
-                    {
-                        <section class="card"><VaruNas /></section>
-                    }
-
-                    @* Üleslaadimine salvestub kohe (ei oota nuppu „Salvesta“). 1.29.0: programmi, mille kõik arvutid NAS-ist alla
-                       laadivad, paneb NAS-i ainult omanik. *@
-                    <section class="card">
-                        @if (settings.owner)
-                        {
-                            <ProgrammNas />
-                        }
-                        else
-                        {
-                            <h2 style="margin-top:12px">Windowsi programm NAS-is</h2>
-                            <p class="state warn">Windowsi programmi paneb NAS-i ja eemaldab sealt ainult omanik.</p>
-                        }
-                    </section>
-
                 </div>
 
                 <section class="card settings-save @(SettingsDirty ? "dirty" : "")">

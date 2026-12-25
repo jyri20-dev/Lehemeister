@@ -683,3 +683,18 @@ tr.just-saved > td { animation: saved-flash 1.8s ease-out; }
   .group-name { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 8px; }
   .group-name small { grid-column: 2; }
 }
+
+/* 1.39.0: kustutamine tabelist (Vead ja logid, Ettepanekud), peaserveri riba, programmi kaustad */
+table.grid th.mark, table.grid td.mark { width: 34px; padding: 0; text-align: center; }
+table.grid td.mark input, table.grid th.mark input { width: 18px; height: 18px; margin: 7px; cursor: pointer; vertical-align: middle; }
+.delete-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.banner.home-main { background: var(--good-bg); color: var(--good); }
+.more-settings { margin: 10px 0; }
+.more-settings > summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
+table.watched td { padding: 7px 8px; }
+table.watched code { overflow-wrap: anywhere; }
+.release-now { font-size: 15px; }
+/* Seaded: kaardid täidavad veerud tihedalt (ei jää suuri tühje kohti kõrge kaardi kõrvale). */
+.settings-grid { display: block; columns: 360px; column-gap: 12px; }
+.settings-grid > .card { break-inside: avoid; margin: 0 0 12px; }
+.account-facts dd { overflow-wrap: anywhere; }

@@ -49,7 +49,9 @@ Friend Module DraftRegression
         Restored()
         Contours()
         Moves()
-        Console.WriteLine("PASS: Joonestuse 2D geomeetria (sisestus, lõikumised, nurgad, sälgud, puutujad, kontuurid, venitamine).")
+        Trimming()
+        Doubles()
+        Console.WriteLine("PASS: Joonestuse 2D geomeetria (sisestus, lõikumised, nurgad, sälgud, puutujad, kontuurid, venitamine, trimmimine, topelt jooned).")
     End Sub
 
     Private Sub Input()
@@ -259,5 +261,152 @@ Friend Module DraftRegression
         Near("venitatud poolring", stretched.Radius, 5)
         Near("venitatud poolringi lõpp jääb", stretched.B, 1, 0)
         Near("venitatud poolringi algus", stretched.A, 11, 0)
+    End Sub
+
+    ' 1.39.0: trimmimine ja pikendamine nagu tema AutoCAD-is.
+    Private Sub Trimming()
+        Dim level = DraftCurve.Line(P(0, 20), P(200, 20))
+        Dim posts As New List(Of DraftCurve) From {DraftCurve.Line(P(50, 0), P(50, 100)), DraftCurve.Line(P(150, 0), P(150, 100))}
+        Dim middle = DraftTrim.Cut(level, P(100, 21), posts)
+        Near("trimmi: kaduva osa algus", middle.Removed.A, 50, 20)
+        Near("trimmi: kaduva osa lõpp", middle.Removed.B, 150, 20)
+        Ensure("trimmi: alles jääb kaks tükki", middle.Kept.Count = 2)
+        Near("trimmi: vasak tükk", middle.Kept(0).Length, 50)
+        Near("trimmi: parem tükk", middle.Kept(1).A, 150, 20)
+        Dim tail = DraftTrim.Cut(level, P(10, 20), posts)
+        Ensure("trimmi: otsast jääb üks tükk", tail.Kept.Count = 1)
+        Near("trimmi: otsast alles", tail.Kept(0).Length, 150)
+        Ensure("trimmi: ilma lõikumiseta kaob tervikuna", DraftTrim.Cut(level, P(100, 20), New List(Of DraftCurve)).Whole)
+        ' Nurgas kokku saavad jooned: ots ise ei ole lõikumine.
+        Dim square = Box(0, 0, 100, 60)
+        Ensure("trimmi: ristküliku külg kaob tervikuna", DraftTrim.Cut(square(0), P(50, 0), square.Skip(1)).Whole)
+        Dim ring = DraftCurve.Circle(P(50, 50), 30)
+        Dim half = DraftTrim.Cut(ring, P(80, 50), {DraftCurve.Line(P(50, 0), P(50, 100))})
+        Near("trimmi: poolring alles", half.Kept(0).Length, Math.PI * 30, 0.0001)
+        Near("trimmi: poolring vasakul", half.Kept(0).At(0.5), 20, 50, 0.0001)
+        Ensure("trimmi: ring ühe lõikumisega kaob tervikuna", DraftTrim.Cut(ring, P(20, 50), {DraftCurve.Line(P(50, 50), P(100, 50))}).Whole)
+        ' Üle nullnurga: kaduv osa on seal, kus klõpsati.
+        Dim right = DraftTrim.Cut(ring, P(79, 45), {DraftCurve.Line(P(60, 0), P(60, 100))})
+        Ensure("trimmi: ringi lühem osa üle nullnurga", right.Removed.Length < right.Kept(0).Length)
+        Dim arc = DraftCurve.ArcBetween(P(0, 0), P(10, 0), P(-10, 0), True)
+        Dim upper = DraftTrim.Cut(arc, P(7, 7), {DraftCurve.Line(P(0, 0), P(0, 20))})
+        Near("trimmi: kaarest jääb veerand", upper.Kept(0).A, 0, 10, 0.0001)
+        ' Pikendamine.
+        Dim added As DraftCurve = Nothing
+        Dim longer = DraftTrim.Reach(DraftCurve.Line(P(60, 20), P(100, 20)), P(95, 20), posts, added)
+        Near("pikenda: uus ots", longer.B, 150, 20)
+        Near("pikenda: lisatud osa", added.Length, 50)
+        Near("pikenda: teine ots", DraftTrim.Reach(DraftCurve.Line(P(60, 20), P(100, 20)), P(62, 20), posts, added).A, 50, 20)
+        Ensure("pikenda: ei ole kuhu", DraftTrim.Reach(DraftCurve.Line(P(60, 200), P(100, 200)), P(95, 200), posts, added) Is Nothing)
+        Dim bow = DraftTrim.Reach(DraftCurve.ArcBetween(P(0, 0), P(10, 0), P(0, 10), True), P(0, 10), {DraftCurve.Line(P(-20, 0), P(-5, 0))}, added)
+        Near("pikenda: kaar", bow.B, -10, 0, 0.0001)
+        ' Lõikejoon.
+        Dim fence As New List(Of DPoint) From {P(100, -10), P(100, 90), P(20, 90), P(20, -10)}
+        Dim struckAt = DraftTrim.Struck(level, fence)
+        Ensure("lõikejoon läbib kaks korda", struckAt.Count = 2)
+        Dim both = DraftTrim.CutAll(level, struckAt, posts)
+        Ensure("lõikejoonega jääb parem ots", both.Kept.Count = 1)
+        Near("lõikejoonega jääb parem ots", both.Kept(0).A, 150, 20)
+    End Sub
+
+    ' Ligikaudsed puutujad (3D-programmide DXF): ümardus läheb sirgeks üle paari tuhandiku täpsusega.
+    Private Sub TrimTouches()
+        For Each off In {0.0, 0.0004, -0.0004, 0.0009, -0.0009}
+            Dim name = " (" & off.ToString(Globalization.CultureInfo.InvariantCulture) & ")"
+            Dim base = DraftCurve.Line(P(0, 0), P(200, 0))
+            Dim wheel = DraftCurve.Circle(P(100, 50 + off), 50)
+            Dim cut = DraftTrim.Cut(base, P(30, 0), {wheel})
+            Ensure("trimmi: puutepunkt jagab sirge kaheks" & name, cut.Kept.Count = 1)
+            Near("trimmi: puutepunktist alates alles" & name, cut.Kept(0).A.X, 100, 0.001)
+            Dim ring = DraftTrim.Cut(wheel, P(100, 100), {base, DraftCurve.Line(P(0, 50), P(200, 50))})
+            Near("trimmi: ringist ülemine pool" & name, ring.Removed.Length, Math.PI * 50, 0.01)
+            Ensure("trimmi: ringist jääb üks tükk" & name, ring.Kept.Count = 1 AndAlso ring.Kept(0).Length > 100)
+            ' Ümardusega nurk: sirge ja kaare ühine ots ei ole lõikumine.
+            Dim corner = DraftCurve.ArcBetween(P(200, 50 + off), P(200, 0), P(250, 50 + off), True)
+            Ensure("trimmi: ümarduse algus ei jaga sirget" & name, DraftTrim.Cut(base, P(150, 0), {corner}).Whole)
+            Ensure("trimmi: sirge ots ei jaga kaart" & name, DraftTrim.Cut(corner, corner.At(0.5), {base}).Whole)
+            ' Kaar, mis läheb pikema sirge keskelt üles.
+            Dim branch = DraftCurve.ArcBetween(P(80, 20 + off), P(80, 0), P(100, 20 + off), True)
+            Dim part = DraftTrim.Cut(base, P(20, 0), {branch})
+            Near("trimmi: kaare ots sirge keskel" & name, part.Kept(0).A.X, 80, 0.001)
+            ' Kaks ringi: väljast ja seest puutuvad.
+            Dim outside = DraftCurve.Circle(P(170 + off, 50), 20)
+            Ensure("trimmi: ringid puutuvad ühes kohas" & name, DraftTrim.Cut(DraftCurve.Circle(P(100, 50), 50), P(50, 50), {outside}).Whole)
+        Next
+        ' Jääk alla sajandiku ei jää alles.
+        Dim tiny = DraftTrim.Cut(DraftCurve.Line(P(0, 0), P(100, 0)), P(50, 0), {DraftCurve.Line(P(0.004, -5), P(0.004, 5)), DraftCurve.Line(P(60, -5), P(60, 5))})
+        Ensure("trimmi: pisikest jääki ei teki", tiny.Kept.Count = 1)
+        Near("trimmi: alles õige pool", tiny.Kept(0).A, 60, 0)
+    End Sub
+
+    Private Sub DoublesJudged()
+        ' Ristkülik; ülemise külje asemel lühike tükk õiges mõõdus ja selle peal üle ulatuv pikk joon.
+        Dim drawn As New List(Of DraftCurve) From {DraftCurve.Line(P(0, 0), P(100, 0)), DraftCurve.Line(P(100, 0), P(100, 60)), DraftCurve.Line(P(0, 60), P(0, 0)),
+            DraftCurve.Line(P(0, 60), P(100, 60)), DraftCurve.Line(P(-10, 60), P(110, 60))}
+        Dim found = DraftOverlap.Find(drawn)
+        Ensure("topelt: üle ulatuv osa ei kao, jääb käsitsi parandada (" & String.Join(",", found.Extra) & ")", found.Extra.Count = 0 AndAlso found.Doubtful.SequenceEqual({3}))
+        ' Iga koht, kus enne oli joon, peab pärast kustutamist alles olema (juhuslikud kattuvad tükid ristkülikute külgedel).
+        Dim dice As New Random(7)
+        For round = 1 To 400
+            Dim pieces = Box(0, 0, 100, 60)
+            For k = 1 To dice.Next(2, 7)
+                Dim a = dice.Next(-3, 12) * 10, b = dice.Next(-3, 14) * 10
+                If a <> b Then pieces.Add(DraftCurve.Line(P(a, 60), P(b, 60)))
+                If k Mod 3 = 0 Then pieces.AddRange(Box(a, 60, 20, 10))
+            Next
+            Dim judged = DraftOverlap.Find(pieces)
+            Dim left_ = Enumerable.Range(0, pieces.Count).Where(Function(k) Not judged.Extra.Contains(k)).Select(Function(k) pieces(k)).ToList()
+            Ensure("topelt: midagi ei lähe kaotsi, joonis " & round, pieces.All(Function(one) Enumerable.Range(0, 41).All(Function(k) left_.Any(Function(other) other.Covers(one.At(k / 40.0), 0.02)))))
+        Next
+        ' Pikk joon on üleni tükkidega kaetud: üks neist kihtidest on üle.
+        drawn.Add(DraftCurve.Line(P(-10, 60), P(0, 60))) : drawn.Add(DraftCurve.Line(P(-10, 60), P(-10, 90))) : drawn.Add(DraftCurve.Line(P(100, 60), P(110, 60))) : drawn.Add(DraftCurve.Line(P(110, 60), P(110, 90)))
+        found = DraftOverlap.Find(drawn)
+        Ensure("topelt: kaetud koht leitud (" & String.Join(",", found.Extra) & ")", found.Extra.Count > 0)
+        ' 250 mm lahtine joon ja selle peal ava 30 mm külg: pikast joonest läheks 220 mm kaotsi.
+        Dim hole = Box(100, 0, 30, 20)
+        hole.Add(DraftCurve.Line(P(0, 0), P(250, 0)))
+        found = DraftOverlap.Find(hole)
+        Ensure("topelt: pikka lahtist joont ei kustutata", found.Extra.Count = 0 AndAlso found.Doubtful.Count = 1)
+        ' Väike ristkülik suure küljel: kumbagi ei tohi kustutada.
+        Dim nested = Box(0, 0, 100, 60)
+        nested.AddRange(Box(20, 60, 30, 20))
+        found = DraftOverlap.Find(nested)
+        Ensure("topelt: ühine külg jääb alles", found.Extra.Count = 0 AndAlso found.Doubtful.Count = 1)
+        ' Osaline kattumine.
+        Dim partly As New List(Of DraftCurve) From {DraftCurve.Line(P(0, 0), P(60, 0)), DraftCurve.Line(P(40, 0), P(100, 0)), DraftCurve.Line(P(100, 0), P(140, 0)), DraftCurve.Line(P(0, 5), P(60, 5)),
+            DraftCurve.ArcBetween(P(0, 0), P(200, 0), P(0, 200), True), DraftCurve.Arc(P(0, 0), 200, Math.PI / 4, Math.PI / 2), DraftCurve.Arc(P(0, 0), 200, Math.PI, 0.5)}
+        found = DraftOverlap.Find(partly)
+        Ensure("topelt: osaline kattumine (" & String.Join(" ", found.Partly.Select(Function(one) one.First & "-" & one.Second)) & ")",
+               found.Extra.Count = 0 AndAlso found.Partly.Count = 2 AndAlso found.Partly.Contains((0, 1)) AndAlso found.Partly.Contains((4, 5)))
+        ' Kolm sama joont ja lühike: kõik üleliigsed korraga.
+        Dim pile = Box(0, 0, 100, 60)
+        pile.Add(DraftCurve.Line(P(0, 0), P(100, 0))) : pile.Add(DraftCurve.Line(P(100, 0), P(0, 0))) : pile.Add(DraftCurve.Line(P(20, 0), P(60, 0)))
+        found = DraftOverlap.Find(pile)
+        Ensure("topelt: hunnik", found.Extra.SequenceEqual({4, 5, 6}))
+        ' Kiirus: 5000 joont.
+        Dim many As New List(Of DraftCurve)
+        For k = 0 To 4999
+            many.Add(DraftCurve.Line(P((k Mod 100) * 10, (k \ 100) * 10), P((k Mod 100) * 10 + 8, (k \ 100) * 10)))
+        Next
+        Dim clock = Diagnostics.Stopwatch.StartNew()
+        Ensure("topelt: suur joonis", DraftOverlap.Find(many).Extra.Count = 0)
+        Ensure("topelt: 5000 joont alla 3 s (" & clock.ElapsedMilliseconds & " ms)", clock.ElapsedMilliseconds < 3000)
+    End Sub
+
+    Private Sub Doubles()
+        TrimTouches()
+        DoublesJudged()
+        Dim drawn = Box(0, 0, 100, 60)
+        Ensure("topelt: ristkülikul ei ole", DraftOverlap.Covered(drawn).Count = 0)
+        drawn.Add(DraftCurve.Line(P(60, 0), P(20, 0)))
+        drawn.Add(DraftCurve.Line(P(0, 60), P(100, 60)))
+        drawn.Add(DraftCurve.Line(P(100, 20), P(100, 90)))
+        drawn.Add(DraftCurve.Circle(P(50, 30), 10))
+        drawn.Add(DraftCurve.ArcBetween(P(50, 30), P(60, 30), P(50, 40), True))
+        drawn.Add(DraftCurve.Circle(P(50, 30), 10.1))
+        Dim extra = DraftOverlap.Covered(drawn)
+        Ensure("topelt: lühike joon, sama joon ja kaar ringi peal (" & String.Join(",", extra) & ")", extra.SequenceEqual({4, 5, 8}))
+        Dim twice As New List(Of DraftCurve) From {DraftCurve.Line(P(0, 0), P(10, 0)), DraftCurve.Line(P(10, 0), P(0, 0)), DraftCurve.Line(P(0, 0), P(10, 0))}
+        Ensure("topelt: kolmest samast jääb esimene", DraftOverlap.Covered(twice).SequenceEqual({1, 2}))
     End Sub
 End Module

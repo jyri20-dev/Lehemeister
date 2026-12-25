@@ -77,7 +77,14 @@ else
         {
             <div class="banner bad">@Auth.Problem</div>
         }
-        @if (Auth.Mirror && Auth.IsAdmin)
+        @if (Auth.HomeMain && Auth.IsAdmin)
+        {
+            <div class="banner home-main">
+                Peaserver (kodu). Siin saad muuta kõike; töö NAS võtab muudatuse üle tavaliselt minuti või paariga. Andmebaasi failid ja vestlused on töö NAS-is.
+                @if (Auth.MirrorWaiting > 0) { <b> Ootab töö NAS-i: @Auth.MirrorWaiting.</b> }
+            </div>
+        }
+        else if (Auth.Mirror && Auth.IsAdmin)
         {
             <div class="banner">
                 See on varuserver. Kasutajaid ja rühmi saad muuta ka siin: muudatus jõuab töö NAS-i järgmisel ühendusel, tavaliselt mõne minutiga. Administraatorid, paroolid ja muud seaded muudetakse töö NAS-is.
@@ -113,12 +120,13 @@ else
                     @if (Auth.Required)
                     {
                         <button class="@SubClass("users")" @onclick='() => adminTab = "users"'>Kasutajad ja rühmad</button>
-                        @* 1.35.0: varuserveris on ainult see, mis seal töötab (kasutajad, rühmad, varu olek, turvalogi, andmebaas). *@
-                        @if (!Auth.Mirror)
+                        @* 1.35.0: varuserveris on ainult see, mis seal töötab (kasutajad, rühmad, varu olek, turvalogi, andmebaas).
+                           1.39.0: peaserveris kõik peale vestluskanalite (vestlusi sinna ei saadeta). *@
+                        @if (!Auth.Mirror || Auth.HomeMain)
                         {
                             <button class="@SubClass("clients")" @onclick='() => adminTab = "clients"'>Arvutid</button>
                             <button class="@SubClass("errors")" @onclick='() => adminTab = "errors"'>Vead ja logid</button>
-                            <button class="@SubClass("topics")" @onclick='() => adminTab = "topics"'>Vestluskanalid</button>
+                            @if (!Auth.Mirror) { <button class="@SubClass("topics")" @onclick='() => adminTab = "topics"'>Vestluskanalid</button> }
                             <button class="@SubClass("suggestions")" @onclick='() => adminTab = "suggestions"'>Ettepanekud</button>
                         }
                         <button class="@SubClass("settings")" @onclick='() => adminTab = "settings"'>Seaded</button>

@@ -2,6 +2,7 @@
 Imports System.Drawing
 Imports System.IO
 Imports System.Text.Json
+Imports System.Threading.Tasks
 Imports System.Windows.Forms
 Imports DxfSorter
 
@@ -28,34 +29,36 @@ Friend NotInheritable Class WorkspaceUpdate
         End Get
     End Property
 
-    ' Kiire kontroll: serveri uusim versioon (avaldusskripti uuendus.json või serverisse käsitsi kopeeritud Lehemeister.exe).
-    ' Release = Nothing, kui sul on juba uusim versioon.
-    Public Shared Function Find() As (Release As SharedRelease, Source As String)
+    ' 1.39.0 (kasutaja 25.12.2026: "kui klikkan uuenda, siis ei uuenda … hakkas kontrollima alles siis, kui tõstsin uued failid 192.168.0.6
+    ' serverisse"): kõigepealt NAS (üles laaditud või NAS-i kausta pandud programm; kui see ei vasta, siis kodune server). Kui seal on
+    ' uuem, siis muid kohti ei vaadata. Võrgukaustad (Haldus → Seaded ja vana server) on ainult varuks ega saa kontrolli kinni hoida.
+    ' Release = Nothing, kui sul on juba uusim versioon. waiting: vt NasRelease.Find (käsitsi kontroll).
+    Private Const FolderWaitSeconds As Integer = 6
+
+    Public Shared Function Find(Optional waiting As Action(Of String) = Nothing) As (Release As SharedRelease, Source As String)
         Dim executable = Environment.ProcessPath
         Dim installation = AppContext.BaseDirectory
         If Not Path.GetFileName(executable).Equals(SharedRelease.ExecutableName, StringComparison.OrdinalIgnoreCase) OrElse
             Not String.IsNullOrEmpty(GetType(WorkspaceUpdate).Assembly.Location) OrElse installation.StartsWith("\\", StringComparison.Ordinal) Then
             Throw New InvalidOperationException("Uuendamiseks käivita Lehemeister oma arvutisse kopeeritud EXE-failist.")
         End If
-        ' Uuenduste kaust NAS-i järgi (Haldus → Seaded, kasutaja soov 16.12.2026), siis vana server; kõrgeim versioon võidab.
-        Dim best As (Release As SharedRelease, Source As String) = (Nothing, Nothing)
+        Dim nasAnswered = False
+        Dim best = NasRelease.Find(InstalledVersion, nasAnswered, waiting)
+        If best.Release IsNot Nothing Then Return best
         Dim lastError As Exception = Nothing
-        Dim reached = False
         For Each root In Roots()
             Try
-                Dim found = SharedRelease.Discover(root, AddressOf ExecutableVersion, InstalledVersion)
-                reached = True
+                ' Kättesaamatu võrgukaust vastab Windowsis alles kümnete sekundite pärast: nii kaua ei oodata.
+                Dim search = Task.Run(Function() SharedRelease.Discover(root, AddressOf ExecutableVersion, InstalledVersion))
+                If Not search.Wait(FolderWaitSeconds * 1000) Then Throw New IOException("Uuenduste kaust ei vasta: " & root)
+                Dim found = search.Result
+                nasAnswered = True
                 If found.Release IsNot Nothing AndAlso (best.Release Is Nothing OrElse found.Release.IsNewerThan(VersionNumber(best.Release.Version))) Then best = found
-            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is InvalidDataException
-                lastError = ex
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is InvalidDataException OrElse TypeOf ex Is AggregateException
+                lastError = If(TryCast(ex, AggregateException)?.GetBaseException(), ex)
             End Try
         Next
-        ' NAS-i üles laaditud EXE (Haldus → Seaded, kasutaja soov 19.12.2026): HTTP-ga, võrgukausta ei ole vaja. Võrdse versiooni korral jääb võrgukaust.
-        Dim nasAnswered = False
-        Dim fromNas = NasRelease.Find(InstalledVersion, nasAnswered)
-        If nasAnswered Then reached = True
-        If fromNas.Release IsNot Nothing AndAlso (best.Release Is Nothing OrElse fromNas.Release.IsNewerThan(VersionNumber(best.Release.Version))) Then best = fromNas
-        If Not reached AndAlso lastError IsNot Nothing Then Throw lastError
+        If Not nasAnswered AndAlso lastError IsNot Nothing Then Throw New IOException(NasRelease.LastLook & ". " & lastError.Message, lastError)
         Return best
     End Function
 

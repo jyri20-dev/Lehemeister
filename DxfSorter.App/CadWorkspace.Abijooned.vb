@@ -110,8 +110,9 @@ Partial Friend NotInheritable Class CadWorkspace
         Return extent
     End Function
 
-    ''' <summary>Eksporditav projekt: sama mudel ilma abijoonteta (kloonid ajutises projektis). Kui abijooni ei ole, projekt ise.</summary>
-    Private Function ProjectForExport(ByRef leftOut As Integer) As CADability.Project
+    ''' <summary>Eksporditav projekt: sama mudel ilma abijoonteta (kloonid ajutises projektis). Kui abijooni ei ole, projekt ise.
+    ''' withoutDimensions (1.39.0): ka mõõdud jäävad välja.</summary>
+    Private Function ProjectForExport(ByRef leftOut As Integer, Optional withoutDimensions As Boolean = False) As CADability.Project
         leftOut = 0
         Dim project = cad.CadFrame.Project
         Dim model = project.GetActiveModel()
@@ -120,6 +121,8 @@ Partial Friend NotInheritable Class CadWorkspace
             If IsAuxObject(model(index)) Then
                 ' Teljed nullpunktis on alati olemas: neid ei loeta kasutaja abijoonteks.
                 If Not IsAxisGuide(model(index)) Then leftOut += 1
+            ElseIf withoutDimensions AndAlso TypeOf model(index) Is CADability.GeoObject.Dimension Then
+                Continue For
             Else
                 kept.Add(model(index))
             End If

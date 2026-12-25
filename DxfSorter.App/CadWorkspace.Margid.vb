@@ -67,7 +67,8 @@ Partial Friend NotInheritable Class CadWorkspace
             If found.Guide AndAlso Not auxShown Then Continue For
             Dim curve = found.Curve
             If curve Is Nothing Then
-                others = True
+                ' Joonisel oleva mõõdu abijooned ja nooled ei haara: need segaksid järgmise mõõdu panemist.
+                If TypeOf found.Item IsNot Dimension Then others = True
                 Continue For
             End If
             If cores AndAlso curve.IsArc Then offer(curve.Center, SnapKind.Core, 1, found, Nothing)
@@ -228,32 +229,10 @@ Partial Friend NotInheritable Class CadWorkspace
         Return width
     End Function
 
-    ' Numbrid ja kaldkriips väikeste joontena: 7 × 10 ühikut, alumine vasak nurk 0,0.
-    Private Shared ReadOnly DigitStrokes As New Dictionary(Of Char, Double()()) From {
-        {"0"c, {New Double() {0, 0, 5, 0, 5, 10, 0, 10, 0, 0}}},
-        {"1"c, {New Double() {1, 8, 3, 10, 3, 0}}},
-        {"2"c, {New Double() {0, 10, 5, 10, 5, 5, 0, 5, 0, 0, 5, 0}}},
-        {"7"c, {New Double() {0, 10, 5, 10, 2, 0}}},
-        {"8"c, {New Double() {0, 0, 5, 0, 5, 10, 0, 10, 0, 0}, New Double() {0, 5, 5, 5}}},
-        {"9"c, {New Double() {5, 5, 0, 5, 0, 10, 5, 10, 5, 0, 0, 0}}},
-        {"/"c, {New Double() {0, 0, 4, 10}}}}
-
+    ' Haaramise märgi arv (0, 90, 1/2) hiirest vasakul: paremal on käsu väärtus (CadWorkspace.Hiir.vb).
     Private Sub PaintLabel(paint As IPaintTo3D, label As String, spot As DPoint)
         Dim unit = PixelsToMm(0.9)
-        Dim left = spot.X + PixelsToMm(9), bottom = spot.Y + PixelsToMm(5)
-        For Each letter In label
-            Dim strokes As Double()() = Nothing
-            If DigitStrokes.TryGetValue(letter, strokes) Then
-                For Each line In strokes
-                    Dim points(line.Length \ 2 - 1) As GeoPoint
-                    For index = 0 To points.Length - 1
-                        points(index) = New GeoPoint(left + line(index * 2) * unit, bottom + line(index * 2 + 1) * unit, 0)
-                    Next
-                    paint.Polyline(points)
-                Next
-            End If
-            left += 7.5 * unit
-        Next
+        PaintStrokes(paint, label, New DPoint(spot.X - PixelsToMm(9) - TextWide(label) * unit, spot.Y + PixelsToMm(5)), unit)
     End Sub
 
     Private Sub PaintMark(paint As IPaintTo3D, mark As SnapResult)
@@ -336,11 +315,16 @@ Partial Friend NotInheritable Class CadWorkspace
                     Stroke(paint, New GeoPoint(box.Xmin, box.Ymin, 0), New GeoPoint(box.Xmax, box.Ymin, 0), New GeoPoint(box.Xmax, box.Ymax, 0), New GeoPoint(box.Xmin, box.Ymax, 0), New GeoPoint(box.Xmin, box.Ymin, 0))
                 End If
             Next
+            PaintFading(paint, running.FadingParts(), running.RawPointer)
             paint.SetLineWidth(Nothing)
-            For Each curve In running.Ghost()
+            Dim ghost = running.Ghost()
+            For Each curve In ghost
                 Trace_(paint, curve, ink)
             Next
-            If running.FrameStart.HasValue Then
+            PaintShape(paint, running.ShapeNow())
+            Dim fence = running.Fence
+            If fence IsNot Nothing Then PaintDashes(paint, fence, ink)
+            If running.FrameStart.HasValue AndAlso fence Is Nothing Then
                 Dim a = running.FrameStart.Value, b = running.RawPointer
                 paint.SetColor(ink)
                 Stroke(paint, Gp(a), New GeoPoint(b.X, a.Y, 0), Gp(b), New GeoPoint(a.X, b.Y, 0), Gp(a))
@@ -364,6 +348,7 @@ Partial Friend NotInheritable Class CadWorkspace
             ElseIf running.Snap.Found Then
                 PaintMark(paint, running.Snap)
             End If
+            PaintReading(paint, running.ReadingNow(ghost), running.Pointer)
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
         End Try
     End Sub

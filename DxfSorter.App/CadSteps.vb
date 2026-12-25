@@ -76,6 +76,26 @@ Friend NotInheritable Class CadStep
     Public Property WantsBlank As Boolean
     ''' <summary>Koopiate arvu väli käsurea lõpus.</summary>
     Public Property ShowCopies As Boolean
+    ''' <summary>1.39.0: klõps tühjas kohas alustab lõikejoont (või lohista); vastus on Frame ja Route.</summary>
+    Public Property WantsFence As Boolean
+    ''' <summary>Punkt või element: otsa, keskpunkti või lõikepunkti juures haarab punkti, mujal valib elemendi.</summary>
+    Public Property SpotAtTips As Boolean
+    ''' <summary>Kutsutakse iga hiireliigutusega enne, kui hiire alt elementi otsitakse.</summary>
+    Public Property Following As Action(Of DPoint)
+    ''' <summary>Mis punkte SpotAtTips lisaks haarab (X/Y-mõõt: ringi veerandpunktid, joone keskkoht).</summary>
+    Public Property MoreTips As CadWorkspace.SnapKind()
+    ''' <summary>Kui kaugelt (pikslit) elementi hiire alla loetakse.</summary>
+    Public Property Grip As Double = 10
+    ''' <summary>Hiire all olevat elementi ei värvita (käsk näitab ise, mis muutub).</summary>
+    Public Property Quiet As Boolean
+    ''' <summary>Kehtiv väärtus juhise ees (nt paralleeli kaugus, mis jääb alles); ei tõlgita.</summary>
+    Public Property Lead As String = ""
+    ''' <summary>Väärtused hiire kõrval. Nothing: joonistamisel eelvaate suurus.</summary>
+    Public Property Reading As Func(Of CadWorkspace.StepAction, IList(Of String))
+    ''' <summary>Osad, mis klõpsates kaovad.</summary>
+    Public Property Fading As Func(Of CadWorkspace.StepAction, IEnumerable(Of DraftCurve))
+    ''' <summary>Objekt, mis klõpsates joonisele tuleb, valmis kujul (mõõt).</summary>
+    Public Property Shape As Func(Of CadWorkspace.StepAction, IGeoObject)
 
     ''' <summary>Eelmine punkt: kaugus ja nurk loetakse sellest, Orto hoiab sihti.</summary>
     Public Property Base As DPoint?
@@ -100,6 +120,8 @@ Friend NotInheritable Class CadStep
     Public Property Hits As New List(Of Piece)
     Public Property FrameA As DPoint
     Public Property FrameB As DPoint
+    ''' <summary>Lõikejoon: kaks punkti või hiirega tõmmatud tee.</summary>
+    Public Property Route As List(Of DPoint)
 
     Public Function InFrame(p As DPoint) As Boolean
         Return p.X >= Math.Min(FrameA.X, FrameB.X) AndAlso p.X <= Math.Max(FrameA.X, FrameB.X) AndAlso
@@ -134,6 +156,21 @@ Partial Friend NotInheritable Class CadWorkspace
         Public Property HoverVertex As DPoint
         Public Property HoverSet As List(Of Piece)
         Public Property FrameStart As DPoint?
+        ''' <summary>Pooleli lõikejoon (WantsFence): tõmmatud tee või joon esimesest klõpsust hiireni.</summary>
+        Public ReadOnly Property Fence As List(Of DPoint)
+            Get
+                If Current Is Nothing OrElse Not Current.WantsFence Then Return Nothing
+                If dragged IsNot Nothing AndAlso dragged.Count > 1 Then Return dragged
+                If FrameStart.HasValue Then Return New List(Of DPoint) From {FrameStart.Value, RawPointer}
+                Return Nothing
+            End Get
+        End Property
+        Private dragged As List(Of DPoint)
+        Private pressedAt As System.Drawing.Point
+        ' Esc lohistamise ajal: nupu lahtilaskmine ei ole enam klõps.
+        Private dropped As Boolean
+        Private clickedAt As System.Drawing.Point
+        Private clickedWhen As Date
         Public ReadOnly Property Marked As New List(Of Piece)
         Private place As System.Drawing.Point
         Private busy As Boolean
@@ -159,6 +196,7 @@ Partial Friend NotInheritable Class CadWorkspace
         ''' <summary>Järgmine küsimus. False: käsk sai läbi.</summary>
         Public Function Advance() As Boolean
             FrameStart = Nothing
+            dragged = Nothing
             Marked.Clear()
             Hover = Nothing
             HoverOther = Nothing
@@ -198,6 +236,7 @@ Partial Friend NotInheritable Class CadWorkspace
             HoverOther = Nothing
             HoverSet = Nothing
             If FrameStart.HasValue Then Return
+            ask.Following?.Invoke(RawPointer)
             Dim snapping = (ask.WantsSpot AndAlso Not ask.FreeSpot) OrElse ask.SnapsOnItem
             If snapping Then
                 Dim found = owner.FindSnap(RawPointer, ask.Base)
@@ -218,8 +257,11 @@ Partial Friend NotInheritable Class CadWorkspace
                     Return
                 End If
             End If
+            If ask.SpotAtTips AndAlso Snap.Found AndAlso Snap.Element.Found AndAlso (Snap.Kind = SnapKind.EndPoint OrElse Snap.Kind = SnapKind.Core OrElse Snap.Kind = SnapKind.Crossing OrElse
+                Snap.Kind = SnapKind.Foot OrElse Snap.Kind = SnapKind.Touching OrElse (ask.MoreTips IsNot Nothing AndAlso ask.MoreTips.Contains(Snap.Kind))) Then Return
             If ask.WantsItem OrElse ask.WantsCorner OrElse (ask.WantsSet AndAlso Not ask.PointFrame AndAlso Not ask.OnlyFrame) Then
-                Hover = owner.PieceNear(If(ask.SnapsOnItem, Pointer, RawPointer), owner.PixelsToMm(10), AddressOf Allowed)
+                Hover = owner.PieceNear(If(ask.SnapsOnItem, Pointer, RawPointer), owner.PixelsToMm(ask.Grip), AddressOf Allowed)
+                If ask.SpotAtTips AndAlso Hover.Found Then Snap = Nothing
                 If Not Hover.Found AndAlso ask.WantsSet Then
                     Hover = owner.OtherObjectNear(Me, at)
                     If Not Allowed(Hover) Then Hover = Nothing
@@ -231,6 +273,7 @@ Partial Friend NotInheritable Class CadWorkspace
         ''' <summary>Elemendid, mis hiire all esile tõstetakse.</summary>
         Public Function Highlighted() As IEnumerable(Of Piece)
             Dim result As New List(Of Piece)(Marked)
+            If Current IsNot Nothing AndAlso Current.Quiet Then Return result
             If HoverSet IsNot Nothing Then
                 result.AddRange(HoverSet)
             ElseIf Hover.Found Then
@@ -242,7 +285,7 @@ Partial Friend NotInheritable Class CadWorkspace
 
         ''' <summary>Eelvaade: mis klõpsates joonisele tuleks.</summary>
         Public Function Ghost() As IEnumerable(Of DraftCurve)
-            If Current Is Nothing OrElse FrameStart.HasValue Then Return Array.Empty(Of DraftCurve)()
+            If Current Is Nothing OrElse (FrameStart.HasValue AndAlso Not Current.WantsFence) Then Return Array.Empty(Of DraftCurve)()
             Try
                 If Current.CornerPreview IsNot Nothing Then
                     Dim outcome As CornerResult = Nothing
@@ -261,10 +304,41 @@ Partial Friend NotInheritable Class CadWorkspace
             End Try
         End Function
 
+        ''' <summary>Osad, mis klõpsates kaovad; valmis kujul objekt; väärtused hiire kõrval. Viga ei tohi lõuendi joonistamist katkestada.</summary>
+        Public Function FadingParts() As IEnumerable(Of DraftCurve)
+            If Current?.Fading Is Nothing Then Return Array.Empty(Of DraftCurve)()
+            Try
+                Return Current.Fading(Me).ToList()
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                Return Array.Empty(Of DraftCurve)()
+            End Try
+        End Function
+
+        Public Function ShapeNow() As IGeoObject
+            If Current?.Shape Is Nothing Then Return Nothing
+            Try
+                Return Current.Shape(Me)
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                Return Nothing
+            End Try
+        End Function
+
+        Public Function ReadingNow(ghost As IEnumerable(Of DraftCurve)) As IList(Of String)
+            If Current Is Nothing Then Return Nothing
+            Try
+                If Current.Reading IsNot Nothing Then Return Current.Reading(Me)
+                If FrameStart.HasValue OrElse Current.WantsFence OrElse Current.CornerPreview IsNot Nothing Then Return Nothing
+                Return owner.SizeOfGhost(ghost.ToList())
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                Return Nothing
+            End Try
+        End Function
+
         ''' <summary>Mis lõuendil praegu käsu juures näha on. Tühi: muutub iga hiireliigutusega (eelvaade või raam).</summary>
         Public Function Look() As String
             If Current Is Nothing Then Return "-"
-            If FrameStart.HasValue OrElse Current.Preview IsNot Nothing OrElse Current.CornerPreview IsNot Nothing Then Return ""
+            If FrameStart.HasValue OrElse Current.Preview IsNot Nothing OrElse Current.CornerPreview IsNot Nothing OrElse Current.Reading IsNot Nothing OrElse
+                Current.Shape IsNot Nothing OrElse Current.Fading IsNot Nothing Then Return ""
             Dim text = New System.Text.StringBuilder("+")
             For Each found In Highlighted()
                 text.Append(Runtime.CompilerServices.RuntimeHelpers.GetHashCode(found.Item)).Append(":"c).Append(found.Index).Append(" "c)
@@ -287,6 +361,15 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim ask = Current
             If ask.WantsSet Then
                 ClickSet(ask)
+                Return
+            End If
+            If ask.WantsFence AndAlso (FrameStart.HasValue OrElse Not Hover.Found) Then
+                If FrameStart.HasValue Then
+                    GiveFence(New List(Of DPoint) From {FrameStart.Value, RawPointer})
+                Else
+                    FrameStart = RawPointer
+                    owner.StepShown(Me)
+                End If
                 Return
             End If
             If ask.WantsCorner AndAlso Hover.Found AndAlso HoverOther.Found Then
@@ -313,6 +396,14 @@ Partial Friend NotInheritable Class CadWorkspace
             ElseIf ask.WantsValue OrElse ask.WantsWords Then
                 owner.Say(If(ask.WantsWords, "Kirjuta tekst käsureale ja vajuta Enter.", "Sisesta arv käsureale ja vajuta Enter."))
             End If
+        End Sub
+
+        ''' <summary>Lõikejoon on valmis.</summary>
+        Public Sub GiveFence(route As List(Of DPoint))
+            Current.Route = route
+            FrameStart = Nothing
+            dragged = Nothing
+            Give(StepAnswer.Frame)
         End Sub
 
         Private Sub ClickSet(ask As CadStep)
@@ -485,7 +576,10 @@ Partial Friend NotInheritable Class CadWorkspace
 
         ''' <summary>Esc: kõigepealt katkeb pooleli raam või kogutud valik, siis käsk.</summary>
         Public Function StepBack() As Boolean
-            If FrameStart.HasValue Then
+            If dragged IsNot Nothing AndAlso dragged.Count > 1 Then
+                dragged = Nothing
+                dropped = True
+            ElseIf FrameStart.HasValue Then
                 FrameStart = Nothing
             ElseIf Marked.Count > 0 Then
                 Marked.Clear()
@@ -498,11 +592,43 @@ Partial Friend NotInheritable Class CadWorkspace
 
         Public Overrides Sub OnMouseMove(e As CADability.Substitutes.MouseEventArgs, vw As IView)
             Follow(e.Location)
+            If dragged IsNot Nothing Then
+                If e.Button <> CADability.Substitutes.MouseButtons.Left Then
+                    dragged = Nothing
+                ElseIf dragged.Count > 1 OrElse Math.Abs(e.Location.X - pressedAt.X) + Math.Abs(e.Location.Y - pressedAt.Y) > 8 Then
+                    If dragged(dragged.Count - 1).DistanceTo(RawPointer) > owner.PixelsToMm(3) Then dragged.Add(RawPointer)
+                End If
+            End If
             owner.PointerMoved(Me)
         End Sub
 
+        Public Overrides Sub OnMouseDown(e As CADability.Substitutes.MouseEventArgs, vw As IView)
+            If e.Button <> CADability.Substitutes.MouseButtons.Left OrElse Current Is Nothing OrElse Not Current.WantsFence OrElse FrameStart.HasValue Then Return
+            pressedAt = e.Location
+            dropped = False
+            dragged = New List(Of DPoint) From {owner.PlaceAt(e.Location)}
+        End Sub
+
         Public Overrides Sub OnMouseUp(e As CADability.Substitutes.MouseEventArgs, vw As IView)
-            If e.Button = CADability.Substitutes.MouseButtons.Left Then Click(e.Location)
+            If e.Button <> CADability.Substitutes.MouseButtons.Left Then Return
+            If dragged IsNot Nothing AndAlso dragged.Count > 1 AndAlso Current IsNot Nothing AndAlso Not busy Then
+                Follow(e.Location)
+                dragged.Add(RawPointer)
+                GiveFence(dragged)
+                Return
+            End If
+            dragged = Nothing
+            If dropped Then
+                dropped = False
+                Return
+            End If
+            ' Topeltklõpsu teine pool ei pane mõõtu kohe joone peale: mõõdu koht ootab eraldi klõpsu.
+            Dim again = (Date.UtcNow - clickedWhen).TotalMilliseconds < System.Windows.Forms.SystemInformation.DoubleClickTime AndAlso
+                Math.Abs(e.Location.X - clickedAt.X) + Math.Abs(e.Location.Y - clickedAt.Y) < 8
+            clickedAt = e.Location
+            clickedWhen = Date.UtcNow
+            If again AndAlso Current IsNot Nothing AndAlso Current.FreeSpot AndAlso Current.Shape IsNot Nothing Then Return
+            Click(e.Location)
         End Sub
 
         Public Overrides Function OnEscape() As Boolean

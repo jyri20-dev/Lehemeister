@@ -19,10 +19,23 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Iterator Function StepsMeasure(axis As String) As IEnumerable(Of CadStep)
         Do
             Dim first = AskSpot("Klõpsa esimest punkti.")
+            ' 1.39.0: enne esimest klõpsu on hiire all oleva elemendi enda mõõt juba näha.
+            first.Reading = Function(action)
+                                Dim over = PieceNear(action.RawPointer, PixelsToMm(10), AddressOf IsDrawnCurve)
+                                If Not over.Found Then Return Nothing
+                                If axis = "" OrElse over.Curve.IsArc Then Return SizeOf_(over.Curve)
+                                Return {If(axis = "X", "ΔX " & Mm(Math.Abs(over.Curve.B.X - over.Curve.A.X)), "ΔY " & Mm(Math.Abs(over.Curve.B.Y - over.Curve.A.Y)))}
+                            End Function
             Yield first
             Dim a = first.Spot
             Dim ending = Function(p As DPoint) If(axis = "X", New DPoint(p.X, a.Y), If(axis = "Y", New DPoint(a.X, p.Y), p))
             Dim second = AskSpot("Klõpsa teist punkti.", a, Function(p) Ghosts(DraftCurve.Line(a, ending(p))))
+            second.Reading = Function(action)
+                                 Dim reach = action.Pointer - a
+                                 If axis = "X" Then Return {"ΔX " & Mm(Math.Abs(reach.X))}
+                                 If axis = "Y" Then Return {"ΔY " & Mm(Math.Abs(reach.Y))}
+                                 Return {Mm(reach.Size), "ΔX " & Mm(Math.Abs(reach.X)), "ΔY " & Mm(Math.Abs(reach.Y))}
+                             End Function
             Yield second
             Dim d = second.Spot - a
             Select Case axis
@@ -36,6 +49,7 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Iterator Function StepsMeasurePoint() As IEnumerable(Of CadStep)
         Do
             Dim ask = AskSpot("Klõpsa punkti, mille koordinaate vajad.")
+            ask.Reading = Function(action) {"X " & Mm(action.Pointer.X), "Y " & Mm(action.Pointer.Y)}
             Yield ask
             Report("X = " & Mm(ask.Spot.X) & "   Y = " & Mm(ask.Spot.Y) & " mm")
         Loop
@@ -43,7 +57,12 @@ Partial Friend NotInheritable Class CadWorkspace
 
     Private Iterator Function StepsMeasureCircle() As IEnumerable(Of CadStep)
         Do
-            Dim pick = AskItem("Klõpsa ringi või kaart.", AddressOf IsRound, "Siin ei ole kaart ega ringi.")
+            Dim pick = AskItem("Vii hiir ringile või kaarele: mõõdud on hiire kõrval. Klõps jätab need alla kirja.", AddressOf IsRound, "Siin ei ole kaart ega ringi.")
+            pick.Reading = Function(action)
+                               If Not action.Hover.Found Then Return Nothing
+                               Dim over = action.Hover.Curve
+                               Return {"Ø " & Mm(2 * over.Radius), "R " & Mm(over.Radius), "X " & Mm(over.Center.X) & "  Y " & Mm(over.Center.Y)}
+                           End Function
             Yield pick
             Dim round = pick.Hit.Curve
             Report("R = " & Mm(round.Radius) & "   Ø = " & Mm(2 * round.Radius) & "   " & DxfSorter.UiText.Translate("keskpunkt") & " X = " & Mm(round.Center.X) & "  Y = " & Mm(round.Center.Y) &
@@ -54,9 +73,18 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Iterator Function StepsMeasureAngle() As IEnumerable(Of CadStep)
         Do
             Dim first = AskItem("Vali esimene sirge.", AddressOf IsStraight, "Siin ei ole sirget.")
+            first.Reading = Function(action) If(action.Hover.Found, {"∠ " & LineAngle(action.Hover.Curve)}, Nothing)
             Yield first
             Dim second = AskItem("Vali teine sirge.", Function(found) IsStraight(found) AndAlso Not found.Same(first.Hit), "Siin ei ole teist sirget.")
             second.Chosen = New List(Of DraftCurve) From {first.Hit.Curve}
+            second.Reading = Function(action)
+                                 If Not action.Hover.Found Then Return Nothing
+                                 Dim meets = DraftGeometry.SupportCrossings(first.Hit.Curve, action.Hover.Curve)
+                                 If meets.Count = 0 Then Return {Mm(Math.Abs((action.Hover.Curve.A - first.Hit.Curve.A).Dot(first.Hit.Curve.Heading(0).Left())))}
+                                 Dim along = action.Hover.Curve.Heading(0)
+                                 If (action.RawPointer - meets(0)).Dot(along) < 0 Then along = -1.0 * along
+                                 Return {"∠ " & Degrees(Math.Acos(Math.Max(-1.0, Math.Min(1.0, SideOf(first, meets(0)).Dot(along)))))}
+                             End Function
             Yield second
             Dim u = first.Hit.Curve.Heading(0), v = second.Hit.Curve.Heading(0)
             Dim crossing = DraftGeometry.SupportCrossings(first.Hit.Curve, second.Hit.Curve)
@@ -75,7 +103,8 @@ Partial Friend NotInheritable Class CadWorkspace
     ''' <summary>Elementide pikkus: iga klõps lisab, kontuuri kogupikkus tuleb kaasa.</summary>
     Private Iterator Function StepsMeasureLength() As IEnumerable(Of CadStep)
         Do
-            Dim pick = AskItem("Klõpsa elementi, mille pikkust vajad.", AddressOf IsDrawnCurve)
+            Dim pick = AskItem("Vii hiir elemendile: pikkus on hiire kõrval. Klõps jätab selle koos kogu kontuuriga alla kirja.", AddressOf IsDrawnCurve)
+            pick.Reading = Function(action) If(action.Hover.Found, SizeOf_(action.Hover.Curve), Nothing)
             Yield pick
             Dim members = ContourOf(pick.Hit).Select(Function(found) found.Curve).ToList()
             Dim text = DxfSorter.UiText.Translate("Pikkus") & " " & Mm(pick.Hit.Curve.Length) & " mm"
@@ -101,28 +130,25 @@ Partial Friend NotInheritable Class CadWorkspace
     ' Mõõdu teksti ja noolte suurus joonise suuruse järgi (CADability vaikestiil on punane ja noolte pikkus 9 mm iga joonise juures).
     Private Function DimensionLook() As CADability.Attribute.DimensionStyle
         Try
-            Dim drawn = DrawnPieces()
-            Dim height = 2.5
-            If drawn.Count > 0 Then
-                Dim points = drawn.SelectMany(Function(found) found.Curve.Outline(Math.PI / 4)).ToList()
-                Dim side = Math.Max(points.Max(Function(p) p.X) - points.Min(Function(p) p.X), points.Max(Function(p) p.Y) - points.Min(Function(p) p.Y))
-                For Each candidate In {2.5, 3.5, 5.0, 7.0, 10.0, 15.0, 20.0, 30.0, 50.0, 100.0}
-                    height = candidate
-                    If candidate >= side / 45 Then Exit For
-                Next
-            End If
+            Dim height = DimensionHeight()
             Dim list = cad.CadFrame.Project.DimensionStyleList
             If list Is Nothing Then Return Nothing
-            Dim name = "Mõõt " & height.ToString("0.#", Globalization.CultureInfo.InvariantCulture)
+            ' Stiili nimes on ka värv: teise värviga pandud mõõt ei muuda varasemate mõõtude värvi.
+            Dim name = "Mõõt " & height.ToString("0.#", Globalization.CultureInfo.InvariantCulture) & If(chosenColour Is Nothing, "", " " & chosenColour.Name)
             Dim known = list.Find(name)
             If known IsNot Nothing Then Return known
             Dim style = list.Current.Clone()
             style.Name = name
             style.TextSize = height
-            style.SymbolSize = height * 0.8
-            style.TextDist = height * 0.35
+            ' SymbolSize on CADability-s noole laius, pikkus on kolm korda suurem (enne oli nool tekstist kaks ja pool korda pikem).
+            style.SymbolSize = height * 0.33
+            ' TextDist on teksti keskkoha kaugus joonest teksti kõrgustes (enne oli tekst joonest kaugel, sest siin oli arv millimeetrites).
+            style.TextDist = 0.85
             style.ExtLineOffset = height * 0.3
             style.ExtLineExtension = height * 0.5
+            ' Ühe piksli laiune joon jääb suure eraldusega ekraanil vaevu näha; mõõt on siiski kontuurist peenem.
+            style.DimLineWidth = ScreenWidth(1.2)
+            style.ExtLineWidth = ScreenWidth(1.2)
             Dim ink = If(chosenColour, cad.CadFrame.Project.ColorList.Current)
             style.DimLineColor = ink
             style.ExtLineColor = ink
@@ -137,6 +163,10 @@ Partial Friend NotInheritable Class CadWorkspace
     End Function
 
     Private Sub PlaceDimension(item As Dimension)
+        If item Is Nothing Then
+            Say("Siia ei saa mõõtu panna: vali teine koht.")
+            Return
+        End If
         DrawingModel.Add(item)
         lastStructureCount = -1
     End Sub
@@ -144,45 +174,202 @@ Partial Friend NotInheritable Class CadWorkspace
     ''' <summary>Pikkusmõõt: "X" horisontaalne, "Y" vertikaalne, "" piki kahte punkti.</summary>
     Private Iterator Function StepsDimension(axis As String) As IEnumerable(Of CadStep)
         Do
-            Dim first = AskSpot("Klõpsa mõõdu esimest punkti.")
+            ' 1.39.0: joone peal on kogu joone mõõt kohe näha ja ühe klõpsuga valitud; otspunkti juures saab valida kaks punkti nagu enne.
+            Dim first As New CadStep With {.Prompt = "Vii hiir joonele, mida mõõta, ja klõpsa; või klõpsa mõõdu esimest punkti.", .WantsSpot = True, .WantsItem = True, .SpotAtTips = True, .MoreTips = {SnapKind.Quarter}, .Accept = AddressOf IsDrawnCurve,
+                .Shape = Function(action) If(action.Hover.Found AndAlso Spans(action.Hover.Curve, axis), OutsideDimension(action.Hover.Curve.A, action.Hover.Curve.B, axis), Nothing)}
             Yield first
-            Dim a = first.Spot
-            Dim second = AskSpot("Klõpsa mõõdu teist punkti.", a, Function(p) Ghosts(DraftCurve.Line(a, p)))
-            Yield second
-            Dim b = second.Spot
-            If a.DistanceTo(b) < 0.0000001 Then
-                Say("Punktid on samas kohas.")
+            Dim a, b As DPoint
+            If first.Gave = StepAnswer.Item AndAlso Spans(first.Hit.Curve, axis) Then
+                a = first.Hit.Curve.A
+                b = first.Hit.Curve.B
+            Else
+                a = PointOf(first)
+                Dim second As New CadStep With {.Prompt = "Klõpsa mõõdu teist punkti, joont või ringi.", .WantsSpot = True, .WantsItem = True, .SpotAtTips = True, .MoreTips = {SnapKind.Quarter, SnapKind.Middle}, .Accept = AddressOf IsDrawnCurve, .Base = a,
+                    .Shape = Function(action) OutsideDimension(a, PointUnder(action), axis)}
+                Yield second
+                b = PointOf(second)
+            End If
+            Dim u = AxisHeading(axis, a, b)
+            If a.DistanceTo(b) < 0.0000001 OrElse Math.Abs((b - a).Dot(u)) < 0.0000001 Then
+                Say(If(a.DistanceTo(b) < 0.0000001, "Punktid on samas kohas.", "Selles suunas on vahe 0: vali teine mõõt või teised punktid."))
                 Continue Do
             End If
-            Dim u = If(axis = "X", New DPoint(1, 0), If(axis = "Y", New DPoint(0, 1), (b - a).Unit())), n = u.Left()
-            Dim lines = Function(p As DPoint)
-                            Dim a1 = a + (p - a).Dot(n) * n, b1 = b + (p - b).Dot(n) * n
-                            Return Ghosts(DraftCurve.Line(a, a1), DraftCurve.Line(b, b1), DraftCurve.Line(a1, b1))
-                        End Function
-            Dim place As New CadStep With {.Prompt = "Klõpsa mõõtjoone kohta.", .WantsSpot = True, .FreeSpot = True, .Preview = lines}
+            Dim place As New CadStep With {.Prompt = "Klõpsa mõõtjoone kohta.", .WantsSpot = True, .FreeSpot = True, .Base = a,
+                .Shape = Function(action) LinearDimension(a, b, u, action.RawPointer)}
             Yield place
-            Dim item = NewDimension(Dimension.EDimType.DimPoints)
-            item.DimLineDirection = New GeoVector(u.X, u.Y, 0)
-            item.DimLineRef = Gp(place.Spot)
-            item.AddPoint(Gp(a))
-            item.AddPoint(Gp(b))
-            PlaceDimension(item)
+            PlaceDimension(LinearDimension(a, b, u, place.Spot))
         Loop
+    End Function
+
+    ' Joon, millel on mõõdu suunas pikkust (vertikaalsel joonel horisontaalmõõtu ei ole: siis tähendab klõps punkti sellel joonel).
+    Private Shared Function Spans(curve As DraftCurve, axis As String) As Boolean
+        If curve.IsArc OrElse curve.Endless Then Return False
+        Return Math.Abs((curve.B - curve.A).Dot(AxisHeading(axis, curve.A, curve.B))) > 0.000001
+    End Function
+
+    ' Mõõdu punkt elemendi järgi: ringil ja kaarel keskpunkt, joonel klõpsule lähim koht.
+    Private Shared Function PointOn(curve As DraftCurve, near As DPoint) As DPoint
+        Return If(curve.IsArc, curve.Center, curve.Nearest(near))
+    End Function
+
+    Private Shared Function PointOf(answer As CadStep) As DPoint
+        Return If(answer.Gave = StepAnswer.Item, PointOn(answer.Hit.Curve, answer.Spot), answer.Spot)
+    End Function
+
+    Private Shared Function PointUnder(action As StepAction) As DPoint
+        Return If(action.Hover.Found, PointOn(action.Hover.Curve, action.RawPointer), action.Pointer)
+    End Function
+
+    Private Function OutsideDimension(a As DPoint, b As DPoint, axis As String) As Dimension
+        If a.DistanceTo(b) < 0.0000001 Then Return Nothing
+        Dim u = AxisHeading(axis, a, b)
+        Return LinearDimension(a, b, u, OutsideOf(a, b, u))
+    End Function
+
+    ''' <summary>
+    ''' Üks mõõdukäsk kõige jaoks (nagu Disaineris): joonel pikkus, ringil läbimõõt, kaarel raadius, kahel sirgel nende vahe või nurk,
+    ''' kahel punktil kaugus. Kas mõõt on horisontaalne, vertikaalne või kaldu, ütleb hiire koht mõõtjoont pannes.
+    ''' </summary>
+    Private Iterator Function StepsDimensionAny() As IEnumerable(Of CadStep)
+        Do
+            Dim first As New CadStep With {.Prompt = "Vii hiir joonele, ringile või kaarele: mõõt on kohe näha. Klõps valib selle; otsa juures klõps valib punkti.", .WantsSpot = True, .WantsItem = True, .SpotAtTips = True, .Accept = AddressOf IsDrawnCurve,
+                .Shape = Function(action)
+                             If Not action.Hover.Found Then Return Nothing
+                             Dim over = action.Hover.Curve
+                             If over.IsArc Then Return RoundDimension(over, BesideRound(over, action.RawPointer), over.IsCircle)
+                             Return OutsideDimension(over.A, over.B, "")
+                         End Function}
+            Yield first
+            If first.Gave = StepAnswer.Item AndAlso first.Hit.Curve.IsArc Then
+                Dim round = first.Hit.Curve
+                ' Teine klõps teisel elemendil: kaugus keskpunktist. Tühjas kohas: läbimõõt või raadius.
+                Dim beside As New CadStep With {.Prompt = "Klõpsa mõõdu kohta või teist elementi (siis tuleb kaugus keskpunktist).", .WantsSpot = True, .FreeSpot = True, .WantsItem = True, .Grip = 6, .Holds = True,
+                    .Accept = Function(found) IsDrawnCurve(found) AndAlso Not found.Same(first.Hit), .Chosen = New List(Of DraftCurve) From {round},
+                    .Shape = Function(action) If(action.Hover.Found, OutsideDimension(round.Center, FootOn(action.Hover.Curve, round.Center), ""), RoundDimension(round, action.RawPointer, round.IsCircle))}
+                Yield beside
+                If beside.Gave <> StepAnswer.Item Then
+                    PlaceDimension(RoundDimension(round, beside.Spot, round.IsCircle))
+                    Continue Do
+                End If
+                For Each ask In StepsPlaceDimension(round.Center, FootOn(beside.Hit.Curve, round.Center), Not beside.Hit.Curve.IsArc)
+                    Yield ask
+                Next
+                Continue Do
+            End If
+            If first.Gave = StepAnswer.Spot Then
+                Dim a = first.Spot
+                Dim second As New CadStep With {.Prompt = "Klõpsa mõõdu teist punkti, joont või ringi.", .WantsSpot = True, .WantsItem = True, .SpotAtTips = True, .Accept = AddressOf IsDrawnCurve, .Base = a,
+                    .Shape = Function(action) OutsideDimension(a, If(action.Hover.Found, FootOn(action.Hover.Curve, a), action.Pointer), "")}
+                Yield second
+                ' Punktist jooneni: ristkaugus.
+                Dim b = If(second.Gave = StepAnswer.Item, FootOn(second.Hit.Curve, a), second.Spot)
+                For Each ask In StepsPlaceDimension(a, b, second.Gave = StepAnswer.Item AndAlso Not second.Hit.Curve.IsArc)
+                    Yield ask
+                Next
+                Continue Do
+            End If
+            Dim line = first.Hit.Curve
+            Dim place As New CadStep With {.Prompt = "Klõpsa mõõtjoone kohta, teist sirget (siis tuleb nende vahe või nurk) või ringi (kaugus keskpunktini).", .WantsSpot = True, .FreeSpot = True, .WantsItem = True, .Grip = 6, .Holds = True,
+                .Accept = Function(found) IsDrawnCurve(found) AndAlso Not found.Same(first.Hit), .Chosen = New List(Of DraftCurve) From {line},
+                .Shape = Function(action)
+                             If Not action.Hover.Found Then Return LinearDimension(line.A, line.B, HeadingByPlace(line.A, line.B, action.RawPointer), action.RawPointer)
+                             If action.Hover.Curve.IsArc Then Return OutsideDimension(action.Hover.Curve.Center, FootOn(line, action.Hover.Curve.Center), "")
+                             Return BetweenLines(line, first.Spot, action.Hover.Curve, action.RawPointer, Nothing)
+                         End Function}
+            Yield place
+            If place.Gave <> StepAnswer.Item Then
+                PlaceDimension(LinearDimension(line.A, line.B, HeadingByPlace(line.A, line.B, place.Spot), place.Spot))
+                Continue Do
+            End If
+            Dim other = place.Hit.Curve, near = place.Spot
+            If other.IsArc Then
+                For Each ask In StepsPlaceDimension(FootOn(line, other.Center), other.Center, True)
+                    Yield ask
+                Next
+                Continue Do
+            End If
+            If DraftGeometry.SupportCrossings(line, other).Count = 0 Then
+                Dim a = line.At(0.5), b = other.A + (a - other.A).Dot(other.Heading(0)) * other.Heading(0)
+                Dim final As New CadStep With {.Prompt = "Klõpsa mõõtjoone kohta.", .WantsSpot = True, .FreeSpot = True, .Chosen = New List(Of DraftCurve) From {line, other},
+                    .Shape = Function(action) LinearDimension(a, b, (b - a).Unit(), action.RawPointer)}
+                Yield final
+                PlaceDimension(LinearDimension(a, b, (b - a).Unit(), final.Spot))
+            Else
+                Dim arc As New CadStep With {.Prompt = "Klõpsa mõõdukaare kohta.", .WantsSpot = True, .FreeSpot = True, .Chosen = New List(Of DraftCurve) From {line, other},
+                    .Shape = Function(action) BetweenLines(line, first.Spot, other, near, action.RawPointer)}
+                Yield arc
+                PlaceDimension(BetweenLines(line, first.Spot, other, near, arc.Spot))
+            End If
+        Loop
+    End Function
+
+    ' Mõõdu teine ots elemendil: sirgel ristkauguse punkt, ringil ja kaarel keskpunkt.
+    Private Shared Function FootOn(curve As DraftCurve, from As DPoint) As DPoint
+        Return If(curve.IsArc, curve.Center, curve.At(curve.Locate(from)))
+    End Function
+
+    ' square: ristkaugus sirgeni – mõõtjoon jääb alati risti, hiire koht ei tee sellest horisontaalset ega vertikaalset mõõtu.
+    Private Iterator Function StepsPlaceDimension(a As DPoint, b As DPoint, square As Boolean) As IEnumerable(Of CadStep)
+        If a.DistanceTo(b) < 0.0000001 Then
+            Say("Punktid on samas kohas.")
+            Return
+        End If
+        Dim place As New CadStep With {.Prompt = "Klõpsa mõõtjoone kohta.", .WantsSpot = True, .FreeSpot = True, .Base = a,
+            .Shape = Function(action) LinearDimension(a, b, If(square, (b - a).Unit(), HeadingByPlace(a, b, action.RawPointer)), action.RawPointer)}
+        Yield place
+        PlaceDimension(LinearDimension(a, b, If(square, (b - a).Unit(), HeadingByPlace(a, b, place.Spot)), place.Spot))
+    End Function
+
+    ''' <summary>Mõõtjoone siht hiire koha järgi: punktide kohal või all horisontaalne, kõrval vertikaalne, mujal piki punkte.</summary>
+    Private Function HeadingByPlace(a As DPoint, b As DPoint, p As DPoint) As DPoint
+        Dim left = Math.Min(a.X, b.X), right = Math.Max(a.X, b.X), bottom = Math.Min(a.Y, b.Y), top = Math.Max(a.Y, b.Y)
+        Dim slack = 0.000001
+        If right - left < slack Then Return New DPoint(0, 1)
+        If top - bottom < slack Then Return New DPoint(1, 0)
+        Dim overOrUnder = p.X >= left AndAlso p.X <= right AndAlso (p.Y > top OrElse p.Y < bottom)
+        Dim beside = p.Y >= bottom AndAlso p.Y <= top AndAlso (p.X < left OrElse p.X > right)
+        ' Joone lähedal jääb mõõt piki joont: horisontaalne või vertikaalne tuleb siis, kui hiir on punktide ristkülikust väljas.
+        If overOrUnder Then Return New DPoint(1, 0)
+        If beside Then Return New DPoint(0, 1)
+        Return (b - a).Unit()
+    End Function
+
+    Private Shared Function BesideRound(round As DraftCurve, p As DPoint) As DPoint
+        Dim along = p - round.Center
+        If along.Size < 0.0000001 Then along = New DPoint(1, 1)
+        Return round.Center + (round.Radius * 1.25) * along.Unit()
+    End Function
+
+    ' Kahe sirge vahe (paralleelsed) või nurk nende poolte vahel, millel klõpsati; place Nothing: koht enne klõpsu.
+    Private Function BetweenLines(one As DraftCurve, nearOne As DPoint, two As DraftCurve, nearTwo As DPoint, place As DPoint?) As Dimension
+        Dim meets = DraftGeometry.SupportCrossings(one, two)
+        If meets.Count = 0 Then
+            Dim a = one.At(0.5), b = two.A + (a - two.A).Dot(two.Heading(0)) * two.Heading(0)
+            If a.DistanceTo(b) < 0.0000001 Then Return Nothing
+            Return LinearDimension(a, b, (b - a).Unit(), If(place, OutsideOf(a, b, (b - a).Unit())))
+        End If
+        Dim v = meets(0)
+        Dim first = TowardsFrom(one, nearOne, v), second = TowardsFrom(two, nearTwo, v)
+        Dim middle = first + second
+        If middle.Size < 0.0000001 Then middle = first.Left()
+        Return AngleDimension(v, first, second, If(place, v + 0.6 * Math.Min(v.DistanceTo(nearOne), v.DistanceTo(nearTwo)) * middle.Unit()))
+    End Function
+
+    Private Shared Function TowardsFrom(line As DraftCurve, near As DPoint, v As DPoint) As DPoint
+        Dim along = line.Heading(0)
+        Return If((line.Nearest(near) - v).Dot(along) < 0, -1.0 * along, along)
     End Function
 
     Private Iterator Function StepsDimensionRound(diameter As Boolean) As IEnumerable(Of CadStep)
         Do
-            Dim pick = AskItem("Klõpsa ringi või kaart.", AddressOf IsRound, "Siin ei ole kaart ega ringi.")
+            Dim pick = AskItem("Vii hiir ringile või kaarele: mõõt on kohe näha. Klõps valib selle.", AddressOf IsRound, "Siin ei ole kaart ega ringi.")
+            pick.Shape = Function(action) If(action.Hover.Found, RoundDimension(action.Hover.Curve, BesideRound(action.Hover.Curve, action.RawPointer), diameter), Nothing)
             Yield pick
             Dim round = pick.Hit.Curve
             Dim place As New CadStep With {.Prompt = "Klõpsa mõõdu teksti kohta.", .WantsSpot = True, .FreeSpot = True, .Chosen = New List(Of DraftCurve) From {round},
-                .Preview = Function(p) Ghosts(DraftCurve.Line(If(diameter, round.Center - round.Radius * (p - round.Center).Unit(), round.Center), p))}
+                .Shape = Function(action) RoundDimension(round, action.RawPointer, diameter)}
             Yield place
-            Dim item = NewDimension(If(diameter, Dimension.EDimType.DimDiameter, Dimension.EDimType.DimRadius))
-            item.AddPoint(Gp(round.Center))
-            item.Radius = round.Radius
-            item.DimLineRef = Gp(place.Spot)
-            PlaceDimension(item)
+            PlaceDimension(RoundDimension(round, place.Spot, diameter))
         Loop
     End Function
 
@@ -192,30 +379,20 @@ Partial Friend NotInheritable Class CadWorkspace
             Yield first
             Dim second = AskItem("Vali teine sirge.", Function(found) IsStraight(found) AndAlso Not found.Same(first.Hit), "Siin ei ole teist sirget.")
             second.Chosen = New List(Of DraftCurve) From {first.Hit.Curve}
+            second.Shape = Function(action)
+                               If Not action.Hover.Found OrElse DraftGeometry.SupportCrossings(first.Hit.Curve, action.Hover.Curve).Count = 0 Then Return Nothing
+                               Return BetweenLines(first.Hit.Curve, first.Spot, action.Hover.Curve, action.RawPointer, Nothing)
+                           End Function
             Yield second
             Dim crossing = DraftGeometry.SupportCrossings(first.Hit.Curve, second.Hit.Curve)
             If crossing.Count = 0 Then
                 Say("Sirged on paralleelsed: nurka ei ole.")
                 Continue Do
             End If
-            Dim v = crossing(0)
-            Dim one = SideOf(first, v), two = SideOf(second, v)
-            If one.Cross(two) < 0 Then
-                Dim keep = one
-                one = two
-                two = keep
-            End If
-            Dim a = one, b = two
-            Dim place As New CadStep With {.Prompt = "Klõpsa mõõdukaare kohta.", .WantsSpot = True, .FreeSpot = True,
-                .Preview = Function(p) Ghosts(DraftCurve.ArcBetween(v, v + v.DistanceTo(p) * a, v + v.DistanceTo(p) * b, True))}
+            Dim place As New CadStep With {.Prompt = "Klõpsa mõõdukaare kohta.", .WantsSpot = True, .FreeSpot = True, .Chosen = New List(Of DraftCurve) From {first.Hit.Curve, second.Hit.Curve},
+                .Shape = Function(action) BetweenLines(first.Hit.Curve, first.Spot, second.Hit.Curve, second.Spot, action.RawPointer)}
             Yield place
-            Dim item = NewDimension(Dimension.EDimType.DimAngle)
-            Dim far = Math.Max(1, v.DistanceTo(place.Spot))
-            item.AddPoint(Gp(v))
-            item.AddPoint(Gp(v + far * a))
-            item.AddPoint(Gp(v + far * b))
-            item.DimLineRef = Gp(place.Spot)
-            PlaceDimension(item)
+            PlaceDimension(BetweenLines(first.Hit.Curve, first.Spot, second.Hit.Curve, second.Spot, place.Spot))
         Loop
     End Function
 

@@ -28,6 +28,22 @@ Friend Module SolidFoldRegression
         Return SheetMetalModel.Load(solidFile)
     End Function
 
+    ' 1.39.1: kitsas sein, mille kõrval on leevendus ja mis on plaadi servast seespool. Kontuuri esimene serv on siis painde keskjoonest
+    ' teisel pool ja sein volditi vale joone ümber (mõõdud läksid mõne mm võrra valeks).
+    Private Sub NarrowWall(folder As String)
+        Dim corners = {(0.0, 0.0), (1.5, 0.0), (1.5, 2.1), (2.0, 2.1), (2.0, -18.63), (200.0, -18.63), (200.0, 120.0), (0.0, 120.0)}
+        Dim radius = 0.8, thickness = 0.8, zone = Math.PI / 2 * (radius + BentSolidStep.KFactor * thickness)
+        Dim contour = Enumerable.Range(0, corners.Length).Select(Function(k) DrawSegment.Line(corners(k).Item1, corners(k).Item2, corners((k + 1) Mod corners.Length).Item1, corners((k + 1) Mod corners.Length).Item2)).ToList()
+        Dim marks = {New DrawingBendMark With {.X1 = 2, .Y1 = 1.6 - zone / 2, .X2 = 200, .Y2 = 1.6 - zone / 2, .Angle = 90, .Up = True, .Radius = radius, .Length = 198}}
+        Dim solidFile = Path.Combine(folder, "kitsas-sein.step")
+        BentSolidStep.Write(solidFile, "kitsas", contour, New List(Of FlatBlank.Hole)(), marks, thickness)
+        Dim view = StepMesh.FromStep(StepFile.Load(solidFile))
+        Dim high = 1.6 + 18.63 + 1.6 - zone
+        If Math.Abs(view.SizeX - 200) > 0.01 OrElse Math.Abs(view.SizeY - 120) > 0.01 OrElse Math.Abs(view.SizeZ - high) > 0.01 Then
+            Throw New Exception("Kitsas sein leevenduse kõrval: " & view.SizeX.ToString("0.###") & " x " & view.SizeY.ToString("0.###") & " x " & view.SizeZ.ToString("0.###") & ", ootus 200 x 120 x " & high.ToString("0.###"))
+        End If
+    End Sub
+
     Private Function Line(x1 As Double, y1 As Double, x2 As Double, y2 As Double, up As Boolean, angle As Double) As SketchBend
         Return New SketchBend With {.X1 = x1, .Y1 = y1, .X2 = x2, .Y2 = y2, .Up = up, .Angle = angle}
     End Function
@@ -99,6 +115,7 @@ Friend Module SolidFoldRegression
         Dim folder = Path.Combine(Path.GetTempPath(), "Voltimine-" & Guid.NewGuid().ToString("N"))
         Directory.CreateDirectory(folder)
         Try
+            NarrowWall(folder)
             ' Kandik eri kõrguste, nurkade ja suundadega (ei ole peegelsümmeetriline) ning avaga.
             CheckPart("kandik", Bent(folder, "kandik", 1.5, 260, 180,
                                      {Line(0, 15, 260, 15, True, 90), Line(0, 140, 260, 140, False, 90), Line(20, 0, 20, 180, True, 120), Line(210, 0, 210, 180, True, 90)},

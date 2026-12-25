@@ -13,16 +13,21 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Const CharMessage As Integer = &H102
 
     Private Sub BuildExactInput()
-        flatTips.SetToolTip(exactBox, DxfSorter.UiText.Translate("Arv või tehe: 100 · 1250/2. Punkt: 10,20.5 (X,Y) · 50 30 (ΔX ΔY) · 100<45 (kaugus ja nurk). Enter kinnitab."))
+        flatTips.SetToolTip(exactBox, DxfSorter.UiText.Translate("Arv või tehe: 100 · 1250/2. Punkt: 10,20.5 (X,Y) · 50 30 (ΔX ΔY) · 100<45 (kaugus ja nurk). Ristkülik: 150 300 või 150x300. Enter või klõps kinnitab."))
     End Sub
 
     ' Numbriklahvistiku koma annab eesti klaviatuuril koma; käsureal eraldab koma X-i ja Y-t, kümnendkoht on punkt. Seepärast on selle
     ' klahvi märk siin alati punkt.
     Private decimalKey As Boolean
 
+    ' Käsurida on alati 2D joonisel; 3D mudelis oma käskude ajal (tuuma enda käskudele annab väärtuse Enter samalt realt).
+    Private Function LineInput() As Boolean
+        Return draftStyle OrElse RunningSteps() IsNot Nothing OrElse TryCast(cad?.CadFrame.ActiveAction, ConstructAction) IsNot Nothing
+    End Function
+
     ' Käsu ajal trükitud märk läheb sisestusreale, ka siis, kui kursor on lõuendil (reale ei pea enne klõpsama).
     Private Function ExactTakesChar(m As Message) As Boolean
-        If cad Is Nothing OrElse Not Visible OrElse Not draftStyle Then Return False
+        If cad Is Nothing OrElse Not Visible OrElse Not LineInput() Then Return False
         Try
             Dim typed = ChrW(CInt(m.WParam.ToInt64() And &HFFFFL))
             If decimalKey AndAlso (typed = ","c OrElse typed = "."c) Then typed = "."c
@@ -32,8 +37,10 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim running = steps IsNot Nothing OrElse TryCast(cad.CadFrame.ActiveAction, ConstructAction) IsNot Nothing
             If Not running Then Return False
             Dim words = steps?.Current IsNot Nothing AndAlso steps.Current.WantsWords
-            If Char.IsControl(typed) OrElse (Not words AndAlso "0123456789-+=.,(<*/ ".IndexOf(typed) < 0) Then Return False
+            If Char.IsControl(typed) OrElse (Not words AndAlso "0123456789-+=.,(<*/ ".IndexOf(typed) < 0 AndAlso Not (exactBox.TextLength > 0 AndAlso ")xX;".IndexOf(typed) >= 0) AndAlso
+                                                          Not (Char.IsLetter(typed) AndAlso (exactBox.TextLength > 0 OrElse "RrØøDd".IndexOf(typed) >= 0))) Then Return False
             If typed = " "c AndAlso exactBox.TextLength = 0 Then Return False
+            ' R10 või 20 mm: täht läheb reale ja Enter ütleb, et siin on vaja arvu. Enne kadus täht vaikselt ja R10 tähendas läbimõõtu 10.
             Dim target = Control.FromChildHandle(m.HWnd)
             If target Is Nothing OrElse Not (target Is Me OrElse Contains(target)) Then Return False
             If Not direct AndAlso (TypeOf target Is TextBoxBase OrElse TypeOf target Is ComboBox OrElse TypeOf target Is UpDownBase OrElse TypeOf target.Parent Is UpDownBase) Then Return False

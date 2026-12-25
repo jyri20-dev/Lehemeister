@@ -8,7 +8,7 @@ Friend Module AppTheme
     ''' <summary>1.19.0 (kasutaja 23.12.2026: "alati uuenda ka siin, mis versioonini on jõutud ja kuupäev"): praegune versioon ja selle
     ''' kuupäev Help-akna jaoks, kujul versioon|kuupäev. UUENDA IGA VERSIOONIGA koos vbproj-i Version-iga. Kui siinne versioon ei
     ''' ole programmi oma, näitab Help ainult versiooni (vana kuupäeva ei näidata).</summary>
-    Friend Const VersionStamp As String = "1.39.0|25.12.2026"
+    Friend Const VersionStamp As String = "1.40.0|25.12.2026"
     ''' <summary>Esimene versioon (kasutaja 23.12.2026: "algus on esimene versioon 0.1, jaanuar").</summary>
     Friend Const FirstVersionText As String = "0.1 – jaanuar 2026"
 
@@ -367,7 +367,7 @@ Friend Module AppTheme
         Dim delay As New System.Windows.Forms.Timer With {.Interval = 2500}
         AddHandler delay.Tick, Sub()
                                    delay.Stop()
-                                   If form.IsDisposed OrElse Not form.Visible OrElse form.WindowState = FormWindowState.Minimized Then Return
+                                   If form.IsDisposed OrElse Not form.Visible OrElse form.WindowState = FormWindowState.Minimized OrElse form.ClientSize.Width < 100 OrElse form.ClientSize.Height < 100 Then Return
                                    Try
                                        FindClipped(form, form)
                                    Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ObjectDisposedException OrElse TypeOf ex Is System.ComponentModel.Win32Exception

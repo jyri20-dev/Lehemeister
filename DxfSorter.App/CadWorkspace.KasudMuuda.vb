@@ -101,7 +101,7 @@ Partial Friend NotInheritable Class CadWorkspace
         End If
         Dim angle = 0.0
         Do
-            Dim turn = AskSpotOrValue("Sisesta pöördenurk (kraadides, vastupäeva) või klõpsa suunda.", c + shift, Function(p) Ghosts(DraftCurve.Line(c + shift, p)))
+            Dim turn = AskSpotOrValue("Sisesta pöördenurk (kraadides, vastupäeva) või klõpsa suunda.", c + shift, Function(p) Ghosts(DraftCurve.Line(c + shift, p)), AtAngle(c + shift))
             turn.ShowCopies = copy
             Yield turn
             angle = If(turn.Gave = StepAnswer.Value, turn.Number * Math.PI / 180, (turn.Spot - c - shift).Angle)

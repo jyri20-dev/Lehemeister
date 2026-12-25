@@ -43,11 +43,12 @@ Partial Friend NotInheritable Class CadWorkspace
             Yield first
             Dim a = first.Spot
             Dim ending = Function(p As DPoint) If(horizontal, New DPoint(p.X, a.Y), New DPoint(a.X, p.Y))
-            Dim second = AskSpotOrValue("Sisesta teine punkt või pikkus.", a, Function(p) Ghosts(DraftCurve.Line(a, ending(p))))
+            Dim second = AskSpotOrValue("Sisesta teine punkt või pikkus.", a, Function(p) Ghosts(DraftCurve.Line(a, ending(p))),
+                                        Function(value, mouse) If(horizontal, New DPoint(a.X + If(mouse.X < a.X, -value, value), a.Y), New DPoint(a.X, a.Y + If(mouse.Y < a.Y, -value, value))))
             Yield second
             Dim b As DPoint
             If second.Gave = StepAnswer.Value Then
-                Dim pointer = If(RunningSteps()?.Pointer, a)
+                Dim pointer = If(RunningSteps() IsNot Nothing AndAlso RunningSteps().MouseKnown, RunningSteps().MousePointer, a)
                 Dim side = If(If(horizontal, pointer.X - a.X, pointer.Y - a.Y) < 0, -1.0, 1.0)
                 b = If(horizontal, New DPoint(a.X + side * second.Number, a.Y), New DPoint(a.X, a.Y + side * second.Number))
             Else
@@ -63,14 +64,14 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim first = AskSpot(If(aux, "Klõpsa punkti, mida abijoon läbib.", "Sisesta alguspunkt."))
             Yield first
             Dim a = first.Spot
-            Dim turn = AskSpotOrValue("Sisesta nurk X-telje suhtes või klõpsa punkti.", a, Function(p) Ghosts(DraftCurve.Line(a, p)))
+            Dim turn = AskSpotOrValue("Sisesta nurk X-telje suhtes või klõpsa punkti.", a, Function(p) Ghosts(DraftCurve.Line(a, p)), AtAngle(a))
             Yield turn
             Dim u = If(turn.Gave = StepAnswer.Value, DPoint.Polar(turn.Number * Math.PI / 180), (turn.Spot - a).Unit())
             If aux Then
                 Draw(DraftCurve.Line(a, a + u), True)
                 Continue Do
             End If
-            Dim far = AskSpotOrValue("Sisesta joone pikkus või klõpsa punkti.", a, Function(p) Ghosts(DraftCurve.Line(a, a + (p - a).Dot(u) * u)))
+            Dim far = AskSpotOrValue("Sisesta joone pikkus või klõpsa punkti.", a, Function(p) Ghosts(DraftCurve.Line(a, a + (p - a).Dot(u) * u)), AtLength(a, u))
             Yield far
             Dim length = If(far.Gave = StepAnswer.Value, far.Number, (far.Spot - a).Dot(u))
             If Math.Abs(length) < 0.0000001 Then Say("Pikkus peab olema nullist erinev.") Else Draw(DraftCurve.Line(a, a + length * u), False)
@@ -145,15 +146,16 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim count = 0
             Do
                 Dim from = a
-                Dim following = AskSpotOrValue(If(count >= 2, "Sisesta järgmine punkt või nurk (Enter sulgeb kontuuri).", "Sisesta järgmine punkt või nurk."), from, Function(p) Ghosts(DraftCurve.Line(from, p)))
+                Dim following = AskSpotOrValue(If(count >= 2, "Sisesta järgmine punkt või nurk (Enter sulgeb kontuuri).", "Sisesta järgmine punkt või nurk."), from, Function(p) Ghosts(DraftCurve.Line(from, p)), AtAngle(from))
                 following.WantsBlank = count >= 2
+                following.NumberFirst = False
                 Yield following
                 Dim b As DPoint
                 If following.Gave = StepAnswer.Blank Then
                     b = start
                 ElseIf following.Gave = StepAnswer.Value Then
                     Dim u = DPoint.Polar(following.Number * Math.PI / 180)
-                    Dim far = AskSpotOrValue("Sisesta lõigu pikkus või klõpsa punkti.", from, Function(p) Ghosts(DraftCurve.Line(from, from + (p - from).Dot(u) * u)))
+                    Dim far = AskSpotOrValue("Sisesta lõigu pikkus või klõpsa punkti.", from, Function(p) Ghosts(DraftCurve.Line(from, from + (p - from).Dot(u) * u)), AtLength(from, u))
                     Yield far
                     b = from + If(far.Gave = StepAnswer.Value, far.Number, (far.Spot - from).Dot(u)) * u
                 Else
@@ -184,12 +186,24 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim first = AskSpot("Sisesta esimene punkt.")
             Yield first
             Dim a = first.Spot
-            Dim second = AskSpot("Sisesta teine punkt: X,Y või laius ja kõrgus tühikuga (300 200).", a, Function(p) BoxSides(a, p))
+            Dim second = AskSpot("Sisesta laius ja kõrgus (300 200 või 300x200) või klõpsa vastasnurka.", a, Function(p) BoxSides(a, p))
+            second.WantsSize = True
+            second.IgnoresOrtho = True
             Yield second
-            If Math.Abs(second.Spot.X - a.X) < 0.0000001 OrElse Math.Abs(second.Spot.Y - a.Y) < 0.0000001 Then
+            Dim far = second.Spot
+            If second.Gave = StepAnswer.Value Then
+                Dim wide = second.Number
+                Dim tall = AskSpotOrValue("Sisesta kõrgus või klõpsa vastasnurka (Enter = ruut).", a, Function(p) BoxSides(a, New DPoint(a.X + wide, p.Y)), Function(value, mouse) New DPoint(a.X + wide, a.Y + value))
+                tall.Lead = DxfSorter.UiText.Translate("Laius") & " " & Mm(wide)
+                tall.WantsBlank = True
+                tall.IgnoresOrtho = True
+                Yield tall
+                far = New DPoint(a.X + wide, If(tall.Gave = StepAnswer.Spot, tall.Spot.Y, a.Y + If(tall.Gave = StepAnswer.Value, tall.Number, Math.Abs(wide))))
+            End If
+            If Math.Abs(far.X - a.X) < 0.0000001 OrElse Math.Abs(far.Y - a.Y) < 0.0000001 Then
                 Say("Ristkülikul peab olema laius ja kõrgus.")
             Else
-                Draw(BoxSides(a, second.Spot), False)
+                Draw(BoxSides(a, far), False)
             End If
         Loop
     End Function
@@ -212,7 +226,7 @@ Partial Friend NotInheritable Class CadWorkspace
                            Dim points = Enumerable.Range(0, sides).Select(Function(index) c + DPoint.Polar((p - c).Angle + index * DraftCurve.TwoPi / sides, (p - c).Size)).ToList()
                            Return points.Select(Function(spot, index) DraftCurve.Line(spot, points((index + 1) Mod sides))).ToList()
                        End Function
-            Dim corner = AskSpotOrValue("Klõpsa hulknurga nurka või sisesta ümbermõõduringi läbimõõt.", c, Function(p) made(p))
+            Dim corner = AskSpotOrValue("Klõpsa hulknurga nurka või sisesta ümbermõõduringi läbimõõt.", c, Function(p) made(p), Function(value, mouse) c + New DPoint(0, value / 2))
             Yield corner
             Dim place = If(corner.Gave = StepAnswer.Value, c + New DPoint(0, corner.Number / 2), corner.Spot)
             If c.DistanceTo(place) < 0.0000001 Then Say("Mõõt peab olema suurem kui 0.") Else Draw(made(place), False)
@@ -233,7 +247,7 @@ Partial Friend NotInheritable Class CadWorkspace
                     center = middle.Spot
                 End If
                 Dim c = center.Value
-                Dim size = AskSpotOrValue(If(byDiameter, "Sisesta läbimõõt või klõpsa punkti ringjoonel.", "Sisesta raadius või klõpsa punkti ringjoonel."), c, Function(p) Ghosts(DraftCurve.Circle(c, c.DistanceTo(p))))
+                Dim size = AskSpotOrValue(If(byDiameter, "Sisesta läbimõõt või klõpsa punkti ringjoonel.", "Sisesta raadius või klõpsa punkti ringjoonel."), c, Function(p) Ghosts(DraftCurve.Circle(c, c.DistanceTo(p))), AtDistance(c, If(byDiameter, 0.5, 1.0)))
                 Yield size
                 Dim wanted = If(size.Gave = StepAnswer.Value, If(byDiameter, size.Number / 2, size.Number), c.DistanceTo(size.Spot))
                 If wanted <= 0.0000001 Then
@@ -246,7 +260,10 @@ Partial Friend NotInheritable Class CadWorkspace
             End If
             Dim r = radius
             Dim another = AskSpotOrValue(If(byDiameter, "Sisesta järgmine keskpunkt (sama ring) või uus läbimõõt.", "Sisesta järgmine keskpunkt (sama ring) või uus raadius."),
-                                         preview:=Function(p) Ghosts(DraftCurve.Circle(p, r)))
+                                         preview:=Function(p)
+                                                      Dim fresh = RunningSteps()?.TypedNumbers()
+                                                      Return Ghosts(DraftCurve.Circle(p, If(fresh IsNot Nothing AndAlso fresh(0) > 0, If(byDiameter, fresh(0) / 2, fresh(0)), r)))
+                                                  End Function, pointFirst:=True)
             Yield another
             If another.Gave = StepAnswer.Value Then
                 If another.Number <= 0 Then Say("Mõõt peab olema suurem kui 0.") Else radius = If(byDiameter, another.Number / 2, another.Number)
@@ -277,7 +294,14 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim second = AskSpot("Sisesta ringi teine punkt.", a, Function(p) Ghosts(DraftCurve.Line(a, p)))
             Yield second
             Dim b = second.Spot
-            Dim third = AskSpotOrValue("Sisesta ringi kolmas punkt või raadius.", Nothing, Function(p) Ghosts(DraftGeometry.CircleThrough(a, b, p)))
+            Dim third = AskSpotOrValue("Sisesta ringi kolmas punkt või raadius.", Nothing, Function(p) Ghosts(DraftGeometry.CircleThrough(a, b, p)),
+                                       Function(value, mouse)
+                                           Dim circle = DraftGeometry.CircleTwoPoints(a, b, value, mouse)
+                                           If circle Is Nothing Then Return mouse
+                                           ' Ringi punkt, mis ei ole kummagi antud punkti lähedal.
+                                           Return Enumerable.Range(0, 8).Select(Function(k) circle.At(k / 8.0)).OrderByDescending(Function(p) Math.Min(p.DistanceTo(a), p.DistanceTo(b))).First()
+                                       End Function)
+            third.NumberFirst = False
             Yield third
             Dim round = If(third.Gave = StepAnswer.Value, DraftGeometry.CircleTwoPoints(a, b, third.Number, If(RunningSteps()?.RawPointer, a)), DraftGeometry.CircleThrough(a, b, third.Spot))
             If round Is Nothing Then Say("Sellist ringi ei ole (punktid on ühel sirgel või raadius on liiga väike).") Else Draw(round, aux)
@@ -293,7 +317,8 @@ Partial Friend NotInheritable Class CadWorkspace
                            If radius <= 0.0000001 Then Return Nothing
                            Return If(arcs, DraftCurve.Arc(base.Center, radius, base.StartAngle, base.Sweep), DraftCurve.Circle(base.Center, radius))
                        End Function
-            Dim gap = AskSpotOrValue("Sisesta vahekaugus (pluss väljapoole, miinus sissepoole) või klõpsa punkti ringjoonel.", Nothing, Function(p) Ghosts(made(base.Center.DistanceTo(p))))
+            Dim gap = AskSpotOrValue("Sisesta vahekaugus (pluss väljapoole, miinus sissepoole) või klõpsa punkti ringjoonel.", Nothing, Function(p) Ghosts(made(base.Center.DistanceTo(p))),
+                                     Function(value, mouse) AtDistance(base.Center)(Math.Max(0, base.Radius + value), mouse))
             gap.Chosen = New List(Of DraftCurve) From {base}
             Yield gap
             Dim result = made(If(gap.Gave = StepAnswer.Value, base.Radius + gap.Number, base.Center.DistanceTo(gap.Spot)))
@@ -427,21 +452,21 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim middle = AskSpot("Sisesta keskpunkt.")
             Yield middle
             Dim c = middle.Spot
-            Dim size = AskSpotOrValue("Sisesta raadius või klõpsa punkti kaarel.", c, Function(p) Ghosts(DraftCurve.Circle(c, c.DistanceTo(p))))
+            Dim size = AskSpotOrValue("Sisesta raadius või klõpsa punkti kaarel.", c, Function(p) Ghosts(DraftCurve.Circle(c, c.DistanceTo(p))), AtDistance(c))
             Yield size
             Dim r = If(size.Gave = StepAnswer.Value, size.Number, c.DistanceTo(size.Spot))
             If r <= 0.0000001 Then
                 Say("Mõõt peab olema suurem kui 0.")
                 Continue Do
             End If
-            Dim first = AskSpotOrValue("Sisesta algusnurk või klõpsa punkti kaarel.", c, Function(p) Ghosts(DraftCurve.Line(c, c + r * (p - c).Unit())))
+            Dim first = AskSpotOrValue("Sisesta algusnurk või klõpsa punkti kaarel.", c, Function(p) Ghosts(DraftCurve.Line(c, c + r * (p - c).Unit())), AtAngle(c))
             Yield first
             Dim a0 = If(first.Gave = StepAnswer.Value, first.Number * Math.PI / 180, (first.Spot - c).Angle)
             Dim made = Function(angle As Double)
                            Dim sweep = DraftCurve.Wrap(angle - a0)
                            Return DraftCurve.Arc(c, r, a0, If(sweep < 0.0000001, DraftCurve.TwoPi, sweep))
                        End Function
-            Dim last = AskSpotOrValue("Sisesta lõppnurk või klõpsa punkti kaarel (kaar läheb vastupäeva).", c, Function(p) Ghosts(made((p - c).Angle)))
+            Dim last = AskSpotOrValue("Sisesta lõppnurk või klõpsa punkti kaarel (kaar läheb vastupäeva).", c, Function(p) Ghosts(made((p - c).Angle)), AtAngle(c))
             Yield last
             Draw(made(If(last.Gave = StepAnswer.Value, last.Number * Math.PI / 180, (last.Spot - c).Angle)), False)
         Loop
@@ -544,7 +569,7 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim middle = AskSpot("Sisesta keskpunkt.")
             Yield middle
             Dim c = middle.Spot
-            Dim first = AskSpotOrValue("Sisesta esimene raadius või klõpsa selle otsa.", c, Function(p) Ghosts(DraftCurve.Line(c, p)))
+            Dim first = AskSpotOrValue("Sisesta esimene raadius või klõpsa selle otsa.", c, Function(p) Ghosts(DraftCurve.Line(c, p)), AtLength(c, New DPoint(1, 0)))
             Yield first
             Dim major = If(first.Gave = StepAnswer.Value, New DPoint(first.Number, 0), first.Spot - c)
             If major.Size < 0.0000001 Then
@@ -556,7 +581,8 @@ Partial Friend NotInheritable Class CadWorkspace
                                                                                  Dim t0 = index * Math.PI / 24, t1 = (index + 1) * Math.PI / 24
                                                                                  Return DraftCurve.Line(c + Math.Cos(t0) * major + (b * Math.Sin(t0)) * n, c + Math.Cos(t1) * major + (b * Math.Sin(t1)) * n)
                                                                              End Function)
-            Dim second = AskSpotOrValue("Sisesta teine raadius või klõpsa punkti.", c, Function(p) outline((p - c).Dot(n)))
+            Dim second = AskSpotOrValue("Sisesta teine raadius või klõpsa punkti.", c, Function(p) outline((p - c).Dot(n)), AtLength(c, n))
+            second.IgnoresOrtho = True
             Yield second
             Dim minor = Math.Abs(If(second.Gave = StepAnswer.Value, second.Number, (second.Spot - c).Dot(n)))
             If minor < 0.0000001 Then
@@ -601,10 +627,17 @@ Partial Friend NotInheritable Class CadWorkspace
             Loop
         Next
         Dim hole = 0.0
+        Dim fits = Function(given As List(Of Double)) given.Count <= values.Length AndAlso given.All(Function(value) value > 0)
+        Dim spread = Function(given As List(Of Double)) Enumerable.Range(0, values.Length).Select(Function(index) given(Math.Min(index, given.Count - 1))).ToArray()
+        ' Eelvaade näitab juba trükitud, veel kinnitamata mõõtu.
+        Dim sizesNow = Function() As Double()
+                           Dim given = If(undercut, Nothing, RunningSteps()?.TypedNumbers())
+                           Return If(given IsNot Nothing AndAlso fits(given), spread(given), values)
+                       End Function
         Do
             Dim ring = hole
             Dim first As New CadStep With {.Accept = AddressOf IsDrawnCurve, .Refusal = "Siin ei ole joonise nurka ega elementi.", .WantsValue = undercut,
-                .CornerPreview = Function(one, spotOne, two, spotTwo) If(two.Found, work(values, ring, one.Curve, spotOne, two.Curve, spotTwo), Nothing)}
+                .CornerPreview = Function(one, spotOne, two, spotTwo) If(two.Found, work(sizesNow(), ring, one.Curve, spotOne, two.Curve, spotTwo), Nothing)}
             If byElements Then
                 first.WantsItem = True
                 first.Prompt = If(undercut, "Klõpsa 1. elementi või sisesta vabastusringi läbimõõt.", "Klõpsa 1. elementi.")
@@ -612,7 +645,16 @@ Partial Friend NotInheritable Class CadWorkspace
                 first.WantsCorner = True
                 first.Prompt = If(undercut, "Klõpsa nurka või 1. elementi või sisesta vabastusringi läbimõõt.", "Klõpsa nurka või 1. elementi.")
             End If
+            ' Uus raadius või faas käsu ajal: trüki arv ja jätka klõpsamist (vabastusringiga käskudel on arv ringi läbimõõt).
+            If Not undercut Then
+                first.WantsSeveral = True
+                first.Lead = String.Join(" ", values.Select(Function(value) Mm(value)))
+            End If
             Yield first
+            If first.Gave = StepAnswer.Value AndAlso Not undercut Then
+                If fits(first.Numbers) Then values = spread(first.Numbers) Else Say(If(first.Numbers.Count > values.Length, "Siin on vaja ühte arvu.", "Mõõt peab olema suurem kui 0."))
+                Continue Do
+            End If
             If first.Gave = StepAnswer.Value Then
                 hole = Math.Max(0, first.Number)
                 Report(DxfSorter.UiText.Translate("Vabastusring") & " Ø" & Mm(hole))
@@ -620,10 +662,19 @@ Partial Friend NotInheritable Class CadWorkspace
             End If
             Dim other = first.Other, otherSpot = first.OtherSpot
             If first.Gave = StepAnswer.Item Then
-                Dim second = AskItem("Klõpsa 2. elementi.", Function(found) IsDrawnCurve(found) AndAlso Not found.Same(first.Hit), "Siin ei ole teist elementi.")
-                second.Chosen = New List(Of DraftCurve) From {first.Hit.Curve}
-                second.CornerPreview = Function(two, spotTwo, unused, unusedSpot) work(values, ring, first.Hit.Curve, first.Spot, two.Curve, spotTwo)
-                Yield second
+                Dim second As CadStep
+                Do
+                    second = AskItem("Klõpsa 2. elementi.", Function(found) IsDrawnCurve(found) AndAlso Not found.Same(first.Hit), "Siin ei ole teist elementi.")
+                    second.Chosen = New List(Of DraftCurve) From {first.Hit.Curve}
+                    second.CornerPreview = Function(two, spotTwo, unused, unusedSpot) work(sizesNow(), ring, first.Hit.Curve, first.Spot, two.Curve, spotTwo)
+                    If Not undercut Then
+                        second.WantsSeveral = True
+                        second.Lead = String.Join(" ", values.Select(Function(value) Mm(value)))
+                    End If
+                    Yield second
+                    If second.Gave <> StepAnswer.Value Then Exit Do
+                    If fits(second.Numbers) Then values = spread(second.Numbers) Else Say(If(second.Numbers.Count > values.Length, "Siin on vaja ühte arvu.", "Mõõt peab olema suurem kui 0."))
+                Loop
                 other = second.Hit
                 otherSpot = second.Spot
             End If
@@ -821,10 +872,23 @@ Partial Friend NotInheritable Class CadWorkspace
                                                             End Function, 0.0))
         End If
         holeAngle = 0
+        Dim paired = False
         For Each question In questions
+            If paired Then
+                ' Laius ja kõrgus tulid korraga (40x20).
+                paired = False
+                Continue For
+            End If
             Do
                 Dim ask = AskValue(question.Text, question.Fallback.HasValue)
+                ask.WantsPair = kind > 0 AndAlso question.Text = questions(0).Text
                 Yield ask
+                If ask.WantsPair AndAlso ask.Gave = StepAnswer.Value AndAlso ask.Numbers.Count = 2 Then
+                    paired = ask.Numbers.All(Function(value) value > 0) AndAlso question.Apply(ask.Numbers(0)) AndAlso questions(1).Apply(ask.Numbers(1))
+                    If paired Then Exit Do
+                    Say("Mõõt peab olema suurem kui 0.")
+                    Continue Do
+                End If
                 If question.Apply(If(ask.Gave = StepAnswer.Blank, question.Fallback.GetValueOrDefault(), ask.Number)) Then Exit Do
                 Say("Mõõt peab olema suurem kui 0.")
             Loop
@@ -862,14 +926,14 @@ Partial Friend NotInheritable Class CadWorkspace
                 Continue Do
             End If
             Dim line = Function(pace As DPoint) Enumerable.Range(0, count).SelectMany(Function(index) HoleAt(a + index * pace))
-            Dim gap = AskSpotOrValue("Sisesta aukude samm või klõpsa viimase augu keskkohta.", a, Function(p) line((1.0 / (count - 1)) * (p - a)))
+            Dim gap = AskSpotOrValue("Sisesta aukude samm või klõpsa viimase augu keskkohta.", a, Function(p) line((1.0 / (count - 1)) * (p - a)), AtDistance(a, count - 1))
             Yield gap
             Dim shift As DPoint
             If gap.Gave = StepAnswer.Spot Then
                 shift = (1.0 / (count - 1)) * (gap.Spot - a)
             Else
                 Dim length = gap.Number
-                Dim turn = AskSpotOrValue("Sisesta rea nurk X-telje suhtes või klõpsa suunda (Enter = 0).", a, Function(p) line(length * (p - a).Unit()))
+                Dim turn = AskSpotOrValue("Sisesta rea nurk X-telje suhtes või klõpsa suunda (Enter = 0).", a, Function(p) line(length * (p - a).Unit()), AtAngle(a))
                 turn.WantsBlank = True
                 Yield turn
                 shift = length * If(turn.Gave = StepAnswer.Spot, (turn.Spot - a).Unit(), DPoint.Polar(If(turn.Gave = StepAnswer.Value, turn.Number, 0) * Math.PI / 180))
@@ -890,7 +954,7 @@ Partial Friend NotInheritable Class CadWorkspace
                 Say("Aukude arv on täisarv alates 2.")
                 Continue Do
             End If
-            Dim first = AskSpotOrValue("Sisesta algusnurk või klõpsa suunda (Enter = 0).", c)
+            Dim first = AskSpotOrValue("Sisesta algusnurk või klõpsa suunda (Enter = 0).", c, placeFor:=AtAngle(c))
             first.WantsBlank = True
             Yield first
             Dim a0 = If(first.Gave = StepAnswer.Spot, (first.Spot - c).Angle, If(first.Gave = StepAnswer.Value, first.Number, 0) * Math.PI / 180)
@@ -906,7 +970,7 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim full = Math.Abs(Math.Abs(sweep) - DraftCurve.TwoPi) < 0.0000001
             Dim pace = sweep / If(full, count, count - 1)
             Dim made = Function(radius As Double) Enumerable.Range(0, count).SelectMany(Function(index) HoleAt(c + DPoint.Polar(a0 + index * pace, radius), If(holeKind = 0, 0, a0 + index * pace)))
-            Dim size = AskSpotOrValue("Sisesta auguringi raadius või klõpsa punkti ringil.", c, Function(p) made(c.DistanceTo(p)))
+            Dim size = AskSpotOrValue("Sisesta auguringi raadius või klõpsa punkti ringil.", c, Function(p) made(c.DistanceTo(p)), AtDistance(c))
             Yield size
             Dim r = If(size.Gave = StepAnswer.Value, size.Number, c.DistanceTo(size.Spot))
             If r <= 0.0000001 Then Say("Mõõt peab olema suurem kui 0.") Else Draw(made(r), False)
@@ -935,7 +999,7 @@ Partial Friend NotInheritable Class CadWorkspace
                            Dim u = DPoint.Polar(angle), n = u.Left()
                            Return Enumerable.Range(0, rows).SelectMany(Function(line) Enumerable.Range(0, columns).SelectMany(Function(index) HoleAt(a + (index * gapX.Number) * u + (line * gapY.Number) * n)))
                        End Function
-            Dim turn = AskSpotOrValue("Sisesta ruudustiku nurk X-telje suhtes või klõpsa suunda (Enter = 0).", a, Function(p) made((p - a).Angle))
+            Dim turn = AskSpotOrValue("Sisesta ruudustiku nurk X-telje suhtes või klõpsa suunda (Enter = 0).", a, Function(p) made((p - a).Angle), AtAngle(a))
             turn.WantsBlank = True
             Yield turn
             Draw(made(If(turn.Gave = StepAnswer.Spot, (turn.Spot - a).Angle, If(turn.Gave = StepAnswer.Value, turn.Number, 0) * Math.PI / 180)), False)

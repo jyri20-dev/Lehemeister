@@ -140,7 +140,15 @@ Partial Friend NotInheritable Class CadWorkspace
 
     Private Shared ReadOnly KeepsSteps As String() = {"Zoom.", "Repaint", "Edit.Undo", "Edit.Redo", "Activate.", "Snap.", "Projection."}
 
+    Private Shared ReadOnly solidCommands As New HashSet(Of String) From {"Object.Move", "Object.Rotate", "Object.Reflect", "Object.Scale", "Copy.Matrix", "Copy.Circular", "PushPull", "Fillet", "Chamfer", "MakeHollow"}
+
     Private Sub RunFlatCommand(menuId As String, caption As String, Optional aux As Boolean = False)
+        ' Lehtdetaili hoitakse kirjeldusena (seinad, avad): üldised kehakäsud vajavad sellest tahket keha.
+        If Not draftStyle AndAlso solidCommands.Contains(menuId) AndAlso Sheets().Count > 0 Then
+            If UiMessage.Show(Me, "See käsk töötab tavalise kehaga. Kas teen lehtdetailist keha? Seinu ja avasid siis enam eraldi muuta ei saa (Ctrl+Z toob lehtdetaili tagasi).", "Joonestus", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+            SheetsToSolids()
+            If Sheets().Count > 0 Then Return
+        End If
         If selectionCommands.Contains(menuId) AndAlso Not NeedSelection(SelectedObjects().Count) Then Return
         ' Kustuta valitud teeb 2D-s sama, mis Delete: ümarduse või sälgu nurk taastub.
         If draftStyle AndAlso menuId = "Object.Delete" Then

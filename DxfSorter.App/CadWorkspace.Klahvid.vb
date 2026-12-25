@@ -27,9 +27,9 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Function HandleCadKey(keyData As Keys) As Boolean
         Dim plain = keyData And Keys.KeyCode
         ' Käsurida (2D): Enter = OK, Ctrl+Enter = Kõik (või kogu joonis vaatesse), nool üles ja alla = varem sisestatud väärtused.
-        If draftStyle Then
+        If LineInput() Then
             Dim steps = RunningSteps()
-            Dim typing2D = TypeOf FocusedLeaf(Me) Is ComboBox OrElse copiesBox.ContainsFocus
+            Dim typing2D = TypeOf FocusedLeaf(Me) Is ComboBox OrElse copiesBox.ContainsFocus OrElse sheetPanel.ContainsFocus OrElse importPanel.ContainsFocus
             If keyData = (Keys.Control Or Keys.Enter) Then
                 If steps IsNot Nothing AndAlso steps.CanTakeAll Then steps.TakeAll() Else SendCommand("MenuId.Zoom.Total")
                 Return True
@@ -94,6 +94,10 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim wanted = (plain >= Keys.F1 AndAlso plain <= Keys.F24) OrElse plain = Keys.Escape OrElse plain = Keys.Up OrElse plain = Keys.Down OrElse
                      plain = Keys.Tab OrElse plain = Keys.Enter OrElse (keyData And Keys.Control) = Keys.Control OrElse (keyData And Keys.Alt) = Keys.Alt
         If Not typing AndAlso plain = Keys.Delete Then
+            If Not draftStyle AndAlso RunningSteps() Is Nothing AndAlso scenePicked.Count > 0 Then
+                RemovePicked()
+                Return True
+            End If
             ' 2D: valitud ümarduse või sälgu kustutamisel taastub nurk nagu käsuga Kustuta.
             If draftStyle AndAlso RunningSteps() Is Nothing AndAlso SelectedObjects().Count > 0 Then
                 EraseSelected()

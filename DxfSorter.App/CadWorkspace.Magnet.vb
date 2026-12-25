@@ -33,12 +33,16 @@ Partial Friend NotInheritable Class CadWorkspace
             If ClosePopup() Then Return True
             Dim current = cad.CadFrame.ActiveAction
             If current Is Nothing OrElse TypeOf current Is CADability.Actions.SelectObjectsAction Then
-                If Not draftStyle OrElse exactBox.TextLength = 0 Then Return False
+                If exactBox.TextLength = 0 Then
+                    If draftStyle OrElse scenePicked.Count = 0 Then Return False
+                    PickNothing()
+                    Return True
+                End If
                 exactBox.Clear()
                 Return True
             End If
             ' 1.37.0: Esc võtab järjest ära sisestatud teksti, pooleli raami või kogutud valiku ja siis käsu.
-            If exactBox.TextLength > 0 AndAlso draftStyle Then
+            If exactBox.TextLength > 0 AndAlso LineInput() Then
                 exactBox.Clear()
                 Return True
             End If
@@ -126,7 +130,7 @@ Partial Friend NotInheritable Class CadWorkspace
             Return m.WParam.ToInt64() = 27 AndAlso EscapeStopsCommand(m.HWnd)
         End If
         If m.Msg = CharMessage Then Return ExactTakesChar(m)
-        If ZoomGesture(m) Then Return True
+        If ZoomGesture(m) OrElse SpaceGesture(m) OrElse ScenePointer(m) Then Return True
         If m.Msg <> MouseMoveMessage AndAlso m.Msg <> LeftDownMessage AndAlso m.Msg <> LeftUpMessage Then Return False
         If cad Is Nothing OrElse Not draftStyle Then Return False
         Try

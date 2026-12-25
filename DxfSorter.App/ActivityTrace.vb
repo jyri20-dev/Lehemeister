@@ -95,7 +95,8 @@ Friend NotInheritable Class ActivityTrace
                                             If box.ReadOnly Then Changed("Failitee või teade muutus", box)
                                         End Sub
         ElseIf TypeOf control Is Label Then
-            AddHandler control.TextChanged, Sub() Changed("Teade muutus", control)
+            ' 1.39.1: hiirega koos muutuv arv (koordinaadid, kaugus) ei lähe logisse: iga hiireliigutus oleks seal omaette rida.
+            If Not String.Equals(TryCast(control.Tag, String), "live", StringComparison.Ordinal) Then AddHandler control.TextChanged, Sub() Changed("Teade muutus", control)
         ElseIf TypeOf control Is CheckedListBox Then
             Dim list = DirectCast(control, CheckedListBox)
             AddHandler list.ItemCheck, Sub(sender, e) Write("Kihi valik muutus", Identity(list) & "; kiht=" & Convert.ToString(list.Items(e.Index)) & "; valik=" & e.NewValue.ToString())

@@ -66,6 +66,44 @@ Namespace Drafting
             Return result
         End Function
 
+        ''' <summary>
+        ''' 1.39.1 (Jüri 25.12.2026: "peaks tegema klotsi 150x300, aga annab 109x103"): laius ja kõrgus. Eraldajaks sobib tühik, x, *, ; või
+        ''' koma. Numbriklahvistiku koma annab punkti: "150.300" (vt SecondSize) on samuti kaks arvu, "150.5" on üks.
+        ''' Tulemus on Number (ainult laius) või Numbers (laius ja kõrgus).
+        ''' </summary>
+        Public Shared Function ParseSize(text As String) As DraftInput
+            Dim result As New DraftInput With {.Kind = DraftInputKind.Wrong}
+            Dim source = If(text, "").Trim().Replace("×"c, " "c).Replace("x"c, " "c).Replace("X"c, " "c).Replace("*"c, " "c).Replace(";"c, " "c).Replace(ChrW(9), " "c).
+                Replace(ChrW(160), " "c).Replace(ChrW(1093), " "c).Replace(ChrW(1061), " "c).Replace(" , ", " ").Trim()
+            If source = "" Then Return result
+            Dim parts = source.Split(New Char() {" "c}, StringSplitOptions.RemoveEmptyEntries)
+            If parts.Length = 1 Then
+                If parts(0).Contains(","c) Then
+                    parts = parts(0).Split(","c)
+                Else
+                    Dim dot = parts(0).IndexOf("."c)
+                    If dot > 0 AndAlso dot = parts(0).LastIndexOf("."c) AndAlso parts(0).Substring(dot + 1).All(AddressOf Char.IsDigit) AndAlso Char.IsDigit(parts(0)(dot - 1)) AndAlso parts(0).Substring(0, dot) <> "0" AndAlso SecondSize(parts(0).Substring(dot + 1)) Then
+                        parts = {parts(0).Substring(0, dot), parts(0).Substring(dot + 1)}
+                    End If
+                End If
+            End If
+            If parts.Length > 2 Then Return result
+            For Each part In parts
+                Dim value As Double
+                ' "150, 300": koma jääb esimese arvu külge.
+                If Not Evaluate(part.Trim(","c), value) Then Return New DraftInput With {.Kind = DraftInputKind.Wrong}
+                result.Values.Add(value)
+            Next
+            result.Kind = If(result.Values.Count = 1, DraftInputKind.Number, DraftInputKind.Numbers)
+            Return result
+        End Function
+
+        ' Kolm või neli kohta (150.300, 1000.2000) ja nulliga lõppev kahekohaline (300.80) on kõrgus: kümnendmurdu nii ei kirjutata. Pikem
+        ' (33.333333) on tehte tulemus ja muu kahekohaline (97.35) üks mõõt.
+        Private Shared Function SecondSize(digits As String) As Boolean
+            Return digits.Length = 3 OrElse digits.Length = 4 OrElse (digits.Length = 2 AndAlso digits(1) = "0"c AndAlso digits(0) <> "0"c)
+        End Function
+
         ''' <summary>Arv või tehe (+ - * / ja sulud). Kümnendkoht on punkt või koma.</summary>
         Public Shared Function Evaluate(text As String, ByRef value As Double) As Boolean
             Dim place = 0

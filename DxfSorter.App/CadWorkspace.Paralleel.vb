@@ -22,7 +22,9 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim isFresh = Function(found As Piece) fresh.Any(Function(one) DraftOverlap.Lies(one, found.Curve) AndAlso (found.Guide OrElse DraftOverlap.Lies(found.Curve, one)))
         Do
             Dim held = kept.ToList()
-            Dim shifted = Function(from As DraftCurve, p As DPoint) held.Select(Function(value) from.Offset(If((p - from.A).Dot(from.Heading(0).Left()) < 0, -value, value)))
+            ' Trükitud uus kaugus on eelvaates kohe näha.
+            Dim shown = Function() If(RunningSteps()?.TypedNumbers(), held)
+            Dim shifted = Function(from As DraftCurve, p As DPoint) shown().Select(Function(value) from.Offset(If((p - from.A).Dot(from.Heading(0).Left()) < 0, -value, value)))
             Dim pick = AskItem(If(held.Count = 0, "Vali sirge, millega paralleelset vajad, või sisesta kaugus kohe.", "Vii hiir sirge kõrvale sellele poole, kuhu paralleel läheb, ja klõpsa. Uus arv muudab kaugust, Esc lõpetab."),
                                Function(found) IsStraight(found) AndAlso (aux OrElse Not found.Guide) AndAlso Not isFresh(found),
                                If(aux, "Siin ei ole sirget.", "Siin ei ole joonise sirget. Abijoonega paralleelse abijoone jaoks kasuta vasaku riba nuppu Paralleelne kaugusel."))
@@ -35,7 +37,7 @@ Partial Friend NotInheritable Class CadWorkspace
                                    Dim over = RunningSteps().Hover
                                    Return If(over.Found, shifted(over.Curve, RunningSteps().RawPointer), NoCurves)
                                End Function
-                pick.Reading = Function(action) If(action.Hover.Found, held.Select(Function(value) Mm(Math.Abs(value))).ToList(), Nothing)
+                pick.Reading = Function(action) If(action.Hover.Found, shown().Select(Function(value) Mm(Math.Abs(value))).ToList(), Nothing)
             End If
             Yield pick
             If pick.Gave = StepAnswer.Value Then
@@ -51,9 +53,13 @@ Partial Friend NotInheritable Class CadWorkspace
             End If
             Dim n = source.Heading(0).Left()
             Dim gap = Function(p As DPoint) (p - source.A).Dot(n)
-            Dim far As New CadStep With {.Prompt = "Sisesta kaugus või klõpsa punkti, mida paralleel läbib.", .WantsSpot = True, .WantsValue = True, .WantsSeveral = True,
-                .Chosen = New List(Of DraftCurve) From {source}, .Preview = Function(p) Ghosts(If(Math.Abs(gap(p)) < 0.0000001, Nothing, source.Offset(gap(p)))),
-                .Reading = Function(action) {Mm(Math.Abs(gap(action.Pointer)))}}
+            Dim far As New CadStep With {.Prompt = "Sisesta kaugus või klõpsa punkti, mida paralleel läbib.", .WantsSpot = True, .WantsValue = True, .WantsSeveral = True, .NumberFirst = True,
+                .Chosen = New List(Of DraftCurve) From {source}, .Preview = Function(p)
+                                                                                          Dim several = RunningSteps()?.TypedNumbers()
+                                                                                          If several IsNot Nothing AndAlso several.Count > 1 Then Return several.Where(Function(value) Math.Abs(value) > 0.0000001).Select(Function(value) source.Offset(If(gap(p) < 0, -value, value)))
+                                                                                          Return Ghosts(If(Math.Abs(gap(p)) < 0.0000001, Nothing, source.Offset(gap(p))))
+                                                                                      End Function,
+                .Reading = Function(action) {Mm(Math.Abs(gap(action.Pointer)))}, .PlaceFor = Function(value, mouse) source.A + (If(gap(mouse) < 0, -value, value)) * n}
             Yield far
             If far.Gave = StepAnswer.Spot Then
                 If Math.Abs(gap(far.Spot)) < 0.0000001 Then
@@ -104,7 +110,8 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim along = If(horizontal, New DPoint(1, 0), New DPoint(0, 1))
         Do
             Dim ask = AskSpotOrValue(If(horizontal, "Klõpsa punkti, mida abijoon läbib, või sisesta Y.", "Klõpsa punkti, mida abijoon läbib, või sisesta X."),
-                                     preview:=Function(p) Ghosts(DraftCurve.Line(p - AuxReach * along, p + AuxReach * along)))
+                                     preview:=Function(p) Ghosts(DraftCurve.Line(p - AuxReach * along, p + AuxReach * along)),
+                                     placeFor:=Function(value, mouse) If(horizontal, New DPoint(mouse.X, value), New DPoint(value, mouse.Y)))
             Yield ask
             Dim place = If(ask.Gave = StepAnswer.Spot, ask.Spot, If(horizontal, New DPoint(0, ask.Number), New DPoint(ask.Number, 0)))
             Draw(DraftCurve.Line(place - along, place + along), True)
@@ -131,7 +138,7 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Iterator Function StepsGuideDivide() As IEnumerable(Of CadStep)
         Dim factor = 0.5
         Do
-            Dim first = AskSpotOrValue("Klõpsa esimest punkti või sisesta jagamistegur 0 kuni 1 (praegu " & factor.ToString("0.###", Globalization.CultureInfo.InvariantCulture) & ").")
+            Dim first = AskSpotOrValue("Klõpsa esimest punkti või sisesta jagamistegur 0 kuni 1 (praegu " & factor.ToString("0.###", Globalization.CultureInfo.InvariantCulture) & ").", pointFirst:=True)
             Yield first
             If first.Gave = StepAnswer.Value Then
                 If first.Number <= 0 OrElse first.Number >= 1 Then Say("Tegur peab olema 0 ja 1 vahel.") Else factor = first.Number

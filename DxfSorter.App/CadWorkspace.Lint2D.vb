@@ -102,6 +102,10 @@ Partial Friend NotInheritable Class CadWorkspace
         Step_("Mõõt", "Üks käsk kõigi mõõtude jaoks: joonel pikkus, ringil läbimõõt, kaarel raadius, kahel sirgel vahe või nurk, kahel punktil kaugus.", "dimany", Function() StepsDimensionAny(), True)
         ' 1.28.2: Painutusest toodud laotus läheb pärast muutmist samalt sakilt tagasi.
         ribbon.AddGroup("Painutus")
+        Step_("Paindejoon", "Paindejoon servaga paralleelselt: vali serv, sisesta kaugus. Joon tuleb kontuurist kontuurini; nurk ja raadius on joone küljes ja lähevad Painutusse kaasa.", "bendline", Function() StepsBendLine(), True)
+        Step_("Kahe punktiga", "Paindejoon kahe punkti vahel: kaldu paine või ainult osa servast.", "bendpoints", Function() StepsBendTwoPoints())
+        Step_("Muuda painet", "Anna joonele teine nurk, raadius või suund. Tavaline joon saab samuti paindejooneks.", "bendchange", Function() StepsBendChange())
+        Act("Volditud 3D", "Voldi joonis paindejoontest kokku ja ava 3D mudelina. Ctrl+Z toob joonise tagasi.", "foldnow", Sub() FoldDrawing())
         Act("Edasi Painutusse", "Ava see Painutuses: 2D joonis läheb DXF-ina (paindejoonte kihid jäävad painetena), keha STEP-ina.", "tobending", Sub() SendToBending(), True)
         FlatViewColumn()
 

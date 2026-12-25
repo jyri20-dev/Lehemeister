@@ -152,6 +152,9 @@ Friend NotInheritable Class SketchForm
         Controls.Add(modeBar)
         cadView.BentStepSource = AddressOf WriteBentStep
         AddHandler cadView.OpenInBending, Sub(fileName) RaiseEvent OpenInBending(fileName)
+        AddHandler cadView.OpenFlat, Sub(fileName) OpenFromBending(fileName, True)
+        AddHandler cadView.WantsSolidStyle, Sub() If cadModeButton.Checked Then ShowMode() Else cadModeButton.Checked = True
+        AddHandler cadView.WantsDraftStyle, Sub() If draftModeButton.Checked Then ShowMode() Else draftModeButton.Checked = True
         ' Raadionupud teatavad muutusest kaks korda (üks välja, teine sisse): vaade vahetatakse sisse lülitatud nupu peale.
         AddHandler flatModeButton.CheckedChanged, Sub() If flatModeButton.Checked Then ShowMode()
         AddHandler draftModeButton.CheckedChanged, Sub() If draftModeButton.Checked Then ShowMode()
@@ -514,7 +517,7 @@ Friend NotInheritable Class SketchForm
         ' Märkimine käivitab ShowMode (teeb 2D/3D akna esimesel korral); kui aken ei käivitu, läheb režiim tagasi lahtilaotusele.
         If Not wanted.Checked Then wanted.Checked = True
         If Not wanted.Checked OrElse Not cadView.Visible Then Return
-        cadView.OpenFile(fileName)
+        cadView.OpenFile(fileName, asIs:=True)
     End Sub
 
     ''' <summary>Lahtilaotuse detail painutatud tahkisena 2D/3D režiimi jaoks; Nothing, kui kontuur või painded puuduvad.</summary>

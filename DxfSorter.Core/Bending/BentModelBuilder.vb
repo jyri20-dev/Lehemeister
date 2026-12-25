@@ -339,7 +339,7 @@ Namespace Bending
                 bend.Beta = mark.Angle * Math.PI / 180
                 Dim radius = If(Double.IsNaN(mark.Radius) OrElse mark.Radius < 0, thickness, mark.Radius)
                 If ClosedHem.IsHem(mark.Angle) Then radius = Math.Max(radius, 0.1)
-                bend.Rho = radius + KFactor * thickness
+                bend.Rho = radius + If(Double.IsNaN(mark.KFactor), KFactor, mark.KFactor) * thickness
                 bend.W = bend.Beta * bend.Rho
                 bend.Sg = If(mark.Up, 1.0, -1.0)
                 bend.Slices = Math.Max(2, CInt(Math.Ceiling(mark.Angle / 8)))

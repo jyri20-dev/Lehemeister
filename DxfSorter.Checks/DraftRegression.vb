@@ -54,7 +54,26 @@ Friend Module DraftRegression
         Console.WriteLine("PASS: Joonestuse 2D geomeetria (sisestus, lõikumised, nurgad, sälgud, puutujad, kontuurid, venitamine, trimmimine, topelt jooned).")
     End Sub
 
+    ' 1.39.1 (Jüri 25.12.2026: 150.300 pidi tegema klotsi 150 × 300, aga tuli 109 × 103): laius ja kõrgus iga tavalise eraldajaga.
+    Private Sub Sizes()
+        For Each entry In {"150 300", "150x300", "150X300", "150×300", "150*300", "150;300", "150,300", "150, 300", "150.300", " 150  300 ", "300/2 300", "150 , 300", "150" & ChrW(160) & "300", "150" & ChrW(1093) & "300"}
+            Dim size = DraftInput.ParseSize(entry)
+            Ensure("suurus """ & entry & """", size.Kind = DraftInputKind.Numbers AndAlso size.Values.SequenceEqual({150.0, 300.0}))
+        Next
+        For Each pair In {("150.5", 150.5), ("150.25", 150.25), ("1200", 1200.0), ("-30", -30.0), (".125", 0.125), ("0.500", 0.5), ("97.35", 97.35), ("33.333333", 33.333333)}
+            Dim size = DraftInput.ParseSize(pair.Item1)
+            Ensure("ainult laius " & pair.Item1, size.Kind = DraftInputKind.Number AndAlso Math.Abs(size.Values(0) - pair.Item2) < 0.0000001)
+        Next
+        Ensure("300.80 on 300 x 80", DraftInput.ParseSize("300.80").Values.SequenceEqual({300.0, 80.0}))
+        Ensure("150.5,300.25", DraftInput.ParseSize("150.5,300.25").Values.SequenceEqual({150.5, 300.25}))
+        Ensure("150,5 300", DraftInput.ParseSize("150,5 300").Values.SequenceEqual({150.5, 300.0}))
+        For Each wrong In {"", "x", "1 2 3", "1,2,3", "a 5"}
+            Ensure("vale suurus """ & wrong & """", DraftInput.ParseSize(wrong).Kind = DraftInputKind.Wrong)
+        Next
+    End Sub
+
     Private Sub Input()
+        Sizes()
         Dim read = Function(text As String, point As Boolean) DraftInput.Parse(text, point)
         Ensure("100 on arv", read("100", True).Kind = DraftInputKind.Number AndAlso read("100", True).Values(0) = 100)
         Dim absolute = read("10,20.5", True)

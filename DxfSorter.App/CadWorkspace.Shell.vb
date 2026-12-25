@@ -98,7 +98,8 @@ Partial Friend NotInheritable Class CadWorkspace
         BuildFlatTabs()
 
         ' 3D töösakk: eskiis, eskiisist keha, valmis kehad, liitmine ja servad.
-        ribbon.AddTab("Mudel", "3d", home:=True)
+        BuildSheetTab()
+        ribbon.AddTab("Kehad", "3d")
         SelectGroup()
         ribbon.AddGroup("Eskiis")
         Cmd("Joon", "Joon: klõpsa alguspunkt, siis klõpsa lõpp-punkt või trüki pikkus (100) või pikkus ja nurk (100<45) ja vajuta Enter. Järgmine joon jätkub eelmise otsast; Esc lõpetab.", "Constr.Line.TwoPoints", "line", True)
@@ -118,16 +119,19 @@ Partial Friend NotInheritable Class CadWorkspace
         Cmd("Kera", "Kera.", "Constr.Sphere", "sphere")
         Cmd("Rõngas", "Rõngas (torus).", "Constr.Torus", "torus")
         ribbon.AddGroup("Liida ja lõika")
-        Cmd("Liida", "Liida kaks keha üheks.", "Constr.Solid.Fuse", "union", True)
-        Cmd("Lahuta", "Lõika üks keha teisest välja.", "Constr.Solid.Difference", "subtract", True)
-        Cmd("Ühisosa", "Jäta alles kahe keha ühisosa.", "Constr.Solid.Intersect", "intersect", True)
+        Step3("Liida", "Liida kaks keha üheks.", "union", Function() StepsCombine(Merging.Unite), True)
+        Step3("Lahuta", "Lõika üks keha teisest välja.", "subtract", Function() StepsCombine(Merging.Subtract), True)
+        Step3("Ühisosa", "Jäta alles kahe keha ühisosa.", "intersect", Function() StepsCombine(Merging.Common), True)
         ribbon.AddGroup("Servad ja seinad")
         Cmd("Ümarda servad", "Ümarda keha servad.", "Fillet", "fillet3d", True)
         Cmd("Faasi servad", "Faasi keha servad.", "Chamfer", "chamfer3d", True)
         Cmd("Õõnesta", "Tee kehast kindla seinapaksusega kest.", "MakeHollow", "shell", True)
+        ribbon.AddGroup("Leht ja keha")
+        Act("Leht kehaks", "Tee lehtdetailist tavaline keha: siis töötavad sellel ka selle saki käsud.", "sheetsolid", Sub() SheetsToSolids())
+        Act("Keha leheks", "Tee ühe paksusega kehast lehtdetail: seinu saab muuta ja detaili lahti laotada.", "solidsheet", Sub() SolidToSheet())
         ribbon.AddGroup("Painutus")
         Act("Edasi Painutusse", "Ava see Painutuses: 2D joonis läheb DXF-ina (paindejoonte kihid jäävad painetena), keha STEP-ina.", "tobending", Sub() SendToBending(), True)
-        ViewColumn()
+        ViewColumn3D()
 
         ribbon.AddTab("Muuda", "3d")
         ribbon.AddGroup("Samm")
@@ -181,11 +185,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Once("Suurenda", "Suurenda.", "Zoom.DetailPlus", "zoomin")
         Once("Vähenda", "Vähenda.", "Zoom.DetailMinus", "zoomout")
         Once("Värskenda pilti", "Joonista pilt uuesti.", "Repaint", "refresh")
-        ribbon.AddGroup("Vaate suund")
-        Once("Pealt", "Vaade pealt.", "Projection.Direction.FromTop", "viewtop", True)
-        Once("Eest", "Vaade eest.", "Projection.Direction.FromFront", "viewfront", True)
-        Once("Paremalt", "Vaade paremalt.", "Projection.Direction.FromRight", "viewright", True)
-        Once("Isomeetria", "Ruumiline vaade.", "Projection.Direction.Isometric", "viewiso", True)
+        ViewColumn3D()
     End Sub
 
     ' Lõpetab käimasoleva käsu ja läheb tagasi valimisse (sama mis Esc).
@@ -315,6 +315,7 @@ Partial Friend NotInheritable Class CadWorkspace
         host.Controls.Add(commandHost)
         LoadSideKeys()
         AddHandler Resize, Sub() ApplySizes()
+        AddHandler ribbon.TabChanged, Sub() ShowBottomTools()
         AddHandler host.Resize, Sub() PlaceFields()
     End Sub
 
@@ -360,11 +361,13 @@ Partial Friend NotInheritable Class CadWorkspace
             End If
         Next
         StyleCommandPanel(strip, ink, paper)
+        StyleSheetPanel(strip, ink, paper)
         penHost.Width = CInt(190 * ratio)
         penHost.Padding = New Padding(CInt(8 * ratio), CInt(5 * ratio), CInt(4 * ratio), CInt(5 * ratio))
         penHost.BackColor = strip
         colourSwatch.Width = CInt(30 * ratio)
         countLabel.Width = CInt(130 * ratio)
+        ShowBottomTools()
         ArrangeBottomBar(barHeight)
         ShowToolStates()
         countLabel.BackColor = strip
@@ -377,8 +380,20 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ' 1.39.0: kitsamas aknas kattusid mõõtmise nupud haaramise lülititega ja osa jäi peitu. Kui kõik ühte ritta ei mahu, on lülitid
     ' teisel real.
+    ' 3D lehtdetaili sakil haaramise lüliteid ega joone värvi ei ole vaja (koht loetakse seinalt); üldiste kehade sakkidel on.
+    Private Sub ShowBottomTools()
+        Dim wanted = draftStyle OrElse ribbon.OnSideTab
+        If bottomToolsShown = wanted Then Return
+        bottomToolsShown = wanted
+        optionsPanel.Visible = wanted
+        penHost.Visible = wanted
+        ArrangeBottomBar(CInt(36 * Math.Max(1.0, DeviceDpi / 96.0)))
+    End Sub
+
+    Private bottomToolsShown As Boolean = True
+
     Private Sub ArrangeBottomBar(rowHeight As Integer)
-        Dim need = If(draftStyle, toolsPanel.PreferredSize.Width, 0) + optionsPanel.PreferredSize.Width + penHost.Width + countLabel.Width
+        Dim need = If(draftStyle, toolsPanel.PreferredSize.Width, 0) + If(bottomToolsShown, optionsPanel.PreferredSize.Width + penHost.Width, 0) + countLabel.Width
         Dim twoRows = bottomBar.ClientSize.Width > 0 AndAlso need > bottomBar.ClientSize.Width
         Dim wanted = If(twoRows, 2 * rowHeight, rowHeight)
         Dim side = If(twoRows, DockStyle.Bottom, DockStyle.Right)
@@ -428,7 +443,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim wanted = False
         If showFields AndAlso Not draftStyle Then
             Dim current = cad.CadFrame.ActiveAction
-            wanted = Not (current Is Nothing OrElse TypeOf current Is CADability.Actions.SelectObjectsAction) OrElse SelectedObjects().Count > 0
+            wanted = Not (current Is Nothing OrElse TypeOf current Is CADability.Actions.SelectObjectsAction OrElse TypeOf current Is StepAction) OrElse SelectedObjects().Count > 0
         End If
         If commandHost.Visible = wanted Then Return
         If wanted Then PlaceFields()
@@ -597,6 +612,13 @@ Partial Friend NotInheritable Class CadWorkspace
         If total = lastStructureCount AndAlso (Date.UtcNow - lastStructureCheck).TotalSeconds < 3 Then Return
         lastStructureCount = total
         lastStructureCheck = Date.UtcNow
+        If Not draftStyle Then
+            ' Tagasivõtmine või kustutamine: valitud osa ei pruugi enam olla.
+            If pickedHit.Found AndAlso Not SceneItems().Contains(pickedHit.Item) Then PickNothing()
+            FollowSheet()
+            Dim facts = PartFacts()
+            If partNote.Text <> facts Then partNote.Text = facts
+        End If
         Dim lines = 0, curves = 0, chains = 0, texts = 0, sizes = 0, solids = 0, faces = 0, helpers = 0, others = 0
         If total <= 20000 Then
             Dim all = model.AllObjects
@@ -667,7 +689,8 @@ Partial Friend NotInheritable Class CadWorkspace
         commandHost.Visible = False
         ApplySideBar()
         ApplySizes()
-        statusLabel.Text = DxfSorter.UiText.Translate(If(flat, FlatPrompt, "Vali käsk ülevalt või vasakult; väärtused küsib käsk lõuendi paremas ülanurgas. Hiire rullik suumib, keskmine nupp nihutab."))
+        ShowImportPanel()
+        statusLabel.Text = DxfSorter.UiText.Translate(If(flat, FlatPrompt, "Alusta käsuga Uus leht või tee leht joonisest. Keskmine nupp pöörab, Ctrl + keskmine nihutab, rullik suumib."))
         If cad Is Nothing Then Return
         Try
             AssignIcons()
@@ -692,8 +715,7 @@ Partial Friend NotInheritable Class CadWorkspace
                 If Not HasObjects() Then ShowStartArea() Else TryCast(cad.CadFrame.ActiveView, CADability.ModelView)?.ZoomTotal(1.1)
             ElseIf changed OrElse Not HasObjects() Then
                 ' 3D mudel avaneb ruumilises vaates; tühjal mudelil on näha võrk nullpunkti ümber (enne jäi pealtvaade, nullpunkt akna nurgas).
-                LookFrom(New CADability.GeoVector(-1, -1, -1), CADability.GeoVector.ZAxis)
-                If HasObjects() Then SendCommand("MenuId.Zoom.Total") Else ShowStartArea()
+                SeeHome()
             End If
             lastStructureCount = -1
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
@@ -754,6 +776,11 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Sub PaintFlatBackground(paint As CADability.IPaintTo3D, view As CADability.ModelView, ByRef handled As CADability.ModelView.BackgroundTaskHandled)
         handled = CADability.ModelView.BackgroundTaskHandled.Nothing
         Try
+            If Not draftStyle Then
+                PaintScene(paint, view)
+                handled = CADability.ModelView.BackgroundTaskHandled.CoordCross Or CADability.ModelView.BackgroundTaskHandled.Grid Or CADability.ModelView.BackgroundTaskHandled.DrawingPlane
+                Return
+            End If
             ' Vaate suuna vahetus teeb uue projektsiooni, kus joone laiust ei kasutata – jooned jäid ühe piksli laiuseks.
             If Not view.Projection.UseLineWidth Then view.Projection.UseLineWidth = True
             paint.UseZBuffer(False)
@@ -819,6 +846,8 @@ Partial Friend NotInheritable Class CadWorkspace
                     Dim used = styles.GetDefault(purpose)
                     If used Is Nothing Then Continue For
                     If chosenColour IsNot Nothing Then used.ColorDef = chosenColour
+                    ' 3D keha on hall ka tegemise ajal (must keha näitas ainult piirjoont).
+                    If purpose = CADability.Attribute.Style.EDefaultFor.Solids Then used.ColorDef = cad.CadFrame.Project.ColorList.CreateOrFind("Keha hall", PlainColour)
                     If drawingPen IsNot Nothing Then used.LineWidth = drawingPen
                 Next
             End If
@@ -849,6 +878,7 @@ Partial Friend NotInheritable Class CadWorkspace
         If (Date.UtcNow - lastStateCheck).TotalMilliseconds < 250 Then Return
         lastStateCheck = Date.UtcNow
         Try
+            RefreshImportPanel()
             ' 1.27.1: abijoone režiim lõpeb alles siis, kui käsk on päriselt läbi (tagasi valimises). Enne lõppes see ka siis, kui käsu
             ' ajal oli korraks peal mõni teine tegevus (keskmise nupuga nihutamine, suum) – ja joon tuli tavaline, mitte abijoon.
             Dim current = cad.CadFrame.ActiveAction
@@ -891,8 +921,8 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ' ---------- vasak tööriistariba: sisu ja kohandamine ----------
 
-    Private Shared ReadOnly SideDefaults3D As String() = {"Isomeetria|viewiso", "Pealt|viewtop", "Eest|viewfront", "Paremalt|viewright", "-",
-        "Kõik nähtavale|zoomfit", "Suumi aknaga|zoomwindow", "-", "Pressi välja|extrude", "Tõmba pinda|pushpull", "Kast|box", "Silinder|cylinder"}
+    Private Shared ReadOnly SideDefaults3D As String() = {"Uus leht|sheetnew", "Sein|wall", "Tõmba serva|pulledge", "Ring-ava|holeround", "Nelinurkne ava|holerect", "Laota lahti|unfold", "Mõõda|measure", "-",
+        "Algvaade|viewiso", "Kogu detail aknasse|zoomfit", "Otsevaade pinnale|viewplan", "Pealt|viewtop", "Eest|viewfront", "Paremalt|viewright"}
 
     Private Shared Function SideFile() As String
         Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DxfSorter", "joonestus-kulgriba.txt")

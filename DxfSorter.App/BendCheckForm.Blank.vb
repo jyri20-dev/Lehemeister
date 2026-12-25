@@ -59,7 +59,7 @@ Partial Friend Class BendCheckForm
 
     ''' <summary>Näitab jooniselt loetud laotust: mõõt, avad, joonise andmed; täidab materjali, paksuse ja tööriistad.</summary>
     Private Sub LoadBlank(fileName As String, blank As FlatBlank, Optional readFacts As DrawingFacts = Nothing,
-                          Optional plate As Boolean = False)
+                          Optional plate As Boolean = False, Optional bendsKnown As Boolean = False)
         Dim facts = If(readFacts, DrawingFactsFor(fileName, blank.Document))
         Dim notes As New List(Of String)
 
@@ -119,6 +119,11 @@ Partial Friend Class BendCheckForm
         exportButton.Enabled = True
         dirty = False
         RecalculateNow()
+        ' Paindejoonteta kontuuri järel on 3D tühi ja ääri ei ole: miks nii on ja mida teha, peab olema näha.
+        If Not plate AndAlso Not bendsKnown Then
+            UiToast.Notify(Me, DxfSorter.UiText.Translate("Joonisel ei ole paindejooni: lisa need Joonestuses (Paindejoon) või sisesta ääremõõdud ja nurgad tabelisse.") &
+                           If(blank.Separate > 0, Environment.NewLine & DxfSorter.UiText.Translate("Joonisel on mitu eraldi kontuuri, loeti ainult suurim."), ""), ToastKind.Warning)
+        End If
     End Sub
 
     ''' <summary>Salvestab jooniselt loetud lõikekontuuri DXF-ina (kaared kaartena, avad ringidena).</summary>

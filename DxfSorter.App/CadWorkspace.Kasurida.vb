@@ -19,8 +19,8 @@ Partial Friend NotInheritable Class CadWorkspace
     Private ReadOnly endButton As New Button With {.Text = "Lõpp", .FlatStyle = FlatStyle.Flat, .TabStop = False, .Enabled = False}
     Private ReadOnly calcButton As New Button With {.FlatStyle = FlatStyle.Flat, .TabStop = False}
     Private ReadOnly historyButton As New Button With {.FlatStyle = FlatStyle.Flat, .TabStop = False}
-    Private ReadOnly coordLabel As New Label With {.AutoSize = False, .TextAlign = ContentAlignment.MiddleLeft, .Text = "X:            Y:            mm"}
-    Private ReadOnly resultLabel As New Label With {.AutoSize = False, .TextAlign = ContentAlignment.MiddleLeft, .AutoEllipsis = True}
+    Private ReadOnly coordLabel As New Label With {.Tag = "live", .AutoSize = False, .TextAlign = ContentAlignment.MiddleLeft, .Text = "X:            Y:            mm"}
+    Private ReadOnly resultLabel As New Label With {.Tag = "live", .AutoSize = False, .TextAlign = ContentAlignment.MiddleLeft, .AutoEllipsis = True}
     Private ReadOnly copiesLabel As New Label With {.AutoSize = False, .TextAlign = ContentAlignment.MiddleRight, .Text = "Koopiaid:", .Visible = False}
     Private ReadOnly copiesBox As New NumericUpDown With {.Minimum = 1, .Maximum = 500, .Value = 1, .Visible = False, .TabStop = False}
     Private ReadOnly typedBefore As New List(Of String)
@@ -67,7 +67,10 @@ Partial Friend NotInheritable Class CadWorkspace
                                             End Using
                                         End Sub
         AddHandler commandPanel.Resize, Sub() PlaceCommandPanel()
-        AddHandler exactBox.TextChanged, Sub() ShowButtons()
+        AddHandler exactBox.TextChanged, Sub()
+                                             ShowButtons()
+                                             RunningSteps()?.TypedChanged(exactBox.Text)
+                                         End Sub
     End Sub
 
     Private Sub FocusCanvas()
@@ -81,7 +84,7 @@ Partial Friend NotInheritable Class CadWorkspace
     ' Kõik kõrgused ja laiused ekraani eralduse järgi (kutsub ApplySizes).
     Private Sub StyleCommandPanel(strip As Color, ink As Color, paper As Color)
         Dim ratio = Math.Max(1.0, DeviceDpi / 96.0)
-        Dim wanted = CInt(If(draftStyle, 84, 30) * ratio)
+        Dim wanted = CInt(84 * ratio)
         If commandPanel.Height <> wanted Then commandPanel.Height = wanted
         commandPanel.BackColor = strip
         For Each button In {allButton, okButton, endButton, calcButton, historyButton}
@@ -111,15 +114,6 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim ratio = Math.Max(1.0, DeviceDpi / 96.0)
         Dim px = Function(value As Double) CInt(value * ratio)
         Dim wide = commandPanel.ClientSize.Width
-        For Each part In New Control() {allButton, okButton, endButton, calcButton, historyButton, exactBox, coordLabel, resultLabel}
-            part.Visible = draftStyle
-        Next
-        If Not draftStyle Then
-            copiesLabel.Visible = False
-            copiesBox.Visible = False
-            statusLabel.SetBounds(0, 0, wide, commandPanel.ClientSize.Height)
-            Return
-        End If
         Dim row = px(26), gap = px(4), buttonWide = px(76)
         Dim right = wide - gap
         okButton.SetBounds(right - buttonWide, px(3), buttonWide, row)
@@ -227,9 +221,23 @@ Partial Friend NotInheritable Class CadWorkspace
         End Try
     End Sub
 
+    ''' <summary>Klõps joonisel kinnitab trükitud väärtuse nagu Enter.</summary>
+    Friend Sub SubmitTyped()
+        Refused = False
+        If exactBox.TextLength > 0 Then ApplyExact()
+    End Sub
+
+    ''' <summary>Viimane klõpsuga kinnitatud arv ei sobinud: klõps ise siis midagi ei tee.</summary>
+    Friend Property Refused As Boolean
+
+    Friend Sub DropTyped()
+        exactBox.Clear()
+    End Sub
+
     ''' <summary>Teade järgmise juhise ette (näiteks miks tulemust ei tulnud).</summary>
     Friend Sub Say(text As String)
         stepNote = DxfSorter.UiText.Translate(text)
+        Refused = True
         Dim action = RunningSteps()
         ' Käsu enda sees (järgmine küsimus alles tuleb) jääb teade ootama: see näidatakse järgmise juhise ees.
         If action IsNot Nothing AndAlso action.IsBusy Then Return
@@ -290,7 +298,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim angle = d.Angle * 180 / Math.PI
         If angle < 0 Then angle += 360
         resultLabel.Text = "ΔX " & Mm(d.X) & "   ΔY " & Mm(d.Y) & "   " & DxfSorter.UiText.Translate("pikkus") & " " & Mm(d.Size) & "   " & DxfSorter.UiText.Translate("nurk") & " " &
-            angle.ToString("0.##", Globalization.CultureInfo.CurrentCulture) & "°"
+            angle.ToString("0.##", Globalization.CultureInfo.InvariantCulture) & "°"
     End Sub
 
     Private Sub ShowPlace(p As DPoint)
@@ -423,8 +431,23 @@ Partial Friend NotInheritable Class CadWorkspace
         Return New CadStep With {.Prompt = prompt, .WantsSpot = True, .Base = base, .Preview = preview}
     End Function
 
-    Private Shared Function AskSpotOrValue(prompt As String, Optional base As DPoint? = Nothing, Optional preview As Func(Of DPoint, IEnumerable(Of DraftCurve)) = Nothing) As CadStep
-        Return New CadStep With {.Prompt = prompt, .WantsSpot = True, .WantsValue = True, .Base = base, .Preview = preview}
+    Private Shared Function AskSpotOrValue(prompt As String, Optional base As DPoint? = Nothing, Optional preview As Func(Of DPoint, IEnumerable(Of DraftCurve)) = Nothing, Optional placeFor As Func(Of Double, DPoint, DPoint) = Nothing,
+                                           Optional pointFirst As Boolean = False) As CadStep
+        ' Arvu samm: 12,5 on arv. Ainult seal, kus peaasi on punkt (pointFirst), tähendab koma X,Y.
+        Return New CadStep With {.Prompt = prompt, .WantsSpot = True, .WantsValue = True, .Base = base, .Preview = preview, .PlaceFor = placeFor, .NumberFirst = Not pointFirst}
+    End Function
+
+    ' Trükitud arv kohana: kaugus punktist hiire suunas, nurk punktist, pikkus antud suunas.
+    Private Shared Function AtDistance(c As DPoint, Optional share As Double = 1) As Func(Of Double, DPoint, DPoint)
+        Return Function(value, mouse) c + (value * share) * If(mouse.DistanceTo(c) < 0.0000001, New DPoint(1, 0), (mouse - c).Unit())
+    End Function
+
+    Private Shared Function AtAngle(c As DPoint) As Func(Of Double, DPoint, DPoint)
+        Return Function(value, mouse) c + DPoint.Polar(value * Math.PI / 180, Math.Max(1.0, mouse.DistanceTo(c)))
+    End Function
+
+    Private Shared Function AtLength(from As DPoint, u As DPoint) As Func(Of Double, DPoint, DPoint)
+        Return Function(value, mouse) from + value * u
     End Function
 
     Private Shared Function AskValue(prompt As String, Optional blank As Boolean = False) As CadStep

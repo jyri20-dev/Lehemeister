@@ -12,7 +12,7 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Shared Function Degrees(radians As Double) As String
         Dim value = radians * 180 / Math.PI
         If value < 0 Then value += 360
-        Return value.ToString("0.###", Globalization.CultureInfo.CurrentCulture) & "°"
+        Return value.ToString("0.###", Globalization.CultureInfo.InvariantCulture) & "°"
     End Function
 
     ''' <summary>Kahe punkti vahe: "" kaugus koos ΔX ja ΔY-ga, "X" ainult horisontaalne, "Y" ainult vertikaalne.</summary>
@@ -491,7 +491,8 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim view = TryCast(cad?.CadFrame.ActiveView, ModelView)
         If view Is Nothing Then Return
         Dim seen = view.GetVisibleBoundingRect()
-        Dim p = PlaceAt(at)
+        Dim world = view.Projection.PointWorld2D(at)
+        Dim p = If(draftStyle, PlaceAt(at), New DPoint(world.x, world.y))
         Dim wide = seen.Width * factor, tall = seen.Height * factor
         If wide < 0.001 OrElse wide > 10000000.0 Then Return
         Dim left = If(centred, p.X - wide / 2, p.X - (p.X - seen.Left) * factor), bottom = If(centred, p.Y - tall / 2, p.Y - (p.Y - seen.Bottom) * factor)

@@ -16,6 +16,11 @@ Namespace Bending
         Public Property Length As Double
         ''' <summary>True: pikkus on lõigatud DXF-i kontuuriga, False: PDF-i joone pikkus.</summary>
         Public Property ClippedToContour As Boolean
+        ''' <summary>1.40.0: painde ala laius lahtilaotusel, kui see ei tule K-tegurist (kinnine äärepaine); NaN = K-teguri järgi.</summary>
+        Public Property Zone As Double = Double.NaN
+        ''' <summary>1.40.0: K-tegur, millega see laotus tehti (joonisel tekst K=…, kirjutab Joonestus); NaN = teadmata, kehtib vaikimisi tegur.
+        ''' Ilma selleta tuleksid tööriista järgi tehtud laotusest tagasi arvutatud välismõõdud valed.</summary>
+        Public Property KFactor As Double = Double.NaN
     End Class
 
     ''' <summary>Pinnalaotuse joonise painete kontroll ilma simulatsioonita: iga paine mahaarvamine, pingi jõud ja tööriistapiirid

@@ -136,7 +136,18 @@ Friend NotInheritable Class CadRibbon
         shownMode = mode
         hoverItem = Nothing
         Invalidate()
+        RaiseEvent TabChanged()
     End Sub
+
+    ''' <summary>Avati teine sakk.</summary>
+    Public Event TabChanged()
+
+    ''' <summary>Avatud on režiimi mõni lisasakk (mitte töösakk ega Fail).</summary>
+    Friend ReadOnly Property OnSideTab As Boolean
+        Get
+            Return activeTab IsNot Nothing AndAlso activeTab.Mode <> "" AndAlso Not activeTab.Home
+        End Get
+    End Property
 
     ''' <summary>Paremklõps nupul (vasaku tööriistariba kohandamiseks).</summary>
     Public Event ItemRightClicked(item As RibbonItem, place As Point)
@@ -530,6 +541,7 @@ Friend NotInheritable Class CadRibbon
         Dim page = tabs.FirstOrDefault(Function(t) t.Shown AndAlso t.Bounds.Contains(e.Location))
         If page IsNot Nothing Then
             activeTab = page
+            RaiseEvent TabChanged()
             hoverItem = Nothing
             tips.SetToolTip(Me, "")
             Invalidate()

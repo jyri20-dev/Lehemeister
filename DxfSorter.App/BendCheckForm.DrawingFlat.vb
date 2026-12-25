@@ -351,7 +351,7 @@ Partial Friend Class BendCheckForm
         ' Materjal, paksus ja tööriistad lähevad vormi sama teed mis lahtilaotuse avamisel.
         If blank IsNot Nothing Then
             ' PDF-profiilijoonisel CAD-faili ei ole: laotus on PDF-ist (nimi, materjal ja paksus samuti).
-            LoadBlank(If(cad, fileName), blank, If(preferDrawingFacts, facts, Nothing))
+            LoadBlank(If(cad, fileName), blank, If(preferDrawingFacts, facts, Nothing), bendsKnown:=marks.Count > 0)
         Else
             loadedBlank = Nothing
             Dim materialNote = AutoSelectMaterial(pdf, If(facts.Thickness > 0, facts.Thickness, Thickness()))
@@ -728,12 +728,17 @@ Partial Friend Class BendCheckForm
     End Sub
 
     ''' <summary>Täidab tabeli joonise painetega. Sama ridade arvu korral uuendatakse ainult arvutatud veerge (sisestatav lahter võib olla redigeerimisel).</summary>
+    ' Joonise painded, mille järgi tabel täideti.
+    Private filledMarks As List(Of DrawingBendMark)
+
     Private Sub FillDrawingBendGrid()
         If lastFlatMarks Is Nothing Then Return
         fillingDrawingBends = True
         Try
-            Dim rebuildRows = drawingBendGrid.Rows.Count <> lastFlatMarks.Count
+            ' 1.40.0: ka siis, kui uuel joonisel on sama palju paindeid – muidu jäid tabelisse eelmise joonise nurk, suund ja raadius.
+            Dim rebuildRows = drawingBendGrid.Rows.Count <> lastFlatMarks.Count OrElse filledMarks IsNot lastFlatMarks
             If rebuildRows Then
+                filledMarks = lastFlatMarks
                 drawingBendGrid.EndEdit()
                 drawingBendGrid.Rows.Clear()
                 For Each mark In lastFlatMarks
@@ -1009,7 +1014,7 @@ Partial Friend Class BendCheckForm
                         Dim source = lastFlatMarks(drawingSimOrder(orderIndex))
                         Dim angle = If(orderIndex < stepNumber, source.Angle, Math.Max(0.5, source.Angle * fraction))
                         stepMarks.Add(New DrawingBendMark With {.X1 = source.X1, .Y1 = source.Y1, .X2 = source.X2, .Y2 = source.Y2,
-                                                              .Angle = angle, .Up = source.Up, .Radius = source.Radius, .Length = source.Length})
+                                                              .Angle = angle, .Up = source.Up, .Radius = source.Radius, .Length = source.Length, .KFactor = source.KFactor})
                     Next
                     Dim quads = PreviewQuads(BentModelBuilder.Build(lastFlatBlank.Contour, lastFlatBlank.Holes, stepMarks, lastFlatThickness, lastFlatBlank.Cutouts))
                     frames.Add(quads)

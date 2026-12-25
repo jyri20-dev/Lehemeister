@@ -289,6 +289,7 @@ Partial Friend NotInheritable Class CadWorkspace
             paint.SetLinePattern(Nothing)
             PaintJoints(paint)
             paint.SetLineWidth(Nothing)
+            PaintBendNotes(paint)
             Dim ink = If(darkCanvas, Color.White, Color.Black)
             Dim running = TryCast(cad.CadFrame.ActiveAction, StepAction)
             If running Is Nothing Then

@@ -61,10 +61,13 @@ Friend Class ImportForm
         Return Nothing
     End Function
 
-    Public Sub New(file As String, Optional forBending As Boolean = False, Optional scale As Double = 1)
+    Private ReadOnly startPage As Integer
+
+    Public Sub New(file As String, Optional forBending As Boolean = False, Optional scale As Double = 1, Optional firstPage As Integer = 1)
         ' 1.13.80: mõõtkava joonise mõõtudest ette antud (mitte alati 1).
         If scale >= CDbl(pdfScale.Minimum) AndAlso scale <= CDbl(pdfScale.Maximum) Then pdfScale.Value = CDec(Math.Round(scale, 3))
         sourcePath = file
+        startPage = firstPage
         isPdf = Path.GetExtension(file).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
         Me.forBending = forBending AndAlso isPdf
         AppTheme.Initialize(Me)
@@ -182,6 +185,7 @@ Friend Class ImportForm
         Try
             If isPdf Then
                 pdfPage.Maximum = Math.Max(1, PdfImporter.PageCount(sourcePath))
+                If startPage > 1 Then pdfPage.Value = Math.Min(pdfPage.Maximum, startPage)
             Else
                 image = ImageImporter.Load(sourcePath)
                 Dim perPixel = ImageImporter.MillimetresPerPixelFromDpi(image)

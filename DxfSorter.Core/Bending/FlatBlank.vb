@@ -42,6 +42,9 @@ Namespace Bending
         ''' Väljalõike sees olevad saared jäävad välja.</summary>
         Public ReadOnly Property Cutouts As New List(Of List(Of DrawSegment))
 
+        ''' <summary>Mitu eraldi detaili (suletud kontuuri) on joonisel suurima kontuuri kõrval; neid laotus ei sisalda.</summary>
+        Public Property Separate As Integer
+
         Private Sub New(contour As List(Of DrawSegment), holes As List(Of Hole), length As Double, width As Double, angle As Double,
                         area As Double, arcs As Integer, lines As Integer, inner As Integer, boxLength As Double, boxWidth As Double)
             Me.Contour = contour
@@ -70,6 +73,7 @@ Namespace Bending
                 text &= ", avad " & String.Join(", ", groups)
             End If
             If InnerLoops > 0 Then text &= ", sisemisi väljalõikeid " & InnerLoops.ToString(CultureInfo.CurrentCulture)
+            If Separate > 0 Then text &= ". Joonisel on veel " & Separate.ToString(CultureInfo.CurrentCulture) & " eraldi kontuuri, mida ei loetud"
             If SplinesAsArcs > 0 OrElse SplinesAsLines > 0 Then
                 text &= ". Splaine kaarteks " & SplinesAsArcs.ToString(CultureInfo.CurrentCulture) &
                     ", murdjoonteks " & SplinesAsLines.ToString(CultureInfo.CurrentCulture)
@@ -82,10 +86,19 @@ Namespace Bending
 
         ''' <summary>Loeb lahtilaotuse DXF-ist või DWG-ist. Viskab InvalidDataException, kui suletud kontuuri ei ole.</summary>
         Public Shared Function Load(fileName As String) As FlatBlank
-            Return FromDocument(BendProfileDetector.LoadDocument(fileName))
+            Return FromDocument(BendProfileDetector.LoadDocument(fileName), IsOwnDrawing(fileName))
+        End Function
+
+        ''' <summary>Joonestusest saadetud detail: väliskontuur on kindlasti detail, ka siis, kui plaat on juhtumisi A4 suurune.</summary>
+        Friend Shared Function IsOwnDrawing(fileName As String) As Boolean
+            Return Path.GetFullPath(fileName).StartsWith(Path.Combine(Path.GetTempPath(), "Lehemeister"), StringComparison.OrdinalIgnoreCase)
         End Function
 
         Public Shared Function FromDocument(document As DxfDocument) As FlatBlank
+            Return FromDocument(document, False)
+        End Function
+
+        Private Shared Function FromDocument(document As DxfDocument, ownDrawing As Boolean) As FlatBlank
             If document Is Nothing Then Throw New InvalidDataException("Joonis on tühi.")
             Dim holes As New List(Of Hole)
             Dim asArcs = 0, asLines = 0
@@ -111,7 +124,9 @@ Namespace Bending
                 Dim swap = boxLength : boxLength = boxWidth : boxWidth = swap
             End If
             ' Joonisleht (A4…A0 raam) ei ole lahtilaotus: muidu loeks programm paberi serva detaili kontuuriks.
-            Dim sheet = SheetName(outer, boxLength, boxWidth, inner)
+            ' Tühi või ainult avadega ristkülik on paberi raam ainult siis, kui see on täpselt paberi mõõdus; veerisega raami sees on joonis.
+            Dim filled = inner > 0 OrElse segments.Count - outer.Count >= 8
+            Dim sheet = If(ownDrawing, Nothing, SheetName(outer, boxLength, boxWidth, inner, If(filled, 45, 6)))
             If sheet IsNot Nothing Then
                 Throw New InvalidDataException("See on joonisleht (" & sheet & "): väliskontuur on paberi raam, mitte detaili kontuur. " &
                     "Lahtilaotuse lugemiseks ava laotuse DXF (CAD-i lehtmetalli laotuse eksport) või vali joonisel külgvaade.")
@@ -139,9 +154,18 @@ Namespace Bending
                     outside.ToString(CultureInfo.CurrentCulture) & " joont (teised vaated, nurgatempel).")
             End If
             Dim cutouts = InnerCutouts(outer, closedLoops)
+            ' Suurima kontuuri kõrval olev kontuur on teine detail ja selle avad ei kuulu siia (enne loeti need väljalõikeks ja avadeks).
+            Dim outerPolygon = Outline(outer)
+            Dim others = closedLoops.Where(Function(c) c IsNot outer AndAlso Not Outline(c).Any(Function(p) InPolygon(outerPolygon, p.X, p.Y))).ToList()
+            Dim apart = others.Select(AddressOf Outline).ToList()
+            Dim rings = holes.Where(Function(h) Not InPolygon(outerPolygon, h.X, h.Y)).ToList()
+            holes = holes.Except(rings).ToList()
+            inner -= others.Count
+            Dim separate = apart.Where(Function(c) Not apart.Any(Function(o) o IsNot c AndAlso InPolygon(o, c(0).X, c(0).Y))).Count() +
+                rings.Where(Function(h) Not apart.Any(Function(o) InPolygon(o, h.X, h.Y))).Count()
             Dim area = LoopArea(outer) - holes.Sum(Function(h) Math.PI * h.Diameter * h.Diameter / 4) - cutouts.Sum(Function(c) LoopArea(c))
             Dim blank = New FlatBlank(outer, holes.OrderBy(Function(h) h.X).ThenBy(Function(h) h.Y).ToList(), length, width, angle, area, asArcs, asLines, If(twins.Count > 0, cutouts.Count, inner),
-                                 boxLength, boxWidth) With {.Document = document}
+                                 boxLength, boxWidth) With {.Document = document, .Separate = separate}
             blank.Cutouts.AddRange(cutouts)
             Return blank
         End Function
@@ -195,7 +219,7 @@ Namespace Bending
         ''' <summary>Standardse joonislehe nimi, kui kontuur on paberi raam (nelinurk, mõõt kuni 6 mm standardist); muidu Nothing.
         ''' Raam võib olla joonistatud ka mõõtkavas (1:5 joonisel A3 raam 2100 × 1485 ühikut); siis peab raami sees olema joonise sisu
         ''' (vähemalt 5 suletud kujundit: vaated, nurgatempli lahtrid), et suurt ristkülikplaati ei peetaks joonislehaks.</summary>
-        Friend Shared Function SheetName(chain As List(Of DrawSegment), boxLength As Double, boxWidth As Double, Optional innerLoops As Integer = 0) As String
+        Friend Shared Function SheetName(chain As List(Of DrawSegment), boxLength As Double, boxWidth As Double, Optional innerLoops As Integer = 0, Optional margin As Double = 45) As String
             If chain.Count > 8 OrElse chain.Any(Function(segment) segment.IsArc) Then Return Nothing
             Dim sheets = New (Name As String, L As Double, W As Double)() {("A4 297 x 210 mm", 297, 210), ("A3 420 x 297 mm", 420, 297),
                 ("A2 594 x 420 mm", 594, 420), ("A1 841 x 594 mm", 841, 594), ("A0 1189 x 841 mm", 1189, 841)}
@@ -204,7 +228,7 @@ Namespace Bending
                 Dim l = boxLength / scale, w = boxWidth / scale
                 For Each sheet In sheets
                     ' Raam on tavaliselt paberist veidi väiksem (serva veeris), seepärast lubatud vahe on ühepoolne.
-                    If l <= sheet.L + 6 AndAlso l >= sheet.L - 45 AndAlso w <= sheet.W + 6 AndAlso w >= sheet.W - 45 Then
+                    If l <= sheet.L + 6 AndAlso l >= sheet.L - margin AndAlso w <= sheet.W + 6 AndAlso w >= sheet.W - margin Then
                         Return sheet.Name & If(scale > 1, ", mõõtkavas 1:" & scale.ToString("0.#", CultureInfo.InvariantCulture), "")
                     End If
                 Next
@@ -219,7 +243,7 @@ Namespace Bending
         Private Shared ReadOnly BendLayerPattern As New System.Text.RegularExpressions.Regex("(?i)(bend|painde|paine|taiv|bieg)",
             System.Text.RegularExpressions.RegexOptions.CultureInvariant)
         Private Shared ReadOnly AnnotationLayerPattern As New System.Text.RegularExpressions.Regex(
-            "(?i)(dim|text|tekst|note|m[oõ][oõ]t|marker|hidden|defpoints|cent(er|re)|telg|^forms?$)", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+            "(?i)(dim|text|tekst|note|vormistus|m[oõ][oõ]t|marker|hidden|defpoints|cent(er|re)|telg|^forms?$)", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
         Private Shared ReadOnly DownLayerPattern As New System.Text.RegularExpressions.Regex("(?i)(down|alla|unten)",
             System.Text.RegularExpressions.RegexOptions.CultureInvariant)
         Private Shared ReadOnly UpLayerPattern As New System.Text.RegularExpressions.Regex("(?i)((?<![a-zõäöü])up(?![a-zõäöü])|[üu]les|oben)",

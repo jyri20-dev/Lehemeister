@@ -194,6 +194,7 @@ Namespace Bending
         End Function
 
         Private Shared ReadOnly LayerAnglePattern As New Regex("(?<a>\d+(?:[.,]\d+)?)\s*[°º˚]", RegexOptions.CultureInvariant)
+        Private Shared ReadOnly NeutralPattern As New Regex("^\s*K\s*=\s*(?<k>0?[.,]\d+)\s*$", RegexOptions.CultureInvariant)
         Private Shared ReadOnly LayerRadiusPattern As New Regex("(?i)(?<![a-z])R\s?(?<r>\d+(?:[.,]\d+)?)", RegexOptions.CultureInvariant)
 
         ''' <summary>True: joonisel on sirgeid paindejoonte kihil (Bend Lines Up / Down, IV_BEND, BEND …): laotus loetakse kihi järgi.</summary>
@@ -291,6 +292,13 @@ Namespace Bending
             For Each item In texts
                 item.Text = If(item.Text, "").Replace("%%d", "°").Replace("%%D", "°").Replace("\U+00B0", "°").Replace("\u+00b0", "°")
             Next
+            ' 1.40.0: Joonestuse kirjutatud K-tegur; ilma selleta kehtib vaikimisi tegur.
+            Dim neutral = Double.NaN
+            For Each item In texts
+                Dim own = NeutralPattern.Match(item.Text)
+                If own.Success Then neutral = Num(own.Groups("k").Value)
+            Next
+            If Not (neutral >= 0.1 AndAlso neutral <= 0.6) Then neutral = Double.NaN
             texts = texts.Where(Function(t) LayerAnglePattern.IsMatch(t.Text)).ToList()
             Dim common = texts.Select(Function(t) Num(LayerAnglePattern.Match(t.Text).Groups("a").Value)).Distinct().ToList()
             Dim assumedAngle = 0, outsideView = 0, up = 0, down2 = 0
@@ -312,12 +320,13 @@ Namespace Bending
                 ElseIf common.Count = 1 Then
                     bendAngle = common(0)
                 End If
-                If Double.IsNaN(bendAngle) OrElse bendAngle <= 0 OrElse bendAngle >= 180 Then
+                ' 180° (kinnipressitud äär) ainult oma joonisel: võõral on 180° tavaliselt sirge või muu mõõt.
+                If Double.IsNaN(bendAngle) OrElse bendAngle <= 0 OrElse bendAngle > 180 OrElse (bendAngle = 180 AndAlso Double.IsNaN(neutral)) Then
                     bendAngle = 90
                     assumedAngle += 1
                 End If
                 Dim mark As New DrawingBendMark With {.X1 = line.X1 * s, .Y1 = line.Y1 * s, .X2 = line.X2 * s, .Y2 = line.Y2 * s,
-                                                      .Angle = bendAngle, .Up = bendUp(i), .Radius = bendRadius, .Length = lineLength * s}
+                                                      .Angle = bendAngle, .Up = bendUp(i), .Radius = bendRadius, .Length = lineLength * s, .KFactor = neutral}
                 DrawingBendCheck.ClipToContour(mark, result.Blank.Contour, ownStretch:=True)
                 If result.Marks.Any(Function(m) SameLine(m, mark)) Then Continue For
                 result.Marks.Add(mark)

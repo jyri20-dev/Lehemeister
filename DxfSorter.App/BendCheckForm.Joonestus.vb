@@ -34,7 +34,7 @@ Partial Friend Class BendCheckForm
         toSketchRow.Controls.Add(toSketchSolidButton)
         Dim hints As New ToolTip()
         ' Hallil nupul vihjet ei näidata: mis millal saadaval on, ütleb rea silt.
-        hints.SetToolTip(rowCaption, DxfSorter.UiText.Translate("Lahtilaotus: joonisest (PDF, DXF, DWG) avatud detail. 3D mudel: joonisest avatud detail või STEP-fail."))
+        hints.SetToolTip(rowCaption, DxfSorter.UiText.Translate("Lahtilaotus: joonisest (PDF, DXF, DWG) avatud detail või mõõtudega profiil. 3D mudel: joonisest avatud detail, mõõtudega profiil või STEP-fail."))
         hints.SetToolTip(toSketchFlatButton, DxfSorter.UiText.Translate("Avab lahtilaotuse koos paindejoontega Joonestuses 2D joonisena. Pärast muutmist toob nupp ""Edasi Painutusse"" selle samade painetega tagasi."))
         hints.SetToolTip(toSketchSolidButton, DxfSorter.UiText.Translate("Avab painutatud detaili Joonestuses 3D mudelina."))
         AddHandler toSketchFlatButton.Click, Sub() SendFlatToSketch()
@@ -61,19 +61,31 @@ Partial Friend Class BendCheckForm
     End Sub
 
     ''' <summary>Mis laotus on praegu avatud: "drawing" (joonisest avatud detail: lõikekontuur ja paindemärked), "blank" (paindejoonteta
-    ''' laotus) või "". STEP-mudeli, karbi ja mõõtudest tehtud profiili laotust siit ei saadeta: see on töökoja lahtilaotus (valitud
+    ''' laotus), "profile" (mõõtudest profiil, vt ProfileForSketch) või "". STEP-mudeli ja karbi laotust siit ei saadeta: see on töökoja lahtilaotus (valitud
     ''' tööriistade mahaarvamistega), mille Painutus loeks tagasi tulles joonise laotusena ja arvutaks mahaarvamise teist korda –
     ''' detail tuleks teiste mõõtudega (proovis ääred 34 → 33,43 mm). STEP-detail läheb Joonestusse 3D-mudelina.</summary>
     Private Function FlatSourceForSketch() As String
         If IsDrawingDerived() AndAlso lastFlatMarks.Count > 0 AndAlso lastFlatThickness > 0 Then Return "drawing"
         If loadedBlank IsNot Nothing Then Return "blank"
+        If ProfileForSketch() Then Return "profile"
         Return ""
+    End Function
+
+    ''' <summary>1.40.0 ("vastupidi painutusest Joonistusse"): mõõtudest või visandist tehtud profiil. Joonestusse läheb detail ise (välismõõdud,
+    ''' nurgad, raadiused, pikkus) lehtdetailina, mitte töökoja lahtilaotus: nii tuleb see tagasi täpselt samade mõõtudega.</summary>
+    Private Function ProfileForSketch() As Boolean
+        Return (inputMode = "manual" OrElse inputMode = "sketch" OrElse inputMode = "drawing") AndAlso current IsNot Nothing AndAlso current.BendCount > 0 AndAlso current.Thickness > 0 AndAlso partWidthBox.Value > 0
+    End Function
+
+    Private Function ProfileSheet() As SheetPart
+        Return SheetPart.FromProfile(current, CDbl(partWidthBox.Value))
     End Function
 
     ''' <summary>Mis 3D-detail on praegu avatud: "drawing" (joonisest tehtud tahkis), "step" (avatud STEP-fail) või "".</summary>
     Private Function SolidSourceForSketch() As String
         If IsDrawingDerived() AndAlso lastFlatMarks.Count > 0 AndAlso lastFlatThickness > 0 Then Return "drawing"
         If inputMode = "step" AndAlso stepModel IsNot Nothing AndAlso OpenedStepFile() IsNot Nothing Then Return "step"
+        If ProfileForSketch() Then Return "profile"
         Return ""
     End Function
 
@@ -100,15 +112,21 @@ Partial Friend Class BendCheckForm
             Dim document As netDxf.DxfDocument
             Dim bends As Integer
             Dim blank = If(source = "drawing", lastFlatBlank, loadedBlank)
-            Dim outline = blank.Contour
-            Dim extent = Math.Max(outline.Max(Function(s) Math.Max(s.X1, s.X2)) - outline.Min(Function(s) Math.Min(s.X1, s.X2)),
+            Dim extent = 0.0
+            If source <> "profile" Then
+                Dim outline = blank.Contour
+                extent = Math.Max(outline.Max(Function(s) Math.Max(s.X1, s.X2)) - outline.Min(Function(s) Math.Min(s.X1, s.X2)),
                                   outline.Max(Function(s) Math.Max(s.Y1, s.Y2)) - outline.Min(Function(s) Math.Min(s.Y1, s.Y2)))
+            End If
             ' Paksus kirjutatakse joonisele (t=…) ainult siis, kui see on jooniselt loetud või kasutaja ise valinud. Vaikimisi jäänud
             ' paksus (hoiatus "Paksust jooniselt ei leitud" on peal) ja paindejoonteta laotuse paksus jäävad kirjutamata – muidu tuleks
             ' see tagasi kui joonise paksus ja hoiatus kaoks.
             If source = "drawing" Then
                 document = FlatSketch.BendLayerDxf(blank, lastFlatMarks, If(drawingThicknessUnknown, 0, lastFlatThickness), SketchTextHeight(extent))
                 bends = lastFlatMarks.Count
+            ElseIf source = "profile" Then
+                document = ProfileSheet().ToDxf(SketchTextHeight(Math.Max(CDbl(partWidthBox.Value), current.OuterSegments.Sum())))
+                bends = current.BendCount
             Else
                 document = FlatSketch.BendLayerDxf(blank, Array.Empty(Of DrawingBendMark)(), 0, SketchTextHeight(extent))
             End If
@@ -142,9 +160,13 @@ Partial Friend Class BendCheckForm
                 target = Path.Combine(folder, SketchFileName() & ".step")
                 ' Sama mudel, mida Painutus ise näitab (OpenBentInBending): ristuvate painete nurk on lihtsustatud, painde tsooni ulatuvad
                 ' väljalõiked võivad puududa. Täpse nõudega "Salvesta STEP…" selliseid detaile ei kirjuta.
-                Dim report As New BentSolidReport With {.SimplifyCorners = True}
-                BentSolidStep.Write(target, SketchFileName(), lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, report, lastFlatBlank.Cutouts)
-                simplified = String.Join(" ", report.Notes)
+                If source = "profile" Then
+                    ProfileSheet().Fold(target, SketchFileName())
+                Else
+                    Dim report As New BentSolidReport With {.SimplifyCorners = True}
+                    BentSolidStep.Write(target, SketchFileName(), lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, report, lastFlatBlank.Cutouts)
+                    simplified = String.Join(" ", report.Notes)
+                End If
             End If
             Diagnostics.EventInfo("Painutus: 3D-mudel Joonestusse", "allikas=" & source & If(simplified = "", "", Environment.NewLine & simplified), target)
             RaiseEvent OpenInSketch(target, False)

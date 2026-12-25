@@ -154,6 +154,9 @@ Namespace Bending
         ' Painde tsooni ulatuvad avad ja väljalõiked (kevendussälgud), mis jäeti tahkisest välja (ainult SimplifyCorners korral).
         Private ReadOnly skippedCutouts As New List(Of BentSkippedCutout)
 
+        ' Neutraalkihi koht paksuses; vaikimisi KFactor, Joonestuse lehtdetailil valitud tööriista mahaarvamise järgi.
+        Private neutral As Double = KFactor
+
         Private Sub New(thickness As Double)
             t = thickness
         End Sub
@@ -461,7 +464,9 @@ Namespace Bending
                 bd.R = If(Double.IsNaN(mark.Radius) OrElse mark.Radius < 0, t, mark.Radius)
                 ' Tagasipöörde kihid ei tohi kokku langeda (null raadius annaks kattuvad tahud).
                 If ClosedHem.IsHem(mark.Angle) Then bd.R = Math.Max(bd.R, 0.1)
-                bd.Rho = bd.R + KFactor * t
+                bd.Rho = If(Double.IsNaN(mark.Zone), bd.R + If(Double.IsNaN(mark.KFactor), neutral, mark.KFactor) * t, mark.Zone / bd.Beta)
+                ' Oma joonise kinnipressitud äär: sama rusikareegel mis detaili tegemisel.
+                If Double.IsNaN(mark.Zone) AndAlso Not Double.IsNaN(mark.KFactor) AndAlso ClosedHem.IsHem(mark.Angle) Then bd.Rho = (2 * ClosedHem.OuterSetback(bd.R, t) - ClosedHem.DefaultFactor * t) / bd.Beta
                 bd.W = bd.Beta * bd.Rho
                 bd.Sg = If(mark.Up, 1.0, -1.0)
                 bends.Add(bd)
@@ -1430,7 +1435,7 @@ NextHole:
         ' ---------- puu: põhiosa → paine → osa ----------
         Private Sub BuildTree()
             If flats.Count = 0 Then Throw New InvalidDataException("Tasaseid osi ei leitud.")
-            Dim root = flats.OrderByDescending(Function(f) f.Area).First()
+            Dim root = RootRegion()
             root.Path = New List(Of Integer)
             Dim queue As New Queue(Of Region)
             queue.Enqueue(root)
@@ -1440,8 +1445,10 @@ NextHole:
                     Dim b = bends(bi)
                     If b.HasParent Then Continue For
                     b.HasParent = True
-                    ' Telg nii, et vanem osa jääb -n poolele.
-                    Dim probe = items(parentPart.Outer.First(Function(j) items(j).Kind = 0)).Part.PointAt(0.5)
+                    ' Telg nii, et vanem osa jääb -n poolele. 1.39.1: poole näitab vanema osa oma painde serv; enne võeti kontuuri esimene
+                    ' serv, mis kitsama seina kõrval (leevendus) võib olla painde keskjoonest teisel pool – siis volditi sein vale joone ümber.
+                    Dim border = parentPart.Outer.Concat(parentPart.Holes.SelectMany(Function(hole) hole)).FirstOrDefault(Function(j) items(j).Kind = 2 AndAlso items(j).BendIndex = bi, -1)
+                    Dim probe = items(If(border >= 0, border, parentPart.Outer.First(Function(j) items(j).Kind = 0))).Part.PointAt(0.5)
                     If (probe.X - b.Cx) * b.Nx + (probe.Y - b.Cy) * b.Ny > 0 Then
                         b.Ux = -b.Ux : b.Uy = -b.Uy
                         b.Nx = -b.Uy : b.Ny = b.Ux

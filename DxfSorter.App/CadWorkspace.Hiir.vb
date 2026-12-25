@@ -41,6 +41,9 @@ Partial Friend NotInheritable Class CadWorkspace
         {"L"c, (4.5, "0,10 0,0 4.5,0")},
         {"X"c, (5, "0,0 5,10;0,10 5,0")},
         {"Y"c, (5, "0,10 2.5,5 5,10;2.5,5 2.5,0")},
+        {"↑"c, (4, "2,0 2,10;0,6.6 2,10 4,6.6")},
+        {"↓"c, (4, "2,10 2,0;0,3.4 2,0 4,3.4")},
+        {"?"c, (5, "0.3,8 1.5,10 3.8,10 5,8.4 5,6.8 2.6,4.6 2.6,2.8;2.2,0 3,0 3,0.8 2.2,0.8 2.2,0")},
         {" "c, (3, "")}}
 
     Private Shared ReadOnly glyphs As New Dictionary(Of Char, (Wide As Double, Strokes As DPoint()()))

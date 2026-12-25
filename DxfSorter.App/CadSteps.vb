@@ -42,6 +42,7 @@ Friend Enum StepAnswer
     Frame
     Words
     Blank
+    Place
 End Enum
 
 ''' <summary>Üks küsimus käsureal: mida oodatakse, mida seni näidatakse ja mis vastuseks tuli.</summary>
@@ -72,6 +73,17 @@ Friend NotInheritable Class CadStep
     ''' <summary>Element tähendab kogu kontuuri, kuhu ta kuulub.</summary>
     Public Property WholeContour As Boolean
     Public Property WantsWords As Boolean
+    ''' <summary>1.39.1: vastasnurk laiuse ja kõrgusega (150 300, 150x300); ainult üks arv on laius (Gave = Value).</summary>
+    Public Property WantsSize As Boolean
+    ''' <summary>1.39.1: arvu samm, kus sobib ka punkt. Trükitud koma on arvu osa (12,5), punkt käib klõpsuga või kujul =30,40.</summary>
+    Public Property NumberFirst As Boolean
+    ''' <summary>1.39.1: arv, mille asemel võib anda kohe kaks (laius ja kõrgus: 40 20, 40x20).</summary>
+    Public Property WantsPair As Boolean
+    ''' <summary>1.39.1: Orto seda punkti ei sirgenda (ristküliku vastasnurk jääks muidu ilma kõrguseta).</summary>
+    Public Property IgnoresOrtho As Boolean
+    ''' <summary>1.39.1: kus oleks hiir, kui see näitaks trükitud arvu (raadius, pikkus, nurk): eelvaade käib trükkimisega kaasas.
+    ''' Teine argument on hiire koht.</summary>
+    Public Property PlaceFor As Func(Of Double, DPoint, DPoint)
     ''' <summary>Tühi Enter või OK on vastus.</summary>
     Public Property WantsBlank As Boolean
     ''' <summary>Koopiate arvu väli käsurea lõpus.</summary>
@@ -108,7 +120,40 @@ Friend NotInheritable Class CadStep
     ''' <summary>Samm mäletab objekti, mida Chosen ei näita (tekst): pärast tagasivõtmist algab käsk otsast.</summary>
     Public Property Holds As Boolean
 
+    ' ---------- 3D mudel (1.40.0) ----------
+    ''' <summary>Pinnatükk hiire all: milline sobib. Vastus on Target.</summary>
+    Public Property WantsPlace As Func(Of CadWorkspace.SceneHit, Boolean)
+    ''' <summary>Paksuse külg võidab pinna juba mõne piksli kauguselt.</summary>
+    Public Property NearRims As Boolean
+    ''' <summary>Seina kogu pind, ka olemasolevate avade kohal (ava nihutamine).</summary>
+    Public Property WholeWall As Boolean
+    ''' <summary>Ava: selle serva lähedal või sees.</summary>
+    Public Property WantsHole As Boolean
+    ''' <summary>Koht, mille hiire alt võtta (nurk); Nothing: siin ei ole.</summary>
+    Public Property SnapPlace As Func(Of CadWorkspace.SceneHit, DPoint?)
+    ''' <summary>Vajutus valib kohe, lohistamine annab järgmise sammu väärtuse (nagu tema 3D CAD-is servast tõmmates).</summary>
+    Public Property Grabs As Boolean
+    ''' <summary>Väärtus hiire koha järgi ruumis (seina kõrgus, serva nihe).</summary>
+    Public Property Slider As Func(Of System.Drawing.Point, Double)
+    ''' <summary>Koht põrandal või viimasel seinal, ümardatud ruudustiku järgi.</summary>
+    Public Property WantsFloor As Boolean
+    ''' <summary>Eelvaade detailina; Nothing: selles kohas tulemust ei ole.</summary>
+    Public Property Live As Func(Of CadWorkspace.StepAction, DxfSorter.Bending.SheetPart)
+    ''' <summary>Millise seina (number tulemuses) osad on eelvaates kollased; -1: mitte ükski.</summary>
+    Public Property LiveWall As Func(Of DxfSorter.Bending.SheetPart, Integer)
+    ''' <summary>Mõõtjoone otsad ruumis.</summary>
+    Public Property Ruler As Func(Of CadWorkspace.StepAction, CADability.GeoPoint())
+    ''' <summary>Mudeli objekt, mille asemel eelvaadet näidatakse.</summary>
+    Public Property LiveFor As IGeoObject
+
+    Public ReadOnly Property InSpace As Boolean
+        Get
+            Return WantsPlace IsNot Nothing OrElse Slider IsNot Nothing OrElse WantsFloor
+        End Get
+    End Property
+
     ' ---------- vastus ----------
+    Public Property Target As CadWorkspace.SceneHit
     Public Property Gave As StepAnswer
     Public Property Spot As DPoint
     Public Property Number As Double
@@ -172,6 +217,23 @@ Partial Friend NotInheritable Class CadWorkspace
         Private clickedAt As System.Drawing.Point
         Private clickedWhen As Date
         Public ReadOnly Property Marked As New List(Of Piece)
+        ' 3D: pinnatükk hiire all, väärtus hiire koha järgi ja kas vajutusega juba valiti (lohistamine).
+        Public Property Under As SceneHit
+        Public Property Slid As Double
+        Private grabbed As Boolean
+
+        ''' <summary>Hiire koht lõuendil (pikslites).</summary>
+        Public ReadOnly Property ScreenPlace As System.Drawing.Point
+            Get
+                Return place
+            End Get
+        End Property
+
+        ''' <summary>Käsk algas lohistamisest: nupu lahtilaskmine annab väärtuse.</summary>
+        Public Sub Grab(at As System.Drawing.Point)
+            grabbed = True
+            pressedAt = at
+        End Sub
         Private place As System.Drawing.Point
         Private busy As Boolean
 
@@ -224,8 +286,104 @@ Partial Friend NotInheritable Class CadWorkspace
             Return candidate.Found AndAlso (Current.Accept Is Nothing OrElse Current.Accept(candidate))
         End Function
 
-        ''' <summary>Hiir liikus: haaratav punkt, hiire all olev element või nurk.</summary>
+        ''' <summary>Hiire koht (haaratud või sirgendatud), ka siis, kui eelvaade näitab trükitud väärtust.</summary>
+        Public Property MousePointer As DPoint
+        ''' <summary>Hiir on selle käsu ajal joonisel olnud: alles siis on teada, kuhu poole arv läheb.</summary>
+        Public Property MouseKnown As Boolean
+        ''' <summary>Käsureale trükitud, aga veel kinnitamata tekst.</summary>
+        Private typed As String = ""
+        ''' <summary>Trükitud väärtuse koht joonisel; Nothing: midagi ei ole trükitud või see ei määra kohta.</summary>
+        Private imagined As DPoint?
+
+        ''' <summary>Käsurea tekst muutus: eelvaade näitab trükitud mõõtu.</summary>
+        Public Sub TypedChanged(text As String)
+            text = If(text, "").Trim()
+            If text = typed Then Return
+            typed = text
+            If Current Is Nothing OrElse busy Then Return
+            Follow(place)
+            owner.PointerMoved(Me)
+        End Sub
+
+        ''' <summary>Hiir liikus: haaratav punkt, hiire all olev element või nurk. Trükitud väärtus käib hiirest üle.</summary>
         Public Sub Follow(at As System.Drawing.Point)
+            If at <> place Then MouseKnown = True
+            FollowMouse(at)
+            If Current IsNot Nothing AndAlso Current.InSpace Then Return
+            MousePointer = Pointer
+            imagined = Nothing
+            If typed = "" OrElse Current Is Nothing OrElse busy OrElse FrameStart.HasValue Then Return
+            Try
+                imagined = Imagine(If(MouseKnown OrElse Not Current.Base.HasValue, Pointer, Current.Base.Value + New DPoint(1, 1)))
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                imagined = Nothing
+            End Try
+            If Not imagined.HasValue Then Return
+            Pointer = imagined.Value
+            Snap = Nothing
+        End Sub
+
+        Private Function Imagine(mouse As DPoint) As DPoint?
+            Dim ask = Current
+            If ask.WantsWords Then Return Nothing
+            If SizeForm(ask, typed) Then
+                If Not ask.Base.HasValue Then Return Nothing
+                Dim size = DraftInput.ParseSize(typed)
+                If size.Kind = DraftInputKind.Numbers Then Return ask.Base.Value + New DPoint(size.Values(0), size.Values(1))
+                Return If(size.Kind = DraftInputKind.Number, New DPoint(ask.Base.Value.X + size.Values(0), mouse.Y), CType(Nothing, DPoint?))
+            End If
+            Dim pointWanted = PointRead(ask, typed)
+            Dim read = DraftInput.Parse(typed, pointWanted AndAlso (Not ask.WantsSeveral OrElse typed.Contains(","c)))
+            Dim from = If(ask.Base, New DPoint(0, 0))
+            Select Case read.Kind
+                Case DraftInputKind.Number
+                    If ask.WantsValue OrElse ask.WantsSeveral Then Return If(ask.PlaceFor Is Nothing, CType(Nothing, DPoint?), ask.PlaceFor(read.Values(0), mouse))
+                    If Not pointWanted OrElse Not ask.Base.HasValue OrElse mouse.DistanceTo(from) < 0.000000001 Then Return Nothing
+                    Return from + read.Values(0) * (mouse - from).Unit()
+                Case DraftInputKind.Absolute : Return If(pointWanted, New DPoint(read.Values(0), read.Values(1)), CType(Nothing, DPoint?))
+                Case DraftInputKind.Relative : Return If(pointWanted, from + New DPoint(read.Values(0), read.Values(1)), CType(Nothing, DPoint?))
+                Case DraftInputKind.Polar : Return If(pointWanted, from + DPoint.Polar(read.Values(1) * Math.PI / 180.0, read.Values(0)), CType(Nothing, DPoint?))
+            End Select
+            Return Nothing
+        End Function
+
+        ' Laius ja kõrgus; seina ava juures on komaga paar (X,Y) hoopis koht seinal.
+        Private Shared Function SizeForm(ask As CadStep, text As String) As Boolean
+            Return ask.WantsSize AndAlso Not OwnForm(text) AndAlso Not (ask.WantsPlace IsNot Nothing AndAlso text.Contains(","c))
+        End Function
+
+        ''' <summary>3D: trükitud väärtus hiire asemel (seina kõrgus, nihe, lehe suurus, koht seinal), enne eelvaate tegemist.</summary>
+        Public Sub UseTyped()
+            imagined = Nothing
+            Dim ask = Current
+            If typed = "" OrElse ask Is Nothing Then Return
+            If ask.Slider IsNot Nothing Then
+                Dim read = DraftInput.Parse(typed, False)
+                If read.Kind <> DraftInputKind.Number Then Return
+                Slid = read.Values(0)
+                imagined = Pointer
+            ElseIf ask.WantsPlace IsNot Nothing Then
+                If ask.Live Is Nothing OrElse Not Under.Found OrElse Not typed.Contains(","c) Then Return
+                Dim read = DraftInput.Parse(typed, True)
+                If read.Kind <> DraftInputKind.Absolute Then Return
+                Pointer = owner.WallPlace(Under, New DPoint(read.Values(0), read.Values(1)))
+                imagined = Pointer
+            Else
+                imagined = Imagine(Pointer)
+                If imagined.HasValue Then Pointer = imagined.Value
+            End If
+        End Sub
+
+        Private Shared Function PointRead(ask As CadStep, text As String) As Boolean
+            Return ask.WantsSpot AndAlso Not ask.FreeSpot AndAlso (Not ask.NumberFirst OrElse OwnForm(text))
+        End Function
+
+        ' Punkt nullpunktist (=50 30) või kaugus ja nurk (100<45) loetakse ka ristküliku juures punktina.
+        Private Shared Function OwnForm(text As String) As Boolean
+            Return text.StartsWith("=", StringComparison.Ordinal) OrElse text.Contains("<"c)
+        End Function
+
+        Private Sub FollowMouse(at As System.Drawing.Point)
             place = at
             If Current Is Nothing OrElse busy Then Return
             Dim ask = Current
@@ -237,6 +395,10 @@ Partial Friend NotInheritable Class CadWorkspace
             HoverSet = Nothing
             If FrameStart.HasValue Then Return
             ask.Following?.Invoke(RawPointer)
+            If ask.InSpace Then
+                owner.FollowSpace(Me, at)
+                Return
+            End If
             Dim snapping = (ask.WantsSpot AndAlso Not ask.FreeSpot) OrElse ask.SnapsOnItem
             If snapping Then
                 Dim found = owner.FindSnap(RawPointer, ask.Base)
@@ -244,7 +406,7 @@ Partial Friend NotInheritable Class CadWorkspace
                     Snap = found
                     Pointer = Dp(found.Spot)
                 Else
-                    Pointer = owner.Straightened(RawPointer, ask.Base)
+                    Pointer = If(ask.IgnoresOrtho, RawPointer, owner.Straightened(RawPointer, ask.Base))
                 End If
             End If
             If ask.WantsCorner Then
@@ -337,7 +499,8 @@ Partial Friend NotInheritable Class CadWorkspace
         ''' <summary>Mis lõuendil praegu käsu juures näha on. Tühi: muutub iga hiireliigutusega (eelvaade või raam).</summary>
         Public Function Look() As String
             If Current Is Nothing Then Return "-"
-            If FrameStart.HasValue OrElse Current.Preview IsNot Nothing OrElse Current.CornerPreview IsNot Nothing OrElse Current.Reading IsNot Nothing OrElse
+            If Current.InSpace AndAlso Current.Live Is Nothing AndAlso Current.Reading Is Nothing Then Return "3D" & If(Under.Found, Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Under.Piece).ToString(Globalization.CultureInfo.InvariantCulture), "-")
+            If Current.InSpace OrElse FrameStart.HasValue OrElse Current.Preview IsNot Nothing OrElse Current.CornerPreview IsNot Nothing OrElse Current.Reading IsNot Nothing OrElse
                 Current.Shape IsNot Nothing OrElse Current.Fading IsNot Nothing Then Return ""
             Dim text = New System.Text.StringBuilder("+")
             For Each found In Highlighted()
@@ -355,10 +518,51 @@ Partial Friend NotInheritable Class CadWorkspace
             Return found.Curve.At(If(fromStart, 0.4, 0.6))
         End Function
 
+        Private Shared Function TakesTyped(ask As CadStep) As Boolean
+            Return ask.WantsValue OrElse ask.WantsSeveral OrElse ask.WantsSize OrElse ask.SnapsOnItem OrElse (ask.WantsSpot AndAlso Not ask.FreeSpot) OrElse ask.Slider IsNot Nothing OrElse ask.WantsPlace IsNot Nothing
+        End Function
+
+        ''' <summary>Reale trükitud, veel kinnitamata arvud (eelvaate jaoks); Nothing, kui neid ei ole.</summary>
+        Public Function TypedNumbers() As List(Of Double)
+            If typed = "" OrElse Current Is Nothing Then Return Nothing
+            Dim read = DraftInput.Parse(typed, PointRead(Current, typed) AndAlso typed.Contains(","c))
+            Return If(read.Kind = DraftInputKind.Number OrElse read.Kind = DraftInputKind.Numbers, read.Values, Nothing)
+        End Function
+
         Public Sub Click(at As System.Drawing.Point)
             If Current Is Nothing OrElse busy Then Return
+            ' 1.39.1: trükitud, aga Enteriga kinnitamata väärtus kehtib ka klõpsates. Kui see määrab koha (suurus, pikkus, raadius, nurk),
+            ' siis klõps ainult kinnitab; muidu (augu läbimõõt, paralleeli kaugus) rakendub väärtus ja klõps loetakse järgmise sammu omaks.
+            If typed <> "" AndAlso Not Current.WantsWords Then
+                Follow(at)
+                Dim asked = Current, only = imagined.HasValue AndAlso Not Current.WantsSeveral
+                If TakesTyped(asked) Then
+                    owner.SubmitTyped()
+                    If Current Is asked OrElse Current Is Nothing OrElse only OrElse owner.Refused Then Return
+                Else
+                    ' See samm arvu ei võta (kustutamine, mõõdu koht): reale jäänud arv ei tohi klõpsu takistada.
+                    owner.DropTyped()
+                End If
+            End If
             Follow(at)
             Dim ask = Current
+            If ask.InSpace Then
+                If ask.Slider IsNot Nothing Then
+                    ask.Number = Slid
+                    ask.Numbers = New List(Of Double) From {Slid}
+                    Give(StepAnswer.Value)
+                ElseIf ask.WantsPlace Is Nothing Then
+                    ask.Spot = Pointer
+                    Give(StepAnswer.Spot)
+                ElseIf Under.Found Then
+                    ask.Target = Under
+                    ask.Spot = Pointer
+                    Give(StepAnswer.Place)
+                Else
+                    owner.Say(If(ask.Refusal, "Siin ei ole sobivat kohta."))
+                End If
+                Return
+            End If
             If ask.WantsSet Then
                 ClickSet(ask)
                 Return
@@ -504,7 +708,22 @@ Partial Friend NotInheritable Class CadWorkspace
                 End If
                 Return True
             End If
-            Dim pointWanted = ask.WantsSpot AndAlso Not ask.FreeSpot OrElse ask.SnapsOnItem
+            If SizeForm(ask, text) OrElse (ask.WantsPair AndAlso Not OwnForm(text)) Then
+                Dim size = DraftInput.ParseSize(text)
+                ' Esimene mõõt kahest (augu laius) võib olla ka üks arv: 12,5 ja 2*25 ei ole siin kaks mõõtu (eelvaadet ei ole).
+                Dim alone As Double
+                If ask.WantsPair AndAlso text.IndexOfAny({","c, "*"c}) >= 0 AndAlso Not text.Contains(" "c) AndAlso DraftInput.Evaluate(text, alone) Then size = DraftInput.Parse(text, False)
+                If size.Kind = DraftInputKind.Wrong Then
+                    owner.Say("Ei saanud aru. Laius ja kõrgus: 150 300 või 150x300.")
+                    Return False
+                End If
+                If size.Kind = DraftInputKind.Numbers AndAlso ask.Base.HasValue AndAlso Not ask.WantsPair Then Return SpotGiven(ask, ask.Base.Value + New DPoint(size.Values(0), size.Values(1)))
+                ask.Number = size.Values(0)
+                ask.Numbers = size.Values
+                Give(StepAnswer.Value)
+                Return True
+            End If
+            Dim pointWanted = PointRead(ask, text) OrElse ask.SnapsOnItem OrElse (ask.InSpace AndAlso ask.Slider Is Nothing AndAlso Not (ask.WantsPlace IsNot Nothing AndAlso ask.Live Is Nothing))
             Dim read = DraftInput.Parse(text, pointWanted AndAlso Not ask.WantsSeveral OrElse (pointWanted AndAlso text.Contains(","c)))
             Select Case read.Kind
                 Case DraftInputKind.Number
@@ -516,8 +735,8 @@ Partial Friend NotInheritable Class CadWorkspace
                     End If
                     If pointWanted AndAlso ask.Base.HasValue Then
                         ' Ainult arv punkti küsides: kaugus eelmisest punktist hiire suunas.
-                        Dim along = Pointer - ask.Base.Value
-                        If along.Size < 0.000000001 Then
+                        Dim along = MousePointer - ask.Base.Value
+                        If Not MouseKnown OrElse along.Size < 0.000000001 Then
                             owner.Say("Vii hiir sinna poole, kuhu joon peab minema, ja vajuta siis Enter.")
                             Return False
                         End If
@@ -549,6 +768,18 @@ Partial Friend NotInheritable Class CadWorkspace
         End Function
 
         Private Function SpotGiven(ask As CadStep, p As DPoint) As Boolean
+            If ask.WantsPlace IsNot Nothing Then
+                ' Trükitud koht kehtib seinal, mille kohal hiir viimati oli.
+                If Not Under.Found Then Under = owner.LastWall()
+                If Not Under.Found Then
+                    owner.Say("Vii hiir enne sellele seinale, kuhu koht käib.")
+                    Return False
+                End If
+                ask.Target = Under
+                ask.Spot = owner.WallPlace(Under, p)
+                Give(StepAnswer.Place)
+                Return True
+            End If
             ask.Spot = p
             If Not ask.SnapsOnItem Then
                 Give(StepAnswer.Spot)
@@ -603,6 +834,15 @@ Partial Friend NotInheritable Class CadWorkspace
         End Sub
 
         Public Overrides Sub OnMouseDown(e As CADability.Substitutes.MouseEventArgs, vw As IView)
+            grabbed = False
+            If e.Button = CADability.Substitutes.MouseButtons.Left AndAlso Current IsNot Nothing AndAlso Current.Grabs AndAlso Not busy Then
+                Follow(e.Location)
+                If Under.Found Then
+                    Click(e.Location)
+                    Grab(e.Location)
+                End If
+                Return
+            End If
             If e.Button <> CADability.Substitutes.MouseButtons.Left OrElse Current Is Nothing OrElse Not Current.WantsFence OrElse FrameStart.HasValue Then Return
             pressedAt = e.Location
             dropped = False
@@ -611,6 +851,12 @@ Partial Friend NotInheritable Class CadWorkspace
 
         Public Overrides Sub OnMouseUp(e As CADability.Substitutes.MouseEventArgs, vw As IView)
             If e.Button <> CADability.Substitutes.MouseButtons.Left Then Return
+            If grabbed Then
+                grabbed = False
+                ' Klõps ilma lohistamata: väärtuse annab järgmine klõps või käsurida.
+                If Math.Abs(e.Location.X - pressedAt.X) + Math.Abs(e.Location.Y - pressedAt.Y) > 10 AndAlso (Current?.Slider IsNot Nothing OrElse Current?.WholeWall) Then Click(e.Location)
+                Return
+            End If
             If dragged IsNot Nothing AndAlso dragged.Count > 1 AndAlso Current IsNot Nothing AndAlso Not busy Then
                 Follow(e.Location)
                 dragged.Add(RawPointer)

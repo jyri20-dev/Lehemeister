@@ -112,7 +112,7 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ''' <summary>Eksporditav projekt: sama mudel ilma abijoonteta (kloonid ajutises projektis). Kui abijooni ei ole, projekt ise.
     ''' withoutDimensions (1.39.0): ka mõõdud jäävad välja.</summary>
-    Private Function ProjectForExport(ByRef leftOut As Integer, Optional withoutDimensions As Boolean = False) As CADability.Project
+    Private Function ProjectForExport(ByRef leftOut As Integer, Optional withoutDimensions As Boolean = False, Optional solids As Boolean = False) As CADability.Project
         leftOut = 0
         Dim project = cad.CadFrame.Project
         Dim model = project.GetActiveModel()
@@ -123,16 +123,25 @@ Partial Friend NotInheritable Class CadWorkspace
                 If Not IsAxisGuide(model(index)) Then leftOut += 1
             ElseIf withoutDimensions AndAlso TypeOf model(index) Is CADability.GeoObject.Dimension Then
                 Continue For
+            ElseIf exportOnly IsNot Nothing AndAlso Not exportOnly.Contains(model(index)) Then
+                Continue For
             Else
                 kept.Add(model(index))
             End If
         Next
-        If kept.Count = model.Count Then Return project
+        Dim folds = Not solids AndAlso kept.Any(Function(item) IsBendLine(item))
+        If kept.Count = model.Count AndAlso Not folds AndAlso Not (solids AndAlso Sheets().Count > 0) Then Return project
         Dim copy = CADability.Project.CreateSimpleProject()
         Dim target = copy.GetActiveModel()
         For Each item In kept
-            target.Add(item.Clone())
+            Dim sheet = If(solids, SheetOf(item), Nothing)
+            Dim body = If(sheet Is Nothing, Nothing, SolidOf(sheet.Part))
+            target.Add(If(body, item.Clone()))
         Next
+        If folds Then
+            Dim box = target.Extent
+            AddBendTexts(target, copy, Math.Max(2.5, Math.Min(12.0, Math.Max(box.Xmax - box.Xmin, box.Ymax - box.Ymin) / 200)))
+        End If
         Return copy
     End Function
 
@@ -159,8 +168,9 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ' ---------- mõõtmine (ei lisa joonisele midagi) ----------
 
+    ' 1.39.1: kümnendkoht on ekraanil punkt nagu sisestusreal ja tema 2D CAD-is; koma eraldab sisestuses X-i ja Y-t.
     Private Shared Function Mm(value As Double) As String
-        Return value.ToString("0.###", Globalization.CultureInfo.CurrentCulture)
+        Return value.ToString("0.###", Globalization.CultureInfo.InvariantCulture)
     End Function
 
     Private Sub StartMeasure()
@@ -182,7 +192,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim angle = Math.Atan2(dy, dx) * 180 / Math.PI
         If angle < 0 Then angle += 360
         Return DxfSorter.UiText.Translate("Kaugus") & " " & Mm(Math.Sqrt(dx * dx + dy * dy + (last.z - first.z) * (last.z - first.z))) & " mm · ΔX " & Mm(Math.Abs(dx)) & " · ΔY " & Mm(Math.Abs(dy)) &
-            " · " & DxfSorter.UiText.Translate("nurk") & " " & angle.ToString("0.##", Globalization.CultureInfo.CurrentCulture) & "°"
+            " · " & DxfSorter.UiText.Translate("nurk") & " " & angle.ToString("0.##", Globalization.CultureInfo.InvariantCulture) & "°"
     End Function
 
     ''' <summary>Valitud objektide mõõdud käsureale: joone pikkus ja nurk, ringi raadius ja läbimõõt, kaare raadius ja pikkus;
@@ -216,8 +226,8 @@ Partial Friend NotInheritable Class CadWorkspace
                     If a.Length > 0.000001 AndAlso b.Length > 0.000001 Then
                         Dim cosine = Math.Max(-1.0, Math.Min(1.0, (a.x * b.x + a.y * b.y + a.z * b.z) / (a.Length * b.Length)))
                         Dim between = Math.Acos(cosine) * 180 / Math.PI
-                        parts.Add(DxfSorter.UiText.Translate("nurk sirgete vahel") & " " & between.ToString("0.##", Globalization.CultureInfo.CurrentCulture) & "° (" &
-                                  (180 - between).ToString("0.##", Globalization.CultureInfo.CurrentCulture) & "°)")
+                        parts.Add(DxfSorter.UiText.Translate("nurk sirgete vahel") & " " & between.ToString("0.##", Globalization.CultureInfo.InvariantCulture) & "° (" &
+                                  (180 - between).ToString("0.##", Globalization.CultureInfo.InvariantCulture) & "°)")
                     End If
                 End If
                 If parts.Count = 0 Then parts.Add(DxfSorter.UiText.Translate("Valitud on ainult abijooned: pikkust ei ole (lõpmatud sirged)."))
@@ -238,7 +248,7 @@ Partial Friend NotInheritable Class CadWorkspace
         If shape IsNot Nothing AndAlso shape.IsCircle Then
             Dim text = DxfSorter.UiText.Translate(If(shape.IsArc, "Kaar", "Ringjoon")) & ": R " & Mm(shape.Radius) & " mm · Ø " & Mm(shape.Radius * 2) & " mm · " &
                 DxfSorter.UiText.Translate("pikkus") & " " & Mm(curve.Length) & " mm"
-            If shape.IsArc Then text &= " · " & DxfSorter.UiText.Translate("nurk") & " " & Math.Abs(shape.SweepParameter * 180 / Math.PI).ToString("0.##", Globalization.CultureInfo.CurrentCulture) & "°"
+            If shape.IsArc Then text &= " · " & DxfSorter.UiText.Translate("nurk") & " " & Math.Abs(shape.SweepParameter * 180 / Math.PI).ToString("0.##", Globalization.CultureInfo.InvariantCulture) & "°"
             Return text
         End If
         Return DxfSorter.UiText.Translate("Pikkus") & " " & Mm(curve.Length) & " mm"

@@ -590,19 +590,25 @@ Namespace Bending
         ''' textHeight on paindeteksti kõrgus millimeetrites (suurel detailil suurem, et tekst oleks joonisel loetav).</summary>
         Public Shared Function BendLayerDxf(blank As FlatBlank, marks As IEnumerable(Of DrawingBendMark), thickness As Double, Optional textHeight As Double = 2.5) As DxfDocument
             If blank Is Nothing OrElse blank.Contour Is Nothing OrElse blank.Contour.Count = 0 Then Throw New InvalidDataException("Lahtilaotuse kontuur puudub.")
+            Return BendLayerDxf(blank.Contour, blank.Holes, blank.Cutouts, marks, thickness, textHeight)
+        End Function
+
+        ''' <summary>1.40.0: sama fail otse kontuuri lõikudest (Joonestuse 3D lehtdetail).</summary>
+        Public Shared Function BendLayerDxf(contour As IEnumerable(Of DrawSegment), holes As IEnumerable(Of FlatBlank.Hole), cutouts As IEnumerable(Of List(Of DrawSegment)),
+                                            marks As IEnumerable(Of DrawingBendMark), thickness As Double, textHeight As Double) As DxfDocument
+            Dim outer = contour.ToList()
             Dim document As New DxfDocument()
             document.DrawingVariables.InsUnits = Units.DrawingUnits.Millimeters
-            For Each segment In blank.Contour.Concat(blank.Cutouts.SelectMany(Function(c) c))
+            For Each segment In outer.Concat(cutouts.SelectMany(Function(c) c))
                 If segment.IsArc Then
                     document.Entities.Add(New Arc(New Vector2(segment.CX, segment.CY), segment.R, segment.A0 * 180 / Math.PI, segment.A1 * 180 / Math.PI))
                 Else
                     document.Entities.Add(New Line(New Vector2(segment.X1, segment.Y1), New Vector2(segment.X2, segment.Y2)))
                 End If
             Next
-            For Each hole In blank.Holes
+            For Each hole In holes
                 document.Entities.Add(New Circle(New Vector2(hole.X, hole.Y), hole.Diameter / 2))
             Next
-            Dim outer = blank.Contour
             AddBendLayers(document, marks, thickness, outer.Min(Function(s) Math.Min(s.X1, s.X2)), outer.Min(Function(s) Math.Min(s.Y1, s.Y2)), textHeight)
             Return document
         End Function
@@ -628,6 +634,10 @@ Namespace Bending
             Next
             If thickness > 0 Then
                 document.Entities.Add(New MText("t=" & thickness.ToString("0.##", inv), New Vector2(minX, minY - 12 * scale), 3.5 * scale) With {.Layer = textLayer})
+            End If
+            Dim neutral = marks.Select(Function(mark) mark.KFactor).Where(Function(value) Not Double.IsNaN(value)).DefaultIfEmpty(Double.NaN).First()
+            If Not Double.IsNaN(neutral) Then
+                document.Entities.Add(New MText("K=" & neutral.ToString("0.####", inv), New Vector2(minX, minY - 18 * scale), 2.5 * scale) With {.Layer = textLayer})
             End If
         End Sub
 

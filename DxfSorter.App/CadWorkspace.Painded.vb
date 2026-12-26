@@ -19,6 +19,7 @@ Partial Friend NotInheritable Class CadWorkspace
     Private Const BendDownLayer As String = "Bend Lines Down"
     Private Const BendTextLayer As String = "Bend Dimensions"
     Private Const BendDataKey As String = "Lehemeister.Paine"
+    Private Const BendPatternName As String = "Paindejoon"
 
     Private Shared ReadOnly BendNotePattern As New Regex("^\s*(?:(?<d>UP|DOWN|ÜLES|ALLA)\s*)?(?<a>\d+(?:[.,]\d+)?)\s*[°º˚](?:\s*R\s?(?<r>\d+(?:[.,]\d+)?))?\s*$", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
     Private Shared ReadOnly NeutralNotePattern As New Regex("^\s*K\s*=\s*(?<k>0?[.,]\d+)\s*$", RegexOptions.CultureInvariant)
@@ -65,8 +66,11 @@ Partial Friend NotInheritable Class CadWorkspace
         If colours IsNot Nothing Then colours.ColorDef = project.ColorList.CreateOrFind(If(note.Up, "Paine üles", "Paine alla"), If(note.Up, Color.FromArgb(0, 200, 80), Color.FromArgb(70, 150, 255)))
         Dim pattern = TryCast(item, CADability.Attribute.ILinePattern)
         If pattern IsNot Nothing Then
-            Dim dashed = project.LinePatternList.Find("dashed")
-            If dashed IsNot Nothing Then pattern.LinePattern = dashed
+            ' 1.44.1: kriipsud on ekraanil alati sama pikad. Joonise ühikutes kriips (1 mm) näis kaugemalt vaadates pideva joonena.
+            Dim ratio = Math.Max(1.0, DeviceDpi / 96.0)
+            Dim dashed = project.LinePatternList.CreateOrFind(BendPatternName, 9 * ratio, 5 * ratio)
+            dashed.Scale = CADability.Attribute.LinePattern.Scaling.Device
+            pattern.LinePattern = dashed
         End If
         ' Kasutaja andmeid tagasivõtmine ei taasta: olemasoleva joone muutmisel tehakse uus joon (StepsBendChange).
         If note.Known Then
@@ -280,6 +284,7 @@ Partial Friend NotInheritable Class CadWorkspace
             Dim a = Dp(line.StartPoint), b = Dp(line.EndPoint)
             If a.DistanceTo(b) < PixelsToMm(24) Then Continue For
             Dim note = BendNoteOf(item)
+            PaintRolling(paint, a, b, note)
             paint.SetColor(If(note.Up, If(darkCanvas, Color.FromArgb(60, 230, 120), Color.FromArgb(0, 130, 50)), If(darkCanvas, Color.FromArgb(120, 180, 255), Color.FromArgb(20, 90, 200))))
             Dim label = If(note.Up, "↑", "↓") & If(note.Known, note.ToString(), "?")
             Dim u = (b - a).Unit()
@@ -388,7 +393,7 @@ Partial Friend NotInheritable Class CadWorkspace
         If drawnThickness > 0 Then notes.Add(("t=" & drawnThickness.ToString("0.##", CultureInfo.InvariantCulture), New DPoint(left, low - 4 * size), 1.4 * size))
         ' K-tegur, millega laotus tehti; kinnipressitud äärel (180°) alati, sest ainult siis loetakse 180° tagasi.
         Dim closed = Enumerable.Range(0, target.Count).Any(Function(index) IsBendLine(target(index)) AndAlso BendNoteOf(target(index)).Angle >= DxfSorter.Bending.ClosedHem.MinAngle)
-        Dim neutral = If(drawnNeutral > 0 OrElse Not (sentTool.Neutral > 0), drawnNeutral, DxfSorter.Bending.SheetPart.NeutralFor(radii, drawnThickness, sentTool.Radius, sentTool.Neutral, toolDeduction))
+        Dim neutral = If(drawnNeutral > 0 OrElse Not (sentTool.Neutral > 0), drawnNeutral, DxfSorter.Bending.SheetPart.NeutralFor(radii, drawnThickness, sentTool.Radius, sentTool.Neutral, AddressOf DeductionFor))
         If neutral > 0 OrElse closed Then notes.Add(("K=" & If(neutral > 0, neutral, DxfSorter.Bending.BentSolidStep.KFactor).ToString("0.####", CultureInfo.InvariantCulture), New DPoint(left, low - 6.5 * size), size))
         Dim layer = project.LayerList.CreateOrFind(BendTextLayer)
         For Each entry In notes
@@ -529,25 +534,31 @@ Partial Friend NotInheritable Class CadWorkspace
     End Sub
 
     Private Sub FoldPart(pieces As List(Of Piece), part As DraftPart)
+        FoldNow(pieces, part, False)
+    End Sub
+
+    ''' <summary>quiet: ühtegi küsimust ega teadet ei näidata; False, kui detaili ei saanud teha.</summary>
+    Private Function FoldNow(pieces As List(Of Piece), part As DraftPart, quiet As Boolean) As Boolean
         Dim members As New HashSet(Of IGeoObject)(part.Members.Select(Function(index) pieces(index).Item))
-        If AskMissingAngles(members.Where(AddressOf IsBendLine).ToList()) Then Return
+        If AskMissingAngles(members.Where(AddressOf IsBendLine).ToList()) Then Return False
         Dim inside = part.Members.Select(Function(index) pieces(index)).Where(Function(found) Not IsBendLine(found.Item)).ToList()
         Dim open = DraftContours.Groups(inside.Select(Function(found) found.Curve).ToList()).Where(Function(group) DraftContours.Ordered(group.Select(Function(index) inside(index).Curve).ToList()) Is Nothing).Sum(Function(group) group.Count)
-        If open > 0 AndAlso UiMessage.Show(Me, "Detaili sees on lahtisi jooni (pilu, märgistus või poolik ava), mida 3D-detailis ei ole." & Environment.NewLine & Environment.NewLine &
-                                           "Kas voldin ilma nendeta?", "Joonestus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
+        If open > 0 AndAlso (quiet OrElse UiMessage.Show(Me, "Detaili sees on lahtisi jooni (pilu, märgistus või poolik ava), mida 3D-detailis ei ole." & Environment.NewLine & Environment.NewLine &
+                                           "Kas voldin ilma nendeta?", "Joonestus", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes) Then Return False
         Dim left = DraftParts.Find(pieces.Select(Function(found) found.Curve).ToList()).Count - 1
         ' Selle paksuse tööriist: siseraadius ja mahaarvamine.
         TakeDrawnStock()
         RaiseEvent WantsSolidStyle()
         exportOnly = members
         Try
-            If Not PlateFromDrawing() Then Return
+            If Not PlateFromDrawing(quiet) Then Return False
             Report("")
         Finally
             exportOnly = Nothing
         End Try
         If left > 0 Then Report(DxfSorter.UiText.Translate("Joonisele jäi voltimata detaile:") & " " & left.ToString(CultureInfo.CurrentCulture) & ". " & DxfSorter.UiText.Translate("Ctrl+Z toob joonise tagasi."))
-    End Sub
+        Return True
+    End Function
 
     ''' <summary>Joonis volditi: aken läheb 3D mudeli režiimi.</summary>
     Public Event WantsSolidStyle()

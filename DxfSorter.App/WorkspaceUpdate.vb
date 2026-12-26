@@ -128,6 +128,7 @@ Friend NotInheritable Class WorkspaceUpdate
         ' Näha, et uuendus käib (vana programm on suletud, uus avaneb kohe).
         Dim progress As UpdateProgressForm = Nothing
         Try
+            Application.SetHighDpiMode(HighDpiMode.SystemAware)
             Application.EnableVisualStyles()
             progress = New UpdateProgressForm("Paigaldan Lehemeistri uuendust…" & Environment.NewLine & "Programm avaneb kohe uuesti.")
             progress.Show()
@@ -202,9 +203,8 @@ End Class
 Friend NotInheritable Class UpdateProgressForm
     Inherits Form
 
-    Private ReadOnly messageLabel As New Label With {.AutoSize = False, .Dock = DockStyle.Top, .Height = 52, .TextAlign = ContentAlignment.MiddleLeft,
-        .Font = New Font("Segoe UI", 10)}
-    Private ReadOnly bar As New ProgressBar With {.Dock = DockStyle.Top, .Height = 16, .Style = ProgressBarStyle.Marquee, .MarqueeAnimationSpeed = 30}
+    Private ReadOnly messageLabel As New Label With {.AutoSize = False, .Font = New Font("Segoe UI", 10)}
+    Private ReadOnly bar As New ProgressBar With {.Style = ProgressBarStyle.Marquee, .MarqueeAnimationSpeed = 30}
 
     Public Sub New(caption As String)
         Text = "Lehemeister · Uuendamine"
@@ -214,17 +214,44 @@ Friend NotInheritable Class UpdateProgressForm
         MinimizeBox = False
         ShowInTaskbar = True
         TopMost = True
-        StartPosition = FormStartPosition.CenterScreen
-        ClientSize = New Size(440, 100)
-        Padding = New Padding(18, 10, 18, 14)
-        ' Viimasena lisatud Top-kontroll paigutub kõige ülemiseks: kõigepealt riba, siis tekst.
-        Controls.Add(bar)
+        StartPosition = FormStartPosition.Manual
+        AutoScaleMode = AutoScaleMode.None
         Controls.Add(messageLabel)
+        Controls.Add(bar)
         messageLabel.Text = caption
+        Arrange()
     End Sub
 
     Public Sub SetMessage(caption As String)
         messageLabel.Text = caption
+        Arrange()
         Refresh()
+    End Sub
+
+    ' 1.44.1 (Jüri 26.12.2026: "kõik ei mahu ära, uuendamine jäi sinna lehe taha peitu"): aken oli alati 440 × 100 punkti ja 150 %
+    ' ekraanil jäi pool teksti riba taha. Nüüd on suurus teksti ja ekraani suurenduse järgi, koht programmi akna (või hiire ekraani) keskel.
+    Private Sub Arrange()
+        Dim px = Function(value As Integer) CInt(value * Math.Max(96, DeviceDpi) / 96.0)
+        Dim wide = px(480), edge = px(20)
+        Dim text_ = TextRenderer.MeasureText(messageLabel.Text, messageLabel.Font, New Size(wide - px(8), Integer.MaxValue), TextFormatFlags.WordBreak)
+        messageLabel.Bounds = New Rectangle(edge, px(16), wide, text_.Height + px(4))
+        bar.Bounds = New Rectangle(edge, messageLabel.Bottom + px(12), wide, px(14))
+        ClientSize = New Size(wide + 2 * edge, bar.Bottom + px(18))
+        Dim place = If(Owner IsNot Nothing AndAlso Owner.WindowState <> FormWindowState.Minimized, Owner.Bounds, Screen.FromPoint(Cursor.Position).WorkingArea)
+        Dim area = Screen.FromRectangle(place).WorkingArea
+        Location = New Point(Math.Max(area.Left, Math.Min(area.Right - Width, place.Left + (place.Width - Width) \ 2)),
+                             Math.Max(area.Top, Math.Min(area.Bottom - Height, place.Top + (place.Height - Height) \ 2)))
+    End Sub
+
+    ' Omanik ja lõplik suurendus on teada alles siin.
+    Protected Overrides Sub OnLoad(e As EventArgs)
+        MyBase.OnLoad(e)
+        Arrange()
+    End Sub
+
+    ' Vana programmi sulgedes läheks ette mõni teine aken (nt veebileht): uuendamine peab jääma näha.
+    Protected Overrides Sub OnShown(e As EventArgs)
+        MyBase.OnShown(e)
+        Activate()
     End Sub
 End Class

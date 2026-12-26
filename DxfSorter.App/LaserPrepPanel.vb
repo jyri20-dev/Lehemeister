@@ -78,10 +78,17 @@ Public Class LaserPrepPanel
         AddHandler split.SplitterMoved, Sub()
                                             If dragging Then userMoved = True
                                         End Sub
+        ' 1.44.1 (Jüri logi 26.12.2026: "SplitterDistance must be between Panel1MinSize and Width - Panel2MinSize"): kui programm on
+        ' peidetud teavitusalale, on vaate suurus ajutine ja soovitud koht ei pruugi lubatud vahemikku mahtuda. Siis jääb jaotus nagu on.
         Dim fitSplit = Sub()
-                           If userMoved OrElse split.Width < 400 Then Return
+                           If userMoved OrElse split.Width < 400 OrElse Not split.IsHandleCreated OrElse Not split.Visible Then Return
                            Dim wanted = CInt(split.Width * 0.68)
-                           If Math.Abs(split.SplitterDistance - wanted) > 2 Then split.SplitterDistance = wanted
+                           If wanted < split.Panel1MinSize OrElse wanted > split.Width - split.Panel2MinSize - split.SplitterWidth Then Return
+                           Try
+                               If Math.Abs(split.SplitterDistance - wanted) > 2 Then split.SplitterDistance = wanted
+                           Catch ex As InvalidOperationException
+                               Diagnostics.EventInfo("Jooniste puhastaja", "Jaotust ei saanud seada: " & ex.Message)
+                           End Try
                        End Sub
         AddHandler split.SizeChanged, Sub() fitSplit()
         AddHandler split.VisibleChanged, Sub() fitSplit()

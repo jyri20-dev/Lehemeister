@@ -161,7 +161,7 @@ Friend NotInheritable Class SketchForm
                                                   SentMaterial = ""
                                               End Try
                                           End Sub
-        AddHandler cadView.OpenFlat, Sub(fileName) OpenFromBending(fileName, True)
+        AddHandler cadView.OpenFlat, Sub(fileName) OpenFromBending(New SketchHandover With {.FileName = fileName, .Flat = True})
         AddHandler cadView.WantsSolidStyle, Sub() If cadModeButton.Checked Then ShowMode() Else cadModeButton.Checked = True
         AddHandler cadView.WantsDraftStyle, Sub() If draftModeButton.Checked Then ShowMode() Else draftModeButton.Checked = True
         ' Raadionupud teatavad muutusest kaks korda (üks välja, teine sisse): vaade vahetatakse sisse lülitatud nupu peale.
@@ -526,12 +526,12 @@ Friend NotInheritable Class SketchForm
 
     ''' <summary>1.28.2: Painutuses avatud detail – laotus paindejoonte kihiga 2D joonisena (flat) või painutatud detail 3D mudelina.
     ''' Vahetab režiimi ja avab faili; kui Joonestuses on pooleli mudel, küsib CadWorkspace enne asendamist.</summary>
-    Friend Sub OpenFromBending(fileName As String, flat As Boolean)
-        Dim wanted = If(flat, draftModeButton, cadModeButton), before = {flatModeButton, draftModeButton, cadModeButton}.FirstOrDefault(Function(one) one.Checked)
+    Friend Sub OpenFromBending(part As SketchHandover)
+        Dim wanted = If(part.Flat, draftModeButton, cadModeButton), before = {flatModeButton, draftModeButton, cadModeButton}.FirstOrDefault(Function(one) one.Checked)
         ' Märkimine käivitab ShowMode (teeb 2D/3D akna esimesel korral); kui aken ei käivitu, läheb režiim tagasi lahtilaotusele.
         If Not wanted.Checked Then wanted.Checked = True
         If Not wanted.Checked OrElse Not cadView.Visible Then Return
-        cadView.OpenFile(fileName, asIs:=True)
+        cadView.OpenHanded(part)
         ' Vastus „Ei“: tagasi sinna, kust tuldi (toru on 3D mudelis alles, 2D leht näis tühi).
         If cadView.Declined AndAlso before IsNot Nothing Then before.Checked = True
     End Sub

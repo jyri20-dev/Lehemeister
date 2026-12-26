@@ -109,6 +109,8 @@ Friend NotInheritable Class DropZone
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
         Dim g = e.Graphics
         g.Clear(BackColor)
+        ' Akna käivitumisel või väga kitsas veerus ei mahu ala raamigi (GDI+ annaks vea).
+        If Width < 24 OrElse Height < 24 Then Return
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias
         Dim dark = AppTheme.Dark
         Dim fill = If(hot, If(dark, Color.FromArgb(0, 64, 80), Color.FromArgb(226, 242, 246)), If(dark, Color.FromArgb(36, 45, 57), Color.FromArgb(245, 249, 252)))

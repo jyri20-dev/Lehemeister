@@ -23,13 +23,15 @@ Friend NotInheritable Class UiToast
     Private ReadOnly hideTimer As New Timer()
     Private ReadOnly lifetime As Integer
 
-    Private Sub New(text As String, kind As ToastKind, actionText As String, action As Action)
+    ' 1.44.1: mõõdud on 96 DPI pikslites; suurema skaleeringuga ekraanil lõikas teade muidu nupu alt ära.
+    Private Sub New(text As String, kind As ToastKind, actionText As String, action As Action, dpi As Integer)
+        Dim px = Function(value As Integer) CInt(value * Math.Max(96, dpi) / 96.0)
         Name = ToastName
         accent = AccentOf(kind)
         lifetime = If(kind = ToastKind.Failure, 14000, If(kind = ToastKind.Warning, 10000, 6000))
         BackColor = If(AppTheme.Dark, Color.FromArgb(31, 39, 50), Color.White)
         ForeColor = If(AppTheme.Dark, Color.FromArgb(228, 236, 244), AppTheme.Ink)
-        Padding = New Padding(18, 12, 10, 12)
+        Padding = New Padding(px(18), px(12), px(10), px(12))
         AccessibleRole = AccessibleRole.Alert
         AccessibleName = text
         DoubleBuffered = True
@@ -37,7 +39,7 @@ Friend NotInheritable Class UiToast
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
-        Dim mark As New Label With {.Text = MarkOf(kind), .AutoSize = False, .Size = New Size(30, 30), .TextAlign = ContentAlignment.MiddleCenter,
+        Dim mark As New Label With {.Text = MarkOf(kind), .AutoSize = False, .Size = New Size(px(30), px(30)), .TextAlign = ContentAlignment.MiddleCenter,
             .Font = New Font("Segoe UI", 12, FontStyle.Bold), .ForeColor = BackColor, .BackColor = accent, .Margin = New Padding(0, 2, 10, 0)}
         AddHandler mark.Paint, Sub(sender, e)
                                    ' Ümmargune märk: nurgad akna taustaga üle.
@@ -50,7 +52,7 @@ Friend NotInheritable Class UiToast
                                        End Using
                                    End Using
                                End Sub
-        Dim message As New Label With {.Text = text, .AutoSize = True, .MaximumSize = New Size(400, 0), .Font = New Font("Segoe UI", 10.5F),
+        Dim message As New Label With {.Text = text, .AutoSize = True, .MaximumSize = New Size(px(400), 0), .Font = New Font("Segoe UI", 10.5F),
             .ForeColor = ForeColor, .Margin = New Padding(0, 6, 6, 0), .UseMnemonic = False}
         Dim closeLabel As New Label With {.Text = "×", .AutoSize = True, .Font = New Font("Segoe UI", 14), .ForeColor = AppTheme.MutedText,
             .Cursor = Cursors.Hand, .Margin = New Padding(4, 0, 0, 0), .AccessibleName = "Sulge teade", .AccessibleRole = AccessibleRole.PushButton}
@@ -70,8 +72,8 @@ Friend NotInheritable Class UiToast
             layout.Controls.Add(button, 1, 1)
         End If
         Controls.Add(layout)
-        Dim preferred = layout.GetPreferredSize(New Size(520, 0))
-        Size = New Size(Math.Min(540, preferred.Width + Padding.Horizontal), preferred.Height + Padding.Vertical)
+        Dim preferred = layout.GetPreferredSize(New Size(px(520), 0))
+        Size = New Size(Math.Min(px(560), preferred.Width + Padding.Horizontal), preferred.Height + Padding.Vertical + px(6))
         hideTimer.Interval = lifetime
         AddHandler hideTimer.Tick, Sub() Close()
         ' Hiir teate peal: teade ei kao lugemise ajal.
@@ -95,7 +97,7 @@ Friend NotInheritable Class UiToast
         For Each old In host.Controls.Find(ToastName, False)
             old.Dispose()
         Next
-        Dim toast As New UiToast(If(text.Length > 400, text.Substring(0, 397) & "…", text), kind, actionText, action)
+        Dim toast As New UiToast(If(text.Length > 400, text.Substring(0, 397) & "…", text), kind, actionText, action, host.DeviceDpi)
         host.Controls.Add(toast)
         toast.Place()
         toast.Anchor = AnchorStyles.Bottom Or AnchorStyles.Right

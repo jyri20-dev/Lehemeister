@@ -103,9 +103,13 @@ Partial Friend NotInheritable Class CadWorkspace
         Try
             ' 1.26.0: abijoone režiim kehtib ainult abijoone nupust käivitatud käsu ajal.
             auxMode = aux
+            Dim history = menuId = "Edit.Undo" OrElse menuId = "Edit.Redo", folded = If(history, BodyAlone(), Nothing)
             SendCommand("MenuId." & menuId)
-            If menuId = "Edit.Undo" OrElse menuId = "Edit.Redo" Then FollowSheet()
-            If menuId = "Edit.Undo" OrElse menuId = "Edit.Redo" Then FollowTube()
+            If history Then
+                FollowSheet()
+                FollowTube()
+                FollowView(folded)
+            End If
             cad.CadCanvas.Focus()
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Joonestus 2D/3D: käsk " & menuId, ex)
@@ -136,6 +140,7 @@ Partial Friend NotInheritable Class CadWorkspace
             openedName = ""
             drawnThickness = 0
             drawnNeutral = 0
+            radiusTyped = False
             ForgetImport()
             statusLabel.Text = "Uus tühi mudel."
             ShowStyle(draftStyle)
@@ -156,18 +161,22 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ''' <summary>Avab STEP-, DXF-, DWG- või PDF-faili (asendab praeguse mudeli pärast küsimist). Joonis puhastatakse vormistusest;
     ''' asIs = True: avatakse täpselt nii, nagu failis on (Painutusest tulnud laotus).</summary>
-    Friend Sub OpenFile(fileName As String, Optional asIs As Boolean = False)
+    Friend Sub OpenFile(fileName As String, Optional asIs As Boolean = False, Optional material As String = "", Optional replace As Boolean = False)
         Declined = False
         If Not EnsureStarted() Then Return
         If IO.Path.GetExtension(fileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase) Then
             OpenPdfPage(fileName, 0)
             Return
         End If
-        If Not ConfirmReplace() Then
+        If Not replace AndAlso Not ConfirmReplace() Then
             Declined = True
             Return
         End If
         ForgetImport()
+        ' Eelmise detaili jaoks trükitud raadius ja teade uuele ei kehti.
+        radiusTyped = False
+        Report("")
+        If material <> "" Then ChooseMaterial(material)
         Dim given = fileName
         Try
             Cursor = Cursors.WaitCursor
@@ -189,7 +198,7 @@ Partial Friend NotInheritable Class CadWorkspace
                     cad.CadFrame.Project = CADability.Project.CreateSimpleProject()
                     openedName = Path.GetFileNameWithoutExtension(fileName)
                     ShowStyle(False)
-                    ShowOpenedSheet(part)
+                    ShowOpenedSheet(part, material)
                     For Each wire In wires
                         DrawingModel.Add(wire)
                     Next
@@ -404,13 +413,15 @@ Partial Friend NotInheritable Class CadWorkspace
             Cursor = Cursors.WaitCursor
             Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "joonestus")
             Directory.CreateDirectory(folder)
-            Dim target = Path.Combine(folder, "mudel.step")
+            Dim target = Path.Combine(folder, If(openedName = "", "mudel", openedName) & ".step")
             Dim leftOut = 0
             Dim sheet = Sheets()
-            If sheet.Count = 1 AndAlso SceneItems().Count = 1 AndAlso sheet(0).Body.Folded.Skipped > 0 Then
+            If sheet.Count = 1 AndAlso SceneItems().Count = 1 AndAlso (sheet(0).Body.Folded.Skipped > 0 OrElse OriginOf(sheet(0).Item) IsNot Nothing) Then
                 ' STEP-is ei oleks painde alasse ulatuvat ava: Painutusse läheb lahtilaotus, kus see on alles.
+                ' 1.44.1: joonisest tehtud detaili alus on joonis. STEP-ist arvutaks Painutus laotuse uuesti ja see tuleks joonisest erinev
+                ' (proovis 2694,5 × 992,0 asemel 2695,8 × 993,8 mm).
                 target = Path.Combine(folder, If(openedName = "", "mudel", openedName) & ".dxf")
-                sheet(0).Body.Part.ToDxf(TextHeightFor(sheet(0).Body)).Save(target)
+                sheet(0).Body.Part.ToDxf(TextHeightFor(sheet(0).Body), OriginOf(sheet(0).Item) IsNot Nothing).Save(target)
             Else
                 WriteStep(target, leftOut)
             End If

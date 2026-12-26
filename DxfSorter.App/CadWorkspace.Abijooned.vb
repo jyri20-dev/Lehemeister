@@ -133,11 +133,16 @@ Partial Friend NotInheritable Class CadWorkspace
         If kept.Count = model.Count AndAlso Not folds AndAlso Not (solids AndAlso Sheets().Count + Tubes().Count > 0) Then Return project
         Dim copy = CADability.Project.CreateSimpleProject()
         Dim target = copy.GetActiveModel()
+        ' Failis on paindejoon pidevjoon oma kihil, nagu seni: ekraani kriipsu pikkus (sõltub ekraani suurendusest) faili ei lähe.
+        Dim plainPattern = Enumerable.Range(0, project.LinePatternList.Count).Select(Function(index) project.LinePatternList(index)).FirstOrDefault(Function(one) one.Pattern Is Nothing OrElse one.Pattern.Length = 0)
         For Each item In kept
             Dim sheet = If(solids, SheetOf(item), Nothing)
             Dim body = If(sheet Is Nothing, Nothing, SolidOf(sheet.Part))
             If solids AndAlso TubeOf(item) IsNot Nothing Then body = SolidOf(TubeOf(item).Tube)
-            target.Add(If(body, item.Clone()))
+            Dim one = If(body, item.Clone())
+            ' Failis on paindejoon tavaline kriipsjoon (ekraani kriipsu pikkus sinna ei lähe).
+            If IsBendLine(one) Then DirectCast(one, CADability.Attribute.ILinePattern).LinePattern = plainPattern
+            target.Add(one)
         Next
         If folds Then
             Dim box = target.Extent

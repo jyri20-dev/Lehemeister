@@ -381,15 +381,15 @@ Partial Friend NotInheritable Class CadWorkspace
         If body Is stockBody AndAlso Math.Abs(sheetThickness - body.Part.Thickness) < 0.0001 AndAlso (material = "" OrElse material = sheetMaterial) Then Return
         If Not draftStyle AndAlso pickedHit.Found AndAlso pickedHit.Sheet IsNot body Then PickNothing()
         TakeStock(body)
-        ' Joonis ja sellest tehtud detail on sama paksusega: ka siis, kui järgmine tagasivõtmine toob joonise.
+        ' Joonis ja sellest tehtud detail on sama paksusega: ka siis, kui järgmine tagasivõtmine toob joonise (vt DrawingBehind).
         If OriginOf(found(0).Item) IsNot Nothing Then drawnThickness = sheetThickness
         FillStock()
         If Not draftStyle Then FillSheetPanel(True)
     End Sub
 
     Private Shared Function Differs(part As SheetPart, radius As Double, factor As Double) As Boolean
-        Dim plain = part.Flanges.Where(Function(wall) Not ClosedHem.IsHem(wall.Angle)).Select(Function(wall) wall.Radius).
-            Concat(part.Marks.Where(Function(mark) Not ClosedHem.IsHem(mark.Angle)).Select(Function(mark) If(Double.IsNaN(mark.Radius), part.Thickness, mark.Radius))).ToList()
+        Dim plain = part.Flanges.Where(Function(wall) Not part.KeepsRadius(wall.Angle, wall.Radius)).Select(Function(wall) wall.Radius).
+            Concat(part.Marks.Where(Function(mark) Not part.KeepsRadius(mark.Angle, mark.Radius)).Select(Function(mark) If(Double.IsNaN(mark.Radius), part.Thickness, mark.Radius))).ToList()
         Return plain.Count > 0 AndAlso (Math.Abs(part.KFactor - factor) > 0.0005 OrElse plain.Any(Function(value) Math.Abs(value - radius) > 0.005))
     End Function
 
@@ -432,13 +432,37 @@ Partial Friend NotInheritable Class CadWorkspace
             toolDeduction = deduction
             toolRadius = If(Double.IsNaN(radius) OrElse radius <= 0, Math.Max(0.5, sheetThickness), Math.Round(radius, 2))
             If Not radiusTyped Then sheetRadius = toolRadius
-            sheetNeutral = SheetPart.KFactorFor(deduction, sheetRadius, sheetThickness)
             toolNeutral = SheetPart.KFactorFor(deduction, toolRadius, sheetThickness)
+            sheetNeutral = SheetPart.NeutralFor({sheetRadius}, sheetThickness, toolRadius, toolNeutral, AddressOf DeductionFor)
             toolNote.Text = die.Name & Environment.NewLine & punch.Name & Environment.NewLine & DxfSorter.UiText.Translate("mahaarvamine 90°:") & " " & Mm(deduction) & " mm"
         Catch ex As Exception When TypeOf ex Is FormatException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException
             sheetNeutral = BentSolidStep.KFactor
         End Try
     End Sub
+
+    Private ReadOnly deductions As New Dictionary(Of String, Double)
+
+    ''' <summary>1.44.1: 90° painde mahaarvamine selle siseraadiusega: tööriist, mille Painutus joonise raadiuse järgi valib. Soovitatud
+    ''' tööriista mahaarvamine teise raadiusega detailil annaks Painutuses teise laotuse kui joonisel (proovis 1,3 mm painde kohta).</summary>
+    Private Function DeductionFor(radius As Double) As Double
+        Dim material = bendData?.Material(sheetMaterial)
+        If Not (toolDeduction > 0) OrElse material Is Nothing OrElse Not (radius > 0) OrElse Math.Abs(radius - toolRadius) < 0.006 Then Return toolDeduction
+        Dim key = sheetMaterial & "|" & Mm(sheetThickness) & "|" & Mm(Math.Round(radius, 3)), known As Double
+        If deductions.TryGetValue(key, known) Then Return known
+        known = toolDeduction
+        Try
+            Dim probe = {New BendFlange With {.Length = 500, .BendAngle = 90}, New BendFlange With {.Length = 500}}
+            For Each choice In BendAdvisor.RadiusChoices(bendData, material, sheetThickness, radius, Nothing, Nothing, PressBrakeMachine.Xpert320Name, False, 90, True)
+                Dim setup As New BendSetup With {.Material = material, .Thickness = sheetThickness, .Die = choice.Die, .Punch = choice.Punch, .Machine = PressBrakeMachine.Xpert320Name}
+                If BendCalculator.Validate(probe, setup) IsNot Nothing Then Continue For
+                known = 1000 - BendCalculator.Calculate(probe, DimensionMode.Outer, setup).FlatLength
+                Exit For
+            Next
+        Catch ex As Exception When TypeOf ex Is FormatException OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException
+        End Try
+        deductions(key) = known
+        Return known
+    End Function
 
     Private Sub ApplyJoint()
         sheetJoint = CType(Math.Max(0, jointBox.SelectedIndex), SheetPart.CornerJoint)

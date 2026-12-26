@@ -20,6 +20,8 @@ Partial Friend NotInheritable Class CadWorkspace
         Public Property Drawing As Byte()
         ''' <summary>Kasutaja andis siseraadiuse ise või võttis selle tööriistast: joonisele kirjutatud raadius enam ei kehti.</summary>
         Public Property OwnRadius As Boolean
+        ''' <summary>Joonisele kirjutatud K-tegur; 0 = ei olnud.</summary>
+        Public Property Neutral As Double
         ''' <summary>Jooned, millest detail tehti (joonisel võib olla ka teisi detaile).</summary>
         Public Property Members As HashSet(Of IGeoObject)
     End Class
@@ -301,7 +303,7 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ''' <summary>2D joonisest 3D detail. Kui paksus ei ole teada, küsitakse see ribal: valik teeb detaili kohe.</summary>
     Private Sub FoldDrawn(asked As Boolean)
-        If draftStyle OrElse Sheets().Count > 0 OrElse Not OnlyDrawing() Then Return
+        If draftStyle OrElse Sheets().Count > 0 OrElse Not OnlyDrawing() OrElse BodyBack() Then Return
         Dim pieces = PartPieces()
         Dim parts = DraftParts.Find(pieces.Select(Function(found) found.Curve).ToList())
         If parts.Count = 0 Then
@@ -325,27 +327,32 @@ Partial Friend NotInheritable Class CadWorkspace
     ''' <summary>Muutmata 3D detaili joonis tagasi 2D-sse. Muudetud detail jääb mudelisse: selle joonis on lahtilaotus.</summary>
     Private Sub BringDrawingBack()
         Dim found = Sheets()
+        If found.Count > 1 Then Say("Mudelis on mitu lehtdetaili: 2D-s on näha nende pealtvaade. Lahtilaotuse joonis tehakse ühest detailist.")
+        If found.Count = 0 Then UnfoldSolid()
         If found.Count <> 1 Then Return
         Dim source = OriginOf(found(0).Item)
         If source Is Nothing Then
-            Say("Sellel 3D detailil ei ole 2D joonist (avatud mudel või 3D-s muudetud): selle teeb 3D mudeli nupp Laotus joonisele.")
+            ' Avatud või 3D-s muudetud detail: joonis on selle lahtilaotus.
+            ShowFlatOf(found(0).Item, found(0).Body.Part, found(0).Body)
             Return
         End If
         PickNothing()
         Dim drawn = source.Items
         If source.OwnRadius Then
+            Dim limit = StepImport.SheetMetalModel.RolledRadiusFactor * found(0).Body.Part.Thickness
+            Dim rolled = drawn.Any(Function(item) IsBendLine(item) AndAlso Not ClosedHem.IsHem(BendNoteOf(item).Angle) AndAlso Not (BendNoteOf(item).Radius > limit))
             ' 3D-s antud raadius läheb selle detaili paindejoontele (90° R2), nii näitavad mõlemad vaated sama; tööriista oma raadiust
             ' joonisele ei kirjutata. Muudetud joon on uus objekt: Ctrl+Z toob vana joone koos vana raadiusega.
             drawn = drawn.Select(Function(item) As IGeoObject
                                      If Not IsBendLine(item) OrElse (source.Members IsNot Nothing AndAlso Not source.Members.Contains(item)) Then Return item
                                      Dim note = BendNoteOf(item)
-                                     If ClosedHem.IsHem(note.Angle) Then Return item
+                                     If ClosedHem.IsHem(note.Angle) OrElse (rolled AndAlso note.Radius > limit) Then Return item
                                      Dim line = item.Clone()
                                      SetBendNote(line, New BendNote With {.Up = note.Up, .Angle = note.Angle, .Known = note.Known, .Radius = If(found(0).Body.RadiusTyped, found(0).Body.Radius, 0)})
                                      Return line
                                  End Function).ToList()
-            drawnNeutral = 0
         End If
+        drawnNeutral = If(source.OwnRadius, 0, source.Neutral)
         AsOneStep(Sub()
                       DrawingModel.Remove(found(0).Item)
                       For Each item In drawn
@@ -364,7 +371,7 @@ Partial Friend NotInheritable Class CadWorkspace
         Dim source = OriginOf(item), target = TempFile("leheks.dxf")
         Try
             File.WriteAllBytes(target, source.Drawing)
-            If takingRadius AndAlso Not source.OwnRadius Then source = New DrawnOrigin With {.Items = source.Items, .Drawing = source.Drawing, .Members = source.Members, .OwnRadius = True}
+            If takingRadius AndAlso Not source.OwnRadius Then source = New DrawnOrigin With {.Items = source.Items, .Drawing = source.Drawing, .Members = source.Members, .Neutral = source.Neutral, .OwnRadius = True}
             Dim part = PartOfDrawing(target, source.OwnRadius)
             If Not PlaceSheet(part, item, spread) Then Return False
             origins.AddOrUpdate(Sheets()(0).Item, source)
@@ -385,9 +392,9 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ''' <summary>Joonis lehtdetailiks ribal valitud paksuse ja materjaliga. own: paneeli raadius asendab joonisele kirjutatud R väärtused.</summary>
     Private Function PartOfDrawing(source As String, own As Boolean) As SheetPart
-        Dim part = SheetPart.FromDrawing(source, sheetThickness, sheetRadius, sheetNeutral, toolDeduction)
+        Dim part = SheetPart.FromDrawing(source, sheetThickness, sheetRadius, sheetNeutral, AddressOf DeductionFor)
         If own Then
-            For Each mark In part.Marks.Where(Function(one) Not ClosedHem.IsHem(one.Angle))
+            For Each mark In part.Marks.Where(Function(one) Not part.KeepsRadius(one.Angle, one.Radius)).ToList()
                 mark.Radius = sheetRadius
             Next
             part.KFactor = sheetNeutral
@@ -400,7 +407,7 @@ Partial Friend NotInheritable Class CadWorkspace
 
     ''' <summary>Joonisele kirjutatud siseraadius (R…) ja K-tegur kehtivad detailil: paneel näitab neid, mitte tööriista soovitust.</summary>
     Private Sub ShowRadiusOf(part As SheetPart)
-        Dim own = part.Marks.Where(Function(mark) Not ClosedHem.IsHem(mark.Angle) AndAlso Not Double.IsNaN(mark.Radius)).Select(Function(mark) mark.Radius).ToList()
+        Dim own = part.Marks.Where(Function(mark) Not Double.IsNaN(mark.Radius) AndAlso Not part.KeepsRadius(mark.Angle, mark.Radius)).Select(Function(mark) mark.Radius).ToList()
         If own.Count = 0 OrElse own.Max() - own.Min() > 0.005 Then Return
         sheetRadius = own(0)
         sheetNeutral = part.KFactor

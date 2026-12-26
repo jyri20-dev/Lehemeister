@@ -46,6 +46,16 @@ Namespace Bending
         Public Shared Function FromStep(fileName As String) As SheetPart
             Dim own = Recall(fileName)
             If own IsNot Nothing Then Return own
+            Dim result = FlatOfStep(fileName)
+            ' Kontroll: sama kirjeldus peab kokku voltides õnnestuma, muidu ei saaks seda ka näidata.
+            ' Üle painde ulatuv ava kaoks samast kirjeldusest tehtud kehast: siis jääb mudel tavaliseks kehaks.
+            If result.Fold("").Skipped > 0 Then Throw New SheetMetalException(SheetMetalFailure.NotSheetMetal, "Üks ava ulatub painde alasse.")
+            Return result
+        End Function
+
+        ''' <summary>1.44.1: STEP-keha lahtilaotus (kontuur, avad, paindejooned) ka siis, kui samast kirjeldusest kokku voltides läheks midagi
+        ''' kaduma. Sobib 2D jooniseks; keha ise jääb alles nii, nagu see failis on.</summary>
+        Public Shared Function FlatOfStep(fileName As String) As SheetPart
             Dim model = SheetMetalModel.FromStep(StepFile.Load(fileName))
             Dim pattern = Unfolder.Unfold(model, Unfolder.KFactorAllowance(model.Thickness, BentSolidStep.KFactor))
             If pattern.Contours.Count <> 1 Then Throw New SheetMetalException(SheetMetalFailure.NotSheetMetal, "Lahtilaotus ei tulnud ühe kontuurina.")
@@ -53,9 +63,6 @@ Namespace Bending
             If result Is Nothing Then Throw New SheetMetalException(SheetMetalFailure.NotSheetMetal, "Lahtilaotuse kontuur ei ole kinni.")
             result.Marks.AddRange(pattern.BendLines.Select(Function(line) New DrawingBendMark With {.X1 = line.X1, .Y1 = line.Y1, .X2 = line.X2, .Y2 = line.Y2, .Angle = line.Angle, .Up = line.Up, .Radius = line.Radius, .Length = line.Length}))
             result.RootInFlat()
-            ' Kontroll: sama kirjeldus peab kokku voltides õnnestuma, muidu ei saaks seda ka näidata.
-            ' Üle painde ulatuv ava kaoks samast kirjeldusest tehtud kehast: siis jääb mudel tavaliseks kehaks.
-            If result.Fold("").Skipped > 0 Then Throw New SheetMetalException(SheetMetalFailure.NotSheetMetal, "Üks ava ulatub painde alasse.")
             Return result
         End Function
 
@@ -63,7 +70,7 @@ Namespace Bending
         ''' toolFactor: valitud tööriista K-tegur joonisele, kus oma tegurit (K=…) ei ole; 0 = vaikimisi tegur. deduction: tööriista
         ''' mahaarvamine 90° juures. Kui paindejoonel on oma raadius, tuleb tegur sellest: sama raadius annab siis samad välismõõdud ka
         ''' siis, kui see anti 3D-s.</summary>
-        Public Shared Function FromDrawing(fileName As String, thickness As Double, radius As Double, Optional toolFactor As Double = 0, Optional deduction As Double = 0) As SheetPart
+        Public Shared Function FromDrawing(fileName As String, thickness As Double, radius As Double, Optional toolFactor As Double = 0, Optional deduction As Func(Of Double, Double) = Nothing) As SheetPart
             Dim sheet = DrawingSheetBends.Read(fileName)
             ' Paindejoonteta joonis on tasane plaat.
             Dim blank = If(sheet?.Blank, FlatBlank.Load(fileName))
@@ -131,13 +138,14 @@ Namespace Bending
             If ring IsNot Nothing Then Root = InnerSpot(ring)
         End Sub
 
-        ''' <summary>Lahtilaotuse DXF: lõikekontuur ja avad kihil 0, painded kihtidel Bend Lines Up / Down, nurk, raadius ja paksus tekstina.</summary>
-        Public Function ToDxf(textHeight As Double) As netDxf.DxfDocument
+        ''' <summary>Lahtilaotuse DXF: lõikekontuur ja avad kihil 0, painded kihtidel Bend Lines Up / Down, nurk, raadius ja paksus tekstina.
+        ''' withFactor: K-tegur kirjutatakse alati (muidu ainult siis, kui see erineb vaikimisi tegurist).</summary>
+        Public Function ToDxf(textHeight As Double, Optional withFactor As Boolean = False) As netDxf.DxfDocument
             Dim flat = Flatten()
             If flat.Problem <> "" Then Throw New InvalidDataException(flat.Problem)
             Dim round = Function(cut As List(Of DraftCurve)) cut.Count = 1 AndAlso cut(0).IsCircle
             ' Laotus on tehtud selle K-teguriga: kirjutatakse joonisele, et Painutus ja 3D arvutaksid samad välismõõdud tagasi.
-            Dim own = Math.Abs(KFactor - BentSolidStep.KFactor) > 0.0005 OrElse flat.Marks.Any(Function(mark) ClosedHem.IsHem(mark.Angle))
+            Dim own = withFactor OrElse Math.Abs(KFactor - BentSolidStep.KFactor) > 0.0005 OrElse flat.Marks.Any(Function(mark) ClosedHem.IsHem(mark.Angle))
             Dim marks_ = flat.Marks.Select(Function(mark) New DrawingBendMark With {.X1 = mark.X1, .Y1 = mark.Y1, .X2 = mark.X2, .Y2 = mark.Y2, .Angle = mark.Angle, .Up = mark.Up,
                                                .Radius = mark.Radius, .Length = mark.Length, .Zone = mark.Zone, .KFactor = If(own, KFactor, Double.NaN)}).ToList()
             Return FlatSketch.BendLayerDxf(flat.Outline.SelectMany(Function(curve) If(curve.IsCircle, {curve.Part(0, 0.5), curve.Part(0.5, 1)}, {curve})).Select(AddressOf Segment),
@@ -146,11 +154,20 @@ Namespace Bending
         End Function
 
         ''' <summary>Detaili K-tegur tööriista järgi: kõige sagedasem siseraadius (radii) ja tööriista mahaarvamine; kui see on tööriista enda
-        ''' raadius (toolRadius) või mahaarvamist ei ole, siis toolFactor.</summary>
-        Public Shared Function NeutralFor(radii As IEnumerable(Of Double), thickness As Double, toolRadius As Double, toolFactor As Double, deduction As Double) As Double
-            Dim common = radii.Where(Function(value) value > 0).GroupBy(Function(value) Math.Round(value, 3)).OrderByDescending(Function(same) same.Count()).ThenBy(Function(same) same.Key).FirstOrDefault()
-            If common Is Nothing OrElse Not (deduction > 0) OrElse Not (toolFactor > 0) OrElse Math.Abs(common.Key - toolRadius) < 0.006 Then Return toolFactor
-            Return KFactorFor(deduction, common.Key, thickness)
+        ''' raadius (toolRadius) või mahaarvamist ei ole, siis toolFactor. deduction: 90° painde mahaarvamine selle siseraadiusega.
+        ''' 1.44.1: valtsitud (sammudega painutatud) suur raadius tööriista ei määra; kui teisi ei ole, kehtib vaikimisi tegur.</summary>
+        Public Shared Function NeutralFor(radii As IEnumerable(Of Double), thickness As Double, toolRadius As Double, toolFactor As Double, deduction As Func(Of Double, Double)) As Double
+            Dim given = radii.Where(Function(value) value > 0).ToList(), pressed = given.Where(Function(value) Not IsRolled(value, thickness)).ToList()
+            If given.Count > 0 AndAlso pressed.Count = 0 Then Return BentSolidStep.KFactor
+            Dim common = pressed.GroupBy(Function(value) Math.Round(value, 3)).OrderByDescending(Function(same) same.Count()).ThenBy(Function(same) same.Key).FirstOrDefault()
+            If common Is Nothing OrElse deduction Is Nothing OrElse Not (toolFactor > 0) OrElse Math.Abs(common.Key - toolRadius) < 0.006 Then Return toolFactor
+            Dim taken = deduction(common.Key)
+            Return If(taken > 0, KFactorFor(taken, common.Key, thickness), toolFactor)
+        End Function
+
+        ''' <summary>Siseraadius on nii suur, et paine tehakse pingis sammudega (sama piir, mis Painutuses).</summary>
+        Public Shared Function IsRolled(radius As Double, thickness As Double) As Boolean
+            Return thickness > 0 AndAlso radius > SheetMetalModel.RolledRadiusFactor * thickness
         End Function
 
         ''' <summary>K-tegur, mille korral 90° painde mahaarvamine on just see arv (tööriistast või tabelist).</summary>

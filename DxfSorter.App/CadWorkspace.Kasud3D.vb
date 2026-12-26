@@ -448,7 +448,7 @@ Partial Friend NotInheritable Class CadWorkspace
         End If
     End Sub
 
-    Private Function PlateFromDrawing() As Boolean
+    Private Function PlateFromDrawing(Optional quiet As Boolean = False) As Boolean
         If Not EnsureStarted() Then Return False
         If SceneItems().All(Function(item) SheetOf(item) IsNot Nothing OrElse SceneOf(item) IsNot Nothing) Then
             UiMessage.Show(Me, "Joonisel ei ole kontuuri. Joonesta see enne 2D joonisel või alusta käsuga Uus leht.", "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
@@ -469,7 +469,7 @@ Partial Friend NotInheritable Class CadWorkspace
                           Next
                           DrawingModel.Add(body)
                       End Sub)
-            If alone Then origins.AddOrUpdate(body, New DrawnOrigin With {.Items = drawn, .Drawing = File.ReadAllBytes(source), .Members = exportOnly})
+            If alone Then origins.AddOrUpdate(body, New DrawnOrigin With {.Items = drawn, .Drawing = File.ReadAllBytes(source), .Members = exportOnly, .Neutral = drawnNeutral})
             FollowSheet()
             FitScene()
             RefreshMarks()
@@ -477,7 +477,8 @@ Partial Friend NotInheritable Class CadWorkspace
             If lost <> "" Then UiMessage.Show(Me, lost, "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return True
         Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException
-            UiMessage.Show(Me, DxfSorter.UiText.Translate("Joonisest ei saanud lehte teha:") & " " & DxfSorter.UiText.Translate(FoldTrouble(ex.Message)), "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Diagnostics.EventInfo("Joonestus 3D: joonisest ei saanud lehte", ex.Message)
+            If Not quiet Then UiMessage.Show(Me, DxfSorter.UiText.Translate("Joonisest ei saanud lehte teha:") & " " & DxfSorter.UiText.Translate(FoldTrouble(ex.Message)), "Joonestus", MessageBoxButtons.OK, MessageBoxIcon.Information)
         Finally
             Cursor = Cursors.Default
         End Try
@@ -494,14 +495,17 @@ Partial Friend NotInheritable Class CadWorkspace
         End Try
     End Function
 
-    Private Sub ShowOpenedSheet(part As SheetPart)
-        DrawingModel.Add(MakeSheet(part))
+    Private Sub ShowOpenedSheet(part As SheetPart, Optional material As String = "")
+        ' Painutusest tulnud detail on selle materjaliga, mis seal valitud on.
+        If material <> "" Then part.Material = material
         sheetThickness = part.Thickness
         sheetJoint = part.Joint
         If part.Material <> "" Then ChooseMaterial(part.Material)
         ' Tööriista soovitus selle paksuse järgi; detail ise jääb nagu failis (erinevuse korral on paneelil nupp).
         Suggest()
-        Dim bends = part.Marks.Where(Function(mark) Not Double.IsNaN(mark.Radius) AndAlso Not ClosedHem.IsHem(mark.Angle)).Select(Function(mark) mark.Radius).Concat(part.Flanges.Where(Function(wall) Not ClosedHem.IsHem(wall.Angle)).Select(Function(wall) wall.Radius)).ToList()
+        If material <> "" Then part = ToolFlat(part)
+        DrawingModel.Add(MakeSheet(part))
+        Dim bends = part.Marks.Where(Function(mark) Not Double.IsNaN(mark.Radius) AndAlso Not part.KeepsRadius(mark.Angle, mark.Radius)).Select(Function(mark) mark.Radius).Concat(part.Flanges.Where(Function(wall) Not part.KeepsRadius(wall.Angle, wall.Radius)).Select(Function(wall) wall.Radius)).ToList()
         If bends.Count > 0 Then
             sheetRadius = bends(0)
             sheetNeutral = part.KFactor
@@ -510,6 +514,28 @@ Partial Friend NotInheritable Class CadWorkspace
         FillSheetPanel()
         SeeHome()
     End Sub
+
+    ''' <summary>1.44.1: Painutusest tulnud mudeli (STEP, mõõtudest profiil) laotus on failis vaikimisi K-teguriga, Painutus arvutab selle
+    ''' aga oma tööriista mahaarvamisega. Siin sama: välismõõdud ja raadiused jäävad, laotus tuleb tööriistast, mille Painutus selle
+    ''' raadiuse järgi valib. Muidu näitaks 2D joonis teist toorikut kui Painutuse PL (proovis 154,83 ja 153,68 mm).</summary>
+    Private Function ToolFlat(part As SheetPart) As SheetPart
+        If Not (toolRadius > 0) OrElse Not (toolNeutral > 0) Then Return part
+        Dim radii = part.Marks.Where(Function(mark) Not Double.IsNaN(mark.Radius) AndAlso Not ClosedHem.IsHem(mark.Angle)).Select(Function(mark) mark.Radius).
+            Concat(part.Flanges.Where(Function(wall) Not ClosedHem.IsHem(wall.Angle)).Select(Function(wall) wall.Radius)).ToList()
+        If radii.Count = 0 Then Return part
+        Dim factor = SheetPart.NeutralFor(radii, part.Thickness, toolRadius, toolNeutral, AddressOf DeductionFor)
+        If Math.Abs(factor - part.KFactor) < 0.0005 Then Return part
+        Try
+            Dim made = part.Restocked(part.Thickness, factor, Nothing)
+            If made Is Nothing Then Return part
+            made.Material = part.Material
+            made.Fold("")
+            Return made
+        Catch ex As Exception When TypeOf ex Is InvalidDataException OrElse TypeOf ex Is InvalidOperationException
+            Diagnostics.EventInfo("Joonestus 3D: laotust ei saanud tööriista järgi arvutada", ex.Message)
+            Return part
+        End Try
+    End Function
 
     ''' <summary>
     ''' Lehtdetailina avatud failis võib olla ka jooni (väljapressimise visand, abijoon): need lähevad detaili kõrvale. Lehtdetail pannakse oma

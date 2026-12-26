@@ -5,7 +5,7 @@ Imports System.Windows.Forms
 
 ' 1.13.62 (kasutaja 21.12.2026: "seda akent võiks saada suuremaks ja väiksemaks teha, lohistada vasakule-paremale; kui lohistan
 ' paremale, peavad tekstid ja asjad ilusti peale mahtuma"). Vasak veerg (Detail, Painded, Pink ja tööriistad) ja vaated on
-' SplitContaineris. Laiust muudab veergude vahelt lohistamine (topeltklõps = algne laius); laius jääb meelde (painde-vasak.txt).
+' SplitContaineris. Laiust muudab veergude vahelt lohistamine (topeltklõps = algne laius); laius jääb meelde (painde-veerg.txt).
 ' Sisu venib kaasa: kaartide laius, painete tabel, valikukastid ja väljad, mitmerealised tekstid ja lohistamisala rida muutuvad
 ' sama palju kui veerg (algsed mõõdud võetakse vaikimisi laiusel ja laiust lisatakse või lahutatakse). Kitsamaks kui ~300 px ei saa.
 Partial Friend Class BendCheckForm
@@ -23,66 +23,87 @@ Partial Friend Class BendCheckForm
     Private ReadOnly leftMaxWidths As New Dictionary(Of Control, Integer)
     Private ReadOnly leftCardWidths As New Dictionary(Of Control, Integer)
 
+    ' 1.44.1: enne seda jäi vales laiuses avatud veerg (74 px) kirja ka laiusefaili; uus nimi alustab vaikimisi laiusest.
     Private ReadOnly Property LeftWidthFile As String
         Get
-            Return Path.Combine(Path.GetDirectoryName(settingsFile), "painde-vasak.txt")
+            Return Path.Combine(Path.GetDirectoryName(settingsFile), "painde-veerg.txt")
         End Get
     End Property
+
+    ' Kasutaja lohistatud laius (96 DPI ja 100% juures); 0 = vaikimisi laius.
+    Private leftChosen As Integer
+    Private draggingLeft As Boolean
+    ' Laiust seab programm: see ei ole kasutaja valik.
+    Private refittingLeft As Boolean
 
     Private Sub SetUpLeftColumn()
         AddHandler mainSplit.Paint, AddressOf PaintSplitGrip
         AddHandler mainSplit.HandleCreated, Sub() BeginInvoke(Sub() InitLeftColumn())
+        ' 1.44.1 (Jüri 26.12.2026: "kui painutus osa hakkab siis enamus on vasakul küljel peidus"): vaade luuakse põhiakna käivitumise ajal,
+        ' kui ala on hetkeks kitsas; SplitContainer surub veeru siis kokku ja ei anna laiust tagasi. Iga suuruse muutus seab laiuse uuesti.
+        AddHandler mainSplit.SizeChanged, Sub() If leftCaptured Then RefitLeftColumn() Else InitLeftColumn()
+        AddHandler mainSplit.SplitterMoving, Sub() draggingLeft = True
         AddHandler mainSplit.SplitterMoved, Sub()
+                                                 If refittingLeft OrElse Not leftCaptured Then Return
+                                                 If draggingLeft Then
+                                                     draggingLeft = False
+                                                     leftChosen = CInt(Math.Round(mainSplit.SplitterDistance * 96.0 / DeviceDpi / uiZoom))
+                                                     SaveLeftWidth()
+                                                 End If
                                                  FitLeftColumn()
-                                                 SaveLeftWidth()
                                                  ' Vaadete ala laius muutus: kõrvuti või üks vaade korraga.
                                                  UpdateViewArea()
                                              End Sub
         AddHandler mainSplit.DoubleClick, Sub()
-                                               If leftDefault > 0 Then mainSplit.SplitterDistance = leftDefault
+                                               leftChosen = 0
+                                               SaveLeftWidth()
+                                               RefitLeftColumn()
+                                               UpdateViewArea()
                                            End Sub
     End Sub
 
+    ' Sisu algsed mõõdud võetakse vaikimisi laiusel, seega alles siis, kui see laius mahub.
     Private Sub InitLeftColumn()
-        If IsDisposed OrElse leftColumn Is Nothing Then Return
-        Try
-            mainSplit.Panel1MinSize = LogicalToDeviceUnits(330)
-            mainSplit.Panel2MinSize = LogicalToDeviceUnits(420)
-            ' Vaikimisi laius = endine vasaku veeru laius (462); sisu algsed mõõdud võetakse selle juures.
-            leftDefault = Math.Min(LogicalToDeviceUnits(462), Math.Max(mainSplit.Panel1MinSize, mainSplit.Width - mainSplit.Panel2MinSize - mainSplit.SplitterWidth))
-            mainSplit.SplitterDistance = leftDefault
-            leftColumn.PerformLayout()
-            CaptureLeftColumn()
-            Dim saved = LoadLeftWidth()
-            If saved > 0 Then
-                Dim wanted = LogicalToDeviceUnits(saved)
-                Dim limit = mainSplit.Width - mainSplit.Panel2MinSize - mainSplit.SplitterWidth
-                If limit > mainSplit.Panel1MinSize Then mainSplit.SplitterDistance = Math.Max(mainSplit.Panel1MinSize, Math.Min(wanted, limit))
-            End If
-            FitLeftColumn()
-            StartZoom()
-        Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException
-            Diagnostics.EventInfo("Painutus", "Vasaku veeru laiust ei saanud seada: " & ex.Message)
-        End Try
-    End Sub
-
-    ' 1.13.92: pärast suuruse muutmist vasaku veeru laius ja piirid samas suhtes (salvestatud laius on 100% kohta).
-    Private refittingLeft As Boolean
-
-    Private Sub RefitLeftColumn()
-        If Not leftCaptured OrElse mainSplit.Width <= 0 Then Return
+        If leftCaptured OrElse refittingLeft OrElse IsDisposed OrElse leftColumn Is Nothing OrElse Not IsHandleCreated Then Return
+        Dim normal = LogicalToDeviceUnits(462)
+        If mainSplit.Width < normal + LogicalToDeviceUnits(240) + mainSplit.SplitterWidth Then Return
         refittingLeft = True
         Try
             mainSplit.Panel1MinSize = 25
             mainSplit.Panel2MinSize = 25
-            Dim minimum = Zoomed(LogicalToDeviceUnits(330))
-            Dim otherMinimum = LogicalToDeviceUnits(420)
-            Dim limit = mainSplit.Width - otherMinimum - mainSplit.SplitterWidth
-            If limit <= minimum Then Return
-            leftDefault = Math.Min(Zoomed(LogicalToDeviceUnits(462)), limit)
-            Dim saved = LoadLeftWidth()
-            Dim wanted = If(saved > 0, Zoomed(LogicalToDeviceUnits(saved)), leftDefault)
-            mainSplit.SplitterDistance = Math.Max(minimum, Math.Min(wanted, limit))
+            leftDefault = normal
+            mainSplit.SplitterDistance = normal
+            leftColumn.PerformLayout()
+            CaptureLeftColumn()
+            leftChosen = LoadLeftWidth()
+        Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ArgumentException
+            Diagnostics.EventInfo("Painutus", "Vasaku veeru laiust ei saanud seada: " & ex.Message)
+        Finally
+            refittingLeft = False
+        End Try
+        If Not leftCaptured Then Return
+        RefitLeftColumn()
+        StartZoom()
+        UpdateViewArea()
+    End Sub
+
+    ''' <summary>Veeru laius ja piirid akna ja vaate suuruse järgi: kasutaja valitud või vaikimisi laius, aga alati nii palju, et sisu on
+    ''' näha. Kitsas aknas annab ruumi vaadete pool.</summary>
+    Private Sub RefitLeftColumn()
+        ' Minimeeritud akna ala on null: laius jääb samaks.
+        If Not leftCaptured OrElse refittingLeft OrElse mainSplit.Width < LogicalToDeviceUnits(200) Then Return
+        refittingLeft = True
+        Try
+            Dim minimum = Zoomed(LogicalToDeviceUnits(330)), room = mainSplit.Width - mainSplit.SplitterWidth
+            Dim otherMinimum = Math.Min(LogicalToDeviceUnits(420), Math.Max(LogicalToDeviceUnits(60), room - minimum))
+            Dim limit = room - otherMinimum
+            minimum = Math.Min(minimum, limit)
+            leftDefault = Zoomed(LogicalToDeviceUnits(462))
+            Dim wanted = Math.Max(minimum, Math.Min(If(leftChosen > 0, Zoomed(LogicalToDeviceUnits(leftChosen)), leftDefault), limit))
+            ' Piirid lahti, siis laius, siis piirid: vastasel juhul nihutab SplitContainer laiust ise.
+            mainSplit.Panel1MinSize = 25
+            mainSplit.Panel2MinSize = 25
+            If mainSplit.SplitterDistance <> wanted Then mainSplit.SplitterDistance = wanted
             mainSplit.Panel1MinSize = minimum
             mainSplit.Panel2MinSize = otherMinimum
             FitLeftColumn()
@@ -103,6 +124,12 @@ Partial Friend Class BendCheckForm
         For Each column In leftColumn.Controls.OfType(Of Control)()
             If Not Equals(column.Tag, "card") Then Continue For
             leftCardWidths(column) = column.MinimumSize.Width
+            ' Kui ülemine kaart muutub lühemaks, tõuseb alumine üles: vana koha pilt ei tohi sinna alles jääda.
+            Dim card_ = column
+            AddHandler card_.LocationChanged, Sub()
+                                                  card_.Invalidate(True)
+                                                  leftColumn.Invalidate()
+                                              End Sub
             For Each child In Descendants(column)
                 Dim row = TryCast(child, FlowLayoutPanel)
                 If row IsNot Nothing AndAlso row.Controls.Count = 2 AndAlso TypeOf row.Controls(0) Is Label AndAlso
@@ -204,10 +231,8 @@ Partial Friend Class BendCheckForm
     End Function
 
     Private Sub SaveLeftWidth()
-        If Not leftCaptured OrElse refittingLeft Then Return
         Try
-            Dim logical = CInt(Math.Round(mainSplit.SplitterDistance * 96.0 / DeviceDpi / uiZoom))
-            File.WriteAllText(LeftWidthFile, logical.ToString(CultureInfo.InvariantCulture))
+            File.WriteAllText(LeftWidthFile, leftChosen.ToString(CultureInfo.InvariantCulture))
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
         End Try
     End Sub

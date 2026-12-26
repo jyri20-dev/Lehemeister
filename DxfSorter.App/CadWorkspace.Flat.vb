@@ -293,6 +293,7 @@ Partial Friend NotInheritable Class CadWorkspace
             Case "dash dotted", "dashdotted", "dash-dotted" : Return DxfSorter.UiText.Translate("Kriipspunktjoon")
             Case "dotted" : Return DxfSorter.UiText.Translate("Punktjoon")
             Case "abijoon" : Return DxfSorter.UiText.Translate("Abijoon (punktiir)")
+            Case "paindejoon" : Return DxfSorter.UiText.Translate("Paindejoon")
         End Select
         Return pattern.Name
     End Function

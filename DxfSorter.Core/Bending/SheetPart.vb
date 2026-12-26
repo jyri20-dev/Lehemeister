@@ -542,14 +542,24 @@ Namespace Bending
         Public Function Restocked(thickness As Double, kFactor As Double, radius As Double?) As SheetPart
             ' Kinnipressitud äärel (180°) on oma raadius: tööriista raadius teeks selle lahti.
             Dim keep = Function(index As Integer) If(Double.IsNaN(Marks(index).Radius), Me.Thickness, Marks(index).Radius)
-            Dim result = Rebent(thickness, kFactor, Function(index) If(ClosedHem.IsHem(Marks(index).Angle), keep(index), If(radius, keep(index))))
+            Dim result = Rebent(thickness, kFactor, Function(index) If(KeepsRadius(Marks(index).Angle, keep(index)), keep(index), If(radius, keep(index))))
             If result Is Nothing Then Return Nothing
             If radius.HasValue Then
-                For Each wall In result.Flanges.Where(Function(one) Not ClosedHem.IsHem(one.Angle))
+                For Each wall In result.Flanges.Where(Function(one) Not KeepsRadius(one.Angle, one.Radius))
                     wall.Radius = radius.Value
                 Next
             End If
             Return result
+        End Function
+
+        ''' <summary>1.44.1: paine, mille raadiust tööriist ega paneeli raadius ei muuda: kinnipressitud äär ja valtsitud (sammudega painutatud)
+        ''' suur raadius detailil, kus on ka tavalisi paindeid. Kui kõik painded on suure raadiusega, on see detaili raadius ja muudetav.</summary>
+        Public Function KeepsRadius(angle As Double, radius As Double) As Boolean
+            If ClosedHem.IsHem(angle) Then Return True
+            Dim limit = StepImport.SheetMetalModel.RolledRadiusFactor * Thickness
+            If Not (radius > limit) Then Return False
+            Return Marks.Any(Function(mark) Not ClosedHem.IsHem(mark.Angle) AndAlso Not (mark.Radius > limit)) OrElse
+                Flanges.Any(Function(wall) Not ClosedHem.IsHem(wall.Angle) AndAlso Not (wall.Radius > limit))
         End Function
 
         Public Function Changed(id As Integer, change As Action(Of Flange)) As SheetPart

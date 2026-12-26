@@ -58,9 +58,29 @@ Public Class DrawingCleanerForm
     ''' <summary>NAS-i administraatori valik (NasAccount): Laserile ja/või Puhasta joonis vaheleht.</summary>
     Friend Sub ShowTabs(laser As Boolean, clean As Boolean)
         If Not laser AndAlso Not clean Then laser = True
+        wantedTabs = (laser, clean)
+        ApplyTabs()
+    End Sub
+
+    Private wantedTabs As (Laser As Boolean, Clean As Boolean)? = Nothing
+
+    ' 1.44.1 (Jüri logi 26.12.2026: "Value of '-2147483648' is not valid for 'SplitterWidth'"): õigusi kontrollitakse iga minut ja
+    ' vahelehed tehti iga kord uuesti. Teavitusalale peidetud programmis andis vahelehe lisamine vea. Nüüd muudetakse vahelehti ainult
+    ' siis, kui valik muutus, ja peidetud aknas oodatakse, kuni see on jälle näha.
+    Private Sub ApplyTabs()
+        If Not wantedTabs.HasValue Then Return
+        Dim wanted = wantedTabs.Value
+        If tabs.TabPages.Contains(laserPage) = wanted.Laser AndAlso tabs.TabPages.Contains(cleanPage) = wanted.Clean Then Return
+        Dim host = FindForm()
+        If tabs.TabPages.Count > 0 AndAlso (host Is Nothing OrElse Not host.Visible OrElse host.WindowState = FormWindowState.Minimized OrElse tabs.Width <= 0) Then Return
         tabs.TabPages.Clear()
-        If laser Then tabs.TabPages.Add(laserPage)
-        If clean Then tabs.TabPages.Add(cleanPage)
+        If wanted.Laser Then tabs.TabPages.Add(laserPage)
+        If wanted.Clean Then tabs.TabPages.Add(cleanPage)
+    End Sub
+
+    Protected Overrides Sub OnVisibleChanged(e As EventArgs)
+        MyBase.OnVisibleChanged(e)
+        If Visible Then ApplyTabs()
     End Sub
     ''' <summary>„Lisa mõõdud…“ ainult siis, kui kasutajal on Mõõdumeistri õigus.</summary>
     Friend Sub ShowDimensionButton(allowed As Boolean)

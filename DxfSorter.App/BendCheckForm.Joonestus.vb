@@ -15,7 +15,7 @@ Imports DxfSorter.StepImport
 ' "3D-mudel" avab painutatud detaili STEP-ina Joonestuse 3D mudelina.
 Partial Friend Class BendCheckForm
     ''' <summary>Detail on kirjutatud ajutisse faili ja tuleb avada Joonestuses: flat = True → 2D joonis, False → 3D mudel.</summary>
-    Public Event OpenInSketch(fileName As String, flat As Boolean)
+    Public Event OpenInSketch(part As SketchHandover)
 
     Private ReadOnly toSketchFlatButton As New Button With {.Text = "Lahtilaotus", .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .Tag = "compact",
         .Enabled = False, .AccessibleName = "Ava lahtilaotus Joonestuses"}
@@ -104,40 +104,49 @@ Partial Friend Class BendCheckForm
         Return Math.Max(2.5, Math.Min(12.0, Math.Round(largest / 200.0, 1)))
     End Function
 
+    ' Lahtilaotuse fail Joonestuse jaoks; tagastab faili nime.
+    Private Function WriteFlatForSketch(source As String) As String
+        Dim document As netDxf.DxfDocument
+        Dim bends As Integer
+        Dim blank = If(source = "drawing", lastFlatBlank, loadedBlank)
+        Dim extent = 0.0
+        If source <> "profile" Then
+            Dim outline = blank.Contour
+            extent = Math.Max(outline.Max(Function(s) Math.Max(s.X1, s.X2)) - outline.Min(Function(s) Math.Min(s.X1, s.X2)),
+                              outline.Max(Function(s) Math.Max(s.Y1, s.Y2)) - outline.Min(Function(s) Math.Min(s.Y1, s.Y2)))
+        End If
+        ' Paksus kirjutatakse joonisele (t=…) ainult siis, kui see on jooniselt loetud või kasutaja ise valinud. Vaikimisi jäänud
+        ' paksus (hoiatus "Paksust jooniselt ei leitud" on peal) ja paindejoonteta laotuse paksus jäävad kirjutamata – muidu tuleks
+        ' see tagasi kui joonise paksus ja hoiatus kaoks.
+        If source = "drawing" Then
+            document = FlatSketch.BendLayerDxf(blank, lastFlatMarks, If(drawingThicknessUnknown, 0, lastFlatThickness), SketchTextHeight(extent))
+            bends = lastFlatMarks.Count
+        ElseIf source = "profile" Then
+            document = ProfileSheet().ToDxf(SketchTextHeight(Math.Max(CDbl(partWidthBox.Value), current.OuterSegments.Sum())))
+            bends = current.BendCount
+        Else
+            document = FlatSketch.BendLayerDxf(blank, Array.Empty(Of DrawingBendMark)(), 0, SketchTextHeight(extent))
+        End If
+        Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "painutusest")
+        Directory.CreateDirectory(folder)
+        Dim target = Path.Combine(folder, SketchFileName() & ".dxf")
+        Using stream As New FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None)
+            If Not document.Save(stream) Then Throw New IOException("DXF-i kirjutamine ebaõnnestus: " & target)
+        End Using
+        Diagnostics.EventInfo("Painutus: lahtilaotus Joonestusse", "allikas=" & source & "; paindeid " & bends.ToString(CultureInfo.InvariantCulture), target)
+        Return target
+    End Function
+
+    Private Function Handover(fileName As String, flat As Boolean) As SketchHandover
+        Return New SketchHandover With {.FileName = fileName, .Flat = flat, .Material = If(SelectedMaterial()?.Name, "")}
+    End Function
+
     Private Sub SendFlatToSketch()
         Dim source = FlatSourceForSketch()
         If source = "" OrElse Not NasAccount.Visible("sketch") Then Return
         Try
             Cursor = Cursors.WaitCursor
-            Dim document As netDxf.DxfDocument
-            Dim bends As Integer
-            Dim blank = If(source = "drawing", lastFlatBlank, loadedBlank)
-            Dim extent = 0.0
-            If source <> "profile" Then
-                Dim outline = blank.Contour
-                extent = Math.Max(outline.Max(Function(s) Math.Max(s.X1, s.X2)) - outline.Min(Function(s) Math.Min(s.X1, s.X2)),
-                                  outline.Max(Function(s) Math.Max(s.Y1, s.Y2)) - outline.Min(Function(s) Math.Min(s.Y1, s.Y2)))
-            End If
-            ' Paksus kirjutatakse joonisele (t=…) ainult siis, kui see on jooniselt loetud või kasutaja ise valinud. Vaikimisi jäänud
-            ' paksus (hoiatus "Paksust jooniselt ei leitud" on peal) ja paindejoonteta laotuse paksus jäävad kirjutamata – muidu tuleks
-            ' see tagasi kui joonise paksus ja hoiatus kaoks.
-            If source = "drawing" Then
-                document = FlatSketch.BendLayerDxf(blank, lastFlatMarks, If(drawingThicknessUnknown, 0, lastFlatThickness), SketchTextHeight(extent))
-                bends = lastFlatMarks.Count
-            ElseIf source = "profile" Then
-                document = ProfileSheet().ToDxf(SketchTextHeight(Math.Max(CDbl(partWidthBox.Value), current.OuterSegments.Sum())))
-                bends = current.BendCount
-            Else
-                document = FlatSketch.BendLayerDxf(blank, Array.Empty(Of DrawingBendMark)(), 0, SketchTextHeight(extent))
-            End If
-            Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "painutusest")
-            Directory.CreateDirectory(folder)
-            Dim target = Path.Combine(folder, SketchFileName() & ".dxf")
-            Using stream As New FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None)
-                If Not document.Save(stream) Then Throw New IOException("DXF-i kirjutamine ebaõnnestus: " & target)
-            End Using
-            Diagnostics.EventInfo("Painutus: lahtilaotus Joonestusse", "allikas=" & source & "; paindeid " & bends.ToString(CultureInfo.InvariantCulture), target)
-            RaiseEvent OpenInSketch(target, True)
+            RaiseEvent OpenInSketch(Handover(WriteFlatForSketch(source), True))
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             Diagnostics.ShowError(Me, "Lahtilaotuse avamine Joonestuses", ex, lastFolder)
         Finally
@@ -150,26 +159,31 @@ Partial Friend Class BendCheckForm
         If source = "" OrElse Not NasAccount.Visible("sketch") Then Return
         Try
             Cursor = Cursors.WaitCursor
-            Dim target As String
-            Dim simplified = ""
+            Dim simplified = "", folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "painutusest")
+            Directory.CreateDirectory(folder)
+            Dim target = Path.Combine(folder, SketchFileName() & ".step")
+            Dim part As SketchHandover
             If source = "step" Then
-                target = OpenedStepFile()
+                part = Handover(OpenedStepFile(), False)
+            ElseIf source = "profile" Then
+                ProfileSheet().Fold(target, SketchFileName())
+                part = Handover(target, False)
             Else
-                Dim folder = Path.Combine(Path.GetTempPath(), "Lehemeister", "painutusest")
-                Directory.CreateDirectory(folder)
-                target = Path.Combine(folder, SketchFileName() & ".step")
-                ' Sama mudel, mida Painutus ise näitab (OpenBentInBending): ristuvate painete nurk on lihtsustatud, painde tsooni ulatuvad
-                ' väljalõiked võivad puududa. Täpse nõudega "Salvesta STEP…" selliseid detaile ei kirjuta.
-                If source = "profile" Then
-                    ProfileSheet().Fold(target, SketchFileName())
-                Else
-                    Dim report As New BentSolidReport With {.SimplifyCorners = True}
-                    BentSolidStep.Write(target, SketchFileName(), lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, report, lastFlatBlank.Cutouts)
-                    simplified = String.Join(" ", report.Notes)
-                End If
+                ' 1.44.1 (Jüri 26.12.2026: "tõin Painutusest joonestamisse 3d mudeli ja sealt panin ta 2d … peaks olema lahtilaotatud
+                ' pinnalaotus … pean seda detaili saama muuta"): Joonestusse läheb laotus ja 3D detail tehakse sellest, nii on 2D joonis
+                ' kohe olemas. Kui Joonestus seda voltida ei saa, avatakse sama mudel, mida Painutus ise näitab (ristuvate painete nurk on
+                ' lihtsustatud, painde tsooni ulatuvad väljalõiked võivad puududa).
+                part = Handover(WriteFlatForSketch(source), False)
+                part.Thickness = lastFlatThickness
+                part.SolidFile = Function()
+                                     Dim report As New BentSolidReport With {.SimplifyCorners = True}
+                                     BentSolidStep.Write(target, SketchFileName(), lastFlatBlank.Contour, lastFlatBlank.Holes, lastFlatMarks, lastFlatThickness, report, lastFlatBlank.Cutouts)
+                                     simplified = String.Join(" ", report.Notes)
+                                     Return target
+                                 End Function
             End If
-            Diagnostics.EventInfo("Painutus: 3D-mudel Joonestusse", "allikas=" & source & If(simplified = "", "", Environment.NewLine & simplified), target)
-            RaiseEvent OpenInSketch(target, False)
+            Diagnostics.EventInfo("Painutus: 3D-mudel Joonestusse", "allikas=" & source, part.FileName)
+            RaiseEvent OpenInSketch(part)
             ' Mudeli lihtsustused peavad olema näha ka Joonestuses: lõikekontuuriks sobib laotus, mitte see mudel.
             If simplified <> "" Then UiToast.Notify(Me, DxfSorter.UiText.Translate("3D-mudel on lihtsustatud – lõikekontuuri võta lahtilaotusest.") & Environment.NewLine & DxfSorter.UiText.Translate(simplified), ToastKind.Warning)
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException

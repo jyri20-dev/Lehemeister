@@ -151,10 +151,10 @@ Friend NotInheritable Class OwnerKeyForm
             Remember(target)
             Dim savedPublic = SavePublicText(created.PublicPem, Path.GetDirectoryName(target))
             ShowStatus(If(savedPublic = "", "Võtmefail on salvestatud. Avalik pool jäi salvestamata: vajuta ""Salvesta avalik pool (omanik.pub)…"".",
-                "Võti on loodud. Pane omanik.pub kausta DxfSorter.Web\wwwroot ja ehita NAS-i pakett uuesti (Build-Nas.cmd)."), savedPublic <> "")
+                "Võti on loodud. Pane omanik.pub kausta DxfSorter.Web\wwwroot ja ehita NAS-i paketid uuesti (Build-TOO-NAS.cmd ja Build-KODU-NAS.cmd)."), savedPublic <> "")
             UiMessage.Show(Me, "Võti on loodud." & Environment.NewLine & Environment.NewLine &
                 "1. Võtmefail ja selle parool on ainult sinu käes. Kui kaotad faili või parooli, ei saa selle võtmega enam midagi taastada." & Environment.NewLine &
-                "2. Avalik pool (omanik.pub) pane repo kausta DxfSorter.Web\wwwroot ja ehita NAS-i pakett uuesti (Build-Nas.cmd)." & Environment.NewLine &
+                "2. Avalik pool (omanik.pub) pane repo kausta DxfSorter.Web\wwwroot ja ehita NAS-i paketid uuesti (Build-TOO-NAS.cmd ja Build-KODU-NAS.cmd)." & Environment.NewLine &
                 "3. Pärast paketi paigaldamist näitab Haldus → Seaded: ""Omaniku võti: paketti sisse ehitatud"".", "Lehemeistri omaniku võti", MessageBoxButtons.OK, MessageBoxIcon.Information)
         Catch ex As OwnerKey.OwnerKeyException
             ShowStatus(ex.Message, False)

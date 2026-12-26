@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
   <!-- Lehemeister brauseris (Painutus): sama arvutus (DxfSorter.Core, DxfSorter.Import) jookseb kasutaja brauseris WebAssembly-na.
-       Jooniseid serverisse ei saadeta. NAS-i pakett tehakse skriptiga Build-Nas.cmd (Synology .spk). -->
+       Jooniseid serverisse ei saadeta. NAS-i pakett tehakse skriptiga Build-TOO-NAS.cmd (Synology .spk). -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>DxfSorter.Web</RootNamespace>
     <AssemblyName>Lehemeister.Web</AssemblyName>
-    <Version>1.44.6</Version>
+    <Version>1.44.7</Version>
     <!-- netDxf, ACadSharp ja PdfPig kasutavad peegeldust: kÃ¤rpimine vÃµiks vajalikud osad vÃ¤lja visata. -->
     <PublishTrimmed>false</PublishTrimmed>
     <!-- NAS-i veebiserver ei serveeri .br/.gz eelpakitud faile: neid pole vaja. -->

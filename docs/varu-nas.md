@@ -4,9 +4,9 @@ Alates versioonist **1.31.0** saab teine NAS hoida Lehemeistri kontode, õiguste
 
 ## Seadistamine
 
-Alates **1.33.0** on kodu NAS-i jaoks eraldi pakett **Lehemeister varuserver** (`lehemeister-varu`). Seda ehitab `Build-Varu.cmd`; tulemus on `artifacts\Varu-<versioon>\Lehemeister-varuserver-<versioon>.spk`. Varuserver kuulab HTTPS-porti **53492** (muu port: `Build-Varu.cmd -Port 50000`).
+Alates **1.33.0** on kodu NAS-i jaoks eraldi pakett **Lehemeister varuserver** (`lehemeister-varu`). Seda ehitab `Build-KODU-NAS.cmd`; tulemus on `artifacts\Varu-<versioon>\Lehemeister-varuserver-<versioon>.spk`. Varuserver kuulab HTTPS-porti **53492** (muu port: `Build-KODU-NAS.cmd -Port 50000`).
 
-1. Töö NAS: paigalda `Build-Nas.cmd` tehtud pakett. Vali **Haldus → Seaded → Varu-NAS → Loo võti** ja kopeeri võti.
+1. Töö NAS: paigalda `Build-TOO-NAS.cmd` tehtud pakett. Vali **Haldus → Seaded → Varu-NAS → Loo võti** ja kopeeri võti.
 2. Kodu NAS: DSM → Paketikeskus → **Käsitsi paigaldamine** (sobib ka QuickConnecti kaudu). Vali varuserveri `.spk` ja kleebi võti paigaldamise aknasse. Kontot looma ei pea: kontod tulevad põhi-NAS-ist.
 3. Kodu ruuter: suuna TCP-port 53492 kodu NAS-i kohtvõrgu aadressi samale pordile. Kui DSM-i tulemüür on sees, luba port ka seal.
 4. Töö NAS, sama kaart: sisesta kodu aadress ja vajuta **Ühenda**. Seis peab olema „Töötab“. Sobib staatiline IP (`https://80.0.0.1:53492/`) või nimi (`https://nimi.synology.me:53492/`). `http://` ega QuickConnecti aadress ei sobi.

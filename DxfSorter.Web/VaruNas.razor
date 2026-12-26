@@ -50,7 +50,7 @@ else
         <button class="button" type="button" @onclick="NewKey" disabled="@busy">Loo võti</button>
         @if (input != "") { <button class="button" type="button" @onclick="Copy">@(copied ? "Kopeeritud" : "Kopeeri võti")</button> }
     </div>
-    <p><b>2.</b> Paigalda kodu NAS-i Paketikeskuses (sobib ka QuickConnecti kaudu) pakett <b>Lehemeister varuserver</b> (teeb <code>Build-Varu.cmd</code>) ja kleebi võti paigaldamise aknasse.</p>
+    <p><b>2.</b> Paigalda kodu NAS-i Paketikeskuses (sobib ka QuickConnecti kaudu) pakett <b>Lehemeister varuserver</b> (teeb <code>Build-KODU-NAS.cmd</code>) ja kleebi võti paigaldamise aknasse.</p>
     <p><b>3.</b> Suuna kodu ruuteris TCP-port <b>53492</b> kodu NAS-i samale pordile.</p>
     <p><b>4.</b> Sisesta aadress ja vajuta „Ühenda“. Sobib ka staatiline IP, nt <code>https://80.0.0.1:53492/</code> (siis hoiatab veebileht brauseris sertifikaadi pärast). QuickConnecti aadress ei sobi.</p>
     <label class="field"><span>Varu-NAS-i aadress</span><input @bind="url" placeholder="https://minu-nas.synology.me:53492/" /></label>

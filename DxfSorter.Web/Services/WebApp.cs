@@ -9,6 +9,9 @@ public static class WebApp
 {
     /// <summary>Veebiversiooni number projektist (DxfSorter.Web.csproj Version, sama mis Windowsi programmil).</summary>
     public static readonly string Version = typeof(WebApp).Assembly.GetName().Version?.ToString(3) ?? "";
+    /// <summary>1.44.7 (kasutaja 26.12.2026): peaserveris (kodu) näeb administraator kollase nupu asemel vaikset linki "Lae alla (GitHub)"
+    /// hoidlasse. Hoidla on privaatne: link avaneb ainult omaniku GitHubi kontoga, seepärast teistele seda ei näidata.</summary>
+    public const string SourceUrl = "https://github.com/jyri20-dev/DXF_korrastaja";
     /// <summary>Brauseri mälus olev kaust (WebAssembly failisüsteem): failid ei lahku brauserist.</summary>
     public const string WorkRoot = "/tmp/lehemeister";
 

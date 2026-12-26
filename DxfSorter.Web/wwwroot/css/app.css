@@ -698,3 +698,8 @@ table.watched code { overflow-wrap: anywhere; }
 .settings-grid { display: block; columns: 360px; column-gap: 12px; }
 .settings-grid > .card { break-inside: avoid; margin: 0 0 12px; }
 .account-facts dd { overflow-wrap: anywhere; }
+/* 1.44.7: peaserveri (kodu) vaikne allalaadimise link – päises ja sisselogimise lehel. */
+.top a.top-link { text-decoration: none; font-size: 13px; white-space: nowrap; }
+.home-page { position: relative; }
+.home-quiet { position: absolute; top: 14px; right: 20px; color: #9fd6e3; font-size: 13px; text-decoration: none; }
+.home-quiet:hover { text-decoration: underline; }

@@ -14,7 +14,7 @@ using System.Text;
 // Kasutus: Lehemeister.NasPackage --web <wwwroot> --out <fail.spk> --version 1.12.14 [--icons <kaust>] [--varu-port 53492]
 // 1.33.0 (kasutaja 24.12.2026: "eraldi backup litsentsi server mingi kindla pordiga … eraldi bat fail"): --varu-port teeb samadest
 // veebifailidest teise paketi "Lehemeister varuserver" (lehemeister-varu): oma andmekaust, oma HTTPS-port (Web Stationi "server"
-// portaal, leht on aadressi juurikaustas) ja paigaldusaknas kohustuslik varu-NAS-i võti. Ehitab Build-Varu.cmd.
+// portaal, leht on aadressi juurikaustas) ja paigaldusaknas kohustuslik varu-NAS-i võti. Ehitab Build-KODU-NAS.cmd.
 
 var varuPort = int.TryParse(ParseArgs(args).GetValueOrDefault("varu-port"), out var portNumber) ? portNumber : 0;
 if (varuPort is < 0 or > 65535) { Console.Error.WriteLine("Vigane port: " + varuPort); return 2; }

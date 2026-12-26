@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Synology NAS-i paketi (.spk) koostaja: Build-Nas.cmd kutsub selle välja pärast veebiversiooni avaldamist. Ainult .NET, lisatööriistu ei ole. -->
+  <!-- Synology NAS-i paketi (.spk) koostaja: Build-TOO-NAS.cmd (Build-Nas.ps1) kutsub selle välja pärast veebiversiooni avaldamist. Ainult .NET, lisatööriistu ei ole. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>

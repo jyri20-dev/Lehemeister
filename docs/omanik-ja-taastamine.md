@@ -31,7 +31,7 @@ Võti on teine tee haldusesse juhuks, kui parool on ununenud ja kirjad ei liigu.
 1. Käivita oma arvutis `Lehemeister.exe --omanik`. NAS-i ega sisselogimist selleks vaja ei ole.
 2. Vajuta **Loo uus võti…**, sisesta parool (vähemalt 12 märki) ja vali, kuhu võtmefail `Lehemeistri-omaniku-voti.pem` salvestada. Fail on krüptitud, seega võib see olla ka kaustas, mida sünkroonitakse teise NAS-iga. Parooli ei salvestata kuhugi.
 3. Salvesta avalik pool faili `DxfSorter.Web\wwwroot\omanik.pub` (programm küsib seda kohe pärast võtme loomist).
-4. Ehita NAS-i pakett uuesti (`Build-Nas.cmd`). Ehitus teatab, kas `omanik.pub` on paketis.
+4. Ehita NAS-i paketid uuesti (`Build-TOO-NAS.cmd` ja `Build-KODU-NAS.cmd`). Ehitus teatab, kas `omanik.pub` on paketis.
 5. Paigalda pakett. **Haldus → Seaded → Omanik ja taastamine** näitab: „Omaniku võti: paketti sisse ehitatud“.
 
 Võtmefaili ei panda reposse (`.gitignore`: `Lehemeistri-omaniku-voti*.pem`; jäta failile see nimi). Fail `omanik.pub` käib reposse: ilma selleta ehitatud paketis võtmega taastamist ei ole.

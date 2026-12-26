@@ -15,7 +15,17 @@ else if (!Auth.LoggedIn)
         <div class="banner warn" role="status">Selle seadme seanss lõpetati. Logi uuesti sisse või palu administraatoril kontrollida seadmekohti.</div>
     }
     <div class="home-page">
-        <Avaleht />
+        @* 1.44.7 (kasutaja 26.12.2026: "koduserveris võiks kohe olla haldus osa, seal ei ole vaja alla laadida … üleval vaikselt lae alla,
+           aga siis oleks git link"): peaserveris (kodu) on kohe sisselogimine; suurt allalaadimise lehte seal ei ole. Üleval on vaikne link:
+           sisselogimata ja tavakasutajale selle serveri paigaldaja (1.33.0: alla saab laadida igalt poolt), administraatorile hoidla (GitHub). *@
+        @if (HomeSite && !Auth.DownloadOnly)
+        {
+            <a class="home-quiet" href="api.php?a=installer" download="Paigalda-Lehemeister.cmd" title="@InstallerHint">Lae programm alla</a>
+        }
+        else
+        {
+            <Avaleht />
+        }
         @if (!Auth.DownloadOnly) { <Login OnDone="EnterAsync" /> }
     </div>
 }
@@ -35,14 +45,28 @@ else
             @* 1.30.0 (kasutaja 24.12.2026: "veebi oma ei pea enam muud andma kui kus alla saab laadida linki ja litsents, painded jne selle
                kaotame, on ainult Windowsis"): veebis on ainult avaleht (allalaadimine), oma konto ja Haldus. *@
             <nav class="tabs">
-                <button class="@TabClass("home")" @onclick='() => tab = "home"'>Avaleht</button>
+                @* 1.44.7: peaserveris (kodu) avalehte ei ole – seal hallatakse. *@
+                @if (!HomeSite) { <button class="@TabClass("home")" @onclick='() => tab = "home"'>Avaleht</button> }
             </nav>
             <span class="spacer"></span>
             @* Windowsi programm ettevõtte serverist: paigaldusfail kopeerib uusima versiooni C:\Lehemeister kausta ja paneb ikooni töölauale
                (kasutaja 15.12.2026). Fail ise ei sisalda programmi, see loeb serverikausta; töötab ainult ettevõtte võrgus. *@
             @* Selgelt nähtav nupp (kasutaja 15.12.2026: "siia … LAE MIND ALLA"). *@
+            @* 1.44.7: peaserveris (kodu) on kollase nupu asemel vaikne link – administraatorile hoidla (GitHub; hoidla on privaatne, teistele
+               see ei avaneks), tavakasutajale selle serveri paigaldaja. *@
+            @if (HomeSite && ShowAdmin)
+            {
+                <a class="top-link" href="@WebApp.SourceUrl" target="_blank" rel="noopener noreferrer" title="@SourceHint">Lae alla (GitHub)</a>
+            }
+            else if (HomeSite)
+            {
+                <a class="top-link" href="api.php?a=installer" download="Paigalda-Lehemeister.cmd" title="@InstallerHint">Lae programm alla</a>
+            }
+            else
+            {
             <a class="download-button" href="api.php?a=installer" download="Paigalda-Lehemeister.cmd"
                title="Laadi alla Windowsi programmi paigaldusfail ja käivita see: Lehemeister kopeeritakse serverist kausta C:\Lehemeister, ikoon tuleb töölauale ja programm uuendab end edaspidi ise. Vajab ettevõtte võrku.">⬇ Lae mind alla <small>Windowsi programm</small></a>
+            }
             @* 1.13.76 (kasutaja 22.12.2026: "rahulikum paigutus, suurem ja selgem tekst"): vaade, keel, Originaalnimi ja abitekstid on
                ühes menüüs "⚙ Valikud" – päises jäävad tööülesanded, allalaadimine, Haldus ja kasutaja. *@
             <details class="top-menu">
@@ -91,7 +115,7 @@ else
                 @if (Auth.MirrorWaiting > 0) { <b> Ootab saatmist: @Auth.MirrorWaiting.</b> }
             </div>
         }
-        @if (Auth.IsAdmin && Auth.Pending > 0 && !(tab == "admin" && AdminTab == "users"))
+        @if (Auth.IsAdmin && Auth.Pending > 0 && !(Tab == "admin" && AdminTab == "users"))
         {
             <div class="banner warn">
                 @Auth.Pending @(Auth.Pending == 1 ? "kasutaja ootab" : "kasutajat ootavad") konto kinnitust.
@@ -109,11 +133,11 @@ else
         {
             <div class="page"><Avaleht /></div>
         }
-        @if (tab == "account" && Auth.Required)
+        @if (Tab == "account" && Auth.Required)
         {
             <div class="page"><Kasutajad /></div>
         }
-        @if (tab == "admin" && ShowAdmin)
+        @if (Tab == "admin" && ShowAdmin)
         {
             <div class="page">
                 <div class="subtabs">
@@ -241,7 +265,19 @@ else
         }
     }
 
-    private string Tab => tab;
+    /// <summary>1.44.7: peaserver (kodu) on haldamise koht – avalehte seal ei ole, administraator on kohe Halduses, teised oma konto lehel.</summary>
+    private bool HomeSite => Auth.Required && Auth.HomeMain;
+    private const string SourceHint = "Lähtekood ja ehitused GitHubis (avaneb uuel lehel, vajab sinu GitHubi kontot).";
+    private const string InstallerHint = "Windowsi programmi paigaldusfail sellest serverist.";
+    /// <summary>Peaserveris ei ole avalehte, kuhu tagasi minna: "home" ja õiguseta jäänud "admin" näitavad seal Haldust või oma kontot.
+    /// Lehe avamisel ja sisselogimisel pannakse sakk päriselt paika (EnterHome), et peaserveri rolli kadumine ei viskaks Haldusest välja.</summary>
+    private string Tab => HomeSite && (tab == "home" || (tab == "admin" && !ShowAdmin)) ? (ShowAdmin ? "admin" : "account") : tab;
+
+    private void EnterHome()
+    {
+        // "account" + administraator: samas lehes logis enne sisse tavakasutaja; administraator läheb ikka Haldusesse.
+        if (HomeSite && Auth.LoggedIn && (tab == "home" || (tab == "account" && ShowAdmin))) tab = ShowAdmin ? "admin" : "account";
+    }
 
     private string TabClass(string name) => Tab == name ? "tab active" : "tab";
 
@@ -267,6 +303,7 @@ else
             if (parts[0] == "haldus") Auth.OpenAdmin = true;
         }
         if (Auth.OpenAdmin && Auth.LoggedIn && ShowAdmin) { tab = "admin"; adminTab = "users"; }
+        EnterHome();
         if (Auth.LoggedIn && string.IsNullOrEmpty(Auth.InviteToken) && !UserData.Loaded && ShowAdmin) await UserData.InitAsync(Http);
     }
 
@@ -275,6 +312,7 @@ else
     {
         Auth.InviteToken = null;
         if (Auth.OpenAdmin && ShowAdmin) { tab = "admin"; adminTab = "users"; }
+        EnterHome();
         try
         {
             await JS.InvokeVoidAsync("history.replaceState", null, "", Nav.BaseUri);

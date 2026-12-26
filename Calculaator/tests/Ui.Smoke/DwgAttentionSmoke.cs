@@ -161,8 +161,20 @@ sealed class DwgAttentionSmoke : ISmokeSection
         DwgConversionService.AfterReadHook = null;
 
         // 17: no frame - was green
-        string frameless = Write(Build(d => { Rect(d, 0, 0, 100, 50); Hole(d, 50, 25, 5); }), Path.Combine(dir, "g-frameless.dwg"));
+        // 2.7.34 (Jüri 26.12.2026): a frameless DWG that holds nothing but the part is green (below); the frame matters when something was left aside -
+        // here a loose line beside the part, which may be a leader or an unclosed contour
+        string frameless = Write(Build(d => { Rect(d, 0, 0, 100, 50); Hole(d, 50, 25, 5); d.Entities.Add(new ACadSharp.Entities.Line { StartPoint = P(150, 0), EndPoint = P(190, 30) }); }), Path.Combine(dir, "g-frameless.dwg"));
         var open = Row("f.dwg", Analyze(frameless, Path.Combine(dir, "w-f")));
+        string plainFile = Write(Build(d => { Rect(d, 0, 0, 100, 50); Hole(d, 50, 25, 5); }), Path.Combine(dir, "g-plain.dwg"));
+        var plain = Row("plain.dwg", Analyze(plainFile, Path.Combine(dir, "w-plain")));
+        check(plain.Level == BatchRowLevel.Ok && !plain.GeometryAttention && !plain.NeedsLook && !plain.Status.Contains("KONTROLLI") && Near(plain.RealWidth, 100),
+            $"2.7.34: a frameless DWG that holds nothing but the part (all contours selected, nothing left aside) is green and needs no look ({plain.Level}: {plain.Status})");
+        string plainTick = TickAll(plain);
+        check(plain.Reviewed, "2.7.34: \"tick all\" ticks such a row (" + plainTick + ")");
+        string inchFile = Write(Build(d => { Rect(d, 0, 0, 100, 50); Hole(d, 50, 25, 5); }, "Inches"), Path.Combine(dir, "g-inch.dwg"));
+        var inch = Row("inch.dwg", Analyze(inchFile, Path.Combine(dir, "w-inch")));
+        check(inch.Level == BatchRowLevel.Ok && Near(inch.RealWidth, 100) && inch.Status.Contains("ÜHIK mm (faili päises on toll"),
+            $"2.7.34: a DWG whose header says inch is read as millimetres (the unit of a drawing is always mm): green, 100 wide ({inch.Level}, {inch.RealWidth:0.#}: {inch.Status})");
         check(open.Level == BatchRowLevel.Attention && open.Status.StartsWith("KONTROLLI: raami ega kirjanurka ei leitud"),
             $"17: a DWG without a frame is orange, not green ({open.Level}: {open.Status})");
         string ticked = TickAll(open, proxy, green);

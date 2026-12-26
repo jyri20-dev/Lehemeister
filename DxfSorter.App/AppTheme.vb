@@ -8,7 +8,7 @@ Friend Module AppTheme
     ''' <summary>1.19.0 (kasutaja 23.12.2026: "alati uuenda ka siin, mis versioonini on jõutud ja kuupäev"): praegune versioon ja selle
     ''' kuupäev Help-akna jaoks, kujul versioon|kuupäev. UUENDA IGA VERSIOONIGA koos vbproj-i Version-iga. Kui siinne versioon ei
     ''' ole programmi oma, näitab Help ainult versiooni (vana kuupäeva ei näidata).</summary>
-    Friend Const VersionStamp As String = "1.44.1|26.12.2026"
+    Friend Const VersionStamp As String = "1.44.2|26.12.2026"
     ''' <summary>Esimene versioon (kasutaja 23.12.2026: "algus on esimene versioon 0.1, jaanuar").</summary>
     Friend Const FirstVersionText As String = "0.1 – jaanuar 2026"
 

@@ -330,8 +330,8 @@ sealed class DwgRepairs2729Smoke : ISmokeSection
         Rect(doc, 0, 0, 100, 50); Rect(doc, 200, 0, 60, 30); Rect(doc, 400, 0, 40, 40);
         var apart = Analyze(Write(doc, Path.Combine(dir, "nf-apart.dwg")), Path.Combine(dir, "w-apart"));
         var apartRow = new BatchDrawingRow { FilePath = "nf-apart.dwg" }; apartRow.Apply(apart);
-        check(!apart.Stats.ContainsKey("selection_guess") && apart.Contours.Count(c => c.Selected) == 3 && apartRow.Status.Contains(" 3 detaili") && apartRow.Level == BatchRowLevel.Attention,
-            $"D3: three parts that lie apart are three parts, as before; the DWG has no frame, so the row is orange (2.7.31) ({apartRow.Status})");
+        check(!apart.Stats.ContainsKey("selection_guess") && apart.Contours.Count(c => c.Selected) == 3 && apartRow.Status.Contains("3 detaili") && apartRow.Level == BatchRowLevel.Ok,
+            $"D3: three parts that lie apart are three parts, as before; the drawing holds nothing but the parts, so the frameless DWG is green (2.7.34; orange in 2.7.31) ({apartRow.Level}: {apartRow.Status})");
 
         // kontroll 2.7.29 (found in the real corpus, 2 of 300 sampled green rows): a sheet border of a proportion outside the A series (1385 × 950 = 1.46) with four marks that touch it, and a
         // plate of the proportion of a sheet (430 × 310 = 1.39) with small holes. The usual frame search takes the plate for the sheet and finds no principal view inside it, the guess gives

@@ -21,7 +21,7 @@ public sealed partial class DrawingBatchPreparationWindow {
   roleSession.StartBatch(Array.Empty<string>());roleSession.Changed+=RoleSessionChanged;
   Closed+=(_,_)=>{closingGuidance=true;guidanceLifetime.Cancel();roleReanalysisCancellation.Cancel();activeGuidance?.Close();roleAnalyses.Clear();roleSession.StartBatch(Array.Empty<string>());try{if(Directory.Exists(guidanceWorkspace))Directory.Delete(guidanceWorkspace,true);}catch(IOException){}catch(UnauthorizedAccessException){}};
  }
- private bool WantsGuidance(BatchDrawingRow row)=>row.ManualParts==null&&row.Drawing!=null&&(row.NeedsContourChoice||row.NeedsViewChoice||row.ScaleBlocked||row.NeedsLook||row.SelectionGuessed||row.Level==BatchRowLevel.Error||row.Drawing.Stats.ContainsKey("geometry_review_required"));
+ private bool WantsGuidance(BatchDrawingRow row)=>row.ManualParts==null&&row.Drawing!=null&&(row.NeedsContourChoice||row.NeedsViewChoice||row.ScaleBlocked||row.NeedsLook&&!row.OnlyBlockLook||row.SelectionGuessed||row.Level==BatchRowLevel.Error||row.Drawing.Stats.ContainsKey("geometry_review_required"));
  private void OfferGuidance(BatchDrawingRow row) {
   // The row keeps its output contours. Only the bounded session cache keeps the full original drawing.
   if(row.Drawing?.Source is { } source){roleSession.Register(source);row.Drawing.Source=null;}

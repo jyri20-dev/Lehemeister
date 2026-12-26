@@ -587,8 +587,8 @@ void Run()
                 $"cleaner: the built-in DXF path writes a PNG preview (source.png, {preview.Width}×{preview.Height}) into the workspace for the original's tab");
             var inch = Analyze(Dxf("inch.dxf", 1, Rect(10, 5, 0)), 0.1);
             Check(Native(inch) && inch.Contours.Count == 1 && inch.Stats["units_known"].ValueKind == JsonValueKind.False
-                  && Warnings(inch)[0].Contains("25,4") && Warnings(inch)[0].Contains("254"),
-                "cleaner: an inch DXF reaches its contour and warns about the ×25,4 reading");
+                  && Warnings(inch)[0].Contains("ühik toll") && Warnings(inch)[0].Contains("loeti millimeetritena") && Warnings(inch)[0].Contains("254"),
+                "cleaner: a DXF whose header says inch reaches its contour, is read as millimetres (2.7.34) and says what the width would be in inches");
             var joined = Analyze(Dxf("gaps.dxf", 4, Rect(100, 50, 0.5)), 1.0);
             Check(Native(joined) && joined.Contours.Count == 1 && Math.Abs(joined.Contours[0].Area - 5000) < 1e-6
                   && joined.Stats["units_known"].ValueKind == JsonValueKind.True,

@@ -99,7 +99,13 @@ public sealed class BatchDrawingRow : System.ComponentModel.INotifyPropertyChang
     /// assumed from the file's unit): the operator ticks such a row on purpose, "Märgi kõik kasutatavad" does not do it for them. These are the yellow
     /// rows. (Until the review of 2.7.27 a millimetre drawing without dimensions was yellow and still ticked by "Märgi kõik kasutatavad".) Several
     /// similar views are not a yellow row any more: the file needs the operator's choice (<see cref="NeedsViewChoice"/>).</summary>
-    public bool NeedsLook => !scaleEdited && Drawing != null && scaleState is DwgScaleState.Check or DwgScaleState.Assumed;
+    public bool NeedsLook => Drawing != null && (blockLook && manualParts == null || !scaleEdited && scaleState is DwgScaleState.Check or DwgScaleState.Assumed && !plainDrawing);
+    /// <summary>2.7.34: plokkidest võetud detail, mille seest jäi jooni välja või mille välismõõtu joonise mõõtude seas ei ole.</summary>
+    private bool blockLook;
+    /// <summary>The only reason for a look is <see cref="blockLook"/>: the contours are the ones the drawing names, so the review window is not opened by itself - the operator reads the row and ticks it.</summary>
+    public bool OnlyBlockLook => blockLook && (scaleEdited || !(scaleState is DwgScaleState.Check or DwgScaleState.Assumed && !plainDrawing));
+    /// <summary>2.7.34: the drawing holds nothing but the parts (<see cref="DrawingGeometryConfidence.IsPlainPartDrawing"/>): a scale ×1 taken from the unit of the file, or said by its few dimensions, needs no look (<see cref="DrawingGeometryConfidence.ScaleSettled"/>).</summary>
+    private bool plainDrawing;
 
     private bool geometryAttention;
     private string unit = "";
@@ -195,7 +201,7 @@ public sealed class BatchDrawingRow : System.ComponentModel.INotifyPropertyChang
 
     /// <summary>Everything a finished analysis says about the row, worked out away from the window's thread.</summary>
     public sealed record Analysis(PreparedDrawing Drawing, double SourceWidth, double SourceHeight, double RealWidth, DwgScaleState? ScaleState,
-        string Status, string Detail, BatchRowLevel Level, string ContourProblem = "", bool GeometryAttention = false);
+        string Status, string Detail, BatchRowLevel Level, string ContourProblem = "", bool GeometryAttention = false, bool Plain = false, bool Look = false);
 
     /// <summary>Takes the selected contours of the analysis, the scale decision and the warnings into one row: what is drawn, what the
     /// scale is, what it means for the real size and what the operator must look at. A selection that cannot be made into parts does not throw (2.7.29): the analysis then carries
@@ -208,12 +214,14 @@ public sealed class BatchDrawingRow : System.ComponentModel.INotifyPropertyChang
         var points = selected.SelectMany(c => c.Points).ToList();
         double width = points.Count > 0 ? points.Max(p => p.X) - points.Min(p => p.X) : 0, height = points.Count > 0 ? points.Max(p => p.Y) - points.Min(p => p.Y) : 0;
         var decision = drawing.Scale;
+        bool plain = DrawingGeometryConfidence.IsPlainPartDrawing(drawing), settled = DrawingGeometryConfidence.ScaleSettled(drawing);
         double real; string scaleSentence; BatchRowLevel level;
         if (decision != null)
         {
             real = decision.FillsRealSize ? width * decision.EffectiveScale : 0;
             scaleSentence = decision.Message;
-            level = decision.State switch { DwgScaleState.Ok => BatchRowLevel.Ok, DwgScaleState.Check or DwgScaleState.Assumed => BatchRowLevel.Warn, _ => BatchRowLevel.Error };
+            // 2.7.34: puhas detailijoonis (ainult detailid, midagi ei jäetud kõrvale), mille mõõtkava ×1 tuleb faili ühikust, on roheline nagu otse loetud DXF
+            level = decision.State switch { DwgScaleState.Ok => BatchRowLevel.Ok, DwgScaleState.Check or DwgScaleState.Assumed when settled => BatchRowLevel.Ok, DwgScaleState.Check or DwgScaleState.Assumed => BatchRowLevel.Warn, _ => BatchRowLevel.Error };
         }
         else
         {
@@ -252,10 +260,16 @@ public sealed class BatchDrawingRow : System.ComponentModel.INotifyPropertyChang
             + scaleSentence + (viewWarning.Length > 0 ? " " + viewWarning : "") + (viewChoice.Length > 0 ? " " + viewChoice : "");
         // 2.7.31 (Jüri 21.10, vastused 15–18): what the program went on with although it may not be right - an orange row the operator looks at; it is never green and
         // "Märgi kõik kasutatavad" leaves it alone. A blue row (view choice) and a red one keep their colour.
-        var geometry = AttentionReasons(drawing, language);
-        var attention = (decision is { UnitProposed: true } ? new[] { DwgTexts.T(DwgTexts.AttentionUnit, language) } : Array.Empty<string>()).Concat(geometry).ToList();
+        // 2.7.34: puhtal detailijoonisel ei ole raami puudumine ega failist võetud ühik mm põhjus peatuda (joonise ühik on alati mm)
+        var geometry = AttentionReasons(drawing, language, plain);
+        var attention = (decision is { UnitProposed: true } && !plain ? new[] { DwgTexts.T(DwgTexts.AttentionUnit, language) } : Array.Empty<string>()).Concat(geometry).ToList();
         if (attention.Count > 0 && !open && level is BatchRowLevel.Ok or BatchRowLevel.Warn) level = BatchRowLevel.Attention;
         if (attention.Count > 0) text = string.Join(" ", attention) + " " + text;
+        // 2.7.34: plokkide järgi võetud detail – detaili sisse jäänud joon (serv või paine) on tulemuse lahtris näha. Selline rida ja rida, mille
+        // välismõõtu joonise mõõtude seas ei ole, on kollane: kasutaja vaatab üle (painutatud detail, vale vaade), „Lisa CAD“ seda ise ei lisa.
+        if (drawing.Stats.TryGetValue("structured_note", out var blockNote) && blockNote.ValueKind == JsonValueKind.String) text += " " + blockNote.GetString();
+        bool look = drawing.Stats.TryGetValue("structured_review", out var blockReview) && blockReview.ValueKind == JsonValueKind.True;
+        if (look && level == BatchRowLevel.Ok) level = BatchRowLevel.Warn;
         var lines = new List<string> { text };
         if (touches > 0) lines.Add(DwgTexts.Fmt(DwgTexts.ContoursTouch, language, touches));
         if (open)
@@ -265,23 +279,23 @@ public sealed class BatchDrawingRow : System.ComponentModel.INotifyPropertyChang
         if (decision != null) { lines.AddRange(decision.Warnings); lines.AddRange(decision.Notes); }
         if (drawing.Stats.TryGetValue("warnings", out var w) && w.ValueKind == JsonValueKind.Array)
             lines.AddRange(w.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0));
-        return new Analysis(drawing, width, height, real, decision?.State, text, string.Join(Environment.NewLine, lines.Distinct()), level, contourProblem, geometry.Count > 0);
+        return new Analysis(drawing, width, height, real, decision?.State, text, string.Join(Environment.NewLine, lines.Distinct()), level, contourProblem, geometry.Count > 0, settled && contourProblem.Length == 0, look);
     }
 
     /// <summary>The sentences of an orange row about the geometry (2.7.31): 3D or region objects left out, no paper frame found in a DWG, proxy objects or tables skipped.</summary>
-    private static List<string> AttentionReasons(PreparedDrawing drawing, string language)
+    private static List<string> AttentionReasons(PreparedDrawing drawing, string language, bool plain = false)
     {
         int Count(string key) => drawing.Stats.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : 0;
         var reasons = new List<string>();
         if (Count("three_d_objects") is > 0 and var solids) reasons.Add(DwgTexts.Fmt(DwgTexts.AttentionThreeD, language, solids));
-        if (drawing.Stats.TryGetValue("no_frame", out var frame) && frame.ValueKind == JsonValueKind.True && !drawing.ViewChosenByOperator) reasons.Add(DwgTexts.T(DwgTexts.AttentionNoFrame, language));
+        if (!plain && drawing.Stats.TryGetValue("no_frame", out var frame) && frame.ValueKind == JsonValueKind.True && !drawing.ViewChosenByOperator) reasons.Add(DwgTexts.T(DwgTexts.AttentionNoFrame, language));
         if (Count("skipped_entities") is > 0 and var skipped) reasons.Add(DwgTexts.Fmt(DwgTexts.AttentionSkipped, language, skipped));
         return reasons;
     }
 
     public void Assign(Analysis analysis)
     {
-        contourProblem = analysis.ContourProblem; geometryAttention = analysis.GeometryAttention; unit = ""; Drawing = analysis.Drawing; ManualParts = null; Reviewed = false; scaleEdited = false;
+        contourProblem = analysis.ContourProblem; geometryAttention = analysis.GeometryAttention; plainDrawing = analysis.Plain; blockLook = analysis.Look; unit = ""; Drawing = analysis.Drawing; ManualParts = null; Reviewed = false; scaleEdited = false;
         analysedStatus = analysis.Status; analysedDetail = analysis.Detail;
         SourceWidth = analysis.SourceWidth; SourceHeight = analysis.SourceHeight;
         ScaleState = analysis.ScaleState;
@@ -324,7 +338,7 @@ public sealed class BatchDrawingRow : System.ComponentModel.INotifyPropertyChang
     /// <summary>Clears the result of an earlier run before the file is analysed again.</summary>
     public void Reset()
     {
-        Reviewed = false; contourProblem = ""; geometryAttention = false; unit = ""; ManualParts = null; Drawing = null; scaleEdited = false; ScaleState = null; analysedStatus = analysedDetail = "";
+        Reviewed = false; contourProblem = ""; geometryAttention = false; plainDrawing = false; blockLook = false; unit = ""; ManualParts = null; Drawing = null; scaleEdited = false; ScaleState = null; analysedStatus = analysedDetail = "";
         SourceWidth = SourceHeight = 0; SetRealWidth(0, byOperator: false);
         Level = BatchRowLevel.Neutral; Detail = "";
     }
@@ -394,7 +408,7 @@ public sealed partial class DrawingBatchPreparationWindow : Window
         if(initialFiles!=null)
         {
             foreach(string path in initialFiles.Distinct(StringComparer.OrdinalIgnoreCase))AddRow(path);
-            Loaded+=async(_,_)=>await Guarded(DwgTexts.ActionAddCad,StartAnalysis);
+            Loaded+=async(_,_)=>{ await Guarded(DwgTexts.ActionAddCad,StartAnalysis); AfterFirstAnalysis(); };
         }
         Closing+=(_,_)=>cts?.Cancel(); Enable();
     }
@@ -502,6 +516,23 @@ public sealed partial class DrawingBatchPreparationWindow : Window
         choose.IsEnabled=outputFolder.IsEnabled=!busy; table.IsEnabled=true; review.IsEnabled=activeGuidance==null&&!openingGuidance&&table.SelectedItem is BatchDrawingRow selectedRow&&selectedRow.Drawing!=null; analyze.IsEnabled=!busy&&rows.Count>0;
         pickView.IsEnabled=!busy&&table.SelectedItem is BatchDrawingRow {Drawing.ViewCandidates.Count:>1}; viewList.IsEnabled=!busy;
         export.IsEnabled=add.IsEnabled=!busy&&rows.Any(r=>r.Drawing!=null||r.ManualParts!=null); stop.IsEnabled=busy||!roleReapply.IsCompleted;
+    }
+    /// <summary>2.7.34 (Jüri 26.12.2026: „see peaks automaatselt need puhastama“): kui aken avati failidega („Lisa CAD“), märgitakse pärast esimest
+    /// analüüsi kõik kasutatavad read ise. <see cref="AddWhenClear"/>: kui seejärel on iga rida märgitud – ükski fail ei vaja otsust –, lähevad
+    /// detailid kohe kalkulatsiooni ja aken sulgub, nagu DXF-i otse lugedes. Kui mõni rida vajab otsust, jääb aken lahti ainult nende pärast.</summary>
+    public bool AddWhenClear { get; init; }
+    private void AfterFirstAnalysis()
+    {
+        if(busy||!IsVisible||rows.Count==0||rows.Any(r=>r.Drawing==null&&r.ManualParts==null&&r.Level!=BatchRowLevel.Error))return;   // analüüs jäi ära või peatati
+        if(markAll.IsChecked==true)SetReviewedAll(true); else markAll.IsChecked=true;
+        if(!AddWhenClear||!rows.All(r=>r.Reviewed)||activeGuidance!=null||openingGuidance||guidanceQueue.Count>0)return;
+        try
+        {
+            ResultParts=ConfirmedParts().SelectMany(x=>x.Parts).ToList();
+            AppLogger.Log("Puhastaja",$"Kõik {rows.Count} faili on selged: {ResultParts.Count} detaili lisati kalkulatsiooni ilma käsitsi kinnitamata.");
+            DialogResult=true;
+        }
+        catch(Exception ex) { status.Text=DwgTexts.ExceptionText(ex,DwgTexts.Language); }
     }
     private void SetReviewedAll(bool selected)
     {

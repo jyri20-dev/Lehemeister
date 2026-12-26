@@ -83,6 +83,8 @@ public static class DrawingPreparationService
             var prepared=await AnalyzeCoreAsync(convertedRequest,workspace,ct,language).ConfigureAwait(false);
             prepared.Input=source;
             if (prepared.Source != null) prepared.Source = SourceFromConversion(prepared.Source, source, converted);
+            // 2.7.34: plokkide järgi võetud detaili mõõtkava tõend on plokkide mõõdud, mitte DWG (olematud) mõõduobjektid – ka siis, kui kasutaja valikut muudab.
+            if (prepared.Source != null && prepared.Hints != null && prepared.Stats.ContainsKey("structured_export")) prepared.Source = prepared.Source with { Hints = prepared.Hints };
             var warnings=new List<string> { DwgTexts.T(DwgTexts.DwgConverted,language) };
             warnings.AddRange(converted.Warnings);
             if(prepared.Stats.TryGetValue("warnings",out var existing)&&existing.ValueKind==JsonValueKind.Array)
@@ -94,7 +96,7 @@ public static class DrawingPreparationService
             int threeD=converted.SkippedSolids+(prepared.Stats.TryGetValue("three_d_objects",out var planar)&&planar.ValueKind==JsonValueKind.Number?planar.GetInt32():0);
             prepared.Stats["three_d_objects"]=JsonSerializer.SerializeToElement(threeD);
             prepared.Stats["skipped_entities"]=JsonSerializer.SerializeToElement(converted.SkippedEntities);
-            if(prepared.Stats.TryGetValue("frame_found",out var frame)&&frame.ValueKind==JsonValueKind.False)prepared.Stats["no_frame"]=JsonSerializer.SerializeToElement(true);
+            if(prepared.Stats.TryGetValue("frame_found",out var frame)&&frame.ValueKind==JsonValueKind.False&&!prepared.Stats.ContainsKey("structured_export"))prepared.Stats["no_frame"]=JsonSerializer.SerializeToElement(true);
             return prepared;
         }
         // The built-in DXF reader handles closed CUT geometry without a Python installation.
@@ -103,7 +105,34 @@ public static class DrawingPreparationService
             && string.IsNullOrWhiteSpace(Convert.ToString(request.GetValueOrDefault("layers"))))
         {
             double joinTolerance = request.GetValueOrDefault("join_tolerance") is double join ? join : 0;
-            try { return await AnalyzeDxfAsync(source, joinTolerance, workspace, request.GetValueOrDefault("hints") as DrawingHints, ct, language).ConfigureAwait(false); }
+            // 2.7.34: konstruktsiooniprogrammi eksport (nimelised plokid) – detail võetakse plokkide järgi; kui see ei õnnestu, kehtib senine tee.
+            if (StructuredExportReducer.TryReduce(source, Path.Combine(workspace, "plokid")) is { } structured)
+            {
+                try
+                {
+                    var reduced = await AnalyzeDxfAsync(structured.DxfPath, joinTolerance, workspace, StructuredExportReducer.HintsOf(structured, request.GetValueOrDefault("hints") as DrawingHints ?? DxfDimensionScaleService.Collect(source, ct), "dxf"), ct, language).ConfigureAwait(false);
+                    if (reduced.Contours.Count(c => c.Selected) == structured.Holes + 1 && !reduced.Stats.ContainsKey("geometry_review_required") && !reduced.Stats.ContainsKey("selection_guess"))
+                    {
+                        reduced.Input = source;
+                        StructuredExportReducer.Annotate(reduced, structured, language);
+                        return reduced;
+                    }
+                    DrawingPrepLog.Log("Puhastaja", "Plokkide järgi puhastatud joonis ei andnud ühest tulemust: kasutan üldist puhastajat.");
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or InvalidOperationException)
+                {
+                    DrawingPrepLog.Log("Puhastaja", "Plokkide järgi puhastatud joonist ei saanud analüüsida: " + ex.Message);
+                }
+            }
+            try
+            {
+                var general = await AnalyzeDxfAsync(source, joinTolerance, workspace, request.GetValueOrDefault("hints") as DrawingHints, ct, language).ConfigureAwait(false);
+                // Plokkidega eksport, millest plokkide järgi detaili ei saadud (pilu kontuuris, mitu detailiplokki, ebaselge kuju): üldise lugeja tulemus
+                // ei ole „puhas detailijoonis“ – failis on vaated ja need läheksid muidu detailidena kaasa. Kasutaja vaatab üle.
+                if (StructuredExportReducer.IsNamedBlockExport(source)) general.Stats["structured_failed"] = JsonSerializer.SerializeToElement(true);
+                return general;
+            }
             catch (OutlineNotClosedException ex) when (FindPython() != null)
             {
                 // The outline stays open for the built-in reader; the installed worker stitches it its own way.
@@ -250,8 +279,12 @@ public static class DrawingPreparationService
         if(openRemoved)warnings.Insert(0,DwgTexts.T(DwgTexts.OpenRemovedWarning,language));
         int insUnits = result.Units?.InsUnits ?? DxfUnitsDecision.Millimetres;
         bool unitsKnown = insUnits == DxfUnitsDecision.Millimetres;
+        // 2.7.34: joonise ühik on alati mm (Jüri 08.11 otsus DXF-i kohta, 26.12 ka puhastajas): päise „toll“ (vana AutoCAD-i vaikeseade) ja ühikuta
+        // fail loetakse millimeetritena ning see on märkus, mitte takistus. Muu ühik (cm, m) jääb kasutaja kinnitada.
         if (insUnits == 1)
             warnings.Insert(0, DwgTexts.Fmt(DwgTexts.UnitsInches, language, (result.Part.WidthMm * 25.4).ToString("0.##", CultureInfo.InvariantCulture)));
+        else if (insUnits == 0)
+            warnings.Insert(0, DwgTexts.T(DwgTexts.UnitsUnitlessNote, language));
         else if (!unitsKnown)
             warnings.Insert(0, (insUnits == 0 ? DwgTexts.T(DwgTexts.UnitsUnitlessHead, language)
                     : DwgTexts.Fmt(DwgTexts.UnitsOtherHead, language, insUnits, language == "en" ? result.Units?.DeclaredUnitEn : result.Units?.DeclaredUnit))
@@ -278,7 +311,12 @@ public static class DrawingPreparationService
             ["ins_units"] = JsonSerializer.SerializeToElement(insUnits),
             ["candidate_contours"] = JsonSerializer.SerializeToElement(outlines.Count),
             ["three_d_objects"] = JsonSerializer.SerializeToElement(threeD),
-            ["warnings"] = JsonSerializer.SerializeToElement(warnings.ToArray())
+            ["warnings"] = JsonSerializer.SerializeToElement(warnings.ToArray()),
+            // 2.7.34: mida lugeja kontuuride kõrvalt leidis – „puhta detailijoonise“ reegel (DrawingGeometryConfidence.IsPlainPartDrawing) loeb neid
+            ["open_removed"] = JsonSerializer.SerializeToElement(openRemoved),
+            ["contours_cross"] = JsonSerializer.SerializeToElement(crossing),
+            ["import_findings"] = JsonSerializer.SerializeToElement(result.Diagnostics.Where(d => d.Severity >= ImportSeverity.Warning
+                && d.Code is not ("MULTIPLE_OUTER" or "UNITS_UNCONFIRMED" or "NON_PLANAR" or "INCOMPLETE_GEOMETRY" or "CONTOURS_CROSS")).Select(d => d.Code).Distinct().ToArray())
         };
         // What the file itself says (dimensions, texts, mass note): from the DWG when this file came from one, otherwise read from the DXF text.
         hints ??= DxfDimensionScaleService.Collect(source, ct);

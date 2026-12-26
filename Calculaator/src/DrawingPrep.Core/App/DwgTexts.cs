@@ -105,6 +105,8 @@ public static class DwgTexts
     public const string MassCheck = "Massikontroll: märge {0} kg annab {1} mm lehe{2} – kontrolli mõõtkava ja valitud kontuuri.";
     public const string UnitAssumed = "Fail on ühikuta, kuid mõõdud on millimeetrites: ühik eeldatud mm.";
     public const string UnitNotMm = "Faili ühik ei ole millimeeter: sisesta tegelik laius mm.";
+    public const string UnitReadAsMm = "Faili päis ei ütle mm: loetud millimeetritena.";
+    public const string UnitInchHeaderMessage = "ÜHIK mm (faili päises on toll, vana vaikeseade). {0} Suurus {1} mm; kui joonis on päriselt tollides, vali ühik.";
     public const string BasisOverrides = "{0} käsitsi ülekirjutatud mõõtu";
     public const string BasisDimensions = "{0} mõõtu";
     public const string ReasonFewDimensions = "ainult {0} sobivat mõõtu.";
@@ -136,7 +138,8 @@ public static class DwgTexts
     public const string NoClosedContours = "DXF-ist ei leitud suletud lõikekontuure. Kontrolli lõikekihte või vali puhastajas vajalik DXF-kiht käsitsi.";
     public const string CrossingWarning = "Lehe raami või kirjanurga kontuurid lõikuvad omavahel; puhastaja valib kontuurid ise ja kontrollib valitud kontuure eraldi. Kontrolli valikut eelvaates.";
     public const string OpenRemovedWarning = "Puhastaja eemaldas lahtised jooned ja säilitas tegelikud suletud kontuurid. Kontrolli, et puudu ei oleks detaili osa; üleliigsed vaated/raamid eemalda eelvaates.";
-    public const string UnitsInches = "DXF on tollides ($INSUNITS = 1): kontuurid loeti joonisühikutes, millimeetrites ×25,4 (laius {0} mm). Sisesta valitud kontuuride tegelik laius mm.";
+    public const string UnitsInches = "Faili päises on ühik toll ($INSUNITS = 1), vanade jooniste tavaline vaikeseade: kontuurid loeti millimeetritena (tollides oleks laius {0} mm).";
+    public const string UnitsUnitlessNote = "Fail on ühikuta ($INSUNITS puudub): kontuurid loeti millimeetritena.";
     public const string UnitsUnitlessHead = "DXF on ühikuta ($INSUNITS puudub)";
     public const string UnitsOtherHead = "DXF-i ühik ei ole millimeeter ($INSUNITS = {0}, {1})";
     public const string UnitsTail = ": kontuurid loeti joonisühikutes. Sisesta valitud kontuuride tegelik laius mm.";
@@ -181,6 +184,12 @@ public static class DwgTexts
     public const string AttentionThreeD = "KONTROLLI: joonisel on 3D-objekte, need jäeti välja ({0}).";
     public const string AttentionNoFrame = "KONTROLLI: raami ega kirjanurka ei leitud – vaata kontuurid üle, et kirjanurk või muu lisa ei oleks detail.";
     public const string AttentionSkipped = "KONTROLLI: {0} proxy-objekti või tabelit jäeti vahele.";
+    // ── 2.7.34 (Jüri 26.12): konstruktsiooniprogrammi eksport – detail võetakse joonise nimeliste plokkide järgi ──
+    public const string BlocksUsed = "Detail võeti joonise nimelistest plokkidest (põhivaade, joonisel {0} vaadet): väliskontuur ja {1} ava. Mõõdud, märgised ja teised vaated jäid välja.";
+    public const string BlocksInnerLines = "KONTROLLI: detaili sees olevad jooned ({0} tk: serv või paindejoon) jäid lõikekontuurist välja – vaata, kas detaili painutatakse.";
+    public const string BlocksHiddenLines = "KONTROLLI: detailil on peitjooni ({0} tk: teise külje serv, faas või painutatud serv) – vaata, kas detaili painutatakse.";
+    public const string BlocksSizeConfirmed = "Välismõõt {0} mm on joonise mõõtude seas olemas.";
+    public const string BlocksSizeNotFound = "Välismõõtu {0} mm joonise mõõtude seast ei leitud: kontrolli suurust.";
     public const string AttentionUnit = "KONTROLLI ÜHIKUT: joonis on ühikuta ja mõõte pole; pakun mm. Kinnita või vali ühik.";
     public const string UnitProposedMessage = "ÜHIK PAKUTUD mm (fail on ühikuta). {0} Joonistatud suurus {1} sobib millimeetriteks; kinnita või vali ühik.";
     public const string UnitNotSelectable = "Faili {0} ühikut ei saa siin valida: ühik on teada või mõõtkava tuleb mõõtudest. Muuda mõõtkava või tegelikku laiust.";

@@ -188,7 +188,7 @@ public static partial class UiLanguage
         [DwgTexts.NoClosedContours] = "No closed cut contours were found in the DXF. Check the cut layers or choose the DXF layer in the cleaner by hand.",
         [DwgTexts.CrossingWarning] = "The contours of the sheet frame or title block cross each other; the cleaner chooses the contours itself and checks the chosen contours separately. Check the selection in the preview.",
         [DwgTexts.OpenRemovedWarning] = "The cleaner removed open lines and kept the real closed contours. Check that no part of the piece is missing; remove superfluous views/frames in the preview.",
-        [DwgTexts.UnitsInches] = "The DXF is in inches ($INSUNITS = 1): the contours were read in drawing units, in millimetres ×25.4 (width {0} mm). Enter the real width of the selected contours in mm.",
+        [DwgTexts.UnitsInches] = "The file header says inch ($INSUNITS = 1), the usual default of old drawings: the contours were read as millimetres (in inches the width would be {0} mm).",
         [DwgTexts.UnitsUnitlessHead] = "The DXF has no unit ($INSUNITS missing)",
         [DwgTexts.UnitsOtherHead] = "The DXF unit is not millimetres ($INSUNITS = {0}, {1})",
         [DwgTexts.UnitsTail] = ": the contours were read in drawing units. Enter the real width of the selected contours in mm.",

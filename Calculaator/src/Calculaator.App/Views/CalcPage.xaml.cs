@@ -963,7 +963,7 @@ namespace FinestSteelCalculator.App.Wpf.Views
         private List<Part>? CleanDwgFiles(string[] dwgFiles)
         {
             if (StepImportHooks.CleanDwg is { } clean) return clean(dwgFiles);
-            var cleaner = new DrawingBatchPreparationWindow(dwgFiles) { Owner = Window.GetWindow(this) };
+            var cleaner = new DrawingBatchPreparationWindow(dwgFiles) { Owner = Window.GetWindow(this), AddWhenClear = true };
             return cleaner.ShowDialog() == true ? cleaner.ResultParts : null;
         }
 
@@ -976,7 +976,8 @@ namespace FinestSteelCalculator.App.Wpf.Views
             var parsed = new List<(string File, DxfParseResult Result)>();
             var failed = new List<(string File, string Error)>();
             var preparedDwg = new List<(string File, DxfParseResult Result)>();
-            var dwgFiles = fileNames.Where(f => string.Equals(Path.GetExtension(f), ".dwg", StringComparison.OrdinalIgnoreCase)).ToArray();
+            // 2.7.34: ka DXF, mis on konstruktsiooniprogrammi eksport (iga objekt omas nimelises plokis, mitu vaadet ja mõõdud), läheb puhastajasse.
+            var dwgFiles = fileNames.Where(f => string.Equals(Path.GetExtension(f), ".dwg", StringComparison.OrdinalIgnoreCase) || StructuredExportReducer.IsNamedBlockExport(f)).ToArray();
             if (dwgFiles.Length > 0)
             {
                 var cleanedParts = CleanDwgFiles(dwgFiles);

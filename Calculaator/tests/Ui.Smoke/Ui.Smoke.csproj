@@ -13,6 +13,7 @@
     <Compile Include="..\Step.Import\StubWorker.cs" Link="StubWorker.cs" />
     <!-- 2.7.30 (E4): sünteetiliste DWG-de koostamine on jagatud joonisepuhastaja testikomplektiga (tests\DrawingPrep.Regression), mitte kopeeritud -->
     <Compile Include="..\DrawingPrep.Regression\Cleaner\DwgScaleFixtures.cs" Link="DwgScaleFixtures.cs" />
+    <Compile Include="..\DrawingPrep.Regression\Cleaner\DwgBlockFixtures.cs" Link="DwgBlockFixtures.cs" />
     <Content Include="..\Step.Import\Golden\*.json" Link="Golden\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- DWG-puhastaja tekstide kuldne eestikeelne snapshot (2.7.28, tehtud enne tekstide kakskeelseks tegemist): eestikeelne tekst peab jääma baidi täpselt samaks -->
     <Content Include="Golden\*.txt" CopyToOutputDirectory="PreserveNewest" />

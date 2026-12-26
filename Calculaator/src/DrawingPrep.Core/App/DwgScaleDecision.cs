@@ -109,7 +109,9 @@ public sealed class DwgScaleDecision
                 };
             }
             double longest = Math.Max(box.Width, box.Height);
-            if (insUnits == 0 && longest >= DxfUnitsDecision.MinPlausibleMm && longest <= DxfUnitsDecision.MaxPlausibleMm)
+            // 2.7.34: päise „toll“ (insUnits 1) on vanade AutoCAD-i jooniste vaikeseade ega ütle joonise kohta midagi: nagu ühikuta fail,
+            // loetakse see millimeetritena, kui suurus sobib (Jüri otsus: joonise ühik on alati mm). Ühiku saab tabelis ikka muuta.
+            if (insUnits is 0 or 1 && longest >= DxfUnitsDecision.MinPlausibleMm && longest <= DxfUnitsDecision.MaxPlausibleMm)
             {
                 if (t1 is double thin && (thin < MinThicknessMm || thin > MaxThicknessMm))
                     warnings.Add(F(DwgTexts.MassThin, Number(hints.MassKg!.Value), Number(thin)));
@@ -117,7 +119,7 @@ public sealed class DwgScaleDecision
                 {
                     State = DwgScaleState.Assumed, Evidence = 0, FillsRealSize = true, UnitsAssumedMm = true, UnitProposed = true, SheetFactor = sheetFactor, MassKg = hints.MassKg, ImpliedThicknessMm = t1,
                     DrawnWidth = box.Width, DrawnHeight = box.Height, Warnings = warnings, Notes = notes,
-                    Message = F(DwgTexts.UnitProposedMessage, noEvidence, drawn)
+                    Message = F(insUnits == 1 ? DwgTexts.UnitInchHeaderMessage : DwgTexts.UnitProposedMessage, noEvidence, drawn)
                 };
             }
             return new DwgScaleDecision
@@ -167,7 +169,10 @@ public sealed class DwgScaleDecision
         }
         bool assumedUnit = insUnits == 0 && hints.MetricUnits == true && !styleOnly;
         bool allOverrides = main.All(d => d.Override);
+        // 2.7.34: ühikuta või „tolli“ päisega fail on millimeetrites (joonise ühik on alati mm): mõõtudest tulnud mõõtkava annab päris suuruse.
+        bool readAsMm = insUnits is 0 or 1 && !assumedUnit && !styleOnly && !allOverrides;
         string unitNote = assumedUnit ? " " + F(DwgTexts.UnitAssumed)
+            : readAsMm ? " " + F(DwgTexts.UnitReadAsMm)
             : insUnits is not 4 && !allOverrides ? " " + F(DwgTexts.UnitNotMm) : "";
         if (assumedUnit) notes.Add(F(DwgTexts.UnitAssumed));
 
@@ -181,7 +186,7 @@ public sealed class DwgScaleDecision
         return new DwgScaleDecision
         {
             State = state, Scale = scale, Evidence = main.Count, SheetFactor = sheetFactor, MassKg = hints.MassKg, ImpliedThicknessMm = implied,
-            UnitsAssumedMm = assumedUnit, FillsRealSize = insUnits == 4 || assumedUnit || allOverrides, DrawnWidth = box.Width, DrawnHeight = box.Height, Warnings = warnings, Notes = notes, Message = message
+            UnitsAssumedMm = assumedUnit || readAsMm, FillsRealSize = insUnits == 4 || assumedUnit || readAsMm || allOverrides, DrawnWidth = box.Width, DrawnHeight = box.Height, Warnings = warnings, Notes = notes, Message = message
         };
     }
 

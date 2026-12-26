@@ -234,8 +234,14 @@ sealed class DwgScaleChecks : ICleanerSection
         var huge = DwgScaleDecision.Evaluate(new DrawingHints(), new DwgScaleDecision.Box(0, 0, 20000, 500), 1e6, 0, null, "et");
         var edge = DwgScaleDecision.Evaluate(new DrawingHints(), new DwgScaleDecision.Box(0, 0, 12000, 500), 1e6, 0, null, "et");
         var inches = DwgScaleDecision.Evaluate(new DrawingHints(), new DwgScaleDecision.Box(0, 0, 100, 50), 5000, 1, null, "et");
-        check(huge.State == DwgScaleState.Unknown && !huge.UnitProposed && edge.State == DwgScaleState.Assumed && edge.UnitProposed && inches.State == DwgScaleState.Unknown && !inches.UnitProposed,
-            $"T4: mm is proposed only up to 12000 units and only for a unitless file (20000: {huge.State}, 12000: {edge.State}, inch file: {inches.State})");
+        // 2.7.34 (Jüri 26.12.2026: joonise ühik on alati mm): päise „toll“ on vanade jooniste vaikeseade – sobiva suurusega fail loetakse millimeetritena nagu
+        // ühikuta fail ja teade ütleb, et päises on toll; muu ühik (cm) ja sobimatu suurus jäävad kasutaja sisestada.
+        var centimetres = DwgScaleDecision.Evaluate(new DrawingHints(), new DwgScaleDecision.Box(0, 0, 100, 50), 5000, 5, null, "et");
+        var inchHuge = DwgScaleDecision.Evaluate(new DrawingHints(), new DwgScaleDecision.Box(0, 0, 20000, 500), 1e6, 1, null, "et");
+        check(huge.State == DwgScaleState.Unknown && !huge.UnitProposed && edge.State == DwgScaleState.Assumed && edge.UnitProposed
+            && inches.State == DwgScaleState.Assumed && inches.UnitProposed && inches.FillsRealSize && inches.Message.Contains("faili päises on toll")
+            && centimetres.State == DwgScaleState.Unknown && !centimetres.UnitProposed && inchHuge.State == DwgScaleState.Unknown,
+            $"T4: mm is proposed only up to 12000 units, for a unitless file and (2.7.34) for a file whose header says inch (20000: {huge.State}, 12000: {edge.State}, inch file: {inches.State}, cm file: {centimetres.State}, inch file 20000: {inchHuge.State})");
 
         // T5: several views: the main view ×6 and a detail ×1 do not disturb each other; 2 + 2 in one view is a conflict
         var views = Analyze(Write(Doc(d =>

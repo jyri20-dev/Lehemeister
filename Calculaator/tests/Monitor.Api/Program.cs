@@ -297,6 +297,9 @@ Check(MonitorErpJson.EntityId("{\"CommandName\":\"Create\",\"RootEntityId\":5,\"
     try { await serverTask; } catch (Exception) { }
 }
 
+// ── 2.7.36 Pistik ───────────────────────────────────────────────────────────
+await PistikChecks.Run(Check);
+
 Console.WriteLine($"\nKõik {passed} kontrolli läbitud.");
 return 0;
 

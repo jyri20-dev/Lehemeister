@@ -34,7 +34,7 @@ namespace FinestSteelCalculator.Infrastructure.Services;
 /// Eksport ei ole kunagi vaikne: osaline nest, kalibreerimata või arvutamata lõikeaeg, LTT aeg ilma torkeajata, puuduv
 /// masin või materjal tulevad hoiatustena (<see cref="MonitorSheetJob.Warnings"/>), mida kutsuja näitab.
 /// </summary>
-public static class MonitorSheetWriter
+public static partial class MonitorSheetWriter
 {
     public const string SheetName = "Table p. 1";
     /// <summary>CalcRowItem/Part.CutTimeStatus väärtus, mille eest eksport hoiatab (<see cref="CutTimeStatuses.Uncalibrated"/>).

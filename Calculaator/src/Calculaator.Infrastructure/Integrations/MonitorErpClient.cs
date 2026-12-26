@@ -82,7 +82,11 @@ public sealed class MonitorErpException : Exception
 /// <summary>URL-id ja päringu osad (puhtad funktsioonid).</summary>
 public static class MonitorErpUrls
 {
-    private static readonly Regex CompanyPattern = new(@"^\d+\.\d+$", RegexOptions.CultureInvariant);
+    // 2.7.36: andmebaasi koopiatel (test, arendus) on number kujul 001_1.1 – alakriips ja koopia number enne punkti.
+    private static readonly Regex CompanyPattern = new(@"^\d+(_\d+)?\.\d+$", RegexOptions.CultureInvariant);
+
+    /// <summary>Kas ettevõtte number on andmebaasi koopia (test- või arenduskeskkond, nt 001_1.1), mitte põhiandmebaas (001.1).</summary>
+    public static bool IsCopyDatabase(string? companyNumber) => (companyNumber ?? "").Contains('_');
     private static readonly Regex LanguagePattern = new(@"^[A-Za-z]{2}$", RegexOptions.CultureInvariant);
 
     /// <summary>Serveri nimi ilma skeemi, pordi ja kaldkriipsuta ("https://erp:8001/" → "erp").</summary>
@@ -110,7 +114,7 @@ public static class MonitorErpUrls
         if (!LanguagePattern.IsMatch(s.Language ?? ""))
             throw new ArgumentException("Keel peab olema kahetäheline ISO 639-1 kood, nt en või sv.");
         if (!CompanyPattern.IsMatch((s.CompanyNumber ?? "").Trim()))
-            throw new ArgumentException("Ettevõtte number on kujul <andmebaasi number>.<ettevõtte id>, nt 004.1.");
+            throw new ArgumentException("Ettevõtte number on kujul <andmebaasi number>.<ettevõtte id>, nt 004.1 (testkeskkond: 004_1.1).");
         if (requireCredentials && (string.IsNullOrWhiteSpace(s.Username) || string.IsNullOrEmpty(s.Password)))
             throw new ArgumentException("Sisesta Monitori kasutajanimi ja parool.");
         string fp = MonitorCertificatePinning.Normalize(s.CertificateFingerprint);
@@ -345,7 +349,7 @@ public static class MonitorQuotePlanner
 /// 401 või „Session suspended” (403) korral logitakse üks kord uuesti sisse. Sertifikaat kinnitatakse SHA-256 sõrmejäljega
 /// (<see cref="MonitorErpSettings.CertificateFingerprint"/>); valideerimist ei lülitata kunagi välja.
 /// </summary>
-public sealed class MonitorErpClient : IDisposable
+public sealed partial class MonitorErpClient : IDisposable
 {
     public const string SessionHeader = "X-Monitor-SessionId";
 

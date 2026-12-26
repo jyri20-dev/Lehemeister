@@ -683,6 +683,45 @@ finally { if (File.Exists(tmp)) File.Delete(tmp); }
         $"mitme detailiga DXF: lõikepikkus avadega ({string.Join(" + ", split.Select(x => x.PerimeterMm))} = 880), oma nimi igal detailil");
 }
 
+// ── 2.7.36 Pistik: sama töö Pistiku sisendiks (MonitorSheetWriter.ToPistikInput) ──
+{
+    var pistikJob = MonitorSheetWriter.FromNest(sheets, expected, materials, star, "");
+    pistikJob.Trim = null;
+    var full = MonitorSheetWriter.ToPistikInput(new[] { pistikJob });
+    double sheetKg = 3.0 * 1.5 * 0.002 * 2700;   // 24,3 kg
+    Check(full.Groups.Count == 2 && full.Groups.All(g => g.WorkCenter == "STAR12" && g.Material == "2,0 AW5754 H22") && full.Groups[0].Cycles == 2 && full.Groups[1].Cycles == 1,
+        "Pistik: iga lehe kohta üks rühm, tsüklid = lehe kordused, töökeskus ja materjal nagu xlsx-is");
+    double partsKg = (2 * 0.233 + 0.938) * 2 + (0.233 + 0.938 + 4.949);   // leht 1 kaks korda + leht 2
+    double fullScrap = Math.Round(100 * (1 - partsKg / (sheetKg * 3)), 2);
+    Check(full.Groups.All(g => Math.Abs(g.ScrapPercent - fullScrap) < 1e-9),
+        $"Pistik: jäägireeglita praak % = 100 × (1 − Σ detailide netokaal / Σ täislehtede kaal), sama arv masina ja materjali igal leherea kohal ({fullScrap})");
+    Check(full.Rows.Count == 9 && full.Rows.Where(r => r.PartName == "MF01051911").Select(r => (r.OperationNumber, r.WorkCenter, r.UnitTimeMin)).SequenceEqual(new[] { (10, "JOONEST", 0.0), (20, "STAR12", 0.15), (30, "KOMPL", 0.0) })
+          && full.Rows.All(r => r.Material == "2,0 AW5754 H22") && full.Rows.First(r => r.PartName == "SDU0042173").NetWeightKg == 0.94 && full.Rows.First(r => r.PartName == "MF01016915").Quantity == 1,
+        "Pistik: detailiread nagu xlsx-is (marsruut 10/20/30, tükiaeg ainult pingil, kaal 2 kohta, kogus)");
+    Check(full.Notes.Count(n => n.Contains("praak on")) == 1, "Pistik: üle 60 % praak tuleb märkusena (pooltühi leht läheks tervikuna detailide kuluks)");
+
+    var trimmed = MonitorSheetWriter.FromNest(sheets, expected, materials, star, "");
+    trimmed.Trim = new FinestSteelCalculator.Core.Geometry.NestTrimRule(FinestSteelCalculator.Core.Geometry.TrimMode.TwoCommonCuts, 10);
+    var cut = MonitorSheetWriter.ToPistikInput(new[] { trimmed });
+    double used1 = FinestSteelCalculator.Core.Geometry.NestMaterialUse.ConsumedWeightKg(sheet1, trimmed.Trim.Value, 2.0, 2.7);
+    double used2 = FinestSteelCalculator.Core.Geometry.NestMaterialUse.ConsumedWeightKg(sheet2, trimmed.Trim.Value, 2.0, 2.7);
+    double usedKg = used1 * 2 + used2;
+    Check(used1 < sheetKg && Math.Abs(used1 - used2) > 0.5 && cut.Groups.All(g => Math.Abs(g.ScrapPercent - Math.Round(100 * (1 - partsKg / usedKg), 2)) < 1e-9) && cut.Groups[0].ScrapPercent < fullScrap,
+        $"Pistik: jäägireegliga on praak kuluva osa järgi, kuluga kaalutud – lattu tagasi minev jääk ei ole selle töö kulu ({cut.Groups[0].ScrapPercent} < {fullScrap})");
+    var cutPlan = FinestSteelCalculator.Infrastructure.Integrations.PistikCalculator.Calculate(cut, new FinestSteelCalculator.Infrastructure.Integrations.PistikSettings { Workstation = "T" }, "Test", new DateTime(2026, 12, 26));
+    double materialKg = cutPlan.Parts.Sum(p => p.MaterialQuantityKg * p.Quantity);
+    Check(cutPlan.CanSend && Math.Abs(materialKg - usedKg) < usedKg * 0.01,
+        $"Pistik: detailide materjaliridade summa on lehtede materjalikulu ka siis, kui lehed kuluvad eri palju ({materialKg:0.00} kg ≈ {usedKg:0.00} kg)");
+
+    var light = MakePart("k1", "SEIB", 10, 10, 4, 0.02, 0.004, "kalibreeritud");
+    var lightSheet = new NestSheet { Width = 3000, Height = 1500, PlacedParts = new() { Place(light, 0, 0), Place(light, 20, 0), Place(light, 40, 0), Place(light, 60, 0) } };
+    var lightInput = MonitorSheetWriter.ToPistikInput(new[] { MonitorSheetWriter.FromNest(new[] { lightSheet }, new[] { CalcRow(light, 4) }, materials, star, "") });
+    Check(lightInput.Rows.All(r => r.NetWeightKg == 0.01) && lightInput.Notes.Any(n => n.Contains("SEIB") && n.Contains("0,01")), "Pistik: alla 0,005 kg detail saab kaaluks 0,01 kg ja märkuse (ei peata tööd)");
+
+    var noNest = MonitorSheetWriter.ToPistikInput(new[] { MonitorSheetWriter.FromParts(expected, null, materials, star, "") });
+    Check(noNest.Groups.Count == 0 && noNest.Rows.Count == 9 && noNest.Notes.Any(n => n.Contains("paigutus puudub")), "Pistik: paigutuseta töö – lehtede ridu ei ole, märkus ütleb, et praak on 0 %");
+}
+
 // ── Kuldfailid (2.7.16 ptk 6.1): Monitori xlsx vorm ei muutu (GoldenTests.cs) ──
 GoldenTests.Run(Check);
 await GoldenTests.RunHumanFactorAndExporterAsync(Check);

@@ -289,6 +289,8 @@
                                 <MenuItem Header="Kalkulatsiooni Excel (Monitor + hinnajaotus)" Click="MenuExportExcel_Click"/>
                                 <MenuItem Header="Saada Monitori (pakkumine)…" Click="MenuSendToMonitor_Click"
                                           ToolTip="Loob Monitoris pakkumise otse API kaudu (samad read mis Monitori XLSX-is). Ühendus: Seaded → Monitor ERP."/>
+                                <MenuItem Header="Pistik: artiklid ja operatsioonid Monitori…" Click="MenuPistik_Click"
+                                          ToolTip="Loob Monitoris iga detaili artikli koos operatsioonide, aegade, materjalirea ja joonistega ning pakkumise (endise pistiku töö ühes aknas). Enne saatmist näitab eelkontrolli."/>
                                 <Separator/>
                                 <MenuItem Header="PDF lehtedega" Click="MenuExportPdf_Click"/>
                                 <MenuItem Header="DXF paigutus" Click="MenuExportDxf_Click"/>

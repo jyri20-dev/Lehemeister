@@ -13,6 +13,7 @@ namespace FinestSteelCalculator.App.Wpf
     /// <summary>
     /// 2.7.36 Pistik: Ekspordi menüü „Pistik: artiklid ja operatsioonid Monitori…”. Sisend on sama töö, millest tehakse Monitori XLSX
     /// (NestPage.PrepareMonitorErpExport → MonitorSheetWriter.ToPistikInput); ühendus on Seadete vahekaardilt „Monitor ERP”.
+    /// 2.7.37: „Pistik: ava Monitori xlsx…” loeb sisendi valmis failist (<see cref="PistikExcel"/>).
     /// </summary>
     public partial class MainWindow
     {
@@ -42,13 +43,46 @@ namespace FinestSteelCalculator.App.Wpf
                 return;
             }
 
-            var export = _nestPage.PrepareMonitorErpExport();
-            if (export == null) return;
-            var input = MonitorSheetWriter.ToPistikInput(export.Jobs);
-            input.Notes.InsertRange(0, export.Warnings);
-            string client = string.IsNullOrWhiteSpace(CbClientNav.Text) ? SharedState.SelectedClientName : CbClientNav.Text;
+            // 2.7.37: sama aken avab ka valmis Monitori xlsx-i (TruTops Calculate'i või Calculaatori kirjutatud) – siis paigutust vaja ei ole.
+            PistikInput input;
+            string client;
+            MonitorErpExportData? export = null;
+            if (ReferenceEquals(sender, MenuPistikFile))
+            {
+                var dialog = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = Tr("Pistik: ava Monitori xlsx", "Pistik: open a Monitor xlsx"), Filter = Tr("Exceli fail (*.xlsx)|*.xlsx", "Excel file (*.xlsx)|*.xlsx"), CheckFileExists = true,
+                };
+                if (dialog.ShowDialog(this) != true) return;
+                try
+                {
+                    var file = PistikExcel.Read(dialog.FileName);
+                    if (file.MayHoldSheetWeights && MessageBox.Show(this, Tr("See fail võib olla tehtud Calculaatori vanema versiooniga (kuni 2.7.36): siis on veerus B lehe kaal kg, mitte praak %, ja materjali kogus tuleks Monitori vale. "
+                                + "TruTops Calculate'i fail on korras. Kas avan faili?",
+                            "This file may have been made by an older Calculaator (up to 2.7.36): then column B holds the sheet weight in kg, not scrap %, and the material quantity in Monitor would be wrong. "
+                                + "A TruTops Calculate file is fine. Open the file?"), caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                        return;
+                    input = file.Input;
+                    client = file.CustomerName;
+                    input.Notes.Insert(0, Tr($"Andmed failist {Path.GetFileName(dialog.FileName)}: praak % ja lehtede arv on failist, mitte Calculaatori paigutusest.",
+                        $"Data from the file {Path.GetFileName(dialog.FileName)}: scrap % and sheet count come from the file, not from Calculaator's nesting."));
+                }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or FormatException or ArgumentException)
+                {
+                    MessageBox.Show(this, Tr("Faili ei saanud lugeda: ", "Could not read the file: ") + ex.Message, caption, MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+            }
+            else
+            {
+                export = _nestPage.PrepareMonitorErpExport();
+                if (export == null) return;
+                input = MonitorSheetWriter.ToPistikInput(export.Jobs);
+                input.Notes.InsertRange(0, export.Warnings);
+                client = string.IsNullOrWhiteSpace(CbClientNav.Text) ? SharedState.SelectedClientName : CbClientNav.Text;
+            }
 
-            var closedView = PistikDialog.Show(this, monitor, pistik, input, client.Trim());
+            var closedView = PistikDialog.Show(this, monitor, pistik, input, (client ?? "").Trim());
             var outcome = closedView.Sent;
             // Katkenud saatmised jätsid Monitori pakkumise ja võib-olla artikleid: sellest peab jääma jälg ka põhiaknasse – ka siis, kui hilisem katse õnnestus.
             string left = "";
@@ -76,7 +110,7 @@ namespace FinestSteelCalculator.App.Wpf
             TxtStatus.Text = Tr($"Pistik: pakkumine {number} loodud, {outcome.PartCount} artiklit ({outcome.Customer.Label}, ettevõte {monitor.CompanyNumber}).",
                 $"Pistik: quote {number} created, {outcome.PartCount} parts ({outcome.Customer.Label}, company {monitor.CompanyNumber}).") + (left.Length > 0 ? " " + left : "");
             // Testkeskkonda saatmine on proov: päris jäägiladu ei puututa.
-            if (!MonitorErpUrls.IsCopyDatabase(monitor.CompanyNumber))
+            if (export != null && !MonitorErpUrls.IsCopyDatabase(monitor.CompanyNumber))
                 _nestPage.OfferConsumeStockRemnants(export.Jobs.SelectMany(j => j.Sheets));
         }
     }

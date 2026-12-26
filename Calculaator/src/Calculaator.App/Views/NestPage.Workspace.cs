@@ -935,8 +935,8 @@ public partial class NestPage
             "Consumed material: the part of the sheets that is used up (parts, the spacing between them and narrow remnants). ") + rules + narrow;
         TxtStatRemnant.ToolTip = LblStatRemnant.ToolTip = L("Kasutatav jääk: ei lähe kulu alla. ", "Usable remnant: not consumed. ") + rules;
         TxtStatScrapArea.ToolTip = LblStatScrapArea.ToolTip = L(
-            "Praak % = (kulu − detailide netopind) / kulu × 100. Detailide augud on praak. Praak % on ka Kalkulatsiooni Excelis (leht „Nesting”); Monitori faili veerg B on lehe kaal. ",
-            "Scrap % = (consumed − net part area) / consumed × 100. Part holes are scrap. Scrap % is also in the Calculation Excel (sheet “Nesting”); column B of the Monitor file is the sheet weight. ") + rules;
+            "Praak % = (kulu − detailide netopind) / kulu × 100. Detailide augud on praak. Praak % on ka Kalkulatsiooni Excelis (leht „Nesting”); Monitori faili veerg B on sama praak, üks arv masina ja materjali kohta. ",
+            "Scrap % = (consumed − net part area) / consumed × 100. Part holes are scrap. Scrap % is also in the Calculation Excel (sheet “Nesting”); column B of the Monitor file is the same scrap, one figure per machine and material. ") + rules;
     }
 
     // ─── Lehtede nimekiri (kiri p 2.1.6) ─────────────────────────────────

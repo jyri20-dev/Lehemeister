@@ -8,7 +8,7 @@ namespace FinestSteelCalculator.App.Wpf.Services;
 /// Kalkulatsiooni Exceli leht „Nesting” (kiri v2, Jüri 08.11): iga paigutuse rida koos praagi protsendiga oma veerus „Praak % / Scrap %”
 /// ja töö kokku „Praak kokku %”. Praak % = <see cref="SheetConsumption.ScrapPct"/> (sama mis Nestingu „Tulemus”): (kuluv materjal −
 /// detailide netopind) / kuluv materjal × 100, kuluv materjal partii jäägi reegliga (jäägi äralõige, vahe, jäägi miinimum laius).
-/// Monitori „Table p. 1” lehte see ei muuda – seal on „Part group” veerus B täislehe kaal (omaniku otsus 08.11) ja täpselt 9 veergu.
+/// Monitori „Table p. 1” lehte see ei muuda – seal on täpselt 9 veergu; „Part group” veerus B oli kuni 2.7.36 täislehe kaal (otsus 08.11), alates 2.7.37 praak % nagu TruTopsil (Jüri 26.12, TruTopsi näidisfail).
 /// WPF-ist sõltumatu (test: tests/Workspace).
 /// </summary>
 public static class NestingScrapSheet
@@ -71,7 +71,7 @@ public static class NestingScrapSheet
             ? $"jäägi äralõige: {SheetConsumption.Label(rules[0].Mode)}, jäägi miinimum laius {rules[0].MinRemnantMm:0} mm"
             : "jäägi äralõige ja miinimum laius iga partii oma";
         ws.Cell(tot + 1, 1).Value = $"Praak % = (kulu − detailide netopind) / kulu × 100; detailide augud on praak; {ruleText}. "
-            + "Monitori lehe „Table p. 1” veerg B on täislehe kaal kg.";
+            + "Monitori lehe „Table p. 1” veerg B on sama praak %, üks arv masina ja materjali kohta (kuluga kaalutud).";
         ws.Cell(tot + 1, 1).Style.Font.FontColor = XLColor.FromHtml("#64748B");
         ws.Columns(1, hdrs.Count).AdjustToContents();
         ws.Column(1).Width = Math.Min(Math.Max(ws.Column(1).Width, 16), 40);

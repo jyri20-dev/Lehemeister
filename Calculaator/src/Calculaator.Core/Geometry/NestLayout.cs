@@ -99,7 +99,7 @@ public readonly record struct SheetConsumption(double ConsumedArea, double Remna
     /// Näited (testid/Workspace): 500 × 500 detail 3000 × 1500 lehel, vahe 10, kaks lõiget → kulu 520 × 520 = 0,2704 m²:
     /// täis detail (0,25 m²) 7,5 %, 400 × 400 auguga (0,09 m²) 66,7 %. Kirja esimene paigutus (kaks lõiget, kulu 0,187 m², praak
     /// 0,075 m²) ≈ 40 % (TruTops 41,6 %). Kirja „scrap 6,08 / 355,5” olid Monitori „Table p. 1” veeru B täislehe kaalud kg
-    /// (3000 × 1500 × 0,5 mm × 2,7; 3000 × 1500 × 10 mm × 7,9) – see veerg jääb kaaluks (omaniku otsus), praak % on Kalkulatsiooni Excelis.
+    /// (3000 × 1500 × 0,5 mm × 2,7; 3000 × 1500 × 10 mm × 7,9) – kuni 2.7.36 jäi see veerg kaaluks (otsus 08.11); alates 2.7.37 kirjutatakse sinna sama praak % nagu TruTops (Jüri 26.12).
     /// </summary>
     public double ScrapPct => ConsumedArea <= 0 ? 0 : Math.Clamp(ScrapArea / ConsumedArea * 100.0, 0, 100);
 

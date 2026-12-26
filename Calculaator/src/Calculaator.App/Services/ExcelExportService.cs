@@ -9,7 +9,7 @@ namespace FinestSteelCalculator.App.Wpf.Services;
 /// <summary>
 /// Excel eksport — porteeritud fscc/export.py loogikast.
 /// Lehed: Table p. 1 (tootmise marsruut) | Kokkuvõte | Detailid | Hinnajaotus | Nesting (kiri v2: praak % iga paigutuse kohta ja kokku –
-/// <see cref="NestingScrapSheet"/>; „Table p. 1” veerg B on täislehe kaal)
+/// <see cref="NestingScrapSheet"/>; alates 2.7.37 on ka „Table p. 1” veerus B praak %, mitte lehe kaal)
 /// 2.7.16 (w2-total-ui, ptk 3): Kokkuvõttes masinaaeg, tegevused (Jüri järjekord) ja koguaeg (JobTime; human_factor.json laadimata →
 /// ainult 2.7.15 read), Hinnajaotuses veerud „Inimfaktor min/tk” ja „Koguaeg min/tk” ning lülitiga total_time_in_price sama hind mis
 /// Kalkulatsiooni tabelis. „Table p. 1” vorm on puutumata; ainus muudatus on inimfaktori uus overload (ptk 6.3).
@@ -43,7 +43,7 @@ public static class ExcelExportService
         WriteSummary(wb, rows, machine, settings, job);
         WritePartsSheet(wb, rows.Select(r => (r, (string?)null)).ToList());
         WriteBreakdownSheet(wb, rows.Select(r => new BreakdownItem(r, machine, SharedState.SelectedCutGas, job, null)).ToList(), settings);
-        // Kiri v2: praak % lehel „Nesting” Nestingu lehe jäägi reegliga (Monitori „Table p. 1” veerg B jääb täislehe kaaluks).
+        // Kiri v2: praak % lehel „Nesting” Nestingu lehe jäägi reegliga (2.7.37: sama reegliga ka Monitori „Table p. 1” veeru B praak %).
         if (sheets.Count > 0)
         {
             var rule = NestTrimState.For(sheets) ?? NestingScrapSheet.WholeSheet;
@@ -174,6 +174,7 @@ public static class ExcelExportService
         string company = string.IsNullOrWhiteSpace(SharedState.SelectedClientName)
             ? SharedState.Settings.MonitorCompanyName : SharedState.SelectedClientName;
         var job = MonitorSheetWriter.FromParts(parts, sheets, SharedState.Materials, machine, company);
+        job.Trim = NestTrimState.For(sheets);   // 2.7.37: veeru B praak % sama jäägireegliga mis leht „Nesting”
         // Inimfaktor (masina käsitsemisajad) läheb xlsx aegadesse AINULT Seadete lülitiga; vaikimisi ajad = TruTops.
         // 2.7.16 (ptk 6.3): uus overload – cfg == null või legacy-masin → täpselt vana käitumine; kaalupõhine ainult kinnitatud failiga
         // (sama mis Nestingu XLSX-il, et Kalkulatsiooni Excel ja Nestingu XLSX annaksid Monitorile sama aja).

@@ -213,7 +213,7 @@ public partial class NestPage
             var result = saved.Result;
             // Kirjutaja hoiatused + LTT grupiga masinal detailid, mille aeg ei ole LTT-st (ka siis, kui tabel on importimata);
             // torke puudumisest hoiatab kirjutaja ise, siis sama lauset teist korda ei lisata.
-            string warnings = (result.Warnings.Count > 0 ? " · " + string.Join(" · ", result.Warnings) : string.Empty)
+            string warnings = (result.Warnings.Count + result.ScrapNotes.Count > 0 ? " · " + string.Join(" · ", result.Warnings.Concat(result.ScrapNotes)) : string.Empty)
                 + LttCoverageWarningSuffix(includePierceMissing: !CalcPage.WriterWarnsPierceMissing(result.Warnings))
                 + TimeCorrectionWarningSuffix();
             TxtStatus.Text = (result.IsPartial ? "OSALINE · " : string.Empty)

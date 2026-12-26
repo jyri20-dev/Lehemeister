@@ -5,7 +5,7 @@ namespace FinestSteelCalculator.App.Wpf.Services;
 
 /// <summary>2.7.32 (kiri p 3.3): millise jäägi äralõike ja vahega arvestatakse antud nesti lehtede materjalikulu (hinda see ei muuda).
 /// Kiri v2 (Jüri 08.11): ka jäägi miinimum laius (Seaded) – sellega arvutab Kalkulatsiooni Exceli leht „Nesting” praagi protsendi
-/// (<see cref="NestMaterialUse.ScrapPct(NestSheet, NestTrimRule)"/>), sama mis Nestingu „Tulemus”. Monitori „Table p. 1” veerg B jääb täislehe kaaluks.</summary>
+/// (<see cref="NestMaterialUse.ScrapPct(NestSheet, NestTrimRule)"/>), sama mis Nestingu „Tulemus”. 2.7.37: sama reegel annab ka Monitori „Table p. 1” veeru B praagi (varem jäi veerg B täislehe kaaluks).</summary>
 public static class NestTrimState
 {
     /// <summary>Mitteaktiivse partii nest (sama loend selle <see cref="Models.ProductionBatch.LiveSheets"/>-is) → partii salvestatud valik

@@ -1110,7 +1110,7 @@
                                     <TextBlock x:Name="TxtRequiredCutSize" TextWrapping="Wrap" Margin="0,-6,0,12" FontSize="11" Visibility="Collapsed"/>
                             <!-- Kiri v2 (Jüri 08.11): kasutuse asemel kogu töö praak % (Σ praak / Σ kulu); riba = praagi osa kulust. -->
                             <Border Background="{DynamicResource Theme.Background.111827}" CornerRadius="0" Padding="14,12" Margin="0,0,0,10"
-                                    ToolTip="Praak % = (kulu − detailide netopind) / kulu × 100, kõik lehed kokku. Detailide augud on praak. Praak % on ka Kalkulatsiooni Excelis (leht „Nesting”); Monitori faili veerg B on lehe kaal.">
+                                    ToolTip="Praak % = (kulu − detailide netopind) / kulu × 100, kõik lehed kokku. Detailide augud on praak. Praak % on ka Kalkulatsiooni Excelis (leht „Nesting”); Monitori faili veerg B on sama praak, üks arv masina ja materjali kohta.">
                                 <StackPanel>
                                     <TextBlock Text="Praak / scrap" Foreground="{DynamicResource Theme.Foreground.8B949E}" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
                                     <StackPanel Orientation="Horizontal">

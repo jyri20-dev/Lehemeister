@@ -171,7 +171,7 @@ public partial class NestPage
         {
             var saved = MonitorExportSaver.Write(target, path => NestingXlsxExportService.Export(path, jobs));
             var result = saved.Result;
-            string warnings = (result.Warnings.Count > 0 ? " · " + string.Join(" · ", result.Warnings) : string.Empty)
+            string warnings = (result.Warnings.Count + result.ScrapNotes.Count > 0 ? " · " + string.Join(" · ", result.Warnings.Concat(result.ScrapNotes)) : string.Empty)
                 + BatchesWarning(batches, result.Warnings, SharedState.Settings?.Language == "en");
             TxtStatus.Text = (result.IsPartial ? "OSALINE · " : string.Empty)
                 + L($"XLSX eksporditud ({jobs.Count} partiid): {saved.Path} ({result.SheetRowCount} lehte, {result.PartCount} detaili)",

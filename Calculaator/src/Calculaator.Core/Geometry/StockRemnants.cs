@@ -141,7 +141,7 @@ public static class StockRemnants
     public static string NextNumber(IEnumerable<StockRemnant> stock, long counter = 0)
         => FormatNumber(Math.Max(counter, stock.Select(r => ParseNumber(r.Number)).DefaultIfEmpty(0).Max()) + 1);
 
-    /// <summary>Jäägi kaal kg (mõõdud × paksus × tihedus g/cm³) – sama valem mis Monitori lehe kaalul.</summary>
+    /// <summary>Jäägi kaal kg (mõõdud × paksus × tihedus g/cm³) – sama valem mis täislehe kaalul (MonitorSheetWriter.SheetWeightKg).</summary>
     public static double WeightKg(double widthMm, double heightMm, double thicknessMm, double densityGCm3)
         => Math.Max(0, widthMm) * Math.Max(0, heightMm) / 1e6 * (Math.Max(0, thicknessMm) / 1000.0) * (Math.Max(0, densityGCm3) * 1000.0);
 

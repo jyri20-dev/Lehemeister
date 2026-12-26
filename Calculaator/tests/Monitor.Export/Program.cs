@@ -84,11 +84,12 @@ try
         }
         bool Empty(int r, int col) => ws.Cell(r, col).IsEmpty();
 
-        // 1) Part group: üks rida IGA füüsilise lehe kohta (2 + 1), B = täislehe kaal 3000×1500×2,0 mm × 2,7 = 24,30 kg, C = 1,00.
+        // 1) Part group: üks rida IGA füüsilise lehe kohta (2 + 1), C = 1,00. 2.7.37: B = praak % (TruTopsi „Waste”), mitte lehe kaal:
+        //    detailid (2 × 0,233 + 0,938) × 2 + (0,233 + 0,938 + 4,949) = 8,928 kg, lehed 3 × 24,30 = 72,90 kg → 100 × (1 − 8,928 / 72,9) = 87,75.
         for (int r = 1; r <= 3; r++)
         {
             Check(T(r, 1) == "Part group : STAR12 / 2,0 AW5754 H22", $"rida {r}: A 'Part group : STAR12 / 2,0 AW5754 H22'");
-            Check(T(r, 2) == "24,30", $"rida {r}: B '24,30' (täisleht, koma)");
+            Check(T(r, 2) == "87,75", $"rida {r}: B '87,75' (praak %, koma; sama arv masina ja materjali igal real)");
             Check(T(r, 3) == "1,00", $"rida {r}: C '1,00'");
             Check(Enumerable.Range(4, 6).All(col => Empty(r, col)), $"rida {r}: D–I tühjad");
         }
@@ -130,8 +131,8 @@ try
             "ükski tekstiarv ei kasuta punkti");
     }
 
-    // ── Jüri 28.10: veerg B on ALATI täislehe kaal nagu TruTopsil – jäägi äralõige (job.Trim) seda ei muuda (2.7.32 kiri p 3.3 tagasi võetud) ─────
-    string SheetWeights(FinestSteelCalculator.Core.Geometry.TrimMode? mode)
+    // ── 2.7.37 (Jüri 26.12, TruTopsi näidis ja aken): veerg B on praak % kuluva materjali suhtes – jäägi äralõige (job.Trim) MUUDAB seda ─────
+    string ScrapColumn(FinestSteelCalculator.Core.Geometry.TrimMode? mode)
     {
         var trimJob = MonitorSheetWriter.FromNest(sheets, expected, materials, star, "");
         trimJob.Trim = mode is { } m ? new FinestSteelCalculator.Core.Geometry.NestTrimRule(m, 10) : null;
@@ -140,11 +141,18 @@ try
         var ws = wb.Worksheet("Table p. 1");
         return string.Join(" ", Enumerable.Range(1, 3).Select(r => ws.Cell(r, 2).GetText()));
     }
-    Check(SheetWeights(FinestSteelCalculator.Core.Geometry.TrimMode.TwoCommonCuts) == "24,30 24,30 24,30"
-          && SheetWeights(FinestSteelCalculator.Core.Geometry.TrimMode.OneCommonCut) == "24,30 24,30 24,30",
-        $"jäägi äralõige (kaks lõiget / üks lõige): veerg B = ikka täislehe kaal 24,30 ({SheetWeights(FinestSteelCalculator.Core.Geometry.TrimMode.TwoCommonCuts)})");
-    Check(SheetWeights(FinestSteelCalculator.Core.Geometry.TrimMode.NoRemainder) == "24,30 24,30 24,30" && SheetWeights(null) == "24,30 24,30 24,30",
-        "jääki ei eraldata või reeglita: veerg B = täislehe kaal");
+    using (var noteBook = new XLWorkbook())
+    {
+        var noteResult = MonitorSheetWriter.Write(noteBook, MonitorSheetWriter.FromNest(sheets, expected, materials, star, ""));
+        Check(noteResult.ScrapNotes.Count == 1 && noteResult.ScrapNotes[0].Contains("87,8") == false && noteResult.ScrapNotes[0].Contains("praak on 87.8 %") && !noteResult.Warnings.Any(w => w.Contains("praak on")),
+            $"üle 60 % praak tuleb kirjutaja tulemuses eraldi märkusena (ScrapNotes), mida eksport näitab koos hoiatustega ({string.Join(" | ", noteResult.ScrapNotes)})");
+    }
+    Check(ScrapColumn(FinestSteelCalculator.Core.Geometry.TrimMode.NoRemainder) == "87,75 87,75 87,75" && ScrapColumn(null) == "87,75 87,75 87,75",
+        "jääki ei eraldata või reeglita: veerg B = praak täislehe suhtes 87,75");
+    string twoCutsColumn = ScrapColumn(FinestSteelCalculator.Core.Geometry.TrimMode.TwoCommonCuts), oneCutColumn = ScrapColumn(FinestSteelCalculator.Core.Geometry.TrimMode.OneCommonCut);
+    double Value(string column) => double.Parse(column.Split(' ')[0].Replace(',', '.'), CultureInfo.InvariantCulture);
+    Check(twoCutsColumn.Split(' ').Distinct().Count() == 1 && oneCutColumn.Split(' ').Distinct().Count() == 1 && Value(twoCutsColumn) < Value(oneCutColumn) && Value(oneCutColumn) < 87.75,
+        $"jäägi äralõige: veerg B = praak kuluva osa suhtes – kaks lõiget {Value(twoCutsColumn)} < üks lõige {Value(oneCutColumn)} < täisleht 87,75 (lattu tagasi minev jääk ei ole kulu)");
 
     // ── Osaline nest: kogus erineb kalkulatsioonist, eemaldatud detail ────────────
     var expectedPartial = new List<Part> { expected[0], CalcRow(b, 4), expected[2], new() { Id = "d4", Name = "EEMALDATUD", Quantity = 2 } };
@@ -389,9 +397,9 @@ try
     {
         MonitorSheetWriter.Write(wb, job10);
         var ws = wb.Worksheet("Table p. 1");
-        Check(ws.Cell(1, 1).GetText() == "Part group : STAR12 / 10 S355 J2" && ws.Cell(1, 2).GetText() == "353,25"
+        Check(ws.Cell(1, 1).GetText() == "Part group : STAR12 / 10 S355 J2" && ws.Cell(1, 2).GetText() == "99,56"
               && ws.Cell(2, 5).GetText() == "10 S355 J2" && ws.Cell(3, 5).GetText() == "10 S355 J2" && ws.Cell(4, 5).GetText() == "10 S355 J2",
-            "10 mm materjal: Part group ja veerg E „10 S355 J2” (TruTopsi nimi), lehe kaal 3000×1500×10 × 7,85 = 353,25");
+            "10 mm materjal: Part group ja veerg E „10 S355 J2” (TruTopsi nimi); B = praak 100 × (1 − 2 × 0,785 / 353,25) = 99,56 – mitte lehe kaal 353,25, mis oleks üle 100 %");
     }
     // Materjalide parandused (A3 ptk 1.3): id 105 ja 151 on alumiinium 2,7 (olid must teras 7,85), 514 kood LM10000463, 1103 „5,0 vask”, 1149 märkus.
     var m105 = shippedMaterials.First(m => m.Key == "must_teras__id105__20003__20_aw5754");
@@ -647,9 +655,9 @@ finally { if (File.Exists(tmp)) File.Delete(tmp); }
     string[] codes = { "FIBER1", "STAR12", "LASER1" };
     Check(tbResult.RowCount == 12 && tbResult.SheetRowCount == 3 && tbWs.LastRowUsed()!.RowNumber() == 12,
         $"TruTopsi näidis: 3 „Part group” rida + 3 × 3 detaili rida = 12 ({tbResult.RowCount})");
-    // 6250 × 2600 × 2 mm × 2,7 g/cm³ = 87,75 kg (TruTopsi näidises 86,50 – sama täislehe kaal TruTopsi tihedusega)
-    Check(Enumerable.Range(0, 3).All(i => Cell(i + 1, 1) == $"Part group : {codes[i]} / 2,0 AW5754 H22" && Cell(i + 1, 2) == "87,75" && Cell(i + 1, 3) == "1,00"),
-        $"TruTopsi näidis: read 1–3 on kõigi masinate „Part group” read järjekorras FIBER1, STAR12, LASER1, B = täislehe kaal 87,75 ({Cell(1, 2)})");
+    // Leht 6250 × 2600 × 2 mm × 2,7 g/cm³ = 87,75 kg, detail 0,6 kg → praak 100 × (1 − 0,6 / 87,75) = 99,32 % (TruTopsi näidises 86,50 oli samuti praak %)
+    Check(Enumerable.Range(0, 3).All(i => Cell(i + 1, 1) == $"Part group : {codes[i]} / 2,0 AW5754 H22" && Cell(i + 1, 2) == "99,32" && Cell(i + 1, 3) == "1,00"),
+        $"TruTopsi näidis: read 1–3 on kõigi masinate „Part group” read järjekorras FIBER1, STAR12, LASER1, B = praak % 99,32 ({Cell(1, 2)})");
     string[] expectedD = { "0,40", "0,31", "0,55" };
     for (int i = 0; i < 3; i++)
     {
@@ -717,6 +725,64 @@ finally { if (File.Exists(tmp)) File.Delete(tmp); }
     var lightSheet = new NestSheet { Width = 3000, Height = 1500, PlacedParts = new() { Place(light, 0, 0), Place(light, 20, 0), Place(light, 40, 0), Place(light, 60, 0) } };
     var lightInput = MonitorSheetWriter.ToPistikInput(new[] { MonitorSheetWriter.FromNest(new[] { lightSheet }, new[] { CalcRow(light, 4) }, materials, star, "") });
     Check(lightInput.Rows.All(r => r.NetWeightKg == 0.01) && lightInput.Notes.Any(n => n.Contains("SEIB") && n.Contains("0,01")), "Pistik: alla 0,005 kg detail saab kaaluks 0,01 kg ja märkuse (ei peata tööd)");
+
+    // 2.7.37: Monitori xlsx Pistiku sisendiks (PistikExcel). Ring: Calculaatori kirjutatud fail loetakse tagasi samaks sisendiks.
+    using (var ringBook = new XLWorkbook())
+    {
+        MonitorSheetWriter.Write(ringBook, trimmed);
+        var ring = FinestSteelCalculator.Infrastructure.Integrations.PistikExcel.ReadWorkbook(ringBook);
+        Check(!ring.MayHoldSheetWeights && ringBook.CustomProperties.Any(p => p.Name == MonitorSheetWriter.ScrapMarkerName), "Calculaatori 2.7.37 fail kannab märgist „veerg B on praak %” ja lugeja ei pea seda kahtlaseks");
+        Check(ring.Input.Groups.Count == 3 && ring.Input.Groups.All(g => g.WorkCenter == "STAR12" && g.Material == "2,0 AW5754 H22" && g.Cycles == 1 && Math.Abs(g.ScrapPercent - cut.Groups[0].ScrapPercent) < 1e-9),
+            "Pistik loeb Calculaatori xlsx-i: kolm leherida (iga füüsiline leht), praak % sama mis otse paigutusest");
+        Check(ring.Input.Rows.Count == cut.Rows.Count && ring.Input.Rows.Zip(cut.Rows).All(x => x.First == x.Second),
+            "Pistik loeb Calculaatori xlsx-i: detailiread (nimi, operatsioon, tükiaeg, materjal, kaal, kogus) täpselt samad mis otse paigutusest");
+        var ringPlan = FinestSteelCalculator.Infrastructure.Integrations.PistikCalculator.Calculate(ring.Input, new FinestSteelCalculator.Infrastructure.Integrations.PistikSettings { Workstation = "T" }, "Test", new DateTime(2026, 12, 26));
+        Check(ringPlan.Parts.Zip(cutPlan.Parts).All(x => x.First.MaterialQuantityKg == x.Second.MaterialQuantityKg && x.First.Operations.SequenceEqual(x.Second.Operations)),
+            "faili kaudu ja otse paigutusest tuleb sama arvutus (materjali kogus, operatsioonid, ajad)");
+    }
+    // TruTops Calculate'i kujuga fail (väljamõeldud andmed): arvud punktiga tekstina, kaal arvuna, lehtede arv veerus C, tühi rida lõpetab.
+    using (var foreignBook = new XLWorkbook())
+    {
+        var fw = foreignBook.Worksheets.Add("Table p. 1");
+        void Row(int r, params object?[] cells) { for (int c = 0; c < cells.Length; c++) if (cells[c] is string s) fw.Cell(r, c + 1).SetValue(s); else if (cells[c] is double d) fw.Cell(r, c + 1).SetValue(d); }
+        Row(1, "Part group : STAR12 / 20 S355 J2", "40.00", "4.00");
+        Row(2, "Part group : STAR12 / 20 S355 J2", "20,00", "1.00");
+        Row(3, "PLAAT-350", "10 / Operation: JOONEST", "0.00", "0.00", "20 S355 J2", 18.5, "200", "Näidis AS", "PLAAT-350");
+        Row(4, "PLAAT-350", "20 / Operation: STAR12", "400.00", "2.00", "20 S355 J2", 18.5, "200", "Näidis AS", "PLAAT-350");
+        Row(5, "PLAAT-350", "30 / Operation: KOMPL", "0.00", "0.00", "20 S355 J2", 18.5, "200", "Näidis AS", "PLAAT-350");
+        Row(7, "PÄRAST TÜHJA RIDA", "20 / Operation: STAR12", "1", "1", "20 S355 J2", 1.0, "1", "Muu", "X");
+        var foreign = FinestSteelCalculator.Infrastructure.Integrations.PistikExcel.ReadWorkbook(foreignBook);
+        Check(foreign.CustomerName == "Näidis AS" && foreign.Input.Groups.Count == 2 && foreign.Input.Groups[0].ScrapPercent == 40 && foreign.Input.Groups[0].Cycles == 4 && foreign.Input.Groups[1].ScrapPercent == 20
+              && foreign.Input.Rows.Count == 3 && foreign.Input.Rows[1] == new FinestSteelCalculator.Infrastructure.Integrations.PistikRow("PLAAT-350", 20, "STAR12", 2.0, "20 S355 J2", 18.5, 200),
+            "Pistik loeb TruTopsi kujuga faili: praak % ja lehtede arv (punkt või koma), detailiread, kliendi nimi veerust H; tühi rida lõpetab");
+        Check(!foreign.MayHoldSheetWeights && foreign.Input.Notes.Any(n => n.Contains("Rida 6 on tühi")), "TruTopsi kujuga fail (lehtede arv veerus C, eri praak) ei ole kahtlane; tühja rea järel välja jäänud read öeldakse");
+        var foreignPlan = FinestSteelCalculator.Infrastructure.Integrations.PistikCalculator.Calculate(foreign.Input, new FinestSteelCalculator.Infrastructure.Integrations.PistikSettings { Workstation = "T" }, foreign.CustomerName, new DateTime(2026, 12, 26));
+        // praak (40 × 4 + 20 × 1) / 5 = 36 %; materjal 18,5 / 0,64 = 28,91; STAR12 seadistus 20 + (5 − 1) × 10 = 60 min (üks detail saab kõik)
+        Check(foreignPlan.CanSend && foreignPlan.Parts.Count == 1 && foreignPlan.Parts[0].MaterialQuantityKg == 28.91 && Math.Abs(foreignPlan.Parts[0].Operations[1].SetupMin - 60) < 1e-9 && foreignPlan.Parts[0].ArticleNumber == "NÄID261226T00001",
+            "TruTopsi kujuga failist: praak 36 %, materjal 28,91 kg, pingi seadistusaeg 60 min, artiklinumber kliendi nimest");
+        // Calculaatori vanema versiooni kuju: iga lehe rida eraldi (C = 1), B sama (lehe kaal 353,25 kg) ja märgist ei ole → lugeja hoiatab.
+        using (var oldBook = new XLWorkbook())
+        {
+            var ow = oldBook.Worksheets.Add("Table p. 1");
+            // Kaks eri suurusega lehte (täisleht ja jääkleht): vanas failis eri kaal samal materjalil.
+            ow.Cell(1, 1).SetValue("Part group : STAR12 / 10 S355 J2"); ow.Cell(1, 2).SetValue("53,25"); ow.Cell(1, 3).SetValue("1,00");
+            ow.Cell(2, 1).SetValue("Part group : STAR12 / 10 S355 J2"); ow.Cell(2, 2).SetValue("21,10"); ow.Cell(2, 3).SetValue("1,00");
+            ow.Cell(3, 1).SetValue("SEIB"); ow.Cell(3, 2).SetValue("20 / Operation: STAR12"); ow.Cell(3, 4).SetValue("0,10"); ow.Cell(3, 5).SetValue("10 S355 J2"); ow.Cell(3, 6).SetValue(0.0); ow.Cell(3, 7).SetValue("5");
+            var old = FinestSteelCalculator.Infrastructure.Integrations.PistikExcel.ReadWorkbook(oldBook);
+            Check(old.MayHoldSheetWeights && old.Input.Notes[0].Contains("2.7.36") && old.Input.Notes[0].Contains("lehe kaal"), "märgiseta Calculaatori kujuga fail: lugeja hoiatab, et veerus B võib olla lehe kaal (vanem versioon)");
+            Check(old.Input.Rows[0].NetWeightKg == 0.01 && old.Input.Notes.Any(n => n.Contains("SEIB") && n.Contains("0,01")), "failis kaal 0 → 0,01 kg ja märkus (nagu endine pistik), ei peata faili");
+        }
+        fw.Cell(4, 3).SetValue("1.000");
+        fw.Cell(1, 2).SetValue("1.000");
+        bool ambiguous = false;
+        try { FinestSteelCalculator.Infrastructure.Integrations.PistikExcel.ReadWorkbook(foreignBook); } catch (InvalidDataException ex) { ambiguous = ex.Message.Contains("Rida 1") && ex.Message.Contains("tuhandeeraldaja"); }
+        Check(ambiguous, "tuhandeeraldaja kujuga arv („1.000”) lehe real peatab lugemise (veerg C detailireal ei lähe arvutusse ega peata)");
+        fw.Cell(1, 2).SetValue("40.00");
+        fw.Cell(4, 2).SetValue("STAR12");
+        bool refused = false;
+        try { FinestSteelCalculator.Infrastructure.Integrations.PistikExcel.ReadWorkbook(foreignBook); } catch (InvalidDataException ex) { refused = ex.Message.Contains("Rida 4"); }
+        Check(refused, "vigane operatsiooni lahter peatab lugemise ja nimetab rea");
+    }
 
     var noNest = MonitorSheetWriter.ToPistikInput(new[] { MonitorSheetWriter.FromParts(expected, null, materials, star, "") });
     Check(noNest.Groups.Count == 0 && noNest.Rows.Count == 9 && noNest.Notes.Any(n => n.Contains("paigutus puudub")), "Pistik: paigutuseta töö – lehtede ridu ei ole, märkus ütleb, et praak on 0 %");

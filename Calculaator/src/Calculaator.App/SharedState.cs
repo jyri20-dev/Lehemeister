@@ -129,7 +129,7 @@ public static class SharedState
     /// <summary>2.7.28: Nestingu lehe TwinLine (ühislõige) lüliti hetkeseis; SvgNest aken kasutab seda detailide vahe valikul (sees = kiire laius).</summary>
     public static bool NestTwinLine { get; set; }
     /// <summary>2.7.32 (kiri p 3.3): Nestingu lehe praegune jäägi äralõige, paigutuse vahe ja (kiri v2) jäägi miinimum laius (NestPage seab;
-    /// aktiivse partii reegel). Kalkulatsiooni Excel arvutab sellega lehtede praagi protsendi (Monitori veerg B on täislehe kaal); null = Nestingu leht puudub (testid) → kulu = kogu leht.</summary>
+    /// aktiivse partii reegel). Kalkulatsiooni Excel arvutab sellega lehtede praagi protsendi (2.7.37: sama reegliga arvutatakse ka Monitori „Table p. 1” veeru B praak %); null = Nestingu leht puudub (testid) → kulu = kogu leht.</summary>
     public static Func<FinestSteelCalculator.Core.Geometry.NestTrimRule>? CurrentNestTrim { get; set; }
 
     // Kalkulatsiooni lehelt nestingu eelseadistused

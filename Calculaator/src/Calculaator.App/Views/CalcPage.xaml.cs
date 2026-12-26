@@ -1546,8 +1546,8 @@ namespace FinestSteelCalculator.App.Wpf.Views
                 var saved = MonitorExportSaver.Write(target, path => ExcelExportService.Export(path, _rows, sheets, machine, SharedState.Settings));
                 var monitor = saved.Result;
                 // Monitori lehe hoiatused (kalibreerimata lõikeaeg jms) ei tohi jääda vaikseks; LTT grupiga masinal ka
-                // read, mille aeg ei ole LTT-st (dialoogi ei näidata, kui LTT tabel on importimata).
-                var allWarnings = monitor.Warnings.ToList();
+                // read, mille aeg ei ole LTT-st (dialoogi ei näidata, kui LTT tabel on importimata). 2.7.37: ka veeru B praagi märkused.
+                var allWarnings = monitor.Warnings.Concat(monitor.ScrapNotes).ToList();
                 // Torke puudumisest hoiatab kirjutaja ise: LTT-katvuse torke lauset teist korda ei lisata.
                 // 2.7.16: LTT katvusest hoiatatakse ainult masinal, mille järjekorras on LTT esimene (IsLttFirst).
                 if (IsLttFirst(machine, SharedState.Settings))

@@ -181,8 +181,8 @@ Check(SheetConsumption.GradedRemnant(new NestSheet { Width = 3000, Height = 1500
             $"kiri v2: Exceli leht „Nesting” – veerg D „Praak % / Scrap %” lehtede kaupa 7,54 / 66,72 ({ws.Cell(2, 4).GetDouble()} / {ws.Cell(3, 4).GetDouble()})");
         double expect = (2 * 20_400 + 180_400) / (3 * 270_400.0) * 100;
         Check(ws.Cell(4, 1).GetString() == "Praak kokku %" && Near(total, expect) && ws.Cell(4, 4).GetDouble() == Math.Round(expect, 2)
-              && ws.Cell(5, 1).GetString().Contains("veerg B on täislehe kaal"),
-            $"kiri v2: „Praak kokku %” = Σ praak / Σ kulu (korduv leht kaks korda) = {total:0.00} %, selgitus nimetab Monitori veergu B kaaluks");
+              && ws.Cell(5, 1).GetString().Contains("veerg B on sama praak %"),
+            $"kiri v2: „Praak kokku %” = Σ praak / Σ kulu (korduv leht kaks korda) = {total:0.00} %; 2.7.37: selgitus ütleb, et Monitori veerg B on sama praak %");
     }
     using (var wb = new ClosedXML.Excel.XLWorkbook())
     {

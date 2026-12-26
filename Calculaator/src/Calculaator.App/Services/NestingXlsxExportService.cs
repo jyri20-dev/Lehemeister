@@ -33,6 +33,8 @@ public static class NestingXlsxExportService
         string company = string.IsNullOrWhiteSpace(SharedState.SelectedClientName)
             ? SharedState.Settings.MonitorCompanyName : SharedState.SelectedClientName;
         var job = MonitorSheetWriter.FromNest(sheets, calcRows, SharedState.Materials, machine, company);
+        // 2.7.37: praak % (xlsx veerg B ja Pistik) arvutatakse sama jäägireegliga, mida näitab Nestingu leht (partiil oma salvestatud reegel).
+        job.Trim = NestTrimState.For(sheets);
         // Inimfaktor läheb xlsx aegadesse AINULT Seadete lülitiga; vaikimisi ajad = TruTops. 2.7.16 (ptk 6.3): human_factor.json
         // laadimata või masin legacy-režiimis → 2.7.15 (handling_*); kaalupõhine → ainult kinnitatud ajad (muidu hoiatus).
         if (SharedState.Settings.HumanFactorInMonitor)

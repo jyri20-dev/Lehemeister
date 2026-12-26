@@ -14,9 +14,15 @@ namespace FinestSteelCalculator.Infrastructure.Services;
 /// <list type="bullet">
 /// <item>päiserida puudub, lehel ei ole muid lehti ega veerge;</item>
 /// <item>materjaligrupi kohta üks rida IGA FÜÜSILISE lehe kohta (NestSheet.RepeatCount laiendatakse):
-///   A "Part group : {masina kood} / {materjali nimi}", B lehe kaal kg tekstina komadega ("24,30"), C "1,00".
-///   B on ALATI täislehe kaal W × H × paksus × tihedus (TruTopsi näidis 28.10: „86,50” ≈ täisleht 6250 × 2600 × 2 mm AW5754);
-///   jäägi äralõige (<see cref="MonitorSheetJob.Trim"/>) seda ei muuda (Jüri 28.10, 2.7.32 kiri p 3.3 muudatus võeti tagasi);</item>
+///   A "Part group : {masina kood} / {materjali nimi}", B praak % tekstina komadega ("33,07"), C "1,00".
+///   2.7.37 (Jüri 26.12.2026, TruTopsi näidisfail ja TruTops Calculate'i aken): B on TruTopsi „Waste” = praak %, MITTE lehe kaal –
+///   endine pistik loeb selle protsendina (materjali kogus = netokaal / ((100 − B) / 100)). Näidistes on 20 mm terasel 39,70 ja
+///   19,60, 8 mm terasel 14,80; TruTopsi aknas näidisdetailil Waste 92,7 % = 1 − netopind / materjalikulu (riba detailide servani).
+///   Varem (28.10) kirjutati siia täislehe kaal: näidise „86,50” oli praak %, mitte 6250 × 2600 lehe kaal. Arv on üks masina ja
+///   materjali kohta, kuluga kaalutud (<see cref="ToPistikInput"/>): 100 × (1 − Σ detailide netokaal / Σ lehtede materjalikulu),
+///   kulu jäägireegliga (<see cref="MonitorSheetJob.Trim"/>), reeglita täisleht. TruTops kirjutab iga paigutuse oma protsendi ja
+///   korduste arvu veergu C; pistik võtab neist tsüklitega kaalutud keskmise, mis siin on juba välja arvutatud, nii et detailide
+///   materjaliridade summa on lehtede kulu;</item>
 /// <item>KÕIK „Part group” read on lehe alguses (kõigi tööde/partiide ja materjaligruppide lehed järjest), alles siis kõigi
 ///   detailide read samas järjekorras – nagu TruTops Calculate'i väljund, mida Monitor impordib (Jüri 28.10);</item>
 /// <item>iga unikaalse detaili kohta kolm rida (10 / Operation: JOONEST, 20 / Operation: {masina kood},
@@ -37,6 +43,9 @@ namespace FinestSteelCalculator.Infrastructure.Services;
 public static partial class MonitorSheetWriter
 {
     public const string SheetName = "Table p. 1";
+    /// <summary>2.7.37: töövihiku kohandatud omadus, mis ütleb, et „Part group” veerg B on praak % (mitte lehe kaal nagu kuni 2.7.36).</summary>
+    public const string ScrapMarkerName = "CalculaatorPartGroupB";
+    public const string ScrapMarkerValue = "scrap-percent";
     /// <summary>CalcRowItem/Part.CutTimeStatus väärtus, mille eest eksport hoiatab (<see cref="CutTimeStatuses.Uncalibrated"/>).
     /// Kalibreeritud on nii BySofti kalibreering kui TruTops LTT aeg (<see cref="CutTimeStatuses.IsCalibrated"/>): kumbki ei hoiata.</summary>
     public const string UncalibratedStatus = CutTimeStatuses.Uncalibrated;
@@ -194,7 +203,7 @@ public static partial class MonitorSheetWriter
             .Where(key => FindMaterial(matMap, key) == null)
             .ToList();
         if (unknownMaterials.Count > 0)
-            job.Warnings.Add("Materjal puudub materials.json-ist (veerg E ilma margita, lehe kaal 0,00): "
+            job.Warnings.Add("Materjal puudub materials.json-ist (veerg E ilma margita, veeru B praak 0,00): "
                 + string.Join(", ", unknownMaterials.Select(k => string.IsNullOrWhiteSpace(k) ? "(tühi)" : k)));
 
         return job;
@@ -373,15 +382,21 @@ public static partial class MonitorSheetWriter
 
         // Jüri 28.10 (TruTopsi näidis): kõigepealt kõigi tööde kõik „Part group” read, siis kõigi detailide marsruudid samas järjekorras.
         var groups = jobs.SelectMany(Groups).ToList();
+        // 2.7.37: veerg B on praak % (TruTops Calculate'i „Waste”), üks arv masina ja materjali kohta – sama, mida kasutab Pistiku vaade.
+        var scrap = new Dictionary<(string, string), double>();
+        var pistikInput = ToPistikInput(jobs);
+        foreach (var pg in pistikInput.Groups) scrap[(pg.WorkCenter, pg.Material)] = pg.ScrapPercent;
+        // Märgis, et selle faili veerg B on praak % (kuni 2.7.36 oli seal lehe kaal): Pistiku lugeja (PistikExcel) hoiatab märgiseta Calculaatori faili eest.
+        if (!wb.CustomProperties.Any(p => p.Name == ScrapMarkerName)) wb.CustomProperties.Add(ScrapMarkerName, ScrapMarkerValue);
         int row = 1, sheetRows = 0;
         foreach (var g in groups)
             foreach (var sheet in g.Sheets)
             {
-                double weightKg = g.Material == null ? 0.0 : SheetWeightKg(sheet, g.ThicknessMm, g.Material.Density);
+                double scrapPercent = scrap.TryGetValue((g.Job.MachineCode, g.MaterialSpec), out double found) ? found : 0.0;
                 for (int i = 0; i < Math.Max(1, sheet.RepeatCount); i++)
                 {
                     Text(ws, row, 1, g.Label);
-                    Text(ws, row, 2, Num(weightKg));
+                    Text(ws, row, 2, Num(scrapPercent));
                     Text(ws, row, 3, "1,00");
                     row++; sheetRows++;
                 }
@@ -399,6 +414,8 @@ public static partial class MonitorSheetWriter
             PartCount = jobs.Sum(j => j.Parts.Count),
             IsPartial = jobs.Any(j => j.IsPartial),
             Warnings = jobs.SelectMany(j => j.Warnings.Select(w => many && !string.IsNullOrWhiteSpace(j.BatchLabel) ? $"{j.BatchLabel.Trim()}: {w}" : w)).ToList(),
+            // 2.7.37: veeru B praagi märkused (üle 60 %, kulu ei saa arvutada, detailid kulust raskemad) – kutsuja näitab neid koos hoiatustega.
+            ScrapNotes = pistikInput.Notes.Where(n => n.Contains("praa", StringComparison.Ordinal) && !n.Contains("paigutus puudub", StringComparison.Ordinal)).ToList(),
         };
     }
 
@@ -501,8 +518,8 @@ public static partial class MonitorSheetWriter
         return MaterialSpec(mat, mat?.ThicknessMm ?? part.ThicknessMm);
     }
 
-    /// <summary>Täisliku lehe kaal kg-des (mõõdud × paksus × tihedus) – „Part group” rea veerg B nagu TruTopsil
-    /// (näidis 28.10: 86,50 kg ≈ 6250 × 2600 × 2 mm × 2,66 g/cm³).</summary>
+    /// <summary>Täisliku lehe kaal kg-des (mõõdud × paksus × tihedus): materjalikulu, kui jäägireeglit ei ole. (Kuni 2.7.36 kirjutati
+    /// see ekslikult „Part group” rea veergu B; seal on praak %.)</summary>
     public static double SheetWeightKg(NestSheet sheet, double thicknessMm, double densityGCm3)
     {
         double areaM2 = (sheet.Width * sheet.Height) / 1_000_000.0;
@@ -594,4 +611,6 @@ public sealed class MonitorSheetResult
     public int PartCount { get; init; }
     public bool IsPartial { get; init; }
     public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
+    /// <summary>2.7.37: märkused veeru B praagi kohta (nt praak üle 60 % – nii palju läheb pistikus detailide materjaliridadele).</summary>
+    public IReadOnlyList<string> ScrapNotes { get; init; } = Array.Empty<string>();
 }

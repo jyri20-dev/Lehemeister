@@ -14,8 +14,8 @@ public static partial class UiLanguage
         ["Praak / scrap"] = "Scrap",
         ["Praak % = (kulu − detailide netopind) / kulu × 100, kõik lehed kokku (korduvad lehed kaasa)."] =
             "Scrap % = (consumed − net part area) / consumed × 100, all sheets together (repeated sheets included).",
-        ["Praak % = (kulu − detailide netopind) / kulu × 100, kõik lehed kokku. Detailide augud on praak. Praak % on ka Kalkulatsiooni Excelis (leht „Nesting”); Monitori faili veerg B on lehe kaal."] =
-            "Scrap % = (consumed − net part area) / consumed × 100, all sheets together. Part holes are scrap. Scrap % is also in the Calculation Excel (sheet “Nesting”); column B of the Monitor file is the sheet weight.",
+        ["Praak % = (kulu − detailide netopind) / kulu × 100, kõik lehed kokku. Detailide augud on praak. Praak % on ka Kalkulatsiooni Excelis (leht „Nesting”); Monitori faili veerg B on sama praak, üks arv masina ja materjali kohta."] =
+            "Scrap % = (consumed − net part area) / consumed × 100, all sheets together. Part holes are scrap. Scrap % is also in the Calculation Excel (sheet “Nesting”); column B of the Monitor file is the same scrap, one figure per machine and material.",
         // „Paigutus” (endine „Statistika”)
         ["Paigutus"] = "Layout",
         ["Detailide pind"] = "Part area",

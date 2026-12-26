@@ -122,6 +122,8 @@ public static class WebEndpoints
                 {
                     var machine = job.Snapshot.Machines.First(m => m.Id == job.Work.MachineId);
                     var document = MonitorSheetWriter.FromNest(job.Sheets, job.Work.Parts, job.Snapshot.Materials, machine, job.Work.ClientName);
+                    // 2.7.37: veeru B praak % töö enda jäägireegliga (sama mis töölaual).
+                    document.Trim = new FinestSteelCalculator.Core.Geometry.NestTrimRule(job.Work.TrimValue, job.Work.Gap, job.Snapshot.Settings.NestMinRemnantMm);
                     if (job.Snapshot.Settings.HumanFactorInMonitor) MonitorSheetWriter.ApplyHumanFactor(document, machine, job.Snapshot.HumanFactor);
                     new MonitorXlsxFileExporter().WriteFile(document, path);
                 }

@@ -69,7 +69,7 @@ namespace FinestSteelCalculator.App.Wpf.Views
             {
                 var saved = MonitorExportSaver.Write(target, path => ExcelExportService.ExportBatches(path, batches, SharedState.Settings));
                 var monitor = saved.Result;
-                var allWarnings = monitor.Warnings.ToList();
+                var allWarnings = monitor.Warnings.Concat(monitor.ScrapNotes).ToList();   // 2.7.37: ka veeru B praagi märkused
                 foreach (var b in batches.Where(b => b.Rows.Count > 0 && b.Machine != null))
                 {
                     if (IsLttFirst(b.Machine, SharedState.Settings))

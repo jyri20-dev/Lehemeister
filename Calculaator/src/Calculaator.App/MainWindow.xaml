@@ -291,6 +291,8 @@
                                           ToolTip="Loob Monitoris pakkumise otse API kaudu (samad read mis Monitori XLSX-is). Ühendus: Seaded → Monitor ERP."/>
                                 <MenuItem Header="Pistik: artiklid ja operatsioonid Monitori…" Click="MenuPistik_Click"
                                           ToolTip="Loob Monitoris iga detaili artikli koos operatsioonide, aegade, materjalirea ja joonistega ning pakkumise (endise pistiku töö ühes aknas). Enne saatmist näitab eelkontrolli."/>
+                                <MenuItem x:Name="MenuPistikFile" Header="Pistik: ava Monitori xlsx…" Click="MenuPistik_Click"
+                                          ToolTip="Avab valmis Monitori xlsx-i (TruTops Calculate'i või Calculaatori fail, leht Table p. 1) Pistiku aknas: eelkontroll ja saatmine ilma paigutuseta."/>
                                 <Separator/>
                                 <MenuItem Header="PDF lehtedega" Click="MenuExportPdf_Click"/>
                                 <MenuItem Header="DXF paigutus" Click="MenuExportDxf_Click"/>

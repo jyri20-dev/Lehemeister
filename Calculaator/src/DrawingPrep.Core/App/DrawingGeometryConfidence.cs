@@ -20,9 +20,11 @@ public static bool IsPlainPartDrawing(PreparedDrawing drawing) {
  if(True("open_removed")||True("contours_cross")||Number("three_d_objects")>0||Number("skipped_entities")>0||Number("title_blocks_deselected")>0)return false;
  // Ilma lugeja leidudeta (import_findings puudub: PDF, pilt, Pythoni tee) ei ole teada, mis kõrvale jäi.
  if(!drawing.Stats.TryGetValue("import_findings",out var findings)||findings.ValueKind!=JsonValueKind.Array||findings.GetArrayLength()>0)return false;
- // Mitu eraldi välispiiri JA joonisel on mõõte või tekste: need võivad olla ühe detaili vaated (pealt- ja külgvaade kõrvuti), mitte eraldi
- // detailid. Lõikefailis (mitu detaili, ei mõõte ega tekste) seda kahtlust ei ole; ühe välispiiriga mõõdustatud joonisel samuti mitte.
- if(drawing.Hints is {} hints&&(hints.DimensionCount>0||hints.TextAnchors.Count>0)&&OuterCount(drawing)>1)return false;
+ // Mitu eraldi välispiiri: need võivad olla ühe detaili vaated (pealt- ja külgvaade), mitte eraldi detailid. Kahtlus on siis, kui joonisel on
+ // mõõte (joonis, mitte lõikefail) või üks kontuur on teise projektsiooni kohal: auguta õhuke kuju, mille ulatus ühel teljel jääb teise
+ // kontuuri ulatuse sisse. Tekstid üksi („2 tk 3 mm“) ei ole kahtlus – need on lõikefailil tavalised (2.7.35).
+ var outers=Outers(drawing);
+ if(outers.Count>1&&((drawing.Hints?.DimensionCount??0)>0||HasProjectedView(outers)))return false;
  if(LooksLikeSheetFrame(drawing))return false;
  return true;
 }
@@ -38,17 +40,40 @@ private static bool LooksLikeSheetFrame(PreparedDrawing drawing) {
  if(Math.Abs(ratio-Math.Sqrt(2))>0.015)return false;
  return rings.Skip(1).All(r=>r.Points.All(p=>p.X>=minX&&p.X<=maxX&&p.Y>=minY&&p.Y<=maxY));
 }
-/// <summary>Mitu valitud kontuuri ei ole ühegi teise valitud kontuuri sees (eraldi välispiirid). Üle 400 kontuuri: loetakse mitmeks.</summary>
-private static int OuterCount(PreparedDrawing drawing) {
+/// <summary>Valitud kontuurid, mis ei ole ühegi teise valitud kontuuri sees (eraldi välispiirid), koos kasti ja pindalaga. Üle 400 kontuuri:
+/// tühi loend (suur lõikefail, vaadete kontrolli ei tehta).</summary>
+private static List<(double MinX,double MinY,double MaxX,double MaxY,double Area,bool Holes)> Outers(PreparedDrawing drawing) {
+ var result=new List<(double,double,double,double,double,bool)>();
  var rings=drawing.Contours.Where(c=>c.Selected&&c.Points.Count>=3).OrderByDescending(c=>c.Area).ToList();
- if(rings.Count>400)return 2;
- int outers=0;
- for(int i=0;i<rings.Count&&outers<2;i++){
-  var p=rings[i].Points[0];bool inside=false;
-  for(int j=0;j<i&&!inside;j++)inside=FinestSteelCalculator.Core.Geometry.NestGeometry.Contains(rings[j].Points,p);
-  if(!inside)outers++;
+ if(rings.Count>400)return result;
+ var outer=new List<PreparedContour>();
+ foreach(var ring in rings){
+  var p=ring.Points[0];
+  var parent=outer.FirstOrDefault(o=>FinestSteelCalculator.Core.Geometry.NestGeometry.Contains(o.Points,p));
+  if(parent==null){outer.Add(ring);result.Add((ring.Points.Min(q=>q.X),ring.Points.Min(q=>q.Y),ring.Points.Max(q=>q.X),ring.Points.Max(q=>q.Y),ring.Area,false));}
+  else{int i=outer.IndexOf(parent);var o=result[i];result[i]=(o.Item1,o.Item2,o.Item3,o.Item4,o.Item5,true);}
  }
- return outers;
+ return result;
+}
+/// <summary>Kas mõni välispiir on teise projektsioon (plaadi külg- või lõikevaade pealtvaate all või kõrval): auguta õhuke kuju (keskmine
+/// paksus = pindala ÷ pikem külg kuni 30 mm – ka painutatud serva L-kujuline külgvaade), mille ulatus ühel teljel langeb teise kontuuri ulatusega
+/// kokku või jääb selle sisse (lubatud vahe 2 mm või 1 %) ja mis on sellest teisel teljel eraldi.</summary>
+private static bool HasProjectedView(List<(double MinX,double MinY,double MaxX,double MaxY,double Area,bool Holes)> outers) {
+ foreach(var view in outers){
+  double w=view.MaxX-view.MinX,h=view.MaxY-view.MinY;
+  if(view.Holes||w<=0||h<=0||view.Area/Math.Max(w,h)>30)continue;
+  foreach(var main in outers){
+   if(main.Equals(view))continue;
+   // sama suurusega kuju ei ole projektsioon, vaid sama detaili teine eksemplar (latid, ribad üksteise all)
+   if(Math.Abs((main.MaxX-main.MinX)-w)<=0.5&&Math.Abs((main.MaxY-main.MinY)-h)<=0.5)continue;
+   double tolX=Math.Max(2,0.01*(main.MaxX-main.MinX)),tolY=Math.Max(2,0.01*(main.MaxY-main.MinY));
+   bool withinX=view.MinX>=main.MinX-tolX&&view.MaxX<=main.MaxX+tolX&&(view.MinY>=main.MaxY||view.MaxY<=main.MinY);
+   bool withinY=view.MinY>=main.MinY-tolY&&view.MaxY<=main.MaxY+tolY&&(view.MinX>=main.MaxX||view.MaxX<=main.MinX);
+   // projektsioon on joonistatud piki seda telge, millel ulatused kokku langevad: vaate pikem külg on sellel teljel
+   if(withinX&&w>=h||withinY&&h>=w)return true;
+  }
+ }
+ return false;
 }
 /// <summary>Puhta detailijoonise mõõtkava ei vaja pilku: ×1 tuleb faili ühikust (mõõte ei ole) või joonise vähesed mõõdud ütlevad sama ×1
 /// ja miski ei räägi vastu. Muu mõõtkava kui ×1, vastuolu või hoiatus jääb kasutaja kinnitada.</summary>

@@ -26,6 +26,8 @@ internal sealed class DxfReadReport
     public int Vertices { get; set; }
     /// <summary>2.7.33: dashed lines (bend lines, hidden edges) left out of the cut, and their length in mm.</summary>
     public int DashedLines { get; set; }
+    /// <summary>2.7.35: viitejooned (märkus, mitte lõige), mis jäeti lõikest välja (<see cref="DxfLeaderPolicy"/>).</summary>
+    public int LeaderLines { get; set; }
     public double DashedLength { get; set; }
     /// <summary>Closed contours made of dashed lines only: a hole drawn with the wrong linetype would go missing from the cut.</summary>
     public int DashedRings { get; set; }

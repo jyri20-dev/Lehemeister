@@ -95,6 +95,8 @@ public class DxfImportService : IDxfImportService
         if (DxfLayerPolicy.TakeBackOutline(collector, contours, report))
             contours = DxfContourBuilder.Build(collector.Paths, cancellationToken, closeTol);
         contours = DxfLinetypePolicy.LeaveOutDashed(collector, contours, report, cancellationToken, closeTol);
+        contours = DxfLeaderPolicy.LeaveOutLeaders(collector, contours, report, cancellationToken, closeTol,
+            () => DxfDimensionScaleService.Collect(filePath, cancellationToken)?.TextAnchors ?? (IReadOnlyList<Point2D>)Array.Empty<Point2D>());
         if (contours.Rings.Count == 0 && contours.OpenChains.Count == 0)
             throw new InvalidDataException(FormattableString.Invariant(
                 $"DXF-failis ei leitud lõikegeomeetriat: kõik jooned on lühemad kui {closeTol:0.##} mm."))
@@ -463,6 +465,10 @@ public class DxfImportService : IDxfImportService
             yield return new(ImportSeverity.Info, "LAYER_EXCLUDED",
                 $"Mitte-lõikekihid jäeti välja (mõõdud, tekst, painutus, raam): {DxfReadReport.List(r.ExcludedLayers)}.",
                 $"Non-cut layers were left out (dimensions, text, bending, frame): {DxfReadReport.List(r.ExcludedLayers, english: true)}.");
+        if (r.LeaderLines > 0)
+            yield return new(ImportSeverity.Info, "LEADERS_EXCLUDED",
+                $"Viitejooned ({r.LeaderLines} tk: lühike sirge joon detaili kõrval, näitab detailile või on teksti juures) jäeti lõikest välja.",
+                $"Leader lines ({r.LeaderLines}: a short straight line beside the part that points at it or carries a text) were left out of the cut.");
         if (r.DashedLines > 0)
             yield return new(ImportSeverity.Info, "DASHED_EXCLUDED",
                 $"Kriips- ja telgjooned (painutus- ja varjatud jooned) jäeti lõikepikkusest välja: {r.DashedLines} joont, kokku {r.DashedLength.ToString("0.#", CultureInfo.InvariantCulture)} mm.",

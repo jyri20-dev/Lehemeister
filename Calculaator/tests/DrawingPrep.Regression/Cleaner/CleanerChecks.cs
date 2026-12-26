@@ -20,7 +20,7 @@ static class CleanerChecks
         try
         {
             var ctx = new SmokeContext();
-            foreach (ICleanerSection section in new ICleanerSection[] { new DwgScaleChecks(), new DwgViewChoiceChecks(), new DwgRepairsChecks(), new DwgAttentionChecks(), new DwgBlockExportChecks(), new HookChecks() })
+            foreach (ICleanerSection section in new ICleanerSection[] { new DwgScaleChecks(), new DwgViewChoiceChecks(), new DwgRepairsChecks(), new DwgAttentionChecks(), new DwgBlockExportChecks(), new DwgLeaderChecks(), new HookChecks() })
             {
                 Console.WriteLine("== " + section.Title);
                 section.Run(ctx);

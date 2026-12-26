@@ -1,3 +1,12 @@
+## 2.7.35 — 26.12.2026
+
+Viitejooned ja mitme detailiga lõikefail (Jüri 26.12.2026: „vaata et loeks ilusti detaili, vajadusel puhasta; calculaatori puhul on tähtis avade arv ja kontuur milline on, saaks selle alusel hinna teha”).
+
+- **Viitejoon jäetakse lõikest välja** (`DxfLeaderPolicy`), kahel kitsal juhul: (1) **viide detailile** – üks või kaks sirget lõiku, üks ots puutub suletud välispiiri, vaba ots on igast servast selgelt eemal ja vaba otsaga lõigu (riiuli) juures on tekst („2 tk 3 mm”); (2) **tekstialune joon** – üks horisontaalne kuni 150 mm joon teksti all, mis ühtegi detaili ei puuduta. Enne peatas selline joon faili („välispiir ei ole suletud”: DXF otse lugedes blokeeritud, puhastajas oranž). Välja jäetud joonte arv on impordi märkuses („Viitejooned (N tk) … jäeti lõikest välja”); viide ei lähe lõikepikkusesse ega torgete arvu. Välja EI jäeta midagi, mis võib olla detaili osa: joon ilma tekstita; joon, mis läheb detaili sisse; kaar; kolme või enama lõiguga ahel; sakk, mille ots jääb serva lähedale; lahtine detail, mille nimi on kõrvale kirjutatud; kaks paralleelset joont; joon, mille ots on teise lahtise joone otsa lähedal. Suletud kontuurid peavad ilma nende joonteta jääma täpselt samaks, muidu ei muudeta midagi.
+- **Mitu detaili koos tekstidega on lõikefail:** 2.7.34 jättis mitme välispiiriga joonise kasutaja vaadata, kui joonisel oli mõõte või tekste. Nüüd ei ole tekstid üksi põhjus; põhjus on mõõdud (joonis, mitte lõikefail) või **projektsioon**: auguta õhuke kuju (keskmine paksus kuni 30 mm, ka painutatud serva L-kujuline külgvaade), mille ulatus ühel teljel jääb teise kontuuri ulatuse sisse (vahe kuni 2 mm või 1 %) – plaadi alla või kõrvale joonistatud külg- või lõikevaade. See püüab kinni ka kaks vaadet ilma ühegi mõõdu ja tekstita, mis 2.7.34-s läks rohelisena sisse. Kõrvalmõju: detaili kõrval samal joonel olev kitsas riba (kuni 30 mm) jääb kasutaja vaadata.
+- Proov samade 81 Z:-ketta failiga: DWG-dest ise selgeks 12/34 (2.7.34: 9/34, enne 2/34), DXF 42/47.
+- Testid: `DrawingPrep.Regression` uus jaotis `DwgLeaderChecks` (12 kontrolli, väljamõeldud joonised).
+
 ## 2.7.34 — 26.12.2026
 
 Laaditud joonised puhastatakse ise (Jüri 26.12.2026: „proovisin laadida calculaatorisse jooniseid see peaks automaatselt need puhastama aga ta ei teinud seda”; „võta Z:-lt suvalisi jooniseid prooviks, et ta puhastaks ja teeks paigutused automaatselt”).

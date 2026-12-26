@@ -242,8 +242,12 @@ Module Program
             End If
             ' 1.13.75: üks Lehemeister korraga – uus käivitus toob töötava (ka teavitusalasse peidetud) akna ette ja lõpetab.
             If Not smoke AndAlso Not SingleInstance.Claim(restarted) Then
-                If Not background Then SingleInstance.WakeRunning()
-                Return
+                If background Then Return
+                Dim wakeReply = SingleInstance.WakeRunning()
+                If wakeReply = SingleInstance.WakeAnswer.Answered Then Return
+                ' 1.44.3 (Jüri 26.12.2026: "klikan ka lehemeistrile see ei lähe ka tööle enam midagi ei tee"): töötav Lehemeister ei vastanud.
+                ' Enne lõpetas uus käivitus vaikselt ja ekraanile ei tulnud midagi. Nüüd korratakse äratust 12 s ja siis küsitakse, kas sulgeda vana ja käivitada uuesti.
+                If Not SingleInstance.ReplaceStuck(wakeReply) Then Return
             End If
             Dim window As New MainForm() With {.SmokeMode = smoke}
             If Not smoke Then SingleInstance.Listen(window, AddressOf window.RestoreFromOtherLaunch)
